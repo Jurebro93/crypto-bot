@@ -673,6 +673,15 @@ def redirect_for(path, qs):
     return None
 
 
+def _net_switch():
+    """29.11. (vlasnik: BNB kao druga mreža): Solana | BNB Chain (ui/bnbmreza); '' if that module fails."""
+    try:
+        from ui import bnbmreza
+        return bnbmreza.app_switch("sol")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def page(qs, now=None, d=None):
     """/tokens (19.11.): the midcap list the tool follows now and the recent pumps. d: test seam (midcaplist.load())."""
     from ui import midcaplist
@@ -683,7 +692,7 @@ def page(qs, now=None, d=None):
     tab = tab_of(qs)
     cur = "/tokens" if tab == "15" else f"/tokens?t={tab}"
     toks = d.get("tokens") or []
-    b = [MC_CSS, '<div class="ms-page ms-wide" id="mc-root">', R.top("Tokeni"),
+    b = [MC_CSS, '<div class="ms-page ms-wide" id="mc-root">', R.top("Tokeni"), _net_switch(),
          f'<p class="mc-ans">{esc(answer(d, now))}</p>']
     age = age_line(d, now)
     if age:
