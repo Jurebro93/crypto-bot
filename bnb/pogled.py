@@ -141,3 +141,132 @@ def pumps(limit=80, path=None):
     finally:
         con.close()
     return [dict(zip(PKEYS, r)) for r in rows]
+
+
+# 29.11. (vlasnik: "počni prikazivati [BNB] kao drugu mrežu. Počni prikazivati BNB tokene."): the BNB token list and
+# token page of the product (ui/bnbmreza.py). Read-only from what the bnb job stored; never a network call.
+ADDR_RX = r"0x[0-9a-f]{40}"
+LKEYS = ("token", "symbol", "name", "dex", "price", "price_ts", "mcap", "chg24", "vol24", "liq", "pumps", "pumps15",
+         "last_pump", "seen_ts")
+
+
+def _prices(con, tokens):
+    """{token: (price, price_ts, chg24 %)} from the stored candles: the newest close, the change against the close
+    ~24 h earlier (hourly candles), else against the previous daily close."""
+    out = {}
+    if not tokens:
+        return out
+    want = set(tokens)
+    hour, day = {}, {}
+    for res, keep, dest in (("1h", 30, hour), ("1d", 2, day)):
+        rows = store.q(con, "SELECT token, ts, c FROM (SELECT token, ts, c, ROW_NUMBER() OVER (PARTITION BY token "
+                            "ORDER BY ts DESC) rn FROM bnb_candles WHERE chain = ? AND res = ?) WHERE rn <= ? "
+                            "ORDER BY token, ts", (store.CHAIN, res, keep))
+        for tok, ts, c in rows:
+            if tok in want and c:
+                dest.setdefault(tok, []).append((int(ts), float(c)))
+    for tok in want:
+        h, d = hour.get(tok) or [], day.get(tok) or []
+        last = max(h[-1:] + d[-1:], default=None)
+        if not last:
+            continue
+        chg = None
+        if h and h[-1][0] >= last[0] - 2 * 86400:
+            ref = [c for ts, c in h if ts <= h[-1][0] - 23 * 3600]
+            if ref and ref[-1]:
+                chg = (h[-1][1] / ref[-1] - 1) * 100
+        if chg is None and len(d) >= 2 and d[-2][1]:
+            chg = (d[-1][1] / d[-2][1] - 1) * 100
+        out[tok] = (last[1], last[0], chg)
+    return out
+
+
+def token_list(limit=400, path=None):
+    """[{token, symbol, name, dex, price, price_ts, mcap, chg24 (%), vol24, liq, pumps, pumps15, last_pump, seen_ts}]
+    of the stored BNB memecoins, biggest market cap first ([] without the database)."""
+    con = _con(path)
+    if con is None:
+        return []
+    try:
+        rows = store.q(con, "SELECT token, symbol, name, dex, COALESCE(mcap, fdv), vol24, liq, seen_ts FROM bnb_tokens "
+                            "WHERE chain = ? AND meme = 1 ORDER BY COALESCE(mcap, fdv, 0) DESC LIMIT ?",
+                       (store.CHAIN, int(limit)))
+        ev = {t: (n, n15, last) for t, n, n15, last in store.q(
+            con, "SELECT token, COUNT(*), SUM(tier = 'pumpa15'), MAX(t0) FROM bnb_events WHERE tier IS NOT NULL "
+                 "GROUP BY token")}
+        px = _prices(con, [r[0] for r in rows])
+    finally:
+        con.close()
+    out = []
+    for tok, sym, name, dex, mc, vol, liq, seen in rows:
+        n, n15, last = ev.get(tok, (0, 0, None))
+        p, pts, chg = px.get(tok, (None, None, None))
+        out.append(dict(zip(LKEYS, (tok, sym, name, dex, p, pts, mc, chg, vol, liq, n or 0, n15 or 0, last, seen))))
+    return out
+
+
+def token(addr, path=None, owner_rows=30):
+    """One BNB token: {"token": {...list keys, pool, pool_created}, "candles_1d": [(ts, close)],
+    "candles_1h": [(ts, close)] (the last 7 days), "pumps": [{eid, t0, peak_ts, peak_x, tier, mcap0, peak_mc, fetched,
+    early, sold}], "buyers": {"events_read", "early", "sold", "usd_in", "usd_out", "med_lead_min"},
+    "wallets": [{address, pumps, usd_in, usd_out, lead_min, listed}] (address level: the OWNER's copy only)}
+    or None (unknown token or no database)."""
+    import re
+    addr = str(addr or "").strip().lower()
+    if not re.fullmatch(ADDR_RX, addr):
+        return None
+    con = _con(path)
+    if con is None:
+        return None
+    try:
+        r = store.q(con, "SELECT token, symbol, name, dex, COALESCE(mcap, fdv), vol24, liq, seen_ts, pool, pool_created "
+                         "FROM bnb_tokens WHERE chain = ? AND token = ? AND meme = 1", (store.CHAIN, addr))
+        if not r:
+            return None
+        tok, sym, name, dex, mc, vol, liq, seen, pool, created = r[0]
+        px = _prices(con, [tok]).get(tok, (None, None, None))
+        c1d = [(int(ts), float(c)) for ts, c in store.q(
+            con, "SELECT ts, c FROM bnb_candles WHERE chain = ? AND token = ? AND res = '1d' AND c > 0 ORDER BY ts",
+            (store.CHAIN, tok))][-180:]
+        c1h = store.q(con, "SELECT ts, c FROM bnb_candles WHERE chain = ? AND token = ? AND res = '1h' AND c > 0 "
+                           "ORDER BY ts DESC LIMIT 168", (store.CHAIN, tok))
+        c1h = [(int(ts), float(c)) for ts, c in reversed(c1h)]
+        ev = store.q(con, "SELECT eid, t0, peak_ts, peak_x, tier, mcap0, peak_mc, fetched FROM bnb_events "
+                          "WHERE token = ? AND tier IS NOT NULL ORDER BY t0 DESC", (tok,))
+        per = {e: (n, s) for e, n, s in store.q(
+            con, "SELECT p.eid, SUM(p.bought_before), SUM(p.bought_before AND p.sold_into) FROM bnb_part p "
+                 "JOIN bnb_events e ON e.eid = p.eid WHERE e.token = ? AND e.tier IS NOT NULL GROUP BY p.eid", (tok,))}
+        sold = store.q(con, "SELECT p.wallet, p.owner, p.eid, p.usd_in, p.usd_out, p.lead_s FROM bnb_part p "
+                            "JOIN bnb_events e ON e.eid = p.eid WHERE e.token = ? AND e.tier IS NOT NULL "
+                            "AND p.bought_before = 1 AND p.sold_into = 1", (tok,))
+        early = _one(con, "SELECT COUNT(DISTINCT p.wallet) FROM bnb_part p JOIN bnb_events e ON e.eid = p.eid "
+                          "WHERE e.token = ? AND e.tier IS NOT NULL AND p.bought_before = 1", (tok,))
+        listed = {o for (o,) in store.q(con, "SELECT owner FROM bnb_pp WHERE cls IN ('prije_pumpe', 'kandidat')")}
+    finally:
+        con.close()
+    pumps = []
+    for eid, t0, pk, x, tier, m0, pmc, fetched in ev:
+        n, s = per.get(eid, (None, None))
+        pumps.append({"eid": eid, "t0": t0, "peak_ts": pk, "peak_x": x, "tier": tier, "mcap0": m0, "peak_mc": pmc,
+                      "fetched": bool(fetched), "early": n, "sold": s})
+    by = {}
+    for w, o, eid, ui, uo, lead in sold:
+        b = by.setdefault(w, {"address": w, "owner": o, "pumps": set(), "usd_in": 0.0, "usd_out": 0.0, "leads": []})
+        b["pumps"].add(eid)
+        b["usd_in"] += ui or 0.0
+        b["usd_out"] += uo or 0.0
+        if lead is not None:
+            b["leads"].append(lead)
+    leads = sorted(x for b in by.values() for x in b["leads"])
+    buyers = {"events_read": sum(1 for p in pumps if p["fetched"]), "early": int(early or 0), "sold": len(by),
+              "usd_in": sum(b["usd_in"] for b in by.values()) if by else None,
+              "usd_out": sum(b["usd_out"] for b in by.values()) if by else None,
+              "med_lead_min": round(leads[len(leads) // 2] / 60, 1) if leads else None}
+    wallets = sorted(({"address": b["address"], "pumps": len(b["pumps"]), "usd_in": b["usd_in"], "usd_out": b["usd_out"],
+                       "lead_min": (round(sorted(b["leads"])[len(b["leads"]) // 2] / 60, 1) if b["leads"] else None),
+                       "listed": (b["owner"] or b["address"]) in listed or b["address"] in listed}
+                      for b in by.values()), key=lambda w: -(w["usd_out"] - w["usd_in"]))[:int(owner_rows)]
+    t = dict(zip(LKEYS, (tok, sym, name, dex, px[0], px[1], mc, px[2], vol, liq, len(pumps),
+                         sum(1 for p in pumps if p["tier"] == "pumpa15"), pumps[0]["t0"] if pumps else None, seen)))
+    t.update(pool=pool, pool_created=created)
+    return {"token": t, "candles_1d": c1d, "candles_1h": c1h, "pumps": pumps, "buyers": buyers, "wallets": wallets}

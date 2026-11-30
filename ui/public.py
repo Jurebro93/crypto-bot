@@ -946,6 +946,25 @@ def sitemap():
     return "\n".join(out)
 
 
+def _bnb_page(path):
+    """29.11.: fn() of a public BNB Chain page (ui/bnbmreza), else None."""
+    try:
+        from ui import bnbmreza
+        return bnbmreza.public_route(path)
+    except Exception as e:  # noqa: BLE001
+        print(f"bnbmreza: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
+
+
+def _bnb_switch(lang):
+    """29.11.: the network switch (Solana | BNB Chain) on the Solana coin pages; '' if that module fails."""
+    try:
+        from ui import bnbmreza
+        return bnbmreza.public_switch(lang, "sol")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _seo_page(path):
     """Coin SEO pages (price prediction, how to buy, rug check, daily lists) from ui/coinseo.py and the market pages
     from ui/marketpub.py, or None."""
@@ -1001,6 +1020,8 @@ def route(path, gate=False):
         fn, ctype = (lambda: coin_list(lang)), "text/html"
     elif _seo_page(path):
         fn, ctype = _seo_page(path), "text/html"
+    elif _bnb_page(path):   # 29.11. (ui/bnbmreza): BNB Chain list and coin pages, noindex, not in the sitemap
+        fn, ctype = _bnb_page(path), "text/html"
     elif re.fullmatch(r"(/hr)?/coin/[^/]+", path):
         lang, slug = ("hr" if path.startswith("/hr") else "en"), path.rsplit("/", 1)[1]
         fn, ctype = (lambda: coin_page(slug, lang) or _tp(lambda T: T.page(slug, lang), None)), "text/html"
@@ -1327,7 +1348,7 @@ def coin_list(lang):
     table = (f"<div class=tw><table class=coins><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"
              f"<p class=mut style='font-size:13px'>{t['updated']} {when} · Jupiter, MemeSonar</p>"
              if trs else f"<p class=mut>{base_t['none']}</p>")
-    body = (f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t['lb_h1']}</h1>"
+    body = (f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t['lb_h1']}</h1>{_bnb_switch(lang)}"
             f"<p class=lead>{t['lb_lead'].format(n=len(rows) or 100)}</p></section>{table}"
             f"<div class=lock><p>{base_t['lb_lock']}</p><a class='btn sm' href={base_t['home']}#pristup>{base_t['cta']}</a></div>"
             + _seo_extra(lambda S: S.list_links(lang))
@@ -1431,7 +1452,7 @@ def coin_page(slug, lang):
     body = (f"<section class=ph1><div class=crumb><a href={t['lb_path']}>{t['back']}</a></div>"
             f"<h1>{_icon(r['icon'], sym, r.get('mint'), 44)}{t['p_h1'].format(name=name, sym=sym)} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['p_sub']}</span></h1>"
-            f"<p class=lead>{summary}</p></section><div class=cards>{cards}</div>{charts}{lock}"
+            f"{_bnb_switch(lang)}<p class=lead>{summary}</p></section><div class=cards>{cards}</div>{charts}{lock}"
             f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>{calls}"
             f"{_tp(lambda T: T.coin_extra(r, lang))}"
             f"{addr}<h2 class=s>{t['faq_h'].format(sym=sym)}</h2><div class=faq style='margin:0'>{faq_html}</div>"
