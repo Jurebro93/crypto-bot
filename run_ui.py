@@ -392,6 +392,14 @@ def _no_owner(code, raw, gz):
     return code, admstrip.strip(body.decode("utf-8"), "own-only").encode("utf-8")
 
 
+def _no_free(code, raw, gz):
+    """1.12.: (code, html bytes) of a cached page without its plan-free elements (the free tool / plans line on
+    /pregled, kept only in the basic role's copy)."""
+    from ui import admstrip
+    body = raw if raw is not None else gzip.decompress(gz)
+    return code, admstrip.strip(body.decode("utf-8"), "plan-free").encode("utf-8")
+
+
 def _no_admin(code, raw, gz):
     """(code, html bytes) of a cached page without its adm-only elements."""
     from ui import admstrip
@@ -1092,6 +1100,9 @@ class Handler(BaseHTTPRequestHandler):
             code, raw, gz = pagecache.get(key + (self.lang, "noadm"), lambda c=code, r=raw, g=gz: _no_admin(c, r, g))
         elif AUTH and not _owner(self.user):   # 25.11.: an admin who is not the owner: without the own-only parts
             code, raw, gz = pagecache.get(key + (self.lang, "noown"), lambda c=code, r=raw, g=gz: _no_owner(c, r, g))
+        if AUTH and path == "/pregled" and self.role != "osnovni":   # 1.12.: the plans line only for the free role
+            code, raw, gz = pagecache.get(key + (self.lang, self.role, "nofree"),
+                                          lambda c=code, r=raw, g=gz: _no_free(c, r, g))
         self._send(code, raw, gz=gz, translated=True)
 
     EXPORTABLE = ("kol.db", "strat.db", "shadow.db", "paper.db", "hype.db", "league.db", "wallets.db", "tg.db", "market.db",

@@ -1155,19 +1155,26 @@ def kol_later_row(stats=None):
 
 
 def page(qs=None, now=None):
-    """/pregled (19.11.): wallets, tokens and Makro on top; an open real-money position stays visible near the top; the
-    rest (influencers' calls, the webhook wallets, the data counts) dated and lower; the Autopilot folded at the end."""
-    from ui import redak as R
+    """/pregled. 1.12. (vlasnik: "Kad uđeš u MemeSonar prvo je popis novčanika i piše zadnja aktivnost prije 7 dana.
+    Kako je to relevantno na prvom ekranu? Pokaži nešto svježe, zanimljivo, korisno."): the first screen is what
+    happened in the last hours (ui/pregledsvjeze: fresh buys of the watched wallets, fresh influencer calls, tokens
+    moving now, the accuracy line), each block with its age and left out when it has nothing fresh; an open real-money
+    position stays visible on top. Below: the wallets that buy before a pump (only the ones active in the last 7 days,
+    the rest folded), "Skočili nedavno", Makro, the rest dated and lower, the Autopilot folded at the end."""
+    from ui import midcaplist, novkartice, pregledsvjeze, redak as R
     now = now or time.time()
     t = now
+    risk = _safe("otvoreno", open_real_line) or ""
+    d = _safe("midcap", lambda: midcaplist.load(now)) or {}
+    fresh, activity = _safe("svježe", lambda: pregledsvjeze.first_screen(now, d=d)) or ("", {})
+    t = data.stage("/pregled svježe", t)
     f = _safe("novčanici", wallet_facts)
     ans = wallet_answers(f)
-    t = data.stage("/pregled novčanici", t)
-    card = _safe("kartica", lambda: __import__("ui.novkartice", fromlist=["card_html"]).card_html()) or ""
+    card = _safe("kartica", lambda: novkartice.card_html(active_s=novkartice.INACTIVE_S, activity=activity,
+                                                         now=now)) or ""
     t = data.stage("/pregled kartica", t)
-    jumped = _safe("skočili", lambda: jumped_html(now)) or ""
+    jumped = _safe("skočili", lambda: jumped_html(now, d=d if d else None)) or ""
     makro = _safe("makro", lambda: makro_line(now)) or ""
-    risk = _safe("otvoreno", open_real_line) or ""
     t = data.stage("/pregled skočili", t)
     wr = _safe("novčanici 24 h", lambda: wallets_row(now))
     later = [x for x in (_safe("influencer", kol_later_row), R.rows([wr]) if wr else None) if x]
@@ -1176,9 +1183,9 @@ def page(qs=None, now=None):
     data.stage("/pregled ostalo", t)
     age = R.raw(f'<span id=pdj-age data-ts="{int(now)}">osvježeno upravo sada</span>')
     when = (f"Zadnji izračun novčanika: {_when(f['ts'])}." if f and f.get("ts") else "")
-    b = [PG_CSS, '<div class="ms-page pg">', R.top("Pregled", sub=R.cat(today(now), " · ", age)),
-         f'<p class="mc-ans" style="font-size:17px;line-height:1.45;margin:14px 0 0">{R.h(ans[0])}</p>', risk,
+    b = [PG_CSS, '<div class="ms-page pg">', R.top("Pregled", sub=R.cat(today(now), " · ", age)), risk, fresh,
          R.section("Novčanici koji kupuju prije pumpe", "Novčanici", "/wallets"),
+         f'<p class="pg-a">{R.h(ans[0])}</p>',
          "".join(f'<p class="pg-a">{R.h(x)}</p>' for x in ans[1:]),
          (R.hint(when) if when else ""), card,
          R.section("Skočili nedavno", "Tokeni", "/tokens?t=skok"), jumped,

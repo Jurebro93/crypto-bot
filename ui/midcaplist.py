@@ -84,17 +84,21 @@ def tier(mc):
 
 
 def _members(con):
-    rows = _q(con, "SELECT mint, id, symbol, mcap, liq, vol24, last_ts FROM tokens WHERE member = 1")
+    rows = _q(con, "SELECT mint, id, symbol, mcap, liq, vol24, last_ts, src FROM tokens WHERE member = 1")
+    if not rows:   # an older midcap.db without src
+        rows = [r + (None,) for r in _q(con, "SELECT mint, id, symbol, mcap, liq, vol24, last_ts FROM tokens WHERE member = 1")]
     out = []
-    for mint, tid, sym, mc, liq, v24, last in rows:
-        ch = None
+    for mint, tid, sym, mc, liq, v24, last, src in rows:
+        ch = c1h = sts = None
         if tid is not None:
-            r = _q(con, "SELECT c24, mc, liq, ts FROM snap WHERE id = ? ORDER BY ts DESC LIMIT 1", (tid,))
+            r = _q(con, "SELECT c24, mc, liq, ts, c1h FROM snap WHERE id = ? ORDER BY ts DESC LIMIT 1", (tid,))
             if r:
-                ch = r[0][0]
+                ch, c1h, sts = r[0][0], r[0][4], r[0][3]
                 mc = r[0][1] if r[0][1] is not None and (r[0][3] or 0) >= (last or 0) else mc
                 liq = r[0][2] if r[0][2] is not None and (r[0][3] or 0) >= (last or 0) else liq
-        out.append({"mint": mint, "symbol": sym, "mcap": mc, "liq": liq, "vol24": v24, "last_ts": last, "c24": ch})
+        # 1.12. (Pregled "Tokeni koji se sada miču"): the 1 h change, the snap's time and the discovery sources too
+        out.append({"mint": mint, "symbol": sym, "mcap": mc, "liq": liq, "vol24": v24, "last_ts": last, "c24": ch,
+                    "c1h": c1h, "snap_ts": sts, "src": src})
     return out
 
 
