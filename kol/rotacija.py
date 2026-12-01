@@ -571,7 +571,13 @@ def transfers_batch(con, cfg=None, now=None, p=None, fetch=None, log=print, live
     if not t.get("on"):
         return {"status": "iskljuceno"}
     fetch = fetch or fetch_page
-    left = int(t["credits_day"]) - spent_today(con, now)
+    day_cap = int(t["credits_day"])
+    try:   # 1.12.: the monthly brake (usage/heliuskocnica)
+        from usage import heliuskocnica
+        day_cap = int(day_cap * heliuskocnica.factor(now))
+    except Exception:  # noqa: BLE001
+        pass
+    left = day_cap - spent_today(con, now)
     todo = need_list(con, p, t, now, live_fn)
     worst = int(t["max_pages"]) * PAGE_CREDITS
     rows_all, credits, n = [], 0, 0

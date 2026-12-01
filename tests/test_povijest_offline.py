@@ -149,7 +149,7 @@ class Queue(unittest.TestCase):
         self.assertTrue(r["cut"])
         self.assertEqual(seen[0], (W["Conf"], 5, "povijest", 90))
         self.assertRegex(lines[0], r"^novčanici povijest: obrađeno 3 \(red \d+: prije pumpe \d+, rani kupci \d+, "
-                                   r"holderi \d+\), u plusu 2 od 3 ocijenjenih, Helius 90/60,000, trajanje 300 s; "
+                                   r"holderi \d+\), u plusu 2 od 3 ocijenjenih, Helius 90/90,000, trajanje 300 s; "
                                    r"prekinuto na vremenskoj granici 300 s$")
         done = {w for w, *_x in seen}
         self.assertNotIn(W["Fresh"], done)
@@ -380,12 +380,12 @@ class Demo(SwitchBase):
         from wallets import kopija_demo
         c = istore.config()
         self.assertEqual((c["demo_max_open"], c["demo_per_day"], c["pp_demo_max_open"], c["pp_demo_per_day"],
-                          c["max_webhook"]), (30, 150, 40, 200, 135))
+                          c["max_webhook"]), (30, 150, 40, 200, 200))
         self.assertEqual((kopija_demo.MAX_OPEN, kopija_demo.PER_DAY), (40, 200))
         with open(os.path.join(ROOT, "wallets", "config.json")) as f:
             pv = json.load(f)["povijest"]
         self.assertEqual((pv["kredita_dan"], pv["najvise_stranica"], pv["pass_max_s"]),
-                         (60000, 5, {"day": 300, "night": 3600}))
+                         (90000, 5, {"day": 300, "night": 3600}))
 
 
 if __name__ == "__main__":

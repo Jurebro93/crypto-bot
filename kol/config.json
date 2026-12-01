@@ -110,7 +110,8 @@
   "min_score": 20
  },
  "chain": {
-  "max_wallets": 300,
+  "max_wallets": 450,
+  "_max_wallets_0112": "1.12. vlasnik (helius da): 300 -> 450 (novi mjesec, 10M kredita; usage/heliuskocnica vraća na 300 kad se mjesečni tempo približi 95 %)",
   "_max_wallets_1911": "19.11. vlasnik: dok je pravi novac isključen, što više demo tradeova s praćenjem novčanika: 100 -> 300 novčanika (Helius webhook ~1 kredit po događaju); insajderi 0.2 -> 0.45 (grupe koje kupuju prije pumpe, bundle, kandidati, stari insajderi: insajderi/live.webhook_wallets), javne KOL ljestvice 0.4 -> 0.2",
   "resync_h": 24,
   "share": {
@@ -136,12 +137,12 @@
   },
   "transferi": {
    "on": true,
-   "credits_day": 15000,
+   "credits_day": 25000,
    "max_pages": 2,
    "lookback_d": 14,
    "min_gap_h": 20,
    "top_insajderi": 45,
-   "max_wallets": 400
+   "max_wallets": 600
   }
  },
  "idents": {

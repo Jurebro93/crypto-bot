@@ -346,6 +346,11 @@ def budget(con, c, now, kind):
     the UTC day), never past the monthly wallet share."""
     used = credits_today(con, now)
     cap = int(c["kredita_dan"])
+    try:   # 1.12.: the monthly brake (usage/heliuskocnica): half when the pace is too fast, nothing at 95 %
+        from usage import heliuskocnica
+        cap = int(cap * heliuskocnica.factor(now))
+    except Exception:  # noqa: BLE001
+        pass
     left = cap - used
     if kind == "day":
         left = min(left, int(cap * float(c["dan_udio"])) - con.execute(

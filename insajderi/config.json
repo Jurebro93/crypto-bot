@@ -21,7 +21,7 @@
   "_note_2011": "20.11. (mjerenje troška): Helius račun je na 8,36M od 10M mjesečnih kredita (tempo ~425k/dan, plan bi nestao oko 23.11.), a jednokratno punjenje povijesti je obavilo posao: sve pumpe su pročitane (zapis: ostaje 240 događaja, pumpa15 0, pumpa2 0, ostalo 240). Punjenje završava danas: until 25.11. -> 20.11.; od 21.11. opet 60.000 kredita dnevno (helius_day), prolaz nakon deploya 900 s, svaka 3 h 10 %.",
   "demo_max_open": 30,
   "demo_per_day": 150,
-  "max_webhook": 135,
+  "max_webhook": 200,
   "pp_demo_max_open": 40,
   "pp_demo_per_day": 200,
   "pp_demo_low_share": 0.6,
