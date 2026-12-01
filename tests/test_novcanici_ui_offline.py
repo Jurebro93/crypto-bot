@@ -112,7 +112,7 @@ class Admin(Base):
         self.assertIn("rani kupci tokena od 15 M $", html)
         self.assertIn("Zadnja obrada povijesti</span><b>noćna", html)
         self.assertIn("trajala 1\xa0830 s; prekinuta jer je isteklo vrijeme: da", html)
-        self.assertIn("5\xa0400 od 60\xa0000 jedinica", html)
+        self.assertIn("5\xa0400 od 90\xa0000 jedinica", html)
         self.assertRegex(html, r"Povijest novčanika u skupini:</b> izračunata za \d+ od \d+, u plusu \d+\xa0% njih, "
                                r"zaradili [+−][\d,]+\xa0SOL; (slaže se|ne slaže se) s rezultatom na skokovima\.")
         self.assertIn("<span class=mut>još nema povijesti</span>", html)          # a group without a history row
