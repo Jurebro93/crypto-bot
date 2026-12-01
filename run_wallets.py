@@ -38,7 +38,7 @@ LOOKBACK_D = 30
 MONTHLY = int(os.environ.get("HELIUS_MONTHLY_CREDITS", "10000000"))
 # 19.11. (vlasnik: "povijesni profit i gubitak za sve novčanike ... što više novčanika"): 0.15 -> 0.25 (2.5M a month):
 # the history job (wallets/povijest.py, 60k a day at most = 1.8M a month) + osvjezi (6k a day) did not fit in 1.5M
-SHARE = float(os.environ.get("WALLET_CREDIT_SHARE", "0.25"))  # 2.5M of Helius Developer's 10M; rest: rug, hype
+SHARE = float(os.environ.get("WALLET_CREDIT_SHARE", "0.30"))   # 1.12.: 0.25 -> 0.30 (90k/dan povijest)  # 2.5M of Helius Developer's 10M; rest: rug, hype
 
 
 def _month_start():

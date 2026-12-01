@@ -347,7 +347,10 @@ OG_ALT = {"home": ("MemeSonar: measured data on Solana memecoins, after real cos
 def og_card(path_en, lang="en"):
     """(image path, alt text) of the share card for a public page, by the English path of the page."""
     key = next((k for k, pre in OG_PREFIX if any(path_en.startswith(x) for x in pre)), "home")
-    return f"/static/landing/og-{key}{'-hr' if lang == 'hr' else ''}.jpg", OG_ALT[key][lang == "hr"]
+    # 1.12.: the home card was redrawn for the new front page; ?v= makes X/Facebook fetch it again instead of their
+    # cached old picture
+    ver = "?v=2" if key == "home" else ""
+    return f"/static/landing/og-{key}{'-hr' if lang == 'hr' else ''}.jpg{ver}", OG_ALT[key][lang == "hr"]
 
 
 def og_tags(lang, image_url, alt, w=1200, h=630):

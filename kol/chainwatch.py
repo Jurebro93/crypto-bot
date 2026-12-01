@@ -157,6 +157,12 @@ def wanted(con, cfg, wallet_db=None, now=None):
     24 h+, bot / sniper / bundler labels and bot-like stats leave them (only removes; the freed slots go to the
     others). now: the time the idle rule is measured at (default: now)."""
     cap = cfg["max_wallets"]
+    try:   # 1.12.: the monthly brake (usage/heliuskocnica): seats above the base only while the month's pace allows
+        from usage import heliuskocnica
+        if heliuskocnica.state(now) != "ok":
+            cap = min(cap, heliuskocnica.BASE_WALLETS)
+    except Exception:  # noqa: BLE001
+        pass
     share = dict(SHARE, **(cfg.get("share") or {}))
     ids = [w for w, in con.execute("""SELECT wallet FROM kol_ids ORDER BY (source = 'fomo'), COALESCE(rank, 999),
                                       COALESCE(pnl, 0) DESC""")]

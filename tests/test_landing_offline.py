@@ -48,7 +48,7 @@ class Landing(unittest.TestCase):
         for lang in ("en", "hr"):
             for path in ("/", "/influencers", "/coin/bonk", "/best-crypto-tools", "/glossary/kol", "/blog"):
                 img, alt = P.og_card(path, lang)
-                self.assertTrue(os.path.isfile(os.path.join(landing.STATIC, img.rsplit("/", 1)[1])), img)
+                self.assertTrue(os.path.isfile(os.path.join(landing.STATIC, img.split("?")[0].rsplit("/", 1)[1])), img)
                 self.assertTrue(alt)
         self.assertIn("og-kols-hr.jpg", P.og_card("/influencer/x", "hr")[0])
         html = landing.page_html({}, lang="en")
