@@ -17,6 +17,7 @@ def _ts(iso):
     return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp())
 
 
+MIN_GRAD_FDV = 20_000.0  # pump.fun graduates near $30k+ FDV; below this it is not a graduation
 MIN_GRAD_LIQ = 5_000.0   # a real graduation seeds the pool with the curve's SOL (~$10k+); dust pools are skipped
 
 
@@ -119,25 +120,40 @@ def finalize(con, gk, now=None, limit=50):
     return len(rows)
 
 
-def backfill(con, gk, rpc=None, hours_ago_min=168, hours_ago_max=336, pages=10):
+def backfill(con, gk, rpc=None, hours_ago_min=168, hours_ago_max=336, pages=10, log=print):
     """Pro only: graduation pools created in a past window (megafilter keeps dead pools), then their hourly paths.
-    Lets a full 7-day cohort be measured on day one instead of waiting a week."""
+    Lets a full 7-day cohort be measured on day one instead of waiting a week. Walks the window one hour at a time
+    so megafilter paging never truncates it."""
     if not gk.pro:
         raise SystemExit("backfill needs COINGECKO_API_KEY (megafilter is a paid endpoint)")
     now = time.time()
     n = 0
-    for p in gk.graduations(pages=pages, created_hour_min=hours_ago_min, created_hour_max=hours_ago_max):
-        s = G.snapshot(p)
-        if not s["pool"] or not is_graduation(s, check_liq=False):
-            continue
-        cur = con.execute("INSERT OR IGNORE INTO pools (pool, token, name, dex, created_ts, first_seen_ts) "
-                          "VALUES (?,?,?,?,?,?)", (s["pool"], s["token"], s["name"], s["dex"], _ts(s["created"]),
-                                                    int(now)))
-        if cur.rowcount:
-            n += 1
-            onchain(con, rpc, gk, s["pool"], s["token"], when="backfill")
+    for h in range(hours_ago_min, hours_ago_max):
+        for p in gk.graduations(pages=pages, created_hour_min=h, created_hour_max=h + 1):
+            s = G.snapshot(p)
+            if not s["pool"] or not is_graduation(s, check_liq=False):
+                continue
+            cur = con.execute("INSERT OR IGNORE INTO pools (pool, token, name, dex, created_ts, first_seen_ts) "
+                              "VALUES (?,?,?,?,?,?)", (s["pool"], s["token"], s["name"], s["dex"], _ts(s["created"]),
+                                                        int(now)))
+            n += cur.rowcount
+        con.commit()
+        log(f"hour -{h}: {n} pools so far, calls {gk.calls}")
+    finalize(con, gk, now, limit=100_000)
+    # graduation price and FDV from the first hourly candle (pump.fun supply is 1e9); dust pools drop out here
+    for r in con.execute("SELECT pool FROM pools WHERE price0 IS NULL").fetchall():
+        c = con.execute("SELECT o FROM candles WHERE pool=? AND ts>0 ORDER BY ts LIMIT 1", (r["pool"],)).fetchone()
+        if c and c["o"]:
+            con.execute("UPDATE pools SET price0=?, fdv0=? WHERE pool=?", (c["o"], c["o"] * 1e9, r["pool"]))
     con.commit()
-    finalize(con, gk, now, limit=10_000)
+    # Mint/freeze authority rarely changes after graduation, so a late read is still useful. Holder shares are NOT
+    # read for past pools: a week later the dumpers have sold into the pool, so today's split says nothing about
+    # graduation (it would make dead tokens look "well distributed").
+    if rpc is not None:
+        for r in con.execute("SELECT pool, token FROM pools WHERE fdv0 >= ? AND mint_auth IS NULL",
+                             (MIN_GRAD_FDV,)).fetchall():
+            onchain(con, rpc, None, r["pool"], r["token"], when="backfill")
+        con.commit()
     return n
 
 

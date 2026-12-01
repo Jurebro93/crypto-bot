@@ -12,6 +12,7 @@ import statistics
 CHECKPOINTS = (1, 6, 24, 72, 168)
 DEAD_PRICE = 0.10
 DEAD_VOL_USD = 500.0
+MIN_GRAD_FDV = 20_000.0   # same as collect.MIN_GRAD_FDV: dust pools are not graduations
 
 
 def paths(con):
@@ -34,7 +35,8 @@ def paths(con):
                 if x["age_h"] is not None:
                     pts.append((x["age_h"], x["price"], x["vol_h24"]))
             p0 = row["price0"]
-        if p0 and pts:
+        fdv0 = row["fdv0"] or (p0 or 0) * 1e9
+        if p0 and pts and fdv0 >= MIN_GRAD_FDV:
             out[pool] = (dict(row), p0, pts)
     return out
 
@@ -91,10 +93,12 @@ def summary(con):
         ev, last, peak = fate(p0, pts)
         rows.append({"pool": pool, "token": row["token"], "name": row["name"], "created_ts": row["created_ts"],
                      "event": ev, "last": last, "peak_x": round(peak, 2), "top10": row["top10_pct"],
+                     "holders_at_grad": (row["holders_src"] or "").endswith("@graduation"),
                      "mint_auth": row["mint_auth"], "freeze_auth": row["freeze_auth"], "fdv0": row["fdv0"]})
     groups = {"all": rows}
     for r in rows:
-        groups.setdefault("top10 " + bucket_top10(r["top10"]), []).append(r)
+        if r["holders_at_grad"]:   # holder shares only count when read at graduation (live collector)
+            groups.setdefault("top10 " + bucket_top10(r["top10"]), []).append(r)
         groups.setdefault("grad fdv " + bucket_fdv(r["fdv0"]), []).append(r)
         if r["mint_auth"] or r["freeze_auth"]:
             groups.setdefault("authority still set", []).append(r)

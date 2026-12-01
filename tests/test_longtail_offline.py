@@ -50,7 +50,7 @@ class T(unittest.TestCase):
         self.assertEqual(res[72]["at_risk"], 1)
 
     def test_discover_filters_and_refresh_marks_gone(self):
-        good = pool_json("P1", "Aaapump", 1e-5, 20_000)
+        good = pool_json("P1", "Aaapump", 1e-4, 20_000)
         dust = pool_json("P2", "Bbbpump", 1e-8, 10)
         other = pool_json("P3", "Ccc", 1e-5, 20_000)
         gk = FakeGecko([good, dust, other], {})
