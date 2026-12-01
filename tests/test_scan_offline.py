@@ -134,6 +134,7 @@ class Base(unittest.TestCase):
         hc.close()
         self.net = FakeNet()
         self.cfg = store.config()
+        self.cfg["x_usd_day"] = 3.0   # 1.12.: production config has the scanner X budget at 0; the logic is tested at 3 $
 
     def tearDown(self):
         for p in self.patches:

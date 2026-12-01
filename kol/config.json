@@ -231,11 +231,12 @@
   "_7_11": "7.11. retro: discover 54 % pogodak, 17 % ≥ +50 %, 21 pogodak po $ (najslabije); 0,8 → 0,3 $/dan"
  },
  "timeline_twapi": {
-  "every_min": 30,
+  "every_min": 120,
+  "_every_min_0112": "1.12. vlasnik (X 2 $/dan): 30 -> 120 min i core 300 -> 120 (najbolji po moći poziva svaki krug, ostali rotiraju sporije); vratiti kad dođu plaćeni korisnici",
   "rug_refresh_d": 3,
   "stars_slots": 20,
   "kols": 400,
-  "core": 300,
+  "core": 120,
   "per_query": 10,
   "daily_usd": 3.2,
   "reserve_usd": 0.5,

@@ -221,10 +221,11 @@ class ApifyOff(unittest.TestCase):
 
 
 class XTimeline(unittest.TestCase):
-    def test_scanner_x_cap_is_3_dollars(self):
+    def test_scanner_x_cap_is_off(self):
+        # 1.12. (vlasnik: X 2 $/dan dok nema plaćenih korisnika): skener X zamaha isključen
         with open(os.path.join(ROOT, "scan", "config.json")) as f:
             cfg = json.load(f)
-        self.assertEqual(cfg["x_usd_day"], 3.0)
+        self.assertEqual(cfg["x_usd_day"], 0.0)
 
     def setUp(self):
         from kol import store as kstore
