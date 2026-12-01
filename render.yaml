@@ -49,6 +49,8 @@ services:
         sync: false
       - key: SMTP_PASSWORD
         sync: false
+      - key: LONGTAIL_CG_KEY     # CoinGecko hackathon Analyst key (to 31.12.2026): run_longtail.py jobs
+        sync: false
       - key: REPORT_HOUR         # local hour (Europe/Zagreb) of the morning report
         value: "7"
       - key: TRADE_LIVE

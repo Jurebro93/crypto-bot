@@ -1,0 +1,122 @@
+"""Per-pool deep reads (Analyst endpoints): what happens in the first seconds, minutes and hours of a graduation.
+
+  early     minute candles of the first 6 h -> death minute, peak, low, volume            (1 call, any age)
+  seconds   1-second candles of the first 15 min -> the snipe and the first dump          (1 call, young pools)
+  snipers   pool trades of the first 30 min -> buyers, concentration, who sold fast       (pages, live only)
+  holders   holder count at graduation, +1 h, +24 h, max in 7 days                        (1 call)
+  liq       liquidity add/remove events -> did someone pull the pool                       (1 call, at 7 days)
+Each read is stored once; the job loop (longtail/jobs.py) decides what is due and pays from the budget.
+"""
+import time
+
+from longtail import gecko as G
+
+WSOL = "So11111111111111111111111111111111111111112"
+
+
+def _p0(con, pool):
+    r = con.execute("SELECT price0, created_ts FROM pools WHERE pool=?", (pool,)).fetchone()
+    return (r["price0"], r["created_ts"]) if r else (None, None)
+
+
+def early(con, gk, pool, dead_x=0.10):
+    p0, created = _p0(con, pool)
+    rows = G.ohlcv(gk, pool, "minute", 1, limit=361, before=created + 6 * 3600 + 60)
+    rows = [r for r in rows if r[0] >= created - 60]
+    if not rows:
+        con.execute("INSERT OR REPLACE INTO early (pool, src, n_min) VALUES (?, 'minute', 0)", (pool,))
+        return
+    p0 = p0 or rows[0][1]
+    death = next(((r[0] - created) / 60 for r in rows if r[4] <= dead_x * p0), None)
+    hi = max(rows, key=lambda r: r[2])
+    con.execute("INSERT OR REPLACE INTO early VALUES (?,?,?,?,?,?,?,?,?)",
+                (pool, "minute", len(rows), death, hi[2] / p0, (hi[0] - created) / 60,
+                 min(r[3] for r in rows) / p0, sum(r[5] for r in rows), rows[-1][4] / p0))
+
+
+def seconds(con, gk, pool):
+    p0, created = _p0(con, pool)
+    rows = G.ohlcv(gk, pool, "second", 1, limit=900, before=created + 900)
+    rows = [r for r in rows if r[0] >= created - 5]
+    if not rows:
+        con.execute("INSERT OR REPLACE INTO seconds (pool, n) VALUES (?, 0)", (pool,))
+        return
+    p0 = p0 or rows[0][1]
+    hi = max(rows, key=lambda r: r[2])
+    con.execute("INSERT OR REPLACE INTO seconds VALUES (?,?,?,?,?,?,?)",
+                (pool, len(rows), hi[2] / p0, hi[0] - created, min(r[3] for r in rows) / p0, rows[-1][4] / p0,
+                 sum(r[5] for r in rows)))
+
+
+def trade_row(a, token):
+    """CoinGecko trade attributes -> (tx, wallet, ts, side, usd, sol, tokens) for a SOL pair, else None."""
+    ts = G._iso(a["block_timestamp"])
+    usd = float(a.get("volume_in_usd") or 0)
+    if a.get("kind") == "buy":
+        side, sol_addr, sol_amt, tok_amt = "buy", a.get("from_token_address"), a.get("from_token_amount"), a.get("to_token_amount")
+    else:
+        side, sol_addr, sol_amt, tok_amt = "sell", a.get("to_token_address"), a.get("to_token_amount"), a.get("from_token_amount")
+    sol = float(sol_amt or 0) if sol_addr == WSOL else None
+    return a.get("tx_hash"), a.get("tx_from_address"), ts, side, usd, sol, float(tok_amt or 0)
+
+
+def snipers(con, gk, pool, window_s=1800, max_pages=15):
+    p0, created = _p0(con, pool)
+    token = con.execute("SELECT token FROM pools WHERE pool=?", (pool,)).fetchone()["token"]
+    rows, complete = G.trades(gk, f"/networks/solana/pools/{pool}/trades", until_ts=created, max_pages=max_pages,
+                              period="1d")
+    tr = [trade_row(a, token) for a in rows if a.get("block_timestamp")]
+    first = [t for t in tr if created <= t[2] <= created + window_s]
+    con.executemany("INSERT OR IGNORE INTO early_trades VALUES (?,?,?,?,?,?,?,?)",
+                    [(pool, t[0], t[1], t[2], t[3], t[4], t[5], t[6]) for t in first])
+    buys = [t for t in first if t[3] == "buy"]
+    by_w = {}
+    for t in buys:
+        by_w[t[1]] = by_w.get(t[1], 0) + t[4]
+    total = sum(by_w.values()) or 0
+    top5 = sum(sorted(by_w.values(), reverse=True)[:5])
+    early_buyers = {t[1] for t in buys if t[2] <= created + 300}
+    sold = {t[1] for t in first if t[3] == "sell" and t[1] in early_buyers}
+    con.execute("INSERT OR REPLACE INTO snipers VALUES (?,?,?,?,?,?,?)",
+                (pool, len(first), len(by_w), sum(t[4] for t in buys if t[2] <= created + 300),
+                 top5 / total if total else None, len(sold) / len(early_buyers) if early_buyers else None,
+                 int(complete)))
+
+
+def holders(con, gk, pool):
+    r = con.execute("SELECT token, created_ts FROM pools WHERE pool=?", (pool,)).fetchone()
+    age_d = (time.time() - r["created_ts"]) / 86400
+    if age_d > 30:
+        con.execute("INSERT OR REPLACE INTO holders (pool) VALUES (?)", (pool,))
+        return
+    pts = [(G._iso(t), n) for t, n in G.holders_chart(gk, r["token"], days="7" if age_d < 7 else "30")]
+    c = r["created_ts"]
+
+    def at(t):
+        after = [n for ts, n in pts if ts >= t]
+        return after[0] if after else None
+    in7 = [n for ts, n in pts if c <= ts <= c + 7 * 86400]
+    con.execute("INSERT OR REPLACE INTO holders VALUES (?,?,?,?,?)",
+                (pool, at(c), at(c + 3600), at(c + 86400), max(in7) if in7 else None))
+
+
+def liq(con, gk, pool):
+    created = _p0(con, pool)[1]
+    ev = G.liquidity_events(gk, pool)
+    rem = [e for e in ev if (e.get("kind") or e.get("event_type") or "").lower().startswith("remove")]
+    add = [e for e in ev if (e.get("kind") or e.get("event_type") or "").lower().startswith("add")]
+    first = min((G._iso(e["block_timestamp"]) for e in rem if e.get("block_timestamp")), default=None)
+    usd = sum(float(e.get("volume_in_usd") or e.get("total_usd") or 0) for e in rem)
+    con.execute("INSERT OR REPLACE INTO liq VALUES (?,?,?,?,?)",
+                (pool, len(add), len(rem), (first - created) / 3600 if first else None, usd))
+
+
+def trending_snap(con, gk, now=None):
+    now = int(now or time.time())
+    a, b = G.trending(gk)
+    for kind, rows in (("trending_5m", a), ("trending_1h", b)):
+        for i, p in enumerate(rows):
+            s = G.snapshot(p)
+            con.execute("INSERT OR IGNORE INTO trending VALUES (?,?,?,?,?,?,?)",
+                        (now, kind, i + 1, s["pool"], s["token"], s["name"], s["fdv"]))
+    con.commit()
