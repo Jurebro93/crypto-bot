@@ -23,12 +23,48 @@ def path():
     return os.path.join(base, "survival.db")
 
 
+EXTRA = """
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS calls (day TEXT, job TEXT, n INTEGER, PRIMARY KEY (day, job));
+CREATE TABLE IF NOT EXISTS early (pool TEXT PRIMARY KEY, src TEXT, n_min INTEGER, death_min REAL, peak_x_6h REAL,
+  peak_min REAL, min_x_6h REAL, vol_6h REAL, close_x_6h REAL);
+CREATE TABLE IF NOT EXISTS seconds (pool TEXT PRIMARY KEY, n INTEGER, peak_x_15m REAL, peak_s INTEGER, min_x_15m REAL,
+  close_x_15m REAL, vol_15m REAL);
+CREATE TABLE IF NOT EXISTS snipers (pool TEXT PRIMARY KEY, n_trades INTEGER, n_buyers INTEGER, buy_usd_5m REAL,
+  top5_buy_share REAL, sold_30m_share REAL, complete INTEGER);
+CREATE TABLE IF NOT EXISTS early_trades (pool TEXT, tx TEXT, wallet TEXT, ts INTEGER, side TEXT, usd REAL, sol REAL,
+  tokens REAL, PRIMARY KEY (tx, wallet, pool));
+CREATE INDEX IF NOT EXISTS early_trades_wallet ON early_trades(wallet);
+CREATE TABLE IF NOT EXISTS liq (pool TEXT PRIMARY KEY, n_add INTEGER, n_remove INTEGER, first_remove_h REAL,
+  removed_usd REAL);
+CREATE TABLE IF NOT EXISTS holders (pool TEXT PRIMARY KEY, at_grad INTEGER, at_1h INTEGER, at_24h INTEGER, max_7d INTEGER);
+CREATE TABLE IF NOT EXISTS trending (ts INTEGER, kind TEXT, rank INTEGER, pool TEXT, token TEXT, name TEXT, fdv REAL,
+  PRIMARY KEY (ts, kind, rank));
+"""
+
+
 def connect(db=None):
-    con = sqlite3.connect(db or path())
+    con = sqlite3.connect(db or path(), timeout=60)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
     con.executescript(CANDLES)
+    con.executescript(EXTRA)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(pools)")}
+    if "launchpad" not in cols:
+        con.execute("ALTER TABLE pools ADD COLUMN launchpad TEXT")
+        con.execute("UPDATE pools SET launchpad='pump.fun' WHERE dex='pumpswap'")
+        con.commit()
     return con
+
+
+def kv_get(con, key, default=None):
+    r = con.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+    return r[0] if r else default
+
+
+def kv_set(con, key, value):
+    con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (key, str(value)))
+    con.commit()
 
 
 CANDLES = """

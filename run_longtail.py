@@ -3,7 +3,8 @@
   python3 run_longtail.py discover          # one pass: new PumpSwap graduations
   python3 run_longtail.py refresh           # re-read pools that are due
   python3 run_longtail.py backfill --from 336 --to 168   # Pro key: a past cohort, measured at once
-  python3 run_longtail.py run               # collector loop
+  python3 run_longtail.py run               # collector loop (survival only)
+  python3 run_longtail.py jobs              # everything: live + deep + wallets + nightly history, with budget
   python3 run_longtail.py report            # longtail_data/site/index.html + survival.json
 """
 import argparse
@@ -16,7 +17,7 @@ from longtail.solana import Rpc
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["discover", "refresh", "finalize", "backfill", "run", "report"])
+    ap.add_argument("cmd", choices=["discover", "refresh", "finalize", "backfill", "run", "jobs", "report"])
     ap.add_argument("--from", dest="hmax", type=int, default=336, help="backfill: hours ago, oldest")
     ap.add_argument("--to", dest="hmin", type=int, default=168, help="backfill: hours ago, newest")
     ap.add_argument("--pages", type=int, default=10)
@@ -35,6 +36,9 @@ def main():
         print("backfilled pools:", collect.backfill(con, gk, rpc, a.hmin, a.hmax, a.pages))
     elif a.cmd == "run":
         collect.loop(gk, rpc)
+    elif a.cmd == "jobs":       # the full collection (A + B + C) with its budget, longtail/jobs.py
+        from longtail import jobs
+        jobs.run(gk, rpc)
     elif a.cmd == "report":
         out = os.path.join(os.path.dirname(store.path()), "site")
         print(report.write(analyze.summary(con), out))

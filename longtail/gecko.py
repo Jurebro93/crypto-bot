@@ -18,7 +18,13 @@ UA = "longtail-survival/0.1"
 
 class Gecko:
     def __init__(self, key=None, demo=None, min_gap=None, opener=None):
-        self.key = (key if key is not None else os.environ.get("COINGECKO_API_KEY", "")).strip()
+        # LONGTAIL_CG_KEY is the hackathon key. The bot's own paid key (COINGECKO_API_KEY) is used only with
+        # LONGTAIL_USE_MAIN_KEY=1, so this tracker never eats the budget of the live jobs on Render.
+        if key is None:
+            key = os.environ.get("LONGTAIL_CG_KEY") or (
+                os.environ.get("COINGECKO_API_KEY", "") if os.environ.get("LONGTAIL_USE_MAIN_KEY") == "1" else "")
+        self.key = key.strip()
+        self.on_call = None   # budget hook: called with the path of every request sent
         self.demo = (demo if demo is not None else os.environ.get("COINGECKO_DEMO") == "1")
         if self.key:
             self.base = DEMO if self.demo else PRO
@@ -47,11 +53,15 @@ class Gecko:
                 time.sleep(wait)
             self._last = time.monotonic()
             self.calls += 1
+            if self.on_call:
+                self.on_call(path)
             try:
                 with self._open(urllib.request.Request(url, headers=headers), timeout=30) as r:
                     return json.loads(r.read().decode())
             except urllib.error.HTTPError as e:
-                if e.code == 429 or e.code >= 500:
+                if e.code == 408 and attempt >= 1:   # a query CoinGecko cannot answer in time: do not burn 5 tries
+                    raise
+                if e.code in (408, 429) or e.code >= 500:
                     time.sleep(min(60, 5 * (attempt + 1)))
                     continue
                 if e.code == 404:
@@ -132,3 +142,77 @@ def ohlcv_hour(gecko, pool, limit=200, before=None):
     rows = (((d.get("data") or {}) if isinstance(d.get("data"), dict) else {}).get("attributes") or {}).get(
         "ohlcv_list") or []
     return sorted(rows)
+
+
+# --- Analyst endpoints used by the deeper jobs (longtail/deep.py, longtail/wallets.py) ---------------------------------
+def key_usage(gecko):
+    """{'monthly_call_credit', 'current_remaining_monthly_calls', ...} from /key (one call)."""
+    url_base = gecko.base.rsplit("/onchain", 1)[0]
+    saved = gecko.base
+    try:
+        gecko.base = url_base
+        return gecko.get("/key")
+    finally:
+        gecko.base = saved
+
+
+def ohlcv(gecko, pool, tf="minute", aggregate=1, limit=1000, before=None):
+    d = gecko.get(f"/networks/solana/pools/{pool}/ohlcv/{tf}", aggregate=aggregate, limit=limit, currency="usd",
+                  token="base", before_timestamp=before)
+    data = d.get("data") if isinstance(d.get("data"), dict) else {}
+    return sorted((data.get("attributes") or {}).get("ohlcv_list") or [])
+
+
+def trades(gecko, path, until_ts=None, max_pages=10, period="1d", min_usd=None):
+    """Trades newest first, paged with the cursor, until a trade older than until_ts or max_pages.
+    path: '/networks/solana/pools/<pool>/trades' or '/networks/solana/tokens/<mint>/trades'.
+    Returns (rows, complete) where complete means the window back to until_ts was reached (or history ended)."""
+    out, cursor = [], None
+    for _ in range(max_pages):
+        d = gecko.get(path, trading_period=period, per_page=300, cursor=cursor,
+                      trade_volume_in_usd_greater_than=min_usd)
+        rows = d.get("data") or []
+        for r in rows:
+            a = r.get("attributes") or {}
+            out.append(a)
+        cursor = (d.get("meta") or {}).get("next_cursor")
+        oldest = rows[-1]["attributes"].get("block_timestamp") if rows else None
+        if not rows or not cursor:
+            return out, True
+        if until_ts and oldest and _iso(oldest) < until_ts:
+            return out, True
+    return out, False
+
+
+def main_pool(gecko, token):
+    """The token's most liquid / most traded Solana pool (1 call)."""
+    d = gecko.get(f"/networks/solana/tokens/{token}/pools", page=1)
+    rows = d.get("data") or []
+    return (rows[0].get("attributes") or {}).get("address") if rows else None
+
+
+def top_traders(gecko, token):
+    d = gecko.get(f"/networks/solana/tokens/{token}/top_traders")
+    return (((d.get("data") or {}).get("attributes")) or {}).get("traders") or []
+
+
+def holders_chart(gecko, token, days="7"):
+    d = gecko.get(f"/networks/solana/tokens/{token}/holders_chart", days=days)
+    return (((d.get("data") or {}).get("attributes")) or {}).get("token_holders_list") or []
+
+
+def liquidity_events(gecko, pool):
+    d = gecko.get(f"/networks/solana/pools/{pool}/liquidity_events")
+    return [r.get("attributes") or {} for r in (d.get("data") or [])]
+
+
+def trending(gecko):
+    """Trending pools on Solana over 5 min and 1 h (attention snapshot; trending_search is not in the Analyst plan)."""
+    a = gecko.get("/networks/solana/trending_pools", include="base_token", duration="5m").get("data") or []
+    b = gecko.get("/networks/solana/trending_pools", include="base_token", duration="1h").get("data") or []
+    return a, b
+
+
+def _iso(s):
+    from datetime import datetime
+    return int(datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp())

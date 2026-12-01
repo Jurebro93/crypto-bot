@@ -46,3 +46,22 @@ Data lives in `longtail_data/survival.db` (or `$LONGTAIL_DIR`). Never commit key
 * Holder shares come from one moment (graduation, or the moment of backfill for past pools; the report says which).
 * Hourly candles miss wicks inside the hour; the 10 % rule uses closes.
 * This measures; it does not trade and it is not financial advice.
+
+## Full collection (`run_longtail.py jobs`)
+
+One loop with a call budget (`longtail/jobs.py`), used to spend the hackathon's Analyst key on as much data as it
+allows (500k calls to 31 Dec):
+
+* **live, all day:** graduations of pump.fun (PumpSwap, every minute), letsbonk (Raydium, `bonk` mints) and bags
+  (Meteora DAMM v2, `BAGS` mints) every 5 min; re-reads; 7-day hourly paths; per pool we saw being born: the first
+  30 minutes of trades (snipers: buyers, top-5 share, early buyers who sold within 30 min), 1-second candles of the
+  first 15 minutes, minute candles of the first 6 hours, holder counts at graduation / +1 h / +24 h; trending pools
+  every 10 minutes.
+* **history, 01-06 CET:** the same for every launchpad, hour by hour back to `LONGTAIL_HIST_SINCE` (2026-09-01),
+  at most `LONGTAIL_HIST_NIGHT` (25k) calls a night.
+* **wallets, all day (MemeSonar only):** CoinGecko `top_traders` PnL for every midcap pump and every graduation that
+  reached 2x, and the token's trades around each pump, written into MemeSonar's wallet database with the label
+  `cg_hackathon` (`i2_src`, `i2_cg_pnl`). Off when that database is not there.
+* stops at `LONGTAIL_STOP_AT` (450k) calls used this month, read from `/key` every hour.
+
+Key: `LONGTAIL_CG_KEY` (the bot's other CoinGecko key is never used unless `LONGTAIL_USE_MAIN_KEY=1`).

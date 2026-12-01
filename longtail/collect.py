@@ -21,9 +21,20 @@ MIN_GRAD_FDV = 20_000.0  # pump.fun graduates near $30k+ FDV; below this it is n
 MIN_GRAD_LIQ = 5_000.0   # a real graduation seeds the pool with the curve's SOL (~$10k+); dust pools are skipped
 
 
+# launchpad -> (graduation DEX on CoinGecko, mint suffix the launchpad's vanity addresses end in)
+LAUNCHPADS = {"pump.fun": ("pumpswap", "pump"), "letsbonk": ("raydium", "bonk"), "bags": ("meteora-damm-v2", "BAGS")}
+
+
+def launchpad_of(snap):
+    for name, (dex, suffix) in LAUNCHPADS.items():
+        if snap["dex"] == dex and (snap["token"] or "").endswith(suffix):
+            return name
+    return None
+
+
 def is_graduation(snap, check_liq=True):
-    """pump.fun graduations: PumpSwap pool, base mint ends in 'pump', quoted in SOL, seeded with real liquidity."""
-    ok = snap["dex"] == "pumpswap" and (snap["token"] or "").endswith("pump") and snap["quote"] == WSOL
+    """A launchpad graduation: the launchpad's DEX, its mint suffix, quoted in SOL, seeded with real liquidity."""
+    ok = launchpad_of(snap) is not None and snap["quote"] == WSOL
     return ok and (not check_liq or (snap["liq"] or 0) >= MIN_GRAD_LIQ)
 
 
@@ -55,19 +66,19 @@ def onchain(con, rpc, gk, pool, token, when="graduation"):
                  pool_pct, top10, src and f"{src}@{when}", pool))
 
 
-def discover(con, gk, rpc=None, now=None, pages=None):
+def discover(con, gk, rpc=None, now=None, pages=None, dex="pumpswap"):
     now = now or time.time()
-    pages = pages or (5 if gk.pro else 3)
+    pages = pages or (2 if gk.pro else 3)
     new = 0
-    for p in gk.graduations(pages=pages):
+    for p in gk.graduations(dex=dex, pages=pages):
         s = G.snapshot(p)
         if not s["pool"] or not is_graduation(s):
             continue
         created = _ts(s["created"]) or int(now)
         cur = con.execute("INSERT OR IGNORE INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, "
-                          "liq0, peak) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                          "liq0, peak, launchpad) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                           (s["pool"], s["token"], s["name"], s["dex"], created, int(now), s["price"], s["fdv"],
-                           s["liq"], s["price"]))
+                           s["liq"], s["price"], launchpad_of(s)))
         if cur.rowcount:
             new += 1
             _obs(con, s, now, created)
@@ -120,7 +131,8 @@ def finalize(con, gk, now=None, limit=50):
     return len(rows)
 
 
-def backfill(con, gk, rpc=None, hours_ago_min=168, hours_ago_max=336, pages=10, log=print):
+def backfill(con, gk, rpc=None, hours_ago_min=168, hours_ago_max=336, pages=10, log=print, dex="pumpswap",
+             finish=True):
     """Pro only: graduation pools created in a past window (megafilter keeps dead pools), then their hourly paths.
     Lets a full 7-day cohort be measured on day one instead of waiting a week. Walks the window one hour at a time
     so megafilter paging never truncates it."""
@@ -129,23 +141,33 @@ def backfill(con, gk, rpc=None, hours_ago_min=168, hours_ago_max=336, pages=10, 
     now = time.time()
     n = 0
     for h in range(hours_ago_min, hours_ago_max):
-        for p in gk.graduations(pages=pages, created_hour_min=h, created_hour_max=h + 1):
+        for p in gk.graduations(dex=dex, pages=pages, created_hour_min=h, created_hour_max=h + 1):
             s = G.snapshot(p)
             if not s["pool"] or not is_graduation(s, check_liq=False):
                 continue
-            cur = con.execute("INSERT OR IGNORE INTO pools (pool, token, name, dex, created_ts, first_seen_ts) "
-                              "VALUES (?,?,?,?,?,?)", (s["pool"], s["token"], s["name"], s["dex"], _ts(s["created"]),
-                                                        int(now)))
+            cur = con.execute("INSERT OR IGNORE INTO pools (pool, token, name, dex, created_ts, first_seen_ts, launchpad) "
+                              "VALUES (?,?,?,?,?,?,?)", (s["pool"], s["token"], s["name"], s["dex"],
+                                                          _ts(s["created"]), int(now), launchpad_of(s)))
             n += cur.rowcount
         con.commit()
         log(f"hour -{h}: {n} pools so far, calls {gk.calls}")
+    if not finish:
+        return n
     finalize(con, gk, now, limit=100_000)
-    # graduation price and FDV from the first hourly candle (pump.fun supply is 1e9); dust pools drop out here
+    set_grad_price(con)
+    return n
+
+
+def set_grad_price(con):
+    """Graduation price and FDV from the first hourly candle (launchpad supply is 1e9); dust pools drop out here."""
     for r in con.execute("SELECT pool FROM pools WHERE price0 IS NULL").fetchall():
         c = con.execute("SELECT o FROM candles WHERE pool=? AND ts>0 ORDER BY ts LIMIT 1", (r["pool"],)).fetchone()
         if c and c["o"]:
             con.execute("UPDATE pools SET price0=?, fdv0=? WHERE pool=?", (c["o"], c["o"] * 1e9, r["pool"]))
     con.commit()
+
+
+def authority_late(con, rpc):
     # Mint/freeze authority rarely changes after graduation, so a late read is still useful. Holder shares are NOT
     # read for past pools: a week later the dumpers have sold into the pool, so today's split says nothing about
     # graduation (it would make dead tokens look "well distributed").
@@ -154,7 +176,6 @@ def backfill(con, gk, rpc=None, hours_ago_min=168, hours_ago_max=336, pages=10, 
                              (MIN_GRAD_FDV,)).fetchall():
             onchain(con, rpc, None, r["pool"], r["token"], when="backfill")
         con.commit()
-    return n
 
 
 def loop(gk, rpc, discover_every=None, refresh_every=300, finalize_every=3600):

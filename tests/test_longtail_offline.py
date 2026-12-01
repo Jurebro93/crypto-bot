@@ -75,3 +75,33 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Wallets(unittest.TestCase):
+    def test_trade_row_and_labels(self):
+        import sqlite3
+        from longtail import deep, wallets
+        a = {"block_timestamp": "2026-12-01T00:00:00Z", "kind": "buy", "tx_hash": "S1", "tx_from_address": "W1",
+             "from_token_address": deep.WSOL, "from_token_amount": "0.5", "to_token_amount": "1000",
+             "volume_in_usd": "36"}
+        tx, w, ts, side, usd, sol, tok = deep.trade_row(a, "Mpump")
+        self.assertEqual((tx, w, side, sol, tok), ("S1", "W1", "buy", 0.5, 1000.0))
+        icon = sqlite3.connect(":memory:")
+        icon.executescript("CREATE TABLE i2_trades (mint TEXT, wallet TEXT, sig TEXT, ts INTEGER, slot INTEGER, side TEXT,"
+                           " sol REAL, tokens REAL, payer TEXT, tacct TEXT, PRIMARY KEY (sig, wallet, mint));"
+                           "CREATE TABLE i2_fetch (key TEXT PRIMARY KEY, ts INTEGER, credits INTEGER, n_tx INTEGER, "
+                           "complete INTEGER);")
+        wallets.ensure(icon)
+        icon.execute("INSERT INTO i2_trades VALUES ('Mpump','W0','S0',1,1,'buy',1,1,NULL,NULL)")   # a Helius row
+
+        class G:   # fake: main pool + one page holding the Helius trade again and a new one
+            calls = 0
+
+            def get(self, path, **kw):
+                if path.endswith("/pools"):
+                    return {"data": [{"attributes": {"address": "P"}}]}
+                b = dict(a, tx_hash="S0", tx_from_address="W0")
+                return {"data": [{"attributes": a}, {"attributes": b}], "meta": {"next_cursor": None}}
+        added, complete = wallets.event_trades(icon, G(), "e1", "Mpump", 1_796_000_000)
+        self.assertEqual((added, complete), (1, True))
+        self.assertEqual(icon.execute("SELECT sig, src FROM i2_src").fetchall(), [("S1", "cg_hackathon")])
