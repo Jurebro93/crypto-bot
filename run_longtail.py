@@ -16,6 +16,11 @@ from longtail.solana import Rpc
 
 
 def main():
+    try:   # 2.12.: errors go to Sentry like every long-running job (ops/sentry.py; a no-op without SENTRY_DSN)
+        from ops import sentry
+        sentry.init("longtail")
+    except Exception as e:  # noqa: BLE001
+        print(f"sentry: {type(e).__name__}: {e}", flush=True)
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["discover", "refresh", "finalize", "backfill", "run", "jobs", "report"])
     ap.add_argument("--from", dest="hmax", type=int, default=336, help="backfill: hours ago, oldest")
