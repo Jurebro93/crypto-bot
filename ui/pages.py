@@ -1395,8 +1395,8 @@ def token(mint, qs):
         from topcheck import store as topstore
         top = topstore.read_all().get(mint)
         if top and top.get("verdict") == "pao" and not locked:
-            locked = "token je pao na obaveznom rug checku"
-            why_bad = why_bad or ("Pao na obaveznoj provjeri ruga: " + "; ".join(((top.get("safety") or {}).get("fails") or [])[:2]))
+            locked = "token je pao na obaveznoj provjeri sigurnosti"
+            why_bad = why_bad or ("Pao na obaveznoj provjeri sigurnosti: " + "; ".join(((top.get("safety") or {}).get("fails") or [])[:2]))
         if not why_bad and rug and rug["verdict"] == "ODBAČEN":
             why_bad = "Rug filter ga je odbacio: " + "; ".join((rug["data"].get("hard_fails") or ["tvrdi pad"])[:2])
 

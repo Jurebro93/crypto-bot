@@ -114,7 +114,7 @@ def check_state(top):
     ts = top.get("rc_ts") or top.get("ts")
     v = top["verdict"]
     if v == "pao" or fails:
-        return "bad", "Pao: " + "; ".join(fails[:2]) if fails else "Pao na provjeri ruga", ts
+        return "bad", "Pao: " + "; ".join(fails[:2]) if fails else "Pao na provjeri sigurnosti", ts
     if v == "oprez" or warns:
         return "warn", "Oprez: " + "; ".join(warns[:2]) if warns else "Oprez", ts
     if v == "prolazi":
