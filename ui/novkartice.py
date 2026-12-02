@@ -42,6 +42,7 @@ CSS = """<style>
 .nk-more{margin:4px 0 0}.nk-more summary{cursor:pointer;font-size:13px;color:var(--acc)}
 .nk-more ul.nk-l{margin:6px 0 4px 18px;padding:0;font-size:13.5px;line-height:1.5}.nk-more li{margin:2px 0}
 .nk-more a{color:var(--acc);text-decoration:none}
+.nk-old{margin:8px 0 0;border-top:1px solid var(--line);padding-top:8px}.nk-old>summary{cursor:pointer;font-size:14px;color:var(--acc)}
 </style>"""
 # capture phase + stopPropagation: a copy button inside a table row never also opens / closes the row (rangtable.JS)
 COPY_JS = ("<script>if(!window.__nkcp){window.__nkcp=1;document.addEventListener('click',e=>{const b=e.target.closest"
@@ -161,31 +162,58 @@ def more_html(g, pumps, h, now=None):
     return f'<details class=nk-more><summary>{head}</summary>{inner}</details>'
 
 
-def card_html(con=None, n=CARD_N):
+def _card_row(g, bun, pumps, hist, now):
+    lead = (g["members"] or [g["owner"]])[0]
+    more = len(g["members"]) - 1
+    return ('<div class=nk-row><div class=nk-a>' + addr_html(lead)
+            + (f'<span class=nk-tag>+{more} povezan{"" if more == 1 else "ih" if more >= 5 else "a"}</span>'
+               if more > 0 else "")
+            + f'</div><div class=nk-s>{rd.h(reason(g, bun.get(g["owner"])))}</div>'
+            + more_html(g, pumps.get(g["owner"], []), hist.get(g["owner"]), now) + '</div>')
+
+
+INACTIVE_S = 7 * 86400
+FETCH_ACTIVE = 40
+
+
+def card_html(con=None, n=CARD_N, active_s=None, activity=None, now=None):
     """The card (HTML). Only confirmed groups; the honest empty card before the first one. 24.11. (vlasnik): sorted by
-    the last activity (the fresh ones first), every row with a fold of concrete data (more_html)."""
+    the last activity (the fresh ones first), every row with a fold of concrete data (more_html).
+    1.12. (vlasnik, Pregled: "piše zadnja aktivnost prije 7 dana; kako je to relevantno"): with active_s the card
+    lists only groups active in the last active_s seconds (up to n, newest first) and folds the others behind
+    "Prikaži neaktivne"; activity = {owner: ts} of buys seen since (the Pregled's fresh block) moves last_seen forward."""
     own = con is None
     con = con if con is not None else P.ins_con()
+    lim = max(n, FETCH_ACTIVE) if active_s else n
     try:
-        gs = P.confirmed_groups(con, n) if con is not None else []
+        gs = P.confirmed_groups(con, lim) if con is not None else []
         bun = _bundle_by_owner(con) if gs else {}
         pumps = P.pumps_of(con, [g["owner"] for g in gs]) if gs else {}
         hist = P.hist_of(con, [g["owner"] for g in gs]) if gs else {}
     finally:
         if own and con is not None:
             con.close()
-    gs = sorted(gs, key=lambda g: -(g.get("last_seen") or 0))
-    now = time.time()
-    rows = []
     for g in gs:
-        lead = (g["members"] or [g["owner"]])[0]
-        more = len(g["members"]) - 1
-        rows.append('<div class=nk-row><div class=nk-a>' + addr_html(lead)
-                    + (f'<span class=nk-tag>+{more} povezan{"" if more == 1 else "ih" if more >= 5 else "a"}</span>'
-                       if more > 0 else "")
-                    + f'</div><div class=nk-s>{rd.h(reason(g, bun.get(g["owner"])))}</div>'
-                    + more_html(g, pumps.get(g["owner"], []), hist.get(g["owner"]), now) + '</div>')
-    body = "".join(rows) if rows else f'<p class=nk-empty>{rd.h(CARD_EMPTY)}</p>'
+        a = (activity or {}).get(g["owner"])
+        if a and a > (g.get("last_seen") or 0):
+            g["last_seen"] = a
+    gs = sorted(gs, key=lambda g: -(g.get("last_seen") or 0))
+    now = now or time.time()
+    old = []
+    if active_s:
+        act = [g for g in gs if (g.get("last_seen") or 0) >= now - active_s]
+        old = [g for g in gs if g not in act]
+        gs = act[:n]
+    rows = [_card_row(g, bun, pumps, hist, now) for g in gs]
+    if rows:
+        body = "".join(rows)
+    elif old:
+        body = '<p class=nk-empty>Nijedan potvrđeni novčanik nije kupovao u zadnjih 7 dana.</p>'
+    else:
+        body = f'<p class=nk-empty>{rd.h(CARD_EMPTY)}</p>'
+    if old:
+        body += (f'<details class=nk-old><summary>Prikaži neaktivne ({rd.num(len(old))})</summary>'
+                 + "".join(_card_row(g, bun, pumps, hist, now) for g in old) + '</details>')
     return (f'{CSS}<section class=nk-card id=vrijedi-pratiti><h2>{rd.h(CARD_TITLE)}</h2>{body}'
             f'<p class=nk-foot>{rd.h(CARD_FOOT)}</p></section>{COPY_JS}')
 

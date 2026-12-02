@@ -65,3 +65,24 @@ allows (500k calls to 31 Dec):
 * stops at `LONGTAIL_STOP_AT` (450k) calls used this month, read from `/key` every hour.
 
 Key: `LONGTAIL_CG_KEY` (the bot's other CoinGecko key is never used unless `LONGTAIL_USE_MAIN_KEY=1`).
+
+## What's new since 1 Dec
+
+Everything below was added for the hackathon on top of the collector (all of it from 1 December 2026 on):
+
+* **Public page `/graduation-survival`** (Croatian: `/hr/prezivljavanje-nakon-bondanja`), part of the MemeSonar site
+  (`ui/longtailpub.py`): Kaplan-Meier survival curves of pump.fun, letsbonk and bags graduations (inline SVG, no chart
+  library) with sample sizes and the graduation dates, survival at 1 h / 6 h / 24 h / 3 d / 7 d with the number of
+  tokens still followed, "half are dead after", median age at death, share that ever reached 2x, survival by FDV at
+  graduation, the sniper split (top-5 buyer concentration and early buyers who sold within 30 min, shown once each
+  group has 20+ tokens), a live table of the newest graduations (alive / dead at, age, FDV at graduation and now, peak)
+  and a method box. It uses the same death rule and Kaplan-Meier code as `longtail/analyze.py`, reads the database
+  read-only in one ordered pass, and keeps the result in memory for 10 minutes.
+* **Judges' card `/graduation-survival/api-usage`**: every CoinGecko on-chain API call the tracker made, per job
+  (live, history, wallet research, plan check) and per day, the month's totals next to the plan's monthly credit from
+  the last `/key` reading, the endpoints each job calls and what the data is used for. No key, header or path is
+  stored with the counts or shown.
+* Linked from the site menu (Tools) and from the MemeSonar app's token page. For now both pages are `noindex`, not in
+  the sitemap and not opened in robots.txt.
+* Tests: `tests/test_longtailui_offline.py` (synthetic database: same numbers as `analyze.summary`, pages with data,
+  without a database and with an empty one, noindex, not in the sitemap, no key leakage).

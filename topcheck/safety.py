@@ -15,6 +15,13 @@ Verdict:
 """
 
 LP_FAIL, LP_WARN = 20.0, 80.0            # % of LP locked or burned (outside a launchpad curve)
+# 2.12. (vlasnik: „Zašto je rugan kad nije ... ovdje treba paziti što se piše"): in concentrated-liquidity pools
+# (CLMM / DLMM / Whirlpool / DAMM v2) and in the launchpads' migration pools liquidity is many providers' positions,
+# not one LP token a creator could lock or burn, so "LP locked 0 %" there says nothing about a rug. And a token that is
+# already large and liquid is only a warning on an unlocked LP, never a fail (a rug shows as liquidity pulled, which
+# the collapse check measures).
+LP_NA_MARKETS = ("clmm", "dlmm", "whirlpool", "damm", "pump_amm", "pumpswap", "pump-amm", "launchlab", "meteora")
+LP_BIG_MCAP = 5_000_000
 TOP10_FAIL, TOP10_WARN = 60.0, 35.0      # % held by the 10 largest holders, pools and lockers excluded
 DEV_FAIL, DEV_WARN = 20.0, 5.0           # % the creator still holds
 FEE_FAIL = 10.0                          # transfer fee %
@@ -55,7 +62,7 @@ def summarize_rc(rc, extra_pools=()):
     # every account RugCheck knows by name is infrastructure (AMM, locker, launchpad curve, stake pool...), except the
     # creator, who is judged separately
     pools = {a for a, v in known.items() if (v or {}).get("type") != "CREATOR"} | set(extra_pools)
-    best_lp, best_usd = None, -1.0
+    best_lp, best_usd, best_type = None, -1.0, None
     for m in rc.get("markets") or []:
         pools.add(m.get("pubkey"))
         for side in ("liquidityAAccount", "liquidityBAccount"):
@@ -65,7 +72,7 @@ def summarize_rc(rc, extra_pools=()):
         lp = m.get("lp") or {}
         usd = (_num(lp.get("quoteUSD")) or 0) + (_num(lp.get("baseUSD")) or 0)
         if lp.get("lpLockedPct") is not None and usd > best_usd:
-            best_lp, best_usd = _num(lp.get("lpLockedPct")), usd
+            best_lp, best_usd, best_type = _num(lp.get("lpLockedPct")), usd, (m.get("marketType") or None)
     pools.discard(None)
     holders = [h for h in rc.get("topHolders") or []
                if h.get("address") not in pools and h.get("owner") not in pools and (_num(h.get("pct")) or 0) > 0]
@@ -89,6 +96,7 @@ def summarize_rc(rc, extra_pools=()):
         "rugged": bool(rc.get("rugged")),
         "launchpad": ((rc.get("launchpad") or {}).get("name") or "") or None,
         "lp_locked": None if best_lp is None else round(best_lp, 1),
+        "lp_market": best_type,
         "has_market": bool(rc.get("markets")),
         "top10": top10, "insiders": insiders, "dev_pct": dev,
         "creator_tokens": len(rc.get("creatorTokens") or []),
@@ -187,6 +195,15 @@ def volume_check(pair=None, trades=None, full_wash=None):
     return None, "volumen: nema podatka o tradeovima"
 
 
+def _big(pair):
+    """True when DexScreener's pair says the token is already large (fdv or market cap at least LP_BIG_MCAP)."""
+    try:
+        p = pair or {}
+        return max(_num(p.get("marketCap")) or 0, _num(p.get("fdv")) or 0) >= LP_BIG_MCAP
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def judge(mint, rc, sell=None, full=None, pumpfun_suffix="pump", pair=None, trades=None):
     """Combine the checks. `rc` is summarize_rc() output, `sell` sell_test() output, `full` the newest rug.db row
     ({'verdict', 'data': {'hard_fails': [...], 'flags': [...], 'holders': {'top10_pct'}, ...}}) or None. Returns
@@ -221,6 +238,10 @@ def judge(mint, rc, sell=None, full=None, pumpfun_suffix="pump", pair=None, trad
             put("lp", "ok", f"likvidnost na launchpadu ({pad}), tvorac je ne može izvući")
         elif lp is None:
             put("lp", None, "nema podatka o LP-u")
+        elif lp < LP_FAIL and any(k in str(rc.get("lp_market") or "").lower() for k in LP_NA_MARKETS):
+            put("lp", "ok", "likvidnost je u poolu s pozicijama više pružatelja: zaključavanje LP tokena se ne primjenjuje")
+        elif lp < LP_FAIL and _big(pair):
+            put("lp", "warn", f"LP zaključan ili spaljen {lp:.0f}%: kod velikog tokena prati odljev likvidnosti")
         elif lp < LP_FAIL:
             put("lp", "fail", f"LP zaključan ili spaljen samo {lp:.0f}%: likvidnost se može izvući")
         elif lp < LP_WARN:

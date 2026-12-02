@@ -164,7 +164,7 @@ class Verdict(unittest.TestCase):
     def test_order_of_what_stops_a_buy(self):
         self.assertEqual(narrative.token_verdict(90, 400_000, locked="token je rugan"), ("Rugan, ne ulazi", "bad"))
         self.assertEqual(narrative.token_verdict(90, 400_000, rug_verdict="ODBAČEN"), ("Ne ulazi: rug", "bad"))
-        self.assertEqual(narrative.token_verdict(90, 400_000, top_verdict="pao"), ("Pao na provjeri ruga", "bad"))
+        self.assertEqual(narrative.token_verdict(90, 400_000, top_verdict="pao"), ("Pao na provjeri sigurnosti", "bad"))
         self.assertEqual(narrative.token_verdict(90, 400_000, h1=-60), ("Pada, ne ulazi sada", "bad"))
         self.assertEqual(narrative.token_verdict(90, 25_000), ("Ispod 30k $", ""))
         self.assertEqual(narrative.token_verdict(90, 400_000, zone_x=1.0), ("U zoni ulaza", "good"))

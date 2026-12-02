@@ -332,6 +332,9 @@ class Pregled(Base):
             _t, h = pocetna.page({}, now=self.now)
         i_w = h.index("Novčanici koji kupuju prije pumpe")
         i_s = h.index("Skočili nedavno")
+        # 1.12. (vlasnik: "pokaži nešto svježe" na prvom ekranu): the fresh blocks come before the wallet list
+        self.assertLess(h.index("Tokeni koji se sada miču"), i_w)
+        self.assertNotIn("Upravo sada", h)                              # no buys seeded: the block is left out
         i_m = h.index("Makro influenceri")
         i_ap = h.index('id="pg-autopilot"')
         self.assertLess(i_w, i_s)

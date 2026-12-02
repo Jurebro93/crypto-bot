@@ -35,7 +35,8 @@ PUBLIC_PATH = re.compile(r"^/(hr(/.*)?|en|robots\.txt|sitemap\.xml|influencers?(
                          r"macro-influencers?(/.*)?|"   # 15.11. (makroinf/): 404 while the owner switch is off
                          r"pricing|check-influencer|methodology|cijene|provjeri-influencera|metodologija|"   # 28.11.
                          r"en/(pricing|cijene|check-influencer|methodology)|"   # 28.11.: old addresses, 301
-                         r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
+                         r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"
+                         r"graduation-survival(/api-usage)?|"   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
                          r"embed/.*|static/landing/.*|share/novosti\.png)$")
 
 
@@ -392,6 +393,14 @@ def _no_owner(code, raw, gz):
     return code, admstrip.strip(body.decode("utf-8"), "own-only").encode("utf-8")
 
 
+def _no_free(code, raw, gz):
+    """1.12.: (code, html bytes) of a cached page without its plan-free elements (the free tool / plans line on
+    /pregled, kept only in the basic role's copy)."""
+    from ui import admstrip
+    body = raw if raw is not None else gzip.decompress(gz)
+    return code, admstrip.strip(body.decode("utf-8"), "plan-free").encode("utf-8")
+
+
 def _no_admin(code, raw, gz):
     """(code, html bytes) of a cached page without its adm-only elements."""
     from ui import admstrip
@@ -710,6 +719,9 @@ class Handler(BaseHTTPRequestHandler):
             from ui import bnbmreza
             if bnbmreza.is_public(path):   # 29.11. (vlasnik, crawl budget): BNB pages never indexed, links not followed
                 self._index, self._robots = False, "noindex, nofollow"
+            from ui import longtailpub
+            if longtailpub.is_public(path):   # 2.12. (owner, crawl budget): Long Tail pages never indexed
+                self._index, self._robots = False, "noindex, follow"
             if pub[0] == 410:   # 23.11. (SEO): a Telegram channel that is not on the filtered list: gone, cacheable
                 self._robots = "noindex"
                 return self._send(410, pub[1], pub[2], cache_control="public, max-age=86400")
@@ -1092,6 +1104,9 @@ class Handler(BaseHTTPRequestHandler):
             code, raw, gz = pagecache.get(key + (self.lang, "noadm"), lambda c=code, r=raw, g=gz: _no_admin(c, r, g))
         elif AUTH and not _owner(self.user):   # 25.11.: an admin who is not the owner: without the own-only parts
             code, raw, gz = pagecache.get(key + (self.lang, "noown"), lambda c=code, r=raw, g=gz: _no_owner(c, r, g))
+        if AUTH and path == "/pregled" and self.role != "osnovni":   # 1.12.: the plans line only for the free role
+            code, raw, gz = pagecache.get(key + (self.lang, self.role, "nofree"),
+                                          lambda c=code, r=raw, g=gz: _no_free(c, r, g))
         self._send(code, raw, gz=gz, translated=True)
 
     EXPORTABLE = ("kol.db", "strat.db", "shadow.db", "paper.db", "hype.db", "league.db", "wallets.db", "tg.db", "market.db",
