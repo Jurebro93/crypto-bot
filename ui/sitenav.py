@@ -35,6 +35,7 @@ ITEMS = {
         ("kols", "/glossary/kol", "What is a KOL?", "Crypto influencers explained"),
         ("kols", "/check-influencer", "Check an influencer", "Free: what their calls returned"),   # 28.11.
         ("tools", "/best-crypto-tools", "All crypto tools", "The full comparison"),
+        ("tools", "/graduation-survival", "Graduation survival", "pump.fun, letsbonk, bags after bonding"),   # 2.12.
         ("learn", "/blog", "Blog", "All articles"),
         ("learn", "/glossary", "Crypto glossary", "Terms explained in plain words"),
         ("learn", "/methodology", "How we measure", "Out of sample, after real cost"),   # 28.11.
@@ -51,6 +52,7 @@ ITEMS = {
         ("kols", "/hr/rjecnik/kol", "Što je KOL?", "Kripto influenceri objašnjeni"),
         ("kols", "/hr/provjeri-influencera", "Provjeri influencera", "Besplatno: što su donijeli pozivi"),   # 28.11.
         ("tools", "/hr/najbolji-kripto-alati", "Svi kripto alati", "Cijela usporedba"),
+        ("tools", "/hr/prezivljavanje-nakon-bondanja", "Preživljavanje nakon bondanja", "pump.fun, letsbonk, bags nakon bondanja"),
         ("learn", "/hr/blog", "Blog", "Svi članci"),
         ("learn", "/hr/rjecnik", "Kripto rječnik", "Pojmovi objašnjeni jednostavno"),
         ("learn", "/hr/metodologija", "Kako mjerimo", "Izvan uzorka, nakon stvarnog troška"),   # 28.11.

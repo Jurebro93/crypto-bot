@@ -1,0 +1,278 @@
+"""Graduation Survival Tracker on the public site (ui/longtailpub.py, 2.12.2026): the survival page (EN + HR) and the
+judges' API usage card render from a synthetic survival.db and from none or an empty one, the numbers equal
+longtail/analyze.summary, noindex everywhere, never in the sitemap or robots.txt Allow lines, ui/seoindex.py unchanged,
+no API key, header or file path in any page, hostile token names escaped."""
+import os
+import random
+import re
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from longtail import analyze, store  # noqa: E402
+from ui import longtailpub as L  # noqa: E402
+
+NOW = 1_764_633_600   # 2025-12-02 00:00 UTC (any fixed moment works)
+SECRET = "CG-sekret-ne-smije-van-123"
+WSOL = "So11111111111111111111111111111111111111112"
+B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+# target survival at 1 h / 6 h / 24 h / 3 d / 7 d per launchpad (realistic shapes, the pump.fun one from the backfill)
+SHAPES = {"pump.fun": (0.65, 0.32, 0.22, 0.12, 0.049), "letsbonk": (0.58, 0.27, 0.17, 0.09, 0.04),
+          "bags": (0.72, 0.41, 0.30, 0.18, 0.08)}
+LP = {"pump.fun": ("pumpswap", "pump"), "letsbonk": ("raydium", "bonk"), "bags": ("meteora-damm-v2", "BAGS")}
+
+
+def _addr(rng, suffix=""):
+    return "".join(rng.choice(B58) for _ in range(44 - len(suffix))) + suffix
+
+
+def _death_age(rng, shape):
+    """Inverse of a survival curve through (0,1), the checkpoints and beyond 7 d (log-time interpolation)."""
+    u = rng.random()
+    pts = [(0.02, 1.0)] + list(zip((1, 6, 24, 72, 168), shape))
+    for (t0, s0), (t1, s1) in zip(pts, pts[1:]):
+        if s1 <= u <= s0:
+            f = (s0 - u) / (s0 - s1) if s0 > s1 else 0
+            import math
+            return math.exp(math.log(t0) + f * (math.log(t1) - math.log(t0)))
+    return None   # survives the week
+
+
+def build_db(path, counts=None, now=NOW, seed=7, recent=40, sniper_share=0.5, calls_days=12, hostile=True):
+    """A synthetic tracker database: completed 7-day cohorts with hourly candles (backfill shape), young pools with live
+    re-reads (obs), sniper reads, the call counter and a /key reading. Deterministic for a seed."""
+    rng = random.Random(seed)
+    counts = counts or {"pump.fun": 160, "letsbonk": 60, "bags": 30}
+    con = store.connect(path)
+    for lp, n in counts.items():
+        dex, suf = LP[lp]
+        for i in range(n):
+            young = i < recent * n // sum(counts.values())
+            created = int(now - (rng.uniform(1, 160) * 3600 if young else rng.uniform(8, 16) * 86400))
+            created -= created % 60
+            pool, tok = _addr(rng), _addr(rng, suf)
+            p0 = rng.uniform(2.5e-5, 1.4e-4)
+            fdv0 = p0 * 1e9
+            death = _death_age(rng, SHAPES[lp])
+            peak_x = rng.choice((1.1, 1.3, 1.6, 1.9)) if rng.random() > 0.29 else rng.uniform(2, 9)
+            peak_at = (death or 168) * rng.uniform(0.1, 0.6)
+            name = f"TOKEN{i} / SOL"
+            if hostile and lp == "pump.fun" and i == 0:
+                name = "<script>alert(1)</script> / SOL"
+            con.execute("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, liq0, peak, "
+                        "launchpad) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        (pool, tok, name, dex, created, created + (60 if young else 86400 * 8), p0, fdv0, 12000,
+                         p0 * peak_x, lp))
+
+            def price(age):
+                if death is not None and age >= death:
+                    return p0 * rng.uniform(0.02, 0.09)
+                if age <= peak_at:
+                    return p0 * (1 + (peak_x - 1) * age / max(peak_at, 0.01))
+                return p0 * max(0.15, peak_x * (1 - 0.5 * (age - peak_at) / 168))
+
+            if young:   # live re-reads every 10 min to 6 h, hourly after
+                age = 0.1
+                while created + age * 3600 <= now:
+                    pr = price(age)
+                    vol = 20000 if (death is None or age < death) else 50
+                    con.execute("INSERT INTO obs VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                (pool, int(created + age * 3600), age, pr, pr * 1e9, 9000, vol / 24, vol, 10, 200))
+                    age += 1 / 6 if age < 6 else 1
+            else:       # hourly candles to day 7 (hour-aligned like CoinGecko)
+                ts = created - created % 3600
+                while ts < created + 169 * 3600:
+                    age = (ts + 3600 - created) / 3600
+                    pr = price(age)
+                    v = 3000 if (death is None or age < death) else 5
+                    con.execute("INSERT INTO candles VALUES (?,?,?,?,?,?,?)", (pool, ts, pr, pr * 1.05, pr * 0.95, pr, v))
+                    ts += 3600
+            if rng.random() < sniper_share:
+                top5 = rng.uniform(0.2, 0.9)
+                con.execute("INSERT INTO snipers VALUES (?,?,?,?,?,?,?)",
+                            (pool, rng.randint(80, 900), rng.randint(30, 300), rng.uniform(2e3, 4e4), top5,
+                             rng.uniform(0.1, 0.9), 1))
+    for k in range(calls_days):
+        day = __import__("time").strftime("%Y-%m-%d", __import__("time").gmtime(now - (calls_days - 1 - k) * 86400))
+        for job, n in (("live", rng.randint(5200, 7400)), ("hist", rng.randint(18000, 25000)),
+                       ("wallet", rng.randint(3000, 8000)), ("meta", 24)):
+            con.execute("INSERT INTO calls VALUES (?,?,?)", (day, job, n))
+    month = __import__("time").strftime("%Y-%m", __import__("time").gmtime(now))
+    used = con.execute("SELECT COALESCE(SUM(n), 0) FROM calls WHERE day LIKE ?", (month + "%",)).fetchone()[0] + 1234
+    store.kv_set(con, "key_usage", {"plan": "Analyst", "monthly_call_credit": 500000,
+                                    "current_total_monthly_calls": used, "current_remaining_monthly_calls": 500000 - used,
+                                    "rate_limit_request_per_minute": 500, "api_key": SECRET})
+    con.commit()
+    con.close()
+
+
+INTERNAL = re.compile(r"\w+\.(?:py|db)\b|longtail_data|/home/|/tmp/|x-cg-pro-api-key|x-cg-demo|LONGTAIL_CG_KEY|"
+                      r"COINGECKO_API_KEY|insajderi|i2_src|cg_hackathon")
+
+
+def _text(html):
+    html = re.sub(r"(?s)<script.*?</script>", "", html)
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+
+
+class WithData(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.path = os.path.join(cls.tmp.name, "survival.db")
+        build_db(cls.path)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {"LONGTAIL_DB": self.path, "LONGTAIL_CG_KEY": SECRET})
+        self.env.start()
+        L.drop_cache()
+
+    def tearDown(self):
+        self.env.stop()
+        L.drop_cache()
+
+    def test_same_numbers_as_the_tracker(self):
+        con = store.connect(self.path)
+        ref = analyze.summary(con)
+        mine = L.compute(L._ro(self.path), now=NOW)
+        self.assertEqual(mine["n"], ref["n"])
+        a = ref["groups"]["all"]
+        for cp in analyze.CHECKPOINTS:
+            self.assertEqual(mine["all"]["cp"][str(cp)]["survival"], a["checkpoints"][cp]["survival"], cp)
+            self.assertEqual(mine["all"]["cp"][str(cp)]["at_risk"], a["checkpoints"][cp]["at_risk"], cp)
+        self.assertAlmostEqual(mine["all"]["share_2x"], a["share_2x"], places=3)
+        self.assertEqual(set(mine["launchpads"]), {"pump.fun", "letsbonk", "bags"})
+        self.assertEqual(sum(g["n"] for g in mine["launchpads"].values()), mine["n"])
+        self.assertTrue(mine["latest"])
+        self.assertGreater(mine["n_snipers"], 0)
+
+    def test_survival_pages(self):
+        for lang in ("en", "hr"):
+            html = L.survival_page(lang, now=NOW)
+            head = html.split("</head>", 1)[0]
+            self.assertIn('<meta name=robots content="noindex,follow">', head)
+            self.assertIn("<svg", html)
+            self.assertNotIn("<script>alert", html)
+            self.assertIn("&lt;script&gt;", html)
+            for lp in ("pump.fun", "letsbonk", "bags"):
+                self.assertIn(lp, html)
+            txt = _text(html)
+            self.assertIn("CoinGecko on-chain API (GeckoTerminal)", txt)
+            self.assertIn("not financial advice" if lang == "en" else "ne financijski savjet", txt)
+            self.assertNotIn(SECRET, html)
+            self.assertIsNone(INTERNAL.search(txt), INTERNAL.search(txt))
+            self.assertIn("/graduation-survival/api-usage", html)
+            self.assertNotIn("cdn.", html.split("<body>", 1)[1].split("<footer", 1)[0])   # no chart library
+
+    def test_api_card(self):
+        html = L.api_page("en")
+        self.assertIn('<meta name=robots content="noindex,follow">', html.split("</head>", 1)[0])
+        self.assertNotIn(SECRET, html)
+        self.assertNotIn("api_key", html)
+        txt = _text(html)
+        self.assertIsNone(INTERNAL.search(txt), INTERNAL.search(txt))
+        self.assertIn("500,000", txt)        # the plan's credit from the /key reading
+        self.assertIn("Analyst", txt)
+        self.assertIn("top_traders", txt)    # endpoints per job
+        self.assertIn("megafilter", txt)
+        self.assertIn("<svg", html)
+
+    def test_public_route_and_server(self):
+        from ui import public
+        import run_ui
+        for path in ("/graduation-survival", "/hr/prezivljavanje-nakon-bondanja", "/graduation-survival/api-usage"):
+            public.drop_caches()
+            code, raw, _ct = public.route(path)
+            self.assertEqual(code, 200, path)
+            self.assertIn(b"noindex", raw)
+            self.assertNotIn(SECRET.encode(), raw)
+            self.assertTrue(run_ui.PUBLIC_PATH.match(path), path)
+            self.assertTrue(L.is_public(path))
+        public.drop_caches()
+        with open(run_ui.__file__, encoding="utf-8") as f:
+            self.assertIn("longtailpub.is_public(path)", f.read())
+
+    def test_hostile_key_reading(self):
+        con = L._ro(self.path)
+        k = L.key_reading(con)
+        self.assertNotIn("api_key", k)
+        self.assertEqual(k["monthly_call_credit"], 500000)
+
+
+class Empty(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        L.drop_cache()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+        L.drop_cache()
+
+    def test_missing_db(self):
+        p = os.path.join(self.tmp.name, "nema", "survival.db")
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
+            for lang in ("en", "hr"):
+                html = L.survival_page(lang)
+                self.assertIn("noindex", html)
+                self.assertIn("Data is being collected" if lang == "en" else "Podaci se skupljaju", html)
+            self.assertIn("No API calls recorded yet", L.api_page("en"))
+        self.assertFalse(os.path.exists(os.path.dirname(p)))   # read-only: nothing created
+
+    def test_empty_db(self):
+        p = os.path.join(self.tmp.name, "survival.db")
+        store.connect(p).close()
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
+            self.assertIn("Data is being collected", L.survival_page("en"))
+            self.assertIn("No API calls recorded yet", L.api_page("en"))
+
+    def test_only_young_pools_and_no_snipers(self):
+        p = os.path.join(self.tmp.name, "mlado.db")
+        build_db(p, counts={"pump.fun": 12}, recent=12, sniper_share=0, calls_days=1, hostile=False)
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
+            html = L.survival_page("en")
+            self.assertIn("Sniper reads are still being collected", html)
+            self.assertIn("small sample", html)
+
+
+class Indexing(unittest.TestCase):
+    PATHS = ("/graduation-survival", "/hr/prezivljavanje-nakon-bondanja", "/graduation-survival/api-usage")
+
+    def test_not_indexable_not_in_sitemap_not_allowed(self):
+        from ui import public, seoindex
+        for p in self.PATHS:
+            self.assertFalse(seoindex.indexable(p), p)
+        urls = {u for en, hr, _p, _m in seoindex.core_urls() for u in (en, hr) if u}
+        self.assertFalse(any("graduation" in u or "bondanja" in u for u in urls))
+        sm = public.sitemap()
+        self.assertNotIn("graduation-survival", sm)
+        self.assertNotIn("prezivljavanje", sm)
+        allow = [ln[len("Allow: "):] for ln in public.robots().splitlines() if ln.startswith("Allow: ")]
+        for p in self.PATHS:
+            hit = [a for a in allow if (p == a.rstrip("$") if a.endswith("$") else p.startswith(a))]
+            self.assertEqual(hit, [], p)
+
+    def test_seo_core_unchanged(self):
+        import subprocess
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        r = subprocess.run(["git", "-C", here, "diff", "--quiet", "origin/main", "--", "ui/seoindex.py"], capture_output=True)
+        if r.returncode in (0, 1):
+            self.assertEqual(r.returncode, 0, "ui/seoindex.py must not change")
+
+    def test_linked_from_nav_and_app(self):
+        from ui import sitenav
+        self.assertIn("/graduation-survival", sitenav.nav("en"))
+        self.assertIn("/hr/prezivljavanje-nakon-bondanja", sitenav.mobile("hr"))
+        from ui import tokens
+        _t, body = tokens.page({}, now=NOW, d={"tokens": [], "pumps": []})
+        self.assertIn("/hr/prezivljavanje-nakon-bondanja", body)
+
+
+if __name__ == "__main__":
+    unittest.main()

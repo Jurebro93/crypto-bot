@@ -959,6 +959,16 @@ def _bnb_page(path):
         return None
 
 
+def _longtail_page(path):
+    """2.12.: fn() of a Graduation Survival page (ui/longtailpub), else None."""
+    try:
+        from ui import longtailpub
+        return longtailpub.public_route(path)
+    except Exception as e:  # noqa: BLE001
+        print(f"longtailpub: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
+
+
 def _bnb_switch(lang):
     """29.11.: the network switch (Solana | BNB Chain) on the Solana coin pages; '' if that module fails."""
     try:
@@ -1025,6 +1035,8 @@ def route(path, gate=False):
         fn, ctype = _seo_page(path), "text/html"
     elif _bnb_page(path):   # 29.11. (ui/bnbmreza): BNB Chain list and coin pages, noindex, not in the sitemap
         fn, ctype = _bnb_page(path), "text/html"
+    elif _longtail_page(path):   # 2.12. (ui/longtailpub, Long Tail hackathon): noindex, not in the sitemap
+        fn, ctype = _longtail_page(path), "text/html"
     elif re.fullmatch(r"(/hr)?/coin/[^/]+", path):
         lang, slug = ("hr" if path.startswith("/hr") else "en"), path.rsplit("/", 1)[1]
         fn, ctype = (lambda: coin_page(slug, lang) or _tp(lambda T: T.page(slug, lang), None)), "text/html"
