@@ -14,8 +14,8 @@ CSS = """
 .tw th,.tw td{padding:5px 8px}.tw td{font-size:13px}
 .tw thead th{position:sticky;top:0;z-index:2;white-space:normal;vertical-align:bottom;min-width:44px}
 .tw td.wrap{min-width:200px;max-width:420px}
-.tw .stk{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--line)}
-.tw thead th.stk{z-index:3}
+:where(.tw) .stk{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--line)}
+.tw thead th.stk{z-index:3}.tsc:has(table.cards){overflow:visible}
 tr:hover td{background:color-mix(in srgb,var(--acc) 5%,var(--card))}
 .tw .ch{display:none}
 .colbar{display:flex;justify-content:flex-end;gap:8px;align-items:center;margin:2px 0 4px;position:relative;font-size:12px}

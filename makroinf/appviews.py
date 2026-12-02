@@ -75,23 +75,33 @@ form.mi-f .go{display:flex;align-items:flex-end;gap:8px}form.mi-f button{font:in
 background:var(--acc);color:#fff;border:0;border-radius:10px;padding:9px 14px;cursor:pointer;flex:1}
 form.mi-f .go a{font-size:14px;color:var(--mut);text-decoration:none;padding:9px 4px;white-space:nowrap}
 .mi-cnt{font-size:14px;color:var(--mut);margin:14px 0 4px}
-table.mi-lib{width:100%;border-collapse:collapse;font-size:14.5px;table-layout:fixed}
-table.mi-lib col.cd{width:96px}table.mi-lib col.ch{width:150px}table.mi-lib col.cc{width:190px}table.mi-lib col.ce{width:108px}
-table.mi-lib th{font-weight:500;color:var(--mut);font-size:12.5px;text-align:left;padding:8px 8px;border-bottom:1px solid var(--line)}
-table.mi-lib td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-table.mi-lib td.d{white-space:nowrap;color:var(--mut);font-size:13.5px}table.mi-lib td.h a{color:var(--fg);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
-table.mi-lib .tx{line-height:1.45;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
-table.mi-lib .qt{color:var(--mut);font-size:13px;margin-top:4px;border-left:2px solid var(--line);padding-left:7px;overflow-wrap:anywhere}
+.mi-tw{margin:4px 0 0}
+table.mi-lib{width:100%;min-width:720px;border-collapse:collapse;font-size:14.5px;table-layout:fixed}
+table.mi-lib col.mc-d{width:104px}table.mi-lib col.mc-h{width:150px}table.mi-lib col.mc-c{width:190px}table.mi-lib col.mc-e{width:118px}
+table.mi-lib th{font-weight:500;color:var(--mut);font-size:12.5px;text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);white-space:normal}
+table.mi-lib td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top;white-space:normal;min-width:0}
+table.mi-lib td.d{color:var(--mut);font-size:13.5px}table.mi-lib td.d span{display:block;white-space:nowrap}
+table.mi-lib td.h a{color:var(--fg);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+table.mi-lib .tx{line-height:1.45;overflow-wrap:anywhere;-webkit-line-clamp:5;line-clamp:5}
+table.mi-lib .tx.open{-webkit-line-clamp:unset;line-clamp:none}
+table.mi-lib .qt{color:var(--mut);font-size:13px;margin-top:4px;border-left:2px solid var(--line);padding-left:7px;overflow-wrap:anywhere;
+-webkit-line-clamp:2;line-clamp:2}table.mi-lib .qt.open{-webkit-line-clamp:unset;line-clamp:none}
 table.mi-lib .po{font-size:13px;margin-top:4px}table.mi-lib .po a{color:var(--acc);text-decoration:none}
-table.mi-lib td.e{white-space:nowrap;text-align:right;color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+table.mi-lib td.e{text-align:right;color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+table.mi-lib td.e span{display:block;white-space:nowrap}
 .mi-cl{display:inline-block;font-size:12.5px;border-radius:999px;padding:2px 8px;border:1px solid var(--line);background:var(--soft);
-margin:0 4px 4px 0;white-space:nowrap}.mi-cl.good{background:var(--goodbg)}.mi-cl.bad{background:var(--badbg)}.mi-cl.mut{color:var(--mut)}
-@media(max-width:700px){table.mi-lib,table.mi-lib tbody{display:block}table.mi-lib thead,table.mi-lib colgroup{display:none}
-table.mi-lib td.d br{display:none}table.mi-lib td.e br{display:none}table.mi-lib td.e{white-space:normal}
-table.mi-lib tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
-table.mi-lib td{display:block;border:0;padding:0}table.mi-lib td.h{grid-column:1;grid-row:1}
-table.mi-lib td.d{grid-column:2;grid-row:1;text-align:right}table.mi-lib td.c{grid-column:1/3;margin-top:5px}
-table.mi-lib td.x{grid-column:1/3;margin-top:2px}table.mi-lib td.e{grid-column:1/3;text-align:left;margin-top:4px}}
+margin:0 4px 4px 0;white-space:normal;max-width:100%;overflow-wrap:anywhere;line-height:1.35}.mi-cl.good{background:var(--goodbg)}.mi-cl.bad{background:var(--badbg)}.mi-cl.mut{color:var(--mut)}
+@media(max-width:700px){.mi-tw{overflow:visible}
+table.mi-lib,table.mi-lib tbody{display:block;min-width:0;width:100%}table.mi-lib thead,table.mi-lib colgroup{display:none}
+table.mi-lib tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+table.mi-lib td{display:block;border:0;padding:0;position:static;background:none;box-shadow:none;max-width:none;font-size:14.5px}
+table.mi-lib td.h{grid-column:1;grid-row:1;min-width:0}
+table.mi-lib td.d{grid-column:2;grid-row:1;text-align:right;font-size:13px}table.mi-lib td.d span{display:inline}
+table.mi-lib td.d span+span:before{content:" · "}
+table.mi-lib td.c{grid-column:1/3;margin-top:6px}table.mi-lib td.x{grid-column:1/3;margin-top:2px}
+table.mi-lib .tx{-webkit-line-clamp:3;line-clamp:3}table.mi-lib .tx.open{-webkit-line-clamp:unset;line-clamp:none}
+table.mi-lib td.e{grid-column:1/3;text-align:left;margin-top:5px;font-size:13px}
+table.mi-lib td.e span{display:inline}table.mi-lib td.e span+span:before{content:" · "}}
 .mi-pg{display:flex;justify-content:space-between;margin:14px 0 0;font-size:15px}.mi-pg a{color:var(--acc);text-decoration:none}
 .mi-pg span{color:var(--mut)}
 """
@@ -376,19 +386,20 @@ def library_html(qs, now=None):
     trs = []
     for r in res["rows"]:
         h = r["handle"]
-        qt = (f"<div class=qt>{'@' + _esc(r['quoted_handle']) + ': ' if r.get('quoted_handle') else ''}"
+        qt = (f"<div class='qt clamp'>{'@' + _esc(r['quoted_handle']) + ': ' if r.get('quoted_handle') else ''}"
               f"{_esc((r['quoted_text'] or '')[:280])}</div>" if r.get("quoted_text") else "")
         url = r.get("url") or _post(h, r["id"])
-        trs.append(f"<tr><td class=d>{_date(r['ts'], '%d.%m.%Y.')}<br>{_date(r['ts'], '%H:%M')}</td>"
+        trs.append(f"<tr><td class=d><span>{_date(r['ts'], '%d.%m.%Y.')}</span><span>{_date(r['ts'], '%H:%M')}</span></td>"
                    f"<td class=h><a href='/kol-makro/{quote(h)}'>@{_esc(h)}</a></td>"
                    f"<td class=c>{_calls_html(r)}</td>"
-                   f"<td class=x><div class=tx>{_esc(r['text'] or '')}</div>{qt}<div class=po><a href='{_esc(url)}' "
+                   f"<td class=x><div class='tx clamp' title='Dodirni za cijeli tekst'>{_esc(r['text'] or '')}</div>{qt}"
+                   f"<div class=po><a href='{_esc(url)}' "
                    f"target=_blank rel='noopener nofollow'>objava ↗</a></div></td>"
-                   f"<td class=e>{_num(r.get('likes'))} sviđanja<br>{_num(r.get('retweets'))} dijeljenja<br>"
-                   f"{_num(r.get('views'))} pregleda</td></tr>")
-    table = ("<table class='mi-lib nocols'><colgroup><col class=cd><col class=ch><col class=cc><col><col class=ce>"
+                   f"<td class=e><span>{_num(r.get('likes'))} sviđanja</span><span>{_num(r.get('retweets'))} dijeljenja</span>"
+                   f"<span>{_num(r.get('views'))} pregleda</span></td></tr>")
+    table = ("<div class='tsc mi-tw'><table class='mi-lib nocols'><colgroup><col class=mc-d><col class=mc-h><col class=mc-c><col><col class=mc-e>"
              "</colgroup><thead><tr><th>Vrijeme (UTC)</th><th>Račun</th><th>Izjava</th><th>Objava</th>"
-             "<th style=text-align:right>Odjek</th></tr></thead><tbody>" + "".join(trs) + "</tbody></table>"
+             "<th style=text-align:right>Odjek</th></tr></thead><tbody>" + "".join(trs) + "</tbody></table></div>"
              if trs else str(R.hint("Nijedna objava ne odgovara filtrima.")))
 
     def pg(p):
