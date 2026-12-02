@@ -122,5 +122,17 @@ class Browser(unittest.TestCase):
             self.assertTrue(t["shadow"], t)
 
 
+class Compact(unittest.TestCase):
+    """2.12. (vlasnik odabrao C i D): < 700 px 4–7 stupaca = C (tri glavna + dodir), 8+ = D (dva retka)."""
+    def test_compact_modes(self):
+        for s in ("table.mc tr{display:grid", "table.md tr{display:flex", "tr.mo>.mx{display:flex", ".msrt"):
+            self.assertIn(s, H.TABLE_CSS)
+        for s in ("mode=vis.length>7?'md':'mc'", "v!=='table'", "classList.add('mo')", "addEventListener('mobview',all)"):
+            self.assertIn(s, H.TABLE_JS)
+        from ui import cols
+        self.assertIn("const cardsOn=()=>false", cols.JS)
+        self.assertIn("Puna tablica", cols.JS)
+
+
 if __name__ == "__main__":
     unittest.main()
