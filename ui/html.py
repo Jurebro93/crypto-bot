@@ -432,7 +432,7 @@ dialog#gl::backdrop{background:rgba(0,0,0,.45)}dialog#gl .bar2{position:sticky;t
 dialog#gl .bar2 button{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer}
 dialog#gl .body{padding:6px 18px 18px;font-size:15px;line-height:1.55}dialog#gl h3{font-size:18px;margin:6px 0 6px}
 .gl-cat{font-size:12px;color:var(--mut);margin-top:10px}.gl-short{font-weight:600}.gl-here{background:var(--bg);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px}
-.gl-ex{border-left:3px solid var(--acc);padding:4px 10px;margin:10px 0;font-size:14px}.gl-where,.gl-rel{margin:8px 0;font-size:14px}
+.gl-ex{border-left:3px solid var(--acc);padding:4px 10px;margin:10px 0;font-size:14px;overflow-wrap:anywhere}.gl-where,.gl-rel{margin:8px 0;font-size:14px}
 .gl-chip{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin:2px 2px 2px 0;text-decoration:none;font-size:13px}
 .tip{display:inline-block;min-width:18px;text-align:center}
 .gl-top input{width:100%;max-width:560px;font-size:16px;padding:9px 12px;border-radius:10px}
@@ -824,6 +824,49 @@ def seg(items, cur):
     return "<nav class=seg>" + "".join(f'<a href="{h}" class="{"on" if h == cur else ""}">{esc(t)}</a>' for h, t in items) + "</nav>"
 
 
+# 2.12. (vlasnik, snimka biblioteke makro objava s mobitela: "Tablica nije lijepo posložena, ide izvan ekrana ... Prvi
+# stupac uvijek mora ostati vidljiv kako god scrollaš desno"): one table system for the app (page()) and the public pages
+# (ui/public.py). Every data table scrolls sideways inside its own box (.tw, or .tsc that TABLE_JS puts around a table
+# built by hand), never the page; its first column stays (sticky, the row's background, a soft shadow once scrolled);
+# text cells wrap, numbers stay on one line, pills never leave their cell, long post text is clamped (.clamp, a tap opens
+# it). :where() keeps the defaults at the lowest specificity, so a page's own colours (hover, a selected row) still win.
+# A table opts out with class nostk; tables switched to cards (ui/cols.py) or folded into rows by their own CSS are left.
+TABLE_CSS = """
+html,body{overflow-x:clip}main{overflow-wrap:break-word;min-width:0}
+.tw,.tsc{overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;max-width:100%}
+.tsc{margin:0 0 12px}.tsc:has(table.cards){overflow:visible}
+:where(.tw,.tsc)>table{min-width:100%}
+:where(.tw,.tsc) :where(table:not(.cards):not(.nostk)) :where(tr)>:first-child{position:sticky;left:0;z-index:1}
+:where(.tw,.tsc) :where(table:not(.cards):not(.nostk)) :where(tr)>td:first-child{background-color:var(--card,#fff)}
+:where(.tw,.tsc) :where(table:not(.cards):not(.nostk)) :where(tr:hover)>td:first-child{background-color:var(--soft,#f6f7fb)}
+.tw thead tr>:first-child,.tsc thead tr>:first-child{z-index:3}
+:where(.tw.sx,.tsc.sx) :where(table:not(.cards):not(.nostk)) :where(tr)>:first-child{box-shadow:7px 0 7px -6px rgba(11,18,32,.22),1px 0 0 var(--line,#e8ebf2)}
+:where(.tw,.tsc) :where(td.n,th.n){white-space:nowrap}
+:where(td,th) :where(.b,.mi-cl,.pill,.badge,.chip){max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
+.clamp{display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.clamp.open{display:block;-webkit-line-clamp:unset;line-clamp:none;overflow:visible}
+@media(max-width:700px){
+:where(.tw,.tsc) :where(table:not(.cards):not(.nostk)) :where(tr)>:first-child{max-width:44vw;min-width:72px;white-space:normal;overflow-wrap:anywhere}
+:where(.tw,.tsc) :where(table:not(.cards)) :where(td,th){font-size:13px}
+:where(.tsc) :where(td,th){padding:5px 7px}}
+"""
+
+TABLE_JS = r"""
+(()=>{const box=t=>{for(let a=t.parentElement;a&&a!==document.body;a=a.parentElement){
+ if(a.classList.contains('tw')||a.classList.contains('tsc'))return true;const o=getComputedStyle(a).overflowX;
+ if(o==='auto'||o==='scroll'||o==='hidden')return true}return false};
+const wrap=()=>document.querySelectorAll('main table').forEach(t=>{if(t._tsc)return;t._tsc=1;
+ if(box(t)||getComputedStyle(t).display!=='table')return;const d=document.createElement('div');d.className='tsc';
+ t.parentNode.insertBefore(d,t);d.appendChild(t)});
+document.addEventListener('scroll',e=>{const b=e.target;if(b&&b.classList&&(b.classList.contains('tw')||b.classList.contains('tsc')))
+ b.classList.toggle('sx',b.scrollLeft>2)},true);
+document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest('.clamp');if(c&&!e.target.closest('a'))c.classList.toggle('open')});
+let q=0;const go=()=>{if(!q){q=1;requestAnimationFrame(()=>{q=0;wrap()})}};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',wrap):wrap();
+new MutationObserver(go).observe(document.body,{childList:true,subtree:true})})();
+"""
+
+
 def page(title, body, path="/"):
     from ui.charts import CSS as CH_CSS, JS as CH_JS
     cur = nav_item(path)
@@ -849,9 +892,9 @@ def page(title, body, path="/"):
     return (f"<!doctype html><html lang={i18n.lang()}><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
             f"initial-scale=1'><meta name=color-scheme content=light><title>{esc(title)} · {esc(name)}</title>{_fav.HEAD}"
             f"<meta name=novo content=\"{esc(nk)}\" data-t=\"{esc(nt)}\" translate=no><script>{ADMIN_JS}</script>"
-            f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{MS_CSS}</style></head><body>"
+            f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{MS_CSS}{TABLE_CSS}</style></head><body>"
             f"{header}{ban}<div class=shell>{side_menu(cur, path)}<div class=scrim data-nav></div><main>{secnav.markup()}{annotate(body)}</main></div>"
-            f"{bbar}<script>{(JS + GL_JS + CH_JS + COLS_JS + NAV_JS).replace('__PAGES__', _pages_json())}{secnav.JS}</script>{deploypage.register_tag()}</body></html>")
+            f"{bbar}<script>{(JS + GL_JS + CH_JS + COLS_JS + NAV_JS).replace('__PAGES__', _pages_json())}{secnav.JS}{TABLE_JS}</script>{deploypage.register_tag()}</body></html>")
 
 
 def map_page(qs=None):
@@ -976,7 +1019,7 @@ def table(headers, rows, tid=None, empty="Nema podataka.", mints=None, limit=Non
         m = mints[len(body)] if mints else None
         body.append((f'<tr class=clk data-mint="{esc(m)}">' if m else "<tr>") + "".join(tds) + "</tr>")
     idattr = f' id="{tid}"' if tid else ""
-    return f'<div class="tw"><table class="s"{idattr}><thead><tr>{"".join(hs)}</tr></thead><tbody>{"".join(body)}</tbody></table></div>{more}'
+    return f'<div class="tw"><table class="s stk1"{idattr}><thead><tr>{"".join(hs)}</tr></thead><tbody>{"".join(body)}</tbody></table></div>{more}'
 
 
 def filt(tid, placeholder="Filtriraj…"):

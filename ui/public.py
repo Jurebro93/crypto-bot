@@ -19,7 +19,7 @@ import threading
 import time
 from urllib.parse import quote
 
-from ui.html import esc, logo
+from ui.html import TABLE_CSS, TABLE_JS, esc, logo
 from ui.urls import app_link as _app_link
 from ui import favicon as _fav  # noqa: E402
 
@@ -177,6 +177,7 @@ EXTRA_CSS = """
 table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:12px 14px;text-align:left;white-space:nowrap;
 border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--mut);font-weight:600;background:var(--soft)}
 tr:last-child td{border-bottom:0}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td a{color:var(--acc);font-weight:600}
+@media(max-width:700px){.tw th,.tw td{padding:9px 10px}}
 .pos{color:#16a34a}.neg{color:#dc2626}.mut{color:var(--mut)}
 .cards{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:8px 0 28px}
 @media(max-width:900px){.cards{grid-template-columns:repeat(3,1fr)}}@media(max-width:520px){.cards{grid-template-columns:1fr 1fr}}
@@ -438,13 +439,13 @@ def _shell(lang, title, desc, path_en, path_hr, body, canonical_lang=None, jsonl
 {og_tags(lang, base + og_image, og_alt)}<meta name="twitter:title" content="{esc(title)}">
 <meta name="twitter:description" content="{esc(desc)}">
 <meta name=theme-color content="#ffffff">{_fav.HEAD}{jsonld}
-<style>{CSS}{EXTRA_CSS}{_nav_css()}{blog.CSS}{blogviz.CSS}{tools.CSS}{botguides.CSS}{calcs.CSS}{secnav.CSS}</style></head><body>
+<style>{CSS}{EXTRA_CSS}{_nav_css()}{blog.CSS}{blogviz.CSS}{tools.CSS}{botguides.CSS}{calcs.CSS}{secnav.CSS}{TABLE_CSS}</style></head><body>
 <nav class='top s'><div class=w><a class=brand href={t['home']}>{svg}<span>{esc(name)}</span></a><span class=sp></span>
 {nav_links(lang)}{switch}
 <a class=lnk href={_app_link('/prijava')}>{t['login']}</a><a class='btn p sm' href={'/pricing' if lang == 'en' else '/hr/cijene'}>{'Pricing' if lang == 'en' else 'Cijene'}</a>{mobile_menu(lang)}</div></nav>
 <main class=w>{secnav.markup(*SECNAV_L[lang], lang=lang)}{body}</main>
 <footer style='margin-top:64px'><div class=w>{_foot_links(lang)}{_foot_extra(lang)}© {time.gmtime().tm_year} {esc(name)} · {t['foot']}</div></footer>
-<script>{secnav.JS}</script>{_ga_tag(lang)}</body></html>"""
+<script>{secnav.JS}{TABLE_JS}</script>{_ga_tag(lang)}</body></html>"""
 
 
 LB_T = {
