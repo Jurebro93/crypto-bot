@@ -261,12 +261,13 @@ def token_verdict(conf, mcap=None, rug_verdict=None, locked=None, top_verdict=No
     The order is the order of what stops a buy: rugged / rejected / failed the check first, then a crash in the last
     hour, then today's suggestion and its entry zone (same rule as Pregled), then the confidence level."""
     if locked:
-        return "Rugan, ne ulazi", "bad"
+        # 2.12. (vlasnik): "Rugan" only when it is rugged; a failed safety check is a risk, not a fact about the token
+        return ("Rugan, ne ulazi", "bad") if "rugan" in str(locked) else ("Visok rizik: pao na provjeri sigurnosti", "bad")
     rv = (rug_verdict or "").upper()
     if rv == "ODBAČEN":
         return "Ne ulazi: rug", "bad"
     if (top_verdict or "") == "pao":
-        return "Pao na provjeri ruga", "bad"
+        return "Pao na provjeri sigurnosti", "bad"
     if rv == "VISOK RIZIK":
         return "Visok rizik", "bad"
     if h1 is not None and h1 <= -50:

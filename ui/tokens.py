@@ -240,7 +240,7 @@ def rejected_reason(r):
     if rv == "VISOK RIZIK":
         return "Rug: visok rizik"
     if ((r.get("top") or {}).get("verdict") or "") == "pao":
-        return "Pao na provjeri ruga"
+        return "Pao na provjeri sigurnosti"
     if (r.get("tier") or {}).get("t0") == "pad":
         return "Pao na mehanici ruga"
     return "Odbačen"
