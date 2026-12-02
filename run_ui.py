@@ -35,7 +35,8 @@ PUBLIC_PATH = re.compile(r"^/(hr(/.*)?|en|robots\.txt|sitemap\.xml|influencers?(
                          r"macro-influencers?(/.*)?|"   # 15.11. (makroinf/): 404 while the owner switch is off
                          r"pricing|check-influencer|methodology|cijene|provjeri-influencera|metodologija|"   # 28.11.
                          r"en/(pricing|cijene|check-influencer|methodology)|"   # 28.11.: old addresses, 301
-                         r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
+                         r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"
+                         r"graduation-survival(/api-usage)?|"   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
                          r"embed/.*|static/landing/.*|share/novosti\.png)$")
 
 
@@ -718,6 +719,9 @@ class Handler(BaseHTTPRequestHandler):
             from ui import bnbmreza
             if bnbmreza.is_public(path):   # 29.11. (vlasnik, crawl budget): BNB pages never indexed, links not followed
                 self._index, self._robots = False, "noindex, nofollow"
+            from ui import longtailpub
+            if longtailpub.is_public(path):   # 2.12. (owner, crawl budget): Long Tail pages never indexed
+                self._index, self._robots = False, "noindex, follow"
             if pub[0] == 410:   # 23.11. (SEO): a Telegram channel that is not on the filtered list: gone, cacheable
                 self._robots = "noindex"
                 return self._send(410, pub[1], pub[2], cache_control="public, max-age=86400")

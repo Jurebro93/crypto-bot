@@ -1,0 +1,858 @@
+"""Graduation Survival Tracker on the public site (CoinGecko x Superteam "Long Tail" hackathon, 2.12.2026).
+
+  /graduation-survival, /hr/prezivljavanje-nakon-bondanja    survival of pump.fun / letsbonk / bags graduations
+  /graduation-survival/api-usage                             the judges' card: where the CoinGecko API calls went
+
+Data: the tracker's own database (longtail/, run_longtail.py jobs), read only, never created here. The numbers use the
+tracker's one death rule (longtail/analyze.fate, Kaplan-Meier from longtail/analyze.km); the per-pool paths are read
+in one ordered pass (no query per pool) and the result is kept in memory and in a small JSON copy next to the database,
+so a page view never recomputes a large history.
+
+Indexing (owner's rule after the crawl-budget problem): every page here is noindex (meta + X-Robots-Tag from run_ui),
+not in the sitemap and not in robots.txt Allow lines; ui/seoindex.py is unchanged.
+Never shown: the API key, request headers, file paths, wallet addresses. Inline SVG only, no chart library.
+"""
+import ast
+import json
+import math
+import os
+import re
+import sqlite3
+import statistics
+import threading
+import time
+from datetime import datetime, timezone
+
+from ui.html import esc
+
+PUB = {"en": "/graduation-survival", "hr": "/hr/prezivljavanje-nakon-bondanja"}
+API = {"en": "/graduation-survival/api-usage"}   # the judges' card, English only
+LAUNCHPADS = ("pump.fun", "letsbonk", "bags")
+# categorical slots 1-3 of the reference palette (validated all-pairs in light mode), fixed per launchpad
+COLOR = {"pump.fun": "#257de0", "letsbonk": "#f47230", "bags": "#00b894"}
+JOB_COLOR = {"live": "#257de0", "hist": "#f47230", "wallet": "#00b894", "meta": "#f2a600"}
+CPS = (1, 6, 24, 72, 168)
+MIN_GROUP = 20            # a split (FDV bucket, snipers) with fewer pools says "too few" instead of a number
+SMALL_N = 100             # a launchpad with fewer graduations carries a "small sample" note
+TTL_S = int(os.environ.get("LONGTAIL_UI_TTL_S", "600"))
+SYNC_MAX_POOLS = 5000     # bigger databases are computed in a background thread, never on the request
+_lock = threading.Lock()
+_mem = {"t": 0.0, "data": None, "busy": False, "db": None}
+
+
+# ---------- reading ---------------------------------------------------------------------------------------------------
+
+def db_path():
+    """The tracker's database (same rule as longtail/store.path, without creating anything)."""
+    if os.environ.get("LONGTAIL_DB"):
+        return os.environ["LONGTAIL_DB"]
+    base = os.environ.get("LONGTAIL_DIR") or os.path.join(os.environ.get("DATA_DIR", "."), "longtail_data")
+    return os.path.join(base, "survival.db")
+
+
+def _ro(path=None):
+    path = path or db_path()
+    if not os.path.exists(path) or not os.path.getsize(path):
+        return None
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
+        con.row_factory = sqlite3.Row
+        return con
+    except sqlite3.Error:
+        return None
+
+
+def _q(con, sql, *a):
+    try:
+        return con.execute(sql, a).fetchall()
+    except sqlite3.Error:
+        return []
+
+
+def _launchpad(r):
+    lp = r["launchpad"] if "launchpad" in r.keys() else None
+    if lp:
+        return lp
+    try:
+        from longtail.collect import LAUNCHPADS as L
+    except Exception:  # noqa: BLE001
+        L = {"pump.fun": ("pumpswap", "pump"), "letsbonk": ("raydium", "bonk"), "bags": ("meteora-damm-v2", "BAGS")}
+    for name, (dex, suffix) in L.items():
+        if r["dex"] == dex and (r["token"] or "").endswith(suffix):
+            return name
+    return None
+
+
+def _stream(con, sql):
+    """(pool, [rows]) grouped from one query ordered by pool."""
+    cur, rows = None, []
+    try:
+        it = con.execute(sql)
+    except sqlite3.Error:
+        return
+    for r in it:
+        if r[0] != cur:
+            if cur is not None:
+                yield cur, rows
+            cur, rows = r[0], []
+        rows.append(r)
+    if cur is not None:
+        yield cur, rows
+
+
+def pool_fates(con):
+    """[{pool, launchpad, name, created_ts, event, last, peak_x, fdv0, fdv_now, last_ts}] with the tracker's own rule:
+    the same pools and the same fate as longtail/analyze.summary, read in two ordered passes."""
+    from longtail import analyze as A
+    pools = {}
+    for r in _q(con, "SELECT * FROM pools"):
+        pools[r["pool"]] = r
+    if not pools:
+        return []
+    fates = {}
+    for pool, c in _stream(con, "SELECT pool, ts, o, c, v FROM candles WHERE ts>0 ORDER BY pool, ts"):
+        row = pools.get(pool)
+        if row is None or not row["created_ts"]:
+            continue
+        pts, win, s = [], [], 0.0
+        for x in c:   # trailing 24 h volume, the same window as analyze.paths (t > ts - 86400), kept as a running sum
+            win.append((x[1], x[4] or 0))
+            s += x[4] or 0
+            while win and win[0][0] <= x[1] - 86400:
+                s -= win.pop(0)[1]
+            pts.append(((x[1] + 3600 - row["created_ts"]) / 3600, x[3], s))
+        p0 = row["price0"] or c[0][2]
+        fates[pool] = (p0, pts, c[-1][3], c[-1][1])
+    last_obs = {}
+    for pool, o in _stream(con, "SELECT pool, ts, age_h, price, vol_h24, fdv FROM obs ORDER BY pool, ts"):
+        row = pools.get(pool)
+        if row is None:
+            continue
+        last_obs[pool] = (o[-1][5], o[-1][1])
+        if pool not in fates:
+            pts = [(x[2], x[3], x[4]) for x in o if x[2] is not None]
+            fates[pool] = (row["price0"], pts, None, None)
+    out = []
+    for pool, (p0, pts, last_c, last_c_ts) in fates.items():
+        row = pools[pool]
+        fdv0 = row["fdv0"] or (p0 or 0) * 1e9
+        if not (p0 and pts and fdv0 >= A.MIN_GRAD_FDV):
+            continue
+        ev, last, peak = A.fate(p0, pts)
+        fnow, fts = last_obs.get(pool, (None, None))
+        if last_c_ts and (not fts or last_c_ts + 3600 > fts):
+            fnow, fts = (last_c or 0) * 1e9, last_c_ts + 3600
+        out.append({"pool": pool, "launchpad": _launchpad(row), "name": row["name"], "token": row["token"],
+                    "created_ts": row["created_ts"], "event": ev, "last": last, "peak_x": round(peak, 2),
+                    "fdv0": row["fdv0"], "fdv_now": fnow, "last_ts": fts})
+    return out
+
+
+def _km_median(curve):
+    for t, s in curve:
+        if s <= 0.5:
+            return round(t, 2)
+    return None
+
+
+def _group(items):
+    from longtail import analyze as A
+    if not items:
+        return None
+    res, curve = A.km([(r["event"], r["last"]) for r in items])
+    peaks = [r["peak_x"] for r in items]
+    dead = [r["event"] for r in items if r["event"] is not None]
+    created = [r["created_ts"] for r in items]
+    return {"n": len(items), "cp": {str(k): v for k, v in res.items()},
+            "curve": _thin(curve), "half_dead_h": _km_median(curve),
+            "median_death_h": round(statistics.median(dead), 2) if dead else None,
+            "share_2x": round(sum(p >= 2 for p in peaks) / len(peaks), 4),
+            "median_peak_x": round(statistics.median(peaks), 2),
+            "first_ts": min(created), "last_ts": max(created)}
+
+
+def _thin(curve, cap=400):
+    """The step curve with at most `cap` points (enough for a 700 px wide chart), always keeping the last one."""
+    if len(curve) <= cap:
+        return [(round(t, 3), round(s, 4)) for t, s in curve]
+    step = len(curve) / cap
+    keep = [curve[int(i * step)] for i in range(cap)] + [curve[-1]]
+    return [(round(t, 3), round(s, 4)) for t, s in keep]
+
+
+def _bucket_fdv(v):
+    if not v:
+        return None
+    return "<$50k" if v < 50_000 else ("$50-100k" if v < 100_000 else ">=$100k")
+
+
+def compute(con, now=None):
+    """Everything the two pages show, as plain JSON-able data."""
+    now = int(now or time.time())
+    rows = pool_fates(con)
+    out = {"computed": now, "n": len(rows), "launchpads": {}, "fdv": {}, "snipers": {}, "latest": [],
+           "n_snipers": 0}
+    for lp in LAUNCHPADS:
+        g = _group([r for r in rows if r["launchpad"] == lp])
+        if g:
+            out["launchpads"][lp] = g
+    if rows:
+        out["all"] = _group(rows)
+    for b in ("<$50k", "$50-100k", ">=$100k"):
+        g = _group([r for r in rows if _bucket_fdv(r["fdv0"]) == b])
+        if g:
+            out["fdv"][b] = g
+    sn = {r["pool"]: r for r in _q(con, "SELECT pool, top5_buy_share, sold_30m_share, n_buyers FROM snipers "
+                                        "WHERE n_trades > 0")}
+    with_sn = [r for r in rows if r["pool"] in sn]
+    out["n_snipers"] = len(with_sn)
+    for key, col in (("top5", "top5_buy_share"), ("sold", "sold_30m_share")):
+        for lab, test in (("lt50", lambda v: v < 0.5), ("ge50", lambda v: v >= 0.5)):
+            g = _group([r for r in with_sn if sn[r["pool"]][col] is not None and test(sn[r["pool"]][col])])
+            if g:
+                out["snipers"][f"{key}_{lab}"] = g
+    for r in sorted(rows, key=lambda r: -r["created_ts"])[:30]:
+        out["latest"].append({k: r[k] for k in ("launchpad", "name", "pool", "created_ts", "event", "peak_x",
+                                                 "fdv0", "fdv_now", "last_ts")})
+    return out
+
+
+def _cache_file(path):
+    return os.path.join(os.path.dirname(path) or ".", "ui_survival.json")
+
+
+def _refresh(path):
+    try:
+        con = _ro(path)
+        if con is None:
+            data = None
+        else:
+            try:
+                data = compute(con)
+            finally:
+                con.close()
+        with _lock:
+            _mem.update(t=time.time(), data=data, db=path)
+        if data:
+            try:
+                tmp = _cache_file(path) + ".tmp"
+                with open(tmp, "w") as f:
+                    json.dump(data, f)
+                os.replace(tmp, _cache_file(path))
+            except OSError:
+                pass
+    except Exception as e:  # noqa: BLE001
+        print(f"longtailpub: {type(e).__name__}: {e}"[:200], flush=True)
+    finally:
+        with _lock:
+            _mem["busy"] = False
+
+
+def summary():
+    """(data or None, state): state "ok", "empty" (no database / no graduations) or "computing"."""
+    path = db_path()
+    with _lock:
+        if _mem["db"] != path:
+            _mem.update(t=0.0, data=None, db=path)
+        fresh = _mem["data"] is not None and time.time() - _mem["t"] < TTL_S
+        data = _mem["data"]
+    if fresh:
+        return data, "ok"
+    con = _ro(path)
+    if con is None:
+        return None, "empty"
+    try:
+        n = (_q(con, "SELECT COUNT(*) FROM pools") or [[0]])[0][0]
+    finally:
+        con.close()
+    if not n:
+        return None, "empty"
+    if data is None:   # after a restart: the last copy on disk, refreshed in the background
+        try:
+            with open(_cache_file(path)) as f:
+                data = json.load(f)
+            with _lock:
+                _mem.update(data=data, t=0.0)
+        except (OSError, ValueError):
+            data = None
+    if data is None and n <= SYNC_MAX_POOLS:
+        with _lock:
+            _mem["busy"] = True
+        _refresh(path)
+        with _lock:
+            data = _mem["data"]
+        return (data, "ok") if data and data.get("n") else (None, "empty")
+    with _lock:
+        start = not _mem["busy"]
+        _mem["busy"] = True
+    if start:
+        threading.Thread(target=_refresh, args=(path,), daemon=True, name="longtail-ui").start()
+    if data is None:
+        return None, "computing"
+    return data, ("ok" if data.get("n") else "empty")
+
+
+def drop_cache():
+    with _lock:
+        _mem.update(t=0.0, data=None, db=None, busy=False)
+
+
+# ---------- API usage -------------------------------------------------------------------------------------------------
+
+KEY_FIELDS = ("plan", "monthly_call_credit", "current_total_monthly_calls", "current_remaining_monthly_calls",
+              "rate_limit_request_per_minute")
+
+
+def key_reading(con):
+    """The last /key reading the collector stored, only the plan numbers (whitelist: nothing else is ever shown)."""
+    r = _q(con, "SELECT value FROM kv WHERE key='key_usage'")
+    if not r:
+        return {}
+    raw = r[0][0] or ""
+    d = None
+    for parse in (json.loads, ast.literal_eval):
+        try:
+            d = parse(raw)
+            break
+        except (ValueError, SyntaxError, TypeError):
+            continue
+    if not isinstance(d, dict):
+        return {}
+    out = {}
+    for k in KEY_FIELDS:
+        v = d.get(k)
+        if k == "plan":
+            if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9 ._-]{1,40}", v):
+                out[k] = v
+        elif isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = int(v)
+    return out
+
+
+def usage():
+    """{"days": [(day, {job: n})], "jobs": {job: n}, "total", "month": {YYYY-MM: n}, "key": {...}} or None."""
+    con = _ro()
+    if con is None:
+        return None
+    try:
+        rows = _q(con, "SELECT day, job, n FROM calls ORDER BY day")
+        key = key_reading(con)
+    finally:
+        con.close()
+    days, jobs, month = {}, {}, {}
+    for r in rows:
+        job = r["job"] if r["job"] in JOB_COLOR else "other"
+        days.setdefault(r["day"], {})
+        days[r["day"]][job] = days[r["day"]].get(job, 0) + (r["n"] or 0)
+        jobs[job] = jobs.get(job, 0) + (r["n"] or 0)
+        month[r["day"][:7]] = month.get(r["day"][:7], 0) + (r["n"] or 0)
+    return {"days": sorted(days.items()), "jobs": jobs, "total": sum(jobs.values()), "month": month, "key": key}
+
+
+# ---------- formatting ------------------------------------------------------------------------------------------------
+
+def _pct(x, lang, dec=None):
+    if x is None:
+        return "–"
+    v = x * 100
+    d = dec if dec is not None else (1 if 0 < v < 10 else 0)
+    s = f"{v:.{d}f}"
+    return s + "%" if lang == "en" else s.replace(".", ",") + " %"
+
+
+def _num(x, lang):
+    s = f"{int(x):,}"
+    return s if lang == "en" else s.replace(",", ".")
+
+
+def _hours(h, lang):
+    if h is None:
+        return "–"
+    if h < 1:
+        return f"{h * 60:.0f} min"
+    if h < 48:
+        s = f"{h:.1f} h"
+        return s if lang == "en" else s.replace(".", ",")
+    return f"{h / 24:.1f} d" if lang == "en" else f"{h / 24:.1f} d".replace(".", ",")
+
+
+def _usd(x):
+    if not x:
+        return "–"
+    for d, u in ((1e9, "B"), (1e6, "M"), (1e3, "k")):
+        if x >= d:
+            return f"${x / d:.1f}{u}"
+    return f"${x:.0f}"
+
+
+def _date(ts, lang):
+    t = time.gmtime(ts)
+    if lang == "en":
+        return time.strftime("%d %b %Y", t).lstrip("0")
+    return f"{t.tm_mday}. {t.tm_mon}. {t.tm_year}."
+
+
+def _ago(sec, lang):
+    h = sec / 3600
+    if h < 1:
+        return f"{max(1, int(sec / 60))} min"
+    if h < 48:
+        return f"{h:.0f} h"
+    return f"{h / 24:.0f} d"
+
+
+# ---------- texts -----------------------------------------------------------------------------------------------------
+
+T = {
+    "en": dict(
+        title="Graduation survival: pump.fun, letsbonk and bags tokens after bonding",
+        desc="How many Solana launchpad tokens are still alive 1 hour, 6 hours, 1 day, 3 days and 7 days after they "
+             "graduate from the bonding curve, measured on every graduation.",
+        crumb="Tools", h1="What happens to tokens after they graduate?",
+        lead="Every pump.fun, letsbonk and bags graduation we can see, followed from the minute it leaves the bonding "
+             "curve. Is it still alive after 1 hour, 6 hours, a day, 3 days and a week?",
+        hl_alive24="alive after 24 h", hl_alive7="alive after 7 days", hl_half="half are dead after",
+        hl_2x="ever reached 2x", hl_of="{lp}, {n} graduations, {a} to {b}",
+        curve_h="Survival curve by launchpad", curve_p="Share of graduated tokens still alive at each age "
+        "(Kaplan-Meier: tokens we have not followed for long enough count only as long as we saw them). Time axis is "
+        "stretched for the first hours.",
+        tab_h="Survival at each checkpoint", lp="Launchpad", n="Graduations", dates="Graduated",
+        half="Half dead after", mdeath="Median age at death", x2="Ever 2x",
+        at_risk="small number = tokens still followed at that age", small="small sample",
+        fdv_h="Does a bigger start help?", fdv_p="Survival by fully diluted value (FDV) at graduation, all launchpads.",
+        fdv_n="{n} tokens", too_few="too few tokens yet ({n})",
+        sn_h="Snipers in the first 30 minutes",
+        sn_p="For graduations we saw being born, every trade of the first 30 minutes is read: how concentrated the "
+             "first buyers were and how many of the earliest buyers sold within 30 minutes.",
+        sn_top5="Share of the first-30-min buy volume bought by the top 5 buyers",
+        sn_sold="Share of the first-5-min buyers who sold within 30 min", sn_lt="under 50%", sn_ge="50% or more", sn_none="Sniper reads are still being collected "
+        "({n} graduations analysed so far).",
+        live_h="Latest graduations", live_p="Newest graduations and their status now. Updated {t}.",
+        token="Token", age="Age", status="Status", fdv0="FDV at graduation", fdvn="FDV now", peak="Peak",
+        alive="alive", dead="dead at {h}", stale="last read {a} ago",
+        m_h="Method", m=[
+            ("Alive / dead", "A token is dead from the first moment its price is at or below 10% of the graduation "
+             "price, or (after the first day) less than $500 traded in 24 hours, or its pool is gone. Dead is final."),
+            ("Graduation", "A new pool on the launchpad's DEX (PumpSwap for pump.fun, Raydium for letsbonk, Meteora "
+             "DAMM v2 for bags) for a token with the launchpad's address ending, paired with SOL and seeded with real "
+             "liquidity. Pools under $20k FDV are not counted."),
+            ("Survival", "Kaplan-Meier estimate at 1 h, 6 h, 24 h, 3 days and 7 days, so young tokens that are still "
+             "alive do not bias the numbers. Past windows are loaded including dead pools (no survivorship bias)."),
+            ("Data window", "{w}"),
+            ("Source", "CoinGecko on-chain API (GeckoTerminal): new pools, pool re-reads, hourly, minute and second "
+             "candles, trades, holders and trending pools. Solana RPC for mint and freeze authority."),
+        ],
+        window="Graduations from {a} to {b} (UTC), {n} tokens. Numbers recomputed {t}.",
+        api_link="Where the CoinGecko API credits went", disc="Data, not financial advice.",
+        empty="Data is being collected. The first graduations appear here as soon as the tracker has followed them.",
+        computing="The numbers are being computed. Reload the page in a minute.",
+        hack="Built for the CoinGecko x Superteam Long Tail hackathon.",
+    ),
+    "hr": dict(
+        title="Preživljavanje nakon bondanja: pump.fun, letsbonk i bags tokeni",
+        desc="Koliko Solana launchpad tokena je još živo 1 sat, 6 sati, 1 dan, 3 dana i 7 dana nakon što izađu s "
+             "bonding krivulje, izmjereno na svakom bondanju.",
+        crumb="Alati", h1="Što se dogodi s tokenima nakon bondanja?",
+        lead="Svako pump.fun, letsbonk i bags bondanje koje vidimo, praćeno od minute kad token napusti bonding "
+             "krivulju. Je li još živ nakon 1 sata, 6 sati, dana, 3 dana i tjedna?",
+        hl_alive24="živo nakon 24 h", hl_alive7="živo nakon 7 dana", hl_half="pola je mrtvo nakon",
+        hl_2x="ikad doseglo 2x", hl_of="{lp}, {n} bondanja, {a} – {b}",
+        curve_h="Krivulja preživljavanja po launchpadu", curve_p="Udio bondanih tokena koji su još živi u svakoj dobi "
+        "(Kaplan-Meier: tokeni koje još nismo dovoljno dugo pratili broje se samo dok smo ih vidjeli). Os vremena je "
+        "razvučena za prve sate.",
+        tab_h="Preživljavanje po točkama", lp="Launchpad", n="Bondanja", dates="Bondano",
+        half="Pola mrtvo nakon", mdeath="Medijan dobi smrti", x2="Ikad 2x",
+        at_risk="mali broj = tokeni još praćeni u toj dobi", small="mali uzorak",
+        fdv_h="Pomaže li veći početak?", fdv_p="Preživljavanje po FDV-u (potpuno razrijeđenoj vrijednosti) pri "
+        "bondanju, svi launchpadovi.",
+        fdv_n="{n} tokena", too_few="još premalo tokena ({n})",
+        sn_h="Snajperi u prvih 30 minuta",
+        sn_p="Za bondanja koja smo vidjeli od rođenja čitamo svaki trade prvih 30 minuta: koliko su prvi kupci bili "
+             "koncentrirani i koliko je najranijih kupaca prodalo unutar 30 minuta.",
+        sn_top5="Udio volumena kupnji prvih 30 min koji su kupila top 5 kupca",
+        sn_sold="Udio kupaca iz prvih 5 min koji su prodali unutar 30 min", sn_lt="ispod 50 %", sn_ge="50 % ili više", sn_none="Čitanje snajpera se još skuplja "
+        "(dosad analizirano {n} bondanja).",
+        live_h="Najnovija bondanja", live_p="Najnovija bondanja i njihovo stanje sada. Osvježeno {t}.",
+        token="Token", age="Dob", status="Stanje", fdv0="FDV pri bondanju", fdvn="FDV sada", peak="Vrh",
+        alive="živ", dead="mrtav u {h}", stale="zadnje čitanje prije {a}",
+        m_h="Metoda", m=[
+            ("Živ / mrtav", "Token je mrtav od prvog trenutka kad mu je cijena na ili ispod 10 % cijene pri bondanju, "
+             "ili (nakon prvog dana) kad se u 24 sata trguje manje od 500 $, ili kad pool nestane. Smrt je konačna."),
+            ("Bondanje", "Novi pool na DEX-u launchpada (PumpSwap za pump.fun, Raydium za letsbonk, Meteora DAMM v2 za "
+             "bags) za token s nastavkom adrese tog launchpada, u paru sa SOL-om i sa stvarnom likvidnošću. Poolovi "
+             "ispod 20k $ FDV-a se ne broje."),
+            ("Preživljavanje", "Kaplan-Meier procjena na 1 h, 6 h, 24 h, 3 dana i 7 dana, tako da mladi tokeni koji "
+             "su još živi ne iskrivljuju brojke. Prošli periodi učitani su zajedno s mrtvim poolovima (bez pristranosti "
+             "preživjelih)."),
+            ("Razdoblje podataka", "{w}"),
+            ("Izvor", "CoinGecko on-chain API (GeckoTerminal): novi poolovi, ponovna čitanja poolova, satne, minutne i "
+             "sekundne svijeće, tradeovi, holderi i trending poolovi. Solana RPC za mint i freeze ovlasti."),
+        ],
+        window="Bondanja od {a} do {b} (UTC), {n} tokena. Brojke izračunate {t}.",
+        api_link="Na što su potrošeni CoinGecko API krediti", disc="Podaci, ne financijski savjet.",
+        empty="Podaci se skupljaju. Prva bondanja pojavit će se ovdje čim ih tracker isprati.",
+        computing="Brojke se računaju. Osvježi stranicu za minutu.",
+        hack="Napravljeno za CoinGecko x Superteam Long Tail hackathon.",
+    ),
+}
+
+CSS = """<style>
+.lt-hl{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:4px 0 10px}
+.lt-hl div{border:1px solid var(--line);border-radius:18px;padding:16px 16px 14px;background:#fff;min-width:0}
+.lt-hl b{display:block;font-size:clamp(26px,4vw,36px);letter-spacing:-.03em;font-weight:800;line-height:1.05;
+font-variant-numeric:tabular-nums}.lt-hl span{display:block;color:var(--fg);font-size:14.5px;margin-top:6px}
+.lt-of{color:var(--mut);font-size:13.5px;margin:0 0 8px}
+.lt-fig{border:1px solid var(--line);border-radius:18px;background:#fff;padding:14px 12px 10px;margin:0 0 10px}
+.lt-fig svg{display:block;width:100%;height:auto}.lt-fig text{font:12px Inter,system-ui,sans-serif;fill:#5b6474}
+.lt-fig .gl{stroke:#eef0f5}.lt-fig .ax{stroke:#c9cfdb}.lt-fig text.lb{fill:#0b1220;font-weight:600}
+.lt-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px;color:var(--fg);margin:6px 4px 2px}
+.lt-leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 6px -1px 0}
+.lt-note{color:var(--mut);font-size:13.5px;margin:4px 0 0}
+.lt-bars{display:grid;gap:14px;margin:6px 0 4px}
+.lt-row{display:grid;grid-template-columns:150px 1fr;gap:4px 14px;align-items:center}
+.lt-row>b{font-size:15px}.lt-row>b small{display:block;color:var(--mut);font-weight:500;font-size:12.5px}
+.lt-br{display:grid;grid-template-columns:58px 1fr 56px;gap:8px;align-items:center;font-size:13px;color:var(--mut)}
+.lt-br i{height:12px;background:var(--soft);border-radius:6px;overflow:hidden;display:block}
+.lt-br em{display:block;height:100%;border-radius:4px;background:#257de0}.lt-br em.d7{background:#1b5fae}
+.lt-br strong{text-align:right;color:var(--fg);font-variant-numeric:tabular-nums}
+.lt-sn{display:grid;grid-template-columns:1fr 1fr;gap:12px}.lt-sn>div{border:1px solid var(--line);border-radius:18px;
+padding:16px;background:#fff}.lt-sn h3{font-size:15.5px;margin:0 0 10px;line-height:1.35}
+.lt-st{white-space:nowrap}.lt-st i{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 6px 1px 0}
+.lt-st.a i{background:#16a34a}.lt-st.d i{background:#dc2626}.lt-dot{display:inline-block;width:8px;height:8px;
+border-radius:2px;margin:0 6px 1px 0}
+.lt-m{display:grid;grid-template-columns:1fr 1fr;gap:12px}.lt-m div{border:1px solid var(--line);border-radius:16px;
+padding:14px 16px;background:var(--soft)}.lt-m b{display:block;margin-bottom:4px}.lt-m span{color:var(--mut);font-size:15px}
+.lt-disc{font-weight:650;margin:18px 0 6px}.lt-cta{margin:16px 0 0}.lt-cta a{color:var(--acc);font-weight:620}
+.lt-tag{display:inline-block;font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:999px;
+padding:1px 8px;margin-left:6px;vertical-align:middle;font-weight:500}
+table.lt td small{color:var(--mut);font-size:12px;margin-left:3px}
+@media(max-width:860px){.lt-hl{grid-template-columns:1fr 1fr}.lt-sn,.lt-m{grid-template-columns:1fr}}
+@media(max-width:520px){.lt-row{grid-template-columns:1fr}.lt-hl div{padding:14px 12px}
+table.lt td,table.lt th{padding:9px 8px;font-size:13.5px}.lt-fig{padding:10px 6px 8px}
+.lt-fig text{font-size:21px}}
+</style>"""
+
+
+# ---------- charts ----------------------------------------------------------------------------------------------------
+
+def _xs(t, x0, x1, xmax=168.0):
+    return x0 + (x1 - x0) * math.log1p(min(max(t, 0), xmax)) / math.log1p(xmax)
+
+
+def _s_at(curve, t):
+    s = 1.0
+    for ct, cs in curve:
+        if ct <= t:
+            s = cs
+        else:
+            break
+    return s
+
+
+def curve_svg(groups, lang):
+    """Kaplan-Meier step lines, one per launchpad, end labels + point tooltips at the checkpoints."""
+    w, h, l, r, top, bot = 720, 360, 76, 172, 16, 40
+    x = lambda t: _xs(t, l, w - r)  # noqa: E731
+    y = lambda s: top + (h - top - bot) * (1 - s)  # noqa: E731
+    p = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{esc(T[lang]["curve_h"])}">']
+    for s in (0, .25, .5, .75, 1):
+        p.append(f'<line class=gl x1={l} x2={w - r} y1="{y(s):.1f}" y2="{y(s):.1f}"/>'
+                 f'<text x={l - 8} y="{y(s) + 4:.1f}" text-anchor=end>{_pct(s, lang, 0)}</text>')
+    for cp, lab in zip(CPS, ("1 h", "6 h", "24 h", "3 d", "7 d")):
+        p.append(f'<line class=gl x1="{x(cp):.1f}" x2="{x(cp):.1f}" y1={top} y2={h - bot} />'
+                 f'<text x="{x(cp):.1f}" y={h - bot + 24} text-anchor=middle>{lab}</text>')
+    p.append(f'<line class=ax x1={l} x2={w - r} y1={h - bot} y2={h - bot} />')
+    ends = []
+    for lp, g in groups:
+        pts, last = [(0.0, 1.0)], 1.0
+        for t, s in g["curve"]:
+            if t > 168:
+                break
+            pts += [(t, last), (t, s)]
+            last = s
+        pts.append((168.0, last))
+        d = " ".join(f"{x(t):.1f},{y(s):.1f}" for t, s in pts)
+        p.append(f'<polyline fill=none stroke="{COLOR[lp]}" stroke-width=2 stroke-linejoin=round points="{d}"/>')
+        for cp in CPS:
+            c = g["cp"][str(cp)]
+            p.append(f'<circle cx="{x(cp):.1f}" cy="{y(c["survival"]):.1f}" r=4 fill="{COLOR[lp]}" stroke="#fff" '
+                     f'stroke-width=2><title>{esc(lp)} · {cp} h: {_pct(c["survival"], lang)} '
+                     f'(n={c["at_risk"]})</title></circle>')
+        ends.append([y(last), lp, last])
+    ends.sort()
+    for i in range(1, len(ends)):   # end labels never overlap
+        ends[i][0] = max(ends[i][0], ends[i - 1][0] + 24)
+    if ends:
+        ends[-1][0] = min(ends[-1][0], h - bot)
+        for i in range(len(ends) - 2, -1, -1):   # pushed past the axis: move the stack up again
+            ends[i][0] = min(ends[i][0], ends[i + 1][0] - 24)
+    for yy, lp, last in ends:
+        p.append(f'<text class=lb x={w - r + 8} y="{yy + 6:.1f}">{esc(lp)} {_pct(last, lang)}</text>')
+    p.append("</svg>")
+    leg = "".join(f'<span><i style="background:{COLOR[lp]}"></i>{esc(lp)} (n={_num(g["n"], lang)})</span>'
+                  for lp, g in groups)
+    return f'<div class=lt-fig>{"".join(p)}<div class=lt-leg>{leg}</div></div>'
+
+
+def _bar_pair(g, lang):
+    a, b = g["cp"]["24"]["survival"], g["cp"]["168"]["survival"]
+    return (f'<div class=lt-br>24 h<i><em style="width:{a * 100:.1f}%"></em></i><strong>{_pct(a, lang)}</strong></div>'
+            f'<div class=lt-br>7 d<i><em class=d7 style="width:{b * 100:.1f}%"></em></i><strong>{_pct(b, lang)}</strong></div>')
+
+
+def calls_svg(days, lang):
+    """Stacked daily bars of API calls per job (last 30 days)."""
+    days = days[-30:]
+    if not days:
+        return ""
+    w, h, l, r, top, bot = 720, 280, 64, 10, 14, 38
+    mx = max(sum(d.values()) for _day, d in days) or 1
+    step = 10 ** max(0, int(math.log10(mx)))
+    nice = next(m * step for m in (1, 2, 2.5, 5, 10) if m * step >= mx)
+    bw = (w - l - r) / len(days)
+    y = lambda v: top + (h - top - bot) * (1 - v / nice)  # noqa: E731
+    p = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="API calls per day">']
+    for k in range(5):
+        v = nice * k / 4
+        p.append(f'<line class=gl x1={l} x2={w - r} y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
+                 f'<text x={l - 8} y="{y(v) + 4:.1f}" text-anchor=end>{_short(v)}</text>')
+    for i, (day, d) in enumerate(days):
+        x0, base = l + i * bw + 1, 0
+        for job in JOB_COLOR:
+            n = d.get(job, 0)
+            if not n:
+                continue
+            y1, y0 = y(base + n), y(base)
+            p.append(f'<rect x="{x0:.1f}" y="{y1:.1f}" width="{max(bw - 2, 1):.1f}" height="{max(y0 - y1 - 1, 0.5):.1f}" '
+                     f'fill="{JOB_COLOR[job]}"><title>{day} · {job}: {_num(n, lang)}</title></rect>')
+            base += n
+        if i % max(1, (len(days) + 5) // 6) == 0:
+            p.append(f'<text x="{x0 + bw / 2:.1f}" y={h - bot + 24} text-anchor=middle>{day[8:]}.{day[5:7]}.</text>')
+    p.append(f'<line class=ax x1={l} x2={w - r} y1={h - bot} y2={h - bot} /></svg>')
+    return "".join(p)
+
+
+def _short(v):
+    return f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"
+
+
+# ---------- pages -----------------------------------------------------------------------------------------------------
+
+def _window(d, lang):
+    a = d.get("all") or {}
+    if not a:
+        return ""
+    t = T[lang]
+    return t["window"].format(a=_date(a["first_ts"], lang), b=_date(a["last_ts"], lang), n=_num(a["n"], lang),
+                              t=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(d["computed"])))
+
+
+def _method(lang, d):
+    t = T[lang]
+    w = _window(d, lang) if d else t["empty"]
+    items = "".join(f"<div><b>{esc(h)}</b><span>{esc(x.format(w=w))}</span></div>" for h, x in t["m"])
+    return f"<h2 id=method class=s>{t['m_h']}</h2><div class=lt-m>{items}</div>"
+
+
+def survival_page(lang, now=None):
+    from ui import public as P
+    lang = "en" if lang == "en" else "hr"
+    t = T[lang]
+    now = now or time.time()
+    d, state = summary()
+    tools = "/best-crypto-tools" if lang == "en" else "/hr/najbolji-kripto-alati"
+    head = (f"{CSS}<section class=ph1><div class=crumb><a href={tools}>{t['crumb']}</a> / Long Tail</div>"
+            f"<h1>{t['h1']}</h1><p class=lead>{t['lead']}</p></section>")
+    foot = (f"<p class=lt-cta><a href={API['en']}>{t['api_link']} →</a></p>"
+            f"<p class=lt-disc>{t['disc']}</p><p class=lt-note>{t['hack']}</p>")
+    if not d:
+        msg = t["computing"] if state == "computing" else t["empty"]
+        body = head + f"<div class=lt-fig><p style='margin:6px'>{esc(msg)}</p></div>" + _method(lang, None) + foot
+        return P._shell(lang, t["title"], t["desc"], PUB["en"], PUB["hr"], body, noindex=True)
+    lps = [(lp, d["launchpads"][lp]) for lp in LAUNCHPADS if lp in d["launchpads"]]
+    parts = [head]
+    if lps:
+        lp, g = max(lps, key=lambda x: x[1]["n"])
+        tiles = ((_pct(g["cp"]["24"]["survival"], lang), t["hl_alive24"]),
+                 (_pct(g["cp"]["168"]["survival"], lang), t["hl_alive7"]),
+                 (_hours(g["half_dead_h"], lang) if g["half_dead_h"] else "> 7 d", t["hl_half"]),
+                 (_pct(g["share_2x"], lang), t["hl_2x"]))
+        parts.append("<div class=lt-hl>" + "".join(f"<div><b>{esc(v)}</b><span>{esc(k)}</span></div>" for v, k in tiles)
+                     + "</div><p class=lt-of>" + esc(t["hl_of"].format(lp=lp, n=_num(g["n"], lang),
+                                                                       a=_date(g["first_ts"], lang),
+                                                                       b=_date(g["last_ts"], lang))) + "</p>")
+        parts.append(f"<h2 id=curve class=s>{t['curve_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
+                     f"{t['curve_p']}</p>{curve_svg(lps, lang)}")
+        rows = []
+        for lp, g in lps:
+            cells = "".join(f'<td class=n>{_pct(g["cp"][str(cp)]["survival"], lang)}<small>{_num(g["cp"][str(cp)]["at_risk"], lang)}'
+                            f'</small></td>' for cp in CPS)
+            tag = f"<span class=lt-tag>{t['small']}</span>" if g["n"] < SMALL_N else ""
+            rows.append(f'<tr><td><span class=lt-dot style="background:{COLOR[lp]}"></span><b>{esc(lp)}</b>{tag}</td>'
+                        f'<td class=n>{_num(g["n"], lang)}</td>{cells}<td class=n>{_hours(g["half_dead_h"], lang)}</td>'
+                        f'<td class=n>{_hours(g["median_death_h"], lang)}</td><td class=n>{_pct(g["share_2x"], lang)}</td>'
+                        f'<td>{_date(g["first_ts"], lang)} – {_date(g["last_ts"], lang)}</td></tr>')
+        ths = "".join(f"<th class=n>{x}</th>" for x in ("1 h", "6 h", "24 h", "3 d", "7 d"))
+        parts.append(f"<h2 id=table class=s>{t['tab_h']}</h2><div class=tw><table class=lt><tr><th>{t['lp']}</th>"
+                     f"<th class=n>{t['n']}</th>{ths}<th class=n>{t['half']}</th><th class=n>{t['mdeath']}</th>"
+                     f"<th class=n>{t['x2']}</th><th>{t['dates']}</th></tr>{''.join(rows)}</table></div>"
+                     f"<p class=lt-note>{t['at_risk']}.</p>")
+    fd = []
+    for b in ("<$50k", "$50-100k", ">=$100k"):
+        g = d["fdv"].get(b)
+        lab = b.replace(">=", "≥ ")
+        if not g:
+            continue
+        inner = _bar_pair(g, lang) if g["n"] >= MIN_GROUP else f"<span class=lt-note>{t['too_few'].format(n=g['n'])}</span>"
+        fd.append(f"<div class=lt-row><b>{esc(lab)}<small>{t['fdv_n'].format(n=_num(g['n'], lang))} · "
+                  f"{t['x2'].lower()} {_pct(g['share_2x'], lang)}</small></b><div>{inner}</div></div>")
+    if fd:
+        parts.append(f"<h2 id=fdv class=s>{t['fdv_h']}</h2><p class=lt-note>{t['fdv_p']}</p>"
+                     f"<div class='lt-fig lt-bars'>{''.join(fd)}</div>")
+    sn = d.get("snipers") or {}
+    parts.append(f"<h2 id=snipers class=s>{t['sn_h']}</h2><p class=lt-note style='margin-bottom:10px'>{t['sn_p']}</p>")
+    ok = [k for k in ("top5", "sold") if all((sn.get(f"{k}_{x}") or {}).get("n", 0) >= MIN_GROUP for x in ("lt50", "ge50"))]
+    if ok:
+        boxes = []
+        for k in ok:
+            rows = "".join(
+                f"<div class=lt-row><b>{t['sn_' + x[:2]]}<small>{t['fdv_n'].format(n=_num(sn[f'{k}_{x}']['n'], lang))}"
+                f"</small></b><div>{_bar_pair(sn[f'{k}_{x}'], lang)}</div></div>" for x in ("lt50", "ge50"))
+            title = t["sn_top5" if k == "top5" else "sn_sold"]
+            boxes.append(f"<div><h3>{esc(title)}</h3><div class=lt-bars>{rows}</div></div>")
+        parts.append(f"<div class=lt-sn>{''.join(boxes)}</div>")
+    else:
+        parts.append(f"<p class=lt-note>{esc(t['sn_none'].format(n=_num(d.get('n_snipers', 0), lang)))}</p>")
+    live = []
+    for p in d["latest"][:25]:
+        age = now - p["created_ts"]
+        if p["event"] is not None:
+            st = f"<span class='lt-st d'><i></i>{t['dead'].format(h=_hours(p['event'], lang))}</span>"
+        else:
+            st = f"<span class='lt-st a'><i></i>{t['alive']}</span>"
+            if p.get("last_ts") and now - p["last_ts"] > 3 * 3600 and age < 7 * 86400:
+                st += f" <small>{t['stale'].format(a=_ago(now - p['last_ts'], lang))}</small>"
+        name = esc((p["name"] or "?")[:40])
+        url = f"https://www.geckoterminal.com/solana/pools/{p['pool']}" if re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{32,44}", p["pool"] or "") else ""
+        cell = f'<a href="{url}" rel="nofollow noopener" target=_blank>{name}</a>' if url else name
+        live.append(f'<tr><td>{cell}</td><td><span class=lt-dot style="background:{COLOR.get(p["launchpad"], "#999")}">'
+                    f'</span>{esc(p["launchpad"] or "–")}</td><td class=n>{_ago(age, lang)}</td><td>{st}</td>'
+                    f'<td class=n>{_usd(p["fdv0"])}</td><td class=n>{_usd(p["fdv_now"])}</td>'
+                    f'<td class=n>{p["peak_x"]:.1f}x</td></tr>')
+    if live:
+        upd = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(d["computed"]))
+        parts.append(f"<h2 id=latest class=s>{t['live_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
+                     f"{t['live_p'].format(t=upd)}</p><div class=tw><table class=lt><tr><th>{t['token']}</th>"
+                     f"<th>{t['lp']}</th><th class=n>{t['age']}</th><th>{t['status']}</th><th class=n>{t['fdv0']}</th>"
+                     f"<th class=n>{t['fdvn']}</th><th class=n>{t['peak']}</th></tr>{''.join(live)}</table></div>")
+    parts.append(_method(lang, d))
+    parts.append(foot)
+    return P._shell(lang, t["title"], t["desc"], PUB["en"], PUB["hr"], "".join(parts), noindex=True)
+
+
+# What every job asks CoinGecko for and what the answer is used for (from longtail/jobs.py, deep.py, wallets.py).
+JOBS = {
+    "live": ("Live collector (all day)",
+             ["/onchain/pools/megafilter (new pools per DEX, every 1-5 min)", "/onchain/networks/solana/pools/multi "
+              "(30 pools per call, re-reads)", "/onchain/networks/solana/pools/{pool}/ohlcv/hour, /minute, /second",
+              "/onchain/networks/solana/pools/{pool}/trades", "/onchain/networks/solana/tokens/{token}/holders_chart, "
+              "/top_holders", "/onchain/networks/solana/trending_pools"],
+             "Finding every pump.fun, letsbonk and bags graduation, its price and volume path to day 7 (the survival "
+             "curve), sniper reads of the first 30 minutes, second and minute candles, holder counts, trending."),
+    "hist": ("History (night window)",
+             ["/onchain/pools/megafilter (one creation hour at a time, dead pools included)",
+              "/onchain/networks/solana/pools/{pool}/ohlcv/hour, /minute", "/onchain/networks/solana/tokens/{token}/holders_chart"],
+             "Past graduations of all three launchpads back to 1 Sep 2026 with full paths, so the curve has no "
+             "survivorship bias and enough tokens per launchpad."),
+    "wallet": ("Wallet research",
+               ["/onchain/networks/solana/tokens/{token}/top_traders", "/onchain/networks/solana/tokens/{token}/pools",
+                "/onchain/networks/solana/pools/{pool}/trades"],
+               "Profit and loss of the top traders of graduations that reached 2x and of bigger pumps, to find wallets "
+               "that buy early and sell into the rise (used in MemeSonar's wallet research, not shown here)."),
+    "meta": ("Plan check",
+             ["/key (once an hour)"],
+             "Reading the plan's monthly usage, so collection stops itself before the credit runs out."),
+    "other": ("Other", [], "Calls recorded under another name."),
+}
+
+
+def api_page(lang="en"):
+    from ui import public as P
+    lang = "en" if lang == "en" else "hr"
+    u = usage()
+    head = (f"{CSS}<section class=ph1><div class=crumb><a href={PUB[lang]}>Graduation survival</a> / API usage</div>"
+            "<h1>Where the CoinGecko API credits went</h1><p class=lead>Every call the Graduation Survival Tracker "
+            "made to the CoinGecko on-chain API, counted by job and by day, next to the plan's monthly credit.</p></section>")
+    if not u or not u["total"]:
+        body = head + ("<div class=lt-fig><p style='margin:6px'>No API calls recorded yet. The counter starts with the "
+                       "first collection run.</p></div>")
+    else:
+        k = u["key"]
+        cards = [(_num(u["total"], "en"), "calls counted by the tracker")]
+        if k.get("monthly_call_credit"):
+            used = k.get("current_total_monthly_calls")
+            if used is not None:
+                cards.append((_num(used, "en"), f"used this month (plan: {_num(k['monthly_call_credit'], 'en')})"))
+                cards.append((_pct(used / k["monthly_call_credit"], "en"), "of the monthly credit"))
+            if k.get("current_remaining_monthly_calls") is not None:
+                cards.append((_num(k["current_remaining_monthly_calls"], "en"), "remaining this month"))
+        try:
+            from longtail.jobs import STOP_AT
+        except Exception:  # noqa: BLE001
+            STOP_AT = None
+        tiles = "".join(f"<div><b>{esc(v)}</b><span>{esc(s)}</span></div>" for v, s in cards[:4])
+        meta = []
+        if k.get("plan"):
+            meta.append(f"Plan: {esc(k['plan'])}")
+        if k.get("rate_limit_request_per_minute"):
+            meta.append(f"rate limit {_num(k['rate_limit_request_per_minute'], 'en')} calls/min")
+        if STOP_AT:
+            meta.append(f"collection stops itself at {_num(STOP_AT, 'en')} calls used in a month (reserve for the demo)")
+        src = "Plan numbers from the last hourly /key reading. " if k else "No /key reading stored yet. "
+        leg = "".join(f'<span><i style="background:{c}"></i>{esc(JOBS[j][0])}</span>' for j, c in JOB_COLOR.items()
+                      if u["jobs"].get(j))
+        jobs = []
+        for j, n in sorted(u["jobs"].items(), key=lambda x: -x[1]):
+            name, eps, why = JOBS.get(j, JOBS["other"])
+            eps_html = "".join(f"<li><code>{esc(e)}</code></li>" for e in eps)
+            jobs.append(f"<div><b><span class=lt-dot style='background:{JOB_COLOR.get(j, '#999')}'></span>{esc(name)}: "
+                        f"{_num(n, 'en')} calls ({_pct(n / u['total'], 'en')})</b><span>{esc(why)}</span>"
+                        f"<ul class=lt-eps>{eps_html}</ul></div>")
+        cols = [j for j in JOB_COLOR if u["jobs"].get(j)] + (["other"] if u["jobs"].get("other") else [])
+        trs = "".join(f"<tr><td>{esc(day)}</td>" + "".join(f"<td class=n>{_num(d.get(j, 0), 'en')}</td>" for j in cols)
+                      + f"<td class=n><b>{_num(sum(d.values()), 'en')}</b></td></tr>" for day, d in reversed(u["days"]))
+        months = " · ".join(f"{m}: {_num(n, 'en')}" for m, n in sorted(u["month"].items()))
+        body = (head + f"<div class=lt-hl>{tiles}</div><p class=lt-of>{src}{' · '.join(meta)}.</p>"
+                f"<h2 id=daily class=s>Calls per day</h2><div class=lt-fig>{calls_svg(u['days'], 'en')}"
+                f"<div class=lt-leg>{leg}</div></div><p class=lt-note>By month: {months}.</p>"
+                f"<h2 id=jobs class=s>What each job asked for and why</h2><div class=lt-m>{''.join(jobs)}</div>"
+                f"<h2 id=table class=s>Daily table</h2><div class=tw><table class=lt><tr><th>Day (UTC)</th>"
+                + "".join(f"<th class=n>{esc(JOBS.get(j, JOBS['other'])[0].split(' (')[0])}</th>" for j in cols)
+                + f"<th class=n>Total</th></tr>{trs}</table></div>")
+    body += ("<style>.lt-eps{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--mut)}.lt-eps code{font-size:12.5px;"
+             "overflow-wrap:anywhere}</style>"
+             "<p class=lt-note style='margin-top:14px'>Counts come from the tracker's own call counter (one count per "
+             "request sent, retries included). The API key and request headers are never stored with the counts or "
+             "shown.</p>"
+             f"<p class=lt-cta><a href={PUB['en']}>← Graduation survival</a></p><p class=lt-disc>Data, not financial "
+             "advice.</p>")
+    return P._shell("en", "CoinGecko API usage of the Graduation Survival Tracker",
+                    "Where the CoinGecko on-chain API calls of the Graduation Survival Tracker went: per job, per day and "
+                    "against the plan's monthly credit.", API["en"], None, body, noindex=True)
+
+
+# ---------- routing ---------------------------------------------------------------------------------------------------
+
+def is_public(path):
+    return path in (PUB["en"], PUB["hr"], API["en"])
+
+
+def public_route(path):
+    """fn() for a public Long Tail path (ui/public.route), else None."""
+    if path in (PUB["en"], PUB["hr"]):
+        lang = "en" if path == PUB["en"] else "hr"
+        return lambda: survival_page(lang)
+    if path == API["en"]:
+        return lambda: api_page("en")
+    return None
+

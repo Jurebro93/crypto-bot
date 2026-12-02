@@ -508,6 +508,9 @@ DUGO_LINK = ('<p class="ms-hint r-pri" style="margin-top:14px"><a class="ms-acc"
 TRZISTE_LINK = ('<p class="ms-hint r-pri"><a class="ms-acc" href="/trziste">Tržište i tokeni</a>: prate li tokeni BTC, i kad se '
                 'događaju skokovi i padovi.</p>')
 
+LONGTAIL_LINK = ('<p class="ms-hint r-pri"><a class="ms-acc" href="/hr/prezivljavanje-nakon-bondanja">Preživljavanje nakon '
+                 'bondanja</a>: koliko pump.fun, letsbonk i bags tokena živi 1 h, 24 h i 7 dana nakon bondanja.</p>')
+
 
 def _collector_on():
     """The midcap collector runs only while the owner switch fokus_midcap is on (veliki/midcap.py)."""
@@ -719,6 +722,7 @@ def page(qs, now=None, d=None):
         b.append(f'<div class="mc-empty">{esc(empty)}</div>')
     b.append(DUGO_LINK)
     b.append(TRZISTE_LINK)
+    b.append(LONGTAIL_LINK)   # 2.12. (Long Tail hackathon): the public graduation survival page
     b.append("</div>" + MC_JS)
     try:
         from ui import data as _d
