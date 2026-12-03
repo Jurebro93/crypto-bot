@@ -518,18 +518,200 @@ def hub(kind, lang):
     P = _P()
     t = T[lang]
     rows = K.top()
+    if kind == "rug":
+        return rug_hub(rows, lang)
     out = []
     for x in rows:
         x["a"] = json.loads(x.get("audit") or "{}")
         ok, n = score(x)
-        link = (t["buy"] if kind == "buy" else t["rug"]).format(s=x["slug"])
+        link = t["buy"].format(s=x["slug"])
         out.append((x.get("rank") or "", f"<a href={link}>{esc(x['symbol'] or x['slug'])}</a> "
                     f"<span class=mut>{esc((x['name'] or '')[:30])}</span>", _usd(x["mcap"], lang), f"{ok}/{n}"))
-    key = "hb" if kind == "buy" else "hr"
-    body = (f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t[key + '_h1']}</h1>"
-            f"<p class=lead>{t[key + '_lead']}</p></section>{_table(t['hub_cols'], out, 2)}{_lock(lang)}")
-    en, hr = (T["en"]["buy_hub"], T["hr"]["buy_hub"]) if kind == "buy" else (T["en"]["rug_hub"], T["hr"]["rug_hub"])
-    return P._shell(lang, t[key + "_title"], t[key + "_desc"], en, hr, body)
+    body = (f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t['hb_h1']}</h1>"
+            f"<p class=lead>{t['hb_lead']}</p></section>{_table(t['hub_cols'], out, 2)}{_lock(lang)}")
+    return P._shell(lang, t["hb_title"], t["hb_desc"], T["en"]["buy_hub"], T["hr"]["buy_hub"], body)
+
+
+# ---------- rug check hub (3.12., SEO: "Crawled - currently not indexed" -> richer, data-only content) --------------
+
+# A short, honest explainer per check: why it matters. The rates next to it are measured on today's top 100.
+RISK = {
+    "en": dict(
+        mint="If the mint authority is still on, the creator can print new tokens at any time and dilute every holder. "
+             "Most rugs on Solana start here, so it is the first thing to check.",
+        freeze="An active freeze authority lets the creator freeze your token account: you can see the price go up and "
+               "still be unable to sell. Legitimate meme coins turn it off.",
+        top="When a handful of wallets hold a big share of the supply, any one of them can crash the price by selling. "
+            "Exchange and pool wallets can inflate this number, so read it together with liquidity.",
+        dev="A creator wallet with a large balance is a seller waiting to happen. Under 5% is the safe range.",
+        liq="Liquidity is how much you can sell without moving the price. Below $10k even a small sale crashes it.",
+        ratio="A big market cap on a tiny pool is not real money: the price is easy to push and hard to exit. We want "
+              "at least 1% of the market cap in the pool.",
+        holders="Fewer than 1,000 holders usually means the demand is not real yet, or that it sits in a few wallets.",
+        age="Most rug pulls happen in the first days and weeks. A coin older than 30 days has at least survived that.",
+        org="A score of how much of the trading looks like real people and not bots or wash trading (0-100).",
+        rate="Today in the top 100: <b>{ok}</b> pass, <b>{warn}</b> caution, <b>{bad}</b> fail (of {n} coins with data).",
+        safe="Safe range: {v}",
+        today_h="What the rug checks show today",
+        today="We checked <b>{n}</b> of the biggest Solana meme coins. <b>{full}</b> pass every check and <b>{seven}</b> "
+              "pass at least 7; the median coin passes <b>{med}</b>. The check that fails most often is "
+              "<b>{worst}</b> ({wn} coins).",
+        box_l="Check any token in our top 100", box_ph="Symbol, name or contract address", box_b="Check",
+        box_none="Not in our top 100. We only check coins with real liquidity and holders; see the "
+                 "<a href=/solana-meme-coins>full list</a>.",
+        hist_h="How many checks do the top 100 pass?", hist_s="Number of coins by checks passed.",
+        risk_h="The 9 checks, explained", risk_s="Tap a check to see why it matters and how the top 100 score on it.",
+        f_all="All", f_full="All passed", f_seven="7 or more", f_low="Under 7", f_lab="Checks passed",
+        search="Filter the table by name or symbol", count="{n} of {t} coins match",
+        empty="No coin matches these filters.", updated="Updated",
+        video_h="Video: signs of a rug pull",
+        faq_h="Rug check questions",
+        q1="What is a rug pull?",
+        a1="A rug pull is when the people behind a token take the buyers' money and leave: they sell a large hidden "
+           "supply, pull the liquidity or freeze holders so they cannot sell. On Solana it is most common with new "
+           "meme coins.",
+        q2="How do you check if a Solana token is a rug pull?",
+        a2="We read on-chain data for each coin: mint and freeze authority, top holders, developer share, liquidity "
+           "and its ratio to market cap, holders, age and how organic the trading is. Each check passes, warns or fails.",
+        q3="How many of the top Solana meme coins pass all checks?",
+        a3="Today {full} of the {n} coins we checked pass every check, and {seven} pass at least 7.",
+        q4="Does passing every check mean a coin is safe?",
+        a4="No. The checks catch the common rug pull mechanics, not a price crash. A token can pass every check and still fall.",
+        q5="How often are the rug checks updated?",
+        a5="Every few hours, together with the prices. Last update: {when}.",
+    ),
+    "hr": dict(
+        mint="Ako je mint ovlast još uključena, kreator može u bilo kojem trenutku tiskati nove tokene i razvodniti sve "
+             "holdere. Većina rugova na Solani počinje ovdje, pa je to prvo što treba provjeriti.",
+        freeze="Aktivna freeze ovlast omogućuje kreatoru da zamrzne tvoj račun tokena: vidiš da cijena raste, a ne "
+               "možeš prodati. Ozbiljni meme coini je isključuju.",
+        top="Kad šačica novčanika drži velik dio ponude, bilo koji od njih može prodajom srušiti cijenu. Novčanici "
+            "mjenjačnica i bazena mogu napuhati ovaj broj, pa ga čitaj zajedno s likvidnošću.",
+        dev="Novčanik kreatora s velikim stanjem je prodavač koji čeka. Sigurno je ispod 5 %.",
+        liq="Likvidnost je koliko možeš prodati, a da ne pomakneš cijenu. Ispod $10k i mala prodaja je sruši.",
+        ratio="Velik market cap na malom bazenu nije pravi novac: cijenu je lako pogurati, a teško izaći. Tražimo barem "
+              "1 % market capa u bazenu.",
+        holders="Manje od 1.000 holdera obično znači da potražnja još nije stvarna ili da je u par novčanika.",
+        age="Većina rug pullova dogodi se u prvim danima i tjednima. Coin stariji od 30 dana barem je to preživio.",
+        org="Ocjena koliko trgovanja izgleda kao pravi ljudi, a ne botovi ili lažno trgovanje (0-100).",
+        rate="Danas u top 100: <b>{ok}</b> prolazi, <b>{warn}</b> oprez, <b>{bad}</b> pada (od {n} coina s podacima).",
+        safe="Sigurno: {v}",
+        today_h="Što provjere ruga pokazuju danas",
+        today="Provjerili smo <b>{n}</b> najvećih Solana meme coina. <b>{full}</b> prolazi sve provjere, a <b>{seven}</b> "
+              "barem 7; medijan je <b>{med}</b> prođenih. Najčešće pada provjera <b>{worst}</b> ({wn} coina).",
+        box_l="Provjeri bilo koji token iz našeg top 100", box_ph="Simbol, ime ili adresa ugovora", box_b="Provjeri",
+        box_none="Nije u našem top 100. Provjeravamo samo coine s pravom likvidnošću i holderima; vidi "
+                 "<a href=/hr/solana-meme-coini>cijelu listu</a>.",
+        hist_h="Koliko provjera prolaze coini iz top 100?", hist_s="Broj coina po broju prođenih provjera.",
+        risk_h="Svih 9 provjera, objašnjeno", risk_s="Dodirni provjeru da vidiš zašto je važna i kako na njoj stoje "
+                                                     "coini iz top 100.",
+        f_all="Svi", f_full="Sve prošle", f_seven="7 ili više", f_low="Ispod 7", f_lab="Prošlo provjera",
+        search="Filtriraj tablicu po imenu ili simbolu", count="Odgovara {n} od {t} coina",
+        empty="Nijedan coin ne odgovara ovim filtrima.", updated="Osvježeno",
+        video_h="Video: znakovi rug pulla",
+        faq_h="Pitanja o provjeri ruga",
+        q1="Što je rug pull?",
+        a1="Rug pull je kad ljudi iza tokena uzmu novac kupaca i nestanu: prodaju veliku skrivenu zalihu, izvuku "
+           "likvidnost ili zamrznu holdere da ne mogu prodati. Na Solani je najčešći kod novih meme coina.",
+        q2="Kako provjeriti je li Solana token rug pull?",
+        a2="Za svaki coin čitamo podatke s blockchaina: mint i freeze ovlast, najveće holdere, udio developera, "
+           "likvidnost i njen omjer prema market capu, holdere, starost i koliko je trgovanje organsko. Svaka provjera "
+           "prolazi, upozorava ili pada.",
+        q3="Koliko najvećih Solana meme coina prolazi sve provjere?",
+        a3="Danas {full} od {n} provjerenih coina prolazi sve provjere, a {seven} barem 7.",
+        q4="Znači li prolazak svih provjera da je coin siguran?",
+        a4="Ne. Provjere hvataju uobičajene načine rug pulla, a ne pad cijene. Token može proći sve provjere i svejedno pasti.",
+        q5="Koliko se često provjere ruga osvježavaju?",
+        a5="Svakih par sati, zajedno s cijenama. Zadnje osvježavanje: {when}.",
+    ),
+}
+# A relevant explainer we checked (oEmbed, 3.12.): "Avoid Crypto Scams - 7 Signs of a Rug Pull!", Whiteboard Crypto.
+RUG_VIDEO = ("a3CZBBqIfn0", "Avoid Crypto Scams - 7 Signs of a Rug Pull!", "Whiteboard Crypto")
+
+
+def rug_hub(rows, lang):
+    """/rug-check and /hr/provjera: a "check any token" box, today's summary, the score histogram, the 9 checks with
+    today's measured pass rates, a filterable table, a video and a FAQ. Every number comes from the stored top 100."""
+    from ui import hubviz as V
+    P = _P()
+    t, x = T[lang], RISK[lang]
+    scored, per = [], {}
+    for r in rows:
+        r["a"] = json.loads(r.get("audit") or "{}")
+        c = checks(r, lang)
+        ok = sum(1 for k in c if k[2] == "ok")
+        scored.append((r, ok, len(c)))
+        for key, _v, st in c:
+            per.setdefault(key, {"ok": 0, "warn": 0, "bad": 0})[st] += 1
+    trs = []
+    for r, ok, n in scored:
+        q = esc(" ".join(str(v or "") for v in (r["name"], r["symbol"], r["slug"])).lower())
+        trs.append(f"<tr data-q=\"{q}\"" + (f" data-r={ok} data-f={1 if ok == n else 0}" if n else "") + ">"
+                   f"<td>{r.get('rank') or ''}</td><td><a href={t['rug'].format(s=r['slug'])}>{esc(r['symbol'] or r['slug'])}</a> "
+                   f"<span class=mut>{esc((r['name'] or '')[:30])}</span></td><td class=n>{_usd(r['mcap'], lang)}</td>"
+                   f"<td class=n>{f'{ok}/{n}' if n else ''}</td></tr>")
+    head = "".join(f"<th{' class=n' if j >= 2 else ''}>{h}</th>" for j, h in enumerate(t["hub_cols"]))
+    upd = max((r.get("updated") or 0 for r in rows), default=0)
+    when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(upd)) if upd else ""
+    have = [(ok, n) for _r, ok, n in scored if n]
+    body = [f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t['hr_h1']}</h1><p class=lead>{t['hr_lead']}</p>"
+            "</section>"]
+    body.append(V.check_box([(r["slug"], r["symbol"], r["name"], r["mint"]) for r in rows], t["rug"], x["box_l"],
+                            x["box_ph"], x["box_b"], x["box_none"]))
+    full = sum(1 for ok, n in have if ok == n)
+    seven = sum(1 for ok, _n in have if ok >= 7)
+    if have and per:
+        worst = max(per, key=lambda k: (per[k]["bad"], per[k]["warn"]))
+        if per[worst]["bad"]:
+            body.append(f"<section class=hztoday><h2>{x['today_h']}</h2><p>" + x["today"].format(
+                n=len(have), full=full, seven=seven, med=_num(f"{V.median([ok for ok, _n in have]):g}", lang),
+                worst=esc(t["chk"][worst][0]), wn=per[worst]["bad"]) + f"</p><p class=mut>{x['updated']} {when}</p></section>")
+    if have:
+        mx = max(n for _ok, n in have)
+        bars = []
+        for k in range(mx + 1):
+            bars.append((f"{k}/{mx}", sum(1 for ok, _n in have if ok == k),
+                         V.UP if k >= 7 else "#d97706" if k >= 5 else V.DOWN))
+        while bars and not bars[0][1]:
+            bars = bars[1:]
+        body.append(V.columns(x["hist_h"], x["hist_s"], bars))
+    if per:
+        items = []
+        for key, (name, safe, ques) in t["chk"].items():
+            m = per.get(key)
+            if not m:
+                continue
+            n = m["ok"] + m["warn"] + m["bad"]
+            seg = "".join(f"<i style='width:{100 * m[s] / n:.2f}%;background:{col}' title='{m[s]}'></i>"
+                          for s, col in (("ok", V.UP), ("warn", "#d97706"), ("bad", V.DOWN)) if m[s])
+            items.append(f"<details><summary><span>{esc(name)}</span><small>{_num(f'{100 * m['ok'] / n:.0f}', lang)}% "
+                         f"{t['ok']}</small></summary><div class=hxb><p><b>{esc(ques)}</b> {x[key]}</p>"
+                         f"<p class=mut>{x['safe'].format(v=esc(safe))}</p><div class=hxr>{seg}</div>"
+                         f"<p>{x['rate'].format(ok=m['ok'], warn=m['warn'], bad=m['bad'], n=n)}</p></div></details>")
+        if items:
+            body.append(f"<h2 class=s>{x['risk_h']}</h2><p class=mut>{x['risk_s']}</p><div class=hzx>{''.join(items)}</div>")
+    if trs:
+        body.append("<h2 class=s>" + ("Every coin's score" if lang == "en" else "Ocjena svakog coina") + "</h2>")
+        body.append(V.filter_bar("rgt", x["search"], [(x["f_lab"], [(x["f_all"], ""), (x["f_full"], "f:1:"),
+                                                                    (x["f_seven"], "r:7:"), (x["f_low"], "r::7")])],
+                                 x["count"]))
+        body.append(f"<div class=tw><table id=rgt><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table>"
+                    f"<p id=rgt-e class=hzempty>{x['empty']}</p></div>"
+                    f"<p class=mut style='font-size:13px'>{x['updated']} {when} · Jupiter, MemeSonar</p>")
+    body.append(_lock(lang))
+    vid, vt, vc = RUG_VIDEO
+    body.append(f"<h2 class=s>{x['video_h']}</h2>{V.video(vid, vt, vc, lang)}<p class=mut style='font-size:14px'>{t['r_more']}</p>")
+    qa = [(x["q1"], x["a1"]), (x["q2"], x["a2"])]
+    if have:
+        qa.append((x["q3"], x["a3"].format(full=full, n=len(have), seven=seven)))
+    qa.append((x["q4"], x["a4"]))
+    if when:
+        qa.append((x["q5"], x["a5"].format(when=when)))
+    body.append(P.faq_html(x["faq_h"], qa))
+    body.append(P.hub_links(lang, skip="rug"))
+    body.append(f"<style>{V.CSS}{P.HUB_CSS}</style>{V.JS}")
+    return P._shell(lang, t["hr_title"], t["hr_desc"], T["en"]["rug_hub"], T["hr"]["rug_hub"], "".join(body),
+                    jsonld=P.faq_ld(qa))
 
 
 # ---------- daily lists (gainers, trending, new) -------------------------------------------------------------------
