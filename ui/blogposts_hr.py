@@ -11,8 +11,9 @@ KOL = "MemeSonar mjerenja poziva influencera, listopad 2026."
 HR = {}
 
 
-def post(en, slug, tag, h1, title, desc, mins, tldr, body):
-    HR[en] = dict(slug=slug, tag=tag, h1=h1, title=title, desc=desc, mins=mins, tldr=tldr, body=body)
+def post(en, slug, tag, h1, title, desc, mins, tldr, body, faq=None):
+    HR[en] = dict(slug=slug, tag=tag, h1=h1, title=title, desc=desc, mins=mins, tldr=tldr, body=body,
+                  **({"faq": list(faq)} if faq else {}))
 
 
 def B(*a, **k):

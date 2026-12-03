@@ -605,6 +605,9 @@ def _banner(path):
     return ""
 
 
+INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY") or "53304b4b6b6e41d29b627ea3eee88c18"
+
+
 class Handler(BaseHTTPRequestHandler):
     user = os.environ.get("UI_LOCAL_USER") if not AUTH else None   # local run without passwords: play as this name
     who = user
@@ -624,6 +627,33 @@ class Handler(BaseHTTPRequestHandler):
         from ops import mem
         with mem.watch(urlsplit(self.path).path):
             return self._do_get()
+
+    def do_HEAD(self):
+        """3.12. (SEO): HEAD was 501 (BaseHTTPRequestHandler has no do_HEAD); crawlers and link checkers use it. The
+        GET answer with the same status and headers, the body dropped."""
+        real = self.wfile
+
+        class _Sink:
+            def write(self, b):
+                return len(b)
+
+            def flush(self):
+                pass
+
+        def flush_headers():
+            if getattr(self, "_headers_buffer", None):
+                real.write(b"".join(self._headers_buffer))
+                self._headers_buffer = []
+        self.flush_headers = flush_headers
+        self.wfile = _Sink()
+        try:
+            return self.do_GET()
+        finally:
+            self.wfile = real
+            try:
+                real.flush()
+            except OSError:
+                pass
 
     def do_POST(self):
         from ops import mem
@@ -646,6 +676,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "public, max-age=604800")
             self.end_headers()
             return self.wfile.write(body)
+        if path == f"/{INDEXNOW_KEY}.txt":   # 3.12. (SEO): IndexNow key file (Bing, Yandex...); public by design
+            return self._send(200, INDEXNOW_KEY.encode("ascii"), "text/plain", cache_control="public, max-age=86400")
         if path.startswith("/img/t/"):   # 15.11.: token icons through our own address (ui/tokenicons), every host, no login
             return self._token_icon(path)
         if path.startswith("/admin/export/"):   # 7.11.: read-only database copy for offline analysis (EXPORT_KEY)

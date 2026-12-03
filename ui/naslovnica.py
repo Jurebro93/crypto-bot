@@ -202,6 +202,110 @@ def best_call(now=None, path=None):
     return {"handle": h, "symbol": (sym or "").lstrip("$")[:16], "r": r, "day": time.strftime("%Y-%m-%d", time.gmtime(ts))}
 
 
+# 3.12. (SEO, /pricing and /check-influencer): the measured numbers behind their charts, calculator, slider and quiz.
+# Same clean-call filter and the same COST as the proof strip; each returns None when the sample is too small, and the
+# page then simply leaves that block out.
+DIST_EDGES = (-0.9, -0.5, 0.0, 0.5, 1.0)    # after-cost 24 h result: <=-90 %, -90..-50, -50..0, 0..+50, +50..+100, >=+100
+ACC_DAYS = 90                # the influencer histogram: clean calls of the last 90 days
+ACC_MIN_ACCOUNTS = 20        # fewer ranked influencers: no histogram
+WINDOWS = (7, 30, 90, 180)   # the slider of /check-influencer: the last N days of clean calls
+
+
+def _net(r24):
+    return (1.0 + r24) * (1.0 - COST) - 1.0
+
+
+def outcome_dist(now=None, path=None):
+    """{"buckets": [count per DIST_EDGES bucket], "n", "median", "up", "loss", "loss_mean", "day"}: the after-COST
+    24 h result of every clean call of the last KOL_DAYS days. None below KOL_MIN_N."""
+    from ui import kolstats as KS
+    from ui import public
+    import statistics
+    now = now or time.time()
+    con = _ro(path or public._kol_db())
+    if con is None:
+        return None
+    end = now - KS.PUBLIC_DELAY_S
+    try:
+        rows = _clean(con, now, end - KOL_DAYS * 86400, end, "", "r24h, ts")
+    except sqlite3.Error:
+        return None
+    finally:
+        con.close()
+    nets = [_net(r) for r, _ts in rows if r is not None]
+    if len(nets) < KOL_MIN_N:
+        return None
+    buckets = [0] * (len(DIST_EDGES) + 1)
+    for x in nets:
+        buckets[sum(1 for e in DIST_EDGES if (x > e if e == DIST_EDGES[0] else x >= e))] += 1
+    lost = [x for x in nets if x <= DIST_EDGES[0]]
+    return {"buckets": buckets, "n": len(nets), "median": statistics.median(nets),
+            "up": sum(1 for x in nets if x > 0) / len(nets), "loss": len(lost) / len(nets),
+            "loss_mean": (sum(lost) / len(lost)) if lost else None,
+            "day": time.strftime("%Y-%m-%d", time.gmtime(max(ts for _r, ts in rows)))}
+
+
+def account_spread(now=None, path=None):
+    """{"bins": [accounts per 10-point bin of their share of calls up a day later after COST], "accounts", "beat",
+    "avg", "median", "n", "day"}: influencers with at least kolstats.MIN_CLEAN clean calls in the last ACC_DAYS days,
+    compared with the share of all their calls together (avg). None below ACC_MIN_ACCOUNTS."""
+    from ui import kolstats as KS
+    from ui import public
+    import statistics
+    now = now or time.time()
+    con = _ro(path or public._kol_db())
+    if con is None:
+        return None
+    end = now - KS.PUBLIC_DELAY_S
+    win = "SUM(CASE WHEN (1.0 + r24h) * %r > 1.0 THEN 1 ELSE 0 END)" % (1.0 - COST)
+    try:
+        rows = _clean(con, now, end - ACC_DAYS * 86400, end, "GROUP BY handle", f"handle, COUNT(*), {win}, MAX(ts)")
+    except sqlite3.Error:
+        return None
+    finally:
+        con.close()
+    ranked = [(h, n, w or 0, ts) for h, n, w, ts in rows if h and n >= KS.MIN_CLEAN]
+    if len(ranked) < ACC_MIN_ACCOUNTS:
+        return None
+    n = sum(r[1] for r in ranked)
+    avg = sum(r[2] for r in ranked) / n
+    shares = [r[2] / r[1] for r in ranked]
+    bins = [0] * 10
+    for s in shares:
+        bins[min(9, int(s * 10))] += 1
+    return {"bins": bins, "accounts": len(ranked), "beat": sum(1 for s in shares if s > avg), "avg": avg,
+            "median": statistics.median(shares), "n": n,
+            "day": time.strftime("%Y-%m-%d", time.gmtime(max(r[3] for r in ranked)))}
+
+
+def window_numbers(now=None, path=None):
+    """[{"days", "n", "up", "loss", "up1h"}] for each of WINDOWS with at least KOL_MIN_N clean calls (share up a day
+    later after COST, share down 90 %+, share with the price higher an hour after the post). None below two windows."""
+    from ui import kolstats as KS
+    from ui import public
+    now = now or time.time()
+    con = _ro(path or public._kol_db())
+    if con is None:
+        return None
+    end = now - KS.PUBLIC_DELAY_S
+    cols = ("COUNT(*), SUM(CASE WHEN (1.0 + r24h) * %r > 1.0 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN r24h <= %r THEN 1 ELSE 0 END), SUM(CASE WHEN r1h > 0 THEN 1 ELSE 0 END), COUNT(r1h)"
+            % (1.0 - COST, LOSS_X))
+    out = []
+    try:
+        for days in WINDOWS:
+            r = _clean(con, now, end - days * 86400, end, "", cols)[0]
+            n = int(r[0] or 0)
+            if n >= KOL_MIN_N:
+                out.append({"days": days, "n": n, "up": (r[1] or 0) / n, "loss": (r[2] or 0) / n,
+                            "up1h": ((r[3] or 0) / r[4]) if r[4] else None})
+    except (sqlite3.Error, IndexError):
+        return None
+    finally:
+        con.close()
+    return out if len(out) >= 2 else None
+
+
 def toc_number(path=None):
     """{"score", "acc", "n", "day"}: the measured out-of-sample accuracy of the first score in TOC_ORDER that has
     enough checked cases in the newest night (tocnost/), None when none has."""
@@ -251,7 +355,9 @@ def proof(now=None):
     """The numbers of the proof strip (each may be None); for ui/landing.compute, never on a page view."""
     out = {}
     for key, fn in (("kol", lambda: kol_number(now)), ("toc", toc_number), ("spread", lambda: spread_number(now)),
-                    ("loss", lambda: loss_number(now)), ("best", lambda: best_call(now))):
+                    ("loss", lambda: loss_number(now)), ("best", lambda: best_call(now)),
+                    ("dist", lambda: outcome_dist(now)), ("accounts", lambda: account_spread(now)),
+                    ("windows", lambda: window_numbers(now))):
         try:
             out[key] = fn()
         except Exception as e:  # noqa: BLE001 - one source never costs the others

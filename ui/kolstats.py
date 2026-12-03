@@ -34,18 +34,21 @@ def _bots(con):
 
 
 def clean_calls(con, handle, now=None):
-    """[dict(ts, token, symbol, url, mcap0, r1h, r24h, max24)] of the clean, measured calls of one handle."""
+    """[dict(ts, token, symbol, url, mcap0, r1h, r24h, max24, r6h)] of the clean, measured calls of one handle.
+    3.12.: r6h too (the profile's follow-every-call simulator); a kol.db without the column gives r6h None."""
     now = now or time.time()
     q = ",".join("?" * len(BIASED_SOURCES))
-    try:
-        rows = con.execute(f"""SELECT ts, token, symbol, url, mcap0, r1h, r24h, max24 FROM calls
-            WHERE handle = ? AND kind = 'call' AND max24 IS NOT NULL AND bad IS NULL AND ts < ?
-              AND COALESCE(pre2h, 0) < 1.0 AND COALESCE(source, '') NOT IN ({q}) ORDER BY ts DESC""",
-                           (handle, int(now - PUBLIC_DELAY_S), *BIASED_SOURCES)).fetchall()
-    except sqlite3.OperationalError:
-        return []
-    keys = ("ts", "token", "symbol", "url", "mcap0", "r1h", "r24h", "max24")
-    return [dict(zip(keys, r)) for r in rows]
+    keys = ("ts", "token", "symbol", "url", "mcap0", "r1h", "r24h", "max24", "r6h")
+    for r6 in ("r6h", "NULL"):
+        try:
+            rows = con.execute(f"""SELECT ts, token, symbol, url, mcap0, r1h, r24h, max24, {r6} FROM calls
+                WHERE handle = ? AND kind = 'call' AND max24 IS NOT NULL AND bad IS NULL AND ts < ?
+                  AND COALESCE(pre2h, 0) < 1.0 AND COALESCE(source, '') NOT IN ({q}) ORDER BY ts DESC""",
+                               (handle, int(now - PUBLIC_DELAY_S), *BIASED_SOURCES)).fetchall()
+        except sqlite3.OperationalError:
+            continue
+        return [dict(zip(keys, r)) for r in rows]
+    return []
 
 
 def _share(xs, pred):

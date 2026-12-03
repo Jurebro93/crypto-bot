@@ -440,9 +440,9 @@ JS = """<script>(function(){
 function f(v,k){if(v==null||isNaN(v))return'–';var a=Math.abs(v);
 if(k=='usd'){return(v<0?'-':'')+(a>=1e9?'$'+(a/1e9).toFixed(2)+'B':a>=1e6?'$'+(a/1e6).toFixed(1)+'M':a>=1e3?'$'+(a/1e3).toFixed(1)+'k':'$'+a.toFixed(0))}
 if(k=='pct')return(v*100).toFixed(1)+'%';if(k=='usd2')return'$'+v.toFixed(2);return v.toFixed(0)}
-document.querySelectorAll('.mc[data-c]').forEach(function(fig){var c=JSON.parse(fig.getAttribute('data-c'));
-var p=fig.querySelector('.mcp'),v=p.querySelector('.mcv'),t=p.querySelector('.mct'),n=c.x.length,hr=document.documentElement.lang=='hr';
-function show(e){var r=p.getBoundingClientRect(),x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
+document.querySelectorAll('.mc[data-c]').forEach(function(fig){var c0=JSON.parse(fig.getAttribute('data-c'));fig._c=c0;
+var p=fig.querySelector('.mcp'),v=p.querySelector('.mcv'),t=p.querySelector('.mct'),hr=document.documentElement.lang=='hr';
+function show(e){var c=fig._c,n=c.x.length,r=p.getBoundingClientRect(),x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
 var i=Math.max(0,Math.min(n-1,Math.round(x/r.width*(n-1))));var px=i/(n-1)*r.width;
 v.style.display='block';v.style.left=px+'px';v.style.height=(r.height-22)+'px';
 var h='<b>'+c.x[i]+'</b>';c.s.forEach(function(s){var y=s.y[i];var raw=s.r?s.r[i]:null;
@@ -450,7 +450,19 @@ var val=f(y,c.f);if(raw!=null)val=f(raw,s.rf||'usd')+(c.f=='idx'?' ('+f(y,'idx')
 h+='<br><i style="background:'+s.c+'"></i>'+s.n+': '+val});t.innerHTML=h;t.style.display='block';
 var w=t.offsetWidth;t.style.left=Math.max(0,Math.min(r.width-w,px+12>r.width-w?px-w-12:px+12))+'px'}
 function hide(){v.style.display='none';t.style.display='none'}
-p.addEventListener('pointermove',show);p.addEventListener('pointerdown',show);p.addEventListener('pointerleave',hide)});
+p.addEventListener('pointermove',show);p.addEventListener('pointerdown',show);p.addEventListener('pointerleave',hide);
+var rg=fig.querySelector('.mrg');if(rg){var svg=p.querySelector('svg'),H=+svg.getAttribute('height'),xl=p.querySelector('.mcx'),NS='http://www.w3.org/2000/svg';
+function setR(d){var a=Math.max(0,c0.x.length-d),c={x:c0.x.slice(a),f:c0.f,s:c0.s.map(function(s){var o={n:s.n,c:s.c,y:s.y.slice(a)};
+if(s.r){o.r=s.r.slice(a);o.rf=s.rf}return o})},n=c.x.length;fig._c=c;hide();
+svg.querySelectorAll('polyline').forEach(function(e){e.remove()});
+c.s.forEach(function(s){var seg=[];function fl(){if(seg.length>1){var e=document.createElementNS(NS,'polyline');e.setAttribute('points',seg.join(' '));
+e.setAttribute('fill','none');e.setAttribute('stroke',s.c);e.setAttribute('stroke-width','2');e.setAttribute('stroke-linejoin','round');
+e.setAttribute('stroke-linecap','round');e.setAttribute('vector-effect','non-scaling-stroke');svg.appendChild(e)}seg=[]}
+s.y.forEach(function(y,i){if(y==null){fl();return}seg.push((i*1000/(n-1)).toFixed(1)+','+(H*(c0.hi-y)/(c0.hi-c0.lo)).toFixed(1))});fl()});
+xl.textContent='';[0,n>>1,n-1].filter(function(q,i,A){return A.indexOf(q)===i}).forEach(function(i){var sp=document.createElement('span');
+sp.style.left=(100*i/(n-1))+'%';sp.textContent=c.x[i];xl.appendChild(sp)})}
+rg.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
+rg.querySelectorAll('button').forEach(function(q){q.setAttribute('aria-pressed',q===b?'true':'false')});setR(+b.getAttribute('data-d'))})}});
 document.querySelectorAll('.emb button').forEach(function(b){b.addEventListener('click',function(){
 var ta=b.parentNode.querySelector('textarea');ta.select();try{navigator.clipboard.writeText(ta.value)}catch(e){document.execCommand('copy')}
 b.textContent=b.getAttribute('data-ok')})});
@@ -468,9 +480,10 @@ sel.addEventListener('change',apply);apply()}
 
 
 def line_chart(title, sub, xs, series, fmt="usd", lang="en", height=240, guides=(), ymin=None, ymax=None, table_every=1,
-               ticks=None):
+               ticks=None, ranges=()):
     """Interactive line chart. series: [(name, color, [y or None], raw or None, raw_fmt)]. One y axis only:
-    mixed units are indexed by the caller. guides: [(y, label)] dashed reference lines."""
+    mixed units are indexed by the caller. guides: [(y, label)] dashed reference lines. ranges: [(label, last n
+    points)] buttons that redraw the chart for the last n points (3.12.); the last one (all points) starts pressed."""
     t = T[lang]
     ys = [y for _n_, _c, s, *_ in series for y in s if y is not None]
     if len(xs) < 2 or not ys:
@@ -527,17 +540,28 @@ def line_chart(title, sub, xs, series, fmt="usd", lang="en", height=240, guides=
     xl = "".join(f'<span style="left:{100 * i / (n - 1):.2f}%">{esc(xs[i])}</span>' for i in idx)
     legend = ("<div class=mcl>" + "".join(f'<span><i style="background:{c}"></i>{esc(nm)}</span>'
                                           for nm, c, *_ in series) + "</div>") if len(series) > 1 else ""
-    data = {"x": xs, "f": fmt, "s": [{"n": nm, "c": c, "y": [None if y is None else round(y, 6) for y in s],
+    data = {"x": xs, "f": fmt, "lo": round(lo, 6), "hi": round(hi, 6), "s": [{"n": nm, "c": c, "y": [None if y is None else round(y, 6) for y in s],
                                        **({"r": raw, "rf": rf} if raw else {})} for nm, c, s, raw, rf in series]}
     rows = "".join("<tr><td>" + esc(xs[i]) + "</td>" + "".join(
         f"<td class=n>{(usd(raw[i], lang) if raw and rf == 'usd' else (_n(f'${raw[i]:.2f}', lang) if raw and raw[i] else '–')) if raw else tf(s[i]) if s[i] is not None else '–'}</td>"
         for _nm, _c, s, raw, rf in series) + "</tr>" for i in range(n - 1, -1, -table_every))
     head = "<th>" + ("Date" if lang == "en" else "Datum") + "</th>" + "".join(f"<th class=n>{esc(nm)}</th>" for nm, *_ in series)
     return (f"<figure class=mc data-c='{esc(json.dumps(data, separators=(',', ':')))}'><h3>{esc(title)}</h3>"
-            + (f"<p class=ms>{sub}</p>" if sub else "") + legend
+            + (f"<p class=ms>{sub}</p>" if sub else "") + legend + _ranges(ranges, n, lang)
             + f"<div class=mcp><div class=mcy>{yl}</div>{''.join(svg)}<div class=mcx>{xl}</div><i class=mcv></i>"
             f"<div class=mct></div></div><details><summary>{t['table']}</summary><div class=tw><table><thead><tr>{head}"
             f"</tr></thead><tbody>{rows}</tbody></table></div></details></figure>")
+
+
+def _ranges(ranges, n, lang):
+    """Range buttons for line_chart: only ranges shorter than the data, plus the whole series."""
+    rs = [(lab, k) for lab, k in ranges if 2 <= k < n]
+    if not rs:
+        return ""
+    rs.append(("1Y" if lang == "en" else "1 g.", n))
+    return ("<div class=mrg role=group aria-label='" + ("Range" if lang == "en" else "Raspon") + "'>" + "".join(
+        f"<button type=button data-d={k} aria-pressed={'true' if i == len(rs) - 1 else 'false'}>{esc(lab)}</button>"
+        for i, (lab, k) in enumerate(rs)) + "</div>")
 
 
 def gauge(score, lang, title=None, small=False):
@@ -1200,6 +1224,49 @@ def _heat(score):
     return mix(COLD, mid, score / 50) if score < 50 else mix(mid, HOT, (score - 50) / 50)
 
 
+def season_today(reg, day, built, lang):
+    """3.12. (SEO): "what the index shows today" in plain words, from the stored regime days; "" with too little data."""
+    if len(reg) < 8:
+        return ""
+    en = lang == "en"
+    score = reg[-1][1]
+    lab = label(score, lang)
+    week = next((r[1] for r in reversed(reg) if r[0] <= day - 7 * D), None)
+    streak = 0
+    for r in reversed(reg):
+        if label(r[1], lang) != lab:
+            break
+        streak += 1
+    yr = [r[1] for r in reg if r[0] > day - 365 * D]
+    higher = sum(1 for v in yr if v > score)
+    parts = []
+    if en:
+        parts.append(f"The index is <b>{score:.0f}/100 ({lab})</b> on {_date(day, lang)}")
+        if week is not None:
+            dlt = score - week
+            parts[-1] += (f", <b>{abs(dlt):.0f} points {'higher' if dlt > 0 else 'lower'}</b> than a week ago" if round(dlt)
+                          else ", about the same as a week ago")
+        parts[-1] += "."
+        parts.append(f"It has been {lab} for <b>{streak} day{'s' if streak != 1 else ''}</b> in a row.")
+        if len(yr) >= 30:
+            parts.append(f"On <b>{100 * higher / len(yr):.0f}%</b> of the last {len(yr)} days the index was higher than today.")
+        upd = f"Updated {dt.datetime.fromtimestamp(built, dt.timezone.utc):%Y-%m-%d %H:%M} UTC"
+        h = "What the index shows today"
+    else:
+        parts.append(f"Indeks je <b>{score:.0f}/100 ({lab})</b> na dan {_date(day, lang)}")
+        if week is not None:
+            dlt = score - week
+            parts[-1] += (f", <b>{abs(dlt):.0f} bodova {'više' if dlt > 0 else 'manje'}</b> nego prije tjedan dana" if round(dlt)
+                          else ", otprilike isto kao prije tjedan dana")
+        parts[-1] += "."
+        parts.append(f"Uzastopno je {lab} već <b>{streak} {'dan' if streak % 10 == 1 and streak % 100 != 11 else 'dana'}</b>.")
+        if len(yr) >= 30:
+            parts.append(f"U <b>{_n(f'{100 * higher / len(yr):.0f}', lang)} %</b> od zadnjih {len(yr)} dana indeks je bio viši nego danas.")
+        upd = f"Osvježeno {dt.datetime.fromtimestamp(built, dt.timezone.utc):%d. %m. %Y. %H:%M} UTC"
+        h = "Što indeks pokazuje danas"
+    return f"<section class=hztoday><h2>{h}</h2><p>{' '.join(parts)}</p><p class=mut>{upd}</p></section>"
+
+
 def season(lang):
     d = snapshot()
     if not d or not d["regime"]:
@@ -1227,13 +1294,17 @@ def season(lang):
                 "DEX-a. 66 ili više znači sezona meme coina.")
     body = [_head("season", lang, h1, lead, d), subnav("season", lang)]
     avg = lambda xs: sum(xs) / len(xs) if xs else None  # noqa: E731
-    cards = [(f"{avg(w):.0f}" if w else "–", "7-day average" if en else "Prosjek 7 dana"),
-             (f"{avg(m):.0f}" if m else "–", "30-day average" if en else "Prosjek 30 dana"),
+    # 3.12. (SEO): a card without data is left out, never shown as a dash
+    lg = f.get("launchpad_growth7d")
+    cards = [(f"{avg(w):.0f}" if w else None, "7-day average" if en else "Prosjek 7 dana"),
+             (f"{avg(m):.0f}" if m else None, "30-day average" if en else "Prosjek 30 dana"),
              (str(hot_days), "hot days in the last year" if en else "vrućih dana u zadnjih godinu dana"),
-             (f"{peak[1]:.0f}" if peak else "–", (f"1-year high ({_date(peak[0], lang)})" if en else
-                                                  f"najviše u godini ({_date(peak[0], lang)})") if peak else ""),
-             (_date(last_hot[0], lang) if last_hot else "–", "last hot day" if en else "zadnji vrući dan"),
-             (pct(f.get("launchpad_growth7d"), lang), "launchpad volume, week on week" if en else "volumen launchpada, tjedan na tjedan")]
+             (f"{peak[1]:.0f}" if peak else None, (f"1-year high ({_date(peak[0], lang)})" if en else
+                                                   f"najviše u godini ({_date(peak[0], lang)})") if peak else ""),
+             (_date(last_hot[0], lang) if last_hot else None, "last hot day" if en else "zadnji vrući dan"),
+             (pct(lg, lang) if lg is not None else None, "launchpad volume, week on week" if en else "volumen launchpada, tjedan na tjedan")]
+    cards = [c for c in cards if c[0] is not None]
+    body.append(season_today(reg, day, d["built"], lang))
     body.append(f"<div class=mkg>{gauge(score, lang, title=t['idx'])}<div class=cards>" + "".join(
         f"<div class=card><b>{v}</b><span>{lb}</span></div>" for v, lb in cards) + "</div></div>")
     from ui import marketnotes as _N
@@ -1243,7 +1314,17 @@ def season(lang):
                            "Above the upper line = meme season (hot), below the lower line = cold." if en else
                            "Iznad gornje crte = sezona meme coina (vruće), ispod donje = hladno.",
                            xs, [(t["idx"], C1, [r[1] for r in yr], None, None)], fmt="idx", lang=lang, ymin=0, ymax=100,
-                           guides=[(66, ""), (33, "")], table_every=7, ticks=[0, 33, 66, 100]))
+                           guides=[(66, ""), (33, "")], table_every=7, ticks=[0, 33, 66, 100],
+                           ranges=[("7D" if en else "7 d", 7), ("30D" if en else "30 d", 30), ("90D" if en else "90 d", 90)]))
+    from ui import hubviz as _V
+    if yr:
+        nh, nc = hot_days, sum(1 for r in yr if r[1] <= 33)
+        nn = len(yr) - nh - nc
+        body.append(_V.stack("Hot, neutral and cold days in the last year" if en else "Vrući, neutralni i hladni dani u zadnjih godinu dana",
+                             (f"{len(yr)} days with an index value." if en else f"{len(yr)} dana s vrijednošću indeksa."),
+                             [(f"{t['hot']} {_n(f'{100 * nh / len(yr):.0f}', lang)}% ({nh})", nh / len(yr), HOT, f"{t['hot']}: {nh}"),
+                              (f"{t['neutral']} {_n(f'{100 * nn / len(yr):.0f}', lang)}% ({nn})", nn / len(yr), GREY, f"{t['neutral']}: {nn}"),
+                              (f"{t['cold']} {_n(f'{100 * nc / len(yr):.0f}', lang)}% ({nc})", nc / len(yr), COLD, f"{t['cold']}: {nc}")]))
     # calendar heatmap (weeks as columns, Monday first)
     if yr:
         first = yr[0][0]
@@ -1293,6 +1374,9 @@ def season(lang):
     body.append(_lockbox(lang))
     body.append(_embed("meme-season", lang))
     body.append(_more("season", lang))
+    from ui import public as _P
+    body.append(_P.hub_links(lang, skip="season"))
+    body.append(f"<style>{_V.CSS}</style>{_V.JS}")
     if en:
         qa = [("Is it meme coin season right now?",
                f"{'Yes' if is_season else 'No'}. The meme coin season index is {score:.0f}/100 ({lab}) on {_date(day, lang)}. "

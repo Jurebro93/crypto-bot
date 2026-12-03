@@ -4,8 +4,11 @@ Unlike the November-1 posts, these use MemeSonar's own measurements, taken from 
 8 November 2026 and said so in the text. Every claim about an account or a channel points to the live pages
 (/influencers, /telegram-channels), which carry the current numbers; the posts never name an account as
 profitable, because on 8 November no account passed the honesty tests described in them.
+3 December 2026: the two Telegram posts say that Telegram calls are no longer measured (since 19 November) and carry
+measured charts, a channel checklist and a channel-kind classifier from ui/blogcharts.py (<!--w:...--> markers).
 """
 from ui import blogsources as S
+from ui.blog import video_facade
 from ui.blogposts import post
 from ui.blogviz import bars, stats
 
@@ -16,14 +19,14 @@ post(
     "best-crypto-telegram-channels", "Telegram",
     "Best crypto Telegram channels in 2026: ranked by what their calls did, not by members",
     "Best crypto Telegram channels 2026 by measured hit rate",
-    "We measure every token call posted in 1,900 crypto Telegram channels: price 1 hour and 24 hours later, rugs. "
-    "Here is how the ranking works and why most 'best channels' lists are wrong.",
+    "We measured token calls in 1,900 crypto Telegram channels: price 1 h and 24 h later, rugs. What the data showed, "
+    "why 'best channels' lists are wrong and a checklist to score any channel.",
     ["best crypto telegram channels", "crypto telegram channels", "crypto signal telegram channel",
-     "telegram crypto group"], 7,
-    "A crypto Telegram channel is only as good as what the price did after its calls. We track 1,916 call channels "
-    "and measure every post with a contract address the same way we measure an influencer on X: 1 hour later, 24 "
-    "hours later, and whether the token rugged. The ranking lives on our Telegram channels page and changes daily; "
-    "this post explains the method and what the first weeks of data say.",
+     "telegram crypto group"], 11,
+    "A crypto Telegram channel is only as good as what the price did after its calls. We measured every post with a "
+    "contract address in 1,916 call channels the same way we measure an influencer on X: 1 hour later, 24 hours "
+    "later, and whether the token rugged. Since 19 November 2026 we no longer measure Telegram calls; this post keeps "
+    "the method, what the data showed until then, and a one-minute checklist to judge any channel yourself.",
     f"""
 <h2>Why member counts and screenshots are useless</h2>
 <p>Every "best crypto Telegram channels" list you find ranks by members or by the admin's own screenshots of winners.
@@ -33,6 +36,11 @@ screenshot can lose money on nine calls out of ten; the screenshot is the tenth.
 Solana <a href=/glossary/contract-address>contract address</a>, and measures the token's price 1 hour and 24 hours
 after the post, plus whether it fell 90 % or more (a <a href=/glossary/rug-pull>rug</a>). The same measurement we
 run on every <a href=/glossary/kol>KOL</a> on X.</p>
+<p class=tldr><b>Update, 3 December 2026</b>Since 19 November 2026 we no longer measure Telegram calls and the
+<a href=/telegram-channels>Telegram channels page</a> lists only follower counts, refreshed weekly; it ranks no channel.
+X accounts are still measured every day on the <a href=/influencers>influencer ranking</a>, and you can check any X
+account for free with <a href=/check-influencer>Check an influencer</a>. The numbers below are the final ones from
+our Telegram measurements.</p>
 
 <h2>What the first weeks of data say</h2>
 {bars("Telegram call posts in our database (8 Nov 2026)", [
@@ -44,9 +52,17 @@ run on every <a href=/glossary/kol>KOL</a> on X.</p>
 <a href=/glossary/bot-account>alert bots</a>: scanner templates that fire on every new token. They are not calls and
 we drop them before any channel is scored. Second, only 5 % of real Telegram calls had a measured outcome on 8
 November, because the free price-history API was shared with other jobs and the Telegram calls kept losing the
-queue. That is fixed; the numbers on the channel pages fill in day by day.</p>
-<p>So on 8 November we could not honestly name a single "best" channel. We say that on the pages too: a channel
-gets a verdict only after 10 clean measured calls, and the list shows how many calls each verdict rests on.</p>
+queue. We fixed the queue, and on 19 November stopped measuring Telegram calls altogether.</p>
+<p>So on 8 November we could not honestly name a single "best" channel. A channel got a verdict only after 10 clean
+measured calls, and the list showed how many calls each verdict rested on.</p>
+
+<h3>Telegram against X, on the final numbers</h3>
+<p>The chart below is recounted every night from the stored measurements (nothing new comes in for Telegram). It
+puts the clean calls of Telegram channels next to the clean calls of X accounts, with the same filter: no bots, no
+late calls, no calls found by searching for tokens that already went up.</p>
+<!--w:tg_outcome-->
+<p>If the two groups look alike, that is the point: where a call is posted does not make it good. What matters is
+who chose the token and when.</p>
 
 <h2>How to read a channel's page</h2>
 <ul>
@@ -63,11 +79,81 @@ day with a 30 % <a href=/glossary/hit-rate>hit rate</a> is noise you could get f
 
 <h2>What a good channel would look like</h2>
 <p>Higher after 1 hour well above 29 %, a median 24 h result near zero or positive, a rug share under 10 %, and no
-more than a handful of calls a day, sustained over two separate months. We have not seen one yet. When we do, it will
-be on the <a href=/telegram-channels>Telegram channels page</a> with the number of calls behind it, and members get
-its calls live with a 24-hour head start over this public page.</p>
+more than a handful of calls a day, sustained over two separate months. We did not see one before we stopped
+measuring Telegram on 19 November. The same bar still applies to X accounts, which we keep measuring.</p>
+
+<h2>Score a channel yourself in one minute</h2>
+<p>You do not need our data to rule most channels out. Open the channel, scroll one day back and tick what is true.
+A single red flag outweighs every good sign, because each one is a mark of a pump group or a bot.</p>
+<!--w:tg_check-->
+
+<h2>Pump groups dressed as signal channels</h2>
+<p>Some "signal" channels are pump-and-dump groups: the admins buy first, announce a coin to the members, and sell
+into their buying. The U.S. CFTC warns that these groups organise in chat rooms with thousands of members, and the
+research on Telegram pump groups linked in the sources below found the same pattern: a fixed time, a coin revealed
+at the last second, and a price that falls back within minutes. The short video below explains how such a pump runs
+and how to spot one.</p>
+{video_facade("CakdQBB5QnQ", "Crypto Pump and Dump EXPLAINED: How to Spot and Avoid It", "CoinGecko")}
+
+<h2>Step by step: test a channel on paper for 30 days</h2>
+<ol>
+<li><b>Write down every call, not only the ones you like.</b> Time of the post, the token and its price at that
+minute. A spreadsheet is enough.</li>
+<li><b>Record the price one hour and 24 hours later.</b> Use the token's chart on DexScreener. A wick is not a
+result; use the candle close.</li>
+<li><b>Mark late calls.</b> If the price had already doubled in the two hours before the post, put it in its own
+column. Those are the calls that hurt followers most.</li>
+<li><b>Mark rugs.</b> A call that fell 90 % or more within a day. Run every new call through a
+<a href=/rug-check>rug check</a> before you would have bought; count how many it would have stopped.</li>
+<li><b>Compare with the baseline.</b> After 30 calls, work out the share higher after one hour and the median 24 h
+result. Across all clean calls we measured, 29 % were higher after an hour and the median after a day was −55 %. A
+channel has to beat both clearly to be worth money.</li>
+<li><b>Only then use a small amount.</b> And keep counting: a channel that worked for a month can stop working when
+it grows and bots start buying its calls first.</li>
+</ol>
+
+<h2>How many followers these channels have</h2>
+<p>Followers are the number most lists rank by. The chart shows how the channels on our weekly follower list are
+spread by size; it is counted from each channel's public page once a week and says nothing about the quality of the
+calls.</p>
+<!--w:tg_follow-->
+
+<h2>Common mistakes</h2>
+<ul>
+<li><b>Picking by member count.</b> Members can be bought, and a big audience means more bots buying the call before
+you.</li>
+<li><b>Believing screenshots.</b> A screenshot shows the peak of the best call. Ask for the full list of calls with
+times, or keep it yourself.</li>
+<li><b>Buying the call a minute late.</b> On a small token the first buyers move the price. Our
+<a href=/blog/why-big-influencer-calls-are-hard-to-trade>bot-queue calculator</a> shows how much more you pay behind
+them.</li>
+<li><b>Paying for VIP.</b> A paid tier is usually where the pump group sells to its own members.</li>
+<li><b>Following one channel's tokens without a rug check.</b> Many calls are tokens with mint authority still on or
+a few wallets holding most of the supply.</li>
+</ul>
+<p>Prefer measured X accounts to Telegram channels? See the <a href=/influencers>influencer ranking</a>. Members get
+measured calls from X and wallets that buy early, with a rug check on every token (<a href=/pricing>pricing</a>).
+Or start from the <a href=/solana-meme-coins>top 100 Solana meme coins</a>, each with a safety check.</p>
 """, related=("memecoin-telegram-groups-explained", "how-to-check-a-kol-track-record", "what-is-a-kol-in-crypto"),
-    date=D)
+    date=D, updated="2026-12-03", faq=[
+        ("What are the best crypto Telegram channels?",
+         "No channel passed our honesty tests while we measured Telegram calls (until 19 November 2026): none had a "
+         "clearly better share of calls higher after one hour than the 29 % average, with a median 24 h result near "
+         "zero and few rugs. Judge a channel by its full call record, not by members or screenshots."),
+        ("Are crypto signal Telegram channels worth it?",
+         "Most are not. Across all clean calls we measured on X and Telegram, the price was higher one hour later 29 % "
+         "of the time and the median result after a day was −55 %. A channel is worth money only if it beats that "
+         "clearly over two separate months."),
+        ("How can I tell if a crypto Telegram channel is a scam?",
+         "Red flags: a paid VIP tier, guaranteed returns, a set time to buy, the same template for every token, and "
+         "admins who write to you first. Any one of these is enough to leave."),
+        ("Do you still rank Telegram channels?",
+         "No. Since 19 November 2026 we no longer measure Telegram calls. The Telegram channels page lists follower "
+         "counts only, refreshed weekly. X accounts are still measured on the influencer ranking."),
+        ("How many calls do I need to judge a channel?",
+         "At least 10 clean calls for a first look and 30 for a fair verdict, spread over more than one month. Fewer "
+         "calls than that is luck, good or bad."),
+    ])
 
 # 2 ────────────────────────────────────────────────────────────────────────
 post(
@@ -140,12 +226,12 @@ post(
     "The three kinds of memecoin Telegram groups, how to tell them apart in five minutes, and what our measurement of "
     "40,772 call posts says about each.",
     ["memecoin telegram groups", "memecoin whale pumps telegram", "solana meme coin telegram groups",
-     "free crypto signals telegram group"], 6,
+     "free crypto signals telegram group"], 10,
     "Memecoin Telegram groups come in three kinds: signal channels (a person posts a token with a reason), whale or "
     "wallet channels (a bot posts what tracked wallets bought) and sniper or alert channels (a bot posts every new "
     "token). They need completely different reading. Alert bots were 47 % of all posts with a contract address in "
     "our data and are worthless as calls; whale channels are only as good as the wallets behind them; signal "
-    "channels are the only ones a hit rate even applies to.",
+    "channels are the only ones a hit rate even applies to. Pump groups are a fourth kind: leave them.",
     f"""
 <h2>Three kinds of channel</h2>
 <p><b>Signal channels</b>: a person (or a small team) posts a token, usually with a reason: a narrative, a chart, a
@@ -168,6 +254,10 @@ They are a feed, and their "calls" have the hit rate of a random token.</p>
 <p>Forty-seven percent of everything with an address is a template. We detect them by shape: the same wording with
 a different address, "AI signal", "migration spotted", "Liq / Holders / Top10" blocks, dozens of distinct tokens a
 day. Those posts are excluded from every score on our pages.</p>
+<p>The chart below is the same split counted again every night from everything we stored, with the calls of
+channels we flagged as bots shown apart from the calls people wrote. We stopped collecting Telegram posts on 19
+November 2026, so the totals no longer grow.</p>
+<!--w:tg_mix-->
 
 <h2>How to classify a channel in five minutes</h2>
 <ol>
@@ -182,13 +272,67 @@ show all of them, with the share that fell 90 % or more.</li>
 <li>Check for <a href=/glossary/late-call>late calls</a>: a call after the price already doubled is a sell signal
 dressed as a buy.</li>
 </ol>
+<p>Or answer three questions and let the page tell you:</p>
+<!--w:tg_kind-->
+
+<h2>Why a whale alert is usually too late: a worked example</h2>
+<p>Profitable bots in our wallet data held a token for a median of 3 minutes. Follow one alert through:</p>
+<ol>
+<li>The wallet buys at 12:00:00.</li>
+<li>The channel's bot sees the transaction and posts it about half a minute later.</li>
+<li>You notice the notification, open the chart and decide: a minute or two, at best.</li>
+<li>Your buy lands around 12:02, behind every other follower of the same alert, each of them pushing the price up.</li>
+<li>At the median hold, the wallet sells at about 12:03, into your buy.</li>
+</ol>
+<p>The timings in steps 2 to 4 are an illustration; the 3-minute median hold is measured. The point does not depend
+on the exact seconds: a channel that relays fast traders shows you trades whose profit is already being taken. Our
+<a href=/blog/why-big-influencer-calls-are-hard-to-trade>bot-queue calculator</a> shows how much the queue in front
+of you costs.</p>
+
+<h2>The fourth kind: pump groups</h2>
+<p>Pump-and-dump groups announce a time, reveal a coin at that minute and ask members to buy and hold. The organisers
+bought before the reveal and sell into the members. The U.S. CFTC warns about exactly this, and research on Telegram
+pump groups (linked in the sources) describes the same script.</p>
+
+<h2>Common mistakes</h2>
+<ul>
+<li><b>Reading an alert feed as advice.</b> A bot that posts every graduation has picked nothing. Its list is as good
+as a random token.</li>
+<li><b>Following a whale channel without knowing the wallets.</b> If you cannot see which wallets it tracks and how
+long they hold, you cannot know whether you can follow them in time.</li>
+<li><b>Counting only the wins.</b> Every group pins its best call. Scroll back a full day and count the losers.</li>
+<li><b>Skipping the token check.</b> Whatever the channel, check the token before you buy: a
+<a href=/rug-check>rug check</a> catches mint authority, concentrated holders and unlocked liquidity.</li>
+<li><b>Joining a "pump at 18:00" group to be early.</b> You are not early. The admins are.</li>
+</ul>
 
 <h2>The honest expectation</h2>
 <p>Across every clean call we measured on X and Telegram together, the price was higher one hour later 29 % of the
 time and the median result after a day was −55 %. A memecoin group that beats that consistently is rare; one that
-beats it with few calls a day and a low <a href=/glossary/rug-pull>rug</a> share is what the ranking is looking for.
-Until a channel has 10 clean measured calls, our page for it says "too little data" rather than guessing.</p>
-""", related=("best-crypto-telegram-channels", "bundles-and-snipers", "what-is-wallet-tracking"), date=D)
+beats it with few calls a day and a low <a href=/glossary/rug-pull>rug</a> share is the only kind worth your money.
+We measured Telegram calls until 19 November 2026; since then the <a href=/telegram-channels>Telegram channels
+page</a> lists followers only. To check a caller on X instead, use <a href=/check-influencer>Check an influencer</a>
+(free), or see the <a href=/solana-meme-coins>top 100 Solana meme coins</a> with a safety check on each. Members get
+measured X calls and early wallets live (<a href=/pricing>pricing</a>).</p>
+""", related=("best-crypto-telegram-channels", "bundles-and-snipers", "what-is-wallet-tracking"), date=D,
+    updated="2026-12-03", faq=[
+        ("What are memecoin Telegram groups?",
+         "Telegram channels that post Solana or other meme coin contract addresses. They come in three kinds: signal "
+         "channels where a person picks tokens, whale channels where a bot relays tracked wallets' buys, and alert "
+         "channels where a bot posts every new token. Pump-and-dump groups are a fourth, harmful kind."),
+        ("Are memecoin whale alert channels profitable to follow?",
+         "Rarely. Profitable bots in our wallet data held a token for a median of 3 minutes, so by the time an alert "
+         "reaches you the wallet is often already selling."),
+        ("How much of memecoin Telegram is bots?",
+         "In our data alert-bot templates were 47 % of all Telegram posts with a contract address. They are not calls "
+         "and we left them out of every score."),
+        ("How do I tell a signal channel from a bot feed?",
+         "Count the posts with a contract address in one day and read three of them. A few posts a day, each with a "
+         "reason, is a person. Dozens a day in the same layout is a bot feed."),
+        ("Should I join a memecoin pump group?",
+         "No. The organisers buy before the announced time and sell into the members who buy at it. Regulators such as "
+         "the U.S. CFTC warn against these schemes."),
+    ])
 
 # 4 ────────────────────────────────────────────────────────────────────────
 post(
