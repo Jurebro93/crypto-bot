@@ -605,6 +605,9 @@ def _banner(path):
     return ""
 
 
+INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY") or "53304b4b6b6e41d29b627ea3eee88c18"
+
+
 class Handler(BaseHTTPRequestHandler):
     user = os.environ.get("UI_LOCAL_USER") if not AUTH else None   # local run without passwords: play as this name
     who = user
@@ -707,6 +710,8 @@ class Handler(BaseHTTPRequestHandler):
         gone = autopilot_gone(path)
         if gone:   # 27.11. (vlasnik: "Autopilot ... uklanja se potpuno", ops/autopilot_off): 410 + a simple page
             return self._gone(*gone)
+        if path == f"/{INDEXNOW_KEY}.txt":   # 3.12. (SEO): IndexNow key file (Bing, Yandex...); public by design
+            return self._send(200, INDEXNOW_KEY.encode("ascii"), "text/plain", cache_control="public, max-age=86400")
         if path in ("/sw.js", deploypage.PATH, "/healthz"):   # deploy page + its service worker, every host, no login
             if path == "/sw.js":
                 return self._send(200, deploypage.sw_js().encode("utf-8"), "text/javascript")

@@ -27,6 +27,10 @@ class Head(unittest.TestCase):
             self.assertEqual(h[0], 200)
             self.assertEqual(h[1], g[1])
             self.assertEqual(h[2], b"")
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=20)
+            c.request("GET", f"/{run_ui.INDEXNOW_KEY}.txt")
+            r = c.getresponse()
+            self.assertEqual((r.status, r.read().decode()), (200, run_ui.INDEXNOW_KEY))
         finally:
             srv.shutdown()
 
