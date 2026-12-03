@@ -17,9 +17,11 @@ KOL = "MemeSonar influencer call measurements, October 2026"
 POSTS = []
 
 
-def post(slug, tag, h1, title, desc, kw, mins, tldr, body, related=(), date="2026-11-01", updated=None):
+def post(slug, tag, h1, title, desc, kw, mins, tldr, body, related=(), date="2026-11-01", updated=None, faq=None):
+    """faq: [(question, answer)] in plain text, shown under the post with FAQPage structured data (ui/blog._faq)."""
     POSTS.append(dict(slug=slug, tag=tag, h1=h1, title=title, desc=desc, kw=kw, mins=mins, tldr=tldr, body=body,
-                      related=related, date=date, **({"updated": updated} if updated else {})))
+                      related=related, date=date, **({"updated": updated} if updated else {}),
+                      **({"faq": list(faq)} if faq else {})))
 
 
 # 1 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────

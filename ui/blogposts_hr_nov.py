@@ -1,5 +1,8 @@
 """Hrvatske verzije deset postova od 1. 11. 2026. (ui/blogposts_nov.py). Iste brojke i isti izvori kao engleske.
-Nijedna brojka nije MemeSonar mjerenje: svaka je tuđi slučaj ili studija i izvor stoji uz nju."""
+Nijedna brojka nije MemeSonar mjerenje: svaka je tuđi slučaj ili studija i izvor stoji uz nju. Iznimka (3. 12. 2026.):
+lazni-volumen-provjera ima izmjerene grafove i kalkulator iz ui/blogcharts.py (oznake <!--w:...-->), brojane svake noći
+iz naše baze; to piše ispod svakog grafa."""
+from ui.blog import video_facade
 from ui.blogposts_hr import post
 from ui.blogviz import bars, stats
 
@@ -406,11 +409,13 @@ post(
     "fake-volume-check", "lazni-volumen-provjera", "Rug pull",
     "Kako provjeriti je li volumen trgovanja lažan (na DEX-u ili burzi)",
     "Lažni kripto volumen: wash trading u 3 provjere",
-    "Visok volumen čini token živim, a velik dio je lažan. Tri provjere koje svatko može napraviti: volumen prema "
-    "likvidnosti, volumen koji kopira drugu burzu i zidovi koji trepere.", 6,
+    "Visok volumen čini token živim, a velik dio je lažan. Tri provjere koje svatko može napraviti, kalkulator "
+    "volumena prema likvidnosti i koliko su često tokeni koje pratimo pali na pola.", 10,
     "Wash trading napuhuje volumen da token izgleda popularno. Usporedi 24-satni volumen s likvidnošću (desetke puta "
     "više volumena od likvidnosti je crvena zastavica), provjeri preslikava li volumen samo drugu burzu i pazi na "
-    "velike naloge koji se pojavljuju i nestaju. Nijedno samo po sebi nije dokaz; dva zajedno obično jesu.",
+    "velike naloge koji se pojavljuju i nestaju. Nijedno samo po sebi nije dokaz; dva zajedno obično jesu. Kalkulator "
+    "niže daje omjer i našu ocjenu raspona, a graf pokazuje koliko su često tokeni koje pratimo u svakom rasponu pali "
+    "na pola.",
     f"""
 <h2>Koliko je to često</h2>
 <p>Wash trading znači trgovati sam sa sobom (ili s prijateljskim novčanikom) da se stvori volumen. Na DEX-ovima je
@@ -420,6 +425,7 @@ jeftin i radi: trending liste, screeneri i botovi rangiraju po volumenu. Istraž
     ("Lažni volumen na nereguliranim burzama (Cong i sur.)", 70, "gornja procjena"),
     ("Udio wash tradinga u volumenu tih poolova (Solidus)", 16, "donja granica"),
 ], sub="%", fmt="pct", hl=(0,), source="Solidus Labs; Cong i sur., citirano u Victor i Weintraud (2021.)")}
+{video_facade("SmwBgm5t770", "Wash Trading: How a lot of Cryptocurrency Volume is Fake", "Crypto Hustle", "hr")}
 
 <h2>Provjera 1: volumen prema likvidnosti</h2>
 <p>Na DexScreeneru ili Birdeyeu podijeli 24-satni volumen s likvidnošću poola. Stvarno trgovanje rijetko dugo obrće
@@ -427,7 +433,20 @@ pool desetke puta dnevno; podatkovna tvrtka Kaiko označava imovinu s volumenom 
 kao mogući znak wash tradinga. Memeovi i mali tokeni prirodno su vrući, pa to koristi kao filter: vrlo visok omjer i
 malo različitih tradera je obrazac.</p>
 <p>MemeSonar koristi ovu provjeru u ocjeni tokena: token čiji je volumen višestruko veći od likvidnosti dobiva kaznu,
-pa ne ispada "vruć" samo zato što ga bot trguje naprijed-natrag.</p>
+pa ne ispada "vruć" samo zato što ga bot trguje naprijed-natrag. Iznad 50 puta likvidnosti naša rug ocjena dodaje
+kaznu; iznad 200 puta naša sigurnosna provjera upozorava prije svake kupnje.</p>
+<!--w:volliq_calc-->
+
+<h3>Kakav je omjer bio na tokenima koje pratimo</h3>
+<p>Svaki token iz našeg skupa podataka (Solana tokeni tržišne vrijednosti od 2 do 200 milijuna dolara, na poolu nakon
+krivulje) snimamo svakih nekoliko minuta. Svake noći uzmemo svaki token u prvom trenutku u kojem smo ga vidjeli u
+zadnja dva tjedna, svrstamo njegov volumen ÷ likvidnost u raspon i provjerimo je li mu cijena u sljedeća tri dana pala
+na pola ili niže. Jedan redak po tokenu, pa se token koji trguje cijeli tjedan ne broji sto puta. Grafovi se
+preračunavaju svake noći i prikazuju se tek kad ima dovoljno tokena da nešto kažu.</p>
+<!--w:volliq_chart-->
+<!--w:volliq_drop-->
+<p>Drugi graf čitaj kao "koliko često", ne kao prognozu za jedan token: i miran token može biti rugan, a vruć može
+narasti. Omjer ti govori koliko volumenu smiješ vjerovati prije nego pogledaš pobliže.</p>
 
 <h2>Provjera 2: volumen koji kopira drugu burzu</h2>
 <p>0xngmi iz DefiLlame pokazao je da je volumen na jednoj perp burzi počeo gotovo točno preslikavati Binanceov perp
@@ -447,9 +466,67 @@ povučen prije nego se može izvršiti. Veliki zidovi koji se odmiču kako se ci
 razliku manju od 5% između povezanih novčanika.</li>
 <li><b>Kružno financiranje.</b> Trading novčanici napunjeni iz istog izvora, često od deployera.</li>
 </ul>
+
+<h2>Korak po korak: provjera lažnog volumena Solana tokena u pet minuta</h2>
+<ol>
+<li><b>Otvori par, ne token.</b> Na DexScreeneru otvori pool s najviše likvidnosti. Volumen na sitnom sporednom poolu
+ne govori ništa o tokenu.</li>
+<li><b>Zapiši dva broja.</b> 24-satni volumen i likvidnost poola u dolarima. Upiši ih u kalkulator iznad.</li>
+<li><b>Pogledaj broj tradera.</b> DexScreener uz transakcije pokazuje makere (različite novčanike). Deset tisuća
+tradeova od 150 makera je oko 67 tradeova po novčaniku dnevno: to je bot, ne gužva.</li>
+<li><b>Usporedi kupnje i prodaje.</b> Stvarni interes je većinom dana nagnut na jednu stranu. Kupnje i prodaje koje
+se sat za satom poklapaju unutar nekoliko posto potpis su jedne strane s obje strane trgovine.</li>
+<li><b>Otvori najveće tradere.</b> Ako najveći traderi po volumenu završe dan bez gotovo ikakve neto pozicije, vrtjeli
+su volumen, nisu ulagali.</li>
+<li><b>Provjeri sam token.</b> Lažni volumen često ide uz druge trikove: provjeri token <a href=/hr/provjera>provjerom
+ruga</a> za mint authority, koncentraciju holdera i zaključanu likvidnost.</li>
+</ol>
+
+<h3>Primjer izračuna (izmišljene brojke, račun je stvaran)</h3>
+<p>Token A ima 1.200.000 $ 24-satnog volumena na poolu sa 150.000 $ likvidnosti: omjer 8×, raspon "vruće". Imao je
+4.100 tradeova od 1.900 makera, dakle oko dva tradea po novčaniku, a kupnje su bile 61% volumena. To izgleda kao
+stvarna gužva: nastavi s ostalim provjerama.</p>
+<p>Token B ima istih 1.200.000 $ volumena na 15.000 $ likvidnosti: 80×, raspon crvene zastavice. Imao je 9.800
+tradeova od 140 makera (70 po novčaniku), a kupnje i prodaje unutar 2% jedna od druge u svakom satu. Isti naslovni
+volumen, potpuno drugačiji token. Screeneri bi oba prikazali kao jednako vruća.</p>
+
+<h2>Česte greške</h2>
+<ul>
+<li><b>Vjerovati samom volumenu.</b> Trending liste sortiraju po volumenu, a to je jedini broj koji wash trader
+kontrolira. Uvijek ga stavi uz likvidnost i broj različitih novčanika.</li>
+<li><b>Koristiti market cap umjesto likvidnosti.</b> Market cap je cijena puta količina; može biti velik dok je pool
+koji određuje cijenu sićušan. Omjer radi samo s likvidnošću poola.</li>
+<li><b>Suditi potpuno novi token po omjeru.</b> U prvim satima nakon lansiranja obrt je prirodno ekstreman. Pričekaj
+da token trguje barem dan ili gledaj broj makera.</li>
+<li><b>Jednu provjeru uzeti kao dokaz.</b> Visok omjer sam po sebi može biti stvaran dan hypea. Dva neovisna znaka
+zajedno (omjer i malo novčanika, ili omjer i zrcalne kupnje i prodaje) čine ga lažnim.</li>
+<li><b>Zaboraviti izlaz.</b> Lažni volumen skriva tanku likvidnost. Prije kupnje provjeri koliko bi te stajala prodaja
+<a href=/hr/blog/market-cap-likvidnost-slippage>procjenom slippagea</a>.</li>
+</ul>
 <p>Više o čitanju tokena prije kupnje: <a href=/hr/blog/market-cap-likvidnost-slippage>market cap, likvidnost i
-slippage</a> i <a href=/hr/blog/sto-je-pump-and-dump>pump and dump</a>.</p>
-""")
+slippage</a>, <a href=/hr/blog/sto-je-pump-and-dump>pump and dump</a> i
+<a href=/hr/solana-meme-coini>top 100 Solana meme coina</a> sa sigurnosnom provjerom svakoga. Članovi dobivaju
+provjere volumena, likvidnosti i ruga za svaki novi token uživo (<a href=/hr/cijene>cijene</a>).</p>
+""", faq=[
+        ("Koji je dobar omjer volumena i likvidnosti za kripto token?",
+         "Nema jednog dobrog broja, ali za aktivan meme coin normalno je da je 24-satni volumen jedan do pet puta veći "
+         "od likvidnosti poola. Od otprilike 20 puta volumen vjerojatno uključuje botove, a iznad 50 puta naša rug "
+         "ocjena to smatra znakom upozorenja."),
+        ("Kako izračunati omjer volumena i likvidnosti?",
+         "Podijeli 24-satni volumen trgovanja s likvidnošću glavnog poola, oboje u dolarima. Na DexScreeneru, Birdeyeu "
+         "ili Jupiteru oba broja su na stranici para tokena."),
+        ("Je li visok volumen trgovanja uvijek lažan?",
+         "Nije. Stvaran dan hypea može dignuti volumen daleko iznad likvidnosti. Lažan je kad se slažu i drugi znakovi: "
+         "malo različitih novčanika radi većinu tradeova, kupnje i prodaje se zrcale ili su trading novčanici napunjeni "
+         "iz istog izvora."),
+        ("Zašto projekti lažiraju volumen trgovanja?",
+         "Screeneri, trending liste i botovi rangiraju tokene po volumenu, a neke burze i airdropovi ga nagrađuju. "
+         "Lažni volumen kupuje vidljivost, a ona dovodi stvarne kupce koji postaju izlazna likvidnost."),
+        ("Je li wash trading nezakonit?",
+         "Na reguliranim tržištima wash trading je oblik manipulacije tržištem i zabranjen je, a regulatori su vodili "
+         "postupke i zbog kripto wash tradinga. Na DEX-u bez dopuštenja nitko ga unaprijed ne zaustavlja, pa je provjera "
+         "na tebi."),
+    ])
 
 
 # 9 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────

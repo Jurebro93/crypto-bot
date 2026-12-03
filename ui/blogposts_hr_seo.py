@@ -4,6 +4,7 @@ Brojke su MemeSonarova mjerenja iz kopije baze od 8. 11. 2026. i tekst to kaže.
 imenuje kao profitabilan: 8. 11. nijedan nije prošao testove opisane u tekstovima; žive stranice nose aktualne brojke.
 """
 from ui import blogsources as S
+from ui.blog import video_facade
 from ui.blogposts_hr import post
 from ui.blogviz import bars, stats
 
@@ -17,12 +18,12 @@ post(
     "best-crypto-telegram-channels", "najbolji-kripto-telegram-kanali", "Telegram",
     "Najbolji kripto Telegram kanali 2026.: rangirani po tome što su im pozivi napravili, ne po broju članova",
     "Najbolji kripto Telegram kanali 2026. po pogotku",
-    "Mjerimo svaki poziv tokena objavljen u 1.900 kripto Telegram kanala: cijena sat i 24 sata kasnije, rugovi. Kako "
-    "ranking radi i zašto većina popisa 'najboljih kanala' nema veze s rezultatom.", 7,
-    "Kripto Telegram kanal vrijedi onoliko koliko je cijena napravila nakon njegovih poziva. Pratimo 1.916 call "
-    "kanala i mjerimo svaku objavu s adresom ugovora kao i objavu influencera na X-u: sat kasnije, 24 sata kasnije i "
-    "je li token završio kao rug. Rang lista živi na našoj stranici Telegram kanala i mijenja se svaki dan; ovaj tekst "
-    "objašnjava metodu i što kažu prvi tjedni podataka.",
+    "Mjerili smo pozive tokena u 1.900 kripto Telegram kanala: cijena sat i 24 h kasnije, rugovi. Što su podaci "
+    "pokazali, zašto popisi 'najboljih kanala' griješe i checklista za ocjenu kanala.", 11,
+    "Kripto Telegram kanal vrijedi onoliko koliko je cijena napravila nakon njegovih poziva. Mjerili smo svaku objavu "
+    "s adresom ugovora u 1.916 call kanala kao i objavu influencera na X-u: sat kasnije, 24 sata kasnije i je li token "
+    "završio kao rug. Od 19. studenoga 2026. Telegram pozive više ne mjerimo; ovaj tekst čuva metodu, što su podaci "
+    "pokazali do tada i checklistu od jedne minute kojom sam ocijeniš bilo koji kanal.",
     f"""
 <h2>Zašto su broj članova i screenshotovi beskorisni</h2>
 <p>Svaki popis "najboljih kripto Telegram kanala" rangira po članovima ili po adminovim screenshotovima dobitnika.
@@ -32,6 +33,11 @@ može gubiti na devet od deset poziva; screenshot je onaj deseti.</p>
 <a href=/hr/rjecnik/ca>adresom ugovora</a> i mjeri cijenu tokena sat i 24 sata nakon objave, plus je li
 pala 90 % ili više (<a href=/hr/rjecnik/rug>rug</a>). Isto mjerenje koje radimo svakom
 <a href=/hr/rjecnik/kol>KOL-u</a> na X-u.</p>
+<p class=tldr><b>Novo, 3. prosinca 2026.</b>Od 19. studenoga 2026. Telegram pozive više ne mjerimo, a
+<a href=/hr/telegram-kanali>stranica Telegram kanala</a> navodi samo broj pratitelja, osvježen jednom tjedno; ne
+rangira nijedan kanal. Račune na X-u i dalje mjerimo svaki dan na <a href=/hr/influenceri>ljestvici influencera</a>,
+a bilo koji račun na X-u možeš besplatno provjeriti alatom <a href=/hr/provjeri-influencera>Provjeri influencera</a>.
+Brojke niže su konačne brojke naših Telegram mjerenja.</p>
 
 <h2>Što kažu prvi tjedni podataka</h2>
 {B("Telegram objave s adresom ugovora u našoj bazi (8. 11. 2026.)", [
@@ -43,9 +49,17 @@ pala 90 % ili više (<a href=/hr/rjecnik/rug>rug</a>). Isto mjerenje koje radimo
 <a href=/hr/rjecnik/bot-racun>alert botova</a>: skenerskih predložaka koji se pale na svaki novi token. To nisu
 pozivi i izbacujemo ih prije nego što se ijedan kanal ocijeni. Drugo, samo 5 % pravih Telegram poziva imalo je 8.
 studenoga izmjeren ishod, jer je besplatni API povijesti cijena bio dijeljen s drugim poslovima i Telegram pozivi su
-stalno gubili red. To je popravljeno; brojke na stranicama kanala pune se iz dana u dan.</p>
-<p>Zato 8. studenoga nismo mogli pošteno imenovati nijedan "najbolji" kanal. To kažemo i na stranicama: kanal dobiva
-presudu tek nakon 10 čistih izmjerenih poziva, a popis pokazuje na koliko poziva svaka presuda stoji.</p>
+stalno gubili red. Red smo popravili, a 19. studenoga prestali smo mjeriti Telegram pozive.</p>
+<p>Zato 8. studenoga nismo mogli pošteno imenovati nijedan "najbolji" kanal. Kanal je presudu dobivao tek nakon 10
+čistih izmjerenih poziva, a popis je pokazivao na koliko poziva svaka presuda stoji.</p>
+
+<h3>Telegram prema X-u, na konačnim brojkama</h3>
+<p>Graf niže preračunava se svake noći iz spremljenih mjerenja (za Telegram ništa novo ne stiže). Stavlja čiste
+pozive Telegram kanala uz čiste pozive računa na X-u, s istim filtrom: bez botova, bez kasnih poziva i bez poziva
+pronađenih traženjem tokena koji su već narasli.</p>
+<!--w:tg_outcome-->
+<p>Ako dvije skupine izgledaju slično, to je i poanta: mjesto objave ne čini poziv dobrim. Važno je tko je odabrao
+token i kada.</p>
 
 <h2>Kako čitati stranicu kanala</h2>
 <ul>
@@ -63,10 +77,80 @@ poziv napravio dan kasnije. Za sve čiste pozive zajedno bio je −55 %.</li>
 
 <h2>Kako bi izgledao dobar kanal</h2>
 <p>Viša nakon sat vremena puno iznad 29 %, medijan nakon 24 h oko nule ili pozitivan, udio rugova ispod 10 % i najviše
-nekoliko poziva dnevno, i to kroz dva odvojena mjeseca. Još ga nismo vidjeli. Kad ga vidimo, bit će na
-<a href=/hr/telegram-kanali>stranici Telegram kanala</a> s brojem poziva iza sebe, a članovi dobivaju njegove pozive
-uživo, 24 sata prije ove javne stranice.</p>
-""")
+nekoliko poziva dnevno, i to kroz dva odvojena mjeseca. Takav nismo vidjeli prije nego što smo 19. studenoga prestali
+mjeriti Telegram. Ista ljestvica i dalje vrijedi za račune na X-u, koje mjerimo i dalje.</p>
+
+<h2>Ocijeni kanal sam u jednoj minuti</h2>
+<p>Za većinu kanala ne trebaju ti naši podaci da ih odbaciš. Otvori kanal, skrolaj dan unatrag i označi što vrijedi.
+Jedna crvena zastavica nadjačava sve dobre znakove, jer je svaka znak pump grupe ili bota.</p>
+<!--w:tg_check-->
+
+<h2>Pump grupe prerušene u signal kanale</h2>
+<p>Neki "signal" kanali su pump-and-dump grupe: admini kupe prvi, najave coin članovima i prodaju u njihovu kupnju.
+Američki CFTC upozorava da se te grupe organiziraju u chat sobama s tisućama članova, a istraživanja Telegram pump
+grupa navedena u izvorima niže našla su isti obrazac: zadano vrijeme, coin otkriven u zadnji tren i cijena koja se
+vrati u roku od nekoliko minuta. Kratki video niže objašnjava kako takav pump teče i kako ga prepoznati.</p>
+{video_facade("CakdQBB5QnQ", "Crypto Pump and Dump EXPLAINED: How to Spot and Avoid It", "CoinGecko", "hr")}
+
+<h2>Korak po korak: testiraj kanal na papiru 30 dana</h2>
+<ol>
+<li><b>Zapiši svaki poziv, ne samo one koji ti se sviđaju.</b> Vrijeme objave, token i cijenu u toj minuti. Dovoljna
+je tablica.</li>
+<li><b>Zabilježi cijenu sat i 24 sata kasnije.</b> Koristi graf tokena na DexScreeneru. Fitilj svijeće nije
+rezultat; uzmi zatvaranje svijeće.</li>
+<li><b>Označi kasne pozive.</b> Ako se cijena u dva sata prije objave već udvostručila, stavi poziv u poseban stupac.
+To su pozivi koji pratitelje najviše koštaju.</li>
+<li><b>Označi rugove.</b> Poziv koji je u danu pao 90 % ili više. Svaki novi poziv provjeri
+<a href=/hr/provjera>provjerom ruga</a> prije nego što bi kupio; prebroji koliko bi ih zaustavila.</li>
+<li><b>Usporedi s osnovicom.</b> Nakon 30 poziva izračunaj udio viših nakon sat vremena i medijan rezultata nakon 24
+h. Na svim čistim pozivima koje smo izmjerili 29 % je bilo više nakon sat vremena, a medijan nakon dana bio je −55 %.
+Kanal mora jasno nadmašiti oboje da bi vrijedio novca.</li>
+<li><b>Tek onda mali iznos.</b> I nastavi brojati: kanal koji je radio mjesec dana može prestati raditi kad naraste i
+botovi počnu kupovati njegove pozive prije tebe.</li>
+</ol>
+
+<h2>Koliko pratitelja ti kanali imaju</h2>
+<p>Pratitelji su broj po kojem rangira većina popisa. Graf pokazuje kako su kanali s našeg tjednog popisa pratitelja
+raspoređeni po veličini; broji se jednom tjedno s javne stranice svakog kanala i ne govori ništa o kvaliteti
+poziva.</p>
+<!--w:tg_follow-->
+
+<h2>Česte greške</h2>
+<ul>
+<li><b>Birati po broju članova.</b> Članovi se mogu kupiti, a velika publika znači više botova koji kupe poziv prije
+tebe.</li>
+<li><b>Vjerovati screenshotovima.</b> Screenshot pokazuje vrh najboljeg poziva. Traži cijeli popis poziva s
+vremenima ili ga vodi sam.</li>
+<li><b>Kupiti poziv minutu kasnije.</b> Na malom tokenu prvi kupci pomaknu cijenu. Naš
+<a href=/hr/blog/zasto-je-tesko-trgovati-pozive-velikih-influencera>kalkulator reda iza botova</a> pokazuje koliko
+skuplje plaćaš iza njih.</li>
+<li><b>Plaćati VIP.</b> Plaćena razina obično je mjesto gdje pump grupa prodaje vlastitim članovima.</li>
+<li><b>Pratiti tokene jednog kanala bez provjere ruga.</b> Mnogi pozivi su tokeni s uključenom mint authority ili s
+nekoliko novčanika koji drže većinu količine.</li>
+</ul>
+<p>Radije izmjereni računi na X-u nego Telegram kanali? Pogledaj <a href=/hr/influenceri>ljestvicu influencera</a>.
+Članovi dobivaju izmjerene pozive s X-a i novčanike koji kupuju rano, uz provjeru ruga za svaki token
+(<a href=/hr/cijene>cijene</a>). Ili kreni od <a href=/hr/solana-meme-coini>top 100 Solana meme coina</a>, svaki sa
+sigurnosnom provjerom.</p>
+""", faq=[
+        ("Koji su najbolji kripto Telegram kanali?",
+         "Nijedan kanal nije prošao naše testove poštenja dok smo mjerili Telegram pozive (do 19. studenoga 2026.): "
+         "nijedan nije imao jasno veći udio poziva viših nakon sat vremena od prosječnih 29 %, uz medijan nakon 24 h "
+         "blizu nule i malo rugova. Kanal procjenjuj po cijelom popisu poziva, ne po članovima ni screenshotovima."),
+        ("Vrijede li kripto signal kanali na Telegramu?",
+         "Većina ne. Na svim čistim pozivima koje smo izmjerili na X-u i Telegramu cijena je sat kasnije bila viša u "
+         "29 % slučajeva, a medijan rezultata nakon dana bio je −55 %. Kanal vrijedi novca samo ako to jasno nadmaši "
+         "kroz dva odvojena mjeseca."),
+        ("Kako prepoznati prevarantski kripto Telegram kanal?",
+         "Crvene zastavice: plaćena VIP razina, zajamčen prinos, zadano vrijeme kupnje, isti predložak za svaki token i "
+         "admini koji ti se prvi javljaju. Bilo koja od njih dovoljna je da odeš."),
+        ("Rangirate li još Telegram kanale?",
+         "Ne. Od 19. studenoga 2026. Telegram pozive više ne mjerimo. Stranica Telegram kanala navodi samo broj "
+         "pratitelja, osvježen jednom tjedno. Računi na X-u i dalje se mjere na ljestvici influencera."),
+        ("Koliko poziva treba da bih ocijenio kanal?",
+         "Najmanje 10 čistih poziva za prvi pogled i 30 za pošten sud, raspoređenih kroz više od mjesec dana. Manje od "
+         "toga je sreća, dobra ili loša."),
+    ])
 
 # 2 ────────────────────────────────────────────────────────────────────────
 post(
@@ -134,11 +218,12 @@ post(
     "Memecoin Telegram grupe: signal, whale i sniper kanali objašnjeni, s brojkama",
     "Memecoin Telegram grupe: signal, whale i sniper kanali",
     "Tri vrste memecoin Telegram grupa, kako ih razlikovati u pet minuta i što naše mjerenje 40.772 objave poziva kaže "
-    "o svakoj.", 6,
+    "o svakoj.", 10,
     "Memecoin Telegram grupe dolaze u tri vrste: signal kanali (osoba objavi token s razlogom), whale ili wallet kanali "
     "(bot objavi što su praćeni novčanici kupili) i sniper ili alert kanali (bot objavi svaki novi token). Čitaju se "
     "potpuno različito. Alert botovi bili su 47 % svih objava s adresom ugovora u našim podacima i kao pozivi ne vrijede "
-    "ništa; whale kanali vrijede koliko i novčanici iza njih; signal kanali su jedini na koje se pogodak uopće odnosi.",
+    "ništa; whale kanali vrijede koliko i novčanici iza njih; signal kanali su jedini na koje se pogodak uopće odnosi. "
+    "Pump grupe su četvrta vrsta: iz njih izađi.",
     f"""
 <h2>Tri vrste kanala</h2>
 <p><b>Signal kanali</b>: osoba (ili mali tim) objavi token, obično s razlogom: tema, graf, poznati dev. To su kanali za
@@ -161,6 +246,10 @@ je feed, a njihovi "pozivi" imaju pogodak nasumičnog tokena.</p>
 <p>Četrdeset sedam posto svega s adresom je predložak. Prepoznajemo ih po obliku: isti tekst s drugom adresom, "AI
 signal", "migration spotted", blokovi "Liq / Holders / Top10", deseci različitih tokena dnevno. Te su objave izbačene
 iz svake ocjene na našim stranicama.</p>
+<p>Graf niže je ista podjela, prebrojana svake noći iz svega što smo spremili, s pozivima kanala koje smo označili kao
+botove odvojeno od poziva koje su napisali ljudi. Telegram objave prestali smo prikupljati 19. studenoga 2026., pa
+ukupni brojevi više ne rastu.</p>
+<!--w:tg_mix-->
 
 <h2>Kako klasificirati kanal u pet minuta</h2>
 <ol>
@@ -174,13 +263,69 @@ kanala</a> pokazuju sve, s udjelom onih koji su pali 90 % ili više.</li>
 <li>Provjeri <a href=/hr/rjecnik/kasni-pozivi>kasne pozive</a>: poziv nakon što se cijena već udvostručila je signal
 za prodaju odjeven u kupnju.</li>
 </ol>
+<p>Ili odgovori na tri pitanja i neka ti stranica kaže:</p>
+<!--w:tg_kind-->
+
+<h2>Zašto whale obavijest obično kasni: primjer</h2>
+<p>Profitabilni botovi u našim podacima o novčanicima držali su token u medijanu 3 minute. Prati jednu obavijest:</p>
+<ol>
+<li>Novčanik kupi u 12:00:00.</li>
+<li>Bot kanala vidi transakciju i objavi je otprilike pola minute kasnije.</li>
+<li>Primijetiš obavijest, otvoriš graf i odlučiš: minuta ili dvije, u najboljem slučaju.</li>
+<li>Tvoja kupnja prolazi oko 12:02, iza svih ostalih pratitelja iste obavijesti, a svaki od njih diže cijenu.</li>
+<li>Uz medijan držanja, novčanik prodaje oko 12:03, u tvoju kupnju.</li>
+</ol>
+<p>Vremena u koracima 2 do 4 su ilustracija; medijan držanja od 3 minute je izmjeren. Poanta ne ovisi o točnim
+sekundama: kanal koji prenosi brze tradere pokazuje ti tradeove čija se dobit već uzima. Naš
+<a href=/hr/blog/zasto-je-tesko-trgovati-pozive-velikih-influencera>kalkulator reda iza botova</a> pokazuje koliko te
+red ispred tebe košta.</p>
+
+<h2>Četvrta vrsta: pump grupe</h2>
+<p>Pump-and-dump grupe najave vrijeme, u toj minuti otkriju coin i traže od članova da kupe i drže. Organizatori su
+kupili prije otkrivanja i prodaju članovima. Američki CFTC upozorava upravo na to, a istraživanja Telegram pump grupa
+(u izvorima) opisuju isti scenarij. Video niže govori o istraživanju koje je većinu takvih shema povezalo s nekoliko
+stotina organizatora.</p>
+{video_facade("wPa1PCW8EGs", "Only 440 People Are Responsible for Trillions of USD in Artificial", "Crypto World Daily", "hr")}
+
+<h2>Česte greške</h2>
+<ul>
+<li><b>Čitati alert feed kao savjet.</b> Bot koji objavi svaku graduaciju nije ništa odabrao. Njegov popis vrijedi
+koliko i nasumičan token.</li>
+<li><b>Pratiti whale kanal bez znanja o novčanicima.</b> Ako ne vidiš koje novčanike prati i koliko dugo drže, ne
+možeš znati stigneš li ih pratiti.</li>
+<li><b>Brojati samo pobjede.</b> Svaka grupa prikvači svoj najbolji poziv. Skrolaj cijeli dan unatrag i prebroji
+gubitnike.</li>
+<li><b>Preskočiti provjeru tokena.</b> Kakav god kanal bio, provjeri token prije kupnje:
+<a href=/hr/provjera>provjera ruga</a> hvata mint authority, koncentrirane holdere i otključanu likvidnost.</li>
+<li><b>Ući u grupu "pump u 18:00" da budeš rani.</b> Nisi rani. Admini jesu.</li>
+</ul>
 
 <h2>Pošteno očekivanje</h2>
 <p>Na svim čistim pozivima koje smo izmjerili na X-u i Telegramu zajedno, cijena je sat kasnije bila viša u 29 %
 slučajeva, a medijan rezultata nakon dana bio je −55 %. Memecoin grupa koja to dosljedno tuče je rijetka; ona koja to
-tuče s malo poziva dnevno i niskim udjelom <a href=/hr/rjecnik/rug>rugova</a> je ono što rang lista traži. Dok kanal
-nema 10 čistih izmjerenih poziva, naša stranica za njega kaže "premalo podataka" umjesto da nagađa.</p>
-""")
+tuče s malo poziva dnevno i niskim udjelom <a href=/hr/rjecnik/rug>rugova</a> jedina je vrsta vrijedna tvog novca.
+Telegram pozive mjerili smo do 19. studenoga 2026.; od tada <a href=/hr/telegram-kanali>stranica Telegram kanala</a>
+navodi samo pratitelje. Za provjeru pozivatelja na X-u koristi <a href=/hr/provjeri-influencera>Provjeri
+influencera</a> (besplatno) ili pogledaj <a href=/hr/solana-meme-coini>top 100 Solana meme coina</a> sa sigurnosnom
+provjerom svakoga. Članovi dobivaju izmjerene pozive s X-a i rane novčanike uživo (<a href=/hr/cijene>cijene</a>).</p>
+""", faq=[
+        ("Što su memecoin Telegram grupe?",
+         "Telegram kanali koji objavljuju adrese ugovora Solana i drugih meme coina. Postoje tri vrste: signal kanali u "
+         "kojima tokene bira čovjek, whale kanali u kojima bot prenosi kupnje praćenih novčanika i alert kanali u kojima "
+         "bot objavi svaki novi token. Pump-and-dump grupe su četvrta, štetna vrsta."),
+        ("Isplati li se pratiti memecoin whale kanale?",
+         "Rijetko. Profitabilni botovi u našim podacima o novčanicima držali su token u medijanu 3 minute, pa dok "
+         "obavijest stigne do tebe, novčanik često već prodaje."),
+        ("Koliko je memecoin Telegrama botova?",
+         "U našim podacima predlošci alert botova bili su 47 % svih Telegram objava s adresom ugovora. To nisu pozivi i "
+         "izostavili smo ih iz svake ocjene."),
+        ("Kako razlikovati signal kanal od bot feeda?",
+         "Prebroji objave s adresom ugovora u jednom danu i pročitaj tri. Nekoliko objava dnevno, svaka s razlogom, "
+         "piše čovjek. Deseci dnevno u istom rasporedu su bot feed."),
+        ("Trebam li ući u memecoin pump grupu?",
+         "Ne. Organizatori kupuju prije najavljenog vremena i prodaju članovima koji kupe u to vrijeme. Regulatori poput "
+         "američkog CFTC-a upozoravaju na takve sheme."),
+    ])
 
 # 4 ────────────────────────────────────────────────────────────────────────
 post(

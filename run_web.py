@@ -8,7 +8,8 @@ daily, in this order (every step is guarded: a failed step is one log line and t
   1. the top-100 meme coin list in public.db is read again from Jupiter's free list when it is older than an hour
      (the only network call, free and without a key; --no-net or WEB_DAILY_NO_NET=1 skips it; the web process
      reads the same list every 3 h anyway)
-  2. the data blocks of the blog are counted again from our own databases (ui/bloglive.py)
+  2. the data blocks of the blog are counted again from our own databases (ui/bloglive.py), and the measured charts
+     inside posts (ui/blogcharts.py)
   3. one row goes into public.db site_log: what is new since the previous night (ui/sitelog.py). That row is also
      the marker the web process watches: when it moves, the dashboard drops its in-memory copies of public pages,
      so the next view of every public table is built from the databases as they are now (ui/landing.refreshed).
@@ -70,6 +71,8 @@ def daily(now=None, net=True):
     if net and not os.environ.get("WEB_DAILY_NO_NET"):
         _step("coini", _coins)
     changed = _step("blog", lambda: bloglive.refresh(now)) or []
+    from ui import blogcharts   # 3.12.: the measured charts inside posts (volume/liquidity, Telegram), same rules
+    _step("blog grafovi", lambda: blogcharts.refresh(now))
     entry = _step("dnevnik", lambda: sitelog.record(now, blogs=changed))
     if entry:
         print(f"web dnevno: {entry['day']} gotovo za {time.time() - t0:.1f} s: {_words(entry)}", flush=True)

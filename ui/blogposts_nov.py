@@ -2,7 +2,10 @@
 
 None of the numbers here are MemeSonar measurements: every figure is someone else's case or study and the post names
 the source right next to it (chart "Source:" line or the sentence). Keep it that way when editing.
+Exception (3.12.2026.): fake-volume-check carries measured charts and a calculator from ui/blogcharts.py (<!--w:...-->
+markers); those are counted from our own database every night, say so under each chart and are not in the text.
 """
+from ui.blog import video_facade
 from ui.blogposts import post
 from ui.blogviz import bars, stats
 
@@ -416,12 +419,13 @@ post(
     "fake-volume-check", "Rug pulls",
     "How to check if trading volume is fake (on a DEX or an exchange)",
     "Fake crypto volume: how to spot wash trading in 3 checks | MemeSonar",
-    "High volume makes a token look alive, and a lot of it is fake. Three checks anyone can run: volume vs "
-    "liquidity, volume that copies another exchange, and walls that flicker.",
-    ["fake volume crypto", "wash trading crypto", "volume to liquidity ratio", "spoofing crypto"], 6,
+    "High volume makes a token look alive, and a lot of it is fake. Three checks anyone can run, a volume to "
+    "liquidity calculator and how often tokens we track in each band lost half their price.",
+    ["fake volume crypto", "wash trading crypto", "volume to liquidity ratio", "spoofing crypto"], 10,
     "Wash trading inflates volume so a token looks popular. Compare 24-hour volume with liquidity (dozens of times "
     "more volume than liquidity is a red flag), check whether the volume just mirrors another exchange, and watch for "
-    "large orders that appear and disappear. None is proof alone; two together usually are.",
+    "large orders that appear and disappear. None is proof alone; two together usually are. The calculator below "
+    "gives the ratio and our verdict band, and the chart shows how often tokens we track in each band halved.",
     f"""
 <h2>How common it is</h2>
 <p>Wash trading means trading with yourself (or a friendly wallet) to create volume. On DEXs it is cheap, and it
@@ -431,6 +435,7 @@ works: trending lists, screeners and bots rank by volume. Studies keep finding a
     ("Volume faked on unregulated exchanges (Cong et al.)", 70, "upper estimate"),
     ("Share of volume that was wash trading in those pools (Solidus)", 16, "a lower bound"),
 ], sub="%", fmt="pct", hl=(0,), source="Solidus Labs; Cong et al., cited in Victor and Weintraud (2021)")}
+{video_facade("SmwBgm5t770", "Wash Trading: How a lot of Cryptocurrency Volume is Fake", "Crypto Hustle")}
 
 <h2>Check 1: volume against liquidity</h2>
 <p>On DexScreener or Birdeye, divide 24-hour volume by the pool's liquidity. Real trading rarely turns a pool over
@@ -438,7 +443,20 @@ dozens of times a day for long; data firm Kaiko flags assets with volume above 1
 possible sign of wash trading. Memes and low caps naturally run hot, so use it as a filter: very high ratio plus few
 unique traders is the pattern.</p>
 <p>MemeSonar uses this check in its token score: a token whose volume is many times its liquidity gets a penalty,
-so it does not rank as "hot" just because a bot trades it back and forth.</p>
+so it does not rank as "hot" just because a bot trades it back and forth. Above 50 times the liquidity our rug score
+adds a penalty; above 200 times our safety check warns before any buy.</p>
+<!--w:volliq_calc-->
+
+<h3>What the ratio looked like on the tokens we track</h3>
+<p>Every token in our data universe (Solana tokens between $2 million and $200 million market cap, on a bonded pool)
+is snapshotted every few minutes. Each night we take every token at the first moment we saw it in the last two weeks,
+put its volume ÷ liquidity into a band and check whether its price fell to half or lower in the next three days. One
+row per token, so a token that trades all week is not counted a hundred times. The charts are recounted every night
+and appear only when there are enough tokens to say something.</p>
+<!--w:volliq_chart-->
+<!--w:volliq_drop-->
+<p>Read the second chart as "how often", not as a forecast for one token: a quiet token can still be rugged, and a
+hot one can run. What the ratio does is tell you how much of the volume you should trust before you look closer.</p>
 
 <h2>Check 2: volume that copies another exchange</h2>
 <p>DefiLlama's 0xngmi showed that volume on one perp exchange started to mirror Binance perp volume almost exactly,
@@ -458,9 +476,69 @@ and pulled before it can be filled. Large walls that move away as price approach
 under 5% between linked wallets.</li>
 <li><b>Round-trip funding.</b> Trading wallets funded from the same source, often the deployer.</li>
 </ul>
+
+<h2>Step by step: a five-minute fake volume check on a Solana token</h2>
+<ol>
+<li><b>Open the pair, not the token.</b> On DexScreener, open the pool with the most liquidity. Volume on a tiny side
+pool says nothing about the token.</li>
+<li><b>Write down two numbers.</b> 24-hour volume and the pool's liquidity in dollars. Put them into the calculator
+above.</li>
+<li><b>Look at the number of traders.</b> DexScreener shows makers (distinct wallets) next to transactions. Ten
+thousand trades from 150 makers is roughly 67 trades per wallet a day: that is a bot, not a crowd.</li>
+<li><b>Compare buys and sells.</b> Organic interest is lopsided on most days. Buy and sell volume that match within a
+few percent hour after hour is the signature of one party on both sides.</li>
+<li><b>Open the top traders.</b> If the largest traders by volume end the day with almost no net position, they
+were churning, not investing.</li>
+<li><b>Check the token itself.</b> Fake volume often goes with other tricks: run the token through a
+<a href=/rug-check>rug check</a> for mint authority, holder concentration and locked liquidity.</li>
+</ol>
+
+<h3>A worked example (made-up numbers, the arithmetic is real)</h3>
+<p>Token A shows $1,200,000 of 24-hour volume on a pool with $150,000 of liquidity: a ratio of 8×, the "hot" band.
+It had 4,100 trades from 1,900 makers, so about two trades per wallet, and buys were 61% of volume. That reads like a
+real crowd: keep going with the other checks.</p>
+<p>Token B shows the same $1,200,000 of volume on $15,000 of liquidity: 80×, the red-flag band. It had 9,800 trades
+from 140 makers (70 per wallet) and buys and sells within 2% of each other in every hour. Same headline volume,
+completely different token. Screeners would rank both as equally hot.</p>
+
+<h2>Common mistakes</h2>
+<ul>
+<li><b>Trusting volume on its own.</b> Trending lists sort by volume, which is the one number a wash trader controls.
+Always put it next to liquidity and the number of distinct wallets.</li>
+<li><b>Using market cap instead of liquidity.</b> Market cap is price times supply; it can be large while the pool
+that sets the price is tiny. The ratio only works with pool liquidity.</li>
+<li><b>Judging a brand-new token by the ratio.</b> In the first hours after launch turnover is naturally extreme.
+Wait until the token has traded for a day, or read the number of makers instead.</li>
+<li><b>Taking one check as proof.</b> A high ratio alone can be a real hype day. Two independent signs together
+(ratio plus few wallets, or ratio plus mirrored buys and sells) are what make it fake.</li>
+<li><b>Forgetting the exit.</b> Fake volume hides thin liquidity. Before you buy, check what your sell would cost
+with a <a href=/blog/market-cap-liquidity-slippage>slippage estimate</a>.</li>
+</ul>
 <p>More on reading a token before buying: <a href=/blog/market-cap-liquidity-slippage>market cap, liquidity and
-slippage</a> and <a href=/blog/what-is-a-pump-and-dump>pump and dumps</a>.</p>
-""", related=("market-cap-liquidity-slippage", "what-is-a-pump-and-dump", "how-to-spot-a-rug-pull"), date=D)
+slippage</a>, <a href=/blog/what-is-a-pump-and-dump>pump and dumps</a> and the
+<a href=/solana-meme-coins>top 100 Solana meme coins</a> with a safety check on each. Members get the volume,
+liquidity and rug checks on every new token live (<a href=/pricing>pricing</a>).</p>
+""", related=("market-cap-liquidity-slippage", "what-is-a-pump-and-dump", "how-to-spot-a-rug-pull"), date=D,
+    updated="2026-12-03", faq=[
+        ("What is a good volume to liquidity ratio for a crypto token?",
+         "There is no single good number, but for an active meme coin a 24-hour volume of one to five times its pool "
+         "liquidity is normal. From about 20 times the volume is likely to include bots, and above 50 times our own "
+         "rug score treats it as a warning sign."),
+        ("How do I calculate the volume to liquidity ratio?",
+         "Divide the 24-hour trading volume by the liquidity of the main pool, both in dollars. On DexScreener, "
+         "Birdeye or Jupiter both numbers are on the token's pair page."),
+        ("Is high trading volume always fake?",
+         "No. A real hype day can push volume far above liquidity. It is fake when other signs agree: few distinct "
+         "wallets making most of the trades, buys and sells that mirror each other, or trading wallets funded from the "
+         "same source."),
+        ("Why do projects fake trading volume?",
+         "Screeners, trending lists and bots rank tokens by volume, and some exchanges and airdrops reward it. Fake "
+         "volume buys visibility, which brings real buyers who become exit liquidity."),
+        ("Is wash trading illegal?",
+         "In regulated markets wash trading is a form of market manipulation and is prohibited, and regulators have "
+         "brought cases over crypto wash trading. On a permissionless DEX nobody stops it in advance, so the check is "
+         "up to you."),
+    ])
 
 
 # 9 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
