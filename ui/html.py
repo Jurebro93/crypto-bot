@@ -856,7 +856,7 @@ table.mc tr>*,table.md tr>*{display:block;padding:0!important;border:0!important
 table.mc tr>.m0{grid-row:1;grid-column:1;font-weight:600}
 table.mc tr>.m1{grid-row:1;grid-column:2;text-align:right;max-width:30vw!important}
 table.mc tr>.m2{grid-row:1;grid-column:3;text-align:right;max-width:30vw!important}
-table.mc tr>.mx,table.mc tr>.ch,table.md tr>.ch{display:none}
+table.mc tr>.mx,table.mc tr>.ch,table.md tr>.ch,table.mc tr>.mr,table.md tr>.mr{display:none}
 table.mc>thead tr>*{font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--mut,#6b7280)}
 table.mc>thead{background:var(--soft,#f6f7fb)}
 table.mc>tbody tr{cursor:pointer}
@@ -901,11 +901,13 @@ const mob=t=>{const H=t.tHead,hr=H&&H.rows[H.rows.length-1];
  const hc=[...hr.cells],vis=hc.filter(c=>!c.classList.contains('ch'));if(vis.length<4){if(t._m)off(t);return}
  const mode=vis.length>7?'md':'mc',sig=mode+hc.map(c=>(c.classList.contains('ch')?'-':'+')+lab(c)).join('|');
  t.classList.add(mode);t.classList.remove(mode==='mc'?'md':'mc');t._m=1;if(t._sig!==sig){t._sig=sig;t._mv=(t._mv||0)+1}
- const L=hc.map(lab),n=hc.length;
+ const L=hc.map(lab),n=hc.length,f=hc.indexOf(vis[0]),bs=[...(t.tBodies[0]?t.tBodies[0].rows:[])].slice(0,30);
+ const rk=(/^(#|br\.?|rang|rank|)$/i.test(L[f])||(bs.length&&bs.every(r=>r.cells[f]&&/^\s*#?\d{1,4}\.?\s*$/.test(r.cells[f].textContent))))?f:-1;
+ if(t._rk!==rk){t._rk=rk;t._mv=(t._mv||0)+1}
  for(const r of t.rows){if(r._mv===t._mv)continue;r._mv=t._mv;const cs=[...r.cells];
   if(cs.length!==n||cs.some(c=>c.colSpan>1)){r.classList.add('mw');continue}r.classList.remove('mw');let k=0;
-  cs.forEach((c,i)=>{if(!c.dataset.l)c.dataset.l=L[i];c.classList.remove('m0','m1','m2','mx');
-   if(c.classList.contains('ch'))return;c.classList.add(k<3?'m'+k:'mx');k++})}
+  cs.forEach((c,i)=>{if(!c.dataset.l)c.dataset.l=L[i];c.classList.remove('m0','m1','m2','mx','mr');
+   if(c.classList.contains('ch'))return;if(k===0&&i===rk){c.classList.add('mr');return}c.classList.add(k<3?'m'+k:'mx');k++})}
  if(mode==='md'&&t.classList.contains('s')){if(!t._ms){const d=document.createElement('label');d.className='msrt';
    d.innerHTML='Sortiraj:<select></select>';const b=t.closest('.tw,.tsc')||t;b.parentNode.insertBefore(d,b);t._ms=d;
    d.querySelector('select').onchange=e=>{const th=hr.cells[+e.target.value];if(th&&th.onclick)th.click()}}
