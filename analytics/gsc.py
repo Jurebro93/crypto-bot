@@ -174,6 +174,7 @@ def connect(path=None):
         CREATE TABLE IF NOT EXISTS gsc_meta (k TEXT PRIMARY KEY, v TEXT);
         CREATE TABLE IF NOT EXISTS gsc_pages (page TEXT PRIMARY KEY, imp_cur REAL, imp_prev REAL,
                                               clicks_cur REAL, clicks_prev REAL);
+        CREATE TABLE IF NOT EXISTS gsc_pages90 (page TEXT PRIMARY KEY, imp REAL, clicks REAL);
         CREATE TABLE IF NOT EXISTS gsc_inspect (url TEXT PRIMARY KEY, ts INTEGER, verdict TEXT, coverage_state TEXT,
                                                 robots_state TEXT, indexing_state TEXT, page_fetch_state TEXT,
                                                 last_crawl TEXT, google_canonical TEXT, user_canonical TEXT);
@@ -301,6 +302,9 @@ def days_lines(path=None, today=None, force=False):
         con.close()
 
 
+EARN_DAYS = 90
+
+
 def week_periods(today=None):
     """(cur_start, cur_end, prev_start, prev_end): the last 7 complete days (LAG_DAYS respected) and the 7 before."""
     today = today or dt.date.today()
@@ -318,6 +322,10 @@ def pages_lines(path=None, today=None, q=None):
         prev = q(ps, pe, ("page",), 1000)
     except GscError as e:
         return [f"gsc stranice: {e}"]
+    try:   # 3.12. (vlasnik): the pages that earned impressions in the last 90 days stay in the SEO core (ui/seoindex)
+        long = q(ce - dt.timedelta(days=EARN_DAYS - 1), ce, ("page",), 1000)
+    except GscError:
+        long = None
     rows = {}
     for which, rs in ((0, cur), (1, prev)):
         for r in rs:
@@ -328,6 +336,10 @@ def pages_lines(path=None, today=None, q=None):
     try:
         con.execute("DELETE FROM gsc_pages")
         con.executemany("INSERT OR REPLACE INTO gsc_pages VALUES (?,?,?,?,?)", [(k, *v) for k, v in rows.items()])
+        if long is not None:
+            con.execute("DELETE FROM gsc_pages90")
+            con.executemany("INSERT OR REPLACE INTO gsc_pages90 VALUES (?,?,?)",
+                            [(r["keys"][0], r.get("impressions") or 0, r.get("clicks") or 0) for r in long])
         _set(con, pages_cur=f"{cs}|{ce}", pages_prev=f"{ps}|{pe}", pages_ts=int(time.time()))
         con.commit()
     finally:

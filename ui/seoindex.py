@@ -516,17 +516,25 @@ def core_max():
 
 
 def earning():
-    """{path} with any Search Console impressions in the last 28 days or the 28 before (analytics.db gsc_pages)."""
+    """{path} with Search Console impressions in the last 7 days or the 7 before (gsc_pages), or SEO_EARN90_MIN (10)+
+    in the last 90 days (gsc_pages90, 3.12.)."""
     con = _analytics()
     if con is None:
         return set()
+    out = set()
     try:
-        return {_path_of(p) for (p,) in con.execute("SELECT page FROM gsc_pages WHERE COALESCE(imp_cur, 0) > 0 OR "
-                                                    "COALESCE(imp_prev, 0) > 0")}
+        out = {_path_of(p) for (p,) in con.execute("SELECT page FROM gsc_pages WHERE COALESCE(imp_cur, 0) > 0 OR "
+                                                   "COALESCE(imp_prev, 0) > 0")}
+        # 3.12. (vlasnik: "vratiti stranice koje su dobivale impresije"): gsc_pages holds only 7 + 7 days, so the pages
+        # that ranked before the drop of 12.11. fell out of the core; also every page with SEO_EARN90_MIN (10)
+        # impressions in the last 90 days (analytics/gsc.py gsc_pages90)
+        out |= {_path_of(p) for (p,) in con.execute("SELECT page FROM gsc_pages90 WHERE COALESCE(imp, 0) >= ?",
+                                                    (_f("SEO_EARN90_MIN", 10),))}
     except sqlite3.Error:
-        return set()
+        pass
     finally:
         con.close()
+    return out
 
 
 def _jezgra(rows, kv, earn):
@@ -549,9 +557,12 @@ def _jezgra(rows, kv, earn):
         return sum(1 + bool(rows[e]["hr"]) for e in pick)
     for en in CORE_ALWAYS:
         add(en)
+    fixed = size()
     for en, r in sorted(rows.items(), key=lambda x: (ORDER.get(x[1]["section"], 99), x[1].get("rank") or 0, x[0])):
         if en in earn or (r["hr"] and r["hr"] in earn):
             add(en)
+    # 3.12.: the earning pages come on top of the core's size (they never push out the filled core pages)
+    limit += size() - fixed
     key = (lambda e: (e not in prev, rows[e].get("rank") or 0, e))
     queues = {sec: sorted((e for e, r in rows.items() if r["section"] == sec), key=key) for sec in CORE_GROW_ORDER}
     queues["market"] = [e for e in CORE_MARKET if e in rows]
