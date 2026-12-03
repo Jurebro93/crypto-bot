@@ -1439,34 +1439,235 @@ def _icon(u, sym, mint="", size=24):
     return ""
 
 
+# 3.12. (SEO, "Crawled - currently not indexed"): the list page gets what only our data can give: a filterable table
+# with the rug check per coin, charts of the top 100, a "what the data shows today" paragraph and a FAQ.
+LBX = {
+    "en": dict(
+        today_h="What the top 100 shows today", rug_col="Rug check",
+        today="Of the {n} Solana meme coins in our list, <b>{up}</b> rose and <b>{down}</b> fell in the last 24 hours; "
+              "the median move was <b>{med}</b>. Together they are worth <b>{tot}</b>, and the ten largest hold "
+              "<b>{top10}</b> of that. <b>{rug}</b> of {nr} passed at least 7 of our 9 "
+              "<a href=/rug-check>rug checks</a>.",
+        search="Search a coin by name or symbol", count="{n} of {t} coins match",
+        f_mc="Market cap", f_ch="24 h", f_rug="Rug check", all="All", rising="Rising", falling="Falling",
+        big10="+10% or more", rug7="7+ of 9 passed", rugl="Under 7",
+        empty="No coin matches these filters.",
+        bands_h="How big are the top 100?", bands_s="Number of coins per market cap band.",
+        chg_h="24 h price change, top 100", chg_s="Number of coins per band of the 24 h price change.",
+        stack_h="Share of the top 100's total market cap", stack_s="The ten largest coins and all the others.",
+        other="Other {n} coins", rug_h="Rug check results, top 100",
+        rug_s="Number of coins by how many of our 9 on-chain checks they pass. <a href=/rug-check>All rug checks →</a>",
+        faq_h="Questions about Solana meme coins",
+        q_big="What is the biggest Solana meme coin right now?",
+        a_big="{name} ({sym}) with a market cap of {mcap}, followed by {n2} and {n3}. The list is ranked by market cap "
+              "and refreshed every few hours.",
+        q_in="Which coins are in this list?",
+        a_in="Verified Solana tokens tagged as meme coins that have at least $50k of liquidity, 1,000 holders, a $300k "
+             "market cap and $10k of daily volume. Thin pools where liquidity is below 0.2% of the market cap are left "
+             "out, because their price is easy to fake.",
+        q_rug="How many top Solana meme coins pass a rug check?",
+        a_rug="{rug} of the {nr} coins we could check pass at least 7 of 9 on-chain checks (mint and freeze authority, "
+              "top holders, developer share, liquidity, holders, age and organic trading). See the "
+              "<a href=/rug-check>rug check for every coin</a>.",
+        q_upd="How often is the list updated?",
+        a_upd="Prices, market caps and holders are refreshed automatically every few hours. Last update: {when}.",
+        q_safe="Does a coin in the top 100 mean it is safe?",
+        a_safe="No. Size and passed checks lower some risks, but meme coins can still lose most of their value. "
+               "This is data, not financial advice.",
+        links_h="Keep exploring", l_rug="Rug check for the top 100", l_season="Meme coin season index",
+        l_infl="Check an influencer for free", l_price="Pricing",
+    ),
+    "hr": dict(
+        today_h="Što top 100 pokazuje danas", rug_col="Provjera ruga",
+        today="Od {n} Solana meme coina na našoj listi, <b>{up}</b> ih je u zadnja 24 sata poraslo, a <b>{down}</b> "
+              "palo; medijan promjene je <b>{med}</b>. Zajedno vrijede <b>{tot}</b>, a deset najvećih drži "
+              "<b>{top10}</b> toga. <b>{rug}</b> od {nr} prošlo je barem 7 od naših 9 "
+              "<a href=/hr/provjera>provjera ruga</a>.",
+        search="Traži coin po imenu ili simbolu", count="Odgovara {n} od {t} coina",
+        f_mc="Market cap", f_ch="24 h", f_rug="Provjera ruga", all="Svi", rising="Rastu", falling="Padaju",
+        big10="+10 % ili više", rug7="Prošlo 7+ od 9", rugl="Ispod 7",
+        empty="Nijedan coin ne odgovara ovim filtrima.",
+        bands_h="Koliko su veliki coini iz top 100?", bands_s="Broj coina po razredu tržišne vrijednosti.",
+        chg_h="Promjena cijene u 24 h, top 100", chg_s="Broj coina po razredu promjene cijene u 24 sata.",
+        stack_h="Udio u ukupnoj tržišnoj vrijednosti top 100", stack_s="Deset najvećih coina i svi ostali.",
+        other="Ostalih {n} coina", rug_h="Rezultati provjere ruga, top 100",
+        rug_s="Broj coina prema tome koliko od naših 9 provjera na blockchainu prolaze. "
+              "<a href=/hr/provjera>Sve provjere ruga →</a>",
+        faq_h="Pitanja o Solana meme coinima",
+        q_big="Koji je trenutno najveći Solana meme coin?",
+        a_big="{name} ({sym}) s tržišnom vrijednošću od {mcap}, a slijede {n2} i {n3}. Lista je poredana po tržišnoj "
+              "vrijednosti i osvježava se svakih par sati.",
+        q_in="Koji su coini na ovoj listi?",
+        a_in="Provjereni Solana tokeni označeni kao meme coini koji imaju barem $50k likvidnosti, 1.000 holdera, $300k "
+             "tržišne vrijednosti i $10k dnevnog volumena. Tanki bazeni u kojima je likvidnost ispod 0,2 % tržišne "
+             "vrijednosti ne ulaze, jer im je cijenu lako lažirati.",
+        q_rug="Koliko najvećih Solana meme coina prolazi provjeru ruga?",
+        a_rug="{rug} od {nr} coina koje smo mogli provjeriti prolazi barem 7 od 9 provjera na blockchainu (mint i freeze "
+              "ovlast, najveći holderi, udio developera, likvidnost, holderi, starost i organsko trgovanje). Vidi "
+              "<a href=/hr/provjera>provjeru ruga za svaki coin</a>.",
+        q_upd="Koliko se često lista osvježava?",
+        a_upd="Cijene, tržišne vrijednosti i holderi osvježavaju se automatski svakih par sati. Zadnje osvježavanje: {when}.",
+        q_safe="Znači li mjesto u top 100 da je coin siguran?",
+        a_safe="Ne. Veličina i prođene provjere smanjuju neke rizike, ali meme coin i dalje može izgubiti većinu "
+               "vrijednosti. Ovo su podaci, a ne financijski savjet.",
+        links_h="Istraži dalje", l_rug="Provjera ruga za top 100", l_season="Indeks sezone meme coina",
+        l_infl="Besplatno provjeri influencera", l_price="Cijene",
+    ),
+}
+MC_BANDS = ((0, 1e6, "<$1M"), (1e6, 1e7, "$1M–10M"), (1e7, 1e8, "$10M–100M"), (1e8, 1e9, "$100M–1B"), (1e9, None, "$1B+"))
+CHG_BINS = ((None, -20, "≤ −20%"), (-20, -10, "−20…−10"), (-10, -5, "−10…−5"), (-5, 0, "−5…0"), (0, 5, "0…+5"),
+            (5, 10, "+5…+10"), (10, 20, "+10…+20"), (20, None, "≥ +20%"))
+HUB_CSS = (".mfaq details{border-bottom:1px solid var(--line);padding:12px 0}.mfaq summary{cursor:pointer;font-weight:650}"
+           ".mfaq p{color:var(--mut);margin:8px 0 0;max-width:760px}.mfaq a,.hztoday a,.hzv .ms a{color:var(--acc);"
+           "font-weight:600}")
+
+
+def _band(x, lo, hi):
+    return x is not None and (lo is None or x >= lo) and (hi is None or x < hi)
+
+
+def _trim(bars):
+    """Drop empty bands at both ends (an empty band in the middle stays: it is information)."""
+    while bars and not bars[0][1]:
+        bars = bars[1:]
+    while bars and not bars[-1][1]:
+        bars = bars[:-1]
+    return bars
+
+
+def faq_html(h, qa):
+    if not qa:
+        return ""
+    return (f"<h2 class=s>{esc(h)}</h2><div class=mfaq>"
+            + "".join(f"<details><summary>{esc(q)}</summary><p>{a}</p></details>" for q, a in qa) + "</div>")
+
+
+def hub_links(lang, skip=""):
+    """Chips between the three data hubs, the free influencer check and the prices (3.12., SEO)."""
+    en = lang == "en"
+    items = [("rug", "/rug-check" if en else "/hr/provjera", "Rug check for the top 100" if en else "Provjera ruga za top 100"),
+             ("coins", "/solana-meme-coins" if en else "/hr/solana-meme-coini",
+              "Top 100 Solana meme coins" if en else "Top 100 Solana meme coina"),
+             ("season", "/meme-coin-season-index" if en else "/hr/indeks-sezone-meme-coina",
+              "Meme coin season index" if en else "Indeks sezone meme coina"),
+             ("check", "/check-influencer" if en else "/hr/provjeri-influencera",
+              "Check an influencer for free" if en else "Besplatno provjeri influencera"),
+             ("pricing", "/pricing" if en else "/hr/cijene", "Pricing" if en else "Cijene")]
+    return (f"<h2 class=s>{'Keep exploring' if en else 'Istraži dalje'}</h2><div class=chips>"
+            + "".join(f"<a href={h}>{esc(lab)}</a>" for k, h, lab in items if k != skip) + "</div>")
+
+
+def _rug_of(r):
+    from ui import coinseo
+    try:
+        r["a"] = json.loads(r.get("audit") or "{}")
+        ok, n = coinseo.score(r)
+    except (ValueError, TypeError, KeyError):
+        return None
+    return (ok, n) if n else None
+
+
+def coin_list_parts(rows, lang):
+    """(today paragraph, charts html, faq [(q, a)]) for the top list, all from the stored rows; empty parts are ""."""
+    from ui import hubviz as V
+    x, t = LBX[lang], C[lang]
+    rug = [r["_rug"] for r in rows if r.get("_rug")]
+    chg = [r["chg24h"] for r in rows if r.get("chg24h") is not None]
+    tot = sum(r["mcap"] or 0 for r in rows)
+    top10 = sum(r["mcap"] or 0 for r in rows[:10])
+    today = ""
+    if chg and tot and rug:
+        today = x["today"].format(n=len(rows), up=sum(1 for c in chg if c > 0), down=sum(1 for c in chg if c < 0),
+                                  med=_loc(f"{V.median(chg):+.1f}%", lang), tot=_usd(tot, lang),
+                                  top10=_loc(f"{100 * top10 / tot:.0f}%", lang),
+                                  rug=sum(1 for ok, _n in rug if ok >= 7), nr=len(rug))
+    charts = []
+    bands = _trim([(_loc(lab, lang), sum(1 for r in rows if _band(r["mcap"], lo, hi)), V.ACC) for lo, hi, lab in MC_BANDS])
+    charts.append(V.columns(x["bands_h"], x["bands_s"], bands))
+    cb = _trim([(_loc(lab, lang), sum(1 for c in chg if _band(c, lo, hi)), V.DOWN if hi is not None and hi <= 0 else V.UP)
+                for lo, hi, lab in CHG_BINS])
+    charts.append(V.columns(x["chg_h"], x["chg_s"], cb))
+    if rug:
+        mx = max(n for _ok, n in rug)
+        rb = _trim([(f"{k}/{mx}", sum(1 for ok, _n in rug if ok == k), V.UP if k >= 7 else "#d97706" if k >= 5 else V.DOWN)
+                    for k in range(mx + 1)])
+        charts.append(V.columns(x["rug_h"], x["rug_s"], rb))
+    if tot and len(rows) > 10:
+        parts = []
+        for i, r in enumerate(rows[:10]):
+            sh = (r["mcap"] or 0) / tot
+            parts.append((f"<a href={t['prof']}{r['slug']}>{esc(r['symbol'] or r['slug'])}</a> {_loc(f'{100 * sh:.1f}%', lang)}",
+                          sh, V.PALETTE[i % len(V.PALETTE)], f"{r['symbol']}: {_usd(r['mcap'], lang)}"))
+        rest = (tot - top10) / tot
+        oth = x["other"].format(n=len(rows) - 10)
+        parts.append((f"{esc(oth)} {_loc(f'{100 * rest:.1f}%', lang)}", rest, V.MUTED, oth))
+        charts.append(V.stack(x["stack_h"], x["stack_s"], parts))
+    charts = [c for c in charts if c]
+    grid = "".join(f"<div class=hzg>{''.join(charts[i:i + 2])}</div>" for i in range(0, len(charts), 2))
+    faq = []
+    if len(rows) >= 3:
+        r1, r2, r3 = rows[:3]
+        faq.append((x["q_big"], x["a_big"].format(name=esc(r1["name"] or r1["symbol"]), sym=esc(r1["symbol"]),
+                                                  mcap=_usd(r1["mcap"], lang), n2=esc(r2["name"] or r2["symbol"]),
+                                                  n3=esc(r3["name"] or r3["symbol"]))))
+    faq.append((x["q_in"], x["a_in"]))
+    if rug:
+        faq.append((x["q_rug"], x["a_rug"].format(rug=sum(1 for ok, _n in rug if ok >= 7), nr=len(rug))))
+    upd = max((r["updated"] or 0 for r in rows), default=0)
+    if upd:
+        faq.append((x["q_upd"], x["a_upd"].format(when=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(upd)))))
+    faq.append((x["q_safe"], x["a_safe"]))
+    return today, grid, faq
+
+
 def coin_list(lang):
-    from ui import coins as K
-    t, base_t = C[lang], L[lang]
+    from ui import coins as K, coinseo, hubviz as V
+    t, base_t, x = C[lang], L[lang], LBX[lang]
     rows = K.top()
+    rug_u = coinseo.T[lang]["rug"]
     trs = []
     for r in rows:
-        trs.append(f"<tr><td class=mut>{r['rank']}</td><td><a href=\"{t['prof']}{r['slug']}\">{_icon(r['icon'], r['symbol'], r.get('mint'))}"
+        r["_rug"] = _rug_of(r)
+        ok, n = r["_rug"] or (None, 0)
+        q = esc(" ".join(str(v or "") for v in (r["name"], r["symbol"], r["slug"])).lower())
+        attrs = (f' data-q="{q}"' + (f" data-mc={r['mcap']:.0f}" if r["mcap"] else "")
+                 + (f" data-c={r['chg24h']:.2f}" if r["chg24h"] is not None else "") + (f" data-r={ok}" if n else ""))
+        rugc = f"<a href={rug_u.format(s=r['slug'])}>{ok}/{n}</a>" if n else ""
+        trs.append(f"<tr{attrs}><td class=mut>{r['rank']}</td><td><a href=\"{t['prof']}{r['slug']}\">{_icon(r['icon'], r['symbol'], r.get('mint'))}"
                    f"{esc(r['name'] or r['symbol'])}</a> <span class=mut>{esc(r['symbol'])}</span>"
                    f"<div class='m mut'>{t['cols'][4]} {_usd(r['mcap'], lang)}</div></td>"
                    f"<td class=n>{_price(r['price'], lang)}</td><td class=n>{_chg(r['chg24h'], lang)}</td>"
+                   f"<td class=n>{rugc}</td>"
                    f"<td class='n x'>{_usd(r['mcap'], lang)}</td><td class='n x'>{_usd(r['liq'], lang)}</td>"
                    f"<td class='n x'>{_int(r['holders'], lang)}</td><td class='n x'>{_usd(r['vol24'], lang)}</td></tr>")
-    head = "".join(f"<th class='{'n' if j > 1 else ''}{' x' if j > 3 else ''}'>{x}</th>" for j, x in enumerate(t["cols"]))
+    cols = tuple(t["cols"][:4]) + (x["rug_col"],) + tuple(t["cols"][4:])
+    head = "".join(f"<th class='{'n' if j > 1 else ''}{' x' if j > 4 else ''}'>{c}</th>" for j, c in enumerate(cols))
     upd = max((r["updated"] or 0 for r in rows), default=0)
     when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(upd)) if upd else ""
-    table = (f"<div class=tw><table class=coins><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"
+    fbar = V.filter_bar("lbt", x["search"], [
+        (x["f_mc"], [(x["all"], ""), ("$1B+", "mc:1e9:"), (_loc("$100M–1B", lang), "mc:1e8:1e9"),
+                     (_loc("$10M–100M", lang), "mc:1e7:1e8"), ("< $10M", "mc::1e7")]),
+        (x["f_ch"], [(x["all"], ""), (x["rising"], "c:0.0001:"), (x["falling"], "c::0"), (x["big10"], "c:10:")]),
+        (x["f_rug"], [(x["all"], ""), (x["rug7"], "r:7:"), (x["rugl"], "r::7")])], x["count"])
+    table = (f"{fbar}<div class=tw><table class=coins id=lbt><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table>"
+             f"<p id=lbt-e class=hzempty>{x['empty']}</p></div>"
              f"<p class=mut style='font-size:13px'>{t['updated']} {when} · Jupiter, MemeSonar</p>"
              if trs else f"<p class=mut>{base_t['none']}</p>")
+    today, charts, faq = coin_list_parts(rows, lang) if rows else ("", "", [])
+    today_box = (f"<section class=hztoday><h2>{x['today_h']}</h2><p>{today}</p>"
+                 f"<p class=mut>{t['updated']} {when}</p></section>") if today else ""
     body = (f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t['lb_h1']}</h1>{_bnb_switch(lang)}"
-            f"<p class=lead>{t['lb_lead'].format(n=len(rows) or 100)}</p></section>{table}"
+            f"<p class=lead>{t['lb_lead'].format(n=len(rows) or 100)}</p></section>{today_box}{table}{charts}"
             f"<div class=lock><p>{base_t['lb_lock']}</p><a class='btn sm' href={base_t['home']}#pristup>{base_t['cta']}</a></div>"
+            + faq_html(x["faq_h"], faq) + hub_links(lang, skip="coins")
             + _seo_extra(lambda S: S.list_links(lang))
-            + core_links("coin", lang, skip={f"{t['prof']}{r['slug']}" for r in rows}))
-    jsonld = ('<script type="application/ld+json">' + json.dumps({
+            + core_links("coin", lang, skip={f"{t['prof']}{r['slug']}" for r in rows})
+            + (f"<style>{V.CSS}{HUB_CSS}</style>{V.JS}" if rows else ""))
+    jsonld = V.ld({
         "@context": "https://schema.org", "@type": "ItemList", "name": t["lb_h1"],
         "itemListElement": [{"@type": "ListItem", "position": r["rank"], "name": f"{r['name']} ({r['symbol']})",
                              "url": f"{os.environ.get('RENDER_EXTERNAL_URL', '').rstrip('/')}{t['prof']}{r['slug']}"}
-                            for r in rows[:100]]}) + "</script>")
+                            for r in rows[:100]]}) + V.faq_ld(faq)
     return _shell(lang, t["lb_title"], t["lb_desc"], "/solana-meme-coins", "/hr/solana-meme-coini", body, jsonld=jsonld)
 
 
