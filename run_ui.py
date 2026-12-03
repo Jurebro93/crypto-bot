@@ -625,6 +625,33 @@ class Handler(BaseHTTPRequestHandler):
         with mem.watch(urlsplit(self.path).path):
             return self._do_get()
 
+    def do_HEAD(self):
+        """3.12. (SEO): HEAD was 501 (BaseHTTPRequestHandler has no do_HEAD); crawlers and link checkers use it. The
+        GET answer with the same status and headers, the body dropped."""
+        real = self.wfile
+
+        class _Sink:
+            def write(self, b):
+                return len(b)
+
+            def flush(self):
+                pass
+
+        def flush_headers():
+            if getattr(self, "_headers_buffer", None):
+                real.write(b"".join(self._headers_buffer))
+                self._headers_buffer = []
+        self.flush_headers = flush_headers
+        self.wfile = _Sink()
+        try:
+            return self.do_GET()
+        finally:
+            self.wfile = real
+            try:
+                real.flush()
+            except OSError:
+                pass
+
     def do_POST(self):
         from ops import mem
         with mem.watch("POST " + urlsplit(self.path).path):
