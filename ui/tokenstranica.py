@@ -17,6 +17,7 @@ Privatno (aplikacija, svježe, bez odgode):
     fb_post(path, form, user)     POST /tokenstranica/poruka | glas | sakrij -> (ok, kod, mint)
 """
 import json
+import os
 import re
 import time
 
@@ -236,6 +237,19 @@ def _read(slug=None, mint=None):
         con.close()
 
 
+def _opinion(mint):
+    S = _ts_store()
+    con = S.ro()
+    if con is None:
+        return None
+    try:
+        return S.opinion(con, mint)
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        con.close()
+
+
 def _fb(mint, user=None, mod=False):
     from tokenstranice import povratne
     con = povratne.ro()
@@ -292,7 +306,8 @@ def _chart(title, pts, src, color, fmt, sym):
 
 # ---------- sections (public; the private block reuses them in Croatian) -----------------------------------------------
 
-def charts_html(d, lang):
+def charts_html(d, lang, skip=()):
+    """skip: ("px", "mc") on the public page, which draws those two in its interactive chart (ui/bogatije)."""
     t, P = L[lang], _P()
     sym = esc(d.get("symbol") or "")
     h = d.get("hist") or {}
@@ -300,7 +315,9 @@ def charts_html(d, lang):
     up = len(px) >= 2 and px[-1][1] >= px[0][1]
     n = len(px)
     out = "".join((
+        "" if "px" in skip else
         _chart(t["ch_px"], px, t["ch_d"].format(n=n), "#16a34a" if up else "#dc2626", lambda v: P._price(v, lang), sym),
+        "" if "mc" in skip else
         _chart(t["ch_mc"], [tuple(x) for x in h.get("mc") or []], t["ch_d"].format(n=len(h.get("mc") or [])), "#4f46e5",
                lambda v: P._usd(v, lang), sym),
         _chart(t["ch_vol"], [tuple(x) for x in h.get("vol") or []], t["ch_d"].format(n=len(h.get("vol") or [])),
@@ -583,21 +600,75 @@ def page(slug, lang):
                  else t["faq_nocalls"].format(sym=sym))
     rng_ans = (t["faq_rng"].format(sym=sym, med=_pc(rg.get("med"), lang, 1), n=rg.get("n")) if rg else t["faq_norng"])
     faq = [(q.format(sym=sym), a.format(name=name, mint=esc(mint), calls=calls_ans, rng=rng_ans)) for q, a in t["faq"]]
-    faq_html = "".join(f"<details><summary>{q}</summary><p>{a}</p></details>" for q, a in faq)
-    jsonld = ('<script type="application/ld+json">' + json.dumps({
-        "@context": "https://schema.org", "@type": "FAQPage",
-        "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}}
-                       for q, a in faq]}).replace("</", "<\\/") + "</script>")
+    # 3.12. (SEO): interactive price / market cap chart, rug check at a glance, a summary from the numbers, the calls on
+    # a timeline, who called it, a rug question answered with our measurement, the data's date and links to the tools.
+    # Everything from the snapshot this page already read: no new query.
+    from ui import bogatije as B
+    bt = B.T[lang]
+    hist = d.get("hist") or {}
+    px = [tuple(x) for x in hist.get("px") or []]
+    ichart = B.chart("t", sym_raw, {"px": px, "mc": [tuple(x) for x in hist.get("mc") or []]}, lang)
+    ho = d.get("holders") or {}
+    rc, jp = ho.get("rc") or {}, ho.get("jup") or {}
+    a = {}
+    if rc:
+        a["mintAuthorityDisabled"] = not rc.get("mint_auth")
+        a["freezeAuthorityDisabled"] = not rc.get("freeze_auth")
+        if rc.get("top10") is not None:
+            a["topHoldersPercentage"] = rc["top10"] * (100 if rc["top10"] <= 1 else 1)
+        if rc.get("dev_pct") is not None:
+            a["devBalancePercentage"] = rc["dev_pct"]
+    elif jp:
+        a["mintAuthorityDisabled"] = bool(jp.get("mint_off"))
+        a["freezeAuthorityDisabled"] = bool(jp.get("freeze_off"))
+    try:
+        checks = B.rug_checks({"a": a, "liq": nw.get("liq"), "mcap": nw.get("mcap"),
+                               "holders": rc.get("holders") or ho.get("n_holders_jup")}, lang,
+                              [B.lp_check(rc.get("lp_locked"), lang)] if rc else ())
+    except Exception:  # noqa: BLE001 - the page never breaks for an extra
+        checks = []
+    checks = [c for c in checks if c]
+    flag = p.get("out_ts") if p.get("out_why") == "rug" and p.get("out_ts") else None
+    sh = ho.get("shares") or {}
+    segs = [(t["cls"][k], v, P.TP_COL[k]) for k, v in sorted(sh.items(), key=lambda kv: -kv[1]) if k in t["cls"]]
+    rug = B.rug_card(checks, lang, segs, bt["hold_h"] if segs else "", flag_ts=flag,
+                     checked_ts=rc.get("ts") or ho.get("ts"))
+    summary = B.coin_summary(sym, px, ho.get("hist") or [], cs, {"checks": checks, "flag": flag}, lang)
+    clist = [c for c in (d.get("calls") or {}).get("list") or [] if c.get("who") and not P.BAD.search(c["who"])]
+    scat = B.scatter("t", [{"ts": c["ts"], "r24h": c.get("r24h"), "r1h": c.get("r1h"),
+                            "sym": ("@" if c.get("kind") == "x" else "Telegram: ") + c["who"]} for c in clist], lang)
+    known = P.known_handles()
+    cnt = {}
+    for c in clist:
+        hh = known.get(c["who"].lower()) if c.get("kind") == "x" else None
+        if hh:
+            cnt[hh] = cnt.get(hh, 0) + 1
+    inf_chips = B.chips(bt["inf_h"].format(sym=sym), [(f"{t['infl']}{hh}", bt["inf_chip"].format(h=esc(hh), k=k))
+                                                       for hh, k in sorted(cnt.items(), key=lambda kv: -kv[1])[:12]])
+    names = list(dict.fromkeys(f"@{esc(c['who'])}" if c.get("kind") == "x" else f"Telegram {esc(c['who'])}" for c in clist))
+    faq[1:2] = [B.who_qa(sym, cs, names, lang) or faq[1]]
+    for extra in (B.rug_qa(sym, checks if a else [], lang, flag), B.move_qa(sym, px, lang)):
+        if extra:
+            faq.append(extra)
+    faq_html, faq_ld = B.faq(faq, t["faq_h"].format(sym=sym))
+    upd = p.get("updated") or d.get("ts")
+    base = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    title = t["title"].format(sym=sym_raw)
+    jsonld = faq_ld + (B._ld({"@context": "https://schema.org", "@type": "WebPage", "name": title,
+                              "url": f"{base}{t['prof']}{canon}", "dateModified": B.iso(upd)}) if upd else "")
+    rug_link = (("/rug-check" if lang == "en" else "/hr/provjera"), bt["next"][1][1])
     body = (f"<style>{CSS}</style><section class=ph1><div class=crumb><a href={t['lb']}>{t['back']}</a></div>"
             f"<h1>{t['h1'].format(name=name, sym=sym) if name_raw.lower().lstrip('$') != sym_raw.lower().lstrip('$') else sym} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['sub']}</span></h1>"
-            f"<p class=lead>{lead}</p></section>{note}<div class=cards>{cards}</div>{charts_html(d, lang)}"
-            f"{stats_html(d, lang)}{interpret_html(d, lang)}{opinion_html(op, d, lang)}{calls_html(d, lang)}"
-            f"{holders_html(d, lang)}{insiders_html(d, lang)}{lock_html(d, lang)}{feedback_public(mint, lang)}"
-            f"{_addr(mint, lang)}<h2 class=s>{t['faq_h'].format(sym=sym)}</h2><div class=faq style='margin:0'>{faq_html}</div>"
-            f"{_similar(p, lang)}<p class=mut style='font-size:13px;margin-top:24px'>"
-            f"{t['upd'].format(d=time.strftime('%Y-%m-%d %H:%M', time.gmtime(p.get('updated') or d.get('ts') or 0)))}</p>")
-    title = t["title"].format(sym=sym_raw)
+            f"<p class=lead>{lead}</p>{B.updated(upd, lang)}</section>{note}"
+            + (f"<p class=rq-sum>{summary}</p>" if summary else "")
+            + f"<div class=cards>{cards}</div>{ichart}{charts_html(d, lang, ('px', 'mc') if ichart else ())}{rug}"
+            f"{stats_html(d, lang)}{interpret_html(d, lang)}{opinion_html(op, d, lang)}{calls_html(d, lang)}{scat}"
+            f"{inf_chips}{holders_html(d, lang)}{insiders_html(d, lang)}{lock_html(d, lang)}{feedback_public(mint, lang)}"
+            f"{_addr(mint, lang)}{faq_html}"
+            f"{_similar(p, lang)}{B.next_links(lang, rug_link)}<p class=mut style='font-size:13px;margin-top:24px'>"
+            f"{t['upd'].format(d=time.strftime('%Y-%m-%d %H:%M', time.gmtime(p.get('updated') or d.get('ts') or 0)))}</p>"
+            + B.assets())
     same = name_raw.lower().lstrip("$") == sym_raw.lower().lstrip("$")
     desc = t["desc"].format(ns=sym_raw if same else f"{name_raw} ({sym_raw})", mc=P._usd(nw.get("mcap"), lang),
                             rng=_pc(rg.get("med"), lang, 1) if rg else "–", n=cs.get("n") or 0)
@@ -607,18 +678,23 @@ def page(slug, lang):
 
 # ---------- hooks for the top 100 page (ui/public.coin_page) -----------------------------------------------------------
 
-def coin_calls(mint, lang):
-    """The clean calls table of a top 100 coin from our snapshot (X and Telegram), "" before the first snapshot."""
-    p, _op = _read(mint=mint)
+def coin_calls(mint, lang, p=None):
+    """The clean calls table of a top 100 coin from our snapshot (X and Telegram), "" before the first snapshot.
+    p: the snapshot row when the caller already read it (3.12.)."""
+    if p is None:
+        p, _op = _read(mint=mint)
     if not p or not p.get("data"):
         return ""
     return calls_html(p["data"], lang, with_head=False)
 
 
-def coin_extra(r, lang):
+def coin_extra(r, lang, p=None):
     """Statistics, interpretation, opinion, holders, insiders and feedback for a top 100 coin page ("" without a
-    snapshot: the page is then exactly as before)."""
-    p, op = _read(mint=r["mint"])
+    snapshot: the page is then exactly as before). p: the snapshot row when the caller already read it (3.12.)."""
+    if p is None:
+        p, op = _read(mint=r["mint"])
+    else:
+        op = _opinion(r["mint"])
     if not p or not p.get("data"):
         return ""
     d, t = p["data"], L[lang]
