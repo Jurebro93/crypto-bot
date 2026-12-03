@@ -183,7 +183,12 @@ def best_call(now=None, path=None):
         return None
     end = now - KS.PUBLIC_DELAY_S
     try:
-        rows = _clean(con, now, end - 86400, end, "ORDER BY r24h DESC LIMIT 1", "handle, symbol, r24h, ts")
+        try:   # 3.12.: a call without its own symbol takes the token's (the first live card said "$?")
+            rows = _clean(con, now, end - 86400, end, "ORDER BY r24h DESC LIMIT 1",
+                          "handle, COALESCE(NULLIF(symbol, ''), (SELECT t.symbol FROM tokens t WHERE t.token = calls.token)),"
+                          " r24h, ts")
+        except sqlite3.OperationalError:
+            rows = _clean(con, now, end - 86400, end, "ORDER BY r24h DESC LIMIT 1", "handle, symbol, r24h, ts")
     except sqlite3.Error:
         return None
     finally:
@@ -299,6 +304,7 @@ T = {
         p_loss_m="n = {n} poziva · zadnjih 30 dana, do {d}",
         p_loss_t=" · naša provjera ruga točna je {acc} na danima koje nije vidjela",
         p_best="najbolji poziv jučer: ${sym} od @{h}, dan nakon poziva, nakon troška",
+        p_best0="najbolji poziv jučer: @{h}, dan nakon poziva, nakon troška",
         p_best_m="{d} · pozive objavljujemo s odmakom od 24 h",
         l_rank="Ljestvica influencera →", l_rug="Provjere ruga →", l_prof="Profil influencera →",
         p_kol="poziva influencera bilo je u plusu dan nakon objave, nakon troška od 3 %",
@@ -382,6 +388,7 @@ T = {
         p_loss_m="n = {n} calls · last 30 days, up to {d}",
         p_loss_t=" · our rug check is right {acc} of the time on days it had not seen",
         p_best="yesterday's best call: ${sym} by @{h}, a day after the call, after cost",
+        p_best0="yesterday's best call came from @{h}, a day after the call, after cost",
         p_best_m="{d} · calls are published with a 24 h delay",
         l_rank="Influencer ranking →", l_rug="Rug checks →", l_prof="Influencer profile →",
         p_kol="of influencer calls were up a day after the post, after a 3% cost",
@@ -519,7 +526,8 @@ def proof_html(lang, d):
     if b:
         big = ("+" + pct(b["r"], lang)) if b["r"] < 100 else f"{b['r'] + 1:.0f}×"
         prof = ("/influencer/" if en else "/hr/influencer/") + b["handle"]
-        cards.append((big, t["p_best"].format(sym=b["symbol"] or "?", h=b["handle"]),
+        best = t["p_best"] if b["symbol"] else t["p_best0"]
+        cards.append((big, best.format(sym=b["symbol"], h=b["handle"]),
                       t["p_best_m"].format(d=day_text(b["day"], lang)), prof, t["l_prof"]))
     if not cards:
         return ""
