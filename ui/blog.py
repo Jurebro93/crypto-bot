@@ -33,9 +33,20 @@ h2.s a{color:inherit}h2.s a:hover{color:var(--acc)}
 .art .blv{background:var(--soft)}.art .blv .bst{margin:0 0 10px;grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
 .art .blv .card{padding:14px 16px}.art .blv .card b{font-size:24px}.art .blv .blvm{font-weight:600;font-size:15px}
 .art .blv .card span{display:block;line-height:1.4;margin-top:4px}
+.art .vf{margin:28px 0}.art .vf .vb{position:relative;display:block;width:100%;aspect-ratio:16/9;border:0;padding:0;
+border-radius:18px;overflow:hidden;background:#0b1220;cursor:pointer}.art .vf img,.art .vf iframe{position:absolute;inset:0;
+width:100%;height:100%;object-fit:cover;border:0}.art .vf .pl{position:absolute;left:50%;top:50%;width:68px;height:48px;
+margin:-24px 0 0 -34px;border-radius:14px;background:rgba(11,18,32,.82);transition:background .15s}
+.art .vf .pl:after{content:"";position:absolute;left:27px;top:14px;border-style:solid;border-width:10px 0 10px 18px;
+border-color:transparent transparent transparent #fff}.art .vf .vb:hover .pl,.art .vf .vb:focus .pl{background:#e0242b}
+.art .vf figcaption{color:var(--mut);font-size:14px;margin-top:8px;line-height:1.45}
+.art .bfaq h3{font-size:18px;margin:22px 0 4px}.art .bfaq p{margin:0 0 6px}
 .src{max-width:740px}.src ul{padding-left:20px;margin:6px 0}.src li{font-size:15.5px;line-height:1.55;margin:6px 0}
 .src a{color:var(--acc)}
 """
+from ui.blogcharts import CSS as _CHART_CSS  # noqa: E402 - measured charts and tools inside posts
+
+CSS += _CHART_CSS
 
 
 # Bold terms in post bodies that get a link to their public glossary entry (first occurrence per post).
@@ -331,7 +342,12 @@ def view(p, lang):
     if lang == "en":
         return dict(p, en=p["slug"])
     h = _hr().get(p["slug"])
-    return dict(p, **h, en=p["slug"], kw=p["kw"]) if h else None
+    if not h:
+        return None
+    v = dict(p, **h, en=p["slug"], kw=p["kw"])
+    if "faq" not in h:   # an English FAQ never shows on the Croatian page
+        v.pop("faq", None)
+    return v
 
 
 def get(slug, lang="en"):
@@ -474,6 +490,54 @@ def _live(en_slug, lang):
         return ""
 
 
+VIDEO = {"en": ("Play video: {t}", "Video: “{t}”, {c} (YouTube). It plays from youtube-nocookie.com when you "
+                  "click; nothing loads from YouTube before that."),
+         "hr": ("Pokreni video: {t}", "Video: „{t}”, {c} (YouTube, na engleskom). Učitava se s youtube-nocookie.com tek "
+                "kad klikneš; prije toga se s YouTubea ništa ne učitava.")}
+
+
+def video_facade(vid, title, channel, lang="en"):
+    """A YouTube video as a facade: the thumbnail and a play button; a click swaps in the privacy-enhanced iframe with
+    autoplay. No script or request to YouTube before the click (only the lazy thumbnail from i.ytimg.com).
+    vid: an 11-character id checked through YouTube's oEmbed before it is used; title / channel: the credit line."""
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid or ""):
+        return ""
+    t = VIDEO["hr" if lang == "hr" else "en"]
+    src = f"https://www.youtube-nocookie.com/embed/{vid}?autoplay=1"
+    return (f"<figure class=vf><button type=button class=vb data-src=\"{src}\" aria-label=\"{esc(t[0].format(t=title))}\" "
+            f"onclick=\"var f=document.createElement('iframe');f.src=this.dataset.src;f.title=this.getAttribute('aria-label');"
+            f"f.allow='accelerometer;autoplay;encrypted-media;gyroscope;picture-in-picture';f.allowFullscreen=true;"
+            f"var d=document.createElement('div');d.className='vb';d.appendChild(f);this.replaceWith(d)\"><img src=\"https://i.ytimg.com/vi/{vid}/hqdefault.jpg\" "
+            f"alt=\"{esc(title)}\" loading=lazy decoding=async width=480 height=360><span class=pl></span></button>"
+            f"<figcaption>{esc(t[1].format(t=title, c=channel))}</figcaption></figure>")
+
+
+def _faq(p, lang):
+    """(html, FAQPage dict or None) of a post's 'faq': [(question, answer)], answers plain text."""
+    faq = p.get("faq") or ()
+    if not faq:
+        return "", None
+    h = "Frequently asked questions" if lang == "en" else "Često postavljana pitanja"
+    html = (f"<h2 id=faq>{h}</h2><div class=bfaq>" + "".join(f"<h3>{esc(q)}</h3><p>{esc(a)}</p>" for q, a in faq)
+            + "</div>")
+    return html, {"@type": "FAQPage", "inLanguage": lang, "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]}
+
+
+def _widgets(body, lang):
+    """The post's measured charts and tools (ui/blogcharts.py) in place of their <!--w:...--> markers."""
+    if "<!--w:" not in body:
+        return body
+    try:
+        from ui import blogcharts
+        return blogcharts.fill(body, lang)
+    except Exception as e:  # noqa: BLE001 - the post itself must always render
+        print(f"blog: grafovi za post nisu prikazani: {type(e).__name__}: {e}", flush=True)
+        import re
+        return re.sub(r"<!--w:[a-z_]+-->", "", body)
+
+
 def lastmod(p, stored=None):
     """'YYYY-MM-DD' the post last changed: its own date (or 'updated'), or the night its daily numbers last changed.
     10.11.: the sitemap gave every post today's date every day; a date that is always today tells a crawler nothing.
@@ -500,6 +564,7 @@ def page(slug, lang="en"):
     url = f"{_base()}{t['base']}/{slug}"
     from ui import blogsources as BS
     src_urls = [BS.url(k) for k in BS.POSTS.get(p["en"], ())]
+    faq_html, faq_ld = _faq(p, lang)
     jsonld = _ld({"@context": "https://schema.org", "@graph": [
         {"@type": "BlogPosting", "headline": p["h1"], "description": p["desc"], "datePublished": p["date"],
          "dateModified": lastmod(p), "mainEntityOfPage": url, "url": url, "image": _base() + _og(p, lang),
@@ -510,7 +575,8 @@ def page(slug, lang="en"):
             {"@type": "ListItem", "position": 1, "name": "Blog", "item": _base() + t["base"]},
             *([{"@type": "ListItem", "position": 2, "name": CAT_OF[p["en"]][2 if lang == "en" else 3],
                 "item": _base() + cat_path(CAT_OF[p["en"]], lang)}] if p["en"] in CAT_OF else []),
-            {"@type": "ListItem", "position": 3 if p["en"] in CAT_OF else 2, "name": p["h1"], "item": url}]}]})
+            {"@type": "ListItem", "position": 3 if p["en"] in CAT_OF else 2, "name": p["h1"], "item": url}]}]
+        + ([faq_ld] if faq_ld else [])})
     c = CAT_OF.get(p["en"])
     upd = (f" · {t['upd']} <time datetime={p['updated']}>{_date(p['updated'], lang)}</time>"
            if p.get("updated") and p["updated"] != p["date"] else "")
@@ -518,7 +584,7 @@ def page(slug, lang="en"):
     body = (f"<article class=art><section class=ph1><div class=crumb><a href={t['base']}>{t['crumb']}</a> · "
             f"{crumb_cat}</div><h1>{esc(p['h1'])}</h1><div class=meta>{_date(p['date'], lang)}{upd} · {p['mins']} "
             f"{t['read']} · {t['by']}</div><figure class=bcov>{svg(p, lang)}</figure><div class=tldr><b>{t['short']}</b><p>{p['tldr']}</p></div></section>"
-            f"{_link_terms(p['body'], lang)}{_live(p['en'], lang)}{_sources(p['en'], lang)}{_tools(p['en'], lang)}{_data(p['en'], lang)}<div class=lock><p>{t['lock']}</p>"
+            f"{_widgets(_link_terms(p['body'], lang), lang)}{faq_html}{_live(p['en'], lang)}{_sources(p['en'], lang)}{_tools(p['en'], lang)}{_data(p['en'], lang)}<div class=lock><p>{t['lock']}</p>"
             f"<a class='btn sm' href={t['home']}#pristup>{t['cta']}</a></div><p class=note>{t['note']}</p></article>"
             f"{_chips(p['en'], lang)}<h2 class=s>{t['next']}</h2><div class=bl>{''.join(_card(r, lang) for r in rel[:3])}</div>")
     en = f"/blog/{p['en']}"

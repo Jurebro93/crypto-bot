@@ -417,7 +417,8 @@ class SitemapDates(Base):
         self.assertEqual(lm["/blog/company-crypto-investment-croatia"], "2026-11-01")   # its own date, not "today"
         self.assertEqual(lm["/hr/blog/ulaganje-firme-u-kriptovalute"], "2026-11-01")
         self.assertEqual(lm["/blog/crypto-tax-croatia"], "2026-11-23")           # 23.11.: refreshed (JOPPD for 2+ years)
-        self.assertEqual(lm["/blog/best-crypto-telegram-channels"], "2026-11-09")
+        self.assertEqual(lm["/blog/best-crypto-telegram-channels"], "2026-12-03")   # 3.12.: upgraded (charts, FAQ)
+        self.assertEqual(lm["/blog/fake-volume-check"], "2026-12-03")
         # 23.11. (SEO, ui/seoindex): a data hub carries the day its data last changed (no influencer data here: the
         # ranking is not even in the sitemap), the blog hub the day of its newest post, never simply "today"
         self.assertNotIn("/influencers", lm)
