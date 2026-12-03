@@ -8,6 +8,9 @@
   POST /b2b-upit              company, e-mail, what they need, consent (league.db b2b_upiti) + one line to the owner on
                               Telegram when TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID are set (same path as ops/diskguard)
   /prijave, /prijave.csv      the owner's list of both, CSV export (run_ui: the OWNER only)
+3.12. (SEO): the page also has a standard/founding price toggle, a plan comparison ("differences only"), the measured
+outcome chart of influencer calls with a calculator, FAQ + FAQPage/WebPage JSON-LD (dateModified = UPDATED) and links
+to the core pages; the helpers here (columns_svg, jsonld, updated_line, links_block) are shared with ui/provjeri.
 Spam: a honeypot field (a hit pretends to succeed and stores nothing), at most PER_IP_HOUR forms per hour per visitor
 (hashed address, never the address itself), a cap on unhandled rows. Nobody is ever e-mailed automatically.
 """
@@ -308,7 +311,21 @@ T = {
              ("Kad se otvara naplata?", "Uskoro. Do tada se možeš upisati za rani pristup; nitko ti ništa ne naplaćuje "
               "dok se sam ne pretplatiš."),
              ("Je li ovo trading bot ili financijski savjet?", "Ni jedno ni drugo. Prodajemo izmjerene podatke o "
-              "prošlim pozivima, novčanicima i tokenima, s veličinom uzorka i točnošću. Odluka je uvijek tvoja.")],
+              "prošlim pozivima, novčanicima i tokenima, s veličinom uzorka i točnošću. Odluka je uvijek tvoja."),
+             ("Što točno znači osnivačka ponuda?", "Prvih 50 pretplatnika plaća 40 % manje dok god ima pretplatu: Pro "
+              "17,40 € mjesečno ili 174 € godišnje, Pro+ 47,40 € mjesečno. Cijena se tim pretplatnicima ne diže ni kad "
+              "se osnivačka mjesta popune."),
+             ("Koja je razlika između paketa Pro i Pro+?", "Pro daje svježe podatke, profile osoba, kopirljivost i "
+              "alarme. Pro+ uz sve to dodaje API s 5.000 zahtjeva dnevno, izvoz u CSV i moć poziva skupina "
+              "influencera, za one koji podatke uvoze u vlastite alate."),
+             ("Zašto su svi brojevi „nakon troška od 3 %”?", "Kupnja i prodaja memecoina nisu besplatne: naknade, "
+              "slippage i prioritetna naknada zajedno lako pojedu nekoliko posto. Nikad ne računamo manje od 3 % za "
+              "kupnju i prodaju, pa brojka pokazuje ono što bi stvarno ostalo u novčaniku, a ne samo kretanje cijene."),
+             ("Odakle su brojke na ovoj stranici?", "Iz naših mjerenja poziva influencera starijih od 24 sata. "
+              "Izbacujemo botove, zakašnjele pozive (cijena se već udvostručila prije objave) i pretrage koje kreću "
+              "od tokena koji su već narasli. Detalje opisuje stranica o metodologiji."),
+             ("Imate li API za tvrtke?", "Imamo: API Starter za 199 $ mjesečno i API Business za 499 $ mjesečno, a "
+              "integracije, licencu podataka i KOL izvještaje dogovaramo pojedinačno. Pošaljite upit obrascem iznad.")],
         faq_h="Pitanja o cijenama", free_href="/hr/provjeri-influencera"),
     "en": dict(
         title="MemeSonar pricing: Free, Pro and Pro+ for Solana data",
@@ -352,9 +369,263 @@ T = {
              ("When does billing open?", "Soon. Until then you can sign up for early access; nothing is charged until "
               "you subscribe yourself."),
              ("Is this a trading bot or financial advice?", "Neither. We sell measured data on past calls, wallets and "
-              "tokens, with the sample size and accuracy. The decision is always yours.")],
+              "tokens, with the sample size and accuracy. The decision is always yours."),
+             ("What exactly is the founding offer?", "The first 50 subscribers pay 40% less for as long as they stay "
+              "subscribed: Pro €17.40 a month or €174 a year, Pro+ €47.40 a month. Their price does not go up once "
+              "the founding places are taken."),
+             ("What is the difference between Pro and Pro+?", "Pro gives you fresh data, people profiles, copyability "
+              "and alerts. Pro+ adds an API with 5,000 requests a day, CSV export and the call power of influencer "
+              "groups, for people who pull the data into their own tools."),
+             ("Why is every number “after a 3% cost”?", "Buying and selling a memecoin is not free: fees, slippage and "
+              "the priority fee easily add up to a few percent. We never count less than 3% for a buy and a sell, so "
+              "the number shows what would really have stayed in your wallet, not just how the price moved."),
+             ("Where do the numbers on this page come from?", "From our own measurements of influencer calls older "
+              "than 24 hours. We leave out bots, late calls (the price had already doubled before the post) and "
+              "searches that start from tokens that already rose. The methodology page has the details."),
+             ("Do you have an API for companies?", "Yes: API Starter at $199 a month and API Business at $499 a month; "
+              "integrations, data licences and KOL reports are agreed one by one. Send an enquiry with the form above.")],
         faq_h="Pricing questions", free_href="/check-influencer"),
 }
+
+UPDATED = "2026-12-03"     # the visible "Updated" line and dateModified of both product pages (ui/provjeri uses it too)
+
+# 3.12. (SEO): the new blocks of the page. Every number in them comes from naslovnica.proof() (counted in the background
+# by ui/landing, never on a page view); a block whose numbers are missing is left out, never shown with a dash.
+X = {
+    "hr": dict(
+        upd="Ažurirano {d}",
+        bill=("Standardna cijena", "Osnivačka cijena (−40 %)"), bill_l="Prikaz cijena",
+        found_p={"pro": ("17,40 €", "mjesečno ili 174 € godišnje"), "proplus": ("47,40 €", "mjesečno")},
+        cmp_h="Usporedba paketa", cmp_diff="Prikaži samo razlike",
+        cmp_cols=("Što dobivaš", "Besplatno", "Pro", "Pro+"),
+        cmp_rows=[("Kašnjenje podataka", "24 h", "bez kašnjenja", "bez kašnjenja"),
+                  ("Provjere influencera", "3 dnevno", "neograničeno", "neograničeno"),
+                  ("Osnovni rizik tokena", True, True, True),
+                  ("Ljestvica influencera i stranice tokena", True, True, True),
+                  ("Profili osoba (povezani novčanici)", False, True, True),
+                  ("Kopirljivost novčanika i influencera", False, True, True),
+                  ("Točnost uz svaku ocjenu", False, True, True),
+                  ("Alarmi na Telegramu", False, "20 praćenja", "20 praćenja"),
+                  ("API", False, False, "5.000 zahtjeva dnevno"),
+                  ("Izvoz u CSV", False, False, True),
+                  ("Moć poziva skupina influencera", False, False, True)],
+        yes="da", no="ne",
+        sv_h="Koliko košta pratiti pozive naslijepo",
+        sv_p="Prije nego što platiš bilo što, pogledaj što su pozivi influencera stvarno donijeli. Ovo su svi čisti "
+             "pozivi koje smo izmjerili u zadnjih 30 dana: ishod dan nakon objave, nakon troška od 3\u00a0%.",
+        ch_t="Ishod poziva influencera 24 sata nakon objave, nakon troška",
+        ch_lab=("≤ −90 %", "−90 do −50", "−50 do 0", "0 do +50", "+50 do +100", "≥ +100 %"),
+        ch_meta="n = {n} poziva · zadnjih 30 dana, do {d} · udio poziva u svakom rasponu",
+        ch_sum="Medijan poziva završio je na {med} nakon troška; {up} poziva bilo je u plusu, a {loss} na tokenu koji je "
+               "pao 90 % ili više.",
+        calc_h="Kalkulator: što bi ti pozivi napravili tvom novčaniku",
+        calc_sub="Upiši svoj tipičan ulog i koliko poziva tjedno pratiš. Računamo s izmjerenim udjelima iznad.",
+        c_buy="Ulog po pozivu ($)", c_calls="Poziva tjedno",
+        c_out=("tokena tjedno završi s padom 90 % ili više", "izgubljeno tjedno samo na takvim tokenima",
+               "tjedni ishod uz tipičan (medijan) poziv", "isto, preračunato na godinu"),
+        c_note="Medijan je ishod tipičnog poziva; rijetki veliki dobici ga ne pomiču. Prošli rezultati, ne predviđanje.",
+        c_lb="Tko je iznad prosjeka: ljestvica influencera",
+        more_h="Besplatno već sada",
+        more=[("/hr/provjeri-influencera", "Provjeri influencera", "Što su pozivi jednog računa donijeli nakon troška."),
+              ("/hr/influenceri", "Ljestvica influencera", "Tko zove tokene koji dan kasnije ostanu u plusu."),
+              ("/hr/provjera", "Provjera ruga", "Sigurnosna ocjena za svaki praćeni coin."),
+              ("/hr/solana-meme-coini", "Solana meme coini", "Najveći coini s izmjerenim rizikom."),
+              ("/hr/indeks-sezone-meme-coina", "Indeks sezone meme coina", "Je li tržište memecoina vruće ili hladno.")]),
+    "en": dict(
+        upd="Updated {d}",
+        bill=("Standard price", "Founding price (−40%)"), bill_l="Show prices",
+        found_p={"pro": ("€17.40", "a month or €174 a year"), "proplus": ("€47.40", "a month")},
+        cmp_h="Compare the plans", cmp_diff="Show differences only",
+        cmp_cols=("What you get", "Free", "Pro", "Pro+"),
+        cmp_rows=[("Data delay", "24 h", "no delay", "no delay"),
+                  ("Influencer checks", "3 a day", "unlimited", "unlimited"),
+                  ("Basic token risk", True, True, True),
+                  ("Influencer ranking and token pages", True, True, True),
+                  ("People profiles (linked wallets)", False, True, True),
+                  ("Copyability of wallets and influencers", False, True, True),
+                  ("Accuracy next to every score", False, True, True),
+                  ("Telegram alerts", False, "20 follows", "20 follows"),
+                  ("API", False, False, "5,000 requests a day"),
+                  ("CSV export", False, False, True),
+                  ("Call power of influencer groups", False, False, True)],
+        yes="yes", no="no",
+        sv_h="What following calls blindly costs",
+        sv_p="Before you pay for anything, look at what influencer calls really returned. These are all the clean calls "
+             "we measured in the last 30 days: the result a day after the post, after a 3% cost.",
+        ch_t="Influencer call results 24 hours after the post, after cost",
+        ch_lab=("≤ −90%", "−90 to −50", "−50 to 0", "0 to +50", "+50 to +100", "≥ +100%"),
+        ch_meta="n = {n} calls · last 30 days, up to {d} · share of calls in each range",
+        ch_sum="The median call ended at {med} after cost; {up} of calls were up, and {loss} were on a token that fell "
+               "90% or more.",
+        calc_h="Calculator: what those calls would do to your wallet",
+        calc_sub="Enter your typical buy size and how many calls you follow a week. We use the measured shares above.",
+        c_buy="Buy per call ($)", c_calls="Calls a week",
+        c_out=("tokens a week end down 90% or more", "lost a week on those tokens alone",
+               "weekly result at the typical (median) call", "the same over a year"),
+        c_note="The median is the result of a typical call; rare big wins do not move it. Past results, not a prediction.",
+        c_lb="Who beats the average: the influencer ranking",
+        more_h="Free right now",
+        more=[("/check-influencer", "Check an influencer", "What one account's calls returned after cost."),
+              ("/influencers", "Influencer ranking", "Who calls tokens that are still up a day later."),
+              ("/rug-check", "Rug check", "A safety score for every tracked coin."),
+              ("/solana-meme-coins", "Solana meme coins", "The biggest coins with measured risk."),
+              ("/meme-coin-season-index", "Meme coin season index", "Is the memecoin market hot or cold.")]),
+}
+
+
+def spct(x, lang, signed=False):
+    """A share as text: '26 %' / '26%', signed '+5 %' (a real minus sign)."""
+    s = f"{x * 100:+.0f}" if signed else f"{x * 100:.0f}"
+    s = s.replace("-", "−")
+    return s + ("%" if lang == "en" else " %")
+
+
+def updated_line(lang, day=UPDATED):
+    from ui import naslovnica as N
+    return f"<p class=cj-upd><time datetime={day}>{esc(X[lang]['upd'].format(d=N.day_text(day, lang)))}</time></p>"
+
+
+def jsonld(lang, path, title, desc, faq, day=UPDATED):
+    """WebPage (dateModified) + FAQPage of a product page, as one <script type=application/ld+json>."""
+    import json
+    base = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    data = {"@context": "https://schema.org", "@graph": [
+        {"@type": "WebPage", "name": title, "description": desc, "url": base + path, "inLanguage": lang,
+         "dateModified": day, "isPartOf": {"@type": "WebSite", "name": "MemeSonar", "url": base + "/"}},
+        {"@type": "FAQPage", "inLanguage": lang, "mainEntity": [
+            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]}]}
+    return ('<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+            + "</script>")
+
+
+def columns_svg(values, labels, colors, title, desc, marker=None, vlabels=None, sid="c"):
+    """A server-drawn column chart (inline SVG that scales to any width). values: fractions (heights relative to the
+    largest); marker: (x position 0..1 across the plot, text) for a dashed vertical line."""
+    W, H, top, bot, left, right = 360, 230, 30, 36, 4, 4
+    n = len(values)
+    pw, ph = W - left - right, H - top - bot
+    bw = pw / n
+    vmax = max(values) or 1
+    parts = []
+    for i, (v, lab, col) in enumerate(zip(values, labels, colors)):
+        h = ph * v / vmax
+        x, cx = left + i * bw + bw * 0.1, left + i * bw + bw / 2
+        y = top + ph - h
+        parts.append(f"<rect x='{x:.1f}' y='{y:.1f}' width='{bw * 0.8:.1f}' height='{max(h, 1):.1f}' rx='3' fill='{col}'/>")
+        if vlabels:
+            parts.append(f"<text x='{cx:.1f}' y='{y - 5:.1f}' text-anchor='middle' class=v>{esc(vlabels[i])}</text>")
+        if lab:
+            parts.append(f"<text x='{cx:.1f}' y='{H - bot + 15:.1f}' text-anchor='middle' class=l>{esc(lab)}</text>")
+    if marker:
+        mx = left + pw * max(0.0, min(1.0, marker[0]))
+        anchor, dx = ("end", -5) if marker[0] > 0.55 else ("start", 5)
+        parts.append(f"<line x1='{mx:.1f}' x2='{mx:.1f}' y1='{top - 18}' y2='{top + ph}' class=mk />"
+                     f"<text x='{mx + dx:.1f}' y='{top - 10}' text-anchor='{anchor}' class=mt>{esc(marker[1])}</text>")
+    return (f"<svg class=cj-svg viewBox='0 0 {W} {H}' role=img aria-labelledby=svgt-{sid}>"
+            f"<title id=svgt-{sid}>{esc(title)}</title><desc>{esc(desc)}</desc>"
+            f"<line x1='{left}' x2='{W - right}' y1='{top + ph}' y2='{top + ph}' class=ax />{''.join(parts)}</svg>")
+
+
+VIZ_CSS = """
+.cj-upd{color:var(--mut);font-size:13.5px;margin:-24px 0 26px}
+.cj-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cj-viz{border:1px solid var(--line);border-radius:20px;background:#fff;padding:18px 18px 14px;margin:0 0 18px;max-width:820px}
+.cj-viz h3{margin:0 0 4px;font-size:18px;letter-spacing:-.01em}.cj-viz .m{color:var(--mut);font-size:13px;margin:0 0 6px}
+.cj-viz figcaption{font-size:15px;margin-top:8px}
+.cj-svg{width:100%;height:auto;display:block;max-width:640px}
+.cj-svg text{font:650 11px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;fill:#0b1220}
+.cj-svg text.l{font-weight:500;fill:#5b6474;font-size:9.5px}.cj-svg .ax{stroke:#e8ebf2;stroke-width:1}
+.cj-svg .mk{stroke:#0b1220;stroke-width:1.3;stroke-dasharray:4 3}.cj-svg text.mt{font-size:10.5px}
+.cj-links{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:0 0 20px}
+.cj-links a{display:block;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:#fff;color:var(--fg);
+text-decoration:none}.cj-links a b{display:block;color:var(--acc);font-size:15.5px}.cj-links a span{color:var(--mut);font-size:14px}
+.cj-seg{display:inline-flex;flex-wrap:wrap;gap:4px;border:1px solid var(--line);border-radius:22px;padding:4px;margin:0 0 16px;
+background:var(--soft);max-width:100%}.cj-seg label{cursor:pointer;position:relative}
+.cj-seg input{position:absolute;opacity:0;width:1px;height:1px}
+.cj-seg span{display:block;padding:7px 14px;border-radius:999px;font-size:14px;font-weight:600;color:var(--mut)}
+.cj-seg input:checked+span{background:#fff;color:var(--fg);box-shadow:0 1px 3px rgba(11,18,32,.12)}
+.cj-seg input:focus-visible+span{outline:2px solid var(--acc)}
+.cj-cmp{max-width:820px;margin:0 0 40px}.cj-cmp table{width:100%;border-collapse:collapse;font-size:14.5px;table-layout:fixed}
+.cj-cmp th,.cj-cmp td{border-bottom:1px solid var(--line);padding:10px 6px;text-align:center;vertical-align:top;
+overflow-wrap:anywhere}.cj-cmp th:first-child,.cj-cmp td:first-child{text-align:left;width:40%}
+.cj-cmp tbody th{font-weight:550}.cj-cmp td.y{color:var(--good);font-weight:800}.cj-cmp td.n{color:#b8c0cc}
+.cj-cmp.diff tr.same{display:none}.cj-cmp .ck{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--mut);
+margin:0 0 8px;cursor:pointer}.cj-cmp .ck input{width:18px;height:18px;-webkit-appearance:checkbox;appearance:auto}
+@media(max-width:480px){.cj-cmp table{font-size:13px}.cj-cmp th,.cj-cmp td{padding:9px 3px}.cj-viz{padding:14px 12px 10px}}
+"""
+
+PAGE_JS = """
+(function(){var r=document.querySelectorAll('input[name=cjbill]');function bill(){var f=document.querySelector(
+'input[name=cjbill]:checked');f=!!f&&f.value=='f';document.querySelectorAll('[data-f]').forEach(function(e){if(!e.dataset.s)
+e.dataset.s=e.textContent;e.textContent=f?e.dataset.f:e.dataset.s})}r.forEach(function(x){x.addEventListener('change',bill)});
+var d=document.getElementById('cjdiff'),t=document.getElementById('cjcmp');if(d&&t)d.addEventListener('change',function(){
+t.classList.toggle('diff',d.checked)});
+var c=document.getElementById('cjcalc');if(!c)return;var q=c.dataset,loc=q.lang=='hr'?'hr-HR':'en-US';function money(v){
+return new Intl.NumberFormat(loc,{style:'currency',currency:'USD',maximumFractionDigits:0}).format(v)}function n1(v){return new
+Intl.NumberFormat(loc,{maximumFractionDigits:1}).format(v)}function go(){var b=Math.max(0,+c.querySelector('[name=buy]').value||0),
+k=Math.max(0,+c.querySelector('[name=calls]').value||0),loss=+q.loss,lm=+q.lossmean,med=+q.med,o=c.querySelectorAll('.co b');
+o[0].textContent=n1(k*loss)+' / '+n1(k);o[1].textContent=money(-k*loss*b*lm);o[2].textContent=money(k*b*med);
+o[3].textContent=money(52*k*b*med)}c.addEventListener('input',go);go()})();
+"""
+
+
+def dist_block(lang, d):
+    """The outcome chart and the calculator ('' without measured numbers)."""
+    from ui import naslovnica as N
+    if not d or not d.get("buckets") or not d.get("n"):
+        return ""
+    t = X[lang]
+    n = d["n"]
+    shares = [b / n for b in d["buckets"]]
+    summary = t["ch_sum"].format(med=spct(d["median"], lang, True), up=spct(d["up"], lang), loss=spct(d["loss"], lang))
+    svg = columns_svg(shares, t["ch_lab"], ["#dc2626", "#f87171", "#fca5a5", "#86efac", "#4ade80", "#16a34a"],
+                      t["ch_t"], summary, vlabels=[spct(x, lang) for x in shares], sid="ishodi")
+    chart = (f"<figure class=cj-viz id=ishodi><h3>{esc(t['ch_t'])}</h3>"
+             f"<p class=m>{esc(t['ch_meta'].format(n=N.num(n, lang), d=N.day_text(d['day'], lang)))}</p>{svg}"
+             f"<figcaption>{esc(summary)}</figcaption></figure>")
+    calc = ""
+    if d.get("loss_mean") is not None:
+        outs = "".join(f"<div><b>&nbsp;</b><span>{esc(x)}</span></div>" for x in t["c_out"])
+        calc = (f"<figure class=calc id=cjcalc data-lang={lang} data-loss='{d['loss']:.4f}' "
+                f"data-lossmean='{d['loss_mean']:.4f}' data-med='{d['median']:.4f}' style='max-width:820px'>"
+                f"<figcaption><b>{esc(t['calc_h'])}</b><span>{esc(t['calc_sub'])}</span></figcaption><div class=ci>"
+                f"<label>{esc(t['c_buy'])}<input name=buy type=number inputmode=decimal min=0 step=10 value=100></label>"
+                f"<label>{esc(t['c_calls'])}<input name=calls type=number inputmode=numeric min=0 max=500 step=1 value=5>"
+                f"</label></div><div class=co>{outs}</div><p class=cn>{esc(t['c_note'])} "
+                f"<a href={N.href_lb(lang)}>{esc(t['c_lb'])} →</a></p></figure>")
+    return (f"<h2 id=ustedi style='margin-top:56px'>{esc(t['sv_h'])}</h2><p class=lead>{esc(t['sv_p'])}</p>"
+            f"{chart}{calc}")
+
+
+def compare_table(lang):
+    t = X[lang]
+    head = "".join(f"<th scope=col>{esc(c)}</th>" for c in t["cmp_cols"])
+    rows = []
+    for name, *cells in t["cmp_rows"]:
+        same = len({str(c) for c in cells}) == 1
+        tds = "".join(f"<td class=y><span aria-hidden=true>✓</span><span class=cj-sr>{t['yes']}</span></td>" if c is True
+                      else f"<td class=n><span aria-hidden=true>✕</span><span class=cj-sr>{t['no']}</span></td>"
+                      if c is False else f"<td>{esc(c)}</td>" for c in cells)
+        rows.append(f"<tr{' class=same' if same else ''}><th scope=row>{esc(name)}</th>{tds}</tr>")
+    return (f"<h2 id=usporedba>{esc(t['cmp_h'])}</h2><div class=cj-cmp id=cjcmp>"
+            f"<label class=ck><input type=checkbox id=cjdiff>{esc(t['cmp_diff'])}</label>"
+            f"<table class=nomob><thead><tr>{head}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>")
+
+
+def links_block(lang, title=None):
+    t = X[lang]
+    cards = "".join(f"<a href={h}><b>{esc(n)} →</b><span>{esc(d)}</span></a>" for h, n, d in t["more"])
+    return f"<h2 style='margin-top:56px'>{esc(title or t['more_h'])}</h2><div class=cj-links>{cards}</div>"
+
+
+def proof_data():
+    """The numbers counted in the background (naslovnica.proof via ui/landing), {} right after a restart."""
+    try:
+        from ui import landing
+        return (landing.stats()[0] or {}).get("dokaz") or {}
+    except Exception:  # noqa: BLE001 - the page renders without its data blocks
+        return {}
+
 
 CSS = """<style>
 .cj-found{background:#eef2ff;border:1px solid #c7d2fe;border-radius:16px;padding:14px 18px;margin:0 0 22px;font-size:15.5px}
@@ -378,8 +649,9 @@ border-radius:14px;padding:14px 16px;font:inherit;font-size:16px;min-height:110p
 </style>"""
 
 
-def page(lang, qs=None, form=None, err="", which=None):
-    """(html) of the prices page. which: 'cekanje' or 'b2b' (the form an error belongs to)."""
+def page(lang, qs=None, form=None, err="", which=None, data=None):
+    """(html) of the prices page. which: 'cekanje' or 'b2b' (the form an error belongs to); data: naslovnica.proof()
+    numbers (default: the ones counted in the background)."""
     from ui import naslovnica as N
     from ui import public as P
     qs = qs or {}
@@ -391,8 +663,10 @@ def page(lang, qs=None, form=None, err="", which=None):
     cards = []
     for key, name, price, per, feats, btn in t["plans"]:
         go = t["free_href"] if key == "free" else f"?plan={key}#cekanje"
-        cards.append(f"<div class='cj-plan{' hi' if key == 'pro' else ''}'><h2>{esc(name)}</h2><div class=pr>{esc(price)}</div>"
-                     f"<div class=per>{esc(per)}</div><ul>{''.join(f'<li>{esc(x)}</li>' for x in feats)}</ul>"
+        fp = X[lang]["found_p"].get(key)
+        fa = (f" data-f=\"{esc(fp[0])}\"", f" data-f=\"{esc(fp[1])}\"") if fp else ("", "")
+        cards.append(f"<div class='cj-plan{' hi' if key == 'pro' else ''}'><h2>{esc(name)}</h2><div class=pr{fa[0]}>{esc(price)}</div>"
+                     f"<div class=per{fa[1]}>{esc(per)}</div><ul>{''.join(f'<li>{esc(x)}</li>' for x in feats)}</ul>"
                      f"<a class='btn {'g' if key == 'free' else 'p'}' href=\"{go}\">{esc(btn)}</a></div>")
     opts = "".join(f"<option value={p}{' selected' if p == want else ''}>{esc(PLANS[p][lang == 'en'])}"
                    f"{'' if p != 'pro_god' else (' (290 €)' if lang == 'hr' else ' (€290)')}</option>"
@@ -425,12 +699,24 @@ def page(lang, qs=None, form=None, err="", which=None):
                 f"<button class='btn p' type=submit>{t['b_btn']}</button></form>")
     b2b = "".join(f"<div><b>{esc(n)}</b><em>{esc(p)}</em><span>{esc(d)}</span></div>" for n, p, d in t["b2b"])
     faq = "".join(f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>" for q, a in t["faq"])
-    body = (f"{CSS}<style>{N.CSS}</style><section class=ph1><h1>{t['h1']}</h1><p class=lead>{t['lead']}</p></section>"
-            f"<p class=cj-found>{t['founding']}</p><div class=cj-plans>{''.join(cards)}</div>"
-            f"<p class=cj-soon>{t['soon']}</p>"
-            f"<h2 id=cekanje>{t['wl_h']}</h2><p class=lead>{t['wl_p']}</p><div class=cj-wrap>{wl_form}</div>"
+    x = X[lang]
+    seg = (f"<div class=cj-seg role=radiogroup aria-label=\"{esc(x['bill_l'])}\">"
+           f"<label><input type=radio name=cjbill value=s checked><span>{esc(x['bill'][0])}</span></label>"
+           f"<label><input type=radio name=cjbill value=f><span>{esc(x['bill'][1])}</span></label></div>")
+    data = proof_data() if data is None else data
+    try:
+        saves = dist_block(lang, data.get("dist"))
+    except Exception as e:  # noqa: BLE001 - one block never costs the page
+        print(f"cijene: graf ishoda: {type(e).__name__}: {e}"[:200], flush=True)
+        saves = ""
+    en, hr = N.PATHS["pricing"]
+    body = (f"{CSS}<style>{N.CSS}{VIZ_CSS}</style><section class=ph1><h1>{t['h1']}</h1><p class=lead>{t['lead']}</p></section>"
+            f"{updated_line(lang)}<p class=cj-found>{t['founding']}</p>{seg}<div class=cj-plans>{''.join(cards)}</div>"
+            f"<p class=cj-soon>{t['soon']}</p>{compare_table(lang)}{saves}"
+            f"<h2 id=cekanje style='margin-top:56px'>{t['wl_h']}</h2><p class=lead>{t['wl_p']}</p><div class=cj-wrap>{wl_form}</div>"
             f"<h2 id=b2b style='margin-top:56px'>{t['b2b_h']}</h2><p class=lead>{t['b2b_p']}</p><div class=cj-b2b>{b2b}</div>"
             f"<div class=cj-wrap>{b2b_form}</div>"
-            f"<h2 style='margin-top:56px'>{t['faq_h']}</h2><div class=faq style='margin:0'>{faq}</div>")
-    en, hr = N.PATHS["pricing"]
-    return P._shell(lang, t["title"], t["desc"], en, hr, body)
+            f"<h2 style='margin-top:56px'>{t['faq_h']}</h2><div class=faq style='margin:0'>{faq}</div>"
+            f"{links_block(lang)}<script>{PAGE_JS}</script>")
+    return P._shell(lang, t["title"], t["desc"], en, hr, body,
+                    jsonld=jsonld(lang, en if lang == "en" else hr, t["title"], t["desc"], t["faq"]))
