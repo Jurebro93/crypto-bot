@@ -88,6 +88,115 @@ def kol_number(now=None, path=None):
     return {"share": (r[1] or 0) / n, "n": n, "day": time.strftime("%Y-%m-%d", time.gmtime(r[2]))}
 
 
+def _clean(con, now, start, end, extra="", cols="COUNT(*)"):
+    """One row (or rows with GROUP BY in extra) over the clean measured influencer calls with ts in [start, end): the
+    same filter as kol_number (no late call, no winner search, no wallet/Telegram source, no bot)."""
+    from ui import kolstats as KS
+    q = ",".join("?" * len(KS.BIASED_SOURCES))
+    base = (f"FROM calls WHERE kind='call' AND r24h IS NOT NULL AND bad IS NULL AND ts >= ? AND ts < ? "
+            f"AND COALESCE(pre2h, 0) < 1.0 AND COALESCE(source, '') NOT IN ({q}) "
+            f"AND handle NOT LIKE 'w:%' AND handle NOT LIKE 'tg:%'")
+    args = (int(start), int(end), *KS.BIASED_SOURCES)
+    nobot = " AND handle NOT IN (SELECT handle FROM kols WHERE COALESCE(bot, 0) = 1)"
+    try:
+        return con.execute(f"SELECT {cols} {base}{nobot} {extra}", args).fetchall()
+    except sqlite3.OperationalError:
+        return con.execute(f"SELECT {cols} {base} {extra}", args).fetchall()
+
+
+SPREAD_DAYS = 30            # pick the best influencers on 30 days, measure them on the next 30 (never the same days)
+SPREAD_MIN_CALLS = 5        # an influencer needs this many calls in the picking window to be ranked
+SPREAD_MIN_N = 50           # fewer calls of the picked ones in the measuring window: no card
+SPREAD_MIN_GAP = 0.05       # the picked ones must beat everyone by 5 points, otherwise the card says nothing useful
+LOSS_X = -0.9               # "fell 90 % or more a day after the call"
+
+
+def spread_number(now=None, path=None):
+    """{"top", "all", "n_top", "n", "k", "day"}: the best 10 % of influencers chosen ONLY on the SPREAD_DAYS before the
+    measuring window (share of calls up a day later after COST), then measured on the last SPREAD_DAYS (older than
+    the public delay): their share vs everyone's. None when the sample is small or the picked ones are not clearly
+    better (out of sample, so the number can honestly be shown next to "this is what the ranking is for")."""
+    from ui import kolstats as KS
+    from ui import public
+    now = now or time.time()
+    con = _ro(path or public._kol_db())
+    if con is None:
+        return None
+    end = now - KS.PUBLIC_DELAY_S
+    mid, start = end - SPREAD_DAYS * 86400, end - 2 * SPREAD_DAYS * 86400
+    win = "SUM(CASE WHEN (1.0 + r24h) * %r > 1.0 THEN 1 ELSE 0 END)" % (1.0 - COST)
+    try:
+        past = _clean(con, now, start, mid, "GROUP BY handle", f"handle, COUNT(*), {win}")
+        ranked = sorted(((w or 0) / n, h) for h, n, w in past if n >= SPREAD_MIN_CALLS)
+        k = max(3, len(ranked) // 10)
+        if len(ranked) < 3 * k:
+            return None
+        top = {h for _r, h in ranked[-k:]}
+        rows = _clean(con, now, mid, end, "GROUP BY handle", f"handle, COUNT(*), {win}, MAX(ts)")
+    except sqlite3.Error:
+        return None
+    finally:
+        con.close()
+    n = sum(r[1] for r in rows)
+    n_top = sum(r[1] for r in rows if r[0] in top)
+    if n_top < SPREAD_MIN_N or n < KOL_MIN_N:
+        return None
+    s_all = sum(r[2] or 0 for r in rows) / n
+    s_top = sum(r[2] or 0 for r in rows if r[0] in top) / n_top
+    if s_top < s_all + SPREAD_MIN_GAP:
+        return None
+    return {"top": s_top, "all": s_all, "n_top": n_top, "n": n, "k": len(top),
+            "day": time.strftime("%Y-%m-%d", time.gmtime(max(r[3] for r in rows)))}
+
+
+def loss_number(now=None, path=None):
+    """{"share", "n", "day"}: of the clean calls of the last KOL_DAYS days (older than the public delay), the share
+    whose token was 90 % or more down a day after the call. None below KOL_MIN_N."""
+    from ui import kolstats as KS
+    from ui import public
+    now = now or time.time()
+    con = _ro(path or public._kol_db())
+    if con is None:
+        return None
+    end = now - KS.PUBLIC_DELAY_S
+    try:
+        r = _clean(con, now, end - KOL_DAYS * 86400, end, "",
+                   f"COUNT(*), SUM(CASE WHEN r24h <= {LOSS_X!r} THEN 1 ELSE 0 END), MAX(ts)")[0]
+    except (sqlite3.Error, IndexError):
+        return None
+    finally:
+        con.close()
+    n = int(r[0] or 0)
+    if n < KOL_MIN_N:
+        return None
+    return {"share": (r[1] or 0) / n, "n": n, "day": time.strftime("%Y-%m-%d", time.gmtime(r[2]))}
+
+
+def best_call(now=None, path=None):
+    """{"handle", "symbol", "r", "day"}: yesterday's best clean call (posted 24-48 h ago, so already public), by the
+    result a day later after COST. None when no call ended up."""
+    from ui import kolstats as KS
+    from ui import public
+    now = now or time.time()
+    con = _ro(path or public._kol_db())
+    if con is None:
+        return None
+    end = now - KS.PUBLIC_DELAY_S
+    try:
+        rows = _clean(con, now, end - 86400, end, "ORDER BY r24h DESC LIMIT 1", "handle, symbol, r24h, ts")
+    except sqlite3.Error:
+        return None
+    finally:
+        con.close()
+    if not rows:
+        return None
+    h, sym, r24, ts = rows[0]
+    r = (1.0 + r24) * (1.0 - COST) - 1.0
+    if r <= 0 or not h:
+        return None
+    return {"handle": h, "symbol": (sym or "").lstrip("$")[:16], "r": r, "day": time.strftime("%Y-%m-%d", time.gmtime(ts))}
+
+
 def toc_number(path=None):
     """{"score", "acc", "n", "day"}: the measured out-of-sample accuracy of the first score in TOC_ORDER that has
     enough checked cases in the newest night (tocnost/), None when none has."""
@@ -134,9 +243,10 @@ def kop_number(path=None):
 
 
 def proof(now=None):
-    """The three numbers of the proof strip (each may be None); for ui/landing.compute, never on a page view."""
+    """The numbers of the proof strip (each may be None); for ui/landing.compute, never on a page view."""
     out = {}
-    for key, fn in (("kol", lambda: kol_number(now)), ("toc", toc_number), ("kop", kop_number)):
+    for key, fn in (("kol", lambda: kol_number(now)), ("toc", toc_number), ("spread", lambda: spread_number(now)),
+                    ("loss", lambda: loss_number(now)), ("best", lambda: best_call(now))):
         try:
             out[key] = fn()
         except Exception as e:  # noqa: BLE001 - one source never costs the others
@@ -180,8 +290,17 @@ T = {
             "točno pogađala na danima koje nije vidjela.",
         cta1="Provjeri influencera besplatno", cta2="Pogledaj cijene", login="Prijava", app="Otvori aplikaciju",
         prices="Cijene",
-        proof_eye="Izmjereno", proof_h="Tri broja iz naših podataka.",
-        proof_p="Svaki broj ima veličinu uzorka i datum. Kad uzorak nije dovoljno velik, to i piše.",
+        proof_eye="Izmjereno", proof_h="Što pokazuju naši podaci.",
+        proof_p="Brojevi iz naših mjerenja, svaki s veličinom uzorka i datumom. Osvježavaju se svaki dan.",
+        p_sp="poziva najboljih 10 % influencera bilo je u plusu dan kasnije, nakon troška. Prosjek svih: {all}.",
+        p_sp_m="najbolji izabrani samo na prethodnih 30 dana, zatim izmjereni na sljedećih 30 · n = {n} poziva · do {d}",
+        p_kol2="poziva influencera bilo je u plusu dan nakon objave, nakon troška od 3 %. Ljestvica pokazuje tko je u toj manjini.",
+        p_loss="poziva influencera bilo je na tokenu koji je dan kasnije pao 90 % ili više",
+        p_loss_m="n = {n} poziva · zadnjih 30 dana, do {d}",
+        p_loss_t=" · naša provjera ruga točna je {acc} na danima koje nije vidjela",
+        p_best="najbolji poziv jučer: ${sym} od @{h}, dan nakon poziva, nakon troška",
+        p_best_m="{d} · pozive objavljujemo s odmakom od 24 h",
+        l_rank="Ljestvica influencera →", l_rug="Provjere ruga →", l_prof="Profil influencera →",
         p_kol="poziva influencera bilo je u plusu dan nakon objave, nakon troška od 3 %",
         p_kol_m="n = {n} poziva · zadnjih 30 dana, do {d}",
         p_toc="točnost {name} na danima koje ocjena nije vidjela",
@@ -254,8 +373,17 @@ T = {
         sub="What influencer calls and wallets really returned, after cost. Every score shows how often it was right "
             "on days it had not seen.",
         cta1="Check an influencer for free", cta2="See pricing", login="Log in", app="Open the app", prices="Pricing",
-        proof_eye="Measured", proof_h="Three numbers from our data.",
-        proof_p="Each number comes with its sample size and date. When the sample is too small, it says so.",
+        proof_eye="Measured", proof_h="What our data shows.",
+        proof_p="Numbers from our measurements, each with its sample size and date. Refreshed every day.",
+        p_sp="of calls by the best 10% of influencers were up a day later, after cost. Everyone's average: {all}.",
+        p_sp_m="the best picked only on the previous 30 days, then measured on the next 30 · n = {n} calls · up to {d}",
+        p_kol2="of influencer calls were up a day after the post, after a 3% cost. The ranking shows who is in that minority.",
+        p_loss="of influencer calls were on a token that was down 90% or more a day later",
+        p_loss_m="n = {n} calls · last 30 days, up to {d}",
+        p_loss_t=" · our rug check is right {acc} of the time on days it had not seen",
+        p_best="yesterday's best call: ${sym} by @{h}, a day after the call, after cost",
+        p_best_m="{d} · calls are published with a 24 h delay",
+        l_rank="Influencer ranking →", l_rug="Rug checks →", l_prof="Influencer profile →",
         p_kol="of influencer calls were up a day after the post, after a 3% cost",
         p_kol_m="n = {n} calls · last 30 days, up to {d}",
         p_toc="accuracy of {name} on days the score had not seen",
@@ -322,7 +450,8 @@ T = {
 
 CSS = """
 .hero.ns{padding:72px 0 8px}.hero.ns h1{max-width:900px}.hero.ns .sub{max-width:680px}
-.ns-proof{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.ns-proof{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.ns-proof a.ns-pl{display:inline-block;margin-top:12px;font-size:14px;font-weight:600;color:var(--acc);text-decoration:none}
 .ns-proof>div{background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px 20px;text-align:left}
 .ns-proof b{display:block;font-size:clamp(30px,4.4vw,42px);letter-spacing:-.03em;font-weight:800;line-height:1.05;
 font-variant-numeric:tabular-nums}.ns-proof b.w{color:var(--mut)}
@@ -359,32 +488,49 @@ const tick=()=>{nav.classList.toggle('s',scrollY>8);if(!cta||!form)return;const 
 
 
 def proof_html(lang, d):
-    """The three cards of the proof strip from the numbers counted in the background (d: proof() or {})."""
+    """The cards of the proof strip from the numbers counted in the background (d: proof() or {}). 3.12. (vlasnik:
+    "nema smisla statistika s praznim brojem ... nešto konkretnije da korisnik scrolla dalje"): a card without data is
+    left out, never a dash; what a visitor gets: the ranking works (best vs everyone, out of sample), how often a called
+    token collapses (and how right our rug check is), and yesterday's best call with a link to its influencer."""
     t = T[lang]
     d = d or {}
+    en = lang == "en"
     cards = []
-    k = d.get("kol")
-    if k:
-        cards.append((pct(k["share"], lang), t["p_kol"], t["p_kol_m"].format(n=num(k["n"], lang), d=day_text(k["day"], lang))))
-    else:
-        cards.append(("—", t["p_kol_w"], t["p_wait"]))
-    a = d.get("toc")
-    if a:
-        name = TOC_NAME.get(a["score"], ("ocjene", "the score"))[lang == "en"]
+    sp, k = d.get("spread"), d.get("kol")
+    rank = href_lb(lang)
+    if sp:
+        cards.append((pct(sp["top"], lang), t["p_sp"].format(all=pct(sp["all"], lang)),
+                      t["p_sp_m"].format(n=num(sp["n_top"], lang), d=day_text(sp["day"], lang)), rank, t["l_rank"]))
+    elif k:
+        cards.append((pct(k["share"], lang), t["p_kol2"], t["p_kol_m"].format(n=num(k["n"], lang), d=day_text(k["day"], lang)),
+                      rank, t["l_rank"]))
+    lo, a = d.get("loss"), d.get("toc")
+    rug = "/rug-check" if en else "/hr/provjera"
+    if lo:
+        meta = t["p_loss_m"].format(n=num(lo["n"], lang), d=day_text(lo["day"], lang))
+        if a and a.get("score") in ("rug", "topcheck"):
+            meta += t["p_loss_t"].format(acc=pct(a["acc"], lang))
+        cards.append((pct(lo["share"], lang), t["p_loss"], meta, rug, t["l_rug"]))
+    elif a:
+        name = TOC_NAME.get(a["score"], ("ocjene", "the score"))[en]
         cards.append((pct(a["acc"], lang), t["p_toc"].format(name=name),
-                      t["p_toc_m"].format(n=num(a["n"], lang), d=day_text(a["day"], lang))))
-    else:
-        cards.append(("—", t["p_toc_w"], t["p_wait"]))
-    c = d.get("kop")
-    if c:
-        cards.append((t["p_kop_v"].format(k=num(c["good"], lang), m=num(c["rated"], lang)), t["p_kop"],
-                      t["p_kop_m"].format(n=num(c["n"], lang), d=day_text(c["day"], lang))))
-    else:
-        cards.append(("—", t["p_kop_w"], t["p_wait"]))
-    body = "".join(f"<div><b{' class=w' if v == '—' else ''}>{esc(v)}</b><span>{esc(lab)}</span><small>{esc(m)}</small></div>"
-                   for v, lab, m in cards)
+                      t["p_toc_m"].format(n=num(a["n"], lang), d=day_text(a["day"], lang)), rug, t["l_rug"]))
+    b = d.get("best")
+    if b:
+        big = ("+" + pct(b["r"], lang)) if b["r"] < 100 else f"{b['r'] + 1:.0f}×"
+        prof = ("/influencer/" if en else "/hr/influencer/") + b["handle"]
+        cards.append((big, t["p_best"].format(sym=b["symbol"] or "?", h=b["handle"]),
+                      t["p_best_m"].format(d=day_text(b["day"], lang)), prof, t["l_prof"]))
+    if not cards:
+        return ""
+    body = "".join(f"<div><b>{esc(v)}</b><span>{esc(lab)}</span><small>{esc(m)}</small>"
+                   f"<a class=ns-pl href=\"{esc(h)}\">{esc(lt)}</a></div>" for v, lab, m, h, lt in cards)
     return (f"<section id=dokaz style='padding-top:48px'><div class=w><div class=eyebrow>{t['proof_eye']}</div>"
             f"<h2>{t['proof_h']}</h2><p class=lead>{t['proof_p']}</p><div class=ns-proof>{body}</div></div></section>")
+
+
+def href_lb(lang):
+    return "/influencers" if lang == "en" else "/hr/influenceri"
 
 
 def signup_form(lang, ok=False, err="", form=None, plan="tjedni", action="/cekanje", fid="forma", extra="",

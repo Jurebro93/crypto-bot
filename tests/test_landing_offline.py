@@ -18,26 +18,26 @@ class Landing(unittest.TestCase):
         landing._IPS.clear()
 
     def test_page_renders_with_and_without_numbers(self):
-        """28.11. (vlasnik, poslovni plan): the data product's homepage (ui/naslovnica.py); the proof strip says "still
-        measuring" until the background count has numbers, never a made-up one."""
+        """28.11. (vlasnik, poslovni plan): the data product's homepage (ui/naslovnica.py); the proof strip is left out
+        until the background count has numbers (3.12.: never a dash), never a made-up one."""
         landing._STATS.update(ts=0, v={}, busy=True)        # nothing counted yet: no crash, honest dashes
         html = landing.page_html({})
         for s in ("Izmjereni podaci o Solana memecoinima", "Podaci, ne financijski savjet", "/prijava", "og:image",
                   "action=/cekanje", "name=web", "id=pristup", "/hr/cijene", "/hr/provjeri-influencera",
-                  "/hr/metodologija", "Mjerenje je u tijeku"):
+                  "/hr/metodologija"):
             self.assertIn(s, html)
-        self.assertEqual(html.split("id=dokaz")[1].split("</section>")[0].count("<b class=w>—</b>"), 3)
+        self.assertNotIn("id=dokaz", html)                   # 3.12.: no numbers yet, no strip (never a dash)
         import time
         proof = {"kol": {"share": .312, "n": 4210, "day": "2026-11-26"}, "toc": None,
-                 "kop": {"good": 7, "rated": 140, "n": 5120, "day": "2026-11-27"}}
+                 "best": {"handle": "caller1", "symbol": "WIF", "r": 1.4, "day": "2026-11-27"}}
         landing._STATS.update(ts=time.time(), v={"dokaz": proof}, busy=False)
         strip = landing.page_html({}).split("id=dokaz")[1].split("</section>")[0]
-        for s in ("<b>31 %</b>", "n = 4.210 poziva", "26. 11. 2026.", "<b>7 od 140</b>", "n = 5.120 kopiranja"):
+        for s in ("<b>31 %</b>", "n = 4.210 poziva", "26. 11. 2026.", "<b>+140 %</b>", "$WIF od @caller1"):
             self.assertIn(s, strip)
-        self.assertEqual(strip.count("Mjerenje je u tijeku"), 1)
+        self.assertNotIn("—", strip.split("<small>")[0])
         self.assertIn("Otvori aplikaciju", landing.page_html({}, logged_in=True))
         en = landing.page_html({}, lang="en")
-        for s in ("Measured data on Solana memecoins", "<b>31%</b>", "n = 4,210 calls", "26 Nov 2026", "<b>7 of 140</b>"):
+        for s in ("Measured data on Solana memecoins", "<b>31%</b>", "n = 4,210 calls", "26 Nov 2026", "<b>+140%</b>"):
             self.assertIn(s, en)
         import re
         for f in set(re.findall(r"/static/landing/([\w.-]+\.jpg)", html + en)):   # every image the page uses exists
