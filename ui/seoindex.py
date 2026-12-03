@@ -86,7 +86,7 @@ CORE_MARKET = ("/solana-meme-coins", "/rug-check", "/meme-coin-season-index")
 CORE_FILL = (("influencer", "SEO_CORE_INFLUENCERS", 7), ("coin", "SEO_CORE_COINS", 4), ("market", "SEO_CORE_MARKET", 3),
              ("blog", "SEO_CORE_BLOG", 3))
 CORE_GROW_ORDER = ("influencer", "coin", "blog", "macro", "market", "rug", "hub", "pp", "buy", "tools")
-PRODUCT_DATE = "2026-11-28"    # their last text change
+PRODUCT_DATE = "2026-12-03"    # their last text change
 GLOSSARY_DATE = "2026-11-20"   # the glossary's last text change (git), until ui/glossary_public.py has UPDATED
 COIN_MIN_DAYS = 14
 COIN_MIN_CALLS = 3
