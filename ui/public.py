@@ -198,6 +198,8 @@ ul.lk{list-style:none;padding:0;margin:12px 0 16px;display:grid;gap:8px;color:#c
 .rng{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:4px}
 .vdc{white-space:nowrap}.vd{display:inline-block;width:8px;height:8px;border-radius:50%;background:#cfd5e1;margin:0 6px 1px 0;vertical-align:middle}
 .vd.good{background:#16a34a}.vd.warn{background:#d97706}.vd.bad{background:#dc2626}
+.cards.c5{grid-template-columns:repeat(5,1fr)}@media(max-width:900px){.cards.c5{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:520px){.cards.c5{grid-template-columns:1fr 1fr}}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips a{border:1px solid var(--line);border-radius:999px;padding:6px 14px;
 font-size:14px;background:#fff}
 """
@@ -657,12 +659,17 @@ def profile(handle, lang):
                 (t["inf"][2], _int(views[len(views) // 2], lang) if views else "–")]
     inf_html = ("<div class=tw><table><tbody>" + "".join(f"<tr><td>{a}</td><td class=n><b>{b}</b></td></tr>"
                                                       for a, b in inf_rows) + "</tbody></table></div>")
+    honest = honest_block(h, lang, me)
+    clean = honest["calls"]
+    slugs = coin_slugs({c["token"] for c in clean} | {c["token"] for c in calls})
     crow = []
     for c in calls:
         d = time.strftime("%Y-%m-%d", time.gmtime(c["ts"]))
         post = (f"<a href=\"{esc(c['url'])}\" target=_blank rel=\"nofollow noopener\">{t['post']} ↗</a>"
                 if c["url"] and str(c["url"]).startswith("https://") else "–")
-        crow.append(f"<tr><td class=mut>{d}</td><td><b>{esc(_sym(c['symbol'], c['token']))}</b></td>"
+        sym_c = esc(_sym(c["symbol"], c["token"]))
+        sym_c = (f"<a href=\"{C[lang]['prof']}{slugs[c['token']]}\">{sym_c}</a>" if c["token"] in slugs else sym_c)
+        crow.append(f"<tr><td class=mut>{d}</td><td><b>{sym_c}</b></td>"
                     f"<td class=n>{_usd(c['mcap0'], lang)}</td>"
                     + "".join(f"<td class='n {_cls(c[k])}'>{_pct(c[k], True)}</td>" for k in ("r1h", "r24h", "max24"))
                     + f"<td>{post}</td></tr>")
@@ -675,22 +682,106 @@ def profile(handle, lang):
     near = [r for r in rows[max(0, idx - 4):idx + 5] if r is not me][:8]
     sim = "".join(f"<a href=\"{t['prof']}{r['handle']}\">@{esc(r['handle'])} · {r['score']:.0f}</a>" for r in near)
     base = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
-    honest = honest_block(h, lang, me)
-    jsonld = ('<script type="application/ld+json">' + json.dumps({
-        "@context": "https://schema.org", "@type": "ProfilePage",
-        "mainEntity": {"@type": "Person", "name": me["name"] or h, "alternateName": "@" + h,
-                       "sameAs": [f"https://x.com/{h}"]},
-        "url": f"{base}{t['prof']}{h}"}).replace("</", "<\\/") + "</script>" + honest["jsonld"])   # 10.11. (pregled)
+    # 3.12. (SEO: crawled, not indexed): a summary written from this account's own numbers, the account against the
+    # median one, every call on a timeline, the follow-every-call simulator, the coins it called, a visible FAQ and the
+    # date the data last changed. All from the calls honest_block already read (no new query but the slug lookup).
+    from ui import bogatije as B
+    s, basev = honest["stats"], honest["base"]
+    newest = max([c["ts"] for c in clean] + [c["ts"] for c in calls], default=None)
+    upd_ts = min(int(time.time()), newest + PUBLIC_DELAY_S) if newest else None
+    agg = {}
+    for c in clean:
+        a = agg.setdefault(c["token"], {"sym": _sym(c["symbol"], c["token"]), "k": 0, "r": [], "ts": 0})
+        a["k"] += 1
+        a["ts"] = max(a["ts"], c["ts"])
+        if c["r24h"] is not None:
+            a["r"].append(c["r24h"])
+    called = sorted(((tok, a) for tok, a in agg.items() if tok in slugs), key=lambda x: (-x[1]["k"], -x[1]["ts"]))[:12]
+    bt = B.T[lang]
+    coin_items = [(f"{C[lang]['prof']}{slugs[tok]}",
+                   (bt["coin_chip"] if a["r"] else bt["coin_chip1"]).format(sym=esc(a["sym"]), k=a["k"],
+                                                                         med=_pct(B.median(a["r"]), True)))
+                  for tok, a in called]
+    summary_p = B.profile_summary(h, s, clean, basev, lang, P2[lang]["sess"])
+    pts = [{"ts": c["ts"], "r24h": c["r24h"], "r1h": c["r1h"], "sym": _sym(c["symbol"], c["token"])} for c in clean]
+    rich = (B.compare(h, s, basev, lang) + B.scatter("p", pts, lang)
+            + (B.simulator("p", clean, lang) if s["enough"] else ""))
+    qa = [(f["name"], esc(f["acceptedAnswer"]["text"])) for f in honest["faq"]]
+    qa += B.profile_qa(h, s, clean, [(a["sym"], a["k"]) for _tok, a in called], lang)
+    faq_html, faq_ld = B.faq(qa, B.T[lang]["faq_h"].format(h=esc(h))) if s["enough"] else ("", "")
+    page = {"@context": "https://schema.org", "@type": "ProfilePage",
+            "mainEntity": {"@type": "Person", "name": me["name"] or h, "alternateName": "@" + h,
+                           "sameAs": [f"https://x.com/{h}"]},
+            "url": f"{base}{t['prof']}{h}"}
+    if upd_ts:
+        page["dateModified"] = B.iso(upd_ts)
+    jsonld = ('<script type="application/ld+json">' + json.dumps(page).replace("</", "<\\/") + "</script>"
+              + faq_ld)   # 10.11. (pregled)
     lock = (f"<div class=lock><p>{P2[lang]['lock'].format(n=fresh)}</p><a class='btn sm' href={t['home']}#pristup>"
             f"{t['cta']}</a></div>")
     body = (f"<section class=ph1><div class=crumb><a href={t['lb']}>{t['back']}</a></div>"
             f"<h1>@{esc(h)}{(' <span class=mut style=font-weight:500>' + esc(me['name']) + '</span>') if me['name'] and not BAD.search(me['name']) else ''}</h1>"
-            f"<p class=mut>{honest['who']}</p><p class=lead>{honest['verdict']}</p></section>"
-            f"{honest['html']}{lock}<div class=cards>{cards}</div>"
+            f"<p class=mut>{honest['who']}</p><p class=lead>{honest['verdict']}</p>{B.updated(upd_ts, lang)}</section>"
+            + (f"<h2 class=s>{bt['sum_h']}</h2><p class=rq-sum>{summary_p}</p>" if summary_p else "")
+            + f"{honest['html']}{rich}{lock}<div class=cards>{cards}</div>"
             f"<h2 class=s>{t['inf_h']}</h2>{inf_html}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
-            f"{calls_html}" + (f"<h2 class=s>{t['similar']}</h2><div class=chips>{sim}</div>" if sim else ""))
+            f"{calls_html}" + B.chips(bt["coins_h"].format(h=esc(h)), coin_items, bt["coins_note"]) + faq_html
+            + (f"<h2 class=s>{t['similar']}</h2><div class=chips>{sim}</div>" if sim else "")
+            + B.next_links(lang) + B.assets())
     return _shell(lang, honest["title"], honest["desc"], f"/influencer/{h}", f"/hr/influencer/{h}", body, jsonld=jsonld,
                   noindex=not honest["enough"])
+
+
+SLUG_CHUNK = 400
+
+
+def known_handles():
+    """{lowercase handle: handle} of the public influencer profiles (the shared rows); {} when kol.db cannot say."""
+    try:
+        return {x["handle"].lower(): x["handle"] for x in influencers()}
+    except Exception as e:  # noqa: BLE001 - links are an extra
+        print(f"public: profili: {type(e).__name__}: {e}"[:200], flush=True)
+        return {}
+
+
+def coin_slugs(mints):
+    """{mint: slug} of the coins among `mints` that have a page worth linking: a ranked top 100 coin (public.db) or a
+    token page with enough data (tokenstranice.db). Two primary-key lookups in chunks; {} when either file is missing."""
+    mints = [m for m in mints if m]
+    out = {}
+    if not mints:
+        return out
+    try:
+        from ui import coins as K
+        con = K._ro(K.DB)
+        if con is not None:
+            try:
+                for i in range(0, len(mints), SLUG_CHUNK):
+                    part = mints[i:i + SLUG_CHUNK]
+                    out.update({m: s for m, s in con.execute(
+                        f"SELECT mint, slug FROM coins WHERE rank IS NOT NULL AND slug IS NOT NULL AND mint IN "
+                        f"({','.join('?' * len(part))})", part)})
+            finally:
+                con.close()
+    except Exception as e:  # noqa: BLE001 - links are an extra, the profile never breaks for them
+        print(f"public: slugovi coina: {type(e).__name__}: {e}"[:200], flush=True)
+    rest = [m for m in mints if m not in out]
+    if rest:
+        try:
+            from tokenstranice import store as TS
+            con = TS.ro()
+            if con is not None:
+                try:
+                    for i in range(0, len(rest), SLUG_CHUNK):
+                        part = rest[i:i + SLUG_CHUNK]
+                        out.update({m: s for m, s in con.execute(
+                            f"SELECT mint, slug FROM pages WHERE enough=1 AND slug IS NOT NULL AND mint IN "
+                            f"({','.join('?' * len(part))})", part)})
+                finally:
+                    con.close()
+        except Exception as e:  # noqa: BLE001
+            print(f"public: slugovi tokena: {type(e).__name__}: {e}"[:200], flush=True)
+    return {m: s for m, s in out.items() if s and re.fullmatch(r"[a-z0-9\-]{1,40}", s)}
 
 
 def honest_block(handle, lang, me=None, kind="x"):
@@ -699,11 +790,13 @@ def honest_block(handle, lang, me=None, kind="x"):
     from ui import kolstats as KS
     p = P2[lang]
     con = _con()
+    calls = []
     if con is None:
         s, basev = KS.stats([]), {"accounts": 0}
     else:
         try:
-            s = KS.stats(KS.clean_calls(con, handle))
+            calls = KS.clean_calls(con, handle)
+            s = KS.stats(calls)
             basev = KS.baseline(con)
         finally:
             con.close()
@@ -725,7 +818,7 @@ def honest_block(handle, lang, me=None, kind="x"):
     cards = "".join(f"<div class=card><b>{v}</b><span>{lab}</span></div>" for v, lab in zip(
         (s["n"], pct(s["up1h"]), pct(s["hit15"]), pct(s["med24"], True), pct(s["rug"])), p["hcards"]))
     parts = [f"<h2 class=s>{p['h_h']}</h2><p class=mut>{p['h_note']}</p>"
-             f"<div class='cards' style='grid-template-columns:repeat(5,1fr)'>{cards}</div>"]
+             f"<div class='cards c5'>{cards}</div>"]
     if not s["enough"]:
         parts.append(f"<div class=card><b style='font-size:20px'>{p['few']}</b><span>{p['few_note'].format(m=KS.MIN_CLEAN)}</span></div>")
     else:
@@ -767,7 +860,7 @@ def honest_block(handle, lang, me=None, kind="x"):
     else:
         desc = p["desc_few"].format(h=label, n=s["n"])
     return {"stats": s, "base": basev, "verdict": verdict, "who": who, "html": "".join(parts), "jsonld": jsonld,
-            "title": title, "desc": desc, "enough": s["enough"]}
+            "title": title, "desc": desc, "enough": s["enough"], "calls": calls, "faq": faq}
 
 
 # One list of public sections, used by the nav, the mobile menu, the footer and the landing page "Explore" block.
@@ -1377,6 +1470,14 @@ def coin_list(lang):
     return _shell(lang, t["lb_title"], t["lb_desc"], "/solana-meme-coins", "/hr/solana-meme-coini", body, jsonld=jsonld)
 
 
+TP_CLS = {"en": {"lp": "Liquidity pools", "burn": "Burned", "exchange": "Exchanges", "team": "Team / dev",
+                  "insider": "Insiders", "whale": "Whales", "normal": "Other top 20"},
+          "hr": {"lp": "Bazeni likvidnosti", "burn": "Spaljeno", "exchange": "Burze", "team": "Tim / dev",
+                 "insider": "Insajderi", "whale": "Kitovi", "normal": "Ostali iz top 20"}}
+TP_COL = {"lp": "#94a3b8", "burn": "#64748b", "exchange": "#0891b2", "team": "#dc2626", "insider": "#ea580c",
+          "whale": "#7c3aed", "normal": "#16a34a"}
+
+
 def coin_page(slug, lang):
     from ui import coins as K
     if not re.fullmatch(r"[a-z0-9\-]{1,40}", slug or ""):
@@ -1386,6 +1487,9 @@ def coin_page(slug, lang):
         return None
     t, base_t = C[lang], L[lang]
     o = K.ours(r["mint"], PUBLIC_DELAY_S)
+    from ui import bogatije as B
+    snap = _tp(lambda T: T._read(mint=r["mint"])[0], None)   # 3.12.: read once, used by every section below
+    sd = (snap or {}).get("data") or {}
     name, sym = esc(r["name"] or r["symbol"]), esc(r["symbol"])
     same = name.lower().lstrip("$") == sym.lower().lstrip("$")
     a = json.loads(r["audit"] or "{}")
@@ -1408,15 +1512,21 @@ def coin_page(slug, lang):
     else:
         hp, hsrc = _hist_or_day(hist, "holders", K.day_series(r, 1, r["holders"]), t)
     up = len(pp) >= 2 and pp[-1][1] >= pp[0][1]
+    # 3.12. (SEO): the price / market cap history with range toggles and tooltips, from our daily closes
+    pxs = ([(c["day"], c["c"]) for c in o["candles"] if c["c"]] if len(o["candles"]) >= 2 else
+           [tuple(x) for x in (sd.get("hist") or {}).get("px") or []])
+    supply = r["mcap"] / r["price"] if r["mcap"] and r["price"] else None
+    ichart = B.chart("c", _sym(r["symbol"], r["mint"]),
+                     {"px": pxs, "mc": [(d, v * supply) for d, v in pxs] if supply else []}, lang)
     charts = ""
-    for title, pts, src, col, fmt in ((t["chart_p"], pp, psrc, "#16a34a" if up else "#dc2626", _price),
+    for title, pts, src, col, fmt in ((t["chart_p"], [] if ichart else pp, psrc, "#16a34a" if up else "#dc2626", _price),
                                       (t["chart_h"], hp, hsrc, "#4f46e5", lambda v: _int(round(v), lang))):
         svg = K.svg_line(pts, color=col, label=f"{sym} {title}")
         if svg:
             charts += (f"<div class=card style='padding:18px'><div style='display:flex;justify-content:space-between'>"
                        f"<b style='font-size:16px'>{title}</b><span class=mut style='font-size:13px'>{src}</span></div>"
                        f"{svg}<div class=rng><span>{fmt(pts[0][1])}</span><span>{fmt(pts[-1][1])}</span></div></div>")
-    charts = f"<div class=charts>{charts}</div>" if charts else ""
+    charts = ichart + (f"<div class=charts>{charts}</div>" if charts else "")
     ok_auth = a.get("mintAuthorityDisabled") and a.get("freezeAuthorityDisabled")
     sv = [t["yes_off"] if a.get("mintAuthorityDisabled") else t["no_on"],
           t["yes_off"] if a.get("freezeAuthorityDisabled") else t["no_on"],
@@ -1439,7 +1549,7 @@ def coin_page(slug, lang):
     ch = "".join(f"<th{' class=n' if j > 1 else ''}>{x}</th>" for j, x in enumerate(t["ccols"]))
     calls = (f"<div class=tw><table><thead><tr>{ch}</tr></thead><tbody>{''.join(crow)}</tbody></table></div>"
              if crow else f"<p class=mut>{t['no_calls']}</p>")
-    calls = _tp(lambda T: T.coin_calls(r["mint"], lang)) or calls   # 15.11.: clean calls, X + Telegram
+    calls = _tp(lambda T: T.coin_calls(r["mint"], lang, snap)) or calls   # 15.11.: clean calls, X + Telegram
     lock = ("<div class=lock style='display:block'><b style='font-size:18px'>" + t["lock_h"] + "</b><ul class=lk>"
             + "".join(f"<li>🔒 {x.format(n=o['fresh'])}</li>" for j, x in enumerate(t["lock"])
                       if j != (3 if o["fresh"] else 2))
@@ -1459,22 +1569,63 @@ def coin_page(slug, lang):
     safe_txt = t["safe_ok"] if ok_auth else t["safe_bad"]
     faq = [(q.format(sym=sym, name=name), ans.format(sym=sym, name=name, mint=mint, holders=hold, safe=safe_txt))
            for q, ans in t["faq"]]
-    faq_html = "".join(f"<details><summary>{q}</summary><p>{x}</p></details>" for q, x in faq)
+    # 3.12. (SEO): rug check at a glance, a summary from the coin's own numbers, the calls on a timeline, who called it,
+    # generated questions (rug, who called it, the last 30 days), the date of the data and links to the tools
+    try:
+        checks = B.rug_checks(dict(r, a=a), lang)
+    except Exception:  # noqa: BLE001 - the coin page never breaks for an extra
+        checks = []
+    hs = (sd.get("holders") or {}).get("shares") or {}
+    if hs:
+        segs = [(TP_CLS[lang][k], v, TP_COL[k]) for k, v in sorted(hs.items(), key=lambda kv: -kv[1]) if k in TP_CLS[lang]]
+        seg_t = B.T[lang]["hold_h"]
+    elif a.get("topHoldersPercentage") is not None and 0 < a["topHoldersPercentage"] <= 100:
+        v = a["topHoldersPercentage"]
+        segs = [(B.T[lang]["top_top"], v, "#f59e0b"), (B.T[lang]["top_rest"], 100 - v, "#16a34a")]
+        seg_t = B.T[lang]["top_h"]
+    else:
+        segs, seg_t = [], ""
+    rug = B.rug_card(checks, lang, segs, seg_t, checked_ts=r.get("updated"))
+    hold_series = ([(x["day"], x["n"]) for x in o["holders"]] if len(o["holders"]) >= 3 else
+                   (sd.get("holders") or {}).get("hist") or [])
+    cst = (sd.get("calls") or {}).get("stats") or {}
+    summary2 = B.coin_summary(sym, pxs, hold_series, cst, {"checks": checks}, lang)
+    clist = [c for c in (sd.get("calls") or {}).get("list") or [] if c.get("clean", 1) and c.get("who")
+             and not BAD.search(c["who"])]
+    scat = B.scatter("c", [{"ts": c["ts"], "r24h": c.get("r24h"), "r1h": c.get("r1h"),
+                            "sym": ("@" if c.get("kind") == "x" else "Telegram: ") + c["who"]} for c in clist], lang)
+    known = known_handles()
+    cnt = {}
+    for c in (clist if snap else [{"kind": "x", "who": x["handle"] or ""} for x in o["calls"]]):
+        hh = known.get((c.get("who") or "").lower()) if c.get("kind") == "x" else None
+        if hh:
+            cnt[hh] = cnt.get(hh, 0) + 1
+    callers = sorted(cnt.items(), key=lambda kv: -kv[1])[:12]
+    inf_chips = B.chips(B.T[lang]["inf_h"].format(sym=sym),
+                        [(f"{base_t['prof']}{hh}", B.T[lang]["inf_chip"].format(h=esc(hh), k=k)) for hh, k in callers])
+    names = list(dict.fromkeys(f"@{esc(c['who'])}" if c.get("kind") == "x" else f"Telegram {esc(c['who'])}"
+                               for c in clist))
+    for extra in (B.rug_qa(sym, checks if a else [], lang), B.who_qa(sym, cst, names, lang), B.move_qa(sym, pxs, lang)):
+        if extra:
+            faq.append(extra)
+    faq_html, faq_ld = B.faq(faq, t["faq_h"].format(sym=sym))
     base = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
-    jsonld = ('<script type="application/ld+json">' + json.dumps({
-        "@context": "https://schema.org", "@type": "FAQPage",
-        "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": x}}
-                       for q, x in faq]}) + "</script>")
+    title = t["p_title"].format(name=r["name"] or r["symbol"], sym=r["symbol"])
+    upd = r.get("updated")
+    jsonld = faq_ld + (B._ld({"@context": "https://schema.org", "@type": "WebPage", "name": title,
+                              "url": f"{base}{t['prof']}{slug}", "dateModified": B.iso(upd)}) if upd else "")
+    rug_link = ((f"/rug-check/{slug}" if lang == "en" else f"/hr/provjera/{slug}"), B.T[lang]["rug_coin"].format(sym=sym))
     body = (f"<section class=ph1><div class=crumb><a href={t['lb_path']}>{t['back']}</a></div>"
             f"<h1>{_icon(r['icon'], sym, r.get('mint'), 44)}{t['p_h1'].format(name=name, sym=sym)} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['p_sub']}</span></h1>"
-            f"{_bnb_switch(lang)}<p class=lead>{summary}</p></section><div class=cards>{cards}</div>{charts}{lock}"
-            f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>{calls}"
-            f"{_tp(lambda T: T.coin_extra(r, lang))}"
-            f"{addr}<h2 class=s>{t['faq_h'].format(sym=sym)}</h2><div class=faq style='margin:0'>{faq_html}</div>"
+            f"{_bnb_switch(lang)}<p class=lead>{summary}</p>{B.updated(upd, lang)}</section>"
+            + (f"<p class=rq-sum>{summary2}</p>" if summary2 else "")
+            + f"<div class=cards>{cards}</div>{charts}{rug}{lock}"
+            f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
+            f"{scat}{calls}{inf_chips}{_tp(lambda T: T.coin_extra(r, lang, snap))}{addr}{faq_html}"
             f"{_seo_extra(lambda S: S.more(r, lang, 'coin'))}"
-            + (f"<h2 class=s>{t['similar']}</h2><div class=chips>{sim}</div>" if sim else ""))
-    title = t["p_title"].format(name=r["name"] or r["symbol"], sym=r["symbol"])
+            + (f"<h2 class=s>{t['similar']}</h2><div class=chips>{sim}</div>" if sim else "")
+            + B.next_links(lang, rug_link) + B.assets())
     desc = t["p_desc"].format(name=r["name"] or r["symbol"], sym=r["symbol"], rank=r["rank"] or "–",
                               mcap=_usd(r["mcap"], lang).lstrip("$"), holders=hold)
     return _shell(lang, title, desc, f"/coin/{slug}", f"/hr/coin/{slug}", body, jsonld=jsonld)
