@@ -19,8 +19,7 @@ from ui import blog, blogcharts as BC, public, sitelog  # noqa: E402
 POSTS = {"fake-volume-check": ("volliq_calc", "volliq_chart", "volliq_drop"),
          "best-crypto-telegram-channels": ("tg_outcome", "tg_check", "tg_follow"),
          "memecoin-telegram-groups-explained": ("tg_mix", "tg_kind")}
-VIDEOS = {"fake-volume-check": "SmwBgm5t770", "best-crypto-telegram-channels": "CakdQBB5QnQ",
-          "memecoin-telegram-groups-explained": "wPa1PCW8EGs"}
+VIDEOS = {"fake-volume-check": "SmwBgm5t770", "best-crypto-telegram-channels": "CakdQBB5QnQ"}   # 3.12.: no good video for the third post
 H = 3600
 
 
@@ -116,10 +115,12 @@ class Charts(unittest.TestCase):
                 for n in names:
                     self.assertIn(f"id={ids[n]}{lang}", main, (en, lang, n))
                 self.assertIn("<svg", main)
-                self.assertIn(f"i.ytimg.com/vi/{VIDEOS[en]}/hqdefault.jpg", main)
-                self.assertIn(f"youtube-nocookie.com/embed/{VIDEOS[en]}?autoplay=1", main)
+                if en in VIDEOS:
+                    self.assertIn(f"i.ytimg.com/vi/{VIDEOS[en]}/hqdefault.jpg", main)
+                    self.assertIn(f"youtube-nocookie.com/embed/{VIDEOS[en]}?autoplay=1", main)
                 self.assertNotIn("<iframe", main)            # facade: no iframe before the click
-                self.assertIn("loading=lazy", main)
+                if en in VIDEOS:
+                    self.assertIn("loading=lazy", main)
 
     def test_pages_without_data(self):
         for en, names in POSTS.items():

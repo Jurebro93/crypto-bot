@@ -283,9 +283,7 @@ red ispred tebe košta.</p>
 <h2>Četvrta vrsta: pump grupe</h2>
 <p>Pump-and-dump grupe najave vrijeme, u toj minuti otkriju coin i traže od članova da kupe i drže. Organizatori su
 kupili prije otkrivanja i prodaju članovima. Američki CFTC upozorava upravo na to, a istraživanja Telegram pump grupa
-(u izvorima) opisuju isti scenarij. Video niže govori o istraživanju koje je većinu takvih shema povezalo s nekoliko
-stotina organizatora.</p>
-{video_facade("wPa1PCW8EGs", "Only 440 People Are Responsible for Trillions of USD in Artificial", "Crypto World Daily", "hr")}
+(u izvorima) opisuju isti scenarij.</p>
 
 <h2>Česte greške</h2>
 <ul>

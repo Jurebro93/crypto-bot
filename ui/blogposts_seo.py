@@ -292,9 +292,7 @@ of you costs.</p>
 <h2>The fourth kind: pump groups</h2>
 <p>Pump-and-dump groups announce a time, reveal a coin at that minute and ask members to buy and hold. The organisers
 bought before the reveal and sell into the members. The U.S. CFTC warns about exactly this, and research on Telegram
-pump groups (linked in the sources) describes the same script. The video below covers research that traced most of
-these schemes to a few hundred organisers.</p>
-{video_facade("wPa1PCW8EGs", "Only 440 People Are Responsible for Trillions of USD in Artificial", "Crypto World Daily")}
+pump groups (linked in the sources) describes the same script.</p>
 
 <h2>Common mistakes</h2>
 <ul>
