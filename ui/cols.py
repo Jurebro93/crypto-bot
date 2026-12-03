@@ -30,7 +30,7 @@ tr:hover td{background:color-mix(in srgb,var(--acc) 5%,var(--card))}
 .colpan li label{flex:1;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .colpan li button{padding:0 6px}.colpan ul{margin:0;padding:0}
 .colbar select{font:12px system-ui,sans-serif;padding:2px 4px}
-.colbar .cv{display:none}@media(max-width:900px){.colbar .cv{display:inline-block}}
+.colbar .cv{display:none}@media(max-width:699px){.colbar .cv{display:inline-block}}
 table.cards,table.cards tbody{display:block;width:100%}table.cards thead{display:none}
 table.cards tr{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;padding:8px 12px;border-bottom:1px solid var(--line)}
 table.cards td.stk,table.cards td.wrap,table.cards td[colspan]{grid-column:1/-1}table.cards td:empty{display:none}
@@ -90,7 +90,8 @@ const lab=th=>{const c=th.cloneNode(true);c.querySelectorAll('.tip').forEach(x=>
 const load=k=>{try{return JSON.parse(localStorage.getItem(P+k))||{}}catch(e){return {}}};
 const save=(k,s)=>{try{(s.order||s.hide&&s.hide.length)?localStorage.setItem(P+k,JSON.stringify(s)):localStorage.removeItem(P+k)}catch(e){}};
 const tables=[];let n=0;
-const cardsOn=()=>{if(innerWidth>=900)return false;const v=localStorage.getItem('cols:view');return v?v==='cards':innerWidth<700};
+// 2.12.: kartice zamijenjene sažetim prikazom C/D iz ui/html.TABLE_JS (< 700 px); gumb prebacuje sažeto ↔ puna tablica.
+const cardsOn=()=>false;const compact=()=>{let v=null;try{v=localStorage.getItem('cols:view')}catch(e){}return v!=='table'};
 function init(t){
  if(t._cols||t.classList.contains('nocols'))return;const hr=t.tHead&&t.tHead.rows[t.tHead.rows.length-1];
  if(!hr||hr.cells.length<3||t.tHead.rows.length>1||[...hr.cells].some(c=>c.colSpan>1))return;
@@ -101,13 +102,13 @@ function init(t){
  bar.innerHTML='<span class=hid></span><select class=srt title="Sortiraj" hidden></select><button type=button class=cv></button><button type=button title="Odaberi koje stupce vidiš i njihov redoslijed">⚙ Stupci</button>';
  w.parentNode.insertBefore(bar,w);t._cols.bar=bar;
  bar.querySelector('button:last-child').onclick=e=>{e.stopPropagation();panel(t)};
- bar.querySelector('.cv').onclick=()=>{localStorage.setItem('cols:view',cardsOn()?'table':'cards');tables.forEach(view)};
+ bar.querySelector('.cv').onclick=()=>{try{localStorage.setItem('cols:view',compact()?'table':'compact')}catch(e){}tables.forEach(view);dispatchEvent(new Event('mobview'))};
  const sel=bar.querySelector('.srt');sel.innerHTML='<option value="">Sortiraj…</option>'+labels.map((l,i)=>'<option value='+i+'>'+l.replace(/</g,'&lt;')+'</option>').join('');
  sel.onchange=()=>{const th=hr.querySelector('th[data-c="'+sel.value+'"]');if(th&&th.onclick)th.click();sel.value=''};
  view(t);
  apply(t,true)}
 function view(t){const on=cardsOn(),b=t._cols.bar;t.classList.toggle('cards',on);
- b.querySelector('.cv').textContent=on?'☰ Tablica':'▦ Kartice';b.querySelector('.srt').hidden=!(on&&t.classList.contains('s'))}
+ b.querySelector('.cv').textContent=compact()?'☰ Puna tablica':'▤ Sažeto';b.querySelector('.srt').hidden=true}
 function state(t){const C=t._cols,s=load(C.k),idx=Object.fromEntries(C.labels.map((l,i)=>[l,i]));
  let ord=(s.order||[]).filter(l=>l in idx);C.labels.forEach((l,i)=>{if(!ord.includes(l)){
   // new column: put it after its left neighbour in the default order

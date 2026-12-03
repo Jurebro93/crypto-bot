@@ -125,7 +125,7 @@ class Pages(Base):
         self.assertIn("Data, not financial advice", en)
         for html in (hr, en):
             self.assertIn("id=pristup", html)        # every "#pristup" link of the site lands on the sign-up
-            self.assertLess(html.index("id=dokaz"), html.index("id=proizvodi"))
+            self.assertNotIn("id=dokaz", html)          # no data: no strip (3.12.)
             self.assertLess(html.index("id=kako"), html.index("id=cijena"))
             for anchor in ("/hr/metodologija", "/metodologija") if html is hr else ("/methodology",):
                 self.assertIn(anchor, html)
@@ -177,12 +177,13 @@ class Pages(Base):
 
 
 class Proof(Base):
-    def test_no_data_says_still_measuring_never_a_number(self):
-        for lang, wait in (("hr", "Mjerenje je u tijeku"), ("en", "Still measuring")):
-            strip = landing.page_html({}, lang=lang).split("id=dokaz")[1].split("</section>")[0]
-            self.assertEqual(strip.count(wait), 3)
-            self.assertEqual(strip.count("<b class=w>—</b>"), 3)
-            self.assertIsNone(re.search(r"<b>\d", strip))
+    def test_no_data_no_card_never_a_dash(self):
+        # 3.12. (vlasnik: "nema smisla statistika s praznim brojem"): without data the strip is simply not there
+        for lang in ("hr", "en"):
+            html = landing.page_html({}, lang=lang)
+            self.assertNotIn("id=dokaz", html)
+            self.assertNotIn("<b class=w>—</b>", html)
+        self.assertEqual(N.proof_html("hr", {}), "")
 
     def test_numbers_from_the_data_with_sample_and_date(self):
         kol_fixture(os.environ["KOL_DB"])
@@ -216,19 +217,59 @@ class Proof(Base):
         c.close()
         b = N.kop_number(kp)
         self.assertEqual((b["good"], b["rated"], b["n"]), (3, 12, 300))
-        html = N.proof_html("hr", {"kol": k, "toc": a, "kop": b})
-        for s in ("25 %", "n = 120 poziva", "84 %", "provjere ruga", "n = 100 provjerenih", "3 od 12", "n = 300 kopiranja"):
+        lo = N.loss_number(NOW)
+        self.assertEqual(lo["n"], 120)
+        self.assertAlmostEqual(lo["share"], 12 / 120)                 # i % 10 == 1 at -95 %
+        best = N.best_call(NOW)                                       # only call 0 is in the 24-48 h window: +20 %
+        self.assertEqual((best["handle"], best["symbol"]), ("caller1", "S0"))
+        self.assertAlmostEqual(best["r"], 1.2 * 0.97 - 1)
+        self.assertIsNone(N.spread_number(NOW))                       # one influencer: nothing to compare
+        html = N.proof_html("hr", {"kol": k, "toc": a, "loss": lo, "best": best})
+        for s in ("25 %", "n = 120 poziva", "Ljestvica influencera", "10 %", "pao 90 % ili više",
+                  "provjera ruga točna je 84 %", "+16 %", "$S0 od @caller1", 'href="/hr/influencer/caller1"',
+                  'href="/hr/provjera"'):
             self.assertIn(s, html, s)
+        self.assertNotIn("kopirlj", html)
         self.assertIn(N.day_text(k["day"], "hr"), html)
-        en = N.proof_html("en", {"kol": k, "toc": a, "kop": b})
-        self.assertIn("25%", en)
-        self.assertIn("3 of 12", en)
+        en = N.proof_html("en", {"kol": k, "toc": a, "loss": lo, "best": best})
+        for s in ("25%", "down 90% or more", "@caller1", 'href="/rug-check"'):
+            self.assertIn(s, en, s)
+
+    def test_spread_is_out_of_sample(self):
+        # 20 influencers: in the picking window h0-h2 win 4 of 5, the rest 1 of 5; in the measuring window the same
+        # three are again better. Their share vs everyone's is shown; if they are not better, nothing is.
+        path = os.environ["KOL_DB"]
+        kol_fixture(path, n=0)
+        con = sqlite3.connect(path)
+        end = NOW - 86400
+        rows, tid = [], 0
+        for h in range(20):
+            good = h < 3
+            for j in range(5):
+                tid += 1
+                rows.append((f"p{tid}", f"T{tid}", f"h{h}", end - 40 * 86400 - j * 60, "u", "S", "call", 1e6, 0,
+                             0.3 if (j < 4 if good else j < 1) else -0.2, 0.3, 1, 1, 1, 1, None, 0, "x"))
+            for j in range(20):
+                tid += 1
+                rows.append((f"m{tid}", f"T{tid}", f"h{h}", end - 10 * 86400 - j * 60, "u", "S", "call", 1e6, 0,
+                             0.3 if (j < 12 if good else j < 4) else -0.2, 0.3, 1, 1, 1, 1, None, 0, "x"))
+        con.executemany("INSERT INTO calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+        con.commit()
+        con.close()
+        sp = N.spread_number(NOW)
+        self.assertEqual((sp["k"], sp["n_top"], sp["n"]), (3, 60, 400))
+        self.assertAlmostEqual(sp["top"], 36 / 60)
+        self.assertAlmostEqual(sp["all"], (36 + 17 * 4) / 400)
+        html = N.proof_html("hr", {"spread": sp})
+        self.assertIn("60 %", html)
+        self.assertIn("Prosjek svih: 26 %", html)
 
     def test_too_small_samples_are_withheld(self):
         kol_fixture(os.environ["KOL_DB"], n=20)
         self.assertIsNone(N.kol_number(NOW))
         self.assertIsNone(N.toc_number(os.path.join(self.tmp, "nema.db")))
         self.assertIsNone(N.kop_number(os.path.join(self.tmp, "nema.db")))
+        self.assertIsNone(N.loss_number(NOW))
 
     def test_counted_in_the_background_with_the_other_numbers(self):
         with mock.patch.object(N, "proof", return_value={"kol": None}) as p:

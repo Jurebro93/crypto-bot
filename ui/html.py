@@ -845,6 +845,36 @@ html,body{overflow-x:clip}main{overflow-wrap:break-word;min-width:0}
 :where(td,th) :where(.b,.mi-cl,.pill,.badge,.chip){max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
 .clamp{display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
 .clamp.open{display:block;-webkit-line-clamp:unset;line-clamp:none;overflow:visible}
+/* 2.12. (vlasnik, odabrao koncepte C i D za uski ekran): < 700 px tablica s 4–7 vidljivih stupaca je "C" (ime + dva
+   glavna stupca u retku, dodir otvara ostale), s 8 i više "D" (dva retka: ime i glavni broj, ispod sitno ostalo).
+   Glavni stupci = prva tri vidljiva (redoslijed se mijenja u "⚙ Stupci"). "☰ Puna tablica" vraća povlačenje. */
+.tw:has(table.mc,table.md),.tsc:has(table.mc,table.md){max-height:none;overflow:visible}
+table.mc,table.mc>tbody,table.mc>thead,table.md,table.md>tbody{display:block;width:100%;min-width:0}
+table.md>thead{display:none}
+table.mc tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,auto) 12px;column-gap:10px;align-items:center;padding:9px 10px;border-bottom:1px solid var(--line,#e8ebf2)}
+table.mc tr>*,table.md tr>*{display:block;padding:0!important;border:0!important;position:static!important;box-shadow:none!important;background:none!important;min-width:0!important;max-width:none!important;width:auto!important;white-space:normal;overflow-wrap:anywhere;text-align:left}
+table.mc tr>.m0{grid-row:1;grid-column:1;font-weight:600}
+table.mc tr>.m1{grid-row:1;grid-column:2;text-align:right;max-width:30vw!important}
+table.mc tr>.m2{grid-row:1;grid-column:3;text-align:right;max-width:30vw!important}
+table.mc tr>.mx,table.mc tr>.ch,table.md tr>.ch{display:none}
+table.mc>thead tr>*{font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--mut,#6b7280)}
+table.mc>thead{background:var(--soft,#f6f7fb)}
+table.mc>tbody tr{cursor:pointer}
+table.mc>tbody tr::after{content:'▾';grid-row:1;grid-column:4;color:var(--mut,#6b7280);font-size:11px}
+table.mc>tbody tr.mo::after{content:'▴'}
+table.mc>tbody tr.mo{background:var(--soft,#f6f7fb)}
+table.mc>tbody tr.mo>.mx{display:flex;justify-content:space-between;align-items:baseline;gap:12px;grid-column:1/-1;padding-top:7px!important;font-size:13px;text-align:right}
+table.mc>tbody tr.mo>.mx::before{content:attr(data-l);color:var(--mut,#6b7280);text-align:left;flex:none;max-width:46%}
+table.mc>tbody tr.mo.clk::before{content:'Dodirni ovdje za dokaze →';order:99;grid-column:1/-1;padding-top:7px;font-size:13px;color:var(--acc,#2563eb)}
+table.mc tr.mw,table.md tr.mw{display:block}
+table.md tr{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 10px;padding:9px 10px;border-bottom:1px solid var(--line,#e8ebf2)}
+table.md tr>.m0{order:0;flex:1 1 0;font-weight:600;font-size:15px}
+table.md tr>.m1{order:0;flex:none;margin-left:auto;font-weight:700;font-size:15px;text-align:right;max-width:40vw!important}
+table.md tr::after{content:'';order:1;flex-basis:100%;height:0}
+table.md tr>.m2,table.md tr>.mx{order:2;font-size:12px;color:var(--mut,#6b7280)}
+table.md tr>.m2::before,table.md tr>.mx::before{content:attr(data-l) ': '}
+.msrt{display:none;margin:0 0 6px;font:13px system-ui,sans-serif;color:var(--mut,#6b7280)}.msrt.on{display:block}
+.msrt select{font:13px system-ui,sans-serif;padding:3px 6px;margin-left:6px}
 @media(max-width:700px){
 :where(.tw,.tsc) :where(table:not(.cards):not(.nostk)) :where(tr)>:first-child{max-width:44vw;min-width:72px;white-space:normal;overflow-wrap:anywhere}
 :where(.tw,.tsc) :where(table:not(.cards)) :where(td,th){font-size:13px}
@@ -861,8 +891,37 @@ const wrap=()=>document.querySelectorAll('main table').forEach(t=>{if(t._tsc)ret
 document.addEventListener('scroll',e=>{const b=e.target;if(b&&b.classList&&(b.classList.contains('tw')||b.classList.contains('tsc')))
  b.classList.toggle('sx',b.scrollLeft>2)},true);
 document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest('.clamp');if(c&&!e.target.closest('a'))c.classList.toggle('open')});
-let q=0;const go=()=>{if(!q){q=1;requestAnimationFrame(()=>{q=0;wrap()})}};
-document.readyState==='loading'?document.addEventListener('DOMContentLoaded',wrap):wrap();
+const want=()=>{let v=null;try{v=localStorage.getItem('cols:view')}catch(e){}return innerWidth<700&&v!=='table'};
+const lab=c=>{const x=c.cloneNode(true);x.querySelectorAll('.tip,.ctip').forEach(y=>y.remove());return x.textContent.trim()};
+const off=t=>{t.classList.remove('mc','md');t._m=0;if(t._ms)t._ms.classList.remove('on')};
+const mob=t=>{const H=t.tHead,hr=H&&H.rows[H.rows.length-1];
+ if(!hr||H.rows.length>1||t.classList.contains('nostk')||t.classList.contains('nomob')||t.classList.contains('cards')||!want()
+  ||[...hr.cells].some(c=>c.colSpan>1)){if(t._m)off(t);return}
+ if(!t._m&&getComputedStyle(t).display!=='table')return;
+ const hc=[...hr.cells],vis=hc.filter(c=>!c.classList.contains('ch'));if(vis.length<4){if(t._m)off(t);return}
+ const mode=vis.length>7?'md':'mc',sig=mode+hc.map(c=>(c.classList.contains('ch')?'-':'+')+lab(c)).join('|');
+ t.classList.add(mode);t.classList.remove(mode==='mc'?'md':'mc');t._m=1;if(t._sig!==sig){t._sig=sig;t._mv=(t._mv||0)+1}
+ const L=hc.map(lab),n=hc.length;
+ for(const r of t.rows){if(r._mv===t._mv)continue;r._mv=t._mv;const cs=[...r.cells];
+  if(cs.length!==n||cs.some(c=>c.colSpan>1)){r.classList.add('mw');continue}r.classList.remove('mw');let k=0;
+  cs.forEach((c,i)=>{if(!c.dataset.l)c.dataset.l=L[i];c.classList.remove('m0','m1','m2','mx');
+   if(c.classList.contains('ch'))return;c.classList.add(k<3?'m'+k:'mx');k++})}
+ if(mode==='md'&&t.classList.contains('s')){if(!t._ms){const d=document.createElement('label');d.className='msrt';
+   d.innerHTML='Sortiraj:<select></select>';const b=t.closest('.tw,.tsc')||t;b.parentNode.insertBefore(d,b);t._ms=d;
+   d.querySelector('select').onchange=e=>{const th=hr.cells[+e.target.value];if(th&&th.onclick)th.click()}}
+  const sl=t._ms.querySelector('select');if(sl._sig!==sig){sl._sig=sig;sl.innerHTML='<option value="">odaberi stupac</option>'+hc.map((c,i)=>
+   c.classList.contains('ch')?'':'<option value='+i+'>'+L[i].replace(/</g,'&lt;')+'</option>').join('')}t._ms.classList.add('on')}
+ else if(t._ms)t._ms.classList.remove('on')};
+const all=()=>{wrap();document.querySelectorAll('main table').forEach(mob)};
+document.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('table.mc>tbody>tr');if(!r||r.classList.contains('mw'))return;
+ if(e.target.closest('a,button,input,select,label,summary,.tip,.clamp'))return;
+ if(r.classList.contains('rt-r')){r.classList.toggle('mo');return}
+ if(!r.classList.contains('mo')){r.classList.add('mo');e.stopPropagation();e.preventDefault();return}
+ if(r.classList.contains('clk')&&!e.target.closest('.m0,.m1,.m2'))return;
+ r.classList.remove('mo');e.stopPropagation()},true);
+let rz=0;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(all,150)});addEventListener('mobview',all);
+let q=0;const go=()=>{if(!q){q=1;requestAnimationFrame(()=>{q=0;all()})}};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',all):all();
 new MutationObserver(go).observe(document.body,{childList:true,subtree:true})})();
 """
 
