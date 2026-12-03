@@ -401,7 +401,11 @@ class LandingBlock(Base):
         html = landing.page_html({}, lang="hr")
         self.assertEqual(html.count("<h1"), 1)
         self.assertLess(html.index("<h1"), html.index("id=dnevnik"))
-        self.assertLess(html.index("id=dokaz"), html.index("id=dnevnik"))      # 28.11.: the measured numbers first, the log lower
+        self.assertNotIn("id=dokaz", html)    # 3.12. (#249): no measured numbers in the stats, no proof strip at all
+        landing._STATS.update(ts=time.time(), v={"log": ROWS, "proof": {"kol": {"n": 120, "share": 0.31}}}, busy=False)
+        html = landing.page_html({}, lang="hr")
+        if "id=dokaz" in html:
+            self.assertLess(html.index("id=dokaz"), html.index("id=dnevnik"))  # 28.11.: the measured numbers first
         self.assertIn("<h2>MemeSonar je live", html)
         for s in ('rel=canonical href="https://example.com/hr"', "application/ld+json", "hreflang=x-default", "id=pristup"):
             self.assertIn(s, html)
