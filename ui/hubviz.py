@@ -3,6 +3,7 @@ their /hr twins): server-side SVG charts from our own stored data, a client-side
 token" box and a lightweight YouTube facade. Plain inline JS, no outside library, nothing loads before a tap.
 A chart or box with no data returns "" (the caller simply leaves it out): never a dash or a 0 placeholder."""
 import json
+import re
 import statistics
 
 from ui.html import esc
@@ -81,6 +82,20 @@ f.src='https://www.youtube-nocookie.com/embed/'+b.getAttribute('data-id')+'?auto
 f.allow='autoplay; encrypted-media; picture-in-picture';f.allowFullscreen=true;var d=document.createElement('div');d.className='yt';
 d.appendChild(f);b.replaceWith(d)})});
 })();</script>"""
+
+
+def ld(obj):
+    """A JSON-LD block; "<" is escaped so a name from the data can never close the script tag."""
+    return '<script type="application/ld+json">' + json.dumps(obj).replace("<", "\\u003c") + "</script>"
+
+
+def faq_ld(qa):
+    """FAQPage JSON-LD for [(question, answer html)], or "" without questions."""
+    if not qa:
+        return ""
+    return ld({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": re.sub(r"<[^>]+>", "", a)}}
+        for q, a in qa]})
 
 
 def median(xs):

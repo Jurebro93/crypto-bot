@@ -1449,15 +1449,6 @@ def faq_html(h, qa):
             + "".join(f"<details><summary>{esc(q)}</summary><p>{a}</p></details>" for q, a in qa) + "</div>")
 
 
-def faq_ld(qa):
-    if not qa:
-        return ""
-    return ('<script type="application/ld+json">' + json.dumps({
-        "@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
-            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": re.sub(r"<[^>]+>", "", a)}}
-            for q, a in qa]}).replace("</", "<\\/") + "</script>")
-
-
 def hub_links(lang, skip=""):
     """Chips between the three data hubs, the free influencer check and the prices (3.12., SEO)."""
     en = lang == "en"
@@ -1579,11 +1570,11 @@ def coin_list(lang):
             + _seo_extra(lambda S: S.list_links(lang))
             + core_links("coin", lang, skip={f"{t['prof']}{r['slug']}" for r in rows})
             + (f"<style>{V.CSS}{HUB_CSS}</style>{V.JS}" if rows else ""))
-    jsonld = ('<script type="application/ld+json">' + json.dumps({
+    jsonld = V.ld({
         "@context": "https://schema.org", "@type": "ItemList", "name": t["lb_h1"],
         "itemListElement": [{"@type": "ListItem", "position": r["rank"], "name": f"{r['name']} ({r['symbol']})",
                              "url": f"{os.environ.get('RENDER_EXTERNAL_URL', '').rstrip('/')}{t['prof']}{r['slug']}"}
-                            for r in rows[:100]]}) + "</script>") + faq_ld(faq)
+                            for r in rows[:100]]}) + V.faq_ld(faq)
     return _shell(lang, t["lb_title"], t["lb_desc"], "/solana-meme-coins", "/hr/solana-meme-coini", body, jsonld=jsonld)
 
 

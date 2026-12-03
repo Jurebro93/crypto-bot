@@ -711,7 +711,7 @@ def rug_hub(rows, lang):
     body.append(P.hub_links(lang, skip="rug"))
     body.append(f"<style>{V.CSS}{P.HUB_CSS}</style>{V.JS}")
     return P._shell(lang, t["hr_title"], t["hr_desc"], T["en"]["rug_hub"], T["hr"]["rug_hub"], "".join(body),
-                    jsonld=P.faq_ld(qa))
+                    jsonld=V.faq_ld(qa))
 
 
 # ---------- daily lists (gainers, trending, new) -------------------------------------------------------------------
