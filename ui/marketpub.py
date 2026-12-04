@@ -649,9 +649,11 @@ def _gl(slug, lang, text):
 def _more(key, lang):
     t = T[lang]
     chips = "".join(f"<a href={PAGES[k][lang != 'en']}>{esc(NAV[lang][k][0])}</a>" for k in NAV[lang] if k != key)
-    extra = ([("/solana-meme-coins", "Top 100 Solana meme coins"), ("/solana-meme-coins/gainers", "Top gainers today"),
+    extra = ([("/macro-situation", "Macro situation explained"),   # 4.12. (ui/makrosit)
+              ("/solana-meme-coins", "Top 100 Solana meme coins"), ("/solana-meme-coins/gainers", "Top gainers today"),
               ("/best-crypto-tools/trading-bots", "Trading bots compared")] if lang == "en" else
-             [("/hr/solana-meme-coini", "Top 100 Solana meme coina"), ("/hr/solana-meme-coini/rastuci", "Najveći rast danas"),
+             [("/hr/makro-situacija", "Makro situacija objašnjena"),
+              ("/hr/solana-meme-coini", "Top 100 Solana meme coina"), ("/hr/solana-meme-coini/rastuci", "Najveći rast danas"),
               ("/hr/najbolji-kripto-alati/trading-botovi", "Usporedba trading botova")])
     chips += "".join(f"<a href={h}>{esc(n)}</a>" for h, n in extra)
     return f"<h2 class=s>{t['more_h']}</h2><div class=chips>{chips}</div>"

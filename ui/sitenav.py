@@ -59,7 +59,7 @@ ITEMS = {
     ],
 }
 
-PLUGINS = ("ui.blog", "ui.coinseo", "ui.botguides", "ui.marketpub",
+PLUGINS = ("ui.blog", "ui.coinseo", "ui.botguides", "ui.marketpub", "ui.makrosit",   # 4.12.: Macro situation
            "makroinf.public")   # 15.11.: the macro influencers, next to the influencer ranking, only while published
 
 

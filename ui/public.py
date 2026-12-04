@@ -996,7 +996,7 @@ ROBOTS_ALLOW = (
 def robots():
     base = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
     return ("User-agent: *\n" + "".join(f"Allow: {p}\n" for p, _ex in ROBOTS_ALLOW)
-            + "".join(f"Allow: {p}\n" for p in _seo_robots()) + _makroinf_robots()
+            + "".join(f"Allow: {p}\n" for p in _seo_robots()) + _makroinf_robots() + _makrosit_robots()
             + "Disallow: /\n\n"
             f"Sitemap: {base}/sitemap.xml\n")
 
@@ -1039,6 +1039,19 @@ def sitemap():
         last = f"<lastmod>{mod}</lastmod>" if mod else ""
         for loc in (en, hr) if hr else (en,):
             out.append(f"<url><loc>{base}{loc}</loc>{last}<priority>{pr}</priority>{alt}</url>")
+    try:   # 4.12. (ui/makrosit): only while the owner's switch MAKRO_INDEX=1 is on
+        from ui import makrosit
+        listed = "".join(out)
+        for en, hr, pr in makrosit.urls():
+            if f"<loc>{base}{en}</loc>" in listed:
+                continue
+            alt = (f'<xhtml:link rel="alternate" hreflang="en" href="{base}{en}"/>'
+                   f'<xhtml:link rel="alternate" hreflang="hr" href="{base}{hr}"/>'
+                   f'<xhtml:link rel="alternate" hreflang="x-default" href="{base}{en}"/>')
+            for loc in (en, hr):
+                out.append(f"<url><loc>{base}{loc}</loc><priority>{pr}</priority>{alt}</url>")
+    except Exception as e:  # noqa: BLE001
+        print(f"makrosit: sitemap: {type(e).__name__}: {e}"[:200], flush=True)
     out.append("</urlset>")
     return "\n".join(out)
 
@@ -1061,6 +1074,35 @@ def _longtail_page(path):
     except Exception as e:  # noqa: BLE001
         print(f"longtailpub: {type(e).__name__}: {e}"[:200], flush=True)
         return None
+
+
+def _makrosit_page(path):
+    """4.12.: fn() of the Macro situation page (ui/makrosit), else None."""
+    try:
+        from ui import makrosit
+        return makrosit.public_route(path)
+    except Exception as e:  # noqa: BLE001
+        print(f"makrosit: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
+
+
+def _makrosit_indexed(path):
+    """4.12.: the Macro situation page while the owner's switch MAKRO_INDEX=1 is on (ui/seoindex is not touched: the
+    switch adds the page next to its core here, in robots.txt and the sitemap, and in run_ui's X-Robots-Tag)."""
+    try:
+        from ui import makrosit
+        return makrosit.is_public(path) and makrosit.index_on()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _makrosit_robots():
+    """4.12. (ui/makrosit): its Allow lines, only while the owner's switch MAKRO_INDEX=1 is on."""
+    try:
+        from ui import makrosit
+        return makrosit.robots_lines()
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _bnb_switch(lang):
@@ -1096,7 +1138,7 @@ def policy(path, html):
     """The page as ui/seoindex decides: a page outside the core gets <meta name=robots content="noindex,follow">
     (once; a page that already says noindex by itself keeps it). Every public page built here passes through this."""
     from ui import seoindex
-    if seoindex.indexable(path) or _ROBOTS_META.search(html.split("</head>", 1)[0]):
+    if seoindex.indexable(path) or _ROBOTS_META.search(html.split("</head>", 1)[0]) or _makrosit_indexed(path):
         return html
     return html.replace("<meta charset=utf-8>", '<meta charset=utf-8>\n<meta name=robots content="noindex,follow">', 1) \
         if "<meta charset=utf-8>" in html else html.replace("<head>", '<head><meta name=robots content="noindex,follow">', 1)
@@ -1131,6 +1173,8 @@ def route(path, gate=False):
         fn, ctype = _bnb_page(path), "text/html"
     elif _longtail_page(path):   # 2.12. (ui/longtailpub, Long Tail hackathon): noindex, not in the sitemap
         fn, ctype = _longtail_page(path), "text/html"
+    elif _makrosit_page(path):   # 4.12. (ui/makrosit): noindex and out of the sitemap until MAKRO_INDEX=1
+        fn, ctype = _makrosit_page(path), "text/html"
     elif re.fullmatch(r"(/hr)?/coin/[^/]+", path):
         lang, slug = ("hr" if path.startswith("/hr") else "en"), path.rsplit("/", 1)[1]
         fn, ctype = (lambda: coin_page(slug, lang) or _tp(lambda T: T.page(slug, lang), None)), "text/html"

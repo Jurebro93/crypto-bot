@@ -157,6 +157,7 @@ PROCESSES = (
     ("learn", "run_learn.py", (), JOBS, "učenje, sjena, masovna sjena i AI oznake objava (raspored)"),
     ("exits", "run_exits.py", (), JOBS, "pravila izlaza po klasi: dnevno učenje i povrat (raspored)"),
     ("market", "run_market.py", (), JOBS, "stanje tržišta svaki sat (raspored)"),
+    ("makrosit", "run_makro.py", (), JOBS, "makro situacija za javnu stranicu svaki sat, besplatni izvori (raspored)"),
     ("usage", "run_usage.py", (), JOBS, "potrošnja plaćenih izvora svakih 15 min (raspored)"),
     ("corr", "run_corr.py", (), JOBS, "korelacije skupina i faktora, noću (raspored)"),
     ("report", "run_report.py", (), JOBS, "jutarnji izvještaj e-poštom"),
