@@ -630,6 +630,9 @@ def enter(con, user, tok, mq, now, sol, zone, cfg, regime=None, btc=None, link_i
          riskoff.lock_px(price, c["rt"]) if ro else rule.be_price(price, c["rt"], {"exit_slip": 0.0}), price,
          _ST.get("makro_tag"), wide_px, tight_ts, (plan or {}).get("varijanta"), mgate,
          riskoff.TAG if ro else (None if real else gate_info)))
+    if not real:   # 5.12.: the macro label of a DEMO entry (rule demo, explorer); a label only, read by nothing that trades
+        from makrosit import oznake
+        oznake.attach(con, "veliki_trades", [cur.lastrowid], now)
     con.commit()
     if plan:
         return why, None, cur.lastrowid

@@ -750,6 +750,19 @@ def near(con, src, ts, within=3 * H):
         return None
 
 
+def before(con, src, ts, within):
+    """(row ts, data) of the newest good row of src stored AT OR BEFORE ts and no older than `within` seconds, else
+    (None, None). The point-in-time reader (5.12., makrosit/oznake): unlike near(), never a row from after ts."""
+    r = con.execute("SELECT ts, data FROM snap WHERE src=? AND ok=1 AND ts <= ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
+                    (src, int(ts), int(ts - within))).fetchone()
+    if not r:
+        return None, None
+    try:
+        return r[0], json.loads(r[1])
+    except (ValueError, TypeError):
+        return None, None
+
+
 def field_series(con, src, path, since):
     """[(ts, value)] of one field (path: keys) over the good rows of src since `since`."""
     out = []

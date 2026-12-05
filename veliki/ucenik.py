@@ -240,6 +240,8 @@ def try_enter(con, out, held, tok, q, now, sol, z, b15, icfg, btc, pr=None, lset
              mcap, KEY, json.dumps(zj), live._regime(now), src[:200], (btc or {}).get("state"), float(sjena.MAX_H),
              k["dip"], rule.be_price(px, rt, {"exit_slip": 0.0}), px, k["makro"], TAG + prof, live.real_gate()))
         vid = cur.lastrowid
+        from makrosit import oznake   # 5.12.: the demo entry's macro label (never its real twin; a label only)
+        oznake.attach(con, "veliki_trades", [vid], now)
         ensure(con)
         con.execute("INSERT OR REPLACE INTO veliki_ucenik (id, ts, token, profil, pred, model_ts, facts, raw, izvan) "
                     "VALUES (?,?,?,?,?,?,?,?,?)", (vid, int(now), tok, prof, pred, m.ts,
