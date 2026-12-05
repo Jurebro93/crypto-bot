@@ -2,9 +2,14 @@
 should only be informed: follow this wallet because of this and this"; "On the Autopilot page, while real money is
 off, do as many demo trades as possible with wallet following").
 
-  card_html()        "Novčanici koje vrijedi pratiti" on /wallets (every user): at most CARD_N CONFIRMED groups of
-                     "kupuje prije pumpe", each with ONE sentence built from its numbers; the honest empty card when
-                     none is confirmed yet. No PnL, no copy test, no exclusions here (those are the admin's page).
+  card_html()        "Novčanici koje vrijedi pratiti" on /wallets and Pregled (every user). 5.12. (vlasnik: "nešto oku
+                     ugodnije, korisnije ... isfiltrirano i sa konkretnim podacima, vizualima, grafovima"): only
+                     CONFIRMED groups with real numbers on top, best first (rank_key), each row = short address + copy,
+                     2-4 figures (SOL made on the jumps, sales with a profit, the typical jump, the last buy, our
+                     following), a bar per jump and one plain verdict with 2-3 reasons; a fold (more_html) with his
+                     result as a chart, the typical timing, the jumps one by one (token move, SOL in / out, a
+                     buy-peak-sale line) and what our measurement of following him did. Groups without enough numbers
+                     sit in a closed "Ostali" fold; the honest empty card before the first. Never weights / thresholds.
   reason(g, b)       the sentence of one group (b: its bundle row, when the group is also one)
   demo_html(owner)   "Demo praćenje novčanika (bez pravog novca)" on /pravi-trade while the real-money pause is on:
                      the open and recently closed demo trades of the sources in novpodaci.DEMO_SOURCES, each with the
@@ -12,6 +17,7 @@ off, do as many demo trades as possible with wallet following").
 
 Neutral wording always: "kupuje prije pumpe", never a statement about who a wallet belongs to.
 """
+import statistics
 import time
 from urllib.parse import quote
 
@@ -25,24 +31,74 @@ CARD_FOOT = "Statistika iz javnih podataka s lanca, nije financijski savjet; pro
 DEMO_TITLE = "Demo praćenje novčanika (bez pravog novca)"
 
 CSS = """<style>
-.nk-card{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:6px 16px 12px;margin:14px 0 18px}
-.nk-card h2{font-size:18px;font-weight:700;margin:10px 0 4px;letter-spacing:-.01em}
-.nk-row{display:flex;flex-direction:column;gap:4px;padding:11px 0;border-bottom:1px solid var(--line)}
+.nk-card{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:6px 16px 12px;margin:14px 0 18px;
+ min-width:0;overflow-wrap:anywhere}
+.nk-card h2{font-size:18px;font-weight:700;margin:10px 0 2px;letter-spacing:-.01em}
+.nk-sub{font-size:13px;color:var(--mut);margin:0 0 4px;line-height:1.4}
+.nk-row{display:flex;flex-direction:column;gap:8px;padding:14px 0;border-bottom:1px solid var(--line);min-width:0}
 .nk-row:last-of-type{border-bottom:0}
-.nk-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+.nk-top{display:flex;align-items:center;gap:10px;min-width:0}
+.nk-i{flex:none;width:24px;height:24px;border-radius:50%;background:var(--soft);color:var(--mut);font-size:12.5px;
+ font-weight:700;display:flex;align-items:center;justify-content:center}
+.nk-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;min-width:0}
 .nk-a code{font-size:13.5px;background:var(--soft);border-radius:6px;padding:2px 6px;color:var(--fg)}
 .nk-a a{color:var(--acc);text-decoration:none;font-size:13px}
 .nk-a button.nk-cp{font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:6px;background:var(--card);
  color:var(--fg);padding:2px 8px;cursor:pointer}
 .nk-a button.nk-cp:hover{border-color:var(--acc);color:var(--acc)}
-.nk-s{font-size:14.5px;line-height:1.45;color:var(--fg)}
+.nk-mid{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap}
+.nk-chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.nk-chip{display:flex;flex-direction:column;background:var(--soft);border-radius:10px;padding:5px 10px;min-width:0;line-height:1.2}
+.nk-chip b{font-size:15px;font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums;white-space:nowrap}
+.nk-chip i{font-style:normal;font-size:11.5px;color:var(--mut)}
+.nk-chip.pos b{color:var(--good)}.nk-chip.neg b{color:var(--bad)}.nk-chip.old b{color:var(--mut)}
+.nk-bars{flex:none;display:block}
+.nk-bars .nk-base{stroke:var(--line);stroke-width:1}
+.nk-g{fill:var(--good)}.nk-r{fill:var(--bad)}.nk-h{fill:var(--mut);opacity:.45}
+.nk-s{font-size:14.5px;line-height:1.45;color:var(--fg);margin:0}
 .nk-foot{font-size:12.5px;color:var(--mut);margin:10px 0 0;line-height:1.4}
 .nk-empty{font-size:14.5px;color:var(--mut);margin:8px 0 6px;line-height:1.45}
 .nk-tag{font-size:12px;color:var(--mut)}
-.nk-more{margin:4px 0 0}.nk-more summary{cursor:pointer;font-size:13px;color:var(--acc)}
-.nk-more ul.nk-l{margin:6px 0 4px 18px;padding:0;font-size:13.5px;line-height:1.5}.nk-more li{margin:2px 0}
-.nk-more a{color:var(--acc);text-decoration:none}
+.nk-more{margin:0}.nk-more>summary{cursor:pointer;font-size:13.5px;color:var(--acc);list-style:none;display:inline-flex;
+ align-items:center;gap:6px;padding:4px 0}
+.nk-more>summary::-webkit-details-marker{display:none}
+.nk-more>summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+ transform:rotate(-45deg);transition:transform .15s}
+.nk-more[open]>summary::before{transform:rotate(45deg)}
+.nk-in{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:6px;max-width:860px;display:flex;flex-direction:column;gap:12px}
+.nk-chart{min-width:0}.nk-ct{font-size:13px;color:var(--mut);margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
+.nk-ct b{font-variant-numeric:tabular-nums;white-space:nowrap}.nk-ct b.pos{color:var(--good)}.nk-ct b.neg{color:var(--bad)}
+.nk-cum{display:block;width:100%;height:70px}
+.nk-cum .nk-area{opacity:.13}.nk-cum .nk-ln{fill:none;stroke-width:2}.nk-cum .nk-ln.nk-g{stroke:var(--good)}
+.nk-cum .nk-ln.nk-r{stroke:var(--bad)}.nk-cum .nk-zero{stroke:var(--mut);stroke-dasharray:3 3;stroke-width:1;opacity:.6}
+.nk-dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin:0}
+.nk-dl div{background:var(--soft);border-radius:8px;padding:6px 9px;min-width:0}
+.nk-dl dt{font-size:11.5px;color:var(--mut)}.nk-dl dd{margin:1px 0 0;font-size:13.5px;font-weight:600}
+.nk-leg{font-size:11.5px;color:var(--mut);margin:0;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.nk-leg .nk-tl-m{position:static;transform:none;display:inline-block;margin-left:6px}
+.nk-lj{display:inline-block;width:16px;height:6px;border-radius:3px;background:var(--acc);opacity:.35;margin-left:6px}
+.nk-js{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.nk-j{display:flex;flex-direction:column;gap:4px;padding-bottom:10px;border-bottom:1px dashed var(--line)}
+.nk-j:last-child{border-bottom:0;padding-bottom:0}
+.nk-jh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.nk-jn{font-weight:600;font-size:14px}.nk-jn a{color:var(--acc);text-decoration:none}
+.nk-tier{font-size:11px;font-weight:600;color:var(--acc);background:var(--soft);border-radius:6px;padding:1px 6px}
+.nk-res{font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}.nk-res small{font-weight:500;font-size:12px}
+.nk-res.nk-tag{font-weight:400;font-size:12px}.nk-res.pos{color:var(--good)}.nk-res.neg{color:var(--bad)}
+.nk-jf{font-size:12.5px;color:var(--mut);line-height:1.4}
+.nk-tl{position:relative;height:14px;margin:2px 6px}
+.nk-tl-base{position:absolute;left:0;right:0;top:6px;height:2px;background:var(--line);border-radius:1px}
+.nk-tl-j{position:absolute;top:4px;height:6px;border-radius:3px;background:var(--acc);opacity:.35}
+.nk-tl-m{position:absolute;top:2px;width:10px;height:10px;border-radius:50%;transform:translateX(-50%);
+ border:2px solid var(--card);box-sizing:border-box}
+.nk-tl-b{background:var(--acc)}.nk-tl-s{background:var(--good)}.nk-tl-s.neg{background:var(--bad)}
+.nk-tl-p{background:var(--warn,#d97706);border-radius:2px}
+.nk-fw{font-size:13px;margin:0;line-height:1.45}.nk-fl{font-size:12.5px;margin:-6px 0 0;display:flex;gap:4px 12px;flex-wrap:wrap}
+.nk-fl a,.nk-in a{color:var(--acc);text-decoration:none}
+.nk-fl .pos{color:var(--good)}.nk-fl .neg{color:var(--bad)}
+.nk-o{gap:3px;padding:10px 0}
 .nk-old{margin:8px 0 0;border-top:1px solid var(--line);padding-top:8px}.nk-old>summary{cursor:pointer;font-size:14px;color:var(--acc)}
+@media(max-width:480px){.nk-card{padding:4px 12px 10px}.nk-chip{padding:4px 8px}.nk-chip b{font-size:14px}}
 </style>"""
 # capture phase + stopPropagation: a copy button inside a table row never also opens / closes the row (rangtable.JS)
 COPY_JS = ("<script>if(!window.__nkcp){window.__nkcp=1;document.addEventListener('click',e=>{const b=e.target.closest"
@@ -105,8 +161,13 @@ def _bundle_by_owner(con):
     return out
 
 
-TIER_HR = {"pumpa15": "15 M $ i više", "pumpa2": "2–15 M $"}
-PUMPS_SHOWN = 8
+TIER_HR = {"pumpa15": "15 M $+", "pumpa2": "2–15 M $"}
+PUMPS_SHOWN = 6
+MIN_SOLD = 2            # a row on top needs at least this many jumps with both the SOL in and the SOL out
+NEAR_TOP_S = 3600       # a first sale within an hour of the peak reads "blizu vrha"
+INACTIVE_S = 7 * 86400
+FETCH_ACTIVE = 40
+FETCH_N = 40
 
 
 def _skok_n(n):
@@ -114,106 +175,377 @@ def _skok_n(n):
     return "skok" if n % 10 == 1 and n % 100 != 11 else "skoka" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else "skokova"
 
 
-def _lead_txt(p):
+def _dur(s):
+    """Seconds in a human unit, never raw minutes over 90: "oko 40 minuta", "oko 17 sati", "oko 3 dana"."""
+    from ui import novjasno as J
+    return J.when_lead(abs(float(s)) / 60) if s is not None else None
+
+
+def _jump(p):
+    """One stored jump enriched with what a follower can read: his result in SOL and %, the token's jump (MC at its
+    start -> at the peak), how long before the jump he bought and where his first sale fell against the peak."""
+    j = dict(p)
+    si, so = p.get("sol_in"), p.get("sol_out")
+    j["sold"] = bool(p.get("sold_into")) and so is not None and so > 0
+    j["res_sol"] = (so - si) if j["sold"] and si else None
+    j["res_pct"] = (so / si - 1) if j["sold"] and si else None
+    mc0, pk = p.get("mcap0"), p.get("peak_mc")
+    j["grow"] = (pk / mc0 - 1) if mc0 and pk and mc0 > 0 else p.get("peak_x")
     lead = p.get("lead_s")
     if lead is None and p.get("buy_ts") and p.get("t0"):
         lead = p["t0"] - p["buy_ts"]
-    if lead is None:
-        return "vrijeme kupnje nepoznato"
-    return f"kupio {rd.num(lead / 60)} min prije skoka" if lead >= 0 else f"kupio {rd.num(-lead / 60)} min nakon skoka"
+    j["lead"] = lead
+    fs, pt = p.get("first_sell_ts"), p.get("peak_ts")
+    j["vs_peak"] = (fs - pt) if fs and pt else None
+    return j
 
 
-def _pump_li(p):
-    """One jump of a wallet: the facts and the SOL amounts, for everyone (24.11., Jure: "Želim da običan korisnik vidi
-    zaradu u novčaniku")."""
-    sym = rd.h(p.get("symbol") or short(p.get("token")))
-    when = time.strftime("%d.%m. %H:%M", time.gmtime(int(p["t0"]))) if p.get("t0") else rd.DASH
-    tok = str(p.get("token") or "")
-    name = f'<a href="/token/{quote(tok)}" translate=no>{sym}</a>' if tok else sym
-    money = ""
-    if p.get("sol_in") is not None or p.get("sol_out") is not None:
-        money = f' · uloženo {rd.h(rd.sol(p.get("sol_in"), 2))}, izašlo {rd.h(rd.sol(p.get("sol_out"), 2))}'
-    return (f'<li>{name} · {rd.h(TIER_HR.get(p.get("tier"), "skok"))} · {rd.h(when)} · {rd.h(_lead_txt(p))} · '
-            f'prodao u rastu: {"da" if p.get("sold_into") else "ne"}{money}</li>')
-
-
-def _hist_short(h, n_members):
-    """The members' own scored history, with the SOL result (24.11.: for every user)."""
-    if not h or not h.get("n_scored"):
-        return "Povijest tih novčanika još se računa."
-    txt = (f"Povijest novčanika: izračunata za {rd.num(h['n_scored'])} od {rd.num(h.get('n_members') or n_members)}, "
-           f"u plusu {rd.pct(h.get('profitable_share'), sign=False, frac=True)} njih")
-    agree = {1: "; slaže se s rezultatom na skokovima.", 0: "; ne slaže se s rezultatom na skokovima."}.get(h.get("agrees"), ".")
-    sol = (f' (zaradili {rd.h(rd.sol(h.get("realized_sol"), 2, sign=True))})' if h.get("realized_sol") is not None else "")
-    return rd.h(txt) + sol + rd.h(agree)
-
-
-def more_html(g, pumps, h, now=None):
-    """24.11. (vlasnik: "Zašto se to ne može raširiti i dobiti konkretnije podatke?"): under the one sentence, a fold
-    with every jump the group bought before (token, level, when, how long before, sold into the rise) and the members'
-    history. Closed by default, so the card stays one line per wallet."""
-    n = len(pumps)
+def stats(g, pumps, hist=None, follow=None, now=None, bundle=None):
+    """The numbers of one group's row (never shown as a formula; card_html ranks by them)."""
+    now = now or time.time()
+    js = [_jump(p) for p in pumps]
+    sold = [j for j in js if j["res_sol"] is not None]
+    wins = sum(1 for j in sold if j["res_sol"] > 0)
+    grows = [j["grow"] for j in js if j["grow"] is not None]
+    leads = [j["lead"] for j in js if j["lead"] is not None and j["lead"] >= 0]
+    vsp = [j["vs_peak"] for j in sold if j["vs_peak"] is not None]
+    n15 = sum(1 for j in js if j.get("tier") == "pumpa15") if js else int(g.get("n_pumps15") or 0)
     last = g.get("last_seen")
-    head = (f'Više podataka · {rd.num(n)} {_skok_n(n)}' + (f' · zadnja aktivnost {rd.h(rd.ago(last, now))}' if last else ""))
-    inner = ("<ul class=nk-l>" + "".join(_pump_li(p) for p in pumps[:PUMPS_SHOWN]) + "</ul>"
-             + (f'<p class=nk-tag>Prikazano {PUMPS_SHOWN} od {rd.num(n)} skokova.</p>' if n > PUMPS_SHOWN else "")
-             if pumps else '<p class=nk-tag>Pojedinačni skokovi još nisu spremljeni za ovaj novčanik.</p>')
-    inner += f'<p class=nk-s>{_hist_short(h, len(g.get("members") or []) or 1)}</p>'
-    return f'<details class=nk-more><summary>{head}</summary>{inner}</details>'
+    return {"jumps": js, "n": len(js) or int(g.get("n_tokens") or 0), "n15": n15, "sold": len(sold), "wins": wins,
+            "profit": sum(j["res_sol"] for j in sold) if sold else None,
+            "sol_in": sum(j["sol_in"] for j in sold if j.get("sol_in")) if sold else None,
+            "grow": statistics.median(grows) if grows else None,
+            "lead": statistics.median(leads) if leads else None,
+            "vs_peak": statistics.median(vsp) if vsp else None,
+            "last": last, "active": bool(last and last >= now - INACTIVE_S),
+            "has_data": len(sold) >= MIN_SOLD, "hist": hist, "follow": follow, "bundle": bundle,
+            "k": int(g.get("n_members") or len(g.get("members") or []) or 1)}
 
 
-def _card_row(g, bun, pumps, hist, now):
+def rank_key(s):
+    """Active in the last 7 days first, then more jumps sold with a profit than without, the SOL made, jumps on tokens
+    of 15 M $ or more, the newest buy."""
+    return (not s["active"], -(s["wins"] - (s["sold"] - s["wins"])), -(s["profit"] or 0), -s["n15"], -(s["last"] or 0))
+
+
+def _peak_txt(v):
+    if v is None:
+        return None
+    if abs(v) <= NEAR_TOP_S:
+        return "blizu vrha"
+    return f"{_dur(v)} {'prije' if v < 0 else 'nakon'} vrha"
+
+
+def verdict(s):
+    """One plain line: the headline and 2-3 reasons from the row's own numbers."""
+    from ui import novjasno as J
+    sold, wins, prof = s["sold"], s["wins"], s["profit"] or 0
+    if sold and prof > 0 and wins * 10 >= sold * 6:
+        head = "Ulazi rano i izlazi u rast"
+    elif prof > 0:
+        head = "Ulazi rano, zarađuje na dijelu skokova"
+    else:
+        head = "Ulazi rano, ali izlazi slabo"
+    why = []
+    if sold:
+        why.append(f"izlaz s dobiti na {rd.num(wins)} od {rd.num(sold)} {_skok_n(sold)} "
+                   f"(ukupno {rd.sol(prof, 1, sign=True)})")
+    if s["lead"] is not None:
+        why.append(f"kupnja obično {_dur(s['lead'])} prije skoka")
+    pk = _peak_txt(s["vs_peak"])
+    if pk and len(why) < 3 and pk == "blizu vrha":
+        why.append("prva prodaja obično blizu vrha")
+    if s["n15"] and len(why) < 3:
+        why.append(f"{rd.num(s['n15'])} od {rd.num(s['n'])} {_skok_n(s['n'])} na tokenima od 15 M $ naviše")
+    return f"{head}: {J.join(why[:3])}." if why else f"{head}."
+
+
+def _chip(val, label, tone=""):
+    return f'<span class="nk-chip {tone}"><b>{rd.h(val)}</b><i>{rd.h(label)}</i></span>'
+
+
+def bars_svg(js):
+    """The row's small picture: one bar per jump, oldest left; up = sold with a profit (height = the %), down = a loss,
+    a dot = no sale while it rose. Fixed size, no script."""
+    js = sorted(js, key=lambda j: j.get("t0") or 0)[-14:]
+    if not js:
+        return ""
+    w, gap, mid, hmax = 7, 3, 17, 15
+    out = []
+    for i, j in enumerate(js):
+        x = i * (w + gap)
+        r = j["res_pct"]
+        if r is None:
+            out.append(f'<rect class=nk-h x="{x}" y="{mid - 1.5}" width="{w}" height="3" rx="1.5"/>')
+            continue
+        hgt = max(2.0, min(abs(r), 3.0) / 3.0 * hmax)
+        y = mid - hgt if r >= 0 else mid
+        out.append(f'<rect class="{"nk-g" if r >= 0 else "nk-r"}" x="{x}" y="{y:.1f}" width="{w}" height="{hgt:.1f}" '
+                   f'rx="1.5"/>')
+    width = len(js) * (w + gap) - gap
+    up = sum(1 for j in js if (j["res_pct"] or 0) > 0)
+    label = f"Rezultat po skoku: {up} od {len(js)} u plusu"
+    return (f'<svg class=nk-bars width="{width}" height="34" viewBox="0 0 {width} 34" role=img aria-label="{rd.h(label)}">'
+            f'<line class=nk-base x1="0" x2="{width}" y1="{mid}" y2="{mid}"/>{"".join(out)}</svg>')
+
+
+def cum_svg(js):
+    """The fold's chart: his summed SOL result jump by jump (oldest left), a dashed zero line."""
+    pts = [j["res_sol"] for j in sorted(js, key=lambda j: j.get("t0") or 0) if j["res_sol"] is not None]
+    if len(pts) < 2:
+        return ""
+    cum, acc = [0.0], 0.0
+    for v in pts:
+        acc += v
+        cum.append(acc)
+    lo, hi = min(cum), max(cum)
+    span = (hi - lo) or 1.0
+    W, H, pad = 300, 70, 6
+    xy = [(i / (len(cum) - 1) * W, pad + (hi - v) / span * (H - 2 * pad)) for i, v in enumerate(cum)]
+    line = " ".join(f"{x:.1f},{y:.1f}" for x, y in xy)
+    zy = pad + (hi - 0) / span * (H - 2 * pad)
+    area = f"0,{zy:.1f} {line} {W},{zy:.1f}"
+    tone = "nk-g" if acc >= 0 else "nk-r"
+    return (f'<svg class=nk-cum viewBox="0 0 {W} {H}" preserveAspectRatio=none role=img '
+            f'aria-label="{rd.h(f"Zbroj rezultata kroz {len(pts)} skokova: {rd.sol(acc, 2, sign=True)}")}">'
+            f'<polygon class="{tone} nk-area" points="{area}"/>'
+            f'<line class=nk-zero x1="0" x2="{W}" y1="{zy:.1f}" y2="{zy:.1f}" vector-effect=non-scaling-stroke/>'
+            f'<polyline class="nk-ln {tone}" points="{line}" vector-effect=non-scaling-stroke/></svg>')
+
+
+def timeline(j):
+    """Buy -> jump start -> peak -> first sale on one line, positioned in % (HTML, so nothing is stretched)."""
+    ts = {k: j.get(k) for k in ("buy_ts", "t0", "peak_ts", "first_sell_ts")}
+    have = [v for v in ts.values() if v]
+    if len(have) < 2:
+        return ""
+    lo, hi = min(have), max(have)
+    span = (hi - lo) or 1
+
+    def pos(v):
+        return f"{(v - lo) / span * 100:.1f}%"
+    out = '<div class=nk-tl aria-hidden=true><span class=nk-tl-base></span>'
+    if ts["t0"] and ts["peak_ts"] and ts["peak_ts"] > ts["t0"]:
+        out += f'<span class=nk-tl-j style="left:{pos(ts["t0"])};width:{(ts["peak_ts"] - ts["t0"]) / span * 100:.1f}%"></span>'
+    if ts["buy_ts"]:
+        out += f'<span class="nk-tl-m nk-tl-b" style="left:{pos(ts["buy_ts"])}"></span>'
+    if ts["peak_ts"]:
+        out += f'<span class="nk-tl-m nk-tl-p" style="left:{pos(ts["peak_ts"])}"></span>'
+    if ts["first_sell_ts"]:
+        tone = "nk-tl-s" + (" neg" if (j["res_sol"] or 0) < 0 else "")
+        out += f'<span class="nk-tl-m {tone}" style="left:{pos(ts["first_sell_ts"])}"></span>'
+    return out + '</div>'
+
+
+def _jump_li(j):
+    from ui import novjasno as J
+    tok = str(j.get("token") or "")
+    sym = rd.h(j.get("symbol") or short(tok))
+    name = f'<a href="/token/{quote(tok)}" translate=no>{sym}</a>' if tok else sym
+    tier = TIER_HR.get(j.get("tier"))
+    head = (f'<div class=nk-jh><span class=nk-jn>{name}'
+            + (f' <span class=nk-tier>{rd.h(tier)}</span>' if tier else "")
+            + (f' <span class=nk-tag>{rd.h(J.day(j["t0"]))}</span>' if j.get("t0") else "") + '</span>')
+    if j["res_pct"] is not None:
+        tone = rd.tone(j["res_pct"])
+        head += (f'<span class="nk-res {tone}">{rd.h(rd.pct(j["res_pct"], 0, sign=True, frac=True))} '
+                 f'<small>({rd.h(rd.sol(j["res_sol"], 2, sign=True))})</small></span>')
+    else:
+        head += '<span class="nk-res nk-tag">bez prodaje dok je rastao</span>'
+    head += '</div>'
+    facts = []
+    if j["lead"] is not None and j["lead"] >= 0:
+        facts.append(f"kupio {_dur(j['lead'])} prije skoka")
+    pk = _peak_txt(j["vs_peak"]) if j["sold"] else None
+    if pk:
+        facts.append(f"prva prodaja {pk}")
+    money = []
+    if j.get("sol_in"):
+        money.append(f"uložio {rd.sol(j['sol_in'], 2)}")
+    if j["sold"]:
+        money.append(f"izašlo {rd.sol(j['sol_out'], 2)}")
+    if j.get("mcap0") and j.get("peak_mc"):
+        money.append(f"token {rd.usd(j['mcap0'])} → {rd.usd(j['peak_mc'])}"
+                     + (f" ({rd.pct(j['grow'], 0, sign=True, frac=True)})" if j["grow"] is not None else ""))
+    elif j["grow"] is not None:
+        money.append(f"skok tokena {rd.pct(j['grow'], 0, sign=True, frac=True)}")
+    return (f'<li class=nk-j>{head}{timeline(j)}'
+            + (f'<div class=nk-jf>{rd.h(" · ".join(facts))}</div>' if facts else "")
+            + (f'<div class=nk-jf>{rd.h(" · ".join(money))}</div>' if money else "") + '</li>')
+
+
+def _pick(js):
+    """The most informative jumps: those with his SOL in and out first, newest first; shown newest first."""
+    best = sorted(js, key=lambda j: (j["res_sol"] is not None, j.get("t0") or 0), reverse=True)[:PUMPS_SHOWN]
+    return sorted(best, key=lambda j: -(j.get("t0") or 0))
+
+
+def _follow_txt(f):
+    from ui import novjasno as J
+    if not f or not (f.get("n") or f.get("open")):
+        return "Naše praćenje (bez pravog novca) još nije uhvatilo njegovu kupnju."
+    if not f.get("n"):
+        return (f"Naše praćenje (bez pravog novca): {J.cnt(f['open'], 'otvoren ulaz', 'otvorena ulaza', 'otvorenih ulaza')}, "
+                "rezultat još nije poznat.")
+    t = (f"Kad smo pratili njegove kupnje (bez pravog novca, nakon troška): "
+         f"{J.cnt(f['n'], 'zatvoren ulaz', 'zatvorena ulaza', 'zatvorenih ulaza')}, {rd.num(f['wins'])} u plusu, "
+         f"prosječno {rd.pct(f['mean'], 1, sign=True, frac=True)}")
+    if f.get("open"):
+        t += f"; još {rd.num(f['open'])} otvoreno"
+    return t + "."
+
+
+def more_html(g, s, now=None):
+    """The fold under a row (closed by default): his result jump by jump as a chart, the typical timing, every shown
+    jump with the token's move, his SOL in / out and a buy-peak-sale line, the wallets' whole history and what our
+    following of him did."""
+    from ui import novjasno as J
+    js = s["jumps"]
+    head = f'Pogledaj skokove i rezultat ({rd.num(s["n"])})'
+    parts = []
+    cum = cum_svg(js)
+    if cum:
+        parts.append(f'<div class=nk-chart><div class=nk-ct>Zbroj njegovih rezultata, skok po skok '
+                     f'<b class="{rd.tone(s["profit"])}">{rd.h(rd.sol(s["profit"], 2, sign=True))}</b></div>{cum}</div>')
+    facts = []
+    if s["lead"] is not None:
+        facts.append(("Kupuje obično", f"{_dur(s['lead'])} prije skoka"))
+    pk = _peak_txt(s["vs_peak"])
+    if pk:
+        facts.append(("Prva prodaja obično", pk))
+    if s["sol_in"]:
+        facts.append(("Uložio u prodane skokove", rd.sol(s["sol_in"], 2)))
+    if s["n"]:
+        facts.append(("Skokovi od 15 M $ naviše", f"{rd.num(s['n15'])} od {rd.num(s['n'])}"))
+    h = s.get("hist")
+    if h and h.get("n_scored") and h.get("realized_sol") is not None:
+        facts.append(("Cijela povijest trgovanja", f"{rd.sol(h['realized_sol'], 1, sign=True)}, u plusu "
+                      f"{rd.pct(h.get('profitable_share'), sign=False, frac=True)} novčanika"))
+    if s["k"] > 1:
+        facts.append(("Novčanika u skupini", rd.num(s["k"])))
+    b = s.get("bundle")
+    if b and (b.get("n_pumps") or 0) >= 2 and (b.get("n_members") or 0) >= 2:
+        facts.append(("Kupuju zajedno prije rasta", f"{rd.num(b['n_pumps'])} {_skok_n(b['n_pumps'])}, "
+                      f"{rd.num(b['n_members'])} novčanika"))
+    if facts:
+        parts.append('<dl class=nk-dl>' + "".join(f'<div><dt>{rd.h(a)}</dt><dd>{rd.h(b)}</dd></div>' for a, b in facts)
+                     + '</dl>')
+    shown = _pick(js)
+    if shown:
+        parts.append('<p class=nk-leg><span class="nk-tl-m nk-tl-b"></span> kupnja <span class=nk-lj></span> skok '
+                     '<span class="nk-tl-m nk-tl-p"></span> vrh <span class="nk-tl-m nk-tl-s"></span> prva prodaja</p>'
+                     '<ul class=nk-js>' + "".join(_jump_li(j) for j in shown) + '</ul>'
+                     + (f'<p class=nk-tag>Prikazano {rd.num(len(shown))} od {rd.num(len(js))} skokova, najnoviji prvi.</p>'
+                        if len(js) > len(shown) else ""))
+    else:
+        parts.append('<p class=nk-tag>Pojedinačni skokovi još nisu spremljeni za ovaj novčanik.</p>')
+    f = s.get("follow")
+    ft = f'<p class=nk-fw>{rd.h(_follow_txt(f))}</p>'
+    if f and f.get("last"):
+        ft += '<p class=nk-fl>' + " ".join(
+            f'<a href="/token/{quote(str(tok or ""))}" translate=no>{rd.h(sym or short(tok))}</a> '
+            f'<span class="{rd.tone(net)}">{rd.h(rd.pct(net, 0, sign=True, frac=True))}</span>'
+            for sym, tok, net, _ts in f["last"]) + '</p>'
+    parts.append(ft)
+    last = s.get("last")
+    if last:
+        parts.append(f'<p class=nk-tag>Zadnja kupnja {rd.h(rd.ago(last, now))} ({rd.h(J.day(last))}).</p>')
+    return f'<details class=nk-more><summary>{head}</summary><div class=nk-in>{"".join(parts)}</div></details>'
+
+
+def _members_tag(g):
+    more = len(g.get("members") or []) - 1
+    return (f'<span class=nk-tag>+{more} povezan{"" if more == 1 else "ih" if more >= 5 else "a"}</span>'
+            if more > 0 else "")
+
+
+def _card_row(g, s, i, now):
     lead = (g["members"] or [g["owner"]])[0]
-    more = len(g["members"]) - 1
-    return ('<div class=nk-row><div class=nk-a>' + addr_html(lead)
-            + (f'<span class=nk-tag>+{more} povezan{"" if more == 1 else "ih" if more >= 5 else "a"}</span>'
-               if more > 0 else "")
-            + f'</div><div class=nk-s>{rd.h(reason(g, bun.get(g["owner"])))}</div>'
-            + more_html(g, pumps.get(g["owner"], []), hist.get(g["owner"]), now) + '</div>')
+    chips = []
+    if s["profit"] is not None:
+        chips.append(_chip(rd.sol(s["profit"], 1, sign=True), "zarada na skokovima", rd.tone(s["profit"])))
+    if s["sold"]:
+        chips.append(_chip(f"{rd.num(s['wins'])} od {rd.num(s['sold'])}", "prodaja s dobiti"))
+    if s["grow"] is not None:
+        chips.append(_chip(rd.pct(s["grow"], 0, sign=True, frac=True), "tipičan skok tokena"))
+    f = s.get("follow")
+    if f and (f.get("n") or 0) >= 3 and f.get("mean") is not None:
+        chips.append(_chip(rd.pct(f["mean"], 0, sign=True, frac=True), "naše praćenje", rd.tone(f["mean"])))
+    if s["last"]:
+        chips.append(_chip(rd.ago(s["last"], now), "zadnja kupnja", "" if s["active"] else "old"))
+    return (f'<article class=nk-row data-owner="{rd.h(g["owner"])}"><div class=nk-top><span class=nk-i>{i}</span>'
+            f'<div class=nk-a>{addr_html(lead)}{_members_tag(g)}</div></div>'
+            f'<div class=nk-mid><div class=nk-chips>{"".join(chips)}</div>{bars_svg(s["jumps"])}</div>'
+            f'<p class=nk-s>{rd.h(verdict(s))}</p>{more_html(g, s, now)}</article>')
 
 
-INACTIVE_S = 7 * 86400
-FETCH_ACTIVE = 40
+def _other_row(g, s, now):
+    """A confirmed group without enough numbers for the top: one short line, no fold."""
+    bits = [f"{rd.num(s['n'])} {_skok_n(s['n'])}"]
+    if s["sold"]:
+        bits.append(f"{rd.num(s['sold'])} s poznatim izlazom")
+    if s["last"]:
+        bits.append(f"zadnja kupnja {rd.ago(s['last'], now)}")
+    lead = (g["members"] or [g["owner"]])[0]
+    return (f'<div class="nk-row nk-o" data-owner="{rd.h(g["owner"])}"><div class=nk-a>{addr_html(lead)}'
+            f'{_members_tag(g)}</div><div class=nk-tag>{rd.h(" · ".join(bits))}; brojke se još skupljaju.</div></div>')
 
 
 def card_html(con=None, n=CARD_N, active_s=None, activity=None, now=None):
-    """The card (HTML). Only confirmed groups; the honest empty card before the first one. 24.11. (vlasnik): sorted by
-    the last activity (the fresh ones first), every row with a fold of concrete data (more_html).
-    1.12. (vlasnik, Pregled: "piše zadnja aktivnost prije 7 dana; kako je to relevantno"): with active_s the card
-    lists only groups active in the last active_s seconds (up to n, newest first) and folds the others behind
-    "Prikaži neaktivne"; activity = {owner: ts} of buys seen since (the Pregled's fresh block) moves last_seen forward."""
+    """The card (HTML). 5.12. (vlasnik: "nešto oku ugodnije, korisnije ... isfiltrirano i sa konkretnim podacima,
+    vizualima, grafovima, da se može otvoriti, proširiti"): only confirmed groups with real numbers on top (at least
+    MIN_SOLD jumps with his SOL in and out), best first (rank_key), each row with 2-4 figures, a bar per jump, one
+    plain verdict and a fold (more_html); the rest in a closed "Ostali" fold; the honest empty card before the first.
+    active_s (Pregled, 1.12.): only groups active in the last active_s seconds on top, the others behind "Prikaži
+    neaktivne"; activity = {owner: ts} of buys seen since moves last_seen forward."""
     own = con is None
     con = con if con is not None else P.ins_con()
-    lim = max(n, FETCH_ACTIVE) if active_s else n
     try:
-        gs = P.confirmed_groups(con, lim) if con is not None else []
+        gs = P.confirmed_groups(con, max(n, FETCH_N)) if con is not None else []
+        owners = [g["owner"] for g in gs]
+        pumps = P.pumps_of(con, owners) if gs else {}
+        hist = P.hist_of(con, owners) if gs else {}
         bun = _bundle_by_owner(con) if gs else {}
-        pumps = P.pumps_of(con, [g["owner"] for g in gs]) if gs else {}
-        hist = P.hist_of(con, [g["owner"] for g in gs]) if gs else {}
     finally:
         if own and con is not None:
             con.close()
+    follow = P.follow_of(owners, now=now) if gs else {}
+    now = now or time.time()
     for g in gs:
         a = (activity or {}).get(g["owner"])
         if a and a > (g.get("last_seen") or 0):
             g["last_seen"] = a
-    gs = sorted(gs, key=lambda g: -(g.get("last_seen") or 0))
-    now = now or time.time()
+    st = {g["owner"]: stats(g, pumps.get(g["owner"], []), hist.get(g["owner"]), follow.get(g["owner"]), now,
+                            bun.get(g["owner"])) for g in gs}
+    if active_s:
+        for s in st.values():
+            s["active"] = bool(s["last"] and s["last"] >= now - active_s)
+    good = sorted((g for g in gs if st[g["owner"]]["has_data"]), key=lambda g: rank_key(st[g["owner"]]))
+    rest = sorted((g for g in gs if not st[g["owner"]]["has_data"]), key=lambda g: -(st[g["owner"]]["last"] or 0))
     old = []
     if active_s:
-        act = [g for g in gs if (g.get("last_seen") or 0) >= now - active_s]
-        old = [g for g in gs if g not in act]
-        gs = act[:n]
-    rows = [_card_row(g, bun, pumps, hist, now) for g in gs]
+        old = [g for g in good if not st[g["owner"]]["active"]]
+        good = [g for g in good if st[g["owner"]]["active"]]
+    top = good[:n]
+    rest = good[n:] + rest
+    rows = [_card_row(g, st[g["owner"]], i, now) for i, g in enumerate(top, 1)]
     if rows:
-        body = "".join(rows)
+        body = ('<p class=nk-sub>Samo novčanici potvrđeni na novijim podacima, s brojkama. Najbolji prvi: tko češće '
+                'izlazi s dobiti, više zarađuje i nedavno kupuje.</p>' + "".join(rows))
     elif old:
         body = '<p class=nk-empty>Nijedan potvrđeni novčanik nije kupovao u zadnjih 7 dana.</p>'
+    elif rest:
+        body = '<p class=nk-empty>Potvrđeni novčanici još nemaju dovoljno brojki za usporedbu; popis je ispod.</p>'
     else:
         body = f'<p class=nk-empty>{rd.h(CARD_EMPTY)}</p>'
     if old:
         body += (f'<details class=nk-old><summary>Prikaži neaktivne ({rd.num(len(old))})</summary>'
-                 + "".join(_card_row(g, bun, pumps, hist, now) for g in old) + '</details>')
+                 + "".join(_card_row(g, st[g["owner"]], i, now) for i, g in enumerate(old, 1)) + '</details>')
+    if rest:
+        body += (f'<details class=nk-old><summary>Ostali potvrđeni ({rd.num(len(rest))})</summary>'
+                 + "".join(_card_row(g, st[g["owner"]], i, now) if st[g["owner"]]["has_data"]
+                           else _other_row(g, st[g["owner"]], now) for i, g in enumerate(rest, len(top) + 1))
+                 + '</details>')
     return (f'{CSS}<section class=nk-card id=vrijedi-pratiti><h2>{rd.h(CARD_TITLE)}</h2>{body}'
             f'<p class=nk-foot>{rd.h(CARD_FOOT)}</p></section>{COPY_JS}')
 
