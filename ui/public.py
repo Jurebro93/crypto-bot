@@ -1279,6 +1279,15 @@ KEEP_S = 3600
 def _ttl(path):
     if path in KEEP_PATHS:
         return KEEP_S
+    if path.rstrip("/") in ("/macro-situation", "/hr/makro-situacija"):
+        # 5.12.: the macro page is rebuilt from stored rows (cheap; makrosit/tumac caches the reading until the
+        # database changes), so it is kept only a few minutes: a copy built before the first reading after a deploy
+        # used to stay empty for the whole CACHE_S
+        try:
+            from ui import makrosit
+            return makrosit.CACHE_S
+        except Exception:  # noqa: BLE001
+            return 180
     return TG_CACHE_S if re.match(r"(/hr)?/telegram(/|-channels$|-kanali$)", path) else CACHE_S
 
 

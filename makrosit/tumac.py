@@ -1,18 +1,22 @@
 """Plain-language interpretation of the macro situation (4.12.2026., vlasnik: "najbitnija je interpretacija, jer većina
-korisnika koji vide heat map ili funding rate ne zna što to znači").
+korisnika koji vide heat map ili funding rate ne zna što to znači"; 5.12. redizajn: "sve prikazano u grafovima,
+jednostavno i interpretirani podaci").
 
 snapshot()  reads the stored rows (makrosit/collect.py, market.db for Fear & Greed) into one plain dict M; only fresh
-            sources (newest good row no older than 2x its refresh) go in, a stale or missing one is listed apart
-cards(M)    one card per indicator: value, sparkline points, level, and three sentences (what it is / what it says now
-            / what it means for meme coins), EN and HR
+            sources (newest good row no older than 2x its refresh) go in, a stale or missing one is listed apart. The
+            one-off backfill row ("povijest") and the hourly rows are merged into daily series for the charts.
+cards(M)    one card per indicator: the current value, chart data (line / bars / columns / stacked bar / scale), a
+            one-line reading of the CURRENT value itself, and the explainer (what it is / what it says now / what it
+            means for you). A comparison with the indicator's own past ("higher than on most days this month") is
+            added only once enough history exists; until then the card says the history is still being collected.
 summary(M)  the overall state (calm / overheated leverage / fear and washed out / risk-off from traditional markets),
             2-3 reasons in everyday words and the "today in one paragraph" text
 
-Owner rule (CLAUDE.md 27.11.): users see the result and 2-3 reasons, never our weights, thresholds or formulas. Every
-sentence here compares a value with its OWN history ("higher than on most days in the last month") or states the
-direction in words; the cut-offs below (LV, ABS, MEME_*) stay in the code and never reach the page.
+Owner rule (CLAUDE.md 27.11.): users see the result and 2-3 reasons, never our weights, thresholds or formulas. The
+cut-offs below (LV, ABS_FUND, MEME_*) stay in the code and never reach the page.
 """
 import json
+import math
 import os
 import sqlite3
 import time
@@ -22,10 +26,11 @@ MIN_HIST = 10           # points of history before a value is ranked against it
 LV = (0.2, 0.8)         # rank <= low -> low, >= high -> high
 HL_BASE = 0.0000125     # Hyperliquid's resting hourly funding (interest part)
 MEME_HOT, MEME_WARM, MEME_NEG = 2.4 * HL_BASE, 1.08 * HL_BASE, -0.000001
-ABS_FUND = (0.00002, 0.00025)   # per 8 h: below low = low, above high = high (only without history)
+ABS_FUND = (0.00002, 0.00025)   # per 8 h: above high = elevated (the current value read on its own)
 EXCHANGES = ("binance", "bybit", "okx", "hyperliquid")
 EX_NAME = {"binance": "Binance", "bybit": "Bybit", "okx": "OKX", "hyperliquid": "Hyperliquid"}
 MEME_NAME = {"kBONK": "BONK", "kPEPE": "PEPE"}
+MAJORS = ("BTC", "ETH", "SOL")
 
 
 # ---------- reading -----------------------------------------------------------------------------------------------------
@@ -47,17 +52,38 @@ def _fng(market_path, now):
     return [(int(d), float(v), lb) for d, v, lb in rows if v is not None]
 
 
+def merge_daily(*series):
+    """Daily series merged by UTC day (a later argument wins on the same day), oldest first."""
+    out = {}
+    for s in series:
+        for t, v in s or []:
+            if v is not None:
+                out[int(t) // D * D] = v
+    return sorted(out.items())
+
+
+def _since(con, src):
+    r = con.execute("SELECT MIN(ts) FROM snap WHERE src=? AND ok=1", (src,)).fetchone()
+    return r[0] if r and r[0] else None
+
+
 def snapshot(now=None, path=None, market_path=None):
-    """M: the fresh stored data (see the module text); {} when there is no database yet."""
+    """M: the fresh stored data (see the module text); {"status": {}} when there is no database yet."""
     from makrosit import collect as C
     now = int(now or time.time())
     con = C.ro(path)
     M = {"now": now, "fng": _fng(market_path, now)}
     if con is None:
         M["status"] = {}
+        M["no_db"] = True
         return M
     try:
-        st = C.status(con, now)
+        try:
+            st = C.status(con, now)
+        except sqlite3.Error:   # an empty file (start.sh touches it before the first pass): no tables yet
+            M["status"] = {}
+            M["no_db"] = True
+            return M
         M["status"] = st
 
         def fresh(src):
@@ -65,41 +91,84 @@ def snapshot(now=None, path=None, market_path=None):
                 return None
             return C.latest(con, src)[1]
         bn, by, okx, hl = fresh("binance"), fresh("bybit"), fresh("okx"), fresh("hyperliquid")
+        bf = C.latest(con, "povijest")[1] or {}            # the one-off backfill: history, never "late"
         cgd = fresh("cg_deriv") or {}
-        fund = {c: {} for c in C.COINS}
+        fund = {c: {} for c in MAJORS}
         oi = {c: {} for c in C.COINS}
-        for c in C.COINS:
+        for c in MAJORS:
             if bn and (bn.get("funding") or {}).get(c) is not None:
                 fund[c]["binance"] = bn["funding"][c]
-                s = (bn.get("oi") or {}).get(c) or []
-                if s:
-                    oi[c]["binance"] = s[-1][1]
             elif (cgd.get("binance") or {}).get(c):
                 fund[c]["binance"] = cgd["binance"][c].get("funding")
-                oi[c]["binance"] = cgd["binance"][c].get("oi_usd")
-            if by and (by.get("funding") or {}).get(c) is not None:
-                fund[c]["bybit"] = by["funding"][c]
-                oi[c]["bybit"] = (by.get("oi_usd") or {}).get(c)
-            elif (cgd.get("bybit") or {}).get(c):
-                fund[c]["bybit"] = cgd["bybit"][c].get("funding")
-                oi[c]["bybit"] = cgd["bybit"][c].get("oi_usd")
-            if okx and (okx.get("funding") or {}).get(c) is not None:
-                fund[c]["okx"] = okx["funding"][c]
-                s = (okx.get("oi") or {}).get(c) or []
-                if s:
-                    oi[c]["okx"] = s[-1][1]
+            if c in C.COINS:
+                if bn and (bn.get("funding") or {}).get(c) is not None:
+                    s = (bn.get("oi") or {}).get(c) or []
+                    if s:
+                        oi[c]["binance"] = s[-1][1]
+                elif (cgd.get("binance") or {}).get(c):
+                    oi[c]["binance"] = cgd["binance"][c].get("oi_usd")
+                if by and (by.get("funding") or {}).get(c) is not None:
+                    fund[c]["bybit"] = by["funding"][c]
+                    oi[c]["bybit"] = (by.get("oi_usd") or {}).get(c)
+                elif (cgd.get("bybit") or {}).get(c):
+                    fund[c]["bybit"] = cgd["bybit"][c].get("funding")
+                    oi[c]["bybit"] = cgd["bybit"][c].get("oi_usd")
+                if okx and (okx.get("funding") or {}).get(c) is not None:
+                    fund[c]["okx"] = okx["funding"][c]
+                    s = (okx.get("oi") or {}).get(c) or []
+                    if s:
+                        oi[c]["okx"] = s[-1][1]
             if hl and (hl.get(c) or {}).get("funding_h") is not None:
                 fund[c]["hyperliquid"] = hl[c]["funding_h"] * 8          # hourly -> per 8 h, like the others
-                oi[c]["hyperliquid"] = hl[c].get("oi_usd")
+                if c in C.COINS:
+                    oi[c]["hyperliquid"] = hl[c].get("oi_usd")
         M["funding"] = {c: {k: v for k, v in d.items() if v is not None} for c, d in fund.items()}
         M["oi_now"] = {c: {k: v for k, v in d.items() if v is not None} for c, d in oi.items()}
-        fh = fresh("okx_fhist") or {}
-        M["funding_hist"] = {c: fh.get(c) or [] for c in C.COINS}
+        # daily funding history per 8 h: OKX settlements, Binance (backfill + hourly readings), Hyperliquid
+        fh = C.latest(con, "okx_fhist")[1] or {}
+        since30 = now - 32 * D
+        fd = {}
+        for c in C.COINS:
+            okx_d = C.daily_mean(p for p in fh.get(c) or [] if p[0] >= since30)
+            bn_d = merge_daily((bf.get("bn_fund") or {}).get(c),
+                               C.daily_mean(C.field_series(con, "binance", ("funding", c), since30)))
+            fd[c] = okx_d if len(okx_d) >= len(bn_d) else bn_d
+        M["funding_hist"] = {c: fh.get(c) or [] for c in C.COINS}   # the raw settlements (ranked against)
+        M["funding_daily"] = fd
+        # per coin: Hyperliquid (one venue for every coin, so they compare) with Binance for the majors
+        hl_rows = {}   # hourly Hyperliquid funding per coin, read in one pass over its rows (not once per coin)
+        for ts, data in con.execute("SELECT ts, data FROM snap WHERE src='hyperliquid' AND ok=1 AND ts >= ?",
+                                    (since30,)):
+            try:
+                d = json.loads(data)
+            except (ValueError, TypeError):
+                continue
+            for c, v in d.items():
+                if isinstance(v, dict) and isinstance(v.get("funding_h"), (int, float)):
+                    hl_rows.setdefault(c, []).append((ts, v["funding_h"]))
+        coins = {}
+        for c in MAJORS + C.MEMES:
+            v = (hl or {}).get(c) or {}
+            f = {}
+            if v.get("funding_h") is not None:
+                f["hyperliquid"] = v["funding_h"] * 8
+            if c in MAJORS:
+                f.update({k: x for k, x in fund[c].items() if k != "hyperliquid"})
+            if not f:
+                continue
+            hist = merge_daily([(t, x * 8) for t, x in (bf.get("hl_fund") or {}).get(c) or []],
+                               [(t, x * 8) for t, x in C.daily_mean(hl_rows.get(c) or [])])
+            coins[c] = {"f8": sum(f.values()) / len(f), "venues": f, "hist": hist[:-1] if hist else []}
+        M["coins"] = coins
         if okx:
             M["oi_hist"] = {c: (okx.get("oi") or {}).get(c) or [] for c in C.COINS}
             M["ls"] = okx.get("ls") or []
-        if bn and bn.get("ls"):
-            M["ls_binance"] = bn["ls"]
+        bn_oi = merge_daily((bf.get("bn_oi") or {}).get("BTC"), ((bn or {}).get("oi") or {}).get("BTC"))
+        if bn_oi:
+            M["oi_hist_binance"] = bn_oi
+        bls = merge_daily(bf.get("bn_ls"), (bn or {}).get("ls"))
+        if bn and bls:
+            M["ls_binance"] = bls
         if hl:
             M["btc"] = {"price": (hl.get("BTC") or {}).get("mark"), "chg24": (hl.get("BTC") or {}).get("chg24")}
             M["sol"] = {"price": (hl.get("SOL") or {}).get("mark"), "chg24": (hl.get("SOL") or {}).get("chg24")}
@@ -110,11 +179,15 @@ def snapshot(now=None, path=None, market_path=None):
             M["liq"] = C.liq_sums(con, now)
         cb = fresh("coinbase")
         if cb:
-            M["cbp"] = {"now": cb.get("premium"), "hist": cb.get("hist") or []}
+            readings = C.daily_mean(C.field_series(con, "coinbase", ("premium",), since30))
+            M["cbp"] = {"now": cb.get("premium"),
+                        "hist": merge_daily(bf.get("cbp"), cb.get("hist"), readings[:-1]),
+                        "since": _since(con, "coinbase")}
         g = fresh("cg_global")
         if g:
             M["dom"] = {"now": g.get("btc_dom"), "mcap": g.get("mcap"), "mcap_chg24": g.get("mcap_chg24"),
-                        "hist": C.field_series(con, "cg_global", ("btc_dom",), now - 30 * D)}
+                        "hist": C.field_series(con, "cg_global", ("btc_dom",), now - 30 * D),
+                        "since": _since(con, "cg_global")}
         de = fresh("deribit")
         if de:
             M["dvol"] = {"hist": de.get("dvol") or [], "putcall": de.get("putcall")}
@@ -123,7 +196,7 @@ def snapshot(now=None, path=None, market_path=None):
             M["stable"] = sb
         fr = fresh("fred")
         if fr:
-            M["fred"] = fr
+            M["fred"] = {k: v for k, v in fr.items() if not k.startswith("_")}
         M["updated"] = max((v["ok_ts"] for v in st.values() if v.get("ok_ts") and not v.get("stale")), default=None)
     finally:
         con.close()
@@ -256,226 +329,253 @@ def _f(tpl, **kw):
 
 
 # ---------- texts -------------------------------------------------------------------------------------------------------
-# key -> what / now[level] / means[level]; {p} = the comparison window in words
+# per card: title, what, cur (the current value read on its own), hist (the comparison with its own past, only with
+# enough history; {p} = the window in words), means (what it means for you), cap (chart captions)
 TX = {"en": {}, "hr": {}}
 TX["en"]["funding"] = dict(
-    title="Funding rate (BTC and SOL)",
-    what="A small fee that traders betting on a rise with borrowed money (longs) pay to those betting on a fall "
-         "(shorts) every few hours, or the other way round; it shows which side is more crowded.",
-    now={"high": "Higher {cmp}: many traders are paying to stay leveraged long. Crowded longs often "
-                 "end in a sharp drop that wipes them out.",
-         "normal": "Close to its usual level: leverage is not stretched in either direction.",
-         "low": "Lower {cmp}: few traders want to pay for leveraged bets on a rise; the mood is cautious.",
-         "neg": "Below zero: traders betting on a fall are paying those betting on a rise. When too many bet on a fall, "
-                "a sudden jump up (a short squeeze) can follow."},
-    means={"high": "Meme coins fall hardest when crowded leverage gets wiped out: do not chase pumps and keep positions "
-                   "small.",
-           "normal": "No warning from leverage today: meme coins move mostly on their own news and volume.",
-           "low": "Cool leverage means less forced selling ahead; a meme rally has room, but it needs real buyers.",
-           "neg": "A short squeeze can lift the whole market fast, meme coins included, but such jumps often fade "
-                  "just as fast."},
-    sol={"high": "On SOL it is higher than usual.", "normal": "On SOL it is at its usual level.",
-         "low": "On SOL it is lower than usual.", "neg": "On SOL it is below zero."},
+    title="Funding rate: Bitcoin and Solana",
+    what="Perpetual futures never expire, so every few hours one side pays the other a small fee that keeps the futures "
+         "price close to the real price. When it is positive, traders betting on a rise (longs) pay those betting on "
+         "a fall (shorts); when it is negative, shorts pay longs. It shows which side is more crowded.",
+    cur={"hot": "Positive and elevated: longs pay shorts. Many traders hold leveraged bets on a rise, and crowded longs "
+                "are more often pushed down and liquidated (a long squeeze).",
+         "pos": "Positive but small: longs pay shorts a modest fee. Leverage leans slightly towards a rise but is not "
+                "stretched.",
+         "neg": "Negative: shorts pay longs. More traders bet on a fall with leverage; if the price turns up, their "
+                "forced buying can potentially lift it fast (a short squeeze)."},
+    hist={"high": "That is higher than on most days {p}.", "normal": "That is close to its usual level {p}.",
+          "low": "That is lower than on most days {p}."},
+    sol={"pos": "On Solana longs pay.", "neg": "On Solana shorts pay.", "zero": "On Solana it is around zero."},
+    means={"hot": "Meme coins fall hardest when crowded leverage gets wiped out: do not chase pumps and keep positions "
+                  "small.",
+           "pos": "No warning from leverage today: meme coins move mostly on their own news and volume.",
+           "neg": "A short squeeze can lift the whole market fast, meme coins included, but such jumps often fade just "
+                  "as fast."},
     sub="average per 8 hours across exchanges",
+    cap="Bitcoin, daily average per 8 hours", cap_ex="Now, per exchange (per 8 h)",
 )
 TX["hr"]["funding"] = dict(
-    title="Funding rate (BTC i SOL)",
-    what="Mala naknada koju svakih nekoliko sati plaćaju oni koji se posuđenim novcem klade na rast (longovi) onima koji se "
-         "klade na pad (shortovi), ili obrnuto; pokazuje koja je strana prenapučena.",
-    now={"high": "Viši {cmp}: mnogi plaćaju da bi ostali u polugom kupljenim pozicijama. Prenapučeni "
-                 "longovi često završe naglim padom koji ih izbriše.",
-         "normal": "Blizu uobičajene razine: poluga nije napeta ni na jednu stranu.",
-         "low": "Niži {cmp}: malo tko želi plaćati za klađenje na rast posuđenim novcem; raspoloženje "
-                "je oprezno.",
-         "neg": "Ispod nule: oni koji se klade na pad plaćaju onima koji se klade na rast. Kad se previše ljudi kladi "
-                "na pad, može uslijediti nagli skok (short squeeze)."},
-    means={"high": "Meme coini najjače padaju kad se prenapučena poluga izbriše: ne jurite pumpe i držite manje "
-                   "pozicije.",
-           "normal": "Poluga danas ne upozorava ni na što: meme coini se kreću uglavnom po vlastitim vijestima i "
-                     "volumenu.",
-           "low": "Hladna poluga znači manje prisilnih prodaja pred nama; meme rast ima prostora, ali treba prave "
-                  "kupce.",
+    title="Funding rate: Bitcoin i Solana",
+    what="Trajni futuresi nikad ne istječu, pa svakih nekoliko sati jedna strana drugoj plaća malu naknadu koja drži "
+         "cijenu futuresa blizu prave cijene. Kad je pozitivan, oni koji se klade na rast (longovi) plaćaju onima koji "
+         "se klade na pad (shortovima); kad je negativan, shortovi plaćaju longovima. Pokazuje koja je strana "
+         "prenapučenija.",
+    cur={"hot": "Pozitivan i povišen: longovi plaćaju shortovima. Mnogo tradera drži oklade na rast s polugom, a "
+                "prenapučene longove cijena češće sruši i likvidira (long squeeze).",
+         "pos": "Pozitivan, ali malen: longovi plaćaju shortovima sitnu naknadu. Poluga je blago nagnuta prema rastu, "
+                "ali nije napeta.",
+         "neg": "Negativan: shortovi plaćaju longovima. Više tradera se polugom kladi na pad; ako cijena krene gore, "
+                "njihova prisilna kupnja potencijalno je može brzo podići (short squeeze)."},
+    hist={"high": "To je više nego većinu dana {p}.", "normal": "To je blizu uobičajene razine {p}.",
+          "low": "To je manje nego većinu dana {p}."},
+    sol={"pos": "Na Solani plaćaju longovi.", "neg": "Na Solani plaćaju shortovi.", "zero": "Na Solani je oko nule."},
+    means={"hot": "Meme coini najjače padaju kad se prenapučena poluga izbriše: ne jurite pumpe i držite manje pozicije.",
+           "pos": "Poluga danas ne upozorava ni na što: meme coini se kreću uglavnom po vlastitim vijestima i volumenu.",
            "neg": "Short squeeze može brzo podići cijelo tržište, i meme coine, ali takvi skokovi često jednako brzo "
                   "izblijede."},
-    sol={"high": "Na SOL-u je viši nego inače.", "normal": "Na SOL-u je na uobičajenoj razini.",
-         "low": "Na SOL-u je niži nego inače.", "neg": "Na SOL-u je ispod nule."},
     sub="prosjek po 8 sati na burzama",
+    cap="Bitcoin, dnevni prosjek po 8 sati", cap_ex="Sada, po burzi (po 8 sati)",
 )
-TX["en"]["memes"] = dict(
-    title="Meme coin leverage (heat table)",
-    what="The same funding rate on futures of popular meme coins (Hyperliquid), with how much money is bet on each "
-         "(open interest).",
-    now={"high": "{n} of {m} meme coins show crowded leveraged bets on a rise ({names}): traders are piling in with "
-                 "borrowed money.",
-         "neg": "{n} of {m} meme coins have funding below zero ({names}): more traders bet on a fall than on a rise.",
-         "normal": "Most meme coins sit at the normal resting rate: no sign of a leverage frenzy in memes."},
-    means={"high": "A meme coin with crowded longs can drop hard when they get liquidated; buying right after a "
-                   "leveraged pump is the riskiest moment.",
+TX["en"]["fcoins"] = dict(
+    title="Funding per coin: who pays whom",
+    what="The same fee on the futures of single coins: Bitcoin, Ether, Solana and popular meme coins. A bar to the right "
+         "means longs pay (the crowd bets on a rise); a bar to the left means shorts pay (the crowd bets on a fall).",
+    line="Longs pay on {a} of {n} coins, shorts on {b}.",
+    hot="Longs pay the most on {names}: the crowd there is leveraged long, so a sharp drop that liquidates them is "
+        "more likely than usual.",
+    neg="Shorts pay on {names}: many bet on a fall there, and good news can potentially set off a short squeeze up.",
+    calm="No coin shows a crowded bet in either direction right now.",
+    unusual="Higher than this coin's own recent days: {names}.",
+    means={"high": "A meme coin with crowded longs can drop hard when they get liquidated; buying right after a leveraged "
+                   "pump is the riskiest moment.",
            "neg": "Heavily shorted meme coins can squeeze up fast; good news hits harder than usual, but such moves "
                   "rarely last.",
            "normal": "Meme moves now come from real buyers more than from leverage, which is healthier."},
-    legend=(("hot", "Orange: traders betting on a rise pay much more than normal (crowded longs)."),
-            ("warm", "Light orange: a little above normal."),
-            ("calm", "Grey: the normal resting rate, nobody is overpaying."),
-            ("neg", "Blue: below zero, more traders bet on a fall.")),
-    cols=("Coin", "Funding / 8 h", "OI", "24 h"),
-    sub={"high": "with crowded longs", "neg": "with funding below zero", "normal": "at the normal rate"},
+    tags={"long": "longs pay", "short": "shorts pay"}, mark="higher than usual for this coin",
+    cap="Now, per 8 hours (Hyperliquid; Bitcoin, Ether and Solana averaged with other exchanges)",
 )
-TX["hr"]["memes"] = dict(
-    title="Poluga na meme coinima (toplinska tablica)",
-    what="Isti funding rate na futuresima popularnih meme coina (Hyperliquid), uz to koliko je novca uloženo u svaki "
-         "(open interest).",
-    now={"high": "{n} od {m} meme coina ima prenapučene oklade na rast posuđenim novcem ({names}): traderi ulaze s "
-                 "polugom.",
-         "neg": "{n} od {m} meme coina ima funding ispod nule ({names}): više tradera se kladi na pad nego na rast.",
-         "normal": "Većina meme coina je na normalnoj razini: nema ludila s polugom na memeovima."},
-    means={"high": "Meme coin s prenapučenim longovima može naglo pasti kad ih likvidiraju; kupnja odmah nakon pumpe "
-                   "na polugu je najrizičniji trenutak.",
+TX["hr"]["fcoins"] = dict(
+    title="Funding po coinu: tko kome plaća",
+    what="Ista naknada na futuresima pojedinih coina: Bitcoina, Ethera, Solane i popularnih meme coina. Stupac udesno "
+         "znači da plaćaju longovi (gomila se kladi na rast); stupac ulijevo da plaćaju shortovi (gomila se kladi na "
+         "pad).",
+    line="Longovi plaćaju na {a} od {n} coina, shortovi na {b}.",
+    hot="Longovi najviše plaćaju na {names}: tamo je gomila u longu s polugom, pa je nagli pad koji ih likvidira "
+        "vjerojatniji nego inače.",
+    neg="Shortovi plaćaju na {names}: tamo se mnogi klade na pad, pa dobra vijest potencijalno može pokrenuti short "
+        "squeeze prema gore.",
+    calm="Trenutačno nijedan coin ne pokazuje prenapučenu okladu ni na jednu stranu.",
+    unusual="Viši nego zadnjih dana za sam coin: {names}.",
+    means={"high": "Meme coin s prenapučenim longovima može naglo pasti kad ih likvidiraju; kupnja odmah nakon pumpe na "
+                   "polugu je najrizičniji trenutak.",
            "neg": "Meme coini na koje se mnogo kladi na pad mogu brzo skočiti; dobre vijesti udaraju jače nego inače, "
                   "ali takvi skokovi rijetko traju.",
            "normal": "Meme kretanja sada dolaze više od pravih kupaca nego od poluge, što je zdravije."},
-    legend=(("hot", "Narančasto: oni koji se klade na rast plaćaju mnogo više nego inače (prenapučeni longovi)."),
-            ("warm", "Svijetlo narančasto: malo iznad normale."),
-            ("calm", "Sivo: normalna razina, nitko ne preplaćuje."),
-            ("neg", "Plavo: ispod nule, više tradera se kladi na pad.")),
-    cols=("Coin", "Funding / 8 h", "OI", "24 h"),
-    sub={"high": "s prenapučenim longovima", "neg": "s fundingom ispod nule", "normal": "na normalnoj razini"},
+    tags={"long": "plaćaju longovi", "short": "plaćaju shortovi"}, mark="viši nego inače za taj coin",
+    cap="Sada, po 8 sati (Hyperliquid; Bitcoin, Ether i Solana u prosjeku s ostalim burzama)",
+)
+TX["en"]["memes"] = dict(
+    title="Money bet on meme coin futures",
+    what="Open interest of meme coin perpetual futures on Hyperliquid: how much money is bet on each coin, mostly with "
+         "leverage, and how the coin's price moved in the last 24 hours.",
+    cur="Most money is bet on {top}; {up} of {n} meme coins are up in the last 24 hours.",
+    chg="Altogether {c} versus 24 hours ago.",
+    means="Where leverage piles up, moves are sharper in both directions; a meme coin with a lot of open interest and "
+          "longs paying high funding is the most fragile.",
+    cap="Open interest now · price change in 24 h",
+)
+TX["hr"]["memes"] = dict(
+    title="Novac uložen u futurese meme coina",
+    what="Open interest trajnih futuresa meme coina na Hyperliquidu: koliko je novca uloženo u svaki coin, uglavnom "
+         "polugom, i kako se cijena coina kretala u zadnja 24 sata.",
+    cur="Najviše novca uloženo je u {top}; {up} od {n} meme coina je u plusu u zadnja 24 sata.",
+    chg="Ukupno {c} u odnosu na prije 24 sata.",
+    means="Gdje se poluga nagomila, pomaci su oštriji na obje strane; meme coin s puno open interesta i longovima koji "
+          "plaćaju visok funding najkrhkiji je.",
+    cap="Open interest sada · promjena cijene u 24 h",
 )
 TX["en"]["oi"] = dict(
-    title="Open interest (BTC)",
+    title="Open interest: Bitcoin",
     what="How much money is currently bet on Bitcoin futures, mostly with borrowed money.",
-    now={"high": "More money is bet on Bitcoin with leverage than on most days {p} ({c} in a week). Lots of fuel for a "
-                 "big move in either direction.",
-         "normal": "About as much leverage as usual {p} ({c} in a week).",
-         "low": "Less money is bet with leverage than on most days {p} ({c} in a week): many leveraged bets were "
-                "closed or wiped out."},
+    cur="{v} is bet on Bitcoin futures on the exchanges we read.", chg="{c} in a week.",
+    hist={"high": "More than on most days {p}: lots of fuel for a big move in either direction.",
+          "normal": "About as much as usual {p}.",
+          "low": "Less than on most days {p}: many leveraged bets were closed or wiped out."},
     means={"high": "When leverage piles up, a small drop can set off a chain of forced sales, and meme coins take the "
                    "worst of it.",
            "normal": "Leverage is no special risk today.",
            "low": "After a clean-out the market is usually calmer and moves come more from real buying."},
-    sub="Binance, Bybit, OKX and Hyperliquid together",
+    sub="Binance, Bybit, OKX and Hyperliquid together", cap="OKX, daily", cap_ex="Now, per exchange",
 )
 TX["hr"]["oi"] = dict(
-    title="Open interest (BTC)",
+    title="Open interest: Bitcoin",
     what="Koliko je novca trenutačno uloženo u Bitcoin futurese, uglavnom posuđenim novcem.",
-    now={"high": "Na Bitcoin je polugom uloženo više novca nego većinu dana {p} ({c} u tjedan dana). Puno goriva za "
-                 "velik pomak na bilo koju stranu.",
-         "normal": "Poluge je otprilike koliko i inače {p} ({c} u tjedan dana).",
-         "low": "Polugom je uloženo manje novca nego većinu dana {p} ({c} u tjedan dana): mnoge oklade s polugom su "
-                "zatvorene ili izbrisane."},
+    cur="Na Bitcoin futuresima na burzama koje čitamo uloženo je {v}.", chg="{c} u tjedan dana.",
+    hist={"high": "Više nego većinu dana {p}: puno goriva za velik pomak na bilo koju stranu.",
+          "normal": "Otprilike koliko i inače {p}.",
+          "low": "Manje nego većinu dana {p}: mnoge oklade s polugom su zatvorene ili izbrisane."},
     means={"high": "Kad se poluga nagomila, mali pad može pokrenuti lanac prisilnih prodaja, a meme coini najgore "
                    "prođu.",
            "normal": "Poluga danas nije poseban rizik.",
            "low": "Nakon čišćenja tržište je obično mirnije i kretanja više dolaze od pravih kupnji."},
-    sub="Binance, Bybit, OKX i Hyperliquid zajedno",
+    sub="Binance, Bybit, OKX i Hyperliquid zajedno", cap="OKX, po danu", cap_ex="Sada, po burzi",
 )
 TX["en"]["ls"] = dict(
-    title="Long/short ratio (BTC)",
+    title="Long/short ratio: Bitcoin",
     what="How many trader accounts bet on a rise for every account that bets on a fall.",
-    now={"high": "More accounts bet on a rise than on most days {p}: the crowd leans heavily one way, and the crowd is "
-                 "often wrong at extremes.",
-         "normal": "The balance between bulls and bears is close to usual {p}.",
-         "low": "Fewer accounts bet on a rise than on most days {p}: the crowd is bearish, which can set up a squeeze "
-                "upward."},
+    cur={"long": "{v} accounts bet on a rise for every account betting on a fall: the crowd leans long.",
+         "short": "Only {v} accounts bet on a rise for every account betting on a fall: the crowd leans short."},
+    hist={"high": "More than on most days {p}; at extremes the crowd is often wrong.",
+          "normal": "Close to the usual balance {p}.",
+          "low": "Fewer than on most days {p}: the crowd is bearish, which can set up a squeeze upward."},
     means={"high": "When most small traders are long, big players have someone to sell to: rallies can stall.",
            "normal": "No extra signal for meme coins.",
            "low": "Pessimism among small traders has often come near local bottoms, but wait for the price to confirm."},
-    sub="long accounts per short account (OKX)",
+    sub="long accounts per short account (OKX)", cap="OKX, daily · the dashed line is 1 : 1", even="1 : 1",
 )
 TX["hr"]["ls"] = dict(
-    title="Omjer long/short (BTC)",
+    title="Omjer long/short: Bitcoin",
     what="Koliko se trader računa kladi na rast na svaki račun koji se kladi na pad.",
-    now={"high": "Više računa se kladi na rast nego većinu dana {p}: gomila je jako nagnuta na jednu stranu, a gomila "
-                 "u krajnostima često griješi.",
-         "normal": "Odnos bikova i medvjeda je blizu uobičajenog {p}.",
-         "low": "Manje računa se kladi na rast nego većinu dana {p}: gomila je pesimistična, što može pripremiti "
-                "skok prema gore."},
+    cur={"long": "{v} računa kladi se na rast na svaki koji se kladi na pad: gomila je nagnuta prema longu.",
+         "short": "Samo {v} računa kladi se na rast na svaki koji se kladi na pad: gomila je nagnuta prema shortu."},
+    hist={"high": "Više nego većinu dana {p}; u krajnostima gomila često griješi.",
+          "normal": "Blizu uobičajenog odnosa {p}.",
+          "low": "Manje nego većinu dana {p}: gomila je pesimistična, što može pripremiti skok prema gore."},
     means={"high": "Kad je većina malih tradera u longu, veliki igrači imaju kome prodati: rast može zastati.",
            "normal": "Nema dodatnog signala za meme coine.",
            "low": "Pesimizam malih tradera često je bio blizu lokalnog dna, ali pričekajte da cijena to potvrdi."},
-    sub="long računa na jedan short račun (OKX)",
+    sub="long računa na jedan short račun (OKX)", cap="OKX, po danu · isprekidana crta je 1 : 1", even="1 : 1",
 )
 TX["en"]["liq"] = dict(
     title="Liquidations, last 24 hours",
-    what="A liquidation is when an exchange force-closes a leveraged bet because the trader's own money ran out; we "
-         "count one large exchange, so the total across all exchanges is several times larger.",
+    what="A liquidation is when an exchange force-closes a leveraged bet because the trader's own money ran out. We "
+         "count one large exchange (OKX, Bitcoin and Solana), so the total across all exchanges is several times "
+         "larger.",
     size={"high": "More positions were force-closed than on most days {p}.",
           "normal": "A usual amount of forced closings {p}.",
           "low": "Fewer forced closings than usual {p}: a quiet day for leverage."},
     side={"long": "Most of it hit traders betting on a rise: leveraged buyers were washed out.",
           "short": "Most of it hit traders betting on a fall: shorts were squeezed.",
-          "both": "Both sides were hit about equally."},
+          "both": "Both sides were hit about equally.", None: "No forced closings were counted yet."},
     means={"long": "A big wipe-out of longs often clears the way for a bounce once the selling dries up; catching the "
                    "exact bottom is still risky.",
            "short": "A short squeeze pushes prices up fast, but it is forced buying, not new demand; meme pumps on such "
                     "days often fade.",
            "both": "Nothing special for meme coins from liquidations today."},
-    sub="longs {l} · shorts {s} · OKX, BTC and SOL", partial="{h} only (collection started recently)",
+    sub="OKX, Bitcoin and Solana", partial="{h} only (collection started recently)",
+    parts=("longs", "shorts"), cap="Who was force-closed", cap_days="Per day",
 )
 TX["hr"]["liq"] = dict(
     title="Likvidacije, zadnja 24 sata",
-    what="Likvidacija je kad burza prisilno zatvori okladu s polugom jer je traderu ponestalo vlastitog novca; brojimo "
-         "jednu veliku burzu, pa je ukupni iznos na svim burzama nekoliko puta veći.",
+    what="Likvidacija je kad burza prisilno zatvori okladu s polugom jer je traderu ponestalo vlastitog novca. Brojimo "
+         "jednu veliku burzu (OKX, Bitcoin i Solana), pa je ukupni iznos na svim burzama nekoliko puta veći.",
     size={"high": "Prisilno je zatvoreno više pozicija nego većinu dana {p}.",
           "normal": "Uobičajena količina prisilnih zatvaranja {p}.",
           "low": "Manje prisilnih zatvaranja nego inače {p}: miran dan za polugu."},
     side={"long": "Većina je pogodila one koji su se kladili na rast: kupci s polugom su očišćeni.",
           "short": "Većina je pogodila one koji su se kladili na pad: shortovi su stisnuti.",
-          "both": "Obje strane su pogođene otprilike jednako."},
+          "both": "Obje strane su pogođene otprilike jednako.", None: "Još nije izbrojeno nijedno prisilno zatvaranje."},
     means={"long": "Veliko brisanje longova često otvori put odbijanju prema gore kad prodaja presuši; pogoditi točno dno "
                    "i dalje je rizično.",
            "short": "Short squeeze brzo gura cijenu gore, ali to je prisilna kupnja, ne nova potražnja; meme pumpe tih "
                     "dana često izblijede.",
            "both": "Likvidacije danas ne govore ništa posebno za meme coine."},
-    sub="longovi {l} · shortovi {s} · OKX, BTC i SOL", partial="samo {h} (prikupljanje je nedavno počelo)",
+    sub="OKX, Bitcoin i Solana", partial="samo {h} (prikupljanje je nedavno počelo)",
+    parts=("longovi", "shortovi"), cap="Koga je burza prisilno zatvorila", cap_days="Po danu",
 )
 TX["en"]["cbp"] = dict(
     title="Coinbase premium",
     what="The difference between Bitcoin's price on Coinbase, where many US investors and funds buy, and on Binance, "
          "which is used worldwide.",
-    now={"high": "Bitcoin costs more on Coinbase than on most days {p}: US buyers are eager, often a sign of demand "
-                 "from funds.",
-         "normal": "Close to its usual gap {p}: no strong push from US buyers or sellers.",
-         "low": "Bitcoin is cheaper on Coinbase than on most days {p}: US investors are selling or holding back."},
-    means={"high": "Strong US demand usually supports Bitcoin, and a steady Bitcoin is the best backdrop for meme coins.",
-           "normal": "No extra signal for meme coins.",
-           "low": "When the US sells, the whole market tends to drift lower; meme coins feel it most."},
-    sub="Coinbase (USD) vs Binance (USDT), BTC",
+    cur={"pos": "Bitcoin is a little more expensive on Coinbase: US buyers are paying up.",
+         "neg": "Bitcoin is a little cheaper on Coinbase: US investors are selling or holding back.",
+         "zero": "Bitcoin costs about the same on Coinbase and Binance: no push from the US either way."},
+    hist={"high": "The gap is higher than on most days {p}.", "normal": "The gap is close to usual {p}.",
+          "low": "The gap is lower than on most days {p}."},
+    means={"pos": "US demand usually supports Bitcoin, and a steady Bitcoin is the best backdrop for meme coins.",
+           "zero": "No extra signal for meme coins.",
+           "neg": "When the US sells, the whole market tends to drift lower; meme coins feel it most."},
+    sub="Coinbase (USD) vs Binance (USDT), BTC", cap="Per day: above the line US buyers pay more",
 )
 TX["hr"]["cbp"] = dict(
     title="Coinbase premija",
     what="Razlika između cijene Bitcoina na Coinbaseu, gdje kupuju mnogi američki ulagači i fondovi, i na Binanceu, "
          "koji se koristi u cijelom svijetu.",
-    now={"high": "Bitcoin je na Coinbaseu skuplji nego većinu dana {p}: američki kupci su nestrpljivi, što je često "
-                 "znak potražnje fondova.",
-         "normal": "Razlika je blizu uobičajene {p}: nema jakog pritiska američkih kupaca ni prodavača.",
-         "low": "Bitcoin je na Coinbaseu jeftiniji nego većinu dana {p}: američki ulagači prodaju ili čekaju."},
-    means={"high": "Jaka američka potražnja obično podupire Bitcoin, a miran Bitcoin je najbolja podloga za meme coine.",
-           "normal": "Nema dodatnog signala za meme coine.",
-           "low": "Kad Amerika prodaje, cijelo tržište obično klizi dolje; meme coini to najviše osjete."},
-    sub="Coinbase (USD) prema Binanceu (USDT), BTC",
+    cur={"pos": "Bitcoin je na Coinbaseu malo skuplji: američki kupci plaćaju više.",
+         "neg": "Bitcoin je na Coinbaseu malo jeftiniji: američki ulagači prodaju ili čekaju.",
+         "zero": "Bitcoin na Coinbaseu i Binanceu košta otprilike isto: nema pritiska iz Amerike ni na jednu stranu."},
+    hist={"high": "Razlika je veća nego većinu dana {p}.", "normal": "Razlika je blizu uobičajene {p}.",
+          "low": "Razlika je manja nego većinu dana {p}."},
+    means={"pos": "Američka potražnja obično podupire Bitcoin, a miran Bitcoin je najbolja podloga za meme coine.",
+           "zero": "Nema dodatnog signala za meme coine.",
+           "neg": "Kad Amerika prodaje, cijelo tržište obično klizi dolje; meme coini to najviše osjete."},
+    sub="Coinbase (USD) prema Binanceu (USDT), BTC", cap="Po danu: iznad crte američki kupci plaćaju više",
 )
 TX["en"]["dvol"] = dict(
     title="Bitcoin implied volatility (DVOL)",
-    what="How big a price swing options traders expect over the next month; higher means they expect bigger moves.",
-    now={"high": "Higher than on most days {p}: options traders expect big swings and pay up for protection.",
-         "normal": "Around its usual level {p}.",
-         "low": "Lower than on most days {p}: traders expect calm. Long calm periods often end with a sudden large move."},
+    what="How big a price swing options traders expect over the next month, read from option prices on Deribit; "
+         "higher means they expect bigger moves.",
+    cur="Options price in Bitcoin moves of about ±{d} a day, about ±{m} over a month.",
+    hist={"high": "Higher than on most days {p}: traders pay up for protection.",
+          "normal": "Around its usual level {p}.",
+          "low": "Lower than on most days {p}: long calm periods often end with a sudden large move."},
     pc={"puts": "There are more open bets on a fall (puts) than on a rise (calls): big players are hedging.",
         "calls": "There are far more open bets on a rise (calls) than on a fall (puts): options traders lean bullish.",
         "even": "Open bets on a rise and on a fall are fairly balanced."},
     means={"high": "Big expected swings in Bitcoin mean even bigger swings in meme coins: smaller positions, more room.",
            "normal": "No extra signal for meme coins.",
            "low": "A calm Bitcoin is usually good for meme coins, but do not assume the calm lasts."},
-    sub="put/call {pc} (open bets on a fall per bet on a rise)",
+    sub="put/call {pc}", cap="DVOL, daily", parts=("bets on a fall (puts)", "bets on a rise (calls)"),
+    cap_pc="Open option bets",
 )
 TX["hr"]["dvol"] = dict(
     title="Implicirana volatilnost Bitcoina (DVOL)",
-    what="Koliki pomak cijene u idućih mjesec dana očekuju traderi opcijama; više znači da očekuju veće pomake.",
-    now={"high": "Viša nego većinu dana {p}: traderi opcijama očekuju velike oscilacije i plaćaju zaštitu.",
-         "normal": "Oko uobičajene razine {p}.",
-         "low": "Niža nego većinu dana {p}: traderi očekuju mir. Duga mirna razdoblja često završe naglim velikim "
-                "pomakom."},
+    what="Koliki pomak cijene u idućih mjesec dana očekuju traderi opcijama, iščitan iz cijena opcija na Deribitu; "
+         "više znači da očekuju veće pomake.",
+    cur="Opcije računaju s pomacima Bitcoina od oko ±{d} dnevno, oko ±{m} u mjesec dana.",
+    hist={"high": "Viša nego većinu dana {p}: traderi plaćaju zaštitu.",
+          "normal": "Oko uobičajene razine {p}.",
+          "low": "Niža nego većinu dana {p}: duga mirna razdoblja često završe naglim velikim pomakom."},
     pc={"puts": "Otvorenih oklada na pad (putova) ima više nego na rast (callova): veliki igrači se štite.",
         "calls": "Otvorenih oklada na rast (callova) ima znatno više nego na pad (putova): traderi opcijama su "
                  "optimistični.",
@@ -483,7 +583,8 @@ TX["hr"]["dvol"] = dict(
     means={"high": "Veliki očekivani pomaci Bitcoina znače još veće pomake meme coina: manje pozicije, više prostora.",
            "normal": "Nema dodatnog signala za meme coine.",
            "low": "Miran Bitcoin je obično dobar za meme coine, ali ne računajte da će mir potrajati."},
-    sub="put/call {pc} (oklada na pad po okladi na rast)",
+    sub="put/call {pc}", cap="DVOL, po danu", parts=("oklade na pad (putovi)", "oklade na rast (callovi)"),
+    cap_pc="Otvorene oklade opcijama",
 )
 TX["en"]["stable"] = dict(
     title="Stablecoin supply",
@@ -492,12 +593,12 @@ TX["en"]["stable"] = dict(
     now={"high": "Growing over the last month: new money is coming into crypto.",
          "normal": "Roughly flat over the last month: no big inflow or outflow.",
          "low": "Shrinking over the last month: money is leaving crypto."},
-    sol={"high": "On Solana it is growing.", "normal": "On Solana it is roughly flat.", "low": "On Solana it is "
-         "shrinking."},
+    sol={"high": "On Solana it is growing.", "normal": "On Solana it is roughly flat.",
+         "low": "On Solana it is shrinking."},
     means={"high": "More dollars on-chain means more buying power that can flow into riskier coins, meme coins included.",
            "normal": "No extra signal for meme coins.",
            "low": "Less fresh money means rallies run out of fuel faster; meme coins suffer first."},
-    sub="{c} in 30 days · on Solana {s} ({cs})",
+    sub="{c} in 30 days · on Solana {s} ({cs})", cap="All chains, daily",
 )
 TX["hr"]["stable"] = dict(
     title="Ponuda stablecoina",
@@ -511,7 +612,7 @@ TX["hr"]["stable"] = dict(
                    "coine.",
            "normal": "Nema dodatnog signala za meme coine.",
            "low": "Manje svježeg novca znači da rast brže ostane bez goriva; meme coini prvi stradaju."},
-    sub="{c} u 30 dana · na Solani {s} ({cs})",
+    sub="{c} u 30 dana · na Solani {s} ({cs})", cap="Svi blockchaini, po danu",
 )
 TX["en"]["fng"] = dict(
     title="Fear & Greed index",
@@ -525,6 +626,7 @@ TX["en"]["fng"] = dict(
            "high": "Greed brings late buyers; meme coins are most dangerous when everyone is excited."},
     labels={"Extreme Fear": "Extreme fear", "Fear": "Fear", "Neutral": "Neutral", "Greed": "Greed",
             "Extreme Greed": "Extreme greed"},
+    scale=("fear", "neutral", "greed"), cap="Daily",
 )
 TX["hr"]["fng"] = dict(
     title="Indeks straha i pohlepe",
@@ -538,34 +640,35 @@ TX["hr"]["fng"] = dict(
            "high": "Pohlepa dovodi zakašnjele kupce; meme coini su najopasniji kad su svi uzbuđeni."},
     labels={"Extreme Fear": "Ekstremni strah", "Fear": "Strah", "Neutral": "Neutralno", "Greed": "Pohlepa",
             "Extreme Greed": "Ekstremna pohlepa"},
+    scale=("strah", "neutralno", "pohlepa"), cap="Po danu",
 )
 TX["en"]["dom"] = dict(
     title="Bitcoin dominance",
     what="Bitcoin's share of the value of the whole crypto market.",
+    cur="Bitcoin makes up {v} of the whole crypto market.",
     now={"high": "Rising this week: money is moving into Bitcoin and out of smaller coins, typical when investors get "
                  "careful.",
          "normal": "Steady this week: no big rotation between Bitcoin and other coins.",
          "low": "Falling this week: money is moving from Bitcoin into other coins, which usually comes before "
-                "'altcoin seasons'.",
-         None: "We need a few more days of readings to say where it is heading."},
+                "'altcoin seasons'."},
     means={"high": "Rising dominance usually means a tough time for meme coins.",
            "normal": "No extra signal for meme coins.",
            "low": "Money flowing into smaller coins is the backdrop meme coins need.",
-           None: "No extra signal for meme coins yet."},
-    sub="share of the whole crypto market · {c} in 7 days", sub0="share of the whole crypto market",
+           None: "The direction appears once a few days of readings are in."},
+    sub="{c} in 7 days", cap="Our readings",
 )
 TX["hr"]["dom"] = dict(
     title="Dominacija Bitcoina",
     what="Udio Bitcoina u vrijednosti cijelog kripto tržišta.",
+    cur="Bitcoin čini {v} vrijednosti cijelog kripto tržišta.",
     now={"high": "Raste ovaj tjedan: novac ide u Bitcoin i izlazi iz manjih coina, tipično kad ulagači postanu oprezni.",
          "normal": "Stabilna ovaj tjedan: nema velikog prelijevanja između Bitcoina i ostalih coina.",
-         "low": "Pada ovaj tjedan: novac ide iz Bitcoina u druge coine, što obično dolazi prije 'altcoin sezona'.",
-         None: "Treba nam još nekoliko dana očitanja da kažemo kamo ide."},
+         "low": "Pada ovaj tjedan: novac ide iz Bitcoina u druge coine, što obično dolazi prije 'altcoin sezona'."},
     means={"high": "Rast dominacije obično znači teško razdoblje za meme coine.",
            "normal": "Nema dodatnog signala za meme coine.",
            "low": "Novac koji teče u manje coine je podloga koja meme coinima treba.",
-           None: "Još nema dodatnog signala za meme coine."},
-    sub="udio u cijelom kripto tržištu · {c} u 7 dana", sub0="udio u cijelom kripto tržištu",
+           None: "Smjer će se vidjeti kad se skupi nekoliko dana očitanja."},
+    sub="{c} u 7 dana", cap="Naša očitanja",
 )
 TX["en"]["dxy"] = dict(
     title="US dollar index",
@@ -574,7 +677,7 @@ TX["en"]["dxy"] = dict(
          "over the last month.", "low": "The dollar has weakened over the last month."},
     means={"high": "A strong dollar usually drains money from risky assets such as crypto.",
            "normal": "No push either way.", "low": "A weaker dollar usually helps risky assets, crypto included."},
-    sub="{c} in 30 days (broad index, Federal Reserve)",
+    sub="{c} in 30 days (broad index, Federal Reserve)", cap="Daily",
 )
 TX["hr"]["dxy"] = dict(
     title="Indeks američkog dolara",
@@ -584,7 +687,7 @@ TX["hr"]["dxy"] = dict(
     means={"high": "Jak dolar obično izvlači novac iz rizične imovine poput kripta.",
            "normal": "Nema pritiska ni na jednu stranu.",
            "low": "Slabiji dolar obično pomaže rizičnoj imovini, pa i kriptu."},
-    sub="{c} u 30 dana (široki indeks, Federal Reserve)",
+    sub="{c} u 30 dana (široki indeks, Federal Reserve)", cap="Po danu",
 )
 TX["en"]["us10y"] = dict(
     title="US 10-year yield",
@@ -595,7 +698,7 @@ TX["en"]["us10y"] = dict(
          "getting cheaper."},
     means={"high": "When safe bonds pay more, fewer investors take risks on crypto.", "normal": "No push either way.",
            "low": "Cheaper money tends to flow into riskier assets, crypto included."},
-    sub="{c} in 30 days",
+    sub="{c} in 30 days", cap="Daily",
 )
 TX["hr"]["us10y"] = dict(
     title="Prinos na 10-godišnje obveznice SAD-a",
@@ -605,7 +708,7 @@ TX["hr"]["us10y"] = dict(
     means={"high": "Kad sigurne obveznice plaćaju više, manje ulagača riskira u kriptu.",
            "normal": "Nema pritiska ni na jednu stranu.",
            "low": "Jeftiniji novac obično teče u rizičniju imovinu, pa i u kripto."},
-    sub="{c} u 30 dana",
+    sub="{c} u 30 dana", cap="Po danu",
 )
 TX["en"]["spx"] = dict(
     title="S&P 500",
@@ -615,7 +718,7 @@ TX["en"]["spx"] = dict(
     means={"high": "Crypto often moves with stocks; a rising stock market is a tailwind.",
            "normal": "No push either way.", "low": "When stocks fall, crypto usually falls with them, and meme coins "
            "fall more."},
-    sub="{c} in 30 days",
+    sub="{c} in 30 days", cap="Daily",
 )
 TX["hr"]["spx"] = dict(
     title="S&P 500",
@@ -625,36 +728,38 @@ TX["hr"]["spx"] = dict(
     means={"high": "Kripto se često kreće s dionicama; rastuće dioničko tržište je vjetar u leđa.",
            "normal": "Nema pritiska ni na jednu stranu.",
            "low": "Kad dionice padaju, kripto obično pada s njima, a meme coini još više."},
-    sub="{c} u 30 dana",
+    sub="{c} u 30 dana", cap="Po danu",
 )
 TX["en"]["ff"] = dict(
     title="US Fed interest rate",
     what="The base interest rate of the US central bank.",
-    now={"low": "The Fed has cut rates in recent months.", "normal": "The Fed has held rates steady in recent months.",
-         "high": "The Fed has raised rates in recent months."},
+    now={"low": "The Fed has cut rates in the last two months.", "normal": "The Fed has held rates steady in the last "
+         "two months.", "high": "The Fed has raised rates in the last two months."},
     means={"low": "Lower rates usually help crypto over time.", "normal": "No change in the backdrop.",
            "high": "Higher rates usually weigh on crypto."},
-    sub="{c} in 90 days",
+    sub="{c} in 60 days", cap="Daily",
 )
 TX["hr"]["ff"] = dict(
     title="Kamatna stopa Feda",
     what="Osnovna kamatna stopa američke središnje banke.",
-    now={"low": "Fed je zadnjih mjeseci spustio kamate.", "normal": "Fed je zadnjih mjeseci držao kamate na istoj "
-         "razini.", "high": "Fed je zadnjih mjeseci podigao kamate."},
+    now={"low": "Fed je u zadnja dva mjeseca spustio kamate.", "normal": "Fed je u zadnja dva mjeseca držao kamate na "
+         "istoj razini.", "high": "Fed je u zadnja dva mjeseca podigao kamate."},
     means={"low": "Niže kamate s vremenom obično pomažu kriptu.", "normal": "Podloga se ne mijenja.",
            "high": "Više kamate obično opterećuju kripto."},
-    sub="{c} u 90 dana",
+    sub="{c} u 60 dana", cap="Po danu",
 )
-NOHIST = {"en": "We are still building this indicator's history; the comparison with past days appears after more "
-                "readings.",
-          "hr": "Povijest ovog pokazatelja još skupljamo; usporedba s prošlim danima pojavit će se nakon više očitanja."}
+FRED_CUR = {"en": "Latest reading: {v}.", "hr": "Zadnje očitanje: {v}."}
+NOHIST = {"en": "History is still being collected (since {d}); the comparison with past days appears once there is "
+                "enough of it.",
+          "hr": "Povijest se tek skuplja (od {d}); usporedba s prošlim danima pojavit će se kad je bude dovoljno."}
 
 # reasons for the summary: (card key, level) -> phrase
 REASON = {
-    "en": {("funding", "high"): "funding on Bitcoin is higher than on most days this month",
-           ("funding", "neg"): "funding on Bitcoin is below zero",
+    "en": {("funding", "high"): "funding on Bitcoin is higher than usual: longs are crowded",
+           ("funding", "neg"): "funding on Bitcoin is below zero: shorts are paying",
            ("funding", "low"): "few traders are paying for leveraged bets on a rise",
-           ("memes", "high"): "several meme coins show crowded leveraged longs",
+           ("fcoins", "high"): "on several meme coins leveraged longs are paying a lot",
+           ("fcoins", "neg"): "on several meme coins shorts are paying",
            ("oi", "high"): "more money is bet with leverage than usual",
            ("oi", "low"): "leveraged bets have been closed or wiped out",
            ("ls", "high"): "most small traders are betting on a rise",
@@ -668,10 +773,11 @@ REASON = {
            ("dom", "high"): "money is moving into Bitcoin and out of smaller coins",
            ("stable", "low"): "stablecoin supply is shrinking",
            ("cbp", "low"): "US investors are selling Bitcoin"},
-    "hr": {("funding", "high"): "funding na Bitcoinu je viši nego većinu dana ovaj mjesec",
-           ("funding", "neg"): "funding na Bitcoinu je ispod nule",
+    "hr": {("funding", "high"): "funding na Bitcoinu je viši nego inače: longovi su prenapučeni",
+           ("funding", "neg"): "funding na Bitcoinu je ispod nule: plaćaju shortovi",
            ("funding", "low"): "malo tko plaća za klađenje na rast posuđenim novcem",
-           ("memes", "high"): "nekoliko meme coina ima prenapučene longove s polugom",
+           ("fcoins", "high"): "na nekoliko meme coina longovi s polugom plaćaju mnogo",
+           ("fcoins", "neg"): "na nekoliko meme coina plaćaju shortovi",
            ("oi", "high"): "polugom je uloženo više novca nego inače",
            ("oi", "low"): "oklade s polugom su zatvorene ili izbrisane",
            ("ls", "high"): "većina malih tradera se kladi na rast",
@@ -689,8 +795,8 @@ REASON = {
 # state -> [(card key, level, weight)]
 STATE_RULES = {
     "washed": [("fng", "low", 2), ("liq", "long", 2), ("funding", "neg", 1), ("funding", "low", 1), ("oi", "low", 1),
-               ("ls", "low", 1)],
-    "overheated": [("funding", "high", 2), ("memes", "high", 1), ("ls", "high", 1), ("oi", "high", 1),
+               ("ls", "low", 1), ("fcoins", "neg", 1)],
+    "overheated": [("funding", "high", 2), ("fcoins", "high", 1), ("ls", "high", 1), ("oi", "high", 1),
                    ("fng", "high", 1)],
     "riskoff": [("dxy", "high", 1), ("us10y", "high", 1), ("spx", "low", 1), ("dom", "high", 1), ("stable", "low", 1),
                 ("cbp", "low", 1)],
@@ -728,9 +834,24 @@ STATE = {
 
 # ---------- cards -------------------------------------------------------------------------------------------------------
 
-def _card(key, lang, value, sub, spark, lv, now_txt, means_txt, **extra):
-    return {"key": key, "title": TX[lang][key]["title"], "value": value, "sub": sub, "spark": spark, "level": lv,
-            "what": TX[lang][key]["what"], "now": now_txt, "means": means_txt, **extra}
+def day_txt(ts, lang):
+    """5.12. / Dec 5"""
+    tm = time.gmtime(ts)
+    if lang == "hr":
+        return f"{tm.tm_mday}.{tm.tm_mon}."
+    return time.strftime("%b ", tm) + str(tm.tm_mday)
+
+
+def nohist(since, lang, now=None):
+    return NOHIST[lang].format(d=day_txt(since or now or time.time(), lang))
+
+
+def _card(key, lang, value, sub, lv, line, now_txt, means_txt, charts=(), note="", **extra):
+    """line: the one-line reading shown on the card; now_txt: the full text behind "Explain"; note: the honest small
+    remark (history still being collected, a partial day)."""
+    return {"key": key, "title": TX[lang][key]["title"], "value": value, "sub": sub, "level": lv, "line": line,
+            "what": TX[lang][key]["what"], "now": now_txt, "means": means_txt, "charts": [c for c in charts if c],
+            "note": note, "spark": [], **extra}
 
 
 def _avg(d):
@@ -738,15 +859,20 @@ def _avg(d):
     return sum(vals) / len(vals) if vals else None
 
 
-def _fund_level(cur, hist_vals):
-    if cur is None:
-        return None, 0
-    if cur < 0:
-        return "neg", 0
-    r = rank(cur, hist_vals)
-    if r is not None:
-        return level(r), 1
-    return ("high" if cur > ABS_FUND[1] else "low" if cur < ABS_FUND[0] else "normal"), 0
+def line_chart(pts, fmt, cap, zero=False, ref=None, ref_label=None, min_pts=2):
+    pts = [(int(t), float(v)) for t, v in pts or [] if v is not None]
+    if len(pts) < min_pts:
+        return None
+    return {"t": "line", "pts": pts, "fmt": fmt, "cap": cap, "zero": zero, "ref": ref, "ref_label": ref_label}
+
+
+def _sign(x, eps=0.0):
+    return "pos" if x > eps else "neg" if x < -eps else "zero"
+
+
+def _hist_level(cur, hist_vals):
+    """low / normal / high against the indicator's own past, None with too little of it."""
+    return level(rank(cur, hist_vals))
 
 
 def card_funding(M, lang):
@@ -755,23 +881,33 @@ def card_funding(M, lang):
     if not btc:
         return None
     t = TX[lang]["funding"]
-    hist = M.get("funding_hist") or {}
-    hb = last_days(hist.get("BTC") or [], 30)
-    cur = btc.get("okx", _avg(btc)) if btc.get("okx") is not None else _avg(btc)
-    lv, ranked = _fund_level(cur, [v for _t, v in hb])
-    if ranked:
-        cmp = ("than on most days " if lang == "en" else "nego većinu dana ") + period(span_days(hb), lang)
-    else:
-        cmp = "than usual" if lang == "en" else "nego inače"
-    now_txt = t["now"][lv].format(cmp=cmp)
-    hs = last_days(hist.get("SOL") or [], 30)
+    avg = _avg(btc)
+    cur = btc["okx"] if btc.get("okx") is not None else avg
+    kind = "neg" if cur < 0 else "hot" if cur > ABS_FUND[1] else "pos"
+    hb = last_days((M.get("funding_hist") or {}).get("BTC") or [], 30)
+    hl = _hist_level(cur, [v for _t, v in hb]) if kind != "neg" else None
+    parts = [t["cur"][kind]]
+    if hl:
+        parts.append(t["hist"][hl].format(p=period(span_days(hb), lang)))
     scur = sol.get("okx") if sol.get("okx") is not None else _avg(sol)
-    slv, _r = _fund_level(scur, [v for _t, v in hs])
-    if slv:
-        now_txt += " " + t["sol"][slv]
-    rows = [(EX_NAME[e], btc.get(e), sol.get(e)) for e in EXCHANGES if btc.get(e) is not None or sol.get(e) is not None]
-    return _card("funding", lang, pct(_avg(btc), lang, 4), t["sub"], [v for _t, v in hb], lv, now_txt,
-                 t["means"][lv], rows=rows, sol_level=slv)
+    if scur is not None:
+        parts.append(t["sol"][_sign(scur)])
+    # level for the summary: the history when there is one, else the value on its own
+    lv = "neg" if kind == "neg" else (hl if hl else "high" if kind == "hot" else "normal")
+    daily = last_days((M.get("funding_daily") or {}).get("BTC") or [], 30)
+    note = "" if hl or kind == "neg" or len(hb) >= MIN_HIST else nohist(None, lang, M.get("now"))
+    rows = []
+    for e in EXCHANGES:
+        for coin, d in (("BTC", btc), ("SOL", sol)):
+            if d.get(e) is not None:
+                rows.append({"l": f"{EX_NAME[e]} · {coin}", "v": d[e], "tag": "long" if d[e] >= 0 else "short"})
+    charts = [line_chart(daily, "f8", t["cap"], zero=True),
+              {"t": "dbars", "rows": rows, "fmt": "f8", "cap": t["cap_ex"], "tags": TX[lang]["fcoins"]["tags"]}
+              if rows else None]
+    return _card("funding", lang, pct(avg, lang, 4), t["sub"], lv, parts[0], " ".join(parts), t["means"][kind],
+                 charts, note, rows=[(EX_NAME[e], btc.get(e), sol.get(e)) for e in EXCHANGES
+                                     if btc.get(e) is not None or sol.get(e) is not None],
+                 sol_level=None if scur is None else _sign(scur))
 
 
 def meme_heat(fh):
@@ -780,32 +916,68 @@ def meme_heat(fh):
     return "hot" if fh >= MEME_HOT else "warm" if fh >= MEME_WARM else "neg" if fh <= MEME_NEG else "calm"
 
 
+def card_fcoins(M, lang):
+    from makrosit import collect as C
+    cs = M.get("coins") or {}
+    if len(cs) < 3:
+        return None
+    t = TX[lang]["fcoins"]
+    rows = []
+    for k, v in cs.items():
+        f8 = v["f8"]
+        hv = [x for _t, x in v.get("hist") or []]
+        unusual = len(hv) >= MIN_HIST and f8 > 0 and _hist_level(f8, hv) == "high"
+        rows.append({"l": MEME_NAME.get(k, k), "v": f8, "tag": "long" if f8 >= 0 else "short", "mark": unusual,
+                     "meme": k in C.MEMES, "heat": meme_heat(f8 / 8)})
+    rows.sort(key=lambda r: -r["v"])
+    n = len(rows)
+    a = sum(1 for r in rows if r["v"] > 0)
+    b = sum(1 for r in rows if r["v"] < 0)
+    hot = [r["l"] for r in rows if r["heat"] == "hot"]
+    neg = [r["l"] for r in sorted(rows, key=lambda r: r["v"]) if r["heat"] == "neg"]
+    parts = [t["line"].format(a=a, n=n, b=b)]
+    if hot:
+        parts.append(t["hot"].format(names=", ".join(hot[:4])))
+    if neg:
+        parts.append(t["neg"].format(names=", ".join(neg[:4])))
+    if not hot and not neg:
+        parts.append(t["calm"])
+    unusual = [r["l"] for r in rows if r["mark"]]
+    if unusual:
+        parts.append(t["unusual"].format(names=", ".join(unusual[:5])))
+    memes = [r for r in rows if r["meme"]]
+    mh = [r["l"] for r in memes if r["heat"] == "hot"]
+    mn = [r["l"] for r in memes if r["heat"] == "neg"]
+    lv = "high" if len(mh) >= 3 and len(mh) >= len(mn) else "neg" if len(mn) >= 3 else "normal"
+    has_hist = any(len(v.get("hist") or []) >= MIN_HIST for v in cs.values())
+    note = "" if has_hist else nohist(None, lang, M.get("now"))
+    chart = {"t": "dbars", "rows": rows, "fmt": "f8", "cap": t["cap"], "tags": t["tags"],
+             "mark": t["mark"] if unusual else None}
+    return _card("fcoins", lang, f"{a} / {n}", t["tags"]["long"], lv, " ".join(parts[:2]), " ".join(parts),
+                 t["means"][lv], [chart], note, hot=hot, neg=neg)
+
+
 def card_memes(M, lang):
     mm = M.get("memes") or {}
     rows = []
     for k, v in mm.items():
-        if v.get("funding_h") is None or not v.get("oi_usd"):
+        if not v.get("oi_usd"):
             continue
-        prev = v.get("oi_prev")
-        rows.append({"coin": MEME_NAME.get(k, k), "f8": v["funding_h"] * 8, "heat": meme_heat(v["funding_h"]),
-                     "oi": v["oi_usd"], "oi_chg": (v["oi_usd"] / prev - 1) if prev else None, "chg24": v.get("chg24")})
+        rows.append({"l": MEME_NAME.get(k, k), "v": v["oi_usd"], "chg": v.get("chg24"), "prev": v.get("oi_prev")})
     if len(rows) < 3:
         return None
-    rows.sort(key=lambda r: -r["oi"])
+    rows.sort(key=lambda r: -r["v"])
     t = TX[lang]["memes"]
-    hot = [r["coin"] for r in rows if r["heat"] == "hot"]
-    neg = [r["coin"] for r in rows if r["heat"] == "neg"]
-    m = len(rows)
-    if len(hot) >= 3 and len(hot) >= len(neg):
-        lv, names = "high", hot
-    elif len(neg) >= 3:
-        lv, names = "neg", neg
-    else:
-        lv, names = "normal", []
-    now_txt = _f(t["now"][lv], n=len(names), m=m, names=", ".join(names[:5])) if names else t["now"]["normal"]
-    n = len(names) if names else sum(1 for r in rows if r["heat"] in ("calm", "warm"))
-    return _card("memes", lang, f"{n} / {m}", t["sub"][lv], [], lv, now_txt, t["means"][lv], rows=rows,
-                 legend=t["legend"], cols=t["cols"], hot=hot, neg=neg)
+    tot = sum(r["v"] for r in rows)
+    up = sum(1 for r in rows if (r["chg"] or 0) > 0)
+    parts = [t["cur"].format(top=", ".join(r["l"] for r in rows[:2]), up=up, n=len(rows))]
+    prev = [r for r in rows if r["prev"]]
+    if len(prev) == len(rows):
+        parts.append(t["chg"].format(c=pct(tot / sum(r["prev"] for r in rows) - 1, lang, 1)))
+    chart = {"t": "hbars", "rows": [{"l": r["l"], "v": r["v"], "note": pct(r["chg"], lang, 1) if r["chg"] is not None
+                                     else "", "dir": _sign(r["chg"] or 0)} for r in rows], "fmt": "usd",
+             "cap": t["cap"]}
+    return _card("memes", lang, usd(tot, lang), "Hyperliquid", None, parts[0], " ".join(parts), t["means"], [chart])
 
 
 def card_oi(M, lang):
@@ -816,16 +988,22 @@ def card_oi(M, lang):
     t = TX[lang]["oi"]
     h30 = last_days(hist, 30)
     cur = h30[-1][1] if h30 else None
-    r = rank(cur, [v for _t, v in h30[:-1]])
-    lv = level(r)
-    c7 = chg_over(hist, 7)
+    lv = _hist_level(cur, [v for _t, v in h30[:-1]])
     total = sum(now_oi.values()) if now_oi else cur
+    parts = [t["cur"].format(v=usd(total, lang))]
+    c7 = chg_over(hist, 7)
+    if c7 is not None:
+        parts.append(t["chg"].format(c=pct(c7, lang, 0)))
     if lv:
-        now_txt, means = _f(t["now"][lv], p=period(span_days(h30), lang), c=pct(c7, lang, 0)), t["means"][lv]
-    else:
-        now_txt, means = NOHIST[lang], t["means"]["normal"]
+        parts.append(t["hist"][lv].format(p=period(span_days(h30), lang)))
     sub = t["sub"] if len(now_oi) >= 3 else ", ".join(EX_NAME[e] for e in EXCHANGES if e in now_oi) or "OKX"
-    return _card("oi", lang, usd(total, lang), sub, [v for _t, v in h30], lv, now_txt, means)
+    rows = [{"l": EX_NAME[e], "v": now_oi[e], "note": ""} for e in EXCHANGES if now_oi.get(e)]
+    rows.sort(key=lambda r: -r["v"])
+    charts = [line_chart(h30, "usd", t["cap"]),
+              {"t": "hbars", "rows": rows, "fmt": "usd", "cap": t["cap_ex"]} if len(rows) >= 2 else None]
+    note = "" if lv else nohist(h30[0][0] if h30 else None, lang, M.get("now"))
+    return _card("oi", lang, usd(total, lang), sub, lv, parts[0], " ".join(parts), t["means"][lv or "normal"],
+                 charts, note)
 
 
 def card_ls(M, lang):
@@ -834,46 +1012,49 @@ def card_ls(M, lang):
         return None
     t = TX[lang]["ls"]
     cur = ls[-1][1]
-    lv = level(rank(cur, [v for _t, v in ls[:-1]]))
-    now_txt = _f(t["now"][lv], p=period(span_days(ls), lang)) if lv else NOHIST[lang]
+    lv = _hist_level(cur, [v for _t, v in ls[:-1]])
+    parts = [t["cur"]["long" if cur >= 1 else "short"].format(v=plain(cur, lang, 2))]
+    if lv:
+        parts.append(t["hist"][lv].format(p=period(span_days(ls), lang)))
     sub = t["sub"]
     bl = M.get("ls_binance") or []
     if bl:
         sub += f" · Binance {plain(bl[-1][1], lang, 2)}"
-    return _card("ls", lang, plain(cur, lang, 2), sub, [v for _t, v in ls], lv, now_txt,
-                 t["means"][lv or "normal"])
+    note = "" if lv else nohist(ls[0][0], lang, M.get("now"))
+    return _card("ls", lang, plain(cur, lang, 2), sub, lv, parts[0], " ".join(parts), t["means"][lv or "normal"],
+                 [line_chart(ls, "num2", t["cap"], ref=1.0, ref_label=t["even"])], note)
 
 
 def card_liq(M, lang):
     lq = M.get("liq") or {}
     h = lq.get("h24") or {}
     hours = h.get("hours")
-    tot = (h.get("long") or 0.0) + (h.get("short") or 0.0)
-    if not hours or hours < 1:
+    if hours is None:
         return None
+    lo, sh = h.get("long") or 0.0, h.get("short") or 0.0
+    tot = lo + sh
     t = TX[lang]["liq"]
-    share = (h.get("long") or 0.0) / tot if tot else None
+    share = lo / tot if tot else None
     side = None if share is None else "long" if share >= 0.65 else "short" if share <= 0.35 else "both"
     days = lq.get("days") or []
     lv = None
     if len(days) >= 5 and hours >= 23:
-        vals = [v for _d, v in days]
-        r = sum(1 for v in vals if v < tot) / len(vals)
-        lv = level(r)
-    parts = []
+        lv = level(sum(1 for _d, v in days if v < tot) / len(days))
+    parts = [t["side"][side]]
     if lv:
         parts.append(_f(t["size"][lv], p=period(span_days(days), lang)))
-    if side:
-        parts.append(t["side"][side])
-    if not parts:
-        parts.append(NOHIST[lang])
-    sub = _f(t["sub"], l=usd(h.get("long"), lang), s=usd(h.get("short"), lang))
+    notes = []
     if hours < 23:
-        sub += " · " + _f(t["partial"], h=hours_txt(int(hours), lang))
+        notes.append(_f(t["partial"], h=hours_txt(max(1, int(hours)), lang)))
+    if not lv:
+        notes.append(nohist(lq.get("since"), lang, M.get("now")))
     washed = side == "long" and lv in ("high", None) and hours >= 12
     means = t["means"]["long" if washed else "short" if side == "short" else "both"]
-    return _card("liq", lang, usd(tot, lang), sub, [v for _d, v in days], lv, " ".join(parts), means, side=side,
-                 washed=washed)
+    charts = [{"t": "stack", "parts": [(t["parts"][0], lo, "long"), (t["parts"][1], sh, "short")], "fmt": "usd",
+               "cap": t["cap"]} if tot else None,
+              {"t": "cols", "pts": days[-30:], "fmt": "usd", "cap": t["cap_days"]} if len(days) >= 2 else None]
+    return _card("liq", lang, usd(tot, lang), t["sub"], lv, parts[0], " ".join(parts), means, charts,
+                 " ".join(notes), side=side, washed=washed)
 
 
 def card_cbp(M, lang):
@@ -882,15 +1063,18 @@ def card_cbp(M, lang):
     if cur is None:
         return None
     t = TX[lang]["cbp"]
-    hist = last_days(c.get("hist") or [], 30)
-    lv = level(rank(cur, [v for _t, v in hist]))
-    if lv == "high" and cur <= 0:
+    hist = [p for p in last_days(c.get("hist") or [], 30) if abs(p[1]) < 0.03]   # broken candles out
+    sg = _sign(cur, 0.00005)
+    lv = _hist_level(cur, [v for _t, v in hist])
+    if lv == "high" and cur <= 0 or lv == "low" and cur >= 0:
         lv = "normal"
-    if lv == "low" and cur >= 0:
-        lv = "normal"
-    now_txt = _f(t["now"][lv], p=period(span_days(hist), lang)) if lv else NOHIST[lang]
-    return _card("cbp", lang, pct(cur, lang, 3), t["sub"], [v for _t, v in hist] + [cur], lv, now_txt,
-                 t["means"][lv or "normal"])
+    parts = [t["cur"][sg]]
+    if lv:
+        parts.append(t["hist"][lv].format(p=period(span_days(hist), lang)))
+    note = "" if lv else nohist(c.get("since"), lang, M.get("now"))
+    pts = hist + [(M.get("now") or int(time.time()), cur)]
+    return _card("cbp", lang, pct(cur, lang, 3), t["sub"], lv, parts[0], " ".join(parts), t["means"][sg],
+                 [{"t": "cols", "pts": pts[-31:], "fmt": "pct3", "cap": t["cap"]} if len(pts) >= 2 else None], note)
 
 
 def card_dvol(M, lang):
@@ -900,14 +1084,21 @@ def card_dvol(M, lang):
         return None
     t = TX[lang]["dvol"]
     cur = hist[-1][1]
-    lv = level(rank(cur, [v for _t, v in hist[:-1]]))
-    parts = [_f(t["now"][lv], p=period(span_days(hist), lang)) if lv else NOHIST[lang]]
+    lv = _hist_level(cur, [v for _t, v in hist[:-1]])
+    parts = [t["cur"].format(d=pct(cur / 100 / math.sqrt(365), lang, 1, False),
+                             m=pct(cur / 100 / math.sqrt(12), lang, 0, False))]
+    if lv:
+        parts.append(t["hist"][lv].format(p=period(span_days(hist), lang)))
     pc = dv.get("putcall")
     if pc is not None:
         parts.append(t["pc"]["puts" if pc > 1.0 else "calls" if pc < 0.6 else "even"])
     sub = _f(t["sub"], pc=plain(pc, lang, 2)) if pc is not None else ""
-    return _card("dvol", lang, plain(cur, lang, 1), sub, [v for _t, v in last_days(hist, 30)], lv, " ".join(parts),
-                 t["means"][lv or "normal"])
+    charts = [line_chart(last_days(hist, 30), "num1", t["cap"]),
+              {"t": "stack", "parts": [(t["parts"][0], pc, "short"), (t["parts"][1], 1.0, "long")], "fmt": "share",
+               "cap": t["cap_pc"]} if pc else None]
+    note = "" if lv else nohist(hist[0][0], lang, M.get("now"))
+    return _card("dvol", lang, plain(cur, lang, 1), sub, lv, parts[0], " ".join(parts), t["means"][lv or "normal"],
+                 charts, note)
 
 
 def _stable_level(c):
@@ -919,19 +1110,21 @@ def _stable_level(c):
 def card_stable(M, lang):
     s = M.get("stable") or {}
     tot = s.get("total") or []
-    if len(tot) < 2:
+    if not tot:
         return None
     t = TX[lang]["stable"]
     c = chg_over(tot, 30)
     lv = _stable_level(c)
     sol = s.get("solana") or []
     cs = chg_over(sol, 30) if sol else None
-    parts = [t["now"][lv] if lv else NOHIST[lang]]
+    parts = [t["now"][lv] if lv else ""]
     if _stable_level(cs):
         parts.append(t["sol"][_stable_level(cs)])
+    parts = [p for p in parts if p] or [_f(FRED_CUR[lang], v=usd(tot[-1][1], lang))]
     sub = _f(t["sub"], c=pct(c, lang, 1), s=usd(sol[-1][1], lang) if sol else "–", cs=pct(cs, lang, 1))
-    return _card("stable", lang, usd(tot[-1][1], lang), sub, [v for _t, v in last_days(tot, 30)], lv,
-                 " ".join(parts), t["means"][lv or "normal"])
+    return _card("stable", lang, usd(tot[-1][1], lang), sub, lv, parts[0], " ".join(parts), t["means"][lv or "normal"],
+                 [line_chart(last_days(tot, 30), "usd", t["cap"])],
+                 "" if lv else nohist(tot[0][0], lang, M.get("now")))
 
 
 def card_fng(M, lang):
@@ -942,7 +1135,9 @@ def card_fng(M, lang):
     _d, v, lb = fg[-1]
     lv = "low" if v <= 25 else "high" if v >= 75 else "normal"
     label = t["labels"].get(lb, lb or "")
-    return _card("fng", lang, f"{v:.0f}", label, [x[1] for x in fg[-30:]], lv, t["now"][lv], t["means"][lv])
+    charts = [{"t": "scale", "v": v, "lo": 0, "hi": 100, "labels": t["scale"]},
+              line_chart([(d, x) for d, x, _l in fg[-30:]], "num0", t["cap"])]
+    return _card("fng", lang, f"{v:.0f}", label, lv, t["now"][lv], t["now"][lv], t["means"][lv], charts)
 
 
 def card_dom(M, lang):
@@ -951,63 +1146,65 @@ def card_dom(M, lang):
         return None
     t = TX[lang]["dom"]
     hist = d.get("hist") or []
-    lv = None
-    ch = None
+    lv = ch = None
     if span_days(hist) >= 5:
         ch = diff_over(hist, 7) if span_days(hist) >= 7 else hist[-1][1] - hist[0][1]
         lv = None if ch is None else "high" if ch >= 1.0 else "low" if ch <= -1.0 else "normal"
-    sub = _f(t["sub"], c=pp(ch, lang, 1)) if ch is not None else t["sub0"]
-    val = (f"{num(d['now'], lang, 1)} %" if lang == "hr" else f"{d['now']:.1f}%")
-    return _card("dom", lang, val, sub, [v for _t, v in hist], lv, t["now"][lv], t["means"][lv])
+    val = f"{num(d['now'], lang, 1)} %" if lang == "hr" else f"{d['now']:.1f}%"
+    parts = [t["cur"].format(v=val)]
+    if lv:
+        parts.append(t["now"][lv])
+    sub = _f(t["sub"], c=pp(ch, lang, 1)) if ch is not None else ""
+    note = "" if lv else nohist(d.get("since"), lang, M.get("now"))
+    return _card("dom", lang, val, sub, lv, parts[0], " ".join(parts), t["means"][lv],
+                 [line_chart(hist, "pctpt1", t["cap"], min_pts=3)], note)
+
+
+FRED_KEY = {"dxy": "DTWEXBGS", "us10y": "DGS10", "spx": "SP500", "ff": "DFF"}
 
 
 def card_fred(M, lang, key):
-    sid = {"dxy": "DTWEXBGS", "us10y": "DGS10", "spx": "SP500", "ff": "DFF"}[key]
-    s = (M.get("fred") or {}).get(sid) or []
-    if len(s) < 5:
+    s = (M.get("fred") or {}).get(FRED_KEY[key]) or []
+    if not s:
         return None
     t = TX[lang][key]
     cur = s[-1][1]
     if key in ("us10y", "ff"):
-        ch = diff_over(s, 90 if key == "ff" else 30)
+        ch = diff_over(s, 60 if key == "ff" else 30)
         cut = 0.2
         lv = None if ch is None else "high" if ch >= cut else "low" if ch <= -cut else "normal"
-        sub = _f(t["sub"], c=pp(ch, lang))
-        val = (f"{num(cur, lang, 2)} %" if lang == "hr" else f"{cur:.2f}%")
+        sub = _f(t["sub"], c=pp(ch, lang)) if ch is not None else ""
+        val = f"{num(cur, lang, 2)} %" if lang == "hr" else f"{cur:.2f}%"
+        fmt = "pctpt2"
     else:
         ch = chg_over(s, 30)
         cut = 0.015 if key == "dxy" else 0.03
         lv = None if ch is None else "high" if ch >= cut else "low" if ch <= -cut else "normal"
-        sub = _f(t["sub"], c=pct(ch, lang, 1))
+        sub = _f(t["sub"], c=pct(ch, lang, 1)) if ch is not None else ""
         val = plain(cur, lang, 0 if key == "spx" else 1)
-    if lv is None:
-        return None
-    return _card(key, lang, val, sub, [v for _t, v in last_days(s, 30 if key != "ff" else 90)], lv, t["now"][lv],
-                 t["means"][lv])
+        fmt = "num0" if key == "spx" else "num1"
+    line = t["now"][lv] if lv else _f(FRED_CUR[lang], v=val)
+    pts = last_days(s, 60 if key == "ff" else 30)
+    return _card(key, lang, val, sub, lv, line, line, t["means"][lv or "normal"], [line_chart(pts, fmt, t["cap"])],
+                 "" if lv else nohist(s[0][0], lang, M.get("now")))
 
 
-GROUPS = (("lev", ("funding", "oi", "ls", "liq", "memes")), ("flow", ("cbp", "stable", "dom")),
+GROUPS = (("lev", ("funding", "fcoins", "oi", "ls", "liq", "memes")), ("flow", ("cbp", "stable", "dom")),
           ("mood", ("fng", "dvol")), ("tradfi", ("dxy", "us10y", "spx", "ff")))
 
 
 def cards(M, lang):
-    """{key: card} for every indicator with fresh data (a missing one has no key)."""
+    """{key: card} for every indicator with a current reading (a missing one has no key)."""
     lang = "hr" if lang == "hr" else "en"
-    fns = {"funding": card_funding, "memes": card_memes, "oi": card_oi, "ls": card_ls, "liq": card_liq,
-           "cbp": card_cbp, "dvol": card_dvol, "stable": card_stable, "fng": card_fng, "dom": card_dom}
+    fns = {"funding": card_funding, "fcoins": card_fcoins, "memes": card_memes, "oi": card_oi, "ls": card_ls,
+           "liq": card_liq, "cbp": card_cbp, "dvol": card_dvol, "stable": card_stable, "fng": card_fng,
+           "dom": card_dom}
+    fns.update({k: (lambda M, lang, k=k: card_fred(M, lang, k)) for k in FRED_KEY})
     out = {}
     for k, fn in fns.items():
         try:
             c = fn(M, lang)
         except Exception as e:  # noqa: BLE001 - one bad card never takes the page down
-            print(f"makro situacija: kartica {k}: {type(e).__name__}: {e}"[:200], flush=True)
-            c = None
-        if c:
-            out[k] = c
-    for k in ("dxy", "us10y", "spx", "ff"):
-        try:
-            c = card_fred(M, lang, k)
-        except Exception as e:  # noqa: BLE001
             print(f"makro situacija: kartica {k}: {type(e).__name__}: {e}"[:200], flush=True)
             c = None
         if c:
@@ -1025,7 +1222,7 @@ def _hit(cs, key, lv):
 
 
 def summary(M, lang, cs=None):
-    """{"state", "label", "text", "reasons": [phrase], "paragraph"}, None without enough cards (fewer than 3)."""
+    """{"state", "label", "text", "reasons": [phrase], "paragraph", "short"}, None with fewer than 3 cards."""
     lang = "hr" if lang == "hr" else "en"
     cs = cs if cs is not None else cards(M, lang)
     if len(cs) < 3:
@@ -1038,6 +1235,8 @@ def summary(M, lang, cs=None):
     state = best if scores[best][0] >= 2 else "calm"
     reasons = [REASON[lang][(k, lv)] for _w, k, lv in scores[state][1] if (k, lv) in REASON[lang]][:3] \
         if state != "calm" else []
+    if state == "calm":   # 2-3 plain readings of the calm instead
+        reasons = [cs[k]["line"] for k in ("funding", "fng", "oi", "cbp") if k in cs][:3]
     label, text, memes = STATE[lang][state]
     para = []
     b = M.get("btc") or {}
@@ -1050,34 +1249,40 @@ def summary(M, lang, cs=None):
             para.append(f"Bitcoin je na {price(b['price'], lang)}, {pct(abs(ch), lang, 1, False)} "
                         f"{'niže' if ch < 0 else 'više'} nego prije 24 sata.")
     para.append(text)
-    if reasons:
-        para.append(("Main reasons: " if lang == "en" else "Glavni razlozi: ") + "; ".join(reasons) + ".")
-    else:
-        calm = [c for c in ("funding", "fng", "oi") if c in cs]
-        if calm:
-            para.append(cs[calm[0]]["now"])
     para.append(memes)
-    short = [x for x in para if not x.startswith(("Main reasons: ", "Glavni razlozi: "))]
     return {"state": state, "label": label, "text": text, "reasons": reasons, "paragraph": " ".join(para),
-            "short": " ".join(short)}
+            "short": " ".join(para)}
+
+
+def _db_version():
+    from makrosit import collect as C
+    try:
+        st = os.stat(C.DB)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
 
 
 def load(now=None):
-    """(M, cards, summary) per language, cached 5 min in memory (the page reads this)."""
+    """(M, cards, summary) per language. Cached CACHE_S in memory, but a new reading (the database file changed)
+    or a page built before the first reading (no database yet) is never served from the cache (5.12.: the page built
+    in the minutes between a deploy and the first collection stayed empty for its whole cache time)."""
     now = now or time.time()
-    if _C["v"] is not None and time.monotonic() - _C["t"] < CACHE_S:
+    ver = _db_version()
+    if (_C["v"] is not None and time.monotonic() - _C["t"] < CACHE_S and _C["ver"] == ver
+            and not _C["v"]["M"].get("no_db")):
         return _C["v"]
     M = snapshot(now)
     v = {"M": M}
     for lang in ("en", "hr"):
         cs = cards(M, lang)
         v[lang] = (cs, summary(M, lang, cs))
-    _C.update(t=time.monotonic(), v=v)
+    _C.update(t=time.monotonic(), v=v, ver=ver)
     return v
 
 
 CACHE_S = int(os.environ.get("MAKRO_SIT_CACHE_S", "300"))
-_C = {"t": 0.0, "v": None}
+_C = {"t": 0.0, "v": None, "ver": None}
 
 
 def dump(lang="en"):
