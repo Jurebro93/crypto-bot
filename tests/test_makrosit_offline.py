@@ -4,6 +4,7 @@ hand from the public API documentation), a failing source, the CoinGecko fallbac
 stale data, the interpretation (low / normal / high, EN and HR), the page with and without data, no thresholds or
 formulas on the page, the indexing switch, and (when node + Playwright are there) 372 / 1280 px without overflow."""
 import calendar
+import io
 import json
 import os
 import re
@@ -102,7 +103,15 @@ class Net:
         if "hyperliquid" in url:
             if body and body.get("type") == "fundingHistory":
                 return json.dumps(hl_funding_history(body)).encode()
+            if body and body.get("type") == "clearinghouseState":
+                return json.dumps(hl_state(body["user"])).encode()
             return fx("hyperliquid.json")
+        if "fapi.binance.com/fapi/v1/depth" in url:
+            return json.dumps(BN_FUT_DEPTH).encode()
+        for part, name in (("binance.vision/api/v3/depth", "book_binance.json"), ("books-full", "book_okx.json"),
+                           ("SOL-USD/book", "book_coinbase.json"), ("kraken.com", "book_kraken.json")):
+            if part in url:
+                return fx(name)
         if "coinbase.com" in url:
             return fx("cb_min.json" if "granularity=60" in url else "cb_candles.json" if "candles" in url else "cb.json")
         if "binance.vision" in url:
@@ -117,11 +126,56 @@ class Net:
         if "get_volatility_index_data" in url:
             return fx("dvol.json")
         if "get_book_summary_by_currency" in url:
-            return fx("deribit_options.json")
+            return json.dumps({"result": option_book("ETH" if "currency=ETH" in url else "BTC")}).encode()
         raise AssertionError(f"neočekivan URL {url}")
 
 
+def hl_state(user):
+    """clearinghouseState: the real answer of 5.12. (tests/fixtures/makro/hl_clearinghouse.json) plus, per address, a
+    made-up meme position in the same shape (a long on WIF and a short on FARTCOIN)."""
+    d = json.loads(fx("hl_clearinghouse.json"))
+    i = int(user[-2:], 16) % 7 + 1
+    d["assetPositions"] += [
+        {"type": "oneWay", "position": {"coin": "WIF", "szi": str(100000 * i), "entryPx": "0.9", "positionValue":
+         str(80000.0 * i), "liquidationPx": str(0.8 - 0.01 * i), "leverage": {"type": "cross", "value": 5}}},
+        {"type": "oneWay", "position": {"coin": "FARTCOIN", "szi": str(-50000 * i), "entryPx": "0.5",
+         "positionValue": str(30000.0 * i), "liquidationPx": "0.66", "leverage": {"type": "isolated", "value": 10}}},
+        {"type": "oneWay", "position": {"coin": "kPEPE", "szi": "-10", "entryPx": "0.01", "positionValue": "12",
+         "liquidationPx": None, "leverage": {"type": "cross", "value": 3}}}]
+    return d
+
+
+# Binance futures depth (blocked from the sandbox; shape from the API documentation, prices near the spot fixture)
+BN_FUT_DEPTH = {"lastUpdateId": 1027024, "E": 1796370815000, "T": 1796370815000,
+                "bids": [[f"{55.50 - i * 0.01:.2f}", "400.0"] for i in range(200)] + [["52.00", "90000"]],
+                "asks": [[f"{55.53 + i * 0.01:.2f}", "350.0"] for i in range(200)] + [["58.00", "80000"]]}
+
+
+def option_book(cur):
+    """A Deribit book summary in the real shape: two expiries after NOW (a weekly Friday 11 Dec and the monthly
+    25 Dec, both 08:00 UTC), strikes around the price; the weekly is built so its max pain is the middle strike."""
+    base = 50000.0 if cur == "BTC" else 1700.0
+    step = base * 0.02
+    out = []
+    for code, mult in (("11DEC26", 1.0), ("25DEC26", 3.0), ("27NOV26", 1.0)):
+        for j in range(-3, 4):
+            k = base + j * step
+            out.append({"instrument_name": f"{cur}-{code}-{int(k)}-C", "open_interest": mult * (10 + 4 * max(0, j)),
+                        "estimated_delivery_price": base * 1.01, "underlying_price": base})
+            out.append({"instrument_name": f"{cur}-{code}-{int(k)}-P", "open_interest": mult * (10 + 4 * max(0, -j)),
+                        "estimated_delivery_price": base * 1.01, "underlying_price": base})
+    return out
+
+
+def cg_volume(ex):
+    """CoinGecko /exchanges/<id>/volume_chart?days=90: one point a day at 00:00 UTC, the volume in BTC as a string."""
+    day = NOW // D * D
+    return [[(day - i * D) * 1000, str(100000.0 + (i % 7) * 5000 + len(ex))] for i in range(90, -1, -1)]
+
+
 def _cg(path):
+    if "/volume_chart" in path:
+        return cg_volume(path.split("/")[2])
     return json.loads(fx("cg_derivatives.json" if path == "/derivatives" else "cg_global.json"))
 
 
@@ -135,9 +189,20 @@ class Base(unittest.TestCase):
         C.cg = lambda p: (self.cg_calls.append(p), _cg(p))[1]
         self.env = {k: os.environ.get(k) for k in ("MAKRO_INDEX",)}
         os.environ.pop("MAKRO_INDEX", None)
+        from makrosit import kitovi as KT
+        from makrosit import korelacije as KR
+        self._lb, self._kt_pace, self._kr = KT._lb_stream, KT.PACE_S, (KR.load_market, KR.load_influencers)
+        KT._lb_stream = lambda: io.BytesIO(fx("hl_leaderboard.json"))
+        KT.PACE_S = 0
+        KR.load_market = lambda now, path=None: self._kr[0](now, self.mdb)
+        KR.load_influencers = lambda now, days=KR.DAYS, path=None: ({}, {}, 0)
 
     def tearDown(self):
         C._get, C.cg = self._get, self._cgf
+        from makrosit import kitovi as KT
+        from makrosit import korelacije as KR
+        KT._lb_stream, KT.PACE_S = self._lb, self._kt_pace
+        KR.load_market, KR.load_influencers = self._kr
         for k, v in self.env.items():
             if v is None:
                 os.environ.pop(k, None)
@@ -170,8 +235,20 @@ class TestSources(Base):
         for src in C.SOURCES:
             self.assertEqual(res.get(src), "ok", (src, res))
         self.assertNotIn("cg_deriv", res)            # Binance and Bybit worked: no CoinGecko fallback call
-        self.assertEqual(self.cg_calls, ["/global"])
+        self.assertEqual(self.cg_calls, ["/global"] + [f"/exchanges/{x}/volume_chart?days=90" for x in C.CG_EXCHANGES])
         con = C.connect(self.db)
+        _ts, kt = C.latest(con, "hl_kitovi")                                  # whales: 6 leaderboard rows read
+        self.assertEqual(kt["n_accounts"], 6)
+        self.assertIn("WIF", kt["coins"])
+        self.assertNotIn("kPEPE", kt["coins"])                                # dust positions left out
+        _ts, zd = C.latest(con, "zidovi")
+        self.assertEqual(set(zd["ex"]), {"binance", "binance_f", "okx", "coinbase", "kraken"})
+        _ts, de = C.latest(con, "deribit")
+        self.assertEqual(sorted(de["maxpain"]), ["BTC", "ETH"])
+        _ts, cv = C.latest(con, "cg_vol")
+        self.assertEqual(len(cv["binance"]), 90)
+        _ts, kr = C.latest(con, "korel")
+        self.assertIn("inf|btc_f3", kr["pairs"])
         _ts, bn = C.latest(con, "binance")
         self.assertAlmostEqual(bn["funding"]["BTC"], 0.000033)
         self.assertAlmostEqual(bn["funding"]["ETH"], -0.00002)                # one premiumIndex call for every coin
@@ -282,7 +359,8 @@ class TestSources(Base):
         n1 = sum(1 for u in net.seen if "fundingRate?symbol" in u)
         self.assertEqual(n1, 3)                                  # BTC, ETH, SOL once
         hl_hist = sum(1 for u in net.seen if "hyperliquid" in u)
-        self.assertEqual(hl_hist, 1 + len(C.MAJORS + C.MEMES) + 0)   # metaAndAssetCtxs + one history per coin
+        # metaAndAssetCtxs + one history per coin + clearinghouseState of the 6 whale accounts (hl_kitovi)
+        self.assertEqual(hl_hist, 1 + len(C.MAJORS + C.MEMES) + 6)
         net2 = Net()
         for i in range(1, 4):                                    # later hourly passes: no backfill again
             self.collect(net2, now=NOW + i * H)
@@ -545,7 +623,7 @@ class TestPage(Base):
             self.assertIn("class=sb>", html)                       # long / short stacked bar
             self.assertIn("class=sc>", html)                       # the Fear & Greed scale
             self.assertIn(U.T[lang]["explain"], html)               # the clearly marked expander
-            self.assertEqual(html.count("<details class=mx>"), len(cs))
+            self.assertEqual(html.count("<details class=mx>"), len(cs) + 1)   # + the "What moves together" section
             self.assertEqual(html.count("<details class=edu>"), 7)  # "How the market really works"
             self.assertIn(U.T[lang]["g_edu"], html)
             self.assertIn(U.T[lang]["today"], html)
@@ -568,7 +646,7 @@ class TestPage(Base):
         for lang in ("en", "hr"):
             cs = T.cards(M, lang)
             self.assertEqual(set(cs), {"funding", "fcoins", "memes", "oi", "ls", "liq", "cbp", "dvol", "stable",
-                                       "fng", "dom", "dxy", "us10y", "spx", "ff"})
+                                       "fng", "dom", "dxy", "us10y", "spx", "ff", "kitovi", "zidovi"})
             for k, c in cs.items():
                 self.assertTrue(c["line"] and c["what"] and c["now"] and c["means"], k)
             for k in ("funding", "oi", "ls", "cbp", "dvol", "stable", "dxy", "spx"):
@@ -697,6 +775,395 @@ class TestPage(Base):
                 self.assertEqual(r["wide"], [], r)
                 self.assertEqual(r["errors"], [], r)
                 self.assertGreaterEqual(r["cards"], 12)
+
+
+# ---------- 5.12.: max pain, whales, websockets, walls, correlations ------------------------------------------------------
+
+class TestMaxPain(unittest.TestCase):
+    def test_hand_computed(self):
+        # pain(90) = puts 2x10 + 1x20 = 40; pain(100) = call 1x10 + put 1x10 = 20; pain(110) = calls 1x20 + 2x10 = 40
+        self.assertEqual(C.max_pain({90: (1, 4), 100: (2, 2), 110: (5, 1)}), (100, 20))
+        self.assertEqual(C.max_pain({100: (0, 3)}), (100, 0))
+        self.assertIsNone(C.max_pain({100: (0, 0)}))
+
+    def test_expiries_weekly_and_monthly(self):
+        mp = C.options_maxpain(option_book("BTC"), NOW)
+        self.assertEqual([e["kind"] for e in mp["exp"]], ["weekly", "monthly"])     # the past 27 Nov is left out
+        self.assertEqual(time.strftime("%Y-%m-%d %H", time.gmtime(mp["exp"][0]["ts"])), "2026-12-11 08")
+        self.assertEqual(time.strftime("%Y-%m-%d", time.gmtime(mp["exp"][1]["ts"])), "2026-12-25")
+        self.assertEqual(mp["exp"][0]["strike"], 50000.0)                         # symmetric book: the middle strike
+        self.assertAlmostEqual(mp["index"], 50500.0)
+        # an expiry within the hour is not "next"
+        self.assertEqual(C.options_maxpain(option_book("BTC"), calendar.timegm((2026, 12, 11, 7, 30, 0)))["exp"][0]
+                         ["kind"], "monthly")
+
+
+class TestKitovi(unittest.TestCase):
+    def test_leaderboard_stream_any_chunk(self):
+        from makrosit import kitovi as K
+        raw = fx("hl_leaderboard.json")
+        rows = json.loads(raw)["leaderboardRows"]
+        by_val = [r["ethAddress"] for r in sorted(rows, key=lambda r: -float(r["accountValue"]))]
+        for chunk in (37, 500, 1 << 18):
+            got = K.leaderboard_top(io.BytesIO(raw), top_value=2, top_volume=2, n_max=4, chunk=chunk)
+            self.assertEqual(got[:2], by_val[:2], chunk)
+            self.assertEqual(len(got), 4)
+            self.assertEqual(len(set(got)), 4)
+
+    def test_positions_and_distance(self):
+        from makrosit import kitovi as K
+        pos = K.positions(hl_state("0x00000000000000000000000000000000000000a1"), "0xabc")
+        coins = {p["coin"] for p in pos}
+        self.assertIn("WIF", coins)
+        self.assertNotIn("XRP", coins)        # not a tracked coin
+        self.assertNotIn("kPEPE", coins)      # 12 $: dust
+        wif = next(p for p in pos if p["coin"] == "WIF")
+        self.assertEqual(wif["side"], "long")
+        self.assertAlmostEqual(wif["mark"], 0.8)                           # positionValue / |szi|
+        self.assertAlmostEqual(K.liq_distance(wif), 0.79 / 0.8 - 1)          # 0xa1: i = 1, liq 0.79
+        self.assertIsNone(K.liq_distance({"liq": None, "mark": 1.0}))
+
+    def test_aggregate_clusters(self):
+        from makrosit import kitovi as K
+        mk = lambda side, usd, liq: {"coin": "WIF", "side": side, "usd": usd, "liq": liq, "mark": 1.0, "entry": 1.0,
+                                     "lev": 5, "addr": "0x" + "1" * 40}
+        ag = K.aggregate([mk("long", 100e3, 0.90), mk("long", 300e3, 0.905), mk("long", 50e3, 0.70),
+                          mk("short", 80e3, 1.2), mk("long", 10e3, 1.1)], 3)   # a long liquidated ABOVE: skipped
+        w = ag["coins"]["WIF"]
+        self.assertEqual((w["n_long"], w["n_short"]), (4, 1))
+        self.assertAlmostEqual(w["cl_long"]["px"], (100e3 * 0.90 + 300e3 * 0.905) / 400e3)
+        self.assertAlmostEqual(w["cl_long"]["usd"], 400e3)
+        self.assertLess(w["cl_long"]["dist"], 0)
+        self.assertAlmostEqual(w["cl_short"]["px"], 1.2)
+        self.assertEqual(ag["top"][0]["addr"], "0x1111…1111")
+
+
+class FakeSock:
+    def __init__(self, chunks):
+        self.chunks, self.sent = list(chunks), []
+
+    def recv(self, n):
+        if not self.chunks:
+            return b""
+        c = self.chunks.pop(0)
+        if isinstance(c, Exception):
+            raise c
+        return c
+
+    def sendall(self, b):
+        self.sent.append(bytes(b))
+
+    def close(self):
+        pass
+
+
+class TestWebsocket(unittest.TestCase):
+    def test_frames_roundtrip(self):
+        from makrosit import wsliq as W
+        for n in (0, 5, 125, 126, 300, 65535, 65536, 70000):
+            data = bytes(range(256)) * (n // 256 + 1)
+            data = data[:n]
+            f = W.encode_frame(data, W.OP_BIN, mask=True, mask_key=b"\x01\x02\x03\x04")
+            fin, op, payload, used = W.decode_frame(bytearray(f))
+            self.assertEqual((fin, op, payload, used), (True, W.OP_BIN, data, len(f)), n)
+            self.assertIsNone(W.decode_frame(bytearray(f[:-1])) if n else None)
+        f = W.encode_frame("hi", mask=False)
+        self.assertEqual(f, b"\x81\x02hi")
+        self.assertEqual(W.encode_frame("hi", mask_key=b"\0\0\0\0")[:2], b"\x81\x82")   # the mask bit is set
+        with self.assertRaises(W.FrameError):
+            W.decode_frame(bytearray(b"\x89\x7e\x00\xff" + b"x" * 255))               # a ping of 255 bytes
+
+    def test_handshake_ping_fragments_close(self):
+        from makrosit import wsliq as W
+        state = {}
+
+        def factory(url, timeout):
+            s = FakeSock([])
+            orig = s.sendall
+
+            def sendall(b):
+                orig(b)
+                if b.startswith(b"GET "):
+                    key = re.search(rb"Sec-WebSocket-Key: (\S+)", b).group(1).decode()
+                    s.chunks += [b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n",
+                                 f"Connection: Upgrade\r\nSec-WebSocket-Accept: {W.accept_key(key)}\r\n\r\n".encode()
+                                 + W.encode_frame(b"p1", W.OP_PING, mask=False)
+                                 + W.encode_frame("hel", W.OP_TEXT, mask=False, fin=False),
+                                 W.encode_frame("lo", W.OP_CONT, mask=False),
+                                 W.encode_frame(b"\x03\xe8", W.OP_CLOSE, mask=False)]
+            s.sendall = sendall
+            state["s"] = s
+            return s
+        ws = W.WS("wss://stream.example/ws", sock_factory=factory)
+        self.assertIn(b"GET /ws HTTP/1.1", state["s"].sent[0])
+        self.assertEqual(ws.recv(), "hello")                                   # two fragments, a ping in between
+        pong = W.decode_frame(bytearray(state["s"].sent[1]))
+        self.assertEqual(pong[1:3], (W.OP_PONG, b"p1"))                       # the ping answered
+        self.assertTrue(state["s"].sent[1][1] & 0x80)                         # client frames are masked
+        with self.assertRaises(ConnectionError):
+            ws.recv()                                                          # the close frame
+
+    def test_bad_accept_refused(self):
+        from makrosit import wsliq as W
+
+        def factory(url, timeout):
+            return FakeSock([b"HTTP/1.1 101 OK\r\nSec-WebSocket-Accept: wrong\r\n\r\n"])
+        with self.assertRaises(ConnectionError):
+            W.WS("wss://x/ws", sock_factory=factory)
+
+    def test_parsers_sides(self):
+        from makrosit import wsliq as W
+        # Binance !forceOrder@arr (docs shape): SELL = a long was liquidated
+        bn = {"e": "forceOrder", "E": 1796370815123, "o": {"s": "1000PEPEUSDT", "S": "SELL", "o": "LIMIT", "f": "IOC",
+              "q": "100000", "p": "0.0101", "ap": "0.0100", "X": "FILLED", "l": "100000", "z": "100000",
+              "T": 1796370815000}}
+        self.assertEqual(W.parse_binance(json.dumps(bn)), [(1796370815, "PEPE", "long", 1000.0)])
+        bn["o"].update(S="BUY", s="XYZUSDT")
+        self.assertEqual(W.parse_binance(bn)[0][1:3], ("OTHER", "short"))
+        # Bybit allLiquidation (the real message of 5.12.): S "Buy" = a long was liquidated
+        by = {"topic": "allLiquidation.BTCUSDT", "type": "snapshot", "ts": 1796482461257,
+              "data": [{"T": 1796482460806, "s": "BTCUSDT", "S": "Buy", "v": "0.005", "p": "42873.90"},
+                       {"T": 1796482460906, "s": "BTCUSDT", "S": "Sell", "v": "1", "p": "43000"}]}
+        ev = W.parse_bybit(json.dumps(by))
+        self.assertEqual([(c, s) for _t, c, s, _u in ev], [("BTC", "long"), ("BTC", "short")])
+        self.assertAlmostEqual(ev[0][3], 0.005 * 42873.90)
+        self.assertEqual(W.parse_bybit('{"success":true,"op":"subscribe"}'), [])
+        self.assertEqual(len(W.bybit_subscribe()), 2)                                    # 15 topics, 10 per request
+
+    def test_hourly_sums_and_flush(self):
+        from makrosit import wsliq as W
+        tmp = tempfile.mkdtemp()
+        try:
+            con = C.connect(os.path.join(tmp, "m.db"))
+            agg = W.HourAgg("binance")
+            h = NOW // H * H
+            agg.add([(h + 5, "BTC", "long", 100.0), (h + 50, "BTC", "short", 40.0), (h + 60, "BTC", "long", 500.0),
+                     (h + H + 1, "SOL", "long", 7.0), (h + 2, "BTC", "long", -3.0), (h + 3, "BTC", "long", 1e12)])
+            agg.connected(h + H - 100, h + H + 50)
+            s, cov = agg.take()
+            self.assertEqual(s[(h, "BTC")], [600.0, 40.0, 3, 500.0, "long"])   # broken numbers left out
+            self.assertEqual(cov, {h: 100.0, h + H: 50.0})
+            self.assertEqual(agg.take(), ({}, {}))                               # emptied: memory stays flat
+            W.flush(con, "binance", s, cov)
+            W.flush(con, "binance", {(h, "BTC"): [10.0, 0.0, 1, 900.0, "short"]}, {h: 3600.0})
+            r = con.execute("SELECT long_usd, short_usd, n, max_usd, max_side FROM liq_x WHERE hour=? AND coin='BTC'",
+                            (h,)).fetchone()
+            self.assertEqual(r, (610.0, 40.0, 4, 900.0, "short"))
+            self.assertEqual(con.execute("SELECT secs FROM liq_cov WHERE hour=?", (h,)).fetchone()[0], 3600.0)
+            con.close()
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_reconnect_with_backoff(self):
+        from makrosit import wsliq as W
+
+        class Stop:
+            def __init__(self):
+                self.waits = []
+
+            def is_set(self):
+                return False
+
+            def wait(self, s):
+                self.waits.append(s)
+
+        msgs = [json.dumps({"topic": "allLiquidation.SOLUSDT", "data": [{"T": NOW * 1000, "s": "SOLUSDT",
+                                                                          "S": "Sell", "v": "2", "p": "50"}]})]
+
+        class Conn:
+            n = 0
+
+            def __init__(self, url):
+                Conn.n += 1
+                if Conn.n <= 2:
+                    raise ConnectionError("odbijeno")
+                self.q, self.sent = list(msgs), []
+
+            def send(self, m, *a):
+                self.sent.append(m)
+
+            def recv(self):
+                if self.q:
+                    return self.q.pop(0)
+                raise ConnectionError("veza zatvorena")
+
+            def ping(self):
+                pass
+
+            def close(self):
+                pass
+        agg, stop = W.HourAgg("bybit"), Stop()
+        clock = iter(range(0, 10000, 1)).__next__
+        W.listen("bybit", agg, stop, connect=Conn, log=None, clock=lambda: float(clock()), max_conns=3)
+        self.assertEqual(Conn.n, 3)
+        self.assertEqual(len(stop.waits), 3)
+        self.assertLess(stop.waits[0], stop.waits[1])                     # 1 s, then 2 s (+ jitter)
+        s, _cov = agg.take()
+        self.assertEqual(s[(NOW // H * H, "SOL")][:3], [0.0, 100.0, 1])     # Sell = a short was liquidated
+        b = W.Backoff(rnd=lambda: 0.0)
+        self.assertEqual([b.next() for _ in range(11)][-3:], [256.0, 300.0, 300.0])
+        b.reset()
+        self.assertEqual(b.next(), 1.0)
+
+    def test_liq_multi_reader(self):
+        from makrosit import wsliq as W
+        tmp = tempfile.mkdtemp()
+        try:
+            con = C.connect(os.path.join(tmp, "m.db"))
+            today = NOW // D * D
+            for d in (2, 1):
+                for hh in range(24):
+                    W.flush(con, "binance", {(today - d * D + hh * H, "BTC"): [100.0, 50.0, 2, 80.0, "long"]},
+                            {today - d * D + hh * H: 3600.0})
+            W.flush(con, "bybit", {(today + H, "WIF"): [30.0, 0.0, 1, 30.0, "long"]}, {today + H: 1800.0})
+            W.flush(con, "binance", {(today + 2 * H, "BTC"): [1000.0, 0.0, 1, 999.0, "long"]}, {today + 2 * H: 3600.0})
+            lx = C.liq_multi(con, NOW)
+            self.assertEqual(lx["largest"], {"ex": "binance", "coin": "BTC", "side": "long", "usd": 999.0})
+            self.assertEqual(lx["today"]["bybit"]["long"], 30.0)
+            self.assertEqual([d for d, _v in lx["days"]], [today - 2 * D, today - D])     # full days only
+            self.assertAlmostEqual(lx["days"][0][1]["binance"], 24 * 150.0)
+            self.assertLess(lx["cov"]["bybit"], 0.2)
+            con.close()
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TestZidovi(unittest.TestCase):
+    def test_walls(self):
+        from makrosit import zidovi as Z
+        self.assertEqual(Z.nice_step(0.22), 0.2)
+        self.assertEqual(Z.nice_step(4.1), 5)
+        books = {"a": ([(99.9, 10), (95.1, 1000), (80, 5000)], [(100.1, 10), (104.9, 500)]),
+                 "b": ([(99.8, 10), (95.05, 500)], [(100.2, 10), (104.95, 100), (130, 9999)])}
+        w = Z.walls(books, n=2)
+        self.assertAlmostEqual(w["mid"], 100.0)
+        self.assertEqual(w["step"], 0.5)
+        self.assertAlmostEqual(w["bid"][0]["usd"], 95.1 * 1000 + 95.05 * 500)      # both exchanges in one bin
+        self.assertEqual(w["bid"][0]["top_ex"], "a")
+        self.assertLess(w["bid"][0]["dist"], -0.04)
+        self.assertGreater(w["ask"][0]["dist"], 0.04)
+        self.assertTrue(all(abs(x["dist"]) <= 0.1 for x in w["bid"] + w["ask"]))   # 80 and 130: outside +-10 %
+        self.assertAlmostEqual(w["depth"]["bid"]["2"], 99.9 * 10 + 99.8 * 10)
+        self.assertIsNone(Z.walls({"a": ([], [])}))
+
+    def test_parse_books(self):
+        from makrosit import zidovi as Z
+        for ex, name in (("binance", "book_binance.json"), ("okx", "book_okx.json"),
+                         ("coinbase", "book_coinbase.json"), ("kraken", "book_kraken.json")):
+            b, a = Z.parse_book(ex, json.loads(fx(name)))
+            self.assertGreater(len(b), 50, ex)
+            self.assertLess(max(p for p, _q in b), min(p for p, _q in a), ex)
+        with self.assertRaises(ValueError):
+            Z.parse_book("okx", {"code": "51000", "data": []})
+
+
+class TestKorelacije(unittest.TestCase):
+    def series(self, n, f, seed=1):
+        import random
+        rnd = random.Random(seed)
+        return {i * D: f(i, rnd) for i in range(n)}
+
+    def test_spearman_and_ranks(self):
+        from makrosit import korelacije as K
+        self.assertEqual(K.ranks([10, 20, 20, 5]), [2.0, 3.5, 3.5, 1.0])
+        self.assertAlmostEqual(K.spearman([1, 2, 3, 4], [10, 20, 30, 40]), 1.0)
+        self.assertAlmostEqual(K.spearman([1, 2, 3, 4], [4, 3, 2, 1]), -1.0)
+        self.assertIsNone(K.spearman([1, 1, 1], [1, 2, 3]))
+
+    def test_known_sign_and_too_few(self):
+        from makrosit import korelacije as K
+        x = self.series(120, lambda i, r: r.gauss(0, 1))
+        y_pos = {d: 0.8 * v + 0.3 * __import__("random").Random(d).gauss(0, 1) for d, v in x.items()}
+        y_neg = {d: -v for d, v in y_pos.items()}
+        p = K.pair_stats(x, y_pos, b=300)
+        self.assertTrue(p["robust"])
+        self.assertGreater(p["rho"], 0.5)
+        self.assertGreater(p["lo"], 0)
+        q = K.pair_stats(x, y_neg, b=300)
+        self.assertTrue(q["robust"])
+        self.assertLess(q["rho"], -0.5)
+        few = K.pair_stats({d: v for d, v in list(x.items())[:K.MIN_N - 1]}, y_pos, b=50)
+        self.assertEqual((few["rho"], few["robust"], few["n"]), (None, False, K.MIN_N - 1))
+        noise = K.pair_stats(x, self.series(120, lambda i, r: r.gauss(0, 1), seed=99), b=300)
+        self.assertFalse(noise["robust"])
+
+    def test_unstable_halves_not_robust(self):
+        from makrosit import korelacije as K
+        x = self.series(100, lambda i, r: r.gauss(0, 1))
+        y = {d: (v if d < 50 * D else -v) * 3 + 0.01 for d, v in x.items()}   # the link flips half way
+        self.assertFalse(K.pair_stats(x, y, b=200)["robust"])
+
+    def test_no_future_leakage(self):
+        from makrosit import korelacije as K
+        btc = {i * D: 100.0 + i for i in range(60)}
+        mk = {"btc": btc, "sol": dict(btc), "fng": {d: 50.0 for d in btc}, "memevol": {d: 1e8 + d for d in btc}}
+        rows1, cols1, _ = K.build(NOW, mk, {}, {d: 0.1 for d in btc}, {})
+        later = dict(btc)
+        for d in later:
+            if d > 40 * D:
+                later[d] *= 3        # a different future
+        rows2, cols2, _ = K.build(NOW, {**mk, "btc": later, "sol": later}, {}, {d: 0.1 for d in btc}, {})
+        for k in rows1:
+            self.assertEqual({d: v for d, v in rows1[k].items() if d <= 40 * D},
+                             {d: v for d, v in rows2[k].items() if d <= 40 * D}, k)
+        for k in ("btc0", "btc_p3"):        # same-day / past returns: known by the end of day d
+            self.assertEqual({d: v for d, v in cols1[k].items() if d <= 40 * D},
+                             {d: v for d, v in cols2[k].items() if d <= 40 * D}, k)
+        self.assertNotEqual(cols1["btc_f3"][39 * D], cols2["btc_f3"][39 * D])  # the forward target does change
+        self.assertNotIn(59 * D, cols1["btc_f3"])                              # no target without 3 future closes
+        # the contrarian tags use only the mood's own past: changing later days never re-tags an earlier one
+        inf = self.series(80, lambda i, r: r.gauss(0, 1))
+        fwd = {d: 0.0 for d in inf}
+        a = K.contrarian(inf, fwd, b=10)
+        inf2 = {d: (v if d <= 50 * D else v + 100) for d, v in inf.items()}
+        b = K.contrarian({d: v for d, v in inf2.items() if d <= 50 * D}, fwd, b=10)
+        c = K.contrarian({d: v for d, v in inf.items() if d <= 50 * D}, fwd, b=10)
+        self.assertEqual(b, c)
+        self.assertGreaterEqual(a["n_ext"], b["n_ext"])
+
+    def test_contrarian_finds_weaker_returns(self):
+        from makrosit import korelacije as K
+        inf = self.series(160, lambda i, r: r.gauss(0, 1), seed=5)
+        fwd = {d: (-0.05 if v > 0.9 else 0.01) + 0.002 * ((d // D) % 3) for d, v in inf.items()}
+        out = K.contrarian(inf, fwd, b=300)
+        self.assertTrue(out["robust"])
+        self.assertLess(out["diff"], 0)
+
+    def test_mood_days_from_calls(self):
+        from makrosit import korelacije as K
+        day = 20 * D
+        calls = [{"id": i, "asset": "BTC", "handle": f"h{i}", "ts": day + 100 + i, "direction": "up" if i < 6 else
+                  "down", "conditional": 0, "withdraws": None, "promo": 0, "unclear": 0, "confidence": "high"}
+                 for i in range(8)]
+        calls.append({**calls[0], "id": 99, "ts": day + D + 5, "direction": "down"})   # the next day: not in day 20
+        inf, inf_w = K.mood_days(calls, [], [day, day + D], 5)
+        self.assertAlmostEqual(inf[day], (6 - 2) / 8)
+        self.assertNotIn(day + D, inf)                                          # one account: too few
+        self.assertAlmostEqual(inf_w[day], (6 - 2) / 8)                         # no outcomes: equal weights
+
+    def test_view_and_page_section(self):
+        from makrosit import dodaci, korelacije as K
+        pairs = {f"{r}|{c}": {"n": 10, "rho": None, "robust": False} for r in K.ROWS for c in K.COLS
+                 if (r, c) not in K.SAME}
+        M = {"now": NOW, "korel": {"pairs": pairs, "concl": [], "inf_days": 10, "inf_last": NOW - 30 * D}}
+        v = dodaci.korel_view(M, "hr", infl_public=False)
+        self.assertIn("premalo podataka", " ".join(v["notes"]).lower())
+        self.assertTrue(any("ne prikupljaju" in n for n in v["notes"]))         # honest about the stopped feed
+        self.assertNotIn("/hr/makro-influenceri", [h for h, _n in v["links"]])   # their pages are off
+        self.assertIn("/hr/makro-influenceri", [h for h, _n in dodaci.korel_view(M, "hr", True)["links"]])
+        pairs["inf|btc_f3"] = {"n": 64, "rho": -0.41, "robust": True, "strong": True}
+        M["korel"]["concl"] = [{"key": "inf|btc_f3", "sign": -1, "n": 64, "strong": True},
+                               {"key": "contra", "sign": -1, "n": 70, "strong": False}]
+        for lang, want in (("hr", "Bitcoin u iduća 3 dana češće ide slabije (na 64 dana, dosta pouzdano)"),
+                           ("en", "Bitcoin more often does worse over the next 3 days (64 days, fairly reliable)")):
+            html = U.korel_html(lang, M)
+            self.assertIn(want, html)
+            self.assertIn("kc kok", html)                                       # the one reliable square coloured
+            self.assertEqual(html.count("kc gr"), 0)
+            text = re.sub(r"<[^>]+>", " ", html)
+            for bad in ("MIN_N", "0.35", "99 %", "99%", "bootstrap", "ALPHA", "Spearman"):
+                self.assertNotIn(bad, text, bad)
+        self.assertEqual(U.korel_html("hr", {"now": NOW}), "")
 
 
 def esc_(s):

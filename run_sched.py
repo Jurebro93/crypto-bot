@@ -11,6 +11,7 @@ process that ends and gives its memory back; this process only keeps the clock. 
   market  run_market.py collect every MARKET_EVERY_MIN minutes (default 60); light (no heavy lock, 9.11.)
   usage   run_usage.py tick     every USAGE_EVERY_MIN minutes (default 15); light (no heavy lock, 9.11.)
   makrosit run_makro.py tick    every MAKRO_SIT_EVERY_MIN minutes (default 60): macro situation sources; light
+  makrosit_ws run_makro.py ws   always on (restarted when it exits): Binance / Bybit liquidation websockets; light
   trziste run_market.py trziste every TRZISTE_EVERY_MIN minutes (default 360): market timeline vs tokens, analysis only
   corr    run_corr.py run       every CORR_EVERY_MIN minutes (default 60)
   postai  run_learn.py postai   every POSTAI_EVERY_MIN minutes (default 30): AI labels of KOL posts (learn/postai.py; Telegram not since 19.11.)
@@ -254,6 +255,25 @@ def every_hours(name, args, config, key="every_h", night=False):
         time.sleep(300)
 
 
+def forever(name, args, off_env=None):
+    """5.12. (makrosit/wsliq.py): a long-running light job (a websocket listener), started after the light delay and
+    restarted whenever it exits: after 30 s, doubling to 30 min while it keeps dying young; a run of 10 minutes or more
+    resets the wait. off_env: an environment switch that keeps it off ("0")."""
+    if off_env and os.environ.get(off_env, "1") == "0":
+        print(f"{name}: isključeno ({off_env}=0)", flush=True)
+        return
+    time.sleep(LIGHT_START_DELAY_S)
+    wait = 30.0
+    while True:
+        t0 = time.time()
+        try:
+            run(name, args, light=True)
+        except Exception as e:  # noqa: BLE001 - the scheduler must not die
+            print(f"{name}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        wait = 30.0 if time.time() - t0 >= 600 else min(1800.0, wait * 2)
+        time.sleep(wait)
+
+
 def exits_refit():
     """pravila izlaza naučena su pod starom mehanikom izlaza"""
     # reads the small JSON itself: this process lives 24/7, so it does not import the learning code
@@ -283,6 +303,9 @@ JOBS = [
     # 4.12. (vlasnik: makro situacija s tumačenjem; makrosit/): derivatives every hour, FRED / stablecoins / options once
     # a day in the night window (the job decides itself); small free HTTP reads, light, no lock
     ("makrosit", every, (["run_makro.py", "tick"], float(os.environ.get("MAKRO_SIT_EVERY_MIN", "60")), True)),
+    # 5.12. (vlasnik: likvidacije s više burzi): Binance and Bybit publish liquidations only on websockets; one small
+    # listener keeps only hourly sums (makrosit/wsliq.py; ~25 MB, well under 1 % CPU); MAKRO_WS=0 keeps it off
+    ("makrosit_ws", forever, (["run_makro.py", "ws"], "MAKRO_WS")),
     # 20.11. (vlasnik: BTC, Fear & Greed i volumen meme platformi uz skokove i padove tokena; market/trziste.py): analysis
     # only, local databases + one free DefiLlama call (the first run backfills: up to 6 free calls); light, nice 10
     ("trziste", every, (["run_market.py", "trziste"], float(os.environ.get("TRZISTE_EVERY_MIN", "360")), True)),

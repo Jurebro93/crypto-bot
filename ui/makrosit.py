@@ -12,6 +12,13 @@ three answers (what it is / what it says now / what it means for you). Then "How
 makers, liquidity and stop hunts, squeezes, funding on a 1,000 $ example, open interest with price, the dollar and
 bonds, how to use this for meme coins), the FAQ (JSON-LD), sources and links.
 
+5.12. (vlasnik, "inspirirano liquidate.fun" + korelacije): the options card carries the max pain of the nearest BTC
+and ETH expiries; new cards for the Hyperliquid whales (long / short per coin, liquidation clusters, the largest
+positions with a shortened address) and the SOL order-book walls (a depth ladder); the liquidations card adds Binance
+and Bybit (websockets) to OKX; and the section "What moves together" (makrosit/dodaci.korel_view: a correlation grid
+coloured only where reliable, 3-5 plain conclusions, two dual-line charts, links). Tables are drawn as div grids: the
+site's shell folds real tables into rows on phones.
+
 Built ONLY from stored rows (makrosit/collect.py via makrosit/tumac.load; ui/public caches the HTML a short time on
 top): a page view never calls an API. A source that is missing or late is named in a small note and its card is not
 drawn; numbers are never invented.
@@ -44,13 +51,17 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
                    "hyperliquid": "coin futures (Hyperliquid)", "coinbase": "Coinbase premium",
                    "cg_global": "Bitcoin dominance (CoinGecko)", "okx_fhist": "funding history (OKX)",
                    "fred": "US markets (FRED)", "stable": "stablecoins (DefiLlama)", "deribit": "options (Deribit)",
-                   "binance": "Binance", "bybit": "Bybit", "fng": "Fear & Greed (alternative.me)"},
+                   "binance": "Binance", "bybit": "Bybit", "fng": "Fear & Greed (alternative.me)",
+                   "hl_kitovi": "whale positions (Hyperliquid)", "zidovi": "SOL order books",
+                   "cg_vol": "exchange volume (CoinGecko)", "korel": "what moves together"},
             "hr": {"okx": "OKX (funding, open interest, long/short)", "okx_liq": "likvidacije (OKX)",
                    "hyperliquid": "futuresi coina (Hyperliquid)", "coinbase": "Coinbase premija",
                    "cg_global": "dominacija Bitcoina (CoinGecko)", "okx_fhist": "povijest fundinga (OKX)",
                    "fred": "američka tržišta (FRED)", "stable": "stablecoini (DefiLlama)",
                    "deribit": "opcije (Deribit)", "binance": "Binance", "bybit": "Bybit",
-                   "fng": "strah i pohlepa (alternative.me)"}}
+                   "fng": "strah i pohlepa (alternative.me)", "hl_kitovi": "pozicije kitova (Hyperliquid)",
+                   "zidovi": "knjige naloga za SOL", "cg_vol": "volumen burzi (CoinGecko)",
+                   "korel": "što se s čim poklapa"}}
 
 T = {
     "en": dict(
@@ -71,10 +82,12 @@ T = {
         lev_p="Futures let traders bet with borrowed money. The more of it there is, the bigger the forced selling "
               "(or buying) when the price moves against them.",
         edu_p="Short explainers for the ideas behind the numbers. Tap a topic to open it.",
-        src="Sources: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, DefiLlama, CoinGecko, alternative.me and "
-            "FRED (Federal Reserve Bank of St. Louis). Derivatives are read every hour, US markets, stablecoins and "
-            "options once a day.",
+        src="Sources: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, Kraken, DefiLlama, CoinGecko, "
+            "alternative.me and FRED (Federal Reserve Bank of St. Louis). Derivatives and order books are read every "
+            "hour, liquidations of Binance and Bybit live, whale positions every two hours, US markets, stablecoins, "
+            "options and exchange volume once a day.",
         longs="Longs pay", shorts="Shorts pay", axis_l="← shorts pay", axis_r="longs pay →",
+        ls_short="← short", ls_long="long →",
         open_more="Open"),
     "hr": dict(
         title="Makro situacija danas: funding, poluga, dolar, objašnjeno | MemeSonar",
@@ -94,10 +107,12 @@ T = {
         lev_p="Futuresi traderima omogućuju klađenje posuđenim novcem. Što ga je više, to je veća prisilna prodaja "
               "(ili kupnja) kad se cijena okrene protiv njih.",
         edu_p="Kratka objašnjenja pojmova iza brojki. Dodirni temu da je otvoriš.",
-        src="Izvori: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, DefiLlama, CoinGecko, alternative.me i FRED "
-            "(Federal Reserve Bank of St. Louis). Derivati se čitaju svaki sat, američka tržišta, stablecoini i opcije "
-            "jednom dnevno.",
+        src="Izvori: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, Kraken, DefiLlama, CoinGecko, "
+            "alternative.me i FRED (Federal Reserve Bank of St. Louis). Derivati i knjige naloga čitaju se svaki sat, "
+            "likvidacije Binancea i Bybita uživo, pozicije kitova svaka dva sata, američka tržišta, stablecoini, "
+            "opcije i volumen burzi jednom dnevno.",
         longs="Plaćaju longovi", shorts="Plaćaju shortovi", axis_l="← plaćaju shortovi", axis_r="plaćaju longovi →",
+        ls_short="← short", ls_long="long →",
         open_more="Otvori"),
 }
 
@@ -418,6 +433,44 @@ margin-top:9px}.mx dd{margin:2px 0 0;font-size:15px;line-height:1.55}
 .ms .chips a{white-space:nowrap}
 .mfaq details{border-bottom:1px solid var(--line);padding:12px 0}.mfaq summary{cursor:pointer;font-weight:650}
 .mfaq p{color:var(--mut);margin:8px 0 0;max-width:760px}
+.kvl{display:grid;gap:4px;font-size:13.5px}.kvr{display:grid;grid-template-columns:minmax(0,1fr) auto 62px;gap:8px;
+align-items:baseline}.kvr .ms-lb{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kvr small{color:var(--mut);font-weight:400}.kvr>small{text-align:right}.kvr>small.up,.kvr>small.dn{font-weight:600}
+.lsb{font-size:12.5px;--lw:62px}.lsh,.lsr{display:grid;grid-template-columns:var(--lw) minmax(0,1fr) minmax(0,1fr);
+column-gap:4px;align-items:center}.lsh{color:var(--mut);font-size:11.5px;margin:0 0 3px}.lsh .s{text-align:right}
+.lsr{min-height:22px}.lsr .ms-lb{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lsk{position:relative;display:flex;align-items:center;height:16px;min-width:0}.lsk i{display:block;height:10px;
+border-radius:3px;min-width:1px}.lsk.s{flex-direction:row-reverse;border-right:1px solid var(--line)}
+.lsk.s i{background:var(--ms-short)}.lsk.l i{background:var(--ms-long)}
+.lsk em{font-style:normal;font-size:11px;color:var(--mut);padding:0 4px;white-space:nowrap}
+.mtb{font-size:12.5px}.mtr{display:grid;grid-template-columns:5.5em 3.6em 6.2em minmax(0,1fr) auto;gap:2px 8px;
+padding:5px 0;border-bottom:1px solid var(--line);align-items:baseline}.mtr span{white-space:nowrap;overflow:hidden;
+text-overflow:ellipsis}.mtr .c0{font-weight:650}.mtr .c4{color:var(--mut);font-family:ui-monospace,monospace;font-size:11.5px}
+.mth{color:var(--mut);font-weight:600;font-size:11.5px;padding-top:0}.mth span{font-weight:600}
+@media(max-width:520px){.mth{display:none}.mtr{grid-template-columns:auto auto minmax(0,1fr)}.mtr .c3{grid-column:1/3;
+color:var(--mut)}.mtr .c3:before{content:attr(data-h)}.mtr .c4{text-align:right}}
+.ldd{font-size:12.5px}.ldr{display:grid;grid-template-columns:7.2em minmax(0,1fr) auto;gap:6px;align-items:center;
+min-height:21px}.ldr small{color:var(--mut);font-size:10.5px}.ldr .ms-tk{display:block;height:10px;border-radius:3px;
+background:var(--ms-soft)}.ldr .ms-tk i{display:block;height:100%;border-radius:3px}.ldr.ask .ms-tk i{background:#d1453b;
+opacity:.75}.ldr.bid .ms-tk i{background:var(--good,#16a34a);opacity:.75}.ldr .ms-vl{text-align:right;white-space:nowrap}
+.ldr .ms-vl small{display:block;line-height:1}.ldr.mid{border-top:1px dashed var(--mut);border-bottom:1px dashed var(--mut);
+font-weight:650;margin:2px 0}.ldm{color:var(--mut);font-weight:500}
+.ldl,.xlg,.klg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--mut);margin-top:5px}
+.ldl i,.xlg i,.klg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.ldl .ask i{background:#d1453b}.ldl .bid i{background:var(--good,#16a34a)}
+.xlg i.a{background:var(--ms-ink)}.xlg i.b{background:#8a8f9c}
+.lc.dl .yr{grid-column:3;grid-row:1}.lc.dl .yr span{left:0;right:auto}.lc.dl .xa{grid-column:2}
+.ms .ln2{fill:none;stroke:#8a8f9c;stroke-width:1.6;stroke-linejoin:round}
+.kor .kcl{margin:2px 0 10px;padding-left:20px;font-size:15.5px;line-height:1.55;font-weight:550}.kor .kcl li{margin:4px 0}
+.kg{display:grid;grid-template-columns:minmax(5.6em,11em) repeat(var(--nc),minmax(0,40px));gap:3px;font-size:11.5px;
+align-items:center}.kg .kr{font-weight:600;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kg .kh{height:92px;display:flex;align-items:flex-end;justify-content:center}.kg .kh span{writing-mode:vertical-rl;
+transform:rotate(180deg);white-space:nowrap;color:var(--mut);font-weight:600}
+.kg .kc{height:28px;display:flex;align-items:center;justify-content:center;border-radius:5px;font-size:10px;letter-spacing:-.02em;overflow:hidden}
+.kg .gr{background:var(--ms-soft);color:var(--mut)}.kg .na{color:var(--line)}.kg .kok{color:var(--fg);font-weight:650}
+.klg i.p{background:var(--ms-long)}.klg i.n{background:var(--ms-short)}.klg i.kgy{background:var(--ms-soft);
+border:1px solid var(--line)}.kch{display:grid;gap:4px}@media(min-width:860px){.kch{grid-template-columns:1fr 1fr;gap:18px}}
+.kln{font-size:13.5px;margin:10px 0 4px}.kln .chips{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:4px}
 @media(max-width:420px){.msv b{font-size:26px}.db .ax{display:none}.db .ax,.ms-dr{grid-template-columns:var(--lw) minmax(0,1fr) 70px}
 .ms-dr .ms-vl{font-size:12px}}
 """
@@ -440,6 +493,13 @@ def fmt(v, kind, lang):
         return f"{s} %" if lang == "hr" else f"{s}%"
     if kind.startswith("num"):
         return num(v, lang, int(kind[-1]))
+    if kind == "px":
+        from makrosit.tumac import price
+        return price(v, lang)
+    if kind == "pct1":
+        return pct(v, lang, 1)
+    if kind == "sent":   # the influencers' net mood, -1..+1, as "+40%"
+        return pct(v, lang, 0)
     return num(v, lang, 2)
 
 
@@ -598,8 +658,141 @@ def scale_html(c, lang):
             f"<div class=lgd><span>{c['lo']}</span>{lg}<span>{c['hi']}</span></div></div>")
 
 
+def kv_html(c, lang):
+    """Plain rows: label (with a small sub-label), value, a coloured note (max pain per expiry)."""
+    out = []
+    for r in c["rows"]:
+        cls = "up" if r.get("dir") == "pos" else "dn" if r.get("dir") == "neg" else ""
+        sub = f" <small>{esc(r['sub'])}</small>" if r.get("sub") else ""
+        out.append(f"<div class=kvr><span class=ms-lb>{esc(r['l'])}{sub}</span><b>{esc(r['v'])}</b>"
+                   f"<small class={cls or 'mu'}>{esc(r.get('note') or '')}</small></div>")
+    return f"<div class=kvl>{''.join(out)}</div>"
+
+
+def lsrows_html(c, lang):
+    """Per row a long / short pair of bars on one scale (whales per coin, liquidations per exchange)."""
+    t = T[lang]
+    m = max((max(r["long"], r["short"]) for r in c["rows"]), default=0) or 1.0
+    out = [f"<div class=lsh><span></span><span class=s>{esc(t['ls_short'])}</span><span class=l>"
+           f"{esc(t['ls_long'])}</span></div>"]
+    for r in c["rows"]:
+        out.append(f"<div class=lsr><span class=ms-lb>{esc(r['l'])}</span>"
+                   f"<span class='lsk s'><i style='width:{100 * r['short'] / m:.1f}%'></i>"
+                   f"<em>{esc(fmt(r['short'], 'usd', lang)) if r['short'] else ''}</em></span>"
+                   f"<span class='lsk l'><i style='width:{100 * r['long'] / m:.1f}%'></i>"
+                   f"<em>{esc(fmt(r['long'], 'usd', lang)) if r['long'] else ''}</em></span></div>")
+    return f"<div class=lsb style='--lw:{_lw(c['rows'])}'>{''.join(out)}</div>"
+
+
+def tbl_html(c, lang):
+    """A small table drawn with a grid of divs (the site turns real tables into folding rows on phones): a header
+    on wide screens, every row on two lines on a phone."""
+    head = "".join(f"<span>{esc(h)}</span>" for h in c["head"])
+    rows = "".join("<div class=mtr>" + "".join(f"<span class=c{i} data-h='{esc(c['head'][i])}: '>{esc(x)}</span>"
+                                               for i, x in enumerate(r))
+                   + "</div>" for r in c["rows"])
+    return f"<div class=mtb><div class='mtr mth'>{head}</div>{rows}</div>"
+
+
+def ladder_html(c, lang):
+    """The depth ladder: sell walls above the price, buy walls below, bar width by USD."""
+    m = max((r["usd"] for r in c["rows"] if not r.get("mid")), default=0) or 1.0
+    out = []
+    for r in c["rows"]:
+        if r.get("mid"):
+            out.append(f"<div class='ldr mid'><span>{esc(fmt(r['px'], 'px', lang))}</span><span class=ldm>"
+                       f"{esc(c['mid'])}</span><span></span></div>")
+            continue
+        out.append(f"<div class='ldr {r['side']}'><span>{esc(fmt(r['px'], 'px', lang))} <small>"
+                   f"{esc(fmt(r['dist'], 'pct1', lang))}</small></span><span class=ms-tk><i style='width:"
+                   f"{100 * r['usd'] / m:.1f}%'></i></span><span class=ms-vl>{esc(fmt(r['usd'], 'usd', lang))}"
+                   f"<small>{esc(r.get('ex') or '')}</small></span></div>")
+    lg = (f"<div class=ldl><span class=ask><i></i>{esc(c['ask'])}</span><span class=bid><i></i>{esc(c['bid'])}"
+          f"</span></div>")
+    return f"<div class=ldd>{''.join(out)}{lg}</div>"
+
+
+XC = ("#d9a514", "#5b6472", "#2f9e8f")   # exchanges: not the long / short colours
+
+
+def xcols_svg(c, lang):
+    """Daily columns stacked by exchange, with a legend."""
+    days, keys = c["days"], c["keys"]
+    tot = [sum(v.get(k, 0.0) for k in keys) for _d, v in days]
+    hi = max(tot) or 1.0
+    n = len(days)
+    bw = W / n
+    rects = []
+    for i, (_d, v) in enumerate(days):
+        y0 = 100 - PAD
+        for j, k in enumerate(keys):
+            h = (100 - 2 * PAD) * (v.get(k, 0.0) / hi)
+            if h <= 0:
+                continue
+            rects.append(f"<rect x='{i * bw + bw * 0.15:.2f}' y='{y0 - h:.2f}' width='{bw * 0.7:.2f}' "
+                         f"height='{max(h, 0.3):.2f}' style='fill:{XC[j % len(XC)]}'/>")
+            y0 -= h
+    ya = (f"<span style='top:{PAD:.1f}%'>{esc(fmt(hi, 'usd', lang))}</span>"
+          f"<span style='top:{100 - PAD:.1f}%'>{esc(fmt(0.0, 'usd', lang))}</span>")
+    yw = max(len(fmt(hi, 'usd', lang)), 3) * 0.58 + 0.3
+    xa = f"<span>{esc(_date(days[0][0], lang))}</span><span>{esc(_date(days[-1][0], lang))}</span>"
+    lg = "".join(f"<span><i style='background:{XC[j % len(XC)]}'></i>{esc(nm)}</span>"
+                 for j, nm in enumerate(c["names"]))
+    return (f"<div class=lc><div class=ya style='width:{yw:.1f}em'>{ya}</div><svg viewBox='0 0 {W:.0f} 100' "
+            f"preserveAspectRatio=none aria-hidden=true><line class=gl x1=0 x2={W:.0f} y1={PAD} y2={PAD} "
+            f"vector-effect=non-scaling-stroke />{''.join(rects)}</svg><div class=xa>{xa}</div></div>"
+            f"<div class=xlg>{lg}</div>")
+
+
+def dual_svg(c, lang):
+    """Two lines on their own scales over the same days: A on the left axis (accent), B on the right (grey)."""
+    a, b = c["a"], c["b"]
+    t0 = min(a[0][0], b[0][0])
+    t1 = max(a[-1][0], b[-1][0])
+    span = (t1 - t0) or 1
+
+    def scale(pts, lo=None, hi=None):
+        vals = [v for _t, v in pts]
+        lo = min(vals) if lo is None else min(lo, min(vals))
+        hi = max(vals) if hi is None else max(hi, max(vals))
+        if hi == lo:
+            hi, lo = hi + 1, lo - 1
+        return lo, hi, (lambda v: PAD + (100 - 2 * PAD) * (hi - v) / (hi - lo))
+
+    def poly(pts, y):
+        return " ".join(f"{W * (t - t0) / span:.1f},{y(v):.1f}" for t, v in pts)
+    la, ha, ya_ = scale(a, c.get("lo_a"), c.get("hi_a"))
+    lb, hb, yb_ = scale(b)
+    if c.get("shared"):   # one axis for both (two series turned into an index of their first day)
+        la, ha, ya_ = scale(a + b)
+        lb, hb, yb_ = la, ha, ya_
+    fa = (lambda v: fmt(v, "sent", lang)) if c["fa"] == "sent" else (lambda v: fmt(v, c["fa"], lang))
+    fb = (lambda v: fmt(v, c["fb"], lang))
+    zero = (f"<line class=gz x1=0 x2={W:.0f} y1={ya_(0):.1f} y2={ya_(0):.1f} vector-effect=non-scaling-stroke />"
+            if la < 0 < ha else "")
+    svg = (f"<svg viewBox='0 0 {W:.0f} 100' preserveAspectRatio=none aria-hidden=true>"
+           f"<line class=gl x1=0 x2={W:.0f} y1={PAD} y2={PAD} vector-effect=non-scaling-stroke />"
+           f"<line class=gl x1=0 x2={W:.0f} y1={100 - PAD} y2={100 - PAD} vector-effect=non-scaling-stroke />{zero}"
+           f"<polyline class=ln2 points='{poly(b, yb_)}' vector-effect=non-scaling-stroke />"
+           f"<polyline class=ln points='{poly(a, ya_)}' vector-effect=non-scaling-stroke /></svg>")
+    left = (f"<span style='top:{PAD:.1f}%'>{esc(fa(ha))}</span><span style='top:{100 - PAD:.1f}%'>{esc(fa(la))}"
+            f"</span>")
+    right = (f"<span style='top:{PAD:.1f}%'>{esc(fb(hb))}</span><span style='top:{100 - PAD:.1f}%'>{esc(fb(lb))}"
+             f"</span>")
+    wl = max(len(fa(ha)), len(fa(la))) * 0.58 + 0.3
+    wr = 0.0 if c.get("shared") else max(len(fb(hb)), len(fb(lb))) * 0.58 + 0.3
+    if c.get("shared"):
+        right = ""
+    xa = f"<span>{esc(_date(t0, lang))}</span><span>{esc(_date(t1, lang))}</span>"
+    lg = (f"<div class=xlg><span><i class=a></i>{esc(c['la'])}</span><span><i class=b></i>{esc(c['lb'])}</span>"
+          f"</div>")
+    return (f"<div class='lc dl' style='grid-template-columns:{wl:.1f}em minmax(0,1fr) {wr:.1f}em'><div class=ya>"
+            f"{left}</div>{svg}<div class='ya yr'>{right}</div><div class=xa>{xa}</div></div>{lg}")
+
+
 CHART = {"line": line_svg, "cols": cols_svg, "dbars": dbars_html, "hbars": hbars_html, "stack": stack_html,
-         "scale": scale_html}
+         "scale": scale_html, "kv": kv_html, "lsrows": lsrows_html, "tbl": tbl_html, "ladder": ladder_html,
+         "xcols": xcols_svg, "dual": dual_svg}
 
 
 def chart_html(c, lang):
@@ -668,6 +861,51 @@ def edu_html(lang):
     return f"<div class=ms-edu>{''.join(out)}</div>"
 
 
+def _cell(c, lang, k):
+    """One square of the grid: the value coloured only when reliable, else grey."""
+    if not c or c.get("rho") is None:
+        return f"<span class='kc na' title='{esc(k['nodata'])}'>–</span>"
+    v = c["rho"]
+    txt = fmt(v, "num2", lang)
+    if not c.get("robust"):
+        return f"<span class='kc gr' title='{esc(k['unrel'])} · n={c['n']}'>{esc(txt)}</span>"
+    a = min(1.0, 0.25 + abs(v))
+    col = "var(--ms-long)" if v > 0 else "var(--ms-short)"
+    return (f"<span class='kc kok' style='background:color-mix(in srgb,{col} {a * 100:.0f}%,transparent)' "
+            f"title='n={c['n']}'>{esc(txt)}</span>")
+
+
+def korel_html(lang, M):
+    """The "What moves together" section (makrosit/dodaci.korel_view), '' without a stored result."""
+    from makrosit import dodaci
+    try:
+        v = dodaci.korel_view(M, lang)
+    except Exception as e:  # noqa: BLE001 - the section never takes the page down
+        print(f"makro situacija: korelacije: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+    if not v:
+        return ""
+    k = v["t"]
+    head = "".join(f"<span class=kh><span>{esc(n)}</span></span>" for _c, n in v["cols"])
+    body = "".join(f"<span class=kr>{esc(n)}</span>" + "".join(_cell(v["cells"].get(f"{r}|{c}"), lang, k)
+                                                              for c, _n in v["cols"]) for r, n in v["rows"])
+    grid = "" if not v["rows"] else (
+            f"<div class=kg style='--nc:{len(v['cols'])}'><span></span>{head}{body}</div><div class=klg><span><i class=p></i>{esc(k['legend_pos'])}</span><span><i class=n></i>"
+            f"{esc(k['legend_neg'])}</span><span><i class=kgy></i>{esc(k['legend_grey'])}</span></div>")
+    concl = "".join(f"<li>{esc(x)}</li>" for x in v["concl"])
+    notes = "".join(f"<p class=mnote>{esc(x)}</p>" for x in v["notes"])
+    charts = "".join(chart_html(c, lang) for c in v["charts"])
+    links = "".join(f"<a href={h}>{esc(n)}</a>" for h, n in v["links"])
+    fig = f"<figure class=ch>{grid}</figure>" if grid else ""
+    exp = (f"<details class=mx><summary><span>{esc(k['explain'])}</span><i class=chev aria-hidden=true></i></summary>"
+           f"<dl><dt>{esc(k['what'])}</dt><dd>{esc(k['what_txt'])}</dd><dt>{esc(k['warn'])}</dt>"
+           f"<dd>{esc(k['warn_txt'])}</dd></dl></details>")
+    return (f"<h2 class=s id=g-kor>{esc(k['h2'])}</h2><p class=gp>{esc(k['intro'])}</p>"
+            f"<section class='msc kor'>" + (f"<ul class=kcl>{concl}</ul>" if concl else "") + notes
+            + f"{fig}<div class=kch>{charts}</div>{exp}"
+            f"<p class=kln><b>{esc(k['links'])}:</b> <span class=chips>{links}</span></p></section>")
+
+
 def body_html(lang, M, cs, sm):
     from makrosit.tumac import GROUPS as CG
     t = T[lang]
@@ -690,7 +928,12 @@ def body_html(lang, M, cs, sm):
     late = _late(M, cs, lang)
     if late and makro:
         parts.append(f"<p class=ms-late>{esc(t['late'].format(s=', '.join(late)))}</p>")
-    toc = [(f"g-{g}", t[head]) for g, head, _i in GROUPS if any(k in cs for k in keys[g])] + [("g-edu", t["g_edu"])]
+    kor = korel_html(lang, M)
+    toc = [(f"g-{g}", t[head]) for g, head, _i in GROUPS if any(k in cs for k in keys[g])]
+    if kor:
+        from makrosit.dodaci import KOR
+        toc.append(("g-kor", KOR[lang]["h2"]))
+    toc.append(("g-edu", t["g_edu"]))
     parts.append(f"<nav class=ms-toc aria-label='{esc(t['onpage'])}'>"
                  + "".join(f"<a href=#{a}>{esc(n.split(':')[0])}</a>" for a, n in toc) + "</nav>")
     for g, head, intro in GROUPS:
@@ -699,6 +942,8 @@ def body_html(lang, M, cs, sm):
             continue
         parts.append(f"<h2 class=s id=g-{g}>{esc(t[head])}</h2>" + (f"<p class=gp>{esc(t[intro])}</p>" if intro else "")
                      + "<div class=ms-g>" + "".join(card_html(c, lang) for c in here) + "</div>")
+    if kor:
+        parts.append(kor)
     parts.append(f"<h2 class=s id=g-edu>{esc(t['g_edu'])}</h2><p class=gp>{esc(t['edu_p'])}</p>{edu_html(lang)}")
     parts.append(f"<p class=gp style='font-size:13.5px'>{esc(t['src'])}</p>")
     qa = "".join(f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>" for q, a in FAQ[lang])

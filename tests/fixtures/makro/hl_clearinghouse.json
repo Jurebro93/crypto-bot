@@ -1,0 +1,203 @@
+{
+"marginSummary": {
+"accountValue": "43885671.6339330003",
+"totalNtlPos": "48564054.8267100006",
+"totalRawUsd": "85817225.4543229938",
+"totalMarginUsed": "3043949.2235229998"
+},
+"crossMarginSummary": {
+"accountValue": "43885671.6339330003",
+"totalNtlPos": "48564054.8267100006",
+"totalRawUsd": "85817225.4543229938",
+"totalMarginUsed": "3043949.2235229998"
+},
+"crossMaintenanceMarginUsed": "1048426.626948",
+"withdrawable": "38791398.7483280003",
+"assetPositions": [
+{
+"type": "oneWay",
+"position": {
+"coin": "BTC",
+"szi": "-520.73697",
+"leverage": {
+"type": "cross",
+"value": 20
+},
+"entryPx": "49946.5",
+"positionValue": "22300040.0032799989",
+"unrealizedPnl": "3708949.9351400002",
+"returnOnEquity": "2.8520522665",
+"liquidationPx": "124071.1412013546",
+"marginUsed": "1115002.0001640001",
+"maxLeverage": 40,
+"cumFunding": {
+"allTime": "-670254.356286",
+"sinceOpen": "-17326.903214",
+"sinceChange": "-279.635752"
+}
+}
+},
+{
+"type": "oneWay",
+"position": {
+"coin": "ETH",
+"szi": "-11604.4028",
+"leverage": {
+"type": "cross",
+"value": 20
+},
+"entryPx": "1568.26",
+"positionValue": "15172756.6610000003",
+"unrealizedPnl": "3025999.1049950002",
+"returnOnEquity": "3.325501088",
+"liquidationPx": "4926.5831833635",
+"marginUsed": "758637.83305",
+"maxLeverage": 25,
+"cumFunding": {
+"allTime": "-809998.232912",
+"sinceOpen": "-18556.573988",
+"sinceChange": "0.0"
+}
+}
+},
+{
+"type": "oneWay",
+"position": {
+"coin": "SOL",
+"szi": "-9800.73",
+"leverage": {
+"type": "cross",
+"value": 20
+},
+"entryPx": "64.7535",
+"positionValue": "540637.66899",
+"unrealizedPnl": "93994.234894",
+"returnOnEquity": "2.962165448",
+"liquidationPx": "4319.3794566471",
+"marginUsed": "27031.883449",
+"maxLeverage": 20,
+"cumFunding": {
+"allTime": "-277514.536652",
+"sinceOpen": "-89.340543",
+"sinceChange": "-38.714971"
+}
+}
+},
+{
+"type": "oneWay",
+"position": {
+"coin": "XRP",
+"szi": "4162317.0",
+"leverage": {
+"type": "cross",
+"value": 20
+},
+"entryPx": "0.959943",
+"positionValue": "2993038.9083599998",
+"unrealizedPnl": "-1002550.807949",
+"returnOnEquity": "-5.0182870571",
+"liquidationPx": null,
+"marginUsed": "149651.945418",
+"maxLeverage": 20,
+"cumFunding": {
+"allTime": "-233086.381839",
+"sinceOpen": "8496.677454",
+"sinceChange": "-43.084169"
+}
+}
+},
+{
+"type": "oneWay",
+"position": {
+"coin": "NEAR",
+"szi": "-1310317.2",
+"leverage": {
+"type": "cross",
+"value": 10
+},
+"entryPx": "3.24106",
+"positionValue": "3450982.4096400002",
+"unrealizedPnl": "795838.4873639999",
+"returnOnEquity": "1.8739629164",
+"liquidationPx": "32.9280272657",
+"marginUsed": "345098.240964",
+"maxLeverage": 10,
+"cumFunding": {
+"allTime": "-38688.508107",
+"sinceOpen": "-4451.124972",
+"sinceChange": "915.128265"
+}
+}
+},
+{
+"type": "oneWay",
+"position": {
+"coin": "HYPE",
+"szi": "-40318.48",
+"leverage": {
+"type": "cross",
+"value": 5
+},
+"entryPx": "63.4571",
+"positionValue": "2297871.1306400001",
+"unrealizedPnl": "260626.663842",
+"returnOnEquity": "0.5093353303",
+"liquidationPx": "1042.8335432865",
+"marginUsed": "459574.226128",
+"maxLeverage": 10,
+"cumFunding": {
+"allTime": "-318566.116033",
+"sinceOpen": "-1330.887866",
+"sinceChange": "-1029.156107"
+}
+}
+},
+{
+"type": "oneWay",
+"position": {
+"coin": "PAXG",
+"szi": "86.153",
+"leverage": {
+"type": "cross",
+"value": 8
+},
+"entryPx": "4091.681",
+"positionValue": "323211.5948",
+"unrealizedPnl": "-29299.056351",
+"returnOnEquity": "-0.6649230315",
+"liquidationPx": null,
+"marginUsed": "40401.44935",
+"maxLeverage": 10,
+"cumFunding": {
+"allTime": "-78034.043774",
+"sinceOpen": "34440.246107",
+"sinceChange": "2781.04722"
+}
+}
+},
+{
+"type": "oneWay",
+"position": {
+"coin": "ZEC",
+"szi": "-1883.5",
+"leverage": {
+"type": "cross",
+"value": 10
+},
+"entryPx": "908.6463",
+"positionValue": "1485516.45",
+"unrealizedPnl": "225918.899924",
+"returnOnEquity": "1.3200551218",
+"liquidationPx": "21911.3532733958",
+"marginUsed": "148551.645",
+"maxLeverage": 10,
+"cumFunding": {
+"allTime": "-86562.663561",
+"sinceOpen": "-18119.154807",
+"sinceChange": "-245.410279"
+}
+}
+}
+],
+"time": 1796483245795
+}
