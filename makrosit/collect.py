@@ -2,22 +2,24 @@
 TUMAČENJEM: većina korisnika ne zna što znači heat map ili funding rate").
 
 Sources (all free, keyless; every one independent: one failing source never stops the others):
-  hourly
-    binance      fapi premiumIndex (funding, mark), openInterestHist 1d, globalLongShortAccountRatio 1d (BTC, SOL).
-                 Blocked from the US (451); expected to work from the EU server.
+  hourly (about 14 requests plus the liquidation pages)
+    binance      ONE fapi premiumIndex call (every symbol: funding of BTC, ETH, SOL), openInterestHist 1d and
+                 globalLongShortAccountRatio 1d with limit 2 (the newest days; the 30 days come once from "povijest").
+                 Blocked from the US (451); works from the EU server.
     bybit        v5 market tickers linear (funding, open interest) BTC, SOL. Blocked from the US (403).
     cg_deriv     FALLBACK only: CoinGecko /derivatives (one call) when binance or bybit failed in this pass, at most
                  once an hour; Binance / Bybit funding (percent there, stored as a fraction) and open interest.
     okx          funding now (BTC, SOL), open interest + volume 1D history (BTC, SOL), long/short accounts 1D (BTC)
     okx_liq      liquidation orders BTC-USDT and SOL-USDT swaps, paged back to the last one already counted (at most
                  LIQ_PAGES pages each); summed per hour in liq_h, the page sums 24 h from there
-    hyperliquid  one POST metaAndAssetCtxs: funding (hourly), open interest, mark of BTC, SOL and the meme perps
-    coinbase     Coinbase BTC-USD vs Binance spot BTCUSDT (data-api.binance.vision): the "Coinbase premium" now and
-                 from both exchanges' daily candles for 30 days of context
+    hyperliquid  one POST metaAndAssetCtxs: funding (hourly), open interest, mark of BTC, ETH, SOL and the meme perps
+    coinbase     Coinbase BTC-USD vs Binance spot BTCUSDT (data-api.binance.vision): the "Coinbase premium" now
+  once           povijest: the history backfill (5.12., src_povijest: 23 requests, at the first pass; a failure is
+                 retried after BACKFILL_RETRY), so every chart has its 30 days from the first day
   every 6 h      cg_global (CoinGecko /global: BTC dominance, total market cap)
   every 8 h      okx_fhist (OKX funding history, 100 settlements = ~33 days, BTC and SOL)
   daily, 01-06 Zagreb (ops/heavy.night_now; the first run ever also outside it, so the page is not empty for a day)
-    fred         FRED CSV without a key: DGS10, DTWEXBGS, SP500, DFF (last ~100 days)
+    fred         FRED CSV without a key: DGS10, DTWEXBGS, SP500, DFF (75 days; the plain-text copy as a fallback)
     stable       DefiLlama stablecoins: total supply and on Solana (last 60 days)
     deribit      DVOL (BTC implied volatility, 1D, 60 days) and the put/call open interest ratio of BTC options
 Fear & Greed and BTC prices are already in market.db (run_market.py): read there, never fetched again here.
@@ -29,8 +31,8 @@ its day budget, or the public API). The key is never logged. A page view never c
 the stored rows only).
 """
 import ast
+import calendar
 import csv
-import io
 import json
 import os
 import sqlite3
@@ -51,8 +53,11 @@ SERIES_MAX = 70          # source-provided history kept per row (points)
 LIQ_PAGES = int(os.environ.get("MAKRO_LIQ_PAGES", "8"))
 LIQ_CTVAL = {"BTC-USDT": 0.01, "SOL-USDT": 1.0}   # OKX contract size (checked 4.12.: ctVal 0.01 BTC, 1 SOL)
 COINS = ("BTC", "SOL")
+MAJORS = ("BTC", "ETH", "SOL")   # funding per coin (5.12.): Binance (one call for all) and Hyperliquid
 # Hyperliquid meme perps (k = 1000 units; shown without the k)
-MEMES = ("WIF", "kBONK", "POPCAT", "FARTCOIN", "kPEPE", "PENGU", "MOODENG", "TRUMP", "GOAT", "SPX", "PNUT", "MELANIA")
+MEMES = ("DOGE", "WIF", "kBONK", "POPCAT", "FARTCOIN", "kPEPE", "PENGU", "MOODENG", "TRUMP", "GOAT", "SPX", "PNUT",
+         "MELANIA")
+BACKFILL_RETRY = 6 * 3600   # the one-off history backfill (source "povijest"): a failed attempt is retried after this
 FRED = ("DGS10", "DTWEXBGS", "SP500", "DFF")
 
 FAPI = "https://fapi.binance.com"
@@ -201,25 +206,37 @@ def cg(path):
 # ---------- sources ---------------------------------------------------------------------------------------------------
 
 def src_binance(now):
+    """Funding of BTC, ETH and SOL from ONE premiumIndex call (every symbol), open interest and the long/short ratio:
+    only the newest daily points every hour (limit 2); the 30 days come once from the backfill (src_povijest)."""
     out = {"funding": {}, "mark": {}, "oi": {}, "ls": []}
-    for c in COINS:
-        pi = _json(f"{FAPI}/fapi/v1/premiumIndex?symbol={c}USDT")
+    rows = _json(f"{FAPI}/fapi/v1/premiumIndex")
+    by = {r.get("symbol"): r for r in rows if isinstance(r, dict)} if isinstance(rows, list) else {}
+    for c in MAJORS:
+        pi = by.get(f"{c}USDT") or {}
         out["funding"][c] = _f(pi.get("lastFundingRate"))
         out["mark"][c] = _f(pi.get("markPrice"))
     for c in COINS:
         try:
-            rows = _json(f"{FAPI}/futures/data/openInterestHist?symbol={c}USDT&period=1d&limit=30")
-            out["oi"][c] = _series((_ms(r["timestamp"]), _f(r.get("sumOpenInterestValue"))) for r in rows)
+            out["oi"][c] = _bn_oi(c, 2)
         except Exception:  # noqa: BLE001 - funding is the core of this source
             pass
     try:
-        rows = _json(f"{FAPI}/futures/data/globalLongShortAccountRatio?symbol=BTCUSDT&period=1d&limit=30")
-        out["ls"] = _series((_ms(r["timestamp"]), _f(r.get("longShortRatio"))) for r in rows)
+        out["ls"] = _bn_ls(2)
     except Exception:  # noqa: BLE001
         pass
     if not any(v is not None for v in out["funding"].values()):
         raise ValueError("nema fundinga")
     return out
+
+
+def _bn_oi(c, limit):
+    rows = _json(f"{FAPI}/futures/data/openInterestHist?symbol={c}USDT&period=1d&limit={limit}")
+    return _series((_ms(r["timestamp"]), _f(r.get("sumOpenInterestValue"))) for r in rows)
+
+
+def _bn_ls(limit):
+    rows = _json(f"{FAPI}/futures/data/globalLongShortAccountRatio?symbol=BTCUSDT&period=1d&limit={limit}")
+    return _series((_ms(r["timestamp"]), _f(r.get("longShortRatio"))) for r in rows)
 
 
 def src_bybit(now):
@@ -362,7 +379,7 @@ def parse_hyperliquid(d):
     meta, ctx = d[0], d[1]
     names = [u.get("name") for u in meta.get("universe") or []]
     out = {}
-    for n in ("BTC", "SOL") + MEMES:
+    for n in MAJORS + MEMES:
         if n not in names:
             continue
         c = ctx[names.index(n)] or {}
@@ -406,15 +423,19 @@ def src_coinbase(now):
         if not cb or not bn:
             raise ValueError("nema cijene")
         prem = cb / bn - 1
-    out = {"premium": prem, "hist": []}
-    try:
-        cbd = {int(r[0]) // D * D: _f(r[4]) for r in _json(f"{CB}/candles?granularity=86400")}
-        bnd = {_ms(r[0]) // D * D: _f(r[4]) for r in _json(f"{BNS}/klines?symbol=BTCUSDT&interval=1d&limit=35")}
-        today = int(now) // D * D
-        out["hist"] = _series((d, cbd[d] / bnd[d] - 1) for d in bnd if d in cbd and cbd[d] and bnd[d] and d < today)
-    except Exception:  # noqa: BLE001 - the history is context only
-        pass
-    return out
+    return {"premium": prem, "hist": []}   # the 30 days of context come once from the backfill (src_povijest)
+
+
+def cb_daily(now):
+    """[(day, Coinbase / Binance - 1)] from both exchanges' daily closes (the last ~30 full days)."""
+    cbd = {int(r[0]) // D * D: _f(r[4]) for r in _json(f"{CB}/candles?granularity=86400")}
+    bnd = {_ms(r[0]) // D * D: _f(r[4]) for r in _json(f"{BNS}/klines?symbol=BTCUSDT&interval=1d&limit=35")}
+    today = int(now) // D * D
+    gaps = ((d, cbd[d] / bnd[d] - 1) for d in bnd if d in cbd and cbd[d] and bnd[d] and d < today)
+    return _series((d, g) for d, g in gaps if abs(g) < CBP_MAX)   # a broken candle is no premium
+
+
+CBP_MAX = 0.03   # a Coinbase / Binance gap of 3 % or more is a data error (a missing or partial candle), not a premium
 
 
 def parse_cg_global(d):
@@ -431,29 +452,67 @@ def src_cg_global(now):
     return out
 
 
+def _day_ts(txt):
+    """'2026-11-27' (also '2026-11-27 00:00:00' / '2026/11/27') -> that UTC midnight in seconds, else None."""
+    txt = (txt or "").strip().strip('"')[:10].replace("/", "-")
+    try:
+        return calendar.timegm(time.strptime(txt, "%Y-%m-%d"))
+    except ValueError:
+        return None
+
+
 def parse_fred(text):
+    """[(day, value)] of one FRED series from its graph CSV ("observation_date,DGS10" or the older "DATE,DGS10"
+    header, CRLF, a BOM, "." / "" / "#N/A" for days without a value) or its plain-text table (data/<id>.txt:
+    "DATE  VALUE" after a free-text header). Raises ValueError on an HTML page (a block or an error page)."""
+    text = (text or "").lstrip("\ufeff")
+    if text.lstrip()[:1] == "<":
+        raise ValueError("FRED: HTML umjesto podataka")
     out = []
-    for row in csv.reader(io.StringIO(text)):
-        if len(row) < 2 or not row[0][:1].isdigit():
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.lstrip('"')[:1].isdigit():
             continue
-        v = _f(row[1]) if row[1] not in ("", ".") else None
-        if v is None:
+        parts = next(csv.reader([line])) if "," in line else line.split()
+        if len(parts) < 2:
             continue
-        t = int(time.mktime(time.strptime(row[0], "%Y-%m-%d"))) - time.timezone
+        t = _day_ts(parts[0])
+        v = _f(parts[1].strip().strip('"')) if parts[1].strip() not in ("", ".", "#N/A", "NaN") else None
+        if t is None or v is None:
+            continue
         out.append((t, v))
     return _series(out, 100)
 
 
+FRED_TXT = "https://fred.stlouisfed.org/data/{sid}.txt"   # keyless plain-text copy: the fallback (whole history)
+FRED_TIMEOUT = 30   # FRED answers slowly (a CSV can take 10+ s)
+
+
 def src_fred(now):
-    start = time.strftime("%Y-%m-%d", time.gmtime(now - 140 * D))
+    """The four series, each on its own: the graph CSV from 75 days back (the Fed rate is read over 60), else the plain-text copy (last 100 points
+    kept). The error names each series and why (the log line used to say only "ValueError", 5.12.)."""
+    start = time.strftime("%Y-%m-%d", time.gmtime(now - 75 * D))
     out, errs = {}, []
     for s in FRED:
         try:
-            out[s] = parse_fred(_get(f"{FREDURL}?id={s}&cosd={start}").decode("utf-8", "replace"))
+            out[s] = parse_fred(_get(f"{FREDURL}?id={s}&cosd={start}", timeout=FRED_TIMEOUT).decode("utf-8", "replace"))
+            if not out[s]:
+                raise ValueError("prazan CSV")
+            continue
         except Exception as e:  # noqa: BLE001 - one series failing keeps the others
-            errs.append(f"{s} {type(e).__name__}")
+            first = _err(e)
+        try:
+            pts = parse_fred(_get(FRED_TXT.format(sid=s), timeout=FRED_TIMEOUT).decode("utf-8", "replace"))
+            out[s] = [p for p in pts if p[0] >= now - 100 * D]
+            if not out[s]:
+                raise ValueError("prazan tekst")
+        except Exception as e:  # noqa: BLE001
+            out.pop(s, None)
+            errs.append(f"{s} {first} / {_err(e)}")
     if not any(out.values()):
         raise ValueError("; ".join(errs) or "prazno")
+    if errs:
+        out["_errs"] = errs
     return out
 
 
@@ -504,6 +563,67 @@ def src_deribit(now):
     return out
 
 
+def daily_mean(pairs):
+    """[(ts, v)] (any spacing) -> [(UTC day, mean of that day)] oldest first."""
+    days = {}
+    for t, v in pairs:
+        if v is None or t is None:
+            continue
+        d = int(t) // D * D
+        a = days.setdefault(d, [0.0, 0])
+        a[0] += v
+        a[1] += 1
+    return [(d, a[0] / a[1]) for d, a in sorted(days.items())]
+
+
+def _hl_fund_hist(coin, now, days=20):
+    """Hyperliquid hourly funding of the last `days` days (one POST; at most 500 rows come back = ~20 days)."""
+    rows = _json(HL, body={"type": "fundingHistory", "coin": coin, "startTime": int((now - days * D) * 1000)})
+    return daily_mean((_ms(r["time"]), _f(r.get("fundingRate"))) for r in rows or [] if isinstance(r, dict))
+
+
+def src_povijest(now):
+    """ONE-OFF history backfill (5.12., vlasnik: "ovdje nema skoro ništa podataka"): 30 days of context from the free
+    APIs that give it in one call, so the charts are full from the first day. Runs once (source "povijest": at the first
+    pass, a failed attempt again after BACKFILL_RETRY; the row ages out after KEEP_D days and is then fetched again,
+    by which time the hourly rows hold the same history). Requests: Binance fundingRate x3 (BTC, ETH, SOL, 90
+    settlements = 30 days), openInterestHist x2 and globalLongShortAccountRatio x1 (period 1d, limit 30), Hyperliquid
+    fundingHistory x16 (BTC, ETH, SOL and the meme perps; ~20 days each), Coinbase + Binance spot daily candles x2
+    (the Coinbase premium per day). Each part on its own: a blocked host (Binance from the US) leaves the others."""
+    out, errs = {"bn_fund": {}, "bn_oi": {}, "bn_ls": [], "hl_fund": {}, "cbp": []}, []
+    for c in MAJORS:
+        try:
+            rows = _json(f"{FAPI}/fapi/v1/fundingRate?symbol={c}USDT&limit=90")
+            out["bn_fund"][c] = daily_mean((_ms(r["fundingTime"]), _f(r.get("fundingRate"))) for r in rows)
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"binance {_err(e)}")
+            break   # one refusal = the host is blocked here: no more Binance calls
+    if out["bn_fund"]:
+        for c in COINS:
+            try:
+                out["bn_oi"][c] = _bn_oi(c, 30)
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"binance oi {_err(e)}")
+        try:
+            out["bn_ls"] = _bn_ls(30)
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"binance ls {_err(e)}")
+    for c in MAJORS + MEMES:
+        try:
+            out["hl_fund"][c] = _hl_fund_hist(c, now)
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"hyperliquid {c} {_err(e)}")
+    try:
+        out["cbp"] = cb_daily(now)
+    except Exception as e:  # noqa: BLE001
+        errs.append(f"coinbase {_err(e)}")
+    if not (out["bn_fund"] or out["hl_fund"] or out["cbp"]):
+        raise ValueError("; ".join(errs)[:100] or "prazno")
+    if errs:
+        out["_errs"] = errs[:8]
+    return out
+
+
 # name -> (every_s, night-only daily, fn, needs con)
 SOURCES = {
     "binance": (H, False, src_binance, False),
@@ -517,9 +637,10 @@ SOURCES = {
     "fred": (D, True, src_fred, False),
     "stable": (D, True, src_stable, False),
     "deribit": (D, True, src_deribit, False),
+    "povijest": (None, False, src_povijest, False),   # one-off backfill (due(): once, a failure retried later)
 }
 FALLBACK = {"cg_deriv": (H, src_cg_deriv)}
-EVERY = {**{k: v[0] for k, v in SOURCES.items()}, "cg_deriv": H}
+EVERY = {**{k: v[0] for k, v in SOURCES.items() if v[0]}, "cg_deriv": H}
 MARGIN = 600   # an hourly pass a few minutes early still counts as due
 
 
@@ -540,6 +661,8 @@ def _night(now):
 def due(con, src, now, night=None):
     every, daily = SOURCES[src][0], SOURCES[src][1]
     last_try, last_ok = _last(con, src), _last(con, src, True)
+    if every is None:   # the one-off backfill: until it has worked once, then never (until its row ages out)
+        return last_ok is None and (last_try is None or now - last_try >= BACKFILL_RETRY)
     if not daily:
         return last_try is None or now - last_try >= every - MARGIN
     if last_ok is None:   # first run ever: at once (and then hourly retries while it keeps failing)
@@ -556,8 +679,11 @@ def _store(con, src, now, data=None, err=None):
 
 
 def _err(e):
+    """Short error text for the row and the log: the type, the HTTP code, and for our own ValueError its message
+    (never a URL, so no key can leak; the messages are ours)."""
     code = f" {e.code}" if isinstance(e, urllib.error.HTTPError) else ""
-    return f"{type(e).__name__}{code}"
+    msg = f": {str(e)[:90]}" if type(e) is ValueError and str(e) and "://" not in str(e) else ""
+    return f"{type(e).__name__}{code}{msg}"
 
 
 def tick(con=None, now=None, night=None, only=None, log=print):
@@ -624,6 +750,19 @@ def near(con, src, ts, within=3 * H):
         return None
 
 
+def before(con, src, ts, within):
+    """(row ts, data) of the newest good row of src stored AT OR BEFORE ts and no older than `within` seconds, else
+    (None, None). The point-in-time reader (5.12., makrosit/oznake): unlike near(), never a row from after ts."""
+    r = con.execute("SELECT ts, data FROM snap WHERE src=? AND ok=1 AND ts <= ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
+                    (src, int(ts), int(ts - within))).fetchone()
+    if not r:
+        return None, None
+    try:
+        return r[0], json.loads(r[1])
+    except (ValueError, TypeError):
+        return None, None
+
+
 def field_series(con, src, path, since):
     """[(ts, value)] of one field (path: keys) over the good rows of src since `since`."""
     out = []
@@ -640,7 +779,7 @@ def field_series(con, src, path, since):
 
 
 def liq_sums(con, now):
-    """{"h24": {"long", "short", "hours"}, "days": [(day, total)]}: OKX BTC + SOL liquidations; hours = hours of the
+    """{"h24": {"long", "short", "hours"}, "days": [(day, total)], "since"}: OKX BTC + SOL liquidations; hours = hours of the
     last 24 the collection covers (from its first mark on)."""
     since = min((int(r[0]) for r in con.execute("SELECT v FROM kv WHERE k LIKE 'liq_since:%'")), default=None)
     lo = sh = 0.0
@@ -652,7 +791,7 @@ def liq_sums(con, now):
     for hour, a, b in con.execute("SELECT hour, long_usd, short_usd FROM liq_h WHERE hour >= ?", (now - 31 * D,)):
         days[hour // D * D] = days.get(hour // D * D, 0.0) + (a or 0.0) + (b or 0.0)
     full = [(d, v) for d, v in sorted(days.items()) if since is not None and d >= since and d + D <= now // D * D]
-    return {"h24": {"long": lo, "short": sh, "hours": hours}, "days": full}
+    return {"h24": {"long": lo, "short": sh, "hours": hours}, "days": full, "since": since}
 
 
 def status(con, now):

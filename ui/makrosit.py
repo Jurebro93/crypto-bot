@@ -1,14 +1,23 @@
-"""Public page "Macro situation" (4.12.2026., vlasnik: "funding rate i ostali makro podaci s interpretacijom; najbitnija
-je interpretacija, jer većina korisnika koji vide heat map ili funding rate ne zna što to znači").
+"""Public page "Macro situation" (4.12.2026., vlasnik: "funding rate i ostali makro podaci s interpretacijom"; 5.12.
+redizajn, vlasnik: "želim da sve bude prikazano u grafovima, vizualno prikazano, jednostavno i interpretirani podaci ...
+uredno, lijepo, minimalistički prikazano i ko želi saznati da bude jasno označeno gdje kliknuti i kako proširiti").
 
   /macro-situation      /hr/makro-situacija
 
-Built ONLY from stored rows (makrosit/collect.py via makrosit/tumac.load, cached 5 min; ui/public caches the HTML on
-top): a page view never calls an API. A source that is missing or late (older than 2x its refresh) is named as such and
-its card is not drawn; numbers are never invented.
+Layout: the overall state (one badge, "today in one paragraph", 2-3 reasons), then the indicators in four groups, each
+a card with the current value, a real chart (inline SVG / CSS, no JavaScript: a line with axis labels over 30 days,
+bars per exchange or per coin, bars diverging around zero for "longs pay" / "shorts pay", a stacked long / short bar,
+daily columns, the 0-100 scale), one line reading the current value, and behind a clearly marked "Explain" button the
+three answers (what it is / what it says now / what it means for you). Then "How the market really works" (market
+makers, liquidity and stop hunts, squeezes, funding on a 1,000 $ example, open interest with price, the dollar and
+bonds, how to use this for meme coins), the FAQ (JSON-LD), sources and links.
 
-Never shown (CLAUDE.md 27.11.): our cut-offs, weights or formulas (the sentences compare a value with its own history),
-API keys, env names, internal services, wallets, costs.
+Built ONLY from stored rows (makrosit/collect.py via makrosit/tumac.load; ui/public caches the HTML a short time on
+top): a page view never calls an API. A source that is missing or late is named in a small note and its card is not
+drawn; numbers are never invented.
+
+Never shown (CLAUDE.md 27.11.): our cut-offs, weights or formulas, API keys, env names, internal services, wallets,
+costs.
 
 Indexing (owner's rule: every indexing change is described to him before a deploy): one switch, env MAKRO_INDEX.
   off (default)  meta robots noindex,follow + X-Robots-Tag "noindex, follow" (run_ui), not in the sitemap, no Allow line
@@ -25,18 +34,19 @@ import time
 from ui.html import esc
 
 PAGE = {"en": "/macro-situation", "hr": "/hr/makro-situacija"}
+CACHE_S = int(os.environ.get("MAKRO_PAGE_CACHE_S", "180"))   # ui/public keeps the built HTML this long (5.12.)
 LINKS = {"en": (("/meme-coin-season-index", "Meme coin season index"), ("/solana-meme-coins", "Top Solana meme coins"),
                 ("/rug-check", "Rug checks"), ("/solana-market", "Solana market data"), ("/pricing", "Pricing")),
          "hr": (("/hr/indeks-sezone-meme-coina", "Indeks sezone meme coina"),
                 ("/hr/solana-meme-coini", "Top Solana meme coini"), ("/hr/provjera", "Provjera ruga"),
                 ("/hr/solana-trziste", "Podaci o Solana tržištu"), ("/hr/cijene", "Cijene"))}
 SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq": "liquidations (OKX)",
-                   "hyperliquid": "meme coin futures (Hyperliquid)", "coinbase": "Coinbase premium",
+                   "hyperliquid": "coin futures (Hyperliquid)", "coinbase": "Coinbase premium",
                    "cg_global": "Bitcoin dominance (CoinGecko)", "okx_fhist": "funding history (OKX)",
                    "fred": "US markets (FRED)", "stable": "stablecoins (DefiLlama)", "deribit": "options (Deribit)",
                    "binance": "Binance", "bybit": "Bybit", "fng": "Fear & Greed (alternative.me)"},
             "hr": {"okx": "OKX (funding, open interest, long/short)", "okx_liq": "likvidacije (OKX)",
-                   "hyperliquid": "futuresi meme coina (Hyperliquid)", "coinbase": "Coinbase premija",
+                   "hyperliquid": "futuresi coina (Hyperliquid)", "coinbase": "Coinbase premija",
                    "cg_global": "dominacija Bitcoina (CoinGecko)", "okx_fhist": "povijest fundinga (OKX)",
                    "fred": "američka tržišta (FRED)", "stable": "stablecoini (DefiLlama)",
                    "deribit": "opcije (Deribit)", "binance": "Binance", "bybit": "Bybit",
@@ -45,53 +55,50 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
 T = {
     "en": dict(
         title="Macro situation today: funding, leverage, dollar, explained | MemeSonar",
-        desc="Funding rates, open interest, liquidations, Coinbase premium, volatility, stablecoins, Fear & Greed and "
-             "the dollar, each explained in plain words: what it is, what it says now, what it means for meme coins.",
-        crumb="Market", h1="Macro situation", lead="The big numbers behind crypto prices, explained in plain words: "
-        "what each one is, what it says today and what it means for meme coins and for you.",
+        desc="Funding rates per coin, open interest, liquidations, Coinbase premium, volatility, stablecoins, Fear & "
+             "Greed and the dollar, in charts and plain words: what each says now and what it means for meme coins.",
+        crumb="Market", h1="Macro situation", lead="The big numbers behind crypto prices, in charts and plain words: "
+        "what each one says today and what it can mean for meme coins and for you.",
         upd="Updated {t} UTC", nfa="Not financial advice.", today="Today in one paragraph", state="Overall state",
-        why="Why", late="Not shown right now because the data is late or unavailable: {s}. We show nothing rather "
-        "than old numbers as if they were current.",
-        what="What it is", now="What it says now", means="What it means for meme coins and for you",
-        spark="last {d} days", nodata="The macro data is being collected. The first readings appear here within an "
-        "hour.", ex="Exchange", per8="Funding per 8 hours. Hyperliquid pays every hour; its rate is shown for 8 hours "
-        "so the exchanges compare.", legend="Colours", faq="Frequently asked questions", more="More market data",
+        why="Why", late="Not shown right now because the data is late or unavailable: {s}.",
+        nodata="The macro data is being collected. The first readings appear here within an hour.",
+        explain="Explain", what="What it is", now="What it says now", means="What it means for you",
+        faq="Frequently asked questions", more="More market data", onpage="On this page",
         g_lev="Leverage: how much is bet with borrowed money", g_flow="Money flows", g_mood="Mood and volatility",
-        g_tradfi="Traditional markets",
-        tradfi_p="Why they matter: crypto is a risky asset. When the dollar and US bond yields rise, safe places pay "
-                 "more and money leaves risky bets; when they fall, money goes looking for risk again. Stocks and "
-                 "crypto also tend to fall together when big investors get scared.",
+        g_tradfi="Traditional markets", g_edu="How the market really works",
+        tradfi_p="Crypto is a risky asset: when the dollar and US bond yields rise, safe places pay more and money "
+                 "leaves risky bets; when they fall, money goes looking for risk again.",
         lev_p="Futures let traders bet with borrowed money. The more of it there is, the bigger the forced selling "
               "(or buying) when the price moves against them.",
+        edu_p="Short explainers for the ideas behind the numbers. Tap a topic to open it.",
         src="Sources: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, DefiLlama, CoinGecko, alternative.me and "
             "FRED (Federal Reserve Bank of St. Louis). Derivatives are read every hour, US markets, stablecoins and "
             "options once a day.",
-        oi_chg="OI 24 h"),
+        longs="Longs pay", shorts="Shorts pay", axis_l="← shorts pay", axis_r="longs pay →",
+        open_more="Open"),
     "hr": dict(
         title="Makro situacija danas: funding, poluga, dolar, objašnjeno | MemeSonar",
-        desc="Funding rate, open interest, likvidacije, Coinbase premija, volatilnost, stablecoini, strah i pohlepa i "
-             "dolar, svaki objašnjen jednostavnim riječima: što je, što sada govori, što znači za meme coine.",
-        crumb="Tržište", h1="Makro situacija", lead="Veliki brojevi iza kripto cijena, objašnjeni jednostavnim "
-        "riječima: što je svaki od njih, što govori danas i što znači za meme coine i za tebe.",
+        desc="Funding po coinu, open interest, likvidacije, Coinbase premija, volatilnost, stablecoini, strah i "
+             "pohlepa i dolar, u grafovima i jednostavnim riječima: što svaki govori i što znači za meme coine.",
+        crumb="Tržište", h1="Makro situacija", lead="Veliki brojevi iza kripto cijena, u grafovima i jednostavnim "
+        "riječima: što svaki od njih govori danas i što može značiti za meme coine i za tebe.",
         upd="Osvježeno {t} UTC", nfa="Nije financijski savjet.", today="Danas u jednom odlomku",
-        state="Ukupno stanje", why="Zašto", late="Trenutačno se ne prikazuje jer podaci kasne ili nisu dostupni: {s}. "
-        "Radije ne pokazujemo ništa nego stare brojke kao da su aktualne.",
-        what="Što je to", now="Što sada govori", means="Što to znači za meme coine i za tebe",
-        spark="zadnjih {d} dana", nodata="Makro podaci se upravo prikupljaju. Prva očitanja pojavit će se ovdje u "
-        "roku od sat vremena.", ex="Burza", per8="Funding po 8 sati. Hyperliquid plaća svaki sat; njegova stopa je "
-        "prikazana za 8 sati da se burze mogu usporediti.", legend="Boje", faq="Česta pitanja",
-        more="Još podataka o tržištu",
+        state="Ukupno stanje", why="Zašto", late="Trenutačno se ne prikazuje jer podaci kasne ili nisu dostupni: {s}.",
+        nodata="Makro podaci se upravo prikupljaju. Prva očitanja pojavit će se ovdje u roku od sat vremena.",
+        explain="Objasni mi", what="Što je to", now="Što sada govori", means="Što to znači za tebe",
+        faq="Česta pitanja", more="Još podataka o tržištu", onpage="Na ovoj stranici",
         g_lev="Poluga: koliko se kladi posuđenim novcem", g_flow="Tokovi novca", g_mood="Raspoloženje i volatilnost",
-        g_tradfi="Tradicionalna tržišta",
-        tradfi_p="Zašto su važna: kripto je rizična imovina. Kad dolar i prinosi američkih obveznica rastu, sigurna "
-                 "mjesta plaćaju više i novac izlazi iz rizičnih oklada; kad padaju, novac opet traži rizik. Dionice "
-                 "i kripto također često padaju zajedno kad se veliki ulagači uplaše.",
+        g_tradfi="Tradicionalna tržišta", g_edu="Kako tržište stvarno radi",
+        tradfi_p="Kripto je rizična imovina: kad dolar i prinosi američkih obveznica rastu, sigurna mjesta plaćaju više "
+                 "i novac izlazi iz rizičnih oklada; kad padaju, novac opet traži rizik.",
         lev_p="Futuresi traderima omogućuju klađenje posuđenim novcem. Što ga je više, to je veća prisilna prodaja "
               "(ili kupnja) kad se cijena okrene protiv njih.",
+        edu_p="Kratka objašnjenja pojmova iza brojki. Dodirni temu da je otvoriš.",
         src="Izvori: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, DefiLlama, CoinGecko, alternative.me i FRED "
             "(Federal Reserve Bank of St. Louis). Derivati se čitaju svaki sat, američka tržišta, stablecoini i opcije "
             "jednom dnevno.",
-        oi_chg="OI 24 h"),
+        longs="Plaćaju longovi", shorts="Plaćaju shortovi", axis_l="← plaćaju shortovi", axis_r="plaćaju longovi →",
+        open_more="Otvori"),
 }
 
 FAQ = {
@@ -152,43 +159,126 @@ FAQ = {
     ],
 }
 
-GROUPS = (("lev", "g_lev", "lev_p"), ("flow", "g_flow", None), ("mood", "g_mood", None), ("tradfi", "g_tradfi", "tradfi_p"))
-STATE_COLOR = {"calm": "#1baf7a", "overheated": "#eb6834", "washed": "#2a78d6", "riskoff": "#b0397a"}
-HEAT_COLOR = {"hot": "#f2a07b", "warm": "#fbd7c3", "calm": "var(--soft,#f6f7fb)", "neg": "#b9d4f5"}
-
-CSS = """
-.ms{font-variant-numeric:tabular-nums}.ms .asof{color:var(--mut);font-size:14px;margin:-6px 0 18px}
-.ms-sum{border:1px solid var(--line);border-left:6px solid var(--sc,#1baf7a);border-radius:16px;background:var(--card,#fff);
-padding:16px 18px;margin:0 0 22px}
-.ms-sum .st{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 6px}
-.ms-sum .st small{color:var(--mut);font-size:13px;text-transform:uppercase;letter-spacing:.05em}
-.ms-sum .st b{font-size:22px;color:var(--sc)}.ms-sum p{margin:6px 0;font-size:17px;line-height:1.55}
-.ms-sum ul{margin:6px 0 0;padding-left:20px}.ms-late{font-size:14px;color:var(--mut);border:1px dashed var(--line);
-border-radius:12px;padding:10px 12px;margin:0 0 18px}
-.ms-g{display:grid;grid-template-columns:1fr;gap:14px;margin:0 0 26px}
-@media(min-width:820px){.ms-g{grid-template-columns:1fr 1fr}.ms-g .wide{grid-column:1/-1}}
-.msc{border:1px solid var(--line);border-radius:16px;background:var(--card,#fff);padding:14px 16px;min-width:0}
-.msc h3{margin:0;font-size:16.5px}.msv{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:6px 0 2px}
-.msv b{font-size:28px;letter-spacing:-.02em;line-height:1.15}.msv span{color:var(--mut);font-size:13px}
-.msp{display:block;width:100%;height:44px;margin:6px 0 0}.msp+small{display:block;color:var(--mut);font-size:11.5px;margin:0 0 4px}
-.msc dl{margin:8px 0 0}.msc dt{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin-top:9px}
-.msc dd{margin:2px 0 0;font-size:15px;line-height:1.5}.msc dd.nw{font-weight:600}
-.msc table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0 4px}
-.msc th,.msc td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:left}.msc .n{text-align:right}
-.msc .note{color:var(--mut);font-size:12.5px;margin:4px 0 0}
-.ms-heat .hb{display:inline-block;padding:2px 6px;border-radius:6px;font-weight:650;border:1px solid var(--line)}
-.ms-heat td:first-child,.ms-heat td.n{white-space:nowrap}
-@media(max-width:420px){.ms-heat{font-size:12.5px}.msc .ms-heat th,.msc .ms-heat td{padding:6px 3px}.ms-heat .hb{padding:2px 4px}}
-.ms-leg{display:grid;grid-template-columns:1fr;gap:4px;margin:8px 0 0;font-size:13px}
-@media(min-width:620px){.ms-leg{grid-template-columns:1fr 1fr}}
-.ms-leg span{display:flex;gap:8px;align-items:flex-start}.ms-leg i{flex:none;width:14px;height:14px;border-radius:4px;
-margin-top:3px;border:1px solid var(--line)}
-.ms .gp{color:var(--mut);max-width:760px;margin:-4px 0 12px}
-.ms .chips a{white-space:nowrap}
-.mfaq details{border-bottom:1px solid var(--line);padding:12px 0}.mfaq summary{cursor:pointer;font-weight:650}
-.mfaq p{color:var(--mut);margin:8px 0 0;max-width:760px}
-"""
-
+# "How the market really works": (title, [paragraph | ("table", head, rows) | ("list", items)]); factual, neutral
+EDU = {
+    "en": [
+        ("Who market makers are and how they earn", [
+            "Market makers are firms (mostly running algorithms) that keep buy and sell orders in the order book on both "
+            "sides of the price all the time. They earn the small gap between the price they buy at and the price they "
+            "sell at (the spread), and exchanges often pay them small rebates for providing that liquidity.",
+            "They do not try to bet on the direction: the position they pick up from trading is usually hedged on another "
+            "exchange or in futures. Without them buying and selling would be slower and more expensive.",
+            "In thin order books, as with small meme coins, a single larger market maker or trader can move the price, "
+            "and market makers pull their orders when the market gets wild, so the spread and slippage suddenly widen. "
+            "Some small tokens also pay market makers to keep trading active, which can make volume look healthier than "
+            "real demand is."]),
+        ("What liquidity is and why the price runs for stop-losses", [
+            "Liquidity is how much can be bought or sold without moving the price much. A big order needs the other "
+            "side: whoever wants to buy a lot needs a lot of sellers.",
+            "Stop-losses and liquidation prices are exactly that: orders that will certainly fill when the price gets "
+            "there. When many sit at the same place, for example just below an obvious low or a round number, that "
+            "place is a pool of liquidity. The price often pokes through such a level briefly, fills those orders and "
+            "turns back (a 'liquidity grab' or 'stop hunt').",
+            "This needs no conspiracy: large buyers simply go where there are enough sellers. In practice: do not put "
+            "your stop exactly where everyone else puts theirs, and expect quick wicks around obvious levels."]),
+        ("Long squeeze and short squeeze", [
+            "Long squeeze: many traders are long with leverage. A small drop triggers the first liquidations; the "
+            "exchange sells their positions by force, which pushes the price lower and liquidates the next ones. The "
+            "chain ends in a sharp drop.",
+            "Short squeeze is the same upside down: many shorts, the price starts to rise, forced buying lifts it "
+            "further.",
+            "High positive funding with rising open interest shows that fuel for a long squeeze has built up; negative "
+            "funding does the same for a short squeeze. It shows where the risk is bigger, not when it will happen."]),
+        ("Funding rate on an example", [
+            "You hold a 1,000 $ long on a perpetual future and funding is +0.01% per 8 hours. Every 8 hours you pay "
+            "1,000 $ × 0.01% = 0.10 $ to the shorts: 0.30 $ a day, about 9 $ a month.",
+            "At +0.05% per 8 hours you pay 0.50 $ every 8 hours, about 45 $ a month: 4.5% of the position just to "
+            "hold it.",
+            "When funding is negative, for example −0.02%, your long receives 0.20 $ every 8 hours and the shorts pay. "
+            "That is why high funding slowly pushes longs out, and why it shows which side is crowded."]),
+        ("Open interest and price: four combinations", [
+            ("table", ("Price", "Open interest", "What it usually means"), (
+                ("↑", "↑", "New money enters, mostly longs: the move has fuel, but leverage builds up."),
+                ("↑", "↓", "Shorts are closing (covering): a rise without new money, often short-lived."),
+                ("↓", "↑", "New shorts pile in: pressure down with leverage; a short squeeze can follow later."),
+                ("↓", "↓", "Longs exit or get liquidated: a clean-out; when it ends, the market is lighter."))),
+            "Read it together with funding: rising open interest with high positive funding is the most crowded "
+            "combination."]),
+        ("Why the dollar and bonds move crypto", [
+            "Crypto is a risky asset priced in dollars. When US bond yields rise, investors earn more without risk, so "
+            "there is less reason to take it; a stronger dollar also tightens money around the world.",
+            "When the Fed cuts rates or the dollar weakens, money gets cheaper and more often looks for returns in "
+            "riskier assets. The link is not constant and does not hold every day, but in big moves it often wins."]),
+        ("How to use this for meme coins", [
+            ("list", (
+                "Macro does not pick a coin; it sets the wind. Use it to size positions, not as a buy or sell signal.",
+                "When leverage is overheated and the mood is greedy, keep positions smaller and avoid buying right "
+                "after a sharp jump.",
+                "When longs were just wiped out and fear is high, forced selling is mostly done, but wait for buyers to "
+                "come back.",
+                "Check funding on the coin itself: if longs pay a lot there, a drop can be sudden.",
+                "When the dollar and yields rise and stablecoins shrink, the smallest coins usually lose most.",
+                "No single number is a signal. Not financial advice."))]),
+    ],
+    "hr": [
+        ("Tko su market makeri i kako zarađuju", [
+            "Market makeri su tvrtke (uglavnom s algoritmima) koje stalno drže naloge za kupnju i prodaju u knjizi "
+            "naloga, s obje strane cijene. Zarađuju na maloj razlici između cijene po kojoj kupuju i po kojoj prodaju "
+            "(spread), a burze im često plaćaju i male rabate za tu likvidnost.",
+            "Ne pokušavaju se kladiti na smjer: poziciju koju skupe trgovanjem obično zaštite (hedgiraju) na drugoj "
+            "burzi ili futuresima. Bez njih bi kupnja i prodaja bile sporije i skuplje.",
+            "U tankim knjigama naloga, kao kod malih meme coina, i jedan veći market maker ili trader može pomaknuti "
+            "cijenu, a market makeri povlače naloge kad tržište podivlja, pa se spread i proklizavanje naglo povećaju. "
+            "Neki mali tokeni plaćaju market makere da održavaju trgovanje, pa volumen može izgledati zdravije nego što "
+            "je stvarna potražnja."]),
+        ("Što je likvidnost i zašto cijena ide po stop-lossove", [
+            "Likvidnost je koliko se može kupiti ili prodati bez velikog pomaka cijene. Veliki nalog treba drugu "
+            "stranu: tko želi kupiti mnogo, treba mnogo prodavača.",
+            "Stop-lossovi i cijene likvidacije upravo su to: nalozi koji će se sigurno izvršiti kad cijena dođe do "
+            "njih. Kad ih je mnogo na istom mjestu, na primjer odmah ispod očitog dna ili okruglog broja, to mjesto je "
+            "bazen likvidnosti. Cijena često kratko probije takvu razinu, pokupi te naloge i vrati se (‘liquidity grab’ "
+            "ili ‘stop hunt’).",
+            "Za to ne treba zavjera: veliki kupci jednostavno idu tamo gdje ima dovoljno prodavača. Praktično: ne "
+            "stavljaj stop točno tamo gdje ga stavljaju svi i očekuj brze fitilje oko očitih razina."]),
+        ("Long squeeze i short squeeze", [
+            "Long squeeze: mnogo tradera je u longu s polugom. Mali pad aktivira prve likvidacije; burza njihove "
+            "pozicije prisilno prodaje, što gura cijenu niže i likvidira sljedeće. Lanac završi naglim padom.",
+            "Short squeeze je isto, samo naopako: mnogo shortova, cijena krene gore, a prisilne kupnje je dižu još više.",
+            "Visok pozitivan funding uz rastući open interest pokazuje da se nagomilalo gorivo za long squeeze; "
+            "negativan funding isto za short squeeze. To pokazuje gdje je rizik veći, ne kada će se dogoditi."]),
+        ("Funding rate na primjeru", [
+            "Držiš long od 1.000 $ na trajnom futuresu, a funding je +0,01 % po 8 sati. Svakih 8 sati plaćaš "
+            "1.000 $ × 0,01 % = 0,10 $ shortovima: 0,30 $ dnevno, oko 9 $ mjesečno.",
+            "Pri +0,05 % po 8 sati plaćaš 0,50 $ svakih 8 sati, oko 45 $ mjesečno: 4,5 % pozicije samo za držanje.",
+            "Kad je funding negativan, na primjer −0,02 %, tvoj long svakih 8 sati prima 0,20 $, a plaćaju shortovi. "
+            "Zato visok funding polako tjera longove van i zato pokazuje koja je strana prenapučena."]),
+        ("Open interest i cijena: četiri kombinacije", [
+            ("table", ("Cijena", "Open interest", "Što obično znači"), (
+                ("↑", "↑", "Ulazi novi novac, uglavnom longovi: pomak ima gorivo, ali se gradi poluga."),
+                ("↑", "↓", "Shortovi se zatvaraju: rast bez novog novca, često kratkog daha."),
+                ("↓", "↑", "Ulaze novi shortovi: pritisak prema dolje s polugom; kasnije može doći short squeeze."),
+                ("↓", "↓", "Longovi izlaze ili su likvidirani: čišćenje; kad završi, tržište je lakše."))),
+            "Čitaj zajedno s fundingom: rastući open interest uz visok pozitivan funding najprenapučenija je "
+            "kombinacija."]),
+        ("Zašto dolar i obveznice pomiču kripto", [
+            "Kripto je rizična imovina čija se cijena izražava u dolarima. Kad prinosi američkih obveznica rastu, "
+            "ulagači zarađuju više bez rizika, pa imaju manje razloga riskirati; jači dolar dodatno steže novac u "
+            "cijelom svijetu.",
+            "Kad Fed spušta kamate ili dolar slabi, novac postaje jeftiniji i češće traži zaradu u rizičnijoj imovini. "
+            "Ta veza nije stalna i ne vrijedi svaki dan, ali u velikim pomacima često prevlada."]),
+        ("Kako ovo koristiti za meme coine", [
+            ("list", (
+                "Makro ne bira coin, nego određuje vjetar. Koristi ga za veličinu pozicije, ne kao signal za kupnju "
+                "ili prodaju.",
+                "Kad je poluga pregrijana, a raspoloženje pohlepno, drži manje pozicije i ne kupuj odmah nakon naglog "
+                "skoka.",
+                "Kad su longovi upravo očišćeni, a strah je velik, prisilne prodaje su uglavnom gotove, ali pričekaj "
+                "da se kupci vrate.",
+                "Pogledaj funding na samom coinu: ako tamo longovi puno plaćaju, pad može biti nagao.",
+                "Kad dolar i prinosi rastu, a stablecoini se smanjuju, najmanji coini obično najviše gube.",
+                "Nijedan broj sam po sebi nije signal. Nije financijski savjet."))]),
+    ],
+}
 
 def index_on():
     """The owner's switch: MAKRO_INDEX=1 makes the page indexable and puts it in the sitemap."""
@@ -223,80 +313,321 @@ def urls():
     return [(PAGE["en"], PAGE["hr"], "0.8")] if index_on() else []
 
 
-# ---------- pieces ----------------------------------------------------------------------------------------------------
+def _jsonld(lang, title, desc, updated):
+    base = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    faq = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": re.sub(r"<[^>]+>", "", a)}}
+        for q, a in FAQ[lang]]}
+    page = {"@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
+            "url": base + PAGE[lang], "inLanguage": lang}
+    if updated:
+        page["dateModified"] = time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(updated))
+    return "".join('<script type="application/ld+json">' + json.dumps(o, ensure_ascii=False).replace("</", "<\\/")
+                   + "</script>" for o in (page, faq))
 
-def spark(vals, lang):
-    vals = [v for v in vals if isinstance(v, (int, float))]
-    if len(vals) < 3:
-        return ""
+
+GROUPS = (("lev", "g_lev", "lev_p"), ("flow", "g_flow", None), ("mood", "g_mood", None),
+          ("tradfi", "g_tradfi", "tradfi_p"))
+WIDE = ("fcoins",)
+STATE_COLOR = {"calm": "#16a34a", "overheated": "#e0702e", "washed": "#2a78d6", "riskoff": "#b0397a"}
+
+CSS = """
+.ms{--ms-long:#e0702e;--ms-short:#2a78d6;--ms-ink:var(--acc,#4f46e5);--ms-card:var(--bg,#fff);
+--ms-soft:var(--soft,#f6f7fb);font-variant-numeric:tabular-nums}
+.ms .asof{color:var(--mut);font-size:14px;margin:-6px 0 18px}
+.ms-sum{border:1px solid var(--line);border-radius:18px;background:var(--ms-card);padding:18px 18px 14px;margin:0 0 14px}
+.ms-badge{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:5px 12px 5px 10px;font-weight:700;
+font-size:15px;background:color-mix(in srgb,var(--sc) 12%,transparent);color:var(--sc)}
+.ms-badge i{width:9px;height:9px;border-radius:50%;background:var(--sc)}
+.ms-st{display:block;font-weight:500;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em;
+margin:0 0 6px}
+.ms-sum h2{font-size:18px;margin:14px 0 4px}.ms-sum p{margin:4px 0 8px;font-size:16.5px;line-height:1.6}
+.ms-sum ul{margin:4px 0 0;padding-left:20px}.ms-sum li{margin:3px 0}.ms-sum b.why{font-size:14px;color:var(--mut)}
+.ms-late{font-size:13.5px;color:var(--mut);border:1px dashed var(--line);border-radius:12px;padding:9px 12px;
+margin:0 0 14px}
+.ms-toc{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px;font-size:13.5px}
+.ms-toc a{border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:var(--mut)}
+.ms-toc a:hover{color:var(--fg);border-color:var(--mut)}
+.ms h2.s{scroll-margin-top:80px}.ms .gp{color:var(--mut);max-width:760px;margin:-4px 0 12px;font-size:15px}
+.ms-g{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0 0 22px}
+@media(min-width:860px){.ms-g{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ms-g .wide{grid-column:1/-1}}
+.msc{border:1px solid var(--line);border-radius:16px;background:var(--ms-card);padding:14px 16px 10px;min-width:0;
+display:flex;flex-direction:column;scroll-margin-top:80px}
+.msc h3{margin:0;font-size:15px;font-weight:650;color:var(--mut)}
+.msv{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:4px 0 2px}
+.msv b{font-size:30px;letter-spacing:-.02em;line-height:1.15;color:var(--fg)}.msv span{color:var(--mut);font-size:13px}
+.ml{margin:4px 0 8px;font-size:15.5px;line-height:1.5;font-weight:550}
+.mnote{color:var(--mut);font-size:12.5px;margin:2px 0 6px}
+.ch{margin:8px 0 6px}.ch figcaption{font-size:12px;color:var(--mut);margin:0 0 4px}
+.lc{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-template-rows:118px auto;column-gap:6px}
+.lc .ya{position:relative;font-size:11px;color:var(--mut)}
+.lc .ya span{position:absolute;right:0;transform:translateY(-50%);white-space:nowrap;line-height:1}
+.lc svg{display:block;width:100%;height:118px;overflow:visible}
+.lc .xa{grid-column:2;display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:3px}
+.ms .gl{stroke:var(--line);stroke-width:1}.ms .gz{stroke:var(--mut);stroke-opacity:.55;stroke-dasharray:3 3}
+.ms .ln{fill:none;stroke:var(--ms-ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ms .ar{fill:var(--ms-ink);fill-opacity:.08;stroke:none}.ms .dot{stroke:var(--ms-ink);stroke-width:7;stroke-linecap:round}
+.ms .cp{fill:var(--ms-long)}.ms .cn{fill:var(--ms-short)}.ms .cu{fill:var(--ms-ink);fill-opacity:.75}
+.db{font-size:13px;--lw:62px}.db .ax{display:grid;grid-template-columns:var(--lw) minmax(0,1fr) 80px;column-gap:6px;color:var(--mut);font-size:11.5px;
+margin:0 0 4px}.db .ax span:nth-child(2){display:flex;justify-content:space-between}
+.db h4{margin:8px 0 3px;font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.04em}
+.db h4.l{color:var(--ms-long)}.db h4.s{color:var(--ms-short)}
+.ms-dr{display:grid;grid-template-columns:var(--lw) minmax(0,1fr) 80px;column-gap:6px;align-items:center;min-height:22px}
+.ms-dr .ms-lb{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ms-dr .ms-tk{display:block;position:relative;height:12px;background:linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat}
+.ms-dr .ms-tk i{position:absolute;top:1px;height:10px;border-radius:3px;min-width:2px}
+.ms-dr .ms-tk i.p{left:50%;background:var(--ms-long)}.ms-dr .ms-tk i.n{right:50%;background:var(--ms-short)}
+.ms-dr .ms-vl{text-align:right;white-space:nowrap}.ms-dr .mk{color:var(--ms-long);font-size:10px;margin-left:3px}
+.db .lg{color:var(--mut);font-size:11.5px;margin:6px 0 0}
+.hb{--lw:74px}.hb .ms-hr{display:grid;grid-template-columns:var(--lw) minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px;
+min-height:22px}.hb .ms-hr .ms-lb{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb .ms-tk{display:block;height:10px;border-radius:3px;background:var(--ms-soft)}.hb .ms-tk i{display:block;height:100%;border-radius:3px;
+background:var(--ms-ink);opacity:.7}.hb .ms-vl{text-align:right;white-space:nowrap}.hb .ms-vl small{margin-left:6px}
+.ms .up{color:var(--good,#16a34a)}.ms .dn{color:#d1453b}
+.sb .bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--ms-soft)}
+.sb .bar i{display:block;height:100%}.sb .bar i.long{background:var(--ms-long)}.sb .bar i.short{background:var(--ms-short)}
+.sb .lgd{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;font-size:12.5px;margin-top:5px}
+.sb .lgd span{display:inline-flex;align-items:center;gap:6px}.sb .lgd i{width:9px;height:9px;border-radius:2px}
+.sb .lgd i.long{background:var(--ms-long)}.sb .lgd i.short{background:var(--ms-short)}
+.sc .bar{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,#d1453b,#f2b33d 50%,#16a34a)}
+.sc .bar b{position:absolute;top:-4px;width:4px;height:20px;border-radius:2px;background:var(--fg);
+box-shadow:0 0 0 2px var(--ms-card);transform:translateX(-50%)}
+.sc .lgd{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut);margin-top:4px}
+.ms details.mx,.ms details.edu{padding-bottom:0}.ms .mx>summary:after,.ms .edu>summary:after{content:none}
+.ms details.mx{margin-top:auto;border-top:1px solid var(--line);border-bottom:0;padding:6px 0 0}
+.ms details.edu{padding:0 14px}.ms .edu p,.ms .mx p{color:inherit}
+.mx>summary,.edu>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;user-select:none}
+.mx>summary::-webkit-details-marker,.edu>summary::-webkit-details-marker{display:none}
+.ms .mx>summary{display:inline-flex;gap:8px;justify-content:flex-start;font-size:13.5px;font-weight:650;color:var(--ms-ink);border:1px solid var(--line);
+border-radius:999px;padding:4px 12px 4px 13px;margin:2px 0 4px}
+.mx>summary:hover,.mx>summary:focus-visible{border-color:var(--ms-ink)}
+.ms .chev{width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+transform:rotate(45deg) translateY(-2px);transition:transform .15s;flex:none}
+.ms details[open]>summary .chev{transform:rotate(-135deg) translate(-1px,-1px)}
+.mx dl{margin:6px 0 6px}.mx dt{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);
+margin-top:9px}.mx dd{margin:2px 0 0;font-size:15px;line-height:1.55}
+.ms-edu{display:grid;gap:8px;margin:0 0 22px}
+.ms details.edu{border:1px solid var(--line);border-radius:14px;background:var(--ms-card)}
+.edu>summary{justify-content:space-between;padding:12px 0;font-weight:650;font-size:16px}
+.edu>summary .chev{color:var(--mut)}.edu[open]>summary{border-bottom:1px solid var(--line)}
+.edu .eb{padding:8px 0 10px;max-width:760px}.edu p{margin:6px 0;font-size:15.5px;line-height:1.6}
+.edu ul{margin:6px 0;padding-left:20px;font-size:15.5px;line-height:1.6}
+.edu table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}
+.edu th,.edu td{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.edu td.c{text-align:center;font-size:17px;width:56px}
+.ms .chips a{white-space:nowrap}
+.mfaq details{border-bottom:1px solid var(--line);padding:12px 0}.mfaq summary{cursor:pointer;font-weight:650}
+.mfaq p{color:var(--mut);margin:8px 0 0;max-width:760px}
+@media(max-width:420px){.msv b{font-size:26px}.db .ax{display:none}.db .ax,.ms-dr{grid-template-columns:var(--lw) minmax(0,1fr) 70px}
+.ms-dr .ms-vl{font-size:12px}}
+"""
+
+
+# ---------- formats ---------------------------------------------------------------------------------------------------
+
+def fmt(v, kind, lang):
+    from makrosit.tumac import num, pct, usd
+    if v is None:
+        return "–"
+    if kind == "f8":
+        return pct(v, lang, 4)
+    if kind == "pct3":
+        return pct(v, lang, 3)
+    if kind == "usd":
+        return usd(v, lang)
+    if kind.startswith("pctpt"):
+        s = num(v, lang, int(kind[-1]))
+        return f"{s} %" if lang == "hr" else f"{s}%"
+    if kind.startswith("num"):
+        return num(v, lang, int(kind[-1]))
+    return num(v, lang, 2)
+
+
+def _short(v, kind, lang):
+    """Axis labels: as fmt, the money without decimals beyond one."""
+    return fmt(v, kind, lang)
+
+
+def _date(ts, lang):
+    from makrosit.tumac import day_txt
+    return day_txt(ts, lang)
+
+
+# ---------- charts (inline SVG / CSS, no JavaScript) --------------------------------------------------------------------
+
+W, PAD = 300.0, 8.0   # SVG width units; vertical padding in percent of the height
+
+
+def _frame(pts, c, lang, body_fn, include_zero=False):
+    """The shared frame: y labels (max / min / zero or reference) on the left, the SVG, the first and last date."""
+    vals = [v for _t, v in pts]
     lo, hi = min(vals), max(vals)
-    span = (hi - lo) or abs(hi) or 1.0
-    w, h = 300, 44
-    pts = " ".join(f"{i * w / (len(vals) - 1):.1f},{h - 3 - (h - 6) * (v - lo) / span:.1f}" for i, v in enumerate(vals))
-    zero = ""
-    if lo < 0 < hi:
-        y = h - 3 - (h - 6) * (0 - lo) / span
-        zero = f'<line x1=0 x2={w} y1="{y:.1f}" y2="{y:.1f}" stroke="currentColor" stroke-opacity=".25" stroke-dasharray="3 3"/>'
-    lx, ly = pts.rsplit(" ", 1)[-1].split(",")
-    return (f'<svg class=msp viewBox="0 0 {w} {h}" preserveAspectRatio=none aria-hidden=true>{zero}'
-            f'<polyline points="{pts}" fill=none stroke="#2a78d6" stroke-width=1.8 vector-effect=non-scaling-stroke '
-            f'stroke-linejoin=round /><circle cx="{lx}" cy="{ly}" r=2.5 fill="#2a78d6"/></svg>')
+    if include_zero or c.get("zero"):
+        lo, hi = min(lo, 0.0), max(hi, 0.0)
+    if c.get("ref") is not None:
+        lo, hi = min(lo, c["ref"]), max(hi, c["ref"])
+    if hi == lo:
+        pad = abs(hi) * 0.05 or 1.0
+        lo, hi = lo - pad, hi + pad
+
+    def y(v):   # percent from the top
+        return PAD + (100 - 2 * PAD) * (hi - v) / (hi - lo)
+    labels = [(y(hi), _short(hi, c["fmt"], lang)), (y(lo), _short(lo, c["fmt"], lang))]
+    guides = [f"<line class=gl x1=0 x2={W:.0f} y1={y(hi):.1f} y2={y(hi):.1f} vector-effect=non-scaling-stroke />",
+              f"<line class=gl x1=0 x2={W:.0f} y1={y(lo):.1f} y2={y(lo):.1f} vector-effect=non-scaling-stroke />"]
+    marks = [(0.0, None)] if (include_zero or c.get("zero")) and lo < 0 < hi else []
+    if c.get("ref") is not None:
+        marks.append((c["ref"], c.get("ref_label")))
+    for mark, lab in marks:
+        yy = y(mark)
+        guides.append(f"<line class=gz x1=0 x2={W:.0f} y1={yy:.1f} y2={yy:.1f} vector-effect=non-scaling-stroke />")
+        if min(abs(yy - labels[0][0]), abs(yy - labels[1][0])) > 14:
+            labels.append((yy, lab or _short(mark, c["fmt"], lang)))
+    ya = "".join(f"<span style='top:{t:.1f}%'>{esc(s)}</span>" for t, s in labels)
+    yw = max(len(s) for _t, s in labels) * 0.58 + 0.3   # the label column fits its longest label (11 px font)
+    t0, t1 = pts[0][0], pts[-1][0]
+    xa = f"<span>{esc(_date(t0, lang))}</span><span>{esc(_date(t1, lang))}</span>"
+    svg = (f"<svg viewBox='0 0 {W:.0f} 100' preserveAspectRatio=none aria-hidden=true>{''.join(guides)}"
+           f"{body_fn(y, t0, t1)}</svg>")
+    return f"<div class=lc><div class=ya style='width:{yw:.1f}em'>{ya}</div>{svg}<div class=xa>{xa}</div></div>"
 
 
-def _days(c):
-    n = len(c.get("spark") or [])
-    return {"funding": 30, "memes": 0}.get(c["key"], 90 if c["key"] == "ff" else 30) if n >= 3 else 0
+def line_svg(c, lang):
+    pts = c["pts"]
+
+    def body(y, t0, t1):
+        span = (t1 - t0) or 1
+
+        def x(t):
+            return W * (t - t0) / span
+        xy = [(x(t), y(v)) for t, v in pts]
+        line = " ".join(f"{a:.1f},{b:.1f}" for a, b in xy)
+        base = y(0.0) if c.get("zero") else 100 - PAD
+        area = f"{xy[0][0]:.1f},{base:.1f} {line} {xy[-1][0]:.1f},{base:.1f}"
+        lx, ly = xy[-1]
+        return (f"<polygon class=ar points='{area}'/><polyline class=ln points='{line}' "
+                f"vector-effect=non-scaling-stroke /><path class=dot d='M{lx:.1f} {ly:.1f}h0' "
+                f"vector-effect=non-scaling-stroke />")
+    return _frame(pts, c, lang, body)
 
 
-def _funding_table(c, lang):
-    from makrosit.tumac import pct
+def cols_svg(c, lang):
+    pts = c["pts"]
+    neg = any(v < 0 for _t, v in pts)
+
+    def body(y, t0, t1):
+        n = len(pts)
+        bw = W / n
+        out = []
+        z = y(0.0)
+        for i, (_t, v) in enumerate(pts):
+            top, bot = sorted((y(v), z))
+            cls = "cu" if not neg else "cp" if v >= 0 else "cn"
+            out.append(f"<rect class={cls} x='{i * bw + bw * 0.15:.2f}' y='{top:.2f}' width='{bw * 0.7:.2f}' "
+                       f"height='{max(bot - top, 0.4):.2f}'/>")
+        return "".join(out)
+    return _frame(pts, {**c, "zero": True}, lang, body, include_zero=True)
+
+
+def _lw(rows):
+    """Width of the label column: the longest label (about 0.62 em a character at the bars' font size)."""
+    n = max((len(r["l"]) + (1 if r.get("mark") else 0) for r in rows), default=4)
+    return f"{min(max(n, 4), 16) * 0.7 + 0.5:.1f}em"
+
+
+def dbars_html(c, lang):
     t = T[lang]
-    rows = "".join(f"<tr><td>{esc(ex)}</td><td class=n>{pct(b, lang, 4)}</td><td class=n>{pct(s, lang, 4)}</td></tr>"
-                   for ex, b, s in c.get("rows") or [])
-    if not rows:
-        return ""
-    return (f"<div class=tw><table class=nostk><thead><tr><th>{t['ex']}</th><th class=n>BTC</th><th class=n>SOL</th>"
-            f"</tr></thead><tbody>{rows}</tbody></table></div><p class=note>{t['per8']}</p>")
+    rows = c["rows"]
+    m = max(abs(r["v"]) for r in rows) or 1.0
+
+    def row(r):
+        w = 50 * abs(r["v"]) / m
+        cls = "p" if r["v"] >= 0 else "n"
+        mk = "<span class=mk title='{0}' aria-label='{0}'>▲</span>".format(esc(c.get("mark") or "")) \
+            if r.get("mark") else ""
+        tag = (c.get("tags") or {}).get(r.get("tag"), "")
+        return (f"<div class=ms-dr title='{esc(tag)}'><span class=ms-lb>{esc(r['l'])}{mk}</span><span class=ms-tk>"
+                f"<i class={cls} style='width:{w:.1f}%'></i></span><span class=ms-vl>"
+                f"{esc(fmt(r['v'], c['fmt'], lang))}</span></div>")
+    pos = [r for r in rows if r["v"] >= 0]
+    neg = [r for r in rows if r["v"] < 0]
+    tags = c.get("tags") or {}
+    parts = [f"<div class=ax><span></span><span><span>{esc(t['axis_l'])}</span><span>{esc(t['axis_r'])}</span></span>"
+             f"<span></span></div>"]
+    if pos:
+        parts.append(f"<h4 class=l>{esc(tags.get('long', t['longs']).capitalize())} · {len(pos)}</h4>"
+                     + "".join(row(r) for r in pos))
+    if neg:
+        parts.append(f"<h4 class=s>{esc(tags.get('short', t['shorts']).capitalize())} · {len(neg)}</h4>"
+                     + "".join(row(r) for r in sorted(neg, key=lambda r: r["v"])))
+    if c.get("mark"):
+        parts.append(f"<p class=lg>▲ {esc(c['mark'])}</p>")
+    return f"<div class=db style='--lw:{_lw(rows)}'>{''.join(parts)}</div>"
 
 
-def _short_usd(x, lang):
-    """$12.7M / 12,7 M$: the narrow table column."""
-    from makrosit.tumac import num
-    for div, u in ((1e9, "B" if lang == "en" else " mlrd."), (1e6, "M"), (1e3, "k" if lang == "en" else " tis.")):
-        if abs(x) >= div:
-            v = num(x / div, lang, 1 if abs(x) < 100 * div else 0)
-            return f"${v}{u}" if lang == "en" else f"{v}{u} $"
-    return f"${num(x, lang, 0)}" if lang == "en" else f"{num(x, lang, 0)} $"
-
-
-def _heat_table(c, lang):
-    from makrosit.tumac import pct, usd
-    t = T[lang]
-    cols = c["cols"]
-    body = []
+def hbars_html(c, lang):
+    m = max(r["v"] for r in c["rows"]) or 1.0
+    out = []
     for r in c["rows"]:
-        oi = _short_usd(r["oi"], lang) + (f" <small>({pct(r['oi_chg'], lang, 0)})</small>" if r.get("oi_chg") is not None else "")
-        body.append(f"<tr><td>{esc(r['coin'])}</td><td class=n><span class=hb style='background:{HEAT_COLOR[r['heat']]}'>"
-                    f"{pct(r['f8'], lang, 3)}</span></td><td class=n>{oi}</td><td class=n>{pct(r['chg24'], lang, 1)}</td></tr>")
-    leg = "".join(f"<span><i style='background:{HEAT_COLOR[k]}'></i>{esc(txt)}</span>" for k, txt in c["legend"])
-    return (f"<div class=tw><table class='ms-heat nomob'><thead><tr>{''.join(f'<th>{esc(x)}</th>' if i == 0 else f'<th class=n>{esc(x)}</th>' for i, x in enumerate(cols))}"
-            f"</tr></thead><tbody>{''.join(body)}</tbody></table></div>"
-            f"<p class=note><b>{t['legend']}:</b></p><div class=ms-leg>{leg}</div>"
-            f"<p class=note>{t['per8']}</p>")
+        note = ""
+        if r.get("note"):
+            note = f"<small class={'up' if r.get('dir') == 'pos' else 'dn' if r.get('dir') == 'neg' else ''}>" \
+                   f"{esc(r['note'])}</small>"
+        out.append(f"<div class=ms-hr><span class=ms-lb>{esc(r['l'])}</span><span class=ms-tk><i style='width:"
+                   f"{100 * r['v'] / m:.1f}%'></i></span><span class=ms-vl>{esc(fmt(r['v'], c['fmt'], lang))}{note}"
+                   f"</span></div>")
+    return f"<div class=hb style='--lw:{_lw(c['rows'])}'>{''.join(out)}</div>"
 
+
+def stack_html(c, lang):
+    from makrosit.tumac import pct
+    parts = [(lab, v or 0.0, cls) for lab, v, cls in c["parts"]]
+    tot = sum(v for _l, v, _c in parts) or 1.0
+    bar = "".join(f"<i class={cls} style='width:{100 * v / tot:.1f}%'></i>" for _l, v, cls in parts)
+    lg = "".join(f"<span><i class={cls}></i>{esc(lab)} "
+                 + (f"{esc(fmt(v, c['fmt'], lang))} ({esc(pct(v / tot, lang, 0, False))})" if c["fmt"] != "share"
+                    else esc(pct(v / tot, lang, 0, False)))
+                 + "</span>" for lab, v, cls in parts)
+    return f"<div class=sb><div class=bar>{bar}</div><div class=lgd>{lg}</div></div>"
+
+
+def scale_html(c, lang):
+    pos = 100 * (c["v"] - c["lo"]) / ((c["hi"] - c["lo"]) or 1)
+    lg = "".join(f"<span>{esc(x)}</span>" for x in c["labels"])
+    return (f"<div class=sc><div class=bar><b style='left:{max(0.0, min(100.0, pos)):.1f}%'></b></div>"
+            f"<div class=lgd><span>{c['lo']}</span>{lg}<span>{c['hi']}</span></div></div>")
+
+
+CHART = {"line": line_svg, "cols": cols_svg, "dbars": dbars_html, "hbars": hbars_html, "stack": stack_html,
+         "scale": scale_html}
+
+
+def chart_html(c, lang):
+    fn = CHART.get(c.get("t"))
+    if not fn:
+        return ""
+    try:
+        body = fn(c, lang)
+    except Exception as e:  # noqa: BLE001 - one bad chart never takes the card down
+        print(f"makro situacija: graf {c.get('t')}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+    cap = f"<figcaption>{esc(c['cap'])}</figcaption>" if c.get("cap") else ""
+    return f"<figure class=ch role=img aria-label='{esc(c.get('cap') or '')}'>{cap}{body}</figure>"
+
+
+# ---------- page --------------------------------------------------------------------------------------------------------
 
 def card_html(c, lang):
     t = T[lang]
-    d = _days(c)
-    sp = spark(c.get("spark") or [], lang)
-    sp = (sp + f"<small>{t['spark'].format(d=d)}</small>") if sp and d else ""
-    extra = _funding_table(c, lang) if c["key"] == "funding" else _heat_table(c, lang) if c["key"] == "memes" else ""
-    wide = " wide" if c["key"] == "memes" else ""
+    wide = " wide" if c["key"] in WIDE else ""
     sub = f"<span>{esc(c['sub'])}</span>" if c.get("sub") else ""
+    charts = "".join(chart_html(x, lang) for x in c.get("charts") or [])
+    note = f"<p class=mnote>{esc(c['note'])}</p>" if c.get("note") else ""
     return (f"<article class='msc{wide}' id={c['key']}><h3>{esc(c['title'])}</h3>"
-            f"<div class=msv><b>{esc(c['value'])}</b>{sub}</div>{sp}"
-            f"<dl><dt>{t['what']}</dt><dd>{esc(c['what'])}</dd><dt>{t['now']}</dt><dd class=nw>{esc(c['now'])}</dd>"
-            f"<dt>{t['means']}</dt><dd>{esc(c['means'])}</dd></dl>{extra}</article>")
+            f"<div class=msv><b>{esc(c['value'])}</b>{sub}</div><p class=ml>{esc(c['line'])}</p>{charts}{note}"
+            f"<details class=mx><summary><span>{t['explain']}</span><i class=chev aria-hidden=true></i></summary>"
+            f"<dl><dt>{t['what']}</dt><dd>{esc(c['what'])}</dd><dt>{t['now']}</dt><dd>{esc(c['now'])}</dd>"
+            f"<dt>{t['means']}</dt><dd>{esc(c['means'])}</dd></dl></details></article>")
 
 
 def _late(M, cs, lang):
@@ -318,17 +649,23 @@ def _late(M, cs, lang):
     return late
 
 
-def _jsonld(lang, title, desc, updated):
-    base = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
-    faq = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
-        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": re.sub(r"<[^>]+>", "", a)}}
-        for q, a in FAQ[lang]]}
-    page = {"@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
-            "url": base + PAGE[lang], "inLanguage": lang}
-    if updated:
-        page["dateModified"] = time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(updated))
-    return "".join('<script type="application/ld+json">' + json.dumps(o, ensure_ascii=False).replace("</", "<\\/")
-                   + "</script>" for o in (page, faq))
+def edu_html(lang):
+    out = []
+    for title, blocks in EDU[lang]:
+        body = []
+        for b in blocks:
+            if isinstance(b, str):
+                body.append(f"<p>{esc(b)}</p>")
+            elif b[0] == "table":
+                head = "".join(f"<th>{esc(h)}</th>" for h in b[1])
+                rows = "".join("<tr>" + "".join(f"<td class=c>{esc(x)}</td>" if i < 2 else f"<td>{esc(x)}</td>"
+                                                for i, x in enumerate(r)) + "</tr>" for r in b[2])
+                body.append(f"<table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table>")
+            elif b[0] == "list":
+                body.append("<ul>" + "".join(f"<li>{esc(x)}</li>" for x in b[1]) + "</ul>")
+        out.append(f"<details class=edu><summary><span>{esc(title)}</span><i class=chev aria-hidden=true></i>"
+                   f"</summary><div class=eb>{''.join(body)}</div></details>")
+    return f"<div class=ms-edu>{''.join(out)}</div>"
 
 
 def body_html(lang, M, cs, sm):
@@ -340,26 +677,29 @@ def body_html(lang, M, cs, sm):
     parts = [f"<section class=ph1><div class=crumb><a href={home}>MemeSonar</a> / <a href={hub}>{t['crumb']}</a> / "
              f"{esc(t['h1'])}</div><h1>{esc(t['h1'])}</h1><p class=lead>{esc(t['lead'])}</p>"
              f"<p class=asof>{(t['upd'].format(t=upd) + ' · ') if upd else ''}{t['nfa']}</p></section>"]
-    if not cs:
-        parts.append(f"<div class=ms-late>{esc(t['nodata'])}</div>")
-    if sm:
-        reasons = "".join(f"<li>{esc(r[:1].upper() + r[1:])}</li>" for r in sm["reasons"])
-        para = sm.get("short") or sm["paragraph"]
-        parts.append(f"<section class=ms-sum style='--sc:{STATE_COLOR[sm['state']]}'><div class=st><small>{t['state']}"
-                     f"</small><b>{esc(sm['label'])}</b></div><h2 class=s style='margin:4px 0'>{t['today']}</h2>"
-                     f"<p>{esc(para)}</p>"
-                     + (f"<p style='margin-bottom:0'><b>{t['why']}:</b></p><ul>{reasons}</ul>" if reasons else "")
-                     + "</section>")
-    late = _late(M, cs, lang)
-    if late and cs:
-        parts.append(f"<p class=ms-late>{esc(t['late'].format(s=', '.join(late)))}</p>")
     keys = dict(CG)
+    makro = [k for k in cs if k != "fng"]
+    if M.get("no_db") or not makro:
+        parts.append(f"<p class=ms-late>{esc(t['nodata'])}</p>")
+    if sm:
+        reasons = "".join(f"<li>{esc(r[:1].upper() + r[1:])}</li>" for r in sm["reasons"][:3])
+        parts.append(f"<section class=ms-sum style='--sc:{STATE_COLOR[sm['state']]}'>"
+                     f"<small class=ms-st>{t['state']}</small><span class=ms-badge><i></i>{esc(sm['label'])}</span>"
+                     f"<h2>{t['today']}</h2><p>{esc(sm.get('short') or sm['paragraph'])}</p>"
+                     + (f"<b class=why>{t['why']}</b><ul>{reasons}</ul>" if reasons else "") + "</section>")
+    late = _late(M, cs, lang)
+    if late and makro:
+        parts.append(f"<p class=ms-late>{esc(t['late'].format(s=', '.join(late)))}</p>")
+    toc = [(f"g-{g}", t[head]) for g, head, _i in GROUPS if any(k in cs for k in keys[g])] + [("g-edu", t["g_edu"])]
+    parts.append(f"<nav class=ms-toc aria-label='{esc(t['onpage'])}'>"
+                 + "".join(f"<a href=#{a}>{esc(n.split(':')[0])}</a>" for a, n in toc) + "</nav>")
     for g, head, intro in GROUPS:
         here = [cs[k] for k in keys[g] if k in cs]
         if not here:
             continue
         parts.append(f"<h2 class=s id=g-{g}>{esc(t[head])}</h2>" + (f"<p class=gp>{esc(t[intro])}</p>" if intro else "")
                      + "<div class=ms-g>" + "".join(card_html(c, lang) for c in here) + "</div>")
+    parts.append(f"<h2 class=s id=g-edu>{esc(t['g_edu'])}</h2><p class=gp>{esc(t['edu_p'])}</p>{edu_html(lang)}")
     parts.append(f"<p class=gp style='font-size:13.5px'>{esc(t['src'])}</p>")
     qa = "".join(f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>" for q, a in FAQ[lang])
     parts.append(f"<h2 class=s>{t['faq']}</h2><div class=mfaq>{qa}</div>")

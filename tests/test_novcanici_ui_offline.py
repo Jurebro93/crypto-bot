@@ -239,23 +239,28 @@ class Access(unittest.TestCase):
 
 
 class UserCard(Base):
-    def test_confirmed_only_one_sentence_and_nothing_admin_only(self):
+    def test_confirmed_only_with_numbers_a_verdict_a_fold_and_nothing_admin_only(self):
         card = novkartice.card_html()
-        n = card.count("class=nk-row")
-        self.assertEqual(n, len(self.seed["confirmed"]))               # 8 confirmed, the 22 others never
+        n = card.count("<article class=nk-row")
+        n_other = card.count('class="nk-row nk-o"')
+        self.assertEqual(n + n_other, len(self.seed["confirmed"]))      # 8 confirmed, the 22 others never
+        self.assertGreaterEqual(n, 1)
         self.assertLessEqual(n, novkartice.CARD_N)
-        self.assertIn("Kupio je prije skoka na 3 tokena (3 od 15 M $ naviše) i prodao u rast; potvrđeno na novijim "
-                      "podacima.", card)
-        self.assertIn("Skupina od 70 povezanih novčanika kupila je prije skoka na", card)
-        self.assertRegex(card, r"Skupina od 3 povezanih novčanika koja je u \d+ skok\w* kupila zajedno prije rasta")
+        # 5.12. (vlasnik: "konkretni podaci, vizuali, grafovi"): figures, a bar per jump, one verdict with reasons
+        self.assertRegex(card, r"<b>[+−][\d,]+\xa0SOL</b><i>zarada na skokovima</i>")
+        self.assertRegex(card, r"<b>\d+ od \d+</b><i>prodaja s dobiti</i>")
+        self.assertRegex(card, r"Ulazi rano[^:]*: izlaz s dobiti na \d+ od \d+ skok\w* \(ukupno [+−][\d,]+\xa0SOL\)")
+        self.assertEqual(card.count("<svg class=nk-bars"), n)
         self.assertIn(novkartice.CARD_FOOT, card)
-        # 24.11. (vlasnik: "raširiti i dobiti konkretnije podatke"): a fold per wallet with the jumps and the history;
-        # amounts and the SOL result are adm-only, so the copy a non-admin gets (admstrip) carries none of the words
-        from ui import admstrip
+        # the fold: a chart, the jumps with the token move and SOL in / out, lead in a human unit, never raw minutes
         self.assertEqual(card.count("<details class=nk-more>"), n)
-        self.assertRegex(card, r"Više podataka · \d+ skok")
-        self.assertRegex(card, r"kupio \d+ min prije skoka · prodao u rastu: (da|ne)")
-        self.assertRegex(card, r"uloženo [\d,]+\xa0SOL, izašlo [\d,]+\xa0SOL")   # the amounts, for everyone
+        self.assertRegex(card, r"Pogledaj skokove i rezultat \(\d+\)")
+        self.assertIn("<svg class=nk-cum", card)
+        self.assertRegex(card, r"uložio [\d,]+\xa0SOL · izašlo [\d,]+\xa0SOL · token [\d,]+M\xa0\$ → ")
+        self.assertRegex(card, r"kupio oko \d+ (minut|sat|dan)\w* prije skoka")
+        self.assertNotIn("min prije skoka", card)
+        self.assertNotIn("prodao u rastu: ", card)
+        from ui import admstrip
         plain = admstrip.strip(card)
         for w in ADMIN_ONLY:
             self.assertNotIn(w, re.sub(r"<style>.*?</style>|<script>.*?</script>", "", plain, flags=re.S), w)
@@ -289,7 +294,8 @@ class UserCardEmpty(Base):
         card = novkartice.card_html()
         self.assertIn("Još skupljamo dokaze. Prvi popis objavit ćemo kad novčanici budu potvrđeni na novijim podacima.",
                       card)
-        self.assertNotIn("class=nk-row", card)
+        self.assertNotIn("<article class=nk-row", card)
+        self.assertNotIn("class=\"nk-row nk-o\"", card)
 
 
 class Demo(Base):
