@@ -189,16 +189,75 @@ def pumps_of(con, owners):
         return {}
     out = {o: [] for o in owners}
     sql = (f"SELECT p.owner, p.wallet, e.token, e.symbol, e.t0, e.tier, e.peak_mc, p.buy_ts, p.lead_s, p.sol_in, "
-           f"p.sol_out, p.sold_into FROM i2_part p JOIN i2_events e ON e.eid = p.eid WHERE p.owner IN "
-           f"({','.join('?' * len(owners))}) AND p.bought_before = 1 AND e.tier IS NOT NULL ORDER BY e.t0 DESC")
+           f"p.sol_out, p.sold_into, e.mcap0, e.peak_ts, e.peak_x, p.first_sell_ts FROM i2_part p JOIN i2_events e "
+           f"ON e.eid = p.eid WHERE p.owner IN ({','.join('?' * len(owners))}) AND p.bought_before = 1 AND "
+           f"e.tier IS NOT NULL ORDER BY e.t0 DESC")
     rows = q(con, sql, owners)
     if not rows:   # an older insajderi.db without tier / peak_mc
         rows = q(con, sql.replace("e.tier, e.peak_mc", "NULL, NULL").replace(" AND e.tier IS NOT NULL", ""), owners)
     keys = ("owner", "wallet", "token", "symbol", "t0", "tier", "peak_mc", "buy_ts", "lead_s", "sol_in", "sol_out",
-            "sold_into")
+            "sold_into", "mcap0", "peak_ts", "peak_x", "first_sell_ts")
     for r in rows:
         d = dict(zip(keys, r))
         out.setdefault(d["owner"], []).append(d)
+    return out
+
+
+FOLLOW_SRC = ("prije_pumpe", "prije_pumpe_kandidat", "insajderi2")
+
+
+def follow_of(owners, path=None, days=30, now=None):
+    """5.12. (vlasnik: "konkretni podaci"): what our measurement of following each group did (league.db signal_mjera:
+    every entry after the group's buy, net of the real cost at 0.1 SOL, never under 3 %; misses are not in the mean),
+    or, without a measured row, the demo account's closed pp_trades (gross ret minus the 3 % floor).
+    {owner: {"n": closed, "wins", "mean": mean net fraction, "open", "last": [(symbol, token, net, ts)] newest first,
+    "src": "mjera" | "demo"}}. One read-only connection, two indexed queries; {} when nothing is stored."""
+    owners = [o for o in owners if o]
+    if not owners:
+        return {}
+    now = int(now or time.time())
+    con = ro(path or league_db())
+    if con is None:
+        return {}
+    out = {}
+    ph = ",".join("?" * len(owners))
+    since = now - int(days) * D
+    try:
+        if has_table(con, "signal_mjera"):
+            for gid, sym, tok, st, net, ts in q(
+                    con, f"SELECT gid, symbol, token, status, ret_net_01, COALESCE(exit_ts, seen_ts) FROM signal_mjera "
+                         f"WHERE source IN ({','.join('?' * len(FOLLOW_SRC))}) AND gid IN ({ph}) AND seen_ts >= ? "
+                         f"AND COALESCE(guard, 'ok') = 'ok' ORDER BY seen_ts DESC", (*FOLLOW_SRC, *owners, since)):
+                o = out.setdefault(gid, {"n": 0, "wins": 0, "sum": 0.0, "open": 0, "last": [], "src": "mjera"})
+                if st == "open":
+                    o["open"] += 1
+                elif st == "closed" and net is not None:
+                    o["n"] += 1
+                    o["wins"] += int(net > 0)
+                    o["sum"] += float(net)
+                    if len(o["last"]) < 3:
+                        o["last"].append((sym, tok, float(net), ts))
+        if has_table(con, "pp_trades"):
+            floor = 0.03
+            for gid, sym, tok, st, ret, ts in q(
+                    con, f"SELECT gid, symbol, token, status, ret, COALESCE(closed_ts, opened_ts) FROM pp_trades WHERE "
+                         f"gid IN ({ph}) AND opened_ts >= ? ORDER BY opened_ts DESC", (*owners, since)):
+                if gid in out and out[gid]["src"] == "mjera":
+                    continue
+                o = out.setdefault(gid, {"n": 0, "wins": 0, "sum": 0.0, "open": 0, "last": [], "src": "demo"})
+                if st == "open":
+                    o["open"] += 1
+                elif ret is not None:
+                    net = float(ret) - floor
+                    o["n"] += 1
+                    o["wins"] += int(net > 0)
+                    o["sum"] += net
+                    if len(o["last"]) < 3:
+                        o["last"].append((sym, tok, net, ts))
+    finally:
+        con.close()
+    for o in out.values():
+        o["mean"] = o.pop("sum") / o["n"] if o["n"] else None
     return out
 
 

@@ -163,11 +163,14 @@ class WalletCard(Base):
         from ui import novkartice
         h = novkartice.card_html(active_s=novkartice.INACTIVE_S, now=self.now)
         self.assertIn("Prikaži neaktivne (1)", h)
-        head, fold = h.split("<details class=nk-old>")
-        ages = [x for x in re.findall(r"zadnja aktivnost ([^<]+)</summary>", head)]
+        head, fold = h.split("<details class=nk-old>", 1)
+        fold = fold.split("</details><details class=nk-old>")[0]
+        ages = re.findall(r"<b>([^<]+)</b><i>zadnja kupnja</i>", head)
+        self.assertTrue(ages)
         self.assertNotIn("prije 10 d", " ".join(ages))
+        self.assertIn(f'data-owner="{owners[-1]}"', fold)          # the inactive one only behind the fold
         self.assertIn("prije 10 d", fold)
-        self.assertEqual(ages[-1], "prije 2 d")                     # the oldest active one last
+        self.assertIn(f'data-owner="{owners[0]}"', head)           # 2 days ago is still active (5.12.: ranked, not by age)
         # a fresh buy seen on the first screen moves the group forward
         h2 = novkartice.card_html(active_s=novkartice.INACTIVE_S, activity={owners[-1]: self.now - 60}, now=self.now)
         self.assertNotIn("Prikaži neaktivne", h2)
