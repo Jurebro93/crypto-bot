@@ -1194,3 +1194,4 @@ good record is rarely on their list.</li>
 from ui import blogposts_nov  # noqa: E402,F401
 from ui import blogposts_seo  # noqa: E402,F401
 from ui import blogposts_nov23  # noqa: E402,F401
+from ui import blogposts_quantum  # noqa: E402,F401   # 5.12.2026
