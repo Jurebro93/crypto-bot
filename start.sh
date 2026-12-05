@@ -20,6 +20,8 @@ touch "$DATA_DIR/events.db"; ln -sfn "$DATA_DIR/events.db" events.db
 touch "$DATA_DIR/insajderi.db"; ln -sfn "$DATA_DIR/insajderi.db" insajderi.db
 # 15.11. makroinf.db (makro influenceri, makroinf/store.py): persistent too
 touch "$DATA_DIR/makroinf.db"; ln -sfn "$DATA_DIR/makroinf.db" makroinf.db
+# 4.12. makro_sit.db (makro situacija za javnu stranicu, makrosit/collect.py): persistent too
+touch "$DATA_DIR/makro_sit.db"; ln -sfn "$DATA_DIR/makro_sit.db" makro_sit.db
 # 19.11. bnb.db (BNB Smart Chain: pumpe i novčanici, bnb/store.py): persistent too
 # 20.11. (vlasnik: "BNB treba stalno pratiti i tražiti novčanike"): on by default from here on; BNB_ON=0 on Render
 # turns the whole line off again (the Python side stays dormant unless it sees BNB_ON=1, so the export decides).

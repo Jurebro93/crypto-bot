@@ -36,7 +36,7 @@ PUBLIC_PATH = re.compile(r"^/(hr(/.*)?|en|robots\.txt|sitemap\.xml|influencers?(
                          r"pricing|check-influencer|methodology|cijene|provjeri-influencera|metodologija|"   # 28.11.
                          r"en/(pricing|cijene|check-influencer|methodology)|"   # 28.11.: old addresses, 301
                          r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"
-                         r"graduation-survival(/api-usage)?|"   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
+                         r"graduation-survival(/api-usage)?|macro-situation|"   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
                          r"embed/.*|static/landing/.*|share/novosti\.png)$")
 
 
@@ -754,6 +754,9 @@ class Handler(BaseHTTPRequestHandler):
             from ui import longtailpub
             if longtailpub.is_public(path):   # 2.12. (owner, crawl budget): Long Tail pages never indexed
                 self._index, self._robots = False, "noindex, follow"
+            from ui import makrosit
+            if makrosit.is_public(path):   # 4.12.: noindex until the owner sets MAKRO_INDEX=1, then indexable
+                self._index, self._robots = ((pub[0] == 200, None) if makrosit.index_on() else (False, "noindex, follow"))
             if pub[0] == 410:   # 23.11. (SEO): a Telegram channel that is not on the filtered list: gone, cacheable
                 self._robots = "noindex"
                 return self._send(410, pub[1], pub[2], cache_control="public, max-age=86400")

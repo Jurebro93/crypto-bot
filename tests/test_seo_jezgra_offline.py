@@ -66,11 +66,12 @@ class Core(unittest.TestCase):
         pick = S._jezgra(rows, {}, earn)
         for e in [f"/macro-influencer/m{i}" for i in range(20, 30)] + ["/coin/c29"]:
             self.assertIn(e, pick)
-        self.assertEqual(size(rows, pick), 40)        # 3 always + 11 earners = 28 addresses, the quotas fill the rest
+        # 3.12.: earners come on top of the size (22 addresses), the quotas still fill the 40 others
+        self.assertEqual(size(rows, pick), 62)
         earn = {f"/macro-influencer/m{i}" for i in range(30)}
         pick = S._jezgra(rows, {}, earn)
-        self.assertEqual(size(rows, pick), 66)        # 30 earning pairs past the size: kept, nothing else added
-        self.assertNotIn("/influencer/k0", pick)
+        self.assertEqual(size(rows, pick), 100)       # 30 earning pairs on top, the quotas keep their 40
+        self.assertIn("/influencer/k0", pick)
 
     def test_stable_last_members_first(self):
         rows = pool()
