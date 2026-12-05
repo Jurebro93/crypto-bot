@@ -172,11 +172,21 @@ def snapshot(now=None, path=None, market_path=None):
         if hl:
             M["btc"] = {"price": (hl.get("BTC") or {}).get("mark"), "chg24": (hl.get("BTC") or {}).get("chg24")}
             M["sol"] = {"price": (hl.get("SOL") or {}).get("mark"), "chg24": (hl.get("SOL") or {}).get("chg24")}
+            M["eth"] = {"price": (hl.get("ETH") or {}).get("mark"), "chg24": (hl.get("ETH") or {}).get("chg24")}
             prev = C.near(con, "hyperliquid", now - 24 * H) or {}
             M["memes"] = {k: {**v, "oi_prev": (prev.get(k) or {}).get("oi_usd")} for k, v in hl.items()
                           if k in C.MEMES}
         if not st.get("okx_liq", {}).get("stale", True):
             M["liq"] = C.liq_sums(con, now)
+        try:   # every exchange heard (OKX pages + the Binance / Bybit websockets, makrosit/wsliq.py)
+            lx = C.liq_multi(con, now)
+            fresh_ws = any(v > 0 for k, v in lx["cov"].items() if k != "okx")
+            if fresh_ws or "liq" in M:
+                if not fresh_ws:
+                    lx = {**lx, "cov": {k: v for k, v in lx["cov"].items() if k == "okx"}}
+                M["liqx"] = lx
+        except sqlite3.Error:
+            pass
         cb = fresh("coinbase")
         if cb:
             readings = C.daily_mean(C.field_series(con, "coinbase", ("premium",), since30))
@@ -190,7 +200,16 @@ def snapshot(now=None, path=None, market_path=None):
                         "since": _since(con, "cg_global")}
         de = fresh("deribit")
         if de:
-            M["dvol"] = {"hist": de.get("dvol") or [], "putcall": de.get("putcall")}
+            M["dvol"] = {"hist": de.get("dvol") or [], "putcall": de.get("putcall"), "maxpain": de.get("maxpain") or {}}
+        kt = fresh("hl_kitovi")
+        if kt:
+            M["kitovi"] = kt
+        zd = fresh("zidovi")
+        if zd:
+            M["zidovi"] = zd
+        kr = fresh("korel")
+        if kr:
+            M["korel"] = kr
         sb = fresh("stable")
         if sb:
             M["stable"] = sb
@@ -1189,7 +1208,8 @@ def card_fred(M, lang, key):
                  "" if lv else nohist(s[0][0], lang, M.get("now")))
 
 
-GROUPS = (("lev", ("funding", "fcoins", "oi", "ls", "liq", "memes")), ("flow", ("cbp", "stable", "dom")),
+GROUPS = (("lev", ("funding", "fcoins", "oi", "ls", "liq", "kitovi", "memes")),
+          ("flow", ("cbp", "stable", "dom", "zidovi")),
           ("mood", ("fng", "dvol")), ("tradfi", ("dxy", "us10y", "spx", "ff")))
 
 
@@ -1200,6 +1220,9 @@ def cards(M, lang):
            "liq": card_liq, "cbp": card_cbp, "dvol": card_dvol, "stable": card_stable, "fng": card_fng,
            "dom": card_dom}
     fns.update({k: (lambda M, lang, k=k: card_fred(M, lang, k)) for k in FRED_KEY})
+    from makrosit import dodaci   # 5.12.: max pain, whales, walls, liquidations over every exchange
+    fns.update({"dvol": dodaci.card_dvol, "liq": dodaci.card_liq, "kitovi": dodaci.card_kitovi,
+                "zidovi": dodaci.card_zidovi})
     out = {}
     for k, fn in fns.items():
         try:

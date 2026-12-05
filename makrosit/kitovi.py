@@ -1,0 +1,211 @@
+"""Hyperliquid whales on the meme perps (5.12.2026., vlasnik, "inspirirano liquidate.fun"): the largest open positions
+of the biggest Hyperliquid accounts on the meme perps and on BTC / SOL, where they would be liquidated, and how far
+that is from the price.
+
+Sources (free, public, keyless):
+  leaderboard  https://stats-data.hyperliquid.xyz/Mainnet/leaderboard: every account with its value and its volume
+               (a ~40 MB JSON, checked 5.12.). Read ONCE A DAY as a stream (never json.load: that took 340 MB of
+               memory), the rows cut out one by one; only the chosen addresses are kept (kv "hl_kitovi_adrese").
+  positions    POST https://api.hyperliquid.xyz/info {"type": "clearinghouseState", "user": <address>} for each chosen
+               account (weight 2 of Hyperliquid's 1200 per minute and IP), paced PACE_S apart.
+Choice: the TOP_VALUE largest accounts by account value plus the TOP_VOLUME most active by the month's volume (not
+already in), N_MAX at most. Refreshed every EVERY_H hours: about 12 x 120 = 1,440 position reads a day (~240 weight a
+pass, a fifth of one minute's limit) plus 1 leaderboard download a day.
+
+Stored (makro_sit.db, source "hl_kitovi"): per coin the whale long / short USD and counts, the liquidation clusters
+(the long positions' liquidation prices below the price and the shorts' above, binned by distance; the bin with the
+most USD and its USD-weighted price), and the TOP_POS largest single positions (shortened address, side, size USD,
+entry, liquidation price, leverage). No account is named or described: an address is only an address.
+"""
+import heapq
+import json
+import re
+import time
+
+from makrosit import collect as C
+
+LEADERBOARD = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard"
+TOP_VALUE, TOP_VOLUME, N_MAX = 80, 40, 120
+PACE_S = 0.3
+EVERY_H = 2
+LB_EVERY = 86400
+TOP_POS = 15
+MIN_POS_USD = 10_000  # a position smaller than this is not a whale's bet (dust left on big accounts)
+BIN = 0.02            # liquidation clusters: 2 % of distance per bin
+MAX_DIST = 0.5        # liquidation prices further than 50 % from the price are not a cluster near the price
+COINS = ("BTC", "SOL") + C.MEMES
+LB_MAX_BYTES = 120 * 1024 * 1024
+ROW = re.compile(rb'"ethAddress"\s*:\s*"(0x[0-9a-fA-F]{40})"')
+VAL = re.compile(rb'"accountValue"\s*:\s*"(-?[0-9.eE+-]+)"')
+MONTH = re.compile(rb'\[\s*"month"\s*,\s*\{[^}]*?"vlm"\s*:\s*"(-?[0-9.eE+-]+)"')
+
+
+def leaderboard_top(stream, top_value=TOP_VALUE, top_volume=TOP_VOLUME, n_max=N_MAX, chunk=1 << 18):
+    """[address] from the leaderboard read as a byte stream, row by row (constant memory): the top_value accounts by
+    account value, then the top_volume by the month's volume that are not in yet; n_max at most."""
+    by_val, by_vol = [], []   # min-heaps of (value, address)
+    buf = b""
+    total = 0
+
+    def take(seg):
+        m = ROW.search(seg)
+        if not m:
+            return
+        addr = m.group(1).decode().lower()
+        v, mv = VAL.search(seg), MONTH.search(seg)
+        val = C._f(v.group(1).decode()) if v else None
+        vol = C._f(mv.group(1).decode()) if mv else None
+        for heap, x, k in ((by_val, val, top_value), (by_vol, vol, top_volume + top_value)):
+            if x is None or k <= 0:
+                continue
+            if len(heap) < k:
+                heapq.heappush(heap, (x, addr))
+            elif x > heap[0][0]:
+                heapq.heapreplace(heap, (x, addr))
+
+    while True:
+        data = stream.read(chunk)
+        if not data:
+            break
+        total += len(data)
+        if total > LB_MAX_BYTES:
+            raise ValueError("ljestvica prevelika")
+        buf += data
+        starts = [m.start() for m in ROW.finditer(buf)]
+        if len(starts) < 2:
+            continue
+        for a, b in zip(starts, starts[1:]):
+            take(buf[a:b])
+        buf = buf[starts[-1]:]
+    if buf:
+        take(buf)
+    out = [a for _v, a in sorted(by_val, reverse=True)]
+    seen = set(out)
+    for _v, a in sorted(by_vol, reverse=True):
+        if len(out) >= n_max or len(out) >= top_value + top_volume:
+            break
+        if a not in seen:
+            out.append(a)
+            seen.add(a)
+    return out[:n_max]
+
+
+def _lb_stream():
+    import urllib.request
+    req = urllib.request.Request(LEADERBOARD, headers={"User-Agent": C.UA})
+    return urllib.request.urlopen(req, timeout=60)
+
+
+def positions(state, addr):
+    """[{coin, side, usd, entry, liq, lev, mark, addr}] of one clearinghouseState answer (the tracked coins only)."""
+    out = []
+    for ap in (state or {}).get("assetPositions") or []:
+        p = (ap or {}).get("position") or {}
+        coin = p.get("coin")
+        if coin not in COINS:
+            continue
+        szi, val = C._f(p.get("szi")), C._f(p.get("positionValue"))
+        if not szi or not val or abs(val) < MIN_POS_USD:
+            continue
+        lev = (p.get("leverage") or {}).get("value")
+        out.append({"coin": coin, "side": "long" if szi > 0 else "short", "usd": abs(val),
+                    "entry": C._f(p.get("entryPx")), "liq": C._f(p.get("liquidationPx")),
+                    "lev": C._f(lev), "mark": abs(val / szi), "addr": addr})
+    return out
+
+
+def liq_distance(p):
+    """Signed distance from the mark to the liquidation price (a long: negative, the price must fall), None without
+    one (cross margin with enough collateral has none)."""
+    if not p.get("liq") or not p.get("mark") or p["liq"] <= 0:
+        return None
+    return p["liq"] / p["mark"] - 1
+
+
+def short_addr(a):
+    return f"{a[:6]}…{a[-4:]}" if a and len(a) > 12 else a
+
+
+def aggregate(pos, n_accounts):
+    """The stored summary: per coin long / short USD and counts, the nearest liquidation clusters and the top
+    positions."""
+    per = {}
+    for p in pos:
+        c = per.setdefault(p["coin"], {"long_usd": 0.0, "short_usd": 0.0, "n_long": 0, "n_short": 0, "mark": p["mark"],
+                                       "bins": {"long": {}, "short": {}}})
+        c["long_usd" if p["side"] == "long" else "short_usd"] += p["usd"]
+        c["n_long" if p["side"] == "long" else "n_short"] += 1
+        d = liq_distance(p)
+        if d is None or abs(d) > MAX_DIST:
+            continue
+        if (p["side"] == "long") != (d < 0):   # a liquidation on the wrong side of the price: already past, skip
+            continue
+        b = int(abs(d) // BIN)
+        x = c["bins"][p["side"]].setdefault(b, [0.0, 0.0, 0])
+        x[0] += p["usd"]
+        x[1] += p["usd"] * p["liq"]
+        x[2] += 1
+    coins = {}
+    for coin, c in per.items():
+        row = {k: c[k] for k in ("long_usd", "short_usd", "n_long", "n_short", "mark")}
+        for side in ("long", "short"):
+            bins = c["bins"][side]
+            if bins:
+                b, (usd, wpx, n) = max(bins.items(), key=lambda kv: kv[1][0])
+                near_b = min(bins)
+                nu, nw, nn = bins[near_b]
+                row[f"cl_{side}"] = {"px": wpx / usd, "usd": usd, "n": n, "dist": (wpx / usd) / c["mark"] - 1}
+                row[f"near_{side}"] = {"px": nw / nu, "usd": nu, "n": nn, "dist": (nw / nu) / c["mark"] - 1}
+        coins[coin] = row
+    top = sorted(pos, key=lambda p: -p["usd"])[:TOP_POS]
+    return {"coins": coins, "n_accounts": n_accounts, "n_pos": len(pos),
+            "top": [{"addr": short_addr(p["addr"]), "coin": p["coin"], "side": p["side"], "usd": p["usd"],
+                     "entry": p["entry"], "liq": p["liq"], "lev": p["lev"], "dist": liq_distance(p)} for p in top]}
+
+
+def addresses(con, now, stream_fn=None):
+    """The chosen accounts: the stored list while younger than LB_EVERY, else a fresh read of the leaderboard."""
+    r = con.execute("SELECT v FROM kv WHERE k='hl_kitovi_adrese'").fetchone()
+    try:
+        old = json.loads(r[0]) if r else None
+    except (ValueError, TypeError):
+        old = None
+    if old and now - int(old.get("ts") or 0) < LB_EVERY and old.get("a"):
+        return old["a"], False
+    try:
+        s = (stream_fn or _lb_stream)()
+        try:
+            got = leaderboard_top(s)
+        finally:
+            close = getattr(s, "close", None)
+            if close:
+                close()
+    except Exception:  # noqa: BLE001 - the old list (if any) keeps the job going
+        if old and old.get("a"):
+            return old["a"], False
+        raise
+    if not got:
+        raise ValueError("prazna ljestvica")
+    con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", ("hl_kitovi_adrese", json.dumps({"ts": int(now), "a": got})))
+    con.commit()
+    return got, True
+
+
+def src_hl_kitovi(now, con, sleep=time.sleep, stream_fn=None):
+    addrs, fresh = addresses(con, now, stream_fn)
+    pos, ok, errs = [], 0, 0
+    for i, a in enumerate(addrs):
+        if i:
+            sleep(PACE_S)
+        try:
+            pos += positions(C._json(C.HL, body={"type": "clearinghouseState", "user": a}), a)
+            ok += 1
+        except Exception:  # noqa: BLE001 - one account failing does not stop the pass
+            errs += 1
+            if errs >= 10 and ok == 0:
+                raise ValueError("Hyperliquid ne odgovara") from None
+    if not ok:
+        raise ValueError("nijedan račun nije pročitan")
+    out = aggregate(pos, ok)
+    out["calls"] = ok + errs + (1 if fresh else 0)
+    return out

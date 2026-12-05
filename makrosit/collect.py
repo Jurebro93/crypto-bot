@@ -18,10 +18,20 @@ Sources (all free, keyless; every one independent: one failing source never stop
                  retried after BACKFILL_RETRY), so every chart has its 30 days from the first day
   every 6 h      cg_global (CoinGecko /global: BTC dominance, total market cap)
   every 8 h      okx_fhist (OKX funding history, 100 settlements = ~33 days, BTC and SOL)
+    zidovi       SOL order books of Binance spot + futures, OKX, Coinbase, Kraken (5 requests): the biggest walls
+                 within +-10 % (makrosit/zidovi.py; only the walls are stored)
+  every 2 h      hl_kitovi: Hyperliquid whales (makrosit/kitovi.py): ~120 clearinghouseState reads a pass (~1,440 a
+                 day, weight 2 each, paced 0.3 s) + the public leaderboard once a day (read as a stream)
   daily, 01-06 Zagreb (ops/heavy.night_now; the first run ever also outside it, so the page is not empty for a day)
     fred         FRED CSV without a key: DGS10, DTWEXBGS, SP500, DFF (75 days; the plain-text copy as a fallback)
     stable       DefiLlama stablecoins: total supply and on Solana (last 60 days)
-    deribit      DVOL (BTC implied volatility, 1D, 60 days) and the put/call open interest ratio of BTC options
+    deribit      DVOL (BTC implied volatility, 1D, 60 days), the put/call open interest ratio of BTC options and the
+                 max pain of the nearest weekly and monthly expiry of BTC and ETH (one book summary per currency: 3
+                 requests)
+    cg_vol       CoinGecko /exchanges/<id>/volume_chart?days=90 for Binance, Coinbase, OKX, Bybit spot (4 calls)
+    korel        the correlations (makrosit/korelacije.py): local data only, ~10 s of CPU, stored as one row
+  live           Binance and Bybit liquidations over their websockets: a separate long-running job (run_makro.py ws,
+                 makrosit/wsliq.py), hourly sums only
 Fear & Greed and BTC prices are already in market.db (run_market.py): read there, never fetched again here.
 
 Every call: timeout TIMEOUT (10 s), no retry (the next hourly pass is the retry), a generic User-Agent. CoinGecko:
@@ -77,6 +87,11 @@ CREATE TABLE IF NOT EXISTS liq_h (hour INTEGER, inst TEXT, long_usd REAL, short_
     PRIMARY KEY (hour, inst));
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 """
+try:   # the websocket job's hourly sums (makrosit/wsliq.py): created here too, so the page can always read them
+    from makrosit.wsliq import SCHEMA as _WS_SCHEMA
+    SCHEMA += _WS_SCHEMA
+except ImportError:  # pragma: no cover
+    pass
 
 
 def connect(path=None):
@@ -548,19 +563,142 @@ def parse_putcall(rows):
     return puts / calls if calls else None
 
 
+def _expiry_ts(code):
+    """'25DEC26' -> that day 08:00 UTC (Deribit's expiry time), None when it is not a date."""
+    try:
+        return calendar.timegm(time.strptime(code, "%d%b%y")) + 8 * H
+    except ValueError:
+        return None
+
+
+def max_pain(strikes):
+    """strikes: {strike: (call OI, put OI)} of ONE expiry (OI in coins). The price at expiry at which the option
+    holders together would be paid the least: argmin over the strikes P of sum(call OI x max(0, P - K) + put OI x
+    max(0, K - P)). Returns (strike, payout in coins x USD at it) or None."""
+    ks = sorted(k for k, (c, pu) in strikes.items() if (c or 0) + (pu or 0) > 0)
+    if not ks:
+        return None
+    best = None
+    for p in ks:
+        pay = sum((c or 0) * max(0.0, p - k) + (pu or 0) * max(0.0, k - p) for k, (c, pu) in strikes.items())
+        if best is None or pay < best[1]:
+            best = (p, pay)
+    return best
+
+
+def _last_friday(ts):
+    tm = time.gmtime(ts)
+    nxt = calendar.timegm((tm.tm_year + (tm.tm_mon == 12), tm.tm_mon % 12 + 1, 1, 0, 0, 0)) - D
+    while time.gmtime(nxt).tm_wday != 4:
+        nxt -= D
+    return nxt // D * D == ts // D * D
+
+
+def options_maxpain(rows, now):
+    """{"index": the coin's index price, "exp": [{"kind": "weekly"/"monthly", "ts", "strike", "oi", "calls", "puts"}]}
+    of one currency's option book summary: the nearest Friday expiry (at least an hour away) and the nearest
+    end-of-month expiry (the last Friday of a month; the same one is listed once, as monthly)."""
+    by = {}
+    index = None
+    for r in rows or []:
+        parts = (r.get("instrument_name") or "").split("-")
+        if len(parts) != 4 or parts[3] not in ("C", "P"):
+            continue
+        ts, k, oi = _expiry_ts(parts[1]), _f(parts[2]), _f(r.get("open_interest")) or 0.0
+        if ts is None or k is None:
+            continue
+        index = index or _f(r.get("estimated_delivery_price"))
+        x = by.setdefault(ts, {}).setdefault(k, [0.0, 0.0])
+        x[0 if parts[3] == "C" else 1] += oi
+    fut = sorted(t for t in by if t > now + H and time.gmtime(t).tm_wday == 4)
+    want = []
+    monthly = next((t for t in fut if _last_friday(t)), None)
+    weekly = next((t for t in fut if t != monthly), None)
+    if weekly and (monthly is None or weekly < monthly):
+        want.append(("weekly", weekly))
+    if monthly:
+        want.append(("monthly", monthly))
+    out = []
+    for kind, ts in want:
+        mp = max_pain({k: tuple(v) for k, v in by[ts].items()})
+        if not mp:
+            continue
+        calls = sum(v[0] for v in by[ts].values())
+        puts = sum(v[1] for v in by[ts].values())
+        out.append({"kind": kind, "ts": ts, "strike": mp[0], "oi": calls + puts, "calls": calls, "puts": puts})
+    return {"index": index, "exp": out}
+
+
 def src_deribit(now):
+    """DVOL (BTC), the BTC put/call ratio, and the max pain of BTC and ETH options (one book summary per currency:
+    the BTC one was already read for the put/call ratio, so only ETH is a new call)."""
     end = int(now) * 1000
     d = _json(f"{DERIBIT}/get_volatility_index_data?currency=BTC&resolution=1D&start_timestamp={end - 62 * D * 1000}"
               f"&end_timestamp={end}")
-    out = {"dvol": _series(((_ms(r[0]), _f(r[4])) for r in (d.get("result") or {}).get("data") or []), 62)}
-    try:
-        out["putcall"] = parse_putcall(_json(f"{DERIBIT}/get_book_summary_by_currency?currency=BTC&kind=option")
-                                       .get("result"))
-    except Exception:  # noqa: BLE001
-        out["putcall"] = None
+    out = {"dvol": _series(((_ms(r[0]), _f(r[4])) for r in (d.get("result") or {}).get("data") or []), 62),
+           "maxpain": {}}
+    for cur in ("BTC", "ETH"):
+        try:
+            rows = _json(f"{DERIBIT}/get_book_summary_by_currency?currency={cur}&kind=option").get("result")
+        except Exception:  # noqa: BLE001
+            rows = None
+        if cur == "BTC":
+            out["putcall"] = parse_putcall(rows) if rows else None
+        if rows:
+            mp = options_maxpain(rows, now)
+            if mp["exp"]:
+                out["maxpain"][cur] = mp
     if not out["dvol"]:
         raise ValueError("prazno")
     return out
+
+
+CG_EXCHANGES = {"binance": "Binance", "gdax": "Coinbase", "okex": "OKX", "bybit_spot": "Bybit"}
+
+
+def parse_cg_volume(rows):
+    """[(UTC day, volume in BTC)] of one CoinGecko /exchanges/<id>/volume_chart answer: a point at 00:00 UTC holds the
+    24 h volume of the day BEFORE it (checked 5.12.: one point a day at midnight with days=90)."""
+    out = {}
+    for r in rows or []:
+        if not isinstance(r, (list, tuple)) or len(r) < 2:
+            continue
+        t, v = _ms(r[0]), _f(r[1])
+        if v is None or v <= 0:
+            continue
+        out[(t - 1) // D * D] = v
+    return sorted(out.items())
+
+
+def src_cg_vol(now):
+    """Spot volume of the four largest exchanges (CoinGecko, in BTC; 4 calls a day, 90 days each so a missed day fills
+    in). The correlations (makrosit/korelacije.py) turn it into USD with the BTC close of the day."""
+    out, errs = {}, []
+    for ex in CG_EXCHANGES:
+        try:
+            out[ex] = parse_cg_volume(cg(f"/exchanges/{ex}/volume_chart?days=90"))[-90:]
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"{ex} {_err(e)}")
+    if not any(out.values()):
+        raise ValueError("; ".join(errs)[:100] or "prazno")
+    if errs:
+        out["_errs"] = errs
+    return out
+
+
+def src_hl_kitovi(now, con):
+    from makrosit import kitovi
+    return kitovi.src_hl_kitovi(now, con)
+
+
+def src_zidovi(now):
+    from makrosit import zidovi
+    return zidovi.src_zidovi(now)
+
+
+def src_korel(now, con):
+    from makrosit import korelacije
+    return korelacije.compute(now, con)
 
 
 def daily_mean(pairs):
@@ -637,6 +775,10 @@ SOURCES = {
     "fred": (D, True, src_fred, False),
     "stable": (D, True, src_stable, False),
     "deribit": (D, True, src_deribit, False),
+    "hl_kitovi": (2 * H, False, src_hl_kitovi, True),   # whales on Hyperliquid (makrosit/kitovi.py), every 2 h
+    "zidovi": (H, False, src_zidovi, False),            # SOL order-book walls (makrosit/zidovi.py)
+    "cg_vol": (D, True, src_cg_vol, False),             # big exchanges' spot volume (CoinGecko, 4 calls a day)
+    "korel": (D, True, src_korel, True),                # correlations, nightly (makrosit/korelacije.py), last
     "povijest": (None, False, src_povijest, False),   # one-off backfill (due(): once, a failure retried later)
 }
 FALLBACK = {"cg_deriv": (H, src_cg_deriv)}
@@ -792,6 +934,68 @@ def liq_sums(con, now):
         days[hour // D * D] = days.get(hour // D * D, 0.0) + (a or 0.0) + (b or 0.0)
     full = [(d, v) for d, v in sorted(days.items()) if since is not None and d >= since and d + D <= now // D * D]
     return {"h24": {"long": lo, "short": sh, "hours": hours}, "days": full, "since": since}
+
+
+def liq_multi(con, now):
+    """Liquidations of every exchange we hear: OKX (REST pages, BTC and SOL only) from liq_h, Binance and Bybit (the
+    websockets, makrosit/wsliq.py) from liq_x. {"today": {ex: {"long", "short", "n"}}, "h24": {ex: {...}},
+    "largest": {"ex", "coin", "side", "usd"} of today, "days": [(day, {ex: total})] of the full days (30 at most),
+    "cov": {ex: share of today's hours seen}, "today_ts", "hours_today"}. Empty dicts without data."""
+    today = int(now) // D * D
+    out = {"today": {}, "h24": {}, "largest": None, "days": [], "cov": {}, "today_ts": today,
+           "hours_today": (int(now) - today) / H, "coins": {}}
+    days = {}
+
+    def add(ex, hour, lo, sh, n):
+        lo, sh = lo or 0.0, sh or 0.0
+        if hour >= today:
+            x = out["today"].setdefault(ex, {"long": 0.0, "short": 0.0, "n": 0})
+            x["long"] += lo
+            x["short"] += sh
+            x["n"] += n or 0
+        if hour >= now - 24 * H:
+            x = out["h24"].setdefault(ex, {"long": 0.0, "short": 0.0, "n": 0})
+            x["long"] += lo
+            x["short"] += sh
+            x["n"] += n or 0
+        if hour < today:
+            d = days.setdefault(hour // D * D, {})
+            d[ex] = d.get(ex, 0.0) + lo + sh
+    since = min((int(r[0]) for r in con.execute("SELECT v FROM kv WHERE k LIKE 'liq_since:%'")), default=None)
+    for hour, lo, sh, n in con.execute("SELECT hour, long_usd, short_usd, n FROM liq_h WHERE hour >= ?",
+                                       (today - 31 * D,)):
+        add("okx", hour, lo, sh, n)
+    if since is not None:
+        out["cov"]["okx"] = 1.0 if since <= today else max(0.0, (now - since) / max(1, now - today))
+    try:
+        rows = con.execute("SELECT hour, ex, coin, long_usd, short_usd, n, max_usd, max_side FROM liq_x "
+                           "WHERE hour >= ?", (today - 31 * D,)).fetchall()
+        cov = con.execute("SELECT ex, SUM(secs) FROM liq_cov WHERE hour >= ? GROUP BY ex", (today,)).fetchall()
+        first = dict(con.execute("SELECT ex, MIN(hour) FROM liq_cov GROUP BY ex").fetchall())
+    except sqlite3.Error:
+        rows, cov, first = [], [], {}
+    for hour, ex, coin, lo, sh, n, mx, ms in rows:
+        add(ex, hour, lo, sh, n)
+        if hour >= today:
+            c = out["coins"].setdefault(coin, {"long": 0.0, "short": 0.0})
+            c["long"] += lo or 0.0
+            c["short"] += sh or 0.0
+            if mx and (out["largest"] is None or mx > out["largest"]["usd"]):
+                out["largest"] = {"ex": ex, "coin": coin, "side": ms, "usd": mx}
+    elapsed = max(1.0, now - today)
+    for ex, secs in cov:
+        out["cov"][ex] = min(1.0, (secs or 0.0) / elapsed)
+    # a full day counts for an exchange only from the first full day it was heard
+    full = []
+    for d, per in sorted(days.items()):
+        if d + D > today:
+            continue
+        keep = {ex: v for ex, v in per.items() if (ex == "okx" and since is not None and d >= -(-since // D) * D)
+                or (ex != "okx" and first.get(ex) is not None and d >= -(-first[ex] // D) * D)}
+        if keep:
+            full.append((d, keep))
+    out["days"] = full[-30:]
+    return out
 
 
 def status(con, now):
