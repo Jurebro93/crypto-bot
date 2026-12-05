@@ -595,6 +595,9 @@ def midcap_sections(data, ai):
         body += sub("Rezultat po makro režimu ulaza (zatvoreno u 7 d)") + bullets(rz) + small(
             "Režim se bilježi na ulazu od 16.11.; raniji tradeovi su „bez oznake”. Raspoloženje influencera je samo "
             "oznaka, ne uvjet.")
+    mo = m.get("makro_oznake") or []
+    if mo:   # 5.12.: only factors with a cell confirmed on later days (makrosit/oznake.report_lines)
+        body += sub("Knjiga sjene po makro oznaci (potvrđeno na kasnijim danima)") + bullets(mo)
     body += sub("Pravila: dokaz izvan uzorka i pravi novac") + bullets(rules_items(m.get("pravila")))
     body += replay_block(m.get("replay"))
     body += kopija_block(m.get("kopija"))

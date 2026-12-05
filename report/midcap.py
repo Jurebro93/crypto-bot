@@ -830,6 +830,20 @@ def strategies(now=None, p=None, rinfo=None, hd=None, rp=None, kp=None):
 
 # ---------- everything for the report -------------------------------------------------------------------------------------
 
+def makro_oznake(now, p=None):
+    """5.12. (makrosit/oznake): one line per macro factor of the shadow book, only once a cell of it is confirmed on
+    later days (>= 20 token-days on both halves); [] before that (the report says nothing it cannot back)."""
+    p = p or paths()
+    con = ro(p["league"])
+    if con is None:
+        return []
+    try:
+        from makrosit import oznake
+        return oznake.report_lines(con, now)
+    finally:
+        con.close()
+
+
 def collect(now):
     """The report's midcap block (see the module text). Each part on its own; never raises."""
     p = paths()
@@ -841,7 +855,8 @@ def collect(now):
                     ("kopija", lambda: kopija(now, p)),
                     ("strategije", lambda: strategies(now, p, out.get("pravila") or {}, out.get("holderi") or {},
                                                       out.get("replay") or {}, out.get("kopija") or {})),
-                    ("mikrokap", lambda: mikrokap(now))):
+                    ("mikrokap", lambda: mikrokap(now)),
+                    ("makro_oznake", lambda: makro_oznake(now, p))):
         try:
             out[key] = fn()
         except Exception as e:  # noqa: BLE001 - one part costs only itself

@@ -2042,9 +2042,20 @@ TOOLS.append(
                      "the stored model predicts its best exit profile above +1 % net and exits at that profile's "
                      "target, stop or 72 h: open, closed (per token-day, 90 % interval), by_profile, "
                      "by_predicted_band, verdict (mjeri until 21 days or 60 token-days, then kandidat / nema_plusa). "
+                     "5.12.: by = m_* groups by a MACRO label stored at the entry, point-in-time (only data known "
+                     "before the entry's hour; a stale or missing source = nepoznato): m_fund / m_fund_sol funding vs "
+                     "its last 30 days (nisko / normalno / visoko / negativno), m_oi daily open-interest change, m_ls "
+                     "long/short, m_liq which side was liquidated in 24 h, m_meme meme-perp funding heat, m_cbp "
+                     "Coinbase premium, m_dvol, m_pc put/call, m_stable / m_stable_sol supply 7 d, m_usd / m_10y / "
+                     "m_spx 5 d direction, m_dom BTC dominance 7 d. `macro` adds per factor how many cells are "
+                     "confirmed: >= 20 token-days on earlier days AND >= 20 on later unseen days with the 90 % "
+                     "interval on the same side of zero; labels exist from 5.12.2026, so expect 'premalo' for weeks. "
                      "Nothing here changes a rule: propose changes as notes."),
      "inputSchema": {"type": "object", "properties": {
-         "by": {"type": "string", "enum": ["band", "calm", "zone_ok", "btc", "makro", "dip", "oprez", "grok", "hour6"],
+         "by": {"type": "string", "enum": ["band", "calm", "zone_ok", "btc", "makro", "dip", "oprez", "grok", "hour6",
+                                           "m_fund", "m_fund_sol", "m_oi", "m_ls", "m_liq", "m_meme", "m_cbp",
+                                           "m_dvol", "m_pc", "m_stable", "m_stable_sol", "m_usd", "m_10y", "m_spx",
+                                           "m_dom"],
                 "default": "band"},
          "days": {"type": "integer", "minimum": 1, "maximum": 45, "default": 7},
          "profile": {"type": "string", "enum": ["skalp", "kratko", "uski", "pravilo", "siroko"]},

@@ -38,9 +38,16 @@ the signal fires on a candidate's completed bar, one shadow opens in each of the
 ("vlastiti": the signal's own target = the leg's top, stop = 2 % under the leg's low, at most -12 %), with the same
 facts, cost, fills and closes as the book's rows. Market gates do not stop it (the row keeps btc / makro). Read in the
 hour's line ("povlačenje nakon skoka: ...") per profile, over token-days.
+
+5.12. (vlasnik: "dodaj makro podatke u knjigu sjene"): every row (both tables) gets a macro label at its entry
+(makrosit/oznake: funding, OI, long/short, liquidations, meme funding, Coinbase premium, DVOL, put/call, stablecoins,
+dollar, 10y, S&P, BTC dominance; point-in-time at the entry's hour, from makro_sit.db only, no network) in league.db
+makro_oznaka. table(by="m_...") reads it; nauceno's model does not (its facts and the učenik's rule stay as they were).
 """
 import os
 import time
+
+from makrosit import oznake as _oz
 
 SIZE_SOL = 0.1
 MAX_H = 72
@@ -53,7 +60,11 @@ MIN_CLUSTERS = 20
 PROFILES = {"skalp": (3.0, 0.04), "kratko": (6.0, 0.08), "uski": (10.0, 0.08), "pravilo": (10.0, 0.20),
             "siroko": (20.0, 0.20)}
 BANDS = (("dno", 0.25), ("donja", 0.50), ("sredina", 0.75), ("vrh", 1.0))
-FEATURES = ("band", "calm", "zone_ok", "btc", "makro", "dip", "oprez", "grok", "hour6")
+# 5.12. (vlasnik: "dodaj makro podatke u knjigu sjene"): the macro buckets of makrosit/oznake (league.db makro_oznaka,
+# one label per row, point-in-time at the entry's hour) are features of the table too; they are labels, read by nothing
+# that decides (not veliki/nauceno's model, not a gate)
+MACRO = _oz.FACTORS
+FEATURES = ("band", "calm", "zone_ok", "btc", "makro", "dip", "oprez", "grok", "hour6") + MACRO
 SCHEMA = """CREATE TABLE IF NOT EXISTS veliki_sjena (
     id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT, symbol TEXT, opened_ts INTEGER, entry_px REAL, profil TEXT,
     tp_px REAL, stop_px REAL, rt REAL, pos REAL, band TEXT, calm INTEGER, zone_ok INTEGER, zone_why TEXT, width REAL,
@@ -213,7 +224,7 @@ def consider(con, tok, q, now, z, b15, prow=None, btc=None, cfg=None, sol=None):
         rt = k["rt"]
         done = dict(con.execute("SELECT profil, COUNT(*) FROM veliki_sjena WHERE token=? AND opened_ts>=? GROUP BY profil",
                                 (tok, day)).fetchall())
-        n = 0
+        n, ids = 0, []
         for prof in free:
             if done.get(prof, 0) >= ROUNDS:
                 continue
@@ -226,8 +237,10 @@ def consider(con, tok, q, now, z, b15, prow=None, btc=None, cfg=None, sol=None):
                  k["zone_why"], k["width"], k["btc"], k["makro"], k["dip"], k["oprez"], k["grok"], k["mcap"], liq))
             held[prof] = {"id": cur.lastrowid, "entry": px, "tp": tp_px, "stop": stop_px, "rt": rt, "ts": int(now),
                           "pend": None}
+            ids.append(cur.lastrowid)
             n += 1
         _ST["n_day"] += n
+        _oz.attach(con, "veliki_sjena", ids, now)   # 5.12.: the macro label (never raises, no network)
         return n
     except Exception as e:  # noqa: BLE001 - the book never costs the rule's pass
         _said(f"veliki sjena: ulaz nije zapisan ({type(e).__name__}: {str(e)[:100]})", now)
@@ -264,7 +277,7 @@ def consider_pov(con, tok, q, now, z, b15, prow=None, btc=None, cfg=None, sol=No
         day = _day(now)
         done = dict(con.execute(f"SELECT profil, COUNT(*) FROM {POV_TABLE} WHERE token=? AND opened_ts>=? GROUP BY profil",
                                 (tok, day)).fetchall())
-        n = 0
+        n, ids = 0, []
         for prof in free:
             if done.get(prof, 0) >= ROUNDS:
                 continue
@@ -277,7 +290,9 @@ def consider_pov(con, tok, q, now, z, b15, prow=None, btc=None, cfg=None, sol=No
                  k["pos"], band, k["zone_ok"], k["btc"], k["makro"], k["dip"], k["oprez"], k["grok"], mcap, liq))
             held[POV_PREFIX + prof] = {"id": cur.lastrowid, "entry": px, "tp": tp_px, "stop": stop_px, "rt": rt,
                                        "ts": int(now), "pend": None, "tbl": POV_TABLE}
+            ids.append(cur.lastrowid)
             n += 1
+        _oz.attach(con, POV_TABLE, ids, now)
         return n
     except Exception as e:  # noqa: BLE001 - the book never costs the rule's pass
         _said(f"veliki sjena: povlačenje nije zapisano ({type(e).__name__}: {str(e)[:100]})", now)
@@ -347,6 +362,11 @@ def cleanup(con, now):
                     (int(now), rid))
         _ST["open"].get(tok, {}).pop(POV_PREFIX + prof, None)
     con.execute(f"DELETE FROM {POV_TABLE} WHERE status='closed' AND closed_ts<?", (int(now) - KEEP_D * 86400,))
+    _oz.cleanup(con, now, KEEP_D + 5)
+    try:   # 5.12.: rows opened while makro_sit.db was missing / before this deploy, point-in-time (bounded, local)
+        _oz.backfill(con, now=now, limit=20000)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _group(row, by):
@@ -354,6 +374,8 @@ def _group(row, by):
         h = time.gmtime(row["opened_ts"]).tm_hour
         return f"{h // 6 * 6:02d}-{h // 6 * 6 + 6:02d} UTC"
     v = row[by]
+    if by in MACRO:
+        return v or _oz.UNKNOWN
     if by in ("calm", "zone_ok", "oprez"):
         return {"calm": ("još pada", "smirilo se"), "zone_ok": ("zona nevaljana", "zona valjana"),
                 "oprez": ("bez opreza", "oprez")}[by][1 if v else 0]
@@ -368,9 +390,15 @@ def table(con, now, days=7, by="band", profil=None):
         raise ValueError(f"nepoznata značajka {by}; postoje: {', '.join(FEATURES)}")
     con.executescript(SCHEMA)
     cols = ("token", "opened_ts", "profil", "ret", "band", "calm", "zone_ok", "btc", "makro", "dip", "oprez", "grok")
+    sel, join = ", ".join(f"s.{c}" for c in cols), ""
+    if by in MACRO:   # 5.12.: the label of the side table; a row without one is "nepoznato"
+        _oz.ensure(con)
+        cols += (by,)
+        sel += f", o.{by}"
+        join = f" LEFT JOIN {_oz.TABLE} o ON o.tbl='veliki_sjena' AND o.rid=s.id"
     cells = {}
-    for r in con.execute(f"SELECT {', '.join(cols)} FROM veliki_sjena WHERE status='closed' AND ret IS NOT NULL AND "
-                         "closed_ts>=?" + (" AND profil=?" if profil else ""),
+    for r in con.execute(f"SELECT {sel} FROM veliki_sjena s{join} WHERE s.status='closed' AND s.ret IS NOT NULL AND "
+                         "s.closed_ts>=?" + (" AND s.profil=?" if profil else ""),
                          (int(now) - days * 86400, *((profil,) if profil else ()))):
         row = dict(zip(cols, r))
         c = cells.setdefault((_group(row, by), row["profil"]), {"rets": [], "cl": {}})
@@ -503,9 +531,14 @@ def mcp(args=None):
     days = max(1, min(int(args.get("days") or 7), KEEP_D))
     con = lstore.connect()
     demo = None
+    macro = None
     try:
         rows = table(con, now, days, by, args.get("profile") or None)
         n = counts(con, now)
+        try:   # 5.12.: the book per macro bucket, with the confirmation on later days
+            macro = _oz.mcp_block(con, now, max(days, 30), by if by in MACRO else None)
+        except Exception as e:  # noqa: BLE001 - the table never fails for it
+            macro = {"error": f"{type(e).__name__}: {str(e)[:100]}"}
         try:   # 18.11.: the demo account that tests the learner's rule forward (veliki/ucenik)
             from veliki import ucenik
             demo = ucenik.summary(con, now)
@@ -526,7 +559,7 @@ def mcp(args=None):
         learned = None
     if demo is not None:
         learned = {**(learned or {}), "demo": demo}
-    return {"today": n, "days": days, "by": by, "features": list(FEATURES), "learned": learned,
+    return {"today": n, "days": days, "by": by, "features": list(FEATURES), "learned": learned, "macro": macro,
             "profiles": {k: {"target_net_pct": v[0], "stop_pct": v[1] * 100} for k, v in PROFILES.items()},
             "rows": rows[:int(args.get("limit") or 60)],
             "read_me": ("Imagined trades only: no account, no money. ev / lo / hi are net returns after the real round "
