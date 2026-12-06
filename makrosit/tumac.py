@@ -216,6 +216,8 @@ def snapshot(now=None, path=None, market_path=None):
         fr = fresh("fred")
         if fr:
             M["fred"] = {k: v for k, v in fr.items() if not k.startswith("_")}
+            if fr.get("_dolar"):   # 6.12.: the dollar from the ECB EUR/USD rate (a proxy), labelled as such
+                M["fred_dolar"] = fr["_dolar"]
         M["updated"] = max((v["ok_ts"] for v in st.values() if v.get("ok_ts") and not v.get("stale")), default=None)
     finally:
         con.close()
@@ -708,6 +710,16 @@ TX["hr"]["dxy"] = dict(
            "low": "Slabiji dolar obično pomaže rizičnoj imovini, pa i kriptu."},
     sub="{c} u 30 dana (široki indeks, Federal Reserve)", cap="Po danu",
 )
+# 6.12.: when FRED is unreachable the dollar comes from the ECB EUR/USD reference rate, as euros per dollar (rising =
+# a stronger dollar); the card says so instead of calling it the broad index
+TX["en"]["dxy_eur"] = dict(TX["en"]["dxy"], title="US dollar against the euro",
+                           what="How many euros one US dollar buys (the ECB reference rate); used here in place of the "
+                                "broad dollar index, which is not available right now.",
+                           sub="{c} in 30 days (euros per dollar, ECB)")
+TX["hr"]["dxy_eur"] = dict(TX["hr"]["dxy"], title="Dolar prema euru",
+                           what="Koliko eura vrijedi jedan američki dolar (referentni tečaj ECB-a); ovdje umjesto širokog "
+                                "indeksa dolara, koji trenutno nije dostupan.",
+                           sub="{c} u 30 dana (eura za dolar, ECB)")
 TX["en"]["us10y"] = dict(
     title="US 10-year yield",
     what="The interest rate the US government pays to borrow for 10 years; a benchmark for the price of money "
@@ -1186,7 +1198,8 @@ def card_fred(M, lang, key):
     s = (M.get("fred") or {}).get(FRED_KEY[key]) or []
     if not s:
         return None
-    t = TX[lang][key]
+    proxy = key == "dxy" and M.get("fred_dolar") == "eur"
+    t = TX[lang]["dxy_eur" if proxy else key]
     cur = s[-1][1]
     if key in ("us10y", "ff"):
         ch = diff_over(s, 60 if key == "ff" else 30)
@@ -1200,12 +1213,13 @@ def card_fred(M, lang, key):
         cut = 0.015 if key == "dxy" else 0.03
         lv = None if ch is None else "high" if ch >= cut else "low" if ch <= -cut else "normal"
         sub = _f(t["sub"], c=pct(ch, lang, 1)) if ch is not None else ""
-        val = plain(cur, lang, 0 if key == "spx" else 1)
-        fmt = "num0" if key == "spx" else "num1"
+        val = plain(cur, lang, 0 if key == "spx" else 3 if proxy else 1)
+        fmt = "num0" if key == "spx" else "num3" if proxy else "num1"
     line = t["now"][lv] if lv else _f(FRED_CUR[lang], v=val)
     pts = last_days(s, 60 if key == "ff" else 30)
+    extra = {"title": t["title"], "what": t["what"], "proxy": True} if proxy else {}
     return _card(key, lang, val, sub, lv, line, line, t["means"][lv or "normal"], [line_chart(pts, fmt, t["cap"])],
-                 "" if lv else nohist(s[0][0], lang, M.get("now")))
+                 "" if lv else nohist(s[0][0], lang, M.get("now")), **extra)
 
 
 GROUPS = (("lev", ("funding", "fcoins", "oi", "ls", "liq", "kitovi", "memes")),

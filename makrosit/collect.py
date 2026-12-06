@@ -23,7 +23,10 @@ Sources (all free, keyless; every one independent: one failing source never stop
   every 2 h      hl_kitovi: Hyperliquid whales (makrosit/kitovi.py): ~120 clearinghouseState reads a pass (~1,440 a
                  day, weight 2 each, paced 0.3 s) + the public leaderboard once a day (read as a stream)
   daily, 01-06 Zagreb (ops/heavy.night_now; the first run ever also outside it, so the page is not empty for a day)
-    fred         FRED CSV without a key: DGS10, DTWEXBGS, SP500, DFF (75 days; the plain-text copy as a fallback)
+    fred         FRED CSV without a key: DGS10, DTWEXBGS, SP500, DFF (75 days; the plain-text copy as a fallback);
+                 8 s timeout, a timeout skips FRED for 24 h (from Frankfurt it never answers, 6.12.); then free
+                 fallbacks under the same keys: US Treasury (10y), NY Fed EFFR, Yahoo / stooq (S&P 500), ECB /
+                 Frankfurter EUR/USD as euros per dollar (a labelled dollar PROXY); at most ~60 s in all
     stable       DefiLlama stablecoins: total supply and on Solana (last 60 days)
     deribit      DVOL (BTC implied volatility, 1D, 60 days), the put/call open interest ratio of BTC options and the
                  max pain of the nearest weekly and monthly expiry of BTC and ETH (one book summary per currency: 3
@@ -499,36 +502,215 @@ def parse_fred(text):
     return _series(out, 100)
 
 
-FRED_TXT = "https://fred.stlouisfed.org/data/{sid}.txt"   # keyless plain-text copy: the fallback (whole history)
-FRED_TIMEOUT = 30   # FRED answers slowly (a CSV can take 10+ s)
+FRED_TXT = "https://fred.stlouisfed.org/data/{sid}.txt"   # keyless plain-text copy: the second FRED try (whole history)
+FRED_TIMEOUT = 8          # 6.12.: FRED times out from Frankfurt (Render) every run; a short try, then the fallbacks
+FRED_SKIP = 24 * H        # after a FRED timeout FRED is not tried again for a day (kv fred_skip_until)
+FB_TIMEOUT = 15           # each free fallback call
+FRED_BUDGET = 60          # the whole src_fred, worst case (each call's timeout is cut to what is left)
+# Free keyless fallbacks per series (6.12., all checked live from the sandbox; stored under the same FRED keys):
+TREASURY = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
+            "{y}/all?type=daily_treasury_yield_curve&field_tdr_date_value={y}&page&_format=csv")
+NYFED = "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate={a}&endDate={b}"
+YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=6mo&interval=1d"
+STOOQ = "https://stooq.com/q/d/l/?s=%5Espx&i=d"   # answers a JavaScript check to a script (6.12.): the last try
+ECB = "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?lastNObservations=80&format=csvdata"
+FRANKFURTER = "https://api.frankfurter.dev/v1/{a}..?from=USD&to=EUR"
+# log names of the sources (the "_izvori" field of the row and the log line)
+SRC_HR = {"fred": "FRED", "fred_txt": "FRED tekst", "riznica": "riznica", "nyfed": "njujorški Fed", "yahoo": "Yahoo",
+          "stooq": "stooq", "ecb": "ECB", "frankfurter": "Frankfurter (ECB)"}
+DOLLAR_PROXY = ("ecb", "frankfurter")   # DTWEXBGS from these = euros per dollar (rising = stronger dollar), not the index
+_FRED_SKIP_MEM = {}   # the skip when src_fred runs without a database (tests, a manual call)
 
 
-def src_fred(now):
-    """The four series, each on its own: the graph CSV from 75 days back (the Fed rate is read over 60), else the plain-text copy (last 100 points
-    kept). The error names each series and why (the log line used to say only "ValueError", 5.12.)."""
-    start = time.strftime("%Y-%m-%d", time.gmtime(now - 75 * D))
-    out, errs = {}, []
-    for s in FRED:
-        try:
-            out[s] = parse_fred(_get(f"{FREDURL}?id={s}&cosd={start}", timeout=FRED_TIMEOUT).decode("utf-8", "replace"))
-            if not out[s]:
-                raise ValueError("prazan CSV")
+class NemaVremena(Exception):
+    """src_fred's FRED_BUDGET is used up: the remaining calls are not made (not a FRED timeout: no skip)."""
+
+
+def _is_timeout(e):
+    import socket
+    if isinstance(e, (TimeoutError, socket.timeout)):
+        return True
+    return isinstance(e, urllib.error.URLError) and isinstance(getattr(e, "reason", None), (TimeoutError, socket.timeout))
+
+
+def parse_treasury(text):
+    """[(day, 10-year yield)] from the Treasury's daily par yield curve CSV ("Date,...,"10 Yr",..." with MM/DD/YYYY
+    days, newest first). Raises ValueError on HTML or a CSV without the column."""
+    text = (text or "").lstrip("﻿")
+    if text.lstrip()[:1] == "<":
+        raise ValueError("riznica: HTML umjesto podataka")
+    rows = list(csv.reader(text.splitlines()))
+    if not rows:
+        return []
+    head = [h.strip() for h in rows[0]]
+    if "10 Yr" not in head or "Date" not in head:
+        raise ValueError("riznica: nema stupca 10 Yr")
+    di, vi = head.index("Date"), head.index("10 Yr")
+    out = []
+    for r in rows[1:]:
+        if len(r) <= max(di, vi):
             continue
-        except Exception as e:  # noqa: BLE001 - one series failing keeps the others
-            first = _err(e)
         try:
-            pts = parse_fred(_get(FRED_TXT.format(sid=s), timeout=FRED_TIMEOUT).decode("utf-8", "replace"))
-            out[s] = [p for p in pts if p[0] >= now - 100 * D]
-            if not out[s]:
-                raise ValueError("prazan tekst")
-        except Exception as e:  # noqa: BLE001
-            out.pop(s, None)
-            errs.append(f"{s} {first} / {_err(e)}")
+            t = calendar.timegm(time.strptime(r[di].strip(), "%m/%d/%Y"))
+        except ValueError:
+            continue
+        out.append((t, _f(r[vi]) if r[vi].strip() else None))
+    return _series(out, 100)
+
+
+def parse_nyfed(d):
+    """[(day, EFFR %)] from the NY Fed's rates API ({"refRates": [{"effectiveDate", "percentRate"}]})."""
+    return _series([(_day_ts(r.get("effectiveDate")), _f(r.get("percentRate")))
+                    for r in (d or {}).get("refRates") or [] if (r.get("type") or "EFFR") == "EFFR"], 100)
+
+
+def parse_yahoo(d):
+    """[(day, close)] from Yahoo's chart API (timestamps at the US open: cut to the UTC day)."""
+    res = (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
+    ts = res.get("timestamp") or []
+    cl = ((((res.get("indicators") or {}).get("quote") or [{}])[0]) or {}).get("close") or []
+    return _series([(int(t) // D * D, None if _f(c) is None else round(_f(c), 2)) for t, c in zip(ts, cl)], 100)
+
+
+def parse_stooq(text):
+    """[(day, close)] from stooq's daily CSV (Date,Open,High,Low,Close,Volume). HTML (its JavaScript check) raises."""
+    text = (text or "").lstrip("﻿")
+    if text.lstrip()[:1] == "<":
+        raise ValueError("stooq: HTML umjesto podataka")
+    rows = list(csv.reader(text.splitlines()))
+    if not rows or "Close" not in rows[0]:
+        raise ValueError("stooq: nema stupca Close")
+    ci = rows[0].index("Close")
+    return _series([(_day_ts(r[0]), _f(r[ci])) for r in rows[1:] if len(r) > ci], 100)
+
+
+def parse_ecb(text):
+    """[(day, euros per dollar)] from the ECB's EUR/USD reference rate CSV (OBS_VALUE = dollars per euro, inverted so
+    a rising line = a stronger dollar)."""
+    text = (text or "").lstrip("﻿")
+    if text.lstrip()[:1] == "<":
+        raise ValueError("ECB: HTML umjesto podataka")
+    rows = list(csv.reader(text.splitlines()))
+    if not rows or "OBS_VALUE" not in rows[0] or "TIME_PERIOD" not in rows[0]:
+        raise ValueError("ECB: nema stupca OBS_VALUE")
+    ti, vi = rows[0].index("TIME_PERIOD"), rows[0].index("OBS_VALUE")
+    out = []
+    for r in rows[1:]:
+        v = _f(r[vi]) if len(r) > vi else None
+        out.append((_day_ts(r[ti]) if len(r) > ti else None, round(1 / v, 6) if v else None))
+    return _series(out, 100)
+
+
+def parse_frankfurter(d):
+    """[(day, euros per dollar)] from frankfurter.dev's time series (base USD: already euros per dollar)."""
+    return _series([(_day_ts(day), _f((x or {}).get("EUR"))) for day, x in ((d or {}).get("rates") or {}).items()], 100)
+
+
+def _fallbacks(now, start):
+    """{series: [(source name, fetch(timeout) -> [(day, value)])]} in the order tried after FRED."""
+    y = time.gmtime(now).tm_year
+    years = sorted({y, time.gmtime(now - 75 * D).tm_year})   # early in the year: the previous year's CSV too
+    end = time.strftime("%Y-%m-%d", time.gmtime(now))
+
+    def treasury(to):
+        pts = []
+        for yr in years:
+            pts += parse_treasury(_get(TREASURY.format(y=yr), timeout=to()).decode("utf-8", "replace"))
+        return _series(pts, 100)
+    return {
+        "DGS10": [("riznica", treasury)],
+        "DFF": [("nyfed", lambda to: parse_nyfed(json.loads(_get(NYFED.format(a=start, b=end), timeout=to()))))],
+        "SP500": [("yahoo", lambda to: parse_yahoo(json.loads(_get(YAHOO, timeout=to())))),
+                  ("stooq", lambda to: parse_stooq(_get(STOOQ, timeout=to()).decode("utf-8", "replace")))],
+        "DTWEXBGS": [("ecb", lambda to: parse_ecb(_get(ECB, timeout=to()).decode("utf-8", "replace"))),
+                     ("frankfurter", lambda to: parse_frankfurter(
+                         json.loads(_get(FRANKFURTER.format(a=start), timeout=to()))))],
+    }
+
+
+def _skip_until(con):
+    if con is None:
+        return _FRED_SKIP_MEM.get("until", 0)
+    r = con.execute("SELECT v FROM kv WHERE k='fred_skip_until'").fetchone()
+    try:
+        return int(r[0]) if r else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _set_skip(con, until):
+    if con is None:
+        _FRED_SKIP_MEM["until"] = until
+        return
+    con.execute("INSERT OR REPLACE INTO kv VALUES ('fred_skip_until', ?)", (str(int(until)),))
+    con.commit()
+
+
+def src_fred(now, con=None, clock=time.monotonic):
+    """The four series, each on its own (6.12.): FRED first (graph CSV from 75 days back, else its plain-text copy) with
+    a short timeout; a FRED timeout skips FRED for the rest of this pass and for FRED_SKIP (from Frankfurt it times
+    out every time). Then the free fallbacks of _fallbacks, stored under the same keys: US Treasury (DGS10), NY Fed
+    EFFR (DFF), Yahoo then stooq (SP500), ECB then Frankfurter EUR/USD as euros per dollar (DTWEXBGS: a PROXY of the
+    dollar, not the broad index; "_dolar" says so, the page labels it "dolar prema euru"). "_izvori" names the source
+    of each series. Every call's timeout is at most FB_TIMEOUT and cut to what is left of FRED_BUDGET. The error names
+    each series and why."""
+    start = time.strftime("%Y-%m-%d", time.gmtime(now - 75 * D))
+    deadline = clock() + FRED_BUDGET
+    fred_on = now >= _skip_until(con)
+    out, errs, used = {}, [], {}
+    fbs = _fallbacks(now, start)
+
+    def left(cap):
+        def to():
+            rest = deadline - clock()
+            if rest < 1:
+                raise NemaVremena()
+            return max(1, min(cap, rest))
+        return to
+
+    for s in FRED:
+        why = []
+        tries = []
+        if fred_on:
+            tries += [("fred", lambda to, s=s: parse_fred(
+                          _get(f"{FREDURL}?id={s}&cosd={start}", timeout=to()).decode("utf-8", "replace"))),
+                      ("fred_txt", lambda to, s=s: parse_fred(
+                          _get(FRED_TXT.format(sid=s), timeout=to()).decode("utf-8", "replace")))]
+        else:
+            why.append("FRED preskočen")
+        tries += fbs[s]
+        for name, fetch in tries:
+            if name.startswith("fred") and not fred_on:
+                continue
+            try:
+                pts = [p for p in fetch(left(FRED_TIMEOUT if name.startswith("fred") else FB_TIMEOUT))
+                       if p[0] >= now - 100 * D]   # every source: the last 100 days, like the FRED text copy
+                if not pts:
+                    raise ValueError("prazno")
+                out[s], used[s] = pts, name
+                break
+            except Exception as e:  # noqa: BLE001 - one source / series failing keeps the others
+                why.append(f"{SRC_HR[name]} {_err(e)}")
+                if name.startswith("fred") and _is_timeout(e):
+                    fred_on = False                       # the rest of this pass without FRED
+                    _set_skip(con, now + FRED_SKIP)       # and the next day too
+        if s not in out:
+            errs.append(f"{s} " + " / ".join(why))
     if not any(out.values()):
         raise ValueError("; ".join(errs) or "prazno")
+    out["_izvori"] = used
+    if used.get("DTWEXBGS") in DOLLAR_PROXY:
+        out["_dolar"] = "eur"
     if errs:
         out["_errs"] = errs
     return out
+
+
+def fred_log(data):
+    """'DGS10 riznica, DTWEXBGS FRED, SP500 Yahoo, DFF njujorški Fed' (the proxy: 'dolar ECB') of a src_fred row."""
+    used = (data or {}).get("_izvori") or {}
+    return ", ".join((f"dolar {SRC_HR[used[s]]}" if used[s] in DOLLAR_PROXY else f"{s} {SRC_HR.get(used[s], used[s])}")
+                     for s in FRED if s in used)
 
 
 def _stable_total(rows):
@@ -772,7 +954,7 @@ SOURCES = {
     "coinbase": (H, False, src_coinbase, False),
     "cg_global": (6 * H, False, src_cg_global, False),
     "okx_fhist": (8 * H, False, src_okx_fhist, False),
-    "fred": (D, True, src_fred, False),
+    "fred": (D, True, src_fred, True),         # con: the 24 h FRED skip (kv)
     "stable": (D, True, src_stable, False),
     "deribit": (D, True, src_deribit, False),
     "hl_kitovi": (2 * H, False, src_hl_kitovi, True),   # whales on Hyperliquid (makrosit/kitovi.py), every 2 h
@@ -834,7 +1016,7 @@ def tick(con=None, now=None, night=None, only=None, log=print):
     own = con is None
     con = con or connect()
     now = int(now or time.time())
-    res = {}
+    res, notes = {}, {}
     try:
         for name, (_every, _daily, fn, needs) in SOURCES.items():
             if only and name not in only:
@@ -845,6 +1027,8 @@ def tick(con=None, now=None, night=None, only=None, log=print):
                 data = fn(now, con) if needs else fn(now)
                 _store(con, name, now, data)
                 res[name] = "ok"
+                if name == "fred":   # the log names the source of each series (6.12.)
+                    notes[name] = fred_log(data) + (f"; {'; '.join(data['_errs'])}" if data.get("_errs") else "")
             except Exception as e:  # noqa: BLE001 - one source never stops the others
                 _store(con, name, now, err=_err(e))
                 res[name] = _err(e)
@@ -864,7 +1048,7 @@ def tick(con=None, now=None, night=None, only=None, log=print):
         if own:
             con.close()
     if log and res:
-        log("makro situacija: " + ", ".join(f"{k} {v}" for k, v in res.items())
+        log("makro situacija: " + ", ".join(f"{k} {v}" + (f" ({notes[k]})" if k in notes else "") for k, v in res.items())
             + (f"; CoinGecko poziva {CG_CALLS['n']}" if CG_CALLS["n"] else ""))
     return res
 

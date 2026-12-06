@@ -260,7 +260,9 @@ class TestSources(Base):
         self.assertIn("WIF", hl)
         self.assertAlmostEqual(hl["BTC"]["funding_h"], 0.0000125)
         _ts, fr = C.latest(con, "fred")
-        self.assertEqual(set(fr), set(C.FRED))
+        self.assertEqual({k for k in fr if not k.startswith("_")}, set(C.FRED))
+        self.assertEqual(fr["_izvori"], {s: "fred" for s in C.FRED})
+        self.assertNotIn("_dolar", fr)                                      # the real index: no proxy marker
         self.assertTrue(all(isinstance(v, float) for _t, v in fr["DTWEXBGS"]))   # empty FRED cells skipped
         _ts, de = C.latest(con, "deribit")
         self.assertGreater(de["putcall"], 0)
@@ -352,6 +354,225 @@ class TestSources(Base):
         self.assertIn("HTTPError 403", str(e.exception))
         res = self.collect(FredNet(True, True), only=["fred"])
         self.assertTrue(res["fred"].startswith("ValueError: DGS10"), res)   # the log says why, not only the type
+
+    # ---- 6.12.: FRED times out from Frankfurt: short timeout, 24 h skip, free fallbacks under the same keys ----
+
+    class FallbackNet(Net):
+        """FRED times out (like from Frankfurt); the fallbacks answer from fixtures unless listed in `bad`."""
+
+        def __init__(self, bad=(), fred="timeout"):
+            super().__init__()
+            self.bad, self.fred, self.timeouts = set(bad), fred, []
+
+        def __call__(self, url, body=None, headers=None, timeout=10):
+            self.seen.append(url)
+            self.timeouts.append(timeout)
+            if "fred.stlouisfed" in url:
+                if self.fred == "timeout":
+                    raise TimeoutError("timed out")
+                if self.fred == "urltimeout":
+                    raise urllib.error.URLError(TimeoutError("timed out"))
+                return super().__call__(url, body, headers, timeout)
+            for part, name in (("home.treasury.gov", "riznica"), ("newyorkfed", "nyfed"), ("yahoo", "yahoo"),
+                               ("stooq", "stooq"), ("data-api.ecb", "ecb"), ("frankfurter", "frankfurter")):
+                if part in url and name in self.bad:
+                    raise TimeoutError("timed out") if name == "stooq" else urllib.error.HTTPError(url, 503, "x", {},
+                                                                                                    None)
+            if "home.treasury.gov" in url:
+                return fx("treasury_2025.csv" if "/2025/" in url else "treasury_2026.csv")
+            if "newyorkfed" in url:
+                return fx("nyfed_effr.json")
+            if "yahoo" in url:
+                return fx("yahoo_spx.json")
+            if "stooq" in url:
+                return (b"Date,Open,High,Low,Close,Volume\n2026-12-02,6800,6850,6790,6840.5,1\n"
+                        b"2026-12-03,6840,6900,6830,6890.25,1\n")
+            if "data-api.ecb" in url:
+                return fx("ecb_eurusd.csv")
+            if "frankfurter" in url:
+                return fx("frankfurter_usd.json")
+            return super().__call__(url, body, headers, timeout)
+
+    def setUp(self):
+        super().setUp()
+        C._FRED_SKIP_MEM.clear()
+
+    def test_fallback_parsers(self):
+        d3 = calendar.timegm(time.strptime("2026-12-03", "%Y-%m-%d"))
+        t = C.parse_treasury(fx("treasury_2026.csv").decode())
+        self.assertEqual(t[-1], (d3, 5.08))                                  # "10 Yr", MM/DD/YYYY, oldest first
+        self.assertEqual(len(t), 60)
+        self.assertEqual(C.parse_treasury('Date,"1 Mo","10 Yr"\n12/03/2026,4.29,\n12/02/2026,4.3,5.07\n'),
+                         [(d3 - D, 5.07)])                                   # an empty cell skipped
+        with self.assertRaises(ValueError):
+            C.parse_treasury("<html>blocked</html>")
+        with self.assertRaises(ValueError):
+            C.parse_treasury("Date,1 Mo\n12/03/2026,4.29\n")
+        n = C.parse_nyfed(json.loads(fx("nyfed_effr.json")))
+        self.assertEqual(n[-1], (d3, 3.89))
+        self.assertGreater(len(n), 40)
+        self.assertEqual(n, sorted(n))
+        y = C.parse_yahoo(json.loads(fx("yahoo_spx.json")))
+        self.assertGreater(len(y), 50)
+        self.assertTrue(all(t % D == 0 and 1000 < v < 20000 for t, v in y))  # UTC days, index points
+        self.assertEqual(C.parse_yahoo({"chart": {"result": None}}), [])
+        self.assertEqual(C.parse_stooq("Date,Open,High,Low,Close,Volume\n2026-12-03,1,2,0.5,6890.25,9\n"),
+                         [(d3, 6890.25)])
+        with self.assertRaises(ValueError):
+            C.parse_stooq("<!DOCTYPE html><noscript>This site requires JavaScript</noscript>")
+        e = C.parse_ecb(fx("ecb_eurusd.csv").decode())
+        d4 = d3 + D
+        self.assertEqual(e[-1][0], d4)
+        self.assertAlmostEqual(e[-1][1], 1 / 1.0801, places=6)              # inverted: euros per dollar
+        self.assertEqual(len(e), 60)
+        with self.assertRaises(ValueError):
+            C.parse_ecb("<html></html>")
+        f = C.parse_frankfurter(json.loads(fx("frankfurter_usd.json")))
+        self.assertEqual(f[-1][0], d4)
+        self.assertAlmostEqual(f[-1][1], e[-1][1], places=4)                 # the same ECB rate, already USD-based
+        # rising = a stronger dollar: fewer dollars per euro -> more euros per dollar
+        up = C.parse_ecb("KEY,TIME_PERIOD,OBS_VALUE\nx,2026-12-01,1.20\nx,2026-12-02,1.10\n")
+        self.assertLess(up[0][1], up[1][1])
+
+    def test_fred_timeout_uses_fallbacks_and_skips_a_day(self):
+        net = self.FallbackNet()
+        C._get = net
+        con = C.connect(self.db)
+        out = C.src_fred(NOW, con)
+        self.assertEqual(out["_izvori"], {"DGS10": "riznica", "DTWEXBGS": "ecb", "SP500": "yahoo", "DFF": "nyfed"})
+        self.assertEqual(out["_dolar"], "eur")
+        self.assertNotIn("_errs", out)
+        for s in C.FRED:
+            self.assertTrue(out[s], s)
+            self.assertTrue(all(t >= NOW - 100 * D for t, _v in out[s]))
+        self.assertEqual(sum(1 for u in net.seen if "fred.stlouisfed" in u), 1)   # one timeout, then no more FRED
+        self.assertLessEqual(max(net.timeouts), C.FB_TIMEOUT)
+        self.assertEqual(net.timeouts[0], C.FRED_TIMEOUT)
+        self.assertEqual(int(con.execute("SELECT v FROM kv WHERE k='fred_skip_until'").fetchone()[0]),
+                         NOW + C.FRED_SKIP)
+        self.assertEqual(C.fred_log(out), "DGS10 riznica, dolar ECB, SP500 Yahoo, DFF njujorški Fed")
+        # the next day's run within 24 h: FRED not touched at all
+        net2 = self.FallbackNet(fred="ok")
+        C._get = net2
+        out2 = C.src_fred(NOW + 20 * H, con)
+        self.assertFalse([u for u in net2.seen if "fred.stlouisfed" in u])
+        self.assertEqual(out2["_izvori"]["DGS10"], "riznica")
+        # after 24 h FRED is tried first again and, answering, is used (the real dollar index, no proxy marker)
+        out3 = C.src_fred(NOW + C.FRED_SKIP + 60, con)
+        self.assertEqual(out3["_izvori"], {s: "fred" for s in C.FRED})
+        self.assertNotIn("_dolar", out3)
+        con.close()
+
+    def test_fred_urlerror_timeout_and_second_fallbacks(self):
+        net = self.FallbackNet(bad={"yahoo", "ecb"}, fred="urltimeout")
+        C._get = net
+        out = C.src_fred(NOW)                                                 # no database: the skip kept in memory
+        self.assertEqual(out["_izvori"]["SP500"], "stooq")
+        self.assertEqual(out["_izvori"]["DTWEXBGS"], "frankfurter")
+        self.assertEqual(out["_dolar"], "eur")
+        self.assertEqual(out["SP500"][-1][1], 6890.25)
+        self.assertEqual(C._FRED_SKIP_MEM["until"], NOW + C.FRED_SKIP)
+        # everything down: the error names each series and each source tried
+        C._get = self.FallbackNet(bad={"riznica", "nyfed", "yahoo", "stooq", "ecb", "frankfurter"})
+        with self.assertRaises(ValueError) as e:
+            C.src_fred(NOW)
+        msg = str(e.exception)
+        self.assertIn("DGS10 FRED preskočen / riznica HTTPError 503", msg)
+        self.assertIn("stooq TimeoutError", msg)
+        # one series missing keeps the others, with the reason in _errs
+        C._get = self.FallbackNet(bad={"yahoo", "stooq"})
+        out = C.src_fred(NOW)
+        self.assertNotIn("SP500", out)
+        self.assertTrue(out["DGS10"])
+        self.assertTrue(any(x.startswith("SP500") for x in out["_errs"]))
+
+    def test_fred_html_is_not_a_timeout(self):
+        class Blocked(self.FallbackNet):
+            def __call__(self, url, body=None, headers=None, timeout=10):
+                if "fred.stlouisfed" in url:
+                    self.seen.append(url)
+                    return b"<html>Access denied</html>"
+                return super().__call__(url, body, headers, timeout)
+        net = Blocked()
+        C._get = net
+        out = C.src_fred(NOW)
+        self.assertEqual(out["_izvori"]["DGS10"], "riznica")
+        self.assertEqual(sum(1 for u in net.seen if "fred.stlouisfed" in u), 8)   # CSV + text for each, no skip
+        self.assertNotIn("until", C._FRED_SKIP_MEM)
+
+    def test_fred_time_budget(self):
+        clock = [0.0]
+
+        class Slow(self.FallbackNet):
+            def __call__(self, url, body=None, headers=None, timeout=10):
+                self.timeouts.append(timeout)
+                clock[0] += timeout                                           # every call hangs to its timeout
+                raise TimeoutError("timed out")
+        net = Slow()
+        C._get = net
+        with self.assertRaises(ValueError) as e:
+            C.src_fred(NOW, clock=lambda: clock[0])
+        self.assertLessEqual(clock[0], C.FRED_BUDGET + 1)                    # the whole source stays in ~60 s
+        self.assertIn("NemaVremena", str(e.exception))                      # the calls past the budget not made
+        self.assertLessEqual(max(net.timeouts), C.FB_TIMEOUT)
+
+    def test_fallback_row_feeds_cards_oznake_and_log(self):
+        logs = []
+        C._get = self.FallbackNet()
+        con = C.connect(self.db)
+        C.tick(con, now=NOW, night=True, only=["fred"], log=logs.append)
+        con.close()
+        self.assertIn("fred ok (DGS10 riznica, dolar ECB, SP500 Yahoo, DFF njujorški Fed)", logs[0])
+        M = T.snapshot(NOW + 60, self.db, self.mdb)
+        self.assertEqual(M.get("fred_dolar"), "eur")
+        cs = {lang: T.cards(M, lang) for lang in ("en", "hr")}
+        for lang in ("en", "hr"):
+            for k in ("dxy", "us10y", "spx", "ff"):
+                self.assertIn(k, cs[lang], (lang, k))
+        self.assertEqual(cs["hr"]["dxy"]["title"], "Dolar prema euru")
+        self.assertIn("eura za dolar, ECB", cs["hr"]["dxy"]["sub"])
+        self.assertEqual(cs["en"]["dxy"]["title"], "US dollar against the euro")
+        self.assertIn("euros per dollar, ECB", cs["en"]["dxy"]["sub"])
+        self.assertNotIn("široki indeks", cs["hr"]["dxy"]["sub"])
+        self.assertTrue(re.match(r"0,9\d\d$", cs["hr"]["dxy"]["value"]), cs["hr"]["dxy"]["value"])
+        self.assertEqual(cs["en"]["dxy"]["charts"][0]["fmt"], "num3")
+        self.assertIn("5.08%", cs["en"]["us10y"]["value"])
+        from makrosit import oznake as OZ
+        OZ._CACHE.clear()
+        s = OZ.snapshot(NOW + H, self.db)                                    # the next hour (asof = its start)
+        for key in ("m_usd", "m_10y", "m_spx"):
+            self.assertIn(s[key], ("raste", "pada", "ravno"), (key, s))
+        self.assertGreater(s["raw"]["dtwexbgs_5d"], 0)                       # the dollar strengthened vs the euro
+        self.assertEqual(s["raw"]["dff"], 3.89)
+        OZ._CACHE.clear()
+
+    def test_proxy_card_direction_and_real_label(self):
+        base = [(NOW - (31 - i) * D, 0.86) for i in range(31)]
+        for last, lv in ((0.90, "high"), (0.86, "normal"), (0.83, "low")):     # more euros per dollar = stronger
+            s = base + [(NOW, last)]
+            for lang in ("en", "hr"):
+                M = {"now": NOW, "fred": {"DTWEXBGS": s}, "fred_dolar": "eur"}
+                self.assertEqual(T.card_fred(M, lang, "dxy")["level"], lv)
+        c = T.card_fred({"now": NOW, "fred": {"DTWEXBGS": [(NOW, 121.3)]}}, "hr", "dxy")
+        self.assertEqual(c["title"], "Indeks američkog dolara")                # the real index keeps its name
+        self.assertIn("trgovinskih partnera", c["what"])
+        self.assertNotIn("proxy", c)
+
+    def test_korelacije_archive_keeps_proxy_apart(self):
+        from makrosit import korelacije as KR
+        con = C.connect(self.db)
+        C._store(con, "fred", NOW - 2 * D, {"DTWEXBGS": [(NOW - 3 * D, 120.0), (NOW - 2 * D, 121.0)],
+                                            "_izvori": {"DTWEXBGS": "fred"}})
+        C._store(con, "fred", NOW, {"DTWEXBGS": [(NOW - D, 0.92), (NOW, 0.93)], "_dolar": "eur",
+                                    "_izvori": {"DTWEXBGS": "ecb"}})
+        con.executescript(KR.SCHEMA)
+        KR._archive(con, "dxy_lvl", [(NOW - 3 * D, 120.0), (NOW - 2 * D, 121.0)])
+        arch = KR.load_makro(con, NOW)
+        con.close()
+        self.assertIn("dxy_eur_lvl", arch)
+        self.assertAlmostEqual(arch["dxy_eur_lvl"][NOW // D * D], 93.0)
+        dxy = {**KR.diff_prev(arch["dxy_eur_lvl"]), **KR.diff_prev(arch["dxy_lvl"])}
+        self.assertEqual(sorted(round(v, 6) for v in dxy.values()), [1.0, 1.0])  # no jump across the two sources
 
     def test_backfill_runs_once(self):
         net = Net()

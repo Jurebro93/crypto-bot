@@ -15,7 +15,8 @@ Daily series, one value per UTC day d, every one KNOWN at the end of day d (no l
   fund      Bitcoin funding per 8 h, the day's mean (OKX settlements, Binance; makro_sit.db, archived in kor_d).
   oi        the day's change of Bitcoin open interest (log), OKX / Binance.
   stable    the day's change of the stablecoin supply (log), DefiLlama.
-  dxy       the change of the US dollar index (FRED DTWEXBGS) since the previous reading.
+  dxy       the change of the US dollar index (FRED DTWEXBGS) since the previous reading; on days without it, of 100 x
+            euros per dollar (the ECB proxy when FRED is unreachable, 6.12.; differenced within each source, never across).
   exvol     the day's change (log) of the spot volume of Binance, Coinbase, OKX and Bybit (CoinGecko, BTC volume x the
             BTC close), the exchanges present on both days only.
   memevol   the day's change (log) of the meme launch platforms' volume (pump.fun, PumpSwap, LaunchLab, Meteora DBC;
@@ -56,8 +57,8 @@ ALPHA = 0.01           # a 99 % interval: about 60 pairs are tested each night, 
 ROWS = ("inf", "inf_w", "fng", "fund", "oi", "stable", "dxy", "exvol", "memevol")
 COLS = ("btc0", "btc_p3", "btc_f3", "sol_f3", "exvol0", "memevol0", "memevol_f3")
 SAME = {("exvol", "exvol0"), ("memevol", "memevol0"), ("memevol", "memevol_f3")}
-ARCHIVE = ("fund", "oi_okx", "oi_bn", "stable_lvl", "dxy_lvl") + tuple(f"cgvol:{x}" for x in ("binance", "gdax", "okex",
-                                                                                     "bybit_spot"))
+ARCHIVE = (("fund", "oi_okx", "oi_bn", "stable_lvl", "dxy_lvl", "dxy_eur_lvl")
+           + tuple(f"cgvol:{x}" for x in ("binance", "gdax", "okex", "bybit_spot")))
 SCHEMA = "CREATE TABLE IF NOT EXISTS kor_d (day INTEGER, key TEXT, value REAL, PRIMARY KEY (day, key));"
 
 
@@ -306,7 +307,10 @@ def load_makro(con, now):
     st = C.latest(con, "stable")[1] or {}
     _archive(con, "stable_lvl", st.get("total") or [])
     fr = C.latest(con, "fred")[1] or {}
-    _archive(con, "dxy_lvl", fr.get("DTWEXBGS") or [])
+    if fr.get("_dolar") == "eur":   # 6.12.: the ECB EUR/USD proxy (euros per dollar), its own key x 100 (a level near
+        _archive(con, "dxy_eur_lvl", [(d, 100 * v) for d, v in fr.get("DTWEXBGS") or [] if v is not None])   # the index)
+    else:
+        _archive(con, "dxy_lvl", fr.get("DTWEXBGS") or [])
     cv = C.latest(con, "cg_vol")[1] or {}
     for ex in ("binance", "gdax", "okex", "bybit_spot"):
         _archive(con, f"cgvol:{ex}", cv.get(ex) or [])
@@ -346,7 +350,7 @@ def build(now, mk, arch, inf, inf_w):
     meme = mk["memevol"]
     rows = {"inf": inf, "inf_w": inf_w, "fng": mk["fng"], "fund": arch.get("fund") or {},
             "oi": max((log_chg(arch.get("oi_okx") or {}), log_chg(arch.get("oi_bn") or {})), key=len), "stable": log_chg(arch.get("stable_lvl") or {}),
-            "dxy": diff_prev(arch.get("dxy_lvl") or {}), "exvol": ex_chg, "memevol": log_chg(meme)}
+            "dxy": {**diff_prev(arch.get("dxy_eur_lvl") or {}), **diff_prev(arch.get("dxy_lvl") or {})}, "exvol": ex_chg, "memevol": log_chg(meme)}
     cols = {"btc0": log_chg(btc), "btc_p3": log_chg(btc, 3), "btc_f3": fwd_log(btc, 3), "sol_f3": fwd_log(sol, 3),
             "exvol0": ex_chg, "memevol0": log_chg(meme), "memevol_f3": fwd_mean_log(meme, 3)}
     return rows, cols, {"btc": btc, "ex_usd": ex_usd, "meme": meme}
