@@ -646,6 +646,12 @@ WIDGETS = {"volliq_chart": volliq_chart, "volliq_drop": volliq_drop_chart, "voll
            "tg_mix": tg_mix_chart, "tg_outcome": tg_outcome_chart, "tg_follow": tg_follow_chart,
            "tg_check": tg_checklist, "tg_kind": tg_classifier}
 
+# 5.12.2026: the quantum-resistant crypto guide's tables and tools (hand-checked facts, not measured; ui/blogquantum.py)
+from ui import blogquantum as _bq  # noqa: E402
+
+WIDGETS.update(_bq.WIDGETS)
+CSS += _bq.CSS
+
 
 def fill(body, lang="en", stored=None):
     """Swap every <!--w:NAME--> marker in a post body for its piece ('' when it has nothing to show)."""

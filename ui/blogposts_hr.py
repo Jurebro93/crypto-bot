@@ -1158,3 +1158,4 @@ Jupitera</a>).</li>
 from ui import blogposts_hr_nov  # noqa: E402,F401
 from ui import blogposts_hr_seo  # noqa: E402,F401
 from ui import blogposts_hr_nov23  # noqa: E402,F401
+from ui import blogposts_hr_quantum  # noqa: E402,F401   # 5.12.2026

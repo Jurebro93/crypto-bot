@@ -20,8 +20,8 @@ class Blog(unittest.TestCase):
         os.environ.pop("RENDER_EXTERNAL_URL", None)
 
     def test_unique_posts(self):
-        self.assertEqual(len(POSTS), 37)
-        self.assertEqual(len({p["slug"] for p in POSTS}), 37)
+        self.assertEqual(len(POSTS), 38)
+        self.assertEqual(len({p["slug"] for p in POSTS}), 38)
         for p in POSTS:
             self.assertRegex(p["slug"], r"^[a-z0-9-]+$")
             self.assertLessEqual(len(p["desc"]), 200, p["slug"])

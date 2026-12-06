@@ -87,6 +87,7 @@ TERMS = {
     "why-big-influencer-calls-are-hard-to-trade": ("kol", "stars-vs-rising-stars", "priority-fee", "front-running",
                                                    "sniper-bot", "hit-rate"),
     "address-poisoning": ("crypto-wallet", "contract-address", "cex", "hardware-wallet"),
+    "quantum-resistant-crypto": ("crypto-wallet", "hardware-wallet", "token", "memecoin", "cex"),
     "zero-trust-support-calls": ("hardware-wallet", "crypto-wallet", "cex", "multisig"),
     "polymarket-rules-checklist": ("token", "liquidity", "crypto-wallet"),
     "polymarket-insider-moves": ("smart-money", "insider-wallet", "wallet-cluster", "memecoin"),
@@ -111,7 +112,8 @@ CATS = [
      "Korak po korak: kupnja meme coina, swap na Jupiteru, plan trgovanja, DCA i koliko košta slippage.",
      ("how-to-buy-solana-meme-coins", "how-to-use-jupiter-swap", "how-to-trade-meme-coins", "what-is-pump-fun",
       "market-cap-liquidity-slippage", "what-is-dca-in-crypto", "perps-settings-after-october-10",
-      "what-to-do-with-an-airdrop", "how-to-spot-a-pump-fun-runner", "do-solana-meme-coins-follow-bitcoin")),
+      "what-to-do-with-an-airdrop", "how-to-spot-a-pump-fun-runner", "do-solana-meme-coins-follow-bitcoin",
+      "quantum-resistant-crypto")),
     ("exchanges-and-cards", "mjenjacnice-i-kartice", "Exchanges and cards", "Mjenjačnice i kartice",
      "Where to buy crypto legally in Croatia and the EU, and which cards let you spend it.",
      "Gdje legalno kupiti kripto u Hrvatskoj i EU i kojim karticama ga možeš trošiti.",
@@ -324,7 +326,7 @@ def _chips(en_slug, lang="en"):
 def _sources(en_slug, lang="en"):
     """'Sources' / 'Izvori' block: outside links that were checked (ui/blogsources.py)."""
     from ui import blogsources as BS
-    return BS.block(BS.POSTS.get(en_slug, ()), lang)
+    return BS.block(BS.POSTS.get(en_slug, ()), lang, en_slug)
 
 
 def _posts():
