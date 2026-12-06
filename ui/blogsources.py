@@ -167,6 +167,85 @@ S = {
                        "The Block", "Kaito token plummets after X revises API policies to ban InfoFi crypto projects",
                        "X revoked API access for apps that reward users for posting, and Kaito announced it would sunset Yaps and its incentivised leaderboards.",
                        "X je ukinuo API pristup aplikacijama koje plaćaju objave, a Kaito je najavio gašenje Yapsa i nagradnih ljestvica."),
+    # 5.12.2026 (quantum-resistant crypto guide): each URL fetched and read on 5.12.2026
+    "arxiv_ecdlp26": ("https://arxiv.org/abs/2603.28846", "Babbush, Gidney, Boneh et al. (Google Quantum AI, arXiv)",
+                      "Securing Elliptic Curve Cryptocurrencies against Quantum Vulnerabilities (March 2026)",
+                      "Shor's algorithm against 256-bit elliptic curves needs fewer than 1,200 logical qubits and 90 million Toffoli gates (or 1,450 and 70 million), runnable in minutes on fewer than half a million physical qubits; it warns of on-spend attacks.",
+                      "Shorov algoritam protiv 256-bitnih eliptičkih krivulja treba manje od 1.200 logičkih qubita i 90 milijuna Toffoli vrata (ili 1.450 i 70 milijuna), izvedivo u minutama na manje od pola milijuna fizičkih qubita; upozorava na napade tijekom slanja."),
+    "google_blog": ("https://research.google/blog/safeguarding-cryptocurrency-by-disclosing-quantum-vulnerabilities-responsibly/",
+                    "Google Research", "Safeguarding cryptocurrency by disclosing quantum vulnerabilities responsibly (March 2026)",
+                    "Google's summary of the 2026 estimate: about a 20-fold cut in physical qubits, advice to avoid exposing or reusing addresses, and its own 2029 migration timeline.",
+                    "Googleov sažetak procjene iz 2026.: oko 20 puta manje fizičkih qubita, savjet da se adrese ne izlažu i ne koriste ponovno te vlastiti rok za migraciju 2029."),
+    "gidney_rsa": ("https://arxiv.org/abs/2505.15917", "Craig Gidney (arXiv)",
+                   "How to factor 2048 bit RSA integers with less than a million noisy qubits (May 2025)",
+                   "A 2048-bit RSA number could be factored in under a week with fewer than a million noisy qubits, down from 20 million in 2019; an estimate, not a demonstration.",
+                   "2048-bitni RSA broj mogao bi se rastaviti za manje od tjedan dana s manje od milijun šumnih qubita, umjesto 20 milijuna iz 2019.; procjena, ne demonstracija."),
+    "nist_pqc": ("https://csrc.nist.gov/projects/post-quantum-cryptography", "NIST CSRC", "Post-Quantum Cryptography project",
+                 "FIPS 203 (ML-KEM), 204 (ML-DSA) and 205 (SLH-DSA) were finalised in August 2024 and should be used now; Falcon (FN-DSA) and HQC are still being standardised; quantum-vulnerable algorithms leave NIST standards by 2035.",
+                 "FIPS 203 (ML-KEM), 204 (ML-DSA) i 205 (SLH-DSA) dovršeni su u kolovozu 2024. i treba ih koristiti odmah; Falcon (FN-DSA) i HQC još se standardiziraju; kvantno ranjivi algoritmi izlaze iz NIST standarda do 2035."),
+    "bip360": ("https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki", "Bitcoin BIPs repository",
+               "BIP 360: Pay-to-Merkle-Root (P2MR)",
+               "A draft soft fork: an output type like Taproot without the key-path spend, against long-exposure attacks; it adds no post-quantum signature and does not stop attacks on keys revealed in the mempool.",
+               "Nacrt soft forka: vrsta izlaza kao Taproot, ali bez key path trošenja, protiv napada na dugo izložene ključeve; ne dodaje post-kvantni potpis i ne štiti ključ otkriven u mempoolu."),
+    "tftc_btc": ("https://www.tftc.io/post-quantum-bitcoin-f2pool-wang-chun-core-developers-bips-january-2027", "TFTC",
+                 "F2Pool backs post-quantum Bitcoin upgrade, devs target January BIPs (4 December 2026)",
+                 "Nine Bitcoin Core contributors committed to publish post-quantum BIPs (signature scheme, Script integration, an output type) by end of January 2027; BIP-360 and BIP-361 remain drafts.",
+                 "Devet Bitcoin Core developera obvezalo se do kraja siječnja 2027. objaviti post-kvantne BIP-ove (shema potpisa, integracija u Script, vrsta izlaza); BIP-360 i BIP-361 i dalje su nacrti."),
+    "eth_pq": ("https://ethereum.org/roadmap/security/quantum-resistance/", "ethereum.org",
+               "Post-quantum cryptography on Ethereum",
+               "An account's public key is visible after its first transaction; the plan is post-quantum signatures through account abstraction (EIP-8141), leanXMSS for validators and core post-quantum infrastructure around 2029.",
+               "Javni ključ računa vidljiv je nakon prve transakcije; plan su post-kvantni potpisi preko apstrakcije računa (EIP-8141), leanXMSS za validatore i jezgra post-kvantne infrastrukture oko 2029."),
+    "sol_pq": ("https://solana.com/news/solana-is-going-post-quantum", "Solana Foundation",
+               "Solana is going post-quantum: lands on mainnet by March 2027 (3 December 2026)",
+               "Target: holders can secure assets with post-quantum recovery keys by 31 March 2027 and hash-based consensus (Quantumglow) by end of 2027; seed-phrase wallets can prove ownership after a curve break; no action needed today.",
+               "Cilj: vlasnici mogu zaštititi imovinu post-kvantnim ključevima za oporavak do 31. ožujka 2027., a konsenzus na hashu (Quantumglow) do kraja 2027.; novčanici sa seed frazom mogu dokazati vlasništvo i nakon proboja krivulje; danas ništa ne treba raditi."),
+    "algorand_pq": ("https://algorand.co/blog/algorand-targets-broad-quantum-resilience-by-2027", "Algorand",
+                    "Algorand targets broad quantum resilience by 2027",
+                    "State proofs use Falcon since 2022; native Falcon-1024 accounts went live in August 2026; the consensus VRF and participation keys are still elliptic-curve.",
+                    "State proofs koriste Falcon od 2022.; izvorni Falcon-1024 računi pokrenuti su u kolovozu 2026.; VRF konsenzusa i ključevi sudjelovanja i dalje su na eliptičkim krivuljama."),
+    "qrl2": ("https://www.theqrl.org/2/", "The QRL", "QRL 2.0 (Project Zond)",
+             "QRL has used hash-based XMSS since its 2018 launch; QRL 2.0 uses ML-DSA-87, is on an audit-ready testnet and has no mainnet date.",
+             "QRL od pokretanja 2018. koristi XMSS na hashu; QRL 2.0 koristi ML-DSA-87, na testnetu je spremnom za reviziju i nema datum za mainnet."),
+    "quantus": ("https://news.bitcoin.com/security/quantus-targets-2-7-trillion-crypto-risk-with-quantum-safe-mainnet/",
+                "Bitcoin.com News", "Quantus targets crypto risk with quantum-safe mainnet (September 2026)",
+                "Quantus launched a proof-of-work mainnet on 9 September 2026 that signs transactions with ML-DSA-65 and ML-DSA-87.",
+                "Quantus je 9. rujna 2026. pokrenuo proof-of-work mainnet koji transakcije potpisuje s ML-DSA-65 i ML-DSA-87."),
+    "sui_pq": ("https://www.sui.io/blog/suis-post-quantum-signature-schemes", "Sui (Mysten Labs)",
+               "Sui's post-quantum signature schemes",
+               "Sui plans ML-DSA-65 accounts and SLH-DSA vaults with the same addresses; native accounts on mainnet in Q1 2027 at the latest; nothing shipped yet.",
+               "Sui planira ML-DSA-65 račune i SLH-DSA trezore uz iste adrese; izvorni računi na mainnetu najkasnije u 1. kv. 2027.; još ništa nije isporučeno."),
+    "ripple_pq": ("https://ripple.com/insights/post-quantum-readiness-on-the-xrp-ledger/", "Ripple",
+                  "Post-quantum readiness on the XRP Ledger",
+                  "A four-phase plan: testing on AlphaNet and Devnet in 2026, full post-quantum transition no later than 2028; key rotation already exists but is not a post-quantum fix on its own.",
+                  "Plan u četiri faze: testiranje na AlphaNetu i Devnetu 2026., potpuni post-kvantni prijelaz najkasnije 2028.; rotacija ključa već postoji, ali sama nije post-kvantno rješenje."),
+    "cardano_cb": ("https://cryptobriefing.com/cardano-post-quantum-migration-plan-roadmap/", "Crypto Briefing",
+                   "Cardano proposes post-quantum migration plan, no date set (4 December 2026)",
+                   "Charles Hoskinson's draft roadmap 'verify old, sign new' with hybrid signatures and likely hard forks; no cutoff date for legacy keys.",
+                   "Nacrt plana Charlesa Hoskinsona 'provjeri staro, potpiši novo' s hibridnim potpisima i vjerojatnim hard forkovima; bez roka za stare ključeve."),
+    "theblock_pq": ("https://www.theblock.co/news/ecosystems/2026-12-03-solana-ethereum-major-blockchains-advance-post-quantum-roadmaps-fresh-cryptography-scares-449707",
+                    "The Block", "Solana, Ethereum and other major blockchains advance post-quantum roadmaps (3 December 2026)",
+                    "After a U.S. ONCD/NSA/CISA statement on 2 December, Solana, Starknet, Avalanche, BNB Chain, Zcash and Polygon published post-quantum plans; Bitcoin fell below $51,000.",
+                    "Nakon izjave američkih ONCD/NSA/CISA 2. prosinca, Solana, Starknet, Avalanche, BNB Chain, Zcash i Polygon objavili su post-kvantne planove; Bitcoin je pao ispod 51.000 $."),
+    "theblock_anthropic": ("https://www.theblock.co/news/ecosystems/2026-12-01-a-complete-nothingburger-anthropic-releases-lattice-cryptography-research-says-findings-pose-no-practical-threat-today-448218",
+                           "The Block", "Anthropic releases lattice cryptography research, says findings pose no practical threat today (1 December 2026)",
+                           "A theoretical quantum algorithm for structured-lattice problems behind ML-KEM and ML-DSA, slower than existing methods at real key sizes; reviewers found no practical impact.",
+                           "Teorijski kvantni algoritam za probleme strukturiranih rešetki iza ML-KEM i ML-DSA, sporiji od postojećih metoda na stvarnim veličinama ključeva; recenzenti nisu našli praktičan učinak."),
+    "iota_chrys": ("https://einfachiota.github.io/chrysalis-magazines/magazines/en/what_is/2.html", "IOTA community (Chrysalis magazine)",
+                   "EdDSA support in Chrysalis",
+                   "Chrysalis made Ed25519 IOTA's signature scheme, completely replacing the hash-based W-OTS, and says Ed25519 is less quantum robust.",
+                   "Chrysalis je Ed25519 učinio IOTA-inom shemom potpisa i potpuno zamijenio W-OTS na hashu, uz napomenu da je Ed25519 manje kvantno otporan."),
+    "helios": ("https://www.quantinuum.com/press-releases/quantinuum-announces-commercial-launch-of-new-helios-quantum-computer-that-offers-unprecedented-accuracy-to-enable-generative-quantum-ai-genqai",
+               "Quantinuum", "Commercial launch of the Helios quantum computer (5 November 2025)",
+               "Helios has 98 physical qubits and showed 48 error-corrected logical qubits (94 error-detected) in experiments.",
+               "Helios ima 98 fizičkih qubita i u eksperimentima je pokazao 48 logičkih qubita s ispravkom grešaka (94 s detekcijom grešaka)."),
+    "ibm_starling": ("https://www.ibm.com/quantum/blog/large-scale-ftqc", "IBM Quantum",
+                     "IBM's roadmap to large-scale fault-tolerant quantum computing",
+                     "IBM plans Starling by 2029: 200 logical qubits running circuits of 100 million gates.",
+                     "IBM planira Starling do 2029.: 200 logičkih qubita i krugovi od 100 milijuna vrata."),
+    "coindesk_ab": ("https://www.coindesk.com/tech/2026/10/29/new-quantum-model-slashes-hardware-needed-to-break-bitcoin-keys-by-17-times",
+                    "CoinDesk", "New quantum model slashes hardware needed to break bitcoin keys (29 October 2026)",
+                    "Alice & Bob estimate about 30,000 physical qubits and roughly an hour for a key with a different hardware design; theoretical.",
+                    "Alice & Bob procjenjuju oko 30.000 fizičkih qubita i otprilike sat vremena po ključu uz drugačiji dizajn hardvera; teorijski."),
 }
 
 # Blog post (EN slug) -> source keys, in the order they are shown.
@@ -209,6 +288,8 @@ POSTS = {
     "does-copying-smart-wallets-pay": ("arxiv_earlybuyers", "jup_risks", "nist_ci", "helius_pf"),
     "do-solana-meme-coins-follow-bitcoin": ("nber_crypto", "bis_69", "pump_fees", "meteora_docs", "orca_docs"),
     "how-memesonar-measures": ("nist_ci", "jup_risks", "helius_etx", "dexs_api", "helius_pf"),
+    # 5.12.2026 (more sources in the post's table and timeline, ui/blogquantum.py)
+    "quantum-resistant-crypto": ("arxiv_ecdlp26", "nist_pqc", "bip360", "eth_pq", "sol_pq"),
 }
 
 # Public glossary term (EN slug) -> source keys. Terms that make no outside factual claim have none.
@@ -243,11 +324,17 @@ def a(key, text):
     return f'<a href="{esc(S[key][0])}" {REL}>{text}</a>'
 
 
-def block(keys, lang="en"):
+# Posts whose sources were checked on another day than VERIFIED: EN slug -> (EN date, HR date).
+CHECKED = {"quantum-resistant-crypto": ("5 December 2026", "5. prosinca 2026.")}
+
+
+def block(keys, lang="en", slug=None):
     """The 'Sources' list under a post or glossary term; '' when there are none."""
     if not keys:
         return ""
     h, note = L[lang]
+    if slug in CHECKED:
+        note = note.replace("23 November 2026" if lang == "en" else "23. studenoga 2026", CHECKED[slug][lang != "en"].rstrip("."))
     i = 3 if lang == "en" else 4
     lis = "".join(f'<li><a href="{esc(S[k][0])}" {REL}>{esc(S[k][2])}</a> <span class=mut>({esc(S[k][1])})</span>: '
                   f"{esc(S[k][i])}</li>" for k in keys)

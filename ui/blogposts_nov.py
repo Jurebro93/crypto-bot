@@ -136,7 +136,7 @@ security" with their seed phrase.</li>
 still there right away, starting with the largest balance. Do not reuse the old seed for anything.</p>
 <p>Related: <a href=/blog/address-poisoning>address poisoning</a> and
 <a href=/blog/how-to-buy-solana-meme-coins>how to buy meme coins safely</a>.</p>
-""", related=("address-poisoning", "how-to-buy-solana-meme-coins", "best-crypto-exchanges-croatia"), date=D)
+""", related=("address-poisoning", "how-to-buy-solana-meme-coins", "quantum-resistant-crypto"), date=D)
 
 
 # 3 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -45,7 +45,7 @@ FACTORS = ("m_fund", "m_fund_sol", "m_oi", "m_ls", "m_liq", "m_meme", "m_cbp", "
 FACTOR_HR = {"m_fund": "funding BTC", "m_fund_sol": "funding SOL", "m_oi": "open interest BTC (dnevna promjena)",
              "m_ls": "long/short BTC", "m_liq": "likvidacije 24 h", "m_meme": "funding meme perpova",
              "m_cbp": "Coinbase premija", "m_dvol": "DVOL (BTC volatilnost)", "m_pc": "put/call BTC opcija",
-             "m_stable": "stablecoini 7 d", "m_stable_sol": "stablecoini na Solani 7 d", "m_usd": "dolar (DTWEXBGS) 5 d",
+             "m_stable": "stablecoini 7 d", "m_stable_sol": "stablecoini na Solani 7 d", "m_usd": "dolar (DTWEXBGS ili EUR/USD) 5 d",
              "m_10y": "US 10y prinos 5 d", "m_spx": "S&P 500 5 d", "m_dom": "BTC dominacija 7 d"}
 TABLES = ("veliki_sjena", "veliki_sjena_pov", "veliki_trades")
 CACHE_MAX = 256

@@ -24,6 +24,8 @@ DEFAULT = COLORS["guides"]
 
 # One big number per post (EN slug): (EN number, EN caption, HR number, HR caption). Same figures as in the posts.
 COVER = {
+    "quantum-resistant-crypto": ("~1,200", "logical qubits to break a crypto key; labs show 48",
+                                 "~1.200", "logičkih qubita za probijanje ključa; danas ih je 48"),
     "wallets-that-buy-before-a-solana-token-jumps": ("8,273", "of 47,752 early buyers sold into the pump",
                                                      "8.273", "od 47.752 ranih kupaca prodalo je u pumpu"),
     "does-copying-smart-wallets-pay": ("-7.6%", "average fast copy after 1% slippage",
