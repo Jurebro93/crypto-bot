@@ -147,7 +147,7 @@ class Order(Base):
         self.assertEqual(est["novih"], 7)
         self.assertGreater(est["twapi"]["ukupno"], 0)
         # the daily caps: 2,00 $ / 0,60 $ since the owner's second order (16.11., tests/test_makro30k_offline.py)
-        self.assertEqual(est["stropovi"], {"twapi": 40.0, "openai": 15.0, "dan_twapi": 2.0, "dan_openai": 0.6})
+        self.assertEqual(est["stropovi"], {"twapi": 40.0, "openai": 15.0, "dan_twapi": 2.0, "dan_openai": 1.0})
         self.assertTrue(discover.record_order(self.con, c, NOW + 60, logs.append))
         self.assertEqual(len(logs), 2)                                                # once
         self.assertFalse(discover.record_order(self.con, cfg(expand_by_order=False), NOW, logs.append))
@@ -664,7 +664,7 @@ class Wiring2(Base):
         # 16.11. (the owner's second order): the daily caps 2,00 $ / 0,60 $, the ceiling 800; the first wave's own
         # numbers stay as they were ordered (wave1_n, its caps)
         self.assertEqual((c["expand_twapi_usd"], c["expand_openai_usd"], c["day_twapi_usd"], c["day_openai_usd"]),
-                         (40.0, 15.0, 2.0, 0.6))
+                         (40.0, 15.0, 2.0, 1.0))
         self.assertEqual((c["wave1_n"], c["expand_min"], c["months"], c["last_pages"], c["depth_posts"]),
                          (500, 300, 18, 10, 500))
         self.assertLessEqual(c["narr_openai_usd"], c["day_openai_usd"])

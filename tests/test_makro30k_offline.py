@@ -75,7 +75,7 @@ class Config30k(Base):
         c = store.config({})
         self.assertEqual((c["min_followers"], c["expand_n"]), (30_000, 800))
         self.assertEqual((c["expand2_twapi_usd"], c["expand2_openai_usd"], c["day_twapi_usd"], c["day_openai_usd"]),
-                         (25.0, 8.0, 2.0, 0.6))
+                         (25.0, 8.0, 2.0, 1.0))
         self.assertEqual((c["expand_twapi_usd"], c["expand_openai_usd"]), (40.0, 15.0))      # the first wave's stay
         w2 = fetch.wave2_cfg(c)
         self.assertEqual((w2["last_pages"] * w2["page_posts"], w2["depth_posts"], w2["months"]), (200, 300, 12))
@@ -99,7 +99,7 @@ class Config30k(Base):
         self.assertAlmostEqual(store.left(self.con, "openai", "prosirenje", NOW, c), 4.0, 6)
         self.assertEqual(store.left(self.con, "openai", "prosirenje2", NOW, c), 8.0)
         self.assertEqual(store.left(self.con, "twapi", "dan", NOW, c), 2.0)      # neither touches the day's caps
-        self.assertEqual(store.left(self.con, "openai", "dan", NOW, c), 0.6)
+        self.assertEqual(store.left(self.con, "openai", "dan", NOW, c), 1.0)
         store.kv(self.con, "prosirenje2", {"twapi_usd": 4.0, "openai_usd": 1.0})   # the recorded caps win
         self.assertAlmostEqual(store.left(self.con, "twapi", "prosirenje2", NOW, c), 1.0, 6)
         sp = discover.phase_spend(self.con)
@@ -140,7 +140,7 @@ class Order2(Base):
         self.assertEqual((rec["prag_pratitelja"], rec["prag_prije"], rec["cilj"], rec["cilj_prije"]),
                          (30_000, 100_000, 800, 500))
         self.assertEqual((rec["strop_twapi_usd"], rec["strop_openai_usd"], rec["dan_twapi_usd"], rec["dan_openai_usd"]),
-                         (25.0, 8.0, 2.0, 0.6))
+                         (25.0, 8.0, 2.0, 1.0))
         self.assertEqual(rec["dubina"], {"zadnjih": 200, "trzisnih": 300, "mjeseci": 12})
         caps = store.kv_json(self.con, "prosirenje2")
         self.assertEqual((caps["twapi_usd"], caps["openai_usd"], caps["nalog"]), (25.0, 8.0, rec["id"]))
@@ -156,7 +156,7 @@ class Order2(Base):
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM spend").fetchone()[0], 0)   # nothing spent yet
         est = store.kv_json(self.con, "procjena2")
         self.assertEqual((est["racuna_sada"], est["cilj"], est["novih"]), (3, 800, 797))
-        self.assertEqual(est["stropovi"], {"twapi": 25.0, "openai": 8.0, "dan_twapi": 2.0, "dan_openai": 0.6})
+        self.assertEqual(est["stropovi"], {"twapi": 25.0, "openai": 8.0, "dan_twapi": 2.0, "dan_openai": 1.0})
         # once: a later round neither logs nor rewrites it; the first wave's record and caps are untouched
         self.assertTrue(discover.record_order2(self.con, c, NOW + 600, logs.append))
         self.assertEqual(len(logs), 2)
@@ -195,7 +195,7 @@ class Order2(Base):
         self.assertIn("uz strop 25,00 $", line)
         self.assertIn("uz strop 8,00 $", line)
         self.assertIn("/ 2,00 $ twitterapi", line)
-        self.assertIn("/ 0,60 $ OpenAI", line)
+        self.assertIn("/ 1,00 $ OpenAI", line)
         self.assertIn("Pretpostavka", line)
         # even every account at the full depth (the most it can be) stays under the twitterapi cap
         full = 300 * (180 + 300 - 100) * 0.00015 + e["twapi"]["proba"] + e["twapi"]["otkrivanje"]
