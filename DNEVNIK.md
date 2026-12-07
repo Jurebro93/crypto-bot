@@ -65,6 +65,12 @@ Piše ga alat svaki dan u 18:00 CET i šalje Juri; stariji dani ostaju ovdje da 
 ### Bot u 5 brojki
 - Bez novih mjerenja (noć je otišla na popravke, ništa od ovoga još nije na serveru); vrijede brojke iz zapisa "9.11.2026. (večer)" dolje.
 
+## 7.12.2026. (jutarnji izvještaj)
+
+### Odlučeno i napravljeno (na grani, čeka Jurin „da” za deploy)
+- Jure: „jutarnji izvještaj ne prikazuje relevantne podatke; želim vidjeti što se na stranici dodalo, koji su novi podaci osvježeni, što je s BNB tokenima, uredan HTML”. Novi izvještaj (report/dnevni.py): Ukratko · Što je novo u aplikaciji (PR-ovi od zadnjeg izvještaja iz gita + novosti) · Osvježeni podaci (17 izvora: zadnji upis, 24 h, 7 d; crveno kad 2+ dana bez upisa) · BNB Chain · Novčanici prije pumpe (Solana) · Trgovanje (demo) · Trošak po izvoru (+ tjedni) · Server. Bez AI poziva (ušteda); REPORT_STYLE=stari vraća staro.
+- Dostava: aplikacija nema SMTP (REPORT_EMAIL_TO nije postavljen), pa izvještaj ide kroz REPORT-B64 u log; zakazani zadatak „Jutarnji izvještaj crypto-bota” (07:43) prepravljen da ga odande pročita i pošalje mailom; stari relej (sesija od 2.11., zadnji put radio 27.11.) ugašen.
+
 ## 24.11.2026. (BNB u sučelju, kartica novčanika)
 
 ### Odlučeno i napravljeno (na grani, čeka Jurin „da” za deploy)

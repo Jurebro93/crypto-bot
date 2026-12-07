@@ -21,7 +21,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from report import ai, collect, dump, mail, render, tjedni  # noqa: E402
+from report import ai, collect, dnevni, dump, mail, render, tjedni  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "output")
@@ -76,13 +76,21 @@ def build(use_ai=True, now=None, weekly=None):
         weekly = tjedni.due(now, load_state(), local_now(now).weekday())[0]
     if weekly:
         data["tjedni_trosak"] = tjedni.collect(now)
-    interp, source = ai.interpret(data) if use_ai else (ai.fallback(data), "pravila")
+    # 7.12. (Jure: "što se na stranici dodalo, koji su novi podaci osvježeni, što je sa BNB tokenima"): the new layout
+    # (report/dnevni.py), rules only, no AI call; REPORT_STYLE=stari brings the midcap layout with the Claude text back
+    if os.environ.get("REPORT_STYLE", "dnevni") == "dnevni":
+        data["dnevni"] = dnevni.collect(now, load_state())
+        interp, source = {"naslov": dnevni.title(data["dnevni"])}, "pravila (dnevni)"
+        body = dnevni.render(data, interp, source)
+    else:
+        interp, source = ai.interpret(data) if use_ai else (ai.fallback(data), "pravila")
+        body = render.render(data, interp, source)
     # 25.11. (vlasnik: the attachment opened from the Gmail app on Android shows „nov?anika", „stop ?20 %"): what
     # leaves the builder is plain ASCII, every other letter a numeric reference (č -> &#269;, − -> &#8722;), so
     # whatever a carrier does with the charset reads the same: the saved file (and so /izvjestaj/raw and any attachment
     # made from it), the REPORT-B64 dump, the e-mail. One place, so no way out can forget it; <meta charset="utf-8">
     # stays. The plain-text part of the e-mail (mail.plain) stays UTF-8 (it unescapes the references).
-    html = mail.ascii_html(render.render(data, interp, source))
+    html = mail.ascii_html(body)
     day = local_now(now).strftime("%Y-%m-%d")
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, f"report-{day}.html")
@@ -95,7 +103,7 @@ def build(use_ai=True, now=None, weekly=None):
 def subject(day, interp):
     d = "{2}.{1}.".format(*day.split("-"))
     head = (interp.get("naslov") or "").strip()
-    return f"Crypto bot {d}: {head}"[:150] if head else f"Crypto bot: jutarnji izvještaj {d}"
+    return f"MemeSonar {d}: {head}"[:150] if head else f"MemeSonar: jutarnji izvještaj {d}"
 
 
 def send_today(use_ai=True, now=None):

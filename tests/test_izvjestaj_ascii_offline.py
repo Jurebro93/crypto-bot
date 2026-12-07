@@ -39,7 +39,7 @@ class Ascii(unittest.TestCase):
     def build(self):
         data = {"ts": NOW, "fokus": True, "midcap": {}}
         with mock.patch.object(run_report.collect, "collect", return_value=data), \
-                mock.patch.object(run_report.ai, "fallback", return_value={"naslov": TITLE}):
+                mock.patch.object(run_report.dnevni, "title", return_value=TITLE):   # 7.12.: the new layout's title
             return run_report.build(use_ai=False, now=NOW, weekly=False)
 
     def check(self, text):
@@ -90,7 +90,7 @@ class Ascii(unittest.TestCase):
             return "smtp"
         with mock.patch.object(run_report.mail, "send", side_effect=fake), \
                 mock.patch.object(run_report.collect, "collect", return_value={"ts": NOW, "fokus": True, "midcap": {}}), \
-                mock.patch.object(run_report.ai, "fallback", return_value={"naslov": TITLE}), \
+                mock.patch.object(run_report.dnevni, "title", return_value=TITLE), \
                 mock.patch.object(run_report.tjedni, "due", return_value=(False, "")), \
                 mock.patch.object(run_report.tjedni, "commit", return_value="x"):
             run_report.send_today(use_ai=False, now=NOW)
