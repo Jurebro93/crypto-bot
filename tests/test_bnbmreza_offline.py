@@ -34,10 +34,10 @@ def build_db(path):
                 ("0x" + "ee" * 20,))
     rows = []
     for i in range(30):   # hourly candles: 0.010 -> 0.0129 (+~29 % in the last 24 h)
-        rows.append(("bsc", TOK, "1h", NOW - (29 - i) * 3600, 0, 0, 0, 0.010 + i * 0.0001, 1))
+        rows.append(("bsc", TOK, "1h", NOW - (29 - i) * 3600, 0, 0, 0, 0.010 + i * 0.0001, 500))
     for i in range(10):
-        rows.append(("bsc", TOK, "1d", NOW - (9 - i) * 86400, 0, 0, 0, 0.008 + i * 0.0005, 1))
-    rows += [("bsc", TOK2, "1d", NOW - 86400, 0, 0, 0, 0.5, 1), ("bsc", TOK2, "1d", NOW, 0, 0, 0, 0.4, 1)]
+        rows.append(("bsc", TOK, "1d", NOW - (9 - i) * 86400, 0, 0, 0, 0.008 + i * 0.0005, 5000))
+    rows += [("bsc", TOK2, "1d", NOW - 86400, 0, 0, 0, 0.5, 900), ("bsc", TOK2, "1d", NOW, 0, 0, 0, 0.4, 900)]
     con.executemany("INSERT INTO bnb_candles VALUES (?,?,?,?,?,?,?,?,?)", rows)
     con.execute("INSERT INTO bnb_events (chain, eid, kind, token, symbol, t0, peak_ts, peak_x, tier, peak_mc, mcap0, n_part, src, fetched)"
                 " VALUES ('bsc', 'e1', 'pumpa', ?, 'CAKEDOG', ?, ?, 3.4, 'pumpa15', 21e6, 4e6, 57, 'gt', 1)", (TOK, NOW - 7200, NOW - 3600))

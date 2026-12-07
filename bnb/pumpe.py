@@ -136,6 +136,7 @@ def fetch_candles(con, c, tok, pool, now, budget=None):
     """Daily (1 call) and, behind the gate, hourly (2 calls) candles of one token. -> calls used."""
     n = 1
     day = izvor.ohlcv(pool, tok, "day", limit=min(1000, int(c["days_1d"]) + 5))
+    day = [x for x in day if store.real_candle("1d", x[5])]   # 7.12.: dust candles are not prices (store.VOL_FLOOR)
     if not day:   # a failed / empty answer is never marked done: retried, at most 3 times (then skipped as done)
         k = f"cfail:{tok}"
         tries = int(float(store.kv(con, k) or 0)) + 1
@@ -150,7 +151,8 @@ def fetch_candles(con, c, tok, pool, now, budget=None):
         if hr and hr[0][0] > now - int(c["days_1h"]) * 86400:
             hr = izvor.ohlcv(pool, tok, "hour", limit=1000, before=hr[0][0]) + hr
             n += 1
-        save_candles(con, tok, "1h", [x for x in hr if x[0] >= now - int(c["days_1h"]) * 86400])
+        save_candles(con, tok, "1h", [x for x in hr if x[0] >= now - int(c["days_1h"]) * 86400
+                                      and store.real_candle("1h", x[5])])
     con.execute("UPDATE bnb_tokens SET candles_ts = ? WHERE chain = ? AND token = ?", (int(now), store.CHAIN, tok))
     con.commit()
     return n
@@ -158,8 +160,9 @@ def fetch_candles(con, c, tok, pool, now, budget=None):
 
 def closes(con, tok, res, since):
     return [(int(ts), float(cl)) for ts, cl in store.q(con, "SELECT ts, c FROM bnb_candles WHERE chain = ? AND token = ? "
-                                                            "AND res = ? AND ts >= ? ORDER BY ts",
-                                                       (store.CHAIN, tok, res, int(since))) if cl]
+                                                            "AND res = ? AND ts >= ? AND v >= ? ORDER BY ts",
+                                                       (store.CHAIN, tok, res, int(since),
+                                                        store.VOL_FLOOR.get(res, 0.0))) if cl]
 
 
 def _ev(kind_prefix, tok, sym, pool, t0, base, pk_ts, pk, kind, src, mcap, last, c, win_end):
@@ -196,7 +199,7 @@ def token_events(con, c, tok, sym, pool, mcap, now):
             e = _ev("d", tok, sym, pool, t0, base, pk_end, pk, kind, f"c1d {kind}", mcap, last, c, win_end)
             out.append(e)
     mc_min = float(c["min_mcap"])
-    return [e for e in out if e["mcap0"] is None or e["mcap0"] >= mc_min]
+    return [e for e in out if (e["mcap0"] is None or e["mcap0"] >= mc_min) and e["peak_x"] < store.MAX_PEAK_X]
 
 
 def save_events(con, events, now):
