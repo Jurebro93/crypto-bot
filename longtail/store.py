@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS liq (pool TEXT PRIMARY KEY, n_add INTEGER, n_remove I
 CREATE TABLE IF NOT EXISTS holders (pool TEXT PRIMARY KEY, at_grad INTEGER, at_1h INTEGER, at_24h INTEGER, max_7d INTEGER);
 CREATE TABLE IF NOT EXISTS trending (ts INTEGER, kind TEXT, rank INTEGER, pool TEXT, token TEXT, name TEXT, fdv REAL,
   PRIMARY KEY (ts, kind, rank));
+CREATE INDEX IF NOT EXISTS pools_created ON pools(created_ts);
+CREATE INDEX IF NOT EXISTS pools_token ON pools(token);
 """
 
 

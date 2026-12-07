@@ -100,6 +100,9 @@ def build_db(path, counts=None, now=NOW, seed=7, recent=40, sniper_share=0.5, ca
         for job, n in (("live", rng.randint(5200, 7400)), ("hist", rng.randint(18000, 25000)),
                        ("wallet", rng.randint(3000, 8000)), ("meta", 24)):
             con.execute("INSERT INTO calls VALUES (?,?,?)", (day, job, n))
+        if k >= calls_days - 3:   # 7.12.: deep history and the daily target in the last days
+            con.execute("INSERT INTO calls VALUES (?,?,?)", (day, "deep_hist", 9000 + k))
+            store.kv_set(con, f"pace:target:{day}", 22338 + k)
     month = __import__("time").strftime("%Y-%m", __import__("time").gmtime(now))
     used = con.execute("SELECT COALESCE(SUM(n), 0) FROM calls WHERE day LIKE ?", (month + "%",)).fetchone()[0] + 1234
     store.kv_set(con, "key_usage", {"plan": "Analyst", "monthly_call_credit": 500000,
@@ -206,6 +209,95 @@ class WithData(unittest.TestCase):
         self.assertEqual(k["monthly_call_credit"], 500000)
 
 
+class NewSections(unittest.TestCase):
+    """7.12.: totals, survival by graduation month, the first 30 minutes, the daily target and the token card."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.path = os.path.join(cls.tmp.name, "survival.db")
+        build_db(cls.path, counts={"pump.fun": 400, "letsbonk": 60, "bags": 30}, sniper_share=0.9)
+        con = store.connect(cls.path)
+        cls.tok = con.execute("SELECT p.token FROM pools p JOIN snipers s ON s.pool = p.pool WHERE p.launchpad = "
+                              "'pump.fun' AND p.fdv0 < 50000 ORDER BY p.created_ts LIMIT 1").fetchone()[0]
+        con.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {"LONGTAIL_DB": self.path})
+        self.env.start()
+        L.drop_cache()
+        from ui import tokenstranica
+        tokenstranica._GRAD.clear()
+
+    def tearDown(self):
+        self.env.stop()
+        L.drop_cache()
+
+    def test_compute_new_parts(self):
+        d = L.compute(L._ro(self.path), now=NOW)
+        tot = d["totals"]
+        self.assertEqual(tot["n"], d["n"])
+        self.assertEqual(tot["launchpads"], 3)
+        self.assertGreaterEqual(tot["months"], 1)
+        self.assertGreater(tot["calls"], 0)
+        self.assertEqual(sum(g["n"] for by in d["months"].values() for g in by.values()), d["n"])
+        n30 = sum(g["n"] for k, g in d["first30"].items() if k.startswith("top5_"))
+        self.assertEqual(n30, d["n_snipers"])
+        self.assertEqual(len(d["top5_q"]), 101)
+        self.assertEqual(L.percentile(d["top5_q"], 2.0), 1.0)
+        self.assertEqual(L.percentile(d["top5_q"], -1), 0.0)
+        g = d["similar"]["pump.fun|<$50k"]
+        self.assertGreater(g["n"], 0)
+
+    def test_page_sections(self):
+        for lang, words in (("en", ("graduations tracked", "Survival by graduation month", "First 30 minutes",
+                                    "CoinGecko API calls used")),
+                            ("hr", ("praćenih bondanja", "Preživljavanje po mjesecu bondanja", "Prvih 30 minuta"))):
+            html = L.survival_page(lang, now=NOW)
+            txt = _text(html)
+            for w in words:
+                self.assertIn(w, txt, (lang, w))
+            self.assertIn("n=", html)                         # sample sizes shown
+            self.assertIsNone(INTERNAL.search(txt), INTERNAL.search(txt))
+            self.assertIn('<meta name=robots content="noindex,follow">', html.split("</head>", 1)[0])
+
+    def test_api_card_target_and_jobs(self):
+        html = L.api_page("en")
+        txt = _text(html)
+        self.assertIn("Deep history", txt)
+        self.assertIn("Wallet research", txt)
+        self.assertIn("target", txt)
+        self.assertIn("22,349", txt)                           # the last day's target in the table
+        self.assertIn("stroke-dasharray", html)                # the target line on the chart
+        self.assertIn("How the credit is paced", txt)
+        self.assertIsNone(INTERNAL.search(txt), INTERNAL.search(txt))
+
+    def test_token_card(self):
+        from ui import tokenstranica as TS
+        for lang, head in (("en", "Graduation"), ("hr", "Bondanje")):
+            html = TS.graduation_html(self.tok, lang)
+            self.assertIn(head, html)
+            self.assertIn(L.PUB[lang], html)
+            self.assertIn("pump.fun", html)
+            txt = _text(html)
+            self.assertTrue("first 30 minutes" in txt or "prvih 30 minuta" in txt, txt)
+            self.assertTrue("similar start" in txt or "sličnim početkom" in txt, txt)
+            self.assertNotIn(self.tok, html)                   # no address in the card
+            self.assertIsNone(re.search(r"\b(?:weight|threshold|formula|percentile)\b", txt, re.I))
+        self.assertEqual(TS.graduation_html("NotATrackedMint1111111111111111111111111", "en"), "")
+
+    def test_token_card_without_db(self):
+        from ui import tokenstranica as TS
+        TS._GRAD.clear()
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": os.path.join(self.tmp.name, "nema.db")}):
+            L.drop_cache()
+            self.assertEqual(TS.graduation_html(self.tok, "en"), "")
+        TS._GRAD.clear()
+
+
 class Empty(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -229,7 +321,10 @@ class Empty(unittest.TestCase):
         p = os.path.join(self.tmp.name, "survival.db")
         store.connect(p).close()
         with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
-            self.assertIn("Data is being collected", L.survival_page("en"))
+            html = L.survival_page("en")
+            self.assertIn("Data is being collected", html)
+            self.assertNotIn("graduations tracked", html)
+            self.assertNotIn("Survival by graduation month", html)
             self.assertIn("No API calls recorded yet", L.api_page("en"))
 
     def test_only_young_pools_and_no_snipers(self):

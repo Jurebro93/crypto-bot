@@ -169,7 +169,7 @@ def _longtail_ok():
         return False, ""
     try:
         from longtail import store as lstore
-        stop_at = int(os.environ.get("LONGTAIL_STOP_AT", "450000"))   # the same default as longtail/jobs.STOP_AT
+        stop_at = int(os.environ.get("LONGTAIL_STOP_AT", "499000"))   # the same default as longtail/jobs.STOP_AT
         p = lstore.path()
         if not os.path.exists(p):
             return True, key

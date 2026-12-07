@@ -531,6 +531,100 @@ def feedback_public(mint, lang):
             + f"<p><a href=\"{login}\">{t['fb_login']}</a> · {t['fb_acc']} <a href={t['home']}#pristup>{t['cta']}</a></p>")
 
 
+# ---------- graduation card (Graduation Survival Tracker, 7.12.) -------------------------------------------------------
+
+GRAD_TTL_S = 600
+_GRAD = {}
+GRAD_T = {
+    "en": dict(h="Graduation", res="Graduated from {lp}'s bonding curve on {d}, at {fdv} fully diluted value.",
+               top5_hi="The top 5 first buyers took {s} of the buying in the first 30 minutes: more concentrated than "
+                       "{p} of the graduations we measured.",
+               top5_lo="The top 5 first buyers took {s} of the buying in the first 30 minutes: less concentrated than "
+                       "{p} of the graduations we measured.",
+               sim="Tokens with a similar start ({lp}, {b} at graduation): half were dead after {h}; {s24} were still "
+                   "alive after a day ({n} tokens).",
+               sim_alive="Tokens with a similar start ({lp}, {b} at graduation): more than half were still alive after "
+                         "7 days ({n} tokens).",
+               link="How graduated tokens survive →", note="Measured data, not financial advice."),
+    "hr": dict(h="Bondanje", res="Izašao s bonding krivulje launchpada {lp} {d}, pri FDV-u od {fdv}.",
+               top5_hi="Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: koncentriranije nego {p} izmjerenih "
+                       "bondanja.",
+               top5_lo="Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: manje koncentrirano nego {p} "
+                       "izmjerenih bondanja.",
+               sim="Tokeni sa sličnim početkom ({lp}, {b} pri bondanju): pola ih je bilo mrtvo nakon {h}; {s24} ih je "
+                   "bilo živo nakon jednog dana ({n} tokena).",
+               sim_alive="Tokeni sa sličnim početkom ({lp}, {b} pri bondanju): više od pola ih je još bilo živo nakon "
+                         "7 dana ({n} tokena).",
+               link="Kako preživljavaju bondani tokeni →", note="Izmjereni podaci, ne financijski savjet."),
+}
+
+
+def _grad_row(mint):
+    """The token's first graduation in the Graduation Survival Tracker's database (read-only, cached), or None."""
+    now = time.time()
+    hit = _GRAD.get(mint)
+    if hit and now - hit[0] < GRAD_TTL_S:
+        return hit[1]
+    row = None
+    try:
+        from ui import longtailpub as LT
+        con = LT._ro()
+        if con is not None:
+            try:
+                r = con.execute("SELECT p.created_ts, p.launchpad, p.dex, p.token, p.fdv0, s.top5_buy_share "
+                                "FROM pools p LEFT JOIN snipers s ON s.pool = p.pool AND s.n_trades > 0 "
+                                "WHERE p.token = ? AND p.fdv0 >= 20000 ORDER BY p.created_ts LIMIT 1", (mint,)).fetchone()
+                if r:
+                    row = dict(r)
+                    row["launchpad"] = LT._launchpad(r)
+            finally:
+                con.close()
+    except Exception:  # noqa: BLE001 - no tracker database or an older one: no card
+        row = None
+    if len(_GRAD) > 5000:
+        _GRAD.clear()
+    _GRAD[mint] = (now, row)
+    return row
+
+
+def graduation_html(mint, lang):
+    """The "Graduation" card for a token the survival tracker followed ("" otherwise): the result and two or three
+    reasons in plain words (owner's rule: no weights, thresholds or formulas)."""
+    lang = "en" if lang == "en" else "hr"
+    r = _grad_row(mint)
+    if not r or not r.get("launchpad") or not r.get("created_ts"):
+        return ""
+    from ui import longtailpub as LT
+    t, P = GRAD_T[lang], _P()
+    try:
+        data, _state = LT.summary()
+    except Exception:  # noqa: BLE001
+        data = None
+    data = data or {}
+    reasons = []
+    top5 = r.get("top5_buy_share")
+    pct = LT.percentile(data.get("top5_q"), top5)
+    if top5 is not None and pct is not None:
+        hi = pct >= 0.5
+        reasons.append(t["top5_hi" if hi else "top5_lo"].format(s=LT._pct(top5, lang), p=LT._pct(pct if hi else 1 - pct,
+                                                                                               lang)))
+    b = LT._bucket_fdv(r.get("fdv0"))
+    g = (data.get("similar") or {}).get(f"{r['launchpad']}|{b}") if b else None
+    if g and g.get("n", 0) >= LT.MIN_GROUP:
+        lab = b.replace(">=", "≥ ").replace("<", "< ") + " FDV"
+        if g.get("half_dead_h"):
+            reasons.append(t["sim"].format(lp=r["launchpad"], b=lab, h=LT._hours(g["half_dead_h"], lang),
+                                           s24=LT._pct(g["s24"], lang), n=LT._num(g["n"], lang)))
+        else:
+            reasons.append(t["sim_alive"].format(lp=r["launchpad"], b=lab, n=LT._num(g["n"], lang)))
+    res = t["res"].format(lp=esc(r["launchpad"]), d=LT._date(r["created_ts"], lang), fdv=P._usd(r.get("fdv0"), lang))
+    lis = "".join(f"<li>{esc(x)}</li>" for x in reasons[:3])
+    return (f"<h2 class=s id=bondanje>{t['h']}</h2><div class=tpo><p><b>{res}</b></p>"
+            + (f"<ul>{lis}</ul>" if lis else "")
+            + f"<p><a href={LT.PUB[lang]}>{t['link']}</a> <span class=mut style='font-size:13px'>{t['note']}</span>"
+              f"</p></div>")
+
+
 # ---------- the whole public page (midcaps without a top 100 page) ------------------------------------------------------
 
 def _similar(p, lang):
@@ -663,6 +757,7 @@ def page(slug, lang):
             f"<p class=lead>{lead}</p>{B.updated(upd, lang)}</section>{note}"
             + (f"<p class=rq-sum>{summary}</p>" if summary else "")
             + f"<div class=cards>{cards}</div>{ichart}{charts_html(d, lang, ('px', 'mc') if ichart else ())}{rug}"
+            f"{graduation_html(mint, lang)}"
             f"{stats_html(d, lang)}{interpret_html(d, lang)}{opinion_html(op, d, lang)}{calls_html(d, lang)}{scat}"
             f"{inf_chips}{holders_html(d, lang)}{insiders_html(d, lang)}{lock_html(d, lang)}{feedback_public(mint, lang)}"
             f"{_addr(mint, lang)}{faq_html}"
@@ -700,8 +795,8 @@ def coin_extra(r, lang, p=None):
     d, t = p["data"], L[lang]
     note = ("" if p.get("active") else f"<div class=tpnote>{t['frozen'].get(p.get('out_why') or 'out', t['frozen']['out'])}"
             f"</div>".format(d=_day(p.get("out_ts"))))
-    return (f"<style>{CSS}</style>{note}{stats_html(d, lang)}{interpret_html(d, lang)}{opinion_html(op, d, lang)}"
-            f"{holders_html(d, lang, top=True)}{insiders_html(d, lang)}{feedback_public(r['mint'], lang)}")
+    return (f"<style>{CSS}</style>{note}{stats_html(d, lang)}{graduation_html(r['mint'], lang)}{interpret_html(d, lang)}"
+            f"{opinion_html(op, d, lang)}{holders_html(d, lang, top=True)}{insiders_html(d, lang)}{feedback_public(r['mint'], lang)}")
 
 
 def urls(now=None):
@@ -843,7 +938,8 @@ def private_html(mint, qs=None):
                 f"engleski</a>" + ("" if p.get("active") else " <span class=mut>(zamrznuta: više ne pratimo)</span>")
                 + ("" if p.get("enough") else " <span class=mut>(premalo podataka, noindex)</span>") + "</p>")
     head.append("<p class=mut>Ovdje svježe, bez odgode od 24 h koju ima javna stranica.</p>")
-    body = (charts_html(d, "hr") + stats_html(d, "hr").replace("<h2 class=s>", "<h2>") + _private_fresh(d)
+    body = (charts_html(d, "hr") + stats_html(d, "hr").replace("<h2 class=s>", "<h2>")
+            + graduation_html(mint, "hr").replace("<h2 class=s id=bondanje>", "<h2 id=bondanje>") + _private_fresh(d)
             + interpret_html(d, "hr", private=True).replace("<h2 class=s>", "<h2>")
             + opinion_html(op, {**d, "enough": bool(p.get("enough"))}, "hr", private=True).replace("<h2 class=s>", "<h2>")
             + "<h2>Tko ga je zvao (svi pozivi, i svježi)</h2>" + calls_html(d, "hr", private=True, with_head=False)
