@@ -416,7 +416,7 @@ def _coins(now):
         con.close()
     top = {r["mint"]: r for r in _coin_rows()}
     base = {f"/coin/{r['slug']}" for r in top.values() if r.get("slug")}
-    elig = []
+    elig, blocked = [], set()
     for mint, slug, mcap, data, updated, active in rows:
         t = top.get(mint)
         s = (t or {}).get("slug") or slug
@@ -425,14 +425,17 @@ def _coins(now):
             d = json.loads(data or "{}")
         except ValueError:
             continue
-        if not coin_ok(d) or not coin_listable(d, active):
+        if not coin_ok(d):
+            continue
+        if not coin_listable(d, active):
+            blocked.add(f"/coin/{s}")   # 7.12.: out of the core at once (_refresh drops a member not in base)
             continue
         px = ((d.get("hist") or {}).get("px") or [])
         mod = _day(px[-1][0]) if px and px[-1] and px[-1][0] else _day(updated)
         cap = (t or {}).get("mcap") or mcap or 0
         elig.append((-(cap or 0), s, (f"/coin/{s}", f"/hr/coin/{s}", "0.7", mod)))
     elig.sort(key=lambda x: (x[0], x[1]))
-    return [e[2] for e in elig], base
+    return [e[2] for e in elig], base - blocked
 
 
 def _influencers(now):
