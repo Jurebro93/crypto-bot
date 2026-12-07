@@ -195,7 +195,7 @@ def _prices(con, tokens):
 
 
 FRESH_S = 48 * 3600   # 7.12.: the list shows tokens seen within 48 h of the newest list update
-STALE_S = 6 * 3600    # the newest list update older than this: the page says the data may be stale
+STALE_S = 26 * 3600   # the newest list update older than this: the page says the data may be stale (discover runs every 20 h)
 
 
 def _not_listed(con, rows):

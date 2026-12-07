@@ -1,6 +1,11 @@
 [
  {
   "datum": "2026-12-07",
+  "naslov": "BNB Chain: popis se opet redovno osvježava",
+  "tekst": "analiza BNB pumpi ponovno čita tko je kupovao prije pumpe (besplatni izvor podataka je promijenio pravila pa je čitanje zapinjalo), a upozorenje o starim podacima pojavljuje se tek kad popis nije osvježen više od jednog dana."
+ },
+ {
+  "datum": "2026-12-07",
   "naslov": "Ispravljeni brojevi koji su si proturječili",
   "tekst": "BNB Chain: pumpe više nemaju nemoguće market capove, veličina skoka prikazuje se kao pravi višekratnik, s popisa meme coina maknute su tokenizirane dionice, ETF-ovi, stablecoini i omotani veliki coini, popis pokazuje samo nedavno viđene tokene, a vrijednost bez market capa označena je kao FDV. Provjera ruga broji udio prođenih provjera od onih koje smo mogli napraviti, a popis najvećih Solana meme coina u naslovu navodi stvarni broj coina i ne prikazuje premoštene kopije. Na stranicama coina 30-dnevni pregled računa se od danas i skriva se kad su podaci stari, a dob i „pratimo od” imaju jedan izvor. Ljestvica influencera stupac poziva računa za istih 14 dana kao presudu, makro influenceri primjenjuju pravilo na prikazani postotak, indeks sezone ima stvarni datum podataka, makro situacija ne navodi burzu bez podataka, a preživljavanje nakon bondanja broji svaki token jednom."
  },

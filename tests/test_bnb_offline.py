@@ -380,6 +380,25 @@ class Chain(Db):
         self.assertEqual(store.q(self.con, "SELECT COUNT(*) FROM bnb_cover")[0][0], 0)
         self.assertEqual(len(chain.due(self.con, pumpe.load(self.con), self.now, self.c)), 1)
 
+    def test_rpc_without_history_stops_at_once(self):
+        """7.12.: 48.club answered every old slice "only the latest 250 blocks are served": one error ends the read."""
+        t0 = self.fc.ts(18_000)
+        e = self.event(t0, self.fc.ts(19_500))
+        pumpe.save_events(self.con, [e], self.now)
+        rpc = self.rpc()
+        blocks = chain.Blocks(rpc, 0.45)
+        tries = []
+
+        def logs(*a, **k):
+            tries.append(1)
+            raise brpc.RpcError("only the latest 250 blocks are served: fromBlock must be >= 19750")
+        rpc.logs = logs
+        r = chain.fetch_event(self.con, self.c, e, rpc, blocks, chain.Px(self.con), self.now, log=lambda *_: None)
+        self.assertTrue(r.get("no_history"))
+        self.assertFalse(r["complete"])
+        self.assertEqual(len(tries), 1)
+        self.assertEqual(len(chain.due(self.con, pumpe.load(self.con), self.now, self.c)), 1)
+
     def test_an_empty_read_is_never_counted(self):
         t0 = self.fc.ts(18_000)
         e = self.event(t0, self.fc.ts(19_500))

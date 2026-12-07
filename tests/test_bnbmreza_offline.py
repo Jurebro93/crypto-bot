@@ -105,8 +105,8 @@ class WithData(unittest.TestCase):
         self.assertIn("FDV", B.public_list("en"))
         self.assertFalse(pogled.stale(rows, NOW))
         with self.assertLogs("bnb.pogled", "WARNING"):
-            self.assertTrue(pogled.stale(rows, NOW + 7 * 3600))
-        _t, body = B.app_list({}, now=NOW + 7 * 3600)
+            self.assertTrue(pogled.stale(rows, NOW + 27 * 3600))
+        _t, body = B.app_list({}, now=NOW + 27 * 3600)
         self.assertIn("Podaci možda nisu svježi", body)
 
     def test_app_list_and_switch(self):
