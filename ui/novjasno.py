@@ -80,7 +80,7 @@ def pct_plain(x, sign=True):
 
 
 def day(ts):
-    return time.strftime("%d.%m.", time.localtime(int(ts))).lstrip("0").replace(".0", ".") if ts else ""
+    return time.strftime("%d.%m.", rd.zg(ts)).lstrip("0").replace(".0", ".") if ts else ""
 
 
 # ---------- 1. what we found ---------------------------------------------------------------------------------------------
@@ -226,7 +226,7 @@ def pays(pp, now=None):
 # ---------- 3. what now --------------------------------------------------------------------------------------------------
 
 def _night(now):
-    h = time.localtime(int(now)).tm_hour
+    h = rd.zg(now).tm_hour   # 7.12.: the owner's clock (01-06 CET heavy jobs), not the server's
     return "Upravo (do 6 sati ujutro)" if 1 <= h < 6 else "Noćas, od 1 do 6 sati,"
 
 
@@ -401,7 +401,7 @@ def _pump_lines(ps):
         put = f", uložio {rd.h(rd.sol(p.get('sol_in'), 2))}" if p.get("sol_in") is not None else ""
         big = " · 15 M $ ili više" if p.get("tier") == "pumpa15" else ""
         out.append(f'<li><a href="/token/{quote(tok)}" translate=no>{sym}</a>{big}: kupio {rd.h(when)}{put}, '
-                   f'{rd.h(sold)} <span class=mut>({rd.h(time.strftime("%d.%m.", time.localtime(int(p["t0"]))) if p.get("t0") else "")})</span></li>')
+                   f'{rd.h(sold)} <span class=mut>({rd.h(time.strftime("%d.%m.", rd.zg(p["t0"])) if p.get("t0") else "")})</span></li>')
     more = f'<li class=mut>i još {rd.num(len(ps) - 30)}</li>' if len(ps) > 30 else ""
     return f'<ul class=nj-l>{"".join(out)}{more}</ul>' if out else ""
 

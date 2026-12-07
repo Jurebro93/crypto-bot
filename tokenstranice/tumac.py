@@ -64,7 +64,7 @@ T = {
         btc_mid="It partly follows Bitcoin: daily correlation {c}, beta {b}.",
         btc_lo="It mostly goes its own way: daily correlation with Bitcoin {c}.",
         btc_up="After {n} days when Bitcoin rose 3 % or more, it was higher 72 hours later {hit} of the time.",
-        bounce="From the bottom of its 30-day range it bounced {n} times: {hit} reached +15 % within 7 days (median best "
+        bounce="It reached the bottom of its 30-day range {n} times (back-to-back days count once): {hit} reached +15 % within 7 days (median best "
                "{up}, median worst {dn}).",
         cat={"A": "Category A: older than 90 days, steady volume and it follows Bitcoin.",
              "B": "Category B: older than 30 days with fairly steady volume.",
@@ -103,7 +103,7 @@ T = {
         btc_mid="Djelomično prati Bitcoin: dnevna korelacija {c}, beta {b}.",
         btc_lo="Uglavnom ide svojim putem: dnevna korelacija s Bitcoinom {c}.",
         btc_up="Nakon {n} dana kad je Bitcoin narastao 3 % ili više, 72 sata kasnije bio je viši u {hit} slučajeva.",
-        bounce="S dna 30-dnevnog raspona odbio se {n} puta: {hit} je doseglo +15 % unutar 7 dana (medijan najboljeg "
+        bounce="Na dno 30-dnevnog raspona došao je {n} puta (uzastopni dani broje se jednom): {hit} je doseglo +15 % unutar 7 dana (medijan najboljeg "
                "{up}, medijan najgoreg {dn}).",
         cat={"A": "Kategorija A: stariji od 90 dana, stalan volumen i prati Bitcoin.",
              "B": "Kategorija B: stariji od 30 dana, prilično stalan volumen.",

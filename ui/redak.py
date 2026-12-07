@@ -18,6 +18,17 @@ Pravila za pozivatelje:
 import html as _html
 import time
 
+
+def zg(ts):
+    """7.12. (audit): the owner's clock (Europe/Zagreb) as a struct_time for time.strftime, never the server's
+    time.localtime (UTC on the host). Owner-facing times are labelled "CET"."""
+    import datetime
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.datetime.fromtimestamp(int(ts), ZoneInfo("Europe/Zagreb")).timetuple()
+    except Exception:  # noqa: BLE001 - no tz database: UTC + 1 (CET)
+        return time.gmtime(int(ts) + 3600)
+
 MINUS = "−"          # pravi minus, kao u maketama ("−0,042 SOL")
 NBSP = " "           # tisućice i razmak prije jedinice ne lome redak
 DASH = "–"                # nepoznata vrijednost

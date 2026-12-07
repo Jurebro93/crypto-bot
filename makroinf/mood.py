@@ -50,7 +50,8 @@ def verdict(bull, bear, neutral, R=MOOD_RULES):
     if side <= 0 or (tot and neutral / tot >= R["neutral_majority"]):
         return "neutralno" if tot else "premalo"
     b = bull / side
-    dom = max(b, 1 - b)
+    # 7.12. (audit: 64.6 % was shown as "65 %" and called mild): the rule reads the whole percent the page shows
+    dom = round(max(b, 1 - b) * 100) / 100
     if dom >= R["clear"]:
         return "jasno_bik" if b > 0.5 else "jasno_medvjed"
     if dom > R["mild"]:

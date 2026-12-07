@@ -30,6 +30,25 @@ NON_MEME_BSC = frozenset(s.upper() for s in (
     "SUSHI", "YFI", "BAND", "ZRO", "STG", "PENDLE", "WLFI", "AVNT"))
 _NAME_RX = re.compile(r"binance-peg|bnb pegged|wrapped|staked|bridged|liquid staking|restaked|xstock|tokenized|"
                       r"\bvault\b|lp token|pegged", re.I)
+# 7.12. (audit): tokenized stocks / ETFs ("NVDAB", "SPYB"), companies and funds, stablecoins, wrapped big coins and
+# gold tokens were on the "meme coins on BNB Chain" list. A blacklist, no new data source.
+_STOCK_B_RX = re.compile(r"^(NVDA|TSLA|AAPL|MSFT|AMZN|GOOGL?|META|NFLX|AMD|INTC|COIN|MSTR|HOOD|CRCL|PLTR|SPCX|SPY|QQQ|"
+                         r"IVV|VOO|VTI|DIA|IWM|GLD|SLV|IBIT|ETHA|BABA|ORCL|AVGO|UBER|SHOP|PYPL|DIS|NKE|JPM|BRK|"
+                         r"ARKK|TQQQ|SQQQ|SMCI|ASML|TSM|CRM|ADBE)B$")
+_SYM_NOT_MEME_RX = re.compile(r"USD|XAU|^(ZEC|XTZ|XLM|XMR|EOS|ALGO|ICP|HBAR|VET|EGLD|KAS)$", re.I)
+_NAME_NOT_MEME_RX = re.compile(
+    r"\bETFs?\b|\bcorp\b|\bcorporation\b|\binc\b\.?|\btrust\b|\bholdings\b|\bstock\b|\bshares?\b|\bnasdaq\b|"
+    r"\bS&P\b|\bindex fund\b|stablecoin|\bdollar\b|\btether\b|\bgold token\b|gold[- ]backed|tether gold|pax gold|"
+    r"^(zcash|bitcoin|ethereum|cardano|polkadot|litecoin|solana|ripple|chainlink|avalanche|cosmos|filecoin|tron|"
+    r"near( protocol)?|uniswap|aave|bitcoin cash|tezos|stellar|monero|ethereum classic|toncoin|polygon|aptos|sui|"
+    r"internet computer|hedera|algorand|kaspa|multiversx|vechain)( token| coin)?$", re.I)
+STABLE_BAND = 0.03   # a token whose last closes all sit within 3 % of 1 $ is a stablecoin, never a meme coin
+
+
+def stable_price(closes):
+    """True when >= 3 closes are all within STABLE_BAND of 1 $ (a stablecoin by its price)."""
+    cs = [float(c) for c in closes or [] if c]
+    return len(cs) >= 3 and all(abs(c - 1.0) <= STABLE_BAND for c in cs)
 
 
 def meme(sym, name=None):
@@ -45,6 +64,10 @@ def meme(sym, name=None):
         pass
     if name and _NAME_RX.search(name):
         return False, "omotan / vezan / staked (ime)"
+    if _STOCK_B_RX.match(s) or _SYM_NOT_MEME_RX.search(s):
+        return False, "dionica / ETF / stablecoin / veliki coin (simbol)"
+    if name and _NAME_NOT_MEME_RX.search(name.strip()):
+        return False, "dionica / ETF / tvrtka / stablecoin / zlato / omotan veliki coin (ime)"
     return True, None
 
 
@@ -176,19 +199,32 @@ def _ev(kind_prefix, tok, sym, pool, t0, base, pk_ts, pk, kind, src, mcap, last,
             "callers": {}, "n_callers": 0, "handle": None, "crew": None}
 
 
+MC0_MAX_X = 1000.0   # 7.12.: a start market cap > 1000x today's is a bad print (a dust close), never an event
+
+
+def ref_close(cl, n=3):
+    """Today's price for mcap x close / last [(ts, close)]: the last real-volume close, or the median of the last n
+    when the last one is more than 10x away from it (7.12.: one dust `last` made quadrillion-dollar market caps)."""
+    xs = sorted(c for _ts, c in cl[-n:] if c)
+    if not xs:
+        return None
+    med, last = xs[len(xs) // 2], cl[-1][1]
+    return last if last and med / 10 <= last <= med * 10 else med
+
+
 def token_events(con, c, tok, sym, pool, mcap, now):
     """[event dict] of one token: 1h pumps of the hourly closes, then the daily pumps not already one of them."""
     from insajderi import events as iev
     out = []
     h = closes(con, tok, "1h", now - int(c["days_1h"]) * 86400)
     if len(h) >= 3:
-        last = h[-1][1]
+        last = ref_close(h)
         for t0, base, pk_ts, pk, kind in iev.find_jumps(h, float(c["mkt_x6"]), float(c["mkt_x24"])):
             out.append(_ev("j", tok, sym, pool, t0, base, pk_ts, pk, kind, f"c1h {kind}", mcap, last, c,
                            pk_ts + int(c["after_peak_s"])))
     d = closes(con, tok, "1d", now - int(c["days_1d"]) * 86400)
     if len(d) >= 3:
-        last = d[-1][1]
+        last = ref_close(d)
         avoid = [(e["t0"], e["win_end"]) for e in out]
         for t0, base, pk_ts, pk, kind in iev.find_jumps(d, float(c["mkt_x1d"]), float(c["mkt_x3d"]), 86400,
                                                         3 * 86400, ("1d", "3d")):
@@ -199,7 +235,8 @@ def token_events(con, c, tok, sym, pool, mcap, now):
             e = _ev("d", tok, sym, pool, t0, base, pk_end, pk, kind, f"c1d {kind}", mcap, last, c, win_end)
             out.append(e)
     mc_min = float(c["min_mcap"])
-    return [e for e in out if (e["mcap0"] is None or e["mcap0"] >= mc_min) and e["peak_x"] < store.MAX_PEAK_X]
+    return [e for e in out if (e["mcap0"] is None or e["mcap0"] >= mc_min) and e["peak_x"] < store.MAX_PEAK_X
+            and not (e["mcap0"] and mcap and e["mcap0"] > MC0_MAX_X * mcap)]
 
 
 def save_events(con, events, now):

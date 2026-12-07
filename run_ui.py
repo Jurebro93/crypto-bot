@@ -53,6 +53,16 @@ def slash_redirect(path):
     return None
 
 
+# 7.12. (audit): old public addresses that had no page of their own; without this they went to the app host's login
+# (401). The target is the public page (same noindex policy as before: ui/makrosit decides, nothing else changes).
+OLD_PUBLIC = {"/makro-situacija": "/hr/makro-situacija"}
+
+
+def old_public_redirect(path):
+    """301 target of an old public address (OLD_PUBLIC), else None."""
+    return OLD_PUBLIC.get(path.rstrip("/") or path)
+
+
 APP_URL = os.environ.get("APP_URL", "").strip().rstrip("/") if SITE_URL else ""
 if APP_URL:
     os.environ["APP_URL"] = APP_URL
@@ -692,7 +702,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return None
-        to = slash_redirect(path)   # 23.11. (SEO): "/influencers/" was the 401 login page with noindex
+        to = old_public_redirect(path) or slash_redirect(path)   # 23.11. (SEO): "/influencers/" was the 401 login page
         if to:
             return self._redirect(to + (f"?{u.query}" if u.query else ""), code=301)
         if path == "/robots.txt" and APP_URL and _host(self.headers.get("Host")) == _host(APP_URL):

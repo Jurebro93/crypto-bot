@@ -165,7 +165,7 @@ def _app_row(t):
     return (f'<a class="mc-r" href="{APP_TOKEN}{esc(t["token"])}" {attrs}>'
             f'<span class="mc-n"><b translate=no>{esc(sym)}</b>{nm}</span>'
             f'<span class="mc-w">{sub_txt or esc(price_hr(t.get("price")))}</span>'
-            f'<span class="mc-m">{esc(R.usd(t.get("mcap")) if t.get("mcap") else R.DASH)}</span>'
+            f'<span class="mc-m">{esc(R.usd(t.get("mcap")) + (" FDV" if t.get("mcap_fdv") else "") if t.get("mcap") else R.DASH)}</span>'
             f'<span class="mc-c">{chs}</span>'
             f'<span class="mc-l">{esc(R.usd(t.get("vol24")) if t.get("vol24") else R.DASH)}</span>'
             '<span class="ms-chev" aria-hidden="true"></span></a>')
@@ -190,6 +190,8 @@ def app_list(qs=None, now=None):
     b.append(f'<p class="mc-ans">{esc(f"{R.num(len(rows))} meme tokena na BNB Chainu; {R.num(n_p)} od njih je imalo pumpu koju smo zabilježili.")}</p>')
     if seen:
         b.append(f'<p class="ms-sub">{esc("Osvježeno " + R.ago(seen, now))}</p>')
+    if pogled.stale(rows, now):
+        b.append(f'<p class="bm-note">{esc(STALE["hr"])}</p>')
     b.append(R.seg([(APP_LIST if k == "mcap" else f"{APP_LIST}?v={k}", lab) for k, lab in VIEWS],
                    APP_LIST if view == "mcap" else f"{APP_LIST}?v={view}"))
     b.append(TK.SEARCH)
@@ -269,7 +271,7 @@ def app_token(addr, qs=None, now=None):
     ch = t.get("chg24")
     grid = "".join([
         _stat(esc(price_hr(t.get("price"))), "cijena"),
-        _stat(esc(R.usd(t.get("mcap"))), "mcap"),
+        _stat(esc(R.usd(t.get("mcap"))), "FDV" if t.get("mcap_fdv") else "mcap"),
         _stat(f'<span class="{R.tone(ch)}">{esc(R.pct(ch, 1))}</span>' if ch is not None else R.DASH, "promjena 24 h"),
         _stat(esc(R.usd(t.get("vol24"))), "volumen 24 h"),
         _stat(esc(R.usd(t.get("liq"))), "likvidnost"),
@@ -285,7 +287,7 @@ def app_token(addr, qs=None, now=None):
     for p in pumps:
         x = p.get("peak_x")
         rows.append([esc(_utc(p.get("t0"), "hr")), (esc(TIER_HR.get(p.get("tier"), R.DASH)), 15 if p.get("tier") == "pumpa15" else 2),
-                     (esc(f"{R.num(x, 1)}×") if x else R.DASH, x or 0, "n"),
+                     (esc(f"{R.num(1 + x, 1)}×") if x else R.DASH, x or 0, "n"),
                      (esc(R.usd(p.get("mcap0"))), p.get("mcap0") or 0, "n"), (esc(R.usd(p.get("peak_mc"))), p.get("peak_mc") or 0, "n"),
                      (R.num(p["early"]) if p.get("early") is not None else R.DASH, p.get("early") or 0, "n"),
                      (R.num(p["sold"]) if p.get("sold") is not None else R.DASH, p.get("sold") or 0, "n")])
@@ -361,9 +363,20 @@ T = {
 }
 
 
+STALE = {"en": "The data may be stale: the list has not been updated for more than 6 hours.",
+         "hr": "Podaci možda nisu svježi: popis nije osvježen više od 6 sati."}
+
+
 def _px(x, lang):
+    """peak_x is the gain (2.0 = +200 %): the multiple shown is 1 + x (7.12.)."""
     from ui import public as P
-    return P._loc(f"{x:.1f}", lang) + "×" if x else "–"
+    return P._loc(f"{1 + x:.1f}", lang) + "×" if x else "–"
+
+
+def _mc_pub(r, lang):
+    """The market cap, or the FDV labelled as such when no market cap is stored (7.12.)."""
+    from ui import public as P
+    return P._usd(r.get("mcap"), lang) + (" <span class=mut>FDV</span>" if r.get("mcap_fdv") and r.get("mcap") else "")
 
 
 def _shell(lang, title, desc, path_en, path_hr, body):
@@ -387,14 +400,15 @@ def public_list(lang):
         href = p["prof"] + esc(r["token"])
         name = esc(r.get("name") or _sym(r))
         trs.append(f"<tr><td class=mut>{i}</td><td><a href=\"{href}\" rel=nofollow><span translate=no>{name}</span></a> "
-                   f"<span class=mut translate=no>{esc(_sym(r))}</span><div class='m mut'>{t['mc']} {P._usd(r.get('mcap'), lang)}</div></td>"
+                   f"<span class=mut translate=no>{esc(_sym(r))}</span><div class='m mut'>{t['mc']} {_mc_pub(r, lang)}</div></td>"
                    f"<td class=n>{price_pub(r.get('price'), lang)}</td><td class=n>{P._chg(r.get('chg24'), lang)}</td>"
-                   f"<td class='n x'>{P._usd(r.get('mcap'), lang)}</td><td class='n x'>{P._usd(r.get('vol24'), lang)}</td>"
+                   f"<td class='n x'>{_mc_pub(r, lang)}</td><td class='n x'>{P._usd(r.get('vol24'), lang)}</td>"
                    f"<td class='n x'>{P._usd(r.get('liq'), lang)}</td><td class=n>{_cnt(r.get('pumps') or 0, lang)}</td></tr>")
     head = "".join(f"<th class='{'n' if j > 1 else ''}{' x' if 3 < j < 7 else ''}'>{x}</th>" for j, x in enumerate(t["cols"]))
     seen = max((r.get("seen_ts") or 0 for r in rows), default=0)
     table = (f"<div class=tw><table class=coins><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"
              + (f"<p class=mut style='font-size:13px'>{t['updated']} {_utc(seen, lang)}</p>" if seen else "")
+             + (f"<p class=mut style='font-size:13px'>{STALE[lang]}</p>" if pogled.stale(rows) else "")
              if trs else f"<p class=mut>{t['wait']} {t['wait_list']}</p>")
     body = (f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t['list_h1']}</h1>{public_switch(lang, 'bnb')}"
             f"<p class=lead>{t['list_lead'].format(n=len(rows)) if rows else t['wait']}</p></section>{table}"
@@ -423,7 +437,7 @@ def public_token(addr, lang):
     c24 = k.get("chg24")
     chg = (f"<b class={'pos' if c24 > 0 else 'neg' if c24 < 0 else 'mut'}>{P._loc(f'{c24:+.1f}', lang)}%</b>"
            if c24 is not None else "<b>–</b>")
-    vals = (price_pub(k.get("price"), lang), P._usd(k.get("mcap"), lang), chg, P._usd(k.get("vol24"), lang),
+    vals = (price_pub(k.get("price"), lang), _mc_pub(k, lang), chg, P._usd(k.get("vol24"), lang),
             P._usd(k.get("liq"), lang), _cnt(k.get("pumps") or 0, lang))
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
                     for v, lab in zip(vals, t["cards"]))

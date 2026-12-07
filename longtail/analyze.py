@@ -13,6 +13,28 @@ CHECKPOINTS = (1, 6, 24, 72, 168)
 DEAD_PRICE = 0.10
 DEAD_VOL_USD = 500.0
 MIN_GRAD_FDV = 20_000.0   # same as collect.MIN_GRAD_FDV: dust pools are not graduations
+# 7.12. (audit): a launchpad graduates at ~70-100k $; a pool with > 500k $ FDV at its start is a later pool of an
+# older token (a migration / a second pool), not a graduation. Rows stay; the analysis and the page leave them out.
+MAX_GRAD_FDV = 500_000.0
+
+
+def is_grad(fdv0):
+    return MIN_GRAD_FDV <= fdv0 <= MAX_GRAD_FDV
+
+
+def first_per_token(rows, key=lambda r: r):
+    """The rows with one per token (the earliest created pool: the graduation), rows without a token kept."""
+    best, out = {}, []
+    for r in rows:
+        x = key(r)
+        tok = x.get("token")
+        if not tok:
+            out.append(r)
+            continue
+        cur = best.get(tok)
+        if cur is None or (x.get("created_ts") or 0) < (key(cur).get("created_ts") or 0):
+            best[tok] = r
+    return out + list(best.values())
 
 
 def paths(con):
@@ -36,9 +58,10 @@ def paths(con):
                     pts.append((x["age_h"], x["price"], x["vol_h24"]))
             p0 = row["price0"]
         fdv0 = row["fdv0"] or (p0 or 0) * 1e9
-        if p0 and pts and fdv0 >= MIN_GRAD_FDV:
+        if p0 and pts and is_grad(fdv0):
             out[pool] = (dict(row), p0, pts)
-    return out
+    keep = {r["pool"] for r, _p0, _pts in first_per_token(list(out.values()), key=lambda v: v[0])}
+    return {k: v for k, v in out.items() if k in keep}
 
 
 def fate(p0, pts):

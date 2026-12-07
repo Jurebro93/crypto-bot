@@ -123,7 +123,8 @@ TX["en"]["liq"].update(
     today="Today so far ({h}): {t} force-closed, {p} of it longs.",
     largest="The largest single one: {u}, a {side} on {coin} ({ex}).", sidew={"long": "long", "short": "short"},
     sub_x="by exchange", cap_ex="Last 24 hours per exchange", cap_xdays="Per day and exchange",
-    cov="Recorded today: {x}.", cov_part="{ex} {p} of the time",
+    cov="Recorded today: {x}.", cov_part="{ex} {p} of the time", title_n="Liquidations, last 24 hours: {ex}",
+    na="{ex}: no data right now (not counted).", and_=" and ",
 )
 TX["hr"]["liq"].update(
     title_x="Likvidacije, zadnja 24 sata: OKX, Binance i Bybit",
@@ -134,7 +135,8 @@ TX["hr"]["liq"].update(
     today="Danas dosad ({h}): prisilno zatvoreno {t}, od toga {p} longova.",
     largest="Najveća pojedinačna: {u}, {side} na {coin} ({ex}).", sidew={"long": "long", "short": "short"},
     sub_x="po burzama", cap_ex="Zadnja 24 sata po burzi", cap_xdays="Po danu i burzi",
-    cov="Danas zabilježeno: {x}.", cov_part="{ex} {p} vremena",
+    cov="Danas zabilježeno: {x}.", cov_part="{ex} {p} vremena", title_n="Likvidacije, zadnja 24 sata: {ex}",
+    na="{ex}: trenutno nema podataka (nije uračunat).", and_=" i ",
 )
 
 
@@ -191,10 +193,19 @@ def card_kitovi(M, lang):
     else:
         side = "long" if ml >= 1.5 * ms else "short" if ms >= 1.5 * ml else "even"
     parts = [_f(t["side"][side], l=usd(ml, lang), s=usd(ms, lang))]
+    # 7.12. (audit): one reference price per snapshot: distances against the page's own price of the coin (the one in
+    # the summary and the options card), not the whale snapshot's own mark taken at another time
+    ref = {k.upper(): (M.get(k) or {}).get("price") for k in ("btc", "eth", "sol")}
+
+    def _rd(coin, px, dist):
+        r = ref.get(coin)
+        return (px / r - 1) if r and px else dist
     for s in ("long", "short"):   # the biggest cluster near the price, memes first, then SOL and BTC
         best = None
         for c in sorted(coins, key=lambda c: (c not in C.MEMES, c)):
             cl = coins[c].get(f"cl_{s}")
+            if cl:
+                cl = dict(cl, dist=_rd(c, cl.get("px"), cl.get("dist")))
             if cl and abs(cl.get("dist") or 1) <= 0.25 and (best is None or cl["usd"] > best[1]["usd"]):
                 best = (c, cl)
         if best:
@@ -202,6 +213,7 @@ def card_kitovi(M, lang):
                             dist=pct(best[1]["dist"], lang, 1)))
     tbl = []
     for p in (kt.get("top") or [])[:8]:
+        p = dict(p, dist=_rd(p.get("coin"), p.get("liq"), p.get("dist")))
         liq = f"{price(p['liq'], lang)} ({pct(p['dist'], lang, 0)})" if p.get("liq") and p.get("dist") is not None \
             and abs(p["dist"]) <= 0.9 else t["none_liq"]
         tbl.append((name(p["coin"]), t[p["side"]], usd(p["usd"], lang), liq, p["addr"]))
@@ -276,6 +288,12 @@ def card_liq(M, lang):
             if e in ws and v < 0.9]
     if part:
         notes.append(_f(t["cov"], x=", ".join(part)))
+    # 7.12. (audit): the title named Binance while only Bybit / OKX had rows: name what we heard, mark the rest
+    heard = [e for e in ("okx", "binance", "bybit") if (h24.get(e) or {}).get("long", 0) + (h24.get(e) or {}).get("short", 0) > 0
+             or (lx.get("cov") or {}).get(e)]
+    missing = [EX[e] for e in ("okx", "binance", "bybit") if e not in heard]
+    if missing:
+        notes.append(_f(t["na"], ex=", ".join(missing)))
     washed = side == "long" and lv in ("high", None) and hours >= 12
     means = t["means"]["long" if washed else "short" if side == "short" else "both"]
     exs = [e for e in EX_ORDER if e in h24 or e in (lx.get("cov") or {})]
@@ -290,6 +308,10 @@ def card_liq(M, lang):
     c = _card("liq", lang, usd(tot, lang), t["sub_x"], lv, parts[0], " ".join(parts), means, charts, " ".join(notes),
               side=side, washed=washed)
     c["title"], c["what"] = t["title_x"], t["what_x"]
+    if missing:
+        names = [EX[e] for e in heard]
+        c["title"] = _f(t["title_n"], ex=(", ".join(names[:-1]) + t["and_"] + names[-1]) if len(names) > 1 else
+                        (names[0] if names else "–"))
     return c
 
 

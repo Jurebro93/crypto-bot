@@ -388,7 +388,7 @@ def bnb_html(b, now):
                      f"{n(f.get('rani'))}, od njih prodali u pumpu {n(f.get('rani_prodali'))}; potvrđeno {n(f.get('potvrdjeno'))}.")
     if b["new_pumps"]:
         rows = [[f'<a href="https://dexscreener.com/bsc/{e(p.get("token") or "")}" style="color:{R.ACC}">{e(p.get("symbol") or (p.get("token") or "")[:8])}</a>',
-                 e(TIER.get(p.get("tier"), "–")), dt(p.get("t0")), f'{p["peak_x"]:.1f}×'.replace(".", ",") if p.get("peak_x") else "–",
+                 e(TIER.get(p.get("tier"), "–")), dt(p.get("t0")), f'{1 + p["peak_x"]:.1f}×'.replace(".", ",") if p.get("peak_x") else "–",
                  R.usd(p.get("peak_mc"), signed=False) if p.get("peak_mc") else "–", n(p.get("n_part")) if p.get("n_part") is not None else "–"]
                 for p in b["new_pumps"]]
         body += "<div style='font-size:13px;font-weight:600;margin:6px 0 4px'>Nove pumpe (24 h, po vrhu)</div>" + R.table(

@@ -107,6 +107,23 @@ def pick(tokens):
     return out[:TOP]
 
 
+_BRIDGED_RX = re.compile(r"\(wormhole\)|\bbridged\b|\bwormhole\b", re.I)
+
+
+def listable(r):
+    """True for a stored top coin the public top LIST table may show (7.12., audit): not a non-meme by
+    veliki/universe.non_meme (stables, majors, xStocks, LSTs) and not a bridged copy ("(Wormhole)", "bridged").
+    Display only: pick() / store() / top() and everything built on them (coin pages, sitemap) are unchanged."""
+    sym, name = r.get("symbol") or "", r.get("name") or ""
+    if _BRIDGED_RX.search(f"{sym} {name}"):
+        return False
+    try:
+        from veliki import universe
+        return not universe.non_meme(sym, name)
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def _token_slugs():
     """({mint: slug}, every slug given) of the token pages (tokenstranice/store.py), so a slug never points to two
     mints; ({}, set()) without them."""

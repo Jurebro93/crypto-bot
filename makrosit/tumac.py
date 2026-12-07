@@ -1052,7 +1052,10 @@ def card_ls(M, lang):
     if bl:
         sub += f" · Binance {plain(bl[-1][1], lang, 2)}"
     note = "" if lv else nohist(ls[0][0], lang, M.get("now"))
-    return _card("ls", lang, plain(cur, lang, 2), sub, lv, parts[0], " ".join(parts), t["means"][lv or "normal"],
+    # 7.12. (audit): "the crowd leans short" next to "most small traders are long" (a high ratio under 1 : 1): the
+    # signal (level for the summary and the meaning) only when it agrees with the side of 1 : 1
+    sig = lv if (lv == "high" and cur >= 1) or (lv == "low" and cur < 1) else ("normal" if lv else None)
+    return _card("ls", lang, plain(cur, lang, 2), sub, sig, parts[0], " ".join(parts), t["means"][sig or "normal"],
                  [line_chart(ls, "num2", t["cap"], ref=1.0, ref_label=t["even"])], note)
 
 

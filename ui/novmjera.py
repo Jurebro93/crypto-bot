@@ -140,7 +140,7 @@ def rows_table(rows):
         else:
             res = (f'<span class="{_tone(r["ret_net_01"])}">{rd.h(_pct(r["ret_net_01"]))}</span>'
                    f' <span class=mut>({rd.h(EXIT_HR.get(r.get("exit_reason"), r.get("exit_reason") or ""))})</span>')
-        ent = time.strftime("%d.%m. %H:%M", time.localtime(r["entry_ts"])) if r.get("entry_ts") else rd.DASH
+        ent = time.strftime("%d.%m. %H:%M", rd.zg(r["entry_ts"])) + " CET" if r.get("entry_ts") else rd.DASH
         body.append(f'<tr><td><a href="/token/{quote(tok)}" translate=no>{name}</a><br><span class=mut '
                     f'style="font-weight:400;font-size:12.5px">{rd.h(tag)}</span></td><td class=mut>{rd.h(ent)}</td>'
                     f'<td>{res}</td><td class="nk-why wrap">{rd.h(_why(r))}</td></tr>')
@@ -169,7 +169,7 @@ def _mode_html(owner, con):
     m = mjera.mode()
     sw = mjera.switched(con) if con is not None else None
     state = ("demo tradeovi praćenja novčanika ugašeni (mjerenje se slaže s demom"
-             + (f", {time.strftime('%d.%m.', time.localtime(sw['ts']))}" if sw and sw.get("ts") else "") + ")"
+             + (f", {time.strftime('%d.%m.', rd.zg(sw['ts']))}" if sw and sw.get("ts") else "") + ")"
              if not mjera.demo_entries_ok(con) else "demo tradeovi praćenja novčanika teku usporedno")
     if not owner:
         return f'<p class=apx-mut>Način: {rd.h(MODE_HR.get(m, m))}; {rd.h(state)}.</p>'
@@ -270,7 +270,7 @@ def admin_html(now=None):
     par_txt = (mjera.parity_line(par).replace("mjerenje vs demo: ", "").replace("upareno", "uparenih kupnji")
                .replace("medijan razlike", "srednja razlika").replace(" pp:", " postotnih bodova:"))
     state = ("samo mjerenje (tvoj izbor), demo ne otvara nove tradeove" if mode == "mjera" else
-             f"mjerenje potvrđeno {time.strftime('%d.%m.%Y.', time.localtime(sw['ts']))}, demo i mjerenje teku usporedno"
+             f"mjerenje potvrđeno {time.strftime('%d.%m.%Y.', rd.zg(sw['ts']))}, demo i mjerenje teku usporedno"
              if sw else "demo i mjerenje teku usporedno")
     top = sorted(groups.items(), key=lambda kv: (-kv[1]["measured"], -kv[1]["n"]))[:40]
     grows = "".join(f'<tr><td>{rd.h(SRC_HR.get(src, src))}</td><td class=na-l><code translate=no title="{rd.h(gid)}">'

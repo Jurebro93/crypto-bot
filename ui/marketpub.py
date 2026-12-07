@@ -680,13 +680,14 @@ def _embed(name, lang):
 ASOF = {"calls": "asof_own", "besttime": "asof_mix"}   # which sources a page's numbers come from
 
 
-def _head(key, lang, h1, lead, d):
+def _head(key, lang, h1, lead, d, day=None):
+    """day: the last day the page's own numbers really have (7.12.: the season index can lag the volume day)."""
     t = T[lang]
     hub = PAGES["market"][lang != "en"]
     crumb = (f"<a href={'/' if lang == 'en' else '/hr'}>MemeSonar</a> / "
              + (f"<a href={hub}>{t['crumb']}</a> / " if key != "market" else "") + esc(NAV[lang][key][0]))
     return (f"<section class=ph1><div class=crumb>{crumb}</div><h1>{h1}</h1><p class=lead>{lead}</p>"
-            f"<p class=asof>{t[ASOF.get(key, 'asof')].format(d=_date(d['day'], lang))}</p></section>")
+            f"<p class=asof>{t[ASOF.get(key, 'asof')].format(d=_date(day or d['day'], lang))}</p></section>")
 
 
 def _page(key, lang, title, desc, body, qa, d):
@@ -1026,7 +1027,7 @@ def _weekday(d, lang):
         if lp.get(x):
             w = [lp.get(x - k * D) for k in range(-3, 4)]
             w = [v for v in w if v]
-            if len(w) >= 5:   # relative to the surrounding week, so a trend does not favour recent days
+            if len(w) == 7:   # relative to the surrounding FULL week (7.12.: never a week of < 7 days), so a trend does not favour recent days
                 by[dt.datetime.fromtimestamp(x, dt.timezone.utc).weekday()].append(lp[x] / (sum(w) / len(w)))
     return [sum(v) / len(v) if v else None for v in by]
 
@@ -1233,7 +1234,8 @@ def season_today(reg, day, built, lang):
     en = lang == "en"
     score = reg[-1][1]
     lab = label(score, lang)
-    week = next((r[1] for r in reversed(reg) if r[0] <= day - 7 * D), None)
+    # 7.12.: a week ago only when there is an index value 7 (at most 8) days before, never an older one
+    week = next((r[1] for r in reversed(reg) if day - 8 * D <= r[0] <= day - 7 * D), None)
     streak = 0
     for r in reversed(reg):
         if label(r[1], lang) != lab:
@@ -1273,12 +1275,14 @@ def season(lang):
     d = snapshot()
     if not d or not d["regime"]:
         return _empty("season", lang)
-    t, en, day = T[lang], lang == "en", d["day"]
+    t, en = T[lang], lang == "en"
     reg = d["regime"]
+    day = reg[-1][0]   # 7.12.: the index's own last day ("Data as of" and every window), not the volume day
     score, f = reg[-1][1], reg[-1][3]
     lab = label(score, lang)
     yr = [r for r in reg if r[0] > day - 365 * D]
     w = [r[1] for r in reg if r[0] > day - 7 * D]
+    w = w if len(w) >= 7 else None   # 7.12.: a "7-day average" of fewer than 7 days is shown as "–"
     m = [r[1] for r in reg if r[0] > day - 30 * D]
     hot_days = sum(1 for r in yr if r[1] >= 66)
     peak = max(yr, key=lambda r: r[1]) if yr else None
@@ -1294,11 +1298,11 @@ def season(lang):
         lead = (f"Je li sezona meme coina? <b>{'Da' if is_season else 'Trenutno ne'}</b>: indeks je <b>{score:.0f}/100 ({lab})</b>. "
                 "Mjeri koliko je trgovanje Solana meme coinima živo u odnosu na zadnjih 90 dana, iz volumena launchpada i "
                 "DEX-a. 66 ili više znači sezona meme coina.")
-    body = [_head("season", lang, h1, lead, d), subnav("season", lang)]
+    body = [_head("season", lang, h1, lead, d, day=day), subnav("season", lang)]
     avg = lambda xs: sum(xs) / len(xs) if xs else None  # noqa: E731
     # 3.12. (SEO): a card without data is left out, never shown as a dash
     lg = f.get("launchpad_growth7d")
-    cards = [(f"{avg(w):.0f}" if w else None, "7-day average" if en else "Prosjek 7 dana"),
+    cards = [(f"{avg(w):.0f}" if w else "–", "7-day average" if en else "Prosjek 7 dana"),
              (f"{avg(m):.0f}" if m else None, "30-day average" if en else "Prosjek 30 dana"),
              (str(hot_days), "hot days in the last year" if en else "vrućih dana u zadnjih godinu dana"),
              (f"{peak[1]:.0f}" if peak else None, (f"1-year high ({_date(peak[0], lang)})" if en else

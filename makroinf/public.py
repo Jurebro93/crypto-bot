@@ -97,7 +97,8 @@ T = {
         mood_rule="Each account counts once, with the sign of its calls in the window (conditional, unclear, joke and "
                   "promotional calls are left out). Weighted: more accurate accounts count more and a cluster of "
                   "look-alike accounts counts as one and a half at most. ",
-        src_h="Where this comes from", src_cols=("Side", "Accounts", "Share", "Weighted"), src_posts="posts",
+        src_h="Where this comes from", src_cols=("Side", "Accounts", "Share of all accounts", "Weighted, of all"), src_posts="posts",
+        of_side="of the {k} accounts with a side",
         topics_h="Topics of the day", topics_note="Grouped from {p} market posts of {a} accounts in the 24 hours to {d} "
         "(UTC), refreshed four times a day.", topics_none="No topics yet: they are grouped from the day's market posts.",
         topic_meta="{a} accounts · {p} posts", topic_who="Accounts",
@@ -190,7 +191,8 @@ T = {
         mood_rule="Svaki račun broji se jednom, predznakom svojih izjava u razdoblju (uvjetne, nejasne, šaljive i "
                   "promotivne izjave se ne broje). Ponderirano: točniji računi vrijede više, a skupina sličnih računa "
                   "zajedno najviše kao jedan i pol. ",
-        src_h="Iz čega je izvučeno", src_cols=("Strana", "Računa", "Udio", "Ponderirano"), src_posts="objave",
+        src_h="Iz čega je izvučeno", src_cols=("Strana", "Računa", "Udio od svih računa", "Ponderirano, od svih"), src_posts="objave",
+        of_side="od {k} računa s jasnom stranom",
         topics_h="Teme dana", topics_note="Složeno iz {p} tržišnih objava {a} računa u 24 sata do {d} (UTC), "
         "osvježava se četiri puta dnevno.", topics_none="Još nema tema: slažu se iz tržišnih objava dana.",
         topic_meta="{a} računa · {p} objava", topic_who="Računi",
@@ -420,7 +422,8 @@ def mood_html(lang, m=None):
                       for k, c in (("bik", "b"), ("neutralno", "n"), ("medvjed", "m")))
         cards.append(f"<div class=mdc><div class=l>{esc(t['mood_card'].format(n=b['n'], w=t['win'][key], d=d))}</div>"
                      f"<div class=w><i class='{tone}'></i>{esc(_verdict_word(b['presuda'], lang))}</div>"
-                     f"<div class=mbar>{bar}</div><p><b>{esc(_split(b['strane'], lang))}</b> · {b['broj']['neutralno']} "
+                     f"<div class=mbar>{bar}</div><p><b>{esc(_split(b['strane'], lang))}</b> "
+                     f"({esc(t['of_side'].format(k=b['broj']['bik'] + b['broj']['medvjed']))}) · {b['broj']['neutralno']} "
                      f"{t['sides']['neutralno'].lower()}</p><p>{esc(t['mood_w'].format(v=_verdict_word(b['presuda_pond'], lang).lower(), s=_split(b['strane_pond'], lang)))}</p></div>")
         if not b["n"]:
             continue

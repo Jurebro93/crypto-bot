@@ -223,7 +223,8 @@ def rows(table):
 def owner_page(qs=None):
     """(title, body) for /prijave: both lists, newest first, with CSV links. The caller checks the owner."""
     wl, b2b = rows("rani_pristup"), rows("b2b_upiti")
-    when = (lambda ts: time.strftime("%d.%m.%Y. %H:%M", time.localtime(ts)) if ts else "–")
+    from ui import redak as rd
+    when = (lambda ts: time.strftime("%d.%m.%Y. %H:%M", rd.zg(ts)) + " CET" if ts else "–")
     cnt = {}
     for r in wl:
         cnt[r["plan"]] = cnt.get(r["plan"], 0) + 1

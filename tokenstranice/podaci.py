@@ -367,8 +367,10 @@ def range_of(daily, now):
 
 
 def bounce_list(daily, crash=None, keep=5):
-    """The last `keep` bounces from the bottom 20 % of the trailing 30-day range (veliki/metrics' rule)."""
+    """The last `keep` bounces from the bottom 20 % of the trailing 30-day range (veliki/metrics' rule: one per episode
+    of consecutive days in the zone, its first day)."""
     out = []
+    prev = None
     for i in range(30, len(daily) - 1):
         t = daily[i][0]
         if crash is not None:
@@ -381,6 +383,9 @@ def bounce_list(daily, crash=None, keep=5):
         lo, hi = min(c[3] for c in w), max(c[2] for c in w)
         c = daily[i][4]
         if hi <= lo or not (lo <= c <= lo + 0.2 * (hi - lo)):
+            continue
+        same, prev = prev is not None and i == prev + 1, i
+        if same:
             continue
         nxt = daily[i + 1:i + 8]
         if len(nxt) < 3:
