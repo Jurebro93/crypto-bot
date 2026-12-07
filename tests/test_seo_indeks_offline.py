@@ -54,7 +54,7 @@ def page_data(i, rich):
     days = 30 if rich else 8
     px = [((NOW // D - days + k) * D, 0.01 + k * 0.0001) for k in range(days)]
     return {"mint": mint(i), "symbol": f"C{i}", "ts": NOW, "enough": 1, "days": days,
-            "now": {"price": 0.01, "mcap": 1e9 - i * 1e6, "liq": 5e5, "vol24": 1e6, "chg24": 2.0},
+            "now": {"price": 0.01, "mcap": 1e9 - i * 1e6, "liq": 5e6, "vol24": 1e6, "chg24": 2.0},
             "hist": {"px": px, "vol": [], "mc": [], "liq": []},
             "calls": {"stats": {"n": 5 if rich else 0}, "list": []},
             "holders": {"n_top": 50, "hist": [(px[k][0], 1000 + k) for k in range(days)]} if rich else {},
@@ -711,6 +711,25 @@ class Robots(unittest.TestCase):
         finally:
             srv.close()
 
+
+
+class CoinListable(unittest.TestCase):
+    """7.12. (vlasnik: "Odobreno"): s23 (frozen, 1 $ volume), bp-bpxx (Backpack), vbc (99 % top holders) leave the
+    sitemap; thin liquidity too. The pages stay reachable."""
+
+    def d(self, **kw):
+        base = {"symbol": "PENGU", "name": "Pudgy Penguins",
+                "now": {"mcap": 1e8, "liq": 1e6, "vol24": 5e5}, "holders": {"top10_ex": 30.0}}
+        base.update(kw)
+        return base
+
+    def test_rules(self):
+        self.assertTrue(seoindex.coin_listable(self.d()))
+        self.assertFalse(seoindex.coin_listable(self.d(), active=0))
+        self.assertFalse(seoindex.coin_listable(self.d(now={"mcap": 1.893e8, "liq": 3.07e4, "vol24": 1})))
+        self.assertFalse(seoindex.coin_listable(self.d(symbol="BP", name="Backpack")))
+        self.assertFalse(seoindex.coin_listable(self.d(holders={"top10_ex": 99.0})))
+        self.assertFalse(seoindex.coin_listable(self.d(symbol="SPX", name="SPX6900 (Wormhole)")))
 
 if __name__ == "__main__":
     unittest.main()
