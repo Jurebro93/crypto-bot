@@ -198,14 +198,14 @@ class Events(Db):
 
     def test_1h_and_1d_rules_tiers_and_dedup(self):
         now = 1_800_000_000 - 1_800_000_000 % 86400
-        hours = [(now - 40 * H + i * H, 1, 1, 1, 1.0, 0) for i in range(30)]
-        hours += [(now - 10 * H, 1, 1, 1, 1.2, 0), (now - 9 * H, 1, 1, 1, 1.6, 0), (now - 8 * H, 1, 1, 1, 1.7, 0),
-                  (now - 2 * H, 1, 1, 1, 1.0, 0)]
+        hours = [(now - 40 * H + i * H, 1, 1, 1, 1.0, 500) for i in range(30)]
+        hours += [(now - 10 * H, 1, 1, 1, 1.2, 500), (now - 9 * H, 1, 1, 1, 1.6, 500), (now - 8 * H, 1, 1, 1, 1.7, 500),
+                  (now - 2 * H, 1, 1, 1, 1.0, 500)]
         self.put("1h", hours)
-        days = [(now - (60 - i) * 86400, 1, 1, 1, 1.0, 0) for i in range(50)]
-        days += [(now - 10 * 86400, 1, 1, 1, 1.6, 0), (now - 9 * 86400, 1, 1, 1, 1.0, 0),
-                 (now - 2 * 86400, 1, 1, 1, 1.0, 0), (now - 86400, 1, 1, 1, 1.7, 0),
-                 (now, 1, 1, 1, 1.0, 0)]   # the second daily pump holds the 1h pump's t0: dropped
+        days = [(now - (60 - i) * 86400, 1, 1, 1, 1.0, 5000) for i in range(50)]
+        days += [(now - 10 * 86400, 1, 1, 1, 1.6, 5000), (now - 9 * 86400, 1, 1, 1, 1.0, 5000),
+                 (now - 2 * 86400, 1, 1, 1, 1.0, 5000), (now - 86400, 1, 1, 1, 1.7, 5000),
+                 (now, 1, 1, 1, 1.0, 5000)]   # the second daily pump holds the 1h pump's t0: dropped
         self.put("1d", days)
         # today's MC 10 M at the last close 1.0: the 1h peak 1.7 -> 17 M ("pumpa15"), the daily 1.6 -> 16 M
         evs = pumpe.token_events(self.con, self.c, self.TOK, "X", "0xpool", 10e6, now)
@@ -219,6 +219,16 @@ class Events(Db):
         # a 3 M token: the same jump is "pumpa2"; a 1 M one has no tier
         self.assertEqual({e["tier"] for e in pumpe.token_events(self.con, self.c, self.TOK, "X", "p", 1.5e6, now)},
                          {"pumpa2"})
+
+    def test_dust_candles_are_not_prices(self):
+        """7.12. (OpenIndex +27 226 460 259 %): a candle of one dust trade at an absurd price is skipped everywhere."""
+        now = 1_800_000_000 - 1_800_000_000 % 86400
+        days = [(now - (40 - i) * 86400, 1, 1, 1, 1e-7, 5000) for i in range(40)]
+        days.append((now, 1e-7, 2.72, 1e-14, 2.72, 0.011))   # the dust print
+        self.put("1d", days)
+        self.assertEqual(pumpe.closes(self.con, self.TOK, "1d", now - 50 * 86400)[-1], (now - 86400, 1e-7))
+        self.assertEqual(pumpe.token_events(self.con, self.c, self.TOK, "X", "p", 1e6, now), [])
+        self.assertTrue(store.real_candle("1d", 100) and not store.real_candle("1d", 0.011))
 
     def test_hour_gate(self):
         now = 1_800_000_000

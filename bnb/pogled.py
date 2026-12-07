@@ -49,7 +49,8 @@ def summary(path=None):
         return out
     try:
         out["tokens"] = _one(con, "SELECT COUNT(*) FROM bnb_tokens WHERE meme = 1")
-        out["pumps"] = _one(con, "SELECT COUNT(*) FROM bnb_events WHERE tier IS NOT NULL")
+        out["pumps"] = _one(con, "SELECT COUNT(*) FROM bnb_events WHERE tier IS NOT NULL AND peak_x < ?",
+                             (store.MAX_PEAK_X,))
         out["read"] = _one(con, "SELECT COUNT(*) FROM bnb_cover WHERE depth >= ?", (store.FETCH_DEPTH,))
         out["groups"] = _one(con, "SELECT COUNT(*) FROM bnb_pp WHERE cls = 'prije_pumpe'")
         out["confirmed"] = _one(con, "SELECT COUNT(*) FROM bnb_pp WHERE cls = 'prije_pumpe' AND confirmed_ts IS NOT NULL")
@@ -136,7 +137,8 @@ def pumps(limit=80, path=None):
     if con is None:
         return []
     try:
-        rows = store.q(con, f"SELECT {', '.join(PKEYS)} FROM bnb_events WHERE tier IS NOT NULL ORDER BY t0 DESC LIMIT ?",
+        rows = store.q(con, f"SELECT {', '.join(PKEYS)} FROM bnb_events WHERE tier IS NOT NULL AND peak_x < {store.MAX_PEAK_X} "
+                            "ORDER BY t0 DESC LIMIT ?",
                        (int(limit),))
     finally:
         con.close()
@@ -150,6 +152,9 @@ LKEYS = ("token", "symbol", "name", "dex", "price", "price_ts", "mcap", "chg24",
          "last_pump", "seen_ts")
 
 
+MAX_CHG = 50_000.0   # % in 24 h; above it the change is a bad print, shown as "—" (7.12.)
+
+
 def _prices(con, tokens):
     """{token: (price, price_ts, chg24 %)} from the stored candles: the newest close, the change against the close
     ~24 h earlier (hourly candles), else against the previous daily close."""
@@ -160,8 +165,8 @@ def _prices(con, tokens):
     hour, day = {}, {}
     for res, keep, dest in (("1h", 30, hour), ("1d", 2, day)):
         rows = store.q(con, "SELECT token, ts, c FROM (SELECT token, ts, c, ROW_NUMBER() OVER (PARTITION BY token "
-                            "ORDER BY ts DESC) rn FROM bnb_candles WHERE chain = ? AND res = ?) WHERE rn <= ? "
-                            "ORDER BY token, ts", (store.CHAIN, res, keep))
+                            "ORDER BY ts DESC) rn FROM bnb_candles WHERE chain = ? AND res = ? AND v >= ?) WHERE rn <= ? "
+                            "ORDER BY token, ts", (store.CHAIN, res, store.VOL_FLOOR[res], keep))
         for tok, ts, c in rows:
             if tok in want and c:
                 dest.setdefault(tok, []).append((int(ts), float(c)))
@@ -177,6 +182,8 @@ def _prices(con, tokens):
                 chg = (h[-1][1] / ref[-1] - 1) * 100
         if chg is None and len(d) >= 2 and d[-2][1]:
             chg = (d[-1][1] / d[-2][1] - 1) * 100
+        if chg is not None and abs(chg) > MAX_CHG:   # 7.12.: never a bad print as "+27 226 460 259 %"
+            chg = None
         out[tok] = (last[1], last[0], chg)
     return out
 
@@ -193,6 +200,7 @@ def token_list(limit=400, path=None):
                        (store.CHAIN, int(limit)))
         ev = {t: (n, n15, last) for t, n, n15, last in store.q(
             con, "SELECT token, COUNT(*), SUM(tier = 'pumpa15'), MAX(t0) FROM bnb_events WHERE tier IS NOT NULL "
+                 f"AND peak_x < {store.MAX_PEAK_X} "
                  "GROUP BY token")}
         px = _prices(con, [r[0] for r in rows])
     finally:
@@ -226,13 +234,13 @@ def token(addr, path=None, owner_rows=30):
         tok, sym, name, dex, mc, vol, liq, seen, pool, created = r[0]
         px = _prices(con, [tok]).get(tok, (None, None, None))
         c1d = [(int(ts), float(c)) for ts, c in store.q(
-            con, "SELECT ts, c FROM bnb_candles WHERE chain = ? AND token = ? AND res = '1d' AND c > 0 ORDER BY ts",
-            (store.CHAIN, tok))][-180:]
-        c1h = store.q(con, "SELECT ts, c FROM bnb_candles WHERE chain = ? AND token = ? AND res = '1h' AND c > 0 "
-                           "ORDER BY ts DESC LIMIT 168", (store.CHAIN, tok))
+            con, "SELECT ts, c FROM bnb_candles WHERE chain = ? AND token = ? AND res = '1d' AND c > 0 AND v >= ? ORDER BY ts",
+            (store.CHAIN, tok, store.VOL_FLOOR["1d"]))][-180:]
+        c1h = store.q(con, "SELECT ts, c FROM bnb_candles WHERE chain = ? AND token = ? AND res = '1h' AND c > 0 AND v >= ? "
+                           "ORDER BY ts DESC LIMIT 168", (store.CHAIN, tok, store.VOL_FLOOR["1h"]))
         c1h = [(int(ts), float(c)) for ts, c in reversed(c1h)]
         ev = store.q(con, "SELECT eid, t0, peak_ts, peak_x, tier, mcap0, peak_mc, fetched FROM bnb_events "
-                          "WHERE token = ? AND tier IS NOT NULL ORDER BY t0 DESC", (tok,))
+                          f"WHERE token = ? AND tier IS NOT NULL AND peak_x < {store.MAX_PEAK_X} ORDER BY t0 DESC", (tok,))
         per = {e: (n, s) for e, n, s in store.q(
             con, "SELECT p.eid, SUM(p.bought_before), SUM(p.bought_before AND p.sold_into) FROM bnb_part p "
                  "JOIN bnb_events e ON e.eid = p.eid WHERE e.token = ? AND e.tier IS NOT NULL GROUP BY p.eid", (tok,))}

@@ -12,6 +12,19 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHAIN = "bsc"
+# 7.12. (vlasnik: "+27 226 460 259 %" na BNB listi): GeckoTerminal's candle of a quiet hour/day can be ONE dust trade at
+# an absurd price (OpenIndex: day volume 0,011 $, close 2,72 $ vs 1e-7 $ the day before). A candle under this USD
+# volume is not a price: every reader (prices, 24 h change, pump detection, charts) skips it.
+VOL_FLOOR = {"1d": 100.0, "1h": 10.0, "day": 100.0, "hour": 10.0}
+MAX_PEAK_X = 1000.0   # a "pump" of more than +100 000 % on a >= 30k $ token is a bad print, never shown or counted
+
+
+def real_candle(res, v):
+    """True when a candle of resolution `res` carries enough USD volume to be a price (VOL_FLOOR)."""
+    try:
+        return float(v or 0) >= VOL_FLOOR.get(res, 0.0)
+    except (TypeError, ValueError):
+        return False
 PREFIX = "bnb: "
 # the version of a deep read (bnb_cover.depth): an event read below it is read again (as insajderi/store.FETCH_DEPTH)
 FETCH_DEPTH = 2   # 19.11. 23:00: 2 = read on rpc-bsc.48.club (publicnode returned EMPTY logs past ~10 h, silently)

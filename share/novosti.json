@@ -1,6 +1,11 @@
 [
  {
   "datum": "2026-12-07",
+  "naslov": "Ispravljene BNB promjene cijene",
+  "tekst": "na stranici BNB Chain više se ne prikazuju nemoguće promjene od milijardi posto: dnevne i satne svijeće s gotovo nultim volumenom (jedna sitna transakcija po apsurdnoj cijeni) više se ne broje kao cijena, pa su promjena 24 h, graf i broj pumpi točniji."
+ },
+ {
+  "datum": "2026-12-07",
   "naslov": "Novi jutarnji izvještaj",
   "tekst": "jutarnji e-mail sada prvo pokazuje što je novo u aplikaciji od zadnjeg izvještaja, koji su izvori podataka osvježeni (zadnji upis i broj novih redova po izvoru), stanje na BNB lancu (pumpe, novčanici prije pumpe, mjerenje) i novčanike prije pumpe na Solani; zatim demo trgovanje, trošak po izvoru i server. Bez AI poziva."
  },
