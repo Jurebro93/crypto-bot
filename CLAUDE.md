@@ -71,6 +71,9 @@
   se rjeđe; krediti idu na skupljanje podataka. Korisnici vide rezultat i 2–3 razloga, nikad težine, pragove ni
   formule. Veza novčanika s X računom samo za javne praćene influencere, kao „moguća veza" s dokazima, nikad javno
   indeksirano.
+- Jutarnji izvještaj (7.12., vlasnik: „što se na stranici dodalo, koji su novi podaci osvježeni, što je s BNB tokenima”):
+  report/dnevni.py, bez AI poziva; odjeljak „Što je novo” čita PR-ove iz gita i share/novosti.json, pa svaki PR koji
+  mijenja nešto vidljivo korisniku dodaje unos u share/novosti.json (datum, naslov, tekst, bez env imena i ključeva).
 - Teški poslovi koji ne smiju biti prekinuti: 01–06 CET. Deploy skuplja više promjena u jedan merge.
 - Za sve što se ne može poništiti (brisanje, plaćanje, slanje van, produkcija) pitaj prije.
 - X objave (Buffer): samo sadržaj iz share/novosti.json, bez env imena, ključeva, adresa, troškova, internih servisa.

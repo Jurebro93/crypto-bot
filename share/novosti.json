@@ -1,5 +1,20 @@
 [
  {
+  "datum": "2026-12-07",
+  "naslov": "Novi jutarnji izvještaj",
+  "tekst": "jutarnji e-mail sada prvo pokazuje što je novo u aplikaciji od zadnjeg izvještaja, koji su izvori podataka osvježeni (zadnji upis i broj novih redova po izvoru), stanje na BNB lancu (pumpe, novčanici prije pumpe, mjerenje) i novčanike prije pumpe na Solani; zatim demo trgovanje, trošak po izvoru i server. Bez AI poziva."
+ },
+ {
+  "datum": "2026-11-24",
+  "naslov": "Nova stranica BNB Chain",
+  "tekst": "pumpe na BNB Smart Chainu, novčanici koji kupuju prije njih (sa svakim skokom, iznosima i ostvarenim rezultatom) i mjerenje isplati li se takve novčanike pratiti, u četiri kartice. U izborniku pod Novčanici i tokeni."
+ },
+ {
+  "datum": "2026-11-24",
+  "naslov": "Novčanici koje vrijedi pratiti: više podataka",
+  "tekst": "kartica na stranici Novčanici sortirana je po zadnjoj aktivnosti, a ispod rečenice svaki novčanik otvara popis skokova (token, razina, kad, koliko minuta prije skoka, prodao u rastu, uloženo i izašlo) i povijest sa zaradom."
+ },
+ {
   "datum": "2026-11-20",
   "naslov": "Tržište i tokeni: vremenska crta s BTC-om i indeksom straha i pohlepe",
   "tekst": "nova stranica Tržište i tokeni pokazuje po danima raste li BTC, konsolidira li se ili pada, uz indeks straha i pohlepe i volumen meme platformi, a ispod toga skokove i padove tokena koje pratimo. Mjeri prate li tokeni tržište i bi li mirovanje u strahu i kupnja kad BTC krene gore popravili rezultat ulaza; ništa od toga ne mijenja trgovanje."
