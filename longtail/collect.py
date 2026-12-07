@@ -119,8 +119,10 @@ def refresh(con, gk, now=None):
 def finalize(con, gk, now=None, limit=50):
     """Once a pool is past the horizon, store its hourly path (one call per pool) if not stored yet."""
     now = now or time.time()
-    rows = con.execute("SELECT pool, created_ts FROM pools WHERE created_ts <= ? AND pool NOT IN "
-                       "(SELECT DISTINCT pool FROM candles) LIMIT ?",
+    # NOT EXISTS probes the candles primary key per pool (7.12.: NOT IN (SELECT DISTINCT ...) built the whole set of a
+    # table with millions of rows on every call, and the deep history calls this every minute), newest first
+    rows = con.execute("SELECT pool, created_ts FROM pools p WHERE created_ts <= ? AND NOT EXISTS "
+                       "(SELECT 1 FROM candles c WHERE c.pool = p.pool) ORDER BY created_ts DESC LIMIT ?",
                        (int(now - HORIZON_H * 3600), limit)).fetchall()
     for r in rows:
         before = r["created_ts"] + (HORIZON_H + 2) * 3600
@@ -159,11 +161,16 @@ def backfill(con, gk, rpc=None, hours_ago_min=168, hours_ago_max=336, pages=10, 
 
 
 def set_grad_price(con):
-    """Graduation price and FDV from the first hourly candle (launchpad supply is 1e9); dust pools drop out here."""
-    for r in con.execute("SELECT pool FROM pools WHERE price0 IS NULL").fetchall():
-        c = con.execute("SELECT o FROM candles WHERE pool=? AND ts>0 ORDER BY ts LIMIT 1", (r["pool"],)).fetchone()
-        if c and c["o"]:
-            con.execute("UPDATE pools SET price0=?, fdv0=? WHERE pool=?", (c["o"], c["o"] * 1e9, r["pool"]))
+    """Graduation price and FDV from the first hourly candle (launchpad supply is 1e9); dust pools drop out here.
+    7.12.: one UPDATE (no query per pool: after the long history there are thousands of pools whose path is empty and
+    they were re-read on every step), and the peak of the 7-day path for pools that had no live re-reads."""
+    con.execute("UPDATE pools SET price0 = (SELECT o FROM candles c WHERE c.pool = pools.pool AND c.ts > 0 AND c.o > 0 "
+                "ORDER BY c.ts LIMIT 1) WHERE price0 IS NULL AND EXISTS (SELECT 1 FROM candles c WHERE "
+                "c.pool = pools.pool AND c.ts > 0 AND c.o > 0)")
+    con.execute("UPDATE pools SET fdv0 = price0 * 1e9 WHERE fdv0 IS NULL AND price0 > 0")
+    con.execute("UPDATE pools SET peak = (SELECT MAX(h) FROM candles c WHERE c.pool = pools.pool AND c.ts > 0) "
+                "WHERE peak IS NULL AND price0 > 0 AND EXISTS (SELECT 1 FROM candles c WHERE c.pool = pools.pool "
+                "AND c.ts > 0)")
     con.commit()
 
 

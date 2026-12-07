@@ -57,12 +57,17 @@ allows (500k calls to 31 Dec):
   30 minutes of trades (snipers: buyers, top-5 share, early buyers who sold within 30 min), 1-second candles of the
   first 15 minutes, minute candles of the first 6 hours, holder counts at graduation / +1 h / +24 h; trending pools
   every 10 minutes.
-* **history, 01-06 CET:** the same for every launchpad, hour by hour back to `LONGTAIL_HIST_SINCE` (2026-09-01),
-  at most `LONGTAIL_HIST_NIGHT` (25k) calls a night.
-* **wallets, all day (MemeSonar only):** CoinGecko `top_traders` PnL for every midcap pump and every graduation that
-  reached 2x, and the token's trades around each pump, written into MemeSonar's wallet database with the label
-  `cg_hackathon` (`i2_src`, `i2_cg_pnl`). Off when that database is not there.
-* stops at `LONGTAIL_STOP_AT` (450k) calls used this month, read from `/key` every hour.
+* **history, 01-06 CET:** graduations of every launchpad, hour by hour back to `LONGTAIL_HIST_SINCE` (default
+  2025-03-15, PumpSwap's start), each with its 7-day hourly path; at most `LONGTAIL_HIST_NIGHT` (25k) calls a night.
+  A launchpad with no graduation for `LONGTAIL_HIST_EMPTY_DAYS` (7) days in a row is finished; when all are, the step
+  returns at once and logs once a night.
+* **deep history, all day:** for past graduations, newest first, what live pools get (see below).
+* **wallets, all day (MemeSonar only):** CoinGecko `top_traders` PnL for graduations that reached 1.5x, MemeSonar's
+  midcap and veliki list tokens (every 3 days), 24 h movers over +50 % and midcap pumps, plus the trades around each
+  pump, written into MemeSonar's wallet database with the label `cg_hackathon` (`i2_src`, `i2_cg_pnl`, `i2_cg_tok`,
+  `i2_cg_wallet`). Off when that database is not there.
+* paced to spend the key by `LONGTAIL_SPEND_BY` (2026-12-25) and stop at `LONGTAIL_STOP_AT` (499k) calls used this
+  month (or when `/key` says fewer than `LONGTAIL_RESERVE`, 1,000, remain), read from `/key` every hour.
 
 Key: `LONGTAIL_CG_KEY` (the bot's other CoinGecko key is never used unless `LONGTAIL_USE_MAIN_KEY=1`).
 
@@ -86,3 +91,40 @@ Everything below was added for the hackathon on top of the collector (all of it 
   the sitemap and not opened in robots.txt.
 * Tests: `tests/test_longtailui_offline.py` (synthetic database: same numbers as `analyze.summary`, pages with data,
   without a database and with an empty one, noindex, not in the sitemap, no key leakage).
+
+### 7 December: spend the whole key by 25 December
+
+* **Spend plan.** Each UTC day gets a target: (499,000 − calls used this month at the start of the day) / days left to
+  25 Dec inclusive; after 25 Dec whatever is left, then stop. On 7 Dec that is about 22,300 calls a day. Live
+  collection is served first (~7k a day, never limited); history runs at night with at most what is left after live and
+  a 4k floor for the rest (`LONGTAIL_REST_MIN`); deep history and wallet research share the rest about 75 / 25, and the
+  part one of them cannot use goes to the other. Their allowance is spread over the day (no morning burst). A day that
+  ends under target raises the next days' targets by itself. Requests are spaced 0.15 s (~400/min, under the plan's
+  500), deep history and wallets run in batches of 40 calls with a pause, and the process runs niced. Each day's target
+  is stored (`pace:target:<day>`) and drawn on the API usage page next to the actual calls.
+* **History back to March 2025** (was 1 Sep 2026), with absolute progress per launchpad (the days between two nights
+  no longer re-walk or skip hours), a launchpad that did not exist yet finished after a week of empty hours, and the
+  empty-history busy loop fixed (it used to log "hist <dex>: ... h back" dozens of times a second once it was done).
+* **Deep history** (`deep_hist` in the call counter, `jobs.deep_hist_step`): for every historical graduation without
+  them, newest first: minute candles of the first 6 h (1 call, `before_timestamp`), second candles of the first 15 min
+  (1 call), holders at graduation / +1 h / +24 h (`holders_chart?days=max`, 1 call) and, for pools under ~30 days
+  only, every trade of the first 30 minutes (snipers: buyers, top-5 buyer share, early buyers who sold within 30 min;
+  1 to 15 pages). Limit found: `/trades` has no time window, only the newest trades within a trading period of at most
+  30 days, so older graduations can get candles and holders but no sniper read. When CoinGecko stops keeping a
+  resolution for old pools, a run of 50 empty answers sets an age limit for that read (no calls wasted on it after).
+  About 3 calls per graduation older than 30 days, 4 to 8 for younger ones, plus the hourly path from the history job.
+* **Wallets, wider:** candidates as above, and a per-wallet aggregate across tokens rebuilt every 6 h without any call
+  (`i2_cg_wallet`: tokens, winners it was early in, realized PnL sum, median hold from its own trades, how often it
+  bought before the pump and sold into it). MemeSonar reads it with `longtail.wallets.top_wallets()`. Wallet addresses
+  are never shown on a public page.
+* **Public page:** a totals box (graduations tracked, launchpads, months covered, API calls used), survival by
+  graduation month and launchpad over the whole history (two small inline-SVG charts, 24 h and 7 d, plus a month table
+  with n), and "First 30 minutes": survival by top-5 buyer share and by early-sell share in three groups each, every
+  group with its n and shown from 20 tokens. **API usage page:** the daily target line, a target column, how the credit
+  is paced, and what deep history and wallet research ask for and why. Indexing unchanged (noindex, not in the sitemap).
+* **Token page card "Graduation" / "Bondanje"** (`ui/tokenstranica.graduation_html`) for any token in `survival.db`:
+  graduation date, launchpad and FDV, the top-5 first-buyer share against all measured graduations, and how tokens with a
+  similar start fared, with a link to the tracker. Read-only, cached 10 minutes.
+* Tests: `tests/test_longtail_offline.py` (spin fix, launchpad finished on empty history, pacing, deep history picks only
+  missing pools, age guard, wallet aggregate, candidates) and `tests/test_longtailui_offline.py` (new sections with and
+  without data, target line, token card present / absent).

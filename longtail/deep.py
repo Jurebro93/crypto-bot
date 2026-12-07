@@ -2,8 +2,21 @@
 
   early     minute candles of the first 6 h -> death minute, peak, low, volume            (1 call, any age)
   seconds   1-second candles of the first 15 min -> the snipe and the first dump          (1 call, young pools)
-  snipers   pool trades of the first 30 min -> buyers, concentration, who sold fast       (pages, live only)
+  snipers   pool trades of the first 30 min -> buyers, concentration, who sold fast       (pages, see below)
   holders   holder count at graduation, +1 h, +24 h, max in 7 days                        (1 call)
+
+Old pools (deep history, jobs.deep_hist_step, 7.12.). What the API gives for a pool that graduated long ago:
+  * OHLCV (/ohlcv/minute, /ohlcv/second) takes before_timestamp, so the first 6 h in minutes (and the first 15 min in
+    seconds) of an old pool are one call each, as long as CoinGecko still keeps that resolution for the pool. When it
+    does not, the answer is empty; the job then stops asking for pools that old (an age limit learned from a run of
+    empty answers, see jobs.Guard).
+  * /trades has NO time window: it returns trades newest first, paged with a cursor, within a trading_period of at
+    most 30 days (1d / 7d / 30d; wallets.py uses the same). So the first 30 minutes of a pool are reachable only by
+    paging back from now, and only while the pool is under ~30 days old. For a dead pool that is a page or two; for a
+    busy one the page cap (max_pages) may stop before the window (complete=0, no buyers counted). Older pools get no
+    sniper read at all: that data cannot be bought from this API.
+  * /holders_chart takes days=7 | 30 | max; deep history asks for "max" and keeps whatever points cover graduation
+    (the chart may start later than an old graduation: then at_grad stays empty).
   liq       liquidity add/remove events -> did someone pull the pool                       (1 call, at 7 days)
 Each read is stored once; the job loop (longtail/jobs.py) decides what is due and pays from the budget.
 """
@@ -60,11 +73,21 @@ def trade_row(a, token):
     return a.get("tx_hash"), a.get("tx_from_address"), ts, side, usd, sol, float(tok_amt or 0)
 
 
-def snipers(con, gk, pool, window_s=1800, max_pages=15):
+def trades_period(created, now=None):
+    """The shortest trading_period that reaches back to `created` (None: older than the API's 30 days)."""
+    age_d = ((now or time.time()) - created) / 86400
+    if age_d < 0.95:
+        return "1d"
+    if age_d < 6.9:
+        return "7d"
+    return "30d" if age_d < 29.5 else None
+
+
+def snipers(con, gk, pool, window_s=1800, max_pages=15, period="1d"):
     p0, created = _p0(con, pool)
     token = con.execute("SELECT token FROM pools WHERE pool=?", (pool,)).fetchone()["token"]
     rows, complete = G.trades(gk, f"/networks/solana/pools/{pool}/trades", until_ts=created, max_pages=max_pages,
-                              period="1d")
+                              period=period)
     tr = [trade_row(a, token) for a in rows if a.get("block_timestamp")]
     first = [t for t in tr if created <= t[2] <= created + window_s]
     con.executemany("INSERT OR IGNORE INTO early_trades VALUES (?,?,?,?,?,?,?,?)",
@@ -83,13 +106,15 @@ def snipers(con, gk, pool, window_s=1800, max_pages=15):
                  int(complete)))
 
 
-def holders(con, gk, pool):
+def holders(con, gk, pool, any_age=False):
+    """any_age (deep history): ask for the whole chart (days=max) instead of giving up on pools over 30 days."""
     r = con.execute("SELECT token, created_ts FROM pools WHERE pool=?", (pool,)).fetchone()
     age_d = (time.time() - r["created_ts"]) / 86400
-    if age_d > 30:
+    if age_d > 30 and not any_age:
         con.execute("INSERT OR REPLACE INTO holders (pool) VALUES (?)", (pool,))
         return
-    pts = [(G._iso(t), n) for t, n in G.holders_chart(gk, r["token"], days="7" if age_d < 7 else "30")]
+    days = "7" if age_d < 7 else ("30" if age_d < 30 else "max")
+    pts = [(G._iso(t), n) for t, n in G.holders_chart(gk, r["token"], days=days) if t]
     c = r["created_ts"]
 
     def at(t):
