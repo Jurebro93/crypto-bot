@@ -1,6 +1,11 @@
 [
  {
   "datum": "2026-12-07",
+  "naslov": "Ispravljeni brojevi koji su si proturječili",
+  "tekst": "BNB Chain: pumpe više nemaju nemoguće market capove, veličina skoka prikazuje se kao pravi višekratnik, s popisa meme coina maknute su tokenizirane dionice, ETF-ovi, stablecoini i omotani veliki coini, popis pokazuje samo nedavno viđene tokene, a vrijednost bez market capa označena je kao FDV. Provjera ruga broji udio prođenih provjera od onih koje smo mogli napraviti, a popis najvećih Solana meme coina u naslovu navodi stvarni broj coina i ne prikazuje premoštene kopije. Na stranicama coina 30-dnevni pregled računa se od danas i skriva se kad su podaci stari, a dob i „pratimo od” imaju jedan izvor. Ljestvica influencera stupac poziva računa za istih 14 dana kao presudu, makro influenceri primjenjuju pravilo na prikazani postotak, indeks sezone ima stvarni datum podataka, makro situacija ne navodi burzu bez podataka, a preživljavanje nakon bondanja broji svaki token jednom."
+ },
+ {
+  "datum": "2026-12-07",
   "naslov": "Preživljavanje nakon bondanja: više povijesti i nova kartica na tokenu",
   "tekst": "stranica Graduation survival sada pokriva bondane tokene unatrag do ožujka 2025., s preživljavanjem po mjesecu i launchpadu i podjelom prvih 30 minuta nakon bondanja; na stranici svakog tokena nova kartica Bondanje s rezultatom i razlozima."
  },

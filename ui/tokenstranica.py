@@ -43,7 +43,7 @@ L = {
              "classes and listing status. Updated hourly.",
         h1="{name} ({sym})", sub="price, volume, holders and who called it",
         lead="{name} is a Solana meme coin with a market cap of {mc}, {liq} of liquidity and {vol} traded in the last 24 "
-             "hours. MemeSonar has tracked it since {since}.",
+             "hours.{since}", since=" MemeSonar has tracked it since {d}.",
         back="← Top Solana meme coins", lb="/solana-meme-coins", prof="/coin/", infl="/influencer/", tg="/telegram/",
         frozen={"rug": "We no longer track this token: it was flagged as a rug on {d}. The numbers below are frozen as "
                        "of that day.",
@@ -61,7 +61,7 @@ L = {
                                      "Position in the 30-day range", "Change 7 / 30 / 90 days", "Under the high",
                                      "Days with $50k+ volume (30 / 90 d)", "Average daily volume (30 d)",
                                      "Correlation with Bitcoin (daily / 4 h)", "Beta to Bitcoin (daily)",
-                                     "Higher 72 h after a Bitcoin +3 % day", "Bounces from the 30-day bottom",
+                                     "Higher 72 h after a Bitcoin +3 % day", "Visits to the 30-day bottom (back-to-back days count once)",
                                      "Bounces that reached +15 % in 7 days", "Median best / worst 7 days after",
                                      "Age", "Category"),
         days="{n} days", of="{k} of {n}", cat={"A": "A: old, steady volume, follows Bitcoin",
@@ -127,7 +127,7 @@ L = {
              "influencera, klase holdera i burze. Osvježava se svaki sat.",
         h1="{name} ({sym})", sub="cijena, volumen, holderi i tko ga je zvao",
         lead="{name} je Solana meme coin s tržišnom vrijednošću {mc}, {liq} likvidnosti i {vol} trgovanja u zadnja 24 "
-             "sata. MemeSonar ga prati od {since}.",
+             "sata.{since}", since=" MemeSonar ga prati od {d}.",
         back="← Najveći Solana meme coini", lb="/hr/solana-meme-coini", prof="/hr/coin/", infl="/hr/influencer/",
         tg="/hr/telegram/",
         frozen={"rug": "Ovaj token više ne pratimo: {d} je označen kao rug. Brojke ispod su zamrznute na taj dan.",
@@ -145,7 +145,7 @@ L = {
                                      "Položaj u rasponu 30 dana", "Promjena 7 / 30 / 90 dana", "Ispod vrha",
                                      "Dani s volumenom 50k $+ (30 / 90 d)", "Prosječan dnevni volumen (30 d)",
                                      "Korelacija s Bitcoinom (dnevno / 4 h)", "Beta prema Bitcoinu (dnevno)",
-                                     "Viši 72 h nakon dana Bitcoina +3 %", "Odbijanja s dna 30 dana",
+                                     "Viši 72 h nakon dana Bitcoina +3 %", "Dolasci na dno 30 dana (uzastopni dani broje se jednom)",
                                      "Odbijanja koja su dosegla +15 % u 7 dana", "Medijan najboljeg / najgoreg u 7 dana",
                                      "Dob", "Kategorija"),
         days="{n} dana", of="{k} od {n}", cat={"A": "A: star, stalan volumen, prati Bitcoin", "B": "B: stalan volumen",
@@ -676,8 +676,10 @@ def page(slug, lang):
     rg = d.get("range") or {}
     cs = (d.get("calls") or {}).get("stats") or {}
     enough = bool(p.get("enough"))
+    # 7.12. (audit): "tracked since" = the earliest daily candle the page shows (its chart), else no such sentence
+    first = min((int(x[0]) for x in (d.get("hist") or {}).get("px") or [] if x and x[0]), default=None)
     lead = t["lead"].format(name=name, mc=P._usd(nw.get("mcap"), lang), liq=P._usd(nw.get("liq"), lang),
-                            vol=P._usd(nw.get("vol24"), lang), since=_day(d.get("since") or p.get("first_ts")))
+                            vol=P._usd(nw.get("vol24"), lang), since=t["since"].format(d=_day(first)) if first else "")
     note = ""
     if not p.get("active"):
         note += f"<div class=tpnote>{t['frozen'].get(p.get('out_why') or 'out', t['frozen']['out']).format(d=_day(p.get('out_ts')))}</div>"
@@ -793,6 +795,13 @@ def coin_extra(r, lang, p=None):
     if not p or not p.get("data"):
         return ""
     d, t = p["data"], L[lang]
+    try:   # 7.12. (audit): one age on the page: the rug check's (the coin's creation date), the statistics follow it
+        from ui import coinseo
+        age = coinseo._age_days(r.get("created"))
+    except Exception:  # noqa: BLE001
+        age = None
+    if age is not None and (d.get("m") or {}).get("age_d") is not None:
+        d = dict(d, m=dict(d["m"], age_d=round(age, 1)))
     note = ("" if p.get("active") else f"<div class=tpnote>{t['frozen'].get(p.get('out_why') or 'out', t['frozen']['out'])}"
             f"</div>".format(d=_day(p.get("out_ts"))))
     return (f"<style>{CSS}</style>{note}{stats_html(d, lang)}{graduation_html(r['mint'], lang)}{interpret_html(d, lang)}"

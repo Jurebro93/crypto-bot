@@ -137,7 +137,7 @@ def pool_fates(con):
     for pool, (p0, pts, last_c, last_c_ts) in fates.items():
         row = pools[pool]
         fdv0 = row["fdv0"] or (p0 or 0) * 1e9
-        if not (p0 and pts and fdv0 >= A.MIN_GRAD_FDV):
+        if not (p0 and pts and A.is_grad(fdv0)):   # 7.12.: also not > 500k $ at the start (not a graduation)
             continue
         ev, last, peak = A.fate(p0, pts)
         fnow, fts = last_obs.get(pool, (None, None))
@@ -146,7 +146,7 @@ def pool_fates(con):
         out.append({"pool": pool, "launchpad": _launchpad(row), "name": row["name"], "token": row["token"],
                     "created_ts": row["created_ts"], "event": ev, "last": last, "peak_x": round(peak, 2),
                     "fdv0": row["fdv0"], "fdv_now": fnow, "last_ts": fts})
-    return out
+    return A.first_per_token(out)   # 7.12.: one graduation per token (its earliest pool), never the same mint twice
 
 
 def _km_median(curve):

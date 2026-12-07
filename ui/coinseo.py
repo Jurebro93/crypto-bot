@@ -409,6 +409,27 @@ def score(r):
     return sum(1 for x in c if x[2] == "ok"), len(c)
 
 
+# 7.12. (audit): a coin can have 8 checks (one needs data we lack), so "7 of 9" is the SHARE 7/9 of the checks it
+# had, never a count of 7; "every check" is ok == n; a score is always shown as ok/n of its own n.
+def passes7(ok, n):
+    return bool(n) and ok * 9 >= 7 * n
+
+
+def of9(ok, n):
+    """The score on the 9-check scale (data-r for the "7+" filter)."""
+    return round(9 * ok / n, 2) if n else 0
+
+
+def rug_bars(have, up, mid, down):
+    """[(label "ok/n", coins, colour)] of [(ok, n)], lowest share first; only the scores that occur."""
+    cnt = {}
+    for ok, n in have:
+        if n:
+            cnt[(ok, n)] = cnt.get((ok, n), 0) + 1
+    return [(f"{ok}/{n}", c, up if passes7(ok, n) else mid if ok * 9 >= 5 * n else down)
+            for (ok, n), c in sorted(cnt.items(), key=lambda kv: (kv[0][0] / kv[0][1], kv[0][1]))]
+
+
 # ---------- pages ---------------------------------------------------------------------------------------------------
 
 def prediction(slug, lang):
@@ -554,7 +575,7 @@ RISK = {
         safe="Safe range: {v}",
         today_h="What the rug checks show today",
         today="We checked <b>{n}</b> of the biggest Solana meme coins. <b>{full}</b> pass every check and <b>{seven}</b> "
-              "pass at least 7; the median coin passes <b>{med}</b>. The check that fails most often is "
+              "pass at least 7 of 9 (or the same share of the checks we could run); the median coin passes <b>{med}</b> of 9. The check that fails most often is "
               "<b>{worst}</b> ({wn} coins).",
         box_l="Check any token in our top 100", box_ph="Symbol, name or contract address", box_b="Check",
         box_none="Not in our top 100. We only check coins with real liquidity and holders; see the "
@@ -574,7 +595,7 @@ RISK = {
         a2="We read on-chain data for each coin: mint and freeze authority, top holders, developer share, liquidity "
            "and its ratio to market cap, holders, age and how organic the trading is. Each check passes, warns or fails.",
         q3="How many of the top Solana meme coins pass all checks?",
-        a3="Today {full} of the {n} coins we checked pass every check, and {seven} pass at least 7.",
+        a3="Today {full} of the {n} coins we checked pass every check, and {seven} pass at least 7 of 9 (or the same share of the checks we could run).",
         q4="Does passing every check mean a coin is safe?",
         a4="No. The checks catch the common rug pull mechanics, not a price crash. A token can pass every check and still fall.",
         q5="How often are the rug checks updated?",
@@ -598,7 +619,7 @@ RISK = {
         safe="Sigurno: {v}",
         today_h="Što provjere ruga pokazuju danas",
         today="Provjerili smo <b>{n}</b> najvećih Solana meme coina. <b>{full}</b> prolazi sve provjere, a <b>{seven}</b> "
-              "barem 7; medijan je <b>{med}</b> prođenih. Najčešće pada provjera <b>{worst}</b> ({wn} coina).",
+              "barem 7 od 9 (ili isti udio provjera koje smo mogli napraviti); medijan je <b>{med}</b> od 9 prođenih. Najčešće pada provjera <b>{worst}</b> ({wn} coina).",
         box_l="Provjeri bilo koji token iz našeg top 100", box_ph="Simbol, ime ili adresa ugovora", box_b="Provjeri",
         box_none="Nije u našem top 100. Provjeravamo samo coine s pravom likvidnošću i holderima; vidi "
                  "<a href=/hr/solana-meme-coini>cijelu listu</a>.",
@@ -618,7 +639,7 @@ RISK = {
            "likvidnost i njen omjer prema market capu, holdere, starost i koliko je trgovanje organsko. Svaka provjera "
            "prolazi, upozorava ili pada.",
         q3="Koliko najvećih Solana meme coina prolazi sve provjere?",
-        a3="Danas {full} od {n} provjerenih coina prolazi sve provjere, a {seven} barem 7.",
+        a3="Danas {full} od {n} provjerenih coina prolazi sve provjere, a {seven} barem 7 od 9 (ili isti udio provjera koje smo mogli napraviti).",
         q4="Znači li prolazak svih provjera da je coin siguran?",
         a4="Ne. Provjere hvataju uobičajene načine rug pulla, a ne pad cijene. Token može proći sve provjere i svejedno pasti.",
         q5="Koliko se često provjere ruga osvježavaju?",
@@ -646,7 +667,7 @@ def rug_hub(rows, lang):
     trs = []
     for r, ok, n in scored:
         q = esc(" ".join(str(v or "") for v in (r["name"], r["symbol"], r["slug"])).lower())
-        trs.append(f"<tr data-q=\"{q}\"" + (f" data-r={ok} data-f={1 if ok == n else 0}" if n else "") + ">"
+        trs.append(f"<tr data-q=\"{q}\"" + (f" data-r={of9(ok, n)} data-f={1 if ok == n else 0}" if n else "") + ">"
                    f"<td>{r.get('rank') or ''}</td><td><a href={t['rug'].format(s=r['slug'])}>{esc(r['symbol'] or r['slug'])}</a> "
                    f"<span class=mut>{esc((r['name'] or '')[:30])}</span></td><td class=n>{_usd(r['mcap'], lang)}</td>"
                    f"<td class=n>{f'{ok}/{n}' if n else ''}</td></tr>")
@@ -659,21 +680,15 @@ def rug_hub(rows, lang):
     body.append(V.check_box([(r["slug"], r["symbol"], r["name"], r["mint"]) for r in rows], t["rug"], x["box_l"],
                             x["box_ph"], x["box_b"], x["box_none"]))
     full = sum(1 for ok, n in have if ok == n)
-    seven = sum(1 for ok, _n in have if ok >= 7)
+    seven = sum(1 for ok, n in have if passes7(ok, n))
     if have and per:
         worst = max(per, key=lambda k: (per[k]["bad"], per[k]["warn"]))
         if per[worst]["bad"]:
             body.append(f"<section class=hztoday><h2>{x['today_h']}</h2><p>" + x["today"].format(
-                n=len(have), full=full, seven=seven, med=_num(f"{V.median([ok for ok, _n in have]):g}", lang),
+                n=len(have), full=full, seven=seven, med=_num(f"{round(V.median([of9(ok, n) for ok, n in have]), 1):g}", lang),
                 worst=esc(t["chk"][worst][0]), wn=per[worst]["bad"]) + f"</p><p class=mut>{x['updated']} {when}</p></section>")
     if have:
-        mx = max(n for _ok, n in have)
-        bars = []
-        for k in range(mx + 1):
-            bars.append((f"{k}/{mx}", sum(1 for ok, _n in have if ok == k),
-                         V.UP if k >= 7 else "#d97706" if k >= 5 else V.DOWN))
-        while bars and not bars[0][1]:
-            bars = bars[1:]
+        bars = rug_bars(have, V.UP, "#d97706", V.DOWN)
         body.append(V.columns(x["hist_h"], x["hist_s"], bars))
     if per:
         items = []

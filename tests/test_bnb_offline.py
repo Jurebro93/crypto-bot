@@ -180,6 +180,18 @@ class Sources(unittest.TestCase):
         self.assertFalse(pumpe.meme("XRP", "Binance-Peg XRP Token")[0])
         self.assertFalse(pumpe.meme("FOO", "Binance-Peg Foo")[0])
         self.assertTrue(pumpe.meme("JAGENT", "Jagent")[0])
+        # 7.12.: tokenized stocks / ETFs, companies, stablecoins, wrapped big coins and gold are not meme coins
+        for sym, name in (("NVDAB", "NVIDIA"), ("SPCXB", "SpaceX"), ("QQQB", None), ("SPYB", None), ("TSLAB", "Tesla"),
+                          ("FOO", "Foo ETF"), ("ACME", "Acme Corp"), ("XYZ", "Xyz Inc."), ("GBTC", "Grayscale Trust"),
+                          ("MYUSD", "My Dollar"), ("ZEC", "Zcash Token"), ("ZCASH", "Zcash"), ("XAUM", "Gold"),
+                          ("GOLDT", "Gold Token")):
+            self.assertFalse(pumpe.meme(sym, name)[0], sym)
+        for sym, name in (("CAKEDOG", "Cake Dog"), ("B", "B"), ("PEPE", "Pepe"), ("BOB", "Build On BNB"),
+                          ("GOLDEN", "Golden Doge")):
+            self.assertTrue(pumpe.meme(sym, name)[0], sym)
+        self.assertTrue(pumpe.stable_price([1.0, 0.999, 1.002, 1.001]))
+        self.assertFalse(pumpe.stable_price([1.0, 1.2, 0.9]))
+        self.assertFalse(pumpe.stable_price([1.0, 1.0]))
 
     def test_kind_of(self):
         self.assertEqual(swaps.kind_of("pancakeswap_v2", "0x" + "1" * 40), "v2")
@@ -219,6 +231,15 @@ class Events(Db):
         # a 3 M token: the same jump is "pumpa2"; a 1 M one has no tier
         self.assertEqual({e["tier"] for e in pumpe.token_events(self.con, self.c, self.TOK, "X", "p", 1.5e6, now)},
                          {"pumpa2"})
+
+    def test_dust_last_close_and_absurd_start_mc(self):
+        """7.12.: a last close far below the ones before it is not today's price (median of the last 3), and an event
+        whose start market cap is > 1000x today's is dropped."""
+        self.assertEqual(pumpe.ref_close([(1, 1.0), (2, 1.1), (3, 1e-9)]), 1.0)
+        self.assertEqual(pumpe.ref_close([(1, 1.0), (2, 1.6), (3, 1.0)]), 1.0)   # a real move stays the last close
+        self.assertIsNone(pumpe.ref_close([]))
+        e = {"mcap0": 5e12, "peak_x": 1.0}
+        self.assertTrue(e["mcap0"] > pumpe.MC0_MAX_X * 1e6)
 
     def test_dust_candles_are_not_prices(self):
         """7.12. (OpenIndex +27 226 460 259 %): a candle of one dust trade at an absurd price is skipped everywhere."""

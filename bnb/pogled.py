@@ -32,6 +32,13 @@ FUNNEL_KEYS = ("pumpe15_1h", "pumpe15_1d", "pumpe2_1h", "pumpe2_1d", "duboko", "
                "n_pokrivenost", "klase")
 
 
+def _ev_ok(a="bnb_events"):
+    """SQL: the event is shown (7.12.): a tier, a peak under MAX_PEAK_X and a start market cap not above 1000x the
+    token's market cap now (a dust close made quadrillion-dollar starts; rows are kept, only not shown)."""
+    return (f"{a}.tier IS NOT NULL AND {a}.peak_x < {store.MAX_PEAK_X} AND NOT EXISTS (SELECT 1 FROM bnb_tokens bt "
+            f"WHERE bt.chain = '{store.CHAIN}' AND bt.token = {a}.token AND {a}.mcap0 > 1000 * COALESCE(bt.mcap, bt.fdv))")
+
+
 def _con(path=None):
     return store.ro(path)
 
@@ -49,8 +56,7 @@ def summary(path=None):
         return out
     try:
         out["tokens"] = _one(con, "SELECT COUNT(*) FROM bnb_tokens WHERE meme = 1")
-        out["pumps"] = _one(con, "SELECT COUNT(*) FROM bnb_events WHERE tier IS NOT NULL AND peak_x < ?",
-                             (store.MAX_PEAK_X,))
+        out["pumps"] = _one(con, f"SELECT COUNT(*) FROM bnb_events WHERE {_ev_ok()}")
         out["read"] = _one(con, "SELECT COUNT(*) FROM bnb_cover WHERE depth >= ?", (store.FETCH_DEPTH,))
         out["groups"] = _one(con, "SELECT COUNT(*) FROM bnb_pp WHERE cls = 'prije_pumpe'")
         out["confirmed"] = _one(con, "SELECT COUNT(*) FROM bnb_pp WHERE cls = 'prije_pumpe' AND confirmed_ts IS NOT NULL")
@@ -137,7 +143,7 @@ def pumps(limit=80, path=None):
     if con is None:
         return []
     try:
-        rows = store.q(con, f"SELECT {', '.join(PKEYS)} FROM bnb_events WHERE tier IS NOT NULL AND peak_x < {store.MAX_PEAK_X} "
+        rows = store.q(con, f"SELECT {', '.join(PKEYS)} FROM bnb_events WHERE {_ev_ok()} "
                             "ORDER BY t0 DESC LIMIT ?",
                        (int(limit),))
     finally:
@@ -188,29 +194,63 @@ def _prices(con, tokens):
     return out
 
 
+FRESH_S = 48 * 3600   # 7.12.: the list shows tokens seen within 48 h of the newest list update
+STALE_S = 6 * 3600    # the newest list update older than this: the page says the data may be stale
+
+
+def _not_listed(con, rows):
+    """{token} of rows that are not meme coins by today's rule (bnb/pumpe.meme: stored rows of an older rule are
+    re-filtered at read time) or trade like a stablecoin (the last daily closes all ~1 $)."""
+    from bnb import pumpe
+    out = {r[0] for r in rows if not pumpe.meme(r[1], r[2])[0]}
+    cl = {}
+    for tok, c in store.q(con, "SELECT token, c FROM (SELECT token, c, ROW_NUMBER() OVER (PARTITION BY token ORDER BY "
+                               "ts DESC) rn FROM bnb_candles WHERE chain = ? AND res = '1d' AND v >= ?) WHERE rn <= 5",
+                          (store.CHAIN, store.VOL_FLOOR["1d"])):
+        cl.setdefault(tok, []).append(c)
+    return out | {t for t, cs in cl.items() if pumpe.stable_price(cs)}
+
+
 def token_list(limit=400, path=None):
-    """[{token, symbol, name, dex, price, price_ts, mcap, chg24 (%), vol24, liq, pumps, pumps15, last_pump, seen_ts}]
-    of the stored BNB memecoins, biggest market cap first ([] without the database)."""
+    """[{token, symbol, name, dex, price, price_ts, mcap, mcap_fdv (True: the value is the FDV, no market cap stored),
+    chg24 (%), vol24, liq, pumps, pumps15, last_pump, seen_ts}] of the stored BNB memecoins seen within FRESH_S of the
+    newest list update, biggest market cap first ([] without the database)."""
     con = _con(path)
     if con is None:
         return []
     try:
-        rows = store.q(con, "SELECT token, symbol, name, dex, COALESCE(mcap, fdv), vol24, liq, seen_ts FROM bnb_tokens "
-                            "WHERE chain = ? AND meme = 1 ORDER BY COALESCE(mcap, fdv, 0) DESC LIMIT ?",
-                       (store.CHAIN, int(limit)))
+        rows = store.q(con, "SELECT token, symbol, name, dex, COALESCE(mcap, fdv), vol24, liq, seen_ts, mcap IS NULL "
+                            "AND fdv IS NOT NULL FROM bnb_tokens WHERE chain = ? AND meme = 1 AND seen_ts >= "
+                            "(SELECT MAX(seen_ts) FROM bnb_tokens WHERE chain = ? AND meme = 1) - ? "
+                            "ORDER BY COALESCE(mcap, fdv, 0) DESC LIMIT ?",
+                       (store.CHAIN, store.CHAIN, FRESH_S, int(limit)))
+        drop = _not_listed(con, rows)
+        rows = [r for r in rows if r[0] not in drop]
         ev = {t: (n, n15, last) for t, n, n15, last in store.q(
-            con, "SELECT token, COUNT(*), SUM(tier = 'pumpa15'), MAX(t0) FROM bnb_events WHERE tier IS NOT NULL "
-                 f"AND peak_x < {store.MAX_PEAK_X} "
+            con, f"SELECT token, COUNT(*), SUM(tier = 'pumpa15'), MAX(t0) FROM bnb_events WHERE {_ev_ok()} "
                  "GROUP BY token")}
         px = _prices(con, [r[0] for r in rows])
     finally:
         con.close()
     out = []
-    for tok, sym, name, dex, mc, vol, liq, seen in rows:
+    for tok, sym, name, dex, mc, vol, liq, seen, is_fdv in rows:
         n, n15, last = ev.get(tok, (0, 0, None))
         p, pts, chg = px.get(tok, (None, None, None))
-        out.append(dict(zip(LKEYS, (tok, sym, name, dex, p, pts, mc, chg, vol, liq, n or 0, n15 or 0, last, seen))))
+        d = dict(zip(LKEYS, (tok, sym, name, dex, p, pts, mc, chg, vol, liq, n or 0, n15 or 0, last, seen)))
+        d["mcap_fdv"] = bool(is_fdv)
+        out.append(d)
     return out
+
+
+def stale(rows, now=None):
+    """True (and a logged warning) when the newest list update of `rows` is older than STALE_S."""
+    import logging
+    import time as _t
+    seen = max((r.get("seen_ts") or 0 for r in rows or []), default=0)
+    old = bool(seen) and (now or _t.time()) - seen > STALE_S
+    if old:
+        logging.getLogger("bnb.pogled").warning("BNB popis: zadnje osvježenje prije %.1f h", ((now or _t.time()) - seen) / 3600)
+    return old
 
 
 def token(addr, path=None, owner_rows=30):
@@ -227,11 +267,12 @@ def token(addr, path=None, owner_rows=30):
     if con is None:
         return None
     try:
-        r = store.q(con, "SELECT token, symbol, name, dex, COALESCE(mcap, fdv), vol24, liq, seen_ts, pool, pool_created "
-                         "FROM bnb_tokens WHERE chain = ? AND token = ? AND meme = 1", (store.CHAIN, addr))
+        r = store.q(con, "SELECT token, symbol, name, dex, COALESCE(mcap, fdv), vol24, liq, seen_ts, pool, pool_created, "
+                         "mcap IS NULL AND fdv IS NOT NULL FROM bnb_tokens WHERE chain = ? AND token = ? AND meme = 1",
+                    (store.CHAIN, addr))
         if not r:
             return None
-        tok, sym, name, dex, mc, vol, liq, seen, pool, created = r[0]
+        tok, sym, name, dex, mc, vol, liq, seen, pool, created, is_fdv = r[0]
         px = _prices(con, [tok]).get(tok, (None, None, None))
         c1d = [(int(ts), float(c)) for ts, c in store.q(
             con, "SELECT ts, c FROM bnb_candles WHERE chain = ? AND token = ? AND res = '1d' AND c > 0 AND v >= ? ORDER BY ts",
@@ -240,15 +281,15 @@ def token(addr, path=None, owner_rows=30):
                            "ORDER BY ts DESC LIMIT 168", (store.CHAIN, tok, store.VOL_FLOOR["1h"]))
         c1h = [(int(ts), float(c)) for ts, c in reversed(c1h)]
         ev = store.q(con, "SELECT eid, t0, peak_ts, peak_x, tier, mcap0, peak_mc, fetched FROM bnb_events "
-                          f"WHERE token = ? AND tier IS NOT NULL AND peak_x < {store.MAX_PEAK_X} ORDER BY t0 DESC", (tok,))
+                          f"WHERE token = ? AND {_ev_ok()} ORDER BY t0 DESC", (tok,))
         per = {e: (n, s) for e, n, s in store.q(
             con, "SELECT p.eid, SUM(p.bought_before), SUM(p.bought_before AND p.sold_into) FROM bnb_part p "
-                 "JOIN bnb_events e ON e.eid = p.eid WHERE e.token = ? AND e.tier IS NOT NULL GROUP BY p.eid", (tok,))}
+                 f"JOIN bnb_events e ON e.eid = p.eid WHERE e.token = ? AND {_ev_ok('e')} GROUP BY p.eid", (tok,))}
         sold = store.q(con, "SELECT p.wallet, p.owner, p.eid, p.usd_in, p.usd_out, p.lead_s FROM bnb_part p "
-                            "JOIN bnb_events e ON e.eid = p.eid WHERE e.token = ? AND e.tier IS NOT NULL "
+                            f"JOIN bnb_events e ON e.eid = p.eid WHERE e.token = ? AND {_ev_ok('e')} "
                             "AND p.bought_before = 1 AND p.sold_into = 1", (tok,))
         early = _one(con, "SELECT COUNT(DISTINCT p.wallet) FROM bnb_part p JOIN bnb_events e ON e.eid = p.eid "
-                          "WHERE e.token = ? AND e.tier IS NOT NULL AND p.bought_before = 1", (tok,))
+                          f"WHERE e.token = ? AND {_ev_ok('e')} AND p.bought_before = 1", (tok,))
         listed = {o for (o,) in store.q(con, "SELECT owner FROM bnb_pp WHERE cls IN ('prije_pumpe', 'kandidat')")}
     finally:
         con.close()
@@ -276,5 +317,5 @@ def token(addr, path=None, owner_rows=30):
                       for b in by.values()), key=lambda w: -(w["usd_out"] - w["usd_in"]))[:int(owner_rows)]
     t = dict(zip(LKEYS, (tok, sym, name, dex, px[0], px[1], mc, px[2], vol, liq, len(pumps),
                          sum(1 for p in pumps if p["tier"] == "pumpa15"), pumps[0]["t0"] if pumps else None, seen)))
-    t.update(pool=pool, pool_created=created)
+    t.update(pool=pool, pool_created=created, mcap_fdv=bool(is_fdv))
     return {"token": t, "candles_1d": c1d, "candles_1h": c1h, "pumps": pumps, "buyers": buyers, "wallets": wallets}

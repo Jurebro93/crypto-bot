@@ -83,6 +83,32 @@ class WithData(unittest.TestCase):
         self.assertIsNone(pogled.token("0x" + "ee" * 20))   # not a memecoin
         self.assertIsNone(pogled.token("nope"))
 
+    def test_list_refilter_fresh_fdv_stale(self):
+        """7.12.: stored rows of an older rule are re-filtered (a tokenized stock, a ~1 $ stablecoin), tokens not seen
+        within 48 h of the newest update are off the list, an FDV-only value is labelled FDV, an old list says so."""
+        from bnb import pogled
+        con = store.connect(self.path)
+        add = "INSERT INTO bnb_tokens (chain, token, symbol, name, mcap, fdv, seen_ts, meme) VALUES ('bsc',?,?,?,?,?,?,1)"
+        con.execute(add, ("0x" + "11" * 20, "NVDAB", "NVIDIA", 8e6, None, NOW - 1800))
+        con.execute(add, ("0x" + "12" * 20, "STBL", "Stable Thing", 7e6, None, NOW - 1800))
+        con.execute(add, ("0x" + "13" * 20, "OLDIE", "Old One", 6e6, None, NOW - 3 * 86400))
+        con.execute(add, ("0x" + "14" * 20, "FDVONLY", "Fdv Only", None, 3e6, NOW - 1800))
+        con.executemany("INSERT INTO bnb_candles VALUES (?,?,?,?,?,?,?,?,?)",
+                        [("bsc", "0x" + "12" * 20, "1d", NOW - i * 86400, 0, 0, 0, 1.0 + i * 0.001, 5000) for i in range(4)])
+        con.commit()
+        con.close()
+        rows = pogled.token_list()
+        syms = [r["symbol"] for r in rows]
+        self.assertEqual(syms, ["CAKEDOG", "XSS", "FDVONLY"])
+        self.assertTrue(rows[-1]["mcap_fdv"])
+        self.assertFalse(rows[0]["mcap_fdv"])
+        self.assertIn("FDV", B.public_list("en"))
+        self.assertFalse(pogled.stale(rows, NOW))
+        with self.assertLogs("bnb.pogled", "WARNING"):
+            self.assertTrue(pogled.stale(rows, NOW + 7 * 3600))
+        _t, body = B.app_list({}, now=NOW + 7 * 3600)
+        self.assertIn("Podaci možda nisu svježi", body)
+
     def test_app_list_and_switch(self):
         title, body = B.app_list({}, now=NOW)
         self.assertEqual(title, "BNB Chain tokeni")

@@ -73,7 +73,7 @@ class Page(unittest.TestCase):
         self.assertLess(pumps.index("CAKEDOG"), pumps.index("XSS") if "XSS" in pumps else len(pumps) + 1)
         self.assertIn('href="https://dexscreener.com/bsc/0xaaa1"', pumps)
         self.assertIn("15 M $ i više", pumps)
-        self.assertIn("3,4×", pumps)
+        self.assertIn("4,4×", pumps)   # peak_x 3.4 = +340 %: 4.4× (7.12.)
         self.assertIn("pročitano", pumps)
         # wallets: the confirmed one first, the candidate after, the excluded class never; a fold with every jump
         wal = html.split("<h2 id=novcanici>")[1].split("<h2 id=mjerenje>")[0]

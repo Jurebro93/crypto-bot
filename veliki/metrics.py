@@ -118,8 +118,10 @@ def compute(daily, hourly, btc_d, btc_h, created_ts=None, now=None, crash=None):
         out["days_history"] = len(daily)
     else:
         out["dd_ath"], out["days_history"] = None, 0
-    # bounces from the bottom of the trailing 30-day range (daily), not on a BTC crash day
+    # bounces from the bottom of the trailing 30-day range (daily), not on a BTC crash day; 7.12. (audit): one EPISODE
+    # per run of consecutive days in the bottom zone (its first day), so a week at the bottom is one bounce, not seven
     ups, dns = [], []
+    prev = None
     for i in range(30, len(daily) - 1):
         t = daily[i][0]
         if crash is not None and crash.overlaps(t, t + D - 1):
@@ -128,6 +130,9 @@ def compute(daily, hourly, btc_d, btc_h, created_ts=None, now=None, crash=None):
         lo, hi = min(c[3] for c in w), max(c[2] for c in w)
         c = daily[i][4]
         if hi <= lo or not (lo <= c <= lo + 0.2 * (hi - lo)):
+            continue
+        same, prev = prev is not None and i == prev + 1, i
+        if same:
             continue
         nxt = daily[i + 1:i + 8]
         if len(nxt) < 3:

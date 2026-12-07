@@ -96,7 +96,7 @@ class Page(unittest.TestCase):
         # BNB: the new pump (24 h) with its DexScreener link, the old one not among the new; the wallet row
         bnb = html.split("BNB Chain</div>")[1].split("Novčanici prije pumpe (Solana)")[0]
         self.assertIn('href="https://dexscreener.com/bsc/0xaaa1"', bnb)
-        self.assertIn("3,4×", bnb)
+        self.assertIn("4,4×", bnb)   # peak_x 3.4 (+340 %) is shown as 1 + x (7.12.)
         self.assertNotIn("alert(1)", bnb)
         self.assertIn("0xWALL", bnb)
         self.assertIn("potvrđeno", bnb)

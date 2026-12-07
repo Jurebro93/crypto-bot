@@ -588,11 +588,18 @@ def profile_summary(handle, s, calls, base, lang, sess_names=None):
     return " ".join(out)
 
 
-def _window(pts, days=30):
-    """The last `days` days of a daily series (the whole series when it is shorter)."""
+STALE_DAYS = 2   # 7.12.: a series whose last point is older than this says nothing about "the last 30 days"
+
+
+def _window(pts, days=30, now=None):
+    """The last `days` days FROM NOW of a daily series (the whole series when it is shorter); [] when its last point
+    is older than STALE_DAYS (7.12.: the window was counted from the last candle, so an old series read as recent)."""
     if len(pts) < 2:
         return pts
-    cut = pts[-1][0] - days * DAY
+    now = now or time.time()
+    if now - pts[-1][0] > STALE_DAYS * DAY:
+        return []
+    cut = now - days * DAY
     w = [p for p in pts if p[0] >= cut]
     return w if len(w) >= 2 else pts
 
@@ -604,8 +611,8 @@ def coin_summary(sym, px, holders, calls, rug, lang):
     P = _P()
     out = []
     px = [(int(a), float(b)) for a, b in px or [] if b]
-    if len(px) >= 3:
-        w = _window(px)
+    w = _window(px) if len(px) >= 3 else []
+    if len(w) >= 2:
         d = round((w[-1][0] - w[0][0]) / DAY)
         hi = max(w, key=lambda p: p[1])
         c = w[-1][1] / w[0][1] - 1
@@ -621,8 +628,8 @@ def coin_summary(sym, px, holders, calls, rug, lang):
             s += ", a na toj je razini zatvorio i zadnji dan." if dd < 0.005 else f", a zadnje zatvaranje je {_pct(dd)} ispod njega."
         out.append(s)
     hs = [(int(a), float(b)) for a, b in holders or [] if b]
-    if len(hs) >= 3 and hs[-1][0] - hs[0][0] >= 2 * DAY:
-        w = _window(hs)
+    w = _window(hs) if len(hs) >= 3 and hs[-1][0] - hs[0][0] >= 2 * DAY else []
+    if len(w) >= 2:
         d = round((w[-1][0] - w[0][0]) / DAY)
         c = w[-1][1] / w[0][1] - 1
         a0, a1 = P._int(round(w[0][1]), lang), P._int(round(w[-1][1]), lang)
@@ -836,6 +843,8 @@ def move_qa(sym, px, lang):
     if len(px) < 3:
         return None
     w = _window(px)
+    if len(w) < 2:
+        return None
     d = round((w[-1][0] - w[0][0]) / DAY)
     f = _fmt("price", lang)
     vs = [v for _, v in w]

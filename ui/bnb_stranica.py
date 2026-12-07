@@ -122,7 +122,7 @@ def pumps_html(ps):
             _tok(p.get("token"), p.get("symbol")),
             (esc(TIER.get(p.get("tier"), rd.DASH)), 15 if p.get("tier") == "pumpa15" else 2),
             fts(p["t0"]) if p.get("t0") else rd.DASH,
-            (esc(f"{rd.num(px, 1)}×") if px else rd.DASH, px or 0, "n"),
+            (esc(f"{rd.num(1 + px, 1)}×") if px else rd.DASH, px or 0, "n"),   # peak_x = gain; shown 1 + x
             (esc(rd.usd(p.get("mcap0"))), p.get("mcap0") or 0, "n"),
             (esc(rd.usd(p.get("peak_mc"))), p.get("peak_mc") or 0, "n"),
             (esc(rd.num(p.get("n_part"))) if p.get("n_part") is not None else rd.DASH, p.get("n_part") or 0, "n"),

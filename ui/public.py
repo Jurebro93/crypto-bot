@@ -43,13 +43,15 @@ L = {
         lb_lead="We measure what the price did after every Solana token call an influencer posts on X: 1 hour, 24 hours, "
                 "the peak, and whether it rugged. The score shows who actually moves the market.",
         cols=("#", "Influencer", "Verdict", "1 h", "24 h", "Score", "Hit rate", "Median 24h peak", "Rugs", "Late calls",
-              "Followers", "Calls"),
+              "Followers", "Calls (14 d)"),
         how_h="How the score works",
         how=("1 h: share of calls that reached +10 % before a −20 % stop within the first hour, measured from the minute "
              "of the call (last 14 days).",
              "24 h: share of calls still in profit a day later.",
              "Verdict, from those two numbers: holds up (1 h {h1} or more and 24 h {d24} or more), quick exit only (1 h "
              "{h1} or more, 24 h lower), not worth it (1 h under {h1}), too few calls (under {n} measured in 14 days).",
+             "Period: verdict, 1 h, 24 h and Calls (14 d) cover the last 14 days; score, hit rate, median 24h peak, rugs "
+             "and late calls cover every measured call (the profile shows that total).",
              "Hit rate: share of calls that gained at least 50% within 24 hours.",
              "Median 24h peak: the typical highest point within 24 hours after the call.",
              "Rugs: share of called tokens that dropped 90% or more.",
@@ -81,13 +83,15 @@ L = {
         lb_lead="Za svaki poziv Solana tokena koji influencer objavi na X-u mjerimo što je cijena napravila: nakon sat "
                 "vremena, nakon 24 sata, najviši vrh i je li završio kao rug. Ocjena pokazuje tko stvarno pomiče tržište.",
         cols=("#", "Influencer", "Presuda", "1 h", "24 h", "Ocjena", "Pogodak", "Medijan vrha 24 h", "Rugovi",
-              "Kasni pozivi", "Pratitelji", "Pozivi"),
+              "Kasni pozivi", "Pratitelji", "Pozivi (14 d)"),
         how_h="Kako se računa ocjena",
         how=("1 h: udio poziva koji su u prvom satu došli do +10 % prije stopa −20 %, mjereno od minute poziva (zadnjih "
              "14 dana).",
              "24 h: udio poziva koji su dan kasnije u plusu.",
              "Presuda iz ta dva broja: drži se (1 h {h1} ili više i 24 h {d24} ili više), samo brzo (1 h {h1} ili više, "
              "24 h manje), ne isplati se (1 h ispod {h1}), premalo poziva (manje od {n} izmjerenih u 14 dana).",
+             "Razdoblje: presuda, 1 h, 24 h i Pozivi (14 d) odnose se na zadnjih 14 dana; ocjena, pogodak, medijan vrha "
+             "24 h, rugovi i kasni pozivi na sve izmjerene pozive (taj zbroj je na profilu).",
              "Pogodak: udio poziva koji su narasli barem 50% u 24 sata.",
              "Medijan vrha 24 h: tipičan najviši rast u 24 sata nakon poziva.",
              "Rugovi: udio pozvanih tokena koji su pali 90% ili više.",
@@ -572,7 +576,9 @@ def leaderboard(lang):
                        + f"<td class=n><b>{r['score']:.0f}</b>{_rng(s)}</td><td class=n>{_pct(s.get('hit_rate'))}</td>"
                        f"<td class='n {_cls(s.get('med_max24'))}'>{_pct(s.get('med_max24'), True)}</td>"
                        f"<td class=n>{_pct(s.get('rug_rate'))}</td><td class=n>{_pct(s.get('prepump_rate'))}</td>"
-                       f"<td class=n>{_int(r['followers'], lang)}</td><td class=n>{s.get('measured', 0)}</td></tr>")
+                       f"<td class=n>{_int(r['followers'], lang)}</td>"
+                       # 7.12. (audit): the same 14 days as the verdict next to it (was: every measured call)
+                       f"<td class=n>{(vs.get(r['handle'].lower()) or {}).get('n', 0)}</td></tr>")
         return (f"<div class=tw><table class=coins><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"
                 if trs else f"<p class=mut>{t['none']}</p>")
     have = {r["handle"].lower() for r in star_rows}
@@ -1500,7 +1506,7 @@ LBX = {
         today="Of the {n} Solana meme coins in our list, <b>{up}</b> rose and <b>{down}</b> fell in the last 24 hours; "
               "the median move was <b>{med}</b>. Together they are worth <b>{tot}</b>, and the ten largest hold "
               "<b>{top10}</b> of that. <b>{rug}</b> of {nr} passed at least 7 of our 9 "
-              "<a href=/rug-check>rug checks</a>.",
+              "<a href=/rug-check>rug checks</a> (or the same share of the checks we could run).",
         search="Search a coin by name or symbol", count="{n} of {t} coins match",
         f_mc="Market cap", f_ch="24 h", f_rug="Rug check", all="All", rising="Rising", falling="Falling",
         big10="+10% or more", rug7="7+ of 9 passed", rugl="Under 7",
@@ -1519,7 +1525,7 @@ LBX = {
              "market cap and $10k of daily volume. Thin pools where liquidity is below 0.2% of the market cap are left "
              "out, because their price is easy to fake.",
         q_rug="How many top Solana meme coins pass a rug check?",
-        a_rug="{rug} of the {nr} coins we could check pass at least 7 of 9 on-chain checks (mint and freeze authority, "
+        a_rug="{rug} of the {nr} coins we could check pass at least 7 of 9 on-chain checks, or the same share of the checks we could run (mint and freeze authority, "
               "top holders, developer share, liquidity, holders, age and organic trading). See the "
               "<a href=/rug-check>rug check for every coin</a>.",
         q_upd="How often is the list updated?",
@@ -1535,7 +1541,7 @@ LBX = {
         today="Od {n} Solana meme coina na našoj listi, <b>{up}</b> ih je u zadnja 24 sata poraslo, a <b>{down}</b> "
               "palo; medijan promjene je <b>{med}</b>. Zajedno vrijede <b>{tot}</b>, a deset najvećih drži "
               "<b>{top10}</b> toga. <b>{rug}</b> od {nr} prošlo je barem 7 od naših 9 "
-              "<a href=/hr/provjera>provjera ruga</a>.",
+              "<a href=/hr/provjera>provjera ruga</a> (ili isti udio provjera koje smo mogli napraviti).",
         search="Traži coin po imenu ili simbolu", count="Odgovara {n} od {t} coina",
         f_mc="Market cap", f_ch="24 h", f_rug="Provjera ruga", all="Svi", rising="Rastu", falling="Padaju",
         big10="+10 % ili više", rug7="Prošlo 7+ od 9", rugl="Ispod 7",
@@ -1555,7 +1561,7 @@ LBX = {
              "tržišne vrijednosti i $10k dnevnog volumena. Tanki bazeni u kojima je likvidnost ispod 0,2 % tržišne "
              "vrijednosti ne ulaze, jer im je cijenu lako lažirati.",
         q_rug="Koliko najvećih Solana meme coina prolazi provjeru ruga?",
-        a_rug="{rug} od {nr} coina koje smo mogli provjeriti prolazi barem 7 od 9 provjera na blockchainu (mint i freeze "
+        a_rug="{rug} od {nr} coina koje smo mogli provjeriti prolazi barem 7 od 9 provjera na blockchainu, ili isti udio provjera koje smo mogli napraviti (mint i freeze "
               "ovlast, najveći holderi, udio developera, likvidnost, holderi, starost i organsko trgovanje). Vidi "
               "<a href=/hr/provjera>provjeru ruga za svaki coin</a>.",
         q_upd="Koliko se često lista osvježava?",
@@ -1620,10 +1626,18 @@ def _rug_of(r):
     return (ok, n) if n else None
 
 
+def _top_n(d, n):
+    """7.12.: "top 100" said only when the list holds 100 coins; otherwise the real count (same URL, text only)."""
+    if not n or n == 100:
+        return d
+    return {k: (v.replace("Top 100", f"Top {n}").replace("top 100", f"top {n}") if isinstance(v, str) else v)
+            for k, v in d.items()}
+
+
 def coin_list_parts(rows, lang):
     """(today paragraph, charts html, faq [(q, a)]) for the top list, all from the stored rows; empty parts are ""."""
-    from ui import hubviz as V
-    x, t = LBX[lang], C[lang]
+    from ui import coinseo, hubviz as V
+    x, t = _top_n(LBX[lang], len(rows)), C[lang]
     rug = [r["_rug"] for r in rows if r.get("_rug")]
     chg = [r["chg24h"] for r in rows if r.get("chg24h") is not None]
     tot = sum(r["mcap"] or 0 for r in rows)
@@ -1633,7 +1647,7 @@ def coin_list_parts(rows, lang):
         today = x["today"].format(n=len(rows), up=sum(1 for c in chg if c > 0), down=sum(1 for c in chg if c < 0),
                                   med=_loc(f"{V.median(chg):+.1f}%", lang), tot=_usd(tot, lang),
                                   top10=_loc(f"{100 * top10 / tot:.0f}%", lang),
-                                  rug=sum(1 for ok, _n in rug if ok >= 7), nr=len(rug))
+                                  rug=sum(1 for ok, n in rug if coinseo.passes7(ok, n)), nr=len(rug))
     charts = []
     bands = _trim([(_loc(lab, lang), sum(1 for r in rows if _band(r["mcap"], lo, hi)), V.ACC) for lo, hi, lab in MC_BANDS])
     charts.append(V.columns(x["bands_h"], x["bands_s"], bands))
@@ -1641,9 +1655,7 @@ def coin_list_parts(rows, lang):
                 for lo, hi, lab in CHG_BINS])
     charts.append(V.columns(x["chg_h"], x["chg_s"], cb))
     if rug:
-        mx = max(n for _ok, n in rug)
-        rb = _trim([(f"{k}/{mx}", sum(1 for ok, _n in rug if ok == k), V.UP if k >= 7 else "#d97706" if k >= 5 else V.DOWN)
-                    for k in range(mx + 1)])
+        rb = coinseo.rug_bars(rug, V.UP, "#d97706", V.DOWN)   # 7.12.: each coin's own ok/n, never k of the max n
         charts.append(V.columns(x["rug_h"], x["rug_s"], rb))
     if tot and len(rows) > 10:
         parts = []
@@ -1665,7 +1677,7 @@ def coin_list_parts(rows, lang):
                                                   n3=esc(r3["name"] or r3["symbol"]))))
     faq.append((x["q_in"], x["a_in"]))
     if rug:
-        faq.append((x["q_rug"], x["a_rug"].format(rug=sum(1 for ok, _n in rug if ok >= 7), nr=len(rug))))
+        faq.append((x["q_rug"], x["a_rug"].format(rug=sum(1 for ok, n in rug if coinseo.passes7(ok, n)), nr=len(rug))))
     upd = max((r["updated"] or 0 for r in rows), default=0)
     if upd:
         faq.append((x["q_upd"], x["a_upd"].format(when=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(upd)))))
@@ -1675,8 +1687,8 @@ def coin_list_parts(rows, lang):
 
 def coin_list(lang):
     from ui import coins as K, coinseo, hubviz as V
-    t, base_t, x = C[lang], L[lang], LBX[lang]
-    rows = K.top()
+    rows = [r for r in K.top() if K.listable(r)]   # 7.12.: no non-memes / bridged copies (display only, stored rank)
+    t, base_t, x = _top_n(C[lang], len(rows)), L[lang], _top_n(LBX[lang], len(rows))
     rug_u = coinseo.T[lang]["rug"]
     trs = []
     for r in rows:
@@ -1684,7 +1696,7 @@ def coin_list(lang):
         ok, n = r["_rug"] or (None, 0)
         q = esc(" ".join(str(v or "") for v in (r["name"], r["symbol"], r["slug"])).lower())
         attrs = (f' data-q="{q}"' + (f" data-mc={r['mcap']:.0f}" if r["mcap"] else "")
-                 + (f" data-c={r['chg24h']:.2f}" if r["chg24h"] is not None else "") + (f" data-r={ok}" if n else ""))
+                 + (f" data-c={r['chg24h']:.2f}" if r["chg24h"] is not None else "") + (f" data-r={coinseo.of9(ok, n)}" if n else ""))
         rugc = f"<a href={rug_u.format(s=r['slug'])}>{ok}/{n}</a>" if n else ""
         trs.append(f"<tr{attrs}><td class=mut>{r['rank']}</td><td><a href=\"{t['prof']}{r['slug']}\">{_icon(r['icon'], r['symbol'], r.get('mint'))}"
                    f"{esc(r['name'] or r['symbol'])}</a> <span class=mut>{esc(r['symbol'])}</span>"
@@ -1767,8 +1779,11 @@ def coin_page(slug, lang):
         hp, hsrc = _hist_or_day(hist, "holders", K.day_series(r, 1, r["holders"]), t)
     up = len(pp) >= 2 and pp[-1][1] >= pp[0][1]
     # 3.12. (SEO): the price / market cap history with range toggles and tooltips, from our daily closes
-    pxs = ([(c["day"], c["c"]) for c in o["candles"] if c["c"]] if len(o["candles"]) >= 2 else
-           [tuple(x) for x in (sd.get("hist") or {}).get("px") or []])
+    # 7.12. (audit): the token-page snapshot's daily closes first, the same series its "Change 7 / 30 / 90 days" row
+    # reads, so the 30-day sentence, the chart and the statistics never disagree; our own candles without a snapshot
+    spx = [tuple(x) for x in (sd.get("hist") or {}).get("px") or []]
+    pxs = spx if len(spx) >= 2 else ([(c["day"], c["c"]) for c in o["candles"] if c["c"]] if len(o["candles"]) >= 2
+                                     else spx)
     supply = r["mcap"] / r["price"] if r["mcap"] and r["price"] else None
     ichart = B.chart("c", _sym(r["symbol"], r["mint"]),
                      {"px": pxs, "mc": [(d, v * supply) for d, v in pxs] if supply else []}, lang)

@@ -629,7 +629,7 @@ def demo_html(owner=False, now=None, path_league=None):
             rows.append(
                 f'<tr><td><a href="/token/{quote(tok)}" translate=no>{name}</a><br><span class=mut '
                 f'style="font-weight:400;font-size:12.5px">{rd.h(tag)}</span></td>'
-                f'<td class=mut>{rd.h(time.strftime("%d.%m. %H:%M", time.localtime(t["opened_ts"])) if t.get("opened_ts") else rd.DASH)}'
+                f'<td class=mut>{rd.h((time.strftime("%d.%m. %H:%M", rd.zg(t["opened_ts"])) + " CET") if t.get("opened_ts") else rd.DASH)}'
                 f'<br>{rd.h(rd.usd(t.get("size_usd")))}</td><td>{_ret_cell(t)}</td>'
                 f'<td class="nk-why wrap"><b>{rd.h(who)}</b>{": " + rd.h(why) if why else ""}</td></tr>')
     finally:
@@ -637,7 +637,7 @@ def demo_html(owner=False, now=None, path_league=None):
             icon.close()
     rng = ""
     if s["from"] and s["to"]:
-        rng = f' ({time.strftime("%d.%m.", time.localtime(s["from"]))}–{time.strftime("%d.%m.", time.localtime(s["to"]))})'
+        rng = f' ({time.strftime("%d.%m.", rd.zg(s["from"]))}–{time.strftime("%d.%m.", rd.zg(s["to"]))})'
     summ = f"Otvoreno: {rd.num(s['open'])}; zatvoreno u 14 dana: {rd.num(s['closed'])}{rng}."
     table = ('<div class=rt-wrap><table class="rt nk-dt"><thead><tr><th scope=col>Token</th><th scope=col>Ulaz</th>'
              '<th scope=col>Rezultat (bez troška)</th><th scope=col>Zašto</th></tr></thead><tbody>' + "".join(rows)
