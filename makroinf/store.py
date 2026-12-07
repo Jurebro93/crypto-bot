@@ -31,10 +31,11 @@ SWITCH = "makroinf_javno"    # owner switch: the public pages (default off: rout
 DEFAULT = {
     # caps (USD)
     # (16.11., the owner's second wave: the daily caps 1,50 -> 2,00 $ and 0,50 -> 0,60 $, "more accounts")
+    # (6.12., the owner: "Može": the daily OpenAI cap 0,60 -> 1,00 $; classification had stopped at 0,59 / 0,60)
     # 18.11.: no twitterapi spend until the owner approves a budget (makroinf/xapi.stopped); 27.11. (vlasnik): approved
     # within the X budget (usage/xbudzet: the leftover share of 5 $ a day / 100 $ a month); the daily caps below stay
     "twapi_stop": False,
-    "pilot_twapi_usd": 5.0, "day_twapi_usd": 2.00, "pilot_openai_usd": 4.0, "day_openai_usd": 0.60,
+    "pilot_twapi_usd": 5.0, "day_twapi_usd": 2.00, "pilot_openai_usd": 4.0, "day_openai_usd": 1.00,
     "quality_openai_usd": 1.0, "expand_twapi_usd": 40.0, "expand_openai_usd": 15.0,
     "expand2_twapi_usd": 25.0, "expand2_openai_usd": 8.0,
     # accounts (15.11. navečer, the owner: "pratiti ih 300, 400, 500 ovih najredovitijih"; 16.11., the owner: "možeš
