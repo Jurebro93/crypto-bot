@@ -363,8 +363,8 @@ T = {
 }
 
 
-STALE = {"en": "The data may be stale: the list has not been updated for more than 6 hours.",
-         "hr": "Podaci možda nisu svježi: popis nije osvježen više od 6 sati."}
+STALE = {"en": "The data may be stale: the list has not been updated for more than a day.",
+         "hr": "Podaci možda nisu svježi: popis nije osvježen više od jednog dana."}
 
 
 def _px(x, lang):

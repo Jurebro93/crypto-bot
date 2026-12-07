@@ -46,9 +46,13 @@ DEFAULT = {
     # "header not found" past it); rpc_misc: heads, block times, eth_call, eth_getCode, receipts (publicnode: batch 200).
     # 19.11. 23:00: publicnode answers eth_getLogs older than ~10 h with an EMPTY list (no error) up to ~24 days, so it
     # is never used for logs (bnb/izvori.md)
-    "rpc_logs": ["https://rpc-bsc.48.club"], "rpc_misc": ["https://bsc-rpc.publicnode.com"],
+    # 7.12.: rpc-bsc.48.club now serves only the latest 250 blocks ("only the latest 250 blocks are served"), every
+    # deep read failed and used the whole pass. Measured 7.12.: publicnode returns real logs ~400k blocks (~50 h) back,
+    # an empty list past ~500k: logs move to publicnode and archive_s to 44 h (an event is read only while its whole
+    # window is inside that; "prazno" still guards a silent empty answer)
+    "rpc_logs": ["https://bsc-rpc.publicnode.com"], "rpc_misc": ["https://bsc-rpc.publicnode.com"],
     "rpc_poll": ["https://rpc-bsc.48.club", "https://bsc.drpc.org"],
-    "block_s": 0.45, "max_range": 5_000, "rpc_gap_s": 0.5, "archive_s": 132 * 3600,
+    "block_s": 0.45, "max_range": 5_000, "rpc_gap_s": 0.5, "archive_s": 44 * 3600,
     # the class (insajderi/prijepumpe.py: the same names and numbers); min_sol: 0.05 SOL at the SOL/USD of the day
     "min_sol": 0.05, "pump_min_tokens": 3, "min_confirm": 1, "min_lead_min": 2, "sniper_secs": 60,
     "sniper_share": 0.5, "busy_events_share": 0.6, "mm_min_side": 3, "mm_min_events": 2, "bot_tx_min": 50,

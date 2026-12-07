@@ -78,6 +78,10 @@ def fill(con, c, now, clock, log=print, kind="backfill", max_events=None, gt_bud
             r = chain.fetch_event(con, c, e, rpc, blocks, px, now, clock, log)
             add_calls(con, now, rpc.n - n0)
             read += r["complete"]
+            if r.get("no_history"):
+                out["cut"] = "RPC ne daje povijest"
+                log(f"{store.PREFIX}RPC za logove ne daje stare blokove: čitanje pumpi preskočeno do sljedećeg prolaza")
+                break
             log(f"{store.PREFIX}{e.get('symbol')} {e['tier']} {time.strftime('%d.%m. %H:%M', time.gmtime(e['t0']))}: "
                 f"{r['swaps']} swapova, {r['calls']} poziva, {r['reach']}{'' if r['complete'] else ' (nedovršeno)'}; "
                 f"baza {store.size_mb():.0f} MB")

@@ -19,6 +19,7 @@ from bnb import rpc as brpc
 from bnb import store, swaps
 
 BIG = 1 << 62
+NO_HISTORY = "only the latest"   # the RPC's answer when it serves no old blocks (48.club, 7.12.)
 
 
 # ---------- prices ----------------------------------------------------------------------------------------------------
@@ -202,6 +203,10 @@ def fetch_event(con, c, e, rpc, blocks, px, now, clock=None, log=print):
             except brpc.RpcError as err:
                 log(f"{store.PREFIX}{e.get('symbol') or e['token'][:8]} {name} {a}-{b}: {str(err)[:90]}")
                 complete = False
+                if NO_HISTORY in str(err):   # 7.12.: the endpoint serves no history: every next slice fails the same
+                    con.commit()
+                    return {"swaps": total_sw, "calls": rpc.n - calls0, "complete": False, "reach": "bez povijesti",
+                            "no_history": True}
                 continue
             tr = swaps.parse(sl, tl, e["token"], quote, pools, dec, qdec, is0)
             n = store_trades(con, e, quote, tr, px)
