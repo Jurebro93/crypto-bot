@@ -1,6 +1,11 @@
 [
  {
   "datum": "2026-12-07",
+  "naslov": "Preživljavanje nakon bondanja: više povijesti i nova kartica na tokenu",
+  "tekst": "stranica Graduation survival sada pokriva bondane tokene unatrag do ožujka 2025., s preživljavanjem po mjesecu i launchpadu i podjelom prvih 30 minuta nakon bondanja; na stranici svakog tokena nova kartica Bondanje s rezultatom i razlozima."
+ },
+ {
+  "datum": "2026-12-07",
   "naslov": "Ispravljene BNB promjene cijene",
   "tekst": "na stranici BNB Chain više se ne prikazuju nemoguće promjene od milijardi posto: dnevne i satne svijeće s gotovo nultim volumenom (jedna sitna transakcija po apsurdnoj cijeni) više se ne broje kao cijena, pa su promjena 24 h, graf i broj pumpi točniji."
  },
