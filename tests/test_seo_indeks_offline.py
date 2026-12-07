@@ -731,5 +731,11 @@ class CoinListable(unittest.TestCase):
         self.assertFalse(seoindex.coin_listable(self.d(holders={"top10_ex": 99.0})))
         self.assertFalse(seoindex.coin_listable(self.d(symbol="SPX", name="SPX6900 (Wormhole)")))
 
+    def test_a_member_that_fails_leaves_at_once(self):
+        rows = {"/coin/s23": {"en": "/coin/s23", "hr": "/hr/coin/s23", "section": "coin", "added": "2026-12-06",
+                              "rank": 0}}
+        seoindex._refresh(rows, {}, "coin", [], set(), "2026-12-07", 30)   # not in base any more
+        self.assertEqual(rows, {})
+
 if __name__ == "__main__":
     unittest.main()
