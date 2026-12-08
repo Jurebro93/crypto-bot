@@ -9,10 +9,11 @@
     part of the headline total (makro-6)
   - /best-time-to-trade-crypto: the hand-typed "entries in the US session were the most expensive" is gone; the
     sentence says what the page measures for its busiest session, or nothing (makro-4); the source line names
-    the real sources (makro-5)
+    the real sources (makro-5); "rose 50%+ within 24 h" is said to be the peak before costs (ostalo-9)
   - /graduation-survival: a survival figure for an age is shown only once enough tokens of the group are old enough
     to have reached it, a dash until then (December read "7 days: 5,2 %" for tokens younger than 7 days, liste-9);
-    "with minute candles" counts the same filtered graduations as "tracked" (liste-10, ostalo-4)
+    "with minute candles" counts the same filtered graduations as "tracked" (liste-10, ostalo-4); the API card says
+    how far back the history has got, not only where it is heading (ostalo-7)
   - the two Telegram blog posts: 40,772 means one thing (calls a person wrote) in both posts and both languages,
     the chart carries the total of all posts, and the bot share says what it is a share of (ostalo-5)
   - /telegram-channels: the follower pass counts the channels the public pages show first and the rest in the order of
@@ -31,6 +32,7 @@ import sys
 import tempfile
 import time
 import unittest
+from html import unescape
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -292,6 +294,15 @@ class MarketPages(unittest.TestCase):
                       f"naraslo je 50%+ u 24 h, prema {MP.pct(h['rate'], 'hr', signed=False)} svih poziva.", hr)
         self.assertIn("from 10,650 tokens", en)                  # the citation of the linked study stays
 
+    def test_best_time_says_that_the_fifty_percent_is_a_peak(self):
+        """ostalo-9: "44% rose 50%+ within 24 h" next to the pricing page's "the median call ended at -39% after
+        cost": the first is the highest price of the 24 hours, and the page did not say so."""
+        en = text(public.route("/best-time-to-trade-crypto")[1].decode())
+        hr = text(public.route("/hr/najbolje-vrijeme-za-trgovanje-kriptom")[1].decode())
+        self.assertIn("at any moment of those 24 hours, before trading costs. It is not where the call ended.", en)
+        self.assertIn("u bilo kojem trenutku tih 24 sata", hr)
+        self.assertIn("prije troška trgovanja. To nije ishod na kraju.", hr)
+
     def test_best_time_makes_no_claim_on_thin_data(self):
         d = copy.deepcopy(MP.snapshot())
         for v in d["hours"]["sess"].values():
@@ -445,6 +456,20 @@ class SurvivalPage(unittest.TestCase):
         self.assertEqual(state, "ok")
         self.assertEqual(d["v"], L.DATA_V)
         self.assertEqual(d["launchpads"]["pump.fun"]["n"], 40)
+
+    def test_the_history_job_says_how_far_back_it_has_got(self):
+        """ostalo-7: the API card said "back to PumpSwap's start (March 2025)", the survival page "from 1 Sep 2026"."""
+        p = os.path.join(self.tmp.name, "survival.db")
+        ltbase.build_db(p, counts={"pump.fun": 40}, calls_days=1, hostile=False)
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
+            first = L.summary()[0]["totals"]["first_ts"]
+            card = unescape(text(L.api_page("en")))
+            window = unescape(text(L.survival_page("en")))
+        day = L._date(first, "en")
+        self.assertNotIn("back to PumpSwap's start (March 2025)", card)
+        self.assertIn("backwards towards PumpSwap's start (March 2025)", card)
+        self.assertIn(f"So far the data reach back to {day}.", card)
+        self.assertIn(f"Graduations from {day} to", window)                  # the same day as the survival page's window
 
     def test_minute_candles_count_the_same_graduations_as_tracked(self):
         """liste-10 / ostalo-4: "7.830 tracked" above "8.173 with minute candles"."""

@@ -1006,9 +1006,9 @@ JOBS = {
     "hist": ("History (night window)",
              ["/onchain/pools/megafilter (one creation hour at a time, dead pools included)",
               "/onchain/networks/solana/pools/{pool}/ohlcv/hour (the 7-day path)"],
-             "Past graduations of all three launchpads back to PumpSwap's start (March 2025) with full 7-day paths, so "
-             "the curve has no survivorship bias and every month has its own cohort. A launchpad that had no "
-             "graduations yet is marked finished after a week of empty hours."),
+             "Past graduations of all three launchpads with full 7-day paths, loaded hour by hour backwards towards "
+             "PumpSwap's start (March 2025), so the curve has no survivorship bias and every month has its own "
+             "cohort. A launchpad that had no graduations yet is marked finished after a week of empty hours."),
     "deep_hist": ("Deep history (all day)",
                   ["/onchain/networks/solana/pools/{pool}/ohlcv/minute (first 6 h, before_timestamp)",
                    "/onchain/networks/solana/pools/{pool}/ohlcv/second (first 15 min)",
@@ -1068,9 +1068,15 @@ def api_page(lang="en"):
         src = "Plan numbers from the last hourly /key reading. " if k else "No /key reading stored yet. "
         leg = "".join(f'<span><i style="background:{c}"></i>{esc(JOBS[j][0])}</span>' for j, c in JOB_COLOR.items()
                       if u["jobs"].get(j))
+        # 8.12. (audit ostalo-7): this card said the history goes "back to March 2025" while the survival page's
+        # data window began on 1 Sep 2026: March 2025 is where the job is heading, the window is where it has got to
+        data, _state = summary()
+        first = ((data or {}).get("totals") or {}).get("first_ts")
+        reach = f" So far the data reach back to {_date(first, 'en')}." if first else ""
         jobs = []
         for j, n in sorted(u["jobs"].items(), key=lambda x: -x[1]):
             name, eps, why = JOBS.get(j, JOBS["other"])
+            why += reach if j == "hist" else ""
             eps_html = "".join(f"<li><code>{esc(e)}</code></li>" for e in eps)
             jobs.append(f"<div><b><span class=lt-dot style='background:{JOB_COLOR.get(j, '#999')}'></span>{esc(name)}: "
                         f"{_num(n, 'en')} calls ({_pct(n / u['total'], 'en')})</b><span>{esc(why)}</span>"

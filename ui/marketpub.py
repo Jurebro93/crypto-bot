@@ -23,6 +23,13 @@ from ui.html import esc
 D, H = 86400, 3600
 CACHE_S = int(os.environ.get("MARKET_PUBLIC_CACHE_S", "1800"))
 HIT_X = 0.5                     # an influencer call "worked" when the price rose 50%+ within 24 h (same as everywhere)
+# revizija 7.12., ostalo-9: "rose 50%+ within 24 h" is the PEAK of those 24 hours (calls.max24), not where the call
+# ended and not after cost; next to the pricing page's "the median call ended at -39% after cost" it read as a
+# contradiction. One sentence under the chart says what the number counts.
+HIT_NOTE = {"en": "\"Rose 50%+\" counts a call whose price was at least 50% above the call price at any moment of those "
+                  "24 hours, before trading costs. It is not where the call ended.",
+            "hr": "„Naraslo 50%+” broji poziv čija je cijena u bilo kojem trenutku tih 24 sata bila barem 50 % iznad "
+                  "cijene u trenutku poziva, prije troška trgovanja. To nije ishod na kraju."}
 MIN_HOUR_N = 15                 # hours with fewer measured calls are shown greyed out
 SESSIONS = [("asia", 0, 8), ("eu", 8, 14), ("us", 14, 24)]
 C1, C2, C3, C4, GREY = "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#c3c7d0"
@@ -1101,7 +1108,7 @@ def besttime(lang):
         span = (f"{_date(hrs['from'], lang)} – {_date(hrs['to'], lang)}") if hrs.get("from") else ""
         hrs_n, hrs_rate = hrs["n"], hrs["rate"]
         body.append(f"<div class=mc><h3>{'When influencer calls work: share that rose 50%+ within 24 h, by hour posted' if en else 'Kad pozivi influencera rade: udio koji je narastao 50%+ u 24 h, po satu objave'}</h3>"
-                    + "<p class=ms>" + ((f"{hrs_n:,} first calls of Solana tokens on X, {span}. Grey hours have fewer than {MIN_HOUR_N} calls. Average: {pct(hrs_rate, signed=False)}. Bot accounts excluded.") if en else (_n(f"{hrs_n:,}", lang) + f" prvih poziva Solana tokena na X-u, {span}. Sivi sati imaju manje od {MIN_HOUR_N} poziva. Prosjek: {pct(hrs_rate, lang, signed=False)}. Bot računi izbačeni.")) + "</p>"
+                    + "<p class=ms>" + ((f"{hrs_n:,} first calls of Solana tokens on X, {span}. Grey hours have fewer than {MIN_HOUR_N} calls. Average: {pct(hrs_rate, signed=False)}. Bot accounts excluded. {HIT_NOTE['en']}") if en else (_n(f"{hrs_n:,}", lang) + f" prvih poziva Solana tokena na X-u, {span}. Sivi sati imaju manje od {MIN_HOUR_N} poziva. Prosjek: {pct(hrs_rate, lang, signed=False)}. Bot računi izbačeni. {HIT_NOTE['hr']}")) + "</p>"
                     + _hbars(rates, lang, tip2, lo=lo, color=C2) + "</div>")
     # sessions table
     rows = []
