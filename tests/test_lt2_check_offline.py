@@ -517,19 +517,19 @@ class Creator(Db):
         with mock.patch.object(K, "SHOW_UNREAD_FIRST", False):
             en, _hr = self.both()
         self.assertNotIn(short(self.w), en)
-        # the wallet check read it (a row exists) and lt2 still says no: never shown
+        # the wallet check read another wallet (a row exists) and lt2 still says no: never shown
+        w2 = wallet("read-as-a-program-account")
         rw = sqlite3.connect(self.path)
         rw.execute("CREATE TABLE IF NOT EXISTS wallet_kind(wallet TEXT PRIMARY KEY, owner TEXT, executable INTEGER, "
                    "read_ts INTEGER)")                              # the collection lane's table (plan, E1)
-        rw.execute("INSERT OR REPLACE INTO wallet_kind VALUES(?,?,?,?)", (self.w, PC.PUMP_PROGRAM, 0, NOW))
+        rw.execute("INSERT OR REPLACE INTO wallet_kind VALUES(?,?,?,?)", (w2, PC.PUMP_PROGRAM, 0, NOW))
         rw.commit()
-        try:
-            en, _hr = self.both()
-            self.assertNotIn(short(self.w), en)
-        finally:
-            rw.execute("DROP TABLE wallet_kind")                    # the test's own table in its temporary database
-            rw.commit()
-            rw.close()
+        rw.close()
+        self.fake.unlistable.add(w2)
+        self.fake.extra[self.r0["pool"]] = {"creator": w2, "creator_src": "gt"}
+        en, _hr = self.both()
+        self.assertNotIn(short(w2), en)
+        self.assertIn("The creator wallet is known; its address is not shown.", en)
 
     def test_a_pda_creator_is_never_shown(self):
         pda = PC.find_pda([b"lt2-test"], PC.PUMP_PROGRAM)
@@ -956,12 +956,18 @@ def hk_part(html, a, b):
     return body[i:body.index(f"<h2 id={b} class=s>", i)]
 
 
-class Hackathon(Db):
+class HkBase(Db):
+    """The Hackathon page over the synthetic store with the contract as summary()["lt2"] and a stand-in figure()."""
+
     def setUp(self):
         super().setUp()
         self.block = contract()
         self.fig_calls = []
         H._sol.update(t=0.0, db=None, data=None)
+
+    def tearDown(self):
+        H._sol.update(t=0.0, db=None, data=None)
+        super().tearDown()
 
     def figure(self, key, d, lang, compact=False):
         self.fig_calls.append((key, lang, compact))
@@ -978,6 +984,9 @@ class Hackathon(Db):
         lead = hk_part(html, "answers", "numbers")
         return [tuple(html_lib.unescape(x) for x in m) for m in re.findall(
             r"<div><b(?: class=f)?>([^<]*)</b><span>([^<]*)</span><small>([^<]*)</small></div>", lead)]
+
+
+class Hackathon(HkBase):
 
     def test_five_tiles_with_n_and_window(self):
         en = self.tiles(self.page("en"))
@@ -1230,6 +1239,98 @@ class Hackathon(Db):
             if isinstance(v, str):
                 self.assertEqual(sorted(fields.findall(v)), sorted(fields.findall(H.T["hr"][k])), k)
         self.assertEqual(len(self.tiles(self.page("en"))), len(self.tiles(self.page("hr"))))
+
+
+# ---------- item 8: how CoinGecko and Solana are used -----------------------------------------------------------------------
+
+class HackathonJobs(HkBase):
+    MARK = {"life": "Day candles after the first week", "crash": "to find rugs", "creator": "Token info: the wallet",
+            "capture": "read again days later", "cohort": "12 sample days found on Solana",
+            "dumpers": "Trades around a rug"}
+
+    def cg(self, lang="en", direct=None, usage="real", block="own"):
+        ctx = [mock.patch.object(H, "_job_calls", return_value=direct or {})]
+        if usage != "real":
+            ctx.append(mock.patch.object(H, "_usage", return_value=usage))
+        with contextlib.ExitStack() as st:
+            for c in ctx:
+                st.enter_context(c)
+            html = self.page(lang, block=block)
+        return hk_part(html, "coingecko", "solana")
+
+    def test_job_names_as_the_collection_counts_them(self):
+        self.assertEqual(H.LT2_JOBS, ("life", "crash", "creator", "capture", "cohort", "dumpers"))
+        for lang in ("en", "hr"):
+            names = [r[0] for r in H.JOB_ROWS[lang]]
+            self.assertEqual(len(names), len(set(names)))
+            for job in H.LT2_JOBS + ("live", "hist", "deep_hist", "check", "meta"):
+                self.assertIn(job, names, (lang, job))
+        self.assertEqual([r[0] for r in H.JOB_ROWS["en"]], [r[0] for r in H.JOB_ROWS["hr"]])
+        self.assertEqual([r[1].split(" (")[0] for r in H.JOB_ROWS["en"]],
+                         [r[1].split(" (")[0] for r in H.JOB_ROWS["hr"]])   # the same endpoints in both languages
+
+    def test_a_row_only_for_a_job_that_made_calls(self):
+        part = self.cg()                                              # the test store has no LT2 job yet
+        for mark in self.MARK.values():
+            self.assertNotIn(mark, part)
+        part = self.cg(direct={"cohort": 3210, "crash": 55, "life": 0})
+        text = re.sub(r"<[^>]+>", " ", part)
+        self.assertIn(self.MARK["cohort"], text)
+        self.assertIn("3,210", text)
+        self.assertIn(self.MARK["crash"], text)
+        self.assertIn("in their first 6 hours", text)
+        for job in ("life", "creator", "capture", "dumpers"):
+            self.assertNotIn(self.MARK[job], text, job)
+        self.assertIn("/pools/{pool}/ohlcv/hour", text)
+        hr = re.sub(r"<[^>]+>", " ", self.cg("hr", direct={"cohort": 3210, "life": 7}))
+        self.assertIn("3.210", hr)
+        self.assertIn("iz 12 uzorkovanih dana pronađenog na Solani", hr)
+        self.assertIn("Dnevne svijeće nakon prvog tjedna", hr)
+
+    def test_every_new_row_when_all_have_calls_and_no_double_count(self):
+        direct = {j: 100 + i for i, j in enumerate(H.LT2_JOBS)}
+        text = re.sub(r"<[^>]+>", " ", self.cg(direct=direct))
+        for job, mark in self.MARK.items():
+            self.assertIn(mark, text, job)
+        # once usage() knows a job by name, its number is the one shown (the same table, not added twice)
+        u = dict(LT.usage())
+        u["jobs"] = dict(u["jobs"], life=4321)
+        text = re.sub(r"<[^>]+>", " ", self.cg(direct={"life": 4321}, usage=u))
+        self.assertEqual(text.count("4,321"), 1)
+
+    def test_job_calls_reads_the_calls_table(self):
+        got = H._job_calls()
+        want = {j: int(n) for j, n in self.con.execute("SELECT job, SUM(n) FROM calls GROUP BY job")}
+        self.assertEqual(got, want)
+        self.assertTrue(got.get("live"))
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": os.path.join(self.tmp.name, "nema.db")}):
+            self.assertEqual(H._job_calls(), {})                     # no store: nothing, and no file is created
+            self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "nema.db")))
+
+    def test_solana_lines_only_when_the_data_is_there(self):
+        en = hk_text(self.page("en"))
+        sol = en[en.index("How Solana is used"):en.index("For the judges")]
+        self.assertIn("The creator wallet of a pump.fun token is read from its bonding-curve account, 100 tokens per "
+                      "call. A wallet is checked to be an ordinary wallet before it is listed. The creator is known "
+                      "for 11,320 graduations so far.", sol)
+        self.assertIn("pump.fun migrations per day are counted on Solana; for the sample days (12) every migration "
+                      "was read (2,900) to check how many graduations we found.", sol)
+        hr = hk_text(self.page("hr"))
+        self.assertIn("Kreator je dosad poznat za 11.320 bondanja.", hr)
+        self.assertIn("za uzorkovane dane (12) pročitana je svaka migracija (2.900)", hr)
+        self.block["cohort"].update(chain_days=0, chain_n=0)          # no sample day read yet: the short sentence
+        en = hk_text(self.page("en"))
+        self.assertIn("pump.fun migrations per day are counted on Solana to check how many graduations we found.", en)
+        self.assertNotIn("sample days (", en)
+        for m in self.block["months"]:
+            m["coverage_src"], m["coverage"] = None, None
+        self.block["coverage"]["creator"]["done"] = 0
+        en = hk_text(self.page("en"))
+        self.assertNotIn("migrations per day", en)
+        self.assertNotIn("bonding-curve account, 100 tokens", en)
+        en = hk_text(self.page("en", block=None))
+        self.assertNotIn("migrations per day", en)
+        self.assertNotIn("100 tokens per call", en)
 
 
 class ChartMarker(unittest.TestCase):

@@ -143,6 +143,13 @@ T = {
                   "graduation pool and, for pump.fun tokens, the bonding-curve account, with the slot it was read at.",
         run_check="Check one token yourself on the page {page}: paste the address of a token that just graduated. "
                   "From a clean copy, without a key:",
+        # LT2 (9.12.): shown only when the store has what the sentence talks about
+        sol_creator="The creator wallet of a pump.fun token is read from its bonding-curve account, 100 tokens per "
+                    "call. A wallet is checked to be an ordinary wallet before it is listed. The creator is known "
+                    "for {n} graduations so far.",
+        sol_migr="pump.fun migrations per day are counted on Solana; for the sample days ({d}) every migration was "
+                 "read ({n}) to check how many graduations we found.",
+        sol_migr_days="pump.fun migrations per day are counted on Solana to check how many graduations we found.",
         run_h="For the judges",
         run_p="Run the tracker's offline tests from a clean copy (Python 3.10 or newer, standard library only, no key):",
         run_more="Every other step (local pages, sample data, your own key) is in the README on GitHub.",
@@ -231,6 +238,12 @@ T = {
                   "pool bondanja i, kod pump.fun tokena, račun bonding krivulje, uz slot u kojem je pročitano.",
         run_check="Provjeri jedan token sam na stranici {page}: zalijepi adresu tokena koji je upravo bondao. Iz "
                   "čiste kopije, bez ključa:",
+        sol_creator="Novčanik kreatora pump.fun tokena čita se s računa njegove bonding krivulje, 100 tokena po "
+                    "pozivu. Prije prikaza provjerava se da je novčanik običan novčanik. Kreator je dosad poznat za "
+                    "{n} bondanja.",
+        sol_migr="pump.fun migracije po danu broje se na Solani; za uzorkovane dane ({d}) pročitana je svaka "
+                 "migracija ({n}) da se provjeri koliko smo bondanja pronašli.",
+        sol_migr_days="pump.fun migracije po danu broje se na Solani da se provjeri koliko smo bondanja pronašli.",
         run_h="Za suce",
         run_p="Pokreni offline testove trackera iz čiste kopije (Python 3.10 ili noviji, samo standardna biblioteka, "
               "bez ključa):",
@@ -266,6 +279,25 @@ JOB_ROWS = {
         ("check", "/networks/solana/tokens/{token}/pools · /pools/{pool}/ohlcv/hour",
          "Token check (on request): the graduation pool of a token that is not in the sample yet and its path since "
          "graduation, at most two calls per check, none for a token already in the sample (token check page)"),
+        # LT2 (9.12.): each of these rows appears only once the job has made calls (names as in the calls table)
+        ("life", "/pools/{pool}/ohlcv/day",
+         "Day candles after the first week: which graduations are still alive after 30, 60 and 90 days (graduation "
+         "survival page, token check page)"),
+        ("crash", "/pools/{pool}/ohlcv/minute (first 6 hours, read again)",
+         "Minute candles of the first 6 hours, to find rugs: how many graduations were rugs in their first 6 hours, "
+         "at which minute and at which market value (graduation survival page, token check page)"),
+        ("creator", "/networks/solana/tokens/{token}/info",
+         "Token info: the wallet that launched each token, to see which wallets launch again (graduation survival "
+         "page, token check page)"),
+        ("capture", "/onchain/pools/megafilter (past hours, read again later)",
+         "The graduations list read again days later, to measure how many graduations it still lists (the coverage "
+         "numbers on the graduation survival page)"),
+        ("cohort", "/pools/{pool}/ohlcv/hour",
+         "Hourly candles of every pump.fun graduation of 12 sample days found on Solana, so the ones we never saw "
+         "alive are counted too (graduation survival page)"),
+        ("dumpers", "/pools/{pool}/trades",
+         "Trades around a rug: wallets that sold just before the crash in more than one token (graduation survival "
+         "page)"),
         ("meta", "/key", "Pacing of the collection and the judges' card"),
     ],
     "hr": [
@@ -281,9 +313,28 @@ JOB_ROWS = {
         ("check", "/networks/solana/tokens/{token}/pools · /pools/{pool}/ohlcv/hour",
          "Provjera tokena (na zahtjev): pool bondanja tokena koji još nije u uzorku i njegov put od bondanja, najviše "
          "dva poziva po provjeri, nijedan za token koji je već u uzorku (stranica provjere tokena)"),
+        ("life", "/pools/{pool}/ohlcv/day",
+         "Dnevne svijeće nakon prvog tjedna: koja su bondanja još živa nakon 30, 60 i 90 dana (stranica "
+         "preživljavanja, stranica provjere tokena)"),
+        ("crash", "/pools/{pool}/ohlcv/minute (prvih 6 sati, ponovno čitanje)",
+         "Minutne svijeće prvih 6 sati, za pronalazak rugova: koliko je bondanja doživjelo rug u prvih 6 sati, u "
+         "kojoj minuti i pri kojoj tržišnoj vrijednosti (stranica preživljavanja, stranica provjere tokena)"),
+        ("creator", "/networks/solana/tokens/{token}/info",
+         "Podaci o tokenu: novčanik koji je lansirao svaki token, da se vidi koji novčanici lansiraju ponovno "
+         "(stranica preživljavanja, stranica provjere tokena)"),
+        ("capture", "/onchain/pools/megafilter (prošli sati, ponovno čitanje kasnije)",
+         "Popis bondanja pročitan ponovno nakon nekoliko dana, da se izmjeri koliko bondanja još navodi (brojke "
+         "pokrivenosti na stranici preživljavanja)"),
+        ("cohort", "/pools/{pool}/ohlcv/hour",
+         "Satne svijeće svakog pump.fun bondanja iz 12 uzorkovanih dana pronađenog na Solani, da se broje i ona koja "
+         "nikad nismo vidjeli živa (stranica preživljavanja)"),
+        ("dumpers", "/pools/{pool}/trades",
+         "Tradeovi oko ruga: novčanici koji su prodali neposredno prije pada u više tokena (stranica "
+         "preživljavanja)"),
         ("meta", "/key", "Tempo prikupljanja i kartica za suce"),
     ],
 }
+LT2_JOBS = ("life", "crash", "creator", "capture", "cohort", "dumpers")
 OFF_ROW = {"en": "/pools/{pool}/ohlcv/second · /tokens/{token}/holders_chart · /networks/solana/trending_pools",
            "hr": "/pools/{pool}/ohlcv/second · /tokens/{token}/holders_chart · /networks/solana/trending_pools"}
 
@@ -348,6 +399,24 @@ def _usage():
     except Exception as e:  # noqa: BLE001
         print(f"hackathon: pozivi: {type(e).__name__}: {e}"[:200], flush=True)
         return None
+
+
+def _job_calls():
+    """{job: calls} straight from the tracker's calls table, for the jobs usage() has no name for yet (it sums every
+    job it does not know into one "other" entry). Read only; {} without a store or on any error."""
+    try:
+        LT = _lt()
+        con = LT._ro()
+        if con is None:
+            return {}
+        try:
+            rows = LT._q(con, "SELECT job, SUM(n) FROM calls GROUP BY job")
+        finally:
+            con.close()
+        return {r[0]: int(r[1] or 0) for r in rows if r[0]}
+    except Exception as e:  # noqa: BLE001
+        print(f"hackathon: pozivi po poslu: {type(e).__name__}: {e}"[:200], flush=True)
+        return {}
 
 
 def solana_counts():
@@ -725,7 +794,11 @@ def _coingecko(lang):
     t = T[lang]
     head = f"<h2 id=coingecko class=s>{t['cg_h']}</h2><p class=hk-note>{esc(t['cg_p'])}</p>"
     u = _usage() or {}
-    jobs = u.get("jobs") or {}
+    jobs = dict(u.get("jobs") or {})
+    direct = _job_calls()
+    for job in LT2_JOBS:   # LT2: new job names, counted where usage() does not list them by name
+        if not jobs.get(job) and direct.get(job):
+            jobs[job] = direct[job]
     rows = []
     for job, eps, drives in JOB_ROWS[lang]:
         n = jobs.get(job)
@@ -756,7 +829,28 @@ def _date_iso(s, lang):
         return esc(str(s))
 
 
-def _solana(lang):
+def _solana_lt2(lang, b):
+    """LT2: what else is read straight from Solana, each sentence only when summary()["lt2"] shows that it happened:
+    creators read from the curve accounts (`coverage.creator.done`), migrations counted on-chain (a month whose
+    coverage comes from a chain count, or sample days in `cohort`)."""
+    b = b if isinstance(b, dict) else {}
+    t, out = T[lang], []
+    done = _dict(_dict(b.get("coverage")).get("creator")).get("done")
+    if _isnum(done) and done > 0:
+        out.append(t["sol_creator"].format(n=_num(done, lang)))
+    co = _dict(b.get("cohort"))
+    days, n_chain = co.get("chain_days"), co.get("chain_n")
+    months = b.get("months") if isinstance(b.get("months"), list) else []
+    counted = any(_dict(m).get("coverage_src") in ("migr", "onchain") and _isnum(_dict(m).get("coverage"))
+                  for m in months)
+    if _isnum(days) and days > 0 and _isnum(n_chain) and n_chain > 0:
+        out.append(t["sol_migr"].format(d=_num(days, lang), n=_num(n_chain, lang)))
+    elif counted:
+        out.append(t["sol_migr_days"])
+    return out
+
+
+def _solana(lang, b=None):
     t = T[lang]
     out = [f"<h2 id=solana class=s>{t['sol_h']}</h2>"]
     try:
@@ -781,6 +875,9 @@ def _solana(lang):
     ck = _check_page(lang)
     if ck:
         out.append(f"<p>{esc(t['sol_check'])} {_a(ck[0], ck[1])} · <code>{esc(CHECK_CMD)}</code></p>")
+    extra = _solana_lt2(lang, b)
+    if extra:
+        out.append("<ul>" + "".join(f"<li>{esc(x)}</li>" for x in extra) + "</ul>")
     out.append(f"<p class=hk-note>{esc(t['sol_note'])} {_a(CODE_URL, t['sol_code'], ext=True)}.</p>")
     return "".join(out)
 
@@ -843,8 +940,8 @@ def page(lang="en", msg=None, readme=None, now=None):
     if any(lead):
         parts.extend(lead)
         parts.append(_try(lang))
-    for fn in (lambda: _numbers(lang, now, live), lambda: _coingecko(lang), lambda: _solana(lang),
-               lambda: _judges(lang)):
+    for fn in (lambda: _numbers(lang, now, live), lambda: _coingecko(lang),
+               lambda: _solana(lang, _lt2_block(live[0])), lambda: _judges(lang)):
         try:
             parts.append(fn())
         except Exception as e:  # noqa: BLE001 - one broken section never takes the page down
