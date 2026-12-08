@@ -875,8 +875,11 @@ def honest_block(handle, lang, me=None, kind="x"):
         if me and me.get("followers"):
             who += f" · {_int(me.get('followers'), lang)} {members}"
         who += f" · {since_w} {since}"
-    cards = "".join(f"<div class=card><b>{v}</b><span>{lab}</span></div>" for v, lab in zip(
-        (s["n"], pct(s["up1h"]), pct(s["hit15"]), pct(s["med24"], True), pct(s["rug"])), p["hcards"]))
+    # 8.12. (review, audit influenceri-4): below the minimum sample only the count is shown ("100 %" of one call
+    # said nothing); the shares appear once the account has enough clean calls
+    vals = ((s["n"], pct(s["up1h"]), pct(s["hit15"]), pct(s["med24"], True), pct(s["rug"])) if s["enough"]
+            else (s["n"], "–", "–", "–", "–"))
+    cards = "".join(f"<div class=card><b>{v}</b><span>{lab}</span></div>" for v, lab in zip(vals, p["hcards"]))
     parts = [f"<h2 class=s>{p['h_h']}</h2><p class=mut>{p['h_note']}</p>"
              f"<div class='cards c5'>{cards}</div>"]
     if not s["enough"]:

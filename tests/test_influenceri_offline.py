@@ -262,6 +262,10 @@ class Profile(Base):
         self.assertIn('content="noindex', html)
         listen = html.split("Does the market listen?")[1].split("</table>")[0]
         self.assertNotIn("%", listen)
+        # review 8.12.: the clean-call cards show the count only, no share of 6 calls
+        cards = html.split("class='cards c5'>")[1].split("</div></div>")[0]
+        self.assertIn("<b>6</b>", cards)
+        self.assertNotRegex(cards, r"<b>[+-]?\d+%</b>")
         self.assertIn("too few to say anything", html)
         self.assertNotIn("we need", html)
         self.assertNotIn("Fewer than 10", html)
