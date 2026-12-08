@@ -21,6 +21,7 @@ another table is rewritten, and no exception leaves step(). The collector calls 
 """
 import base64
 import calendar
+import http.client
 import inspect
 import json
 import os
@@ -85,7 +86,15 @@ EMPTY_TRIES = 3            # empty signature pages in a row before the list is t
 ANCHOR_WINDOW_S = 5400     # the anchor check uses pools created in the last 90 minutes
 ANCHOR_TRIES = 3
 ANCHOR_EVERY = 600
-WAIT_MIN, WAIT_MAX = 300, 6 * 3600   # pause of the node phases after a request without an answer (doubles)
+WAIT_MIN, WAIT_MAX = 300, 6 * 3600   # pause of the history reads after a request without an answer (doubles)
+# The forward read has its own, shorter pause: the public node keeps only a few hours of an account's signature list
+# within reach, so a forward read that rests longer than that loses its place and the day it was counting.
+RECENT_WAIT_MAX = 3600
+QUIET_FAILS = 5            # node pauses in a row (over an hour without an answer) after which done() stops waiting
+BUSY_MIN = 500             # a page is judged busy only when it holds at least this many signatures
+CG_WAIT = 600              # pause of the CoinGecko reads after the service did not answer
+ERR_APART = 3600           # a read without an answer counts against its pool once an hour: three tries span two hours
+KEY_CODES = (401, 402, 403, 429)   # refusals of the key, not of a pool: read like a service that does not answer
 TX_OPTS = {"encoding": "json", "maxSupportedTransactionVersion": 1}
 
 TABLES = """
@@ -177,7 +186,7 @@ _clock = time.monotonic
 
 class _Node:
     def __init__(self, r, share):
-        self.r, self.left, self.failed, self.answered = r, share, False, 0
+        self.r, self.left, self.failed, self.answered, self.err = r, share, False, 0, ""
         self.until = _clock() + STEP_SECONDS
 
     def room(self, n=1):
@@ -187,7 +196,10 @@ class _Node:
         if not force and not self.room():
             raise _Stop("share")
         c0 = getattr(self.r, "calls", 0)
-        res = self.r.call(method, params)
+        try:
+            res = self.r.call(method, params)
+        except Exception as e:  # noqa: BLE001  the client lets some connection errors through: read as no answer
+            res, self.err = None, type(e).__name__
         self.left -= max(1, getattr(self.r, "calls", 0) - c0)   # retries inside the client count too
         if res is not None:
             self.answered += 1
@@ -203,9 +215,12 @@ class _Node:
 
 def _keys(tx):
     """Every account of a transaction: the static keys plus the ones loaded from lookup tables."""
-    msg = ((tx or {}).get("transaction") or {}).get("message") or {}
-    keys = [k if isinstance(k, str) else (k or {}).get("pubkey") for k in msg.get("accountKeys") or []]
-    la = ((tx or {}).get("meta") or {}).get("loadedAddresses") or {}
+    if not isinstance(tx, dict):
+        return []
+    msg = (tx.get("transaction") or {}).get("message") or {}
+    keys = [k if isinstance(k, str) else k.get("pubkey") if isinstance(k, dict) else None
+            for k in msg.get("accountKeys") or []]
+    la = (tx.get("meta") or {}).get("loadedAddresses") or {}
     return keys + list(la.get("writable") or []) + list(la.get("readonly") or [])
 
 
@@ -218,15 +233,18 @@ def migration(tx):
 
     A migration succeeded, runs both programs, and after it the largest holder of a non-WSOL mint is an owner that
     held none of it before: that owner is the new pool (still to be checked against the pool account)."""
-    meta = (tx or {}).get("meta") or {}
-    if not tx or meta.get("err") is not None:
+    if not isinstance(tx, dict):
+        return None
+    meta = tx.get("meta") or {}
+    if meta.get("err") is not None:
         return None
     keys = set(_keys(tx))
     if PC.PUMP_PROGRAM not in keys or PUMPSWAP_PROGRAM not in keys:
         return None
-    had = {(b.get("mint"), b.get("owner")) for b in meta.get("preTokenBalances") or [] if _amount(b) > 0}
+    rows = lambda name: [b for b in meta.get(name) or [] if isinstance(b, dict)]  # noqa: E731
+    had = {(b.get("mint"), b.get("owner")) for b in rows("preTokenBalances") if _amount(b) > 0}
     best = {}
-    for b in meta.get("postTokenBalances") or []:
+    for b in rows("postTokenBalances"):
         mint, owner, amt = b.get("mint"), b.get("owner"), _amount(b)
         if not mint or not owner or mint == collect.WSOL or amt <= 0:
             continue
@@ -374,7 +392,8 @@ def _sigs(con, node, log, now):
         _set(con, "sigs_fail", 0)
         _set(con, "sigs_empty", 0)
         times = [s["blockTime"] for s in res if s.get("blockTime")]
-        if len(res) >= page and times and (max(times) - min(times)) < 3600 * len(res) / 1000:
+        # judged on large pages only: a hundred signatures inside six minutes is a burst, not a busy account
+        if len(res) >= max(page, BUSY_MIN) and times and (max(times) - min(times)) < 3600 * len(res) / 1000:
             con.commit()
             return _stop_sigs(con, log, f"busy page at {_day(max(times))}: over 1,000 transactions an hour")
         ended, prev = False, cur
@@ -433,11 +452,16 @@ def _tail(con, node, log, now):
         return
     if now - st.get("ts", 0) < TAIL_EVERY:
         return
-    new, before, whole = [], None, False
+    new, before, whole, quiet = [], None, False, False
     for _ in range(TAIL_PAGES_MAX):   # back from the newest until the last one seen is in the page: no gap possible
+        if not node.room():
+            if not new:
+                return   # nothing asked in this step: not a try
+            break        # the gap does not fit into one step: a failed try, not a read repeated in every pass
         opts = {"limit": TAIL_PAGE, "before": before} if before else {"limit": TAIL_PAGE}
         res = node.call("getSignaturesForAddress", [ANCHOR, opts])
         if not res:
+            quiet = res is None
             break
         names = [s.get("signature") for s in res]
         if st["last"] in names:
@@ -452,7 +476,8 @@ def _tail(con, node, log, now):
         st["fail"] = st.get("fail", 0) + 1
         st["ts"] = int(now)
         if st["fail"] >= TAIL_FAILS_MAX:   # the gap is out of reach: start again from the newest
-            res = node.call("getSignaturesForAddress", [ANCHOR, {"limit": 1}])
+            # forced: the pages above may have used up the step's share, and this request ends the retrying
+            res = node.call("getSignaturesForAddress", [ANCHOR, {"limit": 1}], force=True)
             top = next((s for s in res or [] if s.get("blockTime") and s.get("signature")), None)
             if top is not None:
                 log(f"cohort: forward read lost {_day(st.get('last_ts', 0))} to {_day(top['blockTime'])}, "
@@ -465,6 +490,9 @@ def _tail(con, node, log, now):
                       "hole": {d: n for d, n in (st.get("hole") or {}).items() if d in due}}
         _set(con, "tail", json.dumps(st))
         con.commit()
+        if quiet:   # no answer for the newest signatures: the node reads rest, nothing else is asked in this step
+            node.failed = True
+            raise _Stop("no answer: new signatures")
         return
     live = not _kv(con, "live_off")
     q, hole = st.setdefault("q", []), st.setdefault("hole", {})
@@ -736,12 +764,13 @@ def _hourly_due(con, days):
 
 def _minute_due(con, days, limit=-1):
     q = ",".join("?" * len(days))
-    skip = {p for p, n in _kv_all(con, "early_err:").items() if _int(n) >= 3}
     rows = con.execute(
         f"SELECT m.pool FROM chain_migr m JOIN pools p ON p.pool = m.pool WHERE m.day IN ({q}) AND NOT EXISTS "
         "(SELECT 1 FROM early e WHERE e.pool = m.pool) AND EXISTS (SELECT 1 FROM candles c WHERE c.pool = m.pool "
         "AND c.ts > 0) ORDER BY m.day, m.created_ts", days).fetchall()
-    out = [r[0] for r in rows if r[0] not in skip]
+    errs = _kv_all(con, "early_err:")
+    skip = {p for p, n in errs.items() if _int(n) >= 3}
+    out = sorted((r[0] for r in rows if r[0] not in skip), key=lambda p: _int(errs.get(p)))   # failed ones last
     return out if limit < 0 else out[:limit]
 
 
@@ -754,8 +783,27 @@ def _early_fn():
     return (lambda con, gk, pool: deep.early(con, gk, pool, src="reread")) if has_src else deep.early
 
 
+def _no_answer(e):
+    """The service or the key, not this pool: the client gave up after its tries, the connection broke, or the key
+    was refused. Then the reads rest and nothing is concluded about the pool."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code in KEY_CODES or e.code >= 500
+    return isinstance(e, (RuntimeError, OSError, http.client.HTTPException))
+
+
+def _failed(con, kind, pool, now, e):
+    """Counts a failed CoinGecko read of a pool and returns the count. A refusal of the pool counts every time; a read
+    without an answer once an hour, so an outage gives up no pool, not even the last one in the line."""
+    n, last = _int(_kv(con, f"{kind}_err:{pool}", 0)), _int(_kv(con, f"{kind}_err_ts:{pool}", 0))
+    if not _no_answer(e) or not last or now - last >= ERR_APART:
+        n += 1
+        _set(con, f"{kind}_err:{pool}", n)
+        _set(con, f"{kind}_err_ts:{pool}", int(now))
+    return n
+
+
 def _cg(con, gk, log, now, max_calls):
-    if gk is None or max_calls <= 0 or _kv(con, "cg_off"):
+    if gk is None or max_calls <= 0 or _kv(con, "cg_off") or now < float(_kv(con, "cg_wait", 0) or 0):
         return
     go = _kv(con, "pools_go")
     if go == "0" or not (go or now >= POOLS_FROM_TS):   # "0" holds the reads past the default time
@@ -767,14 +815,21 @@ def _cg(con, gk, log, now, max_calls):
     left = lambda: max_calls - (gk.calls - c0)  # noqa: E731
     empties = _kv_all(con, "empty:")
     due = [r for r in _hourly_due(con, days) if r[0] not in empties or now - _int(empties[r[0]]) >= 3600]
+    errs = _kv_all(con, "hour_err:")
+    due.sort(key=lambda r: _int(errs.get(r[0])))   # a pool whose read failed waits behind the others
     batch = due[:max(0, min(30, left() - 1))]
     if batch:
         fresh = [r[0] for r in batch if not con.execute("SELECT 1 FROM pools WHERE pool = ?", (r[0],)).fetchone()]
         names = {}
         if fresh:
-            for p in gk.pools(fresh):
-                s = G.snapshot(p)
-                names[s["pool"]] = s["name"] or ""
+            try:
+                for p in gk.pools(fresh):
+                    s = G.snapshot(p)
+                    names[s["pool"]] = s["name"] or ""
+            except Exception as e:  # noqa: BLE001
+                if _no_answer(e):
+                    raise
+                names = {}   # the names are refused: the pools go in without one, the candle reads are not held up
         for pool, token, created, _d in batch:
             if left() <= 0:
                 break
@@ -785,15 +840,15 @@ def _cg(con, gk, log, now, max_calls):
             try:
                 rows = G.ohlcv_hour(gk, pool, limit=collect.HORIZON_H + 2,
                                     before=created + (collect.HORIZON_H + 2) * 3600)
-            except urllib.error.HTTPError as e:
-                if not 400 <= e.code < 500:
-                    raise   # the service is down: nothing is concluded about this pool
-                n = _int(_kv(con, "hour_err:" + pool, 0)) + 1   # refused for this pool: three times, then as empty
-                _set(con, "hour_err:" + pool, n)
-                if n >= 3:
+            except Exception as e:  # noqa: BLE001
+                if _failed(con, "hour", pool, now, e) >= 3:   # three times: counted like an empty answer
                     con.execute("INSERT OR IGNORE INTO candles VALUES (?,?,0,0,0,0,0)", (pool, -1))
                 con.commit()
-                continue
+                if not _no_answer(e):
+                    continue   # refused for this pool only
+                # The service did not answer: the reads rest (see _step). The pool goes to the end of the line.
+                collect.set_grad_price(con)
+                raise
             probe = (_kv(con, "probe") or "0:0").split(":")
             if _int(probe[0]) < 5:
                 probe = [_int(probe[0]) + 1, _int(probe[1]) + (0 if rows else 1)]
@@ -825,8 +880,11 @@ def _cg(con, gk, log, now, max_calls):
             early = early or _early_fn()
             early(con, gk, pool)
         except Exception as e:  # noqa: BLE001  one pool must not block the rest
-            _set(con, "early_err:" + pool, _int(_kv(con, "early_err:" + pool, 0)) + 1)
+            _failed(con, "early", pool, now, e)
             log(f"cohort: minute read of {pool[:8]}: {type(e).__name__}")
+            if _no_answer(e):   # the service did not answer after its tries: the reads rest
+                con.commit()
+                raise
         con.commit()
 
 
@@ -862,16 +920,23 @@ def _publish(con, log, now):
 
 
 # ---------- the step -------------------------------------------------------------------------------------------------
-def _wait(con, log, now, why):
-    n = _int(_kv(con, "rpc_fail", 0)) + 1
-    pause = min(WAIT_MAX, WAIT_MIN * 2 ** min(n - 1, 12))
-    _set(con, "rpc_fail", n)
-    _set(con, "rpc_wait", int(now + pause))
+# The node reads come in two groups, each with its own pause. "rpc": the anchor check, the forward read and its
+# transactions (the newest hours, which the public node answers fast). "hist": the backfill and the sample days. A
+# history page without an answer must not stop the forward read: that one would lose its place within hours.
+GROUPS = {"rpc": ("node reads", RECENT_WAIT_MAX), "hist": ("history reads", WAIT_MAX)}
+
+
+def _wait(con, log, now, why, key="rpc"):
+    name, longest = GROUPS[key]
+    n = _int(_kv(con, key + "_fail", 0)) + 1
+    pause = min(longest, WAIT_MIN * 2 ** min(n - 1, 12))
+    _set(con, key + "_fail", n)
+    _set(con, key + "_wait", int(now + pause))
     con.commit()
-    log(f"cohort: {why}; node reads pause for {pause // 60} min")
+    log(f"cohort: {why}; {name} pause for {pause // 60} min")
 
 
-def _node_phases(con, node, log, now):
+def _recent(con, node, log, now):
     if not _kv(con, "anchor_ok"):
         _anchor_check(con, node, log, now)
         con.commit()
@@ -879,28 +944,54 @@ def _node_phases(con, node, log, now):
             return
     _tail(con, node, log, now)
     _live(con, node, log, now)
+
+
+def _history(con, node, log, now):
+    if not _kv(con, "anchor_ok"):
+        return
     if not (_kv(con, "sigs_done") or _kv(con, "sigs_stopped")):
         _sigs(con, node, log, now)
     if _kv(con, "sigs_done") or _kv(con, "sigs_stopped"):
         _days(con, node, log, now)
 
 
+def _group(con, node, log, now, key, fn):
+    """One group of node reads. True when it ran to its end; False when it rests, ran out of its share, or got no
+    answer (then that group pauses, longer each time, and the step asks the node nothing more)."""
+    if now < float(_kv(con, key + "_wait", 0) or 0):
+        return False
+    node.failed, seen, whole = False, node.answered, True
+    try:
+        fn(con, node, log, now)
+    except _Stop as e:
+        whole = False
+        if node.failed:
+            _wait(con, log, now, str(e) + (f" ({node.err})" if node.err else ""), key)
+    except sqlite3.Error:
+        raise   # the database, not the node: logged by step(), no node pause
+    except Exception as e:  # noqa: BLE001  an answer nobody foresaw: the group rests, it is not read again in every pass
+        whole, node.failed = False, True
+        _wait(con, log, now, repr(e)[:160], key)
+    if node.answered > seen and not node.failed and _kv(con, key + "_fail"):
+        _set(con, key + "_fail", 0)
+    con.commit()
+    return whole
+
+
 def _step(con, gk, log, now, max_calls):
     ensure(con)
     if ANCHOR is None or _kv(con, "off"):
         return
-    if now >= float(_kv(con, "rpc_wait", 0) or 0):
-        node = _Node(rpc(), RPC_PER_STEP)
-        try:
-            _node_phases(con, node, log, now)
-        except _Stop as e:
-            if node.failed:
-                _wait(con, log, now, str(e))
-        if node.answered and not node.failed and _kv(con, "rpc_fail"):
-            _set(con, "rpc_fail", 0)
-        con.commit()
+    node = _Node(rpc(), RPC_PER_STEP)
+    if _group(con, node, log, now, "rpc", _recent):
+        _group(con, node, log, now, "hist", _history)
     _estimates(con, log, now)
-    _cg(con, gk, log, now, max_calls)
+    try:
+        _cg(con, gk, log, now, max_calls)
+    except Exception as e:  # noqa: BLE001  CoinGecko did not answer: its reads rest, nothing else waits for them
+        _set(con, "cg_wait", int(now + CG_WAIT))
+        con.commit()
+        log(f"cohort: CoinGecko reads pause for {CG_WAIT // 60} min: {repr(e)[:160]}")
     _publish(con, log, now)
 
 
@@ -930,12 +1021,17 @@ def done(con):
     try:
         if _kv(con, "off"):
             return True
+        # The node has given no answer for over an hour: what it still owes is not waited for (the collector keeps
+        # its CoinGecko share for this module only while done() is False). The first answer makes it False again.
+        quiet = max(_int(_kv(con, "rpc_fail", 0)), _int(_kv(con, "hist_fail", 0))) >= QUIET_FAILS
         if not (_kv(con, "sigs_done") or _kv(con, "sigs_stopped")):
-            return False
+            return quiet
         cg_off = bool(_kv(con, "cg_off"))
         for d in SAMPLE_DAYS:
             if _kv(con, "pub:" + d) or _kv(con, "day_bad:" + d) or (cg_off and _kv(con, "day_done:" + d)):
                 continue
+            if quiet and not _kv(con, "day_done:" + d):
+                continue   # its list still needs the node
             return False
         if cg_off:
             return True
@@ -965,9 +1061,10 @@ def status(con, now=None):
         return "cohort: no anchor, the module is idle"
     state = "off: " + kv("off") if kv("off") else ("confirmed" if kv("anchor_ok") else "not checked yet")
     out.append(f"anchor {ANCHOR[:8]}…: {state}")
-    if kv("rpc_wait") and _int(kv("rpc_wait")) > now:
-        out.append(f"node reads paused until {time.strftime('%Y-%m-%d %H:%M', time.gmtime(_int(kv('rpc_wait'))))} UTC "
-                   f"({kv('rpc_fail') or 0} requests without an answer in a row)")
+    for key, (name, _longest) in GROUPS.items():
+        if kv(key + "_wait") and _int(kv(key + "_wait")) > now:
+            until = time.strftime("%Y-%m-%d %H:%M", time.gmtime(_int(kv(key + "_wait"))))
+            out.append(f"{name} paused until {until} UTC ({kv(key + '_fail') or 0} times without an answer in a row)")
     rng = q("SELECT MIN(day), MAX(day), COUNT(*), SUM(n) FROM capture_days WHERE src = 'sigs'")
     lo, hi, nd, ns = rng[0] if rng else (None, None, 0, 0)
     sig_state = "finished" if kv("sigs_done") else ("stopped: " + kv("sigs_stopped") if kv("sigs_stopped")
@@ -997,6 +1094,8 @@ def status(con, now=None):
     out.append(f"published list: {pub[0][0] if pub else 0} pools on {pub[0][1] if pub else 0} days")
     go = kv("pools_go")
     gate = ("stopped: " + kv("cg_off") if kv("cg_off") else "held by the switch" if go == "0"
+            else "paused after an error until " + time.strftime("%H:%M UTC", time.gmtime(_int(kv("cg_wait"))))
+            if _int(kv("cg_wait")) > now
             else "open" if (go or now >= POOLS_FROM_TS)
             else "waiting for " + time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(POOLS_FROM_TS)))
     used = q("SELECT SUM(n) FROM calls WHERE job = ?", (JOB,))

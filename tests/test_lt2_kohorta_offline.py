@@ -197,6 +197,10 @@ class Base(unittest.TestCase):
     def kv(self, key):
         return K._kv(self.con, key)
 
+    def rested(self, now):
+        """The next moment a step may ask the node again: after the pause of the forward read and of the history."""
+        return max(now + 1, int(self.kv("rpc_wait") or 0), int(self.kv("hist_wait") or 0))
+
     def counts(self, src):
         return {r[0]: r[1] for r in self.con.execute("SELECT day, n FROM capture_days WHERE src = ?", (src,))}
 
@@ -326,7 +330,7 @@ class Basics(Base):
         self.history()
         self.w.boom = lambda w: True
         self.assertEqual(self.step(max_calls=5), 0)
-        self.assertTrue(any("node broke" in line for line in self.logs))
+        self.assertTrue(any("RuntimeError" in line and "pause" in line for line in self.logs))   # read as no answer
 
         class Broken:
             calls = 0
@@ -495,6 +499,16 @@ class Migration(unittest.TestCase):
         got = K._verified(K._Node(w, 5), [{"pool": pool, "token": mint}, {"pool": K.ANCHOR, "token": mint}])
         self.assertEqual(got, [{"pool": pool, "token": mint}])
 
+    def test_a_broken_answer_is_not_a_migration_and_never_an_error(self):
+        t = tx(1, self.P, self.M)
+        t["meta"]["postTokenBalances"] = [None] + t["meta"]["postTokenBalances"]
+        t["meta"]["preTokenBalances"] = [None, 7] + t["meta"]["preTokenBalances"]
+        t["transaction"]["message"]["accountKeys"] = [None, 5] + t["transaction"]["message"]["accountKeys"]
+        self.assertEqual(K.migration(t)["pool"], self.P)             # the broken entries are passed over
+        for odd in ("text", 5, [], {"meta": None}, {"meta": {"err": None}, "transaction": None}):
+            self.assertIsNone(K.migration(odd))
+            self.assertNotIn(PC.PUMP_PROGRAM, K._keys(odd))
+
     def test_keys_accept_both_json_shapes(self):
         t = tx(1, self.P, self.M)
         t["transaction"]["message"]["accountKeys"] = [{"pubkey": k} for k in t["transaction"]["message"]["accountKeys"]]
@@ -572,11 +586,13 @@ class Signatures(Base):
                 raise sqlite3.OperationalError("disk I/O error")
             return real(con, day, src, n, now)
         with mock.patch.object(K, "_put_count", flaky):
-            for k in range(8):
-                self.step(NOW + k)
+            now = NOW
+            for k in range(12):
+                self.step(now)
+                now = self.rested(now)
         self.assertEqual(self.kv("sigs_done"), "1")
         self.assertEqual(self.counts("sigs"), self.expected())
-        self.assertGreaterEqual(sum("node broke" in line or "disk I/O" in line for line in self.logs), 3)
+        self.assertGreaterEqual(sum("RuntimeError" in line or "disk I/O" in line for line in self.logs), 3)
 
     def test_sample_days_get_the_signature_that_starts_them(self):
         self.patch(SIGS_PAGE=4, SIGS_PAGE_MIN=2, RPC_PER_STEP=3)
@@ -615,8 +631,8 @@ class Signatures(Base):
             self.step(now)
             if self.kv("sigs_stopped"):
                 break
-            waits.append(int(self.kv("rpc_wait")) - now)
-            now = int(self.kv("rpc_wait"))
+            waits.append(int(self.kv("hist_wait")) - now)
+            now = int(self.kv("hist_wait"))
         self.assertIn("gave no answer", self.kv("sigs_stopped"))
         self.assertEqual(self.kv("sigs_page"), "2")
         self.assertEqual(waits[:4], [300, 600, 1200, 2400])
@@ -634,7 +650,8 @@ class Signatures(Base):
             self.step(now)
             if self.kv("sigs_stopped"):
                 break
-            now = int(self.kv("rpc_wait"))
+            now = int(self.kv("hist_wait"))
+        self.assertIsNone(self.kv("rpc_wait"))                       # the forward read never paused for it
         self.assertIn("gave no answer", self.kv("sigs_stopped"))
         self.assertLess(now, ts("2026-12-08", 16))                   # decided within a few hours
         for hh in (1, 5):
@@ -722,7 +739,7 @@ class Signatures(Base):
             self.step(now)
             if self.kv("sigs_stopped"):
                 break
-            now, waits = int(self.kv("rpc_wait")), waits + 1
+            now, waits = int(self.kv("hist_wait")), waits + 1
         self.assertIn("ends on 2026-11-26", self.kv("sigs_stopped"))
         self.assertEqual(waits, K.EMPTY_TRIES - 1)                  # an empty page is asked again before it counts
         got = self.counts("sigs")
@@ -730,7 +747,7 @@ class Signatures(Base):
         self.assertEqual(got["2026-11-27"], 3)
         for _ in range(8):
             self.step(now)
-            now = max(now + 1, int(self.kv("rpc_wait") or 0))
+            now = self.rested(now)
         self.assertIn("ends inside this day", self.kv("day_bad:2026-11-26"))
         self.assertIn("did not reach", self.kv("day_bad:2026-11-20"))
         self.assertNotIn("2026-11-26", self.counts("migr"))
@@ -893,9 +910,9 @@ class ForwardDays(Base):
         for k in range(1, K.TAIL_FAILS_MAX + 1):
             self.step(now + k * K.TAIL_EVERY)
         self.assertTrue(any("forward read lost" in line for line in self.logs))
-        self.assertEqual(self.counts("migr"), {})                    # four of the six are read at the restart
+        self.assertEqual(self.counts("migr"), {})                    # one of the six is read at the restart
         self.w.silent = None
-        for k in range(4):
+        for k in range(6):
             self.step(now + 4 * K.TAIL_EVERY + k)
         self.assertEqual(self.counts("migr"), {"2026-12-09": 6})     # whole day kept; 10 Dec has a gap, no count
         self.w.ev(ts("2026-12-11", 2), "migr", "after")
@@ -959,7 +976,7 @@ class SampleDays(Base):
         now = NOW + 10
         for _ in range(40):
             self.step(now)
-            now = max(now + 1, int(self.kv("rpc_wait") or 0))
+            now = self.rested(now)
             if all(self.kv("day_done:" + d) for d in DAYS):
                 break
         self.assertTrue(big)
@@ -1008,7 +1025,7 @@ class SampleDays(Base):
         now = NOW
         for _ in range(12):
             self.step(now)
-            now = max(now + 1, int(self.kv("rpc_wait") or 0))
+            now = self.rested(now)
         self.assertIn("1 anchor transactions could not be read", self.kv("day_bad:" + DAYS[1]))
         self.assertNotIn(DAYS[1], self.counts("migr"))
         self.assertEqual(self.w.count("getTransaction") - len({p[0] for m, p in self.w.log if m == "getTransaction"}),
@@ -1048,7 +1065,7 @@ class SampleDays(Base):
         now = NOW
         for _ in range(12):
             self.step(now)
-            now = max(now + 1, int(self.kv("rpc_wait") or 0))
+            now = self.rested(now)
         self.assertEqual(self.w.count("getAccountInfo"), K.TX_TRIES)
         self.assertEqual((self.counts("ours_missing")[d], self.counts("ours_other")[d]), (1, 0))
         self.assertTrue(any("its creation could not be read" in line for line in self.logs))
@@ -1324,12 +1341,14 @@ class CoinGecko(Base):
         self.assertEqual(sum(marker(p) for p in pools), 24)          # the others are not held up
         state["mode"] = "down"
         more = self.listed(DAYS[1], 3)
+        now = NOW
         for k in range(1, 4):
-            self.step(NOW + k, max_calls=200)
+            now += K.CG_WAIT + 1
+            self.step(now, max_calls=200)
         self.assertEqual(sum(marker(p) for p in more + pools[:1]), 0)    # an outage marks nothing
         state["mode"] = "refuse"
-        self.step(NOW + 5, max_calls=200)
-        self.step(NOW + 6, max_calls=200)
+        self.step(now + K.CG_WAIT + 1, max_calls=200)
+        self.step(now + K.CG_WAIT + 2, max_calls=200)
         self.assertEqual(marker(pools[0]), 1)                        # refused three times: counted like an empty answer
         self.assertEqual(self.counts("cg_empty")[DAYS[0]], 1)
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM chain_cohort").fetchone()[0], 25 + 3)
@@ -1435,6 +1454,332 @@ class Publish(Base):
         self.assertTrue(K.done(self.con))
         K._set(self.con, "off", "anchor not confirmed")
         self.assertTrue(K.done(self.con))
+
+
+class Pauses(Base):
+    """9 Dec 2026, review: what one part cannot read must not stop the parts that can, and nothing is asked again in
+    every pass of the collector's loop."""
+
+    def setUp(self):
+        super().setUp()
+        K._set(self.con, "anchor_ok", 1)
+
+    def test_history_without_an_answer_does_not_stop_the_forward_read(self):
+        """The public node answered only the newest hours of the list (measured 8 Dec). The backfill then rests longer
+        each time; the forward read must go on every half hour, or it loses its place and the day it was counting."""
+        self.patch(SIGS_PAGE=8, SIGS_PAGE_MIN=2, SAMPLE_DAYS=())
+        self.history()
+        self.w.silent = lambda m, p: (m == "getSignaturesForAddress" and bool(p[1].get("before"))
+                                      and p[1]["limit"] <= 8)      # the backfill's pages; the forward read asks 100
+        now = NOW
+        for _ in range(4):                                           # four backfill pages without an answer
+            self.step(now)
+            now = int(self.kv("hist_wait"))
+        self.step(now)
+        self.assertGreater(int(self.kv("hist_wait")) - now, K.TAIL_EVERY)   # the history now rests longer than that
+        self.assertIsNone(self.kv("rpc_wait"))
+        for hh in (1, 5):
+            self.w.ev(ts("2026-12-09", hh), "migr", f"new{hh}")
+        self.w.ev(ts("2026-12-10", 0, 5))
+        asked = self.w.count("getSignaturesForAddress")
+        self.step(now + K.TAIL_EVERY + 60)                           # inside the history's pause
+        self.assertEqual(self.w.count("getSignaturesForAddress"), asked + 1)   # the forward read's page, no backfill
+        self.assertEqual(self.counts("sigs"), {"2026-12-09": 2})
+        self.assertEqual(self.counts("migr"), {"2026-12-09": 2})
+        self.assertIn("history reads paused until", K.status(self.con, now + K.TAIL_EVERY + 60))
+
+    def test_an_error_the_client_lets_through_reads_as_no_answer_and_is_not_repeated_in_every_pass(self):
+        self.history()
+        self.w.boom = lambda w: True                                 # e.g. the far end closed the connection
+        self.step(NOW)
+        self.assertEqual(self.w.calls, 1)
+        self.assertEqual(int(self.kv("rpc_wait")), NOW + K.WAIT_MIN)
+        for k in range(1, 20):
+            self.step(NOW + 5 * k)                                   # the collector's loop comes back every few seconds
+        self.assertEqual(self.w.calls, 1)
+        self.assertEqual(len(self.logs), 1)
+        self.w.boom = None
+        self.step(NOW + K.WAIT_MIN)
+        self.assertEqual(self.kv("rpc_fail"), "0")
+        self.assertEqual(self.kv("sigs_done"), "1")
+
+    def test_an_answer_nobody_foresaw_rests_the_history_and_is_not_read_again_in_every_pass(self):
+        """One transaction the code cannot digest used to be read again in every pass, with every request before it."""
+        self.patch(SAMPLE_DAYS=())
+        self.history()
+        with mock.patch.object(K, "_sigs", side_effect=KeyError("blockTime")):
+            self.step(NOW)
+            asked = self.w.calls
+            self.assertEqual(int(self.kv("hist_wait")), NOW + K.WAIT_MIN)
+            self.assertIsNone(self.kv("rpc_wait"))
+            for k in range(1, 20):
+                self.step(NOW + 5 * k)
+            self.assertEqual(self.w.calls, asked)
+            self.assertEqual(sum("KeyError" in line for line in self.logs), 1)
+        self.step(NOW + K.WAIT_MIN)
+        self.assertEqual(self.kv("sigs_done"), "1")
+
+    def test_a_database_error_is_logged_and_is_not_a_node_pause(self):
+        self.patch(SAMPLE_DAYS=())
+        self.history()
+        with mock.patch.object(K, "_sigs", side_effect=sqlite3.OperationalError("database is locked")):
+            self.step(NOW)
+        self.assertIsNone(self.kv("hist_wait"))
+        self.assertIsNone(self.kv("hist_fail"))
+        self.assertTrue(any("database is locked" in line for line in self.logs))
+        self.step(NOW + 5)
+        self.assertEqual(self.kv("sigs_done"), "1")
+
+    def test_the_forward_read_rests_an_hour_at_most_the_history_longer(self):
+        self.history()
+        self.step(NOW)                                               # start point and backfill
+        self.w.ev(ts("2026-12-08", 13))
+        self.w.silent = lambda m, p: True
+        now, waits = NOW + K.TAIL_EVERY, []
+        for _ in range(8):
+            self.step(now)
+            waits.append(int(self.kv("rpc_wait")) - now)
+            now = max(int(self.kv("rpc_wait")), now + K.TAIL_EVERY)  # the forward read's own half hour, or the pause
+        self.assertEqual(waits, [300, 600, 1200, 2400, 3600, 3600, 3600, 3600])
+        self.assertLess(K.RECENT_WAIT_MAX, K.WAIT_MAX)
+
+    def test_a_gap_too_long_for_one_step_is_a_failed_try_not_a_read_repeated_in_every_pass(self):
+        """After a long stop the forward read needs more pages than one step may ask for. It used to start again
+        from the top in every pass, with nothing else ever read."""
+        self.patch(SAMPLE_DAYS=(), TAIL_PAGE=2)
+        self.history()
+        self.step(NOW)
+        for k in range(40):
+            self.w.ev(ts("2026-12-08", 13) + 60 * k)
+        clock = {"t": 0.0}
+
+        class Slow:                                                  # ten seconds a request: three fit into a step
+            calls = 0
+
+            def call(inner, method, params):
+                clock["t"] += 10
+                return self.w.call(method, params)
+        self.patch(rpc=lambda: Slow(), _clock=lambda: clock["t"])
+        now = NOW + K.TAIL_EVERY
+        self.step(now)
+        first = self.w.count("getSignaturesForAddress")
+        tail = K._kvj(self.con, "tail")
+        self.assertEqual((tail["fail"], tail["ts"]), (1, now))
+        self.step(now + 5)
+        self.assertEqual(self.w.count("getSignaturesForAddress"), first)     # not again before its time
+        for k in range(1, K.TAIL_FAILS_MAX):
+            self.step(now + k * K.TAIL_EVERY)
+        self.assertTrue(any("forward read lost" in line for line in self.logs))
+        self.assertEqual(K._kvj(self.con, "tail")["fail"], 0)
+
+    def test_done_does_not_wait_for_a_node_that_gives_no_answer(self):
+        """The collector keeps its CoinGecko share for this module while done() is False. A node that is out of reach
+        must not hold it for good; the first answer makes done() False again."""
+        self.history()
+        self.w.silent = lambda m, p: True
+        now = NOW
+        for k in range(K.QUIET_FAILS):
+            self.assertFalse(K.done(self.con), k)
+            self.step(now)
+            now = int(self.kv("rpc_wait"))
+        self.assertGreater(now - NOW, 3600)                          # over an hour without an answer
+        self.assertTrue(K.done(self.con))
+        self.w.silent = None
+        self.patch(SIGS_PAGE=4, SIGS_PAGE_MIN=2, RPC_PER_STEP=2)     # the node answers again, the backfill is long
+        self.step(now)
+        self.assertEqual(self.kv("rpc_fail"), "0")
+        self.assertIsNone(self.kv("sigs_done"))
+        self.assertFalse(K.done(self.con))
+
+    def test_done_still_waits_for_candles_of_a_listed_day_while_the_node_is_quiet(self):
+        K._set(self.con, "sigs_done", 1)
+        K._set(self.con, "hist_fail", K.QUIET_FAILS)
+        for d in DAYS[1:]:
+            K._set(self.con, "day_bad:" + d, "x")
+        self.assertTrue(K.done(self.con))                            # 1 Dec is not listed: only the node could list it
+        self.con.execute("INSERT INTO chain_migr VALUES ('p1','t1',?,'s',1,0,2)", (DAYS[0],))
+        K._set(self.con, "day_done:" + DAYS[0], 1)
+        self.assertFalse(K.done(self.con))                           # listed: its candles are CoinGecko's to give
+
+    def test_a_burst_on_a_small_page_is_not_a_busy_account(self):
+        self.patch(SAMPLE_DAYS=())
+        self.history()
+        for k in range(300):                                         # 300 transactions inside five minutes
+            self.w.ev(ts("2026-12-04", 12) + k)
+        K._set(self.con, "sigs_page", 100)                           # the page was halved earlier
+        for k in range(8):
+            self.step(NOW + k)
+        self.assertIsNone(self.kv("sigs_stopped"))
+        self.assertEqual(self.kv("sigs_done"), "1")
+        self.assertEqual(self.counts("sigs")["2026-12-04"], 3 + 300)
+
+
+class Outage(Base):
+    """9 Dec 2026, review: CoinGecko not answering rests the reads; it is not asked again in every pass and no pool
+    is given up for it."""
+
+    def setUp(self):
+        super().setUp()
+        K._set(self.con, "anchor_ok", 1)
+        K._set(self.con, "sigs_done", 1)
+        K._set(self.con, "pools_go", 1)
+        self.deep = Deep(with_src=True)
+        self.patch(_deep=lambda: self.deep)
+        self.down = False
+        real = self.gk.get
+
+        def get(path, **params):
+            if self.down:
+                self.gk.calls += 5                                   # the client's five tries, then it gives up
+                raise RuntimeError("CoinGecko unreachable: " + path)
+            return real(path, **params)
+        self.gk.get = get
+
+    def listed(self, day, n, ours=0):
+        out = []
+        for k in range(n):
+            pool, token = b58(f"pool:{day}-{ours}-{k}"), b58(f"mint:{day}-{ours}-{k}")
+            self.con.execute("INSERT INTO chain_migr VALUES (?,?,?,?,?,?,?)",
+                             (pool, token, day, "sig", ts(day, 1) + k, ours, NOW - 5))
+            if ours:
+                self.ours(pool, token, ts(day, 1) + k, seen_after=40 * 24 * H)
+                self.con.execute("INSERT INTO candles VALUES (?,?,1,1,1,1,1)", (pool, ts(day, 2)))
+                self.con.execute("INSERT INTO candles VALUES (?,-1,0,0,0,0,0)", (pool,))
+            out.append(pool)
+        K._set(self.con, "day_done:" + day, NOW - 5)
+        self.con.execute("INSERT OR REPLACE INTO capture_days VALUES (?,'ours_missing',0,1)", (day,))
+        self.con.commit()
+        return out
+
+    def test_hourly_reads_rest_after_an_outage_and_go_on_after_it(self):
+        pools = self.listed(DAYS[0], 6)
+        self.down = True
+        self.assertEqual(self.step(NOW, max_calls=40), 5)            # the names request
+        self.assertEqual(int(self.kv("cg_wait")), NOW + K.CG_WAIT)
+        for k in range(1, 30):
+            self.assertEqual(self.step(NOW + 10 * k, max_calls=40), 0)   # not asked again in every pass
+        self.assertEqual(sum("CoinGecko reads pause" in line for line in self.logs), 1)
+        self.assertIn("paused after an error", K.status(self.con, NOW + 60))
+        self.down = False
+        self.step(NOW + K.CG_WAIT, max_calls=40)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM candles WHERE ts = -1").fetchone()[0], 6)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM chain_cohort").fetchone()[0], 6)
+        self.assertEqual(len(pools), 6)
+
+    def test_an_outage_during_the_minute_reads_gives_up_no_pool(self):
+        pools = self.listed(DAYS[0], 12, ours=1)
+        self.down, now, used = True, NOW, []
+        for k in range(8):                                           # over an hour of outage, a try every ten minutes
+            used.append(self.step(now, max_calls=40))
+            now += K.CG_WAIT + 1
+        self.assertEqual(used, [5] * 8)                              # one read a try, not the whole share
+        self.assertEqual(self.deep.seen, [])
+        self.assertEqual(len(K._minute_due(self.con, [DAYS[0]])), 12)    # every pool is still to be read
+        self.assertFalse(K.done(self.con))
+        self.down = False
+        self.step(now, max_calls=40)
+        self.assertEqual(sorted(p for p, _src in self.deep.seen), sorted(pools))
+        self.assertTrue(K.done(self.con) or K.SAMPLE_DAYS[1:] != ())
+
+    def marked(self, pool):
+        return self.con.execute("SELECT COUNT(*) FROM candles WHERE pool = ? AND ts = -1", (pool,)).fetchone()[0]
+
+    def test_one_pool_that_never_answers_does_not_hold_up_the_others(self):
+        pools = self.listed(DAYS[0], 30)
+        real = self.gk.get
+
+        def get(path, **params):
+            if pools[0] in path and path.endswith("/ohlcv/hour"):
+                self.gk.calls += 5
+                raise RuntimeError("CoinGecko unreachable: " + path)
+            return real(path, **params)
+        self.gk.get = get
+        now = NOW
+        for k in range(3):
+            self.step(now, max_calls=40)
+            now += K.CG_WAIT + 1
+        self.assertEqual(sum(self.marked(p) for p in pools[1:]), 29)     # the others are read
+        self.assertEqual(self.marked(pools[0]), 0)
+        while now < NOW + 2 * K.ERR_APART:                           # its tries count once an hour
+            self.step(now, max_calls=40)
+            self.assertEqual(self.marked(pools[0]), 0)
+            now += K.CG_WAIT + 1
+        self.step(now, max_calls=40)
+        self.assertEqual(self.marked(pools[0]), 1)                   # three tries over two hours: like an empty answer
+        self.assertEqual(self.kv("hour_err:" + pools[0]), "3")
+        self.assertEqual(self.counts("cg_empty")[DAYS[0]], 1)
+
+    def test_an_outage_gives_up_not_even_the_last_pool_in_the_line(self):
+        """With one pool left every try of an outage falls on it; three tries ten minutes apart gave it up."""
+        hourly = self.listed(DAYS[0], 1)[0]
+        minute = self.listed(DAYS[1], 1, ours=1)[0]
+        self.con.execute("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, launchpad) VALUES "
+                         "(?, 'mint', '', 'pumpswap', ?, ?, 'pump.fun')", (hourly, ts(DAYS[0], 1), NOW - 5))
+        self.con.commit()                                            # its name was read in an earlier pass
+        self.down, now = True, NOW
+        while now < NOW + 2 * K.ERR_APART - K.CG_WAIT:               # close to two hours without an answer
+            self.step(now, max_calls=40)
+            now += K.CG_WAIT + 1
+        self.assertEqual(self.marked(hourly), 0)
+        self.down = False
+        self.step(now, max_calls=40)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM candles WHERE pool = ? AND ts > 0",
+                                          (hourly,)).fetchone()[0], 2)
+        self.assertEqual(self.counts("cg_empty").get(DAYS[0], 0), 0)
+        self.assertIn(minute, [p for p, _src in self.deep.seen])     # and the minute read was not given up either
+
+    def test_an_outage_during_the_minute_reads_of_one_pool_does_not_give_it_up(self):
+        minute = self.listed(DAYS[0], 1, ours=1)[0]
+        self.down, now = True, NOW
+        while now < NOW + 2 * K.ERR_APART - K.CG_WAIT:
+            self.assertEqual(self.step(now, max_calls=40), 5)
+            self.assertEqual(K._minute_due(self.con, [DAYS[0]]), [minute])
+            now += K.CG_WAIT + 1
+        self.down = False
+        self.step(now, max_calls=40)
+        self.assertEqual(self.deep.seen, [(minute, "reread")])
+
+    def test_a_refused_key_gives_up_no_pool(self):
+        """401 or 403 says nothing about the pool: thirty pools a pass were counted as refused, three passes gave
+        them all up."""
+        import urllib.error
+        pools = self.listed(DAYS[0], 6)
+        real, refuse = self.gk.get, [True]
+
+        def get(path, **params):
+            if refuse[0] and path.endswith("/ohlcv/hour"):
+                self.gk.calls += 1
+                raise urllib.error.HTTPError(path, 401, "Unauthorized", None, None)
+            return real(path, **params)
+        self.gk.get = get
+        now, used = NOW, []
+        for k in range(6):
+            used.append(self.step(now + 5 * k, max_calls=40))
+        self.assertEqual(used, [2, 0, 0, 0, 0, 0])                   # the names and one read, then the reads rest
+        for k in range(1, 7):
+            self.step(now + (K.CG_WAIT + 1) * k, max_calls=40)
+        self.assertEqual(sum(self.marked(p) for p in pools), 0)
+        refuse[0] = False
+        self.step(now + (K.CG_WAIT + 1) * 7, max_calls=40)
+        self.assertEqual(sum(self.marked(p) for p in pools), 6)
+        self.assertEqual(self.counts("cg_empty").get(DAYS[0], 0), 0)
+
+    def test_names_that_are_refused_do_not_hold_up_the_candles(self):
+        import urllib.error
+        pools = self.listed(DAYS[0], 3)
+        real = self.gk.get
+
+        def get(path, **params):
+            if "/pools/multi/" in path:
+                self.gk.calls += 1
+                raise urllib.error.HTTPError(path, 400, "Bad Request", None, None)
+            return real(path, **params)
+        self.gk.get = get
+        self.step(NOW, max_calls=40)
+        rows = self.con.execute("SELECT name FROM pools WHERE pool IN (?,?,?)", pools).fetchall()
+        self.assertEqual([r[0] for r in rows], ["", "", ""])
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM candles WHERE ts = -1").fetchone()[0], 3)
+        self.assertIsNone(self.kv("cg_wait"))
 
 
 class Flow(Base):
