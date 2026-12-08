@@ -1194,5 +1194,76 @@ class Counts(Big):
             shutil.rmtree(d, ignore_errors=True)
 
 
+class Speed(unittest.TestCase):
+    """The web process shares its memory with the whole site: the fates are computed while the rows stream past.
+    2,000 finalized pools with 170 hourly candles each (340,000 rows), 300 of them with 60 day candles."""
+    N, HOURS = 2000, 170
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp()
+        con = store.connect(os.path.join(cls.dir, "survival.db"))
+        con.executescript(LT2_DDL)
+        rng = random.Random(3)
+        now = T0 + 300 * DAY
+        pools, candles, daily, life = [], [], [], []
+        for i in range(cls.N):
+            created = int(now - rng.uniform(9, 250) * DAY)
+            p0 = rng.uniform(3e-5, 2e-4)
+            death = None if i % 4 == 0 else _death(rng)
+            pool = f"S{i:05d}"
+            pools.append((pool, f"Mint{pool}pump", f"{pool} / SOL", "pumpswap", created,
+                          created + 60 if i % 5 == 0 else created + 200 * H, p0, p0 * 1e9, "pump.fun"))
+            base = created - created % H
+            for h in range(cls.HOURS):
+                dead = death is not None and (base + h * H + H - created) / H >= death
+                pr = 0.04 * p0 if dead else p0
+                candles.append((pool, base + h * H, pr, pr, pr, pr, 2.0 if dead else 300.0))
+            candles.append((pool, -1, 0.0, 0.0, 0.0, 0.0, 0.0))
+            if death is None and len(life) < 300:
+                d0 = created - created % DAY
+                daily.extend((pool, d0 + k * DAY, p0, p0, p0, p0, 2500.0) for k in range(60))
+                life.append((pool, d0 + 60 * DAY, d0, d0 + 59 * DAY, 60, 1, "ok", None))
+        con.executemany("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, launchpad) "
+                        "VALUES (?,?,?,?,?,?,?,?,?)", pools)
+        con.executemany("INSERT INTO candles VALUES (?,?,?,?,?,?,?)", candles)
+        con.executemany("INSERT INTO daily VALUES (?,?,?,?,?,?,?)", daily)
+        con.executemany("INSERT INTO life VALUES (?,?,?,?,?,?,?,?)", life)
+        con.commit()
+        con.close()
+        cls.con = lt2._ro(os.path.join(cls.dir, "survival.db"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.con.close()
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def test_two_thousand_pools_in_seconds(self):
+        t0 = time.perf_counter()
+        rows = lt2.fates(self.con)
+        t1 = time.perf_counter()
+        items = [(r["event"], r["last"]) for r in rows]
+        entry = [r["entry_h"] for r in rows]
+        for _ in range(20):                                   # a stand-in for the groups of the data block
+            A.km(items, lt2.CPS2, entry=entry)
+        t2 = time.perf_counter()
+        self.assertEqual(len(rows), self.N)
+        self.assertEqual(sum(1 for r in rows if r["long"]), 300)
+        self.assertLess(t1 - t0, 20.0)                        # measured about 0.7 s; the bound is generous
+        self.assertLess(t2 - t1, 5.0)                         # measured about 0.02 s
+
+    def test_no_path_is_kept_in_memory(self):
+        import tracemalloc
+        tracemalloc.start()
+        try:
+            rows = lt2.fates(self.con)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(len(rows), self.N)
+        # one (age, price, volume) point per candle costs about 150 bytes; every path at once would be over 50 MB here
+        self.assertLess(peak, self.N * self.HOURS * 40)
+
+
 if __name__ == "__main__":
     unittest.main()
