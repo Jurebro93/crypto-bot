@@ -70,7 +70,7 @@ T = {
         hub_desc_d="{n} kripto Telegram call kanala čije smo pozive tokena mjerili, s brojem pratitelja i danom svakog "
                    "brojanja.",
         hub_lead="Samo Telegram kanali koje smo pratili kao kripto call kanale: svaki je objavljivao pozive Solana tokena "
-                 "koje smo mjerili, najmanje {m} čistih izmjerenih poziva po kanalu, do {since}. {count} Od {since} "
+                 "koje smo mjerili, najmanje {m} čistih izmjerenih poziva po kanalu, do {since} {count} Od {since} "
                  "pozive više ne mjerimo, pa ova stranica ne rangira i ne preporučuje nijedan kanal.",
         hub_weekly="Pratitelje brojimo jednom tjedno s javne stranice kanala.",
         hub_some_old=" Brojanja starijih od tjedan dana: {k} od {n}; zadnji stupac pokazuje dan svakog brojanja.",

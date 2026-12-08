@@ -738,6 +738,13 @@ class TelegramPage(tgbase.Tmp):
         self.assertIn("<title>Crypto Telegram call channels: follower counts | MemeSonar</title>",
                       telegrampub.hub("en"))
 
+    def test_croatian_lead_has_one_full_stop_after_the_date(self):
+        # review 8.12.: SINCE["hr"] ends with its own full stop, so "do {since}." printed "19. 11. 2026.."
+        self.count(self.names, self.T0 - 2 * D)
+        html = telegrampub.hub("hr")
+        self.assertNotIn("2026..", html)
+        self.assertIn("do 19. 11. 2026. Pratitelje brojimo", html)
+
     def test_fresh_counts_keep_the_weekly_sentence(self):
         self.count(self.names, self.T0 - 2 * D)
         en, hr = telegrampub.hub("en"), telegrampub.hub("hr")
@@ -784,6 +791,19 @@ class TelegramPage(tgbase.Tmp):
         fresh = telegrampub.profile(self.names[0], "en")
         self.assertIn("Followers: 1,234. Counted once a week from the channel's public page.", fresh)
 
+
+class LastDayStrip(unittest.TestCase):
+    """Review 8.12.: "vs the day before" stood on the strip even when no number on it had a day before to compare."""
+
+    def test_no_comparison_words_without_a_comparison(self):
+        day = 1796601600
+        for lang, vs in (("en", "vs the day before"), ("hr", "prema danu prije")):
+            only = MP.livebar({"day": day, "ser": {"dex": {day: 1e9}}}, lang)
+            self.assertIn("class=livebar", only, lang)
+            self.assertNotIn(vs, only, lang)
+            both = MP.livebar({"day": day, "ser": {"dex": {day: 1e9, day - D: 2e9}}}, lang)
+            self.assertIn(vs, both, lang)
+            self.assertIn("-50%", both, lang)
 
 if __name__ == "__main__":
     unittest.main()

@@ -314,17 +314,18 @@ def livebar(d, lang):
     if not day:
         return ""
     t = T[lang]
-    parts = []
+    parts, compared = [], False
     for k, lab in (("launchpad", t["lp"]), ("dex", t["dexn"]), ("terminal", t["term"])):
         v, p = (ser.get(k) or {}).get(day), (ser.get(k) or {}).get(day - D)
         if v:
             c = (v / p - 1) if p else None
+            compared = compared or c is not None
             parts.append(f"<span>{lab} <b>{usd(v, lang)}</b>"
                          + (f" <em{_cls(c)} style='font-style:normal'>{pct(c, lang)}</em>" if c is not None else "") + "</span>")
     if not parts:
         return ""
     return (f"<div class=livebar><span class=lt>{t['yday']} ({_date(day, lang, year=False)})</span>{''.join(parts)}"
-            f"<span class=mut>{t['live_vs']}</span></div>")
+            + (f"<span class=mut>{t['live_vs']}</span>" if compared else "") + "</div>")
 
 
 # ---------- formatting ----------------------------------------------------------------------------------------------
