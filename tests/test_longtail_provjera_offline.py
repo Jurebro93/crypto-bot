@@ -161,7 +161,9 @@ class Provjera(unittest.TestCase):
             c = subprocess.run([sys.executable, copy, "--db", self.db, "--json"], cwd=ROOT, env=env2,
                                capture_output=True, text=True, timeout=120)
             self.assertEqual(c.returncode, 0, c.stderr)
-            self.assertEqual(json.loads(c.stdout), json.loads(b.stdout))
+            jc = json.loads(c.stdout)
+            jc.get("disk", {}).pop("free_bytes", None)
+            self.assertEqual(jc, jb)
         finally:
             shutil.rmtree(other, ignore_errors=True)
 
