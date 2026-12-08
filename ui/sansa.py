@@ -6,7 +6,8 @@ Seven independent layers: hype/market, holders (pump.fun), smart money, KOL, rug
 is a consequence of the score, so it does not count. A token with every layer analysed and confidence 60 ranks
 above one with confidence 75 that only two layers looked at.
 """
-LAYERS = ("Hype ≥ 50", "X buzz", "Smart money", "KOL", "Holderi", "Rug filter", "Event")
+# 8.12.: the first layer is shown as "Hype" (its pass mark is not a number a user reads; owner 27.11.)
+LAYERS = ("Hype", "X buzz", "Smart money", "KOL", "Holderi", "Rug filter", "Event")
 N = len(LAYERS)
 
 

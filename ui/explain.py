@@ -81,6 +81,12 @@ def copy_multipliers(s, labels):
     return out
 
 
+def copy_why(r):
+    """Why a ranked source is not copyable, in plain words. 8.12. (audit, proposal 4): the reason the ranking stores
+    names the liquidity limit, and a user reads a result and its reason, never the number that splits yes from no."""
+    return "likvidnost na ulazu nepoznata" if (r or {}).get("liq") is None else "likvidnost na ulazu je premala"
+
+
 def shortlist(w, min_score=COPY_MIN_SCORE, min_closed=COPY_MIN_CLOSED):
     """(passes, [reasons it does not]) for the copy list: the copy ranking's row (w["rang"], ui/data.wallets attaches
     it) proven with min_closed+ closed tokens in 30 days, copyable, Ocjena >= min_score; no bad label."""
@@ -98,7 +104,7 @@ def shortlist(w, min_score=COPY_MIN_SCORE, min_closed=COPY_MIN_CLOSED):
     if (r.get("n") or 0) < min_closed:
         why.append(f"samo {r.get('n') or 0} zatvorenih u 30 dana (premalo za dokaz)")
     if not r.get("copyable"):
-        why.append("nije kopirljiv: " + (r.get("why") or "likvidnost na ulazu"))
+        why.append("nije kopirljiv: " + copy_why(r))
     if (r.get("score") or 0) < min_score:
         why.append(f"ocjena za kopiranje {r.get('score') or 0:.0f} je preniska")
     return not why, why

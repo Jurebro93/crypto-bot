@@ -812,6 +812,12 @@ class Handler(BaseHTTPRequestHandler):
         need = roles.deny_get(path, self.role)
         if need:   # checked on the server for every page, not only hidden in the menu
             return self._forbidden(path, need)
+        if AUTH and self.role != "admin" and qs.get("arhiva") == "1":
+            # 8.12. (audit, proposal 4): the old view of a retired page (weights, thresholds, rules of strategies we no
+            # longer run) is the admin's. Its link was adm-only, but the parameter itself opened it for anyone signed in
+            from ui import umirovljeno
+            if umirovljeno.retired(path):
+                return self._redirect(path, code=302)
         if path == "/korisnici":
             from ui import userroles
             try:
