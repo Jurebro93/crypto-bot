@@ -1295,9 +1295,15 @@ def _rug_html(top, rug, now):
     if not rows:
         state, rows = topcheckui.rug_state(rug), topcheckui.rug_rows(rug)
     when = R.ago(state[2], now) if state and state[2] else ""
-    head = f'<h2 class="ms-h2"><span>Provjera ruga</span><span class="tkp-h2s">{esc(when)}</span></h2>'
+    # 8.12. (USKLADI-RUG): an anchor for /provjera-ruga's list, plain words, and the way to the measured accuracy
+    head = (f'<h2 class="ms-h2" id="provjera-ruga"><span>Provjera ruga</span><span class="tkp-h2s">{esc(when)}</span>'
+            '</h2>')
+    # its own block under the state and accuracy lines: their translation keys (ui/i18n) stay as they are
+    more = ('<p style="margin:4px 0 0;font-size:13px"><a href="/provjera-ruga" style="color:var(--acc);'
+            'text-decoration:none">Koliko je provjera točna →</a></p>')
     if not state:
-        return head + R.hint("Još nije provjeren: puna provjera ide tokenima koji prođu prve razine analize.")
+        return head + R.hint("Ovaj token još nema punu provjeru ruga: radimo je za tokene koji uđu među kandidate za "
+                             "kupnju.") + more
     acc = ""
     try:   # 27.11. (tocnost/): the accuracy of the verdict this section shows (topcheck, else the rug filter's)
         from ui import tocnost as _toc
@@ -1310,7 +1316,7 @@ def _rug_html(top, rug, now):
             acc = _toc.CSS + _toc.line("rug", rug["verdict"], "Ova provjera")
     except Exception:  # noqa: BLE001 - the section stays up without it
         acc = ""
-    return (head + f'<div class="tkp-state">{R.dot(state[0], state[1])}{acc}</div>'
+    return (head + f'<div class="tkp-state">{R.dot(state[0], state[1])}{acc}</div>{more}'
             + "".join(f'<div class="tkp-chk">{esc(k)}<span class="{kind or ""}">{esc(v)}</span></div>' for k, v, kind in rows))
 
 
