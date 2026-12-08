@@ -8,7 +8,7 @@ and next to every score its measured out-of-sample accuracy. The page:
   proof strip      three measured numbers from our own data, each with its sample size and date (proof()); a number
                    without enough data says "still measuring" instead, never a made-up value
   products         the four data sets under the app's own four names (ui/html.CETIRI): Influenceri, Novčanici,
-                   Provjera ruga, Launchpadi
+                   Provjera ruga, Launchpadi; a signed-in visitor gets a link to each one's app page (app_links)
   how we measure   four plain sentences and a link to the methodology page
   prices           the three packages in short, link to the prices page
   weekly report    e-mail + consent (ui/cijene.submit, plan "tjedni"); section id=pristup, every "#pristup" link of
@@ -419,7 +419,7 @@ T = {
         p_kol_w="poziva influencera u plusu dan kasnije, nakon troška",
         p_toc_w="točnost ocjene na danima koje nije vidjela",
         p_kop_w="novčanika kopirljivo uz kašnjenje, nakon troška",
-        prod_eye="Što dobivaš", prod_h="Četiri skupa podataka.",
+        prod_eye="Što dobivaš", prod_h="Četiri skupa podataka.", in_app="U aplikaciji",
         prods=[
             ("Influenceri", "Ishod svakog poziva, nakon troška",
              "Za svaki poziv Solana tokena na X-u mjerimo što je cijena stvarno napravila: sat kasnije, dan kasnije i "
@@ -503,7 +503,7 @@ T = {
         p_kol_w="of influencer calls up a day later, after cost",
         p_toc_w="accuracy of a score on days it had not seen",
         p_kop_w="of wallets copyable with a delay, after cost",
-        prod_eye="What you get", prod_h="Four data sets.",
+        prod_eye="What you get", prod_h="Four data sets.", in_app="In the app",
         prods=[
             ("Influencers", "The outcome of every call, after cost",
              "For every Solana token call on X we measure what the price really did: an hour later, a day later and "
@@ -643,6 +643,34 @@ def href_lb(lang):
     return "/influencers" if lang == "en" else "/hr/influenceri"
 
 
+def app_links(lang, logged_in):
+    """The app page of each card of T[lang]["prods"], in order (None = no link). 8.12. (USKLADI-NASLOVNICA): one tap
+    from a card to the same data set in the app, only for a signed-in visitor (anyone else would land on the login
+    wall) and only for a page every signed-in role may open (league/roles.PAGES, so Launchpadi follows the owner's
+    answer on basic access). The path is the app menu's own (ui/html.CETIRI, matched by the Croatian name, so the
+    home page and the menu never point at different pages); English goes through /jezik so the visitor lands on the
+    English app."""
+    n = len(T[lang]["prods"])
+    if not logged_in:
+        return [None] * n
+    from urllib.parse import quote
+    from league import roles
+    from ui import html as H
+    from ui import urls
+    by_name = {p["name"]: p["href"] for p in H.CETIRI}
+    out = []
+    for kicker, *_rest in T["hr"]["prods"][:n]:
+        path = by_name.get(kicker) or ""
+        page, _, frag = path.partition("#")
+        if not page or roles.deny_get(page, "osnovni"):
+            out.append(None)
+            continue
+        if lang == "en":
+            path = "/jezik?l=en&next=" + quote(page, safe="/") + ("#" + frag if frag else "")
+        out.append(urls.app_link(path))
+    return out
+
+
 def signup_form(lang, ok=False, err="", form=None, plan="tjedni", action="/cekanje", fid="forma", extra="",
                 button=None, src=""):
     """The e-mail + consent form (weekly report on the homepage; the pricing page passes its own plan and fields)."""
@@ -697,10 +725,12 @@ def page_html(qs=None, logged_in=False, ok=False, err="", form=None, lang="hr", 
             print(f"naslovnica: {nm}: {type(e).__name__}: {e}", flush=True)
             return ""
 
+    apps = part("aplikacija", app_links, lang, logged_in) or [None] * len(t["prods"])
     prods = "".join(
         f"<article><div class=k>{esc(k)}</div><h3>{esc(h)}</h3><p>{esc(p)}</p><div class=ln>"
-        + "".join(f"<a href={u}>{esc(lab)} →</a>" for u, lab in links) + "</div></article>"
-        for k, h, p, links in t["prods"])
+        + "".join(f"<a href={u}>{esc(lab)} →</a>" for u, lab in links)
+        + (f"<a class=app href=\"{esc(app)}\">{esc(t['in_app'])} →</a>" if app else "") + "</div></article>"
+        for (k, h, p, links), app in zip(t["prods"], apps))
     how = "".join(f"<li><b>{esc(h)}</b><span>{esc(d)}</span></li>" for h, d in t["how"])
     plans = "".join(f"<div{' class=hi' if i == 1 else ''}><b>{esc(n)}</b><em>{esc(p)}</em><span>{esc(d)}</span></div>"
                     for i, (n, p, d) in enumerate(t["plans"]))

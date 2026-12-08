@@ -136,6 +136,79 @@ class Kickers(Base):
 
 # ---------- 2. one tap into the app -------------------------------------------------------------------------------
 
+class AppLinks(Base):
+    PATHS = ["/kol", "/wallets", "/provjera-ruga", "/market"]
+
+    def app_hrefs(self, page):
+        """[href or None] of the app link of each card, in order."""
+        out = []
+        for art in articles(page):
+            got = re.findall(r'<a class=app href="([^"]+)">([^<]+)</a>', art)
+            self.assertLessEqual(len(got), 1)
+            out.append(_html.unescape(got[0][0]) if got else None)
+        return out
+
+    def test_signed_in_hr_links_go_straight_to_the_app_pages(self):
+        p = self.page("hr", True)
+        self.assertEqual(self.app_hrefs(p), [APP + x for x in self.PATHS])
+        self.assertEqual(section(p, "proizvodi").count("U aplikaciji →"), 4)
+
+    def test_signed_in_en_links_switch_the_app_to_english_first(self):
+        p = self.page("en", True)
+        self.assertEqual(self.app_hrefs(p), [APP + "/jezik?l=en&next=" + x for x in self.PATHS])
+        self.assertEqual(section(p, "proizvodi").count("In the app →"), 4)
+        self.assertIn('href="https://app.memesonar.app/jezik?l=en&amp;next=/kol"', p)   # & escaped in the attribute
+
+    def test_not_signed_in_no_link_into_the_app(self):
+        for lang in ("hr", "en"):
+            p = self.page(lang, False)
+            sec = section(p, "proizvodi")
+            self.assertNotIn("app.memesonar.app", sec, lang)
+            self.assertNotIn("class=app", sec, lang)
+            self.assertNotIn("U aplikaciji", sec)
+            self.assertNotIn("In the app", sec)
+            self.assertEqual(self.app_hrefs(p), [None] * 4)
+            # the landing wrapper passes the flag through
+            self.assertNotIn("class=app", section(landing.page_html({}, lang=lang), "proizvodi"))
+        self.assertIn("class=app", section(landing.page_html({}, logged_in=True, lang="hr"), "proizvodi"))
+
+    def test_launchpads_link_follows_the_basic_role_answer(self):
+        # the owner's default answer (8.12.): basic users may open Launchpadi, so /market is in nobody's way
+        self.assertIsNone(roles.deny_get("/market", "osnovni"))
+        # on "no" (/market back in roles.PAGES) card 4 keeps only its public links; the other three are unchanged
+        with mock.patch.dict(roles.PAGES, {"/market": "prijatelj"}):
+            for lang in ("hr", "en"):
+                p = self.page(lang, True)
+                hrefs = self.app_hrefs(p)
+                self.assertEqual(hrefs[3], None, lang)
+                self.assertEqual(sum(1 for h in hrefs if h), 3, lang)
+                self.assertEqual(len(re.findall(r"<a href=", articles(p)[3])), 2, lang)
+
+    def test_a_page_closed_to_the_basic_role_gets_no_link(self):
+        with mock.patch.dict(roles.PAGES, {"/wallets": "admin"}):
+            self.assertEqual(self.app_hrefs(self.page("hr", True))[1], None)
+
+    def test_one_host_setup_links_stay_relative(self):
+        with mock.patch.dict(os.environ, {"APP_URL": ""}):
+            self.assertEqual(self.app_hrefs(self.page("hr", True)), self.PATHS)
+            self.assertEqual(self.app_hrefs(self.page("en", True)), ["/jezik?l=en&next=" + x for x in self.PATHS])
+
+    def test_the_link_follows_the_app_menu(self):
+        # the home page reads the menu's own path: when the menu moves Launchpadi, the card follows
+        moved = [dict(p, href="/trziste#launchpadi") if p["name"] == "Launchpadi" else p for p in H.CETIRI]
+        with mock.patch.object(H, "CETIRI", moved), mock.patch.dict(roles.PAGES, {"/trziste": "osnovni"}):
+            self.assertEqual(self.app_hrefs(self.page("hr", True))[3], APP + "/trziste#launchpadi")
+            self.assertEqual(self.app_hrefs(self.page("en", True))[3], APP + "/jezik?l=en&next=/trziste#launchpadi")
+
+    def test_a_broken_link_lookup_never_costs_the_page(self):
+        with mock.patch.object(N, "app_links", side_effect=RuntimeError("x")):
+            p = self.page("hr", True)
+        self.assertEqual(len(articles(p)), 4)
+        self.assertNotIn("class=app", p)
+
+
+# ---------- 3. the rug check with a comparison --------------------------------------------------------------------
+
 
 if __name__ == "__main__":
     unittest.main()
