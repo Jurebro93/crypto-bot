@@ -425,6 +425,16 @@ class English(unittest.TestCase):
         self.assertIn(">Launchpads</a>", out)
         self.assertEqual(walk("<title>Launchpadi · MemeSonar</title>")[0], [])
 
+    def test_more_page_rows_and_page_titles(self):
+        # pre-deploy review 8.12.: on the English app the "Više" page showed three of the four names in Croatian (a row
+        # there is the name followed by its arrow element, a segment of its own), and so did the new page's <title>
+        for role in ROLES:
+            m, out = walk(visible(H.vise_page({})[1], role))
+            self.assertEqual([k for k in m if k.split("<")[0].strip() in FOUR], [], role)
+            self.assertEqual(names_in(out), ["Influencers", "Wallets", "Rug check", "Launchpads"], role)
+        for name in FOUR:
+            self.assertEqual(walk(f"<title>{name} · MemeSonar</title>")[0], [], name)
+
     def test_basic_role_text(self):
         w = roles.WHAT["osnovni"]
         for s in (w, "Osnovni: " + w):
