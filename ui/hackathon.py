@@ -175,7 +175,7 @@ T = {
         run_p="Pokreni offline testove trackera iz čiste kopije (Python 3.10 ili noviji, samo standardna biblioteka, "
               "bez ključa):",
         run_more="Svi ostali koraci (lokalne stranice, uzorak podataka, vlastiti ključ) su u README-u na GitHubu.",
-        video="Demo video", track="Trag",
+        video="Demo video", track="Kategorija",
         rd_h="README",
         rd_p="README opisuje što je napravljeno od 1. prosinca, kako se koriste podaci i kako sve pokrenuti. Javan je "
              "u GitHub repozitoriju; lozinka ispod otvara samo ovu kopiju na stranici.",

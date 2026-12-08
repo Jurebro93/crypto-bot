@@ -185,6 +185,10 @@ class WithData(Base):
             html = H.page("en")
         self.assertIn('href="https://youtu.be/abc123"', html)
         self.assertIn("Analytics, Data &amp; Media", html)
+        with mock.patch.dict(os.environ, {"HACKATHON_TRACK": "Analytics"}):   # HR: "Kategorija", not "Trag" (a trace)
+            body = _text(_main(H.page("hr")))
+        self.assertIn("Kategorija: Analytics", body)
+        self.assertNotIn("Trag:", body)
         with mock.patch.dict(os.environ, {"HACKATHON_VIDEO_URL": "javascript:alert(1)"}):
             self.assertNotIn("javascript:", H.page("en"))
 
