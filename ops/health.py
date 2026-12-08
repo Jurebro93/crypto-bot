@@ -157,6 +157,13 @@ def line(tables=False):
             if mb >= 20:
                 print(f"zdravlje: {n} najveće tablice: "
                       + ", ".join(f"{t} {m:.0f} MB" for t, m in dbs.table_sizes(p)), flush=True)
+        try:   # 8.12.: what the hackathon collection leaves empty on purpose (a table that stopped growing is no fault)
+            from longtail import paused
+            note = paused.line()
+            if note:
+                print("zdravlje: " + note, flush=True)
+        except Exception as e:  # noqa: BLE001 - the line without it
+            print(f"zdravlje: popis pauziranog nije uspio: {type(e).__name__}: {e}", flush=True)
 
 
 def main(argv):
