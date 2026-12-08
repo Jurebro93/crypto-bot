@@ -37,6 +37,9 @@ MIN_GROUP = 20            # a split (FDV bucket, snipers) with fewer pools says 
 SMALL_N = 100             # a launchpad with fewer graduations carries a "small sample" note
 TTL_S = int(os.environ.get("LONGTAIL_UI_TTL_S", "600"))
 SYNC_MAX_POOLS = 5000     # bigger databases are computed in a background thread, never on the request
+# 8.12.: the shape of compute()'s data. A copy on disk written by an older version (without the "old enough" counts)
+# is not shown: the page says "computing" until the first computation of this version is done.
+DATA_V = 2
 _lock = threading.Lock()
 _mem = {"t": 0.0, "data": None, "busy": False, "db": None}
 
@@ -156,7 +159,14 @@ def _km_median(curve):
     return None
 
 
-def _group(items):
+def _ripe(n_old):
+    """A checkpoint (24 h, 7 d ...) of a group is shown once MIN_GROUP of its tokens are old enough to have reached
+    it (longtail/analyze.old_enough); until then the page shows a dash, never the value carried forward from a
+    younger age. A missing count (data built by hand, an old copy) reads as "not yet"."""
+    return n_old is not None and n_old >= MIN_GROUP
+
+
+def _group(items, now):
     from longtail import analyze as A
     if not items:
         return None
@@ -164,7 +174,9 @@ def _group(items):
     peaks = [r["peak_x"] for r in items]
     dead = [r["event"] for r in items if r["event"] is not None]
     created = [r["created_ts"] for r in items]
-    return {"n": len(items), "cp": {str(k): v for k, v in res.items()},
+    old = A.old_enough(created, now)
+    return {"n": len(items), "cp": {str(k): {**v, "old": old[k]} for k, v in res.items()},
+            "span_h": round(max(0.0, (now - min(created)) / 3600), 1),   # the age of the group's oldest graduation
             "curve": _thin(curve), "half_dead_h": _km_median(curve),
             "median_death_h": round(statistics.median(dead), 2) if dead else None,
             "share_2x": round(sum(p >= 2 for p in peaks) / len(peaks), 4),
@@ -187,14 +199,16 @@ def _bucket_fdv(v):
     return "<$50k" if v < 50_000 else ("$50-100k" if v < 100_000 else ">=$100k")
 
 
-def _lite(items):
-    """Survival at 24 h and 7 d (Kaplan-Meier, the tracker's rule) and the half-dead age, without the curve."""
+def _lite(items, now):
+    """Survival at 24 h and 7 d (Kaplan-Meier, the tracker's rule) and the half-dead age, without the curve.
+    old24 / old168: how many of the group graduated at least that long before `now` (see _ripe)."""
     from longtail import analyze as A
     if not items:
         return None
     res, curve = A.km([(r["event"], r["last"]) for r in items], (24, 168))
+    old = A.old_enough([r["created_ts"] for r in items], now, (24, 168))
     return {"n": len(items), "s24": res[24]["survival"], "s168": res[168]["survival"], "at24": res[24]["at_risk"],
-            "at168": res[168]["at_risk"], "half_dead_h": _km_median(curve)}
+            "at168": res[168]["at_risk"], "old24": old[24], "old168": old[168], "half_dead_h": _km_median(curve)}
 
 
 def _month(ts):
@@ -226,16 +240,16 @@ def compute(con, now=None):
     """Everything the two pages show, as plain JSON-able data."""
     now = int(now or time.time())
     rows = pool_fates(con)
-    out = {"computed": now, "n": len(rows), "launchpads": {}, "fdv": {}, "snipers": {}, "latest": [],
+    out = {"v": DATA_V, "computed": now, "n": len(rows), "launchpads": {}, "fdv": {}, "snipers": {}, "latest": [],
            "n_snipers": 0}
     for lp in LAUNCHPADS:
-        g = _group([r for r in rows if r["launchpad"] == lp])
+        g = _group([r for r in rows if r["launchpad"] == lp], now)
         if g:
             out["launchpads"][lp] = g
     if rows:
-        out["all"] = _group(rows)
+        out["all"] = _group(rows, now)
     for b in ("<$50k", "$50-100k", ">=$100k"):
-        g = _group([r for r in rows if _bucket_fdv(r["fdv0"]) == b])
+        g = _group([r for r in rows if _bucket_fdv(r["fdv0"]) == b], now)
         if g:
             out["fdv"][b] = g
     sn = {r["pool"]: r for r in _q(con, "SELECT pool, top5_buy_share, sold_30m_share, n_buyers FROM snipers "
@@ -244,14 +258,14 @@ def compute(con, now=None):
     out["n_snipers"] = len(with_sn)
     for key, col in (("top5", "top5_buy_share"), ("sold", "sold_30m_share")):
         for lab, test in (("lt50", lambda v: v < 0.5), ("ge50", lambda v: v >= 0.5)):
-            g = _group([r for r in with_sn if sn[r["pool"]][col] is not None and test(sn[r["pool"]][col])])
+            g = _group([r for r in with_sn if sn[r["pool"]][col] is not None and test(sn[r["pool"]][col])], now)
             if g:
                 out["snipers"][f"{key}_{lab}"] = g
     # 7.12.: the first 30 minutes in three groups each, by graduation month and launchpad, similar starts, totals
     out["first30"] = {}
     for key, (col, groups) in SPLITS.items():
         for lab, lo, hi in groups:
-            g = _lite([r for r in with_sn if sn[r["pool"]][col] is not None and lo <= sn[r["pool"]][col] < hi])
+            g = _lite([r for r in with_sn if sn[r["pool"]][col] is not None and lo <= sn[r["pool"]][col] < hi], now)
             if g:
                 out["first30"][f"{key}_{lab}"] = g
     out["top5_q"] = _quantiles([sn[r["pool"]]["top5_buy_share"] for r in with_sn
@@ -259,16 +273,20 @@ def compute(con, now=None):
     months = {}
     for r in rows:
         months.setdefault(_month(r["created_ts"]), {}).setdefault(r["launchpad"], []).append(r)
-    out["months"] = {m: {lp: _lite(items) for lp, items in by.items() if lp in LAUNCHPADS}
+    out["months"] = {m: {lp: _lite(items, now) for lp, items in by.items() if lp in LAUNCHPADS}
                      for m, by in sorted(months.items())}
     out["similar"] = {}
     for lp in LAUNCHPADS:
         for b in ("<$50k", "$50-100k", ">=$100k"):
-            g = _lite([r for r in rows if r["launchpad"] == lp and _bucket_fdv(r["fdv0"]) == b])
+            g = _lite([r for r in rows if r["launchpad"] == lp and _bucket_fdv(r["fdv0"]) == b], now)
             if g:
                 out["similar"][f"{lp}|{b}"] = g
     calls = (_q(con, "SELECT SUM(n) FROM calls") or [[0]])[0][0] or 0
-    minute = (_q(con, "SELECT COUNT(*) FROM early WHERE n_min > 0") or [[0]])[0][0] or 0
+    # 8.12. (audit liste-10, ostalo-4): the page said "7.830 tracked" and under it "8.173 with minute candles": this
+    # count was the whole table, the tiles are the filtered graduations (one per token, a real graduation size).
+    # Both now count the same rows.
+    early = {r["pool"] for r in _q(con, "SELECT pool FROM early WHERE n_min > 0")}
+    minute = sum(1 for r in rows if r["pool"] in early)
     out["totals"] = {"n": len(rows), "launchpads": len({r["launchpad"] for r in rows if r["launchpad"]}),
                      "months": len(months), "calls": int(calls), "minute": int(minute), "snipers": len(with_sn),
                      "first_ts": min((r["created_ts"] for r in rows), default=None),
@@ -333,8 +351,11 @@ def summary():
         try:
             with open(_cache_file(path)) as f:
                 data = json.load(f)
-            with _lock:
-                _mem.update(data=data, t=0.0)
+            if not isinstance(data, dict) or data.get("v") != DATA_V:
+                data = None   # written by an older version: computed again before anything is shown
+            else:
+                with _lock:
+                    _mem.update(data=data, t=0.0)
         except (OSError, ValueError):
             data = None
     if data is None and n <= SYNC_MAX_POOLS:
@@ -487,7 +508,8 @@ T = {
         "stretched for the first hours.",
         tab_h="Survival at each checkpoint", lp="Launchpad", n="Graduations", dates="Graduated",
         half="Half dead after", mdeath="Median age at death", x2="Ever 2x",
-        at_risk="small number = tokens still followed at that age", small="small sample",
+        at_risk="small number = tokens still followed at that age; a dash = too few tokens are old enough for that "
+                "age yet", small="small sample",
         fdv_h="Does a bigger start help?", fdv_p="Survival by fully diluted value (FDV) at graduation, all launchpads.",
         fdv_n="{n} tokens", too_few="too few tokens yet ({n})",
         sn_h="Snipers in the first 30 minutes",
@@ -520,7 +542,8 @@ T = {
         tot_of="{a} to {b} · {m} with minute candles of the first 6 h · {s} with every trade of the first 30 min",
         mo_h="Survival by graduation month", mo_p="Share still alive after 24 hours and after 7 days, per launchpad and "
         "the month it graduated (Kaplan-Meier, same death rule). A point is drawn once a month has {k} or more "
-        "graduations of that launchpad; hover for the sample size.",
+        "graduations of that launchpad that are old enough for it (24 hours, 7 days); until then the table shows a "
+        "dash. Hover for the sample size.",
         mo_24="Alive after 24 h", mo_7="Alive after 7 days", mo_m="Month", mo_cell="24 h / 7 d (n)",
         f30_h="First 30 minutes", f30_p="For graduations whose first 30 minutes of trades we could read (from the "
         "moment the pool opened), survival split by how concentrated the first buyers were and by how many of the "
@@ -541,7 +564,8 @@ T = {
         "razvučena za prve sate.",
         tab_h="Preživljavanje po točkama", lp="Launchpad", n="Bondanja", dates="Bondano",
         half="Pola mrtvo nakon", mdeath="Medijan dobi smrti", x2="Ikad 2x",
-        at_risk="mali broj = tokeni još praćeni u toj dobi", small="mali uzorak",
+        at_risk="mali broj = tokeni još praćeni u toj dobi; crtica = još premalo tokena dovoljno starih za tu dob",
+        small="mali uzorak",
         fdv_h="Pomaže li veći početak?", fdv_p="Preživljavanje po FDV-u (potpuno razrijeđenoj vrijednosti) pri "
         "bondanju, svi launchpadovi.",
         fdv_n="{n} tokena", too_few="još premalo tokena ({n})",
@@ -576,7 +600,8 @@ T = {
         tot_of="{a} – {b} · {m} s minutnim svijećama prvih 6 h · {s} sa svim tradeovima prvih 30 min",
         mo_h="Preživljavanje po mjesecu bondanja", mo_p="Udio još živih nakon 24 sata i nakon 7 dana, po launchpadu i "
         "mjesecu bondanja (Kaplan-Meier, isto pravilo smrti). Točka se crta kad mjesec ima {k} ili više bondanja tog "
-        "launchpada; zadrži pokazivač za veličinu uzorka.",
+        "launchpada koja su dovoljno stara za nju (24 sata, 7 dana); dotad u tablici stoji crtica. Zadrži pokazivač "
+        "za veličinu uzorka.",
         mo_24="Živo nakon 24 h", mo_7="Živo nakon 7 dana", mo_m="Mjesec", mo_cell="24 h / 7 d (n)",
         f30_h="Prvih 30 minuta", f30_p="Za bondanja čije smo tradeove prvih 30 minuta mogli pročitati (od otvaranja "
         "poola), preživljavanje po tome koliko su prvi kupci bili koncentrirani i koliko je najranijih kupaca prodalo "
@@ -655,21 +680,27 @@ def curve_svg(groups, lang):
     p.append(f'<line class=ax x1={l} x2={w - r} y1={h - bot} y2={h - bot} />')
     ends = []
     for lp, g in groups:
+        # 8.12. (audit liste-9): the line stops at the age of the group's oldest graduation (a launchpad followed for
+        # three days has no seven-day line), a checkpoint gets its dot and the end label its number only once enough
+        # tokens are old enough for it (_ripe); nothing is carried forward to an age nobody has reached
+        end = min(168.0, g["span_h"]) if g.get("span_h") is not None else 168.0
         pts, last = [(0.0, 1.0)], 1.0
         for t, s in g["curve"]:
-            if t > 168:
+            if t > end:
                 break
             pts += [(t, last), (t, s)]
             last = s
-        pts.append((168.0, last))
+        pts.append((end, last))
         d = " ".join(f"{x(t):.1f},{y(s):.1f}" for t, s in pts)
         p.append(f'<polyline fill=none stroke="{COLOR[lp]}" stroke-width=2 stroke-linejoin=round points="{d}"/>')
         for cp in CPS:
             c = g["cp"][str(cp)]
+            if not _ripe(c.get("old")):
+                continue
             p.append(f'<circle cx="{x(cp):.1f}" cy="{y(c["survival"]):.1f}" r=4 fill="{COLOR[lp]}" stroke="#fff" '
                      f'stroke-width=2><title>{esc(lp)} · {cp} h: {_pct(c["survival"], lang)} '
                      f'(n={c["at_risk"]})</title></circle>')
-        ends.append([y(last), lp, last])
+        ends.append([y(last), lp, last if _ripe(g["cp"]["168"].get("old")) else None])
     ends.sort()
     for i in range(1, len(ends)):   # end labels never overlap
         ends[i][0] = max(ends[i][0], ends[i - 1][0] + 24)
@@ -678,17 +709,26 @@ def curve_svg(groups, lang):
         for i in range(len(ends) - 2, -1, -1):   # pushed past the axis: move the stack up again
             ends[i][0] = min(ends[i][0], ends[i + 1][0] - 24)
     for yy, lp, last in ends:
-        p.append(f'<text class=lb x={w - r + 8} y="{yy + 6:.1f}">{esc(lp)} {_pct(last, lang)}</text>')
+        p.append(f'<text class=lb x={w - r + 8} y="{yy + 6:.1f}">{esc(lp)}'
+                 f'{" " + _pct(last, lang) if last is not None else ""}</text>')
     p.append("</svg>")
     leg = "".join(f'<span><i style="background:{COLOR[lp]}"></i>{esc(lp)} (n={_num(g["n"], lang)})</span>'
                   for lp, g in groups)
     return f'<div class=lt-fig>{"".join(p)}<div class=lt-leg>{leg}</div></div>'
 
 
+def _bar(label, v, ok, lang, cls=""):
+    """One survival bar; a dash and an empty track while too few tokens of the group are old enough for that age."""
+    if not ok:
+        return f'<div class=lt-br>{label}<i></i><strong>–</strong></div>'
+    return (f'<div class=lt-br>{label}<i><em{cls} style="width:{v * 100:.1f}%"></em></i>'
+            f'<strong>{_pct(v, lang)}</strong></div>')
+
+
 def _bar_pair(g, lang):
-    a, b = g["cp"]["24"]["survival"], g["cp"]["168"]["survival"]
-    return (f'<div class=lt-br>24 h<i><em style="width:{a * 100:.1f}%"></em></i><strong>{_pct(a, lang)}</strong></div>'
-            f'<div class=lt-br>7 d<i><em class=d7 style="width:{b * 100:.1f}%"></em></i><strong>{_pct(b, lang)}</strong></div>')
+    a, b = g["cp"]["24"], g["cp"]["168"]
+    return (_bar("24 h", a["survival"], _ripe(a.get("old")), lang)
+            + _bar("7 d", b["survival"], _ripe(b.get("old")), lang, " class=d7"))
 
 
 def calls_svg(days, lang, targets=None):
@@ -730,7 +770,8 @@ def calls_svg(days, lang, targets=None):
 
 def months_svg(months, key, title, lang):
     """One small multiple: survival (s24 or s168) per graduation month, one line per launchpad, a gap where a month has
-    fewer than MIN_GROUP graduations of that launchpad."""
+    fewer than MIN_GROUP graduations of that launchpad, or too few that are old enough for that age yet (_ripe)."""
+    old = "old" + key[1:]
     ms = list(months)
     if not ms:
         return ""
@@ -752,7 +793,7 @@ def months_svg(months, key, title, lang):
         seg, segs = [], []
         for i, m in enumerate(ms):
             g = (months[m] or {}).get(lp)
-            if g and g["n"] >= MIN_GROUP:
+            if g and g["n"] >= MIN_GROUP and _ripe(g.get(old)):
                 seg.append((i, g))
             elif seg:
                 segs.append(seg)
@@ -801,8 +842,9 @@ def months_html(d, lang):
             elif g["n"] < MIN_GROUP:
                 cells.append(f"<td class=n><small>n={_num(g['n'], lang)}</small></td>")
             else:
-                cells.append(f"<td class=n>{_pct(g['s24'], lang)} / {_pct(g['s168'], lang)}<small>{_num(g['n'], lang)}"
-                             f"</small></td>")
+                a = _pct(g["s24"], lang) if _ripe(g.get("old24")) else "–"
+                b = _pct(g["s168"], lang) if _ripe(g.get("old168")) else "–"
+                cells.append(f"<td class=n>{a} / {b}<small>{_num(g['n'], lang)}</small></td>")
         trs.append(f"<tr><td>{m}</td>{''.join(cells)}</tr>")
     ths = "".join(f"<th class=n><span class=lt-dot style='background:{COLOR[lp]}'></span>{esc(lp)}</th>" for lp in lps)
     return (f"<h2 id=months class=s>{t['mo_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
@@ -823,9 +865,8 @@ def first30_html(d, lang):
             if not g:
                 continue
             if g["n"] >= MIN_GROUP:
-                inner = (f'<div class=lt-br>24 h<i><em style="width:{g["s24"] * 100:.1f}%"></em></i>'
-                         f'<strong>{_pct(g["s24"], lang)}</strong></div><div class=lt-br>7 d<i><em class=d7 '
-                         f'style="width:{g["s168"] * 100:.1f}%"></em></i><strong>{_pct(g["s168"], lang)}</strong></div>')
+                inner = (_bar("24 h", g["s24"], _ripe(g.get("old24")), lang)
+                         + _bar("7 d", g["s168"], _ripe(g.get("old168")), lang, " class=d7"))
             else:
                 inner = f"<span class=lt-note>{t['too_few'].format(n=g['n'])}</span>"
             rows.append(f"<div class=lt-row><b>{esc(t['f30_g'][lab])}<small>{t['fdv_n'].format(n=_num(g['n'], lang))}"
@@ -880,9 +921,11 @@ def survival_page(lang, now=None):
     parts = [head, totals_html(d, lang)]
     if lps:
         lp, g = max(lps, key=lambda x: x[1]["n"])
-        tiles = ((_pct(g["cp"]["24"]["survival"], lang), t["hl_alive24"]),
-                 (_pct(g["cp"]["168"]["survival"], lang), t["hl_alive7"]),
-                 (_hours(g["half_dead_h"], lang) if g["half_dead_h"] else "> 7 d", t["hl_half"]),
+        c24, c7 = g["cp"]["24"], g["cp"]["168"]
+        ripe7 = _ripe(c7.get("old"))
+        tiles = ((_pct(c24["survival"], lang) if _ripe(c24.get("old")) else "–", t["hl_alive24"]),
+                 (_pct(c7["survival"], lang) if ripe7 else "–", t["hl_alive7"]),
+                 (_hours(g["half_dead_h"], lang) if g["half_dead_h"] else ("> 7 d" if ripe7 else "–"), t["hl_half"]),
                  (_pct(g["share_2x"], lang), t["hl_2x"]))
         parts.append("<div class=lt-hl>" + "".join(f"<div><b>{esc(v)}</b><span>{esc(k)}</span></div>" for v, k in tiles)
                      + "</div><p class=lt-of>" + esc(t["hl_of"].format(lp=lp, n=_num(g["n"], lang),
@@ -893,7 +936,7 @@ def survival_page(lang, now=None):
         rows = []
         for lp, g in lps:
             cells = "".join(f'<td class=n>{_pct(g["cp"][str(cp)]["survival"], lang)}<small>{_num(g["cp"][str(cp)]["at_risk"], lang)}'
-                            f'</small></td>' for cp in CPS)
+                            f'</small></td>' if _ripe(g["cp"][str(cp)].get("old")) else "<td class=n>–</td>" for cp in CPS)
             tag = f"<span class=lt-tag>{t['small']}</span>" if g["n"] < SMALL_N else ""
             rows.append(f'<tr><td><span class=lt-dot style="background:{COLOR[lp]}"></span><b>{esc(lp)}</b>{tag}</td>'
                         f'<td class=n>{_num(g["n"], lang)}</td>{cells}<td class=n>{_hours(g["half_dead_h"], lang)}</td>'
@@ -963,9 +1006,9 @@ JOBS = {
     "hist": ("History (night window)",
              ["/onchain/pools/megafilter (one creation hour at a time, dead pools included)",
               "/onchain/networks/solana/pools/{pool}/ohlcv/hour (the 7-day path)"],
-             "Past graduations of all three launchpads back to PumpSwap's start (March 2025) with full 7-day paths, so "
-             "the curve has no survivorship bias and every month has its own cohort. A launchpad that had no "
-             "graduations yet is marked finished after a week of empty hours."),
+             "Past graduations of all three launchpads with full 7-day paths, loaded hour by hour backwards towards "
+             "PumpSwap's start (March 2025), so the curve has no survivorship bias and every month has its own "
+             "cohort. A launchpad that had no graduations yet is marked finished after a week of empty hours."),
     "deep_hist": ("Deep history (all day)",
                   ["/onchain/networks/solana/pools/{pool}/ohlcv/minute (first 6 h, before_timestamp)",
                    "/onchain/networks/solana/pools/{pool}/ohlcv/second (first 15 min)",
@@ -1025,9 +1068,15 @@ def api_page(lang="en"):
         src = "Plan numbers from the last hourly /key reading. " if k else "No /key reading stored yet. "
         leg = "".join(f'<span><i style="background:{c}"></i>{esc(JOBS[j][0])}</span>' for j, c in JOB_COLOR.items()
                       if u["jobs"].get(j))
+        # 8.12. (audit ostalo-7): this card said the history goes "back to March 2025" while the survival page's
+        # data window began on 1 Sep 2026: March 2025 is where the job is heading, the window is where it has got to
+        data, _state = summary()
+        first = ((data or {}).get("totals") or {}).get("first_ts")
+        reach = f" So far the data reach back to {_date(first, 'en')}." if first else ""
         jobs = []
         for j, n in sorted(u["jobs"].items(), key=lambda x: -x[1]):
             name, eps, why = JOBS.get(j, JOBS["other"])
+            why += reach if j == "hist" else ""
             eps_html = "".join(f"<li><code>{esc(e)}</code></li>" for e in eps)
             jobs.append(f"<div><b><span class=lt-dot style='background:{JOB_COLOR.get(j, '#999')}'></span>{esc(name)}: "
                         f"{_num(n, 'en')} calls ({_pct(n / u['total'], 'en')})</b><span>{esc(why)}</span>"

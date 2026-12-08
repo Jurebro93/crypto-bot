@@ -23,6 +23,13 @@ from ui.html import esc
 D, H = 86400, 3600
 CACHE_S = int(os.environ.get("MARKET_PUBLIC_CACHE_S", "1800"))
 HIT_X = 0.5                     # an influencer call "worked" when the price rose 50%+ within 24 h (same as everywhere)
+# revizija 7.12., ostalo-9: "rose 50%+ within 24 h" is the PEAK of those 24 hours (calls.max24), not where the call
+# ended and not after cost; next to the pricing page's "the median call ended at -39% after cost" it read as a
+# contradiction. One sentence under the chart says what the number counts.
+HIT_NOTE = {"en": "\"Rose 50%+\" counts a call whose price was at least 50% above the call price at any moment of those "
+                  "24 hours, before trading costs. It is not where the call ended.",
+            "hr": "„Naraslo 50%+” broji poziv čija je cijena u bilo kojem trenutku tih 24 sata bila barem 50 % iznad "
+                  "cijene u trenutku poziva, prije troška trgovanja. To nije ishod na kraju."}
 MIN_HOUR_N = 15                 # hours with fewer measured calls are shown greyed out
 SESSIONS = [("asia", 0, 8), ("eu", 8, 14), ("us", 14, 24)]
 C1, C2, C3, C4, GREY = "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#c3c7d0"
@@ -57,11 +64,14 @@ T = {
         asof="Data as of {d} (last full UTC day). Source: DefiLlama, checked every hour. Updated automatically.",
         asof_own="Data as of {d} (last full UTC day). Source: MemeSonar's own tracking of influencers on X. "
                  "Updated automatically every 30 minutes.",
-        asof_mix="Data as of {d} (last full UTC day). Source: DefiLlama for volume, MemeSonar's own tracking for "
-                 "influencer calls. Updated automatically.",
+        asof_mix="Data as of {d} (last full UTC day). Sources: MemeSonar's own tracking for the hours, the sessions "
+                 "and influencer calls; DefiLlama for the volume by weekday. Updated automatically.",
+        nf_time="Not financial advice. Hours and sessions come from MemeSonar's own tracking of the coins influencers "
+                "called; the volume by weekday is what DefiLlama reports for Solana launchpads. A busy hour does not "
+                "make a token good.",
         nf_calls="Not financial advice. A call that rose is not a recommendation to follow the caller; most called "
                  "coins lose value within days.",
-        live_t="Last 24 hours", live_vs="vs the 24 hours before", live_at="read at {t} UTC",
+        live_vs="vs the day before",
         hot="hot", neutral="neutral", cold="cold", idx="Meme coin season index",
         lp="Launchpads", dexn="Solana DEX", term="Trading terminals", sol="SOL price",
         lp7="Launchpad volume, 7 days", dex7="Solana DEX volume, 7 days", term7="Trading terminals & bots, 7 days",
@@ -81,11 +91,14 @@ T = {
         asof="Podaci za {d} (zadnji puni UTC dan). Izvor: DefiLlama, provjera svaki sat. Osvježava se samo.",
         asof_own="Podaci za {d} (zadnji puni UTC dan). Izvor: MemeSonarovo vlastito praćenje influencera na X-u. "
                  "Osvježava se samo svakih 30 minuta.",
-        asof_mix="Podaci za {d} (zadnji puni UTC dan). Izvor: DefiLlama za volumen, MemeSonarovo praćenje za pozive "
-                 "influencera. Osvježava se samo.",
+        asof_mix="Podaci za {d} (zadnji puni UTC dan). Izvori: MemeSonarovo vlastito praćenje za sate, sesije i pozive "
+                 "influencera; DefiLlama za volumen po danu u tjednu. Osvježava se samo.",
+        nf_time="Nije financijski savjet. Sati i sesije dolaze iz MemeSonarovog praćenja coina koje su pozvali "
+                "influenceri; volumen po danu u tjednu je ono što DefiLlama prijavljuje za Solana launchpade. Živ sat "
+                "ne čini token dobrim.",
         nf_calls="Nije financijski savjet. Poziv koji je narastao nije preporuka da pratiš callera; većina pozvanih "
                  "coina izgubi vrijednost za nekoliko dana.",
-        live_t="Zadnja 24 sata", live_vs="prema 24 sata prije", live_at="očitano u {t} UTC",
+        live_vs="prema danu prije",
         hot="vruće", neutral="neutralno", cold="hladno", idx="Indeks sezone meme coina",
         lp="Launchpadi", dexn="Solana DEX", term="Trading terminali", sol="Cijena SOL",
         lp7="Volumen launchpada, 7 dana", dex7="Volumen Solana DEX-a, 7 dana", term7="Trading terminali i botovi, 7 dana",
@@ -260,7 +273,6 @@ def build(now=None):
         whole = dict(store.series(con, collect.WHOLE, day - 400 * D))
         if len(whole) >= 90 and all(whole.get(day - i * D) for i in range(14)):
             ser["dex"] = whole
-        live = _live(con, now)
         price = dict(con.execute("SELECT day, usd FROM price WHERE day>?", (day - 400 * D,)))
         reg = [(d, s, lb, json.loads(f or "{}")) for d, s, lb, f in
                con.execute("SELECT day, score, label, features FROM regime WHERE day<=? ORDER BY day", (day,))]
@@ -279,7 +291,7 @@ def build(now=None):
         print(f"marketpub: sati nedostupni: {e}", flush=True)
         hours = None
     d = {"day": day, "built": now, "ser": ser, "price": price, "regime": reg, "hyp": hyp, "plats": plats,
-         "top_lp": top, "shares": shares, "hours": hours, "live": live, "calls": None, "critic": None}
+         "top_lp": top, "shares": shares, "hours": hours, "calls": None, "critic": None}
     try:   # 15.11.: influencer call totals (ui/marketcalls.py) and the Kritičar's reads (ui/marketnotes.py)
         from ui import marketcalls, marketnotes
         band = {x[0]: ("hot" if x[1] >= 66 else "cold" if x[1] <= 33 else "neutral") for x in reg}
@@ -290,46 +302,30 @@ def build(now=None):
     return d
 
 
-LIVE_MAX_AGE_S = 3 * H
-
-
-def _live(con, now):
-    """The rolling 24 h from the hourly snapshot (market.db snap): launchpads, the whole Solana DEX market and
-    terminals right now against the same reading 24 h earlier. None when the newest snapshot is older than 3 h."""
-    from market import collect
-    try:
-        ts = con.execute("SELECT MAX(ts) FROM snap WHERE slug='all:launchpad'").fetchone()[0]
-        if not ts or now - ts > LIVE_MAX_AGE_S:
-            return None
-        cur = dict(con.execute("SELECT slug, vol24h FROM snap WHERE ts=? AND slug LIKE 'all:%'", (ts,)))
-        prev = dict(con.execute("SELECT slug, vol24h FROM snap WHERE ts=? AND slug LIKE 'all:%'", (ts - D,)))
-    except sqlite3.Error:
-        return None
-    out = {"ts": ts}
-    for k, slug in (("launchpad", "all:launchpad"), ("dex", collect.WHOLE if collect.WHOLE in cur else "all:dex"),
-                    ("terminal", "all:terminal")):
-        v, p = cur.get(slug), prev.get(slug)
-        out[k] = (v, (v / p - 1) if v and p else None)
-    return out
-
-
 def livebar(d, lang):
-    """One line above the numbers of the full days: what the last 24 hours look like at the newest hourly reading."""
-    lv = d.get("live")
-    if not lv:
+    """One line above the page's numbers: the last full UTC day of launchpads, the whole Solana DEX market and the
+    trading terminals against the day before, from the same daily series as the tables below it.
+
+    8.12. (audit makro-3): this line read "Last 24 hours ... vs the 24 hours before, read at 20:00 UTC" from the hourly
+    snapshot (market.db snap.vol24h, DefiLlama's total24h). That figure is not a rolling 24 hours: on 7.12. it equalled
+    the finished 6 December at every hourly reading, so a 20-hour-old full-day number looked live and its "-46 %" read
+    like a crash happening now. The line now says which day it is and compares it with the day before."""
+    day, ser = d.get("day"), d.get("ser") or {}
+    if not day:
         return ""
     t = T[lang]
-    parts = []
+    parts, compared = [], False
     for k, lab in (("launchpad", t["lp"]), ("dex", t["dexn"]), ("terminal", t["term"])):
-        v, c = lv.get(k) or (None, None)
+        v, p = (ser.get(k) or {}).get(day), (ser.get(k) or {}).get(day - D)
         if v:
+            c = (v / p - 1) if p else None
+            compared = compared or c is not None
             parts.append(f"<span>{lab} <b>{usd(v, lang)}</b>"
                          + (f" <em{_cls(c)} style='font-style:normal'>{pct(c, lang)}</em>" if c is not None else "") + "</span>")
     if not parts:
         return ""
-    when = dt.datetime.fromtimestamp(lv["ts"], dt.timezone.utc).strftime("%H:%M")
-    return (f"<div class=livebar><span class=lt><span class=lvdot></span>{t['live_t']}</span>{''.join(parts)}"
-            f"<span class=mut>{t['live_vs']} · {t['live_at'].format(t=when)}</span></div>")
+    return (f"<div class=livebar><span class=lt>{t['yday']} ({_date(day, lang, year=False)})</span>{''.join(parts)}"
+            + (f"<span class=mut>{t['live_vs']}</span>" if compared else "") + "</div>")
 
 
 # ---------- formatting ----------------------------------------------------------------------------------------------
@@ -1113,7 +1109,7 @@ def besttime(lang):
         span = (f"{_date(hrs['from'], lang)} – {_date(hrs['to'], lang)}") if hrs.get("from") else ""
         hrs_n, hrs_rate = hrs["n"], hrs["rate"]
         body.append(f"<div class=mc><h3>{'When influencer calls work: share that rose 50%+ within 24 h, by hour posted' if en else 'Kad pozivi influencera rade: udio koji je narastao 50%+ u 24 h, po satu objave'}</h3>"
-                    + "<p class=ms>" + ((f"{hrs_n:,} first calls of Solana tokens on X, {span}. Grey hours have fewer than {MIN_HOUR_N} calls. Average: {pct(hrs_rate, signed=False)}. Bot accounts excluded.") if en else (_n(f"{hrs_n:,}", lang) + f" prvih poziva Solana tokena na X-u, {span}. Sivi sati imaju manje od {MIN_HOUR_N} poziva. Prosjek: {pct(hrs_rate, lang, signed=False)}. Bot računi izbačeni.")) + "</p>"
+                    + "<p class=ms>" + ((f"{hrs_n:,} first calls of Solana tokens on X, {span}. Grey hours have fewer than {MIN_HOUR_N} calls. Average: {pct(hrs_rate, signed=False)}. Bot accounts excluded. {HIT_NOTE['en']}") if en else (_n(f"{hrs_n:,}", lang) + f" prvih poziva Solana tokena na X-u, {span}. Sivi sati imaju manje od {MIN_HOUR_N} poziva. Prosjek: {pct(hrs_rate, lang, signed=False)}. Bot računi izbačeni. {HIT_NOTE['hr']}")) + "</p>"
                     + _hbars(rates, lang, tip2, lo=lo, color=C2) + "</div>")
     # sessions table
     rows = []
@@ -1143,12 +1139,23 @@ def besttime(lang):
                      "<h2 class=s>Najbolji dan u tjednu</h2><p class=mut>Volumen launchpada po danu u tjednu u odnosu na prosjek "
                      "okolnog tjedna, zadnjih 12 tjedana.</p>") + f"<div class=mc>{cells}</div>")
     # what it means
+    # 8.12. (audit makro-4): "entries during the US session were the most expensive in our data" was typed by hand:
+    # the page measures no entry cost (and by its own table the US session was not the worst one). The sentence now
+    # says what IS measured for the session with the most volume, from the same rows as the sessions table; when
+    # those rows are too thin it makes no claim about our data at all.
+    busy = hrs["sess"].get(vs_) if (hrs and vs_) else None
+    if not (busy and busy.get("vol") and busy.get("rate") is not None and busy.get("n", 0) >= 30
+            and hrs.get("rate") is not None):
+        busy = None
     if en:
+        crowd = (f" In our data the {sn[vs_]} session has the most volume ({pct(busy['vol'], signed=False)} of the day), "
+                 f"and {pct(busy['rate'], signed=False)} of the influencer calls posted in it rose 50%+ within 24 h, "
+                 f"against {pct(hrs['rate'], signed=False)} of all calls." if busy else "")
         body.append("<h2 class=s>What this means for your trading</h2><ul class=how>"
                     "<li><b>More volume = tighter prices.</b> In busy hours your buy moves the price less (lower "
                     + _gl("slippage", lang, "slippage") + ") and it is easier to sell.</li>"
                     "<li><b>Busy hours are also the most crowded.</b> " + _gl("sniper-bot", lang, "Sniper bots") +
-                    " and fast traders are awake too, so entries during the US session were the most expensive in our data.</li>"
+                    " and fast traders are awake too." + crowd + "</li>"
                     + (f"<li><b>Weekends were {'quieter' if we < 0 else 'busier'}</b> than weekdays over the last 12 weeks "
                        f"({pct(we)} launchpad volume).</li>" if we is not None and abs(we) >= 0.02 else "")
                     + "<li>Time of day matters less than the entry price. Where to enter a new coin, from 10,650 tokens: "
@@ -1156,11 +1163,14 @@ def besttime(lang):
                     "<li>None of this makes a bad token good. Always check the token first: "
                     "<a href=/rug-check>rug checks</a>.</li></ul>")
     else:
+        crowd = (f" Kod nas najviše volumena ima sesija {sn[vs_]} ({pct(busy['vol'], lang, signed=False)} dnevnog "
+                 f"volumena), a {pct(busy['rate'], lang, signed=False)} poziva influencera objavljenih u njoj naraslo je "
+                 f"50%+ u 24 h, prema {pct(hrs['rate'], lang, signed=False)} svih poziva." if busy else "")
         body.append("<h2 class=s>Što to znači za tvoje trgovanje</h2><ul class=how>"
                     "<li><b>Više volumena = bolje cijene.</b> U živim satima tvoja kupnja manje pomakne cijenu (manji "
                     + _gl("slippage", lang, "slippage") + ") i lakše je prodati.</li>"
                     "<li><b>Živi sati su i najgušći.</b> " + _gl("sniper-bot", lang, "Sniper botovi") +
-                    " i brzi trejderi su budni, pa su ulazi u SAD sesiji kod nas bili najskuplji.</li>"
+                    " i brzi trejderi su budni." + crowd + "</li>"
                     + (f"<li><b>Vikendi su bili {'mirniji' if we < 0 else 'živahniji'}</b> od radnih dana u zadnjih 12 tjedana "
                        f"({pct(we, lang)} volumena launchpada).</li>" if we is not None and abs(we) >= 0.02 else "")
                     + "<li>Doba dana je manje važno od cijene ulaza. Gdje ući u novi coin, iz 10.650 tokena: "
@@ -1214,7 +1224,7 @@ def besttime(lang):
         desc = ("Kad se Solana meme coinima najviše trguje i kad pozivi influencera najbolje rade? Volumen i rezultati po satu "
                 "i sesiji, u tvojoj vremenskoj zoni. Osvježava se samo.")
     body.append(_faq(qa, lang))
-    body.append(f"<p class=mut style='margin-top:26px;font-size:13px'>{t['nf']}</p>")
+    body.append(f"<p class=mut style='margin-top:26px;font-size:13px'>{t['nf_time']}</p>")
     return _page("besttime", lang, title, desc, "".join(body), qa, d)
 
 
@@ -1460,7 +1470,9 @@ def dex(lang):
                            "Daily volume and its 7-day average." if en else "Dnevni volumen i njegov prosjek kroz 7 dana.",
                            _xs(days, lang), [(t["dexn"], C1, [dx.get(x) for x in days], None, None),
                                              ("7-day average" if en else "Prosjek 7 dana", C2, avg7, None, None)], lang=lang))
-    tot = sum(p["v7"] for p in ps) or 1
+    # 8.12. (audit makro-6): a DEX's share is its part of the page's own headline total (d7), not of the sum of the
+    # listed protocols: "$12.04B" on top and "20.1% of the total" for $2.29B did not add up (it is 19.0 %)
+    tot = d7 or sum(p["v7"] for p in ps) or 1
 
     def rows_of(lst, total):
         out = []

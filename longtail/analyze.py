@@ -97,6 +97,18 @@ def km(items, checkpoints=CHECKPOINTS):
     return res, curve
 
 
+def old_enough(created, now, checkpoints=CHECKPOINTS):
+    """{checkpoint: how many of the graduations (their unix times in `created`) happened at least that many hours
+    before `now`}.
+
+    8.12. (audit liste-9): km() carries the last value forward, so a group whose tokens are ALL younger than a
+    checkpoint still gets a number there (on 7.12. the December row read "7 days: 5.2 %" for tokens younger than
+    7 days: that was the survival at their current age). A reader shows a checkpoint only once enough of the group
+    is old enough to have reached it. km()'s own `at_risk` is not that count: it leaves out every token that died
+    earlier, so an old group with few survivors would be hidden as well."""
+    return {cp: sum(1 for c in created if c and now - c >= cp * 3600) for cp in checkpoints}
+
+
 def bucket_top10(v):
     if v is None:
         return "unknown"
