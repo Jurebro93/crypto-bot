@@ -28,7 +28,9 @@ each kind has a default), "fmt" (how its numbers are written: "price" $0.01234, 
                                                            hang under the zero line; "agg": "sum" | "mean" | "last"
     {"kind": "band", "data": (low, high)}                  a constant band over the whole view, OR
     {"kind": "band", "data": [(ts, low, high)]}            a band that holds from ts until the next row; a row with
-                                                           low/high None ends it; an optional 4th value is its end ts
+                                                           low/high None ends it; an optional 4th value is its end ts.
+                                                           A band without height, or a price band at or under zero
+                                                           (a caller's "not known yet"), is no band: it is left out
     {"kind": "markers", "data": [(ts, kind, count, label)]}  kind is one of MARK_KINDS: "call" (first influencer
                                                            call), "buy" / "sell" (tracked wallets). COUNTS ONLY: the
                                                            label is kept for "call" (a public handle) and ignored for
@@ -566,8 +568,9 @@ class Band(_Kind):
             return
         if len(data) == 2 and _f(data[0]) is not None and _f(data[1]) is not None:
             lo, hi = sorted((_f(data[0]), _f(data[1])))
-            self.const = (lo, hi)
-            self.rows = [[0, lo, hi, None]]
+            if self._real(lo, hi):
+                self.const = (lo, hi)
+                self.rows = [[0, lo, hi, None]]
             return
         rows = []
         for r in data:
@@ -581,7 +584,7 @@ class Band(_Kind):
             if ts is None or len(r) < 3:
                 continue
             lo, hi = _f(r[1]), _f(r[2])
-            if lo is not None and hi is not None:
+            if lo is not None and hi is not None and self._real(*sorted((lo, hi))):
                 lo, hi = sorted((lo, hi))
             else:
                 lo = hi = None
@@ -591,6 +594,11 @@ class Band(_Kind):
             nxt = rows[i + 1][0] if i + 1 < len(rows) else None
             r[3] = min(x for x in (r[3], nxt) if x is not None) if (r[3] or nxt) else None
         self.rows = [r for r in rows if r[1] is not None]
+
+    def _real(self, lo, hi):
+        """A band has a height, and a band of prices starts above zero. Anything else is a caller's "not known yet"
+        (0, 0): it is no band, so it gets no legend line and does not stretch the axis."""
+        return hi > lo and (lo > 0 or self.fmt != "price")
 
     def window(self, t_from):
         pass       # a band that began before the window still covers it

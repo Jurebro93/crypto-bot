@@ -1078,6 +1078,29 @@ class OnTheRealPages(unittest.TestCase):
         self.assertEqual(self.counts([(t[10], "buy", 1234, ""), (t[18], "buy", 2, "")], "hr"), ["2"])
         self.assertEqual(self.counts([(t[10], "buy", 1234, ""), (t[20], "buy", 2, "")]), ["1,234", "2"])
 
+    def test_a_band_without_height_or_a_price_band_at_zero_is_no_band(self):
+        plain = graf.html("p3", [{"kind": "candles", "data": self.c}], None, "en")
+        ylab = lambda h: re.findall(r'<span class="gf-y" style="top:[0-9.]+%">([^<]+)</span>', h)  # noqa: E731
+        lo, hi = min(r[3] for r in self.c), max(r[2] for r in self.c)
+        for bad in ((0, 0), (0.0, hi), (lo, lo), (-2, -1), ("0", "0"), [(self.t[3], 0, 0)], [(self.t[3], lo, lo)],
+                    [(self.t[3], -1, hi)], [{"ts": self.t[3], "low": 0, "high": 0}]):
+            h = graf.html("p3", [{"kind": "candles", "data": self.c}, {"kind": "band", "data": bad}], None, "en")
+            self.assertNotIn("gf-bf", h, bad)
+            self.assertNotIn("Range", h, bad)                   # no legend line, no table column
+            self.assertEqual(ylab(h), ylab(plain), bad)         # and the axis is not stretched towards it
+        # in a band list such a row ends the band before it, like a row of None
+        h = graf.html("p3", [{"kind": "candles", "data": self.c},
+                             {"kind": "band", "data": [(self.t[5], lo, hi), (self.t[20], 0, 0)]}], None, "en")
+        cells = [c[-2] for _x, c in rows(h)]                    # the band column sits before the volume
+        self.assertEqual(head(h)[-2], "Range")
+        self.assertTrue(all(cells[5:20]) and not any(cells[20:]), cells)
+        # a band of something that is not a price may sit at or under zero
+        line = [(ts, (i % 7 - 3) / 100.0) for i, ts in enumerate(self.t)]
+        h = graf.html("p3", [{"kind": "line", "data": line, "fmt": "pct"},
+                             {"kind": "band", "data": (-0.02, 0.02), "fmt": "pct"}], None, "en")
+        self.assertIn("gf-bf", h)
+        self.assertIn("Range -2.0% – 2.0%", h)
+
 
 if __name__ == "__main__":
     unittest.main()
