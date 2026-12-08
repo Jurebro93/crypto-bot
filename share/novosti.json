@@ -1,6 +1,21 @@
 [
  {
   "datum": "2026-12-08",
+  "naslov": "Ista imena na naslovnici i u aplikaciji",
+  "tekst": "četiri skupa podataka sada se svugdje zovu isto: Influenceri, Novčanici, Provjera ruga i Launchpadi, na naslovnici i na prvom ekranu aplikacije. Influenceri se otvaraju na ljestvici s istim brojem kao naslovnica (nakon troška), Novčanici počinju rečenicom o tome koliko ih je pouzdano kopirljivo, a Launchpadi prvo kažu koliki je bio promet zadnjeg punog dana i koji launchpad vodi."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Provjera ruga s izmjerenom točnošću",
+  "tekst": "nova stranica Provjera ruga u aplikaciji i novi odjeljak na javnoj stranici Provjera ruga kažu koliko je provjera bila točna: koliko je tokena koje je označila rizičnima idući dan bilo rugano ili srušeno, u usporedbi sa svim provjerenim tokenima, s brojem provjera i razdobljem. Na naslovnici uz provjeru ruga više ne stoji gola točnost, nego ta ista usporedba."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Preživljavanje nakon bondanja: jasniji uzorak",
+  "tekst": "stranica preživljavanja nakon bondanja uz svaki blok podataka navodi izvor, odjeljak „Prvih 30 minuta” kaže koje dane pokriva i uspoređuje ih sa svim bondanjima istih dana, ispražnjeni poolovi računaju se kao mrtvi, a tablica zadnjih bondanja na mobitelu odmah pokazuje stanje, FDV sada i vrh."
+ },
+ {
+  "datum": "2026-12-08",
   "naslov": "Provjeri bondani token",
   "tekst": "nova stranica Provjeri bondani token: zalijepiš adresu tokena u polje odmah ispod naslova stranice preživljavanja nakon bondanja (ili klikneš „provjeri” uz token u „Zadnja bondanja”) i za nekoliko sekundi vidiš je li bondao, je li još živ po pravilu praćenja, kako su prošli slični raniji tokeni i što Solana kaže u tom trenutku. Ništa se ne potpisuje i ništa se ne sprema. Hackathon stranica vodi na provjeru i navodi naredbu za provjeru iz naredbenog retka."
  },
