@@ -69,7 +69,7 @@ def render(summary):
         recent.append(f'<tr><td><a href="https://www.geckoterminal.com/solana/pools/{p["pool"]}">'
                       f'{html.escape(p["name"] or p["token"][:8])}</a></td>'
                       f'<td>{time.strftime("%d.%m %H:%M", time.gmtime(p["created_ts"]))}</td>'
-                      f'<td>{status}</td><td>{p["peak_x"]}x</td><td>{p["top10"] if p["top10"] is not None else "-"}</td></tr>')
+                      f'<td>{status}</td><td>{p["peak_x"]}x</td><td>{p["top10"] if p["top10"] is not None else NA}</td></tr>')
     cps = "".join(f"<th>{cp}h</th>" for cp in CHECKPOINTS)
     rule = summary["rule"]
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">

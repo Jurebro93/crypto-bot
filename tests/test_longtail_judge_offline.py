@@ -457,6 +457,16 @@ class Report(unittest.TestCase):
         self.assertIn(f'{a["median_peak_x"]}x', html)
         self.assertIn("<svg", html)
 
+    def test_missing_top10_is_a_dash_like_the_other_empty_cells(self):
+        d = tempfile.mkdtemp()
+        build_db(os.path.join(d, "t.db"))
+        s = analyze.summary(store.connect(os.path.join(d, "t.db")))
+        s["pools"][0]["top10"] = None
+        p = s["pools"][0]
+        html = report.render(s)
+        self.assertIn(f'<td>{p["peak_x"]}x</td><td>\u2013</td></tr>', html)
+        self.assertNotIn("<td>-</td>", html)
+
 
 if __name__ == "__main__":
     unittest.main()
