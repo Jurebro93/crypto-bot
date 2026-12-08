@@ -101,10 +101,13 @@ class Roles(unittest.TestCase):
             for p in ("/korisnici", "/usage", "/analitika", "/zahtjevi", "/outputs", "/learn", "/criteria",
                       "/izvjestaj", "/nas-token",
                       # 27.11.: these opened by URL for a basic user although the menu hides them
-                      "/strategije", "/trziste", "/market", "/dugorocno", "/ekipe"):   # 19.11.: /whatsapp is gone (303 to Pregled, ui/maknuto)
+                      # 8.12. (USKLADI-IZBORNIK): /market (Launchpadi, one of the home page's four data sets) opens
+                      # for the basic role now; checked to answer 200 below
+                      "/strategije", "/trziste", "/dugorocno", "/ekipe"):   # 19.11.: /whatsapp is gone (303 to Pregled, ui/maknuto)
                 code, _, body = call(p, cookie=novi)
                 self.assertEqual(code, 403, p)
                 self.assertIn("Ovo nije za tvoj račun", body)
+            self.assertNotEqual(call("/market", cookie=novi)[0], 403)   # 8.12.: Launchpadi, open to the basic role
             for p in ("/run/wallets", "/korisnici/uloga", "/natjecanje/pozivnica/nova", "/paper/izlaz",
                       "/nas-token/rpc"):   # 19.11.: /prijedlozi/* answer 410 (ui/maknuto)
                 self.assertEqual(call(p, {"x": "1"}, novi)[0], 403, p)
