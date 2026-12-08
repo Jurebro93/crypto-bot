@@ -139,7 +139,8 @@ def backfill(con, gk, rpc=None, hours_ago_min=168, hours_ago_max=336, pages=10, 
     Lets a full 7-day cohort be measured on day one instead of waiting a week. Walks the window one hour at a time
     so megafilter paging never truncates it."""
     if not gk.pro:
-        raise SystemExit("backfill needs COINGECKO_API_KEY (megafilter is a paid endpoint)")
+        raise SystemExit("backfill needs LONGTAIL_CG_KEY set to a key of a paid CoinGecko on-chain plan "
+                         "(megafilter is a paid endpoint; a free Demo key is not enough)")
     now = time.time()
     n = 0
     for h in range(hours_ago_min, hours_ago_max):
