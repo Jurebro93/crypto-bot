@@ -363,8 +363,8 @@ def stanje(mint, path=None):
         return out
     try:
         try:
-            r = con.execute("SELECT member, why, out_since, vrata, vrata_ts, vrata_chk FROM tokens WHERE mint=?",
-                            (mint,)).fetchone()
+            r = con.execute("SELECT t.member, t.why, t.out_since, v.kod, v.ts, v.chk FROM tokens t LEFT JOIN vrata v "
+                            "ON v.mint = t.mint WHERE t.mint=?", (mint,)).fetchone()
         except sqlite3.Error:   # a database from before the gate
             r = con.execute("SELECT member, why, out_since, NULL, NULL, NULL FROM tokens WHERE mint=?", (mint,)).fetchone()
     except sqlite3.Error:
