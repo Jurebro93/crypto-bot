@@ -51,6 +51,7 @@ T = {
         rug_h="Rug check at a glance", rug_pass="{ok} of {n} checks pass", rug_flag="Flagged as a rug by our filter on {d}.",
         rug_note="Measured on-chain data from our last check ({d}), not an accusation or a guarantee.",
         rug_note_nd="Measured on-chain data, not an accusation or a guarantee.",
+        auth_conf="sources disagree",
         lp="Liquidity locked", lp_t="at least 90 %", hold_h="Who holds the supply (top 20 holders, by class)",
         top_h="Supply held by the top holders", top_rest="Everyone else", top_top="Top holders",
         coins_h="Coins @{h} called", coins_note="Tokens with a MemeSonar page, most calls first. Median 24 h result of the "
@@ -87,6 +88,7 @@ T = {
         rug_flag="Naš filtar označio ga je kao rug {d}.",
         rug_note="Izmjereni podaci s blockchaina iz zadnje provjere ({d}), a ne optužba ni jamstvo.",
         rug_note_nd="Izmjereni podaci s blockchaina, a ne optužba ni jamstvo.",
+        auth_conf="izvori se ne slažu",
         lp="Zaključana likvidnost", lp_t="barem 90 %", hold_h="Tko drži ponudu (top 20 holdera po klasi)",
         top_h="Udio ponude kod najvećih holdera", top_rest="Svi ostali", top_top="Najveći holderi",
         coins_h="Coini koje je @{h} zvao", coins_note="Tokeni koji imaju stranicu na MemeSonaru, prvo oni s najviše "
@@ -663,12 +665,26 @@ def coin_summary(sym, px, holders, calls, rug, lang):
 
 # ---------- rug check card --------------------------------------------------------------------------------------------
 
-def rug_checks(r, lang, extra=()):
+def rug_checks(r, lang, extra=(), auth=None, skip=()):
     """[(label, value text, 'ok'|'warn'|'bad')] from ui/coinseo.checks (same thresholds as /rug-check/<slug>) plus
-    `extra` rows. r: {"a": Jupiter-style audit dict, liq, mcap, holders, created, organic}."""
+    `extra` rows. r: {"a": Jupiter-style audit dict, liq, mcap, holders, created, organic}.
+    auth (7.12. audit coin-7): the page's one answer per authority, {"mint" | "freeze": "off" | "on" | "conflict" |
+    None} (tokenstranice/podaci.authority); it replaces the flags in r["a"], and an authority the sources disagree on
+    is a warning that says so, never a pass. skip: check keys this page must not judge (coin-1: "ratio" when the
+    liquidity is one pool of possibly many)."""
     from ui import coinseo
     t = coinseo.T[lang]
-    return [(t["chk"][k][0], v, st) for k, v, st in coinseo.checks(r, lang)] + list(extra)
+    a = dict(r.get("a") or {})
+    conf = {}
+    for k, key in (("mint", "mintAuthorityDisabled"), ("freeze", "freezeAuthorityDisabled")):
+        v = (auth or {}).get(k)
+        if v == "conflict":
+            a[key] = False                    # keeps the row in its place; its text and status are replaced below
+            conf[k] = (t["chk"][k][0], T[lang]["auth_conf"], "warn")
+        elif v in ("on", "off"):
+            a[key] = v == "off"
+    return [conf.get(k) or (t["chk"][k][0], v, st) for k, v, st in coinseo.checks(dict(r, a=a), lang)
+            if k not in skip] + list(extra)
 
 
 def lp_check(lp, lang):

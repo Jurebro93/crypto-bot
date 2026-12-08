@@ -1405,11 +1405,11 @@ C = {
         p_h1="{name} ({sym})", p_sub="price, holders and influencer calls",
         summary="{name} is the #{rank} Solana meme coin by market cap ({mcap}). It has {holders} holders, {liq} of "
                 "liquidity and {vol} traded in the last 24 hours. The price moved {chg} in 24 hours.",
-        cards=("Price", "Market cap", "24h change", "Holders", "Liquidity", "24h volume"),
+        cards=("Price", "Market cap", "24h change", "Holders", "Liquidity (all pools)", "24h volume"),
         chart_p="Price", chart_h="Holders", chart_src_d="daily, last {n} days", chart_src_h="since we started tracking", chart_src_24="last 24 hours",
         safe_h="Safety check", safe=("Mint authority", "Freeze authority", "Top holders own", "Dev wallet holds",
                                      "Organic trading score", "Top 10 wallets (our data)", "Listed on exchanges"),
-        yes_off="revoked ✓", no_on="active ⚠", calls_h="Influencer calls",
+        yes_off="revoked ✓", no_on="active ⚠", auth_conf="sources disagree ⚠", calls_h="Influencer calls",
         calls_note="Calls older than 24 hours and what the price did after them.",
         ccols=("Date", "Influencer", "Market cap at call", "1 h", "24 h", "24h peak"), no_calls="No influencer calls "
         "measured for this coin yet.", lock_h="What members see on top",
@@ -1421,7 +1421,10 @@ C = {
              ("How many holders does {sym} have?", "{name} has {holders} holders right now."),
              ("Is {sym} safe?", "{safe} This is not financial advice; meme coins are very risky.")],
         safe_ok="Mint and freeze authority are revoked, so no one can print new tokens or freeze wallets.",
-        safe_bad="Mint or freeze authority is still active, which is a risk.", back="← Top Solana meme coins",
+        safe_bad="Mint or freeze authority is still active, which is a risk.",
+        safe_conf="Our two sources disagree on whether the mint or freeze authority is revoked, so we do not count it "
+                  "as a pass.",
+        safe_unk="We have no reading of the mint and freeze authority for this coin yet.", back="← Top Solana meme coins",
         lb_path="/solana-meme-coins", prof="/coin/"),
     "hr": dict(
         lb_title="Top 100 Solana meme coina po tržišnoj vrijednosti (uživo) | MemeSonar",
@@ -1437,11 +1440,11 @@ C = {
         p_h1="{name} ({sym})", p_sub="cijena, holderi i pozivi influencera",
         summary="{name} je #{rank} Solana meme coin po tržišnoj vrijednosti ({mcap}). Ima {holders} holdera, {liq} "
                 "likvidnosti i {vol} trgovanja u zadnja 24 sata. Cijena se u 24 sata promijenila {chg}.",
-        cards=("Cijena", "Tržišna vrijednost", "Promjena 24 h", "Holderi", "Likvidnost", "Volumen 24 h"),
+        cards=("Cijena", "Tržišna vrijednost", "Promjena 24 h", "Holderi", "Likvidnost (svi poolovi)", "Volumen 24 h"),
         chart_p="Cijena", chart_h="Holderi", chart_src_d="dnevno, zadnjih {n} dana", chart_src_h="otkad ga pratimo", chart_src_24="zadnja 24 sata",
         safe_h="Sigurnosna provjera", safe=("Mint ovlast", "Freeze ovlast", "Najveći holderi drže", "Dev novčanik drži",
                                             "Organsko trgovanje", "Top 10 novčanika (naši podaci)", "Na burzama"),
-        yes_off="ukinuta ✓", no_on="aktivna ⚠", calls_h="Pozivi influencera",
+        yes_off="ukinuta ✓", no_on="aktivna ⚠", auth_conf="izvori se ne slažu ⚠", calls_h="Pozivi influencera",
         calls_note="Pozivi stariji od 24 sata i što je cijena napravila nakon njih.",
         ccols=("Datum", "Influencer", "Vrijednost kod poziva", "1 h", "24 h", "Vrh 24 h"), no_calls="Još nema "
         "izmjerenih poziva influencera za ovaj coin.", lock_h="Što članovi vide uz to",
@@ -1453,7 +1456,9 @@ C = {
              ("Koliko holdera ima {sym}?", "{name} trenutno ima {holders} holdera."),
              ("Je li {sym} siguran?", "{safe} Ovo nije financijski savjet; meme coini su vrlo rizični.")],
         safe_ok="Mint i freeze ovlast su ukinute, pa nitko ne može tiskati nove tokene ni zamrznuti novčanike.",
-        safe_bad="Mint ili freeze ovlast je još aktivna, što je rizik.", back="← Najveći Solana meme coini",
+        safe_bad="Mint ili freeze ovlast je još aktivna, što je rizik.",
+        safe_conf="Naša dva izvora ne slažu se je li mint ili freeze ovlast ukinuta, pa to ne brojimo kao prolaz.",
+        safe_unk="Za ovaj coin još nemamo očitanje mint i freeze ovlasti.", back="← Najveći Solana meme coini",
         lb_path="/hr/solana-meme-coini", prof="/hr/coin/"),
 }
 
@@ -1756,6 +1761,7 @@ def coin_page(slug, lang):
     from ui import bogatije as B
     snap = _tp(lambda T: T._read(mint=r["mint"])[0], None)   # 3.12.: read once, used by every section below
     sd = (snap or {}).get("data") or {}
+    sd = _tp(lambda T: T.clean(sd), sd)   # 7.12. (audit): no bad candle, no "no price" marker from a stored snapshot
     name, sym = esc(r["name"] or r["symbol"]), esc(r["symbol"])
     same = name.lower().lstrip("$") == sym.lower().lstrip("$")
     a = json.loads(r["audit"] or "{}")
@@ -1768,22 +1774,37 @@ def coin_page(slug, lang):
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
                     for v, lab in zip((_price(r["price"], lang), _usd(r["mcap"], lang), chg_card, hold, _usd(r["liq"], lang),
                                        _usd(r["vol24"], lang)), t["cards"]))
-    # price chart: our daily candles when we have them, else our own snapshots
-    if len(o["candles"]) >= 7:
-        pp, psrc = [(c["day"], c["c"]) for c in o["candles"]], t["chart_src_d"].format(n=len(o["candles"]))
-    else:
-        pp, psrc = _hist_or_day(hist, "price", K.day_series(r, 0, r["price"]), t)
-    if len(o["holders"]) >= 7:
-        hp, hsrc = [(h["day"], h["n"]) for h in o["holders"]], t["chart_src_d"].format(n=len(o["holders"]))
-    else:
-        hp, hsrc = _hist_or_day(hist, "holders", K.day_series(r, 1, r["holders"]), t)
-    up = len(pp) >= 2 and pp[-1][1] >= pp[0][1]
+    # 7.12. (audit coin-10): ONE holder count on the page, Jupiter's (the card, the rug check, the FAQ). The chart and
+    # the trend sentence read the same count from our snapshots of the list, never the other daily count (dugo.db)
+    hp, hsrc = _hist_or_day(hist, "holders", K.day_series(r, 1, r["holders"]), t)
     # 3.12. (SEO): the price / market cap history with range toggles and tooltips, from our daily closes
     # 7.12. (audit): the token-page snapshot's daily closes first, the same series its "Change 7 / 30 / 90 days" row
     # reads, so the 30-day sentence, the chart and the statistics never disagree; our own candles without a snapshot
+    # 7.12. (audit coin-9): never a series that ended days ago under today's price cards. A frozen snapshot's closes
+    # are not used at all; of the others the first one that reaches the last STALE_DAYS wins (the snapshot's, our
+    # daily candles, the list's own price snapshots by day). Nothing current: no interactive chart on a frozen page.
     spx = [tuple(x) for x in (sd.get("hist") or {}).get("px") or []]
-    pxs = spx if len(spx) >= 2 else ([(c["day"], c["c"]) for c in o["candles"] if c["c"]] if len(o["candles"]) >= 2
-                                     else spx)
+    frozen = bool(snap) and not snap.get("active")
+    own = [(c["day"], c["c"]) for c in o["candles"] if c["c"]]
+    byday = {}
+    for h in hist:
+        if h["price"]:
+            byday[h["ts"] // 86400 * 86400] = h["price"]
+    own, byday = (_tp(lambda T: T.closes(x, r["price"]), x) for x in (own, sorted(byday.items())))
+    now_ts = time.time()
+
+    def current(pts):
+        return len(pts) >= 2 and now_ts - pts[-1][0] <= B.STALE_DAYS * 86400
+    pxs = next((x for x in (([] if frozen else [spx]) + [own, byday]) if current(x)), None)
+    if pxs is None:
+        pxs = [] if frozen else (spx if len(spx) >= 2 else own if len(own) >= 2 else spx)
+    # the small price chart (drawn only without the interactive one): our daily candles when we have them, else our
+    # own snapshots of the list; on a frozen page candles that ended days ago are not drawn either
+    if len(own) >= 7 and (current(own) or not frozen):
+        pp, psrc = own, t["chart_src_d"].format(n=len(own))
+    else:
+        pp, psrc = _hist_or_day(hist, "price", K.day_series(r, 0, r["price"]), t)
+    up = len(pp) >= 2 and pp[-1][1] >= pp[0][1]
     supply = r["mcap"] / r["price"] if r["mcap"] and r["price"] else None
     ichart = B.chart("c", _sym(r["symbol"], r["mint"]),
                      {"px": pxs, "mc": [(d, v * supply) for d, v in pxs] if supply else []}, lang)
@@ -1796,14 +1817,18 @@ def coin_page(slug, lang):
                        f"<b style='font-size:16px'>{title}</b><span class=mut style='font-size:13px'>{src}</span></div>"
                        f"{svg}<div class=rng><span>{fmt(pts[0][1])}</span><span>{fmt(pts[-1][1])}</span></div></div>")
     charts = ichart + (f"<div class=charts>{charts}</div>" if charts else "")
-    ok_auth = a.get("mintAuthorityDisabled") and a.get("freezeAuthorityDisabled")
-    sv = [t["yes_off"] if a.get("mintAuthorityDisabled") else t["no_on"],
-          t["yes_off"] if a.get("freezeAuthorityDisabled") else t["no_on"],
+    # 7.12. (audit coin-7): ONE answer per authority for the rug check, this table, the FAQ and the risk line: Jupiter's
+    # live flag and the snapshot's RugCheck reading together; when they disagree the page says so and counts no pass
+    def _jf(k):
+        return None if a.get(k) is None else ("off" if a.get(k) else "on")
+    auth = _tp(lambda T: T.coin_auth(a, sd), None) or {"mint": _jf("mintAuthorityDisabled"),
+                                                       "freeze": _jf("freezeAuthorityDisabled")}
+    aw = {"off": t["yes_off"], "on": t["no_on"], "conflict": t["auth_conf"], None: "–"}
+    # (coin-10): the second top-10 share ("our data", another definition than the rug check's) is no longer printed
+    sv = [aw[auth.get("mint")], aw[auth.get("freeze")],
           f"{a['topHoldersPercentage']:.0f}%" if a.get("topHoldersPercentage") is not None else "–",
           f"{a['devBalancePercentage']:.1f}%" if a.get("devBalancePercentage") is not None else "–",
-          f"{r['organic']:.0f}/100" if r["organic"] is not None else "–",
-          f"{o['top10'] * 100:.0f}%" if o["top10"] is not None and o["top10"] <= 1 else
-          (f"{o['top10']:.0f}%" if o["top10"] is not None else "–"),
+          f"{r['organic']:.0f}/100" if r["organic"] is not None else "–", "–",
           (f"{o['cex'][0]}" + _seo_extra(lambda S: S.cex_short(o["cex"][1]))) if o["cex"] and o["cex"][0] else "–"]
     safe = ("<div class=tw><table><tbody>" + "".join(f"<tr><td>{k}</td><td class=n><b>{v}</b></td></tr>"
                                                     for k, v in zip(t["safe"], sv) if v != "–") + "</tbody></table></div>")
@@ -1835,13 +1860,15 @@ def coin_page(slug, lang):
             f"word-break:break-all'>{mint}</code><button class='btn g sm' type=button onclick=\"navigator.clipboard&&"
             f"navigator.clipboard.writeText('{mint}');this.textContent='✓'\">{t['copy']}</button></div>"
             f"<div style='margin-top:8px;font-size:14px'>{links}</div></div>")
-    safe_txt = t["safe_ok"] if ok_auth else t["safe_bad"]
+    av = [auth.get("mint"), auth.get("freeze")]
+    safe_txt = (t["safe_bad"] if "on" in av else t["safe_conf"] if "conflict" in av else
+                t["safe_ok"] if av == ["off", "off"] else t["safe_unk"])
     faq = [(q.format(sym=sym, name=name), ans.format(sym=sym, name=name, mint=mint, holders=hold, safe=safe_txt))
            for q, ans in t["faq"]]
     # 3.12. (SEO): rug check at a glance, a summary from the coin's own numbers, the calls on a timeline, who called it,
     # generated questions (rug, who called it, the last 30 days), the date of the data and links to the tools
     try:
-        checks = B.rug_checks(dict(r, a=a), lang)
+        checks = B.rug_checks(dict(r, a=a), lang, auth=auth)
     except Exception:  # noqa: BLE001 - the coin page never breaks for an extra
         checks = []
     hs = (sd.get("holders") or {}).get("shares") or {}
@@ -1855,8 +1882,7 @@ def coin_page(slug, lang):
     else:
         segs, seg_t = [], ""
     rug = B.rug_card(checks, lang, segs, seg_t, checked_ts=r.get("updated"))
-    hold_series = ([(x["day"], x["n"]) for x in o["holders"]] if len(o["holders"]) >= 3 else
-                   (sd.get("holders") or {}).get("hist") or [])
+    hold_series = [(h["ts"], h["holders"]) for h in hist if h["holders"]]   # the card's own count over time
     cst = (sd.get("calls") or {}).get("stats") or {}
     summary2 = B.coin_summary(sym, pxs, hold_series, cst, {"checks": checks}, lang)
     clist = [c for c in (sd.get("calls") or {}).get("list") or [] if c.get("clean", 1) and c.get("who")
@@ -1888,6 +1914,7 @@ def coin_page(slug, lang):
             f"<h1>{_icon(r['icon'], sym, r.get('mint'), 44)}{t['p_h1'].format(name=name, sym=sym)} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['p_sub']}</span></h1>"
             f"{_bnb_switch(lang)}<p class=lead>{summary}</p>{B.updated(upd, lang)}</section>"
+            + _tp(lambda T: T.frozen_note(snap, lang))
             + (f"<p class=rq-sum>{summary2}</p>" if summary2 else "")
             + f"<div class=cards>{cards}</div>{charts}{rug}{lock}"
             f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
