@@ -308,11 +308,13 @@ class Calls(Base):
         self.assertNotIn("tg:kanal", rec)
         self.assertNotIn("kanal", tab)
 
-    def test_influenceri_makro_first_and_no_telegram(self):
+    def test_influenceri_makro_tab_and_no_telegram(self):
+        # 8.12. (revizija, USKLADI-ODGOVORI, vlasnik: "Odobravam sve prijedloge"): /kol opens on Ljestvica under the
+        # home page's after-cost number; the macro sentence moved from above the tabs into the Makro pane (2nd tab)
         from ui import kol
-        self.assertEqual(kol.TABS[0][0], "#makro")
-        self.assertEqual(kol.DEFAULT_TAB, "makro")
-        self.assertIn('href="#makro" class="on"', str(kol._tabs()))
+        self.assertEqual(kol.TABS[1][0], "#makro")
+        self.assertEqual(kol.DEFAULT_TAB, "ljestvica")
+        self.assertIn('href="#ljestvica" class="on"', str(kol._tabs()))
         v = {"index": {"v": 0.42, "n": 6, "lean": "bull", "day": 0}, "ts": self.now - 3600}
         s = kol.makro_sentence(v, self.now)
         self.assertTrue(s.startswith("Konsenzus najtočnijih makro influencera o BTC-u je bikovski (+0,42, 6 računa sa "
@@ -320,11 +322,12 @@ class Calls(Base):
         old = kol.makro_sentence({"index": None, "ts": self.now - 10 * 86400}, self.now)
         self.assertIn("Podaci su stari: zadnji izračun", old)
         self._kol()
-        with mock.patch("ui.kol.makro_pane", return_value="<div id=makro></div>"), \
+        with mock.patch("makroinf.web.tab_html", return_value="<p>lista</p>"), \
                 mock.patch("ui.kol.makro_sentence", return_value="Makro rečenica."):
             _t, page = kol.page({})
-        self.assertLess(page.index("Makro rečenica."), page.index("kl-tabs"))
-        self.assertIn('data-pane=ljestvica id=ljestvica hidden', page)
+        self.assertGreater(page.index("Makro rečenica."), page.index("kl-tabs"))
+        self.assertIn('<div class=kl-pane data-pane=makro id=makro hidden><p class="kl-mak">Makro rečenica.</p>', page)
+        self.assertIn('data-pane=ljestvica id=ljestvica>', page)
         self.assertNotIn("tg:kanal", page)
         self.assertNotIn("Telegram calleri", page)
 
