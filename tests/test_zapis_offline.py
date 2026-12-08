@@ -279,16 +279,52 @@ class CitajReview(unittest.TestCase):
 
 
 class NobodyTrades(unittest.TestCase):
-    def test_only_zapis_and_its_tests_import_it(self):
-        bad = []
+    """Step 1 (the record alone) asserted that NO file outside zapis/ imports it. Step 2 (8.12., the token pages read
+    the record) changes that on purpose, so the rule is now an allowlist: one module imports the record
+    (tokenstranice/podaci.py), and only the token pages' display code asks that module for it. Everything that decides
+    a trade, real or demo, stays outside both lists."""
+    IMPORTS = ["tokenstranice/podaci.py"]
+    # who may mention the record at all: the reader, the display modules that call it, the schedule entry
+    MENTIONS = ["run_sched.py", "tokenstranice/podaci.py", "ui/public.py", "ui/tokenstranica.py"]
+    # the trading and demo sites of the inventory (prijedlog 10): they keep their own readings
+    LEFT = ["league/copy.py", "run_paper.py", "trade/mjerenje.py", "fast/checks.py", "rangedca/data.py",
+            "kol/measure.py", "kol/snap.py", "ui/real.py", "veliki/live.py", "trade/equity.py", "veliki/sjena.py"]
+    WORDS = r"\bzapis_of\b|zapis\.db|ZAPIS_DB|zapis/pisi|zapis\.citaj|zapis_view|\bapp_view\(|\bcoin_view\("
+
+    def files(self):
         for dp, dn, fn in os.walk(ROOT):
             dn[:] = [x for x in dn if not x.startswith(".") and x not in ("zapis", "tests", "__pycache__")]
             for f in fn:
                 if f.endswith(".py"):
-                    with open(os.path.join(dp, f), encoding="utf-8", errors="replace") as fh:
-                        if re.search(r"^\s*(from zapis\b|import zapis\b)", fh.read(), re.M):
-                            bad.append(os.path.join(dp, f))
-        self.assertEqual(bad, [])
+                    path = os.path.join(dp, f)
+                    with open(path, encoding="utf-8", errors="replace") as fh:
+                        yield os.path.relpath(path, ROOT).replace(os.sep, "/"), fh.read()
+
+    def test_one_module_imports_it_and_only_display_code_reads_it(self):
+        imports, mentions = [], []
+        for rel, src in self.files():
+            if re.search(r"^\s*(from zapis\b|import zapis\b)", src, re.M):
+                imports.append(rel)
+            if re.search(self.WORDS, src):
+                mentions.append(rel)
+        self.assertEqual(sorted(imports), self.IMPORTS)
+        self.assertEqual(sorted(mentions), self.MENTIONS)
+
+    def test_trading_and_demo_files_do_not_touch_it(self):
+        seen = dict(self.files())
+        for rel in self.LEFT:
+            self.assertIn(rel, seen, rel)                          # the file is still there under this name
+            self.assertNotRegex(seen[rel], self.WORDS, rel)
+            self.assertNotRegex(seen[rel], r"(?m)^\s*(from|import) zapis\b", rel)
+            self.assertNotRegex(seen[rel], r"\bliq_view\(|podaci\.holder_(count|info)\(", rel)   # nor the pages' view
+        for rel, src in seen.items():                               # the app page: display only
+            if rel == "ui/pages.py":
+                body = src[src.index("def token(mint, qs):"):]
+                body = body[:body.index("\ndef ", 10)]
+                self.assertIn("mcap_now = (pair or {}).get(\"marketCap\") or (pair or {}).get(\"fdv\")", body)
+                for line in body.splitlines():
+                    if "tview" in line or "tnw" in line:
+                        self.assertNotRegex(line, r"small_untracked|token_verdict|_toc\.log|buy_sheet|locked\b", line)
 
     def test_no_network_in_the_package(self):
         for f in ("pisi.py", "citaj.py"):

@@ -60,11 +60,23 @@ L = {
         cards=("Price", "Market cap", "24h change", "Liquidity", "24h volume", "Category"),
         card_liq={"all": "Liquidity (all pools)", "pool": "Liquidity (one pool)"},
         card_vol={"all": "24h volume", "pool": "24h volume (that pool)"},
+        # 8.12. (zapis/): a token whose market cap no source knows is shown with its fully diluted value, named so
+        card_fdv="Fully diluted value", ch_h_px="{sym} price history",
+        lead_fdv="{name} is a Solana meme coin with a fully diluted value of {mc}, {liq} of liquidity and {vol} traded "
+                 "in the last 24 hours.{since}",
+        lead_n_fdv="{name} is a Solana token with a fully diluted value of {mc}, {liq} of liquidity and {vol} traded in "
+                   "the last 24 hours.{since}",
+        desc_fdv="{ns} on Solana: fully diluted value {mc}, typical daily range {rng}, {n} measured influencer calls, "
+                 "holder classes and listing status. Updated hourly.",
+        # a number we could not refresh says from when it is
+        pad_w={"price": "price", "mcap": "market cap", "liq": "liquidity", "vol24": "24h volume",
+               "holders": "holder count"},
+        pad="{what} as of {d} UTC.", pad_and=" and ",
         frozen_top="We stopped tracking this token in detail on {d}. The price, market cap, holders and liquidity "
                    "at the top of this page are current. The statistics and holder tables further down are from {d}.",
         stats_h_frozen="Statistics as of {d}",
         hold_kind={"jup": "Holders (Jupiter's count)", "day": "Holders (our daily count)",
-                   "rc": "Holders (RugCheck's count)"},
+                   "rc": "Holders (RugCheck's count)", "census": "Holders (our on-chain count)"},
         auth_conf="sources disagree ⚠", ex_unknown="not identified",
         ch_px="Price", ch_mc="Market cap", ch_vol="Daily volume", ch_liq="Liquidity", ch_hold="Holders",
         ch_d="daily, last {n} days", ch_14="last 14 days",
@@ -155,11 +167,21 @@ L = {
         cards=("Cijena", "Tržišna vrijednost", "Promjena 24 h", "Likvidnost", "Volumen 24 h", "Kategorija"),
         card_liq={"all": "Likvidnost (svi poolovi)", "pool": "Likvidnost (jedan pool)"},
         card_vol={"all": "Volumen 24 h", "pool": "Volumen 24 h (taj pool)"},
+        card_fdv="Potpuno razrijeđena vrijednost", ch_h_px="{sym}: povijest cijene",
+        lead_fdv="{name} je Solana meme coin s potpuno razrijeđenom vrijednošću {mc}, {liq} likvidnosti i {vol} "
+                 "trgovanja u zadnja 24 sata.{since}",
+        lead_n_fdv="{name} je Solana token s potpuno razrijeđenom vrijednošću {mc}, {liq} likvidnosti i {vol} "
+                   "trgovanja u zadnja 24 sata.{since}",
+        desc_fdv="{ns} na Solani: potpuno razrijeđena vrijednost {mc}, tipičan dnevni raspon {rng}, {n} izmjerenih "
+                 "poziva influencera, klase holdera i burze. Osvježava se svaki sat.",
+        pad_w={"price": "cijena", "mcap": "tržišna vrijednost", "liq": "likvidnost", "vol24": "volumen 24 h",
+               "holders": "broj holdera"},
+        pad="{what}: stanje {d} UTC.", pad_and=" i ",
         frozen_top="Ovaj token smo prestali detaljno pratiti {d}. Cijena, tržišna vrijednost, holderi i likvidnost na "
                    "vrhu stranice su današnji. Statistika i tablice holdera niže na stranici su od {d}.",
         stats_h_frozen="Statistika na dan {d}",
         hold_kind={"jup": "Holderi (broji Jupiter)", "day": "Holderi (naše dnevno brojanje)",
-                   "rc": "Holderi (broji RugCheck)"},
+                   "rc": "Holderi (broji RugCheck)", "census": "Holderi (naše brojanje na lancu)"},
         auth_conf="izvori se ne slažu ⚠", ex_unknown="nije prepoznata",
         ch_px="Cijena", ch_mc="Tržišna vrijednost", ch_vol="Dnevni volumen", ch_liq="Likvidnost", ch_hold="Holderi",
         ch_d="dnevno, zadnjih {n} dana", ch_14="zadnjih 14 dana",
@@ -327,6 +349,83 @@ def _day(ts):
     return time.strftime("%Y-%m-%d", time.gmtime(ts)) if ts else "–"
 
 
+# ---------- the page's one value per field (tokenstranice/podaci.liq_view, holder_info; 8.12., zapis/) ----------------
+
+def _vol(nw, lang):
+    """The 24 h volume of a page's "now" view: a measured zero from the stored record is "$0" (nothing traded), never
+    the dash that means "we do not know"."""
+    v = (nw or {}).get("vol24")
+    return "$0" if v == 0 and "zapis" in (nw or {}) else _P()._usd(v, lang)
+
+
+def _mc(nw, lang):
+    """(value text, is_fdv) of the page's market cap card: the fully diluted value, named so, when that is all the
+    stored record knows (the view then has no market cap)."""
+    nw = nw or {}
+    if nw.get("mcap_kind") == "fdv":
+        return _P()._usd(nw.get("fdv"), lang), True
+    return _P()._usd(nw.get("mcap"), lang), False
+
+
+def pad_note(nw, hi, lang, text=False, only=None):
+    """One muted line under the cards when a number comes from the old path because the stored record's value was too
+    old: which numbers, and from when they are. "" otherwise (the usual case). hi: podaci.holder_info of the page.
+    text: the sentence alone (the app wraps it itself). only: the fields the caller's block prints (all by default).
+    Our daily holder count is a count of a day: its time is that day, without an hour."""
+    t = L[lang]
+    pad = dict((nw or {}).get("pad") or {})
+    if (hi or {}).get("pad") and hi.get("ts") and hi.get("n"):
+        pad["holders"] = int(hi["ts"])
+    by = {}
+    for k in ("price", "mcap", "liq", "vol24", "holders"):
+        if pad.get(k) and (only is None or k in only):
+            fmt = "%Y-%m-%d" if k == "holders" and (hi or {}).get("kind") == "day" else "%Y-%m-%d %H:%M"
+            by.setdefault(time.strftime(fmt, time.gmtime(pad[k])), []).append(t["pad_w"][k])
+    out = []
+    for when, ws in by.items():
+        what = ws[0] if len(ws) == 1 else ", ".join(ws[:-1]) + t["pad_and"] + ws[-1]
+        out.append(t["pad"].format(what=what[:1].upper() + what[1:], d=when))
+    if text:
+        return " ".join(out)
+    # the cards end with a 28px margin and the block after them has none on top (ui/public.py CSS): the line sits
+    # close under the cards it speaks about and clear of what follows
+    return f"<p class=mut style='font-size:13px;margin:-16px 0 18px'>{' '.join(out)}</p>" if out else ""
+
+
+def _liq_pts(d):
+    """The liquidity history a page may draw: the one pool's 14 days. With a stored record (zapis/) only while the
+    page's liquidity IS that pool's (a chart that ends at another figure than the card would be a second liquidity on
+    the page), and the series is made to end at the page's figure. Without a record: the series as it always was."""
+    nw = d.get("now") or {}
+    pts = [tuple(x) for x in (d.get("hist") or {}).get("liq") or []]
+    if "zapis" not in nw:
+        return pts
+    if nw.get("liq_kind") != "pool" or not pts or not nw.get("liq"):
+        return []
+    ts = nw.get("liq_ts")
+    if ts:
+        pts = [x for x in pts if x[0] < ts] + [(ts, nw["liq"])]
+    elif pts[-1][1] != nw["liq"]:
+        pts = pts[:-1] + [(pts[-1][0], nw["liq"])]
+    return pts
+
+
+def _hold_pts(d):
+    """The holder history a page may draw or quote: our daily counts, only while the page's ONE holder count is our
+    daily count (7.12. audit coin-10); the series ends at the page's figure."""
+    from tokenstranice import podaci
+    ho = d.get("holders") or {}
+    hi = podaci.holder_info(ho, top=bool(d.get("top")))
+    if hi["kind"] not in ("day", None):
+        return []
+    pts = [tuple(x) for x in ho.get("hist") or []]
+    if hi["n"] and hi.get("ts"):
+        pts = [x for x in pts if x[0] <= hi["ts"]]
+    if pts and hi["n"] and pts[-1][1] != hi["n"]:
+        pts = pts[:-1] + [(pts[-1][0], hi["n"])]
+    return pts
+
+
 def _cls(x):
     return "" if x is None else ("pos" if x > 0 else "neg" if x < 0 else "")
 
@@ -359,18 +458,17 @@ def charts_html(d, lang, skip=()):
     up = len(px) >= 2 and px[-1][1] >= px[0][1]
     n = len(px)
     from tokenstranice import podaci
-    ho = d.get("holders") or {}
-    hold_pts = ([tuple(x) for x in ho.get("hist") or []]
-                if podaci.holder_count(ho, top=bool(d.get("top")))[1] in ("day", None) else [])
+    d = dict(d, now=podaci.liq_view(d.get("now")))
+    hold_pts = _hold_pts(d)
     out = "".join((
         "" if "px" in skip else
         _chart(t["ch_px"], px, t["ch_d"].format(n=n), "#16a34a" if up else "#dc2626", lambda v: P._price(v, lang), sym),
-        "" if "mc" in skip else
+        "" if "mc" in skip or d["now"].get("mcap_kind") == "fdv" else   # no market cap history under an FDV figure
         _chart(t["ch_mc"], [tuple(x) for x in h.get("mc") or []], t["ch_d"].format(n=len(h.get("mc") or [])), "#4f46e5",
                lambda v: P._usd(v, lang), sym),
         _chart(t["ch_vol"], [tuple(x) for x in h.get("vol") or []], t["ch_d"].format(n=len(h.get("vol") or [])),
                "#0891b2", lambda v: P._usd(v, lang), sym),
-        _chart(t["ch_liq"], [tuple(x) for x in h.get("liq") or []], t["ch_14"], "#7c3aed", lambda v: P._usd(v, lang), sym),
+        _chart(t["ch_liq"], _liq_pts(d), t["ch_14"], "#7c3aed", lambda v: P._usd(v, lang), sym),
         _chart(t["ch_hold"], hold_pts, t["ch_d"].format(n=len(hold_pts)), "#0f766e",
                lambda v: P._int(round(v), lang), sym)))
     return f"<div class=charts>{out}</div>" if out else ""
@@ -741,9 +839,13 @@ def page(slug, lang):
         is_meme = vrata.je_meme({"mint": mint, "symbol": sym_raw, "name": name_raw})
     except Exception:  # noqa: BLE001
         is_meme = False
-    lead = t["lead" if is_meme else "lead_n"].format(
-        name=name, mc=P._usd(nw.get("mcap"), lang), liq=P._usd(nw.get("liq"), lang),
-        vol=P._usd(nw.get("vol24"), lang), since=t["since"].format(d=_day(first)) if first else "")
+    # 8.12. (zapis/): every number below is the view's ONE value per field (podaci.liq_view: the stored record first);
+    # a token with only a fully diluted value says so and is never given a "market cap"
+    mc_txt, fdv_only = _mc(nw, lang)
+    vol_txt = _vol(nw, lang)
+    lead = t[("lead" if is_meme else "lead_n") + ("_fdv" if fdv_only else "")].format(
+        name=name, mc=mc_txt, liq=P._usd(nw.get("liq"), lang),
+        vol=vol_txt, since=t["since"].format(d=_day(first)) if first else "")
     note = ""
     frozen = None if p.get("active") else (p.get("out_ts") or p.get("updated") or d.get("ts"))
     if not p.get("active"):
@@ -754,10 +856,11 @@ def page(slug, lang):
     chg = (f"<b class={'pos' if c24 > 0 else 'neg'}>{P._loc(f'{c24:+.1f}', lang)}%</b>" if c24 is not None else "<b>–</b>")
     cat = (d.get("m") or {}).get("cat")
     lk = podaci.liq_kind(nw)     # 7.12. (audit coin-1): the one liquidity of the page, named by what it covers
-    labs = t["cards"][:3] + (t["card_liq"][lk], t["card_vol"][lk]) + t["cards"][5:]
+    labs = ((t["cards"][0], t["card_fdv"] if fdv_only else t["cards"][1], t["cards"][2], t["card_liq"][lk],
+             t["card_vol"][nw.get("vol24_kind") or lk]) + t["cards"][5:])
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
-                    for v, lab in zip((P._price(nw.get("price"), lang), P._usd(nw.get("mcap"), lang), chg,
-                                       P._usd(nw.get("liq"), lang), P._usd(nw.get("vol24"), lang), esc(cat or "–")),
+                    for v, lab in zip((P._price(nw.get("price"), lang), mc_txt, chg,
+                                       P._usd(nw.get("liq"), lang), vol_txt, esc(cat or "–")),
                                       labs))
     calls_ans = (t["faq_calls"].format(n=cs["n"], sym=sym, up=_sh(cs.get("up1h"), lang)) if cs.get("n")
                  else t["faq_nocalls"].format(sym=sym))
@@ -770,7 +873,9 @@ def page(slug, lang):
     bt = B.T[lang]
     hist = d.get("hist") or {}
     px = [tuple(x) for x in hist.get("px") or []]
-    ichart = B.chart("t", sym_raw, {"px": px, "mc": [tuple(x) for x in hist.get("mc") or []]}, lang)
+    ichart = B.chart("t", sym_raw, {"px": px, "mc": [] if fdv_only else [tuple(x) for x in hist.get("mc") or []]}, lang)
+    if fdv_only:   # 8.12. (zapis/): a chart of the price alone is not named "price and market cap history"
+        ichart = ichart.replace(esc(bt["ch_h"].format(sym=sym_raw)), esc(t["ch_h_px"].format(sym=sym_raw)))
     ho = d.get("holders") or {}
     rc = ho.get("rc") or {}
     a = {}
@@ -782,9 +887,9 @@ def page(slug, lang):
     # 7.12. (audit coin-7, coin-10, coin-1): the rug check reads the page's one authority answer, its one holder count
     # and its one liquidity; the liquidity-to-market-cap check is not judged from one pool of possibly many
     au = podaci.authority(ho)
+    hi = podaci.holder_info(ho, top=bool(d.get("top")))
     try:
-        checks = B.rug_checks({"a": a, "liq": nw.get("liq"), "mcap": nw.get("mcap"),
-                               "holders": podaci.holder_count(ho, top=bool(d.get("top")))[0]}, lang,
+        checks = B.rug_checks({"a": a, "liq": nw.get("liq"), "mcap": nw.get("mcap"), "holders": hi["n"]}, lang,
                               [B.lp_check(rc.get("lp_locked"), lang)] if rc else (), auth=au,
                               skip=() if lk == "all" or nw.get("liq_agree") else ("ratio",))
     except Exception:  # noqa: BLE001 - the page never breaks for an extra
@@ -795,7 +900,9 @@ def page(slug, lang):
     segs = [(t["cls"][k], v, P.TP_COL[k]) for k, v in sorted(sh.items(), key=lambda kv: -kv[1]) if k in t["cls"]]
     rug = B.rug_card(checks, lang, segs, bt["hold_h"] if segs else "", flag_ts=flag,
                      checked_ts=rc.get("ts") or ho.get("ts"))
-    summary = B.coin_summary(sym, px, ho.get("hist") or [], cs, {"checks": checks, "flag": flag}, lang)
+    # the holder trend sentence quotes a holder count: with a stored record only the history of the page's own count
+    summary = B.coin_summary(sym, px, _hold_pts(d) if "zapis" in nw else ho.get("hist") or [], cs,
+                             {"checks": checks, "flag": flag}, lang)
     clist = [c for c in (d.get("calls") or {}).get("list") or [] if c.get("who") and not P.BAD.search(c["who"])]
     scat = B.scatter("t", [{"ts": c["ts"], "r24h": c.get("r24h"), "r1h": c.get("r1h"),
                             "sym": ("@" if c.get("kind") == "x" else "Telegram: ") + c["who"]} for c in clist], lang)
@@ -825,7 +932,8 @@ def page(slug, lang):
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['sub']}</span></h1>"
             f"<p class=lead>{lead}</p>{B.updated(upd, lang)}</section>{note}"
             + (f"<p class=rq-sum>{summary}</p>" if summary else "")
-            + f"<div class=cards>{cards}</div>{ichart}{charts_html(d, lang, ('px', 'mc') if ichart else ())}{rug}"
+            + f"<div class=cards>{cards}</div>{pad_note(nw, hi, lang)}{ichart}"
+            f"{charts_html(d, lang, ('px', 'mc') if ichart else ())}{rug}"
             f"{graduation_html(mint, lang)}"
             + stats_html(d, lang, frozen)
             + ("" if frozen else interpret_html(d, lang) + opinion_html(op, d, lang)) + f"{calls_html(d, lang)}{scat}"
@@ -835,8 +943,9 @@ def page(slug, lang):
             f"{t['upd'].format(d=time.strftime('%Y-%m-%d %H:%M', time.gmtime(p.get('updated') or d.get('ts') or 0)))}</p>"
             + B.assets())
     same = name_raw.lower().lstrip("$") == sym_raw.lower().lstrip("$")
-    desc = t["desc"].format(ns=sym_raw if same else f"{name_raw} ({sym_raw})", mc=P._usd(nw.get("mcap"), lang),
-                            rng=_pc(rg.get("med"), lang, 1) if rg else "–", n=cs.get("n") or 0)
+    desc = t["desc_fdv" if fdv_only else "desc"].format(
+        ns=sym_raw if same else f"{name_raw} ({sym_raw})", mc=mc_txt, rng=_pc(rg.get("med"), lang, 1) if rg else "–",
+        n=cs.get("n") or 0)
     return P._shell(lang, title, desc, f"/coin/{canon}", f"/hr/coin/{canon}", body, jsonld=jsonld,
                     noindex=not enough or slug != canon)
 
@@ -862,8 +971,56 @@ def live_now(r, nw):
     pool = nw.get("liq_pool") if "liq_pool" in nw else (nw.get("liq") if podaci.liq_kind(nw) == "pool" else None)
     nw.update(price=r.get("price"), mcap=r.get("mcap"), liq=r.get("liq"), vol24=r.get("vol24"),
               chg24=r.get("chg24h"), liq_kind="all", liq_pool=pool, src="jup")
-    nw["liq_agree"] = int(podaci.liq_agree(nw.get("liq"), pool))
+    for k in ("pad", "mcap_kind", "fdv", "vol24_kind", "zapis"):
+        nw.pop(k, None)
+    zv = r.get("zapis_view")
+    if zv:   # 8.12. (zapis/): the row went through coin_view(): its kinds, so the text under the cards names them too
+        nw.update(liq_kind=zv["liq_kind"], vol24_kind=zv["vol24_kind"], zapis=1)
+        if zv["liq_kind"] == "pool":
+            nw["liq_pool"] = None
+        if zv.get("mcap_kind") == "fdv":
+            nw.update(mcap=None, mcap_kind="fdv", fdv=zv.get("fdv"))
+    nw["liq_agree"] = int(podaci.liq_agree(nw.get("liq"), nw.get("liq_pool")))
     return nw
+
+
+def coin_view(r, lang="en", now=None):
+    """The coin list row of a top 100 page with the token's stored record applied (zapis/; 8.12., prijedlog 10): ONE
+    value for price, market cap, liquidity, 24 h volume and holders, read by every part of the page (lead, cards,
+    rug check, charts, FAQ, description, the text under the cards). Without a record: the row itself, untouched, and
+    the page is exactly as before. With one, a copy whose "zapis_view" says how to name the numbers:
+      liq_kind, vol24_kind   "all" | "pool"          mcap_kind "fdv" + fdv: only the fully diluted value is known
+      hold_kind              whose holder count it is (the list's own Jupiter count stays the live row's)
+      vol0                   the 24 h volume is a measured zero
+      labels                 {card index: label} where the card's usual label would be wrong
+      note                   the "as of" line for numbers the record could not give fresh ("" as a rule)."""
+    from tokenstranice import podaci
+    z = podaci.zapis_of(r.get("mint"), now)
+    if not z:
+        return r
+    t = L[lang]
+    v = podaci.liq_view({"ts": r.get("updated"), "price": r.get("price"), "mcap": r.get("mcap"), "liq": r.get("liq"),
+                         "vol24": r.get("vol24"), "src": "jup", "zapis": z["now"]})
+    zh = z.get("holders") or {}
+    if zh.get("n") and not zh.get("staro") and zh.get("src") != "jup" and zh.get("src") in t["hold_kind"]:
+        hi = {"n": zh["n"], "kind": zh["src"], "ts": zh.get("ts"), "pad": 0}
+    else:   # Jupiter's count: the row the page was opened with is that count's newest reading
+        hi = {"n": r.get("holders"), "kind": "jup", "ts": r.get("updated"), "pad": int(bool(zh.get("n") and zh.get("staro")))}
+    fdv_only = v.get("mcap_kind") == "fdv"
+    labels = {}
+    if fdv_only:
+        labels[1] = t["card_fdv"]
+    if hi["kind"] != "jup":
+        labels[3] = t["hold_kind"][hi["kind"]]
+    if v["liq_kind"] != "all":
+        labels[4] = t["card_liq"][v["liq_kind"]]
+    if v["vol24_kind"] != "all":
+        labels[5] = t["card_vol"][v["vol24_kind"]]
+    out = dict(r, price=v.get("price"), mcap=v.get("mcap"), liq=v.get("liq"), vol24=v.get("vol24"), holders=hi["n"])
+    out["zapis_view"] = {"liq_kind": v["liq_kind"], "vol24_kind": v["vol24_kind"], "mcap_kind": v.get("mcap_kind"),
+                         "fdv": v.get("fdv"), "fdv_txt": _mc(v, lang)[0] if fdv_only else "", "hold_kind": hi["kind"],
+                         "vol0": v.get("vol24") == 0, "labels": labels, "note": pad_note(v, hi, lang)}
+    return out
 
 
 def clean(d):
@@ -1050,14 +1207,15 @@ def _fb_initial(mint):
     return _fb_html(fb, mint, user=None, mod=False, generic=True)
 
 
-def private_html(mint, qs=None):
-    """The token page's sections inside the app (fresh: delay 0), '' for a mint without data. Never raises."""
+def private_data(mint):
+    """(page row, opinion, fresh sections) of a token with a page, or None (no page, not an address, any failure).
+    Never raises."""
     from tokenstranice import podaci, povratne
     if not povratne.MINT.fullmatch(mint or ""):
-        return ""
+        return None
     p, op = _read(mint=mint)
     if not p:   # only tokens with a page (midcap universe + top 100): nothing is read for microcaps (owner, 15.11.)
-        return ""
+        return None
     try:
         ctx = podaci.Ctx()
         try:
@@ -1067,7 +1225,73 @@ def private_html(mint, qs=None):
             ctx.close()
     except Exception as e:  # noqa: BLE001 - the token page stays up without this block
         print(f"tokenstranica {mint[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
+    return p, op, d
+
+
+def app_view(mint, pair=None):
+    """What the app's token page (ui/pages.token) needs to print ONE value per field (8.12., zapis/, prijedlog 10):
+    {"pd": private_data(mint), "nw": the page's "now" view or None, "hi": its holder count (podaci.holder_info)}.
+    pd is None for a token without a page. nw is None when the token has no stored record: the page then prints what
+    it always did, in the header, in "Tržište" and in the block below.
+    With a record: liquidity, 24 h volume and holders come from it first (podaci.liq_view, holder_info); the price and
+    the market cap are the live pair's when the page has one (the newest reading there is; `pair`: DexScreener's pair
+    as ui/evidence.live_pair returns it), and a pair that only knows the fully diluted value gives an FDV, never a
+    market cap. A stale record liquidity is replaced by the live pair's one pool. Never raises."""
+    pd = private_data(mint)
+    if pd is None:
+        return {"pd": None, "nw": None, "hi": None}
+    try:
+        from tokenstranice import podaci
+        d = pd[2]
+        if "zapis" not in (d.get("now") or {}):
+            return {"pd": pd, "nw": None, "hi": None}
+        nw = podaci.liq_view(d["now"])
+        pad = dict(nw.get("pad") or {})
+
+        def num(x):
+            try:
+                x = float(x)
+            except (TypeError, ValueError):
+                return None
+            return x if x > 0 else None
+        pair = pair or {}
+        px, mc, fdv = num(pair.get("priceUsd")), num(pair.get("marketCap")), num(pair.get("fdv"))
+        liq = num((pair.get("liquidity") or {}).get("usd"))
+        if px:
+            nw["price"] = px
+            pad.pop("price", None)
+        if mc:
+            nw.update(mcap=mc, mcap_kind="mc")
+            nw.pop("fdv", None)
+            pad.pop("mcap", None)
+        elif fdv:
+            nw.update(mcap=None, mcap_kind="fdv", fdv=fdv)
+            pad.pop("mcap", None)
+        if "liq" in pad and liq:
+            nw.update(liq=liq, liq_kind="pool", liq_pool=None, liq_ts=None)
+            pad.pop("liq", None)
+        nw["liq_agree"] = int(podaci.liq_agree(nw.get("liq"), nw.get("liq_pool")))
+        nw.pop("pad", None)
+        if pad:
+            nw["pad"] = pad
+        return {"pd": pd, "nw": nw, "hi": podaci.holder_info(d.get("holders"), top=bool(d.get("top")))}
+    except Exception as e:  # noqa: BLE001 - the page then prints what it always did
+        print(f"tokenstranica {mint[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+        return {"pd": pd, "nw": None, "hi": None}
+
+
+def private_html(mint, qs=None, view=None):
+    """The token page's sections inside the app (fresh: delay 0), '' for a mint without data. Never raises.
+    view: app_view(mint, pair) when the page already read it (its numbers are then the ones printed here too, and
+    the token's data is not read a second time)."""
+    from tokenstranice import povratne
+    pd = view["pd"] if view is not None else private_data(mint)
+    if pd is None:
         return ""
+    p, op, d = pd
+    if view and view.get("nw"):
+        d = dict(d, now=view["nw"])
     from ui import urls
     head = ["<div class=tps id=stranica-tokena>", PRIV_CSS, "<h2>Stranica tokena</h2>"]
     site = urls.site()
@@ -1076,6 +1300,9 @@ def private_html(mint, qs=None):
                 f"engleski</a>" + ("" if p.get("active") else " <span class=mut>(zamrznuta: više ne pratimo)</span>")
                 + ("" if p.get("enough") else " <span class=mut>(premalo podataka, noindex)</span>") + "</p>")
     head.append("<p class=mut>Ovdje svježe, bez odgode od 24 h koju ima javna stranica.</p>")
+    if view and view.get("nw"):   # 8.12. (zapis/): a number of this block that is the older reading says from when
+        txt = pad_note(view["nw"], None, "hr", text=True, only=("price", "mcap", "vol24"))
+        head.append(f"<p class=mut>{txt}</p>" if txt else "")
     body = (charts_html(d, "hr") + stats_html(d, "hr").replace("<h2 class=s>", "<h2>")
             + graduation_html(mint, "hr").replace("<h2 class=s id=bondanje>", "<h2 id=bondanje>") + _private_fresh(d)
             + interpret_html(d, "hr", private=True).replace("<h2 class=s>", "<h2>")
