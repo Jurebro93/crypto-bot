@@ -224,16 +224,25 @@ class Proof(Base):
         self.assertEqual((best["handle"], best["symbol"]), ("caller1", "S0"))
         self.assertAlmostEqual(best["r"], 1.2 * 0.97 - 1)
         self.assertIsNone(N.spread_number(NOW))                       # one influencer: nothing to compare
-        html = N.proof_html("hr", {"kol": k, "toc": a, "loss": lo, "best": best})
+        # 8.12. (USKLADI-NASLOVNICA): the rug check is no longer a bare "točna je 84 %" (toc_number's accuracy) but the
+        # share of the tokens it flagged that collapsed (30 of 40) next to all checked tokens (40 of 400), from
+        # ui/rugtocnost.sazetak counted in the background with the other numbers
+        from ui import rugtocnost as RT
+        rug = RT.sazetak(toc)
+        html = N.proof_html("hr", {"kol": k, "toc": a, "loss": lo, "best": best, "rug": rug})
         for s in ("25 %", "n = 120 poziva", "Ljestvica influencera", "10 %", "pao 90 % ili više",
-                  "provjera ruga točna je 84 %", "+16 %", "$S0 od @caller1", 'href="/hr/influencer/caller1"',
-                  'href="/hr/provjera"'):
+                  "provjera ruga: od tokena koje označi rizičnima, 75 % idući dan srušeno; od svih provjerenih 10 %",
+                  "+16 %", "$S0 od @caller1", 'href="/hr/influencer/caller1"', 'href="/hr/provjera"'):
             self.assertIn(s, html, s)
+        self.assertNotIn("točna je", html)
+        self.assertNotIn("84 %", html)
         self.assertNotIn("kopirlj", html)
         self.assertIn(N.day_text(k["day"], "hr"), html)
-        en = N.proof_html("en", {"kol": k, "toc": a, "loss": lo, "best": best})
-        for s in ("25%", "down 90% or more", "@caller1", 'href="/rug-check"'):
+        en = N.proof_html("en", {"kol": k, "toc": a, "loss": lo, "best": best, "rug": rug})
+        for s in ("25%", "down 90% or more", "@caller1", 'href="/rug-check"',
+                  "the rug check: of the tokens it flags as risky, 75% collapsed the next day; of all checked tokens 10%"):
             self.assertIn(s, en, s)
+        self.assertNotIn("is right", en)
 
     def test_spread_is_out_of_sample(self):
         # 20 influencers: in the picking window h0-h2 win 4 of 5, the rest 1 of 5; in the measuring window the same

@@ -23,19 +23,33 @@ from ops import autopilot_off as _apoff
 AP_OFF = _apoff.on()
 AP_GROUP = "Pravi trade" if AP_OFF else "Autopilot"
 
+# 8.12. (vlasnik: "Podaci Solana Launchpad, ko kupuje prije pumpe, provjera ruga s izmjerenom točnošću, ishod svakog
+# poziva nakon troška ... preteško naći da se drugačije zove kada se uđe u aplikaciju"; USKLADI-IZBORNIK): the four data
+# sets the home page promises (ui/naslovnica.py T[lang]["prods"]) carry ONE name in the app, in the home page's order:
+# the menu, the "Više" page, the search list and the row of four links on top of Pregled (ui/pocetna.py) all read
+# this list. The description is the home page's headline.
+CETIRI = [
+    _p("/kol", "📣", "Influenceri", "Ishod svakog poziva, nakon troška.",
+       "influenceri pozivi twitter x ljestvica kol makro ishod trošak"),
+    _p("/wallets", "👛", "Novčanici", "Tko kupuje prije pumpe: novčanici koji kupe prije naglog rasta.",
+       "walleti wallet smart money copy praćenje insajderi prije pumpe"),
+    _p("/provjera-ruga", "🛡", "Provjera ruga", "Provjera ruga s izmjerenom točnošću.",
+       "rug provjera ruga sigurnost scam prevara točnost"),
+    _p("/market", "🚀", "Launchpadi", "Launchpadi u brojkama: promet pump.funa i ostalih launchpada.",
+       "launchpad launchpadi pump.fun pumpfun bonk letsbonk meteora trenchevi volumen promet market tržište"),
+]
+
 SECTIONS = [
     # 19.11. (vlasnik: fokus na novčanike koji kupuju prije pumpe, zatim midcapovi): Pregled, Novčanici, Tokeni lead the
-    # menu, the phone bar and the map; Influenceri moved to "Više" (refreshed once in 5 days, ops/drustveni)
+    # menu, the phone bar and the map. 8.12. (USKLADI-IZBORNIK): Pregled, then the four data sets of the home page in
+    # its order (CETIRI), then Tokeni; Launchpadi (/market) left "Sustav"
     ("Glavno", [
         _p("/pregled", "🏠", "Pregled", "Što alat sada radi: novčanici koji kupuju prije pumpe" + ("" if AP_OFF else ", Autopilot")
            + " i midcapovi koji su skočili.",
            "overview home početna pregled start nadzorna ploča dashboard sažetak"),
-        _p("/wallets", "👛", "Novčanici", "Novčanici koji kupuju prije pumpe i koga se isplati pratiti.",
-           "walleti wallet smart money copy praćenje insajderi prije pumpe"),
+        *CETIRI,
         _p("/tokens", "🪙", "Tokeni", "Midcap tokeni koje pratimo (od 2 M $) i oni koji su nedavno skočili.",
            "midcap tokeni lista coin skok pumpa popis"),
-        _p("/kol", "📣", "Influenceri", "Makro influenceri i KOL-ovi; osvježava se jednom u 5 dana.",
-           "influenceri pozivi twitter x ljestvica kol makro"),
     ]),
     ("Novčanici i tokeni", [
         _p("/dugorocno", "🌱", "Dugoročni", "Sigurniji stariji tokeni koji se oporavljaju i rastu.",
@@ -74,7 +88,6 @@ SECTIONS = [
         _p("/novcanici-admin", "👛", "Novčanici: administracija", "Grupe koje kupuju prije pumpe, bundle, isključeni, "
            "test kopiranja, povijest i veliki holderi.", "insajderi kupuje prije pumpe bundle novčanici admin pnl holderi"),
         _p("/criteria", "📏", "Pravila", "Pravila po kojima bot ocjenjuje.", "kriteriji criteria"),
-        _p("/market", "🌡", "Tržište", "Je li tržište vruće ili hladno.", "market volumen"),
         _p("/analitika", "📈", "Analitika", "Posjete s Googlea.", "google search console gsc seo klikovi prikazi upiti posjete"),
         _p("/usage", "💸", "Potrošnja", "Koliko trošimo na servise.", "trošak budžet krediti"),
         _p("/zahtjevi", "📨", "Pozivnice i zahtjevi", "Linkovi za registraciju i tko je zatražio pristup.",
@@ -219,8 +232,13 @@ INTRO = {
                  "pohlepe, volumen meme platformi, skokovi i padovi midcap liste i postojeći ulazi po stanju tržišta.",
                  "Samo analiza: provjerava vrijedi li mirovati u strahu i kupovati kad BTC krene gore; ništa ne "
                  "mijenja trgovanje."),
-    "/market": ("Je li tržište vruće ili hladno", "Volumen po launchpadima i Solana DEX-u (DefiLlama), režim 0-100.",
-                "Vrućina tržišta je jedan od signala u hype ocjeni; koliko vrijedi, bot uči sam."),
+    # 8.12. (USKLADI-IZBORNIK): the home page's names; the result in words, no scale or formula
+    "/market": ("Launchpadi u brojkama", "Promet pump.funa i ostalih launchpada po danima: koliko se trgovalo zadnjeg "
+                "punog dana, koji je launchpad najveći i kako se tjedan mijenja.",
+                "Isti podaci kao na javnoj stranici o launchpadima; ostatak tržišta je ispod, pod Više."),
+    "/provjera-ruga": ("Provjera ruga s izmjerenom točnošću", "Koliko je tokena koje je provjera ruga označila "
+                       "rizičnima stvarno palo, prema svim provjerenima, i zadnje provjere.",
+                       "Ista provjera stoji na stranici svakog tokena; ovdje se vidi koliko je točna."),
     "/analitika": ("Kako nas ljudi nalaze na Googleu", "Klikovi, prikazi, CTR i prosječna pozicija iz Google Search "
                    "Consolea, upiti blizu vrha, najjače stranice, zemlje i uređaji.", "Pokazuje koje javne stranice "
                    "rade i koje vrijedi poboljšati; podaci kasne oko 2 dana."),
@@ -268,7 +286,10 @@ def bottom_bar(path, cur=None):
     role; the Autopilot pages light Više (they live under it while the app is rebuilt).
     The dot on Više (class nd) shows while "Što je novo" has an entry the user has not opened (ADMIN_JS, html.novo)."""
     bcur = "/vise" if path.startswith("/pravi-trade") else bottom_item(path)
-    if bcur is None and _more_cur(path, cur if cur is not None else nav_item(path)):
+    cur = cur if cur is not None else nav_item(path)
+    # 8.12. (USKLADI-IZBORNIK): Provjera ruga and Launchpadi are core items of the laptop menu but not in the phone bar;
+    # on the phone they live on "Više" (its first group), so their pages light it
+    if bcur is None and (_more_cur(path, cur) or cur in {p["href"] for p in CETIRI}):
         bcur = "/vise"
     out = []
     for h, i, t in BOTTOM:
@@ -321,10 +342,13 @@ def _vrow(href, label, right="", cls=""):
 # Pages of the microcap strategies that stopped on 15.11. left the list (ui/umirovljeno.py: their routes answer with
 # one line); "Sve stranice" (/mapa) lists every page that is still in use.
 VISE = [
+    # 8.12. (USKLADI-IZBORNIK): the four data sets of the home page first, in its order and with its names (CETIRI)
+    ("Četiri skupa podataka", [(p["href"], p["name"], "") for p in CETIRI]),
     ("Novčanici i tokeni", [("/dugorocno", "Dugoročni tokeni", ""), ("/osobe", "Osobe iza novčanika", "")]),
     # 19.11. (vlasnik: "Telegram KOLs makni iz izračuna ... samo informativna lista skrivena negdje sa strane"): one
-    # quiet link to the informational channel list (/telegram-kanali, ui/tgkanali.py: built in another branch)
-    ("Influenceri", [("/kol", "Influenceri", ""), ("/telegram-kanali", "Telegram kanali (informativno)", "ms-quiet")]),
+    # quiet link to the informational channel list (/telegram-kanali, ui/tgkanali.py: built in another branch);
+    # 8.12.: the Influenceri row itself moved to the first group
+    ("Influenceri", [("/telegram-kanali", "Telegram kanali (informativno)", "ms-quiet")]),
     # 19.11. (vlasnik: "Autopilot stavi u drugi plan dok rekonstruiramo app"): the Autopilot family near the end;
     # the heading and its line follow the real-money pause (ui/pauza), see vise_page
     ("Pravi trade", [("/pravi-trade", "Pravi trade", "adm-only"), ("/strategije", "Usporedba strategija (demo)", "")])
@@ -334,7 +358,9 @@ VISE = [
     ("Alati", [("/izvjestaj", "Jutarnji izvještaj", ""), ("/nas-token", "Naš token", ""), ("/pojmovnik", "Pojmovnik", ""),
                ("/novo", "Što je novo", "")]),
 ]
-VISE_NOTE = {"Influenceri": "osvježava se jednom u 5 dana"}
+# a short note next to a group's heading; 8.12. (USKLADI-IZBORNIK): "osvježava se jednom u 5 dana" is gone (the 5-day
+# rule for influencers was abolished on 27.11.)
+VISE_NOTE = {}
 AP_PAUSED_LINE = "Pauzirano: kupnje pravim novcem stoje, alat se preslaguje oko novčanika."
 
 
@@ -353,6 +379,40 @@ def _owner_row():
     return _vrow("/pump-tokeni", "Pump Fun tokeni", "", "adm-only own-only")
 
 
+# The row of four links on top of Pregled (8.12., USKLADI-IZBORNIK; ui/pocetna.page puts it under the open real-money
+# line and above the fresh blocks): small pills that wrap to two lines on a 390 px phone
+CETIRI_CSS = ("<style>.pg-4{display:flex;flex-wrap:wrap;gap:6px 8px;margin:14px 0 0}.pg-4 a{display:inline-flex;"
+              "align-items:center;padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);"
+              "color:var(--fg);font-size:14px;line-height:1.3;font-weight:600;text-decoration:none;white-space:nowrap}"
+              ".pg-4 a:hover{border-color:var(--acc);color:var(--acc)}</style>")
+
+
+def cetiri_links():
+    """The home page's four data sets as one row of links, in its order and with its names (CETIRI). Every role may
+    open all four (none of them is in league/roles.PAGES), so the cached page is the same for everyone."""
+    return (CETIRI_CSS + '<nav class=pg-4 aria-label="Četiri skupa podataka">'
+            + "".join(f'<a href="{p["href"]}">{esc(p["name"])}</a>' for p in CETIRI) + "</nav>")
+
+
+VISE_TAIL = 3   # lines of the Sustav block at the end of the right column on a laptop: heading, Sustav, Odjava
+
+
+def vise_half(sizes, tail=VISE_TAIL):
+    """Where the "Više" groups split into the two laptop columns: groups[:i] left, groups[i:] and the closing block
+    (`tail` lines) right, so the two columns are as close in height as possible. sizes: lines per group (its heading
+    and its rows). At least one group stays left; a tie keeps the left column the longer one."""
+    if len(sizes) < 2:
+        return len(sizes)
+    total = sum(sizes) + tail
+    best, gap, left = 1, None, 0
+    for i in range(1, len(sizes)):
+        left += sizes[i - 1]
+        d = abs(left - (total - left))
+        if gap is None or d < gap or (d == gap and left >= total - left):
+            best, gap = i, d
+    return best
+
+
 def vise_page(qs=None, sub=None):
     """/vise (and /vise/sustav): the "Više" page. Rows the role cannot open carry r-pri / r-adm like the old menu;
     Sustav is adm-only (stripped from the copy a non-admin gets). Same for everyone, so it is cached like /mapa."""
@@ -364,22 +424,27 @@ def vise_page(qs=None, sub=None):
                 f'<nav class="ms-grp adm-only" style="margin-top:22px">{rows}</nav>'
                 '<p class="ms-note nadm">Ove stranice vide samo administratori.</p></div>')
         return "Sustav", body
-    groups = []
+    groups, sizes = [], []
     paused = _ap_paused()
     for title, items in VISE:
         rows = "".join(_vrow(h, t, '<span class=new data-novo>novo</span>' if h == "/novo" else "", c) for h, t, c in items)
         note = VISE_NOTE.get(title)
+        size = 1 + len(items)              # the heading and one line per row
         if title == "Autopilot" and paused:
             title = "Autopilot (pauzirano)"
             rows = f'<p class=ms-gl>{esc(AP_PAUSED_LINE)}</p>' + rows
+            size += 1
         groups.append(f'<div class=ms-gt>{esc(title)}' + (f' <span class=ms-gn>· {esc(note)}</span>' if note else "")
                       + f'</div><nav class=ms-grp>{rows}</nav>')
+        sizes.append(size)
     last = ('<div class="ms-gt adm-only">Sustav</div><nav class=ms-grp>'
             + _vrow("/vise/sustav", "Sustav", str(len(sustav)), "adm-only")
             + _owner_row()
             + _vrow("/postavke", "Postavke", "", "m-only")
             + '<a href="/odjava"><span class=out>Odjava</span></a></nav>')
-    half = 2   # left: novčanici i tokeni, influenceri; right: autopilot, alati, sustav
+    # 8.12. (USKLADI-IZBORNIK): the split of the two laptop columns follows the groups (it was a fixed 2): the left
+    # column takes the first groups, the right one the rest and the Sustav block (heading, Sustav, Odjava on a laptop)
+    half = vise_half(sizes, VISE_TAIL)
     body = ('<div class=ms-vise><div class=ms-top><h1 class=ms-h1>Više</h1></div><div class=ms-cols>'
             f'<div>{"".join(groups[:half])}</div><div>{"".join(groups[half:])}{last}</div></div>'
             '<p class=ms-note>Stranice strategija za nove tokene (mikrokapove) koje više ne vodimo od 15.11. maknute su s '
@@ -680,10 +745,10 @@ def _more_cur(path, cur):
 
 
 def side_menu(cur, path=None):
-    """Left menu (laptop). 10.11. (Jure, prijedlog 3.5): the same items as the phone bar plus Novčanici: Pregled,
-    Tokeni, Influenceri, Novčanici, Autopilot (admins, adm-only), Više; every other page is on the "Više" page (/vise)
-    and in the search. Postavke, Naslovna, Odjava and HR/EN stay at the bottom as before. On the phone the bottom bar
-    and /vise replace it (the ☰ drawer is gone)."""
+    """Left menu (laptop): the "Glavno" items of SECTIONS, then Više. 8.12. (USKLADI-IZBORNIK): Pregled, the home
+    page's four data sets in its order (Influenceri, Novčanici, Provjera ruga, Launchpadi), Tokeni, Više; every other
+    page is on the "Više" page (/vise) and in the search. Postavke, Naslovna, Odjava and HR/EN stay at the bottom as
+    before. On the phone the bottom bar and /vise replace it (the ☰ drawer is gone)."""
     svg, name = logo(26)
     b = [f'<aside class=side id=side aria-label="Izbornik"><div class=side-head><a class=brand href="/pregled">{svg}<span>{esc(name)}</span></a>'
          '<button data-nav aria-label="Zatvori izbornik">✕</button></div>']

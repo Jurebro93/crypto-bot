@@ -133,7 +133,9 @@ class Navigation(unittest.TestCase):
         rows = body[:body.index("ms-note")].count("<a href=")
         # 19.11.: 1 + 2 + 3 + 4 + Sustav, Postavke, Odjava; 25.11.: + Pump Fun tokeni; 27.11. (Autopilot uklonjen,
         # ops/autopilot_off): its public page "Autopilot: rezultati i chat" left the list; 27.11.: + Osobe iza novčanika
-        self.assertEqual(rows, (13 if html.AP_OFF else 14) + 1)
+        # 8.12. (USKLADI-IZBORNIK): + the group "Četiri skupa podataka" (Influenceri, Novčanici, Provjera ruga,
+        # Launchpadi) and − the Influenceri row of the later "Influenceri" group (now in the first group): 3 more
+        self.assertEqual(rows, (16 if html.AP_OFF else 17) + 1)
         self.assertNotIn("/pump-tokeni", admstrip.strip(admstrip.strip(body), "own-only"))   # 25.11.: owner only
         _, sub = html.vise_page({}, "sustav")
         sustav = next(items for s, items in html.SECTIONS if s == "Sustav")

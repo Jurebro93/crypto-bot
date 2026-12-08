@@ -1,13 +1,42 @@
-"""The "Tržište" page: trading volume per launchpad (pump.fun, LaunchLab/bonk.fun, Meteora DBC…) and per trading
-terminal, the whole Solana DEX trend, the market regime and the check of the hypothesis "more Solana volume =
-more memecoin trading". Everything from market.db (run_market.py)."""
+"""/market: "Launchpadi" (8.12.2026., audit package uskladi-izbornik; vlasnik: "Odobravam sve prijedloge"). The home
+page promises "Launchpadi u brojkama"; this is that data set in the app, under the same name as on the home page.
+
+The page opens with the answer in two sentences, from the DAILY series (market.db `daily`, full UTC days):
+  * the volume of all launchpads together on the last full UTC day, with its date ("jučer" only when that day is
+    yesterday in UTC);
+  * the largest launchpad and its share of all launchpads (all:launchpad) over the last 7 days, and the change of
+    those 7 days against the 7 days before.
+Never the snapshot (`snap`, DefiLlama's rolling total24h), so the sentence does not move with an unfinished day. The
+last full day follows ui/marketpub.build: the newest day DefiLlama has not finished (market.collect.partial_day) is
+left out. Then two or three reasons in words, the launchpad table (its share column over the same all:launchpad total
+as the sentence) and the trend chart. Everything else of the old "Tržište" page (the market regime, the hypothesis,
+trading terminals, the largest DEX-ovi, by day, our demo trades per regime) is in one <details> "Više" below.
+Users see results and reasons, never thresholds or formulas: the regime tooltip says what it compares, not its
+cut-offs, and the table no longer names the volume below which a launchpad is left out.
+Everything from market.db (run_market.py) and the demo trades database, read-only; no fetch."""
 import datetime as dt
+import time
 
 from market import regime, sources, store
 from ui import data
+from ui import redak as R
 from ui.html import ago, badge, bar, esc, num, signed, table, tdesc, tip, ts, usd
 
 D = 86400
+TITLE = "Launchpadi"
+H1 = "Launchpadi u brojkama"
+EMPTY = '<div class=empty>Još nema podataka o tržištu. Bot ih skuplja sam svaki sat.</div>'
+PUBLIC = ("<p class=mut>🌐 Javne stranice iz ovih podataka (za Google i prijatelje): <a href=/hr/solana-trziste>Tržište danas</a> · "
+          "<a href=/hr/indeks-sezone-meme-coina>Indeks sezone</a> · <a href=/hr/solana-launchpadi>Launchpadi</a> · "
+          "<a href=/hr/solana-dex-volumen>DEX volumen</a> · <a href=/hr/najbolje-vrijeme-za-trgovanje-kriptom>Najbolje vrijeme</a></p>")
+SOURCE = "Izvor je DefiLlama; brojke su za pune UTC dane, a DefiLlama ih osvježava jednom dnevno."
+TABLE_HINT = "Udio je dio prometa svih launchpada u zadnjih 7 dana. Launchpadi gotovo bez prometa nisu u tablici."
+MORE = "Više: režim tržišta, hipoteza, trading terminali, najveći DEX-ovi, po danu i naši demo tradeovi"
+REGIME_TIP = ("Ocjena od 0 do 100: koliko su promet launchpada i cijele Solane u zadnjih 7 dana i tjedni rast launchpada "
+              "visoki u usporedbi sa zadnjih 90 dana.")
+CSS = ("<style>.mk-ans{font-size:17px;line-height:1.5;margin:12px 0 0}.mk-why{margin:12px 0 0 18px;padding:0;"
+       "font-size:15px;line-height:1.45;color:var(--mut)}.mk-why li{margin:6px 0}"
+       ".mk-more{margin:24px 0 0}.mk-more>summary{cursor:pointer;font-size:16px;font-weight:600;padding:8px 0}</style>")
 COLORS = {"launchpad": ("#2a78d6", "#3987e5"), "dex": ("#eb6834", "#d95926"), "price": ("#1baf7a", "#199e70")}
 NAMES = {"launchpad": "Launchpadi (trenchevi)", "dex": "Solana DEX ukupno", "price": "Cijena SOL"}
 LEVEL = {"vruće": "good", "neutralno": "", "hladno": "bad"}
@@ -84,20 +113,24 @@ def _chart(con, day, n=90):
     return f'<div class=card><div class=mut style="margin-bottom:6px">{legend}</div>{"".join(out)}</div>'
 
 
-def _platforms(con, grp, day):
+def _platforms(con, grp, day, total=None):
+    """Table rows per platform of `grp` for the 7 days up to `day` (never a day after it: the page may leave out an
+    unfinished newest day). total: the 7-day sum the share column is taken of (the launchpad table passes the
+    all:launchpad total, so the largest launchpad's share is the one the answer names); else the sum of the rows."""
     rows = con.execute(
         """SELECT p.slug, p.name,
                   SUM(CASE WHEN d.day=? THEN d.volume END),
                   SUM(CASE WHEN d.day>? THEN d.volume END),
                   SUM(CASE WHEN d.day<=? AND d.day>? THEN d.volume END)
-           FROM daily d JOIN platforms p ON p.slug=d.slug WHERE p.grp=? AND d.day>?
+           FROM daily d JOIN platforms p ON p.slug=d.slug WHERE p.grp=? AND d.day>? AND d.day<=?
            GROUP BY p.slug HAVING SUM(CASE WHEN d.day>? THEN d.volume END) >= 10000 ORDER BY 4 DESC""",
-        (day, day - 7 * D, day - 7 * D, day - 14 * D, grp, day - 30 * D, day - 7 * D)).fetchall()
-    total = sum(r[3] or 0 for r in rows) or 1
+        (day, day - 7 * D, day - 7 * D, day - 14 * D, grp, day - 30 * D, day, day - 7 * D)).fetchall()
+    total = total or sum(r[3] or 0 for r in rows) or 1
     out = []
     for slug, name, y1, v7, p7 in rows:
-        spark = [v for _, v in store.series(con, slug, day - 29 * D)]
-        out.append([esc(sources.label(slug, name)), usd(y1), usd(v7), _pct(v7 / p7 - 1 if v7 and p7 else None),
+        spark = [v for d, v in store.series(con, slug, day - 29 * D) if d <= day]
+        out.append([f"<span translate=no>{esc(sources.label(slug, name))}</span>", usd(y1), usd(v7),
+                    _pct(v7 / p7 - 1 if v7 and p7 else None),
                     (f"{bar(v7, total, 60)} {100 * (v7 or 0) / total:.0f}%", v7 or 0, "n"), _spark(spark)])
     return out
 
@@ -139,104 +172,207 @@ def _trades(con):
     return rows
 
 
-def page(qs):
-    head = ("<h1>Tržište: volumen po platformama</h1>"
-            "<p class=mut>Koliko se trejda na kojem launchpadu (pump.fun, bonk.fun, Meteora…) i u kojim terminalima, "
-            "kako se kreće cijeli Solana DEX volumen i je li tržište trencheva sada vruće ili hladno. "
-            "Izvor: DefiLlama (besplatno), provjerava se svaki sat, a DefiLlama brojeve osvježava jednom dnevno, pa su svi brojevi za pune UTC dane.</p> "
-            "<p class=mut>🌐 Javne stranice iz ovih podataka (za Google i prijatelje): <a href=/hr/solana-trziste>Tržište danas</a> · "
-            "<a href=/hr/indeks-sezone-meme-coina>Indeks sezone</a> · <a href=/hr/solana-launchpadi>Launchpadi</a> · "
-            "<a href=/hr/solana-dex-volumen>DEX volumen</a> · <a href=/hr/najbolje-vrijeme-za-trgovanje-kriptom>Najbolje vrijeme</a></p>")
+def last_day(con):
+    """The last full UTC day of the daily launchpad series, or None. The rule of ui/marketpub.build: when DefiLlama
+    has not finished the newest day yet (market.collect.partial_day), the day before it."""
+    day = con.execute("SELECT MAX(day) FROM daily WHERE slug='all:launchpad'").fetchone()[0]
+    if not day:
+        return None
+    from market import collect
+    dexs = {(d, "all:dex"): v for d, v in store.series(con, "all:dex", day - 10 * D)}
+    counts = {d: v for d, v in store.series(con, "meta:reporting", day - 10 * D)}
+    if collect.partial_day(dexs, counts=counts or None) == day:
+        day -= D
+    return day
+
+
+def _sum7(ser, end):
+    vals = [ser.get(end - i * D) for i in range(7)]
+    return sum(vals) if all(v is not None for v in vals) else None
+
+
+def odgovor(con, day):
+    """The numbers of the answer and its reasons, all from the daily series up to `day` (never `snap`):
+    {day, vol, v7, p7, top: (slug, name, v7) | None, share, mover: (slug, name, change in $) | None, whole_share}."""
+    from market import collect
+    lp = dict(store.series(con, "all:launchpad", day - 14 * D))
+    v7, p7 = _sum7(lp, day), _sum7(lp, day - 7 * D)
+    rows = con.execute(
+        """SELECT p.slug, p.name, SUM(CASE WHEN d.day>? THEN d.volume END), SUM(CASE WHEN d.day<=? THEN d.volume END)
+           FROM daily d JOIN platforms p ON p.slug=d.slug
+           WHERE p.grp='launchpad' AND d.day>? AND d.day<=? GROUP BY p.slug""",
+        (day - 7 * D, day - 7 * D, day - 14 * D, day)).fetchall()
+    top = max(((s, n, a) for s, n, a, _ in rows if a), key=lambda r: r[2], default=None)
+    # the launchpad that moved the most, only when both weeks of the all:launchpad series are complete (the same rule as
+    # the 7-day change in the answer): a missing day in either week would read as a fall or a rise that never happened
+    moves = [(s, n, a - b) for s, n, a, b in rows if a is not None and b is not None and a != b]
+    mover = max(moves, key=lambda r: abs(r[2]), default=None) if v7 is not None and p7 is not None else None
+    whole = dict(store.series(con, collect.WHOLE, day - 7 * D))
+    w7 = _sum7(whole, day)
+    return {"day": day, "vol": lp.get(day), "v7": v7, "p7": p7, "top": top,
+            "share": top[2] / v7 if top and v7 else None, "mover": mover,
+            "whole_share": v7 / w7 if v7 and w7 else None}
+
+
+def _date(day):
+    t = time.gmtime(int(day))
+    return f"{t.tm_mday}.{t.tm_mon}."
+
+
+def _yesterday(day, now):
+    return int(day) == (int(now) // D - 1) * D
+
+
+def _b(x):
+    return f"<b translate=no>{esc(x)}</b>"
+
+
+def answer_html(a, now):
+    """The answer: one or two sentences, the date and the figures in their own translate=no elements (one English
+    entry for every day)."""
+    d = f"<span translate=no>{_date(a['day'])}</span>"
+    vol = _b(R.usd(a["vol"])) if a["vol"] is not None else None
+    if vol and _yesterday(a["day"], now):
+        s1 = f"Jučer ({d}) svi su launchpadi zajedno imali {vol} prometa."
+    elif vol:
+        s1 = f"Zadnjeg punog dana ({d}) svi su launchpadi zajedno imali {vol} prometa."
+    else:
+        s1 = f"Za zadnji puni dan ({d}) još nema ukupnog prometa launchpada."
+    if not a["top"] or a["share"] is None:
+        return s1
+    s2 = f"Najveći je {_b(sources.label(a['top'][0], a['top'][1]))} s {_b(R.pct(100 * a['share'], 0, sign=False))} prometa u zadnjih 7 dana"
+    if a["v7"] and a["p7"]:
+        ch = 100 * (a["v7"] / a["p7"] - 1)
+        if round(abs(ch)) == 0:
+            s2 += "; svi zajedno imali su isti promet kao tjedan prije"
+        else:
+            s2 += (f"; svi zajedno imali su {_b(R.pct(abs(ch), 0, sign=False))} "
+                   + ("više" if ch > 0 else "manje") + " prometa nego tjedan prije")
+    return f"{s1} {s2}."
+
+
+def reasons(a):
+    """Two or three reasons in words: the launchpad that moved the most, launchpads' share of all Solana trading, and
+    where the numbers come from."""
+    out = []
+    if a["mover"]:
+        slug, name, dv = a["mover"]
+        verb = "Najviše je porastao" if dv > 0 else "Najviše je pao"
+        out.append(f"{verb} {_b(sources.label(slug, name))}: {_b(R.usd(dv, sign=True))} prometa u zadnjih 7 dana prema "
+                   "tjednu prije.")
+    if a["whole_share"] is not None:
+        out.append(f"Launchpadi su {_b(R.pct(100 * a['whole_share'], 0, sign=False))} cijelog prometa na Solani u "
+                   "zadnjih 7 dana.")
+    out.append(esc(SOURCE))
+    return out
+
+
+def page(qs, now=None):
+    now = now or time.time()
+    head = CSS + f"<h1>{esc(H1)}</h1>"
     con = store.ro()
     if con is None:
-        return "Tržište", head + '<div class=empty>Još nema podataka o tržištu. Bot ih skuplja sam svaki sat.</div>'
+        return TITLE, head + PUBLIC + EMPTY
     try:
-        day = con.execute("SELECT MAX(day) FROM daily WHERE slug='all:launchpad'").fetchone()[0]
+        day = last_day(con)
         if not day:
-            return "Tržište", head + '<div class=empty>Još nema podataka o tržištu. Bot ih skuplja sam svaki sat.</div>'
-        r = regime.current(con)
-        h = regime.hypothesis(con)
-        snap = con.execute("SELECT MAX(ts) FROM snap").fetchone()[0]
-        body = [head]
-        if r:
-            f = r["features"]
-            stats = [
-                (f'{badge(r["label"].upper(), LEVEL.get(r["label"], ""))} {r["score"]:.0f}/100',
-                 "režim tržišta " + tip("Prosjek tri ranga u zadnjih 90 dana: volumen launchpada (7 d), volumen cijele "
-                                        "Solane (7 d) i rast launchpada tjedan na tjedan. 66+ vruće, 33 i manje hladno. "
-                                        "Hype ocjena ga koristi kao signal „Vrućina tržišta” (0-1).")),
-                (usd(f["launchpad_7d"])[0] + f' <small>{_pct(f["launchpad_growth7d"])[0]}</small>', "launchpadi zadnjih 7 dana (vs tjedan prije)"),
-                (usd(f["dex_7d"])[0] + f' <small>{_pct(f["dex_growth7d"])[0]}</small>', "cijeli Solana DEX zadnjih 7 dana"),
-                (usd(f["terminal_7d"])[0] + f' <small>{_pct(f["terminal_growth7d"])[0]}</small>' if f.get("terminal_7d") else "–",
-                 "trading terminali i botovi 7 dana"),
-                (f'{100 * f["launchpad_share"]:.1f}%' if f.get("launchpad_share") else "–", "udio launchpada u Solana DEX volumenu"),
-                (f'${f["sol_price"]:.2f} <small>{_pct(f["sol_price_7d"])[0]}</small>' if f.get("sol_price") else "–", "cijena SOL (7 d promjena)"),
-            ]
-            body.append(f'<p class=mut>Režim za {ts(r["day"], "%d.%m.%Y")[0]} (zadnji puni dan)'
-                        + (f', zadnja provjera izvora {ago(snap)[0]}' if snap else "") + "</p>")
-            body.append('<div class=grid>' + "".join(f'<div class=stat><div class=v>{v}</div><div class=l>{lb}</div></div>'
-                                                     for v, lb in stats) + "</div>")
-            body.append(context_line(con, r))
-        else:
-            body.append('<div class=card>Režim još nije izračunat: treba barem ~100 dana povijesti (skida se pri prvom pokretanju).</div>')
-        body.append(f'<h2>Hipoteza: kad raste volumen na Solani, trejda se više shitcoina?</h2><div class=card>{esc(regime.verdict(h))}'
-                    "<br><span class=mut>Korelacija dnevnih promjena: +1 = uvijek zajedno, 0 = nema pravocrtne veze, −1 = suprotno. "
-                    "Solana DEX ovdje ne uključuje PumpSwap (to su graduirani pump.fun tokeni), da se trenchevi ne broje dvaput.</span></div>")
-        if h:
-            hrows = [["Isti dan: Solana DEX ↔ launchpadi", signed(h["same_day"])],
-                     ["Solana DEX danas → launchpadi sutra", signed(h["lead1"])],
-                     ["Cijena SOL ↔ launchpadi", signed(h["price"])],
-                     ["Tjedni smjer isti (rast/pad)", num(None if h["week_agree"] is None else 100 * h["week_agree"], "{:.0f}%")]]
-            body.append(tdesc(f"Provjera na zadnjih {h['days']} dana, računa se iznova svaki sat.")
-                        + table(["Usporedba", ("Vrijednost", "n")], hrows))
+            return TITLE, head + PUBLIC + EMPTY
+        a = odgovor(con, day)
+        body = [head, f'<p class="mk-ans">{answer_html(a, now)}</p>',
+                '<ul class="mk-why">' + "".join(f"<li>{w}</li>" for w in reasons(a)) + "</ul>"]
+        last = "Jučer" if _yesterday(day, now) else "Zadnji dan"
+        cols = ["Platforma", (last, "n"), ("7 dana", "n"), ("Promjena 7d", "n"), ("Udio", "n"), "30 dana"]
+        body.append("<h2>Po launchpadu</h2>" + table(cols, _platforms(con, "launchpad", day, a["v7"]))
+                    + f"<p class=mut>{esc(TABLE_HINT)}</p>")
         body.append("<h2>Trend (indeks, prvi dan = 100)</h2>" + tdesc(
             "Volumen launchpada i cijelog Solana DEX-a kao zbroj zadnjih 7 dana, i cijena SOL, sve preračunato da prvi dan bude 100, "
             "pa se vidi tko raste brže. Prijeđi mišem preko dana za prave brojeve.") + _chart(con, day))
-        cols = ["Platforma", ("Jučer", "n"), ("7 dana", "n"), ("Promjena 7d", "n"),
-                ("Udio", "n"), "30 dana"]
-        body.append("<h2>Launchpadi (trenchevi)</h2>" + tdesc(
-            "Gdje se tokeni rađaju i trejdaju na bonding curveu. bonk.fun radi na Raydium LaunchLabu, Bags i Believe na Meteora DBC. "
-            "Platforme ispod $10k tjedno su skrivene.") + table(cols, _platforms(con, "launchpad", day)))
-        body.append("<h2>Trading terminali i botovi</h2>" + tdesc(
-            "Aplikacije kroz koje trench trejderi kupuju (Axiom, GMGN, Photon, BullX, Trojan…), samo Solana dio. "
-            "Taj volumen je već uključen u DEX-ove ispod njih, ovdje je zato što pokazuje koliko je trenchera aktivno.")
-                    + table(cols, _platforms(con, "terminal", day)))
-        body.append("<h2>Najveći Solana DEX-ovi</h2>" + tdesc("Top 15 po volumenu u zadnjih 7 dana, za usporedbu s launchpadima.")
-                    + table(cols, _platforms(con, "dex", day)[:15]))
-        body.append("<h2>Po danu (30 dana)</h2>" + tdesc("Puni UTC dani. Udio = koliki dio cijelog Solana DEX volumena ide kroz launchpade.")
-                    + table(["Dan", ("Launchpadi", "n"), ("Promjena", "n"), ("Solana DEX", "n"), ("Promjena DEX", "n"),
-                             ("Terminali", "n"), ("Udio", "n"), ("SOL", "n"), ("Promjena SOL", "n"), "Režim"], _days(con, day)))
-        body.append("<h2>Naši demo tradeovi po režimu</h2>" + tdesc(
-            "Zatvoreni demo tradeovi podijeljeni po režimu koji je bio poznat u trenutku kupnje. Ako vruće tržište stvarno pomaže, "
-            "win rate i prosječni povrat bi trebali biti viši u redu vruće.")
-                    + table(["Režim", ("Tradeova", "n"), ("Win", "n"), ("Prosj. povrat", "n"), ("PnL $", "n")], _trades(con),
-                            empty="Još nema zatvorenih demo tradeova."))
-        return "Tržište", "".join(body)
+        body.append(PUBLIC)
+        body.append(f'<details class="mk-more"><summary>{esc(MORE)}</summary>')
+        body.append(_more(con, day, cols, now))
+        body.append("</details>")
+        return TITLE, "".join(body)
     finally:
         con.close()
 
 
-def context_line(con, r=None):
-    """Audit 4.11. §15: one line, not a new score. Trenchevi režim (yesterday), BTC 7 d, Fear & Greed with attribution."""
+def _more(con, day, cols, now):
+    """What the old "Tržište" page showed besides launchpads: the regime, the hypothesis, terminals, DEX-ovi, by day
+    and our demo trades per regime."""
+    r = regime.current(con)
+    h = regime.hypothesis(con)
+    snap = con.execute("SELECT MAX(ts) FROM snap").fetchone()[0]     # only the time of the last check, never a volume
+    body = []
+    if r:
+        f = r["features"]
+        stats = [
+            (f'{badge(r["label"].upper(), LEVEL.get(r["label"], ""))} {r["score"]:.0f}/100', "režim tržišta " + tip(REGIME_TIP)),
+            (usd(f["launchpad_7d"])[0] + f' <small>{_pct(f["launchpad_growth7d"])[0]}</small>', "launchpadi zadnjih 7 dana (vs tjedan prije)"),
+            (usd(f["dex_7d"])[0] + f' <small>{_pct(f["dex_growth7d"])[0]}</small>', "cijeli Solana DEX zadnjih 7 dana"),
+            (usd(f["terminal_7d"])[0] + f' <small>{_pct(f["terminal_growth7d"])[0]}</small>' if f.get("terminal_7d") else "–",
+             "trading terminali i botovi 7 dana"),
+            (f'{100 * f["launchpad_share"]:.1f}%' if f.get("launchpad_share") else "–", "udio launchpada u Solana DEX volumenu"),
+            (f'${f["sol_price"]:.2f} <small>{_pct(f["sol_price_7d"])[0]}</small>' if f.get("sol_price") else "–", "cijena SOL (7 d promjena)"),
+        ]
+        body.append(f'<p class=mut>Režim za {ts(r["day"], "%d.%m.%Y")[0]} (zadnji puni dan)'
+                    + (f', zadnja provjera izvora {ago(snap)[0]}' if snap else "") + "</p>")
+        body.append('<div class=grid>' + "".join(f'<div class=stat><div class=v>{v}</div><div class=l>{lb}</div></div>'
+                                                 for v, lb in stats) + "</div>")
+        body.append(context_line(con, r, now))
+    else:
+        body.append('<div class=card>Režim još nije izračunat: treba barem ~100 dana povijesti (skida se pri prvom pokretanju).</div>')
+    body.append(f'<h2>Hipoteza: kad raste volumen na Solani, trejda se više shitcoina?</h2><div class=card>{esc(regime.verdict(h))}'
+                "<br><span class=mut>Korelacija dnevnih promjena: +1 = uvijek zajedno, 0 = nema pravocrtne veze, −1 = suprotno. "
+                "Solana DEX ovdje ne uključuje PumpSwap (to su graduirani pump.fun tokeni), da se trenchevi ne broje dvaput.</span></div>")
+    if h:
+        hrows = [["Isti dan: Solana DEX ↔ launchpadi", signed(h["same_day"])],
+                 ["Solana DEX danas → launchpadi sutra", signed(h["lead1"])],
+                 ["Cijena SOL ↔ launchpadi", signed(h["price"])],
+                 ["Tjedni smjer isti (rast/pad)", num(None if h["week_agree"] is None else 100 * h["week_agree"], "{:.0f}%")]]
+        body.append(tdesc(f"Provjera na zadnjih {h['days']} dana, računa se iznova svaki sat.")
+                    + table(["Usporedba", ("Vrijednost", "n")], hrows))
+    body.append("<h2>Trading terminali i botovi</h2>" + tdesc(
+        "Aplikacije kroz koje trench trejderi kupuju (Axiom, GMGN, Photon, BullX, Trojan…), samo Solana dio. "
+        "Taj volumen je već uključen u DEX-ove ispod njih, ovdje je zato što pokazuje koliko je trenchera aktivno.")
+                + table(cols, _platforms(con, "terminal", day)))
+    body.append("<h2>Najveći Solana DEX-ovi</h2>" + tdesc("Top 15 po volumenu u zadnjih 7 dana, za usporedbu s launchpadima.")
+                + table(cols, _platforms(con, "dex", day)[:15]))
+    body.append("<h2>Po danu (30 dana)</h2>" + tdesc("Puni UTC dani. Udio = koliki dio cijelog Solana DEX volumena ide kroz launchpade.")
+                + table(["Dan", ("Launchpadi", "n"), ("Promjena", "n"), ("Solana DEX", "n"), ("Promjena DEX", "n"),
+                         ("Terminali", "n"), ("Udio", "n"), ("SOL", "n"), ("Promjena SOL", "n"), "Režim"], _days(con, day)))
+    body.append("<h2>Naši demo tradeovi po režimu</h2>" + tdesc(
+        "Zatvoreni demo tradeovi podijeljeni po režimu koji je bio poznat u trenutku kupnje. Ako vruće tržište stvarno pomaže, "
+        "win rate i prosječni povrat bi trebali biti viši u redu vruće.")
+                + table(["Režim", ("Tradeova", "n"), ("Win", "n"), ("Prosj. povrat", "n"), ("PnL $", "n")], _trades(con),
+                        empty="Još nema zatvorenih demo tradeova."))
+    return "".join(body)
+
+
+def context_line(con, r=None, now=None):
+    """Audit 4.11. §15: one line, not a new score. Trenchevi režim (its day: "jučer" or the date), BTC 7 d, Fear & Greed
+    with attribution. 8.12.: the line no longer says what the macro regime does to the bot (it said demo entries stop
+    while BTC falls, which has not been true since 23.11.: demo never stops); the macro sentence itself says it."""
     from market import collect
     try:
         c = collect.context(con) or {}
     except Exception:  # noqa: BLE001 - old market.db without the btc/fng tables
         c = {}
     parts = []
-    try:   # 5.11.: BTC/ETH režim (market/makro.py): in the score (feature makro) and the demo gate
+    try:   # 5.11.: BTC/ETH režim (market/makro.py)
         from market import makro
         parts.append(esc(makro.line()))
     except Exception:  # noqa: BLE001
         pass
     if r:
-        parts.append(f"Trenchevi: {esc(r['label'])} (jučer)")
+        when = ""
+        if r.get("day"):
+            when = " (jučer)" if _yesterday(r["day"], now or time.time()) else f" ({_date(r['day'])})"
+        parts.append(f"<span>Trenchevi: {esc(r['label'])}{when}</span>")    # its own English entry (label × day word)
     if "btc7" in c:
         parts.append(f"BTC 7 d: {c['btc7']:+.1%}")
     if "fng" in c:
         parts.append(f"Fear &amp; Greed: {c['fng']} ({esc(c.get('fng_label') or '')})")
     if not parts:
         return ""
-    return ("<p class=mut style='margin:8px 0'>" + " · ".join(parts) + ". Makro ulazi u ocjenu (značajka makro) i zaustavlja nove demo ulaze dok BTC pada; "
-            "trenchevi i Fear &amp; Greed su samo informacija. Fear &amp; Greed: "
+    return ("<p class=mut style='margin:8px 0'>" + " · ".join(parts) + ". Izvor za Fear &amp; Greed: "
             "<a href='https://alternative.me/crypto/fear-and-greed-index/' rel=noopener>alternative.me</a>.</p>")

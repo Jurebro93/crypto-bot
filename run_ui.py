@@ -324,6 +324,9 @@ def route(path, qs):
         return tokens.page({})
     if path.startswith("/token/"):
         return pages.token(path[len("/token/"):], qs)
+    if path == "/provjera-ruga":   # 8.12. (USKLADI-RUG): the rug check with its measured accuracy, every role
+        from ui import provjeraruga
+        return provjeraruga.page(qs)
     if path == "/events":   # 19.11.: do_GET redirects it (ui/maknuto); kept for callers of route()
         return pages.events(qs)
     if path == "/watch":
