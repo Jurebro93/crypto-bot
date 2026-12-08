@@ -170,6 +170,20 @@ class KolPage(KolFixture):
         for s in ("u toj manjini", "Od 60 naviše", "naviše je dobar", "0,3", "Wilson", "težin", "prag"):
             self.assertNotIn(s, text(head), s)
 
+    def test_answer_from_a_patched_number(self):
+        for k, want in (({"share": 0.21, "n": 6183, "day": "2026-12-07"},
+                         "21 % poziva influencera bilo je u plusu dan nakon objave, nakon troška od 3 % (6 183 poziva, "
+                         "zadnjih 30 dana, do 7.12.)."),
+                        ({"share": 0.3, "n": 101, "day": "2026-12-07"},
+                         "30 % poziva influencera bilo je u plusu dan nakon objave, nakon troška od 3 % (101 poziv, "
+                         "zadnjih 30 dana, do 7.12.).")):
+            with mock.patch.object(N, "kol_number", lambda now=None, path=None, k=k: k):
+                _t, body = self.page()
+            head = body[:body.index("kl-tabs")]
+            ans = head[head.index('<p class="kl-ans"'):]
+            self.assertEqual(text(ans[:ans.index("</p>") + 4]), want)
+            self.assertEqual(len(re.findall(r"<li>", re.search(r"<ul class=kl-why>(.*?)</ul>", head).group(1))), 3)
+
     def test_no_answer_without_the_number(self):
         with mock.patch.object(N, "KOL_MIN_N", self.N_CALLS + 1):      # too few calls: the home page shows none either
             self.assertIsNone(N.kol_number(self.now, self.kdb))
