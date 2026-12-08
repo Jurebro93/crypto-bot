@@ -24,6 +24,9 @@ Queue (povijest_queue, rebuilt every pass from what the other jobs stored; reads
   fresh                    scored within refresh_d (7) days: not read again; older: score_one reads ONLY the new
                            signatures (since last_tx_ts, oldest first), as osvjezi does
 
+Switch (8.12., revizija 7.12.): wallets/config.json "povijest" ukljuceno; false (the default) = paused: a pass makes
+no Helius call and leaves the queue and its state alone (only the free, local class of big holders is rebuilt).
+
 Budget (wallets/config.json "povijest"): kredita_dan Helius credits a UTC day (method "povijest"), never past the
 wallet tool's monthly share (run_wallets MONTHLY x SHARE, every wallet method together); najvise_stranica pages a
 wallet (a first look: one page first, more only for a slow or profitable trader, rpc.wallet_swaps; a recheck at most
@@ -48,7 +51,13 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PREFIX = "novčanici povijest: "
 METHOD = "povijest"
-DEFAULT = {"workers": 6, "helius_rps": 8, "kredita_dan": 60000, "najvise_stranica": 5, "pass_max_s": {"day": 300, "night": 3600}, "refresh_d": 7,
+# 8.12. (revizija 7.12., vlasnik: "Odobravam sve prijedloge"; prijedlog 2): the queue used ~86,000-90,000 Helius credits a
+# night and scored nobody (run_wallets.score_one failed on every wallet without a registry row). It is PAUSED unless
+# "ukljuceno" is true (only a real JSON true turns the paid job on), and the day cap when it is on is 10,000 credits
+# (was 60,000 here, 90,000 in the config). The queue, its state and every stored score stay as they are. greska_h: a
+# wallet whose read failed is not tried again for that many hours (it used to come back first on every pass).
+DEFAULT = {"ukljuceno": False, "workers": 6, "helius_rps": 8, "kredita_dan": 10000, "najvise_stranica": 5,
+           "pass_max_s": {"day": 300, "night": 3600}, "refresh_d": 7, "greska_h": 24,
            "lookback_d": 90, "dan_udio": 0.4, "holder_min_usd": 50000, "holder_min_days": 30, "red_max": 20000}
 SOURCES = ("prije_pumpe", "prije_pumpe_kandidat", "birdeye", "bundle", "rani_pumpa15", "rani_pumpa2", "rani_bez_prodaje", "holder",
            "registar")
@@ -76,6 +85,15 @@ def config(path=None):
     except (OSError, ValueError):
         pass
     return c
+
+
+def enabled(c=None):
+    """The queue's own switch (wallets/config.json "povijest" ukljuceno): True only for a real true. Unreadable or
+    missing = paused (no paid call)."""
+    try:
+        return (config() if c is None else c).get("ukljuceno") is True
+    except Exception:  # noqa: BLE001 - fail safe: paused
+        return False
 
 
 def ensure(con):
@@ -309,12 +327,15 @@ def build_queue(con, p, c, now):
 
 
 def due(con, c, now, limit=None):
-    """[(wallet, source)] to read now, best first: not skipped, not scored within refresh_d."""
+    """[(wallet, source)] to read now, best first: not skipped, not scored within refresh_d, and (8.12.) not failed
+    within greska_h (a wallet whose read or scoring raised waits; it used to be offered first on every pass, paid again
+    and fail again)."""
     fresh = int(now) - int(float(c["refresh_d"]) * 86400)
+    failed = int(now) - int(float(c.get("greska_h", DEFAULT["greska_h"])) * 3600)
     sql = ("SELECT q.wallet, q.source FROM povijest_queue q LEFT JOIN wallets w ON w.wallet = q.wallet WHERE "
-           "q.status NOT LIKE 'preskočen%' AND (w.scored_at IS NULL OR w.scored_at < ?) ORDER BY q.prio, "
-           "(w.scored_at IS NOT NULL), q.added")
-    rows = con.execute(sql, (fresh,)).fetchall()
+           "q.status NOT LIKE 'preskočen%' AND (w.scored_at IS NULL OR w.scored_at < ?) AND NOT (q.status LIKE "
+           "'greška%' AND COALESCE(q.done_ts, 0) > ?) ORDER BY q.prio, (w.scored_at IS NOT NULL), q.added")
+    rows = con.execute(sql, (fresh, failed)).fetchall()
     return rows[:limit] if limit else rows
 
 
@@ -441,6 +462,13 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
     clk = Clock(float((c.get("pass_max_s") or {}).get(kind) or 300), clock)
     try:
         hinfo = holders(con, c, now, p.get("holderi_db"))
+        if not enabled(c):   # 8.12.: paused: no Helius call, the queue and its state untouched; the free part above stays
+            ln = (f"{PREFIX}pauzirano (prekidač reda povijesti isključen): bez Helius poziva, red i ocjene ostaju; "
+                  f"veliki holderi osvježeni ({hinfo.get('n', 0)})")
+            log(ln)
+            _holders_file(con, hinfo, now)
+            return {"n": 0, "scored": 0, "profitable": 0, "credits": 0, "left": None, "by": {}, "secs": 0.0,
+                    "cut": False, "holders": hinfo, "line": ln, "paused": True}
         build_queue(con, p, c, now)
         todo = due(con, c, now)
         left = budget(con, c, now, kind)
@@ -498,29 +526,34 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
                     (now, kind, n, n_scored, n_plus, spent, secs, int(cut), ln))
         con.commit()
         log(ln)
-        try:
-            os.makedirs(os.path.join(ROOT, "output"), exist_ok=True)
-            with open(os.path.join(ROOT, "output", "veliki_holderi.md"), "w", encoding="utf-8") as f:
-                f.write(holders_md(con, hinfo, now))
-        except OSError:
-            pass
+        _holders_file(con, hinfo, now)
         return {"n": n, "scored": n_scored, "profitable": n_plus, "credits": spent, "left": len(rest), "by": by,
-                "secs": secs, "cut": cut, "holders": hinfo, "line": ln}
+                "secs": secs, "cut": cut, "holders": hinfo, "line": ln, "paused": False}
     finally:
         if own:
             con.close()
+
+
+def _holders_file(con, hinfo, now):
+    try:
+        os.makedirs(os.path.join(ROOT, "output"), exist_ok=True)
+        with open(os.path.join(ROOT, "output", "veliki_holderi.md"), "w", encoding="utf-8") as f:
+            f.write(holders_md(con, hinfo, now))
+    except OSError:
+        pass
 
 
 def status(path=None, now=None):
     """For the UI (read-only): {"queue": {source: n waiting}, "skipped": n, "scored": n wallets with a score,
     "scored_povijest": n read by this job, "profitable": n of those with realized SOL > 0, "credits_today": int,
     "cap_day": int, "last": {"ts", "kind", "n", "scored", "profitable", "credits", "secs", "cut", "line"} or None,
-    "holders": n wallets in veliki_holderi}. Empty numbers before the first pass."""
+    "holders": n wallets in veliki_holderi, "ukljuceno": bool (8.12.: the queue's own switch; False = paused)}.
+    Empty numbers before the first pass."""
     from wallets import store as wstore
     now = int(now or time.time())
     c = config()
     out = {"queue": {s: 0 for s in SOURCES}, "skipped": 0, "scored": 0, "scored_povijest": 0, "profitable": 0,
-           "credits_today": 0, "cap_day": int(c["kredita_dan"]), "last": None, "holders": 0}
+           "credits_today": 0, "cap_day": int(c["kredita_dan"]), "last": None, "holders": 0, "ukljuceno": enabled(c)}
     con = _ro(path or wstore.DB)
     if con is None:
         return out

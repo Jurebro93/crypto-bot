@@ -207,10 +207,16 @@ if [ -n "${PORT:-}" ]; then keep uptime python3 -m ops.uptime; fi
 # 19.11. (vlasnik: "povijesni profit i gubitak za sve novčanike ... što više novčanika, posebno rani kupci tokena koji su
 # skočili"; wallets/povijest.py): the history queue (pump-group members, bundles, early buyers of the pumps, long
 # holders, the old registry), scored by the existing scorer into wallets.db. Helius at most wallets/config.json
-# "povijest" kredita_dan (60k) a UTC day, 5 pages a wallet, never past WALLET_CREDIT_SHARE of the month. Night: under
+# "povijest" kredita_dan a UTC day, 5 pages a wallet, never past WALLET_CREDIT_SHARE of the month. Night: under
 # the heavy lock (--night, 01-06 Zagreb), each pass at most 60 min, hourly while the day cap lasts. Day: every
 # POVIJEST_DAY_S (2 h) a short pass WITHOUT the heavy lock (network bound), at most 5 min and 40 % of the day cap.
-( sleep "${POVIJEST_FIRST_S:-1800}"; while true; do python3 -m ops.heavy --night run_wallets.py povijest --kind night || echo "novčanici povijest (noć) nisu uspjeli"; sleep 3600; done ) &
+# 8.12. (revizija 7.12., vlasnik odobrio prijedlog 2): the queue used ~86,000-90,000 Helius credits a night and scored
+# nobody. It is PAUSED behind its own switch (wallets/config.json "povijest" ukljuceno, off by default; the day cap when
+# on is 10,000 credits). The switch is read once here (the config ships with a deploy); off or unreadable = the night
+# loop is not started (no night heavy-lock slot). The day loop stays: a paused pass makes no Helius call, leaves the
+# queue alone and only rebuilds the class of big holders from holderi.db (local) with one line.
+POVIJEST_ON="$(python3 -c 'from wallets import povijest; print(int(povijest.enabled()))' 2>/dev/null || echo 0)"
+if [ "$POVIJEST_ON" = "1" ]; then ( sleep "${POVIJEST_FIRST_S:-1800}"; while true; do python3 -m ops.heavy --night run_wallets.py povijest --kind night || echo "novčanici povijest (noć) nisu uspjeli"; sleep 3600; done ) & fi
 ( sleep "${POVIJEST_DAY_FIRST_S:-2400}"; while true; do low python3 run_wallets.py povijest --kind day || echo "novčanici povijest (dan) nisu uspjeli"; sleep "${POVIJEST_DAY_S:-7200}"; done ) &
 # 10.11. (Grok MCP audit 9): sale amounts missing in hype.db chain_trades (sol NULL) read from the transaction itself
 # (wallets/solfill.py, one Helius getTransaction each): night window only (--night, 01-06 Zagreb), at most
