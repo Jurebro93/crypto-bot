@@ -38,7 +38,7 @@ T = {
         "ph": "Token address (mint)",
         "btn": "Check",
         "example": "Try the latest graduation",
-        "nothing_kept": "Nothing you paste is stored. Wallet addresses are not looked up.",
+        "nothing_kept": "Nothing you paste is stored. A wallet address gets no answer.",
         "checked": "Checked at {t}",
         "f_lp": "Launchpad", "f_at": "Graduated at", "f_fdv0": "FDV at graduation", "f_fdvn": "FDV now",
         "f_fdv7": "FDV at 7 days", "f_liq": "Liquidity (CoinGecko)",
@@ -64,7 +64,7 @@ T = {
         "ph": "Adresa tokena (mint)",
         "btn": "Provjeri",
         "example": "Probaj zadnje bondanje",
-        "nothing_kept": "Ništa što zalijepiš ne spremamo. Adrese novčanika se ne provjeravaju.",
+        "nothing_kept": "Ništa što zalijepiš ne spremamo. Za adresu novčanika nema odgovora.",
         "checked": "Provjereno {t}",   # the time already reads "8. 12. 2026. u 10:09 UTC"
         "f_lp": "Launchpad", "f_at": "Bondao", "f_fdv0": "FDV pri bondanju", "f_fdvn": "FDV sada",
         "f_fdv7": "FDV nakon 7 dana", "f_liq": "Likvidnost (CoinGecko)",

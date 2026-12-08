@@ -51,7 +51,8 @@ CG_BREAK_N, RPC_BREAK_N, BREAK_S = 2, 3, 600
 WINDOW_H = 168
 HORIZON_CANDLES = 170   # collect.finalize stores HORIZON_H + 2 hourly candles from the pool's creation
 PATH_MAX = 200
-BOT_RE = re.compile(r"bot|crawl|spider|preview|fetch", re.I)
+BOT_RE = re.compile(r"bot|crawl|spider|preview|fetch|facebookexternalhit|whatsapp", re.I)   # 8.12.: link previews of a
+# shared ?token= check link (Facebook, Instagram, WhatsApp) carry none of the five words
 ADDR_RE = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
 CREDIT = "Powered by CoinGecko API (https://www.coingecko.com/en/api/) · onchain reads: Solana mainnet public RPC"
 STATES = ("graduated", "on_curve", "not_launchpad", "not_token", "invalid", "not_indexed", "unavailable", "busy")
@@ -659,7 +660,7 @@ def _finish(res):
 T = {
     "en": {
         "invalid": "That is not a Solana token address.",
-        "not_token": "That is not a token address. Wallets are not looked up.",
+        "not_token": "That is not a token address. Only token addresses get an answer.",
         "not_launchpad": "The tracker measures pump.fun, letsbonk and bags graduations; this token is not one.",
         "not_indexed": "CoinGecko has no pool for this token yet. Try again in a minute.",
         "not_indexed_grad": "Graduated on Solana, but CoinGecko has no pool for it yet. Try again in a minute.",
@@ -706,7 +707,7 @@ T = {
     },
     "hr": {
         "invalid": "To nije adresa Solana tokena.",
-        "not_token": "To nije adresa tokena. Novčanici se ne provjeravaju.",
+        "not_token": "To nije adresa tokena. Odgovor dobivaju samo adrese tokena.",
         "not_launchpad": "Tracker mjeri bondanja s pump.funa, letsbonka i bagsa; ovaj token nije bondao ni s jednog "
                          "od njih.",
         "not_indexed": "CoinGecko još nema pool za ovaj token. Pokušaj ponovno za minutu.",

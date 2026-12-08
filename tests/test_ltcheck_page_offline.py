@@ -135,7 +135,13 @@ class Page(TT.Base):
         for html in out.values():
             self.assertNotIn(WALLET, html)
             self.assertNotIn("solscan.io", html)
-        self.assertIn("Wallets are not looked up", out["en"])
+        # every pasted address is read once at CoinGecko and on Solana before it is known to be a wallet, so the page
+        # never claims that wallets are "not looked up"; it says a wallet gets no answer
+        self.assertIn(esc(K.T["en"]["not_token"]), out["en"])
+        self.assertIn(esc(K.T["hr"]["not_token"]), out["hr"])
+        for html in out.values():
+            self.assertNotIn("not looked up", html)
+            self.assertNotIn("se ne provjeravaju", html)
         # by GET (a hand-made ?token=<wallet>): the same answer, nothing echoed
         K.reset()
         code, body = P.handle("GET", EN, {"token": WALLET}, None, "10.1.1.2", UA, "en", now=CREATED,
@@ -189,7 +195,9 @@ class Page(TT.Base):
 
     def test_bot_never_calls_out(self):
         net = Net(cg_err=AssertionError("no call for a bot"), rpc_err=AssertionError("no call for a bot"))
-        for ua in ("Googlebot/2.1", "facebookexternalhit preview", "AhrefsBot", "python fetch"):
+        for ua in ("Googlebot/2.1", "facebookexternalhit preview", "AhrefsBot", "python fetch",
+                   # the real link-preview agents that fetch a shared ?token= link
+                   "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", "WhatsApp/2.23.20.0 A"):
             for method, qs, form in (("GET", {"token": MINT}, None), ("POST", {}, {"token": MINT}),
                                      ("GET", {"pool": GRAD_POOL}, None), ("GET", {}, None)):
                 K.reset()
