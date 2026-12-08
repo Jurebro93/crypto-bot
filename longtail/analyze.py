@@ -9,10 +9,15 @@ Survival per checkpoint is a Kaplan-Meier estimate: a pool observed only up to a
 """
 import json
 import statistics
+import time
 
 CHECKPOINTS = (1, 6, 24, 72, 168)
 DEAD_PRICE = 0.10
 DEAD_VOL_USD = 500.0
+# 8.12. (HK-UZORAK): the one group size for every reader (the page ui/longtailpub.py, the static report
+# longtail/report.py, longtail/provjera.py): a group or split with fewer graduations says "too few" instead of a number,
+# and a checkpoint is shown once this many of a group are old enough to have reached it (old_enough).
+MIN_GROUP = 20
 MIN_GRAD_FDV = 20_000.0   # same as collect.MIN_GRAD_FDV: dust pools are not graduations
 # 7.12. (audit): a launchpad graduates at ~70-100k $; a pool with > 500k $ FDV at its start is a later pool of an
 # older token (a migration / a second pool), not a graduation. Rows stay; the analysis and the page leave them out.
@@ -139,7 +144,11 @@ def bucket_fdv(v):
     return "<$50k" if v < 50_000 else ("$50-100k" if v < 100_000 else ">=$100k")
 
 
-def summary(con):
+def summary(con, now=None):
+    """Per group: n, the Kaplan-Meier checkpoints and curve, and "old" (old_enough: how many of the group are old enough
+    for each checkpoint at `now`, the current time unless given), so a reader can leave a checkpoint empty that km()
+    would only carry forward."""
+    now = time.time() if now is None else now
     data = paths(con)
     rows = []
     for pool, (row, p0, pts) in data.items():
@@ -161,6 +170,7 @@ def summary(con):
         peaks = [r["peak_x"] for r in items]
         out["groups"][name] = {
             "n": len(items), "checkpoints": res, "curve": [(round(t, 2), round(s, 4)) for t, s in curve],
+            "old": old_enough([r["created_ts"] for r in items], now),
             "median_peak_x": round(statistics.median(peaks), 2) if peaks else None,
             "share_2x": round(sum(p >= 2 for p in peaks) / len(peaks), 3) if peaks else None,
             "median_death_h": round(statistics.median([r["event"] for r in items if r["event"] is not None]), 1)

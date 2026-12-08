@@ -440,3 +440,90 @@ class DuplicateNames(unittest.TestCase):
              "first30": {}, "months": {}, "totals": {}}
         for lang in ("en", "hr"):
             self.assertNotIn("lt-pid", _page(d, lang))
+
+
+class StaticReport(unittest.TestCase):
+    """Item 5: the static report (longtail/report.py) leaves a checkpoint empty until MIN_GROUP of the group are old
+    enough to have reached it, the same rule as the page; MIN_GROUP is defined once, in longtail/analyze.py."""
+
+    def _summary(self, path, now=NOW):
+        from longtail import analyze as A
+        con = L._ro(path)
+        try:
+            return A.summary(con, now=now)
+        finally:
+            con.close()
+
+    def _all_row(self, html):
+        return next(r for r in html.split("<tr>") if r.startswith("<th>all</th>"))
+
+    def test_a_young_group_shows_a_dash_at_seven_days(self):
+        from longtail import report
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "y.db")
+            build_db(p, counts={"pump.fun": 60}, recent=60, calls_days=1, hostile=False)   # all under 7 days old
+            for i in range(5):   # and five that are 60 days old and alive: too few to stand for "7 days"
+                _add_old_pool(p, pool=f"OLdPooL{i}" + "3" * 37, token=f"OLdMint{i}" + "3" * 33 + "pump")
+            s = self._summary(p)
+        a = s["groups"]["all"]
+        self.assertEqual(a["old"][168], 5)
+        self.assertGreaterEqual(a["old"][1], L.MIN_GROUP)
+        self.assertGreater(a["checkpoints"][168]["at_risk"], 0)   # km() alone prints a number there
+        cells = re.findall(r"<td>([^<]*)(?:<small>[^<]*</small>)?</td>", self._all_row(report.render(s)))
+        cps = dict(zip(report.CHECKPOINTS, cells[1:6]))
+        self.assertEqual(cps[168], report.NA)
+        self.assertEqual(cps[1], f'{a["checkpoints"][1]["survival"] * 100:.0f}%')
+
+    def test_an_old_group_keeps_every_number_and_a_small_split_shows_dashes(self):
+        from longtail import report
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "o.db")
+            build_db(p, counts={"pump.fun": 80}, recent=0, calls_days=1, hostile=False)   # all 8-16 days old
+            s = self._summary(p)
+        html = report.render(s)
+        a = s["groups"]["all"]
+        for cp in report.CHECKPOINTS:
+            c = a["checkpoints"][cp]
+            if c["at_risk"]:
+                cell = f'<td>{c["survival"] * 100:.0f}%<small> /{c["at_risk"]}</small></td>'
+                self.assertIn(cell, self._all_row(html))
+        small = [k for k, v in s["groups"].items() if v["n"] < L.MIN_GROUP]
+        for k in small:
+            row = next(r for r in html.split("<tr>") if r.startswith(f"<th>{k}</th>"))
+            self.assertNotIn("%", row, k)
+
+    def test_a_summary_read_back_from_json_is_read_the_same_way(self):
+        import json
+        from longtail import report
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "y.db")
+            build_db(p, counts={"pump.fun": 60}, recent=60, calls_days=1, hostile=False)
+            s = self._summary(p)
+        old = json.loads(json.dumps(s["groups"]["all"]["old"]))
+        self.assertEqual(report._cell(s["groups"]["all"]["checkpoints"][168], old.get("168")), f"<td>{report.NA}</td>")
+        self.assertEqual(report._cell({"survival": 0.5, "at_risk": 30}, None), f"<td>{report.NA}</td>")
+        self.assertEqual(report._cell({"survival": 0.5, "at_risk": 30}, L.MIN_GROUP), "<td>50%<small> /30</small></td>")
+
+    def test_empty_report_keeps_its_empty_state(self):
+        from longtail import report
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "e.db")
+            store.connect(p).close()
+            html = report.render(self._summary(p))
+        self.assertIn("No graduation has a measured path yet.", html)
+        self.assertNotIn("<svg", html.split("</style>", 1)[1])
+
+    def test_one_definition_of_the_group_size(self):
+        from longtail import analyze as A, provjera
+        self.assertIs(L.MIN_GROUP, A.MIN_GROUP)
+        self.assertIs(provjera.MIN_GROUP, A.MIN_GROUP)
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        defs = []
+        for d in ("longtail", "ui"):
+            for f in sorted(os.listdir(os.path.join(root, d))):
+                if f.endswith(".py"):
+                    with open(os.path.join(root, d, f)) as fh:
+                        if re.search(r"^MIN_GROUP\s*=", fh.read(), re.M):
+                            defs.append(f"{d}/{f}")
+        # ui/learnprogress.py has a MIN_GROUP of its own (another page, another meaning)
+        self.assertEqual([x for x in defs if x != "ui/learnprogress.py"], ["longtail/analyze.py"])

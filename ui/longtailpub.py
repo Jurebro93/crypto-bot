@@ -25,6 +25,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
+from longtail.analyze import MIN_GROUP
 from ui.html import esc
 
 PUB = {"en": "/graduation-survival", "hr": "/hr/prezivljavanje-nakon-bondanja"}
@@ -43,7 +44,8 @@ GROUPS = {"research": ("Other MemeSonar research (not part of this entry)",
 # The track's attribution rule (CoinGecko attribution guide): the credit with this link, next to the data it credits.
 CG_API_URL = "https://www.coingecko.com/en/api/"
 CPS = (1, 6, 24, 72, 168)
-MIN_GROUP = 20            # a split (FDV bucket, snipers) with fewer pools says "too few" instead of a number
+# MIN_GROUP (imported above from longtail/analyze.py, 8.12. HK-UZORAK: one value for the page, the static report and
+# longtail/provjera.py): a split (FDV bucket, snipers) with fewer pools says "too few" instead of a number
 SMALL_N = 100             # a launchpad with fewer graduations carries a "small sample" note
 # 8.12. (HK-UZORAK, H16b): the night history fills older months backwards, so an older month may hold fewer of its
 # graduations than the days the live collector saw. HK-PROVJERA's production count (graduations per day of each month
