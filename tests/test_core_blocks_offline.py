@@ -58,12 +58,14 @@ class CoreBlocksTest(unittest.TestCase):
 class MenuTest(unittest.TestCase):
     def test_core_first_bonus_last(self):
         names = [s for s, _ in html.SECTIONS]
-        self.assertEqual(names[0], html.CORE[0])
-        # 8.12. (USKLADI-IZBORNIK, revizija 8.12.): Pregled, the home page's four data sets in its order, then Tokeni
-        # (19.11. it was Pregled, Novčanici, Tokeni, Influenceri; Provjera ruga and Launchpadi were not core items)
-        self.assertEqual([p["href"] for p in html.SECTIONS[0][1]],
-                         ["/pregled", "/kol", "/wallets", "/provjera-ruga", "/market", "/tokens"])
-        self.assertIsNone(html.BONUS)                                  # 19.11.: Natjecanje is gone
+        # 8.12. (IZBORNIK, revizija 8.12., prijedlog 7): Pregled (the logo), then one group per menu item; Provjera ruga
+        # lives under Tokeni and Launchpadi under Tržište (it was one "Glavno" group of six pages)
+        self.assertEqual(names[:6], ["Pregled", "Tokeni", "Influenceri", "Novčanici", "Tržište", "Račun"])
+        self.assertEqual([p["href"] for p in html.SECTIONS[0][1]], ["/pregled"])
+        top = {s: [p["href"] for p in items] for s, items in html.SECTIONS}
+        self.assertEqual(top["Tokeni"][:2], ["/tokens", "/provjera-ruga"])
+        self.assertEqual(top["Tržište"], ["/trziste", "/market"])
+        self.assertFalse(hasattr(html, "BONUS"))                       # 19.11.: Natjecanje is gone
         self.assertNotIn("/natjecanje", [p["href"] for _s, items in html.SECTIONS for p in items])
 
     def test_natjecanje_not_in_header_or_bottom_bar(self):
@@ -72,7 +74,7 @@ class MenuTest(unittest.TestCase):
         self.assertNotIn("natjecanje", header)
         bbar = out[out.index("class=bbar"):]
         self.assertNotIn('href="/natjecanje"', bbar[:bbar.index("</nav>")])
-        self.assertEqual([h for h, _, _ in html.BOTTOM], ["/pregled", "/wallets", "/tokens", "/kol"])
+        self.assertEqual([h for h, _, _ in html.BOTTOM], list(html.PET))   # 8.12. (IZBORNIK): the five items
 
 
 if __name__ == "__main__":

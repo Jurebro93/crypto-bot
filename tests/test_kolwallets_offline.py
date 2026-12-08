@@ -675,11 +675,22 @@ class Views(ViewsBase):
         self.assertEqual(roles.deny_get("/kol-insajderi", "prijatelj"), "admin")
         from ui import public
         self.assertIsNone(public.route("/kol-insajderi"))                    # not a public page
-        for name in ("ui/public.py", "ui/coinseo.py", "ui/landing.py", "share/novosti.json", "ui/html.py"):
+        for name in ("ui/public.py", "ui/coinseo.py", "ui/landing.py", "share/novosti.json", "ui/sitenav.py"):
             path = os.path.join(ROOT, name)
             if os.path.exists(path):
                 with open(path, encoding="utf-8") as f:
                     self.assertNotIn("kol-insajderi", f.read(), name)        # no sitemap, menu, landing or share entry
+        # 8.12. (IZBORNIK, revizija, prijedlog 7): the owner's row is on Račun too (ui/html.VLASNIK), inside the
+        # owner-only part: nobody else's copy of the page, the menu or the page list has it
+        from ui import html as H, racun
+        acc = racun.page({})[1]
+        self.assertIn('href="/kol-insajderi"', acc)
+        self.assertNotIn("kol-insajderi", admstrip.strip(acc))                           # basic user, friend
+        self.assertNotIn("kol-insajderi", admstrip.strip(acc, "own-only"))               # an admin who is not the owner
+        for s in (H.side_menu("/pregled", "/pregled"), H.bottom_bar("/pregled"), H._pages_json(),
+                  str(H.pages_extra("admin")), str(H.pages_extra("prijatelj", owner=True))):
+            self.assertNotIn("kol-insajderi", s)
+        self.assertIn("/kol-insajderi", [p["href"] for p in H.pages_extra("admin", owner=True)])
 
     def test_http_route_is_the_owners_only(self):
         import importlib

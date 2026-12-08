@@ -26,8 +26,9 @@ class Novo(unittest.TestCase):
         self.assertNotIn("a.className='novo-bar'", page)
         self.assertIn("classList.add('novo')", page)
         self.assertIn('class="bi nd"', page)                  # the dot's place on the Više tab
-        vise = html.vise_page({})[1]
-        self.assertIn('href="/novo"', vise)                    # menu item, now on /vise
+        from ui import racun
+        vise = racun.page({})[1]                               # 8.12. (IZBORNIK): "Više" became "Račun"
+        self.assertIn('href="/novo"', vise)                    # menu item, now on /racun
         self.assertIn("data-novo", vise)
         self.assertIsNone(roles.deny_get("/novo", "osnovni"))  # every role may open it
 
@@ -86,7 +87,8 @@ class NovoEnglish(unittest.TestCase):
     def test_notice_says_new_in_english(self):
         page = html.page("Tokeni", "<h1>x</h1>", "/tokens")
         self.assertIn("(h.lang==='en'?'new':'novo')", page)               # the "N new" next to "What's new"
-        vise = html.vise_page({})[1]
+        from ui import racun
+        vise = racun.page({})[1]                               # 8.12. (IZBORNIK): "Više" became "Račun"
         out = self._en(vise)
         self.assertIn(">new</span>", out)                                  # before the script fills in N
         self.assertIn(">novo</span>", vise)

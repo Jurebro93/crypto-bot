@@ -415,10 +415,12 @@ class RetiredArchive(unittest.TestCase):
         ivan, jure = self.login("Ivan", "ivanpw"), self.login("Jure", "jurepw")
         self.assertEqual(self.roles.role("Ivan"), "osnovni")
         code, loc, _ = self.get("/paper?arhiva=1", ivan)
-        self.assertEqual((code, loc), (302, "/paper"))                 # sent back to the one-line page
-        code, _, body = self.get("/paper", ivan)
-        self.assertEqual(code, 200)
-        self.assertNotIn("arhiva=1", body)                             # and his copy has no link to the old view
+        # 8.12. (IZBORNIK, revizija, prijedlog 7): the retired pages send every signed-in visitor on (303) instead of
+        # showing the one-line page; ?arhiva=1 changes nothing for a non-admin
+        self.assertEqual((code, loc), (303, "/pregled"))
+        code, loc, body = self.get("/paper", ivan)
+        self.assertEqual((code, loc), (303, "/pregled"))
+        self.assertNotIn("arhiva=1", body)                             # and he gets no link to the old view
         with mock.patch.object(run_ui, "route", return_value=("Demo trading", "<p>STARI PRIKAZ</p>")):
             code, loc, body = self.get("/paper?arhiva=1", jure)
         self.assertEqual(code, 200)
