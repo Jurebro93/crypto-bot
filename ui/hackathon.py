@@ -8,7 +8,8 @@ Data: only what the tracker already stores, read through ui/longtailpub (summary
 creates the database). No API call is made to build this page.
 Graduation Survival 2 (9.12.2026): when summary() carries the "lt2" part, the page opens with five headline tiles and
 four compact charts (ui/longtailpub.figure) and a form for the token check; every value is shown only when it is ripe
-("being filled" otherwise) and none is taken from the "as found" numbers. Without that part, or without figure(), the
+("being filled" otherwise) and no tile or table takes one from the "as found" numbers (a chart of the tracker
+may draw them as its grey line, marked as too high). Without that part, or without figure(), the
 page is the one from before with the same ripeness rule. No wallet address is ever on this page: a chart whose HTML
 holds an address-like string is left out. With that part "For the judges" also says how much of the sample is pump.fun
 and gives the method in plain words and, when longtail.lt2 offers them, the two data files (data.json, survival.csv)
@@ -22,6 +23,7 @@ stored or echoed. At most ATTEMPTS tries per address per WINDOW_S, kept in memor
 Never shown: weights, thresholds, formulas, costs, keys, setting names, wallet addresses.
 """
 import hmac
+import importlib
 import math
 import os
 import re
@@ -46,6 +48,7 @@ ATTEMPTS, WINDOW_S = 10, 600     # README password: tries per address per window
 WRONG_DELAY_S = 1.0              # fixed pause before a "wrong password" answer
 MAX_ADDRS = 5000                 # the attempt table never grows past this many addresses
 SOLANA_TTL_S = 600
+ETA_MAX_S = 120 * 86400          # "first value about <date>" only for a date within four months
 _tries = {}
 _tries_lock = threading.Lock()
 _sol = {"t": 0.0, "db": None, "data": None}
@@ -182,7 +185,8 @@ T = {
                  "was already dead when we found it is left out.",
         jm_found="Why the numbers the tracker marks “as found” are too high: they count every graduation from its "
                  "start, also the ones we found weeks later, and by then many dead graduations were gone from the "
-                 "list we read, so mostly survivors were left to find. This page shows none of them.",
+                 "list we read, so mostly survivors were left to find. No tile or table on this page uses them; "
+                 "where a chart draws them, it is a grey line marked as too high.",
         jm_more="Method and data on the tracker",
         video="Demo video", track="Track",
         rd_h="README",
@@ -303,8 +307,8 @@ T = {
                  "Ono koje je već bilo mrtvo kad smo ga našli izostavlja se.",
         jm_found="Zašto su brojke koje tracker označava „kako je nađeno” previsoke: broje svako bondanje od njegova "
                  "početka, i ona koja smo našli tjednima kasnije, a dotad su mnoga mrtva bondanja nestala s popisa "
-                 "koji čitamo, pa su za pronaći ostala uglavnom preživjela. Ova stranica ne prikazuje nijednu od "
-                 "njih.",
+                 "koji čitamo, pa su za pronaći ostala uglavnom preživjela. Nijedna pločica ni tablica na ovoj "
+                 "stranici ne koristi te brojke; gdje ih graf crta, to je siva linija označena kao previsoka.",
         jm_more="Metoda i podaci na trackeru",
         video="Demo video", track="Kategorija",
         rd_h="README",
@@ -665,8 +669,9 @@ def _lead(lang, d, now):
                       f"({_band(lo, hi, lang)}) · n = {_num(n, lang)} · {t['ld_later']}", True))
     else:
         eta = _dict(_dict(b.get("curve")).get("eta_ts")).get("720")
-        tiles.append((t["ld_fill"], t["ld_30"],
-                      t["ld_eta"].format(d=_date(eta, lang)) if _isnum(eta) and eta > now else t["ld_young"], False))
+        soon = _isnum(eta) and now < eta <= now + ETA_MAX_S   # a past date or one years away is no promise to show
+        tiles.append((t["ld_fill"], t["ld_30"], t["ld_eta"].format(d=_date(eta, lang)) if soon else t["ld_young"],
+                      False))
     s6 = _dict(_dict(b.get("rugs")).get("share6h"))
     n6, r6 = s6.get("n"), s6.get("rug")
     if _isnum(n6) and _isnum(r6) and n6 >= _min_n() and 0 <= r6 <= n6:
@@ -948,8 +953,7 @@ COUNTS_CMD = "python3 -m longtail.lt2 --counts"
 def _lt2_mod():
     """longtail.lt2 (the analysis of Graduation Survival 2), or None while it is not in the tree."""
     try:
-        from longtail import lt2
-        return lt2
+        return importlib.import_module("longtail.lt2")   # the same way longtail/check.py reaches it
     except Exception:  # noqa: BLE001 - the page never breaks because a module is missing or broken
         return None
 

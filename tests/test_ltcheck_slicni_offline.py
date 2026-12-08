@@ -248,7 +248,10 @@ class Examples(Db):
         self.assertTrue(all(r["event"] is None and r["last"] < 168 for r in LT.pool_fates(con)
                             if r["created_ts"] < NOW - 7 * DAY))
         for k in (1, 3, 5):
-            ex, st = self.statements(con, lambda: S.similar_examples(con, "pump.fun", 60_000.0, None, NOW, k=k))
+            # left out by whatever rule is in the tree (with longtail/lt2.py, its fate_one)
+            self.assertEqual(S.similar_examples(con, "pump.fun", 60_000.0, None, NOW, k=k), [])
+            with mock.patch.dict(sys.modules, {"longtail.lt2": None}):   # the module's own read and its budget
+                ex, st = self.statements(con, lambda: S.similar_examples(con, "pump.fun", 60_000.0, None, NOW, k=k))
             self.assertEqual(ex, [])
             self.assertEqual(len(st), k + 3)   # the pools statement and k + 2 outcome reads, then it stops
         res = {"state": "graduated", "launchpad": "pump.fun", "fdv0": 60_000.0, "mint": None, "checked_ts": NOW}

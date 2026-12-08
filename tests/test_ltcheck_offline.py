@@ -553,6 +553,10 @@ class WithDb(Base):
         import hashlib
         import sqlite3
         con = sqlite3.connect(path)
+        # LT2 (9.12.): the tracker counts a graduation only from when it first saw it. The check's cohort tests need
+        # a sample it saw from the start (in the shared builder most pools are found 8 days late, which leaves no
+        # group big enough once the numbers are counted that way)
+        con.execute("UPDATE pools SET first_seen_ts = created_ts + 60")
         for pool, tok in con.execute("SELECT pool, token FROM pools").fetchall():
             np_ = PC.b58encode(hashlib.sha256(b"pool" + pool.encode()).digest())
             nt = PC.b58encode(hashlib.sha256(b"token" + tok.encode()).digest())
@@ -611,6 +615,9 @@ class WithDb(Base):
         data, state = LT.summary()
         self.assertEqual(state, "ok")
         g = data["launchpads"]["pump.fun"]
+        ripe = [to for to in (24, K.WINDOW_H) if to > r["age_h"] and LT._ripe(g["cp"][str(to)].get("old"))
+                and (g["cp"][str(to)].get("at_risk") or 0) >= LT.MIN_GROUP]
+        self.assertEqual([c["to_h"] for c in r["cond"]], ripe)       # a line exactly for the ripe checkpoints
         self.assertTrue(r["cond"])
         for c in r["cond"]:
             want = K._s_at(g["curve"], c["to_h"]) / K._s_at(g["curve"], r["age_h"])

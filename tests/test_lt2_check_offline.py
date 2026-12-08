@@ -179,6 +179,16 @@ def summary_with(lt2_block, base=None):
 
 class Db(TT.Base):
     """The core tests' synthetic database (valid 32-byte addresses), opened read only."""
+
+    def same_as_tracker(self, mine, ref):
+        """The check's own row (the rule used without longtail.lt2) against the tracker's row of the same pool: the
+        same pools kept and the same value under every key the check has. The tracker's row may carry more keys (LT2
+        adds some); the check's own row never invents one."""
+        if ref is None or mine is None:
+            self.assertEqual(mine, ref)
+            return
+        self.assertLessEqual(set(mine), set(ref))
+        self.assertEqual(mine, {k: ref[k] for k in mine})
     setUpClass = classmethod(TT.WithDb.setUpClass.__func__)
     tearDownClass = classmethod(TT.WithDb.tearDownClass.__func__)
     _real_addresses = staticmethod(TT.WithDb._real_addresses)
@@ -287,7 +297,7 @@ class OneRule(Db):
         with lt2_module(None):
             for (p,) in self.con.execute("SELECT pool FROM pools").fetchall():
                 self.assertEqual(K._pool_fate_full(self.con, p), K._pool_fate_today(self.con, p))
-                self.assertEqual(K.pool_fate(self.con, p), ref.get(p))
+                self.same_as_tracker(K.pool_fate(self.con, p), ref.get(p))
             r0 = self.old_alive()
             r = self.check(r0)
         self.assertNotIn("alive_d", r["fate"])
@@ -315,7 +325,7 @@ class OneRule(Db):
             mine = K.pool_fate(ro, r0["pool"])
             one = S._outcome(ro, ro.execute("SELECT * FROM pools WHERE pool=?", (r0["pool"],)).fetchone())
         self.assertIsNotNone(ref["event"])                  # the tracker counts it dead
-        self.assertEqual(mine, ref)
+        self.same_as_tracker(mine, ref)
         self.assertEqual(one["dead_after_h"], round(ref["event"], 2))
 
 
@@ -964,6 +974,11 @@ def hk_text(html):
     return html_lib.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", hk_main(html))))
 
 
+def own_text(body):
+    """The page's HTML without the tracker's charts (the blocks ui.longtailpub.figure fills)."""
+    return re.sub(r"(?s)<div class=hk-fig>.*?</figure>\s*</div>", "", body)
+
+
 def hk_part(html, a, b):
     """The page between the headings with ids `a` and `b`."""
     body = hk_main(html)
@@ -1152,6 +1167,10 @@ class Hackathon(HkBase):
         self.assertEqual(self.tiles(self.page("en"))[2][2], "not enough tokens old enough yet")
         self.block["curve"]["eta_ts"]["720"] = NOW - 86400           # a date in the past is not a promise
         self.assertEqual(self.tiles(self.page("en"))[2][2], "not enough tokens old enough yet")
+        self.block["curve"]["eta_ts"]["720"] = NOW + 400 * 86400     # nor is one more than four months away
+        self.assertEqual(self.tiles(self.page("en"))[2][2], "not enough tokens old enough yet")
+        self.block["curve"]["eta_ts"]["720"] = NOW + H.ETA_MAX_S
+        self.assertIn("first value about ", self.tiles(self.page("en"))[2][2])
 
     def test_about_flag_and_small_groups(self):
         self.block["rugs"]["share6h"] = {"n": 2085, "rug": 820, "about": True}
@@ -1237,7 +1256,9 @@ class Hackathon(HkBase):
                 for bad in HK_BAD + ("$",):
                     self.assertNotIn(bad, body, (lang, bad))
                 self.assertRegex(html, r'<meta name="?robots"? content="noindex')
-                above = body[:body.index("<h2 id=judges class=s>")].lower()   # the judges' part explains the words
+                # the judges' part explains the words, and a chart of the tracker may draw its grey line; no tile,
+                # table or sentence of this page's own carries such a number
+                above = own_text(body[:body.index("<h2 id=judges class=s>")]).lower()
                 self.assertNotIn("as found", above)
                 self.assertNotIn("kako je nađeno", above)
 
@@ -1381,7 +1402,7 @@ class HackathonJudges(HkBase):
                      "80% or more within 5 minutes", "half of the level before the fall",
                      "the creator wallet written in the token's pump.fun curve account",
                      "Each graduation counts from when we first saw it", "“as found” are too high",
-                     "This page shows none of them."):
+                     "No tile or table on this page uses them"):
             self.assertIn(must, text)
         self.assertIn('<a href="/graduation-survival#method">Method and data on the tracker →</a>', part)
         part, _html = self.judges("hr")
@@ -1502,6 +1523,11 @@ class RealPieces(HkBase):
             self.assertGreater(shown, 0, "no chart at all for the contract's data")
             self.assertEqual(len(self.tiles(html)), 5)
             self.assertIsNone(addr.search(hk_main(html)), lang)
+            body = hk_main(html)
+            own = own_text(body[:body.index("<h2 id=judges class=s>")]).lower()
+            self.assertNotIn("as found", own)                          # outside the charts: no such number or word
+            self.assertNotIn("kako je nađeno", own)
+            self.assertNotIn("$", own_text(body))
 
     def test_the_real_lt2_takes_the_calls_the_check_and_the_page_make(self):
         try:
