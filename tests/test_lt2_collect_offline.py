@@ -561,5 +561,222 @@ class CreatorRpc(Base):
         self.assertNotIn("environ['SOLANA_RPC_URL']", src)
 
 
+# ---------- item 5: day candles ---------------------------------------------------------------------------------------
+
+from longtail import life  # noqa: E402
+
+NOW = int(datetime(2026, 12, 9, 12, tzinfo=timezone.utc).timestamp())
+DAY0 = NOW // DAY * DAY                      # the start of the current UTC day
+
+
+def hourly_path(con, pool, created, alive=True, hours=168, p0=5e-5):
+    """A finalized hourly path: alive to the end, or dead (price under 10 % of the start) from hour 30 on."""
+    for h in range(hours):
+        price = p0 if (alive or h < 30) else p0 * 0.05
+        con.execute("INSERT INTO candles VALUES (?,?,?,?,?,?,?)",
+                    (pool, int(created) // 3600 * 3600 + 3600 * h, price, price, price, price, 400.0))
+    con.execute("INSERT INTO candles VALUES (?, -1, 0, 0, 0, 0, 0)", (pool,))
+
+
+def day_candles(first_day, last_day, close=5e-5, vol=2000.0, skip=()):
+    return [[d, close, close, close, close, vol] for d in range(first_day, last_day + 1, DAY) if d not in skip]
+
+
+class LifeBase(Base):
+    def setUp(self):
+        super().setUp()
+        life._C.update(t=0.0, list=None)
+        self.addCleanup(life._C.update, t=0.0, list=None)
+
+
+class LifeCandidates(LifeBase):
+    def test_only_graduations_alive_at_the_end_of_the_hourly_path(self):
+        con = self.new_db()
+        add_pool(con, "ALIVE", NOW - 20 * DAY)
+        hourly_path(con, "ALIVE", NOW - 20 * DAY)
+        add_pool(con, "DEAD", NOW - 20 * DAY)
+        hourly_path(con, "DEAD", NOW - 20 * DAY, alive=False)
+        add_pool(con, "QUIET", NOW - 20 * DAY)                         # stops trading on day 2: no candle after
+        hourly_path(con, "QUIET", NOW - 20 * DAY, hours=40)            # today's rule reads it as alive: included
+        add_pool(con, "YOUNG", NOW - 7.5 * DAY)                        # under 8 days: not yet
+        hourly_path(con, "YOUNG", NOW - 7.5 * DAY)
+        add_pool(con, "NOPATH", NOW - 20 * DAY)                        # not finalized
+        add_pool(con, "MARKER", NOW - 20 * DAY)                        # finalized, but no candle at all
+        con.execute("INSERT INTO candles VALUES ('MARKER', -1, 0, 0, 0, 0, 0)")
+        add_pool(con, "BIG", NOW - 20 * DAY, p0=1e-3)                  # 1M $ at the start: not a graduation
+        hourly_path(con, "BIG", NOW - 20 * DAY, p0=1e-3)
+        add_pool(con, "NOLP", NOW - 20 * DAY, lp=None, dex="orca")     # no launchpad
+        hourly_path(con, "NOLP", NOW - 20 * DAY)
+        add_pool(con, "HIST", NOW - 20 * DAY, p0=None)                 # history: the price comes from the first candle
+        hourly_path(con, "HIST", NOW - 20 * DAY)
+        con.commit()
+        self.assertEqual(sorted(c[0] for c in life.candidates(con, NOW)), ["ALIVE", "HIST", "QUIET"])
+        self.assertEqual(dict((c[0], c[2]) for c in life.candidates(con, NOW))["HIST"], 5e-5)
+        self.assertIsNone(life.pending(con))                           # no list yet: the backfill is not done
+        self.assertEqual(life.refresh(con, NOW), 3)
+        self.assertEqual(life.pending(con), 3)
+        self.assertTrue(life.alive7(con, con.execute("SELECT * FROM pools WHERE pool='ALIVE'").fetchone()))
+        self.assertFalse(life.alive7(con, con.execute("SELECT * FROM pools WHERE pool='DEAD'").fetchone()))
+        self.assertFalse(life.alive7(con, con.execute("SELECT * FROM pools WHERE pool='NOPATH'").fetchone()))
+
+    def test_order_early_found_and_chain_pools_first(self):
+        con = self.new_db()
+        spec = (("LIVE", 30, 30 * DAY - 60),        # found a minute after creation
+                ("WEEK", 60, 53 * DAY),             # found 7 days after creation
+                ("LATE1", 200, 60 * DAY),           # found 140 days after creation
+                ("LATE2", 150, 50 * DAY),           # found 100 days after creation
+                ("CHAIN", 120, 5 * DAY),            # found 115 days late, but in the on-chain sample
+                ("M80", 100, 20 * DAY))             # found 80 days after creation
+        for pool, age_d, seen_ago in spec:
+            add_pool(con, pool, NOW - age_d * DAY, NOW - seen_ago)
+            hourly_path(con, pool, NOW - age_d * DAY)
+        con.commit()
+        # seen early first (earliest-found first), then the rest, newest first
+        self.assertEqual([c[0] for c in life.candidates(con, NOW)], ["LIVE", "WEEK", "M80", "CHAIN", "LATE2", "LATE1"])
+        con.execute("CREATE TABLE chain_cohort (pool TEXT PRIMARY KEY, token TEXT, day TEXT, sig TEXT, "
+                    "created_ts INTEGER, ours INTEGER, read_ts INTEGER)")       # lane E's table, when it exists
+        con.execute("INSERT INTO chain_cohort (pool) VALUES ('CHAIN')")
+        con.commit()
+        self.assertEqual([c[0] for c in life.candidates(con, NOW)], ["CHAIN", "LIVE", "WEEK", "M80", "LATE2", "LATE1"])
+
+
+class LifeRead(LifeBase):
+    def _one(self, created, day=None, **kw):
+        con = self.new_db()
+        add_pool(con, "A", created)
+        hourly_path(con, "A", created)
+        con.commit()
+        return con, API(day={"A": day} if day is not None else {}, **kw)
+
+    def test_one_call_stores_the_whole_life(self):
+        created = NOW - 20 * DAY - 3600
+        d0 = created // DAY * DAY
+        con, gk = self._one(created, day_candles(d0, DAY0, skip=(d0 + 5 * DAY, d0 + 6 * DAY)))
+        self.assertEqual(life.step(con, gk, NOW, max_calls=40), 1)
+        self.assertEqual(gk.paths, ["/networks/solana/pools/A/ohlcv/day"])
+        self.assertEqual((gk.kw[0]["limit"], gk.kw[0]["aggregate"], gk.kw[0].get("before_timestamp")), (1000, 1, None))
+        row = con.execute("SELECT * FROM life WHERE pool='A'").fetchone()
+        self.assertEqual((row["status"], row["pages"], row["read_ts"], row["first_ts"], row["last_ts"]),
+                         ("ok", 1, NOW, d0, DAY0))
+        self.assertEqual(row["n"], count(con, "daily", "pool='A'"))
+        self.assertEqual(row["n"], 21 - 2)                             # days without a trade have no candle
+        self.assertEqual(count(con, "daily", f"ts = {d0 + 5 * DAY}"), 0)
+        self.assertEqual(life.step(con, gk, NOW, max_calls=40), 0)     # read: not again now
+        self.assertEqual(life.pending(con), 0)
+
+    def test_pages_back_whenever_the_first_candle_is_late(self):
+        created = NOW - 300 * DAY
+        d0 = created // DAY * DAY
+        cut = DAY0 - 183 * DAY
+        con, gk = self._one(created, lambda before: day_candles(cut, DAY0) if before is None
+                            else day_candles(d0, before - DAY))
+        self.assertEqual(life.step(con, gk, NOW), 2)
+        self.assertEqual([k.get("before_timestamp") for k in gk.kw], [None, cut])
+        row = con.execute("SELECT * FROM life WHERE pool='A'").fetchone()
+        self.assertEqual((row["status"], row["pages"], row["first_ts"], row["n"]), ("ok", 2, d0, 301))
+        self.assertEqual(count(con, "daily"), 301)
+
+    def test_partial_after_three_calls(self):
+        created = NOW - 700 * DAY
+
+        def answer(before):                                            # each page reaches only 100 days further back
+            end = DAY0 if before is None else before - DAY
+            return day_candles(end - 99 * DAY, end)
+        con, gk = self._one(created, answer)
+        self.assertEqual(life.step(con, gk, NOW), 3)
+        row = con.execute("SELECT * FROM life WHERE pool='A'").fetchone()
+        self.assertEqual((row["status"], row["pages"], row["n"]), ("partial", 3, 300))
+        self.assertEqual(life.step(con, gk, NOW), 0)                   # a status row: not asked again and again
+
+    def test_partial_when_a_page_brings_nothing_older(self):
+        created = NOW - 250 * DAY
+        cut = DAY0 - 100 * DAY
+        con, gk = self._one(created, lambda before: day_candles(cut, DAY0) if before is None else [])
+        self.assertEqual(life.step(con, gk, NOW), 2)
+        self.assertEqual(con.execute("SELECT status, pages FROM life").fetchone()[:], ("partial", 2))
+        # an inclusive before_timestamp that returns the same oldest candle again: no third call
+        con, gk = self._one(created, lambda before: day_candles(cut, DAY0) if before is None else day_candles(cut, cut))
+        self.assertEqual(life.step(con, gk, NOW), 2)
+        self.assertEqual(con.execute("SELECT status, pages FROM life").fetchone()[:], ("partial", 2))
+
+    def test_empty_answer_is_a_status_too(self):
+        con, gk = self._one(NOW - 20 * DAY, [])
+        self.assertEqual(life.step(con, gk, NOW), 1)
+        row = con.execute("SELECT * FROM life").fetchone()
+        self.assertEqual((row["status"], row["n"], row["first_ts"], row["next_ts"]), ("empty", 0, None, None))
+        self.assertEqual(life.step(con, gk, NOW), 0)
+
+    def test_an_error_is_noted_retried_after_a_day_three_times_at_most(self):
+        con, gk = self._one(NOW - 20 * DAY, fail=["/pools/A/ohlcv/day"])
+        for k in range(3):
+            t = NOW + k * (DAY + 60)
+            with self.assertRaises(RuntimeError):
+                life.step(con, gk, t)
+            row = con.execute("SELECT * FROM life").fetchone()
+            self.assertEqual(row["status"], "error")
+            self.assertEqual(row["next_ts"], None if k == 2 else t + DAY)
+            self.assertEqual(life.step(con, gk, t + 3600), 0)          # not before its day has passed
+        self.assertEqual(gk.calls, 3)
+        self.assertEqual(life.step(con, gk, NOW + 30 * DAY), 0)        # three failures: left alone
+
+    def test_reads_in_order_and_stops_at_the_allowance(self):
+        con = self.new_db()
+        for i in range(5):
+            add_pool(con, f"P{i}", NOW - (20 + i) * DAY)
+            hourly_path(con, f"P{i}", NOW - (20 + i) * DAY)
+        con.commit()
+        gk = API(day={f"P{i}": day_candles(DAY0 - (20 + i) * DAY, DAY0) for i in range(5)})
+        self.assertEqual(life.step(con, gk, NOW, max_calls=2), 2)
+        self.assertEqual([p.split("/pools/")[1].split("/")[0] for p in gk.paths], ["P0", "P1"])
+        self.assertEqual(life.pending(con), 3)
+        self.assertEqual(life.step(con, gk, NOW, max_calls=40), 3)
+        self.assertEqual(life.pending(con), 0)
+
+
+class LifeSchedule(LifeBase):
+    def test_next_read(self):
+        c = NOW - 20 * DAY
+        self.assertIsNone(life.next_read(c, NOW, alive=False))
+        self.assertEqual(life.next_read(c, NOW, True), NOW + 7 * DAY)             # a week at the latest
+        c = NOW - 28 * DAY
+        self.assertEqual(life.next_read(c, NOW, True), c + 31 * DAY)              # the 30-day point + 1 day
+        c = NOW - 58 * DAY - 3600
+        self.assertEqual(life.next_read(c, NOW, True), c + 61 * DAY)
+        c = NOW - 88 * DAY
+        self.assertEqual(life.next_read(c, NOW, True), c + 91 * DAY)
+        self.assertIsNone(life.next_read(NOW - 91 * DAY - 60, NOW, True))         # never after day 92
+        self.assertIsNone(life.next_read(NOW - 400 * DAY, NOW, True))
+
+    def test_alive_in_days_reads_the_last_complete_day(self):
+        y = DAY0 - DAY
+        mk = lambda close, vol: {y: [y, close, close, close, close, vol]}  # noqa: E731
+        self.assertTrue(life.alive_in_days(mk(5e-5, 500.0), 5e-5, NOW))
+        self.assertFalse(life.alive_in_days(mk(5e-5, 499.0), 5e-5, NOW))          # too little volume
+        self.assertFalse(life.alive_in_days(mk(5e-6, 9000.0), 5e-5, NOW))         # at 10 % of the start
+        self.assertFalse(life.alive_in_days({}, 5e-5, NOW))                       # no candle: no trade
+        today_only = {DAY0: [DAY0, 5e-5, 5e-5, 5e-5, 5e-5, 9000.0]}
+        self.assertFalse(life.alive_in_days(today_only, 5e-5, NOW))               # today is not complete
+
+    def test_alive_pool_is_read_again_and_a_dead_one_is_not(self):
+        con = self.new_db()
+        ca, cd = NOW - 28 * DAY, NOW - 28 * DAY - 7
+        for pool, created in (("ALIVE", ca), ("DEADDAY", cd)):
+            add_pool(con, pool, created)
+            hourly_path(con, pool, created)
+        con.commit()
+        gk = API(day={"ALIVE": day_candles(ca // DAY * DAY, DAY0 + 40 * DAY),
+                      "DEADDAY": day_candles(cd // DAY * DAY, DAY0 - 10 * DAY)})   # no trade for 10 days
+        self.assertEqual(life.step(con, gk, NOW), 2)
+        nxt = dict(con.execute("SELECT pool, next_ts FROM life"))
+        self.assertEqual(nxt, {"ALIVE": ca + 31 * DAY, "DEADDAY": None})
+        self.assertEqual(life.step(con, gk, ca + 31 * DAY - 60), 0)               # not before its time
+        self.assertEqual(life.step(con, gk, ca + 31 * DAY + 60), 1)
+        self.assertEqual(gk.asked("/pools/ALIVE/")[1:], ["/networks/solana/pools/ALIVE/ohlcv/day"])
+        row = con.execute("SELECT * FROM life WHERE pool='ALIVE'").fetchone()
+        self.assertEqual(row["read_ts"], ca + 31 * DAY + 60)
+        self.assertEqual(row["next_ts"], ca + 31 * DAY + 60 + 7 * DAY)             # then weekly to the next point
+        self.assertEqual(len(gk.asked("/pools/DEADDAY/")), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
