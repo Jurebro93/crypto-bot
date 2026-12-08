@@ -13,7 +13,8 @@ needs the wider window: the wider window is used only when the closer pools do n
 
 Which pools count is ui/longtailpub.pool_fates' rule: the launchpad by `_launchpad(row)`, `analyze.is_grad(fdv0)`,
 one graduation per token (its earliest pool), the fate by `analyze.fate` on the same hourly path with the same
-trailing 24 h volume. A pool is shown only when its outcome at 7 days is known: dead by the rule within 7 days, or
+trailing 24 h volume. LT2 (9.12.): when longtail/lt2.py is there, each outcome is its `fate_one` row (the one rule
+every page reads); the statement count is then lt2's per pool, still for at most k + 2 pools. A pool is shown only when its outcome at 7 days is known: dead by the rule within 7 days, or
 alive with a path that reaches 7 days (a path that stops earlier without a death is left out, not guessed).
 
 The visitor sees name, graduation date, "dead after 3.1 h" or "alive at 7 days", the peak multiple and a GeckoTerminal
@@ -43,9 +44,9 @@ _CANDIDATES = (
     "WHERE c.token IS NULL OR NOT EXISTS (SELECT 1 FROM pools q WHERE q.token=c.token AND q.pool<>c.pool "
     "AND COALESCE(q.created_ts, 0)<=c.created_ts)")
 # one pool's hourly path as pool_fates reads it: its candles (ts > 0; -1 is the "fetched" marker), else its live
-# observations
-_PATH = ("SELECT 0, ts, o, c, v FROM candles WHERE pool=? AND ts>0 "
-         "UNION ALL SELECT 1, ts, age_h, price, vol_h24 FROM obs WHERE pool=? "
+# observations (with the FDV of each reading: analyze.obs_price, as pool_fates reads a pool whose liquidity was pulled)
+_PATH = ("SELECT 0, ts, o, c, v, NULL FROM candles WHERE pool=? AND ts>0 "
+         "UNION ALL SELECT 1, ts, age_h, price, vol_h24, fdv FROM obs WHERE pool=? "
          "AND NOT EXISTS (SELECT 1 FROM candles WHERE pool=? AND ts>0) ORDER BY 1, 2")
 
 
@@ -81,12 +82,49 @@ def _candidates(con, launchpad, fdv0, exclude_token, now):
     return out
 
 
+def _fate_one():
+    """longtail.lt2.fate_one (LT2: the one fate rule, shared with the tracker's pages) or None when that module is
+    missing or broken: then the outcome is read as before it existed."""
+    try:
+        import importlib
+        f = getattr(importlib.import_module("longtail.lt2"), "fate_one", None)
+        return f if callable(f) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _at_7_days(row, ev, last, peak):
+    """The example's outcome at 7 days from a fate (event age or None, last known age, peak multiple), or None when it
+    is not known at 7 days (the path stops earlier without a death: left out, not guessed)."""
+    if ev is not None and ev <= WINDOW_H:
+        dead, alive = round(ev, 2), False
+    elif last is not None and last >= WINDOW_H:   # never dead, or dead only after 7 days: alive at 7 days by the rule
+        dead, alive = None, True
+    else:
+        return None
+    return {"name": row["name"], "created_ts": row["created_ts"], "dead_after_h": dead, "alive_7d": alive,
+            "peak_x": round(peak or 1.0, 2), "pool": row["pool"]}
+
+
 def _outcome(con, row):
-    """{name, created_ts, dead_after_h, alive_7d, peak_x, pool} of one pool with the tracker's rule, from one
-    statement, or None (pool_fates would leave the pool out, or its outcome at 7 days is not known)."""
+    """{name, created_ts, dead_after_h, alive_7d, peak_x, pool} of one pool with the tracker's rule, or None
+    (pool_fates would leave the pool out, or its outcome at 7 days is not known).
+
+    LT2: with longtail.lt2.fate_one the row comes from it (one rule in one place: the same fate as the tracker's pages
+    and the check's headline); without it, or when it raises, from one statement with today's rule."""
     from longtail import analyze as A
     from ui import longtailpub as LT
     pool = row["pool"]
+    one = _fate_one()
+    if one is not None:
+        try:
+            r = one(con, pool)
+        except Exception:  # noqa: BLE001 - a failing lt2 read falls back to today's rule
+            r = False
+        if r is None:
+            return None
+        if isinstance(r, dict):
+            return _at_7_days(row, r.get("event"), r.get("last"), r.get("peak_x"))
     rows = LT._q(con, _PATH, pool, pool, pool)
     c = [x for x in rows if x[0] == 0]
     if c:
@@ -99,20 +137,14 @@ def _outcome(con, row):
             pts.append(((x[1] + 3600 - row["created_ts"]) / 3600, x[3], s))
         p0 = row["price0"] or c[0][2]
     else:
-        pts = [(x[2], x[3], x[4]) for x in rows if x[2] is not None]
         p0 = row["price0"]
+        f0 = row["fdv0"] or (p0 or 0) * 1e9
+        pts = [(x[2], A.obs_price(x[3], x[5], p0, f0), x[4]) for x in rows if x[2] is not None]
     fdv0 = row["fdv0"] or (p0 or 0) * 1e9
     if not (p0 and pts and A.is_grad(fdv0)):
         return None
     ev, last, peak = A.fate(p0, pts)
-    if ev is not None and ev <= WINDOW_H:
-        dead, alive = round(ev, 2), False
-    elif last >= WINDOW_H:   # never dead, or dead only after 7 days: alive at 7 days by the rule
-        dead, alive = None, True
-    else:                    # the path stops before 7 days without a death: unknown, left out
-        return None
-    return {"name": row["name"], "created_ts": row["created_ts"], "dead_after_h": dead, "alive_7d": alive,
-            "peak_x": round(peak, 2), "pool": pool}
+    return _at_7_days(row, ev, last, peak)
 
 
 def similar_examples(con, launchpad, fdv0, exclude_token, now, k=K):

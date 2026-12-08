@@ -345,8 +345,12 @@ def _spark(res, lang):
     """The chart and its caption for a graduated token's result, or "" (no path, or fewer than 2 points)."""
     if res.get("state") != "graduated":
         return ""
+    dead = (res.get("fate") or {}).get("dead_after_h")
     try:
-        svg = spark_svg(res.get("path") or [], (res.get("fate") or {}).get("dead_after_h"), lang)
+        # LT2: a death after the chart's 7 days (day candles) is said in the headline; the chart draws no marker for it
+        if dead is not None and float(dead) > SP_MAX_H + 3:
+            dead = None
+        svg = spark_svg(res.get("path") or [], dead, lang)
     except Exception:  # noqa: BLE001 - the result stands without the chart
         return ""
     if not svg:

@@ -257,6 +257,19 @@ class Examples(Db):
 
 
 class Budget(Db):
+    """The statement budget of the module's own read (the path used when longtail/lt2.py is missing or fails). LT2,
+    9.12.: with lt2 each outcome is one lt2.fate_one call, whose statements are lt2's; that path is bounded by the
+    pools read (tests/test_lt2_check_offline.py, OneRuleExamples), so these tests pin lt2 as not importable."""
+
+    def setUp(self):
+        super().setUp()
+        self.no_lt2 = mock.patch.dict(sys.modules, {"longtail.lt2": None})
+        self.no_lt2.start()
+
+    def tearDown(self):
+        self.no_lt2.stop()
+        super().tearDown()
+
     def test_at_most_k_plus_3_statements(self):
         for lp in LT.LAUNCHPADS:
             for k in (1, 3, 5, 8):

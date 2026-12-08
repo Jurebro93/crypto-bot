@@ -25,6 +25,7 @@ count in memory and it is written a little later (no new storage).
 """
 import base64
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -347,6 +348,21 @@ def _rpc(fetch, method, params, timeout):
 
 # ---------- the tracker's database ----------------------------------------------------------------------------------
 
+def _lt2():
+    """longtail.lt2 (LT2: the one fate rule with rugs, creators and the wallet check) when it is importable, else None:
+    without it the check answers exactly as before it existed."""
+    try:
+        return importlib.import_module("longtail.lt2")
+    except Exception:  # noqa: BLE001 - a missing or broken module means today's behaviour
+        return None
+
+
+def _lt2_fn(name):
+    m = _lt2()
+    f = getattr(m, name, None) if m is not None else None
+    return f if callable(f) else None
+
+
 def pool_fate(con, pool):
     """The ui.longtailpub.pool_fates row of one pool, or None (see _pool_fate_full)."""
     r = _pool_fate_full(con, pool)
@@ -354,8 +370,33 @@ def pool_fate(con, pool):
 
 
 def _pool_fate_full(con, pool):
-    """The ui.longtailpub.pool_fates row of one pool (same pts, same 24 h volume, same is_grad), or None when
-    pool_fates would leave it out. first_per_token is the caller's job (check() takes the earliest such pool)."""
+    """The tracker's row of one pool, or None when the tracker leaves it out. first_per_token is the caller's job
+    (check() takes the earliest such pool).
+
+    LT2 (one rule in one place): when longtail.lt2.fate_one is there, its row is the answer (the same rule as the
+    tracker's pages: silent pools, day candles after 7 days, rug, creator), and the hourly path below is kept only for
+    the small chart (the chart stays at 7 days). lt2 leaving the pool out leaves it out here too. Without lt2, or when
+    it raises, today's rule (_pool_fate_today)."""
+    out = _pool_fate_today(con, pool)
+    one = _lt2_fn("fate_one")
+    if one is None:
+        return out
+    try:
+        row = one(con, pool)
+    except Exception:  # noqa: BLE001 - a failing lt2 step falls back to today's rule, the check goes on
+        return out
+    if not isinstance(row, dict):
+        return None
+    merged = dict(row)
+    merged["_p0"], merged["_pts"] = (out["_p0"], out["_pts"]) if out else (None, [])
+    merged["_src"] = out["_src"] if out else None
+    merged["_lt2"] = True
+    return merged
+
+
+def _pool_fate_today(con, pool):
+    """The ui.longtailpub.pool_fates row of one pool (same pts, same 24 h volume, same is_grad, same obs_price), or
+    None when pool_fates would leave it out."""
     from longtail import analyze as A
     from ui import longtailpub as LT
     rows = LT._q(con, "SELECT * FROM pools WHERE pool=?", pool)
@@ -378,7 +419,11 @@ def _pool_fate_full(con, pool):
     if fate is None:
         if not o:
             return None
-        fate = (row["price0"], [(x[2], x[3], x[4]) for x in o if x[2] is not None], None, None)
+        # LT2 lane D: each reading's price as pool_fates reads it (analyze.obs_price, hk/q H17): a pool whose liquidity
+        # was pulled keeps a meaningless pool price while the FDV of the same reading shows the fall
+        p0 = row["price0"]
+        f0 = row["fdv0"] or (p0 or 0) * 1e9
+        fate = (p0, [(x[2], A.obs_price(x[3], x[5], p0, f0), x[4]) for x in o if x[2] is not None], None, None)
     p0, pts, last_c, last_c_ts = fate
     fdv0 = row["fdv0"] or (p0 or 0) * 1e9
     if not (p0 and pts and A.is_grad(fdv0)):
@@ -605,15 +650,31 @@ def _thin_path(p0, pts):
     return [(round(a, 3), round(p / p0, 4)) for a, p, _v in keep]
 
 
-def _fill_fate(res, p0, pts, fdv0):
+LONG_DAYS = (90, 60, 30)   # LT2: day candles carry the tracker's rule past 7 days (the headline names the last reached)
+
+
+def _fill_fate(res, p0, pts, fdv0, row=None):
+    """res["fate"] and res["path"]. `row` from longtail.lt2 (a "_lt2" row) decides the fate (its rule, its peak); the
+    path for the small chart is always the hourly one of the first 7 days."""
     from longtail import analyze as A
     res["_fdv0"] = fdv0
-    if not (p0 and pts and A.is_grad(fdv0)):
-        return
-    ev, last, peak = A.fate(p0, pts)
-    now_p = next((p for _a, p, _v in reversed(pts) if p is not None), None)
+    lt = isinstance(row, dict) and row.get("_lt2")
+    if lt:
+        ev, last, peak = row.get("event"), row.get("last"), row.get("peak_x")
+        if last is None:
+            return
+    else:
+        if not (p0 and pts and A.is_grad(fdv0)):
+            return
+        ev, last, peak = A.fate(p0, pts)
+    now_p = next((p for _a, p, _v in reversed(pts or ()) if p is not None), None) if p0 else None
     res["fate"] = {"dead": ev is not None, "dead_after_h": round(ev, 2) if ev is not None else None,
-                   "peak_x": round(peak, 2), "now_x": round(now_p / p0, 3) if now_p else None}
+                   "peak_x": round(peak or 1.0, 2), "now_x": round(now_p / p0, 3) if now_p else None}
+    if lt:
+        # alive past 30 / 60 / 90 days: only from day points (a row without them stops at its hourly path)
+        long = bool(row.get("long"))
+        res["fate"]["long"] = long
+        res["fate"]["alive_d"] = next((d for d in LONG_DAYS if ev is None and long and last >= d * 24), None)
     res["path"] = _thin_path(p0, pts)
 
 
@@ -695,7 +756,7 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
         res.update(state="graduated", mint=mint, pool=db["pool"], launchpad=db["launchpad"], name=db["name"],
                    created_ts=db["created_ts"], in_sample=True)
         top5, res["liq_usd"] = _db_extra(con, db["pool"])
-        _fill_fate(res, db["_p0"], db["_pts"], db["fdv0"] or (db["_p0"] or 0) * 1e9)
+        _fill_fate(res, db["_p0"], db["_pts"], db["fdv0"] or (db["_p0"] or 0) * 1e9, row=db)
         res["path_src"] = db["_src"] if res["path"] else None
     need_cg = db is None and cg_part is None
     need_rpc = rpc_part is None
@@ -830,6 +891,7 @@ T = {
         "end_peak": "{now}x its graduation price at 7 days, peak {peak}x",
         "past": "past the tracker's 7-day window",
         "alive_7d": "it was still alive at 7 days by the tracker's rule",
+        "alive_d": "still alive after {d} days by the tracker's rule",
         "not_sample": "not yet in the tracker's sample",
         "cond": "Of {lp} graduations still alive at {age}, {parts}. Sample: {sample}.",
         "cond_part": "{p} were still alive at {to} (n = {n} still followed at {to})",
@@ -878,6 +940,7 @@ T = {
         "end_peak": "{now}x cijene pri bondanju nakon 7 dana, vrh {peak}x",
         "past": "izvan je trackerova prozora od 7 dana",
         "alive_7d": "po pravilu trackera bio je živ i nakon 7 dana",
+        "alive_d": "po pravilu trackera živ je i nakon {d} dana",
         "not_sample": "još nije u uzorku trackera",
         "cond": "Od bondanja s launchpada {lp} koja su bila živa u dobi od {age}, {parts}. Uzorak: {sample}.",
         "cond_part": "{p} ih je bilo živo i nakon {to} (n = {n} još praćenih u dobi od {to})",
@@ -946,11 +1009,14 @@ def headline(res, lang="en"):
         parts = [t["grad"].format(lp=res.get("launchpad") or "?", ago=_ago(res.get("age_h"), lang))]
         f = res.get("fate")
         past = (res.get("age_h") or 0) >= WINDOW_H
-        if past:
+        # LT2: a row with day points was followed past the 7-day window, so the sentence does not call it "past" it
+        if past and not (f and f.get("long")):
             parts.append(t["past"])
         if f:
             if f["dead"]:
                 parts.append(t["dead"].format(h=LT._hours(f["dead_after_h"], lang)))
+            elif past and f.get("alive_d"):
+                parts.append(t["alive_d"].format(d=f["alive_d"]))
             else:
                 parts.append(t["alive_7d"] if past else t["alive"])
             if f.get("now_x") is not None:   # past the window the last measured price is the one at 7 days
