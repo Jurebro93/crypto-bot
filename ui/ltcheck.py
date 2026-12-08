@@ -10,7 +10,7 @@ Solana call, with its own cap, breakers, per-visitor limit and bot rule); this m
 Never: the pasted text in the URL path (the form is a POST to the same path), the pasted text echoed back when it is
 not a token, a wallet address on the page, anything stored. GET carries only what our own links carry: ?token=<mint>
 and ?pool=<pool> (the pool is resolved from the tracker's database only). The page is noindex, nofollow, no-store,
-not in the sitemap; run_ui calls handle() before ui/public.route (integrator hook).
+without a canonical link, not in the sitemap; run_ui calls handle() before ui/public.route (integrator hook).
 """
 import os
 import re
@@ -23,6 +23,7 @@ MAX_INPUT = 200   # bytes of the form field that are read at all
 ADDR = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
 CONFIRMED = ("graduated", "on_curve", "not_launchpad", "not_indexed")   # states whose mint is a known token
 CG_API = "https://www.coingecko.com/en/api/"
+CANON_RE = re.compile(r'<link rel=canonical href="[^"]*">')
 
 T = {
     "en": {
@@ -219,7 +220,9 @@ def _page(lang, body):
             f"{esc(t['onchain'])}</p><p class=lt-cta><a href={LT.PUB[lang]}>{esc(t['back'])} →</a></p>")
     html = P._shell(lang, t["title"], t["desc"], PATHS["en"], PATHS["hr"], head + body + foot, noindex=True)
     # the shell's noindex is "noindex,follow"; this page follows nothing (the hook also sends the header)
-    return html.replace('<meta name=robots content="noindex,follow">', '<meta name=robots content="noindex,nofollow">', 1)
+    html = html.replace('<meta name=robots content="noindex,follow">', '<meta name=robots content="noindex,nofollow">', 1)
+    # brief item 4: no canonical on this page (a noindex page names no preferred copy; ?token= / ?pool= are this page)
+    return CANON_RE.sub("", html, count=1)
 
 
 def handle(method, path, qs, form, client, ua, lang, *, con=None, now=None, fetch=None):

@@ -7,7 +7,8 @@ credit link; noindex,nofollow meta; a bot gets a page without outside calls; the
 no outside call; ?pool= is resolved from the database; the POST body is capped; EN = HR keys.
 The server hook test (after the integrator's run_ui.py patch; skipped while ltcheck is not wired): GET and POST on both
 paths answer 200 with noindex, nofollow and no-store, the tracker routes answer as before, the paths are not in
-sitemap.xml or robots.txt, and public.route is never called for them."""
+sitemap.xml or robots.txt, and public.route is never called for them. The same for the judge's local server
+(longtail/serve.py, skipped until its hook is in). The page has no canonical link (brief item 4)."""
 import copy
 import http.client
 import os
@@ -44,6 +45,7 @@ class Page(TT.Base):
         html = body.decode("utf-8")
         self.assertIn('<meta name=robots content="noindex,nofollow">', html)
         self.assertNotIn('content="noindex,follow"', html)
+        self.assertNotIn("rel=canonical", html)   # brief item 4: canonical not added
         self.assertIn(f'href="{P.CG_API}"', html)
         self.assertIn("Powered by CoinGecko API", html)
         self.assertIn(">" + P.T[lang]["btn"] + "<", html)
@@ -202,6 +204,9 @@ class Page(TT.Base):
             self.assertIn("name=token", html)
             self.assertIn("font-size:16px", html)
             self.assertIn(LT.PUB[lang], html)   # back to the tracker
+            self.assertIn('<meta name=robots content="noindex,nofollow">', html)
+            self.assertNotIn("rel=canonical", html)
+            self.assertIn(f'href="{P.CG_API}"', html)
             # ?pool= unknown to the database (there is none here): not_indexed, no outside call
             code, body = P.handle("GET", P.PATHS[lang], {"pool": GRAD_POOL}, None, "1.2.3.4", UA, lang, fetch=net)
             self.assertEqual(state_of(body.decode()), "not_indexed")
@@ -252,6 +257,9 @@ class PageDb(TT.Base):
             self.assertEqual(state_of(html), "graduated")
             self.assertIn(f"https://solscan.io/token/{r0['token']}", html)
             self.assertIn(f"?token={r0['token']}", html)
+            # the cohort's n is the count still followed at the target age, and the sentence says so
+            self.assertIn("still followed at " if lang == "en" else "još praćenih u dobi od ", html)
+            self.assertNotRegex(html, r"\(n = [\d.,]+\)")
         self.assertEqual(len(net.cg()), 0)
         # the empty form's example link: the latest graduation's pool from summary(), no outside call
         d, state = LT.summary()
@@ -283,10 +291,16 @@ class PageDb(TT.Base):
 
 # ---------- the server hook (after the integrator's run_ui.py patch) ------------------------------------------------
 
-def _wired():
-    import run_ui
-    with open(run_ui.__file__, encoding="utf-8") as f:
-        return "ltcheck" in f.read()
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _wired(rel="run_ui.py"):
+    """True once the integrator's hook is in that file (read as text: nothing is imported at collection time)."""
+    try:
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+            return "ltcheck" in f.read()
+    except OSError:
+        return False
 
 
 @unittest.skipUnless(_wired(), "ui/ltcheck is not wired into run_ui.py yet (integrator hook)")
@@ -348,6 +362,45 @@ class Hook(TT.Base):
         for path in (EN, HR):
             self.assertNotIn(path, sm)
             self.assertNotIn(path, rb)
+
+
+@unittest.skipUnless(_wired(os.path.join("longtail", "serve.py")),
+                     "ui/ltcheck is not wired into longtail/serve.py yet (integrator hook, HK-BEZKLJUCA's file)")
+class ServeHook(TT.Base):
+    """The judge's local server (longtail/serve.py) answers the check page like run_ui: 200, noindex, nofollow,
+    no-store; the tracker pages keep their own header."""
+
+    @classmethod
+    def setUpClass(cls):
+        from longtail import serve
+        cls.srv = serve.make_server(port=0)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    req = Hook.req
+
+    def test_paths_answer_noindex_nofollow_no_store(self):
+        for path in (EN, HR):
+            for method, p, body in (("GET", path, None), ("GET", path + "?token=nope", None),
+                                    ("POST", path, {"token": "nope"}), ("POST", path + "/", {"token": "nope"})):
+                st, h, html = self.req(method, p, body)
+                self.assertEqual(st, 200, (method, p))
+                self.assertEqual(h.get("x-robots-tag"), "noindex, nofollow", (method, p))
+                self.assertEqual(h.get("cache-control"), "no-store", (method, p))
+                self.assertIn("ltc-f", html)
+                if p.endswith("?token=nope") or body:
+                    self.assertEqual(state_of(html), "invalid")
+        st, h, _ = self.req("POST", "/graduation-survival", {"token": "nope"})
+        self.assertEqual(st, 404)
+        self.urlopen.assert_not_called()
+
+    def test_tracker_pages_keep_their_header(self):
+        st, h, _ = self.req("GET", LT.PUB["en"])
+        self.assertEqual(h.get("x-robots-tag"), "noindex, follow")
 
 
 if __name__ == "__main__":
