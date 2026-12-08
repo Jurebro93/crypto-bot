@@ -1045,6 +1045,24 @@ class OnTheRealPages(unittest.TestCase):
         self.assertIn(".gf-tb summary:before{content:\"\";", css)
         self.assertIn(".gf-tb[open] summary:before{transform:rotate(90deg)}", css)
 
+    def test_tooltip_is_never_wider_than_the_chart_and_wraps_a_long_list_of_handles(self):
+        self.assertIn("tip.style.maxWidth=p.parentNode.clientWidth+'px'", graf.JS)
+        self.assertLess(graf.JS.index("tip.style.maxWidth"), graf.JS.index("tw=tip.offsetWidth"))   # before it is measured
+        css = graf.CSS
+        # the box takes the width of its content up to that limit, not the width left beside the pointer
+        self.assertIn("width:max-content", re.search(r"\.gf-tip\{([^}]*)\}", css).group(1))
+        # a value on a row of its own (the handles) wraps; a number never breaks in the middle
+        self.assertIn(".gf-tip div:not(.gf-hf) b{white-space:normal}", css)
+        rule = re.search(r"\.gf-tip b\{([^}]*)\}", css).group(1)
+        self.assertIn("overflow-wrap:break-word", rule)
+        self.assertNotIn("anywhere", rule)
+        self.assertNotIn("white-space:normal", rule)
+        # open / high / low / close sit in two columns, and in one when two do not fit
+        self.assertIn(".gf-tip.gf-1c div.gf-hf{grid-column:1/-1}", css)
+        self.assertIn("tip.classList.remove('gf-in','gf-1c')", graf.JS)
+        self.assertIn("if(tip.scrollWidth>tip.clientWidth)tip.classList.add('gf-1c')", graf.JS)
+        self.assertLess(graf.JS.index("classList.add('gf-1c')"), graf.JS.index("tw=tip.offsetWidth"))
+
 
 if __name__ == "__main__":
     unittest.main()

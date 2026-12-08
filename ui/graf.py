@@ -1018,10 +1018,13 @@ padding:0 5px 2px 0;opacity:.94}
 .gf-dot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--gf-sur);
 border:2px solid var(--gf-ink);box-sizing:border-box;pointer-events:none;z-index:2}
 .gf-tip{position:absolute;top:4px;left:0;z-index:3;pointer-events:none;background:var(--gf-ink);color:var(--gf-sur);
-font-size:12.5px;line-height:1.45;padding:7px 10px;border-radius:9px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+font-size:12.5px;line-height:1.45;padding:7px 10px;border-radius:9px;white-space:nowrap;width:max-content;
+box-shadow:0 4px 14px rgba(0,0,0,.2)}
 .gf-tip:not([hidden]){display:grid;grid-template-columns:auto auto;column-gap:14px}
 .gf-tip strong,.gf-tip div{grid-column:1/-1}.gf-tip div.gf-hf{grid-column:auto}.gf-tip strong{font-weight:600;margin-bottom:2px}
-.gf-tip div{display:flex;align-items:center;gap:6px}.gf-tip span{opacity:.78;margin-right:auto;padding-right:8px}.gf-tip b{font-weight:650}
+.gf-tip div{display:flex;align-items:center;gap:6px}.gf-tip span{opacity:.78;margin-right:auto;padding-right:8px}
+.gf-tip b{font-weight:650;text-align:right;min-width:0;overflow-wrap:break-word}.gf-tip div:not(.gf-hf) b{white-space:normal}
+.gf-tip.gf-1c div.gf-hf{grid-column:1/-1}
 .gf-k{display:inline-block;flex:none;vertical-align:middle;margin-right:6px;box-sizing:border-box}
 .gf-kl{width:14px;height:0;border-top:2px solid var(--c)}.gf-kl.gf-da{border-top-style:dashed}
 .gf-kb{width:10px;height:10px;border-radius:2px;background:var(--c);opacity:.7}
@@ -1058,8 +1061,10 @@ CSS = CSS.replace("__TABS__", "".join(
     % ((i,) * 6) for i in range(1, MAX_TABS + 1))).strip()
 
 # The script draws nothing. It reads the numbers of the point under the pointer from that view's table and shows them
-# with a crosshair; arrow keys do the same from the keyboard. Listeners sit on the document, so a chart that a page
-# swaps in later works without another call (gfInit only makes new plots focusable).
+# with a crosshair; arrow keys do the same from the keyboard. The tooltip is never wider than the chart: a long list of
+# handles wraps, and when even the two columns of open / high / low / close do not fit they become one (gf-1c).
+# Listeners sit on the document, so a chart that a page swaps in later works without another call (gfInit only makes
+# new plots focusable).
 JS = r"""(()=>{if(window.gfInit){window.gfInit();return}
 let cur=null;const D=document,pa=e=>e.target&&e.target.closest?e.target.closest('.gf-pa'):null,
 rows=p=>{const v=p.closest('.gf-v');return v._r||(v._r=[...v.querySelectorAll('tbody tr')].map(r=>[+r.dataset.x,r]))},
@@ -1073,7 +1078,8 @@ show=(p,i)=>{const R=rows(p);if(!R.length)return;i=Math.max(0,Math.min(R.length-
   const f=H[j]?H[j].dataset.f:'';if(f==='t')return;const d=el('div'),k=H[j]&&H[j].querySelector('i');if(f)d.className='gf-hf';
   if(k)d.appendChild(k.cloneNode());
   d.appendChild(el('span',H[j]?H[j].textContent:''));d.appendChild(el('b',s));tip.appendChild(d)});
- tip.hidden=false;tip.classList.remove('gf-in');const w=p.clientWidth,tw=tip.offsetWidth,px=x/100*w;
+ tip.hidden=false;tip.classList.remove('gf-in','gf-1c');tip.style.maxWidth=p.parentNode.clientWidth+'px';
+ if(tip.scrollWidth>tip.clientWidth)tip.classList.add('gf-1c');const w=p.clientWidth,tw=tip.offsetWidth,px=x/100*w;
  tip.style.left=Math.max(0,px+12+tw<=w?px+12:px-12-tw)+'px';if(tip.getBoundingClientRect().top<0)tip.classList.add('gf-in')},
 near=(p,cx)=>{const r=p.getBoundingClientRect(),f=(cx-r.left)/r.width*100,R=rows(p);let b=0;
  R.forEach((q,i)=>{if(Math.abs(q[0]-f)<Math.abs(R[b][0]-f))b=i});return b},
