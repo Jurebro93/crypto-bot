@@ -689,9 +689,12 @@ class Lt2:
     def flag(self, now):
         """Keep lt2:backfill_done: set when nothing is due any more; taken back when a new large backlog appears
         (more than a day's small allowance, e.g. a pass added by a later version) or the cohort step is not finished.
-        Returns the flag's value."""
-        todo, cohort_open = self.backlog(now)
+        Returns the flag's value. With every job switched off nothing is measured, so the flag is left as it is
+        (nothing is written or logged: the pass is then the one of before these jobs)."""
         cur = store.kv_get(self.con, LT2_FLAG)
+        if not any(P.on(j) for j in LT2_JOBS):
+            return cur
+        todo, cohort_open = self.backlog(now)
         known = sum(v for v in todo.values() if v)
         if not cohort_open and all(v == 0 for v in todo.values()):
             new = "1"
@@ -750,6 +753,10 @@ def lt2_once(what, gk, limit=None, log=print, con=None, now=None):
     con.commit()
     rpc_calls = getattr(lt2.rpc, "calls", 0)
     log(f"lt2 {job}: CoinGecko calls {gk.calls - start}, Solana RPC calls {rpc_calls}, step returned {n}")
+    if job == "capture" and gk.calls == start:
+        mod = _opt("longtail.capture", log)
+        if mod is not None and not mod.window_safe(now):
+            log("lt2 capture: no read starts in the last minutes of a clock hour; run it again after the whole hour")
     return gk.calls - start
 
 

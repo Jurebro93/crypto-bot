@@ -911,6 +911,49 @@ class Capture(LifeBase):
         self.assertEqual(capture.backlog(con, first_due + capture.FRESH_S - 1), 0)
         self.assertEqual(capture.backlog(con, first_due + capture.FRESH_S), 3)
 
+    def test_no_read_starts_in_the_last_minutes_of_a_clock_hour(self):
+        con = self._db()
+        gk = API(listed=self._listed())
+        edge = NOW + HOUR - capture.EDGE_S
+        self.assertEqual([capture.window_safe(t) for t in (NOW, edge - 1, edge, NOW + HOUR - 1, NOW + HOUR)],
+                         [True, True, False, False, True])
+        self.assertEqual(capture.step(con, gk, edge), 0)
+        self.assertEqual(capture.step(con, gk, NOW + HOUR - 1), 0)
+        self.assertEqual((gk.calls, count(con, "capture"), capture.pending(con, edge)), (0, 0, 3))    # still due
+        self.assertEqual(capture.step(con, gk, NOW + HOUR), 5)      # the next hour has begun: everything is read
+        self.assertEqual(count(con, "capture"), 3)
+
+    def test_a_step_that_runs_into_the_last_minutes_stops_there(self):
+        con = self._db()
+        gk = API(listed=self._listed())
+        clock = [1000.0]
+        gk.on_call = lambda path: clock.__setitem__(0, clock[0] + 6)         # every request takes 6 seconds
+        with mock.patch.object(capture.time, "monotonic", side_effect=lambda: clock[0]):
+            used = capture.step(con, gk, NOW + HOUR - capture.EDGE_S - 10)
+        self.assertEqual((used, count(con, "capture")), (2, 1))              # the first read, not the second
+
+    def test_a_request_that_arrives_late_never_loses_the_first_pools_of_the_hour(self):
+        """The list counts "hours ago" from its own clock at the moment a request arrives; the pass took `now`
+        earlier. Whenever a read is made, the pools of the hour's first and last seconds are in its answer."""
+        lag = 240                                                    # the request arrives 4 minutes after `now`
+        made = {"FIRST": H1 + 5, "MID": H1 + 1800, "LAST": H1 + HOUR - 5}
+        last_safe = HOUR - capture.EDGE_S - 1
+        for frac in (0, 900, 3000, last_safe, last_safe + 1, 3400, 3500, 3599):
+            con, now = self.new_db(), H1 + 27 * HOUR + frac
+            for pool, created in made.items():
+                add_pool(con, pool, created)
+            con.commit()
+
+            def listed(hmin, hmax, server=now + lag):
+                return [listed_pool(p, c) for p, c in made.items() if server - hmax * HOUR <= c <= server - hmin * HOUR]
+            gk = API(listed={"pumpswap": listed})
+            used = capture.step(con, gk, now, max_calls=2)
+            rows = [tuple(r) for r in con.execute("SELECT ours, found, ours_found FROM capture WHERE dex='pumpswap'")]
+            if frac <= last_safe:
+                self.assertEqual((used, rows), (2, [(3, 3, 3)]), frac)
+            else:                                                    # too close to the whole hour: no read, no row
+                self.assertEqual((used, rows), (0, []), frac)
+
 
 # ---------- item 7: the budget and the loop ---------------------------------------------------------------------------
 
@@ -1329,6 +1372,15 @@ class BackfillFlag(Lt2Base):
         self.assertEqual(lt2.backlog(NOW)[0], {"capture": 0})
         self.assertEqual(lt2.flag(NOW), "1")
 
+    def test_with_every_job_off_the_flag_is_left_as_it_is(self):
+        gk, rpc, b, lt2 = self.world()
+        paused.use(ALL_OFF)
+        self.assertIsNone(lt2.flag(NOW))                             # nothing is measured: nothing is "done"
+        self.assertEqual((count(self.con, "kv", "key LIKE 'lt2:%'"), self.logs), (0, []))
+        store.kv_set(self.con, jobs.LT2_FLAG, "0")                   # what an earlier run left stays
+        self.assertEqual(lt2.flag(NOW + 3600), "0")
+        self.assertEqual(self.logs, [])
+
 
 class CacheHook(Lt2Base):
     def _module(self, fn):
@@ -1383,6 +1435,16 @@ class Lt2Once(Lt2Base):
         self.assertEqual((out, self.ledger()["capture"]), (2, 2))
         out, _ = self.run_once("life", gk)
         self.assertEqual((out, self.ledger()["life"]), (1, 1))
+
+    def test_capture_by_hand_just_before_a_whole_hour_says_why_nothing_ran(self):
+        gk, rpc, b, lt2 = self.world()
+        out = jobs.lt2_once("capture", gk, log=self.log, con=self.con, now=NOW + HOUR - 60)
+        self.assertEqual((out, gk.asked("megafilter")), (0, []))
+        self.assertTrue(any("after the whole hour" in x for x in self.logs), self.logs)
+        self.logs.clear()
+        out = jobs.lt2_once("capture", gk, log=self.log, con=self.con, now=NOW + HOUR)
+        self.assertEqual(out, 4)
+        self.assertFalse(any("after the whole hour" in x for x in self.logs), self.logs)
 
     def test_creators_uses_its_own_rpc_client(self):
         gk, rpc, b, lt2 = self.world()
@@ -1441,7 +1503,9 @@ class LoopPass(Lt2Base):
 
     def one_pass(self, gk, rpc, night=False):
         con = self.con
+        # the pass runs at the real clock: without the wait before a whole hour (it has its own tests in Capture)
         with mock.patch("time.sleep", side_effect=Stop), mock.patch("os.nice", create=True), \
+                mock.patch.object(capture, "EDGE_S", 0), \
                 mock.patch.object(jobs, "night", return_value=night), \
                 mock.patch.object(jobs.store, "connect", return_value=con), \
                 mock.patch.object(creators_mod, "rpc", return_value=rpc), \
@@ -1485,6 +1549,8 @@ class LoopPass(Lt2Base):
         self.assertEqual({j: n for j, n in led.items() if j in jobs.LT2_JOBS}, {})
         self.assertEqual(rpc.calls, 0)
         self.assertEqual(count(self.con, "kv", "key LIKE 'idle:lt2:%'"), 0)
+        self.assertEqual(count(self.con, "kv", "key LIKE 'lt2:%'"), 0)             # no "backfill done" either
+        self.assertEqual([x for x in self.logs if x.startswith("lt2")], [])
         self.assertEqual((count(self.con, "life"), count(self.con, "capture"), count(self.con, "creators")), (0, 0, 0))
 
 

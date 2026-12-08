@@ -19,6 +19,10 @@ CoinGecko's hour filter is relative to now ("created between h and h + 1 hours a
 two-hour window that covers the whole clock hour and the pools are then filtered by their creation time here. The list
 comes newest first, PAGES pages at most: when every page came back full, the older hour of the window is asked again
 on its own, so a busy DEX is not cut short. One read is at least 2 calls (a page and the empty page that ends it).
+The window is counted from the time the loop's pass began, CoinGecko counts from the moment the request arrives: in
+the last minutes before a whole hour the two can differ by enough to leave the first seconds of the clock hour out of
+the window, and a pool created then would read as "no longer listed". So no read starts in the last EDGE_S seconds of
+a clock hour; the reads that are due wait those few minutes.
 
 `found` uses the history read's filter (no liquidity floor), live discovery asks for real liquidity: `extra` therefore
 also counts graduations the live filter left out on purpose.
@@ -39,6 +43,7 @@ PAGES = 10            # megafilter pages per read, as the history read uses
 LIVE_S = 3600         # "found live": first seen within an hour of creation
 ERR_TRIES = 3         # a read that failed this many times is given up (no row), so it is never retried forever
 FRESH_S = 2 * HOUR    # a read that became due less than this ago is not a backlog yet (for the backfill flag)
+EDGE_S = 300          # no read starts this close before a whole hour (the window could miss the hour's first seconds)
 DEX_ORDER = ("pumpswap", "raydium", "meteora-damm-v2")
 
 
@@ -111,6 +116,14 @@ def backlog(con, now=None):
     return len(due(con, now - FRESH_S))
 
 
+def window_safe(now):
+    """False in the last EDGE_S seconds of a clock hour. read() asks for "created between h and h + 2 hours ago" with
+    h counted from `now`; the list counts back from the moment each request arrives, which is later (the pass's
+    earlier steps, the reads before this one, the pages of this one). The window's old end therefore sits that much
+    later than planned, and close to a whole hour it would pass the start of the clock hour that is being read."""
+    return now % HOUR < HOUR - EDGE_S
+
+
 def _listed(gk, dex, hmin, hmax):
     """(pool JSONs created between hmin and hmax hours ago, True when every page came back full)."""
     start = gk.calls
@@ -152,11 +165,14 @@ def read(con, gk, hour_ts, dex, now=None):
 def step(con, gk, now=None, max_calls=40):
     """Reads that are due, until about max_calls calls are used (one read is 1 call per page of the list, plus the
     empty page that ends it). Returns the calls used. A failed read is counted and raises; after ERR_TRIES failures
-    that read is given up."""
+    that read is given up. No read starts in the last EDGE_S seconds of a clock hour (see the module text): the step
+    then returns what it has used so far and the rest waits for a later turn."""
     now = time.time() if now is None else now
-    start = gk.calls
+    start, t0 = gk.calls, time.monotonic()
     for hour_ts, dex, st in due(con, now):
         if gk.calls - start >= max_calls:
+            break
+        if not window_safe(now + (time.monotonic() - t0)):     # `now` plus the time this step has already taken
             break
         try:
             read(con, gk, hour_ts, dex, now)

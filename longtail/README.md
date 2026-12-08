@@ -207,7 +207,10 @@ nothing is counted as "not made").
 * **Order in a pass,** after the live steps: creator (RPC), capture, life, crash, cohort; each takes at most 40 calls.
   A pass that already took 20 s starts no further step and the next pass goes on with the job that was cut, so live
   discovery keeps its minute. A step that fails logs one line and waits 10 minutes; the loop goes on. `capture` takes
-  at most `LONGTAIL_LT2_CAPTURE_DAY` (1,500) calls a UTC day, so a busy DEX cannot use up the slot.
+  at most `LONGTAIL_LT2_CAPTURE_DAY` (1,500) calls a UTC day, so a busy DEX cannot use up the slot. It starts no read
+  in the last 5 minutes of a clock hour: CoinGecko counts the "hours ago" window from the moment a request arrives, so
+  a read that close to a whole hour could leave out the pools of the hour's first seconds; what is due waits those
+  minutes. With every one of these jobs switched off, `lt2:backfill_done` is neither written nor logged.
 * **Nothing is asked forever.** Every pool, hour and token has a status row: a pool without minute candles gets a
   `crash` row with `n_min` 0, a day-candle read that fails three times stays `error`, a capture read that fails three
   times is given up, a token without a curve account gets an empty creator.
