@@ -2,7 +2,7 @@
  {
   "datum": "2026-12-08",
   "naslov": "Provjeri bondani token",
-  "tekst": "nova stranica Provjeri bondani token (link sa stranice preživljavanja nakon bondanja): zalijepiš adresu tokena i za nekoliko sekundi vidiš je li bondao, je li još živ po pravilu praćenja, kako su prošli slični raniji tokeni i što Solana kaže u tom trenutku. Ništa se ne potpisuje i ništa se ne sprema."
+  "tekst": "nova stranica Provjeri bondani token: zalijepiš adresu tokena u polje odmah ispod naslova stranice preživljavanja nakon bondanja (ili klikneš „provjeri” uz token u „Zadnja bondanja”) i za nekoliko sekundi vidiš je li bondao, je li još živ po pravilu praćenja, kako su prošli slični raniji tokeni i što Solana kaže u tom trenutku. Ništa se ne potpisuje i ništa se ne sprema. Hackathon stranica vodi na provjeru i navodi naredbu za provjeru iz naredbenog retka."
  },
  {
   "datum": "2026-12-08",
