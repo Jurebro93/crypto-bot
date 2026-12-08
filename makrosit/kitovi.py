@@ -9,8 +9,8 @@ Sources (free, public, keyless):
   positions    POST https://api.hyperliquid.xyz/info {"type": "clearinghouseState", "user": <address>} for each chosen
                account (weight 2 of Hyperliquid's 1200 per minute and IP), paced PACE_S apart.
 Choice: the TOP_VALUE largest accounts by account value plus the TOP_VOLUME most active by the month's volume (not
-already in), N_MAX at most. Refreshed every EVERY_H hours: about 12 x 120 = 1,440 position reads a day (~240 weight a
-pass, a fifth of one minute's limit) plus 1 leaderboard download a day.
+already in), N_MAX at most. Refreshed every EVERY_H hours (6 since 8.12.; was 2): about 4 x 120 = 480 position reads
+a day (was 12 x 120 = 1,440; ~240 weight a pass, a fifth of one minute's limit) plus 1 leaderboard download a day.
 
 Stored (makro_sit.db, source "hl_kitovi"): per coin the whale long / short USD and counts, the liquidation clusters
 (the long positions' liquidation prices below the price and the shorts' above, binned by distance; the bin with the
@@ -27,7 +27,7 @@ from makrosit import collect as C
 LEADERBOARD = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard"
 TOP_VALUE, TOP_VOLUME, N_MAX = 80, 40, 120
 PACE_S = 0.3
-EVERY_H = 2
+EVERY_H = C.KITOVI_EVERY_H   # the schedule itself: collect.SOURCES
 LB_EVERY = 86400
 TOP_POS = 15
 MIN_POS_USD = 10_000  # a position smaller than this is not a whale's bet (dust left on big accounts)
