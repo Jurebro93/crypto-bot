@@ -47,15 +47,15 @@ T = {
         sim_skip="{k} calls without this measurement are left out.", sim_eq="Running profit / loss, oldest call first",
         cmp_h="@{h} against the median influencer", cmp_me="@{h}", cmp_base="Median",
         cmp_rows=("Higher 1 hour after the post", "Reached +15 % within 24 h", "Median 24 h result"),
-        cmp_note="Median of {a} accounts with 10+ clean measured calls.",
+        cmp_note="Median of {a} accounts with enough clean measured calls.",
         rug_h="Rug check at a glance", rug_pass="{ok} of {n} checks pass", rug_flag="Flagged as a rug by our filter on {d}.",
         rug_note="Measured on-chain data from our last check ({d}), not an accusation or a guarantee.",
         rug_note_nd="Measured on-chain data, not an accusation or a guarantee.",
         auth_conf="sources disagree",
         lp="Liquidity locked", lp_t="at least 90 %", hold_h="Who holds the supply (top 20 holders, by class)",
         top_h="Supply held by the top holders", top_rest="Everyone else", top_top="Top holders",
-        coins_h="Coins @{h} called", coins_note="Tokens with a MemeSonar page, most calls first. Median 24 h result of the "
-                                               "clean calls.", coin_chip="{sym} · {k}× · {med}", coin_chip1="{sym} · {k}×",
+        coins_h="Coins @{h} called", coins_note="Tokens with a MemeSonar page, newest call first, with the 24 h result "
+                                               "of the first call.", coin_chip="{sym} · {med}", coin_chip1="{sym}",
         inf_h="Influencers who called {sym}", inf_chip="@{h} · {k}×",
         next_h="Check more", next=(("/check-influencer", "Check any influencer"), ("/rug-check", "Rug check a token"),
                                    ("/influencers", "Influencer leaderboard"), ("/pricing", "Live calls and alerts (pricing)")),
@@ -83,7 +83,7 @@ T = {
         sim_skip="Izostavljeno je {k} poziva bez tog mjerenja.", sim_eq="Zbirna dobit / gubitak, od najstarijeg poziva",
         cmp_h="@{h} u odnosu na medijan influencera", cmp_me="@{h}", cmp_base="Medijan",
         cmp_rows=("Viša sat nakon objave", "Doseglo +15 % unutar 24 h", "Medijan nakon 24 h"),
-        cmp_note="Medijan {a} računa s 10+ čistih izmjerenih poziva.",
+        cmp_note="Medijan {a} računa s dovoljno čistih izmjerenih poziva.",
         rug_h="Provjera ruga na prvi pogled", rug_pass="Prolazi {ok} od {n} provjera",
         rug_flag="Naš filtar označio ga je kao rug {d}.",
         rug_note="Izmjereni podaci s blockchaina iz zadnje provjere ({d}), a ne optužba ni jamstvo.",
@@ -91,9 +91,9 @@ T = {
         auth_conf="izvori se ne slažu",
         lp="Zaključana likvidnost", lp_t="barem 90 %", hold_h="Tko drži ponudu (top 20 holdera po klasi)",
         top_h="Udio ponude kod najvećih holdera", top_rest="Svi ostali", top_top="Najveći holderi",
-        coins_h="Coini koje je @{h} zvao", coins_note="Tokeni koji imaju stranicu na MemeSonaru, prvo oni s najviše "
-                                                     "poziva. Medijan nakon 24 h na čistim pozivima.",
-        coin_chip="{sym} · {k}× · {med}", coin_chip1="{sym} · {k}×",
+        coins_h="Coini koje je @{h} zvao", coins_note="Tokeni koji imaju stranicu na MemeSonaru, prvo najnoviji poziv, "
+                                                     "s rezultatom prvog poziva nakon 24 h.",
+        coin_chip="{sym} · {med}", coin_chip1="{sym}",
         inf_h="Influenceri koji su zvali {sym}", inf_chip="@{h} · {k}×",
         next_h="Provjeri još", next=(("/hr/provjeri-influencera", "Provjeri bilo kojeg influencera"),
                                      ("/hr/provjera", "Provjera ruga za token"), ("/hr/influenceri", "Ljestvica influencera"),
@@ -799,7 +799,7 @@ QA = {
         sim_a="Buying $100 of each of the {n} clean measured calls and selling 24 hours later, with 3 % for fees and "
               "slippage, would have turned {inv} into {back} ({pl}). Past calls, not a prediction.",
         coins_q="Which coins has @{h} called?",
-        coins_a="Most often: {items}.", coin_item="{sym} ({k} calls)", coin_item1="{sym} (1 call)"),
+        coins_a="Most recent: {items}.", coin_item="{sym} ({k} calls)", coin_item1="{sym}"),   # 8.12.: one call per token
     "hr": dict(
         rug_q="Je li {sym} rug pull?",
         rug_flag="Prema našem mjerenju da: naš filtar ruga označio je {sym} {d} i tada smo ga prestali pratiti.",
@@ -818,7 +818,7 @@ QA = {
         sim_a="Da si za $100 kupio svaki čisti izmjereni poziv (ukupno {n}) i prodao 24 sata kasnije, uz 3 % troška za "
               "naknade i slippage, od {inv} bi ostalo {back} ({pl}). Prošli pozivi, ne predviđanje.",
         coins_q="Koje je coine @{h} zvao?",
-        coins_a="Najčešće: {items}.", coin_item="{sym} ({k} {p})", coin_item1="{sym} (1 poziv)"),
+        coins_a="Najnoviji: {items}.", coin_item="{sym} ({k} {p})", coin_item1="{sym}"),
 }
 
 
@@ -870,7 +870,7 @@ def move_qa(sym, px, lang):
 
 def profile_qa(handle, s, calls, coins, lang):
     """Extra profile questions from the clean calls: best call, follow-every-call result, coins called.
-    coins: [(symbol, number of calls)] most called first."""
+    coins: [(symbol, number of calls)] newest first (8.12.: one clean call per token, so the number is 1)."""
     q, P = QA[lang], _P()
     out = []
     if not s.get("enough"):

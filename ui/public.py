@@ -37,25 +37,26 @@ _inflight = {}   # path -> Event while one thread builds that public page (23.11
 L = {
     "en": dict(
         lb_title="Crypto influencer leaderboard: who really moves Solana tokens",
-        lb_desc="Scores for {n} crypto influencers on X, measured on every Solana token call: hit rate, 24h peak, rugs "
-                "and late calls. Updated daily.",
+        lb_desc="Scores for {n} crypto influencers on X, measured on their first call of each Solana token: share "
+                "that reached +15 %, 24 h result and rugs. Updated daily.",
         lb_h1="Crypto influencer leaderboard",
         lb_lead="We measure what the price did after every Solana token call an influencer posts on X: 1 hour, 24 hours, "
                 "the peak, and whether it rugged. The score shows who actually moves the market.",
-        cols=("#", "Influencer", "Verdict", "1 h", "24 h", "Score", "Hit rate", "Median 24h peak", "Rugs", "Late calls",
-              "Followers", "Calls (14 d)"),
+        cols=("#", "Influencer", "Verdict", "1 h", "24 h", "Score", "Reached +15 %", "Median 24 h result", "Rugs",
+              "Clean calls", "Followers", "Calls (14 d)"),
         how_h="How the score works",
         how=("1 h: share of calls that reached +10 % before a −20 % stop within the first hour, measured from the minute "
              "of the call (last 14 days).",
              "24 h: share of calls still in profit a day later.",
              "Verdict, from those two numbers: holds up (1 h {h1} or more and 24 h {d24} or more), quick exit only (1 h "
              "{h1} or more, 24 h lower), not worth it (1 h under {h1}), too few calls (under {n} measured in 14 days).",
-             "Period: verdict, 1 h, 24 h and Calls (14 d) cover the last 14 days; score, hit rate, median 24h peak, rugs "
-             "and late calls cover every measured call (the profile shows that total).",
-             "Hit rate: share of calls that gained at least 50% within 24 hours.",
-             "Median 24h peak: the typical highest point within 24 hours after the call.",
-             "Rugs: share of called tokens that dropped 90% or more.",
-             "Late calls: calls made after the price had already doubled in the 2 hours before.",
+             "Period: verdict, 1 h, 24 h and Calls (14 d) cover the last 14 days; reached +15 %, median 24 h result, "
+             "rugs and clean calls cover every clean call, the same calls the profile counts.",
+             "Clean calls: the first post on each token, outcome measured, not made after the price had already "
+             "doubled, not found through winner searches. Only accounts with enough clean calls get a rank.",
+             "Reached +15 %: share of clean calls whose token reached +15 % within 24 hours.",
+             "Median 24 h result: the typical price change a day after the call.",
+             "Rugs: share of clean calls whose token was 90 % or more lower a day later.",
              "Bots that post every new token are excluded. Few measured calls means a less certain score.",
              "Each profile also shows tradable outcomes: price higher 1 hour after the post, calls that reached +15 %, "
              "median 24 h result, on clean calls only (not late, not found through winner searches)."),
@@ -68,7 +69,8 @@ L = {
         cards=("Score", "Hit rate", "Median 24h peak", "Rugs", "Followers", "Calls measured"),
         inf_h="Does the market listen?", inf=("Volume at least doubled in the hour after the post",
                                               "Price higher 1 hour after the post", "Typical views per post"),
-        calls_h="Recent calls", calls_note="Calls older than 24 hours, with their outcome. Fresh calls are for members.",
+        calls_h="Recent calls", calls_note="The first call on each token, older than 24 hours, with its measured outcome. Fresh calls are "
+                                         "for members.",
         ccols=("Date", "Token", "Market cap", "1 h", "24 h", "24h peak", "Post"),
         locked="{n} new calls in the last 24 hours. Fresh calls are part of the Pro plan, which opens soon.",
         lb_lock="Calls younger than 24 hours, copyability and the accuracy of every score are part of the Pro plan.",
@@ -77,25 +79,26 @@ L = {
         "endorsements.", home="/", lb="/influencers", prof="/influencer/", login="Log in"),
     "hr": dict(
         lb_title="Ljestvica kripto influencera: tko stvarno pomiče Solana tokene",
-        lb_desc="Ocjene {n} crypto influencera na X-u, izmjerene na svakom pozivu Solana tokena: pogodak, vrh u 24 h, "
-                "rugovi i kasni pozivi. Osvježava se svaki dan.",
+        lb_desc="Ocjene {n} crypto influencera na X-u, izmjerene na prvom pozivu svakog Solana tokena: udio koji je "
+                "dosegao +15 %, rezultat nakon 24 h i rugovi. Osvježava se svaki dan.",
         lb_h1="Ljestvica crypto influencera",
         lb_lead="Za svaki poziv Solana tokena koji influencer objavi na X-u mjerimo što je cijena napravila: nakon sat "
                 "vremena, nakon 24 sata, najviši vrh i je li završio kao rug. Ocjena pokazuje tko stvarno pomiče tržište.",
-        cols=("#", "Influencer", "Presuda", "1 h", "24 h", "Ocjena", "Pogodak", "Medijan vrha 24 h", "Rugovi",
-              "Kasni pozivi", "Pratitelji", "Pozivi (14 d)"),
+        cols=("#", "Influencer", "Presuda", "1 h", "24 h", "Ocjena", "Doseglo +15 %", "Medijan nakon 24 h", "Rugovi",
+              "Čisti pozivi", "Pratitelji", "Pozivi (14 d)"),
         how_h="Kako se računa ocjena",
         how=("1 h: udio poziva koji su u prvom satu došli do +10 % prije stopa −20 %, mjereno od minute poziva (zadnjih "
              "14 dana).",
              "24 h: udio poziva koji su dan kasnije u plusu.",
              "Presuda iz ta dva broja: drži se (1 h {h1} ili više i 24 h {d24} ili više), samo brzo (1 h {h1} ili više, "
              "24 h manje), ne isplati se (1 h ispod {h1}), premalo poziva (manje od {n} izmjerenih u 14 dana).",
-             "Razdoblje: presuda, 1 h, 24 h i Pozivi (14 d) odnose se na zadnjih 14 dana; ocjena, pogodak, medijan vrha "
-             "24 h, rugovi i kasni pozivi na sve izmjerene pozive (taj zbroj je na profilu).",
-             "Pogodak: udio poziva koji su narasli barem 50% u 24 sata.",
-             "Medijan vrha 24 h: tipičan najviši rast u 24 sata nakon poziva.",
-             "Rugovi: udio pozvanih tokena koji su pali 90% ili više.",
-             "Kasni pozivi: pozivi nakon što se cijena već udvostručila u 2 sata prije.",
+             "Razdoblje: presuda, 1 h, 24 h i Pozivi (14 d) odnose se na zadnjih 14 dana; doseglo +15 %, medijan nakon "
+             "24 h, rugovi i čisti pozivi na sve čiste pozive, iste koje broji profil.",
+             "Čisti pozivi: prva objava o svakom tokenu, ishod izmjeren, ne nakon što se cijena već udvostručila, ne "
+             "nađeni preko pretrage pobjednika. Mjesto na ljestvici dobiju samo računi s dovoljno čistih poziva.",
+             "Doseglo +15 %: udio čistih poziva čiji je token u 24 sata dosegao +15 %.",
+             "Medijan nakon 24 h: tipična promjena cijene dan nakon poziva.",
+             "Rugovi: udio čistih poziva čiji je token dan kasnije bio 90 % ili više niže.",
              "Botovi koji objavljuju svaki novi token su izbačeni. Malo izmjerenih poziva znači manje sigurnu ocjenu.",
              "Svaki profil pokazuje i trgovive ishode: cijena viša sat nakon objave, pozivi koji su dosegli +15 %, medijan "
              "nakon 24 h, samo na čistim pozivima (ne kasnima, ne nađenima preko pretrage pobjednika)."),
@@ -108,7 +111,8 @@ L = {
         cards=("Ocjena", "Pogodak", "Medijan vrha 24 h", "Rugovi", "Pratitelji", "Izmjerenih poziva"),
         inf_h="Sluša li ga tržište?", inf=("Volumen se barem udvostručio u satu nakon objave",
                                            "Cijena viša sat nakon objave", "Tipičan broj pregleda objave"),
-        calls_h="Zadnji pozivi", calls_note="Pozivi stariji od 24 sata, s ishodom. Svježi pozivi su za članove.",
+        calls_h="Zadnji pozivi", calls_note="Prvi poziv svakog tokena, stariji od 24 sata, s izmjerenim ishodom. Svježi pozivi su za "
+                                         "članove.",
         ccols=("Datum", "Token", "Tržišna vrijednost", "1 h", "24 h", "Vrh 24 h", "Objava"),
         locked="{n} novih poziva u zadnja 24 sata. Svježi pozivi dio su paketa Pro, koji se uskoro otvara.",
         lb_lock="Pozivi mlađi od 24 sata, kopirljivost i točnost svake ocjene dio su paketa Pro.",
@@ -128,15 +132,15 @@ P2 = {
                  "Updated daily.",
         who="<b>x.com/{h}</b>{name} · {f} followers · calls measured since {since}",
         h_h="What their calls did (clean, measured calls)",
-        h_note="Clean = real posts, outcome measured, not after the price had already doubled, not found through "
-               "winner searches, older than 24 h. Bot accounts are excluded.",
+        h_note="Clean = the first post on each token, outcome measured, not after the price had already doubled, not "
+               "found through winner searches, older than 24 h. Bot accounts are excluded.",
         hcards=("Clean calls", "Higher after 1 h", "Reached +15 % in 24 h", "Median 24 h result", "Rugged (−90 %+)"),
-        base_h="Against the median account", base="Median of {a} accounts with 10+ clean calls: higher after 1 h "
+        base_h="Against the median account", base="Median of {a} accounts with enough clean calls: higher after 1 h "
                "{up}, reached +15 % {hit}, median 24 h result {med}.",
         months_h="Month by month", mcols=("Month", "Calls", "Reached +15 %", "Median 24 h", "Rugs"),
         best_h="Best and worst call (24 h result)", best="Best", worst="Worst",
         sess_h="When they post", sess={"asia": "Asia (00–08 UTC)", "eu": "Europe (08–14 UTC)", "us": "US (14–24 UTC)"},
-        few="Too little data", few_note="Fewer than {m} clean measured calls: no verdict yet. The page stays out of "
+        few="Too little data", few_note="Too few clean measured calls: no verdict yet. The page stays out of "
             "search results until there is enough data.",
         lock="{n} new calls in the last 24 hours. Fresh calls, the copyability of this account and the measured "
              "accuracy of its verdict are part of the Pro plan.",
@@ -154,15 +158,15 @@ P2 = {
                  "Osvježava se svaki dan.",
         who="<b>x.com/{h}</b>{name} · {f} pratitelja · pozive mjerimo od {since}",
         h_h="Što su mu pozivi napravili (čisti, izmjereni pozivi)",
-        h_note="Čisti = prave objave, ishod izmjeren, ne nakon što se cijena već udvostručila, ne nađeni preko "
-               "pretrage pobjednika, stariji od 24 h. Bot računi su izbačeni.",
+        h_note="Čisti = prva objava o svakom tokenu, ishod izmjeren, ne nakon što se cijena već udvostručila, ne "
+               "nađeni preko pretrage pobjednika, stariji od 24 h. Bot računi su izbačeni.",
         hcards=("Čistih poziva", "Viša nakon 1 h", "Doseglo +15 % u 24 h", "Medijan nakon 24 h", "Rug (−90 %+)"),
-        base_h="U odnosu na medijan računa", base="Medijan {a} računa s 10+ čistih poziva: viša nakon 1 h {up}, "
+        base_h="U odnosu na medijan računa", base="Medijan {a} računa s dovoljno čistih poziva: viša nakon 1 h {up}, "
                "doseglo +15 % {hit}, medijan nakon 24 h {med}.",
         months_h="Mjesec po mjesec", mcols=("Mjesec", "Pozivi", "Doseglo +15 %", "Medijan 24 h", "Rugovi"),
         best_h="Najbolji i najgori poziv (rezultat nakon 24 h)", best="Najbolji", worst="Najgori",
         sess_h="Kad objavljuje", sess={"asia": "Azija (00–08 UTC)", "eu": "Europa (08–14 UTC)", "us": "SAD (14–24 UTC)"},
-        few="Premalo podataka", few_note="Manje od {m} čistih izmjerenih poziva: još nema presude. Stranica ostaje izvan "
+        few="Premalo podataka", few_note="Premalo čistih izmjerenih poziva: još nema presude. Stranica ostaje izvan "
             "rezultata pretrage dok ne skupi dovoljno podataka.",
         lock="{n} novih poziva u zadnja 24 sata. Svježi pozivi, kopirljivost ovog računa i izmjerena točnost njegove "
              "presude dio su paketa Pro.",
@@ -469,7 +473,9 @@ LB_T = {
                     "<a href=/glossary/front-running>front-running</a>.",
                     "Rising stars have fewer followers and fewer bots watching them, so a good call leaves room for you.",
                     "<a href=/blog/why-big-influencer-calls-are-hard-to-trade>Read the full explanation, with a bot-queue calculator →</a>"),
-               cmp_h="What happened after their calls (median)", cmp=("Peak within 24 h", "1 hour after", "Calls measured")),
+               cmp_h="What happened after their calls (median)", cmp=("24 hours after", "1 hour after", "Calls measured"),
+               collect_h="Still collecting calls",
+               collect_note="Not enough clean calls yet for a rank. Their profiles show what we have measured so far."),
     "hr": dict(rising="Rastuće zvijezde", stars="Zvijezde",
                rising_note="Manje poznati influenceri s izmjerenom poviješću: manje pratitelja, manje botova koji čekaju "
                            "njihove pozive. Takve vrijedi naći rano.",
@@ -484,7 +490,10 @@ LB_T = {
                     "<a href=/hr/rjecnik/front-running>front-running</a>.",
                     "Rastuće zvijezde imaju manje pratitelja i manje botova koji ih prate, pa dobar poziv ostavlja prostora i tebi.",
                     "<a href=/hr/blog/zasto-je-tesko-trgovati-pozive-velikih-influencera>Cijelo objašnjenje s kalkulatorom reda botova →</a>"),
-               cmp_h="Što se dogodilo nakon njihovih poziva (medijan)", cmp=("Vrh unutar 24 h", "Sat nakon", "Izmjerenih poziva")),
+               cmp_h="Što se dogodilo nakon njihovih poziva (medijan)", cmp=("Dan nakon", "Sat nakon", "Izmjerenih poziva"),
+               collect_h="Još skupljamo pozive",
+               collect_note="Još nemaju dovoljno čistih poziva za mjesto na ljestvici. Na profilu je ono što smo dosad "
+                            "izmjerili."),
 }
 
 
@@ -497,15 +506,17 @@ def _median(xs):
 
 
 def _call_stats(handles):
-    """Median 24 h peak and 1 h change of the measured calls of these influencers (calls older than 24 h)."""
+    """Median 24 h result and 1 h change of the clean calls of these influencers (ui/kolstats.CLEAN: first call per
+    token, older than 24 h). 8.12. (audit influenceri-5): was the median 24 h PEAK of every post, repeats included."""
     if not handles:     # 10.11.: asked before opening, an empty list used to leave the connection open
         return None
     con = _con()
     if con is None:
         return None
+    from ui import kolstats as KS
     try:
         q = ",".join("?" * len(handles))
-        rows = con.execute(f"SELECT max24, r1h FROM calls WHERE kind='call' AND ts < ? AND handle IN ({q})",
+        rows = con.execute(f"SELECT r24h, r1h FROM {KS.source(('c.r1h', 'c.r24h'))} WHERE {KS.CLEAN} AND handle IN ({q})",
                            (int(time.time()) - PUBLIC_DELAY_S, *handles)).fetchall()
     except sqlite3.OperationalError:
         return None
@@ -515,6 +526,34 @@ def _call_stats(handles):
     if not rows:
         return None
     return _median([r[0] for r in rows]), _median([r[1] for r in rows]), len(rows)
+
+
+BOARD_TTL_S = 900   # 8.12.: the clean numbers of every account, one pass over kol.db per 15 min, shared
+
+
+def clean_board():
+    """{lowercase handle: ui/kolstats.board row (n, up1h, hit15, med24, rug)}: the same clean calls as the profile,
+    for the leaderboard and the profile's similar-accounts chips. {} without kol.db (the board then ranks nobody)."""
+    from ui import javniteret
+    return javniteret.shared(("clean_board", _kol_db()), BOARD_TTL_S, _clean_board)
+
+
+def _clean_board():
+    from ui import kolstats as KS
+    con = _con()
+    if con is None:
+        return {}
+    try:
+        return {h.lower(): v for h, v in KS.board(con).items()}
+    finally:
+        con.close()
+
+
+def is_ranked(b):
+    """8.12. (audit influenceri-2): an account gets a rank (and its score is shown) only with at least
+    kolstats.MIN_CLEAN clean calls, the number its profile needs before it says anything."""
+    from ui import kolstats as KS
+    return bool(b) and (b.get("n") or 0) >= KS.MIN_CLEAN
 
 
 def _rng(s):
@@ -547,10 +586,14 @@ def _verdict_cells(v, lang):
         h1 = d24 = None
     else:
         k, n = v["key"], v["n"]
-        h1 = v["h1"]
+        # 8.12. (audit influenceri-4): the 1 h share from fewer than VERDICT_MIN_N measured calls is not shown either
+        # ("too few calls 100 %" was one or two calls), the same rule as the 24 h cell below
+        h1 = v["h1"] if (v.get("n1") or 0) >= KS.VERDICT_MIN_N else None
         # 10.11. (pregled): like ui/kol.py, a 24-h share from fewer than VERDICT_MIN_N calls is not shown ("100 %" of 1)
         d24 = v["plus24"] / v["n24"] if (v.get("n24") or 0) >= KS.VERDICT_MIN_N else None
     word = KS.VERDICT_WORD_EN[k] if lang == "en" else (v["word"] if v else KS.VERDICT_WORD[k])
+    if lang == "en" and v and v.get("few") == "mjerenja":   # 8.12. (audit influenceri-3): calls, but not measured
+        word = KS.VERDICT_UNMEASURED_EN
     few = " mut" if k == "premalo" else ""
     return (f"<td class=vdc><span class='vd {KS.VERDICT_DOT[k]}'></span>{esc(word)}</td>"
             f"<td class='n vdc{few}'>{_pct(h1)}</td><td class='n vdc{few}'>{_pct(d24)}</td>")
@@ -560,6 +603,9 @@ def leaderboard(lang):
     t, x = L[lang], LB_T[lang]
     allrows = influencers()
     stars = star_handles()
+    board = clean_board()
+    # 8.12. (audit influenceri-2): ranked accounts first (score order), then the ones still collecting calls
+    allrows = sorted(allrows, key=lambda r: not is_ranked(board.get(r["handle"].lower())))
     star_rows = [r for r in allrows if is_star(r, stars)][:50]
     rising = [r for r in allrows if not is_star(r, stars)][:100]
     c = t["cols"]
@@ -568,19 +614,30 @@ def leaderboard(lang):
     vs = _verdicts()
 
     def table(rows):
+        # 8.12. (audit influenceri-2): a rank only with enough clean calls (first call per token), the profile's own
+        # rule; the rest are listed without a rank, score or rate. The rate columns come from the same clean calls as
+        # the profile (influenceri-5, presjek-3: was the +50 % wick hit rate, the 24 h peak and the 'rug' flag of
+        # another sample), and the count of those calls stands next to them.
+        ranked = [r for r in rows if is_ranked(board.get(r["handle"].lower()))]
         trs = []
-        for i, r in enumerate(rows, 1):
-            s = r["s"]
+        for i, r in enumerate(ranked, 1):
+            s, b = r["s"], board[r["handle"].lower()]
             trs.append(f"<tr><td class=mut>{i}</td><td><a href=\"{t['prof']}{r['handle']}\">@{esc(r['handle'])}</a></td>"
                        + _verdict_cells(vs.get(r["handle"].lower()), lang)
-                       + f"<td class=n><b>{r['score']:.0f}</b>{_rng(s)}</td><td class=n>{_pct(s.get('hit_rate'))}</td>"
-                       f"<td class='n {_cls(s.get('med_max24'))}'>{_pct(s.get('med_max24'), True)}</td>"
-                       f"<td class=n>{_pct(s.get('rug_rate'))}</td><td class=n>{_pct(s.get('prepump_rate'))}</td>"
+                       + f"<td class=n><b>{r['score']:.0f}</b>{_rng(s)}</td><td class=n>{_pct(b['hit15'])}</td>"
+                       f"<td class='n {_cls(b['med24'])}'>{_pct(b['med24'], True)}</td>"
+                       f"<td class=n>{_pct(b['rug'])}</td><td class=n>{b['n']}</td>"
                        f"<td class=n>{_int(r['followers'], lang)}</td>"
                        # 7.12. (audit): the same 14 days as the verdict next to it (was: every measured call)
                        f"<td class=n>{(vs.get(r['handle'].lower()) or {}).get('n', 0)}</td></tr>")
-        return (f"<div class=tw><table class=coins><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"
-                if trs else f"<p class=mut>{t['none']}</p>")
+        out = (f"<div class=tw><table class=coins><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"
+               if trs else f"<p class=mut>{t['none']}</p>")
+        rest = [r for r in rows if not is_ranked(board.get(r["handle"].lower()))]
+        if rest:
+            out += (f"<h3 style='margin:22px 0 6px;font-size:17px'>{x['collect_h']}</h3><p class=mut>{x['collect_note']}</p>"
+                    "<div class=chips>" + "".join(f"<a href=\"{t['prof']}{r['handle']}\">@{esc(r['handle'])}</a>"
+                                                  for r in rest) + "</div>")
+        return out
     have = {r["handle"].lower() for r in star_rows}
     waiting = sorted(h for h in stars if h not in have)
     from kol.collect import STARS_DEFAULT
@@ -640,34 +697,29 @@ def profile(handle, lang):
         return None
     cut = int(time.time()) - PUBLIC_DELAY_S
     try:
-        calls = con.execute("SELECT ts, token, symbol, url, mcap0, r1h, r24h, max24 FROM calls WHERE handle=? AND "
-                            "kind='call' AND ts < ? ORDER BY ts DESC LIMIT 25", (h, cut)).fetchall()
         fresh = con.execute("SELECT COUNT(DISTINCT token) FROM calls WHERE handle=? AND kind='call' AND ts >= ?",
                             (h, cut)).fetchone()[0]
-        infl = con.execute("SELECT vol_lift, r1h, views FROM calls WHERE handle=? AND kind='call' AND first_by_kol=1 "
-                           "AND p0 IS NOT NULL AND bad IS NULL AND ts < ?", (h, cut)).fetchall()
     except sqlite3.OperationalError:
-        calls, fresh, infl = [], 0, []
+        fresh = 0
     finally:
         con.close()
-    hit, mx, rug, late = (_pct(s.get("hit_rate")), _pct(s.get("med_max24"), True), _pct(s.get("rug_rate")),
-                          _pct(s.get("prepump_rate")))
-    m = s.get("measured", 0)
-    sc = f"{me['score']:.0f}"
-    cards = "".join(f"<div class=card><b>{v}</b><span>{lab}</span></div>" for v, lab in zip(
-        (sc, hit, mx, rug, _int(me["followers"], lang), m), t["cards"]))
-    summary = t["summary"].format(h=esc(h), m=m, hit=hit, mx=mx, rug=rug, late=late)
-    lifts = [r["vol_lift"] for r in infl if r["vol_lift"] is not None]
-    r1 = [r["r1h"] for r in infl if r["r1h"] is not None]
-    views = sorted(r["views"] for r in infl if r["views"])
-    inf_rows = [(t["inf"][0], _pct(sum(1 for x in lifts if x >= 2) / len(lifts)) if lifts else "–"),
-                (t["inf"][1], _pct(sum(1 for x in r1 if x > 0) / len(r1)) if r1 else "–"),
+    honest = honest_block(h, lang, me)
+    clean = honest["calls"]
+    # 8.12. (audit influenceri-6/7): ONE sample on the whole page, the clean calls (first call per token) of
+    # honest_block. Gone: the legacy cards (score, +50 % wick hit rate, 24 h peak, 'rug' flag, "Calls measured" of
+    # kols.stats), "Does the market listen?" over first_by_kol rows, and the recent-calls table of the last 25 posts
+    # with no outcome, repeats and dust market caps.
+    enough = honest["enough"]
+    lifts = [c["vol_lift"] for c in clean if c.get("vol_lift") is not None]
+    r1 = [c["r1h"] for c in clean if c["r1h"] is not None]
+    views = sorted(c["views"] for c in clean if c.get("views"))
+    inf_rows = [(t["inf"][0], _pct(sum(1 for x in lifts if x >= 2) / len(lifts)) if lifts and enough else "–"),
+                (t["inf"][1], _pct(sum(1 for x in r1 if x > 0) / len(r1)) if r1 and enough else "–"),
                 (t["inf"][2], _int(views[len(views) // 2], lang) if views else "–")]
     inf_html = ("<div class=tw><table><tbody>" + "".join(f"<tr><td>{a}</td><td class=n><b>{b}</b></td></tr>"
                                                       for a, b in inf_rows) + "</tbody></table></div>")
-    honest = honest_block(h, lang, me)
-    clean = honest["calls"]
-    slugs = coin_slugs({c["token"] for c in clean} | {c["token"] for c in calls})
+    calls = clean[:25]
+    slugs = coin_slugs({c["token"] for c in clean})
     crow = []
     for c in calls:
         d = time.strftime("%Y-%m-%d", time.gmtime(c["ts"]))
@@ -686,14 +738,16 @@ def profile(handle, lang):
             f"{t['cta']}</a></div>")
     idx = rows.index(me)
     near = [r for r in rows[max(0, idx - 4):idx + 5] if r is not me][:8]
-    sim = "".join(f"<a href=\"{t['prof']}{r['handle']}\">@{esc(r['handle'])} · {r['score']:.0f}</a>" for r in near)
+    board = clean_board()   # 8.12. (audit influenceri-2): a score only next to an account that has a rank
+    sim = "".join(f"<a href=\"{t['prof']}{r['handle']}\">@{esc(r['handle'])}"
+                  + (f" · {r['score']:.0f}" if is_ranked(board.get(r["handle"].lower())) else "") + "</a>" for r in near)
     base = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
     # 3.12. (SEO: crawled, not indexed): a summary written from this account's own numbers, the account against the
     # median one, every call on a timeline, the follow-every-call simulator, the coins it called, a visible FAQ and the
     # date the data last changed. All from the calls honest_block already read (no new query but the slug lookup).
     from ui import bogatije as B
     s, basev = honest["stats"], honest["base"]
-    newest = max([c["ts"] for c in clean] + [c["ts"] for c in calls], default=None)
+    newest = max([c["ts"] for c in clean], default=None)
     upd_ts = min(int(time.time()), newest + PUBLIC_DELAY_S) if newest else None
     agg = {}
     for c in clean:
@@ -702,7 +756,7 @@ def profile(handle, lang):
         a["ts"] = max(a["ts"], c["ts"])
         if c["r24h"] is not None:
             a["r"].append(c["r24h"])
-    called = sorted(((tok, a) for tok, a in agg.items() if tok in slugs), key=lambda x: (-x[1]["k"], -x[1]["ts"]))[:12]
+    called = sorted(((tok, a) for tok, a in agg.items() if tok in slugs), key=lambda x: -x[1]["ts"])[:12]
     bt = B.T[lang]
     coin_items = [(f"{C[lang]['prof']}{slugs[tok]}",
                    (bt["coin_chip"] if a["r"] else bt["coin_chip1"]).format(sym=esc(a["sym"]), k=a["k"],
@@ -729,7 +783,7 @@ def profile(handle, lang):
             f"<h1>@{esc(h)}{(' <span class=mut style=font-weight:500>' + esc(me['name']) + '</span>') if me['name'] and not BAD.search(me['name']) else ''}</h1>"
             f"<p class=mut>{honest['who']}</p><p class=lead>{honest['verdict']}</p>{B.updated(upd_ts, lang)}</section>"
             + (f"<h2 class=s>{bt['sum_h']}</h2><p class=rq-sum>{summary_p}</p>" if summary_p else "")
-            + f"{honest['html']}{rich}{lock}<div class=cards>{cards}</div>"
+            + f"{honest['html']}{rich}{lock}"
             f"<h2 class=s>{t['inf_h']}</h2>{inf_html}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
             f"{calls_html}" + B.chips(bt["coins_h"].format(h=esc(h)), coin_items, bt["coins_note"]) + faq_html
             + (f"<h2 class=s>{t['similar']}</h2><div class=chips>{sim}</div>" if sim else "")

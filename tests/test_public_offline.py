@@ -18,15 +18,16 @@ def _db():
     con.executescript("""CREATE TABLE kols (handle TEXT PRIMARY KEY, name TEXT, followers INTEGER, score REAL, stats TEXT,
         bot INTEGER);
         CREATE TABLE calls (tweet_id TEXT, token TEXT, handle TEXT, ts INTEGER, url TEXT, symbol TEXT, kind TEXT,
-        mcap0 REAL, r1h REAL, r24h REAL, max24 REAL, vol_lift REAL, views INTEGER, first_by_kol INTEGER, p0 REAL, bad TEXT);""")
+        mcap0 REAL, r1h REAL, r24h REAL, max24 REAL, vol_lift REAL, views INTEGER, first_by_kol INTEGER, p0 REAL, bad TEXT,
+        pre2h REAL, source TEXT);""")   # 8.12.: the profile reads clean calls only, which need pre2h and source
     st = json.dumps({"measured": 6, "hit_rate": .67, "med_max24": 3.24, "rug_rate": .17, "prepump_rate": 0})
     con.execute("INSERT INTO kols VALUES ('ddddddd8a','Dd',4008,58,?,0)", (st,))
     con.execute("INSERT INTO kols VALUES ('spambot','S',10,70,?,1)", (st,))
     con.execute("INSERT INTO kols VALUES ('few','F',10,40,?,0)", (json.dumps({"measured": 1}),))
     now = int(time.time())
-    con.execute("INSERT INTO calls VALUES ('1','T1','ddddddd8a',?,'https://x.com/a/1','OLDCOIN','call',50000,.3,.1,1.5,4,900,1,1,NULL)",
+    con.execute("INSERT INTO calls VALUES ('1','T1','ddddddd8a',?,'https://x.com/a/1','OLDCOIN','call',50000,.3,.1,1.5,4,900,1,1,NULL,NULL,NULL)",
                 (now - 3 * 86400,))
-    con.execute("INSERT INTO calls VALUES ('2','T2','ddddddd8a',?,'https://x.com/a/2','FRESHCOIN','call',50000,.3,.1,1.5,4,900,1,1,NULL)",
+    con.execute("INSERT INTO calls VALUES ('2','T2','ddddddd8a',?,'https://x.com/a/2','FRESHCOIN','call',50000,.3,.1,1.5,4,900,1,1,NULL,NULL,NULL)",
                 (now - 600,))
     con.commit()
     con.close()

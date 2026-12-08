@@ -228,7 +228,9 @@ class Routes(unittest.TestCase):
 class Public(Fixture):
     def test_leaderboard_verdict_columns(self):
         from ui import public
-        with mock.patch.dict(os.environ, {"KOL_DB": self.kdb}):
+        # 8.12. (audit influenceri-2): only accounts with enough clean calls are ranked; here both are
+        board = {h: {"n": 12, "up1h": 0.5, "hit15": 0.4, "med24": -0.1, "rug": 0.1} for h in ("fast", "steady")}
+        with mock.patch.dict(os.environ, {"KOL_DB": self.kdb}), mock.patch.object(public, "clean_board", return_value=board):
             public._cache.clear()
             ks._VCACHE.clear()
             en = public.leaderboard("en")
