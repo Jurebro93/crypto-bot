@@ -274,6 +274,19 @@ class Troll(Base):
             self.assertNotIn("stanje ", text(page))
             self.assertNotRegex(page, r"jedan_pool|izvori_se_ne_slazu|staro|zapis")   # no internal word on the page
 
+    def test_app_page_has_one_liquidity_and_one_holder_count(self):
+        app = self.app(A)
+        self.assertIn(f"<span>Likvidnost (svi poolovi)</span><b>1,7M{NB}$</b>", app)
+        self.assertIn(f"<span>Holderi (broji Jupiter)</span><b>68{NB}860</b>", app)
+        self.assertIn("<td>Holderi (broji Jupiter)</td><td class=n><b>68.860</b></td>", app)   # the block: same count
+        self.assertIn("$1,7M", text(app))                                     # the block's sentence: same liquidity
+        self.assertIn(f'<div class="tkp-px">12,1M{NB}$</div>', app)           # the live pair's market cap, as before
+        self.assertIn("$12,1M", text(app))                                    # and the block reads that one
+        for other in (LIQ_POOL, LIQ_LIST, HOLD_RC, HOLD_DAY, ("4.321", f"4{NB}321"), ("$12,0M",)):
+            self.assertFalse(self.has(app, other), other)
+        self.assertNotIn(">Likvidnost</b>", app)
+        self.assertIn(">Kupi</button>", app)                                  # the buy button is where it was
+
 
 class TrollTop100(Base):
     """The top 100 page (ui/public.coin_page): the list row says $3.0M, the newer class store $3.4M, one pool $100k."""
@@ -357,6 +370,16 @@ class FdvOnly(Base):
                         "$12.0M", "$12,0M"):
                 self.assertNotIn(bad, t, bad)
 
+    def test_app_page_names_the_fdv(self):
+        pair = {"url": "u", "dexId": "raydium", "baseToken": {"name": "Mida Coin", "symbol": "MIDA"}, "priceUsd": "0.012",
+                "fdv": 40_500_000, "liquidity": {"usd": 600_000}, "priceChange": {"h24": 4.5}}
+        app = self.app(A, pair=pair)
+        self.assertRegex(app, rf'<div class="tkp-px">40,5M{NB}\$</div><div class="tkp-s"[^>]*>potpuno razrijeđena '
+                              r'vrijednost \(FDV\)</div>')
+        self.assertNotIn("Tržišna vrijednost</b>", app)                       # no market cap chart in the block
+        self.assertNotIn("tržišne vrijednosti", text(app))                    # no sentence that needs a market cap
+        self.assertIn(">Kupi</button>", app)
+
 
 # ---------- a record the writer stopped refreshing ---------------------------------------------------------------------
 
@@ -396,6 +419,17 @@ class Stale(Base):
             for gone in (LIQ_KLASA, LIQ_LIST, HOLD_JUP, HOLD_RC):
                 self.assertFalse(self.has(page, gone), gone)                  # nothing of the stale record is printed
         self.assertIn("Holders (our daily count)", pg["en"])
+
+    def test_app_page_takes_the_live_pair_instead_of_a_stale_liquidity(self):
+        app = self.app(A)
+        self.assertIn(f"<span>Likvidnost (jedan pool)</span><b>600k{NB}$</b>", app)
+        self.assertIn(f"<span>Holderi (naše dnevno brojanje)</span><b>4{NB}000</b>", app)
+        day = time.strftime("%Y-%m-%d", time.gmtime(NOW))
+        self.assertIn(f'<p class="ms-hint">Broj holdera: stanje {day} UTC.</p>', app)       # under "Tržište": its fields
+        self.assertIn(f"Volumen 24 h: stanje {self.when} UTC.", text(app))                  # in the block that uses it
+        self.assertEqual(text(app).count("stanje "), 2)
+        for gone in (LIQ_KLASA, LIQ_LIST, HOLD_JUP, HOLD_RC, (f"4{NB}321",)):
+            self.assertFalse(self.has(app, gone), gone)
 
 
 class StaleTop100(Base):

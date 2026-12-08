@@ -1218,9 +1218,11 @@ def _token_links(mint, url=None, dead=False):
     return " · ".join(out)
 
 
-def _market_html(pair, st, top, rug, det, pl, url):
+def _market_html(pair, st, top, rug, det, pl, url, view=None):
     """Tržište (like DexScreener): 5 min, 1 h, 6 h, 24 h in one strip, then price, liquidity, volume, buys / sells,
-    holders, top 10, age and where it trades. Live pair first (DexScreener, 60 s cache), then what the bases know."""
+    holders, top 10, age and where it trades. Live pair first (DexScreener, 60 s cache), then what the bases know.
+    view (8.12., zapis/): ui/tokenstranica.app_view of a token with a stored record: its ONE liquidity and ONE holder
+    count, each named by what it covers, the same ones the token-page block further down prints."""
     from ui import redak as R
     b = [R.section("Tržište", "DexScreener" if url else None, url)]
     ch = (pair or {}).get("priceChange") or {}
@@ -1240,18 +1242,35 @@ def _market_html(pair, st, top, rug, det, pl, url):
         v = pf["top10HoldersPercent"]
         t10 = v / 100 if v > 100 else v
     dex = (pair or {}).get("dexId") or (st or {}).get("dex_id")
+    liq_row = ("Likvidnost", R.usd(((pair or {}).get("liquidity") or {}).get("usd") or (st or {}).get("liq") or None))
+    hold_row = ("Holderi", R.num(holders) if holders else None)
+    pad = ""
+    nw, hi = (view or {}).get("nw"), (view or {}).get("hi") or {}
+    if nw:
+        try:
+            from ui import tokenstranica as _ts
+            lt = _ts.L["hr"]
+            if nw.get("liq") is not None:
+                liq_row = (lt["card_liq"][nw["liq_kind"]], R.usd(nw["liq"]))
+            if hi.get("n"):
+                hold_row = (lt["hold_kind"][hi["kind"]], R.num(hi["n"]))
+            pad = _ts.pad_note(nw, hi, "hr", text=True, only=("liq", "holders"))   # what this block prints
+        except Exception as e:  # noqa: BLE001 - the block then prints what it always did
+            print(f"token view: {type(e).__name__}: {e}"[:200])
     kv = [("Cijena", _price_txt((pair or {}).get("priceUsd") or (st or {}).get("price"))),
-          ("Likvidnost", R.usd(((pair or {}).get("liquidity") or {}).get("usd") or (st or {}).get("liq") or None)),
+          liq_row,
           ("Volumen 1 h", R.usd(((pair or {}).get("volume") or {}).get("h1") or last.get("vol_h1") or None)),
           ("Kupnje / prodaje 1 h", f'{R.num(tx.get("buys"))} / {R.num(tx.get("sells"))}' if tx else
            (f'{R.num(last.get("buys_h1"))} / {R.num(last.get("sells_h1"))}' if last.get("buys_h1") is not None else None)),
-          ("Holderi", R.num(holders) if holders else None),
+          hold_row,
           ("Top 10 holdera", R.pct(t10, sign=False) if t10 is not None else None),
           ("Starost", _age_txt((pair or {}).get("pairCreatedAt"))),
           ("Bondan", None if not dex else ("ne, još na krivulji" if dex == "pumpfun" else f"da, {DEX_NAME.get(dex, dex)}"))]
     kv = [(k, v) for k, v in kv if v and v != R.DASH and v != "– / –"]
     if kv:
         b.append('<div class="tkp-kv">' + "".join(f"<div><span>{esc(k)}</span><b>{esc(v)}</b></div>" for k, v in kv) + "</div>")
+    if pad:
+        b.append(R.hint(pad))
     if st and not st.get("has_pair"):
         b.append(R.hint("DexScreener više nema par za ovaj token (nema trgovanja)."
                         + (f" GeckoTerminal: vrijednost {R.usd(st['gt_fdv'])}, promet 24 h {R.usd(st.get('gt_vol24') or 0)}."
@@ -1528,8 +1547,27 @@ def token(mint, qs):
                 R.raw(f'<button type="button" class="tkp-cp" data-copy="{esc(mint)}" title="Kopiraj adresu {esc(mint)}">'
                       f'<span class="tkp-cl">{esc(_short_addr(mint))}</span><span class="tkp-ci" aria-hidden="true"></span></button>'))
     right = ""
-    if mcap_now:
-        right = (f'<div class="tkp-r"><div class="tkp-px">{esc(R.usd(mcap_now))}</div>'
+    # 8.12. (zapis/, prijedlog 10): the page's numbers. A token with a stored record prints ONE market cap, ONE
+    # liquidity and ONE holder count (ui/tokenstranica.app_view), in this header, in "Tržište" and in the token-page
+    # block below; a value that is only the fully diluted one is named so. Display only: mcap_now above (the verdict,
+    # the buy rules, the accuracy log) is not touched. Without a record tview["nw"] is None and nothing changes.
+    try:
+        from ui import tokenstranica as _tsv
+        tview = _tsv.app_view(mint, pair)
+    except Exception as e:  # noqa: BLE001 - the page then prints what it always did
+        print(f"tokenstranica: {type(e).__name__}: {e}"[:200])
+        tview = None
+    tnw = (tview or {}).get("nw")
+    head_mc, head_fdv = mcap_now, False
+    if tnw and tnw.get("mcap_kind") == "fdv":
+        head_mc, head_fdv = tnw.get("fdv"), True
+    elif tnw and tnw.get("mcap"):
+        head_mc = tnw["mcap"]
+    if head_mc:
+        right = (f'<div class="tkp-r"><div class="tkp-px">{esc(R.usd(head_mc))}</div>'
+                 # two short lines: on a phone the one-line form squeezed the token's name out of the header
+                 + ('<div class="tkp-s" style="white-space:normal;font-size:13px;max-width:10.5em;line-height:1.25;'
+                    'margin-left:auto">potpuno razrijeđena vrijednost (FDV)</div>' if head_fdv else "")
                  + (f'<div class="tkp-s">24 h <span class="{R.tone(ch["h24"])}">{esc(R.pct(ch["h24"]))}</span></div>'
                     if ch.get("h24") is not None else "") + "</div>")
     b.append(f'<div class="tkp-dh"><div><h1 class="ms-h1" translate=no>{esc(sym or _short_addr(mint))}</h1>'
@@ -1584,7 +1622,7 @@ def token(mint, qs):
         b.append(panel + actions)
 
     pl = data.token_pulse(mint)
-    b.append('<div class="tkp-g2"><section>' + _market_html(pair, st, top, rug, det, pl, url) + "</section><section>"
+    b.append('<div class="tkp-g2"><section>' + _market_html(pair, st, top, rug, det, pl, url, tview) + "</section><section>"
              + _callers_html(mint, mcap_now, now) + "</section></div>")
     b.append('<div class="tkp-g2"><section>' + _smart_html(mint, det, now) + "</section><section>"
              + _rug_html(top, rug, now) + "</section></div>")
@@ -1630,7 +1668,7 @@ def token(mint, qs):
         print(f"trziste: {type(e).__name__}: {e}"[:200])
     try:   # 15.11.: the token page's sections, fresh (tokenstranice/, ui/tokenstranica.py) + link to the public page
         from ui import tokenstranica
-        b.append(tokenstranica.private_html(mint, qs))
+        b.append(tokenstranica.private_html(mint, qs, tview))
     except Exception as e:  # noqa: BLE001 - the token page stays up without them
         print(f"tokenstranica: {type(e).__name__}: {e}"[:200])
     b.append(("" if small_untracked else quickbuy.buy_sheet(mint, sym, locked)) + "</div>" + TOKEN_JS)
