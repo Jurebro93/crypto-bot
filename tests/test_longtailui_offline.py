@@ -325,6 +325,16 @@ class Empty(unittest.TestCase):
             self.assertIn("<a href=/hr/hackathon>Hackathon →</a>", L.survival_page("hr"))
             self.assertNotIn("Hackathon →", L.api_page("en"))   # the footer link is on the tracker page only
 
+    def test_paused_sources_say_until_8_december(self):
+        """8.12. (rev-f lane D): second candles, holders, trending and wallet research stopped on 8.12.;
+        the source text says so instead of listing them as still collected."""
+        p = os.path.join(self.tmp.name, "nema", "survival.db")
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
+            self.assertIn("second candles, holders and trending pools until 8 Dec 2026", L.survival_page("en"))
+            self.assertIn("sekundne svijeće, holderi i trending poolovi do 8.12.2026.", L.survival_page("hr"))
+        for job in ("live", "deep_hist", "wallet"):
+            self.assertIn("until 8 Dec 2026", L.JOBS[job][2], job)
+
     def test_empty_db(self):
         p = os.path.join(self.tmp.name, "survival.db")
         store.connect(p).close()

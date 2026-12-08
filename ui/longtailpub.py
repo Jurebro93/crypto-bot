@@ -533,8 +533,9 @@ T = {
             ("Survival", "Kaplan-Meier estimate at 1 h, 6 h, 24 h, 3 days and 7 days, so young tokens that are still "
              "alive do not bias the numbers. Past windows are loaded including dead pools (no survivorship bias)."),
             ("Data window", "{w}"),
-            ("Source", "CoinGecko on-chain API (GeckoTerminal): new pools, pool re-reads, hourly, minute and second "
-             "candles, trades, holders and trending pools. Solana RPC for mint and freeze authority."),
+            ("Source", "CoinGecko on-chain API (GeckoTerminal): new pools, pool re-reads, hourly and minute candles and "
+             "trades; second candles, holders and trending pools until 8 Dec 2026. Solana RPC for mint and freeze "
+             "authority."),
         ],
         window="Graduations from {a} to {b} (UTC), {n} tokens. Numbers recomputed {t}.",
         api_link="Where the CoinGecko API credits went", disc="Data, not financial advice.",
@@ -591,8 +592,9 @@ T = {
              "su još živi ne iskrivljuju brojke. Prošli periodi učitani su zajedno s mrtvim poolovima (bez pristranosti "
              "preživjelih)."),
             ("Razdoblje podataka", "{w}"),
-            ("Izvor", "CoinGecko on-chain API (GeckoTerminal): novi poolovi, ponovna čitanja poolova, satne, minutne i "
-             "sekundne svijeće, tradeovi, holderi i trending poolovi. Solana RPC za mint i freeze ovlasti."),
+            ("Izvor", "CoinGecko on-chain API (GeckoTerminal): novi poolovi, ponovna čitanja poolova, satne i minutne "
+             "svijeće i tradeovi; sekundne svijeće, holderi i trending poolovi do 8.12.2026. Solana RPC za mint i "
+             "freeze ovlasti."),
         ],
         window="Bondanja od {a} do {b} (UTC), {n} tokena. Brojke izračunate {t}.",
         api_link="Na što su potrošeni CoinGecko API krediti", disc="Podaci, ne financijski savjet.",
@@ -1005,8 +1007,8 @@ JOBS = {
               "/onchain/networks/solana/pools/{pool}/trades", "/onchain/networks/solana/tokens/{token}/holders_chart, "
               "/top_holders", "/onchain/networks/solana/trending_pools"],
              "Finding every pump.fun, letsbonk and bags graduation, its price and volume path to day 7 (the survival "
-             "curve), sniper reads of the first 30 minutes, second and minute candles, holder counts, trending. "
-             "Always served first."),
+             "curve), sniper reads of the first 30 minutes and minute candles; second candles, holder counts and "
+             "trending until 8 Dec 2026. Always served first."),
     "hist": ("History (night window)",
              ["/onchain/pools/megafilter (one creation hour at a time, dead pools included)",
               "/onchain/networks/solana/pools/{pool}/ohlcv/hour (the 7-day path)"],
@@ -1018,15 +1020,17 @@ JOBS = {
                    "/onchain/networks/solana/pools/{pool}/ohlcv/second (first 15 min)",
                    "/onchain/networks/solana/pools/{pool}/trades (first 30 min; pools under 30 days only)",
                    "/onchain/networks/solana/tokens/{token}/holders_chart (days=max)"],
-                  "For past graduations, what live pools get: the first 6 hours in minutes, the first 15 minutes in "
-                  "seconds, every trade of the first 30 minutes (snipers) and holder counts, newest first. The trades "
-                  "endpoint reaches back at most 30 days, so older graduations get candles and holders only."),
+                  "For past graduations, what live pools get: the first 6 hours in minutes and every trade of the "
+                  "first 30 minutes (snipers), newest first; the first 15 minutes in seconds and holder counts until "
+                  "8 Dec 2026. The trades endpoint reaches back at most 30 days, so older graduations get candles "
+                  "only."),
     "wallet": ("Wallet research",
                ["/onchain/networks/solana/tokens/{token}/top_traders", "/onchain/networks/solana/tokens/{token}/pools",
                 "/onchain/networks/solana/pools/{pool}/trades"],
                "Profit and loss of the top traders of graduations that reached 1.5x, of MemeSonar's tracked tokens, of "
-               "24 h movers and of bigger pumps, combined per wallet across tokens to find wallets that buy before a "
-               "pump and sell into it (used in MemeSonar's wallet research, never shown here)."),
+               "24 h movers and of bigger pumps (until 8 Dec 2026), combined per wallet across tokens to find wallets "
+               "that buy before a pump and sell into it, and the trades around a midcap pump (used in MemeSonar's "
+               "wallet research, never shown here)."),
     "meta": ("Plan check",
              ["/key (once an hour)"],
              "Reading the plan's monthly usage, so collection paces itself and stops before the credit runs out."),
