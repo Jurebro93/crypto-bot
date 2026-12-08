@@ -728,8 +728,9 @@ class TelegramPage(tgbase.Tmp):
     def test_old_counts_are_not_called_weekly(self):
         self.count(self.names[:1], self.T0 - D)                          # 1 of 20 is fresh, 19 are 20 days old
         day = time.strftime("%Y-%m-%d", time.gmtime(self.T0 - 20 * D))
-        for lang, bad, said in (("en", ("once a week", "updated weekly"), f"19 of the 20 counts are older than a week, the oldest from {day}"),
-                                ("hr", ("jednom tjedno", "tjedno |"), f"19 od 20 brojanja starije je od tjedan dana, najstarije od {day}")):
+        for lang, bad, said in (
+                ("en", ("once a week", "updated weekly"), f"Counts older than a week: 19 of 20, the oldest from {day}."),
+                ("hr", ("jednom tjedno", "tjedno |"), f"Brojanja starijih od tjedan dana: 19 od 20, najstarije od {day}.")):
             html = telegrampub.hub(lang)
             for b in bad:
                 self.assertNotIn(b, html, lang)                          # title, description and lead
@@ -748,9 +749,10 @@ class TelegramPage(tgbase.Tmp):
     def test_a_few_old_counts_are_named(self):
         self.count(self.names[1:], self.T0 - 2 * D)                      # 1 of 20 could not be counted
         en, hr = telegrampub.hub("en"), telegrampub.hub("hr")
-        self.assertIn("counted once a week from the channel's public page. 1 of the 20 counts are older than a week; "
+        self.assertIn("counted once a week from the channel's public page. Counts older than a week: 1 of 20; "
                       "the last column shows the day of each count.", en)
-        self.assertIn("1 od 20 brojanja starije je od tjedan dana; zadnji stupac pokazuje dan svakog brojanja.", hr)
+        self.assertIn("jednom tjedno s javne stranice kanala. Brojanja starijih od tjedan dana: 1 od 20; zadnji stupac "
+                      "pokazuje dan svakog brojanja.", hr)
 
     def test_a_change_column_without_a_value_is_not_drawn(self):
         self.count(self.names, self.T0 - D)                              # one count each: no change to show yet

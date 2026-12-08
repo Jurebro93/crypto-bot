@@ -42,9 +42,9 @@ T = {
                  "measured, at least {m} clean measured calls per channel, until {since}. {count} Since {since} we no "
                  "longer measure the calls, so this page does not rank or recommend any channel.",
         hub_weekly="Their followers are counted once a week from the channel's public page.",
-        hub_some_old=" {k} of the {n} counts are older than a week; the last column shows the day of each count.",
+        hub_some_old=" Counts older than a week: {k} of {n}; the last column shows the day of each count.",
         hub_dated="Their followers are read from the channel's public page and the last column shows the day of each "
-                  "count: {k} of the {n} counts are older than a week, the oldest from {d}.",
+                  "count. Counts older than a week: {k} of {n}, the oldest from {d}.",
         hub_empty="This page would list the Telegram channels we tracked as crypto call channels (at least {m} clean "
                   "measured calls each). That list cannot be read right now, so no channel is shown.",
         cols=("#", "Channel", "Followers", "7 days", "30 days", "Counted"),
@@ -73,9 +73,9 @@ T = {
                  "koje smo mjerili, najmanje {m} čistih izmjerenih poziva po kanalu, do {since}. {count} Od {since} "
                  "pozive više ne mjerimo, pa ova stranica ne rangira i ne preporučuje nijedan kanal.",
         hub_weekly="Pratitelje brojimo jednom tjedno s javne stranice kanala.",
-        hub_some_old=" {k} od {n} brojanja starije je od tjedan dana; zadnji stupac pokazuje dan svakog brojanja.",
-        hub_dated="Pratitelje čitamo s javne stranice kanala, a zadnji stupac pokazuje dan svakog brojanja: {k} od {n} "
-                  "brojanja starije je od tjedan dana, najstarije od {d}.",
+        hub_some_old=" Brojanja starijih od tjedan dana: {k} od {n}; zadnji stupac pokazuje dan svakog brojanja.",
+        hub_dated="Pratitelje čitamo s javne stranice kanala, a zadnji stupac pokazuje dan svakog brojanja. Brojanja "
+                  "starijih od tjedan dana: {k} od {n}, najstarije od {d}.",
         hub_empty="Ovdje bi bili Telegram kanali koje smo pratili kao kripto call kanale (najmanje {m} čistih izmjerenih "
                   "poziva svaki). Taj popis se trenutno ne može pročitati, pa nijedan kanal nije prikazan.",
         cols=("#", "Kanal", "Pratitelja", "7 dana", "30 dana", "Brojano"),
