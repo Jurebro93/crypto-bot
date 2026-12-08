@@ -346,6 +346,23 @@ class RacunVodic(unittest.TestCase):
         for t in admin + owner:
             self.assertEqual(jure.count(key % t["k"]), 1, t["href"])
         self.assertEqual(jure.count('<article class="gl-term'), body.count('<article class="gl-term'))
+        # the whole glossary and the ⓘ pop-up follow the same rule (ui/glossarypage._admin_only): "#" on a card and
+        # "Cijeli pojmovnik" lead there, so an entry cut from Vodič must not wait one tap further
+        from ui import glossarypage
+        whole = run_ui.route("/pojmovnik", {})[1]
+        for t in admin + owner:
+            self.assertTrue(glossarypage._admin_only(t), t["href"])
+            self.assertEqual(whole.count(f'id="{t["k"]}"'), 1, t["href"])
+            for role in ("osnovni", "prijatelj"):
+                self.assertNotIn(f'id="{t["k"]}"', seen(whole, role), (role, t["href"]))
+                self.assertNotIn(esc_name(t), seen(whole, role), (role, t["href"]))
+            popup = glossarypage.fragment(t["k"], full=False)
+            self.assertNotIn(H.esc(t["name"]), popup, t["href"])
+            self.assertNotIn(H.esc(t["short"]), popup, t["href"])
+            self.assertIn(H.esc(t["name"]), glossarypage.fragment(t["k"], full=True), t["href"])
+        for t in pages:                                                    # nothing more is hidden than before
+            if t["section"] not in H.ADMIN:
+                self.assertEqual(glossarypage._admin_only(t), roles.deny_get(t["href"], "osnovni") is not None, t["href"])
 
     def test_vodic_counts_a_category_from_the_cards_in_the_readers_copy(self):
         from ui import glossary
