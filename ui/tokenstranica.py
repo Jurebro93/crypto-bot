@@ -1244,8 +1244,9 @@ def app_view(mint, pair=None):
     it always did, in the header, in "Tržište" and in the block below.
     With a record: liquidity, 24 h volume and holders come from it first (podaci.liq_view, holder_info); the price and
     the market cap are the live pair's when the page has one (the newest reading there is; `pair`: DexScreener's pair
-    as ui/evidence.live_pair returns it), and a pair that only knows the fully diluted value gives an FDV, never a
-    market cap. A stale record liquidity is replaced by the live pair's one pool. Never raises."""
+    as ui/evidence.live_pair returns it). A pair that only knows the fully diluted value gives an FDV, never a
+    market cap, and only when the record has no fresh market cap of its own. A stale record liquidity is replaced by
+    the live pair's one pool. Never raises."""
     pd = private_data(mint)
     if pd is None:
         return {"pd": None, "nw": None, "hi": None}
@@ -1273,7 +1274,9 @@ def app_view(mint, pair=None):
             nw.update(mcap=mc, mcap_kind="mc")
             nw.pop("fdv", None)
             pad.pop("mcap", None)
-        elif fdv:
+        elif fdv and not (nw.get("mcap") and nw.get("mcap_kind") == "mc"):
+            # (a pair without a market cap does not take away the fresh one the record holds: the public page
+            # prints that one, and an FDV in its place would be a second, larger number for the same token)
             nw.update(mcap=None, mcap_kind="fdv", fdv=fdv)
             pad.pop("mcap", None)
         if "liq" in pad and liq:

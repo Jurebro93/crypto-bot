@@ -668,5 +668,33 @@ class AppExplanation(Base):
         self.assertNotIn("GeckoTerminal: vrijednost", h)
 
 
+class FdvPairNextToARecordMarketCap(Base):
+    """The app's header: a live pair that carries only the fully diluted value does not replace the fresh market cap of
+    the record (the number the public page prints) by a second, larger one."""
+    PAIR = {"url": "u", "dexId": "raydium", "baseToken": {"name": "Mida Coin", "symbol": "MIDA"}, "priceUsd": "0.0121",
+            "fdv": 40_500_000, "liquidity": {"usd": 600_000}, "priceChange": {"h24": 4.5}}
+
+    def test_fresh_record_market_cap_stays(self):
+        self.put(A, troll_like())
+        self.refresh()
+        v = tokenstranica.app_view(A, self.PAIR)["nw"]
+        self.assertEqual((v["mcap"], v["mcap_kind"], v["price"]), (12e6, "mc", 0.0121))
+        app = self.app(A, pair=self.PAIR)
+        self.assertIn(f'<div class="tkp-px">12,0M{NB}$</div><div class="tkp-s">24 h', app)   # no FDV line under it
+        self.assertNotIn("razrijeđena", app)
+        self.assertFalse(self.has(app, ("40,5M", "$40.5M")))
+        self.assertIn("Tržišna vrijednost $12,0M", text(app))                # the block's sentence: the same number
+        self.assertIn("$12.0M", self.pages("mida")["en"])                     # and the public page's
+
+    def test_stale_record_market_cap_gives_way_to_the_named_fdv(self):
+        self.put(A, troll_like(NOW - 4 * D), now=NOW - 4 * D)
+        self.refresh()
+        v = tokenstranica.app_view(A, self.PAIR)["nw"]
+        self.assertEqual((v["mcap"], v["mcap_kind"], v["fdv"]), (None, "fdv", 40_500_000))
+        app = self.app(A, pair=self.PAIR)
+        self.assertRegex(app, rf'<div class="tkp-px">40,5M{NB}\$</div><div class="tkp-s"[^>]*>potpuno razrijeđena '
+                              r'vrijednost \(FDV\)</div>')
+
+
 if __name__ == "__main__":
     unittest.main()
