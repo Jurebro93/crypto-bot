@@ -757,7 +757,8 @@ def rug_hub(rows, lang):
             n = m["ok"] + m["warn"] + m["bad"]
             seg = "".join(f"<i style='width:{100 * m[s] / n:.2f}%;background:{col}' title='{m[s]}'></i>"
                           for s, col in (("ok", V.UP), ("warn", "#d97706"), ("bad", V.DOWN)) if m[s])
-            items.append(f"<details><summary><span>{esc(name)}</span><small>{_num(f'{100 * m['ok'] / n:.0f}', lang)}% "
+            pct = _num(f"{100 * m['ok'] / n:.0f}", lang)   # outside the f-string below: parses on Python 3.10/3.11
+            items.append(f"<details><summary><span>{esc(name)}</span><small>{pct}% "
                          f"{t['ok']}</small></summary><div class=hxb><p><b>{esc(ques)}</b> {x[key]}</p>"
                          f"<p class=mut>{x['safe'].format(v=esc(safe))}</p><div class=hxr>{seg}</div>"
                          f"<p>{x['rate'].format(ok=m['ok'], warn=m['warn'], bad=m['bad'], n=n)}</p></div></details>")
