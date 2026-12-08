@@ -188,7 +188,8 @@ def app_list(qs=None, now=None):
     seen = pogled.as_of(rows)   # 8.12.: the oldest row's values (no row is older than what the page says)
     n_p = sum(1 for r in rows if r.get("pumps"))
     n_m = sum(1 for r in rows if r.get("meme"))
-    b.append(f'<p class="mc-ans">{esc(f"{R.num(n_m)} meme tokena i {R.num(len(rows) - n_m)} drugih tokena na BNB Chainu kojima se trguje; {R.num(n_p)} od njih je imalo pumpu koju smo zabilježili.")}</p>')
+    # 8.12. (review): counts after a colon, so the Croatian needs no number agreement ("1 drugih tokena")
+    b.append(f'<p class="mc-ans">{esc(f"Meme coini na BNB Chainu: {R.num(n_m)}. Ostali tokeni koje pratimo: {R.num(len(rows) - n_m)}. Zabilježenu pumpu imalo je: {R.num(n_p)}.")}</p>')
     if seen:
         b.append(f'<p class="ms-sub">{esc("Osvježeno " + R.ago(seen, now))}</p>')
     if pogled.stale(rows, now):

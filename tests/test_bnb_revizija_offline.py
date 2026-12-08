@@ -143,7 +143,8 @@ class Gate(Db):
 
     def test_app_list_sections(self):
         _t, body = B.app_list({}, now=NOW)
-        self.assertIn("2 meme tokena i 1 drugih tokena na BNB Chainu", body)
+        self.assertIn("Meme coini na BNB Chainu: 2. Ostali tokeni koje pratimo: 1.", body)
+        self.assertNotIn("drugih tokena", body)   # 8.12. (review): no "1 drugih tokena"
         self.assertIn("Ostali BNB Chain tokeni koje pratimo", body)
         self.assertNotIn("ZEROVOL", body)
         _t, rast = B.app_list({"v": "rast"}, now=NOW)
