@@ -155,10 +155,10 @@ class PersonsTest(unittest.TestCase):
         self.assertIsNotNone(pa)
         self.assertEqual(pa, self._person_of(A2))
         self.assertEqual(pa, self._person_of(A3))
-        con = self.fx.con()
+        con = self.fx.con()   # 8.12.: os_links is no longer written (no reader); the kinds are in the profile
         kinds = set()
-        for (k,) in con.execute("SELECT kinds FROM os_links"):
-            kinds |= set(json.loads(k))
+        for (prof,) in con.execute("SELECT profile FROM os_persons WHERE pid = ?", (pa,)):
+            kinds |= set(json.loads(prof)["evidence"])
         con.close()
         self.assertTrue({"financiranje", "placa_naknadu", "isti_blok"} <= kinds, kinds)
 

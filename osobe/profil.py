@@ -250,12 +250,12 @@ def profile(p, members, cm, trade_rows, pnl_rows, syms, link_ev):
 
 
 def save(con, persons, links_kept, now):
-    """persons: [(pid, members, conf map, profile)]; names kept from os_names, new ones invented."""
+    """persons: [(pid, members, conf map, profile)]; names kept from os_names, new ones invented. Does not commit: the
+    caller commits the whole pass at once (a stopped pass rolls back to the last complete result)."""
     names = dict(store.q(con, "SELECT pid, name FROM os_names"))
     taken = set(names.values())
     con.execute("DELETE FROM os_persons")
     con.execute("DELETE FROM os_member")
-    con.execute("DELETE FROM os_links")
     for pid, ms, cm, prof in persons:
         name = names.get(pid)
         if not name:
@@ -271,6 +271,5 @@ def save(con, persons, links_kept, now):
                      json.dumps(prof, ensure_ascii=False), pn, prof["first_ts"], prof["last_ts"], int(now)))
         con.executemany("INSERT OR REPLACE INTO os_member VALUES (?,?,?)",
                         [(w, pid, round(cm.get(w, 1.0), 3)) for w in ms])
-    con.executemany("INSERT OR REPLACE INTO os_links VALUES (?,?,?,?,?,?)",
-                    [(a, b, c, json.dumps(sorted(ev)), json.dumps(ev, ensure_ascii=False), int(now))
-                     for (a, b), c, ev in links_kept])
+    # 8.12. (audit tablice-b-9): os_links is no longer rebuilt: no page, job or tool reads it (the pair evidence lives
+    # in each person's profile "evidence"); the rows written before stay as they are. links_kept is only counted.

@@ -145,14 +145,15 @@ def score(n_pre, n_sold, excl, lift, public=None, ik_cls=None):
     return round(min(CAP, 1 - miss), 3)
 
 
-def evaluate(persons, trade_rows, call_map, handles, public, ik=None):
+def evaluate(persons, trade_rows, call_map, handles, public, ik=None, books=None):
     """persons: {pid: members set}; call_map: {handle lower: [(token, t0)]}. -> {pid: [(handle, prob, evidence)]}
-    for links >= KEEP_MIN. Only handles in `handles` (the tracked set) are ever evaluated."""
+    for links >= KEEP_MIN. Only handles in `handles` (the tracked set) are ever evaluated. books: {pid: _book()}
+    already built (the night pass reads the trades a chunk of persons at a time), else built from trade_rows."""
     ik = ik or {}
     n_all = len({tok for cl in call_map.values() for tok, _t in cl}) or 1
     out = {}
     for pid, ms in persons.items():
-        book = _book(trade_rows, ms)
+        book = books[pid] if books is not None and pid in books else _book(trade_rows, ms)
         fr = {h: front_runs(book, cl) for h, cl in call_map.items() if h in handles}
         any_pre = {tok for rows in fr.values() for tok, _t, _s in rows}
         res = []
