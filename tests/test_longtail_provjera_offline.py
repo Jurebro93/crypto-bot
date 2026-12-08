@@ -21,6 +21,13 @@ from longtail import provjera as P  # noqa: E402
 from ui import longtailpub as L  # noqa: E402
 
 
+def _stable(res):
+    """The result without the disk's free space, which other processes move between two runs."""
+    res["disk"].pop("free_bytes")
+    res["disk"].pop("total_bytes")
+    return res
+
+
 def _run(argv):
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
@@ -91,24 +98,110 @@ class Provjera(unittest.TestCase):
         self.assertIn("n_auth (mint_auth read from RPC): 6", out)
         self.assertIn("n_rpc_holders (holders_src=rpc@graduation): 4", out)
 
-    def test_month_medians_and_days(self):
+    def test_same_graduations_as_analyze_paths(self):
+        from longtail import analyze as A
+        con = sqlite3.connect(self.db)
+        con.row_factory = sqlite3.Row
+        keys = A.paths(con)
+        lps = {p: L._launchpad(row) for p, (row, _p0, _pts) in keys.items()}
+        con.close()
         r = self.res()
-        self.assertTrue(r["launchpads"]["pump.fun"]["live_start"])
-        self.assertIsNotNone(r["launchpads"]["pump.fun"]["live_median_per_day"])
-        self.assertTrue(all(m["days_with_any"] >= 0 for m in r["months"]))
-        days = {d["day"]: d for d in r["days"]}
+        self.assertEqual(r["total"]["graduations"], len(keys))
+        for lp in ("pump.fun", "letsbonk", "bags"):
+            self.assertEqual(r["launchpads"][lp]["graduations"], sum(v == lp for v in lps.values()))
+        self.assertEqual(r["no_created_ts"], 0)
+
+    def test_month_medians_and_days(self):
+        import statistics
+        r = self.res()
+        today = P._day(NOW)
+        per_day = {}
         for f in self.fates:
-            if NOW - f["created_ts"] < 59 * 86400:
-                self.assertIn(P._day(f["created_ts"]), days)
+            k = (f["launchpad"], P._day(f["created_ts"]))
+            per_day[k] = per_day.get(k, 0) + 1
+        con = sqlite3.connect(self.db)
+        # the live collector's pools (first seen within an hour of creation), graduations only
+        first = con.execute("SELECT MIN(first_seen_ts) FROM pools WHERE launchpad='pump.fun' AND fdv0 <= 500000 "
+                            "AND first_seen_ts - created_ts < 3600").fetchone()[0]
+        con.close()
+        pf = r["launchpads"]["pump.fun"]
+        self.assertEqual(pf["live_start"], P._day(first))
+        live = [n for (lp, d), n in per_day.items() if lp == "pump.fun" and P._day(first) < d < today]
+        self.assertEqual(pf["live_median_per_day"], round(float(statistics.median(live)), 1))
+        for m in r["months"]:
+            days = [n for (lp, d), n in per_day.items() if lp == m["launchpad"] and d[:7] == m["month"] and d < today]
+            self.assertEqual(m["days_with_any"], len(days))
+            self.assertEqual(m["median_per_day"], round(float(statistics.median(days)), 1) if days else None)
+        nov = [m for m in r["months"] if m["month"] == "2025-11"]
+        dec = [m for m in r["months"] if m["month"] == "2025-12"]
+        self.assertTrue(nov and dec)
+        self.assertTrue(all(m["days_total"] == 30 for m in nov))   # November is over on 2 Dec
+        self.assertTrue(all(m["days_total"] == 1 for m in dec))    # 1 Dec only: 2 Dec (today) is left out
+        # every one of the last 60 days is listed, also the empty ones (a gap in the history shows as zeros)
+        self.assertEqual([d["day"] for d in r["days"]], [P._day(NOW - k * 86400) for k in range(59, -1, -1)])
+        self.assertTrue(any(not any(v for k, v in d.items() if k != "day") for d in r["days"]))
+        for d in r["days"]:
+            for lp in ("pump.fun", "letsbonk", "bags"):
+                self.assertEqual(d[lp], per_day.get((lp, d["day"]), 0))
+
+    def test_short_chunks_give_the_same_counts(self):
+        whole = _stable(self.res())
+        old = P.CHUNK
+        P.CHUNK = 7   # many short statements instead of one: the collector can commit in between
+        try:
+            self.assertEqual(_stable(self.res()), whole)
+        finally:
+            P.CHUNK = old
+
+    def test_slow_row_count_falls_back_to_max_rowid(self):
+        class Slow:
+            """A connection whose COUNT(*) is stopped, as one running past COUNT_CAP_S is."""
+            def __init__(self, con):
+                self.con = con
+
+            def interrupt(self):
+                pass
+
+            def execute(self, sql, *a):
+                if sql.startswith("SELECT COUNT(*)"):
+                    raise sqlite3.OperationalError("interrupted")
+                return self.con.execute(sql, *a)
+
+        con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
+        try:
+            k = P.disk(Slow(con), self.db)
+            n_sn = con.execute("SELECT MAX(rowid) FROM snipers").fetchone()[0]
+        finally:
+            con.close()
+        self.assertEqual(k["rows"]["pools"], 250)   # no row was ever deleted: max(rowid) is the count
+        self.assertEqual(k["rows"]["snipers"], n_sn)
+        self.assertEqual(k["rows_upper_bound"], list(P.TABLES))
+        self.assertEqual(self.res()["disk"]["rows_upper_bound"], [])   # a quick count is exact
+        old = P.COUNT_CAP_S
+        try:   # the real timer: a cap long enough never stops a count and leaves no interrupt behind
+            P.COUNT_CAP_S = 60
+            con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
+            self.assertEqual(P._count(con, "pools"), (250, False))
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM pools").fetchone()[0], 250)
+            con.close()
+        finally:
+            P.COUNT_CAP_S = old
+
+    def _n_pools(self):
+        con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
+        try:
+            return con.execute("SELECT COUNT(*) FROM pools").fetchone()[0]
+        finally:
+            con.close()
 
     def test_read_only(self):
-        st, n0 = os.stat(self.db), sqlite3.connect(self.db).execute("SELECT COUNT(*) FROM pools").fetchone()[0]
+        st, n0 = os.stat(self.db), self._n_pools()
         before = sorted(os.listdir(self.dir))
         _run(["--db", self.db])
         _run(["--db", self.db, "--json"])
         st2 = os.stat(self.db)
         self.assertEqual((st.st_size, st.st_mtime_ns), (st2.st_size, st2.st_mtime_ns))
-        self.assertEqual(sqlite3.connect(self.db).execute("SELECT COUNT(*) FROM pools").fetchone()[0], n0)
+        self.assertEqual(self._n_pools(), n0)
         self.assertEqual(sorted(os.listdir(self.dir)), before)   # no cache, journal or new file left behind
 
     def test_no_pool_or_token_in_output(self):
@@ -141,6 +234,9 @@ class Provjera(unittest.TestCase):
         self.assertEqual(out.strip(), "busy, try again")
 
     def test_pasted_copy_as_script(self):
+        def same(out):
+            return _stable(json.loads(out))
+
         other = tempfile.mkdtemp()
         try:
             copy = os.path.join(other, "provjera.py")
@@ -152,18 +248,17 @@ class Provjera(unittest.TestCase):
                                capture_output=True, text=True, timeout=120)
             self.assertEqual(a.returncode, 0, a.stderr)
             self.assertEqual(b.returncode, 0, b.stderr)
-            ja, jb = json.loads(a.stdout), json.loads(b.stdout)
-            for j in (ja, jb):   # 8.12. (integration): free space moves whenever anything else writes to the disk
-                j.get("disk", {}).pop("free_bytes", None)
-            self.assertEqual(ja, jb)
+            self.assertEqual(same(a.stdout), same(b.stdout))
             # the owner's way: a copy in /tmp, run from the app directory without PYTHONPATH
             env2 = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
             c = subprocess.run([sys.executable, copy, "--db", self.db, "--json"], cwd=ROOT, env=env2,
                                capture_output=True, text=True, timeout=120)
             self.assertEqual(c.returncode, 0, c.stderr)
-            jc = json.loads(c.stdout)
-            jc.get("disk", {}).pop("free_bytes", None)
-            self.assertEqual(jc, jb)
+            self.assertEqual(same(c.stdout), same(b.stdout))
+            d = subprocess.run([sys.executable, copy, "--db", self.db], cwd=ROOT, env=env2,
+                               capture_output=True, text=True, timeout=120)
+            self.assertEqual(d.returncode, 0, d.stderr)
+            self.assertIn("n_rpc_holders (holders_src=rpc@graduation): 4", d.stdout)
         finally:
             shutil.rmtree(other, ignore_errors=True)
 
