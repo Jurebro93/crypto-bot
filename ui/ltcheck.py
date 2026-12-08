@@ -198,7 +198,16 @@ def _copy(res, lang, path):
             f"<input type=text readonly value=\"{esc(url)}\" aria-label=\"{esc(T[lang]['copy'])}\"></div>")
 
 
-def _result(res, lang, path):
+def _similar(res, lang, con):
+    """HK-PLUS-SLICNI: earlier graduations like this one (database only, 0 outside calls), or ""."""
+    try:
+        from longtail import checkslicni as S
+        return S.block(res, lang, con=con)
+    except Exception:  # noqa: BLE001 - the result stands without the examples
+        return ""
+
+
+def _result(res, lang, path, con=None):
     from longtail import check as K
     t, st = T[lang], res.get("state") or "unavailable"
     head = K.headline(res, lang)
@@ -211,6 +220,7 @@ def _result(res, lang, path):
         parts.append(f"<p class=ltc-t>{esc(t['still'])}</p>")
     if rs:
         parts.append("<ul>" + "".join(f"<li>{esc(r)}</li>" for r in rs) + "</ul>")
+    parts.append(_similar(res, lang, con))
     if res.get("checked_ts"):
         parts.append(f"<p class=ltc-t>{esc(t['checked'].format(t=_utc(res['checked_ts'], lang)))}</p>")
     parts.append(_facts(res, lang))
@@ -256,7 +266,7 @@ def handle(method, path, qs, form, client, ua, lang, *, con=None, now=None, fetc
         from longtail import check as K
         kw = {"con": con, "now": now, "client": client, "ua": ua or "", "fetch": fetch}
         res = K.check(pool=pool, **kw) if pool is not None else K.check(text, **kw)
-        body = _result(res, lang, path) + _form(lang, example=False)
+        body = _result(res, lang, path, con=con) + _form(lang, example=False)
         return 200, _page(lang, body).encode("utf-8")
     except Exception:  # noqa: BLE001 - one calm sentence, nothing about the input
         try:
