@@ -19,10 +19,15 @@ empty, and the rows are then exactly the rows of 8 Dec 2026. Standard library an
 """
 import bisect
 import calendar
+import collections
+import csv
+import io
+import json
 import math
 import os
 import sqlite3
 import statistics
+import threading
 import time
 from collections import Counter
 
@@ -1022,6 +1027,132 @@ def compute(con, now, rows):
     if cap:
         out["capture"] = cap
     return out
+
+
+# ---------- the public data files (data.json, survival.csv) ---------------------------------------------------------
+
+METHOD_URL = "https://memesonar.app/graduation-survival#method"
+ATTRIBUTION = "MemeSonar, memesonar.app/graduation-survival"
+CSV_HEADER = "group,checkpoint_h,survival,lo,hi,n_risk,old,ripe"
+NOT_READY = "computing, try again in a few minutes"
+TOO_MANY = "too many requests, try again later"
+JSON_PATH, CSV_PATH = "/graduation-survival/data.json", "/graduation-survival/survival.csv"
+DATA_PATHS = (JSON_PATH, CSV_PATH)
+DATA_LIMIT, DATA_WINDOW_S = 60, 3600      # requests per visitor
+DATA_MAX_AGE = 600
+
+
+def _block(data, state):
+    """The data block inside the tracker pages' cached summary, or None when there is none to give yet (the summary
+    is still being computed, the store is empty, or it was computed before the block existed)."""
+    blk = data.get("lt2") if isinstance(data, dict) else None
+    if state not in (None, "ok") or not isinstance(blk, dict) or not isinstance(blk.get("curve"), dict):
+        return None
+    return blk
+
+
+def _without_wallets(blk):
+    """The block as it reads with the owner's switch off: no address, and no token list of a listed wallet."""
+    out = dict(blk, show_wallets=False)
+    for key in ("creators", "sellers"):
+        part = dict(out.get(key) or {})
+        part["top"] = [dict(t, wallet=None, **({"recent": []} if "recent" in t else {})) for t in part.get("top") or []]
+        out[key] = part
+    return out
+
+
+def public_json(data, state=None):
+    """(status, body) of /graduation-survival/data.json from the cached summary `data` (no database is read here):
+    the data block without the per-token list, plus when it was computed, the method link and the attribution line.
+    503 and a small "computing" answer while there is no block."""
+    blk = _block(data, state)
+    if blk is None:
+        return 503, json.dumps({"status": "computing", "message": NOT_READY}).encode("utf-8") + b"\n"
+    out = {k: v for k, v in blk.items() if k != "latest"}
+    if not show_wallets():       # turned off after this block was computed
+        out = _without_wallets(out)
+    out["generated"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(blk.get("computed") or 0))
+    out["method"] = METHOD_URL
+    out["attribution"] = ATTRIBUTION
+    return 200, json.dumps(out, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def survival_csv(data, state=None):
+    """(status, body) of /graduation-survival/survival.csv: one row per group (all, each launchpad) and checkpoint.
+    survival, lo and hi are empty while a checkpoint is not shown; ripe is 1 or 0."""
+    blk = _block(data, state)
+    if blk is None:
+        return 503, (NOT_READY + "\n").encode("utf-8")
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(CSV_HEADER.split(","))
+
+    def num(v):
+        return "" if v is None else v
+    for name, g in (blk["curve"].get("groups") or {}).items():
+        for cp, v in ((g or {}).get("cp") or {}).items():
+            w.writerow([name, cp, num(v.get("s")), num(v.get("lo")), num(v.get("hi")), num(v.get("n_risk")),
+                        num(v.get("old")), 1 if v.get("ripe") else 0])
+    return 200, buf.getvalue().encode("utf-8")
+
+
+class Limiter:
+    """At most `limit` requests per `window_s` seconds per visitor, kept in memory (a restart forgets it)."""
+
+    def __init__(self, limit=DATA_LIMIT, window_s=DATA_WINDOW_S, max_clients=20_000):
+        self.limit, self.window_s, self.max_clients = limit, window_s, max_clients
+        self._hits, self._lock = {}, threading.Lock()
+
+    def take(self, client, now=None):
+        """0 when this request is allowed (it is then counted), else the seconds until the visitor's next free one."""
+        now = time.time() if now is None else now
+        with self._lock:
+            q = self._hits.get(client)
+            if q is None:
+                if len(self._hits) >= self.max_clients:
+                    self._prune(now)
+                q = self._hits[client] = collections.deque()
+            while q and q[0] <= now - self.window_s:
+                q.popleft()
+            if len(q) >= self.limit:
+                return max(1, int(math.ceil(q[0] + self.window_s - now)))
+            q.append(now)
+            return 0
+
+    def _prune(self, now):
+        for k in [k for k, q in self._hits.items() if not q or q[-1] <= now - self.window_s]:
+            del self._hits[k]
+        if len(self._hits) >= self.max_clients:    # a flood of addresses: start again rather than grow
+            self._hits.clear()
+
+
+_LIMITER = Limiter()
+
+
+def data_answer(path, client, summary, now=None, limiter=None):
+    """(status, body, [(header, value)]) for one of the two public data addresses; None for any other path.
+
+    client: the visitor's address (the limit is per visitor). summary: a function that returns the tracker pages'
+    cached (data, state); it is not called for a visitor over the limit, and an error in it is a 503, never a 500.
+    Both files are for readers and tools, not for search: noindex, nofollow, readable from any origin."""
+    if path not in DATA_PATHS:
+        return None
+    is_json = path == JSON_PATH
+    headers = [("Content-Type", "application/json; charset=utf-8" if is_json else "text/csv; charset=utf-8"),
+               ("X-Robots-Tag", "noindex, nofollow"), ("Access-Control-Allow-Origin", "*")]
+    wait = (limiter or _LIMITER).take(client or "", now)
+    if wait:
+        body = (json.dumps({"status": "limited", "message": TOO_MANY}) if is_json else TOO_MANY) + "\n"
+        return 429, body.encode("utf-8"), headers + [("Cache-Control", "no-store"), ("Retry-After", str(wait))]
+    try:
+        data, state = summary()
+    except Exception as e:  # noqa: BLE001  the files are "not ready", never a server error
+        print(f"lt2 data: {type(e).__name__}: {e}"[:200], flush=True)
+        data, state = None, "error"
+    code, body = (public_json if is_json else survival_csv)(data, state)
+    if code == 200:
+        return code, body, headers + [("Cache-Control", f"public, max-age={DATA_MAX_AGE}")]
+    return code, body, headers + [("Cache-Control", "no-store"), ("Retry-After", "120")]
 
 
 # ---------- the counts command (console only, for the main session) -------------------------------------------------

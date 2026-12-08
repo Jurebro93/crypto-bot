@@ -54,6 +54,23 @@ class Handler(BaseHTTPRequestHandler):
                                     self.headers.get("User-Agent") or "", "hr" if path.startswith("/hr/") else "en")
         return self._send(code, body, "text/html; charset=utf-8", robots="noindex, nofollow", no_store=True)
 
+    def _data(self, path):
+        """9.12. (LT2): the two public data files from the pages' cached summary; noindex, nofollow, with the same
+        per-visitor limit as on memesonar.app."""
+        from longtail import lt2
+
+        def summary():
+            from ui import longtailpub
+            return longtailpub.summary()
+        code, body, headers = lt2.data_answer(path, self.client_address[0], summary)
+        self.send_response(code)
+        for k, v in headers:
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if not self._head:
+            self.wfile.write(body)
+
     def _send(self, code, body, ctype, location=None, robots=ROBOTS, no_store=False):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -74,6 +91,9 @@ class Handler(BaseHTTPRequestHandler):
             path = path.rstrip("/")
         if path in ("", "/"):
             return self._send(302, b"", "text/plain; charset=utf-8", location=HOME)
+        from longtail import lt2
+        if path in lt2.DATA_PATHS:   # 9.12. (LT2): data.json and survival.csv, the same answer as on memesonar.app
+            return self._data(path)
         from ui import ltcheck
         if ltcheck.is_path(path):   # the token check: ?token= / ?pool= are our own links, the form is a POST
             # a HEAD request never starts a live check (like run_ui): it gets the empty form's headers
