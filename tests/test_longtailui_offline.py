@@ -317,6 +317,14 @@ class Empty(unittest.TestCase):
             self.assertIn("No API calls recorded yet", L.api_page("en"))
         self.assertFalse(os.path.exists(os.path.dirname(p)))   # read-only: nothing created
 
+    def test_footer_links_to_the_hackathon_page(self):
+        """8.12. (Hackathon page item 5): the tracker page links to the judges' page in its own language."""
+        p = os.path.join(self.tmp.name, "nema", "survival.db")
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
+            self.assertIn("<a href=/hackathon>Hackathon →</a>", L.survival_page("en"))
+            self.assertIn("<a href=/hr/hackathon>Hackathon →</a>", L.survival_page("hr"))
+            self.assertNotIn("Hackathon →", L.api_page("en"))   # the footer link is on the tracker page only
+
     def test_empty_db(self):
         p = os.path.join(self.tmp.name, "survival.db")
         store.connect(p).close()

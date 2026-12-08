@@ -302,6 +302,10 @@ def _cache_file(path):
 
 
 def _refresh(path):
+    """Compute the summary of `path` into the memory copy and the file copy; returns what it computed (None on an
+    error), so a caller that waits reads its own result even if a background refresh of another database lands in
+    the memory copy at the same moment (8.12.: seen in tests that switch databases)."""
+    data = None
     try:
         con = _ro(path)
         if con is None:
@@ -326,6 +330,7 @@ def _refresh(path):
     finally:
         with _lock:
             _mem["busy"] = False
+    return data
 
 
 def summary():
@@ -361,9 +366,7 @@ def summary():
     if data is None and n <= SYNC_MAX_POOLS:
         with _lock:
             _mem["busy"] = True
-        _refresh(path)
-        with _lock:
-            data = _mem["data"]
+        data = _refresh(path)
         return (data, "ok") if data and data.get("n") else (None, "empty")
     with _lock:
         start = not _mem["busy"]
@@ -911,7 +914,8 @@ def survival_page(lang, now=None):
     tools = "/best-crypto-tools" if lang == "en" else "/hr/najbolji-kripto-alati"
     head = (f"{CSS}<section class=ph1><div class=crumb><a href={tools}>{t['crumb']}</a> / Long Tail</div>"
             f"<h1>{t['h1']}</h1><p class=lead>{t['lead']}</p></section>")
-    foot = (f"<p class=lt-cta><a href={API['en']}>{t['api_link']} →</a></p>"
+    foot = (f"<p class=lt-cta><a href={'/hackathon' if lang == 'en' else '/hr/hackathon'}>Hackathon →</a></p>"   # 8.12.
+            f"<p class=lt-cta><a href={API['en']}>{t['api_link']} →</a></p>"
             f"<p class=lt-disc>{t['disc']}</p><p class=lt-note>{t['hack']}</p>")
     if not d:
         msg = t["computing"] if state == "computing" else t["empty"]
