@@ -77,9 +77,13 @@ class Page(TT.Base):
         self.assertIn("$60.0k", en)                       # p0 6e-5 x 1e9 supply
         self.assertIn("$50.0k", en)                       # now 5e-5
         self.assertIn("FDV pri bondanju", hr)
+        self.assertIn("$60,0k", hr)                       # HR: decimal comma in the whole result block
+        self.assertIn("$50,0k", hr)
+        self.assertNotIn("$60.0k", hr)
         self.assertIn("Liquidity (CoinGecko)", en)
         self.assertIn("Checked at", en)
-        self.assertIn("Provjereno u", hr)
+        self.assertRegex(hr, r"Provjereno \d{1,2}\. \d{1,2}\. \d{4}\. u \d\d:\d\d UTC")
+        self.assertNotIn("Provjereno u ", hr)
         self.assertNotIn('value="' + MINT, en)           # the form field is empty again
 
     def test_core_keeps_fdv_at_graduation(self):

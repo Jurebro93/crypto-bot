@@ -64,7 +64,7 @@ T = {
         "btn": "Provjeri",
         "example": "Probaj zadnje bondanje",
         "nothing_kept": "Ništa što zalijepiš ne spremamo. Adrese novčanika se ne provjeravaju.",
-        "checked": "Provjereno u {t}",
+        "checked": "Provjereno {t}",   # the time already reads "8. 12. 2026. u 10:09 UTC"
         "f_lp": "Launchpad", "f_at": "Bondao", "f_fdv0": "FDV pri bondanju", "f_fdvn": "FDV sada",
         "f_fdv7": "FDV nakon 7 dana", "f_liq": "Likvidnost (CoinGecko)",
         "links": "Provjeri sam",
@@ -145,8 +145,14 @@ def _form(lang, example=True):
             f"</form>{ex}<p class=ltc-nk>{esc(t['nothing_kept'])}</p>")
 
 
-def _facts(res, lang):
+def _usd(x, lang):
+    """The tracker's dollar format; in HR with a decimal comma, like the multiples and shares in the same block."""
     from ui import longtailpub as LT
+    s = LT._usd(x)
+    return s if lang == "en" else s.replace(".", ",")
+
+
+def _facts(res, lang):
     t, out = T[lang], []
     if res.get("launchpad"):
         out.append((t["f_lp"], res["launchpad"]))
@@ -154,12 +160,12 @@ def _facts(res, lang):
         out.append((t["f_at"], _utc(res["created_ts"], lang)))
     fdv0, fate = res.get("fdv0"), res.get("fate") or {}
     if fdv0:
-        out.append((t["f_fdv0"], LT._usd(fdv0)))
+        out.append((t["f_fdv0"], _usd(fdv0, lang)))
         if fate.get("now_x") is not None:
             past = (res.get("age_h") or 0) >= 168
-            out.append((t["f_fdv7" if past else "f_fdvn"], LT._usd(fdv0 * fate["now_x"])))
+            out.append((t["f_fdv7" if past else "f_fdvn"], _usd(fdv0 * fate["now_x"], lang)))
     if res.get("liq_usd"):
-        out.append((t["f_liq"], LT._usd(res["liq_usd"])))
+        out.append((t["f_liq"], _usd(res["liq_usd"], lang)))
     if not out:
         return ""
     return "<div class=ltc-fx>" + "".join(f"<div><span>{esc(k)}</span><b>{esc(v)}</b></div>" for k, v in out) + "</div>"
