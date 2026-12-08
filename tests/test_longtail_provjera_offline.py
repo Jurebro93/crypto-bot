@@ -152,7 +152,10 @@ class Provjera(unittest.TestCase):
                                capture_output=True, text=True, timeout=120)
             self.assertEqual(a.returncode, 0, a.stderr)
             self.assertEqual(b.returncode, 0, b.stderr)
-            self.assertEqual(json.loads(a.stdout), json.loads(b.stdout))
+            ja, jb = json.loads(a.stdout), json.loads(b.stdout)
+            for j in (ja, jb):   # 8.12. (integration): free space moves whenever anything else writes to the disk
+                j.get("disk", {}).pop("free_bytes", None)
+            self.assertEqual(ja, jb)
             # the owner's way: a copy in /tmp, run from the app directory without PYTHONPATH
             env2 = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
             c = subprocess.run([sys.executable, copy, "--db", self.db, "--json"], cwd=ROOT, env=env2,
