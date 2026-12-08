@@ -1,17 +1,23 @@
 """Survival of graduated tokens: one death rule for live observations and for hourly paths.
 
 Dead at age t (absorbing, the first time any holds):
-  * price <= DEAD_PRICE (10 %) of the graduation price, or
+  * price <= DEAD_PRICE (10 %) of the graduation price (a live reading: the lower of its pool price and the price its
+    FDV implies, obs_price), or
   * age >= 24 h and the trailing 24 h volume < DEAD_VOL_USD ($500), or
   * the pool is gone from CoinGecko.
 Survival per checkpoint is a Kaplan-Meier estimate: a pool observed only up to age a counts as "at risk" until a.
 """
 import json
 import statistics
+import time
 
 CHECKPOINTS = (1, 6, 24, 72, 168)
 DEAD_PRICE = 0.10
 DEAD_VOL_USD = 500.0
+# 8.12. (HK-UZORAK): the one group size for every reader (the page ui/longtailpub.py, the static report
+# longtail/report.py, longtail/provjera.py): a group or split with fewer graduations says "too few" instead of a number,
+# and a checkpoint is shown once this many of a group are old enough to have reached it (old_enough).
+MIN_GROUP = 20
 MIN_GRAD_FDV = 20_000.0   # same as collect.MIN_GRAD_FDV: dust pools are not graduations
 # 7.12. (audit): a launchpad graduates at ~70-100k $; a pool with > 500k $ FDV at its start is a later pool of an
 # older token (a migration / a second pool), not a graduation. Rows stay; the analysis and the page leave them out.
@@ -37,8 +43,24 @@ def first_per_token(rows, key=lambda r: r):
     return out + list(best.values())
 
 
+def obs_price(price, fdv, p0, fdv0):
+    """The price of one live reading (obs) as the death rule reads it: the lower of the pool's price and the price its
+    FDV implies (that FDV against the FDV at graduation, times the graduation price).
+
+    8.12. (HK-UZORAK, H17): CoinGecko's pool price comes from the pool's own reserves. Once the liquidity is pulled the
+    pool stays listed and its price says nothing (it can stay near, or jump far above, the graduation price) while the
+    FDV of the same reading has fallen to a few dollars: on 8 Dec a 2-hour-old pump.fun graduation (FDV 46.0k $ at
+    graduation, 5 $ now, reserve 0.006 $) was shown "alive". Read this way the same DEAD_PRICE rule sees the fall. A
+    reading without an FDV (or with no FDV at graduation) counts its price alone, as before."""
+    if not fdv or not fdv0 or not p0:
+        return price
+    via = fdv / fdv0 * p0
+    return via if price is None else min(price, via)
+
+
 def paths(con):
-    """{pool: (row, [(age_h, price, vol24), ...])}, from candles when a pool has them, else from live obs."""
+    """{pool: (row, [(age_h, price, vol24), ...])}, from candles when a pool has them, else from live obs (each
+    reading's price by obs_price)."""
     pools = {r["pool"]: r for r in con.execute("SELECT * FROM pools")}
     out = {}
     for pool, row in pools.items():
@@ -53,10 +75,11 @@ def paths(con):
                 pts.append((age, x["c"], v24))
             p0 = row["price0"] or c[0]["o"]
         else:
-            for x in con.execute("SELECT age_h, price, vol_h24 FROM obs WHERE pool=? ORDER BY ts", (pool,)):
-                if x["age_h"] is not None:
-                    pts.append((x["age_h"], x["price"], x["vol_h24"]))
             p0 = row["price0"]
+            f0 = row["fdv0"] or (p0 or 0) * 1e9
+            for x in con.execute("SELECT age_h, price, vol_h24, fdv FROM obs WHERE pool=? ORDER BY ts", (pool,)):
+                if x["age_h"] is not None:
+                    pts.append((x["age_h"], obs_price(x["price"], x["fdv"], p0, f0), x["vol_h24"]))
         fdv0 = row["fdv0"] or (p0 or 0) * 1e9
         if p0 and pts and is_grad(fdv0):
             out[pool] = (dict(row), p0, pts)
@@ -121,7 +144,11 @@ def bucket_fdv(v):
     return "<$50k" if v < 50_000 else ("$50-100k" if v < 100_000 else ">=$100k")
 
 
-def summary(con):
+def summary(con, now=None):
+    """Per group: n, the Kaplan-Meier checkpoints and curve, and "old" (old_enough: how many of the group are old enough
+    for each checkpoint at `now`, the current time unless given), so a reader can leave a checkpoint empty that km()
+    would only carry forward."""
+    now = time.time() if now is None else now
     data = paths(con)
     rows = []
     for pool, (row, p0, pts) in data.items():
@@ -143,6 +170,7 @@ def summary(con):
         peaks = [r["peak_x"] for r in items]
         out["groups"][name] = {
             "n": len(items), "checkpoints": res, "curve": [(round(t, 2), round(s, 4)) for t, s in curve],
+            "old": old_enough([r["created_ts"] for r in items], now),
             "median_peak_x": round(statistics.median(peaks), 2) if peaks else None,
             "share_2x": round(sum(p >= 2 for p in peaks) / len(peaks), 3) if peaks else None,
             "median_death_h": round(statistics.median([r["event"] for r in items if r["event"] is not None]), 1)

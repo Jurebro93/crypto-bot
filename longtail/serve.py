@@ -76,7 +76,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(302, b"", "text/plain; charset=utf-8", location=HOME)
         from ui import ltcheck
         if ltcheck.is_path(path):   # the token check: ?token= / ?pool= are our own links, the form is a POST
-            return self._check("GET", path, dict(parse_qsl(urlsplit(self.path).query)), None)
+            # a HEAD request never starts a live check (like run_ui): it gets the empty form's headers
+            qs = {} if head else dict(parse_qsl(urlsplit(self.path).query))
+            return self._check("GET", path, qs, None)
         from ui import longtailpub
         fn = longtailpub.public_route(path)
         if fn is None:

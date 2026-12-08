@@ -36,7 +36,7 @@ PUBLIC_PATH = re.compile(r"^/(hr(/.*)?|en|robots\.txt|sitemap\.xml|influencers?(
                          r"pricing|check-influencer|methodology|cijene|provjeri-influencera|metodologija|"   # 28.11.
                          r"en/(pricing|cijene|check-influencer|methodology)|"   # 28.11.: old addresses, 301
                          r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"
-                         r"graduation-survival(/api-usage|/check)?|macro-situation|hackathon|"   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
+                         r"graduation-survival(/api-usage|/check|/sample\.tsv)?|macro-situation|hackathon|"   # 8.12. (HK-LISTA): the judges' sample list, noindex, nofollow   # 8.12. (ui/ltcheck): the token check   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
                          r"embed/.*|static/landing/.*|share/novosti\.png)$")
 
 
@@ -324,6 +324,9 @@ def route(path, qs):
         return tokens.page({})
     if path.startswith("/token/"):
         return pages.token(path[len("/token/"):], qs)
+    if path == "/provjera-ruga":   # 8.12. (USKLADI-RUG): the rug check with its measured accuracy, every role
+        from ui import provjeraruga
+        return provjeraruga.page(qs)
     if path == "/events":   # 19.11.: do_GET redirects it (ui/maknuto); kept for callers of route()
         return pages.events(qs)
     if path == "/watch":
@@ -741,6 +744,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._new_public(path, qs)
         if path in ("/hackathon", "/hr/hackathon"):   # 8.12. (ui/hackathon): the judges' page, noindex, not in the sitemap
             return self._hackathon(path)
+        if path == "/graduation-survival/sample.tsv":   # 8.12. (HK-LISTA): the judges' sample list, plain text
+            return self._longtail_sample()
         site = on_site_host(self.headers.get("Host"))
         if path in ("/dobrodosli", "/hr", "/en") or (path == "/" and (site or not ok and not APP_URL)):
             # public sales page (English main); with an own app host, "/" on the site is always this page
@@ -1419,7 +1424,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._hackathon(u.path, post=True)
         from ui import ltcheck
         if ltcheck.is_path(u.path):   # 8.12. (Long Tail plus): the check form posts to its own page, every host
-            n = int(self.headers.get("Content-Length") or 0)
+            try:   # like longtail/serve.py: "abc" must not drop the connection, "-1" must not read until the client hangs up
+                n = max(0, int(self.headers.get("Content-Length") or 0))
+            except ValueError:
+                n = 0
             form = dict(parse_qsl(self.rfile.read(min(n, 20_000)).decode("utf-8", "replace")))
             self._public, self._index, self._robots = True, False, "noindex, nofollow"
             code, body = ltcheck.handle("POST", u.path, {}, form, self._client_ip(),
@@ -1773,6 +1781,18 @@ class Handler(BaseHTTPRequestHandler):
         form = dict(parse_qsl(self._read_body(4000).decode("utf-8", "replace")))
         html, _opened = hackathon.post(lang, form.get("p", ""), self._client_ip())
         return self._send(200, html.encode("utf-8"), cache_control="no-store")
+
+    def _longtail_sample(self):
+        """8.12. (HK-LISTA, ui/longtailpub.sample_tsv): one past UTC day of graduations as the judges' list, read only.
+        text/plain, noindex, nofollow, public for an hour; a missing, empty or unreadable store is a 503 sentence."""
+        self._public, self._index, self._robots = True, False, "noindex, nofollow"
+        try:
+            from ui import longtailpub
+            code, body = longtailpub.sample_tsv()
+        except Exception as e:  # noqa: BLE001 - the list is "not available", never a 500
+            print(f"sample.tsv: {type(e).__name__}: {e}"[:200], flush=True)
+            code, body = 503, b"The sample list is not available right now, please try again later.\n"
+        return self._send(code, body, "text/plain", cache_control="public, max-age=3600" if code == 200 else None)
 
     def _new_public(self, path, qs):
         """28.11.: /hr/cijene, /pricing, /hr/provjeri-influencera, /check-influencer, /hr/metodologija, /methodology

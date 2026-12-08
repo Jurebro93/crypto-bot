@@ -712,7 +712,7 @@ T("Rug profil", "sustav", "Naučeni opis kako izgledaju tokeni koji rugnu, da se
   "Uči se dnevno kad ima barem 30 rugova; pravilo se uključi samo ako je točno 85%+ i izgubi najviše 5% dobrih tokena.",
   vidi=["rug"])
 T("Režim tržišta", "sustav", "0-100 i vruće/neutralno/hladno: koliko je memecoin tržište živo (volumen launchpada i DEX-a).",
-  gdje=[("/market", "Tržište")], alias=["režim", "market_regime"])
+  gdje=[("/market", "Launchpadi")], alias=["režim", "market_regime"])
 T("Helius krediti", "sustav", "Plaćeni podaci s blockchaina (Helius). Imamo 10M kredita mjesečno; alat sam pazi da ne potroši previše.",
   gdje=[("/usage", "Potrošnja")], alias=["helius", "kredita", "helius kredita"])
 T("Apify", "sustav", "Plaćeni servis koji čita X (Twitter) za nas. Ograničen na oko $100 mjesečno.",

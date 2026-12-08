@@ -7,7 +7,8 @@ and next to every score its measured out-of-sample accuracy. The page:
   hero             the promise, two buttons (the free influencer check, the prices)
   proof strip      three measured numbers from our own data, each with its sample size and date (proof()); a number
                    without enough data says "still measuring" instead, never a made-up value
-  products         influencers, wallets and people, token risk, pump.fun statistics
+  products         the four data sets under the app's own four names (ui/html.CETIRI): Influenceri, Novčanici,
+                   Provjera ruga, Launchpadi; a signed-in visitor gets a link to each one's app page (app_links)
   how we measure   four plain sentences and a link to the methodology page
   prices           the three packages in short, link to the prices page
   weekly report    e-mail + consent (ui/cijene.submit, plan "tjedni"); section id=pristup, every "#pristup" link of
@@ -346,13 +347,20 @@ def kop_number(path=None):
             "day": time.strftime("%Y-%m-%d", time.gmtime(max(x[2] for x in by.values())))}
 
 
+def rug_summary():
+    """ui/rugtocnost.sazetak() (None without data): the rug check's verdicts against all checked tokens, the one source
+    of every rug-accuracy sentence on the home page (8.12., USKLADI-NASLOVNICA)."""
+    from ui import rugtocnost
+    return rugtocnost.sazetak()
+
+
 def proof(now=None):
     """The numbers of the proof strip (each may be None); for ui/landing.compute, never on a page view."""
     out = {}
     for key, fn in (("kol", lambda: kol_number(now)), ("toc", toc_number), ("spread", lambda: spread_number(now)),
                     ("loss", lambda: loss_number(now)), ("best", lambda: best_call(now)),
                     ("dist", lambda: outcome_dist(now)), ("accounts", lambda: account_spread(now)),
-                    ("windows", lambda: window_numbers(now))):
+                    ("windows", lambda: window_numbers(now)), ("rug", rug_summary)):
         try:
             out[key] = fn()
         except Exception as e:  # noqa: BLE001 - one source never costs the others
@@ -392,8 +400,10 @@ T = {
              "točnost. Podaci, ne financijski savjet.",
         pill="Podaci, ne financijski savjet",
         h1="Izmjereni podaci o Solana memecoinima",
-        sub="Što su pozivi influencera i novčanici stvarno donijeli, nakon troška. Uz svaku ocjenu piše koliko je "
-            "točno pogađala na danima koje nije vidjela.",
+        # 8.12. (USKLADI-NASLOVNICA, owner decision 4): not "on days it had not seen" (the rug check is a rule counted
+        # from its last change) and not "every score" (Free has no accuracy); desc keeps its text until POCETNA
+        sub="Što su pozivi influencera i novčanici stvarno donijeli, nakon troška. Uz ocjene koje mjerimo piše i "
+            "koliko su često bile točne, i od kada se broji.",
         cta1="Provjeri influencera besplatno", cta2="Pogledaj cijene", login="Prijava", app="Otvori aplikaciju",
         prices="Cijene",
         proof_eye="Izmjereno", proof_h="Što pokazuju naši podaci.",
@@ -403,7 +413,10 @@ T = {
         p_kol2="poziva influencera bilo je u plusu dan nakon objave, nakon troška od 3 %. Ljestvica pokazuje tko je u toj manjini.",
         p_loss="poziva influencera bilo je na tokenu koji je dan kasnije pao 90 % ili više",
         p_loss_m="n = {n} poziva · zadnjih 30 dana, do {d}",
-        p_loss_t=" · naša provjera ruga točna je {acc} na danima koje nije vidjela",
+        p_rug_r="tokena koje {name} označi rizičnima bilo je idući dan rugano ili srušeno. Od svih provjerenih: {all}.",
+        p_rug_p="tokena koje {name} propusti bilo je idući dan rugano ili srušeno. Od svih provjerenih: {all}.",
+        p_rug_mr="n = {pn} označenih rizičnima od ukupno {n} provjera · od {od} do {do}",
+        p_rug_mp="n = {pn} propuštenih od ukupno {n} provjera · od {od} do {do}",
         p_best="najbolji poziv jučer: ${sym} od @{h}, dan nakon poziva, nakon troška",
         p_best0="najbolji poziv jučer: @{h}, dan nakon poziva, nakon troška",
         p_best_m="{d} · pozive objavljujemo s odmakom od 24 h",
@@ -418,22 +431,22 @@ T = {
         p_kol_w="poziva influencera u plusu dan kasnije, nakon troška",
         p_toc_w="točnost ocjene na danima koje nije vidjela",
         p_kop_w="novčanika kopirljivo uz kašnjenje, nakon troška",
-        prod_eye="Što dobivaš", prod_h="Četiri skupa podataka.",
+        prod_eye="Što dobivaš", prod_h="Četiri skupa podataka.", in_app="U aplikaciji",
         prods=[
             ("Influenceri", "Ishod svakog poziva, nakon troška",
              "Za svaki poziv Solana tokena na X-u mjerimo što je cijena stvarno napravila: sat kasnije, dan kasnije i "
              "koliko je tokena završilo kao rug. Kasni pozivi i pozivi nađeni tek nakon rasta se ne broje.",
              [("/hr/influenceri", "Ljestvica influencera"), ("/hr/provjeri-influencera", "Provjeri influencera")]),
-            ("Novčanici i osobe", "Tko kupuje prije pumpe",
+            ("Novčanici", "Tko kupuje prije pumpe",
              "Novčanici i skupine povezanih novčanika koji opetovano kupe prije naglog rasta i prodaju u rast, bundle "
              "novčanici koji pomiču cijenu, i kopirljivost: bi li kopiranje s kašnjenjem od 5 s, 30 s ili 2 min "
              "nakon stvarnog troška bilo u plusu.",
              [("/hr/cijene", "U paketu Pro"), ("/hr/metodologija#novcanici", "Kako mjerimo")]),
-            ("Rizik tokena", "Provjera ruga s izmjerenom točnošću",
+            ("Provjera ruga", "Provjera ruga s izmjerenom točnošću",
              "Provjera ruga za svaki praćeni token. Uz presudu piše koliko je takva presuda bila točna u zadnjih 30 "
              "dana, provjereno na kasnijim danima.",
              [("/hr/provjera", "Provjere ruga"), ("/hr/solana-meme-coini", "Top 100 meme coina")]),
-            ("pump.fun statistika", "Launchpadi u brojkama",
+            ("Launchpadi", "Launchpadi u brojkama",
              "Dnevni volumen pump.funa i drugih Solana launchpada, njihova usporedba i stanje tržišta, osvježeno "
              "svaki dan.",
              [("/hr/solana-launchpadi", "Solana launchpadi"), ("/hr/solana-trziste", "Solana tržište")]),
@@ -477,8 +490,8 @@ T = {
              "score. Data, not financial advice.",
         pill="Data, not financial advice",
         h1="Measured data on Solana memecoins",
-        sub="What influencer calls and wallets really returned, after cost. Every score shows how often it was right "
-            "on days it had not seen.",
+        sub="What influencer calls and wallets really returned, after cost. The scores we measure also show how often "
+            "they were right, and since when.",
         cta1="Check an influencer for free", cta2="See pricing", login="Log in", app="Open the app", prices="Pricing",
         proof_eye="Measured", proof_h="What our data shows.",
         proof_p="Numbers from our measurements, each with its sample size and date. Refreshed every day.",
@@ -487,7 +500,10 @@ T = {
         p_kol2="of influencer calls were up a day after the post, after a 3% cost. The ranking shows who is in that minority.",
         p_loss="of influencer calls were on a token that was down 90% or more a day later",
         p_loss_m="n = {n} calls · last 30 days, up to {d}",
-        p_loss_t=" · our rug check is right {acc} of the time on days it had not seen",
+        p_rug_r="of the tokens {name} flags as risky were rugged or collapsed the next day. Of all checked tokens: {all}.",
+        p_rug_p="of the tokens {name} lets through were rugged or collapsed the next day. Of all checked tokens: {all}.",
+        p_rug_mr="n = {pn} flagged as risky out of {n} checks · from {od} to {do}",
+        p_rug_mp="n = {pn} let through out of {n} checks · from {od} to {do}",
         p_best="yesterday's best call: ${sym} by @{h}, a day after the call, after cost",
         p_best0="yesterday's best call came from @{h}, a day after the call, after cost",
         p_best_m="{d} · calls are published with a 24 h delay",
@@ -502,22 +518,22 @@ T = {
         p_kol_w="of influencer calls up a day later, after cost",
         p_toc_w="accuracy of a score on days it had not seen",
         p_kop_w="of wallets copyable with a delay, after cost",
-        prod_eye="What you get", prod_h="Four data sets.",
+        prod_eye="What you get", prod_h="Four data sets.", in_app="In the app",
         prods=[
             ("Influencers", "The outcome of every call, after cost",
              "For every Solana token call on X we measure what the price really did: an hour later, a day later and "
              "how many tokens ended as a rug. Late calls and calls found only after a rise are not counted.",
              [("/influencers", "Influencer ranking"), ("/check-influencer", "Check an influencer")]),
-            ("Wallets and people", "Who buys before the pump",
+            ("Wallets", "Who buys before the pump",
              "Wallets and groups of linked wallets that buy before a sharp rise and sell into it again and again, "
              "bundle wallets that move the price, and copyability: would copying them 5 s, 30 s or 2 min late have "
              "been in profit after the real cost.",
              [("/pricing", "In the Pro plan"), ("/methodology#wallets", "How we measure")]),
-            ("Token risk", "A rug check with measured accuracy",
+            ("Rug check", "A rug check with measured accuracy",
              "A rug check for every tracked token. Next to the verdict it says how often such a verdict was right in "
              "the last 30 days, checked on later days.",
              [("/rug-check", "Rug checks"), ("/solana-meme-coins", "Top 100 meme coins")]),
-            ("pump.fun statistics", "Launchpads in numbers",
+            ("Launchpads", "Launchpads in numbers",
              "Daily volume of pump.fun and the other Solana launchpads, how they compare and the state of the market, "
              "refreshed every day.",
              [("/solana-launchpads", "Solana launchpads"), ("/solana-market", "Solana market")]),
@@ -595,11 +611,52 @@ const tick=()=>{nav.classList.toggle('s',scrollY>8);if(!cta||!form)return;const 
 """
 
 
+def _ymd(ts):
+    return time.strftime("%Y-%m-%d", time.gmtime(int(ts)))
+
+
+def _rug_short(r, lang):
+    """ui/rugtocnost.kratko of the background summary r (proof()["rug"]); None without it."""
+    if not r:
+        return None
+    try:
+        from ui import rugtocnost
+        return rugtocnost.kratko(r, lang)
+    except Exception:  # noqa: BLE001 - a malformed summary costs only this sentence
+        return None
+
+
+def _rug_card(r, lang):
+    """(big, label, meta) of the rug card when the strip has no loss card: of the tokens the check flagged as risky
+    (else of those it let through) the share rugged or collapsed the next day, next to the share of all checked tokens,
+    with the sample of the big number (how many were flagged, or let through), out of how many checks, and the period
+    counted (ui/rugtocnost.sazetak, the same parts and rounding as its kratko). None without the summary or when
+    neither part has enough cases. The meta names the big number's own sample like every other card of the strip
+    ("n = 6.227 poziva" is the base of its 18 %): "n = 1.240" alone under a share of 140 flagged tokens would read as
+    if 1.240 were its base."""
+    if not _rug_short(r, lang):
+        return None
+    try:
+        from ui import rugtocnost as R
+        en = lang == "en"
+        part, key, mkey = ((r["risky"], "p_rug_r", "p_rug_mr") if r.get("risky")
+                           else (r["passed"], "p_rug_p", "p_rug_mp"))
+        ak, an = r["all"]
+        t = T[lang]
+        return (R._pct(part[0], part[1], lang, False),     # the helper's own rounding: never "0 %" when some did
+                t[key].format(name=r["name"][1 if en else 0], all=R._pct(ak, an, lang, False)),
+                t[mkey].format(pn=num(part[1], lang), n=num(an, lang), od=day_text(_ymd(r["od"]), lang),
+                               do=day_text(_ymd(r["do"]), lang)))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def proof_html(lang, d):
     """The cards of the proof strip from the numbers counted in the background (d: proof() or {}). 3.12. (vlasnik:
     "nema smisla statistika s praznim brojem ... nešto konkretnije da korisnik scrolla dalje"): a card without data is
     left out, never a dash; what a visitor gets: the ranking works (best vs everyone, out of sample), how often a called
-    token collapses (and how right our rug check is), and yesterday's best call with a link to its influencer."""
+    token collapses (and how often the tokens our rug check flags collapse, next to all checked ones), and yesterday's
+    best call with a link to its influencer."""
     t = T[lang]
     d = d or {}
     en = lang == "en"
@@ -614,11 +671,20 @@ def proof_html(lang, d):
                       rank, t["l_rank"]))
     lo, a = d.get("loss"), d.get("toc")
     rug = "/rug-check" if en else "/hr/provjera"
+    # 8.12. (USKLADI-NASLOVNICA): the rug check's accuracy is never a bare "right 70 %" (a newcomer cannot judge it):
+    # it is the share of the tokens it flagged that collapsed next to the share of all checked tokens, worded by
+    # ui/rugtocnost from proof()["rug"]; without that summary no rug sentence and no rug card.
+    is_rug = bool(a and a.get("score") in ("rug", "topcheck"))
     if lo:
         meta = t["p_loss_m"].format(n=num(lo["n"], lang), d=day_text(lo["day"], lang))
-        if a and a.get("score") in ("rug", "topcheck"):
-            meta += t["p_loss_t"].format(acc=pct(a["acc"], lang))
+        short = _rug_short(d.get("rug"), lang) if is_rug else None
+        if short:
+            meta += " · " + short
         cards.append((pct(lo["share"], lang), t["p_loss"], meta, rug, t["l_rug"]))
+    elif is_rug:
+        card = _rug_card(d.get("rug"), lang)
+        if card:
+            cards.append(card + (rug, t["l_rug"]))
     elif a:
         name = TOC_NAME.get(a["score"], ("ocjene", "the score"))[en]
         cards.append((pct(a["acc"], lang), t["p_toc"].format(name=name),
@@ -640,6 +706,34 @@ def proof_html(lang, d):
 
 def href_lb(lang):
     return "/influencers" if lang == "en" else "/hr/influenceri"
+
+
+def app_links(lang, logged_in):
+    """The app page of each card of T[lang]["prods"], in order (None = no link). 8.12. (USKLADI-NASLOVNICA): one tap
+    from a card to the same data set in the app, only for a signed-in visitor (anyone else would land on the login
+    wall) and only for a page every signed-in role may open (league/roles.PAGES, so Launchpadi follows the owner's
+    answer on basic access). The path is the app menu's own (ui/html.CETIRI, matched by the Croatian name, so the
+    home page and the menu never point at different pages); English goes through /jezik so the visitor lands on the
+    English app."""
+    n = len(T[lang]["prods"])
+    if not logged_in:
+        return [None] * n
+    from urllib.parse import quote
+    from league import roles
+    from ui import html as H
+    from ui import urls
+    by_name = {p["name"]: p["href"] for p in H.CETIRI}
+    out = []
+    for kicker, *_rest in T["hr"]["prods"][:n]:
+        path = by_name.get(kicker) or ""
+        page, _, frag = path.partition("#")
+        if not page or roles.deny_get(page, "osnovni"):
+            out.append(None)
+            continue
+        if lang == "en":
+            path = "/jezik?l=en&next=" + quote(page, safe="/") + ("#" + frag if frag else "")
+        out.append(urls.app_link(path))
+    return out
 
 
 def signup_form(lang, ok=False, err="", form=None, plan="tjedni", action="/cekanje", fid="forma", extra="",
@@ -696,10 +790,12 @@ def page_html(qs=None, logged_in=False, ok=False, err="", form=None, lang="hr", 
             print(f"naslovnica: {nm}: {type(e).__name__}: {e}", flush=True)
             return ""
 
+    apps = part("aplikacija", app_links, lang, logged_in) or [None] * len(t["prods"])
     prods = "".join(
         f"<article><div class=k>{esc(k)}</div><h3>{esc(h)}</h3><p>{esc(p)}</p><div class=ln>"
-        + "".join(f"<a href={u}>{esc(lab)} →</a>" for u, lab in links) + "</div></article>"
-        for k, h, p, links in t["prods"])
+        + "".join(f"<a href={u}>{esc(lab)} →</a>" for u, lab in links)
+        + (f"<a class=app href=\"{esc(app)}\">{esc(t['in_app'])} →</a>" if app else "") + "</div></article>"
+        for (k, h, p, links), app in zip(t["prods"], apps))
     how = "".join(f"<li><b>{esc(h)}</b><span>{esc(d)}</span></li>" for h, d in t["how"])
     plans = "".join(f"<div{' class=hi' if i == 1 else ''}><b>{esc(n)}</b><em>{esc(p)}</em><span>{esc(d)}</span></div>"
                     for i, (n, p, d) in enumerate(t["plans"]))

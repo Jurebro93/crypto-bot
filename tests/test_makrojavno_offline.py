@@ -283,7 +283,10 @@ class App(Base):
                 mock.patch.object(kol, "rang_pane", lambda now=None: ""):
             title, html = kol.page({})
         self.assertEqual(title, "Influenceri")
-        self.assertIn('<a href="#makro" class="on" aria-current="page">Makro</a>', html)   # 19.11.: first and open
+        # 8.12. (revizija, USKLADI-ODGOVORI): /kol opens on Ljestvica (the home page's "Ishod svakog poziva, nakon
+        # troška"); Makro stays a tab for everybody, its pane is in the page and old #makro links still open it
+        self.assertIn('<a href="#ljestvica" class="on" aria-current="page">Ljestvica</a>', html)
+        self.assertIn('<a href="#makro">Makro</a>', html)
         self.assertIn('id=makro', html)
         for long_, short in (("Za kopiranje", "Kopiranje"), ("Upravo zvali", "Pozivi")):
             self.assertIn(f"<span class=tl>{long_}</span><span class=ts>{short}</span>", html)

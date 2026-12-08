@@ -3,7 +3,7 @@ import html
 import json
 import time
 
-from longtail.analyze import CHECKPOINTS
+from longtail.analyze import CHECKPOINTS, MIN_GROUP
 
 COLORS = ["#2563eb", "#dc2626", "#16a34a", "#d97706", "#7c3aed", "#0891b2"]
 
@@ -46,8 +46,12 @@ LAUNCHPADS = "pump.fun, letsbonk and bags"
 CREDIT = '<a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a>'
 
 
-def _cell(c):
-    if not c["at_risk"]:
+def _cell(c, n_old=None):
+    """One checkpoint of one group. 8.12. (HK-UZORAK): a dash until MIN_GROUP of the group's graduations are old enough
+    to have reached that age (n_old, analyze.old_enough): km() carries the last value forward, so a group of 3-day-old
+    tokens would otherwise print a "7 days" number. A missing count (a summary from before this) reads as "not yet",
+    as on the page (ui/longtailpub._ripe)."""
+    if not c["at_risk"] or n_old is None or n_old < MIN_GROUP:
         return f"<td>{NA}</td>"
     return f'<td>{c["survival"]*100:.0f}%<small> /{c["at_risk"]}</small></td>'
 
@@ -57,7 +61,8 @@ def render(summary):
     main = ["all"] + sorted(k for k in g if k.startswith("top10 ") and k != "top10 unknown")
     rows = []
     for name, v in sorted(g.items(), key=lambda kv: (kv[0] != "all", kv[0])):
-        cells = "".join(_cell(v["checkpoints"][cp]) for cp in CHECKPOINTS)
+        old = v.get("old") or {}   # int keys in memory, string keys once the summary went through JSON
+        cells = "".join(_cell(v["checkpoints"][cp], old.get(cp, old.get(str(cp)))) for cp in CHECKPOINTS)
         peak = NA if v["median_peak_x"] is None else f'{v["median_peak_x"]}x'
         share = NA if v["share_2x"] is None else f'{v["share_2x"]*100:.0f}%'
         death = NA if v["median_death_h"] is None else v["median_death_h"]

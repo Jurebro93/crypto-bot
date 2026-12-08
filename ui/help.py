@@ -229,7 +229,7 @@ HELP = {
     "Terminali": "Solana volumen trading terminala i botova (Axiom, GMGN, Photon…).",
     "SOL": "Cijena SOL tog dana (DefiLlama/CoinGecko).",
     "Promjena SOL": "Promjena cijene SOL prema danu prije.",
-    "Režim": "Vruće / neutralno / hladno i ocjena 0-100 za taj dan (objašnjenje na vrhu stranice Tržište).",
+    "Režim": "Vruće / neutralno / hladno i ocjena 0-100 za taj dan (objašnjenje je uz režim tržišta, pod Više).",
     "Tradeova": "Broj zatvorenih demo tradeova.",
     "Prosj. povrat": "Prosječan povrat po tradeu.",
     "PnL $": "Ukupna demo zarada ili gubitak u dolarima.",

@@ -166,7 +166,10 @@ class Navigation(unittest.TestCase):
         self.assertNotIn("/pravi-trade", bar)
         self.assertIn('class="vise on"', html.bottom_bar("/pravi-trade"))   # the Autopilot lives under Više
         side = html.side_menu("/pregled", "/pregled")
-        order = [side.index(f'href="{h}"') for h in ("/pregled", "/wallets", "/tokens", "/kol", "/vise")]
+        # 8.12. (USKLADI-IZBORNIK): the laptop menu follows the home page (Pregled, its four data sets in its order,
+        # Tokeni); it was Pregled, Novčanici, Tokeni, Influenceri. The phone bar above is unchanged.
+        order = [side.index(f'href="{h}"') for h in ("/pregled", "/kol", "/wallets", "/provjera-ruga", "/market",
+                                                      "/tokens", "/vise")]
         self.assertEqual(order, sorted(order))
         self.assertNotIn('href="/pravi-trade"', side)
 
@@ -175,18 +178,22 @@ class Navigation(unittest.TestCase):
             _t, body = html.vise_page({})
         heads = re.findall(r"<div class=ms-gt>([^<]+)", body)
         if html.AP_OFF:   # 27.11. (ops/autopilot_off): the owner's "Pravi trade", no public Autopilot page
-            self.assertEqual([h.strip() for h in heads][:4], ["Novčanici i tokeni", "Influenceri", "Pravi trade", "Alati"])
+            # 8.12. (USKLADI-IZBORNIK): the home page's four data sets are the first group now
+            self.assertEqual([h.strip() for h in heads][:5],
+                             ["Četiri skupa podataka", "Novčanici i tokeni", "Influenceri", "Pravi trade", "Alati"])
             self.assertIn('href="/pravi-trade"', body)
             self.assertNotIn('href="/autopilot"', body)
             return
-        self.assertEqual([h.strip() for h in heads][:4],
-                         ["Novčanici i tokeni", "Influenceri", "Autopilot (pauzirano)", "Alati"])
+        self.assertEqual([h.strip() for h in heads][:5],     # 8.12.: the four data sets first (USKLADI-IZBORNIK)
+                         ["Četiri skupa podataka", "Novčanici i tokeni", "Influenceri", "Autopilot (pauzirano)", "Alati"])
         self.assertIn("Pauzirano: kupnje pravim novcem stoje, alat se preslaguje oko novčanika.", body)
         self.assertIn('href="/pravi-trade"', body)
         self.assertIn('href="/autopilot"', body)
         self.assertIn('href="/telegram-kanali"', body)
         self.assertIn("Telegram kanali (informativno)", body)
-        self.assertIn("osvježava se jednom u 5 dana", body)
+        # 8.12. (USKLADI-IZBORNIK): the note "osvježava se jednom u 5 dana" is gone; the 5-day rule for influencers
+        # was abolished on 27.11. (CLAUDE.md), so the menu must not say it any more
+        self.assertNotIn("5 dana", body)
         with mock.patch.object(pauza, "on", return_value=False):
             _t, body2 = html.vise_page({})
         self.assertNotIn("Pauzirano:", body2)
@@ -301,11 +308,13 @@ class Calls(Base):
         self.assertNotIn("tg:kanal", rec)
         self.assertNotIn("kanal", tab)
 
-    def test_influenceri_makro_first_and_no_telegram(self):
+    def test_influenceri_makro_tab_and_no_telegram(self):
+        # 8.12. (revizija, USKLADI-ODGOVORI, vlasnik: "Odobravam sve prijedloge"): /kol opens on Ljestvica under the
+        # home page's after-cost number; the macro sentence moved from above the tabs into the Makro pane (2nd tab)
         from ui import kol
-        self.assertEqual(kol.TABS[0][0], "#makro")
-        self.assertEqual(kol.DEFAULT_TAB, "makro")
-        self.assertIn('href="#makro" class="on"', str(kol._tabs()))
+        self.assertEqual(kol.TABS[1][0], "#makro")
+        self.assertEqual(kol.DEFAULT_TAB, "ljestvica")
+        self.assertIn('href="#ljestvica" class="on"', str(kol._tabs()))
         v = {"index": {"v": 0.42, "n": 6, "lean": "bull", "day": 0}, "ts": self.now - 3600}
         s = kol.makro_sentence(v, self.now)
         self.assertTrue(s.startswith("Konsenzus najtočnijih makro influencera o BTC-u je bikovski (+0,42, 6 računa sa "
@@ -313,11 +322,12 @@ class Calls(Base):
         old = kol.makro_sentence({"index": None, "ts": self.now - 10 * 86400}, self.now)
         self.assertIn("Podaci su stari: zadnji izračun", old)
         self._kol()
-        with mock.patch("ui.kol.makro_pane", return_value="<div id=makro></div>"), \
+        with mock.patch("makroinf.web.tab_html", return_value="<p>lista</p>"), \
                 mock.patch("ui.kol.makro_sentence", return_value="Makro rečenica."):
             _t, page = kol.page({})
-        self.assertLess(page.index("Makro rečenica."), page.index("kl-tabs"))
-        self.assertIn('data-pane=ljestvica id=ljestvica hidden', page)
+        self.assertGreater(page.index("Makro rečenica."), page.index("kl-tabs"))
+        self.assertIn('<div class=kl-pane data-pane=makro id=makro hidden><p class="kl-mak">Makro rečenica.</p>', page)
+        self.assertIn('data-pane=ljestvica id=ljestvica>', page)
         self.assertNotIn("tg:kanal", page)
         self.assertNotIn("Telegram calleri", page)
 

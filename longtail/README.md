@@ -28,15 +28,26 @@ from 1 December 2026; nothing else in this repository is part of the submission.
 
 ## Run it
 
-Python 3.10+, no packages beyond the standard library.
+Python 3.10+, no packages beyond the standard library. Without a key, see the tracker pages on your machine:
 
 ```
-export LONGTAIL_CG_KEY=...          # optional; without it the public GeckoTerminal API is used (slower)
+python3 run_longtail.py sample      # loads longtail/sample_pools.tsv from the public API into longtail_sample/
+python3 run_longtail.py serve       # the tracker pages on http://127.0.0.1:8765/graduation-survival
+```
+
+`sample` stops with a one-line message when the list is not in your copy; `sample --fetch-list` then downloads it
+from the live site first (/graduation-survival/sample.tsv, one keyless request). The root `README.md` ("Run it from a
+clean copy") has the details. The settings are listed, without values, in the root `.env.example`: copy it to `.env`, fill
+in only what you have and load it with `set -a; . ./.env; set +a`, or export them yourself:
+
+```
+export LONGTAIL_CG_KEY=...          # optional; key of a paid CoinGecko on-chain plan; without it the public
+                                    # GeckoTerminal API is used (slower)
 export SOLANA_RPC_URL=...           # optional; default is public mainnet-beta
 python3 run_longtail.py backfill --from 336 --to 168   # key needed: graduations 14 to 7 days ago, full paths
 python3 run_longtail.py run         # live collector (discover, refresh, store paths)
 python3 run_longtail.py report      # writes longtail_data/site/index.html and survival.json
-python3 -m unittest tests.test_longtail_offline        # offline tests
+python3 -m unittest discover -s tests -p "test_longtail*_offline.py"   # offline tests
 ```
 
 Data lives in `longtail_data/survival.db` (or `$LONGTAIL_DIR`). Never commit keys: they are read from the environment.
@@ -59,8 +70,10 @@ only what the pages read" at the end.
   30 minutes of trades (snipers: buyers, top-5 share, early buyers who sold within 30 min), 1-second candles of the
   first 15 minutes, minute candles of the first 6 hours, holder counts at graduation / +1 h / +24 h; trending pools
   every 10 minutes.
-* **history, 01-06 CET:** graduations of every launchpad, hour by hour back to `LONGTAIL_HIST_SINCE` (default
-  2025-03-15, PumpSwap's start), each with its 7-day hourly path; at most `LONGTAIL_HIST_NIGHT` (25k) calls a night.
+* **history, 01-06 CET:** graduations of every launchpad, hour by hour backwards in time, each with its 7-day hourly
+  path; at most `LONGTAIL_HIST_NIGHT` (25k) calls a night. On 8 Dec 2026 the data reached back to 15 Sep 2025 (the
+  page's data window shows how far they reach now); older months are filled night by night, towards
+  `LONGTAIL_HIST_SINCE` (default 2025-03-15, PumpSwap's start).
   A launchpad with no graduation for `LONGTAIL_HIST_EMPTY_DAYS` (7) days in a row is finished; when all are, the step
   returns at once and logs once a night.
 * **deep history, all day:** for past graduations, newest first, what live pools get (see below).
@@ -104,7 +117,8 @@ Everything below was added for the hackathon on top of the collector (all of it 
   ends under target raises the next days' targets by itself. Requests are spaced 0.15 s (~400/min, under the plan's
   500), deep history and wallets run in batches of 40 calls with a pause, and the process runs niced. Each day's target
   is stored (`pace:target:<day>`) and drawn on the API usage page next to the actual calls.
-* **History back to March 2025** (was 1 Sep 2026), with absolute progress per launchpad (the days between two nights
+* **History heading back towards March 2025** (was 1 Sep 2026; on 8 Dec the data reached 15 Sep 2025, older months
+  follow night by night), with absolute progress per launchpad (the days between two nights
   no longer re-walk or skip hours), a launchpad that did not exist yet finished after a week of empty hours, and the
   empty-history busy loop fixed (it used to log "hist <dex>: ... h back" dozens of times a second once it was done).
 * **Deep history** (`deep_hist` in the call counter, `jobs.deep_hist_step`): for every historical graduation without

@@ -368,8 +368,8 @@ def pozivi_html(items, now):
         sub = R.raw(ago_html(c["ts"], now))
         rows.append(R.row(R.raw(f'<span translate=no>{R.h(sym)}</span>'), reason=_call_reason(c), value=val,
                           value_tone=tone, sub=sub, href=f"/token/{quote(c['mint'])}"))
-    return _block("Svježi pozivi influencera", "Zadnja 24 h, postotak je kretanje od poziva", "najnoviji", newest,
-                  WINDOW_CALLS_S, now, R.rows(rows), "pg-pozivi", "Influenceri", "/kol")
+    return _block("Svježi pozivi influencera", "Zadnja 24 h; postotak je kretanje od poziva, prije troška", "najnoviji",
+                  newest, WINDOW_CALLS_S, now, R.rows(rows), "pg-pozivi", "Influenceri", "/kol")
 
 
 # ---------- 3. tokens moving now ---------------------------------------------------------------------------------------

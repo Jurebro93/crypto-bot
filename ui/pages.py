@@ -450,6 +450,74 @@ def _vrijedi_pratiti():
                   'Novčanici: administracija (grupe, bundle, test kopiranja, povijest) →</a></p>')
 
 
+# 8.12. (revizija, USKLADI-ODGOVORI; vlasnik: "Tko kupuje prije pumpe ... da sve bude jasno, da se lako nađe"): the
+# page opens like the home page's card: its headline as the subtitle, then ONE sentence with the home page's own
+# copyability number (ui/naslovnica.kop_number, worded to its verdict "kopirljivo"), two or three reasons in words,
+# then the tabs and tables as before. No interval, threshold or formula.
+WALLETS_HEADLINE = "Tko kupuje prije pumpe"   # the home page's headline of this data set (ui/naslovnica prods[1])
+KOP_TTL = 600                                 # s: kopirljivost.db is read at most once per 10 min, not per view
+_KOP = {"ts": 0.0, "v": None}
+
+
+def _kop_number(now=None):
+    """naslovnica.kop_number() kept KOP_TTL s in this module (None too: an empty database is not read per view)."""
+    now = now or time.time()
+    if _KOP["ts"] and 0 <= now - _KOP["ts"] < KOP_TTL:
+        return _KOP["v"]
+    try:
+        from ui import naslovnica
+        val = naslovnica.kop_number()
+    except Exception as e:  # noqa: BLE001 - the page stands without its answer
+        print(f"novčanici: kopirljivost nije pročitana: {type(e).__name__}: {e}"[:200], flush=True)
+        val = None
+    _KOP.update(ts=now, v=val)
+    return val
+
+
+def _kop_answer(now=None):
+    """The opening sentence and reasons of /wallets (Html), "" without copyability verdicts. The count is the home
+    page's: of the wallets with enough priced copies at a 30 s delay (verdict "kopirljivo" or "nije"), how many are
+    "kopirljivo"; "premalo podataka" is not in the denominator. Numbers in translate=no spans (ui/i18n: one entry per
+    sentence whatever the numbers are)."""
+    k = _kop_number(now)
+    if not k or not k.get("rated"):
+        return ""
+    from ui import naslovnica
+
+    def n_(x):
+        return f'<span class=nv-n translate=no>{esc(x)}</span>'
+    good, rated = int(k.get("good") or 0), int(k["rated"])
+    # 8.12. (review): one wallet is the word "jedan", so the English entry can say "one is"; 21, 31, ... keep the
+    # Croatian singular with the number and English says "are" (one dictionary entry cannot tell 1 from 21)
+    if good == 0:
+        verb = "nijedan nije pouzdano kopirljiv"
+    elif good == 1:
+        verb = "jedan je pouzdano kopirljiv"
+    elif good % 10 == 1 and good % 100 != 11:
+        verb = f"{n_(rd.num(good))} je pouzdano kopirljiv"
+    elif good % 10 in (2, 3, 4) and good % 100 not in (12, 13, 14):
+        verb = f"{n_(rd.num(good))} su pouzdano kopirljiva"
+    else:
+        verb = f"{n_(rd.num(good))} je pouzdano kopirljivo"
+    try:
+        _y, m, d = (int(x) for x in str(k.get("day") or "").split("-"))
+        day = f", do {n_(f'{d}.{m}.')}"
+    except ValueError:
+        day = ""
+    ans = (f'<p class=nv-ans id=nv-odgovor>Od {n_(rd.num(rated))} novčanika s dovoljno kopija, {verb} uz kašnjenje od '
+           f'{n_(f"{naslovnica.KOP_DELAY} s")}, nakon stvarnog troška (kopiranja s cijenom: '
+           f'{n_(rd.num(k.get("n") or 0))}{day}).</p>')
+    why = ("„Pouzdano kopirljivo” znači da je kopija bila u plusu i na kasnijim danima, a ne samo u prosjeku.",
+           "Ostali s dovoljno kopija nisu pouzdano kopirljivi; među njima su i novčanici u plusu za koje još nema "
+           "dovoljno dokaza." if good < rated else None,   # no "others" when every rated wallet is copyable
+           "Novčanici s premalo kopija još se ne broje.")
+    why = [w for w in why if w]
+    return rd.raw(ans + "<ul class=nv-why>" + "".join(f"<li>{esc(w)}</li>" for w in why) + "</ul>"
+                  + "<style>.nv-ans{font-size:17px;line-height:1.45;margin:14px 0 0}.nv-n{white-space:nowrap}"
+                  ".nv-why{margin:8px 0 14px;padding:0 0 0 20px;font-size:15px;line-height:1.45;color:var(--mut)}"
+                  ".nv-why li{margin:4px 0 0}</style>")
+
+
 def wallets(qs):
     """Novčanici: Za kopiranje (the copy list) · Svi (every wallet) · Aktivnost (who just bought or sold); ?v=tablica
     keeps the old table with every column one tap away (prijedlog 6: "tablice sa svim stupcima na računalu")."""
@@ -462,12 +530,14 @@ def wallets(qs):
     # 10.11. (Jure, prijedlog 4.6 i 5.1): "Prijedlog za danas" (prijedlog.box) lives only on Pregled; Novčanici
     # start with their own answer (hero) and list
     now = time.time()
+    # 8.12. (USKLADI-ODGOVORI): the home page's headline and the copyability answer open every view of the page
+    head = rd.top("Novčanici", WALLETS_HEADLINE) + _kop_answer(now)
     if v == "aktivnost":
         try:
             act = _activity_rows(n=40, hours=48, now=now)
         except Exception as e:  # noqa: BLE001 - a broken block must not take the page down
             act = rd.hint(f"Aktivnost se trenutno ne može prikazati ({type(e).__name__}).")
-        body = (rd.top("Novčanici", "Kupnje i prodaje praćenih novčanika, zadnjih 48 h") + sw
+        body = (head + sw + rd.hint("Kupnje i prodaje praćenih novčanika, zadnjih 48 h")
                 + rd.colhead("Token · tko", "SOL · kada") + act
                 + rd.hint("Kupnje i prodaje influencera s njihovih novčanika su i na Influencerima."))
         return "Novčanici", W_CSS + f'<div class="ms-page ms-wide">{body}</div>'
@@ -507,19 +577,19 @@ def wallets(qs):
             more = ('<details class="ms-more" style="margin-top:14px"><summary>Još nisu dokazani (premalo zatvorenih) · '
                     f'{rd.num(len(few))}</summary>{rangtable.table(few, "wallet", now, tags=tags)}</details>')
         # 19.11. (fokus na novčanike koji kupuju prije pumpe): the card "Novčanici koje vrijedi pratiti" first
-        body = (rd.top("Novčanici", sub) + _vrijedi_pratiti() + hero + sw + fld + str(tbl) + more + str(rangtable.note("wallet"))
+        body = (head + _vrijedi_pratiti() + hero + rd.hint(sub) + sw + fld + str(tbl) + more + str(rangtable.note("wallet"))
                 + _wallets_foot(scored, marks, now) + _wallets_hint())
         return "Novčanici", W_CSS + f'<div class="ms-page ms-wide">{body}</div>' + _W_JS
     srt = qs.get("s") if qs.get("s") in {k for k, _, _ in SORTS} else "copy"
     ws = _sort_ws(ws, srt, marks)
-    head = rd.raw('<div class="ms-wth grid">' + _sort_menu(v, srt)
+    cols = rd.raw('<div class="ms-wth grid">' + _sort_menu(v, srt)
                   + "".join(f'<span class="d">{t}</span>' for t in ("Ocjena", "Zarada", "U plusu", "Drži", "Dokazan",
                                                                      "Naše kopije", "Zadnji trade"))
                   + '<span class="p">zarada · u plusu</span><span class="d"></span></div>')
     rows = "".join(_wrow(w, marks, now, show_bad=show_all) for w in ws)
     if not rows:
         rows = '<div class="ms-empty"><b>Još nema novčanika</b><p>Bot ih skuplja i ocjenjuje sam, noću.</p></div>'
-    body = (rd.top("Novčanici", sub) + hero + sw + fld + head + f'<div class="ms-wl">{rows}</div>'
+    body = (head + hero + rd.hint(sub) + sw + fld + cols + f'<div class="ms-wl">{rows}</div>'
             + _wallets_foot(scored, marks, now) + _wallets_hint())
     return "Novčanici", W_CSS + f'<div class="ms-page ms-wide">{body}</div>' + _W_JS
 
@@ -1295,9 +1365,15 @@ def _rug_html(top, rug, now):
     if not rows:
         state, rows = topcheckui.rug_state(rug), topcheckui.rug_rows(rug)
     when = R.ago(state[2], now) if state and state[2] else ""
-    head = f'<h2 class="ms-h2"><span>Provjera ruga</span><span class="tkp-h2s">{esc(when)}</span></h2>'
+    # 8.12. (USKLADI-RUG): an anchor for /provjera-ruga's list, plain words, and the way to the measured accuracy
+    head = (f'<h2 class="ms-h2" id="provjera-ruga"><span>Provjera ruga</span><span class="tkp-h2s">{esc(when)}</span>'
+            '</h2>')
+    # its own block under the state and accuracy lines: their translation keys (ui/i18n) stay as they are
+    more = ('<p style="margin:4px 0 0;font-size:13px"><a href="/provjera-ruga" style="color:var(--acc);'
+            'text-decoration:none">Koliko je provjera točna →</a></p>')
     if not state:
-        return head + R.hint("Još nije provjeren: puna provjera ide tokenima koji prođu prve razine analize.")
+        return head + R.hint("Ovaj token još nema punu provjeru ruga: radimo je za tokene koji uđu među kandidate za "
+                             "kupnju.") + more
     acc = ""
     try:   # 27.11. (tocnost/): the accuracy of the verdict this section shows (topcheck, else the rug filter's)
         from ui import tocnost as _toc
@@ -1310,7 +1386,7 @@ def _rug_html(top, rug, now):
             acc = _toc.CSS + _toc.line("rug", rug["verdict"], "Ova provjera")
     except Exception:  # noqa: BLE001 - the section stays up without it
         acc = ""
-    return (head + f'<div class="tkp-state">{R.dot(state[0], state[1])}{acc}</div>'
+    return (head + f'<div class="tkp-state">{R.dot(state[0], state[1])}{acc}</div>{more}'
             + "".join(f'<div class="tkp-chk">{esc(k)}<span class="{kind or ""}">{esc(v)}</span></div>' for k, v, kind in rows))
 
 

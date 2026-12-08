@@ -680,7 +680,7 @@ def graduation_html(mint, lang):
     return (f"<h2 class=s id=bondanje>{t['h']}</h2><div class=tpo><p><b>{res}</b></p>"
             + (f"<ul>{lis}</ul>" if lis else "")
             + f"<p><a href={LT.PUB[lang]}>{t['link']}</a> <span class=mut style='font-size:13px'>{t['note']}</span>"
-              f"</p></div>")
+              f"</p>{LT.credit(lang)}</div>")
 
 
 # ---------- the whole public page (midcaps without a top 100 page) ------------------------------------------------------
