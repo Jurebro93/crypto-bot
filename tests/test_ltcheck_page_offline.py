@@ -570,6 +570,48 @@ class Spark(TT.Base):
             for lang in ("en", "hr"):
                 self.assertNotIn("—", P.T[lang][k])
 
+    def test_a_read_without_a_price_is_not_drawn_as_a_crash(self):
+        # Review of HK-PLUS-GRAF: a tracker re-read whose snapshot had no price (obs.price NULL) became 0x in the path,
+        # so an alive token's chart fell to the bottom and ended there while the headline said "now 1.2x". A pool that
+        # is gone (collect.refresh stores price 0) is a real death and keeps its point.
+        from longtail import pumpcurve as PC
+        from longtail import store
+        d = tempfile.mkdtemp()
+        con = store.connect(os.path.join(d, "survival.db"))
+        p0, now = 6e-5, NOW
+        mints = {}
+        for name, rows in (("gap", [(0.2, 1.1), (2, 1.4), (5, None), (9, 1.3), (20, 1.2), (29, None)]),
+                           ("gone", [(0.2, 1.1), (3, 1.6), (10, 0.0)])):
+            pool = PC.b58encode(__import__("hashlib").sha256(b"pool " + name.encode()).digest())
+            mint = PC.b58encode(__import__("hashlib").sha256(b"mint " + name.encode()).digest())
+            created = int(now - 30 * 3600)
+            con.execute("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, liq0, "
+                        "launchpad) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        (pool, mint, name, "pumpswap", created, created, p0, 60000.0, 10000.0, "pump.fun"))
+            for a, m in rows:
+                con.execute("INSERT INTO obs (pool, ts, age_h, price, fdv, liq, vol_h24) VALUES (?,?,?,?,?,?,?)",
+                            (pool, int(created + a * 3600), a, None if m is None else m * p0, None, 5000.0,
+                             0.0 if m == 0 else 9000.0))
+            mints[name] = mint
+        con.commit()
+        try:
+            res = K.check(mints["gap"], con=con, now=now,
+                          fetch=Net(accounts={mints["gap"]: mint_acc()}, cg_err=AssertionError("no CoinGecko call")))
+            self.assertEqual(res["fate"]["now_x"], 1.2)
+            self.assertEqual(res["path"], [(0.2, 1.1), (2.0, 1.4), (9.0, 1.3), (20.0, 1.2)])
+            root = svg_tree(P.spark_svg(res["path"], None, "en"))
+            ys = [y for _x, y in poly(root)]
+            self.assertLess(max(ys), self.H - P.SP_BOT - 20)   # nothing on the floor: 0.9x..1.4x on a linear axis
+            K.reset()
+            res = K.check(mints["gone"], con=con, now=now,
+                          fetch=Net(accounts={mints["gone"]: mint_acc()}, cg_err=AssertionError("no CoinGecko call")))
+            self.assertTrue(res["fate"]["dead"])
+            self.assertEqual(res["path"][-1], (10.0, 0.0))
+        finally:
+            con.close()
+            import shutil
+            shutil.rmtree(d, ignore_errors=True)
+
 
 # ---------- the server hook (after the integrator's run_ui.py patch) ------------------------------------------------
 

@@ -455,10 +455,12 @@ def _valid(text):
 def _thin_path(p0, pts):
     if not p0 or not pts:
         return []
-    keep = pts
-    if len(pts) > PATH_MAX:
-        keep = [pts[int(i * len(pts) / (PATH_MAX - 1))] for i in range(PATH_MAX - 1)] + [pts[-1]]
-    return [(round(a, 3), round((p or 0) / p0, 4)) for a, p, _v in keep]
+    # 8.12. (HK-PLUS-GRAF review): a re-read without a price is unknown, not a fall to zero (analyze.fate skips it and
+    # the chart drew it as a crash); a pool that is gone is stored as price 0 and stays
+    keep = [x for x in pts if x[1] is not None]
+    if len(keep) > PATH_MAX:
+        keep = [keep[int(i * len(keep) / (PATH_MAX - 1))] for i in range(PATH_MAX - 1)] + [keep[-1]]
+    return [(round(a, 3), round(p / p0, 4)) for a, p, _v in keep]
 
 
 def _fill_fate(res, p0, pts, fdv0):
