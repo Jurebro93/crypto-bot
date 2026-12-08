@@ -588,7 +588,8 @@ def _save_auto():
 
 def _call(keys):
     import anthropic
-    client = anthropic.Anthropic(timeout=180, max_retries=2)
+    from ops import anthropic_api   # 8.12.: the shared breaker (a rejected key pauses every Claude job)
+    client = anthropic_api.guard(anthropic.Anthropic(timeout=180, max_retries=2))
     schema = {"type": "object", "properties": {"t": {"type": "array", "items": {"type": "string"}}},
               "required": ["t"], "additionalProperties": False}
     resp = client.messages.create(

@@ -640,8 +640,8 @@ class FlagAndPass(unittest.TestCase):
         from ops import cpuguard
         with open(os.path.join(ROOT, "start.sh"), encoding="utf-8") as f:
             sh = f.read()
-        self.assertIn("low python3 run_proposals.py once", sh)
-        self.assertIn("python3 -m ops.heavy --night run_proposals.py night", sh)
+        # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): both proposals loops are off the start list (retired microcap job)
+        self.assertFalse([ln for ln in sh.splitlines() if "run_proposals.py" in ln and not ln.lstrip().startswith("#")])
         name, rank, _why = cpuguard.classify(["python3", "run_proposals.py", "once"])
         self.assertEqual((name, rank), ("prijedlozi", cpuguard.JOBS))
 

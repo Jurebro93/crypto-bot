@@ -294,6 +294,7 @@ def aggregate(icon, now=None, hold_wallets=3000):
                  f"ON r.token = p.token WHERE p.src = ? AND p.wallet IS NOT NULL GROUP BY p.wallet",
                  (EARLY_PART, EARLY_PART, SOLD_INTO_PART, now, SRC, SRC))
     icon.execute("DROP TABLE IF EXISTS temp._cg_tr")
+    icon.commit()   # 8.12. (revizija: "database is locked" in insajderi2): the write lock is not held through the loop
     # median hold from the wallet's own trades of these tokens (Helius + cg rows), only for the most promising wallets
     if icon.execute("SELECT 1 FROM sqlite_master WHERE name='i2_trades'").fetchone() is not None:
         best = [w for (w,) in icon.execute("SELECT wallet FROM i2_cg_wallet WHERE n_early_winners > 0 OR n_sold_into > 0 "
@@ -313,6 +314,7 @@ def aggregate(icon, now=None, hold_wallets=3000):
             if hs:
                 icon.execute("UPDATE i2_cg_wallet SET median_hold_h=? WHERE wallet=?",
                              (round(statistics.median(hs), 2), w))
+                icon.commit()   # one short write per wallet: the reads of the next wallet run without the lock
     n = icon.execute("SELECT COUNT(*) FROM i2_cg_wallet").fetchone()[0]
     _kv_set(icon, "agg_ts", now)
     _kv_set(icon, "agg_n", json.dumps({"wallets": n}))

@@ -98,7 +98,9 @@ class Queue(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.p, self.con = world(self.tmp.name)
-        self.c = povijest.config()
+        # 8.12. (revizija 7.12., vlasnik odobrio prijedlog 2): the queue is paused by default behind its own switch;
+        # these tests are about the queue when it is ON (tests/test_poslovi_povijest_offline.py covers the pause)
+        self.c = dict(povijest.config(), ukljuceno=True)
 
     def tearDown(self):
         self.con.close()
@@ -149,7 +151,7 @@ class Queue(unittest.TestCase):
         self.assertTrue(r["cut"])
         self.assertEqual(seen[0], (W["Conf"], 5, "povijest", 90))
         self.assertRegex(lines[0], r"^novčanici povijest: obrađeno 3 \(red \d+: prije pumpe \d+, rani kupci \d+, "
-                                   r"holderi \d+\), u plusu 2 od 3 ocijenjenih, Helius 90/90,000, trajanje 300 s; "
+                                   r"holderi \d+\), u plusu 2 od 3 ocijenjenih, Helius 90/10,000, trajanje 300 s; "
                                    r"prekinuto na vremenskoj granici 300 s$")
         done = {w for w, *_x in seen}
         self.assertNotIn(W["Fresh"], done)
@@ -163,7 +165,7 @@ class Queue(unittest.TestCase):
         self.assertEqual(r2["n"], 1)                                        # 90 used today, 90 left, 70 a wallet
         st = povijest.status(os.path.join(self.tmp.name, "w.db"), NOW)
         self.assertEqual(set(st), {"queue", "skipped", "scored", "scored_povijest", "profitable", "credits_today",
-                                   "cap_day", "last", "holders"})
+                                   "cap_day", "last", "holders", "ukljuceno"})   # 8.12.: + the queue's own switch
         self.assertEqual(st["credits_today"], 120)
         self.assertEqual(st["last"]["kind"], "night")
         self.assertEqual(set(st["queue"]), set(povijest.SOURCES))
@@ -384,8 +386,10 @@ class Demo(SwitchBase):
         self.assertEqual((kopija_demo.MAX_OPEN, kopija_demo.PER_DAY), (40, 200))
         with open(os.path.join(ROOT, "wallets", "config.json")) as f:
             pv = json.load(f)["povijest"]
+        # 8.12. (revizija 7.12., vlasnik odobrio prijedlog 2): the history queue's day cap 90,000 -> 10,000 Helius
+        # credits (and paused by default); the pages a wallet and the pass deadlines stay
         self.assertEqual((pv["kredita_dan"], pv["najvise_stranica"], pv["pass_max_s"]),
-                         (90000, 5, {"day": 300, "night": 3600}))
+                         (10000, 5, {"day": 300, "night": 3600}))
 
 
 if __name__ == "__main__":

@@ -20,8 +20,9 @@ Sources (all free, keyless; every one independent: one failing source never stop
   every 8 h      okx_fhist (OKX funding history, 100 settlements = ~33 days, BTC and SOL)
     zidovi       SOL order books of Binance spot + futures, OKX, Coinbase, Kraken (5 requests): the biggest walls
                  within +-10 % (makrosit/zidovi.py; only the walls are stored)
-  every 2 h      hl_kitovi: Hyperliquid whales (makrosit/kitovi.py): ~120 clearinghouseState reads a pass (~1,440 a
-                 day, weight 2 each, paced 0.3 s) + the public leaderboard once a day (read as a stream)
+  every 6 h      hl_kitovi: Hyperliquid whales (makrosit/kitovi.py): ~120 clearinghouseState reads a pass (~480 a
+                 day, weight 2 each, paced 0.3 s) + the public leaderboard once a day (read as a stream). 8.12.
+                 (revizija 7.12.): was every 2 h (~1,440 reads a day); the card says when it was read
   daily, 01-06 Zagreb (ops/heavy.night_now; the first run ever also outside it, so the page is not empty for a day)
     fred         FRED CSV without a key: DGS10, DTWEXBGS, SP500, DFF (75 days; the plain-text copy as a fallback);
                  8 s timeout, a timeout skips FRED for 24 h (from Frankfurt it never answers, 6.12.); then free
@@ -944,6 +945,11 @@ def src_povijest(now):
     return out
 
 
+# 8.12. (revizija 7.12., vlasnik odobrio prijedlog 2): the whales are read every 6 h, not every 2: 4 passes x ~120
+# position reads = ~480 a day instead of ~1,440 (free, keyless; the saving is in requests and in the process's time).
+# The card shows the time of its reading; it counts as late after 2 x this (12 h), like every other source.
+KITOVI_EVERY_H = 6
+
 # name -> (every_s, night-only daily, fn, needs con)
 SOURCES = {
     "binance": (H, False, src_binance, False),
@@ -957,7 +963,7 @@ SOURCES = {
     "fred": (D, True, src_fred, True),         # con: the 24 h FRED skip (kv)
     "stable": (D, True, src_stable, False),
     "deribit": (D, True, src_deribit, False),
-    "hl_kitovi": (2 * H, False, src_hl_kitovi, True),   # whales on Hyperliquid (makrosit/kitovi.py), every 2 h
+    "hl_kitovi": (KITOVI_EVERY_H * H, False, src_hl_kitovi, True),   # whales on Hyperliquid (makrosit/kitovi.py)
     "zidovi": (H, False, src_zidovi, False),            # SOL order-book walls (makrosit/zidovi.py)
     "cg_vol": (D, True, src_cg_vol, False),             # big exchanges' spot volume (CoinGecko, 4 calls a day)
     "korel": (D, True, src_korel, True),                # correlations, nightly (makrosit/korelacije.py), last
@@ -965,6 +971,9 @@ SOURCES = {
 }
 FALLBACK = {"cg_deriv": (H, src_cg_deriv)}
 EVERY = {**{k: v[0] for k, v in SOURCES.items() if v[0]}, "cg_deriv": H}
+# 8.12.: a FAILED read of these is tried again this soon, not after the whole interval, so one bad pass of a six-hour
+# source does not leave its card without data for half a day (a failed whale pass is at most ~10 requests)
+RETRY = {"hl_kitovi": H}
 MARGIN = 600   # an hourly pass a few minutes early still counts as due
 
 
@@ -988,7 +997,10 @@ def due(con, src, now, night=None):
     if every is None:   # the one-off backfill: until it has worked once, then never (until its row ages out)
         return last_ok is None and (last_try is None or now - last_try >= BACKFILL_RETRY)
     if not daily:
-        return last_try is None or now - last_try >= every - MARGIN
+        if last_try is None:
+            return True
+        failed = last_ok is None or last_ok < last_try
+        return now - last_try >= (min(every, RETRY[src]) if failed and src in RETRY else every) - MARGIN
     if last_ok is None:   # first run ever: at once (and then hourly retries while it keeps failing)
         return last_try is None or now - last_try >= H - MARGIN
     night = _night(now) if night is None else night

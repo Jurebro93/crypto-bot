@@ -90,6 +90,17 @@ def _cg_key_raw():
 # collector (job "midcap", up to its own gt_day) is not: it stops CG_RESERVE of each hour's share earlier, so that part
 # of every slice always stays for veliki
 CG_PRIORITY = ("veliki", "minute", "range", "momentum", "scan")
+# 8.12. (revizija 7.12., CoinGecko 5.B; vlasnik odobrio prijedlog 2): when the day budget bites, the jobs give way in
+# this order:
+#   1. backfills (CG_BACKFILL) first: they stop a whole hour's share before the slice ends (CG_BACKFILL_RESERVE 1.0),
+#      i.e. they get the key only while an hour's share is lying unused; otherwise their calls go to the free
+#      GeckoTerminal at its pace (nothing is lost, the history only arrives later). "velikipovijest" = the candles of
+#      the tokens that fell out of veliki's list (backtest history, on no live list or page); masovno / kolfill /
+#      tokenstatus are the night book and the old fills (off with the owner's focus switch today);
+#   2. every other collector (midcap, bnb, kol, dugo, holderi, makro, ...) stops CG_RESERVE (half an hour's share)
+#      earlier, as before;
+#   3. the live jobs of CG_PRIORITY (veliki's live list, the minute loop) keep the whole slice, as before.
+CG_BACKFILL = ("velikipovijest", "masovno", "kolfill", "tokenstatus")
 _CG_JOB = [None]
 _CG_LOCAL = threading.local()   # 14.11.: one thread's job inside a process that serves others (cg_job_as)
 
@@ -137,13 +148,18 @@ def _days_left_in_month(now):
 
 def cg_cap_from(info, now):
     """Pure: the day budget from a /key reading (cg_account's dict) at `now`.
-    With this month's "remaining": what the month has left above a 5 % reserve, spread over the days left in the
-    calendar month (today included; the calls the day had already spent when the reading was taken are added back,
-    they are in its "remaining" already). 20.11. (production: plan Basic, 38,497 of 100,000 used on the 20th while
-    ~3,100 calls a day fell to the free API at the fixed 3,000): credits the earlier days did not use raise the later
-    days, a month spent too fast lowers them, down to 0 inside the reserve. No reading, an old one (36 h) or no
-    credit figure: 3000. A reading from another calendar month (its "remaining" is not this month's): the plan part
-    max(3000, floor(0.9 x monthly_call_credit / 31))."""
+    With this month's "remaining": what the month had left at the START of today above a 5 % reserve, spread evenly
+    over the days left in the calendar month (today included). The calls the day had already spent when the reading
+    was taken are in its "remaining" already, so they are added back to it BEFORE the division. 20.11. (production:
+    plan Basic, 38,497 of 100,000 used on the 20th while ~3,100 calls a day fell to the free API at the fixed 3,000):
+    credits the earlier days did not use raise the later days, a month spent too fast lowers them, down to 0 inside
+    the reserve. No reading, an old one (36 h) or no credit figure: 3000. A reading from another calendar month (its
+    "remaining" is not this month's): the plan part max(3000, floor(0.9 x monthly_call_credit / 31)).
+    8.12. (revizija 7.12., CoinGecko 5.B): until now the day's spend was added AFTER the division (cap = spent so far
+    + a full day's share of what was left), so every 6-hourly reading raised the cap by what the day had spent: on
+    7.12. 2,601 -> 3,361 -> 4,602 while the even share was about 2,300, and the month's credit was gone in its first
+    three weeks (30.11.: 469 calls allowed, 3,578 on the free path). Now the cap is the same number at every reading
+    of the day: the even pace of the month."""
     if not isinstance(info, dict) or not info.get("ts") or now - info["ts"] > CG_ACCOUNT_VALID:
         return CG_BASE_CAP
     credit = _int(info.get("credit"))
@@ -155,8 +171,7 @@ def cg_cap_from(info, now):
         remaining = credit - _int(info.get("used"))
     if remaining is not None and time.strftime("%Y-%m", time.gmtime(info["ts"])) == time.strftime("%Y-%m", time.gmtime(now)):
         spent_then = int(info.get("n_at") or 0) if info.get("day") == _day(now) else 0
-        spare = max(0.0, remaining - CG_MONTH_RESERVE * credit) / _days_left_in_month(now)
-        cap = int(spent_then + spare)
+        cap = int(max(0.0, remaining + spent_then - CG_MONTH_RESERVE * credit) / _days_left_in_month(now))
     return max(0, cap)
 
 
@@ -426,7 +441,9 @@ def cg_allow(st, job, now, cap=None, night=None):
         if (st.get("jobs") or {}).get("masovno", 0) >= int(_env_f("CG_MASOVNO_NIGHT", 1000)):
             return False, "masovno: noćni strop ključa"
     limit = allowance(cap, now)
-    if job not in CG_PRIORITY:
+    if job in CG_BACKFILL:      # 8.12.: backfills give way first (a whole hour's share), see CG_BACKFILL
+        limit -= cap / 24 * max(_env_f("CG_BACKFILL_RESERVE", 1.0), _env_f("CG_RESERVE", 0.5))
+    elif job not in CG_PRIORITY:
         limit -= cap / 24 * _env_f("CG_RESERVE", 0.5)
     if n >= limit:
         return False, "satni dio potrošen"

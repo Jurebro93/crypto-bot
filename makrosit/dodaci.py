@@ -59,7 +59,8 @@ TX["en"]["kitovi"] = dict(
                    "than by leverage."},
     sub="{n} accounts read", cap="Whale positions per coin", cap_tbl="The largest single positions",
     head=("Coin", "Side", "Size", "Liquidation", "Address"), long="long", short="short", none_liq="none near",
-    note="Only the largest accounts are read, every two hours: smaller traders are not in these numbers.",
+    note="Only the largest accounts are read, every six hours: smaller traders are not in these numbers.",
+    read_at="Read {d} at {t} UTC.",
 )
 TX["hr"]["kitovi"] = dict(
     title="Kitovi na Hyperliquidu: meme perpovi, BTC i SOL",
@@ -82,7 +83,8 @@ TX["hr"]["kitovi"] = dict(
                    "poluga."},
     sub="pročitano računa: {n}", cap="Pozicije kitova po coinu", cap_tbl="Najveće pojedinačne pozicije",
     head=("Coin", "Strana", "Veličina", "Likvidacija", "Adresa"), long="long", short="short", none_liq="nema blizu",
-    note="Čitamo samo najveće račune, svaka dva sata: manji traderi nisu u ovim brojkama.",
+    note="Čitamo samo najveće račune, svakih šest sati: manji traderi nisu u ovim brojkama.",
+    read_at="Pročitano {d} u {t} UTC.",
 )
 
 TX["en"]["zidovi"] = dict(
@@ -220,8 +222,13 @@ def card_kitovi(M, lang):
     tot = sum(r["long"] + r["short"] for r in rows)
     charts = [{"t": "lsrows", "rows": rows, "cap": t["cap"]} if rows else None,
               {"t": "tbl", "head": t["head"], "rows": tbl, "cap": t["cap_tbl"]} if tbl else None]
+    # 8.12. (revizija 7.12.): the whales are read every 6 h, so the card says when this reading was taken
+    note = t["note"]
+    if kt.get("ts"):
+        note = _f(t["read_at"], d=day_txt(kt["ts"], lang),
+                  t=time.strftime("%H:%M", time.gmtime(kt["ts"]))) + " " + note
     return _card("kitovi", lang, usd(tot, lang), _f(t["sub"], n=kt.get("n_accounts") or 0), None, parts[0],
-                 " ".join(parts), t["means"][side], charts, t["note"], side=side)
+                 " ".join(parts), t["means"][side], charts, note, side=side)
 
 
 # ---------- SOL walls --------------------------------------------------------------------------------------------------------

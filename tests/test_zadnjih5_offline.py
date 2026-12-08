@@ -612,8 +612,9 @@ class Wiring(unittest.TestCase):
     def test_start_sh_runs_it_after_a_start_and_nightly_under_the_heavy_lock(self):
         with open(os.path.join(ROOT, "start.sh"), encoding="utf-8") as f:
             sh = f.read()
-        self.assertIn('sleep "${ZADNJIH5_FIRST_S:-300}"; python3 -m ops.heavy -m kol.zadnjih5 once', sh)
-        self.assertIn("python3 -m ops.heavy --night -m kol.zadnjih5 night", sh)
+        # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): the loop is off the start list (retired microcap job, OFF with the
+        # owner's focus switch since 15.11.); the runner and cpuguard's name for it stay
+        self.assertFalse([ln for ln in sh.splitlines() if "kol.zadnjih5" in ln and not ln.lstrip().startswith("#")])
         from ops import cpuguard
         self.assertEqual(cpuguard.classify(["python3", "-m", "kol.zadnjih5", "once"])[0], "zadnjih5")
 

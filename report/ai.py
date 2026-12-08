@@ -87,7 +87,8 @@ def interpret(data):
         import anthropic
     except ImportError:
         return fallback(data), "pravila"
-    client = anthropic.Anthropic(timeout=300, max_retries=2)
+    from ops import anthropic_api   # 8.12.: the shared breaker (a rejected key pauses every Claude job)
+    client = anthropic_api.guard(anthropic.Anthropic(timeout=300, max_retries=2))
     prompt = ("Podaci bota za zadnja 24 h (JSON, vremena su unix UTC). Napiši jutarnji izvještaj.\n\n"
               + json.dumps(compact(data), ensure_ascii=False))
     kw = dict(model=MODEL, max_tokens=16000, system=SYSTEM, messages=[{"role": "user", "content": prompt}],

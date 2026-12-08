@@ -204,7 +204,8 @@ def snapshot(now=None, path=None, market_path=None):
             M["dvol"] = {"hist": de.get("dvol") or [], "putcall": de.get("putcall"), "maxpain": de.get("maxpain") or {}}
         kt = fresh("hl_kitovi")
         if kt:
-            M["kitovi"] = kt
+            # 8.12. (revizija 7.12.): read every 6 h, so the card says when: the time of the reading itself
+            M["kitovi"] = dict(kt, ts=C.latest(con, "hl_kitovi")[0])
         zd = fresh("zidovi")
         if zd:
             M["zidovi"] = zd

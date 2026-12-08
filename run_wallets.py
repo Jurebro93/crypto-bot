@@ -38,6 +38,8 @@ LOOKBACK_D = 30
 MONTHLY = int(os.environ.get("HELIUS_MONTHLY_CREDITS", "10000000"))
 # 19.11. (vlasnik: "povijesni profit i gubitak za sve novčanike ... što više novčanika"): 0.15 -> 0.25 (2.5M a month):
 # the history job (wallets/povijest.py, 60k a day at most = 1.8M a month) + osvjezi (6k a day) did not fit in 1.5M
+# 8.12. (revizija 7.12.): the history queue is paused by default and capped at 10k a day when on (wallets/config.json
+# "povijest"); the share stays as it is (a ceiling, not a spend)
 SHARE = float(os.environ.get("WALLET_CREDIT_SHARE", "0.30"))   # 1.12.: 0.25 -> 0.30 (90k/dan povijest)  # 2.5M of Helius Developer's 10M; rest: rug, hype
 
 
@@ -197,7 +199,13 @@ def score_one(con, wallet, max_pages=3, now=None, verbose=False, method="wallet_
     else:
         history_from = now - lookback_d * 86400 if complete else oldest
     wstore.save_trades(con, wallet, rows)
-    hist = con.execute("SELECT history_from FROM wallets WHERE wallet=?", (wallet,)).fetchone()[0] or history_from or 0
+    # 8.12. (revizija 7.12., povijest "0 od 0 ocijenjenih"): a wallet of the history queue (pump groups, bundles, early
+    # buyers, holders: insajderi.db / holderi.db) that the registry never saw has no row here; the read below failed on
+    # it AFTER its pages were paid, save_score (an UPDATE) stored nothing, and the queue offered it again every pass.
+    # The row is made first (no sighting, priority 0: the old scorer's own queue does not pick it up by this)
+    con.execute("INSERT OR IGNORE INTO wallets (wallet, first_seen, last_seen) VALUES (?,?,?)", (wallet, now, now))
+    hist = (con.execute("SELECT history_from FROM wallets WHERE wallet=?", (wallet,)).fetchone() or (None,))[0] \
+        or history_from or 0
     trades = wstore.trades(con, wallet, since=max(hist, now - 2 * max(LOOKBACK_D, lookback_d) * 86400))
     pos = pnl.positions(trades)
     open_mints = [m for m, p in pos.items() if p["status"] == "open"]
