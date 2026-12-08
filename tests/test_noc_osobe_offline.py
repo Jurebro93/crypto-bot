@@ -122,5 +122,18 @@ class NocOsobeTest(unittest.TestCase):
         con.close()
 
 
+class ZadnjiPotpuniTest(unittest.TestCase):
+    """8.12. (noc handover): the hourly health log says when both night calculations last finished in full."""
+
+    def test_health_line_names_both_and_never_breaks(self):
+        from ops import health
+        with mock.patch("osobe.run.last_complete", return_value=NOW - 5 * 3600), \
+                mock.patch("wallets.kopirljivost.last_complete", return_value=None):
+            self.assertEqual(health.complete_line(now=NOW),
+                             "zdravlje: zadnji potpuni izračun: osobe prije 5 h, kopirljivost nikad")
+        with mock.patch("osobe.run.last_complete", side_effect=sqlite3.DatabaseError("x")):
+            self.assertIn("osobe ? (DatabaseError)", health.complete_line(now=NOW))
+
+
 if __name__ == "__main__":
     unittest.main()

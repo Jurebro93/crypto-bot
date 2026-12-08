@@ -125,7 +125,7 @@ def page(qs=None, user=None, now=None):
     rows.sort(key=_rank)
     body = head
     if summ:
-        body += str(R.hint(f"Zadnji prolaz {R.ago(summ.get('ts'), now)}: {summ.get('persons', 0)} osoba, "
+        body += str(R.hint(f"Zadnji potpuni izračun {R.ago(summ.get('ts'), now)}: {summ.get('persons', 0)} osoba, "
                            f"{summ.get('wallets', 0)} novčanika."))
     body += ('<form method=get action="/osobe"><input name=q placeholder="Adresa novčanika" '
              f'value="{esc(find)}" style="width:70%"> <button>Traži</button></form>')

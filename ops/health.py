@@ -6,8 +6,10 @@
   python3 -m ops.health --startup  database upkeep before the loops start (ops/dbs.py)
   python3 -m ops.health --hourly   hourly database upkeep + HTTP cache trim
 """
+import importlib
 import os
 import sys
+import time
 
 from ops import dbs, disk
 
@@ -173,6 +175,23 @@ def line(tables=False):
             print(f"zdravlje: popis pauziranog nije uspio: {type(e).__name__}: {e}", flush=True)
 
 
+def complete_line(now=None):
+    """8.12. (noc): when the night calculations of persons and wallet copyability last finished in full (a cut or
+    resumed pass does not count), so a night that never completes shows up in the hourly log."""
+    now = now or time.time()
+
+    def ago(ts):
+        return f"prije {(now - ts) / 3600:.0f} h" if ts else "nikad"
+    out = []
+    for name, mod, fn in (("osobe", "osobe.run", "last_complete"), ("kopirljivost", "wallets.kopirljivost",
+                                                                     "last_complete")):
+        try:
+            out.append(f"{name} {ago(getattr(importlib.import_module(mod), fn)())}")
+        except Exception as e:  # noqa: BLE001 - one unreadable store does not hide the other
+            out.append(f"{name} ? ({type(e).__name__})")
+    return "zdravlje: zadnji potpuni izračun: " + ", ".join(out)
+
+
 def main(argv):
     if "--startup" in argv or "--hourly" in argv:
         from event_calendar import http   # HTTP cache first: it shares the disk the databases need to work
@@ -194,6 +213,7 @@ def main(argv):
         except Exception as e:  # noqa: BLE001 - the upkeep goes on
             print(f"logovi: rotacija nije uspjela: {type(e).__name__}: {e}", flush=True)
         line(tables=True)
+        print(complete_line(), flush=True)
         try:   # 8.12. (revizija, prijedlog 13): a cost meter that stopped counting, one line each (usage/troskovi)
             from usage import troskovi
             for msg in troskovi.health_lines():
