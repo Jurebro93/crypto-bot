@@ -1687,7 +1687,7 @@ def coin_list_parts(rows, lang):
 
 def coin_list(lang):
     from ui import coins as K, coinseo, hubviz as V
-    rows = [r for r in K.top() if K.listable(r)]   # 7.12.: no non-memes / bridged copies (display only, stored rank)
+    rows = K.shown()   # 8.12. (presjek-1): the gate's set, ranked 1..n after the filter (no gaps, hubs agree)
     t, base_t, x = _top_n(C[lang], len(rows)), L[lang], _top_n(LBX[lang], len(rows))
     rug_u = coinseo.T[lang]["rug"]
     trs = []
