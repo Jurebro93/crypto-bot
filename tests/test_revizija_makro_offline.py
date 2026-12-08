@@ -13,6 +13,8 @@
   - /graduation-survival: a survival figure for an age is shown only once enough tokens of the group are old enough
     to have reached it, a dash until then (December read "7 days: 5,2 %" for tokens younger than 7 days, liste-9);
     "with minute candles" counts the same filtered graduations as "tracked" (liste-10, ostalo-4)
+  - the two Telegram blog posts: 40,772 means one thing (calls a person wrote) in both posts and both languages,
+    the chart carries the total of all posts, and the bot share says what it is a share of (ostalo-5)
 No network, no keys: every input is written here.
 
     python3 -m unittest tests.test_revizija_makro_offline
@@ -35,6 +37,7 @@ from makrosit import tumac as T  # noqa: E402
 from market import collect as mcollect, store as mstore  # noqa: E402
 from tests import test_longtailui_offline as ltbase  # noqa: E402
 from tests import test_marketpub_offline as mbase  # noqa: E402
+from ui import blog  # noqa: E402
 from ui import longtailpub as L  # noqa: E402
 from ui import makrosit as U  # noqa: E402
 from ui import marketpub as MP  # noqa: E402
@@ -463,6 +466,70 @@ class SurvivalPage(unittest.TestCase):
         with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
             page = text(L.survival_page("en"))
         self.assertIn("30 with minute candles", page)
+
+
+class TelegramBlogNumbers(unittest.TestCase):
+    """ostalo-5: one post called 40,772 "posts with a contract address", its sister post "real calls"; the text said
+    "almost half of everything with an address is bots" (36,600 of 40,772 reads as 90 %)."""
+
+    POSTS = ("best-crypto-telegram-channels", "memecoin-telegram-groups-explained")
+    N = {"en": {"all": "80,658", "person": "40,772", "bot": "36,600", "fwd": "3,286", "ch": "1,916"},
+         "hr": {"all": "80.658", "person": "40.772", "bot": "36.600", "fwd": "3.286", "ch": "1.916"}}
+
+    def page(self, en_slug, lang):
+        return blog.page(blog.get_en(en_slug, lang)["slug"], lang)
+
+    def rows(self, html):
+        """{value text: (label, note)} of the bar chart that holds the post counts."""
+        fig = next(f for f in re.findall(r"<figure class=bv.*?</figure>", html, re.S) if re.search(r"40[.,]772", f))
+        return {v: (lab, note) for lab, v, note in
+                re.findall(r"<tr><td>(.*?)</td><td class=n>(.*?)</td><td class=mut>(.*?)</td></tr>", fig)}
+
+    def test_40772_means_calls_a_person_wrote_everywhere(self):
+        for slug in self.POSTS:
+            for lang, word in (("en", "person"), ("hr", "osob")):
+                n = self.N[lang]
+                lab, note = self.rows(self.page(slug, lang))[n["person"]]
+                self.assertIn(word, lab, (slug, lang))
+                self.assertNotIn(n["ch"], note, (slug, lang))       # "from 1,916 channels" belongs to the total
+
+    def test_the_chart_has_the_total_and_it_is_the_sum_of_the_kinds(self):
+        def num(x):
+            return int(re.sub(r"[.,]", "", x))
+        for lang in ("en", "hr"):
+            n = self.N[lang]
+            rows = self.rows(self.page(self.POSTS[0], lang))
+            self.assertIn(n["all"], rows, lang)
+            self.assertIn(n["ch"], rows[n["all"]][1], lang)
+            self.assertEqual(num(n["all"]), sum(num(n[k]) for k in ("person", "bot", "fwd")))
+            for k in ("person", "bot", "fwd"):
+                self.assertIn(n[k], rows, (lang, k))
+            # the sister post draws the three kinds; its caption carries the same total
+            self.assertIn(n["all"], self.page(self.POSTS[1], lang), lang)
+
+    def test_the_bot_share_says_what_it_is_a_share_of(self):
+        old = {"en": ("everything posted with a contract address", "everything with an address is a template",
+                      "47 % of all posts with a contract address", "47 % of all Telegram posts"),
+               "hr": ("svega objavljenog s adresom", "svega s adresom je predložak",
+                      "47 % svih objava s adresom", "47 % svih Telegram objava")}
+        for slug in self.POSTS:
+            for lang in ("en", "hr"):
+                n = self.N[lang]
+                t = text(self.page(slug, lang))
+                for phrase in old[lang]:
+                    self.assertNotIn(phrase, t, (slug, lang))
+                # 47 % = 36,600 of (36,600 + 40,772): wherever the share is printed, both counts stand next to it
+                self.assertEqual(round(100 * 36600 / (36600 + 40772)), 47)
+                for m in re.finditer(r"47 %", t):
+                    near = t[max(0, m.start() - 220):m.end() + 220]
+                    self.assertIn(n["bot"], near, (slug, lang, near))
+                    self.assertIn(n["person"], near, (slug, lang, near))
+
+    def test_measured_calls_are_a_share_of_the_calls_a_person_wrote(self):
+        for lang, n, of in (("en", "2,194", "2,194 of 40,772"), ("hr", "2.194", "2.194 od 40.772")):
+            html = self.page(self.POSTS[0], lang)
+            self.assertIn(of, text(html), lang)
+            self.assertIn("40", self.rows(html)[n][1], lang)        # the row says which calls it is a part of
 
 
 if __name__ == "__main__":
