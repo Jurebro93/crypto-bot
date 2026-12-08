@@ -53,20 +53,25 @@ METERED = ("helius", "coingecko", "twitterapi", "apify", "openai", "anthropic", 
 # tweets / calls (twitterapi.io); tokenstranice.db opinions (OpenAI); trade.db vijece_ocjene (council, both
 # members); longtail_data/survival.db pools (hackathon key, ui/longtailpub.py).
 CITANJE = {
-    "helius": ((("hype.db", "chain_trades", ("ts",)), ("insajderi.db", "i2_part", ("buy_ts",)),
-                ("wallets.db", "wallet_trades", ("ts",))),
+    "helius": ((("hype.db", "chain_trades", ("ts",), "kupnje i prodaje praćenih novčanika"),
+                ("insajderi.db", "i2_part", ("buy_ts",), "kupnje insajdera"),
+                ("wallets.db", "wallet_trades", ("ts",), "tradeovi novčanika")),
                "praćenje novčanika (demo kopiranje, Novčanici prije pumpe, stranica Novčanici)"),
     "coingecko": ((), "cijene i popis midcapova (demo ulazi), graf povijesti, druge cijene"),
-    "coingecko_hackathon": ((("longtail_data/survival.db", "pools", ("first_seen_ts", "created_ts")),),
+    "coingecko_hackathon": ((("longtail_data/survival.db", "pools", ("first_seen_ts", "created_ts"),
+                              "novi bondani tokeni"),),
                             "Graduation Survival Tracker (javna stranica preživljavanja nakon bondanja)"),
-    "twitterapi": ((("kol.db", "calls", ("ts",)), ("makroinf.db", "tweets", ("ts",))),
+    "twitterapi": ((("kol.db", "calls", ("ts",), "pozivi influencera"),
+                    ("makroinf.db", "tweets", ("ts",), "objave makro influencera")),
                    "pozivi influencera (/kol, moć poziva) i makro influenceri"),
     "apify": ((), None),
-    "openai": ((("tokenstranice.db", "opinions", ("ts",)), ("makroinf.db", "calls", ("ts",)),
-                ("trade.db", "vijece_ocjene", ("ts",))),
+    "openai": ((("tokenstranice.db", "opinions", ("ts",), "AI mišljenja na stranicama tokena"),
+                ("makroinf.db", "calls", ("ts",), "pozivi makro influencera"),
+                ("trade.db", "vijece_ocjene", ("ts",), "ocjene vijeća")),
                "mišljenje AI-ja na stranicama tokena, pozivi makro influencera, vijeće"),
-    "anthropic": ((("trade.db", "vijece_ocjene", ("ts",)),), "vijeće (zajedno s OpenAI-jem)"),
-    "pumpportal": ((("hype.db", "live_trades", ("ts",)),), "tok tradeova novih tokena (skener, demo praćenje)"),
+    "anthropic": ((("trade.db", "vijece_ocjene", ("ts",), "ocjene vijeća"),), "vijeće (zajedno s OpenAI-jem)"),
+    "pumpportal": ((("hype.db", "live_trades", ("ts",), "tradeovi novih tokena"),),
+                   "tok tradeova novih tokena (skener, demo praćenje)"),
     "render": ((), "sve stranice i svi poslovi (server, ne izvor podataka)"),
     "xai": ((), "bot ga ne poziva"),
     "birdeye": ((), "insajderi i dugoročni tokeni"),
@@ -296,7 +301,7 @@ def fmt(x, unit):
 
 def _written(spec, t0, t1):
     """(rows written in [t0, t1), table label) or (None, label) when the table is not there."""
-    db, table, cols = spec
+    db, table, cols = spec[:3]
     path = os.path.join(_data_dir(), db)
     if not os.path.exists(path):
         path = os.path.join(ROOT, db)
@@ -326,10 +331,10 @@ def procitano(key, t0, t1):
     for spec in specs:
         n = _written(spec, t0, t1)
         if n is None:
-            parts.append(f"{spec[0]}/{spec[1]}: {NM}")
+            parts.append(f"{spec[3]}: {NM}")
         else:
             any_ = True
-            parts.append(f"{spec[0]}/{spec[1]}: {_n(n)} novih redaka")
+            parts.append(f"{spec[3]}: {_n(n)} novih redaka")
     if not any_:
         return f"{NM} (nema tablica na ovom serveru); čitaju: {readers}"
     return "; ".join(parts) + f"; čitaju: {readers}"
@@ -405,14 +410,14 @@ def _tablica(now, path, sol_usd, rows, lt, citanje):
             if dcap:
                 hit = sum(1 for d in week if (units(d, key) or (0, 0))[0] >= 0.95 * dcap)
                 r["strop"] = f"{_usd(dcap)} $/dan" + (" (makro, stranice tokena, vijeće)" if key == "openai" else " (vijeće)")
-                r["dosezanje_txt"] = f"dnevni strop dosegnut {hit} od {len(week)} dana" if week else NM
+                r["dosezanje_txt"] = f"dnevni strop dosegnut {hit} od {len(week)} dana" if r["tjedan"] is not None else NM
             else:
                 r["strop"] = NM
         elif key == "pumpportal":
             dcap = _pp_day_cap()
             hit = sum(1 for d in week if int(_f((d.get("pumpportal") or {}).get("tradeova"))) >= 0.95 * dcap > 0)
             r["strop"] = f"{_n(dcap)} tradeova/dan"
-            r["dosezanje_txt"] = f"dnevni strop dosegnut {hit} od {len(week)} dana" if week else NM
+            r["dosezanje_txt"] = f"dnevni strop dosegnut {hit} od {len(week)} dana" if r["tjedan"] is not None else NM
             if sol_usd and r["tjedan"] is not None:
                 r["usd_tjedan"] = r["tjedan"] * float(sol_usd)
                 r["usd_mjesec"] = (r["mjesec"] or 0) * float(sol_usd)

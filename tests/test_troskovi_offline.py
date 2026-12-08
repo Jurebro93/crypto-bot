@@ -163,11 +163,28 @@ class Table(unittest.TestCase):
         con.commit()
         con.close()
         r = self.by(self.t(citanje=True))
-        self.assertIn("kol.db/calls: 2 novih redaka", r["twitterapi"]["procitano"])
-        self.assertIn("makroinf.db/tweets: nije mjereno", r["twitterapi"]["procitano"])
+        self.assertIn("pozivi influencera: 2 novih redaka", r["twitterapi"]["procitano"])
+        self.assertIn("objave makro influencera: nije mjereno", r["twitterapi"]["procitano"])
+        for x in r.values():   # plain words for the owner: no database or table names (review 8.12.)
+            self.assertNotRegex(x["procitano"] or "", r"\.db|/calls|_trades|i2_part|vijece_ocjene")
+            self.assertNotRegex(x["stanje"] or "", r"Admin API|/key|longtail|limits")
         self.assertIn("čitaju: pozivi influencera", r["twitterapi"]["procitano"])
         self.assertTrue(r["apify"]["procitano"].startswith("nije mjereno"))
         self.assertTrue(r["openai"]["procitano"].startswith("nije mjereno (nema tablica"))
+
+    def test_daily_cap_not_measured_without_meter(self):
+        """Review 8.12.: rows that hold nothing for a source say "nije mjereno", not "dosegnut 0 od 7 dana"."""
+        rows = [{"day": troskovi._day(t), "ts": t, "twitterapi": {"usd": 1.0}} for t in DAYS[-7:]]
+        r = self.by(self.t(rows=rows))
+        for k in ("openai", "anthropic", "pumpportal"):
+            self.assertEqual(r[k]["dosezanje_txt"], "nije mjereno", k)
+
+    def test_weekly_section_survives_overview_failure(self):
+        from report import tjedni
+        with mock.patch.object(troskovi, "tablica", side_effect=RuntimeError("x")):
+            t = tjedni.collect(NOW, {"usage": self.usage, "hype": os.path.join(self.tmp.name, "h.db")}, sol_usd=100.0)
+        self.assertIsNotNone(t)
+        self.assertIsNone(t.get("pregled"))
 
     def test_hackathon_from_longtail_db(self):
         p = os.path.join(self.tmp.name, "survival.db")

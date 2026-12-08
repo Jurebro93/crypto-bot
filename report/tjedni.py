@@ -258,8 +258,12 @@ def collect(now, p=None, sol_usd=None):
                "ukupno_usd": round(sum(r["usd"] for r in out if r["usd"] is not None), 2)}
         # 8.12. (revizija, prijedlog 13): every source with month to date, the cap, the day it is reached, the fixed plans,
         # what was read and the warnings (usage/troskovi); the section above stays as it was
-        from usage import troskovi
-        res["pregled"] = troskovi.tablica(now, p["usage"], sol_usd=sol_usd or 0)
+        try:   # the section above never fails because of the overview
+            from usage import troskovi
+            res["pregled"] = troskovi.tablica(now, p["usage"], sol_usd=sol_usd or 0)
+        except Exception as e:  # noqa: BLE001
+            print(f"report tjedni pregled: {type(e).__name__}: {e}", flush=True)
+            res["pregled"] = None
         return res
     except Exception as e:  # noqa: BLE001 - the report never fails because of this section
         print(f"report tjedni trošak: {type(e).__name__}: {e}", flush=True)
