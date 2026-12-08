@@ -20,7 +20,7 @@ from ui import hackathon as H  # noqa: E402
 from ui import longtailpub as L  # noqa: E402
 
 FAKE_PASS = "test-only-not-a-real-password"
-WALLET = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU"
+WALLET = "TestWa11etNotARea1Account1111111111111111111"   # 8.12.: synthetic base58, not a real account
 B58_LONG = re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b")
 
 
