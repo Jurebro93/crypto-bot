@@ -167,8 +167,8 @@ T = {
                "preporuka. Token može proći sve provjere i svejedno pasti.",
         r_cols=("Provjera", "{sym}", "Sigurno", "Rezultat"),
         ok="prolazi", warn="oprez", bad="pada",
-        chk=dict(mint=("Mint authority", "isključen", "Mogu li se tiskati novi tokeni?"),
-                 freeze=("Freeze authority", "isključen", "Mogu li ti zamrznuti tokene?"),
+        chk=dict(mint=("Mint ovlast", "isključen", "Mogu li se tiskati novi tokeni?"),   # 8.12.: as on HR coin pages
+                 freeze=("Freeze ovlast", "isključen", "Mogu li ti zamrznuti tokene?"),
                  top=("Udio najvećih holdera", "ispod 35%", "Kontrolira li cijenu nekoliko novčanika?"),
                  dev=("Udio developera", "ispod 5%", "Može li kreator prodati kupcima?"),
                  liq=("Likvidnost", "barem $10k", "Možeš li prodati a da ga ne srušiš?"),
