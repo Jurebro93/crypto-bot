@@ -493,5 +493,214 @@ class Api(Base):
         self.assertEqual(A.influencer_result("botty")[0], 404)             # bots stay unknown, as before
 
 
+def english(html):
+    """(the segments ui/i18n_en.json does not have, the English page): an English walk with the automatic
+    translation switched off, so a segment that would need a paid call in production shows up as missing."""
+    from ui import i18n
+    missing = []
+    i18n._load()
+    tok_ = i18n.LANG.set("en")
+    try:
+        with mock.patch.object(i18n, "_auto", {}), \
+                mock.patch.object(i18n, "_queue", lambda k, label=False: missing.append(k)):
+            names = i18n._NAMES.set(i18n._names_rx(html))
+            out = i18n._walk(html)
+            i18n._NAMES.reset(names)
+    finally:
+        i18n.LANG.reset(tok_)
+    return missing, out
+
+
+# words of the text this package adds to the app: a segment holding one of them must be in the static dictionary
+APP_WORDS = ("· izmjereno", "Čisto izmjereno", "remalo izmjerenih poziva", "dovoljno izmjerenih poziva",
+             "broju izmjerenih poziva", "izmjereni rezultat", "izmjerenom rezultatu", "pratiti", "jedan token", "Prosjek po pozivu", "prvi poziv", "Prvih poziva", "Minutno",
+             "Provjerenih objava", "Zove rano", "Zove kasno", "poznatom cijenom", "većim tokenima", "Poredano",
+             "Rezultat", "točka", "nestala", "Prvi sat nakon poziva", "otprilike", "Najbolji izmjereni",
+             "viša nakon", "niža nakon", "Zašto", "Brojke", "Pozvano", "Ljestvica ispod", "following_first_calls")
+
+
+class App(Base):
+    """The app: /kol is ordered by the same computation as the public leaderboard and the home page's number,
+    /kol/<ime> has the two screens and everything it had before behind "Više"."""
+
+    def board_page(self, follows=None):
+        from ui import kol as ukol
+        with mock.patch("ui.kol.ap_follows", return_value=follows or {}), \
+                mock.patch.object(ukol, "rang_pane", lambda now=None: ""), \
+                mock.patch("makroinf.web.tab_html", return_value="<p>makro</p>"), \
+                mock.patch.object(ukol, "makro_sentence", lambda v=None, now=None: "Makro."):
+            return ukol.page({})[1]
+
+    def profile(self, h):
+        from ui import kol as ukol
+        with mock.patch("ui.kol.ap_follows", return_value={}):
+            return ukol.kol_page(h, {})[1]
+
+    def sets(self, body, days):
+        """[(handle, attributes, row html)] of the lists of one period (both groups of accounts), in page order."""
+        out = []
+        for part in body.split("<div class=kl-set ")[1:]:
+            if re.match(rf"data-g=\w+ data-d={days}[ >]", part):
+                out += re.findall(r'<a class="kl-kr" href="/kol/([^"]+)"([^>]*)>(.*?)</a>', part, flags=re.S)
+        return out
+
+    def test_leaderboard_is_ordered_by_the_measured_result(self):
+        from ui import kol as ukol
+        body = self.board_page()
+        self.assertEqual(ukol.BOARD_DEFAULT, N.KOL_DAYS)               # opens on the home page number's window
+        self.assertEqual(len(re.findall(r"<div class=kl-set data-g=\w+ data-d=\d+>", body)), 1)
+        self.assertIn(f"<div class=kl-set data-g=rising data-d={N.KOL_DAYS}>", body)
+        rows = [r for r in self.sets(body, N.KOL_DAYS) if r[0] != "botty"]
+        self.assertEqual([h for h, _a, _r in rows], ["full", "good", "plain", "few"])
+        b = KP.board(self.con(), NOW)
+        for h, attrs, row in rows[:3]:
+            s = b[h]
+            self.assertIn(f'data-res="{round(s["result"], 4)}"', attrs)
+            self.assertIn(f'data-sh="{round(s["share"], 4)}" data-n="{s["n"]}"', attrs)
+            self.assertIn(f"<span>{KP.TXT['hr']['word'][s['key']]}</span>", row)
+            self.assertIn(f"· izmjereno {s['n']} · u plusu ", row)
+            self.assertIn("otprilike " + KP.fmt_range(s["lo"], s["hi"], "hr"), row)
+        self.assertRegex(rows[0][2], r'<span class="c1 pos">\+46 %</span>')      # the result, after cost
+        self.assertRegex(rows[2][2], r'<span class="c1 neg">−30 %</span>')
+        # below the minimum sample: listed after, labelled, without a number
+        h, attrs, row = rows[3]
+        self.assertEqual(attrs.strip(), "")
+        self.assertIn("<span>premalo izmjerenih poziva</span>", row)
+        self.assertNotIn("izmjereno", row)
+        self.assertIn('<span class="c1 mut">–</span><span class="x c2 mut">–</span><span class="x n">–</span>', row)
+        shown = body[body.index(f"<div class=kl-set data-g=rising data-d={N.KOL_DAYS}>"):]
+        self.assertLess(shown.index('href="/kol/plain"'), shown.index("<b>Premalo izmjerenih poziva</b> · ne rangiraju se"))
+        self.assertLess(shown.index("<b>Premalo izmjerenih poziva</b> · ne rangiraju se"), shown.index('href="/kol/few"'))
+        # columns and sort: result, share in plus, measured calls; no threshold, no method name, no second verdict
+        ljestvica = body[body.index("data-pane=ljestvica"):body.index("data-pane=makro")]
+        for want in ("<span>Rezultat</span><span class=d>U plusu</span><span class=d>Izmjereno</span>",
+                     '<option value="res" selected>Poredano po rezultatu</option>',
+                     '<option value="sh">Poredano po udjelu u plusu</option>',
+                     '<option value="n">Poredano po broju izmjerenih poziva</option>'):
+            self.assertIn(want, ljestvica)
+        for bad in ("prije stopa", "Wilson", "data-h1", "Ocjena", "drži se", "samo brzo", "za kopiranje"):
+            self.assertNotIn(bad, ljestvica, bad)
+        self.assertIn("so.value", body)                                # the sort reads the row's data-<value>
+
+    def test_leaderboard_rows_add_up_to_the_first_line(self):
+        """The page's first line is ui/naslovnica.kol_number; the rows under it are the same calls per account."""
+        from ui import kol as ukol
+        with mock.patch.object(N, "KOL_MIN_N", 1):
+            k = N.kol_number(NOW, self.kdb)
+            body = self.board_page()
+        self.assertIn('class="kl-ans"', body)
+        kols = [{"handle": h, "s": {}} for h in ("full", "plain", "good", "few", "botty")]
+        ranked, few = ukol.board(kols, {}, fol=KP.board(self.con(), NOW))
+        self.assertEqual([r["k"]["handle"] for r in ranked], ["full", "good", "plain"])
+        self.assertEqual([r["k"]["handle"] for r in few], ["few"])     # the bot has no measured call: not listed
+        rows = ranked + few
+        self.assertEqual(sum(r["f"]["n"] for r in rows), k["n"])
+        self.assertAlmostEqual(sum(r["f"]["plus"] for r in rows) / k["n"], k["share"])
+        self.assertEqual([r["k"]["handle"] for r in ranked],
+                         [h for h in KP.order(["few", "plain", "good", "full"], KP.board(self.con(), NOW)) if h != "few"])
+
+    def test_hero_is_the_best_result_that_holds_without_the_best_token(self):
+        body = self.board_page(follows={"good": "kol"})
+        hero = body[body.index("data-pane=ljestvica"):body.index("<div class=kl-ctl>")]
+        self.assertIn("Najbolji izmjereni rezultat", hero)
+        self.assertIn("@good", hero)                                   # @full is first, but one token carries its plus
+        self.assertNotIn("@full", hero)
+        self.assertIn("<span>isplatilo se pratiti</span>", hero)
+        self.assertIn("<span class=adm-only> · Autopilot ga prati</span>", hero)
+        self.assertIn("a i bez najboljeg tokena", hero)
+        self.assertNotIn("prije stopa", hero)
+        with mock.patch.object(KP, "rows", side_effect=RuntimeError("x")):     # the results cannot be read
+            body = self.board_page()
+        self.assertIn("Još nema presude", body)
+        self.assertNotIn("data-res", body)
+        self.assertIn("<span>premalo izmjerenih poziva</span>", body)
+
+    def test_profile_two_screens_then_more(self):
+        body = self.profile("full")
+        cut = body.index("<details class=kl-vise")
+        two, more = body[:cut], body[cut:]
+        self.assertIn('<div class="ms-panel ms-verdict kl-fp" id=pracenje>', two)
+        self.assertIn("<span>Plus nosi jedan token</span>", two)
+        tiles = re.findall(r"<div><b>(\d+)</b><span>(\w+(?: \w+)?)</span></div>", two)
+        self.assertEqual(tiles, [("16", "Pozvano"), ("13", "Izmjereno"), ("3", "U plusu")])
+        self.assertEqual(len(re.findall(r"<li data-st=\w+>", two)), 3)
+        self.assertIn("rq rq-sc", two)                                 # the second screen: the chart of first calls
+        self.assertEqual(two.count("<circle "), 14)
+        self.assertEqual(two.count("data-del=1"), 2)                   # posts gone from X: hollow dots
+        self.assertEqual(two.count("class='rq "), 1)                   # one chart
+        for bad in ("prije stopa", "Nakon 60 min", "Wilson", "kopir"):
+            self.assertNotIn(bad, two, bad)
+        # everything the profile had is behind "Više", in the same HTML; the other statistics are under "Brojke"
+        self.assertIn("<summary><span>Više<small>", more)
+        self.assertEqual(sorted(re.findall(r"data-st=(\w+)", body)), sorted(KP.STATS))
+        self.assertEqual(len(re.findall(r"<li data-st=\w+>", more)), 3)
+        self.assertIn('id="brojke"', more)
+        for old in ("Prvi sat nakon poziva · zadnjih 14 dana", "Nakon 60 min", "Nakon 24 h", "10 $ u svaki poziv",
+                    "Stižemo li ga", "Autopilot ga ne prati", "Zadnji pozivi", "Više o njemu", "/kol/full/vise#ocjena"):
+            self.assertIn(old, more, old)
+        self.assertNotIn("Presuda za zadnjih", body)                   # one thing on the page is called the verdict
+        self.assertTrue(more.rstrip().endswith("</div>"))
+        self.assertNotIn(tok("LUCKY"), re.sub(r'href="[^"]*"', "", two))   # symbols, never an address in the text
+
+    def test_profile_shows_only_the_statistics_that_have_data(self):
+        body = self.profile("plain")
+        self.assertEqual(re.findall(r"data-st=(\w+)", body), ["nobest", "hit"])
+        self.assertNotIn('id="brojke"', body)
+        self.assertIn("<span>Ne isplati se pratiti</span>", body)
+        body = self.profile("few")                                     # below the minimum sample: counts only
+        two = body[:body.index("<details class=kl-vise")]
+        self.assertIn("<span>Premalo izmjerenih poziva</span>", two)
+        self.assertEqual(re.findall(r"data-st=(\w+)", body), [])
+        self.assertNotIn("%", re.sub(r"<style>.*?</style>|<script>.*?</script>|<svg.*?</svg>|<span class=rq-yl.*?</span>", "",
+                                     two[two.index("id=pracenje"):two.index("rq rq-sc")], flags=re.S))
+
+    def test_profile_is_as_it_was_without_the_first_screen(self):
+        full = self.profile("full")
+        for h in ("botty", "full"):
+            with mock.patch.object(KP, "detail", side_effect=RuntimeError("x")):
+                body = self.profile(h)
+            self.assertNotIn("id=pracenje", body, h)
+            self.assertNotIn("kl-vise id=ostalo", body, h)
+            self.assertIn("Presuda za zadnjih 14 dana", body, h)
+            self.assertIn("Nakon 60 min", body, h)
+        # with the first screen the old content is the same HTML, only inside "Više" and under its new label
+        old = body[body.index("<div class=kl-g2>"):body.rindex("</div>")]
+        self.assertIn(old.replace("Presuda za zadnjih 14 dana", "Prvi sat nakon poziva · zadnjih 14 dana"), full)
+        self.assertNotIn("id=pracenje", self.profile("botty"))         # a bot never gets the first screen
+
+    def test_new_app_text_is_in_the_english_dictionary(self):
+        from ui import javniapistr, kol as ukol
+        with open(os.path.join(ROOT, "ui", "i18n_en.json"), encoding="utf-8") as f:
+            raw = f.read()
+        self.assertEqual(raw, json.dumps(json.loads(raw), ensure_ascii=False) + "\n")     # one line, as it is kept
+        with mock.patch.object(N, "KOL_MIN_N", 1):                     # the page's first line and its reasons too
+            pages = [self.board_page(follows={"good": "kol"})]
+        self.assertIn("class=kl-why", pages[0])
+        pages += [self.profile("full"), self.profile("plain"), self.profile("few")]
+        with mock.patch.object(KP, "rows", side_effect=RuntimeError("x")):
+            pages.append(self.board_page())
+        # every sentence of the profile, whatever the account's numbers are
+        for key in ("sent", "sent0", "sent_none", "hit", "nobest_flip", "nobest_plus", "nobest_minus", "late_kasno",
+                    "late_rano", "late_rano0", "late_mid", "fade", "fade0", "del_los", "del_some", "del_none", "power"):
+            names = re.findall(r"\{(\w+)\}", KP.TXT["hr"][key])
+            pages.append("<li>" + KP.say("hr", key, wrap=ukol._n, **{n: "7" for n in names}) + "</li>")
+        for i, html in enumerate(pages):
+            missing, out = english(html)
+            self.assertEqual([k for k in missing if any(w in k for w in APP_WORDS)], [], i)
+        _m, out = english(pages[0])
+        for want in ("Best measured result", "Ordered by result", "<span>paid to follow</span>", "roughly ",
+                     "Too few measured calls", "The leaderboard below orders accounts by that same measurement"):
+            self.assertIn(want, out, want)
+        _m, out = english(pages[1])
+        for want in ("<span>One token carries the plus</span>", "the whole plus comes from one hit",
+                     "First calls: the result a day later", "hollow dot: the post later disappeared from X (2)",
+                     'title="post gone from X"', "More<small>"):
+            self.assertIn(want, out, want)
+        row = re.search(r"<tr><td><code>following_first_calls</code></td>.*?</tr>", javniapistr.DOCS, flags=re.S)
+        missing, out = english(row.group(0))
+        self.assertEqual(missing, [])
+        self.assertIn("A value we do not have is null, not zero.", out)
+
+
 if __name__ == "__main__":
     unittest.main()

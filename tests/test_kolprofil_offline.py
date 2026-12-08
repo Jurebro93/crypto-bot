@@ -133,32 +133,72 @@ class Board(Fixture):
             k["s"] = json.loads(k["stats"])
         return ks_
 
-    def test_ranked_by_first_hour_few_apart(self):
-        ranked, few = ukol.board(self._kols(), ks.verdict_stats(14))
-        self.assertEqual([r["k"]["handle"] for r in ranked], ["steady", "fast"])
-        self.assertEqual([r["k"]["handle"] for r in few], ["Rare"])     # @old has no call in the window: not listed
-        self.assertEqual(ranked[0]["v"]["key"], "drzi_se")
-        row = ukol.board_row(ranked[1], 2, self.now)
-        self.assertIn("rug 35", row)                                   # 30 %+ rugs replace the call count, in orange
-        self.assertIn('data-h1="0.8"', row)
-        self.assertIn('class="c1">80', row)
-        few_row = ukol.board_row(few[0], None, self.now)
-        self.assertIn("2 poziva · premalo", few_row)
-        self.assertIn("c1 mut", few_row)
+    def _measured(self):
+        """The leaderboard counts a call once its 24 h peak is measured (ui/kolstats.CLEAN); the fixture leaves it out."""
+        import sqlite3
+        con = sqlite3.connect(self.kdb)
+        con.execute("UPDATE calls SET max24 = MAX(r24h, 0) + 0.1")
+        con.commit()
+        con.close()
+
+    def test_ranked_by_measured_result_few_apart(self):
+        """8.12. evening (revizija, prijedlog 9): the app leaderboard is ordered by the measured result of following
+        the account's first calls (ui/kolprati: the order of the public leaderboard, the home page's computation).
+        Until then this test pinned the order by the first hour from minute candles (["steady", "fast"], data-h1,
+        "2 poziva · premalo"); that order is what the proposal replaces, so the test pins the new one. The minute
+        verdict itself is untouched and still travels with the row."""
+        from ui import kolprati as KP
+        self._measured()
+        con = store.ro()
+        try:
+            fol = KP.board(con, self.now)
+        finally:
+            con.close()
+        ranked, few = ukol.board(self._kols(), ks.verdict_stats(30), fol=fol)
+        self.assertEqual([r["k"]["handle"] for r in ranked], ["fast"])          # 10 measured first calls
+        # 6 and 2 measured calls: below the minimum sample, more measured first; @old has no call in the window
+        self.assertEqual([r["k"]["handle"] for r in few], ["steady", "Rare"])
+        self.assertEqual(ranked[0]["f"]["key"], "ne_isplati_se")               # 1 of 10 up a day later
+        self.assertEqual(ranked[0]["v"]["key"], "samo_brzo")                   # ui/kolsummary's verdict: as it was
+        row = str(ukol.board_row(ranked[0], 1, self.now))
+        self.assertIn("rug 35", row)                                   # 30 %+ rugs: said in orange
+        self.assertIn('data-n="10"', row)
+        self.assertIn('data-sh="0.1"', row)
+        self.assertRegex(row, r'data-res="-0\.\d+"')
+        self.assertIn("<span>ne isplati se pratiti</span>", row)
+        self.assertIn("· izmjereno 10 · u plusu 10\u00a0%, otprilike", row)
+        self.assertRegex(row, r'<span class="c1 neg">−\d+\u00a0%</span>')
+        for old in ("data-h1", "prije stopa", "title="):
+            self.assertNotIn(old, row)
+        few_row = str(ukol.board_row(few[0], None, self.now))
+        self.assertIn("<span>premalo izmjerenih poziva</span>", few_row)
+        self.assertIn('<span class="c1 mut">–</span><span class="x c2 mut">–</span><span class="x n">–</span>', few_row)
+        self.assertNotIn("data-res", few_row)                          # no result, share or count below the sample
+        self.assertNotIn("izmjereno", few_row)
+        # the measured results cannot be read: nobody is ranked, everybody with a call is listed without a number
+        ranked, few = ukol.board(self._kols(), ks.verdict_stats(30))
+        self.assertEqual(ranked, [])
+        self.assertEqual(sorted(r["k"]["handle"] for r in few), ["Rare", "fast", "steady"])
+        self.assertIn("premalo izmjerenih poziva", str(ukol.board_row(few[0], None, self.now)))
 
     def test_page(self):
+        """8.12. evening (revizija, prijedlog 9): the hero is the best measured result of following (it used to be
+        the best first hour, "@steady ... 4 od 6 je u plusu"); in this fixture nobody's result is positive, and the
+        hero says so. The hero with a followed account is in tests/test_kolprati_offline.py."""
+        self._measured()
         with mock.patch("ui.kol.ap_follows", return_value={"steady": "kol"}):
             title, body = ukol.page({})
         self.assertEqual(title, "Influenceri")
         # 19.11.: Makro is the first tab; the call leaderboard's answer opens its own tab (Ljestvica)
         hero = body[body.index("data-pane=ljestvica"):body.index("<div class=kl-ctl>")]
-        self.assertIn("@steady", hero)                                 # best first hour, holds up a day later
-        self.assertIn("4 od 6 je u plusu", hero)
-        self.assertIn("<span class=adm-only> · Autopilot ga prati</span>", hero)
-        self.assertNotIn("Drže se i 24 h", hero)                      # nobody else holds up: no foot line
+        self.assertIn("Najbolji izmjereni rezultat", hero)
+        self.assertIn("Nikoga se nije isplatilo pratiti", hero)
+        self.assertNotIn("@steady", hero)                              # 6 measured calls: no result yet
+        self.assertNotIn("prije stopa", hero)                          # no threshold in the answer
         self.assertEqual(body.count("class=kl-set "), 2 * len(ukol.BOARD_DAYS))
         self.assertEqual(len(re.findall(r"class=kl-set data-g=\w+ data-d=\d+>", body)), 1)   # one visible list
-        self.assertIn("Premalo poziva", body)
+        self.assertIn(f"class=kl-set data-g=rising data-d={ukol.BOARD_DEFAULT}>", body)
+        self.assertIn("Premalo izmjerenih poziva", body)
         self.assertIn('data-pane=pozivi id=pozivi hidden', body)       # Upravo zvali: second half of the segment
         self.assertIn("/kol/analize#zajedno", body)
         self.assertIn('"provjera"', body)                              # old /kol#<id> links go to /kol/analize

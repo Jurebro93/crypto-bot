@@ -190,7 +190,7 @@ document.querySelectorAll('.rq-sc').forEach(box=>{let D;try{D=JSON.parse(documen
  const show=ev=>{const rc=svg.getBoundingClientRect(),k=rc.width/640;let best=null,bd=1e9;cs.forEach(c=>{
   const dx=rc.left+c.cx.baseVal.value*k-ev.clientX,dy=rc.top+c.cy.baseVal.value*k-ev.clientY,dd=dx*dx+dy*dy;if(dd<bd){bd=dd;best=c}});
   if(on)on.setAttribute('r',on.dataset.r0);if(!best||bd>34*34){tip.hidden=true;on=null;return}on=best;best.setAttribute('r',+best.dataset.r0+3);
-  const p=D.p[+best.dataset.i];tip.innerHTML=e(day(p[0]))+' · <b>'+e(p[3])+'</b><br>'+e(D.l.r24)+': <b>'+pct(p[1])+'</b>'+(p[2]==null?'':' · '+e(D.l.r1)+': '+pct(p[2]))+(p[4]&&D.l.del?'<br>'+e(D.l.del):'');
+  const p=D.p[+best.dataset.i];tip.innerHTML=e(day(p[0]))+' · <b>'+e(p[3])+'</b><br>'+e(D.l.r24)+': <b>'+pct(p[1])+'</b>'+(p[2]==null?'':' · '+e(D.l.r1)+': '+pct(p[2]))+(p[4]&&D.l.del?'<br>'+e((box.querySelector('.rq-del')||{}).title||D.l.del):'');
   place(plot,tip,best.cx.baseVal.value*k,best.cy.baseVal.value*k)};
  svg.addEventListener('pointerdown',show);svg.addEventListener('pointermove',ev=>{if(ev.pointerType==='mouse')show(ev)});
  const off=()=>{tip.hidden=true;if(on)on.setAttribute('r',on.dataset.r0);on=null};
@@ -404,7 +404,7 @@ def scatter(cid, points, lang, min_n=3, title=None, note=None, gone=None):
     legend = ""
     if n_gone and gone:
         data["l"]["del"] = gone[1]
-        legend = ("<span><i style='background:none;border:2px solid var(--mut);box-sizing:border-box'></i>"
+        legend = (f"<span class=rq-del title=\"{esc(gone[1])}\"><i style='background:none;border:2px solid var(--mut);box-sizing:border-box'></i>"
                   f"{esc(gone[0].format(n=n_gone))}</span>")
     head = title or t["sc_h"]
     return (f"<div class='rq rq-sc' data-d={did}><h3>{head}</h3><p class=mut>{note or t['sc_note']}</p>"
