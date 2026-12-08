@@ -47,7 +47,8 @@ def make(d):
       -50 % .. +20 %), one late first call, one found through a winner search, one unmeasured; 8 with a known price
       before the post (1 of them late); 9 posts re-checked, 2 gone from X (one a loser); 6 minute paths (4 rose, 3
       under the entry an hour later); a call-power row in moc.db.
-    @plain: 11 clean calls, nothing else (no price before the post, no re-check, no minute path, no call power).
+    @plain: 11 clean calls, nothing else (no price before the post, no re-check, no minute path, no call power); two
+      of its tokens are @full's, called ten minutes later.
     @good: 10 clean calls, every one +30 %.  @few: 3 clean calls.  @bot: a bot.  tg:chan: a Telegram channel."""
     kdb, mdb, modb = (os.path.join(d, x) for x in ("kol.db", "minute.db", "moc.db"))
     con = kstore.connect(kdb)
@@ -68,8 +69,9 @@ def make(d):
     call(con, "un0", tok("UNM"), "full", NOW - 2 * D, r1=None, r24=None, mx=None, sym="UNMEAS")
     call(con, "dust", tok("DUST"), "full", NOW - 4 * D, r24=3.0, mcap=11300, sym="DUSTY")
     call(con, "old0", tok("OLD"), "full", NOW - 45 * D, r24=4.0, sym="OLDIE")
-    for i in range(11):
-        call(con, f"p{i}", tok(f"PL{i:02d}"), "plain", NOW - (3 + i) * D, r24=0.1 if i % 2 else -0.6)
+    for i in range(11):     # its first two tokens are @full's, called ten minutes after @full
+        call(con, f"p{i}", tok(f"FU{i:02d}" if i < 2 else f"PL{i:02d}"), "plain", NOW - (3 + i) * D + 600,
+             r24=0.1 if i % 2 else -0.6)
     for i in range(10):
         call(con, f"g{i}", tok(f"GO{i:02d}"), "good", NOW - (3 + i) * D, r24=0.3)
     for i in range(3):
@@ -284,6 +286,162 @@ class Words(Base):
         self.assertEqual(rest, [])
         self.assertEqual(re.findall(r"<div><b>(\d+)</b><span>([^<]+)</span></div>", html),
                          [("3", "Called"), ("3", "Measured"), ("3", "Up")])
+
+
+def rows_of(html):
+    """[(handle, row html)] of the ranked rows of the first leaderboard table (the "rising" tab)."""
+    body = html.split("<tbody>")[1].split("</tbody>")[0]
+    return [(m.group(1), m.group(0)) for m in re.finditer(r"<tr><td class=mut>\d+</td><td class=lbr><a href=\"[^\"]*/"
+                                                          r"([A-Za-z0-9_]+)\">.*?</tr>", body)]
+
+
+class Leaderboard(Base):
+    def test_ordered_by_the_measured_result_with_the_number_of_calls(self):
+        for path, few, word in (("/influencers", "Too few measured calls", "one token carries the plus"),
+                                ("/hr/influenceri", "Premalo izmjerenih poziva", "plus nosi jedan token")):
+            code, html = self.page(path)
+            self.assertEqual(code, 200)
+            lang = "hr" if path.startswith("/hr") else "en"
+            rows = rows_of(html)
+            b = KP.board(self.con())
+            self.assertEqual([h for h, _r in rows], ["full", "good", "plain"])           # by result, best first
+            self.assertEqual([h for h, _r in rows], KP.order(["plain", "good", "full"], b))
+            for h, row in rows:
+                cells = re.findall(r"<td[^>]*>(.*?)</td>", row)
+                self.assertEqual(cells[2], f"<b>{KP.fmt_pct(b[h]['result'], lang, True)}</b>", h)
+                self.assertEqual(cells[3], str(b[h]["n"]), h)                             # measured calls next to it
+                self.assertIn(KP.fmt_range(b[h]["lo"], b[h]["hi"], lang), cells[4], h)
+                self.assertIn(KP.TXT[lang]["word"][b[h]["key"]], cells[5], h)
+            self.assertIn(word, rows[0][1])
+            # below the minimum sample: after the table, under its label, the name only
+            tail = html.split("</tbody>")[1].split("data-p=stars")[0]
+            self.assertIn(few, tail)
+            m = re.search(r"<a href=\"[^\"]*/few\">@few</a>", tail)
+            self.assertIsNotNone(m)
+            chips = tail.split("<div class=chips>")[1].split("</div>")[0]
+            self.assertIsNone(re.search(r"\d\s*%|\(\d", chips), chips)                  # no number next to them
+            main = html.split("<main")[1]
+            for bad in ("za kopiranje", "Za kopiranje", "+15", "−20", "wilson", "Wilson"):
+                self.assertNotIn(bad, main, bad)
+
+    def test_first_line_is_the_home_page_number(self):
+        # the fixture has 37 measured calls: below the home page's minimum there is no number, on both pages
+        self.assertIsNone(N.kol_number(path=self.kdb))
+        self.assertNotIn("id=lb-answer", self.page("/influencers")[1])
+        self._clear()
+        with mock.patch.object(N, "KOL_MIN_N", 1):
+            k = N.kol_number(path=self.kdb)
+            for path, lang in (("/influencers", "en"), ("/hr/influenceri", "hr")):
+                html = self.page(path)[1]
+                line = html.split("id=lb-answer")[1].split("</p>")[0]
+                self.assertIn(f"<b>{N.pct(k['share'], lang)}</b> {N.T[lang]['p_kol']}", line)
+                self.assertIn(N.T[lang]["p_kol_m"].format(n=N.num(k["n"], lang), d=N.day_text(k["day"], lang)), line)
+        # the rows of the board are that number's rows
+        b = KP.board(self.con())
+        self.assertEqual((sum(s["n"] for s in b.values()), sum(s["plus"] for s in b.values())),
+                         (k["n"], round(k["share"] * k["n"])))
+
+    def test_without_the_database_the_page_still_renders(self):
+        fol = KP.shared(os.path.join(self.d, "nema.db"))
+        self.assertEqual((fol["by"], fol["board"], fol["low"], fol["total"]), ({}, {}, {}, None))
+        self.assertEqual(public._lb_answer("en", None), "")
+        self.assertEqual(public._lb_answer("hr", {"n": 3, "plus": 3, "ts": NOW}), "")     # a handful is not a number
+        with mock.patch.object(public, "follow", return_value=fol):
+            html = public.leaderboard("en")
+        self.assertNotIn("<tbody>", html)                    # nobody has a result: every account is "too few"
+        self.assertIn("Too few measured calls", html)
+        self.assertIn('href="/influencer/full">@full</a>', html)
+
+
+class Profile(Base):
+    def test_two_screens_then_more(self):
+        for path, lang in (("/influencer/full", "en"), ("/hr/influencer/full", "hr")):
+            code, html = self.page(path)
+            self.assertEqual(code, 200)
+            t = KP.TXT[lang]
+            main = html.split("<main")[1]
+            a, b, c = main.index("id=follow"), main.index("<div class='rq rq-sc'"), main.index("<details class=fp-more id=more>")
+            self.assertLess(a, b)                                        # first screen, then the chart, then "Više"
+            self.assertLess(b, c)
+            first = main[a:b]
+            self.assertIn(t["title"]["jedan_token"], first)
+            self.assertEqual(re.findall(r"<div><b>(\d+)</b><span>([^<]+)</span></div>", first),
+                             [("16", t["tiles"][0]), ("13", t["tiles"][1]), ("3", t["tiles"][2])])
+            self.assertEqual(re.findall(r"<li data-st=(\w+)>", first), ["nobest", "fade", "power"])
+            # all six statistics are in the HTML: three on the first screen, three under "Brojke" inside "Više"
+            more = main[c:main.index("</details>", main.rindex("id=method"))]
+            self.assertEqual(sorted(re.findall(r"<li data-st=(\w+)>", main)), sorted(KP.STATS))
+            self.assertEqual(sorted(re.findall(r"<li data-st=(\w+)>", more.split("id=numbers")[1].split("</ul>")[0])),
+                             ["deleted", "hit", "late"])
+            # everything the page had before is under "Više", in the same HTML
+            for anchor in ("id=numbers", "id=calls", "id=together", "id=method"):
+                self.assertIn(anchor, more, anchor)
+            self.assertIn("rq-sim", more)                                 # the simulator
+            self.assertIn("FAQPage", html)
+            for bad in ("za kopiranje", "copy trading", "wilson", "Wilson"):
+                self.assertNotIn(bad, main, bad)
+            self.assertNotIn("noindex", html.split("</head>")[0])
+            # who they call with: public profiles only, with the number of shared tokens
+            tog = more.split("id=together")[1].split("</div>")[0]
+            self.assertIn(f"/{'hr/' if lang == 'hr' else ''}influencer/plain\">@plain (2)</a>", tog)
+
+    def test_deleted_calls_are_hollow_dots(self):
+        html = self.page("/influencer/full")[1]
+        svg = html.split("<div class='rq rq-sc'")[1].split("</svg>")[0]
+        dots = re.findall(r"<circle[^>]*>", svg)
+        gone = [d for d in dots if "data-del=1" in d]
+        self.assertEqual(len(dots), 14)                # one dot per clean first call ever measured (13 + the old one)
+        self.assertEqual(len(gone), 2)                 # FU00 and FU08 are no longer on X
+        self.assertEqual(re.findall(r"<title>[^<]*(FU\d\d)[^<]* · post gone from X</title>", svg), ["FU08", "FU00"])
+        self.assertIn("including those older than the last 30 days", html)   # the first screen counts 30 days
+        for d in gone:
+            self.assertIn("fill='none'", d)
+            self.assertIn("stroke=", d)
+        for d in dots:
+            if d not in gone:
+                self.assertNotIn("fill='none'", d)
+        self.assertIn("hollow dot: the post later disappeared from X (2)", html)
+        hr = self.page("/hr/influencer/full")[1]
+        self.assertIn("prazna točka: objava je kasnije nestala s X-a", hr)
+        # an account with no deleted call: the same chart as before, no hollow dot, no legend line
+        plain = self.page("/influencer/plain")[1]
+        self.assertNotIn("data-del=1", plain)
+        self.assertNotIn("hollow dot", plain)
+
+    def test_a_statistic_without_data_is_absent(self):
+        html = self.page("/influencer/plain")[1]
+        self.assertEqual(sorted(re.findall(r"<li data-st=(\w+)>", html)), ["hit", "nobest"])
+        self.assertNotIn("id=numbers", html)                              # nothing left for "Brojke"
+        for word in ("No longer available on X", "Minute-measured", "against that token"):
+            self.assertNotIn(word, html, word)
+        few = self.page("/influencer/few")[1]
+        first = few.split("id=follow")[1].split("<div class='rq rq-sc'")[0].split("<details")[0]
+        self.assertIn("Too few measured calls", first)
+        self.assertNotIn("<li data-st=", few)
+        self.assertNotIn("%", re.sub(r"<[^>]+>", " ", first))            # no percentage from three calls
+        self.assertIn("noindex", few.split("</head>")[0])                 # as before: thin profiles stay out
+
+    def test_scatter_without_deleted_points_is_unchanged(self):
+        from ui import bogatije as B
+        pts = [{"ts": NOW - (3 + i) * D, "r24h": 0.1 * (i - 2), "r1h": 0.0, "sym": f"S{i}"} for i in range(5)]
+        plain = B.scatter("t", pts, "en")
+        self.assertNotIn("data-del", plain)
+        self.assertNotIn("fill='none'", plain)
+        self.assertEqual(B.scatter("t", [dict(p, deleted=False) for p in pts], "en"), plain)
+        self.assertEqual(B.scatter("t", [dict(p, deleted=False) for p in pts], "en", gone=("x ({n})", "y")), plain)
+        marked = B.scatter("t", [dict(p, deleted=(i == 1)) for i, p in enumerate(pts)], "en", gone=("gone ({n})", "gone"))
+        self.assertEqual(marked.count("data-del=1"), 1)
+        self.assertIn("gone (1)", marked)
+
+    def test_no_wallet_address_and_no_window_comparison(self):
+        for path in ("/influencer/full", "/hr/influencer/full", "/influencers", "/hr/influenceri"):
+            html = self.page(path)[1]
+            main = re.sub(r"<script.*?</script>", "", html.split("<main")[1], flags=re.S)
+            text = re.sub(r"<[^>]+>", " ", main)
+            for token in set(re.findall(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b", text)):
+                self.fail(f"an address-like string in the text of {path}: {token}")
+            for bad in ("earlier 30", "prethodnih 30", "previous 30"):
+                self.assertNotIn(bad, text, bad)
 
 
 if __name__ == "__main__":

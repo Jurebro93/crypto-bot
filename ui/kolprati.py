@@ -139,20 +139,24 @@ BOARD_TTL_S = 900
 
 
 def shared(path, now=None):
-    """{"by": rows(), "board": board(), "low": {lowercase handle: handle}} of one kol.db, one read per BOARD_TTL_S
-    for the whole process (ui/javniteret.shared): a burst of profile pages never numbers every account's calls once
-    each. Empty dicts without the file."""
+    """{"by": rows(), "board": board(), "low": {lowercase handle: handle}, "total": {"n", "plus", "ts"} (what
+    ui/naslovnica.kol_number counts; None without calls)} of one kol.db, one read per BOARD_TTL_S for the whole process
+    (ui/javniteret.shared): a burst of profile pages never numbers every account's calls once each. Empty without the
+    file."""
     from ui import javniteret, naslovnica
 
     def build():
         con = naslovnica._ro(path)
         if con is None:
-            return {"by": {}, "board": {}, "low": {}}
+            return {"by": {}, "board": {}, "low": {}, "total": None}
         try:
             by = rows(con, now)
         finally:
             con.close()
-        return {"by": by, "board": board(by=by), "low": {h.lower(): h for h in by}}
+        b = board(by=by)
+        total = ({"n": sum(s["n"] for s in b.values()), "plus": sum(s["plus"] for s in b.values()),
+                  "ts": max(c[0] for v in by.values() for c in v)} if by else None)
+        return {"by": by, "board": b, "low": {h.lower(): h for h in by}, "total": total}
     return javniteret.shared(("kolprati", path), BOARD_TTL_S, build)
 
 
@@ -326,6 +330,7 @@ TXT = {
         chart_h="Prvi pozivi: rezultat dan kasnije",
         chart_note="Svaka točka je prvi poziv jednog tokena: visina je rezultat dan kasnije, prije troška. Dodirni "
                    "točku za token i rezultat.",
+        chart_all="Graf pokazuje sve izmjerene prve pozive, i one starije od zadnjih {d} dana.",
         chart_del="prazna točka: objava je kasnije nestala s X-a ({n})", chart_gone="objava nestala s X-a",
     ),
     "en": dict(
@@ -379,6 +384,7 @@ TXT = {
         chart_h="First calls: the result a day later",
         chart_note="Each dot is the first call of one token: its height is the result a day later, before cost. Tap a "
                    "dot for the token and the result.",
+        chart_all="The chart shows every measured first call, including those older than the last {d} days.",
         chart_del="hollow dot: the post later disappeared from X ({n})", chart_gone="post gone from X",
     ),
 }
@@ -495,8 +501,12 @@ details.fp-more{margin:0 0 18px}details.fp-more>summary{cursor:pointer;font-weig
 border-radius:14px;background:var(--card,#fff);list-style:none}details.fp-more>summary::-webkit-details-marker{display:none}
 details.fp-more>summary::after{content:"+";float:right;color:var(--mut)}details.fp-more[open]>summary::after{content:"−"}
 .fp-n{margin:8px 0 0;padding-left:20px;font-size:15.5px;line-height:1.5}.fp-n li{margin:5px 0}
-.lbr{white-space:normal;line-height:1.3}.lbr small{display:block;font-size:12.5px;color:var(--mut);font-weight:400;white-space:nowrap}
-@media(max-width:600px){.fp{padding:14px 12px 12px}.fp-3 b{font-size:20px}}
+.lbr{line-height:1.3}.lbr small{display:block;font-size:12.5px;color:var(--mut);font-weight:400}td.n.lbr small{white-space:nowrap}
+.lbr small.m{display:none}.lbr small .vd{width:7px;height:7px;margin-right:5px}
+@media(max-width:600px){.lbr small.m{display:block}}
+@media(max-width:600px){.fp{padding:12px 12px 10px;margin:10px 0 14px}.fp-3 b{font-size:20px}.fp-3 div{padding:7px 10px}
+.fp-3{gap:8px;margin-bottom:8px}.fp-s{font-size:15px;line-height:1.45;margin-bottom:10px}
+.fp-r{font-size:14.5px;line-height:1.42;margin-bottom:8px}.fp-r li{margin:3px 0}}
 """
 # anchors under "Više" open it: a link from the first screen (or from another page) lands on a visible section
 JS = ("<script>(()=>{const d=document.getElementById('more');if(!d)return;const o=()=>{const h=decodeURIComponent("

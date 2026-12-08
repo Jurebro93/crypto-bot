@@ -210,11 +210,15 @@ class PublicTexts(unittest.TestCase):
         for lang, title in (("en", "How to read the table"), ("hr", "Kako čitati tablicu")):
             t = public.L[lang]
             self.assertEqual(t["how_h"], title)
-            verdict = t["how"][2]
-            self.assertNotRegex(verdict, r"\{h1\}|\{d24\}|\{n\}", lang)   # the cut-offs are no longer filled in
-            self.assertNotRegex(verdict, r"\d+\s?%", lang)
-        self.assertIn("still up a day later", public.L["en"]["how"][2])
-        self.assertIn("dan kasnije su još u plusu", public.L["hr"]["how"][2])
+            # 8.12. evening (revizija, prijedlog 9): the leaderboard's verdict is the measured result of following the
+            # calls (was the minute-based "holds up / quick exit only"), so the line that explains it changed; the
+            # rule stays: in words, with no cut-off, in any line of the explanation
+            verdict = t["how"][3]
+            for line in t["how"]:
+                self.assertNotRegex(line, r"\{h1\}|\{d24\}|\{n\}", lang)   # the cut-offs are no longer filled in
+                self.assertNotRegex(line, r"\d+\s?%", lang)
+        self.assertIn("the result is positive, also without the best token", public.L["en"]["how"][3])
+        self.assertIn("rezultat je pozitivan i bez najboljeg tokena", public.L["hr"]["how"][3])
 
     def test_profile_note_has_no_call_count_limit(self):
         for lang in ("en", "hr"):

@@ -227,25 +227,42 @@ class Routes(unittest.TestCase):
 
 class Public(Fixture):
     def test_leaderboard_verdict_columns(self):
-        from ui import public
-        # 8.12. (audit influenceri-2): only accounts with enough clean calls are ranked; here both are
-        board = {h: {"n": 12, "up1h": 0.5, "hit15": 0.4, "med24": -0.1, "rug": 0.1} for h in ("fast", "steady")}
-        with mock.patch.dict(os.environ, {"KOL_DB": self.kdb}), mock.patch.object(public, "clean_board", return_value=board):
+        """8.12. evening (revizija, prijedlog 9): the public leaderboard is ordered by the measured result of following
+        the account's calls and its verdict column is that result's word (ui/kolprati). It used to print the app's
+        minute-based verdict ("holds up", "quick exit only") with a 1 h and a 24 h share; two verdicts on one row is
+        what the proposal removes, so this test now pins the new column and that the old words are gone."""
+        import sqlite3
+        from ui import javniteret, public
+        con = sqlite3.connect(self.kdb)     # the public pages count a call only once its 24 h peak is measured
+        con.execute("UPDATE calls SET max24 = MAX(r24h, 0) + 0.1")
+        con.commit()
+        con.close()
+        with mock.patch.dict(os.environ, {"KOL_DB": self.kdb}):
             public._cache.clear()
             ks._VCACHE.clear()
+            javniteret.forget()
             en = public.leaderboard("en")
             hr = public.leaderboard("hr")
-        # 10.11. (pregled): no-break space and the nowrap class, so the columns hold on a phone
-        self.assertIn("<th class='vdc'>Verdict</th><th class='n vdc'>1\u00a0h</th><th class='n vdc'>24\u00a0h</th>", en)
-        self.assertIn("holds up", en)
-        self.assertIn("quick exit only", en)
-        self.assertIn("drži se", hr)
-        self.assertIn("<th class='vdc'>Presuda</th>", hr)
-        # 8.12. (audit, proposal 4; owner 27.11.: a result and 2-3 reasons, never thresholds): the explanation used
-        # to print the cut-offs from kolsummary ("1 h 50%"); now it says in words what each verdict means
+            javniteret.forget()
+            public._cache.clear()
+        # 10.11. (pregled): the nowrap class, so the column holds on a phone
+        self.assertIn("<th class='x vdc'>Verdict</th>", en)
+        self.assertIn("<th class='x vdc'>Presuda</th>", hr)
+        # @fast: 10 measured first calls, one of them up a day later: the result is negative
+        row = re.search(r'<tr><td class=mut>1</td><td class=lbr><a href="/influencer/fast">.*?</tr>', en).group(0)
+        self.assertIn("not worth following", row)
+        self.assertIn("ne isplati se pratiti", hr)
+        for old in ("holds up", "quick exit only", "1\u00a0h</th>"):
+            self.assertNotIn(old, en)
+        self.assertNotIn("drži se", hr)
+        # @steady has 6 measured calls: listed after the table, without a number
+        self.assertNotIn('<a href="/influencer/steady">@steady</a><small', en)
+        self.assertIn("Too few measured calls", en)
+        # 8.12. (audit, proposal 4; owner 27.11.: a result and 2-3 reasons, never thresholds): the explanation says
+        # in words what each verdict means
         self.assertNotIn("1 h 50%", hr)
-        self.assertIn("dan kasnije su još u plusu", hr)
-        self.assertIn("still up a day later", en)
+        self.assertIn("rezultat je pozitivan i bez najboljeg tokena", hr)
+        self.assertIn("the result is positive, also without the best token", en)
 
 
 if __name__ == "__main__":

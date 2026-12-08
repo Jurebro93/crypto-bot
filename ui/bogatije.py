@@ -190,7 +190,7 @@ document.querySelectorAll('.rq-sc').forEach(box=>{let D;try{D=JSON.parse(documen
  const show=ev=>{const rc=svg.getBoundingClientRect(),k=rc.width/640;let best=null,bd=1e9;cs.forEach(c=>{
   const dx=rc.left+c.cx.baseVal.value*k-ev.clientX,dy=rc.top+c.cy.baseVal.value*k-ev.clientY,dd=dx*dx+dy*dy;if(dd<bd){bd=dd;best=c}});
   if(on)on.setAttribute('r',on.dataset.r0);if(!best||bd>34*34){tip.hidden=true;on=null;return}on=best;best.setAttribute('r',+best.dataset.r0+3);
-  const p=D.p[+best.dataset.i];tip.innerHTML=e(day(p[0]))+' · <b>'+e(p[3])+'</b><br>'+e(D.l.r24)+': <b>'+pct(p[1])+'</b>'+(p[2]==null?'':' · '+e(D.l.r1)+': '+pct(p[2]));
+  const p=D.p[+best.dataset.i];tip.innerHTML=e(day(p[0]))+' · <b>'+e(p[3])+'</b><br>'+e(D.l.r24)+': <b>'+pct(p[1])+'</b>'+(p[2]==null?'':' · '+e(D.l.r1)+': '+pct(p[2]))+(p[4]&&D.l.del?'<br>'+e(D.l.del):'');
   place(plot,tip,best.cx.baseVal.value*k,best.cy.baseVal.value*k)};
  svg.addEventListener('pointerdown',show);svg.addEventListener('pointermove',ev=>{if(ev.pointerType==='mouse')show(ev)});
  const off=()=>{tip.hidden=true;if(on)on.setAttribute('r',on.dataset.r0);on=null};
@@ -353,11 +353,15 @@ def chart(cid, sym, series, lang):
 _YT = (-0.9, -0.5, 0.0, 1.0, 4.0, 9.0)
 
 
-def scatter(cid, points, lang, min_n=3):
+def scatter(cid, points, lang, min_n=3, title=None, note=None, gone=None):
     """points: [{ts, r24h, r1h, sym}] (any order). Date vs 24 h result on a log scale of (1 + result), -95 % .. +900 %
-    (a dot outside is drawn at the edge; the tooltip has the true number). "" with fewer than min_n points."""
+    (a dot outside is drawn at the edge; the tooltip has the true number). "" with fewer than min_n points.
+    8.12. (influencer profile, the chart of first calls): a point with "deleted" set is drawn hollow (its post later
+    disappeared from X); gone = (legend text with {n}, tooltip words) names them; title / note replace the default
+    heading and note. Without deleted points and these arguments the output is what it was."""
     t = T[lang]
-    pts = sorted(({"ts": int(p["ts"]), "r": float(p["r24h"]), "r1": p.get("r1h"), "s": str(p.get("sym") or "")}
+    pts = sorted(({"ts": int(p["ts"]), "r": float(p["r24h"]), "r1": p.get("r1h"), "s": str(p.get("sym") or ""),
+                   "d": bool(p.get("deleted"))}
                   for p in points if p.get("r24h") is not None and p.get("ts")), key=lambda p: p["ts"])
     if len(pts) < min_n:
         return ""
@@ -382,19 +386,33 @@ def scatter(cid, points, lang, min_n=3):
             grid.append(f"<line x1={X0} x2={W} y1={y:.1f} y2={y:.1f} stroke='var(--line)' "
                         f"{'stroke-width=1.6' if v == 0 else 'stroke-dasharray=3,4'} />")
             labels.append(f"<span class=rq-yl style='top:{y / H * 100:.2f}%'>{'0%' if v == 0 else _pct(v, True)}</span>")
-    dots = "".join(f"<circle data-i={i} data-r0=7 cx={X(p['ts']):.1f} cy={Y(p['r']):.1f} r=7 "
-                   f"fill='{'#16a34a' if p['r'] > 0 else '#dc2626'}' fill-opacity=.72 stroke='var(--card,#fff)' stroke-width=1.2>"
-                   f"<title>{_day(p['ts'])} {esc(p['s'])}: {_pct(p['r'], True)}</title></circle>" for i, p in enumerate(pts))
+    gone_w = f" · {esc(gone[1])}" if gone else ""
+
+    def dot(i, p):
+        col = "#16a34a" if p["r"] > 0 else "#dc2626"
+        look = (f"data-del=1 fill='none' stroke='{col}' stroke-width=2.4" if p["d"] else
+                f"fill='{col}' fill-opacity=.72 stroke='var(--card,#fff)' stroke-width=1.2")
+        return (f"<circle data-i={i} data-r0=7 cx={X(p['ts']):.1f} cy={Y(p['r']):.1f} r=7 {look}>"
+                f"<title>{_day(p['ts'])} {esc(p['s'])}: {_pct(p['r'], True)}{gone_w if p['d'] else ''}</title></circle>")
+    dots = "".join(dot(i, p) for i, p in enumerate(pts))
     did = f"rqs-{cid}"
     up = sum(1 for p in pts if p["r"] > 0)
-    data = {"p": [[p["ts"], round(p["r"], 4), None if p["r1"] is None else round(float(p["r1"]), 4), p["s"]] for p in pts],
+    n_gone = sum(1 for p in pts if p["d"])
+    data = {"p": [[p["ts"], round(p["r"], 4), None if p["r1"] is None else round(float(p["r1"]), 4), p["s"]]
+                  + ([1] if p["d"] else []) for p in pts],
             "l": {"r24": t["sc_24"], "r1": t["sc_1h"]}}
-    return (f"<div class='rq rq-sc' data-d={did}><h3>{t['sc_h']}</h3><p class=mut>{t['sc_note']}</p>"
-            f"<div class=rq-plot><svg viewBox='0 0 {W} {H}' role=img aria-label=\"{esc(t['sc_h'])}\">{''.join(grid)}{dots}</svg>"
+    legend = ""
+    if n_gone and gone:
+        data["l"]["del"] = gone[1]
+        legend = ("<span><i style='background:none;border:2px solid var(--mut);box-sizing:border-box'></i>"
+                  f"{esc(gone[0].format(n=n_gone))}</span>")
+    head = title or t["sc_h"]
+    return (f"<div class='rq rq-sc' data-d={did}><h3>{head}</h3><p class=mut>{note or t['sc_note']}</p>"
+            f"<div class=rq-plot><svg viewBox='0 0 {W} {H}' role=img aria-label=\"{esc(head)}\">{''.join(grid)}{dots}</svg>"
             f"{''.join(labels)}<div class=rq-tip hidden></div></div>"
             f"<div class=rq-lg><span>{_day(t0)} → {_day(t1)}</span><span><i style='background:#16a34a'></i>"
             f"{t['sc_up'].format(n=up)}</span><span><i style='background:#dc2626'></i>{t['sc_dn'].format(n=len(pts) - up)}"
-            f"</span></div>{_island(did, data)}</div>")
+            f"</span>{legend}</div>{_island(did, data)}</div>")
 
 
 # ---------- follow-every-call simulator -------------------------------------------------------------------------------

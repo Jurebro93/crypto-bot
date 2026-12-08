@@ -24,7 +24,9 @@ class Hardening(unittest.TestCase):
     def test_public_verdict_columns_do_not_wrap(self):
         src = open(public.__file__, encoding="utf-8").read()
         self.assertIn(".vdc{white-space:nowrap}", src)
-        self.assertIn('"1\u00a0h"', src)   # a no-break space between 1 and h
+        # 8.12. evening (revizija, prijedlog 9): the public leaderboard no longer has the "1 h" and "24 h" columns
+        # (it used to need a no-break space between 1 and h); its verdict column keeps the nowrap class
+        self.assertIn('cls = ("", "", "n", "n x", "n", "x vdc")', src)
 
     def test_moved_sections_are_linked_on_kol_analize(self):
         for path in ("ui/glossary.py", "ui/core.py", "ui/kol.py"):

@@ -60,16 +60,20 @@ def _bots(con):
 
 
 def clean_calls(con, handle, now=None):
-    """[dict(ts, token, symbol, url, mcap0, r1h, r24h, max24, r6h, vol_lift, views)] of the clean, measured calls of
-    one handle, newest first: one row per token (module doc). 3.12.: r6h too (the profile's follow-every-call
-    simulator); a kol.db without the column gives r6h None. 8.12.: vol_lift and views for the profile's "Does the
-    market listen?" block, so it reads the same calls as the rest of the page (audit influenceri-6)."""
+    """[dict(ts, token, symbol, url, mcap0, r1h, r24h, max24, r6h, vol_lift, views, deleted_ts)] of the clean,
+    measured calls of one handle, newest first: one row per token (module doc). 3.12.: r6h too (the profile's
+    follow-every-call simulator); a kol.db without the column gives r6h None. 8.12.: vol_lift and views for the
+    profile's "Does the market listen?" block, so it reads the same calls as the rest of the page (audit
+    influenceri-6); deleted_ts (kol/deleted.py: the post later disappeared from X; the call keeps counting) for the
+    hollow dots of the profile's chart, None in a kol.db without the column."""
     now = now or time.time()
-    keys = ("ts", "token", "symbol", "url", "mcap0", "r1h", "r24h", "max24", "r6h", "vol_lift", "views")
-    for r6 in (("c.r6h", "c.vol_lift", "c.views"), ("c.r6h", "NULL AS vol_lift", "NULL AS views"),
-               ("NULL AS r6h", "NULL AS vol_lift", "NULL AS views")):
+    keys = ("ts", "token", "symbol", "url", "mcap0", "r1h", "r24h", "max24", "r6h", "vol_lift", "views", "deleted_ts")
+    for r6 in (("c.r6h", "c.vol_lift", "c.views", "c.deleted_ts"),
+               ("c.r6h", "c.vol_lift", "c.views", "NULL AS deleted_ts"),
+               ("c.r6h", "NULL AS vol_lift", "NULL AS views", "NULL AS deleted_ts"),
+               ("NULL AS r6h", "NULL AS vol_lift", "NULL AS views", "NULL AS deleted_ts")):
         try:
-            rows = con.execute(f"""SELECT ts, token, symbol, url, mcap0, r1h, r24h, max24, r6h, vol_lift, views
+            rows = con.execute(f"""SELECT ts, token, symbol, url, mcap0, r1h, r24h, max24, r6h, vol_lift, views, deleted_ts
                 FROM {source(("c.symbol", "c.url", "c.r1h", "c.r24h") + r6, handle=True)} WHERE {CLEAN}
                 ORDER BY ts DESC""", (int(now - PUBLIC_DELAY_S), handle)).fetchall()
         except sqlite3.OperationalError:

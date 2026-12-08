@@ -154,30 +154,43 @@ class Leaderboard(Base):
         self.assertIn("/influencer/steady", table)
         self.assertNotIn("/influencer/bigname", table)                    # one measured call: no rank, no score
         self.assertNotIn("/influencer/mid", table)
-        self.assertIn("Still collecting calls", html)
+        # 8.12. (revizija, prijedlog 9): the unranked group is named "too few measured calls" (was "Still collecting
+        # calls"), and the description names the order by the measured result (was "Scores for N")
+        self.assertIn("Too few measured calls", html)
+        self.assertNotIn("Still collecting calls", html)
         self.assertIn('href="/influencer/bigname">@bigname</a>', html)   # still linked, unranked
         hr = self.page("/hr/influenceri")[1]
-        self.assertIn("Još skupljamo pozive", hr)
-        # review 8.12.: the meta description counts the accounts that have a score (shiller, steady), not all four
-        self.assertIn('content="Scores for 2 crypto influencers', html)
-        self.assertIn('content="Ocjene 2 crypto influencera', hr)
+        self.assertIn("Premalo izmjerenih poziva", hr)
+        # review 8.12.: the meta description counts the accounts that have a result (shiller, steady), not all four
+        self.assertIn('content="2 crypto influencers on X, ordered by the measured result', html)
+        self.assertIn('content="2 crypto influencera na X-u, poredano po izmjerenom rezultatu', hr)
 
     def test_the_rates_are_the_profiles_numbers(self):
+        """8.12. (revizija, prijedlog 9): the columns changed (result, measured calls, share in plus with its range,
+        verdict word; the +15 %, median, rug and clean-call columns moved to the profile), the rule this test keeps did
+        not: the leaderboard row and the profile show the same numbers of the same calls."""
+        from ui import kolprati as KP
         html = self.page("/influencers")[1]
         main = html.split("<main")[1]                                    # the shared menu is another package's text
         self.assertNotIn("Hit rate", main)
         self.assertNotIn("at least 50%", main)
         self.assertNotIn("Median 24h peak", main)
-        row = re.search(r'<tr><td class=mut>\d+</td><td><a href="/influencer/steady">.*?</tr>', html).group(0)
+        self.assertNotIn("+15", main)                                    # no threshold left on the leaderboard
+        row = re.search(r'<tr><td class=mut>\d+</td><td class=lbr><a href="/influencer/steady">.*?</tr>', html).group(0)
         cells = re.findall(r"<td[^>]*>(.*?)</td>", row)
-        s = KS.stats(KS.clean_calls(self.con(), "steady"))
-        # Score, Reached +15 %, Median 24 h result, Rugs, Clean calls
-        self.assertEqual(cells[6], KS.pct(s["hit15"]))
-        self.assertEqual(cells[7], KS.pct(s["med24"], True))
-        self.assertEqual(cells[8], KS.pct(s["rug"]))                      # presjek-3: the profile's rug definition
-        self.assertEqual(cells[9], str(s["n"]))
+        f = KP.board(self.con())["steady"]
+        self.assertEqual((f["n"], f["plus"], f["enough"]), (11, 5, True))
+        # Result, Measured calls, Up a day later (with its range), Verdict
+        self.assertEqual(cells[2], f"<b>{KP.fmt_pct(f['result'], 'en', True)}</b>")
+        self.assertEqual(cells[3], "11")
+        self.assertTrue(cells[4].startswith("<span>" + KP.fmt_pct(f["share"], "en") + "<small>"), cells[4])
+        self.assertIn(f"roughly {KP.fmt_range(f['lo'], f['hi'], 'en')}", cells[4])
+        self.assertIn("not worth following", cells[5])
         prof = self.page("/influencer/steady")[1]
-        self.assertIn(f"<b>{KS.pct(s['rug'])}</b><span>Rugged", prof)
+        tiles = re.findall(r"<div><b>([^<]+)</b><span>([^<]+)</span></div>", prof.split("<div class=fp-3>")[1].split("<p class=fp-")[0])
+        self.assertEqual(tiles, [("11", "Called"), ("11", "Measured"), ("5", "Up")])
+        s = KS.stats(KS.clean_calls(self.con(), "steady"))
+        self.assertIn(f"<b>{KS.pct(s['rug'])}</b><span>Rugged", prof)    # presjek-3: still on the profile, under "More"
         self.assertIn(f"<b>{s['n']}</b><span>Clean calls", prof)
 
     def test_without_kol_db_the_board_ranks_nobody(self):
@@ -191,13 +204,16 @@ class Leaderboard(Base):
 class MenuText(unittest.TestCase):
     def test_menu_names_the_columns_the_leaderboard_shows(self):
         """8.12. (integration, influenceri handover): the menu line under "Influencer ranking" named hit rate and late
-        calls, two columns the leaderboard no longer has."""
+        calls, two columns the leaderboard no longer has. 8.12. evening (revizija, prijedlog 9): the leaderboard's
+        columns are now result, measured calls, share in plus and verdict, so the line names those (it named
+        "Reached +15 %, rugs and clean calls", columns that moved to the profile)."""
         from ui import sitenav
-        for lang, line, gone in (("en", "Reached +15 %, rugs and clean calls", "late calls"),
-                                 ("hr", "Doseglo +15 %, rugovi i čisti pozivi", "kasni pozivi")):
+        for lang, line, gone in (("en", "Result, measured calls and verdict", ("late calls", "+15", "rugs")),
+                                 ("hr", "Rezultat, izmjereni pozivi i presuda", ("kasni pozivi", "+15", "rugovi"))):
             item = next(i for i in sitenav.ITEMS[lang] if i[1] in ("/influencers", "/hr/influenceri"))
             self.assertEqual(item[3], line)
-            self.assertNotIn(gone, item[3].lower())
+            for g in gone:
+                self.assertNotIn(g, item[3].lower())
             for col in line.replace(" i ", ", ").replace(" and ", ", ").split(", ")[::2]:
                 self.assertIn(col.capitalize(), public.L[lang]["cols"])   # first and last name a real column
 
