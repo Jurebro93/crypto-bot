@@ -41,15 +41,28 @@ def _svg(groups, names, w=640, h=300):
     return "".join(parts) + f'<div class="legend">{legend}</div>'
 
 
+NA = "\u2013"   # an empty cell: nothing observed at that age yet (never "100%" of nobody, never "Nonex")
+LAUNCHPADS = "pump.fun, letsbonk and bags"
+CREDIT = '<a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a>'
+
+
+def _cell(c):
+    if not c["at_risk"]:
+        return f"<td>{NA}</td>"
+    return f'<td>{c["survival"]*100:.0f}%<small> /{c["at_risk"]}</small></td>'
+
+
 def render(summary):
     g = summary["groups"]
     main = ["all"] + sorted(k for k in g if k.startswith("top10 ") and k != "top10 unknown")
     rows = []
     for name, v in sorted(g.items(), key=lambda kv: (kv[0] != "all", kv[0])):
-        cells = "".join(f'<td>{v["checkpoints"][cp]["survival"]*100:.0f}%<small> /{v["checkpoints"][cp]["at_risk"]}'
-                        f'</small></td>' for cp in CHECKPOINTS)
-        rows.append(f'<tr><th>{html.escape(name)}</th><td>{v["n"]}</td>{cells}<td>{v["median_peak_x"]}x</td>'
-                    f'<td>{(v["share_2x"] or 0)*100:.0f}%</td><td>{v["median_death_h"] or "-"}</td></tr>')
+        cells = "".join(_cell(v["checkpoints"][cp]) for cp in CHECKPOINTS)
+        peak = NA if v["median_peak_x"] is None else f'{v["median_peak_x"]}x'
+        share = NA if v["share_2x"] is None else f'{v["share_2x"]*100:.0f}%'
+        death = NA if v["median_death_h"] is None else v["median_death_h"]
+        rows.append(f'<tr><th>{html.escape(name)}</th><td>{v["n"]}</td>{cells}<td>{peak}</td>'
+                    f'<td>{share}</td><td>{death}</td></tr>')
     recent = []
     for p in summary["pools"][:40]:
         status = "alive" if p["event"] is None else f'dead at {p["event"]:.0f}h'
@@ -72,19 +85,20 @@ th:first-child,td:first-child{{text-align:left}} small{{color:var(--mut)}} a{{co
 .legend span{{margin-right:14px;font-size:12px}} .legend i{{display:inline-block;width:10px;height:10px;margin-right:4px}}
 .wrap{{overflow-x:auto}}
 </style></head><body>
-<h1>What happens to pump.fun tokens after they graduate?</h1>
-<p>{summary["n"]} PumpSwap graduation pools followed from their first CoinGecko listing. Dead = price at or below
+<h1>What happens to {LAUNCHPADS} tokens after they graduate?</h1>
+<p>{summary["n"]} graduations from {LAUNCHPADS} followed from their first CoinGecko listing. Dead = price at or below
 {rule["dead_price"]*100:.0f}% of the graduation price, or under ${rule["dead_vol_usd"]:.0f} traded in 24 h after day one,
 or pool gone. Kaplan-Meier survival; small number = pools still observed at that age. Updated
 {time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}.</p>
-{_svg(g, main)}
+{_svg(g, main) if summary["n"] else "<p>No graduation has a measured path yet.</p>"}
 <div class="wrap"><table><tr><th>group</th><th>n</th>{cps}<th>median peak</th><th>reached 2x</th><th>median death (h)</th></tr>
 {"".join(rows)}</table></div>
 <h2>Newest graduations</h2>
 <div class="wrap"><table><tr><th>pool</th><th>graduated (UTC)</th><th>status</th><th>peak</th><th>top10 %</th></tr>
 {"".join(recent)}</table></div>
-<p>Data: CoinGecko onchain API (pools, OHLCV, top holders). Onchain: Solana RPC (mint/freeze authority, largest
-accounts). Measurement only, not financial advice.</p>
+<p>Data: CoinGecko onchain API (pools, OHLCV, top holders). Onchain: Solana RPC (mint/freeze authority). Holder
+shares from Solana RPC, or CoinGecko top holders when the RPC refuses. Measurement only, not financial advice.</p>
+<p>{CREDIT}</p>
 </body></html>"""
 
 

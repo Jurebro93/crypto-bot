@@ -1,0 +1,196 @@
+"""A small real sample of the tracker without any API key (the judge path).
+
+  python3 run_longtail.py sample [--list longtail/sample_pools.tsv]      # load the list keyless, write the report
+  python3 longtail/sample.py --export 2026-11-20 [--cap 200] [--db PATH] [--out PATH]   # where the tracker runs
+
+The list is a tab-separated text file, one graduation per line: pool, token (mint), launchpad, created_ts. `#` lines
+are comments. It holds only public on-chain identifiers of pools and mints: no wallet, no holder share, no name.
+
+`load` re-reads every listed pool from the public GeckoTerminal API (CoinGecko's keyless on-chain API): one
+pools/multi pass (30 pools per call) for the name and one live reading, then one hourly OHLCV call per pool, the
+same path `collect.finalize` stores in production. Pools the public API returns nothing for drop out of the numbers
+exactly as they do in production.
+
+Module-level imports are only the standard library, longtail.collect and ui.longtailpub, so this file also runs as a
+single pasted copy (`python3 /tmp/sample.py --export ...` from the app directory) on a checkout without it.
+"""
+import argparse
+import math
+import os
+import sqlite3
+import sys
+import time
+import urllib.parse
+from datetime import datetime, timezone
+
+if __name__ == "__main__":   # a pasted copy in /tmp: the app directory (cwd) holds the longtail and ui packages
+    sys.path.insert(0, os.getcwd())
+
+from longtail import collect  # noqa: E402
+from ui.longtailpub import db_path  # noqa: E402
+
+COLUMNS = ("pool", "token", "launchpad", "created_ts")
+PUBLIC_GAP_S = 2.2   # the public host's pace in longtail.gecko (about 30 calls a minute)
+
+
+def read_list(path):
+    """[{pool, token, launchpad, created_ts}] from the list file; ValueError on any malformed line."""
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        for i, line in enumerate(f, 1):
+            line = line.rstrip("\r\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) != len(COLUMNS):
+                raise ValueError(f"{path}:{i}: expected {len(COLUMNS)} tab-separated columns "
+                                 f"({', '.join(COLUMNS)}), got {len(parts)}")
+            pool, token, lp, ts = (p.strip() for p in parts)
+            if lp not in collect.LAUNCHPADS:
+                raise ValueError(f"{path}:{i}: unknown launchpad {lp!r} (known: {', '.join(collect.LAUNCHPADS)})")
+            if not pool or not token:
+                raise ValueError(f"{path}:{i}: empty pool or token")
+            try:
+                created = int(ts)
+            except ValueError:
+                raise ValueError(f"{path}:{i}: created_ts is not a unix time: {ts!r}") from None
+            rows.append({"pool": pool, "token": token, "launchpad": lp, "created_ts": created})
+    return rows
+
+
+def open_ro(path):
+    """A read-only connection (sqlite URI mode=ro): the export never writes to the tracker's database."""
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"no tracker database at {path}")
+    uri = "file:" + urllib.parse.quote(os.path.abspath(path)) + "?mode=ro"
+    con = sqlite3.connect(uri, uri=True, timeout=30)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def _day_bounds(day):
+    d = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    start = int(d.timestamp())
+    return start, start + 86400
+
+
+def export_list(con, day, cap=200, now=None):
+    """The list text for one UTC day: every graduation pool the tracker recorded with created_ts on that day, all three
+    launchpads, oldest first, cut at `cap`. Reads only table `pools` (four columns); never a wallet or holder table."""
+    start, end = _day_bounds(day)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(pools)")}
+    lp_col = "launchpad" if "launchpad" in cols else "NULL"
+    out = []
+    for r in con.execute(f"SELECT pool, token, dex, {lp_col} AS launchpad, created_ts FROM pools "
+                         "WHERE created_ts >= ? AND created_ts < ? ORDER BY created_ts, pool", (start, end)):
+        if len(out) >= cap:
+            break
+        lp = r["launchpad"] or collect.launchpad_of({"dex": r["dex"], "token": r["token"]})
+        if lp not in collect.LAUNCHPADS or not r["pool"] or not r["token"]:
+            continue
+        out.append(f'{r["pool"]}\t{r["token"]}\t{lp}\t{int(r["created_ts"])}')
+    exported = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(now or time.time()))
+    head = [f"# rule: every graduation the tracker recorded with created_ts on {day} (UTC), all three launchpads "
+            f"({', '.join(collect.LAUNCHPADS)}), oldest first, cut at {cap}; day {day}; rows {len(out)}; "
+            f"exported {exported}",
+            "# columns: " + "\t".join(COLUMNS)]
+    return "\n".join(head + out) + "\n"
+
+
+def calls_needed(n_pools, n_paths):
+    return math.ceil(n_pools / 30) + n_paths
+
+
+def load(con, rows, gk, now=None, log=print, rpc=None):
+    """Load the listed graduations into `con` from the keyless public API. Refuses a client with a key.
+    Returns {"pools", "paths", "empty", "calls"}."""
+    if getattr(gk, "key", None) != "":
+        raise ValueError("the sample runs only without an API key (Gecko(key=''))")
+    from longtail import gecko as G
+    now = int(now or time.time())
+    for r in rows:
+        con.execute("INSERT OR IGNORE INTO pools (pool, token, dex, created_ts, first_seen_ts, launchpad) "
+                    "VALUES (?,?,?,?,?,?)", (r["pool"], r["token"], collect.LAUNCHPADS[r["launchpad"]][0],
+                                             r["created_ts"], now, r["launchpad"]))
+    con.commit()
+    pools = list(dict.fromkeys(r["pool"] for r in rows))
+    created = {r["pool"]: r["created_ts"] for r in rows}
+    todo = [p for p in pools if not con.execute("SELECT 1 FROM candles WHERE pool=? LIMIT 1", (p,)).fetchone()]
+    n_calls = calls_needed(len(pools), len(todo))
+    log(f"sample: {len(pools)} graduations, {n_calls} keyless calls to the public GeckoTerminal API, "
+        f"about {max(1, round(n_calls * PUBLIC_GAP_S / 60))} min")
+    start = gk.calls
+    for p in gk.pools(pools):
+        s = G.snapshot(p)
+        if s["pool"] in created:
+            if s["name"]:
+                con.execute("UPDATE pools SET name=? WHERE pool=? AND name IS NULL", (s["name"], s["pool"]))
+            collect._obs(con, s, now, created[s["pool"]])
+    con.commit()
+    for pool in todo:
+        before = min(created[pool] + (collect.HORIZON_H + 2) * 3600, now)
+        for c in G.ohlcv_hour(gk, pool, limit=collect.HORIZON_H + 2, before=before):
+            con.execute("INSERT OR IGNORE INTO candles VALUES (?,?,?,?,?,?,?)", (pool, *c[:6]))
+        con.execute("INSERT OR IGNORE INTO candles VALUES (?,?,0,0,0,0,0)", (pool, -1))   # marker, as in finalize
+        con.commit()
+    collect.set_grad_price(con)
+    paths = sum(1 for p in pools if con.execute("SELECT 1 FROM candles WHERE pool=? AND ts>0 LIMIT 1",
+                                                (p,)).fetchone())
+    empty = len(pools) - paths
+    log(f"sample: {paths} of {len(pools)} pools got an hourly path; the public API returned nothing for {empty} "
+        "(they drop out of the numbers, exactly as in production)")
+    if rpc is not None:
+        authority_now(con, rpc, [r["token"] for r in rows], now, log)
+    return {"pools": len(pools), "paths": paths, "empty": empty, "calls": gk.calls - start}
+
+
+def authority_now(con, rpc, tokens, now, log=print):
+    """Mint and freeze authority read NOW from Solana RPC (getAccountInfo, one call per mint), stored only in the
+    sample's own table `sample_onchain`: never in pools.mint_auth / freeze_auth / holders_src, which mean
+    "read at graduation" and feed the page."""
+    con.execute("CREATE TABLE IF NOT EXISTS sample_onchain (token TEXT PRIMARY KEY, mint_auth INTEGER, "
+                "freeze_auth INTEGER, read_ts INTEGER)")
+    tokens = list(dict.fromkeys(tokens))
+    read = held = 0
+    for t in tokens:
+        info = rpc.mint_info(t)
+        if not info:
+            continue
+        read += 1
+        held += bool(info["mint_auth"] or info["freeze_auth"])
+        con.execute("INSERT OR REPLACE INTO sample_onchain VALUES (?,?,?,?)",
+                    (t, int(info["mint_auth"]), int(info["freeze_auth"]), int(now)))
+    con.commit()
+    log(f"read now, not at graduation: {held} of {read} mints still have a mint or freeze authority"
+        + (f" ({len(tokens) - read} could not be read)" if read < len(tokens) else ""))
+    return held, read
+
+
+def export_main(argv=None):
+    ap = argparse.ArgumentParser(description="Export one day of graduations as a sample list (read-only).")
+    ap.add_argument("--export", dest="day", required=True, help="UTC day, YYYY-MM-DD")
+    ap.add_argument("--cap", type=int, default=200)
+    ap.add_argument("--db", default=None, help="tracker database (default: the tracker's own path)")
+    ap.add_argument("--out", default=None, help="output file (default: print)")
+    a = ap.parse_args(argv)
+    return export_to(a.db or db_path(), a.day, a.cap, a.out)
+
+
+def export_to(db, day, cap=200, out=None):
+    _day_bounds(day)   # a bad day fails before the database is opened
+    con = open_ro(db)
+    try:
+        text = export_list(con, day, cap)
+    finally:
+        con.close()
+    if out:
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"wrote {text.count(chr(10)) - 2} graduations of {day} to {out}")
+    else:
+        sys.stdout.write(text)
+    return text
+
+
+if __name__ == "__main__":
+    export_main()
