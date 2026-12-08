@@ -681,7 +681,7 @@ class Rug(Db):
                              "rugs": 3, "rugs_known": 4, "alive_7d": 0, "old_7d": 4, "first_ts": NOW - 30 * 86400,
                              "last_ts": NOW - 9 * 86400, "items": []}
         en, hr = self.pages(r0)
-        self.assertEqual(self.line(en), ("rug", "Rug at minute 14: in its first 6 hours it fell 80 % or more within 5 "
+        self.assertEqual(self.line(en), ("rug", "Rug at minute 14: in its first 6 hours it fell 80% or more within 5 "
                                                 "minutes and never came back to half."))
         self.assertEqual(self.line(hr), ("rug", "Rug u 14. minuti: u prvih 6 sati pao je 80 % ili više unutar 5 "
                                                 "minuta i nije se vratio na polovicu."))
@@ -696,7 +696,7 @@ class Rug(Db):
     def test_rug_without_a_minute_no_rug_and_not_measured(self):
         r0 = self.old_alive()
         for extra, want_en, want_hr, state in (
-                ({"rug": True, "crash_min": None}, "Rug: in its first 6 hours it fell 80 % or more within 5 minutes "
+                ({"rug": True, "crash_min": None}, "Rug: in its first 6 hours it fell 80% or more within 5 minutes "
                  "and never came back to half.", "Rug: u prvih 6 sati pao je 80 % ili više unutar 5 minuta i nije se "
                  "vratio na polovicu.", "rug"),
                 ({"rug": False}, "No rug in its first 6 hours.", "Bez ruga u prvih 6 sati.", "none"),

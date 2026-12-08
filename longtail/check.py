@@ -1167,9 +1167,9 @@ T = {
         "cr_method": "How we count",
         "r_creator": "Earlier graduations we tracked from the same wallet: {n}. Died within a day: {x} of {m}{base}.",
         # LT2: the rug rule in plain words (the same words as the tracker's method)
-        "rug_at": "Rug at minute {m}: in its first 6 hours it fell 80 % or more within 5 minutes and never came "
+        "rug_at": "Rug at minute {m}: in its first 6 hours it fell 80% or more within 5 minutes and never came "
                   "back to half.",
-        "rug_yes": "Rug: in its first 6 hours it fell 80 % or more within 5 minutes and never came back to half.",
+        "rug_yes": "Rug: in its first 6 hours it fell 80% or more within 5 minutes and never came back to half.",
         "rug_no": "No rug in its first 6 hours.",
         "rug_young": "Too early: younger than 6 hours.",
         "rug_later": "About {n} of 100 rugs we measured came later than this token's age.",
