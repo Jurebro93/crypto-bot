@@ -180,6 +180,12 @@ def main(argv):
         except Exception as e:  # noqa: BLE001 - the upkeep goes on
             print(f"logovi: rotacija nije uspjela: {type(e).__name__}: {e}", flush=True)
         line(tables=True)
+        try:   # 8.12. (revizija, prijedlog 13): a cost meter that stopped counting, one line each (usage/troskovi)
+            from usage import troskovi
+            for msg in troskovi.health_lines():
+                print(msg, flush=True)
+        except Exception:  # noqa: BLE001 - the upkeep goes on
+            pass
     else:
         watchdog()
         try:   # 12.11.: warning at 75 % / under 3 days, cache + logs cleaned by itself above 85 % (ops/diskguard)

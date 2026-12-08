@@ -284,6 +284,12 @@ def collect(now=None, state=None):
         except Exception as ex:  # noqa: BLE001 - one part costs only itself
             out[key] = None
             print(f"report dnevni {key}: {type(ex).__name__}: {ex}", flush=True)
+    # 8.12. (revizija, prijedlog 13): cost warnings, one line each (usage/troskovi: usage.db and longtail only, no call)
+    try:
+        from usage import troskovi
+        out["trosak_upozorenja"] = troskovi.upozorenja(now)
+    except Exception:  # noqa: BLE001
+        out["trosak_upozorenja"] = []
     return out
 
 
@@ -516,6 +522,9 @@ def render(data, interp=None, source="pravila", state=None):
             out.append(section("Tjedni trošak po izvoru", tjedni.html(data["tjedni_trosak"], R), ("/usage", "Potrošnja")))
         except Exception as ex:  # noqa: BLE001
             out.append(section("Tjedni trošak po izvoru", para(f"nije izmjereno ({type(ex).__name__})")))
+    tw = d.get("trosak_upozorenja") or []   # 8.12. (prijedlog 13); on Mondays the weekly section carries them
+    if tw and not (data.get("tjedni_trosak") or {}).get("pregled"):
+        out.append(section("Trošak: upozorenja", bullets(tw), ("/usage", "Potrošnja")))
     if interp.get("upozorenja"):
         out.append(section("Upozorenja", bullets(interp["upozorenja"])))
     out.append(section("Server", server_html(d.get("server"))))

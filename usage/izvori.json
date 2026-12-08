@@ -1,0 +1,28 @@
+{
+ "_comment": "8.12.2026. (revizija, prijedlog 13; usage/troskovi.py): jedini popis cijena fiksnih planova za tjedni pregled troška. Sve cijene ovdje su CIJENA PLANA (s popisa pružatelja ili iz ranijih izvještaja), NIJE izmjereno i NIJE potvrđeno računom. Mijenja se ovdje kad vlasnik promijeni plan. stanje: što bot zna o stanju računa kod pružatelja (samo čitanja koja već postoje; nijedan novi plaćeni poziv). do_stropa: izvor se namjerno troši do svog stropa (bez upozorenja da ga dosegne).",
+ "planovi": {
+  "render": {"usd_mjesec": 27.5, "opis": "server 1 CPU / 2 GB + disk 10 GB",
+             "osnova": "cijena s popisa (25 $ + 10 GB po 0,25 $), nije potvrđeno računom"},
+  "helius": {"usd_mjesec": 49.0, "opis": "Developer, 10M kredita mjesečno",
+             "osnova": "cijena s popisa (izvještaj 19.11.), nije potvrđeno računom"},
+  "coingecko": {"usd_mjesec": 35.0, "opis": "Basic, 100.000 poziva mjesečno", "poziva_mjesec": 100000,
+                "osnova": "cijena s popisa (izvještaj 11.11.), nije potvrđeno računom"},
+  "coingecko_hackathon": {"usd_mjesec": 0.0, "opis": "Analyst, besplatno do 31.12.2026.", "do": "2026-12-31",
+                          "osnova": "e-mail pružatelja 1.12.2026."},
+  "birdeye": {"usd_mjesec": 0.0, "opis": "besplatni plan", "osnova": "besplatni plan"}
+ },
+ "do_stropa": ["coingecko_hackathon"],
+ "stanje": {
+  "helius": "račun se čita (Helius Admin API, ne troši kredite)",
+  "apify": "račun se čita (Apify limits, besplatno)",
+  "coingecko": "račun se čita (CoinGecko /key, najviše jednom u 6 h, 1 poziv)",
+  "coingecko_hackathon": "račun se čita (CoinGecko /key, posao longtail)",
+  "twitterapi": "stanje predujma nije vidljivo nama (bot ga ne čita)",
+  "openai": "stanje računa nije vidljivo nama (nema besplatnog upita za ključ)",
+  "anthropic": "stanje računa nije vidljivo nama (nema besplatnog upita za ključ)",
+  "pumpportal": "stanje novčanika za podatke bot ne čita",
+  "render": "plan se vidi samo na nadzornoj ploči pružatelja",
+  "xai": "bot nema ključ (Grok je vanjski klijent)",
+  "birdeye": "brojač bota (svi pozivatelji), račun se ne čita"
+ }
+}
