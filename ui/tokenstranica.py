@@ -75,8 +75,9 @@ L = {
                                      "Higher 72 h after a Bitcoin +3 % day", "Visits to the 30-day bottom (back-to-back days count once)",
                                      "Bounces that reached +15 % in 7 days", "Median best / worst 7 days after",
                                      "Age", "Category"),
-        days="{n} days", of="{k} of {n}", cat={"A": "A: old, steady volume, follows Bitcoin",
-                                               "B": "B: steady volume", "C": "C: young or sporadic volume"},
+        days="{n} days", days_min="more than {n} days", of="{k} of {n}",
+        cat={"A": "A: old, steady volume, follows Bitcoin",
+             "B": "B: steady volume", "C": "C: young or sporadic volume"},
         b_h="Last bounces from the bottom of the 30-day range", bcols=("Day", "Best in 7 days", "Worst in 7 days"),
         int_h="What the numbers say", int_note="Plain-language reading of the numbers above, by fixed rules. Not "
                                                "advice.", risks_h="Risks",
@@ -169,8 +170,9 @@ L = {
                                      "Viši 72 h nakon dana Bitcoina +3 %", "Dolasci na dno 30 dana (uzastopni dani broje se jednom)",
                                      "Odbijanja koja su dosegla +15 % u 7 dana", "Medijan najboljeg / najgoreg u 7 dana",
                                      "Dob", "Kategorija"),
-        days="{n} dana", of="{k} od {n}", cat={"A": "A: star, stalan volumen, prati Bitcoin", "B": "B: stalan volumen",
-                                               "C": "C: mlad ili nestalan volumen"},
+        days="{n} dana", days_min="više od {n} dana", of="{k} od {n}",
+        cat={"A": "A: star, stalan volumen, prati Bitcoin", "B": "B: stalan volumen",
+             "C": "C: mlad ili nestalan volumen"},
         b_h="Zadnja odbijanja s dna 30-dnevnog raspona", bcols=("Dan", "Najbolje u 7 dana", "Najgore u 7 dana"),
         int_h="Što kažu brojke", int_note="Čitanje brojki iznad jednostavnim riječima, po stalnim pravilima. Nije "
                                           "savjet.", risks_h="Rizici",
@@ -407,8 +409,8 @@ def stats_html(d, lang, frozen_ts=None):
         add(11, str(m["bounce_n"]))
         add(12, _sh(m.get("hit15"), lang))
         add(13, f"{_pc(m.get('med_up7'), lang, 0, True)} / {_pc(m.get('med_dn7'), lang, 0, True)}")
-    if m.get("age_d") is not None:
-        add(14, t["days"].format(n=int(m["age_d"])))
+    if m.get("age_d") is not None:   # 8.12. (coin-8): a floored creation date is only a lower bound
+        add(14, t["days_min" if m.get("age_min") else "days"].format(n=int(m["age_d"])))
     if m.get("cat") in t["cat"]:
         add(15, t["cat"][m["cat"]])
     if not rows:
@@ -910,12 +912,15 @@ def coin_extra(r, lang, p=None):
     except Exception:  # noqa: BLE001
         age = None
     if age is not None and (d.get("m") or {}).get("age_d") is not None:
+        at_least = False
         if r.get("created_floor"):   # 8.12. (coin-8): a floored source date is only "at least": an older own date wins
             try:
-                age = max(age, float(d["m"]["age_d"]))
+                own = float(d["m"]["age_d"])
+                at_least = age >= own   # the floor decides: the row says "more than", like the rug check's age
+                age = max(age, own)
             except (TypeError, ValueError):
                 pass
-        d = dict(d, m=dict(d["m"], age_d=round(age, 1)))
+        d = dict(d, m=dict(d["m"], age_d=round(age, 1), age_min=at_least))
     try:
         a = json.loads(r.get("audit") or "{}")
     except (TypeError, ValueError):
