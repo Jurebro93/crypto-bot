@@ -110,6 +110,11 @@ T = {
         sol_note="The survival numbers come from CoinGecko's on-chain API, not from direct Solana reads. The tracker "
                  "reads chain data only: no wallet connection, no transaction.",
         sol_code="The tracker's code on GitHub",
+        # 8.12. (HK-PLUS-ULAZI): the token check, one line in "How Solana is used" and one in "For the judges"
+        sol_check="The token check reads Solana live for the token you check: one read-only call for the mint, the "
+                  "graduation pool and, for pump.fun tokens, the bonding-curve account, with the slot it was read at.",
+        run_check="Check one token yourself on the page {page}: paste the address of a token that just graduated. "
+                  "From a clean copy, without a key:",
         run_h="For the judges",
         run_p="Run the tracker's offline tests from a clean copy (Python 3.10 or newer, standard library only, no key):",
         run_more="Every other step (local pages, sample data, your own key) is in the README on GitHub.",
@@ -172,6 +177,10 @@ T = {
         sol_note="Brojke preživljavanja dolaze iz CoinGeckova on-chain API-ja, ne iz izravnog čitanja Solane. Tracker "
                  "samo čita podatke s lanca: bez spajanja novčanika, bez transakcija.",
         sol_code="Kod trackera na GitHubu",
+        sol_check="Provjera tokena čita Solanu uživo za token koji provjeravaš: jedan poziv samo za čitanje, za mint, "
+                  "pool bondanja i, kod pump.fun tokena, račun bonding krivulje, uz slot u kojem je pročitano.",
+        run_check="Provjeri jedan token sam na stranici {page}: zalijepi adresu tokena koji je upravo bondao. Iz "
+                  "čiste kopije, bez ključa:",
         run_h="Za suce",
         run_p="Pokreni offline testove trackera iz čiste kopije (Python 3.10 ili noviji, samo standardna biblioteka, "
               "bez ključa):",
@@ -204,6 +213,9 @@ JOB_ROWS = {
          "Past graduations with their 7-day path: survival by month, no survivorship bias (graduation survival page)"),
         ("deep_hist", "/pools/{pool}/ohlcv/minute · /pools/{pool}/trades (first 30 min)",
          "Minute candles of the first 6 hours and “First 30 minutes” for past graduations (graduation survival page)"),
+        ("check", "/networks/solana/tokens/{token}/pools · /pools/{pool}/ohlcv/hour",
+         "Token check (on request): the graduation pool of a token that is not in the sample yet and its path since "
+         "graduation, at most two calls per check, none for a token already in the sample (token check page)"),
         ("meta", "/key", "Pacing of the collection and the judges' card"),
     ],
     "hr": [
@@ -216,6 +228,9 @@ JOB_ROWS = {
          "preživljavanja)"),
         ("deep_hist", "/pools/{pool}/ohlcv/minute · /pools/{pool}/trades (prvih 30 min)",
          "Minutne svijeće prvih 6 sati i „Prvih 30 minuta” za prošla bondanja (stranica preživljavanja)"),
+        ("check", "/networks/solana/tokens/{token}/pools · /pools/{pool}/ohlcv/hour",
+         "Provjera tokena (na zahtjev): pool bondanja tokena koji još nije u uzorku i njegov put od bondanja, najviše "
+         "dva poziva po provjeri, nijedan za token koji je već u uzorku (stranica provjere tokena)"),
         ("meta", "/key", "Tempo prikupljanja i kartica za suce"),
     ],
 }
@@ -371,6 +386,18 @@ def _tw(table):
     return f"<div class=hk-tw>{table}</div>"
 
 
+CHECK_CMD = "python3 -m longtail.check <mint>"
+
+
+def _check_page(lang):
+    """(path, title) of the token check page (ui/ltcheck), or None when that module is missing or broken."""
+    try:
+        from ui import ltcheck
+        return ltcheck.PATHS[lang], ltcheck.T[lang]["title"]
+    except Exception:  # noqa: BLE001 - the judges' page never breaks because of the check module
+        return None
+
+
 # ---------- sections --------------------------------------------------------------------------------------------------
 
 def _what(lang):
@@ -500,6 +527,9 @@ def _solana(lang):
     if c["cg_holders"]:
         cg.append(t["sol_cg_items"][1].format(c=_num(c["cg_holders"], lang)))
     out.append(f"<p>{esc(t['sol_cg'])}</p><ul>" + "".join(f"<li>{esc(x)}</li>" for x in cg) + "</ul>")
+    ck = _check_page(lang)
+    if ck:
+        out.append(f"<p>{esc(t['sol_check'])} {_a(ck[0], ck[1])} · <code>{esc(CHECK_CMD)}</code></p>")
     out.append(f"<p class=hk-note>{esc(t['sol_note'])} {_a(CODE_URL, t['sol_code'], ext=True)}.</p>")
     return "".join(out)
 
@@ -510,6 +540,10 @@ def _judges(lang):
            "python3 -m unittest tests.test_longtail_offline tests.test_longtailui_offline")
     out = [f"<h2 id=judges class=s>{t['run_h']}</h2><p>{esc(t['run_p'])}</p><pre class=hk-pre>{esc(cmd)}</pre>",
            f"<p>{esc(t['run_more'])} {_a(README_URL, t['rd_gh'], ext=True)}.</p>"]
+    ck = _check_page(lang)
+    if ck:
+        pre, post = esc(t["run_check"]).split("{page}", 1)
+        out.append(f"<p>{pre}{_a(ck[0], ck[1])}{post} <code>{esc(CHECK_CMD)}</code></p>")
     extra = []
     video = (os.environ.get("HACKATHON_VIDEO_URL") or "").strip()
     if re.fullmatch(r"https://[^\s\"'<>]{4,300}", video):

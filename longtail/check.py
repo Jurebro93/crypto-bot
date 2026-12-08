@@ -17,12 +17,18 @@ failures in a row pause that source for 10 min; a bot never triggers a live call
 
 Never: SOLANA_RPC_URL (the real-money RPC), a signature, a trade, a wallet address in the result (the input when it is
 not a mint, authorities, holders, buyers), the API key in any output, a weight, threshold or formula in the text.
+
+Counted (8.12., HK-PLUS-ULAZI): every CoinGecko request the check sends goes into the tracker's own call counter (table
+`calls` of the tracker's database, job "check"), the counter the judges' card, the /hackathon table and the jobs'
+pacing read (same key). Only into a database that already exists, never created here; a locked database keeps the
+count in memory and it is written a little later (no new storage).
 """
 import base64
 import hashlib
 import json
 import os
 import re
+import sqlite3
 import sys
 import threading
 import time
@@ -74,6 +80,142 @@ def reset():
     with _lock:
         _st.clear()
         _st.update(_fresh_state())
+    with _cnt_lock:
+        t = _cnt.get("timer")
+        if t is not None:
+            t.cancel()
+        _cnt.update(pend={}, timer=None, tries=0)
+
+
+# ---------- the tracker's call counter (8.12., HK-PLUS-ULAZI item 4) ----------------------------------------------------
+# The check's CoinGecko requests are counted where the tracker's jobs count theirs: INSERT into `calls` (day, job, n)
+# of the tracker's database, job "check". The write never holds up a check for long: one short try after the check,
+# then a few background retries; until written, the counts wait in memory (pend), at most PEND_DAYS days of them.
+
+JOB = "check"
+COUNT_WAIT_S = 0.5          # the try right after a check that sent requests (the collector holds its write lock
+                            # through a whole step, so this try often fails and the background retry writes)
+COUNT_RETRY_S = 20.0        # a locked database: try again this much later, in a background timer
+COUNT_RETRY_WAIT_S = 5.0
+COUNT_TRIES = 30
+PEND_DAYS = 3
+
+_cnt_lock = threading.Lock()     # guards _cnt
+_flush_lock = threading.Lock()   # one write at a time, so a count is never written twice
+_cnt = {"pend": {}, "timer": None, "tries": 0}
+
+
+def _db_file():
+    from ui import longtailpub as LT
+    path = LT.db_path()
+    try:
+        return path if path and os.path.isfile(path) and os.path.getsize(path) > 0 else None
+    except OSError:
+        return None
+
+
+def _pend_add(now, n):
+    if not n:
+        return
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    with _cnt_lock:
+        p = _cnt["pend"]
+        p[day] = p.get(day, 0) + int(n)
+        for old in sorted(p)[:-PEND_DAYS]:
+            p.pop(old, None)
+
+
+def pending_calls():
+    """{UTC day: CoinGecko calls of the check not yet written into the tracker's counter} (tests, diagnostics)."""
+    with _cnt_lock:
+        return dict(_cnt["pend"])
+
+
+def flush_calls(wait=COUNT_WAIT_S, block=True):
+    """Write the pending counts into the tracker's counter. True when nothing is left pending. Without the tracker's
+    database there is no counter to write into: the counts are dropped (a judge's copy without a store).
+    block=False (a visitor's request): when another write is under way (the background retry can wait up to
+    COUNT_RETRY_WAIT_S for the collector's lock) return False at once instead of waiting for it."""
+    if not _flush_lock.acquire(blocking=block):
+        return False
+    try:
+        with _cnt_lock:
+            todo = dict(_cnt["pend"])
+        if not todo:
+            return True
+        path = _db_file()
+        if path is None:
+            with _cnt_lock:
+                _cnt["pend"].clear()
+            return True
+        try:
+            con = sqlite3.connect(path, timeout=wait)
+            try:
+                con.executemany("INSERT INTO calls (day, job, n) VALUES (?,?,?) "
+                                "ON CONFLICT(day, job) DO UPDATE SET n = n + excluded.n",
+                                [(day, JOB, n) for day, n in sorted(todo.items())])
+                con.commit()
+            finally:
+                con.close()
+        except sqlite3.OperationalError as e:
+            if "no such table" not in str(e):
+                return False   # locked or busy: kept for the next try
+            with _cnt_lock:    # a database without the tracker's counter: nothing to count into
+                _cnt["pend"].clear()
+            return True
+        except sqlite3.Error:
+            return False
+        with _cnt_lock:
+            p = _cnt["pend"]
+            for day, n in todo.items():
+                left = p.get(day, 0) - n
+                if left > 0:
+                    p[day] = left
+                else:
+                    p.pop(day, None)
+            return not p
+    finally:
+        _flush_lock.release()
+
+
+def _retry():
+    with _cnt_lock:
+        _cnt["timer"] = None
+    if flush_calls(COUNT_RETRY_WAIT_S):
+        with _cnt_lock:
+            _cnt["tries"] = 0
+        return
+    with _cnt_lock:
+        _cnt["tries"] += 1
+        again = _cnt["tries"] < COUNT_TRIES
+    if again:
+        _retry_later()
+
+
+def _retry_later():
+    with _cnt_lock:
+        if _cnt["timer"] is not None:
+            return
+        t = threading.Timer(COUNT_RETRY_S, _retry)
+        t.daemon = True
+        _cnt["timer"] = t
+    t.start()
+
+
+def _count_calls(made=0):
+    """After a check: write what is pending; on a locked database leave it to the background retry. Never waits for
+    another write, and a check that sent no CoinGecko request (cache, database token) does not wait for the lock at
+    all: the collector holds its write lock through a whole step, so a wait would slow a check that called nothing."""
+    try:
+        if not pending_calls():
+            return
+        ok = flush_calls(COUNT_WAIT_S if made else 0.0, block=False)
+        with _cnt_lock:
+            _cnt["tries"] = 0
+        if not ok:
+            _retry_later()
+    except Exception:  # noqa: BLE001 - counting never breaks a check
+        pass
 
 
 reset()
@@ -510,6 +652,8 @@ def check(text=None, *, pool=None, con=None, now=None, client=None, ua="", fetch
                 con.close()
             except Exception:  # noqa: BLE001
                 pass
+        _count_calls(res["calls"]["cg"])   # after the read-only connection is closed and the two-at-a-time slot
+        # is free
 
 
 def _cached(mint, now):
@@ -576,17 +720,20 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
     try:
         if need_cg:
             try:
-                cg_part = _live_cg(mint, fetch, deadline, now, res["calls"])
-                if cg_part.get("candles_fail") is not None:
-                    if cg_part["candles_fail"]:
+                try:
+                    cg_part = _live_cg(mint, fetch, deadline, now, res["calls"])
+                    if cg_part.get("candles_fail") is not None:
+                        if cg_part["candles_fail"]:
+                            _brk_note("cg", False, now)
+                    else:
+                        _brk_note("cg", True, now)
+                except _Fail as e:
+                    if e.brk:
                         _brk_note("cg", False, now)
-                else:
-                    _brk_note("cg", True, now)
-            except _Fail as e:
-                if e.brk:
-                    _brk_note("cg", False, now)
-                cg_part = None
-            _count("cg", res["calls"]["cg"])
+                    cg_part = None
+            finally:   # a request that went out is counted even when its answer could not be read (malformed data)
+                _count("cg", res["calls"]["cg"])
+                _pend_add(now, res["calls"]["cg"])   # 8.12.: into the tracker's call counter (job "check")
         if db is None and cg_part is not None:
             if cg_part["cand"] == "graduated":
                 from longtail import collect as C
