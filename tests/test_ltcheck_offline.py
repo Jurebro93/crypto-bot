@@ -16,6 +16,7 @@ import random
 import struct
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -47,6 +48,16 @@ SLOT = 478949407
 def _fix(name):
     with open(os.path.join(FIX, name)) as f:
         return json.load(f)
+
+
+def wait_for_tracker(timeout=60.0):
+    """Wait until the tracker's background refresh has ended. The tracker computes its summary in a thread and then
+    writes a copy next to the database, so a test folder removed while that thread still runs can meet the write and
+    fail with "Directory not empty" (9.12.: seen once the summary took longer to compute). Call it before removing a
+    folder that held a tracker database."""
+    for t in threading.enumerate():
+        if t.name == "longtail-ui" and t is not threading.current_thread():
+            t.join(timeout)
 
 
 def curve_bytes(flag, n=81):
@@ -568,6 +579,7 @@ class WithDb(Base):
 
     @classmethod
     def tearDownClass(cls):
+        wait_for_tracker()   # a refresh still running would write into the folder while it is removed
         cls.tmp.cleanup()
 
     def setUp(self):
@@ -756,6 +768,47 @@ class Text(Base):
         self.assertEqual(rc, 2)
         self.assertEqual(rc_bad, 0)
         self.assertIn("Could not reach", err.getvalue())
+
+
+# ---------- the test folders and the tracker's background refresh ----------------------------------------------
+
+class Folders(unittest.TestCase):
+    def test_the_wait_ends_only_after_the_trackers_refresh(self):
+        # 9.12.: with a slower summary the removal of a test folder met the refresh's write ("Directory not empty")
+        done = []
+        gate = threading.Event()
+
+        def refresh():
+            gate.wait(5)
+            time.sleep(0.2)
+            done.append(1)
+
+        t = threading.Thread(target=refresh, daemon=True, name="longtail-ui")
+        t.start()
+        gate.set()
+        wait_for_tracker()
+        self.assertEqual(done, [1])
+        self.assertFalse(t.is_alive())
+
+    def test_the_wait_is_bounded_and_ignores_other_threads(self):
+        stop = threading.Event()
+        other = threading.Thread(target=stop.wait, args=(5,), daemon=True, name="something-else")
+        stuck = threading.Thread(target=stop.wait, args=(5,), daemon=True, name="longtail-ui")
+        other.start()
+        stuck.start()
+        try:
+            t0 = time.time()
+            wait_for_tracker(timeout=0.2)
+            self.assertLess(time.time() - t0, 2.0)
+            self.assertTrue(other.is_alive())
+        finally:
+            stop.set()
+            stuck.join(5)
+            other.join(5)
+
+    def test_the_tracker_names_its_refresh_thread_as_the_wait_expects(self):
+        with open(LT.__file__, encoding="utf-8") as f:
+            self.assertIn('name="longtail-ui"', f.read())
 
 
 if __name__ == "__main__":

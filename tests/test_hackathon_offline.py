@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from longtail import store  # noqa: E402
 from tests.test_longtailui_offline import SECRET, build_db  # noqa: E402
+from tests.test_ltcheck_offline import wait_for_tracker  # noqa: E402
 from ui import hackathon as H  # noqa: E402
 from ui import longtailpub as L  # noqa: E402
 
@@ -67,6 +68,7 @@ class NoStore(Base):
 
     @classmethod
     def tearDownClass(cls):
+        wait_for_tracker()   # the tracker may still be writing its copy next to this database
         cls.tmp.cleanup()
 
     def test_both_languages_render_collecting_state(self):
@@ -111,6 +113,7 @@ class WithData(Base):
 
     @classmethod
     def tearDownClass(cls):
+        wait_for_tracker()   # the tracker may still be writing its copy next to this database
         cls.tmp.cleanup()
 
     def test_sections_in_order_with_numbers(self):
@@ -218,6 +221,7 @@ class Password(Base):
 
     @classmethod
     def tearDownClass(cls):
+        wait_for_tracker()   # the tracker may still be writing its copy next to this database
         cls.tmp.cleanup()
 
     def setUp(self):
@@ -377,6 +381,7 @@ class Server(Base):
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown()
+        wait_for_tracker()   # the tracker may still be writing its copy next to this database
         cls.tmp.cleanup()
 
     def _req(self, method, path, body=None):

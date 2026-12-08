@@ -309,6 +309,7 @@ class OneRule(Db):
         r0 = self.young_alive()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.addCleanup(TT.wait_for_tracker)   # cleanups run last-in first-out: the wait, then the removal
         path = os.path.join(tmp.name, "drained.db")
         import shutil
         shutil.copy(self.path, path)

@@ -76,6 +76,7 @@ class Db(TT.Base):
 
     def tearDown(self):
         self.con.close()
+        TT.wait_for_tracker()   # a refresh still running may write next to a copied database
         self.tmp2.cleanup()
         super().tearDown()
 
