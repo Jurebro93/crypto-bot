@@ -679,7 +679,9 @@ def leaderboard(lang):
             f"<h2 class=s>{t['how_h']}</h2><ul class=how>{how}</ul>"
             f"<div class=lock><p>{t['lb_lock']}</p><a class='btn sm' href={t['home']}#pristup>{t['cta']}</a></div>"
             + core_links("influencer", lang, skip={t["prof"] + r["handle"] for r in star_rows + rising}) + js)
-    return _shell(lang, t["lb_title"], t["lb_desc"].format(n=len(allrows)), "/influencers", "/hr/influenceri", body)
+    # 8.12. (review): "Scores for {n} influencers" counts the ranked ones only, the others show no score
+    n_ranked = sum(1 for r in allrows if is_ranked(board.get(r["handle"].lower())))
+    return _shell(lang, t["lb_title"], t["lb_desc"].format(n=n_ranked), "/influencers", "/hr/influenceri", body)
 
 
 def profile(handle, lang):

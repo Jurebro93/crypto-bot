@@ -158,6 +158,9 @@ class Leaderboard(Base):
         self.assertIn('href="/influencer/bigname">@bigname</a>', html)   # still linked, unranked
         hr = self.page("/hr/influenceri")[1]
         self.assertIn("Još skupljamo pozive", hr)
+        # review 8.12.: the meta description counts the accounts that have a score (shiller, steady), not all four
+        self.assertIn('content="Scores for 2 crypto influencers', html)
+        self.assertIn('content="Ocjene 2 crypto influencera', hr)
 
     def test_the_rates_are_the_profiles_numbers(self):
         html = self.page("/influencers")[1]
