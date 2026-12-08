@@ -67,7 +67,7 @@ the public GeckoTerminal API (CoinGecko's keyless on-chain API) and stores its f
 public API allows about 30 calls a minute); the command prints both before it starts. Pools the public API returns
 nothing for drop out of the numbers, exactly as in production. It also writes the static report to
 `longtail_sample/site/index.html`. `serve` serves only the tracker pages (English, Croatian and the judges' card)
-from that database, on 127.0.0.1 only.
+and the token check page (step 5) from that database, on 127.0.0.1 only.
 
 If `longtail/sample_pools.tsv` is not in your copy, `sample` stops with a one-line message. Then `serve` shows the
 pages for a list you load with `python3 run_longtail.py sample --list FILE` (tab-separated: pool, token, launchpad,
