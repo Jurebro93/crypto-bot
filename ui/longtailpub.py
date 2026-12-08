@@ -847,14 +847,14 @@ T = {
         tot=("graduations tracked", "launchpads", "months covered", "data window"),
         tot_of="{a} to {b} · {m} with minute candles of the first 6 h · {s} with every trade of the first 30 min",
         mo_h="Survival by graduation month", mo_p="Share still alive after 24 hours and after 7 days, per launchpad and "
-        "the month it graduated (Kaplan-Meier, same death rule). A point is drawn once a month has {k} or more "
+        "the month it graduated (Kaplan-Meier, same death rule). A point is drawn once a month has enough "
         "graduations of that launchpad that are old enough for it (24 hours, 7 days); until then the table shows a "
         "dash. Hover for the sample size.",
         mo_24="Alive after 24 h", mo_7="Alive after 7 days", mo_m="Month", mo_cell="24 h / 7 d (n)",
         mo_part="Older months are a partial sample, still being filled at night; compare months with care.",
         f30_h="First 30 minutes", f30_p="For graduations whose first 30 minutes of trades we could read (from the "
         "moment the pool opened), survival split by how concentrated the first buyers were and by how many of the "
-        "earliest buyers sold within 30 minutes. A group is shown once it has {k} or more tokens.",
+        "earliest buyers sold within 30 minutes. A group is shown once it has enough tokens.",
         f30_g={"lt30": "under 30%", "30to60": "30-60%", "ge60": "60% or more"},
         # 8.12. (HK-UZORAK, H16a): what the section covers, and the same days without the split to compare with
         f30_win="This section covers only graduations from {a} to {b}: CoinGecko returns a pool's trades for about "
@@ -913,14 +913,14 @@ T = {
         tot=("praćenih bondanja", "launchpada", "obuhvaćenih mjeseci", "razdoblje podataka"),
         tot_of="{a} – {b} · {m} s minutnim svijećama prvih 6 h · {s} sa svim tradeovima prvih 30 min",
         mo_h="Preživljavanje po mjesecu bondanja", mo_p="Udio još živih nakon 24 sata i nakon 7 dana, po launchpadu i "
-        "mjesecu bondanja (Kaplan-Meier, isto pravilo smrti). Točka se crta kad mjesec ima {k} ili više bondanja tog "
+        "mjesecu bondanja (Kaplan-Meier, isto pravilo smrti). Točka se crta kad mjesec ima dovoljno bondanja tog "
         "launchpada koja su dovoljno stara za nju (24 sata, 7 dana); dotad u tablici stoji crtica. Zadrži pokazivač "
         "za veličinu uzorka.",
         mo_24="Živo nakon 24 h", mo_7="Živo nakon 7 dana", mo_m="Mjesec", mo_cell="24 h / 7 d (n)",
         mo_part="Stariji mjeseci su djelomičan uzorak koji se još dopunjuje noću; mjesece uspoređuj oprezno.",
         f30_h="Prvih 30 minuta", f30_p="Za bondanja čije smo tradeove prvih 30 minuta mogli pročitati (od otvaranja "
         "poola), preživljavanje po tome koliko su prvi kupci bili koncentrirani i koliko je najranijih kupaca prodalo "
-        "unutar 30 minuta. Skupina se prikazuje kad ima {k} ili više tokena.",
+        "unutar 30 minuta. Skupina se prikazuje kad ima dovoljno tokena.",
         f30_g={"lt30": "ispod 30 %", "30to60": "30–60 %", "ge60": "60 % ili više"},
         f30_win="Ovaj odjeljak obuhvaća samo bondanja od {a} do {b}: CoinGecko vraća tradeove poola za otprilike "
         "zadnjih 30 dana, pa starija bondanja nemaju čitanje prvih 30 minuta.",
@@ -1057,7 +1057,7 @@ T2 = {
         se_cnt="{r} of them were rugs in the first 6 hours with the crash inside those 30 minutes.",
         se_wait="Collecting: the wallets are counted in a night pass over these trades. The table appears here after "
                 "the first pass.",
-        f30_note="Graduations of the same days, as found.",
+        f30_h="The first 30 minutes", f30_note="Graduations of the same days, as found.",
         mo_h="How complete each month is",
         mo_desc="Per graduation month, as found: share still alive at each age, graduations found per day and our "
                 "coverage of pump.fun migrations on Solana.",
@@ -1210,7 +1210,7 @@ T2 = {
         se_cnt="{r} od njih doživjelo je rug u prvih 6 sati, s padom unutar tih 30 minuta.",
         se_wait="Skupljamo: novčanici se broje u noćnom prolazu kroz te tradeove. Tablica se pojavljuje ovdje nakon "
                 "prvog prolaza.",
-        f30_note="Bondanja istih dana, kako je nađeno.",
+        f30_h="Prvih 30 minuta", f30_note="Bondanja istih dana, kako je nađeno.",
         mo_h="Koliko je svaki mjesec potpun",
         mo_desc="Po mjesecu bondanja, kako je nađeno: udio još živih u svakoj dobi, nađena bondanja dnevno i naša "
                 "pokrivenost pump.fun migracija na Solani.",
@@ -1572,7 +1572,7 @@ def months_html(d, lang):
     # 8.12. (H16b): above the charts and the table, so no month is compared with another as if both were complete
     part = f"<p class=lt-note style='margin-bottom:10px'><b>{esc(t['mo_part'])}</b></p>" if PARTIAL_MONTHS else ""
     return (f"<h2 id=months class=s>{t['mo_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
-            f"{esc(t['mo_p'].format(k=MIN_GROUP))}</p>{part}"
+            f"{esc(t['mo_p'])}</p>{part}"
             f"<div class='lt-fig lt-sm'>{figs}<div class=lt-leg>{leg}</div></div>"
             f"<details class=lt-det><summary>{t['mo_m']} × {t['lp']}: {t['mo_cell']}</summary><div class=tw>"
             f"<table class=lt><tr><th>{t['mo_m']}</th>{ths}</tr>{''.join(trs)}</table></div></details>")
@@ -1618,12 +1618,13 @@ def _first30_body(d, lang):
     return pre + f"<div class=lt-sn>{''.join(boxes)}</div>"
 
 
-def first30_html(d, lang, sid="snipers", note=""):
-    """The "First 30 minutes" section. `sid` is the anchor of its heading and `note` a line under the boxes (9.12.,
-    LT2: the new page calls it with "first30" and "graduations of the same days, as found")."""
+def first30_html(d, lang, sid="snipers", note="", title=None):
+    """The "First 30 minutes" section. `sid` is the anchor of its heading, `title` its heading when it is not the
+    old page's, and `note` a line under the boxes (9.12., LT2: the new page calls it with "first30", its own title
+    and "graduations of the same days, as found")."""
     t = T[lang]
-    head = (f"<h2 id={sid} class=s>{t['f30_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
-            f"{esc(t['f30_p'].format(k=MIN_GROUP))}</p>")
+    head = (f"<h2 id={sid} class=s>{esc(title or t['f30_h'])}</h2><p class=lt-note style='margin-bottom:10px'>"
+            f"{esc(t['f30_p'])}</p>")
     body = _first30_body(d, lang)
     if body:
         return head + body + (f"<p class=lt-note>{esc(note)}</p>" if note else "")
@@ -2301,7 +2302,7 @@ def _sec_sellers(d, x, lang):
 def _sec_first30(d, x, lang):
     if d.get("first30") is None:
         return ""
-    return first30_html(d, lang, sid="first30", note=T2[lang]["f30_note"])
+    return first30_html(d, lang, sid="first30", note=T2[lang]["f30_note"], title=T2[lang]["f30_h"])
 
 
 def _sec_months(d, x, lang):

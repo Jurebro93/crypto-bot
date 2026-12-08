@@ -445,7 +445,7 @@ class Page(unittest.TestCase):
             for s, key in (("alive", "alive_h"), ("when", "when_h"), ("where", "where_h"), ("rugs", "rugs_h"),
                            ("creators", "cr_h"), ("sellers", "se_h"), ("months", "mo_h"), ("method", "m_h")):
                 self.assertIn(f"<h2 id={s} class=s>{t2[key]}</h2>", html, (lang, s))
-            self.assertIn(f"<h2 id=first30 class=s>{L.T[lang]['f30_h']}</h2>", html)
+            self.assertIn(f"<h2 id=first30 class=s>{t2['f30_h']}</h2>", html)
             self.assertEqual(len(re.findall(r"<h2 id=\w+ class=s>", html)), len(SECTIONS))
             for old in ("id=curve", "id=table", "id=fdv", "id=snipers", "id=lt2-wait"):
                 self.assertNotIn(old, html, (lang, old))       # the old sections are replaced
@@ -957,7 +957,7 @@ class Page(unittest.TestCase):
             for a, b in (("where", "rugs"), ("rugs", "creators"), ("creators", "first30")):
                 sec = html[html.index(f"<h2 id={a} class=s>"):html.index(f"<h2 id={b} class=s>")]
                 self.assertTrue(text(sec).strip().endswith(wait), (lang, a, text(sec)))
-            self.assertIn(L.T[lang]["f30_h"], html)
+            self.assertIn(t2["f30_h"], html)
             self.assertIn('<meta name=robots content="noindex,follow">', html.split("</head>", 1)[0])
         # every key missing or null, one at a time: the page renders and the other sections stay
         for key in [k for k in FIX if not k.startswith("_")]:
@@ -1089,6 +1089,27 @@ class Page(unittest.TestCase):
                     self.assertGreaterEqual(float(x), len(unescape(t)) * PHONE_CH, (lang, key, unescape(t)))
         self.assertIn(">100 %</text>", fig(self.page("hr"), "alive"))
         self.assertIn(">pump.fun</text>", fig(self.page("en"), "rugs"))
+
+    def test_the_minimum_group_size_is_never_printed(self):
+        """How many tokens a group needs before it is shown is an internal rule: no text says the number, on the new
+        page, on the sections shown while the block is missing, or in a figure for another page."""
+        k = L.MIN_GROUP
+        said = re.compile(rf"\b{k} (or more|ili više)\b|\bat least {k}\b|\b(najmanje|barem) {k}\b")
+        for lang in ("en", "hr"):
+            for blk in ("full", {}, None):
+                self.assertNotRegex(text(main(self.page(lang, blk), lang)), said, (lang, blk))
+            old = self.page(lang, None)
+            self.assertIn("<h2 id=snipers class=s>", old)             # the old first-30-minutes section was checked
+            self.assertIn("<h2 id=months class=s>", old)              # ... and the old months section
+            self.assertNotRegex(text(L.first30_html(self.data(), lang)), said)
+            for key in Figure.KEYS:
+                self.assertNotRegex(text(L.figure(key, self.data(), lang, True)), said, (lang, key))
+            for s_ in strings([L.T[lang], L.T2[lang]]):
+                self.assertNotRegex(s_, r"\{k\} (or more|ili više)")
+        # the heading of the section on the new page is the brief's
+        self.assertIn("<h2 id=first30 class=s>The first 30 minutes</h2>", self.page("en"))
+        self.assertIn("<h2 id=first30 class=s>Prvih 30 minuta</h2>", self.page("hr"))
+        self.assertIn("<h2 id=snipers class=s>First 30 minutes</h2>", self.page("en", None))
 
 
 # ---------- figure(): what the Hackathon page embeds --------------------------------------------------------------------
