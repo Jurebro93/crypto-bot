@@ -916,7 +916,10 @@ def survival_page(lang, now=None):
     tools = "/best-crypto-tools" if lang == "en" else "/hr/najbolji-kripto-alati"
     head = (f"{CSS}<section class=ph1><div class=crumb><a href={tools}>{t['crumb']}</a> / Long Tail</div>"
             f"<h1>{t['h1']}</h1><p class=lead>{t['lead']}</p></section>")
-    foot = (f"<p class=lt-cta><a href={'/hackathon' if lang == 'en' else '/hr/hackathon'}>Hackathon →</a></p>"   # 8.12.
+    from ui import ltcheck   # 8.12.: the token check page is reached from here (and from /hackathon)
+    check = "Check a bonded token" if lang == "en" else "Provjeri bondani token"
+    foot = (f"<p class=lt-cta><a href={ltcheck.PATHS[lang]}>{check} →</a></p>"
+            f"<p class=lt-cta><a href={'/hackathon' if lang == 'en' else '/hr/hackathon'}>Hackathon →</a></p>"   # 8.12.
             f"<p class=lt-cta><a href={API['en']}>{t['api_link']} →</a></p>"
             f"<p class=lt-disc>{t['disc']}</p><p class=lt-note>{t['hack']}</p>")
     if not d:

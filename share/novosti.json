@@ -1,6 +1,11 @@
 [
  {
   "datum": "2026-12-08",
+  "naslov": "Provjeri bondani token",
+  "tekst": "nova stranica Provjeri bondani token (link sa stranice preživljavanja nakon bondanja): zalijepiš adresu tokena i za nekoliko sekundi vidiš je li bondao, je li još živ po pravilu praćenja, kako su prošli slični raniji tokeni i što Solana kaže u tom trenutku. Ništa se ne potpisuje i ništa se ne sprema."
+ },
+ {
+  "datum": "2026-12-08",
   "naslov": "Stranica za suce Long Tail hackathona",
   "tekst": "nova stranica Hackathon (u izborniku Alati, odmah iza praćenja preživljavanja nakon bondanja) na jednom mjestu pokazuje što tracker radi, brojke uživo s veličinom uzorka, kako CoinGecko API i Solana pokreću svaku brojku i kako ga pokrenuti. Do nje vodi i poveznica na dnu stranice preživljavanja nakon bondanja."
  },
