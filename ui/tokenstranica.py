@@ -809,7 +809,8 @@ def page(slug, lang):
                                                        for hh, k in sorted(cnt.items(), key=lambda kv: -kv[1])[:12]])
     names = list(dict.fromkeys(f"@{esc(c['who'])}" if c.get("kind") == "x" else f"Telegram {esc(c['who'])}" for c in clist))
     faq[1:2] = [B.who_qa(sym, cs, names, lang) or faq[1]]
-    for extra in (B.rug_qa(sym, checks if a or any(au.values()) else [], lang, flag), B.move_qa(sym, px, lang)):
+    for extra in (B.rug_qa(sym, checks if a or any(au.values()) else [], lang, flag, meme=is_meme),
+                  B.move_qa(sym, px, lang)):
         if extra:
             faq.append(extra)
     faq_html, faq_ld = B.faq(faq, t["faq_h"].format(sym=sym))

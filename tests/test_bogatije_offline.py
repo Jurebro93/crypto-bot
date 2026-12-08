@@ -57,6 +57,14 @@ class Units(unittest.TestCase):
         self.assertIsNone(B.rug_qa("S", [], "en"))
         self.assertIsNone(B.who_qa("S", {"n": 0}, [], "en"))
 
+    def test_rug_answer_names_meme_coins_only_for_a_meme(self):
+        """8.12. (coin-3): a token without evidence that it is a meme coin is not told 'meme coins are very risky'."""
+        checks = [("Mint authority", "revoked", "ok")]
+        for lang, word in (("en", "meme coins"), ("hr", "meme coini")):
+            self.assertIn(word, B.rug_qa("S", checks, lang)[1])
+            self.assertNotIn(word, B.rug_qa("S", checks, lang, meme=False)[1])
+            self.assertNotIn(word, B.rug_qa("S", [], lang, flag_ts=1_800_000_000, meme=False)[1])
+
     def test_chart_ranges_and_escaped_island(self):
         now = 1_800_000_000 // D * D
         px = [(now - k * D, 1 + k / 100) for k in range(60)][::-1]

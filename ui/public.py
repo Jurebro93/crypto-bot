@@ -1964,7 +1964,13 @@ def coin_page(slug, lang):
                         [(f"{base_t['prof']}{hh}", B.T[lang]["inf_chip"].format(h=esc(hh), k=k)) for hh, k in callers])
     names = list(dict.fromkeys(f"@{esc(c['who'])}" if c.get("kind") == "x" else f"Telegram {esc(c['who'])}"
                                for c in clist))
-    for extra in (B.rug_qa(sym, checks if a else [], lang), B.who_qa(sym, cst, names, lang), B.move_qa(sym, pxs, lang)):
+    try:   # 8.12. (coin-3): "meme coins are very risky" only on a page with evidence that the coin is one
+        from kvaliteta import vrata
+        is_meme = vrata.je_meme(r)
+    except Exception:  # noqa: BLE001
+        is_meme = False
+    for extra in (B.rug_qa(sym, checks if a else [], lang, meme=is_meme), B.who_qa(sym, cst, names, lang),
+                  B.move_qa(sym, pxs, lang)):
         if extra:
             faq.append(extra)
     faq_html, faq_ld = B.faq(faq, t["faq_h"].format(sym=sym))

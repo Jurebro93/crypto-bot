@@ -787,6 +787,7 @@ QA = {
         rug_ok="On our last check {sym} passed {ok} of {n} rug-check points{items}.",
         rug_bad=" It failed on: {items}.",
         rug_tail=" This is a measurement of on-chain data, not a guarantee; meme coins are very risky.",
+        rug_tail_n=" This is a measurement of on-chain data, not a guarantee.",
         who_q="Who called {sym}?",
         who_a="{n} clean influencer and Telegram calls of {sym} were measured, by {who}; one hour after a call the price "
               "was higher {up} of the time.",
@@ -806,6 +807,7 @@ QA = {
         rug_ok="Na zadnjoj provjeri {sym} je prošao {ok} od {n} točaka provjere ruga{items}.",
         rug_bad=" Pao je na: {items}.",
         rug_tail=" To je mjerenje podataka s blockchaina, a ne jamstvo; meme coini su vrlo rizični.",
+        rug_tail_n=" To je mjerenje podataka s blockchaina, a ne jamstvo.",
         who_q="Tko je zvao {sym}?",
         who_a="Broj izmjerenih čistih poziva influencera i Telegram kanala za {sym}: {n}. Zvali su ga {who}; sat nakon "
               "poziva cijena je bila viša u {up} slučajeva.",
@@ -822,11 +824,13 @@ QA = {
 }
 
 
-def rug_qa(sym, checks, lang, flag_ts=None):
-    """("Is X a rug pull?", answer from our measured checks) or None without any check."""
+def rug_qa(sym, checks, lang, flag_ts=None, meme=True):
+    """("Is X a rug pull?", answer from our measured checks) or None without any check. meme=False (8.12., coin-3):
+    a token without evidence that it is a meme coin gets the same answer without the sentence about meme coins."""
     q = QA[lang]
+    tail = q["rug_tail" if meme else "rug_tail_n"]
     if flag_ts:
-        return q["rug_q"].format(sym=sym), q["rug_flag"].format(sym=sym, d=_date(flag_ts, lang)) + q["rug_tail"]
+        return q["rug_q"].format(sym=sym), q["rug_flag"].format(sym=sym, d=_date(flag_ts, lang)) + tail
     checks = [c for c in checks if c]
     if not checks:
         return None
@@ -836,7 +840,7 @@ def rug_qa(sym, checks, lang, flag_ts=None):
     a = q["rug_ok"].format(sym=sym, ok=len(ok), n=len(checks), items=items)
     if bad:
         a += q["rug_bad"].format(items=", ".join(f"{c[0].lower()} {c[1]}" for c in bad))
-    return q["rug_q"].format(sym=sym), a + q["rug_tail"]
+    return q["rug_q"].format(sym=sym), a + tail
 
 
 def who_qa(sym, cs, names, lang):
