@@ -10,23 +10,32 @@
   - /best-time-to-trade-crypto: the hand-typed "entries in the US session were the most expensive" is gone; the
     sentence says what the page measures for its busiest session, or nothing (makro-4); the source line names
     the real sources (makro-5)
+  - /graduation-survival: a survival figure for an age is shown only once enough tokens of the group are old enough
+    to have reached it, a dash until then (December read "7 days: 5,2 %" for tokens younger than 7 days, liste-9);
+    "with minute candles" counts the same filtered graduations as "tracked" (liste-10, ostalo-4)
 No network, no keys: every input is written here.
 
     python3 -m unittest tests.test_revizija_makro_offline
 """
 import copy
+import json
 import os
 import re
 import sys
+import tempfile
+import time
 import unittest
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from longtail import analyze as LA, store as lstore  # noqa: E402
 from makrosit import tumac as T  # noqa: E402
 from market import collect as mcollect, store as mstore  # noqa: E402
+from tests import test_longtailui_offline as ltbase  # noqa: E402
 from tests import test_marketpub_offline as mbase  # noqa: E402
+from ui import longtailpub as L  # noqa: E402
 from ui import makrosit as U  # noqa: E402
 from ui import marketpub as MP  # noqa: E402
 from ui import public  # noqa: E402
@@ -326,6 +335,134 @@ class MarketPages(unittest.TestCase):
             con.close()
             MP.snapshot(force=True)
             public._cache.clear()
+
+
+class SurvivalAges(unittest.TestCase):
+    """liste-9: Kaplan-Meier carries the last value forward, so a young group had a "7 days" number."""
+
+    def young(self, n=60):
+        """A month of graduations 1 to 5 days old: 95 % dead within hours, the rest alive at their current age."""
+        items = []
+        for i in range(n):
+            age_h = 24 + (i * 96.0) / n
+            dead = i % 20 != 0
+            items.append({"created_ts": int(NOW - age_h * 3600), "event": 3.0 if dead else None,
+                          "last": 3.0 if dead else age_h})
+        return items
+
+    def test_old_enough_counts_ages_not_survivors(self):
+        created = [NOW - 2 * H, NOW - 30 * H, NOW - 8 * D, None]
+        self.assertEqual(LA.old_enough(created, NOW), {1: 3, 6: 2, 24: 2, 72: 1, 168: 1})
+        self.assertEqual(LA.old_enough([], NOW, (24, 168)), {24: 0, 168: 0})
+
+    def test_young_month_has_a_dash_for_seven_days(self):
+        g = L._lite(self.young(), NOW)
+        self.assertEqual((g["n"], g["old24"], g["old168"]), (60, 60, 0))
+        self.assertAlmostEqual(g["s168"], 0.05, places=3)       # the carried-forward value still sits in the data
+        for lang, shown in (("en", "5.0%"), ("hr", "5,0 %")):
+            html = L.months_html({"months": {"2026-12": {"pump.fun": g}}}, lang)
+            self.assertIn(f"<td class=n>{shown} / –<small>60</small></td>", html)
+            self.assertNotIn(f"/ {shown}<small>", html)
+            chart24, chart7 = html.split("<svg")[1], html.split("<svg")[2]
+            self.assertEqual((chart24.count("<circle"), chart7.count("<circle")), (1, 0))
+        f30 = L.first30_html({"first30": {"top5_lt30": g}, "n_snipers": 60}, "en")
+        self.assertIn("<div class=lt-br>7 d<i></i><strong>–</strong></div>", f30)
+        self.assertIn("<strong>5.0%</strong>", f30)             # its 24 hours are old enough
+
+    def test_too_young_for_a_day_has_two_dashes(self):
+        items = [{"created_ts": NOW - 5 * H, "event": 1.0, "last": 1.0} for _ in range(40)]
+        g = L._lite(items, NOW)
+        self.assertEqual((g["old24"], g["old168"]), (0, 0))
+        self.assertIn("<td class=n>– / –<small>40</small></td>",
+                      L.months_html({"months": {"2026-12": {"pump.fun": g}}}, "en"))
+
+    def test_an_old_group_with_few_survivors_keeps_its_numbers(self):
+        """300 graduations a month ago, 9 still alive: only 9 are "still followed" at 7 days, but all 300 are old
+        enough, so the 3 % is a real seven-day figure and stays on the page."""
+        items = [{"created_ts": NOW - 30 * D, "event": None if i < 9 else 5.0, "last": 720.0 if i < 9 else 5.0}
+                 for i in range(300)]
+        g = L._lite(items, NOW)
+        self.assertEqual((g["at168"], g["old168"]), (9, 300))
+        self.assertIn("<td class=n>3.0% / 3.0%<small>300</small></td>",
+                      L.months_html({"months": {"2026-11": {"pump.fun": g}}}, "en"))
+
+    def test_data_built_without_the_count_shows_no_number(self):
+        g = {"n": 60, "s24": 0.2, "s168": 0.05, "at24": 12, "at168": 3, "half_dead_h": 2.0}
+        self.assertIn("<td class=n>– / –<small>60</small></td>", L.months_html({"months": {"2026-12": {"bags": g}}}, "en"))
+
+
+class SurvivalPage(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        L.drop_cache()
+        self.addCleanup(L.drop_cache)
+
+    def test_a_week_young_tracker_shows_no_seven_day_number(self):
+        p = os.path.join(self.tmp.name, "mlado.db")
+        now = int(time.time())
+        ltbase.build_db(p, counts={"pump.fun": 90}, recent=90, now=now, sniper_share=1.0, calls_days=1, hostile=False)
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
+            for lang, a24, a7 in (("en", "alive after 24 h", "alive after 7 days"),
+                                  ("hr", "živo nakon 24 h", "živo nakon 7 dana")):
+                html = L.survival_page(lang)
+                self.assertIn(f"<div><b>–</b><span>{a7}</span></div>", html)
+                self.assertRegex(html, rf"<div><b>\d[\d.,]* ?%</b><span>{a24}</span></div>")
+                table = html.split("id=table")[1].split("</table>")[0]
+                row = table.split("<b>pump.fun</b>")[1]
+                cells = re.findall(r"<td class=n>(.*?)</td>", row)
+                self.assertEqual(cells[5], "–", cells)                       # the 7 d column (n, 1 h, 6 h, 24 h, 3 d, 7 d)
+                self.assertNotEqual(cells[3], "–", cells)                    # 24 h is there
+                self.assertIn("<div class=lt-br>7 d<i></i><strong>–</strong></div>", html.split("id=fdv")[1])
+                curve = html.split("id=curve")[1].split("</svg>")[0]
+                self.assertIn(">pump.fun</text>", curve)                     # the end label has no seven-day percent
+                self.assertNotIn("168 h:", curve)                            # and no dot at 7 d
+        g = L.compute(L._ro(p), now=now)["launchpads"]["pump.fun"]
+        self.assertEqual(g["cp"]["168"]["old"], 0)
+        self.assertGreaterEqual(g["cp"]["24"]["old"], L.MIN_GROUP)
+        self.assertLess(g["span_h"], 168)
+
+    def test_a_copy_written_before_this_version_is_not_shown(self):
+        p = os.path.join(self.tmp.name, "survival.db")
+        ltbase.build_db(p, counts={"pump.fun": 40}, calls_days=1, hostile=False)
+        old = L.compute(L._ro(p), now=ltbase.NOW)
+        old.pop("v")
+        old["launchpads"]["pump.fun"]["n"] = 123456                          # a marker only the old copy has
+        with open(L._cache_file(p), "w") as f:
+            json.dump(old, f)
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
+            d, state = L.summary()
+        self.assertEqual(state, "ok")
+        self.assertEqual(d["v"], L.DATA_V)
+        self.assertEqual(d["launchpads"]["pump.fun"]["n"], 40)
+
+    def test_minute_candles_count_the_same_graduations_as_tracked(self):
+        """liste-10 / ostalo-4: "7.830 tracked" above "8.173 with minute candles"."""
+        p = os.path.join(self.tmp.name, "survival.db")
+        ltbase.build_db(p, counts={"pump.fun": 50}, calls_days=1, hostile=False)
+        con = lstore.connect(p)
+        pools = [r[0] for r in con.execute("SELECT pool FROM pools ORDER BY pool")]
+        tok = con.execute("SELECT token FROM pools WHERE pool=?", (pools[0],)).fetchone()[0]
+        # two pools the page does not count as graduations: a later pool of an old token (too big at its start) and a
+        # second pool of a token already counted. Both have minute candles.
+        con.execute("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, liq0, peak, launchpad) "
+                    "VALUES ('VelikiPool', 'VelikiToken', 'BIG / SOL', 'pumpswap', ?, ?, 0.002, 2000000, 1, 0.002, 'pump.fun')",
+                    (ltbase.NOW - 9 * D, ltbase.NOW - D))
+        con.execute("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, liq0, peak, launchpad) "
+                    "VALUES ('DrugiPool', ?, 'DUP / SOL', 'pumpswap', ?, ?, 0.00005, 50000, 1, 0.00005, 'pump.fun')",
+                    (tok, ltbase.NOW - D, ltbase.NOW - D))
+        for pool in ("VelikiPool", "DrugiPool"):
+            con.execute("INSERT INTO candles VALUES (?,?,?,?,?,?,?)", (pool, ltbase.NOW - 7200, 1e-4, 1e-4, 1e-4, 1e-4, 900))
+        con.executemany("INSERT INTO early (pool, src, n_min) VALUES (?, 'test', ?)",
+                        [(x, 360) for x in pools[:30]] + [(pools[30], 0), ("VelikiPool", 360), ("DrugiPool", 360)])
+        con.commit()
+        con.close()
+        d = L.compute(L._ro(p), now=ltbase.NOW)
+        self.assertEqual(d["totals"]["n"], 50)
+        self.assertEqual(d["totals"]["minute"], 30)
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
+            page = text(L.survival_page("en"))
+        self.assertIn("30 with minute candles", page)
 
 
 if __name__ == "__main__":
