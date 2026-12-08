@@ -91,7 +91,7 @@ T = {
                  age=("Age", "older than 30 days", "Survived the first weeks?"),
                  org=("Organic trading", "score 40+", "Real traders or bots?")),
         r_more="How we check: <a href=/blog/how-to-spot-a-rug-pull>7 checks from 10,650 tokens</a>.",
-        days="{n} days", years="{n} years",
+        days="{n} days", years="{n} years", older="older than {x}",
         # hubs
         hb_title="How to buy Solana meme coins: guides for the top 100 | MemeSonar",
         hb_desc="Step-by-step buying guides for the 100 biggest Solana meme coins, with the real contract address and "
@@ -167,8 +167,8 @@ T = {
                "preporuka. Token može proći sve provjere i svejedno pasti.",
         r_cols=("Provjera", "{sym}", "Sigurno", "Rezultat"),
         ok="prolazi", warn="oprez", bad="pada",
-        chk=dict(mint=("Mint authority", "isključen", "Mogu li se tiskati novi tokeni?"),
-                 freeze=("Freeze authority", "isključen", "Mogu li ti zamrznuti tokene?"),
+        chk=dict(mint=("Mint ovlast", "isključen", "Mogu li se tiskati novi tokeni?"),   # 8.12.: as on HR coin pages
+                 freeze=("Freeze ovlast", "isključen", "Mogu li ti zamrznuti tokene?"),
                  top=("Udio najvećih holdera", "ispod 35%", "Kontrolira li cijenu nekoliko novčanika?"),
                  dev=("Udio developera", "ispod 5%", "Može li kreator prodati kupcima?"),
                  liq=("Likvidnost", "barem $10k", "Možeš li prodati a da ga ne srušiš?"),
@@ -177,7 +177,7 @@ T = {
                  age=("Starost", "starije od 30 dana", "Je li preživio prve tjedne?"),
                  org=("Organsko trgovanje", "ocjena 40+", "Pravi traderi ili botovi?")),
         r_more="Kako provjeravamo: <a href=/hr/blog/kako-prepoznati-rug-pull>7 provjera iz 10.650 tokena</a>.",
-        days="{n} dana", years="{n} god.",
+        days="{n} dana", years="{n} god.", older="starije od {x}",
         hb_title="Kako kupiti Solana meme coine: vodiči za top 100 | MemeSonar",
         hb_desc="Vodiči korak po korak za kupnju 100 najvećih Solana meme coina, s pravom adresom ugovora i slippageom "
                 "za svaki bazen.",
@@ -386,8 +386,7 @@ def checks(r, lang):
         out.append(("holders", _P()._int(r["holders"], lang), "ok" if r["holders"] >= 1000 else "bad"))
     age = _age_days(r.get("created"))
     if age is not None:
-        txt = t["years"].format(n=_num(f"{age / 365:.1f}", lang)) if age >= 365 else t["days"].format(n=int(age))
-        out.append(("age", txt, "ok" if age >= 30 else "warn"))
+        out.append(("age", age_text(r, lang), "ok" if age >= 30 else "warn"))
     if r.get("organic") is not None:
         out.append(("org", _num(f"{r['organic']:.0f}/100", lang), "ok" if r["organic"] >= 40 else "warn"))
     return out
@@ -401,6 +400,23 @@ def _age_days(created):
     except ValueError:
         return None
     return max(0.0, (time.time() - ts) / 86400)
+
+
+def age_of(r):
+    """(days, at_least) of a stored coin: the oldest date we know (ui/coins.created_of). at_least = True when that
+    date is only the floor of the source (8.12., audit coin-8: nine coins showed the same "913 days"), so the age may
+    be worded "older than", never as an exact count."""
+    return _age_days(r.get("created")), bool(r.get("created_floor"))
+
+
+def age_text(r, lang):
+    """The age as the pages print it: "38 days", "2.5 years", or "older than 2.5 years" for a floored date."""
+    t = T[lang]
+    age, at_least = age_of(r)
+    if age is None:
+        return ""
+    txt = t["years"].format(n=_num(f"{age / 365:.1f}", lang)) if age >= 365 else t["days"].format(n=int(age))
+    return t["older"].format(x=txt) if at_least else txt
 
 
 def score(r):
@@ -443,7 +459,7 @@ def prediction(slug, lang):
     o = K.ours(r["mint"], P.PUBLIC_DELAY_S)
     sig = signals(r, o, lang)
     pos, neg = sum(1 for s in sig if s[2] > 0), sum(1 for s in sig if s[2] < 0)
-    rows = [x for x in K.top() if x.get("mcap")]
+    rows = [x for x in K.shown() if x.get("mcap")]
     sc = []
     for lab, m in t["sc_names"]:
         cap = (r["mcap"] or 0) * m
@@ -538,7 +554,7 @@ def hub(kind, lang):
     from ui import coins as K
     P = _P()
     t = T[lang]
-    rows = K.top()
+    rows = K.shown()   # 8.12. (liste-6): the same set and ranks as the top list, not the unfiltered stored one
     if kind == "rug":
         return rug_hub(rows, lang)
     out = []
@@ -796,7 +812,7 @@ def daily(kind, lang):
     P = _P()
     t, lt = T[lang], LT[lang]
     h1, title, desc, lead, metric = lt[kind]
-    rows = _pick(kind, K.top())[:LIST_N]
+    rows = _pick(kind, K.shown())[:LIST_N]
     trs = []
     for i, x in enumerate(rows, 1):
         x["a"] = json.loads(x.get("audit") or "{}")
@@ -804,8 +820,7 @@ def daily(kind, lang):
         if kind == "trending":
             m = _num(f"{x['traders24']:,}", lang)
         elif kind == "new":
-            d = _age_days(x["created"])
-            m = t["days"].format(n=int(d)) if d < 365 else t["years"].format(n=_num(f"{d / 365:.1f}", lang))
+            m = age_text(x, lang)
         else:
             m = None
         cells = [(str(i), "mut"),
@@ -872,7 +887,7 @@ def urls():
     from ui import coins as K
     out = [(T["en"]["buy_hub"], T["hr"]["buy_hub"], "0.7"), (T["en"]["rug_hub"], T["hr"]["rug_hub"], "0.7")]
     out += [(v["en"], v["hr"], "0.8") for v in LISTS.values()]
-    for x in K.top():
+    for x in K.shown():
         s = x["slug"]
         out += [(T["en"][k].format(s=s), T["hr"][k].format(s=s), "0.6") for k in ("pp", "buy", "rug")]
     return out

@@ -26,6 +26,13 @@ does not use goes to the other. Behind target, the next day's target grows by it
 left). Everything stops at STOP_AT calls used this month or when /key says fewer than RESERVE calls remain.
 Requests are spaced 0.15 s (~400 a minute, under the plan's 500); deep_hist / wallets run in small batches with a
 pause between, and the process runs niced (ops/cpuguard may pause it as well).
+
+Owner, 8.12.2026: "Skupljaj samo ono što stranice čitaju" (longtail/paused.py, switches in longtail/config.json).
+Off unless switched on: the 1-second candles, the holder counts, the trending snapshots, the stored trades of the
+first 30 minutes (the sniper summary is still computed) and the top-trader PnL with its aggregate. A read that is off
+is still walked in its old place and order, without the call: the pool or token is noted and the call is counted as
+not made (paused_calls). Budget counts those as spent (target, plan, stop), so history, the minute candles, the
+sniper reads and the pump trades get exactly the allowance they had, and the calls not made are spent on nothing.
 """
 import os
 import sqlite3
@@ -35,6 +42,7 @@ from zoneinfo import ZoneInfo
 
 from longtail import collect, deep, store
 from longtail import gecko as G
+from longtail import paused as P
 from longtail import wallets
 
 ZG = ZoneInfo("Europe/Zagreb")
@@ -141,8 +149,13 @@ class Budget:
             return ours
         return self.used_month + max(0, ours - self._ours_at_check)
 
+    def not_made_month(self, now=None, before=None):
+        """Calls this month that a paused read did not make (longtail/paused.py); `before`: only days before it."""
+        return P.not_made(self.con, month=_utc_day(now).strftime("%Y-%m"), before=before)
+
     def stopped(self, now=None):
-        if self.used_now(now) >= STOP_AT:
+        # the calls not made count as used here too: the collection stops where it would have stopped with them
+        if self.used_now(now) + self.not_made_month(now) >= STOP_AT:
             return True
         if self.remaining is not None:
             since = max(0, self._ours_month(now) - self._ours_at_check)
@@ -157,6 +170,9 @@ class Budget:
         if v is not None:
             return int(v)
         start_used = max(0, self.used_now(now) - self.today(now=now))
+        # 8.12.: what a paused read did not call on earlier days counts as used, or every day under its target would
+        # raise the next targets and the calls would be spent on something else
+        start_used += self.not_made_month(now, before=day.isoformat())
         t = day_target(STOP_AT - start_used, day)
         store.kv_set(self.con, key, t)
         return t
@@ -165,11 +181,16 @@ class Budget:
         """{job: calls it may still spend today} for hist, deep_hist and wallet (live is never limited here)."""
         now = now if now is not None else time.time()
         tgt = self.target(now)
-        used = {j: self.today(j, now) for j in ("live", "hist", "deep_hist", "wallet")}
-        spent = self.today(now=now)
-        y = self.con.execute("SELECT n FROM calls WHERE day=? AND job='live'",
-                             ((_utc_day(now) - timedelta(days=1)).isoformat(),)).fetchone()
-        live_exp = max(used["live"], (y[0] if y else 0) or LIVE_DAY)
+        day, yday = _utc_day(now).isoformat(), (_utc_day(now) - timedelta(days=1)).isoformat()
+        # 8.12.: a call a paused read did not make counts against its job exactly like a call made, so no other job
+        # gets a larger allowance because of it (longtail/paused.py)
+        used = {j: self.today(j, now) + P.not_made(self.con, day=day, job=j)
+                for j in ("live", "hist", "deep_hist", "wallet")}
+        made = self.today(now=now)
+        spent = made + P.not_made(self.con, day=day)
+        y = self.con.execute("SELECT n FROM calls WHERE day=? AND job='live'", (yday,)).fetchone()
+        y_live = ((y[0] if y else 0) or 0) + P.not_made(self.con, day=yday, job="live")
+        live_exp = max(used["live"], y_live or LIVE_DAY)
         other = spent - sum(used.values())                     # meta, makro, ...: already spent, counted as is
         hist_cap = 0 if hist_done else min(HIST_NIGHT, max(0, tgt - live_exp - other - REST_MIN))
         z = datetime.fromtimestamp(now, ZG)
@@ -180,7 +201,8 @@ class Budget:
         caps = split_rest(rest, used, idle)
         # spread over the day: what may be spent by now is the cap times the share of the day gone, plus one hour
         frac = min(1.0, ((now % 86400) + 3600) / 86400)
-        out = {"target": tgt, "spent": spent, "rest": rest, "hist": max(0, hist_cap - used["hist"])}
+        out = {"target": tgt, "spent": made, "paused": spent - made, "rest": rest,
+               "hist": max(0, hist_cap - used["hist"])}
         for j, c in caps.items():
             cap = min(c, WALLET_DAY) if j == "wallet" else c
             out[j] = max(0, int(cap * frac) - used[j])
@@ -198,17 +220,41 @@ def live_deep(con, gk, now):
     """Deep reads for pools we saw being born (first seen within an hour of creation)."""
     q = lambda sql, *a: con.execute(sql, a).fetchall()  # noqa: E731
     young = "first_seen_ts - created_ts < 3600 AND fdv0 >= 20000"
+    sec, hol = P.on("seconds"), P.on("holders")   # 8.12.: off unless longtail/config.json turns them on
     for r in q(f"SELECT pool FROM pools WHERE {young} AND created_ts <= ? AND created_ts > ? AND pool NOT IN "
                "(SELECT pool FROM snipers)", now - 35 * 60, now - 20 * 3600):
         deep.snipers(con, gk, r["pool"])
-        deep.seconds(con, gk, r["pool"])
+        if sec:
+            deep.seconds(con, gk, r["pool"])
+        else:
+            P.skip(con, "live", "seconds", r["pool"], now)
     for r in q(f"SELECT pool FROM pools WHERE {young} AND created_ts <= ? AND pool NOT IN (SELECT pool FROM early)",
                now - 6 * 3600 - 300):
         deep.early(con, gk, r["pool"])
-    for r in q(f"SELECT pool FROM pools WHERE {young} AND created_ts <= ? AND created_ts > ? AND pool NOT IN "
-               "(SELECT pool FROM holders)", now - 24 * 3600, now - 6 * 86400):
-        deep.holders(con, gk, r["pool"])
+    noted = "" if hol else " AND pool NOT IN (SELECT id FROM paused_seen WHERE kind = 'holders')"
+    try:
+        due = q(f"SELECT pool FROM pools WHERE {young} AND created_ts <= ? AND created_ts > ? AND pool NOT IN "
+                f"(SELECT pool FROM holders){noted}", now - 24 * 3600, now - 6 * 86400)
+    except sqlite3.Error:
+        if hol:
+            raise
+        due = []   # the notes cannot be read: nothing is passed over or counted; the reads above are already done
+    for r in due:
+        if hol:
+            deep.holders(con, gk, r["pool"])
+        else:
+            P.skip(con, "live", "holders", r["pool"], now)
     con.commit()
+
+
+def trending_step(con, gk, now):
+    """The trending pools of this moment (2 calls). 8.12.: nothing reads the table, so off unless the switch trending
+    is on (longtail/paused.py); the two calls are then counted as not made. Returns True when the snapshot was read."""
+    if P.on("trending"):
+        deep.trending_snap(con, gk, now)
+        return True
+    P.note(con, "live", "trending", 2, now)
+    return False
 
 
 # ---------- history --------------------------------------------------------------------------------------------------
@@ -305,27 +351,34 @@ class Guard:
 HIST_POOLS = ("fdv0 >= 20000 AND created_ts < :old AND NOT (first_seen_ts - created_ts < 3600 AND created_ts > :week)")
 
 
-def deep_due(con, kind, now, limit=20, max_age_d=None, min_age_d=None):
-    """Historical graduations (not the live ones, live_deep reads those) without a `kind` read, newest first."""
+def deep_due(con, kind, now, limit=20, max_age_d=None, min_age_d=None, skip_noted=False):
+    """Historical graduations (not the live ones, live_deep reads those) without a `kind` read, newest first.
+    skip_noted (the read is off, longtail/paused.py): also without a note that the read was passed over."""
     table = {"snipers": "snipers", "early": "early", "seconds": "seconds", "holders": "holders"}[kind]
-    a = {"old": int(now - 86400), "week": int(now - 7 * 86400), "lim": limit,
+    a = {"old": int(now - 86400), "week": int(now - 7 * 86400), "lim": limit, "kind": kind,
          "oldest": int(now - max_age_d * 86400) if max_age_d is not None else 0,
          "youngest": int(now - min_age_d * 86400) if min_age_d is not None else int(now)}
+    noted = "AND NOT EXISTS (SELECT 1 FROM paused_seen s WHERE s.kind = :kind AND s.id = p.pool) " if skip_noted else ""
     return [r[0] for r in con.execute(   # NOT EXISTS: a primary-key probe per pool, walking pools_created newest first
         f"SELECT pool FROM pools p WHERE {HIST_POOLS} AND created_ts >= :oldest AND created_ts <= :youngest AND NOT "
-        f"EXISTS (SELECT 1 FROM {table} x WHERE x.pool = p.pool) ORDER BY created_ts DESC LIMIT :lim", a).fetchall()]
+        f"EXISTS (SELECT 1 FROM {table} x WHERE x.pool = p.pool) {noted}ORDER BY created_ts DESC LIMIT :lim",
+        a).fetchall()]
 
 
 _FIN = {"t": 0.0}
 
 
-def deep_hist_step(con, gk, max_calls=BATCH, now=None):
+def deep_hist_step(con, gk, max_calls=BATCH, now=None, out=None):
     """Up to about max_calls calls of deep reads for historical graduations. Returns the calls used (0: nothing due).
     Order: paths first (the survival curve needs them), then snipers (only < 30 days: the trades API has no older
-    window), minute candles of the first 6 h, second candles of the first 15 min, holders."""
+    window), minute candles of the first 6 h, second candles of the first 15 min, holders.
+    8.12.: second candles and holders are off unless their switch is on (longtail/paused.py). A pool whose turn it is
+    is then noted and counted as one call not made, out of the same max_calls, with no request; out["paused"] is how
+    many (the caller treats the step as busy)."""
     now = now if now is not None else time.time()
     start = gk.calls
-    left = lambda: max_calls - (gk.calls - start)  # noqa: E731
+    passed = [0]
+    left = lambda: max_calls - (gk.calls - start) - passed[0]  # noqa: E731
     if abs(now - _FIN["t"]) >= 60:   # paths and graduation prices: once a minute is enough (two table scans)
         _FIN["t"] = now
         collect.finalize(con, gk, now, limit=max(1, max_calls // 4))
@@ -344,39 +397,67 @@ def deep_hist_step(con, gk, max_calls=BATCH, now=None):
               "SELECT COALESCE(at_grad, at_24h, max_7d) FROM holders WHERE pool=?"))
     for kind, read, check in reads:
         g = Guard(con, kind)
-        for pool in deep_due(con, kind, now, limit=max(1, left()), max_age_d=g.max_age_d()):
+        off = kind in ("seconds", "holders") and not P.on(kind)
+        try:
+            due = deep_due(con, kind, now, limit=max(1, left()), max_age_d=g.max_age_d(), skip_noted=off)
+        except sqlite3.Error:
+            if not off:
+                raise
+            due = []   # the notes cannot be read: nothing is passed over or counted, the step goes on
+        for pool in due:
             if left() <= 0:
                 break
+            if off:
+                if P.skip(con, "deep_hist", kind, pool, now):
+                    passed[0] += 1
+                continue
             read(pool)
             created = con.execute("SELECT created_ts FROM pools WHERE pool=?", (pool,)).fetchone()[0]
             r = con.execute(check, (pool,)).fetchone()
             g.note((now - created) / 86400, bool(r and r[0]))
     con.commit()
+    if out is not None:
+        out["paused"] = passed[0]
     return gk.calls - start
 
 
 # ---------- wallets --------------------------------------------------------------------------------------------------
 
-def wallet_step(con, icon, gk, now=None, max_calls=BATCH):
+def wallet_step(con, icon, gk, now=None, max_calls=BATCH, out=None):
     """Top-trader PnL for every candidate token (graduations >= 1.5x, MemeSonar's lists, 24 h movers, pumps), trades
-    around midcap pumps, and (every 6 h, no call) the per-wallet aggregate across tokens. Returns calls used."""
+    around midcap pumps, and (every 6 h, no call) the per-wallet aggregate across tokens. Returns calls used.
+    8.12.: the top-trader PnL and its aggregate are off unless the switch top_traders is on (longtail/paused.py):
+    nothing reads i2_cg_pnl / i2_cg_tok / i2_cg_wallet. A candidate whose turn it is is then noted (in the tracker's
+    database, at its usual refresh) and counted as one call not made out of the same max_calls; out["paused"] is how
+    many. The trades around midcap pumps (i2_trades, which the wallet analysis reads) run as before, in what is left."""
     now = now if now is not None else time.time()
     start = gk.calls
     wallets.ensure(icon)
+    pnl_on = P.on("top_traders")
+    passed = {} if pnl_on else P.seen(con, "top_traders")
+    noted = 0
     cands = wallets.candidates(con, now)
-    for c in wallets.due_candidates(icon, cands, now, limit=max(1, max_calls)):
-        if gk.calls - start >= max_calls:
+    for c in wallets.due_candidates(icon, cands, now, limit=max(1, max_calls), also_read=passed):
+        if gk.calls - start + noted >= max_calls:
             break
+        if not pnl_on:
+            if P.skip(con, "wallet", "top_traders", c["token"], now):
+                noted += 1
+            continue
         wallets.note_token(icon, c, now)
         wallets.pnl(icon, gk, c["token"], now)
-    if gk.calls - start < max_calls:
+    if noted:
+        con.commit()
+    if out is not None:
+        out["paused"] = noted
+    if gk.calls - start + noted < max_calls:
         try:
             evs = wallets.due_events(icon, limit=2)
         except sqlite3.Error:   # no i2_events table (a wallet DB without MemeSonar's event pass)
             evs = []
         for ev in evs:
             wallets.event_trades(icon, gk, ev["eid"], ev["token"], ev["t0"])
-    if now - float(wallets.kv(icon, "agg_ts", 0)) > 6 * 3600:
+    if pnl_on and now - float(wallets.kv(icon, "agg_ts", 0)) > 6 * 3600:
         wallets.aggregate(icon, now)
     return gk.calls - start
 
@@ -412,7 +493,8 @@ def run(gk, rpc, log=print):
         try:
             b.check()
             if b.stopped():
-                log(f"budget: {b.used_now()} calls used (stop at {STOP_AT}, reserve {RESERVE}), collection paused")
+                log(f"budget: {b.used_now()} calls used, {b.not_made_month()} not made on purpose (stop at {STOP_AT}, "
+                    f"reserve {RESERVE}), collection paused")
                 time.sleep(3600)
                 continue
             b.job = "live"
@@ -430,12 +512,12 @@ def run(gk, rpc, log=print):
             if due("deep", 300):
                 live_deep(con, gk, now)
             if due("trending", 600):
-                deep.trending_snap(con, gk, now)
+                trending_step(con, gk, now)
             done = hist_done(con, now)
             plan = b.plan(now, hist_done=done)
             if due("pace_log", 3600):
-                log("pace: target {target}, spent {spent}, hist {hist}, deep_hist {deep_hist}, wallet {wallet} "
-                    "left now".format(**plan))
+                log("pace: target {target}, spent {spent}, not made on purpose {paused}, hist {hist}, "
+                    "deep_hist {deep_hist}, wallet {wallet} left now".format(**plan))
             if night() and not done and plan["hist"] > 0 and b.night_used() < HIST_NIGHT:
                 b.job = "hist"
                 if hist_step(con, gk, rpc, log, now):
@@ -443,13 +525,16 @@ def run(gk, rpc, log=print):
                     continue      # history runs back to back inside the window
             if plan["deep_hist"] > 0:
                 b.job = "deep_hist"
-                used = deep_hist_step(con, gk, min(BATCH, plan["deep_hist"]), now)
-                b.set_idle("deep_hist", now, idle=not used)
-                pause = 1 if used else 5
+                st = {}
+                used = deep_hist_step(con, gk, min(BATCH, plan["deep_hist"]), now, out=st)
+                busy = bool(used or st.get("paused"))   # a step that only passed over paused reads used its share too
+                b.set_idle("deep_hist", now, idle=not busy)
+                pause = 1 if busy else 5
             if icon is not None and plan["wallet"] > 0 and due("wallet", 60):
                 b.job = "wallet"
-                used = wallet_step(con, icon, gk, now, min(BATCH, plan["wallet"]))
-                b.set_idle("wallet", now, idle=not used)
+                st = {}
+                used = wallet_step(con, icon, gk, now, min(BATCH, plan["wallet"]), out=st)
+                b.set_idle("wallet", now, idle=not (used or st.get("paused")))
         except Exception as e:  # noqa: BLE001  a bad answer must not stop a two-week collection
             log("error:", repr(e)[:300])
         b.job = "live"

@@ -15,6 +15,7 @@ import threading
 import time
 import urllib.request
 
+from kvaliteta import vrata
 from ui.html import esc
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,16 +23,22 @@ DB = os.environ.get("PUBLIC_DB") or os.path.join(ROOT, "public.db")
 SRC = "https://lite-api.jup.ag/tokens/v2/tag?query=verified"
 REFRESH_S = int(os.environ.get("COINS_REFRESH_S", str(3 * 3600)))
 TOP = 100
-MIN_LIQ, MIN_HOLDERS, MIN_MCAP, MIN_VOL = 50_000, 1_000, 300_000, 10_000
-MIN_LIQ_SHARE = 0.002          # liquidity below 0.2% of market cap = the market cap is not real (thin pool, fake price)
-NOT_MEME = {"stable", "stocks", "rwa", "major", "defi", "xstocks", "equities", "lst"}
+MIN_LIQ, MIN_HOLDERS, MIN_MCAP = 50_000, 1_000, 300_000   # this list's own extra floors (a public "top" list)
+# 8.12. (prijedlog 1, kvaliteta/vrata.py): the volume floor, the liquidity share and the meme test are the gate's, the
+# one place for them; pick() asks the gate instead of keeping its own copy
+MIN_VOL = vrata.VOL24
+MIN_LIQ_SHARE = vrata.UDIO_LIKV
+NOT_MEME = vrata.NE_MEME_TAGOVI
+# Jupiter's createdAt bottoms out on 7 June 2024 and firstPool.createdAt on 10 June 2024 for every older token (nine
+# coins showed "913 days" on 7.12.): a date inside this window is "at least this old", never an exact age
+CREATED_FLOOR = ("2024-06-05", "2024-06-10")
 BAD = re.compile(r"nigg|fag|hitler|retard|nazi|rape|porn|fuck|cunt|dick|cock|pussy|dojk|fap|cum\b|sex|scam", re.I)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS coins (mint TEXT PRIMARY KEY, slug TEXT UNIQUE, symbol TEXT, name TEXT, icon TEXT,
     rank INTEGER, mcap REAL, fdv REAL, price REAL, liq REAL, holders INTEGER, vol24 REAL, chg1h REAL, chg24h REAL,
     buys24 INTEGER, sells24 INTEGER, traders24 INTEGER, organic REAL, created TEXT, audit TEXT, updated INTEGER,
-    win TEXT);
+    win TEXT, created_floor INTEGER);
 CREATE TABLE IF NOT EXISTS coin_hist (mint TEXT, ts INTEGER, price REAL, mcap REAL, holders INTEGER, liq REAL,
     PRIMARY KEY (mint, ts));
 """
@@ -42,10 +49,11 @@ def connect(path=None):
     con = sqlite3.connect(path or DB, timeout=30)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
-    try:
-        con.execute("ALTER TABLE coins ADD COLUMN win TEXT")   # tables made before the column existed
-    except sqlite3.OperationalError:
-        pass
+    for col in ("win TEXT", "created_floor INTEGER"):   # tables made before the column existed
+        try:
+            con.execute(f"ALTER TABLE coins ADD COLUMN {col}")
+        except sqlite3.OperationalError:
+            pass
     return con
 
 
@@ -91,37 +99,79 @@ def day_series(row, idx, value):
 
 
 def pick(tokens):
-    """Meme tokens worth listing, biggest first: tagged meme or launched on pump.fun / bonk.fun, real pool, traded today."""
+    """Meme tokens worth listing, biggest first. 8.12.: the gate (kvaliteta/vrata.py) decides "trades, real pool, a
+    meme by positive evidence and nothing against it" (bridged copies and non-memes never get a rank, so the stored
+    rank has no gaps); on top of it this list's own floors (liquidity, holders, market cap) and the word filter."""
     out = []
     for t in tokens:
-        tags = set(t.get("tags") or [])
-        if tags & NOT_MEME or not ("meme" in tags or str(t.get("id", "")).endswith(("pump", "bonk"))):
+        if not vrata.presudi(vrata.iz_jupitera(t)).ok:
             continue
         liq, mcap = t.get("liquidity") or 0, t.get("mcap") or 0
-        if liq < MIN_LIQ or (t.get("holderCount") or 0) < MIN_HOLDERS or mcap < MIN_MCAP or _vol(t) < MIN_VOL:
+        if liq < MIN_LIQ or (t.get("holderCount") or 0) < MIN_HOLDERS or mcap < MIN_MCAP:
             continue
-        if liq < mcap * MIN_LIQ_SHARE or BAD.search(f"{t.get('symbol', '')} {t.get('name', '')}"):
+        if BAD.search(f"{t.get('symbol', '')} {t.get('name', '')}"):
             continue
         out.append(t)
     out.sort(key=lambda t: -(t.get("mcap") or 0))
     return out[:TOP]
 
 
-_BRIDGED_RX = re.compile(r"\(wormhole\)|\bbridged\b|\bwormhole\b", re.I)
-
-
 def listable(r):
-    """True for a stored top coin the public top LIST table may show (7.12., audit): not a non-meme by
-    veliki/universe.non_meme (stables, majors, xStocks, LSTs) and not a bridged copy ("(Wormhole)", "bridged").
-    Display only: pick() / store() / top() and everything built on them (coin pages, sitemap) are unchanged."""
-    sym, name = r.get("symbol") or "", r.get("name") or ""
-    if _BRIDGED_RX.search(f"{sym} {name}"):
-        return False
+    """True for a stored top coin with nothing against it being a meme (7.12., audit): not a non-meme (stables,
+    majors, xStocks, LSTs, gold) and not a bridged copy ("(Wormhole)", "bridged"). 8.12.: the gate's meme test."""
     try:
-        from veliki import universe
-        return not universe.non_meme(sym, name)
+        return vrata.meme_dokaz({"symbol": r.get("symbol"), "name": r.get("name")}) is not False
     except Exception:  # noqa: BLE001
         return True
+
+
+def _iso(ts):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(ts)))
+
+
+def _own_created(mints):
+    """{mint: unix} of the oldest pool date our own collectors hold (DexScreener's pairCreatedAt in midcap.db and
+    dugo.db), read-only; {} when neither is there."""
+    out = {}
+    ms = [m for m in mints if m]
+    if not ms:
+        return out
+    paths = []
+    try:
+        from veliki import midcap
+        paths.append((midcap.db_path(), "SELECT mint, created_ts FROM tokens WHERE created_ts > 0 AND mint IN ({q})"))
+    except Exception:  # noqa: BLE001
+        pass
+    paths.append((os.environ.get("DUGO_DB") or os.path.join(ROOT, "dugo.db"),
+                  "SELECT mint, created_ts FROM tokens WHERE created_ts > 0 AND mint IN ({q})"))
+    for path, sql in paths:
+        con = _ro(path)
+        if con is None:
+            continue
+        try:
+            for i in range(0, len(ms), 500):
+                part = ms[i:i + 500]
+                for m, ts in con.execute(sql.format(q=",".join("?" * len(part))), part):
+                    if ts and (m not in out or ts < out[m]):
+                        out[m] = int(ts)
+        except sqlite3.Error:
+            pass
+        finally:
+            con.close()
+    return out
+
+
+def created_of(t, own=None):
+    """(ISO date, floor) of a Jupiter token: the OLDEST date we know (Jupiter's createdAt, its first pool, our own
+    collectors' pool date). floor = 1 when the only dates are Jupiter's floored ones (CREATED_FLOOR): the coin is
+    "at least this old" and no page may print an exact age from it."""
+    ds = [str(x) for x in (t.get("createdAt"), (t.get("firstPool") or {}).get("createdAt")) if x]
+    jup = min(ds, key=lambda x: x[:19]) if ds else None
+    if own and (jup is None or _iso(own)[:19] <= jup[:19]):
+        return _iso(own), 0          # a real pool date of our own, as old as or older than Jupiter's
+    if jup is None:
+        return None, None
+    return jup, 1 if CREATED_FLOOR[0] <= jup[:10] <= CREATED_FLOOR[1] else 0
 
 
 def _token_slugs():
@@ -143,6 +193,7 @@ def store(tokens, con=None, now=None):
         old = {r["mint"]: r["slug"] for r in con.execute("SELECT mint, slug FROM coins")}
         pages = _token_slugs()   # 15.11.: a coin that already has a token page keeps that page's slug
         taken = set(old.values()) | pages[1]
+        own_created = _own_created([t.get("id") for t in tokens])   # 8.12. (coin-8): the oldest date we know
         con.execute("UPDATE coins SET rank = NULL")
         for i, t in enumerate(tokens, 1):
             mint = t["id"]
@@ -150,20 +201,22 @@ def store(tokens, con=None, now=None):
             taken.add(slug)
             s24 = t.get("stats24h") or {}
             s1 = t.get("stats1h") or {}
+            created, floor = created_of(t, own_created.get(mint))
             con.execute("""INSERT INTO coins (mint, slug, symbol, name, icon, rank, mcap, fdv, price, liq, holders, vol24,
-                chg1h, chg24h, buys24, sells24, traders24, organic, created, audit, updated, win)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(mint) DO UPDATE SET symbol=excluded.symbol,
+                chg1h, chg24h, buys24, sells24, traders24, organic, created, audit, updated, win, created_floor)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(mint) DO UPDATE SET symbol=excluded.symbol,
                 name=excluded.name, icon=excluded.icon, rank=excluded.rank, mcap=excluded.mcap, fdv=excluded.fdv,
                 price=excluded.price, liq=excluded.liq, holders=excluded.holders, vol24=excluded.vol24,
                 chg1h=excluded.chg1h, chg24h=excluded.chg24h, buys24=excluded.buys24, sells24=excluded.sells24,
                 traders24=excluded.traders24, organic=excluded.organic, created=excluded.created,
-                audit=excluded.audit, updated=excluded.updated, win=excluded.win""",
+                audit=excluded.audit, updated=excluded.updated, win=excluded.win,
+                created_floor=excluded.created_floor""",
                         (mint, slug, (t.get("symbol") or "").strip(), (t.get("name") or "").strip(), t.get("icon"), i,
                          t.get("mcap"), t.get("fdv"), t.get("usdPrice"), t.get("liquidity"), t.get("holderCount"),
                          (s24.get("buyVolume") or 0) + (s24.get("sellVolume") or 0), s1.get("priceChange"),
                          s24.get("priceChange"), s24.get("numBuys"), s24.get("numSells"), s24.get("numTraders"),
-                         t.get("organicScore"), t.get("createdAt") or (t.get("firstPool") or {}).get("createdAt"),
-                         json.dumps(t.get("audit") or {}), now, json.dumps(_win(t))))
+                         t.get("organicScore"), created, json.dumps(t.get("audit") or {}), now,
+                         json.dumps(_win(t)), floor))
             con.execute("INSERT OR REPLACE INTO coin_hist VALUES (?,?,?,?,?,?)",
                         (mint, now, t.get("usdPrice"), t.get("mcap"), t.get("holderCount"), t.get("liquidity")))
         con.execute("DELETE FROM coin_hist WHERE ts < ?", (now - 400 * 86400,))
@@ -179,6 +232,10 @@ def refresh():
     with urllib.request.urlopen(req, timeout=60) as r:
         data = json.loads(r.read())
     picked = pick(data)
+    try:   # 8.12.: the class of every verified token (tags, launchpad, liquidity over every pool) for the gate, from
+        vrata.spremi_klase(data)   # the response we already hold: no extra call; the list never waits on it
+    except Exception as e:  # noqa: BLE001
+        print(f"javni tokeni: klase tokena nisu spremljene: {type(e).__name__}: {e}"[:200], flush=True)
     del data
     if len(picked) < 10:
         raise RuntimeError(f"premalo tokena ({len(picked)})")
@@ -242,6 +299,25 @@ def top():
         return []
     finally:
         con.close()
+
+
+def shown():
+    """The top list every public page shows (8.12., audit liste-6 / presjek-1): top() without the rows the gate
+    refuses (a bridged copy, a non-meme, no trading, a thin pool), ranked 1..n AFTER the filter, so the main list, the
+    daily lists, the rug-check and how-to-buy hubs and their counts are one set. pick() already ranks only passing
+    tokens; this also covers rows stored before that and a refresh that has not run yet. Never raises."""
+    rows = top()
+    try:
+        klase = vrata.klase_za([r["mint"] for r in rows])
+        out = [r for r in rows if vrata.ocijeni({"mint": r["mint"], "symbol": r.get("symbol"), "name": r.get("name"),
+                                                 "mcap": r.get("mcap"), "fdv": r.get("fdv"), "liq": r.get("liq"),
+                                                 "vol24": r.get("vol24")},
+                                                klasa=klase.get(r["mint"]), strogo=False).ok]
+    except Exception:  # noqa: BLE001 - the gate unreadable: the stored list as it is
+        out = rows
+    for i, r in enumerate(out, 1):
+        r["rank"] = i
+    return out
 
 
 def coin(slug):

@@ -41,6 +41,12 @@ def fill(con, c, now, clock, log=print, kind="backfill", max_events=None, gt_bud
         con.commit()
         out["discover"] = {"kept": kept, "seen": seen}
         log(f"{store.PREFIX}tokeni: {kept} memecoina u pojasu od {seen} viđenih")
+    else:   # 8.12.: between discoveries the list's values come from one free DexScreener read a pass
+        try:
+            n, asked = pumpe.osvjezi(con, c, now, log)
+            out["osvjezeno"] = {"n": n, "asked": asked}
+        except Exception as e:  # noqa: BLE001 - the pass goes on; the list then shows only what is fresh enough
+            log(f"{store.PREFIX}osvježavanje popisa nije uspjelo: {type(e).__name__}")
     rpc = _rpc(c)
     blocks = px = None
     read, rounds, b = 0, 0, {}

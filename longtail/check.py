@@ -1,0 +1,920 @@
+"""Check one token by its address: is it a launchpad graduation, is it still alive by the tracker's own rule, how did
+graduations that were still alive at the same age fare, and what Solana says right now.
+
+  python3 -m longtail.check <mint> [--lang en|hr] [--json]
+
+Order of work, the cheap step first:
+  a. the input must be base58 that decodes to 32 bytes, else "invalid" and no call of any kind;
+  b. the tracker's database (read only): the token's graduation pool and its fate with the tracker's rule (0 calls);
+  c. not in the database: one CoinGecko call for the token's pools and one for the graduation pool's hourly candles;
+  d. Solana: one getMultipleAccounts (mint, pool, pump.fun bonding-curve account) on the public RPC;
+  e. the cohort numbers from ui.longtailpub.summary() (no second pass over the database).
+
+Budget (module state, in memory only): one try per request, no sleep, 6 s CoinGecko / 4 s RPC timeout, 8 s per check;
+cache per confirmed mint 5 min (Solana part 60 s); 400 uncached checks per UTC day; 2 live checks at a time; 30 live
+checks per visitor per hour (a salted hash of the visitor, never stored or logged); breakers after 2 CoinGecko / 3 RPC
+failures in a row pause that source for 10 min; a bot never triggers a live call.
+
+Never: SOLANA_RPC_URL (the real-money RPC), a signature, a trade, a wallet address in the result (the input when it is
+not a mint, authorities, holders, buyers), the API key in any output, a weight, threshold or formula in the text.
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from longtail import pumpcurve as PC
+
+RPC_DEFAULT = "https://api.mainnet-beta.solana.com"
+RPC_ENV = "LONGTAIL_CHECK_RPC_URL"   # never SOLANA_RPC_URL: that one is the real-money RPC (trade/wallet.py)
+PUMPSWAP_PROGRAM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
+TOKEN_PROGRAMS = {"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA": "token",
+                  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb": "token-2022"}
+RISKY_EXT = ("permanentDelegate", "transferFeeConfig", "transferHook", "defaultAccountState", "nonTransferable",
+             "pausableConfig")
+CG_TIMEOUT_S = 6.0
+RPC_TIMEOUT_S = 4.0
+TOTAL_S = 8.0
+CACHE_S = 300
+RPC_CACHE_S = 60
+DAY_CAP = 400
+CONCURRENT = 2
+VISITOR_HOUR = 30
+CG_BREAK_N, RPC_BREAK_N, BREAK_S = 2, 3, 600
+WINDOW_H = 168
+HORIZON_CANDLES = 170   # collect.finalize stores HORIZON_H + 2 hourly candles from the pool's creation
+PATH_MAX = 200
+BOT_RE = re.compile(r"bot|crawl|spider|preview|fetch|facebookexternalhit|whatsapp", re.I)   # 8.12.: link previews of a
+# shared ?token= check link (Facebook, Instagram, WhatsApp) carry none of the five words
+ADDR_RE = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
+CREDIT = "Powered by CoinGecko API (https://www.coingecko.com/en/api/) · onchain reads: Solana mainnet public RPC"
+STATES = ("graduated", "on_curve", "not_launchpad", "not_token", "invalid", "not_indexed", "unavailable", "busy")
+
+_lock = threading.Lock()
+_sem = threading.BoundedSemaphore(CONCURRENT)
+_SALT = os.urandom(16)
+_st = {}
+
+
+def _fresh_state():
+    return {"day": None, "n": {"checks": 0, "cg": 0, "rpc": 0, "cached": 0, "refused": 0}, "uncached": 0,
+            "cache": {}, "visitors": {},
+            "brk": {"cg": {"fails": 0, "until": 0.0}, "rpc": {"fails": 0, "until": 0.0}}}
+
+
+def reset():
+    """Forget the counters, the cache, the visitors and the breakers (tests; a restart does the same)."""
+    with _lock:
+        _st.clear()
+        _st.update(_fresh_state())
+
+
+reset()
+
+
+def _roll(now):
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    if _st["day"] != day:
+        _st["day"] = day
+        _st["n"] = {k: 0 for k in _st["n"]}
+        _st["uncached"] = 0
+
+
+def stats():
+    """Today's counters: checks, cg, rpc, cached, refused (no mint, no visitor), plus the uncached count and cap."""
+    with _lock:
+        return {"day": _st["day"], **_st["n"], "uncached": _st["uncached"], "cap": DAY_CAP}
+
+
+def _count(key, k=1):
+    with _lock:
+        _st["n"][key] += k
+
+
+# ---------- gates -------------------------------------------------------------------------------------------------------
+
+def _visitor(client):
+    return hashlib.sha256(_SALT + str(client).encode()).hexdigest()[:20] if client else None
+
+
+def _gate(client, ua, now):
+    """None when a live call may go out now (and counts it), else the reason: bot, cap or visitor."""
+    if ua and BOT_RE.search(ua):
+        return "bot"
+    vk = _visitor(client)
+    with _lock:
+        _roll(now)
+        if _st["uncached"] >= DAY_CAP:
+            return "cap"
+        if vk:
+            vs = _st["visitors"]
+            if len(vs) > 5000:
+                vs.clear()
+            hits = [t for t in vs.get(vk, ()) if now - t < 3600]
+            if len(hits) >= VISITOR_HOUR:
+                vs[vk] = hits
+                return "visitor"
+            vs[vk] = hits + [now]
+        _st["uncached"] += 1
+    return None
+
+
+def _ungate(client, now):
+    vk = _visitor(client)
+    with _lock:
+        _st["uncached"] = max(0, _st["uncached"] - 1)
+        hits = _st["visitors"].get(vk) if vk else None
+        if hits and hits[-1] == now:
+            hits.pop()
+
+
+def _brk_open(src, now):
+    with _lock:
+        return _st["brk"][src]["until"] > now
+
+
+def _brk_note(src, ok, now):
+    with _lock:
+        b = _st["brk"][src]
+        if ok:
+            b["fails"] = 0
+            return
+        b["fails"] += 1
+        if b["fails"] >= (CG_BREAK_N if src == "cg" else RPC_BREAK_N):
+            b["until"] = now + BREAK_S
+            b["fails"] = 0
+
+
+# ---------- single-shot fetches -----------------------------------------------------------------------------------------
+
+def _urlopen(req, timeout):
+    return urllib.request.urlopen(req, timeout=timeout)   # looked up at call time, so a patched urlopen applies
+
+
+class _Fail(Exception):
+    """A failed outside call; `brk` says whether it counts toward the breaker (429, 5xx, timeout, no network)."""
+
+    def __init__(self, brk=True):
+        super().__init__("unavailable")
+        self.brk = brk
+
+
+def _read(fetch, req, timeout):
+    try:
+        with fetch(req, timeout) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return {"data": []}
+        raise _Fail(e.code == 429 or e.code >= 500) from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise _Fail(True) from None
+    except (ValueError, TypeError, AttributeError):
+        raise _Fail(False) from None
+
+
+def _cg(fetch, path, params, timeout):
+    from longtail import gecko as G
+    g = G.Gecko()   # host and header from the environment; no call is made here
+    url = g.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
+    headers = {"accept": "application/json", "user-agent": G.UA}
+    if g.header:
+        headers[g.header] = g.key
+    return _read(fetch, urllib.request.Request(url, headers=headers), timeout)
+
+
+def rpc_url():
+    return (os.environ.get(RPC_ENV) or "").strip() or RPC_DEFAULT
+
+
+def _rpc(fetch, method, params, timeout):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+    req = urllib.request.Request(rpc_url(), data=body, headers={"content-type": "application/json"})
+    d = _read(fetch, req, timeout)
+    if not isinstance(d, dict) or d.get("error") or not isinstance(d.get("result"), dict):
+        raise _Fail(True)
+    return d["result"]
+
+
+# ---------- the tracker's database ----------------------------------------------------------------------------------
+
+def pool_fate(con, pool):
+    """The ui.longtailpub.pool_fates row of one pool, or None (see _pool_fate_full)."""
+    r = _pool_fate_full(con, pool)
+    return _public_row(r) if r else None
+
+
+def _pool_fate_full(con, pool):
+    """The ui.longtailpub.pool_fates row of one pool (same pts, same 24 h volume, same is_grad), or None when
+    pool_fates would leave it out. first_per_token is the caller's job (check() takes the earliest such pool)."""
+    from longtail import analyze as A
+    from ui import longtailpub as LT
+    rows = LT._q(con, "SELECT * FROM pools WHERE pool=?", pool)
+    if not rows:
+        return None
+    row = rows[0]
+    fate = None
+    c = LT._q(con, "SELECT pool, ts, o, c, v FROM candles WHERE pool=? AND ts>0 ORDER BY ts", pool)
+    if c and row["created_ts"]:
+        pts, win, s = [], [], 0.0
+        for x in c:
+            win.append((x[1], x[4] or 0))
+            s += x[4] or 0
+            while win and win[0][0] <= x[1] - 86400:
+                s -= win.pop(0)[1]
+            pts.append(((x[1] + 3600 - row["created_ts"]) / 3600, x[3], s))
+        fate = (row["price0"] or c[0][2], pts, c[-1][3], c[-1][1])
+    o = LT._q(con, "SELECT pool, ts, age_h, price, vol_h24, fdv FROM obs WHERE pool=? ORDER BY ts", pool)
+    last_obs = (o[-1][5], o[-1][1]) if o else (None, None)
+    if fate is None:
+        if not o:
+            return None
+        fate = (row["price0"], [(x[2], x[3], x[4]) for x in o if x[2] is not None], None, None)
+    p0, pts, last_c, last_c_ts = fate
+    fdv0 = row["fdv0"] or (p0 or 0) * 1e9
+    if not (p0 and pts and A.is_grad(fdv0)):
+        return None
+    ev, last, peak = A.fate(p0, pts)
+    fnow, fts = last_obs
+    if last_c_ts and (not fts or last_c_ts + 3600 > fts):
+        fnow, fts = (last_c or 0) * 1e9, last_c_ts + 3600
+    out = {"pool": pool, "launchpad": LT._launchpad(row), "name": row["name"], "token": row["token"],
+           "created_ts": row["created_ts"], "event": ev, "last": last, "peak_x": round(peak, 2),
+           "fdv0": row["fdv0"], "fdv_now": fnow, "last_ts": fts}
+    out["_p0"], out["_pts"] = p0, pts
+    # 8.12. (HK-PLUS-GRAF): the chart's caption names its source; a pool younger than the window has only the live
+    # re-reads (obs), the hourly candles are stored once it is a week old (collect.finalize)
+    out["_src"] = "candles" if last_c_ts else "reads"
+    return out
+
+
+def _public_row(r):
+    return {k: v for k, v in r.items() if not k.startswith("_")}
+
+
+def _db_token(con, mint):
+    """The token's graduation in the database (earliest pool that pool_fates keeps), or None."""
+    from ui import longtailpub as LT
+    best = None
+    for r in LT._q(con, "SELECT pool FROM pools WHERE token=?", mint):
+        f = _pool_fate_full(con, r[0])
+        if f and (best is None or (f["created_ts"] or 0) < (best["created_ts"] or 0)):
+            best = f
+    return best
+
+
+def _db_extra(con, pool):
+    from ui import longtailpub as LT
+    sn = LT._q(con, "SELECT top5_buy_share FROM snipers WHERE pool=? AND n_trades > 0", pool)
+    liq = LT._q(con, "SELECT liq FROM obs WHERE pool=? AND liq IS NOT NULL ORDER BY ts DESC LIMIT 1", pool)
+    return (sn[0][0] if sn else None), (liq[0][0] if liq else None)
+
+
+# ---------- CoinGecko (live) ----------------------------------------------------------------------------------------
+
+def _pts_from_candles(rows, created_ts):
+    """((age_h, close, trailing 24 h volume) ...) exactly as ui.longtailpub.pool_fates builds them, and the first open."""
+    pts, win, s = [], [], 0.0
+    rows = sorted(r for r in rows if r and r[0] and r[0] > 0)
+    for x in rows:
+        ts, v = int(x[0]), float(x[5] or 0)
+        win.append((ts, v))
+        s += v
+        while win and win[0][0] <= ts - 86400:
+            s -= win.pop(0)[1]
+        pts.append(((ts + 3600 - created_ts) / 3600, float(x[4]), s))
+    return pts, (float(rows[0][1]) if rows else None)
+
+
+def _live_cg(mint, fetch, deadline, now, calls):
+    """{"cand": graduated|on_curve|not_indexed|not_launchpad, "snap", "created", "pts", "p0"}. Raises _Fail.
+    calls["cg"] counts every request sent, also one that fails."""
+    from longtail import collect as C
+    from longtail import gecko as G
+    out = {}
+    calls["cg"] += 1
+    d = _cg(fetch, f"/networks/solana/tokens/{mint}/pools", {"include": "dex,base_token,quote_token"},
+            max(0.5, min(CG_TIMEOUT_S, deadline - time.monotonic())))
+    snaps = [G.snapshot(p) for p in (d.get("data") or []) if isinstance(p, dict)]
+    snaps = [s for s in snaps if s["pool"] and s["token"] == mint]
+    out["token_seen"] = bool(snaps)
+    # A dead graduation has little liquidity left, so the pool is picked without the liquidity floor of discovery.
+    grads = [s for s in snaps if C.is_graduation(s, check_liq=False) and C._ts(s["created"])]
+    if not grads:
+        curve = any(s["dex"] == "pump-fun" for s in snaps)
+        out["cand"] = "on_curve" if curve else ("not_launchpad" if snaps else "not_indexed")
+        if curve:
+            out["name"] = next(s["name"] for s in snaps if s["dex"] == "pump-fun")
+        return out
+    snap = min(grads, key=lambda s: C._ts(s["created"]))
+    created = C._ts(snap["created"])
+    out.update(cand="graduated", snap=snap, created=created)
+    params = {"aggregate": 1, "limit": PATH_MAX, "currency": "usd", "token": "base"}
+    end = created + HORIZON_CANDLES * 3600   # the tracker's own window (collect.finalize): 7 days and 2 hours
+    if now > end:   # an old pool: its first 170 hours, as the tracker stores them, still one call
+        params["before_timestamp"] = int(end)
+    if deadline - time.monotonic() < 0.5:
+        out["candles_fail"] = False
+        return out
+    calls["cg"] += 1
+    try:
+        c = _cg(fetch, f"/networks/solana/pools/{snap['pool']}/ohlcv/hour", params,
+                max(0.5, min(CG_TIMEOUT_S, deadline - time.monotonic())))
+    except _Fail as e:   # the graduation is known; only its path is missing (no fate, not cached)
+        out["candles_fail"] = e.brk
+        return out
+    data = c.get("data") if isinstance(c.get("data"), dict) else {}
+    rows = (data.get("attributes") or {}).get("ohlcv_list") or []
+    rows = [r for r in rows if r and r[0] and r[0] < end]
+    out["pts"], out["p0"] = _pts_from_candles(rows, created)
+    return out
+
+
+# ---------- Solana (live) -------------------------------------------------------------------------------------------
+
+def _live_rpc(mint, pool, curve, fetch, deadline, calls):
+    """{"is_mint", "slot", "token_program", "mint_auth", "freeze_auth", "risky_ext", "pool_program", "curve"}."""
+    keys = [mint] + [k for k in (pool, curve) if k]
+    t = min(RPC_TIMEOUT_S, deadline - time.monotonic())
+    if t < 0.3:
+        raise _Fail(False)
+    calls["rpc"] += 1
+    r = _rpc(fetch, "getMultipleAccounts", [keys, {"encoding": "jsonParsed", "commitment": "confirmed"}], t)
+    vals = r.get("value") or []
+    if len(vals) != len(keys):
+        raise _Fail(True)
+    out = {"slot": (r.get("context") or {}).get("slot"), "is_mint": False, "token_program": None,
+           "mint_auth": None, "freeze_auth": None, "risky_ext": [], "pool_program": None, "curve": None}
+    m = vals[0]
+    data = (m or {}).get("data")
+    if m and isinstance(data, dict) and (data.get("parsed") or {}).get("type") == "mint" \
+            and m.get("owner") in TOKEN_PROGRAMS:
+        info = (data.get("parsed") or {}).get("info") or {}
+        out.update(is_mint=True, token_program=TOKEN_PROGRAMS[m["owner"]],
+                   mint_auth=info.get("mintAuthority") is not None,
+                   freeze_auth=info.get("freezeAuthority") is not None,
+                   risky_ext=sorted({e.get("extension") for e in (info.get("extensions") or [])
+                                     if isinstance(e, dict) and e.get("extension") in RISKY_EXT}))
+    i = 1
+    if pool:
+        p = vals[i]
+        i += 1
+        if p:
+            out["pool_program"] = "pumpswap" if p.get("owner") == PUMPSWAP_PROGRAM else "other"
+    if curve:
+        c = vals[i]
+        if c:
+            raw = b""
+            d = c.get("data")
+            if isinstance(d, list) and d and d[-1] == "base64":
+                try:
+                    raw = base64.b64decode(d[0])
+                except (ValueError, TypeError):
+                    raw = b""
+            out["curve"] = PC.parse_curve(raw) if c.get("owner") == PC.PUMP_PROGRAM else "unknown"
+    return out
+
+
+# ---------- cohort ------------------------------------------------------------------------------------------------------
+
+def _s_at(curve, x):
+    s = 1.0
+    for t, v in curve or ():
+        if t <= x:
+            s = v
+        else:
+            break
+    return s
+
+
+def _cohort(res, top5):
+    """cond, similar and first_buyers from summary() (nothing when it is computing or empty)."""
+    from ui import longtailpub as LT
+    try:
+        data, state = LT.summary()
+    except Exception:  # noqa: BLE001
+        data, state = None, "empty"
+    if state != "ok" or not isinstance(data, dict):
+        return
+    lp, age = res["launchpad"], res["age_h"]
+    g = (data.get("launchpads") or {}).get(lp)
+    if g:
+        res["sample"] = {"launchpad": lp, "first_ts": g.get("first_ts"), "n": g.get("n")}
+    if not res.get("fate"):   # outside the tracker's graduation rule: no cohort numbers for it
+        return
+    fate = res["fate"]
+    if g and age is not None and age < WINDOW_H and not fate.get("dead"):
+        s_age = _s_at(g.get("curve"), age)
+        for to in (24, WINDOW_H):
+            cp = (g.get("cp") or {}).get(str(to)) or {}
+            if to <= age or s_age <= 0:
+                continue
+            if (cp.get("at_risk") or 0) >= LT.MIN_GROUP and LT._ripe(cp.get("old")):
+                res["cond"].append({"to_h": to, "share": round(min(1.0, _s_at(g.get("curve"), to) / s_age), 4),
+                                    "n": cp["at_risk"]})
+    b = LT._bucket_fdv(res.get("_fdv0"))
+    sim = (data.get("similar") or {}).get(f"{lp}|{b}") if b else None
+    if sim and (sim.get("n") or 0) >= LT.MIN_GROUP:
+        r24, r168 = LT._ripe(sim.get("old24")), LT._ripe(sim.get("old168"))
+        if r24 or r168:
+            res["similar"] = {"s24": sim.get("s24") if r24 else None, "s168": sim.get("s168") if r168 else None,
+                              "n": sim["n"], "ripe24": r24, "ripe168": r168, "bucket": b}
+    if top5 is not None:
+        pct = LT.percentile(data.get("top5_q"), top5)
+        if pct is not None:
+            res["first_buyers"] = {"pct": pct, "share": round(top5, 4)}
+
+
+# ---------- the check ---------------------------------------------------------------------------------------------------
+
+def _blank(now):
+    return {"state": None, "mint": None, "pool": None, "launchpad": None, "name": None, "created_ts": None,
+            "age_h": None, "in_sample": False, "fate": None, "path": [], "path_src": None, "cond": [], "similar": None,
+            "first_buyers": None, "solana": {"error": "unavailable"}, "liq_usd": None, "limited": None,
+            "sample": None, "note": None, "fdv0": None, "calls": {"cg": 0, "rpc": 0, "cached": False},
+            "checked_ts": int(now)}
+
+
+def _valid(text):
+    s = (text or "").strip() if isinstance(text, str) else ""
+    if not ADDR_RE.fullmatch(s):
+        return None
+    try:
+        return s if len(PC.b58decode(s)) == 32 else None
+    except ValueError:
+        return None
+
+
+def _thin_path(p0, pts):
+    if not p0 or not pts:
+        return []
+    # 8.12. (HK-PLUS-GRAF review): a re-read without a price is unknown, not a fall to zero (analyze.fate skips it and
+    # the chart drew it as a crash); a pool that is gone is stored as price 0 and stays
+    keep = [x for x in pts if x[1] is not None]
+    if len(keep) > PATH_MAX:
+        keep = [keep[int(i * len(keep) / (PATH_MAX - 1))] for i in range(PATH_MAX - 1)] + [keep[-1]]
+    return [(round(a, 3), round(p / p0, 4)) for a, p, _v in keep]
+
+
+def _fill_fate(res, p0, pts, fdv0):
+    from longtail import analyze as A
+    res["_fdv0"] = fdv0
+    if not (p0 and pts and A.is_grad(fdv0)):
+        return
+    ev, last, peak = A.fate(p0, pts)
+    now_p = next((p for _a, p, _v in reversed(pts) if p is not None), None)
+    res["fate"] = {"dead": ev is not None, "dead_after_h": round(ev, 2) if ev is not None else None,
+                   "peak_x": round(peak, 2), "now_x": round(now_p / p0, 3) if now_p else None}
+    res["path"] = _thin_path(p0, pts)
+
+
+def _reset_keep(res, now, state):
+    """invalid / not_token / unavailable without a confirmed mint: nothing that came from the input stays."""
+    out = _blank(now)
+    out.update(state=state, calls=res["calls"], limited=res.get("limited"), note=res.get("note"))
+    return out
+
+
+def check(text=None, *, pool=None, con=None, now=None, client=None, ua="", fetch=None):
+    """The result dict (see the module docstring and STATES). Never raises for bad input or a dead network.
+    `text` is what the user pasted; `pool=` is a pool address from our own links (resolved only in the database)."""
+    now = float(now if now is not None else time.time())
+    fetch = fetch or _urlopen
+    deadline = time.monotonic() + TOTAL_S
+    with _lock:
+        _roll(now)
+        _st["n"]["checks"] += 1
+    res = _blank(now)
+    addr = _valid(pool if pool is not None else text)
+    if addr is None:
+        res["state"] = "invalid"
+        return _finish(res)
+    own = con is None
+    if own:
+        from ui import longtailpub as LT
+        con = LT._ro()
+    try:
+        return _finish(_check(res, addr, pool is not None, con, now, client, ua, fetch, deadline))
+    except Exception:  # noqa: BLE001 - a check never breaks the page; nothing about the input is kept
+        return _finish(_reset_keep(res, now, "unavailable"))
+    finally:
+        if own and con is not None:
+            try:
+                con.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def _cached(mint, now):
+    with _lock:
+        ent = dict(_st["cache"].get(mint) or {})
+    cg = ent["cg"][1] if ent.get("cg") and now - ent["cg"][0] < CACHE_S else None
+    rpc = ent["rpc"][1] if ent.get("rpc") and now - ent["rpc"][0] < RPC_CACHE_S else None
+    return cg, rpc
+
+
+def _store(mint, now, cg=None, rpc=None):
+    with _lock:
+        c = _st["cache"]
+        if len(c) > 2000:
+            c.clear()
+        e = c.setdefault(mint, {})
+        if cg is not None:
+            e["cg"] = (now, cg)
+        if rpc is not None:
+            e["rpc"] = (now, rpc)
+
+
+def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
+    from ui import longtailpub as LT
+    if by_pool:   # our own links: the token comes only from the pools table, never from outside
+        rows = LT._q(con, "SELECT token FROM pools WHERE pool=?", addr) if con is not None else []
+        if not rows or not rows[0][0]:
+            res.update(state="not_indexed", note="pool_unknown")
+            return res
+        mint = rows[0][0]
+    else:
+        mint = addr
+    db = _db_token(con, mint) if con is not None else None
+    cg_part, rpc_part = _cached(mint, now)
+    top5 = None
+    used_cache = rpc_part is not None or (db is None and cg_part is not None)
+
+    if db is not None:
+        res.update(state="graduated", mint=mint, pool=db["pool"], launchpad=db["launchpad"], name=db["name"],
+                   created_ts=db["created_ts"], in_sample=True)
+        top5, res["liq_usd"] = _db_extra(con, db["pool"])
+        _fill_fate(res, db["_p0"], db["_pts"], db["fdv0"] or (db["_p0"] or 0) * 1e9)
+        res["path_src"] = db["_src"] if res["path"] else None
+    need_cg = db is None and cg_part is None
+    need_rpc = rpc_part is None
+
+    # gates: breakers, bot, daily cap, per visitor, two at a time
+    acquired = False
+    if need_cg and _brk_open("cg", now):
+        need_cg, res["limited"] = False, "paused"
+    if need_rpc and _brk_open("rpc", now):
+        need_rpc, res["limited"] = False, "paused"
+    if need_cg or need_rpc:
+        why = _gate(client, ua, now)
+        if why is None and not _sem.acquire(blocking=False):
+            why = "busy"
+            _ungate(client, now)   # nothing went out: a busy answer does not use the day's cap or the visitor's hour
+        if why is None:
+            acquired = True
+        else:
+            _count("refused")
+            res["limited"] = why
+            need_cg = need_rpc = False
+    try:
+        if need_cg:
+            try:
+                cg_part = _live_cg(mint, fetch, deadline, now, res["calls"])
+                if cg_part.get("candles_fail") is not None:
+                    if cg_part["candles_fail"]:
+                        _brk_note("cg", False, now)
+                else:
+                    _brk_note("cg", True, now)
+            except _Fail as e:
+                if e.brk:
+                    _brk_note("cg", False, now)
+                cg_part = None
+            _count("cg", res["calls"]["cg"])
+        if db is None and cg_part is not None:
+            if cg_part["cand"] == "graduated":
+                from longtail import collect as C
+                s, p0 = cg_part["snap"], cg_part.get("p0")
+                res.update(state="graduated", mint=mint, pool=s["pool"], launchpad=C.launchpad_of(s),
+                           name=s["name"], created_ts=cg_part["created"], liq_usd=s["liq"])
+                _fill_fate(res, p0, cg_part.get("pts"), (p0 or 0) * 1e9)
+                res["path_src"] = "candles" if res["path"] else None   # the one ohlcv/hour call
+            else:
+                res["state"] = cg_part["cand"]
+                if cg_part.get("token_seen"):
+                    res["mint"], res["name"] = mint, cg_part.get("name")
+                if cg_part["cand"] == "on_curve":
+                    res["launchpad"] = "pump.fun"
+        if need_rpc:
+            curve = None
+            if res["launchpad"] in (None, "pump.fun"):
+                try:
+                    curve = PC.curve_address(mint)
+                except ValueError:
+                    curve = None
+            try:
+                rpc_part = _live_rpc(mint, res["pool"], curve, fetch, deadline, res["calls"])
+                _brk_note("rpc", True, now)
+            except _Fail as e:
+                if e.brk:
+                    _brk_note("rpc", False, now)
+                rpc_part = None
+            _count("rpc", res["calls"]["rpc"])
+    finally:
+        if acquired:
+            _sem.release()
+
+    # Solana decides what CoinGecko could not
+    if rpc_part is not None:
+        if not rpc_part["is_mint"]:   # a wallet or any other account: nothing of it is kept, cached or shown
+            out = _reset_keep(res, now, "not_token")
+            out["solana"] = {"slot": rpc_part["slot"]}
+            out["calls"]["cached"] = used_cache
+            return out
+        res["mint"] = mint
+        res["solana"] = {k: rpc_part[k] for k in ("slot", "curve", "pool_program", "mint_auth", "freeze_auth",
+                                                   "risky_ext", "token_program")}
+        cv = rpc_part.get("curve")
+        if db is None and res["state"] in (None, "not_indexed", "on_curve"):
+            if cv == "open":
+                res.update(state="on_curve", launchpad="pump.fun")
+            elif cv == "complete" and res["state"] is not None:   # CoinGecko answered: it has no PumpSwap pool yet
+                res.update(state="not_indexed", launchpad="pump.fun")
+    if res["state"] is None:
+        res["state"] = "busy" if res.get("limited") == "busy" else "unavailable"
+    if res["state"] in ("unavailable", "busy") and not res["mint"]:
+        out = _reset_keep(res, now, res["state"])
+        out["calls"]["cached"] = used_cache
+        return out
+
+    if res["mint"]:   # cache only what is confirmed as a token (a pasted wallet never enters the cache)
+        keep_cg = need_cg and cg_part is not None and cg_part["cand"] in ("graduated", "not_launchpad") \
+            and cg_part.get("candles_fail") is None
+        _store(mint, now, cg=cg_part if keep_cg else None, rpc=rpc_part if need_rpc else None)
+    res["calls"]["cached"] = used_cache
+    if res["state"] == "graduated" and res["created_ts"]:
+        res["age_h"] = round(max(0.0, (now - res["created_ts"]) / 3600), 3)
+        _cohort(res, top5)
+    return res
+
+
+def _finish(res):
+    if res["calls"]["cached"] and not res["calls"]["cg"] and not res["calls"]["rpc"]:
+        _count("cached")
+    fdv0 = res.pop("_fdv0", None)   # 8.12. (HK-PLUS-PROVJERA): the page's facts row shows FDV at graduation and now
+    res["fdv0"] = round(fdv0, 2) if fdv0 and res.get("fate") else None
+    return res
+
+
+# ---------- text ----------------------------------------------------------------------------------------------------
+
+T = {
+    "en": {
+        "invalid": "That is not a Solana token address.",
+        "not_token": "That is not a token address. Only token addresses get an answer.",
+        "not_launchpad": "The tracker measures pump.fun, letsbonk and bags graduations; this token is not one.",
+        "not_indexed": "CoinGecko has no pool for this token yet. Try again in a minute.",
+        "not_indexed_grad": "Graduated on Solana, but CoinGecko has no pool for it yet. Try again in a minute.",
+        "on_curve": "Still on the pump.fun bonding curve{slot}.",
+        "on_curve_slot": " (read from the pump.fun program on Solana, slot {slot})",
+        "unavailable": "Live data is unavailable right now. Try again in a few minutes.",
+        "paused_day": "Live data is paused for today, and this token is not in the tracker's sample.",
+        "busy": "Busy right now. Try again in a minute.",
+        "grad": "Graduated from {lp} {ago} ago",
+        "alive": "still alive by the tracker's rule",
+        "dead": "counted as dead by the tracker's rule after {h}",
+        "now_peak": "now {now}x its graduation price, peak {peak}x",
+        "end_peak": "{now}x its graduation price at 7 days, peak {peak}x",
+        "past": "past the tracker's 7-day window",
+        "alive_7d": "it was still alive at 7 days by the tracker's rule",
+        "not_sample": "not yet in the tracker's sample",
+        "cond": "Of {lp} graduations still alive at {age}, {parts}. Sample: {sample}.",
+        "cond_part": "{p} were still alive at {to} (n = {n} still followed at {to})",
+        "and": " and ",
+        "sim": "Graduations with a similar start ({lp}, {b} at graduation): {parts} (n = {n}; {sample}).",
+        "sim24": "{p} were alive after a day",
+        "sim168": "{p} after 7 days",
+        "sample": "{lp} graduations tracked since {d}",
+        "sample_nod": "{lp} graduations the tracker measured",
+        "sol": "Read from Solana now (slot {slot}): {what}{auth}.",
+        "sol_curve_complete": "the pump.fun bonding curve is complete",
+        "sol_curve_open": "the token is still on the pump.fun bonding curve",
+        "sol_curve_unknown": "the bonding-curve account could not be read",
+        "sol_pool_pumpswap": "the pool is an account of the PumpSwap program",
+        "sol_pool_other": "the pool belongs to another program",
+        "sol_mint": "the mint account is a {prog} mint",
+        "sol_join": "; ",
+        "auth_ok": "; mint and freeze authority revoked",
+        "auth_mint": "; mint authority still set (more tokens can be created)",
+        "auth_freeze": "; freeze authority still set (holders can be frozen)",
+        "risky": "; Token-2022 features that let the issuer move, freeze or tax tokens: {ext}",
+        "sol_na": "Solana read unavailable right now.",
+        "sol_paused": "Live Solana read is paused for today.",
+        "top5_hi": "The top 5 first buyers took {s} of the buying in the first 30 minutes: more concentrated than "
+                   "{p} of the graduations we measured.",
+        "top5_lo": "The top 5 first buyers took {s} of the buying in the first 30 minutes: less concentrated than "
+                   "{p} of the graduations we measured.",
+        "d24": "24 h", "d168": "7 days",
+    },
+    "hr": {
+        "invalid": "To nije adresa Solana tokena.",
+        "not_token": "To nije adresa tokena. Odgovor dobivaju samo adrese tokena.",
+        "not_launchpad": "Tracker mjeri bondanja s pump.funa, letsbonka i bagsa; ovaj token nije bondao ni s jednog "
+                         "od njih.",
+        "not_indexed": "CoinGecko još nema pool za ovaj token. Pokušaj ponovno za minutu.",
+        "not_indexed_grad": "Na Solani je bondao, ali CoinGecko još nema njegov pool. Pokušaj ponovno za minutu.",
+        "on_curve": "Još je na pump.fun bonding krivulji{slot}.",
+        "on_curve_slot": " (pročitano iz pump.fun programa na Solani, slot {slot})",
+        "unavailable": "Podaci uživo trenutno nisu dostupni. Pokušaj ponovno za nekoliko minuta.",
+        "paused_day": "Podaci uživo pauzirani su za danas, a ovaj token nije u uzorku trackera.",
+        "busy": "Trenutno je zauzeto. Pokušaj ponovno za minutu.",
+        "grad": "Bondao s launchpada {lp} prije {ago}",
+        "alive": "po pravilu trackera još je živ",
+        "dead": "po pravilu trackera računa se mrtvim nakon {h}",
+        "now_peak": "sada {now}x cijene pri bondanju, vrh {peak}x",
+        "end_peak": "{now}x cijene pri bondanju nakon 7 dana, vrh {peak}x",
+        "past": "izvan je trackerova prozora od 7 dana",
+        "alive_7d": "po pravilu trackera bio je živ i nakon 7 dana",
+        "not_sample": "još nije u uzorku trackera",
+        "cond": "Od bondanja s launchpada {lp} koja su bila živa u dobi od {age}, {parts}. Uzorak: {sample}.",
+        "cond_part": "{p} ih je bilo živo i nakon {to} (n = {n} još praćenih u dobi od {to})",
+        "and": " i ",
+        "sim": "Bondanja sa sličnim početkom ({lp}, {b} pri bondanju): {parts} (n = {n}; {sample}).",
+        "sim24": "{p} ih je bilo živo nakon jednog dana",
+        "sim168": "{p} nakon 7 dana",
+        "sample": "bondanja s launchpada {lp} praćena od {d}",
+        "sample_nod": "bondanja s launchpada {lp} koja je tracker izmjerio",
+        "sol": "Pročitano sa Solane upravo sada (slot {slot}): {what}{auth}.",
+        "sol_curve_complete": "pump.fun bonding krivulja je završena",
+        "sol_curve_open": "token je još na pump.fun bonding krivulji",
+        "sol_curve_unknown": "račun bonding krivulje nije se mogao pročitati",
+        "sol_pool_pumpswap": "pool je račun PumpSwap programa",
+        "sol_pool_other": "pool pripada drugom programu",
+        "sol_mint": "mint račun je {prog} mint",
+        "sol_join": "; ",
+        "auth_ok": "; ovlasti za izdavanje i zamrzavanje su ukinute",
+        "auth_mint": "; ovlast za izdavanje još postoji (mogu se stvoriti novi tokeni)",
+        "auth_freeze": "; ovlast za zamrzavanje još postoji (vlasnicima se tokeni mogu zamrznuti)",
+        "risky": "; Token-2022 mogućnosti kojima izdavatelj može micati, zamrzavati ili oporezivati tokene: {ext}",
+        "sol_na": "Čitanje sa Solane trenutno nije dostupno.",
+        "sol_paused": "Čitanje sa Solane uživo pauzirano je za danas.",
+        "top5_hi": "Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: koncentriranije nego {p} izmjerenih "
+                   "bondanja.",
+        "top5_lo": "Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: manje koncentrirano nego {p} "
+                   "izmjerenih bondanja.",
+        "d24": "24 h", "d168": "7 dana",
+    },
+}
+
+
+def _fmt():
+    from ui import longtailpub as LT
+    return LT
+
+
+def _x(v, lang):
+    s = f"{v:.2f}" if v < 10 else f"{v:.1f}"
+    s = s.rstrip("0").rstrip(".") if "." in s else s
+    return s if lang == "en" else s.replace(".", ",")
+
+
+def _ago(h, lang):
+    LT = _fmt()
+    if h is None:
+        return "–"
+    return LT._hours(max(h, 1 / 60), lang)
+
+
+def _sample(res, lang):
+    LT, t = _fmt(), T[lang]
+    s = res.get("sample") or {}
+    lp = res.get("launchpad") or ""
+    if s.get("first_ts"):   # the HR date ends with a dot; the sentence adds its own
+        return t["sample"].format(lp=lp, d=LT._date(s["first_ts"], lang)).rstrip(".")
+    return t["sample_nod"].format(lp=lp)
+
+
+def headline(res, lang="en"):
+    """One sentence: the result."""
+    lang = "hr" if lang == "hr" else "en"
+    t, st = T[lang], res.get("state")
+    if st == "graduated":
+        LT = _fmt()
+        parts = [t["grad"].format(lp=res.get("launchpad") or "?", ago=_ago(res.get("age_h"), lang))]
+        f = res.get("fate")
+        past = (res.get("age_h") or 0) >= WINDOW_H
+        if past:
+            parts.append(t["past"])
+        if f:
+            if f["dead"]:
+                parts.append(t["dead"].format(h=LT._hours(f["dead_after_h"], lang)))
+            else:
+                parts.append(t["alive_7d"] if past else t["alive"])
+            if f.get("now_x") is not None:   # past the window the last measured price is the one at 7 days
+                parts.append(t["end_peak" if past else "now_peak"].format(now=_x(f["now_x"], lang),
+                                                                          peak=_x(f["peak_x"], lang)))
+        if not res.get("in_sample"):
+            parts.append(t["not_sample"])
+        return ", ".join(parts) + "."
+    if st == "on_curve":
+        slot = (res.get("solana") or {}).get("slot")
+        return t["on_curve"].format(slot=t["on_curve_slot"].format(slot=_num(slot, lang)) if slot else "")
+    if st == "not_indexed":
+        return t["not_indexed_grad"] if (res.get("solana") or {}).get("curve") == "complete" else t["not_indexed"]
+    if st == "unavailable" and res.get("limited") == "cap":
+        return t["paused_day"]
+    return t.get(st or "unavailable", t["unavailable"])
+
+
+def _num(x, lang):
+    return _fmt()._num(x, lang) if x is not None else "–"
+
+
+def _sol_reason(res, lang):
+    t, s = T[lang], res.get("solana") or {}
+    if "slot" not in s or s.get("error"):
+        if res.get("limited") == "cap":
+            return t["sol_paused"], False
+        return t["sol_na"], False
+    bits = []
+    if s.get("curve") in ("complete", "open", "unknown"):
+        bits.append(t["sol_curve_" + s["curve"]])
+    if s.get("pool_program"):
+        bits.append(t["sol_pool_" + s["pool_program"]])
+    if not bits and s.get("token_program"):
+        bits.append(t["sol_mint"].format(prog="Token-2022" if s["token_program"] == "token-2022" else "SPL Token"))
+    auth = ""
+    if s.get("mint_auth"):
+        auth += t["auth_mint"]
+    if s.get("freeze_auth"):
+        auth += t["auth_freeze"]
+    if s.get("mint_auth") is False and s.get("freeze_auth") is False:
+        auth = t["auth_ok"]
+    if s.get("risky_ext"):
+        auth += t["risky"].format(ext=", ".join(s["risky_ext"]))
+    risky = bool(s.get("mint_auth") or s.get("freeze_auth") or s.get("risky_ext"))
+    return t["sol"].format(slot=_num(s.get("slot"), lang), what=t["sol_join"].join(bits), auth=auth), risky
+
+
+def reasons(res, lang="en"):
+    """At most three reasons, the strongest first: cohort, Solana now, first buyers (database only)."""
+    lang = "hr" if lang == "hr" else "en"
+    t, LT, out = T[lang], _fmt(), []
+    st = res.get("state")
+    if st in ("invalid", "not_token", "busy") or (st == "unavailable" and not res.get("mint")):
+        return []
+    cohort = None
+    if res.get("cond"):
+        parts = t["and"].join(t["cond_part"].format(p=LT._pct(c["share"], lang), to=t[f"d{c['to_h']}"],
+                                                    n=_num(c["n"], lang)) for c in res["cond"])
+        cohort = t["cond"].format(lp=res["launchpad"], age=_ago(res.get("age_h"), lang), parts=parts,
+                                  sample=_sample(res, lang))
+    elif res.get("similar"):
+        g = res["similar"]
+        parts = [t["sim24"].format(p=LT._pct(g["s24"], lang))] if g.get("ripe24") else []
+        if g.get("ripe168"):
+            parts.append(t["sim168"].format(p=LT._pct(g["s168"], lang)))
+        lab = (g.get("bucket") or "").replace(">=", "≥ ").replace("<", "< ") + " FDV"
+        cohort = t["sim"].format(lp=res["launchpad"], b=lab, parts=", ".join(parts), n=_num(g["n"], lang),
+                                 sample=_sample(res, lang))
+    sol, risky = _sol_reason(res, lang)
+    if risky:
+        out.append(sol)
+    if cohort:
+        out.append(cohort)
+    if not risky:
+        out.append(sol)
+    fb = res.get("first_buyers")
+    if fb and res.get("in_sample") and fb.get("share") is not None:
+        hi = fb["pct"] >= 0.5
+        out.append(t["top5_hi" if hi else "top5_lo"].format(s=LT._pct(fb["share"], lang),
+                                                             p=LT._pct(fb["pct"] if hi else 1 - fb["pct"], lang)))
+    return out[:3]
+
+
+# ---------- command line (no key needed) ----------------------------------------------------------------------------
+
+def main(argv=None):
+    import argparse
+    ap = argparse.ArgumentParser(prog="python3 -m longtail.check",
+                                 description="Check one token by its mint address (no key needed).")
+    ap.add_argument("mint")
+    ap.add_argument("--lang", choices=("en", "hr"), default="en")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    res = check(a.mint)
+    network_fail = res["state"] == "unavailable" and not res.get("limited")
+    if a.json:
+        print(json.dumps(res, ensure_ascii=False, indent=1))
+    else:
+        print(headline(res, a.lang))
+        for r in reasons(res, a.lang):
+            print(" - " + r)
+        c = res["calls"]
+        print(f"calls: CoinGecko {c['cg']}, Solana RPC {c['rpc']}" + (", cache used" if c["cached"] else ""))
+        print(CREDIT)
+    if network_fail:
+        print("Could not reach CoinGecko or the Solana RPC from this machine. Check the network and try again.",
+              file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

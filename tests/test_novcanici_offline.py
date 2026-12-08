@@ -115,7 +115,10 @@ class Words(unittest.TestCase):
         word, kind, facts, say = pages._verdict(nc, row, NOW)                   # 11.11.: proven twice, not copyable
         self.assertEqual((word, kind), ("Ne kopirati pravim novcem", "warn"))
         self.assertIn("nije kopirljiv", facts)
-        self.assertIn("ispod $15k", say)
+        # 8.12. (audit, proposal 4): the reason in plain words; the limit it failed is not a number a user reads
+        self.assertIn("likvidnost na ulazu je premala", say)
+        self.assertNotIn("ispod $15k", say)
+        self.assertNotIn("Autopilot", say)
         word, kind, _, say = pages._verdict(_w("O", 70), dict(row, passed=0, realized_after=-1.2), NOW)
         self.assertEqual((word, kind), ("Još nije dokazan", "warn"))
         self.assertIn("Poslije reza nije u plusu", say)
@@ -158,7 +161,8 @@ class ListPage(unittest.TestCase):
         self.assertNotIn("SNIPE", lst)                                 # a bad label: not on the copy list
         self.assertLess(lst.index("/wallet/BEST"), lst.index("/wallet/PROVEN"))   # 11.11.: by Ocjena
         self.assertIn("dokazan dvaput", lst)                           # the bot's own marks next to the name
-        self.assertIn("prati Autopilot", lst)
+        self.assertIn("pratimo ga", lst)                               # 8.12.: the Autopilot is shut down, the mark says
+        self.assertNotIn("Autopilot", lst)                             # what is true today
         for col in ("Ocjena", "ROI %", "Medijan/trade", "Win (donja granica)", "Koncentracija", "Kopirljivo", "Drži",
                     "Zadnji trade"):
             self.assertIn(f">{col}</th>", lst)

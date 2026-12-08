@@ -6,8 +6,10 @@
   python3 -m ops.health --startup  database upkeep before the loops start (ops/dbs.py)
   python3 -m ops.health --hourly   hourly database upkeep + HTTP cache trim
 """
+import importlib
 import os
 import sys
+import time
 
 from ops import dbs, disk
 
@@ -152,11 +154,42 @@ def line(tables=False):
         + f" | disk {used:.0f} MB zauzeto, {free:.0f} MB slobodno" \
         + " | " + ", ".join(f"{n} {mb:.0f}" for n, mb, _ in files[:8])
     print(s, flush=True)
+    try:   # 8.12.: one line while the Claude key is rejected (the breaker of ops/anthropic_api)
+        from ops import anthropic_api
+        a = anthropic_api.health_line()
+        if a:
+            print(a, flush=True)
+    except Exception:  # noqa: BLE001 - the health line above matters more
+        pass
     if tables:
         for n, mb, p in files:
             if mb >= 20:
                 print(f"zdravlje: {n} najveće tablice: "
                       + ", ".join(f"{t} {m:.0f} MB" for t, m in dbs.table_sizes(p)), flush=True)
+        try:   # 8.12.: what the hackathon collection leaves empty on purpose (a table that stopped growing is no fault)
+            from longtail import paused
+            note = paused.line()
+            if note:
+                print("zdravlje: " + note, flush=True)
+        except Exception as e:  # noqa: BLE001 - the line without it
+            print(f"zdravlje: popis pauziranog nije uspio: {type(e).__name__}: {e}", flush=True)
+
+
+def complete_line(now=None):
+    """8.12. (noc): when the night calculations of persons and wallet copyability last finished in full (a cut or
+    resumed pass does not count), so a night that never completes shows up in the hourly log."""
+    now = now or time.time()
+
+    def ago(ts):
+        return f"prije {(now - ts) / 3600:.0f} h" if ts else "nikad"
+    out = []
+    for name, mod, fn in (("osobe", "osobe.run", "last_complete"), ("kopirljivost", "wallets.kopirljivost",
+                                                                     "last_complete")):
+        try:
+            out.append(f"{name} {ago(getattr(importlib.import_module(mod), fn)())}")
+        except Exception as e:  # noqa: BLE001 - one unreadable store does not hide the other
+            out.append(f"{name} ? ({type(e).__name__})")
+    return "zdravlje: zadnji potpuni izračun: " + ", ".join(out)
 
 
 def main(argv):
@@ -180,6 +213,13 @@ def main(argv):
         except Exception as e:  # noqa: BLE001 - the upkeep goes on
             print(f"logovi: rotacija nije uspjela: {type(e).__name__}: {e}", flush=True)
         line(tables=True)
+        print(complete_line(), flush=True)
+        try:   # 8.12. (revizija, prijedlog 13): a cost meter that stopped counting, one line each (usage/troskovi)
+            from usage import troskovi
+            for msg in troskovi.health_lines():
+                print(msg, flush=True)
+        except Exception:  # noqa: BLE001 - the upkeep goes on
+            pass
     else:
         watchdog()
         try:   # 12.11.: warning at 75 % / under 3 days, cache + logs cleaned by itself above 85 % (ops/diskguard)

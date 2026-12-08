@@ -180,11 +180,10 @@ class Job(TradeBase):
         self.assertIn("puni izračun raspona", gap[0])
 
     def test_start_sh_starts_the_job_early_and_schedules_by_deadline(self):
+        # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): the range loops are off the start list (retired microcap job, OFF
+        # with the owner's focus switch since 15.11.); the early start and the deadline schedule went with the loop
         with open(os.path.join(ROOT, "start.sh"), encoding="utf-8") as f:
-            line = next(ln for ln in f if "run_range.py once" in ln)
-        self.assertIn('sleep "${RANGE_FIRST_S:-30}"', line)                    # was a fixed 270 s
-        self.assertIn("r0=$(date +%s)", line)                                  # the period counts from the start
-        self.assertIn("${RANGE_EVERY_S:-60} - $(date +%s) + r0", line)
+            self.assertFalse([ln for ln in f if "run_range.py" in ln and not ln.lstrip().startswith("#")])
 
     def test_a_502_from_the_signal_poll_never_ends_the_pass(self):
         rr = self.first()

@@ -1,0 +1,51 @@
+{
+ "jsonrpc": "2.0",
+ "result": {
+  "context": {
+   "apiVersion": "4.5.0-rc.1",
+   "slot": 478949407
+  },
+  "value": {
+   "data": {
+    "parsed": {
+     "info": {
+      "decimals": 6,
+      "extensions": [
+       {
+        "extension": "metadataPointer",
+        "state": {
+         "authority": null,
+         "metadataAddress": "wjtfbqJa2fGybxjmL7gqft2fW8S7mBRnx6aXDNTpump"
+        }
+       },
+       {
+        "extension": "tokenMetadata",
+        "state": {
+         "additionalMetadata": [],
+         "mint": "wjtfbqJa2fGybxjmL7gqft2fW8S7mBRnx6aXDNTpump",
+         "name": "Satoshi Inu",
+         "symbol": "SATINU",
+         "updateAuthority": null,
+         "uri": "https://ipfs.io/ipfs/bafkreic6ejctaoasplehnvosfqc2swysvcnet5c3udwprhtj46lpa42wly"
+        }
+       }
+      ],
+      "freezeAuthority": null,
+      "isInitialized": true,
+      "mintAuthority": null,
+      "supply": "997007656591856"
+     },
+     "type": "mint"
+    },
+    "program": "spl-token-2022",
+    "space": 415
+   },
+   "executable": false,
+   "lamports": 2758440,
+   "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+   "rentEpoch": 18446744073709551615,
+   "space": 415
+  }
+ },
+ "id": 1
+}

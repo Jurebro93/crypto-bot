@@ -228,7 +228,9 @@ class Routes(unittest.TestCase):
 class Public(Fixture):
     def test_leaderboard_verdict_columns(self):
         from ui import public
-        with mock.patch.dict(os.environ, {"KOL_DB": self.kdb}):
+        # 8.12. (audit influenceri-2): only accounts with enough clean calls are ranked; here both are
+        board = {h: {"n": 12, "up1h": 0.5, "hit15": 0.4, "med24": -0.1, "rug": 0.1} for h in ("fast", "steady")}
+        with mock.patch.dict(os.environ, {"KOL_DB": self.kdb}), mock.patch.object(public, "clean_board", return_value=board):
             public._cache.clear()
             ks._VCACHE.clear()
             en = public.leaderboard("en")
@@ -239,7 +241,11 @@ class Public(Fixture):
         self.assertIn("quick exit only", en)
         self.assertIn("drži se", hr)
         self.assertIn("<th class='vdc'>Presuda</th>", hr)
-        self.assertIn("1 h 50%", hr)                                   # thresholds from kolsummary in the explanation
+        # 8.12. (audit, proposal 4; owner 27.11.: a result and 2-3 reasons, never thresholds): the explanation used
+        # to print the cut-offs from kolsummary ("1 h 50%"); now it says in words what each verdict means
+        self.assertNotIn("1 h 50%", hr)
+        self.assertIn("dan kasnije su još u plusu", hr)
+        self.assertIn("still up a day later", en)
 
 
 if __name__ == "__main__":

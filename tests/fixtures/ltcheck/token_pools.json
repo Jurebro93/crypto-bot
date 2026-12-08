@@ -1,0 +1,242 @@
+{
+ "data": [
+  {
+   "id": "solana_4kmManL1aBcD7xs9EKUJ54a2W7oNhVNRS4bJiBTsJLpB",
+   "type": "pool",
+   "attributes": {
+    "base_token_price_usd": "0.000000002647823156",
+    "base_token_price_native_currency": "0.0000000000489549829456368",
+    "quote_token_price_usd": "60.222536048604539255530580618963424075474607029",
+    "quote_token_price_native_currency": "1.0",
+    "base_token_price_quote_token": "0.00000000004895498295",
+    "quote_token_price_base_token": "20426929800.1896",
+    "address": "4kmManL1aBcD7xs9EKUJ54a2W7oNhVNRS4bJiBTsJLpB",
+    "name": "PCAT / SOL",
+    "pool_created_at": "2026-12-08T09:55:38Z",
+    "token_price_usd": "0.000000002647823156",
+    "fdv_usd": "5.295646312",
+    "market_cap_usd": null,
+    "price_change_percentage": {
+     "m5": "-97.52",
+     "m15": "-97.519",
+     "m30": "-97.519",
+     "h1": "-97.52",
+     "h6": "-97.52",
+     "h24": "-97.52"
+    },
+    "transactions": {
+     "m5": {
+      "buys": 65,
+      "sells": 59,
+      "buyers": 33,
+      "sellers": 22,
+      "unique_traders": 37
+     },
+     "m15": {
+      "buys": 65,
+      "sells": 59,
+      "buyers": 33,
+      "sellers": 22,
+      "unique_traders": 37
+     },
+     "m30": {
+      "buys": 65,
+      "sells": 59,
+      "buyers": 33,
+      "sellers": 22,
+      "unique_traders": 37
+     },
+     "h1": {
+      "buys": 65,
+      "sells": 59,
+      "buyers": 33,
+      "sellers": 22,
+      "unique_traders": 37
+     },
+     "h6": {
+      "buys": 65,
+      "sells": 59,
+      "buyers": 33,
+      "sellers": 22,
+      "unique_traders": 37
+     },
+     "h24": {
+      "buys": 65,
+      "sells": 59,
+      "buyers": 33,
+      "sellers": 22,
+      "unique_traders": 37
+     }
+    },
+    "volume_usd": {
+     "m5": "169.668219904",
+     "m15": "169.668219904",
+     "m30": "169.668219904",
+     "h1": "169.668219904",
+     "h6": "169.668219904",
+     "h24": "169.668219904"
+    },
+    "reserve_in_usd": "10.0271"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_4uM56EuDmKs2iHTdwWp94hairzeNUxfumwJmb5pXpump",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_So11111111111111111111111111111111111111112",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "pumpswap",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "id": "solana_CLdhuykigyvDudChaQ9z2kiFATqynJjjPs4dvnjRXfiY",
+   "type": "pool",
+   "attributes": {
+    "base_token_price_usd": "0.0000003242013852",
+    "base_token_price_native_currency": "0.00000000113232700850764",
+    "quote_token_price_usd": "60.177809071580901862536515705889960758406989361",
+    "quote_token_price_native_currency": "1.0",
+    "base_token_price_quote_token": "0.000000001132327009",
+    "quote_token_price_base_token": "883137108.349962",
+    "address": "CLdhuykigyvDudChaQ9z2kiFATqynJjjPs4dvnjRXfiY",
+    "name": "PCAT / SOL",
+    "pool_created_at": "2026-12-08T09:49:08Z",
+    "token_price_usd": "0.0000003242013852",
+    "fdv_usd": "648.4027704",
+    "market_cap_usd": null,
+    "price_change_percentage": {
+     "m5": "578.58",
+     "m15": "-80.799",
+     "m30": "-80.799",
+     "h1": "-80.8",
+     "h6": "-80.8",
+     "h24": "-80.8"
+    },
+    "transactions": {
+     "m5": {
+      "buys": 32,
+      "sells": 20,
+      "buyers": 4,
+      "sellers": 4,
+      "unique_traders": 5
+     },
+     "m15": {
+      "buys": 219,
+      "sells": 208,
+      "buyers": 18,
+      "sellers": 17,
+      "unique_traders": 19
+     },
+     "m30": {
+      "buys": 219,
+      "sells": 208,
+      "buyers": 18,
+      "sellers": 17,
+      "unique_traders": 19
+     },
+     "h1": {
+      "buys": 219,
+      "sells": 208,
+      "buyers": 18,
+      "sellers": 17,
+      "unique_traders": 19
+     },
+     "h6": {
+      "buys": 219,
+      "sells": 208,
+      "buyers": 18,
+      "sellers": 17,
+      "unique_traders": 19
+     },
+     "h24": {
+      "buys": 219,
+      "sells": 208,
+      "buyers": 18,
+      "sellers": 17,
+      "unique_traders": 19
+     }
+    },
+    "volume_usd": {
+     "m5": "108.6998849433",
+     "m15": "1121.4063386743",
+     "m30": "1121.4063386743",
+     "h1": "1121.4063386743",
+     "h6": "1121.4063386743",
+     "h24": "1121.4063386743"
+    },
+    "reserve_in_usd": "0.0"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_4uM56EuDmKs2iHTdwWp94hairzeNUxfumwJmb5pXpump",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_So11111111111111111111111111111111111111112",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "pump-fun",
+      "type": "dex"
+     }
+    }
+   }
+  }
+ ],
+ "included": [
+  {
+   "id": "pumpswap",
+   "type": "dex",
+   "attributes": {
+    "name": "PumpSwap"
+   }
+  },
+  {
+   "id": "solana_4uM56EuDmKs2iHTdwWp94hairzeNUxfumwJmb5pXpump",
+   "type": "token",
+   "attributes": {
+    "address": "4uM56EuDmKs2iHTdwWp94hairzeNUxfumwJmb5pXpump",
+    "name": "Ponzi Cat",
+    "symbol": "PCAT",
+    "decimals": 6,
+    "image_url": "https://assets.geckoterminal.com/s74v09sxy8f7ryf33d4dxlwrhl9s",
+    "coingecko_coin_id": null
+   }
+  },
+  {
+   "id": "solana_So11111111111111111111111111111111111111112",
+   "type": "token",
+   "attributes": {
+    "address": "So11111111111111111111111111111111111111112",
+    "name": "Wrapped SOL",
+    "symbol": "SOL",
+    "decimals": 9,
+    "image_url": "https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989",
+    "coingecko_coin_id": "wrapped-solana"
+   }
+  },
+  {
+   "id": "pump-fun",
+   "type": "dex",
+   "attributes": {
+    "name": "Pump.fun"
+   }
+  }
+ ]
+}

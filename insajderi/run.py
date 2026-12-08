@@ -120,7 +120,7 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
     results are those of one process (tests/test_insajderi_memorija_offline.Stages)."""
     st_b = None
     if stage in ("b", "c"):
-        con0 = store.connect(store.paths(**over).get("insajderi_db"))
+        con0 = store.connect(store.paths(**over).get("insajderi_db"), timeout=store.PASS_BUSY_S)
         try:
             st_b = _load_state(con0, kind)
         finally:
@@ -131,7 +131,7 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
     now = int(now or time.time())
     c = store.effective(store.config(cfg), now)   # 19.11. navečer: the backfill's once / incr values until its date
     p = store.paths(**over)
-    con = store.connect(p.get("insajderi_db"))
+    con = store.connect(p.get("insajderi_db"), timeout=store.PASS_BUSY_S)   # 8.12.: wait out another writer
     clk = store.Clock(kind, c, clock)
     chain.LAST_POOL["line"] = None
     del chain.LAST_FETCHED[:]
@@ -388,6 +388,11 @@ def analyze(con, p, c, now, log=print, light=False, clk=None, upto=None):
             cut_at.append(name)
             return None
         t0 = clk.fn()
+        if con.in_transaction:
+            # 8.12. (revizija, prijedlog 12): an open read transaction (temp tables, reads) keeps an old WAL snapshot,
+            # and its first write after another loop's commit fails at once with "database is locked" (SQLITE_BUSY_
+            # SNAPSHOT: the busy timeout cannot help). Every step starts on a fresh snapshot.
+            con.commit()
         try:
             with store.step_mem(f"popis: {name}", log):   # 23.11.: a line every 30 s while the step runs
                 return fn()

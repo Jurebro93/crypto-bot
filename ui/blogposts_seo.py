@@ -43,15 +43,17 @@ account for free with <a href=/check-influencer>Check an influencer</a>. The num
 our Telegram measurements.</p>
 
 <h2>What the first weeks of data say</h2>
-{bars("Telegram call posts in our database (8 Nov 2026)", [
-    ("Posts with a contract address", 40772, "from 1,916 channels"),
+{bars("Telegram posts with a contract address in our database (8 Nov 2026)", [
+    ("All posts with a contract address", 80658, "from 1,916 channels"),
+    ("Calls a person wrote", 40772, "the only posts a channel can be scored on"),
     ("Posts by alert bots (templates)", 36600, "same text for every new token, excluded from any score"),
-    ("Calls with a measured outcome", 2194, "measurement was starved by other jobs until 8 Nov"),
-], sub="count", fmt="num", hl=(2,), source="MemeSonar call measurements as of 8 Nov 2026")}
-<p>Two things stand out. First, almost half of everything posted with a contract address comes from
-<a href=/glossary/bot-account>alert bots</a>: scanner templates that fire on every new token. They are not calls and
-we drop them before any channel is scored. Second, only 5 % of real Telegram calls had a measured outcome on 8
-November, because the free price-history API was shared with other jobs and the Telegram calls kept losing the
+    ("Reposts / forwards", 3286, "forwarded from another channel"),
+    ("Calls with a measured outcome", 2194, "of the 40,772 calls a person wrote; measurement was starved by other jobs until 8 Nov"),
+], sub="count", fmt="num", hl=(4,), source="MemeSonar call measurements as of 8 Nov 2026")}
+<p>Two things stand out. First, <a href=/glossary/bot-account>alert bots</a> post almost as much as people do:
+36,600 template posts against 40,772 calls a person wrote. The templates are scanner messages that fire on every new
+token. They are not calls and we drop them before any channel is scored. Second, only 5 % of the calls a person wrote
+(2,194 of 40,772) had a measured outcome on 8 November, because the free price-history API was shared with other jobs and the Telegram calls kept losing the
 queue. We fixed the queue, and on 19 November stopped measuring Telegram calls altogether.</p>
 <p>So on 8 November we could not honestly name a single "best" channel. A channel got a verdict only after 10 clean
 measured calls, and the list showed how many calls each verdict rested on.</p>
@@ -229,8 +231,8 @@ post(
      "free crypto signals telegram group"], 10,
     "Memecoin Telegram groups come in three kinds: signal channels (a person posts a token with a reason), whale or "
     "wallet channels (a bot posts what tracked wallets bought) and sniper or alert channels (a bot posts every new "
-    "token). They need completely different reading. Alert bots were 47 % of all posts with a contract address in "
-    "our data and are worthless as calls; whale channels are only as good as the wallets behind them; signal "
+    "token). They need completely different reading. In our data alert bots posted 36,600 templates against 40,772 "
+    "calls a person wrote, 47 % of the two together, and a template is worthless as a call; whale channels are only as good as the wallets behind them; signal "
     "channels are the only ones a hit rate even applies to. Pump groups are a fourth kind: leave them.",
     f"""
 <h2>Three kinds of channel</h2>
@@ -248,10 +250,11 @@ They are a feed, and their "calls" have the hit rate of a random token.</p>
 <h2>What the data says</h2>
 {bars("Telegram posts with a contract address, by kind (8 Nov 2026)", [
     ("Alert-bot templates", 36600, "scanner bots, same text for every token"),
-    ("Real calls", 40772, "posts a person wrote"),
+    ("Calls a person wrote", 40772, "the only posts a channel can be scored on"),
     ("Reposts / forwards", 3286, "forwarded from another channel"),
-], sub="count of posts", fmt="num", hl=(0,), source="MemeSonar call measurements, 1,916 channels")}
-<p>Forty-seven percent of everything with an address is a template. We detect them by shape: the same wording with
+], sub="count of posts, 80,658 in total", fmt="num", hl=(0,), source="MemeSonar call measurements, 1,916 channels")}
+<p>Set the forwards aside and 47 % of the rest is a template: 36,600 bot posts against 40,772 calls a person wrote.
+We detect them by shape: the same wording with
 a different address, "AI signal", "migration spotted", "Liq / Holders / Top10" blocks, dozens of distinct tokens a
 day. Those posts are excluded from every score on our pages.</p>
 <p>The chart below is the same split counted again every night from everything we stored, with the calls of
@@ -324,8 +327,8 @@ measured X calls and early wallets live (<a href=/pricing>pricing</a>).</p>
          "Rarely. Profitable bots in our wallet data held a token for a median of 3 minutes, so by the time an alert "
          "reaches you the wallet is often already selling."),
         ("How much of memecoin Telegram is bots?",
-         "In our data alert-bot templates were 47 % of all Telegram posts with a contract address. They are not calls "
-         "and we left them out of every score."),
+         "In our data alert bots posted 36,600 templates against 40,772 calls a person wrote: 47 % of the two "
+         "together, forwards left out. Templates are not calls and we left them out of every score."),
         ("How do I tell a signal channel from a bot feed?",
          "Count the posts with a contract address in one day and read three of them. A few posts a day, each with a "
          "reason, is a person. Dozens a day in the same layout is a bot feed."),

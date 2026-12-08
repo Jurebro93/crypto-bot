@@ -253,12 +253,15 @@ def audit(con, cfg, client=None, get=None, now=None):
     if (not twapi.key() and get is None) or (client is None and not os.environ.get("ANTHROPIC_API_KEY")):
         return 0
     ensure(con)
+    from ops import anthropic_api   # 8.12.: the shared breaker (a rejected key pauses every Claude job)
     if client is None:
         import anthropic
-        client = anthropic.Anthropic(timeout=60, max_retries=2)
+        client = anthropic_api.guard(anthropic.Anthropic(timeout=60, max_retries=2))
     n = 0
     for h in audit_targets(con, cfg, now)[:a["per_run"]]:
         if disc_left(con, cfg, now) <= 0 or not twapi._room("otkrivanje", 0.002, now):   # 27.11.: + the X budget
+            break
+        if anthropic_api.paused():   # 8.12.: the key is rejected: no paid X reads for a check Claude cannot finish
             break
         before = twapi.spent(con, now)
         try:

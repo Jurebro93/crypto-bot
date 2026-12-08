@@ -205,7 +205,10 @@ def pick_pool(pairs, min_liq=1000):
 
 def tokens(chain, addresses, ttl=None):
     """Pairs for up to 30 token addresses per request (batched here); prices pass the sanity check (sane()).
-    `ttl` None = the scanner cache (CACHE_TTL); the signature stays (chain, addresses) for callers and tests."""
+    `ttl` None = the scanner cache (CACHE_TTL); the signature stays (chain, addresses) for callers and tests.
+    7.12. (audit coin-1): this endpoint answers with ONE pair per token, and not always its deepest pool (TRUMP: its
+    fourth deepest). Its liquidity and volume are that pool's, never the token's; every pool of one token is
+    token_pairs(chain, token), one request per token."""
     out = []
     for i in range(0, len(addresses), 30):
         out += _get(f"/tokens/v1/{_q(chain)}/{','.join(addresses[i:i + 30])}", fast=True, ttl=ttl) or []

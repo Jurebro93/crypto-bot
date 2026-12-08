@@ -1,7 +1,8 @@
 """Minimal CoinGecko onchain client (stdlib only).
 
-With COINGECKO_API_KEY the Pro onchain API is used (pro-api.coingecko.com/api/v3/onchain, header x-cg-pro-api-key);
-COINGECKO_DEMO=1 switches to the demo host. Without a key the public GeckoTerminal API (same JSON) is used, slowly.
+With LONGTAIL_CG_KEY the Pro onchain API is used (pro-api.coingecko.com/api/v3/onchain, header x-cg-pro-api-key);
+the bot's main key COINGECKO_API_KEY is used only with LONGTAIL_USE_MAIN_KEY=1. COINGECKO_DEMO=1 switches to the demo
+host. Without a key the public GeckoTerminal API (same JSON) is used, slowly.
 """
 import json
 import os

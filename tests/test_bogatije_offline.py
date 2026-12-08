@@ -57,6 +57,14 @@ class Units(unittest.TestCase):
         self.assertIsNone(B.rug_qa("S", [], "en"))
         self.assertIsNone(B.who_qa("S", {"n": 0}, [], "en"))
 
+    def test_rug_answer_names_meme_coins_only_for_a_meme(self):
+        """8.12. (coin-3): a token without evidence that it is a meme coin is not told 'meme coins are very risky'."""
+        checks = [("Mint authority", "revoked", "ok")]
+        for lang, word in (("en", "meme coins"), ("hr", "meme coini")):
+            self.assertIn(word, B.rug_qa("S", checks, lang)[1])
+            self.assertNotIn(word, B.rug_qa("S", checks, lang, meme=False)[1])
+            self.assertNotIn(word, B.rug_qa("S", [], lang, flag_ts=1_800_000_000, meme=False)[1])
+
     def test_chart_ranges_and_escaped_island(self):
         now = 1_800_000_000 // D * D
         px = [(now - k * D, 1 + k / 100) for k in range(60)][::-1]
@@ -124,23 +132,24 @@ class Pages(TT.Base):
         code, html = self.html("/influencer/richcaller")
         self.assertEqual(code, 200)
         self.assertNotIn("noindex", html.split("</head>")[0])
-        for s in ("In short", "Out of 14 clean measured calls @richcaller posted", "rq-sim", "If you had followed every call",
+        # 8.12. (audit influenceri-1): two calls of MIDA count once, so 13 clean calls, not 14
+        for s in ("In short", "Out of 13 clean measured calls @richcaller posted", "rq-sim", "If you had followed every call",
                   "Every measured call on a timeline", "@richcaller against the median influencer", "Median of 4 accounts",
                   "Questions about @richcaller", "What was @richcaller's best call?",
                   "How much would I have made following every @richcaller call?", "Which coins has @richcaller called?",
-                  "MIDA (2 calls)", "Coins @richcaller called", 'href="/coin/mida"', "Updated ", '"dateModified"',
+                  "Most recent: ", "Coins @richcaller called", 'href="/coin/mida"', "Updated ", '"dateModified"',
                   'href="/check-influencer"', 'href="/rug-check"', 'href="/pricing"', '"FAQPage"'):
             self.assertIn(s, html, s)
         sim = B.simulate(KS.clean_calls(self._kol(), "richcaller"))
         self.assertIn(f"would have turned {B._money(sim['inv'], 'en')} into {B._money(sim['back'], 'en')}", html)
-        self.assertEqual(len(_island(html, "rqm-")["c"]), 14)
+        self.assertEqual(len(_island(html, "rqm-")["c"]), 13)   # the simulator follows each token once
         ld = [json.loads(x) for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)]
         faq = next(x for x in ld if x["@type"] == "FAQPage")
         self.assertEqual(len(faq["mainEntity"]), 6)
         self.assertTrue(next(x for x in ld if x["@type"] == "ProfilePage")["dateModified"].endswith("Z"))
         self.assertEqual(html.count("<details>"), 6)            # the FAQ is visible, not only in JSON-LD
         hr = self.html("/hr/influencer/richcaller")[1]
-        for s in ("Ukratko", "Od 14 čistih izmjerenih poziva koje je @richcaller objavio", "Da si pratio svaki poziv",
+        for s in ("Ukratko", "Od 13 čistih izmjerenih poziva koje je @richcaller objavio", "Da si pratio svaki poziv",
                   "Coini koje je @richcaller zvao", 'href="/hr/coin/mida"', "Osvježeno ", 'href="/hr/provjeri-influencera"',
                   'href="/hr/cijene"', "Koji je bio najbolji poziv od @richcaller?"):
             self.assertIn(s, hr, s)

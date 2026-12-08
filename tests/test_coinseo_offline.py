@@ -53,6 +53,13 @@ class CoinSeo(unittest.TestCase):
         self.assertEqual(public.route(coinseo.EXCH_EN)[0], 200)
         self.assertEqual(public.route(coinseo.EXCH_HR)[0], 200)
 
+    def test_hr_rug_check_names_authorities_in_croatian(self):
+        """8.12.: the HR rug check card used the English labels; it now says "Mint ovlast" like the HR coin pages."""
+        hr = public.route("/hr/provjera/bonk")[1].decode()
+        self.assertIn("Mint ovlast", hr)
+        self.assertIn("Freeze ovlast", hr)
+        self.assertNotIn("Mint authority", hr)
+
     def test_rug_check_counts(self):
         html = public.route("/rug-check/bonk")[1].decode()
         self.assertRegex(html, r"\d of \d checks passed")

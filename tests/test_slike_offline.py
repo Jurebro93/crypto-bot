@@ -197,7 +197,8 @@ class Endpoint(IconsBase):
     def test_home_page_board_uses_our_address(self):
         from ui import coins, sitenav
         rows = [{"mint": (MINT[:-2] + f"{i:02d}").replace("0", "1"), "slug": f"c{i}", "symbol": f"C{i}", "icon": "https://ipfs.io/ipfs/Qm",
-                 "mcap": 1e6 * (20 - i), "chg24h": i - 5.0, "liq": 1e5, "traders24": 100 + i, "created": "2026-01-01T00:00:00Z"}
+                 "mcap": 1e6 * (20 - i), "chg24h": i - 5.0, "liq": 1e5, "traders24": 100 + i, "created": "2026-01-01T00:00:00Z",
+                 "vol24": 5e5}   # 8.12.: the board reads the gated set (coins.shown), which needs the day's volume
                 for i in range(12)]
         with mock.patch.object(coins, "top", return_value=rows):
             html = sitenav.coin_board("en")

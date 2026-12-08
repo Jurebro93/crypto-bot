@@ -82,16 +82,18 @@ def _empty(why):
               "prolaz, ovdje su četiri odjeljka: sažetak, pumpe, novčanici i mjerenje praćenja.</p>")
 
 
-def summary_html(s, f, now):
-    pumps15 = f.get("pumpe15_1d")
-    pumps2 = f.get("pumpe2_1d")
+def summary_html(s, f, now, p24=None):
+    """p24: bnb/pogled.pumps_24h() (8.12., audit app-b-5: the tile counted every pump ever found on daily candles under
+    the words "in 1 day"; it now counts the shown pumps that started in the last 24 h)."""
+    p24 = p24 or {}
     last = s.get("updated")
     calls = s.get("calls") or {}
     free = calls.get("free") or {}
     grid = "".join([
-        _stat(rd.num(s.get("tokens")), "meme tokena u krugu"),
+        _stat(rd.num(s.get("tokens")), "tokena u krugu"),
         _stat(rd.num(s.get("pumps")), "pumpi pronađeno"),
-        _stat(f'{rd.num(pumps15)} / {rd.num(pumps2)}' if f else rd.DASH, "pumpi u 1 danu: 15 M $+ / 2–15 M $"),
+        _stat(f'{rd.num(p24.get("pumpa15"))} / {rd.num(p24.get("pumpa2"))}' if p24 else rd.DASH,
+              "pumpi u zadnja 24 h: 15 M $+ / 2–15 M $"),
         _stat(rd.num(s.get("read")), "pumpi pročitano do dna"),
         _stat(rd.num(s.get("groups")), "novčanika „kupuje prije pumpe”"),
         _stat(rd.num(s.get("confirmed")), "potvrđeno na novijim podacima"),
@@ -239,10 +241,11 @@ def page(qs=None, now=None):
         return TITLE, _empty("Još nema podataka: praćenje BNB Chaina se još nije pokrenulo ili je isključeno.")
     s = pogled.summary()
     f = pogled.funnel()
+    p24 = pogled.pumps_24h(now)
     ps = pogled.pumps(PUMPS_N)
     gs = pogled.groups("prije_pumpe", GROUPS_N) + pogled.groups("kandidat", GROUPS_N)
     m = pogled.measurement(MJERA_N)
     body = (CSS + f"<h1>{esc(TITLE)}</h1>"
             + lead("BNB Smart Chain: pumpe, novčanici koji kupuju prije njih i što bi donijelo pratiti ih. Analiza, bez trgovanja.")
-            + summary_html(s, f, now) + pumps_html(ps) + groups_html(gs, now) + mjera_html(m, now) + METHOD)
+            + summary_html(s, f, now, p24) + pumps_html(ps) + groups_html(gs, now) + mjera_html(m, now) + METHOD)
     return TITLE, body

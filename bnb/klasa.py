@@ -205,7 +205,13 @@ def funnel(con, c, events, ps, st, now):
     from insajderi import prijepumpe
     out = {k: 0 for k in ("pumpe15_1h", "pumpe15_1d", "pumpe2_1h", "pumpe2_1d", "duboko", "rani", "rani_prodali",
                           "blizu_praga", "grupe", "potvrdjeno", "izvan_dosega", "procitano", "prazno")}
-    tiered = {e["eid"]: e for e in events if e.get("tier") in ("pumpa15", "pumpa2")}
+    # 8.12. (audit app-b-5): the same events every other counter shows (bnb/pogled._ev_ok): a peak under MAX_PEAK_X and a
+    # start market cap not above 1000x the token's market cap now; the bad prints of before 7.12. are not counted
+    mc_now = {t: m for t, m in store.q(con, "SELECT token, COALESCE(mcap, fdv) FROM bnb_tokens WHERE chain = ?",
+                                       (store.CHAIN,))}
+    tiered = {e["eid"]: e for e in events if e.get("tier") in ("pumpa15", "pumpa2")
+              and e.get("peak_x") is not None and e["peak_x"] < store.MAX_PEAK_X
+              and not (e.get("mcap0") and mc_now.get(e.get("token")) and e["mcap0"] > 1000 * mc_now[e["token"]])}
     for e in tiered.values():
         out[f"pumpe{'15' if e['tier'] == 'pumpa15' else '2'}_{iev.res_of(e)}"] += 1
         out["izvan_dosega"] += e.get("reach") == "izvan dosega"

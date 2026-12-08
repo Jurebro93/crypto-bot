@@ -105,7 +105,7 @@ def checks(mint, sig=None, det=None, rug=None, ev=None, cand=None):
     pf = det.get("pumpfun") or {}
     pct = lambda v: (v or 0) / 100 if (v or 0) > 100 else (v or 0)  # noqa: E731
     out = [
-        ("Hype ≥ 50", None if sig is None else (sig["score"] or 0) >= 50,
+        ("Hype", None if sig is None else (sig["score"] or 0) >= 50,
          f"ocjena {sig['score']:.0f}" if sig else "nije skeniran"),
         ("X buzz", None if not x else (x.get("authors") or 0) >= 5 or bool(x.get("influencers")),
          f"{x.get('authors', 0)} autora, {len(x.get('influencers') or [])} influencera" if x else "nije provjeren"),

@@ -59,26 +59,20 @@ def _ro(path):
 
 def kol_number(now=None, path=None):
     """{"share", "n", "day"}: of the clean measured influencer calls of the last KOL_DAYS days (older than 24 h, the
-    public delay), the share whose token was higher a day later after a COST round trip; None below KOL_MIN_N."""
+    public delay), the share whose token was higher a day later after a COST round trip; None below KOL_MIN_N.
+    8.12. (audit presjek-2): built on _clean, the same row set as every other 30-day number on the site (it had its
+    own WHERE with max24 IS NOT NULL, so the home page showed n = 6,211 next to n = 6,265 for the same 30 days)."""
     from ui import kolstats as KS
     from ui import public
     now = now or time.time()
     con = _ro(path or public._kol_db())
     if con is None:
         return None
-    q = ",".join("?" * len(KS.BIASED_SOURCES))
-    base = (f"FROM calls WHERE kind='call' AND max24 IS NOT NULL AND r24h IS NOT NULL AND bad IS NULL AND ts < ? "
-            f"AND ts >= ? AND COALESCE(pre2h, 0) < 1.0 AND COALESCE(source, '') NOT IN ({q}) "
-            f"AND handle NOT LIKE 'w:%' AND handle NOT LIKE 'tg:%'")
-    args = (1.0 - COST, int(now - KS.PUBLIC_DELAY_S), int(now - KS.PUBLIC_DELAY_S - KOL_DAYS * 86400), *KS.BIASED_SOURCES)
-    sel = "SELECT COUNT(*), SUM(CASE WHEN (1.0 + r24h) * ? > 1.0 THEN 1 ELSE 0 END), MAX(ts) "
+    end = now - KS.PUBLIC_DELAY_S
+    cols = "COUNT(*), SUM(CASE WHEN (1.0 + r24h) * %r > 1.0 THEN 1 ELSE 0 END), MAX(ts)" % (1.0 - COST)
     try:
-        try:
-            r = con.execute(sel + base + " AND handle NOT IN (SELECT handle FROM kols WHERE COALESCE(bot, 0) = 1)",
-                            args).fetchone()
-        except sqlite3.OperationalError:
-            r = con.execute(sel + base, args).fetchone()
-    except sqlite3.Error:
+        r = _clean(con, now, end - KOL_DAYS * 86400, end, "", cols)[0]
+    except (sqlite3.Error, IndexError):
         return None
     finally:
         con.close()
@@ -90,13 +84,14 @@ def kol_number(now=None, path=None):
 
 def _clean(con, now, start, end, extra="", cols="COUNT(*)"):
     """One row (or rows with GROUP BY in extra) over the clean measured influencer calls with ts in [start, end): the
-    same filter as kol_number (no late call, no winner search, no wallet/Telegram source, no bot)."""
+    clean calls of ui/kolstats.CLEAN (first call of an account per token, outcome measured, 30k $ floor, no late call,
+    no winner search) with a known 24 h result, no wallet/Telegram source, no bot. Every 'last N days' number of the
+    home page, pricing and check-influencer comes from here (8.12., audit presjek-2 and influenceri-1)."""
     from ui import kolstats as KS
-    q = ",".join("?" * len(KS.BIASED_SOURCES))
-    base = (f"FROM calls WHERE kind='call' AND r24h IS NOT NULL AND bad IS NULL AND ts >= ? AND ts < ? "
-            f"AND COALESCE(pre2h, 0) < 1.0 AND COALESCE(source, '') NOT IN ({q}) "
+    src = KS.source(("c.symbol", "c.r1h", "c.r24h"))
+    base = (f"FROM {src} WHERE {KS.CLEAN} AND r24h IS NOT NULL AND ts >= ? "
             f"AND handle NOT LIKE 'w:%' AND handle NOT LIKE 'tg:%'")
-    args = (int(start), int(end), *KS.BIASED_SOURCES)
+    args = (int(end), int(start))
     nobot = " AND handle NOT IN (SELECT handle FROM kols WHERE COALESCE(bot, 0) = 1)"
     try:
         return con.execute(f"SELECT {cols} {base}{nobot} {extra}", args).fetchall()

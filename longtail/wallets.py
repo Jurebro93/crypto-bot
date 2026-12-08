@@ -123,9 +123,11 @@ def due_events(icon, days=29, limit=20):
         (since, limit)).fetchall()
 
 
-def due_pnl_tokens(icon, extra=(), limit=30):
-    """Tokens of the pump events (and extra, e.g. graduations that reached 2x) without a PnL read yet."""
+def due_pnl_tokens(icon, extra=(), limit=30, done_extra=()):
+    """Tokens of the pump events (and extra, e.g. graduations that reached 2x) without a PnL read yet.
+    done_extra: tokens to treat as read (passed over while the read is off, longtail/paused.py)."""
     done = {k[len("cgpnl:"):] for (k,) in icon.execute("SELECT key FROM i2_fetch WHERE key LIKE 'cgpnl:%'")}
+    done.update(done_extra)
     toks = [t for (t,) in icon.execute("SELECT DISTINCT token FROM i2_events WHERE kind = 'jump' AND token IS NOT NULL "
                                        "AND t0 >= ? ORDER BY t0 DESC", (int(time.time() - 30 * 86400),))]
     out = []
@@ -225,13 +227,19 @@ def candidates(con, now=None, paths=None):
 PRIO = {"mover24": 0, "grad15": 1, "pump": 2, "midcap": 3, "veliki": 3}
 
 
-def due_candidates(icon, cands, now=None, limit=20):
+def due_candidates(icon, cands, now=None, limit=20, also_read=None):
     """At most `limit` candidates without a read yet, or whose read is older than their refresh (list tokens,
-    movers), in this order: 24 h movers, graduations >= 1.5x, midcap pump tokens, list tokens."""
+    movers), in this order: 24 h movers, graduations >= 1.5x, midcap pump tokens, list tokens.
+    also_read ({token: ts}): tokens passed over while the read is off (longtail/paused.py); each counts as read at
+    that moment, so it comes due again only at its usual refresh."""
     now = now if now is not None else time.time()
     last = {k[len("cgpnl:"):]: ts for k, ts in icon.execute("SELECT key, ts FROM i2_fetch WHERE key LIKE 'cgpnl:%'")}
+    for t, ts in (also_read or {}).items():
+        if ts is not None and ts > (last.get(t) or 0):
+            last[t] = ts
     try:
-        pumps = [{"token": t, "why": "pump"} for t in due_pnl_tokens(icon, limit=max(1, limit))]
+        pumps = [{"token": t, "why": "pump"}
+                 for t in due_pnl_tokens(icon, limit=max(1, limit), done_extra=tuple(also_read or ()))]
     except sqlite3.Error:   # no i2_events table (a fresh wallet DB)
         pumps = []
     out, seen = [], set()
@@ -286,6 +294,7 @@ def aggregate(icon, now=None, hold_wallets=3000):
                  f"ON r.token = p.token WHERE p.src = ? AND p.wallet IS NOT NULL GROUP BY p.wallet",
                  (EARLY_PART, EARLY_PART, SOLD_INTO_PART, now, SRC, SRC))
     icon.execute("DROP TABLE IF EXISTS temp._cg_tr")
+    icon.commit()   # 8.12. (revizija: "database is locked" in insajderi2): the write lock is not held through the loop
     # median hold from the wallet's own trades of these tokens (Helius + cg rows), only for the most promising wallets
     if icon.execute("SELECT 1 FROM sqlite_master WHERE name='i2_trades'").fetchone() is not None:
         best = [w for (w,) in icon.execute("SELECT wallet FROM i2_cg_wallet WHERE n_early_winners > 0 OR n_sold_into > 0 "
@@ -305,6 +314,7 @@ def aggregate(icon, now=None, hold_wallets=3000):
             if hs:
                 icon.execute("UPDATE i2_cg_wallet SET median_hold_h=? WHERE wallet=?",
                              (round(statistics.median(hs), 2), w))
+                icon.commit()   # one short write per wallet: the reads of the next wallet run without the lock
     n = icon.execute("SELECT COUNT(*) FROM i2_cg_wallet").fetchone()[0]
     _kv_set(icon, "agg_ts", now)
     _kv_set(icon, "agg_n", json.dumps({"wallets": n}))

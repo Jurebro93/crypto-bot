@@ -27,16 +27,19 @@ ZONE_LO, ZONE_HI = 0.80, 1.25
 
 def market(status, mcap, now=None):
     """9.11. (audit P83/P84): hype/tokenstatus.market_cell plus what the number cannot say by itself: the age of the
-    market check when it is older than STALE_MARKET_S (the status job runs every 6 h, so the cell looked live while
-    the Autopilot had the token live), and 'ispod 30k' when the KNOWN mcap is under the rule (the row stays, with its
-    number, so the drop is visible; nothing is bought from this page). An unknown mcap gets no mark."""
+    market check when it is older than STALE_MARKET_S (the cell looked live while the check was old; the status job
+    that refreshed it is off since 15.11. and retired on 8.12., so the check can be any age), and 'ispod 30k' when the
+    KNOWN mcap is under the rule (the row stays, with its number, so the drop is visible; nothing is bought from this
+    page). An unknown mcap gets no mark."""
     from hype.tokenstatus import market_cell
     now = now or time.time()
     txt, val, cls = market_cell(status, mcap, now)
     st = status or {}
     if st.get("has_pair") and st.get("checked_ts") and now - st["checked_ts"] > STALE_MARKET_S:
-        txt += (f' <small class=mut title="Tržišna provjera (hype/tokenstatus, svakih 6 h) {ago(st["checked_ts"])[0]}; '
-                f'Autopilot isti token gleda uživo">{esc(ago(st["checked_ts"])[0])}</small>')
+        # 8.12. (revizija, pravila): plain words, no module name and no Autopilot (off since 27.11.); no cadence, the
+        # job that refreshed it (tokenstatus) is retired in run_sched.RETIRED
+        txt += (f' <small class=mut title="Zadnja tržišna provjera {ago(st["checked_ts"])[0]}. Ta se provjera više ne '
+                f'ponavlja redovito, pa broj može kasniti za tržištem.">{esc(ago(st["checked_ts"])[0])}</small>')
     if val is not None and 0 < val < RULE_MCAP:
         txt += ' <span class="b warn" title="Ispod $30k: pravilo ga ne analizira ni ne kupuje">ispod 30k</span>'
     return txt, val, cls
@@ -554,9 +557,12 @@ def groups_phrase(n):
 def answer(d, now=None):
     """The page's one sentence from the data (19.11.: never a claim about a job that does not run)."""
     toks = d.get("tokens") or []
-    if not toks:
+    n15, n2, k = d.get("n15") or 0, d.get("n2") or 0, d.get("pumped7") or 0
+    # 8.12. (audit app-a-8): the total is what the two tabs show, so the parts always add up (a token that fell
+    # under 2 M $ and waits out its day is on neither tab); the tokens the quality gate hides are not in d at all
+    n = n15 + n2 if ("n15" in d or "n2" in d) else len(toks)
+    if not toks or not n:
         return EMPTY_ON if _collector_on() else EMPTY_OFF
-    n, n15, n2, k = len(toks), d.get("n15") or 0, d.get("n2") or 0, d.get("pumped7") or 0
     s = (f"Pratimo {R.num(n)} {plural(n, 'token', 'tokena', 'tokena')}: {R.num(n15)} vrijedi 15 M $ ili više, "
          f"{R.num(n2)} između 2 i 15 M $.")
     if k == 0:
@@ -593,26 +599,32 @@ def _sym(t):
 
 
 def mid_row(t, pump=None, show_date=False):
-    """One token: symbol + name, MC, 24 h change, liquidity; under the name the pump and the groups when known."""
+    """One token: symbol + name, MC, 24 h change, 24 h volume, liquidity; under the name the pump and the groups when
+    known. 8.12.: the volume is on the row (a real zero reads "0 $", a dash only when the number is missing) and a
+    value that is the fully diluted one says so."""
     mint = t.get("mint") or t.get("token")
     sym, name = _sym(t), t.get("name") or ""
-    mc, ch, lq = t.get("mcap"), t.get("c24"), t.get("liq")
+    mc, ch, lq, vol = t.get("mcap"), t.get("c24"), t.get("liq"), t.get("vol24")
     pump = pump if pump is not None else t.get("pump")
     sub = [x for x in (pump_phrase(pump), groups_phrase((pump or {}).get("groups"))) if x]
-    if not sub and lq:
-        sub = [f"likv. {R.usd(lq)}"]
+    if not sub:
+        sub = [x for x in (f"likv. {R.usd(lq)}" if lq is not None else "",
+                           f"vol. {R.usd(vol)}" if vol is not None else "") if x]
+    mcs = (R.usd(mc) + (" FDV" if t.get("fdv_only") else "")) if mc else \
+        ("vrh " + R.usd(pump["peak_mc"])) if (pump or {}).get("peak_mc") else R.DASH
     # each part its own <span>: one dictionary entry per phrase, not per combination (ui/i18n)
     sub_txt = " · ".join(f"<span>{esc(x)}</span>" for x in sub)
     nm = f'<span class="mc-nm" translate=no>{esc(name)}</span>' if name and name.lower() != sym.lower() else ""
     chs = f'<span class="{R.tone(ch)}">{esc(R.pct(ch))}</span>' if ch is not None else esc(R.DASH)
     attrs = (f'data-s="{esc((sym + " " + name + " " + mint).lower())}" data-mc="{int(mc or 0)}" '
              f'data-ts="{int((pump or {}).get("t0") or 0)}"')
-    return (f'<a class="mc-r" href="/token/{esc(mint)}" {attrs}>'
+    return (f'<a class="mc-r mc-5" href="/token/{esc(mint)}" {attrs}>'
             f'<span class="mc-n"><b translate=no>{esc(sym)}</b>{nm}</span>'
             f'<span class="mc-w">{sub_txt or esc(R.DASH)}</span>'
-            f'<span class="mc-m">{esc(R.usd(mc) if mc else ("vrh " + R.usd(pump["peak_mc"])) if (pump or {}).get("peak_mc") else R.DASH)}</span>'
+            f'<span class="mc-m">{esc(mcs)}</span>'
             f'<span class="mc-c">{chs}</span>'
-            f'<span class="mc-l">{esc(R.usd(lq) if lq else R.DASH)}</span>'
+            f'<span class="mc-l mc-vo">{esc(R.DASH if vol is None else R.usd(vol))}</span>'
+            f'<span class="mc-l">{esc(R.DASH if lq is None else R.usd(lq))}</span>'
             '<span class="ms-chev" aria-hidden="true"></span></a>')
 
 
@@ -642,6 +654,9 @@ MC_CSS = """<style>
  .mc-m{grid-column:2;grid-row:1/3}.mc-c{grid-column:3;grid-row:1/3;font-size:15px}
  .mc-l{display:block;grid-column:4;grid-row:1/3;text-align:right;font-size:15px;color:var(--mut);font-variant-numeric:tabular-nums}
  .mc-r .ms-chev{grid-column:5;grid-row:1/3}
+ .mc-r.mc-5,.mc-head.mc-5{grid-template-columns:minmax(0,1fr) 120px 90px 110px 110px 14px}
+ .mc-5 .mc-l{grid-column:5}.mc-5 .mc-l.mc-vo{grid-column:4}
+ .mc-r.mc-5 .ms-chev{grid-column:6}
  .mc-head .d{display:block;text-align:right}.mc-head .p{display:none}
 }
 </style>"""
@@ -703,15 +718,17 @@ def page(qs, now=None, d=None):
     b += [switch(cur), SEARCH]
     if tab == "skok":
         items = [mid_row(p, pump=p) for p in d.get("pumps") or []]
-        head = ('<div class="mc-head"><span>Token · skok · skupine</span><span class="r p">mcap · 24 h</span>'
-                '<span class="r d">Mcap</span><span class="r d">24 h</span><span class="r d">Likv.</span><span></span></div>')
+        head = ('<div class="mc-head mc-5"><span>Token · skok · skupine</span><span class="r p">mcap · 24 h</span>'
+                '<span class="r d">Mcap</span><span class="r d">24 h</span><span class="r d">Volumen 24 h</span>'
+                '<span class="r d">Likv.</span><span></span></div>')
         empty = (f"U zadnjih {midcaplist.PUMP_LIST_DAYS} dana nijedan praćeni token nije skočio."
                  if toks else "Još nema skokova: prvo se mora napuniti popis tokena.")
     else:
         sel = sorted((x for x in toks if x.get("tier") == tab), key=lambda x: -(x.get("mcap") or 0))
         items = [mid_row(x) for x in sel]
-        head = ('<div class="mc-head"><span>Token</span><span class="r p">mcap · 24 h</span>'
-                '<span class="r d">Mcap</span><span class="r d">24 h</span><span class="r d">Likv.</span><span></span></div>')
+        head = ('<div class="mc-head mc-5"><span>Token</span><span class="r p">mcap · 24 h</span>'
+                '<span class="r d">Mcap</span><span class="r d">24 h</span><span class="r d">Volumen 24 h</span>'
+                '<span class="r d">Likv.</span><span></span></div>')
         empty = ("Trenutno nijedan praćeni token ne vrijedi 15 M $ ili više." if tab == "15" else
                  "Trenutno nijedan praćeni token ne vrijedi između 2 i 15 M $.") if toks else answer(d, now)
     if items:

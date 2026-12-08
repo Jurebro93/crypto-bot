@@ -125,7 +125,7 @@ def ds_pair_row(p):
             "name": name, "quote_sym": swaps.QUOTES[quote][0], "fdv": _f(p.get("fdv")),
             "mcap": _f(p.get("marketCap")), "liq": _f((p.get("liquidity") or {}).get("usd")),
             "vol24": _f((p.get("volume") or {}).get("h24")), "created": int(created / 1000) if created else None,
-            "src": "ds", "price": _f(p.get("priceUsd"))}
+            "src": "ds", "price": _f(p.get("priceUsd")), "chg24": _f((p.get("priceChange") or {}).get("h24"))}
 
 
 def ds_lists(c):

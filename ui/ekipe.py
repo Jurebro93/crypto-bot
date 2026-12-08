@@ -95,8 +95,10 @@ def _crew_card(d, rank):
     body.append(table(["Token", "Kad", ("MC na pozivu", "n"), "Prvi", ("+15 min", "n"), ("+30 min", "n"), ("+60 min", "n"),
                        ("Do +10 %", "n"), ("Nakon 60 min", "n"), ("Max 24 h (stara mjera)", "n"), "Rug"], rows,
                       tid=f"ek_c{rank}", empty="Nema zajedničkih tokena u razdoblju.", limit=40))
-    body.append(f'<p class=mut style="font-size:13px"><a href="/pravi-trade?ekipa={quote(",".join(hs))}#pratim">Zaprati ekipu pravim novcem →</a> '
-                "(ulaz čim prvi od njih objavi, do MC $1M, ne ako je već +25 %).</p>")
+    from ops import autopilot_off
+    if not autopilot_off.on():   # 8.12. (audit, proposal 4): no "follow with real money" while the Autopilot is removed
+        body.append(f'<p class=mut style="font-size:13px"><a href="/pravi-trade?ekipa={quote(",".join(hs))}#pratim">Zaprati ekipu pravim novcem →</a> '
+                    "(ulaz čim prvi od njih objavi, do MC $1M, ne ako je već +25 %).</p>")
     return f'<details class=ek-crew{" open" if rank <= 3 else ""}>{head}{"".join(body)}</details>'
 
 
@@ -165,9 +167,11 @@ def page(qs, now=None):
              + "</div>")
     b.append(f"<p class=mut>Razdoblje: {tabs}. Vlastiti proces puni povijest neprekidno (besplatni GeckoTerminal, ~20 tokena u "
              "minuti), ekipe prije pojedinaca; svaki novi poziv dobiva minutnu provjeru 70 min nakon objave.</p>")
-    b.append('<p>Bilo koju ekipu (ili vlastitu, npr. <code>tg:kanal1, tg:kanal2, @ime</code>) bot može pratiti pravim novcem: '
-             '<a href="/pravi-trade#pratim">Autopilot → Koga bot prati</a>, upiši račune odvojene zarezom. Ulaz čim prvi od njih objavi, '
-             'samo dok je token ispod zadanog MC-a (zadano $1M) i nije već +25 % od poziva.</p>')
+    from ops import autopilot_off
+    if not autopilot_off.on():   # 8.12. (audit, proposal 4): with the Autopilot removed nothing here sends a reader to it
+        b.append('<p>Bilo koju ekipu (ili vlastitu, npr. <code>tg:kanal1, tg:kanal2, @ime</code>) bot može pratiti pravim novcem: '
+                 '<a href="/pravi-trade#pratim">Autopilot → Koga bot prati</a>, upiši račune odvojene zarezom. Ulaz čim prvi od njih objavi, '
+                 'samo dok je token ispod zadanog MC-a (zadano $1M) i nije već +25 % od poziva.</p>')
     b.append("<h2 id=vruce>Vruća lista: čita se svake 1–2 s</h2>" + tdesc(
         f"Računi s barem {cfg['hot_min_n']} izmjerenih poziva u {cfg['hot_days']} dana, +{cfg['hot_tp']} % prije stopa u "
         f"barem {cfg['hot_min_hit']:.0%} slučajeva i stop prvi u najviše {cfg['hot_max_sl']:.0%}; plus walleti dokazani "

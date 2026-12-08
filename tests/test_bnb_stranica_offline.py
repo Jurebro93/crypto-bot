@@ -64,7 +64,10 @@ class Page(unittest.TestCase):
             self.assertIn(f"<h2 id={sid}>", html, sid)
         # summary: counts from bnb.db and the funnel line
         self.assertIn("pumpi pronađeno", html)
-        self.assertIn("5 / 4", html)                                        # 15 M $+ / 2–15 M $ in a day
+        # 8.12. (audit app-b-5): the tile counts the shown pumps that started in the last 24 h (CAKEDOG's 15 M $ one;
+        # XSS's started more than a day before), not the funnel's all-time count on daily candles (5 / 4)
+        self.assertIn("<div class=v>1 / 0</div><div class=l>pumpi u zadnja 24 h", html)
+        self.assertNotIn("5 / 4", html)
         self.assertIn("Rani kupci na pročitanim pumpama: 300, od njih prodali u pumpu 60", html)
         self.assertIn("rpc-bsc.48.club", html)
         self.assertIn("prije 10 min", html)                                 # the last pass
