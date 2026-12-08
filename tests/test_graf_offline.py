@@ -1009,5 +1009,42 @@ class Demo(unittest.TestCase):
                 self.assertEqual(out.returncode, 0, out.stderr[-300:])
 
 
+class OnTheRealPages(unittest.TestCase):
+    """What the review of 8 Dec found once the chart sat inside the real page frames (ui/public._shell, ui/html.page)
+    at 360 px: the pages' table scripts took the fallback table over, a tooltip with several handles ran off the
+    screen, a long count ran into the next marker, a band of zeros still got a legend line, hours did not say UTC."""
+
+    def setUp(self):
+        self.c = candles(40)
+        self.t = [r[0] for r in self.c]
+
+    def test_fallback_table_opts_out_of_the_pages_table_scripts(self):
+        h = graf.html("p1", [{"kind": "candles", "data": self.c},
+                             {"kind": "markers", "data": [(self.t[5], "buy", 2, ""), (self.t[6], "call", 1, "@a")]}],
+                      {"ranges": (7, 30, 90)}, "hr")
+        tables = re.findall(r"<table[^>]*>", h)
+        self.assertGreaterEqual(len(tables), 2)
+        for tag in tables:
+            self.assertEqual(tag, '<table class="nocols nomob">')
+        # the names are the ones those scripts really honour (they are not ours to change)
+        read = lambda f: open(os.path.join(HERE, "ui", f), encoding="utf-8").read()  # noqa: E731
+        self.assertIn("classList.contains('nomob')", read("html.py"))      # TABLE_JS: phone cards
+        self.assertIn("classList.contains('nocols')", read("cols.py"))     # the app's column chooser
+
+    def test_a_table_that_scrolls_sideways_keeps_its_first_column_in_view(self):
+        self.assertIn(".gf-tw{max-height:264px;overflow:auto", graf.CSS)
+        self.assertIn(".gf-tb th:first-child{position:sticky;left:0;z-index:1;", graf.CSS)
+        self.assertIn(".gf-tb thead th{position:sticky;top:0;z-index:2;", graf.CSS)
+        self.assertIn(".gf-tb thead th:first-child{z-index:3}", graf.CSS)
+
+    def test_summary_has_its_own_marker_whatever_the_page_does_to_summaries(self):
+        # the public pages put "+" / "–" after every summary (two elements and an attribute: our rule must outweigh it)
+        css = graf.CSS
+        self.assertIn(".gf .gf-tb summary:after{content:none}", css)
+        self.assertIn(".gf-tb summary::-webkit-details-marker{display:none}", css)
+        self.assertIn(".gf-tb summary:before{content:\"\";", css)
+        self.assertIn(".gf-tb[open] summary:before{transform:rotate(90deg)}", css)
+
+
 if __name__ == "__main__":
     unittest.main()

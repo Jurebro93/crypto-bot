@@ -57,7 +57,8 @@ HOW IT IS BUILT. Every tab is drawn on the server as a complete static picture (
 text for axis labels and markers, so text keeps its size at 360 px and at 1280 px). The tabs are radio buttons switched
 by CSS, so they work with the keyboard and without JavaScript. Each view carries its numbers once, as a table inside
 <details> (the text fallback for screen readers and for no JavaScript). The script only adds the crosshair, the tooltip
-(read from that table) and arrow keys; it draws nothing.
+(read from that table) and arrow keys; it draws nothing. The table opts out of the pages' own table scripts (classes
+nocols and nomob): it stays a table on a phone, scrolls inside its box, and its first column stays in view.
 
 Colours come from the page's CSS variables (--fg, --mut, --line, --card, --acc, --good) with safe defaults. On a dark
 page give an ancestor data-theme=dark (the page keeps its own variables, only the data colours change) or the class
@@ -873,8 +874,10 @@ class _View:
             # one row per point; the end tags HTML lets us leave out are left out (a token page carries four tables)
             body.append("<tr data-x=%s%s><th>%s%s" % (_x(G.X(ts)), yv, _e(_when(ts, self.gran, lang)),
                                                     "".join("<td>" + _e(c[2].get(ts, "")) for c in cols[1:])))
-        table = ('<details class="gf-tb"><summary>%s</summary><div class="gf-tw"><table><thead><tr>%s</tr></thead>'
-                 '<tbody>%s</tbody></table></div></details>' % (_e(t["table"]), head, "".join(body)))
+        # nocols / nomob: the pages' own table scripts (the column chooser of the app, the phone cards of ui/html.TABLE_JS)
+        # leave this table alone; it scrolls inside its box and its first column stays in view
+        table = ('<details class="gf-tb"><summary>%s</summary><div class="gf-tw"><table class="nocols nomob"><thead>'
+                 '<tr>%s</tr></thead><tbody>%s</tbody></table></div></details>' % (_e(t["table"]), head, "".join(body)))
         keys = [x for k in self.kinds for x in k.legend(G)]
         legend = ('<div class="gf-lg">%s</div>' % "".join("<span>%s%s</span>" % (key, _e(txt)) for key, txt in keys)
                   if len(self.kinds) > 1 and keys else "")
@@ -1029,15 +1032,19 @@ background:color-mix(in srgb,var(--gf-c1) 14%,transparent)}
 .gf-lg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:13px;color:var(--gf-mut)}
 .gf-lg span{display:inline-flex;align-items:center;min-width:0}
 .gf-tb{margin-top:10px;padding:0;border:0;font-size:13px}
-.gf-tb summary{cursor:pointer;color:var(--gf-mut);padding:4px 0;width:max-content;max-width:100%;font-size:13px;font-weight:400}
-.gf-tb summary:after{content:none}
+.gf-tb summary{display:block;list-style:none;cursor:pointer;color:var(--gf-mut);padding:4px 0;width:max-content;max-width:100%;
+font-size:13px;font-weight:400}
+.gf-tb summary::-webkit-details-marker{display:none}.gf .gf-tb summary:after{content:none}
+.gf-tb summary:before{content:"";display:inline-block;margin-right:7px;border:4px solid transparent;border-left:6px solid;
+border-right:0;vertical-align:1px}.gf-tb[open] summary:before{transform:rotate(90deg)}
 .gf-tw{max-height:264px;overflow:auto;margin-top:6px;border-top:1px solid var(--gf-grid)}
 .gf-tb table{width:100%;border-collapse:collapse;font-size:13px}
 .gf-tb th,.gf-tb td{text-align:right;padding:6px 8px;border:0;border-bottom:1px solid var(--gf-grid);white-space:nowrap;
 cursor:default;font-size:13px;font-weight:400;color:var(--gf-ink);background:none;position:static;text-transform:none;
 letter-spacing:0;min-width:0}
-.gf-tb thead th{position:sticky;top:0;background:var(--gf-sur);color:var(--gf-mut);font-weight:600;font-size:12px}
-.gf-tb th:first-child{text-align:left;padding-left:0}
+.gf-tb thead th{position:sticky;top:0;z-index:2;background:var(--gf-sur);color:var(--gf-mut);font-weight:600;font-size:12px}
+.gf-tb th:first-child{position:sticky;left:0;z-index:1;text-align:left;padding-left:0;background:var(--gf-sur)}
+.gf-tb thead th:first-child{z-index:3}
 @media(min-width:900px){.gf{--gf-hh:300px}}
 @media(max-width:560px){.gf{padding:14px 12px;--gf-hh:210px}.gf.gf-bare{padding:0}.gf-x .gf-x2{display:none}
 .gf-tip:not(.gf-in){top:auto;bottom:100%;margin-bottom:4px}}
