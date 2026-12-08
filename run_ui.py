@@ -1419,7 +1419,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._hackathon(u.path, post=True)
         from ui import ltcheck
         if ltcheck.is_path(u.path):   # 8.12. (Long Tail plus): the check form posts to its own page, every host
-            n = int(self.headers.get("Content-Length") or 0)
+            try:   # like longtail/serve.py: "abc" must not drop the connection, "-1" must not read until the client hangs up
+                n = max(0, int(self.headers.get("Content-Length") or 0))
+            except ValueError:
+                n = 0
             form = dict(parse_qsl(self.rfile.read(min(n, 20_000)).decode("utf-8", "replace")))
             self._public, self._index, self._robots = True, False, "noindex, nofollow"
             code, body = ltcheck.handle("POST", u.path, {}, form, self._client_ip(),
