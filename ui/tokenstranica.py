@@ -59,7 +59,7 @@ L = {
              "until there is enough, and the AI opinion is written once there is.",
         cards=("Price", "Market cap", "24h change", "Liquidity", "24h volume", "Category"),
         card_liq={"all": "Liquidity (all pools)", "pool": "Liquidity (one pool)"},
-        card_vol={"all": "24h volume", "pool": "24h volume (that pool)"},
+        card_vol={"all": "24h volume", "pool": "24h volume (that pool)", "one": "24h volume (one pool)"},
         # 8.12. (zapis/): a token whose market cap no source knows is shown with its fully diluted value, named so
         card_fdv="Fully diluted value", ch_h_px="{sym} price history",
         lead_fdv="{name} is a Solana meme coin with a fully diluted value of {mc}, {liq} of liquidity and {vol} traded "
@@ -166,7 +166,7 @@ L = {
              "pretrage dok ne skupi dovoljno, a mišljenje AI-ja piše se tek tada.",
         cards=("Cijena", "Tržišna vrijednost", "Promjena 24 h", "Likvidnost", "Volumen 24 h", "Kategorija"),
         card_liq={"all": "Likvidnost (svi poolovi)", "pool": "Likvidnost (jedan pool)"},
-        card_vol={"all": "Volumen 24 h", "pool": "Volumen 24 h (taj pool)"},
+        card_vol={"all": "Volumen 24 h", "pool": "Volumen 24 h (taj pool)", "one": "Volumen 24 h (jedan pool)"},
         card_fdv="Potpuno razrijeđena vrijednost", ch_h_px="{sym}: povijest cijene",
         lead_fdv="{name} je Solana meme coin s potpuno razrijeđenom vrijednošću {mc}, {liq} likvidnosti i {vol} "
                  "trgovanja u zadnja 24 sata.{since}",
@@ -356,6 +356,14 @@ def _vol(nw, lang):
     the dash that means "we do not know"."""
     v = (nw or {}).get("vol24")
     return "$0" if v == 0 and "zapis" in (nw or {}) else _P()._usd(v, lang)
+
+
+def _vol_lab(t, liq_kind, vol_kind):
+    """The 24 h volume card's label by what the volume covers. A stored record can hold the liquidity of every pool
+    next to the volume of one pool: "that pool" is said only beside the liquidity of that same pool."""
+    if vol_kind == "all":
+        return t["card_vol"]["all"]
+    return t["card_vol"]["pool" if liq_kind == "pool" else "one"]
 
 
 def _mc(nw, lang):
@@ -857,7 +865,7 @@ def page(slug, lang):
     cat = (d.get("m") or {}).get("cat")
     lk = podaci.liq_kind(nw)     # 7.12. (audit coin-1): the one liquidity of the page, named by what it covers
     labs = ((t["cards"][0], t["card_fdv"] if fdv_only else t["cards"][1], t["cards"][2], t["card_liq"][lk],
-             t["card_vol"][nw.get("vol24_kind") or lk]) + t["cards"][5:])
+             _vol_lab(t, lk, nw.get("vol24_kind") or lk)) + t["cards"][5:])
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
                     for v, lab in zip((P._price(nw.get("price"), lang), mc_txt, chg,
                                        P._usd(nw.get("liq"), lang), vol_txt, esc(cat or "–")),
@@ -1015,7 +1023,7 @@ def coin_view(r, lang="en", now=None):
     if v["liq_kind"] != "all":
         labels[4] = t["card_liq"][v["liq_kind"]]
     if v["vol24_kind"] != "all":
-        labels[5] = t["card_vol"][v["vol24_kind"]]
+        labels[5] = _vol_lab(t, v["liq_kind"], v["vol24_kind"])
     out = dict(r, price=v.get("price"), mcap=v.get("mcap"), liq=v.get("liq"), vol24=v.get("vol24"), holders=hi["n"])
     out["zapis_view"] = {"liq_kind": v["liq_kind"], "vol24_kind": v["vol24_kind"], "mcap_kind": v.get("mcap_kind"),
                          "fdv": v.get("fdv"), "fdv_txt": _mc(v, lang)[0] if fdv_only else "", "hold_kind": hi["kind"],

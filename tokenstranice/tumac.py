@@ -57,6 +57,7 @@ T = {
         deep="a deep pool for its size",
         turn="{vol} traded in 24 hours, {turn} of the market cap.",
         turn_pool="{vol} traded in that pool in 24 hours.",
+        turn_one="{vol} traded in 24 hours in the one pool we read.",
         steady="Volume was above $50k on {k} of the last {n} days: steady interest.",
         sporadic="Volume was above $50k on only {k} of the last {n} days: interest comes and goes.",
         mid="Volume was above $50k on {k} of the last {n} days.",
@@ -103,6 +104,7 @@ T = {
         deep="dubok pool za tu veličinu",
         turn="U 24 sata trgovano {vol}, {turn} tržišne vrijednosti.",
         turn_pool="U tom poolu u 24 sata trgovano {vol}.",
+        turn_one="U jednom poolu koji čitamo u 24 sata trgovano {vol}.",
         steady="Volumen je bio iznad 50k $ u {k} od zadnjih {n} dana: stalan interes.",
         sporadic="Volumen je bio iznad 50k $ u samo {k} od zadnjih {n} dana: interes dolazi i odlazi.",
         mid="Volumen je bio iznad 50k $ u {k} od zadnjih {n} dana.",
@@ -163,8 +165,11 @@ def explain(d, lang):
             L.append(t["size_all" if kind == "all" else "size_pool"].format(mc=usd(mc, lang), liq=usd(liq, lang),
                                                                              ratio=share(ratio, lang, nd=None)))
     if mc and vol:
-        L.append(t["turn"].format(vol=usd(vol, lang), turn=share(vol / mc, lang, nd=None)) if kind == "all"
-                 else t["turn_pool"].format(vol=usd(vol, lang)))
+        # 8.12. (zapis/): the volume's own coverage. A stored record can hold the liquidity of every pool next to the
+        # volume of one pool, or the reverse; "that pool" is said only right after the sentence that names the pool.
+        vkind = nw.get("vol24_kind") or kind
+        L.append(t["turn"].format(vol=usd(vol, lang), turn=share(vol / mc, lang, nd=None)) if vkind == "all"
+                 else t["turn_pool" if kind == "pool" else "turn_one"].format(vol=usd(vol, lang)))
     p30 = m.get("pers30")
     if p30 is not None:
         n = min(30, int(m.get("days_history") or 30))

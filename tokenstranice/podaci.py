@@ -1055,8 +1055,9 @@ def basis(d):
             f.append(f"Liquidity of the one pool we read: {usd(nw['liq'])}. The token may trade in other pools too, so "
                      f"do not call its liquidity thin or deep from this.")
     if nw.get("vol24"):
-        f.append(f"Traded in the last 24 hours{'' if (nw.get('vol24_kind') or liq_kind(nw)) == 'all' else ' in that pool'}"
-                 f": {usd(nw['vol24'])}.")
+        lk, vk = liq_kind(nw), nw.get("vol24_kind") or liq_kind(nw)
+        where = "" if vk == "all" else " in that pool" if lk == "pool" else " in the one pool we read"
+        f.append(f"Traded in the last 24 hours{where}: {usd(nw['vol24'])}.")
     moves = [f"{pc(v, 1, True)} in {lab}" for v, lab in ((nw.get("chg24"), "24 hours"), (ch.get("7d"), "7 days"),
                                                           (ch.get("30d"), "30 days"), (ch.get("90d"), "90 days"))
              if v is not None]

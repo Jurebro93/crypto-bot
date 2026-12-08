@@ -545,5 +545,81 @@ class MissingAndZero(Base):
             self.assertFalse(self.has(page, ("$2.0M", "$2,0M")))
 
 
+# ---------- liquidity and volume that do not cover the same pools ------------------------------------------------------
+
+class MixedCoverage(Base):
+    """A record can hold the liquidity of every pool next to the volume of one pool, or the reverse (Jupiter knows only
+    one of the two numbers of the token). Every place that names the 24 h volume follows the volume's own coverage:
+    the card, the sentence under "What the numbers say", the app's block and the facts the opinion is written from."""
+
+    def facts(self, liq, vol):
+        return {"snap": {"ts": NOW - 60, "px": 0.012, "mc": 12e6, "liq": 600e3, "v24": 2e6}, "token": {"symbol": "MIDA"},
+                "klasa": {"ts": NOW - H, "symbol": "MIDA", "liq": liq, "mcap": 11.9e6, "fdv": 11.9e6, "vol24": vol}}
+
+    def test_one_pool_liquidity_next_to_all_pool_volume(self):
+        self.put(A, self.facts(None, 3.2e6))
+        self.refresh()
+        v = podaci.liq_view(podaci.now_of(self.ctx(), A))
+        self.assertEqual((v["liq"], v["liq_kind"], v["vol24"], v["vol24_kind"]), (600e3, "pool", 3.2e6, "all"))
+        pg = self.pages("mida")
+        self.assertIn("<b>$600.0k</b><span>Liquidity (one pool)</span>", pg["en"])
+        self.assertIn("<b>$3.2M</b><span>24h volume</span>", pg["en"])
+        self.assertIn("<b>$3,2M</b><span>Volumen 24 h</span>", pg["hr"])
+        self.assertIn("$3.2M traded in 24 hours, 27 % of the market cap.", text(pg["en"]))
+        self.assertIn("U 24 sata trgovano $3,2M, 27 % tržišne vrijednosti.", text(pg["hr"]))
+        app = self.app(A)
+        self.assertIn("U 24 sata trgovano $3,2M, 26 % tržišne vrijednosti.", text(app))   # of the live pair's $12.1M
+        for page in (pg["en"], pg["hr"], app):
+            t = text(page)
+            for wrong in ("traded in that pool", "U tom poolu", "(that pool)", "(taj pool)", "one pool we read in 24",
+                          "U jednom poolu koji čitamo u 24"):
+                self.assertNotIn(wrong, t, wrong)                             # all pools traded this, not one
+        facts = podaci.basis(self.page_row(A)["data"])["facts"]
+        self.assertIn("Traded in the last 24 hours: $3.2M.", facts)
+
+    def test_all_pool_liquidity_next_to_one_pool_volume(self):
+        self.put(A, self.facts(1.73e6, None))
+        self.refresh()
+        v = podaci.liq_view(podaci.now_of(self.ctx(), A))
+        self.assertEqual((v["liq"], v["liq_kind"], v["vol24"], v["vol24_kind"]), (1.73e6, "all", 2e6, "pool"))
+        pg = self.pages("mida")
+        self.assertIn("<b>$1.7M</b><span>Liquidity (all pools)</span>", pg["en"])
+        self.assertIn("<b>$2.0M</b><span>24h volume (one pool)</span>", pg["en"])
+        self.assertIn("<b>$2,0M</b><span>Volumen 24 h (jedan pool)</span>", pg["hr"])
+        self.assertIn("$2.0M traded in 24 hours in the one pool we read.", text(pg["en"]))
+        self.assertIn("U jednom poolu koji čitamo u 24 sata trgovano $2,0M.", text(pg["hr"]))
+        app = self.app(A)
+        self.assertIn("U jednom poolu koji čitamo u 24 sata trgovano $2,0M.", text(app))
+        for page in (pg["en"], pg["hr"], app):
+            t = text(page)
+            for wrong in ("that pool", "taj pool", "U tom poolu", "$2.0M traded in 24 hours,", "trgovano $2,0M,"):
+                self.assertNotIn(wrong, t, wrong)        # no pool was named before it; one pool is not the whole market
+        facts = podaci.basis(self.page_row(A)["data"])["facts"]
+        self.assertIn("Traded in the last 24 hours in the one pool we read: $2.0M.", facts)
+
+    def test_the_same_pool_for_both_keeps_the_short_wording(self):
+        self.put(A, self.facts(None, None))
+        self.refresh()
+        pg = self.pages("mida")
+        self.assertIn("<b>$2.0M</b><span>24h volume (that pool)</span>", pg["en"])
+        self.assertIn("<b>$2,0M</b><span>Volumen 24 h (taj pool)</span>", pg["hr"])
+        self.assertIn("$2.0M traded in that pool in 24 hours.", text(pg["en"]))
+        self.assertIn("U tom poolu u 24 sata trgovano $2,0M.", text(pg["hr"]))
+        self.assertIn("Traded in the last 24 hours in that pool: $2.0M.", podaci.basis(self.page_row(A)["data"])["facts"])
+
+    def test_top_100_page_names_a_one_pool_volume_next_to_all_pool_liquidity(self):
+        self.put(P, {"snap": {"ts": NOW - 600, "px": 0.03, "mc": 500e6, "liq": 100e3, "v24": 400e3},
+                     "coin": {"ts": NOW, "symbol": "PENG", "price": 0.03, "liq": 3e6, "mcap": 500e6, "fdv": 500e6,
+                              "vol24": None, "holders": 50_000}})
+        self.refresh()
+        pg = self.pages("peng")
+        self.assertIn("<b>$3.0M</b><span>Liquidity (all pools)</span>", pg["en"])
+        self.assertIn("<b>$400.0k</b><span>24h volume (one pool)</span>", pg["en"])
+        self.assertIn("<b>$400,0k</b><span>Volumen 24 h (jedan pool)</span>", pg["hr"])
+        for page in pg.values():
+            self.assertNotIn("that pool", text(page))
+            self.assertNotIn("taj pool", text(page))
+
+
 if __name__ == "__main__":
     unittest.main()
