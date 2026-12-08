@@ -87,6 +87,11 @@ def walk(html):
     return missing, out
 
 
+def esc_name(t):
+    """A glossary term's name as its card prints it."""
+    return ">" + H.esc(t["name"]) + "<"
+
+
 def t_missing(s):
     i18n._load()
     tok = i18n.LANG.set("en")
@@ -294,7 +299,8 @@ class RacunVodic(unittest.TestCase):
                          ["/hr/metodologija", "/methodology", "/hr/blog", "/blog", "/pojmovnik"])
         self.assertIn("<input id=vdq type=search", head)
         self.assertIn('aria-label="Traži pojam"', head)
-        cards = re.findall(r'<article class="gl-term( adm-only)?" data-s="([^"]*)" hidden>', body)
+        cards = re.findall(r'<article class="gl-term( adm-only)?(?: own-only)?" data-c="[a-z]+" data-s="([^"]*)" hidden>',
+                           body)
         self.assertGreater(len(cards), 300)
         self.assertEqual(len(cards), run_ui.route("/pojmovnik", {})[1].count('<article class="gl-term'))   # every term
         user = admstrip.strip(body)                                        # admin-only terms leave a user's copy
@@ -307,6 +313,61 @@ class RacunVodic(unittest.TestCase):
         # every card links its full entry on /pojmovnik, which stays a page
         self.assertRegex(body, r'<a class=gl-a href="/pojmovnik#[^"]+" aria-label="Poveznica">#</a>')
         self.assertEqual(run_ui.route("/pojmovnik", {})[0], "Pojmovnik")
+
+    def test_vodic_lists_no_admin_or_owner_page_to_the_roles_below(self):
+        from ui import glossary
+        body = vodic.page({})[1]
+        pages = [t for t in glossary.all_terms() if t["cat"] == "stranice" and t.get("href")]
+        admin = [t for t in pages if t["href"] in ADMIN_PAGES]
+        owner = [t for t in pages if t["href"] in OWNER_PAGES]
+        # /pravi-trade is the case the roles table does not cover: the page answers every role (with a notice for a
+        # non-owner), so only its place in the admins' menu group says that its entry is not a user's to read
+        self.assertIn("/pravi-trade", [t["href"] for t in admin])
+        self.assertIsNone(roles.deny_get("/pravi-trade", "osnovni"))
+        self.assertIn("/novcanici-admin", [t["href"] for t in owner])
+        self.assertEqual(len(admin) + len(owner), len([t for t in pages if t["section"] in H.ADMIN]))
+        key = 'href="/pojmovnik#%s"'
+        for role in ("osnovni", "prijatelj"):
+            got = seen(body, role)
+            for t in admin + owner:
+                self.assertNotIn(key % t["k"], got, (role, t["href"]))
+                self.assertNotIn(esc_name(t), got, (role, t["href"]))
+            for t in pages:                                                # what is left for the role: pages of its menu
+                if key % t["k"] in got:
+                    self.assertNotIn(t["section"], H.ADMIN, (role, t["href"]))
+                    self.assertIsNone(roles.deny_get(t["href"], "osnovni"), (role, t["href"]))
+        marko = seen(body, "admin")                                        # an admin who is not the owner
+        for t in admin:
+            self.assertEqual(marko.count(key % t["k"]), 1, t["href"])
+        for t in owner:
+            self.assertNotIn(key % t["k"], marko, t["href"])
+            self.assertNotIn(esc_name(t), marko, t["href"])
+        jure = seen(body, "admin", owner=True)
+        for t in admin + owner:
+            self.assertEqual(jure.count(key % t["k"]), 1, t["href"])
+        self.assertEqual(jure.count('<article class="gl-term'), body.count('<article class="gl-term'))
+
+    def test_vodic_counts_a_category_from_the_cards_in_the_readers_copy(self):
+        from ui import glossary
+        body = vodic.page({})[1]
+        chips = re.findall(r'<a href="/pojmovnik#k-([a-z]+)" data-c="([a-z]+)"( class=adm-only)?>[^<]+'
+                           r'<span class=mut>(\d+)</span></a>', body)
+        self.assertEqual([c[0] for c in chips], [c[1] for c in chips])
+        self.assertEqual([c[0] for c in chips], [k for k, _n, _d in glossary.CATS
+                                                 if any(t["cat"] == k for t in glossary.all_terms())])
+        per = {}
+        for k in re.findall(r'<article class="gl-term[^"]*" data-c="([a-z]+)"', body):
+            per[k] = per.get(k, 0) + 1
+        self.assertEqual({k: int(n) for k, _c, _a, n in chips}, per)        # the number in the page: every term
+        # a user's copy holds fewer cards than that number in at least one category, so the page counts them itself
+        user = seen(body, "osnovni")
+        mine = {}
+        for k in re.findall(r'<article class="gl-term[^"]*" data-c="([a-z]+)"', user):
+            mine[k] = mine.get(k, 0) + 1
+        self.assertLess(mine["stranice"], per["stranice"])
+        self.assertIn("cats.querySelectorAll('a[data-c]').forEach(a=>{const k=arts.filter(x=>x.dataset.c===a.dataset.c)"
+                      ".length;\n a.querySelector('span').textContent=k;a.hidden=!k});", vodic.JS)
+        self.assertLess(vodic.JS.index("a.querySelector('span').textContent=k"), vodic.JS.index("const run="))
 
 
 # ---------- the page list of the search box -----------------------------------------------------------------------
@@ -500,6 +561,11 @@ class Http(unittest.TestCase):
             self.assertEqual(code, 200, n)
             self.assertIn("<input id=vdq type=search", body)
             self.assertEqual("adm-only" in body.split("<main>", 1)[1].split("</main>", 1)[0], n in ("Marko", "Jure"), n)
+            # the entry of the real-trade page: admins only; of the wallets' administration: the owner only
+            self.assertEqual('href="/pojmovnik#str-pravi-trade"' in body, n in ("Marko", "Jure"), n)
+            self.assertEqual(">Stranica: Pravi trade<" in body, n in ("Marko", "Jure"), n)
+            self.assertEqual('href="/pojmovnik#str-novcanici-admin"' in body, n == "Jure", n)
+            self.assertEqual("own-only" in body.split("<main>", 1)[1].split("</main>", 1)[0], n == "Jure", n)
 
 
 # ---------- English -----------------------------------------------------------------------------------------------
@@ -531,6 +597,23 @@ class English(unittest.TestCase):
             self.assertIn(word, acc, word)
         self.assertNotIn("Račun", acc)
         self.assertNotIn("Vodič", acc)
+
+    def test_vodic_counter_has_its_english_words(self):
+        i18n._load()
+        tok = i18n.LANG.set("en")
+        try:
+            en = i18n.js(vodic.JS)
+        finally:
+            i18n.LANG.reset(tok)
+        self.assertEqual(i18n.js(vodic.JS), vodic.JS)                      # Croatian: the script as written
+        self.assertIn("const W={f:'Found',n:'terms'};", en)
+        self.assertIn("c.textContent=v?(W.f+': '+k):(arts.length+' '+W.n+'.')", en)
+        for word in ("Pronađeno", "pojmova"):
+            self.assertIn(word, vodic.JS)
+            self.assertNotIn(word, en)
+        # nothing else in the script changes with the language
+        self.assertEqual(en.replace("'Found'", "'Pronađeno'").replace("'terms'", "'pojmova'"), vodic.JS)
+        self.assertNotIn("<", vodic.JS[len("<script>"):-len("</script>")])  # one piece for ui/i18n's walk
 
     def test_dictionary_is_one_line_of_json(self):
         with open(os.path.join(ROOT, "ui", "i18n_en.json"), encoding="utf-8") as f:
