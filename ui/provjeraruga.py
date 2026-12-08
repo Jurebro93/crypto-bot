@@ -84,7 +84,7 @@ def _why(d):
 
 def _table(d, rows):
     """The counts per verdict of the score the answer names, then all checked, the period and the night's date."""
-    from tocnost import izvori
+    from tocnost import izvori, stat
     spec = izvori.SPECS[d["score"]]
     tr = []
     for bucket, _dir in spec["buckets"]:
@@ -93,12 +93,15 @@ def _table(d, rows):
         if not n:
             continue
         word, kind = WORD.get(bucket, (bucket, ""))
-        share = R.pct(k / n, sign=False, frac=True) if r.get("enough") else "premalo provjera"
+        share = RT._pct(k, n, "hr", True) if r.get("enough") else "premalo provjera"
         tr.append(f"<tr><td>{R.dot(kind, word)}</td><td class=n>{esc(R.num(n))}</td><td class=n>{esc(R.num(k))}</td>"
                   f"<td class=n>{esc(share)}</td></tr>")
     ak, an = d["all"]
+    # all checked: a share only with enough cases, like every verdict above (else the page would show a share the
+    # answer line just called too early)
+    share = RT._pct(ak, an, "hr", True) if an >= stat.MIN_N else "premalo provjera"
     tr.append(f"<tr class=pr-all><td>Svi provjereni</td><td class=n>{esc(R.num(an))}</td><td class=n>{esc(R.num(ak))}</td>"
-              f"<td class=n>{esc(R.pct(ak / an, sign=False, frac=True))}</td></tr>")
+              f"<td class=n>{esc(share)}</td></tr>")
     return (R.section("Što se dogodilo nakon presude", sid="presude")
             + '<table class="pr-t"><thead><tr><th>Presuda</th><th class=n>Provjereno</th><th class=n>Rugano ili srušeno</th>'
             "<th class=n>Udio</th></tr></thead><tbody>" + "".join(tr) + "</tbody></table>"

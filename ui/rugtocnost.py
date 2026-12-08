@@ -125,7 +125,10 @@ def _num(n, lang, html):
 
 
 def _pct(k, n, lang, html):
-    v = f"{round(100 * k / n):.0f}"
+    """The share k of n as a whole percent; never "0 %" when some did (48 of 12 345: "<1 %") and never "100 %" when
+    some did not (399 of 400: ">99 %"): the counts stand next to it, the share must not contradict them."""
+    p = round(100 * k / n)
+    v = "<1" if (p == 0 and k > 0) else ">99" if (p == 100 and k < n) else f"{p:.0f}"
     if lang == "en":
         return v + "%"
     return v + (NBSP if html else " ") + "%"

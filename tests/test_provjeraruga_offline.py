@@ -131,6 +131,23 @@ class Page(Base):
         tab = text(re.search(r'<table class="pr-t">(.*?)</table>', self.page()).group(1))
         self.assertIn("Odbačen 5 2 premalo provjera", tab)
 
+    def test_shares_never_round_to_none_or_to_all_and_a_tiny_base_has_none(self):
+        # review 8.12.: "0 %" next to 3 collapsed tokens, "100 %" next to one that did not, and a share of all checked
+        # on 9 cases under "still measuring" contradicted the counts beside them
+        save_night(self.toc, {"rug": {"PROLAZI": (2000, 3), "OPREZ": (300, 50), "VISOK RIZIK": (400, 399)}})
+        tab = text(re.search(r'<table class="pr-t">(.*?)</table>', self.page()).group(1))
+        self.assertIn("Prolazi 2 000 3 &lt;1 %", tab)
+        self.assertIn("Visok rizik 400 399 &gt;99 %", tab)
+        self.assertNotIn(" 0 %", tab)
+        self.assertNotIn("100 %", tab)
+        store.clear_cache()
+        save_night(self.toc, {"rug": {"PROLAZI": (5, 0), "VISOK RIZIK": (4, 1)}})
+        body = self.page()
+        self.assertIn("Točnost se još mjeri", re.search(r'<p class="pr-ans">(.*?)</p>', body).group(1))
+        tab = text(re.search(r'<table class="pr-t">(.*?)</table>', body).group(1))
+        self.assertIn("Svi provjereni 9 1 premalo provjera", tab)
+        self.assertNotIn("%", tab)
+
     def test_without_tocnost_db_still_measuring_and_no_number(self):
         rug_db(self.rug, [(M1, NOW - 3600, "BONK", "PROLAZI", {})])
         body = self.page()
@@ -283,7 +300,8 @@ class English(Base):
                           ("Mint4" + "D" * 35 + "pump", NOW - 4 * DAY, "Y", "PROLAZI", {})])
         variants = (None, {"rug": RUG}, {"rug": dict(RUG, PROLAZI=(5, 0))}, {"rug": dict(RUG, **{"VISOK RIZIK": (3, 1),
                     "ODBAČEN": (2, 0)})}, {"topcheck": TOP}, {"topcheck": dict(TOP, prolazi=(4, 0))},
-                    {"topcheck": dict(TOP, pao=(4, 0))}, {"rug": {"PROLAZI": (5, 0)}})
+                    {"topcheck": dict(TOP, pao=(4, 0))}, {"rug": {"PROLAZI": (5, 0)}},
+                    {"rug": {"PROLAZI": (2000, 3), "VISOK RIZIK": (400, 399)}})
         for i, v in enumerate(variants):
             store.clear_cache()
             path = os.path.join(self.tmp.name, f"t{i}.db")

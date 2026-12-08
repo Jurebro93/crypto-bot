@@ -157,6 +157,23 @@ class Recenica(Base):
         self.assertIn("110 checks from Nov 27 to Dec 7; the rule last changed on Nov 27", en)
         self.assertTrue(RT.kratko(d, "hr").startswith("obavezna provjera ruga na stranici tokena: "))
 
+    def test_a_share_never_rounds_to_none_or_to_all(self):
+        # review 8.12.: 3 of 2 000 is not "0 %" and 399 of 400 is not "100 %"; exact 0 and exact all stay as they are
+        save(self.db, {"rug": {"PROLAZI": (2000, 3), "OPREZ": (300, 50), "VISOK RIZIK": (400, 399)}})
+        d = RT.sazetak(self.db)
+        hr, en = RT.recenica(d, "hr"), RT.recenica(d, "en")
+        self.assertIn("označila rizičnima, >99 % (399 od 400)", hr)
+        self.assertIn("od onih koje je propustila <1 % (3 od 2.000)", hr)
+        self.assertIn("flagged as risky, >99% (399 of 400)", en)
+        self.assertIn("of those it let through <1% (3 of 2,000)", en)
+        for s in (hr, en):
+            self.assertNotIn(" 0 %", s)
+            self.assertNotIn(" 0%", s)
+            self.assertNotIn("100", s)
+        self.assertIn('translate=no>&lt;1\u00a0%</span> (', RT.recenica(d, "hr", html=True))
+        self.assertTrue(RT.kratko(d, "hr").startswith("provjera ruga: od tokena koje označi rizičnima, >99 % idući dan"))
+        self.assertEqual((RT._pct(0, 50, "hr", False), RT._pct(50, 50, "en", False)), ("0 %", "100%"))
+
     def test_html_form_has_the_same_words(self):
         save(self.db, {"rug": RUG})
         d = RT.sazetak(self.db)
