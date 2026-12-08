@@ -31,7 +31,7 @@ from 1 December 2026; nothing else in this repository is part of the submission.
 Python 3.10+, no packages beyond the standard library.
 
 ```
-export COINGECKO_API_KEY=...        # optional; without it the public GeckoTerminal API is used (slower)
+export LONGTAIL_CG_KEY=...          # optional; without it the public GeckoTerminal API is used (slower)
 export SOLANA_RPC_URL=...           # optional; default is public mainnet-beta
 python3 run_longtail.py backfill --from 336 --to 168   # key needed: graduations 14 to 7 days ago, full paths
 python3 run_longtail.py run         # live collector (discover, refresh, store paths)

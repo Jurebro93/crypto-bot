@@ -39,7 +39,7 @@ python3 --version                     # 3.10+ (tested with 3.13)
 python3 -m unittest discover -s tests -p "test_longtail*_offline.py"
 ```
 
-This runs every test file of the tracker (about 70 tests). They use a synthetic database: the survival numbers,
+This runs every test file of the tracker (about 110 tests). They use a synthetic database: the survival numbers,
 the pages with data, without a database and with an empty one, the token card, the keyless sample and the local
 server, no key in any page.
 
