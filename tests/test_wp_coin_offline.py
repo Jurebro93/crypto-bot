@@ -347,6 +347,25 @@ class Authority(Base):
         self.assertLess(ok, n)
 
 
+    def test_half_a_reading_is_never_a_pass_or_a_claim_about_both(self):
+        """Mint revoked per Jupiter, freeze not reported, no RugCheck row: the FAQ neither says both are revoked nor
+        that it has no reading of either (review, 8.12.)."""
+        mc = sqlite3.connect(os.environ["MIDCAP_DB"])
+        mc.execute("DELETE FROM safety WHERE mint=?", (P,))          # the test fixture only
+        mc.commit()
+        mc.close()
+        pc = sqlite3.connect(coins.DB)
+        pc.execute("UPDATE coins SET audit=? WHERE mint=?", (json.dumps({"mintAuthorityDisabled": True}), P))
+        pc.commit()
+        pc.close()
+        self.refresh()
+        public._cache.clear()
+        en, hr = text(self.html("/coin/peng")[1]), text(self.html("/hr/coin/peng")[1])
+        self.assertIn("We do not have a reading of both the mint and the freeze authority", en)
+        self.assertNotIn("Mint and freeze authority are revoked", en)
+        self.assertIn("nemamo očitanje obiju ovlasti", hr)
+        self.assertNotIn("Mint i freeze ovlast su ukinute", hr)
+
 # ---------- coin-9: a token we no longer track ------------------------------------------------------------------------------
 
 class Frozen(Base):

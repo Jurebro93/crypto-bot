@@ -1424,7 +1424,7 @@ C = {
         safe_bad="Mint or freeze authority is still active, which is a risk.",
         safe_conf="Our two sources disagree on whether the mint or freeze authority is revoked, so we do not count it "
                   "as a pass.",
-        safe_unk="We have no reading of the mint and freeze authority for this coin yet.", back="← Top Solana meme coins",
+        safe_unk="We do not have a reading of both the mint and the freeze authority for this coin yet.", back="← Top Solana meme coins",
         lb_path="/solana-meme-coins", prof="/coin/"),
     "hr": dict(
         lb_title="Top 100 Solana meme coina po tržišnoj vrijednosti (uživo) | MemeSonar",
@@ -1458,7 +1458,7 @@ C = {
         safe_ok="Mint i freeze ovlast su ukinute, pa nitko ne može tiskati nove tokene ni zamrznuti novčanike.",
         safe_bad="Mint ili freeze ovlast je još aktivna, što je rizik.",
         safe_conf="Naša dva izvora ne slažu se je li mint ili freeze ovlast ukinuta, pa to ne brojimo kao prolaz.",
-        safe_unk="Za ovaj coin još nemamo očitanje mint i freeze ovlasti.", back="← Najveći Solana meme coini",
+        safe_unk="Za ovaj coin još nemamo očitanje obiju ovlasti, mint i freeze.", back="← Najveći Solana meme coini",
         lb_path="/hr/solana-meme-coini", prof="/hr/coin/"),
 }
 
