@@ -243,10 +243,40 @@ class Live(Base):
         self.assertTrue(any("PumpSwap program" in x for x in rs))
         self.assertTrue(any("mint and freeze authority revoked" in x for x in rs))
 
-    def test_old_pool_reads_its_first_200_hours(self):
-        net = Net(accounts={MINT: mint_acc()})
-        self.run_check(net, now=CREATED + 30 * 86400)
-        self.assertIn(f"before_timestamp={CREATED + 200 * 3600}", net.cg()[1]["url"])
+    def test_old_pool_reads_the_trackers_window_only(self):
+        # the tracker stores 170 hourly candles from creation (collect.finalize): the same window, still one call
+        net = Net(accounts={MINT: mint_acc()}, ohlcv=candles(n=200, last=1e-5))
+        r = self.run_check(net, now=CREATED + 30 * 86400)
+        self.assertIn(f"before_timestamp={CREATED + 170 * 3600}", net.cg()[1]["url"])
+        self.assertLessEqual(max(a for a, _x in r["path"]), 171)
+        self.assertGreater(r["fate"]["now_x"], 1)   # the last point inside the window, not the one at 200 h
+        # a pool aged 185 h without before_timestamp: the candles past the window are left out as well
+        K.reset()
+        net = Net(accounts={MINT: mint_acc()}, ohlcv=candles(n=190, last=1e-5))
+        r = self.run_check(net, now=CREATED + 185 * 3600)
+        self.assertIn(f"before_timestamp={CREATED + 170 * 3600}", net.cg()[1]["url"])
+        self.assertLessEqual(max(a for a, _x in r["path"]), 171)
+        K.reset()
+        net = Net(accounts={MINT: mint_acc()}, ohlcv=candles(n=100))
+        self.run_check(net, now=CREATED + 100 * 3600)
+        self.assertNotIn("before_timestamp", net.cg()[1]["url"])
+
+    def test_candles_failure_keeps_the_graduation(self):
+        class N(Net):
+            def __call__(self, req, timeout):
+                if "/ohlcv/" in req.full_url:
+                    self.reqs.append({"url": req.full_url, "headers": {}, "data": None, "timeout": timeout})
+                    raise http(429)
+                return super().__call__(req, timeout)
+        net = N(accounts={MINT: mint_acc(), GRAD_POOL: POOL_ACC, PAIRS[MINT]: curve_acc(1)})
+        r = self.run_check(net)
+        self.assertEqual(r["state"], "graduated")
+        self.assertEqual(r["pool"], GRAD_POOL)
+        self.assertIsNone(r["fate"])
+        self.assertEqual((r["calls"]["cg"], r["calls"]["rpc"]), (2, 1))
+        self.assertEqual(K._st["brk"]["cg"]["fails"], 1)
+        self.assertNotIn("cg", K._st["cache"].get(MINT, {}))   # a partial answer is not cached
+        self.assertTrue(K.headline(r, "en").startswith("Graduated from pump.fun"))
 
     def test_on_curve_and_graduated_without_cg_pool(self):
         pools = _fix("token_pools.json")
@@ -408,6 +438,9 @@ class Live(Base):
             r = self.run_check(net)
             self.assertEqual(r["state"], "busy")
             self.assertEqual(net.reqs, [])
+            r = self.run_check(net, client="9.9.9.9")
+            self.assertEqual(K.stats()["uncached"], 0)   # a busy answer uses neither the cap nor the visitor's hour
+            self.assertEqual(K._st["visitors"].get(K._visitor("9.9.9.9")), [])
             self.assertIn("Busy", K.headline(r, "en"))
         finally:
             K._sem.release()
@@ -614,6 +647,9 @@ class WithDb(Base):
         h = K.headline(r, "en")
         self.assertIn("past the tracker's 7-day window", h)
         self.assertTrue("counted as dead" in h or "still alive at 7 days" in h, h)
+        self.assertNotIn("now ", h)   # the last measured price is the one at 7 days, never called "now"
+        self.assertIn("at 7 days, peak", h)
+        self.assertIn("nakon 7 dana, vrh", K.headline(r, "hr"))
         self.assertIn("izvan je trackerova prozora od 7 dana", K.headline(r, "hr"))
 
     def test_summary_computing_no_cohort(self):

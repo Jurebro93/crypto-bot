@@ -49,6 +49,7 @@ CONCURRENT = 2
 VISITOR_HOUR = 30
 CG_BREAK_N, RPC_BREAK_N, BREAK_S = 2, 3, 600
 WINDOW_H = 168
+HORIZON_CANDLES = 170   # collect.finalize stores HORIZON_H + 2 hourly candles from the pool's creation
 PATH_MAX = 200
 BOT_RE = re.compile(r"bot|crawl|spider|preview|fetch", re.I)
 ADDR_RE = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
@@ -122,6 +123,15 @@ def _gate(client, ua, now):
             vs[vk] = hits + [now]
         _st["uncached"] += 1
     return None
+
+
+def _ungate(client, now):
+    vk = _visitor(client)
+    with _lock:
+        _st["uncached"] = max(0, _st["uncached"] - 1)
+        hits = _st["visitors"].get(vk) if vk else None
+        if hits and hits[-1] == now:
+            hits.pop()
 
 
 def _brk_open(src, now):
@@ -303,15 +313,22 @@ def _live_cg(mint, fetch, deadline, now, calls):
     created = C._ts(snap["created"])
     out.update(cand="graduated", snap=snap, created=created)
     params = {"aggregate": 1, "limit": PATH_MAX, "currency": "usd", "token": "base"}
-    if now - created > (PATH_MAX - 1) * 3600:   # an old pool: the first 200 hours, still one call
-        params["before_timestamp"] = int(created + PATH_MAX * 3600)
+    end = created + HORIZON_CANDLES * 3600   # the tracker's own window (collect.finalize): 7 days and 2 hours
+    if now > end:   # an old pool: its first 170 hours, as the tracker stores them, still one call
+        params["before_timestamp"] = int(end)
     if deadline - time.monotonic() < 0.5:
-        raise _Fail(False)
+        out["candles_fail"] = False
+        return out
     calls["cg"] += 1
-    c = _cg(fetch, f"/networks/solana/pools/{snap['pool']}/ohlcv/hour", params,
-            max(0.5, min(CG_TIMEOUT_S, deadline - time.monotonic())))
+    try:
+        c = _cg(fetch, f"/networks/solana/pools/{snap['pool']}/ohlcv/hour", params,
+                max(0.5, min(CG_TIMEOUT_S, deadline - time.monotonic())))
+    except _Fail as e:   # the graduation is known; only its path is missing (no fate, not cached)
+        out["candles_fail"] = e.brk
+        return out
     data = c.get("data") if isinstance(c.get("data"), dict) else {}
     rows = (data.get("attributes") or {}).get("ohlcv_list") or []
+    rows = [r for r in rows if r and r[0] and r[0] < end]
     out["pts"], out["p0"] = _pts_from_candles(rows, created)
     return out
 
@@ -541,6 +558,7 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
         why = _gate(client, ua, now)
         if why is None and not _sem.acquire(blocking=False):
             why = "busy"
+            _ungate(client, now)   # nothing went out: a busy answer does not use the day's cap or the visitor's hour
         if why is None:
             acquired = True
         else:
@@ -551,7 +569,11 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
         if need_cg:
             try:
                 cg_part = _live_cg(mint, fetch, deadline, now, res["calls"])
-                _brk_note("cg", True, now)
+                if cg_part.get("candles_fail") is not None:
+                    if cg_part["candles_fail"]:
+                        _brk_note("cg", False, now)
+                else:
+                    _brk_note("cg", True, now)
             except _Fail as e:
                 if e.brk:
                     _brk_note("cg", False, now)
@@ -613,7 +635,8 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
         return out
 
     if res["mint"]:   # cache only what is confirmed as a token (a pasted wallet never enters the cache)
-        keep_cg = need_cg and cg_part is not None and cg_part["cand"] in ("graduated", "not_launchpad")
+        keep_cg = need_cg and cg_part is not None and cg_part["cand"] in ("graduated", "not_launchpad") \
+            and cg_part.get("candles_fail") is None
         _store(mint, now, cg=cg_part if keep_cg else None, rpc=rpc_part if need_rpc else None)
     res["calls"]["cached"] = used_cache
     if res["state"] == "graduated" and res["created_ts"]:
@@ -647,6 +670,7 @@ T = {
         "alive": "still alive by the tracker's rule",
         "dead": "counted as dead by the tracker's rule after {h}",
         "now_peak": "now {now}x its graduation price, peak {peak}x",
+        "end_peak": "{now}x its graduation price at 7 days, peak {peak}x",
         "past": "past the tracker's 7-day window",
         "alive_7d": "it was still alive at 7 days by the tracker's rule",
         "not_sample": "not yet in the tracker's sample",
@@ -681,7 +705,8 @@ T = {
     "hr": {
         "invalid": "To nije adresa Solana tokena.",
         "not_token": "To nije adresa tokena. Novčanici se ne provjeravaju.",
-        "not_launchpad": "Tracker mjeri bondanja s pump.funa, letsbonka i bagsa; ovaj token nije jedno od njih.",
+        "not_launchpad": "Tracker mjeri bondanja s pump.funa, letsbonka i bagsa; ovaj token nije bondao ni s jednog "
+                         "od njih.",
         "not_indexed": "CoinGecko još nema pool za ovaj token. Pokušaj ponovno za minutu.",
         "not_indexed_grad": "Na Solani je bondao, ali CoinGecko još nema njegov pool. Pokušaj ponovno za minutu.",
         "on_curve": "Još je na pump.fun bonding krivulji{slot}.",
@@ -693,6 +718,7 @@ T = {
         "alive": "po pravilu trackera još je živ",
         "dead": "po pravilu trackera računa se mrtvim nakon {h}",
         "now_peak": "sada {now}x cijene pri bondanju, vrh {peak}x",
+        "end_peak": "{now}x cijene pri bondanju nakon 7 dana, vrh {peak}x",
         "past": "izvan je trackerova prozora od 7 dana",
         "alive_7d": "po pravilu trackera bio je živ i nakon 7 dana",
         "not_sample": "još nije u uzorku trackera",
@@ -770,8 +796,9 @@ def headline(res, lang="en"):
                 parts.append(t["dead"].format(h=LT._hours(f["dead_after_h"], lang)))
             else:
                 parts.append(t["alive_7d"] if past else t["alive"])
-            if f.get("now_x") is not None:
-                parts.append(t["now_peak"].format(now=_x(f["now_x"], lang), peak=_x(f["peak_x"], lang)))
+            if f.get("now_x") is not None:   # past the window the last measured price is the one at 7 days
+                parts.append(t["end_peak" if past else "now_peak"].format(now=_x(f["now_x"], lang),
+                                                                          peak=_x(f["peak_x"], lang)))
         if not res.get("in_sample"):
             parts.append(t["not_sample"])
         return ", ".join(parts) + "."
