@@ -284,16 +284,8 @@ def sastavi(mint, c, now, chain=CHAIN):
         r.update(holders=h[0], holders_src=h[1], holders_ts=h[2])
 
     # flags: stale and missing fields
-    nema = []
-    for p in POLJA:
-        if r[p] is None:
-            nema.append(p)
-            continue
-        lim = "census" if p == "holders" and r["holders_src"] == "census" else p
-        if not _svjez(r[f"{p}_ts"], lim, now):
-            staro.append(p)
-    if r["mcap"] is None and r["fdv"] is not None and not _svjez(r["fdv_ts"], "fdv", now):
-        staro.append("fdv")
+    nema = [p for p in POLJA if r[p] is None]
+    staro = stara_polja(r, now)
     if staro:
         flags.add(STARO)
     if nema:
@@ -302,6 +294,21 @@ def sastavi(mint, c, now, chain=CHAIN):
     r["kvaliteta"] = ",".join(f for f in order if f in flags) or OK
     r["staro"], r["nema"] = ",".join(staro) or None, ",".join(nema) or None
     return r
+
+
+def stara_polja(r, now):
+    """[field] of a record whose value is older than its field's freshness limit (FRESH_S) at `now`. The reader
+    (citaj.py) calls it again at read time, so a record the writer stopped refreshing does not stay "ok"."""
+    out = []
+    for p in POLJA:
+        if r.get(p) is None:
+            continue
+        lim = "census" if p == "holders" and r.get("holders_src") == "census" else p
+        if not _svjez(r.get(f"{p}_ts"), lim, now):
+            out.append(p)
+    if r.get("mcap") is None and r.get("fdv") is not None and not _svjez(r.get("fdv_ts"), "fdv", now):
+        out.append("fdv")
+    return out
 
 
 def holder_izbor(c, now):

@@ -253,6 +253,30 @@ class Citaj(unittest.TestCase):
             self.assertFalse(re.search(r"%|prag|threshold|census|Helius|Birdeye|\.db", text), text)
 
 
+class CitajReview(unittest.TestCase):
+    def test_record_the_writer_stopped_refreshing_reads_as_stale(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "zapis.db")
+            con = pisi.connect(path)
+            pisi.spremi(con, [pisi.sastavi(TROLL, troll_facts(), NOW)])
+            con.close()
+            self.assertEqual(citaj.za_token(TROLL, path=path, now=NOW)["kvaliteta"], "ok")
+            r = citaj.za_token(TROLL, path=path, now=NOW + 3 * D)
+            self.assertEqual(r["kvaliteta"], "staro")
+            self.assertEqual(set(r["staro_lista"]), {"price", "mcap", "liq", "vol24", "holders"})
+            self.assertIn("staro", r["kvaliteta_lista"])
+            self.assertNotIn("ok", r["kvaliteta_lista"])
+
+    def test_rounding_never_shows_a_thousand_of_a_unit(self):
+        self.assertEqual(citaj.usd(999_999, "en"), "$1.0M")
+        self.assertEqual(citaj.usd(99_960, "en"), "$100k")
+        self.assertEqual(citaj.usd(999.6, "hr"), "$1,0k")
+        self.assertEqual(citaj.usd(0, "en"), "$0")
+        self.assertEqual(citaj.cijena(123.456, "en"), "$123.5")
+        self.assertEqual(citaj.cijena(12.3456, "hr"), "$12,35")
+        self.assertEqual(citaj.cijena(999.96, "en"), "$1,000")
+
+
 class NobodyTrades(unittest.TestCase):
     def test_only_zapis_and_its_tests_import_it(self):
         bad = []

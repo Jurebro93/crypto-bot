@@ -38,8 +38,20 @@ def _ro(path=None):
         return None
 
 
-def _red(cols, r):
+def _red(cols, r, now=None):
+    """The row as a dict; "staro" and "kvaliteta" are checked again at `now`, so a record the writer stopped
+    refreshing (the job is down, the token left the list) reads as stale, never as "ok"."""
     d = dict(zip(cols, r))
+    staro = [x for x in str(d.get("staro") or "").split(",") if x]
+    for p in pisi.stara_polja(d, now or time.time()):
+        if p not in staro:
+            staro.append(p)
+    flags = {x for x in str(d.get("kvaliteta") or "").split(",") if x and x != pisi.OK}
+    if staro:
+        flags.add(pisi.STARO)
+    order = (pisi.STARO, pisi.JEDAN_POOL, pisi.NE_SLAZU, pisi.FDV_UMJESTO_MC, pisi.NEMA)
+    d["staro"] = ",".join(staro) or None
+    d["kvaliteta"] = ",".join(f for f in order if f in flags) or pisi.OK
     for k in ("kvaliteta", "staro", "nema"):
         d[k + "_lista"] = [x for x in str(d.get(k) or "").split(",") if x]
     return d
@@ -59,7 +71,7 @@ def za_tokene(mints, chain=pisi.CHAIN, path=None, now=None):
                               [chain] + part)
             cols = [c[0] for c in cur.description]
             for r in cur.fetchall():
-                d = _red(cols, r)
+                d = _red(cols, r, now)
                 d["prikaz"] = {"hr": prikaz(d, "hr", now), "en": prikaz(d, "en", now)}
                 out[d["mint"]] = d
     except sqlite3.Error:
@@ -88,10 +100,15 @@ def usd(x, lang="hr"):
     if x is None:
         return "–"
     x = float(x)
-    for div, suf in ((1e9, "B"), (1e6, "M"), (1e3, "k")):
-        if abs(x) >= div:
-            return "$" + _broj(x / div, lang, 1 if abs(x) < 100 * div else 0) + suf
-    return "$" + _broj(x, lang, 0)
+    if abs(round(x)) < 1000:
+        return "$" + _broj(x, lang, 0)
+    for div, suf in ((1e3, "k"), (1e6, "M"), (1e9, "B")):
+        v = x / div
+        nd = 1 if abs(v) < 100 else 0
+        if abs(round(v, nd)) < 1000 or suf == "B":   # 999,999 is "$1.0M", not "$1,000k"
+            if abs(round(v, nd)) >= 100:
+                nd = 0
+            return "$" + _broj(v, lang, nd) + suf
 
 
 def cijena(x, lang="hr"):
@@ -101,10 +118,13 @@ def cijena(x, lang="hr"):
     x = float(x)
     if x == 0:
         return "$0"
-    if abs(x) >= 1000:
+    v = abs(x)
+    if round(v, 1) >= 1000:
         return "$" + _broj(x, lang, 0)
     nd = 3
-    v = abs(x)
+    while v >= 10 and nd > 0:    # 123.4, 12.34, 1.234: four significant digits
+        v /= 10
+        nd -= 1
     while v < 1 and nd < 14:
         v *= 10
         nd += 1
