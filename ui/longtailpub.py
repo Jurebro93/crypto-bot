@@ -31,7 +31,7 @@ LAUNCHPADS = ("pump.fun", "letsbonk", "bags")
 # categorical slots 1-3 of the reference palette (validated all-pairs in light mode), fixed per launchpad
 COLOR = {"pump.fun": "#257de0", "letsbonk": "#f47230", "bags": "#00b894"}
 JOB_COLOR = {"live": "#257de0", "hist": "#f47230", "deep_hist": "#8e5bd6", "wallet": "#00b894", "meta": "#f2a600",
-             "makro": "#8a94a6"}
+             "makro": "#8a94a6", "check": "#d6457a"}   # 8.12.: "check" = the token check page (longtail/check.py)
 CPS = (1, 6, 24, 72, 168)
 MIN_GROUP = 20            # a split (FDV bucket, snipers) with fewer pools says "too few" instead of a number
 SMALL_N = 100             # a launchpad with fewer graduations carries a "small sample" note
@@ -553,6 +553,9 @@ T = {
         "moment the pool opened), survival split by how concentrated the first buyers were and by how many of the "
         "earliest buyers sold within 30 minutes. A group is shown once it has {k} or more tokens.",
         f30_g={"lt30": "under 30%", "30to60": "30-60%", "ge60": "60% or more"},
+        # 8.12. (HK-PLUS-ULAZI): the way into the token check from the first screen and from every live row
+        ck_label="Just graduated? Check a token", ck_ph="Token address (mint)", ck_btn="Check", ck_row="check",
+        ck_row_t="Check {name}",
     ),
     "hr": dict(
         title="Preživljavanje nakon bondanja: pump.fun, letsbonk i bags tokeni",
@@ -612,6 +615,8 @@ T = {
         "poola), preživljavanje po tome koliko su prvi kupci bili koncentrirani i koliko je najranijih kupaca prodalo "
         "unutar 30 minuta. Skupina se prikazuje kad ima {k} ili više tokena.",
         f30_g={"lt30": "ispod 30 %", "30to60": "30–60 %", "ge60": "60 % ili više"},
+        ck_label="Upravo bondao? Provjeri token", ck_ph="Adresa tokena (mint)", ck_btn="Provjeri", ck_row="provjeri",
+        ck_row_t="Provjeri {name}",
     ),
 }
 
@@ -647,6 +652,12 @@ padding:1px 8px;margin-left:6px;vertical-align:middle;font-weight:500}
 table.lt td small{color:var(--mut);font-size:12px;margin-left:3px}
 .lt-tot b{font-size:clamp(22px,3.4vw,30px)}.lt-sm{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .lt-sm .lt-leg{grid-column:1/-1}.lt-det{margin:6px 0 0}.lt-det summary{cursor:pointer;color:var(--acc);font-size:14px}
+.lt-ck{margin:14px 0 2px;max-width:640px}.lt-ck label{display:block;font-weight:650;margin:0 0 6px}
+.lt-ck span{display:flex;gap:8px}.lt-ck input{flex:1 1 auto;min-width:0;font-size:16px;padding:10px 12px;
+border:1px solid var(--line);border-radius:12px;box-sizing:border-box;font-family:ui-monospace,Menlo,monospace}
+.lt-ck button{flex:0 0 auto;font-size:16px;padding:10px 18px;border:0;border-radius:12px;background:var(--acc);
+color:#fff;font-weight:650;cursor:pointer}
+.lt-ckl{font-size:12.5px;margin-left:6px;color:var(--acc);white-space:nowrap}
 @media(max-width:860px){.lt-hl{grid-template-columns:1fr 1fr}.lt-sn,.lt-m,.lt-sm{grid-template-columns:1fr}}
 @media(max-width:520px){.lt-row{grid-template-columns:1fr}.lt-hl div{padding:14px 12px}
 table.lt td,table.lt th{padding:9px 8px;font-size:13.5px}.lt-fig{padding:10px 6px 8px}
@@ -914,12 +925,23 @@ def survival_page(lang, now=None):
     now = now or time.time()
     d, state = summary()
     tools = "/best-crypto-tools" if lang == "en" else "/hr/najbolji-kripto-alati"
+    # 8.12. (HK-PLUS-ULAZI): the token check page is reached from here (and from /hackathon): a form under the title,
+    # a "check" link in every "Latest graduations" row and the footer link. ui/ltcheck is imported only here; when it
+    # is missing or broken the tracker renders as before, without the form and the links.
+    try:
+        from ui import ltcheck
+        ck, ck_max = ltcheck.PATHS[lang], int(getattr(ltcheck, "MAX_INPUT", 200))
+    except Exception:  # noqa: BLE001 - the tracker never breaks because of the check module
+        ck, ck_max = None, 200
+    form = (f"<form class=lt-ck method=post action=\"{ck}\"><label for=lt-ck-t>{esc(t['ck_label'])}</label><span>"
+            f"<input type=text id=lt-ck-t name=token maxlength={ck_max} autocomplete=off inputmode=text "
+            f"autocapitalize=off spellcheck=false placeholder=\"{esc(t['ck_ph'])}\" required>"
+            f"<button type=submit>{esc(t['ck_btn'])}</button></span></form>") if ck else ""
     head = (f"{CSS}<section class=ph1><div class=crumb><a href={tools}>{t['crumb']}</a> / Long Tail</div>"
-            f"<h1>{t['h1']}</h1><p class=lead>{t['lead']}</p></section>")
-    from ui import ltcheck   # 8.12.: the token check page is reached from here (and from /hackathon)
+            f"<h1>{t['h1']}</h1><p class=lead>{t['lead']}</p>{form}</section>")
     check = "Check a bonded token" if lang == "en" else "Provjeri bondani token"
-    foot = (f"<p class=lt-cta><a href={ltcheck.PATHS[lang]}>{check} →</a></p>"
-            f"<p class=lt-cta><a href={'/hackathon' if lang == 'en' else '/hr/hackathon'}>Hackathon →</a></p>"   # 8.12.
+    foot = ((f"<p class=lt-cta><a href={ck}>{check} →</a></p>" if ck else "")
+            + f"<p class=lt-cta><a href={'/hackathon' if lang == 'en' else '/hr/hackathon'}>Hackathon →</a></p>"   # 8.12.
             f"<p class=lt-cta><a href={API['en']}>{t['api_link']} →</a></p>"
             f"<p class=lt-disc>{t['disc']}</p><p class=lt-note>{t['hack']}</p>")
     if not d:
@@ -985,8 +1007,12 @@ def survival_page(lang, now=None):
             if p.get("last_ts") and now - p["last_ts"] > 3 * 3600 and age < 7 * 86400:
                 st += f" <small>{t['stale'].format(a=_ago(now - p['last_ts'], lang))}</small>"
         name = esc((p["name"] or "?")[:40])
-        url = f"https://www.geckoterminal.com/solana/pools/{p['pool']}" if re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{32,44}", p["pool"] or "") else ""
+        b58 = bool(re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{32,44}", p["pool"] or ""))
+        url = f"https://www.geckoterminal.com/solana/pools/{p['pool']}" if b58 else ""
         cell = f'<a href="{url}" rel="nofollow noopener" target=_blank>{name}</a>' if url else name
+        if ck and b58:   # 8.12. (HK-PLUS-ULAZI): one click from a fresh graduation to its own answer (?pool=, no token)
+            cell += (f'<a class=lt-ckl href="{ck}?pool={p["pool"]}" rel=nofollow '
+                     f'aria-label="{esc(t["ck_row_t"].format(name=(p["name"] or "?")[:40]))}">{t["ck_row"]}</a>')
         live.append(f'<tr><td>{cell}</td><td><span class=lt-dot style="background:{COLOR.get(p["launchpad"], "#999")}">'
                     f'</span>{esc(p["launchpad"] or "–")}</td><td class=n>{_ago(age, lang)}</td><td>{st}</td>'
                     f'<td class=n>{_usd(p["fdv0"])}</td><td class=n>{_usd(p["fdv_now"])}</td>'
@@ -1040,6 +1066,12 @@ JOBS = {
     "makro": ("Market page",
               ["/api/v3 market endpoints (a few an hour)"],
               "MemeSonar's market situation page uses the same key for a few market-wide reads."),
+    "check": ("Token check (on request)",
+              ["/onchain/networks/solana/tokens/{token}/pools (the token's graduation pool)",
+               "/onchain/networks/solana/pools/{pool}/ohlcv/hour (its path since graduation)"],
+              "Only when a visitor checks a token that is not in the tracker's sample (the check page or "
+              "python3 -m longtail.check): at most two calls per check, none for a token already in the sample, and "
+              "the answer is kept for 5 minutes. Judged with the same death rule as the survival numbers."),
     "other": ("Other", [], "Calls recorded under another name."),
 }
 
