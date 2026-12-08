@@ -54,6 +54,9 @@ def collect(con, cfg, now=None, candle_budget=None):
                      int((p.get("pairCreatedAt") or now * 1000) / 1000), now, (p.get("liquidity") or {}).get("usd"),
                      p.get("marketCap") or p.get("fdv"), (p.get("volume") or {}).get("h24"), t.get("buys"),
                      t.get("sells"), (p.get("priceChange") or {}).get("h24"), p.get("url"), m))
+        # 8.12. (audit app-b-4): both values as given, so the page can say when the one it shows is the FDV
+        con.execute("INSERT OR REPLACE INTO vrijednost (mint, mcap, fdv, ts) VALUES (?,?,?,?)",
+                    (m, p.get("marketCap") or None, p.get("fdv") or None, now))
     con.commit()
     # candles: tokens old enough with liquidity, most liquid first, each refreshed about once a day
     lo = min(cfg[k]["min_likvidnost"] for k in KINDS)
@@ -112,6 +115,28 @@ def not_a_pick(sym, f):
     return s in NOT_PICKS or "USD" in s or (f.get("volatilnost") is not None and f["volatilnost"] < 0.015)
 
 
+def gate(con, rows, day, now=None):
+    """{mint: failing code} for rows [(mint, symbol, liquidity, value, 24 h volume)]: the two market rules of the one
+    quality gate (kvaliteta/vrata.py: it trades, its pool is not too thin for its value). These lists are not only
+    meme coins, so the meme test is not asked. A token that was on a list on the previous ranked day is judged with
+    the gate's band, so a token on the edge does not come and go daily. Never raises: {} = nothing is kept off."""
+    try:
+        from kvaliteta import vrata
+        prev = con.execute("SELECT MAX(day) FROM snap WHERE day < ?", (day,)).fetchone()[0]
+        was = {m for (m,) in con.execute("SELECT DISTINCT mint FROM snap WHERE day=?", (prev,))} if prev else set()
+        klase = vrata.klase_za([r[0] for r in rows])
+        out = {}
+        for mint, sym, liq, mcap, vol in rows:
+            p = vrata.ocijeni({"mint": mint, "symbol": sym, "mcap": mcap, "liq": liq, "vol24": vol}, u_pracenju=mint in was,
+                              klasa=klase.get(mint), strogo=False, trazi_meme=False, now=now)
+            if not p.ok:
+                out[mint] = p.kod
+        return out
+    except Exception as e:  # noqa: BLE001
+        _log(f"vrata kvalitete nisu pročitana ({type(e).__name__}): popisi kao prije")
+        return {}
+
+
 def _growth(con, table, col, mint, ratio=True):
     """Change of `col` scaled to 30 days, newest reading vs the oldest one 7-60 days before it (None without two)."""
     r = con.execute(f"SELECT day, {col} FROM {table} WHERE mint=? AND {col} IS NOT NULL ORDER BY day DESC LIMIT 1",
@@ -150,7 +175,7 @@ def rank(con, cfg, now=None):
     toks = con.execute("""SELECT mint, symbol, liquidity, mcap, vol24, buys24, sells24, ch24, created_ts FROM tokens
         WHERE candles_ts IS NOT NULL AND last_dex > ?""", (now - 2 * D,)).fetchall()
     soc = sources.social([t[0] for t in toks], now)
-    feats, meta = {}, {}
+    feats, meta, vols = {}, {}, {}
     flagged = {m for (m,) in con.execute("SELECT mint FROM tokens WHERE status='sumnjivo'")}
     for mint, sym, liq, mcap, vol, b, s, ch, created in toks:
         if mint in flagged:
@@ -169,6 +194,7 @@ def rank(con, cfg, now=None):
             continue
         feats[mint] = sc.derive(f, liq, mcap, vol, b, s, soc.get(mint), _holders_growth(con, mint, now))
         meta[mint] = (sym, liq, mcap, cs[-1][4])
+        vols[mint] = vol
     whales = holders.whale_buys(con, now=now)
     for m, f in feats.items():
         f["veliki_kupuju"] = whales.get(m, {}).get("n", 0) if whales else None
@@ -184,9 +210,16 @@ def rank(con, cfg, now=None):
         f["slicnost_uzoru"] = sim.get(m)
     W = learn.current(cfg)
     out = {}
+    # 8.12. (audit app-b-1): a token that does not trade or whose pool is too thin for its value is on no list
+    # (the owner's example: liquidity 30k, value 118 M, no volume). It stays in tokens with its candles; its status is
+    # not touched, so the demo book does not close it as dead, it leaves the book the usual way (off the list).
+    kept_off = gate(con, [(m, meta[m][0], meta[m][1], meta[m][2], vols.get(m)) for m in feats], day, now)
+    con.executemany("INSERT OR REPLACE INTO vrata (mint, kod, ts) VALUES (?,?,?)",
+                    [(m, kept_off.get(m), now) for m in feats])
     con.execute("DELETE FROM snap WHERE day=?", (day,))
     for kind in KINDS:
-        el = {m: f for m, f in feats.items() if sc.eligible(kind, f, meta[m][1], meta[m][2], cfg)}
+        el = {m: f for m, f in feats.items()
+              if m not in kept_off and sc.eligible(kind, f, meta[m][1], meta[m][2], cfg)}
         s = sc.score(el, W[kind]) if el else {}
         order = sorted(s, key=lambda m: -s[m][0])
         for i, m in enumerate(order, 1):

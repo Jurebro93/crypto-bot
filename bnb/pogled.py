@@ -159,11 +159,20 @@ LKEYS = ("token", "symbol", "name", "dex", "price", "price_ts", "mcap", "chg24",
 
 
 MAX_CHG = 50_000.0   # % in 24 h; above it the change is a bad print, shown as "—" (7.12.)
+# 8.12. (audit liste-5, app-b-3, ostalo-10: "+5,1 %" on a token with 0 $ traded, "+2 438 %" from five-day-old candles,
+# "+1 763 %" since the launch of a token under a day old): a 24 h change only from a candle of the last hours and its
+# reference a day before it, or from the refresh's own 24 h change; never for a pool younger than a day.
+CHG_HOUR_S = 3 * 3600    # the newest hourly candle at most this old (vs now)
+CHG_REF_S = (23 * 3600, 26 * 3600)   # the reference hourly close: this far before the newest one
+YOUNG_S = 86400          # a pool younger than this has no 24 h change
+PRICE_AGE_S = 2 * 86400  # a candle close this much older than the row's values is not the row's price
 
 
-def _prices(con, tokens):
-    """{token: (price, price_ts, chg24 %)} from the stored candles: the newest close, the change against the close
-    ~24 h earlier (hourly candles), else against the previous daily close."""
+def _prices(con, tokens, now=None):
+    """{token: (price, price_ts, chg24 %)} from the stored candles: the newest real close, the change of the hourly closes when the newest one is at most CHG_HOUR_S old and a
+    close CHG_REF_S before it exists, else of today's daily close against yesterday's; otherwise no change."""
+    import time as _t
+    now = int(now or _t.time())
     out = {}
     if not tokens:
         return out
@@ -182,11 +191,11 @@ def _prices(con, tokens):
         if not last:
             continue
         chg = None
-        if h and h[-1][0] >= last[0] - 2 * 86400:
-            ref = [c for ts, c in h if ts <= h[-1][0] - 23 * 3600]
+        if h and h[-1][0] >= now - CHG_HOUR_S:
+            ref = [c for ts, c in h if h[-1][0] - CHG_REF_S[1] <= ts <= h[-1][0] - CHG_REF_S[0]]
             if ref and ref[-1]:
                 chg = (h[-1][1] / ref[-1] - 1) * 100
-        if chg is None and len(d) >= 2 and d[-2][1]:
+        if chg is None and len(d) >= 2 and d[-1][0] >= now - 86400 and d[-1][0] - d[-2][0] == 86400 and d[-2][1]:
             chg = (d[-1][1] / d[-2][1] - 1) * 100
         if chg is not None and abs(chg) > MAX_CHG:   # 7.12.: never a bad print as "+27 226 460 259 %"
             chg = None
@@ -194,8 +203,12 @@ def _prices(con, tokens):
     return out
 
 
-FRESH_S = 48 * 3600   # 7.12.: the list shows tokens seen within 48 h of the newest list update
+FRESH_S = 48 * 3600   # 7.12.: the list shows tokens seen within 48 h of the newest list update (without the refresh)
 STALE_S = 26 * 3600   # the newest list update older than this: the page says the data may be stale (discover runs every 20 h)
+# 8.12. (audit liste-3, ostalo-3: a token that rugged stayed listed at its old values for up to 48 h): with the
+# per-pass refresh (bnb_stanje, bnb/pumpe.osvjezi) a row whose values are more than ROW_MAX_S older than the newest
+# row's is not shown. Without the refresh (no table, no rows, or its newest row older than STALE_S) the 48 h rule.
+ROW_MAX_S = 6 * 3600
 
 
 def _not_listed(con, rows):
@@ -211,55 +224,193 @@ def _not_listed(con, rows):
     return out | {t for t, cs in cl.items() if pumpe.stable_price(cs)}
 
 
-def token_list(limit=400, path=None):
+def presuda(tok, sym, name, mcap, fdv, liq, vol24):
+    """kvaliteta/vrata's verdict for one BNB row (8.12., prijedlog 1): it trades, its liquidity fits its value, and no
+    evidence that it is not a meme coin (bnb/pumpe.meme). Missing meme evidence does not fail here (there is no BSC
+    class store); the row's `meme` says whether we hold positive evidence (bnb/pumpe.meme_dokaz), and only then is it
+    called a meme coin. None when the gate cannot be read (the row is then shown as before)."""
+    try:
+        from kvaliteta import vrata
+        from bnb import pumpe
+        ok, _why = pumpe.meme(sym, name)
+        dokaz = False if not ok else (True if pumpe.meme_dokaz(tok, sym, name) else None)
+        return vrata.ocijeni({"mint": tok, "symbol": sym, "name": name, "mcap": mcap, "fdv": fdv, "liq": liq,
+                              "vol24": vol24, "meme": dokaz, "chain": store.CHAIN}, klasa=None, strogo=False)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _stanje(con):
+    """{token: {price, mcap, fdv, liq, vol24, chg24, pool_created, ts}} of the refresh ({} without the table)."""
+    keys = ("price", "mcap", "fdv", "liq", "vol24", "chg24", "pool_created", "ts")
+    return {r[0]: dict(zip(keys, r[1:])) for r in store.q(
+        con, "SELECT token, price, mcap, fdv, liq, vol24, chg24, pool_created, ts FROM bnb_stanje WHERE chain = ?",
+        (store.CHAIN,))}
+
+
+def _name(n):
+    """A stored name as people read it ("Quantum%20Node" -> "Quantum Node")."""
+    from urllib.parse import unquote
+    return unquote(n) if n and "%" in n else n
+
+
+def _vrijednosti(r, st):
+    """(mcap, fdv, liq, vol24, state_ts, pool_created, s) of one bnb_tokens row (token, symbol, name, dex, mcap, fdv,
+    vol24, liq, seen_ts, pool_created): the refresh's values when they are not older than the discovery's."""
+    tok, _sym, _nm, _dex, mcap, fdv, vol, liq, seen, created = r
+    s = st.get(tok)
+    if s and (s.get("ts") or 0) >= (seen or 0):
+        return s["mcap"], s["fdv"], s["liq"], s["vol24"], int(s["ts"]), s.get("pool_created") or created, s
+    return mcap, fdv, liq, vol, int(seen or 0), created, None
+
+
+def _redak(r, st, px, ev, now):
+    """One list row (LKEYS + mcap_fdv, meme, state_ts, prati, kod) or None when the gate takes it off the list."""
+    tok, sym, name, dex = r[0], r[1], _name(r[2]), r[3]
+    mcap, fdv, liq, vol, state_ts, created, s = _vrijednosti(r, st)
+    p = presuda(tok, sym, name, mcap, fdv, liq, vol)
+    price, pts, chg = px.get(tok, (None, None, None))
+    if price is not None and pts is not None and pts < state_ts - PRICE_AGE_S:
+        price, pts, chg = None, None, None   # an old candle is not the row's price
+    if s and s.get("price") and (pts is None or s["ts"] >= pts):
+        price, pts = s["price"], int(s["ts"])
+        if s.get("chg24") is not None and s["ts"] >= now - 86400:
+            chg = s["chg24"]
+    if created and created > now - YOUNG_S:
+        chg = None
+    if chg is not None and abs(chg) > MAX_CHG:
+        chg = None
+    n, n15, last = ev.get(tok, (0, 0, None))
+    d = dict(zip(LKEYS, (tok, sym, name, dex, price, pts, mcap if mcap is not None else fdv, chg, vol, liq, n or 0,
+                         n15 or 0, last, state_ts)))
+    d.update(mcap_fdv=mcap is None and fdv is not None, state_ts=state_ts, meme=bool(p is not None and p.meme is True),
+             prati=p is None or p.ok, kod=None if p is None else p.kod)
+    return d
+
+
+def _okvir(con, now):
+    """(rows, stanje, window_s): the bnb_tokens rows of the newest FRESH_S, the refresh's values, and how old a row's
+    values may be behind the newest row's (ROW_MAX_S with a working refresh, else FRESH_S as before 8.12.)."""
+    rows = store.q(con, "SELECT token, symbol, name, dex, mcap, fdv, vol24, liq, seen_ts, pool_created FROM bnb_tokens "
+                        "WHERE chain = ? AND meme = 1 AND seen_ts >= (SELECT MAX(seen_ts) FROM bnb_tokens WHERE chain = ? "
+                        "AND meme = 1) - ?", (store.CHAIN, store.CHAIN, FRESH_S))
+    st = _stanje(con)
+    radi = bool(st) and max((s.get("ts") or 0) for s in st.values()) >= now - STALE_S
+    return rows, st, (ROW_MAX_S if radi else FRESH_S)
+
+
+def token_list(limit=400, path=None, now=None):
     """[{token, symbol, name, dex, price, price_ts, mcap, mcap_fdv (True: the value is the FDV, no market cap stored),
-    chg24 (%), vol24, liq, pumps, pumps15, last_pump, seen_ts}] of the stored BNB memecoins seen within FRESH_S of the
-    newest list update, biggest market cap first ([] without the database)."""
+    chg24 (%), vol24, liq, pumps, pumps15, last_pump, seen_ts (= state_ts: the time of the row's values), meme (True:
+    positive evidence that it is a meme coin), prati, kod}] of the stored BNB tokens the quality gate lets through,
+    whose values are fresh enough (_okvir), biggest market cap first ([] without the database)."""
+    import time as _t
+    now = int(now or _t.time())
     con = _con(path)
     if con is None:
         return []
     try:
-        rows = store.q(con, "SELECT token, symbol, name, dex, COALESCE(mcap, fdv), vol24, liq, seen_ts, mcap IS NULL "
-                            "AND fdv IS NOT NULL FROM bnb_tokens WHERE chain = ? AND meme = 1 AND seen_ts >= "
-                            "(SELECT MAX(seen_ts) FROM bnb_tokens WHERE chain = ? AND meme = 1) - ? "
-                            "ORDER BY COALESCE(mcap, fdv, 0) DESC LIMIT ?",
-                       (store.CHAIN, store.CHAIN, FRESH_S, int(limit)))
+        rows, st, window = _okvir(con, now)
         drop = _not_listed(con, rows)
         rows = [r for r in rows if r[0] not in drop]
         ev = {t: (n, n15, last) for t, n, n15, last in store.q(
             con, f"SELECT token, COUNT(*), SUM(tier = 'pumpa15'), MAX(t0) FROM bnb_events WHERE {_ev_ok()} "
                  "GROUP BY token")}
-        px = _prices(con, [r[0] for r in rows])
+        px = _prices(con, [r[0] for r in rows], now)
     finally:
         con.close()
-    out = []
-    for tok, sym, name, dex, mc, vol, liq, seen, is_fdv in rows:
-        n, n15, last = ev.get(tok, (0, 0, None))
-        p, pts, chg = px.get(tok, (None, None, None))
-        d = dict(zip(LKEYS, (tok, sym, name, dex, p, pts, mc, chg, vol, liq, n or 0, n15 or 0, last, seen)))
-        d["mcap_fdv"] = bool(is_fdv)
-        out.append(d)
-    return out
+    out = [d for d in (_redak(r, st, px, ev, now) for r in rows) if d["prati"]]
+    newest = max((d["state_ts"] for d in out), default=0)
+    out = [d for d in out if d["state_ts"] >= newest - window]
+    out.sort(key=lambda d: -(d.get("mcap") or 0))
+    return out[:int(limit)]
+
+
+def na_popisu(tokens, path=None, now=None):
+    """{token} of `tokens` the list would show now (the gate and the freshness of token_list, without the candles);
+    None when the database cannot be read (the caller then filters nothing)."""
+    import time as _t
+    now = int(now or _t.time())
+    con = _con(path)
+    if con is None:
+        return None
+    try:
+        rows, st, window = _okvir(con, now)
+        drop = _not_listed(con, rows)
+    finally:
+        con.close()
+    out = [d for d in (_redak(r, st, {}, {}, now) for r in rows if r[0] not in drop) if d["prati"]]
+    newest = max((d["state_ts"] for d in out), default=0)
+    want = set(tokens or ())
+    return {d["token"] for d in out if d["state_ts"] >= newest - window and d["token"] in want}
+
+
+def izvan_popisa(tokens, path=None, now=None):
+    """{token} of `tokens` that have a stored row (bnb_tokens) but are not on the list now (the gate, not a meme coin
+    any more, or values too old); a token we never stored is not in it (we know nothing against it). None when the
+    database cannot be read (the caller then filters nothing)."""
+    want = {t for t in tokens or () if t}
+    if not want:
+        return set()
+    on = na_popisu(want, path, now)
+    if on is None:
+        return None
+    con = _con(path)
+    if con is None:
+        return None
+    try:
+        known = {t for (t,) in store.q(con, f"SELECT token FROM bnb_tokens WHERE chain = ? AND token IN "
+                                            f"({','.join('?' * len(want))})", (store.CHAIN, *sorted(want)))}
+    finally:
+        con.close()
+    return known - on
+
+
+def as_of(rows):
+    """The time of the OLDEST values among `rows` (what "Updated" may say: no row is older than it), or None."""
+    ts = [r.get("state_ts") or r.get("seen_ts") for r in rows or [] if r.get("state_ts") or r.get("seen_ts")]
+    return min(ts) if ts else None
 
 
 def stale(rows, now=None):
     """True (and a logged warning) when the newest list update of `rows` is older than STALE_S."""
     import logging
     import time as _t
-    seen = max((r.get("seen_ts") or 0 for r in rows or []), default=0)
+    seen = max((r.get("state_ts") or r.get("seen_ts") or 0 for r in rows or []), default=0)
     old = bool(seen) and (now or _t.time()) - seen > STALE_S
     if old:
         logging.getLogger("bnb.pogled").warning("BNB popis: zadnje osvježenje prije %.1f h", ((now or _t.time()) - seen) / 3600)
     return old
 
 
-def token(addr, path=None, owner_rows=30):
-    """One BNB token: {"token": {...list keys, pool, pool_created}, "candles_1d": [(ts, close)],
+def pumps_24h(now=None, path=None):
+    """{"pumpa15": n, "pumpa2": n}: the shown pumps (_ev_ok) that started in the last 24 h ({} without the database).
+    8.12. (audit app-b-5): the /bnb tile "pumpi u 1 danu" counted every pump ever found on daily candles."""
+    import time as _t
+    now = int(now or _t.time())
+    con = _con(path)
+    if con is None:
+        return {}
+    try:
+        rows = store.q(con, f"SELECT tier, COUNT(*) FROM bnb_events WHERE {_ev_ok()} AND t0 >= ? AND t0 <= ? "
+                            "GROUP BY tier", (now - 86400, now + 60))
+    finally:
+        con.close()
+    out = {"pumpa15": 0, "pumpa2": 0}
+    out.update({t: int(n) for t, n in rows if t in out})
+    return out
+
+
+def token(addr, path=None, owner_rows=30, now=None):
+    """One BNB token: {"token": {...list keys, mcap_fdv, meme, state_ts, prati (False: out of tracking), kod (the gate's
+    code, "nema_podataka" when its values are too old for the list), pool, pool_created}, "candles_1d": [(ts, close)],
     "candles_1h": [(ts, close)] (the last 7 days), "pumps": [{eid, t0, peak_ts, peak_x, tier, mcap0, peak_mc, fetched,
     early, sold}], "buyers": {"events_read", "early", "sold", "usd_in", "usd_out", "med_lead_min"},
     "wallets": [{address, pumps, usd_in, usd_out, lead_min, listed}] (address level: the OWNER's copy only)}
     or None (unknown token or no database)."""
     import re
+    import time as _t
+    now = int(now or _t.time())
     addr = str(addr or "").strip().lower()
     if not re.fullmatch(ADDR_RX, addr):
         return None
@@ -267,13 +418,14 @@ def token(addr, path=None, owner_rows=30):
     if con is None:
         return None
     try:
-        r = store.q(con, "SELECT token, symbol, name, dex, COALESCE(mcap, fdv), vol24, liq, seen_ts, pool, pool_created, "
-                         "mcap IS NULL AND fdv IS NOT NULL FROM bnb_tokens WHERE chain = ? AND token = ? AND meme = 1",
-                    (store.CHAIN, addr))
+        r = store.q(con, "SELECT token, symbol, name, dex, mcap, fdv, vol24, liq, seen_ts, pool_created, pool "
+                         "FROM bnb_tokens WHERE chain = ? AND token = ? AND meme = 1", (store.CHAIN, addr))
         if not r:
             return None
-        tok, sym, name, dex, mc, vol, liq, seen, pool, created, is_fdv = r[0]
-        px = _prices(con, [tok]).get(tok, (None, None, None))
+        tok, pool = addr, r[0][10]
+        st = _stanje(con)
+        drop = _not_listed(con, [r[0][:10]])
+        px = _prices(con, [addr], now)
         c1d = [(int(ts), float(c)) for ts, c in store.q(
             con, "SELECT ts, c FROM bnb_candles WHERE chain = ? AND token = ? AND res = '1d' AND c > 0 AND v >= ? ORDER BY ts",
             (store.CHAIN, tok, store.VOL_FLOOR["1d"]))][-180:]
@@ -315,7 +467,13 @@ def token(addr, path=None, owner_rows=30):
                        "lead_min": (round(sorted(b["leads"])[len(b["leads"]) // 2] / 60, 1) if b["leads"] else None),
                        "listed": (b["owner"] or b["address"]) in listed or b["address"] in listed}
                       for b in by.values()), key=lambda w: -(w["usd_out"] - w["usd_in"]))[:int(owner_rows)]
-    t = dict(zip(LKEYS, (tok, sym, name, dex, px[0], px[1], mc, px[2], vol, liq, len(pumps),
-                         sum(1 for p in pumps if p["tier"] == "pumpa15"), pumps[0]["t0"] if pumps else None, seen)))
-    t.update(pool=pool, pool_created=created, mcap_fdv=bool(is_fdv))
+    t = _redak(r[0][:10], st, px, {tok: (len(pumps), sum(1 for p in pumps if p["tier"] == "pumpa15"),
+                                         pumps[0]["t0"] if pumps else None)}, now)
+    if t["prati"] and tok in drop:   # a stablecoin by its price, or not a meme coin by today's rule
+        t.update(prati=False, kod="nije_meme")
+    elif t["prati"]:   # 8.12.: values too old for the list: "we have no fresh trading and liquidity data"
+        on = na_popisu([tok], path, now)
+        if on is not None and tok not in on:
+            t.update(prati=False, kod="nema_podataka")
+    t.update(pool=pool, pool_created=r[0][9])
     return {"token": t, "candles_1d": c1d, "candles_1h": c1h, "pumps": pumps, "buyers": buyers, "wallets": wallets}
