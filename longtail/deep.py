@@ -23,6 +23,7 @@ Each read is stored once; the job loop (longtail/jobs.py) decides what is due an
 import time
 
 from longtail import gecko as G
+from longtail import paused
 
 WSOL = "So11111111111111111111111111111111111111112"
 
@@ -83,15 +84,21 @@ def trades_period(created, now=None):
     return "30d" if age_d < 29.5 else None
 
 
-def snipers(con, gk, pool, window_s=1800, max_pages=15, period="1d"):
+def snipers(con, gk, pool, window_s=1800, max_pages=15, period="1d", keep_trades=None):
+    """The sniper summary of a pool (one row in snipers), from every trade of its first 30 minutes. 8.12.: the trades
+    themselves are kept in early_trades only when that switch is on (keep_trades; default longtail/config.json):
+    nothing reads them and they were almost all of the database's growth. The summary is the same either way."""
+    if keep_trades is None:
+        keep_trades = paused.on("early_trades")
     p0, created = _p0(con, pool)
     token = con.execute("SELECT token FROM pools WHERE pool=?", (pool,)).fetchone()["token"]
     rows, complete = G.trades(gk, f"/networks/solana/pools/{pool}/trades", until_ts=created, max_pages=max_pages,
                               period=period)
     tr = [trade_row(a, token) for a in rows if a.get("block_timestamp")]
     first = [t for t in tr if created <= t[2] <= created + window_s]
-    con.executemany("INSERT OR IGNORE INTO early_trades VALUES (?,?,?,?,?,?,?,?)",
-                    [(pool, t[0], t[1], t[2], t[3], t[4], t[5], t[6]) for t in first])
+    if keep_trades:
+        con.executemany("INSERT OR IGNORE INTO early_trades VALUES (?,?,?,?,?,?,?,?)",
+                        [(pool, t[0], t[1], t[2], t[3], t[4], t[5], t[6]) for t in first])
     buys = [t for t in first if t[3] == "buy"]
     by_w = {}
     for t in buys:
@@ -126,6 +133,8 @@ def holders(con, gk, pool, any_age=False):
 
 
 def liq(con, gk, pool):
+    if not paused.on("liq"):   # 8.12.: nothing reads the table and nothing calls this; off unless switched on
+        return
     created = _p0(con, pool)[1]
     ev = G.liquidity_events(gk, pool)
     rem = [e for e in ev if (e.get("kind") or e.get("event_type") or "").lower().startswith("remove")]

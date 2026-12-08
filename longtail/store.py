@@ -42,7 +42,12 @@ CREATE TABLE IF NOT EXISTS trending (ts INTEGER, kind TEXT, rank INTEGER, pool T
   PRIMARY KEY (ts, kind, rank));
 CREATE INDEX IF NOT EXISTS pools_created ON pools(created_ts);
 CREATE INDEX IF NOT EXISTS pools_token ON pools(token);
+CREATE TABLE IF NOT EXISTS paused_calls (day TEXT, job TEXT, kind TEXT, n INTEGER, PRIMARY KEY (day, job, kind));
+CREATE TABLE IF NOT EXISTS paused_seen (kind TEXT, id TEXT, ts INTEGER, PRIMARY KEY (kind, id)) WITHOUT ROWID;
 """
+# 8.12. (longtail/paused.py): seconds, early_trades, liq, holders and trending are no longer filled unless their switch
+# in longtail/config.json is on; the tables and their rows stay. paused_calls counts the calls not made (per UTC day,
+# job and switch) and paused_seen notes the pool or token a paused read passed over.
 
 
 def connect(db=None):

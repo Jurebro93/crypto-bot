@@ -123,9 +123,11 @@ def due_events(icon, days=29, limit=20):
         (since, limit)).fetchall()
 
 
-def due_pnl_tokens(icon, extra=(), limit=30):
-    """Tokens of the pump events (and extra, e.g. graduations that reached 2x) without a PnL read yet."""
+def due_pnl_tokens(icon, extra=(), limit=30, done_extra=()):
+    """Tokens of the pump events (and extra, e.g. graduations that reached 2x) without a PnL read yet.
+    done_extra: tokens to treat as read (passed over while the read is off, longtail/paused.py)."""
     done = {k[len("cgpnl:"):] for (k,) in icon.execute("SELECT key FROM i2_fetch WHERE key LIKE 'cgpnl:%'")}
+    done.update(done_extra)
     toks = [t for (t,) in icon.execute("SELECT DISTINCT token FROM i2_events WHERE kind = 'jump' AND token IS NOT NULL "
                                        "AND t0 >= ? ORDER BY t0 DESC", (int(time.time() - 30 * 86400),))]
     out = []
@@ -225,13 +227,19 @@ def candidates(con, now=None, paths=None):
 PRIO = {"mover24": 0, "grad15": 1, "pump": 2, "midcap": 3, "veliki": 3}
 
 
-def due_candidates(icon, cands, now=None, limit=20):
+def due_candidates(icon, cands, now=None, limit=20, also_read=None):
     """At most `limit` candidates without a read yet, or whose read is older than their refresh (list tokens,
-    movers), in this order: 24 h movers, graduations >= 1.5x, midcap pump tokens, list tokens."""
+    movers), in this order: 24 h movers, graduations >= 1.5x, midcap pump tokens, list tokens.
+    also_read ({token: ts}): tokens passed over while the read is off (longtail/paused.py); each counts as read at
+    that moment, so it comes due again only at its usual refresh."""
     now = now if now is not None else time.time()
     last = {k[len("cgpnl:"):]: ts for k, ts in icon.execute("SELECT key, ts FROM i2_fetch WHERE key LIKE 'cgpnl:%'")}
+    for t, ts in (also_read or {}).items():
+        if ts is not None and ts > (last.get(t) or 0):
+            last[t] = ts
     try:
-        pumps = [{"token": t, "why": "pump"} for t in due_pnl_tokens(icon, limit=max(1, limit))]
+        pumps = [{"token": t, "why": "pump"}
+                 for t in due_pnl_tokens(icon, limit=max(1, limit), done_extra=tuple(also_read or ()))]
     except sqlite3.Error:   # no i2_events table (a fresh wallet DB)
         pumps = []
     out, seen = [], set()

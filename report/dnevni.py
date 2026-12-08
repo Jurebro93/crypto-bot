@@ -180,7 +180,8 @@ def svjeze(now):
     for label, db, table, cands, href, unit in SOURCES:
         path = db_path(db)
         con = ro(path)
-        row = {"label": label, "href": href, "unit": unit, "db": db, "last": None, "n24": None, "n7": None, "missing": True}
+        row = {"label": label, "href": href, "unit": unit, "db": db, "table": table, "last": None, "n24": None,
+               "n7": None, "missing": True}
         if con is not None:
             try:
                 cols = _cols(con, table)
@@ -200,7 +201,25 @@ def svjeze(now):
             files.append({"label": label, "href": href, "mtime": os.path.getmtime(path), "mb": os.path.getsize(path) / 1e6})
         except OSError:
             files.append({"label": label, "href": href, "mtime": None, "mb": None})
-    return {"rows": rows, "files": files}
+    return {"rows": rows, "files": files, "pauza": pauza(rows, now)}
+
+
+# ---------- 3b. collection paused on purpose (8.12.) ------------------------------------------------------------------
+
+def pauza(rows, now):
+    """8.12. (owner: "Skupljaj samo ono što stranice čitaju"): the hackathon collection no longer fills the tables no
+    page reads (longtail/paused.py has the list). A freshness row of such a table is marked paused, so it is never
+    shown red and never named in the summary as stale or missing; the returned sentence says what is paused and since
+    when ("" when nothing is)."""
+    try:
+        from longtail import paused
+        off = paused.tables()
+        for r in rows:
+            r["paused"] = (r.get("db"), r.get("table")) in off
+        return paused.line(now)
+    except Exception as ex:  # noqa: BLE001 - the freshness list without the note
+        print(f"report dnevni pauza: {type(ex).__name__}: {ex}", flush=True)
+        return ""
 
 
 # ---------- 4. BNB ---------------------------------------------------------------------------------------------------------
@@ -312,8 +331,9 @@ def ukratko(d, mid, now):
     if nc:
         out.append(f"Solana novčanici prije pumpe: {n(nc['n_conf'])} potvrđenih od {n(nc['n_all'])} skupina; "
                    f"{n(nc['new_conf'])} potvrđeno u 24 h, {n(nc['new_groups'])} skupina osvježeno.")
-    stale = [r for r in (sv.get("rows") or []) if not r["missing"] and r["last"] and now - r["last"] > STALE_D * DAY]
-    dead = [r for r in (sv.get("rows") or []) if r["missing"]]
+    live = [r for r in (sv.get("rows") or []) if not r.get("paused")]   # paused on purpose (pauza): not an alarm
+    stale = [r for r in live if not r["missing"] and r["last"] and now - r["last"] > STALE_D * DAY]
+    dead = [r for r in live if r["missing"]]
     if stale:
         out.append("Stari podaci (bez novog upisa " + f"{STALE_D}+ dana): " + ", ".join(r["label"] for r in stale[:6]) + ".")
     if dead:
@@ -352,6 +372,10 @@ def svjeze_html(sv, now):
         return para("Nije izmjereno.")
     rows = []
     for r in sv.get("rows") or []:
+        if r.get("paused"):   # 8.12.: stopped on purpose (pauza), so neither red nor "nema tablice"
+            rows.append([link(r["href"], e(r["label"])), f'<span style="color:{R.MUT}">namjerno pauzirano</span>'
+                         + (small(f" (zadnji upis {dt(r['last'])})") if r.get("last") else ""), "–", n(r["n7"])])
+            continue
         if r["missing"]:
             rows.append([link(r["href"], e(r["label"])), f'<span style="color:{R.BAD}">nema baze/tablice</span>', "–", "–"])
             continue
@@ -367,6 +391,8 @@ def svjeze_html(sv, now):
                   f'{f["mb"]:.0f} MB' if f.get("mb") is not None else "–"] for f in files]
         out += "<div style='height:8px'></div>" + R.table(["Baza (samo datoteka)", "Zadnja promjena", "Veličina"], frows)
     out += small(f"Zeleno: upis u zadnja 24 h. Crveno: ništa novo {STALE_D}+ dana ili tablica ne postoji.")
+    if sv.get("pauza"):
+        out += para(e(sv["pauza"]))
     return out
 
 
