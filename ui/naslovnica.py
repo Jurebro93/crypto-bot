@@ -7,7 +7,8 @@ and next to every score its measured out-of-sample accuracy. The page:
   hero             the promise, two buttons (the free influencer check, the prices)
   proof strip      three measured numbers from our own data, each with its sample size and date (proof()); a number
                    without enough data says "still measuring" instead, never a made-up value
-  products         influencers, wallets and people, token risk, pump.fun statistics
+  products         the four data sets under the app's own four names (ui/html.CETIRI): Influenceri, Novčanici,
+                   Provjera ruga, Launchpadi
   how we measure   four plain sentences and a link to the methodology page
   prices           the three packages in short, link to the prices page
   weekly report    e-mail + consent (ui/cijene.submit, plan "tjedni"); section id=pristup, every "#pristup" link of
@@ -424,16 +425,16 @@ T = {
              "Za svaki poziv Solana tokena na X-u mjerimo što je cijena stvarno napravila: sat kasnije, dan kasnije i "
              "koliko je tokena završilo kao rug. Kasni pozivi i pozivi nađeni tek nakon rasta se ne broje.",
              [("/hr/influenceri", "Ljestvica influencera"), ("/hr/provjeri-influencera", "Provjeri influencera")]),
-            ("Novčanici i osobe", "Tko kupuje prije pumpe",
+            ("Novčanici", "Tko kupuje prije pumpe",
              "Novčanici i skupine povezanih novčanika koji opetovano kupe prije naglog rasta i prodaju u rast, bundle "
              "novčanici koji pomiču cijenu, i kopirljivost: bi li kopiranje s kašnjenjem od 5 s, 30 s ili 2 min "
              "nakon stvarnog troška bilo u plusu.",
              [("/hr/cijene", "U paketu Pro"), ("/hr/metodologija#novcanici", "Kako mjerimo")]),
-            ("Rizik tokena", "Provjera ruga s izmjerenom točnošću",
+            ("Provjera ruga", "Provjera ruga s izmjerenom točnošću",
              "Provjera ruga za svaki praćeni token. Uz presudu piše koliko je takva presuda bila točna u zadnjih 30 "
              "dana, provjereno na kasnijim danima.",
              [("/hr/provjera", "Provjere ruga"), ("/hr/solana-meme-coini", "Top 100 meme coina")]),
-            ("pump.fun statistika", "Launchpadi u brojkama",
+            ("Launchpadi", "Launchpadi u brojkama",
              "Dnevni volumen pump.funa i drugih Solana launchpada, njihova usporedba i stanje tržišta, osvježeno "
              "svaki dan.",
              [("/hr/solana-launchpadi", "Solana launchpadi"), ("/hr/solana-trziste", "Solana tržište")]),
@@ -508,16 +509,16 @@ T = {
              "For every Solana token call on X we measure what the price really did: an hour later, a day later and "
              "how many tokens ended as a rug. Late calls and calls found only after a rise are not counted.",
              [("/influencers", "Influencer ranking"), ("/check-influencer", "Check an influencer")]),
-            ("Wallets and people", "Who buys before the pump",
+            ("Wallets", "Who buys before the pump",
              "Wallets and groups of linked wallets that buy before a sharp rise and sell into it again and again, "
              "bundle wallets that move the price, and copyability: would copying them 5 s, 30 s or 2 min late have "
              "been in profit after the real cost.",
              [("/pricing", "In the Pro plan"), ("/methodology#wallets", "How we measure")]),
-            ("Token risk", "A rug check with measured accuracy",
+            ("Rug check", "A rug check with measured accuracy",
              "A rug check for every tracked token. Next to the verdict it says how often such a verdict was right in "
              "the last 30 days, checked on later days.",
              [("/rug-check", "Rug checks"), ("/solana-meme-coins", "Top 100 meme coins")]),
-            ("pump.fun statistics", "Launchpads in numbers",
+            ("Launchpads", "Launchpads in numbers",
              "Daily volume of pump.fun and the other Solana launchpads, how they compare and the state of the market, "
              "refreshed every day.",
              [("/solana-launchpads", "Solana launchpads"), ("/solana-market", "Solana market")]),
