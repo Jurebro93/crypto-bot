@@ -36,6 +36,7 @@ class API:
         self.calls, self.paths, self.kw, self.on_call = 0, [], [], None
         self.minute, self.day, self.hour = minute or {}, day or {}, hour or {}
         self.listed, self.fail = listed or {}, set(fail)
+        self.key = {"current_total_monthly_calls": 1000, "current_remaining_monthly_calls": 499000}
 
     def _hit(self, path, **kw):
         self.calls += 1
@@ -48,9 +49,13 @@ class API:
                 raise RuntimeError("CoinGecko unreachable: " + path)
 
     def graduations(self, dex="pumpswap", pages=3, created_hour_min=None, created_hour_max=None):
-        self._hit("megafilter:" + dex, pages=pages, hmin=created_hour_min, hmax=created_hour_max)
         rows = self.listed.get(dex, [])
-        return rows(created_hour_min, created_hour_max) if callable(rows) else list(rows)
+        rows = rows(created_hour_min, created_hour_max) if callable(rows) else list(rows)
+        for page in range(pages):      # one request per page of 20, and the empty page that ends the list
+            self._hit("megafilter:" + dex, pages=pages, hmin=created_hour_min, hmax=created_hour_max, page=page + 1)
+            if not rows[page * 20:(page + 1) * 20]:
+                break
+        return rows[:pages * 20]
 
     def pools(self, addrs):
         if addrs:
@@ -60,7 +65,7 @@ class API:
     def get(self, path, **kw):
         self._hit(path, **kw)
         if path == "/key":
-            return {"current_total_monthly_calls": 1000, "current_remaining_monthly_calls": 499000}
+            return dict(self.key)
         if "/ohlcv/" in path:
             pool, tf = path.split("/pools/")[1].split("/")[0], path.rsplit("/", 1)[1]
             src = {"minute": self.minute, "day": self.day, "hour": self.hour}.get(tf, {}).get(pool, [])
@@ -776,6 +781,136 @@ class LifeSchedule(LifeBase):
         self.assertEqual(row["read_ts"], ca + 31 * DAY + 60)
         self.assertEqual(row["next_ts"], ca + 31 * DAY + 60 + 7 * DAY)             # then weekly to the next point
         self.assertEqual(len(gk.asked("/pools/DEADDAY/")), 1)
+
+
+# ---------- item 8: how complete the list is --------------------------------------------------------------------------
+
+from longtail import capture  # noqa: E402
+
+HOUR = 3600
+WSOL = "So11111111111111111111111111111111111111112"
+H1 = capture.SINCE_TS + 3 * DAY + 5 * HOUR          # 4 Dec 2026 05:00 UTC: 5 days and 6 hours before NOW
+
+
+def listed_pool(pool, created, dex="pumpswap", token=None, quote=WSOL):
+    token = token if token is not None else pool + {"pumpswap": "pump", "raydium": "bonk"}.get(dex, "BAGS")
+    rel = lambda v: {"data": {"id": v}}  # noqa: E731
+    return {"attributes": {"address": pool, "name": pool + " / SOL", "pool_created_at": iso(created),
+                           "reserve_in_usd": "100"},
+            "relationships": {"base_token": rel("solana_" + token), "quote_token": rel("solana_" + quote),
+                              "dex": rel(dex)}}
+
+
+class Capture(LifeBase):
+    def _db(self):
+        con = self.new_db()
+        for pool, alive in (("A", True), ("B", True), ("C", False)):       # found live, 7-day path stored
+            add_pool(con, pool, H1 + 600)
+            hourly_path(con, pool, H1 + 600, alive=alive)
+        add_pool(con, "D", H1 + 900)                                       # found live, path not stored yet
+        add_pool(con, "E", H1 + 1200, seen=H1 + 2 * DAY)                   # came with the history read: not "ours"
+        hourly_path(con, "E", H1 + 1200)
+        add_pool(con, "PREV", H1 - 10 * HOUR + 5, seen=H1 - 8 * HOUR)      # an hour nobody watched live
+        add_pool(con, "OLD", capture.SINCE_TS - 600)                       # before 1 Dec
+        add_pool(con, "YOUNG", NOW - 20 * HOUR)                            # not a day old yet
+        con.commit()
+        return con
+
+    def _listed(self):
+        return {"pumpswap": [listed_pool("X", H1 + 30), listed_pool("E", H1 + 1200), listed_pool("D", H1 + 900),
+                             listed_pool("C", H1 + 600), listed_pool("A", H1 + 600),
+                             listed_pool("BEFORE", H1 - 5),                # in the 2-hour window, not in this hour
+                             listed_pool("AFTER", H1 + HOUR),
+                             listed_pool("NOTLP", H1 + 40, token="NOTLPxyz"),     # not a launchpad mint
+                             listed_pool("USDC", H1 + 50, quote="EPjFWdd5")],     # not quoted in SOL
+                "raydium": [listed_pool("RB", H1 + 70, dex="raydium")]}
+
+    def test_stage_by_age_of_the_hour(self):
+        self.assertEqual([capture.stage(a) for a in (DAY - 1, DAY, 7 * DAY + 3 * HOUR - 1, 7 * DAY + 3 * HOUR,
+                                                     30 * DAY - 1, 30 * DAY)], [0, 1, 1, 2, 2, 3])
+
+    def test_watched_hours_and_what_is_due(self):
+        con = self._db()
+        self.assertEqual(capture.watched_hours(con, NOW), [H1])      # not PREV (found late), OLD, YOUNG
+        self.assertEqual(capture.due(con, NOW), [(H1, "pumpswap", 1), (H1, "raydium", 1), (H1, "meteora-damm-v2", 1)])
+        self.assertEqual(capture.pending(con, NOW), 3)
+        self.assertEqual(capture.due(con, H1 + HOUR + DAY - 1), [])  # the hour is not a day old
+
+    def test_counts_of_one_read(self):
+        con, now = self._db(), NOW + 1234
+        gk = API(listed=self._listed())
+        row = capture.read(con, gk, H1, "pumpswap", now)
+        self.assertEqual(row, {"hour_ts": H1, "dex": "pumpswap", "read_ts": now, "ours": 4, "found": 5,
+                               "ours_found": 3, "extra": 2, "ours_alive7": 2, "alive7_found": 1})
+        self.assertEqual(dict(con.execute("SELECT * FROM capture").fetchone()), row)
+        # one list request and the empty page that ends it; a 2-hour window that holds the whole clock hour
+        self.assertEqual(gk.paths, ["megafilter:pumpswap"] * 2)
+        hmin, hmax = gk.kw[0]["hmin"], gk.kw[0]["hmax"]
+        self.assertEqual((hmin, hmax, gk.kw[0]["pages"]), (126, 128, capture.PAGES))
+        self.assertLessEqual(now - hmax * HOUR, H1)
+        self.assertGreaterEqual(now - hmin * HOUR, H1 + HOUR)
+
+    def test_step_reads_every_dex_once_then_again_after_7_and_30_days(self):
+        con = self._db()
+        gk = API(listed=self._listed())
+        used = capture.step(con, gk, NOW, max_calls=40)
+        self.assertEqual(used, 5)                                   # 2 + 2 + 1 (nothing listed on the third DEX)
+        rows = {r["dex"]: (r["ours"], r["found"], r["extra"]) for r in con.execute("SELECT * FROM capture")}
+        self.assertEqual(rows, {"pumpswap": (4, 5, 2), "raydium": (0, 1, 1), "meteora-damm-v2": (0, 0, 0)})
+        self.assertEqual(capture.step(con, gk, NOW + 3600), 0)      # read once
+        self.assertEqual(capture.pending(con, NOW + 3600), 0)
+        week = H1 + HOUR + 7 * DAY + 3 * HOUR
+        mine = lambda t: [d for d in capture.due(con, t) if d[0] == H1]  # noqa: E731  (YOUNG's hour comes due too)
+        self.assertEqual(mine(week - 1), [])
+        self.assertEqual([d[2] for d in mine(week)], [2, 2, 2])
+        gk.listed["pumpswap"] = [listed_pool("A", H1 + 600)]        # a week on the list keeps only the survivor
+        capture.step(con, gk, week)
+        month = H1 + HOUR + 30 * DAY
+        self.assertEqual(mine(month - 1), [])
+        capture.step(con, gk, month)
+        self.assertEqual(mine(month + 400 * DAY), [])               # three reads, then never again
+        got = con.execute("SELECT read_ts, ours, found, ours_found, ours_alive7, alive7_found FROM capture "
+                          "WHERE dex='pumpswap' AND hour_ts=? ORDER BY read_ts", (H1,)).fetchall()
+        self.assertEqual([tuple(r) for r in got], [(NOW, 4, 5, 3, 2, 1), (week, 4, 1, 1, 2, 1), (month, 4, 1, 1, 2, 1)])
+        self.assertEqual(count(con, "capture", f"hour_ts = {H1}"), 9)
+
+    def test_step_stops_at_the_allowance(self):
+        con = self._db()
+        gk = API(listed=self._listed())
+        self.assertEqual(capture.step(con, gk, NOW, max_calls=2), 2)
+        self.assertEqual(count(con, "capture"), 1)
+        self.assertEqual(capture.step(con, gk, NOW, max_calls=0), 0)
+
+    def test_a_full_answer_asks_the_older_hour_again(self):
+        con = self._db()
+        crowd = [listed_pool(f"N{i}", H1 + HOUR + 10 + i) for i in range(20 * capture.PAGES)]   # the newer hour: full
+
+        def listed(hmin, hmax):
+            return crowd if hmax - hmin == 2 else [listed_pool("A", H1 + 600), listed_pool("X", H1 + 30)]
+        gk = API(listed={"pumpswap": listed})
+        row = capture.read(con, gk, H1, "pumpswap", NOW)
+        self.assertEqual((row["found"], row["ours_found"], row["extra"]), (2, 1, 1))
+        self.assertEqual([(k["hmin"], k["hmax"]) for k in gk.kw],
+                         [(126, 128)] * capture.PAGES + [(127, 128)] * 2)
+
+    def test_a_failing_read_is_given_up_after_three_tries(self):
+        con = self._db()
+        gk = API(listed=self._listed(), fail=["megafilter:pumpswap"])
+        for i in range(capture.ERR_TRIES):
+            with self.assertRaises(RuntimeError):
+                capture.step(con, gk, NOW + i)
+        self.assertEqual(count(con, "capture"), 0)
+        self.assertEqual([d[1] for d in capture.due(con, NOW)], ["raydium", "meteora-damm-v2"])
+        self.assertEqual(capture.step(con, gk, NOW + 9), 3)          # the other DEXes go on
+        self.assertEqual(gk.asked("megafilter:pumpswap"), ["megafilter:pumpswap"] * capture.ERR_TRIES)
+
+    def test_backlog_leaves_out_reads_that_just_became_due(self):
+        con = self._db()
+        first_due = H1 + HOUR + DAY
+        self.assertEqual(capture.pending(con, first_due), 3)
+        self.assertEqual(capture.backlog(con, first_due + capture.FRESH_S - 1), 0)
+        self.assertEqual(capture.backlog(con, first_due + capture.FRESH_S), 3)
+
 
 
 if __name__ == "__main__":
