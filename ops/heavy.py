@@ -7,6 +7,12 @@ another instead of on top of each other. The lock is a file lock: it is released
 
     python3 -m ops.heavy run_wallets.py score ...   # run a command under the lock (used by start.sh)
     with heavy.slot(wait=0) as got: ...              # in Python; wait=None blocks, 0 = skip if busy, N = seconds
+
+8.12. (revizija, prijedlog 12: "teški poslovi dijele jednu bravu, pa noću čekaju do 202 minute; dijelimo je na dvije"):
+two lanes. Lane "a" is the old lock (same file): every memory-heavy job and every job not named below, so two of
+them still never run together. Lane "b" (LOCK + ".b") is for the jobs the audit saw waiting for hours that are short
+on memory and mostly wait on the disk or the network (LANE_B below); a lane-b job also waits until the server has
+LANE_B_FREE_MB of memory available, so it never starts on top of a lane-a job that is near the watchdog's limit.
 """
 import contextlib
 import fcntl
@@ -18,6 +24,50 @@ import time
 LOCK = os.environ.get("HEAVY_LOCK", "/tmp/memesonar-heavy.lock")
 PRIO_MAX_AGE = 4 * 3600   # a priority ticket older than this is stale (its holder died without cleaning up)
 WAIT_LOG_FIRST_S, WAIT_LOG_S = 120, 600   # a waiter logs after 2 min, then every 10 min (9.11., audit P63)
+
+
+LANES = ("a", "b")
+# Lane b: (script or "-m module", first argument or None). Chosen from the 6.-7.12. production logs (p1-render 4.3):
+# these waited 122-182 min behind kopirljivost / osobe (the 800-1150 MB jobs) although each is small and waits on the
+# disk or the network: the rug archive (hype.db rows, 22 min), the exit-profile rollback (a safety step of seconds),
+# the KOL round (74 MB in the health line) and the event calendar (HTTP, its own calendar.db). Lane-b jobs still run one at a time, so the two hype.db writers among them (KOL, rug archive) never
+# meet. Lane a keeps insajderi2, kopija, kopirljivost, osobe, dugo, veliki, tocnost, makroinf (400-1150 MB or not
+# measured) and the hourly upkeep (-m ops.health --hourly), whose compaction must not run beside a writer of the same
+# database, and the wallet history pass (it writes wallets.db, which the lane-a wallet jobs write too).
+LANE_B = (("-m rugfilter.archive", None), ("run_exits.py", "rollback"), ("run_kol.py", None),
+          ("run_calendar.py", None))
+LANE_B_FREE_MB = float(os.environ.get("HEAVY_B_FREE_MB", "500"))
+
+
+def lane_path(lane="a"):
+    return LOCK if lane != "b" else LOCK + ".b"
+
+
+def lane_of(args):
+    """"b" when the command is in LANE_B, else "a" (the safe default: unknown jobs keep the old single lock)."""
+    parts = [os.path.basename(str(a)) for a in args if str(a) != sys.executable]
+    if parts and parts[0] == "-m" and len(parts) > 1:
+        head, rest = "-m " + parts[1], parts[2:]
+    elif parts:
+        head, rest = parts[0], parts[1:]
+    else:
+        return "a"
+    for h, first in LANE_B:
+        if head == h and (first is None or (rest and rest[0] == first)):
+            return "b"
+    return "a"
+
+
+def mem_available_mb():
+    """MemAvailable from /proc/meminfo in MB; None where it cannot be read (then the guard does not hold a job)."""
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
 
 
 def _prio_path():
@@ -32,14 +82,14 @@ def _prio_waiting():
         return False
 
 
-def _who_path():
-    return LOCK + ".who"
+def _who_path(lane="a"):
+    return lane_path(lane) + ".who"
 
 
-def holder():
+def holder(lane="a"):
     """'cmd (od HH:MM UTC)' of the job holding the lock, as it wrote itself; '' when unknown."""
     try:
-        with open(_who_path()) as f:
+        with open(_who_path(lane)) as f:
             return f.read().strip()
     except OSError:
         return ""
@@ -51,13 +101,15 @@ def _label(args):
 
 
 @contextlib.contextmanager
-def slot(wait=None, priority=False, label=None):
-    """True once this process holds the heavy-job lock (until the block ends); False if `wait` ran out.
+def slot(wait=None, priority=False, label=None, lane="a"):
+    """True once this process holds the heavy-job lock of `lane` (until the block ends); False if `wait` ran out.
+    lane "b": also waits for LANE_B_FREE_MB of available memory before it takes the lock.
     priority=True: others queueing for the lock step aside until this one has it. 6.11.: the backfill queued at
     00:30 and was still waiting at 01:30 because the 30-min scheduler jobs kept taking the lock from each other
     (flock has no queue); it starts the night's work only once, so it goes first."""
-    f = open(LOCK, "a")
+    f = open(lane_path(lane), "a")
     got = False
+    priority = priority and lane != "b"   # the KOL backfill's ticket is about lane a
     if priority:
         try:
             with open(_prio_path(), "w") as pf:
@@ -72,9 +124,16 @@ def slot(wait=None, priority=False, label=None):
             # then every WAIT_LOG_S (10 min; 9.11., audit P63: a 42-min wait was 21 lines per waiter).
             if time.time() - t0 >= told + (WAIT_LOG_FIRST_S if not told else WAIT_LOG_S):
                 told = time.time() - t0
-                print(f"brava: {label or 'posao'} čeka već {told / 60:.0f} min, drži je {holder() or 'nepoznat posao'}",
-                      flush=True)
-            if not priority and _prio_waiting():
+                print(f"brava{' b' if lane == 'b' else ''}: {label or 'posao'} čeka već {told / 60:.0f} min, drži je "
+                      f"{holder(lane) or ('premalo slobodne memorije' if lane == 'b' else 'nepoznat posao')}", flush=True)
+            if lane == "b":
+                free = mem_available_mb()
+                if free is not None and free < LANE_B_FREE_MB:
+                    if wait is not None and time.time() - t0 >= wait:
+                        break
+                    time.sleep(5)
+                    continue
+            elif not priority and _prio_waiting():
                 if wait is not None and time.time() - t0 >= wait:
                     break
                 time.sleep(1)
@@ -89,7 +148,7 @@ def slot(wait=None, priority=False, label=None):
                 time.sleep(1)
         if got:
             try:
-                with open(_who_path(), "w") as wf:
+                with open(_who_path(lane), "w") as wf:
                     wf.write(f"{label or 'posao'} (od {time.strftime('%H:%M', time.gmtime())} UTC, pid {os.getpid()})")
             except OSError:
                 pass
@@ -167,12 +226,18 @@ def _nicer():
         pass
 
 
-def run(args, wait=None, priority=False, **kw):
-    """subprocess.run(args, **kw) under the lock; None if the lock was busy for longer than `wait` seconds.
-    The child runs at a lower CPU priority (nice NICE) so the UI answers first."""
-    with slot(wait, priority=priority, label=_label(args)) as got:
+def run(args, wait=None, priority=False, lane=None, night=False, **kw):
+    """subprocess.run(args, **kw) under the lock of its lane (lane_of(args) unless given); None if the lock was busy
+    for longer than `wait` seconds. The child runs at a lower CPU priority (nice NICE) so the UI answers first.
+    night=True: a job that got the lock only after the night window closed does not start (the owner's rule, heavy
+    jobs 01-06; the audit saw night jobs run by day when the lock freed after 06:00) -> CompletedProcess rc 0."""
+    lane = lane or lane_of(args)
+    with slot(wait, priority=priority, label=_label(args), lane=lane) as got:
         if not got:
             return None
+        if night and not night_now():
+            print(f"noć: {_label(args)} je dobio bravu nakon noćnog prozora; ne počinje, ide sljedeće noći", flush=True)
+            return subprocess.CompletedProcess(args, 0)
         kw.setdefault("preexec_fn", _nicer)
         return subprocess.run(args, **kw)
 
@@ -180,14 +245,20 @@ def run(args, wait=None, priority=False, **kw):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     priority = night = False
-    while argv and argv[0] in ("--prio", "--night"):
+    lane = None
+    while argv and argv[0] in ("--prio", "--night", "--lane"):
         if argv[0] == "--prio":
             priority = True
+        elif argv[0] == "--lane":   # 8.12.: an explicit lane (a / b) instead of lane_of()
+            if len(argv) < 2 or argv[1] not in LANES:
+                sys.exit("upotreba: --lane a|b")
+            lane = argv[1]
+            argv = argv[1:]
         else:
             night = True   # 9.11.: wait for the night window (HEAVY_NIGHT) before taking the lock
         argv = argv[1:]
     if not argv:
-        sys.exit("upotreba: python3 -m ops.heavy [--prio] [--night] SKRIPTA.py [argumenti]")
+        sys.exit("upotreba: python3 -m ops.heavy [--prio] [--night] [--lane a|b] SKRIPTA.py [argumenti]")
     if argv[0].endswith(".py") or argv[0] == "-m":
         argv = [sys.executable] + argv
     try:   # 15.11. (owner switch fokus_midcap, ops/fokus.py): a microcap job ends at once, before the night wait / lock
@@ -204,7 +275,7 @@ def main(argv=None):
         pass
     if night:
         wait_for_night(_label(argv))
-    return run(argv, priority=priority).returncode
+    return run(argv, priority=priority, lane=lane, night=night).returncode
 
 
 if __name__ == "__main__":
