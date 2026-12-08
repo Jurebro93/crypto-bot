@@ -27,7 +27,9 @@ class Verdict(unittest.TestCase):
         self.assertIn("70 %", s)
         self.assertIn("7 %", s)
         self.assertIn("+10 % prije stopa −20 %", s)
-        self.assertIn("barem 5", ks.verdict(0.9, 0.9, 2)[2])
+        # 8.12. (audit, rule of 27.11.): the minimum is a threshold and is no longer shown (was "barem 5")
+        self.assertNotIn("5", ks.verdict(0.9, 0.9, 2)[2])
+        self.assertIn("premalo za presudu", ks.verdict(0.9, 0.9, 2)[2])
         for k in ("drzi_se", "samo_brzo", "ne_isplati_se", "premalo"):
             self.assertIn(k, ks.VERDICT_WORD)
             self.assertIn(k, ks.VERDICT_DOT)

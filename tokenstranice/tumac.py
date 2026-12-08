@@ -49,9 +49,14 @@ def share(x, lang, sign=False, nd=0):
 T = {
     "en": dict(
         size="Market cap {mc} with {liq} of liquidity, {ratio} of the market cap: {how}.",
+        size_all="Market cap {mc} with {liq} of liquidity across all its pools (Jupiter's figure), {ratio} of the "
+                 "market cap.",
+        size_pool="Market cap {mc}. The one pool we read holds {liq} of liquidity ({ratio} of the market cap); the token "
+                  "may trade in other pools too, so we give no verdict on its depth.",
         thin="a thin pool, a large sale moves the price a lot", ok="a normal pool for its size",
         deep="a deep pool for its size",
         turn="{vol} traded in 24 hours, {turn} of the market cap.",
+        turn_pool="{vol} traded in that pool in 24 hours.",
         steady="Volume was above $50k on {k} of the last {n} days: steady interest.",
         sporadic="Volume was above $50k on only {k} of the last {n} days: interest comes and goes.",
         mid="Volume was above $50k on {k} of the last {n} days.",
@@ -79,6 +84,7 @@ T = {
         r_thin="Liquidity {liq}: selling $10k would move the price about {imp} (constant-product estimate).",
         r_ins="High team and insider share ({x}): they can sell into any rise.",
         r_auth="Mint or freeze authority is still active.",
+        r_auth_conf="Our two sources disagree on whether the mint or freeze authority is revoked.",
         r_dd="{dd} under its high: a fall like that can continue.",
         r_young="Young token ({d} days): little history to judge from.",
         r_sporadic="Interest comes and goes: volume can dry up quickly.",
@@ -89,9 +95,14 @@ T = {
     ),
     "hr": dict(
         size="Tržišna vrijednost {mc} uz {liq} likvidnosti, {ratio} tržišne vrijednosti: {how}.",
+        size_all="Tržišna vrijednost {mc} uz {liq} likvidnosti u svim poolovima zajedno (podatak Jupitera), {ratio} "
+                 "tržišne vrijednosti.",
+        size_pool="Tržišna vrijednost {mc}. Jedan pool koji čitamo drži {liq} likvidnosti ({ratio} tržišne vrijednosti); "
+                  "token može trgovati i u drugim poolovima, pa dubinu ne ocjenjujemo.",
         thin="tanak pool, veća prodaja jako pomiče cijenu", ok="uobičajen pool za tu veličinu",
         deep="dubok pool za tu veličinu",
         turn="U 24 sata trgovano {vol}, {turn} tržišne vrijednosti.",
+        turn_pool="U tom poolu u 24 sata trgovano {vol}.",
         steady="Volumen je bio iznad 50k $ u {k} od zadnjih {n} dana: stalan interes.",
         sporadic="Volumen je bio iznad 50k $ u samo {k} od zadnjih {n} dana: interes dolazi i odlazi.",
         mid="Volumen je bio iznad 50k $ u {k} od zadnjih {n} dana.",
@@ -117,6 +128,7 @@ T = {
         r_thin="Likvidnost {liq}: prodaja od 10k $ pomaknula bi cijenu oko {imp} (procjena za AMM pool).",
         r_ins="Velik udio tima i insajdera ({x}): mogu prodavati u svaki rast.",
         r_auth="Mint ili freeze ovlast je još aktivna.",
+        r_auth_conf="Naša dva izvora ne slažu se je li mint ili freeze ovlast ukinuta.",
         r_dd="{dd} ispod vrha: takav pad se može nastaviti.",
         r_young="Mlad token ({d} dana): malo povijesti za procjenu.",
         r_sporadic="Interes dolazi i odlazi: volumen može brzo presušiti.",
@@ -131,17 +143,28 @@ T = {
 def explain(d, lang):
     t = T[lang]
     L, R = [], []
-    nw, m, rg = d.get("now") or {}, d.get("m") or {}, d.get("range") or {}
+    # 7.12. (audit coin-1): the page has ONE liquidity figure (podaci.liq_view: "all" pools per Jupiter, or the one
+    # "pool" DexScreener returned). A verdict on depth and the price-impact line only when two readings agree
+    # (liq_agree); one pool of possibly many, or two readings far apart, get the figure with its definition and no
+    # verdict ("a thin pool" was said of TRUMP from its fourth-deepest pool).
+    from tokenstranice import podaci
+    nw, m, rg = podaci.liq_view(d.get("now")), d.get("m") or {}, d.get("range") or {}
     mc, liq, vol = nw.get("mcap"), nw.get("liq"), nw.get("vol24")
+    kind = nw["liq_kind"]
     if mc and liq:
         ratio = liq / mc
-        how = t["thin"] if ratio < LIQ_THIN else t["deep"] if ratio > LIQ_DEEP else t["ok"]
-        L.append(t["size"].format(mc=usd(mc, lang), liq=usd(liq, lang), ratio=share(ratio, lang, nd=None), how=how))
-        imp = SALE_USD / (liq / 2) * 100     # a sale into one side of a constant-product pool, as a share of it
-        if imp >= IMPACT_RISK:
-            R.append(t["r_thin"].format(liq=usd(liq, lang), imp=pct(imp, lang, 1)))
+        if nw.get("liq_agree"):
+            how = t["thin"] if ratio < LIQ_THIN else t["deep"] if ratio > LIQ_DEEP else t["ok"]
+            L.append(t["size"].format(mc=usd(mc, lang), liq=usd(liq, lang), ratio=share(ratio, lang, nd=None), how=how))
+            imp = SALE_USD / (liq / 2) * 100     # a sale into one side of a constant-product pool, as a share of it
+            if imp >= IMPACT_RISK:
+                R.append(t["r_thin"].format(liq=usd(liq, lang), imp=pct(imp, lang, 1)))
+        else:
+            L.append(t["size_all" if kind == "all" else "size_pool"].format(mc=usd(mc, lang), liq=usd(liq, lang),
+                                                                             ratio=share(ratio, lang, nd=None)))
     if mc and vol:
-        L.append(t["turn"].format(vol=usd(vol, lang), turn=share(vol / mc, lang, nd=None)))
+        L.append(t["turn"].format(vol=usd(vol, lang), turn=share(vol / mc, lang, nd=None)) if kind == "all"
+                 else t["turn_pool"].format(vol=usd(vol, lang)))
     p30 = m.get("pers30")
     if p30 is not None:
         n = min(30, int(m.get("days_history") or 30))
@@ -169,8 +192,9 @@ def explain(d, lang):
         L.append(t[key].format(c=_n(c, lang, 2), b=_n(b or 0, lang, 1)))
         if c >= CORR_LO and (b or 0) >= 2.5:
             R.append(t["r_beta"].format(b=_n(b, lang, 1)))
-    if m.get("btc_up_n") and m.get("btc_up_hit") is not None:
-        L.append(t["btc_up"].format(n=m["btc_up_n"], hit=share(m["btc_up_hit"], lang)))
+    n_up = m.get("btc_up72_n") if "btc_up72_n" in m else m.get("btc_up_n")   # the days the share was measured on
+    if n_up and m.get("btc_up_hit") is not None:
+        L.append(t["btc_up"].format(n=n_up, hit=share(m["btc_up_hit"], lang)))
     if m.get("bounce_n"):
         L.append(t["bounce"].format(n=m["bounce_n"], hit=share(m.get("hit15"), lang), up=pct(m.get("med_up7"), lang, 0, True),
                                     dn=pct(m.get("med_dn7"), lang, 0, True)))
@@ -192,10 +216,11 @@ def explain(d, lang):
     exs = (h.get("shares") or {}).get("exchange")
     if exs:
         L.append(t["ex"].format(x=pct(exs, lang, 1)))
-    rc = h.get("rc") or {}
-    jp = h.get("jup") or {}
-    if rc.get("mint_auth") or rc.get("freeze_auth") or jp.get("mint_off") is False or jp.get("freeze_off") is False:
+    au = podaci.authority(h)       # 7.12. (audit coin-7): the one answer the rug check and the tables also print
+    if "on" in au.values():
         R.append(t["r_auth"])
+    elif "conflict" in au.values():
+        R.append(t["r_auth_conf"])
     listed = [x["ex"] for x in d.get("listing") or [] if x["st"] == "da"]
     if listed:
         L.append(t["listed"].format(names=", ".join(listed)))

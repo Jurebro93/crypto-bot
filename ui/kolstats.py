@@ -8,7 +8,12 @@ pages therefore show tradable outcomes only, on CLEAN calls:
   - not found through outcome-selected sources (kol_win, kol_search, backfill, kol_trend, x_buzz: those searches
     start from tokens that already rose, so every call they return looks good by construction);
   - not a late call (pre2h >= 1.0: the price had already doubled in the 2 h before the post);
-  - older than the public delay (fresh calls are for members).
+  - older than the public delay (fresh calls are for members);
+  - 8.12. (audit influenceri-1): only the account's FIRST call on a token (its earliest kind 'call' post on that
+    token not marked bad, as ui/kolsummary._day24 and kol/score count): a token posted 8 times is one call, not 8.
+    The clean filters above apply to that first call; when it is not clean (late, from a winner search, unmeasured),
+    the token does not count at all, so a later repeat on an already running token cannot stand in for it;
+  - market cap at the call at least FLOOR (kol/minute.MIN_MCAP, 30k $) or unknown, the site-wide floor.
 Metrics: n, share with the price higher 1 h after the post (up1h), share that reached +15 % within 24 h (hit15), median
 24 h return (med24), share that fell 90 %+ (rug), best and worst 24 h return, per-month history, time-of-day split.
 Fewer than MIN_CLEAN clean calls = "premalo podataka": the page says so, carries noindex and makes no claim.
@@ -24,6 +29,27 @@ BIASED_SOURCES = ("kol_win", "kol_search", "backfill", "kol_trend", "x_buzz")
 PUBLIC_DELAY_S = 86400
 HIT = 0.15
 RUG = -0.9
+FLOOR = 30000            # = kol/minute.MIN_MCAP (test_influenceri_offline checks they agree)
+
+# 8.12. (audit influenceri-1, presjek-2): the ONE definition of a clean call, shared by every public number built on
+# influencer calls (profiles, leaderboard, baseline, sitemap counts, API, check-influencer, home page and pricing
+# strips in ui/naslovnica). Read FROM source(...) WHERE CLEAN: source() numbers every account's non-bad posts on a
+# token in time order (rn 1 = its first call on that token) and keeps the alias `calls`, so outer column names and
+# subqueries work as before. One sort per query (a correlated NOT EXISTS per row took 10-40x longer on 400k calls).
+# Its first placeholder is the end of the read (ts < ?: the first call of a token before the end is its first call
+# at all, so nothing earlier is needed), then the handle when handle=True.
+_SRC_COLS = ("handle", "token", "ts", "max24", "pre2h", "mcap0", "source")
+CLEAN = ("calls.rn = 1 AND calls.max24 IS NOT NULL AND COALESCE(calls.pre2h, 0) < 1.0 "
+         f"AND (calls.mcap0 IS NULL OR calls.mcap0 >= {FLOOR}) "
+         f"AND COALESCE(calls.source, '') NOT IN ({','.join(repr(x) for x in BIASED_SOURCES)})")
+
+
+def source(extra=(), handle=False):
+    """'(SELECT ...) calls' for FROM: the calls columns _SRC_COLS plus `extra` (SQL on the table alias c, e.g.
+    'c.r24h' or 'NULL AS r6h') and rn; placeholders: end ts, then the handle when handle=True."""
+    cols = ", ".join([f"c.{x}" for x in _SRC_COLS] + list(extra))
+    return (f"(SELECT {cols}, ROW_NUMBER() OVER (PARTITION BY c.handle, c.token ORDER BY c.ts, c.rowid) AS rn "
+            f"FROM calls c WHERE c.kind = 'call' AND c.bad IS NULL AND c.ts < ?{' AND c.handle = ?' if handle else ''}) calls")
 
 
 def _bots(con):
@@ -34,17 +60,18 @@ def _bots(con):
 
 
 def clean_calls(con, handle, now=None):
-    """[dict(ts, token, symbol, url, mcap0, r1h, r24h, max24, r6h)] of the clean, measured calls of one handle.
-    3.12.: r6h too (the profile's follow-every-call simulator); a kol.db without the column gives r6h None."""
+    """[dict(ts, token, symbol, url, mcap0, r1h, r24h, max24, r6h, vol_lift, views)] of the clean, measured calls of
+    one handle, newest first: one row per token (module doc). 3.12.: r6h too (the profile's follow-every-call
+    simulator); a kol.db without the column gives r6h None. 8.12.: vol_lift and views for the profile's "Does the
+    market listen?" block, so it reads the same calls as the rest of the page (audit influenceri-6)."""
     now = now or time.time()
-    q = ",".join("?" * len(BIASED_SOURCES))
-    keys = ("ts", "token", "symbol", "url", "mcap0", "r1h", "r24h", "max24", "r6h")
-    for r6 in ("r6h", "NULL"):
+    keys = ("ts", "token", "symbol", "url", "mcap0", "r1h", "r24h", "max24", "r6h", "vol_lift", "views")
+    for r6 in (("c.r6h", "c.vol_lift", "c.views"), ("c.r6h", "NULL AS vol_lift", "NULL AS views"),
+               ("NULL AS r6h", "NULL AS vol_lift", "NULL AS views")):
         try:
-            rows = con.execute(f"""SELECT ts, token, symbol, url, mcap0, r1h, r24h, max24, {r6} FROM calls
-                WHERE handle = ? AND kind = 'call' AND max24 IS NOT NULL AND bad IS NULL AND ts < ?
-                  AND COALESCE(pre2h, 0) < 1.0 AND COALESCE(source, '') NOT IN ({q}) ORDER BY ts DESC""",
-                               (handle, int(now - PUBLIC_DELAY_S), *BIASED_SOURCES)).fetchall()
+            rows = con.execute(f"""SELECT ts, token, symbol, url, mcap0, r1h, r24h, max24, r6h, vol_lift, views
+                FROM {source(("c.symbol", "c.url", "c.r1h", "c.r24h") + r6, handle=True)} WHERE {CLEAN}
+                ORDER BY ts DESC""", (int(now - PUBLIC_DELAY_S), handle)).fetchall()
         except sqlite3.OperationalError:
             continue
         return [dict(zip(keys, r)) for r in rows]
@@ -110,7 +137,6 @@ def baseline(con, now=None, min_n=MIN_CLEAN, cache=None):
 
 def _baseline(con, now, min_n, cache):
     bots = _bots(con)
-    q = ",".join("?" * len(BIASED_SOURCES))
     ups, hits, meds, accounts = [], [], [], 0
 
     def one(v):
@@ -131,10 +157,9 @@ def _baseline(con, now, min_n, cache):
     # account in memory twice (fetchall + per-handle lists: ~120 MB on a 300k-call fixture); the medians are the same
     cur, v = None, []
     try:
-        for h, r1, r24, mx in con.execute(f"""SELECT handle, r1h, r24h, max24 FROM calls WHERE kind = 'call' AND max24 IS NOT NULL
-            AND bad IS NULL AND ts < ? AND COALESCE(pre2h, 0) < 1.0 AND COALESCE(source, '') NOT IN ({q})
-            AND handle NOT LIKE 'w:%' AND handle NOT LIKE 'tg:%' ORDER BY handle""",
-                                           (int(now - PUBLIC_DELAY_S), *BIASED_SOURCES)):
+        for h, r1, r24, mx in con.execute(f"""SELECT handle, r1h, r24h, max24 FROM {source(("c.r1h", "c.r24h"))}
+            WHERE {CLEAN} AND handle NOT LIKE 'w:%' AND handle NOT LIKE 'tg:%' ORDER BY handle""",
+                                           (int(now - PUBLIC_DELAY_S),)):
             if h in bots:
                 continue
             if h != cur:
@@ -155,6 +180,34 @@ _BASE = {}
 _BASE_LOCK = threading.Lock()
 
 
+def board(con, now=None):
+    """{handle: {"n", "up1h", "hit15", "med24", "rug"}} for every non-bot X account and Telegram channel (no wallet
+    handles), from the same clean calls as its profile (8.12., audit influenceri-2/5 and presjek-3: the leaderboard
+    showed the wick hit rate and the 'rug' flag of another sample). One pass in handle order; {} without kol.db."""
+    now = now or time.time()
+    bots = _bots(con)
+    out, cur, v = {}, None, []
+
+    def one(h, v):
+        if not h or not v or h in bots:
+            return
+        r24 = [x[1] for x in v if x[1] is not None]
+        out[h] = {"n": len(v), "up1h": _share([x[0] for x in v], lambda x: x > 0),
+                  "hit15": _share([x[2] for x in v], lambda x: x >= HIT),
+                  "med24": statistics.median(r24) if r24 else None, "rug": _share(r24, lambda x: x <= RUG)}
+    try:
+        for h, r1, r24, mx in con.execute(f"""SELECT handle, r1h, r24h, max24 FROM {source(("c.r1h", "c.r24h"))}
+            WHERE {CLEAN} AND handle NOT LIKE 'w:%' ORDER BY handle""", (int(now - PUBLIC_DELAY_S),)):
+            if h != cur:
+                one(cur, v)
+                cur, v = h, []
+            v.append((r1, r24, mx))
+        one(cur, v)
+    except sqlite3.OperationalError:
+        return {}
+    return out
+
+
 def clean_counts(con, now=None, prefix=None):
     """{handle: clean measured calls} for every non-bot handle (prefix 'tg:' = Telegram channels only, '' = X only)."""
     return {h: n for h, (n, _ts) in clean_last(con, now, prefix).items()}
@@ -165,11 +218,9 @@ def clean_last(con, now=None, prefix=None):
     sitemap's lastmod of a profile is the day its newest clean call went public, not today)."""
     now = now or time.time()
     bots = _bots(con)
-    q = ",".join("?" * len(BIASED_SOURCES))
     try:
-        rows = con.execute(f"""SELECT handle, COUNT(*), MAX(ts) FROM calls WHERE kind = 'call' AND max24 IS NOT NULL
-            AND bad IS NULL AND ts < ? AND COALESCE(pre2h, 0) < 1.0 AND COALESCE(source, '') NOT IN ({q})
-            AND handle NOT LIKE 'w:%' GROUP BY handle""", (int(now - PUBLIC_DELAY_S), *BIASED_SOURCES)).fetchall()
+        rows = con.execute(f"""SELECT handle, COUNT(*), MAX(ts) FROM {source()} WHERE {CLEAN}
+            AND handle NOT LIKE 'w:%' GROUP BY handle""", (int(now - PUBLIC_DELAY_S),)).fetchall()
     except sqlite3.OperationalError:
         return {}
     out = {}
@@ -202,10 +253,11 @@ def compare(s, base):
 def verdict(s, base, lang):
     """One honest sentence: what the clean calls say, compared with the median account, or 'premalo podataka'."""
     if not s["enough"]:
-        return ({"en": "Too little data: {n} measured calls so far (we need {m} before we say anything about an "
-                       "account). The page is updated as calls are measured.",
-                 "hr": "Premalo podataka: dosad {n} izmjerenih poziva (treba nam {m} prije nego išta kažemo o računu). "
-                       "Stranica se osvježava kako se pozivi mjere."}[lang]).format(n=s["n"], m=MIN_CLEAN)
+        # 8.12. (audit, rule of 27.11.): the minimum number of calls is a threshold and is not shown
+        return ({"en": "Too little data: {n} measured calls so far, too few to say anything about this account. The "
+                       "page is updated as calls are measured.",
+                 "hr": "Premalo podataka: dosad {n} izmjerenih poziva, premalo da išta kažemo o računu. Stranica se "
+                       "osvježava kako se pozivi mjere."}[lang]).format(n=s["n"])
     b_up = base.get("up1h")
     c = compare(s, base)
     better, worse = c == "better", c == "worse"

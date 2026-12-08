@@ -414,7 +414,8 @@ class PublicPages(Tmp):
         con.close()
         # 23.11. (SEO): the public list is only the channels tracked as crypto call channels (10+ clean measured
         # calls in kol.db, kept since 19.11.): alphacalls and betagems; candidate1 has none
-        calls = [(f"tg:{ch}/{j}", TOK, f"tg:{ch}", NOW - (3 + j) * D, 0.1, 0.2, 100_000, 0.5, 0.1)
+        # 8.12. (audit influenceri-1): one token per call; repeats of one token count once (was: TOK every time)
+        calls = [(f"tg:{ch}/{j}", f"{TOK[:-3]}{j:03d}", f"tg:{ch}", NOW - (3 + j) * D, 0.1, 0.2, 100_000, 0.5, 0.1)
                  for ch in ("alphacalls", "betagems") for j in range(12)]
         kol = self.kol(calls)
         env = mock.patch.dict(os.environ, {"TG_DB": self.p("tg.db"), "KOL_DB": kol,
