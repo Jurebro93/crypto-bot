@@ -91,11 +91,12 @@ def build(d):
             k.execute("INSERT INTO calls (tweet_id, token, handle, ts, kind, r1h, r24h, max24, mcap0) "
                       "VALUES (?,?,?,?, 'call', 0.1, 0.2, 0.5, 100000)", (f"{h}-{j}", mint(1 + j % 40), h,
                                                                            NOW - (3 + j) * D))
+    # 8.12. (audit influenceri-1): one token per call; repeats of one token count once (was: every call on mint(2))
     tg_calls = {"alpha_calls": 12, "beta_calls": 12, "gamma_calls": 15, "thin_calls": 4, "gone_calls": 12}
     for ch, n in tg_calls.items():
         for j in range(n):
             k.execute("INSERT INTO calls (tweet_id, token, handle, ts, kind, r1h, r24h, max24, mcap0) "
-                      "VALUES (?,?,?,?, 'call', 0.1, 0.2, 0.5, 100000)", (f"tg:{ch}/{j}", mint(2), f"tg:{ch}",
+                      "VALUES (?,?,?,?, 'call', 0.1, 0.2, 0.5, 100000)", (f"tg:{ch}/{j}", mint(200 + j), f"tg:{ch}",
                                                                            NOW - (5 + j) * D))
     k.commit()
     k.close()
