@@ -301,5 +301,19 @@ class HomeNumbers(unittest.TestCase):
         self.assertAlmostEqual(w[30]["up"], k["share"])
 
 
+class CheckInfluencer(Base):
+    def test_no_shares_below_the_minimum_sample(self):
+        # review 8.12.: the check-influencer result showed "100 %" shares for an account with one clean call
+        from ui import provjeri
+        for lang in ("en", "hr"):
+            code, d = provjeri.result("bigname")
+            self.assertEqual((code, d["measured_calls"], d["enough_data"]), (200, 1, False))
+            cards = provjeri.result_html(lang, d).split("class=pv-cards>")[1].split("</div><p")[0]
+            self.assertNotRegex(cards, r"<b>[^<]*\d ?%</b>")
+            code, d = provjeri.result("steady")
+            self.assertTrue(d["enough_data"])
+            self.assertRegex(provjeri.result_html(lang, d), r"<b>[^<]*\d ?%</b>")
+
+
 if __name__ == "__main__":
     unittest.main()
