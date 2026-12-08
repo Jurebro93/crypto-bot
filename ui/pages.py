@@ -1566,8 +1566,9 @@ def token(mint, qs):
         head_mc = tnw["mcap"]
     if head_mc:
         right = (f'<div class="tkp-r"><div class="tkp-px">{esc(R.usd(head_mc))}</div>'
-                 # two short lines: on a phone the one-line form squeezed the token's name out of the header
-                 + ('<div class="tkp-s" style="white-space:normal;font-size:13px;max-width:10.5em;line-height:1.25;'
+                 # short lines no wider than the number above: at 360 px a wider label pushed the copy-address
+                 # control out of the header (measured: 137 px against 104 px for the right column)
+                 + ('<div class="tkp-s" style="white-space:normal;font-size:13px;max-width:8em;line-height:1.25;'
                     'margin-left:auto">potpuno razrijeđena vrijednost (FDV)</div>' if head_fdv else "")
                  + (f'<div class="tkp-s">24 h <span class="{R.tone(ch["h24"])}">{esc(R.pct(ch["h24"]))}</span></div>'
                     if ch.get("h24") is not None else "") + "</div>")
