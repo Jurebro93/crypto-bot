@@ -32,6 +32,7 @@ from longtail import checkslicni as S  # noqa: E402
 from longtail import pumpcurve as PC  # noqa: E402
 from tests import test_ltcheck_offline as TT  # noqa: E402
 from tests.test_ltcheck_offline import NOW, POOL_ACC, Net, curve_acc, mint_acc  # noqa: E402
+from ui import hackathon as H  # noqa: E402
 from ui import longtailpub as LT  # noqa: E402
 from ui import ltcheck as P  # noqa: E402
 
@@ -929,6 +930,306 @@ class Limits(Db):
         for k in K.T["en"]:
             self.assertEqual(sorted(fields.findall(K.T["en"][k])), sorted(fields.findall(K.T["hr"][k])), k)
             self.assertNotIn("—", K.T["en"][k] + K.T["hr"][k], k)
+
+
+# ---------- items 6 and 7: the Hackathon page ------------------------------------------------------------------------------
+
+HK_BAD = ("USD", "credit", "kredit", "cost", "trošak", "Analyst", "500,000", "500.000", "threshold", "prag", "weight",
+          "težin", "formula", "Kaplan", "HACKATHON_", "LONGTAIL_", "COINGECKO_", "SOLANA_RPC", "api_key", "x-cg-",
+          ".py", ".db", "/tmp/", "/home/", "—")
+FIG_KEYS = ["curve", "rugs", "where", "creators"]
+
+
+def hk_main(html):
+    body = html.split("<main", 1)[1].split("</main>", 1)[0]
+    return re.sub(r"(?s)<style>.*?</style>", "", body)
+
+
+def hk_text(html):
+    return html_lib.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", hk_main(html))))
+
+
+def hk_part(html, a, b):
+    """The page between the headings with ids `a` and `b`."""
+    body = hk_main(html)
+    i = body.index(f"<h2 id={a} class=s>")
+    return body[i:body.index(f"<h2 id={b} class=s>", i)]
+
+
+class Hackathon(Db):
+    def setUp(self):
+        super().setUp()
+        self.block = contract()
+        self.fig_calls = []
+        H._sol.update(t=0.0, db=None, data=None)
+
+    def figure(self, key, d, lang, compact=False):
+        self.fig_calls.append((key, lang, compact))
+        return (f'<figure class=lt-fig data-key="{key}"><svg viewBox="0 0 10 10"><title>{key}</title></svg>'
+                f"<figcaption>reading {key} {lang}</figcaption></figure>")
+
+    def page(self, lang="en", block="own", figure="own", now=NOW):
+        fig = self.figure if figure == "own" else figure
+        ctx = mock.patch.object(LT, "figure", fig, create=True) if fig else contextlib.nullcontext()
+        with ctx, summary_with(self.block if block == "own" else block):
+            return H.page(lang, now=now)
+
+    def tiles(self, html):
+        lead = hk_part(html, "answers", "numbers")
+        return [tuple(html_lib.unescape(x) for x in m) for m in re.findall(
+            r"<div><b(?: class=f)?>([^<]*)</b><span>([^<]*)</span><small>([^<]*)</small></div>", lead)]
+
+    def test_five_tiles_with_n_and_window(self):
+        en = self.tiles(self.page("en"))
+        since = H._date(self.block["cohort"]["since_ts"], "en")
+        self.assertEqual(en, [
+            ("21%", "alive after 1 day", f"n = 1,950 · graduations since {since}"),
+            ("6.2%", "alive after 7 days", f"n = 650 · graduations since {since}"),
+            ("about 2.4%", "alive after 30 days",
+             "(1.7-3.3%) · n = 1,400 · found later, counted from the day we found them"),
+            ("39%", "rugged in their first 6 hours",
+             f"820 of 2,085 graduations at least 6 hours old · graduations since {since}"),
+            ("14%", "from a wallet that graduated a token before",
+             f"n = 2,150 graduations with a known creator · graduations since {since}")])
+        hr = self.tiles(self.page("hr"))
+        od = H._date(self.block["cohort"]["since_ts"], "hr")
+        self.assertEqual(hr, [
+            ("21 %", "živo nakon 1 dana", f"n = 1.950 · bondanja od {od}"),
+            ("6,2 %", "živo nakon 7 dana", f"n = 650 · bondanja od {od}"),
+            ("oko 2,4 %", "živo nakon 30 dana",
+             "(1,7-3,3 %) · n = 1.400 · pronađena kasnije, brojana od dana kad smo ih pronašli"),
+            ("39 %", "doživjelo rug u prvih 6 sati", f"820 od 2.085 bondanja starih barem 6 sati · bondanja od {od}"),
+            ("14 %", "od novčanika koji je već imao bondanje",
+             f"n = 2.150 bondanja s poznatim kreatorom · bondanja od {od}")])
+
+    def test_the_line_under_the_tiles_names_what_is_counted(self):
+        first = H._date(self.block["window"]["first_ts"], "en")
+        text = hk_text(self.page("en"))
+        self.assertIn(f"pump.fun graduations since {first} (11,346; letsbonk and bags: only a few found so far). "
+                      "Each graduation counts from the moment we first saw it.", text)
+        self.assertIn("letsbonk i bags: zasad ih je pronađeno samo nekoliko", hk_text(self.page("hr")))
+        self.block["curve"]["groups"]["bags"]["n"] = 400            # no longer "a few": the sentence does not say so
+        text = hk_text(self.page("en"))
+        self.assertNotIn("only a few found so far", text)
+        self.assertIn(f"Graduations since {first} (11,398).", text)
+
+    def test_no_as_found_number_anywhere_on_the_page(self):
+        want = hk_main(self.page("en"))
+        self.block["curve"]["as_found"]["cp"] = {k: 0.987 for k in self.block["curve"]["as_found"]["cp"]}
+        self.block["where"]["as_found"] = {"rug": [987654] * 6, "slow": [987654] * 6, "n_rug": 987654,
+                                           "n_slow": 987654}
+        got = hk_main(self.page("en"))
+        self.assertEqual(got, want)                                  # the "as found" values are not read at all
+        self.assertNotIn("99%", got)
+        self.assertNotIn("987", got)
+        del self.block["curve"]["as_found"], self.block["where"]["as_found"]
+        self.assertEqual(hk_main(self.page("en")), want)
+
+    def test_four_compact_figures_each_with_its_link(self):
+        for lang in ("en", "hr"):
+            self.fig_calls.clear()
+            html = self.page(lang)
+            lead = hk_part(html, "answers", "numbers")
+            self.assertEqual(self.fig_calls, [(k, lang, True) for k in FIG_KEYS])
+            self.assertEqual(re.findall(r'data-key="(\w+)"', lead), FIG_KEYS)
+            for anchor in ("alive", "rugs", "where", "creators"):
+                self.assertEqual(lead.count(f'href="{H.TRACKER[lang]}#{anchor}"'), 1)
+            self.assertEqual(lead.count("<h3>"), 5)                   # four charts and the check form
+            self.assertLess(lead.index("hk-hl5"), lead.index("<figure"))
+        self.assertIn("Full chart and table →", hk_text(html.replace("Cijeli graf i tablica", "Full chart and table")))
+
+    def test_the_check_form_posts_to_the_check_page(self):
+        for lang in ("en", "hr"):
+            html = self.page(lang)
+            lead = hk_part(html, "answers", "numbers")
+            self.assertIn(f'<form class=hk-form method=post action="{P.PATHS[lang]}">', lead)
+            self.assertIn("name=token", lead)
+            self.assertEqual(html.count(f'href="{P.PATHS[lang]}"'), 2)   # the two lines the page already had
+            self.assertNotIn("?pool=", html)
+            self.assertNotIn("value=", lead)                          # the field is always empty
+
+    def test_without_figure_the_tiles_stay(self):
+        self.assertFalse(hasattr(LT, "figure"), "replace this test's premise once the tracker page has figure()")
+        html = self.page("en", figure=None)
+        self.assertEqual(len(self.tiles(html)), 5)
+        self.assertNotIn("<figure", hk_main(html))
+        self.assertNotIn("Full chart and table", html)
+        self.assertIn("Survival at each age", html)
+
+    def test_a_failing_empty_or_address_holding_figure_is_left_out(self):
+        addr = wallet("in-a-figure")
+
+        def fig(key, d, lang, compact=False):
+            if key == "curve":
+                raise RuntimeError("no chart")
+            if key == "rugs":
+                return ""
+            if key == "creators":
+                return f"<figure data-key=creators><a href=\"https://solscan.io/account/{addr}\">x</a></figure>"
+            return self.figure(key, d, lang, compact)
+        html = self.page("en", figure=fig)
+        body = hk_main(html)
+        self.assertEqual(re.findall(r'data-key="?(\w+)"?', body), ["where"])
+        self.assertNotIn(addr, html)
+        self.assertNotIn("How many are still alive", hk_part(html, "answers", "numbers"))   # no empty heading
+        self.assertEqual(len(self.tiles(html)), 5)
+        with summary_with(self.block), mock.patch.object(LT, "figure", lambda *a, **k: 7, create=True):
+            self.assertNotIn("<div class=hk-fig>", H.page("en", now=NOW))                       # not a string
+
+    def test_without_the_lt2_part_the_page_is_the_one_before(self):
+        for lang in ("en", "hr"):
+            html = self.page(lang, block=None)
+            body = hk_main(html)
+            self.assertNotIn("<h2 id=answers", body)
+            self.assertNotIn("<figure", body)
+            self.assertNotIn("hk-c", body)                            # the form comes with the tiles
+            self.assertEqual(self.fig_calls, [])
+            self.assertIn("hk-hl", body)
+            self.assertNotIn("hk-hl5", body)
+            self.assertNotIn("30 d", hk_part(html, "numbers", "coingecko"))
+        d, _state = LT.summary()
+        text = hk_text(self.page("en", block=None))
+        self.assertIn(f"{d['all']['n']:,}", text)
+        self.assertIn("graduations tracked", text)
+        self.assertIn(f"n = {d['all']['cp']['24']['at_risk']:,}", text)
+
+    def test_an_empty_or_odd_lt2_part_never_breaks_the_page(self):
+        for block in ({}, {"v": 3}, {"curve": None, "rugs": [], "creators": "x", "coverage": 5, "window": None},
+                      {"curve": {"groups": {"all": {"cp": {"24": None, "168": 3, "720": []}}}}}):
+            html = self.page("en", block=block)
+            self.assertIn("<h2 id=numbers class=s>", html)
+            self.assertIn("<h2 id=judges class=s>", html)
+            self.assertNotIn("Traceback", html)
+        html = self.page("en", block={"v": 3})
+        self.assertEqual([t[0] for t in self.tiles(html)], ["being filled"] * 5)
+
+    def test_partly_filled_tiles_say_being_filled(self):
+        cp = self.block["curve"]["groups"]["all"]["cp"]
+        cp["24"].update(ripe=False, s=0.5)                           # a number is there, but it is not ripe
+        cp["720"].update(ripe=False, s=0.3)
+        self.block["curve"]["eta_ts"]["720"] = NOW + 5 * 86400
+        self.block["rugs"]["share6h"] = None
+        self.block["creators"]["repeat_share"] = None
+        html = self.page("en")
+        t = self.tiles(html)
+        self.assertEqual(t[0], ("being filled", "alive after 1 day", "not enough tokens old enough yet"))
+        self.assertEqual(t[1][0], "6.2%")
+        self.assertEqual(t[2], ("being filled", "alive after 30 days",
+                                f"first value about {H._date(NOW + 5 * 86400, 'en')}"))
+        self.assertEqual(t[3], ("being filled", "rugged in their first 6 hours", "known for 2,085 of 2,100"))
+        self.assertEqual(t[4], ("being filled", "from a wallet that graduated a token before",
+                                "known for 11,320 of 11,398"))
+        lead = hk_part(html, "answers", "numbers")
+        self.assertNotIn("50%", lead)
+        self.assertNotIn("30%", lead)
+        hr = self.tiles(self.page("hr"))
+        self.assertEqual(hr[0][0], "podaci se pune")
+        self.assertEqual(hr[3][2], "poznato za 2.085 od 2.100")
+        self.block["curve"]["eta_ts"]["720"] = None                  # no date known: no date invented
+        self.assertEqual(self.tiles(self.page("en"))[2][2], "not enough tokens old enough yet")
+        self.block["curve"]["eta_ts"]["720"] = NOW - 86400           # a date in the past is not a promise
+        self.assertEqual(self.tiles(self.page("en"))[2][2], "not enough tokens old enough yet")
+
+    def test_about_flag_and_small_groups(self):
+        self.block["rugs"]["share6h"] = {"n": 2085, "rug": 820, "about": True}
+        self.assertEqual(self.tiles(self.page("en"))[3][0], "about 39%")
+        self.block["rugs"]["share6h"] = {"n": 12, "rug": 6, "about": False}      # too few to be a share
+        self.assertEqual(self.tiles(self.page("en"))[3][0], "being filled")
+        self.block["rugs"]["share6h"] = {"n": 100, "rug": 140, "about": False}   # more rugs than tokens: not shown
+        self.assertEqual(self.tiles(self.page("en"))[3][0], "being filled")
+        cp = self.block["curve"]["groups"]["all"]["cp"]["720"]
+        cp.update(lo=0.5, hi=0.6)                                    # a range that does not hold its value
+        self.assertEqual(self.tiles(self.page("en"))[2][0], "being filled")
+
+    def survival_rows(self, html):
+        part = hk_part(html, "numbers", "coingecko")
+        table = part[part.index("<h3>"):]
+        table = table[:table.index("</table>")]
+        return [[html_lib.unescape(re.sub(r"<[^>]+>", "", c)) for c in re.findall(r"<td[^>]*>(.*?)</td>", r)]
+                for r in re.findall(r"<tr>(<td.*?)</tr>", table)]
+
+    def test_survival_table_is_the_tiles_numbers_with_30_60_90_days(self):
+        rows = self.survival_rows(self.page("en"))
+        self.assertEqual(rows, [["1 h", "58%", "", "2,140"], ["6 h", "33%", "", "2,100"], ["24 h", "21%", "", "1,950"],
+                                ["3 d", "11%", "", "1,500"], ["7 d", "6.2%", "", "650"],
+                                ["30 d", "about 2.4%", "1.7-3.3%", "1,400"], ["60 d", "about 1.5%", "0.9-2.4%", "800"],
+                                ["90 d", "being filled", "", "300"]])
+        hr = self.survival_rows(self.page("hr"))
+        self.assertEqual(hr[5], ["30 d", "oko 2,4 %", "1,7-3,3 %", "1.400"])
+        self.assertEqual(hr[7], ["90 d", "podaci se pune", "", "300"])
+        text = hk_text(self.page("en"))
+        self.assertIn("After 7 days: graduations we found later, counted from the day we found them.", text)
+        self.assertNotIn("graduations tracked", text)                 # the three old tiles gave way to the five
+
+    def test_an_unripe_checkpoint_is_never_a_value_in_the_table(self):
+        cp = self.block["curve"]["groups"]["all"]["cp"]
+        cp["72"].update(ripe=False, s=0.44)
+        cp["2160"].update(ripe=True, s=None)                         # ripe without a number
+        rows = self.survival_rows(self.page("en"))
+        self.assertEqual(rows[3][:2], ["3 d", "being filled"])
+        self.assertEqual(rows[7][:2], ["90 d", "being filled"])
+        self.assertNotIn("44%", hk_text(self.page("en")))
+
+    def test_ripeness_rule_without_the_lt2_part(self):
+        base, _state = LT.summary()
+        d = copy.deepcopy(base)
+        c = d["all"]["cp"]["168"]
+        shown = LT._pct(c["survival"], "en")
+        c["survival"], c["old"] = 0.4321, LT.MIN_GROUP - 1          # too few old enough, and no `ripe` key
+        c.pop("ripe", None)
+        with summary_with(None, base=d):
+            html = H.page("en", now=NOW)
+        rows = self.survival_rows(html)
+        self.assertEqual(rows[-1][:2], ["7 d", "being filled"])
+        self.assertNotIn("43%", hk_text(html))
+        self.assertIn("being filled", hk_part(html, "numbers", "coingecko").split("<h3>")[0])   # the old tile too
+        c["ripe"] = True                                             # the key decides where it is present
+        with summary_with(None, base=d):
+            self.assertEqual(self.survival_rows(H.page("en", now=NOW))[-1][1], "43%")
+        c.update(ripe=False, old=10 ** 6)
+        with summary_with(None, base=d):
+            self.assertEqual(self.survival_rows(H.page("en", now=NOW))[-1][1], "being filled")
+        self.assertTrue(shown)
+
+    def test_launchpad_rows_show_too_few_instead_of_an_unripe_value(self):
+        text = hk_text(self.page("en"))
+        part = text[text.index("By launchpad"):text.index("Freshest graduations")]
+        self.assertIn("pump.fun 11,346", part)
+        self.assertIn("bags small sample 43", part)
+        g = self.block["curve"]["groups"]["bags"]["cp"]
+        if g["24"].get("ripe"):
+            g["24"].update(ripe=False, s=0.77)
+            text = hk_text(self.page("en"))
+            part = text[text.index("By launchpad"):text.index("Freshest graduations")]
+        self.assertIn("too few so far", part)
+        self.assertNotIn("77%", part)
+        self.assertIn("zasad premalo", hk_text(self.page("hr")))
+
+    def test_no_address_no_forbidden_word_and_noindex_in_every_state(self):
+        for block in ("own", None, {"v": 3}):
+            for lang in ("en", "hr"):
+                html = self.page(lang, block=block)
+                body = hk_main(html)
+                self.assertIsNone(re.search(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b", body), (lang, block))
+                for bad in HK_BAD + ("$",):
+                    self.assertNotIn(bad, body, (lang, bad))
+                self.assertRegex(html, r'<meta name="?robots"? content="noindex')
+                self.assertNotIn("as found", body.lower())
+
+    def test_every_rug_text_names_the_first_six_hours(self):
+        for key, v in H.T["en"].items():
+            if isinstance(v, str) and re.search(r"\brug", v.lower()) and not key.startswith("fg_"):
+                self.assertIn("first 6 hours", v, key)
+                self.assertIn("prvih 6 sati", H.T["hr"][key], key)
+        self.assertIn("first 6 hours", H.T["en"]["ld_rug"])
+
+    def test_en_and_hr_texts_in_step(self):
+        self.assertEqual(set(H.T["en"]), set(H.T["hr"]))
+        fields = re.compile(r"\{(\w*)\}")
+        for k, v in H.T["en"].items():
+            if isinstance(v, str):
+                self.assertEqual(sorted(fields.findall(v)), sorted(fields.findall(H.T["hr"][k])), k)
+        self.assertEqual(len(self.tiles(self.page("en"))), len(self.tiles(self.page("hr"))))
 
 
 class ChartMarker(unittest.TestCase):

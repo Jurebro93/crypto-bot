@@ -6,6 +6,11 @@
 
 Data: only what the tracker already stores, read through ui/longtailpub (summary(), usage(), _ro/_q: read only, never
 creates the database). No API call is made to build this page.
+Graduation Survival 2 (9.12.2026): when summary() carries the "lt2" part, the page opens with five headline tiles and
+four compact charts (ui/longtailpub.figure) and a form for the token check; every value is shown only when it is ripe
+("being filled" otherwise) and none is taken from the "as found" numbers. Without that part, or without figure(), the
+page is the one from before with the same ripeness rule. No wallet address is ever on this page: a chart whose HTML
+holds an address-like string is left out.
 Indexing: noindex (meta from ui/public._shell, X-Robots-Tag "noindex, follow" from run_ui), not in the sitemap, robots.txt
 untouched. Menu: one item "Hackathon" next to the tracker link (ui/sitenav PLUGINS -> nav_items); MENU below (or the
 setting HACKATHON_MENU=0) takes it out after the results on 22.12.
@@ -85,6 +90,29 @@ T = {
         lp_h="By launchpad", lp="Launchpad", lp_n="Graduations (n)", small="small sample",
         new_h="Freshest graduations", tok="Token", age="Age", st="Status", alive="alive", dead="dead after {h}",
         refreshed="Data last refreshed {t}.",
+        # LT2: the answers first (tiles), four charts, the check form; "being filled" instead of an unripe value
+        ld_h="The answers first",
+        ld_1="alive after 1 day", ld_7="alive after 7 days", ld_30="alive after 30 days",
+        ld_rug="rugged in their first 6 hours", ld_cr="from a wallet that graduated a token before",
+        ld_fill="being filled", ld_young="not enough tokens old enough yet", ld_eta="first value about {d}",
+        ld_about="about {p}", ld_since="graduations since {a}", ld_all="all tracked graduations",
+        ld_later="found later, counted from the day we found them",
+        ld_rug_n="{k} of {n} graduations at least 6 hours old", ld_cr_n="n = {n} graduations with a known creator",
+        ld_known="known for {x} of {y}",
+        ld_line="pump.fun graduations since {a} ({n}; letsbonk and bags: only a few found so far).",
+        ld_line_all="Graduations since {a} ({n}).",
+        ld_entry="Each graduation counts from the moment we first saw it.",
+        fg_curve="How many are still alive", fg_rugs="Rug or slow death",
+        fg_where="At which market value they die", fg_creators="Do the same wallets launch again",
+        fg_more="Full chart and table",
+        try_h="Check one token",
+        try_p="Paste a token address: you see if it graduated, whether it is still alive, who launched it and "
+              "whether it was a rug in its first 6 hours.",
+        hz_band="Range", hz_n2="Old enough to count (n)",
+        hz_note2="Share of graduations still alive at each age; each graduation counts from the moment we first saw "
+                 "it. n is how many graduations are old enough for that age. After 7 days: graduations we found "
+                 "later, counted from the day we found them.",
+        lp_few="too few so far",
         empty="Data is being collected. The numbers appear here as soon as the tracker has followed its first "
               "graduations.",
         computing="The numbers are being computed. Reload the page in a minute.",
@@ -153,6 +181,28 @@ T = {
         lp_h="Po launchpadu", lp="Launchpad", lp_n="Bondanja (n)", small="mali uzorak",
         new_h="Najnovija bondanja", tok="Token", age="Dob", st="Stanje", alive="živ", dead="mrtav nakon {h}",
         refreshed="Podaci zadnji put osvježeni {t}.",
+        ld_h="Najprije odgovori",
+        ld_1="živo nakon 1 dana", ld_7="živo nakon 7 dana", ld_30="živo nakon 30 dana",
+        ld_rug="doživjelo rug u prvih 6 sati", ld_cr="od novčanika koji je već imao bondanje",
+        ld_fill="podaci se pune", ld_young="još nema dovoljno tokena te starosti", ld_eta="prva vrijednost oko {d}",
+        ld_about="oko {p}", ld_since="bondanja od {a}", ld_all="sva praćena bondanja",
+        ld_later="pronađena kasnije, brojana od dana kad smo ih pronašli",
+        ld_rug_n="{k} od {n} bondanja starih barem 6 sati", ld_cr_n="n = {n} bondanja s poznatim kreatorom",
+        ld_known="poznato za {x} od {y}",
+        ld_line="pump.fun bondanja od {a} ({n}; letsbonk i bags: zasad ih je pronađeno samo nekoliko).",
+        ld_line_all="Bondanja od {a} ({n}).",
+        ld_entry="Svako bondanje brojimo od trenutka kad smo ga prvi put vidjeli.",
+        fg_curve="Koliko ih je još živo", fg_rugs="Rug ili spora smrt",
+        fg_where="Pri kojoj tržišnoj vrijednosti umiru", fg_creators="Lansiraju li isti novčanici ponovno",
+        fg_more="Cijeli graf i tablica",
+        try_h="Provjeri jedan token",
+        try_p="Zalijepi adresu tokena: vidiš je li bondao, je li još živ, tko ga je lansirao i je li doživio rug u "
+              "prvih 6 sati.",
+        hz_band="Raspon", hz_n2="Dovoljno stari za brojanje (n)",
+        hz_note2="Udio bondanja koji je još živ u svakoj dobi; svako bondanje brojimo od trenutka kad smo ga prvi put "
+                 "vidjeli. n je koliko je bondanja dovoljno staro za tu dob. Nakon 7 dana: bondanja koja smo pronašli "
+                 "kasnije, brojana od dana kad smo ih pronašli.",
+        lp_few="zasad premalo",
         empty="Podaci se skupljaju. Brojke će se pojaviti ovdje čim tracker isprati prva bondanja.",
         computing="Brojke se računaju. Osvježi stranicu za minutu.",
         cg_h="Kako se koristi CoinGecko API",
@@ -266,6 +316,12 @@ margin-top:10px}.hk-md pre{background:var(--soft);padding:10px 12px;border-radiu
 .hk-md table{border-collapse:collapse}.hk-md th,.hk-md td{border:1px solid var(--line);padding:6px 8px;text-align:left}
 .hk-md .hk-tw{margin:8px 0}
 main{padding-bottom:140px}
+.hk-hl5{grid-template-columns:repeat(5,minmax(0,1fr))}.hk-hl5 b{font-size:clamp(20px,3vw,28px);overflow-wrap:anywhere}
+.hk-hl b.f{font-size:17px;color:var(--mut);font-weight:700;line-height:1.25}
+.hk-fig{margin:4px 0 2px;max-width:780px;min-width:0}.hk-fig figure{margin:0}.hk-fig svg{display:block;max-width:100%;
+height:auto}.hk-more{font-size:14px;margin:2px 0 16px}.hk-more a{font-weight:620}
+.hk-form input[type=text]{font-family:ui-monospace,Menlo,monospace;max-width:520px;flex:1 1 240px}
+@media(max-width:900px){.hk-hl5{grid-template-columns:1fr 1fr}.hk-hl5 div:first-child{grid-column:1/-1}}
 @media(max-width:600px){.hk-hl{grid-template-columns:1fr 1fr}.hk-hl div:first-child{grid-column:1/-1}}
 </style>"""
 
@@ -398,6 +454,163 @@ def _check_page(lang):
         return None
 
 
+# ---------- LT2: reading summary()["lt2"] (every reader tolerates a missing or half-filled part) ------------------------
+
+B58_RE = re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b")   # an address-like string: never on this page
+FIGS = (("curve", "alive"), ("rugs", "rugs"), ("where", "where"), ("creators", "creators"))   # figure key, tracker anchor
+AGES = (("1", "1 h"), ("6", "6 h"), ("24", "24 h"), ("72", "3 d"), ("168", "7 d"))
+LONG_AGES = (("720", "30 d"), ("1440", "60 d"), ("2160", "90 d"))
+
+
+def _lt2_block(d):
+    b = d.get("lt2") if isinstance(d, dict) else None
+    return b if isinstance(b, dict) else None
+
+
+def _isnum(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x
+
+
+def _share(x):
+    return x if _isnum(x) and 0 <= x <= 1 else None
+
+
+def _dict(x):
+    return x if isinstance(x, dict) else {}
+
+
+def _min_n():
+    return getattr(_lt(), "MIN_GROUP", 20)   # the tracker's own smallest group; never in a text
+
+
+def _ripe_cp(c):
+    """The survival at a checkpoint, or None while it is not ripe: the checkpoint's own `ripe` where it has one, else
+    the tracker's rule on how many tokens are old enough. An unripe value is never shown, whatever the number says."""
+    c = _dict(c)
+    ripe = c["ripe"] if isinstance(c.get("ripe"), bool) else bool(_lt()._ripe(c.get("old")))
+    return _share(c.get("s") if "s" in c else c.get("survival")) if ripe else None
+
+
+def _band(lo, hi, lang):
+    a = _pct(lo, lang).replace(" %", "").replace("%", "")
+    return f"{a}-{_pct(hi, lang)}"
+
+
+def _long_cp(c):
+    """(share, lo, hi, n) of a 30/60/90-day checkpoint when it is ripe and its band holds it, else None."""
+    c = _dict(c)
+    v, lo, hi = _ripe_cp(c), _share(c.get("lo")), _share(c.get("hi"))
+    if v is None or lo is None or hi is None or not lo <= v <= hi:
+        return None
+    return v, lo, hi, (c.get("known") if _isnum(c.get("known")) else c.get("old"))
+
+
+def _known(b, key, lang):
+    cov = _dict(_dict(b.get("coverage")).get(key))
+    if _isnum(cov.get("due")) and _isnum(cov.get("done")) and cov["due"] > 0:
+        return T[lang]["ld_known"].format(x=_num(cov["done"], lang), y=_num(cov["due"], lang))
+    return T[lang]["ld_young"]
+
+
+def _lead(lang, d, now):
+    """LT2: the five answers a judge looks for first, each with its n and window, from summary()["lt2"] only (the
+    honest numbers: `curve.groups`, `rugs.share6h`, `creators`; never an `as_found` value). "" without that part."""
+    b = _lt2_block(d)
+    if not b:
+        return ""
+    t = T[lang]
+    groups = _dict(_dict(b.get("curve")).get("groups"))
+    cp = _dict(_dict(groups.get("all")).get("cp"))
+    since = _dict(b.get("cohort")).get("since_ts")
+    win = t["ld_since"].format(a=_date(since, lang)) if _isnum(since) and since > 0 else t["ld_all"]
+    tiles = []   # (value, label, small, filled)
+    for key, lab in (("24", "ld_1"), ("168", "ld_7")):
+        c = _dict(cp.get(key))
+        v = _ripe_cp(c)
+        if v is None or not _isnum(c.get("old")):
+            tiles.append((t["ld_fill"], t[lab], t["ld_young"], False))
+        else:
+            tiles.append((_pct(v, lang), t[lab], f"n = {_num(c['old'], lang)} · {win}", True))
+    long30 = _long_cp(cp.get("720"))
+    if long30:
+        v, lo, hi, n = long30
+        tiles.append((t["ld_about"].format(p=_pct(v, lang)), t["ld_30"],
+                      f"({_band(lo, hi, lang)}) · n = {_num(n, lang)} · {t['ld_later']}", True))
+    else:
+        eta = _dict(_dict(b.get("curve")).get("eta_ts")).get("720")
+        tiles.append((t["ld_fill"], t["ld_30"],
+                      t["ld_eta"].format(d=_date(eta, lang)) if _isnum(eta) and eta > now else t["ld_young"], False))
+    s6 = _dict(_dict(b.get("rugs")).get("share6h"))
+    n6, r6 = s6.get("n"), s6.get("rug")
+    if _isnum(n6) and _isnum(r6) and n6 >= _min_n() and 0 <= r6 <= n6:
+        p = _pct(r6 / n6, lang)
+        tiles.append((t["ld_about"].format(p=p) if s6.get("about") else p, t["ld_rug"],
+                      t["ld_rug_n"].format(k=_num(r6, lang), n=_num(n6, lang)) + " · " + win, True))
+    else:
+        tiles.append((t["ld_fill"], t["ld_rug"], _known(b, "rug", lang), False))
+    cr = _dict(b.get("creators"))
+    rs, base_n = _share(cr.get("repeat_share")), _dict(cr.get("base")).get("n")
+    n_cr = base_n if _isnum(base_n) else cr.get("n_known")
+    if rs is not None and _isnum(n_cr) and n_cr >= _min_n():
+        tiles.append((_pct(rs, lang), t["ld_cr"], t["ld_cr_n"].format(n=_num(n_cr, lang)) + " · " + win, True))
+    else:
+        tiles.append((t["ld_fill"], t["ld_cr"], _known(b, "creator", lang), False))
+    html = "".join(f"<div><b{'' if ok else ' class=f'}>{esc(v)}</b><span>{esc(k)}</span><small>{esc(sm)}</small></div>"
+                   for v, k, sm, ok in tiles)
+    out = [f"<h2 id=answers class=s>{esc(t['ld_h'])}</h2><div class=\"hk-hl hk-hl5\">{html}</div>"]
+    first = _dict(b.get("window")).get("first_ts")
+    small_n = getattr(_lt(), "SMALL_N", 100)
+    n_pf = _dict(groups.get("pump.fun")).get("n")
+    few = all((_dict(groups.get(lp)).get("n") or 0) < small_n for lp in ("letsbonk", "bags"))
+    if _isnum(first) and first > 0:
+        if few and _isnum(n_pf) and n_pf > 0:
+            line = t["ld_line"].format(a=_date(first, lang), n=_num(n_pf, lang))
+        elif _isnum(b.get("n")) and b["n"] > 0:
+            line = t["ld_line_all"].format(a=_date(first, lang), n=_num(b["n"], lang))
+        else:
+            line = ""
+        out.append(f"<p class=hk-note>{esc((line + ' ' + t['ld_entry']).strip())}</p>")
+    return "".join(out)
+
+
+def _figures(lang, d):
+    """LT2: four compact charts from the tracker page's own figure(), each under its heading with a link to the full
+    chart and table. Nothing for a chart that is not built, fails, is empty or holds an address-like string."""
+    fn = getattr(_lt(), "figure", None)
+    if not callable(fn) or not _lt2_block(d):
+        return ""
+    t, out = T[lang], []
+    for key, anchor in FIGS:
+        try:
+            fig = fn(key, d, lang, compact=True)
+        except Exception as e:  # noqa: BLE001 - a chart that fails is left out; the tiles and tables stay
+            print(f"hackathon: graf {key}: {type(e).__name__}: {e}"[:200], flush=True)
+            continue
+        if not isinstance(fig, str) or not fig.strip():
+            continue
+        if B58_RE.search(fig):
+            print(f"hackathon: graf {key}: izostavljen (adresa u grafu)", flush=True)
+            continue
+        out.append(f"<h3>{esc(t['fg_' + key])}</h3><div class=hk-fig>{fig}</div>"
+                   f"<p class=hk-more>{_a(TRACKER[lang] + '#' + anchor, t['fg_more'] + ' →')}</p>")
+    return "".join(out)
+
+
+def _try(lang):
+    """The token check's form (a POST to the check page; nothing typed is kept). "" without the check module."""
+    try:
+        from ui import ltcheck
+        path, ct = ltcheck.PATHS[lang], ltcheck.T[lang]
+        label, ph, btn, cap = ct["label"], ct["ph"], ct["btn"], int(ltcheck.MAX_INPUT)
+    except Exception:  # noqa: BLE001 - the judges' page never breaks because of the check module
+        return ""
+    t = T[lang]
+    return (f"<h3>{esc(t['try_h'])}</h3><p>{esc(t['try_p'])}</p>"
+            f"<form class=hk-form method=post action=\"{esc(path)}\"><label for=hk-c>{esc(label)}</label>"
+            f"<input id=hk-c type=text name=token maxlength={cap} autocomplete=off autocapitalize=off spellcheck=false "
+            f"placeholder=\"{esc(ph)}\" required><button type=submit>{esc(btn)}</button></form>")
+
+
 # ---------- sections --------------------------------------------------------------------------------------------------
 
 def _what(lang):
@@ -408,51 +621,89 @@ def _what(lang):
     return f"<ul class=hk-what>{items}</ul><div class=hk-btns>{btns}</div>"
 
 
-def _numbers(lang, now):
+def _numbers(lang, now, live=None):
+    """Live numbers: the survival table, the launchpads and the freshest graduations. A value is shown only when it is
+    ripe ("being filled" otherwise). With summary()["lt2"] the rows are the same honest numbers as the tiles above
+    (each graduation counted from when we first saw it), with 30, 60 and 90 days and their range; without it the
+    table and the three tiles of before."""
     t = T[lang]
     head = f"<h2 id=numbers class=s>{t['num_h']}</h2>"
-    d, state = _live()
+    d, state = live if live is not None else _live()
     a = (d or {}).get("all") or {}
     if not d or not a.get("n"):
         msg = t["computing"] if state == "computing" else t["empty"]
         return head + f"<p class=hk-msg>{esc(msg)}</p>"
+    b = _lt2_block(d)
+    groups = _dict(_dict((b or {}).get("curve")).get("groups"))
+    lt2_cp = _dict(_dict(groups.get("all")).get("cp"))
+    use_lt2 = bool(lt2_cp)
     cp = a.get("cp") or {}
     n, first, last = a["n"], a.get("first_ts"), a.get("last_ts")
-    of = t["n_of"].format(n=_num(n, lang), a=_date(first, lang), b=_date(last, lang)) if first and last else ""
-    tiles = [(_num(n, lang), t["n_tracked"], t["n_since"].format(a=_date(first, lang)) if first else "")]
-    for key, lab in (("24", "n_24"), ("168", "n_7")):
-        c = cp.get(key) or {}
-        tiles.append((_pct(c.get("survival"), lang), t[lab], f"n = {_num(c.get('at_risk'), lang)} · {of}"))
-    out = [head, "<div class=hk-hl>" + "".join(f"<div><b>{esc(v)}</b><span>{esc(k)}</span><small>{esc(s)}</small></div>"
-                                               for v, k, s in tiles) + "</div>"]
+    out = [head]
+    if not use_lt2:   # before LT2: the three tiles (the five tiles above take their place afterwards)
+        of = t["n_of"].format(n=_num(n, lang), a=_date(first, lang), b=_date(last, lang)) if first and last else ""
+        tiles = [(_num(n, lang), t["n_tracked"], t["n_since"].format(a=_date(first, lang)) if first else "", True)]
+        for key, lab in (("24", "n_24"), ("168", "n_7")):
+            c = cp.get(key) or {}
+            v = _ripe_cp(c)
+            if v is None:
+                tiles.append((t["ld_fill"], t[lab], t["ld_young"], False))
+            else:
+                tiles.append((_pct(v, lang), t[lab], f"n = {_num(c.get('at_risk'), lang)} · {of}", True))
+        out.append("<div class=hk-hl>" + "".join(
+            f"<div><b{'' if ok else ' class=f'}>{esc(v)}</b><span>{esc(k)}</span><small>{esc(sm)}</small></div>"
+            for v, k, sm, ok in tiles) + "</div>")
     out.append(f"<p class=hk-note>{esc(t['num_src'].format(t=_stamp(d.get('computed') or now)))} "
                f"{t['cg_attr']} {_a(CG_API_URL, 'CoinGecko API', ext=True)}.</p>")
     rows = []
-    for key, lab in (("1", "1 h"), ("6", "6 h"), ("24", "24 h"), ("72", "3 d"), ("168", "7 d")):
-        c = cp.get(key)
-        if c:
-            rows.append(f"<tr><td>{lab}</td><td class=n>{_pct(c.get('survival'), lang)}</td>"
-                        f"<td class=n>{_num(c.get('at_risk'), lang)}</td></tr>")
+    src = lt2_cp if use_lt2 else cp
+    for key, lab in AGES:
+        c = src.get(key)
+        if not isinstance(c, dict):
+            continue
+        v = _ripe_cp(c)
+        cnt = c.get("old") if use_lt2 else c.get("at_risk")
+        band = "<td class=n></td>" if use_lt2 else ""
+        rows.append(f"<tr><td>{lab}</td><td class=n>{_pct(v, lang) if v is not None else esc(t['ld_fill'])}</td>{band}"
+                    f"<td class=n>{_num(cnt, lang)}</td></tr>")
+    if use_lt2:
+        for key, lab in LONG_AGES:
+            c = _dict(lt2_cp.get(key))
+            lc = _long_cp(c)
+            if lc:
+                v, lo, hi, cnt = lc
+                rows.append(f"<tr><td>{lab}</td><td class=n>{esc(t['ld_about'].format(p=_pct(v, lang)))}</td>"
+                            f"<td class=n>{esc(_band(lo, hi, lang))}</td><td class=n>{_num(cnt, lang)}</td></tr>")
+            else:
+                cnt = c.get("known") if _isnum(c.get("known")) else c.get("old")
+                rows.append(f"<tr><td>{lab}</td><td class=n>{esc(t['ld_fill'])}</td><td class=n></td>"
+                            f"<td class=n>{_num(cnt, lang)}</td></tr>")
     if rows:
+        band_h = f"<th class=n>{t['hz_band']}</th>" if use_lt2 else ""
+        note = t["hz_note2"] if use_lt2 else t["hz_note"].format(n=_num(n, lang))
         out.append(f"<h3>{t['hz_h']}</h3>" + _tw(f"<table><tr><th>{t['hz_age']}</th><th class=n>{t['hz_alive']}</th>"
-                                                f"<th class=n>{t['hz_n']}</th></tr>{''.join(rows)}</table>")
-                   + f"<p class=hk-note>{esc(t['hz_note'].format(n=_num(n, lang)))}</p>")
-    lps = d.get("launchpads") or {}
-    if lps:
-        small_n = getattr(_lt(), "SMALL_N", 100)
-        lrows = []
-        for lp, g in sorted(lps.items(), key=lambda x: -(x[1] or {}).get("n", 0)):
-            if not g:
-                continue
-            gcp = g.get("cp") or {}
-            tag = f"<span class=hk-tag>{t['small']}</span>" if g.get("n", 0) < small_n else ""
-            lrows.append(f"<tr><td>{esc(lp)}{tag}</td><td class=n>{_num(g.get('n'), lang)}</td>"
-                         f"<td class=n>{_pct((gcp.get('24') or {}).get('survival'), lang)}</td>"
-                         f"<td class=n>{_pct((gcp.get('168') or {}).get('survival'), lang)}</td></tr>")
-        if lrows:
-            out.append(f"<h3>{t['lp_h']}</h3>" + _tw(f"<table><tr><th>{t['lp']}</th><th class=n>{t['lp_n']}</th>"
-                                                    f"<th class=n>{t['n_24']}</th><th class=n>{t['n_7']}</th></tr>"
-                                                    f"{''.join(lrows)}</table>"))
+                                                f"{band_h}<th class=n>{t['hz_n2' if use_lt2 else 'hz_n']}</th></tr>"
+                                                f"{''.join(rows)}</table>")
+                   + f"<p class=hk-note>{esc(note)}</p>")
+    small_n = getattr(_lt(), "SMALL_N", 100)
+    if use_lt2:   # the same groups as the tiles, so the launchpad rows cannot disagree with them
+        lps = {lp: {"n": _dict(g).get("n") or 0, "cp": _dict(_dict(g).get("cp")), "small": _dict(g).get("small")}
+               for lp, g in groups.items() if lp != "all" and isinstance(g, dict)}
+    else:
+        lps = {lp: g for lp, g in (d.get("launchpads") or {}).items() if g}
+    lrows = []
+    for lp, g in sorted(lps.items(), key=lambda x: -(x[1].get("n") or 0)):
+        gcp = g.get("cp") or {}
+        tag = f"<span class=hk-tag>{t['small']}</span>" if (g.get("n") or 0) < small_n or g.get("small") is True else ""
+        cells = ""
+        for key in ("24", "168"):
+            v = _ripe_cp(gcp.get(key))
+            cells += f"<td class=n>{_pct(v, lang) if v is not None else esc(t['lp_few'])}</td>"
+        lrows.append(f"<tr><td>{esc(lp)}{tag}</td><td class=n>{_num(g.get('n'), lang)}</td>{cells}</tr>")
+    if lrows:
+        out.append(f"<h3>{t['lp_h']}</h3>" + _tw(f"<table><tr><th>{t['lp']}</th><th class=n>{t['lp_n']}</th>"
+                                                f"<th class=n>{t['n_24']}</th><th class=n>{t['n_7']}</th></tr>"
+                                                f"{''.join(lrows)}</table>"))
     latest = (d.get("latest") or [])[:5]
     if latest:
         lr = []
@@ -582,7 +833,18 @@ def page(lang="en", msg=None, readme=None, now=None):
     t = T[lang]
     now = now or time.time()
     parts = [CSS, f"<section class=ph1><h1>{esc(t['h1'])}</h1>{_what(lang)}</section>"]
-    for fn in (lambda: _numbers(lang, now), lambda: _coingecko(lang), lambda: _solana(lang), lambda: _judges(lang)):
+    live = _live()
+    lead = []   # LT2: the answers, the charts and the check form come first, each on its own (one may fail)
+    for fn in (lambda: _lead(lang, live[0], now), lambda: _figures(lang, live[0])):
+        try:
+            lead.append(fn())
+        except Exception as e:  # noqa: BLE001
+            print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
+    if any(lead):
+        parts.extend(lead)
+        parts.append(_try(lang))
+    for fn in (lambda: _numbers(lang, now, live), lambda: _coingecko(lang), lambda: _solana(lang),
+               lambda: _judges(lang)):
         try:
             parts.append(fn())
         except Exception as e:  # noqa: BLE001 - one broken section never takes the page down
