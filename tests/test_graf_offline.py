@@ -1101,6 +1101,20 @@ class OnTheRealPages(unittest.TestCase):
         self.assertIn("gf-bf", h)
         self.assertIn("Range -2.0% – 2.0%", h)
 
+    def test_a_sentence_with_hours_says_utc_and_one_with_days_does_not(self):
+        cap = lambda h: re.search(r'<p class="gf-cap">(.*?)</p>', h).group(1)  # noqa: E731
+        for lang, a, b in (("en", "7 Dec 00:15 → 8 Dec 00:00 UTC · $", "30 Oct 2026 → 8 Dec 2026 · $"),
+                           ("hr", "7. 12. 00:15 → 8. 12. 00:00 UTC · $", "30. 10. 2026. → 8. 12. 2026. · $")):
+            hours = graf.html("p4", [{"kind": "candles", "data": candles(96, 900)}], {"title": "WIF"}, lang)
+            self.assertIn(a, cap(hours))
+            self.assertIn("UTC", re.search(r'role="img" aria-label="([^"]+)"', hours).group(1))
+            days = graf.html("p4", [{"kind": "candles", "data": self.c}], None, lang)
+            self.assertIn(b, cap(days))
+            self.assertNotIn("UTC", cap(days))
+        # many days of fine candles are read by the day: no hours in the sentence, so no UTC either
+        week = graf.html("p4", [{"kind": "candles", "data": candles(96 * 7, 900)}], None, "en")
+        self.assertNotIn("UTC", cap(week))
+
 
 if __name__ == "__main__":
     unittest.main()

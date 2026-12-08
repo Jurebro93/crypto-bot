@@ -104,7 +104,7 @@ T = {
         rng="{n}D", rng1="last day", rngn="last {n} days", period="Period", view="View",
         table="Show the numbers as a table", time="Time (UTC)", date="Date", month="Month",
         o="Open", h="High", l="Low", c="Close", price="Price", volume="Volume", band="Range", value="Value",
-        up="closed higher", dn="closed lower", cap="{d0} → {d1} · {v0} → {v1}",
+        up="closed higher", dn="closed lower", cap="{d0} → {d1}{utc} · {v0} → {v1}",
         call="First influencer calls", buy="Tracked wallet buys", sell="Tracked wallet sells",
         kb="Chart. The left and right arrow keys read it point by point.", more="+{n}",
     ),
@@ -112,7 +112,7 @@ T = {
         rng="{n} d", rng1="zadnji dan", rngn="zadnjih {n} dana", period="Razdoblje", view="Prikaz",
         table="Prikaži brojke kao tablicu", time="Vrijeme (UTC)", date="Datum", month="Mjesec",
         o="Otvaranje", h="Vrh", l="Dno", c="Zatvaranje", price="Cijena", volume="Promet", band="Raspon",
-        value="Vrijednost", up="zatvorila više", dn="zatvorila niže", cap="{d0} → {d1} · {v0} → {v1}",
+        value="Vrijednost", up="zatvorila više", dn="zatvorila niže", cap="{d0} → {d1}{utc} · {v0} → {v1}",
         call="Prvi pozivi influencera", buy="Kupnje praćenih novčanika", sell="Prodaje praćenih novčanika",
         kb="Graf. Strelicama lijevo i desno čitaš točku po točku.", more="+{n}",
     ),
@@ -829,7 +829,8 @@ class _View:
         if v0 is None or v1 is None:
             return "", ""
         gran = "day" if self.gran == "min" and b[0] - a[0] >= 2 * DAY else self.gran
-        s = self.t["cap"].format(d0=_when(a[0], gran, self.lang), d1=_when(b[0], gran, self.lang), v0=p.v(v0), v1=p.v(v1))
+        s = self.t["cap"].format(d0=_when(a[0], gran, self.lang), d1=_when(b[0], gran, self.lang), v0=p.v(v0), v1=p.v(v1),
+                                 utc=" UTC" if gran == "min" else "")      # hours are UTC: say so where they are read
         if p.fmt in ("price", "usd") and v0 > 0 and v1 >= 0:      # a change in percent only for money
             c = v1 / v0 - 1
             cls = "gf-pos" if c > 0 else "gf-neg" if c < 0 else ""
