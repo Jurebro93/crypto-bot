@@ -266,6 +266,9 @@ class TokensMarketAge(unittest.TestCase):
         self.assertIn("prije 4.0 h", txt)
         self.assertIn("Tržišna provjera", txt)
         self.assertNotIn("ispod 30k", txt)
+        self.assertNotIn("hype/", txt)        # 8.12.: no internal module name in the tooltip
+        self.assertNotIn("Autopilot", txt)    # 8.12.: the Autopilot is off (27.11.); the tooltip no longer names it
+        self.assertIn("svakih 6 sati", txt)
 
     def test_fresh_check_has_no_age(self):
         txt, _, _ = tokens.market({"has_pair": 1, "mcap": 80_000, "checked_ts": NOW - 120}, 50_000, NOW)

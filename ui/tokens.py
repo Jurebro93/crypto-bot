@@ -35,8 +35,9 @@ def market(status, mcap, now=None):
     txt, val, cls = market_cell(status, mcap, now)
     st = status or {}
     if st.get("has_pair") and st.get("checked_ts") and now - st["checked_ts"] > STALE_MARKET_S:
-        txt += (f' <small class=mut title="Tržišna provjera (hype/tokenstatus, svakih 6 h) {ago(st["checked_ts"])[0]}; '
-                f'Autopilot isti token gleda uživo">{esc(ago(st["checked_ts"])[0])}</small>')
+        # 8.12. (revizija, pravila): plain words, no module name and no Autopilot (off since 27.11.)
+        txt += (f' <small class=mut title="Tržišna provjera {ago(st["checked_ts"])[0]}. Vrijednost i likvidnost tokena '
+                f'provjeravamo svakih 6 sati, pa broj može kasniti za tržištem.">{esc(ago(st["checked_ts"])[0])}</small>')
     if val is not None and 0 < val < RULE_MCAP:
         txt += ' <span class="b warn" title="Ispod $30k: pravilo ga ne analizira ni ne kupuje">ispod 30k</span>'
     return txt, val, cls
