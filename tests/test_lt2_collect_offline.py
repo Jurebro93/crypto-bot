@@ -320,5 +320,246 @@ class CrashStep(Base):
         self.assertEqual(deep.crash_pending(con), 0)
 
 
+# ---------- item 4: the creator and the wallet check ------------------------------------------------------------------
+
+import hashlib  # noqa: E402
+
+from longtail import creators  # noqa: E402
+
+PUMP_PROGRAM = pumpcurve.PUMP_PROGRAM
+SYSTEM = "11111111111111111111111111111111"
+
+
+def wallet(seed):
+    """A base58 address on the ed25519 curve (an ordinary wallet), made from a seed without any key."""
+    i = 0
+    while True:
+        b = hashlib.sha256(f"{seed}:{i}".encode()).digest()
+        if pumpcurve.on_curve(b):
+            return pumpcurve.b58encode(b)
+        i += 1
+
+
+def mint(seed):
+    """A 32-byte base58 address that ends in "pump", like a pump.fun mint."""
+    i = 0
+    while True:
+        s = pumpcurve.b58encode(hashlib.sha256(f"m{seed}:{i}".encode()).digest())
+        cand = s[:-4] + "pump"
+        try:
+            if len(pumpcurve.b58decode(cand)) == 32:
+                return cand
+        except ValueError:
+            pass
+        i += 1
+
+
+def curve_account(creator_b58, complete=1, length=206):
+    """A bonding-curve account as on chain: discriminator, five u64, complete, creator, padding."""
+    raw = pumpcurve.CURVE_DISC + bytes(40) + bytes([complete]) + pumpcurve.b58decode(creator_b58)
+    return raw + bytes(length - len(raw))
+
+
+class FakeRpc:
+    """getMultipleAccounts without network: accounts = {address: bytes or account dict}; a missing address is null."""
+
+    def __init__(self, accounts=None, fail=False):
+        self.accounts, self.fail, self.calls, self.seen = accounts or {}, fail, 0, []
+
+    def call(self, method, params):
+        self.calls += 1
+        self.seen.append((method, params))
+        if self.fail:
+            return None
+        keys, opts = params
+        sl = opts.get("dataSlice") or {}
+        out = []
+        for k in keys:
+            acc = self.accounts.get(k)
+            if acc is None:
+                out.append(None)
+                continue
+            if isinstance(acc, (bytes, bytearray)):
+                acc = {"data": bytes(acc), "owner": PUMP_PROGRAM, "executable": False}
+            data = acc.get("data", b"")[sl.get("offset", 0):sl.get("offset", 0) + sl.get("length", 10 ** 9)]
+            out.append({"data": [base64.b64encode(data).decode(), "base64"], "owner": acc.get("owner"),
+                        "executable": acc.get("executable", False), "lamports": 1, "space": len(acc.get("data", b""))})
+        return {"context": {"slot": 1}, "value": out}
+
+
+class CurveCreator(unittest.TestCase):
+    def test_full_account_and_slice_give_the_same_creator(self):
+        w = wallet("dev")
+        for length in (206, 166, 151):
+            acc = curve_account(w, length=length)
+            self.assertEqual(pumpcurve.curve_creator(acc), (w, False), length)
+            self.assertEqual(pumpcurve.curve_creator(acc[48:81]), (w, False), length)
+        self.assertEqual(len(curve_account(w)[48:81]), 33)
+        self.assertEqual(pumpcurve.parse_curve(curve_account(w)), "complete")       # the old reader is unchanged
+        self.assertEqual(pumpcurve.curve_creator(bytearray(curve_account(w))), (w, False))
+
+    def test_a_program_derived_creator_is_flagged(self):
+        pda = pumpcurve.find_pda([b"fee-share", b"x"], PUMP_PROGRAM)[0]
+        self.assertEqual(pumpcurve.curve_creator(curve_account(pda)), (pda, True))
+        self.assertEqual(pumpcurve.curve_creator(curve_account(pda)[48:81]), (pda, True))
+
+    def test_none_when_too_short_empty_or_not_bytes(self):
+        w = wallet("dev")
+        acc = curve_account(w)
+        for raw in (b"", None, acc[:80], acc[:49], acc[48:80], bytes(206), bytes(33), "text", 5, [1, 2]):
+            self.assertEqual(pumpcurve.curve_creator(raw), (None, False), repr(raw)[:30])
+
+
+class CreatorRpc(Base):
+    def _db(self, n_tokens, now):
+        con = self.new_db()
+        toks = []
+        for i in range(n_tokens):
+            t = mint(i)
+            toks.append(t)
+            add_pool(con, f"P{i}", now - 5 * DAY - i, token=t)
+        con.commit()
+        return con, toks
+
+    def test_curve_pass_reads_100_tokens_per_call_with_the_slice(self):
+        now = int(time.time())
+        con, toks = self._db(205, now)
+        devs = [wallet(f"d{i % 50}") for i in range(205)]
+        pda = pumpcurve.find_pda([b"fee", b"1"], PUMP_PROGRAM)[0]
+        devs[3] = pda
+        accounts = {pumpcurve.curve_address(t): curve_account(d) for t, d in zip(toks, devs)}
+        del accounts[pumpcurve.curve_address(toks[7])]                 # no curve account at all
+        accounts[pumpcurve.curve_address(toks[8])] = curve_account(wallet("x"))[:49] + bytes(157)   # creator all zero
+        rpc = FakeRpc(accounts)
+        calls, more, ok = creators.curve_pass(con, rpc, now, max_calls=2)
+        self.assertEqual((calls, more, ok), (2, True, True))
+        self.assertEqual(count(con, "creators"), 200)
+        calls, more, ok = creators.curve_pass(con, rpc, now, max_calls=10)
+        self.assertEqual((calls, more, ok), (1, False, True))
+        self.assertEqual(rpc.calls, 3)
+        self.assertEqual([len(p[0]) for _m, p in rpc.seen], [100, 100, 5])
+        for method, (keys, opts) in rpc.seen:
+            self.assertEqual(method, "getMultipleAccounts")
+            self.assertEqual(opts, {"encoding": "base64", "dataSlice": {"offset": 48, "length": 33}})
+        self.assertEqual(rpc.seen[0][1][0][0], pumpcurve.curve_address(toks[0]))    # newest first, the curve address
+        rows = {r["token"]: (r["src"], r["creator"], r["pda"]) for r in con.execute("SELECT * FROM creators")}
+        self.assertEqual(len(rows), 205)
+        self.assertEqual(rows[toks[0]], ("curve", devs[0], 0))
+        self.assertEqual(rows[toks[3]], ("curve", pda, 1))
+        self.assertEqual(rows[toks[7]], ("curve", "", 0))
+        self.assertEqual(rows[toks[8]], ("curve", "", 0))
+        self.assertEqual(creators.curve_pass(con, rpc, now), (0, False, True))      # nothing is asked twice
+        self.assertEqual(creators.pending(con, now), 0)
+
+    def test_only_pump_fun_graduations_old_enough_are_read(self):
+        now = int(time.time())
+        con = self.new_db()
+        t_ok, t_young, t_big, t_nofdv, t_bonk = mint("a"), mint("b"), mint("c"), mint("d"), mint("e")
+        add_pool(con, "OK", now - DAY, token=t_ok)
+        add_pool(con, "OK2", now - 2 * DAY, token=t_ok)                # a second pool of the same token: one read
+        add_pool(con, "YOUNG", now - 300, token=t_young)               # 5 minutes old: not yet
+        add_pool(con, "BIG", now - DAY, token=t_big, p0=1e-3)          # 1M $ at the start: not a graduation
+        add_pool(con, "NOFDV", now - DAY, token=t_nofdv, p0=None)      # history without its path yet
+        add_pool(con, "BONK", now - DAY, token=t_bonk[:-4] + "bonk", lp="letsbonk", dex="raydium")
+        add_pool(con, "ODD", now - DAY, token="not-base58-0OIlpump")   # cannot be an address: noted, not asked
+        con.commit()
+        rpc = FakeRpc({pumpcurve.curve_address(t_ok): curve_account(wallet("dev"))})
+        self.assertEqual(creators.curve_pass(con, rpc, now), (1, False, True))
+        self.assertEqual(rpc.seen[0][1][0], [pumpcurve.curve_address(t_ok)])
+        self.assertEqual({r[0]: r[1] for r in con.execute("SELECT token, creator FROM creators")},
+                         {t_ok: wallet("dev"), "not-base58-0OIlpump": ""})
+        add = creators.curve_pass(con, rpc, now + 600)                 # ten minutes later the young one is read
+        self.assertEqual(add[0], 1)
+        self.assertEqual(rpc.seen[1][1][0], [pumpcurve.curve_address(t_young)])
+
+    def test_a_node_that_does_not_answer_writes_nothing(self):
+        now = int(time.time())
+        con, _toks = self._db(3, now)
+        self.assertEqual(creators.curve_pass(con, FakeRpc(fail=True), now, max_calls=5), (1, True, False))
+        self.assertEqual(count(con, "creators"), 0)
+        self.assertEqual(creators.step(con, FakeRpc(fail=True), now), {"rpc": 1, "more": True, "ok": False})
+
+    def test_wallet_check_for_creators_with_two_graduations(self):
+        now = int(time.time())
+        con = self.new_db()
+        twice, once, gone, prog, pda_w = wallet("twice"), wallet("once"), wallet("gone"), wallet("prog"), \
+            pumpcurve.find_pda([b"fee", b"2"], PUMP_PROGRAM)[0]
+        gt_dev = wallet("gt")
+        rows = [("T1pump", "curve", twice, 0), ("T2pump", "curve", twice, 0), ("T3pump", "curve", once, 0),
+                ("T4pump", "curve", gone, 0), ("T5pump", "curve", gone, 0), ("T6pump", "curve", prog, 0),
+                ("T7pump", "curve", prog, 0), ("T8pump", "curve", pda_w, 1), ("T9pump", "curve", pda_w, 1),
+                # CoinGecko's developer wins over the curve creator; an empty 'gt' answer does not
+                ("T8pump", "gt", gt_dev, 0), ("T9pump", "gt", gt_dev, 0), ("T1pump", "gt", "", 0),
+                ("TApump", "curve", "", 0), ("TBpump", "curve", "", 0)]
+        con.executemany("INSERT INTO creators VALUES (?,?,?,?,?)", [r + (now,) for r in rows])
+        con.commit()
+        self.assertEqual(creators.preferred(con)["T8pump"], gt_dev)
+        self.assertEqual(creators.preferred(con)["T1pump"], twice)
+        self.assertNotIn("TApump", creators.preferred(con))
+        self.assertEqual(creators.kind_due(con, now), sorted([twice, gone, prog, gt_dev]))
+        rpc = FakeRpc({twice: {"owner": SYSTEM, "executable": False},
+                       prog: {"owner": "BPFLoaderUpgradeab1e11111111111111111111111", "executable": True},
+                       gt_dev: {"owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "executable": False}})
+        self.assertEqual(creators.step(con, rpc, now), {"rpc": 1, "more": False, "ok": True})
+        method, (keys, opts) = rpc.seen[0]
+        self.assertEqual(method, "getMultipleAccounts")
+        self.assertEqual(opts, {"encoding": "base64", "dataSlice": {"offset": 0, "length": 0}})
+        self.assertEqual(sorted(keys), sorted([twice, gone, prog, gt_dev]))
+        kinds = {r["wallet"]: (r["owner"], r["executable"]) for r in con.execute("SELECT * FROM wallet_kind")}
+        self.assertEqual(kinds, {twice: (SYSTEM, 0), gone: ("", 0),
+                                 prog: ("BPFLoaderUpgradeab1e11111111111111111111111", 1),
+                                 gt_dev: ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", 0)})
+        self.assertEqual(creators.kind_due(con, now + DAY), [])                    # checked: not again for a week
+        self.assertEqual(creators.kind_due(con, now + 8 * DAY), sorted([twice, gone, prog, gt_dev]))
+        self.assertEqual(creators.step(con, rpc, now + DAY), {"rpc": 0, "more": False, "ok": True})
+
+    def test_wallet_check_batches_of_100_and_a_bad_address_costs_no_call(self):
+        now = int(time.time())
+        con = self.new_db()
+        ws = [wallet(f"w{i}") for i in range(150)]
+        rpc = FakeRpc({w: {"owner": SYSTEM} for w in ws})
+        self.assertEqual(creators.kind_pass(con, rpc, ws + ["not an address"], now), (2, 0, True))
+        self.assertEqual([len(p[0]) for _m, p in rpc.seen], [100, 50])
+        self.assertEqual(count(con, "wallet_kind", f"owner = '{SYSTEM}'"), 150)
+        self.assertEqual(count(con, "wallet_kind", "owner = 'invalid'"), 1)
+        self.assertEqual(creators.kind_pass(con, FakeRpc(fail=True), [wallet("z")], now), (1, 1, False))
+
+    def test_the_real_money_rpc_is_never_used(self):
+        seen = []
+
+        class Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"value": [None]}}).encode()
+
+        def opener(req, timeout=None):
+            seen.append(req.full_url)
+            return Resp()
+        from longtail.solana import DEFAULT_RPC
+        with mock.patch.dict(os.environ, {"SOLANA_RPC_URL": "https://real-money.invalid/rpc"}), \
+                mock.patch("time.sleep"):
+            os.environ.pop("LONGTAIL_CHECK_RPC_URL", None)
+            r = creators.rpc(opener=opener)
+            self.assertEqual(r.url, DEFAULT_RPC)
+            r.call("getMultipleAccounts", [[wallet("a")], {}])
+            with mock.patch.dict(os.environ, {"LONGTAIL_CHECK_RPC_URL": "https://check.invalid/rpc"}):
+                r2 = creators.rpc(opener=opener)
+                self.assertEqual(r2.url, "https://check.invalid/rpc")
+                r2.call("getMultipleAccounts", [[wallet("a")], {}])
+            with mock.patch.dict(os.environ, {"LONGTAIL_CHECK_RPC_URL": "  "}):
+                self.assertEqual(creators.rpc(opener=opener).url, DEFAULT_RPC)
+        self.assertEqual(seen, [DEFAULT_RPC, "https://check.invalid/rpc"])
+        self.assertNotIn("real-money", " ".join(seen))
+        with open(creators.__file__, encoding="utf-8") as f:
+            src = f.read()
+        self.assertNotIn('environ.get("SOLANA_RPC_URL")', src)
+        self.assertNotIn("environ['SOLANA_RPC_URL']", src)
+
+
 if __name__ == "__main__":
     unittest.main()

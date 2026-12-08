@@ -3,7 +3,8 @@
 Pure standard library, no network. A pump.fun token's bonding-curve account is a program-derived address (PDA) of the
 pump.fun program with the seeds b"bonding-curve" + the mint's 32 bytes. Its data starts with the Anchor account
 discriminator (8 bytes), five u64 reserves, then one byte `complete`: 1 once the token graduated (left the curve),
-0 while it is still on the curve. Only these first 49 bytes are read; anything else is "unknown", never an exception.
+0 while it is still on the curve. parse_curve reads only these first 49 bytes; anything else is "unknown", never an
+exception. The 32 bytes after them are the token's creator (curve_creator).
 
 Checked on 8 Dec 2026 against the public Solana RPC for three mints (see tests/test_ltcheck_offline.py).
 """
@@ -93,3 +94,28 @@ def parse_curve(raw):
         return "unknown"
     flag = raw[48]
     return "complete" if flag == 1 else ("open" if flag == 0 else "unknown")
+
+
+CREATOR_AT = 49          # the creator's 32 bytes start right after the `complete` byte
+SLICE_AT, SLICE_LEN = 48, 33   # the cheap read: only `complete` + creator (getMultipleAccounts dataSlice)
+
+
+def curve_creator(raw):
+    """(creator as base58 or None, is_pda) from a bonding-curve account: the creator is bytes 49..81 (checked on
+    8 Dec 2026 on three graduated mints; the account outlives graduation). `raw` is either the whole account or the
+    33-byte slice from offset 48 (complete + creator). None when the data is too short or the field is all zero.
+    is_pda: the address is not on the ed25519 curve, so it is a program-derived account (the creator fee was handed
+    to a program, e.g. fee sharing) and not a person's wallet."""
+    try:
+        raw = bytes(raw or b"")
+    except (TypeError, ValueError):
+        return None, False
+    if len(raw) == SLICE_LEN:
+        key = raw[1:33]
+    elif len(raw) >= CREATOR_AT + 32:
+        key = raw[CREATOR_AT:CREATOR_AT + 32]
+    else:
+        return None, False
+    if not any(key):
+        return None, False
+    return b58encode(key), not on_curve(key)
