@@ -540,6 +540,10 @@ def _stats(days=14, now=None, kol_db=None, minute_db=None):
                 if n >= VERDICT_MIN_N and n1 < VERDICT_MIN_N:
                     few, w = "mjerenja", VERDICT_UNMEASURED
                     s = f"U razdoblju je {n} poziva, ali premalo ih je izmjereno od minute poziva, pa presude još nema."
+                elif n1 >= VERDICT_MIN_N:
+                    # 8.12. (review): enough minute-measured calls without a 1 h share (h1 None): verdict() already
+                    # says "not measured yet" in its sentence, but the EN page showed "too few calls" next to them
+                    few, w = "mjerenja", VERDICT_UNMEASURED
             out[hnd] = {"n": max(n, n1), "n1": n1, "h1": h1, "hits1": round((h1 or 0) * n1), "n24": n24,
                         "plus24": plus, "d24": dd, "key": k, "word": w, "sentence": s, "dot": VERDICT_DOT[k],
                         "few": few}

@@ -217,6 +217,24 @@ class VerdictCells(unittest.TestCase):
         for row in (v, r):                                                # no threshold in the sentence (rule 27.11.)
             self.assertNotIn(str(kolsummary.VERDICT_MIN_N), row["sentence"].replace("8 poziva", ""))
 
+    def test_minute_calls_without_a_1h_share_say_not_measured_in_both_languages(self):
+        # review 8.12.: n1 >= the minimum but no 1 h share (hit10 None): HR said "premalo podataka", EN "too few calls"
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "kol.db")
+        con = kstore.connect(path)
+        for i in range(6):
+            call(con, f"h{i}", tok(f"H{i}"), "hollow", NOW - (2 + i) * D, r24=0.2)
+        con.commit()
+        con.close()
+        kolsummary._VCACHE.clear()
+        with mock.patch.object(kolsummary, "_hour1", return_value={"hollow": {"n": 6, "hit10": None}}):
+            st = kolsummary.verdict_stats(14, now=NOW, kol_db=path, minute_db=os.path.join(d, "none.db"))
+        v = st["hollow"]
+        self.assertEqual((v["key"], v["few"]), ("premalo", "mjerenja"))
+        self.assertIn("not measured yet", public._verdict_cells(v, "en"))
+        self.assertIn("još nije izmjereno", public._verdict_cells(v, "hr"))
+        self.assertNotIn("too few calls", public._verdict_cells(v, "en"))
+
 
 class Profile(Base):
     def test_one_sample_on_the_whole_page(self):
