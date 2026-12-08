@@ -102,7 +102,8 @@ def interpret(snap):
         import sys
         print("korelacije: paket anthropic nije instaliran; pravila", file=sys.stderr)
         return fallback(snap), "pravila", 0.0
-    client = anthropic.Anthropic(timeout=300, max_retries=2)
+    from ops import anthropic_api   # 8.12.: the shared breaker (a rejected key pauses every Claude job)
+    client = anthropic_api.guard(anthropic.Anthropic(timeout=300, max_retries=2))
     prompt = ("Korelacije iz podataka bota (JSON, vremena su unix UTC). Protumači ih.\n\n"
               + json.dumps(compact(snap), ensure_ascii=False))
     kw = dict(model=MODEL, max_tokens=16000, system=SYSTEM, messages=[{"role": "user", "content": prompt}],

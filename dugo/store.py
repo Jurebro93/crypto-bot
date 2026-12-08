@@ -33,7 +33,13 @@ CREATE TABLE IF NOT EXISTS listings (mint TEXT, day INTEGER, top_cex INTEGER, al
     PRIMARY KEY (mint, day));
 CREATE TABLE IF NOT EXISTS learn_runs (ts INTEGER, kind TEXT, applied INTEGER, n INTEGER, before REAL, after REAL,
     note TEXT, weights TEXT);
+CREATE TABLE IF NOT EXISTS vrijednost (mint TEXT PRIMARY KEY, mcap REAL, fdv REAL, ts INTEGER);
+CREATE TABLE IF NOT EXISTS vrata (mint TEXT PRIMARY KEY, kod TEXT, ts INTEGER);
 """
+# 8.12. (audit app-b-4, app-b-1), both tables additive and their own, so tokens and snap keep their columns:
+#   vrijednost  the market cap and the fully diluted value as the source gave them, separately (tokens.mcap and
+#               snap.mcap hold the market cap, or the FDV when the source gave no market cap: fdv_only() tells which)
+#   vrata       what the quality gate (kvaliteta/vrata.py) said of the token at the last ranking: kod NULL = passes
 
 
 SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed.db.gz")
@@ -82,6 +88,23 @@ def ro(path=None):
     con = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=10)
     con.row_factory = sqlite3.Row
     return con
+
+
+def fdv_only(con):
+    """The mints whose stored value is the fully diluted one (the source gave no market cap). Empty for a database
+    from before the table."""
+    try:
+        return {m for (m,) in con.execute("SELECT mint FROM vrijednost WHERE mcap IS NULL AND fdv IS NOT NULL")}
+    except sqlite3.Error:
+        return set()
+
+
+def gate_out(con):
+    """{mint: failing code} of the tokens the quality gate kept off the lists at the last ranking ({} before it)."""
+    try:
+        return dict(con.execute("SELECT mint, kod FROM vrata WHERE kod IS NOT NULL"))
+    except sqlite3.Error:
+        return {}
 
 
 def candles(con, mint, until=None):

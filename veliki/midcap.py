@@ -24,6 +24,27 @@ One short process a pass (start.sh: run_veliki.py midcap every MIDCAP every_s, 9
 
 Membership: a mint joins when data_judge passes; it leaves after leave_after_h (24 h) out of range or unseen; at most
 data_max_tokens (600) members, the largest 24 h volume first. Retention: snap rows older than snap_keep_days (14 d).
+
+Quality gate (8.12., vlasnik: "likvidnost 30.000, market cap 118 milijuna i 0 voljoma. Ne želimo takve tokene";
+kvaliteta/vrata.py, the one rule: it trades, its liquidity fits its value, it is a meme): asked for every mint that
+passes data_judge.
+  passes                         member, no code in the table vrata: shown and collected as before
+  fails, in the demo's reach     (veliki/live.demo_tokens' own floors: liquidity, 24 h volume, not a non-meme by
+                                 symbol) member and collected exactly as before, so the demo, the researcher and the
+                                 shadow book see the same tokens; vrata.kod = the code, and the lists, the token
+                                 pages, the sitemap and the AI opinions leave it out
+  fails, outside that reach      vrata.kod = the code at once (hidden); still polled for vrata_leave_h (6 h, so one
+                                 bad reading never drops a token), then "izvan praćenja": member 0, why "izvan
+                                 praćenja: <code>", no longer polled every pass. Nothing is deleted (prune() keeps its
+                                 candles). It is re-checked every vrata_every_s (30 min, vrata_pass a round; the first
+                                 time 5 to 35 min after it left) and on every discovery that names it, and comes back
+                                 by itself when it passes the gate again or reaches the demo's floors. A new candidate
+                                 that fails the same way is stored out of tracking from the start, for the same re-check. The gate's own band (a token in tracking leaves only under
+                                 75 % of a floor) keeps a token on the edge from flapping.
+Requests a day (960 passes, 30 mints a request): before ceil(N / 30) x 960 for N members; after ceil((N - X) / 30) x
+960 + ceil(X / 30) x 48 for X tokens out. N 600, X 150: 19,200 -> 14,400 + 240 = 14,640 DexScreener requests a day;
+RugCheck X fewer a day (each member once in 24 h); the candle budget (gt_day) is a cap, so its calls stay and go to
+the tokens that trade.
 midcap.db (MIDCAP_DB, else DATA_DIR/midcap.db): ~80 B a snap row: 600 tokens x 960 passes a day ~ 45 MB a day at most,
 ~0.6 GB at the 14-day cap; the hourly line logs the measured MB a day.
 """
@@ -32,6 +53,7 @@ import os
 import sqlite3
 import time
 
+from kvaliteta import vrata
 from veliki import store, universe
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -53,11 +75,16 @@ CREATE TABLE IF NOT EXISTS c15 (token TEXT, ts INTEGER, o REAL, h REAL, l REAL, 
 CREATE TABLE IF NOT EXISTS c1h (token TEXT, ts INTEGER, o REAL, h REAL, l REAL, c REAL, v REAL, PRIMARY KEY (token, ts));
 CREATE TABLE IF NOT EXISTS c1d (token TEXT, ts INTEGER, o REAL, h REAL, l REAL, c REAL, v REAL, PRIMARY KEY (token, ts));
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS vrata (mint TEXT PRIMARY KEY, kod TEXT, ts INTEGER, chk INTEGER, fdv_only INTEGER);
 """
+# 8.12. (quality gate): its own table, so the tokens table and everything that writes or reads it stay as they were.
+# vrata: kod = the gate's failing code (NULL = passes), ts = since when, chk = the last slow re-check of a token out of
+# tracking, fdv_only = 1 when the pool gave no market cap and tokens.mcap holds the fully diluted value (app-a-4)
 DEFAULTS = {"every_s": 90, "discover_every_s": 900, "leave_after_h": 24, "gt_day": 1500, "gt_pass": 10, "gt_pass_s": 30,
             "gt_trend_pages": 2, "top_n": 100, "c15_every_h_top": 6, "c15_every_h": 6, "c1h_every_h": 6,
             "c1d_every_h": 24, "safety_every_h": 24, "safety_pass": 4, "x_pass": 2, "x_every_min": 120,
-            "snap_keep_days": 14, "prio_top": 10}
+            "snap_keep_days": 14, "prio_top": 10, "vrata_leave_h": 6, "vrata_every_s": 1800, "vrata_pass": 300}
+OVER = "izvan prvih data_max_tokens"
 FETCH = {}   # tests: "dex_tokens" (mints) -> pairs, "discover" () -> {mint: {src: rank}}, "rugcheck" (mint) -> report,
 _MEM = {"ts": 0.0, "rows": []}
 
@@ -231,34 +258,120 @@ def _trend_rank(src):
     return int(min(rs)) if rs else None
 
 
+def _gate_ctx(mints, now=None):
+    """What the gate needs for one pass, read once: the class rows of these mints, whether "no meme evidence" may fail
+    (the class store is fresh), and the demo's own floors. Never raises: without the class store the gate asks only
+    for trading and liquidity, without the demo's floors every token stays in its reach (as before the gate)."""
+    ctx = {"klase": {}, "strogo": False, "demo": None, "now": now}
+    try:
+        ctx["klase"] = vrata.klase_za(mints)
+        ctx["strogo"] = vrata.klasa_svjeza(now=now)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from veliki import live
+        ctx["demo"] = (float(live.DEMO_MIN_LIQ), float(live.DEMO_MIN_VOL))
+    except Exception:  # noqa: BLE001
+        ctx["demo"] = None
+    return ctx
+
+
+def gate_of(g, in_tracking, ctx):
+    """The gate's failing code for one group, None when it passes (or the gate cannot be asked: fail safe, the token
+    stays as it was before the gate existed)."""
+    try:
+        p = vrata.ocijeni(universe.gate_facts(g), u_pracenju=in_tracking, klasa=ctx["klase"].get(g["mint"]),
+                          strogo=ctx["strogo"], now=ctx.get("now"))
+    except Exception:  # noqa: BLE001
+        return None
+    return None if p.ok else p.kod
+
+
+def in_demo_reach(sym, liq, vol24, demo):
+    """True while the demo's own universe rule (veliki/live.demo_tokens: liquidity and 24 h volume at its floors, not
+    a non-meme by symbol) takes the token with the numbers this pass stores. Such a token is never dropped by the
+    gate, so the demo, the researcher and the shadow book lose nothing. demo None (floors unreadable): always True."""
+    if demo is None:
+        return True
+    return (liq or 0) >= demo[0] and (vol24 or 0) >= demo[1] and not universe.non_meme(sym)
+
+
+def _numbers(m, g):
+    """The token row's numbers exactly as a kept member stores them (the demo reads these)."""
+    deep = g.get("deep") or {}
+    return ((g.get("symbol") or "").strip() or m[:6], deep.get("pairAddress"), deep.get("dexId"),
+            round(g.get("mcap") or 0), round(universe.liq_of(g)[1]), round(universe.vol_of(g)), g.get("created_ts"))
+
+
+GATE_PUT = ("INSERT INTO vrata (mint, kod, ts, chk, fdv_only) VALUES (?,?,?,?,?) ON CONFLICT(mint) DO UPDATE SET "
+            "kod=excluded.kod, ts=excluded.ts, chk=excluded.chk, fdv_only=excluded.fdv_only")
+
+
 def snapshot(con, c, now, cand=None, log=print):
-    """Members (+ new candidates) through DexScreener; membership, token rows and one snap row per member.
-    Returns {"requests", "members", "joined", "left", "snaps"}."""
-    have = {r[0]: r[1:] for r in con.execute("SELECT mint, id, member, out_since, src FROM tokens")}
+    """Members (+ new candidates, + the tokens out of tracking when their slow re-check is due) through DexScreener;
+    membership, token rows and one snap row per member.
+    Returns {"requests", "members", "joined", "left", "snaps", "vrata_out", "vrata_checked"}."""
+    # per mint: (id, member, out_since, src, the gate's code, since when, fdv mark, last slow re-check)
+    have = {r[0]: r[1:] for r in con.execute(
+        "SELECT t.mint, t.id, t.member, t.out_since, t.src, v.kod, v.ts, v.fdv_only, v.chk FROM tokens t "
+        "LEFT JOIN vrata v ON v.mint = t.mint")}
     mem = [m for m, x in have.items() if x[1]]
     new = [m for m in (cand or {}) if m not in have or not have[m][1]]
-    want = list(dict.fromkeys(mem + new))
+    # the slow re-check of the tokens out of tracking: all at once every vrata_every_s (one batch, so the requests are
+    # ceil(X / 30) a round and not one more every pass); a token checked a moment ago (it has just left, or a
+    # discovery has just read it) waits for the next round
+    every = float(c.get("vrata_every_s", 1800))
+    recheck, round_due = [], now - int(kv_get(con, "vrata_chk_ts", 0) or 0) >= every
+    if round_due:
+        recheck = [m for (m,) in con.execute(
+            "SELECT t.mint FROM tokens t JOIN vrata v ON v.mint = t.mint WHERE t.member=0 AND v.kod IS NOT NULL AND "
+            "COALESCE(v.chk, 0) <= ? ORDER BY COALESCE(v.chk, 0), t.mint LIMIT ?",
+            (int(now - every / 6), int(c.get("vrata_pass", 300))))]
+    want = list(dict.fromkeys(mem + new + recheck))
     if not want:
-        return {"requests": 0, "members": 0, "joined": 0, "left": 0, "snaps": 0}
+        return {"requests": 0, "members": 0, "joined": 0, "left": 0, "snaps": 0, "vrata_out": 0, "vrata_checked": 0}
     try:
         pairs = _dex(want)
-    except Exception as e:  # noqa: BLE001 - DexScreener down: next pass
+    except Exception as e:  # noqa: BLE001 - DexScreener down: next pass (the slow re-check stays due)
         log(PREFIX + f"DexScreener nije odgovorio ({type(e).__name__})")
-        return {"requests": (len(want) + 29) // 30, "members": len(mem), "joined": 0, "left": 0, "snaps": 0}
+        return {"requests": (len(want) + 29) // 30, "members": len(mem), "joined": 0, "left": 0, "snaps": 0,
+                "vrata_out": 0, "vrata_checked": 0}
+    if round_due:
+        kv_put(con, "vrata_chk_ts", int(now))
     groups = universe.group(pairs)
     arch, curve = _archived(), _curve()
+    ctx = _gate_ctx(want, now)
     nid = (con.execute("SELECT MAX(id) FROM tokens").fetchone()[0] or 0) + 1
-    ok_rows, out_rows = [], []
+    ok_rows, out_rows, gate_rows = [], [], []
     for m in want:
         g = groups.get(m)
         why = universe.data_judge(g, arch, curve, c["min_mcap"], c["max_mcap"], c["min_liq"]) if g else "nema poola"
-        (ok_rows if why is None else out_rows).append((m, g, why))
+        if why is not None:
+            out_rows.append((m, g, why))
+            continue
+        old = have.get(m)
+        kod = gate_of(g, bool(old and old[1] and not old[4]), ctx)
+        num = _numbers(m, g)
+        if kod is None or in_demo_reach(num[0], num[4], num[5], ctx["demo"]):
+            ok_rows.append((m, g, kod))        # kod set: kept for learning, hidden from the lists and pages
+        else:
+            gate_rows.append((m, g, kod))
     ok_rows.sort(key=lambda x: -(universe.vol_of(x[1]) or 0))
     cap = int(c["max_tokens"])
     keep, over = ok_rows[:cap], ok_rows[cap:]
     joined = left = snaps = 0
     rows = []
-    for m, g, _w in keep:
+
+    def gate_put(m, g, kod, chk=None):
+        """The gate's row of a token: written only when there is something to record or to clear."""
+        old = have.get(m)
+        fdv = 1 if g is not None and g.get("fdv_only") else 0
+        since = (old[5] if old and old[4] and old[5] else int(now)) if kod else None   # kept while it keeps failing
+        was = (old[4], old[5], old[6] or 0, old[7]) if old else (None, None, 0, None)
+        if (kod, since, fdv, chk) != was:
+            con.execute(GATE_PUT, (m, kod, since, chk, fdv))
+
+    for m, g, kod in keep:
         deep = g.get("deep") or {}
         old = have.get(m)
         src = json.loads(old[3]) if old and old[3] else {}
@@ -273,29 +386,71 @@ def snapshot(con, c, now, cand=None, log=print):
             joined += 1
         con.execute("UPDATE tokens SET symbol=?, pool=?, dex=?, mcap=?, liq=?, vol24=?, created_ts=?, last_ts=?, "
                     "out_since=NULL, src=?, trend=?, member=1, why=NULL WHERE mint=?",
-                    ((g.get("symbol") or "").strip() or m[:6], deep.get("pairAddress"), deep.get("dexId"),
-                     round(g.get("mcap") or 0), round(universe.liq_of(g)[1]), round(universe.vol_of(g)),
-                     g.get("created_ts"), int(now), json.dumps(src), _trend_rank(src), m))
+                    _numbers(m, g) + (int(now), json.dumps(src), _trend_rank(src), m))
+        gate_put(m, g, kod)
         rows.append(snap_row(tid, now, deep, g))
     leave_s = float(c["leave_after_h"]) * 3600
-    for m, g, why in out_rows + [(m, g, "izvan prvih data_max_tokens") for m, g, _w in over]:
+    for m, g, why in out_rows + [(m, g, OVER) for m, g, _w in over]:
         old = have.get(m)
-        if not old or not old[1]:
+        if not old:
             continue   # a candidate that did not pass: not stored
+        if not old[1]:
+            if old[4]:   # out of tracking by the gate, re-checked now
+                if g is None or why == OVER:   # no answer this time, or no room: it waits for the next re-check
+                    con.execute("UPDATE vrata SET chk=? WHERE mint=?", (int(now), m))
+                else:           # a hard rule now (range, rug archive, curve): an ordinary token that left
+                    con.execute("UPDATE vrata SET kod=NULL, ts=NULL, chk=NULL WHERE mint=?", (m,))
+                    con.execute("UPDATE tokens SET why=? WHERE mint=?", (why, m))
+            continue
         since = old[2] or int(now)
-        if now - since >= leave_s:
+        if now - since >= leave_s:   # it leaves for a hard reason: no longer the gate's token (no slow re-check)
             con.execute("UPDATE tokens SET member=0, out_since=?, why=? WHERE mint=?", (since, why, m))
+            if old[4]:
+                con.execute("UPDATE vrata SET kod=NULL, ts=NULL, chk=NULL WHERE mint=?", (m,))
             left += 1
         else:
             con.execute("UPDATE tokens SET out_since=?, why=? WHERE mint=?", (since, why, m))
             if g and (g.get("deep") or {}).get("priceUsd"):   # still a member inside its grace: measured on
                 rows.append(snap_row(old[0], now, g["deep"], g))
+    gate_leave_s = float(c.get("vrata_leave_h", 6)) * 3600
+    gate_out = 0
+    for m, g, kod in gate_rows:
+        old = have.get(m)
+        num = _numbers(m, g)
+        why = vrata.why_text(kod)
+        if not old:
+            # a new candidate the gate refuses and the demo would not take: known but out of tracking from the start
+            # (no snap row, not polled every pass), so the slow re-check brings it in by itself when it passes
+            con.execute("INSERT INTO tokens (mint, id, first_ts, member) VALUES (?,?,?,0)", (m, nid, int(now)))
+            nid += 1
+            con.execute("UPDATE tokens SET symbol=?, pool=?, dex=?, mcap=?, liq=?, vol24=?, created_ts=?, out_since=?, "
+                        "why=?, src=? WHERE mint=?",
+                        num + (int(now), why, json.dumps((cand or {}).get(m) or {}), m))
+            gate_put(m, g, kod, chk=int(now))
+        elif old[1]:
+            since = old[2] or int(now)
+            gone = now - since >= gate_leave_s
+            # the numbers are stored as for any member, so everything that reads this row sees the token as it is
+            con.execute("UPDATE tokens SET symbol=?, pool=?, dex=?, mcap=?, liq=?, vol24=?, created_ts=?, last_ts=?, "
+                        "out_since=?, member=?, why=? WHERE mint=?",
+                        num + (int(now), since, 0 if gone else 1, why, m))
+            gate_put(m, g, kod, chk=int(now) if gone else None)
+            if gone:
+                left += 1
+                gate_out += 1
+            else:
+                rows.append(snap_row(old[0], now, g.get("deep") or {}, g))
+        else:   # known and out (re-checked, or rediscovered): it stays out, the reason and the numbers are fresh
+            con.execute("UPDATE tokens SET mcap=?, liq=?, vol24=?, out_since=COALESCE(out_since, ?), why=? WHERE mint=?",
+                        (num[3], num[4], num[5], int(now), why, m))
+            gate_put(m, g, kod, chk=int(now))
     con.executemany("INSERT OR REPLACE INTO snap VALUES (" + ",".join("?" * 19) + ")", rows)
     snaps = len(rows)
     con.commit()
     _MEM["ts"] = 0.0
     n = con.execute("SELECT COUNT(*) FROM tokens WHERE member=1").fetchone()[0]
-    return {"requests": (len(want) + 29) // 30, "members": n, "joined": joined, "left": left, "snaps": snaps}
+    return {"requests": (len(want) + 29) // 30, "members": n, "joined": joined, "left": left, "snaps": snaps,
+            "vrata_out": gate_out, "vrata_checked": len(recheck)}
 
 
 # ---------- candles, safety, X ---------------------------------------------------------------------------------------------
@@ -456,8 +611,10 @@ def prune(con, c, now):
         return 0
     n = con.execute("DELETE FROM snap WHERE ts < ?", (int(now - float(c["snap_keep_days"]) * 86400),)).rowcount
     store.prune(con, now)
-    gone = [m for (m,) in con.execute("SELECT mint FROM tokens WHERE member=0 AND COALESCE(out_since, 0) < ?",
-                                      (int(now - 30 * 86400),))]
+    # 8.12.: a token the quality gate moved out of tracking keeps its candles (it returns by itself; nothing collected
+    # is deleted because of the gate): only tokens that left for the older hard reasons are cleared
+    gone = [m for (m,) in con.execute("SELECT mint FROM tokens WHERE member=0 AND COALESCE(out_since, 0) < ? AND mint "
+                                      "NOT IN (SELECT mint FROM vrata WHERE kod IS NOT NULL)", (int(now - 30 * 86400),))]
     for m in gone:   # 30 days out of the universe: its candles go (its snap rows went with the 14 days)
         for t in ("c15", "c1h", "c1d"):
             con.execute(f"DELETE FROM {t} WHERE token=?", (m,))
@@ -500,13 +657,16 @@ def hour_line(con, c, now, path, prio=None):
     d = kv_get(con, f"cnt:{_day(now)}", {}) or {}
     n = con.execute("SELECT COUNT(*) FROM tokens WHERE member=1").fetchone()[0]
     nt = con.execute("SELECT COUNT(*) FROM tokens WHERE member=1 AND trend IS NOT NULL").fetchone()[0]
+    nh, nv = (con.execute("SELECT COUNT(*) FROM tokens t JOIN vrata v ON v.mint = t.mint WHERE v.kod IS NOT NULL AND "
+                          "t.member=?", (k,)).fetchone()[0] for k in (1, 0))
     size, grow = mb_day(con, path, now)
     kv_put(con, "cnt_hour", {})
     s = (PREFIX + f"sat: {n} midcap tokena ({c['min_mcap'] / 1e6:,.0f}M–{c['max_mcap'] / 1e6:,.0f}M, {nt} s trending "
          f"rangom), prolaza {int(h.get('passes') or 0)}, snimki {int(h.get('snaps') or 0)}, DexScreener "
          f"{int(h.get('dex') or 0)} zahtjeva (besplatno), GeckoTerminal {int(h.get('gt') or 0)} (danas "
          f"{int(d.get('gt') or 0)}/{int(c['gt_day'])}), RugCheck {int(h.get('rc') or 0)}, X {h.get('x_usd') or 0:.3f} $ "
-         f"(danas {d.get('x_usd') or 0:.3f} $); midcap.db {size or 0:,.0f} MB" +
+         f"(danas {d.get('x_usd') or 0:.3f} $); vrata kvalitete: {nh} skriveno (prati se radi učenja), {nv} izvan "
+         f"praćenja; midcap.db {size or 0:,.0f} MB" +
          (f", rast ~{grow:,.1f} MB/dan" if grow is not None else ", rast: još se mjeri"))
     return s
 

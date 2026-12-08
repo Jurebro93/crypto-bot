@@ -82,7 +82,7 @@ T("FDV", "osnove", "Fully diluted valuation: koliko bi token vrijedio da su svi 
   vidi=["mcap", "likvidnost"], alias=["fully diluted valuation"], k="fdv")
 T("Likvidnost", "osnove", "Koliko je novca u bazenu (poolu) iz kojeg se kupuje i prodaje token.",
   "Kad kupuješ token, ne kupuješ od osobe nego iz bazena u kojem su token i SOL. Što je u bazenu više novca, to manje tvoja "
-  "kupnja pomakne cijenu i lakše izađeš. Mala likvidnost (ispod $10k) znači da ćeš pri prodaji izgubiti puno na klizanju "
+  "kupnja pomakne cijenu i lakše izađeš. Mala likvidnost znači da ćeš pri prodaji izgubiti puno na klizanju "
   "cijene i da token lako manipulirati. Ako netko izvuče likvidnost, token je mrtav (to je rug).",
   "Token s $5k likvidnosti: prodaja za $500 može sama srušiti cijenu 10%.",
   vidi=["slippage", "rug", "mcap"], alias=["likv", "liquidity", "liq"])
@@ -92,8 +92,8 @@ T("Volumen", "osnove", "Koliko se dolara tokenom trgovalo u nekom razdoblju (kup
   "$200k volumena u 24 h na tokenu od $1M mcapa je živ token.",
   vidi=["volumen-x", "likvidnost"], alias=["volume", "volumen 24 h"])
 T("Holderi", "osnove", "Broj novčanika koji drže token.",
-  "Više holdera = token je raširen među više ljudi. Važno je i koliko drže najveći: ako top 10 novčanika drži više od "
-  "35%, oni mogu jednom prodajom srušiti cijenu. Alat broji holdere i prati raste li im broj iz sata u sat.",
+  "Više holdera = token je raširen među više ljudi. Važno je i koliko drže najveći: ako nekoliko najvećih novčanika drži "
+  "velik dio, oni mogu jednom prodajom srušiti cijenu. Alat broji holdere i prati raste li im broj iz sata u sat.",
   "Token s 2.000 holdera gdje top 10 drži 20% je zdraviji od tokena s 300 holdera gdje top 10 drži 70%.",
   vidi=["wallet", "bundler"], alias=["holders", "holderi (puls)"])
 T("Wallet", "osnove", "Novčanik na blockchainu (npr. Phantom). Ima javnu adresu; svatko vidi što kupuje i prodaje.",
@@ -187,7 +187,7 @@ T("Dev", "osnove", "Tvorac tokena (developer). Njegov novčanik je napravio toke
   "Dev često drži velik dio tokena. Ako dev proda u trenutku kad KOL objavi token, ljudi kupuju od njega i on zarađuje "
   "na njima. Rotacijski dev to radi na više tokena zaredom.", vidi=["rotacijski-dev", "insajder"], alias=["devovi", "developer"])
 T("Bundler", "osnove", "Netko tko je u istoj sekundi kad je token nastao kupio veliki dio preko više novčanika.",
-  "Tako izgleda kao da token ima puno kupaca, a zapravo ga drži jedna osoba koja može sve prodati odjednom. Više od 15% "
+  "Tako izgleda kao da token ima puno kupaca, a zapravo ga drži jedna osoba koja može sve prodati odjednom. Velik udio "
   "u rukama bundlera je crvena zastavica.", vidi=["holderi", "rug-filter"], alias=["bundleri"])
 T("Sniper", "osnove", "Bot koji kupuje token u prvim sekundama nakon nastanka da bi brzo prodao.",
   "Snajperi obično prodaju čim cijena malo naraste, pa njihove kupnje nisu znak pravog interesa. Takvi novčanici nikad ne "
@@ -231,17 +231,17 @@ T("Rug check", "ocjene", "Obavezna svježa provjera svakog preporučenog tokena:
   alias=["rug provjera", "✓ rug check", "⚠ oprez", "✗ pao na rug checku"])
 T("Honeypot", "osnove", "Token koji možeš kupiti, ali ne i prodati (ili ti prodaja pojede većinu vrijednosti).",
   "Tvorac ugradi zamku: porez na prijenos, zamrzavanje računa ili pravo da ti uzme tokene. Alat to provjerava tako da od "
-  "Jupitera traži ponudu (quote) za prodaju $25 tokena: ako se vrati manje od pola vrijednosti, token pada na rug checku. "
+  "Jupitera traži ponudu (quote) za prodaju tokena: ako bi se vratilo premalo, token pada na rug checku. "
   "Ponuda nije izvršena prodaja: smanjuje rizik, ali ne jamči da će stvarna prodaja proći.",
   vidi=["rug-check", "simulacija-prodaje"], alias=["honeypot test", "testna prodaja"])
 T("Simulacija prodaje", "osnove", "Prije svake prave kupnje alat traži ponudu za kupnju pa odmah za prodaju istog iznosa natrag u SOL.",
-  "Ako nema rute za prodaju ili bi se vratilo manje od dopuštenog (gubitak veći od dvostrukog dopuštenog troška), kupnja se "
+  "Ako nema rute za prodaju ili bi se vratilo premalo, kupnja se "
   "odbija bez obzira na ocjenu. Ponuda nije izvršena transakcija, pa ni ovo nije jamstvo.",
   "Kupnja 0,1 SOL, natrag bi se vratilo 0,07 SOL (−30%) → kupnja odbijena.", vidi=["honeypot", "autopilot"],
   alias=["provjera prodaje", "sell check"])
 T("LP zaključan", "osnove", "Likvidnost (LP) je zaključana ili spaljena pa je tvorac ne može izvući iz poola.",
   "Ako LP nije zaključan, tvorac jednim potezom povuče sav novac iz poola i token ostane bez kupaca (klasičan rug pull). "
-  "Na pump.fun krivulji i nakon graduacije to se događa automatski. Ispod 20% zaključanog LP-a token pada na rug checku.",
+  "Na pump.fun krivulji i nakon graduacije to se događa automatski. Kad je zaključan samo mali dio LP-a, token pada na rug checku.",
   vidi=["likvidnost", "rug-check"], alias=["lp", "lp spaljen", "lp locked"], k="lp-zakljucan")
 T("Stanje tržišta", "ocjene", "Što cijena tokena radi upravo sada: 🚀 pumpa, ↗ pad uz oporavak, 📉 pada ili ➖ stabilno.",
   "Računa se svake 3 minute iz promjene cijene u zadnjih 5 min, 1 h, 6 h i 24 h i omjera kupnji i prodaja u zadnjem satu. "
@@ -291,7 +291,7 @@ T("Hype ocjena", "ocjene", "0-100: koliko je pažnje token upravo dobio (volumen
   "stvarno prethodilo skokovima. Hype 50+ je prag za ulaz u demo trading. Hype nije preporuka: mjeri buku, a ne sigurnost.",
   "Hype 72 = token je jedan od najglasnijih u zadnjem skenu.",
   vidi=["confidence", "sansa-za-skok", "signal", "tezina"], gdje=[("/radar", "Zadnji sken"), ("/learn", "Učenje")],
-  alias=["hype", "hype max", "hype ≥ 50", "zadnji hype"])
+  alias=["hype", "hype max", "zadnji hype"])
 T("Confidence", "ocjene", "0-100 bodova: koliko alat vjeruje da će token napraviti skok svoje klase. To nije postotak ni vjerojatnost zarade.",
   "Počinje od hype ocjene, pa dodaje bodove za neovisne potvrde (X buzz, smart money, KOL, prolaz rug filtera) i oduzima za "
   "rizike. Kad alat skupi barem 200 ishoda, sam nauči koliko koja činjenica stvarno vrijedi. 55+ je visoka, 35-55 srednja, "
@@ -354,7 +354,7 @@ T("Grupni poziv u 10 minuta", "ocjene", "3 ili više različitih KOL-ova objavi 
 T("Konvergencija", "ocjene", "Više neovisnih izvora (KOL-ovi, Telegram kanali, smart novčanici) dira isti token u kratkom roku.",
   "Jedan poziv može biti slučajan ili plaćen; kad 3+ KOL-a zove isti token u 15 minuta, 59% se udvostruči (naspram 33%). "
   "Za konvergenciju novčanika treba barem 6 novčanika.", vidi=["kol", "smart-money"], alias=["konvergencija izvora", "grupni poziv"])
-T("X buzz", "ocjene", "Token na X-u spominje barem 5 različitih autora ili barem jedan influencer s 10k+ pratitelja.",
+T("X buzz", "ocjene", "Token na X-u spominje više različitih autora ili barem jedan veći influencer.",
   vidi=["kol", "hype-ocjena"])
 T("Snaga", "ocjene", "Drži li token volumen i raste li mu broj holdera kroz zadnjih 6 sati.",
   "Iz očitanja puls (do 15.11. svake 2 minute; od tada se ne skupljaju): volumen i transakcije prema najboljem satu, rast holdera po satu i koliko su novi "
@@ -424,8 +424,8 @@ T("Vrsta događaja", "eventi", "Kakav je događaj: rođendan, obljetnica smrti, 
 
 # ---------------------------------------------------------------- trading
 T("Demo račun", "trading", "Račun s izmišljenih $1,000 na kojem kupuješ prave tokene po pravim cijenama, bez pravog novca.",
-  "Cijene, naknade i klizanje su stvarni, pa se vidi bi li se stvarno zaradilo. Alat ima svoje demo račune (Autopilot u "
-  "demu, praćenje novčanika); stranica Natjecanje s demo računima korisnika ugašena je 19.11.", vidi=["stanje-racuna", "dry-run"], gdje=[("/natjecanje", "Natjecanje")],
+  "Cijene, naknade i klizanje su stvarni, pa se vidi bi li se stvarno zaradilo. Alat ima svoje demo račune (demo "
+  "trgovanje, praćenje novčanika); stranica Natjecanje s demo računima korisnika ugašena je 19.11.", vidi=["stanje-racuna", "dry-run"], gdje=[("/natjecanje", "Natjecanje")],
   alias=["demo", "demo trading", "paper"])
 T("Dry-run", "trading", "Način rada u kojem bot sve izračuna kao da trguje, ali ne šalje prave transakcije.",
   "Bot je namjerno u dry-run načinu: nema privatni ključ ni pravi novac.", alias=["dry run"])
@@ -477,16 +477,15 @@ T("Copy trading", "trading", "Alat umjesto tebe ulazi na svaki poziv odabranog i
   "Na stranici Copy trading odabereš KOL-a ili novčanik i pritisneš 'Prati'. Alat tada na tvoj demo račun kupi svaki "
   "njegov novi poziv star do 10 minuta (zadano $25, najviše 10 dnevno) i prodaje po pravilima izlaza. 'Prestani' "
   "zaustavlja praćenje.", vidi=["kol", "copy-ocjena"], gdje=[("/copy-trading", "Copy trading")], alias=["copy trade", "kopiraj"])
-T("Autopilot", "trading", "Bot sam kupuje i prodaje pravim novcem iz tvog zasebnog walleta, po influencerima i walletima koje odabereš.",
-  "Stranica je samo za vlasnika i one koje on pozove. Na vrhu je wallet s uputama za postavljanje (zaseban Phantom "
-  "račun, uplata SOL-a, ključ samo u Renderu). Ispod su preporuke alata iz zadnjih 7, 14 i 30 dana. Pravi novac ide "
-  "tek kad je prekidač uključen i ključ postavljen; sve ostalo je probno. Dnevni limit i dnevni gubitak zaustavljaju "
-  "nove kupnje.", vidi=["copy-trading", "moonshot"], gdje=[("/pravi-trade", "Autopilot")],
+# 8.12. (audit, proposal 4): the Autopilot is shut down (owner 27.11.); the term says so instead of selling a bot
+T("Autopilot", "trading", "Automatsko trgovanje pravim novcem. Ugašeno je: alat mjeri i prikazuje podatke, ne trguje za tebe.",
+  "Demo trgovanje radi dalje radi učenja i ne koristi pravi novac. Stranica Pravi trade je vlasnikova: ručna kupnja, "
+  "otvorene pozicije i kill switch.", vidi=["copy-trading", "demo-racun"],
   alias=["pravi trade", "pravi novac", "uključi autopilot"])
 T("Moonshot", "trading", "Mali, svjež token koji može narasti višestruko, ali jednako lako pasti na nulu.",
-  "Alat ga preporuča samo kad je među najjačim prijedlozima po confidenceu, prošao rug check, ima barem $20 tis "
+  "Alat ga ističe samo kad je među najjačim prijedlozima po confidenceu, prošao rug check, ima dovoljno "
   "likvidnosti i nije usred pumpe ili pada. I tada je to visok rizik: samo mali ulog.",
-  vidi=["autopilot"], gdje=[("/pravi-trade#tokeni", "Autopilot")], alias=["moonshoti"])
+  alias=["moonshoti"])
 T("DCA", "trading", "Automatsko kupovanje istog tokena u jednakim dijelovima kroz vrijeme (Dollar Cost Averaging).",
   "Umjesto da sve uložiš odjednom na vrhu, alat kupuje npr. $20 svakih sat vremena 10 puta. Tako dobiješ prosječnu cijenu. "
   "Staje sam kad završi, kad ti ponestane novca, ako token rugne ili likvidnost padne ispod $5k.",
@@ -551,7 +550,7 @@ T("Test slučajnosti", "grupe", "Provjera rade li dva KOL-a stvarno zajedno ili 
   vidi=["provjera-tocnosti"], gdje=[("/kol/analize#parovi", "KOL-ovi")], alias=["dokazano", "moguća slučajnost"])
 T("Moć poziva", "kol", "0-100: koliko KOL-ovi pozivi u prosjeku pomaknu cijenu i volumen.",
   "Sastoji se od: Pogodak (koliko poziva naraste 50%+ u 24 h), Rast 24 h, Rast 1 h, Volumen (koliko kupaca post dovede), "
-  "Prvi (je li prvi zvao token) i Bez ruga; Kasni pozivi oduzimaju. Dok KOL nema puno izmjerenih poziva, ocjena je "
+  "Prvi (je li prvi zvao token) i Bez ruga; kasni pozivi je spuštaju. Dok KOL nema puno izmjerenih poziva, ocjena je "
   "oprezna (ne vjerujemo mu još). Raspis je na stranici svakog KOL-a pod 'Kako je dobio ocjenu'.",
   "Moć 70 = jedan od jačih KOL-ova; njegovi pozivi u pravilu pomaknu token.",
   vidi=["pogodak", "volumen-x", "kasni-pozivi", "moc-po-pratitelju"], gdje=[("/kol", "KOL-ovi")],
@@ -569,11 +568,11 @@ T("Volumen ×", "kol", "Volumen u satu nakon posta podijeljen s volumenom sat pr
   "8× znači da se nakon posta trgovalo osam puta više nego prije. '50×+' znači da sat prije gotovo nije bilo trgovanja.",
   vidi=["volumen"], alias=["medijan volumen ×", "volumen x"], k="volumen-x")
 T("Kasni pozivi", "kol", "Pozivi objavljeni kad je cijena već bila udvostručena u 2 h prije posta.",
-  "KOL koji zove tek nakon skoka ili hvata vrh ili je plaćen da dovede kupce za nečiju prodaju. Kasni pozivi oduzimaju "
-  "bodove.", vidi=["insajder", "moc-poziva"], alias=["kasni", "2 h prije"])
+  "KOL koji zove tek nakon skoka ili hvata vrh ili je plaćen da dovede kupce za nečiju prodaju. Kasni pozivi spuštaju "
+  "ocjenu.", vidi=["insajder", "moc-poziva"], alias=["kasni", "2 h prije"])
 T("Prvi", "kol", "Udio poziva u kojima je KOL prvi autor kojeg smo vidjeli na tom tokenu.",
   "Tko zove prvi, pronalazi tokene sam; tko je uvijek treći, vjerojatno prepisuje.")
-T("Bez ruga", "kol", "Koliko rijetko KOL-ovi tokeni padnu 90%+. Više rugova = manje bodova.")
+T("Bez ruga", "kol", "Koliko rijetko KOL-ovi tokeni padnu 90%+. Više rugova = niža ocjena.")
 T("Engagement", "kol", "Koliko publika stvarno reagira na objave u odnosu na broj pratitelja.",
   "Na X-u je 1% već dobro. Puno pratitelja a malo reakcija = kupljeni pratitelji.", alias=["angažman"])
 T("Pregledi objave", "kol", "Koliko je ljudi vidjelo post. Bolje predviđa skok od broja pratitelja.",
@@ -591,8 +590,8 @@ T("Usporedba strategija", "trading", "Pet demo računa po $1000, svaki kupuje iz
   vidi=["top-novcanici", "razred-market-capa"], gdje=[("/strategije", "Usporedba strategija")],
   alias=["strategije", "5 budžeta", "pet računa"])
 T("Top novčanici", "trading", "Demo račun koji kopira samo 10 najboljih praćenih KOL novčanika.",
-  "Najbolji = novčanici čije su kupnje, kad smo ih kopirali s istim pravilima izlaza, prosječno najviše zaradile (barem 3 "
-  "zatvorena tradea i prosjek u plusu). Novi novčanik kopiramo dok ne skupi 3 tradea; izmjereni novčanik koji nije u "
+  "Najbolji = novčanici čije su kupnje, kad smo ih kopirali s istim pravilima izlaza, prosječno najviše zaradile (dovoljno "
+  "zatvorenih tradeova i prosjek u plusu). Novi novčanik kopiramo dok ne skupi dovoljno tradeova; izmjereni novčanik koji nije u "
   "vrhu više ne kopiramo.", gdje=[("/strategije", "Usporedba strategija")], alias=["top novcanici", "praćeni novčanici"])
 T("Kontrolna strategija", "trading", "Demo račun koji kupuje nasumične tokene. Mjerilo čiste sreće.",
   "Ako neka strategija ne zarađuje više od nasumičnog izbora, njen izvor ne donosi prednost. Znanstvenici to zovu "
@@ -626,7 +625,7 @@ T("Copy lista", "walleti", "Novčanici koji prolaze sve uvjete da ih vrijedi kop
 T("Profit factor", "walleti", "Ukupni dobici podijeljeni s ukupnim gubicima. Iznad 1 = zarađuje; 2 = zaradi dvostruko više nego izgubi.")
 T("Rano u pobjednicima", "walleti", "U koliko tokena koji su kasnije narasli je novčanik ušao među prvim kupcima.",
   alias=["rano u pobj."])
-T("Rotacijski dev", "walleti", "Novčanik koji na 3+ tokena kupi prije KOL poziva i proda u poziv. Upozorenje, ne signal.",
+T("Rotacijski dev", "walleti", "Novčanik koji na više tokena kupi prije KOL poziva i proda u poziv. Upozorenje, ne signal.",
   vidi=["insajder"], alias=["rotacijski devovi"])
 T("KOL novčanik", "walleti", "Javno poznat novčanik nekog KOL-a. Vidimo što stvarno kupuje, ne samo što objavljuje.",
   alias=["kol novčanici", "kol walleti"])
@@ -636,10 +635,10 @@ T("Financijer", "grupe", "Novčanik koji je poslao SOL drugim novčanicima prije
 T("KOL grupa", "grupe", "KOL-ovi koji opetovano zovu iste tokene unutar 30 minuta.",
   "Ako grupa zajedno zove token, šansa za 2x je veća nego kad zove jedan član. Vođa je onaj koji najčešće zove prvi.",
   alias=["kol grupe", "grupa"])
-T("Organiziranost", "grupe", "0-100: koliko grupa izgleda kao jedna ekipa. 60+ alat prati automatski.")
+T("Organiziranost", "grupe", "0-100: koliko grupa izgleda kao jedna ekipa. Najorganiziranije alat prati automatski.")
 
 # ---------------------------------------------------------------- dugoročni
-T("Dugoročni token", "dugo", "Stariji token (3+ tjedna, $5M+ mcap, $100k+ dnevni volumen) koji preživljava i raste.",
+T("Dugoročni token", "dugo", "Stariji token s većom vrijednošću i stalnim dnevnim volumenom koji preživljava i raste.",
   "Sigurniji sloj od lova na nove tokene: uzor su Fartcoin i Useless. Alat traži tokene koji se oporavljaju od padova, "
   "rastu brže od SOL-a i kojima broj holdera ne pada. Tjedno gleda i top 20 holdera i koliko drže burze.",
   vidi=["cex", "jaki-tokeni"], gdje=[("/dugorocno", "Dugoročni")], alias=["dugoročni", "dugoročni tokeni"])
@@ -713,7 +712,7 @@ T("Rug profil", "sustav", "Naučeni opis kako izgledaju tokeni koji rugnu, da se
   "Uči se dnevno kad ima barem 30 rugova; pravilo se uključi samo ako je točno 85%+ i izgubi najviše 5% dobrih tokena.",
   vidi=["rug"])
 T("Režim tržišta", "sustav", "0-100 i vruće/neutralno/hladno: koliko je memecoin tržište živo (volumen launchpada i DEX-a).",
-  gdje=[("/market", "Tržište")], alias=["režim", "market_regime"])
+  gdje=[("/market", "Launchpadi")], alias=["režim", "market_regime"])
 T("Helius krediti", "sustav", "Plaćeni podaci s blockchaina (Helius). Imamo 10M kredita mjesečno; alat sam pazi da ne potroši previše.",
   gdje=[("/usage", "Potrošnja")], alias=["helius", "kredita", "helius kredita"])
 T("Apify", "sustav", "Plaćeni servis koji čita X (Twitter) za nas. Ograničen na oko $100 mjesečno.",
@@ -877,7 +876,7 @@ T("Prednost izvora", "ocjene", "Koliko izvor ulaza (KOL pozivi, novčanici, insa
   "KOL pozivi prosjek +4%, kontrola −2% → prednost +6 pb; raspon +1 do +11 pb → bolje od nasumičnog.",
   vidi=["kontrola-strategija", "postotni-bodovi"], gdje=[("/learn", "Učenje"), ("/strategije", "Usporedba strategija")],
   alias=["prednost", "izvor ulaza", "lift", "težina u modelu", "izvori ulaza"])
-T("Kandidat", "ocjene", "Strategija sa 100+ zatvorenih tradeova koja pobjeđuje kontrolu u obje polovice razdoblja i bez 5 najboljih tradeova.",
+T("Kandidat", "ocjene", "Strategija s dovoljno zatvorenih tradeova koja pobjeđuje kontrolu u obje polovice razdoblja i bez svojih najboljih tradeova.",
   "Kandidat znači samo: vrijedi je dalje testirati. Nije dopuštenje za pravi novac. Ostali statusi: uči (manje od 100 "
   "zatvorenih, nema presude) i ne diraj pravi novac.", vidi=["kontrola-strategija", "koncentrirano"],
   gdje=[("/strategije", "Usporedba strategija")], alias=["uči", "ne diraj pravi novac", "status strategije"])
@@ -896,6 +895,6 @@ T("Bolji, ne trgujemo", "ocjene", "Novi model je bolji od starog, ali bi i dalje
   "Usporedba sa starim modelom i dopuštenje za trgovanje su dvije odvojene provjere: za trgovanje prosjek i podrezani "
   "prosjek moraju biti iznad nule i donja granica raspona (bootstrap) također.", vidi=["kandidat"],
   gdje=[("/learn", "Učenje")], alias=["promocija", "trade_ok"])
-T("Nedovoljno podataka", "ocjene", "Za cilj „zarada” još nema dovoljno stvarnih ishoda (barem 100 po klasi), pa se ne uči.",
+T("Nedovoljno podataka", "ocjene", "Za cilj „zarada” još nema dovoljno stvarnih ishoda, pa se ne uči.",
   "Prije je model tada tiho učio na „najvišem rastu” pod istim imenom. Sada piše „nedovoljno podataka” dok se ishodi ne skupe.",
   gdje=[("/learn", "Učenje")], alias=["cilj nedovoljno"])

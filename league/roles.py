@@ -5,9 +5,11 @@ Three roles:
   admin      everything: spending (/usage), Google visits, access requests, module logs, roles of other users,
              manual runs that cost credits ("Osvježi walletove"), invite links, the bot's demo sells.
   prijatelj  trusted friend: every page except the admin ones above; may use Naš token.
-  osnovni    look only at the core of the app (wallets, tokens, influencers). No spending, settings of the bot, AI
-             costs, reports, admin pages, nothing that costs money or load. (19.11.: Natjecanje, Eventi, Za WhatsApp
-             and Ideje are gone; their old accounts and rows stay in league.db.)
+  osnovni    look only at the core of the app (influencers, wallets, the rug check, launchpads, tokens). No spending,
+             settings of the bot, AI costs, reports, admin pages, nothing that costs money or load. (19.11.: Natjecanje,
+             Eventi, Za WhatsApp and Ideje are gone; their old accounts and rows stay in league.db.) 8.12.
+             (USKLADI-IZBORNIK, the owner's proposed default "yes": the same numbers are public): Launchpadi (/market)
+             opens for the basic role too, like the four data sets of the home page.
 
 Defaults (nothing stored): UI_ADMINS names (or TRADE_OWNER / "Jure" when UI_ADMINS is empty) are admins and cannot be
 changed from the app, so nobody can lock the owner out; everyone else (UI_USERS players, invite-link friends, the
@@ -29,8 +31,9 @@ WHAT = {
     "prijatelj": "Sve stranice osim administratorskih (potrošnja, zahtjevi, uloge, zapisi modula, pravila i učenje). "
                  "Ne pokreće ništa "
                  "što troši kredite.",
-    "osnovni": "Gleda novčanike, tokene i influencere. Ne vidi potrošnju, pravila bota ni izvještaje i ne pokreće "
-               "ništa što troši novac ili opterećuje server.",
+    # 8.12. (USKLADI-IZBORNIK): names what the basic role sees with the home page's names
+    "osnovni": "Gleda influencere, novčanike, provjeru ruga, launchpade i tokene. Ne vidi potrošnju, pravila bota ni "
+               "izvještaje i ne pokreće ništa što troši novac ili opterećuje server.",
 }
 
 # pages (exact path or path + "/...") and the lowest role that may open them
@@ -43,8 +46,9 @@ PAGES = {
     # 27.11. (vlasnik: nitko osim administratora ne vidi recept: pragove, težine, formule): Pravila i Učenje admin
     "/learn": "admin", "/criteria": "admin", "/izvjestaj": "prijatelj", "/nas-token": "prijatelj",
     # 27.11. (vlasnik: osnovni gleda samo novčanike, tokene i influencere): these opened by URL for a basic user;
-    # now the server refuses them like the menu hides them (_role_cls in ui/html.py reads this same table)
-    "/strategije": "prijatelj", "/trziste": "prijatelj", "/market": "prijatelj", "/dugorocno": "prijatelj",
+    # now the server refuses them like the menu hides them (_role_cls in ui/html.py reads this same table).
+    # 8.12. (USKLADI-IZBORNIK): "/market" (Launchpadi, one of the home page's four data sets) left this list
+    "/strategije": "prijatelj", "/trziste": "prijatelj", "/dugorocno": "prijatelj",
     "/ekipe": "prijatelj", "/izlazi": "prijatelj", "/korelacije": "prijatelj",
     "/api-kljucevi": "admin",    # 27.11.: and of the admins only the OWNER (run_ui.py): public API keys
     "/prijave": "admin", "/prijave.csv": "admin",   # 28.11.: and of the admins only the OWNER (run_ui.py): sign-ups

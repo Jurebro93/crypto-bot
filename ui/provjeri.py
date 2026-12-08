@@ -46,7 +46,7 @@ T = {
         since="Mjereno od {d} Brojimo samo čiste pozive starije od 24 sata.",   # {d} ends with a period (25. 11. 2026.)
         cards=("U plusu dan kasnije, nakon troška", "Tipičan ishod nakon 24 h, nakon troška", "Cijena viša sat nakon objave",
                "Završilo kao rug (pad 90 %+)"),
-        few="Premalo izmjerenih poziva za presudu: brojke su samo orijentacija.",
+        few="Premalo izmjerenih poziva za presudu i postotke. Profil se osvježava kako se pozivi mjere.",
         better="Sat nakon objave cijena je kod ovog računa češće viša nego kod tipičnog praćenog računa.",
         worse="Sat nakon objave cijena je kod ovog računa rjeđe viša nego kod tipičnog praćenog računa.",
         same="Sat nakon objave ovaj račun prolazi otprilike kao tipičan praćeni račun.",
@@ -70,7 +70,7 @@ T = {
         since="Measured since {d}. We count clean calls older than 24 hours only.",
         cards=("Up a day later, after cost", "Typical result after 24 h, after cost", "Price higher an hour after the post",
                "Ended as a rug (fell 90%+)"),
-        few="Too few measured calls for a verdict: treat the numbers as a rough guide.",
+        few="Too few measured calls for a verdict or percentages. The profile is updated as calls are measured.",
         better="An hour after the post, the price was higher more often than for a typical tracked account.",
         worse="An hour after the post, the price was higher less often than for a typical tracked account.",
         same="An hour after the post, this account does about as well as a typical tracked account.",
@@ -468,6 +468,8 @@ def result_html(lang, d):
     n = d["measured_calls"]
     vals = (_pct(d.get("plus_after_cost_share"), lang), _pct(d.get("median_24h_after_cost"), lang, True),
             _pct(d.get("price_up_after_1h_share"), lang), _pct(d.get("fell_90pct_share"), lang))
+    if not d.get("enough_data"):   # 8.12. (review, audit influenceri-4): no shares below the minimum sample
+        vals = ("–",) * len(vals)
     cards = "".join(f"<div><b>{v}</b><span>{esc(lab)}</span></div>" for v, lab in zip(vals, t["cards"]))
     if not d.get("enough_data"):
         verdict = t["few"]

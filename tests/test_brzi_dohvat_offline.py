@@ -265,7 +265,7 @@ class Povijest(unittest.TestCase):
                     on_credits(10)
                     on_credits(10)
                     return [], True, None, None
-                c = dict(povijest.config(), workers=w, kredita_dan=470, dan_udio=1.0)
+                c = dict(povijest.config(), workers=w, kredita_dan=470, dan_udio=1.0, ukljuceno=True)   # 8.12.: the queue ON
                 lines = []
                 t = time.perf_counter()
                 with mock.patch.object(pnl, "prices_sol", lambda m, cl: ({}, None)):

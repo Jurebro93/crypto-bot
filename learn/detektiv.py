@@ -195,7 +195,8 @@ def propose(path=None, now=None, shadow_path=None, client=None):
             if not os.environ.get("ANTHROPIC_API_KEY"):
                 return note + "; nema ANTHROPIC_API_KEY"
             import anthropic
-            client = anthropic.Anthropic(timeout=600, max_retries=2)
+            from ops import anthropic_api   # 8.12.: the shared breaker (a rejected key pauses every Claude job)
+            client = anthropic_api.guard(anthropic.Anthropic(timeout=600, max_retries=2))
         b = brief(con, now, cfg, shadow_path)
         if not b:
             return note + "; premalo točaka za prijedloge"

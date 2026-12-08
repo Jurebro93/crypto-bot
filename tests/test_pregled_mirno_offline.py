@@ -275,7 +275,8 @@ class Week(unittest.TestCase):
             seen = visible(pocetna.wallets_row(NOW))
         self.assertIn("10 kupnji", seen)
         self.assertIn("1 prodaja", seen)
-        self.assertIn("Autopilot: 7 kupnji", seen)
+        self.assertIn("praćeni i dokazani: 7 kupnji", seen)   # 8.12.: the Autopilot is shut down, the row no longer names it
+        self.assertNotIn("Autopilot", seen)
 
     def test_data_line_and_pop_up(self):
         ms = [("🪙", "Tokeni analizirani", "/tokens", (24, 20, 4)), ("📣", "Influenceri (X)", "/kol", (358, 3618, 983))]

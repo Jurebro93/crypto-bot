@@ -36,7 +36,7 @@ PUBLIC_PATH = re.compile(r"^/(hr(/.*)?|en|robots\.txt|sitemap\.xml|influencers?(
                          r"pricing|check-influencer|methodology|cijene|provjeri-influencera|metodologija|"   # 28.11.
                          r"en/(pricing|cijene|check-influencer|methodology)|"   # 28.11.: old addresses, 301
                          r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"
-                         r"graduation-survival(/api-usage)?|macro-situation|"   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
+                         r"graduation-survival(/api-usage|/check|/sample\.tsv)?|macro-situation|hackathon|"   # 8.12. (HK-LISTA): the judges' sample list, noindex, nofollow   # 8.12. (ui/ltcheck): the token check   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
                          r"embed/.*|static/landing/.*|share/novosti\.png)$")
 
 
@@ -324,6 +324,9 @@ def route(path, qs):
         return tokens.page({})
     if path.startswith("/token/"):
         return pages.token(path[len("/token/"):], qs)
+    if path == "/provjera-ruga":   # 8.12. (USKLADI-RUG): the rug check with its measured accuracy, every role
+        from ui import provjeraruga
+        return provjeraruga.page(qs)
     if path == "/events":   # 19.11.: do_GET redirects it (ui/maknuto); kept for callers of route()
         return pages.events(qs)
     if path == "/watch":
@@ -551,10 +554,13 @@ def build_in_child(path):
         with heavy.slot(wait=0, label="gradnja stranice") as got:
             if not got:
                 free = health.container_free_mb()
+                who = heavy.holder() or "nepoznat posao"
+                if heavy.holder("b"):   # 8.12. (noc): a lane-b job can hold memory while lane a is busy too
+                    who += f"; traka b: {heavy.holder('b')}"
                 if free is not None and free < float(os.environ.get("UI_BUILD_FREE_MB", "600")):
-                    return _last_copy(path, f"brava zauzeta ({heavy.holder() or 'nepoznat posao'}), slobodno {free:.0f} MB, "
+                    return _last_copy(path, f"brava zauzeta ({who}), slobodno {free:.0f} MB, "
                                             f"dijete za {path} ne krećem")
-                print(f"ui: brava zauzeta ({heavy.holder() or 'nepoznat posao'}), slobodno "
+                print(f"ui: brava zauzeta ({who}), slobodno "
                       f"{free if free is None else round(free)} MB: gradim {path} bez brave", flush=True)
             r = subprocess.run([sys.executable, os.path.abspath(__file__), "--render", path], capture_output=True,
                                timeout=int(os.environ.get("UI_CHILD_TIMEOUT_S", "300")), preexec_fn=_nice_child)
@@ -736,6 +742,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, register.page_html(qs).encode("utf-8"))
         if path in NEW_PUBLIC or path in NEW_ALIASES:   # 28.11.: prices, the free check, the methodology
             return self._new_public(path, qs)
+        if path in ("/hackathon", "/hr/hackathon"):   # 8.12. (ui/hackathon): the judges' page, noindex, not in the sitemap
+            return self._hackathon(path)
+        if path == "/graduation-survival/sample.tsv":   # 8.12. (HK-LISTA): the judges' sample list, plain text
+            return self._longtail_sample()
         site = on_site_host(self.headers.get("Host"))
         if path in ("/dobrodosli", "/hr", "/en") or (path == "/" and (site or not ok and not APP_URL)):
             # public sales page (English main); with an own app host, "/" on the site is always this page
@@ -748,6 +758,13 @@ class Handler(BaseHTTPRequestHandler):
             self._index = path not in ("/dobrodosli", "/en") and seoindex.indexable(path)
             return self._send(200, landing.page_html(qs, logged_in=ok and AUTH and not site, ok=qs.get("poslano") == "1", lang=lang)
                               .encode("utf-8"))
+        from ui import ltcheck
+        if ltcheck.is_path(path):   # 8.12. (Long Tail plus): check one token; noindex, nofollow, no-store, own limits
+            self._public, self._index, self._robots = True, False, "noindex, nofollow"
+            # A HEAD request never starts a live check (do_HEAD runs do_GET and drops the body): it gets the empty form.
+            code, body = ltcheck.handle("GET", path, {} if self.command == "HEAD" else qs, None, self._client_ip(),
+                                        self.headers.get("User-Agent") or "", "hr" if path.startswith("/hr/") else "en")
+            return self._send(code, body)
         from ui import public
         # 23.11. (hitno): a visitor who is not logged in builds an uncached public page only with a free slot
         # (ui/javniteret: crawler bursts of per-entity pages stopped this process 11 times in 2.5 days)
@@ -812,6 +829,12 @@ class Handler(BaseHTTPRequestHandler):
         need = roles.deny_get(path, self.role)
         if need:   # checked on the server for every page, not only hidden in the menu
             return self._forbidden(path, need)
+        if AUTH and self.role != "admin" and qs.get("arhiva") == "1":
+            # 8.12. (audit, proposal 4): the old view of a retired page (weights, thresholds, rules of strategies we no
+            # longer run) is the admin's. Its link was adm-only, but the parameter itself opened it for anyone signed in
+            from ui import umirovljeno
+            if umirovljeno.retired(path):
+                return self._redirect(path, code=302)
         if path == "/korisnici":
             from ui import userroles
             try:
@@ -1397,6 +1420,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._request_post()
         if u.path in ("/cekanje", "/b2b-upit") or u.path in CHECK_PATHS:   # 28.11.: public forms, every host
             return self._new_public_post(u.path)
+        if u.path in ("/hackathon", "/hr/hackathon"):   # 8.12.: the README form of the judges' page, every host
+            return self._hackathon(u.path, post=True)
+        from ui import ltcheck
+        if ltcheck.is_path(u.path):   # 8.12. (Long Tail plus): the check form posts to its own page, every host
+            try:   # like longtail/serve.py: "abc" must not drop the connection, "-1" must not read until the client hangs up
+                n = max(0, int(self.headers.get("Content-Length") or 0))
+            except ValueError:
+                n = 0
+            form = dict(parse_qsl(self.rfile.read(min(n, 20_000)).decode("utf-8", "replace")))
+            self._public, self._index, self._robots = True, False, "noindex, nofollow"
+            code, body = ltcheck.handle("POST", u.path, {}, form, self._client_ip(),
+                                        self.headers.get("User-Agent") or "", "hr" if u.path.startswith("/hr/") else "en")
+            return self._send(code, body)
         if on_site_host(self.headers.get("Host")):
             return self._redirect(APP_URL + self.path, code=308)
         if AUTH and not self._authorized():
@@ -1733,6 +1769,30 @@ class Handler(BaseHTTPRequestHandler):
 
     def _client_ip(self):
         return (self.headers.get("X-Forwarded-For") or self.client_address[0] or "").split(",")[0].strip()
+
+    def _hackathon(self, path, post=False):
+        """8.12. (ui/hackathon): GET the judges' page; POST its README form (shown only in this answer, never cached).
+        The typed password is not logged."""
+        from ui import hackathon
+        self._public, self._index, self._robots = True, False, "noindex, follow"
+        lang = "hr" if path.startswith("/hr/") else "en"
+        if not post:
+            return self._send(200, hackathon.page(lang).encode("utf-8"))
+        form = dict(parse_qsl(self._read_body(4000).decode("utf-8", "replace")))
+        html, _opened = hackathon.post(lang, form.get("p", ""), self._client_ip())
+        return self._send(200, html.encode("utf-8"), cache_control="no-store")
+
+    def _longtail_sample(self):
+        """8.12. (HK-LISTA, ui/longtailpub.sample_tsv): one past UTC day of graduations as the judges' list, read only.
+        text/plain, noindex, nofollow, public for an hour; a missing, empty or unreadable store is a 503 sentence."""
+        self._public, self._index, self._robots = True, False, "noindex, nofollow"
+        try:
+            from ui import longtailpub
+            code, body = longtailpub.sample_tsv()
+        except Exception as e:  # noqa: BLE001 - the list is "not available", never a 500
+            print(f"sample.tsv: {type(e).__name__}: {e}"[:200], flush=True)
+            code, body = 503, b"The sample list is not available right now, please try again later.\n"
+        return self._send(code, body, "text/plain", cache_control="public, max-age=3600" if code == 200 else None)
 
     def _new_public(self, path, qs):
         """28.11.: /hr/cijene, /pricing, /hr/provjeri-influencera, /check-influencer, /hr/metodologija, /methodology

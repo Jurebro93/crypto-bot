@@ -253,9 +253,12 @@ class NewSections(unittest.TestCase):
         self.assertGreater(g["n"], 0)
 
     def test_page_sections(self):
+        # 8.12. (HK-UZORAK, H18): the fourth totals tile is the data window, no longer "CoinGecko API calls used"
+        # (the call count stays on the judges' card, linked under the tiles)
         for lang, words in (("en", ("graduations tracked", "Survival by graduation month", "First 30 minutes",
-                                    "CoinGecko API calls used")),
-                            ("hr", ("praćenih bondanja", "Preživljavanje po mjesecu bondanja", "Prvih 30 minuta"))):
+                                    "data window")),
+                            ("hr", ("praćenih bondanja", "Preživljavanje po mjesecu bondanja", "Prvih 30 minuta",
+                                    "razdoblje podataka"))):
             html = L.survival_page(lang, now=NOW)
             txt = _text(html)
             for w in words:
@@ -317,6 +320,27 @@ class Empty(unittest.TestCase):
             self.assertIn("No API calls recorded yet", L.api_page("en"))
         self.assertFalse(os.path.exists(os.path.dirname(p)))   # read-only: nothing created
 
+    def test_footer_links_to_the_hackathon_page(self):
+        """8.12. (Hackathon page item 5): the tracker page links to the judges' page in its own language."""
+        p = os.path.join(self.tmp.name, "nema", "survival.db")
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
+            self.assertIn("<a href=/hackathon>Hackathon →</a>", L.survival_page("en"))
+            self.assertIn("<a href=/hr/hackathon>Hackathon →</a>", L.survival_page("hr"))
+            self.assertNotIn("Hackathon →", L.api_page("en"))   # the footer link is on the tracker page only
+
+    def test_paused_sources_say_until_8_december(self):
+        """8.12. (rev-f lane D): second candles, holders, trending and wallet research stopped on 8.12.;
+        the source text says so instead of listing them as still collected."""
+        p = os.path.join(self.tmp.name, "nema", "survival.db")
+        # 8.12. (HK-KARTICA): the texts follow lane F's switches at render time, so the test fixes them (all off, the
+        # shipped default); JOBS holds a template now, the text the card renders is job_text
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}), \
+                mock.patch.object(L, "_paused", return_value=(set(L.PAUSE_KIND), "2026-12-08")):
+            self.assertIn("second candles, holders and trending pools until 8 Dec 2026", L.survival_page("en"))
+            self.assertIn("sekundne svijeće, holderi i trending poolovi do 8.12.2026.", L.survival_page("hr"))
+            for job in ("live", "deep_hist", "wallet"):
+                self.assertIn("until 8 Dec 2026", L.job_text(job)[2], job)
+
     def test_empty_db(self):
         p = os.path.join(self.tmp.name, "survival.db")
         store.connect(p).close()
@@ -356,9 +380,18 @@ class Indexing(unittest.TestCase):
     def test_seo_core_unchanged(self):
         import subprocess
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        r = subprocess.run(["git", "-C", here, "diff", "--quiet", "origin/main", "--", "ui/seoindex.py"], capture_output=True)
-        if r.returncode in (0, 1):
-            self.assertEqual(r.returncode, 0, "ui/seoindex.py must not change")
+        # 8.12. (package "vrata", owner-approved audit plan): ui/seoindex.py may change for the token-page sitemap
+        # rule, so this guard checks what it is for: no changed line of the indexing core touches the Long Tail pages
+        try:
+            r = subprocess.run(["git", "-C", here, "diff", "-U0", "origin/main", "--", "ui/seoindex.py"],
+                               capture_output=True, text=True)
+        except OSError:   # no git at all
+            r = None
+        if r is None or r.returncode != 0:   # 8.12. (HK-KARTICA): a judge's copy says "skipped", not a silent pass
+            self.skipTest("needs a git clone with origin/main")
+        changed = [ln for ln in r.stdout.splitlines() if ln[:1] in "+-" and not ln.startswith(("+++", "---"))]
+        hit = [ln for ln in changed if any(w in ln.lower() for w in ("graduation", "bondanja", "longtail"))]
+        self.assertEqual(hit, [], "ui/seoindex.py must not change for the Long Tail pages")
 
     def test_linked_from_nav_and_app(self):
         from ui import sitenav

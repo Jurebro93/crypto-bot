@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS btc_h (ts INTEGER PRIMARY KEY, usd REAL);
 CREATE TABLE IF NOT EXISTS btc_d (day INTEGER PRIMARY KEY, usd REAL);
 CREATE TABLE IF NOT EXISTS runs (ts INTEGER PRIMARY KEY, data TEXT);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS fill_mem (token TEXT, tbl TEXT, pool TEXT, f_tried INTEGER DEFAULT 0, f_empty INTEGER DEFAULT 0,
+    b_tried INTEGER DEFAULT 0, b_done INTEGER DEFAULT 0, PRIMARY KEY (token, tbl));
 """
 _CACHE = {}
 FETCH = {}   # tests replace "gt" (pool, tf, agg, before, limit) and "llama" (period, span) -> no network
@@ -214,16 +216,75 @@ TOP_1H = int(os.environ.get("VEL_TOP_1H", "40"))      # 1h candles for the top 4
 HIST_1H = int(os.environ.get("VEL_HIST_1H", "20"))    # and for the 20 largest that fell out (survivorship)
 
 
-def fill(con, token, pool, now, budget, tables=("c15", "c1h"), log=None):
+# 8.12. (revizija 7.12., CoinGecko 5.A: job "veliki" 5,096-5,369 requests a day, about 3,900 of them could never return a
+# new bar): fill() remembered nothing, so on every 15-minute pass
+#   - a token younger than the wanted span (180 days of 1d, DAYS_1H of 1h) got one more "older than my oldest bar"
+#     request, which GeckoTerminal answers with nothing older, and
+#   - a pool that no longer trades got one more "newer than my newest bar" request.
+# fill_mem (token, tbl) remembers the last try of each leg and its result:
+#   backward: an empty page = the history is exhausted (b_done); not asked again for BACK_RETRY_S (7 days), for every
+#             caller (the bars cannot appear later; the weekly try is only a guard);
+#   forward:  f_empty counts the tries in a row that brought no newer bar. Only a caller that asks for it (quiet_cap_s
+#             > 0: veliki/walk.top_up for the tokens that fell out of the list) waits QUIET_BASE_S x 2^(f_empty-1), at
+#             most quiet_cap_s, before the next try; the first try that brings a newer bar resets it, so a pool that
+#             comes back is read again at the normal pace. The live list (and the midcap collector) keep quiet_cap_s 0:
+#             their forward requests are exactly as before.
+# A busy GeckoTerminal (None) is not a try. Another pool for the token = the memory starts again.
+QUIET_BASE_S = 900
+QUIET_CAP_S = int(os.environ.get("VEL_QUIET_CAP_S", "86400"))
+BACK_RETRY_S = int(os.environ.get("VEL_BACK_RETRY_S", str(7 * 86400)))
+_MEM_SQL = ("CREATE TABLE IF NOT EXISTS fill_mem (token TEXT, tbl TEXT, pool TEXT, f_tried INTEGER DEFAULT 0, f_empty "
+            "INTEGER DEFAULT 0, b_tried INTEGER DEFAULT 0, b_done INTEGER DEFAULT 0, PRIMARY KEY (token, tbl))")
+_MEM0 = {"f_tried": 0, "f_empty": 0, "b_tried": 0, "b_done": 0}
+
+
+def _mem_get(con, token, table, pool):
+    """The remembered tries of (token, table) for this pool; blank when none, another pool, or no table yet (a
+    database of another module, e.g. midcap.db: made here)."""
+    try:
+        r = con.execute("SELECT pool, f_tried, f_empty, b_tried, b_done FROM fill_mem WHERE token=? AND tbl=?",
+                        (token, table)).fetchone()
+    except sqlite3.OperationalError:
+        try:
+            con.execute(_MEM_SQL)
+        except sqlite3.Error:
+            pass
+        r = None
+    if not r or r[0] != pool:
+        return dict(_MEM0)
+    return {"f_tried": int(r[1] or 0), "f_empty": int(r[2] or 0), "b_tried": int(r[3] or 0), "b_done": int(r[4] or 0)}
+
+
+def _mem_put(con, token, table, pool, m):
+    try:
+        con.execute("INSERT OR REPLACE INTO fill_mem (token, tbl, pool, f_tried, f_empty, b_tried, b_done) VALUES "
+                    "(?,?,?,?,?,?,?)", (token, table, pool, m["f_tried"], m["f_empty"], m["b_tried"], m["b_done"]))
+        con.commit()
+    except sqlite3.Error:   # the memory is a saving, never a reason to stop the candles
+        pass
+
+
+def quiet_wait(m, now, quiet_cap_s):
+    """Seconds a quiet pool's forward leg still waits (0 = ask now). Pure."""
+    if not quiet_cap_s or m["f_empty"] <= 0:
+        return 0
+    delay = min(float(quiet_cap_s), QUIET_BASE_S * 2.0 ** min(m["f_empty"] - 1, 20))
+    return max(0, int(m["f_tried"] + delay - now))
+
+
+def fill(con, token, pool, now, budget, tables=("c15", "c1h"), log=None, quiet_cap_s=0):
     """Top the token's candles up: newest first (one request from the last stored bar to now), then backwards until
-    DAYS_* of history. Returns requests used (stops at `budget`; None from GeckoTerminal = busy, stop)."""
+    DAYS_* of history. Returns requests used (stops at `budget`; None from GeckoTerminal = busy, stop).
+    8.12.: with the memory of fill_mem (above): an exhausted history is not asked for again for BACK_RETRY_S, and with
+    quiet_cap_s a pool whose last tries brought no newer bar is asked at a growing interval."""
     used = 0
     for table in tables:
         tf, agg, step, days = TF[table]
         lo, hi, n = span(con, table, token)
         want0 = now - days * 86400
+        mem = _mem_get(con, token, table, pool)
         # forward: from the newest stored bar to now (or the whole wanted span when empty)
-        if hi is None or now - hi > step:
+        if (hi is None or now - hi > step) and not quiet_wait(mem, now, quiet_cap_s):
             if used >= budget:
                 return used
             limit = min(1000, int(math.ceil((now - (hi or want0)) / step)) + 2)
@@ -233,18 +294,28 @@ def fill(con, token, pool, now, budget, tables=("c15", "c1h"), log=None):
                 return used
             put_candles(con, table, token, rows)
             con.commit()
+            hi0 = hi
             lo, hi, n = span(con, table, token)
-        # backward: page until the wanted span is covered (a token younger than that stops on an empty page)
+            newer = hi is not None and (hi0 is None or hi > hi0)
+            mem["f_tried"], mem["f_empty"] = int(now), 0 if newer else mem["f_empty"] + 1
+            _mem_put(con, token, table, pool, mem)
+        # backward: page until the wanted span is covered (a token younger than that stops on an empty page, and that
+        # page is remembered: the same question is not asked again for BACK_RETRY_S)
+        if mem["b_done"] and 0 <= now - mem["b_tried"] < BACK_RETRY_S:
+            continue
         while lo is not None and lo > want0 + step and used < budget:
             rows = gt_ohlcv(pool, tf, agg, lo, 1000)
             used += 1
             if rows is None:
                 return used
             rows = [r for r in rows if r[0] < lo]
+            mem["b_tried"], mem["b_done"] = int(now), 0 if rows else 1
             if not rows:
+                _mem_put(con, token, table, pool, mem)
                 break
             put_candles(con, table, token, rows)
             con.commit()
+            _mem_put(con, token, table, pool, mem)
             lo, hi, n = span(con, table, token)
     return used
 

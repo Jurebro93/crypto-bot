@@ -105,6 +105,10 @@ def compute(daily, hourly, btc_d, btc_h, created_ts=None, now=None, crash=None):
             if t1 + 3 * D in closes and c0:
                 up72.append(closes[t1 + 3 * D] / c0 - 1)
     out["btc_up_n"] = len(up24)
+    # 7.12. (audit coin-11): btc_up_hit is a share of the days measured at 72 h, which are fewer than btc_up_n (the
+    # days measured at 24 h), so a page printed "56 % (6 of 10)" for 5 of 9. The two counts of that share, added next
+    # to the existing keys (nothing that trades reads them; no existing key changes).
+    out["btc_up72_n"], out["btc_up72_k"] = len(up72), sum(1 for x in up72 if x > 0)
     # 15.11. (vlasnik: "tokeni poput Uselessa su se puno puta oporavili na prvi znak oporavka Bitcoina"): the share of
     # those days after which the token was higher 72 h later (the smart DCA's bounce history, rule.bounce_ok)
     out["btc_up_hit"] = round(sum(1 for x in up72 if x > 0) / len(up72), 3) if up72 else None

@@ -257,6 +257,12 @@ def out_why(ctx, mint):
 
 # ---------- series --------------------------------------------------------------------------------------------------
 
+OUTLIER_X = 10.0     # a daily close this many times above or below the closes around it is a bad print, not a price
+WICK_X = 3.0         # a high (low) further than this from the candle's own open and close is cut back to it
+BETA_MAX = 10.0      # a beta to Bitcoin beyond this is the trace of a bad print, never a measurement
+RET_MIN, RET_MAX = -90.0, 900.0   # a listing signal's price "after" outside 0.1x .. 10x of its price is no price
+
+
 def _bar(r):
     ts, o, h, l, c, v = r[:6]
     c = float(c or 0)
@@ -266,23 +272,94 @@ def _bar(r):
     return (int(ts) // D * D, o, max(h, c, o), min(l, c, o), c, float(v or 0))
 
 
-def daily_of(ctx, mint):
-    """[(day ts, o, h, l, c, v)] oldest first: dugo.db, veliki.db, midcap.db daily candles (the later wins a day),
-    with public.db snapshots grouped by day where no candle exists (top 100 coins)."""
-    rows = {}
-    for (day, px) in q(ctx.con("public"), "SELECT ts / 86400 * 86400, GROUP_CONCAT(price) FROM coin_hist WHERE mint=? "
-                                          "AND price > 0 GROUP BY ts / 86400 ORDER BY 1", (mint,)):
-        ps = [float(x) for x in str(px or "").split(",") if x]
+def _off(c, ref):
+    return bool(ref) and ref > 0 and not (ref / OUTLIER_X <= c <= ref * OUTLIER_X)
+
+
+def bad_closes(closes, vols=None, tail=None):
+    """Indexes of the closes (oldest first) that are bad prints (7.12. audit, /coin/wen: one stored candle 50,000 times
+    too high turned the range, the drawdown and the beta into nonsense). A close goes when it is more than OUTLIER_X
+    away from the median of the (up to 3) closes before it AND of the (up to 3) after it: a real jump or a real rug
+    agrees with one side and stays. At an end of the series only one side exists, so there it also has to be a close
+    without traded volume. vols: volume per close (0 / None = none known); tail: the live price, which stands in for
+    "the closes after" at the newest days."""
+    out = set()
+    for i, c in enumerate(closes):
+        before = [closes[j] for j in range(max(0, i - 3), i) if j not in out]
+        after = list(closes[i + 1:i + 4])
+        if tail and len(after) < 3:
+            after.append(tail)
+        mb, ma = (_med(before) if before else None), (_med(after) if after else None)
+        if mb is not None and ma is not None:
+            bad = _off(c, mb) and _off(c, ma)
+        else:
+            side = before if ma is None else after
+            traded = bool(vols and i < len(vols) and (vols[i] or 0) > 0)
+            bad = len(side) >= 2 and _off(c, mb if ma is None else ma) and not traded
+        if bad:
+            out.add(i)
+    return out
+
+
+def clean_daily(bars, dust=(), px=None):
+    """[(day, o, h, l, c, v)] oldest first without bad prints: a day in `dust` (a candle stored with a volume of exactly
+    zero: nobody traded, its price is a stale or foreign print) keeps the previous close; a close out of the order of
+    magnitude of the days around it goes (bad_closes); an open or a wick far from the candle's own body is cut back."""
+    flat, prev = [], None
+    for b in bars:
+        if b[0] in dust:
+            if prev is None:
+                continue
+            b = (b[0], prev, prev, prev, prev, 0.0)
+        flat.append(b)
+        prev = b[4]
+    bad = bad_closes([b[4] for b in flat], [b[5] for b in flat], px)
+    out = []
+    for i, (t, o, h, l, c, v) in enumerate(flat):
+        if i in bad:
+            continue
+        if not (c / OUTLIER_X <= o <= c * OUTLIER_X):
+            o = c
+        hi, lo = max(o, c), min(o, c)
+        out.append((t, o, min(max(h, hi), hi * WICK_X), max(min(l, lo), lo / WICK_X), c, v))
+    return out
+
+
+def clean_closes(pts, vol=None, px=None):
+    """[(ts, close)] without bad prints (the page layer's guard for a series stored before the cleaner existed, such as
+    a frozen snapshot's). vol: {ts: volume} where known."""
+    pts = [(p[0], p[1]) for p in pts or [] if p and p[1]]
+    vol = vol or {}
+    bad = bad_closes([c for _t, c in pts], [vol.get(t) for t, _c in pts], px)
+    return [p for i, p in enumerate(pts) if i not in bad]
+
+
+def daily_raw(ctx, mint):
+    """([(day ts, o, h, l, c, v)] oldest first, dust days): dugo.db, veliki.db, midcap.db daily candles (the later wins a
+    day), with public.db snapshots grouped by day where no candle exists (top 100 coins). Exactly what is stored."""
+    rows, dust = {}, set()
+    for (day, pxs) in q(ctx.con("public"), "SELECT ts / 86400 * 86400, GROUP_CONCAT(price) FROM coin_hist WHERE mint=? "
+                                           "AND price > 0 GROUP BY ts / 86400 ORDER BY 1", (mint,)):
+        ps = [float(x) for x in str(pxs or "").split(",") if x]
         if ps:
             rows[int(day)] = (int(day), ps[0], max(ps), min(ps), ps[-1], 0.0)
     for name, sql in (("dugo", "SELECT day, o, h, l, c, v FROM candles WHERE mint=? ORDER BY day DESC LIMIT 400"),
                       ("veliki", "SELECT ts, o, h, l, c, v FROM c1d WHERE token=? ORDER BY ts DESC LIMIT 400"),
                       ("midcap", "SELECT ts, o, h, l, c, v FROM c1d WHERE token=? ORDER BY ts DESC LIMIT 400")):
-        for r in q(ctx.con(name), sql, (mint,)):
+        got = q(ctx.con(name), sql, (mint,))
+        has_vol = any((r[5] or 0) > 0 for r in got)   # a table that carries no volume for this token says nothing by 0
+        for r in got:
             b = _bar(r)
             if b:
                 rows[b[0]] = b
-    return [rows[k] for k in sorted(rows)][-400:]
+                (dust.add if has_vol and r[5] is not None and float(r[5]) <= 0 else dust.discard)(b[0])
+    return [rows[k] for k in sorted(rows)], dust
+
+
+def daily_of(ctx, mint, px=None):
+    """The daily candles of daily_raw with bad prints removed (clean_daily). px: the live price (see bad_closes)."""
+    raw, dust = daily_raw(ctx, mint)
+    return clean_daily(raw, dust, px)[-400:]
 
 
 def hourly_of(ctx, mint, now):
@@ -301,23 +378,65 @@ def _tid(ctx, mint):
     return r[0] if r else None
 
 
+JUP_FRESH_S = 12 * H   # the top list is stored every 3 h: a row older than this is no longer "now"
+AGREE_X = 2.5          # two liquidity readings further apart than this describe different things: no verdict on depth
+#                        (Jupiter's figure runs at about half of DexScreener's for a token with one pool, so 2 is the norm)
+
+
+def liq_agree(a, b):
+    """True when two liquidity readings of one token are both there and within AGREE_X of each other."""
+    return bool(a and b and a > 0 and b > 0 and max(a, b) / min(a, b) <= AGREE_X)
+
+
 def now_of(ctx, mint, base=None):
-    """The newest numbers: midcap.db snap, else public.db coins, else the universe row."""
+    """The newest numbers: midcap.db snap, else public.db coins, else the universe row. The stored record keeps liq and
+    vol24 exactly as they always were (with a snap row: the one pool DexScreener's batch call returned, which is not
+    always the deepest and never the whole token); 7.12. (audit coin-1) the all-pool reading Jupiter reports goes next
+    to it as liq_all / vol24_all while the list row is fresh. Pages read the record through liq_view()."""
+    out = None
     tid = _tid(ctx, mint)
     if tid is not None:
         r = one(ctx.con("midcap"), "SELECT ts, px, mc, liq, v24, c24, b24, s24, c1h FROM snap WHERE id=? "
                                    "ORDER BY ts DESC LIMIT 1", (tid,))
         if r and r[1]:
-            return {"ts": r[0], "price": r[1], "mcap": r[2], "liq": r[3], "vol24": r[4], "chg24": r[5],
-                    "buys24": r[6], "sells24": r[7], "chg1h": r[8], "src": "dex"}
+            out = {"ts": r[0], "price": r[1], "mcap": r[2], "liq": r[3], "vol24": r[4], "chg24": r[5],
+                   "buys24": r[6], "sells24": r[7], "chg1h": r[8], "src": "dex"}
     r = one(ctx.con("public"), "SELECT updated, price, mcap, liq, vol24, chg24h, buys24, sells24, chg1h, holders "
                                "FROM coins WHERE mint=?", (mint,))
     if r and r[1]:
-        return {"ts": r[0], "price": r[1], "mcap": r[2], "liq": r[3], "vol24": r[4], "chg24": r[5], "buys24": r[6],
-                "sells24": r[7], "chg1h": r[8], "holders": r[9], "src": "jup"}
+        if out is None:
+            return {"ts": r[0], "price": r[1], "mcap": r[2], "liq": r[3], "vol24": r[4], "chg24": r[5], "buys24": r[6],
+                    "sells24": r[7], "chg1h": r[8], "holders": r[9], "src": "jup"}
+        if r[3] and ctx.now - (r[0] or 0) <= JUP_FRESH_S:
+            out.update(liq_all=r[3], vol24_all=r[4])
+    if out is not None:
+        return out
     b = base or {}
     return {"ts": None, "price": None, "mcap": b.get("mcap"), "liq": b.get("liq"), "vol24": b.get("vol24"),
             "chg24": None, "src": "list"}
+
+
+def liq_view(nw):
+    """A copy of a "now" record with the ONE liquidity and ONE 24 h volume a page prints, and their definition:
+      liq_kind "all"   every pool together, as Jupiter reports it (liq_all, or a record read from the top list);
+      liq_kind "pool"  the one pool we read: one of possibly many.
+    liq_pool / vol24_pool keep the one-pool reading next to an "all" figure; liq_agree says the two readings describe
+    the same depth (only then does the page give a verdict on it). A record that already went through here is kept."""
+    nw = dict(nw or {})
+    if nw.get("liq_kind"):
+        return nw
+    if nw.get("liq_all"):
+        nw.update(liq_pool=nw.get("liq"), vol24_pool=nw.get("vol24"), liq=nw["liq_all"],
+                  vol24=nw.get("vol24_all") or nw.get("vol24"), liq_kind="all")
+    else:
+        nw["liq_kind"] = "all" if nw.get("src") == "jup" else "pool"
+    nw["liq_agree"] = int(liq_agree(nw.get("liq"), nw.get("liq_pool")))
+    return nw
+
+
+def liq_kind(nw):
+    """The definition of a record's printed liquidity (see liq_view)."""
+    return liq_view(nw)["liq_kind"]
 
 
 def liq_hist(ctx, mint, now):
@@ -354,15 +473,18 @@ def _q(xs, p):
 
 
 def range_of(daily, now):
-    """Typical daily range of the last 30 completed days and where the price stands in the 30-day range."""
+    """Typical daily range of the last 30 completed days and where the price stands in the 30-day range. 7.12. (audit
+    coin-9): the range includes the day that is still running, so the position is always between 0 and 100."""
     done = [c for c in daily if c[0] + D <= now][-30:]
     rs = [(c[2] - c[3]) / c[3] * 100 for c in done if c[3] > 0]
     if len(rs) < 5:
         return None
-    lo, hi = min(c[3] for c in done), max(c[2] for c in done)
+    span = done + [c for c in daily if c[0] > done[-1][0]]
+    lo, hi = min(c[3] for c in span), max(c[2] for c in span)
     last = daily[-1][4]
     return {"n": len(rs), "med": round(_med(rs), 2), "p25": round(_q(rs, 0.25), 2), "p75": round(_q(rs, 0.75), 2),
-            "lo30": lo, "hi30": hi, "pos30": round((last - lo) / (hi - lo) * 100, 1) if hi > lo else None,
+            "lo30": lo, "hi30": hi,
+            "pos30": round(min(100.0, max(0.0, (last - lo) / (hi - lo) * 100)), 1) if hi > lo else None,
             "width30": round((hi / lo - 1) * 100, 1) if lo > 0 else None}
 
 
@@ -396,8 +518,8 @@ def bounce_list(daily, crash=None, keep=5):
 
 
 M_KEYS = ("age_d", "age_bucket", "pers30", "pers90", "cv30", "vol_day_avg30", "beta_d", "corr_d", "beta_4h", "corr_4h",
-          "btc_up_n", "btc_up_hit", "btc_up_24h", "btc_up_72h", "dd_ath", "ath_ts", "days_history", "bounce_n", "hit15",
-          "med_up7", "med_dn7", "cat", "score")
+          "btc_up_n", "btc_up_hit", "btc_up_24h", "btc_up_72h", "btc_up72_n", "btc_up72_k", "dd_ath", "ath_ts",
+          "days_history", "bounce_n", "hit15", "med_up7", "med_dn7", "cat", "score")
 
 
 def metrics_of(ctx, daily, hourly, created_ts, now):
@@ -409,6 +531,9 @@ def metrics_of(ctx, daily, hourly, created_ts, now):
         m = metrics.compute(daily, hourly, d, h, created_ts, now, ctx.crash())
     except Exception as e:  # noqa: BLE001 - one token's bad data never stops the pass
         return {"error": type(e).__name__}
+    for k in ("beta_d", "beta_4h"):   # 7.12. (audit coin-4): "beta -19,036" is a bad candle, not a measurement
+        if m.get(k) is not None and abs(m[k]) > BETA_MAX:
+            m[k] = None
     return {k: m.get(k) for k in M_KEYS}
 
 
@@ -508,9 +633,10 @@ def holders_of(ctx, mint):
             out["cg_major"] = [lab for lab, _m in coinseo.cex_major(li[1])[:8]]
         except Exception:  # noqa: BLE001
             out["cg_major"] = []
-    pr = one(ctx.con("public"), "SELECT holders, audit FROM coins WHERE mint=?", (mint,))
+    pr = one(ctx.con("public"), "SELECT holders, audit, updated FROM coins WHERE mint=?", (mint,))
     if pr:
         out["n_holders_jup"] = pr[0]
+        out["jup_fresh"] = int(ctx.now - (pr[2] or 0) <= JUP_FRESH_S)
         try:
             a = json.loads(pr[1] or "{}")
             out["jup"] = {"mint_off": a.get("mintAuthorityDisabled"), "freeze_off": a.get("freezeAuthorityDisabled"),
@@ -518,6 +644,44 @@ def holders_of(ctx, mint):
         except ValueError:
             pass
     return out
+
+
+def authority(h, jup=None):
+    """{"mint": v, "freeze": v}, v = "off" | "on" | "conflict" | None: ONE answer per authority for the whole page from
+    the two sources we hold (7.12. audit coin-7: RugCheck in midcap.db safety and Jupiter's audit flags in public.db
+    were printed side by side, "revoked" in one table and "active" in the other). They agree, or only one has it: that
+    answer. They disagree: "conflict", which the page words as "sources disagree" and never counts as a pass.
+    h: the page's holders dict; jup: {"mint_off", "freeze_off"} read live (the top 100 page), else the snapshot's."""
+    h = h or {}
+    rc, jp = h.get("rc") or {}, (jup if jup is not None else h.get("jup")) or {}
+    out = {}
+    for k, rk, jk in (("mint", "mint_auth", "mint_off"), ("freeze", "freeze_auth", "freeze_off")):
+        a = ("on" if rc.get(rk) else "off") if rc else None
+        b = None if jp.get(jk) is None else ("off" if jp.get(jk) else "on")
+        out[k] = b if a is None else a if b is None or a == b else "conflict"
+    return out
+
+
+def holder_count(h, live=None, top=False):
+    """(n, kind) or (None, None): ONE holder count for the page, named by whose count it is (7.12. audit coin-10: the
+    card said 562,312 and the table 2,010,853 under the same word). Order: "jup" Jupiter's count (`live`: the top list
+    row the page was opened with; else the snapshot's while that row was fresh), "day" our own daily count (dugo.db,
+    its newest day), "rc" RugCheck's (two to four times larger on the same tokens, so never mixed with the others),
+    and a stale Jupiter count last. top: the token was on the top list when the snapshot was taken."""
+    h = h or {}
+    if live:
+        return int(live), "jup"
+    jn = h.get("n_holders_jup")
+    fresh = h.get("jup_fresh") if h.get("jup_fresh") is not None else top
+    if jn and fresh:
+        return int(jn), "jup"
+    hist = h.get("hist") or []
+    if hist and hist[-1][1]:
+        return int(hist[-1][1]), "day"
+    rc = (h.get("rc") or {}).get("holders")
+    if rc:
+        return int(rc), "rc"
+    return (int(jn), "jup") if jn else (None, None)
 
 
 def listing_of(ctx, mint, symbol):
@@ -550,6 +714,23 @@ def listing_of(ctx, mint, symbol):
     return out
 
 
+UNKNOWN_EX = "nepoznata"   # holderi/burze: an exchange wallet whose exchange is not identified
+
+
+def lsig_ret(px, p):
+    """Percent move from a signal's price to a later one, None when either is no price. 7.12. (audit coin-5): the
+    collector writes -1 for "never readable" (holderi/run.outcomes, so the row is not asked again) and that marker was
+    read as a price ("-100.0 %"); a later price outside 0.1x .. 10x of the signal's is a bad print ("+477,247.5 %")."""
+    try:
+        px, p = float(px or 0), float(p or 0)
+    except (TypeError, ValueError):
+        return None
+    if px <= 0 or p <= 0:
+        return None
+    r = round((p / px - 1) * 100, 1)
+    return r if RET_MIN <= r <= RET_MAX else None
+
+
 def lsig_of(ctx, mint, now, delay_s):
     cut = int(now - delay_s)
     rows = q(ctx.con("holderi"), "SELECT ts, kind, exchange, score, px, px_1h, px_24h, px_7d, ctl_24h FROM signals "
@@ -560,11 +741,9 @@ def lsig_of(ctx, mint, now, delay_s):
         fresh += ts >= fcut
         if ts >= cut:
             continue
-        def ret(p):
-            return round((p / px - 1) * 100, 1) if p and px else None
         pub.append({"ts": int(ts), "kind": kind if kind in ("pre_listing", "deposit_sell") else "other",
-                    "ex": _ex_name(ex) if ex else None, "score": round(sc or 0), "r1h": ret(p1), "r24h": ret(p24),
-                    "r7d": ret(p7), "ctl24": c24})
+                    "ex": _ex_name(ex) if ex and ex != UNKNOWN_EX else None, "score": round(sc or 0),
+                    "r1h": lsig_ret(px, p1), "r24h": lsig_ret(px, p24), "r7d": lsig_ret(px, p7), "ctl24": c24})
     return {"list": pub[:10], "fresh": fresh}
 
 
@@ -640,8 +819,11 @@ def sections(mint, ctx, delay_s=PUBLIC_DELAY_S, base=None):
     now = ctx.now
     base = base or {}
     nw = now_of(ctx, mint, base)
-    daily = daily_of(ctx, mint)
+    raw, dust = daily_raw(ctx, mint)
+    daily = clean_daily(raw, dust, nw.get("price"))[-400:]
     hourly = hourly_of(ctx, mint, now)
+    hbad = bad_closes([b[4] for b in hourly], [b[5] for b in hourly], nw.get("price"))
+    hclean = [b for i, b in enumerate(hourly) if i not in hbad]   # the metrics read these; our entry zone the raw bars
     sym = base.get("symbol") or one(ctx.con("midcap"), "SELECT symbol FROM tokens WHERE mint=?", (mint,))
     sym = (sym[0] if isinstance(sym, tuple) else sym) or mint[:6]
     created = base.get("created_ts") or (one(ctx.con("midcap"), "SELECT created_ts FROM tokens WHERE mint=?", (mint,))
@@ -653,10 +835,10 @@ def sections(mint, ctx, delay_s=PUBLIC_DELAY_S, base=None):
     d["hist"] = {"px": [(c[0], c[4]) for c in last], "vol": [(c[0], round(c[5])) for c in last if c[5]],
                  "mc": [(c[0], round(c[4] * supply)) for c in last] if supply else [],
                  "liq": [(t, liq) for t, liq, _v in liq_hist(ctx, mint, now)]}
-    d["days"] = len(daily)
+    d["days"] = len(raw[-400:])   # the days we hold, as before the cleaner: "enough" must not move with a bad print
     d["chg"] = {"7d": _ago(daily, 7), "30d": _ago(daily, 30), "90d": _ago(daily, 90)}
     d["range"] = range_of(daily, now)
-    d["m"] = metrics_of(ctx, daily, hourly, created, now)
+    d["m"] = metrics_of(ctx, daily, hclean, created, now)
     d["bounces"] = bounce_list(daily, ctx.crash())
     d["calls"] = calls_of(ctx, mint, now, delay_s)
     d["holders"] = holders_of(ctx, mint)
@@ -672,37 +854,150 @@ def sections(mint, ctx, delay_s=PUBLIC_DELAY_S, base=None):
     return d
 
 
+def sane(d):
+    """A copy of a stored snapshot that is safe to print (the page layer calls it on every read): snapshots written
+    before the cleaner existed, and frozen ones for good, can still hold a bad candle or a "no price" marker.
+      - the daily closes lose their bad prints (clean_closes); when one was there, everything computed from the candles
+        (range, drawdown, beta, bounces) is blanked until the next snapshot recomputes it;
+      - a beta beyond BETA_MAX is blanked; the position in the range is held to 0 .. 100;
+      - listing signals: a move outside RET_MIN .. RET_MAX is no price (a dash), the unknown exchange has no name."""
+    if not d:
+        return d
+    d = dict(d)
+    hist = dict(d.get("hist") or {})
+    px = [tuple(x) for x in hist.get("px") or []]
+    vol = {x[0]: x[1] for x in hist.get("vol") or [] if x}
+    ok = clean_closes(px, vol, (d.get("now") or {}).get("price"))
+    m, rg = dict(d.get("m") or {}), d.get("range")
+    if len(ok) != len(px):
+        keep = {t for t, _c in ok}
+        hist["px"] = ok
+        hist["mc"] = [x for x in hist.get("mc") or [] if x and x[0] in keep]
+        d["hist"], rg, d["bounces"] = hist, None, []
+        for k in ("dd_ath", "ath_ts", "beta_d", "corr_d", "bounce_n", "hit15", "med_up7", "med_dn7"):
+            m[k] = None
+        d["chg"] = {}
+    for k in ("beta_d", "beta_4h"):
+        if m.get(k) is not None and abs(m[k]) > BETA_MAX:
+            m[k] = None
+    if rg and rg.get("pos30") is not None:
+        rg = dict(rg, pos30=min(100.0, max(0.0, rg["pos30"])))
+    d["m"], d["range"] = m, rg
+    d["now"] = liq_view(d.get("now"))
+    ls = d.get("lsig") or {}
+    if ls.get("list"):
+        rows = []
+        for x in ls["list"]:
+            x = dict(x)
+            for k in ("r1h", "r24h", "r7d"):
+                if x.get(k) is not None and not (RET_MIN <= x[k] <= RET_MAX):
+                    x[k] = None
+            if x.get("ex") in (UNKNOWN_EX, _ex_name(UNKNOWN_EX)):
+                x["ex"] = None
+            rows.append(x)
+        d["lsig"] = dict(ls, list=rows)
+    return d
+
+
+BASIS_V = 2
+BASIS_MARK = '{"v": %d,' % BASIS_V   # how a stored opinion's input starts when it was written from finished sentences
+BASIS_NOTE = ("Every fact is a finished sentence with its unit. Quote numbers exactly as written and never write a field "
+              "name. 'The history we hold' is not the token's whole history, so never call its high an all-time high.")
+
+
 def basis(d):
-    """The numbers the AI opinion is given (no address, no internal name, no cost): a compact, rounded dict."""
-    def r(x, n=2):
-        return round(x, n) if isinstance(x, (int, float)) else x
+    """What the AI opinion is given (no address, no internal name, no cost). 7.12. (audit coin-6): finished sentences
+    with units, built from the same fields the page prints, instead of raw field names and unit-less shares (the model
+    quoted "days_with_volume_over_50k_share_30d is only 1" next to a table that said 100 %).
+    -> {"v": BASIS_V, "note", "token", "facts": [sentence]}; json.dumps of it starts with BASIS_MARK."""
+    from tokenstranice import tumac as TU
+    d = sane(d)
     nw, m, rg, cs, h = d.get("now") or {}, d.get("m") or {}, d.get("range") or {}, (d.get("calls") or {}).get("stats") \
         or {}, d.get("holders") or {}
+    ch, ins = d.get("chg") or {}, d.get("ins") or {}
+    f = []
+
+    def usd(x):
+        return TU.usd(x, "en")
+
+    def pc(x, nd=1, sign=False):
+        return TU.pct(x, "en", nd, sign)
+
+    def sh(x):
+        return TU.share(x, "en")
+
+    if nw.get("mcap"):
+        f.append(f"Market cap: {usd(nw['mcap'])}.")
+    if nw.get("liq"):
+        if liq_kind(nw) == "all":
+            f.append(f"Liquidity across all its pools (Jupiter's figure): {usd(nw['liq'])}.")
+        else:
+            f.append(f"Liquidity of the one pool we read: {usd(nw['liq'])}. The token may trade in other pools too, so "
+                     f"do not call its liquidity thin or deep from this.")
+    if nw.get("vol24"):
+        f.append(f"Traded in the last 24 hours{'' if liq_kind(nw) == 'all' else ' in that pool'}: {usd(nw['vol24'])}.")
+    moves = [f"{pc(v, 1, True)} in {lab}" for v, lab in ((nw.get("chg24"), "24 hours"), (ch.get("7d"), "7 days"),
+                                                          (ch.get("30d"), "30 days"), (ch.get("90d"), "90 days"))
+             if v is not None]
+    if moves:
+        f.append("Price change: " + ", ".join(moves) + ".")
+    if d.get("days"):
+        f.append(f"Days of daily price history we hold: {d['days']}.")
+    if m.get("age_d") is not None:
+        f.append(f"Age: {int(m['age_d'])} days.")
+    if rg:
+        f.append(f"Typical day, from its low to its high: {pc(rg.get('med'))}; half of the days between "
+                 f"{pc(rg.get('p25'))} and {pc(rg.get('p75'))}.")
+        if rg.get("pos30") is not None:
+            f.append(f"Position in its 30-day range: {pc(rg['pos30'], 0)} (0 % is the bottom, 100 % the top).")
+    if m.get("dd_ath") is not None and m.get("days_history"):
+        f.append(f"The price is {pc(-m['dd_ath'] * 100, 0)} under the highest point of the {m['days_history']} days of "
+                 f"history we hold.")
+    for w in (30, 90):
+        p = m.get(f"pers{w}")
+        if p is not None:
+            n = min(w, int(m.get("days_history") or w))
+            f.append(f"Days with more than $50k traded, last {w} days: {round(p * n)} of {n}.")
+    if m.get("corr_d") is not None:
+        f.append(f"Daily correlation with Bitcoin: {m['corr_d']:.2f}"
+                 + (f"; daily beta to Bitcoin: {m['beta_d']:.1f}." if m.get("beta_d") is not None else "."))
+    if m.get("btc_up72_n"):
+        f.append(f"After days when Bitcoin rose 3 % or more: higher 72 hours later on {m.get('btc_up72_k') or 0} of "
+                 f"{m['btc_up72_n']} such days.")
+    if m.get("bounce_n"):
+        f.append(f"Visits to the bottom of its 30-day range: {m['bounce_n']}; {sh(m.get('hit15'))} of them reached "
+                 f"+15 % within 7 days (median best {pc(m.get('med_up7'), 0, True)}, median worst "
+                 f"{pc(m.get('med_dn7'), 0, True)}).")
+    if m.get("cat") in TU.T["en"]["cat"]:
+        f.append(TU.T["en"]["cat"][m["cat"]])
+    if cs.get("n"):
+        f.append(f"Clean influencer and Telegram calls measured: {cs['n']}; the price was higher one hour later after "
+                 f"{sh(cs.get('up1h'))} of them, {sh(cs.get('hit15'))} reached +15 % within 24 hours, the median "
+                 f"24-hour result was {TU.share(cs.get('med24'), 'en', True)}, {sh(cs.get('rug'))} ended 90 % or more "
+                 f"lower within 24 hours.")
+    else:
+        f.append("No clean influencer call of this token has been measured.")
+    if h.get("insider_ex") is not None:
+        f.append(f"Team and insider wallets hold {pc(h['insider_ex'])} of the supply (exchanges and pools not counted); "
+                 f"the top 10 other holders hold {pc(h.get('top10_ex') or 0)}.")
+    if (h.get("shares") or {}).get("exchange"):
+        f.append(f"Exchange wallets hold {pc(h['shares']['exchange'])} of the supply.")
+    n_h, kind = holder_count(h, top=bool(d.get("top")))
+    if n_h:
+        f.append(f"Holders: {n_h:,} ({HOLDER_KIND[kind]}).")
+    au = authority(h)
+    words = {"off": "revoked", "on": "still active", "conflict": "our two sources disagree"}
+    for k, lab in (("mint", "Mint authority"), ("freeze", "Freeze authority")):
+        if au.get(k):
+            f.append(f"{lab}: {words[au[k]]}.")
     listed = [x["ex"] for x in d.get("listing") or [] if x["st"] == "da"]
-    ins = d.get("ins") or {}
-    return {
-        "symbol": d.get("symbol"), "name": d.get("name"), "market_cap_usd": r(nw.get("mcap"), 0),
-        "liquidity_usd": r(nw.get("liq"), 0), "volume_24h_usd": r(nw.get("vol24"), 0), "change_24h_pct": r(nw.get("chg24")),
-        "change_7d_pct": r((d.get("chg") or {}).get("7d")), "change_30d_pct": r((d.get("chg") or {}).get("30d")),
-        "change_90d_pct": r((d.get("chg") or {}).get("90d")), "days_of_price_history": d.get("days"),
-        "age_days": r(m.get("age_d"), 0), "typical_daily_range_pct": rg.get("med"),
-        "daily_range_p25_p75_pct": [rg.get("p25"), rg.get("p75")] if rg else None,
-        "position_in_30d_range_pct": rg.get("pos30"), "drawdown_from_ath_pct": r((m.get("dd_ath") or 0) * 100, 1)
-        if m.get("dd_ath") is not None else None,
-        "days_with_volume_over_50k_share_30d": m.get("pers30"), "same_share_90d": m.get("pers90"),
-        "btc_daily_correlation": m.get("corr_d"), "btc_daily_beta": m.get("beta_d"),
-        "share_higher_72h_after_btc_up_3pct_days": m.get("btc_up_hit"), "btc_up_days_measured": m.get("btc_up_n"),
-        "bounces_from_30d_range_bottom": m.get("bounce_n"), "bounce_share_reaching_15pct_in_7d": m.get("hit15"),
-        "bounce_median_best_7d_pct": m.get("med_up7"), "bounce_median_worst_7d_pct": m.get("med_dn7"),
-        "category": m.get("cat"),
-        "influencer_calls_clean": cs.get("n"), "calls_share_higher_1h_after": cs.get("up1h"),
-        "calls_share_reaching_15pct_24h": cs.get("hit15"), "calls_median_24h_result": cs.get("med24"),
-        "calls_share_rugged": cs.get("rug"),
-        "holders_insider_share_pct_excl_exchanges_lp": h.get("insider_ex"), "holders_top10_share_pct_excl": h.get("top10_ex"),
-        "holders_exchange_share_pct": (h.get("shares") or {}).get("exchange"), "holders_hhi": h.get("hhi"),
-        "holder_count": (h.get("rc") or {}).get("holders") or h.get("n_holders_jup"),
-        "mint_authority_active": bool((h.get("rc") or {}).get("mint_auth")) if h.get("rc") else None,
-        "freeze_authority_active": bool((h.get("rc") or {}).get("freeze_auth")) if h.get("rc") else None,
-        "listed_on_exchanges": listed, "insider_events_measured": ins.get("events"),
-        "wallets_sold_into_jumps": ins.get("sold_into"), "smart_money_signals": ins.get("smart_sig"),
-    }
+    if listed:
+        f.append("Listed on: " + ", ".join(listed) + ".")
+    if ins.get("events"):
+        f.append(f"Price jumps and calls analysed for insider trading: {ins['events']}; wallets that sold into them: "
+                 f"{ins.get('sold_into') or 0}; smart-money buy signals: {ins.get('smart_sig') or 0}.")
+    name, sym = (d.get("name") or "").strip(), d.get("symbol") or ""
+    return {"v": BASIS_V, "note": BASIS_NOTE, "token": f"{name} ({sym})" if name and name != sym else sym, "facts": f}
+
+
+HOLDER_KIND = {"jup": "Jupiter's count", "day": "our daily count", "rc": "RugCheck's count"}

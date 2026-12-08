@@ -575,8 +575,8 @@ class FlagOff(Base):
         self.assertEqual(g.classify(["python3", "-m", "kol.precall", "incr"])[:2], ("insajderi", g.JOBS))
         with open(os.path.join(ROOT, "start.sh"), encoding="utf-8") as f:
             sh = f.read()
-        self.assertIn("python3 -m ops.heavy --night -m kol.precall night", sh)
-        self.assertIn("low python3 -m kol.precall incr", sh)
+        # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): both precall loops are off the start list (retired microcap job)
+        self.assertFalse([ln for ln in sh.splitlines() if "kol.precall" in ln and not ln.lstrip().startswith("#")])
 
 
 if __name__ == "__main__":

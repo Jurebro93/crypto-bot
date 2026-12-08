@@ -61,13 +61,14 @@ def make_tg(path, n_channels=3000, n_posts=130_000, text_len=300, seed=1):
 
 def make_tg_calls(path, n_channels=3000, n_calls=10):
     """kol.db with n_calls clean measured calls of every channel 'tg:chan_<i>': since 23.11. (SEO, ui/seoindex) only
-    the channels tracked as crypto call channels are on the public list."""
+    the channels tracked as crypto call channels are on the public list. 8.12. (audit influenceri-1): one token per
+    call, since repeats of one token count once."""
     from kol import store
     con = store.connect(path)
     now = int(time.time())
     con.executemany("INSERT INTO calls (tweet_id, token, handle, ts, kind, r1h, r24h, max24, mcap0) VALUES "
                     "(?,?,?,?, 'call', 0.1, 0.2, 0.5, 100000)",
-                    [(f"tg:chan_{i:05d}/{j}", "T", f"tg:chan_{i:05d}", now - (3 + j) * D)
+                    [(f"tg:chan_{i:05d}/{j}", f"T{j}", f"tg:chan_{i:05d}", now - (3 + j) * D)
                      for i in range(n_channels) for j in range(n_calls)])
     con.commit()
     con.close()

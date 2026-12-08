@@ -4,18 +4,12 @@ Before, each of them was its own Python process sleeping 24/7: ~18 MB each just 
 daily fit a process kept the fit's memory for good (Python does not hand it back). Here every run is a short
 process that ends and gives its memory back; this process only keeps the clock. Same commands, same times:
 
-  learn   run_learn.py fit      once a day after learn/config.json run_at_utc (UTC), checked every 5 min
-  learn6  run_learn.py fit --samo-tezine  hype weights every learn/config.json every_h hours (default 6)
-  exits   run_exits.py fit      once a day after exits/config.json run_at_utc (UTC), checked every 5 min
   exits_rb run_exits.py rollback every exits/config.json rollback_every_h hours: a losing exit profile goes back fast
   market  run_market.py collect every MARKET_EVERY_MIN minutes (default 60); light (no heavy lock, 9.11.)
   usage   run_usage.py tick     every USAGE_EVERY_MIN minutes (default 15); light (no heavy lock, 9.11.)
   makrosit run_makro.py tick    every MAKRO_SIT_EVERY_MIN minutes (default 60): macro situation sources; light
   makrosit_ws run_makro.py ws   always on (restarted when it exits): Binance / Bybit liquidation websockets; light
   trziste run_market.py trziste every TRZISTE_EVERY_MIN minutes (default 360): market timeline vs tokens, analysis only
-  corr    run_corr.py run       every CORR_EVERY_MIN minutes (default 60)
-  postai  run_learn.py postai   every POSTAI_EVERY_MIN minutes (default 30): AI labels of KOL posts (learn/postai.py; Telegram not since 19.11.)
-  shadow  run_learn.py shadow   every SHADOW_EVERY_MIN minutes (default 60): shadow book points + labels (learn/shadow.py)
   web     run_web.py daily      once a day at 02:00 Zagreb time (WEB_DAILY_HOUR): public tables fresh + site log row; light
   events  run_events.py tick    every EVENTS_EVERY_MIN minutes (default 5): events.db sync, feed health, stale requests; light
   evreport run_events.py ev     once a day at 23:30 Zagreb: the EV report per feature phase (events/evreport.py); light
@@ -27,6 +21,10 @@ process that ends and gives its memory back; this process only keeps the clock. 
   tocnost run_tocnost.py noc     once a day at 03:00 Zagreb (TOCNOST_HOUR): accuracy of every shown score, heavy lock
   tokenstranice run_tokenstranice.py sat  every TOKENSTRANICE_EVERY_MIN (60): the token pages + AI opinions; light
   osobe   run_osobe.py noc      once a Zagreb night at 03:20: wallets grouped into persons (osobe/); heavy lock, no API
+
+8.12. (revizija 7.12.): learn, learn6, exits (refit), shadow, masovno, postai, corr, tokenstatus and kolfill are no longer
+scheduled (retired microcap jobs, off with the owner's focus switch since 15.11.; RETIRED keeps their commands). The
+four kriticar* jobs start a process only while the owner's switch openai_kritika is on (kriticar_off).
 """
 import datetime as dt
 import json
@@ -37,6 +35,19 @@ import threading
 import time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+
+
+def kriticar_off(cmd):
+    """8.12. (revizija 7.12., raspored-2): True when cmd is a critic job (run_critic.py) and the owner's switch
+    openai_kritika is not on. Each of the four critic jobs used to start a process that opened trade.db only to answer
+    "isključen": 288 + 144 + 24 + 1 = 457 starts a day since the owner switched the critic off (27.11.). The switch is
+    read here (read-only, cached a few seconds by trade/settings.flag) at every scheduled start, so turning it on
+    brings the jobs back at their next time; the switch and its default are not changed. A switch that cannot be read
+    counts as off (settings.flag: advice only, nothing waits for it)."""
+    if len(cmd) < 2 or os.path.basename(str(cmd[1])) != "run_critic.py":
+        return False
+    from trade import settings
+    return settings.flag("openai_kritika") != "live"
 
 
 def run(name, args, light=False):
@@ -53,6 +64,11 @@ def run(name, args, light=False):
         if drustveni.skip_cmd(cmd):
             return 0
     except Exception:  # noqa: BLE001 - unreadable: the old behaviour
+        pass
+    try:   # 8.12. (revizija 7.12., raspored-2): the OpenAI critic's four jobs do not start while its switch is off
+        if kriticar_off(cmd):
+            return 0
+    except Exception:  # noqa: BLE001 - unreadable: the old behaviour (the critic's own check decides)
         pass
     # 7.11. 10:45: a "light" job waits on an API (masovno: 500 GeckoTerminal calls at 30/min = 17 min), uses little
     # memory and would otherwise hold the lock most of the time: the token status, shadow, collect and the learning
@@ -291,10 +307,20 @@ def exits_refit():
 # shadow, corr) runs only in the night window (ops/heavy.NIGHT, 01-06 Zagreb); the daily fits moved into it
 # (learn/config.json run_at_utc 02:30, exits/config.json 03:30). By day only the light, fresh jobs run: market,
 # usage, masovno (light, night-aware itself), postai (API-bound, light since 9.11.), token status.
+# 8.12.: no longer scheduled (see JOBS); the commands as they were, for whoever brings one back
+RETIRED = {
+    "learn": ["run_learn.py", "fit"], "learn6": ["run_learn.py", "fit", "--samo-tezine"],
+    "exits": ["run_exits.py", "fit"], "shadow": ["run_learn.py", "shadow"], "masovno": ["run_learn.py", "masovno"],
+    "postai": ["run_learn.py", "postai"], "corr": ["run_corr.py", "run"], "tokenstatus": ["run_hype.py", "status"],
+    "kolfill": ["kol/backfill_calls.py", "--budget", "60"],
+}
+
 JOBS = [
-    ("learn", daily, (["run_learn.py", "fit"], "learn/config.json")),
-    ("learn6", every_hours, (["run_learn.py", "fit", "--samo-tezine"], "learn/config.json", "every_h", True)),
-    ("exits", daily, (["run_exits.py", "fit"], "exits/config.json", exits_refit)),
+    # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): nine jobs of the retired microcap learning are no
+    # longer scheduled: learn, learn6, exits (the daily refit), shadow, masovno, postai, corr, tokenstatus, kolfill. All
+    # nine are OFF jobs of the owner's focus switch (ops/fokus.py) since 15.11., so run() only skipped them; RETIRED
+    # below keeps their commands, the runners and their data stay. exits_rb (the safety rollback of a losing exit
+    # profile, a KEPT job) stays.
     ("exits_rb", every_hours, (["run_exits.py", "rollback"], "exits/config.json", "rollback_every_h", True)),
     # 9.11. (audit P63): market and usage are small HTTP reads (tens of MB) and were queued behind the KOL round for up
     # to 42 min, so the macro gate (market/makro.py, 3 h window) and the spend warnings aged by an hour: light, no lock
@@ -309,20 +335,10 @@ JOBS = [
     # 20.11. (vlasnik: BTC, Fear & Greed i volumen meme platformi uz skokove i padove tokena; market/trziste.py): analysis
     # only, local databases + one free DefiLlama call (the first run backfills: up to 6 free calls); light, nice 10
     ("trziste", every, (["run_market.py", "trziste"], float(os.environ.get("TRZISTE_EVERY_MIN", "360")), True)),
+    # 8.12. (revizija 7.12., raspon; vlasnik odobrio): one latched range calculation from midcap.db into raspon.db; no
+    # network, read-only on midcap.db, at most 60 s a pass, nice 10; only the closed 4-hour steps, so hourly is enough
+    ("raspon", every, (["raspon/posao.py", "prolaz"], float(os.environ.get("RASPON_EVERY_MIN", "60")), True)),
     # 19.11. (vlasnik: "Makni 'za whatsapp' ... jer je nepotrebno"): the daily WhatsApp digest job is gone
-    ("shadow", every, (["run_learn.py", "shadow"], float(os.environ.get("SHADOW_EVERY_MIN", "60")), False, True)),
-    # 5.11.: mass shadow book (learn/masovno.py): thousands of invisible trades a day; history at night 01-06 Zagreb
-    ("masovno", every, (["run_learn.py", "masovno"], float(os.environ.get("MASOVNO_EVERY_MIN", "30")), True)),
-    # 9.11.: AI labels wait on the Haiku API (little CPU, little memory) and were queued behind the KOL round: light
-    ("postai", every, (["run_learn.py", "postai"], float(os.environ.get("POSTAI_EVERY_MIN", "30")), True)),
-    ("corr", every, (["run_corr.py", "run"], float(os.environ.get("CORR_EVERY_MIN", "60")), False, True)),
-    # 7.11.: token status (DexScreener pair still there? exact pair page, fresh mcap, GeckoTerminal fallback)
-    # light too (11:00): 30 DexScreener calls + up to 120 GeckoTerminal lookups; behind the KOL round it waited 12+ min
-    # and never ran all morning. GeckoTerminal 429s are a shared cross-process cooldown (event_calendar/http).
-    ("tokenstatus", every, (["run_hype.py", "status"], float(os.environ.get("TOKENSTATUS_EVERY_MIN", "360")), True)),
-    # 10.11. (Grok MCP audit 6): calls that were never measured (price 1 h / 24 h empty) measured at night, capped per
-    # night by kol/backfill_calls.py itself (300 GeckoTerminal requests); heavy lock, night window only
-    ("kolfill", every, (["kol/backfill_calls.py", "--budget", "60"], 60, False, True)),
     # 10.11. (Jure: "podaci bi se trebali jednom dnevno osvježiti na cijelom webu ... zadatak u 2 po noći"): public
     # tables rebuilt from our own databases, blog data blocks counted again, one row in the site log (run_web.py)
     ("web", daily_local, (["run_web.py", "daily"], WEB_HOUR)),

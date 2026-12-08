@@ -13,3 +13,8 @@ shadow/
 
 # agent worktrees (local only)
 .claude/worktrees/
+
+# Graduation Survival Tracker: local settings and data (keys are never committed)
+.env
+longtail_sample/
+longtail_data/

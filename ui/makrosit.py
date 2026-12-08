@@ -86,7 +86,7 @@ T = {
         edu_p="Short explainers for the ideas behind the numbers. Tap a topic to open it.",
         src="Sources: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, Kraken, DefiLlama, CoinGecko, "
             "alternative.me and FRED (Federal Reserve Bank of St. Louis). Derivatives and order books are read every "
-            "hour, liquidations of Binance and Bybit live, whale positions every two hours, US markets, stablecoins, "
+            "hour, liquidations of Binance and Bybit live, whale positions every six hours, US markets, stablecoins, "
             "options and exchange volume once a day.",
         longs="Longs pay", shorts="Shorts pay", axis_l="← shorts pay", axis_r="longs pay →",
         ls_short="← short", ls_long="long →",
@@ -111,7 +111,7 @@ T = {
         edu_p="Kratka objašnjenja pojmova iza brojki. Dodirni temu da je otvoriš.",
         src="Izvori: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, Kraken, DefiLlama, CoinGecko, "
             "alternative.me i FRED (Federal Reserve Bank of St. Louis). Derivati i knjige naloga čitaju se svaki sat, "
-            "likvidacije Binancea i Bybita uživo, pozicije kitova svaka dva sata, američka tržišta, stablecoini, "
+            "likvidacije Binancea i Bybita uživo, pozicije kitova svakih šest sati, američka tržišta, stablecoini, "
             "opcije i volumen burzi jednom dnevno.",
         longs="Plaćaju longovi", shorts="Plaćaju shortovi", axis_l="← plaćaju shortovi", axis_r="plaćaju longovi →",
         ls_short="← short", ls_long="long →",

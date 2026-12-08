@@ -150,7 +150,9 @@ def context(con, now=None):
 
 
 def snapshot(con, ov, now=None):
-    """Rolling 24 h and 7 d volume per platform and group right now (one row set per hour)."""
+    """DefiLlama's total24h / total7d per platform and group as it stands this hour (one row set per hour).
+    8.12. (audit makro-3): total24h is NOT a rolling 24 hours: on 7.12. every hourly reading equalled the last
+    finished UTC day, so no page may label it "last 24 hours" (ui/marketpub.livebar reads the daily series instead)."""
     ts = int((now or time.time()) // 3600 * 3600)
     protos = sources.protocols(ov)
     save_platforms(con, protos)
@@ -166,7 +168,7 @@ def snapshot(con, ov, now=None):
         a[0] += v24
         a[1] += v7
     rows += [(ts, f"all:{g}", a, b) for g, (a, b) in tot.items()]
-    if ov.get("total24h"):   # 15.11.: DefiLlama's own Solana total, for the public pages' "last 24 hours" line
+    if ov.get("total24h"):   # 15.11.: DefiLlama's own Solana total (8.12.: no page reads it as "last 24 hours")
         rows.append((ts, WHOLE, float(ov["total24h"]), float(ov.get("total7d") or 0)))
     con.executemany("INSERT OR REPLACE INTO snap VALUES (?,?,?,?)", rows)
     con.execute("DELETE FROM snap WHERE ts<?", (ts - 60 * D,))

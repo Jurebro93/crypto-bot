@@ -28,15 +28,26 @@ from 1 December 2026; nothing else in this repository is part of the submission.
 
 ## Run it
 
-Python 3.10+, no packages beyond the standard library.
+Python 3.10+, no packages beyond the standard library. Without a key, see the tracker pages on your machine:
 
 ```
-export COINGECKO_API_KEY=...        # optional; without it the public GeckoTerminal API is used (slower)
+python3 run_longtail.py sample      # loads longtail/sample_pools.tsv from the public API into longtail_sample/
+python3 run_longtail.py serve       # the tracker pages on http://127.0.0.1:8765/graduation-survival
+```
+
+`sample` stops with a one-line message when the list is not in your copy; `sample --fetch-list` then downloads it
+from the live site first (/graduation-survival/sample.tsv, one keyless request). The root `README.md` ("Run it from a
+clean copy") has the details. The settings are listed, without values, in the root `.env.example`: copy it to `.env`, fill
+in only what you have and load it with `set -a; . ./.env; set +a`, or export them yourself:
+
+```
+export LONGTAIL_CG_KEY=...          # optional; key of a paid CoinGecko on-chain plan; without it the public
+                                    # GeckoTerminal API is used (slower)
 export SOLANA_RPC_URL=...           # optional; default is public mainnet-beta
 python3 run_longtail.py backfill --from 336 --to 168   # key needed: graduations 14 to 7 days ago, full paths
 python3 run_longtail.py run         # live collector (discover, refresh, store paths)
 python3 run_longtail.py report      # writes longtail_data/site/index.html and survival.json
-python3 -m unittest tests.test_longtail_offline        # offline tests
+python3 -m unittest discover -s tests -p "test_longtail*_offline.py"   # offline tests
 ```
 
 Data lives in `longtail_data/survival.db` (or `$LONGTAIL_DIR`). Never commit keys: they are read from the environment.
@@ -50,15 +61,19 @@ Data lives in `longtail_data/survival.db` (or `$LONGTAIL_DIR`). Never commit key
 ## Full collection (`run_longtail.py jobs`)
 
 One loop with a call budget (`longtail/jobs.py`), used to spend the hackathon's Analyst key on as much data as it
-allows (500k calls to 31 Dec):
+allows (500k calls to 31 Dec). Since 8 December some of the reads listed here are off by default (1-second candles,
+holder counts, trending pools, top-trader PnL, the stored trades behind the sniper summary): see "8 December: collect
+only what the pages read" at the end.
 
 * **live, all day:** graduations of pump.fun (PumpSwap, every minute), letsbonk (Raydium, `bonk` mints) and bags
   (Meteora DAMM v2, `BAGS` mints) every 5 min; re-reads; 7-day hourly paths; per pool we saw being born: the first
   30 minutes of trades (snipers: buyers, top-5 share, early buyers who sold within 30 min), 1-second candles of the
   first 15 minutes, minute candles of the first 6 hours, holder counts at graduation / +1 h / +24 h; trending pools
   every 10 minutes.
-* **history, 01-06 CET:** graduations of every launchpad, hour by hour back to `LONGTAIL_HIST_SINCE` (default
-  2025-03-15, PumpSwap's start), each with its 7-day hourly path; at most `LONGTAIL_HIST_NIGHT` (25k) calls a night.
+* **history, 01-06 CET:** graduations of every launchpad, hour by hour backwards in time, each with its 7-day hourly
+  path; at most `LONGTAIL_HIST_NIGHT` (25k) calls a night. On 8 Dec 2026 the data reached back to 15 Sep 2025 (the
+  page's data window shows how far they reach now); older months are filled night by night, towards
+  `LONGTAIL_HIST_SINCE` (default 2025-03-15, PumpSwap's start).
   A launchpad with no graduation for `LONGTAIL_HIST_EMPTY_DAYS` (7) days in a row is finished; when all are, the step
   returns at once and logs once a night.
 * **deep history, all day:** for past graduations, newest first, what live pools get (see below).
@@ -102,7 +117,8 @@ Everything below was added for the hackathon on top of the collector (all of it 
   ends under target raises the next days' targets by itself. Requests are spaced 0.15 s (~400/min, under the plan's
   500), deep history and wallets run in batches of 40 calls with a pause, and the process runs niced. Each day's target
   is stored (`pace:target:<day>`) and drawn on the API usage page next to the actual calls.
-* **History back to March 2025** (was 1 Sep 2026), with absolute progress per launchpad (the days between two nights
+* **History heading back towards March 2025** (was 1 Sep 2026; on 8 Dec the data reached 15 Sep 2025, older months
+  follow night by night), with absolute progress per launchpad (the days between two nights
   no longer re-walk or skip hours), a launchpad that did not exist yet finished after a week of empty hours, and the
   empty-history busy loop fixed (it used to log "hist <dex>: ... h back" dozens of times a second once it was done).
 * **Deep history** (`deep_hist` in the call counter, `jobs.deep_hist_step`): for every historical graduation without
@@ -128,3 +144,37 @@ Everything below was added for the hackathon on top of the collector (all of it 
 * Tests: `tests/test_longtail_offline.py` (spin fix, launchpad finished on empty history, pacing, deep history picks only
   missing pools, age guard, wallet aggregate, candidates) and `tests/test_longtailui_offline.py` (new sections with and
   without data, target line, token card present / absent).
+
+### 8 December: collect only what the pages read
+
+The data disk was filling (`longtail_data/` grew by 807 MB in under ten hours on 7 Dec). Owner's decision: keep
+collecting what a page reads, stop filling the tables nothing reads, keep everything collected so far.
+`longtail/config.json` has one switch per writer under `"collect"` (`false` or missing: not collected; `true`:
+collected again); `longtail/paused.py` holds the list and the bookkeeping.
+
+| switch | no longer filled | what it was |
+| --- | --- | --- |
+| `seconds` | `seconds` | 1 call per graduation (1-second candles of the first 15 minutes) |
+| `holders` | `holders` | 1 call per graduation (holder counts) |
+| `trending` | `trending` | 2 calls every 10 minutes |
+| `early_trades` | `early_trades` | no call of its own: every trade of the first 30 minutes, kept next to the sniper summary. It was almost all of the database's growth |
+| `top_traders` | `i2_cg_pnl`, `i2_cg_tok`, `i2_cg_wallet` (MemeSonar's wallet database) | 1 call per candidate token and the 6-hourly aggregate |
+| `liq` | `liq` | never collected (`deep.liq` has no caller); the switch keeps it so |
+
+Collected exactly as before, because a page reads them: `pools`, `obs`, `candles`, `early` (minute candles of the
+first 6 h), `snipers` (the summary is computed from the same trades, they are just not stored), the call counter, and
+the trades around midcap pumps (`i2_trades` with their `i2_src` label).
+
+* **Nothing is deleted.** The tables and every row collected so far stay and stay readable.
+* **The calls not made are spent on nothing else.** The pacing would hand every unused call to another job by itself
+  (an idle job's share goes to the other, and a day under target raises the next days' targets). So a read that is off
+  is still walked in its old place and order, without the request: the pool or token is noted (`paused_seen`, so it is
+  not due again) and one call is counted as not made for the job that would have paid (`paused_calls`: day, job,
+  switch, n). `jobs.Budget` counts those like calls made, in the day's target, in each job's allowance and in the stop
+  at `LONGTAIL_STOP_AT`. History, minute candles, sniper reads and pump trades get the allowance they had before, no
+  more; the hourly pace line in the log says how many calls were not made on purpose.
+* **Turning a switch back on** resumes the read from the next pass and also reads what was passed over, as far as the
+  API still has it (the notes are ignored while a switch is on).
+* The morning report says in one sentence what is paused and since when, and a paused table is never listed as stale;
+  the hourly health line carries the same sentence.
+* Tests: `tests/test_longtail_paused_offline.py`.

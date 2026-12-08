@@ -566,7 +566,11 @@ class Wiring(Base):
         self.assertEqual(jobs["kriticar_dan"], ("daily_local_first", (["run_critic.py", "daily"], 6, True, 40)))
         self.assertEqual(jobs["kriticar_dubinski"], ("every", (["run_critic.py", "deep", "--auto"], 10.0, True)))
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "start.sh")) as f:
-            self.assertIn("low keep kriticar python3 run_critic.py loop", f.read())
+            sh = f.read()
+        # 8.12. (revizija 7.12., raspored-2): the watcher runs only while the owner's switch is on (read at start and
+        # every hour), no longer as a permanent idle process
+        self.assertNotIn("low keep kriticar python3 run_critic.py loop", sh)
+        self.assertIn("if kriticar_on; then low python3 run_critic.py loop", sh)
         self.assertEqual(cpuguard.classify(["python3", "run_critic.py", "trades"])[:2], ("kriticar", cpuguard.JOBS))
         calls = []
         with mock.patch.object(run_sched, "run", side_effect=lambda n, a, light=False: calls.append(n) or 0), \

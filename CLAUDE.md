@@ -74,6 +74,11 @@
 - Jutarnji izvještaj (7.12., vlasnik: „što se na stranici dodalo, koji su novi podaci osvježeni, što je s BNB tokenima”):
   report/dnevni.py, bez AI poziva; odjeljak „Što je novo” čita PR-ove iz gita i share/novosti.json, pa svaki PR koji
   mijenja nešto vidljivo korisniku dodaje unos u share/novosti.json (datum, naslov, tekst, bez env imena i ključeva).
+- Revizija 8.12. (vlasnik: „Odobravam sve prijedloge"): svih 13 prijedloga revizije se izvodi. Tablica Hyperliquid kitova na /macro-situation ostaje javna (jedina iznimka od pravila da adrese novčanika nisu javne). Disk: skupljaju se samo podaci koje stranice čitaju, ništa se ne briše i nema novog troška. Spojene izmjene Claude Code sam deploya kad provjere prođu (nikad 01–06), zatim javlja. Prekidač Solana | BNB Chain je samo na popisima coina, ne na stranici pojedinog coina.
+- Graduation Survival 2 (8.12., vlasnik: „Prikaži sve javno”): adrese kreatora i novčanika koji se ponavljaju u tokenima
+  koji umru ili se naglo sruše prikazuju se javno na trackeru, hackathon stranici i provjeri tokena (druga iznimka uz
+  tablicu kitova); samo činjenice s brojem i razdobljem (koliko lansirao, koliko umrlo, koliko palo naglo), poveznica na
+  explorer i metodu, bez etiketa poput „prevarant”, bez veze s X računom; stranice ostaju noindex.
 - Teški poslovi koji ne smiju biti prekinuti: 01–06 CET. Deploy skuplja više promjena u jedan merge.
 - Za sve što se ne može poništiti (brisanje, plaćanje, slanje van, produkcija) pitaj prije.
 - X objave (Buffer): samo sadržaj iz share/novosti.json, bez env imena, ključeva, adresa, troškova, internih servisa.

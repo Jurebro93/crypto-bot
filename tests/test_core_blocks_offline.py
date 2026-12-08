@@ -59,7 +59,10 @@ class MenuTest(unittest.TestCase):
     def test_core_first_bonus_last(self):
         names = [s for s, _ in html.SECTIONS]
         self.assertEqual(names[0], html.CORE[0])
-        self.assertEqual([p["href"] for p in html.SECTIONS[0][1]], ["/pregled", "/wallets", "/tokens", "/kol"])   # 19.11.
+        # 8.12. (USKLADI-IZBORNIK, revizija 8.12.): Pregled, the home page's four data sets in its order, then Tokeni
+        # (19.11. it was Pregled, Novčanici, Tokeni, Influenceri; Provjera ruga and Launchpadi were not core items)
+        self.assertEqual([p["href"] for p in html.SECTIONS[0][1]],
+                         ["/pregled", "/kol", "/wallets", "/provjera-ruga", "/market", "/tokens"])
         self.assertIsNone(html.BONUS)                                  # 19.11.: Natjecanje is gone
         self.assertNotIn("/natjecanje", [p["href"] for _s, items in html.SECTIONS for p in items])
 

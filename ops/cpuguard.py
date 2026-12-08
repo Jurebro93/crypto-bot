@@ -142,6 +142,9 @@ PROCESSES = (
     ("apify-stanje", "-m hype.apify", (), PROTECTED, "jedan red na startu: ugašeni Apify izvori; čita mali JSON"),
     # 15.11. navečer (owner switch fokus_midcap): one line at every start; reads trade.db / midcap.db, milliseconds
     ("fokus-stanje", "-m ops.fokus", (), PROTECTED, "jedan red na startu: poslovi za mikrokapove ugašeni / preusmjereni"),
+    # 8.12. (revizija 7.12., render-2): at every start the Claude breaker lets the first call through; one small file
+    ("claude-prekid", "-m ops.anthropic_api", (), PROTECTED, "jedan red na startu: prvi poziv Claudeu je pokušaj; "
+     "mala datoteka, bez mreže"),
     ("drustveni-stanje", "-m ops.drustveni", (), PROTECTED, "jedan red na startu: prozor osvježavanja influencera i "
      "Telegrama (19.11.: jednom u 5 dana; 27.11.: prozor ukinut, svaki dan)"),
     # 27.11. (vlasnik): one line at every start: the X budget of the day (usage.db xb_spend), milliseconds
@@ -172,6 +175,9 @@ PROCESSES = (
      "stranice tokena svaki sat iz naših baza (samo čita) i mala serija AI mišljenja (strop 0,30 $ dnevno)"),
     # 27.11. (tocnost/): once a night, reads our databases only (read-only), writes tocnost.db; nobody waits for it
     ("tocnost", "run_tocnost.py", (), JOBS, "noćna provjera točnosti prikazanih ocjena, samo čita naše baze"),
+    # 8.12. (raspon/): hourly from the scheduler, reads midcap.db only (no network), at most 60 s a pass; nobody waits
+    ("raspon", "posao.py", ("prolaz", "status"), JOBS, "raspon cijene svaki sat iz naših baza (samo čita midcap.db), "
+     "najviše 60 s po prolazu"),
     ("wallets", "run_wallets.py", (), JOBS, "registar walleta: skupljanje, ocjenjivanje, popisi"),
     # 10.11. (Grok MCP audit 9): night only, at most 200 getTransaction calls a night; waits on the network, not the CPU
     ("solfill", "-m wallets.solfill", (), JOBS, "noću upisuje iznose prodaja praćenih walleta iz transakcija (Helius)"),

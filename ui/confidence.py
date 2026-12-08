@@ -21,7 +21,7 @@ def parts_keyed(hype=None, features=None, extra=None, rug_verdict=None, event_ro
     if rug_verdict == "ODBAČEN":
         return [("odbacen", -100, "Rug filter ga je odbacio (tvrdi pad): ne ulazi se bez obzira na ostalo.")]
     if hype is not None:
-        parts.append(("hype", 0.6 * hype, f"Hype ocjena {hype:.0f}/100 daje do 60 bodova (aktivnost, volumen, kupci, tema)."))
+        parts.append(("hype", 0.6 * hype, f"Hype ocjena {hype:.0f}/100 (aktivnost, volumen, kupci, tema)."))
     xb = x.get("x") or {}
     if (f.get("x_buzz") or 0) >= 0.4 or xb.get("influencers"):
         parts.append(("x_buzz", 8, f"Na X-u ga spominje {xb.get('authors', 'više')} autora"
@@ -46,11 +46,11 @@ def parts_keyed(hype=None, features=None, extra=None, rug_verdict=None, event_ro
             txt = (f"top 10 drži {top10:.0f}%" if t10 is not None else "top 10 nepoznato") + ", " + (
                 f"bundleri {bund:.0f}%" if bd is not None else "bundleri nepoznato")
             if (t10 is not None and top10 >= 35) or (bd is not None and bund >= 15):
-                parts.append(("holders_conc", 0, f"Koncentrirani holderi: {txt}. Retrospektiva ne pokazuje da to škodi, pa "
-                                                  "ne oduzima bodove; težinu uči model."))
+                parts.append(("holders_conc", 0, f"Koncentrirani holderi: {txt}. Dosadašnji podaci ne pokazuju "
+                                                  "da to škodi."))
             else:
-                parts.append(("holders_nepoznato", 0, f"Holderi: koncentracija nepoznata ({txt}): bez podatka nema bodova "
-                                                       "za zdrave holdere."))
+                parts.append(("holders_nepoznato", 0, f"Holderi: koncentracija nepoznata ({txt}), pa se ne "
+                                                       "računa kao zdrava."))
         elif top10 < 35 and bund < 15:
             parts.append(("holders_ok", 6, f"Zdravi holderi: top 10 drži {top10:.0f}%, bundleri {bund:.0f}%."))
         else:
@@ -58,7 +58,7 @@ def parts_keyed(hype=None, features=None, extra=None, rug_verdict=None, event_ro
             # and a bundle cut would have dropped 44% of winners, so concentration is noted, not punished; the
             # learned model decides its sign from outcomes
             parts.append(("holders_conc", 0, f"Koncentrirani holderi: top 10 drži {top10:.0f}%, bundleri {bund:.0f}%. "
-                                              "Retrospektiva ne pokazuje da to škodi, pa ne oduzima bodove; težinu uči model."))
+                                              "Dosadašnji podaci ne pokazuju da to škodi."))
     if f.get("ekipa_insajder"):   # 5.11.: kol/crew: an account that amplified the call had bought before it
         parts.append(("ekipa_insajder", 8, "Ekipa: račun koji je pojačao poziv kupio je token prije poziva (insajderski ulaz)."))
     if f.get("primio_supply"):   # 5.11.: kol/traces: a tracked KOL wallet got the tokens, it did not buy them
@@ -87,7 +87,7 @@ def parts_keyed(hype=None, features=None, extra=None, rug_verdict=None, event_ro
     for k in ("snaga_volumen", "rast_holdera", "organski"):
         if (f.get(k) or 0) >= 0.6:
             parts.append((k, 3, {"snaga_volumen": "Drži volumen blizu svog najboljeg sata.",
-                                 "rast_holdera": "Broj holdera raste barem 6% na sat.",
+                                 "rast_holdera": "Broj holdera brzo raste.",
                                  "organski": "Novi holderi prate transakcije: promet nije samo vrtnja botova."}[k]))
     return parts
 

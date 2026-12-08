@@ -39,8 +39,8 @@ _E = [
     ("likvidnost", "liquidity", "Liquidity", "What is liquidity in crypto?",
      "How much money sits in the trading pool, which decides how much you can buy or sell without moving the price.",
      "A token with $5k of liquidity jumps or crashes on a single $500 trade, and you may not be able to sell at the "
-     "price you see. Liquidity can also be pulled by the creator, which is the classic rug pull. MemeSonar ignores "
-     "tokens with liquidity under $10k and treats a pool smaller than 0.2% of the market cap as a fake price.",
+     "price you see. Liquidity can also be pulled by the creator, which is the classic rug pull. MemeSonar leaves "
+     "out tokens with too little liquidity and treats a pool that is tiny next to the market cap as a fake price.",
      "A $1M token with $300k liquidity is easy to trade; a $1M token with $2k liquidity is a trap.", None),
     ("volumen", "trading-volume", "Trading volume", "What is trading volume?",
      "The dollar value of all buys and sells in a period, usually the last 24 hours.",
@@ -108,7 +108,7 @@ _E = [
     ("bundler", "bundler", "Bundler", "What is a bundler in crypto?",
      "Someone who buys a large part of a new token in the same second it launches, spread over many wallets.",
      "It makes the token look like it has many buyers, while one person holds the supply and can sell it all at once. "
-     "More than 15% of supply in bundled wallets is a red flag.", "", None),
+     "A large share of supply in bundled wallets is a red flag.", "", None),
     ("sniper", "sniper-bot", "Sniper bot", "What is a sniper bot?",
      "A bot that buys a token in the first seconds after launch to sell it quickly.",
      "Snipers sell as soon as the price rises a little, so their buys are not a sign of real interest. MemeSonar never "
@@ -156,7 +156,7 @@ _E = [
     ("moc-poziva", "call-power", "Call power", "What is call power?",
      "A 0-100 score for how much an influencer's calls move price and volume on average.",
      "It combines the hit rate (how many calls grow 50%+ in 24 hours), growth after 1 and 24 hours, how many buyers a "
-     "post brings, whether the influencer was first and how rarely their tokens rug; late calls take points away. Until "
+     "post brings, whether the influencer was first and how rarely their tokens rug; late calls lower it. Until "
      "an influencer has enough measured calls the score stays cautious.", "",
      ("/influencers", "Influencers ranked by call power")),
     ("pogodak", "hit-rate", "Hit rate", "What is a hit rate for crypto calls?",
@@ -264,7 +264,7 @@ _E = [
      "hours give the best prices to buy and sell, but they are also the most crowded with bots and fast traders.", "14:00-24:00 UTC is the US session (09:00-19:00 in New York).",
      ("/best-time-to-trade-crypto", "Best time to trade crypto, by hour")),
     ("dugorocni-token", "long-term-tokens", "Long-term token", "What makes a meme coin a long-term token?",
-     "An older token (3+ weeks, $5M+ market cap, $100k+ daily volume) that survives and keeps growing.",
+     "An older token with a larger market cap and steady daily volume that survives and keeps growing.",
      "A safer layer than hunting brand-new tokens. MemeSonar looks for tokens that recover from drops, outgrow SOL and "
      "do not lose holders, and checks the top 20 holders and exchange share every week.", "Fartcoin and Useless.",
      ("/solana-meme-coins", "Top Solana meme coins")),

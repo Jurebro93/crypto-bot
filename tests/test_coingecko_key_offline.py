@@ -127,12 +127,15 @@ class Plan(unittest.TestCase):
         self.assertEqual(f(self.info(100_000, 100_000, self.NOV1), self.NOV1), 3_166)         # Basic: 95k over 30 days
         self.assertEqual(f(self.info(500_000, 500_000, self.NOV1), self.NOV1), 15_833)        # Analyst: 475k over 30 days
         self.assertEqual(f(self.info(500_000, 413_000, self.NOV20), self.NOV20), 35_272)      # unused credits raise the later days
-        self.assertEqual(f(self.info(100_000, 61_503, self.NOV20, n_at=1_126), self.NOV20 + 60), 6_262)   # production 20.11.
+        # 8.12. (revizija 7.12., CoinGecko 5.B): was 6,262 = 1,126 already spent + a full day's share of the rest; the
+        # day's spend belongs to the amount that is divided: (61,503 + 1,126 - 5,000) / 11 days
+        self.assertEqual(f(self.info(100_000, 61_503, self.NOV20, n_at=1_126), self.NOV20 + 60), 5_239)   # production 20.11.
         # nearly used up: (40,000 - 5 % of 500k) / 11 days left
         self.assertEqual(f(self.info(500_000, 40_000, self.NOV20), self.NOV20), 1_363)
         self.assertEqual(f(self.info(500_000, 20_000, self.NOV20), self.NOV20), 0)            # inside the reserve
         # the day's calls spent before the reading are in "remaining" already: added back the same day only
-        self.assertEqual(f(self.info(500_000, 40_000, self.NOV20, n_at=500), self.NOV20 + 3600), 1_863)
+        # (8.12.: was 1,863 = 500 + 1,363; now (40,000 + 500 - 25,000) / 11: the same cap whenever the day is read)
+        self.assertEqual(f(self.info(500_000, 40_000, self.NOV20, n_at=500), self.NOV20 + 3600), 1_409)
         self.assertEqual(f(self.info(500_000, 40_000, self.NOV20 - 86400, n_at=500), self.NOV20), 1_363)
         self.assertEqual(f(None, self.NOV20), 3000)                                             # no reading
         self.assertEqual(f({"ts": self.NOV20, "plan": "X"}, self.NOV20), 3000)                 # no credit figure
@@ -168,10 +171,11 @@ class Plan(unittest.TestCase):
         self.assertEqual(http._cg_read(self.NOV20)["jobs"], {"racun": 1})      # the one call is counted
         http.cg_account(self.NOV20 + 5 * 3600, fetch=ok)
         self.assertEqual(len(calls), 1)                                          # not again within 6 h
-        self.assertEqual(http.cg_cap(self.NOV20), 35_236)
+        # 8.12.: (412,588 + the 1 call of the reading - 25,000) / 11 = 35,235 (was 1 + 35,235.27 -> 35,236)
+        self.assertEqual(http.cg_cap(self.NOV20), 35_235)
         line = http.cg_account_line(self.NOV20)
         self.assertIn("coingecko račun: plan Analyst, ovaj mjesec 87.412 od 500.000 poziva, 500/min", line)
-        self.assertIn("dnevni strop 35.236 (iz plana)", line)
+        self.assertIn("dnevni strop 35.235 (iz plana)", line)
         self.assertNotIn("CG-secret", line)
 
         def boom(url, headers):

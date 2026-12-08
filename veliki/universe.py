@@ -117,7 +117,8 @@ def non_meme(sym, name=None):
 
 def group(pairs):
     """{mint: {"symbol", "name", "liq" (sum of the real pools), "deep" (the deepest pool), "mcap", "vol24",
-    "created_ts", "dexes"}} of DexScreener pairs (Solana only)."""
+    "created_ts", "dexes", "fdv", "fdv_only"}} of DexScreener pairs (Solana only). 8.12. (audit app-a-4): "mcap" is
+    still marketCap or, when the pool has none, the FDV; "fdv_only" says which, so a list can label it."""
     out = {}
     for p in pairs or []:
         if (p.get("chainId") or "solana") != "solana":
@@ -127,12 +128,15 @@ def group(pairs):
         if not m:
             continue
         g = out.setdefault(m, {"mint": m, "symbol": b.get("symbol"), "name": b.get("name"), "liq": 0.0, "deep": None,
-                               "mcap": 0.0, "vol24": 0.0, "created_ts": None, "dexes": set(), "pairs": 0})
+                               "mcap": 0.0, "vol24": 0.0, "created_ts": None, "dexes": set(), "pairs": 0,
+                               "fdv": None, "fdv_only": False})
         lq = _f((p.get("liquidity") or {}).get("usd")) or 0.0
         g["liq"] += lq
         g["vol24"] += _f((p.get("volume") or {}).get("h24")) or 0.0
         if g["deep"] is None or lq > (_f((g["deep"].get("liquidity") or {}).get("usd")) or 0.0):
             g["mcap"] = _f(p.get("marketCap") or p.get("fdv")) or 0.0   # the deepest pool's MC (one pool's can be wrong)
+            g["fdv"] = _f(p.get("fdv"))
+            g["fdv_only"] = not _f(p.get("marketCap")) and bool(g["fdv"])
         c = p.get("pairCreatedAt")
         if c:
             c = int(c) // 1000 if int(c) > 10 ** 11 else int(c)
@@ -191,6 +195,16 @@ def liq_of(g):
 def vol_of(g):
     """24 h volume: the larger of DexScreener's (its top pools) and Jupiter's (every venue)."""
     return max(g.get("vol24") or 0.0, _f((g.get("jup") or {}).get("vol24")) or 0.0)
+
+
+def gate_facts(g):
+    """The quality gate's facts of one group (kvaliteta/vrata.py, 8.12.): the best liquidity we see (Jupiter's over
+    every pool, else the sum of the pools DexScreener returned), the larger 24 h volume, the market cap (the FDV apart
+    when the pool gave no market cap) and Jupiter's tags when the group carries them."""
+    mc = g.get("mcap") or None
+    return {"mint": g.get("mint"), "symbol": g.get("symbol"), "name": g.get("name"),
+            "mcap": None if g.get("fdv_only") else mc, "fdv": g.get("fdv") or (mc if g.get("fdv_only") else None),
+            "liq": max(liq_of(g)), "vol24": vol_of(g), "tags": (g.get("jup") or {}).get("tags") or ()}
 
 
 OWN_REASON = "vlastiti token pokusa"
@@ -268,8 +282,12 @@ def select(groups, now, seeds=(), archived=frozenset(), curve_dex=(), cap=MAX_LI
 def data_judge(g, archived=frozenset(), curve_dex=(), lo=None, hi=None, min_liq=None):
     """Why this mint is NOT in the midcap DATA universe (veliki/midcap.py), else None. Wider than judge(): MC lo-hi
     (DATA_MIN_MCAP-DATA_MAX_MCAP, 2M-200M), the deepest pool an AMM (bonded, never a curve) with liquidity >= min_liq,
-    not a fake pool (liquidity >= half the MC), not in the rug archive, not a stable / LST / stock; no age or volume
-    floor (the data wants the young trending midcaps too)."""
+    not a fake pool (liquidity >= half the MC), not in the rug archive, not a stable / LST / stock; no age floor (the
+    data wants the young trending midcaps too). 8.12. (vlasnik: "likvidnost 30.000, market cap 118 milijuna i 0
+    voljoma"): these are the HARD rules only; whether the token trades, has liquidity that fits its value and is a
+    meme is the one quality gate's answer (kvaliteta/vrata.py), asked right after this by the collector
+    (veliki/midcap.snapshot with gate_facts()), which moves a failing token to "izvan praćenja" instead of refusing it
+    for good."""
     lo = DATA_MIN_MCAP if lo is None else lo
     hi = DATA_MAX_MCAP if hi is None else hi
     min_liq = DATA_MIN_LIQ if min_liq is None else min_liq

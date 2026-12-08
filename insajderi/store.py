@@ -299,8 +299,15 @@ def db_path():
     return os.path.join(ROOT, "insajderi.db")
 
 
-def connect(path=None):
-    con = sqlite3.connect(path or db_path(), timeout=60)
+# 8.12. (revizija, prijedlog 12: "database is locked", 5 insajderi2 passes in 48 h): the pass is a batch job, so it
+# waits for another writer of insajderi.db (the Long Tail collector, the live loops) instead of dying after 60 s; the
+# loops keep the short wait. The other side: longtail/wallets.aggregate no longer holds the write lock for minutes.
+BUSY_S = 60
+PASS_BUSY_S = int(os.environ.get("INSAJDERI_BUSY_S", "600"))
+
+
+def connect(path=None, timeout=None):
+    con = sqlite3.connect(path or db_path(), timeout=BUSY_S if timeout is None else timeout)
     con.executescript(SCHEMA)
     migrate(con)
     return con

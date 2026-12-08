@@ -44,6 +44,9 @@ L = {
         h1="{name} ({sym})", sub="price, volume, holders and who called it",
         lead="{name} is a Solana meme coin with a market cap of {mc}, {liq} of liquidity and {vol} traded in the last 24 "
              "hours.{since}", since=" MemeSonar has tracked it since {d}.",
+        # 8.12. (audit coin-3): the same sentence for a token we hold no evidence of being a meme coin
+        lead_n="{name} is a Solana token with a market cap of {mc}, {liq} of liquidity and {vol} traded in the last 24 "
+               "hours.{since}",
         back="← Top Solana meme coins", lb="/solana-meme-coins", prof="/coin/", infl="/influencer/", tg="/telegram/",
         frozen={"rug": "We no longer track this token: it was flagged as a rug on {d}. The numbers below are frozen as "
                        "of that day.",
@@ -55,6 +58,14 @@ L = {
         thin="Too little data so far: {n} days of price history (we need {m}). The page stays out of search results "
              "until there is enough, and the AI opinion is written once there is.",
         cards=("Price", "Market cap", "24h change", "Liquidity", "24h volume", "Category"),
+        card_liq={"all": "Liquidity (all pools)", "pool": "Liquidity (one pool)"},
+        card_vol={"all": "24h volume", "pool": "24h volume (that pool)"},
+        frozen_top="We stopped tracking this token in detail on {d}. The price, market cap, holders and liquidity "
+                   "at the top of this page are current. The statistics and holder tables further down are from {d}.",
+        stats_h_frozen="Statistics as of {d}",
+        hold_kind={"jup": "Holders (Jupiter's count)", "day": "Holders (our daily count)",
+                   "rc": "Holders (RugCheck's count)"},
+        auth_conf="sources disagree ⚠", ex_unknown="not identified",
         ch_px="Price", ch_mc="Market cap", ch_vol="Daily volume", ch_liq="Liquidity", ch_hold="Holders",
         ch_d="daily, last {n} days", ch_14="last 14 days",
         stats_h="Statistics", stats=("Typical daily range", "Half of the days between", "30-day range",
@@ -64,13 +75,14 @@ L = {
                                      "Higher 72 h after a Bitcoin +3 % day", "Visits to the 30-day bottom (back-to-back days count once)",
                                      "Bounces that reached +15 % in 7 days", "Median best / worst 7 days after",
                                      "Age", "Category"),
-        days="{n} days", of="{k} of {n}", cat={"A": "A: old, steady volume, follows Bitcoin",
-                                               "B": "B: steady volume", "C": "C: young or sporadic volume"},
+        days="{n} days", days_min="more than {n} days", of="{k} of {n}",
+        cat={"A": "A: old, steady volume, follows Bitcoin",
+             "B": "B: steady volume", "C": "C: young or sporadic volume"},
         b_h="Last bounces from the bottom of the 30-day range", bcols=("Day", "Best in 7 days", "Worst in 7 days"),
         int_h="What the numbers say", int_note="Plain-language reading of the numbers above, by fixed rules. Not "
                                                "advice.", risks_h="Risks",
         op_h="Opinion", op_none="No AI opinion yet: it is written once a day for tokens with enough data.",
-        op_date="Written {d} from the numbers on this page by {model}.",
+        op_date="Written {d} from that day's numbers by {model}.",
         calls_h="Who called it", calls_note="Influencer and Telegram calls older than 24 hours and what the price did "
         "after them. Clean calls only: measured, not posted after the price had already doubled, not found through "
         "searches for winners, no bot accounts.",
@@ -96,7 +108,7 @@ L = {
         lsig_cols=("Date", "Signal", "Exchange", "Price after 24 h", "after 7 d"),
         lsig_kind={"pre_listing": "supply moved to an exchange that does not list it yet",
                    "deposit_sell": "deposit to an exchange that already lists it (possible selling)",
-                   "other": "other"},
+                   "other": "other", "unknown": "supply moved to an exchange wallet we could not identify"},
         ins_h="Insiders and smart money",
         ins_note="Counts only, from our wallet analysis of this token's jumps and calls older than 24 hours.",
         ins=("Price jumps and calls analysed", "Wallets that traded them", "Bought before the jump or call",
@@ -105,7 +117,7 @@ L = {
         lock_h="What members see on top",
         lock=("{n} influencer calls from the last 24 hours, live", "Live influencer and Telegram calls",
               "Live signals: smart money, listings and the odds of a jump", "Our entry zone for this token",
-              "Our demo and Autopilot trades on this token",
+              "Our demo trades on this token",
               "Fresh listing and insider signals (public here after 24 hours)"),
         cta="Request access", home="/",
         fb_h="Feedback", fb_none="No comments yet.", fb_login="Log in to comment and vote", fb_acc="No account?",
@@ -128,6 +140,8 @@ L = {
         h1="{name} ({sym})", sub="cijena, volumen, holderi i tko ga je zvao",
         lead="{name} je Solana meme coin s tržišnom vrijednošću {mc}, {liq} likvidnosti i {vol} trgovanja u zadnja 24 "
              "sata.{since}", since=" MemeSonar ga prati od {d}.",
+        lead_n="{name} je Solana token s tržišnom vrijednošću {mc}, {liq} likvidnosti i {vol} trgovanja u zadnja 24 "
+               "sata.{since}",
         back="← Najveći Solana meme coini", lb="/hr/solana-meme-coini", prof="/hr/coin/", infl="/hr/influencer/",
         tg="/hr/telegram/",
         frozen={"rug": "Ovaj token više ne pratimo: {d} je označen kao rug. Brojke ispod su zamrznute na taj dan.",
@@ -139,6 +153,14 @@ L = {
         thin="Premalo podataka: dosad {n} dana povijesti cijene (treba nam {m}). Stranica ostaje izvan rezultata "
              "pretrage dok ne skupi dovoljno, a mišljenje AI-ja piše se tek tada.",
         cards=("Cijena", "Tržišna vrijednost", "Promjena 24 h", "Likvidnost", "Volumen 24 h", "Kategorija"),
+        card_liq={"all": "Likvidnost (svi poolovi)", "pool": "Likvidnost (jedan pool)"},
+        card_vol={"all": "Volumen 24 h", "pool": "Volumen 24 h (taj pool)"},
+        frozen_top="Ovaj token smo prestali detaljno pratiti {d}. Cijena, tržišna vrijednost, holderi i likvidnost na "
+                   "vrhu stranice su današnji. Statistika i tablice holdera niže na stranici su od {d}.",
+        stats_h_frozen="Statistika na dan {d}",
+        hold_kind={"jup": "Holderi (broji Jupiter)", "day": "Holderi (naše dnevno brojanje)",
+                   "rc": "Holderi (broji RugCheck)"},
+        auth_conf="izvori se ne slažu ⚠", ex_unknown="nije prepoznata",
         ch_px="Cijena", ch_mc="Tržišna vrijednost", ch_vol="Dnevni volumen", ch_liq="Likvidnost", ch_hold="Holderi",
         ch_d="dnevno, zadnjih {n} dana", ch_14="zadnjih 14 dana",
         stats_h="Statistika", stats=("Tipičan dnevni raspon", "Pola dana između", "Raspon 30 dana",
@@ -148,13 +170,14 @@ L = {
                                      "Viši 72 h nakon dana Bitcoina +3 %", "Dolasci na dno 30 dana (uzastopni dani broje se jednom)",
                                      "Odbijanja koja su dosegla +15 % u 7 dana", "Medijan najboljeg / najgoreg u 7 dana",
                                      "Dob", "Kategorija"),
-        days="{n} dana", of="{k} od {n}", cat={"A": "A: star, stalan volumen, prati Bitcoin", "B": "B: stalan volumen",
-                                               "C": "C: mlad ili nestalan volumen"},
+        days="{n} dana", days_min="više od {n} dana", of="{k} od {n}",
+        cat={"A": "A: star, stalan volumen, prati Bitcoin", "B": "B: stalan volumen",
+             "C": "C: mlad ili nestalan volumen"},
         b_h="Zadnja odbijanja s dna 30-dnevnog raspona", bcols=("Dan", "Najbolje u 7 dana", "Najgore u 7 dana"),
         int_h="Što kažu brojke", int_note="Čitanje brojki iznad jednostavnim riječima, po stalnim pravilima. Nije "
                                           "savjet.", risks_h="Rizici",
         op_h="Mišljenje", op_none="Još nema mišljenja AI-ja: piše se jednom dnevno za tokene s dovoljno podataka.",
-        op_date="Napisano {d} iz brojki s ove stranice, model {model}.",
+        op_date="Napisano {d} iz brojki tog dana, model {model}.",
         calls_h="Tko ga je zvao", calls_note="Pozivi influencera i Telegram kanala stariji od 24 sata i što je cijena "
         "napravila nakon njih. Samo čisti pozivi: izmjereni, ne nakon što se cijena već udvostručila, ne nađeni preko "
         "pretrage pobjednika, bez bot računa.",
@@ -179,7 +202,8 @@ L = {
         lsig_h="Listing signali (stariji od 24 sata)",
         lsig_cols=("Datum", "Signal", "Burza", "Cijena nakon 24 h", "nakon 7 d"),
         lsig_kind={"pre_listing": "ponuda poslana na burzu koja ga još ne lista",
-                   "deposit_sell": "depozit na burzu koja ga već lista (moguća prodaja)", "other": "ostalo"},
+                   "deposit_sell": "depozit na burzu koja ga već lista (moguća prodaja)", "other": "ostalo",
+                   "unknown": "ponuda poslana na novčanik burze koji nismo prepoznali"},
         ins_h="Insajderi i pametni novac",
         ins_note="Samo zbrojevi, iz naše analize novčanika na skokovima i pozivima ovog tokena starijim od 24 sata.",
         ins=("Analiziranih skokova cijene i poziva", "Novčanika koji su njima trgovali", "Kupili prije skoka ili poziva",
@@ -188,7 +212,7 @@ L = {
         lock_h="Što članovi vide uz to",
         lock=("{n} poziva influencera iz zadnja 24 sata, uživo", "Pozivi influencera i Telegram kanala uživo",
               "Živi signali: pametni novac, listinzi i šansa za skok", "Naša zona ulaza za ovaj token",
-              "Naši demo i Autopilot tradeovi na ovom tokenu",
+              "Naši demo tradeovi na ovom tokenu",
               "Svježi listing i insajderski signali (ovdje javno nakon 24 sata)"),
         cta="Zatraži pristup", home="/hr",
         fb_h="Povratne informacije", fb_none="Još nema komentara.", fb_login="Prijavi se za komentar i glas",
@@ -230,7 +254,7 @@ def _read(slug=None, mint=None):
         return None, None
     try:
         p = S.page(con, mint=mint, slug=slug)
-        return p, (S.opinion(con, p["mint"]) if p else None)
+        return p, (_op(S, con, p["mint"]) if p else None)
     except Exception:  # noqa: BLE001 - an older or broken file: no extra sections
         return None, None
     finally:
@@ -243,11 +267,31 @@ def _opinion(mint):
     if con is None:
         return None
     try:
-        return S.opinion(con, mint)
+        return _op(S, con, mint)
     except Exception:  # noqa: BLE001
         return None
     finally:
         con.close()
+
+
+RAW_KEY = re.compile(r"\b[a-z][a-z0-9]*_[a-z0-9_]+\b")   # an internal field name ("liquidity_usd") in a text
+
+
+def _op(S, con, mint):
+    """The stored AI opinion, or None when it was written from raw field names (7.12. audit coin-6: before
+    podaci.BASIS_V 2 the model got snake_case keys and unit-less shares, quoted them and read a share of 1.0 as "only 1
+    day"). Such an opinion is not shown; the daily batch writes a new one from finished sentences."""
+    from tokenstranice import podaci
+    op = S.opinion(con, mint)
+    if not op:
+        return None
+    r = con.execute("SELECT basis FROM opinions WHERE mint=?", (mint,)).fetchone()
+    return op if r and str(r[0] or "").startswith(podaci.BASIS_MARK) else None
+
+
+def _op_clean(o):
+    """True when an opinion's text and risks carry no internal field name."""
+    return not any(RAW_KEY.search(str(x or "")) for x in [o.get("text")] + list(o.get("risks") or []))
 
 
 def _fb(mint, user=None, mod=False):
@@ -314,6 +358,10 @@ def charts_html(d, lang, skip=()):
     px = [tuple(x) for x in h.get("px") or []]
     up = len(px) >= 2 and px[-1][1] >= px[0][1]
     n = len(px)
+    from tokenstranice import podaci
+    ho = d.get("holders") or {}
+    hold_pts = ([tuple(x) for x in ho.get("hist") or []]
+                if podaci.holder_count(ho, top=bool(d.get("top")))[1] in ("day", None) else [])
     out = "".join((
         "" if "px" in skip else
         _chart(t["ch_px"], px, t["ch_d"].format(n=n), "#16a34a" if up else "#dc2626", lambda v: P._price(v, lang), sym),
@@ -323,13 +371,13 @@ def charts_html(d, lang, skip=()):
         _chart(t["ch_vol"], [tuple(x) for x in h.get("vol") or []], t["ch_d"].format(n=len(h.get("vol") or [])),
                "#0891b2", lambda v: P._usd(v, lang), sym),
         _chart(t["ch_liq"], [tuple(x) for x in h.get("liq") or []], t["ch_14"], "#7c3aed", lambda v: P._usd(v, lang), sym),
-        _chart(t["ch_hold"], [tuple(x) for x in (d.get("holders") or {}).get("hist") or []],
-               t["ch_d"].format(n=len((d.get("holders") or {}).get("hist") or [])), "#0f766e",
+        _chart(t["ch_hold"], hold_pts, t["ch_d"].format(n=len(hold_pts)), "#0f766e",
                lambda v: P._int(round(v), lang), sym)))
     return f"<div class=charts>{out}</div>" if out else ""
 
 
-def stats_html(d, lang):
+def stats_html(d, lang, frozen_ts=None):
+    """frozen_ts: the day a no longer tracked token's numbers are from; the heading then says so."""
     t = L[lang]
     m, rg, ch, P = d.get("m") or {}, d.get("range") or {}, d.get("chg") or {}, _P()
     rows = []
@@ -353,20 +401,23 @@ def stats_html(d, lang):
     if m.get("corr_d") is not None:
         add(8, f"{_num(m.get('corr_d'), lang)} / {_num(m.get('corr_4h'), lang)}")
         add(9, _num(m.get("beta_d"), lang))
-    if m.get("btc_up_n"):
-        add(10, f"{_sh(m.get('btc_up_hit'), lang)} ({t['of'].format(k=round((m.get('btc_up_hit') or 0) * m['btc_up_n']), n=m['btc_up_n'])})")
+    if m.get("btc_up72_n"):     # 7.12. (audit coin-11): the share with the counts it was measured on
+        add(10, f"{_sh(m.get('btc_up_hit'), lang)} ({t['of'].format(k=m.get('btc_up72_k') or 0, n=m['btc_up72_n'])})")
+    elif m.get("btc_up_n") and "btc_up72_n" not in m:   # a snapshot from before the counts: the share alone
+        add(10, _sh(m.get("btc_up_hit"), lang))
     if m.get("bounce_n"):
         add(11, str(m["bounce_n"]))
         add(12, _sh(m.get("hit15"), lang))
         add(13, f"{_pc(m.get('med_up7'), lang, 0, True)} / {_pc(m.get('med_dn7'), lang, 0, True)}")
-    if m.get("age_d") is not None:
-        add(14, t["days"].format(n=int(m["age_d"])))
+    if m.get("age_d") is not None:   # 8.12. (coin-8): a floored creation date is only a lower bound
+        add(14, t["days_min" if m.get("age_min") else "days"].format(n=int(m["age_d"])))
     if m.get("cat") in t["cat"]:
         add(15, t["cat"][m["cat"]])
     if not rows:
         return ""
     body = "".join(f"<tr><td>{k}</td><td class=n><b>{v}</b></td></tr>" for k, v in rows)
-    out = f"<h2 class=s>{t['stats_h']}</h2><div class=tw><table><tbody>{body}</tbody></table></div>"
+    head = t["stats_h_frozen"].format(d=_day(frozen_ts)) if frozen_ts else t["stats_h"]
+    out = f"<h2 class=s>{head}</h2><div class=tw><table><tbody>{body}</tbody></table></div>"
     bl = d.get("bounces") or []
     if bl:
         out += (f"<h3 style='margin:18px 0 8px'>{t['b_h']}</h3>" + _table(t["bcols"], [
@@ -392,7 +443,7 @@ def opinion_html(op, d, lang, private=False):
     if not d.get("enough"):
         return ""
     head = f"<h2 class=s>{t['op_h']}</h2>"
-    if not op or not op.get(lang):
+    if not op or not op.get(lang) or not _op_clean(op[lang]):
         return head + f"<p class=mut>{t['op_none']}</p>"
     o = op[lang]
     tn = " translate=no" if private else ""
@@ -451,25 +502,30 @@ def holders_html(d, lang, top=False):
                        for k, v in sorted(sh.items(), key=lambda kv: -kv[1]) if k in t["cls"] and v > 0)
         out.append(f"<p class=mut>{t['hold_note']}</p>{bars}")
     rows = []
-    rc, jp = h.get("rc") or {}, h.get("jup") or {}
+    rc = h.get("rc") or {}
     if h.get("insider_ex") is not None:
         rows.append((t["conc"][0], _pc(h["insider_ex"], lang, 1)))
         rows.append((t["conc"][1], _pc(h.get("top10_ex"), lang, 1)))
         if h.get("hhi") is not None:
             rows.append((t["conc"][2], _num(h["hhi"], lang, 0)))
-    n_h = rc.get("holders") or (None if top else h.get("n_holders_jup"))
-    if n_h:
-        rows.append((t["conc"][3], P._int(n_h, lang)))
-    if rc.get("top10") is not None:
-        rows.append((t["conc"][4], _pc(rc["top10"] * (100 if rc["top10"] <= 1 else 1), lang, 1)))
+    # 7.12. (audit coin-10, coin-7): ONE holder count and ONE answer per authority on the page (podaci.holder_count,
+    # podaci.authority). The top 100 page has both above (its Holders card, its safety table), so no second copy here,
+    # and no second top-10 share either.
+    from tokenstranice import podaci
+    if not top:
+        n_h, kind = podaci.holder_count(h, top=bool(d.get("top")))
+        if n_h:
+            rows.append((t["hold_kind"][kind], P._int(n_h, lang)))
+        if rc.get("top10") is not None:
+            rows.append((t["conc"][4], _pc(rc["top10"] * (100 if rc["top10"] <= 1 else 1), lang, 1)))
     if rc.get("lp_locked") is not None:
         rows.append((t["conc"][5], _pc(rc["lp_locked"], lang)))
-    if rc:
-        rows.append((t["conc"][6], t["auth_on"] if rc.get("mint_auth") else t["auth_off"]))
-        rows.append((t["conc"][7], t["auth_on"] if rc.get("freeze_auth") else t["auth_off"]))
-    elif jp and not top:
-        rows.append((t["conc"][6], t["auth_off"] if jp.get("mint_off") else t["auth_on"]))
-        rows.append((t["conc"][7], t["auth_off"] if jp.get("freeze_off") else t["auth_on"]))
+    if not top:
+        au = podaci.authority(h)
+        word = {"off": t["auth_off"], "on": t["auth_on"], "conflict": t["auth_conf"]}
+        for k, i in (("mint", 6), ("freeze", 7)):
+            if au.get(k):
+                rows.append((t["conc"][i], word[au[k]]))
     if rows:
         out.append("<div class=tw style='margin-top:12px'><table><tbody>" + "".join(
             f"<tr><td>{k}</td><td class=n><b>{v}</b></td></tr>" for k, v in rows) + "</tbody></table></div>")
@@ -489,7 +545,9 @@ def holders_html(d, lang, top=False):
     ls = (d.get("lsig") or {}).get("list") or []
     if ls:
         out.append(f"<h3 style='margin:16px 0 6px'>{t['lsig_h']}</h3>" + _table(t["lsig_cols"], [
-            (_day(s["ts"]), t["lsig_kind"].get(s["kind"], s["kind"]), esc(s.get("ex") or "–"),
+            (_day(s["ts"]), t["lsig_kind"]["unknown" if s["kind"] == "pre_listing" and not s.get("ex") else s["kind"]
+                                           if s["kind"] in t["lsig_kind"] else "other"],
+             esc(s.get("ex") or t["ex_unknown"]),
              f"<span class={_cls(s.get('r24h'))}>{_pc(s.get('r24h'), lang, 1, True)}</span>",
              f"<span class={_cls(s.get('r7d'))}>{_pc(s.get('r7d'), lang, 1, True)}</span>") for s in ls], 3))
     if not out:
@@ -622,7 +680,7 @@ def graduation_html(mint, lang):
     return (f"<h2 class=s id=bondanje>{t['h']}</h2><div class=tpo><p><b>{res}</b></p>"
             + (f"<ul>{lis}</ul>" if lis else "")
             + f"<p><a href={LT.PUB[lang]}>{t['link']}</a> <span class=mut style='font-size:13px'>{t['note']}</span>"
-              f"</p></div>")
+              f"</p>{LT.credit(lang)}</div>")
 
 
 # ---------- the whole public page (midcaps without a top 100 page) ------------------------------------------------------
@@ -665,7 +723,7 @@ def page(slug, lang):
     p, op = _read(slug=slug)
     if not p or not p.get("data"):
         return None
-    d, t, P = p["data"], L[lang], _P()
+    d, t, P = podaci.sane(p["data"]), L[lang], _P()
     canon = p["slug"]
     mint, sym_raw = p["mint"], P._sym(p.get("symbol") or d.get("symbol"), p["mint"])
     name_raw = (p.get("name") or "").strip()
@@ -678,9 +736,16 @@ def page(slug, lang):
     enough = bool(p.get("enough"))
     # 7.12. (audit): "tracked since" = the earliest daily candle the page shows (its chart), else no such sentence
     first = min((int(x[0]) for x in (d.get("hist") or {}).get("px") or [] if x and x[0]), default=None)
-    lead = t["lead"].format(name=name, mc=P._usd(nw.get("mcap"), lang), liq=P._usd(nw.get("liq"), lang),
-                            vol=P._usd(nw.get("vol24"), lang), since=t["since"].format(d=_day(first)) if first else "")
+    try:   # 8.12.: "a Solana meme coin" only with evidence that it is one (kvaliteta/vrata), else "a Solana token"
+        from kvaliteta import vrata
+        is_meme = vrata.je_meme({"mint": mint, "symbol": sym_raw, "name": name_raw})
+    except Exception:  # noqa: BLE001
+        is_meme = False
+    lead = t["lead" if is_meme else "lead_n"].format(
+        name=name, mc=P._usd(nw.get("mcap"), lang), liq=P._usd(nw.get("liq"), lang),
+        vol=P._usd(nw.get("vol24"), lang), since=t["since"].format(d=_day(first)) if first else "")
     note = ""
+    frozen = None if p.get("active") else (p.get("out_ts") or p.get("updated") or d.get("ts"))
     if not p.get("active"):
         note += f"<div class=tpnote>{t['frozen'].get(p.get('out_why') or 'out', t['frozen']['out']).format(d=_day(p.get('out_ts')))}</div>"
     if not enough:
@@ -688,10 +753,12 @@ def page(slug, lang):
     c24 = nw.get("chg24")
     chg = (f"<b class={'pos' if c24 > 0 else 'neg'}>{P._loc(f'{c24:+.1f}', lang)}%</b>" if c24 is not None else "<b>–</b>")
     cat = (d.get("m") or {}).get("cat")
+    lk = podaci.liq_kind(nw)     # 7.12. (audit coin-1): the one liquidity of the page, named by what it covers
+    labs = t["cards"][:3] + (t["card_liq"][lk], t["card_vol"][lk]) + t["cards"][5:]
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
                     for v, lab in zip((P._price(nw.get("price"), lang), P._usd(nw.get("mcap"), lang), chg,
                                        P._usd(nw.get("liq"), lang), P._usd(nw.get("vol24"), lang), esc(cat or "–")),
-                                      t["cards"]))
+                                      labs))
     calls_ans = (t["faq_calls"].format(n=cs["n"], sym=sym, up=_sh(cs.get("up1h"), lang)) if cs.get("n")
                  else t["faq_nocalls"].format(sym=sym))
     rng_ans = (t["faq_rng"].format(sym=sym, med=_pc(rg.get("med"), lang, 1), n=rg.get("n")) if rg else t["faq_norng"])
@@ -705,22 +772,21 @@ def page(slug, lang):
     px = [tuple(x) for x in hist.get("px") or []]
     ichart = B.chart("t", sym_raw, {"px": px, "mc": [tuple(x) for x in hist.get("mc") or []]}, lang)
     ho = d.get("holders") or {}
-    rc, jp = ho.get("rc") or {}, ho.get("jup") or {}
+    rc = ho.get("rc") or {}
     a = {}
     if rc:
-        a["mintAuthorityDisabled"] = not rc.get("mint_auth")
-        a["freezeAuthorityDisabled"] = not rc.get("freeze_auth")
         if rc.get("top10") is not None:
             a["topHoldersPercentage"] = rc["top10"] * (100 if rc["top10"] <= 1 else 1)
         if rc.get("dev_pct") is not None:
             a["devBalancePercentage"] = rc["dev_pct"]
-    elif jp:
-        a["mintAuthorityDisabled"] = bool(jp.get("mint_off"))
-        a["freezeAuthorityDisabled"] = bool(jp.get("freeze_off"))
+    # 7.12. (audit coin-7, coin-10, coin-1): the rug check reads the page's one authority answer, its one holder count
+    # and its one liquidity; the liquidity-to-market-cap check is not judged from one pool of possibly many
+    au = podaci.authority(ho)
     try:
         checks = B.rug_checks({"a": a, "liq": nw.get("liq"), "mcap": nw.get("mcap"),
-                               "holders": rc.get("holders") or ho.get("n_holders_jup")}, lang,
-                              [B.lp_check(rc.get("lp_locked"), lang)] if rc else ())
+                               "holders": podaci.holder_count(ho, top=bool(d.get("top")))[0]}, lang,
+                              [B.lp_check(rc.get("lp_locked"), lang)] if rc else (), auth=au,
+                              skip=() if lk == "all" or nw.get("liq_agree") else ("ratio",))
     except Exception:  # noqa: BLE001 - the page never breaks for an extra
         checks = []
     checks = [c for c in checks if c]
@@ -743,7 +809,8 @@ def page(slug, lang):
                                                        for hh, k in sorted(cnt.items(), key=lambda kv: -kv[1])[:12]])
     names = list(dict.fromkeys(f"@{esc(c['who'])}" if c.get("kind") == "x" else f"Telegram {esc(c['who'])}" for c in clist))
     faq[1:2] = [B.who_qa(sym, cs, names, lang) or faq[1]]
-    for extra in (B.rug_qa(sym, checks if a else [], lang, flag), B.move_qa(sym, px, lang)):
+    for extra in (B.rug_qa(sym, checks if a or any(au.values()) else [], lang, flag, meme=is_meme),
+                  B.move_qa(sym, px, lang)):
         if extra:
             faq.append(extra)
     faq_html, faq_ld = B.faq(faq, t["faq_h"].format(sym=sym))
@@ -760,7 +827,8 @@ def page(slug, lang):
             + (f"<p class=rq-sum>{summary}</p>" if summary else "")
             + f"<div class=cards>{cards}</div>{ichart}{charts_html(d, lang, ('px', 'mc') if ichart else ())}{rug}"
             f"{graduation_html(mint, lang)}"
-            f"{stats_html(d, lang)}{interpret_html(d, lang)}{opinion_html(op, d, lang)}{calls_html(d, lang)}{scat}"
+            + stats_html(d, lang, frozen)
+            + ("" if frozen else interpret_html(d, lang) + opinion_html(op, d, lang)) + f"{calls_html(d, lang)}{scat}"
             f"{inf_chips}{holders_html(d, lang)}{insiders_html(d, lang)}{lock_html(d, lang)}{feedback_public(mint, lang)}"
             f"{_addr(mint, lang)}{faq_html}"
             f"{_similar(p, lang)}{B.next_links(lang, rug_link)}<p class=mut style='font-size:13px;margin-top:24px'>"
@@ -785,27 +853,88 @@ def coin_calls(mint, lang, p=None):
     return calls_html(p["data"], lang, with_head=False)
 
 
+def live_now(r, nw):
+    """The "now" record of a top 100 page: the coin list row it was opened with (ui/coins: Jupiter's price, market
+    cap, all-pool liquidity and volume) over the snapshot's, so the cards and the text under them read ONE liquidity
+    (7.12. audit coin-1). The snapshot's one-pool reading stays next to it for liq_agree."""
+    from tokenstranice import podaci
+    nw = dict(nw or {})
+    pool = nw.get("liq_pool") if "liq_pool" in nw else (nw.get("liq") if podaci.liq_kind(nw) == "pool" else None)
+    nw.update(price=r.get("price"), mcap=r.get("mcap"), liq=r.get("liq"), vol24=r.get("vol24"),
+              chg24=r.get("chg24h"), liq_kind="all", liq_pool=pool, src="jup")
+    nw["liq_agree"] = int(podaci.liq_agree(nw.get("liq"), pool))
+    return nw
+
+
+def clean(d):
+    """A stored snapshot that is safe to print (tokenstranice/podaci.sane), for ui/public.coin_page."""
+    from tokenstranice import podaci
+    return podaci.sane(d)
+
+
+def closes(pts, px=None):
+    """[(ts, close)] without bad prints (tokenstranice/podaci.clean_closes), for ui/public.coin_page's own series."""
+    from tokenstranice import podaci
+    return podaci.clean_closes(pts, px=px)
+
+
+def coin_auth(audit, d):
+    """The top 100 page's one answer per authority: Jupiter's live flags and the snapshot's RugCheck reading."""
+    from tokenstranice import podaci
+    return podaci.authority((d or {}).get("holders"), jup={"mint_off": (audit or {}).get("mintAuthorityDisabled"),
+                                                          "freeze_off": (audit or {}).get("freezeAuthorityDisabled")})
+
+
+def frozen_note(p, lang):
+    """The "no longer tracked in detail" note of a top 100 page whose snapshot is frozen ("" otherwise); the page
+    puts it above its cards and chart (7.12. audit coin-9: it stood under them, below a chart that ended weeks ago)."""
+    if not p or p.get("active"):
+        return ""
+    ts = p.get("out_ts") or p.get("updated")
+    return f"<style>{CSS}</style><div class=tpnote>{L[lang]['frozen_top'].format(d=_day(ts))}</div>"
+
+
 def coin_extra(r, lang, p=None):
     """Statistics, interpretation, opinion, holders, insiders and feedback for a top 100 coin page ("" without a
-    snapshot: the page is then exactly as before). p: the snapshot row when the caller already read it (3.12.)."""
+    snapshot: the page is then exactly as before). p: the snapshot row when the caller already read it (3.12.).
+    7.12. (audit): the text reads the page's own cards (live_now) and its one authority answer (the live flags);
+    a frozen snapshot gives dated statistics only, without a "right now" reading or an opinion."""
+    from tokenstranice import podaci
     if p is None:
         p, op = _read(mint=r["mint"])
     else:
         op = _opinion(r["mint"])
     if not p or not p.get("data"):
         return ""
-    d, t = p["data"], L[lang]
+    d = podaci.sane(p["data"])
     try:   # 7.12. (audit): one age on the page: the rug check's (the coin's creation date), the statistics follow it
         from ui import coinseo
         age = coinseo._age_days(r.get("created"))
     except Exception:  # noqa: BLE001
         age = None
     if age is not None and (d.get("m") or {}).get("age_d") is not None:
-        d = dict(d, m=dict(d["m"], age_d=round(age, 1)))
-    note = ("" if p.get("active") else f"<div class=tpnote>{t['frozen'].get(p.get('out_why') or 'out', t['frozen']['out'])}"
-            f"</div>".format(d=_day(p.get("out_ts"))))
-    return (f"<style>{CSS}</style>{note}{stats_html(d, lang)}{graduation_html(r['mint'], lang)}{interpret_html(d, lang)}"
-            f"{opinion_html(op, d, lang)}{holders_html(d, lang, top=True)}{insiders_html(d, lang)}{feedback_public(r['mint'], lang)}")
+        at_least = False
+        if r.get("created_floor"):   # 8.12. (coin-8): a floored source date is only "at least": an older own date wins
+            try:
+                own = float(d["m"]["age_d"])
+                at_least = age >= own   # the floor decides: the row says "more than", like the rug check's age
+                age = max(age, own)
+            except (TypeError, ValueError):
+                pass
+        d = dict(d, m=dict(d["m"], age_d=round(age, 1), age_min=at_least))
+    try:
+        a = json.loads(r.get("audit") or "{}")
+    except (TypeError, ValueError):
+        a = {}
+    ho = dict(d.get("holders") or {})
+    if a:
+        ho["jup"] = dict(ho.get("jup") or {}, mint_off=a.get("mintAuthorityDisabled"),
+                         freeze_off=a.get("freezeAuthorityDisabled"))
+    d = dict(d, now=live_now(r, d.get("now")), holders=ho)
+    frozen = None if p.get("active") else (p.get("out_ts") or p.get("updated") or d.get("ts"))
+    return (f"<style>{CSS}</style>{stats_html(d, lang, frozen)}{graduation_html(r['mint'], lang)}"
+            + ("" if frozen else interpret_html(d, lang) + opinion_html(op, d, lang))
+            + f"{holders_html(d, lang, top=True)}{insiders_html(d, lang)}{feedback_public(r['mint'], lang)}")
 
 
 def urls(now=None):

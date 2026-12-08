@@ -41,14 +41,16 @@ Brojke niže su konačne brojke naših Telegram mjerenja.</p>
 
 <h2>Što kažu prvi tjedni podataka</h2>
 {B("Telegram objave s adresom ugovora u našoj bazi (8. 11. 2026.)", [
-    ("Objave s adresom ugovora", 40772, "iz 1.916 kanala"),
+    ("Sve objave s adresom ugovora", 80658, "iz 1.916 kanala"),
+    ("Pozivi koje je napisala osoba", 40772, "jedine objave po kojima se kanal može ocijeniti"),
     ("Objave alert botova (predlošci)", 36600, "isti tekst za svaki novi token, izbačene iz svake ocjene"),
-    ("Pozivi s izmjerenim ishodom", 2194, "mjerenje su do 8. 11. gušili drugi poslovi"),
-], sub="broj", fmt="num", hl=(2,), source="MemeSonar mjerenja poziva, stanje 8. 11. 2026.")}
-<p>Dvije stvari upadaju u oči. Prvo, gotovo polovica svega objavljenog s adresom dolazi od
-<a href=/hr/rjecnik/bot-racun>alert botova</a>: skenerskih predložaka koji se pale na svaki novi token. To nisu
-pozivi i izbacujemo ih prije nego što se ijedan kanal ocijeni. Drugo, samo 5 % pravih Telegram poziva imalo je 8.
-studenoga izmjeren ishod, jer je besplatni API povijesti cijena bio dijeljen s drugim poslovima i Telegram pozivi su
+    ("Reposti / proslijeđeno", 3286, "proslijeđeno iz drugog kanala"),
+    ("Pozivi s izmjerenim ishodom", 2194, "od 40.772 poziva koje je napisala osoba; mjerenje su do 8. 11. gušili drugi poslovi"),
+], sub="broj", fmt="num", hl=(4,), source="MemeSonar mjerenja poziva, stanje 8. 11. 2026.")}
+<p>Dvije stvari upadaju u oči. Prvo, <a href=/hr/rjecnik/bot-racun>alert botovi</a> objavljuju gotovo koliko i
+ljudi: 36.600 objava po predlošku prema 40.772 poziva koje je napisala osoba. Predlošci su skenerske poruke koje se
+pale na svaki novi token. To nisu pozivi i izbacujemo ih prije nego što se ijedan kanal ocijeni. Drugo, samo 5 %
+poziva koje je napisala osoba (2.194 od 40.772) imalo je 8. studenoga izmjeren ishod, jer je besplatni API povijesti cijena bio dijeljen s drugim poslovima i Telegram pozivi su
 stalno gubili red. Red smo popravili, a 19. studenoga prestali smo mjeriti Telegram pozive.</p>
 <p>Zato 8. studenoga nismo mogli pošteno imenovati nijedan "najbolji" kanal. Kanal je presudu dobivao tek nakon 10
 čistih izmjerenih poziva, a popis je pokazivao na koliko poziva svaka presuda stoji.</p>
@@ -221,8 +223,8 @@ post(
     "o svakoj.", 10,
     "Memecoin Telegram grupe dolaze u tri vrste: signal kanali (osoba objavi token s razlogom), whale ili wallet kanali "
     "(bot objavi što su praćeni novčanici kupili) i sniper ili alert kanali (bot objavi svaki novi token). Čitaju se "
-    "potpuno različito. Alert botovi bili su 47 % svih objava s adresom ugovora u našim podacima i kao pozivi ne vrijede "
-    "ništa; whale kanali vrijede koliko i novčanici iza njih; signal kanali su jedini na koje se pogodak uopće odnosi. "
+    "potpuno različito. U našim podacima alert botovi objavili su 36.600 predložaka prema 40.772 poziva koje je napisala "
+    "osoba, 47 % jednih i drugih zajedno, a predložak kao poziv ne vrijedi ništa; whale kanali vrijede koliko i novčanici iza njih; signal kanali su jedini na koje se pogodak uopće odnosi. "
     "Pump grupe su četvrta vrsta: iz njih izađi.",
     f"""
 <h2>Tri vrste kanala</h2>
@@ -240,10 +242,11 @@ je feed, a njihovi "pozivi" imaju pogodak nasumičnog tokena.</p>
 <h2>Što kažu podaci</h2>
 {B("Telegram objave s adresom ugovora, po vrsti (8. 11. 2026.)", [
     ("Predlošci alert botova", 36600, "skenerski botovi, isti tekst za svaki token"),
-    ("Pravi pozivi", 40772, "objave koje je napisala osoba"),
+    ("Pozivi koje je napisala osoba", 40772, "jedine objave po kojima se kanal može ocijeniti"),
     ("Reposti / proslijeđeno", 3286, "proslijeđeno iz drugog kanala"),
-], sub="broj objava", fmt="num", hl=(0,), source="MemeSonar mjerenja poziva, 1.916 kanala")}
-<p>Četrdeset sedam posto svega s adresom je predložak. Prepoznajemo ih po obliku: isti tekst s drugom adresom, "AI
+], sub="broj objava, ukupno 80.658", fmt="num", hl=(0,), source="MemeSonar mjerenja poziva, 1.916 kanala")}
+<p>Kad se proslijeđeno ostavi po strani, 47 % ostatka je predložak: 36.600 objava botova prema 40.772 poziva koje je
+napisala osoba. Prepoznajemo ih po obliku: isti tekst s drugom adresom, "AI
 signal", "migration spotted", blokovi "Liq / Holders / Top10", deseci različitih tokena dnevno. Te su objave izbačene
 iz svake ocjene na našim stranicama.</p>
 <p>Graf niže je ista podjela, prebrojana svake noći iz svega što smo spremili, s pozivima kanala koje smo označili kao
@@ -315,8 +318,8 @@ provjerom svakoga. Članovi dobivaju izmjerene pozive s X-a i rane novčanike u�
          "Rijetko. Profitabilni botovi u našim podacima o novčanicima držali su token u medijanu 3 minute, pa dok "
          "obavijest stigne do tebe, novčanik često već prodaje."),
         ("Koliko je memecoin Telegrama botova?",
-         "U našim podacima predlošci alert botova bili su 47 % svih Telegram objava s adresom ugovora. To nisu pozivi i "
-         "izostavili smo ih iz svake ocjene."),
+         "U našim podacima alert botovi objavili su 36.600 predložaka prema 40.772 poziva koje je napisala osoba: 47 % "
+         "jednih i drugih zajedno, bez proslijeđenih objava. Predlošci nisu pozivi i izostavili smo ih iz svake ocjene."),
         ("Kako razlikovati signal kanal od bot feeda?",
          "Prebroji objave s adresom ugovora u jednom danu i pročitaj tri. Nekoliko objava dnevno, svaka s razlogom, "
          "piše čovjek. Deseci dnevno u istom rasporedu su bot feed."),

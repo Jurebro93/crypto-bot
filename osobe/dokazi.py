@@ -154,9 +154,9 @@ def trades(p, wallets, now, days=LOOKBACK_D):
     if wc is not None:
         wc.close()
     hc = store.ro(p.get("hype_db"))
-    want = set(ws)
-    for w, m, side, ts, sol in store.q(hc, "SELECT wallet, mint, side, ts, sol FROM chain_trades WHERE ts >= ?", (since,)):
-        if w in want:
+    for ch in _chunks(ws):   # 8.12.: by wallet in SQL, rows streamed (the whole 14 days were fetched at once before)
+        for w, m, side, ts, sol in store.it(hc, f"SELECT wallet, mint, side, ts, sol FROM chain_trades WHERE ts >= ? "
+                                                f"AND wallet IN ({_in(ch)})", (since, *ch)):
             put(w, m, ts, None, side, sol, None)
     if hc is not None:
         hc.close()
@@ -323,22 +323,57 @@ def add_sweeps(links, xfers, hubs, cands):
             links.add(src, dst, "skupljanje", n, f"{n} prijenosa")
 
 
+class FirstBuys:
+    """The FIRST buy of each (token, candidate wallet), kept compact (8.12., noćni posao: the pass held every trade row
+    of 22k wallets, 3.4 M tuples, and the memory watchdog stopped it every night): per token one array of
+    (ts, slot or -1, wallet id) integers, wallets by id. add(rows) takes ONE wallet chunk's rows: every row of a wallet
+    has to come in the same call (the first buy is decided inside the call)."""
+
+    def __init__(self):
+        from array import array
+        self._array = array
+        self.ids, self.names, self.by_mint = {}, [], {}
+
+    def wid(self, w):
+        i = self.ids.get(w)
+        if i is None:
+            i = self.ids[w] = len(self.names)
+            self.names.append(w)
+        return i
+
+    def add(self, trade_rows, cands):
+        first = {}
+        for w, m, ts, slot, side, _sol, _payer in trade_rows:
+            if side != "buy" or w not in cands:
+                continue
+            k = (m, w)
+            if k not in first or ts < first[k][0]:
+                first[k] = (ts, slot)
+        for (m, w), (ts, slot) in first.items():
+            a = self.by_mint.get(m)
+            if a is None:
+                a = self.by_mint[m] = self._array("q")
+            a.extend((int(ts), -1 if slot is None else int(slot), self.wid(w)))
+
+    def mints(self):
+        """(mint, [(ts, slot or None, wallet)]) one token at a time."""
+        for m, a in self.by_mint.items():
+            yield m, [(a[i], None if a[i + 1] < 0 else a[i + 1], self.names[a[i + 2]]) for i in range(0, len(a), 3)]
+
+
 def add_cobuys(links, trade_rows, cands, gap_s=COBUY_GAP_S, max_window=COBUY_MAX_WINDOW):
     """Pairs of candidate wallets whose FIRST buy of a token came in the same block (slot) or within gap_s, on several
     distinct tokens. A minute with more than max_window buyers adds nothing (a frenzy), and a wallet that co-buys with
     more than BUSY_PARTNERS others is dropped (a bot or a sniper co-buys with everybody)."""
-    first = {}
-    for w, m, ts, slot, side, _sol, _payer in trade_rows:
-        if side != "buy" or w not in cands:
-            continue
-        k = (m, w)
-        if k not in first or ts < first[k][0]:
-            first[k] = (ts, slot)
-    by_mint = defaultdict(list)
-    for (m, w), (ts, slot) in first.items():
-        by_mint[m].append((ts, slot, w))
+    fb = FirstBuys()
+    fb.add(trade_rows, cands)
+    return add_cobuys_first(links, fb, gap_s, max_window)
+
+
+def add_cobuys_first(links, fb, gap_s=COBUY_GAP_S, max_window=COBUY_MAX_WINDOW):
+    """add_cobuys over a FirstBuys (the streaming night pass)."""
     slot_tok, min_tok = defaultdict(set), defaultdict(set)
-    for m, bs in by_mint.items():
+    for m, bs in fb.mints():
         bs.sort()
         n = len(bs)
         j0 = 0
@@ -375,6 +410,74 @@ def add_cobuys(links, trade_rows, cands, gap_s=COBUY_GAP_S, max_window=COBUY_MAX
         if nm and ns + nm >= COBUY_MIN_MIN:
             links.add(a, b, "ista_minuta", nm, f"{nm} tokena u istoj minuti")
     return busy
+
+
+CHUNK_WALLETS = 400   # wallets read together by scan(): one chunk's trade rows at a time in memory
+
+
+def scan(p, wallets, now, days=LOOKBACK_D, chunk=CHUNK_WALLETS, on_chunk=None):
+    """The night pass's streaming read of the candidates' trades (8.12.): the same sources, order and de-duplication
+    as trades(), one chunk of wallets at a time, keeping only what the links need: the fee payers (Counter of
+    (payer, wallet)) and the first buys (FirstBuys). -> (paid Counter, FirstBuys, rows read)."""
+    ws = list(wallets)
+    cset = set(ws)
+    since = int(now - days * DAY)
+    paid, fb, n = Counter(), FirstBuys(), 0
+    hc = store.ro(p.get("hype_db"))
+    chain_ws = {w for (w,) in store.it(hc, "SELECT DISTINCT wallet FROM chain_trades WHERE ts >= ?", (since,))} & cset
+    ic, ec, wc = store.ro(p.get("insajderi_db")), store.ro(p.get("early_db")), store.ro(p.get("wallet_db"))
+    try:
+        for ch in _chunks(ws, chunk):
+            seen, rows = set(), []
+
+            def put(w, m, ts, slot, side, sol, payer):
+                if not m or ts is None or side not in ("buy", "sell"):
+                    return
+                k = (w, m, int(ts), side)
+                if k in seen:
+                    return
+                seen.add(k)
+                rows.append((w, m, int(ts), slot, side, None, payer))
+            for r in store.it(ic, f"SELECT wallet, mint, ts, slot, side, sol, payer FROM i2_trades WHERE wallet IN "
+                                  f"({_in(ch)}) AND ts >= ?", (*ch, since)):
+                put(*r)
+            for t in ("group_buys", "preshill_trades", "precall_trades"):
+                for r in store.it(ec, f"SELECT wallet, mint, ts, slot, side, sol, payer FROM {t} WHERE wallet IN "
+                                      f"({_in(ch)}) AND ts >= ?", (*ch, since)):
+                    put(*r)
+            for w, m, ts, kind in store.it(wc, f"SELECT wallet, mint, ts, kind FROM wallet_trades WHERE wallet IN "
+                                               f"({_in(ch)}) AND ts >= ?", (*ch, since)):
+                put(w, m, ts, None, kind, None, None)
+            want = chain_ws.intersection(ch)
+            if want:
+                for w, m, side, ts in store.it(hc, f"SELECT wallet, mint, side, ts FROM chain_trades WHERE ts >= ? AND "
+                                                   f"wallet IN ({_in(want)})", (since, *want)):
+                    put(w, m, ts, None, side, None, None)
+            for r in rows:
+                if r[6] and r[6] != r[0]:
+                    paid[(r[6], r[0])] += 1
+            fb.add(rows, cset)
+            n += len(rows)
+            del seen, rows
+            if on_chunk:
+                on_chunk()
+    finally:
+        for c in (ic, ec, wc, hc):
+            if c is not None:
+                c.close()
+    return paid, fb, n
+
+
+def add_payers_counted(links, paid):
+    """add_payers over a Counter of (payer, wallet) (the streaming night pass)."""
+    by = defaultdict(set)
+    for payer, w in paid:
+        by[payer].add(w)
+    relay = {x for x, ws in by.items() if len(ws) >= RELAYER_MIN}
+    for (payer, w), n in paid.items():
+        if payer not in relay:
+            links.add(payer, w, "placa_naknadu", n)
+    return relay
 
 
 def add_groups(links, owners, groups, hubs=frozenset()):

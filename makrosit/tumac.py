@@ -9,6 +9,7 @@ cards(M)    one card per indicator: the current value, chart data (line / bars /
             one-line reading of the CURRENT value itself, and the explainer (what it is / what it says now / what it
             means for you). A comparison with the indicator's own past ("higher than on most days this month") is
             added only once enough history exists; until then the card says the history is still being collected.
+            Each card also says which day its number is from (card_asof); a card without a reading is not built.
 summary(M)  the overall state (calm / overheated leverage / fear and washed out / risk-off from traditional markets),
             2-3 reasons in everyday words and the "today in one paragraph" text
 
@@ -203,7 +204,8 @@ def snapshot(now=None, path=None, market_path=None):
             M["dvol"] = {"hist": de.get("dvol") or [], "putcall": de.get("putcall"), "maxpain": de.get("maxpain") or {}}
         kt = fresh("hl_kitovi")
         if kt:
-            M["kitovi"] = kt
+            # 8.12. (revizija 7.12.): read every 6 h, so the card says when: the time of the reading itself
+            M["kitovi"] = dict(kt, ts=C.latest(con, "hl_kitovi")[0])
         zd = fresh("zidovi")
         if zd:
             M["zidovi"] = zd
@@ -363,13 +365,16 @@ TX["en"]["funding"] = dict(
          "pos": "Positive but small: longs pay shorts a modest fee. Leverage leans slightly towards a rise but is not "
                 "stretched.",
          "neg": "Negative: shorts pay longs. More traders bet on a fall with leverage; if the price turns up, their "
-                "forced buying can potentially lift it fast (a short squeeze)."},
+                "forced buying can potentially lift it fast (a short squeeze).",
+         "zero": "Around zero: neither side pays much. Leveraged bets on a rise and on a fall are roughly in "
+                 "balance."},
     hist={"high": "That is higher than on most days {p}.", "normal": "That is close to its usual level {p}.",
           "low": "That is lower than on most days {p}."},
     sol={"pos": "On Solana longs pay.", "neg": "On Solana shorts pay.", "zero": "On Solana it is around zero."},
     means={"hot": "Meme coins fall hardest when crowded leverage gets wiped out: do not chase pumps and keep positions "
                   "small.",
            "pos": "No warning from leverage today: meme coins move mostly on their own news and volume.",
+           "zero": "No warning from leverage today: meme coins move mostly on their own news and volume.",
            "neg": "A short squeeze can lift the whole market fast, meme coins included, but such jumps often fade just "
                   "as fast."},
     sub="average per 8 hours across exchanges",
@@ -386,12 +391,15 @@ TX["hr"]["funding"] = dict(
          "pos": "Pozitivan, ali malen: longovi plaćaju shortovima sitnu naknadu. Poluga je blago nagnuta prema rastu, "
                 "ali nije napeta.",
          "neg": "Negativan: shortovi plaćaju longovima. Više tradera se polugom kladi na pad; ako cijena krene gore, "
-                "njihova prisilna kupnja potencijalno je može brzo podići (short squeeze)."},
+                "njihova prisilna kupnja potencijalno je može brzo podići (short squeeze).",
+         "zero": "Oko nule: nijedna strana ne plaća mnogo. Oklade s polugom na rast i na pad otprilike su u "
+                 "ravnoteži."},
     hist={"high": "To je više nego većinu dana {p}.", "normal": "To je blizu uobičajene razine {p}.",
           "low": "To je manje nego većinu dana {p}."},
     sol={"pos": "Na Solani plaćaju longovi.", "neg": "Na Solani plaćaju shortovi.", "zero": "Na Solani je oko nule."},
     means={"hot": "Meme coini najjače padaju kad se prenapučena poluga izbriše: ne jurite pumpe i držite manje pozicije.",
            "pos": "Poluga danas ne upozorava ni na što: meme coini se kreću uglavnom po vlastitim vijestima i volumenu.",
+           "zero": "Poluga danas ne upozorava ni na što: meme coini se kreću uglavnom po vlastitim vijestima i volumenu.",
            "neg": "Short squeeze može brzo podići cijelo tržište, i meme coine, ali takvi skokovi često jednako brzo "
                   "izblijede."},
     sub="prosjek po 8 sati na burzama",
@@ -488,7 +496,9 @@ TX["en"]["ls"] = dict(
          "short": "Only {v} accounts bet on a rise for every account betting on a fall: the crowd leans short."},
     hist={"high": "More than on most days {p}; at extremes the crowd is often wrong.",
           "normal": "Close to the usual balance {p}.",
-          "low": "Fewer than on most days {p}: the crowd is bearish, which can set up a squeeze upward."},
+          "low": "Fewer than on most days {p}: the crowd is bearish, which can set up a squeeze upward.",
+          "low_long": "Fewer than on most days {p}, but the crowd still leans long.",
+          "high_short": "More than on most days {p}, but the crowd still leans short."},
     means={"high": "When most small traders are long, big players have someone to sell to: rallies can stall.",
            "normal": "No extra signal for meme coins.",
            "low": "Pessimism among small traders has often come near local bottoms, but wait for the price to confirm."},
@@ -501,7 +511,9 @@ TX["hr"]["ls"] = dict(
          "short": "Samo {v} računa kladi se na rast na svaki koji se kladi na pad: gomila je nagnuta prema shortu."},
     hist={"high": "Više nego većinu dana {p}; u krajnostima gomila često griješi.",
           "normal": "Blizu uobičajenog odnosa {p}.",
-          "low": "Manje nego većinu dana {p}: gomila je pesimistična, što može pripremiti skok prema gore."},
+          "low": "Manje nego većinu dana {p}: gomila je pesimistična, što može pripremiti skok prema gore.",
+          "low_long": "Manje nego većinu dana {p}, ali gomila je i dalje nagnuta prema longu.",
+          "high_short": "Više nego većinu dana {p}, ali gomila je i dalje nagnuta prema shortu."},
     means={"high": "Kad je većina malih tradera u longu, veliki igrači imaju kome prodati: rast može zastati.",
            "normal": "Nema dodatnog signala za meme coine.",
            "low": "Pesimizam malih tradera često je bio blizu lokalnog dna, ali pričekajte da cijena to potvrdi."},
@@ -912,19 +924,26 @@ def card_funding(M, lang):
     if not btc:
         return None
     t = TX[lang]["funding"]
-    avg = _avg(btc)
-    cur = btc["okx"] if btc.get("okx") is not None else avg
-    kind = "neg" if cur < 0 else "hot" if cur > ABS_FUND[1] else "pos"
+    # 8.12. (audit makro-1): ONE number for the headline, the verdict, the comparison with past days and the summary:
+    # the average of the exchanges we hear. It used to be the average on top and one exchange below, so "+0,0008 %"
+    # stood next to "Negative: shorts pay longs". A reading too small to name a paying side reads "around zero" and
+    # is neither "shorts pay" nor "longs are crowded" for the summary.
+    cur = _avg(btc)
+    if cur is None:
+        return None
+    kind = "zero" if abs(cur) <= ABS_FUND[0] else "neg" if cur < 0 else "hot" if cur > ABS_FUND[1] else "pos"
     hb = last_days((M.get("funding_hist") or {}).get("BTC") or [], 30)
     hl = _hist_level(cur, [v for _t, v in hb]) if kind != "neg" else None
     parts = [t["cur"][kind]]
     if hl:
         parts.append(t["hist"][hl].format(p=period(span_days(hb), lang)))
-    scur = sol.get("okx") if sol.get("okx") is not None else _avg(sol)
+    scur = _avg(sol)
     if scur is not None:
-        parts.append(t["sol"][_sign(scur)])
+        parts.append(t["sol"][_sign(scur, ABS_FUND[0])])
     # level for the summary: the history when there is one, else the value on its own
     lv = "neg" if kind == "neg" else (hl if hl else "high" if kind == "hot" else "normal")
+    if kind == "zero" and lv == "high":
+        lv = "normal"
     daily = last_days((M.get("funding_daily") or {}).get("BTC") or [], 30)
     note = "" if hl or kind == "neg" or len(hb) >= MIN_HIST else nohist(None, lang, M.get("now"))
     rows = []
@@ -935,10 +954,10 @@ def card_funding(M, lang):
     charts = [line_chart(daily, "f8", t["cap"], zero=True),
               {"t": "dbars", "rows": rows, "fmt": "f8", "cap": t["cap_ex"], "tags": TX[lang]["fcoins"]["tags"]}
               if rows else None]
-    return _card("funding", lang, pct(avg, lang, 4), t["sub"], lv, parts[0], " ".join(parts), t["means"][kind],
+    return _card("funding", lang, pct(cur, lang, 4), t["sub"], lv, parts[0], " ".join(parts), t["means"][kind],
                  charts, note, rows=[(EX_NAME[e], btc.get(e), sol.get(e)) for e in EXCHANGES
                                      if btc.get(e) is not None or sol.get(e) is not None],
-                 sol_level=None if scur is None else _sign(scur))
+                 sol_level=None if scur is None else _sign(scur, ABS_FUND[0]))
 
 
 def meme_heat(fh):
@@ -957,7 +976,9 @@ def card_fcoins(M, lang):
     for k, v in cs.items():
         f8 = v["f8"]
         hv = [x for _t, x in v.get("hist") or []]
-        unusual = len(hv) >= MIN_HIST and f8 > 0 and _hist_level(f8, hv) == "high"
+        # 8.12. (audit makro-7): the resting rate (no premium, a calm market) is never "higher than usual", however
+        # low the coin's own recent days were: the mark needs a rate above it AND a high place in the coin's past
+        unusual = len(hv) >= MIN_HIST and f8 / 8 >= MEME_WARM and _hist_level(f8, hv) == "high"
         rows.append({"l": MEME_NAME.get(k, k), "v": f8, "tag": "long" if f8 >= 0 else "short", "mark": unusual,
                      "meme": k in C.MEMES, "heat": meme_heat(f8 / 8)})
     rows.sort(key=lambda r: -r["v"])
@@ -1044,9 +1065,13 @@ def card_ls(M, lang):
     t = TX[lang]["ls"]
     cur = ls[-1][1]
     lv = _hist_level(cur, [v for _t, v in ls[:-1]])
-    parts = [t["cur"]["long" if cur >= 1 else "short"].format(v=plain(cur, lang, 2))]
+    side = "long" if cur >= 1 else "short"
+    parts = [t["cur"][side].format(v=plain(cur, lang, 2))]
     if lv:
-        parts.append(t["hist"][lv].format(p=period(span_days(ls), lang)))
+        # 8.12. (audit makro-2): the comparison with past days is worded for the side of 1 : 1 the ratio is on, so
+        # "the crowd leans long" is never followed by "the crowd is bearish" (a low ratio that is still above 1 : 1)
+        hk = f"{lv}_{side}" if (lv, side) in (("low", "long"), ("high", "short")) else lv
+        parts.append(t["hist"][hk].format(p=period(span_days(ls), lang)))
     sub = t["sub"]
     bl = M.get("ls_binance") or []
     if bl:
@@ -1230,8 +1255,39 @@ GROUPS = (("lev", ("funding", "fcoins", "oi", "ls", "liq", "kitovi", "memes")),
           ("mood", ("fng", "dvol")), ("tradfi", ("dxy", "us10y", "spx", "ff")))
 
 
+# 8.12. (live check of the audit): every card says which day its number is from. The US market cards showed a value of
+# 3 or 4 December on the 7th without saying so (their sources publish a day or more late, and not on weekends).
+# The stored sources a card reads; a daily series from outside the exchanges carries its own date (card_asof).
+CARD_SRC = {"funding": ("binance", "bybit", "okx", "hyperliquid", "cg_deriv"), "fcoins": ("hyperliquid",),
+            "memes": ("hyperliquid",), "oi": ("binance", "bybit", "okx", "hyperliquid", "cg_deriv"), "ls": ("okx",),
+            "liq": ("okx_liq",), "kitovi": ("hl_kitovi",), "cbp": ("coinbase",), "dom": ("cg_global",),
+            "zidovi": ("zidovi",), "dvol": ("deribit",), "stable": ("stable",)}
+ASOF = {"en": "as of {d}", "hr": "stanje {d}"}
+
+
+def card_asof(M, key):
+    """Unix time of the reading a card shows, or None when it cannot be told. US markets, Fear & Greed, stablecoin
+    supply and volatility are daily series: the day of their last point (not the hour we fetched it). Every other card:
+    the OLDEST fresh reading among its sources, so a card never claims to be newer than its slowest part."""
+    if key in FRED_KEY:
+        s = (M.get("fred") or {}).get(FRED_KEY[key]) or []
+    elif key == "fng":
+        s = M.get("fng") or []
+    elif key == "stable":
+        s = (M.get("stable") or {}).get("total") or []
+    elif key == "dvol":
+        s = (M.get("dvol") or {}).get("hist") or []
+    else:
+        st = M.get("status") or {}
+        ts = [v["ok_ts"] for v in (st.get(src) or {} for src in CARD_SRC.get(key, ()))
+              if v.get("ok_ts") and not v.get("stale")]
+        return min(ts) if ts else M.get("updated")
+    return int(s[-1][0]) if s else None
+
+
 def cards(M, lang):
-    """{key: card} for every indicator with a current reading (a missing one has no key)."""
+    """{key: card} for every indicator with a current reading (a missing one has no key, so the page shows no card
+    for it). Each card carries "asof" (unix time of its reading) and says the day next to its number."""
     lang = "hr" if lang == "hr" else "en"
     fns = {"funding": card_funding, "fcoins": card_fcoins, "memes": card_memes, "oi": card_oi, "ls": card_ls,
            "liq": card_liq, "cbp": card_cbp, "dvol": card_dvol, "stable": card_stable, "fng": card_fng,
@@ -1248,6 +1304,10 @@ def cards(M, lang):
             print(f"makro situacija: kartica {k}: {type(e).__name__}: {e}"[:200], flush=True)
             c = None
         if c:
+            ts = card_asof(M, k)
+            if ts:
+                c["asof"] = int(ts)
+                c["sub"] = " · ".join(x for x in (c.get("sub"), ASOF[lang].format(d=day_txt(ts, lang))) if x)
             out[k] = c
     return out
 

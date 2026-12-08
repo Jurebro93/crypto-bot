@@ -874,10 +874,10 @@ def wallets_row(now=None):
         return None
     extra = _followed_buys(now)
     reason = ("zadnja 24 h, svi webhook novčanici" if extra is None else
-              f"zadnja 24 h · Autopilot: {R.num(extra)} {plural(extra, 'kupnja', 'kupnje', 'kupnji')}")
+              f"zadnja 24 h · praćeni i dokazani: {R.num(extra)} {plural(extra, 'kupnja', 'kupnje', 'kupnji')}")
     return R.row("Novčanici", reason=reason, value=f"{R.num(b)} {plural(b, 'kupnja', 'kupnje', 'kupnji')}",
                  sub=f"{R.num(s)} {plural(s, 'prodaja', 'prodaje', 'prodaja')}", href="/wallets",
-                 title="kupnje i prodaje svih novčanika s Helius webhooka; Autopilot broji samo svoje praćene i dokazane")
+                 title="kupnje i prodaje svih novčanika koje pratimo uživo; posebno su izbrojene kupnje praćenih i dokazanih")
 
 
 def data_foot(now=None):
@@ -1160,11 +1160,15 @@ def page(qs=None, now=None):
     happened in the last hours (ui/pregledsvjeze: fresh buys of the watched wallets, fresh influencer calls, tokens
     moving now, the accuracy line), each block with its age and left out when it has nothing fresh; an open real-money
     position stays visible on top. Below: the wallets that buy before a pump (only the ones active in the last 7 days,
-    the rest folded), "Skočili nedavno", Makro, the rest dated and lower, the Autopilot folded at the end."""
-    from ui import midcaplist, novkartice, pregledsvjeze, redak as R
+    the rest folded), "Skočili nedavno", Makro, the rest dated and lower, the Autopilot folded at the end.
+    8.12. (vlasnik: "preteško naći da se drugačije zove kada se uđe u aplikaciju"; USKLADI-IZBORNIK): right under the
+    open real-money line, one row of four links with the home page's names (Influenceri, Novčanici, Provjera ruga,
+    Launchpadi), each one tap; the fresh blocks follow at once."""
+    from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R
     now = now or time.time()
     t = now
     risk = _safe("otvoreno", open_real_line) or ""
+    four = _safe("četiri", H.cetiri_links) or ""
     d = _safe("midcap", lambda: midcaplist.load(now)) or {}
     fresh, activity = _safe("svježe", lambda: pregledsvjeze.first_screen(now, d=d)) or ("", {})
     t = data.stage("/pregled svježe", t)
@@ -1183,7 +1187,7 @@ def page(qs=None, now=None):
     data.stage("/pregled ostalo", t)
     age = R.raw(f'<span id=pdj-age data-ts="{int(now)}">osvježeno upravo sada</span>')
     when = (f"Zadnji izračun novčanika: {_when(f['ts'])}." if f and f.get("ts") else "")
-    b = [PG_CSS, '<div class="ms-page pg">', R.top("Pregled", sub=R.cat(today(now), " · ", age)), risk, fresh,
+    b = [PG_CSS, '<div class="ms-page pg">', R.top("Pregled", sub=R.cat(today(now), " · ", age)), risk, four, fresh,
          R.section("Novčanici koji kupuju prije pumpe", "Novčanici", "/wallets"),
          f'<p class="pg-a">{R.h(ans[0])}</p>',
          "".join(f'<p class="pg-a">{R.h(x)}</p>' for x in ans[1:]),

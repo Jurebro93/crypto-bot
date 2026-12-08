@@ -311,9 +311,9 @@ class Scheduling(unittest.TestCase):
     def test_start_sh_runs_it_in_the_night_window(self):
         with open(os.path.join(ROOT, "start.sh"), encoding="utf-8") as f:
             sh = f.read()
-        line = next(ln for ln in sh.splitlines() if "wallets.solfill" in ln and not ln.lstrip().startswith("#"))
-        self.assertIn("python3 -m ops.heavy --night -m wallets.solfill", line)
-        self.assertRegex(line, r"sleep \d+; done \) &$")
+        # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): the solfill loop is off the start list (a retired microcap job,
+        # OFF with the owner's focus switch since 15.11.: the process only started and ended). The runner stays.
+        self.assertFalse([ln for ln in sh.splitlines() if "wallets.solfill" in ln and not ln.lstrip().startswith("#")])
         subprocess.run(["bash", "-n", os.path.join(ROOT, "start.sh")], check=True)
         self.assertEqual(cpuguard.classify(["python3", "-m", "wallets.solfill"])[:2], ("solfill", cpuguard.JOBS))
         self.assertEqual(cpuguard.classify(["python3", "-m", "ops.heavy", "--night", "-m", "wallets.solfill"])[0], "heavy")

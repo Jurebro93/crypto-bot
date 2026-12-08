@@ -426,7 +426,8 @@ def verdict(h1, d24, n):
     if n < VERDICT_MIN_N:
         cnt = ("Nema izmjerenih poziva" if n <= 0 else "Samo 1 izmjeren poziv" if n == 1
                else f"Samo {n} izmjerena poziva")
-        return ("premalo", VERDICT_WORD["premalo"], f"{cnt} u razdoblju; za presudu treba barem {VERDICT_MIN_N}.")
+        # 8.12. (audit, rule of 27.11.): the minimum is a threshold and is not shown
+        return ("premalo", VERDICT_WORD["premalo"], f"{cnt} u razdoblju, premalo za presudu.")
     if h1 is None:
         return ("premalo", "premalo podataka", "Pozivi još nisu izmjereni od minute poziva, pa presude još nema.")
     p1 = pct(h1, sign=False, frac=True)
@@ -501,6 +502,8 @@ def _stats(days=14, now=None, kol_db=None, minute_db=None):
         n1     izmjereni minutnom provjerom; h1 udio do +10 % prije stopa (0..1 ili None); hits1 koliko ih je
         n24    s poznatom cijenom dan kasnije; plus24 koliko u plusu; d24 udio (0..1 ili None)
         key, word, sentence, dot   presuda (verdict(h1, d24, n1)) i boja točke (VERDICT_DOT)
+        few    uz key "premalo": "poziva" (malo poziva u razdoblju) ili "mjerenja" (poziva ima, a od minute poziva
+               izmjereno ih je premalo: word VERDICT_UNMEASURED); None uz presudu
     Handles are as stored (X without @, Telegram "tg:<kanal>"). One kol.db range read and one minute.db pass per
     window and TTL, shared by every page (ljestvica, profil, Pregled, Autopilot)."""
     days = int(days)
@@ -528,8 +531,22 @@ def _stats(days=14, now=None, kol_db=None, minute_db=None):
             h1 = ms.get("hit10") if n1 else None
             dd = plus / n24 if n24 >= VERDICT_MIN_N else None
             k, w, s = verdict(h1, dd, n1)
+            few = None
+            if k == "premalo":
+                few = "poziva"
+                # 8.12. (audit influenceri-3): the verdict counts calls measured from the minute of the call (n1),
+                # the page shows the calls of the window (n). With enough calls but too few of them measured, the
+                # row said "premalo poziva" next to 85 calls; it now says what is missing: the measurement.
+                if n >= VERDICT_MIN_N and n1 < VERDICT_MIN_N:
+                    few, w = "mjerenja", VERDICT_UNMEASURED
+                    s = f"U razdoblju je {n} poziva, ali premalo ih je izmjereno od minute poziva, pa presude još nema."
+                elif n1 >= VERDICT_MIN_N:
+                    # 8.12. (review): enough minute-measured calls without a 1 h share (h1 None): verdict() already
+                    # says "not measured yet" in its sentence, but the EN page showed "too few calls" next to them
+                    few, w = "mjerenja", VERDICT_UNMEASURED
             out[hnd] = {"n": max(n, n1), "n1": n1, "h1": h1, "hits1": round((h1 or 0) * n1), "n24": n24,
-                        "plus24": plus, "d24": dd, "key": k, "word": w, "sentence": s, "dot": VERDICT_DOT[k]}
+                        "plus24": plus, "d24": dd, "key": k, "word": w, "sentence": s, "dot": VERDICT_DOT[k],
+                        "few": few}
         low = {k.lower(): v for k, v in out.items()}
         if now is None:
             _VCACHE[key] = (t, out, low)
@@ -541,6 +558,8 @@ verdict_stats.__doc__ = _stats.__doc__
 # 10.11. (Jure, prijedlog 4.4 i 4.5): javna ljestvica je i na engleskom; ista presuda (isti ključ), samo riječ prevedena
 VERDICT_WORD_EN = {"drzi_se": "holds up", "samo_brzo": "quick exit only", "ne_isplati_se": "not worth it",
                    "premalo": "too few calls"}
+# 8.12. (audit influenceri-3): "premalo" with enough calls in the window, but too few measured from the minute of the call
+VERDICT_UNMEASURED, VERDICT_UNMEASURED_EN = "još nije izmjereno", "not measured yet"
 
 
 def verdict_counts(r):
@@ -571,5 +590,5 @@ def kol_verdict(handle, days=14, now=None, kol_db=None, minute_db=None):
     if r is None:
         k, w, s = verdict(None, None, 0)
         r = {"n": 0, "n1": 0, "h1": None, "hits1": 0, "n24": 0, "plus24": 0, "d24": None, "key": k, "word": w,
-             "sentence": s, "dot": VERDICT_DOT[k]}
+             "sentence": s, "dot": VERDICT_DOT[k], "few": "poziva"}
     return r

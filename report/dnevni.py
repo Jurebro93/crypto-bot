@@ -180,7 +180,8 @@ def svjeze(now):
     for label, db, table, cands, href, unit in SOURCES:
         path = db_path(db)
         con = ro(path)
-        row = {"label": label, "href": href, "unit": unit, "db": db, "last": None, "n24": None, "n7": None, "missing": True}
+        row = {"label": label, "href": href, "unit": unit, "db": db, "table": table, "last": None, "n24": None,
+               "n7": None, "missing": True}
         if con is not None:
             try:
                 cols = _cols(con, table)
@@ -200,7 +201,25 @@ def svjeze(now):
             files.append({"label": label, "href": href, "mtime": os.path.getmtime(path), "mb": os.path.getsize(path) / 1e6})
         except OSError:
             files.append({"label": label, "href": href, "mtime": None, "mb": None})
-    return {"rows": rows, "files": files}
+    return {"rows": rows, "files": files, "pauza": pauza(rows, now)}
+
+
+# ---------- 3b. collection paused on purpose (8.12.) ------------------------------------------------------------------
+
+def pauza(rows, now):
+    """8.12. (owner: "Skupljaj samo ono što stranice čitaju"): the hackathon collection no longer fills the tables no
+    page reads (longtail/paused.py has the list). A freshness row of such a table is marked paused, so it is never
+    shown red and never named in the summary as stale or missing; the returned sentence says what is paused and since
+    when ("" when nothing is)."""
+    try:
+        from longtail import paused
+        off = paused.tables()
+        for r in rows:
+            r["paused"] = (r.get("db"), r.get("table")) in off
+        return paused.line(now)
+    except Exception as ex:  # noqa: BLE001 - the freshness list without the note
+        print(f"report dnevni pauza: {type(ex).__name__}: {ex}", flush=True)
+        return ""
 
 
 # ---------- 4. BNB ---------------------------------------------------------------------------------------------------------
@@ -220,9 +239,11 @@ def bnb(now):
     gs = pogled.groups("prije_pumpe", 200) + pogled.groups("kandidat", 200)
     active = [g for g in gs if (g.get("last_seen") or 0) >= now - DAY]
     m = pogled.measurement(50)
-    return {"summary": s, "funnel": f, "new_pumps": new[:10], "n_new": len(new), "groups": gs[:8], "n_groups": len(gs),
-            "n_confirmed": sum(1 for g in gs if g.get("confirmed")), "active": len(active), "mjera": m.get("by_source") or {},
-            "mjera_rows": (m.get("rows") or [])[:8]}
+    # 8.12. (audit app-b-8): the wallets on the list are counted as /bnb counts them (bnb/pogled.summary: class
+    # "kupuje prije pumpe", every row), never as len() of two lists cut at 200 each
+    return {"summary": s, "funnel": f, "new_pumps": new[:10], "n_new": len(new), "groups": gs[:8],
+            "n_groups": int(s.get("groups") or 0), "n_confirmed": int(s.get("confirmed") or 0), "active": len(active),
+            "mjera": m.get("by_source") or {}, "mjera_rows": (m.get("rows") or [])[:8]}
 
 
 # ---------- 5. Solana wallets before the pump ---------------------------------------------------------------------------
@@ -284,6 +305,12 @@ def collect(now=None, state=None):
         except Exception as ex:  # noqa: BLE001 - one part costs only itself
             out[key] = None
             print(f"report dnevni {key}: {type(ex).__name__}: {ex}", flush=True)
+    # 8.12. (revizija, prijedlog 13): cost warnings, one line each (usage/troskovi: usage.db and longtail only, no call)
+    try:
+        from usage import troskovi
+        out["trosak_upozorenja"] = troskovi.upozorenja(now)
+    except Exception:  # noqa: BLE001
+        out["trosak_upozorenja"] = []
     return out
 
 
@@ -312,8 +339,9 @@ def ukratko(d, mid, now):
     if nc:
         out.append(f"Solana novčanici prije pumpe: {n(nc['n_conf'])} potvrđenih od {n(nc['n_all'])} skupina; "
                    f"{n(nc['new_conf'])} potvrđeno u 24 h, {n(nc['new_groups'])} skupina osvježeno.")
-    stale = [r for r in (sv.get("rows") or []) if not r["missing"] and r["last"] and now - r["last"] > STALE_D * DAY]
-    dead = [r for r in (sv.get("rows") or []) if r["missing"]]
+    live = [r for r in (sv.get("rows") or []) if not r.get("paused")]   # paused on purpose (pauza): not an alarm
+    stale = [r for r in live if not r["missing"] and r["last"] and now - r["last"] > STALE_D * DAY]
+    dead = [r for r in live if r["missing"]]
     if stale:
         out.append("Stari podaci (bez novog upisa " + f"{STALE_D}+ dana): " + ", ".join(r["label"] for r in stale[:6]) + ".")
     if dead:
@@ -352,6 +380,10 @@ def svjeze_html(sv, now):
         return para("Nije izmjereno.")
     rows = []
     for r in sv.get("rows") or []:
+        if r.get("paused"):   # 8.12.: stopped on purpose (pauza), so neither red nor "nema tablice"
+            rows.append([link(r["href"], e(r["label"])), f'<span style="color:{R.MUT}">namjerno pauzirano</span>'
+                         + (small(f" (zadnji upis {dt(r['last'])})") if r.get("last") else ""), "–", n(r["n7"])])
+            continue
         if r["missing"]:
             rows.append([link(r["href"], e(r["label"])), f'<span style="color:{R.BAD}">nema baze/tablice</span>', "–", "–"])
             continue
@@ -367,6 +399,8 @@ def svjeze_html(sv, now):
                   f'{f["mb"]:.0f} MB' if f.get("mb") is not None else "–"] for f in files]
         out += "<div style='height:8px'></div>" + R.table(["Baza (samo datoteka)", "Zadnja promjena", "Veličina"], frows)
     out += small(f"Zeleno: upis u zadnja 24 h. Crveno: ništa novo {STALE_D}+ dana ili tablica ne postoji.")
+    if sv.get("pauza"):
+        out += para(e(sv["pauza"]))
     return out
 
 
@@ -383,8 +417,9 @@ def bnb_html(b, now):
                    _kpi("Zadnji prolaz", when(s.get("updated"), now), e(str(s.get("last_pass") or "")))]))
     body = f'<table width="100%" cellpadding=0 cellspacing=0><tr>{kp}</tr></table><div style="height:10px"></div>'
     if f:
-        body += para(f"Lijevak: pumpi ≥ 15 M $ {n(f.get('pumpe15_1d'))} u danu / {n(f.get('pumpe15_1h'))} u satu, 2–15 M $ "
-                     f"{n(f.get('pumpe2_1d'))} / {n(f.get('pumpe2_1h'))}; pročitano do dna {n(f.get('procitano'))}; rani kupci "
+        # 8.12. (audit app-b-5): these are every pump found so far, split by the candles that found it, not "in a day"
+        body += para(f"Lijevak (sve zabilježene pumpe): ≥ 15 M $ {n(f.get('pumpe15_1d'))} na dnevnim / {n(f.get('pumpe15_1h'))} "
+                     f"na satnim svijećama, 2–15 M $ {n(f.get('pumpe2_1d'))} / {n(f.get('pumpe2_1h'))}; pročitano do dna {n(f.get('procitano'))}; rani kupci "
                      f"{n(f.get('rani'))}, od njih prodali u pumpu {n(f.get('rani_prodali'))}; potvrđeno {n(f.get('potvrdjeno'))}.")
     if b["new_pumps"]:
         rows = [[f'<a href="https://dexscreener.com/bsc/{e(p.get("token") or "")}" style="color:{R.ACC}">{e(p.get("symbol") or (p.get("token") or "")[:8])}</a>',
@@ -516,6 +551,9 @@ def render(data, interp=None, source="pravila", state=None):
             out.append(section("Tjedni trošak po izvoru", tjedni.html(data["tjedni_trosak"], R), ("/usage", "Potrošnja")))
         except Exception as ex:  # noqa: BLE001
             out.append(section("Tjedni trošak po izvoru", para(f"nije izmjereno ({type(ex).__name__})")))
+    tw = d.get("trosak_upozorenja") or []   # 8.12. (prijedlog 13); on Mondays the weekly section carries them
+    if tw and not (data.get("tjedni_trosak") or {}).get("pregled"):
+        out.append(section("Trošak: upozorenja", bullets(tw), ("/usage", "Potrošnja")))
     if interp.get("upozorenja"):
         out.append(section("Upozorenja", bullets(interp["upozorenja"])))
     out.append(section("Server", server_html(d.get("server"))))

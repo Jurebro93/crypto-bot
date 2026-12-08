@@ -7,7 +7,7 @@ Own file, one writer (run_osobe.py noc, the night job of run_sched.py): every ot
 DATA_DIR when it is set (the persistent disk, like insajderi.db), so start.sh needs no new link.
 
 Tables:
-  os_links    one row per wallet pair with a link: confidence and the evidence list (JSON)
+  os_links    one row per wallet pair with a link (8.12.: no longer written: no page or job reads it; old rows stay)
   os_persons  one row per person: members, confidence, nickname, the profile (JSON)
   os_member   wallet -> person
   os_names    the nickname given to a person id the first time (kept, so a name never changes between nights)
@@ -69,6 +69,25 @@ def q(con, sql, args=()):
         return con.execute(sql, args).fetchall()
     except sqlite3.Error:
         return []
+
+
+def it(con, sql, args=()):
+    """Rows one at a time from a cursor (12.12. noć: q() fetched every row at once, which is what took the night pass
+    over the memory watchdog); nothing when the connection is None or the table is missing."""
+    if con is None:
+        return
+    try:
+        cur = con.execute(sql, args)
+    except sqlite3.Error:
+        return
+    while True:
+        try:
+            rows = cur.fetchmany(5000)
+        except sqlite3.Error:
+            return
+        if not rows:
+            return
+        yield from rows
 
 
 def kv(con, key, value=None):

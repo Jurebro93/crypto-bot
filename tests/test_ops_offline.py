@@ -408,9 +408,11 @@ class SchedLightTest(unittest.TestCase):
     def test_masovno_light_others_locked(self):
         import run_sched
         jobs = {j[0]: j for j in run_sched.JOBS}
-        self.assertTrue(jobs["masovno"][2][-1])
-        self.assertTrue(jobs["tokenstatus"][2][-1])
-        self.assertFalse(jobs["shadow"][2][2])   # shadow stays under the lock (and since 9.11. 21:40 runs at night only)
+        # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): masovno, tokenstatus and shadow are no longer scheduled (retired
+        # microcap jobs, OFF with the owner's focus switch); run() itself still keeps light jobs out of the heavy lock
+        for name in ("masovno", "tokenstatus", "shadow"):
+            self.assertNotIn(name, jobs)
+            self.assertIn(name, run_sched.RETIRED)
         with mock.patch("subprocess.run") as sr, mock.patch("ops.heavy.run") as hr:
             sr.return_value.returncode = 0
             hr.return_value.returncode = 0

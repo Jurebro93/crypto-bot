@@ -254,8 +254,17 @@ def collect(now, p=None, sol_usd=None):
                         "usd": None if x["usd"] is None else round(x["usd"], 2), "prije": round(_f(y.get("n")), 4),
                         "promjena": _change(x["n"], _f(y.get("n"))), "poslovi": [[k, round(v, 4)] for k, v in jobs],
                         "donijelo": got.get(key, NM)})
-        return {"od": _day(t0), "do": _day(end - DAY), "dana": len(cur), "dana_prije": len(prev), "izvori": out,
-                "ukupno_usd": round(sum(r["usd"] for r in out if r["usd"] is not None), 2)}
+        res = {"od": _day(t0), "do": _day(end - DAY), "dana": len(cur), "dana_prije": len(prev), "izvori": out,
+               "ukupno_usd": round(sum(r["usd"] for r in out if r["usd"] is not None), 2)}
+        # 8.12. (revizija, prijedlog 13): every source with month to date, the cap, the day it is reached, the fixed plans,
+        # what was read and the warnings (usage/troskovi); the section above stays as it was
+        try:   # the section above never fails because of the overview
+            from usage import troskovi
+            res["pregled"] = troskovi.tablica(now, p["usage"], sol_usd=sol_usd or 0)
+        except Exception as e:  # noqa: BLE001
+            print(f"report tjedni pregled: {type(e).__name__}: {e}", flush=True)
+            res["pregled"] = None
+        return res
     except Exception as e:  # noqa: BLE001 - the report never fails because of this section
         print(f"report tjedni trošak: {type(e).__name__}: {e}", flush=True)
         return None
@@ -294,4 +303,7 @@ def html(t, render):
                           [[e(a) for a in r] for r in rows(t)])
     body += render.small(e("Brojke bota (usage.db), ne račun dobavljača. „Što je donijelo”: ulazi i odluke tog tjedna "
                            "koje taj izvor hrani; gdje ga nijedan trade ili odluka ne imenuje piše „nije mjerljivo”."))
+    if t.get("pregled"):
+        from usage import troskovi
+        body += troskovi.html(t["pregled"], render)
     return body

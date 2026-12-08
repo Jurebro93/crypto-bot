@@ -178,11 +178,14 @@ class P63LightJobsAndQuietWaiters(unittest.TestCase):
     def test_market_and_usage_are_light(self):
         import run_sched
         jobs = {j[0]: j for j in run_sched.JOBS}
-        for name in ("market", "usage", "masovno", "tokenstatus"):
+        for name in ("market", "usage"):
             self.assertTrue(jobs[name][2][-1] is True, name)
-        for name in ("shadow", "corr"):                 # still under the lock; since 9.11. 21:40 also night-only
-            self.assertEqual(tuple(jobs[name][2][2:]), (False, True), name)
-        self.assertTrue(jobs["postai"][2][-1] is True)   # 9.11. 21:40: waits on the Haiku API -> light, not behind the lock
+        # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): masovno, tokenstatus, shadow and corr are retired microcap jobs
+        # (OFF with the owner's focus switch since 15.11.) and are no longer scheduled; their commands are kept
+        for name in ("masovno", "tokenstatus", "shadow", "corr"):
+            self.assertNotIn(name, jobs)
+            self.assertIn(name, run_sched.RETIRED)
+        self.assertNotIn("postai", jobs)   # 8.12. (revizija 7.12., raspored-1): no longer scheduled (retired microcap job)
         with mock.patch("subprocess.run") as sr, mock.patch("ops.heavy.run") as hr:
             sr.return_value.returncode = 0
             hr.return_value.returncode = 0
@@ -379,9 +382,11 @@ class NightWindow(unittest.TestCase):
             self.assertTrue(run_sched.night_ok(False))
             self.assertFalse(run_sched.night_ok(True))
         jobs = {name: (fn.__name__, args) for name, fn, args in run_sched.JOBS}
-        self.assertTrue(jobs["shadow"][1][-1] is True and jobs["corr"][1][-1] is True)        # night flag of every()
-        self.assertTrue(jobs["learn6"][1][-1] is True and jobs["exits_rb"][1][-1] is True)    # night flag of every_hours()
-        self.assertEqual(jobs["postai"][1][2], True)                                           # light, not behind the lock
+        # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): shadow, corr, learn6 and postai are no longer scheduled (retired
+        # microcap jobs); the safety rollback of the exit rules stays, night-only as before
+        self.assertTrue(jobs["exits_rb"][1][-1] is True)                                       # night flag of every_hours()
+        for name in ("shadow", "corr", "learn6", "postai"):
+            self.assertNotIn(name, jobs)
         self.assertEqual(jobs["market"][1][2], True)
         import json
         self.assertEqual(json.load(open(os.path.join(ROOT, "learn/config.json")))["run_at_utc"], "02:30")  # 03:30 Zagreb
@@ -404,8 +409,11 @@ class NightWindow(unittest.TestCase):
 
     def test_start_sh_waits_for_the_night_on_the_heavy_loops(self):
         src = open(os.path.join(ROOT, "start.sh")).read()
-        for job in ("run_calendar.py", "run_dex.py scan", "run_hype.py learn", "run_wallets.py harvest", "run_wallets.py score", "run_dugo.py once"):
+        # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): the daily "run_hype.py learn" loop is off the start list (a retired
+        # microcap job); the calendar loop is still written with --night, behind its own switch KALENDAR_ON
+        for job in ("run_calendar.py", "run_dex.py scan", "run_wallets.py harvest", "run_wallets.py score", "run_dugo.py once"):
             self.assertIn("ops.heavy --night " + job, src, job)
+        self.assertFalse([ln for ln in src.splitlines() if "run_hype.py learn" in ln and not ln.lstrip().startswith("#")])
         for job in ("run_wallets.py dokazani", "rugfilter.archive", "ops.health --hourly"):   # fresh/short: stay by day
             self.assertNotIn("--night " + job, src, job)
 

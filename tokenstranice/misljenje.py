@@ -76,17 +76,47 @@ def clean(data):
     return out
 
 
+def gate_ok(mint, d, symbol=None, name=None, klase=None, strogo=None):
+    """False when the token fails the quality gate (kvaliteta/vrata.py: it does not trade, its pool is too thin for
+    its value, it is not a meme coin, or its numbers are missing): no paid opinion is asked for it. True when it
+    passes, and when the gate cannot be asked (as before the gate: fail safe)."""
+    try:
+        from kvaliteta import vrata
+        nw = (d or {}).get("now") or {}
+        c = {"mint": mint, "symbol": symbol or (d or {}).get("symbol"), "name": name or (d or {}).get("name"),
+             "mcap": nw.get("mcap"), "fdv": nw.get("fdv"), "liq": nw.get("liq"), "vol24": nw.get("vol24")}
+        p = vrata.ocijeni(c) if klase is None else vrata.ocijeni(c, klasa=klase.get(mint), strogo=strogo)
+        return bool(p.ok)
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def due(con, now, limit):
-    """[(mint, data)] of the active pages with enough data whose opinion is missing or older than EVERY_S."""
-    rows = con.execute("""SELECT p.mint, p.data FROM pages p LEFT JOIN opinions o ON o.mint = p.mint
+    """[(mint, data)] of the active pages with enough data whose opinion is missing or older than EVERY_S.
+    8.12. (one quality gate): a token that fails the gate is skipped, so no paid call is made for it; it does not take
+    a place in the batch either (the next passing token moves up). Opinions already written stay."""
+    cur = con.execute("""SELECT p.mint, p.data, p.symbol, p.name FROM pages p LEFT JOIN opinions o ON o.mint = p.mint
         WHERE p.active = 1 AND p.enough = 1 AND (o.ts IS NULL OR o.ts < ?)
-        ORDER BY (o.ts IS NOT NULL), o.ts, p.vol24 DESC LIMIT ?""", (int(now - EVERY_S), int(limit))).fetchall()
+        ORDER BY (o.ts IS NOT NULL), o.ts, p.vol24 DESC""", (int(now - EVERY_S),))
+    klase = strogo = None
     out = []
-    for m, raw in rows:
+    for m, raw, sym, name in cur:
+        if len(out) >= int(limit):
+            break
         try:
-            out.append((m, json.loads(raw or "{}")))
+            d = json.loads(raw or "{}")
         except ValueError:
             continue
+        if klase is None:   # the class rows of every page, read once and only when there is something to judge
+            try:
+                from kvaliteta import vrata
+                klase = vrata.klase_za([r[0] for r in con.execute("SELECT mint FROM pages WHERE active = 1 AND enough = 1")])
+                strogo = vrata.klasa_svjeza(now=now)
+            except Exception:  # noqa: BLE001
+                klase, strogo = {}, False
+        if not gate_ok(m, d, sym, name, klase, strogo):
+            continue
+        out.append((m, d))
     return out
 
 

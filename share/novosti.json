@@ -1,5 +1,65 @@
 [
  {
+  "datum": "2026-12-08",
+  "naslov": "Ista imena na naslovnici i u aplikaciji",
+  "tekst": "četiri skupa podataka sada se svugdje zovu isto: Influenceri, Novčanici, Provjera ruga i Launchpadi, na naslovnici i na prvom ekranu aplikacije. Influenceri se otvaraju na ljestvici s istim brojem kao naslovnica (nakon troška), Novčanici počinju rečenicom o tome koliko ih je pouzdano kopirljivo, a Launchpadi prvo kažu koliki je bio promet zadnjeg punog dana i koji launchpad vodi."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Provjera ruga s izmjerenom točnošću",
+  "tekst": "nova stranica Provjera ruga u aplikaciji i novi odjeljak na javnoj stranici Provjera ruga kažu koliko je provjera bila točna: koliko je tokena koje je označila rizičnima idući dan bilo rugano ili srušeno, u usporedbi sa svim provjerenim tokenima, s brojem provjera i razdobljem. Na naslovnici uz provjeru ruga više ne stoji gola točnost, nego ta ista usporedba."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Preživljavanje nakon bondanja: jasniji uzorak",
+  "tekst": "stranica preživljavanja nakon bondanja uz svaki blok podataka navodi izvor, odjeljak „Prvih 30 minuta” kaže koje dane pokriva i uspoređuje ih sa svim bondanjima istih dana, ispražnjeni poolovi računaju se kao mrtvi, a tablica zadnjih bondanja na mobitelu odmah pokazuje stanje, FDV sada i vrh."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Provjeri bondani token",
+  "tekst": "nova stranica Provjeri bondani token: zalijepiš adresu tokena u polje odmah ispod naslova stranice preživljavanja nakon bondanja (ili klikneš „provjeri” uz token u „Zadnja bondanja”) i za nekoliko sekundi vidiš je li bondao, je li još živ po pravilu praćenja, kako su prošli slični raniji tokeni i što Solana kaže u tom trenutku. Ništa se ne potpisuje i ništa se ne sprema. Hackathon stranica vodi na provjeru i navodi naredbu za provjeru iz naredbenog retka."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Stranica za suce Long Tail hackathona",
+  "tekst": "nova stranica Hackathon (u izborniku Alati, odmah iza praćenja preživljavanja nakon bondanja) na jednom mjestu pokazuje što tracker radi, brojke uživo s veličinom uzorka, kako CoinGecko API i Solana pokreću svaku brojku i kako ga pokrenuti. Do nje vodi i poveznica na dnu stranice preživljavanja nakon bondanja."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Popisi tokena bez mrtvih i tankih tokena",
+  "tekst": "jedno pravilo sada odlučuje koje tokene prikazujemo na popisima Solane i BNB Chaina: tokenom se mora trgovati, likvidnost mora odgovarati njegovoj vrijednosti, a za meme coin trebamo i potvrdu da to jest. Tokeni koji ne prođu nestaju s popisa, ali se ne brišu i vraćaju se sami kad opet prođu. Popisi imaju i stupac s volumenom u 24 sata, a BNB popis osvježava se češće i pokazuje vrijeme najstarijeg prikazanog podatka."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Brojke na stranicama tokena sada se slažu",
+  "tekst": "na stranici tokena likvidnost je jedna brojka i piše na što se odnosi: na sve poolove ili na jedan pool. Svaka stranica ima jedan broj holdera, uz oznaku tko ih broji. Kad se naši izvori ne slažu o mint ili freeze ovlasti, stranica to i napiše i provjeru ne broji kao prolaz. Pogrešne dnevne cijene više ne ulaze u raspon, pad od vrha ni betu, a starost tokena za koji znamo samo donju granicu piše se kao „više od”. Za tokene koje više ne pratimo statistika nosi datum, a AI mišljenje prikazuje se samo kad je napisano iz istih brojki koje stranica prikazuje."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Stranica coina prikazuje samo svoju mrežu",
+  "tekst": "stranica pojedinog coina više nema prekidač Solana | BNB Chain jer coin pripada jednoj mreži. Mreža se bira na popisima coina, a sa svake stranice coina vodi poveznica natrag na njegov popis."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Pošteniji brojevi influencera",
+  "tekst": "javni rezultati influencera sada broje jedan čisti poziv po računu i tokenu, pa ponovljene objave istog tokena više ne napuhuju rezultat. Tablica pokazuje koliko je poziva naraslo, koliko je završilo rugom i koliko je čistih poziva, uz kratko objašnjenje kako je čitati. Računi s premalo izmjerenih poziva prikazuju samo broj poziva, bez postotaka, a poziv kojem prvi sat još nije izmjeren piše se kao „još nije izmjereno”."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Točniji brojevi na makro i tržišnim stranicama",
+  "tekst": "kartica financiranja koristi jedan broj i za vrijednost i za ocjenu, a mala vrijednost piše se kao „oko nule”. Omjer longova i shortova više ne proturječi sam sebi, a svaka makro kartica kaže od kojeg je dana. Kartica kitova na Hyperliquidu pokazuje kad je zadnji put pročitana. Traka na tržišnim stranicama nosi oznaku „zadnji puni dan”, a Telegram stranica prikazuje stvarni dan svakog brojanja pratitelja."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Noćni izračuni novčanika sada uvijek završe",
+  "tekst": "izračun osoba i kopirljivosti novčanika radi u manjim dijelovima: koristi znatno manje memorije, a ako se prekine, nastavlja gdje je stao. Uz kopirljivost se prikazuje datum zadnjeg potpunog izračuna. Ugasili smo i poslove koje nitko ne čita i pozive koji nisu vraćali ništa; podaci na stranicama ostaju isti."
+ },
+ {
+  "datum": "2026-12-08",
+  "naslov": "Graduation Survival: skupljamo samo ono što stranica prikazuje",
+  "tekst": "od 8.12. praćenje tokena nakon bondanja skuplja samo podatke koje stranica stvarno prikazuje: cijene, preživljavanje i sažetak prvih 30 minuta. Sekundne svijeće, broj holdera i trending snimke više se ne skupljaju, i stranica to piše uz izvore. Sve skupljeno do sada ostaje, a brojke preživljavanja pojavljuju se tek kad su tokeni dovoljno stari da ih izmjere."
+ },
+ {
   "datum": "2026-12-07",
   "naslov": "BNB Chain: popis se opet redovno osvježava",
   "tekst": "analiza BNB pumpi ponovno čita tko je kupovao prije pumpe (besplatni izvor podataka je promijenio pravila pa je čitanje zapinjalo), a upozorenje o starim podacima pojavljuje se tek kad popis nije osvježen više od jednog dana."
