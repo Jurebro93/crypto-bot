@@ -41,9 +41,13 @@ def _death_age(rng, shape):
     return None   # survives the week
 
 
-def build_db(path, counts=None, now=NOW, seed=7, recent=40, sniper_share=0.5, calls_days=12, hostile=True):
+def build_db(path, counts=None, now=NOW, seed=7, recent=40, sniper_share=0.5, calls_days=12, hostile=True,
+             late_h=0):
     """A synthetic tracker database: completed 7-day cohorts with hourly candles (backfill shape), young pools with live
-    re-reads (obs), sniper reads, the call counter and a /key reading. Deterministic for a seed."""
+    re-reads (obs), sniper reads, the call counter and a /key reading. Deterministic for a seed.
+    9.12. (LT2): every pool is first seen a minute after its creation (the live collector), so survival counted from
+    the moment we saw a graduation equals survival as found; with `late_h` the completed cohorts are first seen that
+    many hours after creation (the night history, which finds a graduation a week or more later)."""
     rng = random.Random(seed)
     counts = counts or {"pump.fun": 160, "letsbonk": 60, "bags": 30}
     con = store.connect(path)
@@ -64,7 +68,8 @@ def build_db(path, counts=None, now=NOW, seed=7, recent=40, sniper_share=0.5, ca
                 name = "<script>alert(1)</script> / SOL"
             con.execute("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, liq0, peak, "
                         "launchpad) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                        (pool, tok, name, dex, created, created + (60 if young else 86400 * 8), p0, fdv0, 12000,
+                        (pool, tok, name, dex, created, created + (60 if young or not late_h else int(late_h * 3600)),
+                         p0, fdv0, 12000,
                          p0 * peak_x, lp))
 
             def price(age):
@@ -121,6 +126,19 @@ def _text(html):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
 
 
+def setUpModule():
+    # 9.12. (LT2): this file is about the tracker without the Graduation Survival 2 block: today's sections, which the
+    # page keeps when longtail/lt2 is missing or fails and for a copy on disk from before it. The page with the block
+    # is tests/test_lt2_page_offline.py.
+    global _NO_LT2
+    _NO_LT2 = mock.patch.object(L, "_lt2", return_value=None)
+    _NO_LT2.start()
+
+
+def tearDownModule():
+    _NO_LT2.stop()
+
+
 class WithData(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -142,6 +160,8 @@ class WithData(unittest.TestCase):
         L.drop_cache()
 
     def test_same_numbers_as_the_tracker(self):
+        # 9.12. (LT2): each graduation counts from the moment we first saw it; in this database every one was seen a
+        # minute after its creation, so the numbers still equal the collector's own summary (as found)
         con = store.connect(self.path)
         ref = analyze.summary(con)
         mine = L.compute(L._ro(self.path), now=NOW)

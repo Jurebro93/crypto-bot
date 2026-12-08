@@ -16,6 +16,7 @@ Never shown: the API key, request headers, file paths, wallet addresses. Inline 
 import ast
 import bisect
 import importlib
+import inspect
 import json
 import math
 import os
@@ -60,7 +61,15 @@ SYNC_MAX_POOLS = 5000     # bigger databases are computed in a background thread
 # 8.12.: the shape of compute()'s data. A copy on disk written by an older version (without the "old enough" counts)
 # is not shown: the page says "computing" until the first computation of this version is done.
 # 3 (HK-UZORAK): the comparison row of the first 30 minutes (first30_all, first30_win).
-DATA_V = 3
+# 4 (LT2, 9.12.): survival counts each graduation from the age at which we first saw it (entry_h), each checkpoint
+# carries "ripe", and the Graduation Survival 2 block sits under "lt2" (longtail/lt2.py).
+DATA_V = 4
+# 9.12. (LT2, critique M10): a copy of these versions is shown while the first copy of DATA_V is computed. A version 3
+# copy has no "lt2" block: the page shows today's sections and the "collecting" line, never "computing" after a deploy.
+SHOWN_V = (3, DATA_V)
+# 9.12. (LT2): the day the Graduation Survival 2 reads (rugs, creators, day candles) started; the page says
+# "collecting since" this day while no block has been computed yet
+LT2_SINCE = "2026-12-09"
 _lock = threading.Lock()
 _mem = {"t": 0.0, "data": None, "busy": False, "db": None}
 
@@ -125,9 +134,47 @@ def _stream(con, sql):
         yield cur, rows
 
 
+def _entry_h(row):
+    """The age (hours) at which we first saw the graduation: live discovery sees it within minutes, the night history
+    a week or more later (longtail/collect.py). 0 when either time is missing."""
+    try:
+        seen, created = row["first_seen_ts"], row["created_ts"]
+    except (IndexError, KeyError):
+        return 0.0
+    if not seen or not created:
+        return 0.0
+    return round(max(0.0, (seen - created) / 3600), 4)
+
+
+def _lt2():
+    """longtail/lt2.py (Graduation Survival 2, lane A) or None when it is not there or does not import. Read through
+    importlib every time, so a missing module is never an error and a test can take it away."""
+    try:
+        return importlib.import_module("longtail.lt2")
+    except Exception:  # noqa: BLE001 - not merged, or broken: every reader falls back to today's code
+        return None
+
+
 def pool_fates(con):
-    """[{pool, launchpad, name, created_ts, event, last, peak_x, fdv0, fdv_now, last_ts}] with the tracker's own rule:
-    the same pools and the same fate as longtail/analyze.summary, read in two ordered passes."""
+    """The graduations with their fate, one row per token. 9.12. (LT2): longtail/lt2.fates when it is there (the one
+    rule of Graduation Survival 2: day candles to 90 days, rugs, creators; every row carries entry_h); without it, or
+    when it fails, today's rule below (_pool_fates_today), whose rows carry entry_h as well."""
+    fates = getattr(_lt2(), "fates", None)
+    if fates is None:
+        return _pool_fates_today(con)
+    try:
+        rows = fates(con)
+    except Exception as e:  # noqa: BLE001 - a failing new reader never takes the page down
+        print(f"longtailpub: lt2.fates: {type(e).__name__}: {e}"[:200], flush=True)
+        return _pool_fates_today(con)
+    for r in rows:   # every reader of these rows may rely on the key
+        r.setdefault("entry_h", 0.0)
+    return rows
+
+
+def _pool_fates_today(con):
+    """[{pool, launchpad, name, created_ts, event, last, peak_x, fdv0, fdv_now, last_ts, entry_h}] with the tracker's
+    own rule: the same pools and the same fate as longtail/analyze.summary, read in two ordered passes."""
     from longtail import analyze as A
     pools = {}
     for r in _q(con, "SELECT * FROM pools"):
@@ -173,7 +220,7 @@ def pool_fates(con):
             fnow, fts = (last_c or 0) * 1e9, last_c_ts + 3600
         out.append({"pool": pool, "launchpad": _launchpad(row), "name": row["name"], "token": row["token"],
                     "created_ts": row["created_ts"], "event": ev, "last": last, "peak_x": round(peak, 2),
-                    "fdv0": row["fdv0"], "fdv_now": fnow, "last_ts": fts})
+                    "fdv0": row["fdv0"], "fdv_now": fnow, "last_ts": fts, "entry_h": _entry_h(row)})
     return A.first_per_token(out)   # 7.12.: one graduation per token (its earliest pool), never the same mint twice
 
 
@@ -191,16 +238,42 @@ def _ripe(n_old):
     return n_old is not None and n_old >= MIN_GROUP
 
 
-def _group(items, now):
+def _km_takes_entry():
+    """True when longtail/analyze.km counts delayed entry (its `entry` argument, LT2 lane A)."""
+    from longtail import analyze as A
+    try:
+        return "entry" in inspect.signature(A.km).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def _survival(items, now, cps, entry):
+    """(km result, km curve, old) of a group. 9.12. (LT2, critique M1): with `entry` each graduation counts only from
+    the age at which we first saw it (analyze.km's delayed entry), so graduations the night history found weeks later
+    (mostly survivors) no longer lift the early ages, and `old` counts only the graduations that were seen before the
+    checkpoint and are at least that old. Without `entry`, or while analyze.km has no delayed entry, today's numbers
+    (every graduation from its start; old = analyze.old_enough)."""
+    from longtail import analyze as A
+    pairs = [(r["event"], r["last"]) for r in items]
+    if entry and _km_takes_entry():
+        ent = [r.get("entry_h") or 0 for r in items]
+        res, curve = A.km(pairs, cps, entry=ent)
+        old = {cp: sum(1 for r, e in zip(items, ent) if e < cp and r["created_ts"] and now - r["created_ts"] >= cp * 3600)
+               for cp in cps}
+        return res, curve, old
+    res, curve = A.km(pairs, cps)
+    return res, curve, A.old_enough([r["created_ts"] for r in items], now, cps)
+
+
+def _group(items, now, entry=True):
     from longtail import analyze as A
     if not items:
         return None
-    res, curve = A.km([(r["event"], r["last"]) for r in items])
+    res, curve, old = _survival(items, now, A.CHECKPOINTS, entry)
     peaks = [r["peak_x"] for r in items]
     dead = [r["event"] for r in items if r["event"] is not None]
     created = [r["created_ts"] for r in items]
-    old = A.old_enough(created, now)
-    return {"n": len(items), "cp": {str(k): {**v, "old": old[k]} for k, v in res.items()},
+    return {"n": len(items), "cp": {str(k): {**v, "old": old[k], "ripe": _ripe(old[k])} for k, v in res.items()},
             "span_h": round(max(0.0, (now - min(created)) / 3600), 1),   # the age of the group's oldest graduation
             "curve": _thin(curve), "half_dead_h": _km_median(curve),
             "median_death_h": round(statistics.median(dead), 2) if dead else None,
@@ -228,14 +301,13 @@ def _bucket_fdv(v):
     return "<$50k" if v < 50_000 else ("$50-100k" if v < 100_000 else ">=$100k")
 
 
-def _lite(items, now):
+def _lite(items, now, entry=True):
     """Survival at 24 h and 7 d (Kaplan-Meier, the tracker's rule) and the half-dead age, without the curve.
-    old24 / old168: how many of the group graduated at least that long before `now` (see _ripe)."""
-    from longtail import analyze as A
+    old24 / old168: how many of the group graduated at least that long before `now` (see _ripe); with `entry`
+    (9.12., LT2) counted from the age at which we first saw each graduation, as in _survival."""
     if not items:
         return None
-    res, curve = A.km([(r["event"], r["last"]) for r in items], (24, 168))
-    old = A.old_enough([r["created_ts"] for r in items], now, (24, 168))
+    res, curve, old = _survival(items, now, (24, 168), entry)
     return {"n": len(items), "s24": res[24]["survival"], "s168": res[168]["survival"], "at24": res[24]["at_risk"],
             "at168": res[168]["at_risk"], "old24": old[24], "old168": old[168], "half_dead_h": _km_median(curve)}
 
@@ -266,19 +338,25 @@ def percentile(q, x):
 
 
 def compute(con, now=None):
-    """Everything the two pages show, as plain JSON-able data."""
+    """Everything the two pages show, as plain JSON-able data.
+
+    9.12. (LT2, critique M1): the survival of `launchpads`, `all`, `fdv` and `similar` counts each graduation from the
+    age at which we first saw it (entry=True), so the check page, the token card and /hackathon read honest numbers
+    through the same keys. `months`, `snipers`, `first30` and `first30_all` compare graduations of the same days as we
+    found them (entry=False): the months show our capture, the first-30-minute groups have their own comparison row.
+    The Graduation Survival 2 block (longtail/lt2.compute, the data contract) is under "lt2" when lt2 is there."""
     now = int(now or time.time())
     rows = pool_fates(con)
     out = {"v": DATA_V, "computed": now, "n": len(rows), "launchpads": {}, "fdv": {}, "snipers": {}, "latest": [],
            "n_snipers": 0}
     for lp in LAUNCHPADS:
-        g = _group([r for r in rows if r["launchpad"] == lp], now)
+        g = _group([r for r in rows if r["launchpad"] == lp], now, entry=True)
         if g:
             out["launchpads"][lp] = g
     if rows:
-        out["all"] = _group(rows, now)
+        out["all"] = _group(rows, now, entry=True)
     for b in ("<$50k", "$50-100k", ">=$100k"):
-        g = _group([r for r in rows if _bucket_fdv(r["fdv0"]) == b], now)
+        g = _group([r for r in rows if _bucket_fdv(r["fdv0"]) == b], now, entry=True)
         if g:
             out["fdv"][b] = g
     sn = {r["pool"]: r for r in _q(con, "SELECT pool, top5_buy_share, sold_30m_share, n_buyers FROM snipers "
@@ -287,14 +365,16 @@ def compute(con, now=None):
     out["n_snipers"] = len(with_sn)
     for key, col in (("top5", "top5_buy_share"), ("sold", "sold_30m_share")):
         for lab, test in (("lt50", lambda v: v < 0.5), ("ge50", lambda v: v >= 0.5)):
-            g = _group([r for r in with_sn if sn[r["pool"]][col] is not None and test(sn[r["pool"]][col])], now)
+            g = _group([r for r in with_sn if sn[r["pool"]][col] is not None and test(sn[r["pool"]][col])], now,
+                       entry=False)
             if g:
                 out["snipers"][f"{key}_{lab}"] = g
     # 7.12.: the first 30 minutes in three groups each, by graduation month and launchpad, similar starts, totals
     out["first30"] = {}
     for key, (col, groups) in SPLITS.items():
         for lab, lo, hi in groups:
-            g = _lite([r for r in with_sn if sn[r["pool"]][col] is not None and lo <= sn[r["pool"]][col] < hi], now)
+            g = _lite([r for r in with_sn if sn[r["pool"]][col] is not None and lo <= sn[r["pool"]][col] < hi], now,
+                      entry=False)
             if g:
                 out["first30"][f"{key}_{lab}"] = g
     # 8.12. (HK-UZORAK, H16a): the first-30-minute groups only hold graduations whose trades could still be read, so
@@ -304,18 +384,18 @@ def compute(con, now=None):
     if win:
         out["first30_win"] = [min(win), max(win)]
         out["first30_all"] = _lite([r for r in rows if r["created_ts"] and min(win) <= r["created_ts"] <= max(win)],
-                                   now)
+                                   now, entry=False)
     out["top5_q"] = _quantiles([sn[r["pool"]]["top5_buy_share"] for r in with_sn
                                 if sn[r["pool"]]["top5_buy_share"] is not None])
     months = {}
     for r in rows:
         months.setdefault(_month(r["created_ts"]), {}).setdefault(r["launchpad"], []).append(r)
-    out["months"] = {m: {lp: _lite(items, now) for lp, items in by.items() if lp in LAUNCHPADS}
+    out["months"] = {m: {lp: _lite(items, now, entry=False) for lp, items in by.items() if lp in LAUNCHPADS}
                      for m, by in sorted(months.items())}
     out["similar"] = {}
     for lp in LAUNCHPADS:
         for b in ("<$50k", "$50-100k", ">=$100k"):
-            g = _lite([r for r in rows if r["launchpad"] == lp and _bucket_fdv(r["fdv0"]) == b], now)
+            g = _lite([r for r in rows if r["launchpad"] == lp and _bucket_fdv(r["fdv0"]) == b], now, entry=True)
             if g:
                 out["similar"][f"{lp}|{b}"] = g
     calls = (_q(con, "SELECT SUM(n) FROM calls") or [[0]])[0][0] or 0
@@ -331,7 +411,35 @@ def compute(con, now=None):
     for r in sorted(rows, key=lambda r: -r["created_ts"])[:30]:
         out["latest"].append({k: r[k] for k in ("launchpad", "name", "pool", "created_ts", "event", "peak_x",
                                                  "fdv0", "fdv_now", "last_ts")})
+    blk = _lt2_block(con, now, rows)
+    if blk is not None:
+        out["lt2"] = blk
     return out
+
+
+def _lt2_block(con, now, rows):
+    """The Graduation Survival 2 block (the data contract of longtail/lt2.compute) or None. 9.12. (critique M8): the
+    copy the collector wrote (lt2.read_cache, at most two hours old) when there is one, else computed here from the
+    rows compute() already holds. A missing module or function, or any error, means no block: the page then shows
+    today's sections and the "collecting" lines."""
+    m = _lt2()
+    if m is None:
+        return None
+    try:
+        blk = None
+        read = getattr(m, "read_cache", None)
+        if read is not None:
+            try:
+                blk = read(7200)
+            except Exception as e:  # noqa: BLE001 - an unreadable copy: compute instead
+                print(f"longtailpub: lt2.read_cache: {type(e).__name__}: {e}"[:200], flush=True)
+                blk = None
+        if not isinstance(blk, dict):
+            blk = m.compute(con, now, rows)
+        return blk if isinstance(blk, dict) else None
+    except Exception as e:  # noqa: BLE001 - no block; every other key of compute() is already there
+        print(f"longtailpub: lt2.compute: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
 
 
 def _cache_file(path):
@@ -393,7 +501,7 @@ def summary():
         try:
             with open(_cache_file(path)) as f:
                 data = json.load(f)
-            if not isinstance(data, dict) or data.get("v") != DATA_V:
+            if not isinstance(data, dict) or data.get("v") not in SHOWN_V:
                 data = None   # written by an older version: computed again before anything is shown
             else:
                 with _lock:
