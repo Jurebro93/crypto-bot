@@ -444,5 +444,54 @@ class Profile(Base):
                 self.assertNotIn(bad, text, bad)
 
 
+class Api(Base):
+    def test_influencer_answer_carries_the_page_numbers(self):
+        from ui import javniapi as A
+        code, out = A.influencer_result("@Full")
+        self.assertEqual(code, 200)
+        f = out["following_first_calls"]
+        s = KP.board(self.con())["full"]
+        self.assertEqual((f["window_days"], f["first_calls"], f["measured_calls"], f["up_a_day_later"]), (30, 16, 13, 3))
+        self.assertEqual(f["verdict"], "one_token_carries_the_plus")
+        self.assertEqual(f["result_after_cost"], round(s["result"], 3))
+        self.assertEqual(f["result_after_cost_without_best_token"], round(s["nobest"], 3))
+        self.assertEqual(f["up_a_day_later_share"], round(3 / 13, 3))
+        self.assertEqual(f["up_a_day_later_share_range"], [round(s["lo"], 3), round(s["hi"], 3)])
+        self.assertEqual((f["early_share"], f["calls_with_known_price_before"]), (0.875, 8))
+        self.assertEqual(f["fade"], {"minute_measured_calls": 6, "rose_in_first_hour": 4, "typical_minutes_to_rise": 5.5,
+                                     "below_post_price_after_1h": 3})
+        self.assertEqual((f["checked_posts"], f["deleted_posts"]), (10, 2))
+        self.assertEqual(f["call_power"], {"move_24h_vs_usual": 0.021, "posts": 18, "tokens": 11})
+        # the fields the answer had before are unchanged
+        for k in ("handle", "measured_calls", "enough_data", "price_up_after_1h_share", "median_24h_return",
+                  "fell_90pct_share", "vs_median_account", "measured_since", "note"):
+            self.assertIn(k, out)
+        txt = json.dumps(out).lower()
+        for bad in ("score", "weight", "threshold", "wilson", "copy", "wallet"):
+            self.assertNotIn(bad, txt, bad)
+
+    def test_no_data_is_null_not_zero(self):
+        from ui import javniapi as A
+        f = A.influencer_result("plain")[1]["following_first_calls"]
+        self.assertEqual((f["measured_calls"], f["verdict"]), (11, "not_worth_following"))
+        for k in ("early_share", "calls_with_known_price_before", "fade", "checked_posts", "deleted_posts", "call_power"):
+            self.assertIsNone(f[k], k)
+        f = A.influencer_result("few")[1]["following_first_calls"]         # below the minimum sample: counts only
+        self.assertEqual((f["measured_calls"], f["up_a_day_later"], f["verdict"]), (3, 3, "too_few_measured_calls"))
+        for k in ("result_after_cost", "result_after_cost_without_best_token", "up_a_day_later_share",
+                  "up_a_day_later_share_range"):
+            self.assertIsNone(f[k], k)
+
+    def test_answer_is_as_before_when_the_numbers_cannot_be_read(self):
+        from ui import javniapi as A
+        with mock.patch.object(KP, "detail", side_effect=RuntimeError("x")):
+            code, out = A.influencer_result("full")
+        self.assertEqual(code, 200)
+        self.assertIsNone(out["following_first_calls"])
+        self.assertEqual(out["handle"], "full")
+        self.assertGreater(out["measured_calls"], 0)
+        self.assertEqual(A.influencer_result("botty")[0], 404)             # bots stay unknown, as before
+
+
 if __name__ == "__main__":
     unittest.main()

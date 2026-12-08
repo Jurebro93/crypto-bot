@@ -261,6 +261,36 @@ def detail(con, handle, now=None, days=None, minute_path=None, moc_path=None):
             "fade": fade(handle, now, days, minute_path), "deleted": deleted, "power": power(handle, now, moc_path)}
 
 
+API_VERDICT = {"isplatilo_se": "paid_to_follow", "jedan_token": "one_token_carries_the_plus",
+               "ne_isplati_se": "not_worth_following", "premalo": "too_few_measured_calls"}
+
+
+def api(d):
+    """detail() as the public API shows it (ui/javniapi.influencer_result): the page's own numbers under plain
+    names, shares 0-1, None where the page shows nothing (below the minimum sample, or no data for that statistic).
+    No score, weight or cut-off."""
+    s = d["s"]
+    r3 = (lambda x: round(x, 3) if x is not None else None)
+    ok = s["enough"]
+    late, fd, dl, pw = d["late"], d["fade"], d["deleted"], d["power"]
+    return {
+        "window_days": d["days"], "first_calls": d["called"], "measured_calls": s["n"],
+        "verdict": API_VERDICT[s["key"]],
+        "result_after_cost": r3(s["result"]) if ok else None,
+        "result_after_cost_without_best_token": r3(s["nobest"]) if ok else None,
+        "up_a_day_later": s["plus"] if s["n"] else None,
+        "up_a_day_later_share": r3(s["share"]) if ok else None,
+        "up_a_day_later_share_range": [r3(s["lo"]), r3(s["hi"])] if ok and s["lo"] is not None else None,
+        "early_share": r3(1 - late["late"] / late["known"]) if late else None,
+        "calls_with_known_price_before": late["known"] if late else None,
+        "fade": ({"minute_measured_calls": fd["n"], "rose_in_first_hour": fd["hits"],
+                  "typical_minutes_to_rise": fd["med"], "below_post_price_after_1h": fd["back"]} if fd else None),
+        "checked_posts": dl["checked"] if dl else None, "deleted_posts": dl["deleted"] if dl else None,
+        "call_power": ({"move_24h_vs_usual": r3(pw["x24h"]), "posts": pw["posts"], "tokens": pw["tokens"]}
+                       if pw else None),
+    }
+
+
 def together(by, handle):
     """[(account, shared tokens)]: accounts whose first measured call of a token came within CO_GAP_S of this
     account's, on at least CO_MIN tokens, most shared first. by: rows(). It shows who posts the same tokens at the same
