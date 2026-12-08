@@ -34,7 +34,9 @@ LANES = ("a", "b")
 # meet. Lane a keeps insajderi2, kopija, kopirljivost, osobe, dugo, veliki, tocnost, makroinf (400-1150 MB or not
 # measured) and the hourly upkeep (-m ops.health --hourly), whose compaction must not run beside a writer of the same
 # database, and the wallet history pass (it writes wallets.db, which the lane-a wallet jobs write too).
-LANE_B = (("-m rugfilter.archive", None), ("run_exits.py", "rollback"), ("run_kol.py", None),
+# 8.12. (review): the KOL round only ("once", after an optional --verbose); the paid KOL backfill (hours, its own
+# priority ticket) stays in lane a as before.
+LANE_B = (("-m rugfilter.archive", None), ("run_exits.py", "rollback"), ("run_kol.py", "once"),
           ("run_calendar.py", None))
 LANE_B_FREE_MB = float(os.environ.get("HEAVY_B_FREE_MB", "500"))
 
@@ -53,7 +55,7 @@ def lane_of(args):
     else:
         return "a"
     for h, first in LANE_B:
-        if head == h and (first is None or (rest and rest[0] == first)):
+        if head == h and (first is None or first in [r for r in rest if not r.startswith("-")][:1]):
             return "b"
     return "a"
 

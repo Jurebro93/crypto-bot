@@ -36,11 +36,12 @@ class Lanes(unittest.TestCase):
 
     def test_lane_of(self):
         b = [[PY, "-m", "rugfilter.archive"], [PY, "/app/run_exits.py", "rollback"], [PY, "run_kol.py", "once"],
-             [PY, "run_calendar.py", "--days", "14"]]
+             [PY, "/app/run_kol.py", "--verbose", "once"], [PY, "run_calendar.py", "--days", "14"]]
         a = [[PY, "run_wallets.py", "kopirljivost", "--night"], [PY, "run_osobe.py", "noc"],
              [PY, "run_insajderi.py", "night"], [PY, "run_wallets.py", "kopija", "--night"], [PY, "run_dugo.py", "once"],
              [PY, "-m", "ops.health", "--hourly"], [PY, "run_wallets.py", "povijest", "--kind", "night"],
-             [PY, "run_exits.py", "fit"], [PY, "run_nepoznat.py"], []]
+             [PY, "run_exits.py", "fit"], [PY, "run_nepoznat.py"], [],
+             [PY, "run_kol.py", "backfill", "--budget", "5", "--winners", "300"]]   # review: the long paid backfill
         for x in b:
             self.assertEqual(heavy.lane_of(x), "b", x)
         for x in a:
