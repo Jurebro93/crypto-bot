@@ -167,7 +167,7 @@ def coin_board(lang):
         from ui import coins as K
         from ui import coinseo as CS
         from ui import tokenicons as TI
-        rows = K.top()
+        rows = K.shown()   # 8.12. (vrata): the same gated set as the top list
     except Exception:  # noqa: BLE001
         return ""
     if len(rows) < 8:

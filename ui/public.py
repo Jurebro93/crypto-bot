@@ -1912,7 +1912,7 @@ def coin_page(slug, lang):
             + "".join(f"<li>🔒 {x.format(n=o['fresh'])}</li>" for j, x in enumerate(t["lock"])
                       if j != (3 if o["fresh"] else 2))
             + f"</ul><a class='btn sm' href={base_t['home']}#pristup>{base_t['cta']}</a></div>")
-    rows = K.top()
+    rows = K.shown()   # 8.12. (vrata): 'similar' chips come from the same gated set as the list
     idx = next((i for i, x in enumerate(rows) if x["mint"] == r["mint"]), None)
     near = [x for x in rows[max(0, (idx or 0) - 4):(idx or 0) + 5] if x["mint"] != r["mint"]][:8] if idx is not None else []
     sim = "".join(f"<a href=\"{t['prof']}{x['slug']}\">{esc(x['symbol'])} · {_usd(x['mcap'], lang)}</a>" for x in near)

@@ -129,6 +129,21 @@ class Rang(Base):
         self.assertEqual(nums, list(range(1, 13)))           # the rug hub counts the same 12, ranked the same
         self.assertEqual(len(coinseo.urls()), 2 + len(coinseo.LISTS) + 12 * 3)
 
+    def test_similar_chips_and_landing_board_use_the_shown_set(self):
+        """8.12. (integration, vrata handover): the 'similar' chips of a coin page and the landing board read
+        coins.shown(), so rows stored before the gate never link from them either."""
+        self._old_rows()
+        hidden = {r["slug"] for r in coins.top() if r["symbol"] in ("SPX", "ACT", "NPC")}
+        self.assertEqual(len(hidden), 3)
+        slug = next(r["slug"] for r in coins.shown() if r["symbol"] == "M1")
+        code, raw, _ = public.route(f"/coin/{slug}")
+        self.assertEqual(code, 200)
+        from ui import sitenav
+        for html in (raw.decode(), sitenav.coin_board("en")):
+            self.assertIn("/coin/", html)
+            for h in hidden:
+                self.assertNotIn(f"/coin/{h}\"", html, h)
+
     def test_gate_failure_keeps_the_stored_list(self):
         self._old_rows()
         keep = vrata.klase_za
