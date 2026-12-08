@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -295,6 +296,75 @@ class NobodyTrades(unittest.TestCase):
                 src = fh.read()
             self.assertNotRegex(src, r"(?m)^\s*(import|from)\s+(urllib\.request|requests|http\.client|dexscreener)\b")
             self.assertNotIn("token_pairs(", src)
+
+
+class Raspored(unittest.TestCase):
+    """8.12. (prijedlog 10, korak 2): the writer is scheduled, and its command is safe on an empty data directory."""
+    DBS = ("ZAPIS_DB", "MIDCAP_DB", "VELIKI_DB", "KVALITETA_DB", "PUBLIC_DB", "DUGO_DB")
+
+    def env(self, d):
+        env = {k: v for k, v in os.environ.items() if k not in ("SENTRY_DSN", "DATA_DIR")}
+        env.update({k: os.path.join(d, k.split("_")[0].lower() + ".db") for k in self.DBS})
+        return env
+
+    def cmd(self, d, *args):
+        return subprocess.run([sys.executable, os.path.join(ROOT, "zapis", "pisi.py"), *args], env=self.env(d),
+                              capture_output=True, text=True, timeout=60)
+
+    def test_one_light_entry_right_before_raspon(self):
+        import run_sched
+        names = [j[0] for j in run_sched.JOBS]
+        self.assertEqual(names.count("zapis"), 1)
+        self.assertEqual(names.index("zapis") + 1, names.index("raspon"))
+        name, fn, args = run_sched.JOBS[names.index("zapis")]
+        self.assertIs(fn, run_sched.every)
+        self.assertEqual(args, (["zapis/pisi.py", "prolaz"], 10.0, True))      # light: no lock; no night window
+        self.assertTrue(os.path.exists(os.path.join(ROOT, args[0][0])))
+        with open(os.path.join(ROOT, "run_sched.py"), encoding="utf-8") as f:
+            self.assertEqual(f.read().count('os.environ.get("ZAPIS_EVERY_MIN", "10")'), 1)   # raspon's env pattern
+
+    def test_command_on_an_empty_directory_creates_the_table_and_exits_0(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = self.cmd(d, "prolaz")
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual(out.stdout.strip(), "zapis: nema tokena sa stranicom, ništa nije zapisano")
+            self.assertEqual(out.stderr, "")
+            self.assertEqual(sorted(os.listdir(d)), ["zapis.db"])        # no source database is created by the pass
+            con = sqlite3.connect(os.path.join(d, "zapis.db"))
+            try:
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM zapis").fetchone()[0], 0)
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM census").fetchone()[0], 0)
+            finally:
+                con.close()
+            self.assertIsNone(citaj.za_token(TROLL, path=os.path.join(d, "zapis.db")))   # readers: "no row"
+            self.assertEqual(self.cmd(d, "prolaz").returncode, 0)                       # and again on the empty table
+
+    def test_command_writes_the_rows_of_the_page_tokens(self):
+        with tempfile.TemporaryDirectory() as d:
+            con = sqlite3.connect(os.path.join(d, "midcap.db"))
+            con.executescript(
+                "CREATE TABLE tokens (id INTEGER PRIMARY KEY, mint TEXT, symbol TEXT, pool TEXT, dex TEXT, member INT);"
+                "CREATE TABLE snap (id INT, ts INT, px REAL, mc REAL, liq REAL, v24 REAL);"
+                "CREATE TABLE safety (mint TEXT, ts INT, holders INT);")
+            con.execute("INSERT INTO tokens VALUES (1, ?, 'TROLL', 'POOL1', 'raydium', 1)", (TROLL,))
+            con.execute("INSERT INTO snap VALUES (1, strftime('%s','now') - 60, 0.1, 100e6, 881e3, 2.0e6)")
+            con.commit()
+            con.close()
+            out = self.cmd(d, "prolaz")
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertTrue(out.stdout.startswith("zapis: 1 tokena, "), out.stdout)
+            r = citaj.za_token(TROLL, path=os.path.join(d, "zapis.db"))
+            self.assertEqual((r["liq"], r["liq_kind"], r["symbol"]), (881e3, "pool", "TROLL"))
+
+    def test_unknown_command_is_refused_and_a_broken_target_is_one_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.cmd(d, "obrisi").returncode, 2)
+            self.assertEqual(os.listdir(d), [])
+            os.mkdir(os.path.join(d, "zapis.db"))               # the record's path cannot be opened as a database
+            out = self.cmd(d, "prolaz")
+            self.assertEqual(out.returncode, 1)
+            self.assertEqual(out.stdout.strip(), "zapis: prolaz nije uspio: OperationalError")
+            self.assertNotIn("Traceback", out.stderr)
 
 
 if __name__ == "__main__":

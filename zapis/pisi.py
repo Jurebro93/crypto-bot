@@ -41,16 +41,20 @@ Item 3 of the brief (free DexScreener token_pairs for tokens Jupiter does not li
 from here, so it cannot be shown to stay far under it. Those tokens keep the one-pool reading with the flag jedan_pool.
 
 Fail safe: a missing source is skipped, one token's error never stops the pass, prolaz() never raises. Nothing that
-decides trading reads zapis.db. Scheduling (RASPORED-2): see prolaz().
+decides trading reads zapis.db. Scheduling: run_sched.py starts `zapis/pisi.py prolaz` every 10 minutes (light, no
+lock, no night window); the first run creates the empty tables, so a reader sees "no row" until the first pass writes.
 """
 import json
 import math
 import os
 import sqlite3
+import sys
 import time
 from urllib.parse import quote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if __package__ in (None, ""):   # started by its path (run_sched.py: ["zapis/pisi.py", "prolaz"]): the source modules
+    sys.path.insert(0, ROOT)    # (veliki.midcap, ui.coins ...) must resolve as they do inside the app
 H, D = 3600, 86400
 CHAIN = "solana"
 
@@ -410,8 +414,7 @@ def spremi(con, rows):
 
 def prolaz(now=None, log=print, path=None, paths=None):
     """One pass: read the sources, write one row per page token. No network. Never raises.
-    Integrator (RASPORED-2): after each midcap snapshot pass, or every 10 min, e.g.
-        python3 -c "from zapis import pisi; pisi.prolaz()"
+    Scheduled every 10 min (run_sched.py, job "zapis": `python3 zapis/pisi.py prolaz`, see main()).
     Returns {"tokeni", "zapisano", "kvaliteta": {flag: count}} ({"greska": text} on a failure)."""
     now = int(now or time.time())
     p = paths or izvori_putovi()
@@ -451,3 +454,38 @@ def prolaz(now=None, log=print, path=None, paths=None):
         for c in cons.values():
             if c is not None:
                 c.close()
+
+
+def main(argv=None):
+    """The scheduler's command (run_sched.py: ["zapis/pisi.py", "prolaz"]): one pass, one line in the shared log.
+    The first run on an empty data directory creates the tables, so the readers see "no row" (and behave as before the
+    record existed) until a pass has something to write. Exit 0 also when there is nothing to write; 1 only when the
+    pass itself failed (the scheduler prints the exit code and starts it again at the next turn)."""
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=("prolaz",))
+    ap.parse_args(argv)
+    try:
+        os.nice(10)
+    except (OSError, AttributeError):
+        pass
+    try:
+        from ops import sentry
+        sentry.init("zapis")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        connect().close()
+        res = prolaz(log=lambda s: print(s, flush=True))
+    except Exception as e:  # noqa: BLE001 - one line, never a traceback with paths in the shared log
+        print(f"zapis: prolaz nije uspio: {type(e).__name__}", flush=True)
+        return 1
+    if (res or {}).get("greska"):
+        return 1
+    if not res.get("tokeni"):
+        print("zapis: nema tokena sa stranicom, ništa nije zapisano", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

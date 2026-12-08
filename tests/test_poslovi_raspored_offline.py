@@ -51,9 +51,10 @@ KEPT = ['-m bondmodel.posao run', '-m hype.apify', '-m live.pumpmjerenje tick', 
         'run_wallets.py score', 'run_zonewatch.py loop']
 RETIRED_JOBS = ("learn", "learn6", "exits", "shadow", "masovno", "postai", "corr", "tokenstatus", "kolfill")
 # 8.12. (integration): raspon (raspon/posao.py prolaz, hourly, light) joins the schedule after trziste
-STILL_JOBS = ["exits_rb", "market", "usage", "makrosit", "makrosit_ws", "trziste", "raspon", "web", "events", "evreport",
-              "trosak", "kriticar", "kriticar_dan", "kriticar_dubinski", "kriticar_trziste", "tocnost", "tokenstranice",
-              "osobe"]
+# 8.12. (prijedlog 10, korak 2): zapis (zapis/pisi.py prolaz, every 10 min, light) right before raspon
+STILL_JOBS = ["exits_rb", "market", "usage", "makrosit", "makrosit_ws", "trziste", "zapis", "raspon", "web", "events",
+              "evreport", "trosak", "kriticar", "kriticar_dan", "kriticar_dubinski", "kriticar_trziste", "tocnost",
+              "tokenstranice", "osobe"]
 
 # what replaces the real programs while a block of start.sh runs: python3 writes its arguments down and ends the
 # background loop it was called from; "python3 -c" (a switch read) answers with $SWITCH_RC; the third sleep of a loop ends it
