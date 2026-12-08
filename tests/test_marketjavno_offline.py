@@ -101,7 +101,13 @@ class Pages(unittest.TestCase):
                 self.assertIsNone(re.search(r"\bNone\b|\bnan\b", x_en + x_hr), key)
         html = public.route("/solana-market")[1].decode()
         self.assertIn("class=livebar", html)
-        self.assertIn("-20%", html)                              # 100M now against 125M a day before
+        # 8.12. (audit makro-3): this asserted "-20%" (the hourly snapshot: 100M now against 125M a day before) under
+        # "Last 24 hours". DefiLlama's total24h is not a rolling 24 hours, so the strip is now the last full day from
+        # the daily series and the snapshot is not shown as live (tests/test_revizija_makro_offline.py has the numbers)
+        bar = html.split("<div class=livebar>")[1].split("</div>")[0]
+        self.assertIn("Last full day", bar)
+        self.assertNotIn("-20%", bar)
+        self.assertNotIn("Last 24 hours", html)
         self.assertIn("What it means", html)
         self.assertIn("Što to znači", public.route("/hr/solana-trziste")[1].decode())
 
