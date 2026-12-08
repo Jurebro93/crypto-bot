@@ -487,8 +487,12 @@ def _kop_answer(now=None):
     def n_(x):
         return f'<span class=nv-n translate=no>{esc(x)}</span>'
     good, rated = int(k.get("good") or 0), int(k["rated"])
+    # 8.12. (review): one wallet is the word "jedan", so the English entry can say "one is"; 21, 31, ... keep the
+    # Croatian singular with the number and English says "are" (one dictionary entry cannot tell 1 from 21)
     if good == 0:
         verb = "nijedan nije pouzdano kopirljiv"
+    elif good == 1:
+        verb = "jedan je pouzdano kopirljiv"
     elif good % 10 == 1 and good % 100 != 11:
         verb = f"{n_(rd.num(good))} je pouzdano kopirljiv"
     elif good % 10 in (2, 3, 4) and good % 100 not in (12, 13, 14):
@@ -505,8 +509,9 @@ def _kop_answer(now=None):
            f'{n_(rd.num(k.get("n") or 0))}{day}).</p>')
     why = ("„Pouzdano kopirljivo” znači da je kopija bila u plusu i na kasnijim danima, a ne samo u prosjeku.",
            "Ostali s dovoljno kopija nisu pouzdano kopirljivi; među njima su i novčanici u plusu za koje još nema "
-           "dovoljno dokaza.",
+           "dovoljno dokaza." if good < rated else None,   # no "others" when every rated wallet is copyable
            "Novčanici s premalo kopija još se ne broje.")
+    why = [w for w in why if w]
     return rd.raw(ans + "<ul class=nv-why>" + "".join(f"<li>{esc(w)}</li>" for w in why) + "</ul>"
                   + "<style>.nv-ans{font-size:17px;line-height:1.45;margin:14px 0 0}.nv-n{white-space:nowrap}"
                   ".nv-why{margin:8px 0 14px;padding:0 0 0 20px;font-size:15px;line-height:1.45;color:var(--mut)}"

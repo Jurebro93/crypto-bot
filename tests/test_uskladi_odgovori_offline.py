@@ -320,7 +320,8 @@ class WalletsPage(NoNet):
                                                                        "day": "2026-12-07"}):
                 return text(str(pages._kop_answer(NOW)))
         self.assertIn("Od 40 novčanika s dovoljno kopija, nijedan nije pouzdano kopirljiv uz", one(0))
-        self.assertIn(", 1 je pouzdano kopirljiv uz", one(1))
+        # review 8.12.: one wallet is the word "jedan" (English "one is"); 21 keeps the number (English "21 are")
+        self.assertIn(", jedan je pouzdano kopirljiv uz", one(1))
         self.assertIn(", 21 je pouzdano kopirljiv uz", one(21))
         self.assertIn(", 2 su pouzdano kopirljiva uz", one(2))
         self.assertIn(", 24 su pouzdano kopirljiva uz", one(24))
@@ -385,7 +386,7 @@ class English(KolFixture):
         missing, out = walk(prof)
         self.assertEqual([k for k in missing if any(w in k for w in OURS)], [])
         self.assertIn("up a day later, before cost", out)
-        for sid in ("ljestvica", "tablica", "korelacije"):
+        for sid in ("ljestvica", "tablica", "korelacije", "pozivi"):
             missing, _ = walk(f"<p>{ukol.LEADS[sid].format(good=60)}</p>")
             self.assertEqual(missing, [], sid)
 
@@ -401,6 +402,40 @@ class English(KolFixture):
             self.assertIn("Who buys before the pump", out)
             self.assertIn("Of <span", out)
             self.assertIn("reliably copyable", out)
+
+
+class ReviewFixes(NoNet):
+    """Review of 8.12.: the English verb agrees for 1 and for 21, 31, ...; no "others" reason when every rated wallet
+    is copyable; the analyses' call list says its moves are before cost."""
+
+    def answer(self, good, rated=46):
+        with mock.patch.object(pages, "_kop_number", return_value={"good": good, "rated": rated, "n": 1312,
+                                                                   "day": "2026-12-07"}):
+            return str(pages._kop_answer(NOW))
+
+    def test_english_verb_agrees_with_the_count(self):
+        for good, want in ((1, "Of 46 wallets with enough copies, one is reliably copyable with a 30 s delay"),
+                           (21, "Of 46 wallets with enough copies, 21 are reliably copyable with a 30 s delay"),
+                           (31, "Of 46 wallets with enough copies, 31 are reliably copyable with a 30 s delay"),
+                           (2, "Of 46 wallets with enough copies, 2 are reliably copyable with a 30 s delay"),
+                           (0, "Of 46 wallets with enough copies, none is reliably copyable with a 30 s delay")):
+            missing, out = walk("<div>" + self.answer(good) + "</div>")
+            self.assertEqual(missing, [], good)
+            self.assertIn(want, text(out), good)
+        self.assertIn(", jedan je pouzdano kopirljiv uz", text(self.answer(1)))
+        self.assertIn(", 21 je pouzdano kopirljiv uz", text(self.answer(21)))
+
+    def test_no_others_reason_when_all_are_copyable(self):
+        lis = re.findall(r"<li>(.*?)</li>", self.answer(12, 12))
+        self.assertEqual(len(lis), 2, lis)
+        self.assertFalse(any("Ostali" in x for x in lis), lis)
+        self.assertEqual(len(re.findall(r"<li>", self.answer(3, 12))), 3)
+
+    def test_call_list_lead_says_before_cost(self):
+        self.assertIn("prije troška", ukol.LEADS["pozivi"])
+        missing, out = walk(f"<p>{ukol.LEADS['pozivi']}</p>")
+        self.assertEqual(missing, [])
+        self.assertIn("before cost", out)
 
 
 if __name__ == "__main__":

@@ -459,7 +459,8 @@ LEADS = {  # one visible line per section of /kol: what the table shows, in plai
     "zajedno": "Kako prođe token kad ga zove jedan račun, a kako kad ga zove više njih u istih 30 min.",
     "shilleri": "Računi koje si plaćao za promociju: mjerimo im pozive, ali ne ulaze u signale dok se ne dokažu.",
     "tgpovijest": "Za svaki Telegram kanal: koliko je od njegovih zadnjih 50 poziva otišlo barem 2× i 5×.",
-    "pozivi": "Zadnje objave s adresom tokena i koliko je cijena narasla ili pala od trenutka objave.",
+    # 8.12. (review, USKLADI-ODGOVORI): a per-call move says it is before cost, like the hint and "Upravo zvali"
+    "pozivi": "Zadnje objave s adresom tokena i koliko je cijena narasla ili pala od trenutka objave, prije troška.",
     "kupnje": "Što su novčanici influencera kupili ili prodali. Često kupe prije nego što objave.",
     "provjera": "Radi li ocjena: ocjene iz starijih poziva uspoređene s pozivima koji su došli poslije.",
     "sesije": "Kako prolaze pozivi ovisno o dobu dana (Azija, Europa, SAD). Vrijeme je u UTC, kod nas je +1 h.",
