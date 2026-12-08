@@ -1,8 +1,10 @@
 """BNB Chain as the second network of the product (29.11., vlasnik: "počni prikazivati [BNB] kao drugu mrežu. Počni
 prikazivati BNB tokene.").
 
-  * The network switch "Solana | BNB Chain": on the app's Tokeni page and the BNB pages (app_switch) and on the public
-    coin list and coin pages (public_switch). Solana stays the default; the choice is the address, never a cookie:
+  * The network switch "Solana | BNB Chain" is shown only on the coin lists: the app's Tokeni page and BNB token list
+    (app_switch) and the public Solana and BNB coin lists (public_switch). A single coin's page (app or public, Solana or
+    BNB) has no switch, only its link back to the list (owner, 8.12.: a coin belongs to one network). Solana stays the
+    default; the choice is the address, never a cookie:
       app      /tokens                      | /bnb/tokeni, /bnb/token/<0x…>
       public   /solana-meme-coins, /coin/x  | /bnb-chain-meme-coins, /bnb-chain/coin/<0x…>   (and /hr/… twins)
   * The BNB token list and token page read bnb.db only through bnb/pogled.py (read-only, what the bnb job stored);
@@ -261,7 +263,7 @@ def app_token(addr, qs=None, now=None):
     store, pogled = _data()
     d = pogled.token(addr.lower()) if store.ro() is not None else None
     if not d:
-        body = (APP_CSS + '<div class="ms-page ms-wide">' + R.top("BNB Chain token") + app_switch("bnb")
+        body = (APP_CSS + '<div class="ms-page ms-wide">' + R.top("BNB Chain token")
                 + f'<p class=bm-wait>{WAIT_HR} Ovaj token još nije u našem BNB Chain popisu.</p>'
                 + f'<p class=bm-note><a href="{APP_LIST}">← BNB Chain tokeni</a></p>' + OWNER_LINK + "</div>")
         return "BNB Chain token", body
@@ -300,7 +302,7 @@ def app_token(addr, qs=None, now=None):
                else '<p class="ms-sub">BNB Chain</p>'))
     seen = t.get("seen_ts")
     body = (APP_CSS + '<div class="ms-page ms-wide">' + f'<p class=bm-note><a href="{APP_LIST}">← BNB Chain tokeni</a></p>'
-            + head + app_switch("bnb") + f"<div class=bm-grid>{grid}</div>"
+            + head + f"<div class=bm-grid>{grid}</div>"
             + (f'<p class=ms-sub>{esc("Osvježeno " + R.ago(seen, now))}</p>' if seen else "")
             + '<h2 class=ms-h2 id=cijena><span>Cijena</span></h2>'
             + (charts or f"<p class=bm-note>{WAIT_HR}</p>")
@@ -428,7 +430,7 @@ def public_token(addr, lang):
     pen, phr = PUB["en"]["prof"] + addr, PUB["hr"]["prof"] + addr
     crumb = f"<div class=crumb><a href={p['list']} rel=nofollow>{t['back']}</a></div>"
     if not d:
-        body = (f"<section class=ph1>{crumb}<h1>BNB Chain</h1>{public_switch(lang, 'bnb')}"
+        body = (f"<section class=ph1>{crumb}<h1>BNB Chain</h1>"
                 f"<p class=lead>{t['wait']} {t['unknown']}</p></section>"
                 f"<p class=mut style='font-size:13px'>{t['not_advice']}</p>")
         return _shell(lang, "BNB Chain", t["wait"], pen, phr, body)
@@ -478,7 +480,7 @@ def public_token(addr, lang):
                  f"rel=\"nofollow noopener\">BscScan ↗</a></div></div>")
     seen = k.get("seen_ts")
     body = (f"<section class=ph1>{crumb}<h1><span translate=no>{name}</span> <span class=mut style='font-weight:500;font-size:.5em'>"
-            f"<span translate=no>{sym}</span> · {t['p_sub']}</span></h1>{public_switch(lang, 'bnb')}</section>"
+            f"<span translate=no>{sym}</span> · {t['p_sub']}</span></h1></section>"
             f"<div class=cards>{cards}</div>"
             + (f"<p class=mut style='font-size:13px;margin-top:-16px'>{t['updated']} {_utc(seen, lang)}</p>" if seen else "")
             + f"{charts}<h2 class=s>{t['pumps_h']}</h2><p class=mut>{t['pumps_note']}</p>{ptab}"

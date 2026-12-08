@@ -1112,7 +1112,8 @@ def _makrosit_robots():
 
 
 def _bnb_switch(lang):
-    """29.11.: the network switch (Solana | BNB Chain) on the Solana coin pages; '' if that module fails."""
+    """29.11.: the network switch (Solana | BNB Chain) on the Solana coin list (8.12.: not on a single coin's page);
+    '' if that module fails."""
     try:
         from ui import bnbmreza
         return bnbmreza.public_switch(lang, "sol")
@@ -1887,7 +1888,7 @@ def coin_page(slug, lang):
     body = (f"<section class=ph1><div class=crumb><a href={t['lb_path']}>{t['back']}</a></div>"
             f"<h1>{_icon(r['icon'], sym, r.get('mint'), 44)}{t['p_h1'].format(name=name, sym=sym)} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['p_sub']}</span></h1>"
-            f"{_bnb_switch(lang)}<p class=lead>{summary}</p>{B.updated(upd, lang)}</section>"
+            f"<p class=lead>{summary}</p>{B.updated(upd, lang)}</section>"
             + (f"<p class=rq-sum>{summary2}</p>" if summary2 else "")
             + f"<div class=cards>{cards}</div>{charts}{rug}{lock}"
             f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
