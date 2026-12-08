@@ -216,7 +216,8 @@ def _claude_call(system, text, schema, max_tokens):
         import anthropic
     except ImportError:
         raise Nedostupan("nema anthropic SDK-a") from None
-    client = anthropic.Anthropic(timeout=CLAUDE_TIMEOUT_S, max_retries=2)
+    from ops import anthropic_api   # 8.12.: the shared breaker (a rejected key pauses every Claude job)
+    client = anthropic_api.guard(anthropic.Anthropic(timeout=CLAUDE_TIMEOUT_S, max_retries=2))
     model = claude_model()
     kw = dict(model=model, max_tokens=int(max_tokens), system=system, messages=[{"role": "user", "content": text}],
               output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}})
@@ -269,6 +270,12 @@ def nedostupan(con, clan):
         return None
     if not os.environ.get("ANTHROPIC_API_KEY"):
         return "nema ključa"
+    try:   # 8.12.: the key was rejected and the pause lasts (ops/anthropic_api): unavailable like "no key", notes wait
+        from ops import anthropic_api
+        if anthropic_api.paused():
+            return "ključ odbijen, pozivi pauzirani"
+    except Exception:  # noqa: BLE001 - the breaker cannot be read: the call itself decides
+        pass
     return None
 
 

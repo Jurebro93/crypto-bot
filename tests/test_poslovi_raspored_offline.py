@@ -115,7 +115,9 @@ class StartList(unittest.TestCase):
         got = commands(self.sh)
         self.assertEqual([c for c in REMOVED if c in got], [])
         self.assertEqual([c for c in KEPT if c not in got], [])
-        self.assertEqual(sorted(set(got) - set(KEPT)), [])       # and nothing new was added to the start list
+        # the only new command: one look at a small local file at start, no loop (the Claude breaker, stavka 7)
+        self.assertEqual(sorted(set(got) - set(KEPT)), ["-m ops.anthropic_api start"])
+        self.assertRegex(self.sh, r"(?m)^python3 -m ops\.anthropic_api start \|\| true$")
         self.assertEqual((len(REMOVED), len(KEPT)), (25, 61))    # 22 loops (3 of them with two commands) + the rest
 
     def test_removed_commands_are_all_off_jobs_of_the_focus_switch(self):

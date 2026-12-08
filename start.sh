@@ -49,6 +49,10 @@ python3 -m ops.health --startup || echo "baze: priprema nije uspjela"
 # 11.11. (Jure, preporuka 3): one line in the log at every start: which Apify sources are off (hype/apify.json
 # "ugaseno") and which stay on and why ("zadrzano"); reading a small JSON, no network
 python3 -m hype.apify || true
+# 8.12. (revizija 7.12., render-2): while the Claude key is rejected every Claude job pauses its calls (ops/anthropic_api:
+# 6 h, then one try). A new key arrives only with a restart, so after every start the first call is a try at once;
+# the date of the first rejection stays for the health line. One small local file, no network.
+python3 -m ops.anthropic_api start || true
 # 15.11. navečer (vlasnik: "ne želim više mikrokapove uopće ... sve resurse prebaci na midcapove 2M-200M"; owner switch
 # fokus_midcap, ops/fokus.py): one line at every start: which microcap jobs are off, which are retargeted, how many
 # midcaps the collector holds and from which sources (reads trade.db / midcap.db, no network)

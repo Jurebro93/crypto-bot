@@ -152,6 +152,13 @@ def line(tables=False):
         + f" | disk {used:.0f} MB zauzeto, {free:.0f} MB slobodno" \
         + " | " + ", ".join(f"{n} {mb:.0f}" for n, mb, _ in files[:8])
     print(s, flush=True)
+    try:   # 8.12.: one line while the Claude key is rejected (the breaker of ops/anthropic_api)
+        from ops import anthropic_api
+        a = anthropic_api.health_line()
+        if a:
+            print(a, flush=True)
+    except Exception:  # noqa: BLE001 - the health line above matters more
+        pass
     if tables:
         for n, mb, p in files:
             if mb >= 20:

@@ -245,7 +245,8 @@ def step(path=None, now=None):
         import anthropic
     except ImportError:
         return "nema paketa anthropic"
-    client = anthropic.Anthropic(timeout=120, max_retries=2)
+    from ops import anthropic_api   # 8.12.: the shared breaker (a rejected key pauses every Claude job)
+    client = anthropic_api.guard(anthropic.Anthropic(timeout=120, max_retries=2))
     con = connect(path)
     try:
         got = collect(con, client, now)
