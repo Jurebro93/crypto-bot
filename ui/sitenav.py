@@ -60,7 +60,8 @@ ITEMS = {
 }
 
 PLUGINS = ("ui.blog", "ui.coinseo", "ui.botguides", "ui.marketpub", "ui.makrosit",   # 4.12.: Macro situation
-           "makroinf.public")   # 15.11.: the macro influencers, next to the influencer ranking, only while published
+           "makroinf.public",   # 15.11.: the macro influencers, next to the influencer ranking, only while published
+           "ui.hackathon")   # 8.12.: "Hackathon" after the tracker link; off with ui/hackathon.MENU (after 22.12.)
 
 
 def _tools_items(lang):
