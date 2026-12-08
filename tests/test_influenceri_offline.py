@@ -188,6 +188,20 @@ class Leaderboard(Base):
         self.assertTrue(public.is_ranked({"n": KS.MIN_CLEAN}))
 
 
+class MenuText(unittest.TestCase):
+    def test_menu_names_the_columns_the_leaderboard_shows(self):
+        """8.12. (integration, influenceri handover): the menu line under "Influencer ranking" named hit rate and late
+        calls, two columns the leaderboard no longer has."""
+        from ui import sitenav
+        for lang, line, gone in (("en", "Reached +15 %, rugs and clean calls", "late calls"),
+                                 ("hr", "Doseglo +15 %, rugovi i čisti pozivi", "kasni pozivi")):
+            item = next(i for i in sitenav.ITEMS[lang] if i[1] in ("/influencers", "/hr/influenceri"))
+            self.assertEqual(item[3], line)
+            self.assertNotIn(gone, item[3].lower())
+            for col in line.replace(" i ", ", ").replace(" and ", ", ").split(", ")[::2]:
+                self.assertIn(col.capitalize(), public.L[lang]["cols"])   # first and last name a real column
+
+
 class VerdictCells(unittest.TestCase):
     def test_no_1h_share_below_the_minimum(self):
         v = {"key": "premalo", "n": 3, "n1": 2, "h1": 1.0, "n24": 0, "plus24": 0, "word": "premalo poziva",

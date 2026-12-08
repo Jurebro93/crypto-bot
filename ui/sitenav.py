@@ -30,7 +30,7 @@ ITEMS = {
         ("coins", "/solana-meme-coins/new", "New coins", "Youngest coins in the top 100"),
         ("coins", "/how-to-buy", "How to buy", "Step-by-step for every coin"),
         ("coins", "/rug-check", "Rug checks", "Safety score for every coin"),
-        ("kols", "/influencers", "Influencer ranking", "Hit rate, rugs and late calls"),
+        ("kols", "/influencers", "Influencer ranking", "Reached +15 %, rugs and clean calls"),   # 8.12.
         ("kols", "/glossary/call-power", "How we score calls", "What call power means"),
         ("kols", "/glossary/kol", "What is a KOL?", "Crypto influencers explained"),
         ("kols", "/check-influencer", "Check an influencer", "Free: what their calls returned"),   # 28.11.
@@ -47,7 +47,7 @@ ITEMS = {
         ("coins", "/hr/solana-meme-coini/novi", "Novi coini", "Najmlađi coini u top 100"),
         ("coins", "/hr/kako-kupiti", "Kako kupiti", "Korak po korak za svaki coin"),
         ("coins", "/hr/provjera", "Provjera ruga", "Sigurnosna ocjena za svaki coin"),
-        ("kols", "/hr/influenceri", "Ljestvica influencera", "Pogodak, rugovi i kasni pozivi"),
+        ("kols", "/hr/influenceri", "Ljestvica influencera", "Doseglo +15 %, rugovi i čisti pozivi"),   # 8.12.
         ("kols", "/hr/rjecnik/moc-poziva", "Kako ocjenjujemo pozive", "Što znači moć poziva"),
         ("kols", "/hr/rjecnik/kol", "Što je KOL?", "Kripto influenceri objašnjeni"),
         ("kols", "/hr/provjeri-influencera", "Provjeri influencera", "Besplatno: što su donijeli pozivi"),   # 28.11.
