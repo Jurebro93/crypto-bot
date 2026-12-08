@@ -527,3 +527,56 @@ class StaticReport(unittest.TestCase):
                             defs.append(f"{d}/{f}")
         # ui/learnprogress.py has a MIN_GROUP of its own (another page, another meaning)
         self.assertEqual([x for x in defs if x != "ui/learnprogress.py"], ["longtail/analyze.py"])
+
+
+class PhoneTables(unittest.TestCase):
+    """H12: at 390 px the checkpoint table keeps launchpad names and the small-sample badge whole, and "Latest
+    graduations" shows FDV now and the peak without scrolling sideways (the launchpad and age fold under the name)."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "p.db")
+            build_db(p, counts={"pump.fun": 200, "letsbonk": 9, "bags": 43}, calls_days=1, hostile=False)
+            cls.d = _compute(p)
+        cls.html = {lang: _page(cls.d, lang) for lang in ("en", "hr")}
+
+    def _phone_css(self, html):
+        """The page's own phone block (the site shell has media blocks of its own)."""
+        css = html.split("@media(max-width:520px){.lt-row{", 1)[1]
+        return css.split("</style>", 1)[0]
+
+    def test_checkpoint_table_keeps_names_and_badges_whole(self):
+        for lang, html in self.html.items():
+            for lp in ("pump.fun", "letsbonk", "bags"):
+                self.assertTrue(_table_row(html, lp).startswith("<td class=lt-nw><span class=lt-dot"), (lang, lp))
+            self.assertIn("table.lt td.lt-nw{white-space:nowrap;overflow-wrap:normal}", html)
+            self.assertIn(".lt-tag{white-space:nowrap}", html)
+            # on a phone the badge goes under the name
+            self.assertIn("table.lt td.lt-nw .lt-tag{display:table;", self._phone_css(html))
+
+    def test_latest_graduations_put_fdv_now_and_peak_first_on_a_phone(self):
+        for lang, html in self.html.items():
+            t = L.T[lang]
+            tab = html.split("<h2 id=latest", 1)[1].split("</table>", 1)[0]
+            head = re.findall(r"<th( class=[^>]*)?>([^<]*)</th>", tab.split("</tr>", 1)[0])
+            self.assertEqual([h for _c, h in head], [t["token"], t["lp"], t["age"], t["status"], t["fdvn"], t["peak"],
+                                                     t["fdv0"]], lang)
+            self.assertEqual([c for c, _h in head][1:3], [" class=lt-lpc", " class='n lt-lpc'"])   # hidden on a phone
+            rows = [r for r in tab.split("<tr>")[2:]]
+            self.assertEqual(len(rows), min(25, len(self.d["latest"])))
+            for r, p in zip(rows, self.d["latest"]):
+                ago = L._ago(NOW - p["created_ts"], lang)
+                dot = f"<span class=lt-dot style=\"background:{L.COLOR[p['launchpad']]}\"></span>"
+                fold = f"<small class=lt-lpm><span>{dot}{p['launchpad']}</span> · <span>{ago}</span></small>"
+                self.assertIn(fold, r)
+                cells = re.findall(r"<td[^>]*>(.*?)</td>", r)
+                self.assertEqual(cells[4], L._usd(p["fdv_now"]))
+                self.assertEqual(cells[5], f"{p['peak_x']:.1f}x")
+                self.assertEqual(cells[6], L._usd(p["fdv0"]))
+            css = self._phone_css(html)
+            self.assertIn("table.lt .lt-lpc{display:none}", css)
+            self.assertIn("table.lt td small.lt-lpm{display:block;", css)
+            desk = html.split("@media(max-width:520px){.lt-row{", 1)[0]
+            self.assertIn(".lt-lpm{display:none}", desk)   # a desktop shows the columns instead
+            self.assertNotIn(".lt-lpc{display:none}", desk)

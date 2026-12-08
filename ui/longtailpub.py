@@ -772,12 +772,17 @@ padding:14px 16px;background:var(--soft)}.lt-m b{display:block;margin-bottom:4px
 .lt-tag{display:inline-block;font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:999px;
 padding:1px 8px;margin-left:6px;vertical-align:middle;font-weight:500}
 table.lt td small{color:var(--mut);font-size:12px;margin-left:3px}
+table.lt td.lt-nw{white-space:nowrap;overflow-wrap:normal}.lt-tag{white-space:nowrap}
+table.lt td.lt-tok{overflow-wrap:normal}.lt-lpm{display:none}.lt-lpc{white-space:nowrap}
 .lt-tot b{font-size:clamp(22px,3.4vw,30px)}.lt-sm{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .lt-sm .lt-leg{grid-column:1/-1}.lt-det{margin:6px 0 0}.lt-det summary{cursor:pointer;color:var(--acc);font-size:14px}
 @media(max-width:860px){.lt-hl{grid-template-columns:1fr 1fr}.lt-sn,.lt-m,.lt-sm{grid-template-columns:1fr}}
 @media(max-width:520px){.lt-row{grid-template-columns:1fr}.lt-hl div{padding:14px 12px}
 table.lt td,table.lt th{padding:9px 8px;font-size:13.5px}.lt-fig{padding:10px 6px 8px}
-.lt-fig text{font-size:21px}.lt-fig text tspan.tg{font-size:18px}.lt-sm text{font-size:12px}}
+.lt-fig text{font-size:21px}.lt-fig text tspan.tg{font-size:18px}.lt-sm text{font-size:12px}
+table.lt td.lt-nw .lt-tag{display:table;margin:5px 0 0}table.lt .lt-lpc{display:none}
+table.lt td small.lt-lpm{display:block;margin:3px 0 0;font-size:12.5px}.lt-lpm span{white-space:nowrap}
+table.lt-live td,table.lt-live th{padding:9px 6px}}
 </style>"""
 
 
@@ -1114,7 +1119,8 @@ def survival_page(lang, now=None):
             cells = "".join(f'<td class=n>{_pct(g["cp"][str(cp)]["survival"], lang)}<small>{_num(g["cp"][str(cp)]["at_risk"], lang)}'
                             f'</small></td>' if _ripe(g["cp"][str(cp)].get("old")) else "<td class=n>–</td>" for cp in CPS)
             tag = f"<span class=lt-tag>{t['small']}</span>" if g["n"] < SMALL_N else ""
-            rows.append(f'<tr><td><span class=lt-dot style="background:{COLOR[lp]}"></span><b>{esc(lp)}</b>{tag}</td>'
+            rows.append(f'<tr><td class=lt-nw><span class=lt-dot style="background:{COLOR[lp]}"></span><b>{esc(lp)}</b>'
+                        f'{tag}</td>'
                         f'<td class=n>{_num(g["n"], lang)}</td>{cells}<td class=n>{_hours(g["half_dead_h"], lang)}</td>'
                         f'<td class=n>{_hours(g["median_death_h"], lang)}</td><td class=n>{_pct(g["share_2x"], lang)}</td>'
                         f'<td>{_date(g["first_ts"], lang)} – {_date(g["last_ts"], lang)}</td></tr>')
@@ -1165,16 +1171,22 @@ def survival_page(lang, now=None):
         cell = f'<a href="{url}" rel="nofollow noopener" target=_blank>{name}</a>' if url else name
         if seen[(p["name"] or "?")[:40]] > 1 and p.get("pool"):
             cell += f" <small class=lt-pid>{esc(p['pool'][:4])}</small>"
-        live.append(f'<tr><td>{cell}</td><td><span class=lt-dot style="background:{COLOR.get(p["launchpad"], "#999")}">'
-                    f'</span>{esc(p["launchpad"] or "–")}</td><td class=n>{_ago(age, lang)}</td><td>{st}</td>'
-                    f'<td class=n>{_usd(p["fdv0"])}</td><td class=n>{_usd(p["fdv_now"])}</td>'
-                    f'<td class=n>{p["peak_x"]:.1f}x</td></tr>')
+        lp = (f'<span class=lt-dot style="background:{COLOR.get(p["launchpad"], "#999")}"></span>'
+              f'{esc(p["launchpad"] or "–")}')
+        # 8.12. (HK-UZORAK, H12): on a phone the launchpad and age columns are hidden and both sit under the token name
+        # (lt-lpm), and FDV now and the peak come right after the status, so they show without scrolling sideways
+        ago = _ago(age, lang)
+        fold = f"<small class=lt-lpm><span>{lp}</span> · <span>{ago}</span></small>"
+        live.append(f'<tr><td class=lt-tok>{cell}{fold}</td><td class=lt-lpc>{lp}</td><td class="n lt-lpc">{ago}</td>'
+                    f'<td>{st}</td><td class=n>{_usd(p["fdv_now"])}</td>'
+                    f'<td class=n>{p["peak_x"]:.1f}x</td><td class=n>{_usd(p["fdv0"])}</td></tr>')
     if live:
         upd = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(d["computed"]))
         parts.append(f"<h2 id=latest class=s>{t['live_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
-                     f"{t['live_p'].format(t=upd)}</p><div class=tw><table class=lt><tr><th>{t['token']}</th>"
-                     f"<th>{t['lp']}</th><th class=n>{t['age']}</th><th>{t['status']}</th><th class=n>{t['fdv0']}</th>"
-                     f"<th class=n>{t['fdvn']}</th><th class=n>{t['peak']}</th></tr>{''.join(live)}</table></div>"
+                     f"{t['live_p'].format(t=upd)}</p><div class=tw><table class='lt lt-live'><tr><th>{t['token']}</th>"
+                     f"<th class=lt-lpc>{t['lp']}</th><th class='n lt-lpc'>{t['age']}</th><th>{t['status']}</th>"
+                     f"<th class=n>{t['fdvn']}</th><th class=n>{t['peak']}</th><th class=n>{t['fdv0']}</th></tr>"
+                     f"{''.join(live)}</table></div>"
                      f"{credit(lang)}")
     parts.append(_method(lang, d))
     parts.append(foot)
