@@ -1,0 +1,12 @@
+{
+  "_": "8.12.2026 (vlasnik: „Skupljaj samo ono što stranice čitaju”): što hackathon prikupljanje više NE puni, jer to danas ne čita nijedna stranica ni izvještaj (longtail/paused.py ima popis tablica i poziva po prekidaču). false = ne skuplja se; true = skuplja se opet. Skupljeno do sada ostaje u bazi. Pozivi koji se zbog toga ne naprave ne troše se drugdje.",
+  "paused_since": "2026-12-08",
+  "collect": {
+    "seconds": false,
+    "holders": false,
+    "trending": false,
+    "early_trades": false,
+    "top_traders": false,
+    "liq": false
+  }
+}
