@@ -19,7 +19,7 @@ read, stored or logged by this module. The state is one small JSON file in the d
 cannot be read or written means "not paused" (the calls go on as they did before this module). Other errors (429, 5xx,
 a timeout, a 400) neither open nor close the breaker.
 
-Callers:  client = anthropic_api.guard(anthropic.Anthropic(...))   everything under it (messages.create,
+Callers:  client = anthropic_api.guard(<the SDK's Anthropic client>)   everything under it (messages.create,
           beta.messages.create, messages.batches.*) goes through the breaker
           anthropic_api.paused()   seconds the pause still lasts (0 = calls go): a job asks before it starts work
           that only Claude can finish (the paid X reads of a profile check)
