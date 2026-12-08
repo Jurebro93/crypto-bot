@@ -1346,9 +1346,42 @@ class Ripe(unittest.TestCase):
         many = [frow(event=0.001 * i, last=0.001 * i, age_h=30) for i in range(1, 900)] + [frow(last=30, age_h=30)] * 30
         tab = lt2._table(many, NOW2, lt2.CPS2)
         pts = lt2._pts(tab, 200)
-        self.assertLessEqual(len(pts), 210)
+        self.assertLessEqual(len(pts), 200)
+        self.assertGreater(len(pts), 190)
         self.assertEqual(pts[-1], [24.0, round(tab["raw"][24]["survival"], 4)])
         self.assertEqual(lt2._pts(lt2._table([], NOW2, lt2.CPS2)), [[0.0, 1.0]])
+
+
+class Thinned(unittest.TestCase):
+    """The curve a page draws: never more points than asked for, and still exact where the tables read it."""
+
+    def rows(self, n=4000):
+        rnd = random.Random(7)
+        dead = [frow(event=e, last=e) for e in (rnd.uniform(0.01, 2100.0) for _ in range(n))]
+        return dead + [frow(last=2300.0) for _ in range(60)]
+
+    def test_never_more_points_than_the_cap(self):
+        tab = lt2._table(self.rows(), NOW2, lt2.CPS2)
+        self.assertTrue(tab["cp"][2160]["ripe"])
+        self.assertGreater(len(tab["curve"]), 3000)
+        for cap in (200, 60, 30, 12):
+            pts = lt2._pts(tab, cap)
+            self.assertLessEqual(len(pts), cap, cap)
+            self.assertGreater(len(pts), cap - 10, cap)
+            self.assertEqual(pts[0], [0.0, 1.0])
+            self.assertEqual(pts[-1][0], 2160.0)
+            self.assertEqual(pts, sorted(pts, key=lambda p: p[0]))
+            self.assertTrue(all(a[1] >= b[1] for a, b in zip(pts, pts[1:])))
+            for cp in lt2.CPS2:                              # the step in force at each checkpoint is the table's value
+                at = [s for t, s in pts if t <= cp][-1]
+                self.assertEqual(at, round(tab["raw"][cp]["survival"], 4), (cap, cp))
+
+    def test_a_short_curve_is_not_thinned(self):
+        rows = [frow(event=float(i), last=float(i)) for i in range(1, 41)] + [frow(last=2300.0) for _ in range(40)]
+        tab = lt2._table(rows, NOW2, lt2.CPS2)
+        pts = lt2._pts(tab, 200)
+        self.assertEqual(len(pts), 1 + len([1 for t, _s in tab["curve"] if t <= 2160]) + 1)
+        self.assertEqual(pts[1:-1], [[round(t, 3), round(s, 4)] for t, s in tab["curve"] if t <= 2160])
 
 
 class Dropped(unittest.TestCase):
@@ -1461,7 +1494,7 @@ class Block(Big):
                                            "known": 0, "ripe": False} for cp in lt2.CPS2}})
         self.assertEqual(g["pts"][0], [0.0, 1.0])
         self.assertEqual(g["pts"][-1], [720.0, g["cp"]["720"]["s"]])
-        self.assertLessEqual(len(g["pts"]), 212)
+        self.assertLessEqual(len(g["pts"]), 200)
         hon_curve = km_entry_ref(items, entry, lt2.CPS2)[1]
         self.assertEqual(self.d["curve"]["half_dead_h"], next(round(t, 2) for t, sv in hon_curve if sv <= 0.5))
 

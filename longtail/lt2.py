@@ -634,17 +634,19 @@ def _dropped(rows):
 
 def _pts(tab, cap=200):
     """The step curve of a group as [[age_h, survival], ...] from [0, 1], cut at its last shown checkpoint (with a
-    closing point there) and thinned to about `cap` points; the last step before each checkpoint is always kept."""
+    closing point there) and thinned to at most `cap` points; the last step before each checkpoint is always kept
+    (so a cap smaller than the checkpoints plus the two end points cannot be met; the pages ask for 200 and 60)."""
     cut = _last_ripe(tab)
     pts = [[0.0, 1.0]]
     if cut is None:
         return pts
     curve = [(t, s) for t, s in tab["curve"] if t <= cut]
-    if len(curve) > cap - 2:
-        step = len(curve) / (cap - 2)
-        idx = {int(i * step) for i in range(cap - 2)} | {len(curve) - 1}
+    room = max(0, cap - 2)                                  # the start above and the closing point below
+    if len(curve) > room:
         ts = [t for t, _s in curve]
-        idx |= {j for j in (bisect.bisect_right(ts, cp) - 1 for cp in tab["cp"]) if j >= 0}
+        idx = {len(curve) - 1} | {j for j in (bisect.bisect_right(ts, cp) - 1 for cp in tab["cp"]) if j >= 0}
+        free = max(0, room - len(idx))                      # what is left after the steps that are always kept
+        idx |= {int(i * len(curve) / free) for i in range(free)}
         curve = [curve[i] for i in sorted(idx)]
     pts += [[round(t, 3), round(s, 4)] for t, s in curve]
     if pts[-1][0] < cut:
