@@ -66,7 +66,12 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS kopirljivost (
     kind TEXT, source TEXT, delay INTEGER, n_sig INTEGER, n_missed INTEGER, n_under INTEGER, n_open INTEGER,
     n INTEGER, med REAL, mean REAL, win REAL, ci_lo REAL, ci_hi REAL, newer_mean REAL, cost_med REAL, lag_med REAL,
     verdict TEXT, updated INTEGER, PRIMARY KEY (kind, source, delay));
-CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);"""
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS kp_rad (kind TEXT, source TEXT, delay INTEGER, token TEXT, ts INTEGER, ret REAL, cost REAL,
+    lag REAL, flag TEXT);
+CREATE INDEX IF NOT EXISTS kp_rad_src ON kp_rad (kind, source, delay);"""
+CHUNK_MINTS = int(os.environ.get("KOPIRLJIVOST_CHUNK", "3000"))   # tokens whose prints are in memory at once
+RESUME_S = 20 * 3600     # a pass stopped this recently is continued (the same night), else started over
 
 
 def db_path():
@@ -105,8 +110,22 @@ def simple_episodes(rows):
     return out
 
 
+def _slim(eps):
+    """8.12. (noćni posao: 5 of 5 passes stopped by the memory watchdog): a position kept as a small tuple, not the
+    episode dict of ~15 keys; _ep_of() turns it back into what kopija.copy_trade reads."""
+    return [(e["mint"], e["t0"], e.get("px0"), e.get("sell_ts"), e.get("sell_px"), e.get("ret")) for e in eps]
+
+
+def _ep_of(t):
+    if isinstance(t, dict):
+        return t
+    m, t0, px0, sell_ts, sell_px, ret = t
+    return {"mint": m, "t0": t0, "px0": px0, "sell_ts": sell_ts, "sell_px": sell_px, "ret": ret}
+
+
 def wallet_signals(p, lo, hi):
-    """{wallet: [position]} of every tracked wallet inside [lo, hi] (see the module text)."""
+    """{wallet: [position]} of every tracked wallet inside [lo, hi] (see the module text). A position is the compact
+    tuple of _slim() (mint, t0, px0, sell_ts, sell_px, ret); _ep_of() gives the dict."""
     out = {}
     con = kopija._ro(p.get("wallets"))
     if con is not None:
@@ -116,7 +135,7 @@ def wallet_signals(p, lo, hi):
                 tr = kopija.trades_of(con, w, lo - 30 * D, hi + 1)
                 eps = [e for e in kopija.episodes(tr) if lo <= e["t0"] <= hi and e["sol0"] >= kopija.MIN_SOL]
                 if eps:
-                    out[w] = eps
+                    out[w] = _slim(eps)
         finally:
             con.close()
     con = kopija._ro(p.get("hype"))
@@ -132,7 +151,7 @@ def wallet_signals(p, lo, hi):
             for w, rows in by.items():
                 eps = simple_episodes(rows)
                 if eps:
-                    out[w] = eps
+                    out[w] = _slim(eps)
         finally:
             con.close()
     con = kopija._ro(p.get("insajderi"))
@@ -147,7 +166,7 @@ def wallet_signals(p, lo, hi):
                        "sol": (sol or 0) * (-1 if side == "buy" else 1)} for ts, m, side, sol, tok in rows]
                 eps = [e for e in kopija.episodes(tr) if lo <= e["t0"] <= hi and e["sol0"] >= kopija.MIN_SOL]
                 if eps:
-                    out[w] = eps
+                    out[w] = _slim(eps)
         finally:
             con.close()
     return out
@@ -240,6 +259,7 @@ def call_trade(mint, t0, delay, tok, sol_usd, hi, fee=None, size=SIZE_SOL, floor
 
 def wallet_trade(w, ep, delay, tok, sol_usd, hi, fee=None):
     """One wallet position as copied, the same shape as call_trade (kopija.copy_trade, his exit: rule "on")."""
+    ep = _ep_of(ep)
     t = kopija.copy_trade(w, ep, delay, "on", tok, sol_usd, fee, SIZE_SOL, RT_FLOOR, hi, gap=ENTRY_TOL_S)
     if t is None:
         return {"token": ep["mint"], "ts": ep["t0"] + delay, "ret": None, "missed": True}
@@ -304,58 +324,142 @@ def headline(by_delay):
 
 # ---------- the pass ---------------------------------------------------------------------------------------------------
 
-def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None):
-    """{(kind, source): {delay: stats}} plus the pass's meta. p: kopija.paths()."""
+def _row(kind, src, d, t):
+    flag = "y" if t.get("young") else "u" if t.get("under") else "m" if t.get("missed") else None
+    return (kind, src, d, t.get("token"), int(t.get("ts") or 0), t.get("ret"), t.get("cost"), t.get("lag"), flag)
+
+
+def _trade_of(r):
+    """A stored kp_rad row (without kind, source, delay) -> the trade dict stats() reads."""
+    token, ts, ret, cost, lag, flag = r
+    t = {"token": token, "ts": ts, "ret": ret, "cost": cost, "lag": lag}
+    if flag == "y":
+        t["young"] = True
+    elif flag == "u":
+        t["under"] = True
+    elif flag == "m":
+        t["missed"] = True
+    return t
+
+
+def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None, work=None):
+    """{(kind, source): {delay: stats}} plus the pass's meta. p: kopija.paths().
+
+    8.12. (noćni posao: 5 of 5 night passes stopped by the memory watchdog at ~950-995 MB): the positions are small
+    tuples, the tokens are priced CHUNK_MINTS at a time (one Prices and one read of the swap prints per chunk), and the
+    copied trades go to the work table kp_rad of `work` (a kopirljivost.db connection) after every chunk, with the
+    cursor in kv "rad" ({"hi", "done"}): a pass that was stopped continues from the next chunk within RESUME_S, on the
+    same window. Without `work` the trades stay in memory (the tests, a one-off call)."""
     from wallets import rang
     t0 = time.time()
     deadline = t0 + budget_s if budget_s else None
-    hi, lo = int(now), int(now) - max_days * D
+    hi = int(now)
+    start = 0
+    if work is not None:
+        cur = _kv(work, "rad")
+        if isinstance(cur, dict) and 0 <= hi - int(cur.get("hi") or 0) < RESUME_S:
+            hi, start = int(cur["hi"]), int(cur.get("done") or 0)
+            if log:
+                log(PREFIX + f"nastavljam prekinuti prolaz od tokena {start}")
+        else:
+            work.execute("DELETE FROM kp_rad")   # a stale cursor: its rows are scratch of an older pass
+            _kv(work, "rad", {"hi": hi, "done": 0})
+            work.commit()
+    lo = hi - max_days * D
     wal = wallet_signals(p, lo, hi)
     calls = call_signals(p, lo, hi)
     by_mint = {}
     for w, eps in wal.items():
         for e in eps:
-            by_mint.setdefault(e["mint"], []).append(("novcanik", w, e))
+            by_mint.setdefault(e[0] if isinstance(e, tuple) else e["mint"], []).append(("novcanik", w, e))
     for h, lst in calls.items():
         for tok, ts in lst:
             by_mint.setdefault(tok, []).append(("influencer", h, ts))
-    sols = rang.sol_usd_days(p.get("market"))
-    pr = kopija.Prices(p, lo - 60, hi)
-    trades = {}
     meta = {"ts": hi, "partial": False, "wallets": len(wal), "influencers": len(calls), "tokens_all": len(by_mint)}
-    done = 0
-    try:
-        wcon = kopija._ro(p.get("wallets"))
-        if wcon is not None:
-            try:
-                if not pr.load_prints(wcon, by_mint, deadline):
+    del wal, calls
+    sols = rang.sol_usd_days(p.get("market"))
+    order = sorted(by_mint, key=lambda m: (zlib.crc32(m.encode()), m))
+    trades = {}
+    done = start
+    for c0 in range(start, len(order), CHUNK_MINTS):
+        chunk = order[c0:c0 + CHUNK_MINTS]
+        rows = []
+        pr = kopija.Prices(p, lo - 60, hi)
+        try:
+            wcon = kopija._ro(p.get("wallets"))
+            if wcon is not None:
+                try:
+                    if not pr.load_prints(wcon, chunk, deadline):
+                        meta["partial"] = True
+                finally:
+                    wcon.close()
+            for mint in chunk:
+                if meta["partial"] or (deadline and time.time() > deadline):
                     meta["partial"] = True
-            finally:
-                wcon.close()
-        for mint in sorted(by_mint, key=lambda m: zlib.crc32(m.encode())):
-            if deadline and time.time() > deadline:
-                meta["partial"] = True
-                break
-            tok = pr.token(mint)
-            for kind, src, sig in by_mint[mint]:
-                for d in DELAYS:
-                    if kind == "novcanik":
-                        t = wallet_trade(src, sig, d, tok, rang.sol_at(sols, sig["t0"] + d), hi, fee)
-                    else:
-                        t = call_trade(mint, sig, d, tok, rang.sol_at(sols, sig + d), hi, fee)
-                    trades.setdefault((kind, src), {}).setdefault(d, []).append(t)
-            done += 1
-    finally:
-        pr.close()
+                    break
+                tok = pr.token(mint)
+                for kind, src, sig in by_mint[mint]:
+                    for d in DELAYS:
+                        if kind == "novcanik":
+                            t = wallet_trade(src, sig, d, tok, rang.sol_at(sols, _ep_of(sig)["t0"] + d), hi, fee)
+                        else:
+                            t = call_trade(mint, sig, d, tok, rang.sol_at(sols, sig + d), hi, fee)
+                        rows.append(_row(kind, src, d, t))
+                del tok
+                done += 1
+        finally:
+            pr.close()
+        if work is not None:
+            work.executemany("INSERT INTO kp_rad VALUES (?,?,?,?,?,?,?,?,?)", rows)
+            _kv(work, "rad", {"hi": hi, "done": done})
+            work.commit()
+        else:
+            for r in rows:
+                trades.setdefault((r[0], r[1]), {}).setdefault(r[2], []).append(r[3:])
+        del rows
+        if meta["partial"]:
+            break
     meta["tokens"] = done
-    res = {k: {d: stats(v.get(d, [])) for d in DELAYS} for k, v in trades.items()}
+    res = {}
+    if work is not None:
+        key, acc = None, []
+        for r in work.execute("SELECT kind, source, delay, token, ts, ret, cost, lag, flag FROM kp_rad "
+                              "ORDER BY kind, source, delay"):
+            if (r[0], r[1], r[2]) != key:
+                if key is not None:
+                    res.setdefault(key[:2], {})[key[2]] = stats([_trade_of(x) for x in acc])
+                key, acc = (r[0], r[1], r[2]), []
+            acc.append(r[3:])
+        if key is not None:
+            res.setdefault(key[:2], {})[key[2]] = stats([_trade_of(x) for x in acc])
+    else:
+        res = {k: {d: stats([_trade_of(x) for x in v.get(d, [])]) for d in DELAYS} for k, v in trades.items()}
+    for k, v in res.items():
+        for d in DELAYS:
+            v.setdefault(d, stats([]))
     meta["secs"] = round(time.time() - t0, 1)
+    if start:
+        meta["resumed_from"] = start
     return res, meta
 
 
-def save(res, meta, path=None):
-    """The pass into kopirljivost.db: a cut pass only adds and replaces rows; a full one replaces the table."""
-    con = connect(path)
+def _kv(con, key, value=None):
+    if value is None:
+        try:
+            r = con.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
+            return json.loads(r[0]) if r else None
+        except (sqlite3.Error, ValueError, TypeError):
+            return None
+    con.execute("INSERT OR REPLACE INTO kv VALUES (?, ?)", (key, json.dumps(value)))
+    return value
+
+
+def save(res, meta, path=None, con=None):
+    """The pass into kopirljivost.db in ONE transaction: a cut pass only adds and replaces rows; a full one replaces
+    the table and stamps kv "zadnji_potpun" (the last complete pass, for the pages). The work rows and the cursor of
+    the pass are spent in the same transaction, so a stop at any point leaves the last complete result in place."""
+    own = con is None
+    con = con or connect(path)
     try:
         if not meta.get("partial"):
             con.execute("DELETE FROM kopirljivost")
@@ -367,7 +471,28 @@ def save(res, meta, path=None):
                              s["mean"], s["win"], s["ci_lo"], s["ci_hi"], s["newer_mean"], s["cost_med"], s["lag_med"],
                              s["verdict"], now))
         con.execute("INSERT OR REPLACE INTO kv VALUES ('zadnji', ?)", (json.dumps(meta),))
+        if not meta.get("partial"):
+            con.execute("INSERT OR REPLACE INTO kv VALUES ('zadnji_potpun', ?)", (json.dumps(now),))
+        con.execute("DELETE FROM kp_rad")             # scratch of this pass, not collected data
+        con.execute("DELETE FROM kv WHERE key = 'rad'")
         con.commit()
+    finally:
+        if own:
+            con.close()
+
+
+def last_complete(path=None):
+    """Unix time of the last complete pass (kv zadnji_potpun; an older database: zadnji when it was not cut), else
+    None. For the pages and the health report."""
+    con = kopija._ro(path or db_path())
+    if con is None:
+        return None
+    try:
+        v = _kv(con, "zadnji_potpun")
+        if v is None:
+            z = _kv(con, "zadnji")
+            v = z.get("ts") if isinstance(z, dict) and not z.get("partial") else None
+        return int(v) if v else None
     finally:
         con.close()
 
@@ -390,12 +515,15 @@ def summary_line(res, meta):
 
 
 def run(now=None, log=print, p=None, budget_s=None, fee=None, path=None, save_=True):
-    """One pass; never raises. -> (res, meta) or ({}, {})."""
+    """One pass; never raises. -> (res, meta) or ({}, {}). With save_ the copied trades go to kopirljivost.db after
+    every chunk of tokens (the resumable cursor, see compute)."""
     now = int(now or time.time())
+    con = None
     try:
-        res, meta = compute(kopija.paths(p), now, BUDGET_S if budget_s is None else budget_s, fee)
+        con = connect(path) if save_ else None
+        res, meta = compute(kopija.paths(p), now, BUDGET_S if budget_s is None else budget_s, fee, log=log, work=con)
         if save_:
-            save(res, meta, path)
+            save(res, meta, con=con)
         log(summary_line(res, meta))
         return res, meta
     except Exception as e:  # noqa: BLE001 - a measurement never takes its caller down
@@ -404,6 +532,9 @@ def run(now=None, log=print, p=None, budget_s=None, fee=None, path=None, save_=T
         except Exception:  # noqa: BLE001
             pass
         return {}, {}
+    finally:
+        if con is not None:
+            con.close()
 
 
 def last_run(path=None):
@@ -465,4 +596,19 @@ def box(kind, source, path=None):
     return (rd.section("Kopirljivost")
             + rd.raw(f'<p class="ms-hint">{rd.h(word)}. Što bismo zaradili po tradeu (medijan) da ga kopiramo s '
                      "kašnjenjem, nakon stvarnog troška kupnje i prodaje.</p>")
-            + rd.rows(items))
+            + rd.rows(items) + _fresh_line(by, path))
+
+
+def _fresh_line(by, path=None):
+    """8.12. (noćni posao): one line with the date of the last COMPLETE pass, so the box no longer implies a nightly
+    refresh that did not happen; "" when nothing is known."""
+    from ui import redak as rd
+    try:
+        ts = last_complete(path)
+    except Exception:  # noqa: BLE001
+        ts = None
+    ts = ts or max((int(r.get("updated") or 0) for r in by.values()), default=0)
+    if not ts:
+        return ""
+    t = rd.zg(ts)
+    return rd.raw(f'<p class="ms-sub">Zadnji potpuni izračun {t.tm_mday}. {t.tm_mon}. {t.tm_year}.</p>')
