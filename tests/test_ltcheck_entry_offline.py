@@ -78,7 +78,6 @@ class TrackerEntry(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        TT.wait_for_tracker()   # the tracker may still be writing its copy next to this database
         cls.tmp.cleanup()
 
     def setUp(self):
@@ -223,7 +222,6 @@ class HackathonLines(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        TT.wait_for_tracker()   # the tracker may still be writing its copy next to this database
         cls.tmp.cleanup()
 
     def setUp(self):
@@ -310,7 +308,6 @@ class Counter(TT.Base):
     def tearDown(self):
         K.reset()
         super().tearDown()
-        TT.wait_for_tracker()
         self.tmp.cleanup()
 
     def net(self, **kw):
