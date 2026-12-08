@@ -151,8 +151,12 @@ def pool_fates(con):
             continue
         last_obs[pool] = (o[-1][5], o[-1][1])
         if pool not in fates:
-            pts = [(x[2], x[3], x[4]) for x in o if x[2] is not None]
-            fates[pool] = (row["price0"], pts, None, None)
+            # 8.12. (HK-UZORAK, H17): each reading's price as analyze.paths reads it (obs_price): a pool whose liquidity
+            # was pulled keeps a meaningless pool price while the FDV of the same reading shows the fall
+            p0 = row["price0"]
+            f0 = row["fdv0"] or (p0 or 0) * 1e9
+            pts = [(x[2], A.obs_price(x[3], x[5], p0, f0), x[4]) for x in o if x[2] is not None]
+            fates[pool] = (p0, pts, None, None)
     out = []
     for pool, (p0, pts, last_c, last_c_ts) in fates.items():
         row = pools[pool]
@@ -1139,7 +1143,14 @@ def survival_page(lang, now=None):
                      f"{esc(t['sn_none'].format(n=_num(d.get('n_snipers', 0), lang)))}</p>" if not sn else "")
     parts.append(months_html(d, lang))
     live = []
-    for p in d["latest"][:25]:
+    shown = d["latest"][:25]
+    # 8.12. (HK-UZORAK, H17): a name used by two or more of the rows (several launches of the same meme) gets the first
+    # four characters of its pool address in small text, so the rows can be told apart
+    seen = {}
+    for p in shown:
+        k = (p["name"] or "?")[:40]
+        seen[k] = seen.get(k, 0) + 1
+    for p in shown:
         age = now - p["created_ts"]
         if p["event"] is not None:
             st = f"<span class='lt-st d'><i></i>{t['dead'].format(h=_hours(p['event'], lang))}</span>"
@@ -1150,6 +1161,8 @@ def survival_page(lang, now=None):
         name = esc((p["name"] or "?")[:40])
         url = f"https://www.geckoterminal.com/solana/pools/{p['pool']}" if re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{32,44}", p["pool"] or "") else ""
         cell = f'<a href="{url}" rel="nofollow noopener" target=_blank>{name}</a>' if url else name
+        if seen[(p["name"] or "?")[:40]] > 1 and p.get("pool"):
+            cell += f" <small class=lt-pid>{esc(p['pool'][:4])}</small>"
         live.append(f'<tr><td>{cell}</td><td><span class=lt-dot style="background:{COLOR.get(p["launchpad"], "#999")}">'
                     f'</span>{esc(p["launchpad"] or "–")}</td><td class=n>{_ago(age, lang)}</td><td>{st}</td>'
                     f'<td class=n>{_usd(p["fdv0"])}</td><td class=n>{_usd(p["fdv_now"])}</td>'

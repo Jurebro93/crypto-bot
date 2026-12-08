@@ -1,7 +1,8 @@
 """Survival of graduated tokens: one death rule for live observations and for hourly paths.
 
 Dead at age t (absorbing, the first time any holds):
-  * price <= DEAD_PRICE (10 %) of the graduation price, or
+  * price <= DEAD_PRICE (10 %) of the graduation price (a live reading: the lower of its pool price and the price its
+    FDV implies, obs_price), or
   * age >= 24 h and the trailing 24 h volume < DEAD_VOL_USD ($500), or
   * the pool is gone from CoinGecko.
 Survival per checkpoint is a Kaplan-Meier estimate: a pool observed only up to age a counts as "at risk" until a.
@@ -37,8 +38,24 @@ def first_per_token(rows, key=lambda r: r):
     return out + list(best.values())
 
 
+def obs_price(price, fdv, p0, fdv0):
+    """The price of one live reading (obs) as the death rule reads it: the lower of the pool's price and the price its
+    FDV implies (that FDV against the FDV at graduation, times the graduation price).
+
+    8.12. (HK-UZORAK, H17): CoinGecko's pool price comes from the pool's own reserves. Once the liquidity is pulled the
+    pool stays listed and its price says nothing (it can stay near, or jump far above, the graduation price) while the
+    FDV of the same reading has fallen to a few dollars: on 8 Dec a 2-hour-old pump.fun graduation (FDV 46.0k $ at
+    graduation, 5 $ now, reserve 0.006 $) was shown "alive". Read this way the same DEAD_PRICE rule sees the fall. A
+    reading without an FDV (or with no FDV at graduation) counts its price alone, as before."""
+    if not fdv or not fdv0 or not p0:
+        return price
+    via = fdv / fdv0 * p0
+    return via if price is None else min(price, via)
+
+
 def paths(con):
-    """{pool: (row, [(age_h, price, vol24), ...])}, from candles when a pool has them, else from live obs."""
+    """{pool: (row, [(age_h, price, vol24), ...])}, from candles when a pool has them, else from live obs (each
+    reading's price by obs_price)."""
     pools = {r["pool"]: r for r in con.execute("SELECT * FROM pools")}
     out = {}
     for pool, row in pools.items():
@@ -53,10 +70,11 @@ def paths(con):
                 pts.append((age, x["c"], v24))
             p0 = row["price0"] or c[0]["o"]
         else:
-            for x in con.execute("SELECT age_h, price, vol_h24 FROM obs WHERE pool=? ORDER BY ts", (pool,)):
-                if x["age_h"] is not None:
-                    pts.append((x["age_h"], x["price"], x["vol_h24"]))
             p0 = row["price0"]
+            f0 = row["fdv0"] or (p0 or 0) * 1e9
+            for x in con.execute("SELECT age_h, price, vol_h24, fdv FROM obs WHERE pool=? ORDER BY ts", (pool,)):
+                if x["age_h"] is not None:
+                    pts.append((x["age_h"], obs_price(x["price"], x["fdv"], p0, f0), x["vol_h24"]))
         fdv0 = row["fdv0"] or (p0 or 0) * 1e9
         if p0 and pts and is_grad(fdv0):
             out[pool] = (dict(row), p0, pts)

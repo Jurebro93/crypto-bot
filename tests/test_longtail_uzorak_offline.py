@@ -302,3 +302,141 @@ class TilesAndLabels(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+DRAINED = "DrainedPooL" + "2" * 33   # 44 characters, a valid pool address shape (linked on the page)
+
+
+def _add_drained_pool(path, fdv_after=5.0, created_h=2.0, pool=DRAINED,
+                      token="DrainedMint" + "2" * 29 + "pump"):
+    """The 8 Dec live row (pump.fun, FDV 46.0k $ at graduation, 5 $ now, reserve 0.006 $): readings every 10 minutes;
+    at 1 h the liquidity is pulled, the pool's own price jumps far above the graduation price (it says nothing once the
+    reserve is empty) while the FDV of the same reading falls to a few dollars."""
+    con = store.connect(path)
+    created = NOW - int(created_h * 3600)
+    p0 = 4.6e-5
+    con.execute("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, liq0, peak, "
+                "launchpad) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (pool, token, "Roman / SOL", "pumpswap", created, created + 60, p0, p0 * 1e9, 12000, p0, "pump.fun"))
+    k = 1
+    while created + k * 600 <= NOW:
+        age = k / 6
+        if k < 6:
+            pr, fdv, liq = p0 * 1.2, p0 * 1.2 * 1e9, 9000
+        else:
+            pr, fdv, liq = p0 * 243, fdv_after, 0.006
+        con.execute("INSERT INTO obs VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (pool, created + k * 600, round(age, 4), pr, fdv, liq, 800, 20000, 10, 200))
+        k += 1
+    con.commit()
+    con.close()
+
+
+class DrainedPool(unittest.TestCase):
+    """H17 (a): the "alive" row with FDV 46k $ -> 5 $ came from the pool price of a drained pool; the same DEAD_PRICE
+    rule now reads each live reading by the lower of its pool price and the price its FDV implies (analyze.obs_price),
+    in the page (pool_fates) and in the report (analyze.paths) alike."""
+
+    def test_reading_price(self):
+        from longtail import analyze as A
+        p0, f0 = 4.6e-5, 46000.0
+        self.assertEqual(A.obs_price(p0 * 2, None, p0, f0), p0 * 2)       # no FDV in the reading: its price, as before
+        self.assertEqual(A.obs_price(p0 * 2, 0, p0, f0), p0 * 2)
+        self.assertEqual(A.obs_price(p0 * 2, 92000.0, p0, None), p0 * 2)  # no FDV at graduation: its price
+        self.assertAlmostEqual(A.obs_price(p0 * 2, 92000.0, p0, f0), p0 * 2)   # both agree: the same number
+        self.assertAlmostEqual(A.obs_price(p0 * 243, 5.0, p0, f0), p0 * 5 / 46000)   # drained: the FDV's fall
+        self.assertAlmostEqual(A.obs_price(None, 5.0, p0, f0), p0 * 5 / 46000)
+
+    def test_drained_pool_is_dead_on_the_page_and_in_the_report(self):
+        from longtail import analyze as A
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "d.db")
+            build_db(p, counts={"pump.fun": 30}, calls_days=1, hostile=False)
+            _add_drained_pool(p)
+            row = next(r for r in _fates(p) if r["pool"] == DRAINED)
+            con = L._ro(p)
+            try:
+                _row, p0, pts = A.paths(con)[DRAINED]
+            finally:
+                con.close()
+        self.assertIsNotNone(row["event"])                   # was None: "alive" with FDV 5 $
+        self.assertAlmostEqual(row["event"], 1.0, places=3)  # the first reading after the liquidity left
+        self.assertLess(row["peak_x"], 2)                    # was 243x: the empty pool's price
+        self.assertEqual(row["fdv_now"], 5.0)
+        ev, _last, _peak = A.fate(p0, pts)
+        self.assertEqual(ev, row["event"])                   # one rule for the page and the report
+
+    def test_drained_pool_shows_dead_in_latest_graduations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "d.db")
+            build_db(p, counts={"pump.fun": 30}, calls_days=1, hostile=False)
+            _add_drained_pool(p)
+            d = _compute(p)
+        r = next(x for x in d["latest"] if x["pool"] == DRAINED)
+        self.assertIsNotNone(r["event"])
+        for lang in ("en", "hr"):
+            html = _page(d, lang)
+            tr = next(x for x in html.split("<tr>") if DRAINED in x)
+            self.assertIn("lt-st d", tr, lang)
+            self.assertNotIn("lt-st a", tr, lang)
+
+    def test_a_reading_without_fdv_counts_its_price_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "d.db")
+            build_db(p, counts={"pump.fun": 10}, calls_days=1, hostile=False)
+            _add_drained_pool(p, fdv_after=None)
+            row = next(r for r in _fates(p) if r["pool"] == DRAINED)
+        self.assertIsNone(row["event"])
+
+    def test_no_synthetic_pool_moves(self):
+        """The test databases' pools read the same FDV as their price (fdv = price x 1e9): none of them changes fate."""
+        from longtail import analyze as A
+        moved, n = 0, 0
+        for seed in (7, 11, 23):
+            with tempfile.TemporaryDirectory() as tmp:
+                p = os.path.join(tmp, "s.db")
+                build_db(p, seed=seed, calls_days=1, hostile=False)
+                new = {r["pool"]: (r["event"], r["peak_x"]) for r in _fates(p)}
+                with mock.patch.object(A, "obs_price", lambda price, fdv, p0, fdv0: price):
+                    old = {r["pool"]: (r["event"], r["peak_x"]) for r in _fates(p)}
+            self.assertEqual(set(new), set(old))
+            n += len(new)
+            for k in new:
+                ev_n, pk_n = new[k]
+                ev_o, pk_o = old[k]
+                same = (ev_n is None) == (ev_o is None) and (ev_n is None or abs(ev_n - ev_o) < 1e-9)
+                moved += 0 if same and abs(pk_n - pk_o) < 0.011 else 1
+        self.assertEqual(moved, 0, f"{moved} of {n} pools moved")
+
+
+def _latest_row(name, pool, h=3):
+    return {"launchpad": "pump.fun", "name": name, "pool": pool, "created_ts": NOW - h * 3600, "event": None,
+            "peak_x": 1.2, "fdv0": 46000, "fdv_now": 52000, "last_ts": NOW - 600}
+
+
+class DuplicateNames(unittest.TestCase):
+    """H17 (b): rows that share a name in "Latest graduations" carry the first four characters of the pool address."""
+
+    def test_only_repeated_names_get_the_pool_suffix(self):
+        g = _km_group(150, 0, 0, 50)
+        latest = [_latest_row("Roman / SOL", "RoMa" + "1" * 40, 1), _latest_row("ONE / SOL", "OnEx" + "2" * 40, 2),
+                  _latest_row("Roman / SOL", "Rx7q" + "3" * 40, 3), _latest_row("Roman / SOL", "Zz9a" + "4" * 40, 4)]
+        d = {"n": g["n"], "computed": NOW, "launchpads": {"pump.fun": g}, "all": g, "fdv": {}, "latest": latest,
+             "first30": {}, "months": {}, "totals": {}}
+        for lang in ("en", "hr"):
+            html = _page(d, lang)
+            tab = html.split("<h2 id=latest", 1)[1].split("</table>", 1)[0]
+            rows = [r for r in tab.split("<tr>") if "<td>" in r]
+            self.assertEqual(len(rows), 4)
+            for r, suf in zip(rows, ("RoMa", None, "Rx7q", "Zz9a")):
+                small = re.findall(r"<small class=lt-pid>([^<]*)</small>", r)
+                self.assertEqual(small, [suf] if suf else [], (lang, r))
+            self.assertEqual(tab.count("<small class=lt-pid>"), 3)
+
+    def test_unique_names_carry_no_suffix(self):
+        g = _km_group(150, 0, 0, 50)
+        latest = [_latest_row(f"T{i} / SOL", f"P{i}xx" + "5" * 40, i + 1) for i in range(5)]
+        d = {"n": g["n"], "computed": NOW, "launchpads": {"pump.fun": g}, "all": g, "fdv": {}, "latest": latest,
+             "first30": {}, "months": {}, "totals": {}}
+        for lang in ("en", "hr"):
+            self.assertNotIn("lt-pid", _page(d, lang))
