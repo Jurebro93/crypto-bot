@@ -256,7 +256,7 @@ class StrategyCardLedger(unittest.TestCase):
 
 
 class TokensMarketAge(unittest.TestCase):
-    """P83/P84: Mcap/Likv. from hype/tokenstatus (6-h job) show the age of the check and the 30k rule."""
+    """P83/P84: Mcap/Likv. from hype/tokenstatus (its 6-h job retired 8.12.) show the age of the check and the 30k rule."""
 
     def test_stale_check_shows_its_age(self):
         st = {"has_pair": 1, "mcap": 80_000, "liq": 20_000, "checked_ts": NOW - 4 * 3600}
@@ -264,11 +264,12 @@ class TokensMarketAge(unittest.TestCase):
         self.assertEqual(val, 80_000)
         self.assertIn("$80.0k", txt)
         self.assertIn("prije 4.0 h", txt)
-        self.assertIn("Tržišna provjera", txt)
+        self.assertIn("tržišna provjera", txt)
         self.assertNotIn("ispod 30k", txt)
         self.assertNotIn("hype/", txt)        # 8.12.: no internal module name in the tooltip
         self.assertNotIn("Autopilot", txt)    # 8.12.: the Autopilot is off (27.11.); the tooltip no longer names it
-        self.assertIn("svakih 6 sati", txt)
+        self.assertIn("može kasniti", txt)
+        self.assertNotIn("svakih 6 sati", txt)   # 8.12. (review): the 6-hour status job is retired (run_sched.RETIRED)
 
     def test_fresh_check_has_no_age(self):
         txt, _, _ = tokens.market({"has_pair": 1, "mcap": 80_000, "checked_ts": NOW - 120}, 50_000, NOW)

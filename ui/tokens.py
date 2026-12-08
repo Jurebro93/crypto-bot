@@ -27,17 +27,19 @@ ZONE_LO, ZONE_HI = 0.80, 1.25
 
 def market(status, mcap, now=None):
     """9.11. (audit P83/P84): hype/tokenstatus.market_cell plus what the number cannot say by itself: the age of the
-    market check when it is older than STALE_MARKET_S (the status job runs every 6 h, so the cell looked live while
-    the Autopilot had the token live), and 'ispod 30k' when the KNOWN mcap is under the rule (the row stays, with its
-    number, so the drop is visible; nothing is bought from this page). An unknown mcap gets no mark."""
+    market check when it is older than STALE_MARKET_S (the cell looked live while the check was old; the status job
+    that refreshed it is off since 15.11. and retired on 8.12., so the check can be any age), and 'ispod 30k' when the
+    KNOWN mcap is under the rule (the row stays, with its number, so the drop is visible; nothing is bought from this
+    page). An unknown mcap gets no mark."""
     from hype.tokenstatus import market_cell
     now = now or time.time()
     txt, val, cls = market_cell(status, mcap, now)
     st = status or {}
     if st.get("has_pair") and st.get("checked_ts") and now - st["checked_ts"] > STALE_MARKET_S:
-        # 8.12. (revizija, pravila): plain words, no module name and no Autopilot (off since 27.11.)
-        txt += (f' <small class=mut title="Tržišna provjera {ago(st["checked_ts"])[0]}. Vrijednost i likvidnost tokena '
-                f'provjeravamo svakih 6 sati, pa broj može kasniti za tržištem.">{esc(ago(st["checked_ts"])[0])}</small>')
+        # 8.12. (revizija, pravila): plain words, no module name and no Autopilot (off since 27.11.); no cadence, the
+        # job that refreshed it (tokenstatus) is retired in run_sched.RETIRED
+        txt += (f' <small class=mut title="Zadnja tržišna provjera {ago(st["checked_ts"])[0]}. Ta se provjera više ne '
+                f'ponavlja redovito, pa broj može kasniti za tržištem.">{esc(ago(st["checked_ts"])[0])}</small>')
     if val is not None and 0 < val < RULE_MCAP:
         txt += ' <span class="b warn" title="Ispod $30k: pravilo ga ne analizira ni ne kupuje">ispod 30k</span>'
     return txt, val, cls
