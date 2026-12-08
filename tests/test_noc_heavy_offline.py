@@ -110,5 +110,24 @@ class Lanes(unittest.TestCase):
         self.assertEqual((seen["lane"], seen["night"], seen["argv"][1:]), ("b", True, ["run_x.py", "go"]))
 
 
+class UiLockMessage(unittest.TestCase):
+    """8.12. (noc handover): a page build that finds the lock busy names the lane-b holder too."""
+
+    def test_busy_message_names_both_lanes(self):
+        import contextlib
+        import run_ui
+
+        @contextlib.contextmanager
+        def busy(**_k):
+            yield False
+        seen = {}
+        with mock.patch.object(heavy, "slot", busy), \
+                mock.patch.object(heavy, "holder", lambda lane="a": {"a": "osobe", "b": "run_kol.py once"}[lane]), \
+                mock.patch("ops.health.container_free_mb", return_value=10.0), \
+                mock.patch.object(run_ui, "_last_copy", lambda path, why: seen.setdefault("why", why) and (503, b"")):
+            run_ui.build_in_child("/pregled")
+        self.assertIn("brava zauzeta (osobe; traka b: run_kol.py once)", seen["why"])
+
+
 if __name__ == "__main__":
     unittest.main()

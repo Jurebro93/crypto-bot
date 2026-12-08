@@ -468,9 +468,13 @@ MACHINES = [
                "rade tada, i ako je društveni prozor već zatvoren.",
                "Promjena SOCIAL_EVERY_D ili SOCIAL_WINDOW_H računa se od istog prvog početka (ne pomiče ga).",
                "Računi koje prati pravi novac zadržavaju X webhook pravilo i izvan prozora."), board=True),
-    M("heavy_lock", "Brava teških poslova", "posao", "flock /tmp/memesonar-heavy.lock (+ .who, .prio)",
+    M("heavy_lock", "Brava teških poslova", "posao",
+      "flock /tmp/memesonar-heavy.lock (+ .who, .prio); traka b: /tmp/memesonar-heavy.lock.b (+ .who)",
       {"<free>": "slobodna", "<held>": "zauzeta", "<waiting>": "posao čeka"},
-      caveats=("Ime držatelja se ne briše nakon otpuštanja, pa log može imenovati posao koji je već gotov.",)),
+      caveats=("Ime držatelja se ne briše nakon otpuštanja, pa log može imenovati posao koji je već gotov.",
+               "Dvije trake (8.12.): traka b drži samo kratke poslove s malo memorije (arhiva rugova, KOL krug, "
+               "kalendar, povrat izlaza), traka a sve ostale; posao trake b uz bravu čeka i dovoljno slobodne "
+               "memorije, pa a i b mogu raditi istodobno.")),
     M("sched_job", "Raspored poslova", "posao", "sched_state.json {posao: datum ili vrijeme}",
       {"<due>": "na redu", "<running>": "radi", "<done>": "gotov za danas", "<retry>": "ponavlja se"},
       caveats=("Dnevni posao se bilježi kao gotov i kad padne.", "Dvadesetak dretvi piše istu datoteku bez brave.")),

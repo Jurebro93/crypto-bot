@@ -551,10 +551,13 @@ def build_in_child(path):
         with heavy.slot(wait=0, label="gradnja stranice") as got:
             if not got:
                 free = health.container_free_mb()
+                who = heavy.holder() or "nepoznat posao"
+                if heavy.holder("b"):   # 8.12. (noc): a lane-b job can hold memory while lane a is busy too
+                    who += f"; traka b: {heavy.holder('b')}"
                 if free is not None and free < float(os.environ.get("UI_BUILD_FREE_MB", "600")):
-                    return _last_copy(path, f"brava zauzeta ({heavy.holder() or 'nepoznat posao'}), slobodno {free:.0f} MB, "
+                    return _last_copy(path, f"brava zauzeta ({who}), slobodno {free:.0f} MB, "
                                             f"dijete za {path} ne krećem")
-                print(f"ui: brava zauzeta ({heavy.holder() or 'nepoznat posao'}), slobodno "
+                print(f"ui: brava zauzeta ({who}), slobodno "
                       f"{free if free is None else round(free)} MB: gradim {path} bez brave", flush=True)
             r = subprocess.run([sys.executable, os.path.abspath(__file__), "--render", path], capture_output=True,
                                timeout=int(os.environ.get("UI_CHILD_TIMEOUT_S", "300")), preexec_fn=_nice_child)
