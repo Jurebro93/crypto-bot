@@ -7,9 +7,12 @@ Dead at age t (absorbing, the first time any holds):
   * the pool is gone from CoinGecko.
 Survival per checkpoint is a Kaplan-Meier estimate: a pool observed only up to age a counts as "at risk" until a.
 """
+import bisect
 import json
+import math
 import statistics
 import time
+from collections import Counter
 
 CHECKPOINTS = (1, 6, 24, 72, 168)
 DEAD_PRICE = 0.10
@@ -99,25 +102,100 @@ def fate(p0, pts):
     return None, pts[-1][0], peak
 
 
-def km(items, checkpoints=CHECKPOINTS):
-    """items: [(event_age or None, last_age)]. Kaplan-Meier survival at each checkpoint + n at risk."""
-    times = sorted({e for e, _ in items if e is not None})
+def _km_prep(items, entry=None):
+    """(steps, exits, entries): steps = [(t, deaths, at_risk)] at each distinct event time, ascending; exits (and, with
+    `entry`, entries) sorted, so a risk set at any age is two binary searches."""
+    if entry is None:
+        exits = sorted(e if e is not None else last for e, last in items)
+        dead = Counter(e for e, _ in items if e is not None)
+        n = len(exits)
+        return [(t, dead[t], n - bisect.bisect_left(exits, t)) for t in sorted(dead)], exits, None
+    exits, entries, dead = [], [], Counter()
+    for (e, last), en in zip(items, entry):
+        x = e if e is not None else last
+        en = en or 0
+        if x is None or x <= en:   # already dead (or last seen) at or before we first saw it: never at risk
+            continue
+        exits.append(x)
+        entries.append(en)
+        if e is not None:
+            dead[e] += 1
+    exits.sort()
+    entries.sort()
+    steps = [(t, dead[t], bisect.bisect_left(entries, t) - bisect.bisect_left(exits, t)) for t in sorted(dead)]
+    return steps, exits, entries
+
+
+def _risk(exits, entries, t):
+    """How many items are at risk at age t: seen before t (entry < t) and not gone before t (exit >= t)."""
+    if entries is None:
+        return len(exits) - bisect.bisect_left(exits, t)
+    return bisect.bisect_left(entries, t) - bisect.bisect_left(exits, t)
+
+
+def km_steps(items, entry=None):
+    """[(t, deaths, at_risk)] at each distinct event time, ascending: the sweep km() multiplies up.
+
+    items: [(event_age or None, last_age)]. entry (optional): one entry age per item, the age at which it was first
+    seen. With it an item is at risk at t only when entry < t <= exit (exit = the event, else the last age), and an
+    item whose exit is at or before its entry never counts (delayed entry, also called left truncation)."""
+    return _km_prep(items, entry)[0]
+
+
+def km(items, checkpoints=CHECKPOINTS, entry=None):
+    """items: [(event_age or None, last_age)]. Kaplan-Meier survival at each checkpoint + n at risk.
+
+    9.12. (LT2): one sort and a sweep instead of a pass over every item per event time (7.4 s per call on 11.4k
+    graduations); the same integer deaths and risk sets per step multiplied in the same order, so the numbers are the
+    same floats as before. `entry` (see km_steps) counts every item only from the age at which it was first seen; each
+    checkpoint then also carries `min_risk`, the smallest risk set at the checkpoint or at an event time since the
+    previous checkpoint."""
+    steps, exits, entries = _km_prep(items, entry)
     s, curve = 1.0, []
-    for t in times:
-        at_risk = sum(1 for e, last in items if (e if e is not None else last) >= t)
-        deaths = sum(1 for e, _ in items if e == t)
+    for t, deaths, at_risk in steps:
         if at_risk:
             s *= 1 - deaths / at_risk
         curve.append((t, s))
+    times = [t for t, _s in curve]
     res = {}
     for cp in checkpoints:
-        val = 1.0
-        for t, sv in curve:
-            if t <= cp:
-                val = sv
-        at_risk = sum(1 for e, last in items if (e if e is not None else last) >= cp)
-        res[cp] = {"survival": round(val, 4), "at_risk": at_risk}
+        i = bisect.bisect_right(times, cp) - 1
+        at_risk = _risk(exits, entries, cp)
+        res[cp] = {"survival": round(curve[i][1] if i >= 0 else 1.0, 4), "at_risk": at_risk}
+        if entries is not None:
+            prev = max((c for c in checkpoints if c < cp), default=None)
+            j = 0 if prev is None else bisect.bisect_right(times, prev)
+            res[cp]["min_risk"] = min([at_risk] + [n for _t, _d, n in steps[j:i + 1]])
     return res, curve
+
+
+Z95 = 1.959964
+
+
+def km_band(steps, checkpoints=CHECKPOINTS):
+    """{checkpoint: (lo, hi)}: the 95 % interval of the Kaplan-Meier survival at each checkpoint (Greenwood's variance
+    on the log(-log) scale, so the interval stays inside 0..1). steps as km_steps returns them. (None, None) where
+    the survival is exactly 0 or 1 (no interval can be computed there)."""
+    out, i, s, g = {}, 0, 1.0, 0.0
+    broken = False
+    for cp in sorted(checkpoints):
+        while i < len(steps) and steps[i][0] <= cp:
+            _t, d, n = steps[i]
+            i += 1
+            if not n:
+                continue
+            s *= 1 - d / n
+            if n > d:
+                g += d / (n * (n - d))
+            else:
+                broken = True   # everyone at risk died: survival 0 from here on
+        if broken or s <= 0.0 or s >= 1.0:
+            out[cp] = (None, None)
+            continue
+        se = math.sqrt(g) / abs(math.log(s))
+        k = math.exp(Z95 * se)
+        out[cp] = (s ** k, s ** (1 / k))
+    return out
 
 
 def old_enough(created, now, checkpoints=CHECKPOINTS):
