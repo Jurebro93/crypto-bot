@@ -614,6 +614,19 @@ def markdown(data):
 GT_PASS_S = float(os.environ.get("VEL_GT_PASS_S", "900"))   # 15.11. navečer: the longest a pass waits on GeckoTerminal
 
 
+HIST_JOB = "velikipovijest"   # 8.12.: the CoinGecko budget name of the fallen tokens' candles (a backfill)
+
+
+def _cg_job(name):
+    """The CoinGecko job name for the calls inside the block (event_calendar/http.cg_job_as); a no-op without it."""
+    try:
+        from event_calendar import http
+        return http.cg_job_as(name)
+    except Exception:  # noqa: BLE001 - the name is bookkeeping, never a reason to stop the candles
+        import contextlib
+        return contextlib.nullcontext()
+
+
 def top_up(con, rows, hrows, now, budget, log=print, pass_s=None):
     """The list's candles, most needed first (15.11. navečer, coordinator: the backtest and the zones need the 1h; the
     3-hourly pass used its budget on the daily candles of 60 tokens and the 429s stopped it before any 1h): the own
@@ -631,12 +644,23 @@ def top_up(con, rows, hrows, now, budget, log=print, pass_s=None):
     store.DEADLINE[0] = time.monotonic() + (GT_PASS_S if pass_s is None else pass_s)
     used = 0
     try:
-        plan = [(r, "c1h") for r in rows[:store.TOP_1H]] + [(r, "c1d") for r in rows] + \
-               [(r, "c1d") for r in hrows] + [(r, "c1h") for r in hrows[:store.HIST_1H]]
-        for r, t in plan:
+        # 8.12. (revizija 7.12., CoinGecko 5.A / 5.B): the fallen tokens are history for the backtest, never traded and
+        # on no live list. Their pools often no longer trade, so their forward requests back off (store.fill
+        # quiet_cap_s: 15 min doubling to a day; the first new bar resets it), and their requests count as the job
+        # "velikipovijest", a backfill that leaves the CoinGecko key to the live collection first
+        # (event_calendar/http.CG_BACKFILL). The live list is asked exactly as before.
+        plan = [(r, "c1h", 0) for r in rows[:store.TOP_1H]] + [(r, "c1d", 0) for r in rows] + \
+               [(r, "c1d", 1) for r in hrows] + [(r, "c1h", 1) for r in hrows[:store.HIST_1H]]
+        for r, t, fallen in plan:
             if used >= budget or time.monotonic() >= store.DEADLINE[0]:
                 break
-            if r.get("pool"):
+            if not r.get("pool"):
+                continue
+            if fallen:
+                with _cg_job(HIST_JOB):
+                    used += store.fill(con, r["mint"], r["pool"], now, budget - used, tables=(t,),
+                                       quiet_cap_s=store.QUIET_CAP_S)
+            else:
                 used += store.fill(con, r["mint"], r["pool"], now, budget - used, tables=(t,))
     finally:
         store.DEADLINE[0] = 0.0
