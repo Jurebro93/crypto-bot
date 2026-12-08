@@ -15,6 +15,7 @@ Never shown: the API key, request headers, file paths, wallet addresses. Inline 
 """
 import ast
 import bisect
+import calendar
 import importlib
 import inspect
 import json
@@ -938,19 +939,368 @@ SRC_READS = {
            ("tradeovi", None), ("sekundne svijeće", "seconds"), ("holderi", "holders"), ("trending poolovi", "trending")],
 }
 
+# ---------- Graduation Survival 2 (LT2, 9.12.2026): texts -------------------------------------------------------------
+# Owner, 8.12.: "Gdje je nakon 30 dana, nakon 60 dana, gdje su vizualne reprezentacije, ... na kojem market capu
+# najčešće umru, koliko je ragano, ponavljaju se isti voleti". Every sentence below is filled from the numbers of the
+# data contract (summary()["lt2"], longtail/lt2.compute); nothing here names an internal rule, threshold or weight.
+# Every text that prints a rug number says "in the first 6 hours" (critique M11).
+CPS2 = (1, 6, 24, 72, 168, 720, 1440, 2160)
+LONG_CPS = (720, 1440, 2160)
+CP_LAB = {1: "1 h", 6: "6 h", 24: "24 h", 72: "3 d", 168: "7 d", 720: "30 d", 1440: "60 d", 2160: "90 d"}
+CP_COL = {1: "1h", 6: "6h", 24: "24h", 72: "3d", 168: "7d", 720: "30d", 1440: "60d", 2160: "90d"}
+BAND_LAB = {"lt30k": "<$30k", "30to50k": "$30-50k", "50to100k": "$50-100k", "100to250k": "$100-250k",
+            "250kto1m": "$250k-1M", "ge1m": "≥$1M"}
+DEATH_LAB = {"lt1h": "<1h", "1to6h": "1-6h", "6to24h": "6-24h", "1to3d": "1-3d", "3to7d": "3-7d", "7to30d": "7-30d",
+             "30to90d": "30-90d"}
+RUGMIN_LAB = {"lt5": "<5", "5to15": "5-15", "15to30": "15-30", "30to60": "30-60", "60to120": "60-120",
+              "120to360": "120-360"}
+
+T2 = {
+    "en": dict(
+        lead="Every pump.fun graduation we saw since {a} ({n}; letsbonk and bags: only a few found so far): how long "
+             "they live, how they die and who launches them again.",
+        about="about", filling="being filled", first_val="first value about {d}", table="Show table",
+        cp_word={1: "1 hour", 6: "6 hours", 24: "1 day", 72: "3 days", 168: "7 days", 720: "30 days", 1440: "60 days",
+                 2160: "90 days"},
+        t_1d="alive after 1 day", t_7d="alive after 7 days", t_30d="alive after 30 days",
+        t_rug="rug in the first 6 hours", t_rep="from a creator who came back",
+        t_live="{n} · seen live since {d}", t_long="range {band} · {n} · found later, counted from that day",
+        t_rugsub="{n} · seen live since {d}", t_wait="collecting since {d}", wait_s="Collecting since {d}.",
+        wait="Rugs in the first 6 hours, creators who come back and survival to 90 days: collecting since {d}. These "
+             "sections appear here as soon as the first numbers are in.",
+        all="all graduations", all_short="All", few_far="too few so far ({n})", few="too few ({n})",
+        as_found="as found",
+        alive_h="How many are still alive",
+        alive_desc="Share of graduations still trading at each age from 1 hour to 90 days. Each graduation counts "
+                   "from the moment we first saw it.",
+        alive_none="Being filled: too few graduations are old enough yet.",
+        alive_r1="After a day about {a} of 100 still trade ({n1}); after 7 days about {b} ({n7}).",
+        alive_r1a="After a day about {a} of 100 still trade ({n1}). 7 days: being filled.",
+        alive_dead="So about {x} of 100 are dead within a day and about {y} of 100 within 7 days.",
+        alive_long="After {cp} about {p} {band}, from graduations we found later, counted from the day we found them.",
+        alive_long2="After {cp} about {p} {band}.",
+        alive_c7="Of those still trading after 7 days ({n}), {parts}.",
+        alive_c7p="about {a} of 100 still trade after {cp}",
+        alive_grey="The grey line counts every graduation as we found it; it is too high because many dead ones were "
+                   "gone before we found them.",
+        alive_fill="{cps}: being filled.", alive_cov="Day candles read for {x} of {y} tokens (collecting since {d}).",
+        alive_eta="{cp}: first value about {d}.",
+        k_live="counted from the moment we first saw each graduation ({n})",
+        k_dash="after 7 days: graduations we found later, counted from the day we found them",
+        k_band="likely range", k_found="as found (too high)",
+        risk="at risk", tip_cp="{cp}: {p} alive {band} · {n} at risk", tip_found="As found, {cp}: {p}",
+        th_curve=("Group", "Age", "Alive", "Range", "At risk", "Old enough"),
+        when_h="When they die",
+        when_desc="Of 100 graduations, how many die in each window after graduation.",
+        when_r="Half are dead after {h}; about {a} of 100 die in the first hour ({n}).",
+        when_r0="About {a} of 100 die in the first hour ({n}).",
+        when_tip="{w}: {p} of all graduations die in this window · {n} at risk at its start",
+        when_tip0="{w}: being filled", when_sub="at risk",
+        th_when=("Window", "Die in it", "Deaths we saw", "At risk at its start"),
+        rm_title="Minutes from graduation to the rug",
+        rm_desc="Rugs in the first 6 hours, by the minute after graduation in which the crash came.",
+        rm_r="Half of the rugs in the first 6 hours came within {m} minutes of graduation ({n}).",
+        rm_tip="{w} min: {k} rugs in the first 6 hours", th_rm=("Minutes after graduation", "Rugs in the first 6 hours"),
+        where_h="At which market cap they die",
+        where_desc="Rugs in the first 6 hours by market cap just before the crash, and slow deaths by the highest "
+                   "market cap reached, as shares of each.",
+        where_k_rug="rugs in the first 6 hours: market cap just before the crash ({n})",
+        where_k_slow="slow deaths: highest market cap reached ({n})",
+        where_k_few="{s}: too few so far",
+        where_r_rug="Rugs in the first 6 hours most often start from {band}: {a} of 100 ({n}).",
+        where_r_slow="For tokens that died slowly the highest market cap was most often {band}: {a} of 100 ({n}).",
+        where_tip_rug="{band} · rugs in the first 6 hours: {p} ({k} of {n})",
+        where_tip_slow="{band} · slow deaths: {p} ({k} of {n})",
+        th_where=("Market cap", "Rugs in the first 6 hours", "Slow deaths"),
+        where_live="Graduations we saw live",
+        where_old="Older months, as found (we found them later; they keep mostly survivors)",
+        cov_rug="Rugs in the first 6 hours: measured for {x} of {y} graduations we saw live (collecting since {d}).",
+        rugs_h="Rug or slow death",
+        rugs_desc="Graduations at least 7 days old: rug in the first 6 hours, died slowly by 7 days, or alive at 7 "
+                  "days, as shares of each group.",
+        k_rug="rug in the first 6 hours", k_slow="died slowly by 7 days", k_alive="alive at 7 days",
+        rugs_r="Of graduations we saw live, {about}{a} of 100 were rugs in their first 6 hours ({n}).",
+        rugs_r2="Of those at least 7 days old ({n}): {a} of 100 a rug in the first 6 hours, {b} died slowly by 7 days, "
+                "{c} alive at 7 days.",
+        rugs_live="Seen live, at least 7 days old", rugs_month="By month of graduation",
+        rugs_old="Older months, as found",
+        rugs_tip="{g} · {k}: {p} ({c} of {n})",
+        th_rugs=("Group", "n", "Rug in the first 6 hours", "Died slowly by 7 days", "Alive at 7 days"),
+        cr_h="Creators who come back",
+        cr_desc="Share still trading to 7 days, by how many earlier graduations we tracked from the same creator "
+                "wallet.",
+        cr_g={"first": "first graduation from its wallet", "1to2": "1-2 earlier graduations",
+              "3plus": "3 or more earlier graduations"},
+        cr_base="all graduations we saw live",
+        cr_r="Still trading after a day: {parts}; all graduations we saw live: {b} of 100 ({nb}).",
+        cr_rp="{g}: about {a} of 100 ({n})",
+        cr_tile="{k} of {n} seen live with a known creator",
+        cr_multi="{w} wallets launched 3 or more graduations we tracked; together they launched {p} of the graduations "
+                 "whose creator we know ({n}).",
+        cr_dev="In {k} of {m} rugs in the first 6 hours whose early trades we stored, the token's own creator wallet "
+               "sold in the first 30 minutes.",
+        cr_tip="{g} · {cp}: {p} alive ({n})",
+        th_cr=("Group", "n", "Alive after 1 day", "Alive after 7 days"),
+        th_top=("Wallet", "Graduations we tracked", "Died within a day", "Rugs in the first 6 hours", "Alive at 7 days",
+                "First to last", "Newest"),
+        cr_src={"gt": "launched by", "curve": "creator wallet on pump.fun"},
+        cr_exp="all graduations of the same months: about {y}", of="{a} of {b}", wallet_n="wallet {i}",
+        cr_top_h="Wallets with the most graduations we tracked",
+        note_w="Addresses are shown with facts only (counts and dates). A wallet in this table is not an accusation; "
+               "check the block explorer.",
+        note_ws="Addresses are shown with facts only (counts and dates). A wallet in these tables is not an "
+                "accusation; check the block explorer.",
+        how="How we count",
+        cov_cr="Creators read for {x} of {y} graduations (collecting since {d}).",
+        se_h="Wallets that sold right before a rug",
+        se_win="From every trade of the first 30 minutes, stored for {n} tokens that graduated {a} to {b}.",
+        se_cnt="{r} of them were rugs in the first 6 hours with the crash inside those 30 minutes.",
+        se_wait="Collecting: the wallets are counted in a night pass over these trades. The table appears here after "
+                "the first pass.",
+        f30_note="Graduations of the same days, as found.",
+        mo_h="How complete each month is",
+        mo_desc="Per graduation month, as found: share still alive at each age, graduations found per day and our "
+                "coverage of pump.fun migrations on Solana.",
+        mo_r="Older months look healthier because we found their graduations weeks later, when many dead ones were "
+             "already gone from the list.",
+        mo_cap="Cells: share still alive at that age, in percent, as found.",
+        mo_tip="{m} · {cp}: {p} alive, as found ({n})", mo_unripe="not enough tokens old enough yet",
+        mo_day="per day", mo_cov="coverage", mo_inc="incomplete month",
+        th_mo=("Month", "n", "Found per day", "Coverage"),
+        lv_rug="Rug in the first 6 hours", lv_prior="Creator's earlier graduations",
+        lv_yes="yes, at minute {m}", lv_yes0="yes", lv_no="no", lv_early="too early", lv_first="first",
+        m_h="Method and data",
+        m_grad=("Graduation", "A token that finished its launchpad's bonding curve and got its own trading pool "
+                "(pump.fun to PumpSwap, letsbonk to Raydium, bags to Meteora), worth $20k to $500k at that moment; "
+                "one per token."),
+        m_dead=("Dead", "From the first moment the price is below a tenth of the graduation price, or, after the "
+                "first day, less than $500 was traded in a day, or the pool is gone. An hour or a day without trades "
+                "counts as no volume. After the first week we check once a day, up to 90 days."),
+        m_count=("How we count", "Each graduation counts from the moment we first saw it. Since {d} we see "
+                 "graduations within minutes; older ones we found days or weeks later, and they count only from that "
+                 "day. A token that was already dead when we found it is left out, so it cannot make the numbers look "
+                 "better. This assumes that a graduation that is still trading stays in CoinGecko's list; we check it "
+                 "by reading the list again a week later."),
+        m_count0=("How we count", "Each graduation counts from the moment we first saw it. New graduations we see "
+                  "within minutes; older ones we found days or weeks later, and they count only from that day. A token "
+                  "that was already dead when we found it is left out, so it cannot make the numbers look better. This "
+                  "assumes that a graduation that is still trading stays in CoinGecko's list; we check it by reading "
+                  "the list again a week later."),
+        m_capture=" Of our graduations still trading at 7 days, {x} were still listed a week later; of those already "
+                  "dead, {y}.",
+        m_found=("As found", "The grey line counts every graduation from its start, also the ones we found weeks "
+                 "later. It is too high, because in older months many dead graduations were gone from the list before "
+                 "we found them; read it as 'at most'."),
+        m_chain=" For {n} days of August to November we read every pump.fun migration from Solana and followed each "
+                "one, so those days have no gap.",
+        m_rug=("Rug", "In its first 6 hours the price fell 80% or more within 5 minutes and never came back to half "
+               "of the level before the fall."),
+        m_creator=("Creator", "'Launched by' is the wallet that deployed the token (CoinGecko's on-chain data); "
+                   "'creator wallet on pump.fun' is the wallet that receives the creator fees, which can change. We "
+                   "only see launches that graduated while we tracked them, so earlier graduations are a lower bound. "
+                   "Next to each wallet we show how all graduations of the same months did."),
+        m_sellers=("Sellers", "From every trade of the first 30 minutes, stored for {n} tokens that graduated {a} to "
+                   "{b}. A wallet is listed only when it sold in the 5 minutes before the crash in many of the tokens "
+                   "it sold in, much more often than sellers in general."),
+        m_cov=("Coverage", "In {m} we found {x} graduations a day; pump.fun had {y} migrations a day on Solana."),
+        m_n=("Every number shows its n", "n is the number of graduations a number was counted on. A dash or \"being "
+             "filled\" means too few of them are old enough or measured yet."),
+        m_window="Data window", m_source="Source",
+        d_json="Data as JSON", d_csv="Survival table as CSV", d_tsv="Sample list (TSV)",
+    ),
+    "hr": dict(
+        lead="Svako pump.fun bondanje koje smo vidjeli od {a} ({n}; letsbonk i bags: dosad ih je nađeno samo "
+             "nekoliko): koliko žive, kako umiru i tko ih ponovno lansira.",
+        about="oko", filling="puni se", first_val="prva vrijednost oko {d}", table="Prikaži tablicu",
+        cp_word={1: "1 sat", 6: "6 sati", 24: "1 dan", 72: "3 dana", 168: "7 dana", 720: "30 dana", 1440: "60 dana",
+                 2160: "90 dana"},
+        t_1d="živo nakon 1 dana", t_7d="živo nakon 7 dana", t_30d="živo nakon 30 dana",
+        t_rug="rug u prvih 6 sati", t_rep="od kreatora koji se vratio",
+        t_live="{n} · viđeno uživo od {d}", t_long="raspon {band} · {n} · nađeno kasnije, brojano od tog dana",
+        t_rugsub="{n} · viđeno uživo od {d}", t_wait="skupljamo od {d}", wait_s="Skupljamo od {d}.",
+        wait="Rugovi u prvih 6 sati, kreatori koji se vraćaju i preživljavanje do 90 dana: skupljamo od {d}. Ti se "
+             "odjeljci pojavljuju ovdje čim stignu prvi brojevi.",
+        all="sva bondanja", all_short="Sva", few_far="dosad premalo ({n})", few="premalo ({n})",
+        as_found="kako je nađeno",
+        alive_h="Koliko ih je još živo",
+        alive_desc="Udio bondanja kojima se još trguje u svakoj dobi od 1 sata do 90 dana. Svako bondanje broji se od "
+                   "trenutka kad smo ga prvi put vidjeli.",
+        alive_none="Puni se: još je premalo bondanja dovoljno staro.",
+        alive_r1="Nakon dana još se trguje oko {a} od 100 ({n1}); nakon 7 dana oko {b} ({n7}).",
+        alive_r1a="Nakon dana još se trguje oko {a} od 100 ({n1}). 7 dana: puni se.",
+        alive_dead="Dakle, oko {x} od 100 mrtvo je unutar dana, a oko {y} od 100 unutar 7 dana.",
+        alive_long="Nakon {cp} oko {p} {band}, iz bondanja koja smo našli kasnije i brojimo ih od dana kad smo ih "
+                   "našli.",
+        alive_long2="Nakon {cp} oko {p} {band}.",
+        alive_c7="Od onih kojima se nakon 7 dana još trguje ({n}), {parts}.",
+        alive_c7p="nakon {cp} trguje se još s oko {a} od 100",
+        alive_grey="Siva linija broji svako bondanje onako kako smo ga našli; previsoka je jer su mnoga mrtva nestala "
+                   "prije nego što smo ih našli.",
+        alive_fill="{cps}: puni se.", alive_cov="Dnevne svijeće pročitane za {x} od {y} tokena (skupljamo od {d}).",
+        alive_eta="{cp}: prva vrijednost oko {d}.",
+        k_live="brojano od trenutka kad smo svako bondanje prvi put vidjeli ({n})",
+        k_dash="nakon 7 dana: bondanja koja smo našli kasnije, brojimo ih od dana kad smo ih našli",
+        k_band="vjerojatni raspon", k_found="kako je nađeno (previsoko)",
+        risk="praćeno", tip_cp="{cp}: {p} živo {band} · {n} još praćeno", tip_found="Kako je nađeno, {cp}: {p}",
+        th_curve=("Skupina", "Dob", "Živo", "Raspon", "Još praćeno", "Dovoljno staro"),
+        when_h="Kada umiru",
+        when_desc="Od 100 bondanja, koliko ih umre u svakom razdoblju nakon bondanja.",
+        when_r="Pola ih je mrtvo nakon {h}; oko {a} od 100 umre u prvom satu ({n}).",
+        when_r0="Oko {a} od 100 umre u prvom satu ({n}).",
+        when_tip="{w}: {p} svih bondanja umre u ovom razdoblju · {n} još praćeno na njegovu početku",
+        when_tip0="{w}: puni se", when_sub="praćeno",
+        th_when=("Razdoblje", "Umre u njemu", "Smrti koje smo vidjeli", "Još praćeno na početku"),
+        rm_title="Minute od bondanja do ruga",
+        rm_desc="Rugovi u prvih 6 sati, po minuti nakon bondanja u kojoj je došao pad.",
+        rm_r="Pola rugova u prvih 6 sati dogodilo se unutar {m} minuta od bondanja ({n}).",
+        rm_tip="{w} min: {k} rugova u prvih 6 sati", th_rm=("Minute nakon bondanja", "Rugovi u prvih 6 sati"),
+        where_h="Na kojem market capu umiru",
+        where_desc="Rugovi u prvih 6 sati po market capu neposredno prije pada i spore smrti po najvišem dosegnutom "
+                   "market capu, kao udjeli svake skupine.",
+        where_k_rug="rugovi u prvih 6 sati: market cap neposredno prije pada ({n})",
+        where_k_slow="spore smrti: najviši dosegnuti market cap ({n})",
+        where_k_few="{s}: dosad premalo",
+        where_r_rug="Rugovi u prvih 6 sati najčešće kreću s {band}: {a} od 100 ({n}).",
+        where_r_slow="Kod tokena koji su umrli polako najviši market cap najčešće je bio {band}: {a} od 100 ({n}).",
+        where_tip_rug="{band} · rugovi u prvih 6 sati: {p} ({k} od {n})",
+        where_tip_slow="{band} · spore smrti: {p} ({k} od {n})",
+        th_where=("Market cap", "Rugovi u prvih 6 sati", "Spore smrti"),
+        where_live="Bondanja koja smo vidjeli uživo",
+        where_old="Stariji mjeseci, kako je nađeno (našli smo ih kasnije; u njima su većinom preživjeli)",
+        cov_rug="Rugovi u prvih 6 sati: izmjereno za {x} od {y} bondanja koja smo vidjeli uživo (skupljamo od {d}).",
+        rugs_h="Rug ili spora smrt",
+        rugs_desc="Bondanja stara barem 7 dana: rug u prvih 6 sati, spora smrt do 7 dana ili živo nakon 7 dana, kao "
+                  "udjeli svake skupine.",
+        k_rug="rug u prvih 6 sati", k_slow="umro polako do 7 dana", k_alive="živ nakon 7 dana",
+        rugs_r="Od bondanja koja smo vidjeli uživo, {about}{a} od 100 doživjelo je rug u prvih 6 sati ({n}).",
+        rugs_r2="Od onih starih barem 7 dana ({n}): {a} od 100 rug u prvih 6 sati, {b} umrlo polako do 7 dana, {c} "
+                "živo nakon 7 dana.",
+        rugs_live="Viđeno uživo, staro barem 7 dana", rugs_month="Po mjesecu bondanja",
+        rugs_old="Stariji mjeseci, kako je nađeno",
+        rugs_tip="{g} · {k}: {p} ({c} od {n})",
+        th_rugs=("Skupina", "n", "Rug u prvih 6 sati", "Umro polako do 7 dana", "Živ nakon 7 dana"),
+        cr_h="Kreatori koji se vraćaju",
+        cr_desc="Udio tokena kojima se još trguje do 7 dana, po broju ranijih bondanja koja smo pratili s istog "
+                "novčanika kreatora.",
+        cr_g={"first": "prvo bondanje s tog novčanika", "1to2": "1-2 ranija bondanja",
+              "3plus": "3 ili više ranijih bondanja"},
+        cr_base="sva bondanja koja smo vidjeli uživo",
+        cr_r="Još se trguje nakon dana: {parts}; sva bondanja koja smo vidjeli uživo: {b} od 100 ({nb}).",
+        cr_rp="{g}: oko {a} od 100 ({n})",
+        cr_tile="{k} od {n} viđenih uživo s poznatim kreatorom",
+        cr_multi="{w} novčanika lansiralo je 3 ili više bondanja koja smo pratili; zajedno su lansirali {p} bondanja "
+                 "kojima znamo kreatora ({n}).",
+        cr_dev="U {k} od {m} rugova u prvih 6 sati za koje smo spremili rane tradeove, novčanik kreatora tog tokena "
+               "prodavao je u prvih 30 minuta.",
+        cr_tip="{g} · {cp}: {p} živo ({n})",
+        th_cr=("Skupina", "n", "Živo nakon 1 dana", "Živo nakon 7 dana"),
+        th_top=("Novčanik", "Bondanja koja smo pratili", "Umrlo unutar dana", "Rugovi u prvih 6 sati",
+                "Živo nakon 7 dana", "Prvo do zadnje", "Najnovije"),
+        cr_src={"gt": "lansirao", "curve": "novčanik kreatora na pump.fun"},
+        cr_exp="sva bondanja istih mjeseci: oko {y}", of="{a} od {b}", wallet_n="novčanik {i}",
+        cr_top_h="Novčanici s najviše bondanja koja smo pratili",
+        note_w="Adrese se prikazuju samo s činjenicama (brojevi i datumi). Novčanik u ovoj tablici nije optužba; "
+               "provjeri u block exploreru.",
+        note_ws="Adrese se prikazuju samo s činjenicama (brojevi i datumi). Novčanik u ovim tablicama nije optužba; "
+                "provjeri u block exploreru.",
+        how="Kako brojimo",
+        cov_cr="Kreatori pročitani za {x} od {y} bondanja (skupljamo od {d}).",
+        se_h="Novčanici koji su prodavali neposredno prije ruga",
+        se_win="Iz svakog tradea prvih 30 minuta, spremljenih za {n} tokena bondanih od {a} do {b}.",
+        se_cnt="{r} od njih doživjelo je rug u prvih 6 sati, s padom unutar tih 30 minuta.",
+        se_wait="Skupljamo: novčanici se broje u noćnom prolazu kroz te tradeove. Tablica se pojavljuje ovdje nakon "
+                "prvog prolaza.",
+        f30_note="Bondanja istih dana, kako je nađeno.",
+        mo_h="Koliko je svaki mjesec potpun",
+        mo_desc="Po mjesecu bondanja, kako je nađeno: udio još živih u svakoj dobi, nađena bondanja dnevno i naša "
+                "pokrivenost pump.fun migracija na Solani.",
+        mo_r="Stariji mjeseci izgledaju zdravije jer smo njihova bondanja našli tjednima kasnije, kad su mnoga mrtva "
+             "već nestala s popisa.",
+        mo_cap="Polja: udio još živih u toj dobi, u postocima, kako je nađeno.",
+        mo_tip="{m} · {cp}: {p} živo, kako je nađeno ({n})", mo_unripe="još nema dovoljno tokena te starosti",
+        mo_day="dnevno", mo_cov="pokrivenost", mo_inc="nepotpun mjesec",
+        th_mo=("Mjesec", "n", "Nađeno dnevno", "Pokrivenost"),
+        lv_rug="Rug u prvih 6 sati", lv_prior="Ranija bondanja kreatora",
+        lv_yes="da, u {m}. minuti", lv_yes0="da", lv_no="ne", lv_early="prerano", lv_first="prvo",
+        m_h="Metoda i podaci",
+        m_grad=("Bondanje", "Token koji je završio bonding krivulju svog launchpada i dobio vlastiti pool za "
+                "trgovanje (pump.fun na PumpSwap, letsbonk na Raydium, bags na Meteoru), vrijedan u tom trenutku od "
+                "20k $ do 500k $; jedan po tokenu."),
+        m_dead=("Mrtav", "Od prvog trenutka kad je cijena ispod desetine cijene pri bondanju, ili, nakon prvog dana, "
+                "kad se u danu trguje manje od 500 $, ili kad pool nestane. Sat ili dan bez tradeova broji se kao da "
+                "nema volumena. Nakon prvog tjedna provjeravamo jednom dnevno, do 90 dana."),
+        m_count=("Kako brojimo", "Svako bondanje broji se od trenutka kad smo ga prvi put vidjeli. Od {d} bondanja "
+                 "vidimo unutar nekoliko minuta; starija smo našli danima ili tjednima kasnije i broje se tek od tog "
+                 "dana. Token koji je već bio mrtav kad smo ga našli izostavlja se, pa ne može uljepšati brojke. "
+                 "Pretpostavka je da bondanje kojim se još trguje ostaje na CoinGeckovu popisu; to provjeravamo tako "
+                 "da popis ponovno pročitamo tjedan dana kasnije."),
+        m_count0=("Kako brojimo", "Svako bondanje broji se od trenutka kad smo ga prvi put vidjeli. Nova bondanja "
+                  "vidimo unutar nekoliko minuta; starija smo našli danima ili tjednima kasnije i broje se tek od tog "
+                  "dana. Token koji je već bio mrtav kad smo ga našli izostavlja se, pa ne može uljepšati brojke. "
+                  "Pretpostavka je da bondanje kojim se još trguje ostaje na CoinGeckovu popisu; to provjeravamo tako "
+                  "da popis ponovno pročitamo tjedan dana kasnije."),
+        m_capture=" Od naših bondanja kojima se nakon 7 dana još trgovalo, {x} je tjedan dana kasnije još bilo na "
+                  "popisu; od onih već mrtvih, {y}.",
+        m_found=("Kako je nađeno", "Siva linija broji svako bondanje od njegova početka, i ona koja smo našli "
+                 "tjednima kasnije. Previsoka je jer su u starijim mjesecima mnoga mrtva bondanja nestala s popisa "
+                 "prije nego što smo ih našli; čitaj je kao „najviše”."),
+        m_chain=" Za {n} dana od kolovoza do studenoga pročitali smo svaku pump.fun migraciju sa Solane i pratili "
+                "svaku, pa ti dani nemaju rupu.",
+        m_rug=("Rug", "U prvih 6 sati cijena je pala 80 % ili više unutar 5 minuta i nikad se nije vratila na "
+               "polovicu razine prije pada."),
+        m_creator=("Kreator", "„Lansirao” je novčanik koji je kreirao token (CoinGeckovi on-chain podaci); „novčanik "
+                   "kreatora na pump.fun” je novčanik koji prima naknade kreatora i može se promijeniti. Vidimo samo "
+                   "lansiranja koja su bondala dok smo ih pratili, pa su ranija bondanja donja granica. Uz svaki "
+                   "novčanik pokazujemo kako su prošla sva bondanja istih mjeseci."),
+        m_sellers=("Prodavači", "Iz svakog tradea prvih 30 minuta, spremljenih za {n} tokena bondanih od {a} do {b}. "
+                   "Novčanik se navodi samo ako je prodavao u 5 minuta prije pada u mnogim tokenima u kojima je "
+                   "prodavao, znatno češće nego prodavači općenito."),
+        m_cov=("Pokrivenost", "U {m} našli smo {x} bondanja dnevno; pump.fun je na Solani imao {y} migracija dnevno."),
+        m_n=("Svaki broj pokazuje svoj n", "n je broj bondanja na kojem je broj izračunat. Crtica ili „puni se” znači "
+             "da ih je još premalo dovoljno starih ili izmjerenih."),
+        m_window="Razdoblje podataka", m_source="Izvor",
+        d_json="Podaci kao JSON", d_csv="Tablica preživljavanja kao CSV", d_tsv="Popis uzorka (TSV)",
+    ),
+}
+
+
+# 9.12. (LT2): the colours of every chart as CSS custom properties (no colour literal in any new SVG) and the rules of a
+# figure. FIG_CSS is the same block on its own, sent with a compact figure to a page without this module's CSS
+# (figure(), the Hackathon page). The site shell is light only and has no --card token, so it is defined here.
+_FIG_RULES = """:root{--card:#fff;--lt-c1:#257de0;--lt-c2:#f47230;--lt-c3:#00b894;--lt-rug:#6a4ce2;--lt-slow:#f2a600;
+--lt-alive:#008a17;--lt-o1:#84b9f3;--lt-o2:#257de0;--lt-o3:#0f4a96;--lt-q1:#cce3fd;--lt-q2:#9dc8f7;--lt-q3:#6aabf1;
+--lt-q4:#338ced;--lt-q5:#2370cd;--lt-q6:#1757ac;--lt-q7:#0e3d7e;--lt-on:#ffffff}
+.lt-fig{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:14px 12px 10px;margin:0 0 10px}
+.lt-fig svg{display:block;width:100%;height:auto}.lt-fig text{font:12px Inter,system-ui,sans-serif;fill:var(--mut)}
+.lt-fig .gl{stroke:var(--line)}.lt-fig .ax{stroke:#c9cfdb}.lt-fig text.lb{fill:var(--fg);font-weight:600}
+.lt-fig text tspan.tg{font-size:11px;font-weight:500;fill:var(--mut)}
+.lt-fig svg.lt2 .gl{stroke-width:1;vector-effect:non-scaling-stroke}
+.lt-fig svg.lt2 .ln{fill:none;stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.lt-fig svg.lt2 .rf{fill:none;stroke-width:1;stroke-dasharray:1 3;vector-effect:non-scaling-stroke}
+.lt-fig svg.lt2 .mk{stroke-width:2;vector-effect:non-scaling-stroke}
+.lt-fig svg.lt2 .em{fill:none;stroke-width:1;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
+.lt-fig svg.lt2 text.on{fill:var(--lt-on);font-weight:600}.lt-fig svg.lt2 text.hd{font-weight:650}
+.lt-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px;color:var(--fg);margin:6px 4px 2px}
+.lt-leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 6px -1px 0}
+.lt-leg i.ln{width:20px;height:0;border-radius:0;border-top:2px solid;margin:0 6px 4px 0}
+.lt-leg i.em{box-sizing:border-box;border:1px dashed}.lt-leg i.bd{opacity:.3}
+.lt-ramp{align-items:center;gap:6px;color:var(--mut)}.lt-ramp .rp{display:inline-flex}
+.lt-ramp .rp i{width:18px;margin:0;border-radius:0}
+.lt-note{color:var(--mut);font-size:13.5px;margin:4px 0 0}.lt-fig .lt-note{margin:6px 4px 0}
+.lt-read{color:var(--fg);font-size:15.5px;line-height:1.5;margin:8px 4px 2px}
+.lt-det{margin:6px 0 0}.lt-det summary{cursor:pointer;color:var(--acc);font-size:14px}.lt-fig .lt-det{margin:8px 4px 2px}
+.lt-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:6px}
+@media(max-width:520px){.lt-fig{padding:10px 6px 8px}.lt-fig text{font-size:21px}
+.lt-fig svg.lt2 text{font-size:24px}.lt-fig svg.lt2 .ph{display:none}.lt-read{font-size:15px}}
+"""
+FIG_CSS = "<style>\n" + _FIG_RULES + "</style>"
+
 CSS = """<style>
-.lt-hl{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:4px 0 10px}
+""" + _FIG_RULES + """.lt-hl{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:4px 0 10px}
 .lt-hl div{border:1px solid var(--line);border-radius:18px;padding:16px 16px 14px;background:#fff;min-width:0}
 .lt-hl b{display:block;font-size:clamp(26px,4vw,36px);letter-spacing:-.03em;font-weight:800;line-height:1.05;
 font-variant-numeric:tabular-nums}.lt-hl span{display:block;color:var(--fg);font-size:14.5px;margin-top:6px}
 .lt-of{color:var(--mut);font-size:13.5px;margin:0 0 8px}.lt-of a{color:var(--acc)}
-.lt-fig{border:1px solid var(--line);border-radius:18px;background:#fff;padding:14px 12px 10px;margin:0 0 10px}
-.lt-fig svg{display:block;width:100%;height:auto}.lt-fig text{font:12px Inter,system-ui,sans-serif;fill:#5b6474}
-.lt-fig .gl{stroke:#eef0f5}.lt-fig .ax{stroke:#c9cfdb}.lt-fig text.lb{fill:#0b1220;font-weight:600}
-.lt-fig text tspan.tg{font-size:11px;font-weight:500;fill:#5b6474}
-.lt-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px;color:var(--fg);margin:6px 4px 2px}
-.lt-leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 6px -1px 0}
-.lt-note{color:var(--mut);font-size:13.5px;margin:4px 0 0}
 .lt-bars{display:grid;gap:14px;margin:6px 0 4px}
 .lt-row{display:grid;grid-template-columns:150px 1fr;gap:4px 14px;align-items:center}
 .lt-row>b{font-size:15px}.lt-row>b small{display:block;color:var(--mut);font-weight:500;font-size:12.5px}
@@ -972,17 +1322,24 @@ table.lt td small{color:var(--mut);font-size:12px;margin-left:3px}
 table.lt td.lt-nw{white-space:nowrap;overflow-wrap:normal}.lt-tag{white-space:nowrap}
 table.lt td.lt-tok{overflow-wrap:normal}.lt-lpm{display:none}.lt-lpc{white-space:nowrap}
 .lt-tot b{font-size:clamp(22px,3.4vw,30px)}.lt-sm{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.lt-sm .lt-leg{grid-column:1/-1}.lt-det{margin:6px 0 0}.lt-det summary{cursor:pointer;color:var(--acc);font-size:14px}
+.lt-sm .lt-leg{grid-column:1/-1}
 .lt-ck{margin:14px 0 2px;max-width:640px}.lt-ck label{display:block;font-weight:650;margin:0 0 6px}
 .lt-ck span{display:flex;gap:8px}.lt-ck input{flex:1 1 auto;min-width:0;font-size:16px;padding:10px 12px;
 border:1px solid var(--line);border-radius:12px;box-sizing:border-box;font-family:ui-monospace,Menlo,monospace}
 .lt-ck button{flex:0 0 auto;font-size:16px;padding:10px 18px;border:0;border-radius:12px;background:var(--acc);
 color:#fff;font-weight:650;cursor:pointer}
 .lt-ckl{font-size:12.5px;margin-left:6px;color:var(--acc);white-space:nowrap}
-@media(max-width:860px){.lt-hl{grid-template-columns:1fr 1fr}.lt-sn,.lt-m,.lt-sm{grid-template-columns:1fr}}
+.lt-t5 .lt-hl{grid-template-columns:repeat(5,1fr)}.lt-hl b i{font-style:normal;font-size:.5em;font-weight:600;
+color:var(--mut);letter-spacing:0;margin-right:5px}.lt-hl b em{font-style:normal;font-size:.55em;font-weight:650;
+color:var(--mut);letter-spacing:0}.lt-hl small{display:block;color:var(--mut);font-size:12.5px;line-height:1.35;
+margin-top:4px}.lt-h3{font-size:16px;margin:16px 0 8px}
+.lt-w{font-family:ui-monospace,Menlo,monospace;font-size:13.5px}
+table.lt td small.lt-b{display:block;margin:2px 0 0;white-space:normal;min-width:150px}
+.lt-ckw{font-size:12.5px;margin-left:6px;color:var(--acc);white-space:nowrap}
+@media(max-width:860px){.lt-hl,.lt-t5 .lt-hl{grid-template-columns:1fr 1fr}.lt-sn,.lt-m,.lt-sm{grid-template-columns:1fr}}
 @media(max-width:520px){.lt-row{grid-template-columns:1fr}.lt-hl div{padding:14px 12px}
-table.lt td,table.lt th{padding:9px 8px;font-size:13.5px}.lt-fig{padding:10px 6px 8px}
-.lt-fig text{font-size:21px}.lt-fig text tspan.tg{font-size:18px}.lt-sm text{font-size:12px}
+table.lt td,table.lt th{padding:9px 8px;font-size:13.5px}
+.lt-fig text tspan.tg{font-size:18px}.lt-sm text{font-size:12px}
 table.lt td.lt-nw .lt-tag{display:table;margin:5px 0 0}table.lt .lt-lpc{display:none}
 table.lt td small.lt-lpm{display:block;margin:3px 0 0;font-size:12.5px}.lt-lpm span{white-space:nowrap}
 table.lt-live td,table.lt-live th{padding:9px 6px}}
@@ -1233,10 +1590,10 @@ def _f30_row(label, g, lang):
             f"</small></b><div>{inner}</div></div>")
 
 
-def first30_html(d, lang):
+def _first30_body(d, lang):
+    """The first 30 minutes without the section heading: the days it covers with the row of all graduations of those
+    days, then the two boxes of groups. "" while no group has enough tokens."""
     t, f = T[lang], d.get("first30") or {}
-    head = (f"<h2 id=snipers class=s>{t['f30_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
-            f"{esc(t['f30_p'].format(k=MIN_GROUP))}</p>")
     boxes = []
     for key in SPLITS:
         rows = []
@@ -1247,20 +1604,542 @@ def first30_html(d, lang):
         if any((f.get(f"{key}_{lab}") or {}).get("n", 0) >= MIN_GROUP for lab, _a, _b in SPLITS[key][1]):
             title = t["sn_top5" if key == "top5" else "sn_sold"]
             boxes.append(f"<div><h3>{esc(title)}</h3><div class=lt-bars>{''.join(rows)}</div></div>")
-    if boxes:
-        # 8.12. (H16a): the days the section covers, and every graduation of those days as the row to compare with;
-        # a copy computed before this version has neither and shows the section as before
-        win, cmp_ = d.get("first30_win"), d.get("first30_all")
-        if win and cmp_:
-            say = t["f30_win"].format(a=_date(win[0], lang), b=_date(win[1], lang))
-            head += (f"<p class=lt-note style='margin-bottom:10px'>{esc(say)}</p>"
-                     f"<div class='lt-fig lt-bars'>{_f30_row(t['f30_all'], cmp_, lang)}</div>")
-        return head + f"<div class=lt-sn>{''.join(boxes)}</div>"
+    if not boxes:
+        return ""
+    pre = ""
+    # 8.12. (H16a): the days the section covers, and every graduation of those days as the row to compare with;
+    # a copy computed before this version has neither and shows the section as before
+    win, cmp_ = d.get("first30_win"), d.get("first30_all")
+    if win and cmp_:
+        say = t["f30_win"].format(a=_date(win[0], lang), b=_date(win[1], lang))
+        pre = (f"<p class=lt-note style='margin-bottom:10px'>{esc(say)}</p>"
+               f"<div class='lt-fig lt-bars'>{_f30_row(t['f30_all'], cmp_, lang)}</div>")
+    return pre + f"<div class=lt-sn>{''.join(boxes)}</div>"
+
+
+def first30_html(d, lang, sid="snipers", note=""):
+    """The "First 30 minutes" section. `sid` is the anchor of its heading and `note` a line under the boxes (9.12.,
+    LT2: the new page calls it with "first30" and "graduations of the same days, as found")."""
+    t = T[lang]
+    head = (f"<h2 id={sid} class=s>{t['f30_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
+            f"{esc(t['f30_p'].format(k=MIN_GROUP))}</p>")
+    body = _first30_body(d, lang)
+    if body:
+        return head + body + (f"<p class=lt-note>{esc(note)}</p>" if note else "")
     return head + f"<p class=lt-note>{esc(t['sn_none'].format(n=_num(d.get('n_snipers', 0), lang)))}</p>"
 
 
 def _short(v):
     return f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"
+
+
+# ---------- Graduation Survival 2 (LT2, 9.12.2026): figures -----------------------------------------------------------
+# Each _fig_* builds one <figure> (chart, legend, a reading made from the numbers, the table twin) from the contract
+# block x = summary()["lt2"], and returns "" when the block has nothing to draw yet: the page then shows the section's
+# "being filled" line instead, never an empty frame. `compact` (the Hackathon page, through figure()): no table, no
+# at-risk row, no month block, no "as found" rows and never an address.
+
+def _x(d):
+    blk = d.get("lt2") if isinstance(d, dict) else None
+    return blk if isinstance(blk, dict) else None
+
+
+def _nn(n, lang):
+    """"n = 1,234" (EN) / "n = 1.234" (HR): the number of graduations a figure was counted on."""
+    return "" if n is None else f"n = {_num(n, lang)}"
+
+
+def _of100(v, lang):
+    """A share as "N of 100" (the owner's terms)."""
+    k = int(round(v * 100))
+    if k == 0 and v > 0:
+        return "less than 1" if lang == "en" else "manje od 1"
+    return str(k)
+
+
+def _band(lo, hi, lang):
+    """"(1.7-3.3%)" / "(1,7-3,3 %)": the range next to a number after 7 days; "" when there is none."""
+    if lo is None or hi is None:
+        return ""
+    f = lambda v: f"{v * 100:.1f}" if 0 < v * 100 < 10 else f"{v * 100:.0f}"  # noqa: E731
+    s = f"{f(lo)}-{f(hi)}"
+    return f"({s}%)" if lang == "en" else f"({s.replace('.', ',')} %)"
+
+
+def _dec(v, lang, d=1):
+    s = f"{v:.{d}f}"
+    return s if lang == "en" else s.replace(".", ",")
+
+
+def _tidy(s):
+    """One line of prose: single spaces, no space before a punctuation mark, and one full stop where a Croatian date
+    (which ends with its own) closes a sentence."""
+    return re.sub(r"\.\.(?!\.)", ".", re.sub(r"\s+([,.;:])", r"\1", " ".join(s.split())))
+
+
+def _cpd(g, cp):
+    c = ((g or {}).get("cp") or {}).get(str(cp))
+    return c if isinstance(c, dict) else {}
+
+
+def _ok(c):
+    return bool(c.get("ripe")) and c.get("s") is not None
+
+
+def _pts(raw):
+    return [(float(p[0]), float(p[1])) for p in (raw or []) if isinstance(p, (list, tuple)) and len(p) == 2
+            and p[0] is not None and p[1] is not None]
+
+
+def _lt2_since(x, key, lang):
+    """The day the collection behind a finding started: the table's first read, else the day LT2 went live."""
+    try:
+        ts = (((x or {}).get("coverage") or {}).get(key) or {}).get("since_ts") if key else None
+    except AttributeError:
+        ts = None
+    if not isinstance(ts, (int, float)) or not ts:
+        ts = calendar.timegm(time.strptime(LT2_SINCE, "%Y-%m-%d"))
+    return _date(ts, lang)
+
+
+def _mlabel(key):
+    return f"{key[5:7]}/{key[:4]}"
+
+
+def _curve_fill(x, g, lang):
+    """The "being filled" line of the long checkpoints: which are not there yet, how far the day candles are, and
+    the computed day of the first value (never hand-written)."""
+    t, cur = T2[lang], x.get("curve") or {}
+    wait = [cp for cp in LONG_CPS if not _ok(_cpd(g, cp))]
+    if not wait:
+        return ""
+    s = t["alive_fill"].format(cps=_and([t["cp_word"][cp] for cp in wait], lang))
+    lg = (x.get("coverage") or {}).get("long") or {}
+    if lg.get("due"):
+        s += " " + t["alive_cov"].format(x=_num(lg.get("done") or 0, lang), y=_num(lg["due"], lang),
+                                         d=_lt2_since(x, "long", lang))
+    else:
+        s += " " + t["wait_s"].format(d=_lt2_since(x, "long", lang))
+    eta = cur.get("eta_ts") or {}
+    for cp in wait:
+        if eta.get(str(cp)):
+            s += " " + t["alive_eta"].format(cp=t["cp_word"][cp], d=_date(eta[str(cp)], lang))
+    return _tidy(s)
+
+
+def _fig_curve(x, lang, compact=False):
+    from ui import ltsvg as S
+    t, cur = T2[lang], x.get("curve") or {}
+    groups = cur.get("groups") or {}
+    g = groups.get("all") or {}
+    pts = _pts(g.get("pts"))
+    ripe = [cp for cp in CPS2 if _ok(_cpd(g, cp))]
+    if len(pts) < 2 or not ripe:
+        return ""
+    word, end, older = t["cp_word"], float(max(ripe)), float(cur.get("older_from_h") or 168)
+    marks = []
+    for cp in ripe:
+        c = _cpd(g, cp)
+        marks.append((cp, c["s"], _tidy(t["tip_cp"].format(cp=word[cp], p=_pct(c["s"], lang), n=_nn(c.get("n_risk"), lang),
+                                                          band=_band(c.get("lo"), c.get("hi"), lang) if cp > older else ""))))
+    bp = [(cp, c["lo"], c["hi"]) for cp in ripe if cp >= older for c in (_cpd(g, cp),)
+          if c.get("lo") is not None and c.get("hi") is not None]
+    band = {"color": S.C1, "pts": bp} if end > older and len(bp) >= 2 else None
+    af = cur.get("as_found") or {}
+    afp = [p for p in _pts(af.get("pts")) if p[0] <= end]
+    refs = []
+    if len(afp) >= 2:
+        if afp[-1][0] < end:
+            afp.append((end, afp[-1][1]))
+        refs.append({"pts": afp, "tip": t["k_found"], "step": True})
+    risk = None if compact else (t["risk"], [(cp, _num(_cpd(g, cp)["n_risk"], lang)) for cp in CPS2
+                                             if _cpd(g, cp).get("n_risk") is not None])
+    keys = [(S.C1, "line", t["all"])] + ([(S.MUT, "dot", t["k_found"])] if refs else [])
+    # the last three ticks sit close together on the stretched axis: their labels end at the tick (30 d, 60 d) or
+    # are centred in the right margin (90 d), and 60 d is one of the labels a phone leaves out
+    xt = [(1, "1 h", False), (6, "6 h", True), (24, "24 h", False), (72, "3 d", True), (168, "7 d", False),
+          (720, "30 d", False, "end"), (1440, "60 d", True, "end"), (2160, "90 d", False, "middle")]
+    svg = S.line_chart([{"color": S.C1, "pts": pts, "end": end, "marks": marks}], xt, 2160.0, h=300,
+                       yfmt=lambda v: _pct(v, lang, 0), dash_after=older, band=band, refs=refs, risk=risk, keys=keys,
+                       left=74, right=46)
+    leg = [(S.C1, "line", t["k_live"].format(n=_nn(g.get("n_entered") or g.get("n"), lang)))]
+    if end > older:
+        leg.append((S.C1, "dash", t["k_dash"]))
+    if band:
+        leg.append((S.C1, "band", t["k_band"]))
+    if refs:
+        leg.append((S.MUT, "dot", t["k_found"]))
+    c24, c7, rd = _cpd(g, 24), _cpd(g, 168), []
+    if _ok(c24) and _ok(c7):
+        rd.append(t["alive_r1"].format(a=_of100(c24["s"], lang), n1=_nn(c24.get("old"), lang),
+                                       b=_of100(c7["s"], lang), n7=_nn(c7.get("old"), lang)))
+        rd.append(t["alive_dead"].format(x=_of100(1 - c24["s"], lang), y=_of100(1 - c7["s"], lang)))
+    elif _ok(c24):
+        rd.append(t["alive_r1a"].format(a=_of100(c24["s"], lang), n1=_nn(c24.get("old"), lang)))
+    first = True
+    for cp in LONG_CPS:
+        c = _cpd(g, cp)
+        if _ok(c):
+            rd.append(t["alive_long" if first else "alive_long2"].format(
+                cp=word[cp], p=_pct(c["s"], lang), band=_band(c.get("lo"), c.get("hi"), lang)))
+            first = False
+    c7b = cur.get("cond7") or {}
+    if not compact and c7b.get("n"):
+        parts = [t["alive_c7p"].format(a=_of100(v, lang), cp=word[cp]) for cp in LONG_CPS
+                 for v in ((c7b.get("cp") or {}).get(str(cp)),) if v is not None and (c7b.get("ripe") or {}).get(str(cp))]
+        if parts:
+            rd.append(t["alive_c7"].format(n=_nn(c7b["n"], lang), parts=_and(parts, lang)))
+    notes = [esc(t["alive_grey"])] if refs else []
+    fill = "" if compact else _curve_fill(x, g, lang)
+    if fill:
+        notes.append(esc(fill))
+    table = ""
+    if not compact:
+        rows = []
+        for key in ("all",) + LAUNCHPADS:
+            gg = groups.get(key)
+            if not isinstance(gg, dict):
+                continue
+            name = esc(t["all"] if key == "all" else key)
+            if not any(_ok(_cpd(gg, cp)) for cp in CPS2):   # letsbonk and bags: a gap in our discovery (M7)
+                rows.append([name, "–", esc(t["few_far"].format(n=_nn(gg.get("n") or 0, lang))), "–", "–", "–"])
+                continue
+            for cp in CPS2:
+                c = _cpd(gg, cp)
+                if not c:
+                    continue
+                ok = _ok(c)
+                rng = _band(c.get("lo"), c.get("hi"), lang).strip("()") if ok else ""
+                rows.append([name, CP_LAB[cp], _pct(c["s"], lang) if ok else "–", rng or "–",
+                             _num(c["n_risk"], lang) if c.get("n_risk") is not None else "–",
+                             _num(c["old"], lang) if c.get("old") is not None else "–"])
+        table = S.table_html(t["th_curve"], rows, num=(2, 3, 4, 5))
+    return S.figure_html("alive", t["alive_h"], t["alive_desc"], svg, _tidy(" ".join(rd)), table, S.legend(leg),
+                         "<br>".join(notes), summary=t["table"])
+
+
+def _fig_deaths(x, lang, compact=False):
+    from ui import ltsvg as S
+    t, de = T2[lang], x.get("deaths") or {}
+    bins, share = list(de.get("bins") or []), list(de.get("share") or [])
+    if not bins or len(share) != len(bins) or all(s is None for s in share):
+        return ""
+    at = lambda a, i: a[i] if i < len(a) else None  # noqa: E731
+    nr, dd = list(de.get("n_risk") or []), list(de.get("deaths") or [])
+    vb, rows = [], []
+    for i, b in enumerate(bins):
+        lab, s, n = DEATH_LAB.get(b, str(b)), share[i], at(nr, i)
+        tip = (t["when_tip"].format(w=lab, p=_pct(s, lang), n=_nn(n, lang)) if s is not None
+               else t["when_tip0"].format(w=lab))
+        vb.append({"label": lab, "value": s, "text": _pct(s, lang) if s is not None else "–", "tip": tip,
+                   "sub": _num(n, lang) if n is not None else ""})
+        rows.append([esc(lab), _pct(s, lang) if s is not None else esc(t["filling"]),
+                     _num(at(dd, i), lang) if at(dd, i) is not None else "–", _num(n, lang) if n is not None else "–"])
+    ymax = min(1.0, S.nice(max(v for v in share if v is not None)))
+    svg = S.vbars(vb, S.C1, h=250, ymax=ymax, yfmt=lambda v: _pct(v, lang, 0),
+                  sub_label=None if compact else t["when_sub"], left=74)
+    leg = S.legend([(S.MUT, "empty", t["filling"])]) if any(s is None for s in share) else ""
+    rd, half = "", (x.get("curve") or {}).get("half_dead_h")
+    if share[0] is not None:
+        rd = (t["when_r"].format(h=_hours(half, lang), a=_of100(share[0], lang), n=_nn(at(nr, 0), lang)) if half
+              else t["when_r0"].format(a=_of100(share[0], lang), n=_nn(at(nr, 0), lang)))
+    out = S.figure_html("when", t["when_h"], t["when_desc"], svg, _tidy(rd),
+                        "" if compact else S.table_html(t["th_when"], rows, num=(1, 2, 3)), leg, "", summary=t["table"])
+    rm = de.get("rug_minutes") or {}
+    rb, rn = list(rm.get("bins") or []), list(rm.get("n") or [])
+    if not compact and rb and len(rn) == len(rb) and (rm.get("total") or 0) >= MIN_GROUP:
+        vb2 = [{"label": RUGMIN_LAB.get(b, str(b)), "value": rn[i] or 0, "text": _num(rn[i] or 0, lang),
+                "tip": t["rm_tip"].format(w=RUGMIN_LAB.get(b, str(b)), k=_num(rn[i] or 0, lang))} for i, b in enumerate(rb)]
+        svg2 = S.vbars(vb2, S.RUG, h=210, ymax=max(4.0, S.nice(max(n or 0 for n in rn))), yfmt=lambda v: _num(v, lang),
+                       left=74)
+        rd2 = (t["rm_r"].format(m=_num(rm["median_min"], lang), n=_nn(rm["total"], lang))
+               if rm.get("median_min") is not None else "")
+        tb2 = S.table_html(t["th_rm"], [[esc(RUGMIN_LAB.get(b, str(b))), _num(rn[i] or 0, lang)] for i, b in enumerate(rb)],
+                           num=(1,))
+        out += (f"<h3 class=lt-h3>{esc(t['rm_title'])}</h3>"
+                + S.figure_html("rugmin", t["rm_title"], t["rm_desc"], svg2, rd2, tb2, "", "", summary=t["table"]))
+    return out
+
+
+def _fig_where(x, lang, compact=False):
+    from ui import ltsvg as S
+    t, wh = T2[lang], x.get("where") or {}
+    bands = list(wh.get("bands") or [])
+    rug, slow = list(wh.get("rug") or []), list(wh.get("slow") or [])
+    n_rug, n_slow = wh.get("n_rug") or 0, wh.get("n_slow") or 0
+    ok_r = n_rug >= MIN_GROUP and len(rug) == len(bands)
+    ok_s = n_slow >= MIN_GROUP and len(slow) == len(bands)
+    if not bands or not (ok_r or ok_s):
+        return ""
+    lab = [BAND_LAB.get(b, str(b)) for b in bands]
+    use = [(k, a, n, c) for k, a, n, c, ok in (("rug", rug, n_rug, S.RUG, ok_r), ("slow", slow, n_slow, S.SLOW, ok_s)) if ok]
+    rows = []
+    for i in range(len(bands)):
+        vals = [(a[i] or 0) / n for _k, a, n, _c in use]
+        rows.append({"label": lab[i], "values": vals, "texts": [_pct(v, lang) for v in vals],
+                     "tips": [t[f"where_tip_{k}"].format(band=lab[i], p=_pct((a[i] or 0) / n, lang),
+                                                         k=_num(a[i] or 0, lang), n=_num(n, lang)) for k, a, n, _c in use]})
+    svg = S.hbars(rows, [{"color": c} for _k, _a, _n, c in use], label_w=150, right=30)
+    leg, rd = [], []
+    for k, a, n, c, ok in (("rug", rug, n_rug, S.RUG, ok_r), ("slow", slow, n_slow, S.SLOW, ok_s)):
+        if not ok:
+            leg.append((S.MUT, "empty", t["where_k_few"].format(s=t[f"where_k_{k}"].format(n=_nn(n, lang)))))
+            continue
+        leg.append((c, "box", t[f"where_k_{k}"].format(n=_nn(n, lang))))
+        top = wh.get(f"top_{k}_band")
+        i = bands.index(top) if top in bands else max(range(len(a)), key=lambda j: a[j] or 0)
+        rd.append(t[f"where_r_{k}"].format(band=lab[i], a=_of100((a[i] or 0) / n, lang), n=_nn(n, lang)))
+    table = ""
+    if not compact:
+        def block(title, r, s, nr, ns):
+            cell = lambda a, i, n: (f"{_num(a[i] or 0, lang)} ({_pct((a[i] or 0) / n, lang)})"  # noqa: E731
+                                    if n >= MIN_GROUP and i < len(a) else (_num(a[i] or 0, lang) if i < len(a) else "–"))
+            out = [[f"<b>{esc(title)}</b>", esc(_nn(nr, lang)), esc(_nn(ns, lang))]]
+            return out + [[esc(lab[i]), cell(r, i, nr or 0), cell(s, i, ns or 0)] for i in range(len(bands))]
+        trs = block(t["where_live"], rug, slow, n_rug, n_slow)
+        af = wh.get("as_found") or {}
+        if af.get("n_rug") or af.get("n_slow"):
+            trs += block(t["where_old"], list(af.get("rug") or []), list(af.get("slow") or []), af.get("n_rug") or 0,
+                         af.get("n_slow") or 0)
+        table = S.table_html(t["th_where"], trs, num=(1, 2))
+    return S.figure_html("where", t["where_h"], t["where_desc"], svg, _tidy(" ".join(rd)), table, S.legend(leg), "",
+                         summary=t["table"])
+
+
+def _fig_rugs(x, lang, compact=False):
+    from ui import ltsvg as S
+    t, rg = T2[lang], x.get("rugs") or {}
+    kk = (t["k_rug"], t["k_slow"], t["k_alive"])
+
+    def bar(label, r, head=None, mark=""):
+        n = r.get("n") or 0
+        if n < MIN_GROUP:   # letsbonk and bags: a row of words, never a bar built on one token (M7)
+            return {"label": label, "note": t["few"].format(n=_nn(n, lang)), "head": head}
+        vals = [r.get(k) or 0 for k in ("rug", "slow", "alive")]
+        tot = sum(vals) or 1
+        return {"label": label, "values": vals, "texts": [_pct(v / tot, lang, 0) for v in vals], "head": head,
+                "tips": [t["rugs_tip"].format(g=label + mark, k=kk[i], p=_pct(v / tot, lang), c=_num(v, lang),
+                                              n=_num(n, lang)) for i, v in enumerate(vals)]}
+
+    def tr(label, r):
+        n = r.get("n") or 0
+        vals = [r.get(k) or 0 for k in ("rug", "slow", "alive")]
+        tot = sum(vals) or 1
+        return [esc(label), _num(n, lang)] + [f"{_num(v, lang)} ({_pct(v / tot, lang)})" if n >= MIN_GROUP
+                                              else _num(v, lang) for v in vals]
+    rows, trs, allrow = [], [], None
+    for i, r in enumerate(r for r in (rg.get("rows") or []) if isinstance(r, dict)):
+        label = t["all_short"] if r.get("key") == "all" else str(r.get("key"))
+        allrow = r if r.get("key") == "all" else allrow
+        rows.append(bar(label, r, head=t["rugs_live"] if i == 0 else None))
+        trs.append(tr(label, r))
+    if not compact:
+        seen = set()
+        for m in sorted((m for m in (rg.get("months") or []) if isinstance(m, dict) and m.get("key")),
+                        key=lambda m: m["key"], reverse=True):
+            comp = bool(m.get("complete"))
+            mark = "" if comp else f" ({t['as_found']})"
+            trs.append(tr(_mlabel(m["key"]) + mark, m))
+            if (m.get("n") or 0) < MIN_GROUP:
+                continue
+            head = None if comp in seen else t["rugs_month" if comp else "rugs_old"]
+            seen.add(comp)
+            rows.append(bar(_mlabel(m["key"]), m, head=head, mark=mark))
+    if not any(r.get("values") for r in rows):
+        return ""
+    svg = S.hbars(rows, [{"color": S.RUG, "on": True}, {"color": S.SLOW}, {"color": S.ALIVE, "on": True}], stacked=True)
+    rd, sh = [], rg.get("share6h") or {}
+    if (sh.get("n") or 0) >= MIN_GROUP:
+        rd.append(t["rugs_r"].format(about=t["about"] + " " if sh.get("about") else "", n=_nn(sh["n"], lang),
+                                     a=_of100((sh.get("rug") or 0) / sh["n"], lang)))
+    if allrow and (allrow.get("n") or 0) >= MIN_GROUP:
+        vals = [allrow.get(k) or 0 for k in ("rug", "slow", "alive")]
+        tot = sum(vals) or 1
+        rd.append(t["rugs_r2"].format(n=_nn(allrow["n"], lang), a=_of100(vals[0] / tot, lang),
+                                      b=_of100(vals[1] / tot, lang), c=_of100(vals[2] / tot, lang)))
+    leg = S.legend([(S.RUG, "box", kk[0]), (S.SLOW, "box", kk[1]), (S.ALIVE, "box", kk[2])])
+    return S.figure_html("rugs", t["rugs_h"], t["rugs_desc"], svg, _tidy(" ".join(rd)),
+                         "" if compact else S.table_html(t["th_rugs"], trs, num=(1, 2, 3, 4)), leg, "", summary=t["table"])
+
+
+def _fig_creators(x, lang, compact=False):
+    from ui import ltsvg as S
+    t, cr = T2[lang], x.get("creators") or {}
+    groups, word = cr.get("groups") or {}, T2[lang]["cp_word"]
+    series, leg, keys, rd, trs = [], [], [], [], []
+    for key, color in (("first", S.O1), ("1to2", S.O2), ("3plus", S.O3)):
+        g = groups.get(key)
+        if not isinstance(g, dict):
+            continue
+        name, n = t["cr_g"][key], g.get("n") or 0
+        ok24 = bool(g.get("ripe24")) and g.get("s24") is not None and n >= MIN_GROUP
+        ok7 = ok24 and bool(g.get("ripe168")) and g.get("s168") is not None
+        trs.append([esc(name), _num(n, lang), _pct(g["s24"], lang) if ok24 else "–", _pct(g["s168"], lang) if ok7 else "–"])
+        pts = _pts(g.get("pts"))
+        if not ok24 or len(pts) < 2:
+            continue
+        tip = lambda cp, s: t["cr_tip"].format(g=name, cp=word[cp], p=_pct(s, lang), n=_nn(n, lang))  # noqa: E731
+        series.append({"color": color, "pts": pts, "end": 168.0 if ok7 else 24.0,
+                       "marks": [(24, g["s24"], tip(24, g["s24"]))] + ([(168, g["s168"], tip(168, g["s168"]))] if ok7 else [])})
+        leg.append((color, "line", f"{name} ({_nn(n, lang)})"))
+        keys.append((color, "line", name))
+        rd.append(t["cr_rp"].format(g=name, a=_of100(g["s24"], lang), n=_nn(n, lang)))
+    if not series:
+        return ""
+    base, refs = cr.get("base") or {}, []
+    bp = [(h, base[k]) for h, k in ((24.0, "s24"), (168.0, "s168")) if base.get(k) is not None]
+    if bp:
+        refs.append({"pts": bp, "step": False, "tip": t["cr_base"],
+                     "marks": [(h, s, t["cr_tip"].format(g=t["cr_base"], cp=word[int(h)], p=_pct(s, lang),
+                                                         n=_nn(base.get("n"), lang))) for h, s in bp]})
+        leg.append((S.MUT, "dot", f"{t['cr_base']} ({_nn(base.get('n'), lang)})"))
+        keys.append((S.MUT, "dot", t["cr_base"]))
+        trs.append([esc(t["cr_base"]), _num(base.get("n") or 0, lang), _pct(base.get("s24"), lang),
+                    _pct(base.get("s168"), lang)])
+    xt = [(1, "1 h", False), (6, "6 h", True), (24, "24 h", False), (72, "3 d", True), (168, "7 d", False)]
+    svg = S.line_chart(series, xt, 168.0, h=280, yfmt=lambda v: _pct(v, lang, 0), refs=refs, keys=keys, left=74)
+    if base.get("s24") is not None:
+        reading = t["cr_r"].format(parts="; ".join(rd), b=_of100(base["s24"], lang), nb=_nn(base.get("n"), lang))
+    else:
+        reading = t["cr_r"].split("{parts}")[0] + "; ".join(rd) + "."
+    if cr.get("multi_wallets") and cr.get("multi_share") is not None:
+        reading += " " + t["cr_multi"].format(w=_num(cr["multi_wallets"], lang), p=_pct(cr["multi_share"], lang),
+                                              n=_nn(cr.get("n_known"), lang))
+    return S.figure_html("creators", t["cr_h"], t["cr_desc"], svg, _tidy(reading),
+                         "" if compact else S.table_html(t["th_cr"], trs, num=(1, 2, 3)), S.legend(leg), "",
+                         summary=t["table"])
+
+
+def _dev_sold(x, lang):
+    """The sentence on creators selling into their own token's rug; "" unless the block has the counts."""
+    ds = (x.get("creators") or {}).get("rug_dev_sold")
+    if not isinstance(ds, dict) or not ds.get("rugs_with_trades"):
+        return ""
+    return T2[lang]["cr_dev"].format(k=_num(ds.get("dev_sold") or 0, lang), m=_num(ds["rugs_with_trades"], lang))
+
+
+_ADDR = re.compile(r"[A-Za-z0-9]{32,44}\Z")   # what is put into a link: letters and digits only, never invented
+
+
+def _creators_top(x, lang, ck):
+    """The table of the wallets with the most graduations we tracked: facts with their counts, the base rate of the
+    same months next to "died within a day", a Solscan link per address (owner decision 8.12.: "Prikaži sve javno").
+    With the owner switch off, or without an address in the block, the same rows without any address. Returns
+    (table html, True when at least one address is shown)."""
+    from ui import ltsvg as S
+    t, cr = T2[lang], x.get("creators") or {}
+    top = [w for w in (cr.get("top") or []) if isinstance(w, dict)][:20]
+    if not top:
+        return "", False
+    show, rows, shown = x.get("show_wallets") is True, [], False
+    for i, w in enumerate(top, 1):
+        addr, src = w.get("wallet"), t["cr_src"].get(w.get("src"))
+        sub = f"<small class=lt-b>{esc(src)}</small>" if src else ""
+        if show and isinstance(addr, str) and _ADDR.match(addr):
+            who = (f'<a class=lt-w href="https://solscan.io/account/{addr}" title="{addr}" rel="nofollow noopener" '
+                   f'target=_blank>{addr[:4]}…{addr[-4:]}</a>{sub}')
+            shown = True
+        else:
+            who = esc(t["wallet_n"].format(i=i)) + sub
+        n = w.get("n") or 0
+        died = esc(t["of"].format(a=_num(w.get("died_24h") or 0, lang), b=_num(n, lang)))
+        if w.get("expected_died_24h") is not None:
+            died += f"<small class=lt-b>{esc(t['cr_exp'].format(y=_num(round(w['expected_died_24h']), lang)))}</small>"
+        of = lambda a, b: esc(t["of"].format(a=_num(w.get(a) or 0, lang), b=_num(w[b], lang))) if w.get(b) else "–"  # noqa: E731
+        dates = (f"{_date(w['first_ts'], lang)} – {_date(w['last_ts'], lang)}"
+                 if w.get("first_ts") and w.get("last_ts") else "–")
+        rec = next((r for r in (w.get("recent") or []) if isinstance(r, dict)), None)
+        new = "–"
+        if rec:
+            new = esc((rec.get("name") or "?")[:40])
+            if ck and isinstance(rec.get("pool"), str) and _ADDR.match(rec["pool"]):
+                new += (f' <a class=lt-ckw href="{ck}?pool={rec["pool"]}" rel=nofollow>{esc(T[lang]["ck_row"])}</a>')
+        rows.append([who, _num(n, lang), died, of("rugs", "rugs_known"), of("alive_7d", "old_7d"), esc(dates), new])
+    return S.table_html(t["th_top"], rows, num=(1,)), shown
+
+
+def _fig_months(x, lang, compact=False):
+    from ui import ltsvg as S
+    t = T2[lang]
+    ms = sorted((m for m in (x.get("months") or []) if isinstance(m, dict) and m.get("key")),
+                key=lambda m: m["key"], reverse=True)
+    rows, trs, any_cell, star = [], [], False, False
+    for m in ms:
+        lab, cells, tds = f"{m['key'][5:7]}/{m['key'][2:4]}", [], []
+        for cp in CPS2:
+            v = (m.get("cp") or {}).get(str(cp))
+            if v is None or not (m.get("ripe") or {}).get(str(cp)):
+                cells.append((None, "", f"{lab} · {CP_LAB[cp]}: {t['mo_unripe']}"))
+                tds.append(f'<span title="{esc(t["mo_unripe"])}">·</span>')
+                continue
+            any_cell = True
+            cells.append((v, f"{v * 100:.0f}", t["mo_tip"].format(m=lab, cp=t["cp_word"][cp], p=_pct(v, lang),
+                                                                   n=_nn(m.get("n"), lang))))
+            tds.append(_pct(v, lang))
+        cov, per = m.get("coverage"), m.get("per_day")
+        low = cov is not None and cov < 0.5
+        star = star or low
+        cov_s = "–" if cov is None else _pct(cov, lang, 0) + ("*" if low else "")
+        per_s = "–" if per is None else _dec(per, lang)
+        rows.append({"label": lab, "cells": cells, "extra": [(per_s, None), (cov_s, t["mo_inc"] if low else None)]})
+        trs.append([esc(_mlabel(m["key"])), _num(m.get("n") or 0, lang)] + tds
+                   + [per_s, f'<span title="{esc(t["mo_inc"])}">{cov_s}</span>' if low else cov_s])
+    if not any_cell:
+        return ""
+    svg = S.heatmap([CP_COL[cp] for cp in CPS2], rows, extra=(t["mo_day"], t["mo_cov"]))
+    note = esc(t["mo_cap"]) + (f" * {esc(t['mo_inc'])}." if star else "")
+    head = (t["th_mo"][0], t["th_mo"][1]) + tuple(CP_LAB[cp] for cp in CPS2) + (t["th_mo"][2], t["th_mo"][3])
+    return S.figure_html("months", t["mo_h"], t["mo_desc"], svg, t["mo_r"],
+                         "" if compact else S.table_html(head, trs, num=tuple(range(1, len(head)))),
+                         S.ramp_legend(_pct(0, lang, 0), _pct(1, lang, 0)), note, summary=t["table"])
+
+
+def _fig_sellers(x, lang, compact=False):
+    """Counts only (the table of addresses is a later step): what the stored trades cover and, until the first night
+    pass has counted the wallets, that it is being collected."""
+    t, se = T2[lang], x.get("sellers") or {}
+    cov = (x.get("coverage") or {}).get("sellers") or {}
+    pools = se.get("pools") or cov.get("pools")
+    a, b = se.get("first_ts") or cov.get("first_ts"), se.get("last_ts") or cov.get("last_ts")
+    if not pools or not a or not b:
+        return ""
+    s = [_tidy(t["se_win"].format(n=_num(pools, lang), a=_date(a, lang), b=_date(b, lang)))]
+    if cov.get("ready") and se.get("rugs") is not None:
+        s.append(t["se_cnt"].format(r=_num(se["rugs"], lang)))
+    dev = _dev_sold(x, lang)
+    if dev:
+        s.append(dev)
+    note = "" if cov.get("ready") else f'<div class="lt-note">{esc(t["se_wait"])}</div>'
+    return (f'<figure class="lt-fig" id="fig-sellers"><figcaption class="lt-read">{esc(" ".join(s))}</figcaption>'
+            f'{note}</figure>')
+
+
+FIGS = {"curve": _fig_curve, "deaths": _fig_deaths, "where": _fig_where, "rugs": _fig_rugs, "creators": _fig_creators,
+        "sellers": _fig_sellers, "months": _fig_months}
+
+
+def figure(key, d, lang, compact=False, css=None):
+    """One figure of the tracker for another page (the Hackathon page): the <figure> with its chart, legend and
+    reading and, unless `compact`, the table in a <details> box. Keys: curve, deaths, where, rugs, creators, sellers,
+    first30, months, latest. "" when the data has nothing for it yet (the caller shows nothing). Compact: no table,
+    no at-risk row, no month block in `rugs`, no "as found" rows in `where`, and never an address. With `css` (the
+    default for compact) the figure brings its own style block, so it renders on a page without this module's CSS."""
+    lang = "en" if lang == "en" else "hr"
+    try:
+        if key == "first30":
+            out = _first30_body(d, lang) if isinstance(d, dict) else ""
+        elif key == "latest":
+            out = _latest_html(d, lang, time.time(), None, _x(d), limit=5 if compact else 25,
+                               links=not compact, head=False) if isinstance(d, dict) else ""
+        else:
+            x = _x(d)
+            out = FIGS[key](x, lang, compact) if x is not None and key in FIGS else ""
+    except Exception as e:  # noqa: BLE001 - a figure never takes the calling page down
+        print(f"longtailpub: figure {key}: {type(e).__name__}: {e}"[:200], flush=True)
+        out = ""
+    if out and (compact if css is None else css):
+        out = (CSS if key in ("first30", "latest") else FIG_CSS) + out   # those two use the page's own classes
+    return out
 
 
 # ---------- pages -----------------------------------------------------------------------------------------------------
@@ -1284,6 +2163,289 @@ def _method(lang, d):
     return f"<h2 id=method class=s>{t['m_h']}</h2><div class=lt-m>{items}</div>"
 
 
+# ---------- Graduation Survival 2 (LT2, 9.12.2026): the page ----------------------------------------------------------
+# Order: head, tiles, #alive, #when, #where, #rugs, #creators, #sellers, #first30, #months, #latest, #method. A section
+# without data yet is left out or shows its "being filled" line; a failing section is left out and logged (_safe).
+
+DATA = {"json": "/graduation-survival/data.json", "csv": "/graduation-survival/survival.csv"}   # served by run_ui (lane A)
+_MONTH_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+             "November", "December")
+_MONTH_HR = ("siječnju", "veljači", "ožujku", "travnju", "svibnju", "lipnju", "srpnju", "kolovozu", "rujnu",
+             "listopadu", "studenome", "prosincu")   # "u prosincu 2026."
+
+
+def _safe(fn, *a, **k):
+    try:
+        return fn(*a, **k) or ""
+    except Exception as e:  # noqa: BLE001 - one section never takes the page down
+        print(f"longtailpub: {getattr(fn, '__name__', '?')}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
+def _section(sid, title, body):
+    return f"<h2 id={sid} class=s>{esc(title)}</h2>{body}" if body else ""
+
+
+def _note(s):
+    return f"<p class=lt-note>{esc(s)}</p>" if s else ""
+
+
+def _tiles2(x, lang):
+    """The five headline tiles: alive after 1, 7 and 30 days, rug in the first 6 hours, from a returning creator. Each
+    with its n and window; a value that is not there yet says "being filled" (with the computed day of the first value
+    where the block has one). Never a pooled "as found" value. A tile whose part of the block cannot be read says
+    "being filled" as well: the row always has its five tiles."""
+    t = T2[lang]
+    fill, about = f"<em>{esc(t['filling'])}</em>", f"<i>{esc(t['about'])}</i>"
+
+    def live():
+        co = x.get("cohort") or {}
+        return _date(co["since_ts"], lang) if co.get("since_ts") else None
+
+    def alive(cp, key):
+        cur = x.get("curve") or {}
+        c = _cpd((cur.get("groups") or {}).get("all") or {}, cp)
+        if _ok(c) and cp > 168:   # found later, counted from that day: "about", with its range
+            n = c.get("known") if c.get("known") is not None else c.get("old")
+            return (about + esc(_pct(c["s"], lang)), t[key],
+                    t["t_long"].format(band=_band(c.get("lo"), c.get("hi"), lang).strip("()") or "–", n=_nn(n, lang)))
+        if _ok(c):
+            n = _nn(c.get("old"), lang)
+            return esc(_pct(c["s"], lang)), t[key], t["t_live"].format(n=n, d=live()) if live() else n
+        if cp > 168:
+            eta = (cur.get("eta_ts") or {}).get(str(cp))
+            return (fill, t[key], t["first_val"].format(d=_date(eta, lang)) if eta
+                    else t["t_wait"].format(d=_lt2_since(x, "long", lang)))
+        n = _nn(c.get("old"), lang)   # too few are old enough: the count so far, never a value
+        return (fill, t[key], (t["t_live"].format(n=n, d=live()) if live() and n else n)
+                or t["t_wait"].format(d=_lt2_since(x, None, lang)))
+
+    def rug():
+        sh = (x.get("rugs") or {}).get("share6h") or {}
+        if (sh.get("n") or 0) < MIN_GROUP:
+            return fill, t["t_rug"], t["t_wait"].format(d=_lt2_since(x, "rug", lang))
+        n = _nn(sh["n"], lang)
+        return ((about if sh.get("about") else "") + esc(_pct((sh.get("rug") or 0) / sh["n"], lang)), t["t_rug"],
+                t["t_rugsub"].format(n=n, d=live()) if live() else n)
+
+    def returning():
+        cr = x.get("creators") or {}
+        k, share = cr.get("repeat_n"), cr.get("repeat_share")
+        gs = [g.get("n") for g in (cr.get("groups") or {}).values() if isinstance(g, dict)]
+        den = None
+        if k is not None and share is not None:   # of the graduations seen live whose creator is known
+            den = (sum(gs) if len(gs) == 3 and all(n is not None for n in gs)
+                   else (int(round(k / share)) if share > 0 else None))
+        if den is None or den < MIN_GROUP:
+            return fill, t["t_rep"], t["t_wait"].format(d=_lt2_since(x, "creator", lang))
+        return esc(_pct(share, lang)), t["t_rep"], t["cr_tile"].format(k=_num(k, lang), n=_num(den, lang))
+
+    tiles = []
+    for fn, args, key in ((alive, (24, "t_1d"), "t_1d"), (alive, (168, "t_7d"), "t_7d"), (alive, (720, "t_30d"), "t_30d"),
+                          (rug, (), "t_rug"), (returning, (), "t_rep")):
+        try:
+            tiles.append(fn(*args))
+        except Exception as e:  # noqa: BLE001 - one unreadable part never removes the row
+            print(f"longtailpub: tile {key}: {type(e).__name__}: {e}"[:200], flush=True)
+            tiles.append((fill, t[key], ""))
+    cells = "".join(f"<div><b>{v}</b><span>{esc(lab)}</span>{'<small>' + esc(s) + '</small>' if s else ''}</div>"
+                    for v, lab, s in tiles)
+    return f"<div class=lt-t5><div class='lt-hl lt-tot'>{cells}</div></div>"
+
+
+def _cov_rug(x, lang):
+    t, c = T2[lang], (x.get("coverage") or {}).get("rug") or {}
+    if c.get("due"):
+        return t["cov_rug"].format(x=_num(c.get("done") or 0, lang), y=_num(c["due"], lang), d=_lt2_since(x, "rug", lang))
+    return t["wait_s"].format(d=_lt2_since(x, "rug", lang))
+
+
+def _sec_alive(d, x, lang):
+    t = T2[lang]
+    fig = _fig_curve(x, lang) or f"<div class=lt-fig><p style='margin:6px'>{esc(t['alive_none'])}</p></div>"
+    return _section("alive", t["alive_h"], fig + credit(lang))
+
+
+def _sec_when(d, x, lang):
+    return _section("when", T2[lang]["when_h"], _fig_deaths(x, lang))
+
+
+def _sec_where(d, x, lang):
+    return _section("where", T2[lang]["where_h"], _fig_where(x, lang) + _note(_cov_rug(x, lang)))
+
+
+def _sec_rugs(d, x, lang):
+    return _section("rugs", T2[lang]["rugs_h"], _fig_rugs(x, lang) + _note(_cov_rug(x, lang)))
+
+
+def _sec_creators(d, x, lang, ck):
+    t = T2[lang]
+    body = _fig_creators(x, lang) + _note(_dev_sold(x, lang))
+    top, shown = _creators_top(x, lang, ck)
+    if top:
+        body += f"<h3 class=lt-h3>{esc(t['cr_top_h'])}</h3><div class='tw lt-scroll'>{top}</div>"
+        body += (f"<p class=lt-note>{esc(t['note_w']) + ' ' if shown else ''}"
+                 f"<a href=#method>{esc(t['how'])}</a></p>")
+    c = (x.get("coverage") or {}).get("creator") or {}
+    cov = (t["cov_cr"].format(x=_num(c.get("done") or 0, lang), y=_num(c["due"], lang), d=_lt2_since(x, "creator", lang))
+           if c.get("due") else t["wait_s"].format(d=_lt2_since(x, "creator", lang)))
+    return _section("creators", t["cr_h"], body + _note(cov))
+
+
+def _sec_sellers(d, x, lang):
+    return _section("sellers", T2[lang]["se_h"], _fig_sellers(x, lang))
+
+
+def _sec_first30(d, x, lang):
+    if d.get("first30") is None:
+        return ""
+    return first30_html(d, lang, sid="first30", note=T2[lang]["f30_note"])
+
+
+def _sec_months(d, x, lang):
+    return _section("months", T2[lang]["mo_h"], _fig_months(x, lang))
+
+
+def _method2(lang, d, x, ck):
+    """Method and data: the published research method in plain words (graduation, dead, how we count, as found, rug,
+    creator, sellers, coverage), the measured sentences where the block has the numbers, and the data links."""
+    t, co = T2[lang], x.get("cohort") or {}
+    items = [t["m_grad"], t["m_dead"]]
+    h, s = t["m_count"] if co.get("since_ts") else t["m_count0"]
+    s = s.format(d=_date(co["since_ts"], lang)) if co.get("since_ts") else s
+    cap = x.get("capture")
+    if isinstance(cap, dict) and cap.get("alive7_still_listed") is not None and cap.get("dead7_still_listed") is not None:
+        s += t["m_capture"].format(x=_pct(cap["alive7_still_listed"], lang), y=_pct(cap["dead7_still_listed"], lang))
+    items.append((h, s))
+    h, s = t["m_found"]
+    if (co.get("chain_days") or 0) > 0:
+        s += t["m_chain"].format(n=_num(co["chain_days"], lang))
+    items += [(h, s), t["m_rug"], t["m_creator"]]
+    se, cv = x.get("sellers") or {}, (x.get("coverage") or {}).get("sellers") or {}
+    pools = se.get("pools") or cv.get("pools")
+    a, b = se.get("first_ts") or cv.get("first_ts"), se.get("last_ts") or cv.get("last_ts")
+    if pools and a and b:
+        items.append((t["m_sellers"][0], t["m_sellers"][1].format(n=_num(pools, lang), a=_date(a, lang), b=_date(b, lang))))
+    for m in sorted((m for m in (x.get("months") or []) if isinstance(m, dict) and m.get("key")),
+                    key=lambda m: m["key"], reverse=True):
+        if m.get("coverage") and m.get("per_day"):   # the newest month whose migrations were counted on Solana
+            yy, mm = int(m["key"][:4]), int(m["key"][5:7])
+            name = f"{_MONTH_EN[mm - 1]} {yy}" if lang == "en" else f"{_MONTH_HR[mm - 1]} {yy}."
+            items.append((t["m_cov"][0], t["m_cov"][1].format(m=name, x=_num(round(m["per_day"]), lang),
+                                                              y=_num(round(m["per_day"] / m["coverage"]), lang))))
+            break
+    items.append(t["m_n"])
+    w = _window(d, lang)
+    off, iso = _paused()
+    src = _reads(SRC_READS[lang], off, _since(iso, lang), lang)
+    src += "" if src.endswith(".") else "."
+    items += [(hh, xx.format(w=w, src=src)) for hh, xx in T[lang]["m"][3:5]]   # data window, source (as before)
+    cells = "".join(f"<div><b>{esc(hh)}</b><span>{esc(ss)}</span></div>" for hh, ss in items)
+    m = _lt2()
+    links = ([(DATA["json"], t["d_json"])] if getattr(m, "public_json", None) else []) \
+        + ([(DATA["csv"], t["d_csv"])] if getattr(m, "survival_csv", None) else []) + [(SAMPLE["en"], t["d_tsv"])]
+    ln = " · ".join(f'<a href="{u}" rel=nofollow>{esc(s)}</a>' for u, s in links)
+    try:
+        shown = _creators_top(x, lang, ck)[1]   # the note on addresses only when the page shows one
+    except Exception:  # noqa: BLE001 - that table is left out by its own section
+        shown = False
+    note = _note(t["note_ws"]) if shown else ""
+    return f"<h2 id=method class=s>{esc(t['m_h'])}</h2><div class=lt-m>{cells}</div>{note}<p class=lt-of>{ln}</p>"
+
+
+def _page2(d, x, lang, now, ck):
+    """The body of the tracker page under its head when the Graduation Survival 2 block is there."""
+    t, tot = T[lang], d.get("totals") or {}
+    parts = [_safe(_tiles2, x, lang)]
+    if tot.get("n") and tot.get("first_ts") and tot.get("last_ts"):
+        sub = t["tot_of"].format(a=_date(tot["first_ts"], lang), b=_date(tot["last_ts"], lang),
+                                 m=_num(tot.get("minute") or 0, lang), s=_num(tot.get("snipers") or 0, lang))
+        parts.append(f"<p class=lt-of>{esc(sub)} · <a href={API['en']}>{esc(t['api_link'])} →</a></p>")
+    parts.append(credit(lang))   # the source credit under the tiles, under the curve and under the latest rows (H4)
+    parts += [_safe(_sec_alive, d, x, lang), _safe(_sec_when, d, x, lang), _safe(_sec_where, d, x, lang),
+              _safe(_sec_rugs, d, x, lang), _safe(_sec_creators, d, x, lang, ck), _safe(_sec_sellers, d, x, lang),
+              _safe(_sec_first30, d, x, lang), _safe(_sec_months, d, x, lang),
+              _safe(_latest_html, d, lang, now, ck, x), _safe(_method2, lang, d, x, ck) or _method(lang, d)]
+    return "".join(parts)
+
+
+def _lead2(d, x, lang):
+    """The lead of the new page (critique M7): pump.fun only, with its count and the first day of the data."""
+    first = (x.get("window") or {}).get("first_ts") or (d.get("totals") or {}).get("first_ts")
+    n = ((d.get("launchpads") or {}).get("pump.fun") or {}).get("n") or d.get("n")
+    if not first or not n:
+        return T[lang]["lead"]
+    return T2[lang]["lead"].format(a=_date(first, lang), n=_num(n, lang))
+
+
+def _latest_html(d, lang, now, ck, x=None, limit=25, links=True, head=True):
+    """"Latest graduations": the newest rows with their status now. With the Graduation Survival 2 block `x` two more
+    columns: rug in the first 6 hours (yes at minute N / no / too early / a dash when not measured) and the creator's
+    earlier graduations we tracked (a number, "first", or a dash when the creator is not known). Without `links`
+    (another page's compact strip) no address appears in any row."""
+    t, t2 = T[lang], T2[lang]
+    live, shown = [], (d.get("latest") or [])[:limit]
+    lat = x.get("latest") if isinstance(x, dict) and isinstance(x.get("latest"), dict) else {}
+    # 8.12. (HK-UZORAK, H17): a name used by two or more of the rows (several launches of the same meme) gets the first
+    # four characters of its pool address in small text, so the rows can be told apart
+    seen = {}
+    for p in shown:
+        k = (p["name"] or "?")[:40]
+        seen[k] = seen.get(k, 0) + 1
+    for p in shown:
+        age = now - p["created_ts"]
+        if p["event"] is not None:
+            st = f"<span class='lt-st d'><i></i>{t['dead'].format(h=_hours(p['event'], lang))}</span>"
+        else:
+            st = f"<span class='lt-st a'><i></i>{t['alive']}</span>"
+            if p.get("last_ts") and now - p["last_ts"] > 3 * 3600 and age < 7 * 86400:
+                st += f" <small>{t['stale'].format(a=_ago(now - p['last_ts'], lang))}</small>"
+        name = esc((p["name"] or "?")[:40])
+        b58 = links and bool(re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{32,44}", p["pool"] or ""))
+        url = f"https://www.geckoterminal.com/solana/pools/{p['pool']}" if b58 else ""
+        cell = f'<a href="{url}" rel="nofollow noopener" target=_blank>{name}</a>' if url else name
+        if links and seen[(p["name"] or "?")[:40]] > 1 and p.get("pool"):
+            cell += f" <small class=lt-pid>{esc(p['pool'][:4])}</small>"
+        if ck and b58:   # 8.12. (HK-PLUS-ULAZI): one click from a fresh graduation to its own answer (?pool=, no token)
+            cell += (f'<a class=lt-ckl href="{ck}?pool={p["pool"]}" rel=nofollow '
+                     f'aria-label="{esc(t["ck_row_t"].format(name=(p["name"] or "?")[:40]))}">{t["ck_row"]}</a>')
+        lp = (f'<span class=lt-dot style="background:{COLOR.get(p["launchpad"], "#999")}"></span>'
+              f'{esc(p["launchpad"] or "–")}')
+        # 8.12. (HK-UZORAK, H12): on a phone the launchpad and age columns are hidden and both sit under the token name
+        # (lt-lpm), and FDV now and the peak come right after the status, so they show without scrolling sideways
+        ago = _ago(age, lang)
+        fold = f"<small class=lt-lpm><span>{lp}</span> · <span>{ago}</span></small>"
+        more = ""
+        if x is not None:   # 9.12. (LT2): the rug flag and the creator's earlier graduations of this row
+            info = lat.get(p.get("pool") or "")
+            info = info if isinstance(info, dict) else {}
+            if info.get("rug") is True:
+                rug = (t2["lv_yes"].format(m=_num(info["crash_min"], lang))
+                       if isinstance(info.get("crash_min"), (int, float)) else t2["lv_yes0"])
+            elif age < 6 * 3600:
+                rug = t2["lv_early"]
+            else:
+                rug = t2["lv_no"] if info.get("rug") is False else "–"
+            pr = info.get("prior")
+            prior = "–" if not isinstance(pr, (int, float)) else (t2["lv_first"] if pr == 0 else _num(pr, lang))
+            more = f"<td>{esc(rug)}</td><td class=n>{esc(prior)}</td>"
+        live.append(f'<tr><td class=lt-tok>{cell}{fold}</td><td class=lt-lpc>{lp}</td><td class="n lt-lpc">{ago}</td>'
+                    f'<td>{st}</td><td class=n>{_usd(p["fdv_now"])}</td>'
+                    f'<td class=n>{p["peak_x"]:.1f}x</td><td class=n>{_usd(p["fdv0"])}</td>{more}</tr>')
+    if not live:
+        return ""
+    more = f"<th>{esc(t2['lv_rug'])}</th><th class=n>{esc(t2['lv_prior'])}</th>" if x is not None else ""
+    table = (f"<div class=tw><table class='lt lt-live'><tr><th>{t['token']}</th>"
+             f"<th class=lt-lpc>{t['lp']}</th><th class='n lt-lpc'>{t['age']}</th><th>{t['status']}</th>"
+             f"<th class=n>{t['fdvn']}</th><th class=n>{t['peak']}</th><th class=n>{t['fdv0']}</th>{more}</tr>"
+             f"{''.join(live)}</table></div>")
+    if not head:
+        return table
+    upd = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(d["computed"]))
+    return (f"<h2 id=latest class=s>{t['live_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
+            f"{t['live_p'].format(t=upd)}</p>{table}{credit(lang)}")
+
+
 def survival_page(lang, now=None):
     from ui import public as P
     lang = "en" if lang == "en" else "hr"
@@ -1303,8 +2465,13 @@ def survival_page(lang, now=None):
             f"<input type=text id=lt-ck-t name=token maxlength={ck_max} autocomplete=off inputmode=text "
             f"autocapitalize=off spellcheck=false placeholder=\"{esc(t['ck_ph'])}\" required>"
             f"<button type=submit>{esc(t['ck_btn'])}</button></span></form>") if ck else ""
+    # 9.12. (LT2): with the Graduation Survival 2 block in the data the page is the new one (tiles, eleven sections);
+    # without it (the module is missing, its compute failed, or the copy on disk is from before it) today's sections
+    # stay, with one line saying what is being collected. Never "computing" because of the new block.
+    x = _x(d) if d else None
+    lead = (_safe(_lead2, d, x, lang) if x is not None else "") or t["lead"]
     head = (f"{CSS}<section class=ph1><div class=crumb><a href={tools}>{t['crumb']}</a> / Long Tail</div>"
-            f"<h1>{t['h1']}</h1><p class=lead>{t['lead']}</p>{form}</section>")
+            f"<h1>{t['h1']}</h1><p class=lead>{esc(lead)}</p>{form}</section>")
     check = "Check a bonded token" if lang == "en" else "Provjeri bondani token"
     foot = ((f"<p class=lt-cta><a href={ck}>{check} →</a></p>" if ck else "")
             + f"<p class=lt-cta><a href={'/hackathon' if lang == 'en' else '/hr/hackathon'}>Hackathon →</a></p>"   # 8.12.
@@ -1314,8 +2481,12 @@ def survival_page(lang, now=None):
         msg = t["computing"] if state == "computing" else t["empty"]
         body = head + f"<div class=lt-fig><p style='margin:6px'>{esc(msg)}</p></div>" + _method(lang, None) + foot
         return P._shell(lang, t["title"], t["desc"], PUB["en"], PUB["hr"], body, noindex=True)
+    if x is not None:
+        return P._shell(lang, t["title"], t["desc"], PUB["en"], PUB["hr"], head + _page2(d, x, lang, now, ck) + foot,
+                        noindex=True)
     lps = [(lp, d["launchpads"][lp]) for lp in LAUNCHPADS if lp in d["launchpads"]]
-    parts = [head, totals_html(d, lang)]
+    wait = _tidy(T2[lang]["wait"].format(d=_lt2_since(None, None, lang)))
+    parts = [head, totals_html(d, lang), f"<p class=lt-note id=lt2-wait style='margin-bottom:10px'>{esc(wait)}</p>"]
     if lps:
         lp, g = max(lps, key=lambda x: x[1]["n"])
         c24, c7 = g["cp"]["24"], g["cp"]["168"]
@@ -1367,48 +2538,7 @@ def survival_page(lang, now=None):
         parts.append(f"<h2 id=snipers class=s>{t['sn_h']}</h2><p class=lt-note>"
                      f"{esc(t['sn_none'].format(n=_num(d.get('n_snipers', 0), lang)))}</p>" if not sn else "")
     parts.append(months_html(d, lang))
-    live = []
-    shown = d["latest"][:25]
-    # 8.12. (HK-UZORAK, H17): a name used by two or more of the rows (several launches of the same meme) gets the first
-    # four characters of its pool address in small text, so the rows can be told apart
-    seen = {}
-    for p in shown:
-        k = (p["name"] or "?")[:40]
-        seen[k] = seen.get(k, 0) + 1
-    for p in shown:
-        age = now - p["created_ts"]
-        if p["event"] is not None:
-            st = f"<span class='lt-st d'><i></i>{t['dead'].format(h=_hours(p['event'], lang))}</span>"
-        else:
-            st = f"<span class='lt-st a'><i></i>{t['alive']}</span>"
-            if p.get("last_ts") and now - p["last_ts"] > 3 * 3600 and age < 7 * 86400:
-                st += f" <small>{t['stale'].format(a=_ago(now - p['last_ts'], lang))}</small>"
-        name = esc((p["name"] or "?")[:40])
-        b58 = bool(re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{32,44}", p["pool"] or ""))
-        url = f"https://www.geckoterminal.com/solana/pools/{p['pool']}" if b58 else ""
-        cell = f'<a href="{url}" rel="nofollow noopener" target=_blank>{name}</a>' if url else name
-        if seen[(p["name"] or "?")[:40]] > 1 and p.get("pool"):
-            cell += f" <small class=lt-pid>{esc(p['pool'][:4])}</small>"
-        if ck and b58:   # 8.12. (HK-PLUS-ULAZI): one click from a fresh graduation to its own answer (?pool=, no token)
-            cell += (f'<a class=lt-ckl href="{ck}?pool={p["pool"]}" rel=nofollow '
-                     f'aria-label="{esc(t["ck_row_t"].format(name=(p["name"] or "?")[:40]))}">{t["ck_row"]}</a>')
-        lp = (f'<span class=lt-dot style="background:{COLOR.get(p["launchpad"], "#999")}"></span>'
-              f'{esc(p["launchpad"] or "–")}')
-        # 8.12. (HK-UZORAK, H12): on a phone the launchpad and age columns are hidden and both sit under the token name
-        # (lt-lpm), and FDV now and the peak come right after the status, so they show without scrolling sideways
-        ago = _ago(age, lang)
-        fold = f"<small class=lt-lpm><span>{lp}</span> · <span>{ago}</span></small>"
-        live.append(f'<tr><td class=lt-tok>{cell}{fold}</td><td class=lt-lpc>{lp}</td><td class="n lt-lpc">{ago}</td>'
-                    f'<td>{st}</td><td class=n>{_usd(p["fdv_now"])}</td>'
-                    f'<td class=n>{p["peak_x"]:.1f}x</td><td class=n>{_usd(p["fdv0"])}</td></tr>')
-    if live:
-        upd = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(d["computed"]))
-        parts.append(f"<h2 id=latest class=s>{t['live_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
-                     f"{t['live_p'].format(t=upd)}</p><div class=tw><table class='lt lt-live'><tr><th>{t['token']}</th>"
-                     f"<th class=lt-lpc>{t['lp']}</th><th class='n lt-lpc'>{t['age']}</th><th>{t['status']}</th>"
-                     f"<th class=n>{t['fdvn']}</th><th class=n>{t['peak']}</th><th class=n>{t['fdv0']}</th></tr>"
-                     f"{''.join(live)}</table></div>"
-                     f"{credit(lang)}")
+    parts.append(_latest_html(d, lang, now, ck))
     parts.append(_method(lang, d))
     parts.append(foot)
     return P._shell(lang, t["title"], t["desc"], PUB["en"], PUB["hr"], "".join(parts), noindex=True)
