@@ -287,6 +287,27 @@ class Troll(Base):
         self.assertNotIn(">Likvidnost</b>", app)
         self.assertIn(">Kupi</button>", app)                                  # the buy button is where it was
 
+    def test_api_has_one_liquidity_and_one_holder_count(self):
+        out = self.api(A)
+        self.assertEqual((out["liquidity_usd"], out["liquidity_pools"], out["holders"], out["market_cap_usd"]),
+                         (1730000.0, "all", 68_860, 12000000.0))
+        self.assertNotIn("fully_diluted_value_usd", out)
+        self.assertEqual(sorted(out), ["as_of", "holders", "late", "liquidity_pools", "liquidity_usd", "market_cap_usd",
+                                       "reasons", "risk", "token"])
+        txt = str(out)
+        for bad in ("600000", "1610000", "219464", "4321", "jup", "klasa", "zapis", "staro"):
+            self.assertNotIn(bad, txt, bad)
+
+    def test_api_risk_verdict_still_reads_the_live_market(self):
+        seen = {}
+
+        def hyg(rows, *a, **k):
+            seen.update(rows[0]["market"])
+            return rows, []
+        with mock.patch("ui.mcpapi._hygiene", side_effect=hyg):
+            javniapi.token_result(A, fresh=False, now=NOW, market={"mcap": 12.1e6, "liq": 600e3, "ch_h1": 1, "ch_h24": 2})
+        self.assertEqual((seen["market_cap_usd"], seen["liquidity_usd"]), (12.1e6, 600e3))
+
 
 class TrollTop100(Base):
     """The top 100 page (ui/public.coin_page): the list row says $3.0M, the newer class store $3.4M, one pool $100k."""
@@ -380,6 +401,11 @@ class FdvOnly(Base):
         self.assertNotIn("tržišne vrijednosti", text(app))                    # no sentence that needs a market cap
         self.assertIn(">Kupi</button>", app)
 
+    def test_api_gives_fdv_under_its_own_name(self):
+        out = self.api(A)
+        self.assertIsNone(out["market_cap_usd"])
+        self.assertEqual(out["fully_diluted_value_usd"], 40000000.0)
+
 
 # ---------- a record the writer stopped refreshing ---------------------------------------------------------------------
 
@@ -430,6 +456,12 @@ class Stale(Base):
         self.assertEqual(text(app).count("stanje "), 2)
         for gone in (LIQ_KLASA, LIQ_LIST, HOLD_JUP, HOLD_RC, (f"4{NB}321",)):
             self.assertFalse(self.has(app, gone), gone)
+
+    def test_api_falls_back_to_the_live_market(self):
+        out = self.api(A)
+        self.assertEqual((out["market_cap_usd"], out["liquidity_usd"], out["liquidity_pools"], out["as_of"]),
+                         (12100000.0, 600000.0, "one", NOW))
+        self.assertNotIn("holders", out)
 
 
 class StaleTop100(Base):

@@ -285,7 +285,8 @@ class NobodyTrades(unittest.TestCase):
     a trade, real or demo, stays outside both lists."""
     IMPORTS = ["tokenstranice/podaci.py"]
     # who may mention the record at all: the reader, the display modules that call it, the schedule entry
-    MENTIONS = ["run_sched.py", "tokenstranice/podaci.py", "ui/pages.py", "ui/public.py", "ui/tokenstranica.py"]
+    MENTIONS = ["run_sched.py", "tokenstranice/podaci.py", "ui/javniapi.py", "ui/pages.py", "ui/public.py",
+                "ui/tokenstranica.py"]
     # the trading and demo sites of the inventory (prijedlog 10): they keep their own readings
     LEFT = ["league/copy.py", "run_paper.py", "trade/mjerenje.py", "fast/checks.py", "rangedca/data.py",
             "kol/measure.py", "kol/snap.py", "ui/real.py", "veliki/live.py", "trade/equity.py", "veliki/sjena.py"]
