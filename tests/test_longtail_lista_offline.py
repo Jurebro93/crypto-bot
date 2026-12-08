@@ -7,6 +7,7 @@ export_list writes for the newest UTC day whose graduations are all at least 9 d
 `run_longtail.py sample --fetch-list` downloads it (one keyless GET, patched here), checks it with read_list, writes it
 only when it is valid and continues as `sample`. The three tracker pages still answer 200 with noindex."""
 import calendar
+import errno
 import http.client
 import io
 import json
@@ -478,6 +479,52 @@ class FetchList(Base):
             self.assertFalse(os.path.exists(out), msg)
             self.assertFalse(os.path.exists(out + ".part"), msg)
 
+    def test_a_failed_write_is_one_line_and_leaves_no_part_file(self):
+        # 8.12. (review): a full disk, a file where the folder should be, or a folder where the list should be was a
+        # traceback (and a half-written .part file stayed); now it is one line and nothing is left behind
+        body = self._body()
+        blocker = os.path.join(self.tmp, "blocker")
+        with open(blocker, "w") as f:
+            f.write("x")
+        in_the_way = os.path.join(self.tmp, "a-folder")
+        os.makedirs(in_the_way, exist_ok=True)
+        real_open = open
+
+        def full_disk(p, mode="r", *a, **k):
+            f = real_open(p, mode, *a, **k)
+            if "w" not in mode:
+                return f
+
+            class _Full:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *e):
+                    f.close()
+                    return False
+
+                def write(self, data):
+                    f.write(data[:10])
+                    f.flush()
+                    raise OSError(errno.ENOSPC, "No space left on device")
+            return _Full()
+
+        full = os.path.join(self.tmp, "full", "sample_pools.tsv")
+        cases = [(os.path.join(blocker, "sample_pools.tsv"), None), (full, full_disk), (in_the_way, None)]
+        msgs = {}
+        for out, opener_patch in cases:
+            with mock.patch.object(sample, "open", opener_patch or real_open, create=True):
+                with self.assertRaises(sample.FetchError) as cm:
+                    sample.fetch_list(LIST_URL, out, opener=_ListServer(body))
+            msg = msgs[out] = str(cm.exception)
+            self.assertNotIn("\n", msg)
+            self.assertTrue(msg.startswith(f"could not write {out} ("), msg)
+            self.assertFalse(os.path.exists(out + ".part"), msg)
+        self.assertIn("No space left on device", msgs[full])
+        self.assertFalse(os.path.exists(full))
+        self.assertTrue(os.path.isdir(in_the_way))
+        self.assertEqual(os.listdir(in_the_way), [])
+
 
 class Cli(Base):
     def setUp(self):
@@ -537,6 +584,21 @@ class Cli(Base):
         self.assertTrue(lines[0].startswith("sample --fetch-list: "), lines[0])
         self.assertIn("503", lines[0])
         self.assertEqual(os.listdir(self.work), [])
+
+    def test_a_list_that_cannot_be_written_is_one_line(self):
+        _code, body = L.sample_tsv()
+        with open("blk", "w") as f:   # a file where the list's folder should be
+            f.write("x")
+        out = io.StringIO()
+        with mock.patch("urllib.request.urlopen", _ListServer(body)), redirect_stdout(out), \
+                mock.patch.object(run_longtail, "Gecko", side_effect=AssertionError("no client")):
+            rc = run_longtail.main(["sample", "--fetch-list", "--list-url", LIST_URL,
+                                    "--list", os.path.join("blk", "l.tsv")])
+        self.assertEqual(rc, 2)
+        lines = out.getvalue().strip().splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith("sample --fetch-list: could not write "), lines[0])
+        self.assertEqual(sorted(os.listdir(self.work)), ["blk"])
 
     def test_an_existing_list_is_not_downloaded_again(self):
         code, body = L.sample_tsv()

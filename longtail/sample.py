@@ -94,19 +94,35 @@ def fetch_list(url, path, opener=None, timeout=60):
     except UnicodeDecodeError:
         raise FetchError(f"{url} did not return UTF-8 text; that is not the sample list") from None
     folder = os.path.dirname(path) or "."
-    os.makedirs(folder, exist_ok=True)
     part = path + ".part"
-    with open(part, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(part, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+    except OSError as e:   # 8.12. (review): a full disk or a file in the way is one line too, never a traceback
+        _drop(part)
+        raise FetchError(f"could not write {path} ({e.strerror or e})") from None
     try:
         rows = read_list(part)
         if not rows:
             raise ValueError("no graduation in it")
     except ValueError as e:
-        os.remove(part)
+        _drop(part)
         raise FetchError(f"{url} did not return a valid sample list ({str(e).replace(part + ':', 'line ')})") from None
-    os.replace(part, path)
+    try:
+        os.replace(part, path)
+    except OSError as e:
+        _drop(part)
+        raise FetchError(f"could not write {path} ({e.strerror or e})") from None
     return rows
+
+
+def _drop(path):
+    """Remove a half-written download; nothing else is ever removed here."""
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def open_ro(path):
