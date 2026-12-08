@@ -8,18 +8,31 @@ measures how many are still alive after 1 hour, 6 hours, 1 day, 3 days and 1 wee
 first buyers behaved, and a live table of the newest graduations. For tokens MemeSonar already tracks, the same
 numbers sit on the token page. It measures and does not trade.
 
+**Graduation Survival 2 (9 December 2026).** The tracker now also answers what happens after the first week and how
+tokens die: survival after 30, 60 and 90 days from day candles (each number with its likely range and its n), rugs
+in the first 6 hours from minute candles, the market value at which tokens die, and how many graduations come from
+a wallet that graduated a token before. The check page also says who launched the token you check and how that
+wallet's earlier graduations ended, next to all graduations of the same months. Every number counts a graduation
+only from when the tracker first saw it; "The method in plain words" below says why.
+
 - **Live:** https://memesonar.app/graduation-survival (Croatian: https://memesonar.app/hr/prezivljavanje-nakon-bondanja)
 - **Where the CoinGecko API calls went (judges' card):** https://memesonar.app/graduation-survival/api-usage
+- **For the judges, on the site:** https://memesonar.app/hackathon (the answers first, four charts, how both APIs
+  are used; Croatian: https://memesonar.app/hr/hackathon)
+- **The numbers as data:** https://memesonar.app/graduation-survival/data.json and
+  https://memesonar.app/graduation-survival/survival.csv (the numbers the pages show, each with its n; both are
+  served with a noindex header)
 - **Check a graduated token:** https://memesonar.app/graduation-survival/check (Croatian:
   https://memesonar.app/hr/provjera-bondanja). Paste the address of a token that just graduated from pump.fun,
   letsbonk or bags: in a few seconds the page says whether it is still alive by the tracker's rule, how graduations
   still alive at the same age fared (a base rate with its n, not a prediction), earlier graduations with a similar
-  start, and what Solana says about it right now. The tracker page has the same field under its title and a "check"
-  link in every row of "Latest graduations".
+  start, what Solana says about it right now, who launched it and how that wallet's earlier graduations ended,
+  whether it rugged in its first 6 hours, and how similar tokens did after 30, 60 and 90 days. The tracker page has
+  the same field under its title and a "check" link in every row of "Latest graduations".
 - **Example token page (a token MemeSonar tracks):** https://memesonar.app/coin/mihao (section "Graduation")
 - **Track:** Analytics, Data & Media
 - **The code of this entry:** `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, `ui/ltcheck.py` (the check
-  page). The rest of this repository is
+  page), `ui/hackathon.py` (the page for the judges). The rest of this repository is
   other MemeSonar modules and is not part of the entry.
 
 Screenshots: see the live page.
@@ -31,8 +44,8 @@ Screenshots: see the live page.
 ## Run it from a clean copy
 
 Python 3.10 or newer. Only the standard library: no `pip install` is needed for the tracker (the repository's
-`requirements.txt` is for other MemeSonar modules). No key is needed for steps 1, 2, 4 and 5. The repository is large,
-so clone only the latest commit:
+`requirements.txt` is for other MemeSonar modules). No key is needed for steps 1, 2, 4, 5 and 6. The repository is
+large, so clone only the latest commit:
 
 ```
 git clone --depth 1 https://github.com/jurebro93/crypto-bot
@@ -116,6 +129,21 @@ its graduation pool and hourly candles) and the Solana read, the same as on the 
 Croatian, `--json` prints the whole result. The local server from step 2 also serves the check page at
 http://127.0.0.1:8765/graduation-survival/check.
 
+**6. Reproduce the counts on your own sample (read-only, no key).**
+
+```
+python3 -m longtail.lt2 --counts --db longtail_sample/survival.db
+```
+
+It only reads the database of step 2 and prints the counts behind the survival tables: the number of graduations,
+how long after graduating each one was first seen, and the survival at every age twice, "as found" and counted from
+when each graduation was first seen ("delayed"), each with the number still at risk. The live site's database is not
+in the repository, so these are the counts of your sample day, not the site's. On the sample every graduation is
+first seen when you load the list, 9 or more days after it graduated: the "delayed" numbers therefore have nobody at
+risk in the first week, and the "as found" numbers carry the sample. For the sample those are the ones to read,
+because its list was recorded live on that day, dead ones included. The minute read (rugs in the first 6 hours),
+the creator read and the day candles are not part of a keyless sample, so their lines print 0.
+
 ### What works without a key and what needs one
 
 | | No key | CoinGecko key (paid on-chain plan) |
@@ -129,6 +157,8 @@ http://127.0.0.1:8765/graduation-survival/check.
 | `jobs` (the full collector that feeds the live site) | not useful: built for a paid plan, it finds almost nothing on the public API | yes |
 | Solana RPC reads | public mainnet RPC by default (it rate-limits the holder read) | same; any RPC URL of your own also works |
 | `python3 -m longtail.check <token>` (step 5) | yes (public GeckoTerminal API and public Solana RPC); cohort numbers only with the tracker's database | yes |
+| `python3 -m longtail.lt2 --counts` (step 6) | yes (it only reads the database of step 2) | yes |
+| Day candles, rugs in the first 6 hours, creators, the coverage read (Graduation Survival 2) | no: they run inside the full collector (`jobs`) | yes |
 
 A free Demo key behaves like no key for discovery and backfill. The collector with a key was not re-run for this
 README. It is the job that fills the live site.
@@ -139,8 +169,32 @@ The tracker reads its settings only from the environment, never from a file in t
 them with no values: copy it to `.env` (ignored by git), fill in only what you have, and load it with
 `set -a; . ./.env; set +a` (or export the lines yourself). `LONGTAIL_CG_KEY` is the key of a paid CoinGecko on-chain
 plan; `COINGECKO_DEMO` stays empty unless that key is a free Demo key; `SOLANA_RPC_URL` picks the Solana node (the
-public mainnet RPC without it); `LONGTAIL_DIR` picks the data folder (`longtail_data/` without it). Steps 1, 2 and 4
-need none of them.
+public mainnet RPC without it); `LONGTAIL_DIR` picks the data folder (`longtail_data/` without it). Steps 1, 2, 4,
+5 and 6 need none of them.
+
+## The method in plain words
+
+- **Dead.** From the first moment the price is at or below a tenth of the graduation price, or (after the first
+  day) less than $500 was traded in a day, or the pool is gone. Dead is final. The first week is judged on hourly
+  candles; after it the tracker looks once a day, on day candles, up to 90 days.
+- **Rug in the first 6 hours.** The price fell 80% or more within 5 minutes and never came back to half of the
+  level before the fall. Read from the minute candles of the first 6 hours; a graduation younger than 6 hours is
+  not counted yet. Every other death is a slow death.
+- **Creator, by source.** "Launched by" is the wallet CoinGecko's token info names as the one that launched the
+  token. Where it names none, the tracker uses the creator wallet written in the token's pump.fun curve account on
+  Solana: the wallet that receives the creator fees, which can change. The pages say which of the two they show. An
+  account that belongs to a program is never shown as a person's wallet, and a wallet appears in the tracker's lists
+  only after a Solana read shows it is an ordinary wallet. Earlier graduations of a wallet are a lower bound: the
+  tracker only sees the ones that graduated while it tracked. The pages give counts and dates, no labels.
+- **Each graduation counts from when we first saw it.** Since 1 December 2026 the tracker sees graduations within
+  minutes. Older ones it found days or weeks later; one found three weeks after it graduated says nothing about its
+  first three weeks, so it joins the count at that age and not before, and one that was already dead when it was
+  found is left out.
+- **Why "as found" numbers are too high.** They count every graduation from its start, also the ones found weeks
+  later. By then many dead graduations were gone from the list the tracker reads, so mostly survivors were left to
+  find. The tracker marks them wherever it shows them, to be read as "at most"; the headline numbers never use them.
+
+The rule lives in one place, `longtail/lt2.py`; the pages, the check and the data files all read it from there.
 
 ## How Coingecko API is used
 
@@ -150,13 +204,22 @@ The collector's calls are in `longtail/gecko.py`, used by `longtail/collect.py`,
 without one, to the public GeckoTerminal API, which returns the same data. The static report and the check page
 credit the source with "Powered by CoinGecko API".
 
+The collection jobs of Graduation Survival 2 use the same client: `longtail/life.py` (day candles after the first
+week), `longtail/deep.py` with the rug rule in `longtail/crash.py` (minute candles of the first 6 hours),
+`longtail/creators.py` (who launched a token), `longtail/capture.py` (the graduations list read again) and
+`longtail/kohorta.py` (the hourly path of pump.fun migrations found on Solana that the tracker had missed).
+
 | Endpoint | What it drives on the page |
 |---|---|
 | `/onchain/pools/megafilter` per DEX (PumpSwap, Raydium, Meteora DAMM v2), newest first; public `/networks/solana/new_pools` without a key | finding graduations (live, and past windows hour by hour with dead pools included), the totals, the "Latest graduations" table, the per-month cohorts |
 | `/networks/solana/pools/multi` (30 pools per call) | re-reads: alive or dead, value now, the live table |
 | `/networks/solana/pools/{pool}/ohlcv/hour` | the 7-day path of every graduation: survival curves, the checkpoint table, "half are dead after", "ever reached 2x", survival by starting value and by month |
 | `/networks/solana/pools/{pool}/trades` | the first 30 minutes of trades of graduations from the last 30 days (the endpoint reaches back no further): the "First 30 minutes" section and the token card |
-| `/networks/solana/pools/{pool}/ohlcv/minute` | minute candles of the first 6 hours (stored; the page shows how many graduations have them) |
+| `/networks/solana/pools/{pool}/ohlcv/minute` | minute candles of the first 6 hours: the rug flag ("rug in the first 6 hours") and the market value just before the crash |
+| `/networks/solana/pools/{pool}/ohlcv/day` | day candles after the first week, for graduations still alive at day 7: survival after 30, 60 and 90 days |
+| `/networks/solana/tokens/{token}/info` | the wallet that launched the token ("launched by"): the creator numbers and the creator lines of the check page |
+| `/onchain/pools/megafilter` again for hours the live collector watched (a day, a week and a month later) | how complete the list of graduations is: the measured coverage in "Method and data" |
+| `/networks/solana/pools/{pool}/ohlcv/hour` for pump.fun migrations read from Solana | the sample days with every migration, also the ones the tracker had not found |
 | `/networks/solana/tokens/{token}/top_holders` | holder shares when the Solana RPC refuses |
 | `/key` | the judges' card: calls used this month |
 | `/networks/solana/tokens/{token}/pools` and `/networks/solana/pools/{pool}/ohlcv/hour` (at most one each per check, none for a token already in the sample) | the check page and `python3 -m longtail.check`: the token's graduation pool and its path since graduation, judged with the same death rule; on the site they are counted in the same call counter as the jobs, as "Token check (on request)" on the judges' card and the Hackathon page |
@@ -183,13 +246,30 @@ The check page and `python3 -m longtail.check` read Solana live for the token be
 (authorities, Token-2022 features), the program that owns the graduation pool (PumpSwap or another) and, for
 pump.fun tokens, the bonding-curve account, a program-derived address computed in standard-library Python, whose
 flag says whether the token has left the curve. The answer names the slot it was read at. Nothing is signed.
+The creator of the token being checked comes from that same curve account: no extra call.
+
+Graduation Survival 2 adds three kinds of read, all read-only on the public mainnet RPC (the node of the token
+check), with nothing signed:
+
+- `getMultipleAccounts`, 100 accounts per call (`longtail/creators.py`): the creator wallet of a pump.fun token from
+  its bonding-curve account (only the bytes that hold it are asked for), and, for a wallet with two or more
+  graduations, which program owns the account, so that only ordinary wallets are listed;
+- `getSignaturesForAddress` on the account every pump.fun migration touches (`longtail/kohorta.py`): migrations per
+  day, to measure how many graduations the tracker found;
+- `getTransaction` for every such transaction of the sample days (`longtail/kohorta.py`): whether it is a migration
+  and which pool it created, so those days are a complete list.
 
 ## Limits
 
 - It measures and does not trade. Data, not financial advice.
 - Holder shares are one reading, taken when the live collector found the graduation.
-- Hourly candles miss moves inside the hour.
-- letsbonk and bags have far fewer graduations than pump.fun; they are early samples.
+- Hourly candles miss moves inside the hour; after the first week the tracker looks once a day.
+- pump.fun is 99.5% of the sample (9 December 2026). letsbonk and bags have only a few graduations: a gap in our
+  discovery, not a finding about those launchpads.
+- Survival after 30, 60 and 90 days comes mostly from graduations found late and counted from the day they were
+  found. It is shown as a likely range, and only when enough of them are old enough.
+- Creator numbers are a lower bound (only graduations the tracker saw), and the creator wallet on pump.fun can
+  change.
 - Older months may hold only part of that month's graduations, so a difference between months should not be read
   as a change in the market.
 - "First 30 minutes" covers only graduations from the last 30 days.

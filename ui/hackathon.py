@@ -10,7 +10,9 @@ Graduation Survival 2 (9.12.2026): when summary() carries the "lt2" part, the pa
 four compact charts (ui/longtailpub.figure) and a form for the token check; every value is shown only when it is ripe
 ("being filled" otherwise) and none is taken from the "as found" numbers. Without that part, or without figure(), the
 page is the one from before with the same ripeness rule. No wallet address is ever on this page: a chart whose HTML
-holds an address-like string is left out.
+holds an address-like string is left out. With that part "For the judges" also says how much of the sample is pump.fun
+and gives the method in plain words and, when longtail.lt2 offers them, the two data files (data.json, survival.csv)
+and the read-only counts command.
 Indexing: noindex (meta from ui/public._shell, X-Robots-Tag "noindex, follow" from run_ui), not in the sitemap, robots.txt
 untouched. Menu: one item "Hackathon" next to the tracker link (ui/sitenav PLUGINS -> nav_items); MENU below (or the
 setting HACKATHON_MENU=0) takes it out after the results on 22.12.
@@ -20,6 +22,7 @@ stored or echoed. At most ATTEMPTS tries per address per WINDOW_S, kept in memor
 Never shown: weights, thresholds, formulas, costs, keys, setting names, wallet addresses.
 """
 import hmac
+import math
 import os
 import re
 import threading
@@ -153,6 +156,34 @@ T = {
         run_h="For the judges",
         run_p="Run the tracker's offline tests from a clean copy (Python 3.10 or newer, standard library only, no key):",
         run_more="Every other step (local pages, sample data, your own key) is in the README on GitHub.",
+        # LT2 (9.12.): the judges' material of Graduation Survival 2, shown only with summary()["lt2"]
+        jd_data="The tracker's numbers as data (the numbers the pages show, each with its n; search engines do not "
+                "index these two files):",
+        jd_repro="Reproduce the counts behind the tables on your own sample (the README's step 2 builds it, step 6 "
+                 "has the full line). The command only reads the database:",
+        jd_repro_note="The site's database is not in the repository, so your counts are those of the sample day.",
+        jd_pump="pump.fun is {p} of the sample ({n} of {m} graduations).",
+        jd_gap="letsbonk and bags: only a few found so far. That is a gap in our discovery, not a finding about "
+               "those launchpads.",
+        jm_h="The method in plain words",
+        jm_dead="Dead: from the first moment the price is at or below a tenth of the graduation price, or (after the "
+                "first day) less than 500 dollars was traded in a day, or the pool is gone. Dead is final. After the "
+                "first week we look once a day, up to 90 days.",
+        jm_rug="Rug in the first 6 hours: the price fell 80% or more within 5 minutes and never came back to half of "
+               "the level before the fall. Read from minute candles; a graduation younger than 6 hours is not "
+               "counted yet.",
+        jm_creator="Creator, by source: the wallet CoinGecko names as the one that launched the token; where it "
+                   "names none, the creator wallet written in the token's pump.fun curve account on Solana (the "
+                   "wallet that receives the creator fees, which can change). The token check says which of the two "
+                   "it shows. An account that belongs to a program is never shown as a person's wallet. Earlier "
+                   "graduations of a wallet are a lower bound: we only see the ones that graduated while we tracked.",
+        jm_entry="Each graduation counts from when we first saw it. One we found three weeks after it graduated says "
+                 "nothing about its first three weeks, so it joins the count at that age and not before. One that "
+                 "was already dead when we found it is left out.",
+        jm_found="Why the numbers the tracker marks “as found” are too high: they count every graduation from its "
+                 "start, also the ones we found weeks later, and by then many dead graduations were gone from the "
+                 "list we read, so mostly survivors were left to find. This page shows none of them.",
+        jm_more="Method and data on the tracker",
         video="Demo video", track="Track",
         rd_h="README",
         rd_p="The README says what was built since 1 December, how the data is used and how to run everything. It is "
@@ -248,6 +279,33 @@ T = {
         run_p="Pokreni offline testove trackera iz čiste kopije (Python 3.10 ili noviji, samo standardna biblioteka, "
               "bez ključa):",
         run_more="Svi ostali koraci (lokalne stranice, uzorak podataka, vlastiti ključ) su u README-u na GitHubu.",
+        jd_data="Brojke trackera kao podaci (brojke koje stranice prikazuju, svaka sa svojim n; tražilice ove dvije "
+                "datoteke ne indeksiraju):",
+        jd_repro="Ponovi brojanje iza tablica na vlastitom uzorku (korak 2 u README-u ga gradi, u koraku 6 je cijeli "
+                 "redak). Naredba samo čita bazu:",
+        jd_repro_note="Baza same stranice nije u repozitoriju, pa su tvoje brojke one za dan iz uzorka.",
+        jd_pump="pump.fun čini {p} uzorka ({n} od {m} bondanja).",
+        jd_gap="letsbonk i bags: zasad ih je pronađeno samo nekoliko. To je rupa u našem pronalaženju, a ne nalaz o "
+               "tim launchpadima.",
+        jm_h="Metoda jednostavnim riječima",
+        jm_dead="Mrtav: od prvog trenutka kad je cijena na desetini cijene pri bondanju ili niže, ili se (nakon "
+                "prvog dana) u danu trgovalo za manje od 500 dolara, ili poola više nema. Mrtav ostaje mrtav. Nakon "
+                "prvog tjedna gledamo jednom dnevno, do 90 dana.",
+        jm_rug="Rug u prvih 6 sati: cijena je pala 80 % ili više unutar 5 minuta i nikad se nije vratila na polovicu "
+               "razine prije pada. Čita se iz minutnih svijeća; bondanje mlađe od 6 sati još se ne broji.",
+        jm_creator="Kreator, prema izvoru: novčanik koji CoinGecko navodi kao onaj koji je lansirao token; gdje ga "
+                   "ne navodi, novčanik kreatora upisan u računu pump.fun krivulje tog tokena na Solani (novčanik "
+                   "koji prima naknade kreatora i može se promijeniti). Provjera tokena kaže koji od ta dva "
+                   "prikazuje. Račun koji pripada programu nikad se ne prikazuje kao nečiji novčanik. Ranija "
+                   "bondanja novčanika su donja granica: vidimo samo ona koja su bondala dok smo pratili.",
+        jm_entry="Svako bondanje broji se od trenutka kad smo ga prvi put vidjeli. Ono koje smo našli tri tjedna "
+                 "nakon bondanja ne govori ništa o svoja prva tri tjedna, pa u brojanje ulazi u toj dobi, ne prije. "
+                 "Ono koje je već bilo mrtvo kad smo ga našli izostavlja se.",
+        jm_found="Zašto su brojke koje tracker označava „kako je nađeno” previsoke: broje svako bondanje od njegova "
+                 "početka, i ona koja smo našli tjednima kasnije, a dotad su mnoga mrtva bondanja nestala s popisa "
+                 "koji čitamo, pa su za pronaći ostala uglavnom preživjela. Ova stranica ne prikazuje nijednu od "
+                 "njih.",
+        jm_more="Metoda i podaci na trackeru",
         video="Demo video", track="Kategorija",
         rd_h="README",
         rd_p="README opisuje što je napravljeno od 1. prosinca, kako se koriste podaci i kako sve pokrenuti. Javan je "
@@ -882,7 +940,67 @@ def _solana(lang, b=None):
     return "".join(out)
 
 
-def _judges(lang):
+DATA_FILES = (("data.json", "/graduation-survival/data.json"),
+              ("survival.csv", "/graduation-survival/survival.csv"))   # served noindex by the tracker
+COUNTS_CMD = "python3 -m longtail.lt2 --counts"
+
+
+def _lt2_mod():
+    """longtail.lt2 (the analysis of Graduation Survival 2), or None while it is not in the tree."""
+    try:
+        from longtail import lt2
+        return lt2
+    except Exception:  # noqa: BLE001 - the page never breaks because a module is missing or broken
+        return None
+
+
+def _offers(mod, *names):
+    return all(callable(getattr(mod, n, None)) for n in names)
+
+
+def _pump_share(d):
+    """(share, pump.fun graduations, all graduations, the others are few): how much of the sample is pump.fun, from
+    the same groups as the tiles. None when it cannot be read."""
+    groups = _dict(_dict(_dict(_lt2_block(d)).get("curve")).get("groups"))
+    ns = {lp: _dict(g).get("n") for lp, g in groups.items() if lp != "all"}
+    ns = {lp: int(n) for lp, n in ns.items() if _isnum(n) and n > 0}
+    total, pump = sum(ns.values()), ns.get("pump.fun")
+    if not total or not pump:
+        return None
+    small = getattr(_lt(), "SMALL_N", 100)
+    few = all(ns.get(lp, 0) < small for lp in ("letsbonk", "bags"))
+    return pump / total, pump, total, few
+
+
+def _pct1(x, lang):
+    """A share with one decimal, rounded down, so 99.96 % never reads as 100 %."""
+    s = "100" if x >= 1 else f"{math.floor(x * 1000) / 10:.1f}"
+    return s + "%" if lang == "en" else s.replace(".", ",") + " %"
+
+
+def _judges_lt2(lang, d):
+    """LT2: the data files, the read-only counts command, how much of the sample is pump.fun and the method in plain
+    words. Only with summary()["lt2"]; the two files and the command only when longtail.lt2 offers them."""
+    t = T[lang]
+    if _lt2_block(d) is None:
+        return ""
+    out, lt2 = [], _lt2_mod()
+    if _offers(lt2, "counts", "main"):
+        out.append(f"<p>{esc(t['jd_repro'])} <code>{esc(COUNTS_CMD)}</code> {esc(t['jd_repro_note'])}</p>")
+    if _offers(lt2, "public_json", "survival_csv"):
+        links = " · ".join(f'<a href="{href}" rel=nofollow>{esc(name)}</a>' for name, href in DATA_FILES)
+        out.append(f"<p>{esc(t['jd_data'])} {links}</p>")
+    ps = _pump_share(d)
+    if ps:
+        line = t["jd_pump"].format(p=_pct1(ps[0], lang), n=_num(ps[1], lang), m=_num(ps[2], lang))
+        out.append(f"<p>{esc(line + (' ' + t['jd_gap'] if ps[3] else ''))}</p>")
+    items = "".join(f"<li>{esc(t[k])}</li>" for k in ("jm_dead", "jm_rug", "jm_creator", "jm_entry", "jm_found"))
+    out.append(f"<h3>{t['jm_h']}</h3><ul>{items}</ul>"
+               f"<p class=hk-more>{_a(TRACKER[lang] + '#method', t['jm_more'] + ' →')}</p>")
+    return "".join(out)
+
+
+def _judges(lang, d=None):
     t = T[lang]
     cmd = ("git clone --depth 1 " + REPO_URL + "\ncd crypto-bot\n"
            "python3 -m unittest tests.test_longtail_offline tests.test_longtailui_offline")
@@ -901,6 +1019,10 @@ def _judges(lang):
         extra.append(f"<li>{esc(t['track'])}: {esc(track[:120])}</li>")
     if extra:
         out.append("<ul>" + "".join(extra) + "</ul>")
+    try:
+        out.append(_judges_lt2(lang, d))
+    except Exception as e:  # noqa: BLE001 - the judges' lines of before stay whatever the new part does
+        print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
     return "".join(out)
 
 
@@ -941,7 +1063,7 @@ def page(lang="en", msg=None, readme=None, now=None):
         parts.extend(lead)
         parts.append(_try(lang))
     for fn in (lambda: _numbers(lang, now, live), lambda: _coingecko(lang),
-               lambda: _solana(lang, _lt2_block(live[0])), lambda: _judges(lang)):
+               lambda: _solana(lang, _lt2_block(live[0])), lambda: _judges(lang, live[0])):
         try:
             parts.append(fn())
         except Exception as e:  # noqa: BLE001 - one broken section never takes the page down

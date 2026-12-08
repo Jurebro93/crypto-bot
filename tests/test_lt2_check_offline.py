@@ -149,6 +149,21 @@ def lt2_module(fake):
 
 
 @contextlib.contextmanager
+def without_attr(obj, name):
+    """`obj` without its attribute `name` for the block: the state before another lane's piece is merged. A no-op when
+    the attribute is not there."""
+    gone = object()
+    had = vars(obj).get(name, gone)
+    if had is not gone:
+        delattr(obj, name)
+    try:
+        yield
+    finally:
+        if had is not gone:
+            setattr(obj, name, had)
+
+
+@contextlib.contextmanager
 def summary_with(lt2_block, base=None):
     """summary() as computed for the test database, with `lt2_block` as its "lt2" key (None: no such key)."""
     if base is None:
@@ -571,7 +586,8 @@ class CreatorFromTheCurve(Db):
         net = Net(accounts={TT.MINT: mint_acc(), TT.GRAD_POOL: POOL_ACC,
                             PC.curve_address(TT.MINT): curve_acc_with(creator) if creator else curve_acc(1)})
         K.reset()
-        ctx = mock.patch.object(PC, "curve_creator", fake_fn, create=True) if fake_fn else contextlib.nullcontext()
+        ctx = (mock.patch.object(PC, "curve_creator", fake_fn, create=True) if fake_fn
+               else without_attr(PC, "curve_creator"))
         with ctx, lt2_module(self.fake), summary_with(contract()):
             code, body = P.handle("GET", P.PATHS[lang], {"token": TT.MINT}, None, "1.2.3.4", UA, lang, con=self.con,
                                   now=TT.CREATED + 14 * 60, fetch=net)
@@ -613,8 +629,7 @@ class CreatorFromTheCurve(Db):
         en, _net = self.live(None)                                   # 32 zero bytes
         self.assertIn("Creator not known yet.", en)
         w = wallet("curve-creator-3")
-        en, _net = self.live(w, fake_fn=None)                        # the collection lane's reader is not there yet
-        self.assertFalse(hasattr(PC, "curve_creator"), "this test covers the state before the reader is merged")
+        en, _net = self.live(w, fake_fn=None)                        # as if the collection lane's reader were not there
         self.assertIn("Creator not known yet.", en)
         self.assertNotIn(short(w), en)
 
@@ -976,7 +991,7 @@ class HkBase(Db):
 
     def page(self, lang="en", block="own", figure="own", now=NOW):
         fig = self.figure if figure == "own" else figure
-        ctx = mock.patch.object(LT, "figure", fig, create=True) if fig else contextlib.nullcontext()
+        ctx = mock.patch.object(LT, "figure", fig, create=True) if fig else without_attr(LT, "figure")
         with ctx, summary_with(self.block if block == "own" else block):
             return H.page(lang, now=now)
 
@@ -1058,8 +1073,7 @@ class Hackathon(HkBase):
             self.assertNotIn("value=", lead)                          # the field is always empty
 
     def test_without_figure_the_tiles_stay(self):
-        self.assertFalse(hasattr(LT, "figure"), "replace this test's premise once the tracker page has figure()")
-        html = self.page("en", figure=None)
+        html = self.page("en", figure=None)                          # as if the tracker page had no figure()
         self.assertEqual(len(self.tiles(html)), 5)
         self.assertNotIn("<figure", hk_main(html))
         self.assertNotIn("Full chart and table", html)
@@ -1223,7 +1237,9 @@ class Hackathon(HkBase):
                 for bad in HK_BAD + ("$",):
                     self.assertNotIn(bad, body, (lang, bad))
                 self.assertRegex(html, r'<meta name="?robots"? content="noindex')
-                self.assertNotIn("as found", body.lower())
+                above = body[:body.index("<h2 id=judges class=s>")].lower()   # the judges' part explains the words
+                self.assertNotIn("as found", above)
+                self.assertNotIn("kako je nađeno", above)
 
     def test_every_rug_text_names_the_first_six_hours(self):
         for key, v in H.T["en"].items():
@@ -1331,6 +1347,194 @@ class HackathonJobs(HkBase):
         en = hk_text(self.page("en", block=None))
         self.assertNotIn("migrations per day", en)
         self.assertNotIn("100 tokens per call", en)
+
+
+# ---------- item 9: "For the judges" ------------------------------------------------------------------------------------
+
+def offering(*names):
+    """A stand-in longtail.lt2 that offers exactly these functions."""
+    m = types.ModuleType("longtail.lt2")
+    for n in names:
+        setattr(m, n, lambda *a, **k: None)
+    return m
+
+
+class HackathonJudges(HkBase):
+    ALL = ("counts", "main", "public_json", "survival_csv")
+    METHOD = ("jm_dead", "jm_rug", "jm_creator", "jm_entry", "jm_found")
+
+    def judges(self, lang="en", block="own", mod="all"):
+        with lt2_module(offering(*self.ALL) if mod == "all" else mod):
+            html = self.page(lang, block=block)
+        return hk_part(html, "judges", "readme"), html
+
+    def test_share_of_pump_fun_and_the_method_with_the_lt2_part(self):
+        part, html = self.judges("en")
+        text = html_lib.unescape(re.sub(r"<[^>]+>", " ", part))
+        self.assertIn("pump.fun is 99.5% of the sample (11,346 of 11,398 graduations). letsbonk and bags: only a few "
+                      "found so far. That is a gap in our discovery, not a finding about those launchpads.", text)
+        self.assertIn("<h3>The method in plain words</h3><ul>", part)
+        self.assertEqual(part.count("<li>"), len(self.METHOD))
+        for key in self.METHOD:
+            self.assertIn(H.T["en"][key], text, key)
+        for must in ("at or below a tenth of the graduation price", "Dead is final", "Rug in the first 6 hours",
+                     "80% or more within 5 minutes", "half of the level before the fall",
+                     "the creator wallet written in the token's pump.fun curve account",
+                     "Each graduation counts from when we first saw it", "“as found” are too high",
+                     "This page shows none of them."):
+            self.assertIn(must, text)
+        self.assertIn('<a href="/graduation-survival#method">Method and data on the tracker →</a>', part)
+        part, _html = self.judges("hr")
+        text = html_lib.unescape(re.sub(r"<[^>]+>", " ", part))
+        self.assertIn("pump.fun čini 99,5 % uzorka (11.346 od 11.398 bondanja). letsbonk i bags: zasad ih je "
+                      "pronađeno samo nekoliko. To je rupa u našem pronalaženju, a ne nalaz o tim launchpadima.", text)
+        for key in self.METHOD:
+            self.assertIn(H.T["hr"][key], text, key)
+        self.assertIn("Rug u prvih 6 sati", text)
+        self.assertIn('<a href="/hr/prezivljavanje-nakon-bondanja#method">', part)
+
+    def test_the_share_is_computed_and_the_gap_sentence_only_while_the_others_are_few(self):
+        g = self.block["curve"]["groups"]
+        g["letsbonk"]["n"], g["bags"]["n"] = 2000, 1654                # 11,346 of 15,000 = 75.64 %
+        text = html_lib.unescape(re.sub(r"<[^>]+>", " ", self.judges("en")[0]))
+        self.assertIn("pump.fun is 75.6% of the sample (11,346 of 15,000 graduations).", text)
+        self.assertNotIn("a gap in our discovery", text)
+        g["letsbonk"]["n"], g["bags"]["n"] = 0, None                   # nothing else found at all
+        text = html_lib.unescape(re.sub(r"<[^>]+>", " ", self.judges("en")[0]))
+        self.assertIn("pump.fun is 100% of the sample (11,346 of 11,346 graduations). letsbonk and bags: only a few",
+                      text)
+        del g["pump.fun"]                                             # cannot be read: no sentence, the rest stays
+        part = self.judges("en")[0]
+        self.assertNotIn("pump.fun is", part)
+        self.assertIn("The method in plain words", part)
+
+    def test_one_decimal_rounded_down(self):
+        self.assertEqual(H._pct1(0.995438, "en"), "99.5%")
+        self.assertEqual(H._pct1(0.995438, "hr"), "99,5 %")
+        self.assertEqual(H._pct1(0.99996, "en"), "99.9%")             # never "100%" while something else was found
+        self.assertEqual(H._pct1(1.0, "en"), "100%")
+        self.assertEqual(H._pct1(0.5, "hr"), "50,0 %")
+
+    def test_data_files_and_counts_command_only_when_lt2_offers_them(self):
+        cmd = "<code>python3 -m longtail.lt2 --counts</code>"
+        links = ('<a href="/graduation-survival/data.json" rel=nofollow>data.json</a> · '
+                 '<a href="/graduation-survival/survival.csv" rel=nofollow>survival.csv</a>')
+        for lang in ("en", "hr"):
+            part, _html = self.judges(lang)
+            self.assertIn(cmd, part, lang)
+            self.assertIn(links, part, lang)
+            self.assertIn(H.esc(H.T[lang]["jd_repro"]), part, lang)
+            self.assertIn(H.esc(H.T[lang]["jd_data"]), part, lang)
+        for mod in (None, offering(), offering("counts"), offering("public_json")):   # absent or half there
+            part, _html = self.judges("en", mod=mod)
+            self.assertNotIn("longtail.lt2", part)
+            self.assertNotIn("data.json", part)
+            self.assertNotIn("survival.csv", part)
+            self.assertIn("The method in plain words", part)          # the method and the share need no module
+            self.assertIn("pump.fun is 99.5% of the sample", part)
+        part, _html = self.judges("en", mod=offering("counts", "main"))
+        self.assertIn(cmd, part)
+        self.assertNotIn("data.json", part)
+        part, _html = self.judges("en", mod=offering("public_json", "survival_csv"))
+        self.assertNotIn("longtail.lt2", part)
+        self.assertIn(links, part)
+
+    def test_without_the_lt2_part_the_section_is_the_one_from_before(self):
+        for lang in ("en", "hr"):
+            for block in (None, "not a dict"):
+                part, html = self.judges(lang, block=block)
+                with summary_with(None) as d:
+                    self.assertEqual(part, H._judges(lang))
+                    self.assertEqual(part, H._judges(lang, d))
+                for key in self.METHOD + ("jm_h", "jd_data", "jd_repro", "jd_gap"):
+                    self.assertNotIn(H.esc(H.T[lang][key])[:40], part, (lang, key))
+                self.assertNotIn("longtail.lt2", html)
+                self.assertNotIn("data.json", html)
+
+    def test_the_lines_of_before_are_kept_and_the_check_link_count_stays(self):
+        for lang in ("en", "hr"):
+            part, html = self.judges(lang)
+            self.assertIn("python3 -m unittest tests.test_longtail_offline tests.test_longtailui_offline", part)
+            self.assertIn(f'<a href="{P.PATHS[lang]}">{P.T[lang]["title"]}</a>', part)
+            self.assertIn("<code>python3 -m longtail.check &lt;mint&gt;</code>", part)
+            self.assertEqual(html.count(f'href="{P.PATHS[lang]}"'), 2)   # the shared test's count, with the new part
+            self.assertLess(part.index("python3 -m longtail.check"), part.index("python3 -m longtail.lt2"))
+
+    def test_a_failure_in_the_new_part_keeps_the_lines_of_before(self):
+        with mock.patch.object(H, "_pump_share", side_effect=RuntimeError("no groups")), \
+                mock.patch("builtins.print"):
+            part, html = self.judges("en")
+        self.assertIn("python3 -m unittest tests.test_longtail_offline", part)
+        self.assertIn("python3 -m longtail.check", part)
+        self.assertNotIn("The method in plain words", part)
+        self.assertIn("<h2 id=readme class=s>", html)
+
+    def test_no_forbidden_word_no_address_and_both_languages_in_step(self):
+        for lang in ("en", "hr"):
+            part, _html = self.judges(lang)
+            for bad in HK_BAD + ("$", "scammer", "rugger", "serial", "prevarant", "ruger"):
+                self.assertNotIn(bad, part, (lang, bad))
+            self.assertIsNone(re.search(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b", part), lang)
+        en, hr = self.judges("en")[0], self.judges("hr")[0]
+        for tag in ("<p", "<li>", "<a ", "<code>", "<h3>"):
+            self.assertEqual(en.count(tag), hr.count(tag), tag)
+
+
+class RealPieces(HkBase):
+    """The real pieces of the other lanes of Graduation Survival 2. Each test is skipped while its piece is not in this
+    tree; once the lanes are merged none of them may be skipped (the handover says so)."""
+
+    def test_the_real_figure_fills_the_slots_it_has_a_chart_for(self):
+        real = vars(LT).get("figure")
+        if not callable(real):
+            self.skipTest("ui.longtailpub.figure is not merged into this tree yet")
+        addr = re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b")
+        for lang in ("en", "hr"):
+            with summary_with(self.block) as d:
+                shown = 0
+                for key in FIG_KEYS:
+                    out = real(key, d, lang, compact=True)             # the call the page makes: it must not raise
+                    self.assertIsInstance(out, str, key)
+                    shown += bool(out.strip()) and not addr.search(out)
+                html = H.page(lang, now=NOW)
+            lead = hk_part(html, "answers", "numbers")
+            self.assertEqual(lead.count("<div class=hk-fig>"), shown, lang)
+            self.assertGreater(shown, 0, "no chart at all for the contract's data")
+            self.assertEqual(len(self.tiles(html)), 5)
+            self.assertIsNone(addr.search(hk_main(html)), lang)
+
+    def test_the_real_lt2_takes_the_calls_the_check_and_the_page_make(self):
+        try:
+            from longtail import lt2
+        except ImportError:
+            self.skipTest("longtail/lt2.py is not merged into this tree yet")
+        import inspect
+        w, pool = wallet("real-lt2"), "pool"
+        inspect.signature(lt2.fate_one).bind(self.con, pool)
+        inspect.signature(lt2.creator_history).bind(self.con, w, before_ts=NOW, limit=K.CREATOR_ROWS,
+                                                    exclude_pool=pool, month_rates=None)
+        inspect.signature(lt2.month_rates).bind(self.block)
+        inspect.signature(lt2.listable).bind(self.con, w)
+        self.assertIsInstance(lt2.show_wallets(), bool)
+        self.assertFalse(isinstance(lt2.not_shown(), (str, bytes)))
+        w in lt2.not_shown()                                           # a container of addresses
+        self.assertTrue(H._offers(lt2, "counts", "main"), "the counts command of the judges' section")
+        self.assertTrue(H._offers(lt2, "public_json", "survival_csv"), "the two data files of the judges' section")
+        with summary_with(self.block):
+            part = hk_part(H.page("en", now=NOW), "judges", "readme")
+        self.assertIn("python3 -m longtail.lt2 --counts", part)
+        self.assertIn("/graduation-survival/data.json", part)
+
+    def test_the_real_curve_reader_reads_the_account_the_check_fetches(self):
+        real = vars(PC).get("curve_creator")
+        if not callable(real):
+            self.skipTest("pumpcurve.curve_creator is not merged into this tree yet")
+        import base64
+        w = wallet("real-reader")
+        raw = base64.b64decode(curve_acc_with(w)["data"][0])
+        self.assertEqual(tuple(real(raw)), (w, False))
+        self.assertEqual(K._curve_creator(raw), {"wallet": w, "pda": False})
+        self.assertIsNone(K._curve_creator(base64.b64decode(curve_acc(1)["data"][0])))   # no creator in the bytes
 
 
 class ChartMarker(unittest.TestCase):

@@ -146,6 +146,92 @@ class Readme(unittest.TestCase):
         self.assertNotIn("LONGTAIL_USE_MAIN_KEY", self.judges)
 
 
+# Graduation Survival 2 (9.12.2026): the judges' part also names what the other lanes of that work add. While one of
+# those files is not in this tree the test that needs it is skipped (never passed silently); after the merges none of
+# them may be skipped.
+LT2_FILES = {"longtail/lt2.py", "longtail/life.py", "longtail/crash.py", "longtail/creators.py", "longtail/capture.py",
+             "longtail/kohorta.py"}
+COUNTS_LINE = "python3 -m longtail.lt2 --counts --db longtail_sample/survival.db"
+
+
+class Lt2(unittest.TestCase):
+    def setUp(self):
+        self.judges = _judges_part(_read("README.md"))
+        self.flat = re.sub(r"\s+", " ", self.judges)
+
+    def part(self, start, end):
+        return self.judges[self.judges.index("\n" + start + "\n"):self.judges.index("\n" + end + "\n")]
+
+    def test_data_files_counts_command_and_what_was_kept(self):
+        for url in (LIVE + "/data.json", LIVE + "/survival.csv", "https://memesonar.app/hackathon"):
+            self.assertIn(url, self.judges)
+        self.assertIn("served with a noindex header", self.flat)
+        self.assertIn("\n```\n" + COUNTS_LINE + "\n```\n", self.judges)
+        self.assertIn("It only reads the database of step 2", self.flat)
+        self.assertIn("so these are the counts of your sample day, not the site's", self.flat)
+        self.assertIn(LIVE + "/sample.tsv", self.judges)                     # hk/q's sample list
+        self.assertIn("python3 -m longtail.check <token address>", self.judges)   # hk/ulazi's check lines
+        self.assertIn(LIVE + "/check", self.judges)
+
+    def test_the_method_in_plain_words(self):
+        method = re.sub(r"\s+", " ", self.part("## The method in plain words", "## How Coingecko API is used"))
+        for must in ("**Dead.**", "at or below a tenth of the graduation price", "Dead is final",
+                     "**Rug in the first 6 hours.**", "80% or more within 5 minutes",
+                     "half of the level before the fall", "**Creator, by source.**",
+                     "the creator wallet written in the token's pump.fun curve account",
+                     "**Each graduation counts from when we first saw it.**",
+                     '**Why "as found" numbers are too high.**', "mostly survivors were left to find",
+                     "`longtail/lt2.py`"):
+            self.assertIn(must, method)
+        limits = re.sub(r"\s+", " ", self.judges[self.judges.index("\n## Limits\n"):])
+        self.assertIn("pump.fun is 99.5% of the sample", limits)
+        self.assertIn("a gap in our discovery, not a finding about those launchpads", limits)
+
+    def test_new_endpoints_and_solana_reads_are_named(self):
+        cg = self.part("## How Coingecko API is used", "## How Solana is used")
+        for ep in ("/ohlcv/day`", "/ohlcv/minute`", "/tokens/{token}/info`", "`/onchain/pools/megafilter` again"):
+            self.assertIn(ep, cg)
+        for f in ("longtail/gecko.py", "longtail/check.py", "longtail/life.py", "longtail/crash.py",
+                  "longtail/creators.py", "longtail/capture.py", "longtail/kohorta.py"):
+            self.assertIn("`" + f + "`", cg)
+        sol = self.part("## How Solana is used", "## Limits")
+        for m in ("`getMultipleAccounts`", "`getSignaturesForAddress`", "`getTransaction`"):
+            self.assertIn(m, sol)
+        self.assertIn("no extra call", sol)                                  # the check's creator read
+
+    def test_every_rug_names_the_first_six_hours_and_nobody_is_labelled(self):
+        for piece in re.split(r"\n\s*\n|\n(?=- |\| )", self.judges):
+            flat = re.sub(r"\s+", " ", piece)
+            if re.search(r"\brug", flat, re.I):
+                self.assertIn("first 6 hours", flat, flat[:90])
+        for bad in ("scammer", "rugger", "serial", "—"):
+            self.assertNotIn(bad, self.judges.lower(), bad)
+
+    def test_modules_named_are_in_the_tree(self):
+        named = set(re.findall(r"`((?:longtail|ui)/[a-z_0-9]+\.py)`", self.judges))
+        self.assertEqual(set(), LT2_FILES - named, "the judges' part no longer names these")
+        missing = sorted(n for n in named if not os.path.isfile(os.path.join(ROOT, n)))
+        if missing and set(missing) <= LT2_FILES:
+            self.skipTest("not merged into this tree yet: " + ", ".join(missing))
+        self.assertEqual([], missing)
+
+    def test_the_counts_command_is_one_lt2_takes(self):
+        try:
+            from longtail import lt2
+        except ImportError:
+            self.skipTest("longtail/lt2.py is not merged into this tree yet")
+        import contextlib
+        import io
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out, \
+                contextlib.redirect_stderr(io.StringIO()):
+            gone = os.path.join(tmp, "longtail_sample", "survival.db")
+            code = lt2.main(["--counts", "--db", gone])                      # the README's line, on a missing file
+            self.assertFalse(os.path.exists(gone), "the command only reads: it never creates the database")
+        self.assertEqual(code, 1)
+        self.assertIn("no readable database", out.getvalue())
+
+
 class EnvExample(unittest.TestCase):
     def test_names_only_empty_values_all_read_by_the_tracker(self):
         path = os.path.join(ROOT, ".env.example")
