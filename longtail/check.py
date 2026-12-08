@@ -17,6 +17,10 @@ failures in a row pause that source for 10 min; a bot never triggers a live call
 
 Never: SOLANA_RPC_URL (the real-money RPC), a signature, a trade, a wallet address in the result (the input when it is
 not a mint, authorities, holders, buyers), the API key in any output, a weight, threshold or formula in the text.
+One exception (owner, 8.12.2026, "Prikaži sve javno"; Graduation Survival 2): the wallet that launched the token, with
+its earlier graduations the tracker followed, as counts and dates next to the rate of all graduations of the same
+months. Never a label on the wallet, never a link to a person; a program-derived address, a wallet the tracker's
+wallet check does not pass and the owner's "not shown" list are never shown, and one switch hides every address.
 
 Counted (8.12., HK-PLUS-ULAZI): every CoinGecko request the check sends goes into the tracker's own call counter (table
 `calls` of the tracker's database, job "check"), the counter the judges' card, the /hackathon table and the jobs'
@@ -566,7 +570,23 @@ def _live_rpc(mint, pool, curve, fetch, deadline, calls):
                 except (ValueError, TypeError):
                     raw = b""
             out["curve"] = PC.parse_curve(raw) if c.get("owner") == PC.PUMP_PROGRAM else "unknown"
+            if c.get("owner") == PC.PUMP_PROGRAM:
+                out["creator"] = _curve_creator(raw)   # LT2: from the bytes this call already returned (no new call)
     return out
+
+
+def _curve_creator(raw):
+    """{"wallet", "pda"} read from a pump.fun curve account's bytes by pumpcurve.curve_creator (LT2, the collection
+    lane's function), or None: that function is missing, the bytes hold no creator, or anything goes wrong."""
+    fn = getattr(PC, "curve_creator", None)
+    if not callable(fn):
+        return None
+    try:
+        who, pda = fn(raw)
+    except Exception:  # noqa: BLE001
+        return None
+    who = _valid(who)
+    return {"wallet": who, "pda": bool(pda)} if who else None
 
 
 # ---------- cohort ------------------------------------------------------------------------------------------------------
@@ -582,14 +602,21 @@ def _s_at(curve, x):
 
 
 def _cohort(res, top5):
-    """cond, similar and first_buyers from summary() (nothing when it is computing or empty)."""
+    """cond, similar and first_buyers from summary() (nothing when it is computing or empty). Returns the summary's
+    data (or None), so what follows reads the same copy."""
     from ui import longtailpub as LT
     try:
         data, state = LT.summary()
     except Exception:  # noqa: BLE001
         data, state = None, "empty"
     if state != "ok" or not isinstance(data, dict):
-        return
+        return None
+    _cohort_fill(res, top5, data)
+    return data
+
+
+def _cohort_fill(res, top5, data):
+    from ui import longtailpub as LT
     lp, age = res["launchpad"], res["age_h"]
     g = (data.get("launchpads") or {}).get(lp)
     if g:
@@ -619,14 +646,118 @@ def _cohort(res, top5):
             res["first_buyers"] = {"pct": pct, "share": round(top5, 4)}
 
 
+# ---------- LT2: who launched it ----------------------------------------------------------------------------------------
+# Everything here reads the tracker's database and summary(): no outside call. Without longtail/lt2.py (or when it
+# fails) the result has no creator part and the page shows none, as before.
+
+CREATOR_ROWS = 5            # earlier graduations listed under the creator
+# A creator the tracker's wallet check has not read yet (no wallet_kind row) and with no earlier graduation the tracker
+# followed: True shows the bare address (the pump.fun curve account names it; nothing is counted against it), False
+# keeps every address back until the wallet check passed. One place to change it.
+SHOW_UNREAD_FIRST = True
+FATES = ("rug", "slow", "alive", "young")
+
+
+def _int(x):
+    try:
+        return max(0, int(x))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _history(h, pool, created):
+    """lt2.creator_history's dict with plain numbers, at most CREATOR_ROWS rows, never this token's own pool and never
+    a graduation that came after it (lt2 already leaves both out; the rows are checked once more), or None."""
+    if not isinstance(h, dict):
+        return None
+    items = []
+    for it in h.get("items") or ():
+        if not isinstance(it, dict) or it.get("pool") == pool or it.get("fate") not in FATES:
+            continue
+        ts = it.get("created_ts")
+        if created and ts and ts >= created:
+            continue
+        items.append({"pool": _valid(it.get("pool")), "name": it.get("name"), "created_ts": ts, "fate": it["fate"]})
+    exp = h.get("expected_died_24h")
+    return {"n": _int(h.get("n")), "died_24h": _int(h.get("died_24h")), "old_24h": _int(h.get("old_24h")),
+            "expected_died_24h": float(exp) if isinstance(exp, (int, float)) and not isinstance(exp, bool) else None,
+            "stands_out": h.get("stands_out") is True, "rugs": _int(h.get("rugs")),
+            "rugs_known": _int(h.get("rugs_known")), "alive_7d": _int(h.get("alive_7d")),
+            "old_7d": _int(h.get("old_7d")), "first_ts": h.get("first_ts"), "last_ts": h.get("last_ts"),
+            "items": items[:CREATOR_ROWS]}
+
+
+def _may_show(m, con, who, hist):
+    """True when the creator's address itself may be on the page. The owner's switch is on, the address is an
+    ordinary keypair address (never a program-derived one), it is not on the owner's "not shown" list, and:
+      * the tracker's wallet check passes (lt2.listable), or
+      * the check has no reading of this wallet yet (no wallet_kind row) and nothing but the bare address would be
+        shown: the tracker followed no earlier graduation of it. Counts of deaths and rugs are put next to an address
+        only after the wallet check passed; a wallet the check read as a program or service account is never shown."""
+    from ui import longtailpub as LT
+    try:
+        if not m.show_wallets() or not PC.on_curve(PC.b58decode(who)):
+            return False
+        hidden = m.not_shown() if callable(getattr(m, "not_shown", None)) else ()
+        if who in hidden:
+            return False
+    except Exception:  # noqa: BLE001 - when in doubt the address stays out
+        return False
+    try:
+        if con is not None and m.listable(con, who):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    if not SHOW_UNREAD_FIRST or hist is None or hist["n"]:
+        return False
+    try:
+        return not (con is not None and LT._q(con, "SELECT 1 FROM wallet_kind WHERE wallet=?", who))
+    except Exception:  # noqa: BLE001 - no wallet check table yet: nothing has been read about this wallet
+        return True
+
+
+def _creator(res, con, db, rpc_part, d_lt2):
+    """res["creator"] = {"known", "src", "wallet", "hist"}: `src` "gt" (CoinGecko's token info: who launched it),
+    "curve" (the creator wallet on the pump.fun curve account, which receives the creator fees) or another collection
+    source; `wallet` the address only when it may be shown; `hist` the wallet's earlier graduations the tracker
+    followed. From the tracker's row; for a token not in the store (or without a creator row yet), from the curve
+    bytes the Solana read of this check returned. Nothing without longtail.lt2."""
+    m = _lt2()
+    if m is None or not callable(getattr(m, "show_wallets", None)):
+        return
+    who = src = None
+    if isinstance(db, dict) and db.get("_lt2") and _valid(db.get("creator")):
+        who, src = db["creator"], db.get("creator_src") or "curve"
+    elif isinstance(rpc_part, dict) and isinstance(rpc_part.get("creator"), dict) \
+            and not rpc_part["creator"].get("pda"):
+        who, src = _valid(rpc_part["creator"].get("wallet")), "curve"
+    out = {"known": bool(who), "src": src if who else None, "wallet": None, "hist": None}
+    res["creator"] = out
+    if not who:
+        return
+    if con is not None and callable(getattr(m, "creator_history", None)):
+        try:
+            rates = m.month_rates(d_lt2) if isinstance(d_lt2, dict) and callable(getattr(m, "month_rates", None)) \
+                else None
+        except Exception:  # noqa: BLE001 - without the months' rates the counts stand alone
+            rates = None
+        try:
+            out["hist"] = _history(m.creator_history(con, who, before_ts=res["created_ts"], limit=CREATOR_ROWS,
+                                                     exclude_pool=res["pool"], month_rates=rates),
+                                   res["pool"], res["created_ts"])
+        except Exception:  # noqa: BLE001
+            out["hist"] = None
+    out["wallet"] = who if _may_show(m, con, who, out["hist"]) else None
+
+
 # ---------- the check ---------------------------------------------------------------------------------------------------
 
 def _blank(now):
     return {"state": None, "mint": None, "pool": None, "launchpad": None, "name": None, "created_ts": None,
             "age_h": None, "in_sample": False, "fate": None, "path": [], "path_src": None, "cond": [], "similar": None,
             "first_buyers": None, "solana": {"error": "unavailable"}, "liq_usd": None, "limited": None,
-            "sample": None, "note": None, "fdv0": None, "calls": {"cg": 0, "rpc": 0, "cached": False},
-            "checked_ts": int(now)}
+            "sample": None, "note": None, "fdv0": None, "creator": None,
+            "calls": {"cg": 0, "rpc": 0, "cached": False}, "checked_ts": int(now)}
 
 
 def _valid(text):
@@ -858,7 +989,11 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
     res["calls"]["cached"] = used_cache
     if res["state"] == "graduated" and res["created_ts"]:
         res["age_h"] = round(max(0.0, (now - res["created_ts"]) / 3600), 3)
-        _cohort(res, top5)
+        data = _cohort(res, top5)
+        try:   # LT2: database and summary only, never a call; a failure leaves the answer as it was
+            _creator(res, con, db, rpc_part, (data or {}).get("lt2"))
+        except Exception:  # noqa: BLE001
+            res["creator"] = None
     return res
 
 
@@ -920,6 +1055,29 @@ T = {
         "top5_lo": "The top 5 first buyers took {s} of the buying in the first 30 minutes: less concentrated than "
                    "{p} of the graduations we measured.",
         "d24": "24 h", "d168": "7 days",
+        # LT2: who launched it (the wording says where the address comes from)
+        "cr_h": "Who launched it",
+        "cr_gt": "Launched by {w}.",
+        "cr_curve": "Creator wallet on pump.fun (receives the creator fees): {w}.",
+        "cr_other": "Creator wallet: {w}.",
+        "cr_hidden": "The creator wallet is known; its address is not shown.",
+        "cr_unknown": "Creator not known yet.",
+        "cr_first": "The first graduation we tracked from this wallet.",
+        "cr_first_out": "No earlier graduation we tracked from this wallet.",
+        "cr_n1": "1 earlier graduation we tracked from this wallet.",
+        "cr_n": "{n} earlier graduations we tracked from this wallet.",
+        "cr_died": "Died within a day: {x} of {m}{base}.",
+        "cr_base": " (all graduations of the same months: about {y} of {m})",
+        "cr_rugs": "Rug in the first 6 hours: {z} of {k} measured.",
+        "cr_alive": "Alive at 7 days: {w} of {o}.",
+        "cr_span": "Graduated from {a} to {b}.",
+        "cr_span1": "Graduated {a}.",
+        "cr_span_day": "All graduated on {a}.",
+        "cr_f_rug": "rug in its first 6 hours", "cr_f_slow": "dead", "cr_f_alive": "alive at 7 days",
+        "cr_f_young": "alive, younger than 7 days",
+        "cr_grad": "graduated {d}",
+        "cr_note": "Facts only (counts and dates). This is not an accusation; check the wallet on the block explorer.",
+        "cr_method": "How we count",
     },
     "hr": {
         "invalid": "To nije adresa Solana tokena.",
@@ -969,6 +1127,28 @@ T = {
         "top5_lo": "Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: manje koncentrirano nego {p} "
                    "izmjerenih bondanja.",
         "d24": "24 h", "d168": "7 dana",
+        "cr_h": "Tko ga je lansirao",
+        "cr_gt": "Lansirao ga je novčanik {w}.",
+        "cr_curve": "Novčanik kreatora na pump.funu (prima naknade kreatora): {w}.",
+        "cr_other": "Novčanik kreatora: {w}.",
+        "cr_hidden": "Novčanik kreatora je poznat; adresa se ne prikazuje.",
+        "cr_unknown": "Kreator još nije poznat.",
+        "cr_first": "Prvo bondanje ovog novčanika koje smo pratili.",
+        "cr_first_out": "Nema ranijeg bondanja ovog novčanika koje smo pratili.",
+        "cr_n1": "Ranija bondanja ovog novčanika koja smo pratili: 1.",
+        "cr_n": "Ranija bondanja ovog novčanika koja smo pratili: {n}.",
+        "cr_died": "Umrlo unutar jednog dana: {x} od {m}{base}.",
+        "cr_base": " (sva bondanja istih mjeseci: oko {y} od {m})",
+        "cr_rugs": "Rug u prvih 6 sati: {z} od {k} izmjerenih.",
+        "cr_alive": "Živo nakon 7 dana: {w} od {o}.",
+        "cr_span": "Bondala su od {a} do {b}.",
+        "cr_span1": "Bondalo je {a}.",
+        "cr_span_day": "Sva su bondala {a}.",
+        "cr_f_rug": "rug u prvih 6 sati", "cr_f_slow": "mrtav", "cr_f_alive": "živ nakon 7 dana",
+        "cr_f_young": "živ, mlađi od 7 dana",
+        "cr_grad": "bondao {d}",
+        "cr_note": "Samo činjenice (brojevi i datumi). Ovo nije optužba; provjeri novčanik na exploreru.",
+        "cr_method": "Kako brojimo",
     },
 }
 
@@ -1063,6 +1243,59 @@ def _sol_reason(res, lang):
         auth += t["risky"].format(ext=", ".join(s["risky_ext"]))
     risky = bool(s.get("mint_auth") or s.get("freeze_auth") or s.get("risky_ext"))
     return t["sol"].format(slot=_num(s.get("slot"), lang), what=t["sol_join"].join(bits), auth=auth), risky
+
+
+def _about(v, lang):
+    """An expected count in plain form: whole numbers as they are, others with one decimal (HR decimal comma)."""
+    s = f"{v:.1f}"
+    s = s[:-2] if s.endswith(".0") else s
+    return s if lang == "en" else s.replace(".", ",")
+
+
+def _day(ts, lang):
+    return _fmt()._date(ts, lang).rstrip(".")   # the HR date ends with a dot; the sentence adds its own
+
+
+def creator_lines(res, lang="en"):
+    """The creator block as text for the page: {"who": sentence with "{w}" where the address goes (or without it),
+    "wallet": the address or None, "facts": [sentences], "rows": [{"name", "pool", "text"}], "note": bool}, or None
+    when the result has no creator part (not a graduation, or before LT2). Counts and dates only: no label, no rate
+    the visitor would have to interpret without the rate of all graduations of the same months next to it."""
+    lang = "hr" if lang == "hr" else "en"
+    c, t = res.get("creator"), T[lang]
+    if res.get("state") != "graduated" or not isinstance(c, dict):
+        return None
+    if not c.get("known"):
+        return {"who": t["cr_unknown"], "wallet": None, "facts": [], "rows": [], "note": False}
+    w = c.get("wallet")
+    who = t["cr_hidden"] if not w else t.get("cr_" + str(c.get("src")), t["cr_other"])
+    facts, rows, h = [], [], c.get("hist")
+    if h is not None:
+        n = h["n"]
+        if not n:
+            facts.append(t["cr_first" if res.get("in_sample") else "cr_first_out"])
+        else:
+            facts.append(t["cr_n1"] if n == 1 else t["cr_n"].format(n=_num(n, lang)))
+            if h["old_24h"]:
+                m = _num(h["old_24h"], lang)
+                base = t["cr_base"].format(y=_about(h["expected_died_24h"], lang), m=m) \
+                    if h["expected_died_24h"] is not None else ""
+                facts.append(t["cr_died"].format(x=_num(h["died_24h"], lang), m=m, base=base))
+            if h["rugs_known"]:
+                facts.append(t["cr_rugs"].format(z=_num(h["rugs"], lang), k=_num(h["rugs_known"], lang)))
+            if h["old_7d"]:
+                facts.append(t["cr_alive"].format(w=_num(h["alive_7d"], lang), o=_num(h["old_7d"], lang)))
+            a, b = h.get("first_ts"), h.get("last_ts")
+            if a and b:
+                da, db_ = _day(a, lang), _day(b, lang)
+                facts.append(t["cr_span"].format(a=da, b=db_) if da != db_ else
+                             t["cr_span1" if n == 1 else "cr_span_day"].format(a=da))
+            if w:   # the wallet's other tokens are listed only next to its address (they lead straight to it)
+                for it in h["items"]:
+                    bits = [t["cr_grad"].format(d=_day(it["created_ts"], lang))] if it.get("created_ts") else []
+                    bits.append(t["cr_f_" + it["fate"]])
+                    rows.append({"name": it.get("name"), "pool": it.get("pool"), "text": " · ".join(bits)})
+    return {"who": who, "wallet": w, "facts": facts, "rows": rows, "note": bool(w)}
 
 
 def reasons(res, lang="en"):

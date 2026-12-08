@@ -9,7 +9,8 @@ Solana call, with its own cap, breakers, per-visitor limit and bot rule); this m
 small inline SVG draws the token's path since graduation from the points the check returned (spark_svg, 0 calls).
 
 Never: the pasted text in the URL path (the form is a POST to the same path), the pasted text echoed back when it is
-not a token, a wallet address on the page, anything stored. GET carries only what our own links carry: ?token=<mint>
+not a token, a wallet address on the page (one exception, owner 8.12.2026: the wallet that launched the token, as a
+block explorer link next to counts and dates of its earlier graduations; see _creator), anything stored. GET carries only what our own links carry: ?token=<mint>
 and ?pool=<pool> (the pool is resolved from the tracker's database only). The page is noindex, nofollow, no-store,
 without a canonical link, not in the sitemap; run_ui calls handle() before ui/public.route (integrator hook).
 """
@@ -114,6 +115,9 @@ padding:8px 12px;background:var(--soft);min-width:0}.ltc-fx b{display:block;font
 .ltc-cp input{font-size:16px;width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);
 border-radius:10px;font-family:ui-monospace,Menlo,monospace}
 .ltc-cr{color:var(--mut);font-size:13.5px;margin:14px 0 0}.ltc-cr a{color:var(--acc)}
+.ltc-cb{margin:12px 0 6px}.ltc-cb h2{font-size:16px;line-height:1.35;margin:0 0 2px}.ltc-cb p{margin:4px 0;
+line-height:1.5;overflow-wrap:anywhere}.ltc-cb a{color:var(--acc)}.ltc-cb li span{color:var(--mut);font-size:14px}
+.ltc-cb code{font-family:ui-monospace,Menlo,monospace;font-size:14.5px}
 .ltc-sp{margin:10px 0 8px;max-width:400px}.ltc-sp svg{display:block;width:100%;height:auto;max-width:100%}
 .ltc-sp text{font:12px Inter,system-ui,sans-serif;fill:var(--mut)}.ltc-sp .ax{stroke:var(--line)}
 .ltc-sp .gl{stroke:var(--line)}.ltc-sp .r{stroke:var(--mut)}
@@ -217,6 +221,50 @@ def _copy(res, lang, path):
     url = f"{_base()}{path}?token={mint}"
     return (f"<div class=ltc-cp><p class=ltc-t>{esc(T[lang]['copy'])}</p>"
             f"<input type=text readonly value=\"{esc(url)}\" aria-label=\"{esc(T[lang]['copy'])}\"></div>")
+
+
+def short_addr(a):
+    """AbCd…WxYz: how an address is written on the page (the full one is in the link and its title)."""
+    return f"{a[:4]}…{a[-4:]}"
+
+
+def _creator(res, lang):
+    """LT2: who launched the token and how that wallet's earlier graduations ended, as the core returned it (database
+    only, 0 outside calls), or "". The one wallet address on this page (owner, 8.12.2026): a link to the block
+    explorer with the full address in its title, no label on the wallet and no link to a person."""
+    try:
+        from longtail import check as K
+        from ui import longtailpub as LT
+        c = K.creator_lines(res, lang)
+        if not c:
+            return ""
+        t = K.T[lang]
+        w = _addr(c.get("wallet"))
+        who = esc(c["who"])
+        if w and "{w}" in c["who"]:
+            a = (f"<a href=\"https://solscan.io/account/{w}\" rel=\"nofollow noopener\" target=_blank "
+                 f"title=\"{w}\"><code>{esc(short_addr(w))}</code></a>")
+            who = esc(c["who"]).replace("{w}", a)
+        elif "{w}" in c["who"]:
+            return ""
+        out = [f"<div class=ltc-cb><h2>{esc(t['cr_h'])}</h2><p>{who}</p>"]
+        if c["facts"]:
+            out.append(f"<p>{esc(' '.join(c['facts']))}</p>")
+        rows = []
+        for r in c["rows"]:
+            pool = _addr(r.get("pool"))
+            name = esc((r.get("name") or "").strip()[:40] or "?")
+            link = f"<a href=\"{PATHS[lang]}?pool={pool}\">{name}</a>" if pool else name
+            rows.append(f"<li>{link} <span>{esc(r['text'])}</span></li>")
+        if rows:
+            out.append("<ul>" + "".join(rows) + "</ul>")
+        if c["note"] or c["facts"]:
+            note = esc(t["cr_note"]) + " " if c["note"] else ""
+            out.append(f"<p class=ltc-t>{note}<a href=\"{LT.PUB[lang]}#method\">{esc(t['cr_method'])}</a></p>")
+        out.append("</div>")
+        return "".join(out)
+    except Exception:  # noqa: BLE001 - the result stands without the block
+        return ""
 
 
 def _similar(res, lang, con):
@@ -373,6 +421,7 @@ def _result(res, lang, path, con=None):
     parts.append(_spark(res, lang))   # HK-PLUS-GRAF: under the headline, above the reasons
     if rs:
         parts.append("<ul>" + "".join(f"<li>{esc(r)}</li>" for r in rs) + "</ul>")
+    parts.append(_creator(res, lang))
     parts.append(_similar(res, lang, con))
     if res.get("checked_ts"):
         parts.append(f"<p class=ltc-t>{esc(t['checked'].format(t=_utc(res['checked_ts'], lang)))}</p>")

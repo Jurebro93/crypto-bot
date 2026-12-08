@@ -347,6 +347,290 @@ class OneRuleExamples(Db):
         self.assertGreaterEqual(len(want), S.MIN_SHOWN)
 
 
+# ---------- item 2: who launched it ------------------------------------------------------------------------------------
+
+LABELS = ("scammer", "rugger", "serial", "prevarant", "ruger", "twitter.com", "x.com/", "@")
+
+
+def page_text(html):
+    """The result card only (the page's own styles, form and footer are not what is being checked)."""
+    a = html.index("<section class=ltc-res")
+    return html[a:html.index("</section>", a)]
+
+
+class Creator(Db):
+    def setUp(self):
+        super().setUp()
+        self.w = wallet("creator")
+        self.r0 = self.old_alive()
+        others = [r for r in sorted(self.rows, key=lambda r: r["created_ts"])
+                  if r["pool"] != self.r0["pool"] and r["created_ts"] < self.r0["created_ts"]][:3]
+        if len(others) < 3:
+            self.skipTest("the synthetic database has no three earlier graduations")
+        self.others = others
+        fates = ("rug", "slow", "alive")
+        self.hist = {"n": 3, "died_24h": 2, "old_24h": 3, "expected_died_24h": 1.6, "stands_out": False, "rugs": 1,
+                     "rugs_known": 3, "alive_7d": 0, "old_7d": 2, "first_ts": others[0]["created_ts"],
+                     "last_ts": others[-1]["created_ts"],
+                     "items": [{"pool": o["pool"], "name": f"Earlier{i}", "created_ts": o["created_ts"],
+                                "fate": fates[i]} for i, o in enumerate(others)]}
+
+    def stored(self, src="gt", hist=True):
+        self.fake.extra[self.r0["pool"]] = {"creator": self.w, "creator_src": src}
+        if hist:
+            self.fake.hist[self.w] = self.hist
+
+    def both(self, lt2_block="contract", **kw):
+        block = contract() if lt2_block == "contract" else lt2_block
+        with lt2_module(self.fake), summary_with(block):
+            return self.page(self.r0, "en", **kw), self.page(self.r0, "hr", **kw)
+
+    def test_gt_wording_link_history_and_base_rate(self):
+        self.stored("gt")
+        en, hr = self.both()
+        link = (f'<a href="https://solscan.io/account/{self.w}" rel="nofollow noopener" target=_blank '
+                f'title="{self.w}"><code>{short(self.w)}</code></a>')
+        self.assertIn(f"Launched by {link}.", en)
+        self.assertIn(f"Lansirao ga je novčanik {link}.", hr)
+        self.assertEqual(en.count(self.w), 2)                      # the link and its title, nowhere as plain text
+        for want in ("Who launched it", "3 earlier graduations we tracked from this wallet.",
+                     "Died within a day: 2 of 3 (all graduations of the same months: about 1.6 of 3).",
+                     "Rug in the first 6 hours: 1 of 3 measured.", "Alive at 7 days: 0 of 2.", "Graduated from ",
+                     "rug in its first 6 hours", "alive at 7 days", "Facts only (counts and dates).",
+                     f'<a href="{LT.PUB["en"]}#method">How we count</a>'):
+            self.assertIn(want, en)
+        for want in ("Tko ga je lansirao", "Ranija bondanja ovog novčanika koja smo pratili: 3.",
+                     "Umrlo unutar jednog dana: 2 od 3 (sva bondanja istih mjeseci: oko 1,6 od 3).",
+                     "Rug u prvih 6 sati: 1 od 3 izmjerenih.", "Živo nakon 7 dana: 0 od 2.", "rug u prvih 6 sati",
+                     "Samo činjenice (brojevi i datumi).", f'<a href="{LT.PUB["hr"]}#method">Kako brojimo</a>'):
+            self.assertIn(want, hr)
+        for i, o in enumerate(self.others):                        # the earlier graduations, each a check link
+            self.assertIn(f'<a href="{P.PATHS["en"]}?pool={o["pool"]}">Earlier{i}</a>', en)
+            self.assertIn(f'<a href="{P.PATHS["hr"]}?pool={o["pool"]}">Earlier{i}</a>', hr)
+        for html in (en, hr):
+            low = page_text(html).lower()
+            for bad in LABELS:
+                self.assertNotIn(bad, low)
+            self.assertNotIn("—", page_text(html))
+
+    def test_history_is_asked_before_this_token_and_without_it(self):
+        self.stored("gt")
+        with lt2_module(self.fake), summary_with(contract()) as d:
+            r = self.check(self.r0)
+            want_rates = self.fake.month_rates(d["lt2"])
+        call = [c for c in self.fake.calls if c[0] == "creator_history"][0]
+        self.assertEqual(call[1], (self.w,))
+        self.assertEqual(call[2], {"before_ts": self.r0["created_ts"], "limit": 5, "exclude_pool": self.r0["pool"],
+                                   "month_rates": want_rates})
+        self.assertTrue(want_rates)
+        self.assertEqual((r["calls"]["cg"], r["calls"]["rpc"]), (0, 1))        # the block costs no call
+        self.assertEqual(r["creator"]["wallet"], self.w)
+
+    def test_own_pool_and_later_graduations_never_listed(self):
+        self.stored("gt")
+        later = dict(self.hist["items"][0], pool=self.others[0]["pool"], name="Later",
+                     created_ts=self.r0["created_ts"] + 60)
+        own = dict(self.hist["items"][0], pool=self.r0["pool"], name="Itself")
+        self.hist["items"] = [own, later] + self.hist["items"]
+        en, _hr = self.both()
+        self.assertNotIn("Itself", en)
+        self.assertNotIn("Later", en)
+        self.assertIn("Earlier0", en)
+
+    def test_at_most_five_rows(self):
+        self.stored("gt")
+        self.hist["items"] = [dict(self.hist["items"][i % 3], name=f"Row{i}") for i in range(9)]
+        en, _hr = self.both()
+        self.assertEqual(len(re.findall(r">Row\d</a>", en)), 5)
+
+    def test_curve_wording_for_a_stored_token(self):
+        self.stored("curve")
+        en, hr = self.both()
+        self.assertIn("Creator wallet on pump.fun (receives the creator fees): <a href=", en)
+        self.assertIn("Novčanik kreatora na pump.funu (prima naknade kreatora): <a href=", hr)
+        self.assertNotIn("Launched by", en)
+
+    def test_without_the_months_rates_the_counts_stand_alone(self):
+        self.stored("gt")
+        en, hr = self.both(lt2_block=None)                          # summary() has no lt2 part yet
+        self.assertIn("Died within a day: 2 of 3.", en)
+        self.assertNotIn("same months", en)
+        self.assertIn("Umrlo unutar jednog dana: 2 od 3.", hr)
+        self.assertIsNone([c for c in self.fake.calls if c[0] == "creator_history"][0][2]["month_rates"])
+
+    def test_honest_denominators_when_few_are_old_enough(self):
+        self.stored("gt")
+        self.hist.update(old_24h=2, died_24h=1, expected_died_24h=1.0, rugs_known=0, old_7d=0)
+        en, _hr = self.both()
+        self.assertIn("Died within a day: 1 of 2 (all graduations of the same months: about 1 of 2).", en)
+        self.assertNotIn("Rug in the first 6 hours:", en)           # none measured: no "0 of 0"
+        self.assertNotIn("Alive at 7 days:", en)
+
+    def test_first_graduation_and_unknown_creator(self):
+        self.stored("gt", hist=False)
+        en, hr = self.both()
+        self.assertIn("The first graduation we tracked from this wallet.", en)
+        self.assertIn("Prvo bondanje ovog novčanika koje smo pratili.", hr)
+        self.assertIn(short(self.w), en)
+        self.fake.extra.clear()                                     # no creator in the row, none on the curve
+        en, hr = self.both()
+        self.assertIn("Creator not known yet.", en)
+        self.assertIn("Kreator još nije poznat.", hr)
+        self.assertNotIn("solscan.io/account/" + self.w, en)
+
+    def test_switch_off_same_sentences_no_address(self):
+        self.stored("gt")
+        with lt2_module(None), summary_with(None):
+            base = set(B58.findall(self.page(self.r0, "en")))       # the token's own links, as before LT2
+        self.fake.show = False
+        en, hr = self.both()
+        self.assertEqual(set(B58.findall(en)), base)
+        self.assertEqual(set(B58.findall(hr)), base)
+        self.assertNotIn(short(self.w), en)
+        self.assertIn("The creator wallet is known; its address is not shown.", en)
+        self.assertIn("Novčanik kreatora je poznat; adresa se ne prikazuje.", hr)
+        self.assertIn("Died within a day: 2 of 3 (all graduations of the same months: about 1.6 of 3).", en)
+        self.assertNotIn("Earlier0", en)                            # its other tokens would lead straight to it
+
+    def test_not_listable_or_on_the_owners_list_counts_without_the_address(self):
+        self.stored("gt")
+        with lt2_module(None), summary_with(None):
+            base = set(B58.findall(self.page(self.r0, "en")))
+        for how in ("unlistable", "hidden"):
+            self.fake.unlistable.clear(), self.fake.hidden.clear()
+            getattr(self.fake, how).add(self.w)
+            en, _hr = self.both()
+            self.assertEqual(set(B58.findall(en)), base, how)
+            self.assertIn("3 earlier graduations we tracked from this wallet.", en)
+            with lt2_module(self.fake), summary_with(contract()):
+                self.assertIsNone(self.check(self.r0)["creator"]["wallet"], how)   # not in the result either
+
+    def test_unread_wallet_shown_only_with_no_history(self):
+        """lt2.listable is false for a wallet the wallet check has not read. Such an address is shown only bare (no
+        earlier graduation counted against it), never when the check read it as something else, never a PDA."""
+        self.fake.unlistable.add(self.w)
+        self.stored("gt", hist=False)
+        en, _hr = self.both()
+        self.assertIn(short(self.w), en)                            # unread, first graduation: the bare address
+        with mock.patch.object(K, "SHOW_UNREAD_FIRST", False):
+            en, _hr = self.both()
+        self.assertNotIn(short(self.w), en)
+        # the wallet check read it (a row exists) and lt2 still says no: never shown
+        rw = sqlite3.connect(self.path)
+        rw.execute("CREATE TABLE IF NOT EXISTS wallet_kind(wallet TEXT PRIMARY KEY, kind TEXT, checked_ts INTEGER)")
+        rw.execute("INSERT OR REPLACE INTO wallet_kind VALUES(?,?,?)", (self.w, "program", NOW))
+        rw.commit()
+        try:
+            en, _hr = self.both()
+            self.assertNotIn(short(self.w), en)
+        finally:
+            rw.execute("DROP TABLE wallet_kind")                    # the test's own table in its temporary database
+            rw.commit()
+            rw.close()
+
+    def test_a_pda_creator_is_never_shown(self):
+        pda = PC.find_pda([b"lt2-test"], PC.PUMP_PROGRAM)
+        pda = pda[0] if isinstance(pda, tuple) else pda
+        self.assertFalse(PC.on_curve(PC.b58decode(pda)))
+        self.fake.extra[self.r0["pool"]] = {"creator": pda, "creator_src": "curve"}
+        en, _hr = self.both()
+        self.assertNotIn(pda, en)
+        self.assertNotIn(short(pda), en)
+
+    def test_lt2_failures_leave_the_page_standing(self):
+        self.stored("gt")
+        with lt2_module(None), summary_with(None):
+            before = self.page(self.r0, "en")
+        self.assertNotIn("Who launched it", before)
+        for name in ("creator_history", "month_rates", "listable"):
+            self.fake.boom = {name}
+            en, _hr = self.both()
+            self.assertIn("ltc-h", en, name)
+            self.assertNotIn("Traceback", en)
+        self.fake.boom = {"creator_history"}                        # no counts: the address alone, if listable
+        en, _hr = self.both()
+        self.assertNotIn("we tracked from this wallet", en)
+        self.assertIn(short(self.w), en)
+
+    def test_before_lt2_the_page_is_todays(self):
+        with lt2_module(None), summary_with(None):
+            r = self.check(self.r0)
+            en = self.page(self.r0, "en")
+        self.assertIsNone(r["creator"])
+        self.assertNotIn("ltc-cb", page_text(en))
+        self.assertIsNone(K.creator_lines(r, "en"))
+
+
+class CreatorFromTheCurve(Db):
+    """A token that is not in the store: the creator comes from the curve bytes of the check's one Solana request."""
+
+    def live(self, creator, lang="en", fake_fn=curve_creator):
+        net = Net(accounts={TT.MINT: mint_acc(), TT.GRAD_POOL: POOL_ACC,
+                            PC.curve_address(TT.MINT): curve_acc_with(creator) if creator else curve_acc(1)})
+        K.reset()
+        ctx = mock.patch.object(PC, "curve_creator", fake_fn, create=True) if fake_fn else contextlib.nullcontext()
+        with ctx, lt2_module(self.fake), summary_with(contract()):
+            code, body = P.handle("GET", P.PATHS[lang], {"token": TT.MINT}, None, "1.2.3.4", UA, lang, con=self.con,
+                                  now=TT.CREATED + 14 * 60, fetch=net)
+        self.assertEqual(code, 200)
+        return body.decode("utf-8"), net
+
+    def test_curve_wording_and_not_one_more_request(self):
+        w = wallet("curve-creator")
+        en, net = self.live(w)
+        self.assertEqual((len(net.cg()), len(net.rpc())), (2, 1))            # as before LT2
+        self.assertEqual(len(net.last_keys), 3)                               # mint, pool, curve: nothing added
+        self.assertIn("Creator wallet on pump.fun (receives the creator fees): <a href=", en)
+        self.assertIn(f'href="https://solscan.io/account/{w}" rel="nofollow noopener" target=_blank title="{w}"', en)
+        self.assertIn("No earlier graduation we tracked from this wallet.", en)
+        self.assertNotIn("Launched by", en)
+        hr, _net = self.live(w, "hr")
+        self.assertIn("Novčanik kreatora na pump.funu (prima naknade kreatora): <a href=", hr)
+        self.assertIn("Nema ranijeg bondanja ovog novčanika koje smo pratili.", hr)
+
+    def test_history_of_a_curve_creator_is_shown_when_listable(self):
+        w = wallet("curve-creator-2")
+        self.fake.hist[w] = {"n": 2, "died_24h": 2, "old_24h": 2, "expected_died_24h": 1.1, "stands_out": False,
+                             "rugs": 0, "rugs_known": 1, "alive_7d": 0, "old_7d": 2, "first_ts": NOW - 40 * 86400,
+                             "last_ts": NOW - 20 * 86400, "items": []}
+        en, _net = self.live(w)
+        self.assertIn("2 earlier graduations we tracked from this wallet.", en)
+        self.assertIn("Died within a day: 2 of 2 (all graduations of the same months: about 1.1 of 2).", en)
+        self.assertIn(short(w), en)
+
+    def test_a_pda_on_the_curve_is_no_creator(self):
+        pda = PC.find_pda([b"lt2-test-curve"], PC.PUMP_PROGRAM)
+        pda = pda[0] if isinstance(pda, tuple) else pda
+        en, _net = self.live(pda)
+        self.assertNotIn(pda, en)
+        self.assertNotIn(short(pda), en)
+        self.assertIn("Creator not known yet.", en)
+
+    def test_empty_creator_bytes_or_no_reader_no_creator(self):
+        en, _net = self.live(None)                                   # 32 zero bytes
+        self.assertIn("Creator not known yet.", en)
+        w = wallet("curve-creator-3")
+        en, _net = self.live(w, fake_fn=None)                        # the collection lane's reader is not there yet
+        self.assertFalse(hasattr(PC, "curve_creator"), "this test covers the state before the reader is merged")
+        self.assertIn("Creator not known yet.", en)
+        self.assertNotIn(short(w), en)
+
+        def boom(raw):
+            raise ValueError("bad bytes")
+        en, _net = self.live(w, fake_fn=boom)
+        self.assertIn("Creator not known yet.", en)
+
+    def test_the_creator_is_never_in_the_cache_of_a_pasted_wallet(self):
+        w = wallet("pasted")
+        K.reset()
+        net = Net(accounts={w: TT.WALLET_ACC}, cg_err=TT.http(404))
+        with mock.patch.object(PC, "curve_creator", curve_creator, create=True), lt2_module(self.fake):
+            r = K.check(w, con=self.con, now=NOW, fetch=net)
+        self.assertEqual(r["state"], "not_token")
+        self.assertIsNone(r["creator"])
+        self.assertNotIn(w, json.dumps(r))
+
+
 class ChartMarker(unittest.TestCase):
     def test_a_death_after_the_charts_seven_days_draws_no_marker(self):
         res = {"state": "graduated", "path": [(0.0, 1.0), (24.0, 1.4), (168.0, 0.8)], "path_src": "candles",
