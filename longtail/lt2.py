@@ -526,3 +526,326 @@ def listable(con, wallet):
     (an emptied wallet). A wallet whose account was never read is not listable."""
     k = _rows(con, "SELECT owner, executable FROM wallet_kind WHERE wallet=?", (wallet,))
     return _listable(wallet, (k[0][0] or "", k[0][1]) if k else None, not_shown())
+
+
+# ---------- groups: survival per checkpoint with its counts --------------------------------------------------------
+
+def _complete(r):
+    """Seen from the start: found within the first hour, or a pool of a complete on-chain day."""
+    return r["entry_h"] < COMPLETE_ENTRY_H or r["chain"]
+
+
+def _age_h(r, now):
+    return (now - (r["created_ts"] or 0)) / H
+
+
+def _life_cov(rows, now, cp, entry=True):
+    """(due, done) day-candle reads for a checkpoint after the first week: due = pools whose week was read, alive at
+    its end, seen before the checkpoint and at least a day past it; done = the read is finished."""
+    due = done = 0
+    for r in rows:
+        if r["fin"] and r["alive_h"] and (not entry or r["entry_h"] < cp) and _age_h(r, now) >= cp + 24:
+            due += 1
+            done += 1 if r["life"] in LIFE_OK else 0
+    return due, done
+
+
+def _table(rows, now, cps=CPS2, entry=True):
+    """Kaplan-Meier of a group at each checkpoint with the counts that decide whether a value is shown.
+
+    entry=True: delayed entry (each row counts from the age at which we saw it); entry=False: every row from age 0,
+    "as found". Per checkpoint: s (None when not shown), lo, hi (95 % band), n_risk, min_risk, old (rows seen before
+    the checkpoint that are at least that old), known (of those that entered, the ones whose state at the checkpoint
+    is settled), ripe. Internal rule for ripe: to 7 days, enough rows are old enough; after 7 days also enough rows
+    with a settled state, no thin risk set since the previous checkpoint, nearly all due day-candle reads finished,
+    and every earlier checkpoint from 7 days on shown as well."""
+    items = [(r["event"], r["last"]) for r in rows]
+    ent = [r["entry_h"] for r in rows] if entry else None
+    res, curve = A.km(items, cps, entry=ent)
+    steps = A.km_steps(items, ent)
+    band = A.km_band(steps, cps)
+    out, chain_ok, cov = {}, True, {}
+    for cp in cps:
+        old = known = 0
+        for r in rows:
+            en = r["entry_h"] if entry else 0.0
+            if en >= cp:
+                continue
+            if _age_h(r, now) >= cp:
+                old += 1
+            ev, kn = r["event"], r["known_h"]
+            if kn is not None and kn > en and ((ev is not None and ev <= cp) or kn >= cp):
+                known += 1
+        n_risk = res[cp]["at_risk"]
+        min_risk = res[cp].get("min_risk", n_risk)
+        ripe = old >= A.MIN_GROUP
+        if cp > 168:
+            due, done = cov[cp] = _life_cov(rows, now, cp, entry)
+            ripe = bool(ripe and chain_ok and known >= A.MIN_GROUP and min_risk >= A.MIN_GROUP and due > 0
+                        and done >= LIFE_DONE * due)
+        if cp >= 168:
+            chain_ok = chain_ok and ripe
+        lo, hi = band[cp]
+        out[cp] = {"s": res[cp]["survival"] if ripe else None,
+                   "lo": round(lo, 4) if ripe and lo is not None else None,
+                   "hi": round(hi, 4) if ripe and hi is not None else None,
+                   "n_risk": n_risk, "min_risk": min_risk, "old": old, "known": known, "ripe": ripe}
+    n_entered = sum(1 for r in rows if r["known_h"] is not None and r["known_h"] > (r["entry_h"] if entry else 0.0))
+    return {"cp": out, "raw": res, "curve": curve, "steps": steps, "n_entered": n_entered, "life": cov}
+
+
+def _last_ripe(tab):
+    ripe = [cp for cp, v in tab["cp"].items() if v["ripe"]]
+    return max(ripe) if ripe else None
+
+
+def _pts(tab, cap=200):
+    """The step curve of a group as [[age_h, survival], ...] from [0, 1], cut at its last shown checkpoint (with a
+    closing point there) and thinned to about `cap` points; the last step before each checkpoint is always kept."""
+    cut = _last_ripe(tab)
+    pts = [[0.0, 1.0]]
+    if cut is None:
+        return pts
+    curve = [(t, s) for t, s in tab["curve"] if t <= cut]
+    if len(curve) > cap - 2:
+        step = len(curve) / (cap - 2)
+        idx = {int(i * step) for i in range(cap - 2)} | {len(curve) - 1}
+        ts = [t for t, _s in curve]
+        idx |= {j for j in (bisect.bisect_right(ts, cp) - 1 for cp in tab["cp"]) if j >= 0}
+        curve = [curve[i] for i in sorted(idx)]
+    pts += [[round(t, 3), round(s, 4)] for t, s in curve]
+    if pts[-1][0] < cut:
+        pts.append([float(cut), pts[-1][1]])
+    return pts
+
+
+def _kinds(con):
+    return {r[0]: (r[1] or "", r[2]) for r in _rows(con, "SELECT wallet, owner, executable FROM wallet_kind")}
+
+
+def _creator_groups(rows):
+    by = {}
+    for r in rows:
+        if r["creator"]:
+            by.setdefault(r["creator"], []).append(r)
+    return by
+
+
+def _sens_shares(con, rows):
+    """{variant: rugs} over `rows` (which all have a crash read) for the crash rule's sensitivity variants, read from
+    crash.sens ("70/5:1,90/5:0,80/3:1,80/10:1"). Internal: it only decides whether a rug share is printed as "about"."""
+    want = {r["pool"] for r in rows}
+    out = {}
+    for pool, sens in _rows(con, "SELECT pool, sens FROM crash WHERE n_min > 0"):
+        if pool not in want:
+            continue
+        for part in (sens or "").split(","):
+            k, _, v = part.partition(":")
+            if k and v in ("0", "1"):
+                out[k] = out.get(k, 0) + int(v)
+    return out
+
+
+# ---------- the counts command (console only, for the main session) -------------------------------------------------
+
+def db_path():
+    """The tracker's database: the path the pages use when it is set, else the path of longtail/store.py. Nothing is
+    created (store.path() would create the folder)."""
+    if os.environ.get("LONGTAIL_DB"):
+        return os.environ["LONGTAIL_DB"]
+    base = os.environ.get("LONGTAIL_DIR") or os.path.join(os.environ.get("DATA_DIR", "."), "longtail_data")
+    return os.path.join(base, "survival.db")
+
+
+def _ro(path):
+    """A read-only connection (never creates a file); None when the database is not there."""
+    if not os.path.isfile(path):
+        return None
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
+        con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
+        return con
+    except sqlite3.Error:
+        return None
+
+
+def _rss_mb():
+    try:
+        import resource
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0   # Linux reports kilobytes
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def _quart(vals):
+    v = sorted(vals)
+    if not v:
+        return None
+    return tuple(round(v[min(len(v) - 1, int(q * (len(v) - 1)))], 1) for q in (0.25, 0.5, 0.75))
+
+
+def _pc(x):
+    return "-" if x is None else f"{100 * x:.1f}%"
+
+
+def counts(con, now=None, out=print):
+    """Print what the main session reads before the numbers go public: sizes, how old graduations were when we found
+    them, survival as found against delayed entry (with the switch for silent pools off and on), how far each
+    collection is, the top creators and sellers with full addresses (for the not_shown.txt review), time and memory.
+    Reads only."""
+    now = int(time.time() if now is None else now)
+    rss0, t0 = _rss_mb(), time.perf_counter()
+    rows = fates(con, silent_zero=False)
+    t_f, rss1 = time.perf_counter() - t0, _rss_mb()
+    out(f"graduations (n): {len(rows)}")
+    b = [0, 0, 0, 0, 0]
+    for r in rows:
+        e = r["entry_h"]
+        b[0 if e < 1 else 1 if e < 168 else 2 if e < 720 else 3 if e < 2160 else 4] += 1
+    out(f"entry buckets: <1 h {b[0]} | 1 h-7 d {b[1]} | 7-30 d {b[2]} | 30-90 d {b[3]} | >90 d {b[4]}")
+    out("discovery age per month (hours: quartile 1, median, quartile 3; n):")
+    months = {}
+    for r in rows:
+        months.setdefault(_month(r["created_ts"] or 0), []).append(r["entry_h"])
+    for m in sorted(months):
+        q = _quart(months[m])
+        out(f"  {m}: {q[0]} / {q[1]} / {q[2]}  (n {len(months[m])})")
+    out(f"entry_dropped: {sum(1 for r in rows if r['known_h'] is not None and r['known_h'] <= r['entry_h'])}")
+    t0 = time.perf_counter()
+    A.km([(r["event"], r["last"]) for r in rows], CPS2, entry=[r["entry_h"] for r in rows])
+    t_km = time.perf_counter() - t0
+    shown = {}
+    for sz in (False, True):
+        rs = rows if not sz else fates(con, silent_zero=True)
+        found, honest = _table(rs, now, CPS2, entry=False), _table(rs, now, CPS2, entry=True)
+        shown[sz] = (found, honest)
+        out(f"survival, silent_zero={'on' if sz else 'off'} (as found | delayed entry):")
+        for cp in CPS2:
+            f, h = found["cp"][cp], honest["cp"][cp]
+            out(f"  {cp:>4} h: as found {_pc(found['raw'][cp]['survival'])} n_risk {f['n_risk']} old {f['old']} "
+                f"ripe {int(f['ripe'])} | delayed {_pc(honest['raw'][cp]['survival'])} "
+                f"band {_pc(h['lo'])}..{_pc(h['hi'])} n_risk {h['n_risk']} min_risk {h['min_risk']} old {h['old']} "
+                f"known {h['known']} ripe {int(h['ripe'])}")
+    out("shift from silent pools (R1), delayed entry, in points: " + ", ".join(
+        f"{cp} h {100 * (shown[True][1]['raw'][cp]['survival'] - shown[False][1]['raw'][cp]['survival']):+.1f}"
+        for cp in CPS2))
+    out("life (day candles) due / done per long checkpoint: " + ", ".join(
+        f"{cp} h {d} / {k}" for cp, (d, k) in shown[False][1]["life"].items()))
+    n_life = _rows(con, "SELECT status, COUNT(*) FROM life GROUP BY status")
+    out("life rows by status: " + (", ".join(f"{s} {n}" for s, n in n_life) or "none"))
+    n_daily = _rows(con, "SELECT COUNT(*) FROM daily")
+    out(f"daily rows: {n_daily[0][0] if n_daily else 0}")
+    cr = _rows(con, "SELECT COUNT(*), SUM(n_min > 0), SUM(crash = 1 AND n_min > 0) FROM crash")
+    out(f"crash rows: {cr[0][0] if cr else 0} (with minute candles {(cr[0][1] or 0) if cr else 0}, "
+        f"rug {(cr[0][2] or 0) if cr else 0})")
+    coh = [r for r in rows if _complete(r) and _age_h(r, now) >= 6]
+    read = [r for r in coh if r["rug"] is not None]
+    rug = sum(1 for r in read if r["rug"])
+    out(f"rug share of the complete cohort >= 6 h: {rug} of {len(read)} = {_pc(rug / len(read) if read else None)} "
+        f"(cohort {len(coh)})")
+    sens = _sens_shares(con, read)
+    out("rug share by sensitivity variant: " + (", ".join(
+        f"{k} {_pc(v / len(read))}" for k, v in sorted(sens.items())) if read and sens else "none"))
+    by_src = _rows(con, "SELECT src, COUNT(*), SUM(creator <> ''), SUM(pda = 1) FROM creators GROUP BY src")
+    out("creators rows by src (rows, with an address, program-derived): " + (", ".join(
+        f"{s} {n} / {k or 0} / {p or 0}" for s, n, k, p in by_src) or "none"))
+    both = _rows(con, "SELECT SUM(a.creator = b.creator), SUM(a.creator <> b.creator) FROM creators a JOIN creators b "
+                      "ON a.token = b.token WHERE a.src = 'gt' AND b.src = 'curve' AND a.creator <> '' "
+                      "AND b.creator <> ''")
+    out(f"'gt' vs 'curve' creator: same {(both[0][0] or 0) if both else 0}, different "
+        f"{(both[0][1] or 0) if both else 0}")
+    known = sum(1 for r in rows if r["creator"])
+    out(f"graduations with a known creator: {known} of {len(rows)}")
+    kinds = _kinds(con)
+    out(f"wallet_kind rows: {len(kinds)}")
+    ss = _rows(con, "SELECT COUNT(*), SUM(rugs_window), SUM(pools_sold) FROM seller_stats")
+    n_ss, rw, ps = (ss[0][0], ss[0][1] or 0, ss[0][2] or 0) if ss else (0, 0, 0)
+    out(f"seller_stats rows: {n_ss}; base share (rugs in the window / tokens sold early): {rw} / {ps} = "
+        f"{_pc(rw / ps if ps else None)}")
+    cs = _rows(con, "SELECT COUNT(*), COUNT(DISTINCT pool) FROM crash_sellers")
+    out(f"crash_sellers rows: {cs[0][0] if cs else 0} (pools {cs[0][1] if cs else 0})")
+    cap = _capture(con)
+    out("capture: " + (", ".join(f"{k} {v}" for k, v in cap.items()) if cap else "none"))
+    capn = _rows(con, "SELECT COUNT(*), MIN(read_ts - hour_ts), MAX(read_ts - hour_ts) FROM capture")
+    out(f"capture rows: {capn[0][0] if capn else 0}"
+        + (f" (read {capn[0][1] // 3600} to {capn[0][2] // 3600} h after the hour)" if capn and capn[0][0] else ""))
+    ch = _rows(con, "SELECT COUNT(*), SUM(ours = 1), COUNT(DISTINCT day) FROM chain_cohort")
+    out(f"chain_cohort rows: {ch[0][0] if ch else 0} (ours {(ch[0][1] or 0) if ch else 0}, days "
+        f"{ch[0][2] if ch else 0}); in the sample: {sum(1 for r in rows if r['chain'])}, chain-only "
+        f"{sum(1 for r in rows if not r['ours'])}")
+    out("capture_days per month (src: days, sum):")
+    cd = _rows(con, "SELECT substr(day, 1, 7), src, COUNT(*), SUM(n) FROM capture_days GROUP BY 1, 2 ORDER BY 1, 2")
+    for m, src, nd, sn in cd:
+        out(f"  {m} {src}: {nd} days, {sn}")
+    if not cd:
+        out("  none")
+    hidden = not_shown()
+    out(f"top {TOP_N} creators (address, graduations, died within a day, rugs / with a crash read, listable):")
+    top = sorted(_creator_groups(rows).items(), key=lambda kv: (-len(kv[1]), kv[0]))[:TOP_N]
+    for w, items in top:
+        h = _history(items, now, 0)
+        out(f"  {w} {h['n']} {h['died_24h']}/{h['old_24h']} {h['rugs']}/{h['rugs_known']} "
+            f"listable={int(_listable(w, kinds.get(w), hidden))}")
+    if not top:
+        out("  none")
+    out(f"top {TOP_N} sellers (address, rugs in the window, tokens sold early, usd, listable):")
+    sel = _rows(con, "SELECT wallet, rugs_window, pools_sold, usd_window FROM seller_stats WHERE rugs_window > 0 "
+                     "ORDER BY rugs_window DESC, pools_sold, wallet LIMIT ?", (TOP_N,))
+    for w, r_w, p_s, usd in sel:
+        out(f"  {w} {r_w} {p_s} {round(usd or 0)} listable={int(_listable(w, kinds.get(w), hidden))}")
+    if not sel:
+        out("  none")
+    out(f"time: fates {t_f:.2f} s, one km call on all rows {t_km:.3f} s")
+    block = globals().get("compute")
+    if block is not None:
+        t0 = time.perf_counter()
+        block(con, now, rows)
+        out(f"time: compute {time.perf_counter() - t0:.2f} s")
+    out(f"peak RSS: {rss0:.0f} MB at start, {rss1:.0f} MB after fates, {_rss_mb():.0f} MB at the end")
+
+
+def _capture(con):
+    """What the list still returned a week after the hours we watched live (the capture reads at 7 days or later, the
+    earliest such read per hour and DEX), or None when there is no such read yet."""
+    best = {}
+    for hour, dex, read, ours, _found, ours_found, extra, alive7, alive7_found in _rows(
+            con, "SELECT hour_ts, dex, read_ts, ours, found, ours_found, extra, ours_alive7, alive7_found FROM capture "
+                 "ORDER BY hour_ts, dex, read_ts"):
+        if read - hour >= 7 * DAY and (hour, dex) not in best:
+            best[(hour, dex)] = (ours or 0, ours_found or 0, extra or 0, alive7 or 0, alive7_found or 0)
+    if not best:
+        return None
+    ours, ours_found, extra, alive7, alive7_found = (sum(v[i] for v in best.values()) for i in range(5))
+    dead7 = ours - alive7
+
+    def share(a, b):
+        return round(a / b, 4) if b else None
+    return {"since_ts": min(h for h, _d in best), "hours": len({h for h, _d in best}), "ours": ours,
+            "still_listed_7d": share(ours_found, ours), "alive7_still_listed": share(alive7_found, alive7),
+            "dead7_still_listed": share(ours_found - alive7_found, dead7), "missed_live": share(extra, ours + extra)}
+
+
+def main(argv=None):
+    import argparse
+    ap = argparse.ArgumentParser(prog="python3 -m longtail.lt2",
+                                 description="Graduation Survival: read-only counts of the tracker database.")
+    ap.add_argument("--counts", action="store_true", help="print the counts (the only command)")
+    ap.add_argument("--db", help="path of survival.db (default: the tracker's own database)")
+    a = ap.parse_args(argv)
+    if not a.counts:
+        ap.print_help()
+        return 2
+    path = a.db or db_path()
+    con = _ro(path)
+    if con is None:
+        print(f"no readable database at {path}")
+        return 1
+    try:
+        counts(con)
+    finally:
+        con.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -924,5 +924,275 @@ class Listable(Db):
             self.assertTrue(lt2.show_wallets())
 
 
+# ---------- a synthetic tracker with every table (counts, compute) -----------------------------------------------
+
+NOW2 = T0 + 100 * DAY + 7 * H                # "now" of the big fixture
+DEATH_SHAPE = ((1, 0.42), (6, 0.25), (24, 0.12), (72, 0.09), (168, 0.05))   # share dying in each window; rest alive
+
+
+def _death(rng):
+    u, a = rng.random(), 0.0
+    for b, share in DEATH_SHAPE:
+        if u < share:
+            return a + (b - a) * rng.uniform(0.05, 0.95)
+        u -= share
+        a = b
+    return None
+
+
+def build_lt2(con, now=NOW2, seed=1, life_ok=1.0, live_days=12, per_day=26, hist_per_day=6):
+    """A synthetic tracker database with every LT2 table (made-up pools and wallets, no real account):
+    a live cohort seen from its first minutes (the last `live_days` days), history rows found 8 to 100 days after they
+    graduated (mostly survivors, with day candles), two complete on-chain days, crash reads, creators (a few wallets
+    come back), wallet kinds, sellers, capture reads and migration counts. Deterministic for a seed."""
+    rng = random.Random(seed)
+    con.executescript(LT2_DDL)
+    repeat = [_wallet(f"rep{i}") for i in range(10)]
+    seq = [0]
+
+    def add(prefix, created, seen, death, lp="pump.fun", daily_death=None, life=None, chain=None):
+        seq[0] += 1
+        pool = f"{prefix}{seq[0]:04d}"
+        dex, suf = {"pump.fun": ("pumpswap", "pump"), "letsbonk": ("raydium", "bonk"),
+                    "bags": ("meteora-damm-v2", "BAGS")}[lp]
+        tok = f"Mint{pool}{suf}"
+        p0 = rng.choice((3e-5, 4.5e-5, 7e-5, 1.3e-4))
+        peak_x = rng.choice((1.0, 1.2, 1.5, 2.5, 6.0))
+        con.execute("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, launchpad) "
+                    "VALUES (?,?,?,?,?,?,?,?,?)", (pool, tok, f"{pool} / SOL", dex, created, seen, p0, p0 * 1e9, lp))
+        age = (now - created) / H
+
+        def px(a):
+            if death is not None and a >= death:
+                return 0.04 * p0
+            return p0 * (peak_x if 0.2 <= a < (death or 9e9) * 0.5 else 1.0)
+        if age >= 169:
+            base = created - created % H
+            rows = []
+            for h in range(0, 170):
+                a = (base + h * H + H - created) / H
+                if base + h * H + H <= created:
+                    continue
+                rows.append((pool, base + h * H, px(a), px(a), px(a), px(a), 4000.0 if death is None or a < death else 3.0))
+            con.executemany("INSERT INTO candles VALUES (?,?,?,?,?,?,?)", rows)
+            con.execute("INSERT INTO candles VALUES (?,-1,0,0,0,0,0)", (pool,))
+            if death is None and life is not None:
+                read = now - 2 * H
+                con.execute("INSERT INTO life VALUES (?,?,?,?,?,?,?,?)", (pool, read, None, None, 0, 1, life, None))
+                if life == "ok":
+                    d0 = created - created % DAY
+                    k, rows = 0, []
+                    while d0 + k * DAY < read:
+                        end_age = (d0 + (k + 1) * DAY - created) / H
+                        dead = daily_death is not None and end_age >= daily_death
+                        rows.append((pool, d0 + k * DAY, p0, p0, p0, (0.05 if dead else 1.1) * p0, 2500.0))
+                        k += 1
+                        if dead:
+                            break
+                    con.executemany("INSERT INTO daily VALUES (?,?,?,?,?,?,?)", rows)
+        else:
+            a = 0.1
+            while a <= age:
+                pr = px(a)
+                con.execute("INSERT INTO obs VALUES (?,?,?,?,?,?,?,?,?,?)",
+                            (pool, int(created + a * H), a, pr, pr * 1e9, 9000, 300,
+                             8000.0 if death is None or a < death else 20.0, 5, 50))
+                a += 1 / 3 if a < 6 else 2
+        if age >= 6 and rng.random() < 0.96:
+            rug = death is not None and death < 6 and rng.random() < 0.6
+            cmin = round(death * 60, 1) if rug else None
+            sens = f"70/5:{int(rug or rng.random() < 0.02)},90/5:{int(rug and rng.random() < 0.9)},80/3:{int(rug)},80/10:{int(rug)}"
+            con.execute("INSERT INTO crash VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        (pool, now - H, "reread", 300, int(rug), cmin, peak_x * rng.uniform(0.6, 1.0) if rug else None,
+                         0.03, 0.2, peak_x, sens))
+        u = rng.random()
+        who = rng.choice(repeat) if u < 0.2 else _wallet(f"one{seq[0]}", pda=u > 0.97)
+        con.execute("INSERT INTO creators VALUES (?,?,?,?,?)", (tok, "curve", who, int(u > 0.97), now - H))
+        if u < 0.1 or 0.5 < u < 0.7:
+            con.execute("INSERT INTO creators VALUES (?,?,?,?,?)", (tok, "gt", who, 0, now - H))
+        if chain is not None:
+            con.execute("INSERT INTO chain_cohort VALUES (?,?,?,?,?,?,?)",
+                        (pool, tok, time.strftime("%Y-%m-%d", time.gmtime(created)), "sig", created, chain, now - DAY))
+        return pool, who, death
+
+    made = []
+    for d in range(live_days):                                          # the live cohort: seen within minutes
+        for _ in range(per_day):
+            created = int(now - (d + rng.random()) * DAY)
+            lp = "bags" if rng.random() < 0.02 else "pump.fun"
+            made.append(add("L", created, created + rng.randint(40, 900), _death(rng), lp=lp, life="ok"))
+    day0 = now - now % DAY
+    chain_days = (day0 - 50 * DAY, day0 - 62 * DAY)
+    for d in range(live_days + 1, 97):                                  # history: found 8 to 100 days later
+        day = day0 - d * DAY
+        for _ in range(hist_per_day):
+            created = int(day + rng.random() * DAY)
+            found_after = rng.uniform(8, min(d - 1, 100)) * DAY if d > 9 else 8.1 * DAY
+            alive7 = rng.random() < 0.5                                 # as found, half are survivors of the week
+            death = None if alive7 else _death(rng) or 100.0
+            dd = None
+            if alive7 and rng.random() < 0.85:
+                dd = 170 + rng.expovariate(1 / 500.0)
+            life = None
+            if alive7:
+                life = "ok" if rng.random() < life_ok else rng.choice(("empty", "partial", None))
+            made.append(add("H", created, int(created + found_after), death, daily_death=dd, life=life,
+                            chain=1 if day in chain_days else None))
+        if day in chain_days:                                           # pools only the on-chain sample found
+            for _ in range(24):
+                created = int(day + rng.random() * DAY)
+                death = _death(rng)
+                made.append(add("C", created, now - 3 * DAY, death, daily_death=170 + rng.expovariate(1 / 500.0),
+                                life="ok", chain=0))
+    for w in repeat[:7]:
+        con.execute("INSERT INTO wallet_kind VALUES (?,?,?,?)", (w, lt2.SYSTEM_PROGRAM, 0, now - H))
+    con.execute("INSERT INTO wallet_kind VALUES (?,?,?,?)", (repeat[7], lt2.SYSTEM_PROGRAM, 1, now - H))
+    con.execute("INSERT INTO wallet_kind VALUES (?,?,?,?)", (repeat[8], "", 0, now - H))      # repeat[9]: never read
+    rugs = [r[0] for r in con.execute("SELECT c.pool FROM crash c JOIN pools p ON p.pool = c.pool WHERE c.crash = 1 "
+                                      "AND c.crash_min <= 29 AND p.created_ts > ?", (now - 30 * DAY,))]
+    sellers = [_wallet(f"sell{i}") for i in range(6)]
+    for i, pool in enumerate(rugs):
+        for j, w in enumerate(sellers[:2] if i % 2 else sellers[:1]):
+            con.execute("INSERT OR IGNORE INTO crash_sellers VALUES (?,?,?,?,?,?)", (pool, w, "crash", 900.0, 3, "early"))
+        tok = con.execute("SELECT token FROM pools WHERE pool=?", (pool,)).fetchone()[0]
+        dev = con.execute("SELECT creator FROM creators WHERE token=? AND src='curve'", (tok,)).fetchone()[0]
+        if i % 3 == 0:
+            con.execute("INSERT OR IGNORE INTO crash_sellers VALUES (?,?,?,?,?,?)", (pool, dev, "dev30", 400.0, 1, "early"))
+    stats = ((sellers[0], 30, 24, 21000.0), (sellers[1], 12, 6, 5000.0), (sellers[2], 900, 40, 90000.0),
+             (sellers[3], 4, 2, 800.0), (sellers[4], 9, 7, 4000.0), (sellers[5], 8, 8, 3000.0))
+    for w, sold, rw, usd in stats:
+        con.execute("INSERT INTO seller_stats VALUES (?,?,?,?,?,?,?)", (w, sold, rw, usd, now - 20 * DAY, now - DAY, now))
+    for w in sellers[:4]:
+        con.execute("INSERT INTO wallet_kind VALUES (?,?,?,?)", (w, lt2.SYSTEM_PROGRAM, 0, now - H))
+    con.execute("INSERT INTO wallet_kind VALUES (?,?,?,?)", (sellers[4], lt2.SYSTEM_PROGRAM, 1, now - H))
+    for hcount in range(48):
+        hour = day0 - 12 * DAY + hcount * H
+        con.execute("INSERT INTO capture VALUES (?,?,?,?,?,?,?,?,?)", (hour, "pumpswap", hour + DAY, 10, 11, 10, 1, 0, 0))
+        con.execute("INSERT INTO capture VALUES (?,?,?,?,?,?,?,?,?)",
+                    (hour, "pumpswap", hour + 7 * DAY + H, 10, 7, 6, 1, 2, 2))
+    for day in chain_days:
+        ds = time.strftime("%Y-%m-%d", time.gmtime(day))
+        con.execute("INSERT INTO capture_days VALUES (?,?,?,?)", (ds, "migr", 60, now))
+        con.execute("INSERT INTO capture_days VALUES (?,?,?,?)", (ds, "sigs", 75, now))
+        con.execute("INSERT INTO capture_days VALUES (?,?,?,?)", (ds, "ours_missing", 0, now))
+    for d in range(0, 20):
+        ds = time.strftime("%Y-%m-%d", time.gmtime(day0 - d * DAY))
+        con.execute("INSERT INTO capture_days VALUES (?,?,?,?)", (ds, "onchain", 40, now))
+    con.commit()
+    return {"repeat": repeat, "sellers": sellers, "made": made, "chain_days": chain_days}
+
+
+class Big(unittest.TestCase):
+    """The big synthetic tracker, built once per class."""
+    life_ok = 1.0
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp()
+        cls.path = os.path.join(cls.dir, "survival.db")
+        con = store.connect(cls.path)
+        cls.info = build_lt2(con, life_ok=cls.life_ok)
+        con.close()
+        cls.con = lt2._ro(cls.path)
+        cls.hidden = os.path.join(cls.dir, "not_shown.txt")
+        with open(cls.hidden, "w") as f:
+            f.write(cls.info["repeat"][0] + "\n" + cls.info["sellers"][3] + "\n")
+        cls.patch = mock.patch.object(lt2, "NOT_SHOWN_FILE", cls.hidden)
+        cls.patch.start()
+        cls.rows = lt2.fates(cls.con)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.patch.stop()
+        cls.con.close()
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+
+COUNT_LABELS = ("graduations (n):", "entry buckets:", "discovery age per month", "entry_dropped:",
+                "survival, silent_zero=off", "survival, silent_zero=on", "shift from silent pools (R1)",
+                "life (day candles) due / done", "life rows by status:", "daily rows:", "crash rows:",
+                "rug share of the complete cohort >= 6 h:", "rug share by sensitivity variant:",
+                "creators rows by src", "'gt' vs 'curve' creator:", "graduations with a known creator:",
+                "wallet_kind rows:", "seller_stats rows:", "crash_sellers rows:", "capture:", "capture rows:",
+                "chain_cohort rows:", "capture_days per month", "top 20 creators", "top 20 sellers", "time: fates",
+                "peak RSS:")
+
+
+class Counts(Big):
+    def lines(self, con=None):
+        out = []
+        lt2.counts(con or self.con, now=NOW2, out=out.append)
+        return out
+
+    def test_prints_every_label_with_real_counts(self):
+        out = self.lines()
+        text = "\n".join(out)
+        for label in COUNT_LABELS:
+            self.assertIn(label, text)
+        self.assertIn(f"graduations (n): {len(self.rows)}", text)
+        live = sum(1 for r in self.rows if r["entry_h"] < 1)
+        self.assertIn(f"entry buckets: <1 h {live} |", text)
+        for cp in lt2.CPS2:
+            self.assertEqual(sum(1 for line in out if line.startswith(f"  {cp:>4} h: as found")), 2)   # off and on
+        self.assertIn("n_risk", text)
+        self.assertIn("min_risk", text)
+        self.assertIn("band", text)
+        self.assertIn("2026-", text)                                    # discovery age per month
+        # the top lists carry full addresses and the listing check (console only)
+        rep = self.info["repeat"]
+        top = [line for line in out if line.startswith("  ") and "listable=" in line]
+        self.assertTrue(any(line.split()[0] == rep[1] and line.endswith("listable=1") for line in top))
+        self.assertTrue(any(line.split()[0] == rep[0] and line.endswith("listable=0") for line in top))   # not_shown
+        self.assertTrue(any(line.split()[0] == self.info["sellers"][2] for line in top))
+        self.assertIn("70/5", text)
+
+    def test_reads_only(self):
+        with self.assertRaises(sqlite3.OperationalError):
+            self.con.execute("INSERT INTO kv VALUES ('x', 'y')")
+        with self.assertRaises(sqlite3.OperationalError):
+            self.con.execute("CREATE TABLE t (a)")
+        before = sorted(os.listdir(self.dir))
+        self.lines()
+        self.assertEqual(sorted(os.listdir(self.dir)), before)          # no journal, no cache, nothing new
+
+    def test_command_line_runs_read_only_and_never_creates_a_database(self):
+        import subprocess
+        run = subprocess.run([sys.executable, "-m", "longtail.lt2", "--counts", "--db", self.path], cwd=ROOT,
+                             capture_output=True, text=True, timeout=300)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        for label in COUNT_LABELS:
+            self.assertIn(label, run.stdout)
+        gone = os.path.join(self.dir, "nowhere", "survival.db")
+        run = subprocess.run([sys.executable, "-m", "longtail.lt2", "--counts", "--db", gone], cwd=ROOT,
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("no readable database", run.stdout)
+        self.assertFalse(os.path.exists(os.path.dirname(gone)))
+        env = dict(os.environ, DATA_DIR=os.path.join(self.dir, "data"), LONGTAIL_DIR="", LONGTAIL_DB="")
+        run = subprocess.run([sys.executable, "-m", "longtail.lt2", "--counts"], cwd=ROOT, env=env,
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(run.returncode, 1)                              # the default path, as longtail/store resolves it
+        self.assertIn(os.path.join(self.dir, "data", "longtail_data", "survival.db"), run.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "data")))
+
+    def test_works_with_every_new_table_missing(self):
+        d = tempfile.mkdtemp()
+        try:
+            sys.path.insert(0, os.path.join(ROOT, "tests"))
+            from test_longtailui_offline import NOW, build_db
+            build_db(os.path.join(d, "survival.db"))
+            con = lt2._ro(os.path.join(d, "survival.db"))
+            out = []
+            lt2.counts(con, now=NOW, out=out.append)
+            con.close()
+            text = "\n".join(out)
+            for label in COUNT_LABELS:
+                self.assertIn(label, text)
+            self.assertIn("crash rows: 0", text)
+            self.assertIn("capture: none", text)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()
