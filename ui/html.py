@@ -866,10 +866,12 @@ ADMIN_JS = (# 4.11. audit: every POST form carries the login-bound token from co
             "document.documentElement.classList.add('r-'+(_r?_r[2]:'osnovni'));"
             # 4.11.: news the user has not opened yet. 10.11. (Jure, prijedlog 3.5): no strip on top of every page
             # any more, only a dot on "Više" (bar and side menu) and "N novo" next to "Što je novo" (class novo on
-            # <html>); the key is the number of entries, so N = entries added since the user last opened /novo
+            # <html>); the key is the number of entries, so N = entries added since the user last opened /novo.
+            # The class name is in double quotes: ui/i18n.js reads single-quoted strings as words, and its 'novo' →
+            # 'new' put class "new" on the English app's <html>, where no dot and no "N new" ever showed (8.12.)
             "(function(){var h=document.documentElement,q=document.querySelector('meta[name=novo]'),k=q&&q.content;"
             "if(!k||location.pathname==='/novo')return;var c=/(^|; )cb_novo=([^;]*)/.exec(document.cookie);"
-            "if(c&&c[2]===k)return;h.classList.add('novo');var n=c?parseInt(k,10)-parseInt(c[2],10):0;"
+            "if(c&&c[2]===k)return;h.classList.add(\"novo\");var n=c?parseInt(k,10)-parseInt(c[2],10):0;"
             "document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('[data-novo]')"
             ".forEach(function(e){e.textContent=(n>0&&n<100?n+' ':'')+(h.lang==='en'?'new':'novo')})})})();"
             # players without an e-mail (3.11.): a box on top of every page until they add one in Postavke

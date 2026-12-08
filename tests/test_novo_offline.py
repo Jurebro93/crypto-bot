@@ -24,7 +24,7 @@ class Novo(unittest.TestCase):
         # 10.11. (Jure, prijedlog 3.5): no "Novo" strip on top of every page; unseen news is a dot on "Više" (class
         # novo on <html>, set from the meta key) and "N novo" next to "Što je novo" on the Više page
         self.assertNotIn("a.className='novo-bar'", page)
-        self.assertIn("classList.add('novo')", page)
+        self.assertIn('classList.add("novo")', page)
         self.assertIn('class="bi nd"', page)                  # the dot's place on the Više tab
         from ui import racun
         vise = racun.page({})[1]                               # 8.12. (IZBORNIK): "Više" became "Račun"
@@ -87,6 +87,10 @@ class NovoEnglish(unittest.TestCase):
     def test_notice_says_new_in_english(self):
         page = html.page("Tokeni", "<h1>x</h1>", "/tokens")
         self.assertIn("(h.lang==='en'?'new':'novo')", page)               # the "N new" next to "What's new"
+        # the class the dot and the "N new" hang on keeps its name in English: the style sheet knows only html.novo
+        self.assertIn('h.classList.add("novo")', self._en(page))
+        self.assertNotIn("classList.add('new')", self._en(page))
+        self.assertIn("html.novo .bbar .bi.nd::after", page)
         from ui import racun
         vise = racun.page({})[1]                               # 8.12. (IZBORNIK): "Više" became "Račun"
         out = self._en(vise)
