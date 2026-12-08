@@ -36,7 +36,7 @@ PUBLIC_PATH = re.compile(r"^/(hr(/.*)?|en|robots\.txt|sitemap\.xml|influencers?(
                          r"pricing|check-influencer|methodology|cijene|provjeri-influencera|metodologija|"   # 28.11.
                          r"en/(pricing|cijene|check-influencer|methodology)|"   # 28.11.: old addresses, 301
                          r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"
-                         r"graduation-survival(/api-usage)?|macro-situation|hackathon|"   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
+                         r"graduation-survival(/api-usage|/check)?|macro-situation|hackathon|"   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
                          r"embed/.*|static/landing/.*|share/novosti\.png)$")
 
 
@@ -753,6 +753,13 @@ class Handler(BaseHTTPRequestHandler):
             self._index = path not in ("/dobrodosli", "/en") and seoindex.indexable(path)
             return self._send(200, landing.page_html(qs, logged_in=ok and AUTH and not site, ok=qs.get("poslano") == "1", lang=lang)
                               .encode("utf-8"))
+        from ui import ltcheck
+        if ltcheck.is_path(path):   # 8.12. (Long Tail plus): check one token; noindex, nofollow, no-store, own limits
+            self._public, self._index, self._robots = True, False, "noindex, nofollow"
+            # A HEAD request never starts a live check (do_HEAD runs do_GET and drops the body): it gets the empty form.
+            code, body = ltcheck.handle("GET", path, {} if self.command == "HEAD" else qs, None, self._client_ip(),
+                                        self.headers.get("User-Agent") or "", "hr" if path.startswith("/hr/") else "en")
+            return self._send(code, body)
         from ui import public
         # 23.11. (hitno): a visitor who is not logged in builds an uncached public page only with a free slot
         # (ui/javniteret: crawler bursts of per-entity pages stopped this process 11 times in 2.5 days)
@@ -1410,6 +1417,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._new_public_post(u.path)
         if u.path in ("/hackathon", "/hr/hackathon"):   # 8.12.: the README form of the judges' page, every host
             return self._hackathon(u.path, post=True)
+        from ui import ltcheck
+        if ltcheck.is_path(u.path):   # 8.12. (Long Tail plus): the check form posts to its own page, every host
+            n = int(self.headers.get("Content-Length") or 0)
+            form = dict(parse_qsl(self.rfile.read(min(n, 20_000)).decode("utf-8", "replace")))
+            self._public, self._index, self._robots = True, False, "noindex, nofollow"
+            code, body = ltcheck.handle("POST", u.path, {}, form, self._client_ip(),
+                                        self.headers.get("User-Agent") or "", "hr" if u.path.startswith("/hr/") else "en")
+            return self._send(code, body)
         if on_site_host(self.headers.get("Host")):
             return self._redirect(APP_URL + self.path, code=308)
         if AUTH and not self._authorized():

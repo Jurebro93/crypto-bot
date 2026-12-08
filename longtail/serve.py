@@ -8,7 +8,7 @@ the database. Every page carries the same X-Robots-Tag as on memesonar.app.
 """
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 HOME = "/graduation-survival"
 PAGES = ("/graduation-survival", "/hr/prezivljavanje-nakon-bondanja", "/graduation-survival/api-usage")
@@ -31,11 +31,36 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self._answer(head=True)
 
-    def _send(self, code, body, ctype, location=None):
+    def do_POST(self):
+        """Only the token check's form (ui/ltcheck) posts; every other path is 404."""
+        self._head = False
+        path = urlsplit(self.path).path
+        if len(path) > 1:
+            path = path.rstrip("/")
+        from ui import ltcheck
+        if not ltcheck.is_path(path):
+            return self._send(404, _not_found(), "text/plain; charset=utf-8")
+        try:
+            n = max(0, int(self.headers.get("Content-Length") or 0))
+        except ValueError:
+            n = 0
+        form = dict(parse_qsl(self.rfile.read(min(n, 20_000)).decode("utf-8", "replace")))
+        return self._check("POST", path, {}, form)
+
+    def _check(self, method, path, qs, form):
+        """8.12. (HK-PLUS-PROVJERA): the page "Check a graduated token", noindex, nofollow, no-store, like run_ui."""
+        from ui import ltcheck
+        code, body = ltcheck.handle(method, path, qs, form, self.client_address[0],
+                                    self.headers.get("User-Agent") or "", "hr" if path.startswith("/hr/") else "en")
+        return self._send(code, body, "text/html; charset=utf-8", robots="noindex, nofollow", no_store=True)
+
+    def _send(self, code, body, ctype, location=None, robots=ROBOTS, no_store=False):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("X-Robots-Tag", ROBOTS)
+        self.send_header("X-Robots-Tag", robots)
+        if no_store:
+            self.send_header("Cache-Control", "no-store")
         if location:
             self.send_header("Location", location)
         self.end_headers()
@@ -49,6 +74,9 @@ class Handler(BaseHTTPRequestHandler):
             path = path.rstrip("/")
         if path in ("", "/"):
             return self._send(302, b"", "text/plain; charset=utf-8", location=HOME)
+        from ui import ltcheck
+        if ltcheck.is_path(path):   # the token check: ?token= / ?pool= are our own links, the form is a POST
+            return self._check("GET", path, dict(parse_qsl(urlsplit(self.path).query)), None)
         from ui import longtailpub
         fn = longtailpub.public_route(path)
         if fn is None:
