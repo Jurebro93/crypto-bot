@@ -415,7 +415,8 @@ T = {
         p_loss_m="n = {n} poziva · zadnjih 30 dana, do {d}",
         p_rug_r="tokena koje {name} označi rizičnima bilo je idući dan rugano ili srušeno. Od svih provjerenih: {all}.",
         p_rug_p="tokena koje {name} propusti bilo je idući dan rugano ili srušeno. Od svih provjerenih: {all}.",
-        p_rug_m="n = {n} provjera · od {od} do {do}",
+        p_rug_mr="n = {pn} označenih rizičnima od ukupno {n} provjera · od {od} do {do}",
+        p_rug_mp="n = {pn} propuštenih od ukupno {n} provjera · od {od} do {do}",
         p_best="najbolji poziv jučer: ${sym} od @{h}, dan nakon poziva, nakon troška",
         p_best0="najbolji poziv jučer: @{h}, dan nakon poziva, nakon troška",
         p_best_m="{d} · pozive objavljujemo s odmakom od 24 h",
@@ -501,7 +502,8 @@ T = {
         p_loss_m="n = {n} calls · last 30 days, up to {d}",
         p_rug_r="of the tokens {name} flags as risky were rugged or collapsed the next day. Of all checked tokens: {all}.",
         p_rug_p="of the tokens {name} lets through were rugged or collapsed the next day. Of all checked tokens: {all}.",
-        p_rug_m="n = {n} checks · from {od} to {do}",
+        p_rug_mr="n = {pn} flagged as risky out of {n} checks · from {od} to {do}",
+        p_rug_mp="n = {pn} let through out of {n} checks · from {od} to {do}",
         p_best="yesterday's best call: ${sym} by @{h}, a day after the call, after cost",
         p_best0="yesterday's best call came from @{h}, a day after the call, after cost",
         p_best_m="{d} · calls are published with a 24 h delay",
@@ -627,20 +629,24 @@ def _rug_short(r, lang):
 def _rug_card(r, lang):
     """(big, label, meta) of the rug card when the strip has no loss card: of the tokens the check flagged as risky
     (else of those it let through) the share rugged or collapsed the next day, next to the share of all checked tokens,
-    with the number of checks and the period counted (ui/rugtocnost.sazetak, the same parts and rounding as its
-    kratko). None without the summary or when neither part has enough cases."""
+    with the sample of the big number (how many were flagged, or let through), out of how many checks, and the period
+    counted (ui/rugtocnost.sazetak, the same parts and rounding as its kratko). None without the summary or when
+    neither part has enough cases. The meta names the big number's own sample like every other card of the strip
+    ("n = 6.227 poziva" is the base of its 18 %): "n = 1.240" alone under a share of 140 flagged tokens would read as
+    if 1.240 were its base."""
     if not _rug_short(r, lang):
         return None
     try:
         from ui import rugtocnost as R
         en = lang == "en"
-        part, key = (r["risky"], "p_rug_r") if r.get("risky") else (r["passed"], "p_rug_p")
+        part, key, mkey = ((r["risky"], "p_rug_r", "p_rug_mr") if r.get("risky")
+                           else (r["passed"], "p_rug_p", "p_rug_mp"))
         ak, an = r["all"]
         t = T[lang]
         return (R._pct(part[0], part[1], lang, False),     # the helper's own rounding: never "0 %" when some did
                 t[key].format(name=r["name"][1 if en else 0], all=R._pct(ak, an, lang, False)),
-                t["p_rug_m"].format(n=num(an, lang), od=day_text(_ymd(r["od"]), lang),
-                                    do=day_text(_ymd(r["do"]), lang)))
+                t[mkey].format(pn=num(part[1], lang), n=num(an, lang), od=day_text(_ymd(r["od"]), lang),
+                               do=day_text(_ymd(r["do"]), lang)))
     except Exception:  # noqa: BLE001
         return None
 

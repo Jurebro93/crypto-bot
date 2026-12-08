@@ -243,13 +243,13 @@ class RugComparison(Base):
     def test_toc_without_loss_gives_a_comparison_card_not_a_bare_percentage(self):
         hr = self.strip("hr", {"toc": self.toc, "rug": self.rug})
         self.assertIn("<b>36 %</b><span>tokena koje provjera ruga označi rizičnima bilo je idući dan rugano ili "
-                      "srušeno. Od svih provjerenih: 12 %.</span><small>n = 1.240 provjera · od 8. 11. 2026. do "
-                      "7. 12. 2026.</small>", hr)
+                      "srušeno. Od svih provjerenih: 12 %.</span><small>n = 140 označenih rizičnima od ukupno 1.240 "
+                      "provjera · od 8. 11. 2026. do 7. 12. 2026.</small>", hr)
         self.assertIn('href="/hr/provjera"', hr)
         en = self.strip("en", {"toc": self.toc, "rug": self.rug})
         self.assertIn("<b>36%</b><span>of the tokens the rug check flags as risky were rugged or collapsed the next "
-                      "day. Of all checked tokens: 12%.</span><small>n = 1,240 checks · from 8 Nov 2026 to "
-                      "7 Dec 2026</small>", en)
+                      "day. Of all checked tokens: 12%.</span><small>n = 140 flagged as risky out of 1,240 checks · "
+                      "from 8 Nov 2026 to 7 Dec 2026</small>", en)
         self.assertIn('href="/rug-check"', en)
         for page in (hr, en):
             self.assertIsNone(BARE.search(visible(page)))
@@ -280,8 +280,24 @@ class RugComparison(Base):
         hr = self.strip("hr", {"toc": self.toc, "rug": d})
         self.assertIn("<b>6 %</b><span>tokena koje provjera ruga propusti bilo je idući dan rugano ili srušeno. "
                       "Od svih provjerenih: 12 %.</span>", hr)
+        self.assertIn("<small>n = 800 propuštenih od ukupno 1.240 provjera · od 8. 11. 2026. do 7. 12. 2026.</small>", hr)
+        self.assertIn("<small>n = 800 let through out of 1,240 checks · from 8 Nov 2026 to 7 Dec 2026</small>",
+                      self.strip("en", {"toc": self.toc, "rug": d}))
         self.assertIn("od tokena koje propusti, 6 % idući dan srušeno; od svih provjerenih 12 %",
                       self.strip("hr", {"toc": self.toc, "loss": self.loss, "rug": d}))
+
+    def test_the_big_share_carries_its_own_sample(self):
+        # review 8.12.: every card of the strip names the base of its big number ("n = 6.227 poziva" under 18 %); a
+        # share of 10 flagged tokens must not stand above "n = 1.240" as if 1.240 tokens were behind it
+        d = dict(self.rug, risky=(4, 10))
+        hr = self.strip("hr", {"toc": self.toc, "rug": d})
+        self.assertIn("<b>40 %</b>", hr)
+        self.assertIn("<small>n = 10 označenih rizičnima od ukupno 1.240 provjera", hr)
+        self.assertNotIn("<small>n = 1.240 provjera", hr)
+        en = self.strip("en", {"toc": self.toc, "rug": d})
+        self.assertIn("<b>40%</b>", en)
+        self.assertIn("<small>n = 10 flagged as risky out of 1,240 checks", en)
+        self.assertNotIn("<small>n = 1,240 checks", en)
 
     def test_neither_part_measured_no_card(self):
         d = dict(self.rug, risky=None, passed=None)
@@ -316,7 +332,7 @@ class RugComparison(Base):
                 self.assertIsNone(addr.search(text))
                 for bad in ("$", "prag", "threshold", "MIN_N", "enough", "30 %", "bucket", "VISOK RIZIK", "ODBAČEN"):
                     self.assertNotIn(bad, text, (lang, bad))
-            for key in ("p_rug_r", "p_rug_p", "p_rug_m", "in_app"):
+            for key in ("p_rug_r", "p_rug_p", "p_rug_mr", "p_rug_mp", "in_app"):
                 self.assertIsNone(re.search(r"\d", N.T[lang][key].replace("{", "").replace("}", "")), key)
 
     def test_the_whole_page_shows_the_comparison(self):
