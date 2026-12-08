@@ -86,6 +86,7 @@ SLOTS = 5                # validated line colours; a further series is drawn in 
 CALL_GUIDES = 12         # a thin guide line under a call marker, while they are this few
 BAND_ROOM = 0.6          # a band may add this share of the price span above and below it; the rest is cut off
 DOTS_UP_TO = 24          # a line with this few points also gets a dot on every point
+PHONE_PLOT = 220         # px: the plot on a 360 px phone; what is printed beside a marker must fit at this width
 LABEL_MAX = 40
 
 # bucket widths the merge may use (so merged candles are 2-hour, 8-hour, daily ... never 22.5-hour)
@@ -697,8 +698,11 @@ class Markers(_Kind):
                 x = G.X(ts)
                 cells.append('<i class="gf-mk gf-g-%s" style="left:%s%%"></i>' % (kind, _x(x)))
                 nxt = G.X(at[i + 1]) if i + 1 < len(at) else 200.0
-                if n > 1 and nxt - x >= 7 and x <= 92:      # the count beside the glyph, where there is room for it
-                    cells.append('<b class="gf-mn" style="left:%s%%">%s</b>' % (_x(x), fmt(n, "int", self.lang)))
+                text = fmt(n, "int", self.lang)
+                # the count beside the glyph, where it fits before the next glyph on the narrowest plot: 7 px from the
+                # glyph's centre, about 6.6 px a character, 7 px for the next glyph's half and a gap
+                if n > 1 and nxt - x >= (14 + 6.6 * len(text)) / PHONE_PLOT * 100 and x <= 92:
+                    cells.append('<b class="gf-mn" style="left:%s%%">%s</b>' % (_x(x), text))
             if cells:
                 out.append('<div class="gf-ml">%s</div>' % "".join(cells))
         return out

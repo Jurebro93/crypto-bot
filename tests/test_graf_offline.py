@@ -1063,6 +1063,21 @@ class OnTheRealPages(unittest.TestCase):
         self.assertIn("if(tip.scrollWidth>tip.clientWidth)tip.classList.add('gf-1c')", graf.JS)
         self.assertLess(graf.JS.index("classList.add('gf-1c')"), graf.JS.index("tw=tip.offsetWidth"))
 
+    def counts(self, marks, lang="en"):
+        h = graf.html("p2", [{"kind": "candles", "data": self.c}, {"kind": "markers", "data": marks}], None, lang)
+        return re.findall(r'<b class="gf-mn" style="left:[0-9.]+%">([^<]+)</b>', h)
+
+    def test_count_beside_a_marker_needs_room_for_all_its_digits(self):
+        t = self.t
+        # one candle of 40 is 2.5 % of the plot: 3 candles of room do not hold "123", 6 hold "45"
+        self.assertEqual(self.counts([(t[10], "buy", 123, ""), (t[13], "buy", 2, ""), (t[20], "buy", 45, ""),
+                                      (t[26], "buy", 7, "")]), ["2", "45", "7"])
+        self.assertEqual(self.counts([(t[10], "buy", 45, ""), (t[14], "buy", 2, "")]), ["2"])       # 10 %: two digits do not fit
+        self.assertEqual(self.counts([(t[10], "buy", 4, ""), (t[14], "buy", 2, "")]), ["4", "2"])   # one digit does
+        self.assertEqual(self.counts([(t[10], "buy", 1234, ""), (t[18], "buy", 2, "")]), ["2"])     # "1,234" needs more than 20 %
+        self.assertEqual(self.counts([(t[10], "buy", 1234, ""), (t[18], "buy", 2, "")], "hr"), ["2"])
+        self.assertEqual(self.counts([(t[10], "buy", 1234, ""), (t[20], "buy", 2, "")]), ["1,234", "2"])
+
 
 if __name__ == "__main__":
     unittest.main()
