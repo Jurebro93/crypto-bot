@@ -13,6 +13,7 @@ not in the sitemap and not in robots.txt Allow lines; ui/seoindex.py is unchange
 Never shown: the API key, request headers, file paths, wallet addresses. Inline SVG only, no chart library.
 """
 import ast
+import importlib
 import json
 import math
 import os
@@ -31,7 +32,15 @@ LAUNCHPADS = ("pump.fun", "letsbonk", "bags")
 # categorical slots 1-3 of the reference palette (validated all-pairs in light mode), fixed per launchpad
 COLOR = {"pump.fun": "#257de0", "letsbonk": "#f47230", "bags": "#00b894"}
 JOB_COLOR = {"live": "#257de0", "hist": "#f47230", "deep_hist": "#8e5bd6", "wallet": "#00b894", "meta": "#f2a600",
-             "makro": "#8a94a6"}
+             "makro": "#8a94a6", "research": "#8a94a6"}
+# 8.12. (HK-KARTICA, H6): the jobs that do not drive these pages are one entry on the judges' card, one colour in the
+# chart and one column in the table; their counts are summed, so every total stays the same. With GROUP empty the card
+# shows them as separate entries again (the owner's merge question H15).
+GROUP = {"wallet": "research", "makro": "research"}
+GROUPS = {"research": ("Other MemeSonar research (not part of this entry)",
+                       "Both use the same key; nothing of either is shown on these pages.")}
+# The track's attribution rule (CoinGecko attribution guide): the credit with this link, next to the data it credits.
+CG_API_URL = "https://www.coingecko.com/en/api/"
 CPS = (1, 6, 24, 72, 168)
 MIN_GROUP = 20            # a split (FDV bucket, snipers) with fewer pools says "too few" instead of a number
 SMALL_N = 100             # a launchpad with fewer graduations carries a "small sample" note
@@ -442,6 +451,17 @@ def usage():
             "targets": targets}
 
 
+def grouped(u):
+    """usage() with the jobs of GROUP summed into their group (8.12., H6), for the judges' card only: the totals stay
+    the same, and usage() itself keeps every job (the Hackathon page reads it)."""
+    def fold(d):
+        out = {}
+        for j, n in d.items():
+            out[GROUP.get(j, j)] = out.get(GROUP.get(j, j), 0) + n
+        return out
+    return dict(u, jobs=fold(u["jobs"]), days=[(day, fold(d)) for day, d in u["days"]])
+
+
 # ---------- formatting ------------------------------------------------------------------------------------------------
 
 def _pct(x, lang, dec=None):
@@ -494,6 +514,67 @@ def _ago(sec, lang):
     return f"{h / 24:.0f} d"
 
 
+def credit(lang):
+    """The source credit under a data block (track rule, CoinGecko attribution guide): visible, next to the data, a
+    plain link, no logo and no claim of partnership. Styled inline so it reads the same on the token page."""
+    t = T["en" if lang == "en" else "hr"]
+    return (f'<p class=lt-src style="font-size:13.5px;margin:6px 4px 12px"><a href="{CG_API_URL}" target=_blank '
+            f'rel="noopener">{esc(t["credit"])}</a></p>')
+
+
+# ---------- what lane F's switches stop (longtail/paused.py, longtail/config.json) ----------------------------------
+
+# 8.12. (HK-KARTICA), checked against longtail/deep.py, jobs.py and wallets.py: "call" means the request itself is no
+# longer made (deep.seconds, deep.holders, deep.trending_snap, wallets.pnl, deep.liq); "storage" means the request still
+# runs and feeds the page, only its raw rows are not kept (deep.snipers reads /trades either way, early_trades only
+# guards the INSERT). liq was never collected: no text below names it.
+PAUSE_KIND = {"seconds": "call", "holders": "call", "trending": "call", "top_traders": "call", "liq": "call",
+              "early_trades": "storage"}
+PAUSED_SINCE = "2026-12-08"   # the owner's decision; also what the texts say when the switches cannot be read
+
+
+def _paused():
+    """(switches that are off, the day they were paused as YYYY-MM-DD), read at render time so the texts follow
+    longtail/config.json. A missing module or an unreadable config reads as the state since 8 Dec 2026: every switch
+    off (what the texts said before they followed the switches)."""
+    try:
+        cfg = importlib.import_module("longtail.paused").config()
+        off = {name for name in PAUSE_KIND if cfg["collect"].get(name) is not True}
+        since = cfg.get("paused_since")
+        datetime.strptime(since, "%Y-%m-%d")
+    except Exception:  # noqa: BLE001  the page never fails on the collector's config
+        return set(PAUSE_KIND), PAUSED_SINCE
+    return off, since
+
+
+def _since(iso, lang):
+    d = datetime.strptime(iso, "%Y-%m-%d")
+    mon = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[d.month - 1]  # no locale
+    return f"{d.day} {mon} {d.year}" if lang == "en" else f"{d.day}.{d.month}.{d.year}."
+
+
+def paused_reads():
+    """(switches that are off, "8 Dec 2026")."""
+    off, iso = _paused()
+    return off, _since(iso, "en")
+
+
+def _and(xs, lang="en"):
+    if len(xs) < 2:
+        return "".join(xs)
+    return ", ".join(xs[:-1]) + (" and " if lang == "en" else " i ") + xs[-1]
+
+
+def _reads(items, off, day, lang="en"):
+    """'a, b and c' of the reads still made, then '; d and e until <day>' of the reads a switch has stopped."""
+    stopped = lambda sw: bool(sw) and sw in off and PAUSE_KIND.get(sw) == "call"  # noqa: E731
+    s = _and([x for x, sw in items if not stopped(sw)], lang)
+    old = [x for x, sw in items if stopped(sw)]
+    if old:
+        s += f"; {_and(old, lang)} " + (f"until {day}" if lang == "en" else f"do {day}")
+    return s
+
+
 # ---------- texts -----------------------------------------------------------------------------------------------------
 
 T = {
@@ -533,15 +614,15 @@ T = {
             ("Survival", "Kaplan-Meier estimate at 1 h, 6 h, 24 h, 3 days and 7 days, so young tokens that are still "
              "alive do not bias the numbers. Past windows are loaded including dead pools (no survivorship bias)."),
             ("Data window", "{w}"),
-            ("Source", "CoinGecko on-chain API (GeckoTerminal): new pools, pool re-reads, hourly and minute candles and "
-             "trades; second candles, holders and trending pools until 8 Dec 2026. Solana RPC for mint and freeze "
-             "authority."),
+            # 8.12. (HK-KARTICA): {src} follows lane F's switches (SRC_READS, _reads), like the judges' card
+            ("Source", "CoinGecko on-chain API (GeckoTerminal): {src} Solana RPC for mint and freeze authority."),
         ],
         window="Graduations from {a} to {b} (UTC), {n} tokens. Numbers recomputed {t}.",
         api_link="Where the CoinGecko API credits went", disc="Data, not financial advice.",
         empty="Data is being collected. The first graduations appear here as soon as the tracker has followed them.",
         computing="The numbers are being computed. Reload the page in a minute.",
         hack="Built for the CoinGecko x Superteam Long Tail hackathon.",
+        credit="Powered by CoinGecko API",
         tot=("graduations tracked", "launchpads", "months covered", "CoinGecko API calls used"),
         tot_of="{a} to {b} · {m} with minute candles of the first 6 h · {s} with every trade of the first 30 min",
         mo_h="Survival by graduation month", mo_p="Share still alive after 24 hours and after 7 days, per launchpad and "
@@ -592,15 +673,14 @@ T = {
              "su još živi ne iskrivljuju brojke. Prošli periodi učitani su zajedno s mrtvim poolovima (bez pristranosti "
              "preživjelih)."),
             ("Razdoblje podataka", "{w}"),
-            ("Izvor", "CoinGecko on-chain API (GeckoTerminal): novi poolovi, ponovna čitanja poolova, satne i minutne "
-             "svijeće i tradeovi; sekundne svijeće, holderi i trending poolovi do 8.12.2026. Solana RPC za mint i "
-             "freeze ovlasti."),
+            ("Izvor", "CoinGecko on-chain API (GeckoTerminal): {src} Solana RPC za mint i freeze ovlasti."),
         ],
         window="Bondanja od {a} do {b} (UTC), {n} tokena. Brojke izračunate {t}.",
         api_link="Na što su potrošeni CoinGecko API krediti", disc="Podaci, ne financijski savjet.",
         empty="Podaci se skupljaju. Prva bondanja pojavit će se ovdje čim ih tracker isprati.",
         computing="Brojke se računaju. Osvježi stranicu za minutu.",
         hack="Napravljeno za CoinGecko x Superteam Long Tail hackathon.",
+        credit="Powered by CoinGecko API",   # the brand phrase stays in English (attribution guide)
         tot=("praćenih bondanja", "launchpada", "obuhvaćenih mjeseci", "iskorištenih CoinGecko API poziva"),
         tot_of="{a} – {b} · {m} s minutnim svijećama prvih 6 h · {s} sa svim tradeovima prvih 30 min",
         mo_h="Preživljavanje po mjesecu bondanja", mo_p="Udio još živih nakon 24 sata i nakon 7 dana, po launchpadu i "
@@ -613,6 +693,15 @@ T = {
         "unutar 30 minuta. Skupina se prikazuje kad ima {k} ili više tokena.",
         f30_g={"lt30": "ispod 30 %", "30to60": "30–60 %", "ge60": "60 % ili više"},
     ),
+}
+
+# The "Source" item of the Method box: what the tracker reads from CoinGecko; a read a switch has stopped is said "until
+# 8 Dec 2026" (_reads), so the box follows longtail/config.json like the judges' card.
+SRC_READS = {
+    "en": [("new pools", None), ("pool re-reads", None), ("hourly and minute candles", None), ("trades", None),
+           ("second candles", "seconds"), ("holders", "holders"), ("trending pools", "trending")],
+    "hr": [("novi poolovi", None), ("ponovna čitanja poolova", None), ("satne i minutne svijeće", None),
+           ("tradeovi", None), ("sekundne svijeće", "seconds"), ("holderi", "holders"), ("trending poolovi", "trending")],
 }
 
 CSS = """<style>
@@ -761,7 +850,7 @@ def calls_svg(days, lang, targets=None):
                 continue
             y1, y0 = y(base + n), y(base)
             p.append(f'<rect x="{x0:.1f}" y="{y1:.1f}" width="{max(bw - 2, 1):.1f}" height="{max(y0 - y1 - 1, 0.5):.1f}" '
-                     f'fill="{JOB_COLOR[job]}"><title>{day} · {job}: {_num(n, lang)}</title></rect>')
+                     f'fill="{JOB_COLOR[job]}"><title>{day} · {esc(job_name(job))}: {_num(n, lang)}</title></rect>')
             base += n
         if i % max(1, (len(days) + 5) // 6) == 0:
             p.append(f'<text x="{x0 + bw / 2:.1f}" y={h - bot + 24} text-anchor=middle>{day[8:]}.{day[5:7]}.</text>')
@@ -903,7 +992,10 @@ def _window(d, lang):
 def _method(lang, d):
     t = T[lang]
     w = _window(d, lang) if d else t["empty"]
-    items = "".join(f"<div><b>{esc(h)}</b><span>{esc(x.format(w=w))}</span></div>" for h, x in t["m"])
+    off, iso = _paused()
+    src = _reads(SRC_READS[lang], off, _since(iso, lang), lang)
+    src += "" if src.endswith(".") else "."   # the Croatian date ends with its own full stop
+    items = "".join(f"<div><b>{esc(h)}</b><span>{esc(x.format(w=w, src=src))}</span></div>" for h, x in t["m"])
     return f"<h2 id=method class=s>{t['m_h']}</h2><div class=lt-m>{items}</div>"
 
 
@@ -937,8 +1029,9 @@ def survival_page(lang, now=None):
                      + "</div><p class=lt-of>" + esc(t["hl_of"].format(lp=lp, n=_num(g["n"], lang),
                                                                        a=_date(g["first_ts"], lang),
                                                                        b=_date(g["last_ts"], lang))) + "</p>")
+        parts.append(credit(lang))   # 8.12. (H4): the source credit under the headline tiles, under the curve, ...
         parts.append(f"<h2 id=curve class=s>{t['curve_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
-                     f"{t['curve_p']}</p>{curve_svg(lps, lang)}")
+                     f"{t['curve_p']}</p>{curve_svg(lps, lang)}{credit(lang)}")
         rows = []
         for lp, g in lps:
             cells = "".join(f'<td class=n>{_pct(g["cp"][str(cp)]["survival"], lang)}<small>{_num(g["cp"][str(cp)]["at_risk"], lang)}'
@@ -953,6 +1046,8 @@ def survival_page(lang, now=None):
                      f"<th class=n>{t['n']}</th>{ths}<th class=n>{t['half']}</th><th class=n>{t['mdeath']}</th>"
                      f"<th class=n>{t['x2']}</th><th>{t['dates']}</th></tr>{''.join(rows)}</table></div>"
                      f"<p class=lt-note>{t['at_risk']}.</p>")
+    elif parts[1]:
+        parts.append(credit(lang))   # totals without a launchpad group: the credit under the totals
     fd = []
     for b in ("<$50k", "$50-100k", ">=$100k"):
         g = d["fdv"].get(b)
@@ -993,58 +1088,120 @@ def survival_page(lang, now=None):
         parts.append(f"<h2 id=latest class=s>{t['live_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
                      f"{t['live_p'].format(t=upd)}</p><div class=tw><table class=lt><tr><th>{t['token']}</th>"
                      f"<th>{t['lp']}</th><th class=n>{t['age']}</th><th>{t['status']}</th><th class=n>{t['fdv0']}</th>"
-                     f"<th class=n>{t['fdvn']}</th><th class=n>{t['peak']}</th></tr>{''.join(live)}</table></div>")
+                     f"<th class=n>{t['fdvn']}</th><th class=n>{t['peak']}</th></tr>{''.join(live)}</table></div>"
+                     f"{credit(lang)}")
     parts.append(_method(lang, d))
     parts.append(foot)
     return P._shell(lang, t["title"], t["desc"], PUB["en"], PUB["hr"], "".join(parts), noindex=True)
 
 
-# What every job asks CoinGecko for and what the answer is used for (from longtail/jobs.py, deep.py, wallets.py).
+# What every job asks CoinGecko for and what the answer is used for (from longtail/jobs.py, deep.py, wallets.py):
+# (name, [(endpoint, switch or None)], text, [(read, switch or None)]). "{reads}" in the text becomes the reads still
+# made and then, for the ones a switch of kind "call" has stopped, "...until 8 Dec 2026" (job_text, _reads); such an
+# endpoint is listed last with the same date. An endpoint whose switch is of kind "storage" stays current and says
+# that its raw rows are no longer stored. So the card follows longtail/config.json and cannot drift from it.
 JOBS = {
     "live": ("Live collector (all day)",
-             ["/onchain/pools/megafilter (new pools per DEX, every 1-5 min)", "/onchain/networks/solana/pools/multi "
-              "(30 pools per call, re-reads)", "/onchain/networks/solana/pools/{pool}/ohlcv/hour, /minute, /second",
-              "/onchain/networks/solana/pools/{pool}/trades", "/onchain/networks/solana/tokens/{token}/holders_chart, "
-              "/top_holders", "/onchain/networks/solana/trending_pools"],
+             [("/onchain/pools/megafilter (new pools per DEX, every 1-5 min)", None),
+              ("/onchain/networks/solana/pools/multi (30 pools per call, re-reads)", None),
+              ("/onchain/networks/solana/pools/{pool}/ohlcv/hour, /minute", None),
+              ("/onchain/networks/solana/pools/{pool}/trades (first 30 min)", "early_trades"),
+              ("/onchain/networks/solana/tokens/{token}/top_holders", None),
+              ("/onchain/networks/solana/pools/{pool}/ohlcv/second", "seconds"),
+              ("/onchain/networks/solana/tokens/{token}/holders_chart", "holders"),
+              ("/onchain/networks/solana/trending_pools", "trending")],
              "Finding every pump.fun, letsbonk and bags graduation, its price and volume path to day 7 (the survival "
-             "curve), sniper reads of the first 30 minutes and minute candles; second candles, holder counts and "
-             "trending until 8 Dec 2026. Always served first."),
+             "curve), {reads}. Always served first.",
+             [("sniper reads of the first 30 minutes", None), ("minute candles", None), ("second candles", "seconds"),
+              ("holder counts", "holders"), ("trending", "trending")]),
     "hist": ("History (night window)",
-             ["/onchain/pools/megafilter (one creation hour at a time, dead pools included)",
-              "/onchain/networks/solana/pools/{pool}/ohlcv/hour (the 7-day path)"],
-             "Past graduations of all three launchpads with full 7-day paths, loaded hour by hour backwards towards "
-             "PumpSwap's start (March 2025), so the curve has no survivorship bias and every month has its own "
-             "cohort. A launchpad that had no graduations yet is marked finished after a week of empty hours."),
+             [("/onchain/pools/megafilter (one creation hour at a time, dead pools included)", None),
+              ("/onchain/networks/solana/pools/{pool}/ohlcv/hour (the 7-day path)", None)],
+             "Past graduations of all three launchpads with full 7-day paths, loaded hour by hour backwards in time, "
+             "so the curve has no survivorship bias and every month has its own cohort. A launchpad that had no "
+             "graduations yet is marked finished after a week of empty hours.", []),
     "deep_hist": ("Deep history (all day)",
-                  ["/onchain/networks/solana/pools/{pool}/ohlcv/minute (first 6 h, before_timestamp)",
-                   "/onchain/networks/solana/pools/{pool}/ohlcv/second (first 15 min)",
-                   "/onchain/networks/solana/pools/{pool}/trades (first 30 min; pools under 30 days only)",
-                   "/onchain/networks/solana/tokens/{token}/holders_chart (days=max)"],
-                  "For past graduations, what live pools get: the first 6 hours in minutes and every trade of the "
-                  "first 30 minutes (snipers), newest first; the first 15 minutes in seconds and holder counts until "
-                  "8 Dec 2026. The trades endpoint reaches back at most 30 days, so older graduations get candles "
-                  "only."),
+                  [("/onchain/networks/solana/pools/{pool}/ohlcv/minute (first 6 h, before_timestamp)", None),
+                   ("/onchain/networks/solana/pools/{pool}/trades (first 30 min; pools under 30 days only)",
+                    "early_trades"),
+                   ("/onchain/networks/solana/pools/{pool}/ohlcv/second (first 15 min)", "seconds"),
+                   ("/onchain/networks/solana/tokens/{token}/holders_chart (days=max)", "holders")],
+                  "For past graduations, newest first, what live pools get: {reads}. The trades endpoint reaches back "
+                  "at most 30 days, so older graduations get no sniper read.",
+                  [("the first 6 hours in minutes", None), ("every trade of the first 30 minutes (snipers)", None),
+                   ("the first 15 minutes in seconds", "seconds"), ("holder counts", "holders")]),
     "wallet": ("Wallet research",
-               ["/onchain/networks/solana/tokens/{token}/top_traders", "/onchain/networks/solana/tokens/{token}/pools",
-                "/onchain/networks/solana/pools/{pool}/trades"],
-               "Profit and loss of the top traders of graduations that reached 1.5x, of MemeSonar's tracked tokens, of "
-               "24 h movers and of bigger pumps (until 8 Dec 2026), combined per wallet across tokens to find wallets "
-               "that buy before a pump and sell into it, and the trades around a midcap pump (used in MemeSonar's "
-               "wallet research, never shown here)."),
+               [("/onchain/networks/solana/tokens/{token}/pools", None),
+                ("/onchain/networks/solana/pools/{pool}/trades", None),
+                ("/onchain/networks/solana/tokens/{token}/top_traders", "top_traders")],
+               "{reads}. It looks for wallets that buy before a pump and sell into it.",
+               [("the trades around a midcap pump", None),
+                ("the profit and loss of the top traders of graduations that reached 1.5x, of MemeSonar's tracked "
+                 "tokens, of 24 h movers and of bigger pumps (combined per wallet across tokens)", "top_traders")]),
     "meta": ("Plan check",
-             ["/key (once an hour)"],
-             "Reading the plan's monthly usage, so collection paces itself and stops before the credit runs out."),
+             [("/key (once an hour)", None)],
+             "Reading the plan's monthly usage, so collection paces itself and stops before the credit runs out.", []),
     "makro": ("Market page",
-              ["/api/v3 market endpoints (a few an hour)"],
-              "MemeSonar's market situation page uses the same key for a few market-wide reads."),
-    "other": ("Other", [], "Calls recorded under another name."),
+              [("/api/v3 market endpoints (a few an hour)", None)],
+              "a few market-wide reads for MemeSonar's market situation page.", []),
+    "other": ("Other", [], "Calls recorded under another name.", []),
 }
+# said only when the job has its own entry (GROUP empty); inside the group, GROUPS says it once for both
+OWN = {"wallet": "Used in MemeSonar's wallet research, never shown here.", "makro": "It uses the same key."}
+NOTE_STORED = {"early_trades": "the raw trades are no longer stored"}
+KNOWN_PLANS = ("demo", "basic", "analyst", "lite", "pro", "enterprise")   # CoinGecko's plan names; others not shown
+
+
+def job_name(j):
+    return GROUPS[j][0] if j in GROUPS else JOBS.get(j, JOBS["other"])[0]
+
+
+def _job(j, off, day):
+    """(endpoints as [(endpoint, note)], text) of one job for the switches that are off."""
+    _name, eps, why, reads = JOBS.get(j, JOBS["other"])
+    cur, old = [], []
+    for ep, sw in eps:
+        if sw and sw in off and PAUSE_KIND.get(sw) == "call":
+            old.append((ep, f"until {day}"))
+        elif sw and sw in off:
+            cur.append((ep, NOTE_STORED.get(sw, "")))
+        else:
+            cur.append((ep, ""))
+    return cur + old, why.replace("{reads}", _reads(reads, off, day))
+
+
+def job_text(j, off=None, day=None):
+    """(name, [(endpoint, note)], text) of a job or a group as the judges' card shows it now. Without `off` / `day`
+    the switches are read at this moment (longtail/paused.py)."""
+    if off is None or day is None:
+        o, d = paused_reads()
+        off, day = (o if off is None else off), (d if day is None else day)
+    if j in GROUPS:
+        name, tail = GROUPS[j]
+        eps, parts = [], []
+        for m in [m for m, g in GROUP.items() if g == j]:
+            e, why = _job(m, off, day)
+            eps += e
+            parts.append(f"{JOBS[m][0]}: {why}")
+        return name, eps, " ".join(parts + [tail])
+    eps, why = _job(j, off, day)
+    why = why[:1].upper() + why[1:]
+    if j in OWN and j not in GROUP:
+        why += " " + OWN[j]
+    return job_name(j), eps, why
+
+
+def _stopped(off):
+    """The switches of kind "call" that are off and that a job text names (liq is named nowhere)."""
+    named = {sw for spec in JOBS.values() for part in (spec[1], spec[3]) for _x, sw in part if sw}
+    return {sw for sw in off if PAUSE_KIND.get(sw) == "call"} & named
 
 
 def api_page(lang="en"):
     from ui import public as P
     lang = "en" if lang == "en" else "hr"
     u = usage()
+    u = grouped(u) if u else u
     head = (f"{CSS}<section class=ph1><div class=crumb><a href={PUB[lang]}>Graduation survival</a> / API usage</div>"
             "<h1>Where the CoinGecko API credits went</h1><p class=lead>Every call the Graduation Survival Tracker "
             "made to the CoinGecko on-chain API, counted by job and by day, next to the plan's monthly credit.</p></section>")
@@ -1061,20 +1218,16 @@ def api_page(lang="en"):
                 cards.append((_pct(used / k["monthly_call_credit"], "en"), "of the monthly credit"))
             if k.get("current_remaining_monthly_calls") is not None:
                 cards.append((_num(k["current_remaining_monthly_calls"], "en"), "remaining this month"))
-        try:
-            from longtail.jobs import SPEND_BY, STOP_AT
-        except Exception:  # noqa: BLE001
-            STOP_AT, SPEND_BY = None, None
         tiles = "".join(f"<div><b>{esc(v)}</b><span>{esc(s)}</span></div>" for v, s in cards[:4])
         meta = []
-        if k.get("plan"):
+        # 8.12. (H6): the plan's name only when it is one of CoinGecko's plan names ("Plan: Other" said nothing)
+        if isinstance(k.get("plan"), str) and k["plan"].strip().lower() in KNOWN_PLANS:
             meta.append(f"Plan: {esc(k['plan'])}")
         if k.get("rate_limit_request_per_minute"):
             meta.append(f"rate limit {_num(k['rate_limit_request_per_minute'], 'en')} calls/min")
-        if STOP_AT:
-            meta.append(f"paced to use the credit up to {_num(STOP_AT, 'en')} calls by {SPEND_BY}, then it stops")
-        src = "Plan numbers from the last hourly /key reading. " if k else "No /key reading stored yet. "
-        leg = "".join(f'<span><i style="background:{c}"></i>{esc(JOBS[j][0])}</span>' for j, c in JOB_COLOR.items()
+        src = "Plan numbers from the last hourly /key reading" if k else "No /key reading stored yet"
+        off, day = paused_reads()   # 8.12. (A3): the texts follow lane F's switches at render time
+        leg = "".join(f'<span><i style="background:{c}"></i>{esc(job_name(j))}</span>' for j, c in JOB_COLOR.items()
                       if u["jobs"].get(j))
         # 8.12. (audit ostalo-7): this card said the history goes "back to March 2025" while the survival page's
         # data window began on 1 Sep 2026: March 2025 is where the job is heading, the window is where it has got to
@@ -1083,12 +1236,14 @@ def api_page(lang="en"):
         reach = f" So far the data reach back to {_date(first, 'en')}." if first else ""
         jobs = []
         for j, n in sorted(u["jobs"].items(), key=lambda x: -x[1]):
-            name, eps, why = JOBS.get(j, JOBS["other"])
+            name, eps, why = job_text(j, off, day)
             why += reach if j == "hist" else ""
-            eps_html = "".join(f"<li><code>{esc(e)}</code></li>" for e in eps)
+            eps_html = "".join(f"<li><code>{esc(e)}</code>{' · ' + esc(note) if note else ''}</li>" for e, note in eps)
             jobs.append(f"<div><b><span class=lt-dot style='background:{JOB_COLOR.get(j, '#999')}'></span>{esc(name)}: "
                         f"{_num(n, 'en')} calls ({_pct(n / u['total'], 'en')})</b><span>{esc(why)}</span>"
                         f"<ul class=lt-eps>{eps_html}</ul></div>")
+        below = (f'<p class=lt-note>Since {day} the collector no longer makes the reads marked "until {day}" '
+                 "below, so days fall below the old daily target on purpose.</p>") if _stopped(off) else ""
         cols = [j for j in JOB_COLOR if u["jobs"].get(j)] + (["other"] if u["jobs"].get("other") else [])
         tg = u.get("targets") or {}
         trs = "".join(f"<tr><td>{esc(day)}</td>" + "".join(f"<td class=n>{_num(d.get(j, 0), 'en')}</td>" for j in cols)
@@ -1096,22 +1251,21 @@ def api_page(lang="en"):
                       + f"<td class=n>{_num(tg[day], 'en') if tg.get(day) else '–'}</td></tr>"
                       for day, d in reversed(u["days"]))
         months = " · ".join(f"{m}: {_num(n, 'en')}" for m, n in sorted(u["month"].items()))
-        body = (head + f"<div class=lt-hl>{tiles}</div><p class=lt-of>{src}{' · '.join(meta)}.</p>"
+        # 8.12. (H4): the source credit in the card's head; (H6, A3): no "paced to use the credit up to ...", the
+        # pacing in two plain sentences without its rule, a sentence on why days now end under the target line
+        body = (head + credit("en") + f"<div class=lt-hl>{tiles}</div><p class=lt-of>"
+                f"{'. '.join([src] + ([' · '.join(meta)] if meta else []))}.</p>"
                 f"<h2 id=daily class=s>Calls per day</h2><div class=lt-fig>{calls_svg(u['days'], 'en', tg)}"
                 f"<div class=lt-leg>{leg}" + ("<span><i style='background:none;border-top:2px dashed #0b1220;"
                                               "border-radius:0;height:0;width:14px;margin-bottom:3px'></i>daily target"
-                                              "</span>" if tg else "") + f"</div></div>"
+                                              "</span>" if tg else "") + f"</div></div>{below}"
                 f"<p class=lt-note>By month: {months}.</p>"
-                "<h2 id=pace class=s>How the credit is paced</h2><p class=lt-note>Each UTC day gets a target: the calls "
-                "left in the plan, split evenly over the days left until the spending date. The live collector is "
-                "served first and never waits; the history of past graduations runs in the night window with what "
-                "is left after live; the deep history of past graduations and the wallet research share the rest "
-                "(about three quarters and one quarter; what one of them cannot use goes to the other). A day that "
-                "ends under its target raises the next days' targets. Requests stay under the plan's rate limit, "
-                "in small batches.</p>"
+                "<h2 id=pace class=s>How the credit is paced</h2><p class=lt-note>The live collector, which finds the "
+                "new graduations, is served first and never waits. The other jobs share the rest, spread over the "
+                "days, with the history of past graduations loaded at night.</p>"
                 f"<h2 id=jobs class=s>What each job asked for and why</h2><div class=lt-m>{''.join(jobs)}</div>"
                 f"<h2 id=table class=s>Daily table</h2><div class=tw><table class=lt><tr><th>Day (UTC)</th>"
-                + "".join(f"<th class=n>{esc(JOBS.get(j, JOBS['other'])[0].split(' (')[0])}</th>" for j in cols)
+                + "".join(f"<th class=n>{esc(job_name(j).split(' (')[0])}</th>" for j in cols)
                 + f"<th class=n>Total</th><th class=n>Target</th></tr>{trs}</table></div>")
     body += ("<style>.lt-eps{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--mut)}.lt-eps code{font-size:12.5px;"
              "overflow-wrap:anywhere}</style>"

@@ -467,7 +467,8 @@ class SurvivalPage(unittest.TestCase):
             window = unescape(text(L.survival_page("en")))
         day = L._date(first, "en")
         self.assertNotIn("back to PumpSwap's start (March 2025)", card)
-        self.assertIn("backwards towards PumpSwap's start (March 2025)", card)
+        # 8.12. (HK-KARTICA, H3): the card names no start month at all; the date below is where the data have got to
+        self.assertNotIn("March 2025", card)
         self.assertIn(f"So far the data reach back to {day}.", card)
         self.assertIn(f"Graduations from {day} to", window)                  # the same day as the survival page's window
 
