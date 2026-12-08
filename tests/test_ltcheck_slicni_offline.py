@@ -132,6 +132,34 @@ class Examples(Db):
         self.assertNotIn(tok, [self.ref[e["pool"]]["token"] for e in ex])
         self.assertEqual([e["pool"] for e in ex], [r["pool"] for r in expected(self.rows, "pump.fun", f0, NOW, tok)])
 
+    def test_old_token_gets_only_graduations_before_its_own(self):
+        """Review 8.12.: the heading says "earlier". A checked token older than 7 days got the closest graduations
+        older than 7 days by the clock, so most of them came after its own graduation (180 of 212 such tokens in this
+        database). Every example now graduated before the checked token."""
+        n = 0
+        for r in sorted(self.rows, key=lambda r: r["created_ts"]):
+            if not r["launchpad"] or not r["fdv0"] or NOW - r["created_ts"] < 9 * DAY:
+                continue
+            loose = expected(self.rows, r["launchpad"], r["fdv0"], NOW, r["token"])
+            want = expected(self.rows, r["launchpad"], r["fdv0"], r["created_ts"] + 7 * DAY, r["token"])
+            if len(want) < S.MIN_SHOWN or not any(x["created_ts"] > r["created_ts"] for x in loose):
+                continue
+            res = {"state": "graduated", "launchpad": r["launchpad"], "fdv0": r["fdv0"], "mint": r["token"],
+                   "created_ts": r["created_ts"], "checked_ts": NOW}
+            for lang in ("en", "hr"):
+                blk = S.block(res, lang, con=self.con)
+                self.assertEqual(GT.findall(blk), [x["pool"] for x in want])
+            for x in want:
+                self.assertLess(x["created_ts"], r["created_ts"])
+            n += 1
+        self.assertGreater(n, 0)   # the rule bites: there were later graduations among the closest by the clock
+        # a token younger than 7 days (or a result without its graduation time) keeps the clock's 7-day rule
+        young = {"state": "graduated", "launchpad": "pump.fun", "fdv0": 60_000.0, "mint": None, "checked_ts": NOW}
+        want = [x["pool"] for x in expected(self.rows, "pump.fun", 60_000.0, NOW)]
+        self.assertEqual(GT.findall(S.block(young, "en", con=self.con)), want)
+        self.assertEqual(GT.findall(S.block(dict(young, created_ts=NOW - 3600), "en", con=self.con)), want)
+        self.assertEqual(GT.findall(S.block(dict(young, created_ts="x"), "en", con=self.con)), want)
+
     def test_never_younger_than_7_days(self):
         now = NOW - 4 * DAY   # pools 4-7 days old at this moment have full candles (a known path) and must still wait
         for lp in LT.LAUNCHPADS:

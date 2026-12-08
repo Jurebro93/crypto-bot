@@ -206,8 +206,9 @@ def html(examples, lang="en"):
 def block(res, lang="en", con=None):
     """The block for one longtail/check result, or "": only for a graduation (never for on_curve, not_launchpad,
     invalid, not_token or any state without a starting value). Uses the result's own launchpad and FDV at graduation
-    (from the database, or from the live check for a token outside it) and its check time. Opens the tracker's
-    database read only when `con` is None. Never raises."""
+    (from the database, or from the live check for a token outside it) and its check time, moved back to 7 days after
+    the token's own graduation when that is earlier, so every example graduated before this token (the heading says
+    "earlier"). Opens the tracker's database read only when `con` is None. Never raises."""
     try:
         if not isinstance(res, dict) or res.get("state") != "graduated":
             return ""
@@ -215,6 +216,12 @@ def block(res, lang="en", con=None):
         if not lp or not fdv0:
             return ""
         now = res.get("checked_ts") or time.time()
+        try:
+            created = float(res.get("created_ts") or 0)
+        except (TypeError, ValueError):
+            created = 0.0
+        if created > 0:   # "earlier": a token older than the window never gets graduations that came after its own
+            now = min(float(now), created + WINDOW_H * 3600)
         own = con is None
         if own:
             from ui import longtailpub as LT
