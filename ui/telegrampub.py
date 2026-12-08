@@ -12,11 +12,17 @@ follower list), at most HUB_MAX by followers, with one sentence saying what the 
 noindex) exists only for a channel on that list; every other /telegram/<x> answers 410 Gone (ui/public.route, no
 database read). Without a filtered list the hub only explains that and is noindex and out of the sitemap.
 No addresses, keys or internal service names appear here.
+8.12.2026. (revizija, ostalo-6): the page said "counted once a week" while 170 of its 179 counts were three weeks old
+and the 7 and 30 day columns were empty. The words now follow the rows: "once a week" stands only while the counts
+are that fresh (FRESH_S, at most one row in ten older); otherwise the page says how many counts are older and from
+which day the oldest is, a column without a single value is not drawn, and a channel card with an old count gives
+its day instead of the cadence.
 """
 import datetime as dt
 import json
 import os
 import re
+import time
 
 from ui.html import esc
 
@@ -29,10 +35,16 @@ T = {
         hub_desc="{n} crypto Telegram call channels whose token calls we measured, with their follower counts and the "
                  "change over 7 and 30 days, counted once a week.",
         hub_h1="Crypto Telegram call channels",
+        hub_title_d="Crypto Telegram call channels: follower counts | MemeSonar",
+        hub_desc_d="{n} crypto Telegram call channels whose token calls we measured, with their follower counts and the "
+                   "day each was counted.",
         hub_lead="Only the Telegram channels we tracked as crypto call channels: each posted Solana token calls that we "
-                 "measured, at least {m} clean measured calls per channel, until {since}. Their followers are counted "
-                 "once a week from the channel's public page. Since {since} we no longer measure the calls, so this "
-                 "page does not rank or recommend any channel.",
+                 "measured, at least {m} clean measured calls per channel, until {since}. {count} Since {since} we no "
+                 "longer measure the calls, so this page does not rank or recommend any channel.",
+        hub_weekly="Their followers are counted once a week from the channel's public page.",
+        hub_some_old=" {k} of the {n} counts are older than a week; the last column shows the day of each count.",
+        hub_dated="Their followers are read from the channel's public page and the last column shows the day of each "
+                  "count: {k} of the {n} counts are older than a week, the oldest from {d}.",
         hub_empty="This page would list the Telegram channels we tracked as crypto call channels (at least {m} clean "
                   "measured calls each). That list cannot be read right now, so no channel is shown.",
         cols=("#", "Channel", "Followers", "7 days", "30 days", "Counted"),
@@ -42,6 +54,9 @@ T = {
         p_desc="Telegram channel {c}: {n} followers, counted once a week. Call performance is no longer measured.",
         p_lead="Followers: {n}. Counted once a week from the channel's public page. Since {since} we no longer measure "
                "the calls of Telegram channels.",
+        p_desc_d="Telegram channel {c}: {n} followers, counted on {d}. Call performance is no longer measured.",
+        p_lead_d="Followers: {n}. Counted on {d} from the channel's public page. Since {since} we no longer measure "
+                 "the calls of Telegram channels.",
         p_date="Last count: {d}.", list_link="The list of crypto call channels (informational)",
         open_tg="Open the channel on Telegram", x_same="The same brand on X: @{h}",
         foot="Not financial advice. A list of public channels, not an endorsement.",
@@ -51,10 +66,16 @@ T = {
         hub_desc="{n} kripto Telegram call kanala čije smo pozive tokena mjerili, s brojem pratitelja i promjenom u 7 i "
                  "30 dana, brojano jednom tjedno.",
         hub_h1="Kripto Telegram call kanali",
+        hub_title_d="Kripto Telegram call kanali: broj pratitelja | MemeSonar",
+        hub_desc_d="{n} kripto Telegram call kanala čije smo pozive tokena mjerili, s brojem pratitelja i danom svakog "
+                   "brojanja.",
         hub_lead="Samo Telegram kanali koje smo pratili kao kripto call kanale: svaki je objavljivao pozive Solana tokena "
-                 "koje smo mjerili, najmanje {m} čistih izmjerenih poziva po kanalu, do {since}. Pratitelje brojimo "
-                 "jednom tjedno s javne stranice kanala. Od {since} pozive više ne mjerimo, pa ova stranica ne rangira "
-                 "i ne preporučuje nijedan kanal.",
+                 "koje smo mjerili, najmanje {m} čistih izmjerenih poziva po kanalu, do {since}. {count} Od {since} "
+                 "pozive više ne mjerimo, pa ova stranica ne rangira i ne preporučuje nijedan kanal.",
+        hub_weekly="Pratitelje brojimo jednom tjedno s javne stranice kanala.",
+        hub_some_old=" {k} od {n} brojanja starije je od tjedan dana; zadnji stupac pokazuje dan svakog brojanja.",
+        hub_dated="Pratitelje čitamo s javne stranice kanala, a zadnji stupac pokazuje dan svakog brojanja: {k} od {n} "
+                  "brojanja starije je od tjedan dana, najstarije od {d}.",
         hub_empty="Ovdje bi bili Telegram kanali koje smo pratili kao kripto call kanale (najmanje {m} čistih izmjerenih "
                   "poziva svaki). Taj popis se trenutno ne može pročitati, pa nijedan kanal nije prikazan.",
         cols=("#", "Kanal", "Pratitelja", "7 dana", "30 dana", "Brojano"),
@@ -64,6 +85,9 @@ T = {
         p_desc="Telegram kanal {c}: {n} pratitelja, brojano jednom tjedno. Uspješnost poziva više ne mjerimo.",
         p_lead="Pratitelja: {n}. Brojano jednom tjedno s javne stranice kanala. Od {since} više ne mjerimo pozive "
                "Telegram kanala.",
+        p_desc_d="Telegram kanal {c}: {n} pratitelja, brojano {d}. Uspješnost poziva više ne mjerimo.",
+        p_lead_d="Pratitelja: {n}. Brojano {d} s javne stranice kanala. Od {since} više ne mjerimo pozive Telegram "
+                 "kanala.",
         p_date="Zadnje brojanje: {d}.", list_link="Popis kripto call kanala (informativno)",
         open_tg="Otvori kanal na Telegramu", x_same="Isti brend na X-u: @{h}",
         foot="Nije financijski savjet. Popis javnih kanala, a ne preporuka.",
@@ -77,6 +101,12 @@ def _path():
 
 
 ROWS_TTL_S = 600   # 23.11.: the list changes once a week; one copy per process, read by one thread (ui/javniteret)
+FRESH_S = 8 * 86400   # a weekly count is at most this old: 7 days plus the day the daily pass may come late
+
+
+def _old(r, now):
+    """True for a row whose count is older than a weekly count may be (or has no day at all)."""
+    return not r.get("ts") or now - int(r["ts"]) > FRESH_S
 
 
 def _rows():
@@ -201,8 +231,8 @@ def _top(limit, names):
         sr = series.get(name) or []
         if sr:
             ts, n = sr[-1]
-            p7, p30 = pratitelji._at(sr, ts - 7 * 86400 + 3600), pratitelji._at(sr, ts - 30 * 86400 + 3600)
-            r.update(pratitelji=n, ts=ts, d7=n - p7 if p7 is not None else None, d30=n - p30 if p30 is not None else None)
+            d7, d30 = pratitelji.promjene(sr)
+            r.update(pratitelji=n, ts=ts, d7=d7, d30=d30)
         out.append(r)
     out.sort(key=lambda r: (-(r["pratitelji"] or 0), r["kanal"]))
     return out[:limit], len(names)
@@ -218,18 +248,25 @@ def top(limit=None):
                              version=javniteret.file_version(p))
 
 
-def hub(lang):
+def hub(lang, now=None):
     from ui import public
     t = T[lang]
     rs, total = top()
+    now = int(now or time.time())
+    old = [r for r in rs if _old(r, now)]
+    weekly = len(old) * 10 <= len(rs)          # "once a week" is said only while it is true of the rows shown
+    changes = [k for k in ("d7", "d30") if any(r.get(k) is not None for r in rs)]   # an all-dash column is not drawn
     trs = []
     for i, r in enumerate(rs, 1):
         name = esc(r["kanal"]) + (f" <span class=mut>{esc(r['naslov'])}</span>"
                                   if r.get("naslov") and not public.BAD.search(r["naslov"]) else "")
         trs.append(f"<tr><td class=mut>{i}</td><td><a href=\"{t['prof']}{esc(r['kanal'])}\">{name}</a></td>"
-                   f"<td class=n>{_n(r['pratitelji'], lang)}</td><td class=n>{_d(r['d7'], lang)}</td>"
-                   f"<td class=n>{_d(r['d30'], lang)}</td><td class=mut>{esc(_day(r['ts']) or '–')}</td></tr>")
-    head = "".join(f"<th{' class=n' if 2 <= j <= 4 else ''}>{c}</th>" for j, c in enumerate(t["cols"]))
+                   f"<td class=n>{_n(r['pratitelji'], lang)}</td>"
+                   + "".join(f"<td class=n>{_d(r[k], lang)}</td>" for k in changes)
+                   + f"<td class=mut>{esc(_day(r['ts']) or '–')}</td></tr>")
+    drawn = {3: "d7" in changes, 4: "d30" in changes}   # t["cols"]: #, channel, followers, 7 days, 30 days, counted
+    head = "".join(f"<th{' class=n' if 2 <= j <= 4 else ''}>{c}</th>" for j, c in enumerate(t["cols"])
+                   if drawn.get(j, True))
     table = (f"<div class=tw><table><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>" if trs
              else f"<p class=mut>{t['none']}</p>")
     jsonld = ('<script type="application/ld+json">' + json.dumps({
@@ -243,14 +280,20 @@ def hub(lang):
                 f"</section><p class=mut style='margin-top:22px;font-size:13px'>{t['foot']}</p>")
         return public._shell(lang, t["hub_title"], t["hub_desc"].format(n=0), "/telegram-channels",
                              "/hr/telegram-kanali", body, noindex=True)
+    if weekly:
+        counted = t["hub_weekly"] + (t["hub_some_old"].format(k=_n(len(old), lang), n=_n(len(rs), lang)) if old else "")
+    else:
+        days = [_day(r["ts"]) for r in old if r.get("ts")]
+        counted = t["hub_dated"].format(k=_n(len(old), lang), n=_n(len(rs), lang), d=min(days) if days else "–")
     body = (f"<section class=ph1><h1>{t['hub_h1']}</h1><p class=lead>"
-            f"{t['hub_lead'].format(since=SINCE[lang], m=KS.MIN_CLEAN)}</p>"
+            f"{t['hub_lead'].format(since=SINCE[lang], m=KS.MIN_CLEAN, count=counted)}</p>"
             f"<p class=mut>{count}</p></section>{table}<p class=mut style='margin-top:22px;font-size:13px'>{t['foot']}</p>")
-    return public._shell(lang, t["hub_title"], t["hub_desc"].format(n=_n(total, lang)),
+    return public._shell(lang, t["hub_title" if weekly else "hub_title_d"],
+                         t["hub_desc" if weekly else "hub_desc_d"].format(n=_n(total, lang)),
                          "/telegram-channels", "/hr/telegram-kanali", body, jsonld=jsonld)
 
 
-def profile(channel, lang):
+def profile(channel, lang, now=None):
     """One channel's card, or None (not on the list, bad name)."""
     from ui import public
     if not CH.fullmatch(channel or "") or public.BAD.search(channel):
@@ -266,11 +309,16 @@ def profile(channel, lang):
     title_h1 = esc(ch) + ((" <span class=mut style=font-weight:500>" + esc(r["naslov"]) + "</span>")
                           if r.get("naslov") and not public.BAD.search(r["naslov"]) else "")
     n = _n(r["pratitelji"], lang)
+    day = _day(r.get("ts"))
+    dated = bool(day) and _old(r, int(now or time.time()))   # an old count gives its day instead of "once a week"
+    lead = (t["p_lead_d"].format(n=n, since=SINCE[lang], d=day) if dated
+            else t["p_lead"].format(n=n, since=SINCE[lang]))
+    desc = t["p_desc_d"].format(c=ch, n=n, d=day) if dated else t["p_desc"].format(c=ch, n=n)
     body = (f"<section class=ph1><div class=crumb><a href={t['hub']}>{t['back']}</a></div><h1>{title_h1}</h1>"
-            f"<p class=lead>{t['p_lead'].format(n=n, since=SINCE[lang])}</p>"
-            + (f"<p class=mut>{t['p_date'].format(d=esc(_day(r['ts'])))}</p>" if _day(r.get("ts")) else "")
+            f"<p class=lead>{lead}</p>"
+            + (f"<p class=mut>{t['p_date'].format(d=esc(day))}</p>" if day else "")
             + f"</section><p><a href={t['hub']}>{t['list_link']}</a> · "
             f"<a href=\"https://t.me/{esc(ch)}\" target=_blank rel=\"noopener nofollow\">{t['open_tg']}</a></p>"
             f"<p class=mut style='margin-top:22px;font-size:13px'>{t['foot']}</p>")
-    return public._shell(lang, t["p_title"].format(c=ch), t["p_desc"].format(c=ch, n=n), f"/telegram/{ch}",
+    return public._shell(lang, t["p_title"].format(c=ch), desc, f"/telegram/{ch}",
                          f"/hr/telegram/{ch}", body, noindex=True)

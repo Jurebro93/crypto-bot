@@ -15,6 +15,10 @@
     "with minute candles" counts the same filtered graduations as "tracked" (liste-10, ostalo-4)
   - the two Telegram blog posts: 40,772 means one thing (calls a person wrote) in both posts and both languages,
     the chart carries the total of all posts, and the bot share says what it is a share of (ostalo-5)
+  - /telegram-channels: the follower pass counts the channels the public pages show first and the rest in the order of
+    their last attempt (it recounted the start of the alphabet and never reached the rest); the page says "once a
+    week" only while its counts are that fresh, otherwise how many are older and since when; a change column without
+    a value is not drawn and a change over three weeks is not printed under "7 days" (ostalo-6)
 No network, no keys: every input is written here.
 
     python3 -m unittest tests.test_revizija_makro_offline
@@ -37,11 +41,14 @@ from makrosit import tumac as T  # noqa: E402
 from market import collect as mcollect, store as mstore  # noqa: E402
 from tests import test_longtailui_offline as ltbase  # noqa: E402
 from tests import test_marketpub_offline as mbase  # noqa: E402
+from tests import test_telegram_1911_offline as tgbase  # noqa: E402
+from tg import pratitelji, store as tstore  # noqa: E402
 from ui import blog  # noqa: E402
 from ui import longtailpub as L  # noqa: E402
 from ui import makrosit as U  # noqa: E402
 from ui import marketpub as MP  # noqa: E402
 from ui import public  # noqa: E402
+from ui import javniteret, seoindex, telegrampub  # noqa: E402
 
 NOW = 1796370815   # 2026-12-04 07:53 UTC
 H, D = 3600, 86400
@@ -530,6 +537,225 @@ class TelegramBlogNumbers(unittest.TestCase):
             html = self.page(self.POSTS[0], lang)
             self.assertIn(of, text(html), lang)
             self.assertIn("40", self.rows(html)[n][1], lang)        # the row says which calls it is a part of
+
+
+def quiet(*a):
+    pass
+
+
+class TelegramCounter(tgbase.Tmp):
+    """ostalo-6, the job: on 7.12. only names beginning with "a" had a new count on the public list."""
+    T0 = 1_796_700_000   # 2026-12-08
+
+    def db(self, names, status="active", **cols):
+        con = tstore.connect(self.p("tg.db"))
+        keys = "".join(", " + k for k in cols)
+        con.executemany(f"INSERT INTO channels (name, status{keys}) VALUES (?, ?{', ?' * len(cols)})",
+                        [(n, status, *cols.values()) for n in names])
+        con.commit()
+        return con
+
+    def run_pass(self, con, now, fetch, limit, shown=()):
+        """One pass as start.sh runs it (no argument says which channels come first): the pass asks the public list
+        itself. -> (names asked in order, the pass record)."""
+        asked = []
+
+        def traced(name):
+            asked.append(name)
+            return fetch(name)
+        with mock.patch.object(seoindex, "tg_filtered", lambda now=None: {n: 12 for n in shown}):
+            out = pratitelji.run(con, now, fetch=traced, sleep=lambda s: None, log=quiet, limit=limit)
+        return asked, out
+
+    def test_the_channels_a_public_page_shows_are_counted_first(self):
+        names = [f"a{i:03d}chan" for i in range(30)] + ["zebra_calls", "yeti_gems"]
+        con = self.db(names)
+        asked, out = self.run_pass(con, self.T0, lambda n: tgbase.page("2K"), 5, shown=("Zebra_Calls", "yeti_gems"))
+        self.assertEqual(asked[:2], ["yeti_gems", "zebra_calls"])      # before the 30 names ahead of them in the alphabet
+        got = {k for (k,) in con.execute("SELECT kanal FROM tg_pratitelji")}
+        self.assertLessEqual({"yeti_gems", "zebra_calls"}, got)
+        self.assertEqual((out["first"], out["asked"], out["rows"]), (2, 5, 5))
+        con.close()
+
+    def test_the_pass_reads_the_public_list_itself(self):
+        """Nothing mocked between the job and the list: kol.db says which channels the public pages show."""
+        names = [f"a{i:03d}chan" for i in range(10)] + ["zebra_calls"]
+        con = self.db(names)
+        calls = [(f"tg:zebra_calls/{j}", tgbase.TOK, "tg:zebra_calls", tgbase.NOW - (3 + j) * D, 0.1, 0.2, 100_000,
+                  0.5, 0.1) for j in range(12)]
+        asked = []
+
+        def fetch(name):
+            asked.append(name)
+            return tgbase.page("4K")
+        with mock.patch.dict(os.environ, {"TG_DB": self.p("tg.db"), "KOL_DB": self.kol(calls)}):
+            self.assertEqual(pratitelji._javni(), {"zebra_calls"})
+            pratitelji.run(con, self.T0, fetch=fetch, sleep=lambda s: None, log=quiet, limit=2)
+        self.assertEqual(asked, ["zebra_calls", "a000chan"])
+        con.close()
+
+    def test_a_long_list_is_walked_to_its_end_not_restarted_every_week(self):
+        """30 channels, 3 pages a pass, one pass a day: in name order with a weekly period the pass would count the
+        first 21 names over and over and never reach the last 9."""
+        names = [f"chan_{i:02d}x" for i in range(30)]
+        con = self.db(names)
+        seen = set()
+        for day in range(10):
+            asked, _out = self.run_pass(con, self.T0 + day * D, lambda n: tgbase.page("1K"), 3)
+            self.assertEqual(len(asked), 3)
+            seen.update(asked)
+        self.assertEqual(seen, set(names))
+        con.close()
+
+    def test_a_channel_that_cannot_be_read_does_not_hold_the_line(self):
+        names = ["aa_dead1", "ab_dead2", "ac_live1", "ad_live2", "ae_live3", "af_live4"]
+        con = self.db(names)
+
+        def fetch(name):
+            if "dead" in name:
+                return "<html>redirect</html>"                          # no counter on the page
+            return tgbase.page("3K")
+        first, out1 = self.run_pass(con, self.T0, fetch, 2)
+        self.assertEqual(first, ["aa_dead1", "ab_dead2"])
+        second, out2 = self.run_pass(con, self.T0 + D, fetch, 2)
+        self.assertEqual(second, ["ac_live1", "ad_live2"])               # not the two dead ones again
+        self.assertEqual((out1["rows"], out1["fails"], out1["nopage"], out2["rows"]), (0, 2, 2, 2))
+        third, _out = self.run_pass(con, self.T0 + 2 * D, fetch, 4)
+        self.assertEqual(third, ["ae_live3", "af_live4", "aa_dead1", "ab_dead2"])   # their turn comes again, last
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM channels").fetchone()[0], 6)   # nothing leaves the list
+        con.close()
+
+    def test_no_more_pages_than_before_and_no_priority_without_the_list(self):
+        """A guard, true before and after: the cap of a pass is what it was, and a public list that cannot be read
+        does not stop the count."""
+        con = self.db([f"chan_{i:03d}" for i in range(40)])
+        asked = []
+
+        def fetch(name):
+            asked.append(name)
+            return tgbase.page("1K")
+        with mock.patch.object(seoindex, "tg_filtered", side_effect=RuntimeError("no kol.db")):
+            out = pratitelji.run(con, self.T0, fetch=fetch, sleep=lambda s: None, log=quiet, limit=7)
+        self.assertEqual((len(asked), out["rows"], out["due"]), (7, 7, 40))
+        self.assertEqual(pratitelji.MAX_PER_PASS, 400)
+        con.close()
+
+    def test_the_old_readers_count_is_kept_as_a_row_before_it_is_overwritten(self):
+        old = self.T0 - 20 * D
+        con = self.db(["alpha_calls"], subs=900, checked_ts=old, fails=0)
+        con.execute("INSERT INTO channels (name, status, subs, checked_ts, fails) VALUES ('beta_calls', 'active', 500, ?, 2)",
+                    (old,))
+        con.commit()
+        self.run_pass(con, self.T0, lambda n: tgbase.page("1,000"), 5)
+        rows = con.execute("SELECT kanal, ts, pratitelji FROM tg_pratitelji ORDER BY kanal, ts").fetchall()
+        self.assertEqual(rows, [("alpha_calls", old, 900), ("alpha_calls", self.T0, 1000),
+                                ("beta_calls", self.T0, 1000)])        # beta: its old count has no sure day
+        self.run_pass(con, self.T0 + 7 * D, lambda n: tgbase.page("1,100"), 5)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM tg_pratitelji").fetchone()[0], 5)   # kept once, not again
+        con.close()
+
+    def test_a_change_is_printed_only_for_its_own_period(self):
+        con = self.db(["alpha_calls", "beta_calls", "gamma_calls"])
+        con.executemany("INSERT INTO tg_pratitelji VALUES (?,?,?)", [
+            ("alpha_calls", self.T0 - 21 * D, 1000), ("alpha_calls", self.T0, 1500),       # three weeks apart
+            ("beta_calls", self.T0 - 8 * D, 700), ("beta_calls", self.T0, 800),            # a week and a late pass
+            ("gamma_calls", self.T0 - 60 * D, 100), ("gamma_calls", self.T0 - 33 * D, 200),
+            ("gamma_calls", self.T0 - 7 * D, 390), ("gamma_calls", self.T0, 400)])
+        con.commit()
+        con.close()
+        rows = {r["kanal"]: r for r in pratitelji.pregled(self.p("tg.db"))}
+        self.assertEqual((rows["alpha_calls"]["d7"], rows["alpha_calls"]["d30"]), (None, None))
+        self.assertEqual((rows["beta_calls"]["d7"], rows["beta_calls"]["d30"]), (100, None))
+        self.assertEqual((rows["gamma_calls"]["d7"], rows["gamma_calls"]["d30"]), (10, 200))
+
+
+class TelegramPage(tgbase.Tmp):
+    """ostalo-6, the page: "counted once a week" stood over 170 of 179 counts that were three weeks old."""
+
+    def setUp(self):
+        super().setUp()
+        self.T0 = int(time.time())                                       # the page reads the clock: counts relative to it
+        self.names = [f"chan{i:02d}calls" for i in range(20)]
+        con = tstore.connect(self.p("tg.db"))
+        con.executemany("INSERT INTO channels (name, status, subs, checked_ts) VALUES (?, 'active', ?, ?)",
+                        [(n, 1000 + i, self.T0 - 20 * D) for i, n in enumerate(self.names)])
+        con.commit()
+        con.close()
+        env = mock.patch.dict(os.environ, {"TG_DB": self.p("tg.db")})
+        env.start()
+        self.addCleanup(env.stop)
+        listed = mock.patch.object(seoindex, "tg_channels", lambda: ({n: 12 for n in self.names}, True))
+        listed.start()
+        self.addCleanup(listed.stop)
+        one = mock.patch.object(seoindex, "tg_listed", lambda ch: ch in self.names)
+        one.start()
+        self.addCleanup(one.stop)
+        javniteret.forget()
+        self.addCleanup(javniteret.forget)
+
+    def count(self, names, ts, n=2000):
+        con = tstore.connect(self.p("tg.db"))
+        con.executemany("INSERT INTO tg_pratitelji VALUES (?,?,?)", [(k, ts, n) for k in names])
+        con.commit()
+        con.close()
+        javniteret.forget()
+
+    def test_old_counts_are_not_called_weekly(self):
+        self.count(self.names[:1], self.T0 - D)                          # 1 of 20 is fresh, 19 are 20 days old
+        day = time.strftime("%Y-%m-%d", time.gmtime(self.T0 - 20 * D))
+        for lang, bad, said in (("en", ("once a week", "updated weekly"), f"19 of the 20 counts are older than a week, the oldest from {day}"),
+                                ("hr", ("jednom tjedno", "tjedno |"), f"19 od 20 brojanja starije je od tjedan dana, najstarije od {day}")):
+            html = telegrampub.hub(lang)
+            for b in bad:
+                self.assertNotIn(b, html, lang)                          # title, description and lead
+            self.assertIn(said, html, lang)
+        self.assertIn("<title>Crypto Telegram call channels: follower counts | MemeSonar</title>",
+                      telegrampub.hub("en"))
+
+    def test_fresh_counts_keep_the_weekly_sentence(self):
+        self.count(self.names, self.T0 - 2 * D)
+        en, hr = telegrampub.hub("en"), telegrampub.hub("hr")
+        self.assertIn("Their followers are counted once a week from the channel's public page. Since", en)
+        self.assertIn("<title>Crypto Telegram call channels: follower counts, updated weekly", en)
+        self.assertIn("Pratitelje brojimo jednom tjedno s javne stranice kanala. Od", hr)
+        self.assertNotIn("older than a week", en)
+
+    def test_a_few_old_counts_are_named(self):
+        self.count(self.names[1:], self.T0 - 2 * D)                      # 1 of 20 could not be counted
+        en, hr = telegrampub.hub("en"), telegrampub.hub("hr")
+        self.assertIn("counted once a week from the channel's public page. 1 of the 20 counts are older than a week; "
+                      "the last column shows the day of each count.", en)
+        self.assertIn("1 od 20 brojanja starije je od tjedan dana; zadnji stupac pokazuje dan svakog brojanja.", hr)
+
+    def test_a_change_column_without_a_value_is_not_drawn(self):
+        self.count(self.names, self.T0 - D)                              # one count each: no change to show yet
+        for lang, c7, c30, last in (("en", "7 days", "30 days", "Counted"), ("hr", "7 dana", "30 dana", "Brojano")):
+            html = telegrampub.hub(lang)
+            head = html[html.index("<thead>"):html.index("</thead>")]
+            self.assertNotIn(c7, head, lang)
+            self.assertNotIn(c30, head, lang)
+            self.assertIn(last, head, lang)
+            row = html[html.index("<tbody><tr>"):html.index("</tr>", html.index("<tbody><tr>"))]
+            self.assertEqual(row.count("<td"), len(re.findall(r"<th[ >]", head)), lang)
+            self.assertNotIn("–", row, lang)
+        self.count(self.names[:1], self.T0 - 8 * D, 1900)                # one channel has a count a week earlier
+        html = telegrampub.hub("en")
+        head = html[html.index("<thead>"):html.index("</thead>")]
+        self.assertIn("7 days", head)
+        self.assertNotIn("30 days", head)
+        self.assertIn("+100", html)
+
+    def test_a_channel_card_with_an_old_count_gives_its_day(self):
+        day = time.strftime("%Y-%m-%d", time.gmtime(self.T0 - 20 * D))
+        en = telegrampub.profile(self.names[0], "en")
+        hr = telegrampub.profile(self.names[0], "hr")
+        self.assertNotIn("once a week", en)
+        self.assertNotIn("jednom tjedno", hr)
+        self.assertIn(f"Followers: 1,000. Counted on {day} from the channel's public page.", en)
+        self.assertIn(f"Pratitelja: 1.000. Brojano {day} s javne stranice kanala.", hr)
+        self.count(self.names[:1], self.T0 - D, 1234)
+        fresh = telegrampub.profile(self.names[0], "en")
+        self.assertIn("Followers: 1,234. Counted once a week from the channel's public page.", fresh)
 
 
 if __name__ == "__main__":
