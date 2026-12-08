@@ -203,8 +203,10 @@ def odgovor(con, day):
            WHERE p.grp='launchpad' AND d.day>? AND d.day<=? GROUP BY p.slug""",
         (day - 7 * D, day - 7 * D, day - 14 * D, day)).fetchall()
     top = max(((s, n, a) for s, n, a, _ in rows if a), key=lambda r: r[2], default=None)
+    # the launchpad that moved the most, only when both weeks of the all:launchpad series are complete (the same rule as
+    # the 7-day change in the answer): a missing day in either week would read as a fall or a rise that never happened
     moves = [(s, n, a - b) for s, n, a, b in rows if a is not None and b is not None and a != b]
-    mover = max(moves, key=lambda r: abs(r[2]), default=None)
+    mover = max(moves, key=lambda r: abs(r[2]), default=None) if v7 is not None and p7 is not None else None
     whole = dict(store.series(con, collect.WHOLE, day - 7 * D))
     w7 = _sum7(whole, day)
     return {"day": day, "vol": lp.get(day), "v7": v7, "p7": p7, "top": top,

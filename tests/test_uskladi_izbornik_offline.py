@@ -354,6 +354,26 @@ class Launchpadi(unittest.TestCase):
         self.assertIn("svi zajedno imali su isti promet kao tjedan prije", self.answer(body))
         self.assertNotIn("Najviše je", body)
 
+    def test_no_mover_when_a_week_is_incomplete(self):
+        # review 8.12.: the 7-day change is left out when either week of all:launchpad misses a day; the launchpad that
+        # "grew or fell the most" follows the same rule, else a missing day reads as a rise or a fall that never was
+        market_db(self.db, days=10)                     # the week before has only 3 days
+        _t, body = market.page({}, now=LAST + D + 3600)
+        self.assertNotIn("Najviše je", body)
+        self.assertNotIn("tjedan prije", self.answer(body))
+        os.remove(self.db)
+        market_db(self.db)
+        con = sqlite3.connect(self.db)                  # one day missing inside the last week (a temporary fixture)
+        con.execute("DELETE FROM daily WHERE day=?", (LAST - 2 * D,))
+        con.commit()
+        con.close()
+        _t, body = market.page({}, now=LAST + D + 3600)
+        self.assertNotIn("Najviše je", body)
+        os.remove(self.db)
+        market_db(self.db)                              # both weeks complete: the reason is there
+        _t, body = market.page({}, now=LAST + D + 3600)
+        self.assertIn("Najviše je porastao <b translate=no>pump.fun (bonding curve)</b>", body)
+
     def test_no_thresholds_or_formulas_in_the_html(self):
         _t, body = self.page()
         self.assertIn("data-tip=", body)                 # the regime tooltip is there, in words
