@@ -92,6 +92,39 @@ class NocKopirljivost(Pass):
         self.assertEqual(con.execute("SELECT COUNT(*) FROM kp_rad").fetchone()[0], 0)
         con.close()
 
+    def test_resume_by_token_key_not_index(self):
+        """8.12. (review): a token that reaches the window between the stop and the retry (a late backfill of an
+        influencer's call) must not shift the cursor: no token is priced twice, none of the old ones is skipped."""
+        ref = os.path.join(self.tmp.name, "ref.db")
+        self._run(ref)
+        out = self.out
+        real = kopija.Prices.token
+        calls = {"n": 0}
+
+        def dies(self_, mint):
+            calls["n"] += 1
+            if calls["n"] > 20:
+                raise MemoryError("watchdog")
+            return real(self_, mint)
+        with mock.patch.object(K, "CHUNK_MINTS", 10), mock.patch.object(kopija.Prices, "token", dies):
+            self._run(out)
+        con = sqlite3.connect(out)
+        cur = K._kv(con, "rad")
+        con.close()
+        self.assertEqual(cur["done"], 20)
+        late = next(f"Late{i}Mint" for i in range(10_000) if K._order_key(f"Late{i}Mint") < K._order_key(cur["last"]))
+        real_calls = K.call_signals
+
+        def with_late(p, lo, hi):
+            out_ = real_calls(p, lo, hi)
+            out_["kasni_racun"] = [(late, hi - 3600)]
+            return out_
+        with mock.patch.object(K, "CHUNK_MINTS", 10), mock.patch.object(K, "call_signals", with_late):
+            _res, meta = self._run(out)
+        self.assertEqual(meta["resumed_from"], 21)          # the late token sorts before the cursor
+        self.assertFalse(meta["partial"])
+        self.assertEqual(table(out), table(ref))           # every old source counted once, the late one never
+
     def test_stale_cursor_starts_over(self):
         con = K.connect(self.out)
         K._kv(con, "rad", {"hi": NOW - K.RESUME_S - 10, "done": 999})
@@ -109,6 +142,18 @@ class NocKopirljivost(Pass):
         self.assertIn("Zadnji potpuni izračun", html)
         for word in ("prag", "formula", "težin"):
             self.assertNotIn(word, html)
+
+    def test_box_never_calls_a_cut_pass_complete(self):
+        """8.12. (review): only cut passes so far (an older database): the date is shown, not as a complete pass."""
+        res, meta = K.compute(kopija.paths(self.p), NOW, budget_s=0, fee=0.0)
+        meta["partial"] = True
+        con = K.connect(self.out)
+        K.save(res, meta, con=con)
+        con.close()
+        self.assertIsNone(K.last_complete(self.out))
+        html = str(K.box("novcanik", wal("good"), self.out))
+        self.assertIn("Zadnji izračun", html)
+        self.assertNotIn("potpuni", html)
 
 
 if __name__ == "__main__":

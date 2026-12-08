@@ -324,6 +324,11 @@ def headline(by_delay):
 
 # ---------- the pass ---------------------------------------------------------------------------------------------------
 
+def _order_key(m):
+    """The order the tokens of a pass are priced in (and the resume cursor compares by)."""
+    return (zlib.crc32(m.encode()), m)
+
+
 def _row(kind, src, d, t):
     flag = "y" if t.get("young") else "u" if t.get("under") else "m" if t.get("missed") else None
     return (kind, src, d, t.get("token"), int(t.get("ts") or 0), t.get("ret"), t.get("cost"), t.get("lag"), flag)
@@ -354,13 +359,12 @@ def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None, wo
     t0 = time.time()
     deadline = t0 + budget_s if budget_s else None
     hi = int(now)
-    start = 0
+    start, last = 0, None
     if work is not None:
         cur = _kv(work, "rad")
         if isinstance(cur, dict) and 0 <= hi - int(cur.get("hi") or 0) < RESUME_S:
             hi, start = int(cur["hi"]), int(cur.get("done") or 0)
-            if log:
-                log(PREFIX + f"nastavljam prekinuti prolaz od tokena {start}")
+            last = cur.get("last")
         else:
             work.execute("DELETE FROM kp_rad")   # a stale cursor: its rows are scratch of an older pass
             _kv(work, "rad", {"hi": hi, "done": 0})
@@ -378,7 +382,13 @@ def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None, wo
     meta = {"ts": hi, "partial": False, "wallets": len(wal), "influencers": len(calls), "tokens_all": len(by_mint)}
     del wal, calls
     sols = rang.sol_usd_days(p.get("market"))
-    order = sorted(by_mint, key=lambda m: (zlib.crc32(m.encode()), m))
+    order = sorted(by_mint, key=_order_key)
+    if isinstance(last, str):
+        # 8.12. (review): resume after the last token DONE, by its sort key, not by its index: a token that reached
+        # the window between the stop and the retry (a late backfill) would shift the index and price one token twice
+        start = bisect.bisect_right([_order_key(m) for m in order], _order_key(last))
+    if start and log:
+        log(PREFIX + f"nastavljam prekinuti prolaz od tokena {start}")
     trades = {}
     done = start
     for c0 in range(start, len(order), CHUNK_MINTS):
@@ -411,7 +421,7 @@ def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None, wo
             pr.close()
         if work is not None:
             work.executemany("INSERT INTO kp_rad VALUES (?,?,?,?,?,?,?,?,?)", rows)
-            _kv(work, "rad", {"hi": hi, "done": done})
+            _kv(work, "rad", {"hi": hi, "done": done, "last": order[done - 1] if done else None})
             work.commit()
         else:
             for r in rows:
@@ -607,8 +617,10 @@ def _fresh_line(by, path=None):
         ts = last_complete(path)
     except Exception:  # noqa: BLE001
         ts = None
-    ts = ts or max((int(r.get("updated") or 0) for r in by.values()), default=0)
+    word = "Zadnji potpuni izračun"
+    if not ts:   # 8.12. (review): no complete pass known (only cut ones): the rows' date, not called "potpuni"
+        ts, word = max((int(r.get("updated") or 0) for r in by.values()), default=0), "Zadnji izračun"
     if not ts:
         return ""
     t = rd.zg(ts)
-    return rd.raw(f'<p class="ms-sub">Zadnji potpuni izračun {t.tm_mday}. {t.tm_mon}. {t.tm_year}.</p>')
+    return rd.raw(f'<p class="ms-sub">{word} {t.tm_mday}. {t.tm_mon}. {t.tm_year}.</p>')
