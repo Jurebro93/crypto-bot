@@ -18,6 +18,7 @@ import tempfile
 import types
 import unittest
 from contextlib import redirect_stdout
+from html import unescape
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -338,6 +339,10 @@ SELLER = FIX["sellers"]["top"][0]["wallet"]
 B58 = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
 SECTIONS = ("alive", "when", "where", "rugs", "creators", "sellers", "first30", "months", "latest", "method")
 FIGS = ("alive", "when", "rugmin", "where", "rugs", "creators", "months")
+# On a 360 px phone a chart is about 306 px for its 640 units and the phone rule makes its text 24 units high: a
+# character of a short label (digits, a few letters) is then at most about 15 units wide (measured in a browser:
+# "pump.fun" in bold 113 units, "100 %" 70 units, "12/26" in bold 65 units).
+PHONE_CH = 15
 PALETTE = {"--card": "#fff", "--lt-c1": "#257de0", "--lt-c2": "#f47230", "--lt-c3": "#00b894", "--lt-rug": "#6a4ce2",
            "--lt-slow": "#f2a600", "--lt-alive": "#008a17", "--lt-o1": "#84b9f3", "--lt-o2": "#257de0",
            "--lt-o3": "#0f4a96", "--lt-q1": "#cce3fd", "--lt-q2": "#9dc8f7", "--lt-q3": "#6aabf1", "--lt-q4": "#338ced",
@@ -496,7 +501,8 @@ class Page(unittest.TestCase):
                     self.assertRegex(m.group(1), r"^(var\(--[a-z0-9-]+\)|none)$", m.group(0))
                 self.assertNotRegex(svg, r'(?:fill|stroke)="')      # no colour as an attribute
                 for cls_ in set(re.findall(r'<text class="([^"]+)"', svg)):
-                    self.assertLessEqual(set(cls_.split()), {"lb", "on", "hd", "ph"})   # text: fg, light or muted
+                    # text: fg, light or muted; "s2" only moves a label on a phone
+                    self.assertLessEqual(set(cls_.split()), {"lb", "on", "hd", "ph", "s2"})
             # every colour variable a chart uses is defined
             used = set(re.findall(r"var\((--[a-z0-9-]+)\)", "".join(svgs)))
             self.assertLessEqual(used, set(PALETTE) | {"--fg", "--mut", "--line"})
@@ -560,7 +566,7 @@ class Page(unittest.TestCase):
 
     def test_the_curve_is_solid_to_7_days_dashed_after_and_stops_at_the_last_ripe_age(self):
         f = fig(self.page("en"), "alive")
-        x = lambda t: f"{S.log_x(t, 74, 640 - 46, 2160.0):.1f}"  # noqa: E731
+        x = lambda t: f"{S.log_x(t, 86, 640 - 46, 2160.0):.1f}"  # noqa: E731
         lines = re.findall(r'<polyline class="ln" points="([^"]+)"( stroke-dasharray="4 3")?', f)
         self.assertEqual([bool(d) for _p, d in lines], [False, True])
         solid, dashed = (p.split(" ") for p, _d in lines)
@@ -603,7 +609,7 @@ class Page(unittest.TestCase):
         for cp in ("720", "1440"):
             blk["curve"]["groups"]["all"]["cp"][cp].update(ripe=False)
         f = fig(self.page("en", blk), "alive")
-        x = lambda t: f"{S.log_x(t, 74, 640 - 46, 2160.0):.1f}"  # noqa: E731
+        x = lambda t: f"{S.log_x(t, 86, 640 - 46, 2160.0):.1f}"  # noqa: E731
         lines = re.findall(r'<polyline class="ln" points="([^"]+)"( stroke-dasharray="4 3")?', f)
         self.assertEqual(len(lines), 1)                      # no dashed part
         self.assertEqual(lines[0][0].split(" ")[-1].split(",")[0], x(168))
@@ -1037,6 +1043,53 @@ class Page(unittest.TestCase):
         self.assertNotRegex(hr, r"\d\.\d %")           # no decimal point in a Croatian percentage
         self.assertNotRegex(hr, r"\d,\d{3}\b(?! %)")    # no English thousands separator
 
+    # --- found in review (9.12.)
+
+    def test_window_labels_under_the_bars_do_not_touch_on_a_phone(self):
+        """Seven windows ("7-30d", "30-90d") share a phone's width: every second label under the bars carries a class
+        the phone rule moves one line down, in the full and the compact form, and the chart keeps room for it."""
+        css = L.FIG_CSS
+        wide, phone = css.split("@media(max-width:520px)")
+        m = re.search(r"\.lt-fig svg\.lt2 text\.s2\{transform:translateY\((\d+)px\)\}", phone)
+        self.assertIsNotNone(m)
+        drop = int(m.group(1))
+        self.assertGreaterEqual(drop, int(re.search(r"\.lt-fig svg\.lt2 text\{font-size:(\d+)px\}", phone).group(1)))
+        self.assertNotIn("s2", wide)                                  # one row of labels on a wide screen
+        self.assertIn("text.s2{transform:translateY(", L.CSS)         # the tracker's own style block has it too
+        html = self.page("en")
+        compact = L.figure("deaths", self.data(), "en", True)
+        for name, f, n in (("when", fig(html, "when"), 7), ("rugmin", fig(html, "rugmin"), 6),
+                           ("compact", fig(compact, "when"), 7)):
+            labels = re.findall(r'<text( class="s2")? x="([\d.]+)" y="(\d+)" text-anchor="middle">([^<]+)</text>', f)
+            self.assertEqual(len(labels), n, name)
+            self.assertEqual([bool(c) for c, _x, _y, _t in labels], [i % 2 == 1 for i in range(n)], name)
+            ys = {int(y) for _c, _x, y, _t in labels}
+            self.assertEqual(len(ys), 1, name)
+            height = int(re.search(r'viewBox="0 0 640 (\d+)"', f).group(1))
+            self.assertLessEqual(ys.pop() + drop + 8, height, name)   # the moved label, with its descenders, fits
+            # labels of one row are two slots apart: more than the longest label at phone size
+            xs = [float(x) for _c, x, _y, _t in labels]
+            longest = max(len(unescape(t)) for _c, _x, _y, t in labels)
+            self.assertGreater(xs[2] - xs[0], longest * PHONE_CH, name)
+            self.assertLessEqual(xs[1] - xs[0], longest * PHONE_CH, name)   # one slot apart they would touch
+
+    def test_labels_at_the_left_edge_have_room_at_phone_size(self):
+        """A label that ends at the left edge of the plot (an axis value, a row name) starts inside the chart also
+        in a phone's larger text: "100 %" in Croatian, "pump.fun", "12/26"."""
+        for lang in ("en", "hr"):
+            html = self.page(lang)
+            for key in FIGS:
+                f = fig(html, key)
+                ends = re.findall(r'<text(?: class="([^"]*)")? x="([\d.]+)" y="[\d.]+" text-anchor="end">([^<]*)</text>',
+                                  f)
+                self.assertTrue(ends, (lang, key))
+                for cls_, x, t in ends:
+                    if "ph" in cls_.split():
+                        continue                                      # not shown on a phone
+                    self.assertGreaterEqual(float(x), len(unescape(t)) * PHONE_CH, (lang, key, unescape(t)))
+        self.assertIn(">100 %</text>", fig(self.page("hr"), "alive"))
+        self.assertIn(">pump.fun</text>", fig(self.page("en"), "rugs"))
+
 
 # ---------- figure(): what the Hackathon page embeds --------------------------------------------------------------------
 
@@ -1249,6 +1302,18 @@ class Charts(unittest.TestCase):
         self.assertLessEqual(float(ws[0]), 18)
         self.assertEqual(svg.count('<rect class="em"'), 1)               # a bin without a value: an empty slot
         self.assertIn("&lt;1h", svg)
+
+    def test_every_second_bar_label_can_be_marked_for_a_phone(self):
+        bins = [{"label": f"{i}-{i + 1}d", "value": i / 10, "text": f"{i}0%", "tip": "t"} for i in range(1, 6)]
+        plain, marked = S.vbars(bins, S.C1, h=200), S.vbars(bins, S.C1, h=200, stagger=True)
+        self.assertNotIn("s2", plain)
+        self.assertEqual(re.findall(r'<text class="s2" x="[\d.]+" y="\d+" text-anchor="middle">([^<]+)<', marked),
+                         ["2-3d", "4-5d"])
+        first = r'<text(?: class="s2")? x="[\d.]+" y="(\d+)" text-anchor="middle">1-2d<'
+        y = lambda svg: int(re.search(first, svg).group(1))  # noqa: E731
+        self.assertEqual(y(plain), 200 - 14)            # without it the labels sit at the bottom edge
+        self.assertLessEqual(y(marked) + 24 + 8, 200)   # with it there is a free line under them
+        self.assertEqual(S.vbars(bins, S.C1, h=200, sub_label="at risk", stagger=True).count('class="s2"'), 2)
 
     def test_heatmap_legend_table_and_figure(self):
         svg = S.heatmap(["1h", "24h"], [{"label": "12/26", "cells": [(.9, "90%", "tip a"), (None, "", "not yet")],

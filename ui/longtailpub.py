@@ -1291,7 +1291,8 @@ _FIG_RULES = """:root{--card:#fff;--lt-c1:#257de0;--lt-c2:#f47230;--lt-c3:#00b89
 .lt-det{margin:6px 0 0}.lt-det summary{cursor:pointer;color:var(--acc);font-size:14px}.lt-fig .lt-det{margin:8px 4px 2px}
 .lt-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:6px}
 @media(max-width:520px){.lt-fig{padding:10px 6px 8px}.lt-fig text{font-size:21px}
-.lt-fig svg.lt2 text{font-size:24px}.lt-fig svg.lt2 .ph{display:none}.lt-read{font-size:15px}}
+.lt-fig svg.lt2 text{font-size:24px}.lt-fig svg.lt2 .ph{display:none}
+.lt-fig svg.lt2 text.s2{transform:translateY(24px)}.lt-read{font-size:15px}}
 """
 FIG_CSS = "<style>\n" + _FIG_RULES + "</style>"
 
@@ -1761,7 +1762,7 @@ def _fig_curve(x, lang, compact=False):
           (720, "30 d", False, "end"), (1440, "60 d", True, "end"), (2160, "90 d", False, "middle")]
     svg = S.line_chart([{"color": S.C1, "pts": pts, "end": end, "marks": marks}], xt, 2160.0, h=300,
                        yfmt=lambda v: _pct(v, lang, 0), dash_after=older, band=band, refs=refs, risk=risk, keys=keys,
-                       left=74, right=46)
+                       left=86, right=46)
     leg = [(S.C1, "line", t["k_live"].format(n=_nn(g.get("n_entered") or g.get("n"), lang)))]
     if end > older:
         leg.append((S.C1, "dash", t["k_dash"]))
@@ -1837,7 +1838,7 @@ def _fig_deaths(x, lang, compact=False):
                      _num(at(dd, i), lang) if at(dd, i) is not None else "–", _num(n, lang) if n is not None else "–"])
     ymax = min(1.0, S.nice(max(v for v in share if v is not None)))
     svg = S.vbars(vb, S.C1, h=250, ymax=ymax, yfmt=lambda v: _pct(v, lang, 0),
-                  sub_label=None if compact else t["when_sub"], left=74)
+                  sub_label=None if compact else t["when_sub"], left=86, stagger=True)
     leg = S.legend([(S.MUT, "empty", t["filling"])]) if any(s is None for s in share) else ""
     rd, half = "", (x.get("curve") or {}).get("half_dead_h")
     if share[0] is not None:
@@ -1850,8 +1851,8 @@ def _fig_deaths(x, lang, compact=False):
     if not compact and rb and len(rn) == len(rb) and (rm.get("total") or 0) >= MIN_GROUP:
         vb2 = [{"label": RUGMIN_LAB.get(b, str(b)), "value": rn[i] or 0, "text": _num(rn[i] or 0, lang),
                 "tip": t["rm_tip"].format(w=RUGMIN_LAB.get(b, str(b)), k=_num(rn[i] or 0, lang))} for i, b in enumerate(rb)]
-        svg2 = S.vbars(vb2, S.RUG, h=210, ymax=max(4.0, S.nice(max(n or 0 for n in rn))), yfmt=lambda v: _num(v, lang),
-                       left=74)
+        svg2 = S.vbars(vb2, S.RUG, h=236, ymax=max(4.0, S.nice(max(n or 0 for n in rn))), yfmt=lambda v: _num(v, lang),
+                       left=86, stagger=True)
         rd2 = (t["rm_r"].format(m=_num(rm["median_min"], lang), n=_nn(rm["total"], lang))
                if rm.get("median_min") is not None else "")
         tb2 = S.table_html(t["th_rm"], [[esc(RUGMIN_LAB.get(b, str(b))), _num(rn[i] or 0, lang)] for i, b in enumerate(rb)],
@@ -1947,7 +1948,8 @@ def _fig_rugs(x, lang, compact=False):
             rows.append(bar(_mlabel(m["key"]), m, head=head, mark=mark))
     if not any(r.get("values") for r in rows):
         return ""
-    svg = S.hbars(rows, [{"color": S.RUG, "on": True}, {"color": S.SLOW}, {"color": S.ALIVE, "on": True}], stacked=True)
+    svg = S.hbars(rows, [{"color": S.RUG, "on": True}, {"color": S.SLOW}, {"color": S.ALIVE, "on": True}], stacked=True,
+                  label_w=132)   # "pump.fun" and "letsbonk" in the larger text of a phone
     rd, sh = [], rg.get("share6h") or {}
     if (sh.get("n") or 0) >= MIN_GROUP:
         rd.append(t["rugs_r"].format(about=t["about"] + " " if sh.get("about") else "", n=_nn(sh["n"], lang),
@@ -1997,7 +1999,7 @@ def _fig_creators(x, lang, compact=False):
         trs.append([esc(t["cr_base"]), _num(base.get("n") or 0, lang), _pct(base.get("s24"), lang),
                     _pct(base.get("s168"), lang)])
     xt = [(1, "1 h", False), (6, "6 h", True), (24, "24 h", False), (72, "3 d", True), (168, "7 d", False)]
-    svg = S.line_chart(series, xt, 168.0, h=280, yfmt=lambda v: _pct(v, lang, 0), refs=refs, keys=keys, left=74)
+    svg = S.line_chart(series, xt, 168.0, h=280, yfmt=lambda v: _pct(v, lang, 0), refs=refs, keys=keys, left=86)
     if base.get("s24") is not None:
         reading = t["cr_r"].format(parts="; ".join(rd), b=_of100(base["s24"], lang), nb=_nn(base.get("n"), lang))
     else:
@@ -2086,7 +2088,7 @@ def _fig_months(x, lang, compact=False):
                    + [per_s, f'<span title="{esc(t["mo_inc"])}">{cov_s}</span>' if low else cov_s])
     if not any_cell:
         return ""
-    svg = S.heatmap([CP_COL[cp] for cp in CPS2], rows, extra=(t["mo_day"], t["mo_cov"]))
+    svg = S.heatmap([CP_COL[cp] for cp in CPS2], rows, extra=(t["mo_day"], t["mo_cov"]), label_w=84)
     note = esc(t["mo_cap"]) + (f" * {esc(t['mo_inc'])}." if star else "")
     head = (t["th_mo"][0], t["th_mo"][1]) + tuple(CP_LAB[cp] for cp in CPS2) + (t["th_mo"][2], t["th_mo"][3])
     return S.figure_html("months", t["mo_h"], t["mo_desc"], svg, t["mo_r"],

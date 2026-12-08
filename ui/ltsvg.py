@@ -221,13 +221,15 @@ def nice(mx):
     return next(m * step for m in (1.2, 1.6, 2, 2.4, 3.2, 4, 6, 8, 10, 12) if m * step >= mx * 0.999)
 
 
-def vbars(bins, color, *, h=240, ymax=None, yfmt=None, sub_label=None, left=66, right=16, top=24):
+def vbars(bins, color, *, h=240, ymax=None, yfmt=None, sub_label=None, left=66, right=16, top=24, stagger=False):
     """Vertical bars, one series, one hue: the value above each bar, an optional second line under each label.
 
     bins: [{"label", "value": v or None (None = an empty slot, drawn as a dashed outline), "text", "tip", "sub"}]
+    stagger: every second label carries class "s2"; the phone rule of the page moves those one line down (into the
+    row of the second line, which a phone does not show), so two labels next to each other never touch there.
     """
     yfmt = yfmt or (lambda v: f"{v * 100:.0f}%")
-    bot = 62 if sub_label is not None else 36
+    bot = 62 if sub_label is not None or stagger else 36
     x0, x1, y0, y1 = left, W - right, h - bot, top
     vals = [b["value"] for b in bins if b.get("value") is not None]
     ymax = ymax or nice(max(vals or [1.0]))
@@ -252,7 +254,8 @@ def vbars(bins, color, *, h=240, ymax=None, yfmt=None, sub_label=None, left=66, 
         if b.get("text"):
             ty = (y(ymax * 0.25) if v is None else min(y(v), y0 - 1)) - 6
             p.append(f'<text class="lb" x="{_n(cx)}" y="{_n(ty)}" text-anchor="middle">{esc(b["text"])}</text>')
-        p.append(f'<text x="{_n(cx)}" y="{y0 + 22}" text-anchor="middle">{esc(b["label"])}</text>')
+        s2 = ' class="s2"' if stagger and i % 2 else ""
+        p.append(f'<text{s2} x="{_n(cx)}" y="{y0 + 22}" text-anchor="middle">{esc(b["label"])}</text>')
         if sub_label is not None and b.get("sub"):
             p.append(f'<text class="ph" x="{_n(cx)}" y="{y0 + 44}" text-anchor="middle">{esc(b["sub"])}</text>')
     if sub_label:
