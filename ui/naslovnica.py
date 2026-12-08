@@ -347,13 +347,20 @@ def kop_number(path=None):
             "day": time.strftime("%Y-%m-%d", time.gmtime(max(x[2] for x in by.values())))}
 
 
+def rug_summary():
+    """ui/rugtocnost.sazetak() (None without data): the rug check's verdicts against all checked tokens, the one source
+    of every rug-accuracy sentence on the home page (8.12., USKLADI-NASLOVNICA)."""
+    from ui import rugtocnost
+    return rugtocnost.sazetak()
+
+
 def proof(now=None):
     """The numbers of the proof strip (each may be None); for ui/landing.compute, never on a page view."""
     out = {}
     for key, fn in (("kol", lambda: kol_number(now)), ("toc", toc_number), ("spread", lambda: spread_number(now)),
                     ("loss", lambda: loss_number(now)), ("best", lambda: best_call(now)),
                     ("dist", lambda: outcome_dist(now)), ("accounts", lambda: account_spread(now)),
-                    ("windows", lambda: window_numbers(now))):
+                    ("windows", lambda: window_numbers(now)), ("rug", rug_summary)):
         try:
             out[key] = fn()
         except Exception as e:  # noqa: BLE001 - one source never costs the others
@@ -404,7 +411,9 @@ T = {
         p_kol2="poziva influencera bilo je u plusu dan nakon objave, nakon troška od 3 %. Ljestvica pokazuje tko je u toj manjini.",
         p_loss="poziva influencera bilo je na tokenu koji je dan kasnije pao 90 % ili više",
         p_loss_m="n = {n} poziva · zadnjih 30 dana, do {d}",
-        p_loss_t=" · naša provjera ruga točna je {acc} na danima koje nije vidjela",
+        p_rug_r="tokena koje {name} označi rizičnima bilo je idući dan rugano ili srušeno. Od svih provjerenih: {all}.",
+        p_rug_p="tokena koje {name} propusti bilo je idući dan rugano ili srušeno. Od svih provjerenih: {all}.",
+        p_rug_m="n = {n} provjera · od {od} do {do}",
         p_best="najbolji poziv jučer: ${sym} od @{h}, dan nakon poziva, nakon troška",
         p_best0="najbolji poziv jučer: @{h}, dan nakon poziva, nakon troška",
         p_best_m="{d} · pozive objavljujemo s odmakom od 24 h",
@@ -488,7 +497,9 @@ T = {
         p_kol2="of influencer calls were up a day after the post, after a 3% cost. The ranking shows who is in that minority.",
         p_loss="of influencer calls were on a token that was down 90% or more a day later",
         p_loss_m="n = {n} calls · last 30 days, up to {d}",
-        p_loss_t=" · our rug check is right {acc} of the time on days it had not seen",
+        p_rug_r="of the tokens {name} flags as risky were rugged or collapsed the next day. Of all checked tokens: {all}.",
+        p_rug_p="of the tokens {name} lets through were rugged or collapsed the next day. Of all checked tokens: {all}.",
+        p_rug_m="n = {n} checks · from {od} to {do}",
         p_best="yesterday's best call: ${sym} by @{h}, a day after the call, after cost",
         p_best0="yesterday's best call came from @{h}, a day after the call, after cost",
         p_best_m="{d} · calls are published with a 24 h delay",
@@ -596,11 +607,48 @@ const tick=()=>{nav.classList.toggle('s',scrollY>8);if(!cta||!form)return;const 
 """
 
 
+def _ymd(ts):
+    return time.strftime("%Y-%m-%d", time.gmtime(int(ts)))
+
+
+def _rug_short(r, lang):
+    """ui/rugtocnost.kratko of the background summary r (proof()["rug"]); None without it."""
+    if not r:
+        return None
+    try:
+        from ui import rugtocnost
+        return rugtocnost.kratko(r, lang)
+    except Exception:  # noqa: BLE001 - a malformed summary costs only this sentence
+        return None
+
+
+def _rug_card(r, lang):
+    """(big, label, meta) of the rug card when the strip has no loss card: of the tokens the check flagged as risky
+    (else of those it let through) the share rugged or collapsed the next day, next to the share of all checked tokens,
+    with the number of checks and the period counted (ui/rugtocnost.sazetak, the same parts and rounding as its
+    kratko). None without the summary or when neither part has enough cases."""
+    if not _rug_short(r, lang):
+        return None
+    try:
+        from ui import rugtocnost as R
+        en = lang == "en"
+        part, key = (r["risky"], "p_rug_r") if r.get("risky") else (r["passed"], "p_rug_p")
+        ak, an = r["all"]
+        t = T[lang]
+        return (R._pct(part[0], part[1], lang, False),     # the helper's own rounding: never "0 %" when some did
+                t[key].format(name=r["name"][1 if en else 0], all=R._pct(ak, an, lang, False)),
+                t["p_rug_m"].format(n=num(an, lang), od=day_text(_ymd(r["od"]), lang),
+                                    do=day_text(_ymd(r["do"]), lang)))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def proof_html(lang, d):
     """The cards of the proof strip from the numbers counted in the background (d: proof() or {}). 3.12. (vlasnik:
     "nema smisla statistika s praznim brojem ... nešto konkretnije da korisnik scrolla dalje"): a card without data is
     left out, never a dash; what a visitor gets: the ranking works (best vs everyone, out of sample), how often a called
-    token collapses (and how right our rug check is), and yesterday's best call with a link to its influencer."""
+    token collapses (and how often the tokens our rug check flags collapse, next to all checked ones), and yesterday's
+    best call with a link to its influencer."""
     t = T[lang]
     d = d or {}
     en = lang == "en"
@@ -615,11 +663,20 @@ def proof_html(lang, d):
                       rank, t["l_rank"]))
     lo, a = d.get("loss"), d.get("toc")
     rug = "/rug-check" if en else "/hr/provjera"
+    # 8.12. (USKLADI-NASLOVNICA): the rug check's accuracy is never a bare "right 70 %" (a newcomer cannot judge it):
+    # it is the share of the tokens it flagged that collapsed next to the share of all checked tokens, worded by
+    # ui/rugtocnost from proof()["rug"]; without that summary no rug sentence and no rug card.
+    is_rug = bool(a and a.get("score") in ("rug", "topcheck"))
     if lo:
         meta = t["p_loss_m"].format(n=num(lo["n"], lang), d=day_text(lo["day"], lang))
-        if a and a.get("score") in ("rug", "topcheck"):
-            meta += t["p_loss_t"].format(acc=pct(a["acc"], lang))
+        short = _rug_short(d.get("rug"), lang) if is_rug else None
+        if short:
+            meta += " · " + short
         cards.append((pct(lo["share"], lang), t["p_loss"], meta, rug, t["l_rug"]))
+    elif is_rug:
+        card = _rug_card(d.get("rug"), lang)
+        if card:
+            cards.append(card + (rug, t["l_rug"]))
     elif a:
         name = TOC_NAME.get(a["score"], ("ocjene", "the score"))[en]
         cards.append((pct(a["acc"], lang), t["p_toc"].format(name=name),

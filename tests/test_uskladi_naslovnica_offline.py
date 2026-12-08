@@ -209,6 +209,150 @@ class AppLinks(Base):
 
 # ---------- 3. the rug check with a comparison --------------------------------------------------------------------
 
+BARE = re.compile(r"(?i)točna je|is right|točnost provjere ruga|accuracy of the rug check|nije vidjela|had not seen")
+
+
+class RugComparison(Base):
+    def setUp(self):
+        super().setUp()
+        save(os.environ["TOCNOST_DB"], {"rug": RUG, "topcheck": TOP})
+        self.rug = RT.sazetak(os.environ["TOCNOST_DB"])
+        self.toc = N.toc_number(os.environ["TOCNOST_DB"])
+        self.loss = {"share": .18, "n": 6227, "day": "2026-12-07"}
+
+    def strip(self, lang, d):
+        return N.proof_html(lang, d)
+
+    def test_fixture(self):
+        self.assertEqual(self.toc["score"], "rug")
+        self.assertEqual((self.rug["risky"], self.rug["all"]), ((51, 140), (149, 1240)))
+
+    def test_toc_and_loss_give_the_comparison_sentence(self):
+        hr = self.strip("hr", {"toc": self.toc, "loss": self.loss, "rug": self.rug})
+        self.assertIn("· provjera ruga: od tokena koje označi rizičnima, 36 % idući dan srušeno; od svih provjerenih "
+                      "12 %</small>", hr)
+        en = self.strip("en", {"toc": self.toc, "loss": self.loss, "rug": self.rug})
+        self.assertIn("· the rug check: of the tokens it flags as risky, 36% collapsed the next day; of all checked "
+                      "tokens 12%</small>", en)
+        for page in (hr, en):
+            self.assertIsNone(BARE.search(visible(page)), BARE.search(visible(page)))
+            acc = round(self.toc["acc"] * 100)    # 85: the bare accuracy of toc_number is shown nowhere
+            self.assertNotIn(f"{acc} %", page)
+            self.assertNotIn(f"{acc}%", page)
+
+    def test_toc_without_loss_gives_a_comparison_card_not_a_bare_percentage(self):
+        hr = self.strip("hr", {"toc": self.toc, "rug": self.rug})
+        self.assertIn("<b>36 %</b><span>tokena koje provjera ruga označi rizičnima bilo je idući dan rugano ili "
+                      "srušeno. Od svih provjerenih: 12 %.</span><small>n = 1.240 provjera · od 8. 11. 2026. do "
+                      "7. 12. 2026.</small>", hr)
+        self.assertIn('href="/hr/provjera"', hr)
+        en = self.strip("en", {"toc": self.toc, "rug": self.rug})
+        self.assertIn("<b>36%</b><span>of the tokens the rug check flags as risky were rugged or collapsed the next "
+                      "day. Of all checked tokens: 12%.</span><small>n = 1,240 checks · from 8 Nov 2026 to "
+                      "7 Dec 2026</small>", en)
+        self.assertIn('href="/rug-check"', en)
+        for page in (hr, en):
+            self.assertIsNone(BARE.search(visible(page)))
+            acc = round(self.toc["acc"] * 100)
+            self.assertNotIn(f"<b>{acc} %</b>", page)
+            self.assertNotIn(f"<b>{acc}%</b>", page)
+
+    def test_without_the_summary_no_rug_sentence_and_no_rug_card(self):
+        for lang in ("hr", "en"):
+            with_loss = self.strip(lang, {"toc": self.toc, "loss": self.loss})
+            self.assertIn("6,227" if lang == "en" else "6.227", with_loss)     # the loss card itself stays
+            self.assertNotIn("provjera ruga", with_loss.lower())
+            self.assertNotIn("rug check:", with_loss)
+            self.assertIsNone(BARE.search(visible(with_loss)))
+            self.assertEqual(self.strip(lang, {"toc": self.toc}), "")    # no loss, no summary: no card at all
+            self.assertEqual(self.strip(lang, {"toc": self.toc, "rug": None}), "")
+
+    def test_topcheck_card_names_its_own_check(self):
+        top = dict(self.rug, score="topcheck", name=RT.NAMES["topcheck"])
+        toc = dict(self.toc, score="topcheck")
+        hr = self.strip("hr", {"toc": toc, "rug": top})
+        self.assertIn("tokena koje obavezna provjera ruga na stranici tokena označi rizičnima", hr)
+        en = self.strip("en", {"toc": toc, "loss": self.loss, "rug": top})
+        self.assertIn("the required rug check on the token page: of the tokens it flags as risky", en)
+
+    def test_only_the_passed_part_measured(self):
+        d = dict(self.rug, risky=None)
+        hr = self.strip("hr", {"toc": self.toc, "rug": d})
+        self.assertIn("<b>6 %</b><span>tokena koje provjera ruga propusti bilo je idući dan rugano ili srušeno. "
+                      "Od svih provjerenih: 12 %.</span>", hr)
+        self.assertIn("od tokena koje propusti, 6 % idući dan srušeno; od svih provjerenih 12 %",
+                      self.strip("hr", {"toc": self.toc, "loss": self.loss, "rug": d}))
+
+    def test_neither_part_measured_no_card(self):
+        d = dict(self.rug, risky=None, passed=None)
+        self.assertEqual(self.strip("hr", {"toc": self.toc, "rug": d}), "")
+        self.assertNotIn("provjera ruga", self.strip("hr", {"toc": self.toc, "loss": self.loss, "rug": d}))
+
+    def test_a_share_never_contradicts_its_counts(self):
+        d = dict(self.rug, risky=(1, 400), all=(1, 12345))
+        hr = self.strip("hr", {"toc": self.toc, "rug": d})
+        self.assertIn("<b><1 %</b>".replace("<1", "&lt;1"), hr)
+        self.assertIn("Od svih provjerenih: &lt;1 %.", hr)
+
+    def test_a_malformed_summary_costs_only_the_rug_parts(self):
+        bad = {"score": "rug", "risky": (1,), "all": "x"}
+        for lang in ("hr", "en"):
+            self.assertEqual(self.strip(lang, {"toc": self.toc, "rug": bad}), "")
+            self.assertIn("6,227" if lang == "en" else "6.227", self.strip(lang, {"toc": self.toc, "loss": self.loss,
+                                                                                  "rug": bad}))
+
+    def test_other_scores_keep_their_card(self):
+        # the brief changes only the rug / topcheck accuracy; another score in first place keeps today's card
+        kol = {"score": "kol", "acc": .6, "n": 50, "day": "2026-12-08"}
+        hr = self.strip("hr", {"toc": kol, "rug": self.rug})
+        self.assertIn("<b>60 %</b>", hr)
+        self.assertNotIn("provjera ruga označi", hr)
+
+    def test_no_wallet_address_or_threshold_in_the_new_text(self):
+        addr = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
+        for lang in ("hr", "en"):
+            for d in ({"toc": self.toc, "loss": self.loss, "rug": self.rug}, {"toc": self.toc, "rug": self.rug}):
+                text = visible(self.strip(lang, d))
+                self.assertIsNone(addr.search(text))
+                for bad in ("$", "prag", "threshold", "MIN_N", "enough", "30 %", "bucket", "VISOK RIZIK", "ODBAČEN"):
+                    self.assertNotIn(bad, text, (lang, bad))
+            for key in ("p_rug_r", "p_rug_p", "p_rug_m", "in_app"):
+                self.assertIsNone(re.search(r"\d", N.T[lang][key].replace("{", "").replace("}", "")), key)
+
+    def test_the_whole_page_shows_the_comparison(self):
+        for lang in ("hr", "en"):
+            p = self.page(lang, False, {"toc": self.toc, "loss": self.loss, "rug": self.rug})
+            self.assertIn("36", section(p, "dokaz"))
+            self.assertIsNone(BARE.search(visible(section(p, "dokaz"))))
+
+
+class Background(Base):
+    def test_the_summary_is_counted_in_the_background_proof(self):
+        save(os.environ["TOCNOST_DB"], {"rug": RUG})
+        d = N.proof(NOW)
+        self.assertEqual(d["rug"], RT.sazetak(os.environ["TOCNOST_DB"]))
+        self.assertEqual(d["rug"]["risky"], (51, 140))
+
+    def test_no_tocnost_db_no_summary_and_the_rest_survives(self):
+        d = N.proof(NOW)
+        self.assertIn("rug", d)
+        self.assertIsNone(d["rug"])
+        with mock.patch.object(RT, "sazetak", side_effect=RuntimeError("boom")):
+            d = N.proof(NOW)
+        self.assertIsNone(d["rug"])
+        self.assertIn("kol", d)
+
+    def test_a_page_view_never_reads_the_accuracy_table(self):
+        save(os.environ["TOCNOST_DB"], {"rug": RUG})
+        dokaz = {"toc": N.toc_number(), "loss": {"share": .18, "n": 6227, "day": "2026-12-07"},
+                 "rug": RT.sazetak()}
+        landing._STATS["v"] = {"dokaz": dokaz}
+        with mock.patch.object(RT, "sazetak", side_effect=AssertionError("read on a page view")), \
+                mock.patch.object(tstore, "latest", side_effect=AssertionError("read on a page view")):
+            for lang in ("hr", "en"):
+                p = landing.page_html({}, lang=lang)
+                self.assertIn("36", section(p, "dokaz"))
+
 
 if __name__ == "__main__":
     unittest.main()
