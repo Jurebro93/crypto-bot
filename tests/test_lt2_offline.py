@@ -7,7 +7,10 @@ reads (compute) and the read-only counts command. No network, no key; every data
 import math
 import os
 import random
+import shutil
+import sqlite3
 import sys
+import tempfile
 import time
 import unittest
 
@@ -15,6 +18,75 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from longtail import analyze as A  # noqa: E402
+from longtail import store  # noqa: E402
+
+H = 3600
+DAY = 86400
+T0 = 1_764_547_200          # 2025-12-01 00:00 UTC, a UTC midnight; every fixture time is counted from here
+P0 = 5e-5                   # graduation price: FDV 50k $ at 1e9 supply
+# the tables lanes C and E create (SPEC E1); the analysis only reads them and must work without any of them
+LT2_DDL = """
+CREATE TABLE IF NOT EXISTS daily (pool TEXT, ts INTEGER, o REAL, h REAL, l REAL, c REAL, v REAL, PRIMARY KEY(pool, ts));
+CREATE TABLE IF NOT EXISTS life (pool TEXT PRIMARY KEY, read_ts INTEGER, first_ts INTEGER, last_ts INTEGER, n INTEGER,
+  pages INTEGER, status TEXT, next_ts INTEGER);
+CREATE TABLE IF NOT EXISTS crash (pool TEXT PRIMARY KEY, read_ts INTEGER, src TEXT, n_min INTEGER, crash INTEGER,
+  crash_min REAL, pre_x REAL, bottom_x REAL, after_x REAL, peak_x REAL, sens TEXT);
+CREATE TABLE IF NOT EXISTS creators (token TEXT, src TEXT, creator TEXT, pda INTEGER, read_ts INTEGER,
+  PRIMARY KEY(token, src));
+CREATE TABLE IF NOT EXISTS wallet_kind (wallet TEXT PRIMARY KEY, owner TEXT, executable INTEGER, read_ts INTEGER);
+CREATE TABLE IF NOT EXISTS capture (hour_ts INTEGER, dex TEXT, read_ts INTEGER, ours INTEGER, found INTEGER,
+  ours_found INTEGER, extra INTEGER, ours_alive7 INTEGER, alive7_found INTEGER, PRIMARY KEY(hour_ts, dex, read_ts));
+CREATE TABLE IF NOT EXISTS crash_sellers (pool TEXT, wallet TEXT, win TEXT, usd REAL, n INTEGER, src TEXT,
+  PRIMARY KEY(pool, wallet, win));
+CREATE TABLE IF NOT EXISTS seller_stats (wallet TEXT PRIMARY KEY, pools_sold INTEGER, rugs_window INTEGER,
+  usd_window REAL, first_ts INTEGER, last_ts INTEGER, read_ts INTEGER);
+CREATE TABLE IF NOT EXISTS chain_cohort (pool TEXT PRIMARY KEY, token TEXT, day TEXT, sig TEXT, created_ts INTEGER,
+  ours INTEGER, read_ts INTEGER);
+CREATE TABLE IF NOT EXISTS capture_days (day TEXT, src TEXT, n INTEGER, read_ts INTEGER, PRIMARY KEY(day, src));
+"""
+
+
+class Db(unittest.TestCase):
+    """A temporary tracker database per test; `lt2=True` also creates the tables of lanes C and E."""
+    lt2_tables = False
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, "survival.db")
+        self.con = store.connect(self.path)
+        if self.lt2_tables:
+            self.con.executescript(LT2_DDL)
+
+    def tearDown(self):
+        self.con.close()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def pool(self, pool, created, seen=None, token=None, p0=P0, lp="pump.fun", name=None, fdv0="p0"):
+        """One pools row. seen=None: found one minute after creation (a live row)."""
+        dex, suf = {"pump.fun": ("pumpswap", "pump"), "letsbonk": ("raydium", "bonk"),
+                    "bags": ("meteora-damm-v2", "BAGS")}[lp]
+        self.con.execute(
+            "INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, launchpad) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (pool, token or ("Mint" + pool + suf), name or (pool + " / SOL"), dex, created,
+             created + 60 if seen is None else seen, p0, (p0 * 1e9 if p0 else None) if fdv0 == "p0" else fdv0, lp))
+
+    def candles(self, pool, created, hours, close=1.0, vol=5000.0, marker=True, p0=P0):
+        """Hourly candles for the hour indexes in `hours` (0 = the hour the pool was created in). close and vol are
+        numbers or functions of the hour index; close is a multiple of the graduation price."""
+        base = created - created % H
+        for h in hours:
+            c = (close(h) if callable(close) else close) * p0
+            v = vol(h) if callable(vol) else vol
+            self.con.execute("INSERT INTO candles VALUES (?,?,?,?,?,?,?)", (pool, base + h * H, c, c, c, c, v))
+        if marker:
+            self.con.execute("INSERT OR IGNORE INTO candles VALUES (?,?,0,0,0,0,0)", (pool, -1))
+
+    def obs(self, pool, created, ages, price=1.0, vol24=9000.0, p0=P0):
+        for a in ages:
+            pr = (price(a) if callable(price) else price) * p0
+            self.con.execute("INSERT INTO obs VALUES (?,?,?,?,?,?,?,?,?,?)",
+                             (pool, int(created + a * H), a, pr, pr * 1e9, 9000, vol24 / 24, vol24, 5, 50))
 
 
 def km_ref(items, checkpoints=A.CHECKPOINTS):
@@ -189,6 +261,102 @@ class Band(unittest.TestCase):
         self.assertEqual(A.km_band([], (24,)), {24: (None, None)})                     # nobody died: S = 1
         self.assertEqual(A.km_band(A.km_steps([(1, 1)]), (24,)), {24: (None, None)})   # everybody died: S = 0
         self.assertTrue(all(math.isfinite(x) for x in A.km_band(A.km_steps([(1, 1), (None, 2)]), (24,))[24]))
+
+
+def paths_ref(con):
+    """The body of analyze.paths as it was on 8 Dec 2026 (before hourly_points), kept as the reference."""
+    pools = {r["pool"]: r for r in con.execute("SELECT * FROM pools")}
+    out = {}
+    for pool, row in pools.items():
+        c = con.execute("SELECT ts, o, c, v FROM candles WHERE pool=? AND ts>0 ORDER BY ts", (pool,)).fetchall()
+        pts = []
+        if c:
+            vols = []
+            for x in c:
+                vols.append((x["ts"], x["v"] or 0))
+                v24 = sum(v for t, v in vols if t > x["ts"] - 86400)
+                age = (x["ts"] + 3600 - row["created_ts"]) / 3600
+                pts.append((age, x["c"], v24))
+            p0 = row["price0"] or c[0]["o"]
+        else:
+            p0 = row["price0"]
+            f0 = row["fdv0"] or (p0 or 0) * 1e9
+            for x in con.execute("SELECT age_h, price, vol_h24, fdv FROM obs WHERE pool=? ORDER BY ts", (pool,)):
+                if x["age_h"] is not None:
+                    pts.append((x["age_h"], A.obs_price(x["price"], x["fdv"], p0, f0), x["vol_h24"]))
+        fdv0 = row["fdv0"] or (p0 or 0) * 1e9
+        if p0 and pts and A.is_grad(fdv0):
+            out[pool] = (dict(row), p0, pts)
+    keep = {r["pool"] for r, _p0, _pts in A.first_per_token(list(out.values()), key=lambda v: v[0])}
+    return {k: v for k, v in out.items() if k in keep}
+
+
+class SilentPools(Db):
+    """R1: a finalized pool is read on an hourly grid, so an hour without a trade is zero volume (behind SILENT_ZERO)."""
+
+    def setUp(self):
+        super().setUp()
+        self.cr = T0 + 600                                     # created 00:10
+        self.pool("SIL", self.cr)
+        self.candles("SIL", self.cr, range(0, 31))             # trades every hour to hour 30, then nothing
+        self.pool("NOMARK", self.cr)
+        self.candles("NOMARK", self.cr, range(0, 31), marker=False)
+        self.pool("FULL", self.cr)
+        self.candles("FULL", self.cr, range(0, 170))
+        self.pool("EMPTY", self.cr, p0=None)                   # the week was read and held no candle
+        self.con.execute("INSERT INTO candles VALUES ('EMPTY', -1, 0, 0, 0, 0, 0)")
+        self.con.commit()
+
+    def test_the_switch_is_off_until_the_shift_is_told(self):
+        self.assertIs(A.SILENT_ZERO, False)
+
+    def test_silent_from_hour_30_dies_24_hours_later_by_volume(self):
+        on = A.paths(self.con, silent_zero=True)
+        ev, last, _peak = A.fate(P0, on["SIL"][2])
+        last_candle_age = (30 * H + H - 600) / H               # the end of the hour-30 candle
+        self.assertAlmostEqual(ev, last_candle_age + 24)       # the first hour whose trailing 24 h hold no trade
+        self.assertAlmostEqual(last, ev)
+        off = A.paths(self.con, silent_zero=False)
+        self.assertEqual(A.fate(P0, off["SIL"][2])[:2], (None, last_candle_age))   # today: alive to its last candle
+
+    def test_grid_points_are_zero_volume_with_the_close_carried_forward(self):
+        c = self.con.execute("SELECT ts, o, c, v FROM candles WHERE pool='SIL' AND ts>0 ORDER BY ts").fetchall()
+        pts = A.hourly_points(c, self.cr, P0, True, True)
+        self.assertEqual(len(pts), 169)                         # hours 0..168: the pool turns 168 h old in hour 168
+        self.assertEqual(pts[:31], A.hourly_points(c, self.cr, P0, True, False))
+        self.assertEqual(pts[31][1], P0)                        # no candle: the last close
+        self.assertEqual(pts[31][2], 23 * 5000.0)               # the trailing window lost one traded hour
+        self.assertEqual(pts[54][2], 0)
+        self.assertAlmostEqual(pts[-1][0], 169 - 600 / H)
+        self.assertLess(pts[-1][0] - 1, A.GRID_H)               # never an hour that starts after the pool was 168 h
+
+    def test_without_marker_or_without_the_switch_the_points_are_exactly_the_candles(self):
+        ref = paths_ref(self.con)
+        self.assertEqual(A.paths(self.con), ref)                # the constant is off
+        self.assertEqual(A.paths(self.con, silent_zero=False), ref)
+        on = A.paths(self.con, silent_zero=True)
+        self.assertEqual(on["NOMARK"], ref["NOMARK"])           # no marker: the week may not be read yet
+        self.assertEqual(on["FULL"], ref["FULL"])               # a candle every hour: the grid adds nothing
+        self.assertNotEqual(on["SIL"], ref["SIL"])
+
+    def test_a_finalized_pool_without_a_candle_stays_out(self):
+        for sz in (False, True):
+            self.assertNotIn("EMPTY", A.paths(self.con, silent_zero=sz))
+
+    def test_a_gap_inside_the_path_counts_as_silence(self):
+        self.pool("GAP", self.cr)
+        self.candles("GAP", self.cr, list(range(0, 26)) + list(range(60, 170)))
+        self.con.commit()
+        on = A.paths(self.con, silent_zero=True)["GAP"][2]
+        self.assertAlmostEqual(A.fate(P0, on)[0], (25 * H + H - 600) / H + 24)
+        self.assertIsNone(A.fate(P0, A.paths(self.con, silent_zero=False)["GAP"][2])[0])
+
+    def test_the_grid_never_ends_before_the_last_candle(self):
+        c = [(T0 + h * H, P0, P0, 5000.0) for h in (0, 1, 180)]
+        pts = A.hourly_points(c, self.cr, P0, True, True)
+        self.assertEqual(len(pts), 181)
+        self.assertAlmostEqual(pts[-1][0], 181 - 600 / H)
+        self.assertEqual(pts[-1][2], 5000.0)
 
 
 if __name__ == "__main__":

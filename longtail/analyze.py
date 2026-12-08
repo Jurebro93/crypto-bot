@@ -25,6 +25,10 @@ MIN_GRAD_FDV = 20_000.0   # same as collect.MIN_GRAD_FDV: dust pools are not gra
 # 7.12. (audit): a launchpad graduates at ~70-100k $; a pool with > 500k $ FDV at its start is a later pool of an
 # older token (a migration / a second pool), not a graduation. Rows stay; the analysis and the page leave them out.
 MAX_GRAD_FDV = 500_000.0
+# 9.12. (LT2, R1): silent pools. False = the paths are exactly the stored candles (the rule of 8 Dec). It becomes True
+# in its own commit once the shift of the numbers was measured on production and told to the owner.
+SILENT_ZERO = False
+GRID_H = 168              # the hourly grid of a silent pool ends in the hour in which the pool turned this old
 
 
 def is_grad(fdv0):
@@ -61,22 +65,63 @@ def obs_price(price, fdv, p0, fdv0):
     return via if price is None else min(price, via)
 
 
-def paths(con):
-    """{pool: (row, [(age_h, price, vol24), ...])}, from candles when a pool has them, else from live obs (each
-    reading's price by obs_price)."""
+def hourly_points(candles, created, p0=None, finalized=False, silent_zero=False):
+    """[(age_h, price, vol24)] of a pool's hourly candles: `candles` are its rows (ts, o, c, v) with ts > 0, ascending.
+    age = the candle's end (ts + 1 h) since creation, price = its close, vol24 = the volume of the candles with
+    t > ts - 86400 (the trailing 24 hours, this candle included). `p0` is not needed for the points; it is accepted
+    so every caller passes the pool's facts the same way.
+
+    R1 (silent pools): CoinGecko sends no candle for an hour without a trade, so a pool that stops trading left no
+    point at which the 24-hour volume rule could see it and was counted alive to its last candle. With `silent_zero`
+    and `finalized` (the pool's week was read: marker row ts = -1) the path is a regular hourly grid from the first
+    candle to the hour in which the pool turned GRID_H hours old: an hour without a candle is a point with zero
+    volume and the last close carried forward. Never past what the read can have seen: the week is read once the
+    pool is 168 h old, so a later hour without a candle would not be silence, only an hour not read. Without the
+    marker or without `silent_zero` the points are exactly the candles."""
+    pts, ts_l, v_l, i = [], [], [], 0
+
+    def add(t, price, v):
+        nonlocal i
+        ts_l.append(t)
+        v_l.append(v)
+        lim = t - 86400
+        while ts_l[i] <= lim:
+            i += 1
+        pts.append(((t + 3600 - created) / 3600, price, sum(v_l[i:])))
+    if not (silent_zero and finalized and candles and created):
+        for x in candles:
+            add(x[0], x[2], x[3] or 0)
+        return pts
+    first, limit = candles[0][0], created + GRID_H * 3600
+    end = max(candles[-1][0], first + ((limit - 1 - first) // 3600) * 3600 if limit > first else first)
+    t, k, n, price = first, 0, len(candles), None
+    while t <= end or k < n:
+        if k < n and candles[k][0] <= t:   # a candle (also one that is off the grid: it keeps its own time)
+            x = candles[k]
+            k += 1
+            price = x[2]
+            add(x[0], price, x[3] or 0)
+            if x[0] == t:
+                t += 3600
+            continue
+        add(t, price, 0)                   # a silent hour
+        t += 3600
+    return pts
+
+
+def paths(con, silent_zero=None):
+    """{pool: (row, [(age_h, price, vol24), ...])}, from candles when a pool has them (hourly_points), else from live
+    obs (each reading's price by obs_price). silent_zero: None = the constant SILENT_ZERO."""
+    sz = SILENT_ZERO if silent_zero is None else bool(silent_zero)
     pools = {r["pool"]: r for r in con.execute("SELECT * FROM pools")}
     out = {}
     for pool, row in pools.items():
         c = con.execute("SELECT ts, o, c, v FROM candles WHERE pool=? AND ts>0 ORDER BY ts", (pool,)).fetchall()
         pts = []
         if c:
-            vols = []
-            for x in c:
-                vols.append((x["ts"], x["v"] or 0))
-                v24 = sum(v for t, v in vols if t > x["ts"] - 86400)
-                age = (x["ts"] + 3600 - row["created_ts"]) / 3600
-                pts.append((age, x["c"], v24))
+            fin = sz and con.execute("SELECT 1 FROM candles WHERE pool=? AND ts=-1", (pool,)).fetchone() is not None
             p0 = row["price0"] or c[0]["o"]
+            pts = hourly_points(c, row["created_ts"], p0, fin, sz)
         else:
             p0 = row["price0"]
             f0 = row["fdv0"] or (p0 or 0) * 1e9
