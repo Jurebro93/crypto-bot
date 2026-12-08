@@ -93,7 +93,8 @@ def reset():
 # then a few background retries; until written, the counts wait in memory (pend), at most PEND_DAYS days of them.
 
 JOB = "check"
-COUNT_WAIT_S = 0.5          # the try right after a check (the jobs hold the write lock only between their commits)
+COUNT_WAIT_S = 0.5          # the try right after a check that sent requests (the collector holds its write lock
+                            # through a whole step, so this try often fails and the background retry writes)
 COUNT_RETRY_S = 20.0        # a locked database: try again this much later, in a background timer
 COUNT_RETRY_WAIT_S = 5.0
 COUNT_TRIES = 30
@@ -130,10 +131,14 @@ def pending_calls():
         return dict(_cnt["pend"])
 
 
-def flush_calls(wait=COUNT_WAIT_S):
+def flush_calls(wait=COUNT_WAIT_S, block=True):
     """Write the pending counts into the tracker's counter. True when nothing is left pending. Without the tracker's
-    database there is no counter to write into: the counts are dropped (a judge's copy without a store)."""
-    with _flush_lock:
+    database there is no counter to write into: the counts are dropped (a judge's copy without a store).
+    block=False (a visitor's request): when another write is under way (the background retry can wait up to
+    COUNT_RETRY_WAIT_S for the collector's lock) return False at once instead of waiting for it."""
+    if not _flush_lock.acquire(blocking=block):
+        return False
+    try:
         with _cnt_lock:
             todo = dict(_cnt["pend"])
         if not todo:
@@ -169,6 +174,8 @@ def flush_calls(wait=COUNT_WAIT_S):
                 else:
                     p.pop(day, None)
             return not p
+    finally:
+        _flush_lock.release()
 
 
 def _retry():
@@ -195,12 +202,14 @@ def _retry_later():
     t.start()
 
 
-def _count_calls():
-    """After a check: write what is pending; on a locked database leave it to the background retry."""
+def _count_calls(made=0):
+    """After a check: write what is pending; on a locked database leave it to the background retry. Never waits for
+    another write, and a check that sent no CoinGecko request (cache, database token) does not wait for the lock at
+    all: the collector holds its write lock through a whole step, so a wait would slow a check that called nothing."""
     try:
         if not pending_calls():
             return
-        ok = flush_calls()
+        ok = flush_calls(COUNT_WAIT_S if made else 0.0, block=False)
         with _cnt_lock:
             _cnt["tries"] = 0
         if not ok:
@@ -643,7 +652,8 @@ def check(text=None, *, pool=None, con=None, now=None, client=None, ua="", fetch
                 con.close()
             except Exception:  # noqa: BLE001
                 pass
-        _count_calls()   # after the read-only connection is closed and the two-at-a-time slot is free
+        _count_calls(res["calls"]["cg"])   # after the read-only connection is closed and the two-at-a-time slot
+        # is free
 
 
 def _cached(mint, now):
@@ -710,18 +720,20 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
     try:
         if need_cg:
             try:
-                cg_part = _live_cg(mint, fetch, deadline, now, res["calls"])
-                if cg_part.get("candles_fail") is not None:
-                    if cg_part["candles_fail"]:
+                try:
+                    cg_part = _live_cg(mint, fetch, deadline, now, res["calls"])
+                    if cg_part.get("candles_fail") is not None:
+                        if cg_part["candles_fail"]:
+                            _brk_note("cg", False, now)
+                    else:
+                        _brk_note("cg", True, now)
+                except _Fail as e:
+                    if e.brk:
                         _brk_note("cg", False, now)
-                else:
-                    _brk_note("cg", True, now)
-            except _Fail as e:
-                if e.brk:
-                    _brk_note("cg", False, now)
-                cg_part = None
-            _count("cg", res["calls"]["cg"])
-            _pend_add(now, res["calls"]["cg"])   # 8.12.: into the tracker's call counter (job "check")
+                    cg_part = None
+            finally:   # a request that went out is counted even when its answer could not be read (malformed data)
+                _count("cg", res["calls"]["cg"])
+                _pend_add(now, res["calls"]["cg"])   # 8.12.: into the tracker's call counter (job "check")
         if db is None and cg_part is not None:
             if cg_part["cand"] == "graduated":
                 from longtail import collect as C

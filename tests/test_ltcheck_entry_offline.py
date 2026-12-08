@@ -278,6 +278,15 @@ class HackathonLines(unittest.TestCase):
 
 # ---------- the call counter ------------------------------------------------------------------------------------------
 
+def _run_retry():
+    """Run what the background timer runs, now, and cancel the scheduled timer so it does not fire later into another
+    test's database."""
+    t = K._cnt["timer"]
+    if t is not None:
+        t.cancel()
+    K._retry()
+
+
 def _check_rows(path):
     con = sqlite3.connect(path)
     try:
@@ -377,7 +386,7 @@ class Counter(TT.Base):
             lock.execute("ROLLBACK")
             lock.close()
         self.assertEqual(_check_rows(self.path), [])
-        K._retry()                                                       # what the timer runs
+        _run_retry()                                                     # what the timer runs
         self.assertEqual(_check_rows(self.path), [(self.day, 2)])
         self.assertEqual(K.pending_calls(), {})
         self.assertTrue(K.flush_calls())                                 # nothing left: never written twice
@@ -411,6 +420,55 @@ class Counter(TT.Base):
         con = sqlite3.connect(other)
         self.assertEqual([r[0] for r in con.execute("SELECT name FROM sqlite_master")], ["x"])   # nothing created
         con.close()
+
+    # review of HK-PLUS-ULAZI: the counter must never make a visitor wait for the background retry, a check that sent
+    # nothing must not wait for the collector's lock, and a request whose answer could not be read is still counted
+
+    def test_a_visitor_never_waits_for_the_background_write(self):
+        lock = sqlite3.connect(self.path, isolation_level=None)
+        lock.execute("BEGIN IMMEDIATE")   # the collector in the middle of a step
+        try:
+            K._pend_add(self.now, 3)
+            with mock.patch.object(K, "COUNT_RETRY_WAIT_S", 3.0):
+                bg = threading.Thread(target=K._retry)   # what the timer runs: waits up to 3 s for the lock
+                bg.start()
+                time.sleep(0.2)
+                t0 = time.monotonic()
+                r = K.check(MINT, now=self.now, fetch=self.net(), client="10.0.0.3", ua=UA)
+                took = time.monotonic() - t0
+                bg.join()
+        finally:
+            lock.execute("ROLLBACK")
+            lock.close()
+        self.assertEqual(r["calls"]["cg"], 2)
+        self.assertLess(took, K.COUNT_WAIT_S + 1.0)   # not the 3 s of the background write
+        self.assertEqual(K.pending_calls(), {self.day: 5})
+        _run_retry()
+        self.assertEqual(_check_rows(self.path), [(self.day, 5)])
+
+    def test_a_check_without_a_request_does_not_wait_for_the_lock(self):
+        K._pend_add(self.now, 2)
+        lock = sqlite3.connect(self.path, isolation_level=None)
+        lock.execute("BEGIN IMMEDIATE")
+        try:
+            t0 = time.monotonic()
+            r = K.check(MINT, now=self.now, fetch=self.net(), client="10.0.0.4", ua="Googlebot/2.1")   # no call
+            took = time.monotonic() - t0
+        finally:
+            lock.execute("ROLLBACK")
+            lock.close()
+        self.assertEqual(r["calls"]["cg"], 0)
+        self.assertLess(took, K.COUNT_WAIT_S * 0.7)
+        self.assertEqual(K.pending_calls(), {self.day: 2})   # kept for the background retry
+        _run_retry()
+        self.assertEqual(_check_rows(self.path), [(self.day, 2)])
+
+    def test_a_request_whose_answer_cannot_be_read_is_counted(self):
+        bad = {"data": [{"type": "pool", "attributes": {"address": GRAD_POOL, "fdv_usd": "n/a"}}]}   # not a number
+        r = K.check(MINT, now=self.now, fetch=self.net(pools=bad), client="10.0.0.5", ua=UA)
+        self.assertEqual(r["calls"]["cg"], 1)
+        self.assertEqual(K.stats()["cg"], 1)
+        self.assertEqual(_check_rows(self.path), [(self.day, 1)])
 
     def test_page_check_is_counted(self):
         code, _body = C.handle("POST", C.PATHS["en"], {}, {"token": MINT}, "10.0.0.2", UA, "en", now=self.now,
