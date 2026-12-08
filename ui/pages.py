@@ -1273,8 +1273,9 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None):
         b.append(R.hint(pad))
     if st and not st.get("has_pair"):
         b.append(R.hint("DexScreener više nema par za ovaj token (nema trgovanja)."
-                        + (f" GeckoTerminal: vrijednost {R.usd(st['gt_fdv'])}, promet 24 h {R.usd(st.get('gt_vol24') or 0)}."
-                           if st.get("gt_fdv") else "")))
+                        # (GeckoTerminal's figure is the fully diluted value: named so, never "vrijednost")
+                        + (f" GeckoTerminal: potpuno razrijeđena vrijednost (FDV) {R.usd(st['gt_fdv'])}, promet 24 h "
+                           f"{R.usd(st.get('gt_vol24') or 0)}." if st.get("gt_fdv") else "")))
     elif not kv:
         b.append(R.hint("Tržišni podaci za ovaj token trenutno nisu dostupni."))
     s = (top or {}).get("state") or {}
@@ -1633,7 +1634,7 @@ def token(mint, qs):
     full = []
     if analysed:
         try:
-            head_, paras = narrative.interpret(mint)
+            head_, paras = narrative.interpret(mint, tview)
         except Exception as e:  # noqa: BLE001 - never break the page over the summary
             print(f"narrative {mint}: {type(e).__name__}: {e}")
             head_, paras = "", []

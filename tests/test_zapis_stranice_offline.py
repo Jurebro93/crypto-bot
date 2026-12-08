@@ -621,5 +621,52 @@ class MixedCoverage(Base):
             self.assertNotIn("taj pool", text(page))
 
 
+class AppExplanation(Base):
+    """ "Cijelo tumačenje" on the app page (ui/narrative.interpret): its sentences print the page's one market cap and
+    one liquidity, each named by what it is. They used to print the live pair's one pool without a name next to the
+    all-pool figure of "Tržište", and a pair's fully diluted value as "mcap"."""
+    FDV_PAIR = {"url": "u", "dexId": "raydium", "baseToken": {"name": "Mida Coin", "symbol": "MIDA"}, "priceUsd": "0.012",
+                "fdv": 40_500_000, "liquidity": {"usd": 600_000}, "priceChange": {"h24": 4.5},
+                "pairCreatedAt": (time.time() - 120 * D) * 1000}
+
+    def test_without_a_record_the_sentences_are_what_they_were(self):
+        self.refresh()
+        t = text(self.app(A))
+        self.assertIn("mcap $12.1M, likvidnost $600k;", t)
+        self.assertIn("Već je na $12.1M mcap, pa je prostor", t)
+        t = text(self.app(A, pair=self.FDV_PAIR))                             # (the old wording, left as it is)
+        self.assertIn("mcap $40.5M, likvidnost $600k.", t)
+
+    def test_troll_like_token_has_one_named_liquidity(self):
+        self.put(A, troll_like())
+        self.refresh()
+        t = text(self.app(A))
+        self.assertIn("mcap $12.1M, likvidnost $1.7M u svim poolovima;", t)
+        self.assertNotIn("$600k", t)                                          # the one pool, in this section's format
+
+    def test_stale_record_names_the_live_pairs_one_pool(self):
+        self.put(A, troll_like(NOW - 4 * D), now=NOW - 4 * D)
+        self.refresh()
+        self.assertIn("mcap $12.1M, likvidnost $600k u jednom poolu;", text(self.app(A)))
+
+    def test_fully_diluted_value_is_never_called_mcap(self):
+        self.put(A, {"snap": {"ts": NOW - 60, "px": 0.012, "mc": None, "liq": 600e3, "v24": 2e6},
+                     "token": {"symbol": "MIDA"},
+                     "coin": {"ts": NOW - H, "symbol": "MIDA", "price": 0.012, "liq": None, "mcap": None, "fdv": 40e6,
+                              "vol24": None, "holders": None}})
+        self.refresh()
+        t = text(self.app(A, pair=self.FDV_PAIR))
+        self.assertIn("potpuno razrijeđena vrijednost (FDV) $40.5M, likvidnost $600k u jednom poolu.", t)
+        self.assertIn("Njegova potpuno razrijeđena vrijednost (FDV) već je $40.5M, pa je prostor", t)
+        self.assertNotIn("mcap $40.5M", t)
+        self.assertNotIn("$40.5M mcap", t)
+
+    def test_a_token_without_a_pair_names_geckoterminals_fdv(self):
+        from ui import pages
+        h = pages._market_html(None, {"has_pair": 0, "gt_fdv": 5.2e6, "gt_vol24": 1200}, None, None, {}, [], None)
+        self.assertIn("GeckoTerminal: potpuno razrijeđena vrijednost (FDV) 5,2M $, promet 24 h", text(h))
+        self.assertNotIn("GeckoTerminal: vrijednost", h)
+
+
 if __name__ == "__main__":
     unittest.main()
