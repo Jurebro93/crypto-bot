@@ -606,8 +606,9 @@ class TelegramCounter(tgbase.Tmp):
         """Nothing mocked between the job and the list: kol.db says which channels the public pages show."""
         names = [f"a{i:03d}chan" for i in range(10)] + ["zebra_calls"]
         con = self.db(names)
-        calls = [(f"tg:zebra_calls/{j}", tgbase.TOK, "tg:zebra_calls", tgbase.NOW - (3 + j) * D, 0.1, 0.2, 100_000,
-                  0.5, 0.1) for j in range(12)]
+        # 8.12. (merge with influenceri): one token per call; repeats of one token count as one clean call
+        calls = [(f"tg:zebra_calls/{j}", f"{tgbase.TOK[:-3]}{j:03d}", "tg:zebra_calls", tgbase.NOW - (3 + j) * D, 0.1,
+                  0.2, 100_000, 0.5, 0.1) for j in range(12)]
         asked = []
 
         def fetch(name):

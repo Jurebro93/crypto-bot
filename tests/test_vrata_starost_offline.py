@@ -14,7 +14,7 @@ class StatistikaStarost(unittest.TestCase):
     def _age(self, r, own_age):
         seen = {}
 
-        def stats(d, lang):
+        def stats(d, lang, frozen_ts=None):   # 8.12. (merge with coin): stats_html takes the frozen date
             seen["age"] = d["m"]["age_d"]
             return ""
         p = {"data": {"m": {"age_d": own_age}}, "active": 1}
