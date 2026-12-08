@@ -623,6 +623,15 @@ def _last_ripe(tab):
     return max(ripe) if ripe else None
 
 
+def _dropped(rows):
+    """(dead, unread): the graduations that never enter the risk set under delayed entry. dead = already dead at the
+    age we found them (coverage.entry_dropped). unread = still alive at the end of what is read of them, which ends
+    before we found them: not dead, only not followed that far yet (day candles not read, or a gap before them)."""
+    dead = sum(1 for r in rows if r["event"] is not None and r["event"] <= r["entry_h"])
+    never = sum(1 for r in rows if r["known_h"] is None or r["known_h"] <= r["entry_h"])
+    return dead, never - dead
+
+
 def _pts(tab, cap=200):
     """The step curve of a group as [[age_h, survival], ...] from [0, 1], cut at its last shown checkpoint (with a
     closing point there) and thinned to about `cap` points; the last step before each checkpoint is always kept."""
@@ -1008,7 +1017,7 @@ def compute(con, now, rows):
             "creator": {"due": len(rows), "done": sum(1 for r in rows if r["creator"] or r["token"] in gt),
                         "since_ts": _min_read(con, "creators")},
             "sellers": sellers_cover,
-            "entry_dropped": sum(1 for r in rows if r["known_h"] is None or r["known_h"] <= r["entry_h"])},
+            "entry_dropped": _dropped(rows)[0]},
         "curve": {
             "cps": list(CPS2), "older_from_h": 168,
             "older_window": {"first_ts": min(older) if older else None, "last_ts": max(older) if older else None},
@@ -1281,7 +1290,9 @@ def counts(con, now=None, out=print):
     for m in sorted(months):
         q = _quart(months[m])
         out(f"  {m}: {q[0]} / {q[1]} / {q[2]}  (n {len(months[m])})")
-    out(f"entry_dropped: {sum(1 for r in rows if r['known_h'] is not None and r['known_h'] <= r['entry_h'])}")
+    dead, unread = _dropped(rows)
+    out(f"entry_dropped: {dead} (already dead when we found them)")
+    out(f"not followed past the age we found them yet: {unread} (alive at the end of what is read of them)")
     t0 = time.perf_counter()
     A.km([(r["event"], r["last"]) for r in rows], CPS2, entry=[r["entry_h"] for r in rows])
     t_km = time.perf_counter() - t0

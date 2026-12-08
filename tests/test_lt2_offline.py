@@ -1148,6 +1148,10 @@ class Counts(Big):
         self.assertIn("min_risk", text)
         self.assertIn("band", text)
         self.assertIn("2026-", text)                                    # discovery age per month
+        dead = sum(1 for r in self.rows if r["event"] is not None and r["event"] <= r["entry_h"])
+        unread = sum(1 for r in self.rows if r["event"] is None and r["known_h"] <= r["entry_h"])
+        self.assertIn(f"entry_dropped: {dead} (", text)
+        self.assertIn(f"not followed past the age we found them yet: {unread} (", text)
         # the top lists carry full addresses and the listing check (console only)
         rep = self.info["repeat"]
         top = [line for line in out if line.startswith("  ") and "listable=" in line]
@@ -1347,6 +1351,25 @@ class Ripe(unittest.TestCase):
         self.assertEqual(lt2._pts(lt2._table([], NOW2, lt2.CPS2)), [[0.0, 1.0]])
 
 
+class Dropped(unittest.TestCase):
+    """coverage.entry_dropped: graduations that were already dead at the age we found them, and only those."""
+
+    def test_alive_but_not_read_past_discovery_is_not_dropped(self):
+        rows = [frow(event=50.0, last=50.0, entry=200.0),      # dead long before we found it
+                frow(event=200.0, last=200.0, entry=200.0),    # dead exactly at the age we found it: never at risk
+                frow(event=201.0, last=201.0, entry=200.0),    # died after we found it: counted
+                frow(last=170.0, entry=200.0),                 # alive after its first week, day candles not read
+                frow(last=170.0, entry=170.0),                 # the same, found exactly where the reading ends
+                frow(last=900.0, entry=200.0),                 # alive and followed
+                frow(event=3.0, last=3.0, entry=0.0)]          # seen from the start
+        none = dict(frow(last=None, entry=10.0), known_h=None)  # nothing read of it at all
+        self.assertEqual(lt2._dropped(rows + [none]), (2, 3))
+        self.assertEqual(lt2._dropped([]), (0, 0))
+        tab = lt2._table(rows, NOW2, lt2.CPS2)
+        self.assertEqual(tab["n_entered"], 3)
+        self.assertEqual(len(rows) - tab["n_entered"], sum(lt2._dropped(rows)))
+
+
 class Block(Big):
     """lt2.compute on the big fixture: the contract, and what each part counts."""
 
@@ -1423,7 +1446,13 @@ class Block(Big):
         self.assertEqual(self.d["curve"]["as_found"]["n"], len(self.rows))
         self.assertEqual(g["n"], len(self.rows))
         self.assertEqual(g["n_entered"], sum(1 for r in self.rows if r["known_h"] > r["entry_h"]))
-        self.assertEqual(self.d["coverage"]["entry_dropped"], len(self.rows) - g["n_entered"])
+        # dropped = already dead at the age we found it; one still alive that is not read past that age is not "dropped"
+        dead = sum(1 for r in self.rows if r["event"] is not None and r["event"] <= r["entry_h"])
+        unread = sum(1 for r in self.rows if r["event"] is None and r["known_h"] <= r["entry_h"])
+        self.assertGreater(dead, 0)
+        self.assertGreater(unread, 0)
+        self.assertEqual(self.d["coverage"]["entry_dropped"], dead)
+        self.assertEqual(len(self.rows) - g["n_entered"], dead + unread)
         self.assertFalse(g["small"])
         self.assertTrue(self.d["curve"]["groups"]["bags"]["small"])
         self.assertEqual(self.d["curve"]["groups"]["letsbonk"],
