@@ -594,6 +594,17 @@ class PhoneTables(unittest.TestCase):
             self.assertIn(".lt-lpm{display:none}", desk)   # a desktop shows the columns instead
             self.assertNotIn(".lt-lpc{display:none}", desk)
 
+    def test_a_long_unbroken_name_stays_inside_the_token_cell(self):
+        """8.12. (review): on a phone the site shell caps the first column at 44vw. With `overflow-wrap:normal` a
+        40-character name without a space ran over the Status and FDV columns (measured at 360 px: a 401 px name in
+        a 158 px cell). `break-word` breaks only a word that would overflow and sizes the column like `normal` for
+        every other name (unlike the shell's `anywhere`, which shrinks the column and breaks ordinary names)."""
+        for lang, html in self.html.items():
+            self.assertTrue("<td class=lt-tok>" in html, lang)   # assertTrue: a failure must not print the page
+            self.assertTrue("table.lt td.lt-tok{overflow-wrap:break-word}" in html, lang)
+            self.assertFalse("td.lt-tok{overflow-wrap:normal}" in html, lang)
+            self.assertFalse("td.lt-tok{overflow-wrap:anywhere}" in html, lang)
+
 
 if __name__ == "__main__":   # at the end, so a direct run also defines and runs every class above
     unittest.main()
