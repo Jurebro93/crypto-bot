@@ -335,6 +335,9 @@ JOBS = [
     # 20.11. (vlasnik: BTC, Fear & Greed i volumen meme platformi uz skokove i padove tokena; market/trziste.py): analysis
     # only, local databases + one free DefiLlama call (the first run backfills: up to 6 free calls); light, nice 10
     ("trziste", every, (["run_market.py", "trziste"], float(os.environ.get("TRZISTE_EVERY_MIN", "360")), True)),
+    # 8.12. (revizija 7.12., raspon; vlasnik odobrio): one latched range calculation from midcap.db into raspon.db; no
+    # network, read-only on midcap.db, at most 60 s a pass, nice 10; only the closed 4-hour steps, so hourly is enough
+    ("raspon", every, (["raspon/posao.py", "prolaz"], float(os.environ.get("RASPON_EVERY_MIN", "60")), True)),
     # 19.11. (vlasnik: "Makni 'za whatsapp' ... jer je nepotrebno"): the daily WhatsApp digest job is gone
     # 10.11. (Jure: "podaci bi se trebali jednom dnevno osvježiti na cijelom webu ... zadatak u 2 po noći"): public
     # tables rebuilt from our own databases, blog data blocks counted again, one row in the site log (run_web.py)

@@ -175,6 +175,9 @@ PROCESSES = (
      "stranice tokena svaki sat iz naših baza (samo čita) i mala serija AI mišljenja (strop 0,30 $ dnevno)"),
     # 27.11. (tocnost/): once a night, reads our databases only (read-only), writes tocnost.db; nobody waits for it
     ("tocnost", "run_tocnost.py", (), JOBS, "noćna provjera točnosti prikazanih ocjena, samo čita naše baze"),
+    # 8.12. (raspon/): hourly from the scheduler, reads midcap.db only (no network), at most 60 s a pass; nobody waits
+    ("raspon", "posao.py", ("prolaz", "status"), JOBS, "raspon cijene svaki sat iz naših baza (samo čita midcap.db), "
+     "najviše 60 s po prolazu"),
     ("wallets", "run_wallets.py", (), JOBS, "registar walleta: skupljanje, ocjenjivanje, popisi"),
     # 10.11. (Grok MCP audit 9): night only, at most 200 getTransaction calls a night; waits on the network, not the CPU
     ("solfill", "-m wallets.solfill", (), JOBS, "noću upisuje iznose prodaja praćenih walleta iz transakcija (Helius)"),
