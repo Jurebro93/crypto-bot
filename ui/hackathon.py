@@ -116,7 +116,8 @@ T = {
         video="Demo video", track="Track",
         rd_h="README",
         rd_p="The README says what was built since 1 December, how the data is used and how to run everything. It is "
-             "public in the GitHub repository; the password below only opens this copy on the site.",
+             "public in the GitHub repository.",
+        rd_pw="The password below only opens this copy on the site.",
         rd_gh="Read the README on GitHub",
         rd_form="Password", rd_btn="Open the README",
         rd_off="The README opens on GitHub.",
@@ -178,7 +179,8 @@ T = {
         video="Demo video", track="Kategorija",
         rd_h="README",
         rd_p="README opisuje što je napravljeno od 1. prosinca, kako se koriste podaci i kako sve pokrenuti. Javan je "
-             "u GitHub repozitoriju; lozinka ispod otvara samo ovu kopiju na stranici.",
+             "u GitHub repozitoriju.",
+        rd_pw="Lozinka ispod otvara samo ovu kopiju na stranici.",
         rd_gh="Pročitaj README na GitHubu",
         rd_form="Lozinka", rd_btn="Otvori README",
         rd_off="README se otvara na GitHubu.",
@@ -531,6 +533,7 @@ def _readme_section(lang, msg=None, readme=None):
         return "".join(out)
     if msg:
         out.append(f"<p class=hk-msg role=alert>{esc(msg)}</p>")
+    out.append(f"<p>{esc(t['rd_pw'])}</p>")   # only where the form follows (8.12.)
     out.append(f"<form class=hk-form method=post action=\"{PATHS[lang]}#readme\"><label for=hk-p>{t['rd_form']}</label>"
                "<input id=hk-p type=password name=p autocomplete=off required maxlength=200>"
                f"<button type=submit>{t['rd_btn']}</button></form>"

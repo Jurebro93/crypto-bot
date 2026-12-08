@@ -225,6 +225,19 @@ class Password(Base):
         with mock.patch.dict(os.environ, {"HACKATHON_README_PASS": ""}):
             self.assertFalse(H.post("en", "", "1.2.3.4")[1])   # empty setting never matches an empty password
 
+    def test_password_sentence_only_above_the_form(self):
+        # 8.12. (review): "the password below" is said only where a form follows, in both languages
+        below = {"en": "password below", "hr": "lozinka ispod"}
+        for lang in ("en", "hr"):
+            for html in (H.page(lang), H.page(lang, readme="<p>Secret-free text</p>")):
+                self.assertNotIn("type=password", html)
+                self.assertFalse(below[lang] in _text(html).lower(), f"{lang}: '{below[lang]}' with no form")
+            with mock.patch.dict(os.environ, {"HACKATHON_README_PASS": FAKE_PASS}):
+                html = H.page(lang)
+                self.assertIn("type=password", html)
+                self.assertTrue(below[lang] in _text(html).lower(), f"{lang}: '{below[lang]}' missing above the form")
+                self.assertLess(html.index(H.T[lang]["rd_pw"]), html.index("<form class=hk-form"))
+
     def test_wrong_then_right(self):
         with mock.patch.dict(os.environ, {"HACKATHON_README_PASS": FAKE_PASS}):
             self.assertIn("type=password", H.page("en"))
