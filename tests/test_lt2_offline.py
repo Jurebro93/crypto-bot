@@ -1763,6 +1763,79 @@ class BlockEmpty(Db):
         self.assertEqual(d["coverage"]["rug_all"], {"due": 13, "done": 0})   # thirteen are six hours old
 
 
+class Cache(Big):
+    """The block written by the collector and read by the pages (used only when the web process should not compute)."""
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {"LONGTAIL_DB": self.path})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.file = os.path.join(self.dir, "ui_lt2.json")
+        self.addCleanup(lambda: os.path.exists(self.file) and os.remove(self.file))
+
+    def test_round_trip_next_to_the_database(self):
+        from ui import longtailpub
+        self.assertEqual(lt2.cache_path(), self.file)
+        self.assertEqual(os.path.dirname(lt2.cache_path()), os.path.dirname(longtailpub._cache_file(self.path)))
+        self.assertIsNone(lt2.read_cache(7200, now=NOW2))                    # nothing written yet
+        before = set(os.listdir(self.dir))
+        block = lt2.write_cache(self.con, NOW2)
+        self.assertEqual(set(os.listdir(self.dir)) - before, {"ui_lt2.json"})    # this file and nothing else
+        self.assertEqual(block, lt2.compute(self.con, NOW2, self.rows))
+        got = lt2.read_cache(7200, now=NOW2 + 100)
+        self.assertEqual(got, json.loads(json.dumps(block)))
+        self.assertEqual(got["cohort"], block["cohort"])
+        with open(CONTRACT, encoding="utf-8") as f:
+            self.assertEqual(shape_errors(got, json.load(f)), [])
+        self.assertEqual(lt2.public_json({"lt2": got}, "ok")[0], 200)
+
+    def test_an_old_block_is_not_used(self):
+        lt2.write_cache(self.con, NOW2)
+        self.assertIsNotNone(lt2.read_cache(7200, now=NOW2 + 7200))
+        self.assertIsNone(lt2.read_cache(7200, now=NOW2 + 7201))
+        self.assertIsNone(lt2.read_cache(60, now=NOW2 + 61))
+        self.assertIsNone(lt2.read_cache(7200))                              # read today: written long ago
+
+    def test_missing_broken_or_foreign_files_read_as_nothing(self):
+        self.assertIsNone(lt2.read_cache(7200, now=NOW2))
+        self.assertIsNone(lt2.read_cache(7200, path=os.path.join(self.dir, "nowhere", "ui_lt2.json"), now=NOW2))
+        for text in ("", "{not json", "[1, 2]", '"text"', json.dumps({"v": 0, "computed": NOW2, "curve": {}}),
+                     json.dumps({"v": 1}), json.dumps({"v": 1, "computed": "today"})):
+            with open(self.file, "w") as f:
+                f.write(text)
+            self.assertIsNone(lt2.read_cache(7200, now=NOW2), text)
+
+    def test_a_failed_write_keeps_the_last_good_file(self):
+        lt2.write_cache(self.con, NOW2)
+        with open(self.file) as f:
+            good = f.read()
+        with mock.patch.object(lt2, "compute", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                lt2.write_cache(self.con, NOW2 + 3600)
+        with mock.patch.object(lt2.os, "replace", side_effect=OSError("disk")):
+            with self.assertRaises(OSError):
+                lt2.write_cache(self.con, NOW2 + 3600)
+        with open(self.file) as f:
+            self.assertEqual(f.read(), good)
+        self.assertEqual([n for n in os.listdir(self.dir) if n.endswith(".tmp")], [])
+        self.assertEqual(lt2.read_cache(7200, now=NOW2 + 60)["computed"], NOW2)
+
+    def test_the_file_goes_next_to_the_database_that_was_read(self):
+        d = tempfile.mkdtemp()
+        try:
+            other = os.path.join(d, "survival.db")
+            con = store.connect(other)
+            con.close()
+            con = lt2._ro(other)
+            lt2.write_cache(con, NOW2)                                       # LONGTAIL_DB points elsewhere
+            con.close()
+            self.assertTrue(os.path.exists(os.path.join(d, "ui_lt2.json")))
+            self.assertFalse(os.path.exists(self.file))
+            self.assertEqual(lt2.read_cache(7200, path=os.path.join(d, "ui_lt2.json"), now=NOW2)["n"], 0)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 class Speed(unittest.TestCase):
     """The web process shares its memory with the whole site: the fates are computed while the rows stream past.
     2,000 finalized pools with 170 hourly candles each (340,000 rows), 300 of them with 60 day candles."""

@@ -13,9 +13,16 @@ Everything a page says about a graduation comes from here, so no page recomputes
     (analyze.km(..., entry=)); one that was found weeks later says nothing about the weeks before,
   * the creator wallet and how many earlier graduations of the sample the same wallet launched.
 
-Reads only: every function takes the caller's connection and never writes to the database. A table that does not
-exist yet (the collection of day candles, crash reads, creators, sellers and the on-chain sample fills them) reads as
-empty, and the rows are then exactly the rows of 8 Dec 2026. Standard library and SQLite only.
+From those rows compute() builds the one data block the tracker, the hackathon page, the token check and the public
+data files read (the shape is tests/data/lt2_ugovor.json); public_json() and survival_csv() turn the cached block
+into /graduation-survival/data.json and /graduation-survival/survival.csv; write_cache() / read_cache() let the
+collector compute the block instead of the web process; `python3 -m longtail.lt2 --counts` prints the numbers behind
+it for a person to check.
+
+Reads only: every function takes the caller's connection and never writes to the database (write_cache writes one
+small file next to it). A table that does not exist yet (the collection of day candles, crash reads, creators,
+sellers and the on-chain sample fills them) reads as empty, and the rows are then exactly the rows of 8 Dec 2026.
+Standard library and SQLite only; this module never imports the pages.
 """
 import bisect
 import calendar
@@ -987,7 +994,7 @@ def compute(con, now, rows):
     a6 = [r for r in rows if _age_h(r, now) >= 6]
     gt = {r[0] for r in _rows(con, "SELECT token FROM creators WHERE src = 'gt'")}
     out = {
-        "v": 1, "computed": now, "window": window, "n": len(rows), "show_wallets": show,
+        "v": BLOCK_V, "computed": now, "window": window, "n": len(rows), "show_wallets": show,
         "cohort": {"since_ts": since, "n": len(comp), "n_6h": len(c6),
                    "n_7d": sum(1 for r in comp if _age_h(r, now) >= 168),
                    "chain_days": (chain_days[0][0] or 0) if chain_days else 0,
@@ -1153,6 +1160,61 @@ def data_answer(path, client, summary, now=None, limiter=None):
     if code == 200:
         return code, body, headers + [("Cache-Control", f"public, max-age={DATA_MAX_AGE}")]
     return code, body, headers + [("Cache-Control", "no-store"), ("Retry-After", "120")]
+
+
+# ---------- the block computed in the collector (used only when the web process should not compute it) -----------
+
+BLOCK_V = 1
+CACHE_NAME = "ui_lt2.json"
+
+
+def cache_path(db=None):
+    """The file the collector writes the data block to: next to the tracker database (where the pages keep their own
+    ui_survival.json). db: the database file; None = the tracker's database as the pages resolve it."""
+    return os.path.join(os.path.dirname(db or db_path()) or ".", CACHE_NAME)
+
+
+def _db_file(con):
+    """The file behind a connection (its main database), or None for a database in memory."""
+    try:
+        for _seq, name, file in con.execute("PRAGMA database_list"):
+            if name == "main" and file:
+                return file
+    except sqlite3.Error:
+        pass
+    return None
+
+
+def write_cache(con, now=None, path=None):
+    """Compute the data block (fates + compute) from `con` and write it next to that database, atomically (a temp
+    file, then os.replace: a reader sees the old file or the new one, never half of one). Returns the block. The
+    database is only read; this file is the only thing written."""
+    now = int(time.time() if now is None else now)
+    block = compute(con, now, fates(con))
+    path = path or cache_path(_db_file(con))
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(block, f, separators=(",", ":"))
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return block
+
+
+def read_cache(max_age_s, path=None, now=None):
+    """The block the collector wrote, or None when the file is missing, unreadable, of another version, or was
+    computed more than `max_age_s` seconds ago."""
+    try:
+        with open(path or cache_path(), encoding="utf-8") as f:
+            block = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(block, dict) or block.get("v") != BLOCK_V or not isinstance(block.get("computed"), (int, float)):
+        return None
+    now = time.time() if now is None else now
+    return block if now - block["computed"] <= max_age_s else None
 
 
 # ---------- the counts command (console only, for the main session) -------------------------------------------------
