@@ -115,6 +115,11 @@ def refresh(con, now=None):
     return len(_C["list"])
 
 
+def ready():
+    """True once the candidate list has been built in this process."""
+    return _C["list"] is not None
+
+
 def stale(now=None):
     now = time.time() if now is None else now
     return _C["list"] is None or now - _C["t"] >= STALE_S

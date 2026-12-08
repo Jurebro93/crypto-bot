@@ -45,7 +45,19 @@ SWITCHES = {
     "top_traders": ("insajderi.db", ("i2_cg_pnl", "i2_cg_tok", "i2_cg_wallet"), True, "profit top tradera po tokenu"),
     "liq": ("survival.db", ("liq",), False, "događaji likvidnosti"),
 }
-DEFAULT = {"paused_since": SINCE, "collect": {name: False for name in SWITCHES}}
+# 8.12. (Graduation Survival 2): the jobs of the "lt2" slot in longtail/jobs.py have a switch of their own in the same
+# "collect" block. They are not paused reads: a job that is off is simply idle (nothing is noted or counted as not
+# made, and its share of the calls goes back to the other jobs), so they are not in SWITCHES, tables() or the morning
+# line. Like every switch here, only a JSON true turns one on, and a missing file means off.
+LT2 = {
+    "life": "day candles after day 7 (tables daily, life)",
+    "crash": "the rug flag from the minute candles of the first 6 h, re-read for older graduations (table crash)",
+    "creator": "the token's creator and the wallet check (tables creators, wallet_kind)",
+    "capture": "what CoinGecko's list still returns for the hours we watched (table capture)",
+    "cohort": "the on-chain sample of older days (longtail/kohorta.py, when that module is there)",
+    "dumpers": "trades around a rug for pools without stored early trades (not built yet)",
+}
+DEFAULT = {"paused_since": SINCE, "collect": {name: False for name in (*SWITCHES, *LT2)}}
 _CFG = {"t": None, "cfg": None, "fixed": None}
 _WARNED = set()
 
@@ -89,6 +101,15 @@ def on(name, cfg=None):
     try:
         return config(cfg)["collect"].get(name) is True
     except Exception:  # noqa: BLE001  the collector must not stop on a config problem; off is the owner's decision
+        return False
+
+
+def flag(name, cfg=None):
+    """A top-level true / false of longtail/config.json outside "collect" (e.g. "lt2_in_collector"). Only a JSON true
+    is True; a missing key, another value or a broken file is False. Never raises."""
+    try:
+        return (_load() if cfg is None else cfg).get(name) is True
+    except Exception:  # noqa: BLE001
         return False
 
 

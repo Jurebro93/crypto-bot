@@ -912,6 +912,560 @@ class Capture(LifeBase):
         self.assertEqual(capture.backlog(con, first_due + capture.FRESH_S), 3)
 
 
+# ---------- item 7: the budget and the loop ---------------------------------------------------------------------------
+
+from longtail import creators as creators_mod  # noqa: E402
+from longtail import jobs  # noqa: E402
+
+NOON7 = datetime(2026, 12, 7, 12, tzinfo=timezone.utc).timestamp()
+NIGHT7 = datetime(2026, 12, 7, 1, tzinfo=timezone.utc).timestamp()      # 02:00 in Zagreb: history's window
+FRAC = (12 * 3600 + 3600) / 86400                                       # the share of the day gone at noon, plus 1 h
+TGT = 22_338                                                            # the day target of 7 Dec in this fixture
+ALL_OFF = {"collect": {}}
+
+
+class Counter:
+    """A client that only counts."""
+    on_call, calls = None, 0
+
+
+class PlanLt2(Base):
+    def setUp(self):
+        super().setUp()
+        self.con = self.new_db()
+        self.calls("2026-12-01", "live", 74_590)
+        self.calls("2026-12-07", "live", 3_000)
+        self.b = jobs.Budget(self.con, Counter())
+        self.b.set_idle("lt2", NOON7, idle=False)                   # what the loop reports while the jobs are reading
+
+    def calls(self, day, job, n):
+        self.con.execute("INSERT INTO calls VALUES (?,?,?) ON CONFLICT(day, job) DO UPDATE SET n = n + excluded.n",
+                         (day, job, n))
+        self.con.commit()
+
+    def test_the_limits_are_the_ones_before(self):
+        self.assertEqual((jobs.STOP_AT, jobs.RESERVE, jobs.REST_MIN, jobs.HIST_NIGHT, jobs.LIVE_DAY, jobs.BATCH),
+                         (499_000, 1_000, 4_000, 25_000, 7_000, 40))
+        self.assertEqual((jobs.LT2_DAY, jobs.LT2_DAILY, jobs.LT2_FLAG), (30_000, 1_500, "lt2:backfill_done"))
+        self.assertEqual(jobs.LT2_JOBS, ("life", "crash", "creator", "capture", "cohort", "dumpers"))
+
+    def test_every_switch_off_is_the_plan_of_before(self):
+        paused.use(ALL_OFF)
+        p = self.b.plan(NOON7)
+        rest = TGT - 7_000
+        self.assertEqual((p["target"], p["lt2"], p["rest"]), (TGT, 0, rest))
+        self.assertEqual((p["deep_hist"], p["wallet"]), (int(int(rest * 0.75) * FRAC), int(int(rest * 0.25) * FRAC)))
+        q = self.b.plan(NIGHT7)
+        self.assertEqual(q["hist"], TGT - 7_000 - jobs.REST_MIN)
+        self.assertEqual(q["rest"], jobs.REST_MIN)
+        self.assertEqual(count(self.con, "paused_calls"), 0)        # an lt2 job that is off is not a paused read
+
+    def test_lt2_comes_first_and_history_gets_what_is_left(self):
+        slot = TGT - 7_000 - jobs.REST_MIN                          # 11,338: all there is above live and the floor
+        p = self.b.plan(NOON7)
+        self.assertEqual((p["lt2"], p["rest"]), (slot, jobs.REST_MIN))
+        self.assertEqual((p["deep_hist"], p["wallet"]), (int(3_000 * FRAC), int(1_000 * FRAC)))
+        q = self.b.plan(NIGHT7)
+        self.assertEqual((q["lt2"], q["hist"], q["rest"]), (slot, 0, jobs.REST_MIN))
+        self.assertNotIn("live", p)                                 # live is never limited by the plan
+        with mock.patch.object(jobs, "LT2_DAY", 5_000):             # a smaller slot: history is reduced by exactly it
+            q = self.b.plan(NIGHT7)
+            self.assertEqual((q["lt2"], q["hist"]), (5_000, slot - 5_000))
+            self.assertEqual(q["rest"], jobs.REST_MIN)
+        paused.use({"collect": {"capture": True}})                  # one job on is enough for the slot
+        self.assertEqual(self.b.plan(NOON7)["lt2"], slot)
+
+    def test_the_slot_is_not_spread_and_counts_its_own_jobs(self):
+        slot = TGT - 7_000 - jobs.REST_MIN
+        early = datetime(2026, 12, 7, 0, 10, tzinfo=timezone.utc).timestamp()
+        self.assertEqual(self.b.plan(early)["lt2"], slot)           # back to back from the first minute of the day
+        for job, n in (("life", 3_000), ("crash", 1_000), ("capture", 200), ("cohort", 50), ("creator", 5)):
+            self.calls("2026-12-07", job, n)
+        p = self.b.plan(NOON7)
+        self.assertEqual(p["lt2"], slot - 4_255)
+        self.assertEqual(p["rest"], jobs.REST_MIN)                  # they are the slot, not "other"
+        self.calls("2026-12-07", "meta", 38)                        # other calls come off the slot
+        self.assertEqual(self.b.plan(NOON7)["lt2"], slot - 38 - 4_255)
+
+    def test_a_backfill_day_may_end_above_its_target(self):
+        self.calls("2026-12-07", "hist", 9_000)                     # spent before the new jobs started that day
+        self.calls("2026-12-07", "deep_hist", 5_000)
+        p = self.b.plan(NOON7)
+        self.assertEqual(p["lt2"], TGT - 7_000 - jobs.REST_MIN)     # what the others spent is not taken off it
+        self.assertGreater(p["spent"] + p["lt2"], p["target"])
+        self.assertEqual((p["deep_hist"], p["wallet"]), (0, 0))
+        self.calls("2026-12-07", "life", 30_000)                    # never more than the slot
+        self.assertEqual(self.b.plan(NOON7)["lt2"], 0)
+
+    def test_after_the_backfill_a_small_allowance_spread_over_the_day(self):
+        store.kv_set(self.con, jobs.LT2_FLAG, "1")
+        p = self.b.plan(NOON7)
+        self.assertEqual(p["lt2"], int(1_500 * FRAC))
+        self.assertEqual(p["rest"], TGT - 7_000 - 1_500)
+        self.assertEqual(self.b.plan(NIGHT7)["hist"], TGT - 7_000 - 1_500 - jobs.REST_MIN)
+        self.calls("2026-12-07", "life", 100)
+        self.assertEqual(self.b.plan(NOON7)["lt2"], int(1_500 * FRAC) - 100)
+        store.kv_set(self.con, jobs.LT2_FLAG, "0")                  # opened again: the fixed slot is back
+        self.assertEqual(self.b.plan(NOON7)["lt2"], TGT - 7_000 - jobs.REST_MIN - 100)
+
+    def test_live_goes_first_and_nothing_is_left_below_the_floor(self):
+        self.calls("2026-12-06", "live", 15_000)                    # a busy yesterday: the live estimate grows
+        b = jobs.Budget(self.con, Counter())
+        p = b.plan(NOON7)
+        tgt = p["target"]
+        self.assertEqual(p["lt2"], tgt - 15_000 - jobs.REST_MIN)
+        self.calls("2026-12-07", "live", 30_000)                    # live took everything: lt2 gets nothing
+        self.assertEqual(b.plan(NOON7)["lt2"], 0)
+
+    def test_nothing_is_held_back_before_the_loop_reports(self):
+        con = self.new_db("fresh.db")
+        con.execute("INSERT INTO calls VALUES ('2026-12-01', 'live', 74590), ('2026-12-07', 'live', 3000)")
+        p = jobs.Budget(con, Counter()).plan(NOON7)
+        self.assertEqual((p["lt2"], p["rest"]), (TGT - 7_000 - jobs.REST_MIN, TGT - 7_000))
+
+    def test_an_idle_slot_is_not_held_back_from_the_others(self):
+        slot = TGT - 7_000 - jobs.REST_MIN
+        self.b.set_idle("lt2", NOON7, idle=True)
+        p = self.b.plan(NOON7)
+        self.assertEqual((p["lt2"], p["rest"]), (slot, TGT - 7_000))        # the jobs keep their allowance
+        self.assertEqual(self.b.plan(NIGHT7)["hist"], slot)
+        self.calls("2026-12-07", "crash", 700)
+        self.assertEqual(self.b.plan(NOON7)["rest"], TGT - 7_000 - 700)     # what they did spend still counts
+        self.b.set_idle("lt2", NOON7, idle=False)
+        self.assertEqual(self.b.plan(NOON7)["rest"], jobs.REST_MIN)
+
+    def test_the_stop_is_where_it_was(self):
+        late = datetime(2026, 12, 20, 12, tzinfo=timezone.utc).timestamp()
+        self.b.used_month, self.b.remaining, self.b._ours_at_check = 400_000, 900, self.b._ours_month(late)
+        self.assertTrue(self.b.stopped(late))
+        self.b.remaining = 50_000
+        self.assertFalse(self.b.stopped(late))
+        self.b.used_month = jobs.STOP_AT
+        self.assertTrue(self.b.stopped(late))
+
+    def test_a_refused_call_is_not_counted(self):
+        self.b.job, self.b.deny = "cohort", True
+        with self.assertRaises(RuntimeError):
+            self.b._count("/x")
+        self.assertEqual(count(self.con, "calls", "job='cohort'"), 0)
+        self.b.deny = False
+        self.b._count("/x")
+        self.assertEqual(count(self.con, "calls", "job='cohort'"), 1)
+
+
+class Lt2Base(LifeBase):
+    def setUp(self):
+        super().setUp()
+        jobs._OPT.clear()
+        self.addCleanup(jobs._OPT.clear)
+        for name in ("longtail.kohorta", "longtail.lt2"):
+            sys.modules.pop(name, None)
+            self.addCleanup(sys.modules.pop, name, None)
+        self.con, self.logs = self.new_db(), []
+        self.log = lambda *a: self.logs.append(" ".join(str(x) for x in a))
+
+    def world(self, **fail):
+        """One thing due for every job: CR waits for its rug flag, LF for its day candles, hour H1 for the capture
+        check, token of CT for its creator."""
+        con = self.con
+        add_pool(con, "CR", NOW - 40 * DAY, NOW - 30 * DAY)
+        con.execute("INSERT INTO early VALUES ('CR', 'minute', 300, 12.5, 2.0, 4.0, 0.05, 9000.0, 0.06)")
+        add_pool(con, "LF", NOW - 20 * DAY)
+        hourly_path(con, "LF", NOW - 20 * DAY)
+        add_pool(con, "CP", H1 + 600)
+        self.tok = mint("t1")
+        add_pool(con, "CT", NOW - 2 * DAY, seen=NOW - DAY, token=self.tok)
+        con.commit()
+        gk = API(minute={"CR": rug_shape(NOW - 40 * DAY)},
+                 day={"LF": day_candles((NOW - 20 * DAY) // DAY * DAY, DAY0)},
+                 listed={"pumpswap": [listed_pool("CP", H1 + 600)]}, **fail)
+        rpc = FakeRpc({pumpcurve.curve_address(self.tok): curve_account(wallet("dev"))})
+        b = jobs.Budget(con, gk)
+        return gk, rpc, b, jobs.Lt2(con, gk, b, self.log, rpc=rpc)
+
+    def ledger(self):
+        return dict(self.con.execute("SELECT job, SUM(n) FROM calls GROUP BY job"))
+
+    def cohort(self, **over):
+        """A stand-in for the other lane's module."""
+        m = types.ModuleType("longtail.kohorta")
+        m.seen = []
+        m.ensure = lambda con: m.seen.append("ensure")
+        m.done = lambda con: False
+
+        def step(con, gk, log, now, max_calls):
+            m.seen.append(("step", max_calls))
+            gk.get("/onchain/sample")
+            return 1
+        m.step = step
+        for k, v in over.items():
+            setattr(m, k, v)
+        sys.modules["longtail.kohorta"] = m
+        return m
+
+
+class Lt2Turn(Lt2Base):
+    def test_one_turn_runs_every_job_under_its_own_name(self):
+        gk, rpc, b, lt2 = self.world()
+        b.job = "live"
+        self.assertTrue(lt2.turn(NOW, 100))
+        self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1})       # the creator read is RPC only
+        self.assertEqual([p.split("/pools/")[-1] for p in gk.paths],
+                         ["megafilter:pumpswap"] * 2 + ["megafilter:raydium", "megafilter:meteora-damm-v2",
+                                                        "LF/ohlcv/day", "CR/ohlcv/minute"])
+        self.assertEqual(b.job, "live")                              # the name is handed back
+        self.assertEqual(rpc.calls, 1)
+        self.assertEqual(count(self.con, "creators", "src='curve' AND creator != ''"), 1)
+        self.assertEqual((count(self.con, "capture"), count(self.con, "life"), count(self.con, "crash")), (3, 1, 1))
+        self.assertEqual(self.logs, [])
+        self.assertFalse(lt2.turn(NOW + 5, 100))                     # nothing is due: nothing is asked
+        self.assertEqual((gk.calls, rpc.calls), (6, 1))
+
+    def test_the_allowance_is_shared_in_order(self):
+        gk, rpc, b, lt2 = self.world()
+        lt2.turn(NOW, 3)
+        self.assertEqual(self.ledger(), {"capture": 3})              # capture took it all: life and crash wait
+        lt2.turn(NOW + 1, 2)
+        self.assertEqual(self.ledger(), {"capture": 4, "life": 1})
+        lt2.turn(NOW + 2, 40)
+        self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1})
+
+    def test_without_allowance_only_the_free_rpc_read_runs(self):
+        gk, rpc, b, lt2 = self.world()
+        self.assertTrue(lt2.turn(NOW, 0))
+        self.assertEqual((gk.calls, rpc.calls, self.ledger()), (0, 1, {}))
+
+    def test_a_job_that_is_switched_off_is_idle(self):
+        gk, rpc, b, lt2 = self.world()
+        paused.use({"collect": {"crash": True}})
+        lt2.turn(NOW, 100)
+        self.assertEqual((self.ledger(), rpc.calls), ({"crash": 1}, 0))
+        paused.use(ALL_OFF)
+        self.assertFalse(lt2.turn(NOW + 1000, 100))
+        self.assertEqual(gk.calls, 1)
+        self.assertEqual(count(self.con, "paused_calls"), 0)
+
+    def test_a_failing_step_is_logged_once_waits_and_the_others_go_on(self):
+        gk, rpc, b, lt2 = self.world(fail=["megafilter:pumpswap"])
+        self.assertTrue(lt2.turn(NOW, 100))
+        self.assertEqual(self.ledger(), {"capture": 1, "life": 1, "crash": 1})
+        self.assertEqual(len(self.logs), 1)
+        self.assertIn("lt2 capture:", self.logs[0])
+        self.assertEqual(b.job, "live")
+        lt2.turn(NOW + jobs.LT2_COOL_S - 1, 100)                     # still waiting
+        self.assertEqual(self.ledger()["capture"], 1)
+        lt2.turn(NOW + jobs.LT2_COOL_S, 100)                         # asked again; the same line is not repeated
+        self.assertEqual(self.ledger()["capture"], 2)
+        self.assertEqual(len(self.logs), 1)
+
+    def test_a_node_that_does_not_answer_makes_the_creator_job_wait(self):
+        gk, rpc, b, lt2 = self.world()
+        rpc.fail = True
+        lt2.turn(NOW, 0)
+        lt2.turn(NOW + 30, 0)
+        self.assertEqual(rpc.calls, 1)
+        self.assertIn("lt2 creator:", self.logs[0])
+        rpc.fail = False
+        lt2.turn(NOW + jobs.LT2_COOL_S, 0)
+        self.assertEqual(count(self.con, "creators", "creator != ''"), 1)
+
+    def test_a_slow_turn_starts_one_step_and_the_next_turn_goes_on_from_there(self):
+        gk, rpc, b, lt2 = self.world()
+        with mock.patch.object(jobs, "LT2_PASS_S", -1):              # every turn is "slow"
+            lt2.turn(NOW, 100)
+            self.assertEqual(self.ledger(), {"capture": 4})
+            lt2.turn(NOW + 1, 100)
+            self.assertEqual(self.ledger(), {"capture": 4, "life": 1})
+            lt2.turn(NOW + 2, 100)
+            self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1})
+
+    def test_idle_only_after_a_while_without_a_read(self):
+        gk, rpc, b, lt2 = self.world()
+        lt2.last_read = NOW - 5000
+        self.assertTrue(lt2.idle(NOW))
+        lt2.turn(NOW, 100)
+        self.assertFalse(lt2.idle(NOW + jobs.LT2_IDLE_S))
+        self.assertTrue(lt2.idle(NOW + jobs.LT2_IDLE_S + 1))
+
+    def test_the_candidate_list_is_built_once_after_a_start_then_at_night(self):
+        gk, rpc, b, lt2 = self.world()
+        with mock.patch.object(jobs, "night", return_value=False), \
+                mock.patch.object(life, "refresh", wraps=life.refresh) as refresh:
+            lt2.once("life", NOW, 40)                                # by day, right after a start
+            lt2.once("life", NOW + 30 * 3600, 40)                    # the list is old, but it is not night
+            self.assertEqual(refresh.call_count, 1)
+        with mock.patch.object(jobs, "night", return_value=True), \
+                mock.patch.object(life, "refresh", wraps=life.refresh) as refresh:
+            lt2.once("life", NOW + 30 * 3600, 40)
+            lt2.once("life", NOW + 31 * 3600, 40)                    # fresh again: not rebuilt
+            self.assertEqual(refresh.call_count, 1)
+
+
+class CohortHook(Lt2Base):
+    def test_absent_module_is_skipped_without_a_word(self):
+        gk, rpc, b, lt2 = self.world()
+        self.assertIsNone(jobs._opt("longtail.kohorta", self.log))
+        lt2.turn(NOW, 100)
+        self.assertEqual(self.logs, [])
+        self.assertNotIn("cohort", self.ledger())
+        self.assertEqual(lt2.backlog(NOW)[1], False)
+
+    def test_the_module_is_called_as_job_cohort_after_ensure(self):
+        gk, rpc, b, lt2 = self.world()
+        m = self.cohort()
+        lt2.turn(NOW, 30)
+        lt2.turn(NOW + 1, 7)
+        lt2.turn(NOW + 2, 500)
+        # what the jobs before it left of the allowance (30 - 6), then all of a small one, then never above BATCH
+        self.assertEqual(m.seen, ["ensure", ("step", 24), ("step", 7), ("step", jobs.BATCH)])
+        self.assertEqual(self.ledger()["cohort"], 3)
+        self.assertEqual(lt2.backlog(NOW)[1], True)
+
+    def test_without_allowance_its_step_runs_but_a_call_is_refused(self):
+        gk, rpc, b, lt2 = self.world()
+        m = self.cohort()
+        lt2.turn(NOW, 0)
+        self.assertEqual(m.seen, ["ensure", ("step", 0)])
+        self.assertNotIn("cohort", self.ledger())                    # refused before it was counted or sent
+        self.assertTrue(any("no call allowance left for cohort" in x for x in self.logs), self.logs)
+        self.assertFalse(b.deny)
+        free = self.cohort(step=lambda con, gk, log, now, max_calls: 0)     # a step that only reads the chain
+        jobs._OPT.clear()
+        lt2.cohort_ready, lt2.wait = False, {}
+        lt2.turn(NOW + 1, 0)
+        self.assertEqual(free.seen, ["ensure"])
+        self.assertEqual(len(self.logs), 1)
+
+    def test_a_raising_module_is_logged_once_and_the_loop_goes_on(self):
+        gk, rpc, b, lt2 = self.world()
+
+        def boom(*a):
+            raise ValueError("cohort broke")
+        self.cohort(step=boom)
+        self.assertTrue(lt2.turn(NOW, 100))
+        self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1})
+        lt2.turn(NOW + jobs.LT2_COOL_S + 1, 100)
+        self.assertEqual([x for x in self.logs if "cohort broke" in x].__len__(), 1)
+        self.assertEqual(b.job, "live")
+
+    def test_a_module_that_cannot_be_imported_is_logged_once(self):
+        gk, rpc, b, lt2 = self.world()
+        with mock.patch.object(jobs.importlib, "import_module", side_effect=SyntaxError("bad file")):
+            self.assertIsNone(jobs._opt("longtail.kohorta", self.log))
+            self.assertIsNone(jobs._opt("longtail.kohorta", self.log))
+        self.assertEqual(len(self.logs), 1)
+        self.assertIn("longtail.kohorta not loaded", self.logs[0])
+
+    def test_switched_off_the_module_is_not_called(self):
+        gk, rpc, b, lt2 = self.world()
+        m = self.cohort()
+        paused.use({"collect": {"crash": True}})
+        lt2.turn(NOW, 100)
+        self.assertEqual(m.seen, [])
+        self.assertEqual(lt2.backlog(NOW)[1], False)
+
+
+class BackfillFlag(Lt2Base):
+    def test_set_when_nothing_is_due_and_not_before(self):
+        gk, rpc, b, lt2 = self.world()
+        self.assertIsNone(lt2.flag(NOW))                             # the day-candle list does not exist yet
+        self.assertEqual(lt2.backlog(NOW)[0], {"crash": 1, "life": None, "capture": 3})
+        lt2.turn(NOW, 100)
+        self.assertEqual(lt2.backlog(NOW)[0], {"crash": 0, "life": 0, "capture": 0})
+        self.assertEqual(lt2.flag(NOW), "1")
+        self.assertEqual(store.kv_get(self.con, jobs.LT2_FLAG), "1")
+        self.assertEqual(len([x for x in self.logs if "backfill done" in x]), 1)
+        lt2.flag(NOW + 3600)
+        self.assertEqual(len(self.logs), 1)                          # said once
+
+    def test_a_small_new_backlog_keeps_it_a_large_one_opens_it_again(self):
+        gk, rpc, b, lt2 = self.world()
+        lt2.turn(NOW, 100)
+        lt2.flag(NOW)
+        for i in range(3):
+            add_pool(self.con, f"N{i}", NOW - 40 * DAY, NOW - 30 * DAY)
+            self.con.execute("INSERT INTO early VALUES (?, 'minute', 300, 12.5, 2.0, 4.0, 0.05, 9000.0, 0.06)",
+                             (f"N{i}",))
+        self.assertEqual(lt2.flag(NOW), "1")
+        with mock.patch.object(jobs, "LT2_DAILY", 2):
+            self.assertEqual(lt2.flag(NOW), "0")
+        self.assertTrue(any("open again" in x for x in self.logs))
+
+    def test_the_cohort_step_keeps_it_open_until_it_is_done(self):
+        gk, rpc, b, lt2 = self.world()
+        m = self.cohort()
+        lt2.turn(NOW, 100)
+        self.assertNotEqual(lt2.flag(NOW), "1")
+        m.done = lambda con: True
+        self.assertEqual(lt2.flag(NOW), "1")
+        m.done = lambda con: False                                   # e.g. a new sample day was added
+        self.assertEqual(lt2.flag(NOW), "0")
+
+    def test_a_job_that_is_off_is_not_waited_for(self):
+        gk, rpc, b, lt2 = self.world()
+        paused.use({"collect": {"capture": True}})
+        lt2.turn(NOW, 100)
+        self.assertEqual(lt2.backlog(NOW)[0], {"capture": 0})
+        self.assertEqual(lt2.flag(NOW), "1")
+
+
+class CacheHook(Lt2Base):
+    def _module(self, fn):
+        m = types.ModuleType("longtail.lt2")
+        m.write_cache = fn
+        sys.modules["longtail.lt2"] = m
+
+    def test_off_by_default_even_when_the_module_is_there(self):
+        gk, rpc, b, lt2 = self.world()
+        seen = []
+        self._module(lambda con, now: seen.append(now))
+        self.assertFalse(lt2.cache(NOW))                             # this class runs with the lt2 switches only
+        paused.use(None)                                             # the shipped file
+        self.assertFalse(lt2.cache(NOW))
+        self.assertEqual(seen, [])
+
+    def test_on_it_calls_write_cache_and_survives_its_error(self):
+        gk, rpc, b, lt2 = self.world()
+        seen = []
+        self._module(lambda con, now: seen.append(now))
+        paused.use({**LT2_ON, "lt2_in_collector": True})
+        self.assertTrue(lt2.cache(NOW))
+        self.assertEqual(seen, [NOW])
+
+        def boom(con, now):
+            raise ValueError("cache broke")
+        sys.modules["longtail.lt2"].write_cache = boom
+        self.assertFalse(lt2.cache(NOW))
+        self.assertFalse(lt2.cache(NOW))
+        self.assertEqual(len(self.logs), 1)
+
+    def test_on_without_the_module_nothing_happens(self):
+        gk, rpc, b, lt2 = self.world()
+        paused.use({**LT2_ON, "lt2_in_collector": True})
+        self.assertFalse(lt2.cache(NOW))
+        self.assertEqual(self.logs, [])
+
+
+class Lt2Once(Lt2Base):
+    def run_once(self, what, gk, rpc=None, **kw):
+        with mock.patch.object(creators_mod, "rpc", return_value=rpc or FakeRpc()) as made:
+            out = jobs.lt2_once(what, gk, log=self.log, con=self.con, now=NOW, **kw)
+        return out, made
+
+    def test_one_step_counted_like_in_the_loop(self):
+        gk, rpc, b, lt2 = self.world()
+        out, _ = self.run_once("crash", gk, limit=5)
+        self.assertEqual(out, 1)
+        self.assertEqual(self.ledger(), {"meta": 1, "crash": 1})     # the /key reading, then the step
+        self.assertEqual(count(self.con, "crash"), 1)
+        out, _ = self.run_once("capture", gk, limit=2)
+        self.assertEqual((out, self.ledger()["capture"]), (2, 2))
+        out, _ = self.run_once("life", gk)
+        self.assertEqual((out, self.ledger()["life"]), (1, 1))
+
+    def test_creators_uses_its_own_rpc_client(self):
+        gk, rpc, b, lt2 = self.world()
+        out, made = self.run_once("creators", gk, rpc=rpc)
+        self.assertEqual((out, rpc.calls, made.call_count), (0, 1, 1))
+        self.assertEqual(count(self.con, "creators", "creator != ''"), 1)
+        self.assertTrue(any("Solana RPC calls 1" in x for x in self.logs), self.logs)
+
+    def test_nothing_runs_at_the_stop(self):
+        gk, rpc, b, lt2 = self.world()
+        gk.key = {"current_total_monthly_calls": 498_500, "current_remaining_monthly_calls": jobs.RESERVE}
+        out, _ = self.run_once("crash", gk)
+        self.assertIsNone(out)
+        self.assertEqual(gk.asked("/ohlcv/"), [])
+        gk.key = {"current_total_monthly_calls": jobs.STOP_AT, "current_remaining_monthly_calls": 50_000}
+        out, _ = self.run_once("life", gk)
+        self.assertIsNone(out)
+        self.assertEqual(gk.asked("/ohlcv/"), [])
+
+    def test_steps_that_are_not_there_say_so(self):
+        gk, rpc, b, lt2 = self.world()
+        for what, part in (("sellers", "not in this version"), ("cohort", "kohorta.py is not in this version"),
+                           ("nonsense", "unknown step")):
+            out, _ = self.run_once(what, gk)
+            self.assertIsNone(out, what)
+            self.assertTrue(any(part in x for x in self.logs), (what, self.logs))
+        self.assertEqual(gk.asked("/ohlcv/") + gk.asked("megafilter"), [])
+
+    def test_a_switch_that_is_off_is_said_and_the_step_still_runs(self):
+        gk, rpc, b, lt2 = self.world()
+        paused.use(ALL_OFF)
+        out, _ = self.run_once("crash", gk)
+        self.assertEqual(out, 1)
+        self.assertTrue(any("switch is off" in x for x in self.logs))
+
+    def test_the_command_line_names_the_steps(self):
+        import run_longtail
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["run_longtail.py", "lt2"]), contextlib.redirect_stdout(out):
+            self.assertEqual(run_longtail.main(), 2)
+        self.assertIn("life | crash | creators | capture | sellers | cohort", out.getvalue())
+        seen = []
+        with mock.patch.object(sys, "argv", ["run_longtail.py", "lt2", "crash", "--limit", "5"]), \
+                mock.patch.object(jobs, "lt2_once", side_effect=lambda *a, **kw: seen.append((a[0], kw)) or 3), \
+                mock.patch.object(run_longtail, "Gecko", return_value=Counter()), contextlib.redirect_stdout(out):
+            self.assertEqual(run_longtail.main(), 0)
+        self.assertEqual(seen, [("crash", {"limit": 5})])
+
+
+class Stop(BaseException):
+    pass
+
+
+class LoopPass(Lt2Base):
+    """One pass of the real loop with the lt2 jobs on."""
+
+    def one_pass(self, gk, rpc, night=False):
+        con = self.con
+        with mock.patch("time.sleep", side_effect=Stop), mock.patch("os.nice", create=True), \
+                mock.patch.object(jobs, "night", return_value=night), \
+                mock.patch.object(jobs.store, "connect", return_value=con), \
+                mock.patch.object(creators_mod, "rpc", return_value=rpc), \
+                mock.patch.dict(sys.modules, {"insajderi": None}), \
+                mock.patch.object(jobs, "hist_done", return_value=True):
+            with self.assertRaises(Stop):
+                jobs.run(gk, None, log=self.log)
+
+    def test_the_new_jobs_run_after_the_live_steps_and_the_loop_is_whole(self):
+        gk, rpc, _b, _lt2 = self.world()
+        self.one_pass(gk, rpc)
+        self.assertEqual([x for x in self.logs if "error" in x and "insajderi" not in x], [], self.logs)
+        led = self.ledger()
+        self.assertEqual((led["capture"], led["life"], led["crash"]), (4, 1, 1))
+        self.assertGreaterEqual(led["live"], 1)
+        first_new = min(i for i, p in enumerate(gk.paths) if "ohlcv/day" in p or gk.kw[i].get("hmin") is not None)
+        live = [i for i, p in enumerate(gk.paths) if p.startswith("megafilter") and gk.kw[i].get("hmin") is None]
+        self.assertTrue(live and max(live) < first_new)              # live discovery was asked first
+        self.assertTrue(any("lt2 " in x and "left now" in x for x in self.logs), self.logs)      # the pace line
+        self.assertEqual(rpc.calls, 1)
+        self.assertEqual(store.kv_get(self.con, f"idle:lt2:{time.strftime('%Y-%m-%d', time.gmtime())}"), "0")
+
+    def test_a_broken_step_module_does_not_stop_the_pass(self):
+        gk, rpc, _b, _lt2 = self.world()
+
+        def boom(*a, **kw):
+            raise sqlite3.OperationalError("disk I/O error")
+        with mock.patch.object(life, "step", side_effect=boom), mock.patch.object(capture, "step", side_effect=boom):
+            self.one_pass(gk, rpc)
+        led = self.ledger()
+        self.assertEqual(led.get("crash"), 1)
+        self.assertGreaterEqual(led["live"], 1)
+        self.assertEqual(len([x for x in self.logs if x.startswith("lt2 ") and "disk I/O" in x]), 2)
+        self.assertEqual([x for x in self.logs if x.startswith("error:")], [])
+
+    def test_with_every_switch_off_the_pass_asks_nothing_new(self):
+        gk, rpc, _b, _lt2 = self.world()
+        paused.use(ALL_OFF)
+        self.one_pass(gk, rpc)
+        led = self.ledger()
+        self.assertEqual({j: n for j, n in led.items() if j in jobs.LT2_JOBS}, {})
+        self.assertEqual(rpc.calls, 0)
+        self.assertEqual(count(self.con, "kv", "key LIKE 'idle:lt2:%'"), 0)
+        self.assertEqual((count(self.con, "life"), count(self.con, "capture"), count(self.con, "creators")), (0, 0, 0))
+
 
 if __name__ == "__main__":
     unittest.main()
