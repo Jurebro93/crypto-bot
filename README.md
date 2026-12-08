@@ -1,3 +1,166 @@
+# Long Tail hackathon entry: Graduation Survival Tracker
+
+**What it is.** When a pump.fun, letsbonk or bags token leaves its bonding curve and gets a real DEX pool, traders
+have to decide fast whether to buy and how long to hold, and nobody tells them how such tokens usually end. The
+Graduation Survival Tracker follows the graduations it finds, from the hour they leave the curve to day 7, and
+measures how many are still alive after 1 hour, 6 hours, 1 day, 3 days and 1 week, including the ones that died
+(no survivorship bias). The answer is a public page with survival curves, splits by starting value and by how the
+first buyers behaved, and a live table of the newest graduations. For tokens MemeSonar already tracks, the same
+numbers sit on the token page. It measures and does not trade.
+
+- **Live:** https://memesonar.app/graduation-survival (Croatian: https://memesonar.app/hr/prezivljavanje-nakon-bondanja)
+- **Where the CoinGecko API calls went (judges' card):** https://memesonar.app/graduation-survival/api-usage
+- **Example token page (a token MemeSonar tracks):** https://memesonar.app/coin/mihao (section "Graduation")
+- **Track:** Analytics, Data & Media
+- **The code of this entry:** `longtail/`, `run_longtail.py`, `ui/longtailpub.py`. The rest of this repository is
+  other MemeSonar modules and is not part of the entry.
+
+Screenshots: see the live page.
+
+**What is new since 1 December 2026.** The tracker is a new, separate module of MemeSonar. Everything in
+`longtail/`, `run_longtail.py`, `ui/longtailpub.py`, the "Graduation" card in `ui/tokenstranica.py` and the tests
+`tests/test_longtail*_offline.py` was written from 1 December 2026. The full change log is in `longtail/README.md`.
+
+## Run it from a clean copy
+
+Python 3.10 or newer. Only the standard library: no `pip install` is needed for the tracker (the repository's
+`requirements.txt` is for other MemeSonar modules). No key is needed for steps 1, 2 and 4. The repository is large,
+so clone only the latest commit:
+
+```
+git clone --depth 1 https://github.com/jurebro93/crypto-bot
+cd crypto-bot
+python3 --version                     # 3.10+ (tested with 3.13)
+```
+
+**1. Offline tests (no network, no key).**
+
+```
+python3 -m unittest discover -s tests -p "test_longtail*_offline.py"
+```
+
+This runs every test file of the tracker (about 70 tests). They use a synthetic database: the survival numbers,
+the pages with data, without a database and with an empty one, the token card, the keyless sample and the local
+server, no key in any page.
+
+**2. See the tracker pages on your machine, without a key.**
+
+```
+python3 run_longtail.py sample
+python3 run_longtail.py serve
+```
+
+Then open http://127.0.0.1:8765/graduation-survival (Ctrl+C stops the server).
+
+`sample` loads the list `longtail/sample_pools.tsv`: every graduation the tracker recorded on one past UTC day, all
+three launchpads, oldest first, at most 200 (the first line of the file states the day and the count). The list
+holds only public pool and token addresses with their launchpad and creation time; `sample` re-reads each pool from
+the public GeckoTerminal API (CoinGecko's keyless on-chain API) and stores its first 7 days of hourly candles in
+`longtail_sample/survival.db`. For 200 pools that is about 210 keyless calls and about 8 minutes (the
+public API allows about 30 calls a minute); the command prints both before it starts. Pools the public API returns
+nothing for drop out of the numbers, exactly as in production. It also writes the static report to
+`longtail_sample/site/index.html`. `serve` serves only the tracker pages (English, Croatian and the judges' card)
+from that database, on 127.0.0.1 only.
+
+If `longtail/sample_pools.tsv` is not in your copy, `sample` stops with a one-line message. Then `serve` shows the
+pages for a list you load with `python3 run_longtail.py sample --list FILE` (tab-separated: pool, token, launchpad,
+created_ts); survival numbers need enough graduations older than 7 days, or a paid key. With a short list the pages
+work and show the graduations, but the checkpoints show a dash.
+
+**3. One live collection pass (optional).**
+
+```
+python3 run_longtail.py discover
+```
+
+It prints the number of new graduations and of API calls, and writes to `longtail_data/survival.db`. With a
+CoinGecko key on a paid on-chain plan it finds pump.fun graduations as they happen through the on-chain megafilter.
+Without a key it uses the public GeckoTerminal API and usually finds **0**: the public "new pools" list is filled
+with pump.fun curve pools, and graduated pools seldom appear in it. A free Demo key does not unlock discovery
+either; use step 2 or a paid on-chain plan. letsbonk and bags graduations are added only by the full collector
+(`jobs`).
+
+**4. Static report.**
+
+```
+python3 run_longtail.py report
+```
+
+Writes `longtail_data/site/index.html` and `survival.json` from the local database (survival table, split by the
+top-10 holder share, newest graduations). On an empty database it shows 0 graduations and a dash in every cell.
+
+### What works without a key and what needs one
+
+| | No key | CoinGecko key (paid on-chain plan) |
+|---|---|---|
+| Offline tests | yes | yes |
+| Keyless sample and tracker pages (step 2) | pages yes, numbers only with the committed sample | yes |
+| Static report | yes (dashes until data exists) | yes |
+| `discover` (one pass) | runs on the public API, slowly; usually finds no graduations | pump.fun graduations via the on-chain megafilter; letsbonk and bags are added by the full collector (`jobs`) |
+| `refresh`, `finalize` (re-reads, 7-day paths) | run; with nothing discovered they make no calls | yes |
+| `backfill` (a past window, dead pools included) | no: it stops with a message that a paid on-chain plan is needed | yes |
+| `jobs` (the full collector that feeds the live site) | not useful: built for a paid plan, it finds almost nothing on the public API | yes |
+| Solana RPC reads | public mainnet RPC by default (it rate-limits the holder read) | same; any RPC URL of your own also works |
+
+A free Demo key behaves like no key for discovery and backfill. The collector with a key was not re-run for this
+README. It is the job that fills the live site.
+
+### Settings
+
+The tracker reads its settings only from the environment, never from a file in the repository. `.env.example` lists
+them with no values: copy it to `.env` (ignored by git), fill in only what you have, and load it with
+`set -a; . ./.env; set +a` (or export the lines yourself). `LONGTAIL_CG_KEY` is the key of a paid CoinGecko on-chain
+plan; `COINGECKO_DEMO` stays empty unless that key is a free Demo key; `SOLANA_RPC_URL` picks the Solana node (the
+public mainnet RPC without it); `LONGTAIL_DIR` picks the data folder (`longtail_data/` without it). Steps 1, 2 and 4
+need none of them.
+
+## How Coingecko API is used
+
+All calls are in `longtail/gecko.py`, used by `longtail/collect.py`, `longtail/deep.py`, `longtail/jobs.py` and the
+keyless sample `longtail/sample.py`. With a key they go to CoinGecko's on-chain API; without one, to the public
+GeckoTerminal API, which returns the same data. The static report credits the source with "Powered by CoinGecko API".
+
+| Endpoint | What it drives on the page |
+|---|---|
+| `/onchain/pools/megafilter` per DEX (PumpSwap, Raydium, Meteora DAMM v2), newest first; public `/networks/solana/new_pools` without a key | finding graduations (live, and past windows hour by hour with dead pools included), the totals, the "Latest graduations" table, the per-month cohorts |
+| `/networks/solana/pools/multi` (30 pools per call) | re-reads: alive or dead, value now, the live table |
+| `/networks/solana/pools/{pool}/ohlcv/hour` | the 7-day path of every graduation: survival curves, the checkpoint table, "half are dead after", "ever reached 2x", survival by starting value and by month |
+| `/networks/solana/pools/{pool}/trades` | the first 30 minutes of trades of graduations from the last 30 days (the endpoint reaches back no further): the "First 30 minutes" section and the token card |
+| `/networks/solana/pools/{pool}/ohlcv/minute` | minute candles of the first 6 hours (stored; the page shows how many graduations have them) |
+| `/networks/solana/tokens/{token}/top_holders` | holder shares when the Solana RPC refuses |
+| `/key` | the judges' card: calls used this month |
+
+The page reads the tracker's SQLite database (`longtail_data/survival.db`) read-only (`ui/longtailpub.py`). Each
+pool in the "Latest graduations" table links to its GeckoTerminal page.
+
+## How Solana is used
+
+Every graduation the tracker measures is a Solana pool on PumpSwap, Raydium or Meteora, and every trade it reads is
+a Solana swap; that data comes through the CoinGecko on-chain API. In addition, `longtail/solana.py` reads the chain
+directly with read-only JSON-RPC (no keys, no wallet, no signing). `collect.onchain` calls it for every graduation
+the live collector catches (since 1 December 2026); graduations loaded from past windows do not get these reads:
+
+- `getAccountInfo` on the token mint: is the mint authority or the freeze authority still set, and the supply;
+- `getTokenLargestAccounts`: the share held by the pool vault and by the next ten largest accounts.
+
+When the RPC refuses the holder read and a paid on-chain key is set, the holder shares come from CoinGecko's top
+holders instead (without such a key they stay empty), and the row records which source it came from. `longtail/analyze.py` splits survival by top-10 holder share and by
+"authority still set"; the static report shows the top-10 split.
+
+## Limits
+
+- It measures and does not trade. Data, not financial advice.
+- Holder shares are one reading, taken when the live collector found the graduation.
+- Hourly candles miss moves inside the hour.
+- letsbonk and bags have far fewer graduations than pump.fun; they are early samples.
+- Older months may hold only part of that month's graduations, so a difference between months should not be read
+  as a change in the market.
+- "First 30 minutes" covers only graduations from the last 30 days.
+
+---
+
+MemeSonar (the rest of this repository, not part of the entry)
+
 # Crypto event kalendar
 
 Prvi modul alata: skuplja nadolazeće događaje koji mogu pokrenuti memecoin pumpe, daje svakom hype ocjenu 0 do 100 i ključne riječi (tickere) po kojima se traže tokeni.

@@ -6,6 +6,13 @@
   python3 run_longtail.py run               # collector loop (survival only)
   python3 run_longtail.py jobs              # everything: live + deep + wallets + nightly history, with budget
   python3 run_longtail.py report            # longtail_data/site/index.html + survival.json
+
+Without any key (the judge path; longtail_sample/ only, never longtail_data/):
+  python3 run_longtail.py sample            # load longtail/sample_pools.tsv keyless -> longtail_sample/survival.db + site/
+  python3 run_longtail.py sample --list FILE --dir DIR [--rpc]   # another list; --rpc: mint/freeze authority read now
+  python3 run_longtail.py serve             # the three tracker pages on http://127.0.0.1:8765/graduation-survival
+  python3 run_longtail.py sample --export 2026-11-20 [--cap 200] [--out FILE]   # where the tracker runs: one day's
+                                            # graduations as a list (database opened read-only, no API call)
 """
 import argparse
 import os
@@ -14,20 +21,36 @@ from longtail import analyze, collect, report, store
 from longtail.gecko import Gecko
 from longtail.solana import Rpc
 
+SAMPLE_LIST = os.path.join("longtail", "sample_pools.tsv")
+SAMPLE_DIR = "longtail_sample"
 
-def main():
+
+def main(argv=None):
     try:   # 2.12.: errors go to Sentry like every long-running job (ops/sentry.py; a no-op without SENTRY_DSN)
         from ops import sentry
         sentry.init("longtail")
     except Exception as e:  # noqa: BLE001
         print(f"sentry: {type(e).__name__}: {e}", flush=True)
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["discover", "refresh", "finalize", "backfill", "run", "jobs", "report"])
+    ap.add_argument("cmd", choices=["discover", "refresh", "finalize", "backfill", "run", "jobs", "report",
+                                    "sample", "serve"])
     ap.add_argument("--from", dest="hmax", type=int, default=336, help="backfill: hours ago, oldest")
     ap.add_argument("--to", dest="hmin", type=int, default=168, help="backfill: hours ago, newest")
     ap.add_argument("--pages", type=int, default=10)
     ap.add_argument("--no-rpc", action="store_true")
-    a = ap.parse_args()
+    ap.add_argument("--list", default=SAMPLE_LIST, help="sample: the list file (pool, token, launchpad, created_ts)")
+    ap.add_argument("--dir", default=SAMPLE_DIR, help="sample / serve: the sample's own folder")
+    ap.add_argument("--rpc", action="store_true", help="sample: read mint/freeze authority now (public Solana RPC)")
+    ap.add_argument("--export", metavar="YYYY-MM-DD", help="sample: export that UTC day's graduations as a list")
+    ap.add_argument("--cap", type=int, default=200, help="sample --export: at most this many rows")
+    ap.add_argument("--out", default=SAMPLE_LIST, help="sample --export: where the list is written")
+    ap.add_argument("--db", default=None, help="sample --export: the tracker database (default: its usual path)")
+    ap.add_argument("--port", type=int, default=8765, help="serve: local port")
+    a = ap.parse_args(argv)
+    if a.cmd == "sample":
+        return _sample(a)
+    if a.cmd == "serve":
+        return _serve(a)
     gk = Gecko()
     rpc = None if a.no_rpc else Rpc()
     con = store.connect()
@@ -50,5 +73,40 @@ def main():
     print("CoinGecko calls:", gk.calls, "| RPC calls:", rpc.calls if rpc else 0)
 
 
+def _sample(a):
+    """The keyless sample: never the environment key, never the normal database."""
+    from longtail import sample
+    if a.export:   # read-only export of one day (where the tracker's database is); no API call
+        sample.export_to(a.db or sample.db_path(), a.export, a.cap, a.out)
+        return 0
+    if not os.path.exists(a.list):
+        print(f"no sample list at {a.list}: pass --list FILE (tab-separated: pool, token, launchpad, created_ts)")
+        return 2
+    rows = sample.read_list(a.list)
+    os.makedirs(a.dir, exist_ok=True)
+    con = store.connect(os.path.join(a.dir, "survival.db"))
+    gk = Gecko(key="", demo=False)   # the public GeckoTerminal host, no key header
+    rpc = None
+    if a.rpc:
+        from longtail.solana import DEFAULT_RPC
+        rpc = Rpc(url=DEFAULT_RPC)   # the public mainnet RPC, never a node from the environment
+    sample.load(con, rows, gk, rpc=rpc)
+    print(report.write(analyze.summary(con), os.path.join(a.dir, "site")))
+    print("CoinGecko calls:", gk.calls, "| RPC calls:", rpc.calls if rpc else 0)
+    print(f"next: python3 run_longtail.py serve --dir {a.dir}")
+    con.close()
+    return 0
+
+
+def _serve(a):
+    """The three tracker pages from <dir>/survival.db; opens no connection and builds no client itself."""
+    from longtail import serve
+    db = os.path.join(a.dir, "survival.db")
+    if not os.path.exists(db):
+        print(f"no sample database at {db} yet (run: python3 run_longtail.py sample); the pages will be empty")
+    serve.serve(port=a.port, db=db)
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
