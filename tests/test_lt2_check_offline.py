@@ -13,6 +13,7 @@ count per check, and the Hackathon page's tiles, figures and tables with full, p
 import contextlib
 import copy
 import hashlib
+import html as html_lib
 import json
 import os
 import re
@@ -517,8 +518,9 @@ class Creator(Db):
         self.assertNotIn(short(self.w), en)
         # the wallet check read it (a row exists) and lt2 still says no: never shown
         rw = sqlite3.connect(self.path)
-        rw.execute("CREATE TABLE IF NOT EXISTS wallet_kind(wallet TEXT PRIMARY KEY, kind TEXT, checked_ts INTEGER)")
-        rw.execute("INSERT OR REPLACE INTO wallet_kind VALUES(?,?,?)", (self.w, "program", NOW))
+        rw.execute("CREATE TABLE IF NOT EXISTS wallet_kind(wallet TEXT PRIMARY KEY, owner TEXT, executable INTEGER, "
+                   "read_ts INTEGER)")                              # the collection lane's table (plan, E1)
+        rw.execute("INSERT OR REPLACE INTO wallet_kind VALUES(?,?,?,?)", (self.w, PC.PUMP_PROGRAM, 0, NOW))
         rw.commit()
         try:
             en, _hr = self.both()
@@ -629,6 +631,304 @@ class CreatorFromTheCurve(Db):
         self.assertEqual(r["state"], "not_token")
         self.assertIsNone(r["creator"])
         self.assertNotIn(w, json.dumps(r))
+
+
+# ---------- item 3: rug in the first 6 hours ------------------------------------------------------------------------------
+
+class Rug(Db):
+    def pages(self, r0, lt2_block="contract", now=NOW):
+        block = contract() if lt2_block == "contract" else lt2_block
+        with lt2_module(self.fake), summary_with(block):
+            return self.page(r0, "en", now=now), self.page(r0, "hr", now=now)
+
+    def line(self, html):
+        m = re.search(r'<p class=ltc-rug data-rug="(\w+)">([^<]*)</p>', html)
+        return (m.group(1), html_lib.unescape(m.group(2))) if m else None
+
+    def test_rug_at_minute_with_creator_and_no_coingecko_call(self):
+        """The brief's whole case: a stored rugged token shows the rug line, the creator link and its earlier
+        graduations next to the months' rate, and no CoinGecko call is made or counted."""
+        r0, w = self.old_alive(), wallet("rug-creator")
+        self.fake.extra[r0["pool"]] = {"event": 0.4, "last": 0.4, "rug": True, "crash_min": 14, "cause": "rug",
+                                       "creator": w, "creator_src": "gt"}
+        self.fake.hist[w] = {"n": 4, "died_24h": 4, "old_24h": 4, "expected_died_24h": 2.9, "stands_out": True,
+                             "rugs": 3, "rugs_known": 4, "alive_7d": 0, "old_7d": 4, "first_ts": NOW - 30 * 86400,
+                             "last_ts": NOW - 9 * 86400, "items": []}
+        en, hr = self.pages(r0)
+        self.assertEqual(self.line(en), ("rug", "Rug at minute 14: in its first 6 hours it fell 80 % or more within 5 "
+                                                "minutes and never came back to half."))
+        self.assertEqual(self.line(hr), ("rug", "Rug u 14. minuti: u prvih 6 sati pao je 80 % ili više unutar 5 "
+                                                "minuta i nije se vratio na polovicu."))
+        self.assertIn(f'href="https://solscan.io/account/{w}"', en)
+        self.assertIn("Died within a day: 4 of 4 (all graduations of the same months: about 2.9 of 4).", en)
+        self.assertIn("Rug in the first 6 hours: 3 of 4 measured.", en)
+        with lt2_module(self.fake), summary_with(contract()):
+            r = self.check(r0)                 # the fake network raises on any CoinGecko request
+        self.assertEqual((r["calls"]["cg"], r["calls"]["rpc"]), (0, 1))
+        self.assertEqual(r["rug"], {"state": "rug", "minute": 14, "later": None})
+
+    def test_rug_without_a_minute_no_rug_and_not_measured(self):
+        r0 = self.old_alive()
+        for extra, want_en, want_hr, state in (
+                ({"rug": True, "crash_min": None}, "Rug: in its first 6 hours it fell 80 % or more within 5 minutes "
+                 "and never came back to half.", "Rug: u prvih 6 sati pao je 80 % ili više unutar 5 minuta i nije se "
+                 "vratio na polovicu.", "rug"),
+                ({"rug": False}, "No rug in its first 6 hours.", "Bez ruga u prvih 6 sati.", "none"),
+                ({"rug": None}, "Rug in its first 6 hours: not measured.", "Rug u prvih 6 sati: nije izmjereno.",
+                 "unknown")):
+            self.fake.extra[r0["pool"]] = extra
+            en, hr = self.pages(r0)
+            self.assertEqual(self.line(en), (state, want_en))
+            self.assertEqual(self.line(hr), (state, want_hr))
+
+    def test_younger_than_six_hours_says_how_many_rugs_came_later(self):
+        r0 = self.old_alive()
+        now = r0["created_ts"] + 2 * 3600
+        for flag in (None, False):
+            self.fake.extra[r0["pool"]] = {"rug": flag}
+            en, hr = self.pages(r0, now=now)
+            self.assertEqual(self.line(en), ("young", "Too early: younger than 6 hours. About 5 of 100 rugs we "
+                                                      "measured came later than this token's age."))
+            self.assertEqual(self.line(hr), ("young", "Prerano: mlađi je od 6 sati. Oko 5 od 100 izmjerenih rugova "
+                                                      "dogodilo se kasnije od sadašnje dobi ovog tokena."))
+        en, _hr = self.pages(r0, lt2_block=None, now=now)             # the rug minutes are not computed yet
+        self.assertEqual(self.line(en), ("young", "Too early: younger than 6 hours."))
+        self.fake.extra[r0["pool"]] = {"rug": True, "crash_min": 3}  # a rug is a rug at any age
+        en, _hr = self.pages(r0, now=now)
+        self.assertEqual(self.line(en)[0], "rug")
+
+    def test_rugs_later_from_the_21_quantiles(self):
+        d = contract()
+        q = d["deaths"]["rug_minutes"]["q"]
+        self.assertEqual(len(q), 21)
+        self.assertEqual(K._rugs_later(d, q[10]), 50)                 # the median minute: half came later
+        self.assertEqual(K._rugs_later(d, q[19]), 5)
+        self.assertEqual(K._rugs_later(d, (q[7] + q[8]) / 2), 62)     # halfway between two quantiles
+        self.assertEqual(K._rugs_later(d, q[20]), 0)
+        self.assertEqual(K._rugs_later(d, q[20] + 100), 0)
+        self.assertEqual(K._rugs_later(d, -1), 100)
+        few = copy.deepcopy(d)
+        few["deaths"]["rug_minutes"]["total"] = 19                    # too few rugs measured: no sentence
+        self.assertIsNone(K._rugs_later(few, 30))
+        for bad in ([], q[:20], q[::-1], [None] * 21, "x"):
+            broken = copy.deepcopy(d)
+            broken["deaths"]["rug_minutes"]["q"] = bad
+            self.assertIsNone(K._rugs_later(broken, 30), bad)
+        self.assertIsNone(K._rugs_later(None, 30))
+        self.assertIsNone(K._rugs_later({}, 30))
+
+    def test_a_token_outside_the_store_is_too_early_or_not_measured(self):
+        for age_s, state in ((14 * 60, "young"), (7 * 3600, "unknown")):
+            net = Net(accounts={TT.MINT: mint_acc(), TT.GRAD_POOL: POOL_ACC, PC.curve_address(TT.MINT): curve_acc(1)})
+            K.reset()
+            with lt2_module(self.fake), summary_with(contract()):
+                r = K.check(TT.MINT, con=self.con, now=TT.CREATED + age_s, fetch=net)
+            self.assertEqual(r["state"], "graduated")
+            self.assertEqual(r["rug"]["state"], state)
+            self.assertEqual((len(net.cg()), len(net.rpc())), (2, 1))
+        self.assertEqual(K.rug_line(r, "en"), "Rug in its first 6 hours: not measured.")
+
+    def test_every_rug_sentence_names_the_first_six_hours(self):
+        for key in ("rug_at", "rug_yes", "rug_no", "rug_unknown", "sl_rug", "sl_where", "cr_rugs", "cr_f_rug"):
+            self.assertIn("first 6 hours", K.T["en"][key], key)
+            self.assertIn("prvih 6 sati", K.T["hr"][key], key)
+
+    def test_before_lt2_no_rug_line(self):
+        r0 = self.old_alive()
+        with lt2_module(None), summary_with(contract()):
+            r, en = self.check(r0), self.page(r0, "en")
+        self.assertIsNone(r["rug"])
+        self.assertIsNone(self.line(en))
+        self.assertIsNone(K.rug_line(r, "en"))
+
+
+# ---------- item 4: similar tokens after 30, 60 and 90 days, and where they rugged ---------------------------------------
+
+class SimilarLater(Db):
+    def setUp(self):
+        super().setUp()
+        self.r0 = self.old_alive()
+        self.key = f"pump.fun|{LT._bucket_fdv(self.r0['fdv0'])}"
+        self.block = contract()
+        self.g = self.block["similar"].pop("pump.fun|<$50k")
+        self.block["similar"] = {self.key: self.g}
+
+    def pages(self, block="own"):
+        with lt2_module(self.fake), summary_with(self.block if block == "own" else block):
+            return self.page(self.r0, "en"), self.page(self.r0, "hr")
+
+    def part(self, html):
+        if "<div class=ltc-sl>" not in html:
+            return None
+        a = html.index("<div class=ltc-sl>")
+        return html[a:html.index("</div></section>", a) if "</table></div></div>" not in html[a:]
+                    else html.index("</table></div></div>", a) + 20]
+
+    def test_ripe_points_with_their_band_and_n(self):
+        en, hr = self.pages()
+        pe, ph = self.part(en), self.part(hr)
+        self.assertIn("<h2>Similar tokens later</h2>", pe)
+        self.assertIn("still alive: after 30 days about 2.0% (1.3-3.0%), after 60 days about 1.2% (0.6-2.2%); "
+                      "n = 9,020 graduations.", pe)
+        self.assertNotIn("90 days", pe)                                # not ripe in the contract: no value, no row
+        self.assertIn("After 7 days: graduations we found later, counted from the day we found them.", pe)
+        self.assertIn("nakon 30 dana oko 2,0 % (1,3-3,0 %), nakon 60 dana oko 1,2 % (0,6-2,2 %); n = 9.020 "
+                      "bondanja.", ph)
+        self.assertIn("Nakon 7 dana: bondanja koja smo pronašli kasnije, brojana od dana kad smo ih pronašli.", ph)
+        self.assertNotIn("90 dana", ph)
+
+    def test_rug_share_and_where_similar_tokens_rugged(self):
+        en, hr = self.pages()
+        pe, ph = self.part(en), self.part(hr)
+        self.assertIn("41% of them were rugs in their first 6 hours (n = 1,700 with the first 6 hours measured).", pe)
+        self.assertIn("41 % ih je doživjelo rug u prvih 6 sati (n = 1.700 kojima je izmjereno prvih 6 sati).", ph)
+        self.assertIn("Where similar tokens rugged: most often at a market value of $30k to $50k just before the "
+                      "crash (330 of 684 rugs in their first 6 hours).", pe)
+        self.assertIn("Gdje su slični tokeni doživjeli rug: najčešće pri tržišnoj vrijednosti 30k do 50k $ "
+                      "neposredno prije pada (330 od 684 rugova u prvih 6 sati).", ph)
+        self.assertEqual(pe.count("<tr><td>"), 6)                      # one row per band
+        self.assertEqual(ph.count("<tr><td>"), 6)
+        self.assertIn("<tr><td>$30k to $50k</td><td class=num>330</td><td class=num>48%</td></tr>", pe)
+        self.assertIn("<tr><td>ispod 30k $</td><td class=num>110</td><td class=num>16 %</td></tr>", ph)
+        self.assertNotRegex(en, r"\(n = [\d.,]+\)")                   # an n always says what it counts
+
+    def test_unripe_points_are_never_values(self):
+        self.g["ripe"] = {"720": False, "1440": False, "2160": False}
+        self.g["cp"] = {"720": 0.5, "1440": 0.4, "2160": 0.3}          # values are there but not ripe
+        en, hr = self.pages()
+        pe, ph = self.part(en), self.part(hr)
+        self.assertIn("after 30, 60 and 90 days: being filled.", pe)
+        self.assertIn("nakon 30, 60 i 90 dana: podaci se pune.", ph)
+        for bad in ("about 50", "about 40", "about 30", "counted from the day we found them"):
+            self.assertNotIn(bad, pe)
+        self.g["ripe"]["2160"] = True                                  # ripe but without a number: still no value
+        self.g["cp"]["2160"] = None
+        self.assertIn("being filled", self.part(self.pages()[0]))
+
+    def test_all_three_when_ripe(self):
+        self.g["ripe"]["2160"] = True
+        self.g["cp"]["2160"], self.g["lo"]["2160"], self.g["hi"]["2160"] = 0.008, 0.003, 0.019
+        pe = self.part(self.pages()[0])
+        self.assertIn("after 90 days about 0.8% (0.3-1.9%)", pe)
+
+    def test_small_or_broken_groups_show_nothing_of_that_kind(self):
+        self.g["where_rug"] = [3, 4, 2, 1, 0, 0]                       # too few rugs: no sentence, no table
+        self.g["n_rug_known"] = 12
+        pe = self.part(self.pages()[0])
+        self.assertNotIn("Where similar tokens rugged", pe)
+        self.assertNotIn("<table", pe)
+        self.assertNotIn("were rugs", pe)
+        self.assertIn("after 30 days about", pe)
+        self.g["lo"]["720"] = 0.9                                      # a band that does not hold its value
+        self.assertNotIn("after 30 days", self.part(self.pages()[0]))
+        self.g["n"] = 19                                               # a group too small for any number
+        self.assertIsNone(self.part(self.pages()[0]))
+
+    def test_nothing_without_the_group_the_block_or_lt2(self):
+        self.block["similar"] = {"pump.fun|no-such-band": self.g}
+        self.assertIsNone(self.part(self.pages()[0]))
+        self.assertIsNone(self.part(self.pages(block=None)[0]))
+        self.block["similar"] = {self.key: self.g}
+        with lt2_module(None), summary_with(self.block):
+            self.assertIsNone(self.part(self.page(self.r0, "en")))
+            self.assertIsNone(self.check(self.r0)["similar_long"])
+
+
+# ---------- item 5: the creator's record as a reason, only when it stands out ----------------------------------------------
+
+class CreatorReason(Db):
+    def setUp(self):
+        super().setUp()
+        self.r0, self.w = self.old_alive(), wallet("reason")
+        self.fake.extra[self.r0["pool"]] = {"creator": self.w, "creator_src": "curve"}
+        self.h = {"n": 12, "died_24h": 11, "old_24h": 12, "expected_died_24h": 8.2, "stands_out": True, "rugs": 7,
+                  "rugs_known": 12, "alive_7d": 0, "old_7d": 12, "first_ts": NOW - 36 * 86400,
+                  "last_ts": NOW - 10 * 86400, "items": []}
+        self.fake.hist[self.w] = self.h
+
+    def res(self, block="contract"):
+        with lt2_module(self.fake), summary_with(contract() if block == "contract" else block):
+            return self.check(self.r0)
+
+    def test_only_when_lt2_says_it_stands_out(self):
+        r = self.res()
+        en, hr = K.reasons(r, "en"), K.reasons(r, "hr")
+        want = ("Earlier graduations we tracked from the same wallet: 12. Died within a day: 11 of 12 (all "
+                "graduations of the same months: about 8.2 of 12).")
+        self.assertIn(want, en)
+        self.assertIn("Ranija bondanja istog novčanika koja smo pratili: 12. Umrlo unutar jednog dana: 11 od 12 "
+                      "(sva bondanja istih mjeseci: oko 8,2 od 12).", hr)
+        self.assertLessEqual(len(en), 3)
+        self.assertEqual(len(en), len(hr))
+        self.assertFalse(B58.search(" ".join(en + hr)))                # a reason never carries the address
+        self.h["stands_out"] = False
+        self.assertNotIn("same wallet", " ".join(K.reasons(self.res(), "en")))
+        self.h["stands_out"] = 1                                       # only the boolean counts
+        self.assertNotIn("same wallet", " ".join(K.reasons(self.res(), "en")))
+
+    def test_never_without_the_months_rate_next_to_it(self):
+        r = self.res(block=None)                                       # no month rates: nothing to compare with
+        self.assertNotIn("same wallet", " ".join(K.reasons(r, "en")))
+        self.assertTrue(r["creator"]["hist"]["stands_out"])
+
+    def test_a_risky_solana_reading_stays_first_and_three_is_the_most(self):
+        net = self.net(self.r0)
+        net.accounts[self.r0["token"]] = mint_acc(mint_auth=TT.AUTH)
+        with lt2_module(self.fake), summary_with(contract()):
+            r = self.check(self.r0, net=net)
+        en = K.reasons(r, "en")
+        self.assertIn("mint authority still set", en[0])
+        self.assertIn("same wallet", en[1])
+        self.assertLessEqual(len(en), 3)
+        for bad in ("probab", "predict", "weight", "threshold", "scammer", "rugger", "serial"):
+            self.assertNotIn(bad, " ".join(en).lower())
+
+    def test_hidden_address_still_gives_the_reason_without_it(self):
+        self.fake.show = False
+        r = self.res()
+        self.assertIsNone(r["creator"]["wallet"])
+        self.assertIn("same wallet", " ".join(K.reasons(r, "en")))
+        self.assertNotIn(self.w, json.dumps(r))
+
+
+# ---------- limits and the calls of one check -----------------------------------------------------------------------------
+
+class Limits(Db):
+    def test_constants_unchanged(self):
+        self.assertEqual((K.DAY_CAP, K.CONCURRENT, K.VISITOR_HOUR, K.CACHE_S, K.RPC_CACHE_S, K.WINDOW_H),
+                         (400, 2, 30, 300, 60, 168))
+
+    def test_one_live_check_is_two_coingecko_requests_and_one_solana_request(self):
+        w = wallet("limits")
+        self.fake.hist[w] = {"n": 2, "died_24h": 1, "old_24h": 2, "expected_died_24h": 1.3, "stands_out": True,
+                             "rugs": 1, "rugs_known": 2, "alive_7d": 1, "old_7d": 2, "first_ts": NOW - 40 * 86400,
+                             "last_ts": NOW - 20 * 86400, "items": []}
+        net = Net(accounts={TT.MINT: mint_acc(), TT.GRAD_POOL: POOL_ACC,
+                            PC.curve_address(TT.MINT): curve_acc_with(w)})
+        K.reset()
+        with mock.patch.object(PC, "curve_creator", curve_creator, create=True), lt2_module(self.fake), \
+                summary_with(contract()):
+            r = K.check(TT.MINT, con=self.con, now=TT.CREATED + 14 * 60, fetch=net)
+        self.assertEqual(r["calls"], {"cg": 2, "rpc": 1, "cached": False})
+        self.assertEqual((len(net.cg()), len(net.rpc())), (2, 1))
+        body = json.loads(net.rpc()[0]["data"])
+        self.assertEqual(body["method"], "getMultipleAccounts")
+        self.assertEqual(len(body["params"][0]), 3)
+        self.assertTrue(r["creator"]["known"] and r["rug"])
+
+    def test_a_stored_token_makes_no_coingecko_request(self):
+        r0 = self.old_alive()
+        self.fake.extra[r0["pool"]] = {"creator": wallet("limits-2"), "creator_src": "gt", "rug": False}
+        with lt2_module(self.fake), summary_with(contract()):
+            r = self.check(r0)
+        self.assertEqual((r["calls"]["cg"], r["calls"]["rpc"]), (0, 1))
+
+    def test_en_and_hr_texts_in_step(self):
+        self.assertEqual(set(K.T["en"]), set(K.T["hr"]))
+        fields = re.compile(r"\{(\w*)\}")
+        for k in K.T["en"]:
+            self.assertEqual(sorted(fields.findall(K.T["en"][k])), sorted(fields.findall(K.T["hr"][k])), k)
+            self.assertNotIn("—", K.T["en"][k] + K.T["hr"][k], k)
 
 
 class ChartMarker(unittest.TestCase):

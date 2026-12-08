@@ -750,13 +750,96 @@ def _creator(res, con, db, rpc_part, d_lt2):
     out["wallet"] = who if _may_show(m, con, who, out["hist"]) else None
 
 
+# ---------- LT2: rug in the first 6 hours, similar tokens later ------------------------------------------------------------
+# Read from the tracker's row and from summary()["lt2"]: no outside call. Nothing here without longtail.lt2.
+
+RUG_H = 6.0                                           # the rug rule looks at the first 6 hours after graduation
+LONG_CPS = (("720", 30), ("1440", 60), ("2160", 90))  # the contract's checkpoint keys (hours) and their days
+WHERE_BANDS = ("lt30k", "30to50k", "50to100k", "100to250k", "250kto1m", "ge1m")
+
+
+def _number(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x
+
+
+def _rugs_later(d_lt2, minutes):
+    """Of 100 measured rugs, how many came later than `minutes` after graduation (from the contract's 21 evenly
+    spaced quantiles of the crash minute), or None when too few rugs are measured or the list is not as agreed."""
+    rm = ((d_lt2 or {}).get("deaths") or {}).get("rug_minutes") if isinstance(d_lt2, dict) else None
+    q = (rm or {}).get("q") if isinstance(rm, dict) else None
+    from ui import longtailpub as LT
+    if not isinstance(q, list) or len(q) != 21 or not all(_number(v) for v in q) or sorted(q) != q \
+            or not _number(rm.get("total")) or rm["total"] < LT.MIN_GROUP:
+        return None
+    if minutes < q[0]:
+        return 100
+    if minutes >= q[-1]:
+        return 0
+    below = 0.0
+    for i in range(20):
+        a, b = q[i], q[i + 1]
+        if minutes >= b:
+            below = (i + 1) / 20
+        elif minutes >= a:
+            below = (i + (minutes - a) / (b - a)) / 20
+            break
+    return max(0, min(100, int(round(100 * (1 - below)))))
+
+
+def _rug(res, db, d_lt2):
+    """res["rug"] = {"state": "rug" | "none" | "young" | "unknown", "minute", "later"} from the tracker's row.
+    "young": the token has not finished its first 6 hours and has no rug so far; "unknown": not measured (also every
+    token outside the store). `later`: of 100 measured rugs, how many came after this token's present age."""
+    if _lt2() is None:
+        return
+    row = db if isinstance(db, dict) and db.get("_lt2") else {}
+    flag, minute, age = row.get("rug"), row.get("crash_min"), res.get("age_h")
+    out = {"state": "unknown", "minute": None, "later": None}
+    if flag is True:
+        out["state"] = "rug"
+        if _number(minute) and 0 <= minute <= RUG_H * 60:
+            out["minute"] = int(minute)
+    elif age is not None and age < RUG_H:
+        out["state"], out["later"] = "young", _rugs_later(d_lt2, age * 60)
+    elif flag is False:
+        out["state"] = "none"
+    res["rug"] = out
+
+
+def _similar_long(res, d_lt2):
+    """res["similar_long"]: graduations of the same launchpad and starting value, from summary()["lt2"]["similar"]:
+    alive after 30, 60 and 90 days (ripe points only, each with its band), the share that were rugs in their first 6
+    hours, and at which market value they were just before the crash. Small groups give nothing."""
+    from ui import longtailpub as LT
+    if _lt2() is None or not isinstance(d_lt2, dict) or not res.get("fate"):
+        return
+    b = LT._bucket_fdv(res.get("_fdv0"))
+    g = (d_lt2.get("similar") or {}).get(f"{res.get('launchpad')}|{b}") if b else None
+    if not isinstance(g, dict) or not _number(g.get("n")) or g["n"] < LT.MIN_GROUP:
+        return
+    days = []
+    for k, d in LONG_CPS:
+        v = [(g.get(x) or {}).get(k) if isinstance(g.get(x), dict) else None for x in ("cp", "lo", "hi")]
+        if (g.get("ripe") or {}).get(k) is True and all(_number(x) for x in v) and 0 <= v[1] <= v[0] <= v[2] <= 1:
+            days.append({"d": d, "s": v[0], "lo": v[1], "hi": v[2]})
+    where, wr = None, g.get("where_rug")
+    if isinstance(wr, list) and len(wr) == len(WHERE_BANDS) and all(_number(x) and x >= 0 for x in wr) \
+            and sum(wr) >= LT.MIN_GROUP:
+        where = {"n": int(sum(wr)), "bands": [int(x) for x in wr], "top": max(range(len(wr)), key=lambda i: wr[i])}
+    rug = None
+    if _number(g.get("n_rug_known")) and g["n_rug_known"] >= LT.MIN_GROUP and _number(g.get("rug_share")) \
+            and 0 <= g["rug_share"] <= 1:
+        rug = {"share": g["rug_share"], "n": int(g["n_rug_known"])}
+    res["similar_long"] = {"bucket": b, "n": int(g["n"]), "days": days, "rug": rug, "where": where}
+
+
 # ---------- the check ---------------------------------------------------------------------------------------------------
 
 def _blank(now):
     return {"state": None, "mint": None, "pool": None, "launchpad": None, "name": None, "created_ts": None,
             "age_h": None, "in_sample": False, "fate": None, "path": [], "path_src": None, "cond": [], "similar": None,
             "first_buyers": None, "solana": {"error": "unavailable"}, "liq_usd": None, "limited": None,
-            "sample": None, "note": None, "fdv0": None, "creator": None,
+            "sample": None, "note": None, "fdv0": None, "creator": None, "rug": None, "similar_long": None,
             "calls": {"cg": 0, "rpc": 0, "cached": False}, "checked_ts": int(now)}
 
 
@@ -990,10 +1073,14 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
     if res["state"] == "graduated" and res["created_ts"]:
         res["age_h"] = round(max(0.0, (now - res["created_ts"]) / 3600), 3)
         data = _cohort(res, top5)
-        try:   # LT2: database and summary only, never a call; a failure leaves the answer as it was
-            _creator(res, con, db, rpc_part, (data or {}).get("lt2"))
-        except Exception:  # noqa: BLE001
-            res["creator"] = None
+        d_lt2 = (data or {}).get("lt2")
+        for key, fill in (("creator", lambda: _creator(res, con, db, rpc_part, d_lt2)),
+                          ("rug", lambda: _rug(res, db, d_lt2)),
+                          ("similar_long", lambda: _similar_long(res, d_lt2))):
+            try:   # LT2: database and summary only, never a call; a failure leaves the answer as it was
+                fill()
+            except Exception:  # noqa: BLE001
+                res[key] = None
     return res
 
 
@@ -1078,6 +1165,29 @@ T = {
         "cr_grad": "graduated {d}",
         "cr_note": "Facts only (counts and dates). This is not an accusation; check the wallet on the block explorer.",
         "cr_method": "How we count",
+        "r_creator": "Earlier graduations we tracked from the same wallet: {n}. Died within a day: {x} of {m}{base}.",
+        # LT2: the rug rule in plain words (the same words as the tracker's method)
+        "rug_at": "Rug at minute {m}: in its first 6 hours it fell 80 % or more within 5 minutes and never came "
+                  "back to half.",
+        "rug_yes": "Rug: in its first 6 hours it fell 80 % or more within 5 minutes and never came back to half.",
+        "rug_no": "No rug in its first 6 hours.",
+        "rug_young": "Too early: younger than 6 hours.",
+        "rug_later": "About {n} of 100 rugs we measured came later than this token's age.",
+        "rug_unknown": "Rug in its first 6 hours: not measured.",
+        # LT2: similar tokens after 30, 60 and 90 days, and where they rugged
+        "sl_h": "Similar tokens later",
+        "sl_days": "Graduations with a similar start ({lp}, {b} at graduation) still alive: {parts}; n = {n} "
+                   "graduations.",
+        "sl_part": "after {d} days about {p} ({band})",
+        "sl_note": "After 7 days: graduations we found later, counted from the day we found them.",
+        "sl_fill": "Graduations with a similar start ({lp}, {b} at graduation) after 30, 60 and 90 days: being "
+                   "filled.",
+        "sl_rug": "{p} of them were rugs in their first 6 hours (n = {n} with the first 6 hours measured).",
+        "sl_where": "Where similar tokens rugged: most often at a market value of {band} just before the crash "
+                    "({k} of {n} rugs in their first 6 hours).",
+        "sl_th_band": "Market value just before the crash", "sl_th_n": "Rugs", "sl_th_share": "Share",
+        "sl_b0": "under $30k", "sl_b1": "$30k to $50k", "sl_b2": "$50k to $100k", "sl_b3": "$100k to $250k",
+        "sl_b4": "$250k to $1M", "sl_b5": "$1M or more",
     },
     "hr": {
         "invalid": "To nije adresa Solana tokena.",
@@ -1149,6 +1259,27 @@ T = {
         "cr_grad": "bondao {d}",
         "cr_note": "Samo činjenice (brojevi i datumi). Ovo nije optužba; provjeri novčanik na exploreru.",
         "cr_method": "Kako brojimo",
+        "r_creator": "Ranija bondanja istog novčanika koja smo pratili: {n}. Umrlo unutar jednog dana: {x} od "
+                     "{m}{base}.",
+        "rug_at": "Rug u {m}. minuti: u prvih 6 sati pao je 80 % ili više unutar 5 minuta i nije se vratio na "
+                  "polovicu.",
+        "rug_yes": "Rug: u prvih 6 sati pao je 80 % ili više unutar 5 minuta i nije se vratio na polovicu.",
+        "rug_no": "Bez ruga u prvih 6 sati.",
+        "rug_young": "Prerano: mlađi je od 6 sati.",
+        "rug_later": "Oko {n} od 100 izmjerenih rugova dogodilo se kasnije od sadašnje dobi ovog tokena.",
+        "rug_unknown": "Rug u prvih 6 sati: nije izmjereno.",
+        "sl_h": "Slični tokeni kasnije",
+        "sl_days": "Bondanja sa sličnim početkom ({lp}, {b} pri bondanju) koja su još živa: {parts}; n = {n} "
+                   "bondanja.",
+        "sl_part": "nakon {d} dana oko {p} ({band})",
+        "sl_note": "Nakon 7 dana: bondanja koja smo pronašli kasnije, brojana od dana kad smo ih pronašli.",
+        "sl_fill": "Bondanja sa sličnim početkom ({lp}, {b} pri bondanju) nakon 30, 60 i 90 dana: podaci se pune.",
+        "sl_rug": "{p} ih je doživjelo rug u prvih 6 sati (n = {n} kojima je izmjereno prvih 6 sati).",
+        "sl_where": "Gdje su slični tokeni doživjeli rug: najčešće pri tržišnoj vrijednosti {band} neposredno prije "
+                    "pada ({k} od {n} rugova u prvih 6 sati).",
+        "sl_th_band": "Tržišna vrijednost neposredno prije pada", "sl_th_n": "Rugovi", "sl_th_share": "Udio",
+        "sl_b0": "ispod 30k $", "sl_b1": "30k do 50k $", "sl_b2": "50k do 100k $", "sl_b3": "100k do 250k $",
+        "sl_b4": "250k do 1M $", "sl_b5": "1M $ ili više",
     },
 }
 
@@ -1298,8 +1429,69 @@ def creator_lines(res, lang="en"):
     return {"who": who, "wallet": w, "facts": facts, "rows": rows, "note": bool(w)}
 
 
+def rug_line(res, lang="en"):
+    """The rug sentence for the page (always "in its first 6 hours"), or None when the result has no rug part."""
+    lang = "hr" if lang == "hr" else "en"
+    r, t = res.get("rug"), T[lang]
+    if res.get("state") != "graduated" or not isinstance(r, dict):
+        return None
+    if r.get("state") == "rug":
+        return t["rug_at"].format(m=_num(r["minute"], lang)) if r.get("minute") is not None else t["rug_yes"]
+    if r.get("state") == "young":
+        later = r.get("later")
+        return t["rug_young"] + (" " + t["rug_later"].format(n=later) if later else "")
+    return t["rug_no"] if r.get("state") == "none" else t["rug_unknown"]
+
+
+def _band(lo, hi, lang):
+    """A band of two shares as "1.3-3.0%" (HR "1,3-3,0 %"): the unit once, after the upper end."""
+    LT = _fmt()
+    a = LT._pct(lo, lang).replace(" %", "").replace("%", "")
+    return f"{a}-{LT._pct(hi, lang)}"
+
+
+def similar_long_lines(res, lang="en"):
+    """Text for the page's "similar tokens later" block: {"days": sentence, "note": sentence | None, "rug": sentence |
+    None, "where": sentence | None, "table": [(band label, rugs, share text)]}, or None. Every number has its n; a
+    point that is not ripe is never a value."""
+    lang = "hr" if lang == "hr" else "en"
+    g, t, LT = res.get("similar_long"), T[lang], _fmt()
+    if res.get("state") != "graduated" or not isinstance(g, dict):
+        return None
+    lab = (g.get("bucket") or "").replace(">=", "≥ ").replace("<", "< ") + " FDV"
+    lp = res.get("launchpad") or ""
+    if g["days"]:
+        parts = ", ".join(t["sl_part"].format(d=x["d"], p=LT._pct(x["s"], lang), band=_band(x["lo"], x["hi"], lang))
+                          for x in g["days"])
+        days = t["sl_days"].format(lp=lp, b=lab, parts=parts, n=_num(g["n"], lang))
+    else:
+        days = t["sl_fill"].format(lp=lp, b=lab)
+    out = {"days": days, "note": t["sl_note"] if g["days"] else None, "rug": None, "where": None, "table": []}
+    if g.get("rug"):
+        out["rug"] = t["sl_rug"].format(p=LT._pct(g["rug"]["share"], lang), n=_num(g["rug"]["n"], lang))
+    w = g.get("where")
+    if w:
+        out["where"] = t["sl_where"].format(band=t[f"sl_b{w['top']}"], k=_num(w["bands"][w["top"]], lang),
+                                            n=_num(w["n"], lang))
+        out["table"] = [(t[f"sl_b{i}"], _num(k, lang), LT._pct(k / w["n"], lang)) for i, k in enumerate(w["bands"])]
+    return out
+
+
+def _creator_reason(res, lang):
+    """LT2: the creator's earlier graduations as a reason, only when longtail.lt2 says the record stands out from all
+    graduations of the same months (its own rule) and both numbers can be put side by side. No address in it."""
+    h = (res.get("creator") or {}).get("hist") if isinstance(res.get("creator"), dict) else None
+    if not h or h.get("stands_out") is not True or not h.get("n") or not h.get("old_24h") \
+            or h.get("expected_died_24h") is None:
+        return None
+    t, m = T[lang], _num(h["old_24h"], lang)
+    return t["r_creator"].format(n=_num(h["n"], lang), x=_num(h["died_24h"], lang), m=m,
+                                 base=t["cr_base"].format(y=_about(h["expected_died_24h"], lang), m=m))
+
+
 def reasons(res, lang="en"):
-    """At most three reasons, the strongest first: cohort, Solana now, first buyers (database only)."""
+    """At most three reasons, the strongest first: a risky Solana reading, the creator's record when it stands out
+    (LT2), cohort, Solana now, first buyers (database only)."""
     lang = "hr" if lang == "hr" else "en"
     t, LT, out = T[lang], _fmt(), []
     st = res.get("state")
@@ -1322,6 +1514,9 @@ def reasons(res, lang="en"):
     sol, risky = _sol_reason(res, lang)
     if risky:
         out.append(sol)
+    cr = _creator_reason(res, lang) if st == "graduated" else None
+    if cr:
+        out.append(cr)
     if cohort:
         out.append(cohort)
     if not risky:

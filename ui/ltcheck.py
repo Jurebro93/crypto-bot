@@ -118,6 +118,12 @@ border-radius:10px;font-family:ui-monospace,Menlo,monospace}
 .ltc-cb{margin:12px 0 6px}.ltc-cb h2{font-size:16px;line-height:1.35;margin:0 0 2px}.ltc-cb p{margin:4px 0;
 line-height:1.5;overflow-wrap:anywhere}.ltc-cb a{color:var(--acc)}.ltc-cb li span{color:var(--mut);font-size:14px}
 .ltc-cb code{font-family:ui-monospace,Menlo,monospace;font-size:14.5px}
+.ltc-rug{margin:8px 0;line-height:1.5;font-weight:600}.ltc-rug[data-rug=young],.ltc-rug[data-rug=unknown]{
+font-weight:400;color:var(--mut)}
+.ltc-sl{margin:12px 0 6px}.ltc-sl h2{font-size:16px;line-height:1.35;margin:0 0 2px}.ltc-sl p{margin:4px 0;
+line-height:1.5;overflow-wrap:anywhere}.ltc-scroll{overflow-x:auto;max-width:100%}
+.ltc-sl table{border-collapse:collapse;font-size:14px;margin:6px 0}.ltc-sl th,.ltc-sl td{padding:4px 12px 4px 0;
+text-align:left;border-bottom:1px solid var(--line)}.ltc-sl .num{text-align:right;font-variant-numeric:tabular-nums}
 .ltc-sp{margin:10px 0 8px;max-width:400px}.ltc-sp svg{display:block;width:100%;height:auto;max-width:100%}
 .ltc-sp text{font:12px Inter,system-ui,sans-serif;fill:var(--mut)}.ltc-sp .ax{stroke:var(--line)}
 .ltc-sp .gl{stroke:var(--line)}.ltc-sp .r{stroke:var(--mut)}
@@ -264,6 +270,42 @@ def _creator(res, lang):
         out.append("</div>")
         return "".join(out)
     except Exception:  # noqa: BLE001 - the result stands without the block
+        return ""
+
+
+def _rug(res, lang):
+    """LT2: one line saying whether the token was a rug in its first 6 hours (from the tracker's row), or ""."""
+    try:
+        from longtail import check as K
+        line = K.rug_line(res, lang)
+        state = (res.get("rug") or {}).get("state") or ""
+        return f"<p class=ltc-rug data-rug=\"{esc(state)}\">{esc(line)}</p>" if line else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _similar_long(res, lang):
+    """LT2: similar graduations after 30, 60 and 90 days, the share that were rugs in their first 6 hours and the
+    market value they were at just before the crash (summary only, 0 outside calls), or ""."""
+    try:
+        from longtail import check as K
+        c = K.similar_long_lines(res, lang)
+        if not c:
+            return ""
+        t = K.T[lang]
+        out = [f"<div class=ltc-sl><h2>{esc(t['sl_h'])}</h2><p>{esc(c['days'])}"
+               + (f" {esc(c['rug'])}" if c["rug"] else "") + "</p>"]
+        if c["note"]:
+            out.append(f"<p class=ltc-t>{esc(c['note'])}</p>")
+        if c["where"]:
+            rows = "".join(f"<tr><td>{esc(b)}</td><td class=num>{esc(n)}</td><td class=num>{esc(p)}</td></tr>"
+                           for b, n, p in c["table"])
+            out.append(f"<p>{esc(c['where'])}</p><div class=ltc-scroll><table><thead><tr>"
+                       f"<th>{esc(t['sl_th_band'])}</th><th class=num>{esc(t['sl_th_n'])}</th>"
+                       f"<th class=num>{esc(t['sl_th_share'])}</th></tr></thead><tbody>{rows}</tbody></table></div>")
+        out.append("</div>")
+        return "".join(out)
+    except Exception:  # noqa: BLE001
         return ""
 
 
@@ -421,8 +463,10 @@ def _result(res, lang, path, con=None):
     parts.append(_spark(res, lang))   # HK-PLUS-GRAF: under the headline, above the reasons
     if rs:
         parts.append("<ul>" + "".join(f"<li>{esc(r)}</li>" for r in rs) + "</ul>")
+    parts.append(_rug(res, lang))
     parts.append(_creator(res, lang))
     parts.append(_similar(res, lang, con))
+    parts.append(_similar_long(res, lang))
     if res.get("checked_ts"):
         parts.append(f"<p class=ltc-t>{esc(t['checked'].format(t=_utc(res['checked_ts'], lang)))}</p>")
     parts.append(_facts(res, lang))
