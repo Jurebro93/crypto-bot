@@ -975,8 +975,8 @@ def totals_html(d, lang):
         return ""
     # 8.12. (HK-UZORAK, H18): four tiles for a trader (the data window instead of the API call count), so the row
     # keeps the headline row's grid (2 x 2 on a phone, 4 across on a desktop); the call count is one link away
-    win = (f"{_month_year(tot['first_ts'], lang)} – {_month_year(tot['last_ts'], lang)}"
-           if tot.get("first_ts") and tot.get("last_ts") else "–")
+    a, b = (_month_year(tot[k], lang) if tot.get(k) else None for k in ("first_ts", "last_ts"))
+    win = "–" if not (a and b) else (a if a == b else f"{a} – {b}")   # one month is named once
     vals = (_num(tot["n"], lang), _num(tot.get("launchpads") or 0, lang), _num(tot.get("months") or 0, lang), win)
     tiles = "".join(f"<div><b>{esc(v)}</b><span>{esc(k)}</span></div>" for v, k in zip(vals, t["tot"]))
     sub = t["tot_of"].format(a=_date(tot["first_ts"], lang), b=_date(tot["last_ts"], lang),

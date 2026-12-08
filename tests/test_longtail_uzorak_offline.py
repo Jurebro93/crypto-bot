@@ -9,6 +9,10 @@ says what it is, the tiles and the table agree, the live table does not contradi
    checkpoint, the label reads the table's value); a launchpad under SMALL_N says "small sample" in its table row and
    under its end label; the totals row has no API call tile (the data window instead, the judges' card one link away)
    and "half are dead after" appears once in the headline area; EN and HR.
+4. H17: a drained pool (its pool price says nothing, the FDV of the same reading has fallen) is dead on the page and in
+   the report by the same rule; rows that share a name carry the first four characters of the pool address.
+5. The static report leaves a checkpoint empty until MIN_GROUP of the group are old enough (one MIN_GROUP).
+6. H12: on a phone the checkpoint table keeps names whole and "Latest graduations" shows FDV now and the peak first.
 """
 import os
 import random
@@ -299,12 +303,21 @@ class TilesAndLabels(unittest.TestCase):
             self.assertIn(f"<a href={L.API['en']}>{L.T[lang]['api_link']} →</a>", under)
             self.assertNotIn("—", _text(head))
 
+    def test_a_window_inside_one_month_names_that_month_once(self):
+        # review 8.12.: "Dec 2025 – Dec 2025" read oddly when every graduation fell in one month
+        d = {"totals": {"n": 30, "launchpads": 1, "months": 1, "first_ts": NOW - 20 * 3600, "last_ts": NOW - 3600,
+                        "minute": 0, "snipers": 0, "calls": 5}}
+        for lang in ("en", "hr"):
+            one = L._month_year(NOW - 3600, lang)
+            row = L.totals_html(d, lang).split("<p", 1)[0]
+            self.assertIn(f"<b>{one}</b><span>{L.T[lang]['tot'][3]}</span>", row, lang)
+            self.assertNotIn(" – ", row, lang)
+        d["totals"]["first_ts"] = NOW - 40 * DAY   # two months: both, as before
+        self.assertIn(f"<b>{L._month_year(NOW - 40 * DAY, 'en')} – {L._month_year(NOW - 3600, 'en')}</b>",
+                      L.totals_html(d, "en"))
 
-if __name__ == "__main__":
-    unittest.main()
 
-
-DRAINED = "DrainedPooL" + "2" * 33   # 44 characters, a valid pool address shape (linked on the page)
+DRAINED ="DrainedPooL" + "2" * 33   # 44 characters, a valid pool address shape (linked on the page)
 
 
 def _add_drained_pool(path, fdv_after=5.0, created_h=2.0, pool=DRAINED,
@@ -580,3 +593,7 @@ class PhoneTables(unittest.TestCase):
             desk = html.split("@media(max-width:520px){.lt-row{", 1)[0]
             self.assertIn(".lt-lpm{display:none}", desk)   # a desktop shows the columns instead
             self.assertNotIn(".lt-lpc{display:none}", desk)
+
+
+if __name__ == "__main__":   # at the end, so a direct run also defines and runs every class above
+    unittest.main()
