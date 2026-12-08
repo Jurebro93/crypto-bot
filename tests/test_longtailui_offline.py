@@ -253,9 +253,12 @@ class NewSections(unittest.TestCase):
         self.assertGreater(g["n"], 0)
 
     def test_page_sections(self):
+        # 8.12. (HK-UZORAK, H18): the fourth totals tile is the data window, no longer "CoinGecko API calls used"
+        # (the call count stays on the judges' card, linked under the tiles)
         for lang, words in (("en", ("graduations tracked", "Survival by graduation month", "First 30 minutes",
-                                    "CoinGecko API calls used")),
-                            ("hr", ("praćenih bondanja", "Preživljavanje po mjesecu bondanja", "Prvih 30 minuta"))):
+                                    "data window")),
+                            ("hr", ("praćenih bondanja", "Preživljavanje po mjesecu bondanja", "Prvih 30 minuta",
+                                    "razdoblje podataka"))):
             html = L.survival_page(lang, now=NOW)
             txt = _text(html)
             for w in words:

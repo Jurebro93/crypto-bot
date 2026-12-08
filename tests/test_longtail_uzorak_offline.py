@@ -5,8 +5,14 @@ says what it is, the tiles and the table agree, the live table does not contradi
    (computed with the page's own rule; a graduation outside those days does not change the row), EN and HR.
 2. H16b: the month section says older months are a partial sample while the production count is missing or says so
    (PARTIAL_MONTHS), above the charts and the table, without any per-month completeness number; EN and HR.
+3. H18: the curve's end label and the table's 7-day cell are the same string (the thinned line keeps the step at each
+   checkpoint, the label reads the table's value); a launchpad under SMALL_N says "small sample" in its table row and
+   under its end label; the totals row has no API call tile (the data window instead, the judges' card one link away)
+   and "half are dead after" appears once in the headline area; EN and HR.
 """
 import os
+import random
+import re
 import sqlite3
 import sys
 import tempfile
@@ -189,6 +195,109 @@ class PartialMonths(unittest.TestCase):
     def test_no_month_section_no_sentence(self):
         for lang in ("en", "hr"):
             self.assertEqual(L.months_html({"months": {}}, lang), "")
+
+
+def _km_group(n_early, n_late, n_after, n_alive, seed=1):
+    """A launchpad group through the page's own _group (km, _thin): deaths before 7 d, just before 7 d, just after
+    7 d (the curve goes on past 168 h, as the production one does) and survivors; every token 10 days old."""
+    rng = random.Random(seed)
+    items = []
+    for n, lo, hi in ((n_early, 1, 150), (n_late, 150, 167.99), (n_after, 168.01, 169)):
+        for _ in range(n):
+            e = rng.uniform(lo, hi)
+            items.append({"event": e, "last": e})
+    items += [{"event": None, "last": 169.5} for _ in range(n_alive)]
+    for r in items:
+        r.update(peak_x=1.0, created_ts=NOW - 10 * DAY)
+    return L._group(items, NOW)
+
+
+def _page(d, lang):
+    with mock.patch.object(L, "summary", return_value=(d, "ok")):
+        return L.survival_page(lang, now=NOW)
+
+
+def _end_labels(html):
+    """{launchpad: (number or None, has the small-sample line)} from the survival curve's end labels."""
+    html = html.split("<h2 id=curve", 1)[1].split("<h2 id=table", 1)[0]
+    out = {}
+    for m in re.finditer(r"<text class=lb [^>]*>([^<]*?)(?: ([0-9.,]+ ?%))?(<tspan class=tg[^>]*>[^<]*</tspan>)?</text>",
+                         html):
+        out[m.group(1)] = (m.group(2), bool(m.group(3)))
+    return out
+
+
+def _table_row(html, lp):
+    tab = html.split("<h2 id=table", 1)[1].split("</table>", 1)[0]
+    return next(r for r in tab.split("<tr>") if f"<b>{lp}</b>" in r)
+
+
+class TilesAndLabels(unittest.TestCase):
+    """H18: one number for the 7-day end label and the table, one word set for small samples, tiles for a trader."""
+
+    def test_end_label_and_table_cell_are_the_same_string(self):
+        # 8.12. live: pump.fun's curve ended "18 %", its table cell said "17 %"; this group has the same shape
+        g = _km_group(826, 0, 100, 74)
+        self.assertEqual(g["cp"]["168"]["survival"], 0.174)
+        d = {"n": g["n"], "computed": NOW, "launchpads": {"pump.fun": g}, "all": g, "fdv": {}, "latest": [],
+             "first30": {}, "months": {}, "totals": {}}
+        for lang in ("en", "hr"):
+            html = _page(d, lang)
+            label = _end_labels(html)["pump.fun"][0]
+            cells = re.findall(r"<td class=n>([^<]*)(?:<small>[^<]*</small>)?</td>", _table_row(html, "pump.fun"))
+            seven = cells[5]   # graduations, 1 h, 6 h, 24 h, 3 d, 7 d
+            self.assertEqual(label, seven, lang)
+            self.assertEqual(seven, L._pct(0.174, lang))
+
+    def test_thinned_line_passes_through_every_checkpoint_value(self):
+        for args in ((826, 0, 100, 74), (2000, 600, 1200, 600), (3000, 1000, 3000, 900)):
+            g = _km_group(*args)
+            self.assertLessEqual(len(g["curve"]), 400 + 1 + len(L.CPS))
+            for cp in L.CPS:
+                self.assertEqual(L._s_at(g["curve"], cp), g["cp"][str(cp)]["survival"], (args, cp))
+
+    def test_small_launchpads_say_small_sample_in_the_table_and_under_the_curve(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "s.db")
+            build_db(p, counts={"pump.fun": 300, "letsbonk": 9, "bags": 43}, calls_days=1, hostile=False)
+            d = _compute(p)
+        for lang in ("en", "hr"):
+            word = L.T[lang]["small"]
+            html = _page(d, lang)
+            labels = _end_labels(html)
+            self.assertEqual(set(labels), {"pump.fun", "letsbonk", "bags"})
+            self.assertFalse(labels["pump.fun"][1], lang)
+            self.assertTrue(labels["letsbonk"][1] and labels["bags"][1], lang)
+            self.assertEqual(len(re.findall(rf"<tspan class=tg[^>]*>{word}</tspan>", html)), 2)
+            for lp in ("letsbonk", "bags"):
+                self.assertIn(f"<span class=lt-tag>{word}</span>", _table_row(html, lp))
+            self.assertNotIn("lt-tag", _table_row(html, "pump.fun"))
+            # the stacked labels never overlap: each starts below the previous one and its small-sample line
+            curve = html.split("<h2 id=curve", 1)[1].split("<h2 id=table", 1)[0]
+            ys = sorted(float(y) for y in re.findall(r'<text class=lb x=\d+ y="([0-9.]+)"', curve))
+            self.assertEqual(len(ys), 3)
+            self.assertTrue(all(b - a >= 24 + L.TAG_H for a, b in zip(ys, ys[1:])), ys)   # the two upper are tagged
+
+    def test_totals_row_has_no_api_tile_and_one_half_dead_tile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "t.db")
+            build_db(p, counts={"pump.fun": 200, "letsbonk": 9, "bags": 43}, calls_days=3, hostile=False)
+            d = _compute(p)
+        tot = d["totals"]
+        for lang in ("en", "hr"):
+            html = _page(d, lang)
+            row = html.split("<div class='lt-hl lt-tot'>", 1)[1].split("</div><p", 1)[0]
+            self.assertNotIn("API", row, lang)
+            self.assertEqual(row.count("<div><b>"), 4)    # four tiles: the same grid as the headline row
+            win = f"{L._month_year(tot['first_ts'], lang)} – {L._month_year(tot['last_ts'], lang)}"
+            self.assertIn(f"<b>{win}</b><span>{L.T[lang]['tot'][3]}</span>", row)
+            self.assertNotIn(L._num(tot["calls"], lang), row)
+            head = html.split("</section>", 1)[1].split("<h2 id=curve", 1)[0]
+            self.assertEqual(_text(head).count(L.T[lang]["hl_half"]), 1, lang)
+            # the call count stays one link away, right under the tiles
+            under = html.split("<div class='lt-hl lt-tot'>", 1)[1].split("<div class=lt-hl>", 1)[0]
+            self.assertIn(f"<a href={L.API['en']}>{L.T[lang]['api_link']} →</a>", under)
+            self.assertNotIn("—", _text(head))
 
 
 if __name__ == "__main__":

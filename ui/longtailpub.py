@@ -13,6 +13,7 @@ not in the sitemap and not in robots.txt Allow lines; ui/seoindex.py is unchange
 Never shown: the API key, request headers, file paths, wallet addresses. Inline SVG only, no chart library.
 """
 import ast
+import bisect
 import importlib
 import json
 import math
@@ -201,12 +202,16 @@ def _group(items, now):
 
 
 def _thin(curve, cap=400):
-    """The step curve with at most `cap` points (enough for a 700 px wide chart), always keeping the last one."""
+    """The step curve with about `cap` points (enough for a 700 px wide chart), always keeping the last one and the
+    last step at or before each checkpoint (8.12., HK-UZORAK H18: without it the thinned line read 18 % at 7 days
+    where the table, from the full curve, read 17 %: the steps just before 7 d had been dropped)."""
     if len(curve) <= cap:
         return [(round(t, 3), round(s, 4)) for t, s in curve]
     step = len(curve) / cap
-    keep = [curve[int(i * step)] for i in range(cap)] + [curve[-1]]
-    return [(round(t, 3), round(s, 4)) for t, s in keep]
+    idx = {int(i * step) for i in range(cap)} | {len(curve) - 1}
+    ts = [t for t, _s in curve]   # ascending (km)
+    idx |= {j for j in (bisect.bisect_right(ts, cp) - 1 for cp in CPS) if j >= 0}
+    return [(round(curve[i][0], 3), round(curve[i][1], 4)) for i in sorted(idx)]
 
 
 def _bucket_fdv(v):
@@ -638,7 +643,9 @@ T = {
         computing="The numbers are being computed. Reload the page in a minute.",
         hack="Built for the CoinGecko x Superteam Long Tail hackathon.",
         credit="Powered by CoinGecko API",
-        tot=("graduations tracked", "launchpads", "months covered", "CoinGecko API calls used"),
+        # 8.12. (HK-UZORAK, H18): the fourth tile was "CoinGecko API calls used", a number for the judges, not for a
+        # trader; the call count stays on the judges' card, linked under the tiles
+        tot=("graduations tracked", "launchpads", "months covered", "data window"),
         tot_of="{a} to {b} · {m} with minute candles of the first 6 h · {s} with every trade of the first 30 min",
         mo_h="Survival by graduation month", mo_p="Share still alive after 24 hours and after 7 days, per launchpad and "
         "the month it graduated (Kaplan-Meier, same death rule). A point is drawn once a month has {k} or more "
@@ -701,7 +708,7 @@ T = {
         computing="Brojke se računaju. Osvježi stranicu za minutu.",
         hack="Napravljeno za CoinGecko x Superteam Long Tail hackathon.",
         credit="Powered by CoinGecko API",   # the brand phrase stays in English (attribution guide)
-        tot=("praćenih bondanja", "launchpada", "obuhvaćenih mjeseci", "iskorištenih CoinGecko API poziva"),
+        tot=("praćenih bondanja", "launchpada", "obuhvaćenih mjeseci", "razdoblje podataka"),
         tot_of="{a} – {b} · {m} s minutnim svijećama prvih 6 h · {s} sa svim tradeovima prvih 30 min",
         mo_h="Preživljavanje po mjesecu bondanja", mo_p="Udio još živih nakon 24 sata i nakon 7 dana, po launchpadu i "
         "mjesecu bondanja (Kaplan-Meier, isto pravilo smrti). Točka se crta kad mjesec ima {k} ili više bondanja tog "
@@ -733,10 +740,11 @@ CSS = """<style>
 .lt-hl div{border:1px solid var(--line);border-radius:18px;padding:16px 16px 14px;background:#fff;min-width:0}
 .lt-hl b{display:block;font-size:clamp(26px,4vw,36px);letter-spacing:-.03em;font-weight:800;line-height:1.05;
 font-variant-numeric:tabular-nums}.lt-hl span{display:block;color:var(--fg);font-size:14.5px;margin-top:6px}
-.lt-of{color:var(--mut);font-size:13.5px;margin:0 0 8px}
+.lt-of{color:var(--mut);font-size:13.5px;margin:0 0 8px}.lt-of a{color:var(--acc)}
 .lt-fig{border:1px solid var(--line);border-radius:18px;background:#fff;padding:14px 12px 10px;margin:0 0 10px}
 .lt-fig svg{display:block;width:100%;height:auto}.lt-fig text{font:12px Inter,system-ui,sans-serif;fill:#5b6474}
 .lt-fig .gl{stroke:#eef0f5}.lt-fig .ax{stroke:#c9cfdb}.lt-fig text.lb{fill:#0b1220;font-weight:600}
+.lt-fig text tspan.tg{font-size:11px;font-weight:500;fill:#5b6474}
 .lt-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px;color:var(--fg);margin:6px 4px 2px}
 .lt-leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 6px -1px 0}
 .lt-note{color:var(--mut);font-size:13.5px;margin:4px 0 0}
@@ -763,7 +771,7 @@ table.lt td small{color:var(--mut);font-size:12px;margin-left:3px}
 @media(max-width:860px){.lt-hl{grid-template-columns:1fr 1fr}.lt-sn,.lt-m,.lt-sm{grid-template-columns:1fr}}
 @media(max-width:520px){.lt-row{grid-template-columns:1fr}.lt-hl div{padding:14px 12px}
 table.lt td,table.lt th{padding:9px 8px;font-size:13.5px}.lt-fig{padding:10px 6px 8px}
-.lt-fig text{font-size:21px}.lt-sm text{font-size:12px}}
+.lt-fig text{font-size:21px}.lt-fig text tspan.tg{font-size:18px}.lt-sm text{font-size:12px}}
 </style>"""
 
 
@@ -781,6 +789,9 @@ def _s_at(curve, t):
         else:
             break
     return s
+
+
+TAG_H = 22   # svg units under an end label for its "small sample" line (18 px text on a phone, 11 px on a desktop)
 
 
 def curve_svg(groups, lang):
@@ -818,17 +829,24 @@ def curve_svg(groups, lang):
             p.append(f'<circle cx="{x(cp):.1f}" cy="{y(c["survival"]):.1f}" r=4 fill="{COLOR[lp]}" stroke="#fff" '
                      f'stroke-width=2><title>{esc(lp)} · {cp} h: {_pct(c["survival"], lang)} '
                      f'(n={c["at_risk"]})</title></circle>')
-        ends.append([y(last), lp, last if _ripe(g["cp"]["168"].get("old")) else None])
+        # 8.12. (HK-UZORAK, H18): the end label's number is the 7-day value the table shows (cp, _pct), read from the
+        # same place, never from the drawn line; a launchpad with fewer than SMALL_N graduations says "small sample"
+        # under its name, the same words as its table row
+        c7 = g["cp"]["168"]
+        val = c7["survival"] if _ripe(c7.get("old")) else None
+        ends.append([y(last if val is None else val), lp, val, g["n"] < SMALL_N])
     ends.sort()
+    gap = lambda e: 24 + (TAG_H if e[3] else 0)  # noqa: E731  a label with its "small sample" line is taller
     for i in range(1, len(ends)):   # end labels never overlap
-        ends[i][0] = max(ends[i][0], ends[i - 1][0] + 24)
+        ends[i][0] = max(ends[i][0], ends[i - 1][0] + gap(ends[i - 1]))
     if ends:
-        ends[-1][0] = min(ends[-1][0], h - bot)
+        ends[-1][0] = min(ends[-1][0], h - bot - (TAG_H if ends[-1][3] else 0))
         for i in range(len(ends) - 2, -1, -1):   # pushed past the axis: move the stack up again
-            ends[i][0] = min(ends[i][0], ends[i + 1][0] - 24)
-    for yy, lp, last in ends:
+            ends[i][0] = min(ends[i][0], ends[i + 1][0] - gap(ends[i]))
+    for yy, lp, val, small in ends:
+        tag = f'<tspan class=tg x={w - r + 8} dy="1.2em">{esc(T[lang]["small"])}</tspan>' if small else ""
         p.append(f'<text class=lb x={w - r + 8} y="{yy + 6:.1f}">{esc(lp)}'
-                 f'{" " + _pct(last, lang) if last is not None else ""}</text>')
+                 f'{" " + _pct(val, lang) if val is not None else ""}{tag}</text>')
     p.append("</svg>")
     leg = "".join(f'<span><i style="background:{COLOR[lp]}"></i>{esc(lp)} (n={_num(g["n"], lang)})</span>'
                   for lp, g in groups)
@@ -930,16 +948,30 @@ def months_svg(months, key, title, lang):
     return "".join(p)
 
 
+def _month_year(ts, lang):
+    """The month and year in UTC, "Sep 2025" (EN, a no-break space inside, so a tile breaks only between the two
+    months) or "9/2025" (HR)."""
+    t = time.gmtime(ts)
+    if lang == "en":   # no locale: the month names are fixed, like _since
+        mon = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[t.tm_mon - 1]
+        return f"{mon}\u00a0{t.tm_year}"
+    return f"{t.tm_mon}/{t.tm_year}"
+
+
 def totals_html(d, lang):
     t, tot = T[lang], d.get("totals") or {}
     if not tot.get("n"):
         return ""
-    vals = (_num(tot["n"], lang), _num(tot.get("launchpads") or 0, lang), _num(tot.get("months") or 0, lang),
-            _num(tot.get("calls") or 0, lang))
+    # 8.12. (HK-UZORAK, H18): four tiles for a trader (the data window instead of the API call count), so the row
+    # keeps the headline row's grid (2 x 2 on a phone, 4 across on a desktop); the call count is one link away
+    win = (f"{_month_year(tot['first_ts'], lang)} – {_month_year(tot['last_ts'], lang)}"
+           if tot.get("first_ts") and tot.get("last_ts") else "–")
+    vals = (_num(tot["n"], lang), _num(tot.get("launchpads") or 0, lang), _num(tot.get("months") or 0, lang), win)
     tiles = "".join(f"<div><b>{esc(v)}</b><span>{esc(k)}</span></div>" for v, k in zip(vals, t["tot"]))
     sub = t["tot_of"].format(a=_date(tot["first_ts"], lang), b=_date(tot["last_ts"], lang),
                              m=_num(tot.get("minute") or 0, lang), s=_num(tot.get("snipers") or 0, lang))
-    return f"<div class='lt-hl lt-tot'>{tiles}</div><p class=lt-of>{esc(sub)}</p>"
+    return (f"<div class='lt-hl lt-tot'>{tiles}</div><p class=lt-of>{esc(sub)} · "
+            f"<a href={API['en']}>{esc(t['api_link'])} →</a></p>")
 
 
 def months_html(d, lang):
