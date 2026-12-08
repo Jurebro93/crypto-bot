@@ -17,8 +17,10 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from unittest import mock  # noqa: E402
+
 from longtail import analyze as A  # noqa: E402
-from longtail import store  # noqa: E402
+from longtail import lt2, pumpcurve, store  # noqa: E402
 
 H = 3600
 DAY = 86400
@@ -357,6 +359,569 @@ class SilentPools(Db):
         self.assertEqual(len(pts), 181)
         self.assertAlmostEqual(pts[-1][0], 181 - 600 / H)
         self.assertEqual(pts[-1][2], 5000.0)
+
+
+# ---------- lt2.fates ------------------------------------------------------------------------------------------------
+
+def _q(con, sql, *a):
+    try:
+        return con.execute(sql, a).fetchall()
+    except sqlite3.Error:
+        return []
+
+
+def _launchpad_ref(r):
+    lp = r["launchpad"] if "launchpad" in r.keys() else None
+    if lp:
+        return lp
+    L = {"pump.fun": ("pumpswap", "pump"), "letsbonk": ("raydium", "bonk"), "bags": ("meteora-damm-v2", "BAGS")}
+    for name, (dex, suffix) in L.items():
+        if r["dex"] == dex and (r["token"] or "").endswith(suffix):
+            return name
+    return None
+
+
+def _stream_ref(con, sql):
+    cur, rows = None, []
+    try:
+        it = con.execute(sql)
+    except sqlite3.Error:
+        return
+    for r in it:
+        if r[0] != cur:
+            if cur is not None:
+                yield cur, rows
+            cur, rows = r[0], []
+        rows.append(r)
+    if cur is not None:
+        yield cur, rows
+
+
+def pool_fates_ref(con):
+    """The body of ui.longtailpub.pool_fates as it was on 8 Dec 2026 (with its helpers), frozen here: the page will
+    call lt2.fates, so comparing with the page's own function would compare lt2 with itself."""
+    pools = {}
+    for r in _q(con, "SELECT * FROM pools"):
+        pools[r["pool"]] = r
+    if not pools:
+        return []
+    fates = {}
+    for pool, c in _stream_ref(con, "SELECT pool, ts, o, c, v FROM candles WHERE ts>0 ORDER BY pool, ts"):
+        row = pools.get(pool)
+        if row is None or not row["created_ts"]:
+            continue
+        pts, win, s = [], [], 0.0
+        for x in c:
+            win.append((x[1], x[4] or 0))
+            s += x[4] or 0
+            while win and win[0][0] <= x[1] - 86400:
+                s -= win.pop(0)[1]
+            pts.append(((x[1] + 3600 - row["created_ts"]) / 3600, x[3], s))
+        p0 = row["price0"] or c[0][2]
+        fates[pool] = (p0, pts, c[-1][3], c[-1][1])
+    last_obs = {}
+    for pool, o in _stream_ref(con, "SELECT pool, ts, age_h, price, vol_h24, fdv FROM obs ORDER BY pool, ts"):
+        row = pools.get(pool)
+        if row is None:
+            continue
+        last_obs[pool] = (o[-1][5], o[-1][1])
+        if pool not in fates:
+            p0 = row["price0"]
+            f0 = row["fdv0"] or (p0 or 0) * 1e9
+            pts = [(x[2], A.obs_price(x[3], x[5], p0, f0), x[4]) for x in o if x[2] is not None]
+            fates[pool] = (p0, pts, None, None)
+    out = []
+    for pool, (p0, pts, last_c, last_c_ts) in fates.items():
+        row = pools[pool]
+        fdv0 = row["fdv0"] or (p0 or 0) * 1e9
+        if not (p0 and pts and A.is_grad(fdv0)):
+            continue
+        ev, last, peak = A.fate(p0, pts)
+        fnow, fts = last_obs.get(pool, (None, None))
+        if last_c_ts and (not fts or last_c_ts + 3600 > fts):
+            fnow, fts = (last_c or 0) * 1e9, last_c_ts + 3600
+        out.append({"pool": pool, "launchpad": _launchpad_ref(row), "name": row["name"], "token": row["token"],
+                    "created_ts": row["created_ts"], "event": ev, "last": last, "peak_x": round(peak, 2),
+                    "fdv0": row["fdv0"], "fdv_now": fnow, "last_ts": fts})
+    return A.first_per_token(out)
+
+
+def _strip(rows):
+    return [{k: v for k, v in r.items() if k not in lt2.EXTRA_KEYS} for r in rows]
+
+
+def _by_pool(rows):
+    return {r["pool"]: r for r in rows}
+
+
+def _wallet(seed, pda=False):
+    """A made-up address (not a real account): an ordinary key on the curve, or a program-derived address."""
+    if pda:
+        return pumpcurve.find_pda([b"lt2-test", str(seed).encode()], pumpcurve.PUMP_PROGRAM)[0]
+    rng = random.Random(f"w{seed}")
+    while True:
+        raw = bytes(rng.randrange(256) for _ in range(32))
+        if pumpcurve.on_curve(raw):
+            return pumpcurve.b58encode(raw)
+
+
+class OldRows(Db):
+    """With none of the new tables and the switch off, the rows are exactly the rows of 8 Dec."""
+
+    def _odd_pools(self):
+        cr = T0 + 600
+        self.pool("A1", cr, token="TokOne")                          # two pools of one token: the earlier one counts
+        self.candles("A1", cr, range(0, 170))
+        self.pool("A2", cr + 5 * H, token="TokOne")
+        self.candles("A2", cr + 5 * H, range(5, 100))
+        self.pool("TIE1", cr, token="TokTie")                         # created in the same second
+        self.obs("TIE1", cr, (0.1, 1, 2))
+        self.pool("TIE0", cr, token="TokTie")
+        self.candles("TIE0", cr, range(0, 60))
+        self.pool("BIG", cr, p0=9e-4)                                 # 900k $ at its start: not a graduation
+        self.candles("BIG", cr, range(0, 50))
+        self.pool("DUST", cr, p0=1e-6)
+        self.obs("DUST", cr, (0.1, 1))
+        self.pool("HIST", cr, seen=cr + 300 * H, p0=None, fdv0=None)  # history row: price from its first candle
+        self.candles("HIST", cr, range(0, 170), vol=lambda h: 5000 if h < 40 else 1)
+        self.pool("LIVE", cr + 200 * H)
+        self.obs("LIVE", cr + 200 * H, (0.1, 0.5, 1, 2, 30), price=lambda a: 1.5 if a < 2 else 0.05)
+        self.pool("GONE", cr)                                         # the week was read and held no candle
+        self.con.execute("INSERT INTO candles VALUES ('GONE', -1, 0, 0, 0, 0, 0)")
+        self.obs("GONE", cr, (0.1, 1, 5, 30), vol24=100)
+        self.pool("NOPATH", cr)
+        self.con.execute("INSERT INTO pools (pool, name, dex, created_ts, price0, fdv0) VALUES "
+                         "('NOTOKEN', 'x', 'pumpswap', ?, ?, ?)", (cr, P0, P0 * 1e9))
+        self.obs("NOTOKEN", cr, (0.2, 3))
+        self.con.commit()
+
+    def test_equal_to_the_frozen_page_function(self):
+        self._odd_pools()
+        want = pool_fates_ref(self.con)
+        self.assertEqual({r["pool"] for r in want}, {"A1", "TIE0", "HIST", "LIVE", "GONE", "NOTOKEN"})
+        self.assertEqual(_strip(lt2.fates(self.con, silent_zero=False)), want)
+        self.assertEqual(_strip(lt2.fates(self.con)), want)           # the constant is off
+        for r in lt2.fates(self.con):
+            self.assertEqual((r["rug"], r["cause"], r["creator"], r["prior"], r["chain"], r["ours"], r["long"]),
+                             (None, None, None, None, False, True, False), r["pool"])
+            self.assertEqual(r["known_h"], r["event"] if r["event"] is not None else r["last"])
+
+    def test_equal_on_the_page_fixture_and_one_rule_with_analyze(self):
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        from test_longtailui_offline import build_db
+        self.con.close()
+        build_db(self.path)
+        self.con = sqlite3.connect(self.path)
+        self.con.row_factory = sqlite3.Row
+        want = pool_fates_ref(self.con)
+        self.assertGreater(len(want), 200)
+        got = lt2.fates(self.con)
+        self.assertEqual(_strip(got), want)
+        self.assertEqual(A.paths(self.con), paths_ref(self.con))
+        for sz in (False, True):                                       # analyze.paths, fates and fate_one agree
+            rows = _by_pool(lt2.fates(self.con, silent_zero=sz))
+            paths = A.paths(self.con, silent_zero=sz)
+            self.assertEqual(set(rows), set(paths))
+            for pool, (_row, p0, pts) in paths.items():
+                ev, last, peak = A.fate(p0, pts)
+                self.assertEqual((rows[pool]["event"], rows[pool]["last"], rows[pool]["peak_x"]),
+                                 (ev, last, round(peak, 2)), pool)
+            for pool in list(rows)[:40]:
+                self.assertEqual(lt2.fate_one(self.con, pool, silent_zero=sz), rows[pool])
+
+    def test_a_plain_connection_without_row_names_works(self):
+        self._odd_pools()
+        plain = sqlite3.connect(self.path)
+        try:
+            self.assertEqual(lt2.fates(plain), lt2.fates(self.con))
+        finally:
+            plain.close()
+
+    def test_empty_database(self):
+        self.assertEqual(lt2.fates(self.con), [])
+        self.assertIsNone(lt2.fate_one(self.con, "nope"))
+
+    def test_silent_zero_changes_only_finalized_pools(self):
+        self._odd_pools()
+        off, on = _by_pool(lt2.fates(self.con, silent_zero=False)), _by_pool(lt2.fates(self.con, silent_zero=True))
+        self.assertEqual(set(off), set(on))
+        self.assertEqual(off["LIVE"], on["LIVE"])
+        self.assertEqual(off["GONE"], on["GONE"])                      # marker without a candle: its readings, as before
+        self.assertEqual(off["HIST"]["event"], on["HIST"]["event"])    # it has a candle every hour
+
+
+class Week(Db):
+    """A pool with a full first week of hourly candles, created at 00:10 on day 0 (T0)."""
+    lt2_tables = True
+
+    def week(self, pool, created=T0 + 600, hours=range(0, 170), **kw):
+        self.pool(pool, created, **{k: v for k, v in kw.items() if k in ("seen", "token", "p0", "lp", "name")})
+        self.candles(pool, created, hours, **{k: v for k, v in kw.items() if k in ("close", "vol", "marker")})
+
+    def daily(self, pool, days, close=1.0, vol=5000.0, base=T0):
+        for k in days:
+            c = (close(k) if callable(close) else close) * P0
+            v = vol(k) if callable(vol) else vol
+            self.con.execute("INSERT INTO daily VALUES (?,?,?,?,?,?,?)", (pool, base + k * DAY, c, c, c, c, v))
+
+    def life(self, pool, status="ok", read_day=40.0):
+        self.con.execute("INSERT INTO life VALUES (?,?,?,?,?,?,?,?)",
+                         (pool, int(T0 + read_day * DAY), None, None, 0, 1, status, None))
+
+    def row(self, pool, **kw):
+        return _by_pool(lt2.fates(self.con, **kw)).get(pool)
+
+    def crash(self, pool, crash, crash_min=None, pre_x=None, n_min=300, sens="70/5:1,90/5:0,80/3:1,80/10:1"):
+        self.con.execute("INSERT INTO crash VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                         (pool, T0 + 9 * DAY, "reread", n_min, crash, crash_min, pre_x, 0.02, 0.2, 3.0, sens))
+
+    def creator(self, pool, who, src="curve", pda=0):
+        tok = self.con.execute("SELECT token FROM pools WHERE pool=?", (pool,)).fetchone()[0]
+        self.con.execute("INSERT INTO creators VALUES (?,?,?,?,?)", (tok, src, who, pda, T0 + 9 * DAY))
+
+
+HOURLY_END = (169 * H + H - 600) / H        # the age at the end of the hour-169 candle: 169.83 h
+def day_end(k):                              # noqa: E302  the age at the end of UTC day k for a pool created at T0 + 600
+    return ((k + 1) * DAY - 600) / H
+
+
+class AfterTheFirstWeek(Week):
+    """R2: day candles carry the fate past the hourly path, with the gap rule."""
+
+    def test_no_day_candles_is_censored_at_the_hourly_end_as_before(self):
+        self.week("P")
+        r = self.row("P")
+        self.assertEqual((r["event"], r["last"], r["long"], r["known_h"]), (None, HOURLY_END, False, HOURLY_END))
+        self.assertEqual(_strip([r]), pool_fates_ref(self.con))
+
+    def test_a_dead_day_close_on_day_20_is_the_death_at_that_days_end(self):
+        self.week("P")
+        self.daily("P", range(0, 31), close=lambda k: 0.05 if k == 20 else 1.0)
+        self.life("P")
+        r = self.row("P")
+        self.assertEqual(r["event"], day_end(20))
+        self.assertEqual((r["last"], r["known_h"], r["long"]), (day_end(20), day_end(20), True))
+
+    def test_a_missing_day_inside_the_series_is_a_day_without_volume(self):
+        self.week("P")
+        self.daily("P", [k for k in range(0, 31) if k != 12])
+        self.life("P")
+        self.assertEqual(self.row("P")["event"], day_end(12))
+
+    def test_a_low_volume_day_is_the_death(self):
+        self.week("P")
+        self.daily("P", range(0, 31), vol=lambda k: 499.0 if k == 9 else 5000.0)
+        self.life("P")
+        self.assertEqual(self.row("P")["event"], day_end(9))
+
+    def test_the_first_day_point_is_the_first_complete_day_after_the_hourly_path(self):
+        # the hourly path ends on day 7 at 02:00; day 7 itself is only partly after it and is not a point
+        self.week("P")
+        self.daily("P", range(0, 41), vol=lambda k: 0.0 if k == 7 else 5000.0)
+        self.life("P")
+        self.assertIsNone(self.row("P")["event"])
+        self.con.execute("UPDATE daily SET v = 0 WHERE pool = 'P' AND ts = ?", (T0 + 8 * DAY,))
+        self.assertEqual(self.row("P")["event"], day_end(8))
+
+    def test_censored_at_the_last_complete_day_before_the_read(self):
+        self.week("P")
+        self.daily("P", range(0, 16))
+        self.life("P", read_day=15.2)                                  # read on day 15 at 04:48: day 14 is complete
+        r = self.row("P")
+        self.assertEqual((r["event"], r["last"], r["long"]), (None, day_end(14), True))
+
+    def test_gap_rule_empty_partial_error_or_a_late_first_candle_censor_at_the_hourly_end(self):
+        for i, status in enumerate(("empty", "partial", "error")):
+            self.week(f"S{i}")
+            self.daily(f"S{i}", range(0, 12))                          # would read as dead on day 12
+            self.life(f"S{i}", status=status)
+        self.week("LATE")
+        self.daily("LATE", range(9, 31))                               # the series starts after the hourly path
+        self.life("LATE")
+        self.week("NOLIFE")
+        self.daily("NOLIFE", range(0, 12))
+        self.week("OKNOROWS")
+        self.life("OKNOROWS")
+        rows = _by_pool(lt2.fates(self.con))
+        for pool in ("S0", "S1", "S2", "LATE", "NOLIFE", "OKNOROWS"):
+            self.assertEqual((rows[pool]["event"], rows[pool]["last"], rows[pool]["long"]),
+                             (None, HOURLY_END, False), pool)
+        self.assertEqual([rows[p]["life"] for p in ("S0", "S1", "S2", "NOLIFE")], ["empty", "partial", "error", None])
+
+    def test_the_series_may_start_on_the_day_of_the_last_hourly_candle(self):
+        self.week("P")
+        self.daily("P", range(7, 12))                                  # the last hourly candle is on day 7
+        self.life("P")
+        self.assertEqual(self.row("P")["event"], day_end(12))
+
+    def test_followed_to_ninety_days_and_no_further(self):
+        self.week("P")
+        self.daily("P", range(0, 130))
+        self.life("P", read_day=125)
+        r = self.row("P")
+        self.assertIsNone(r["event"])
+        self.assertEqual(r["last"], day_end(90))                       # the first day end at or past 2160 h
+        self.assertGreaterEqual(r["last"], lt2.LONG_H)
+
+    def test_dead_in_the_hourly_path_stays_dead_there(self):
+        self.week("P", close=lambda h: 1.0 if h < 50 else 0.05)
+        self.daily("P", range(0, 31))
+        self.life("P")
+        r = self.row("P")
+        self.assertEqual((r["event"], r["long"], r["alive_h"]), ((50 * H + H - 600) / H, False, False))
+
+    def test_peak_fdv_uses_day_closes_up_to_the_death_and_peak_x_stays_the_week(self):
+        self.week("P", close=lambda h: 2.0 if h == 10 else 1.0)
+        self.daily("P", range(0, 31), close=lambda k: 6.0 if k == 15 else (0.05 if k == 20 else (9.0 if k == 25 else 1.0)))
+        self.life("P")
+        r = self.row("P")
+        self.assertEqual(r["peak_x"], 2.0)
+        self.assertAlmostEqual(r["peak_fdv"], 6.0 * P0 * 1e9)
+
+    def test_fate_one_equals_the_fates_row(self):
+        self.week("P")
+        self.daily("P", range(0, 31), close=lambda k: 0.05 if k == 20 else 1.0)
+        self.life("P")
+        self.week("Q")
+        self.week("X", hours=range(0, 31))
+        self.con.commit()
+        for sz in (False, True):
+            rows = _by_pool(lt2.fates(self.con, silent_zero=sz))
+            for pool in ("P", "Q", "X"):
+                self.assertEqual(lt2.fate_one(self.con, pool, silent_zero=sz), rows[pool], (pool, sz))
+        # with day candles a silent pool is caught at day resolution even while the hourly switch is off
+        self.life("X")
+        self.daily("X", range(0, 2))
+        self.assertEqual(self.row("X", silent_zero=False)["event"], day_end(2))
+        self.assertAlmostEqual(self.row("X", silent_zero=True)["event"], (30 * H + H - 600) / H + 24)
+
+
+class Joins(Week):
+    """R3 and the facts joined to a fate: entry, the on-chain sample, the rug read, the creator."""
+
+    def test_cause_rug_wins_slow_needs_a_read_and_no_read_is_no_cause(self):
+        dying = dict(close=lambda h: 1.0 if h < 3 else 0.05)
+        self.week("RUG", **dying)
+        self.crash("RUG", 1, crash_min=14.0, pre_x=1.6)
+        self.week("SLOW", **dying)
+        self.crash("SLOW", 0)
+        self.week("UNREAD", **dying)
+        self.week("TOOOLD", **dying)
+        self.crash("TOOOLD", 0, n_min=0)                               # no minute candles could be read
+        self.week("ALIVE")
+        self.crash("ALIVE", 0)
+        self.week("RUGALIVE")                                          # crashed from its high, still trades
+        self.crash("RUGALIVE", 1, crash_min=40.0, pre_x=5.0)
+        rows = _by_pool(lt2.fates(self.con))
+        self.assertEqual([(rows[p]["rug"], rows[p]["cause"]) for p in ("RUG", "SLOW", "UNREAD", "TOOOLD", "ALIVE",
+                                                                       "RUGALIVE")],
+                         [(True, "rug"), (False, "slow"), (None, None), (None, None), (False, None), (True, "rug")])
+        self.assertEqual(rows["RUG"]["crash_min"], 14.0)
+        self.assertAlmostEqual(rows["RUG"]["pre_fdv"], 1.6 * P0 * 1e9)
+        self.assertEqual((rows["SLOW"]["crash_min"], rows["SLOW"]["pre_fdv"]), (None, None))
+
+    def test_entry_live_history_and_the_on_chain_sample(self):
+        cr = T0 + 600
+        self.week("LIVE", seen=cr + 120)
+        self.week("HISTORY", seen=cr + 200 * H)
+        self.week("CHAINOURS", seen=cr + 300 * H)
+        self.week("CHAINONLY", seen=cr + 400 * H)
+        self.week("EARLY", seen=cr - 50)                               # a clock difference never gives a negative age
+        self.con.execute("INSERT INTO pools (pool, token, name, dex, created_ts, price0, fdv0, launchpad) VALUES "
+                         "('NOSEEN', 'MintNOSEENpump', 'n', 'pumpswap', ?, ?, ?, 'pump.fun')", (cr, P0, P0 * 1e9))
+        self.candles("NOSEEN", cr, range(0, 170))
+        for pool, ours in (("CHAINOURS", 1), ("CHAINONLY", 0)):
+            self.con.execute("INSERT INTO chain_cohort VALUES (?,?,?,?,?,?,?)",
+                             (pool, "Mint" + pool + "pump", "2025-12-01", "sig", cr, ours, T0 + 20 * DAY))
+        rows = _by_pool(lt2.fates(self.con))
+        self.assertAlmostEqual(rows["LIVE"]["entry_h"], 120 / H)
+        self.assertEqual(rows["HISTORY"]["entry_h"], 200.0)
+        self.assertEqual([(rows[p]["entry_h"], rows[p]["chain"], rows[p]["ours"]) for p in ("CHAINOURS", "CHAINONLY")],
+                         [(0.0, True, True), (0.0, True, False)])
+        self.assertEqual((rows["EARLY"]["entry_h"], rows["NOSEEN"]["entry_h"]), (0.0, 0.0))
+        self.assertEqual((rows["LIVE"]["chain"], rows["LIVE"]["ours"]), (False, True))
+
+    def test_creator_gt_before_curve_and_a_program_address_is_unknown(self):
+        a, b, pda = _wallet(1), _wallet(2), _wallet(3, pda=True)
+        for pool in ("BOTH", "CURVE", "PDA", "GTEMPTY", "GTPDA", "NONE"):
+            self.week(pool)
+        self.creator("BOTH", a, "gt")
+        self.creator("BOTH", b, "curve")
+        self.creator("CURVE", b, "curve")
+        self.creator("PDA", pda, "curve", pda=1)
+        self.creator("GTEMPTY", "", "gt")
+        self.creator("GTEMPTY", b, "curve")
+        self.creator("GTPDA", pda, "gt", pda=1)
+        rows = _by_pool(lt2.fates(self.con))
+        self.assertEqual([(rows[p]["creator"], rows[p]["creator_src"]) for p in ("BOTH", "CURVE", "PDA", "GTEMPTY",
+                                                                                 "GTPDA", "NONE")],
+                         [(a, "gt"), (b, "curve"), (None, None), (b, "curve"), (None, None), (None, None)])
+        self.assertEqual([rows[p]["prior"] for p in ("PDA", "NONE")], [None, None])
+
+    def test_prior_counts_only_graduations_created_before(self):
+        w, other = _wallet(7), _wallet(8)
+        for i, day in enumerate((0, 3, 3, 9)):                         # two created in the same second
+            self.week(f"C{i}", created=T0 + 600 + day * DAY)
+            self.creator(f"C{i}", w)
+        self.week("OTHER", created=T0 + 600 + DAY)
+        self.creator("OTHER", other)
+        self.pool("NOTGRAD", T0 + 600, p0=9e-4)                        # the same creator, but not in the sample
+        self.candles("NOTGRAD", T0 + 600, range(0, 20), p0=9e-4)
+        self.creator("NOTGRAD", w)
+        rows = _by_pool(lt2.fates(self.con))
+        self.assertEqual([rows[f"C{i}"]["prior"] for i in range(4)], [0, 1, 1, 3])
+        self.assertEqual(rows["OTHER"]["prior"], 0)
+        for pool in ("C0", "C1", "C2", "C3", "OTHER"):
+            self.assertEqual(lt2.fate_one(self.con, pool), rows[pool], pool)
+        self.assertIsNone(lt2.fate_one(self.con, "NOTGRAD"))
+        # a graduation that comes later changes nothing about the earlier ones (no look-ahead)
+        before = {p: rows[p]["prior"] for p in ("C0", "C1", "C2", "C3")}
+        self.week("C9", created=T0 + 600 + 30 * DAY)
+        self.creator("C9", w)
+        after = _by_pool(lt2.fates(self.con))
+        self.assertEqual({p: after[p]["prior"] for p in before}, before)
+        self.assertEqual(after["C9"]["prior"], 4)
+
+    def test_fate_one_equals_fates_with_every_join(self):
+        w = _wallet(4)
+        dying = dict(close=lambda h: 1.0 if h < 3 else 0.05)
+        self.week("R1", **dying)
+        self.crash("R1", 1, crash_min=9.0, pre_x=2.0)
+        self.creator("R1", w, "gt")
+        self.week("R2", created=T0 + 600 + DAY, seen=T0 + 600 + 9 * DAY)
+        self.crash("R2", 0)
+        self.creator("R2", w)
+        self.daily("R2", range(1, 31), base=T0)
+        self.life("R2")
+        self.con.execute("INSERT INTO chain_cohort VALUES ('R2', 'MintR2pump', '2025-12-02', 's', ?, 1, ?)",
+                         (T0 + DAY, T0 + 20 * DAY))
+        self.week("TWIN", created=T0 + 600 + 2 * DAY, token="MintR1pump")   # a later pool of R1's token
+        rows = _by_pool(lt2.fates(self.con))
+        self.assertEqual(set(rows), {"R1", "R2"})
+        self.assertTrue(rows["R2"]["long"])
+        for pool in ("R1", "R2", "TWIN", "MISSING"):
+            self.assertEqual(lt2.fate_one(self.con, pool), rows.get(pool), pool)
+
+
+class CreatorHistory(Week):
+    def setUp(self):
+        super().setUp()
+        self.w = _wallet(21)
+        self.now = T0 + 60 * DAY
+        dying = dict(close=lambda h: 1.0 if h < 3 else 0.05)
+        # eight graduations of one wallet over two months: six die in their first hours, two live
+        self.days = (0, 2, 4, 6, 8, 33, 35, 37)
+        for i, day in enumerate(self.days):
+            self.week(f"G{i}", created=T0 + 600 + day * DAY, **({} if i in (3, 6) else dying))
+            self.creator(f"G{i}", self.w)
+            if i < 5:
+                self.crash(f"G{i}", 1 if i < 2 else 0, crash_min=7.0, pre_x=1.5)
+        self.con.commit()
+
+    def hist(self, **kw):
+        return lt2.creator_history(self.con, self.w, now=self.now, **kw)
+
+    def test_counts_dates_and_newest_items(self):
+        h = self.hist()
+        self.assertEqual((h["n"], h["old_24h"], h["died_24h"], h["old_7d"], h["alive_7d"]), (8, 8, 6, 8, 2))
+        self.assertEqual((h["rugs"], h["rugs_known"]), (2, 5))
+        self.assertEqual((h["first_ts"], h["last_ts"]), (T0 + 600, T0 + 600 + 37 * DAY))
+        self.assertEqual([i["pool"] for i in h["items"]], ["G7", "G6", "G5", "G4", "G3"])
+        self.assertEqual([i["fate"] for i in h["items"]], ["slow", "alive", "slow", "slow", "alive"])
+        self.assertEqual(self.hist(limit=8)["items"][-1]["fate"], "rug")
+        self.assertEqual(set(h["items"][0]), {"pool", "name", "created_ts", "fate"})
+        self.assertIsNone(h["expected_died_24h"])                      # no month rates given
+        self.assertFalse(h["stands_out"])
+
+    def test_only_earlier_graduations_and_never_the_pool_itself(self):
+        cut = T0 + 600 + 8 * DAY                                        # checking G4: what was launched before it
+        h = self.hist(before_ts=cut, exclude_pool="G4")
+        self.assertEqual((h["n"], h["died_24h"], h["alive_7d"]), (4, 3, 1))
+        self.assertEqual([i["pool"] for i in h["items"]], ["G3", "G2", "G1", "G0"])
+        self.assertEqual(self.hist(exclude_pool="G7")["n"], 7)
+        self.assertEqual(self.hist(before_ts=T0)["n"], 0)
+
+    def test_expected_from_the_month_rates_and_stands_out(self):
+        rates = {"2025-12": 0.5, "2026-01": 0.25}
+        h = self.hist(month_rates=rates)
+        self.assertEqual(h["expected_died_24h"], 5 * 0.5 + 3 * 0.25)   # five in December, three in January
+        self.assertTrue(h["stands_out"])                                # 6 died where about 3.25 would be expected
+        usual = self.hist(month_rates={"2025-12": 0.8, "2026-01": 0.7})
+        self.assertEqual(usual["expected_died_24h"], 6.1)
+        self.assertFalse(usual["stands_out"])                           # 6 against about 6: the usual rate
+        self.assertIsNone(self.hist(month_rates={"2025-12": 0.5})["expected_died_24h"])   # a month without a rate
+        self.assertFalse(self.hist(month_rates={"2025-12": 0.5})["stands_out"])
+        few = self.hist(before_ts=T0 + 600 + 3 * DAY, month_rates={"2025-12": 0.01})
+        self.assertEqual((few["n"], few["stands_out"]), (2, False))    # two graduations never stand out
+
+    def test_young_graduations_are_not_counted_as_a_first_day_or_week(self):
+        h = lt2.creator_history(self.con, self.w, now=T0 + 600 + 37 * DAY + 5 * H)
+        self.assertEqual((h["n"], h["old_24h"], h["old_7d"]), (8, 7, 5))
+        self.assertEqual(h["items"][0]["fate"], "slow")                # G7 died in its first hours
+        h6 = lt2.creator_history(self.con, self.w, now=T0 + 600 + 35 * DAY + 30 * H, before_ts=T0 + 36 * DAY)
+        self.assertEqual(h6["items"][0], {"pool": "G6", "name": "G6 / SOL", "created_ts": T0 + 600 + 35 * DAY,
+                                          "fate": "young"})
+
+    def test_unknown_wallet_and_month_rates_reader(self):
+        h = lt2.creator_history(self.con, _wallet(99), now=self.now)
+        self.assertEqual((h["n"], h["items"], h["stands_out"], h["first_ts"]), (0, [], False, None))
+        self.assertEqual(lt2.creator_history(self.con, None)["n"], 0)
+        block = {"months": [{"key": "2026-10", "cp": {"24": 0.4}, "ripe": {"24": True}},
+                            {"key": "2026-11", "cp": {"24": 0.3}, "ripe": {"24": False}},
+                            {"key": "2026-12", "cp": {"24": None}, "ripe": {"24": True}}, {"key": "bad"}]}
+        self.assertEqual(lt2.month_rates(block), {"2026-10": 0.6})
+        self.assertEqual(lt2.month_rates(None), {})
+        self.assertEqual(lt2.month_rates({}), {})
+
+    def test_a_wallet_with_very_many_graduations_is_read_for_its_newest_only(self):
+        with mock.patch.object(lt2, "HIST_MAX", 3):
+            h = self.hist(month_rates={"2025-12": 0.1, "2026-01": 0.1})
+        self.assertEqual((h["n"], h["old_24h"], h["first_ts"]), (8, 3, T0 + 600))
+        self.assertFalse(h["stands_out"])
+
+
+class Listable(Db):
+    lt2_tables = True
+
+    def kind(self, wallet, owner, executable=0):
+        self.con.execute("INSERT INTO wallet_kind VALUES (?,?,?,?)", (wallet, owner, executable, T0))
+
+    def test_only_an_ordinary_wallet_is_listable(self):
+        plain, prog, gone, pda_gone, hidden, unread, token_acct = (_wallet(i) for i in range(31, 38))
+        pda = _wallet(40, pda=True)
+        self.kind(plain, lt2.SYSTEM_PROGRAM)
+        self.kind(prog, lt2.SYSTEM_PROGRAM, executable=1)
+        self.kind(gone, "")                                             # the account no longer exists: emptied wallet
+        self.kind(pda, "")
+        self.kind(pda_gone, None)
+        self.kind(hidden, lt2.SYSTEM_PROGRAM)
+        self.kind(token_acct, "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")
+        nofile = os.path.join(self.dir, "none.txt")
+        with mock.patch.object(lt2, "NOT_SHOWN_FILE", nofile):
+            self.assertEqual(lt2.not_shown(), set())                    # a missing file is an empty list
+            self.assertTrue(lt2.listable(self.con, hidden))
+        listed = os.path.join(self.dir, "not_shown.txt")
+        with open(listed, "w") as f:
+            f.write(f"# service wallets\n\n{hidden}   # a router\n")
+        with mock.patch.object(lt2, "NOT_SHOWN_FILE", listed):
+            self.assertEqual(lt2.not_shown(), {hidden})
+            got = [lt2.listable(self.con, w) for w in (plain, prog, gone, pda, pda_gone, hidden, unread, token_acct)]
+        self.assertEqual(got, [True, False, True, False, True, False, False, False])
+        self.assertFalse(lt2.listable(self.con, "not an address"))
+        self.assertFalse(lt2.listable(self.con, ""))
+
+    def test_no_wallet_kind_table_means_nothing_is_listable(self):
+        self.con.execute("DROP TABLE wallet_kind")                      # a temporary test database
+        self.assertFalse(lt2.listable(self.con, _wallet(31)))
+
+    def test_the_switch_is_on_unless_set_to_zero(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("LONGTAIL_SHOW_WALLETS", None)
+            self.assertTrue(lt2.show_wallets())
+            os.environ["LONGTAIL_SHOW_WALLETS"] = "0"
+            self.assertFalse(lt2.show_wallets())
+            os.environ["LONGTAIL_SHOW_WALLETS"] = "1"
+            self.assertTrue(lt2.show_wallets())
 
 
 if __name__ == "__main__":
