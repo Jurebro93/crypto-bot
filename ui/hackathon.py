@@ -432,7 +432,7 @@ main{padding-bottom:140px}
 .hk-hl5{grid-template-columns:repeat(5,minmax(0,1fr))}.hk-hl5 b{font-size:clamp(20px,3vw,28px);overflow-wrap:anywhere}
 .hk-hl b.f{font-size:17px;color:var(--mut);font-weight:700;line-height:1.25}
 .hk-fig{margin:4px 0 2px;max-width:780px;min-width:0}.hk-fig figure{margin:0}.hk-fig svg{display:block;max-width:100%;
-height:auto}.hk-more{font-size:14px;margin:2px 0 16px}.hk-more a{font-weight:620}
+height:auto;overflow:visible}.hk-more{font-size:14px;margin:2px 0 16px}.hk-more a{font-weight:620}
 .hk-form input[type=text]{font-family:ui-monospace,Menlo,monospace;max-width:520px;flex:1 1 240px}
 @media(max-width:900px){.hk-hl5{grid-template-columns:1fr 1fr}.hk-hl5 div:first-child{grid-column:1/-1}}
 @media(max-width:600px){.hk-hl{grid-template-columns:1fr 1fr}.hk-hl div:first-child{grid-column:1/-1}}

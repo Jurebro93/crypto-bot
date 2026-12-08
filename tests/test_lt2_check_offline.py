@@ -1078,6 +1078,14 @@ class Hackathon(HkBase):
             self.assertLess(lead.index("hk-hl5"), lead.index("<figure"))
         self.assertIn("Full chart and table →", hk_text(html.replace("Cijeli graf i tablica", "Full chart and table")))
 
+    def test_a_chart_label_wider_than_its_column_is_not_cut(self):
+        # 9.12., seen at 360 px on a trial merge: the row label "pump.fun" of the rug chart lost its first letter at
+        # the chart's left edge. The page's wrapper lets a chart draw into the card's padding instead.
+        css = re.search(r"\.hk-fig svg\{([^}]*)\}", self.page("en"))
+        self.assertIsNotNone(css)
+        self.assertIn("overflow:visible", css.group(1).replace(" ", ""))
+        self.assertIn("max-width:100%", css.group(1).replace(" ", ""))   # still never wider than the screen
+
     def test_the_check_form_posts_to_the_check_page(self):
         for lang in ("en", "hr"):
             html = self.page(lang)
