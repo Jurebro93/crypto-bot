@@ -156,7 +156,7 @@ _E = [
     ("moc-poziva", "call-power", "Call power", "What is call power?",
      "A 0-100 score for how much an influencer's calls move price and volume on average.",
      "It combines the hit rate (how many calls grow 50%+ in 24 hours), growth after 1 and 24 hours, how many buyers a "
-     "post brings, whether the influencer was first and how rarely their tokens rug; late calls take points away. Until "
+     "post brings, whether the influencer was first and how rarely their tokens rug; late calls lower it. Until "
      "an influencer has enough measured calls the score stays cautious.", "",
      ("/influencers", "Influencers ranked by call power")),
     ("pogodak", "hit-rate", "Hit rate", "What is a hit rate for crypto calls?",

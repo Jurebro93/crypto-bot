@@ -277,6 +277,20 @@ class Glossary(unittest.TestCase):
         for name in ("Likvidnost", "Holderi", "Bundler", "Kasni pozivi"):   # long text of the public categories
             self.assertNotRegex(self._term(name)["long"], RECIPE, name)
         self.assertNotIn("oduzimaju bodove", self._term("Kasni pozivi")["long"])
+        # review 8.12.: the same pattern in sibling terms every user reads (osnove and kol short texts)
+        self.assertNotIn("manje od pola vrijednosti", self._term("Honeypot")["long"])
+        self.assertNotIn("$25", self._term("Honeypot")["long"])
+        self.assertNotIn("manje bodova", self._term("Bez ruga")["short"])
+
+    def test_call_power_says_late_calls_lower_it_in_both_languages(self):
+        """The public glossary (EN and HR /hr/rjecnik, which reads the app term's long text) names what the score is
+        made of, without saying how it is weighed."""
+        e = next(x for x in glossary_public.ENTRIES if x["en"] == "call-power")
+        self.assertNotIn("take points away", e["long"])
+        self.assertIn("late calls lower it", e["long"])
+        hr = glossary_public.hr_term(e)["long"]
+        self.assertNotIn("Kasni pozivi oduzimaju", hr)
+        self.assertIn("kasni pozivi je spuštaju", hr)
 
     def test_user_copy_of_the_app_glossary(self):
         page = glossarypage.page({})

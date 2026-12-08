@@ -231,7 +231,7 @@ T("Rug check", "ocjene", "Obavezna svježa provjera svakog preporučenog tokena:
   alias=["rug provjera", "✓ rug check", "⚠ oprez", "✗ pao na rug checku"])
 T("Honeypot", "osnove", "Token koji možeš kupiti, ali ne i prodati (ili ti prodaja pojede većinu vrijednosti).",
   "Tvorac ugradi zamku: porez na prijenos, zamrzavanje računa ili pravo da ti uzme tokene. Alat to provjerava tako da od "
-  "Jupitera traži ponudu (quote) za prodaju $25 tokena: ako se vrati manje od pola vrijednosti, token pada na rug checku. "
+  "Jupitera traži ponudu (quote) za prodaju tokena: ako bi se vratilo premalo, token pada na rug checku. "
   "Ponuda nije izvršena prodaja: smanjuje rizik, ali ne jamči da će stvarna prodaja proći.",
   vidi=["rug-check", "simulacija-prodaje"], alias=["honeypot test", "testna prodaja"])
 T("Simulacija prodaje", "osnove", "Prije svake prave kupnje alat traži ponudu za kupnju pa odmah za prodaju istog iznosa natrag u SOL.",
@@ -550,7 +550,7 @@ T("Test slučajnosti", "grupe", "Provjera rade li dva KOL-a stvarno zajedno ili 
   vidi=["provjera-tocnosti"], gdje=[("/kol/analize#parovi", "KOL-ovi")], alias=["dokazano", "moguća slučajnost"])
 T("Moć poziva", "kol", "0-100: koliko KOL-ovi pozivi u prosjeku pomaknu cijenu i volumen.",
   "Sastoji se od: Pogodak (koliko poziva naraste 50%+ u 24 h), Rast 24 h, Rast 1 h, Volumen (koliko kupaca post dovede), "
-  "Prvi (je li prvi zvao token) i Bez ruga; Kasni pozivi oduzimaju. Dok KOL nema puno izmjerenih poziva, ocjena je "
+  "Prvi (je li prvi zvao token) i Bez ruga; kasni pozivi je spuštaju. Dok KOL nema puno izmjerenih poziva, ocjena je "
   "oprezna (ne vjerujemo mu još). Raspis je na stranici svakog KOL-a pod 'Kako je dobio ocjenu'.",
   "Moć 70 = jedan od jačih KOL-ova; njegovi pozivi u pravilu pomaknu token.",
   vidi=["pogodak", "volumen-x", "kasni-pozivi", "moc-po-pratitelju"], gdje=[("/kol", "KOL-ovi")],
@@ -572,7 +572,7 @@ T("Kasni pozivi", "kol", "Pozivi objavljeni kad je cijena već bila udvostručen
   "ocjenu.", vidi=["insajder", "moc-poziva"], alias=["kasni", "2 h prije"])
 T("Prvi", "kol", "Udio poziva u kojima je KOL prvi autor kojeg smo vidjeli na tom tokenu.",
   "Tko zove prvi, pronalazi tokene sam; tko je uvijek treći, vjerojatno prepisuje.")
-T("Bez ruga", "kol", "Koliko rijetko KOL-ovi tokeni padnu 90%+. Više rugova = manje bodova.")
+T("Bez ruga", "kol", "Koliko rijetko KOL-ovi tokeni padnu 90%+. Više rugova = niža ocjena.")
 T("Engagement", "kol", "Koliko publika stvarno reagira na objave u odnosu na broj pratitelja.",
   "Na X-u je 1% već dobro. Puno pratitelja a malo reakcija = kupljeni pratitelji.", alias=["angažman"])
 T("Pregledi objave", "kol", "Koliko je ljudi vidjelo post. Bolje predviđa skok od broja pratitelja.",
