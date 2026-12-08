@@ -400,8 +400,10 @@ T = {
              "točnost. Podaci, ne financijski savjet.",
         pill="Podaci, ne financijski savjet",
         h1="Izmjereni podaci o Solana memecoinima",
-        sub="Što su pozivi influencera i novčanici stvarno donijeli, nakon troška. Uz svaku ocjenu piše koliko je "
-            "točno pogađala na danima koje nije vidjela.",
+        # 8.12. (USKLADI-NASLOVNICA, owner decision 4): not "on days it had not seen" (the rug check is a rule counted
+        # from its last change) and not "every score" (Free has no accuracy); desc keeps its text until POCETNA
+        sub="Što su pozivi influencera i novčanici stvarno donijeli, nakon troška. Uz ocjene koje mjerimo piše i "
+            "koliko su često bile točne, i od kada se broji.",
         cta1="Provjeri influencera besplatno", cta2="Pogledaj cijene", login="Prijava", app="Otvori aplikaciju",
         prices="Cijene",
         proof_eye="Izmjereno", proof_h="Što pokazuju naši podaci.",
@@ -487,8 +489,8 @@ T = {
              "score. Data, not financial advice.",
         pill="Data, not financial advice",
         h1="Measured data on Solana memecoins",
-        sub="What influencer calls and wallets really returned, after cost. Every score shows how often it was right "
-            "on days it had not seen.",
+        sub="What influencer calls and wallets really returned, after cost. The scores we measure also show how often "
+            "they were right, and since when.",
         cta1="Check an influencer for free", cta2="See pricing", login="Log in", app="Open the app", prices="Pricing",
         proof_eye="Measured", proof_h="What our data shows.",
         proof_p="Numbers from our measurements, each with its sample size and date. Refreshed every day.",

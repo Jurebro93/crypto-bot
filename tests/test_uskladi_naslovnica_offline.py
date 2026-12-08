@@ -354,5 +354,29 @@ class Background(Base):
                 self.assertIn("36", section(p, "dokaz"))
 
 
+# ---------- 4. the subtitle --------------------------------------------------------------------------------------
+
+class Subtitle(Base):
+    SUB = {"hr": "Što su pozivi influencera i novčanici stvarno donijeli, nakon troška. Uz ocjene koje mjerimo piše i "
+                 "koliko su često bile točne, i od kada se broji.",
+           "en": "What influencer calls and wallets really returned, after cost. The scores we measure also show how "
+                 "often they were right, and since when."}
+
+    def test_the_subtitle_names_the_period_not_unseen_days(self):
+        for lang, want in self.SUB.items():
+            p = self.page(lang)
+            self.assertIn(f"<p class=sub>{want}</p>", p)
+            sub = re.search(r"<p class=sub>(.*?)</p>", p).group(1)
+            for old in ("nije vidjela", "had not seen", "Uz svaku ocjenu piše", "Every score shows"):
+                self.assertNotIn(old, sub, (lang, old))
+
+    def test_the_description_keeps_its_text_until_pocetna(self):
+        # owner decision 4, option B (default): meta description, og, twitter and JSON-LD are byte-identical
+        self.assertEqual(N.T["hr"]["desc"], "Što su pozivi influencera i novčanici stvarno donijeli nakon troška. Uz "
+                                            "svaku ocjenu i njezina izmjerena točnost. Podaci, ne financijski savjet.")
+        self.assertEqual(N.T["en"]["desc"], "What influencer calls and wallets really returned after cost, with the "
+                                            "measured accuracy next to every score. Data, not financial advice.")
+
+
 if __name__ == "__main__":
     unittest.main()
