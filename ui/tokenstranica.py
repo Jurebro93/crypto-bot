@@ -44,6 +44,9 @@ L = {
         h1="{name} ({sym})", sub="price, volume, holders and who called it",
         lead="{name} is a Solana meme coin with a market cap of {mc}, {liq} of liquidity and {vol} traded in the last 24 "
              "hours.{since}", since=" MemeSonar has tracked it since {d}.",
+        # 8.12. (audit coin-3): the same sentence for a token we hold no evidence of being a meme coin
+        lead_n="{name} is a Solana token with a market cap of {mc}, {liq} of liquidity and {vol} traded in the last 24 "
+               "hours.{since}",
         back="← Top Solana meme coins", lb="/solana-meme-coins", prof="/coin/", infl="/influencer/", tg="/telegram/",
         frozen={"rug": "We no longer track this token: it was flagged as a rug on {d}. The numbers below are frozen as "
                        "of that day.",
@@ -128,6 +131,8 @@ L = {
         h1="{name} ({sym})", sub="cijena, volumen, holderi i tko ga je zvao",
         lead="{name} je Solana meme coin s tržišnom vrijednošću {mc}, {liq} likvidnosti i {vol} trgovanja u zadnja 24 "
              "sata.{since}", since=" MemeSonar ga prati od {d}.",
+        lead_n="{name} je Solana token s tržišnom vrijednošću {mc}, {liq} likvidnosti i {vol} trgovanja u zadnja 24 "
+               "sata.{since}",
         back="← Najveći Solana meme coini", lb="/hr/solana-meme-coini", prof="/hr/coin/", infl="/hr/influencer/",
         tg="/hr/telegram/",
         frozen={"rug": "Ovaj token više ne pratimo: {d} je označen kao rug. Brojke ispod su zamrznute na taj dan.",
@@ -678,8 +683,14 @@ def page(slug, lang):
     enough = bool(p.get("enough"))
     # 7.12. (audit): "tracked since" = the earliest daily candle the page shows (its chart), else no such sentence
     first = min((int(x[0]) for x in (d.get("hist") or {}).get("px") or [] if x and x[0]), default=None)
-    lead = t["lead"].format(name=name, mc=P._usd(nw.get("mcap"), lang), liq=P._usd(nw.get("liq"), lang),
-                            vol=P._usd(nw.get("vol24"), lang), since=t["since"].format(d=_day(first)) if first else "")
+    try:   # 8.12.: "a Solana meme coin" only with evidence that it is one (kvaliteta/vrata), else "a Solana token"
+        from kvaliteta import vrata
+        is_meme = vrata.je_meme({"mint": mint, "symbol": sym_raw, "name": name_raw})
+    except Exception:  # noqa: BLE001
+        is_meme = False
+    lead = t["lead" if is_meme else "lead_n"].format(
+        name=name, mc=P._usd(nw.get("mcap"), lang), liq=P._usd(nw.get("liq"), lang),
+        vol=P._usd(nw.get("vol24"), lang), since=t["since"].format(d=_day(first)) if first else "")
     note = ""
     if not p.get("active"):
         note += f"<div class=tpnote>{t['frozen'].get(p.get('out_why') or 'out', t['frozen']['out']).format(d=_day(p.get('out_ts')))}</div>"
