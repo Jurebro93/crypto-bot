@@ -177,5 +177,148 @@ class Schema(Base):
             self.assertNotIn(word, sql, word)
 
 
+# ---------- item 3: the rug flag is collected -------------------------------------------------------------------------
+
+def minutes(created, seq):
+    """[(minute, o, h, l, c)] -> minute candles starting 30 s before `created`."""
+    return [[created - 30 + 60 * m, o, h, lo, c, 500.0] for m, o, h, lo, c in seq]
+
+
+def rug_shape(created, p0=5e-5, at=12):
+    seq = [(m, p0, p0, p0, p0) for m in range(at)] + [(at, p0, p0, p0 * 0.04, p0 * 0.05)]
+    return minutes(created, seq + [(m, p0 * 0.05, p0 * 0.05, p0 * 0.04, p0 * 0.05) for m in range(at + 1, at + 20)])
+
+
+def calm_shape(created, p0=5e-5):
+    return minutes(created, [(m, p0, p0 * 1.1, p0 * 0.9, p0) for m in range(60)])
+
+
+class EarlyWritesCrash(Base):
+    def test_one_minute_call_fills_early_and_crash(self):
+        con, n = self.new_db(), int(time.time())
+        add_pool(con, "R", n - 7 * 3600)
+        add_pool(con, "K", n - 7 * 3600)
+        add_pool(con, "E", n - 7 * 3600)
+        gk = API(minute={"R": rug_shape(n - 7 * 3600), "K": calm_shape(n - 7 * 3600)})
+        for pool in ("R", "K", "E"):
+            deep.early(con, gk, pool)
+        self.assertEqual(gk.calls, 3)                                  # the rug flag costs no call of its own
+        self.assertEqual(len(gk.asked("/ohlcv/minute")), 3)
+        r = con.execute("SELECT * FROM crash WHERE pool='R'").fetchone()
+        self.assertEqual((r["src"], r["n_min"], r["crash"]), ("live", 32, 1))
+        self.assertAlmostEqual(r["crash_min"], 11.5)
+        self.assertAlmostEqual(r["pre_x"], 1.0)
+        self.assertAlmostEqual(r["bottom_x"], 0.04)
+        self.assertEqual(r["sens"], "70/5:1,90/5:1,80/3:1,80/10:1")
+        self.assertGreater(r["read_ts"], n - 5)
+        k = con.execute("SELECT * FROM crash WHERE pool='K'").fetchone()
+        self.assertEqual((k["n_min"], k["crash"], k["crash_min"], k["pre_x"]), (60, 0, None, None))
+        self.assertAlmostEqual(k["peak_x"], 1.1)
+        e = con.execute("SELECT * FROM crash WHERE pool='E'").fetchone()   # no candles: a row that says so
+        self.assertEqual((e["n_min"], e["crash"], e["sens"]), (0, None, None))
+        # the early rows are what they were before this change
+        self.assertEqual(con.execute("SELECT n_min FROM early WHERE pool='E'").fetchone()[0], 0)
+        er = con.execute("SELECT * FROM early WHERE pool='R'").fetchone()
+        self.assertEqual((er["src"], er["n_min"]), ("minute", 32))
+        self.assertAlmostEqual(er["death_min"], 11.5)
+        self.assertAlmostEqual(er["min_x_6h"], 0.04)
+
+    def test_early_is_stored_even_when_the_crash_row_cannot_be(self):
+        con, n = self.new_db(), int(time.time())
+        add_pool(con, "R", n - 7 * 3600)
+        con.execute("DROP TABLE crash")                               # the test's own empty table
+        gk = API(minute={"R": rug_shape(n - 7 * 3600)})
+        deep._CRASH_WARNED.clear()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            deep.early(con, gk, "R")
+            deep.early(con, gk, "R")
+        self.assertEqual(count(con, "early", "n_min = 32"), 1)
+        self.assertEqual(out.getvalue().count("longtail crash row"), 1)     # one line, not one per pool
+
+    def test_the_live_pass_and_the_history_step_write_the_flag(self):
+        from longtail import jobs
+        paused.use({})                                                # the lt2 jobs off: only today's reads
+        con, n = self.new_db(), int(time.time())
+        add_pool(con, "L", n - 7 * 3600)                              # live, 7 h old: its minute read is due
+        add_pool(con, "H", n - 10 * DAY, n - 2 * DAY)                 # history
+        con.execute("INSERT INTO snipers (pool, n_trades) VALUES ('L', 0)")
+        con.execute("INSERT INTO candles VALUES ('H', -1, 0, 0, 0, 0, 0)")
+        con.commit()
+        gk = API(minute={"L": rug_shape(n - 7 * 3600), "H": calm_shape(n - 10 * DAY)})
+        jobs._FIN["t"] = 0.0
+        jobs.live_deep(con, gk, n)
+        jobs.deep_hist_step(con, gk, max_calls=40, now=n)
+        self.assertEqual(len(gk.asked("/ohlcv/minute")), 2)
+        self.assertEqual({r["pool"]: (r["src"], r["crash"]) for r in con.execute("SELECT * FROM crash")},
+                         {"L": ("live", 1), "H": ("live", 0)})
+
+
+class CrashStep(Base):
+    def _db(self):
+        con, n = self.new_db(), int(time.time())
+        for i, pool in enumerate(("P1", "P2", "P3", "P4")):           # P4 is the newest
+            add_pool(con, pool, n - (40 - i) * DAY, n - 30 * DAY)
+            con.execute("INSERT INTO early VALUES (?, 'minute', 300, 12.5, 2.0, 4.0, 0.05, 9000.0, 0.06)", (pool,))
+        add_pool(con, "NOMIN", n - 20 * DAY, n - 19 * DAY)
+        con.execute("INSERT INTO early (pool, src, n_min) VALUES ('NOMIN', 'minute', 0)")   # never had minutes
+        add_pool(con, "BIG", n - 20 * DAY, n - 19 * DAY, p0=1e-3)     # 1M $ at the start: not a graduation
+        con.execute("INSERT INTO early VALUES ('BIG', 'minute', 300, NULL, 2.0, 4.0, 0.5, 9000.0, 0.9)")
+        add_pool(con, "NOLP", n - 20 * DAY, n - 19 * DAY, lp=None)
+        con.execute("INSERT INTO early VALUES ('NOLP', 'minute', 300, NULL, 2.0, 4.0, 0.5, 9000.0, 0.9)")
+        add_pool(con, "NOEARLY", n - 20 * DAY, n - 19 * DAY)
+        con.commit()
+        return con, n
+
+    def test_rereads_newest_first_and_writes_only_crash(self):
+        con, n = self._db()
+        gk = API(minute={"P4": rug_shape(n - 37 * DAY), "P3": calm_shape(n - 38 * DAY)})    # P2, P1: no minutes left
+        before = [tuple(r) for r in con.execute("SELECT * FROM early ORDER BY pool")]
+        self.assertEqual(deep.crash_due(con, limit=10), ["P4", "P3", "P2", "P1"])
+        self.assertEqual(deep.crash_pending(con), 4)
+        used = deep.crash_step(con, gk, max_calls=2)
+        self.assertEqual(used, 2)
+        self.assertEqual([p.split("/pools/")[1].split("/")[0] for p in gk.paths], ["P4", "P3"])
+        self.assertEqual(gk.kw[0]["before_timestamp"], n - 37 * DAY + 6 * 3600 + 60)
+        self.assertEqual(gk.kw[0]["limit"], 361)
+        used = deep.crash_step(con, gk, max_calls=40)
+        self.assertEqual(used, 2)                                     # P2 and P1; nothing else is due
+        rows = {r["pool"]: (r["src"], r["n_min"], r["crash"]) for r in con.execute("SELECT * FROM crash")}
+        self.assertEqual(rows, {"P4": ("reread", 32, 1), "P3": ("reread", 60, 0), "P2": ("reread", 0, None),
+                                "P1": ("reread", 0, None)})
+        self.assertEqual([tuple(r) for r in con.execute("SELECT * FROM early ORDER BY pool")], before)   # untouched
+        # nothing is retried: the pools without minutes have their row
+        self.assertEqual(deep.crash_step(con, gk, max_calls=40), 0)
+        self.assertEqual(gk.calls, 4)
+        self.assertEqual(deep.crash_pending(con), 0)
+
+    def test_a_pool_with_a_flag_from_the_live_read_is_not_read_again(self):
+        con, n = self._db()
+        con.execute("INSERT INTO crash (pool, read_ts, src, n_min, crash) VALUES ('P4', 1, 'live', 300, 0)")
+        gk = API()
+        deep.crash_step(con, gk, max_calls=1)
+        self.assertEqual(gk.asked("/pools/P4/"), [])
+        self.assertEqual(len(gk.asked("/pools/P3/")), 1)
+
+    def test_a_failing_pool_waits_then_gets_a_row_and_the_others_go_on(self):
+        con, n = self._db()
+        gk = API(minute={"P3": calm_shape(n - 38 * DAY)}, fail=["/pools/P4/"])
+        with self.assertRaises(RuntimeError):
+            deep.crash_step(con, gk, max_calls=40, now=n)
+        self.assertEqual(count(con, "crash"), 0)
+        deep.crash_step(con, gk, max_calls=1, now=n + 60)             # P4 waits: the step goes on with P3
+        self.assertEqual([r[0] for r in con.execute("SELECT pool FROM crash")], ["P3"])
+        self.assertEqual(len(gk.asked("/pools/P4/")), 1)
+        for k in (1, 2):                                              # an hour later it is tried again
+            with self.assertRaises(RuntimeError):
+                deep.crash_step(con, gk, max_calls=1, now=n + k * deep.CRASH_WAIT_S + 1)
+        self.assertEqual(len(gk.asked("/pools/P4/")), 3)
+        r = con.execute("SELECT src, n_min, crash FROM crash WHERE pool='P4'").fetchone()
+        self.assertEqual(tuple(r), ("reread", 0, None))               # third failure: noted, never asked again
+        deep.crash_step(con, gk, max_calls=40, now=n + 3 * deep.CRASH_WAIT_S)
+        self.assertEqual(len(gk.asked("/pools/P4/")), 3)
+        self.assertEqual(deep.crash_pending(con), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
