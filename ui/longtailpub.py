@@ -38,6 +38,13 @@ COLOR = {"pump.fun": "#257de0", "letsbonk": "#f47230", "bags": "#00b894"}
 JOB_COLOR = {"live": "#257de0", "hist": "#f47230", "deep_hist": "#8e5bd6", "wallet": "#00b894", "meta": "#f2a600",
              "makro": "#8a94a6", "research": "#8a94a6",
              "check": "#d6457a"}   # 8.12.: "check" = the token check page (longtail/check.py)
+# 9.12. (LT2): the reads of Graduation Survival 2. Each job has its own row on the judges' card (JOBS); in the chart,
+# its legend and the daily table they are one stack in one colour (a darker step of the live collector's blue, no new
+# hue), so the chart keeps few colours. The counts are only summed for the drawing: every total stays the same.
+LT2_JOBS = ("life", "crash", "creator", "capture", "cohort", "dumpers")
+STACK = {j: "lt2" for j in LT2_JOBS}
+STACKS = {"lt2": "Graduation Survival 2 reads"}
+JOB_COLOR.update({"lt2": "#0f4a96", **{j: "#0f4a96" for j in LT2_JOBS}})
 # 8.12. (HK-KARTICA, H6): the jobs that do not drive these pages are one entry on the judges' card, one colour in the
 # chart and one column in the table; their counts are summed, so every total stays the same. With GROUP empty the card
 # shows them as separate entries again (the owner's merge question H15).
@@ -662,6 +669,15 @@ def grouped(u):
             out[GROUP.get(j, j)] = out.get(GROUP.get(j, j), 0) + n
         return out
     return dict(u, jobs=fold(u["jobs"]), days=[(day, fold(d)) for day, d in u["days"]])
+
+
+def stacked(d):
+    """{job: n} with the jobs of STACK summed into their stack (9.12., LT2): what the chart, its legend and the daily
+    table of the judges' card draw. The sum of the values is unchanged."""
+    out = {}
+    for j, n in d.items():
+        out[STACK.get(j, j)] = out.get(STACK.get(j, j), 0) + n
+    return out
 
 
 # ---------- formatting ------------------------------------------------------------------------------------------------
@@ -1453,6 +1469,33 @@ JOBS = {
               "Only when a visitor checks a token that is not in the tracker's sample (the check page or "
               "python3 -m longtail.check): at most two calls per check, none for a token already in the sample, and "
               "the answer is kept for 5 minutes. Judged with the same death rule as the survival numbers.", []),
+    # 9.12. (LT2): the reads of Graduation Survival 2 (the collection jobs added with it); one stack in the chart
+    # (STACK), a row each in the list. A row shows only once its job has counted a call.
+    "life": ("Day candles after the first week",
+             [("/onchain/networks/solana/pools/{pool}/ohlcv/day", None)],
+             "For graduations still alive after their first week, the pool's day candles, read again when the token "
+             "passes 30, 60 and 90 days: survival to 90 days.", []),
+    "crash": ("Minute candles of the first 6 hours (rugs)",
+              [("/onchain/networks/solana/pools/{pool}/ohlcv/minute (first 6 h)", None)],
+              "The first 6 hours in minutes, read again for graduations whose minutes were read before rugs were "
+              "measured: was there a rug in the first 6 hours, at which minute and from which market cap.", []),
+    "creator": ("Token creator",
+                [("/onchain/networks/solana/tokens/{token}/info", None)],
+                "The wallet that launched the token, one read per token: how many earlier graduations we tracked "
+                "from the same wallet.", []),
+    "capture": ("Coverage check",
+                [("/onchain/pools/megafilter (one creation hour, read again later)", None)],
+                "The graduations of one hour listed again a day, a week and a month later, to measure how many of "
+                "ours are still listed and how many we did not see.", []),
+    "cohort": ("Complete sample of older days",
+               [("/onchain/networks/solana/pools/multi (30 pools per call)", None),
+                ("/onchain/networks/solana/pools/{pool}/ohlcv/hour", None)],
+               "For a sample of older days every pump.fun migration is taken from Solana and the hourly path of each "
+               "of its pools is read here, so those days have no gap.", []),
+    "dumpers": ("Trades around a rug",
+                [("/onchain/networks/solana/pools/{pool}/trades", None)],
+                "The trades around a rug in the first 6 hours where the stored first 30 minutes do not reach it: "
+                "which wallets sold right before the crash.", []),
     "other": ("Other", [], "Calls recorded under another name.", []),
 }
 # said only when the job has its own entry (GROUP empty); inside the group, GROUPS says it once for both
@@ -1462,6 +1505,8 @@ KNOWN_PLANS = ("demo", "basic", "analyst", "lite", "pro", "enterprise")   # Coin
 
 
 def job_name(j):
+    if j in STACKS:
+        return STACKS[j]
     return GROUPS[j][0] if j in GROUPS else JOBS.get(j, JOBS["other"])[0]
 
 
@@ -1536,8 +1581,10 @@ def api_page(lang="en"):
             meta.append(f"rate limit {_num(k['rate_limit_request_per_minute'], 'en')} calls/min")
         src = "Plan numbers from the last hourly /key reading" if k else "No /key reading stored yet"
         off, day = paused_reads()   # 8.12. (A3): the texts follow lane F's switches at render time
+        # 9.12. (LT2): the chart, its legend and the table draw the Graduation Survival 2 reads as one stack
+        sj, sdays = stacked(u["jobs"]), [(d_, stacked(x_)) for d_, x_ in u["days"]]
         leg = "".join(f'<span><i style="background:{c}"></i>{esc(job_name(j))}</span>' for j, c in JOB_COLOR.items()
-                      if u["jobs"].get(j))
+                      if sj.get(j))
         # 8.12. (audit ostalo-7): this card said the history goes "back to March 2025" while the survival page's
         # data window began on 1 Sep 2026: March 2025 is where the job is heading, the window is where it has got to
         data, _state = summary()
@@ -1553,18 +1600,18 @@ def api_page(lang="en"):
                         f"<ul class=lt-eps>{eps_html}</ul></div>")
         below = (f'<p class=lt-note>Since {day} the collector no longer makes the reads marked "until {day}" '
                  "below, so days fall below the old daily target on purpose.</p>") if _stopped(off) else ""
-        cols = [j for j in JOB_COLOR if u["jobs"].get(j)] + (["other"] if u["jobs"].get("other") else [])
+        cols = [j for j in JOB_COLOR if sj.get(j)] + (["other"] if sj.get("other") else [])
         tg = u.get("targets") or {}
         trs = "".join(f"<tr><td>{esc(day)}</td>" + "".join(f"<td class=n>{_num(d.get(j, 0), 'en')}</td>" for j in cols)
                       + f"<td class=n><b>{_num(sum(d.values()), 'en')}</b></td>"
                       + f"<td class=n>{_num(tg[day], 'en') if tg.get(day) else '–'}</td></tr>"
-                      for day, d in reversed(u["days"]))
+                      for day, d in reversed(sdays))
         months = " · ".join(f"{m}: {_num(n, 'en')}" for m, n in sorted(u["month"].items()))
         # 8.12. (H4): the source credit in the card's head; (H6, A3): no "paced to use the credit up to ...", the
         # pacing in two plain sentences without its rule, a sentence on why days now end under the target line
         body = (head + credit("en") + f"<div class=lt-hl>{tiles}</div><p class=lt-of>"
                 f"{'. '.join([src] + ([' · '.join(meta)] if meta else []))}.</p>"
-                f"<h2 id=daily class=s>Calls per day</h2><div class=lt-fig>{calls_svg(u['days'], 'en', tg)}"
+                f"<h2 id=daily class=s>Calls per day</h2><div class=lt-fig>{calls_svg(sdays, 'en', tg)}"
                 f"<div class=lt-leg>{leg}" + ("<span><i style='background:none;border-top:2px dashed #0b1220;"
                                               "border-radius:0;height:0;width:14px;margin-bottom:3px'></i>daily target"
                                               "</span>" if tg else "") + f"</div></div>{below}"
