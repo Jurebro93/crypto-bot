@@ -434,7 +434,8 @@ def _blank(now):
     return {"state": None, "mint": None, "pool": None, "launchpad": None, "name": None, "created_ts": None,
             "age_h": None, "in_sample": False, "fate": None, "path": [], "cond": [], "similar": None,
             "first_buyers": None, "solana": {"error": "unavailable"}, "liq_usd": None, "limited": None,
-            "sample": None, "note": None, "calls": {"cg": 0, "rpc": 0, "cached": False}, "checked_ts": int(now)}
+            "sample": None, "note": None, "fdv0": None, "calls": {"cg": 0, "rpc": 0, "cached": False},
+            "checked_ts": int(now)}
 
 
 def _valid(text):
@@ -648,7 +649,8 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
 def _finish(res):
     if res["calls"]["cached"] and not res["calls"]["cg"] and not res["calls"]["rpc"]:
         _count("cached")
-    res.pop("_fdv0", None)
+    fdv0 = res.pop("_fdv0", None)   # 8.12. (HK-PLUS-PROVJERA): the page's facts row shows FDV at graduation and now
+    res["fdv0"] = round(fdv0, 2) if fdv0 and res.get("fate") else None
     return res
 
 
