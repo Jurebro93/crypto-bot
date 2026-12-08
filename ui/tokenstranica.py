@@ -812,6 +812,11 @@ def coin_extra(r, lang, p=None):
     except Exception:  # noqa: BLE001
         age = None
     if age is not None and (d.get("m") or {}).get("age_d") is not None:
+        if r.get("created_floor"):   # 8.12. (coin-8): a floored source date is only "at least": an older own date wins
+            try:
+                age = max(age, float(d["m"]["age_d"]))
+            except (TypeError, ValueError):
+                pass
         d = dict(d, m=dict(d["m"], age_d=round(age, 1)))
     note = ("" if p.get("active") else f"<div class=tpnote>{t['frozen'].get(p.get('out_why') or 'out', t['frozen']['out'])}"
             f"</div>".format(d=_day(p.get("out_ts"))))
