@@ -152,6 +152,18 @@ def _empty_gecko(req, timeout=None):
     raise AssertionError("unexpected request " + url)
 
 
+class _Clock:
+    """ui.longtailpub's `time` with the clock at NOW, the moment the store above is built around: a run that crosses
+    a UTC midnight between loading this file and running a test must not move the served day (8.12., review)."""
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+    @staticmethod
+    def time():
+        return float(NOW)
+
+
 class Base(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -166,9 +178,12 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.env = mock.patch.dict(os.environ, {"LONGTAIL_DB": self.db})
         self.env.start()
+        self.clock = mock.patch.object(L, "time", _Clock())
+        self.clock.start()
         L.drop_cache()
 
     def tearDown(self):
+        self.clock.stop()
         self.env.stop()
         L.drop_cache()
 
