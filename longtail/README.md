@@ -35,8 +35,9 @@ python3 run_longtail.py sample      # loads longtail/sample_pools.tsv from the p
 python3 run_longtail.py serve       # the tracker pages on http://127.0.0.1:8765/graduation-survival
 ```
 
-`sample` stops with a one-line message when the list is not in your copy; the root `README.md` ("Run it from a clean
-copy") has the details. The settings are listed, without values, in the root `.env.example`: copy it to `.env`, fill
+`sample` stops with a one-line message when the list is not in your copy; `sample --fetch-list` then downloads it
+from the live site first (/graduation-survival/sample.tsv, one keyless request). The root `README.md` ("Run it from a
+clean copy") has the details. The settings are listed, without values, in the root `.env.example`: copy it to `.env`, fill
 in only what you have and load it with `set -a; . ./.env; set +a`, or export them yourself:
 
 ```
