@@ -43,9 +43,9 @@ _CANDIDATES = (
     "WHERE c.token IS NULL OR NOT EXISTS (SELECT 1 FROM pools q WHERE q.token=c.token AND q.pool<>c.pool "
     "AND COALESCE(q.created_ts, 0)<=c.created_ts)")
 # one pool's hourly path as pool_fates reads it: its candles (ts > 0; -1 is the "fetched" marker), else its live
-# observations
-_PATH = ("SELECT 0, ts, o, c, v FROM candles WHERE pool=? AND ts>0 "
-         "UNION ALL SELECT 1, ts, age_h, price, vol_h24 FROM obs WHERE pool=? "
+# observations (with each reading's FDV: analyze.obs_price reads the price of a reading from both)
+_PATH = ("SELECT 0, ts, o, c, v, NULL FROM candles WHERE pool=? AND ts>0 "
+         "UNION ALL SELECT 1, ts, age_h, price, vol_h24, fdv FROM obs WHERE pool=? "
          "AND NOT EXISTS (SELECT 1 FROM candles WHERE pool=? AND ts>0) ORDER BY 1, 2")
 
 
@@ -98,9 +98,10 @@ def _outcome(con, row):
                 s -= win.pop(0)[1]
             pts.append(((x[1] + 3600 - row["created_ts"]) / 3600, x[3], s))
         p0 = row["price0"] or c[0][2]
-    else:
-        pts = [(x[2], x[3], x[4]) for x in rows if x[2] is not None]
+    else:   # 8.12. (review): a drained pool reads dead, exactly as ui.longtailpub.pool_fates (analyze.obs_price)
         p0 = row["price0"]
+        f0 = row["fdv0"] or (p0 or 0) * 1e9
+        pts = [(x[2], A.obs_price(x[3], x[5], p0, f0), x[4]) for x in rows if x[2] is not None]
     fdv0 = row["fdv0"] or (p0 or 0) * 1e9
     if not (p0 and pts and A.is_grad(fdv0)):
         return None

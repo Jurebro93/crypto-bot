@@ -378,7 +378,11 @@ def _pool_fate_full(con, pool):
     if fate is None:
         if not o:
             return None
-        fate = (row["price0"], [(x[2], x[3], x[4]) for x in o if x[2] is not None], None, None)
+        # 8.12. (review): each reading's price as pool_fates reads it (analyze.obs_price), so a pool whose liquidity
+        # was pulled is dead here too and the row's own check link never says "alive" for a row the tracker shows dead
+        p0 = row["price0"]
+        f0 = row["fdv0"] or (p0 or 0) * 1e9
+        fate = (p0, [(x[2], A.obs_price(x[3], x[5], p0, f0), x[4]) for x in o if x[2] is not None], None, None)
     p0, pts, last_c, last_c_ts = fate
     fdv0 = row["fdv0"] or (p0 or 0) * 1e9
     if not (p0 and pts and A.is_grad(fdv0)):
