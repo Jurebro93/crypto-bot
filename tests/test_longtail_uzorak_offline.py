@@ -3,12 +3,15 @@ says what it is, the tiles and the table agree, the live table does not contradi
 
 1. H16a: "First 30 minutes" names the days it covers and compares its groups with every graduation of the same days
    (computed with the page's own rule; a graduation outside those days does not change the row), EN and HR.
+2. H16b: the month section says older months are a partial sample while the production count is missing or says so
+   (PARTIAL_MONTHS), above the charts and the table, without any per-month completeness number; EN and HR.
 """
 import os
 import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -146,6 +149,46 @@ class First30Window(unittest.TestCase):
         html = L.first30_html(d, "en")
         self.assertNotIn("This section covers only", html)
         self.assertIn("Sniper reads are still being collected", html)
+
+
+class PartialMonths(unittest.TestCase):
+    """H16b: older months are a partial sample; the page says so above the month charts and table."""
+    SAY = {"en": "Older months are a partial sample, still being filled at night; compare months with care.",
+           "hr": "Stariji mjeseci su djelomičan uzorak koji se još dopunjuje noću; mjesece uspoređuj oprezno."}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.path = os.path.join(cls.tmp.name, "survival.db")
+        build_db(cls.path, counts={"pump.fun": 200, "letsbonk": 30, "bags": 30})
+        cls.d = _compute(cls.path)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_sentence_while_the_count_is_missing_or_says_partial(self):
+        self.assertTrue(L.PARTIAL_MONTHS)   # 8.12.: no production count before the merge: the safe side
+        for lang in ("en", "hr"):
+            html = L.months_html(self.d, lang)
+            self.assertIn(self.SAY[lang], html)
+            i = html.index(self.SAY[lang])
+            self.assertLess(html.index("<h2 id=months"), i)
+            self.assertLess(i, html.index("<svg"))           # above the charts ...
+            self.assertLess(i, html.index("<table"))         # ... and above the table
+            self.assertEqual(html.count(self.SAY[lang]), 1)
+            self.assertNotIn("—", _text(html))
+
+    def test_no_sentence_once_a_count_shows_full_months(self):
+        with mock.patch.object(L, "PARTIAL_MONTHS", False):
+            for lang in ("en", "hr"):
+                html = L.months_html(self.d, lang)
+                self.assertNotIn(self.SAY[lang], html)
+                self.assertIn("<h2 id=months", html)
+
+    def test_no_month_section_no_sentence(self):
+        for lang in ("en", "hr"):
+            self.assertEqual(L.months_html({"months": {}}, lang), "")
 
 
 if __name__ == "__main__":

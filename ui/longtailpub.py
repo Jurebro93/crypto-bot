@@ -44,6 +44,12 @@ CG_API_URL = "https://www.coingecko.com/en/api/"
 CPS = (1, 6, 24, 72, 168)
 MIN_GROUP = 20            # a split (FDV bucket, snipers) with fewer pools says "too few" instead of a number
 SMALL_N = 100             # a launchpad with fewer graduations carries a "small sample" note
+# 8.12. (HK-UZORAK, H16b): the night history fills older months backwards, so an older month may hold fewer of its
+# graduations than the days the live collector saw. HK-PROVJERA's production count (graduations per day of each month
+# against the live-collected days) does not exist before this merge: the page takes the safe side and says above the
+# month section that older months are a partial sample. Set False only once that count shows the older months as full
+# as the live-collected days.
+PARTIAL_MONTHS = True
 TTL_S = int(os.environ.get("LONGTAIL_UI_TTL_S", "600"))
 SYNC_MAX_POOLS = 5000     # bigger databases are computed in a background thread, never on the request
 # 8.12.: the shape of compute()'s data. A copy on disk written by an older version (without the "old enough" counts)
@@ -639,6 +645,7 @@ T = {
         "graduations of that launchpad that are old enough for it (24 hours, 7 days); until then the table shows a "
         "dash. Hover for the sample size.",
         mo_24="Alive after 24 h", mo_7="Alive after 7 days", mo_m="Month", mo_cell="24 h / 7 d (n)",
+        mo_part="Older months are a partial sample, still being filled at night; compare months with care.",
         f30_h="First 30 minutes", f30_p="For graduations whose first 30 minutes of trades we could read (from the "
         "moment the pool opened), survival split by how concentrated the first buyers were and by how many of the "
         "earliest buyers sold within 30 minutes. A group is shown once it has {k} or more tokens.",
@@ -701,6 +708,7 @@ T = {
         "launchpada koja su dovoljno stara za nju (24 sata, 7 dana); dotad u tablici stoji crtica. Zadrži pokazivač "
         "za veličinu uzorka.",
         mo_24="Živo nakon 24 h", mo_7="Živo nakon 7 dana", mo_m="Mjesec", mo_cell="24 h / 7 d (n)",
+        mo_part="Stariji mjeseci su djelomičan uzorak koji se još dopunjuje noću; mjesece uspoređuj oprezno.",
         f30_h="Prvih 30 minuta", f30_p="Za bondanja čije smo tradeove prvih 30 minuta mogli pročitati (od otvaranja "
         "poola), preživljavanje po tome koliko su prvi kupci bili koncentrirani i koliko je najranijih kupaca prodalo "
         "unutar 30 minuta. Skupina se prikazuje kad ima {k} ili više tokena.",
@@ -957,8 +965,11 @@ def months_html(d, lang):
                 cells.append(f"<td class=n>{a} / {b}<small>{_num(g['n'], lang)}</small></td>")
         trs.append(f"<tr><td>{m}</td>{''.join(cells)}</tr>")
     ths = "".join(f"<th class=n><span class=lt-dot style='background:{COLOR[lp]}'></span>{esc(lp)}</th>" for lp in lps)
+    # 8.12. (H16b): above the charts and the table, so no month is compared with another as if both were complete
+    part = f"<p class=lt-note style='margin-bottom:10px'><b>{esc(t['mo_part'])}</b></p>" if PARTIAL_MONTHS else ""
     return (f"<h2 id=months class=s>{t['mo_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
-            f"{esc(t['mo_p'].format(k=MIN_GROUP))}</p><div class='lt-fig lt-sm'>{figs}<div class=lt-leg>{leg}</div></div>"
+            f"{esc(t['mo_p'].format(k=MIN_GROUP))}</p>{part}"
+            f"<div class='lt-fig lt-sm'>{figs}<div class=lt-leg>{leg}</div></div>"
             f"<details class=lt-det><summary>{t['mo_m']} × {t['lp']}: {t['mo_cell']}</summary><div class=tw>"
             f"<table class=lt><tr><th>{t['mo_m']}</th>{ths}</tr>{''.join(trs)}</table></div></details>")
 
