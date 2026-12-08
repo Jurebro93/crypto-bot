@@ -18,9 +18,13 @@ exist yet (the collection of day candles, crash reads, creators, sellers and the
 empty, and the rows are then exactly the rows of 8 Dec 2026. Standard library and SQLite only.
 """
 import bisect
+import calendar
+import math
 import os
 import sqlite3
+import statistics
 import time
+from collections import Counter
 
 from longtail import analyze as A
 
@@ -554,15 +558,16 @@ def _table(rows, now, cps=CPS2, entry=True):
     """Kaplan-Meier of a group at each checkpoint with the counts that decide whether a value is shown.
 
     entry=True: delayed entry (each row counts from the age at which we saw it); entry=False: every row from age 0,
-    "as found". Per checkpoint: s (None when not shown), lo, hi (95 % band), n_risk, min_risk, old (rows seen before
-    the checkpoint that are at least that old), known (of those that entered, the ones whose state at the checkpoint
-    is settled), ripe. Internal rule for ripe: to 7 days, enough rows are old enough; after 7 days also enough rows
+    "as found". Per checkpoint: s (None when not shown), lo, hi (95 % band), n_risk, min_risk (the smallest risk set
+    at a death since the previous checkpoint; 0 when, after the first week, a whole day had nobody at risk), old (rows
+    seen before the checkpoint that are at least that old), known (of those that entered, the ones whose state at
+    the checkpoint is settled), ripe. Internal rule for ripe: to 7 days, enough rows are old enough; after 7 days also enough rows
     with a settled state, no thin risk set since the previous checkpoint, nearly all due day-candle reads finished,
     and every earlier checkpoint from 7 days on shown as well."""
     items = [(r["event"], r["last"]) for r in rows]
     ent = [r["entry_h"] for r in rows] if entry else None
     res, curve = A.km(items, cps, entry=ent)
-    steps = A.km_steps(items, ent)
+    steps, exits, entries = A._km_prep(items, ent)
     band = A.km_band(steps, cps)
     out, chain_ok, cov = {}, True, {}
     for cp in cps:
@@ -580,13 +585,20 @@ def _table(rows, now, cps=CPS2, entry=True):
         min_risk = res[cp].get("min_risk", n_risk)
         ripe = old >= A.MIN_GROUP
         if cp > 168:
+            # a stretch with nobody at risk has no death to show it: look at every whole day since the previous
+            # checkpoint, and read an empty day as a risk set of zero
+            t = max((c for c in cps if c < cp), default=0) + 24
+            while t < cp and min_risk:
+                if not A._risk(exits, entries, t):
+                    min_risk = 0
+                t += 24
             due, done = cov[cp] = _life_cov(rows, now, cp, entry)
             ripe = bool(ripe and chain_ok and known >= A.MIN_GROUP and min_risk >= A.MIN_GROUP and due > 0
                         and done >= LIFE_DONE * due)
         if cp >= 168:
             chain_ok = chain_ok and ripe
         lo, hi = band[cp]
-        out[cp] = {"s": res[cp]["survival"] if ripe else None,
+        out[cp] = {"s": round(res[cp]["survival"], 4) if ripe else None,
                    "lo": round(lo, 4) if ripe and lo is not None else None,
                    "hi": round(hi, 4) if ripe and hi is not None else None,
                    "n_risk": n_risk, "min_risk": min_risk, "old": old, "known": known, "ripe": ripe}
@@ -643,6 +655,372 @@ def _sens_shares(con, rows):
             k, _, v = part.partition(":")
             if k and v in ("0", "1"):
                 out[k] = out.get(k, 0) + int(v)
+    return out
+
+
+# ---------- the data block every page reads ------------------------------------------------------------------------
+
+LAUNCHPADS = ("pump.fun", "letsbonk", "bags")
+FDV_BANDS = ("<$50k", "$50-100k", ">=$100k")              # analyze.bucket_fdv
+SHORT_CPS = (1, 6, 24, 72, 168)
+SMALL_N = 100
+ABOUT_MARGIN = 0.05       # the variants of the crash rule may differ by this much before a rug share reads "about"
+MONTH_COMPLETE = 0.9      # a month is "seen from the start" when this share of its graduations is
+WHERE = (("lt30k", 30_000), ("30to50k", 50_000), ("50to100k", 100_000), ("100to250k", 250_000),
+         ("250kto1m", 1_000_000), ("ge1m", float("inf")))
+DEATH_BINS = (("lt1h", 0, 1), ("1to6h", 1, 6), ("6to24h", 6, 24), ("1to3d", 24, 72), ("3to7d", 72, 168),
+              ("7to30d", 168, 720), ("30to90d", 720, 2160))
+RUG_MINUTES = (("lt5", 5), ("5to15", 15), ("15to30", 30), ("30to60", 60), ("60to120", 120),
+               ("120to360", float("inf")))
+LATEST_N = 30
+
+
+def _band(v, bands=WHERE):
+    for i, (_k, top) in enumerate(bands):
+        if v < top:
+            return i
+    return len(bands) - 1
+
+
+def _since(rows):
+    """Start of the first UTC day of the latest unbroken run of days on which we saw graduations from the start."""
+    days = {r["created_ts"] // DAY for r in rows if r["created_ts"] and r["entry_h"] < COMPLETE_ENTRY_H}
+    if not days:
+        return None
+    d = max(days)
+    while d - 1 in days:
+        d -= 1
+    return d * DAY
+
+
+def _group_block(rows, now):
+    tab = _table(rows, now)
+    return {"n": len(rows), "n_entered": tab["n_entered"], "small": tab["n_entered"] < SMALL_N,
+            "pts": _pts(tab), "cp": {str(cp): v for cp, v in tab["cp"].items()}}, tab
+
+
+def _half_dead(tab):
+    cut = _last_ripe(tab)
+    for t, s in tab["curve"]:
+        if cut is None or t > cut:
+            break
+        if s <= 0.5:
+            return round(t, 2)
+    return None
+
+
+def _eta(tab, comp, since, now):
+    """When a checkpoint after the first week can first be shown: the day enough graduations seen from the start
+    are old enough for about MIN_GROUP of them to be still alive there (never earlier than the next daily read)."""
+    ripe = [cp for cp in (168,) + LONG_CPS if tab["cp"][cp]["ripe"]]
+    s_last = tab["raw"][max(ripe)]["survival"] if ripe else None
+    olds = sorted(r["created_ts"] for r in comp if r["created_ts"])
+    out = {}
+    for cp in LONG_CPS:
+        out[str(cp)] = None
+        if tab["cp"][cp]["ripe"] or not s_last or s_last <= 0 or not olds:
+            continue
+        k = int(math.ceil(A.MIN_GROUP / s_last))
+        if len(olds) >= k:
+            base = olds[k - 1]
+        elif since is not None:
+            per_day = sum(1 for c in olds if c >= since) / max(1.0, (now - since) / DAY)
+            if per_day <= 0:
+                continue
+            base = since + k / per_day * DAY
+        else:
+            continue
+        out[str(cp)] = int(max(base + (cp + 24) * H, now + DAY))
+    return out
+
+
+def _deaths(tab, rows, comp):
+    span = [(r["entry_h"], r["known_h"]) for r in rows if r["known_h"] is not None and r["known_h"] > r["entry_h"]]
+    share, deaths, n_risk = [], [], []
+    for _k, a, b in DEATH_BINS:
+        s_a = 1.0 if a == 0 else tab["raw"][a]["survival"]
+        share.append(round(s_a - tab["raw"][b]["survival"], 4) if tab["cp"][b]["ripe"] else None)
+        deaths.append(sum(d for t, d, _n in tab["steps"] if a < t <= b))
+        n_risk.append(sum(1 for en, ex in span if en < b and ex > a))
+    mins = sorted(r["crash_min"] for r in comp if r["rug"] and r["crash_min"] is not None)
+    per = [0] * len(RUG_MINUTES)
+    for m in mins:
+        per[_band(m, RUG_MINUTES)] += 1
+    q = [round(mins[min(len(mins) - 1, int(i * (len(mins) - 1) / 20))], 1) for i in range(21)] if mins else []
+    return {"bins": [k for k, _a, _b in DEATH_BINS], "share": share, "deaths": deaths, "n_risk": n_risk,
+            "n": len(rows),
+            "rug_minutes": {"bins": [k for k, _t in RUG_MINUTES], "n": per, "total": len(mins),
+                            "median_min": round(statistics.median(mins), 1) if mins else None, "q": q}}
+
+
+def _where_counts(rows):
+    rug, slow = [0] * len(WHERE), [0] * len(WHERE)
+    for r in rows:
+        if r["rug"]:
+            if r["pre_fdv"] is not None:
+                rug[_band(r["pre_fdv"])] += 1
+        elif r["cause"] == "slow" and r["peak_fdv"] is not None:
+            slow[_band(r["peak_fdv"])] += 1
+    return {"rug": rug, "slow": slow, "n_rug": sum(rug), "n_slow": sum(slow)}
+
+
+def _where(rows, comp):
+    w = _where_counts(comp)
+
+    def top(counts):
+        return WHERE[counts.index(max(counts))][0] if any(counts) else None
+    return {"bands": [k for k, _t in WHERE], "rug": w["rug"], "slow": w["slow"], "n_rug": w["n_rug"],
+            "n_slow": w["n_slow"], "top_rug_band": top(w["rug"]), "top_slow_band": top(w["slow"]),
+            "as_found": _where_counts(rows)}
+
+
+def _rug_row(key, rows, **more):
+    rug = sum(1 for r in rows if r["rug"])
+    slow = sum(1 for r in rows if not r["rug"] and r["event"] is not None and r["event"] <= 168)
+    return {"key": key, "n": len(rows), "rug": rug, "slow": slow, "alive": len(rows) - rug - slow, **more}
+
+
+def _month_complete(rows):
+    """{month: True when nearly all of its graduations were seen from the start}."""
+    by = {}
+    for r in rows:
+        if r["created_ts"]:
+            m = by.setdefault(_month(r["created_ts"]), [0, 0])
+            m[0] += 1
+            m[1] += 1 if _complete(r) else 0
+    return {k: v[1] >= MONTH_COMPLETE * v[0] for k, v in by.items()}
+
+
+def _rugs(con, rows, comp, now, month_ok):
+    c6 = [r for r in comp if _age_h(r, now) >= 6 and r["rug"] is not None]
+    rug6 = sum(1 for r in c6 if r["rug"])
+    shares = [rug6 / len(c6)] + [v / len(c6) for v in _sens_shares(con, c6).values()] if c6 else []
+    old = [r for r in rows if r["rug"] is not None and _age_h(r, now) >= RUG_MIN_AGE_H]
+    old_c = [r for r in old if _complete(r)]
+    by = {}
+    for r in old:
+        by.setdefault(_month(r["created_ts"] or 0), []).append(r)
+    return {"min_age_h": RUG_MIN_AGE_H,
+            "share6h": {"n": len(c6), "rug": rug6, "about": bool(shares and max(shares) - min(shares) > ABOUT_MARGIN)},
+            "rows": [_rug_row("all", old_c)] + [_rug_row(lp, [r for r in old_c if r["launchpad"] == lp])
+                                                for lp in LAUNCHPADS],
+            "months": [_rug_row(m, by[m], complete=bool(month_ok.get(m))) for m in sorted(by)]}
+
+
+def _months(con, rows, now, window, month_ok):
+    """Per graduation month, the graduations we hold ourselves, as found (no entry): what the capture looked like,
+    never a trend. coverage = ours against the pump.fun migrations counted on-chain on the same days."""
+    cap = {"migr": {}, "onchain": {}}
+    for day, src, n in _rows(con, "SELECT day, src, n FROM capture_days WHERE src IN ('migr', 'onchain')"):
+        if day and n is not None:
+            cap[src][day] = n
+    by, per_day = {}, Counter()
+    for r in rows:
+        if r["ours"] and r["created_ts"]:
+            by.setdefault(_month(r["created_ts"]), []).append(r)
+            if r["launchpad"] == "pump.fun":
+                per_day[time.strftime("%Y-%m-%d", time.gmtime(r["created_ts"]))] += 1
+    out = []
+    for m in sorted(by):
+        items = by[m]
+        tab = _table(items, now, CPS2, entry=False)
+        y, mo = int(m[:4]), int(m[5:7])
+        start = calendar.timegm((y, mo, 1, 0, 0, 0))
+        end = calendar.timegm((y + (mo == 12), mo % 12 + 1, 1, 0, 0, 0))
+        lo = max(start, (window["first_ts"] or start) // DAY * DAY)
+        hi = min(end, ((window["last_ts"] or end) // DAY + 1) * DAY)
+        days = max(1.0, (hi - lo) / DAY)
+        src = next((s for s in ("migr", "onchain") if any(d.startswith(m) for d in cap[s])), None)
+        cov = None
+        if src:
+            total = sum(n for d, n in cap[src].items() if d.startswith(m))
+            cov = round(sum(per_day[d] for d in cap[src] if d.startswith(m)) / total, 4) if total else None
+        out.append({"key": m, "n": len(items), "per_day": round(len(items) / days, 1),
+                    "cp": {str(cp): v["s"] for cp, v in tab["cp"].items()},
+                    "ripe": {str(cp): v["ripe"] for cp, v in tab["cp"].items()},
+                    "coverage": cov, "coverage_src": src if cov is not None else None,
+                    "complete": bool(month_ok.get(m))})
+    return out
+
+
+def _creators(con, rows, comp, now, since, rates, show, kinds, hidden):
+    by = _creator_groups(rows)
+    n_known = sum(len(v) for v in by.values())
+    multi = {w: v for w, v in by.items() if len(v) >= REPEAT_MIN}
+    known_c = [r for r in comp if r["creator"]]
+    repeat_n = sum(1 for r in known_c if (r["prior"] or 0) >= 1)
+    base = _table(comp, now, SHORT_CPS)
+    groups = {}
+    for key, lo, hi in (("first", 0, 0), ("1to2", 1, 2), ("3plus", 3, 10 ** 9)):
+        g = [r for r in known_c if lo <= (r["prior"] or 0) <= hi]
+        t = _table(g, now, SHORT_CPS)
+        groups[key] = {"n": len(g), "s24": t["cp"][24]["s"], "s168": t["cp"][168]["s"],
+                       "ripe24": t["cp"][24]["ripe"], "ripe168": t["cp"][168]["ripe"], "pts": _pts(t, 60)}
+    top = []
+    for w, rs in sorted(multi.items(), key=lambda kv: (-len(kv[1]), -sum(1 for r in kv[1] if r["rug"]), kv[0])):
+        if len(top) >= TOP_N:
+            break
+        if not _listable(w, kinds.get(w), hidden):
+            continue
+        h = _history(rs, now, 3, rates)
+        top.append({"wallet": w if show else None,
+                    "src": Counter(r["creator_src"] for r in rs).most_common(1)[0][0], "n": h["n"],
+                    "died_24h": h["died_24h"], "expected_died_24h": h["expected_died_24h"], "rugs": h["rugs"],
+                    "rugs_known": h["rugs_known"], "alive_7d": h["alive_7d"], "old_7d": h["old_7d"],
+                    "first_ts": h["first_ts"], "last_ts": h["last_ts"], "recent": h["items"] if show else []})
+    out = {"n_known": n_known, "n_creators": len(by),
+           "repeat_share": round(repeat_n / len(known_c), 4) if known_c else None, "repeat_n": repeat_n,
+           "multi_share": round(sum(len(v) for v in multi.values()) / n_known, 4) if n_known else None,
+           "multi_wallets": len(multi),
+           "base": {"n": len(comp), "s24": base["cp"][24]["s"], "s168": base["cp"][168]["s"], "since_ts": since},
+           "groups": groups, "top": top}
+    rug_of = {r["pool"]: r["creator"] for r in rows if r["rug"]}
+    with_trades, dev_sold, any_row = set(), set(), False
+    try:
+        for pool, wallet, win in con.execute("SELECT pool, wallet, win FROM crash_sellers"):
+            any_row = True
+            if pool in rug_of:
+                if win == "crash":
+                    with_trades.add(pool)
+                if wallet and wallet == rug_of[pool]:
+                    dev_sold.add(pool)
+    except sqlite3.Error:
+        any_row = False
+    if any_row:
+        out["rug_dev_sold"] = {"rugs_with_trades": len(with_trades), "dev_sold": len(dev_sold & with_trades)}
+    return out
+
+
+def _sellers(con, rows, show, kinds, hidden):
+    """Wallets that sold just before the crash in several rugs, far more often than sellers do on average."""
+    early = {r[0] for r in _rows(con, "SELECT DISTINCT pool FROM crash_sellers WHERE src = 'early'")}
+    mine = [r for r in rows if r["pool"] in early]
+    ts = [r["created_ts"] for r in mine if r["created_ts"]]
+    tot = _rows(con, "SELECT SUM(rugs_window), SUM(pools_sold), COUNT(*) FROM seller_stats")
+    rugs_w, sold, n_stats = (tot[0][0] or 0, tot[0][1] or 0, tot[0][2] or 0) if tot else (0, 0, 0)
+    top = []
+    if n_stats and rugs_w and sold:
+        need = SELL_LIFT * rugs_w / sold
+        for w, p_s, r_w, usd, first, last in _rows(
+                con, "SELECT wallet, pools_sold, rugs_window, usd_window, first_ts, last_ts FROM seller_stats "
+                     "WHERE rugs_window >= ? AND pools_sold > 0 ORDER BY rugs_window DESC, pools_sold, wallet",
+                (SELL_RUGS_MIN,)):
+            if len(top) >= TOP_N:
+                break
+            if r_w / p_s < need or not _listable(w, kinds.get(w), hidden):
+                continue
+            top.append({"wallet": w if show else None, "rugs": r_w, "pools_sold": p_s, "usd": round(usd or 0, 2),
+                        "first_ts": first, "last_ts": last})
+    block = {"pools": len(mine),
+             "rugs": sum(1 for r in mine if r["rug"] and r["crash_min"] is not None and r["crash_min"] <= 29),
+             "first_ts": min(ts) if ts else None, "last_ts": max(ts) if ts else None,
+             "base": {"rugs_window": rugs_w, "pools_sold": sold}, "top": top}
+    cover = {"pools": block["pools"], "first_ts": block["first_ts"], "last_ts": block["last_ts"],
+             "ready": bool(n_stats)}
+    return block, cover
+
+
+def _similar(rows, now):
+    out = {}
+    for lp in LAUNCHPADS:
+        for b in FDV_BANDS:
+            g = [r for r in rows if r["launchpad"] == lp and A.bucket_fdv(r["fdv0"]) == b]
+            if not g:
+                continue
+            t = _table(g, now)
+            comp = [r for r in g if _complete(r)]
+            c6 = [r for r in comp if _age_h(r, now) >= 6 and r["rug"] is not None]
+            out[f"{lp}|{b}"] = {
+                "n": len(g),
+                "cp": {str(cp): t["cp"][cp]["s"] for cp in LONG_CPS},
+                "lo": {str(cp): t["cp"][cp]["lo"] for cp in LONG_CPS},
+                "hi": {str(cp): t["cp"][cp]["hi"] for cp in LONG_CPS},
+                "ripe": {str(cp): t["cp"][cp]["ripe"] for cp in LONG_CPS},
+                "rug_share": round(sum(1 for r in c6 if r["rug"]) / len(c6), 4) if len(c6) >= A.MIN_GROUP else None,
+                "n_rug_known": len(c6), "where_rug": _where_counts(comp)["rug"]}
+    return out
+
+
+def _min_read(con, table):
+    r = _rows(con, f"SELECT MIN(read_ts) FROM {table}")
+    return r[0][0] if r else None
+
+
+def compute(con, now, rows):
+    """The data block of Graduation Survival 2 (summary()["lt2"]) from the fates rows; plain JSON-able data.
+
+    Survival under curve.groups, curve.cond7, deaths, similar and creators.groups is Kaplan-Meier with delayed entry:
+    a graduation counts from the age at which we first saw it. Every key named as_found, and months, holds the
+    pooled values of graduations as we found them (the method text, the month table and a grey reference line).
+    A value that cannot be shown yet is None. Reads the small tables once; no network; writes nothing."""
+    now = int(now)
+    comp = [r for r in rows if _complete(r)]
+    since = _since(rows)
+    created = [r["created_ts"] for r in rows if r["created_ts"]]
+    window = {"first_ts": min(created) if created else None, "last_ts": max(created) if created else None}
+    show, kinds, hidden = show_wallets(), _kinds(con), not_shown()
+    groups, tab = {}, None
+    for key in ("all",) + LAUNCHPADS:
+        groups[key], t = _group_block(rows if key == "all" else [r for r in rows if r["launchpad"] == key], now)
+        tab = tab or t
+    found = _table(rows, now, CPS2, entry=False)
+    older = [r["created_ts"] for r in rows
+             if r["created_ts"] and r["known_h"] is not None and r["known_h"] > max(168.0, r["entry_h"])]
+    raw168 = tab["raw"][168]["survival"]
+    cond_ok = {cp: bool(tab["cp"][cp]["ripe"] and raw168 > 0) for cp in LONG_CPS}
+    month_ok = _month_complete(rows)
+    months = _months(con, rows, now, window, month_ok)
+    rates = month_rates({"months": months})
+    sellers, sellers_cover = _sellers(con, rows, show, kinds, hidden)
+    chain_days = _rows(con, "SELECT COUNT(DISTINCT day) FROM chain_cohort")
+    long_due = long_done = 0
+    for r in rows:
+        if r["fin"] and r["alive_h"] and any(r["entry_h"] < cp and _age_h(r, now) >= cp + 24 for cp in LONG_CPS):
+            long_due += 1
+            long_done += 1 if r["life"] in LIFE_OK else 0
+    c6 = [r for r in comp if _age_h(r, now) >= 6]
+    a6 = [r for r in rows if _age_h(r, now) >= 6]
+    gt = {r[0] for r in _rows(con, "SELECT token FROM creators WHERE src = 'gt'")}
+    out = {
+        "v": 1, "computed": now, "window": window, "n": len(rows), "show_wallets": show,
+        "cohort": {"since_ts": since, "n": len(comp), "n_6h": len(c6),
+                   "n_7d": sum(1 for r in comp if _age_h(r, now) >= 168),
+                   "chain_days": (chain_days[0][0] or 0) if chain_days else 0,
+                   "chain_n": sum(1 for r in rows if r["chain"]),
+                   "chain_only": sum(1 for r in rows if r["chain"] and not r["ours"])},
+        "coverage": {
+            "long": {"due": long_due, "done": long_done, "since_ts": _min_read(con, "life")},
+            "rug": {"due": len(c6), "done": sum(1 for r in c6 if r["rug"] is not None),
+                    "since_ts": _min_read(con, "crash")},
+            "rug_all": {"due": len(a6), "done": sum(1 for r in a6 if r["rug"] is not None)},
+            "creator": {"due": len(rows), "done": sum(1 for r in rows if r["creator"] or r["token"] in gt),
+                        "since_ts": _min_read(con, "creators")},
+            "sellers": sellers_cover,
+            "entry_dropped": sum(1 for r in rows if r["known_h"] is None or r["known_h"] <= r["entry_h"])},
+        "curve": {
+            "cps": list(CPS2), "older_from_h": 168,
+            "older_window": {"first_ts": min(older) if older else None, "last_ts": max(older) if older else None},
+            "half_dead_h": _half_dead(tab), "groups": groups,
+            "as_found": {"n": len(rows), "cp": {str(cp): v["s"] for cp, v in found["cp"].items()},
+                         "pts": _pts(found)},
+            "cond7": {"n": tab["cp"][168]["n_risk"],
+                      "cp": {str(cp): round(tab["raw"][cp]["survival"] / raw168, 4) if cond_ok[cp] else None
+                             for cp in LONG_CPS},
+                      "ripe": {str(cp): cond_ok[cp] for cp in LONG_CPS}},
+            "eta_ts": _eta(tab, comp, since, now)},
+        "deaths": _deaths(tab, rows, comp),
+        "where": _where(rows, comp),
+        "rugs": _rugs(con, rows, comp, now, month_ok),
+        "creators": _creators(con, rows, comp, now, since, rates, show, kinds, hidden),
+        "sellers": sellers,
+        "months": months,
+        "similar": _similar(rows, now),
+        "latest": {r["pool"]: {"rug": r["rug"], "crash_min": r["crash_min"], "prior": r["prior"]}
+                   for r in sorted(rows, key=lambda r: -(r["created_ts"] or 0))[:LATEST_N]},
+    }
+    cap = _capture(con)
+    if cap:
+        out["capture"] = cap
     return out
 
 

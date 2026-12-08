@@ -4,6 +4,7 @@ One rule in one place: the fast Kaplan-Meier equals the old one float for float,
 only from the age at which it was first seen, silent pools die on an hourly grid (R1, behind SILENT_ZERO), day candles
 carry the fate to 90 days with the gap rule (R2), the rug / creator / seller joins (R3), the data block every page
 reads (compute) and the read-only counts command. No network, no key; every database is a temporary file."""
+import json
 import math
 import os
 import random
@@ -940,7 +941,8 @@ def _death(rng):
     return None
 
 
-def build_lt2(con, now=NOW2, seed=1, life_ok=1.0, live_days=12, per_day=26, hist_per_day=6):
+def build_lt2(con, now=NOW2, seed=1, life_ok=1.0, live_days=12, per_day=26, hist_per_day=6, hist_days=97,
+              long_mean=500.0):
     """A synthetic tracker database with every LT2 table (made-up pools and wallets, no real account):
     a live cohort seen from its first minutes (the last `live_days` days), history rows found 8 to 100 days after they
     graduated (mostly survivors, with day candles), two complete on-chain days, crash reads, creators (a few wallets
@@ -1023,7 +1025,7 @@ def build_lt2(con, now=NOW2, seed=1, life_ok=1.0, live_days=12, per_day=26, hist
             made.append(add("L", created, created + rng.randint(40, 900), _death(rng), lp=lp, life="ok"))
     day0 = now - now % DAY
     chain_days = (day0 - 50 * DAY, day0 - 62 * DAY)
-    for d in range(live_days + 1, 97):                                  # history: found 8 to 100 days later
+    for d in range(live_days + 1, hist_days):                           # history: found 8 to 100 days later
         day = day0 - d * DAY
         for _ in range(hist_per_day):
             created = int(day + rng.random() * DAY)
@@ -1032,7 +1034,7 @@ def build_lt2(con, now=NOW2, seed=1, life_ok=1.0, live_days=12, per_day=26, hist
             death = None if alive7 else _death(rng) or 100.0
             dd = None
             if alive7 and rng.random() < 0.85:
-                dd = 170 + rng.expovariate(1 / 500.0)
+                dd = 170 + rng.expovariate(1 / long_mean)
             life = None
             if alive7:
                 life = "ok" if rng.random() < life_ok else rng.choice(("empty", "partial", None))
@@ -1058,13 +1060,20 @@ def build_lt2(con, now=NOW2, seed=1, life_ok=1.0, live_days=12, per_day=26, hist
         dev = con.execute("SELECT creator FROM creators WHERE token=? AND src='curve'", (tok,)).fetchone()[0]
         if i % 3 == 0:
             con.execute("INSERT OR IGNORE INTO crash_sellers VALUES (?,?,?,?,?,?)", (pool, dev, "dev30", 400.0, 1, "early"))
+    # 0 and 1: listed; 2: an active bot (many rugs, a low share); 3: in not_shown.txt; 4: executable; 5: never read
     stats = ((sellers[0], 30, 24, 21000.0), (sellers[1], 12, 6, 5000.0), (sellers[2], 900, 40, 90000.0),
-             (sellers[3], 4, 2, 800.0), (sellers[4], 9, 7, 4000.0), (sellers[5], 8, 8, 3000.0))
+             (sellers[3], 12, 9, 800.0), (sellers[4], 9, 7, 4000.0), (sellers[5], 8, 8, 3000.0),
+             (_wallet('sell-few'), 2, 2, 100.0))
     for w, sold, rw, usd in stats:
         con.execute("INSERT INTO seller_stats VALUES (?,?,?,?,?,?,?)", (w, sold, rw, usd, now - 20 * DAY, now - DAY, now))
     for w in sellers[:4]:
         con.execute("INSERT INTO wallet_kind VALUES (?,?,?,?)", (w, lt2.SYSTEM_PROGRAM, 0, now - H))
     con.execute("INSERT INTO wallet_kind VALUES (?,?,?,?)", (sellers[4], lt2.SYSTEM_PROGRAM, 1, now - H))
+    # a program-derived address that a source reported as an ordinary creator: counted, never listed
+    odd = _wallet("odd", pda=True)
+    for (tok,) in con.execute("SELECT token FROM pools WHERE pool LIKE 'H%' ORDER BY pool LIMIT 5").fetchall():
+        con.execute("INSERT OR REPLACE INTO creators VALUES (?,?,?,?,?)", (tok, "gt", odd, 0, now - H))
+    con.execute("INSERT INTO wallet_kind VALUES (?,?,?,?)", (odd, lt2.SYSTEM_PROGRAM, 0, now - H))
     for hcount in range(48):
         hour = day0 - 12 * DAY + hcount * H
         con.execute("INSERT INTO capture VALUES (?,?,?,?,?,?,?,?,?)", (hour, "pumpswap", hour + DAY, 10, 11, 10, 1, 0, 0))
@@ -1079,19 +1088,20 @@ def build_lt2(con, now=NOW2, seed=1, life_ok=1.0, live_days=12, per_day=26, hist
         ds = time.strftime("%Y-%m-%d", time.gmtime(day0 - d * DAY))
         con.execute("INSERT INTO capture_days VALUES (?,?,?,?)", (ds, "onchain", 40, now))
     con.commit()
-    return {"repeat": repeat, "sellers": sellers, "made": made, "chain_days": chain_days}
+    return {"repeat": repeat, "sellers": sellers, "made": made, "chain_days": chain_days, "odd": odd}
 
 
 class Big(unittest.TestCase):
     """The big synthetic tracker, built once per class."""
     life_ok = 1.0
+    more = {}
 
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp()
         cls.path = os.path.join(cls.dir, "survival.db")
         con = store.connect(cls.path)
-        cls.info = build_lt2(con, life_ok=cls.life_ok)
+        cls.info = build_lt2(con, life_ok=cls.life_ok, **cls.more)
         con.close()
         cls.con = lt2._ro(cls.path)
         cls.hidden = os.path.join(cls.dir, "not_shown.txt")
@@ -1115,7 +1125,7 @@ COUNT_LABELS = ("graduations (n):", "entry buckets:", "discovery age per month",
                 "creators rows by src", "'gt' vs 'curve' creator:", "graduations with a known creator:",
                 "wallet_kind rows:", "seller_stats rows:", "crash_sellers rows:", "capture:", "capture rows:",
                 "chain_cohort rows:", "capture_days per month", "top 20 creators", "top 20 sellers", "time: fates",
-                "peak RSS:")
+                "time: compute", "peak RSS:")
 
 
 class Counts(Big):
@@ -1192,6 +1202,565 @@ class Counts(Big):
             self.assertIn("capture: none", text)
         finally:
             shutil.rmtree(d, ignore_errors=True)
+
+
+# ---------- the data block (compute) -----------------------------------------------------------------------------
+
+CONTRACT = os.path.join(ROOT, "tests", "data", "lt2_ugovor.json")
+DATA_KEYED = ("curve.groups", "curve.groups.*.cp", "similar", "latest")   # dicts whose keys are data, not fields
+OPTIONAL = ("capture", "creators.rug_dev_sold")
+
+
+def shape_errors(got, want, path=""):
+    """Where `got` leaves the shape of the contract example `want`: same keys at every level, the same kind of value
+    (a number for a number, a list for a list ...), None allowed for any value, lists may be empty."""
+    if want is None or got is None:
+        return []
+    if isinstance(want, dict):
+        if not isinstance(got, dict):
+            return [f"{path}: not an object"]
+        out = []
+        if path in DATA_KEYED:
+            ex = max(want.values(), key=lambda v: len(json.dumps(v)))
+            for k, v in got.items():
+                if not isinstance(k, str):
+                    out.append(f"{path}: key {k!r} is not a string")
+                out += shape_errors(v, ex, path + ".*")
+            return out
+        for k in want:
+            sub = f"{path}.{k}" if path else k
+            if k == "_note":
+                continue
+            if k not in got:
+                if sub not in OPTIONAL:
+                    out.append(f"{sub}: missing")
+                continue
+            out += shape_errors(got[k], want[k], sub)
+        return out + [f"{path}.{k}: not in the contract" for k in got if k not in want]
+    if isinstance(want, list):
+        if not isinstance(got, list):
+            return [f"{path}: not a list"]
+        if not want:
+            return []
+        ex = max(want, key=lambda v: len(json.dumps(v)))
+        return [e for i, v in enumerate(got) for e in shape_errors(v, ex, f"{path}[]")]
+    if isinstance(want, bool):
+        return [] if isinstance(got, bool) else [f"{path}: not true/false"]
+    if isinstance(want, (int, float)):
+        return [] if isinstance(got, (int, float)) and not isinstance(got, bool) else [f"{path}: not a number"]
+    if isinstance(want, str):
+        return [] if isinstance(got, str) else [f"{path}: not text"]
+    return [f"{path}: unexpected example"]
+
+
+def frow(event=None, last=200.0, entry=0.0, age_h=5000.0, now=NOW2, fin=True, alive_h=None, life="ok", **more):
+    """A fates row with only the keys the group tables read."""
+    r = {"event": event, "last": last, "entry_h": entry, "known_h": event if event is not None else last,
+         "created_ts": now - int(age_h * H), "fin": fin, "alive_h": (event is None or event > 170) if alive_h is None
+         else alive_h, "life": life, "chain": False}
+    r.update(more)
+    return r
+
+
+class Ripe(unittest.TestCase):
+    """When a checkpoint of a group is shown (the rule is internal; the pages only read `ripe`)."""
+
+    def cp(self, rows, cp, entry=True):
+        return lt2._table(rows, NOW2, lt2.CPS2, entry=entry)["cp"][cp]
+
+    def test_first_week_needs_twenty_rows_old_enough(self):
+        dead = [frow(event=0.5, last=0.5, age_h=30) for _ in range(10)]
+        young = [frow(last=10, age_h=10) for _ in range(50)]             # none of them has reached a day yet
+        self.assertFalse(self.cp(dead + [frow(last=30, age_h=30)] * 9 + young, 24)["ripe"])
+        self.assertIsNone(self.cp(dead + [frow(last=30, age_h=30)] * 9 + young, 24)["s"])
+        c = self.cp(dead + [frow(last=30, age_h=30)] * 10 + young, 24)
+        self.assertTrue(c["ripe"])
+        self.assertEqual(c["old"], 20)
+        self.assertIsNotNone(c["s"])
+        self.assertLessEqual(c["lo"], c["s"])
+        self.assertLessEqual(c["s"], c["hi"])
+        # a row found after the checkpoint is not one of its old rows, however old it is
+        late = [frow(last=900, entry=200.0) for _ in range(60)]
+        self.assertEqual(self.cp(late, 24)["old"], 0)
+        self.assertFalse(self.cp(late, 24)["ripe"])
+        self.assertIsNone(self.cp(late, 24)["s"])
+
+    def week(self, n=30):
+        return [frow(event=1.0, last=1.0) for _ in range(40)] + [frow(last=800.0) for _ in range(n)]
+
+    def test_after_the_week_it_also_needs_the_day_reads(self):
+        rows = self.week()
+        c = self.cp(rows, 720)
+        self.assertTrue(c["ripe"])
+        self.assertEqual((c["n_risk"], c["min_risk"], c["known"]), (30, 30, 70))
+        self.assertEqual(c["s"], round(30 / 70, 4))
+        # one of thirty reads missing is still nearly all of them; two are not (below 95 %)
+        rows[-1]["life"] = None
+        self.assertTrue(self.cp(rows, 720)["ripe"])
+        rows[-2]["life"] = "error"
+        c = self.cp(rows, 720)
+        self.assertFalse(c["ripe"])
+        self.assertIsNone(c["s"])
+        self.assertIsNone(c["lo"])
+        rows[-2]["life"] = "partial"                 # a finished read, even a short one, counts as done
+        self.assertTrue(self.cp(rows, 720)["ripe"])
+        self.assertFalse(self.cp(rows, 1440)["ripe"])    # nobody is known to 60 days
+
+    def test_after_the_week_it_needs_enough_rows_at_risk_all_the_way(self):
+        # 40 rows seen from the start and known to 400 h, 40 more found at 600 h: the risk set is empty in between
+        rows = [frow(event=1.0, last=1.0) for _ in range(40)] + [frow(last=400.0) for _ in range(40)] \
+            + [frow(last=900.0, entry=600.0) for _ in range(40)]
+        c = self.cp(rows, 720)
+        self.assertEqual((c["n_risk"], c["min_risk"]), (40, 0))
+        self.assertFalse(c["ripe"])
+        self.assertIsNone(c["s"])
+        for r in rows[40:80]:
+            r["last"] = r["known_h"] = 650.0                             # now somebody is at risk on every day
+        c = self.cp(rows, 720)
+        self.assertEqual((c["n_risk"], c["min_risk"]), (40, 40))
+        self.assertTrue(c["ripe"])
+
+    def test_a_later_checkpoint_is_never_shown_past_a_hidden_one(self):
+        rows = [frow(event=1.0, last=1.0) for _ in range(40)] + [frow(last=800.0, age_h=900) for _ in range(30)] \
+            + [frow(last=1500.0, entry=730.0) for _ in range(30)]
+        tab = lt2._table(rows, NOW2, lt2.CPS2)["cp"]
+        self.assertTrue(tab[720]["ripe"])
+        for r in rows[40:70]:
+            r["life"] = None
+        tab = lt2._table(rows, NOW2, lt2.CPS2)["cp"]
+        self.assertFalse(tab[720]["ripe"])
+        self.assertFalse(tab[1440]["ripe"])
+        self.assertEqual(tab[1440]["n_risk"], 30)
+
+    def test_the_curve_is_cut_at_the_last_shown_checkpoint(self):
+        rows = self.week() + [frow(event=900.0, last=900.0, entry=850.0) for _ in range(5)]
+        tab = lt2._table(rows, NOW2, lt2.CPS2)
+        pts = lt2._pts(tab)
+        self.assertEqual(pts[0], [0.0, 1.0])
+        self.assertEqual(pts[-1][0], 720.0)
+        self.assertTrue(all(t <= 720 for t, _s in pts))
+        many = [frow(event=0.001 * i, last=0.001 * i, age_h=30) for i in range(1, 900)] + [frow(last=30, age_h=30)] * 30
+        tab = lt2._table(many, NOW2, lt2.CPS2)
+        pts = lt2._pts(tab, 200)
+        self.assertLessEqual(len(pts), 210)
+        self.assertEqual(pts[-1], [24.0, round(tab["raw"][24]["survival"], 4)])
+        self.assertEqual(lt2._pts(lt2._table([], NOW2, lt2.CPS2)), [[0.0, 1.0]])
+
+
+class Block(Big):
+    """lt2.compute on the big fixture: the contract, and what each part counts."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.d = lt2.compute(cls.con, NOW2, cls.rows)
+        cls.comp = [r for r in cls.rows if r["entry_h"] < 1 or r["chain"]]
+
+    def test_matches_the_contract(self):
+        with open(CONTRACT, encoding="utf-8") as f:
+            want = json.load(f)
+        self.assertEqual(shape_errors(self.d, want), [])
+        self.assertEqual(json.loads(json.dumps(self.d)), self.d)             # plain JSON, string keys
+        self.assertEqual(list(self.d["curve"]["groups"]), ["all", "pump.fun", "letsbonk", "bags"])
+        for g in self.d["curve"]["groups"].values():
+            self.assertEqual(list(g["cp"]), [str(c) for c in lt2.CPS2])
+        self.assertIn("capture", self.d)
+        self.assertIn("rug_dev_sold", self.d["creators"])
+        self.assertEqual((self.d["v"], self.d["computed"], self.d["n"]), (1, NOW2, len(self.rows)))
+        self.assertEqual(len(self.d["latest"]), 30)
+        newest = sorted(self.rows, key=lambda r: -r["created_ts"])[:30]
+        self.assertEqual(set(self.d["latest"]), {r["pool"] for r in newest})
+        self.assertEqual(self.d["latest"][newest[0]["pool"]],
+                         {"rug": newest[0]["rug"], "crash_min": newest[0]["crash_min"], "prior": newest[0]["prior"]})
+
+    def test_the_shape_check_itself_sees_a_difference(self):
+        with open(CONTRACT, encoding="utf-8") as f:
+            want = json.load(f)
+        bad = json.loads(json.dumps(self.d))
+        bad["cohort"]["extra"] = 1
+        del bad["deaths"]["share"]
+        bad["curve"]["groups"]["all"]["cp"]["24"]["ripe"] = "yes"
+        bad["months"][0]["n"] = "many"
+        errs = shape_errors(bad, want)
+        self.assertEqual(len(errs), 4, errs)
+
+    def test_cohort_is_what_we_saw_from_the_start(self):
+        c = self.d["cohort"]
+        self.assertEqual(c["n"], len(self.comp))
+        self.assertEqual(c["n_6h"], sum(1 for r in self.comp if NOW2 - r["created_ts"] >= 6 * H))
+        self.assertEqual(c["n_7d"], sum(1 for r in self.comp if NOW2 - r["created_ts"] >= 168 * H))
+        self.assertEqual((c["chain_days"], c["chain_n"], c["chain_only"]), (2, 60, 48))
+        # the live cohort is the last 12 days: its first UTC day, never one of the two older on-chain days
+        day0 = NOW2 - NOW2 % DAY
+        self.assertEqual(c["since_ts"], day0 - 12 * DAY)
+        self.assertEqual(self.d["window"], {"first_ts": min(r["created_ts"] for r in self.rows),
+                                            "last_ts": max(r["created_ts"] for r in self.rows)})
+
+    def test_main_curve_counts_each_graduation_from_the_age_we_saw_it(self):
+        items = [(r["event"], r["last"]) for r in self.rows]
+        entry = [r["entry_h"] for r in self.rows]
+        honest, _c = km_entry_ref(items, entry, lt2.CPS2)
+        found, _c = km_ref(items, lt2.CPS2)
+        g = self.d["curve"]["groups"]["all"]
+        for cp in lt2.CPS2:
+            c = g["cp"][str(cp)]
+            self.assertEqual(c["n_risk"], honest[cp]["at_risk"])
+            self.assertEqual(c["min_risk"], honest[cp]["min_risk"])
+            if c["ripe"]:
+                self.assertEqual(c["s"], honest[cp]["survival"])
+                self.assertLessEqual(c["lo"], c["s"])
+                self.assertLessEqual(c["s"], c["hi"])
+            else:
+                self.assertEqual((c["s"], c["lo"], c["hi"]), (None, None, None))
+            af = self.d["curve"]["as_found"]["cp"][str(cp)]
+            if af is not None:
+                self.assertEqual(af, found[cp]["survival"])
+        self.assertTrue(g["cp"]["24"]["ripe"])
+        self.assertTrue(g["cp"]["720"]["ripe"])
+        self.assertFalse(g["cp"]["2160"]["ripe"])
+        # as found reads about twice as high at a day: the survivors found weeks later are pooled in
+        self.assertGreater(self.d["curve"]["as_found"]["cp"]["24"], 1.8 * g["cp"]["24"]["s"])
+        self.assertEqual(self.d["curve"]["as_found"]["n"], len(self.rows))
+        self.assertEqual(g["n"], len(self.rows))
+        self.assertEqual(g["n_entered"], sum(1 for r in self.rows if r["known_h"] > r["entry_h"]))
+        self.assertEqual(self.d["coverage"]["entry_dropped"], len(self.rows) - g["n_entered"])
+        self.assertFalse(g["small"])
+        self.assertTrue(self.d["curve"]["groups"]["bags"]["small"])
+        self.assertEqual(self.d["curve"]["groups"]["letsbonk"],
+                         {"n": 0, "n_entered": 0, "small": True, "pts": [[0.0, 1.0]],
+                          "cp": {str(cp): {"s": None, "lo": None, "hi": None, "n_risk": 0, "min_risk": 0, "old": 0,
+                                           "known": 0, "ripe": False} for cp in lt2.CPS2}})
+        self.assertEqual(g["pts"][0], [0.0, 1.0])
+        self.assertEqual(g["pts"][-1], [720.0, g["cp"]["720"]["s"]])
+        self.assertLessEqual(len(g["pts"]), 212)
+        hon_curve = km_entry_ref(items, entry, lt2.CPS2)[1]
+        self.assertEqual(self.d["curve"]["half_dead_h"], next(round(t, 2) for t, sv in hon_curve if sv <= 0.5))
+
+    def test_after_the_week(self):
+        cv = self.d["curve"]
+        g = cv["groups"]["all"]["cp"]
+        self.assertEqual(cv["cond7"]["n"], g["168"]["n_risk"])
+        self.assertEqual(cv["cond7"]["ripe"], {"720": True, "1440": False, "2160": False})
+        self.assertAlmostEqual(cv["cond7"]["cp"]["720"], g["720"]["s"] / g["168"]["s"], places=3)
+        self.assertEqual((cv["cond7"]["cp"]["1440"], cv["cond7"]["cp"]["2160"]), (None, None))
+        self.assertIsNone(cv["eta_ts"]["720"])                               # shown already: nothing to wait for
+        for cp in ("1440", "2160"):
+            self.assertIsInstance(cv["eta_ts"][cp], int)
+            self.assertGreaterEqual(cv["eta_ts"][cp], NOW2 + DAY)
+        older = [r["created_ts"] for r in self.rows if r["known_h"] > max(168, r["entry_h"])]
+        self.assertEqual(cv["older_window"], {"first_ts": min(older), "last_ts": max(older)})
+        self.assertEqual((cv["cps"], cv["older_from_h"]), (list(lt2.CPS2), 168))
+        cov = self.d["coverage"]["long"]
+        self.assertEqual(cov["due"], cov["done"])
+        self.assertGreater(cov["due"], 100)
+
+    def test_deaths_per_window(self):
+        dd = self.d["deaths"]
+        g = self.d["curve"]["groups"]["all"]["cp"]
+        self.assertEqual(dd["bins"], ["lt1h", "1to6h", "6to24h", "1to3d", "3to7d", "7to30d", "30to90d"])
+        self.assertEqual(dd["share"][0], round(1 - g["1"]["s"], 4))
+        self.assertEqual(dd["share"][5], round(g["168"]["s"] - g["720"]["s"], 4))
+        self.assertIsNone(dd["share"][6])                                    # 90 days is not shown yet
+        self.assertAlmostEqual(sum(dd["share"][:6]), 1 - g["720"]["s"], places=3)
+        kept = [(r["entry_h"], r["known_h"], r["event"]) for r in self.rows if r["known_h"] > r["entry_h"]]
+        edges = (0, 1, 6, 24, 72, 168, 720, 2160)
+        for i in range(7):
+            a, b = edges[i], edges[i + 1]
+            self.assertEqual(dd["deaths"][i], sum(1 for en, ex, ev in kept if ev is not None and a < ev <= b))
+            self.assertEqual(dd["n_risk"][i], sum(1 for en, ex, ev in kept if en < b and ex > a))
+        self.assertEqual(dd["n"], len(self.rows))
+        rm = dd["rug_minutes"]
+        mins = sorted(r["crash_min"] for r in self.comp if r["rug"])
+        self.assertEqual(rm["total"], len(mins))
+        self.assertEqual(sum(rm["n"]), len(mins))
+        self.assertEqual(rm["n"][0], sum(1 for m in mins if m < 5))
+        self.assertEqual(rm["n"][2], sum(1 for m in mins if 15 <= m < 30))
+        self.assertEqual(len(rm["q"]), 21)
+        self.assertEqual((rm["q"][0], rm["q"][-1]), (round(mins[0], 1), round(mins[-1], 1)))
+        self.assertEqual(rm["q"], sorted(rm["q"]))
+
+    def test_where_they_die_and_the_rug_tables(self):
+        w = self.d["where"]
+        rugs = [r for r in self.comp if r["rug"]]
+        slow = [r for r in self.comp if r["cause"] == "slow"]
+        self.assertEqual((w["n_rug"], w["n_slow"]), (len(rugs), len(slow)))
+        self.assertEqual(w["rug"][1], sum(1 for r in rugs if 30_000 <= r["pre_fdv"] < 50_000))
+        self.assertEqual(w["slow"][3], sum(1 for r in slow if 100_000 <= r["peak_fdv"] < 250_000))
+        self.assertEqual(w["top_rug_band"], w["bands"][w["rug"].index(max(w["rug"]))])
+        self.assertEqual(w["as_found"]["n_rug"], sum(1 for r in self.rows if r["rug"]))
+        self.assertGreater(w["as_found"]["n_slow"], w["n_slow"])
+        rg = self.d["rugs"]
+        c6 = [r for r in self.comp if NOW2 - r["created_ts"] >= 6 * H and r["rug"] is not None]
+        self.assertEqual((rg["share6h"]["n"], rg["share6h"]["rug"]), (len(c6), sum(1 for r in c6 if r["rug"])))
+        self.assertIs(rg["share6h"]["about"], True)       # one variant of the rule finds clearly fewer rugs here
+        old = [r for r in self.comp if NOW2 - r["created_ts"] >= 170 * H and r["rug"] is not None]
+        self.assertEqual([x["key"] for x in rg["rows"]], ["all", "pump.fun", "letsbonk", "bags"])
+        a = rg["rows"][0]
+        self.assertEqual(a["n"], len(old))
+        self.assertEqual(a["rug"], sum(1 for r in old if r["rug"]))
+        self.assertEqual(a["slow"], sum(1 for r in old if not r["rug"] and r["event"] is not None and r["event"] <= 168))
+        self.assertEqual(a["n"], a["rug"] + a["slow"] + a["alive"])
+        self.assertEqual(sum(x["n"] for x in rg["rows"][1:]), a["n"])
+        self.assertEqual([m["complete"] for m in rg["months"]], [False, False, False, True])
+        self.assertEqual(sum(m["n"] for m in rg["months"]),
+                         sum(1 for r in self.rows if NOW2 - r["created_ts"] >= 170 * H and r["rug"] is not None))
+        cov = self.d["coverage"]
+        self.assertEqual(cov["rug"], {"due": self.d["cohort"]["n_6h"], "done": len(c6), "since_ts": NOW2 - H})
+        self.assertGreater(cov["rug_all"]["due"], cov["rug"]["due"])
+        self.assertNotIn("sens", json.dumps(self.d))
+
+    def test_months_are_as_found_and_hold_only_our_own_rows(self):
+        ms = self.d["months"]
+        ours = [r for r in self.rows if r["ours"]]
+        self.assertEqual(sum(m["n"] for m in ms), len(ours))
+        self.assertEqual(len(self.rows) - len(ours), 48)                     # the on-chain sample's own finds
+        for m in ms:
+            items = [(r["event"], r["last"]) for r in ours
+                     if time.strftime("%Y-%m", time.gmtime(r["created_ts"])) == m["key"]]
+            ref, _c = km_ref(items, lt2.CPS2)
+            self.assertEqual(m["n"], len(items))
+            for cp in (1, 6, 24, 72, 168):
+                self.assertTrue(m["ripe"][str(cp)])
+                self.assertEqual(m["cp"][str(cp)], ref[cp]["survival"])
+            for cp in lt2.CPS2:
+                self.assertEqual(m["cp"][str(cp)] is not None, m["ripe"][str(cp)])
+        self.assertEqual([m["complete"] for m in ms], [False, False, False, True])
+        jan = next(m for m in ms if m["key"] == "2026-01")
+        # the two on-chain days counted 60 pump.fun migrations each; we hold 6 a day of them ourselves
+        self.assertEqual((jan["coverage"], jan["coverage_src"]), (0.1, "migr"))
+        self.assertEqual(ms[-1]["coverage_src"], "onchain")
+        self.assertEqual((ms[0]["coverage"], ms[0]["coverage_src"]), (None, None))
+        self.assertEqual(ms[-1]["per_day"], round(ms[-1]["n"] / 11, 1))      # eleven days of March in the window
+        self.assertEqual(lt2.month_rates(self.d), {m["key"]: round(1 - m["cp"]["24"], 4) for m in ms})
+
+    def test_creators(self):
+        c = self.d["creators"]
+        known = [r for r in self.rows if r["creator"]]
+        by = {}
+        for r in known:
+            by.setdefault(r["creator"], []).append(r)
+        self.assertEqual((c["n_known"], c["n_creators"]), (len(known), len(by)))
+        multi = {w: v for w, v in by.items() if len(v) >= 3}
+        self.assertEqual(c["multi_wallets"], len(multi))
+        self.assertEqual(c["multi_share"], round(sum(len(v) for v in multi.values()) / len(known), 4))
+        ck = [r for r in self.comp if r["creator"]]
+        self.assertEqual(c["repeat_n"], sum(1 for r in ck if r["prior"] >= 1))
+        self.assertEqual(c["repeat_share"], round(c["repeat_n"] / len(ck), 4))
+        self.assertEqual(c["base"]["n"], len(self.comp))
+        self.assertEqual(c["base"]["since_ts"], self.d["cohort"]["since_ts"])
+        self.assertEqual(sum(g["n"] for g in c["groups"].values()), len(ck))         # inside the complete cohort only
+        first = [r for r in ck if r["prior"] == 0]
+        ref, _c = km_entry_ref([(r["event"], r["last"]) for r in first], [r["entry_h"] for r in first], (24, 168))
+        self.assertEqual(c["groups"]["first"]["n"], len(first))
+        self.assertEqual(c["groups"]["first"]["s24"], ref[24]["survival"])
+        self.assertTrue(c["groups"]["first"]["ripe168"])
+        self.assertEqual((c["groups"]["1to2"]["s24"], c["groups"]["1to2"]["ripe24"]), (None, False))
+        self.assertEqual(c["groups"]["1to2"]["pts"], [[0.0, 1.0]])
+        self.assertLessEqual(len(c["groups"]["first"]["pts"]), 70)
+        self.assertEqual(self.d["coverage"]["creator"]["due"], len(self.rows))
+        self.assertGreaterEqual(self.d["coverage"]["creator"]["done"], len(known))
+        rugs = {r["pool"]: r for r in self.rows if r["rug"]}
+        cs = self.con.execute("SELECT pool, wallet, win FROM crash_sellers").fetchall()
+        with_tr = {p for p, _w, win in cs if win == "crash" and p in rugs}
+        dev = {p for p, w, _win in cs if p in with_tr and w == rugs[p]["creator"]}
+        self.assertEqual(c["rug_dev_sold"], {"rugs_with_trades": len(with_tr), "dev_sold": len(dev)})
+        self.assertGreater(len(dev), 0)
+
+    def test_only_ordinary_wallets_are_listed(self):
+        rep, top = self.info["repeat"], self.d["creators"]["top"]
+        listed = [t["wallet"] for t in top]
+        # 0 is in not_shown.txt, 7 is a program, 9 was never read; 8 is an emptied ordinary wallet
+        self.assertEqual(set(listed), set(rep[1:7]) | {rep[8]})
+        self.assertNotIn(self.info["odd"], listed)       # a program-derived address is counted but never listed
+        self.assertEqual(sum(1 for r in self.rows if r["creator"] == self.info["odd"]), 5)
+        for w in listed:
+            self.assertTrue(lt2.listable(self.con, w))
+        self.assertEqual([t["n"] for t in top], sorted((t["n"] for t in top), reverse=True))
+        rates = lt2.month_rates(self.d)
+        for t in top:
+            h = lt2.creator_history(self.con, t["wallet"], month_rates=rates, limit=3, now=NOW2)
+            self.assertEqual({k: t[k] for k in ("n", "died_24h", "expected_died_24h", "rugs", "rugs_known", "alive_7d",
+                                                "old_7d", "first_ts", "last_ts")},
+                             {k: h[k] for k in ("n", "died_24h", "expected_died_24h", "rugs", "rugs_known", "alive_7d",
+                                                "old_7d", "first_ts", "last_ts")})
+            self.assertEqual(t["recent"], h["items"])
+            self.assertGreaterEqual(t["n"], 3)
+            self.assertIn(t["src"], ("gt", "curve"))
+            self.assertIsNotNone(t["expected_died_24h"])
+        text = json.dumps(self.d)
+        for w in (rep[0], rep[7], rep[9], self.info["odd"]):
+            self.assertNotIn(w, text)
+
+    def test_sellers_are_listed_by_share_not_by_count(self):
+        sel, s = self.info["sellers"], self.d["sellers"]
+        self.assertEqual([t["wallet"] for t in s["top"]], [sel[0], sel[1]])
+        # sel[2] sold just before the crash in 40 rugs, but it sells in 900 tokens: an active bot, not listed
+        self.assertEqual(s["top"][0], {"wallet": sel[0], "rugs": 24, "pools_sold": 30, "usd": 21000.0,
+                                       "first_ts": NOW2 - 20 * DAY, "last_ts": NOW2 - DAY})
+        tot = self.con.execute("SELECT SUM(rugs_window), SUM(pools_sold) FROM seller_stats").fetchone()
+        self.assertEqual(s["base"], {"rugs_window": tot[0], "pools_sold": tot[1]})
+        text = json.dumps(self.d)
+        for w in sel[2:]:
+            self.assertNotIn(w, text)
+        pools = {r[0] for r in self.con.execute("SELECT DISTINCT pool FROM crash_sellers WHERE src='early'")}
+        mine = [r for r in self.rows if r["pool"] in pools]
+        self.assertEqual(s["pools"], len(mine))
+        self.assertEqual(s["rugs"], sum(1 for r in mine if r["rug"] and r["crash_min"] <= 29))
+        self.assertEqual((s["first_ts"], s["last_ts"]), (min(r["created_ts"] for r in mine),
+                                                         max(r["created_ts"] for r in mine)))
+        self.assertEqual(self.d["coverage"]["sellers"], {"pools": s["pools"], "first_ts": s["first_ts"],
+                                                         "last_ts": s["last_ts"], "ready": True})
+
+    def test_switch_off_hides_every_wallet(self):
+        with mock.patch.dict(os.environ, {"LONGTAIL_SHOW_WALLETS": "0"}):
+            d = lt2.compute(self.con, NOW2, self.rows)
+        self.assertIs(d["show_wallets"], False)
+        self.assertIs(self.d["show_wallets"], True)
+        self.assertEqual(len(d["creators"]["top"]), len(self.d["creators"]["top"]))
+        self.assertEqual(len(d["sellers"]["top"]), 2)
+        for t in d["creators"]["top"]:
+            self.assertIsNone(t["wallet"])
+            self.assertEqual(t["recent"], [])            # a wallet's tokens would name the wallet
+        for t in d["sellers"]["top"]:
+            self.assertIsNone(t["wallet"])
+        text = json.dumps(d)
+        for w in self.info["repeat"] + self.info["sellers"]:
+            self.assertNotIn(w, text)
+        with open(CONTRACT, encoding="utf-8") as f:
+            self.assertEqual(shape_errors(d, json.load(f)), [])
+
+    def test_similar_starts_and_capture(self):
+        sim = self.d["similar"]
+        self.assertTrue(set(sim) <= {f"{lp}|{b}" for lp in ("pump.fun", "letsbonk", "bags")
+                                     for b in ("<$50k", "$50-100k", ">=$100k")})
+        self.assertEqual(sum(g["n"] for g in sim.values()), len(self.rows))
+        key = "pump.fun|<$50k"
+        g = [r for r in self.rows if r["launchpad"] == "pump.fun" and r["fdv0"] < 50_000]
+        c6 = [r for r in g if (r["entry_h"] < 1 or r["chain"]) and NOW2 - r["created_ts"] >= 6 * H
+              and r["rug"] is not None]
+        self.assertEqual(sim[key]["n"], len(g))
+        self.assertEqual(sim[key]["n_rug_known"], len(c6))
+        self.assertEqual(sim[key]["rug_share"], round(sum(1 for r in c6 if r["rug"]) / len(c6), 4))
+        self.assertEqual(sum(sim[key]["where_rug"]), sum(1 for r in g if (r["entry_h"] < 1 or r["chain"]) and r["rug"]))
+        self.assertIsNone(sim["bags|<$50k"]["rug_share"])                    # five graduations are not a share
+        for v in sim.values():
+            for cp in ("720", "1440", "2160"):
+                self.assertEqual(v["cp"][cp] is not None, v["ripe"][cp])
+        self.assertEqual(self.d["capture"], {"since_ts": NOW2 - NOW2 % DAY - 12 * DAY, "hours": 48, "ours": 480,
+                                             "still_listed_7d": 0.6, "alive7_still_listed": 1.0,
+                                             "dead7_still_listed": 0.5, "missed_live": 0.0909})
+
+
+class BlockNinetyDays(Big):
+    """A longer history with slower deaths: every checkpoint to 90 days is shown."""
+    more = {"hist_days": 230, "long_mean": 6000.0, "hist_per_day": 5}
+
+    def test_death_shares_add_up_to_everything_that_died(self):
+        d = lt2.compute(self.con, NOW2, self.rows)
+        g = d["curve"]["groups"]["all"]["cp"]
+        for cp in lt2.CPS2:
+            self.assertTrue(g[str(cp)]["ripe"], cp)
+        self.assertEqual(d["curve"]["eta_ts"], {"720": None, "1440": None, "2160": None})
+        self.assertEqual(d["curve"]["cond7"]["ripe"], {"720": True, "1440": True, "2160": True})
+        share = d["deaths"]["share"]
+        self.assertTrue(all(x is not None and x >= 0 for x in share))
+        self.assertAlmostEqual(sum(share), 1 - g["2160"]["s"], places=6)
+        self.assertEqual(g["2160"]["s"], round(g["2160"]["s"], 4))
+        self.assertEqual(d["curve"]["groups"]["all"]["pts"][-1][0], 2160.0)
+        with open(CONTRACT, encoding="utf-8") as f:
+            self.assertEqual(shape_errors(d, json.load(f)), [])
+
+
+class BlockReadsUnfinished(Big):
+    """Four in ten day-candle reads have not come back in full: nothing after the first week is shown."""
+    life_ok = 0.6
+
+    def test_nothing_after_the_week_is_shown(self):
+        d = lt2.compute(self.con, NOW2, self.rows)
+        g = d["curve"]["groups"]["all"]["cp"]
+        self.assertTrue(g["168"]["ripe"])
+        cov = d["coverage"]["long"]
+        self.assertGreater(cov["due"], 100)
+        self.assertLess(cov["done"], 0.95 * cov["due"])
+        for cp in ("720", "1440", "2160"):
+            self.assertFalse(g[cp]["ripe"])
+            self.assertEqual((g[cp]["s"], g[cp]["lo"], g[cp]["hi"]), (None, None, None))
+            self.assertIsNone(d["curve"]["cond7"]["cp"][cp])
+            self.assertIsNone(d["curve"]["as_found"]["cp"][cp])
+        self.assertEqual(d["deaths"]["share"][5:], [None, None])
+        self.assertIsNotNone(d["deaths"]["share"][4])
+        self.assertEqual(d["curve"]["groups"]["all"]["pts"][-1][0], 168.0)
+        for m in d["months"]:
+            self.assertEqual([m["ripe"][cp] for cp in ("720", "1440", "2160")], [False, False, False])
+        for cp in ("720", "1440", "2160"):
+            self.assertGreaterEqual(d["curve"]["eta_ts"][cp], NOW2 + DAY)
+
+
+class BlockEmpty(Db):
+    """Missing, empty and partly filled tables: the block keeps its shape and says "not yet"."""
+
+    def contract(self):
+        with open(CONTRACT, encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_no_rows_at_all(self):
+        d = lt2.compute(self.con, NOW2, lt2.fates(self.con))
+        self.assertEqual(shape_errors(d, self.contract()), [])
+        self.assertEqual((d["n"], d["cohort"]["n"], d["cohort"]["since_ts"]), (0, 0, None))
+        self.assertEqual(d["window"], {"first_ts": None, "last_ts": None})
+        self.assertEqual((d["months"], d["similar"], d["latest"], d["creators"]["top"], d["sellers"]["top"]),
+                         ([], {}, {}, [], []))
+        self.assertNotIn("capture", d)
+        self.assertNotIn("rug_dev_sold", d["creators"])
+        self.assertEqual(d["curve"]["eta_ts"], {"720": None, "1440": None, "2160": None})
+        self.assertEqual(d["deaths"]["share"], [None] * 7)
+        self.assertEqual(d["deaths"]["rug_minutes"]["q"], [])
+        self.assertIs(d["coverage"]["sellers"]["ready"], False)
+        self.assertEqual(lt2.month_rates(d), {})
+        json.dumps(d)
+
+    def test_the_tables_of_8_dec_only(self):
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        from test_longtailui_offline import NOW, build_db
+        self.con.close()
+        build_db(self.path)
+        self.con = lt2._ro(self.path)
+        rows = lt2.fates(self.con)
+        d = lt2.compute(self.con, NOW, rows)
+        self.assertEqual(shape_errors(d, self.contract()), [])
+        self.assertEqual(d["n"], len(rows))
+        self.assertGreater(d["n"], 100)
+        self.assertNotIn("capture", d)
+        self.assertNotIn("rug_dev_sold", d["creators"])
+        self.assertEqual(d["coverage"]["rug"]["done"], 0)
+        self.assertEqual(d["coverage"]["long"], {"due": 0, "done": 0, "since_ts": None})
+        self.assertEqual((d["rugs"]["share6h"], d["where"]["n_rug"], d["where"]["top_rug_band"]),
+                         ({"n": 0, "rug": 0, "about": False}, 0, None))
+        self.assertEqual((d["creators"]["n_known"], d["creators"]["repeat_share"], d["cohort"]["chain_days"]),
+                         (0, None, 0))
+        self.assertEqual(d["sellers"], {"pools": 0, "rugs": 0, "first_ts": None, "last_ts": None,
+                                        "base": {"rugs_window": 0, "pools_sold": 0}, "top": []})
+        found, _c = km_ref([(r["event"], r["last"]) for r in rows], lt2.CPS2)
+        for cp in (1, 6, 24):
+            self.assertEqual(d["curve"]["as_found"]["cp"][str(cp)], found[cp]["survival"])
+        for m in d["months"]:
+            self.assertEqual((m["coverage"], m["coverage_src"]), (None, None))
+
+    def test_tables_created_but_still_empty(self):
+        self.con.executescript(LT2_DDL)
+        for i in range(30):
+            self.pool(f"P{i}", T0 + i * 600)
+            self.obs(f"P{i}", T0 + i * 600, [0.2, 2.0])
+        self.con.commit()
+        d = lt2.compute(self.con, T0 + 3 * H + 30 * 600, lt2.fates(self.con))
+        self.assertEqual(shape_errors(d, self.contract()), [])
+        self.assertEqual((d["n"], d["cohort"]["n"], d["cohort"]["since_ts"]), (30, 30, T0))
+        self.assertTrue(d["curve"]["groups"]["all"]["cp"]["1"]["ripe"])
+        self.assertEqual(d["curve"]["groups"]["all"]["cp"]["1"]["s"], 1.0)
+        self.assertFalse(d["curve"]["groups"]["all"]["cp"]["6"]["ripe"])
+        self.assertNotIn("capture", d)
+        self.assertNotIn("rug_dev_sold", d["creators"])
+        self.assertEqual(d["coverage"]["rug_all"], {"due": 13, "done": 0})   # thirteen are six hours old
 
 
 class Speed(unittest.TestCase):
