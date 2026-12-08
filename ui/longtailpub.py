@@ -2,6 +2,7 @@
 
   /graduation-survival, /hr/prezivljavanje-nakon-bondanja    survival of pump.fun / letsbonk / bags graduations
   /graduation-survival/api-usage                             the judges' card: where the CoinGecko API calls went
+  /graduation-survival/sample.tsv                            the judges' sample list (plain text; run_ui sends it)
 
 Data: the tracker's own database (longtail/, run_longtail.py jobs), read only, never created here. The numbers use the
 tracker's one death rule (longtail/analyze.fate, Kaplan-Meier from longtail/analyze.km); the per-pool paths are read
@@ -416,6 +417,72 @@ def summary():
 def drop_cache():
     with _lock:
         _mem.update(t=0.0, data=None, db=None, busy=False)
+    with _sample_lock:
+        _sample_mem.update(t=0.0, db=None, body=None)
+
+
+# ---------- the judges' sample list ----------------------------------------------------------------------------------
+# 8.12. (HK-LISTA, owner: "napravi sve što treba za hackathon"): /graduation-survival/sample.tsv is one past UTC day of
+# graduations as `longtail/sample.py export_list` writes it (pool, token mint, launchpad, created_ts: public on-chain
+# identifiers, no wallet, holder, name or price), so `run_longtail.py sample --fetch-list` gets the judges' list from
+# the live site and nobody has to open a shell. Read only (the same _ro connection as the pages), never a network call;
+# run_ui sends it as text/plain, noindex, nofollow, public for an hour; it is not in the sitemap or robots.txt.
+SAMPLE = {"en": "/graduation-survival/sample.tsv"}   # English only, no HR twin
+SAMPLE_MIN_AGE_D = 9      # every graduation of the chosen day is at least this many days old (7-day path + margin)
+SAMPLE_CAP = 200          # rows, oldest first (export_list's cut)
+SAMPLE_TTL_S = 3600       # the body is kept in memory this long
+SAMPLE_LOOKBACK = 14      # past days tried when the newest old-enough day has no row of a known launchpad
+SAMPLE_UNAVAILABLE = b"The sample list is not available right now, please try again later.\n"
+_sample_lock = threading.Lock()
+_sample_mem = {"t": 0.0, "db": None, "body": None}
+
+
+def sample_text(path=None, now=None):
+    """The list text (comment line + export_list) for the newest UTC day whose graduations are all at least
+    SAMPLE_MIN_AGE_D days old and that has rows; None when the store is missing, empty or has no such day."""
+    from longtail import sample as S   # not at import: longtail/sample.py imports this module
+    now = int(now if now is not None else time.time())
+    con = _ro(path or db_path())
+    if con is None:
+        return None
+    try:
+        # the start of the UTC day that holds now - 9 days: a day that ends at or before it is wholly old enough
+        limit = (now - SAMPLE_MIN_AGE_D * 86400) // 86400 * 86400
+        for _ in range(SAMPLE_LOOKBACK):
+            r = _q(con, "SELECT MAX(created_ts) FROM pools WHERE created_ts < ?", limit)
+            if not r or r[0][0] is None:
+                return None
+            start = int(r[0][0]) // 86400 * 86400
+            day = time.strftime("%Y-%m-%d", time.gmtime(start))
+            text = S.export_list(con, day, cap=SAMPLE_CAP, now=now)
+            n = sum(1 for ln in text.splitlines() if ln and not ln.startswith("#"))
+            if n:
+                return (f"# MemeSonar graduation survival sample: graduations recorded on {day} UTC, {n} pools; "
+                        "public on-chain identifiers only\n" + text)
+            limit = start
+        return None
+    finally:
+        con.close()
+
+
+def sample_tsv(now=None):
+    """(status, body bytes) of SAMPLE: 200 and the list, kept in memory for SAMPLE_TTL_S; 503 and one plain sentence
+    when the store is missing, empty, unreadable or has no old-enough day (never 500, never cached)."""
+    path = db_path()
+    t = time.time()
+    with _sample_lock:
+        if _sample_mem["body"] is not None and _sample_mem["db"] == path and t - _sample_mem["t"] < SAMPLE_TTL_S:
+            return 200, _sample_mem["body"]
+        try:
+            text = sample_text(path, now)
+        except Exception as e:  # noqa: BLE001 - a broken store is "not available", not a server error
+            print(f"longtailpub sample: {type(e).__name__}: {e}"[:200], flush=True)
+            text = None
+        if not text:
+            return 503, SAMPLE_UNAVAILABLE
+        body = text.encode("utf-8")
+        _sample_mem.update(t=t, db=path, body=body)
+        return 200, body
 
 
 # ---------- API usage -------------------------------------------------------------------------------------------------
@@ -1384,7 +1451,8 @@ def is_public(path):
 
 
 def public_route(path):
-    """fn() for a public Long Tail path (ui/public.route), else None."""
+    """fn() for a public Long Tail HTML path (ui/public.route), else None. SAMPLE is plain text with its own headers:
+    run_ui answers it from sample_tsv() before ui/public.route."""
     if path in (PUB["en"], PUB["hr"]):
         lang = "en" if path == PUB["en"] else "hr"
         return lambda: survival_page(lang)
