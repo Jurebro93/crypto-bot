@@ -36,7 +36,7 @@ PUBLIC_PATH = re.compile(r"^/(hr(/.*)?|en|robots\.txt|sitemap\.xml|influencers?(
                          r"pricing|check-influencer|methodology|cijene|provjeri-influencera|metodologija|"   # 28.11.
                          r"en/(pricing|cijene|check-influencer|methodology)|"   # 28.11.: old addresses, 301
                          r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"
-                         r"graduation-survival(/api-usage)?|macro-situation|"   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
+                         r"graduation-survival(/api-usage)?|macro-situation|hackathon|"   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
                          r"embed/.*|static/landing/.*|share/novosti\.png)$")
 
 
@@ -736,6 +736,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, register.page_html(qs).encode("utf-8"))
         if path in NEW_PUBLIC or path in NEW_ALIASES:   # 28.11.: prices, the free check, the methodology
             return self._new_public(path, qs)
+        if path in ("/hackathon", "/hr/hackathon"):   # 8.12. (ui/hackathon): the judges' page, noindex, not in the sitemap
+            return self._hackathon(path)
         site = on_site_host(self.headers.get("Host"))
         if path in ("/dobrodosli", "/hr", "/en") or (path == "/" and (site or not ok and not APP_URL)):
             # public sales page (English main); with an own app host, "/" on the site is always this page
@@ -1403,6 +1405,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._request_post()
         if u.path in ("/cekanje", "/b2b-upit") or u.path in CHECK_PATHS:   # 28.11.: public forms, every host
             return self._new_public_post(u.path)
+        if u.path in ("/hackathon", "/hr/hackathon"):   # 8.12.: the README form of the judges' page, every host
+            return self._hackathon(u.path, post=True)
         if on_site_host(self.headers.get("Host")):
             return self._redirect(APP_URL + self.path, code=308)
         if AUTH and not self._authorized():
@@ -1739,6 +1743,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def _client_ip(self):
         return (self.headers.get("X-Forwarded-For") or self.client_address[0] or "").split(",")[0].strip()
+
+    def _hackathon(self, path, post=False):
+        """8.12. (ui/hackathon): GET the judges' page; POST its README form (shown only in this answer, never cached).
+        The typed password is not logged."""
+        from ui import hackathon
+        self._public, self._index, self._robots = True, False, "noindex, follow"
+        lang = "hr" if path.startswith("/hr/") else "en"
+        if not post:
+            return self._send(200, hackathon.page(lang).encode("utf-8"))
+        form = dict(parse_qsl(self._read_body(4000).decode("utf-8", "replace")))
+        html, _opened = hackathon.post(lang, form.get("p", ""), self._client_ip())
+        return self._send(200, html.encode("utf-8"), cache_control="no-store")
 
     def _new_public(self, path, qs):
         """28.11.: /hr/cijene, /pricing, /hr/provjeri-influencera, /check-influencer, /hr/metodologija, /methodology
