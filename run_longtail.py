@@ -26,6 +26,11 @@ SAMPLE_DIR = "longtail_sample"
 
 
 def main(argv=None):
+    try:   # 2.12.: errors go to Sentry like every long-running job (ops/sentry.py; a no-op without SENTRY_DSN)
+        from ops import sentry
+        sentry.init("longtail")
+    except Exception as e:  # noqa: BLE001
+        print(f"sentry: {type(e).__name__}: {e}", flush=True)
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["discover", "refresh", "finalize", "backfill", "run", "jobs", "report",
                                     "sample", "serve"])
@@ -46,11 +51,6 @@ def main(argv=None):
         return _sample(a)
     if a.cmd == "serve":
         return _serve(a)
-    try:   # 2.12.: errors go to Sentry like every long-running job (ops/sentry.py; a no-op without SENTRY_DSN)
-        from ops import sentry
-        sentry.init("longtail")
-    except Exception as e:  # noqa: BLE001
-        print(f"sentry: {type(e).__name__}: {e}", flush=True)
     gk = Gecko()
     rpc = None if a.no_rpc else Rpc()
     con = store.connect()
