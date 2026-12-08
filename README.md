@@ -143,8 +143,8 @@ the live collector catches (since 1 December 2026); graduations loaded from past
 - `getAccountInfo` on the token mint: is the mint authority or the freeze authority still set, and the supply;
 - `getTokenLargestAccounts`: the share held by the pool vault and by the next ten largest accounts.
 
-When the public RPC refuses the holder read, the holder shares come from CoinGecko's top holders instead, and the
-row records which source it came from. `longtail/analyze.py` splits survival by top-10 holder share and by
+When the RPC refuses the holder read and a paid on-chain key is set, the holder shares come from CoinGecko's top
+holders instead (without such a key they stay empty), and the row records which source it came from. `longtail/analyze.py` splits survival by top-10 holder share and by
 "authority still set"; the static report shows the top-10 split.
 
 ## Limits
