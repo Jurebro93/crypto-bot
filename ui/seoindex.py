@@ -363,42 +363,48 @@ def coin_ok(d):
 
 
 # 7.12. (vlasnik: "Odobreno"): a token page enters the sitemap only when the token is a live, tradable meme: tracked
-# now (not frozen), liquidity >= 0.2 % of the market cap, 24 h volume >= 10k $, not a non-meme (exchange, bridged,
-# stable, staked) and its top 10 holders (exchanges and pools excluded) under 90 %. The page itself stays reachable.
-COIN_MIN_LIQ_SHARE = 0.002
-COIN_MIN_VOL24 = 10_000.0
+# now (not frozen), enough liquidity for its value, enough trading in the last day, a meme coin, and its top 10
+# holders (exchanges and pools excluded) under 90 %. The page itself stays reachable.
+# 8.12. (audit liste-7, coin-3): the first three are the one quality gate (kvaliteta/vrata.py; its thresholds live
+# there and nowhere else). Why /coin/xaut0 and /coin/cards got through the 7.12. rule: it knew a non-meme only by a
+# short symbol list and a name pattern (the list has XAUT, the page's symbol is XAUt0; nothing matches "Collector
+# Crypt"), and it never read the token's class. The gate reads the class (tokenised gold: rwa, commodities; the card
+# platform: defi) and, while the class store is fresh, asks for positive evidence that the token is a meme coin.
 COIN_MAX_TOP10 = 90.0
-_COIN_NOT_MEME = re.compile(r"backpack|wormhole|bridged|exchange token|stablecoin", re.I)
 
 
-def coin_listable(d, active=1):
-    """True when a token page with enough data may also be in the sitemap (see above)."""
+def coin_verdict(d, active=1, mint=None, klase=None, strogo=None):
+    """True = the page may be in the sitemap, False = it must not be, None = the gate cannot be asked right now (the
+    rule of 7.12. minus its own checks decides, so a broken reading never empties or fills the sitemap).
+    klase / strogo: the class rows and the strict flag read once by a batch caller (kvaliteta.vrata.klase_za,
+    klasa_svjeza); without them the gate looks the token up itself."""
     if not active:
         return False
-    nw = (d or {}).get("now") or {}
-    mcap, liq, vol = nw.get("mcap"), nw.get("liq"), nw.get("vol24")
+    d = d or {}
+    nw = d.get("now") or {}
+    asked = True
     try:
-        if mcap and liq is not None and float(liq) < COIN_MIN_LIQ_SHARE * float(mcap):
+        from kvaliteta import vrata
+        c = {"mint": mint, "symbol": d.get("symbol"), "name": d.get("name"), "mcap": nw.get("mcap"),
+             "fdv": nw.get("fdv"), "liq": nw.get("liq"), "vol24": nw.get("vol24")}
+        p = vrata.ocijeni(c) if klase is None else vrata.ocijeni(c, klasa=klase.get(mint), strogo=strogo)
+        # a number that is missing is not a failure here (as on 7.12.): the page neither enters nor leaves for it
+        if any(k != vrata.NEMA_PODATAKA for k in p.svi):
             return False
-        if vol is not None and float(vol) < COIN_MIN_VOL24:
-            return False
-    except (TypeError, ValueError):
-        return False
-    try:
-        from veliki import universe
-        if universe.non_meme(d.get("symbol"), d.get("name")):
-            return False
-    except Exception:  # noqa: BLE001
-        pass
-    if _COIN_NOT_MEME.search(f"{d.get('name') or ''} {d.get('symbol') or ''}"):
-        return False
+    except Exception:  # noqa: BLE001 - the gate unreadable: fail safe, nothing changes because of it
+        asked = False
     t10 = ((d.get("holders") or {}).get("top10_ex"))
     try:
         if t10 is not None and float(t10) * (100.0 if float(t10) <= 1 else 1.0) >= COIN_MAX_TOP10:
             return False
     except (TypeError, ValueError):
         pass
-    return True
+    return True if asked else None
+
+
+def coin_listable(d, active=1, mint=None, klase=None, strogo=None):
+    """True when a token page with enough data may also be in the sitemap (see above)."""
+    return coin_verdict(d, active, mint, klase, strogo) is not False
 
 
 def _coins(now):
@@ -417,6 +423,12 @@ def _coins(now):
     top = {r["mint"]: r for r in _coin_rows()}
     base = {f"/coin/{r['slug']}" for r in top.values() if r.get("slug")}
     elig, blocked = [], set()
+    klase, strogo = None, None
+    try:   # 8.12.: what the quality gate knows of these tokens, read once (None: the gate looks each one up itself)
+        from kvaliteta import vrata
+        klase, strogo = vrata.klase_za([r[0] for r in rows]), vrata.klasa_svjeza(now=now)
+    except Exception:  # noqa: BLE001
+        klase, strogo = None, None
     for mint, slug, mcap, data, updated, active in rows:
         t = top.get(mint)
         s = (t or {}).get("slug") or slug
@@ -427,7 +439,7 @@ def _coins(now):
             continue
         if not coin_ok(d):
             continue
-        if not coin_listable(d, active):
+        if not coin_listable(d, active, mint, klase, strogo):
             blocked.add(f"/coin/{s}")   # 7.12.: out of the core at once (_refresh drops a member not in base)
             continue
         px = ((d.get("hist") or {}).get("px") or [])
