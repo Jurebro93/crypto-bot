@@ -418,15 +418,31 @@ def micu_se(d, now=None, window_s=WINDOW_MOVE_S, n=N_MOVE):
 
 
 def bnb_pumpe(now=None, p=None, window_s=WINDOW_BNB_S, n=N_BNB):
-    """[{token, symbol, t0, peak_x, peak_mc, tier}] BNB Chain pumps that started in the window, newest first."""
+    """[{token, symbol, t0, peak_x, peak_mc, tier}] BNB Chain pumps that started in the window, newest first.
+    8.12. (audit app-a-3, prijedlog 1): only the events the BNB pages show (bnb/pogled._ev_ok: no bad print, no dust
+    start) of tokens the BNB list shows now (the quality gate; a token that rugged since is not "a jump today")."""
     now = int(now or time.time())
     p = p or paths()
+    try:
+        from bnb import pogled
+        ok = pogled._ev_ok("bnb_events")
+    except Exception:  # noqa: BLE001
+        pogled, ok = None, "bnb_events.tier IS NOT NULL"
     con = _ro(p.get("bnb"))
-    rows = _q(con, "SELECT token, symbol, t0, peak_x, peak_mc, tier FROM bnb_events WHERE tier IS NOT NULL AND t0 >= ? "
-                   "AND t0 <= ? ORDER BY t0 DESC LIMIT ?", (now - int(window_s), now + 60, int(n)))
+    rows = _q(con, f"SELECT token, symbol, t0, peak_x, peak_mc, tier FROM bnb_events WHERE {ok} AND t0 >= ? "
+                   "AND t0 <= ? ORDER BY t0 DESC LIMIT ?", (now - int(window_s), now + 60, int(n) * 5))
     if con is not None:
         con.close()
-    return [dict(zip(("token", "symbol", "t0", "peak_x", "peak_mc", "tier"), r)) for r in rows if r[0]]
+    rows = [r for r in rows if r[0]]
+    out = None
+    if pogled is not None and rows:
+        try:
+            out = pogled.izvan_popisa({r[0] for r in rows}, path=p.get("bnb"), now=now)
+        except Exception:  # noqa: BLE001 - unreadable: filter nothing
+            out = None
+    if out:
+        rows = [r for r in rows if r[0] not in out]
+    return [dict(zip(("token", "symbol", "t0", "peak_x", "peak_mc", "tier"), r)) for r in rows[:int(n)]]
 
 
 def micu_html(items, bnb, now):
@@ -451,7 +467,7 @@ def micu_html(items, bnb, now):
         chips = []
         for b in bnb:
             sym = b.get("symbol") or _short(b["token"])
-            x = f" {R.num(b['peak_x'], 1)}×" if b.get("peak_x") else ""
+            x = f" {R.num(1 + b['peak_x'], 1)}×" if b.get("peak_x") else ""   # peak_x is the gain (8.12.: +200 % = 3,0×)
             chips.append(f'<a class=pg-chip href="/bnb/token/{quote(b["token"])}"><b translate=no>{R.h(sym)}</b>'
                          f'<span>{R.h(x)} · {ago_html(b["t0"], now)}</span></a>')
         body += (f'<div class=pg-bnb><span class=pg-bnb-l>BNB Chain, skokovi danas</span>{"".join(chips)}</div>')

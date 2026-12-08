@@ -66,14 +66,14 @@ class WithData(unittest.TestCase):
 
     def test_read_helpers(self):
         from bnb import pogled
-        rows = pogled.token_list()
+        rows = pogled.token_list(now=NOW)   # 8.12.: the 24 h change needs candles of the last hours of `now`
         self.assertEqual([r["token"] for r in rows], [TOK, TOK2])   # memecoins only, biggest mcap first
         r = rows[0]
         self.assertAlmostEqual(r["price"], 0.0129, places=6)
         self.assertAlmostEqual(r["chg24"], (0.0129 / 0.0106 - 1) * 100, places=3)
         self.assertEqual((r["pumps"], r["pumps15"]), (2, 1))
         self.assertAlmostEqual(rows[1]["chg24"], -20.0, places=3)   # from the daily closes
-        d = pogled.token(TOK.upper().replace("0X", "0x"))
+        d = pogled.token(TOK.upper().replace("0X", "0x"), now=NOW)
         self.assertEqual(len(d["pumps"]), 2)
         self.assertEqual(d["buyers"]["early"], 2)
         self.assertEqual(d["buyers"]["sold"], 1)
@@ -88,7 +88,9 @@ class WithData(unittest.TestCase):
         within 48 h of the newest update are off the list, an FDV-only value is labelled FDV, an old list says so."""
         from bnb import pogled
         con = store.connect(self.path)
-        add = "INSERT INTO bnb_tokens (chain, token, symbol, name, mcap, fdv, seen_ts, meme) VALUES ('bsc',?,?,?,?,?,?,1)"
+        # 8.12.: every row trades (liquidity and volume), so the quality gate is not what takes them off here
+        add = ("INSERT INTO bnb_tokens (chain, token, symbol, name, mcap, fdv, liq, vol24, seen_ts, meme) "
+               "VALUES ('bsc',?,?,?,?,?,1e6,1e6,?,1)")
         con.execute(add, ("0x" + "11" * 20, "NVDAB", "NVIDIA", 8e6, None, NOW - 1800))
         con.execute(add, ("0x" + "12" * 20, "STBL", "Stable Thing", 7e6, None, NOW - 1800))
         con.execute(add, ("0x" + "13" * 20, "OLDIE", "Old One", 6e6, None, NOW - 3 * 86400))

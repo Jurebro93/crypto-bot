@@ -220,9 +220,11 @@ def bnb(now):
     gs = pogled.groups("prije_pumpe", 200) + pogled.groups("kandidat", 200)
     active = [g for g in gs if (g.get("last_seen") or 0) >= now - DAY]
     m = pogled.measurement(50)
-    return {"summary": s, "funnel": f, "new_pumps": new[:10], "n_new": len(new), "groups": gs[:8], "n_groups": len(gs),
-            "n_confirmed": sum(1 for g in gs if g.get("confirmed")), "active": len(active), "mjera": m.get("by_source") or {},
-            "mjera_rows": (m.get("rows") or [])[:8]}
+    # 8.12. (audit app-b-8): the wallets on the list are counted as /bnb counts them (bnb/pogled.summary: class
+    # "kupuje prije pumpe", every row), never as len() of two lists cut at 200 each
+    return {"summary": s, "funnel": f, "new_pumps": new[:10], "n_new": len(new), "groups": gs[:8],
+            "n_groups": int(s.get("groups") or 0), "n_confirmed": int(s.get("confirmed") or 0), "active": len(active),
+            "mjera": m.get("by_source") or {}, "mjera_rows": (m.get("rows") or [])[:8]}
 
 
 # ---------- 5. Solana wallets before the pump ---------------------------------------------------------------------------
@@ -383,8 +385,9 @@ def bnb_html(b, now):
                    _kpi("Zadnji prolaz", when(s.get("updated"), now), e(str(s.get("last_pass") or "")))]))
     body = f'<table width="100%" cellpadding=0 cellspacing=0><tr>{kp}</tr></table><div style="height:10px"></div>'
     if f:
-        body += para(f"Lijevak: pumpi ≥ 15 M $ {n(f.get('pumpe15_1d'))} u danu / {n(f.get('pumpe15_1h'))} u satu, 2–15 M $ "
-                     f"{n(f.get('pumpe2_1d'))} / {n(f.get('pumpe2_1h'))}; pročitano do dna {n(f.get('procitano'))}; rani kupci "
+        # 8.12. (audit app-b-5): these are every pump found so far, split by the candles that found it, not "in a day"
+        body += para(f"Lijevak (sve zabilježene pumpe): ≥ 15 M $ {n(f.get('pumpe15_1d'))} na dnevnim / {n(f.get('pumpe15_1h'))} "
+                     f"na satnim svijećama, 2–15 M $ {n(f.get('pumpe2_1d'))} / {n(f.get('pumpe2_1h'))}; pročitano do dna {n(f.get('procitano'))}; rani kupci "
                      f"{n(f.get('rani'))}, od njih prodali u pumpu {n(f.get('rani_prodali'))}; potvrđeno {n(f.get('potvrdjeno'))}.")
     if b["new_pumps"]:
         rows = [[f'<a href="https://dexscreener.com/bsc/{e(p.get("token") or "")}" style="color:{R.ACC}">{e(p.get("symbol") or (p.get("token") or "")[:8])}</a>',

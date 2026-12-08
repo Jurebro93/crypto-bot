@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS bnb_tokens (chain TEXT, token TEXT, symbol TEXT, name
     quote TEXT, quote_sym TEXT, pool_created INTEGER, mcap REAL, fdv REAL, liq REAL, vol24 REAL, decimals INTEGER,
     qdecimals INTEGER, fee REAL, src TEXT, seen_ts INTEGER, candles_ts INTEGER, meme INTEGER, why_out TEXT,
     PRIMARY KEY (chain, token));
+CREATE TABLE IF NOT EXISTS bnb_stanje (chain TEXT, token TEXT, pool TEXT, price REAL, mcap REAL, fdv REAL, liq REAL,
+    vol24 REAL, chg24 REAL, pool_created INTEGER, ts INTEGER, PRIMARY KEY (chain, token));
 CREATE TABLE IF NOT EXISTS bnb_candles (chain TEXT, token TEXT, res TEXT, ts INTEGER, o REAL, h REAL, l REAL,
     c REAL, v REAL, PRIMARY KEY (chain, token, res, ts));
 CREATE TABLE IF NOT EXISTS bnb_px (series TEXT, ts INTEGER, usd REAL, PRIMARY KEY (series, ts));

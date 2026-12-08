@@ -35,6 +35,13 @@ _NAME_RX = re.compile(r"binance-peg|bnb pegged|wrapped|staked|bridged|liquid sta
 _STOCK_B_RX = re.compile(r"^(NVDA|TSLA|AAPL|MSFT|AMZN|GOOGL?|META|NFLX|AMD|INTC|COIN|MSTR|HOOD|CRCL|PLTR|SPCX|SPY|QQQ|"
                          r"IVV|VOO|VTI|DIA|IWM|GLD|SLV|IBIT|ETHA|BABA|ORCL|AVGO|UBER|SHOP|PYPL|DIS|NKE|JPM|BRK|"
                          r"ARKK|TQQQ|SQQQ|SMCI|ASML|TSM|CRM|ADBE)B$")
+# 8.12. (audit liste-4, ostalo-1: SK Hynix, Anthropic, Quantinuum, governance tokens, index funds and "Tradable SPV"
+# tokens were listed as meme coins): the classes the 7.12. list did not know, by name. Still evidence AGAINST only; the
+# claim "meme coin" needs positive evidence (meme_dokaz below).
+_CLASS_NOT_MEME_RX = re.compile(
+    r"governance|\bDTF\b|\bSPV\b|tradable|tokeni[sz]ed|pre-?ipo|\bpeg\b|-peg\b|\bERC-?20\b|\bindex\b|\bfund\b|"
+    r"^(anthropic|openai|sk hynix|quantinuum|spacex|cea industries|xai|neuralink|databricks|stripe|revolut|kraken|"
+    r"robinhood|perplexity|cerebras)( token)?$", re.I)
 _SYM_NOT_MEME_RX = re.compile(r"USD|XAU|^(ZEC|XTZ|XLM|XMR|EOS|ALGO|ICP|HBAR|VET|EGLD|KAS)$", re.I)
 _NAME_NOT_MEME_RX = re.compile(
     r"\bETFs?\b|\bcorp\b|\bcorporation\b|\binc\b\.?|\btrust\b|\bholdings\b|\bstock\b|\bshares?\b|\bnasdaq\b|"
@@ -68,7 +75,32 @@ def meme(sym, name=None):
         return False, "dionica / ETF / stablecoin / veliki coin (simbol)"
     if name and _NAME_NOT_MEME_RX.search(name.strip()):
         return False, "dionica / ETF / tvrtka / stablecoin / zlato / omotan veliki coin (ime)"
+    if name and _CLASS_NOT_MEME_RX.search(name.strip()):
+        return False, "upravljački token / fond / vezani token / dionica tvrtke (ime)"
     return True, None
+
+
+# 8.12. (audit liste-4, prijedlog 1: "meme coin" only with positive evidence). Positive evidence on BSC, from what we
+# already store (no new call): the launchpad vanity address (four.meme mints end in 4444, flap.sh in 7777: an
+# ASSUMPTION about their meaning, true for every such row of the 7.12. list), a meme family word in the name or symbol,
+# or a symbol or name written in Chinese characters (the BSC launchpad memes). Without it a token is "a token we follow", not
+# "a meme coin"; meme() above stays the evidence against.
+MEME_SUFIKS_BSC = ("4444", "7777")
+_MEME_IME_RX = re.compile(r"\binu\b|doge|shib|pepe|floki|cheems|wojak|bonk|pikachu|hachiko|frog|mascot|memes?\b|memecoin|"
+                          r"\bbaby\b|cat\b|\bdogs?\b|\bmonkey\b|\bape\b", re.I)
+_CJK_RX = re.compile(r"[\u3400-\u9fff]")
+
+
+def meme_dokaz(token, sym=None, name=None):
+    """True = positive evidence that this BSC token is a meme coin (see above), else False (no evidence; it is not
+    evidence against). Never raises."""
+    t = str(token or "").strip().lower()
+    s, n = str(sym or ""), str(name or "")
+    if t.endswith(MEME_SUFIKS_BSC):
+        return True
+    if _MEME_IME_RX.search(f"{s} {n}"):
+        return True
+    return bool(_CJK_RX.search(f"{s} {n}"))
 
 
 def merge_candidates(rows):
@@ -113,6 +145,7 @@ def discover(con, c, now, log=print):
             cand[tok] = dict(b, name=b.get("name") or r.get("name"))
         else:
             cand[tok] = dict(r, mcap=b.get("mcap") or r.get("mcap"), name=b.get("name") or r.get("name"))
+    spremi_stanje(con, best, now)   # 8.12.: the list values of this answer, no extra call
     kept = 0
     for tok, r in cand.items():
         ok, why = judge(r, c)
@@ -129,6 +162,35 @@ def discover(con, c, now, log=print):
                      r.get("src"), int(now), int(ok), why))
     con.commit()
     return kept, len(cand)
+
+
+def spremi_stanje(con, best, now):
+    """Upsert the list values of each token DexScreener answered for (best_pairs rows): price, market cap, FDV,
+    liquidity, 24 h volume and change of its most liquid supported pool, with the time. Never deletes. -> rows."""
+    rows = [(store.CHAIN, tok, b.get("pool"), b.get("price"), b.get("mcap"), b.get("fdv"), b.get("liq"), b.get("vol24"),
+             b.get("chg24"), b.get("created"), int(now)) for tok, b in (best or {}).items() if tok]
+    if rows:
+        con.executemany("INSERT OR REPLACE INTO bnb_stanje (chain, token, pool, price, mcap, fdv, liq, vol24, chg24, "
+                        "pool_created, ts) VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+        con.commit()
+    return len(rows)
+
+
+def osvjezi(con, c, now, log=print):
+    """8.12. (audit liste-3, ostalo-3: a token that rugged after the 20-hourly discovery stayed on the list for up to
+    48 h at its old market cap): every pass re-reads the list's tokens on DexScreener tokens/v1 (free, 30 a call: about
+    14 calls for the whole list; no GeckoTerminal / CoinGecko call). A token DexScreener no longer answers for keeps its
+    old values and their old time, so the list stops showing it once they are too old. -> (answered, asked)."""
+    from bnb import pogled
+    toks = [t for (t,) in store.q(con, "SELECT token FROM bnb_tokens WHERE chain = ? AND meme = 1 AND seen_ts >= "
+                                       "(SELECT MAX(seen_ts) FROM bnb_tokens WHERE chain = ? AND meme = 1) - ? "
+                                       "ORDER BY COALESCE(mcap, fdv, 0) DESC LIMIT ?",
+                                  (store.CHAIN, store.CHAIN, pogled.FRESH_S, int(c.get("list_max") or 400)))]
+    if not toks:
+        return 0, 0
+    n = spremi_stanje(con, izvor.best_pairs(toks, ttl=300), now)
+    log(f"{store.PREFIX}popis osvježen: {n} od {len(toks)} tokena")
+    return n, len(toks)
 
 
 def universe(con, c):

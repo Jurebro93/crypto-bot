@@ -167,7 +167,7 @@ def _app_row(t):
             f'<span class="mc-w">{sub_txt or esc(price_hr(t.get("price")))}</span>'
             f'<span class="mc-m">{esc(R.usd(t.get("mcap")) + (" FDV" if t.get("mcap_fdv") else "") if t.get("mcap") else R.DASH)}</span>'
             f'<span class="mc-c">{chs}</span>'
-            f'<span class="mc-l">{esc(R.usd(t.get("vol24")) if t.get("vol24") else R.DASH)}</span>'
+            f'<span class="mc-l">{esc(R.usd(t.get("vol24")) if t.get("vol24") is not None else R.DASH)}</span>'
             '<span class="ms-chev" aria-hidden="true"></span></a>')
 
 
@@ -179,15 +179,16 @@ def app_list(qs=None, now=None):
     view = (qs or {}).get("v") or "mcap"
     view = view if view in dict(VIEWS) else "mcap"
     store, pogled = _data()
-    rows = pogled.token_list(LIST_N) if store.ro() is not None else []
+    rows = pogled.token_list(LIST_N, now=now) if store.ro() is not None else []
     b = [TK.MC_CSS, APP_CSS, '<div class="ms-page ms-wide" id="mc-root">', R.top("BNB Chain tokeni"), app_switch("bnb")]
     if not rows:
         b += [f'<div class=bm-wait>{WAIT_HR} Popis BNB Chain meme tokena pojavi se ovdje čim bude spremljen prvi '
               'prolaz.</div>', OWNER_LINK, "</div>"]
         return "BNB Chain tokeni", "".join(b)
-    seen = max((r.get("seen_ts") or 0 for r in rows), default=0)
+    seen = pogled.as_of(rows)   # 8.12.: the oldest row's values (no row is older than what the page says)
     n_p = sum(1 for r in rows if r.get("pumps"))
-    b.append(f'<p class="mc-ans">{esc(f"{R.num(len(rows))} meme tokena na BNB Chainu; {R.num(n_p)} od njih je imalo pumpu koju smo zabilježili.")}</p>')
+    n_m = sum(1 for r in rows if r.get("meme"))
+    b.append(f'<p class="mc-ans">{esc(f"{R.num(n_m)} meme tokena i {R.num(len(rows) - n_m)} drugih tokena na BNB Chainu kojima se trguje; {R.num(n_p)} od njih je imalo pumpu koju smo zabilježili.")}</p>')
     if seen:
         b.append(f'<p class="ms-sub">{esc("Osvježeno " + R.ago(seen, now))}</p>')
     if pogled.stale(rows, now):
@@ -197,10 +198,18 @@ def app_list(qs=None, now=None):
     b.append(TK.SEARCH)
     sel = _sort(rows, view)
     if sel:
-        b += ['<div class="mc-head"><span>Token</span><span class="r p">mcap · 24 h</span><span class="r d">Mcap</span>'
-              '<span class="r d">24 h</span><span class="r d">Volumen 24 h</span><span></span></div>',
-              f'<div class="mc-list">{"".join(_app_row(t) for t in sel)}</div>',
-              '<div class="mc-empty" id="mc-none" hidden>Nema tokena s tim simbolom ili adresom na ovom popisu.</div>']
+        b.append('<div class="mc-head"><span>Token</span><span class="r p">mcap · 24 h</span><span class="r d">Mcap</span>'
+                 '<span class="r d">24 h</span><span class="r d">Volumen 24 h</span><span></span></div>')
+        if view == "mcap":   # 8.12.: "meme" only with evidence; the other tokens we follow under their own heading
+            mem, oth = [t for t in sel if t.get("meme")], [t for t in sel if not t.get("meme")]
+            if mem:
+                b.append(f'<div class="mc-list">{"".join(_app_row(t) for t in mem)}</div>')
+            if oth:
+                b += [f'<h2 class=ms-h2><span>{esc(OTHER["hr"][0])}</span></h2><p class=bm-note>{esc(OTHER["hr"][1])}</p>',
+                      f'<div class="mc-list">{"".join(_app_row(t) for t in oth)}</div>']
+        else:
+            b.append(f'<div class="mc-list">{"".join(_app_row(t) for t in sel)}</div>')
+        b.append('<div class="mc-empty" id="mc-none" hidden>Nema tokena s tim simbolom ili adresom na ovom popisu.</div>')
     else:
         b.append(f'<div class=bm-wait>{"Još nema zabilježenih pumpi." if view == "pumpe" else WAIT_HR}</div>')
     b += [f'<p class=bm-note>{NOT_ADVICE_HR}</p>', OWNER_LINK, "</div>", TK.MC_JS.replace("location.href='/token/'+v",
@@ -259,7 +268,7 @@ def app_token(addr, qs=None, now=None):
     if not ADDR.fullmatch(addr or ""):
         return None
     store, pogled = _data()
-    d = pogled.token(addr.lower()) if store.ro() is not None else None
+    d = pogled.token(addr.lower(), now=now) if store.ro() is not None else None
     if not d:
         body = (APP_CSS + '<div class="ms-page ms-wide">' + R.top("BNB Chain token") + app_switch("bnb")
                 + f'<p class=bm-wait>{WAIT_HR} Ovaj token još nije u našem BNB Chain popisu.</p>'
@@ -298,9 +307,10 @@ def app_token(addr, qs=None, now=None):
     head = (f'<div class="ms-top"><h1 class="ms-h1"><span translate=no>{esc(sym)}</span></h1></div>'
             + (f'<p class="ms-sub"><span translate=no>{esc(name)}</span> · BNB Chain</p>' if name and name.lower() != sym.lower()
                else '<p class="ms-sub">BNB Chain</p>'))
-    seen = t.get("seen_ts")
+    seen = t.get("state_ts") or t.get("seen_ts")
+    out = (f'<p class=bm-note><b>{esc(IZVAN["hr"])}</b> {esc(_razlog(t, "hr"))}</p>' if t.get("prati") is False else "")
     body = (APP_CSS + '<div class="ms-page ms-wide">' + f'<p class=bm-note><a href="{APP_LIST}">← BNB Chain tokeni</a></p>'
-            + head + app_switch("bnb") + f"<div class=bm-grid>{grid}</div>"
+            + head + app_switch("bnb") + out + f"<div class=bm-grid>{grid}</div>"
             + (f'<p class=ms-sub>{esc("Osvježeno " + R.ago(seen, now))}</p>' if seen else "")
             + '<h2 class=ms-h2 id=cijena><span>Cijena</span></h2>'
             + (charts or f"<p class=bm-note>{WAIT_HR}</p>")
@@ -363,6 +373,27 @@ T = {
 }
 
 
+# 8.12. (prijedlog 1): a row is called a meme coin only with evidence; the other tokens we follow are listed apart
+OTHER = {"en": ("Other BNB Chain tokens we follow", "They trade, but we have no confirmation that they are meme coins."),
+         "hr": ("Ostali BNB Chain tokeni koje pratimo", "Njima se trguje, ali nemamo potvrdu da su meme coini.")}
+IZVAN = {"en": "Out of tracking.", "hr": "Izvan praćenja."}
+
+
+def _razlog(t, lang):
+    """The plain reason a token is out of tracking (kvaliteta/vrata's words, never a threshold)."""
+    try:
+        from kvaliteta import vrata
+        return vrata.razlog(t.get("kod"), lang) or ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _usd0(x, lang):
+    """ui/public's dollars, with a real zero as "$0" (a dash only when the value is missing; 8.12.)."""
+    from ui import public as P
+    return "$0" if x is not None and x == 0 else P._usd(x, lang)
+
+
 STALE = {"en": "The data may be stale: the list has not been updated for more than a day.",
          "hr": "Podaci možda nisu svježi: popis nije osvježen više od jednog dana."}
 
@@ -389,34 +420,43 @@ def _cnt(n, lang):
     return P._int(n, lang)
 
 
-def public_list(lang):
-    """/bnb-chain-meme-coins, /hr/bnb-chain-meme-coini: always a page (the empty one says the data is coming)."""
+def _pub_rows(rows, t, p, lang):
     from ui import public as P
-    t, p = T[lang], PUB[lang]
-    store, pogled = _data()
-    rows = pogled.token_list(LIST_N) if store.ro() is not None else []
     trs = []
     for i, r in enumerate(rows, 1):
         href = p["prof"] + esc(r["token"])
         name = esc(r.get("name") or _sym(r))
+        lab = "FDV" if r.get("mcap_fdv") else t["mc"]   # 8.12.: never "Market cap $4.7M FDV"
         trs.append(f"<tr><td class=mut>{i}</td><td><a href=\"{href}\" rel=nofollow><span translate=no>{name}</span></a> "
-                   f"<span class=mut translate=no>{esc(_sym(r))}</span><div class='m mut'>{t['mc']} {_mc_pub(r, lang)}</div></td>"
+                   f"<span class=mut translate=no>{esc(_sym(r))}</span><div class='m mut'>{lab} {P._usd(r.get('mcap'), lang)}</div></td>"
                    f"<td class=n>{price_pub(r.get('price'), lang)}</td><td class=n>{P._chg(r.get('chg24'), lang)}</td>"
-                   f"<td class='n x'>{_mc_pub(r, lang)}</td><td class='n x'>{P._usd(r.get('vol24'), lang)}</td>"
-                   f"<td class='n x'>{P._usd(r.get('liq'), lang)}</td><td class=n>{_cnt(r.get('pumps') or 0, lang)}</td></tr>")
+                   f"<td class='n x'>{_mc_pub(r, lang)}</td><td class='n x'>{_usd0(r.get('vol24'), lang)}</td>"
+                   f"<td class='n x'>{_usd0(r.get('liq'), lang)}</td><td class=n>{_cnt(r.get('pumps') or 0, lang)}</td></tr>")
     head = "".join(f"<th class='{'n' if j > 1 else ''}{' x' if 3 < j < 7 else ''}'>{x}</th>" for j, x in enumerate(t["cols"]))
-    seen = max((r.get("seen_ts") or 0 for r in rows), default=0)
-    table = (f"<div class=tw><table class=coins><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"
+    return f"<div class=tw><table class=coins><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"
+
+
+def public_list(lang, now=None):
+    """/bnb-chain-meme-coins, /hr/bnb-chain-meme-coini: always a page (the empty one says the data is coming).
+    8.12.: the rows the quality gate lets through; the meme coins (with evidence) first, the other tokens we follow
+    in their own table; "Updated" is the time of the oldest row's values."""
+    t, p = T[lang], PUB[lang]
+    store, pogled = _data()
+    rows = pogled.token_list(LIST_N, now=now) if store.ro() is not None else []
+    mem, oth = [r for r in rows if r.get("meme")], [r for r in rows if not r.get("meme")]
+    seen = pogled.as_of(rows)
+    table = ((_pub_rows(mem, t, p, lang) if mem else "")
+             + (f"<h2 class=s>{OTHER[lang][0]}</h2><p class=mut>{OTHER[lang][1]}</p>{_pub_rows(oth, t, p, lang)}" if oth else "")
              + (f"<p class=mut style='font-size:13px'>{t['updated']} {_utc(seen, lang)}</p>" if seen else "")
-             + (f"<p class=mut style='font-size:13px'>{STALE[lang]}</p>" if pogled.stale(rows) else "")
-             if trs else f"<p class=mut>{t['wait']} {t['wait_list']}</p>")
+             + (f"<p class=mut style='font-size:13px'>{STALE[lang]}</p>" if pogled.stale(rows, now) else "")
+             if rows else f"<p class=mut>{t['wait']} {t['wait_list']}</p>")
     body = (f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t['list_h1']}</h1>{public_switch(lang, 'bnb')}"
-            f"<p class=lead>{t['list_lead'].format(n=len(rows)) if rows else t['wait']}</p></section>{table}"
+            f"<p class=lead>{t['list_lead'].format(n=len(mem)) if rows else t['wait']}</p></section>{table}"
             f"<p class=mut style='font-size:13px;margin-top:14px'>{t['not_advice']}</p>")
     return _shell(lang, t["list_title"], t["list_desc"], PUB["en"]["list"], PUB["hr"]["list"], body)
 
 
-def public_token(addr, lang):
+def public_token(addr, lang, now=None):
     """/bnb-chain/coin/<0x…> (and /hr/…): one BNB coin, or None (a 404) when the address is not an address."""
     from ui import public as P
     if not ADDR.fullmatch(addr or ""):
@@ -424,7 +464,7 @@ def public_token(addr, lang):
     addr = addr.lower()
     t, p = T[lang], PUB[lang]
     store, pogled = _data()
-    d = pogled.token(addr) if store.ro() is not None else None
+    d = pogled.token(addr, now=now) if store.ro() is not None else None
     pen, phr = PUB["en"]["prof"] + addr, PUB["hr"]["prof"] + addr
     crumb = f"<div class=crumb><a href={p['list']} rel=nofollow>{t['back']}</a></div>"
     if not d:
@@ -437,8 +477,8 @@ def public_token(addr, lang):
     c24 = k.get("chg24")
     chg = (f"<b class={'pos' if c24 > 0 else 'neg' if c24 < 0 else 'mut'}>{P._loc(f'{c24:+.1f}', lang)}%</b>"
            if c24 is not None else "<b>–</b>")
-    vals = (price_pub(k.get("price"), lang), _mc_pub(k, lang), chg, P._usd(k.get("vol24"), lang),
-            P._usd(k.get("liq"), lang), _cnt(k.get("pumps") or 0, lang))
+    vals = (price_pub(k.get("price"), lang), _mc_pub(k, lang), chg, _usd0(k.get("vol24"), lang),
+            _usd0(k.get("liq"), lang), _cnt(k.get("pumps") or 0, lang))
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
                     for v, lab in zip(vals, t["cards"]))
     charts = ""
@@ -476,9 +516,10 @@ def public_token(addr, lang):
                  f"<div style='margin-top:8px;font-size:14px'><a href=\"https://dexscreener.com/bsc/{tok}\" target=_blank "
                  f"rel=\"nofollow noopener\">DexScreener ↗</a> · <a href=\"https://bscscan.com/token/{tok}\" target=_blank "
                  f"rel=\"nofollow noopener\">BscScan ↗</a></div></div>")
-    seen = k.get("seen_ts")
+    seen = k.get("state_ts") or k.get("seen_ts")
+    out = (f"<p class=lead><b>{IZVAN[lang]}</b> {esc(_razlog(k, lang))}</p>" if k.get("prati") is False else "")
     body = (f"<section class=ph1>{crumb}<h1><span translate=no>{name}</span> <span class=mut style='font-weight:500;font-size:.5em'>"
-            f"<span translate=no>{sym}</span> · {t['p_sub']}</span></h1>{public_switch(lang, 'bnb')}</section>"
+            f"<span translate=no>{sym}</span> · {t['p_sub']}</span></h1>{public_switch(lang, 'bnb')}{out}</section>"
             f"<div class=cards>{cards}</div>"
             + (f"<p class=mut style='font-size:13px;margin-top:-16px'>{t['updated']} {_utc(seen, lang)}</p>" if seen else "")
             + f"{charts}<h2 class=s>{t['pumps_h']}</h2><p class=mut>{t['pumps_note']}</p>{ptab}"
