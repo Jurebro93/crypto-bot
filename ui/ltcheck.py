@@ -28,8 +28,8 @@ CANON_RE = re.compile(r'<link rel=canonical href="[^"]*">')
 T = {
     "en": {
         "title": "Check a graduated token",
-        "desc": "Paste a Solana token address and see if it graduated from pump.fun, letsbonk or bags, whether it is "
-                "still alive by the tracker's rule, and what Solana says right now.",
+        "desc": "Paste a Solana token address and see if it graduated from pump.fun, letsbonk or bags, if it is still "
+                "alive by the tracker's rule and what Solana says now.",   # fits ui/public.DESC_MAX, not cut
         "crumb": "Graduation survival",
         "h1": "Check a graduated token",
         "lead": "Paste the token address. In a few seconds you see if it graduated, whether it is still alive by the "
@@ -50,6 +50,7 @@ T = {
         "onchain": "Onchain reads: Solana mainnet (public RPC)",
         "back": "Back to the graduation survival tracker",
         "fail": "This check could not be finished right now. Try again in a few minutes.",
+        "pool_unknown": "The tracker does not know the pool in this link. Paste the token address instead.",
     },
     "hr": {
         "title": "Provjeri bondani token",
@@ -75,6 +76,7 @@ T = {
         "onchain": "Čitanja s lanca: Solana mainnet (javni RPC)",
         "back": "Natrag na tracker preživljavanja nakon bondanja",
         "fail": "Provjeru trenutno nije moguće dovršiti. Pokušaj ponovno za nekoliko minuta.",
+        "pool_unknown": "Tracker ne poznaje pool iz ove poveznice. Umjesto nje zalijepi adresu tokena.",
     },
 }
 
@@ -201,6 +203,8 @@ def _result(res, lang, path):
     t, st = T[lang], res.get("state") or "unavailable"
     head = K.headline(res, lang)
     rs = K.reasons(res, lang)
+    if res.get("note") == "pool_unknown":   # a ?pool= link the database does not know: nothing was asked outside, so
+        head, rs = t["pool_unknown"], []    # no "CoinGecko has no pool" and no "Solana read unavailable"
     calm = st in ("busy", "unavailable") or res.get("limited") in ("cap", "busy", "paused")
     parts = [f"<section class=ltc-res data-state=\"{esc(st)}\"><p class=ltc-h>{esc(head)}</p>"]
     if calm and res.get("mint") and (rs or res.get("fate")):

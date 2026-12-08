@@ -27,6 +27,7 @@ from tests import test_ltcheck_offline as TT  # noqa: E402
 from tests.test_ltcheck_offline import (AUTH, CREATED, GRAD_POOL, MINT, NOW, PAIRS, POOL_ACC, SLOT, WALLET,  # noqa: E402
                                         WALLET_ACC, Net, _fix, curve_acc, mint_acc)
 from ui import longtailpub as LT  # noqa: E402
+from ui.html import esc  # noqa: E402
 from ui import ltcheck as P  # noqa: E402
 
 EN, HR = P.PATHS["en"], P.PATHS["hr"]
@@ -211,14 +212,23 @@ class Page(TT.Base):
             self.assertIn('<meta name=robots content="noindex,nofollow">', html)
             self.assertNotIn("rel=canonical", html)
             self.assertIn(f'href="{P.CG_API}"', html)
-            # ?pool= unknown to the database (there is none here): not_indexed, no outside call
+            # ?pool= unknown to the database (there is none here): not_indexed, no outside call, and the page says
+            # so instead of claiming CoinGecko has no pool or that the Solana read failed (neither was asked)
             code, body = P.handle("GET", P.PATHS[lang], {"pool": GRAD_POOL}, None, "1.2.3.4", UA, lang, fetch=net)
-            self.assertEqual(state_of(body.decode()), "not_indexed")
+            html = body.decode()
+            self.assertEqual(state_of(html), "not_indexed")
+            self.assertIn(esc(P.T[lang]["pool_unknown"]), html)
+            for k in ("not_indexed", "not_indexed_grad", "sol_na"):
+                self.assertNotIn(esc(K.T[lang][k]), html)
+            self.assertNotIn(GRAD_POOL, html)
         self.assertEqual(net.reqs, [])
         self.urlopen.assert_not_called()
 
     def test_text_keys_equal(self):
         self.assertEqual(set(P.T["en"]), set(P.T["hr"]))
+        from ui import public
+        for lang in ("en", "hr"):   # the meta description is shown whole in both languages, never cut with "…"
+            self.assertEqual(public.seo_desc(P.T[lang]["desc"]), P.T[lang]["desc"], lang)
         for v in P.T["en"].values():
             self.assertNotIn("—", v)
         for v in P.T["hr"].values():
