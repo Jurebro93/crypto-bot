@@ -5,6 +5,9 @@ urlopen itself is patched to fail. Covered: EN and HR render for every state wit
 never echo the input; a hostile token name is escaped; no authority or wallet string from the fixtures; the CoinGecko
 credit link; noindex,nofollow meta; a bot gets a page without outside calls; the empty form and the example link make
 no outside call; ?pool= is resolved from the database; the POST body is capped; EN = HR keys.
+HK-PLUS-GRAF (class Spark, PageDb.test_chart_caption_names_the_source): the small chart of the token's path under the
+headline (no chart below 2 points, a clean SVG that parses as XML, inside its viewBox with a 50x spike, log scale for a
+pump, the death marker, axis ages only where reached, no other number, EN and HR captions naming the data's source).
 The server hook test (after the integrator's run_ui.py patch; skipped while ltcheck is not wired): GET and POST on both
 paths answer 200 with noindex, nofollow and no-store, the tracker routes answer as before, the paths are not in
 sitemap.xml or robots.txt, and public.route is never called for them. The same for the judge's local server
@@ -18,6 +21,7 @@ import tempfile
 import threading
 import unittest
 import urllib.parse
+import xml.etree.ElementTree as ET
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -309,6 +313,262 @@ class PageDb(TT.Base):
         self.assertEqual(state_of(html), "graduated")
         self.assertIn("paused for today", html)
         self.assertIn(P.T["en"]["still"], html)
+
+    def test_chart_caption_names_the_source(self):
+        # Database tokens: a pool younger than the window has only the tracker's re-reads (obs), an older one its
+        # hourly candles (collect.finalize). HK-PLUS-GRAF: the chart's caption names the one it was drawn from (the
+        # brief's "hourly candles" holds only for the second); still 0 CoinGecko calls.
+        young = self._valid(lambda r: NOW - r["created_ts"] < 100 * 3600 and NOW - r["created_ts"] > 8 * 3600)
+        old = self._valid(lambda r: NOW - r["created_ts"] > 8 * 86400)
+        for row, src, key in ((young, "reads", "sp_cap_reads"), (old, "candles", "sp_cap")):
+            net = Net(accounts={row["token"]: mint_acc()}, cg_err=AssertionError("no CoinGecko call"))
+            K.reset()
+            res = K.check(row["token"], con=self.con, now=NOW, fetch=net)
+            self.assertEqual((res["state"], res["path_src"]), ("graduated", src))
+            self.assertGreaterEqual(len(res["path"]), 2)
+            for lang in ("en", "hr"):
+                K.reset()
+                code, body = P.handle("GET", P.PATHS[lang], {"token": row["token"]}, None, "1.2.3.4", UA, lang,
+                                      con=self.con, now=NOW, fetch=Net(accounts={row["token"]: mint_acc()},
+                                                                       cg_err=AssertionError("no CoinGecko call")))
+                html = body.decode()
+                self.assertIn(f"<figcaption>{esc(P.T[lang][key])}</figcaption>", html)
+            self.assertEqual(len(net.cg()), 0)
+        self.assertEqual(P.T["en"]["sp_cap_reads"], "Price since graduation, the tracker's price reads, CoinGecko")
+        # a result without a path has no source either
+        K.reset()
+        self.assertIsNone(K.check("nope")["path_src"])
+
+
+# ---------- HK-PLUS-GRAF: the small chart of the token's path -------------------------------------------------------
+
+ALLOWED_TEXT = {"0 h", "24 h", "7 d", "1x"}
+
+
+def svg_tree(svg):
+    """The chart parses as XML: every attribute quoted, every element closed (an unquoted value before "/>" keeps an
+    element open in an HTML page and swallows the axis labels after it)."""
+    return ET.fromstring(svg)
+
+
+def coords(root):
+    """Every drawn coordinate as (x, y), the circle's outer edge included."""
+    out = []
+    for el in root.iter():
+        a = el.attrib
+        for kx, ky in (("x", "y"), ("x1", "y1"), ("x2", "y2"), ("cx", "cy")):
+            if kx in a and ky in a:
+                out.append((float(a[kx]), float(a[ky])))
+        if "points" in a:
+            out += [tuple(map(float, p.split(","))) for p in a["points"].split()]
+        if el.tag == "circle":
+            r = float(a["r"]) + float(a.get("stroke-width", 0)) / 2
+            cx, cy = float(a["cx"]), float(a["cy"])
+            out += [(cx - r, cy - r), (cx + r, cy + r)]
+    return out
+
+
+def poly(root):
+    return [tuple(map(float, p.split(","))) for p in root.find("polyline").attrib["points"].split()]
+
+
+def texts(root):
+    return [t.text for t in root.findall("text")]
+
+
+class Spark(TT.Base):
+    def setUp(self):
+        super().setUp()
+        self.W, self.H = P.SP_W, P.SP_H
+
+    def path(self, mults, step=1.0, a0=0.07):
+        return [(round(a0 + i * step, 3), m) for i, m in enumerate(mults)]
+
+    def assertInside(self, svg):
+        root = svg_tree(svg)
+        pts = coords(root)
+        self.assertTrue(pts)
+        for x, y in pts:
+            self.assertTrue(0 <= x <= self.W and 0 <= y <= self.H, (x, y))
+        for t in root.findall("text"):   # anchor plus a generous text width stays in the box
+            x, w = float(t.attrib["x"]), P.SP_CHAR * len(t.text)
+            lo, hi = {"start": (x, x + w), "end": (x - w, x), "middle": (x - w / 2, x + w / 2)}[t.attrib["text-anchor"]]
+            self.assertTrue(0 <= lo and hi <= self.W, (t.text, lo, hi))
+        return root
+
+    def test_fewer_than_two_points_no_chart(self):
+        for path in ([], None, [(0.07, 1.2)], [("a", "b")], [(0.5, float("nan")), (1.5, 1.1)], [(None, 1), (1, None)],
+                     [(0.0, 1.0), (0.0, 2.0)], [(-1, 1.0), (-2, 1.5)], [(0.5, 1.1), (1.5, float("inf"))]):
+            for lang in ("en", "hr"):
+                self.assertEqual(P.spark_svg(path, None, lang), "", path)
+        res = {"state": "graduated", "path": [(0.07, 0.9)], "fate": {"dead": False, "dead_after_h": None}}
+        self.assertEqual(P._spark(res, "en"), "")
+        self.assertNotIn("ltc-sp", P._result(dict(res, mint=None, checked_ts=None), "en", EN))
+
+    def test_markup_is_one_clean_svg(self):
+        svg = P.spark_svg(self.path([1, 1.3, 0.8, 1.6, 1.2]), None, "en")
+        root = svg_tree(svg)
+        self.assertEqual(root.tag, "svg")
+        self.assertEqual(root.attrib["role"], "img")
+        self.assertEqual(root.attrib["viewBox"], f"0 0 {self.W} {self.H}")
+        self.assertNotIn("width", root.attrib)    # the page's CSS sizes it: width 100 %, height from the viewBox
+        self.assertNotIn("height", root.attrib)
+        self.assertEqual(root[0].tag, "title")    # the screen reader's text comes first
+        self.assertEqual(root[0].text, P.T["en"]["sp_title"])
+        # every element is a direct child of the svg (nothing swallowed by an element left open)
+        self.assertEqual({el.tag for el in root}, {"title", "line", "text", "polyline", "circle"})
+        self.assertEqual(sorted(texts(root)), sorted(["1x", "0 h"]))
+        low = svg.lower()
+        for bad in ("<script", "javascript:", "href", "<foreignobject", "<image", "<style", "<rect"):
+            self.assertNotIn(bad, low)
+        self.assertNotRegex(low, r"\son[a-z]+=")
+        self.assertEqual(len(root.findall("circle")), 1)   # one dot: the peak
+        self.assertEqual(len(root.findall("polyline")), 1)
+
+    def test_50x_spike_stays_inside_the_viewbox(self):
+        for mults in ([1.1, 1.4, 50, 3, 1.2, 0.9, 0.6], [1.2, 50, 0.0, 0.0, 1e-9], [50] * 3 + [0.5] * 200,
+                      [1e6, 1e-6, 1e6, 0]):
+            for dead in (None, 0.0, 3.2, 10_000):
+                for lang in ("en", "hr"):
+                    self.assertInside(P.spark_svg(self.path(mults), dead, lang))
+        # ages past the 7-day window, a death age past the line's end, a negative death age
+        long = self.path([1 + (i % 7) / 3 for i in range(200)])
+        for dead in (169.4, 500.0, -3.0):
+            root = self.assertInside(P.spark_svg(long, dead, "en"))
+            d = [el for el in root.findall("line") if el.attrib.get("class") == "d"][0]
+            self.assertTrue(P.SP_L <= float(d.attrib["x1"]) <= self.W - P.SP_R)
+
+    def test_a_pump_does_not_flatten_the_rest(self):
+        # a 20x hour among prices between 0.8x and 1.6x: the y axis is logarithmic, so the rest keeps its shape
+        rest = [1.0, 1.3, 0.8, 1.6, 1.1, 0.9, 1.4]
+        root = svg_tree(P.spark_svg(self.path(rest[:3] + [20.0] + rest[3:]), None, "en"))
+        ys = [y for x, y in poly(root)]
+        spike = min(ys)
+        others = [y for y in ys if y != spike]
+        plot_h = self.H - P.SP_TOP - P.SP_BOT
+        self.assertGreater(max(others) - min(others), plot_h * 0.18)   # linear would leave about 3 % of the height
+        # without the pump the scale is linear from zero: 1x sits at 1/1.6 of the height
+        root = svg_tree(P.spark_svg(self.path(rest), None, "en"))
+        r = [el for el in root.findall("line") if el.attrib.get("class") == "r"][0]
+        y1 = self.H - P.SP_BOT
+        self.assertAlmostEqual(float(r.attrib["y1"]), y1 - plot_h / 1.6, delta=0.11)
+
+    def test_dead_path_shows_the_death_marker(self):
+        path = self.path([1.2, 1.5, 0.6, 0.2, 0.05, 0.04, 0.03] + [0.02] * 30)
+        for lang in ("en", "hr"):
+            t = P.T[lang]
+            svg = P.spark_svg(path, 4.07, lang)
+            root = self.assertInside(svg)
+            d = [el for el in root.findall("line") if el.attrib.get("class") == "d"]
+            self.assertEqual(len(d), 1)
+            self.assertEqual(d[0].attrib["stroke"], P.SP_DEAD)
+            self.assertIn(t["sp_dead"], texts(root))
+            self.assertEqual(root[0].text, t["sp_title"] + t["sp_title_dead"])
+            # the line sits at the death age on the same time axis as the path
+            px = dict((round(a, 2), x) for (a, _m), (x, _y) in zip([(0.0, 1.0)] + path, poly(root)))
+            self.assertAlmostEqual(float(d[0].attrib["x1"]), px[4.07], delta=0.11)
+            alive = P.spark_svg(path, None, lang)
+            self.assertNotIn('class="d"', alive)
+            self.assertNotIn(esc(t["sp_dead"]), alive)
+            self.assertNotIn(esc(t["sp_title_dead"].strip()), alive)
+        # the marker says what it is, never the rule itself
+        for lang in ("en", "hr"):
+            for k in ("sp_dead", "sp_title_dead", "sp_title"):
+                self.assertNotRegex(P.T[lang][k], r"\d|%|\$|volume|volumen|price below|ispod")
+
+    def test_axis_ages_only_where_reached_and_no_other_numbers(self):
+        cases = ((self.path([1.1, 1.2, 0.9] * 3), ["0 h"]),                       # 9 hours
+                 (self.path([1.1, 1.2, 0.9] * 12), ["0 h", "24 h"]),              # 36 hours
+                 (self.path([1.1, 1.2, 0.9] * 57), ["0 h", "24 h", "7 d"]))       # 171 hours
+        for path, ages in cases:
+            for lang in ("en", "hr"):
+                root = svg_tree(P.spark_svg(path, 30.0 if len(path) > 30 else None, lang))
+                tx = [x for x in texts(root) if x != P.T[lang]["sp_dead"]]
+                self.assertEqual(sorted(tx), sorted(ages + ["1x"]), lang)
+                for x in texts(root):   # no number on the chart but the axis ages and 1x
+                    self.assertTrue(x in ALLOWED_TEXT or not re.search(r"\d", x), x)
+                self.assertNotRegex(root[0].text, r"\d")
+        # past the window the line ends at 7 days, at the plot's right edge, starting at hour 0 = 1x
+        root = svg_tree(P.spark_svg(cases[2][0], None, "en"))
+        pts = poly(root)
+        self.assertAlmostEqual(pts[-1][0], self.W - P.SP_R, delta=0.06)
+        self.assertAlmostEqual(pts[0][0], P.SP_L, delta=0.06)
+        r = [el for el in root.findall("line") if el.attrib.get("class") == "r"][0]
+        self.assertAlmostEqual(pts[0][1], float(r.attrib["y1"]), delta=0.06)
+
+    def test_peak_dot_is_the_highest_point(self):
+        path = self.path([1.1, 1.6, 0.9, 1.3])
+        root = svg_tree(P.spark_svg(path, None, "en"))
+        c = root.find("circle").attrib
+        self.assertEqual(min(y for _x, y in poly(root)), float(c["cy"]))
+        self.assertEqual(c["fill"], P.SP_LINE)
+        # a dead token that bounces later above its old high: the dot stays on the headline's peak (analyze.fate's
+        # peak stops at the death age)
+        path = self.path([1.3, 1.8, 0.5, 0.05, 0.04, 0.3, 2.5, 0.6])
+        from longtail import analyze as A   # the rule the headline's peak comes from
+        ev, _last, peak = A.fate(1.0, [(a, m, 1e6) for a, m in path])
+        self.assertEqual((round(ev, 2), round(peak, 2)), (3.07, 1.8))
+        root = svg_tree(P.spark_svg(path, ev, "en"))
+        c = root.find("circle").attrib
+        pts = poly(root)   # hour 0 first, then the path
+        self.assertEqual((float(c["cx"]), float(c["cy"])), pts[2])
+        self.assertLess(min(y for _x, y in pts), float(c["cy"]))   # the later bounce is higher, without a dot
+
+    def test_phone_width_and_theme(self):
+        css = P.CSS
+        self.assertRegex(css, r"\.ltc-sp\{[^}]*max-width:400px")
+        self.assertRegex(css, r"\.ltc-sp svg\{[^}]*width:100%;height:auto")
+        self.assertRegex(css, r"\.ltc-sp text\{[^}]*fill:var\(--mut\)")   # follows the page's colours
+        self.assertRegex(css, r"\.ltc-sp figcaption\{")
+        self.assertNotRegex(css, r"\.ltc-sp[^{]*\{[^}]*(?<!max-)width:\d+px")   # no fixed pixel width in the chart
+
+    def test_page_places_the_chart_under_the_headline_with_captions(self):
+        acc = {MINT: mint_acc(), GRAD_POOL: POOL_ACC, PAIRS[MINT]: curve_acc(1)}
+        caps = {"en": "Price since graduation, hourly candles, CoinGecko",
+                "hr": "Cijena od bondanja, satne svijeće, CoinGecko"}
+        for lang in ("en", "hr"):
+            K.reset()
+            net = Net(accounts=acc, ohlcv=TT.candles(n=6))
+            code, body = P.handle("POST", P.PATHS[lang], {}, {"token": MINT}, "10.1.1.1", UA, lang,
+                                  now=CREATED + 5 * 3600, fetch=net)
+            html = body.decode("utf-8")
+            self.assertEqual(state_of(html), "graduated")
+            self.assertEqual(P.T[lang]["sp_cap"], caps[lang])
+            self.assertIn(f"<figcaption>{esc(caps[lang])}</figcaption>", html)
+            h, f = html.index("class=ltc-h"), html.index("<figure class=ltc-sp>")
+            ul = html.index("<ul>", html.index("ltc-res"))
+            self.assertLess(h, f)
+            self.assertLess(f, ul)   # under the headline, above the reasons
+            self.assertEqual((len(net.cg()), len(net.rpc())), (2, 1))   # 0 extra calls: the core's own candles
+            fig = html[f:html.index("</figure>", f)]
+            self.assertNotIn("<script", fig)
+            svg_tree(fig[fig.index("<svg"):fig.index("</svg>") + 6])
+        # one candle (14 minutes after graduation): no chart, the rest of the result as before
+        K.reset()
+        code, body = P.handle("POST", EN, {}, {"token": MINT}, "10.1.1.1", UA, "en", now=CREATED + 14 * 60,
+                              fetch=Net(accounts=acc))
+        html = body.decode("utf-8")
+        self.assertEqual(state_of(html), "graduated")
+        self.assertNotIn("ltc-sp", html.split("</style>")[-1])
+
+    def test_not_graduated_and_broken_chart_leave_the_result_alone(self):
+        res = {"state": "on_curve", "path": [(0.1, 1), (1.1, 2)], "fate": None, "solana": {"slot": 1}}
+        self.assertEqual(P._spark(res, "en"), "")
+        res = {"state": "graduated", "path": [(0.1, 1), (1.1, 2)], "fate": {"dead": False, "dead_after_h": None},
+               "launchpad": "pump.fun", "age_h": 2.0, "in_sample": False}
+        with mock.patch.object(P, "spark_svg", side_effect=RuntimeError("boom")):
+            html = P._result(res, "en", EN)
+        self.assertIn("class=ltc-h", html)
+        self.assertNotIn("ltc-sp", html)
+        # a result from an older core without path_src: the caption claims no resolution
+        self.assertIn(esc(P.T["en"]["sp_cap_any"]), P._spark(res, "en"))
+        self.assertIn(esc(P.T["hr"]["sp_cap_any"]), P._spark(res, "hr"))
+
+    def test_text_keys(self):
+        for k in ("sp_cap", "sp_cap_reads", "sp_cap_any", "sp_title", "sp_title_dead", "sp_dead"):
+            self.assertTrue(P.T["en"][k] and P.T["hr"][k], k)
+            for lang in ("en", "hr"):
+                self.assertNotIn("—", P.T[lang][k])
 
 
 # ---------- the server hook (after the integrator's run_ui.py patch) ------------------------------------------------

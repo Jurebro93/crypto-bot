@@ -5,13 +5,15 @@
 The visitor pastes a token address and gets one sentence (graduated from which launchpad, how long ago, alive or dead
 by the tracker's rule, price now and peak against the graduation price), two or three reasons in plain words and links
 to check it himself. The work is done by longtail/check.check (database first, then at most 2 CoinGecko calls and 1
-Solana call, with its own cap, breakers, per-visitor limit and bot rule); this module only renders.
+Solana call, with its own cap, breakers, per-visitor limit and bot rule); this module only renders. Under the headline a
+small inline SVG draws the token's path since graduation from the points the check returned (spark_svg, 0 calls).
 
 Never: the pasted text in the URL path (the form is a POST to the same path), the pasted text echoed back when it is
 not a token, a wallet address on the page, anything stored. GET carries only what our own links carry: ?token=<mint>
 and ?pool=<pool> (the pool is resolved from the tracker's database only). The page is noindex, nofollow, no-store,
 without a canonical link, not in the sitemap; run_ui calls handle() before ui/public.route (integrator hook).
 """
+import math
 import os
 import re
 import time
@@ -51,6 +53,14 @@ T = {
         "back": "Back to the graduation survival tracker",
         "fail": "This check could not be finished right now. Try again in a few minutes.",
         "pool_unknown": "The tracker does not know the pool in this link. Paste the token address instead.",
+        # HK-PLUS-GRAF: the small chart under the headline (no number but the axis ages and the 1x line)
+        "sp_cap": "Price since graduation, hourly candles, CoinGecko",
+        "sp_cap_reads": "Price since graduation, the tracker's price reads, CoinGecko",
+        "sp_cap_any": "Price since graduation, CoinGecko",
+        "sp_title": "Price since graduation as a multiple of the graduation price. The dashed line is the graduation "
+                    "price, the dot is the peak.",
+        "sp_title_dead": " The red line marks when the token became dead by the tracker's rule.",
+        "sp_dead": "dead by the tracker's rule",
     },
     "hr": {
         "title": "Provjeri bondani token",
@@ -77,6 +87,13 @@ T = {
         "back": "Natrag na tracker preživljavanja nakon bondanja",
         "fail": "Provjeru trenutno nije moguće dovršiti. Pokušaj ponovno za nekoliko minuta.",
         "pool_unknown": "Tracker ne poznaje pool iz ove poveznice. Umjesto nje zalijepi adresu tokena.",
+        "sp_cap": "Cijena od bondanja, satne svijeće, CoinGecko",
+        "sp_cap_reads": "Cijena od bondanja, trackerova očitanja cijene, CoinGecko",
+        "sp_cap_any": "Cijena od bondanja, CoinGecko",
+        "sp_title": "Cijena od bondanja kao višekratnik cijene pri bondanju. Isprekidana crta je cijena pri bondanju, "
+                    "točka je vrh.",
+        "sp_title_dead": " Crvena crta označava kad je token po pravilu trackera postao mrtav.",
+        "sp_dead": "mrtav po pravilu trackera",
     },
 }
 
@@ -97,6 +114,10 @@ padding:8px 12px;background:var(--soft);min-width:0}.ltc-fx b{display:block;font
 .ltc-cp input{font-size:16px;width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);
 border-radius:10px;font-family:ui-monospace,Menlo,monospace}
 .ltc-cr{color:var(--mut);font-size:13.5px;margin:14px 0 0}.ltc-cr a{color:var(--acc)}
+.ltc-sp{margin:10px 0 8px;max-width:400px}.ltc-sp svg{display:block;width:100%;height:auto;max-width:100%}
+.ltc-sp text{font:12px Inter,system-ui,sans-serif;fill:var(--mut)}.ltc-sp .ax{stroke:var(--line)}
+.ltc-sp .gl{stroke:var(--line)}.ltc-sp .r{stroke:var(--mut)}
+.ltc-sp figcaption{color:var(--mut);font-size:13px;margin:2px 0 0}
 @media(max-width:520px){.ltc-res{padding:12px}.ltc-h{font-size:17px}.ltc-fx div{flex:1 1 100%}}
 </style>"""
 
@@ -207,6 +228,133 @@ def _similar(res, lang, con):
         return ""
 
 
+# ---------- HK-PLUS-GRAF: the token's path since graduation ----------------------------------------------------------
+# One inline SVG in the tracker's style (ui/longtailpub.curve_svg: log1p time axis, no chart library, no script):
+# the price as a multiple of the graduation price from hour 0 to the last point (at most the 7-day window), a dashed
+# line at 1x, a dot at the peak and a red line where the tracker's rule counts the token dead. It draws the path the
+# core already returned (0 outside calls). Text on it: the axis ages and "1x" only.
+
+SP_W, SP_H = 360, 120                    # viewBox; the figure is at most 400 px wide (about 100-135 px high)
+SP_L, SP_R, SP_TOP, SP_BOT = 30, 10, 22, 22
+SP_MAX_H = 168.0                         # the tracker's 7-day window
+SP_LOG = 10.0                            # a max/min ratio above this draws the y axis on a log scale
+SP_FLOOR = 1e-3                          # the log axis' floor: a price below it sits on the bottom edge
+SP_LINE, SP_DEAD = "#257de0", "#dc2626"   # contrast at least 3:1 on white and on the site's dark ink (#0b1220)
+SP_CHAR = 6.5                            # viewBox units a character of 12 px text takes, at most
+
+
+def _sp_points(path):
+    """The core's (age_h, multiple) pairs as floats in age order; anything not a finite number >= 0 is left out."""
+    out = []
+    for p in path or ():
+        try:
+            a, m = float(p[0]), float(p[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if math.isfinite(a) and math.isfinite(m) and a >= 0 and m >= 0:
+            out.append((a, m))
+    out.sort(key=lambda p: p[0])
+    return out
+
+
+def _sp_anchor(x, lo, hi, pad=14):
+    return "start" if x - lo < pad else ("end" if hi - x < pad else "middle")
+
+
+def spark_svg(path, dead_after_h, lang):
+    """The token's path since graduation as one small inline SVG, or "" with fewer than 2 points.
+    `path` is the core's [(age_h, price / graduation price)], `dead_after_h` the age at which the tracker's rule counts
+    the token dead (None while alive)."""
+    lang = "hr" if lang == "hr" else "en"
+    t = T[lang]
+    pts = _sp_points(path)
+    if len(pts) < 2:
+        return ""
+    keep = [p for p in pts if p[0] <= SP_MAX_H]
+    nxt = next((p for p in pts if p[0] > SP_MAX_H), None)
+    if keep and nxt and keep[-1][0] < SP_MAX_H:   # the line ends at 7 days, not at the window's last candle past it
+        (a0, m0), (a1, m1) = keep[-1], nxt
+        keep.append((SP_MAX_H, m0 + (m1 - m0) * (SP_MAX_H - a0) / (a1 - a0)))
+    pts = keep
+    if pts and pts[0][0] > 0:   # hour 0 is the graduation price itself
+        pts.insert(0, (0.0, 1.0))
+    if len(pts) < 2 or pts[-1][0] <= 0:
+        return ""
+    xend = pts[-1][0]
+    x0, x1, y0, y1 = SP_L, SP_W - SP_R, SP_TOP, SP_H - SP_BOT
+    from ui import longtailpub as LT
+    fx = lambda a: LT._xs(a, x0, x1, xend)  # noqa: E731
+
+    ms = [m for _a, m in pts]
+    hi, lo = max(max(ms), 1.0), min(min(ms), 1.0)
+    if lo <= 0 or hi / lo > SP_LOG:   # a 20x pump or a fall to dust does not flatten the rest of the path
+        flo = max(lo, SP_FLOOR)
+        la, lb = math.log(flo), math.log(hi)
+        fy = lambda m: y1 - (y1 - y0) * (math.log(max(m, flo)) - la) / (lb - la)  # noqa: E731
+    else:
+        fy = lambda m: y1 - (y1 - y0) * m / hi  # noqa: E731
+
+    title = t["sp_title"]
+    dead = None
+    try:
+        dead = float(dead_after_h) if dead_after_h is not None else None
+    except (TypeError, ValueError):
+        dead = None
+    if dead is not None and not math.isfinite(dead):
+        dead = None
+    if dead is not None:
+        title += t["sp_title_dead"]
+    # Every attribute is quoted: an unquoted value before "/>" (stroke-width=1.5/>) keeps the element open in an HTML
+    # page, and the axis labels after it would be swallowed as its children (the output parses as XML, see the tests).
+    p = [f'<svg viewBox="0 0 {SP_W} {SP_H}" role="img" font-size="12" font-family="Inter,system-ui,sans-serif">'
+         f'<title>{esc(title)}</title>']
+    labels = [(0.0, "0 h")] + [(a, lab) for a, lab in ((24.0, "24 h"), (SP_MAX_H, "7 d")) if xend >= a]
+    for a, _lab in labels[1:]:
+        p.append(f'<line class="gl" x1="{fx(a):.1f}" x2="{fx(a):.1f}" y1="{y0}" y2="{y1}" stroke="#eef0f5"/>')
+    p.append(f'<line class="ax" x1="{x0}" x2="{x1}" y1="{y1}" y2="{y1}" stroke="#c9cfdb"/>')
+    yr = fy(1.0)
+    p.append(f'<line class="r" x1="{x0}" x2="{x1}" y1="{yr:.1f}" y2="{yr:.1f}" stroke="#5b6474" stroke-width="1" '
+             f'stroke-dasharray="4 3"/>'
+             f'<text x="{x0 - 5}" y="{yr + 4:.1f}" text-anchor="end" fill="#5b6474">1x</text>')
+    if dead is not None:
+        xd = fx(min(max(dead, 0.0), xend))
+        # the label goes left of the line when it fits there, else right of it (6.5 units a character at 12 px is a
+        # generous width, so either side stays inside the box)
+        right = xd - 4 - SP_CHAR * len(t["sp_dead"]) >= 2
+        p.append(f'<line class="d" x1="{xd:.1f}" x2="{xd:.1f}" y1="{y0 - 4}" y2="{y1}" stroke="{SP_DEAD}" '
+                 f'stroke-width="1.5" stroke-dasharray="3 3"/>'
+                 f'<text class="dl" x="{xd - 4 if right else xd + 4:.1f}" y="12" '
+                 f'text-anchor="{"end" if right else "start"}" fill="#5b6474">{esc(t["sp_dead"])}</text>')
+    d = " ".join(f"{fx(a):.1f},{fy(m):.1f}" for a, m in pts)
+    p.append(f'<polyline fill="none" stroke="{SP_LINE}" stroke-width="2" stroke-linejoin="round" '
+             f'stroke-linecap="round" points="{d}"/>')
+    # the headline's peak: the first highest point up to the death age (analyze.fate stops there), else of the whole line
+    cand = [q for q in pts if dead is None or q[0] <= dead + 0.01] or pts
+    pa, pm = max(cand, key=lambda q: q[1])
+    p.append(f'<circle class="pk" cx="{fx(pa):.1f}" cy="{fy(pm):.1f}" r="3.5" fill="{SP_LINE}" stroke="#fff" '
+             f'stroke-width="1.5"/>')
+    for a, lab in labels:
+        xa = fx(a)
+        p.append(f'<text x="{xa:.1f}" y="{SP_H - 7}" text-anchor="{_sp_anchor(xa, x0, x1)}" fill="#5b6474">{lab}'
+                 f'</text>')
+    p.append("</svg>")
+    return "".join(p)
+
+
+def _spark(res, lang):
+    """The chart and its caption for a graduated token's result, or "" (no path, or fewer than 2 points)."""
+    if res.get("state") != "graduated":
+        return ""
+    try:
+        svg = spark_svg(res.get("path") or [], (res.get("fate") or {}).get("dead_after_h"), lang)
+    except Exception:  # noqa: BLE001 - the result stands without the chart
+        return ""
+    if not svg:
+        return ""
+    cap = {"candles": "sp_cap", "reads": "sp_cap_reads"}.get(res.get("path_src"), "sp_cap_any")
+    return f"<figure class=ltc-sp>{svg}<figcaption>{esc(T[lang][cap])}</figcaption></figure>"
+
+
 def _result(res, lang, path, con=None):
     from longtail import check as K
     t, st = T[lang], res.get("state") or "unavailable"
@@ -218,6 +366,7 @@ def _result(res, lang, path, con=None):
     parts = [f"<section class=ltc-res data-state=\"{esc(st)}\"><p class=ltc-h>{esc(head)}</p>"]
     if calm and res.get("mint") and (rs or res.get("fate")):
         parts.append(f"<p class=ltc-t>{esc(t['still'])}</p>")
+    parts.append(_spark(res, lang))   # HK-PLUS-GRAF: under the headline, above the reasons
     if rs:
         parts.append("<ul>" + "".join(f"<li>{esc(r)}</li>" for r in rs) + "</ul>")
     parts.append(_similar(res, lang, con))

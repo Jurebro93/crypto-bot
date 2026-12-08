@@ -249,6 +249,9 @@ def _pool_fate_full(con, pool):
            "created_ts": row["created_ts"], "event": ev, "last": last, "peak_x": round(peak, 2),
            "fdv0": row["fdv0"], "fdv_now": fnow, "last_ts": fts}
     out["_p0"], out["_pts"] = p0, pts
+    # 8.12. (HK-PLUS-GRAF): the chart's caption names its source; a pool younger than the window has only the live
+    # re-reads (obs), the hourly candles are stored once it is a week old (collect.finalize)
+    out["_src"] = "candles" if last_c_ts else "reads"
     return out
 
 
@@ -433,7 +436,7 @@ def _cohort(res, top5):
 
 def _blank(now):
     return {"state": None, "mint": None, "pool": None, "launchpad": None, "name": None, "created_ts": None,
-            "age_h": None, "in_sample": False, "fate": None, "path": [], "cond": [], "similar": None,
+            "age_h": None, "in_sample": False, "fate": None, "path": [], "path_src": None, "cond": [], "similar": None,
             "first_buyers": None, "solana": {"error": "unavailable"}, "liq_usd": None, "limited": None,
             "sample": None, "note": None, "fdv0": None, "calls": {"cg": 0, "rpc": 0, "cached": False},
             "checked_ts": int(now)}
@@ -547,6 +550,7 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
                    created_ts=db["created_ts"], in_sample=True)
         top5, res["liq_usd"] = _db_extra(con, db["pool"])
         _fill_fate(res, db["_p0"], db["_pts"], db["fdv0"] or (db["_p0"] or 0) * 1e9)
+        res["path_src"] = db["_src"] if res["path"] else None
     need_cg = db is None and cg_part is None
     need_rpc = rpc_part is None
 
@@ -588,6 +592,7 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
                 res.update(state="graduated", mint=mint, pool=s["pool"], launchpad=C.launchpad_of(s),
                            name=s["name"], created_ts=cg_part["created"], liq_usd=s["liq"])
                 _fill_fate(res, p0, cg_part.get("pts"), (p0 or 0) * 1e9)
+                res["path_src"] = "candles" if res["path"] else None   # the one ohlcv/hour call
             else:
                 res["state"] = cg_part["cand"]
                 if cg_part.get("token_seen"):
