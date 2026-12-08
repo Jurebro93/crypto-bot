@@ -345,8 +345,11 @@ class WhoIsWho(unittest.TestCase):
         # 10.11.: also what runs behind "python3 -m ops.heavy [--night] [--prio]" (calendar, dex, wallets, dugo ...)
         cmds = set(re.findall(r"python3 " + script, code)) | set(re.findall(r"ops\.heavy(?: --\w+)* " + script, code))
         self.assertGreaterEqual(len(cmds), 20)
-        for c in ("run_calendar.py", "run_wallets.py", "run_dugo.py", "-m rugfilter.archive", "run_hype.py"):
+        # 8.12. (revizija 7.12., raspored-1): run_hype.py (the daily "learn" loop, a retired microcap job) is off the
+        # start list; cpuguard still knows it (the demo loop's child, check_listed below)
+        for c in ("run_calendar.py", "run_wallets.py", "run_dugo.py", "-m rugfilter.archive"):
             self.assertIn(c, cmds)
+        self.assertNotIn("run_hype.py", cmds)
         self.check_listed(cmds)
 
     def check_listed(self, cmds):
@@ -900,9 +903,12 @@ class Priorities(unittest.TestCase):
 
     def test_background_loops_are_low_listeners_are_not(self):
         for cmd in ("keep minute python3 run_kol.py minute-loop", "keep sched python3 run_sched.py",
-                    "keep report python3 run_report.py loop", "python3 run_top.py once", "python3 run_watch.py run",
+                    "keep report python3 run_report.py loop", "python3 run_top.py once",
                     "python3 run_simianx.py once"):
             self.assertIn("low " + cmd, self.sh, cmd)
+        # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): run_watch.py is off the start list (a retired
+        # microcap job, OFF with the owner's focus switch since 15.11.)
+        self.assertFalse([ln for ln in self.sh.splitlines() if "run_watch.py" in ln and not ln.lstrip().startswith("#")])
         for cmd in ("keep ui python3 run_ui.py", "keep trade python3 run_trade.py follow", "keep kol python3 run_kol.py loop",
                     "keep paper python3 run_paper.py run",
                     "keep live python3 run_live.py loop", "keep cpuguard python3 -m ops.cpuguard",

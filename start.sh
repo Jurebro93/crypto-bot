@@ -139,12 +139,17 @@ if [ -n "${PORT:-}" ]; then keep uptime python3 -m ops.uptime; fi
 # candidate that passes is measured in shadow per source (caller, wallet, scan, beta). It never buys, in any mode.
 # Flag off: the pass ends at once (no database, no network, no log line). Day caps in scan/config.json: Helius 5000
 # credits, GeckoTerminal 150 calls, X $0.30. The 15-min meta refresh takes the heavy-job lock only when it is free.
-( sleep 420; while true; do low python3 run_scan.py once || echo "skener tržišta nije uspio"; sleep "${SCAN_EVERY_S:-150}"; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): skener tržišta (run_scan.py, svakih 150 s) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # calendar + DexScreener event tokens every CALENDAR_EVERY_H hours (paper reads the newest dex-*.json)
 # 9.11. 21:40 (Jure: "brave zakaži za iza ponoć"): --night = waits for the night window (ops/heavy.NIGHT, 01-06
 # Zagreb) before taking the heavy-job lock. The calendar used to block the KOL round 2-3 min at EVERY start (20+
 # deploys a day) and the whole set below (wallets score, dugo, learn) held the single CPU during the day.
+# 8.12. (revizija 7.12., vlasnik odobrio prijedlog 2): nobody reads the calendar any more (/events redirects to /tokens,
+# ui/evidence shows only legacy rows, its other readers run_dex scan and run_hype are off with fokus_midcap), so the
+# night loop is behind its own switch KALENDAR_ON, off by default. The event_calendar package stays (its http cache
+# and limiter serve every other job), calendar-*.json and the code stay; KALENDAR_ON=1 on Render brings the loop back.
+if [ "${KALENDAR_ON:-0}" = "1" ]; then
 (
   while true; do
     python3 -m ops.heavy --night run_calendar.py --days 14 --top 40 >/dev/null || echo "kalendar nije uspio"
@@ -152,23 +157,16 @@ if [ -n "${PORT:-}" ]; then keep uptime python3 -m ops.uptime; fi
     sleep $(( ${CALENDAR_EVERY_H:-6} * 3600 ))
   done
 ) &
+fi
 
 # pre-event watch: tokens of events in the next 14 days, DexScreener snapshot every hour, buyers via Helius
 # every 6 h (~10 credits per token, capped by --credits), correlation with the event approaching -> watch.db
 # 15.11. navečer: in a loop, so a run that ended at once under the owner switch fokus_midcap starts again (10 min) once
 # he turns it off; while it runs normally it never ends
-(
-  sleep 900   # first calendar + dex scan must exist
-  while true; do low python3 run_watch.py run --every-min "${WATCH_EVERY_MIN:-60}" --credits "${WATCH_RUN_CREDITS:-3000}" >/dev/null; sleep 600; done
-) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): tokeni prije događaja (run_watch.py run, svakih 10 min) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # Helius Developer plan: new smart wallets once a day (early buyers of recent winners, scored by PnL)
-(
-  while true; do
-    python3 -m ops.heavy --night run_hype.py learn --auto 5 >/dev/null || echo "learn nije uspio"
-    sleep 86400
-  done
-) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): pametni novčanici iz ranih kupaca (run_hype.py learn, jednom dnevno noću) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # wallet registry: every WALLETS_EVERY_H hours (default 3) pull wallets from all analyses, then score the queue.
 # score stops at --credits per run and at WALLET_CREDIT_SHARE of the monthly Helius credits (default 25% = 2.5M; run_wallets.py)
@@ -221,30 +219,30 @@ if [ "$POVIJEST_ON" = "1" ]; then ( sleep "${POVIJEST_FIRST_S:-1800}"; while tru
 # 10.11. (Grok MCP audit 9): sale amounts missing in hype.db chain_trades (sol NULL) read from the transaction itself
 # (wallets/solfill.py, one Helius getTransaction each): night window only (--night, 01-06 Zagreb), at most
 # SOLFILL_MAX_NIGHT (200) calls a night, counted by the job itself, so the hourly tries after the first find it spent
-( sleep 1500; while true; do python3 -m ops.heavy --night -m wallets.solfill || echo "solfill nije uspio"; sleep 3600; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): solfill (wallets.solfill, noću svaki sat) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 10.11. (Jure, flag group_discovery, kol/groupdisc.py): caller crews and hidden wallet lists, shadow only. The full pass
 # in the night window (--night, 01-06 Zagreb; at most once in 20 h however often we deploy): caller groups from kol.db,
 # Helius for the first 30 min of called tokens under 100k (at most GROUPS_NIGHT_CREDITS a pass, default 3000), wallet
 # groups, results. Every 15 min a cheap pass on our databases (no Helius by default). Flag off: both end at once.
-( sleep 1800; while true; do python3 -m ops.heavy --night -m kol.groupdisc night --credits "${GROUPS_NIGHT_CREDITS:-3000}" || echo "grupe (noć) nisu uspjele"; sleep 3600; done ) &
-( sleep 960; while true; do low python3 -m kol.groupdisc incr || echo "grupe (15 min) nisu uspjele"; sleep 900; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): grupe noću (kol.groupdisc night) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): grupe svakih 15 min (kol.groupdisc incr) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 10.11. (Jure, flag insider_copy G14, kol/precall.py): pre-call insiders. Every 15 min a cheap pass: new pump.fun
 # launches priced by DexScreener at +10/+30/+90 min (free; at most 40 calls a pass, 4000 a day; a token at 10k goes to
 # the market scanner as final_stretch, never bought), fresh calls and their buyers from our databases, the copy step
 # (shadow lines; paper: the demo account follows the confirmed wallets). In the night window the Helius windows before
 # the calls (INSIDERS_NIGHT_CREDITS, default 3000 a pass) and the wallet analysis. Flag off: both end at once.
-( sleep 2100; while true; do python3 -m ops.heavy --night -m kol.precall night --credits "${INSIDERS_NIGHT_CREDITS:-3000}" || echo "insajderi (noć) nisu uspjeli"; sleep 3600; done ) &
-( sleep 1020; while true; do low python3 -m kol.precall incr || echo "insajderi (15 min) nisu uspjeli"; sleep 900; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): insajderi prije poziva noću (kol.precall night) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): insajderi prije poziva svakih 15 min (kol.precall incr) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 11.11. (Jure, flag pre_shill G15, kol/preshill.py): wallets that buy before the paid shill network, shadow only. The
 # night pass (--night, 01-06 Zagreb; at most once in 20 h): the chain check of the big caller groups, the network's
 # tokens of 14 days, Helius for the 6 h before its first call and the candidates' sells (PRESHILL_NIGHT_CREDITS, default
 # 3000 a pass), the wallet analysis. Every 30 min a cheap pass: our databases, the newest page of the 8 best wallets
 # (PRESHILL_POLL_CREDITS a day, default 1000), signals, the network's calls as exit, results. Flag off: both end at once.
-( sleep 2400; while true; do python3 -m ops.heavy --night -m kol.preshill night --credits "${PRESHILL_NIGHT_CREDITS:-3000}" || echo "shill mreža (noć) nije uspjela"; sleep 3600; done ) &
-( sleep 1080; while true; do low python3 -m kol.preshill incr --credits "${PRESHILL_POLL_CREDITS:-1000}" || echo "shill mreža (30 min) nije uspjela"; sleep 1800; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): shill mreža noću (kol.preshill night) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): shill mreža svakih 30 min (kol.preshill incr) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 10.11. (Jure, Hope research, option 1): one read-only run after the deploy, ~120 Helius pages (~1.2k credits);
 # writes DATA_DIR/research/hope-20261110.* (MCP get_research) and a .done marker, so later restarts skip it
@@ -263,15 +261,15 @@ if [ "$POVIJEST_ON" = "1" ]; then ( sleep "${POVIJEST_FIRST_S:-1800}"; while tru
 # 12.11. popodne (owner, točka 1: after deploy #156 no range pass for ~6 min, every candidate "5-minutni podaci nisu
 # svježi"): the first pass RANGE_FIRST_S (30 s, was 270 s) after a start, then every RANGE_EVERY_S counted from the start
 # of a pass (deadline, not 60 s after its end: no drift), at least 5 s apart; run_range.py catches up after a gap itself
-( sleep "${RANGE_FIRST_S:-30}"; while true; do r0=$(date +%s); low python3 run_range.py once || echo "range nije uspio"; rs=$(( ${RANGE_EVERY_S:-60} - $(date +%s) + r0 )); [ "$rs" -lt 5 ] && rs=5; sleep "$rs"; done ) &
-( sleep 900; while true; do python3 -m ops.heavy --night run_range.py backtest || echo "range backtest nije uspio"; sleep 86400; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): range snimke (run_range.py once, svake minute) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): range backtest noću (run_range.py backtest) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 11.11. (Jure, flag event_tokens G19, topics/): Grok's event topics (MCP submit_event_topic) and their tokens, a short
 # process every TOPICS_EVERY_S: catch-up string matching of stored launches (the PumpPortal feed matches new tokens in
 # real time itself), one DexScreener search per active topic every 10 min (TOPICS_DEX_DAY 1200), Birdeye only with its
 # key (TOPICS_BIRDEYE_DAY 100), roles main / clone / rug, the price 24 h before / at / after the event (GeckoTerminal
 # only for a missing point, TOPICS_GT_DAY 20). Flag off: it reads the flag and ends.
-( sleep 330; while true; do low python3 run_topics.py once || echo "eventi nisu uspjeli"; sleep "${TOPICS_EVERY_S:-120}"; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): event tokeni (run_topics.py, svake 2 min) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 11.11. (Jure: "real-time zone alarm na Grok Bot", data flag zonewatch G21, zonewatch/): one small process (~20 MB) at
 # low priority, a pass every ZONEWATCH_EVERY_S (30 s): zones of the active ranges + the zones Grok arms (MCP arm_zone,
@@ -286,16 +284,16 @@ low keep zonewatch python3 run_zonewatch.py loop
 # for prequalified tokens (MOM_GT_DAY 100), Helius top 10 only for a full match (MOM_HELIUS_DAY 2000 credits); the
 # signals' base rate and Grok's EV-gate calibration outcomes. Flag off: it reads the flag and ends. The backtest over
 # the last 7 days of candles, nightly (01-06 Zagreb, MOM_BT_GT 60 GeckoTerminal requests) -> output/momentum-backtest-*.
-( sleep 300; while true; do low python3 run_momentum.py once || echo "momentum nije uspio"; sleep "${MOM_EVERY_S:-60}"; done ) &
-( sleep 960; while true; do python3 -m ops.heavy --night run_momentum.py backtest || echo "momentum backtest nije uspio"; sleep 86400; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): momentum snimke (run_momentum.py once, svake minute) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): momentum backtest noću (run_momentum.py backtest) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 11.11. (Jure, flag proposals G21): Prijedlozi (proposals/, run_proposals.py), a short low-priority process every
 # PROPOSALS_EVERY_S (150 s): the merged list over every strategy on ui/kandidati (DexScreener free), proposals.db sync,
 # near misses, after-outcomes from the minute data we keep (+ at most PROPOSALS_DEX_DAY free DexScreener batches a day).
 # The UI and the MCP only read proposals.db. Nightly (01-06 Zagreb, once a day) the callers' quick-exit benchmark from
 # minute.db. Flag off: both read the flag and end.
-( sleep 330; while true; do low python3 run_proposals.py once || echo "prijedlozi nisu uspjeli"; sleep "${PROPOSALS_EVERY_S:-150}"; done ) &
-( sleep 1110; while true; do python3 -m ops.heavy --night run_proposals.py night || echo "prijedlozi (noć) nisu uspjeli"; sleep 3600; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): prijedlozi (run_proposals.py once, svakih 150 s) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): prijedlozi noću (run_proposals.py night) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 14.11. (owner: "zaprati sve influencere koji su u zadnjih 5 poziva imali barem 10% profita ... i volete isto ... jesmo
 # li u profitu nakon fijeva", kol/zadnjih5.py): the walk-forward of influencers and wallets over our own 30 days (minute.db,
@@ -303,7 +301,7 @@ low keep zonewatch python3 run_zonewatch.py loop
 # (nice 10; skipped when the last run is younger than 3 h), then nightly (01-06 Zagreb, once a day). Writes
 # output/zadnjih5.json (MCP get_last5) and "zadnjih 5: " lines; follows only behind the owner switch prati_zadnjih5 or,
 # per type, when its walk-forward EV after costs is > 0 on 30+ trades. Trading never waits for it.
-( sleep "${ZADNJIH5_FIRST_S:-300}"; python3 -m ops.heavy -m kol.zadnjih5 once || echo "zadnjih 5 nije uspio"; while true; do sleep 3600; python3 -m ops.heavy --night -m kol.zadnjih5 night || echo "zadnjih 5 (noć) nije uspio"; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): zadnjih 5 (kol.zadnjih5, nakon starta i noću) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 15.11. (owner: "nauči iz podataka najbolji stop loss i najbolji take profit, po izvoru ... OpenAI neka to pregleda",
 # izlazi/, run_izlazi.py): every followed / copyable wallet, influencer, crew and automatic strategy gets its own exit
@@ -311,7 +309,7 @@ low keep zonewatch python3 run_zonewatch.py loop
 # hype.db prints and snapshots, events.db ticks; read-only, no API call), walk-forward 70/30 with shrinkage toward its
 # kind; izlazi.db on DATA_DIR. Nightly (01-06 Zagreb, once a Zagreb day) under the heavy-job lock (nice 10); the demo
 # uses it for new positions at once, real money only when proven out of sample (league/exitplan.quick_cover).
-( sleep "${IZLAZI_FIRST_S:-1290}"; while true; do python3 -m ops.heavy --night run_izlazi.py night || echo "naučeni izlazi (noć) nisu uspjeli"; sleep 3600; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): naučeni izlazi noću (run_izlazi.py night) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 15.11. (vlasnik: "hitno pronađi profitabilnu strategiju kombiniranjem profitabilnih novčanika i influencera ... kreni
 # odmah", konsenzus/, run_konsenzus.py): X influencers, Telegram channels and tracked wallets scored point-in-time,
@@ -319,7 +317,7 @@ low keep zonewatch python3 run_zonewatch.py loop
 # read-only, no API call. KONSENZUS_FIRST_S (420 s) after a start under the heavy-job lock (nice 10, the CPU guard's
 # job class, a 20-min budget; skipped when the last run is younger than 3 h), then nightly (01-06 Zagreb, once a day).
 # Writes konsenzus.db (DATA_DIR), output/konsenzus.md and "konsenzus: " lines; the demo entries (flag konsenzus) read it.
-( sleep "${KONSENZUS_FIRST_S:-420}"; python3 -m ops.heavy run_konsenzus.py once || echo "konsenzus nije uspio"; while true; do sleep 3600; python3 -m ops.heavy --night run_konsenzus.py night || echo "konsenzus (noć) nije uspio"; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): konsenzus (run_konsenzus.py, nakon starta i noću) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 15.11. (vlasnik: "Nastavi koristiti influencere, posebno u grupama ... insajdere i botove koji kupuju prije poziva ...
 # koji su novčanici prodavali u skok i jesu li kupili danima prije ... dio resursa za ovo, veći dio na midcapove";
@@ -341,8 +339,9 @@ low keep zonewatch python3 run_zonewatch.py loop
 # (insajderi/chain.order_key); the list and the copy test: insajderi/prijepumpe.py, output/novcanici_prije_pumpe.md,
 # one line "novčanici prije pumpe: ...". The influencers' side-wallet search stays paused (kol_helius_share 0).
 ( sleep "${INSAJDERI_FIRST_S:-600}"; if [ "${INSAJDERI_ONCE:-1}" = "1" ]; then python3 -m ops.heavy run_insajderi.py once || echo "insajderi2 nije uspio"; fi; while true; do sleep 3600; python3 -m ops.heavy --night run_insajderi.py night || echo "insajderi2 (noć) nije uspio"; done ) &
-if [ "${INSAJDERI_INCR:-1}" = "1" ]; then
-( sleep "${INSAJDERI_INCR_FIRST_S:-3600}"; while true; do python3 -m ops.heavy run_insajderi.py incr || echo "insajderi2 (3 h) nije uspio"; sleep "${INSAJDERI_INCR_S:-10800}"; done ) &
+# 8.12. (revizija 7.12., render-19): only the insajderi light pass is inside this switch; the BNB loop below used
+# to sit inside it too, so INSAJDERI_INCR=0 would have stopped BNB as well.
+if [ "${INSAJDERI_INCR:-1}" = "1" ]; then ( sleep "${INSAJDERI_INCR_FIRST_S:-3600}"; while true; do python3 -m ops.heavy run_insajderi.py incr || echo "insajderi2 (3 h) nije uspio"; sleep "${INSAJDERI_INCR_S:-10800}"; done ) & fi
 # 19.11. (vlasnik: "dodaj BNB chain i praćenje novčanika"; bnb/, run_bnb.py): BSC pumps, who bought before and sold
 # into them, the class "kupuje prije pumpe" (insajderi/prijepumpe.classify), the measurement of their new buys (bnb.db
 # bnb_mjera); free sources only (GeckoTerminal, DexScreener, public BSC RPC, Binance market data), analysis only, never
@@ -350,7 +349,6 @@ if [ "${INSAJDERI_INCR:-1}" = "1" ]; then
 # bnb/config.json pass_max_s.pass and calls_day. On unless BNB_ON=0 (20.11., see the export above; off: the loop only sleeps, no bnb.db).
 # One line "bnb: ..." and output/bnb_novcanici.md.
 ( sleep "${BNB_FIRST_S:-1800}"; while true; do if [ "$BNB_ON" = "1" ]; then nice -n 10 python3 run_bnb.py pass || echo "bnb nije uspio"; fi; sleep "${BNB_EVERY_S:-10800}"; done ) &
-fi
 
 # 15.11. (vlasnik: "Slažem se s prijedlogom koraka za plan makroinfluencera s dopunama kritičara"; makroinf/,
 # run_makroinf.py): the PILOT of 50 macro accounts starts soon after a deploy (MAKROINF_FIRST_S, 480 s; the owner wants
@@ -374,7 +372,7 @@ fi
 # (nice 10, the CPU guard's job class, a 15-min budget OSC_BUDGET_S; skipped when the last run is younger than 3 h),
 # then nightly (01-06 Zagreb, once a day). Writes oscilator.db (DATA_DIR), output/oscilator.md and "oscilator: " lines;
 # the demo trades (flag oscilator, league/auto.fast_loop) read today's top 10 from it.
-( sleep "${OSCILATOR_FIRST_S:-300}"; python3 -m ops.heavy run_oscilator.py once || echo "oscilator nije uspio"; while true; do sleep 3600; python3 -m ops.heavy --night run_oscilator.py night || echo "oscilator (noć) nije uspio"; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): oscilator (run_oscilator.py, nakon starta i noću) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # 15.11. (vlasnik: "Useless, Troll i slično: kad nađu dno ... 5-10 % u kratkom vremenu ... hvataj range velikih
 # tokena"; "testiraj povijesno, NE računajući velike padove Bitcoina"; veliki/, run_veliki.py): the list "veliki"
@@ -459,7 +457,7 @@ low keep fast python3 run_fast.py loop
 # channels and wallets, groupdisc's night pass (skipped when its own loop above already ran), the range backtest
 # (skipped when today's exists), early wallets, retention and the size line; Helius at most 5000 credits a night.
 # Tried every 30 min under the heavy lock inside the night window; before 03:00 or once done it ends at once.
-( sleep 2100; while true; do python3 -m ops.heavy --night run_events.py night || echo "noćna obrada događaja nije uspjela"; sleep 1800; done ) &
+# 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): noćna obrada događaja (run_events.py night, svakih 30 min noću) maknuto s popisa pokretanja. Posao je od 15.11. isključen prekidačem fokus_midcap (ops/fokus.py OFF), pa se proces samo palio i odmah gasio. Runner i podaci ostaju; vraća se vraćanjem ovog retka iz gita.
 
 # KOL calls on X: copy tweets the bot already paid for, measure price/volume after each call (GeckoTerminal, free),
 # Helius flows around the strongest calls (kol/config.json flows_per_day), call power per KOL -> /kol and kol_group
@@ -512,7 +510,12 @@ if [ -n "${LONGTAIL_CG_KEY:-}" ]; then low keep longtail python3 run_longtail.py
 # trade.db orders, 20 s after the newest live buy / sell one short child comments it (OpenAI, advice only, never trades).
 # Owner switch openai_kritika off or no OPENAI_API_KEY: it looks again once a minute. The re-checks, the daily review
 # and the deep session run from run_sched (above).
-low keep kriticar python3 run_critic.py loop
+# 8.12. (revizija 7.12., raspored-2): the owner switched the critic off on 27.11. and the watcher sat idle as a permanent
+# process. It now runs only while the switch is on: the switch is read here (one short read-only look at trade.db) at
+# start and then every KRITICAR_CHECK_S (1 h); unreadable = off (advice only, nothing waits for it). The switch itself
+# and its default are unchanged; run_sched reads it the same way before each of its four critic starts.
+kriticar_on() { python3 -c 'import sys; from trade import settings; sys.exit(0 if settings.flag("openai_kritika") == "live" else 1)' >/dev/null 2>&1; }
+( while true; do if kriticar_on; then low python3 run_critic.py loop || echo "kritičar (praćenje) je stao"; sleep 30; else sleep "${KRITICAR_CHECK_S:-3600}"; fi; done ) &
 # 18.11. (vlasnik: "Kad Grok pošalje prijedlog, Claude i OpenAI moraju biti kritični prema njemu, doraditi ga i
 # prihvatiti ako se slažu ... neka alat sam sebe popravlja i uči i odlučuje u kojem smjeru ići"; vijece/, run_vijece.py):
 # the council's pass, 3 min after a start and then every 15 min: Claude's four proposals stored once, the direction
@@ -530,7 +533,10 @@ low keep kriticar python3 run_critic.py loop
 
 # SimianX second opinion on the long-term list + demo test of its long signals (simianx/, needs SIMIANX_API_KEY;
 # without it the pass ends at once). Light: waits on their API, so no ops.heavy slot. Real money only via /pravi-trade.
-( sleep 600; while true; do low python3 run_simianx.py once || echo "simianx nije uspio"; sleep $(( ${SIMIANX_EVERY_MIN:-180} * 60 )); done ) &
+# 8.12. (revizija 7.12., vlasnik odobrio prijedlog 2): SimianX has given 0 opinions; the loop is behind its own switch
+# SIMIANX_ON, off by default (8 starts a day saved). simianx/, its database and the page section stay; SIMIANX_ON=1 on
+# Render brings the loop back.
+if [ "${SIMIANX_ON:-0}" = "1" ]; then ( sleep 600; while true; do low python3 run_simianx.py once || echo "simianx nije uspio"; sleep $(( ${SIMIANX_EVERY_MIN:-180} * 60 )); done ) & fi
 
 keep paper python3 run_paper.py run --scan --hype-args "--deep 20"   # hype scan, demo entries/exits, daily review
 # 5.11.: live buys/sells from PumpPortal (free WebSocket): tokens we watch, wallets we follow, new launches
