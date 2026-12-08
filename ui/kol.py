@@ -60,14 +60,13 @@ def hook_handles(con):
 
 
 def speed_badge(hook, monitor):
-    """'⚡ uživo' with the channel in the tooltip (X webhook: seconds; xquik monitor: the old Apify channel), or
-    'sporije' for an account we only see at scan time."""
-    if hook and monitor:
-        title = "X webhook (twitterapi.io) i xquik monitor: objave stižu u sekundama"
-    elif hook:
-        title = "X webhook (twitterapi.io): objave stižu u sekundama"
+    """'⚡ uživo' with the speed in the tooltip (X webhook: seconds; the older monitor channel: minutes), or
+    'sporije' for an account we only see at scan time. 8.12. (audit, proposal 4): the tooltip is read by every user,
+    so it says how fast the posts arrive and no longer names the services behind the channel."""
+    if hook:
+        title = "Objave stižu u sekundama"
     elif monitor:
-        title = "xquik monitor (Apify): stari kanal, pravila se osvježavaju svakih ~15 min"
+        title = "Stariji kanal: objave stižu s odgodom od nekoliko minuta"
     else:
         return badge("sporije", "warn")
     return f'<span class="b good" title="{esc(title)}">⚡ uživo</span>'
@@ -426,7 +425,7 @@ def _watch(con):
         st = (badge("uživo", "good") if h in mon else badge("čeka pokretanje", "warn")) if on else badge("isključeno", "bad")
         wh = badge("webhook", "good") if h.lower() in hook else ("–", 0, "mut")
         out.append([klink(h), (f"<b>{sc:.0f}</b>", sc, "n"), (esc(why), "", "wrap"), ago(since), st, wh, ago(mon.get(h))])
-    return table(["X račun", ("Moć poziva", "n"), ("Razlog", "wrap"), "Na listi od", "Praćenje (xquik)", "X webhook",
+    return table(["X račun", ("Moć poziva", "n"), ("Razlog", "wrap"), "Na listi od", "Praćenje uživo", "Brzi kanal",
                   "Zadnja sinkronizacija"],
                  out, tid="watch", empty="Još nijedan KOL ne prolazi uvjete (dovoljno poziva, rani i česti pogoci). "
                                          "Lista se puni sama kako se skupljaju izmjereni pozivi.")
@@ -571,7 +570,7 @@ def _wallets(con):
             ago(w["last_seen"])] for w in rows]
     return table(["Wallet", "Oznaka", ("Tokena", "n"), ("Kupio SOL", "n"), ("Prodao u poziv SOL", "n"),
                   ("Tokeni", "wrap"), "Zadnje"], out, tid="kolw",
-                 empty="Još nema walleta koji prodaju u pozive (Helius provjera ide za grupne i jake pozive).")
+                 empty="Još nema walleta koji prodaju u pozive (provjera ide za grupne i jake pozive).")
 
 
 MEANING = {
@@ -760,9 +759,9 @@ def _set(ranked, few, g, d, on, n_group, now):
         if len(ranked) > BOARD_SHOW:
             out.append(f"<button type=button class=kl-more>Prikaži još {len(ranked) - BOARD_SHOW}</button>")
     else:
-        out.append(f"<p class=ms-hint>U zadnjih {d} dana još nitko nema 5 poziva izmjerenih od minute poziva.</p>")
+        out.append(f"<p class=ms-hint>U zadnjih {d} dana još nitko nema dovoljno poziva izmjerenih od minute poziva.</p>")
     if few:
-        out.append("<div class=kl-sec><b>Premalo poziva</b> · ispod 5, ne rangiraju se</div>"
+        out.append("<div class=kl-sec><b>Premalo poziva</b> · ne rangiraju se</div>"
                    '<div class="kl-list kl-few">' + "".join(board_row(r, None, now) for r in few) + "</div>")
         if len(few) > FEW_SHOW:
             out.append(f"<button type=button class=kl-more>Prikaži svih {len(few)}</button>")
@@ -994,7 +993,7 @@ def page(qs):
           + '</span><span>1 h</span><span>24 h</span><span class=d>Poziva</span><span class=d>Ocjena</span>'
             '<span class=d>Rugovi</span><span class=d>Uživo</span><span class=d>Zadnji poziv</span><span></span></div>')
     built = kolchart._local(now)
-    hint = R.hint(f"1 h: koliko poziva dođe do +10 % prije stopa −20 %, od minute poziva (po tome bira Autopilot). "
+    hint = R.hint(f"1 h: koliko poziva dođe do +10 % prije stopa −20 %, od minute poziva. "
                   f"24 h: koliko ih je u plusu dan kasnije. Ocjena 0–100 ostaje na profilu i u stupcima na računalu. "
                   f"Ljestvica od {built:%H:%M}.")
     analize = R.rows([R.row(t, s, value=str(len(CURIOUS)) if sid == "znatizeljne" else None, value_tone="mut",
@@ -1029,9 +1028,9 @@ def rang_pane(now=None):
     top = [r for r in rows if r["proven"]]
     few = [r for r in rows if not r["proven"]][:60]
     out = str(rangtable.table(top, "kol", now, empty=(
-        "Trenutno nijedan influencer nema 10 izmjerenih poziva u 30 dana." if rows else None)))
+        "Trenutno nijedan influencer nema dovoljno izmjerenih poziva u 30 dana." if rows else None)))
     if few:
-        out += ('<details style="margin-top:14px"><summary>Još nisu dokazani (manje od 10 poziva) · '
+        out += ('<details style="margin-top:14px"><summary>Još nisu dokazani (premalo poziva) · '
                 f'{len(few)}</summary>{rangtable.table(few, "kol", now)}</details>')
     return out + str(rangtable.note("kol"))
 
@@ -1403,7 +1402,7 @@ def analize_page(qs):
         grid = ["<div class=grid>"]
         for v, l in [(st[0], "KOL-ova (autora)"), (st[1], "poziva"), (st[2], "hvalisanja (nakon skoka)"),
                      (st[3], "izmjereno cijenom"), (st[4], "grupnih poziva"), (st[5], "rotacijskih devova"),
-                     (st[6], "Helius provjera tokova"), (ago(st[7])[0], "zadnje mjerenje")]:
+                     (st[6], "provjera tokova na lancu"), (ago(st[7])[0], "zadnje mjerenje")]:
             grid.append(f"<div class=stat><div class=v>{esc(v)}</div><div class=l>{l}</div></div>")
         grid.append("</div>")
 
@@ -1548,7 +1547,8 @@ def _influence(con, handle, cfg):
         ["Pratitelja", num(foll)[0] if foll else "–", "Broj pratitelja u trenutku objave."],
         ["Medijan pregleda objave", num(views)[0] if views else "–", "Koliko ljudi tipično vidi njegovu objavu (X)."],
         ["Engagement", "–" if eng is None else f"{eng * 100:.2g}%",
-         "(Lajkovi + 2 × reposti) / pratitelji, medijan. Ispod 0,1% = slabo; 1%+ = jako vjerna publika."],
+         "Koliko pratitelja reagira na objavu (lajkovi i reposti prema broju pratitelja), medijan. Veći postotak "
+         "znači vjerniju publiku."],
     ]
     return ("<h2>Koliko ga tržište sluša</h2>" + tdesc(
         f"Iz {len(rows)} izmjerenih objava (prva objava po tokenu; cijena i volumen iz 5-min svijeća GeckoTerminala "
