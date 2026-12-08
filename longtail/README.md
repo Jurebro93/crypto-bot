@@ -205,8 +205,9 @@ nothing is counted as "not made").
   while these jobs are reading: after 15 minutes without a read (nothing due, or a job that keeps failing) history and
   deep history get their usual share again. The hourly pace line shows `lt2 N left now`.
 * **Order in a pass,** after the live steps: creator (RPC), capture, life, crash, cohort; each takes at most 40 calls.
-  A pass that already took 30 s starts no further step and the next pass goes on with the job that was cut, so live
-  discovery keeps its minute. A step that fails logs one line and waits 10 minutes; the loop goes on.
+  A pass that already took 20 s starts no further step and the next pass goes on with the job that was cut, so live
+  discovery keeps its minute. A step that fails logs one line and waits 10 minutes; the loop goes on. `capture` takes
+  at most `LONGTAIL_LT2_CAPTURE_DAY` (1,500) calls a UTC day, so a busy DEX cannot use up the slot.
 * **Nothing is asked forever.** Every pool, hour and token has a status row: a pool without minute candles gets a
   `crash` row with `n_min` 0, a day-candle read that fails three times stays `error`, a capture read that fails three
   times is given up, a token without a curve account gets an empty creator.

@@ -90,7 +90,8 @@ LT2_DAY = int(os.environ.get("LONGTAIL_LT2_DAY", "30000"))        # the fixed sl
 LT2_DAILY = int(os.environ.get("LONGTAIL_LT2_DAILY", "1500"))     # a day's allowance once the backfill is done
 LT2_FLAG = "lt2:backfill_done"
 LT2_COOL_S = 600      # a job whose step failed waits this long (one bad answer never spins the loop)
-LT2_PASS_S = 30       # no further lt2 step is started in a pass that already took this long: live discovery is next
+LT2_PASS_S = 20       # no further lt2 step is started in a pass that already took this long: live discovery is next
+LT2_CAPTURE_DAY = int(os.environ.get("LONGTAIL_LT2_CAPTURE_DAY", "1500"))   # capture never takes more of a day's slot
 LT2_IDLE_S = 900      # no CoinGecko read by any lt2 job for this long: the slot is not held back from the others
 CREATOR_RPC = 10      # Solana RPC calls per pass of the creator job (100 tokens each)
 
@@ -537,8 +538,9 @@ class Lt2:
     min(BATCH, what is left of the allowance) calls, and is wrapped: a step that raises is logged (once per message)
     and its job waits LT2_COOL_S; a job with nothing to do is asked again after IDLE_S. A turn that already took
     LT2_PASS_S starts no further step (live discovery is next); the following turn starts with the job that was cut,
-    so every job gets its turn."""
+    so every job gets its turn. capture takes at most LT2_CAPTURE_DAY calls a UTC day."""
     ORDER = ("capture", "life", "crash", "cohort")
+    DAY_CAP = {"capture": LT2_CAPTURE_DAY}    # a busy DEX can cost 20 calls an hour: the rug flag and day candles go on
     IDLE_S = {"creator": 600, "capture": 300, "life": 60, "crash": 300}
 
     def __init__(self, con, gk, budget, log=print, rpc=None):
@@ -636,7 +638,12 @@ class Lt2:
             if ran and time.monotonic() - t0 > LT2_PASS_S:     # at least one step a turn, then the clock decides
                 self.first = self.ORDER.index(job)
                 break
-            fn = self._fn(job, now, min(BATCH, left))
+            room = min(BATCH, left)
+            if job in self.DAY_CAP:
+                room = min(room, self.DAY_CAP[job] - self.b.today(job, now))
+                if room <= 0:
+                    continue
+            fn = self._fn(job, now, room)
             if fn is None:
                 continue
             n = self._run(job, now, fn)

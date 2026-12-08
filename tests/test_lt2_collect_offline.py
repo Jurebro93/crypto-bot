@@ -1179,6 +1179,27 @@ class Lt2Turn(Lt2Base):
             lt2.turn(NOW + 2, 100)
             self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1})
 
+    def test_capture_has_a_daily_share_of_the_slot(self):
+        gk, rpc, b, lt2 = self.world()
+
+        class At(datetime):                                          # the counter's clock stands at the fixture's NOW
+            @classmethod
+            def now(cls, tz=None):
+                return datetime.fromtimestamp(NOW, tz)
+        day = time.strftime("%Y-%m-%d", time.gmtime(NOW))
+        self.con.execute("INSERT INTO calls VALUES (?, 'capture', ?)", (day, jobs.LT2_CAPTURE_DAY - 2))
+        with mock.patch.object(jobs, "datetime", At):
+            lt2.turn(NOW, 100)
+            led = self.ledger()
+            self.assertEqual(led["capture"], jobs.LT2_CAPTURE_DAY)   # the 2 calls it had left, no more
+            self.assertEqual((led["life"], led["crash"]), (1, 1))
+            lt2.wait = {}
+            lt2.turn(NOW + 1, 100)
+            self.assertEqual(self.ledger()["capture"], jobs.LT2_CAPTURE_DAY)
+            lt2.turn(NOW + DAY, 100)                                 # the next UTC day it goes on
+            self.assertEqual(self.ledger()["capture"], jobs.LT2_CAPTURE_DAY + 2)
+        self.assertEqual(jobs.LT2_CAPTURE_DAY, 1_500)
+
     def test_idle_only_after_a_while_without_a_read(self):
         gk, rpc, b, lt2 = self.world()
         lt2.last_read = NOW - 5000
