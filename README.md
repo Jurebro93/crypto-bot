@@ -46,9 +46,9 @@ python3 --version                     # 3.10+ (tested with 3.13)
 python3 -m unittest discover -s tests -p "test_longtail*_offline.py"
 ```
 
-This runs every test file of the tracker (about 110 tests). They use a synthetic database: the survival numbers,
-the pages with data, without a database and with an empty one, the token card, the keyless sample and the local
-server, no key in any page.
+This runs every test file of the tracker (about 180 tests). They use a synthetic database: the survival numbers,
+the pages with data, without a database and with an empty one, the token card, the keyless sample, the sample list
+the live site serves, and the local server, no key in any page.
 
 **2. See the tracker pages on your machine, without a key.**
 
@@ -59,20 +59,27 @@ python3 run_longtail.py serve
 
 Then open http://127.0.0.1:8765/graduation-survival (Ctrl+C stops the server).
 
-`sample` loads the list `longtail/sample_pools.tsv`: every graduation the tracker recorded on one past UTC day, all
-three launchpads, oldest first, at most 200 (the first line of the file states the day and the count). The list
-holds only public pool and token addresses with their launchpad and creation time; `sample` re-reads each pool from
-the public GeckoTerminal API (CoinGecko's keyless on-chain API) and stores its first 7 days of hourly candles in
-`longtail_sample/survival.db`. For 200 pools that is about 210 keyless calls and about 8 minutes (the
-public API allows about 30 calls a minute); the command prints both before it starts. Pools the public API returns
-nothing for drop out of the numbers, exactly as in production. It also writes the static report to
+If `longtail/sample_pools.tsv` is missing from your copy, run `python3 run_longtail.py sample --fetch-list` instead of
+`sample`: it first downloads the list from the live site (one request, no key), checks it, saves it as
+`longtail/sample_pools.tsv` and then does exactly what `sample` does.
+
+`sample` loads the list `longtail/sample_pools.tsv`: the graduations the live tracker recorded on one past UTC day,
+all three launchpads, oldest first, at most 200 (the first lines of the file name the day and the count). The live
+site serves this list at https://memesonar.app/graduation-survival/sample.tsv, always for a day at least 9 days back,
+so every graduation in it has its full first 7 days; `longtail/sample_pools.tsv`, when it is in your copy, is that
+file as downloaded. The list holds only public pool and token addresses with their launchpad and creation time;
+`sample` re-reads each pool from the public GeckoTerminal API (CoinGecko's keyless on-chain API) and stores its first
+7 days of hourly candles in `longtail_sample/survival.db`. For 200 pools we estimate about 210 keyless calls and
+about 8 minutes (an estimate from the client's pacing, not yet measured; the public API allows about 30 calls a
+minute); the command prints its own count for your list before it starts. Pools the public API returns nothing for
+drop out of the numbers, exactly as in production. It also writes the static report to
 `longtail_sample/site/index.html`. `serve` serves only the tracker pages (English, Croatian and the judges' card)
 and the token check page (step 5) from that database, on 127.0.0.1 only.
 
-If `longtail/sample_pools.tsv` is not in your copy, `sample` stops with a one-line message. Then `serve` shows the
-pages for a list you load with `python3 run_longtail.py sample --list FILE` (tab-separated: pool, token, launchpad,
-created_ts); survival numbers need enough graduations older than 7 days, or a paid key. With a short list the pages
-work and show the graduations, but the checkpoints show a dash.
+If the list is missing and the live site cannot be reached, `sample` stops with a one-line message. Then `serve`
+shows the pages for a list you load with `python3 run_longtail.py sample --list FILE` (tab-separated: pool, token,
+launchpad, created_ts); survival numbers need enough graduations older than 7 days, or a paid key. With a short list
+the pages work and show the graduations, but the checkpoints show a dash.
 
 **3. One live collection pass (optional).**
 
@@ -114,7 +121,7 @@ http://127.0.0.1:8765/graduation-survival/check.
 | | No key | CoinGecko key (paid on-chain plan) |
 |---|---|---|
 | Offline tests | yes | yes |
-| Keyless sample and tracker pages (step 2) | pages yes, numbers only with the committed sample | yes |
+| Keyless sample and tracker pages (step 2) | pages yes; numbers with the sample list (in your copy, or downloaded by `sample --fetch-list`) | yes |
 | Static report | yes (dashes until data exists) | yes |
 | `discover` (one pass) | runs on the public API, slowly; usually finds no graduations | pump.fun graduations via the on-chain megafilter; letsbonk and bags are added by the full collector (`jobs`) |
 | `refresh`, `finalize` (re-reads, 7-day paths) | run; with nothing discovered they make no calls | yes |

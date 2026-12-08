@@ -436,7 +436,9 @@ class SurvivalPage(unittest.TestCase):
                 self.assertNotEqual(cells[3], "–", cells)                    # 24 h is there
                 self.assertIn("<div class=lt-br>7 d<i></i><strong>–</strong></div>", html.split("id=fdv")[1])
                 curve = html.split("id=curve")[1].split("</svg>")[0]
-                self.assertIn(">pump.fun</text>", curve)                     # the end label has no seven-day percent
+                # the end label has no seven-day percent (8.12., HK-UZORAK H18: under SMALL_N graduations it carries
+                # its "small sample" line, as here with 90)
+                self.assertRegex(curve, r">pump\.fun(<tspan class=tg[^>]*>[^<%]*</tspan>)?</text>")
                 self.assertNotIn("168 h:", curve)                            # and no dot at 7 d
         g = L.compute(L._ro(p), now=now)["launchpads"]["pump.fun"]
         self.assertEqual(g["cp"]["168"]["old"], 0)
@@ -467,7 +469,8 @@ class SurvivalPage(unittest.TestCase):
             window = unescape(text(L.survival_page("en")))
         day = L._date(first, "en")
         self.assertNotIn("back to PumpSwap's start (March 2025)", card)
-        self.assertIn("backwards towards PumpSwap's start (March 2025)", card)
+        # 8.12. (HK-KARTICA, H3): the card names no start month at all; the date below is where the data have got to
+        self.assertNotIn("March 2025", card)
         self.assertIn(f"So far the data reach back to {day}.", card)
         self.assertIn(f"Graduations from {day} to", window)                  # the same day as the survival page's window
 

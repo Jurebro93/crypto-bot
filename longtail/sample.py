@@ -1,7 +1,12 @@
 """A small real sample of the tracker without any API key (the judge path).
 
   python3 run_longtail.py sample [--list longtail/sample_pools.tsv]      # load the list keyless, write the report
+  python3 run_longtail.py sample --fetch-list [--list-url URL]          # the list missing: download it first
   python3 longtail/sample.py --export 2026-11-20 [--cap 200] [--db PATH] [--out PATH]   # where the tracker runs
+
+The live site serves the list itself at /graduation-survival/sample.tsv (ui/longtailpub.sample_tsv: one past UTC day,
+every graduation of it at least 9 days old, a `#` comment line on top); `fetch_list` downloads it with one keyless
+GET and writes it only after read_list accepts it.
 
 The list is a tab-separated text file, one graduation per line: pool, token (mint), launchpad, created_ts. `#` lines
 are comments. It holds only public on-chain identifiers of pools and mints: no wallet, no holder share, no name.
@@ -20,7 +25,9 @@ import os
 import sqlite3
 import sys
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 
 if __name__ == "__main__":   # a pasted copy in /tmp: the app directory (cwd) holds the longtail and ui packages
@@ -31,6 +38,12 @@ from ui.longtailpub import db_path  # noqa: E402
 
 COLUMNS = ("pool", "token", "launchpad", "created_ts")
 PUBLIC_GAP_S = 2.2   # the public host's pace in longtail.gecko (about 30 calls a minute)
+LIST_URL = "https://memesonar.app/graduation-survival/sample.tsv"   # the live site's list (ui/longtailpub.SAMPLE)
+MAX_LIST_BYTES = 1_000_000   # 200 rows are about 30 KB
+
+
+class FetchError(Exception):
+    """Why the list could not be downloaded, in one line; nothing was written."""
 
 
 def read_list(path):
@@ -56,6 +69,60 @@ def read_list(path):
                 raise ValueError(f"{path}:{i}: created_ts is not a unix time: {ts!r}") from None
             rows.append({"pool": pool, "token": token, "launchpad": lp, "created_ts": created})
     return rows
+
+
+def fetch_list(url, path, opener=None, timeout=60):
+    """Download the list from the live site into `path`: one GET, no key, no cookie. The file is written only when
+    read_list accepts it and it holds at least one graduation; returns its rows. FetchError (one line) otherwise,
+    and then nothing is written."""
+    from longtail import gecko as G   # the tracker's own client name; no key or header of any kind
+    req = urllib.request.Request(url, headers={"User-Agent": G.UA, "Accept": "text/plain"})
+    try:
+        with (opener or urllib.request.urlopen)(req, timeout=timeout) as r:
+            status = getattr(r, "status", 200)
+            data = r.read(MAX_LIST_BYTES + 1)
+    except urllib.error.HTTPError as e:
+        raise FetchError(f"{url} answered HTTP {e.code}; the list is not available there right now") from None
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise FetchError(f"could not reach {url} ({getattr(e, 'reason', e)})") from None
+    if status != 200:
+        raise FetchError(f"{url} answered HTTP {status}; the list is not available there right now")
+    if len(data) > MAX_LIST_BYTES:
+        raise FetchError(f"{url} returned more than {MAX_LIST_BYTES} bytes; that is not the sample list")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise FetchError(f"{url} did not return UTF-8 text; that is not the sample list") from None
+    folder = os.path.dirname(path) or "."
+    part = path + ".part"
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(part, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+    except OSError as e:   # 8.12. (review): a full disk or a file in the way is one line too, never a traceback
+        _drop(part)
+        raise FetchError(f"could not write {path} ({e.strerror or e})") from None
+    try:
+        rows = read_list(part)
+        if not rows:
+            raise ValueError("no graduation in it")
+    except ValueError as e:
+        _drop(part)
+        raise FetchError(f"{url} did not return a valid sample list ({str(e).replace(part + ':', 'line ')})") from None
+    try:
+        os.replace(part, path)
+    except OSError as e:
+        _drop(part)
+        raise FetchError(f"could not write {path} ({e.strerror or e})") from None
+    return rows
+
+
+def _drop(path):
+    """Remove a half-written download; nothing else is ever removed here."""
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def open_ro(path):

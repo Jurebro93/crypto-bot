@@ -45,7 +45,7 @@ def _latest_table(html, lang):
     """The rows of the "Latest graduations" table."""
     h = L.T[lang]["live_h"]
     part = html.split(f"<h2 id=latest class=s>{h}</h2>", 1)[1].split("</table>", 1)[0]
-    return re.findall(r"<tr><td>.*?</tr>", part)
+    return re.findall(r"<tr><td(?: class=lt-tok)?>.*?</tr>", part)   # hk/q: the token cell carries lt-tok
 
 
 class _NoCheckModule:

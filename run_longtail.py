@@ -10,6 +10,8 @@
 Without any key (the judge path; longtail_sample/ only, never longtail_data/):
   python3 run_longtail.py sample            # load longtail/sample_pools.tsv keyless -> longtail_sample/survival.db + site/
   python3 run_longtail.py sample --list FILE --dir DIR [--rpc]   # another list; --rpc: mint/freeze authority read now
+  python3 run_longtail.py sample --fetch-list [--list-url URL]   # list missing: download it from the live site first
+                                            # (one keyless GET of /graduation-survival/sample.tsv, checked, then sample)
   python3 run_longtail.py serve             # the three tracker pages on http://127.0.0.1:8765/graduation-survival
   python3 run_longtail.py sample --export 2026-11-20 [--cap 200] [--out FILE]   # where the tracker runs: one day's
                                             # graduations as a list (database opened read-only, no API call)
@@ -41,6 +43,10 @@ def main(argv=None):
     ap.add_argument("--list", default=SAMPLE_LIST, help="sample: the list file (pool, token, launchpad, created_ts)")
     ap.add_argument("--dir", default=SAMPLE_DIR, help="sample / serve: the sample's own folder")
     ap.add_argument("--rpc", action="store_true", help="sample: read mint/freeze authority now (public Solana RPC)")
+    ap.add_argument("--fetch-list", action="store_true",
+                    help="sample: when the --list file is missing, download it from the live site first (one GET)")
+    ap.add_argument("--list-url", default=None, help="sample --fetch-list: where the list is downloaded from "
+                                                     "(default https://memesonar.app/graduation-survival/sample.tsv)")
     ap.add_argument("--export", metavar="YYYY-MM-DD", help="sample: export that UTC day's graduations as a list")
     ap.add_argument("--cap", type=int, default=200, help="sample --export: at most this many rows")
     ap.add_argument("--out", default=SAMPLE_LIST, help="sample --export: where the list is written")
@@ -79,8 +85,19 @@ def _sample(a):
     if a.export:   # read-only export of one day (where the tracker's database is); no API call
         sample.export_to(a.db or sample.db_path(), a.export, a.cap, a.out)
         return 0
+    if a.fetch_list and os.path.exists(a.list):
+        print(f"sample: {a.list} is already here; --fetch-list downloads the list only when it is missing")
+    elif a.fetch_list:   # 8.12. (HK-LISTA): the live site serves the judges' list; one keyless GET, checked first
+        url = a.list_url or sample.LIST_URL
+        try:
+            got = sample.fetch_list(url, a.list)
+        except sample.FetchError as e:
+            print(f"sample --fetch-list: {e}")
+            return 2
+        print(f"sample: downloaded {len(got)} graduations from {url} to {a.list}")
     if not os.path.exists(a.list):
-        print(f"no sample list at {a.list}: pass --list FILE (tab-separated: pool, token, launchpad, created_ts)")
+        print(f"no sample list at {a.list}: add --fetch-list to download it from the live site, or pass --list FILE "
+              "(tab-separated: pool, token, launchpad, created_ts)")
         return 2
     rows = sample.read_list(a.list)
     os.makedirs(a.dir, exist_ok=True)
