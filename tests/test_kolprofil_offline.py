@@ -239,7 +239,11 @@ class Public(Fixture):
         self.assertIn("quick exit only", en)
         self.assertIn("drži se", hr)
         self.assertIn("<th class='vdc'>Presuda</th>", hr)
-        self.assertIn("1 h 50%", hr)                                   # thresholds from kolsummary in the explanation
+        # 8.12. (audit, proposal 4; owner 27.11.: a result and 2-3 reasons, never thresholds): the explanation used
+        # to print the cut-offs from kolsummary ("1 h 50%"); now it says in words what each verdict means
+        self.assertNotIn("1 h 50%", hr)
+        self.assertIn("dan kasnije su još u plusu", hr)
+        self.assertIn("still up a day later", en)
 
 
 if __name__ == "__main__":

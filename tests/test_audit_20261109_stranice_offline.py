@@ -41,10 +41,15 @@ class WebhookSet(unittest.TestCase):
         self.assertEqual(uikol.hook_handles(bare), set())
 
     def test_speed_badge_names_the_channel(self):
-        self.assertIn("webhook", uikol.speed_badge(True, False))
+        # 8.12. (audit, proposal 4): every user reads this tooltip, so it tells the speed and no longer names the
+        # services behind the channel (the old assertions wanted "webhook" and "xquik" in it)
+        self.assertIn("u sekundama", uikol.speed_badge(True, False))
         self.assertIn("⚡ uživo", uikol.speed_badge(True, False))
-        self.assertIn("xquik", uikol.speed_badge(False, True))
+        self.assertIn("s odgodom", uikol.speed_badge(False, True))
         self.assertIn("sporije", uikol.speed_badge(False, False))
+        for badge in (uikol.speed_badge(True, True), uikol.speed_badge(True, False), uikol.speed_badge(False, True)):
+            for name in ("xquik", "twitterapi", "Apify"):
+                self.assertNotIn(name, badge)
 
 
 class CopyTradeRows(unittest.TestCase):
@@ -95,7 +100,7 @@ class CopyTradeRows(unittest.TestCase):
         self.assertIn("stara mjera", html)
         hot_row = html[html.index("hotguy"):html.index("monguy")]
         self.assertIn("⚡ uživo", hot_row)
-        self.assertIn("webhook", hot_row)
+        self.assertIn("u sekundama", hot_row)   # 8.12. (audit, proposal 4): the speed, without the channel's name
         slow_row = html[html.index("slowguy"):]
         self.assertIn("sporije", slow_row)
 
@@ -374,9 +379,10 @@ class WalletsAutopilotMarks(unittest.TestCase):
             _, table = pages.wallets({"v": "tablica"})                              # every column one tap away
         self.assertEqual(title, "Novčanici")
         # 11.11. (Jure, wallets/rang.py): "Za kopiranje" is the ranking table by Ocjena; the Autopilot's own marks
-        # ("dokazan dvaput" / "prati Autopilot") stand next to the name; the hero above names the first proven wallet
+        # ("dokazan dvaput" / "pratimo ga"; 8.12.: no longer "prati Autopilot", the Autopilot is shut down) stand next
+        # to the name; the hero above names the first proven wallet
         self.assertIn("dokazan dvaput", html)
-        self.assertIn("prati Autopilot", html)
+        self.assertIn("pratimo ga", html)
         self.assertIn("lista dokazanih prije 1 h", html)                            # data time of the proven list
         lst, lst_all = html[html.index("data-rt"):], html_all[html_all.index('class="ms-wl"'):]
         self.assertLess(lst.index("/wallet/BEST"), lst.index("/wallet/PROVEN"))

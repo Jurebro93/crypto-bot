@@ -15,13 +15,18 @@ from ui import redak as rd
 COLS = (("name", "Novčanik", "s"), ("sc", "Ocjena", "n"), ("roi", "ROI %", "n"), ("med", "Medijan/trade", "n"),
         ("wlo", "Win (donja granica)", "n"), ("n", "n", "n"), ("conc", "Koncentracija", "n"),
         ("cp", "Kopirljivo", "n"), ("hold", "Drži", "n"), ("last", "Zadnji trade", "n"))
-TITLES = {"sc": "Ocjena 0-100: donja granica win ratea, medijan po tradeu, profit factor, kopirljivost, svježina; "
-                "koncentracija iznad 50 % × 0,6. Apsolutna zarada u SOL-u nije u ocjeni.",
-          "wlo": "Donja granica (Wilson, 90 %) udjela tokena zatvorenih u plusu: 5 od 5 ne pobjeđuje 40 od 55.",
-          "conc": "Udio najvećeg tradea u ukupnoj zaradi; iznad 50 % ocjena × 0,6.",
-          "cp": "Medijan likvidnosti poola kod njegovih ulaza; ispod 15k $ ili nepoznato = nije kopirljivo (Autopilot ga "
-                "ne kopira pravim novcem).",
-          "n": "Zatvoreni tokeni (pozivi) u 30 dana; od 10 je dokazan."}
+# 8.12. (audit, proposal 4; owner 27.11.: a result and 2-3 reasons, never weights, thresholds or formulas): a title
+# attribute cannot be stripped by role, so these say what a column is, never where its limit lies or how it is weighed
+TITLES = {"sc": "Ocjena 0–100: koliko pouzdano zarađuje, koliko tipičan trade donese, koliko ga je realno kopirati i "
+                "koliko je svjež. Jedan sretan pogodak je spušta. Ukupna zarada u SOL-u nije u ocjeni.",
+          "wlo": "Oprezna procjena udjela tokena zatvorenih u plusu: s malo tradeova je niža, pa kratak niz pogodaka "
+                 "ne pobjeđuje dug.",
+          "conc": "Udio najvećeg tradea u ukupnoj zaradi. Kad jedan trade nosi većinu zarade, ocjena je niža.",
+          "cp": "Medijan likvidnosti poola kod njegovih ulaza. Kad je premala ili nepoznata, kupnju nije moguće "
+                "ponoviti po sličnoj cijeni.",
+          "n": "Zatvoreni tokeni (pozivi) u 30 dana. S premalo njih rezultat još nije dokaz."}
+PART_LBL = (("win", "pouzdanost dobitaka"), ("median", "tipičan trade"), ("pf", "omjer dobitaka i gubitaka"),
+            ("copy", "kopirljivost"), ("recency", "svježina"))
 
 CSS = """<style>
 .rt-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:12px 0 0;max-width:100%}
@@ -95,24 +100,34 @@ def details(r, kind):
     if r.get("slip") is not None:
         cp += (f", naš trošak za 0,1–0,15 SOL {rd.h(rd.pct(r.get('slip_lo'), 1, sign=False, frac=True))}–"
                f"{rd.h(rd.pct(r.get('slip'), 1, sign=False, frac=True))} (ulaz + izlaz)")
-    lag_src = {"fast": "brza provjera", "copy_log": "Autopilot kopije", "zadano": "zadano"}.get(r.get("lag_src"), r.get("lag_src"))
+    lag_src = {"fast": "brza provjera", "copy_log": "naše kopije", "zadano": "zadano"}.get(r.get("lag_src"), r.get("lag_src"))
     cp += f"; naše kašnjenje {rd.h(rd.num(r.get('lag_s')))} s ({rd.h(lag_src or rd.DASH)})"
     cp += (f", nakon njega ostaje {rd.h(rd.pct(r.get('avail'), sign=False, frac=True))} dobitka (izmjereno na "
            f"{rd.h(rd.num(r.get('avail_n')))})" if r.get("avail") is not None else ", dio dobitka nakon kašnjenja nije izmjeren")
     if not r.get("copyable"):
-        cp += f". <span class=warn>Nije kopirljivo: {rd.h(r.get('why') or '')}</span>"
+        from ui import explain
+        cp += (f'. <span class="warn nadm">Nije kopirljivo: {rd.h(explain.copy_why(r))}</span>'
+               f'<span class="warn adm-only">Nije kopirljivo: {rd.h(r.get("why") or "")}</span>')
     out.append(cp + ".")
     parts = " · ".join(f"{lbl} {rd.num(100 * (p.get(k) or 0))}" for k, lbl in
                        (("win", "win"), ("median", "medijan"), ("pf", "profit factor"), ("copy", "kopirljivost"),
                         ("recency", "svježina")))
     pen = r.get("pen") or 1
-    out.append(f"<b>Dijelovi ocjene</b> (0–100): {rd.h(parts)}"
+    # 8.12.: the parts as numbers and the multiplier are the recipe (admins only); everybody reads which part helps
+    # the score most, which one holds it back, and whether one lucky trade lowered it
+    by = sorted(((p.get(k) or 0, lbl) for k, lbl in PART_LBL), reverse=True)
+    plain = f"<b>Ocjenu najviše diže</b> {rd.h(by[0][1])}, <b>najviše je koči</b> {rd.h(by[-1][1])}"
+    if pen < 1:
+        plain += ("; jedan trade nosi većinu zarade, pa je ocjena niža" if r.get("conc") is not None else
+                  "; bez najboljeg tradea bio bi u minusu, pa je ocjena niža")
+    out.append(f"<span class=nadm>{plain}.</span>"
+               f"<span class=adm-only><b>Dijelovi ocjene</b> (0–100): {rd.h(parts)}"
                + ((f"; koncentracija {rd.h(rd.pct(r.get('conc'), sign=False, frac=True))} pa × {rd.h(rd.num(pen, 1))}"
                    if r.get("conc") is not None else
                    f"; bez najboljeg tradea u minusu, pa × {rd.h(rd.num(pen, 1))}") if pen < 1 else "")
-               + f". Zadnjih 7 dana: {rd.h(rd.num(r.get('n7')))} zatvorenih.")
+               + f".</span> Zadnjih 7 dana: {rd.h(rd.num(r.get('n7')))} zatvorenih.")
     if not r.get("proven"):
-        out.append("<span class=warn>Nije dokazan: manje od 10 u 30 dana.</span>")
+        out.append("<span class=warn>Još nije dokazan: premalo zatvorenih u zadnjih 30 dana.</span>")
     return " ".join(out)
 
 

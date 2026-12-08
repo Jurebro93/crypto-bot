@@ -44,12 +44,13 @@ L = {
                 "the peak, and whether it rugged. The score shows who actually moves the market.",
         cols=("#", "Influencer", "Verdict", "1 h", "24 h", "Score", "Hit rate", "Median 24h peak", "Rugs", "Late calls",
               "Followers", "Calls (14 d)"),
-        how_h="How the score works",
+        how_h="How to read the table",
         how=("1 h: share of calls that reached +10 % before a −20 % stop within the first hour, measured from the minute "
              "of the call (last 14 days).",
              "24 h: share of calls still in profit a day later.",
-             "Verdict, from those two numbers: holds up (1 h {h1} or more and 24 h {d24} or more), quick exit only (1 h "
-             "{h1} or more, 24 h lower), not worth it (1 h under {h1}), too few calls (under {n} measured in 14 days).",
+             "Verdict, from those two numbers: holds up (calls reach the target in the first hour and are still up a "
+             "day later), quick exit only (the first hour works, a day later it does not), not worth it (too few calls "
+             "reach the target in the first hour), too few calls (not enough measured calls in 14 days to say).",
              "Period: verdict, 1 h, 24 h and Calls (14 d) cover the last 14 days; score, hit rate, median 24h peak, rugs "
              "and late calls cover every measured call (the profile shows that total).",
              "Hit rate: share of calls that gained at least 50% within 24 hours.",
@@ -71,7 +72,8 @@ L = {
         calls_h="Recent calls", calls_note="Calls older than 24 hours, with their outcome. Fresh calls are for members.",
         ccols=("Date", "Token", "Market cap", "1 h", "24 h", "24h peak", "Post"),
         locked="{n} new calls in the last 24 hours. Fresh calls are part of the Pro plan, which opens soon.",
-        lb_lock="Calls younger than 24 hours, copyability and the accuracy of every score are part of the Pro plan.",
+        lb_lock="Calls younger than 24 hours, copyability and the accuracy of every score are part of the Pro plan, "
+                "which opens soon.",
         cta="Request access", back="← All influencers", similar="Similar influencers", none="No measured calls yet.",
         post="post", foot="Not financial advice. Scores are measurements of past calls, not accusations or "
         "endorsements.", home="/", lb="/influencers", prof="/influencer/", login="Log in"),
@@ -84,12 +86,13 @@ L = {
                 "vremena, nakon 24 sata, najviši vrh i je li završio kao rug. Ocjena pokazuje tko stvarno pomiče tržište.",
         cols=("#", "Influencer", "Presuda", "1 h", "24 h", "Ocjena", "Pogodak", "Medijan vrha 24 h", "Rugovi",
               "Kasni pozivi", "Pratitelji", "Pozivi (14 d)"),
-        how_h="Kako se računa ocjena",
+        how_h="Kako čitati tablicu",
         how=("1 h: udio poziva koji su u prvom satu došli do +10 % prije stopa −20 %, mjereno od minute poziva (zadnjih "
              "14 dana).",
              "24 h: udio poziva koji su dan kasnije u plusu.",
-             "Presuda iz ta dva broja: drži se (1 h {h1} ili više i 24 h {d24} ili više), samo brzo (1 h {h1} ili više, "
-             "24 h manje), ne isplati se (1 h ispod {h1}), premalo poziva (manje od {n} izmjerenih u 14 dana).",
+             "Presuda iz ta dva broja: drži se (pozivi u prvom satu dođu do cilja i dan kasnije su još u plusu), samo "
+             "brzo (prvi sat prolazi, dan kasnije ne), ne isplati se (premalo poziva u prvom satu dođe do cilja), "
+             "premalo poziva (nedovoljno izmjerenih poziva u 14 dana za presudu).",
              "Razdoblje: presuda, 1 h, 24 h i Pozivi (14 d) odnose se na zadnjih 14 dana; ocjena, pogodak, medijan vrha "
              "24 h, rugovi i kasni pozivi na sve izmjerene pozive (taj zbroj je na profilu).",
              "Pogodak: udio poziva koji su narasli barem 50% u 24 sata.",
@@ -111,7 +114,8 @@ L = {
         calls_h="Zadnji pozivi", calls_note="Pozivi stariji od 24 sata, s ishodom. Svježi pozivi su za članove.",
         ccols=("Datum", "Token", "Tržišna vrijednost", "1 h", "24 h", "Vrh 24 h", "Objava"),
         locked="{n} novih poziva u zadnja 24 sata. Svježi pozivi dio su paketa Pro, koji se uskoro otvara.",
-        lb_lock="Pozivi mlađi od 24 sata, kopirljivost i točnost svake ocjene dio su paketa Pro.",
+        lb_lock="Pozivi mlađi od 24 sata, kopirljivost i točnost svake ocjene dio su paketa Pro, koji se uskoro "
+                "otvara.",
         cta="Zatraži pristup", back="← Svi influenceri", similar="Slični influenceri", none="Još nema izmjerenih poziva.",
         post="objava", foot="Nije financijski savjet. Ocjene su mjerenja prošlih poziva, a ne optužbe ili preporuke.",
         home="/hr", lb="/hr/influenceri", prof="/hr/influencer/", login="Prijava"),
@@ -136,10 +140,10 @@ P2 = {
         months_h="Month by month", mcols=("Month", "Calls", "Reached +15 %", "Median 24 h", "Rugs"),
         best_h="Best and worst call (24 h result)", best="Best", worst="Worst",
         sess_h="When they post", sess={"asia": "Asia (00–08 UTC)", "eu": "Europe (08–14 UTC)", "us": "US (14–24 UTC)"},
-        few="Too little data", few_note="Fewer than {m} clean measured calls: no verdict yet. The page stays out of "
+        few="Too little data", few_note="Too few clean measured calls for a verdict yet. The page stays out of "
             "search results until there is enough data.",
         lock="{n} new calls in the last 24 hours. Fresh calls, the copyability of this account and the measured "
-             "accuracy of its verdict are part of the Pro plan.",
+             "accuracy of its verdict are part of the Pro plan, which opens soon.",
         faq=(("Is @{h} a good crypto caller?", "{verdict}"),
              ("How many of @{h}'s calls reached +15 %?", "{hit} of {n} clean measured calls reached +15 % within 24 "
               "hours; the median account in our data reaches it {bhit} of the time."),
@@ -162,10 +166,10 @@ P2 = {
         months_h="Mjesec po mjesec", mcols=("Mjesec", "Pozivi", "Doseglo +15 %", "Medijan 24 h", "Rugovi"),
         best_h="Najbolji i najgori poziv (rezultat nakon 24 h)", best="Najbolji", worst="Najgori",
         sess_h="Kad objavljuje", sess={"asia": "Azija (00–08 UTC)", "eu": "Europa (08–14 UTC)", "us": "SAD (14–24 UTC)"},
-        few="Premalo podataka", few_note="Manje od {m} čistih izmjerenih poziva: još nema presude. Stranica ostaje izvan "
+        few="Premalo podataka", few_note="Premalo čistih izmjerenih poziva za presudu. Stranica ostaje izvan "
             "rezultata pretrage dok ne skupi dovoljno podataka.",
         lock="{n} novih poziva u zadnja 24 sata. Svježi pozivi, kopirljivost ovog računa i izmjerena točnost njegove "
-             "presude dio su paketa Pro.",
+             "presude dio su paketa Pro, koji se uskoro otvara.",
         faq=(("Je li @{h} dobar kripto caller?", "{verdict}"),
              ("Koliko je poziva od @{h} doseglo +15 %?", "{hit} od {n} čistih izmjerenih poziva doseglo je +15 % unutar "
               "24 sata; medijan računa u našim podacima dosegne ga u {bhit} slučajeva."),
@@ -1521,8 +1525,8 @@ LBX = {
         a_big="{name} ({sym}) with a market cap of {mcap}, followed by {n2} and {n3}. The list is ranked by market cap "
               "and refreshed every few hours.",
         q_in="Which coins are in this list?",
-        a_in="Verified Solana tokens tagged as meme coins that have at least $50k of liquidity, 1,000 holders, a $300k "
-             "market cap and $10k of daily volume. Thin pools where liquidity is below 0.2% of the market cap are left "
+        a_in="Verified Solana tokens tagged as meme coins that really trade: enough liquidity, holders, market "
+             "value and daily volume. Thin pools, where liquidity is tiny next to the market cap, are left "
              "out, because their price is easy to fake.",
         q_rug="How many top Solana meme coins pass a rug check?",
         a_rug="{rug} of the {nr} coins we could check pass at least 7 of 9 on-chain checks, or the same share of the checks we could run (mint and freeze authority, "
@@ -1557,9 +1561,9 @@ LBX = {
         a_big="{name} ({sym}) s tržišnom vrijednošću od {mcap}, a slijede {n2} i {n3}. Lista je poredana po tržišnoj "
               "vrijednosti i osvježava se svakih par sati.",
         q_in="Koji su coini na ovoj listi?",
-        a_in="Provjereni Solana tokeni označeni kao meme coini koji imaju barem $50k likvidnosti, 1.000 holdera, $300k "
-             "tržišne vrijednosti i $10k dnevnog volumena. Tanki bazeni u kojima je likvidnost ispod 0,2 % tržišne "
-             "vrijednosti ne ulaze, jer im je cijenu lako lažirati.",
+        a_in="Provjereni Solana tokeni označeni kao meme coini kojima se stvarno trguje: dovoljno likvidnosti, "
+             "holdera, tržišne vrijednosti i dnevnog volumena. Tanki bazeni, u kojima je likvidnost sitna prema tržišnoj "
+             "vrijednosti, ne ulaze, jer im je cijenu lako lažirati.",
         q_rug="Koliko najvećih Solana meme coina prolazi provjeru ruga?",
         a_rug="{rug} od {nr} coina koje smo mogli provjeriti prolazi barem 7 od 9 provjera na blockchainu, ili isti udio provjera koje smo mogli napraviti (mint i freeze "
               "ovlast, najveći holderi, udio developera, likvidnost, holderi, starost i organsko trgovanje). Vidi "
