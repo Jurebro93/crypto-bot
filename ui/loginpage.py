@@ -13,15 +13,23 @@ T = {
     "hr": dict(title="Prijava", hello="Dobro došao natrag", sub="Prijavi se u MemeSonar", name="Ime",
                name_ph="npr. Ivan", pw="Lozinka", show="Prikaži lozinku", hide="Sakrij lozinku", go="Prijavi se",
                remember="Ostaješ prijavljen 60 dana na ovom uređaju.",
-               how="Igrači: svoje ime i svoja lozinka. Samo za gledanje: bilo koje ime i zajednička lozinka.",
-               new="Nemaš račun? MemeSonar je samo na pozivnicu.", req="Zatraži pristup", back="Natrag na naslovnu",
+               how="Imaš svoj račun: upiši svoje ime i svoju lozinku. Imaš zajedničku lozinku za gledanje: upiši bilo "
+                   "koje ime i tu lozinku.",
+               new="Nemaš račun? Aplikacija je za sada otvorena samo pozvanima. Javni podaci su besplatni; za rani "
+                   "pristup ostavi e-mail.", early="Rani pristup", public="Javni podaci", back="Natrag na naslovnu",
+               og="Prijava u MemeSonar: Influenceri, Novčanici, Provjera ruga i Launchpadi, izmjereni podaci o Solana "
+                  "memecoinima.",
                miss="Lozinke još nisu postavljene za: {}. Postavljaju se u postavkama servera na Renderu.",
                err="Pogrešno ime ili lozinka."),
     "en": dict(title="Log in", hello="Welcome back", sub="Log in to MemeSonar", name="Name",
                name_ph="e.g. Ivan", pw="Password", show="Show password", hide="Hide password", go="Log in",
                remember="You stay logged in for 60 days on this device.",
-               how="Players: your own name and password. View only: any name and the shared password.",
-               new="No account? MemeSonar is invite only.", req="Request access", back="Back to the home page",
+               how="You have your own account: enter your name and your password. You have the shared viewing password: "
+                   "enter any name and that password.",
+               new="No account? For now the app is open only to invited users. The public data is free; leave your "
+                   "e-mail for early access.", early="Early access", public="Public data", back="Back to the home page",
+               og="Log in to MemeSonar: Influencers, Wallets, Rug check and Launchpads, measured data on Solana "
+                  "memecoins.",
                miss="Passwords are not set yet for: {}. They are set in the server settings on Render.",
                err="Wrong name or password."),
 }
@@ -59,6 +67,7 @@ input::placeholder{color:#9aa3b2}
 .how{margin:18px 0 0;padding:12px 14px;border-radius:14px;background:var(--soft);color:var(--mut);font-size:13.5px;line-height:1.5}
 .how b{color:var(--fg);font-weight:600}
 .new{margin:26px 0 0;text-align:center;color:var(--mut);font-size:15px}
+.reqs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;margin-top:2px}
 .req{display:inline-flex;align-items:center;justify-content:center;margin-top:10px;padding:10px 20px;border-radius:999px;background:#fff;
  border:1px solid var(--line);color:var(--fg);font-weight:650;font-size:15px;transition:border-color .15s}.req:hover{border-color:#cfd5e1}
 .warn{margin:14px 0 0;color:var(--bad);font-size:13px}
@@ -94,6 +103,9 @@ def html(nxt="/", who="", err="", missing=(), site_url="", lang=None):
     switch = "".join(f'<a href="/jezik?l={c}&amp;next={quote(here)}" class="{"on" if c == lang else ""}" '
                      f'hreflang={c} lang={c}>{c.upper()}</a>' for c in ("hr", "en"))
     home = (site_url or "") + ("/" if lang == "en" else "/hr")
+    # 8.12. (revizija, USKLADI-ODGOVORI): a newcomer is told the truth (the app is invite only for now, the public data
+    # is free) and sent to the early-access form of the pricing page (ui/cijene, id cekanje-forma), not the weekly report
+    early = (site_url or "") + ("/pricing" if lang == "en" else "/hr/cijene") + "#cekanje-forma"
     focus_pw = " autofocus" if who else ""
     body = (
         f'<div class=top><a class=brand href="{e(home)}">{svg}<span>{e(name)}</span></a>'
@@ -114,7 +126,8 @@ def html(nxt="/", who="", err="", missing=(), site_url="", lang=None):
         f'<p class=rem>{t["remember"]}</p>'
         f'<p class=how>{_how(t["how"])}</p>'
         + (f'<p class=warn>{e(t["miss"].format(", ".join(missing)))}</p>' if missing else "")
-        + f'</section><div class=new>{t["new"]}<br><a class=req href="{e(home)}#pristup">{t["req"]} →</a></div>'
+        + f'</section><div class=new>{t["new"]}<div class=reqs><a class=req href="{e(early)}">{t["early"]} →</a>'
+        f'<a class=req href="{e(home)}">{t["public"]} →</a></div></div>'
         f'</div></main><footer><a href="{e(home)}">← {t["back"]}</a></footer>')
     return (f"<!doctype html><html lang={'en' if lang == 'en' else 'hr'} translate=no><head><meta charset=utf-8>"
             "<meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'>"
@@ -127,18 +140,21 @@ def _og(lang, site_url=""):
     """Share preview for app links (app.memesonar.app/...): a visitor without a login lands here, and so does the
     WhatsApp / Facebook crawler, so the chat shows the MemeSonar card instead of a bare link."""
     from ui import public as P
-    from ui.landing import T as LT
+    from ui.naslovnica import T as NT
     lang = "en" if lang == "en" else "hr"
     base = (site_url or os.environ.get("RENDER_EXTERNAL_URL", "")).rstrip("/")
     img, alt = P.og_card("/", lang)
-    d = LT[lang]
-    return (f'<meta property="og:type" content="website"><meta property="og:title" content="{e(d["title"])}">'
-            f'<meta property="og:description" content="{e(d["desc"])}"><meta name="description" content="{e(d["desc"])}">'
+    # 8.12. (USKLADI-ODGOVORI): the home page's title (ui/naslovnica, not the old ui/landing texts) and this page's own
+    # sentence with the four names; not the home page's description, whose accuracy claim waits for the owner
+    title, desc = NT[lang]["title"], T[lang]["og"]
+    return (f'<meta property="og:type" content="website"><meta property="og:title" content="{e(title)}">'
+            f'<meta property="og:description" content="{e(desc)}"><meta name="description" content="{e(desc)}">'
             + P.og_tags(lang, e(base + img), alt))
 
 
 def _how(text):
-    """Bold the two audiences ("Igrači:" / "Samo za gledanje:") so the hint reads at a glance."""
+    """Bold the two audiences ("Imaš svoj račun:" / "Imaš zajedničku lozinku za gledanje:") so the hint reads at a
+    glance."""
     out = []
     for part in text.split(". "):
         head, sep, rest = part.partition(": ")
