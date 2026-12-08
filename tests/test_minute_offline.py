@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -200,7 +201,14 @@ class Run(unittest.TestCase):
             self.assertIn("#1 @ansem + @zalpha", body)
             self.assertIn("Prvi zove", body)
             self.assertIn("120k", body)                      # ansem's followers
-            self.assertIn("Zaprati ekipu pravim novcem", body)
+            # 8.12. (audit, proposal 4): the Autopilot is removed (AUTOPILOT_OFF, on by default), so the page no
+            # longer offers to follow a crew with real money; with the switch off the link is back as it was
+            self.assertNotIn("Zaprati ekipu pravim novcem", body)
+            self.assertNotIn("Koga bot prati", body)
+            with mock.patch.dict(os.environ, {"AUTOPILOT_OFF": "0"}):
+                _, old = ekipe.page({"dani": "14", "min": "1"}, NOW)
+            self.assertIn("Zaprati ekipu pravim novcem", old)
+            self.assertIn("Koga bot prati", old)
             self.assertIn("poziva izmjereno po minutama", body)
             self.assertIn("ek-bars", body)
         finally:

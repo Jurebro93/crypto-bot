@@ -79,7 +79,7 @@ class Sansa(unittest.TestCase):
     def test_coverage_rewards_analysed_layers(self):
         from ui import sansa
         full = [(lab, True, "") for lab in sansa.LAYERS] + [("Paper uzeo", True, "")]
-        two = [("Hype ≥ 50", True, ""), ("Smart money", True, "")] + [(lab, None, "") for lab in sansa.LAYERS[3:]]
+        two = [("Hype", True, ""), ("Smart money", True, "")] + [(lab, None, "") for lab in sansa.LAYERS[3:]]
         s_full, an, pr, pa = sansa.score(60, full)
         s_two = sansa.score(75, two)[0]
         self.assertEqual((an, pr, pa), (7, 7, 0))

@@ -874,10 +874,10 @@ def wallets_row(now=None):
         return None
     extra = _followed_buys(now)
     reason = ("zadnja 24 h, svi webhook novčanici" if extra is None else
-              f"zadnja 24 h · Autopilot: {R.num(extra)} {plural(extra, 'kupnja', 'kupnje', 'kupnji')}")
+              f"zadnja 24 h · praćeni i dokazani: {R.num(extra)} {plural(extra, 'kupnja', 'kupnje', 'kupnji')}")
     return R.row("Novčanici", reason=reason, value=f"{R.num(b)} {plural(b, 'kupnja', 'kupnje', 'kupnji')}",
                  sub=f"{R.num(s)} {plural(s, 'prodaja', 'prodaje', 'prodaja')}", href="/wallets",
-                 title="kupnje i prodaje svih novčanika s Helius webhooka; Autopilot broji samo svoje praćene i dokazane")
+                 title="kupnje i prodaje svih novčanika koje pratimo uživo; posebno su izbrojene kupnje praćenih i dokazanih")
 
 
 def data_foot(now=None):

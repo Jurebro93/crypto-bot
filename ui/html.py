@@ -163,7 +163,7 @@ def nav_group(path):
 # (kalendar -> skener -> slojevi T0-T3 -> Šansa -> demo trading -> učenje). Keyed by route or route prefix.
 INTRO = {
     "/pregled": ("Početna: što alat sada radi", "Novčanici koji kupuju prije pumpe (koliko smo ih našli i potvrdili), "
-                 "novčanici koje vrijedi pratiti, stanje Autopilota i midcapovi koji su nedavno skočili; niže, s datumom, "
+                 "novčanici koje vrijedi pratiti i midcapovi koji su nedavno skočili; niže, s datumom, "
                  "influenceri i promet novčanika.", "Prvo što vidiš nakon prijave; odavde ideš na Novčanike i Tokene."),
     "/postavke": ("Tvoj račun, tvoja pravila", "Lozinka, profilna slika, jezik aplikacije (hrvatski ili engleski), "
                   "društvene mreže i e-mail, odjava sa svih uređaja i brisanje računa.",
@@ -199,8 +199,9 @@ INTRO = {
     "/zahtjevi": ("Novi ljudi koji žele ući", "Zahtjevi s javne naslovne stranice: ime, kontakt, iskustvo i što ih "
                   "zanima. Gumb Pozovi napravi jednokratni link za registraciju.", "Ulaz u aplikaciju: od zahtjeva do "
                   "pozivnice; ovdje su i linkovi za registraciju (Pozivnice)."),
-    "/pravi-trade": ("Autopilot: bot trguje pravim novcem", "Wallet i upute za postavljanje na vrhu, pa koga bot prati, "
-                     "preporuke alata (influenceri, walleti, tokeni po zadnjih 7/14/30 dana), pozicije i limiti.", "Pravi novac ide samo kad je prekidač uključen i ključ postavljen u Renderu."),
+    # 8.12. (audit, proposal 4): the Autopilot is shut down (27.11.); the page is the owner's manual buying
+    "/pravi-trade": ("Pravi trade: ručna kupnja vlasnika", "Ručna kupnja pravim novcem, otvorene pozicije, limiti i kill "
+                     "switch.", "Stranica je samo vlasnikova; automatske kupnje pravim novcem su ugašene."),
     "/nas-token/strategija": ("Kako naš token privući ljude", "Koncepti priče i use casea, igrice, plan po fazama od "
                               "ideje do prvog mjeseca, besplatne i plaćene metode, uloge za tim od 4, gotovi "
                               "Claude Code promptovi, brojke za praćenje i izvori istraživanja.", "Marketinški dio "
