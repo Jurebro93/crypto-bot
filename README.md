@@ -87,7 +87,7 @@ python3 run_longtail.py report
 ```
 
 Writes `longtail_data/site/index.html` and `survival.json` from the local database (survival table, split by the
-top-10 holder share, newest graduations). On an empty database every number is a dash.
+top-10 holder share, newest graduations). On an empty database it shows 0 graduations and a dash in every cell.
 
 ### What works without a key and what needs one
 
