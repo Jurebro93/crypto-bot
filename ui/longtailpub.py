@@ -2260,7 +2260,7 @@ def _cov_rug(x, lang):
     t, c = T2[lang], (x.get("coverage") or {}).get("rug") or {}
     if c.get("due"):
         return t["cov_rug"].format(x=_num(c.get("done") or 0, lang), y=_num(c["due"], lang), d=_lt2_since(x, "rug", lang))
-    return t["wait_s"].format(d=_lt2_since(x, "rug", lang))
+    return _tidy(t["wait_s"].format(d=_lt2_since(x, "rug", lang)))
 
 
 def _sec_alive(d, x, lang):
@@ -2291,7 +2291,7 @@ def _sec_creators(d, x, lang, ck):
                  f"<a href=#method>{esc(t['how'])}</a></p>")
     c = (x.get("coverage") or {}).get("creator") or {}
     cov = (t["cov_cr"].format(x=_num(c.get("done") or 0, lang), y=_num(c["due"], lang), d=_lt2_since(x, "creator", lang))
-           if c.get("due") else t["wait_s"].format(d=_lt2_since(x, "creator", lang)))
+           if c.get("due") else _tidy(t["wait_s"].format(d=_lt2_since(x, "creator", lang))))
     return _section("creators", t["cr_h"], body + _note(cov))
 
 
@@ -2328,7 +2328,8 @@ def _method2(lang, d, x, ck):
     pools = se.get("pools") or cv.get("pools")
     a, b = se.get("first_ts") or cv.get("first_ts"), se.get("last_ts") or cv.get("last_ts")
     if pools and a and b:
-        items.append((t["m_sellers"][0], t["m_sellers"][1].format(n=_num(pools, lang), a=_date(a, lang), b=_date(b, lang))))
+        items.append((t["m_sellers"][0],
+                      _tidy(t["m_sellers"][1].format(n=_num(pools, lang), a=_date(a, lang), b=_date(b, lang)))))
     for m in sorted((m for m in (x.get("months") or []) if isinstance(m, dict) and m.get("key")),
                     key=lambda m: m["key"], reverse=True):
         if m.get("coverage") and m.get("per_day"):   # the newest month whose migrations were counted on Solana

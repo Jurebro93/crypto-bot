@@ -953,7 +953,7 @@ class Page(unittest.TestCase):
                              ["alive", "where", "rugs", "creators", "first30", "latest", "method"])
             self.assertIn(t2["alive_none"], html)
             self.assertNotIn("<figure", main(html, lang))
-            wait = t2["wait_s"].format(d=L._date(1796774400, lang))          # 9 Dec 2026
+            wait = L._tidy(t2["wait_s"].format(d=L._date(1796774400, lang)))          # 9 Dec 2026, one full stop
             for a, b in (("where", "rugs"), ("rugs", "creators"), ("creators", "first30")):
                 sec = html[html.index(f"<h2 id={a} class=s>"):html.index(f"<h2 id={b} class=s>")]
                 self.assertTrue(text(sec).strip().endswith(wait), (lang, a, text(sec)))
@@ -1110,6 +1110,19 @@ class Page(unittest.TestCase):
         self.assertIn("<h2 id=first30 class=s>The first 30 minutes</h2>", self.page("en"))
         self.assertIn("<h2 id=first30 class=s>Prvih 30 minuta</h2>", self.page("hr"))
         self.assertIn("<h2 id=snipers class=s>First 30 minutes</h2>", self.page("en", None))
+
+    def test_a_croatian_date_closes_a_sentence_with_one_full_stop(self):
+        for blk in ("full", {}, None):
+            hr = text(main(self.page("hr", blk), "hr"))
+            self.assertNotRegex(hr, r"\.\.(?!\.)", blk)
+        hr = self.page("hr")
+        method = text(hr[hr.index("<h2 id=method"):])
+        self.assertIn("bondanih od 8. 11. 2025. do 8. 12. 2025. Novčanik", method)
+        empty = self.page("hr", {})
+        for a, b in (("where", "rugs"), ("rugs", "creators"), ("creators", "first30")):
+            sec = text(empty[empty.index(f"<h2 id={a} class=s>"):empty.index(f"<h2 id={b} class=s>")])
+            self.assertTrue(sec.strip().endswith("Skupljamo od 9. 12. 2026."), (a, sec))
+            self.assertFalse(sec.strip().endswith(".."), (a, sec))
 
 
 # ---------- figure(): what the Hackathon page embeds --------------------------------------------------------------------
