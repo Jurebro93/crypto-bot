@@ -4,6 +4,10 @@ and the pumps, read-only, for the Tokeni page, the Pregled block "Skočili nedav
   midcap.db (veliki/midcap.py, run_veliki.py midcap)   tokens with member=1: symbol, MC, liquidity, 24 h volume, the
                                                         last pass (last_ts); the newest snap row per token for the 24 h
                                                         price change (one index seek per token: PRIMARY KEY (id, ts))
+  midcap.db vrata (8.12., the quality gate)             what the collector's gate (kvaliteta/vrata.py) said of each
+                                                        token: a token with a failing code is not on any list here
+                                                        (it may still be collected for learning); fdv_only marks a
+                                                        value that is the fully diluted one
   tokenstranice.db pages                                the token's name (the token pages the tool already builds)
   insajderi.db i2_events                                the pumps: tier "pumpa15" (peak MC >= 15M) / "pumpa2" (2-15M),
                                                         t0, peak_ts, peak_x (1 + peak_x = the multiple), peak_mc
@@ -83,12 +87,24 @@ def tier(mc):
     return None
 
 
-def _members(con):
+def gate(con):
+    """{mint: (failing code or None, fdv_only)} as the collector's quality gate left it (one rule for every list:
+    kvaliteta/vrata.py). {} for a midcap.db from before the gate: the lists are then as they were."""
+    return {m: (k, f) for m, k, f in _q(con, "SELECT mint, kod, fdv_only FROM vrata")}
+
+
+def _members(con, g=None):
+    """The members the lists show: without the tokens the quality gate hides (no trading, a pool too thin for the
+    value, not a meme coin). g: gate(con), read once by the caller."""
+    g = gate(con) if g is None else g
     rows = _q(con, "SELECT mint, id, symbol, mcap, liq, vol24, last_ts, src FROM tokens WHERE member = 1")
     if not rows:   # an older midcap.db without src
         rows = [r + (None,) for r in _q(con, "SELECT mint, id, symbol, mcap, liq, vol24, last_ts FROM tokens WHERE member = 1")]
     out = []
     for mint, tid, sym, mc, liq, v24, last, src in rows:
+        kod, fdv = g.get(mint) or (None, 0)
+        if kod:
+            continue
         ch = c1h = sts = None
         if tid is not None:
             r = _q(con, "SELECT c24, mc, liq, ts, c1h FROM snap WHERE id = ? ORDER BY ts DESC LIMIT 1", (tid,))
@@ -98,7 +114,7 @@ def _members(con):
                 liq = r[0][2] if r[0][2] is not None and (r[0][3] or 0) >= (last or 0) else liq
         # 1.12. (Pregled "Tokeni koji se sada miču"): the 1 h change, the snap's time and the discovery sources too
         out.append({"mint": mint, "symbol": sym, "mcap": mc, "liq": liq, "vol24": v24, "last_ts": last, "c24": ch,
-                    "c1h": c1h, "snap_ts": sts, "src": src})
+                    "c1h": c1h, "snap_ts": sts, "src": src, "fdv_only": bool(fdv)})
     return out
 
 
@@ -152,21 +168,25 @@ def pumps(path, now, days=PUMP_LIST_DAYS):
 
 def load(now=None, p=None):
     """{"ok": midcap.db readable, "tokens": [...], "pumps": [...], "by_mint": {mint: newest pump}, "updated": ts,
-    "n15", "n2", "pumped7": distinct tokens with a pump in PUMP_DAYS}."""
+    "n15", "n2", "pumped7": distinct tokens with a pump in PUMP_DAYS}. 8.12.: tokens and pumps leave out what the
+    quality gate hides ("hidden": how many members that is)."""
     now = now or time.time()
     p = p or paths()
     con = _ro(p.get("midcap"))
-    toks = []
+    toks, g, n_mem = [], {}, 0
     if con is not None:
         try:
-            toks = _members(con)
+            g = gate(con)
+            toks = _members(con, g)
+            n_mem = (_q(con, "SELECT COUNT(*) FROM tokens WHERE member = 1") or [(0,)])[0][0]
         finally:
             con.close()
     names = _names(p.get("tokenstranice"), [t["mint"] for t in toks]) if toks else {}
     for t in toks:
         t["name"] = names.get(t["mint"])
         t["tier"] = tier(t["mcap"])
-    pl = pumps(p.get("insajderi"), now)
+    # a jump of a token the gate hides today is not listed either (the row would lead to a token that does not trade)
+    pl = [x for x in pumps(p.get("insajderi"), now) if not (g.get(x["token"]) or (None,))[0]]
     by_mint = {}
     for x in pl:
         by_mint.setdefault(x["token"], x)
@@ -178,11 +198,14 @@ def load(now=None, p=None):
         x["mcap"] = m["mcap"] if m else None
         x["c24"] = m["c24"] if m else None
         x["liq"] = m["liq"] if m else None
+        x["vol24"] = m["vol24"] if m else None
+        x["fdv_only"] = bool(m and m.get("fdv_only"))
         x["name"] = (m or {}).get("name") or names.get(x["token"])
         if m and m.get("symbol"):
             x["symbol"] = m["symbol"]
     upd = max((t["last_ts"] or 0 for t in toks), default=0) or None
     return {"ok": con is not None, "tokens": toks, "pumps": pl, "by_mint": by_mint, "updated": upd,
+            "hidden": max(0, n_mem - len(toks)),
             "n15": sum(1 for t in toks if t["tier"] == "15"), "n2": sum(1 for t in toks if t["tier"] == "2"),
             "pumped7": len({x["token"] for x in pl if x["t0"] >= now - PUMP_DAYS * 86400 and x["token"] in sym})}
 
