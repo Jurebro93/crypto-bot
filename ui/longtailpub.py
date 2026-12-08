@@ -48,7 +48,8 @@ TTL_S = int(os.environ.get("LONGTAIL_UI_TTL_S", "600"))
 SYNC_MAX_POOLS = 5000     # bigger databases are computed in a background thread, never on the request
 # 8.12.: the shape of compute()'s data. A copy on disk written by an older version (without the "old enough" counts)
 # is not shown: the page says "computing" until the first computation of this version is done.
-DATA_V = 2
+# 3 (HK-UZORAK): the comparison row of the first 30 minutes (first30_all, first30_win).
+DATA_V = 3
 _lock = threading.Lock()
 _mem = {"t": 0.0, "data": None, "busy": False, "db": None}
 
@@ -277,6 +278,14 @@ def compute(con, now=None):
             g = _lite([r for r in with_sn if sn[r["pool"]][col] is not None and lo <= sn[r["pool"]][col] < hi], now)
             if g:
                 out["first30"][f"{key}_{lab}"] = g
+    # 8.12. (HK-UZORAK, H16a): the first-30-minute groups only hold graduations whose trades could still be read, so
+    # they span fewer days than the rest of the page; every graduation of the same days, with the same rule, is the
+    # row they are compared with (never the all-time numbers)
+    win = [r["created_ts"] for r in with_sn if r["created_ts"]]
+    if win:
+        out["first30_win"] = [min(win), max(win)]
+        out["first30_all"] = _lite([r for r in rows if r["created_ts"] and min(win) <= r["created_ts"] <= max(win)],
+                                   now)
     out["top5_q"] = _quantiles([sn[r["pool"]]["top5_buy_share"] for r in with_sn
                                 if sn[r["pool"]]["top5_buy_share"] is not None])
     months = {}
@@ -634,6 +643,10 @@ T = {
         "moment the pool opened), survival split by how concentrated the first buyers were and by how many of the "
         "earliest buyers sold within 30 minutes. A group is shown once it has {k} or more tokens.",
         f30_g={"lt30": "under 30%", "30to60": "30-60%", "ge60": "60% or more"},
+        # 8.12. (HK-UZORAK, H16a): what the section covers, and the same days without the split to compare with
+        f30_win="This section covers only graduations from {a} to {b}: CoinGecko returns a pool's trades for about "
+        "the last 30 days, so older graduations have no read of their first 30 minutes.",
+        f30_all="All graduations of the same days",
     ),
     "hr": dict(
         title="Preživljavanje nakon bondanja: pump.fun, letsbonk i bags tokeni",
@@ -692,6 +705,9 @@ T = {
         "poola), preživljavanje po tome koliko su prvi kupci bili koncentrirani i koliko je najranijih kupaca prodalo "
         "unutar 30 minuta. Skupina se prikazuje kad ima {k} ili više tokena.",
         f30_g={"lt30": "ispod 30 %", "30to60": "30–60 %", "ge60": "60 % ili više"},
+        f30_win="Ovaj odjeljak obuhvaća samo bondanja od {a} do {b}: CoinGecko vraća tradeove poola za otprilike "
+        "zadnjih 30 dana, pa starija bondanja nemaju čitanje prvih 30 minuta.",
+        f30_all="Sva bondanja istih dana",
     ),
 }
 
@@ -947,6 +963,19 @@ def months_html(d, lang):
             f"<table class=lt><tr><th>{t['mo_m']}</th>{ths}</tr>{''.join(trs)}</table></div></details>")
 
 
+def _f30_row(label, g, lang):
+    """One group of the first 30 minutes: 24 h and 7 d bars (a dash while too few are old enough), or "too few"."""
+    t = T[lang]
+    if g["n"] >= MIN_GROUP:
+        inner = (_bar("24 h", g["s24"], _ripe(g.get("old24")), lang)
+                 + _bar("7 d", g["s168"], _ripe(g.get("old168")), lang, " class=d7"))
+    else:
+        inner = f"<span class=lt-note>{t['too_few'].format(n=g['n'])}</span>"
+    return (f"<div class=lt-row><b>{esc(label)}<small>{t['fdv_n'].format(n=_num(g['n'], lang))}"
+            f"{' · ' + t['half'].lower() + ' ' + _hours(g['half_dead_h'], lang) if g['half_dead_h'] and g['n'] >= MIN_GROUP else ''}"
+            f"</small></b><div>{inner}</div></div>")
+
+
 def first30_html(d, lang):
     t, f = T[lang], d.get("first30") or {}
     head = (f"<h2 id=snipers class=s>{t['f30_h']}</h2><p class=lt-note style='margin-bottom:10px'>"
@@ -956,20 +985,19 @@ def first30_html(d, lang):
         rows = []
         for lab, _lo, _hi in SPLITS[key][1]:
             g = f.get(f"{key}_{lab}")
-            if not g:
-                continue
-            if g["n"] >= MIN_GROUP:
-                inner = (_bar("24 h", g["s24"], _ripe(g.get("old24")), lang)
-                         + _bar("7 d", g["s168"], _ripe(g.get("old168")), lang, " class=d7"))
-            else:
-                inner = f"<span class=lt-note>{t['too_few'].format(n=g['n'])}</span>"
-            rows.append(f"<div class=lt-row><b>{esc(t['f30_g'][lab])}<small>{t['fdv_n'].format(n=_num(g['n'], lang))}"
-                        f"{' · ' + t['half'].lower() + ' ' + _hours(g['half_dead_h'], lang) if g['half_dead_h'] and g['n'] >= MIN_GROUP else ''}"
-                        f"</small></b><div>{inner}</div></div>")
+            if g:
+                rows.append(_f30_row(t["f30_g"][lab], g, lang))
         if any((f.get(f"{key}_{lab}") or {}).get("n", 0) >= MIN_GROUP for lab, _a, _b in SPLITS[key][1]):
             title = t["sn_top5" if key == "top5" else "sn_sold"]
             boxes.append(f"<div><h3>{esc(title)}</h3><div class=lt-bars>{''.join(rows)}</div></div>")
     if boxes:
+        # 8.12. (H16a): the days the section covers, and every graduation of those days as the row to compare with;
+        # a copy computed before this version has neither and shows the section as before
+        win, cmp_ = d.get("first30_win"), d.get("first30_all")
+        if win and cmp_:
+            say = t["f30_win"].format(a=_date(win[0], lang), b=_date(win[1], lang))
+            head += (f"<p class=lt-note style='margin-bottom:10px'>{esc(say)}</p>"
+                     f"<div class='lt-fig lt-bars'>{_f30_row(t['f30_all'], cmp_, lang)}</div>")
         return head + f"<div class=lt-sn>{''.join(boxes)}</div>"
     return head + f"<p class=lt-note>{esc(t['sn_none'].format(n=_num(d.get('n_snipers', 0), lang)))}</p>"
 
