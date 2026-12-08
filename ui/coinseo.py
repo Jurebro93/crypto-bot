@@ -665,6 +665,45 @@ RISK = {
 # A relevant explainer we checked (oEmbed, 3.12.): "Avoid Crypto Scams - 7 Signs of a Rug Pull!", Whiteboard Crypto.
 RUG_VIDEO = ("a3CZBBqIfn0", "Avoid Crypto Scams - 7 Signs of a Rug Pull!", "Whiteboard Crypto")
 
+# 8.12. (USKLADI-RUGCHECK, vlasnik: "provjera rada [ruga] s izmjerenom točnošću ... da su podaci dobro interpretirani i
+# korisni"): the home card promises a rug check with measured accuracy and links to these hubs. The measured sentence
+# is ui/rugtocnost.recenica (the rug check on the tokens we track, from the night table, 10-min cached local read);
+# the nine checks of the top 100 on this page are a different check that is not measured yet, and the section says
+# so. Without the helper's sentence the whole section (H2 included) is left out. No threshold, weight or formula, and
+# no number of the nine checks in this text.
+RUG_TOC = {
+    "en": dict(id="accuracy", chip="Accuracy", h="How accurate is our rug check",
+               other="The nine on-chain checks below, for the biggest coins, are a separate check whose accuracy we "
+                     "do not measure yet; the measured check runs on the tokens we track.",
+               how="How we measure", href="/methodology#risk"),
+    "hr": dict(id="tocnost", chip="Točnost", h="Koliko je točna naša provjera ruga",
+               other="Devet provjera s blockchaina niže, za najveće coine, zasebna je provjera čiju točnost još ne "
+                     "mjerimo; izmjerena provjera radi na tokenima koje pratimo.",
+               how="Kako mjerimo", href="/hr/metodologija#rizik"),
+}
+RUG_TOC_CSS = (".hzacc{border-left:4px solid var(--acc);background:var(--soft);border-radius:0 14px 14px 0;"
+               "padding:14px 16px;margin:0 0 22px}.hzacc h2{font-size:18px;margin:0 0 6px}"
+               ".hzacc p{margin:0;max-width:780px}.hzacc p+p{margin-top:6px}.hzacc .mut{font-size:13px}"
+               ".hzacc a{color:var(--acc)}")
+
+
+def rug_accuracy(lang, with_list):
+    """The "how accurate is our rug check" section of the rug hub, or "" without the helper's sentence (no data, or
+    neither the risky nor the passed part has enough cases): never a dash or "0 %". with_list: the nine checks are
+    shown below, so the sentence that they are a different, not yet measured check has something to point at.
+    One cached local read (ui/rugtocnost.sazetak: tocnost.store.latest, 10 min), no fetch."""
+    try:
+        from ui import rugtocnost
+        sent = rugtocnost.recenica(rugtocnost.sazetak(), lang)
+    except Exception:  # noqa: BLE001 - the hub never fails over this section
+        sent = None
+    if not sent:
+        return ""
+    c = RUG_TOC["en" if lang == "en" else "hr"]
+    other = c["other"] + " " if with_list else ""
+    return (f"<section class=hzacc id={c['id']}><h2 data-sec=\"{c['chip']}\">{c['h']}</h2><p>{esc(sent)}</p>"
+            f"<p class=mut>{other}<a href={c['href']}>{c['how']}</a></p></section>")
+
 
 def rug_hub(rows, lang):
     """/rug-check and /hr/provjera: a "check any token" box, today's summary, the score histogram, the 9 checks with
@@ -703,6 +742,9 @@ def rug_hub(rows, lang):
             body.append(f"<section class=hztoday><h2>{x['today_h']}</h2><p>" + x["today"].format(
                 n=len(have), full=full, seven=seven, med=_num(f"{round(V.median([of9(ok, n) for ok, n in have]), 1):g}", lang),
                 worst=esc(t["chk"][worst][0]), wn=per[worst]["bad"]) + f"</p><p class=mut>{x['updated']} {when}</p></section>")
+    acc = rug_accuracy(lang, any(key in per for key in t["chk"]))   # 8.12. (USKLADI-RUGCHECK): "" without data
+    if acc:
+        body.append(acc)
     if have:
         bars = rug_bars(have, V.UP, "#d97706", V.DOWN)
         body.append(V.columns(x["hist_h"], x["hist_s"], bars))
@@ -740,7 +782,7 @@ def rug_hub(rows, lang):
         qa.append((x["q5"], x["a5"].format(when=when)))
     body.append(P.faq_html(x["faq_h"], qa))
     body.append(P.hub_links(lang, skip="rug"))
-    body.append(f"<style>{V.CSS}{P.HUB_CSS}</style>{V.JS}")
+    body.append(f"<style>{V.CSS}{P.HUB_CSS}{RUG_TOC_CSS if acc else ''}</style>{V.JS}")
     return P._shell(lang, t["hr_title"], t["hr_desc"], T["en"]["rug_hub"], T["hr"]["rug_hub"], "".join(body),
                     jsonld=V.faq_ld(qa))
 
