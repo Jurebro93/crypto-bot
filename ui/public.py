@@ -2051,8 +2051,8 @@ def coin_page(slug, lang):
     rug_link = ((f"/rug-check/{slug}" if lang == "en" else f"/hr/provjera/{slug}"), B.T[lang]["rug_coin"].format(sym=sym))
     # 9.12. (proposal 6): two screens (cards, verdict with its reasons, the chart; then the Range, Wallets and Safety
     # tiles), everything else in the same HTML behind one "More"
-    chg = ((sd.get("chg") or {}) if snap and not frozen and pxs is spx else
-           {"30d": _tp(lambda T: T.promjena(pxs, 30, now_ts), None), "7d": _tp(lambda T: T.promjena(pxs, 7, now_ts), None)})
+    # the trend is measured on the chart's own closes, as its 30 d tab measures it (9.12. review: one number per screen)
+    chg = {"30d": _tp(lambda T: T.promjena(pxs, 30, now_ts), None), "7d": _tp(lambda T: T.promjena(pxs, 7, now_ts), None)}
     verdict, reasons = _tp(lambda T: T.presuda(lang, rsp, chg, cst, checks, None, sd.get("m")), ("", []))
     extra = _tp(lambda T: T.coin_extra(r, lang, snap))
     rest = ((f"<p class=rq-sum>{summary2}</p>" if summary2 else "") + f"<div class=cards>{hold_card}</div>"

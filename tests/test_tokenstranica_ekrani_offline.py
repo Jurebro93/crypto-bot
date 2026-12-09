@@ -242,7 +242,39 @@ class Pages(RB.Base):
             self.assertNotIn('class="gf-bf"', html)
             self.assertIn("<details class=tkv-more", html)
         v = re.search(r"<p class=tkv-vt>(.*?)</p>", self.html("/coin/mida")[1]).group(1)
-        self.assertTrue(v.startswith("The price is"), v)
+        self.assertTrue(v.startswith("Over the last 30 days the price"), v)
+
+    def test_the_verdict_and_the_chart_under_it_give_one_number(self):
+        # 9.12. review: the verdict said "17 % higher than 30 days ago" over a chart whose 30 d tab said +14% (and
+        # PENG HR "-4 %" over "-2,6%"): one change, measured once, as the chart's own range tab measures it
+        want = {"/coin/mida": ("rose 14%", "+14%"), "/hr/coin/mida": ("porasla 14 %", "+14%"),
+                "/coin/peng": ("fell 2.6%", "-2.6%"), "/hr/coin/peng": ("pala 2,6 %", "\u22122,6%")}
+        for path, html in self.all_pages().items():
+            said, cap = want[path]
+            v = text(re.search(r"<section class=tkv-v id=presuda>.*?</section>", html, re.S).group(0))
+            self.assertIn(said, v, path)
+            tab = re.search(r'<div class="gf-v" data-k="30d">.*?<span class="gf-(?:pos|neg)?">\(([^)]*)\)</span>', html,
+                            re.S)
+            self.assertEqual(tab.group(1), cap, path)
+
+    def test_a_flagged_rug_ends_with_one_period(self):
+        # the Croatian date ("4. 12. 2026.") ends with its own period: the sentence printed ".." in the verdict, the
+        # Safety tile and the rug card
+        ts = NOW - 5 * D
+        checks = [("Mint authority", "revoked", "ok")]
+        for lang in ("en", "hr"):
+            for s in (T.presuda(lang, None, None, None, (), ts)[0], text(T.sigurnost_html(checks, lang, ts)),
+                      text(bogatije.rug_card(checks, lang, flag_ts=ts))):
+                self.assertIn(bogatije._date(ts, lang), s, lang)
+                self.assertNotIn("..", s, (lang, s))
+                self.assertNotIn(". .", s, (lang, s))
+
+    def test_on_a_wide_screen_the_five_lead_cards_fill_one_row(self):
+        for path, html in self.all_pages().items():
+            self.assertIn("@media(min-width:901px){.ph1~.cards{grid-template-columns:repeat(5,minmax(0,1fr))}}", html, path)
+            lead = re.search(r"<section class=ph1>.*?</section><div class=cards>((?:<div class=card>.*?</div>)+)</div>",
+                             html, re.S)
+            self.assertEqual(lead.group(1).count("<div class=card>"), 5, path)
 
 
 class App(RB.Base):
@@ -313,8 +345,10 @@ class Units(unittest.TestCase):
     def test_promjena(self):
         now = 1_800_000_000 // D * D
         px = [(now - k * D, 1 + k / 100) for k in range(40)][::-1]
-        self.assertAlmostEqual(T.promjena(px, 30), (1 / 1.30 - 1) * 100)
-        self.assertAlmostEqual(T.promjena(px, 7), (1 / 1.07 - 1) * 100)
+        # measured as the chart's range tab measures it: the closes newer than `days` before the last, first to last
+        self.assertAlmostEqual(T.promjena(px, 30), (1 / 1.29 - 1) * 100)
+        self.assertAlmostEqual(T.promjena(px, 7), (1 / 1.06 - 1) * 100)
+        self.assertAlmostEqual(T.promjena(px[::-1], 30), T.promjena(px, 30))  # the order of the rows does not matter
         self.assertIsNone(T.promjena(px[-5:], 30))                             # no close 30 days back
         self.assertIsNone(T.promjena(px, 7, now=now + 3 * D))                  # the series stopped: says nothing new
         self.assertIsNone(T.promjena([], 7))
@@ -330,12 +364,19 @@ class Units(unittest.TestCase):
         self.assertEqual(v, rsp["title"])
         self.assertEqual(r, ["Our safety check fails on: freeze authority.", "One.", "Two."])
         v, r = T.presuda("en", None, chg, cs, (), None, m)
-        self.assertEqual(v, "The price is 17 % higher than 30 days ago.")
-        self.assertEqual(len(r), 2)
-        self.assertIn("After 12 measured influencer calls", r[0])
-        self.assertIn("under the highest close of the 120 days", r[1])
+        self.assertEqual(v, "Over the last 30 days the price rose 17%.")
+        self.assertEqual(r, ["After 12 measured influencer calls the price was higher one hour later 58% of the time.",
+                             "The last close is 70% under the highest close of the 120 days we have."])
+        v, r = T.presuda("hr", None, chg, cs, (), None, m)
+        self.assertEqual(v, "U zadnjih 30 dana cijena je porasla 17\u00a0%.")
+        self.assertIn("u 58\u00a0% slučajeva", r[0])
+        self.assertIn("70\u00a0% ispod", r[1])
+        # under 10 % the number keeps one decimal, as the chart's caption gives it
+        self.assertEqual(T.presuda("en", None, {"30d": -2.64})[0], "Over the last 30 days the price fell 2.6%.")
+        self.assertEqual(T.presuda("hr", None, {"30d": -2.64})[0], "U zadnjih 30 dana cijena je pala 2,6\u00a0%.")
+        self.assertEqual(T.presuda("en", None, {"30d": None, "7d": 12.4})[0], "Over the last 7 days the price rose 12%.")
         v, r = T.presuda("en", None, {"30d": 0.4}, {"n": 3, "up1h": 1.0}, (), None, None)
-        self.assertEqual((v, r), ("The price is about where it was 30 days ago.", []))   # 3 calls: no share of a handful
+        self.assertEqual((v, r), ("Over the last 30 days the price stayed about where it was.", []))   # 3 calls: none
         v, r = T.presuda("hr", rsp, None, None, (), 1_800_000_000, None)
         self.assertEqual(v, bogatije.T["hr"]["rug_flag"].format(d=bogatije._date(1_800_000_000, "hr")))
         self.assertNotIn("One.", r)                                            # a flagged rug is not "in a range"

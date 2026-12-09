@@ -779,8 +779,9 @@ def _addr(mint, lang):
 # The verdict and the reasons only say what the numbers were: no score, threshold, weight or formula in any word.
 TK = {
     "en": dict(
-        up="The price is {p} higher than {n} days ago.", dn="The price is {p} lower than {n} days ago.",
-        flat="The price is about where it was {n} days ago.", few="Too little price history for a verdict yet.",
+        up="Over the last {n} days the price rose {p}.", dn="Over the last {n} days the price fell {p}.",
+        flat="Over the last {n} days the price stayed about where it was.",
+        few="Too little price history for a verdict yet.",
         calls="After {n} measured influencer calls the price was higher one hour later {up} of the time.",
         dd="The last close is {dd} under the highest close of the {n} days we have.",
         bad="Our safety check fails on: {x}.",
@@ -790,8 +791,8 @@ TK = {
                             "calls": "influencer calls", "holders": "holders", "faq": "questions",
                             "src": "data sources"}),
     "hr": dict(
-        up="Cijena je {p} viša nego prije {n} dana.", dn="Cijena je {p} niža nego prije {n} dana.",
-        flat="Cijena je otprilike ista kao prije {n} dana.", few="Još premalo povijesti cijene za presudu.",
+        up="U zadnjih {n} dana cijena je porasla {p}.", dn="U zadnjih {n} dana cijena je pala {p}.",
+        flat="U zadnjih {n} dana cijena je ostala otprilike ista.", few="Još premalo povijesti cijene za presudu.",
         calls="Nakon {n} izmjerenih poziva influencera cijena je sat kasnije bila viša u {up} slučajeva.",
         dd="Zadnje zatvaranje je {dd} ispod najvišeg zatvaranja u {n} dana koje imamo.",
         bad="Naša sigurnosna provjera pada na: {x}.",
@@ -823,9 +824,10 @@ TK_CSS = (".tkv-v{border:1px solid var(--line);border-radius:18px;padding:14px 1
           "details.tkv-more[open]>summary::after{content:'−'}details.tkv-more[open]>summary{margin-bottom:18px}"
           # on a phone the five lead cards sit three to a row and the verdict is tighter, so the chart starts sooner
           # (only the top-level cards after the title; the holders cards inside "More" keep the site style)
+          "@media(min-width:901px){.ph1~.cards{grid-template-columns:repeat(5,minmax(0,1fr))}}"
           "@media(max-width:520px){.ph1~.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 16px}"
           ".ph1~.cards .card{padding:10px;border-radius:14px}.ph1~.cards .card b{font-size:16px}"
-          ".ph1~.cards .card span{display:block;font-size:12px;line-height:1.3}"
+          ".ph1~.cards .card span{display:block;font-size:12px;line-height:1.3;text-wrap:balance}"
           ".tkv-v{padding:12px 14px;margin-bottom:14px}.tkv-vt{font-size:17px}.tkv-r{font-size:14.5px;line-height:1.45}}")
 # a link to an anchor inside "More" (#bondanje, #rug, an FAQ ...) opens it
 TK_JS = ("<script>(()=>{const d=document.getElementById('more');if(!d)return;const o=()=>{const h=decodeURIComponent("
@@ -834,28 +836,39 @@ TK_JS = ("<script>(()=>{const d=document.getElementById('more');if(!d)return;con
 
 
 def promjena(px, days, now=None):
-    """The change in percent of a daily close series [(ts, close)] over `days` days: the last close against the last
-    close at least `days` before it (no older than 3 days more), None without one. now: a series that ended more than
+    """The change in percent of a daily close series [(ts, close)] over the last `days` days, measured as the page's
+    chart measures that range tab (ui/graf: the closes newer than `days` days before the last one, first to last), so
+    the verdict and the chart's caption right under it give the same number. None unless the series reaches back that
+    far (a close at least `days` before the last one, no older than 3 days more). now: a series that ended more than
     two days before it says nothing about "the last days" (None)."""
-    pts = [(int(a), float(b)) for a, b in (tuple(x)[:2] for x in px or []) if b]
+    pts = sorted((int(a), float(b)) for a, b in (tuple(x)[:2] for x in px or []) if b)
     if len(pts) < 2 or (now is not None and now - pts[-1][0] > 2 * 86400):
         return None
     t = pts[-1][0] - days * 86400
     old = [p for p in pts if p[0] <= t]
     if not old or old[-1][0] < t - 3 * 86400:
         return None
-    return (pts[-1][1] / old[-1][1] - 1) * 100
+    first = next(p for p in pts if p[0] > t)
+    return (pts[-1][1] / first[1] - 1) * 100
+
+
+def _pct_txt(x, lang, nd=0):
+    """A percent (already x 100) as the verdict box writes it next to raspon/'s sentences: 14% / 14 %, 2.6% / 2,6 %
+    (the Croatian space does not break, so "%" never starts a line alone)."""
+    s = f"{x:.{nd}f}"
+    return s.replace(".", ",") + "\u00a0%" if lang == "hr" else s + "%"
 
 
 def _trend(chg, lang):
-    """(sentence, n days) of the 30-day change, else the 7-day one; (None, None) without either."""
+    """(sentence, n days) of the 30-day change, else the 7-day one; (None, None) without either. The number has the
+    decimals the chart's caption gives it (one under 10 %)."""
     for n in (30, 7):
         c = (chg or {}).get(f"{n}d")
         if c is not None:
             t = TK[lang]
             if abs(c) < FLAT_PCT:
                 return t["flat"].format(n=n), n
-            return t["up" if c > 0 else "dn"].format(p=_pc(abs(c), lang), n=n), n
+            return t["up" if c > 0 else "dn"].format(p=_pct_txt(abs(c), lang, 0 if abs(c) >= 10 else 1), n=n), n
     return None, None
 
 
@@ -885,10 +898,10 @@ def presuda(lang, rsp=None, chg=None, cs=None, checks=(), flag_ts=None, m=None):
         reasons.append(trend)
     cs = cs or {}
     if (cs.get("n") or 0) >= CALLS_MIN and cs.get("up1h") is not None:
-        reasons.append(t["calls"].format(n=cs["n"], up=_sh(cs["up1h"], lang)))
+        reasons.append(t["calls"].format(n=cs["n"], up=_pct_txt(cs["up1h"] * 100, lang)))
     m = m or {}
     if m.get("dd_ath") is not None and m["dd_ath"] <= DD_REASON and m.get("days_history"):
-        reasons.append(t["dd"].format(dd=_pc(-m["dd_ath"] * 100, lang), n=m["days_history"]))
+        reasons.append(t["dd"].format(dd=_pct_txt(-m["dd_ath"] * 100, lang), n=m["days_history"]))
     return verdict, [r for r in dict.fromkeys(reasons) if r][:3]
 
 
@@ -1156,7 +1169,8 @@ def page(slug, lang):
     jsonld = faq_ld + (B._ld({"@context": "https://schema.org", "@type": "WebPage", "name": title,
                               "url": f"{base}{t['prof']}{canon}", "dateModified": B.iso(upd)}) if upd else "")
     rug_link = (("/rug-check" if lang == "en" else "/hr/provjera"), bt["next"][1][1])
-    verdict, reasons = presuda(lang, rsp, d.get("chg"), cs, checks, flag, d.get("m"))
+    # 9.12. (review): the trend is measured on the chart's closes, as its 30 d tab measures it (one number per screen)
+    verdict, reasons = presuda(lang, rsp, {"30d": promjena(px, 30), "7d": promjena(px, 7)}, cs, checks, flag, d.get("m"))
     stats = stats_html(d, lang, frozen)
     more = vise_html(lang, (f"<p class=rq-sum>{summary}</p>" if summary else "")
                      + (f"<div id=rug>{rug}</div>" if rug else "") + graduation_html(mint, lang) + stats

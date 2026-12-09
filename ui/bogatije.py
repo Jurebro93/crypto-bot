@@ -85,7 +85,7 @@ T = {
         cmp_rows=("Viša sat nakon objave", "Doseglo +15 % unutar 24 h", "Medijan nakon 24 h"),
         cmp_note="Medijan {a} računa s dovoljno čistih izmjerenih poziva.",
         rug_h="Provjera ruga na prvi pogled", rug_pass="Prolazi {ok} od {n} provjera",
-        rug_flag="Naš filtar označio ga je kao rug {d}.",
+        rug_flag="Naš filtar označio ga je kao rug {d}",   # the Croatian date ends with its own period
         rug_note="Izmjereni podaci s blockchaina iz zadnje provjere ({d}), a ne optužba ni jamstvo.",
         rug_note_nd="Izmjereni podaci s blockchaina, a ne optužba ni jamstvo.",
         auth_conf="izvori se ne slažu",
