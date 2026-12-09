@@ -24,6 +24,7 @@ import os
 import re
 import sqlite3
 import statistics
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -454,6 +455,22 @@ def _cache_file(path):
     return os.path.join(os.path.dirname(path) or ".", "ui_survival.json")
 
 
+def _drop_pages():
+    """9.12. (review UX-F1, POGON-1): the rendered tracker pages ui/public keeps for PUBLIC_CACHE_S (900 s) are dropped
+    once a new summary is stored, so the page built from the previous copy (after a deploy: the old layout and its
+    "collecting since" line, or "The numbers are being computed") is not served for 15 more minutes. Only when
+    ui/public is loaded in this process (the web process); never an error."""
+    P = sys.modules.get("ui.public")
+    if P is None:
+        return
+    try:
+        with P._lock:
+            for p in list(PUB.values()) + list(API.values()):
+                P._cache.pop(p, None)
+    except Exception as e:  # noqa: BLE001 - the copies then live out their cache time
+        print(f"longtailpub: page copies not dropped: {type(e).__name__}: {e}"[:200], flush=True)
+
+
 def _refresh(path):
     """Compute the summary of `path` into the memory copy and the file copy; returns what it computed (None on an
     error), so a caller that waits reads its own result even if a background refresh of another database lands in
@@ -478,6 +495,7 @@ def _refresh(path):
                 os.replace(tmp, _cache_file(path))
             except OSError:
                 pass
+            _drop_pages()
     except Exception as e:  # noqa: BLE001
         print(f"longtailpub: {type(e).__name__}: {e}"[:200], flush=True)
     finally:

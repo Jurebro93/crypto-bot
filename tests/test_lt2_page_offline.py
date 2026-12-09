@@ -15,6 +15,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import time
 import types
 import unittest
 from contextlib import redirect_stdout
@@ -328,6 +329,35 @@ class Plumbing(unittest.TestCase):
                     json.dump(bad, f)
                 L.drop_cache()
                 self.assertEqual(L.summary(), (None, "computing"))
+            L.drop_cache()
+
+    def test_a_stored_summary_drops_the_cached_tracker_pages(self):
+        """Review UX-F1 / POGON-1: ui/public keeps a rendered page for 900 s. The tracker page built from the copy of
+        the previous version must not outlive the refresh: once _refresh stores the new summary, the next request of
+        either language is built again (other public pages keep their copies)."""
+        from ui import public as P
+        with P._lock:
+            saved = dict(P._cache)
+            P._cache.clear()
+            for p in list(L.PUB.values()) + list(L.API.values()) + ["/glossary"]:
+                P._cache[p] = (time.time(), 200, b"old copy")
+        try:
+            data = L._refresh(self.path)
+            self.assertTrue(data and data.get("n"))
+            with P._lock:
+                left = set(P._cache)
+            self.assertEqual(left, {"/glossary"})
+            # a failed refresh (no data) leaves the copies alone
+            with P._lock:
+                P._cache[L.PUB["en"]] = (time.time(), 200, b"old copy")
+            with mock.patch.object(L, "compute", side_effect=RuntimeError("x")), redirect_stdout(io.StringIO()):
+                self.assertIsNone(L._refresh(self.path))
+            with P._lock:
+                self.assertIn(L.PUB["en"], P._cache)
+        finally:
+            with P._lock:
+                P._cache.clear()
+                P._cache.update(saved)
             L.drop_cache()
 
 
