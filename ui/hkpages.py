@@ -112,7 +112,7 @@ T = {
                "and what similar tokens did.",
         w_facts="Facts", f_lp="Launchpad", f_grad="Graduated", f_fdv="Market value at graduation", f_entry="Entry",
         f_top="Top after the entry", f_after="Price after the entry", f_token="Token",
-        w_why="Why it went far", w_spot="How to spot the next one", w_tl="Timeline",
+        w_why="Why it went far: what was known at the entry", w_spot="How to spot the next one", w_tl="Timeline",
         w_fb="First buyers and their earlier record",
         w_fb_note="Earlier record: tokens in our data this wallet bought first, how many of them reached 2× and how many "
                   "died. Facts from our data only; no wallet is labelled.",
@@ -124,6 +124,8 @@ T = {
         w_dex="DexScreener", dex_paid="Paid DexScreener profile ordered {d}.", dex_nopaid="No paid DexScreener profile "
                                                                                           "seen.",
         dex_orders="Paid DexScreener orders (dated):", dex_before=" (before the entry)", dex_after=" (after the entry)",
+        dex_kind={"tokenProfile": "token profile", "communityTakeover": "community takeover", "tokenAd": "ad",
+                  "trendingBarAd": "trending-bar ad", "boost": "boost"},
         dex_boosts="Boosts: {n}.", dex_today="Links as seen today ({d}), not at the entry:", dex_site="website",
         w_creator="Creator wallet", cr_line="Launched {l} tokens{p}: {d} died, {c} crashed fast.",
         cr_known="Earlier graduated tokens of this creator known at the entry: {l}; {d} of them had died, {c} had "
@@ -207,7 +209,8 @@ T = {
                "napravili slični tokeni.",
         w_facts="Činjenice", f_lp="Launchpad", f_grad="Bondao", f_fdv="Tržišna vrijednost pri bondanju", f_entry="Ulaz",
         f_top="Vrh nakon ulaza", f_after="Cijena nakon ulaza", f_token="Token",
-        w_why="Zašto je otišao daleko", w_spot="Kako prepoznati sljedeći", w_tl="Vremenska crta",
+        w_why="Zašto je otišao daleko: što se znalo pri ulazu", w_spot="Kako prepoznati sljedeći",
+        w_tl="Vremenska crta",
         w_fb="Prvi kupci i njihova ranija povijest",
         w_fb_note="Ranija povijest: tokeni u našim podacima koje je taj novčanik kupio među prvima, koliko ih je doseglo "
                   "2× i koliko ih je umrlo. Samo činjenice iz naših podataka; nijedan novčanik nije označen.",
@@ -219,6 +222,8 @@ T = {
         w_dex="DexScreener", dex_paid="Plaćeni DexScreener profil naručen {d}.",
         dex_nopaid="Plaćeni DexScreener profil nije viđen.",
         dex_orders="Plaćene DexScreener narudžbe (s datumom):", dex_before=" (prije ulaza)", dex_after=" (nakon ulaza)",
+        dex_kind={"tokenProfile": "profil tokena", "communityTakeover": "preuzimanje zajednice", "tokenAd": "oglas",
+                  "trendingBarAd": "oglas u traci trendova", "boost": "boost"},
         dex_boosts="Boostovi: {n}.", dex_today="Poveznice kako izgledaju danas ({d}), ne pri ulazu:",
         dex_site="web stranica",
         w_creator="Novčanik kreatora", cr_line="Lansirao {l} tokena{p}: {d} umrlo, {c} se naglo srušilo.",
@@ -1391,13 +1396,13 @@ def _dex(lang, w):
             continue
         when = t["dex_before"] if o.get("before_entry") is True else (t["dex_after"] if o.get("before_entry") is False
                                                                        else "")
-        paid.append(f"<li>{esc(_stamp(o['ts']))} UTC: {esc(kind)}{esc(when)}</li>")
+        paid.append(f"<li>{esc(_stamp(o['ts']))} UTC: {esc(t['dex_kind'].get(kind, kind))}{esc(when)}</li>")
     if paid:
         out.append(f"<p>{esc(t['dex_orders'])}</p><ul>{''.join(paid)}</ul>")
     if _isnum(x.get("boosts")):
         out.append(f"<p>{esc(t['dex_boosts'].format(n=_num(x['boosts'], lang)))}</p>")
-    socials = [(lab, _s(x.get(k), 200)) for k, lab in (("website", t["dex_site"]), ("x", "X"),
-                                                       ("telegram", "Telegram"))]
+    # 9.12. (integration): no Telegram (out of every calculation and every figure the cluster shows, owner)
+    socials = [(lab, _s(x.get(k), 200)) for k, lab in (("website", t["dex_site"]), ("x", "X"))]
     socials = [(lab, v) for lab, v in socials if v]
     if socials:   # plain text, not links: what the token's own profile says today
         asof = _date(x.get("as_of"), lang) if _isnum(x.get("as_of")) else "–"

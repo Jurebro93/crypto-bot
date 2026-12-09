@@ -843,5 +843,35 @@ class CroatianFromLaneA(unittest.TestCase):
         self.assertEqual(K._tr("en", "In the past, x.", self.d), "In the past, x.")
 
 
+class JudgeReadWinner(unittest.TestCase):
+    """9.12. (integration, judge read): the winner page's DexScreener block and the reasons' heading."""
+
+    def winner(self):
+        d = fixture()
+        w = d["winners"][0]
+        w["dex"] = {"paid_profile_ts": None, "orders_read": True, "telegram": "t.me/sample_channel",
+                    "website": "https://sample.invalid", "as_of": 1764000000,
+                    "paid": [{"ts": 1764000000, "kind": "tokenAd", "before_entry": True},
+                             {"ts": 1764000600, "kind": "trendingBarAd", "before_entry": False}]}
+        return d, w
+
+    def test_no_telegram_and_order_kinds_in_words(self):
+        """Telegram is out of every figure the cluster shows (owner); DexScreener's order types were shown raw
+        ("tokenAd")."""
+        d, w = self.winner()
+        for lang, ad in (("en", "ad (before the entry)"), ("hr", "oglas (prije ulaza)")):
+            h = _plain(K._dex(lang, w))
+            self.assertNotIn("Telegram", h)
+            self.assertNotIn("t.me", h)
+            self.assertNotIn("tokenAd", h)
+            self.assertIn(ad, h)
+            self.assertIn("https://sample.invalid", h)
+
+    def test_reasons_heading_says_they_were_known_at_the_entry(self):
+        d, w = self.winner()
+        self.assertIn("what was known at the entry", _plain(K.render_winner("en", d, w)))
+        self.assertIn("što se znalo pri ulazu", _plain(K.render_winner("hr", d, w)))
+
+
 if __name__ == "__main__":
     unittest.main()
