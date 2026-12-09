@@ -550,7 +550,7 @@ class Page(unittest.TestCase):
         self.assertEqual(en.count("<span>"), 5)
         for want in ("<b>21%</b><span>alive after 1 day</span><small>n = 1,950 · seen live since 1 Dec 2025</small>",
                      "<b>6.2%</b><span>alive after 7 days</span><small>n = 650 · seen live since 1 Dec 2025</small>",
-                     "<b><i>about</i>2.4%</b><span>alive after 30 days</span><small>range 1.7-3.3% · n = 1,400 · found "
+                     "<b><i>about</i>2.4%</b><span>alive after 30 days</span><small>range 1.7-3.3% · n = 1,500 · found "
                      "later, counted from that day</small>",
                      "<b>39%</b><span>rug in the first 6 hours</span><small>n = 2,085 · seen live since 1 Dec 2025</small>",
                      "<b>14%</b><span>from a creator who came back</span><small>300 of 2,150 seen live with a known "
@@ -560,7 +560,7 @@ class Page(unittest.TestCase):
             self.assertNotIn(pooled, en)
         hr = self.tiles(self.page("hr", blk))
         for want in ("<b>21 %</b><span>živo nakon 1 dana</span><small>n = 1.950 · viđeno uživo od 1. 12. 2025.</small>",
-                     "<b>6,2 %</b>", "<b><i>oko</i>2,4 %</b>", "raspon 1,7-3,3 % · n = 1.400",
+                     "<b>6,2 %</b>", "<b><i>oko</i>2,4 %</b>", "raspon 1,7-3,3 % · n = 1.500",
                      "<span>rug u prvih 6 sati</span>", "300 od 2.150"):
             self.assertIn(want, hr)
 

@@ -2227,7 +2227,7 @@ def _tiles2(x, lang):
         cur = x.get("curve") or {}
         c = _cpd((cur.get("groups") or {}).get("all") or {}, cp)
         if _ok(c) and cp > 168:   # found later, counted from that day: "about", with its range
-            n = c.get("known") if c.get("known") is not None else c.get("old")
+            n = c.get("old")   # 9.12. (review N2): old enough at that age, as the table and the CSV say
             return (about + esc(_pct(c["s"], lang)), t[key],
                     t["t_long"].format(band=_band(c.get("lo"), c.get("hi"), lang).strip("()") or "–", n=_nn(n, lang)))
         if _ok(c):

@@ -1026,21 +1026,30 @@ class Hackathon(HkBase):
             ("21%", "alive after 1 day", f"n = 1,950 · graduations since {since}"),
             ("6.2%", "alive after 7 days", f"n = 650 · graduations since {since}"),
             ("about 2.4%", "alive after 30 days",
-             "(1.7-3.3%) · n = 1,400 · found later, counted from the day we found them"),
+             "(1.7-3.3%) · n = 1,500 · found later, counted from the day we found them"),
             ("39%", "rugged in their first 6 hours",
-             f"820 of 2,085 graduations at least 6 hours old · graduations since {since}"),
+             f"820 of 2,085 measured graduations at least 6 hours old · graduations since {since}"),
             ("14%", "from a wallet that graduated a token before",
-             f"n = 2,150 graduations with a known creator · graduations since {since}")])
+             f"300 of 2,150 graduations with a known creator · graduations since {since}")])
         hr = self.tiles(self.page("hr"))
         od = H._date(self.block["cohort"]["since_ts"], "hr")
         self.assertEqual(hr, [
             ("21 %", "živo nakon 1 dana", f"n = 1.950 · bondanja od {od}"),
             ("6,2 %", "živo nakon 7 dana", f"n = 650 · bondanja od {od}"),
             ("oko 2,4 %", "živo nakon 30 dana",
-             "(1,7-3,3 %) · n = 1.400 · pronađena kasnije, brojana od dana kad smo ih pronašli"),
-            ("39 %", "doživjelo rug u prvih 6 sati", f"820 od 2.085 bondanja starih barem 6 sati · bondanja od {od}"),
+             "(1,7-3,3 %) · n = 1.500 · pronađena kasnije, brojana od dana kad smo ih pronašli"),
+            ("39 %", "doživjelo rug u prvih 6 sati",
+             f"820 od 2.085 izmjerenih bondanja starih barem 6 sati · bondanja od {od}"),
             ("14 %", "od novčanika koji je već imao bondanje",
-             f"n = 2.150 bondanja s poznatim kreatorom · bondanja od {od}")])
+             f"300 od 2.150 bondanja s poznatim kreatorom · bondanja od {od}")])
+
+    def test_the_creator_tile_counts_only_graduations_with_a_known_creator(self):
+        """Review N1: the share is of the graduations seen live whose creator is known (the tracker's denominator),
+        not of every graduation seen live (creators.base.n)."""
+        self.block["creators"]["base"]["n"] = 9999
+        en = self.tiles(self.page("en"))
+        self.assertIn("300 of 2,150 graduations with a known creator", en[4][2])
+        self.assertNotIn("9,999", en[4][2])
 
     def test_the_line_under_the_tiles_names_what_is_counted(self):
         first = H._date(self.block["window"]["first_ts"], "en")
@@ -1201,13 +1210,16 @@ class Hackathon(HkBase):
 
     def test_survival_table_is_the_tiles_numbers_with_30_60_90_days(self):
         rows = self.survival_rows(self.page("en"))
-        self.assertEqual(rows, [["1 h", "58%", "", "2,140"], ["6 h", "33%", "", "2,100"], ["24 h", "21%", "", "1,950"],
-                                ["3 d", "11%", "", "1,500"], ["7 d", "6.2%", "", "650"],
-                                ["30 d", "about 2.4%", "1.7-3.3%", "1,400"], ["60 d", "about 1.5%", "0.9-2.4%", "800"],
-                                ["90 d", "being filled", "", "300"]])
+        # review N2 / BR-3: n is how many are old enough (`old`, the tracker's count), never `known`; the range of a
+        # ripe short age is filled as on the tracker
+        self.assertEqual(rows, [["1 h", "58%", "56-60%", "2,140"], ["6 h", "33%", "31-35%", "2,100"],
+                                ["24 h", "21%", "19-23%", "1,950"], ["3 d", "11%", "9.6-12%", "1,500"],
+                                ["7 d", "6.2%", "5.0-7.6%", "650"],
+                                ["30 d", "about 2.4%", "1.7-3.3%", "1,500"], ["60 d", "about 1.5%", "0.9-2.4%", "900"],
+                                ["90 d", "being filled", "", "600"]])
         hr = self.survival_rows(self.page("hr"))
-        self.assertEqual(hr[5], ["30 d", "oko 2,4 %", "1,7-3,3 %", "1.400"])
-        self.assertEqual(hr[7], ["90 d", "podaci se pune", "", "300"])
+        self.assertEqual(hr[5], ["30 d", "oko 2,4 %", "1,7-3,3 %", "1.500"])
+        self.assertEqual(hr[7], ["90 d", "podaci se pune", "", "600"])
         text = hk_text(self.page("en"))
         self.assertIn("After 7 days: graduations we found later, counted from the day we found them.", text)
         self.assertNotIn("graduations tracked", text)                 # the three old tiles gave way to the five

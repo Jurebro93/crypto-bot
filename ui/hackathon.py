@@ -103,7 +103,8 @@ T = {
         ld_fill="being filled", ld_young="not enough tokens old enough yet", ld_eta="first value about {d}",
         ld_about="about {p}", ld_since="graduations since {a}", ld_all="all tracked graduations",
         ld_later="found later, counted from the day we found them",
-        ld_rug_n="{k} of {n} graduations at least 6 hours old", ld_cr_n="n = {n} graduations with a known creator",
+        ld_rug_n="{k} of {n} measured graduations at least 6 hours old",
+        ld_cr_n="{k} of {n} graduations with a known creator",
         ld_known="known for {x} of {y}",
         ld_line="pump.fun graduations since {a} ({n}; letsbonk and bags: only a few found so far).",
         ld_line_all="Graduations since {a} ({n}).",
@@ -229,7 +230,8 @@ T = {
         ld_fill="podaci se pune", ld_young="još nema dovoljno tokena te starosti", ld_eta="prva vrijednost oko {d}",
         ld_about="oko {p}", ld_since="bondanja od {a}", ld_all="sva praćena bondanja",
         ld_later="pronađena kasnije, brojana od dana kad smo ih pronašli",
-        ld_rug_n="{k} od {n} bondanja starih barem 6 sati", ld_cr_n="n = {n} bondanja s poznatim kreatorom",
+        ld_rug_n="{k} od {n} izmjerenih bondanja starih barem 6 sati",
+        ld_cr_n="{k} od {n} bondanja s poznatim kreatorom",
         ld_known="poznato za {x} od {y}",
         ld_line="pump.fun bondanja od {a} ({n}; letsbonk i bags: zasad ih je pronađeno samo nekoliko).",
         ld_line_all="Bondanja od {a} ({n}).",
@@ -633,7 +635,7 @@ def _long_cp(c):
     v, lo, hi = _ripe_cp(c), _share(c.get("lo")), _share(c.get("hi"))
     if v is None or lo is None or hi is None or not lo <= v <= hi:
         return None
-    return v, lo, hi, (c.get("known") if _isnum(c.get("known")) else c.get("old"))
+    return v, lo, hi, c.get("old")   # 9.12. (review N2): how many are old enough, never the "known" count
 
 
 def _known(b, key, lang):
@@ -681,10 +683,15 @@ def _lead(lang, d, now):
     else:
         tiles.append((t["ld_fill"], t["ld_rug"], _known(b, "rug", lang), False))
     cr = _dict(b.get("creators"))
-    rs, base_n = _share(cr.get("repeat_share")), _dict(cr.get("base")).get("n")
-    n_cr = base_n if _isnum(base_n) else cr.get("n_known")
-    if rs is not None and _isnum(n_cr) and n_cr >= _min_n():
-        tiles.append((_pct(rs, lang), t["ld_cr"], t["ld_cr_n"].format(n=_num(n_cr, lang)) + " · " + win, True))
+    rs, k_cr = _share(cr.get("repeat_share")), cr.get("repeat_n")
+    # 9.12. (review N1): the share is of the graduations seen live whose creator is known (the three groups), the
+    # same denominator as the tracker's tile; creators.base.n also counts the ones whose creator is not known
+    gs = [_dict(_dict(cr.get("groups")).get(k)).get("n") for k in ("first", "1to2", "3plus")]
+    n_cr = sum(gs) if all(_isnum(g) for g in gs) else (
+        int(round(k_cr / rs)) if _isnum(k_cr) and rs else None)
+    if rs is not None and _isnum(n_cr) and _isnum(k_cr) and n_cr >= _min_n():
+        tiles.append((_pct(rs, lang), t["ld_cr"],
+                      t["ld_cr_n"].format(k=_num(k_cr, lang), n=_num(n_cr, lang)) + " · " + win, True))
     else:
         tiles.append((t["ld_fill"], t["ld_cr"], _known(b, "creator", lang), False))
     html = "".join(f"<div><b{'' if ok else ' class=f'}>{esc(v)}</b><span>{esc(k)}</span><small>{esc(sm)}</small></div>"
@@ -795,7 +802,9 @@ def _numbers(lang, now, live=None):
             continue
         v = _ripe_cp(c)
         cnt = c.get("old") if use_lt2 else c.get("at_risk")
-        band = "<td class=n></td>" if use_lt2 else ""
+        lo, hi = _share(c.get("lo")), _share(c.get("hi"))   # 9.12. (review BR-3): the range the tracker shows
+        band = (f"<td class=n>{esc(_band(lo, hi, lang)) if v is not None and lo is not None and hi is not None else ''}"
+                f"</td>" if use_lt2 else "")
         rows.append(f"<tr><td>{lab}</td><td class=n>{_pct(v, lang) if v is not None else esc(t['ld_fill'])}</td>{band}"
                     f"<td class=n>{_num(cnt, lang)}</td></tr>")
     if use_lt2:
@@ -807,7 +816,7 @@ def _numbers(lang, now, live=None):
                 rows.append(f"<tr><td>{lab}</td><td class=n>{esc(t['ld_about'].format(p=_pct(v, lang)))}</td>"
                             f"<td class=n>{esc(_band(lo, hi, lang))}</td><td class=n>{_num(cnt, lang)}</td></tr>")
             else:
-                cnt = c.get("known") if _isnum(c.get("known")) else c.get("old")
+                cnt = c.get("old")   # 9.12. (review N2): old enough, as the column says (the tracker's count)
                 rows.append(f"<tr><td>{lab}</td><td class=n>{esc(t['ld_fill'])}</td><td class=n></td>"
                             f"<td class=n>{_num(cnt, lang)}</td></tr>")
     if rows:
