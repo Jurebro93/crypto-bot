@@ -1420,8 +1420,13 @@ def creator_lines(res, lang="en"):
     if not c.get("known"):
         return {"who": t["cr_unknown"], "wallet": None, "facts": [], "rows": [], "note": False}
     w = c.get("wallet")
+    h = c.get("hist")
+    if w and isinstance(h, dict) and h.get("n") and h.get("old_24h") and h.get("expected_died_24h") is None:
+        # 9.12. (review F5): a wallet's deaths without the rate of all graduations of the same months (the summary is
+        # still being computed after a restart) are shown without its address
+        w = None
     who = t["cr_hidden"] if not w else t.get("cr_" + str(c.get("src")), t["cr_other"])
-    facts, rows, h = [], [], c.get("hist")
+    facts, rows = [], []
     if h is not None:
         n = h["n"]
         if not n:

@@ -880,6 +880,30 @@ class SimilarLater(Db):
 
 # ---------- item 5: the creator's record as a reason, only when it stands out ----------------------------------------------
 
+class CreatorWithoutBase(unittest.TestCase):
+    """Review F5: right after a restart the summary has no rate of all graduations of the same months yet. A wallet's
+    deaths are then never shown next to its address."""
+
+    def res(self, expected):
+        w = "8MGWPAdhZPrKPW32YF3kFFH1fuBZCjErDNrNPp1s7nFn"
+        h = {"n": 27, "died_24h": 25, "old_24h": 25, "expected_died_24h": expected, "rugs": 6, "rugs_known": 17,
+             "alive_7d": 0, "old_7d": 20, "first_ts": NOW - 40 * 86400, "last_ts": NOW - 2 * 86400,
+             "items": [{"pool": "P" * 43, "name": "X / SOL", "created_ts": NOW - 2 * 86400, "fate": "slow"}]}
+        return {"state": "graduated", "in_sample": True,
+                "creator": {"known": True, "wallet": w, "src": "curve", "hist": h}}
+
+    def test_no_address_without_the_base_rate(self):
+        for lang in ("en", "hr"):
+            c = K.creator_lines(self.res(None), lang)
+            self.assertIsNone(c["wallet"])
+            self.assertEqual(c["who"], K.T[lang]["cr_hidden"])
+            self.assertEqual(c["rows"], [])
+            self.assertFalse(c["note"])
+            c = K.creator_lines(self.res(19.4), lang)
+            self.assertIsNotNone(c["wallet"])
+            self.assertTrue(any(K.T[lang]["cr_base"].split("{")[0] in f for f in c["facts"]))
+
+
 class CreatorReason(Db):
     def setUp(self):
         super().setUp()
