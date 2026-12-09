@@ -1192,6 +1192,11 @@ def page(lang, key, d, slug=None):
     lang = "en" if lang == "en" else "hr"
     t = T[lang]
     if key == "winner":
+        if not d and slug:
+            # 9.12. (integration): before the first analysis (or with an unreadable cache) a winner's address cannot
+            # be told from an unknown one: "being measured" (200, noindex, nofollow); with the cache an unknown is 404
+            return 200, shell(lang, "winners", t["win_title"], t["win_desc"], winner_path(slug, "en"),
+                              winner_path(slug, "hr"), _measuring(lang))
         w = find_winner(d, slug) if d and slug else None
         if w is None:
             return 404, not_found_page(lang)

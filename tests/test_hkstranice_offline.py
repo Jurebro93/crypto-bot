@@ -481,7 +481,19 @@ class NoCache(unittest.TestCase):
             if key != "coingecko":
                 want = "Being measured, back soon." if lang == "en" else "Mjeri se, vraćamo se uskoro."
                 self.assertIn(want, body.decode(), (key, lang))
-        self.assertEqual(K.route("/hackathon/winners/sample1")[0], 404)
+        # 9.12. (integration): before the first analysis a winner's address cannot be told apart from an unknown one,
+        # so it is "being measured" (200, noindex, nofollow, the Winners item current), not a 404; a malformed slug or
+        # an unknown subpath stays a 404
+        for path, want in (("/hackathon/winners/sample1", "Being measured, back soon."),
+                           ("/hr/hackathon/pobjednici/sample1", "Mjeri se, vraćamo se uskoro.")):
+            code, body, _ct = K.route(path)
+            self.assertEqual(code, 200, path)
+            self.assertIn(want, body.decode(), path)
+            self.assertIn('content="noindex,nofollow"', body.decode(), path)
+            cur = K.SUB["winners"][0 if path.startswith("/hackathon") else 1]
+            self.assertIn(f'href="{cur}" aria-current=page', body.decode(), path)
+        self.assertEqual(K.route("/hackathon/winners/Bad_Slug")[0], 404)
+        self.assertEqual(K.route("/hackathon/nope")[0], 404)
         for lang, want in (("en", "Being measured, back soon."), ("hr", "Mjeri se, vraćamo se uskoro.")):
             body = main(H.page(lang))
             self.assertEqual(body.count(want), 2, lang)              # the finding and the winners
