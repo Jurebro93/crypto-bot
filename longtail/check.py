@@ -1196,7 +1196,7 @@ T = {
         "sl_note": "After 7 days: graduations we found later, counted from the day we found them.",
         "sl_fill": "Graduations with a similar start ({lp}, {b} at graduation) after 30, 60 and 90 days: being "
                    "filled.",
-        "sl_rug": "{p} of them were rugs in their first 6 hours (n = {n} with the first 6 hours measured).",
+        "sl_rug": "{p} of them were rugs in their first 6 hours (n = {n} seen live, first 6 hours measured).",
         "sl_where": "Where similar tokens rugged: most often at a market value of {band} just before the crash "
                     "({k} of {n} rugs in their first 6 hours).",
         "sl_th_band": "Market value just before the crash", "sl_th_n": "Rugs", "sl_th_share": "Share",
@@ -1292,7 +1292,7 @@ T = {
         "sl_part": "nakon {d} dana oko {p} ({band})",
         "sl_note": "Nakon 7 dana: bondanja koja smo pronašli kasnije, brojana od dana kad smo ih pronašli.",
         "sl_fill": "Bondanja sa sličnim početkom ({lp}, {b} pri bondanju) nakon 30, 60 i 90 dana: podaci se pune.",
-        "sl_rug": "{p} ih je doživjelo rug u prvih 6 sati (n = {n} kojima je izmjereno prvih 6 sati).",
+        "sl_rug": "{p} ih je doživjelo rug u prvih 6 sati (n = {n} viđenih uživo, s izmjerenih prvih 6 sati).",
         "sl_where": "Gdje su slični tokeni doživjeli rug: najčešće pri tržišnoj vrijednosti {band} neposredno prije "
                     "pada ({k} od {n} rugova u prvih 6 sati).",
         "sl_th_band": "Tržišna vrijednost neposredno prije pada", "sl_th_n": "Rugovi", "sl_th_share": "Udio",

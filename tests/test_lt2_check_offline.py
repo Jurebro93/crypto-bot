@@ -836,8 +836,9 @@ class SimilarLater(Db):
     def test_rug_share_and_where_similar_tokens_rugged(self):
         en, hr = self.pages()
         pe, ph = self.part(en), self.part(hr)
-        self.assertIn("41% of them were rugs in their first 6 hours (n = 1,700 with the first 6 hours measured).", pe)
-        self.assertIn("41 % ih je doživjelo rug u prvih 6 sati (n = 1.700 kojima je izmjereno prvih 6 sati).", ph)
+        # review N15: the n is the similar graduations seen live (complete cohort), not all that were measured
+        self.assertIn("41% of them were rugs in their first 6 hours (n = 1,700 seen live, first 6 hours measured).", pe)
+        self.assertIn("41 % ih je doživjelo rug u prvih 6 sati (n = 1.700 viđenih uživo, s izmjerenih prvih 6 sati).", ph)
         self.assertIn("Where similar tokens rugged: most often at a market value of $30k to $50k just before the "
                       "crash (330 of 684 rugs in their first 6 hours).", pe)
         self.assertIn("Gdje su slični tokeni doživjeli rug: najčešće pri tržišnoj vrijednosti 30k do 50k $ "
