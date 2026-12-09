@@ -268,10 +268,11 @@ pages read its cache (`hkanaliza.json` next to `survival.db`, also served as `/h
   Outcomes count only for graduations whose first week is over, so the newest days do not hold only their early
   deaths.
 * **Point in time:** every condition uses only what has a timestamp before the entry: influencer calls (kol.db, only
-  those read from the influencers' own posts: timelines, the stars' query, the live hook; calls found by searching X
-  for a chosen token, such as a token that had already pumped, are in the data because of how the token did, so they
-  never count), an influencer's record from such calls measured before the entry, buys of wallets that were already
-  tracked (wallets.db), first buyers' records from tokens that had finished before the entry, the creator's earlier
+  those read live from accounts we already followed: timelines, the stars' query, the live hook; calls found by
+  searching X for a chosen token, such as a token that had already pumped, and the history of accounts found that way
+  (the one-off backfill) are in the data because of how tokens did, so they never count), an influencer's record from
+  such calls measured before the entry, buys of wallets while they were tracked (their latest score before the buy
+  was tier S / A / B and at most 3 days old; wallets.db), first buyers' records from tokens that had finished before the entry, the creator's earlier
   graduations and deaths known by then, steady hourly volume, free X / Telegram mentions (hype.db), a paid
   DexScreener order paid before the entry (unknown when the orders were read before the entry and nothing was paid
   by then), holder growth (from 25 h after bonding: the holders chart can be a day coarse), sniper concentration,

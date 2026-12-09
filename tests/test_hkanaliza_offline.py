@@ -138,7 +138,9 @@ def make_dbs(d, n_pools=400, seed=7, days=120, trades_per_pool=40, n_wallets=300
                   "win_rate REAL, closed INTEGER, score REAL, copy_score REAL)")
         w.execute("CREATE TABLE wallet_trades (wallet TEXT, sig TEXT, ts INTEGER, mint TEXT, tokens REAL, sol REAL, "
                   "kind TEXT)")
-        w.execute("INSERT INTO wallet_pnl VALUES (?,?,0,0,0,0,80,70)", (good_wallets[0], start - DAY))
+        # re-scored daily while it is followed (9.12. second review: a trade counts while the latest score is fresh)
+        w.executemany("INSERT INTO wallet_pnl VALUES (?,?,0,0,0,0,80,70)",
+                      [(good_wallets[0], start - DAY + k * DAY) for k in range(days + 12)])
         w.executemany("INSERT INTO wallet_trades VALUES (?,?,?,?,?,?,?)", wtrades)
         w.commit()
         w.close()
@@ -359,7 +361,13 @@ class TestPointInTime(unittest.TestCase):
         te = r[K.R_TE]
         def first(rows, since):
             return K._tracked_scan(rows, {"T1"}, since)[1]
-        since = {"W": created - DAY}
+
+        def tracking(start):   # 9.12. (second review): a wallet followed from `start` on, re-scored daily
+            trk = K._Tracking()
+            for k in range(5):
+                trk.add("W", start + k * DAY, 80, 70)
+            return trk.done()
+        since = tracking(created - DAY)
         ctx = self._ctx(dex_paid={"T1": [(te + 5, "tokenProfile")]}, tracked_since=since,
                         tracked_first=first([("W", te + 5, "T1", -1, "buy")], since))
         fv = K._factors(r, f, ctx)
@@ -373,7 +381,7 @@ class TestPointInTime(unittest.TestCase):
         self.assertTrue(K._factors(r, f, self._ctx(tracked_since=since, tracked_first=first(rows, since)))
                         ["tracked_buy"])
         # a wallet that became tracked only after its buy does not count either
-        since = {"W": te - 10}
+        since = tracking(te - 10)
         ctx = self._ctx(tracked_since=since, tracked_first=first([("W", te - 60, "T1", -1, "buy")], since))
         self.assertFalse(K._factors(r, f, ctx)["tracked_buy"])
         # the winners' trade list keeps only trades made while tracked, sorted

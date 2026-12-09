@@ -75,6 +75,8 @@ FIRST_N = 10          # first buyers per token
 GOOD_PRIOR_N, GOOD_PRIOR_X2 = 3, 0.5      # a good first buyer: 3+ finished earlier tokens, half of them went 2x
 DEAD_PRIOR_N, DEAD_PRIOR_SHARE = 3, 0.8   # a "dead record" first buyer: 3+ finished earlier tokens, 80 % died
 TRACK_SCORE, TRACK_COPY = 40, 35          # wallets/pnl.tier: tier S / A / B
+TRACK_FRESH_S = 3 * DAY   # 9.12. (second review): tier A is re-scored every 6 h, B and S every 24 h (wallets/pnl.tier),
+                          # so a wallet still followed has a score row at most a day or two old
 STEADY_H, STEADY_USD = 3, 5000.0
 HOLDER_GROWTH = 1.5
 HOLDERS_KNOWN_S = 25 * H   # 9.12. (review): holders.at_1h is the first holders-chart point at or after the first
@@ -503,9 +505,63 @@ def _callers(paths):
     return out
 
 
-def _tracked_scan(rows, tokens, since, keep=None):
+class _Tracking:
+    """9.12. (second review): when each wallet was followed, from its score rows (wallets.db wallet_pnl, one row per
+    scoring run), fed in (wallet, ts) order. A trade counts as made by a tracked wallet only while the wallet's latest
+    score row before it was good (tier S / A / B) and at most TRACK_FRESH_S old. "A good score at any earlier time" was
+    not enough: a wallet that dropped out is re-scored only when it is seen again, often as an early buyer of a token
+    that pumped, and that re-score fetches the trades of the whole gap, so a buy from the gap is in the data because of
+    how the token did. Per wallet one array of (start, end] pairs, ascending and disjoint."""
+
+    def __init__(self):
+        self.by = {}
+        self.first = {}       # wallet -> its first good score row (the wallets list's "tracked")
+        self._w = None
+        self._prev = None     # (ts, good) of the wallet's previous row
+
+    def add(self, wallet, ts, score, copy_score):
+        good = (score or 0) >= TRACK_SCORE or (copy_score or 0) >= TRACK_COPY
+        ts = int(ts)
+        if wallet != self._w:
+            self._flush()
+            self._w = wallet
+        if self._prev is not None and self._prev[1]:
+            self._period(self._prev[0], min(ts, self._prev[0] + TRACK_FRESH_S))
+        if good and wallet not in self.first:
+            self.first[wallet] = ts
+        self._prev = (ts, good)
+
+    def _flush(self):
+        if self._w is not None and self._prev is not None and self._prev[1]:
+            self._period(self._prev[0], self._prev[0] + TRACK_FRESH_S)
+        self._prev = None
+
+    def _period(self, start, end):
+        v = self.by.get(self._w)
+        if v is None:
+            v = self.by[self._w] = array.array("q")
+        if v and v[-1] >= start:
+            v[-1] = max(v[-1], end)
+        else:
+            v.extend((start, end))
+
+    def done(self):
+        self._flush()
+        self._w = None
+        return self
+
+    def at(self, wallet, ts):
+        """True when the wallet was followed at ts: after a good score row, while it was the latest and fresh."""
+        v = self.by.get(wallet)
+        return bool(v) and bisect.bisect_left(v, ts) % 2 == 1
+
+    def __bool__(self):
+        return bool(self.by)
+
+
+def _tracked_scan(rows, tokens, tracking, keep=None):
     """One pass over wallet_trades rows (wallet, ts, mint, sol, kind). Only trades of the population's tokens made
-    while the wallet was already tracked count. Returns (coverage_from_ts, {token: [first_buy_ts, n_trades]},
+    while the wallet was tracked (_Tracking.at) count. Returns (coverage_from_ts, {token: [first_buy_ts, n_trades]},
     {token: [(ts, wallet, side, sol)]} for the tokens in `keep` only, at most MAX_TRACKED_KEPT each)."""
     first, firsts, trades = None, {}, {}
     for w, ts, mint, sol, kind in rows:
@@ -514,8 +570,7 @@ def _tracked_scan(rows, tokens, since, keep=None):
         first = ts if first is None else min(first, ts)
         if mint not in tokens:
             continue
-        s = since.get(w)
-        if s is None or s >= ts:
+        if not tracking.at(w, ts):
             continue
         ts = int(ts)
         v = firsts.get(mint)
@@ -533,34 +588,49 @@ def _tracked_scan(rows, tokens, since, keep=None):
     return first, firsts, trades
 
 
-def _tracked(paths, tokens):
-    """({wallet: tracked_since_ts}, {token: [first_buy_ts, n_trades]}, coverage_from_ts): wallets that had a score
-    row good enough to be followed (wallets/pnl.tier S / A / B) and, per token of the population, their first buy
-    made while already tracked (the factor needs no more; the winners' trades are read again by _tracked_trades)."""
-    con = _ro(paths.get("wallets"))
-    since, firsts, first = {}, {}, None
+def _tracking(con):
+    """_Tracking from wallet_pnl in one ordered pass over its primary key (wallet, ts); rows are not kept."""
+    trk = _Tracking()
+    if con is None:
+        return trk
     try:
-        for w, ts in _q(con, "SELECT wallet, MIN(ts) FROM wallet_pnl WHERE score >= ? OR copy_score >= ? "
-                             "GROUP BY wallet", (TRACK_SCORE, TRACK_COPY)):
-            since[w] = int(ts)
-        if since:
+        cur = con.execute("SELECT wallet, ts, score, copy_score FROM wallet_pnl WHERE ts IS NOT NULL "
+                          "ORDER BY wallet, ts")
+    except sqlite3.Error as e:
+        if lt2._missing(e):
+            return trk
+        raise
+    for w, ts, sc, cs in cur:
+        trk.add(w, ts, sc, cs)
+    return trk.done()
+
+
+def _tracked(paths, tokens):
+    """(_Tracking, {token: [first_buy_ts, n_trades]}, coverage_from_ts): when each wallet was followed (its score rows,
+    wallets/pnl.tier S / A / B) and, per token of the population, the first buy made while a wallet was followed (the
+    factor needs no more; the winners' trades are read again by _tracked_trades)."""
+    con = _ro(paths.get("wallets"))
+    trk, firsts, first = _Tracking(), {}, None
+    try:
+        trk = _tracking(con)
+        if trk:
             first, firsts, _t = _tracked_scan(_stream(con, "wallet_trades", "wallet, ts, mint, sol, kind"),
-                                              tokens, since)
+                                              tokens, trk)
     finally:
         if con is not None:
             con.close()
-    return since, firsts, first
+    return trk, firsts, first
 
 
-def _tracked_trades(paths, keep, since):
+def _tracked_trades(paths, keep, tracking):
     """{token: [(ts, wallet, side, sol)]}: the tracked wallets' trades of a few tokens (the winners), one more pass."""
     con = _ro(paths.get("wallets"))
     if con is None:
         return {}
     try:
-        if not keep or not since:
+        if not keep or not tracking:
             return {}
-        return _tracked_scan(_stream(con, "wallet_trades", "wallet, ts, mint, sol, kind"), set(keep), since,
+        return _tracked_scan(_stream(con, "wallet_trades", "wallet, ts, mint, sol, kind"), set(keep), tracking,
                              set(keep))[2]
     finally:
         con.close()
@@ -1126,15 +1196,16 @@ def _compute(lcon, P, now, log):
         prior.add_token(f["created_ts"] + WEEK, x2, dead, [w for w, _ts in first_buyers[pool]])
     calls, calls_all, calls_from = part("calls", lambda: _calls(P, set(tokens)), ({}, {}, None))
     callers = part("callers", lambda: _callers(P), _Callers())
-    tracked_since, tracked_first, tracked_from = part("wallets", lambda: _tracked(P, set(tokens)), ({}, {}, None))
+    tracking, tracked_first, tracked_from = part("wallets", lambda: _tracked(P, set(tokens)), (_Tracking(), {}, None))
+    tracked_since = tracking.first
     mentions, mentions_from = part("mentions", lambda: _mentions(P, set(tokens)), ({}, None))
     dex_paid, dex_read, dex_snaps, dex_info = part("dex", lambda: _dex(P),
                                                    ({}, {}, {}, {"since": None, "read": 0, "snaps": 0}))
     trending = {r[0]: r[1] for r in _q(lcon, "SELECT pool, MIN(ts) FROM trending GROUP BY pool")}
     tcov = _q(lcon, "SELECT MIN(ts), MAX(ts) FROM trending")
     ctx = {"calls": calls, "calls_all": calls_all, "calls_from": calls_from, "callers": callers,
-           "tracked_since": tracked_since, "tracked_first": tracked_first,
-           "tracked_loader": lambda keep: part("wallets", lambda: _tracked_trades(P, keep, tracked_since), {}),
+           "tracked_since": tracked_since, "tracking": tracking, "tracked_first": tracked_first,
+           "tracked_loader": lambda keep: part("wallets", lambda: _tracked_trades(P, keep, tracking), {}),
            "tracked_from": tracked_from, "first_buyers": first_buyers, "prior": prior,
            "creators": _creator_index(fates), "mentions": mentions, "mentions_from": mentions_from,
            "dex_paid": dex_paid, "dex_read": dex_read,
@@ -1497,7 +1568,7 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
             continue
         n, x2, dead = ctx["prior"].at(w, te)
         fbs.append({"wallet": w, "ts": ts, "prior": {"n": n, "x2": x2, "dead": dead},
-                    "tracked": ctx["tracked_since"].get(w, 1e18) < te})
+                    "tracked": bool(ctx.get("tracking") and ctx["tracking"].at(w, te))})
     look = _lookalikes(r, f, fv, fates, ctx, recs_by)
     spot = []
     matched = [h for h in held if h["direction"] == "up" and
