@@ -1144,7 +1144,8 @@ def _compute(lcon, P, now, log):
         "window": {"from": min(created), "to": max(created), "n_graduations": len(fates),
                    "launchpads": sorted({lp for lp in lp_of.values() if lp and lp != "?"}),
                    "split_ts": int(split_ts), "newest_days": NEWEST_DAYS},
-        "method": _method(len(fates), len(entries), tried, len(found), len(held), split_ts),
+        "method": _method(len(fates), len(entries), tried, len(found), len(held), split_ts,
+                          part("coverage", lambda: _coverage_line(fates, ctx, max(created)), None)),
         "inventory": inv, "tried": tried, "found": len(found), "held_n": sum(1 for f in found if f["held"]),
         "rules": rules, "boxes": boxes, "social": social, "before_bonding": before, "wallets": wallets,
         "winners": winners,
@@ -1154,8 +1155,27 @@ def _compute(lcon, P, now, log):
     return d
 
 
-def _method(n_grad, n_entries, tried, n_found, n_held, split_ts):
-    return [
+def _coverage_line(fates, ctx, last_ts):
+    """One sentence when a source stopped well before the newest graduation: its conditions are unknown after that."""
+    ends = []
+    for label, pools in (("first buyers", ctx.get("first_buyers") or {}),
+                         ("holder counts", ctx.get("holders_full") or {})):
+        ts = [fates[p]["created_ts"] for p in pools if p in fates]
+        if ts:
+            ends.append((label, max(ts)))
+    cov = ctx.get("trending_cov")
+    if cov and cov[1]:
+        ends.append(("CoinGecko trending", cov[1]))
+    late = [(lb, t) for lb, t in ends if last_ts - t > 2 * DAY]
+    if not late:
+        return None
+    return ("Some sources stopped earlier (" + ", ".join(f"{lb} up to {_date(t)}" for lb, t in late) +
+            "); for later tokens those conditions are unknown and the tokens are left out of them, never counted as "
+            "\"no\".")
+
+
+def _method(n_grad, n_entries, tried, n_found, n_held, split_ts, coverage=None):
+    return [l_ for l_ in [
         f"We followed {n_grad:,} graduated tokens from their bonding, with hourly prices and the tracker's death rule "
         f"(dead at 10 % of the graduation price or under 500 $ traded in 24 h).",
         f"Entries are moments anyone could have used: a fixed age after bonding, the first time the market cap reached "
@@ -1164,9 +1184,10 @@ def _method(n_grad, n_entries, tried, n_found, n_held, split_ts):
         "an earlier timestamp, and a wallet's or creator's record only from tokens that had finished by then.",
         f"Rules were found on graduations before {_date(split_ts)} and checked separately on the newer ones; only "
         "rules whose 95 % interval held on the newer data feed the conclusions.",
+        coverage,
         f"{tried:,} combinations were measured, {n_found:,} looked different on the older months and {n_held:,} held "
         "on the newer ones, so some of what looks strong is chance. Not financial advice.",
-    ]
+    ] if l_]
 
 
 def _collecting(dex_info):
@@ -1177,7 +1198,7 @@ def _collecting(dex_info):
                       f" ({dex_info.get('snaps', 0):,} tokens so far); used as a factor once a few months exist.")},
             {"what": "Paid DexScreener orders of past graduations, with their payment time",
              "since_ts": since,
-             "text": f"Read for {dex_info.get('read', 0):,} tokens so far, newest first, a few thousand a day."}]
+             "text": f"Read for {dex_info.get('read', 0):,} tokens so far, newest first, up to about 10,000 a day."}]
 
 
 # ---------- boxes -----------------------------------------------------------------------------------------------------

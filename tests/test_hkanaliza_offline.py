@@ -348,6 +348,20 @@ class TestPointInTime(unittest.TestCase):
         # unread orders: unknown, not "no order"
         self.assertNotIn("dex_paid", K._factors(r, f, self._ctx()))
 
+    def test_a_stopped_source_is_said_in_the_method(self):
+        fates = {"A": {"created_ts": 100 * DAY}, "B": {"created_ts": 110 * DAY}}
+        ctx = {"first_buyers": {"A": [("W", 1)]}, "holders_full": {"A": (1,), "B": (1,)},
+               "trending_cov": (0, 109 * DAY)}
+        line = K._coverage_line(fates, ctx, 110 * DAY)
+        self.assertIn("first buyers up to", line)
+        self.assertNotIn("holder", line)
+        self.assertNotIn("trending", line)
+        ctx["first_buyers"]["B"] = [("W", 2)]
+        self.assertIsNone(K._coverage_line(fates, ctx, 110 * DAY))
+        m = K._method(10, 20, 30, 4, 2, 50 * DAY, line)
+        self.assertEqual(len(m), 6)
+        self.assertEqual(len(K._method(10, 20, 30, 4, 2, 50 * DAY, None)), 5)
+
     def test_first_buyer_record_only_from_finished_tokens(self):
         created = 10 * K.WEEK
         f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": None}
