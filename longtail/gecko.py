@@ -106,6 +106,17 @@ class Gecko:
         d = self.get(f"/networks/solana/tokens/{token}/top_holders")
         return ((d.get("data") or {}).get("attributes") or {}).get("holders")
 
+    def token_info(self, token):
+        """A token's info (1 call): its `attributes` dict, which carries `developer_address` (the address that
+        launched it; null when CoinGecko does not know it). None when CoinGecko has no such token (404: the answer
+        has no data object). An answer with a data object but no attributes gives {}."""
+        d = self.get(f"/networks/solana/tokens/{token}/info")
+        data = d.get("data") if isinstance(d, dict) else None
+        if not isinstance(data, dict):
+            return None
+        a = data.get("attributes")
+        return a if isinstance(a, dict) else {}
+
 
 def _rel(pool, name):
     rid = (((pool.get("relationships") or {}).get(name) or {}).get("data") or {}).get("id", "")

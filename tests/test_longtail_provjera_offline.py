@@ -263,5 +263,146 @@ class Provjera(unittest.TestCase):
             shutil.rmtree(other, ignore_errors=True)
 
 
+
+class Lt2Counts(unittest.TestCase):
+    """Item 9 (9.12.2026): the Graduation Survival 2 tables, counted read-only, with no address in the output."""
+    SYS = P.SYSTEM_PROGRAM
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp()
+        cls.db = os.path.join(cls.dir, "survival.db")
+        build_db(cls.db, counts={"pump.fun": 12, "letsbonk": 4})
+        con = sqlite3.connect(cls.db)
+        day = P._day(NOW)
+        ex = con.executemany
+        ex("INSERT INTO life (pool, read_ts, status) VALUES (?, ?, ?)",
+           [("LIFEPOOL1", NOW, "alive"), ("LIFEPOOL2", NOW, "alive"), ("LIFEPOOL3", NOW, "dead"),
+            ("LIFEPOOL4", NOW, "partial"), ("LIFEPOOL5", NOW, None)])
+        ex("INSERT INTO crash (pool, read_ts, src, n_min, crash, crash_min) VALUES (?, ?, 'live', ?, ?, ?)",
+           [("CRASHPOOL1", NOW, 0, None, None), ("CRASHPOOL2", NOW, 300, 0, None), ("CRASHPOOL3", NOW, 280, 0, None),
+            ("CRASHPOOL4", NOW, 300, 1, 12), ("CRASHPOOL5", NOW, 300, 1, 40)])
+        ex("INSERT INTO creators VALUES (?, ?, ?, ?, ?)",
+           [("TOKENAAAA1", "curve", "WALLETAAAA1", 0, NOW), ("TOKENAAAA1", "gt", "WALLETAAAA1", 0, NOW),
+            ("TOKENBBBB2", "curve", "PDAADDRESS1", 1, NOW), ("TOKENCCCC3", "curve", "", 0, NOW),
+            ("TOKENDDDD4", "gt", "WALLETAAAA1", 0, NOW), ("TOKENEEEE5", "gt", "", 0, NOW),
+            ("TOKENFFFF6", "curve", "WALLETBBBB2", 0, NOW)])
+        ex("INSERT INTO wallet_kind VALUES (?, ?, ?, ?)",
+           [("WALLETAAAA1", cls.SYS, 0, NOW), ("WALLETBBBB2", cls.SYS, 0, NOW), ("WALLETCCCC3", "", 0, NOW),
+            ("WALLETDDDD4", "invalid", 0, NOW), ("WALLETEEEE5", "TOKENPROGRAMX", 1, NOW)])
+        ex("INSERT INTO crash_sellers VALUES (?, ?, ?, ?, ?, 'early')",
+           [("CRASHPOOL4", "SELLERAAAA1", "crash", 900.0, 3), ("CRASHPOOL4", "SELLERBBBB2", "crash", 60.0, 1),
+            ("CRASHPOOL6", "SELLERAAAA1", "crash", 75.0, 1), ("CRASHPOOL4", "WALLETAAAA1", "dev30", 10.0, 2)])
+        ex("INSERT INTO seller_stats VALUES (?, ?, ?, ?, ?, ?, ?)",
+           [("SELLERAAAA1", 3, 2, 975.0, NOW - 86400, NOW, NOW), ("SELLERBBBB2", 2, 1, 60.0, NOW, NOW, NOW),
+            ("SELLERCCCC3", 1, 0, 0.0, NOW, NOW, NOW)])
+        ex("INSERT INTO capture (hour_ts, dex, read_ts, ours, found, ours_found, extra, ours_alive7, alive7_found) "
+           "VALUES (?, ?, ?, 1, 1, 1, 0, 0, 0)",
+           [(NOW - 86400 * 2, "pumpswap", NOW), (NOW - 86400 * 2, "raydium", NOW), (NOW - 86400, "pumpswap", NOW),
+            (NOW - 86400, "raydium", NOW)])
+        con.execute("CREATE TABLE chain_cohort (pool TEXT PRIMARY KEY)")      # the cohort module's table, when there
+        ex("INSERT INTO chain_cohort VALUES (?)", [("COHORTPOOL1",), ("COHORTPOOL2",)])
+        ex("INSERT OR REPLACE INTO kv VALUES (?, ?)",
+           [("sellers:last", json.dumps({"ts": NOW, "pools": 5, "rugs": 1, "wallets": 3, "note": "WALLETAAAA1"})),
+            ("sellers:night", day), ("lt2:backfill_done", "0")])
+        ex("INSERT OR REPLACE INTO calls VALUES (?, ?, ?)",
+           [(day, "life", 3), (day, "creator", 5), (day, "hist", 7), (P._day(NOW - 86400), "crash", 9)])
+        con.commit()
+        con.close()
+        cls.strings = ["LIFEPOOL", "CRASHPOOL", "TOKEN", "WALLET", "PDAADDRESS", "SELLER", "COHORTPOOL", cls.SYS]
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def res(self):
+        code, out = _run(["--db", self.db, "--json"])
+        self.assertEqual(code, 0)
+        return json.loads(out)["lt2"]
+
+    def test_counts_exact(self):
+        g = self.res()
+        self.assertEqual(g["rows"], {"daily": 0, "life": 5, "crash": 5, "creators": 7, "wallet_kind": 5, "capture": 4,
+                                     "crash_sellers": 4, "seller_stats": 3, "chain_cohort": 2, "capture_days": None})
+        self.assertEqual(g["life_status"], {"alive": 2, "dead": 1, "none": 1, "partial": 1})
+        self.assertEqual(g["crash"], {"rows": 5, "read": 4, "no_minutes": 1, "no_rug": 2, "rugs": 2,
+                                      "rugs_by_minute_29": 1})
+        self.assertEqual(g["creators"], {"curve": {"tokens": 4, "with_creator": 3, "pda": 1},
+                                         "gt": {"tokens": 3, "with_creator": 2, "pda": 0}})
+        # the page's creator: A and D by gt (one wallet), F by curve; B's curve creator is a PDA
+        self.assertEqual((g["creators_with_2_or_more"], g["creators_tokens_named"]), (1, 3))
+        self.assertFalse(g["gt_pass_stopped"])
+        self.assertEqual(g["wallet_kind"], {"system_program": 2, "no_account": 1, "invalid": 1, "other_owner": 1,
+                                            "executable": 1})
+        self.assertEqual(g["crash_sellers"], {"crash/early": {"pools": 2, "rows": 3},
+                                              "dev30/early": {"pools": 1, "rows": 1}})
+        self.assertEqual(g["seller_stats"], {"wallets": 3, "rugs_window_1_or_more": 2, "rugs_window_2_or_more": 1,
+                                             "pools_sold_2_or_more": 2})
+        self.assertEqual(g["capture"], {"hours": 2, "dexes": 2, "first_hour": P._day(NOW - 86400 * 2),
+                                        "last_hour": P._day(NOW - 86400)})
+        self.assertEqual(g["sellers_last"], {"ts": NOW, "pools": 5, "rugs": 1, "wallets": 3})   # numbers only
+        self.assertEqual((g["sellers_night"], g["backfill_done"]), (P._day(NOW), "0"))
+        self.assertEqual(g["calls_today"], {"creator": 5, "life": 3})
+        self.assertEqual(g["rows_upper_bound"], [])
+
+    def test_text_and_no_address(self):
+        code, out = _run(["--db", self.db])
+        self.assertEqual(code, 0)
+        self.assertIn("Graduation Survival 2 collection", out)
+        self.assertIn("crash: rows 5, read 4, no_minutes 1, no_rug 2, rugs 2, rugs_by_minute_29 1", out)
+        self.assertIn("creators: curve: 4 tokens, 3 with a creator, 1 PDA; gt: 3 tokens, 2 with a creator, 0 PDA; "
+                      "creators with 2 or more graduations: 1", out)
+        self.assertIn("wallet owners: system_program 2, no_account 1, invalid 1, other_owner 1, executable 1", out)
+        self.assertIn("crash_sellers: crash/early: 2 pools, 3 rows; dev30/early: 1 pools, 1 rows", out)
+        self.assertIn("GT creator pass stopped: no", out)
+        for o in (out, _run(["--db", self.db, "--json"])[1]):
+            for s in self.strings:
+                self.assertNotIn(s, o)
+
+    def test_read_only(self):
+        st = os.stat(self.db)
+        before = sorted(os.listdir(self.dir))
+        _run(["--db", self.db])
+        st2 = os.stat(self.db)
+        self.assertEqual((st.st_size, st.st_mtime_ns), (st2.st_size, st2.st_mtime_ns))
+        self.assertEqual(sorted(os.listdir(self.dir)), before)
+
+    def test_an_older_database_without_the_tables(self):
+        db = os.path.join(self.dir, "old.db")
+        con = sqlite3.connect(db)
+        con.execute("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT)")
+        con.execute("INSERT INTO kv VALUES ('creator:gt_stopped', '1 x')")
+        con.commit()
+        g = P.lt2(con, NOW)
+        con.close()
+        self.assertEqual(set(g["rows"].values()), {None})
+        self.assertTrue(g["gt_pass_stopped"])
+        self.assertEqual((g["sellers_last"], g["calls_today"]), (None, None))
+        self.assertFalse({"life_status", "crash", "creators", "wallet_kind", "seller_stats"} & set(g))
+        self.assertIn("rows: daily=-", "\n".join(P.lt2_text(g)))
+
+    def test_a_slow_statement_gives_none(self):
+        class Slow:
+            def __init__(self, con):
+                self.con = con
+
+            def interrupt(self):
+                pass
+
+            def execute(self, sql, *a):
+                if "GROUP BY" in sql or sql.startswith("SELECT COUNT(*), SUM"):
+                    raise sqlite3.OperationalError("interrupted")
+                return self.con.execute(sql, *a)
+
+        con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
+        try:
+            g = P.lt2(Slow(con), NOW)
+        finally:
+            con.close()
+        self.assertEqual((g["life_status"], g["crash"], g["creators"], g["crash_sellers"]), (None, None, None, None))
+        self.assertEqual(g["rows"]["life"], 5)
+        self.assertTrue(P.lt2_text(g))
+
+
 if __name__ == "__main__":
     unittest.main()

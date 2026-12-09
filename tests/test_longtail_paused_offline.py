@@ -124,12 +124,15 @@ class Switches(Base):
             cfg = json.load(f)
         self.assertEqual({k: v for k, v in cfg["collect"].items() if k in paused.LT2},
                          {"life": True, "crash": True, "creator": True, "capture": True, "cohort": True,
-                          "dumpers": False})
+                          "dumpers": False, "sellers": True})
         self.assertIs(cfg["lt2_in_collector"], False)
         self.assertEqual(set(paused.LT2) & set(paused.SWITCHES), set())
-        self.assertEqual(set(jobs.LT2_JOBS), set(paused.LT2))
+        # the night pass of the sellers makes no CoinGecko call, so it is a switch but not a job of the slot
+        self.assertEqual(set(jobs.LT2_JOBS) | {"sellers"}, set(paused.LT2))
+        self.assertNotIn("sellers", jobs.LT2_JOBS)
         paused.use(None)
-        self.assertEqual([n for n in paused.LT2 if paused.on(n)], ["life", "crash", "creator", "capture", "cohort"])
+        self.assertEqual([n for n in paused.LT2 if paused.on(n)],
+                         ["life", "crash", "creator", "capture", "cohort", "sellers"])
         self.assertFalse(paused.flag("lt2_in_collector"))
         self.assertEqual(paused.config()["collect"]["life"], True)
 
