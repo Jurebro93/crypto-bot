@@ -95,10 +95,13 @@ def make_dbs(d, n_pools=400, seed=7, days=120, trades_per_pool=40, n_wallets=300
         if called:
             facts["called"].add(tok)
             call_rows.append((f"tw{i}", tok, f"caller{rng.randint(1, 30)}", created + rng.randint(1800, 3 * H),
-                              "call", 90000.0, 1.5 if winner else 0.2))
+                              "call", 90000.0, 1.5 if winner else 0.2, "kol_timeline"))
         else:   # a call AFTER the 6 h entry: must not count for entries before it
             if rng.random() < 0.5:
-                call_rows.append((f"tw{i}", tok, "latecaller", created + 30 * H, "call", 400000.0, 0.1))
+                call_rows.append((f"tw{i}", tok, "latecaller", created + 30 * H, "call", 400000.0, 0.1,
+                                  "kol_timeline"))
+            elif winner:   # found by a search for a token that pumped: never a call condition (9.12. review)
+                call_rows.append((f"tw{i}", tok, "searched", created + H, "call", 80000.0, 1.5, "kol_search"))
         if rng.random() < 0.3:
             mention_rows.append((created + rng.randint(60, 4 * H), "x_user", tok))
         if rng.random() < 0.2:
@@ -123,8 +126,9 @@ def make_dbs(d, n_pools=400, seed=7, days=120, trades_per_pool=40, n_wallets=300
     if calls:
         k = sqlite3.connect(paths["kol"])
         k.execute("CREATE TABLE calls (tweet_id TEXT, token TEXT, handle TEXT, ts INTEGER, kind TEXT, mcap0 REAL, "
-                  "max24 REAL, bad TEXT)")
-        k.executemany("INSERT INTO calls VALUES (?,?,?,?,?,?,?,NULL)", call_rows)
+                  "max24 REAL, bad TEXT, source TEXT)")
+        k.executemany("INSERT INTO calls (tweet_id, token, handle, ts, kind, mcap0, max24, source) "
+                      "VALUES (?,?,?,?,?,?,?,?)", call_rows)
         k.execute("CREATE INDEX calls_handle ON calls (handle, ts)")
         k.commit()
         k.close()
@@ -443,6 +447,33 @@ class TestPointInTime(unittest.TestCase):
         ctx = self._ctx(calls={"T1": [(te - 600, "ace", 5e4)]}, callers=cs2)
         self.assertFalse(K._factors(r, f, ctx)["good_caller"])
         self.assertEqual(cs2.at("ace", te), (0, 0))
+
+    def test_calls_found_by_token_searches_do_not_count(self):
+        """9.12. (review): kol.db also holds calls found by X searches for chosen tokens (follow-ups of tokens that
+        already pumped, winners' searches, trending, the scanner's buzz search). Their timestamps are before the
+        entry, but whether they are in the data depends on how the token did: only calls read from accounts'
+        timelines or the live hook count for the call conditions and the callers' records."""
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "kol.db")
+            k = sqlite3.connect(p)
+            k.execute("CREATE TABLE calls (tweet_id TEXT, token TEXT, handle TEXT, ts INTEGER, kind TEXT, mcap0 REAL, "
+                      "max24 REAL, bad TEXT, source TEXT)")
+            rows = [("a", "T1", "acct", 1000, "call", 5e4, 1.5, None, "kol_timeline"),
+                    ("b", "T1", "srch", 900, "call", 4e4, 2.0, None, "kol_search"),
+                    ("c", "T2", "srch", 800, "call", 4e4, 2.0, None, "kol_win"),
+                    ("d", "T2", "live", 1200, "call", 4e4, 0.1, None, "x_hook")]
+            k.executemany("INSERT INTO calls VALUES (?,?,?,?,?,?,?,?,?)", rows)
+            k.commit()
+            k.close()
+            acct, every, first = K._calls({"kol": p}, {"T1", "T2"})
+            self.assertEqual([c[1] for c in acct["T1"]], ["acct"])
+            self.assertEqual([c[1] for c in acct["T2"]], ["live"])
+            self.assertEqual(sorted(c[1] for c in every["T1"]), ["acct", "srch"])   # the winners list keeps them
+            self.assertEqual(first, 1000)
+            cs = K._callers({"kol": p})
+            self.assertEqual(cs.at("srch", 10 ** 9), (0, 0))
+            self.assertEqual(cs.at("acct", 10 ** 9), (1, 1))
+            self.assertEqual(cs.at("live", 10 ** 9), (1, 0))
 
     def test_price_seven_days_after(self):
         created = 1_000_000
