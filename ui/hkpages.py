@@ -106,6 +106,9 @@ T = {
                   "older months; next to it, whether that held on the newest days.",
         c_cond="Condition", c_with="With the condition (older months)", c_all="All such tokens", c_verdict="Verdict",
         v_none="No clear difference", v_dir={"higher": "Higher", "lower": "Lower"},
+        # 9.12. (review): an interval clear of the base, but under lane HK-ANALIZA's 1.2x (LIFT)
+        v_small={"higher": "Slightly higher, but the difference is under the {lift}x needed for a finding",
+                 "lower": "Slightly lower, but the difference is under the {lift}x needed for a finding"},
         v_held="held on the newest {nd} days", v_notheld="not confirmed on the newest {nd} days",
         v_few="Too few tokens with this condition to measure (largest n = {n}).",
         v_few_wo="Too few tokens without this condition to compare (n without = {n}).",
@@ -242,6 +245,8 @@ T = {
                   "razliku; uz to piše je li to vrijedilo i na najnovijim danima.",
         c_cond="Uvjet", c_with="S uvjetom (stariji mjeseci)", c_all="Svi takvi tokeni", c_verdict="Zaključak",
         v_none="Nema jasne razlike", v_dir={"higher": "Više", "lower": "Niže"},
+        v_small={"higher": "Nešto više, ali razlika je manja od {lift}x, koliko je potrebno za nalaz",
+                 "lower": "Nešto niže, ali razlika je manja od {lift}x, koliko je potrebno za nalaz"},
         v_held="vrijedilo je i na najnovijih {nd} dana", v_notheld="nije potvrđeno na najnovijih {nd} dana",
         v_few="Premalo tokena s ovim uvjetom za mjerenje (najveći n = {n}).",
         v_few_wo="Premalo tokena bez ovog uvjeta za usporedbu (n bez uvjeta = {n}).",
@@ -344,6 +349,7 @@ SHORT = {
 }
 SHORT_MAX = 4
 BOND_AUC_MIN = 0.55   # lane HK-ANALIZA's threshold, for an older cache without "reliable"
+LIFT_MIN = 1.2        # lane HK-ANALIZA's LIFT: a finding is at least 1.2x the base rate (or at most 1/1.2 of it)
 
 # The other MemeSonar pages built on CoinGecko / GeckoTerminal data: (EN path, HR path, title, what it shows, the data)
 CG_PAGES = {
@@ -1490,6 +1496,17 @@ def _tested_rows(d):
             and _s(r.get("status")) in ("no_difference", "higher", "lower", "too_few")]
 
 
+def _small(r):
+    """9.12. (review): "higher" / "lower" when a measured condition's interval is clear of the base rate but under
+    LIFT_MIN (lane HK-ANALIZA's "small"; a row without the field is judged on its own numbers), else None."""
+    if "small" in r:
+        return r["small"] if r["small"] in ("higher", "lower") else None
+    lo, hi, b = r.get("lo"), r.get("hi"), _d(r.get("base")).get("rate")
+    if not (_isnum(lo) and _isnum(hi) and _isnum(b)):
+        return None
+    return "higher" if lo > b else "lower" if hi < b else None
+
+
 def _tested_row(lang, r, nd):
     t = T[lang]
     lab = _s(r.get("label"), 200)
@@ -1504,7 +1521,8 @@ def _tested_row(lang, r, nd):
     all_ = (_pct(base["rate"], lang) + (f", n = {_num(base.get('n'), lang)}" if _isnum(base.get("n")) else "")
             if _isnum(base.get("rate")) else "–")
     if st == "no_difference":
-        verdict = t["v_none"]
+        sm = _small(r)
+        verdict = t["v_small"][sm].format(lift=_dec(LIFT_MIN, 1, lang)) if sm else t["v_none"]
     elif st in ("higher", "lower"):
         held = r.get("held")
         verdict = t["v_dir"][st] + ("; " + t["v_held"].format(nd=nd) if held is True else
@@ -1539,7 +1557,8 @@ def tested_line(lang, d):
     """The overview, under the boxes: one line naming the conditions that made no clear difference, linked to their
     table on What to do now; "" when none did (or an older cache)."""
     t = T[lang]
-    keys = [_s(r.get("key"), 40) for r in _tested_rows(d) if _s(r.get("status")) == "no_difference"]
+    keys = [_s(r.get("key"), 40) for r in _tested_rows(d) if _s(r.get("status")) == "no_difference"
+            and not _small(r)]
     if "calls1" in keys:   # "influencer calls" already covers the narrower call conditions
         keys = [k for k in keys if k not in ("calls2", "good_caller")]
     names = []

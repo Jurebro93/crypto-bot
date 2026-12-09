@@ -1486,6 +1486,27 @@ class TestTested(unittest.TestCase):
             self.assertEqual(r["label"], K.FLABEL[r["key"]])
             json.dumps(r)
 
+    def test_small_but_clear_difference_is_not_called_no_difference(self):
+        """9.12. (review; the synthetic production-size copy: calls1 30 % (29-31 %) against 28 %, n = 7,009): an
+        interval clear of the base with less than LIFT is a small difference, not "no clear difference"."""
+        raw = {"meas": {("calls1", "age_6h", "x2_before_half"): (7009, 2111, 8998, 2480),
+                        ("tracked_buy", "age_6h", "x2_before_half"): (6228, 1743, 8998, 2480),
+                        ("mentions", "age_6h", "x2_before_half"): (5000, 1250, 8998, 2480)}, "groups": {}}
+        by = {r["key"]: r for r in K._tested(raw, [], 30)}
+        c, t, m = by["calls1"], by["tracked_buy"], by["mentions"]
+        self.assertEqual((c["status"], c["small"]), ("no_difference", "higher"))
+        self.assertGreater(c["lo"], c["base"]["rate"])
+        self.assertTrue(c["text"].endswith("against 28 % for all such tokens (n = 8,998): slightly higher, but the "
+                                           "difference is under the 1.2x needed for a finding."), c["text"])
+        self.assertEqual((t["status"], t["small"]), ("no_difference", None))
+        self.assertTrue(t["text"].endswith(": no clear difference."), t["text"])
+        self.assertEqual((m["status"], m["small"]), ("no_difference", "lower"))
+        self.assertTrue(m["text"].endswith(": slightly lower, but the difference is under the 1.2x needed for a "
+                                           "finding."), m["text"])
+        for r in by.values():
+            if r["status"] != "no_difference":
+                self.assertIsNone(r["small"], r["key"])
+
     def test_found_but_not_held_says_so(self):
         recs, lp = self._recs()
         for v in recs.values():   # the newest creator_dead tokens now do as well as the rest

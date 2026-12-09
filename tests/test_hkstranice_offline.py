@@ -791,7 +791,8 @@ class CroatianFromLaneA(unittest.TestCase):
           "Not financial advice.", "Mentions per hour", "first-buyer condition",
           # 9.12. (judges): what made no clear difference; the bonding model with no reliable signal
           "o clear difference", "Too few tokens", "We also measured", "known only", "What the model weighs",
-          "no better than picking", "counted toward", "counted against", "no reliable signal", "older months")
+          "no better than picking", "counted toward", "counted against", "no reliable signal", "older months",
+          "Slightly", "needed for a finding")
 
     @classmethod
     def setUpClass(cls):
@@ -828,6 +829,8 @@ class CroatianFromLaneA(unittest.TestCase):
         self.assertIn("Na najnovijih 30 dana su tokeni", _plain(K.render_what("hr", self.d)))
         # 9.12. (judges): lane A's measured conditions, every row in Croatian
         self.assertEqual(_plain(K.render_what("hr", self.d)).count(" Nema jasne razlike ") +
+                         _plain(K.render_what("hr", self.d)).count(" Nešto više, ") +
+                         _plain(K.render_what("hr", self.d)).count(" Nešto niže, ") +
                          _plain(K.render_what("hr", self.d)).count(" Više; ") +
                          _plain(K.render_what("hr", self.d)).count(" Niže; ") +
                          _plain(K.render_what("hr", self.d)).count(" Premalo tokena "), len(self.d["tested"]))
@@ -1165,6 +1168,32 @@ class TestedSection(unittest.TestCase):
         self.assertNotIn("#tested", K.overview_finding("en", d))
         self.assertNotIn("#tested", K.overview_finding("hr", d))
 
+    def test_small_but_clear_difference(self):
+        """9.12. (review): an interval clear of the base with less than 1.2x is "slightly higher / lower", never "no
+        clear difference", in the table and on the overview line; a row without lane A's "small" is judged on its
+        numbers."""
+        d = self.d()
+        by = {r["key"]: r for r in d["tested"] if isinstance(r, dict)}
+        by["calls1"].update(rate=0.301, lo=0.2906, hi=0.312, base={"n": 8998, "rate": 0.2756}, small="higher")
+        by["tracked_buy"].update(rate=0.25, lo=0.238, hi=0.262, base={"n": 8998, "rate": 0.2756})
+        by["tracked_buy"].pop("small", None)       # an older row: judged on its numbers
+        by["mentions"].update(small=None)          # lane A says the interval overlaps
+        en = _plain(K.render_what("en", d))
+        self.assertIn("30% (29–31%), n = 412 28%, n = 8,998 Slightly higher, but the difference is under the 1.2x "
+                      "needed for a finding", en)
+        self.assertIn("25% (24–26%), n = 412 28%, n = 8,998 Slightly lower, but the difference is under the "
+                      "1.2x needed for a finding", en)
+        self.assertEqual(en.count("No clear difference"), 2)    # mentions, dex_paid
+        hr = _plain(K.render_what("hr", d))
+        self.assertIn("Nešto više, ali razlika je manja od 1,2x, koliko je potrebno za nalaz", hr)
+        self.assertIn("Nešto niže, ali razlika je manja od 1,2x, koliko je potrebno za nalaz", hr)
+        self.assertNotIn("Slightly", hr)
+        self.assertIn("X mentions and paid DexScreener orders made no clear difference",
+                      _plain(K.overview_finding("en", d)))
+        self.assertNotIn("Influencer calls", _plain(K.overview_finding("en", d)))
+        self.assertIn("Bez jasne razlike: spominjanja na X-u i plaćene DexScreener narudžbe.",
+                      _plain(K.overview_finding("hr", d)))
+
     def test_influencer_calls_cover_the_narrower_call_conditions(self):
         d = self.d()
         d["tested"].insert(1, dict(d["tested"][0], key="calls2", label="calls from 2 or more influencers before the "
@@ -1179,7 +1208,7 @@ class TestedSection(unittest.TestCase):
         d = self.d()
         for r in d["tested"]:
             if isinstance(r, dict) and r.get("key") in ("fb_good", "creator_dead", "fb_dead", "liq_deep"):
-                r["status"] = "no_difference"
+                r.update(status="no_difference", rate=0.31, lo=0.27, hi=0.36)   # the interval overlaps the base
         en = _plain(K.overview_finding("en", d))
         self.assertIn("Influencer calls, buys by tracked wallets, X mentions, paid DexScreener orders and 4 other "
                       "conditions made no clear difference", en)

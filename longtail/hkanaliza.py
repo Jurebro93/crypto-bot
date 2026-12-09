@@ -1230,7 +1230,9 @@ def _tested_text(row, nd):
         return (f"{lab[0].upper() + lab[1:]}: too few tokens with this condition to measure (largest n = "
                 f"{row['n']:,}){note}.")
     if row["status"] == "no_difference":
-        verdict = "no clear difference"
+        # 9.12. (review): an interval clear of the base with less than LIFT is a small difference, not none
+        verdict = (f"slightly {row['small']}, but the difference is under the {LIFT:g}x needed for a finding"
+                   if row.get("small") else "no clear difference")
     else:
         verdict = row["status"] + (f", and it held on the newest {nd} days" if row.get("held") else
                                    f", but not confirmed on the newest {nd} days")
@@ -1245,7 +1247,8 @@ def _tested(raw, found, nd=NEWEST_DAYS, sources=None):
     found for that factor alone, the held one first; else the x2_before_half measurement with the largest n where the
     factor could be measured, ties to the earliest entry; else "too few") on the older months, with the newest period
     of the same measurement. status: higher / lower only for a found rule (held says whether the newest period agreed),
-    no_difference when it was measured and no rule was found (the interval overlaps the base or the lift is small)."""
+    no_difference when it was measured and no rule was found (the interval overlaps the base or the lift is small;
+    small: "higher" / "lower" when the interval is clear of the base but the lift is under LIFT, else None)."""
     meas, groups, sources = raw.get("meas") or {}, raw.get("groups") or {}, sources or {}
     by_f = {}
     for (k, eid, oc), v in meas.items():
@@ -1283,10 +1286,12 @@ def _tested(raw, found, nd=NEWEST_DAYS, sources=None):
                "entry": {"id": eid, "label": _entry_label(eid)["label"]} if eid else None,
                "outcome": {"key": oc, "label": OUTCOME_LABEL[oc]} if oc else None,
                "n": n, "rate": None, "lo": None, "hi": None, "base": {"n": bn, "rate": _r(bk / bn) if bn else None},
-               "newest": None, "held": held, "n_without": n_without, "source": sources.get(key)}
+               "newest": None, "held": held, "n_without": n_without, "source": sources.get(key), "small": None}
         if status != "too_few":
             rate, lo, hi = wilson(k, n)
             row.update(rate=_r(rate), lo=_r(lo), hi=_r(hi))
+            if status == "no_difference" and bn:   # 9.12. (review): clear of the base, but under LIFT
+                row["small"] = "higher" if lo > bk / bn else "lower" if hi < bk / bn else None
         g = groups.get(eid) if eid else None
         if g and oc:
             nn, kn, bnn, bkn = _count(g, FBIT[key], 1, OUTCOMES.index(oc))
@@ -2227,7 +2232,7 @@ SAMPLE = {
                 "outcome": {"key": "x2_before_half", "label": "went 2x before halving"},
                 "n": 400, "rate": 0.31, "lo": 0.27, "hi": 0.36, "base": {"n": 4000, "rate": 0.29},
                 "newest": {"n": 90, "rate": 0.3, "lo": 0.21, "hi": 0.4, "base_n": 700, "base_rate": 0.27},
-                "held": None, "n_without": None, "source": None,
+                "held": None, "n_without": None, "source": None, "small": None,
                 "text": "SAMPLE: on the older months, ... (n = 400): no clear difference."}],
     "before_bonding": {"n": 5000, "auc": 0.71, "top1_precision": 0.12, "top5_precision": 0.06, "base_rate": 0.01,
                        "text": "SAMPLE before-bonding text (n = 5000).", "signals": ["SAMPLE signal"],
