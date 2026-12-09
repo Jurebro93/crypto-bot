@@ -79,6 +79,16 @@ def orders(chain, token):
     return _get(f"/orders/v1/{_q(chain)}/{_q(token)}").get("orders", [])
 
 
+def orders_and_boosts(chain, token):
+    """9.12. (HK-ANALIZA): the whole /orders answer, {"orders": [...], "boosts": [...]}: past paid orders (profile, ads)
+    and paid boosts, each with its paymentTimestamp (milliseconds). orders() keeps only the first list."""
+    d = _get(f"/orders/v1/{_q(chain)}/{_q(token)}")
+    if isinstance(d, list):          # an older shape of the answer: a bare list of orders
+        return {"orders": d, "boosts": []}
+    d = d or {}
+    return {"orders": d.get("orders") or [], "boosts": d.get("boosts") or []}
+
+
 def trending_metas():
     return _get("/metas/trending/v1")
 

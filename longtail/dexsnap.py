@@ -1,0 +1,268 @@
+"""Free DexScreener collector for the Hackathon analysis (9.12., HK-ANALIZA; owner: "Imaš povijesne podatke, poveži").
+
+Two reads, both on DexScreener's public API (no key, no cost), both into this module's own small database
+(hkdex.db next to the tracker's survival.db; one writer per SQLite file, the tracker's database is only read):
+
+  * snapshots of new graduations, about 30 min and 2 h after bonding (dex_snap): does the token have a DexScreener
+    profile, its website / X / Telegram links, active boosts, and whether a paid order exists at that moment. These
+    are collected from the day this module was deployed; before that nobody looked at those moments, so they are
+    listed in the analysis under "collecting" and never used as a historical factor yet.
+  * paid orders for the measured window (dex_orders): /orders/v1/solana/<token> answers with every PAST paid order
+    (token profile, ads) and boost of a token, each with its payment time. That makes "a paid DexScreener order before
+    the entry" a real point-in-time factor for graduations of past months. Each token is asked once (and once more
+    after its first week when it was first read younger than that, so orders paid later are seen too); answers are
+    kept, a failed read is tried again at most MAX_TRIES times.
+
+Website, X and Telegram links seen today are "as seen today": they may have been added after the rise, so the
+analysis never uses them as a before-entry factor.
+
+Politeness: DexScreener allows 60 requests a minute for /orders and 300 for /tokens, per IP and shared with the bot's
+other readers; this module asks at most one order every ORDER_GAP_S seconds (20 a minute) and stops a pass after
+budget_s seconds. Everything is injectable (client, sleep, now) so the tests run without the network.
+"""
+import json
+import os
+import sqlite3
+import time
+
+CHAIN = "solana"
+DB_NAME = "hkdex.db"
+# (kind, from age s, to age s): a snapshot is taken by the first pass inside its window (the job runs every 10 min)
+SNAPS = (("30m", 1800, 5400), ("2h", 7200, 10800))
+ORDER_GAP_S = 3.0           # one /orders request every 3 s at most (20 a minute, a third of the public limit)
+BUDGET_S = 240.0            # one pass spends at most this long on requests
+NEW_MAX = 40                # new graduations snapshotted per pass (at most)
+MAX_TRIES = 3
+WEEK = 7 * 86400
+MIN_GRAD_FDV, MAX_GRAD_FDV = 20_000.0, 500_000.0   # the same graduation sizes as longtail/analyze.is_grad
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS dex_orders (token TEXT PRIMARY KEY, read_ts INTEGER, created_ts INTEGER, status TEXT,
+  tries INTEGER, orders TEXT, boosts TEXT);
+CREATE TABLE IF NOT EXISTS dex_snap (token TEXT, kind TEXT, ts INTEGER, pool TEXT, age_s INTEGER, profile INTEGER,
+  website TEXT, x TEXT, telegram TEXT, boosts INTEGER, paid INTEGER, PRIMARY KEY (token, kind));
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
+"""
+# dex_orders.status: ok (answered; orders / boosts are the JSON lists, maybe empty) or error (tries counts the failures)
+# dex_snap.paid: 1 when an order or boost was paid at or before the snapshot, 0 when none, NULL when orders failed
+
+
+def db_path(lt_db=None):
+    """hkdex.db in the tracker's folder ($LONGTAIL_DIR or $DATA_DIR/longtail_data, like the analysis cache)."""
+    if lt_db:
+        return os.path.join(os.path.dirname(os.path.realpath(lt_db)) or ".", DB_NAME)
+    from longtail import store
+    return os.path.join(os.path.dirname(store.path()), DB_NAME)
+
+
+def connect(path=None):
+    con = sqlite3.connect(path or db_path(), timeout=30)
+    con.executescript(SCHEMA)
+    return con
+
+
+def ro(path=None):
+    """A read-only connection, or None when the file is not there yet (nothing is created)."""
+    path = path or db_path()
+    if not os.path.isfile(path):
+        return None
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
+        con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
+        return con
+    except sqlite3.Error:
+        return None
+
+
+def _ms(ts):
+    """A payment time as unix seconds (DexScreener sends milliseconds)."""
+    try:
+        ts = float(ts)
+    except (TypeError, ValueError):
+        return None
+    return int(ts / 1000) if ts > 1e11 else int(ts)
+
+
+def paid_times(orders_json, boosts_json):
+    """[(ts, kind)] of every paid order and boost in a dex_orders row, oldest first. kind = the order's type
+    (tokenProfile, communityTakeover, tokenAd, trendingBarAd ...) or "boost"; an order that was not approved (rejected,
+    cancelled) is left out."""
+    out = []
+    for raw, is_boost in ((orders_json, False), (boosts_json, True)):
+        try:
+            items = json.loads(raw or "[]")
+        except ValueError:
+            items = []
+        for o in items if isinstance(items, list) else []:
+            if not isinstance(o, dict):
+                continue
+            if not is_boost and str(o.get("status") or "").lower() not in ("approved", "processing", ""):
+                continue
+            t = _ms(o.get("paymentTimestamp"))
+            if t:
+                out.append((t, "boost" if is_boost else str(o.get("type") or "order")))
+    out.sort()
+    return out
+
+
+def _orders(client, token):
+    """{"orders": [...], "boosts": [...]} from the client (orders_and_boosts when it has it, else orders only)."""
+    if hasattr(client, "orders_and_boosts"):
+        d = client.orders_and_boosts(CHAIN, token) or {}
+        return {"orders": d.get("orders") or [], "boosts": d.get("boosts") or []}
+    return {"orders": client.orders(CHAIN, token) or [], "boosts": []}
+
+
+def links(pair):
+    """(website, x, telegram) of one DexScreener pair's info block ('' for none)."""
+    info = (pair or {}).get("info") or {}
+    web = ""
+    for w in info.get("websites") or []:
+        if isinstance(w, dict) and w.get("url"):
+            web = str(w["url"])[:300]
+            break
+    x = tg = ""
+    for s in info.get("socials") or []:
+        if not isinstance(s, dict):
+            continue
+        typ, url = str(s.get("type") or "").lower(), str(s.get("url") or "")[:300]
+        if typ in ("twitter", "x") and not x:
+            x = url
+        elif typ == "telegram" and not tg:
+            tg = url
+    return web, x, tg
+
+
+def _save_orders(con, token, created, now, d=None, error=False):
+    if error:
+        con.execute("INSERT INTO dex_orders (token, read_ts, created_ts, status, tries) VALUES (?,?,?,?,1) "
+                    "ON CONFLICT(token) DO UPDATE SET read_ts=excluded.read_ts, tries=tries+1, "
+                    "status=CASE WHEN status='ok' THEN 'ok' ELSE 'error' END", (token, int(now), created, "error"))
+        return
+    con.execute("INSERT OR REPLACE INTO dex_orders VALUES (?,?,?,?,?,?,?)",
+                (token, int(now), created, "ok", 0, json.dumps(d["orders"])[:20000], json.dumps(d["boosts"])[:20000]))
+
+
+def _lt_ro(lt_db):
+    if not lt_db or not os.path.isfile(lt_db):
+        return None
+    try:
+        return sqlite3.connect(f"file:{lt_db}?mode=ro", uri=True, timeout=30)
+    except sqlite3.Error:
+        return None
+
+
+def _grads(lcon, since_ts, until_ts=None):
+    """[(token, pool, created_ts)] of graduation-sized pools created in [since_ts, until_ts], newest first."""
+    q = ("SELECT token, pool, created_ts FROM pools WHERE token IS NOT NULL AND token != '' AND created_ts >= ? "
+         "AND (fdv0 IS NULL OR (fdv0 >= ? AND fdv0 <= ?))")
+    args = [since_ts, MIN_GRAD_FDV, MAX_GRAD_FDV]
+    if until_ts is not None:
+        q += " AND created_ts <= ?"
+        args.append(until_ts)
+    try:
+        return [tuple(r) for r in lcon.execute(q + " ORDER BY created_ts DESC", args)]
+    except sqlite3.Error:
+        return []
+
+
+def collect(now=None, client=None, lt_db=None, db=None, budget_s=BUDGET_S, sleep=time.sleep, clock=time.monotonic,
+            window_from=None, log=print):
+    """One pass: the 30 min / 2 h snapshots of new graduations, then the order backfill of the measured window
+    (newest first) until budget_s is spent. Returns counts. Never raises for one token's failure."""
+    if client is None:
+        from dexscreener import client as client   # noqa: PLW0127 - the module is the client
+    now = int(time.time() if now is None else now)
+    from longtail import lt2
+    lt_db = lt_db or lt2.db_path()
+    lcon = _lt_ro(lt_db)
+    out = {"snap": 0, "orders": 0, "errors": 0, "due": 0}
+    if lcon is None:
+        return out
+    con = connect(db or db_path(lt_db))
+    t0 = clock()
+    last = [0.0]
+
+    def gap():
+        wait = last[0] + ORDER_GAP_S - clock()
+        if wait > 0:
+            sleep(wait)
+        last[0] = clock()
+
+    try:
+        # 1. snapshots of new graduations
+        have = {(r[0], r[1]) for r in con.execute("SELECT token, kind FROM dex_snap WHERE ts >= ?", (now - 2 * 86400,))}
+        due = []
+        for token, pool, created in _grads(lcon, now - max(b for _k, _a, b in SNAPS)):
+            age = now - (created or now)
+            for kind, a, b in SNAPS:
+                if a <= age < b and (token, kind) not in have:
+                    due.append((token, pool, created, kind, age))
+        due = due[:NEW_MAX]
+        if due:
+            pairs = {}
+            try:
+                for p in client.tokens(CHAIN, sorted({d[0] for d in due})) or []:
+                    base = ((p or {}).get("baseToken") or {}).get("address")
+                    if base and (base not in pairs or p.get("pairAddress") in {d[1] for d in due}):
+                        pairs[base] = p
+            except Exception as e:  # noqa: BLE001 - the links stay empty, the orders are still read
+                log(f"hkdex: tokens: {type(e).__name__}: {e}")
+            for token, pool, created, kind, age in due:
+                p = pairs.get(token)
+                web, x, tg = links(p)
+                boosts = ((p or {}).get("boosts") or {}).get("active")
+                paid = None
+                try:
+                    gap()
+                    d = _orders(client, token)
+                    _save_orders(con, token, created, now, d)
+                    out["orders"] += 1
+                    paid = int(any(t <= now for t, _k in paid_times(json.dumps(d["orders"]), json.dumps(d["boosts"]))))
+                except Exception as e:  # noqa: BLE001
+                    out["errors"] += 1
+                    _save_orders(con, token, created, now, error=True)
+                    log(f"hkdex: orders {token[:6]}: {type(e).__name__}")
+                con.execute("INSERT OR REPLACE INTO dex_snap VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                            (token, kind, now, pool, int(age), int(bool((p or {}).get("info"))), web, x, tg,
+                             int(boosts or 0), paid))
+                con.commit()
+                out["snap"] += 1
+        # 2. order backfill of the measured window, newest first
+        read = {r[0]: (r[1], r[2], r[3], r[4]) for r in
+                con.execute("SELECT token, status, read_ts, created_ts, tries FROM dex_orders")}
+        start = window_from if window_from is not None else 0
+        todo = []
+        for token, _pool, created in _grads(lcon, start, now - 3 * 3600):
+            r = read.get(token)
+            if r is None:
+                todo.append((token, created))
+            elif r[0] == "error" and (r[3] or 0) < MAX_TRIES and now - (r[1] or 0) >= 3600:
+                todo.append((token, created))
+            elif r[0] == "ok" and created and (r[1] or 0) - created < WEEK <= now - created:
+                todo.append((token, created))     # first read in its first week: once more after it
+        seen = set()
+        todo = [t for t in todo if not (t[0] in seen or seen.add(t[0]))]
+        out["due"] = len(todo)
+        for token, created in todo:
+            if clock() - t0 >= budget_s:
+                break
+            try:
+                gap()
+                d = _orders(client, token)
+                _save_orders(con, token, created, now, d)
+                out["orders"] += 1
+            except Exception as e:  # noqa: BLE001
+                out["errors"] += 1
+                _save_orders(con, token, created, now, error=True)
+                if out["errors"] <= 3:
+                    log(f"hkdex: orders {token[:6]}: {type(e).__name__}")
+            con.commit()
+        if not con.execute("SELECT 1 FROM kv WHERE key='since'").fetchone():
+            con.execute("INSERT INTO kv VALUES ('since', ?)", (str(now),))
+        con.execute("INSERT OR REPLACE INTO kv VALUES ('last', ?)", (json.dumps({"ts": now, **out}),))
+        con.commit()
+    finally:
+        con.close()
+        lcon.close()
+    return out
