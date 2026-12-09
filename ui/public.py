@@ -473,7 +473,8 @@ LB_T = {
                cmp_h="What happened after their calls (median)", cmp=("24 hours after", "1 hour after", "Calls measured"),
                collect_h="Too few measured calls",
                collect_note="Too few measured calls in the last {d} days to say anything. Their profiles show what we "
-                            "have measured so far."),
+                            "have measured so far.",
+               none_enough="In the last {d} days no account has enough measured calls for a result yet."),
     "hr": dict(rising="Rastuće zvijezde", stars="Zvijezde",
                rising_note="Manje poznati influenceri s izmjerenom poviješću: manje pratitelja, manje botova koji čekaju "
                            "njihove pozive. Takve vrijedi naći rano.",
@@ -491,7 +492,8 @@ LB_T = {
                cmp_h="Što se dogodilo nakon njihovih poziva (medijan)", cmp=("Dan nakon", "Sat nakon", "Izmjerenih poziva"),
                collect_h="Premalo izmjerenih poziva",
                collect_note="U zadnjih {d} dana imaju premalo izmjerenih poziva da išta kažemo. Na profilu je ono što "
-                            "smo dosad izmjerili."),
+                            "smo dosad izmjerili.",
+               none_enough="U zadnjih {d} dana još nitko nema dovoljno izmjerenih poziva za rezultat."),
 }
 
 
@@ -660,9 +662,11 @@ def leaderboard(lang):
                 f"<td class='n lbr'><span>{KP.fmt_pct(s['share'], lang)}"
                 f"<small>{esc(kt['approx'].format(r=KP.fmt_range(s['lo'], s['hi'], lang)))}</small></span></td>"
                 f"<td class='x vdc'><span>{dot}{word}</span></td></tr>")
-        out = (f"<div class=tw><table class=coins><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"
-               if trs else f"<p class=mut>{t['none']}</p>")
         rest = [r for r in rows if not fs[r["handle"]].get("enough")]
+        # review 9.12.: with only too-few accounts, "no measured calls yet" contradicted the list below it
+        empty = x["none_enough"].format(d=N.KOL_DAYS) if rest else t["none"]
+        out = (f"<div class=tw><table class=coins><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"
+               if trs else f"<p class=mut>{empty}</p>")
         if rest:
             out += (f"<h3 style='margin:22px 0 6px;font-size:17px'>{x['collect_h']}</h3>"
                     f"<p class=mut>{x['collect_note'].format(d=N.KOL_DAYS)}</p>"

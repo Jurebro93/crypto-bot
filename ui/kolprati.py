@@ -536,6 +536,7 @@ CSS = """
 details.fp-more{margin:0 0 18px}details.fp-more>summary{cursor:pointer;font-weight:650;font-size:17px;padding:14px 16px;border:1px solid var(--line);
 border-radius:14px;background:var(--card,#fff);list-style:none}details.fp-more>summary::-webkit-details-marker{display:none}
 details.fp-more>summary::after{content:"+";float:right;color:var(--mut)}details.fp-more[open]>summary::after{content:"−"}
+details.fp-more[open] details:not([open])>summary::after{content:"+"}
 .fp-n{margin:8px 0 0;padding-left:20px;font-size:15.5px;line-height:1.5}.fp-n li{margin:5px 0}
 .lbr{line-height:1.3}.lbr small{display:block;font-size:12.5px;color:var(--mut);font-weight:400}td.n.lbr small{white-space:nowrap}
 .lbr small.m{display:none}.lbr small .vd{width:7px;height:7px;margin-right:5px}

@@ -392,6 +392,13 @@ class Leaderboard(Base):
         self.assertNotIn("<tbody>", html)                    # nobody has a result: every account is "too few"
         self.assertIn("Too few measured calls", html)
         self.assertIn('href="/influencer/full">@full</a>', html)
+        # review 9.12.: the empty table does not say "no measured calls yet" above a list of accounts that have some
+        self.assertNotIn(public.L["en"]["none"], html.split("data-p=stars")[0])
+        self.assertIn("no account has enough measured calls for a result yet", html)
+        with mock.patch.object(public, "follow", return_value=fol):
+            hr = public.leaderboard("hr")
+        self.assertNotIn(public.L["hr"]["none"], hr.split("data-p=stars")[0])
+        self.assertIn("još nitko nema dovoljno izmjerenih poziva za rezultat", hr)
 
 
 class Profile(Base):
@@ -425,6 +432,15 @@ class Profile(Base):
             # who they call with: public profiles only, with the number of shared tokens
             tog = more.split("id=together")[1].split("</div>")[0]
             self.assertIn(f"/{'hr/' if lang == 'hr' else ''}influencer/plain\">@plain (2)</a>", tog)
+
+    def test_questions_inside_more_keep_the_closed_sign(self):
+        # review 9.12.: the site rule "details[open] summary:after" also matched the questions nested in the open "Više"
+        # block, so every closed question showed the open sign; a closed nested question shows "+" again
+        html = self.page("/influencer/full")[1]
+        main = html.split("<main")[1]
+        self.assertIn("<details><summary>", main[main.index("<details class=fp-more id=more>"):])
+        self.assertIn('details[open] summary:after{content:"–"}', html)
+        self.assertIn('details.fp-more[open] details:not([open])>summary::after{content:"+"}', html)
 
     def test_deleted_calls_are_hollow_dots(self):
         html = self.page("/influencer/full")[1]
@@ -643,7 +659,7 @@ class App(Base):
     def test_hero_is_the_best_result_that_holds_without_the_best_token(self):
         body = self.board_page(follows={"good": "kol"})
         hero = body[body.index("data-pane=ljestvica"):body.index("<div class=kl-ctl>")]
-        self.assertIn("Najbolji izmjereni rezultat", hero)
+        self.assertIn("Najbolji koga se isplatilo pratiti", hero)
         self.assertIn("@good", hero)                                   # @full is first, but one token carries its plus
         self.assertNotIn("@full", hero)
         self.assertIn("<span>isplatilo se pratiti</span>", hero)
@@ -729,7 +745,7 @@ class App(Base):
             missing, out = english(html)
             self.assertEqual([k for k in missing if any(w in k for w in APP_WORDS)], [], i)
         _m, out = english(pages[0])
-        for want in ("Best measured result", "Ordered by result", "<span>paid to follow</span>", "roughly ",
+        for want in ("Best account it paid to follow", "Ordered by result", "<span>paid to follow</span>", "roughly ",
                      "Too few measured calls", "The leaderboard below orders accounts by that same measurement"):
             self.assertIn(want, out, want)
         _m, out = english(pages[1])

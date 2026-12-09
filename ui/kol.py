@@ -824,7 +824,9 @@ def _hero(ranked, follows):
     brojkama. Bez takvog računa: iskreno "nikoga se nije isplatilo pratiti" ili "još nema presude"."""
     from urllib.parse import quote
     from ui import kolprati as KP, redak as R
-    label = "Najbolji izmjereni rezultat"
+    # review 9.12.: the hero is the first account it paid to follow, not always the top of the list (the top account
+    # can owe its plus to one token), so the label says which one it is
+    label = "Najbolji koga se isplatilo pratiti"
     if not ranked:
         return R.hero("Još nema presude", f"U zadnjih {BOARD_DEFAULT} dana nijedan račun još nema dovoljno izmjerenih "
                       "poziva; dotad su svi u skupini Premalo izmjerenih poziva.", label=label)

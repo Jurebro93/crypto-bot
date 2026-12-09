@@ -191,7 +191,7 @@ class Board(Fixture):
         self.assertEqual(title, "Influenceri")
         # 19.11.: Makro is the first tab; the call leaderboard's answer opens its own tab (Ljestvica)
         hero = body[body.index("data-pane=ljestvica"):body.index("<div class=kl-ctl>")]
-        self.assertIn("Najbolji izmjereni rezultat", hero)
+        self.assertIn("Najbolji koga se isplatilo pratiti", hero)
         self.assertIn("Nikoga se nije isplatilo pratiti", hero)
         self.assertNotIn("@steady", hero)                              # 6 measured calls: no result yet
         self.assertNotIn("prije stopa", hero)                          # no threshold in the answer
