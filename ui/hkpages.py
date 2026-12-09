@@ -128,7 +128,7 @@ T = {
                  "entry ({e} UTC): {n}.",
         # 9.12. (judge audit): the first-buyer condition cannot be checked on a live token on our public pages
         spot_fb="The first-buyer condition (a first buyer whose earlier tokens went 2x at least half the time) cannot "
-                "be checked on a live token from our public pages: the token check does not show first buyers yet. "
+                "be checked on a new token from our public pages: the token check does not show first buyers yet. "
                 "What you can do: compare a new token's first buyers (its earliest trades on a Solana explorer) with "
                 "the addresses on the Wallets page, each listed with its record.",
         spot_fb_link="Wallets →",
@@ -234,7 +234,7 @@ T = {
                  "danom prije bondanja ako je to ranije, pa je u njemu svako spominjanje koje razlog broji. Prije "
                  "ulaza ({e} UTC): {n}.",
         spot_fb="Uvjet o prvom kupcu (prvi kupac čiji su raniji tokeni barem u pola slučajeva dosegli 2x) ne može se "
-                "provjeriti na živom tokenu s naših javnih stranica: provjera tokena još ne prikazuje prve kupce. Što "
+                "provjeriti na novom tokenu s naših javnih stranica: provjera tokena još ne prikazuje prve kupce. Što "
                 "možeš: usporediti prve kupce novog tokena (njegove najranije tradeove na Solana exploreru) s adresama "
                 "na stranici Novčanici, gdje je uz svaku navedena njezina povijest.",
         spot_fb_link="Novčanici →",
