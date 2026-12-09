@@ -1255,16 +1255,15 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None):
     hold_row = ("Holderi", R.num(holders) if holders else None)
     pad = ""
     nw, hi = (view or {}).get("nw"), (view or {}).get("hi") or {}
-    if nw or hi.get("n"):
+    if nw:
         try:
             from ui import tokenstranica as _ts
             lt = _ts.L["hr"]
-            if nw and nw.get("liq") is not None:
+            if nw.get("liq") is not None:
                 liq_row = (lt["card_liq"][nw["liq_kind"]], R.usd(nw["liq"]))
-            if hi.get("n"):   # 8.12. (prijedlog 8): ONE holder count, also without a record (the block's own)
+            if hi.get("n"):
                 hold_row = (lt["hold_kind"][hi["kind"]], R.num(hi["n"]))
-            if nw:
-                pad = _ts.pad_note(nw, hi, "hr", text=True, only=("liq", "holders"))   # what this block prints
+            pad = _ts.pad_note(nw, hi, "hr", text=True, only=("liq", "holders"))   # what this block prints
         except Exception as e:  # noqa: BLE001 - the block then prints what it always did
             print(f"token view: {type(e).__name__}: {e}"[:200])
     kv = [("Cijena", _price_txt((pair or {}).get("priceUsd") or (st or {}).get("price"))),

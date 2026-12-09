@@ -6,7 +6,7 @@
     * "pri dnu raspona" is point in time: the range live AT the buy, never today's one
     * the period: "7 dana" / "30 dana" only over data we hold, else "od <datum>" (14-day and 30-day fixtures)
     * public pages count up to 24 hours ago (no 24 h tile), the app is fresh; no address, no wallet link in public HTML
-    * the insiders table hides rows without a count; the app's "Tržište" prints the block's ONE holder count
+    * the insiders table hides rows without a count
     * the words: "Novčanici koje pratimo", "Rani na tokenima koji su kasnije rasli"; never "za kopiranje", "dokazan(i)",
       "provjeren(i)" in the outputs this package owns; no threshold or setting in any text
 
@@ -266,7 +266,7 @@ class Pages(Base):
                     self.assertNotIn(w[:6], html)
                 self.assertNotIn("/wallet/", block(html))
         en = visible(block(self.pages("mida")["en"]))
-        self.assertNotIn("24 h", en)                                         # no fresh tile on a public page
+        self.assertNotRegex(en, r"24\s+h")                                    # no fresh tile on a public page
         self.assertIn("3 Bought (wallets), 7 days", en)                      # the buy 2 hours ago is not counted
         self.assertIn("1 Sold (wallets), 7 days", en)
 
@@ -286,8 +286,8 @@ class Pages(Base):
         self.assertNotIn(">Smart walleti<", html)
         self.assertLess(html.index("Novčanici koje pratimo</span>"), i)
         b = html[i:html.index("nvb-m", html.index("nvb-en", i))]
-        self.assertIn("Kupili (novčanika), 24 h", b)
-        self.assertIn("Bought (wallets), 24 h", b)
+        self.assertIn("Kupili (novčanika), 24\u00a0h", b)                    # one line at 360 px
+        self.assertIn("Bought (wallets), 24\u00a0h", b)
         self.assertIn("lang=hr translate=no", b)
         self.assertIn("lang=en translate=no", b)
         missing, _ = RT.walk_en(tokenstranica.novcanici_html(A, "hr", app=True))
@@ -323,23 +323,6 @@ class Pages(Base):
         none = tokenstranica.insiders_html({"ins": {"events": 0, "smart_sig": 0, "wallets": 0}}, "en")
         self.assertNotIn("<b>0</b>", none)
         self.assertIn(tokenstranica.L["en"]["ins_none"], none)
-
-    def test_app_market_prints_the_one_holder_count(self):
-        """Without a stored record the app's "Tržište" printed RugCheck's count (1,000 in the stub) while the token-page
-        block further down printed podaci.holder_info's: now both print the block's."""
-        self.refresh()
-        view = tokenstranica.app_view(A)
-        self.assertIsNone(view["nw"])
-        hi = view["hi"]
-        self.assertTrue(hi and hi.get("n"))
-        html = self.app(A)
-        lab = tokenstranica.L["hr"]["hold_kind"][hi["kind"]]
-        market = html[html.index("Tržište"):html.index("Tko ga je zvao")]
-        self.assertIn(f"<span>{lab}</span>", market)
-        from ui import redak as R
-        self.assertIn(f"<b>{R.num(hi['n'])}</b>", market)
-        if hi["n"] != 1000:
-            self.assertNotIn("<b>1.000</b>", market)
 
 
 # ---------- words ----------------------------------------------------------------------------------------------------

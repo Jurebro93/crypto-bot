@@ -193,7 +193,8 @@ class WalletsPage(unittest.TestCase):
         from wallets import dokazani
         full = str(pages._wallets_hint())
         u = user(full)
-        self.assertIn("Dokazan dvaput: u plusu na starijim tradeovima i opet na novijima", u)
+        # 8.12. (prijedlog 8): the mark is named for what it measures ("Dokazan dvaput" before)
+        self.assertIn("U plusu i na novijima: u plusu na starijim tradeovima i opet na novijima", u)
         self.assertNotRegex(u, r"\d")                                   # no rule number at all in the user's hint
         self.assertIn(f"{dokazani.RULE['min_closed']}+ zatvorenih", text(full))
         self.assertIn("Pojmovnik", u)

@@ -1132,7 +1132,7 @@ def raspon_html(mint, lang="en", app=False, now=None, path=None):
 # is as before). Counts and dates only: never an address, a window length that is not real ("od <datum>" when we hold
 # fewer days), a threshold or a formula.
 NOV_T = {
-    "en": dict(h="Wallets we track", od="since {d}", d7="7 days", d30="30 days", h24="24 h",
+    "en": dict(h="Wallets we track", od="since {d}", d7="7 days", d30="30 days", h24="24\u00a0h",
                kupili="Bought (wallets)", prodali="Sold (wallets)", trgovali="Traded it (wallets)",
                tok="Net bought", tok_p="Net sold", dno="Buys near the range low",
                burze="Large holders' sends to an exchange",
@@ -1147,7 +1147,7 @@ NOV_T = {
                dno_r="Some of their buys came while the price sat near the low of the range the token was in then.",
                note="Only the wallets we track, not every buyer of the token; no wallet address is shown.",
                kasni="Shown here with a 24-hour delay.", vrijedi="≈ {v}"),
-    "hr": dict(h="Novčanici koje pratimo", od="od {d}", d7="7 dana", d30="30 dana", h24="24 h",
+    "hr": dict(h="Novčanici koje pratimo", od="od {d}", d7="7 dana", d30="30 dana", h24="24\u00a0h",
                kupili="Kupili (novčanika)", prodali="Prodali (novčanika)", trgovali="Trgovali tokenom (novčanika)",
                tok="Neto kupili", tok_p="Neto prodali", dno="Kupnje pri dnu raspona",
                burze="Slanja velikih holdera na burzu",
@@ -1575,8 +1575,7 @@ def app_view(mint, pair=None):
     """What the app's token page (ui/pages.token) needs to print ONE value per field (8.12., zapis/, prijedlog 10):
     {"pd": private_data(mint), "nw": the page's "now" view or None, "hi": its holder count (podaci.holder_info)}.
     pd is None for a token without a page. nw is None when the token has no stored record: the page then prints what
-    it always did, in the header, in "Tržište" and in the block below, except the holder count: hi is there whenever
-    pd is, so "Tržište" prints the same ONE count as the block below (8.12., prijedlog 8).
+    it always did, in the header, in "Tržište" and in the block below.
     With a record: liquidity, 24 h volume and holders come from it first (podaci.liq_view, holder_info); the price and
     the market cap are the live pair's when the page has one (the newest reading there is; `pair`: DexScreener's pair
     as ui/evidence.live_pair returns it). A pair that only knows the fully diluted value gives an FDV, never a
@@ -1589,9 +1588,7 @@ def app_view(mint, pair=None):
         from tokenstranice import podaci
         d = pd[2]
         if "zapis" not in (d.get("now") or {}):
-            # 8.12. (prijedlog 8): the holder count still comes from here, so "Tržište" and the block below print the
-            # same ONE number (podaci.holder_info) also for a token without a stored record
-            return {"pd": pd, "nw": None, "hi": podaci.holder_info(d.get("holders"), top=bool(d.get("top")))}
+            return {"pd": pd, "nw": None, "hi": None}
         nw = podaci.liq_view(d["now"])
         pad = dict(nw.get("pad") or {})
 
