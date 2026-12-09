@@ -1,6 +1,11 @@
 [
  {
   "datum": "2026-12-09",
+  "naslov": "Jednostavniji izbornik, raspon cijene na stranici tokena i novi nalaz za suce",
+  "tekst": "Izbornik ima pet skupina (Tokeni, Influenceri, Tržište, Vodič, Cijene), a na mobitelu je kraći. Stranica tokena pokazuje raspon u kojem se cijena kreće i koliko novčanika koje pratimo kupuje ili prodaje token, sa zakašnjenjem od dana. Cijena, vrijednost i likvidnost svakog tokena dolaze iz jednog zapisa s vremenom i izvorom. Ljestvica influencera poredana je po izmjerenom rezultatu, a profil prvo pokazuje presudu i graf. Stranica Tržište ima jedan graf s četiri kartice. Stranica za suce hackathona počinje glavnim nalazom s brojem tokena, ima izvor ispod svakog broja i primjere na jedan klik, a tracker pokazuje koliko je tokena iznad ili ispod cijene bondanja nakon 1, 3 i 7 dana."
+ },
+ {
+  "datum": "2026-12-09",
   "naslov": "Preživljavanje nakon bondanja 2: kako tokeni umiru",
   "tekst": "tracker preživljavanja nakon bondanja sada pokazuje preživljavanje do 30, 60 i 90 dana, kada tokeni umiru, koliko ih je rugano u prvih 6 sati u odnosu na sporo umiranje, kreatore koji lansiraju ponovno (koliko su lansirali i koliko je od toga umrlo, uz prosjek svih bondanja) i novčanike koji su prodavali neposredno prije ruga (zasad samo brojke). Svaki broj ima broj tokena i razdoblje. Provjera tokena pokazuje ime tokena i povijest kreatora uz prosjek svih bondanja. Nova stranica za suce hackathona sažima nalaze s izvorom podataka."
  },
