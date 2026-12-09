@@ -294,6 +294,83 @@ class Pages(unittest.TestCase):
             self.assertIn("flex-wrap:wrap", b)
 
 
+class LaneAShapes(unittest.TestCase):
+    """9.12. (review): the shapes lane HK-ANALIZA really writes: rule ids with dots and "+", a tool entry with its
+    recorded time, the creator's period as {from, to, n}, DexScreener orders not read, a wallet's recent peak, a winner
+    whose symbol is not ASCII."""
+
+    RID = "mcap_250k.pump.fun.calls1+good_caller+creator_dead.x2_before_half"
+
+    def setUp(self):
+        d = fixture()
+        d["rules"][0]["id"] = self.RID
+        d["boxes"][0]["rule_ids"] = [self.RID]
+        w = d["winners"][0]
+        ts = w["entry"]["ts"]
+        w["entry"].update(ts=ts + 240, recorded_ts=ts, recorded_mcap=240000)
+        w["creator"] = {"wallet": None, "launched": 4, "died": 3, "crashed": 1,
+                        "period": {"from": 1764000000 - 40 * 86400, "to": 1764000000 - 5 * 86400, "n": 6}}
+        w["dex"] = {"paid_profile_ts": None, "paid": [], "website": None, "x": None, "telegram": None, "boosts": None,
+                    "as_of": None, "orders_read": False}
+        d["winners"].append({"slug": "狗狗-smplpo", "symbol": "狗狗", "name": "狗狗 / SOL", "pool": P3,
+                             "entry": {"kind": "rule", "ts": 1764000000}, "top": {"x_from_entry": 5.0},
+                             "after": {"h24_x": 1.2, "d7_x": 0.3}})
+        self.d = d
+        self.load = mock.patch.object(K, "load", return_value=d)
+        self.load.start()
+
+    def tearDown(self):
+        self.load.stop()
+
+    def test_boxes_link_rules_whose_ids_have_dots(self):
+        body = main(K.route("/hackathon/what-to-do")[1].decode())
+        row = re.search(r"<tr id=(rule-[^ >]+)><td>30 min after bonding", body)
+        self.assertTrue(row, "the held rule's row has no id")
+        self.assertIn(f"<a href=#{row.group(1)}>", body)
+        self.assertEqual(len(re.findall(r"<tr id=rule-", body)), len(set(re.findall(r"<tr id=(rule-[^ >]+)", body))))
+
+    def test_tool_recommendation_shows_the_recorded_time(self):
+        rec = K._stamp(self.d["winners"][0]["entry"]["recorded_ts"])
+        later = K._stamp(self.d["winners"][0]["entry"]["ts"])
+        for path in ("/hackathon/winners", "/hackathon/winners/sample1"):
+            body = html_lib.unescape(main(K.route(path)[1].decode()))
+            self.assertIn(f"tool's recommendation, recorded {rec} UTC", body, path)
+            self.assertNotIn(f"recorded {later}", body, path)
+
+    def test_creator_record_with_its_period_without_an_address(self):
+        t = text(K.route("/hackathon/winners/sample1")[1].decode())
+        self.assertIn("4", t)
+        self.assertRegex(t, r"Creator")
+        self.assertIn(K._date(self.d["winners"][0]["creator"]["period"]["from"], "en"), t)
+        self.assertIn(K._date(self.d["winners"][0]["creator"]["period"]["to"], "en"), t)
+        self.assertNotIn("account/None", t)
+
+    def test_dex_orders_not_read_claim_nothing(self):
+        t = text(K.route("/hackathon/winners/sample1")[1].decode())
+        self.assertNotIn("No paid DexScreener profile seen", t)
+        d = self.d["winners"][0]
+        d["dex"] = {"paid_profile_ts": None, "paid": [{"ts": 1764000000, "kind": "boost", "before_entry": False}],
+                    "orders_read": True}
+        t = text(K.route("/hackathon/winners/sample1")[1].decode())
+        self.assertIn("boost", t)
+        self.assertIn(K._stamp(1764000000), t)
+
+    def test_wallet_recent_tokens_carry_no_bare_multiple(self):
+        body = main(K.route("/hackathon/wallets")[1].decode())
+        self.assertIn("SAMPLE1", body)
+        self.assertNotIn("3.2×", body)       # a peak without the price 24 h and 7 d after an entry is not shown
+
+    def test_a_winner_with_a_non_ascii_symbol_still_has_a_page(self):
+        body = main(K.route("/hackathon/winners")[1].decode())
+        self.assertIn("狗狗", body)
+        hrefs = re.findall(r'href="(/hackathon/winners/[^"]+)"', body)
+        self.assertEqual(len(hrefs), 4, hrefs)
+        for h in hrefs:
+            self.assertTrue(re.fullmatch(r"/hackathon/winners/[a-z0-9][a-z0-9-]*", h), h)
+            self.assertEqual(K.route(h)[0], 200, h)
+        self.assertIn("狗狗", main(K.route(hrefs[-1])[1].decode()))
+
+
 class NoCache(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

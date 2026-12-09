@@ -530,9 +530,11 @@ def _rules_by_id(d):
 
 
 def _rule_anchor(rid):
-    """The id of a rule's row in the rules table ("rule-<id>"), or "" for an id that is not plain."""
-    rid = _s(rid, 40)
-    return f"rule-{rid}" if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", rid) else ""
+    """The id of a rule's row in the rules table ("rule-<id>"), or "" for an id that is not plain. 9.12. (review):
+    lane HK-ANALIZA's ids look like "mcap_250k.pump.fun.calls1+good_caller.x2_before_half" (dots, "+", often longer
+    than 40), all valid in an HTML id and a URL fragment."""
+    rid = _s(rid, 160)
+    return f"rule-{rid}" if re.fullmatch(r"[A-Za-z0-9_.+-]{1,160}", rid) else ""
 
 
 def boxes_html(lang, d, short=False):
