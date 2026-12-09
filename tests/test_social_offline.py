@@ -273,8 +273,13 @@ class KolRound(Base):
         self.assertTrue(sync.call_args.kwargs["only_followed"])
 
     def test_the_apify_monitor_is_stopped_once(self):
+        """The social window alone (the monitor switched on in hype/apify.json; since 9.12. it is off by config, see
+        test_trosak_offline.ApifyOff)."""
         from kol import live, store as kstore
         from hype import apify
+        off = mock.patch.object(apify, "off", return_value=None)
+        off.start()
+        self.addCleanup(off.stop)
         con = kstore.connect(os.path.join(self.tmp.name, "kol.db"))
         self.addCleanup(con.close)
         con.execute("INSERT INTO watch (handle, score) VALUES ('top1', 80)")
