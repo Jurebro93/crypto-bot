@@ -526,6 +526,61 @@ class Page(unittest.TestCase):
 
     # --- layout
 
+    def test_below_the_graduation_price_in_the_alive_section(self):
+        # 9.12. (HK5): one small figure, inside the alive section under the curve (no new section), every count with
+        # its n; the method names the one group; the reading's three parts add up to 100
+        for lang in ("en", "hr"):
+            html = self.page(lang)
+            t2 = L.T2[lang]
+            alive = html[html.index("<h2 id=alive class=s>"):html.index("<h2 id=when class=s>")]
+            self.assertIn(f"<h3 id=below>{t2['bl_h']}</h3>", alive)
+            self.assertLess(alive.index('id="fig-alive"'), alive.index('id="fig-below"'))
+            f = fig(alive, "below")
+            self.assertTrue(f, lang)
+            self.assertIn("<svg", f)
+            self.assertIn(t2["bl_note"], text(f))
+            for key in ("k_above", "k_below", "k_dead"):
+                self.assertIn(t2[key], text(f))
+        f = text(fig(self.page("en"), "below"))
+        self.assertIn("At 7 days (n = 640): 3 of 100 trade at or above the graduation price, 8 are alive below it, "
+                      "89 are dead.", f)
+        for cells in ("1 day 1,240 210 (17%) 330 (27%) 700 (56%)", "3 days 980 95 (9.7%) 185 (19%) 700 (71%)",
+                      "7 days 640 22 (3.4%) 48 (7.5%) 570 (89%)"):
+            self.assertIn(cells, f)
+        self.assertIn("opening price of the token's first hourly candle on CoinGecko, the same for every token", f)
+        hr = text(fig(self.page("hr"), "below"))
+        self.assertIn("Nakon 7 dana (n = 640): 3 od 100 trguje se na cijeni pri bondanju ili iznad nje, 8 živi ispod "
+                      "nje, 89 mrtvo.", hr)
+        self.assertIn("1 dan 1.240 210 (17 %)", hr)
+
+    def test_below_figure_only_with_readable_ripe_counts(self):
+        cps = copy.deepcopy(FIX["below"]["cps"])
+        for blk in (self.block(below=None), self.block(below={}), self.block(below={"cps": "x"}),
+                    self.block(below={"cps": [dict(c, ripe=False) for c in cps]}),
+                    self.block(below={"cps": [dict(c, dead=c["dead"] + 1) for c in cps]})):   # does not add up
+            html = self.page("en", blk)
+            self.assertNotIn('id="fig-below"', html)
+            self.assertNotIn("<h3 id=below>", html)
+            self.assertIn('id="fig-alive"', html)                       # the rest of the section stays
+        blk = self.block(below={"cps": [dict(cps[0], ripe=False)] + cps[1:]})
+        f = text(fig(self.page("en", blk), "below"))
+        self.assertIn("too few (n = 1,240)", f)                          # an unripe age: words, no bar
+        self.assertIn("At 7 days (n = 640)", f)
+
+    def test_of_100_parts_add_up(self):
+        self.assertEqual(L._of100_parts([255, 345, 40], "en"), ["40", "54", "6"])
+        self.assertEqual(L._of100_parts([1, 1, 1], "en"), ["34", "33", "33"])
+        self.assertEqual(L._of100_parts([1, 999, 0], "hr"), ["manje od 1", "100", "0"])
+        self.assertEqual(L._of100_parts([0, 0], "en"), ["0", "0"])
+        import random
+        rng = random.Random(5)
+        for _ in range(200):
+            v = [rng.randint(0, 500) for _ in range(3)]
+            if sum(v):
+                self.assertEqual(sum(int(x) for x in L._of100_parts(v, "en") if x.isdigit()),
+                                 100 if all(x.isdigit() for x in L._of100_parts(v, "en")) else
+                                 sum(int(x) for x in L._of100_parts(v, "en") if x.isdigit()))
+
     def test_sections_in_order_in_both_languages(self):
         for lang in ("en", "hr"):
             html = self.page(lang)
