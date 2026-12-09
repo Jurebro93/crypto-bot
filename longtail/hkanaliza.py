@@ -1375,12 +1375,22 @@ def _wait_box(recs_by, split_ts, nd=NEWEST_DAYS):
              "bonding "
              f"(n = {first[1][0][0]:,}); of those still trading {last[0]} h after bonding, {_pct(r2)} "
              f"(n = {last[1][0][0]:,})."]
+    # 9.12. (second review): what waiting did to the price, measured on the tokens trading at both ages (the box used
+    # to say "Waiting costs the early move" without a number)
+    pe1 = {r[R_POOL]: r[R_PE] for r, _fm, _om in recs_by.get(f"age_{first[0]}h") or [] if r[R_PE]}
+    ratios = [r[R_PE] / pe1[r[R_POOL]] for r, _fm, _om in recs_by.get(f"age_{last[0]}h") or []
+              if r[R_PE] and r[R_POOL] in pe1]
+    if len(ratios) >= MIN_N:
+        up = sum(1 for x in ratios if x >= 1) / len(ratios)
+        lines.append(f"Of the tokens trading at both ages, the price {last[0]} h after bonding was a median "
+                     f"{_xs(statistics.median(ratios))} of the price {first[0]} h after bonding, and at least as high "
+                     f"in {_pct(up)} of cases (n = {len(ratios):,}).")
     if first[1][1][0] >= MIN_NEW and last[1][1][0] >= MIN_NEW:
         n1, n2 = first[1][1], last[1][1]
         lines.append(f"On the newest {nd} days: {_pct(n1[1] / n1[0])} (n = {n1[0]:,}) and "
-                     f"{_pct(n2[1] / n2[0])} (n = {n2[0]:,}). Waiting costs the early move. Not financial advice.")
+                     f"{_pct(n2[1] / n2[0])} (n = {n2[0]:,}). Not financial advice.")
     else:
-        lines.append("Waiting costs the early move. Not financial advice.")
+        lines[-1] += " Not financial advice."
     return {"kind": "wait", "title": "In the past: waiting", "lines": lines, "rule_ids": []}
 
 
