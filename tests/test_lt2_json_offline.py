@@ -121,6 +121,33 @@ class Files(Fixture):
                   *self.info["sellers"][2:]):
             self.assertFalse(w in text, w)
 
+    def test_seller_addresses_and_the_not_shown_list_are_applied_when_served(self):
+        """Review F2 / F4: a block computed with the seller gate open is served without seller addresses while the gate
+        is closed, and an address added to not_shown.txt after the block was computed is blank (with its tokens)."""
+        db = lt2._ro(self.db)
+        try:
+            with mock.patch.object(lt2, "sellers_public", return_value=True):
+                blk = lt2.compute(db, F.NOW2, lt2.fates(db))
+        finally:
+            db.close()
+        data = {"v": 4, "computed": F.NOW2, "n": blk["n"], "lt2": blk}
+        sel = [t["wallet"] for t in blk["sellers"]["top"]]
+        self.assertTrue(sel and all(sel))
+        d = json.loads(lt2.public_json(data, "ok")[1])                  # 9 Dec, no switch: closed
+        self.assertEqual([t["wallet"] for t in d["sellers"]["top"]], [None] * len(sel))
+        self.assertEqual([t["rugs"] for t in d["sellers"]["top"]], [t["rugs"] for t in blk["sellers"]["top"]])
+        with mock.patch.dict(os.environ, {"LONGTAIL_SHOW_SELLERS": "1"}), \
+                mock.patch.object(lt2.time, "time", return_value=lt2.SELLERS_FROM_TS + 60):
+            d = json.loads(lt2.public_json(data, "ok")[1])
+        self.assertEqual([t["wallet"] for t in d["sellers"]["top"]], sel)
+        first = blk["creators"]["top"][0]["wallet"]
+        self.assertIn(first, json.dumps(json.loads(lt2.public_json(data, "ok")[1])))
+        with mock.patch.object(lt2, "not_shown", return_value={first}):
+            body = lt2.public_json(data, "ok")[1].decode()
+        self.assertNotIn(first, body)
+        self.assertEqual(json.loads(body)["creators"]["top"][0]["recent"], [])
+        self.assertEqual(blk["creators"]["top"][0]["wallet"], first)          # the cached block is not changed
+
     def test_switch_turned_off_after_the_block_was_computed(self):
         with mock.patch.dict(os.environ, {"LONGTAIL_SHOW_WALLETS": "0"}):
             code, body = lt2.public_json(self.summary, "ok")

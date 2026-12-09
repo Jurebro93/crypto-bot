@@ -820,6 +820,21 @@ class Page(unittest.TestCase):
         blk["creators"]["top"][0]["src"] = "curve"
         self.assertIn("<small class=lt-b>creator wallet on pump.fun</small>", self.page("en", blk))
 
+    def test_the_switch_and_the_not_shown_list_count_as_they_are_now(self):
+        """Review F2 / SEAM-A-B-1: a block computed with the switch on is rendered without any address once the
+        switch is off, and an address added to not_shown.txt since is not shown, nor its tokens."""
+        from longtail import lt2
+        pool = FIX["creators"]["top"][0]["recent"][0]["pool"]
+        self.assertIn(ADDR, self.page("en"))
+        for name, ctx in (("off", mock.patch.dict(os.environ, {"LONGTAIL_SHOW_WALLETS": "0"})),
+                          ("hidden", mock.patch.object(lt2, "not_shown", return_value={ADDR}))):
+            with ctx:
+                for lang in ("en", "hr"):
+                    html = self.page(lang)
+                    self.assertNotIn(ADDR, html, name)
+                    self.assertNotIn("solscan.io/account/", html, name)
+                    self.assertNotIn(f"?pool={pool}", html, name)
+
     def test_no_address_without_the_switch_or_without_a_wallet(self):
         cases = {"off": self.block(show_wallets=False), "missing": self.block(), "null": self.block(),
                  "not one": self.block(), "truthy text": self.block(show_wallets="yes")}

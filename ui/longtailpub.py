@@ -2061,11 +2061,19 @@ def _creators_top(x, lang, ck):
     top = [w for w in (cr.get("top") or []) if isinstance(w, dict)][:20]
     if not top:
         return "", False
-    show, rows, shown = x.get("show_wallets") is True, [], False
+    # 9.12. (review F2): the owner's switch and the not-shown list as they are now, not only as they were when the
+    # block was computed (a switch turned off or an address added since is honoured at once); in doubt, no address
+    m = _lt2()
+    try:
+        live_show = bool(m.show_wallets()) if m is not None else False
+        hidden = m.not_shown() if m is not None else set()
+    except Exception:  # noqa: BLE001
+        live_show, hidden = False, set()
+    show, rows, shown = x.get("show_wallets") is True and live_show, [], False
     for i, w in enumerate(top, 1):
         addr, src = w.get("wallet"), t["cr_src"].get(w.get("src"))
         sub = f"<small class=lt-b>{esc(src)}</small>" if src else ""
-        if show and isinstance(addr, str) and _ADDR.match(addr):
+        if show and isinstance(addr, str) and _ADDR.match(addr) and addr not in hidden:
             who = (f'<a class=lt-w href="https://solscan.io/account/{addr}" title="{addr}" rel="nofollow noopener" '
                    f'target=_blank>{addr[:4]}…{addr[-4:]}</a>{sub}')
             shown = True
@@ -2082,6 +2090,8 @@ def _creators_top(x, lang, ck):
         dates = (f"{_date(w['first_ts'], lang)} – {_date(w['last_ts'], lang)}"
                  if w.get("first_ts") and w.get("last_ts") else "–")
         rec = next((r for r in (w.get("recent") or []) if isinstance(r, dict)), None)
+        if not show or addr in hidden:   # a hidden wallet's tokens would lead straight to it
+            rec = None
         new = "–"
         if rec:
             new = esc((rec.get("name") or "?")[:40])

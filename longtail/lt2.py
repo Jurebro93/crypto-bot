@@ -500,6 +500,20 @@ def show_wallets():
     return os.environ.get("LONGTAIL_SHOW_WALLETS", "1") != "0"
 
 
+# 9.12. (review F4, main session): seller addresses go on no public surface before 11 Dec 2026 (00:00 CET) and only
+# after the review of the listed wallets: the owner turns LONGTAIL_SHOW_SELLERS on once it is done. Until both hold,
+# the sellers' counts stay and every seller address is blank, whether or not the tables have rows.
+SELLERS_FROM_TS = 1796943600
+
+
+def sellers_public(now=None):
+    """May seller addresses be listed? Not before SELLERS_FROM_TS and only with the owner's switch on (off by default),
+    and never with the wallet switch off."""
+    now = time.time() if now is None else now
+    return (show_wallets() and now >= SELLERS_FROM_TS
+            and os.environ.get("LONGTAIL_SHOW_SELLERS", "0") == "1")
+
+
 def not_shown():
     """The addresses that are never listed (service, router, exchange and market-maker wallets): one per line in
     longtail/not_shown.txt, `#` starts a comment. A missing file is an empty list."""
@@ -998,7 +1012,7 @@ def compute(con, now, rows):
     month_ok = _month_complete(rows)
     months = _months(con, rows, now, window, month_ok)
     rates = month_rates({"months": months})
-    sellers, sellers_cover = _sellers(con, rows, show, kinds, hidden)
+    sellers, sellers_cover = _sellers(con, rows, show and sellers_public(now), kinds, hidden)
     chain_days = _rows(con, "SELECT COUNT(DISTINCT day) FROM chain_cohort")
     long_due = long_done = 0
     for r in rows:
@@ -1083,6 +1097,26 @@ def _without_wallets(blk):
     return out
 
 
+def _hide_at_serve(blk):
+    """9.12. (review F2, F4): what is decided when the block is served, not only when it was computed: an address
+    added to not_shown.txt since then is blank (its token list too), and seller addresses are blank while
+    sellers_public() says no."""
+    hidden, sellers_ok = not_shown(), sellers_public()
+    out = dict(blk)
+    for key in ("creators", "sellers"):
+        part = out.get(key)
+        if not isinstance(part, dict) or not part.get("top"):
+            continue
+        top = []
+        for t in part["top"]:
+            if isinstance(t, dict) and t.get("wallet") and (t["wallet"] in hidden
+                                                            or (key == "sellers" and not sellers_ok)):
+                t = dict(t, wallet=None, **({"recent": []} if "recent" in t else {}))
+            top.append(t)
+        out[key] = dict(part, top=top)
+    return out
+
+
 def public_json(data, state=None):
     """(status, body) of /graduation-survival/data.json from the cached summary `data` (no database is read here):
     the data block without the per-token list, plus when it was computed, the method link and the attribution line.
@@ -1093,6 +1127,8 @@ def public_json(data, state=None):
     out = {k: v for k, v in blk.items() if k != "latest"}
     if not show_wallets():       # turned off after this block was computed
         out = _without_wallets(out)
+    else:
+        out = _hide_at_serve(out)
     out["generated"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(blk.get("computed") or 0))
     out["method"] = METHOD_URL
     out["attribution"] = ATTRIBUTION

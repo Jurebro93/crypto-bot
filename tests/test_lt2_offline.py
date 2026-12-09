@@ -4,6 +4,7 @@ One rule in one place: the fast Kaplan-Meier equals the old one float for float,
 only from the age at which it was first seen, silent pools die on an hourly grid (R1, behind SILENT_ZERO), day candles
 carry the fate to 90 days with the gap rule (R2), the rug / creator / seller joins (R3), the data block every page
 reads (compute) and the read-only counts command. No network, no key; every database is a temporary file."""
+import calendar
 import json
 import math
 import os
@@ -1409,7 +1410,8 @@ class Block(Big):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.d = lt2.compute(cls.con, NOW2, cls.rows)
+        with mock.patch.object(lt2, "sellers_public", return_value=True):   # the seller gate open (after review)
+            cls.d = lt2.compute(cls.con, NOW2, cls.rows)
         cls.comp = [r for r in cls.rows if r["entry_h"] < 1 or r["chain"]]
 
     def test_matches_the_contract(self):
@@ -1655,6 +1657,25 @@ class Block(Big):
             self.assertIsNotNone(t["expected_died_24h"])
         text = json.dumps(self.d)
         for w in (rep[0], rep[7], rep[9], self.info["odd"]):
+            self.assertNotIn(w, text)
+
+    def test_seller_addresses_wait_for_the_date_and_the_review_switch(self):
+        """Review F4 (main session): no seller address before 11 Dec 2026 00:00 CET and without the owner's switch
+        after the review, whether or not the tables have rows; the counts stay."""
+        sel = self.info["sellers"]
+        cases = (({}, lt2.SELLERS_FROM_TS + 1, False), ({"LONGTAIL_SHOW_SELLERS": "1"}, lt2.SELLERS_FROM_TS - 1, False),
+                 ({"LONGTAIL_SHOW_SELLERS": "1", "LONGTAIL_SHOW_WALLETS": "0"}, lt2.SELLERS_FROM_TS + 1, False),
+                 ({"LONGTAIL_SHOW_SELLERS": "1"}, lt2.SELLERS_FROM_TS, True))
+        for env, now, shown in cases:
+            with mock.patch.dict(os.environ, env):
+                self.assertIs(lt2.sellers_public(now), shown, (env, now))
+        self.assertEqual(lt2.SELLERS_FROM_TS, calendar.timegm((2026, 12, 10, 23, 0, 0)))   # 11.12. 00:00 CET
+        with mock.patch.object(lt2, "sellers_public", return_value=False):
+            d = lt2.compute(self.con, NOW2, self.rows)
+        self.assertEqual([(t["wallet"], t["rugs"]) for t in d["sellers"]["top"]], [(None, 24), (None, 6)])
+        self.assertTrue(all(t["wallet"] for t in d["creators"]["top"]))          # creators are not held back
+        text = json.dumps(d)
+        for w in sel:
             self.assertNotIn(w, text)
 
     def test_sellers_are_listed_by_share_not_by_count(self):
