@@ -1529,7 +1529,11 @@ class Block(Big):
         for i in range(7):
             a, b = edges[i], edges[i + 1]
             self.assertEqual(dd["deaths"][i], sum(1 for en, ex, ev in kept if ev is not None and a < ev <= b))
-            self.assertEqual(dd["n_risk"][i], sum(1 for en, ex, ev in kept if en < b and ex > a))
+            if a == 0:   # the first hour: the graduations followed during it
+                self.assertEqual(dd["n_risk"][i], sum(1 for en, ex, ev in kept if en < b and ex > a))
+            else:        # review N3: at risk at the window's start (seen before it, alive at it), the KM risk set
+                self.assertEqual(dd["n_risk"][i], sum(
+                    1 for r in self.rows if r["entry_h"] < a <= (r["event"] if r["event"] is not None else r["last"])))
         self.assertEqual(dd["n"], len(self.rows))
         rm = dd["rug_minutes"]
         mins = sorted(r["crash_min"] for r in self.comp if r["rug"])

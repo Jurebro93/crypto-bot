@@ -764,7 +764,10 @@ def _deaths(tab, rows, comp):
         s_a = 1.0 if a == 0 else tab["raw"][a]["survival"]
         share.append(round(s_a - tab["raw"][b]["survival"], 4) if tab["cp"][b]["ripe"] else None)
         deaths.append(sum(d for t, d, _n in tab["steps"] if a < t <= b))
-        n_risk.append(sum(1 for en, ex in span if en < b and ex > a))
+        # 9.12. (review N3): "at risk at its start" is the risk set at the window start (seen before it and alive at
+        # it); the first hour has no earlier age, so it counts the graduations followed during it
+        n_risk.append(tab["raw"][a]["at_risk"] if a > 0 and a in tab["raw"] else
+                      sum(1 for en, ex in span if en < b and ex > a))
     mins = sorted(r["crash_min"] for r in comp if r["rug"] and r["crash_min"] is not None)
     per = [0] * len(RUG_MINUTES)
     for m in mins:
