@@ -209,6 +209,46 @@ def _stream(con, table, cols, where=""):
             yield r[1:]
 
 
+def _candle_groups(con, chunk=20_000):
+    """(pool, [(ts, o, c, v)] with ts > 0) for every pool with candles, in pool order, read in keyset chunks of the
+    primary key (pool, ts): each statement is short, so the collector can commit between them (survival.db has a
+    rollback journal; one long read would hold its writer back for its whole length). The last pool of a full chunk
+    may be cut: it is not yielded there, the next chunk starts with it."""
+    sql = "SELECT pool, ts, o, c, v FROM candles WHERE pool >= ? AND ts > 0 ORDER BY pool, ts LIMIT ?"
+    last = ""
+    while True:
+        try:
+            rows = con.execute(sql, (last, chunk)).fetchall()
+        except sqlite3.Error as e:
+            if lt2._missing(e):
+                return
+            raise
+        if not rows:
+            return
+        full = len(rows) == chunk
+        cut = rows[-1][0] if full else None
+        if full and rows[0][0] == cut:   # one pool fills a whole chunk: read it alone, then go on after it
+            yield cut, [(r[1], r[2], r[3], r[4]) for r in
+                        con.execute("SELECT pool, ts, o, c, v FROM candles WHERE pool = ? AND ts > 0 ORDER BY ts",
+                                    (cut,))]
+            last = cut + "\x00"
+            continue
+        pool, grp = None, []
+        for r in rows:
+            if r[0] == cut:
+                break
+            if r[0] != pool:
+                if grp:
+                    yield pool, grp
+                pool, grp = r[0], []
+            grp.append((r[1], r[2], r[3], r[4]))
+        if grp:
+            yield pool, grp
+        if not full:
+            return
+        last = cut
+
+
 def _symbol(name, token=None):
     s = (name or "").split(" / ")[0].strip()
     return s[:24] if s else (token or "?")[:6]
@@ -949,7 +989,7 @@ def _compute(lcon, P, now, log):
     recs_tool = part("tool", lambda: _tool_recs(P, set(tokens)), {})
     # one ordered pass over the hourly candles: every entry of every pool with its outcomes
     entries, data_end = [], 0
-    for pool, _fin, c in lt2._candle_groups(lcon):
+    for pool, c in _candle_groups(lcon):
         f = fates.get(pool)
         if f is None or not c:
             continue
@@ -1634,6 +1674,11 @@ SAMPLE = {
 def main(argv=None):
     a = list(sys.argv[1:] if argv is None else argv)
     cmd = a[0] if a else "job"
+    try:   # the scheduler's children already run at nice 10 (start.sh); never above it
+        if os.nice(0) < 10:
+            os.nice(10 - os.nice(0))
+    except OSError:
+        pass
     if cmd == "job":
         return job(force="--force" in a)
     if cmd == "compute":

@@ -397,6 +397,26 @@ class TestPointInTime(unittest.TestCase):
         self.assertFalse(K._steady(pts, 6, created))
 
 
+class TestCandleChunks(unittest.TestCase):
+    def test_same_groups_as_one_pass(self):
+        with tempfile.TemporaryDirectory() as t:
+            con = store.connect(os.path.join(t, "s.db"))
+            rng = random.Random(3)
+            rows = []
+            for p in range(40):
+                for k in range(rng.randint(1, 30) if p != 7 else 75):
+                    rows.append((f"P{p:03d}", 1000 + k * H, 1.0, 1.0, 1.0, 1.0 + k, 5.0))
+                rows.append((f"P{p:03d}", -1, None, None, None, None, None))
+            con.executemany("INSERT INTO candles VALUES (?,?,?,?,?,?,?)", rows)
+            con.commit()
+            one = {p: [(ts, o, c, v) for ts, o, c, v in grp] for p, _fin, grp in lt2._candle_groups(con)}
+            for chunk in (7, 50, 74, 75, 1000):
+                got = list(K._candle_groups(con, chunk=chunk))
+                self.assertEqual([p for p, _g in got], sorted(one), chunk)
+                self.assertEqual(dict(got), one, chunk)
+            con.close()
+
+
 class TestRules(unittest.TestCase):
     def _recs(self, n_old, k_old, n_new, k_new, n_base_old, k_base_old, n_base_new, k_base_new, split=5000):
         """Records of one entry: with the factor calls1 (observable for all), before / after the split."""
