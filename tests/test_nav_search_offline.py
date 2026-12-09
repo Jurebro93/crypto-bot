@@ -62,8 +62,10 @@ class SearchTest(unittest.TestCase):
         search.data.HYPE_DB = self.old
 
     def test_pages_without_diacritics(self):
-        self.assertEqual(search.pages("potrosnja")[0]["href"], "/usage")
+        self.assertEqual(search.pages("dugorocni")[0]["href"], "/dugorocno")
         self.assertEqual(search.pages("novcanici")[0]["href"], "/wallets")   # 19.11.: Natjecanje is gone
+        # 9.12.: the shared search results leave out the admin groups (Potrošnja is under Sustav)
+        self.assertNotIn("/usage", [p["href"] for p in search.pages("potrosnja")])
 
     def test_tokens_by_name_exact_first(self):
         r = search.search("fartcoin")

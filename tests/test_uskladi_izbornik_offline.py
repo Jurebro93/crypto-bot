@@ -432,11 +432,20 @@ class English(unittest.TestCase):
 
     def test_more_page_rows_and_page_titles(self):
         # pre-deploy review 8.12.: on the English app the "Više" page showed three of the four names in Croatian (a row
-        # there is the name followed by its arrow element, a segment of its own), and so did the new page's <title>
+        # there is the name followed by its arrow element, a segment of its own), and so did the new page's <title>.
+        # 9.12.: "Više" is gone with the five-item menu (IZBORNIK); the four names are now menu items after their icon
+        # element and links in the row under an item, so the same English walk runs over those, for every role
+        english = dict(zip(HREFS, ["Influencers", "Wallets", "Rug check", "Launchpads"]))
+        side = H.side_menu("/pregled", "/pregled")
         for role in ROLES:
-            m, out = walk(visible(H.vise_page({})[1], role))
-            self.assertEqual([k for k in m if k.split("<")[0].strip() in FOUR], [], role)
-            self.assertEqual(names_in(out), ["Influencers", "Wallets", "Rug check", "Launchpads"], role)
+            menu = visible(side, role)
+            under = "".join(visible(H.pod_links(h), role) for h in re.findall(r'<a href="([^"]+)"', menu))
+            m, out = walk(menu + under + visible(H.bottom_bar("/pregled"), role))
+            self.assertEqual([k for k in m if any(n in k for n in FOUR)], [], role)
+            for href, name in english.items():
+                self.assertRegex(out, rf'<a href="{href}"[^>]*>(?:<span class="bi">)?(?:<svg.*?</svg>)?(?:</span>)?'
+                                      rf'{name}</a>', (role, href))
+            self.assertEqual(names_in(walk(under)[1])[:4], list(english.values()), role)
         for name in FOUR:
             self.assertEqual(walk(f"<title>{name} · MemeSonar</title>")[0], [], name)
 
