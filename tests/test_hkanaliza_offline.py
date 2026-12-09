@@ -1022,6 +1022,38 @@ class TestDexSnap(unittest.TestCase):
                                   log=lambda s: None, budget_s=dexsnap.ORDER_GAP_S * 4.5)
             self.assertLessEqual(len(c.order_calls), 6)          # the budget counts for the snapshots as well
 
+    def test_failed_reread_keeps_the_time_of_the_answer(self):
+        """9.12. (second review): a token read in its first week is read again after it; when that read failed, the
+        row kept its old answer but took the failed read's time, so an answer from 2 h after bonding (nothing paid
+        yet) counted as "no paid order" for a later entry. The answer's own time decides; the failed re-read is
+        tried again at most MAX_TRIES times."""
+        with tempfile.TemporaryDirectory() as t:
+            now = NOW
+            created = now - 8 * DAY
+            lt = self._lt(t, [("P1", "T1", "X / SOL", "pumpswap", created, 60000.0)])
+            con = dexsnap.connect(dexsnap.db_path(lt))
+            dexsnap._save_orders(con, "T1", created, created + 2 * H, {"orders": [], "boosts": []})
+            con.commit()
+            con.close()
+            clock = [0.0]
+
+            def sleep(s):
+                clock[0] += s
+
+            calls = 0
+            for k in range(dexsnap.MAX_TRIES + 3):
+                c = FakeClient(fail={"T1"})
+                dexsnap.collect(now=now + k * 7200, client=c, lt_db=lt, sleep=sleep, clock=lambda: clock[0],
+                                log=lambda s: None)
+                calls += len(c.order_calls)
+            self.assertEqual(calls, dexsnap.MAX_TRIES)
+            _paid, read, _s, _i = K._dex({"dex": dexsnap.db_path(lt)})
+            self.assertEqual(read["T1"], created + 2 * H)
+            f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": None}
+            r = _rec(created=created)
+            ctx = TestPointInTime._ctx(self, dex_paid=_paid, dex_read=read)
+            self.assertNotIn("dex_paid", K._factors(r, f, ctx))
+
     def test_no_tracker_db(self):
         with tempfile.TemporaryDirectory() as t:
             out = dexsnap.collect(now=NOW, client=FakeClient(), lt_db=os.path.join(t, "none.db"))
