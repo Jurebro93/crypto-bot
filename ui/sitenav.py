@@ -213,14 +213,16 @@ DD_JS = ("<script>(function(){if(window.__dd)return;window.__dd=1;var T=matchMed
 
 def mobile(lang):
     """Phones: ☰ opens the groups (a <details> element, no JS): under each name the group's hub and at most PHONE
-    more links, then the one button (the CTA group: the prices page, 28.11.). 4 x (1 + 3) + 1 = 17 links at most."""
+    more links, then the one button (the CTA group: the prices page, 28.11.). 4 x (1 + 3) + 1 = 17 links at most;
+    9.12.: + the Hackathon group's hub alone while it is on (its tracker row would otherwise fill Market's place)."""
     lang = "en" if lang == "en" else "hr"
     groups, cta = [], None
     for k, label, hub, _d, rows in menu(lang):
         if k == CTA:
             cta = (hub, label)
             continue
-        groups.append(f"<p class=mg>{esc(label)}</p>" + "".join(f"<a href={h}>{esc(n)}</a>" for h, n, _x in rows[:1 + PHONE]))
+        more = 0 if k == "hackathon" else PHONE   # 9.12.: the judges' page only; its bar links the rest
+        groups.append(f"<p class=mg>{esc(label)}</p>" + "".join(f"<a href={h}>{esc(n)}</a>" for h, n, _x in rows[:1 + more]))
     home, req = cta or (("/pricing", "Pricing") if lang == "en" else ("/hr/cijene", "Cijene"))
     return (f"<details class=mnav><summary aria-label=Menu>☰</summary><div>{''.join(groups)}"
             f"<a class='btn p sm' href={home}>{esc(req)}</a></div></details>")

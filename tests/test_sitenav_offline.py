@@ -14,7 +14,8 @@ class SiteNav(unittest.TestCase):
             m = sitenav.menu(lang)
             # 8.12. (IZBORNIK, revizija, prijedlog 7): five groups that mirror the app's menu (it was coins, kols,
             # tools, learn)
-            self.assertEqual([g[0] for g in m], ["tokens", "kols", "market", "guide", "pricing"])
+            # 9.12. (HK-STRANICE): + the Hackathon group first while ui/hackathon.MENU is on
+            self.assertEqual([g[0] for g in m], ["hackathon", "tokens", "kols", "market", "guide", "pricing"])
             for _k, _label, hub, _d, rows in m:
                 self.assertTrue(rows, hub)
                 self.assertEqual(rows[0][0], hub)                          # the hub leads its group

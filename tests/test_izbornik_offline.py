@@ -11,8 +11,8 @@ on the laptop and in the phone bar; Pregled is the logo. Checked here, offline:
   * the retired pages answer 303 after login (the exact address, GET only), an admin's ?arhiva=1 still opens the old
     view, /paper/izlaz (POST) and /api/paper are not touched, a signed-out visitor gets the login page as before;
   * every new string has its English entry in ui/i18n_en.json, so nothing is queued for a paid translation;
-  * the public menu (ui/sitenav): five groups, at most 20 links in the phone menu and 15 in the footer, Hackathon right
-    after the tracker link, and every address of the sitemap within two clicks of the home page.
+  * the public menu (ui/sitenav): five groups (+ Hackathon first while it is on), at most 20 links in the phone menu and 15 in the footer, the judges'
+    page the first link, and every address of the sitemap within two clicks of the home page.
 No network: the server runs on temporary databases."""
 import importlib
 import json
@@ -35,7 +35,7 @@ sys.path.insert(0, ROOT)
 import run_ui  # noqa: E402  (wires the page modules like the server does)
 from league import roles  # noqa: E402
 from trade import settings  # noqa: E402
-from ui import admstrip, i18n, maknuto, racun, sitenav, umirovljeno, vodic  # noqa: E402
+from ui import admstrip, hackathon, i18n, maknuto, racun, sitenav, umirovljeno, vodic  # noqa: E402
 from ui import html as H  # noqa: E402
 
 ROLES = ("osnovni", "prijatelj", "admin")
@@ -727,12 +727,17 @@ class PublicMenu(unittest.TestCase):
                        ("Guide", "/blog"), ("Pricing", "/pricing")],
                 "hr": [("Tokeni", "/hr/solana-meme-coini"), ("Influenceri", "/hr/influenceri"),
                        ("Tržište", "/hr/makro-situacija"), ("Vodič", "/hr/blog"), ("Cijene", "/hr/cijene")]}
+        hk = {"en": [("Hackathon (judges)", "/hackathon")], "hr": [("Hackathon (suci)", "/hr/hackathon")]}
         for lang in ("en", "hr"):
             m = sitenav.menu(lang)
-            self.assertEqual([(label, hub) for _k, label, hub, _d, _rows in m], want[lang])
+            # 9.12. (HK-STRANICE): the Hackathon group comes first while ui/hackathon.MENU is on
+            self.assertEqual([(label, hub) for _k, label, hub, _d, _rows in m], hk[lang] + want[lang])
+            with mock.patch.object(hackathon, "MENU", False):
+                self.assertEqual([(label, hub) for _k, label, hub, _d, _rows in sitenav.menu(lang)], want[lang])
+            m = m[1:]
             for _k, _label, hub, _d, rows in m:
                 self.assertEqual(rows[0][0], hub)                          # a group starts with its hub
-            flat = [h for _k, _l, _h, _d, rows in m for h, _n, _x in rows]
+            flat = [h for _k, _l, _h, _d, rows in sitenav.menu(lang) for h, _n, _x in rows]
             self.assertEqual(len(flat), len(set(flat)))                    # no page twice
             guide = [h for h, _n, _d in m[3][4]]
             tools = ("/rug-check", "/how-to-buy", "/best-crypto-tools") if lang == "en" else \
@@ -745,10 +750,11 @@ class PublicMenu(unittest.TestCase):
         from analytics import ga4
         cookie = "<a href=# data-cc-open>Cookie settings</a>"
         for lang, home, page in (("en", "/", "/glossary"), ("hr", "/hr", "/hr/rjecnik")):
-            self.assertEqual(sitenav.mobile(lang).count("<a "), 17)        # 4 x (hub + 3) + the prices button
+            # 9.12. (HK-STRANICE): the Hackathon hub + 3 full groups + Market (hub + 2: the tracker moved) + the button
+            self.assertEqual(sitenav.mobile(lang).count("<a "), 17)
             self.assertLessEqual(sitenav.mobile(lang).count("<a "), 20)
-            self.assertEqual(sitenav.mobile(lang).count("<p class=mg>"), 4)
-            self.assertEqual(sitenav.footer(lang).count("<a "), 8)         # with Hackathon
+            self.assertEqual(sitenav.mobile(lang).count("<p class=mg>"), 5)
+            self.assertEqual(sitenav.footer(lang).count("<a "), 7)         # Hackathon first, the tracker left out
             with mock.patch.object(ga4, "settings_link", return_value=cookie):   # the longest footer: analytics on
                 for path in (home, page):
                     html = public_page(path)
@@ -758,7 +764,7 @@ class PublicMenu(unittest.TestCase):
                     self.assertIn("class=fcols", foot)
                     n = foot.count("<a ")
                     self.assertLessEqual(n, 15, path)
-                    self.assertEqual(n, 13 if path == home else 12, path)  # 8 + 3 + cookie (+ the language switch)
+                    self.assertEqual(n, 12 if path == home else 11, path)  # 7 + 3 + cookie (+ the language switch)
         # the hub links that stay in the footer (the brief's list), in both languages
         stay = {"en": ("/solana-meme-coins", "/influencers", "/macro-situation", "/rug-check", "/how-to-buy", "/blog",
                        "/pricing", "/check-influencer"),
@@ -770,18 +776,24 @@ class PublicMenu(unittest.TestCase):
                 self.assertIn(h, foot, h)
             self.assertIn("/hr" if lang == "en" else "/", foot)            # the language switch, as before
 
-    def test_hackathon_stays_right_after_the_tracker_until_it_is_switched_off(self):
+    def test_hackathon_comes_first_until_it_is_switched_off(self):
+        # 9.12. (HK-STRANICE; owner: "kako da sudac nađe to"): the judges' page is the first link of the phone menu,
+        # the footer and the top bar; the tracker is in its group (top bar) and on its page's bar
         from ui import hackathon
         pairs = {"en": ("/graduation-survival", "/hackathon"), "hr": ("/hr/prezivljavanje-nakon-bondanja", "/hr/hackathon")}
         for lang, (tracker, hack) in pairs.items():
             for where in (sitenav.mobile(lang), sitenav.footer(lang), sitenav.nav(lang)):
-                got = hrefs(where)
-                self.assertEqual(got[got.index(tracker) + 1], hack, lang)
-        with mock.patch.object(hackathon, "MENU", False):                  # 22.12.: the item leaves, the counts drop
+                self.assertEqual(hrefs(where)[0], hack, lang)
+            self.assertEqual(hrefs(sitenav.nav(lang))[:2], [hack, tracker])   # the group, then its tracker row
+            self.assertNotIn(tracker, hrefs(sitenav.footer(lang)))
+        with mock.patch.object(hackathon, "MENU", False):                  # 22.12.: the group leaves, the tracker is back
             for lang, (tracker, hack) in pairs.items():
                 self.assertNotIn(hack, hrefs(sitenav.mobile(lang) + sitenav.footer(lang) + sitenav.nav(lang)))
+                self.assertIn(tracker, hrefs(sitenav.mobile(lang)))
+                self.assertIn(tracker, hrefs(sitenav.footer(lang)))
                 self.assertEqual(sitenav.footer(lang).count("<a "), 7)
                 self.assertEqual(sitenav.mobile(lang).count("<a "), 17)    # the Market group still fills its three
+                self.assertEqual(sitenav.nav(lang).count("<div class='dd hm'>"), 4)
 
     def test_limits_hold_with_every_plugin_on(self):
         mod = types.ModuleType("fakeplug_izbornik")
@@ -793,8 +805,9 @@ class PublicMenu(unittest.TestCase):
         sitenav.PLUGINS = old + ("fakeplug_izbornik",)
         try:
             for lang in ("en", "hr"):
-                self.assertEqual(sitenav.mobile(lang).count("<a "), 17)
-                self.assertEqual(sitenav.footer(lang).count("<a "), 8)
+                self.assertEqual(sitenav.mobile(lang).count("<a "), 18)    # 9.12.: Market fills its three again
+                self.assertLessEqual(sitenav.mobile(lang).count("<a "), 20)
+                self.assertEqual(sitenav.footer(lang).count("<a "), 7)
                 m = {k: [h for h, _n, _d in rows] for k, _l, _h, _d, rows in sitenav.menu(lang)}
                 self.assertEqual(m["kols"][1], "/x-macro")                 # right after the ranking, in its group
                 self.assertIn("/x-a", m["tokens"])                         # the group keys from before 8.12. still work
@@ -831,7 +844,7 @@ class PublicMenu(unittest.TestCase):
                 fn = getattr(importlib.import_module(mod), "nav_items", None)
                 for row in (fn(lang) if fn else []):
                     self.assertIn(row[1].rstrip("/"), nav, (mod, row[1]))
-            self.assertEqual(sitenav.nav(lang).count("<div class='dd hm'>"), 4)   # Pricing is the top bar's button
+            self.assertEqual(sitenav.nav(lang).count("<div class='dd hm'>"), 5)   # + Hackathon; Pricing is the button
             self.assertNotIn("class=lnk href=" + sitenav.GROUPS[lang]["pricing"][1], sitenav.nav(lang))
 
     def test_every_sitemap_address_is_within_two_clicks_of_the_home_page(self):
