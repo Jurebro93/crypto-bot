@@ -804,8 +804,11 @@ class Page(unittest.TestCase):
         self.assertEqual(fig(self.page("en", blk), "rugmin"), "")
 
     def test_months_heatmap(self):
-        for lang, inc, unripe in (("en", "incomplete month", "not enough tokens old enough yet"),
-                                  ("hr", "nepotpun mjesec", "još nema dovoljno tokena te starosti")):
+        # review N13: the star says what it measures; "incomplete month" clashed with the rug table's complete months
+        for lang, inc, unripe in (("en", "we found under half of pump.fun&#x27;s migrations that month",
+                                   "not enough tokens old enough yet"),
+                                  ("hr", "taj smo mjesec našli manje od polovice pump.fun migracija",
+                                   "još nema dovoljno tokena te starosti")):
             html = self.page(lang)
             f = fig(html, "months")
             self.assertLess(f.index("12/26"), f.index("10/26"))                 # newest first
