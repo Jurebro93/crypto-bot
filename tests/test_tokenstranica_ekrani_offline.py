@@ -234,6 +234,70 @@ class Pages(RB.Base):
         self.assertTrue(v.startswith("The price is"), v)
 
 
+class App(RB.Base):
+    """The app's /token/<mint> (ui/pages.token): the same two screens; the owner's blocks and the real-money button as
+    they were; no new text that would need a translation call."""
+
+    KUPI = '<button type="button" class="tkp-btn p adm-only" data-buy>Kupi</button>'
+
+    def render(self):
+        from unittest import mock
+        self.refresh()
+        pts = [(NOW - 86400 + i * 1200, 11e6 + i * 2e4) for i in range(73)]
+        with mock.patch("ui.tokenchart.series", return_value=pts):
+            return self.app(A)
+
+    def test_two_screens_and_the_owner_blocks_below(self):
+        html = self.render()
+        order = ['class="tkp-dh"', '<div class="tc" id="tc">', "ms-panel ms-verdict", self.KUPI, 'class="tkp-mk"',
+                 "<div class=tkv-t>", "id=raspon", ">Novčanici koje pratimo<", 'id="provjera-ruga"',
+                 "<details class=tkv-more id=more>", ">Tko ga je zvao<", ">Kako je dobio ocjenu<",
+                 "id=stranica-tokena", 'id="qb-sheet"']
+        pos = [html.index(x) for x in order]
+        self.assertEqual(pos, sorted(pos), [o for o, p in sorted(zip(order, pos), key=lambda x: x[1])])
+        self.assertEqual(html.count("<details class=tkv-more"), 1)
+        self.assertEqual(html.count(self.KUPI), 1)                              # the real-money button, as it was
+        more = html[slice(*more_span(html))]
+        self.assertNotIn("id=stranica-tokena", more)                           # the owner's block is not folded away
+        self.assertNotIn('id="qb-sheet"', more)
+        self.assertIn("d.open=true", html)                                     # #slojevi, #puls open "More"
+        self.assertNotIn("viewBox='0 0 640 220'", html)                       # no static chart in the fresh block
+        self.assertNotIn("class=charts", html)
+
+    def test_buy_sheet_and_button_unchanged(self):
+        from ui import quickbuy
+        html = self.render()
+        self.assertIn(quickbuy.buy_sheet(A, "MIDA", None), html)
+        self.assertIn('<div class="tkp-btns">' + self.KUPI, html)
+
+    def test_more_opens_with_sve(self):
+        from unittest import mock
+        from ui import pages
+        self.refresh()
+        orig = pages.token
+        with mock.patch.object(pages, "token", side_effect=lambda mint, qs: orig(mint, {"sve": "1"})):
+            html = self.app(A)                                                 # "Otvori sve" (?sve=1)
+        self.assertIn("<details class=tkv-more id=more open>", html)
+        self.assertIn("<details class=tkv-more id=more>", self.app(A))         # closed otherwise
+
+    def test_new_app_text_needs_no_translation_call(self):
+        html = self.render()
+        chart = html[html.index('<div class="tc" id="tc">'):html.index('<div class="ms-panel ms-verdict')]
+        summary = re.search(r"<details class=tkv-more id=more><summary>.*?</summary>", html, re.S).group(0)
+        for part in (chart, summary):
+            missing, out = RB.walk_en(part)
+            self.assertEqual(missing, [], missing[:5])
+        self.assertIn('<div class="tc-hr" lang=hr translate=no>', chart)
+        self.assertIn('<div class="tc-en" lang=en translate=no>', chart)
+        self.assertIn("Market cap", chart)
+        self.assertIn("Tržišna vrijednost", chart)
+        self.assertIn(">More<", summary)
+        self.assertIn(">Više<", summary)
+        from ui import tokenchart
+        for css in (tokenchart.CSS, T.TK_APP_CSS):
+            self.assertIn("html[lang=en]", css)
+
+
 class Units(unittest.TestCase):
     def test_promjena(self):
         now = 1_800_000_000 // D * D

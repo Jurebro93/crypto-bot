@@ -968,6 +968,24 @@ def vise_html(lang, body, parts=()):
     return f"<details class=tkv-more id=more><summary>{t['more']}{sub}</summary>{body}</details>"
 
 
+# the app (ui/pages.token) is written in Croatian and translated on the way out (ui/i18n): its "More" comes in both
+# languages (translate=no) and the page language shows one, without a translation call
+TK_APP = {"hr": ("Više", "tko ga je zvao · kako je dobio ocjenu · tržište i token"),
+          "en": ("More", "who called it · how it got its grade · the market and the token")}
+TK_APP_CSS = (".tkv-more .tkv-en{display:none}html[lang=en] .tkv-more .tkv-en{display:block}"
+              "html[lang=en] .tkv-more .tkv-hr{display:none}")
+
+
+def vise_app_html(body, opened=False):
+    """The app's "More": the same <details id=more> as the public page, its summary in both languages."""
+    if not body:
+        return ""
+    lab = "".join(f"<div class=tkv-{j} lang={j} translate=no>{TK_APP[j][0]}<span>{esc(TK_APP[j][1])}</span></div>"
+                  for j in ("hr", "en"))
+    return (f"<style>{TK_APP_CSS}</style><details class=tkv-more id=more{' open' if opened else ''}><summary>{lab}"
+            f"</summary>{body}</details>")
+
+
 def oznake_poziva(calls, now=None, delay_s=0):
     """Chart markers for the first clean call of each account: [(ts, "call", 1, "@handle" | "Telegram: name")],
     oldest first. now / delay_s: a public page never marks a call younger than delay_s."""
