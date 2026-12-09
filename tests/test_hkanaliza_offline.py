@@ -618,6 +618,26 @@ class TestSecondReview(unittest.TestCase):
             self.assertEqual(trk.first, {"W": 1000})
             self.assertEqual(first, 1000 + DAY)
 
+    def test_tracked_coverage_starts_when_tracking_did(self):
+        """A wallet's trade history read at its first scoring reaches back before any wallet was followed. A
+        graduation from before the first good score row could not have had a tracked buy, so the factor is unknown
+        for it, not "no": the coverage starts at the first good score row, not at the oldest stored trade."""
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "wallets.db")
+            w = sqlite3.connect(p)
+            w.execute("CREATE TABLE wallet_pnl (wallet TEXT, ts INTEGER, realized_sol REAL, unrealized_sol REAL, "
+                      "win_rate REAL, closed INTEGER, score REAL, copy_score REAL, PRIMARY KEY (wallet, ts))")
+            w.execute("CREATE TABLE wallet_trades (wallet TEXT, sig TEXT, ts INTEGER, mint TEXT, tokens REAL, "
+                      "sol REAL, kind TEXT)")
+            w.executemany("INSERT INTO wallet_pnl VALUES (?,?,0,0,0,0,?,?)", [("W", 1000, 80, 70)])
+            w.executemany("INSERT INTO wallet_trades VALUES (?,?,?,?,1,-1,'buy')",
+                          [("W", "s0", 500, "T0"), ("W", "s1", 1000 + DAY, "T1")])
+            w.commit()
+            w.close()
+            _trk, firsts, first = K._tracked({"wallets": p}, {"T0", "T1"})
+            self.assertEqual(set(firsts), {"T1"})
+            self.assertEqual(first, 1000)
+
     def test_first_buyers_only_from_complete_reads(self):
         """The trades API pages from the newest trade back; when the read stops before the graduation (snipers
         complete = 0), the buyers it saw in the first 30 minutes are not the first buyers. They are never listed or
