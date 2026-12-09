@@ -1398,10 +1398,8 @@ def _sol_reason(res, lang):
 
 
 def _about(v, lang):
-    """An expected count in plain form: whole numbers as they are, others with one decimal (HR decimal comma)."""
-    s = f"{v:.1f}"
-    s = s[:-2] if s.endswith(".0") else s
-    return s if lang == "en" else s.replace(".", ",")
+    """An expected count as a whole number, as the tracker's creators table prints it ("about 8 of 12")."""
+    return _num(round(v), lang)
 
 
 def _day(ts, lang):

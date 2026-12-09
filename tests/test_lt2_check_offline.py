@@ -422,13 +422,13 @@ class Creator(Db):
         self.assertIn(f"Lansirao ga je novčanik {link}.", hr)
         self.assertEqual(en.count(self.w), 2)                      # the link and its title, nowhere as plain text
         for want in ("Who launched it", "3 earlier graduations we tracked from this wallet.",
-                     "Died within a day: 2 of 3 (all graduations of the same months: about 1.6 of 3).",
+                     "Died within a day: 2 of 3 (all graduations of the same months: about 2 of 3).",
                      "Rug in the first 6 hours: 1 of 3 measured.", "Alive at 7 days: 0 of 2.", "Graduated from ",
                      "rug in its first 6 hours", "alive at 7 days", "Facts only (counts and dates).",
                      f'<a href="{LT.PUB["en"]}#method">How we count</a>'):
             self.assertIn(want, en)
         for want in ("Tko ga je lansirao", "Ranija bondanja ovog novčanika koja smo pratili: 3.",
-                     "Umrlo unutar jednog dana: 2 od 3 (sva bondanja istih mjeseci: oko 1,6 od 3).",
+                     "Umrlo unutar jednog dana: 2 od 3 (sva bondanja istih mjeseci: oko 2 od 3).",
                      "Rug u prvih 6 sati: 1 od 3 izmjerenih.", "Živo nakon 7 dana: 0 od 2.", "rug u prvih 6 sati",
                      "Samo činjenice (brojevi i datumi).", f'<a href="{LT.PUB["hr"]}#method">Kako brojimo</a>'):
             self.assertIn(want, hr)
@@ -517,7 +517,7 @@ class Creator(Db):
         self.assertNotIn(short(self.w), en)
         self.assertIn("The creator wallet is known; its address is not shown.", en)
         self.assertIn("Novčanik kreatora je poznat; adresa se ne prikazuje.", hr)
-        self.assertIn("Died within a day: 2 of 3 (all graduations of the same months: about 1.6 of 3).", en)
+        self.assertIn("Died within a day: 2 of 3 (all graduations of the same months: about 2 of 3).", en)
         self.assertNotIn("Earlier0", en)                            # its other tokens would lead straight to it
 
     def test_not_listable_or_on_the_owners_list_counts_without_the_address(self):
@@ -642,7 +642,7 @@ class CreatorFromTheCurve(Db):
                              "last_ts": NOW - 20 * 86400, "items": []}
         en, _net = self.live(w)
         self.assertIn("2 earlier graduations we tracked from this wallet.", en)
-        self.assertIn("Died within a day: 2 of 2 (all graduations of the same months: about 1.1 of 2).", en)
+        self.assertIn("Died within a day: 2 of 2 (all graduations of the same months: about 1 of 2).", en)
         self.assertIn(short(w), en)
 
     def test_a_pda_on_the_curve_is_no_creator(self):
@@ -704,7 +704,7 @@ class Rug(Db):
         self.assertEqual(self.line(hr), ("rug", "Rug u 14. minuti: u prvih 6 sati pao je 80 % ili više unutar 5 "
                                                 "minuta i nije se vratio na polovicu."))
         self.assertIn(f'href="https://solscan.io/account/{w}"', en)
-        self.assertIn("Died within a day: 4 of 4 (all graduations of the same months: about 2.9 of 4).", en)
+        self.assertIn("Died within a day: 4 of 4 (all graduations of the same months: about 3 of 4).", en)
         self.assertIn("Rug in the first 6 hours: 3 of 4 measured.", en)
         with lt2_module(self.fake), summary_with(contract()):
             r = self.check(r0)                 # the fake network raises on any CoinGecko request
@@ -922,10 +922,10 @@ class CreatorReason(Db):
         r = self.res()
         en, hr = K.reasons(r, "en"), K.reasons(r, "hr")
         want = ("Earlier graduations we tracked from the same wallet: 12. Died within a day: 11 of 12 (all "
-                "graduations of the same months: about 8.2 of 12).")
+                "graduations of the same months: about 8 of 12).")
         self.assertIn(want, en)
         self.assertIn("Ranija bondanja istog novčanika koja smo pratili: 12. Umrlo unutar jednog dana: 11 od 12 "
-                      "(sva bondanja istih mjeseci: oko 8,2 od 12).", hr)
+                      "(sva bondanja istih mjeseci: oko 8 od 12).", hr)
         self.assertLessEqual(len(en), 3)
         self.assertEqual(len(en), len(hr))
         self.assertFalse(B58.search(" ".join(en + hr)))                # a reason never carries the address
