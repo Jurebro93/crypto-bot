@@ -999,7 +999,10 @@ def live_now(r, nw):
     return nw
 
 
-def coin_view(r, lang="en", now=None):
+_READ = object()
+
+
+def coin_view(r, lang="en", now=None, z=_READ):
     """The coin list row of a top 100 page with the token's stored record applied (zapis/; 8.12., prijedlog 10): ONE
     value for price, market cap, liquidity, 24 h volume and holders, read by every part of the page (lead, cards,
     rug check, charts, FAQ, description, the text under the cards). Without a record: the row itself, untouched, and
@@ -1008,9 +1011,11 @@ def coin_view(r, lang="en", now=None):
       hold_kind              whose holder count it is (the list's own Jupiter count stays the live row's)
       vol0, liq0             the 24 h volume / the liquidity is a measured zero
       labels                 {card index: label} where the card's usual label would be wrong
-      note                   the "as of" line for numbers the record could not give fresh ("" as a rule)."""
+      note                   the "as of" line for numbers the record could not give fresh ("" as a rule).
+    z: the token's record when the caller already read it (ui/coins.shown reads the whole list at once; None = none)."""
     from tokenstranice import podaci
-    z = podaci.zapis_of(r.get("mint"), now)
+    if z is _READ:
+        z = podaci.zapis_of(r.get("mint"), now)
     if not z:
         return r
     t = L[lang]

@@ -317,7 +317,51 @@ def shown():
         out = rows
     for i, r in enumerate(out, 1):
         r["rank"] = i
+    return zapis(out)
+
+
+# 8.12. (zapis/, prijedlog 10 korak 3): what a list row prints is what the coin's page prints
+LIVE = ("price", "mcap", "liq", "vol24", "holders")
+VIEW = ("mcap_kind", "fdv", "liq_kind", "vol24_kind", "hold_kind", "vol0", "liq0")
+
+
+def zapis(rows, now=None, zmap=None):
+    """The rows with each coin's stored record applied the way its page applies it (ui/tokenstranica.coin_view): one
+    price, market cap, liquidity, 24 h volume and holder count per coin on the list, the hubs, the daily lists and the
+    page. Display only: which coins are listed and their ranks were decided above on the list's own values, which stay
+    under "live" (the daily lists' membership rules read them). "zapis_view" keeps only the language-free part of the
+    page's view (mcap_kind "fdv" + fdv: only the fully diluted value is known; mcap is then None). Without the record,
+    or on any error: the rows untouched. zmap: test seam ({mint: record})."""
+    if not rows:
+        return rows
+    try:
+        from tokenstranice import podaci
+        from ui import tokenstranica as TS
+        if zmap is None:
+            zmap = podaci.zapisi_of([r["mint"] for r in rows], now)
+        if not zmap:
+            return rows
+        out = []
+        for r in rows:
+            z = zmap.get(r["mint"])
+            if not z:
+                out.append(r)
+                continue
+            v = TS.coin_view(r, "en", now, z=z)
+            if v is r:
+                out.append(r)
+                continue
+            v["live"] = {k: r.get(k) for k in LIVE}
+            v["zapis_view"] = {k: (v.get("zapis_view") or {}).get(k) for k in VIEW}
+            out.append(v)
+    except Exception:  # noqa: BLE001 - all or nothing
+        return rows
     return out
+
+
+def live(r, k):
+    """The list's own value of a row (before the record was applied): what the membership rules read."""
+    return (r.get("live") or r).get(k)
 
 
 def coin(slug):
