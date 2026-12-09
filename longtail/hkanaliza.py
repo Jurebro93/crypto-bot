@@ -334,7 +334,8 @@ def _tool_recs(paths, tokens):
     try:
         rows = _q(dc, "SELECT token, opened_ts, entry_mcap FROM trades WHERE opened_ts IS NOT NULL")
         if not rows:
-            rows = [(t, ts, None) for t, ts in _q(dc, "SELECT token, opened_ts FROM trades WHERE opened_ts IS NOT NULL")]
+            rows = [(t, ts, None) for t, ts in
+                    _q(dc, "SELECT token, opened_ts FROM trades WHERE opened_ts IS NOT NULL")]
         for tok, ts, mc in rows:
             if tok in tokens:
                 out.setdefault(tok, []).append((int(ts), mc, "demo"))
@@ -449,7 +450,8 @@ def _callers(paths):
     try:
         for sql in ("SELECT handle, ts, max24 FROM calls WHERE kind = 'call' AND max24 IS NOT NULL "
                     "AND (bad IS NULL OR bad = '') ORDER BY handle, ts",
-                    "SELECT handle, ts, max24 FROM calls WHERE kind = 'call' AND max24 IS NOT NULL ORDER BY handle, ts"):
+                    "SELECT handle, ts, max24 FROM calls WHERE kind = 'call' AND max24 IS NOT NULL "
+                    "ORDER BY handle, ts"):
             try:
                 cur = con.execute(sql)
             except sqlite3.Error as e:
@@ -471,8 +473,8 @@ def _tracked(paths, tokens):
     con = _ro(paths.get("wallets"))
     since, trades, first = {}, {}, None
     try:
-        for w, ts in _q(con, "SELECT wallet, MIN(ts) FROM wallet_pnl WHERE score >= ? OR copy_score >= ? GROUP BY wallet",
-                        (TRACK_SCORE, TRACK_COPY)):
+        for w, ts in _q(con, "SELECT wallet, MIN(ts) FROM wallet_pnl WHERE score >= ? OR copy_score >= ? "
+                             "GROUP BY wallet", (TRACK_SCORE, TRACK_COPY)):
             since[w] = int(ts)
         if since:
             names = {}
@@ -814,8 +816,8 @@ def _factors(rec, f, ctx):
         t1 = ctx["trending"].get(pool)
         out["trending"] = t1 is not None and t1 < te
     liq = ctx["liq0"].get(pool)
-    if liq is not None:
-        out["liq_deep"] = liq >= LIQ_DEEP
+    if liq is not None and liq[1] < te:
+        out["liq_deep"] = liq[0] >= LIQ_DEEP
     return out
 
 
@@ -947,7 +949,8 @@ def _rule_dict(fr, recs_by, lp_of):
         "direction": fr["dir"],
         "n": n, "rate": _r(rate), "lo": _r(lo), "hi": _r(hi),
         "base": {"n": base_n, "rate": _r(base_rate)},
-        "older": {"n": o[0], "rate": _r(o[2]), "lo": _r(o[3]), "hi": _r(o[4]), "base_rate": _r(o[6] / o[5] if o[5] else None)},
+        "older": {"n": o[0], "rate": _r(o[2]), "lo": _r(o[3]), "hi": _r(o[4]),
+                  "base_rate": _r(o[6] / o[5] if o[5] else None)},
         "newest": {"n": w[0], "rate": _r(w[2]), "lo": _r(w[3]), "hi": _r(w[4]),
                    "base_rate": _r(w[6] / w[5] if w[5] else None)},
         "held": fr["held"],
@@ -999,8 +1002,8 @@ def _compute(lcon, P, now, log):
     if not fates:
         return _empty(now, "The tracker has no graduations with a price path yet.")
     tokens = {f["token"]: f["pool"] for f in fates.values() if f.get("token")}
-    meta = {r[0]: {"price0": r[1], "fdv0": r[2], "liq0": r[3]} for r in
-            _q(lcon, "SELECT pool, price0, fdv0, liq0 FROM pools") if r[0] in fates}
+    meta = {r[0]: {"price0": r[1], "fdv0": r[2], "liq0": r[3], "seen": r[4]} for r in
+            _q(lcon, "SELECT pool, price0, fdv0, liq0, first_seen_ts FROM pools") if r[0] in fates}
     lp_of = {p: (f.get("launchpad") or "?") for p, f in fates.items()}
     inv = []
 
@@ -1052,7 +1055,8 @@ def _compute(lcon, P, now, log):
     dex_paid, dex_snaps, dex_info = part("dex", lambda: _dex(P), ({}, {}, {"since": None, "read": 0, "snaps": 0}))
     trending = {r[0]: r[1] for r in _q(lcon, "SELECT pool, MIN(ts) FROM trending GROUP BY pool")}
     tcov = _q(lcon, "SELECT MIN(ts), MAX(ts) FROM trending")
-    ctx = {"calls": calls, "calls_from": calls_from, "callers": callers, "tracked_since": tracked_since, "tracked_trades": tracked_trades,
+    ctx = {"calls": calls, "calls_from": calls_from, "callers": callers,
+           "tracked_since": tracked_since, "tracked_trades": tracked_trades,
            "tracked_from": tracked_from, "first_buyers": first_buyers, "prior": prior,
            "creators": _creator_index(fates), "mentions": mentions, "mentions_from": mentions_from,
            "dex_paid": dex_paid,
@@ -1061,7 +1065,10 @@ def _compute(lcon, P, now, log):
            "snipers": {r[0]: (r[1], r[2], r[3]) for r in
                        _q(lcon, "SELECT pool, top5_buy_share, sold_30m_share, complete FROM snipers")},
            "trending": trending, "trending_cov": tcov[0] if tcov and tcov[0][0] is not None else None,
-           "liq0": {p: m["liq0"] for p, m in meta.items() if m.get("liq0") is not None}}
+           # liquidity "at graduation" only where it was read within the first hour (the live collector's discovery;
+           # a pool found later has the liquidity of that later moment), and it counts only once it was read
+           "liq0": {p: (m["liq0"], m["seen"]) for p, m in meta.items() if m.get("liq0") is not None and m.get("seen")
+                    and fates[p]["created_ts"] and m["seen"] - fates[p]["created_ts"] <= H}}
     recs_by = {}
     for r in entries:
         fm, om = _masks(_factors(r, fates[r[R_POOL]], ctx))
@@ -1140,7 +1147,7 @@ def _collecting(dex_info):
              "text": f"Read for {dex_info.get('read', 0):,} tokens so far, newest first, a few thousand a day."}]
 
 
-# ---------- boxes ------------------------------------------------------------------------------------------------------
+# ---------- boxes -----------------------------------------------------------------------------------------------------
 
 def _box_lines(r):
     a = r["after"]
@@ -1202,7 +1209,8 @@ def _wait_box(recs_by, split_ts):
         return None
     first, last = good[0], good[-1]
     r1, r2 = first[1][0][1] / first[1][0][0], last[1][0][1] / last[1][0][0]
-    lines = [f"In the past, of tokens still trading {first[0]} h after bonding, {_pct(r1)} were alive 7 days after bonding "
+    lines = [f"In the past, of tokens still trading {first[0]} h after bonding, {_pct(r1)} were alive 7 days after "
+             "bonding "
              f"(n = {first[1][0][0]:,}); of those still trading {last[0]} h after bonding, {_pct(r2)} "
              f"(n = {last[1][0][0]:,})."]
     if first[1][1][0] >= MIN_NEW and last[1][1][0] >= MIN_NEW:
@@ -1222,7 +1230,8 @@ BOND_WORDS = {"kupnja_log": "the size of the creator's own first buy", "bez_kupn
               "dev_ranijih_s_ishodom_log": "how many earlier tokens of the creator had a known outcome",
               "dev_ranije_bondao": "an earlier token of the creator had bonded",
               "dev_ranije_10k": "an earlier token of the creator had reached 10k $",
-              "mayhem": "Mayhem Mode", "sezonsko_ime": "a seasonal name", "pool_drugi": "launched outside the usual pool",
+              "mayhem": "Mayhem Mode", "sezonsko_ime": "a seasonal name",
+              "pool_drugi": "launched outside the usual pool",
               "guzva_log": "how many launches there were in the last 10 minutes"}
 
 
@@ -1461,7 +1470,7 @@ def _lookalikes(r, f, fv, fates, ctx, recs_by):
     return out
 
 
-# ---------- wallets, social, inventory ---------------------------------------------------------------------------------
+# ---------- wallets, social, inventory --------------------------------------------------------------------------------
 
 def _wallets(first_buyers, fates, winners, tracked_since, ctx):
     """Wallets that were first buyers in several winners, then wallets that were first buyers in many graduations
@@ -1514,7 +1523,8 @@ def _wallets(first_buyers, fates, winners, tracked_since, ctx):
         out.append({"wallet": w, "first_buyer_in": s[0], "x2": s[1], "dead": s[2], "in_winners": s[3],
                     "tracked": w in tracked_since, "recent": recent,
                     "text": (f"Among the first {FIRST_N} buyers of {s[0]} graduations (seen {_date(first_ts)} to "
-                             f"{_date(last_ts)}): {s[1]} reached 2x their graduation price in their first week, {s[2]} died within it"
+                             f"{_date(last_ts)}): {s[1]} reached 2x their graduation price in their first week, "
+                             f"{s[2]} died within it"
                              + (f"; first buyer in {s[3]} of the tokens below" if s[3] else "") + ".")})
     return out
 
@@ -1578,7 +1588,7 @@ def _inventory(lcon, P, fates, entries, calls, tracked_trades, mentions, dex_inf
     return inv
 
 
-# ---------- the job ----------------------------------------------------------------------------------------------------
+# ---------- the job ---------------------------------------------------------------------------------------------------
 
 COMPUTE_EVERY_S = float(os.environ.get("HKANALIZA_EVERY_H", "3")) * H
 
@@ -1651,17 +1661,19 @@ SAMPLE = {
               {"kind": "wait", "title": "SAMPLE wait", "lines": ["SAMPLE (n = 300)."], "rule_ids": []},
               {"kind": "before_bonding", "title": "SAMPLE before", "lines": ["SAMPLE (n = 5000)."], "rule_ids": []}],
     "social": {"n_tokens_with_mentions": 40, "text": "SAMPLE social text (n = 40).",
-               "rows": [{"token": "SAMPLEtok1Gx7Pq", "symbol": "SAMPLE1", "slug": "sample1-smpl1a",
+               "rows": [{"token": "SMPLtok1Gx7PqRw3Ez5Ty8Uk2Hj4Nb6Vc9pump", "symbol": "SAMPLE1",
+                         "slug": "sample1-smpl1a",
                          "mentions_before_entry": 3, "calls_before_entry": 1, "first_mention_ts": 1795000000}]},
     "before_bonding": {"n": 5000, "auc": 0.71, "top1_precision": 0.12, "top5_precision": 0.06, "base_rate": 0.01,
                        "text": "SAMPLE before-bonding text (n = 5000).", "signals": ["SAMPLE signal"]},
     "wallets": [{"wallet": "SMPLwa11et7Kq3Zr9Vx2Ny5Mb8Lc4Hd6Fg1Jt", "first_buyer_in": 9, "x2": 5, "dead": 2,
                  "in_winners": 2, "tracked": False,
-                 "recent": [{"symbol": "SAMPLE1", "pool": "SMPLpoo1Aq9Wz3Xe7Rt5Yu2Io8Pa4Sd6Fg", "ts": 1795000000,
+                 "recent": [{"symbol": "SAMPLE1", "pool": "SMPLpoo1Aq9Wz3Xe7Rt5Yu2Ho8Pa4Sd6Fg", "ts": 1795000000,
                              "x": 3.2}],
                  "text": "SAMPLE wallet text (n = 9)."}],
     "winners": [{
-        "slug": "sample1-smpl1a", "token": "SAMPLEtok1Gx7Pq", "pool": "SMPLpoo1Aq9Wz3Xe7Rt5Yu2Io8Pa4Sd6Fg",
+        "slug": "sample1-smpl1a", "token": "SMPLtok1Gx7PqRw3Ez5Ty8Uk2Hj4Nb6Vc9pump",
+        "pool": "SMPLpoo1Aq9Wz3Xe7Rt5Yu2Ho8Pa4Sd6Fg",
         "name": "SAMPLE1 / SOL", "symbol": "SAMPLE1", "launchpad": "pump.fun", "graduated_ts": 1795000000,
         "fdv_grad": 60000.0,
         "entry": {"kind": "rule", "ts": 1795010000, "mcap": 250000, "price": 0.00025, "source": "rule entry",
@@ -1684,7 +1696,8 @@ SAMPLE = {
         "creator": {"wallet": None, "launched": 2, "died": 2, "crashed": 0,
                     "period": {"from": 1794000000, "to": 1795000000, "n": 3}},
         "holders": {"at_grad": 300, "at_1h": 520, "at_24h": 900, "max_7d": 1100},
-        "lookalikes": [{"symbol": "SAMPLE2", "pool": "SMPLpoo2Bw8Xc4Vn6Mk2Lj9Hg3Fd5Sa7Qe", "token": "SAMPLEtok2Hy8Rr",
+        "lookalikes": [{"symbol": "SAMPLE2", "pool": "SMPLpoo2Bw8Xc4Vn6Mk2Lj9Hg3Fd5Sa7Qe",
+                        "token": "SMPLtok2Hy8RrQw4Ex6Ry9Tu3Gh5Jk7Mn2pump",
                         "why_similar": "SAMPLE similar.", "outcome": "SAMPLE died 30 h after the entry."}],
     }],
     "collecting": [{"what": "SAMPLE DexScreener snapshots", "since_ts": 1796900000, "text": "SAMPLE collecting."}],

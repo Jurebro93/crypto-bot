@@ -218,6 +218,14 @@ class TestShape(Base):
             self.assertEqual(set(s["winners"][0]), set(self.d["winners"][0]))
         for w in s["wallets"] + [b for x in s["winners"] for b in x["first_buyers"]]:
             self.assertFalse(lt2._on_curve(w["wallet"]))   # made-up strings, never a real key
+        b58 = __import__("re").compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
+        addrs = [w["wallet"] for w in s["wallets"]]
+        for x in s["winners"]:
+            addrs += [x["token"], x["pool"]] + [b["wallet"] for b in x["first_buyers"]]
+            addrs += [lk["pool"] for lk in x["lookalikes"]] + [lk["token"] for lk in x["lookalikes"]]
+        for a in addrs:
+            self.assertRegex(a, b58)
+            self.assertTrue(a.startswith("SMPL"))
 
     def test_planted_rule_found_and_held(self):
         r = [x for x in self.d["rules"] if x["outcome"]["key"] == "x2_before_half" and x["direction"] == "up"
@@ -290,7 +298,8 @@ def _rec(eid="age_6h", te=None, created=1_000_000, steady=None):
 
 class TestPointInTime(unittest.TestCase):
     def _ctx(self, **kw):
-        ctx = {"calls": {}, "calls_from": 0, "callers": K._Callers(), "tracked_since": {}, "tracked_trades": {}, "tracked_from": 0,
+        ctx = {"calls": {}, "calls_from": 0, "callers": K._Callers(), "tracked_since": {}, "tracked_trades": {},
+               "tracked_from": 0,
                "first_buyers": {}, "prior": K._Prior(), "creators": {}, "mentions": {}, "mentions_from": 0,
                "dex_paid": {}, "holders_full": {}, "snipers": {}, "trending": {}, "trending_cov": None, "liq0": {}}
         ctx["prior"].freeze()
@@ -386,6 +395,13 @@ class TestPointInTime(unittest.TestCase):
         o = K._outcomes(pts[:40], 5, created, dead, 6.0)
         self.assertIsNotNone(o[6])                                        # dead by then: its last price
         self.assertFalse(o[2])                                            # not alive 7 days after bonding
+
+    def test_liquidity_only_when_read_at_graduation_and_before_entry(self):
+        created = 1_000_000
+        f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": None}
+        r = _rec(created=created)
+        self.assertTrue(K._factors(r, f, self._ctx(liq0={"P1": (30000.0, created + 60)}))["liq_deep"])
+        self.assertNotIn("liq_deep", K._factors(r, f, self._ctx(liq0={"P1": (30000.0, r[K.R_TE] + 60)})))
 
     def test_steady_volume_needs_age(self):
         created = 1_000_000
