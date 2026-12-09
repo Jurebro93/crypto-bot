@@ -1,0 +1,1533 @@
+"""Hackathon analysis (9.12., HK-ANALIZA; owner: "Imaš povijesne podatke, poveži. Nema više čekanja."): measured,
+concrete conclusions for the judges' pages, from data MemeSonar already has, linked together.
+
+What it does, in one pass over the databases (all opened read-only; this module writes only its cache file):
+
+  population   every graduation of the tracker (longtail/lt2.fates: one row per token, the tracker's own death rule)
+  entries      points in time at which someone could have entered: by age after bonding (AGE_ENTRIES hours), by the
+               first time the market cap reaches a level (MCAP_ENTRIES $), and at a recommendation the tool actually
+               recorded at the time (proposals.db proposals, paper.db demo trades; with their own timestamps)
+  outcomes     x2_before_half (the price reached 2x the entry before it fell to half, within the hourly path of the
+               first week), alive_24h / alive_7d (the tracker's death rule, 24 h / 7 days after the entry), and for
+               every rule the move from the entry to the top and the price 24 h and 7 days after the entry
+  factors      only information with a timestamp before the entry (FACTORS): influencer calls (kol.db), wallets we
+               already tracked at the time buying (wallets.db, tracked = a score row before the entry), first buyers
+               with a good record on tokens that had finished before the entry, the creator's earlier graduations and
+               deaths known before the entry, steady hourly volume, free mentions (hype.db), a paid DexScreener order
+               paid before the entry (hkdex.db, longtail/dexsnap.py), holder growth, sniper concentration, early
+               dumping, CoinGecko trending, liquidity at graduation. A factor that cannot be observed for a token at
+               its entry (no data for that period, or the data is from after the entry) is "unknown", and the token
+               is left out of that factor's comparison (base and rule are counted on the same tokens)
+  rules        one or two factors on top of an entry, per launchpad and outcome; Wilson 95 % intervals; a rule is
+               found on the older months (n >= MIN_N, interval clear of the base rate) and checked separately on the
+               newest NEWEST_DAYS days (held only when that interval is clear of the newest base rate on the same
+               side). `tried` counts every combination that was measured
+  boxes        3-6 short conclusions built only from held rules (and the bonding model's out-of-sample numbers)
+  winners      5-8 tokens chosen by code: the largest move from a recorded recommendation or a held rule's entry to
+               the top, enough data, different launch dates; each with its timeline, facts before the entry, first
+               buyers with their record at that time, calls, mentions, paid orders, creator record and 1-2 lookalikes
+               that started alike and died
+
+The dict it returns is the contract with the pages (hk-ugovor, v = 1); read_cache() / write_cache() keep it next to
+the tracker's database. job() runs the free DexScreener step, then compute + write_cache (run_sched.py, light).
+Standard library and SQLite only; never imports the pages.
+"""
+import bisect
+import json
+import math
+import os
+import sqlite3
+import statistics
+import sys
+import time
+
+if __name__ == "__main__":   # run as a file by run_sched.py: the repository root must be importable
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from longtail import lt2   # noqa: E402
+
+V = 1
+CACHE_NAME = "hkanaliza.json"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+H = 3600
+DAY = 86400
+WEEK = 7 * DAY
+
+AGE_ENTRIES = (1, 2, 6, 24)                              # hours after bonding (the first hourly close at or after)
+AGE_SLACK_H = 3                                           # no trade within this many hours after the age: no entry
+MCAP_ENTRIES = (100_000, 250_000, 500_000, 1_000_000)    # first hourly close at or above, within the first week
+TOOL_SLACK_S = 2 * H                                      # a recommendation is entered at the next close within this
+OUTCOMES = ("x2_before_half", "alive_24h", "alive_7d")
+OUTCOME_LABEL = {"x2_before_half": "went 2x before halving", "alive_24h": "were still alive 24 h after the entry",
+                 "alive_7d": "were still alive 7 days after the entry"}
+MIN_N = 30            # a rule is shown only with at least this many tokens on the older months
+MIN_NEW = 20          # and judged on the newest period only with at least this many there
+LIFT = 1.2            # found: the rate is at least 1.2x the base (or at most 1/1.2 of it) and the interval clear of it
+Z = 1.96
+NEWEST_DAYS = 30
+FIRST_N = 10          # first buyers per token
+GOOD_PRIOR_N, GOOD_PRIOR_X2 = 3, 0.5      # a good first buyer: 3+ finished earlier tokens, half of them went 2x
+DEAD_PRIOR_N, DEAD_PRIOR_SHARE = 3, 0.8   # a "dead record" first buyer: 3+ finished earlier tokens, 80 % died
+TRACK_SCORE, TRACK_COPY = 40, 35          # wallets/pnl.tier: tier S / A / B
+STEADY_H, STEADY_USD = 3, 5000.0
+HOLDER_GROWTH = 1.5
+SNIPER_CONC = 0.5
+EARLY_DUMP = 0.5
+LIQ_DEEP = 20_000.0
+MENTIONS_MIN = 1
+WINNERS_MIN, WINNERS_MAX = 5, 8
+WINNER_GAP_DAYS = 5
+CHUNK = 50_000
+MAX_RULES_OUT = 40
+MAX_MENTIONS_KEPT = 3000
+LP_WORD = {"all": "", "pump.fun": "pump.fun ", "letsbonk": "letsbonk ", "bags": "bags "}
+
+FACTORS = (
+    ("calls1", "at least one influencer call before the entry"),
+    ("calls2", "calls from 2 or more influencers before the entry"),
+    ("tracked_buy", "a wallet we already tracked bought before the entry"),
+    ("fb_good", "a first buyer whose earlier tokens went 2x at least half the time (3+ finished tokens)"),
+    ("fb_dead", "3 or more first buyers whose earlier tokens mostly died"),
+    ("creator_prior", "the creator had launched an earlier graduation"),
+    ("creator_dead", "an earlier graduation of the same creator had already died"),
+    ("steady_vol", f"each of the last {STEADY_H} hours traded at least {STEADY_USD / 1000:.0f}k $"),
+    ("mentions", "mentioned in the free X / Telegram feeds before the entry"),
+    ("dex_paid", "a paid DexScreener order (profile, ad or boost) before the entry"),
+    ("holder_growth", "holders grew by half or more in the first hour"),
+    ("sniper_conc", "the top 5 first buyers bought half or more of the first 5 minutes"),
+    ("early_dump", "half or more of the early buyers sold within 30 minutes"),
+    ("trending", "on CoinGecko's trending list before the entry"),
+    ("liq_deep", f"liquidity at graduation {LIQ_DEEP / 1000:.0f}k $ or more"),
+)
+FKEYS = tuple(k for k, _l in FACTORS)
+FLABEL = dict(FACTORS)
+FBIT = {k: 1 << i for i, k in enumerate(FKEYS)}
+
+# entry record: a tuple, small on purpose (tens of thousands of them)
+(R_EID, R_POOL, R_TE, R_PE, R_MCAP, R_AGE, R_X2, R_A24, R_A7, R_TOP, R_TTOP, R_PX24, R_PX7, R_STEADY, R_SRC,
+ R_REC_TS, R_REC_MCAP) = range(17)
+
+
+# ---------- small helpers ---------------------------------------------------------------------------------------------
+
+def wilson(k, n, z=Z):
+    """(rate, lo, hi) of k successes in n, Wilson score interval; (None, None, None) for n = 0."""
+    if not n:
+        return None, None, None
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return p, max(0.0, c - h), min(1.0, c + h)
+
+
+def _r(x, nd=4):
+    return None if x is None else round(float(x), nd)
+
+
+def _pct(x):
+    return "?" if x is None else f"{x * 100:.0f} %"
+
+
+def _money(x):
+    if x is None:
+        return "?"
+    if x >= 1e6:
+        return f"{x / 1e6:.1f}M $".replace(".0M", "M")
+    return f"{x / 1e3:.0f}k $"
+
+
+def _date(ts):
+    return time.strftime("%Y-%m-%d", time.gmtime(ts)) if ts else "?"
+
+
+def _xs(x):
+    return "?" if x is None else f"{x:.2f}x"
+
+
+def _med(vals):
+    v = [x for x in vals if x is not None]
+    return round(statistics.median(v), 3) if v else None
+
+
+def _p75(vals):
+    v = sorted(x for x in vals if x is not None)
+    if not v:
+        return None
+    return round(v[min(len(v) - 1, int(math.ceil(0.75 * len(v))) - 1)], 3)
+
+
+def _ro(path):
+    """A read-only connection, None when the file is missing or not a database (nothing is ever created)."""
+    if not path or not os.path.isfile(path) or not os.path.getsize(path):
+        return None
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
+        con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
+        return con
+    except sqlite3.Error:
+        return None
+
+
+def _q(con, sql, args=()):
+    """Rows of a query, [] when the table or column is not there (or the connection is None)."""
+    if con is None:
+        return []
+    try:
+        return con.execute(sql, args).fetchall()
+    except sqlite3.Error as e:
+        if lt2._missing(e):
+            return []
+        raise
+
+
+def _stream(con, table, cols, where=""):
+    """Yield the rows of a table in rowid chunks (never the whole table in memory); nothing when it is missing."""
+    if con is None:
+        return
+    last = 0
+    while True:
+        try:
+            rows = con.execute(f"SELECT rowid, {cols} FROM {table} WHERE rowid > ? {where} ORDER BY rowid LIMIT ?",
+                               (last, CHUNK)).fetchall()
+        except sqlite3.Error as e:
+            if lt2._missing(e):
+                return
+            raise
+        if not rows:
+            return
+        last = rows[-1][0]
+        for r in rows:
+            yield r[1:]
+
+
+def _symbol(name, token=None):
+    s = (name or "").split(" / ")[0].strip()
+    return s[:24] if s else (token or "?")[:6]
+
+
+def _slug(symbol, pool):
+    s = "".join(ch for ch in (symbol or "").lower() if ch.isalnum())[:20] or "token"
+    return f"{s}-{(pool or '')[:6].lower()}"
+
+
+def _listable(wallet, hidden):
+    """A wallet address may be listed: an ordinary key (on the ed25519 curve, so not a pool or program account) that is
+    not one of the service / router / exchange addresses in longtail/not_shown.txt."""
+    return bool(wallet) and wallet not in hidden and lt2._on_curve(wallet)
+
+
+# ---------- paths and cache -------------------------------------------------------------------------------------------
+
+def default_paths():
+    p = {"survival": lt2.db_path(),
+         "kol": os.environ.get("KOL_DB") or os.path.join(ROOT, "kol.db"),
+         "wallets": os.environ.get("WALLET_DB") or os.path.join(ROOT, "wallets.db"),
+         "hype": os.environ.get("HYPE_DB") or os.path.join(ROOT, "hype.db"),
+         "paper": os.environ.get("PAPER_DB") or os.path.join(ROOT, "paper.db"),
+         "proposals": None, "bond": None, "dex": None}
+    try:
+        from proposals import store as pstore
+        p["proposals"] = pstore.db_path()
+    except Exception:  # noqa: BLE001
+        p["proposals"] = os.path.join(os.environ.get("DATA_DIR") or ROOT, "proposals.db")
+    try:
+        from bondmodel import model as bm
+        p["bond"] = bm.db_path()
+    except Exception:  # noqa: BLE001
+        p["bond"] = None
+    return p
+
+
+def cache_path():
+    from longtail import store
+    return os.path.join(os.path.dirname(store.path()), CACHE_NAME)
+
+
+def write_cache(d, path=None):
+    """Write the dict atomically (a temp file, then os.replace): a reader sees the old file or the new one."""
+    path = path or cache_path()
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, separators=(",", ":"), ensure_ascii=False)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return path
+
+
+def read_cache(path=None):
+    """The cached dict, or None when the file is missing, unreadable or of another version."""
+    try:
+        with open(path or cache_path(), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) and d.get("v") == V else None
+
+
+# ---------- loading the sources (each one alone; a missing one is empty) ---------------------------------------------
+
+def _tool_recs(paths, tokens):
+    """{token: [(ts, mcap, source)]}: recommendations the tool recorded at the time (proposals, demo entries)."""
+    out = {}
+    pc = _ro(paths.get("proposals"))
+    try:
+        for tok, ts, mc in _q(pc, "SELECT token, created_ts, mcap0 FROM proposals WHERE created_ts IS NOT NULL"):
+            if tok in tokens:
+                out.setdefault(tok, []).append((int(ts), mc, "proposal"))
+    finally:
+        if pc is not None:
+            pc.close()
+    dc = _ro(paths.get("paper"))
+    try:
+        rows = _q(dc, "SELECT token, opened_ts, entry_mcap FROM trades WHERE opened_ts IS NOT NULL")
+        if not rows:
+            rows = [(t, ts, None) for t, ts in _q(dc, "SELECT token, opened_ts FROM trades WHERE opened_ts IS NOT NULL")]
+        for tok, ts, mc in rows:
+            if tok in tokens:
+                out.setdefault(tok, []).append((int(ts), mc, "demo"))
+    finally:
+        if dc is not None:
+            dc.close()
+    for v in out.values():
+        v.sort()
+    return out
+
+
+def _first_buyers(lcon, pools):
+    """{pool: [(wallet, ts)]}: the first FIRST_N distinct buyers of each pool (early_trades, read in rowid chunks).
+    A pool's rows are written together by one sniper read, so a pool is finished once it has not appeared for two
+    chunks; at most a few thousand pools are open at once."""
+    out, open_, seen_at, k = {}, {}, {}, 0
+
+    def close(p):
+        d = open_.pop(p)
+        seen_at.pop(p, None)
+        out[p] = sorted(d.items(), key=lambda x: (x[1], x[0]))[:FIRST_N]
+
+    n = 0
+    for pool, wallet, ts, side in _stream(lcon, "early_trades", "pool, wallet, ts, side"):
+        n += 1
+        if n % CHUNK == 0:
+            k += 1
+            for p in [p for p, c in seen_at.items() if c < k - 1]:
+                close(p)
+        if side != "buy" or pool not in pools or not wallet or ts is None:
+            continue
+        d = open_.get(pool)
+        if d is None:
+            d = open_[pool] = dict(out.pop(pool, []))   # a pool seen again later: merge
+        if wallet not in d or ts < d[wallet]:
+            d[wallet] = ts
+        seen_at[pool] = k
+    for p in list(open_):
+        close(p)
+    return out
+
+
+def _calls(paths, tokens):
+    """({token: [(ts, handle, mcap)]}, coverage_from_ts) of influencer calls (kol.db, kind 'call')."""
+    con = _ro(paths.get("kol"))
+    out, first = {}, None
+    try:
+        for tok, ts, handle, mc in _stream(con, "calls", "token, ts, handle, mcap0", "AND kind = 'call'"):
+            if ts is None:
+                continue
+            first = ts if first is None else min(first, ts)
+            if tok in tokens:
+                out.setdefault(tok, []).append((int(ts), handle or "", mc))
+    finally:
+        if con is not None:
+            con.close()
+    for v in out.values():
+        v.sort()
+    return out, first
+
+
+def _tracked(paths, tokens):
+    """({wallet: tracked_since_ts}, {token: [(ts, wallet, side, sol)]}, coverage_from_ts): wallets that had a score
+    row good enough to be followed (wallets/pnl.tier S / A / B) and their trades of the population's tokens."""
+    con = _ro(paths.get("wallets"))
+    since, trades, first = {}, {}, None
+    try:
+        for w, ts in _q(con, "SELECT wallet, MIN(ts) FROM wallet_pnl WHERE score >= ? OR copy_score >= ? GROUP BY wallet",
+                        (TRACK_SCORE, TRACK_COPY)):
+            since[w] = int(ts)
+        if since:
+            for w, ts, mint, sol, kind in _stream(con, "wallet_trades", "wallet, ts, mint, sol, kind"):
+                if ts is None:
+                    continue
+                first = ts if first is None else min(first, ts)
+                if mint in tokens and w in since:
+                    trades.setdefault(mint, []).append((int(ts), w, kind or "", sol))
+    finally:
+        if con is not None:
+            con.close()
+    for v in trades.values():
+        v.sort()
+    return since, trades, first
+
+
+def _iso_ts(s):
+    try:
+        import datetime as dt
+        t = dt.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=dt.timezone.utc)
+        return int(t.timestamp())
+    except (ValueError, TypeError):
+        return None
+
+
+def _mentions(paths, tokens):
+    """({token: [ts]}, coverage_from_ts): posts that named the token's address in the free feeds we already read
+    (hype.db kol_mentions from X, tg_mentions from Telegram)."""
+    con = _ro(paths.get("hype"))
+    out, first = {}, None
+    try:
+        for ts, ca in _stream(con, "kol_mentions", "ts, ca"):
+            if ts is None:
+                continue
+            first = ts if first is None else min(first, ts)
+            if ca in tokens:
+                v = out.setdefault(ca, [])
+                if len(v) < MAX_MENTIONS_KEPT:
+                    v.append(int(ts))
+        for t, ca in _stream(con, "tg_mentions", "time, ca"):
+            ts = _iso_ts(t)
+            if ts is None:
+                continue
+            first = ts if first is None else min(first, ts)
+            if ca in tokens:
+                v = out.setdefault(ca, [])
+                if len(v) < MAX_MENTIONS_KEPT:
+                    v.append(ts)
+    finally:
+        if con is not None:
+            con.close()
+    for v in out.values():
+        v.sort()
+    return out, first
+
+
+def _dex(paths):
+    """({token: [(paid_ts, kind)]} for tokens whose orders were read, {token: snapshot dict}, collecting info)."""
+    from longtail import dexsnap
+    con = _ro(paths.get("dex"))
+    paid, snaps, info = {}, {}, {"since": None, "read": 0, "snaps": 0}
+    try:
+        for tok, o, b in _q(con, "SELECT token, orders, boosts FROM dex_orders WHERE status = 'ok'"):
+            paid[tok] = dexsnap.paid_times(o, b)
+        for r in _q(con, "SELECT token, kind, ts, website, x, telegram, boosts, profile FROM dex_snap ORDER BY ts"):
+            snaps.setdefault(r[0], {})[r[1]] = {"ts": r[2], "website": r[3], "x": r[4], "telegram": r[5],
+                                               "boosts": r[6], "profile": r[7]}
+        s = _q(con, "SELECT value FROM kv WHERE key='since'")
+        info = {"since": int(s[0][0]) if s else None, "read": len(paid), "snaps": len(snaps)}
+    finally:
+        if con is not None:
+            con.close()
+    return paid, snaps, info
+
+
+def _bond(paths):
+    p = paths.get("bond")
+    if not p or not os.path.isfile(p):
+        return {}
+    try:
+        from bondmodel import model as bm
+        return bm.latest(p)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+# ---------- one pool's entries ----------------------------------------------------------------------------------------
+
+def _price_at(pts, target, dead_ts):
+    """The last close at or before `target` when the path reaches it (or the token was dead by then), else None."""
+    if not pts:
+        return None
+    if pts[-1][0] < target and not (dead_ts is not None and dead_ts <= target):
+        return None
+    i = bisect.bisect_right([p[0] for p in pts], target) - 1
+    return pts[i][1] if i >= 0 else None
+
+
+def _outcomes(pts, i, created, f, a):
+    """The outcome part of an entry record at point i of the path."""
+    te, pe = pts[i][0], pts[i][1]
+    ev, known = f["event"], f["known_h"]
+    dead_ts = created + ev * H if ev is not None else None
+    top, t_top, x2 = pe, te, None
+    for t, cl, _v in pts[i + 1:]:
+        if t > te + WEEK:
+            break
+        if cl > top:
+            top, t_top = cl, t
+        if x2 is None:
+            if cl >= 2 * pe:
+                x2 = True
+            elif cl <= 0.5 * pe:
+                x2 = False
+    if x2 is None and (f.get("fin") or dead_ts is not None or pts[-1][0] >= te + WEEK):
+        x2 = False
+
+    def alive(hours):
+        if ev is not None:
+            return ev > a + hours
+        return True if (known or 0) >= a + hours else None
+
+    return (x2, alive(24), alive(168), round(top / pe, 4), t_top,
+            _price_at(pts, te + DAY, dead_ts), _price_at(pts, te + WEEK, dead_ts))
+
+
+def _steady(pts, i, created):
+    """Each of the STEADY_H hours before the entry traded at least STEADY_USD (an hour without a candle traded 0);
+    None when the token was younger than that at the entry."""
+    te = pts[i][0]
+    if te - created < STEADY_H * H:
+        return None
+    vol = {}
+    for t, _c, v in pts[max(0, i - STEADY_H - 1):i + 1]:
+        vol[t] = v or 0
+    return all(vol.get(te - k * H, 0) >= STEADY_USD for k in range(STEADY_H))
+
+
+def _pool_entries(f, meta, c, recs):
+    """Entry records of one pool from its hourly candles c = [(ts, o, c, v)] (ts > 0, ascending)."""
+    created = f["created_ts"]
+    p0 = (meta.get("price0") if meta else None) or c[0][1]
+    if not p0 or not created:
+        return []
+    f0 = (meta.get("fdv0") if meta else None) or p0 * 1e9
+    supply = f0 / p0
+    pts = [(ts + H, cl, v) for ts, _o, cl, v in c if cl is not None and cl > 0]
+    if not pts:
+        return []
+    ev = f["event"]
+    dead_ts = created + ev * H if ev is not None else None
+    out = []
+
+    def add(eid, i, src=None, rec_ts=None, rec_mc=None):
+        te = pts[i][0]
+        if dead_ts is not None and dead_ts <= te:
+            return
+        a = (te - created) / H
+        o = _outcomes(pts, i, created, f, a)
+        out.append((eid, f["pool"], te, pts[i][1], pts[i][1] * supply, round(a, 3), *o, _steady(pts, i, created),
+                    src, rec_ts, rec_mc))
+
+    times = [p[0] for p in pts]
+    for a in AGE_ENTRIES:
+        i = bisect.bisect_left(times, created + a * H)
+        if i < len(pts) and pts[i][0] - created <= (a + AGE_SLACK_H) * H:
+            add(f"age_{a}h", i)
+    for lvl in MCAP_ENTRIES:
+        if f0 >= lvl:
+            continue
+        for i, (t, cl, _v) in enumerate(pts):
+            if t - created > WEEK:
+                break
+            if cl * supply >= lvl:
+                add(f"mcap_{lvl // 1000}k", i)
+                break
+    for ts, mc, src in recs or []:
+        at = max(ts, created)
+        i = bisect.bisect_left(times, at)
+        if i < len(pts) and pts[i][0] - at <= TOOL_SLACK_S:
+            add("tool", i, src, ts, mc)
+            break                     # the first recorded recommendation of the token
+    return out
+
+
+def _entry_label(eid):
+    if eid == "tool":
+        return {"kind": "tool", "value": None, "label": "at a recommendation the tool recorded at the time"}
+    if eid.startswith("age_"):
+        h = int(eid[4:-1])
+        return {"kind": "age", "value": h, "label": f"still trading {h} h after bonding"}
+    k = int(eid[5:-1])
+    return {"kind": "mcap", "value": k * 1000, "label": f"that first reached {_money(k * 1000)} market cap"}
+
+
+# ---------- factors at the entry (point in time) ----------------------------------------------------------------------
+
+class _Prior:
+    """A wallet's record as first buyer, by the time each token's first week was over (when its outcome was known)."""
+
+    def __init__(self):
+        self.by = {}
+
+    def add(self, wallet, finish_ts, x2, dead):
+        self.by.setdefault(wallet, []).append((finish_ts, x2, dead))
+
+    def freeze(self):
+        for w, v in self.by.items():
+            v.sort()
+            fin, cx, cd = [], [0], [0]
+            for t, x2, dead in v:
+                fin.append(t)
+                cx.append(cx[-1] + (1 if x2 else 0))
+                cd.append(cd[-1] + (1 if dead else 0))
+            self.by[w] = (fin, cx, cd)
+
+    def at(self, wallet, ts):
+        """(n, x2, dead) of tokens it first-bought whose first week ended before ts."""
+        v = self.by.get(wallet)
+        if not v:
+            return 0, 0, 0
+        k = bisect.bisect_left(v[0], ts)
+        return k, v[1][k], v[2][k]
+
+
+def _creator_index(fates):
+    """{creator: sorted [(created_ts, death_ts or None, rug_known_ts or None)]}."""
+    by = {}
+    for f in fates.values():
+        if f.get("creator"):
+            d = f["created_ts"] + f["event"] * H if f["event"] is not None else None
+            rug = f["created_ts"] + 6 * H if f.get("rug") else None
+            by.setdefault(f["creator"], []).append((f["created_ts"], d, rug))
+    for v in by.values():
+        v.sort()
+    return by
+
+
+def _creator_at(cidx, f, te):
+    """(launched, died, rugs) of the creator's other graduations as known at te (created, died, rug read before te)."""
+    v = cidx.get(f.get("creator") or "")
+    if not v:
+        return None
+    n = died = rugs = 0
+    for created, d, rug in v:
+        if created >= f["created_ts"] or created >= te:
+            continue
+        n += 1
+        died += 1 if d is not None and d < te else 0
+        rugs += 1 if rug is not None and rug < te else 0
+    return n, died, rugs
+
+
+def _factors(rec, f, ctx):
+    """{factor key: True / False / None (unknown at the entry)} for one entry record."""
+    te, created, pool, tok = rec[R_TE], f["created_ts"], f["pool"], f["token"]
+    out = {}
+    # influencer calls (kol.db): known from the first stored call on
+    cfrom = ctx["calls_from"]
+    if cfrom is not None and created >= cfrom:
+        cl = [c for c in ctx["calls"].get(tok, ()) if c[0] < te]
+        out["calls1"] = len(cl) >= 1
+        out["calls2"] = len({c[1] for c in cl}) >= 2
+    tfrom = ctx["tracked_from"]
+    if tfrom is not None and created >= tfrom:
+        since = ctx["tracked_since"]
+        out["tracked_buy"] = any(t < te and s == "buy" and since.get(w, 1e18) < t
+                                 for t, w, s, _sol in ctx["tracked_trades"].get(tok, ()))
+    fb = ctx["first_buyers"].get(pool)
+    if fb and te >= created + 1800:          # the first 30 minutes are over: the first buyers are known
+        good = dead = 0
+        for w, _ts in fb:
+            n, x2, d = ctx["prior"].at(w, te)
+            if n >= GOOD_PRIOR_N and x2 / n >= GOOD_PRIOR_X2:
+                good += 1
+            if n >= DEAD_PRIOR_N and d / n >= DEAD_PRIOR_SHARE:
+                dead += 1
+        out["fb_good"] = good >= 1
+        out["fb_dead"] = dead >= 3
+    if f.get("creator"):
+        c = _creator_at(ctx["creators"], f, te)
+        if c is not None:
+            out["creator_prior"] = c[0] >= 1
+            out["creator_dead"] = c[1] >= 1
+    if rec[R_STEADY] is not None:
+        out["steady_vol"] = bool(rec[R_STEADY])
+    mfrom = ctx["mentions_from"]
+    if mfrom is not None and created >= mfrom:
+        m = ctx["mentions"].get(tok, ())
+        out["mentions"] = bisect.bisect_left(m, te) >= MENTIONS_MIN
+    paid = ctx["dex_paid"].get(tok)
+    if paid is not None:
+        out["dex_paid"] = any(t < te for t, _k in paid)
+    hd = ctx["holders_full"].get(pool)
+    if hd and hd[0] and hd[1] is not None and te >= created + H:
+        out["holder_growth"] = hd[1] / hd[0] >= HOLDER_GROWTH
+    sn = ctx["snipers"].get(pool)
+    if sn and sn[2] and te >= created + 1800:
+        if sn[0] is not None:
+            out["sniper_conc"] = sn[0] >= SNIPER_CONC
+        if sn[1] is not None:
+            out["early_dump"] = sn[1] >= EARLY_DUMP
+    tr = ctx["trending_cov"]
+    if tr and tr[0] <= created <= tr[1]:
+        t1 = ctx["trending"].get(pool)
+        out["trending"] = t1 is not None and t1 < te
+    liq = ctx["liq0"].get(pool)
+    if liq is not None:
+        out["liq_deep"] = liq >= LIQ_DEEP
+    return out
+
+
+def _masks(fv):
+    fm = om = 0
+    for k, v in fv.items():
+        if v is None:
+            continue
+        om |= FBIT[k]
+        if v:
+            fm |= FBIT[k]
+    return fm, om
+
+
+# ---------- rules -----------------------------------------------------------------------------------------------------
+
+def _combos():
+    out = [(k,) for k in FKEYS]
+    for i, a in enumerate(FKEYS):
+        for b in FKEYS[i + 1:]:
+            out.append((a, b))
+    return out
+
+
+def _count(groups, need, period, oi):
+    """(n_with, k_with, n_base, k_base) over the aggregated keys for one factor set and outcome index."""
+    nw = kw = nb = kb = 0
+    for (per, om, fm, outs), cnt in groups.items():
+        if per != period or (om & need) != need:
+            continue
+        o = outs[oi]
+        if o is None:
+            continue
+        nb += cnt
+        kb += cnt if o else 0
+        if (fm & need) == need:
+            nw += cnt
+            kw += cnt if o else 0
+    return nw, kw, nb, kb
+
+
+def _rule_text(lp, eid, fac, outcome, n, rate, lo, hi, base_n, base_rate):
+    lab = _entry_label(eid)["label"]
+    who = f"{LP_WORD.get(lp, lp + ' ')}tokens {lab}"
+    if fac:
+        who += " with " + " and ".join(FLABEL[k] for k in fac)
+    return (f"In the past, {who} {OUTCOME_LABEL[outcome]} in {_pct(rate)} of cases (n = {n:,}; 95 % interval "
+            f"{_pct(lo)}-{_pct(hi)}), against {_pct(base_rate)} for all such tokens (n = {base_n:,}).")
+
+
+def _find_rules(recs_by, lp_of, split_ts):
+    """[(rule dict, matching record indices)] of rules found on the older months, with the newest check; tried."""
+    tried, found = 0, []
+    combos = _combos()
+    for eid, recs in recs_by.items():
+        lps = ["all"]
+        counts = {}
+        for r in recs:
+            lp = lp_of.get(r[0][R_POOL]) or "?"
+            counts[lp] = counts.get(lp, 0) + 1
+        for lp, n in counts.items():
+            if lp != "?" and n >= 10 * MIN_N and n < 0.9 * len(recs):
+                lps.append(lp)
+        for lp in lps:
+            groups = {}
+            for r, fm, om in recs:
+                if lp != "all" and lp_of.get(r[R_POOL]) != lp:
+                    continue
+                key = (1 if r[R_TE] - r[R_AGE] * H >= split_ts else 0, om, fm, (r[R_X2], r[R_A24], r[R_A7]))
+                groups[key] = groups.get(key, 0) + 1
+            single = {}
+            for fac in combos:
+                need = 0
+                for k in fac:
+                    need |= FBIT[k]
+                for oi, outcome in enumerate(OUTCOMES):
+                    n, k, bn, bk = _count(groups, need, 0, oi)
+                    if n < MIN_N or bn - n < MIN_N:
+                        continue
+                    tried += 1
+                    rate, lo, hi = wilson(k, n)
+                    base = bk / bn
+                    up = lo > base and rate >= LIFT * base
+                    down = hi < base and rate <= base / LIFT
+                    if len(fac) == 1:
+                        single[(fac[0], outcome)] = rate
+                    if not (up or down):
+                        continue
+                    if len(fac) == 2:     # a pair must beat both of its single factors in its own direction
+                        s = [single.get((x, outcome)) for x in fac]
+                        if any(v is None for v in s) or (up and rate <= max(s)) or (down and rate >= min(s)):
+                            continue
+                    nn, kn, bnn, bkn = _count(groups, need, 1, oi)
+                    rn, lon, hin = wilson(kn, nn)
+                    based = (bkn / bnn) if bnn else None
+                    held = bool(nn >= MIN_NEW and based is not None and
+                                ((up and lon > based) or (down and hin < based)))
+                    found.append({"eid": eid, "lp": lp, "fac": fac, "outcome": outcome, "dir": "up" if up else "down",
+                                  "older": (n, k, rate, lo, hi, bn, bk), "newest": (nn, kn, rn, lon, hin, bnn, bkn),
+                                  "held": held, "need": need})
+    return found, tried
+
+
+def _rule_dict(fr, recs_by, lp_of):
+    eid, lp, fac, outcome, need = fr["eid"], fr["lp"], fr["fac"], fr["outcome"], fr["need"]
+    oi = OUTCOMES.index(outcome)
+    oi_r = (R_X2, R_A24, R_A7)[oi]
+    match, base_n, base_k = [], 0, 0
+    for r, fm, om in recs_by[eid]:
+        if lp != "all" and lp_of.get(r[R_POOL]) != lp:
+            continue
+        if (om & need) != need or r[oi_r] is None:
+            continue
+        base_n += 1
+        base_k += 1 if r[oi_r] else 0
+        if (fm & need) == need:
+            match.append(r)
+    n = len(match)
+    k = sum(1 for r in match if r[oi_r])
+    rate, lo, hi = wilson(k, n)
+    base_rate = base_k / base_n if base_n else None
+    o, w = fr["older"], fr["newest"]
+    fac_id = "+".join(fac) if fac else "base"
+    rid = f"{eid}.{lp}.{fac_id}.{outcome}"
+    return {
+        "id": rid, "launchpad": lp, "entry": _entry_label(eid),
+        "factors": [{"key": k_, "label": FLABEL[k_], "value": True} for k_ in fac],
+        "outcome": {"key": outcome, "label": OUTCOME_LABEL[outcome]},
+        "direction": fr["dir"],
+        "n": n, "rate": _r(rate), "lo": _r(lo), "hi": _r(hi),
+        "base": {"n": base_n, "rate": _r(base_rate)},
+        "older": {"n": o[0], "rate": _r(o[2]), "lo": _r(o[3]), "hi": _r(o[4]), "base_rate": _r(o[6] / o[5] if o[5] else None)},
+        "newest": {"n": w[0], "rate": _r(w[2]), "lo": _r(w[3]), "hi": _r(w[4]),
+                   "base_rate": _r(w[6] / w[5] if w[5] else None)},
+        "held": fr["held"],
+        "entry_to_top": {"median": _med(r[R_TOP] for r in match), "p75": _p75([r[R_TOP] for r in match])},
+        "after": {"h24_median": _med(r[R_PX24] / r[R_PE] if r[R_PX24] else None for r in match),
+                  "d7_median": _med(r[R_PX7] / r[R_PE] if r[R_PX7] else None for r in match)},
+        "text": _rule_text(lp, eid, fac, outcome, n, rate, lo, hi, base_n, base_rate),
+    }, match
+
+
+# ---------- compute ---------------------------------------------------------------------------------------------------
+
+def _empty(now, why):
+    return {"v": V, "computed": int(now), "window": {"from": None, "to": None, "n_graduations": 0, "launchpads": []},
+            "method": [why], "inventory": [], "tried": 0, "rules": [],
+            "boxes": [{"kind": "wait", "title": "Being measured", "lines": [why], "rule_ids": []}],
+            "social": {"n_tokens_with_mentions": 0, "text": "", "rows": []},
+            "before_bonding": {}, "wallets": [], "winners": [], "collecting": []}
+
+
+def compute(now=None, log=None, **paths):
+    """The analysis dict (contract v = 1). Reads the databases read-only, writes nothing. Missing databases or tables
+    leave their parts empty; the dict is always valid."""
+    now = int(time.time() if now is None else now)
+    log = log or (lambda s: None)
+    P = default_paths()
+    P.update({k: v for k, v in paths.items() if v})
+    if not paths.get("dex"):
+        from longtail import dexsnap
+        P["dex"] = dexsnap.db_path(P["survival"]) if P.get("survival") else None
+    lcon = _ro(P.get("survival"))
+    if lcon is None:
+        return _empty(now, "The tracker's database is not there yet, so nothing was measured.")
+    try:
+        return _compute(lcon, P, now, log)
+    finally:
+        lcon.close()
+
+
+def _compute(lcon, P, now, log):
+    t0 = time.time()
+    _HIDDEN[0] = lt2.not_shown()
+    fl = lt2.fates(lcon)
+    fates = {f["pool"]: f for f in fl if f.get("created_ts") and f.get("pool")}
+    if not fates:
+        return _empty(now, "The tracker has no graduations with a price path yet.")
+    tokens = {f["token"]: f["pool"] for f in fates.values() if f.get("token")}
+    meta = {r[0]: {"price0": r[1], "fdv0": r[2], "liq0": r[3]} for r in
+            _q(lcon, "SELECT pool, price0, fdv0, liq0 FROM pools") if r[0] in fates}
+    lp_of = {p: (f.get("launchpad") or "?") for p, f in fates.items()}
+    inv = []
+
+    def part(name, fn, default):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001 - one source never costs the analysis
+            log(f"hkanaliza: {name}: {type(e).__name__}: {e}")
+            return default
+
+    recs_tool = part("tool", lambda: _tool_recs(P, set(tokens)), {})
+    # one ordered pass over the hourly candles: every entry of every pool with its outcomes
+    entries = []
+    for pool, _fin, c in lt2._candle_groups(lcon):
+        f = fates.get(pool)
+        if f is None or not c:
+            continue
+        entries.extend(_pool_entries(f, meta.get(pool), c, recs_tool.get(f.get("token"))))
+    # price 7 days after the entry from the day candles where the hourly path ends earlier
+    life_ok = {r[0] for r in _q(lcon, "SELECT pool FROM life WHERE status = 'ok'")}
+    for i, r in enumerate(entries):
+        if r[R_PX7] is None and r[R_POOL] in life_ok:
+            d = _q(lcon, "SELECT c FROM daily WHERE pool = ? AND ts <= ? AND ts > ? ORDER BY ts DESC LIMIT 1",
+                   (r[R_POOL], r[R_TE] + WEEK - DAY, r[R_TE] + WEEK - 3 * DAY))
+            if d and d[0][0]:
+                entries[i] = r[:R_PX7] + (d[0][0],) + r[R_PX7 + 1:]
+    log(f"hkanaliza: {len(entries)} entries of {len(fates)} graduations in {time.time() - t0:.1f} s")
+
+    # the factor sources
+    first_buyers = part("first buyers", lambda: _first_buyers(lcon, set(fates)), {})
+    prior = _Prior()
+    for pool, fb in first_buyers.items():
+        f = fates[pool]
+        fin_ts = f["created_ts"] + WEEK
+        x2 = (f.get("peak_x") or 0) >= 2
+        dead = f["event"] is not None and f["event"] <= 168
+        for w, _ts in fb:
+            prior.add(w, fin_ts, x2, dead)
+    prior.freeze()
+    calls, calls_from = part("calls", lambda: _calls(P, set(tokens)), ({}, None))
+    tracked_since, tracked_trades, tracked_from = part("wallets", lambda: _tracked(P, set(tokens)), ({}, {}, None))
+    mentions, mentions_from = part("mentions", lambda: _mentions(P, set(tokens)), ({}, None))
+    dex_paid, dex_snaps, dex_info = part("dex", lambda: _dex(P), ({}, {}, {"since": None, "read": 0, "snaps": 0}))
+    trending = {r[0]: r[1] for r in _q(lcon, "SELECT pool, MIN(ts) FROM trending GROUP BY pool")}
+    tcov = _q(lcon, "SELECT MIN(ts), MAX(ts) FROM trending")
+    ctx = {"calls": calls, "calls_from": calls_from, "tracked_since": tracked_since, "tracked_trades": tracked_trades,
+           "tracked_from": tracked_from, "first_buyers": first_buyers, "prior": prior,
+           "creators": _creator_index(fates), "mentions": mentions, "mentions_from": mentions_from,
+           "dex_paid": dex_paid,
+           "holders_full": {r[0]: tuple(r[1:]) for r in
+                            _q(lcon, "SELECT pool, at_grad, at_1h, at_24h, max_7d FROM holders")},
+           "snipers": {r[0]: (r[1], r[2], r[3]) for r in
+                       _q(lcon, "SELECT pool, top5_buy_share, sold_30m_share, complete FROM snipers")},
+           "trending": trending, "trending_cov": tcov[0] if tcov and tcov[0][0] is not None else None,
+           "liq0": {p: m["liq0"] for p, m in meta.items() if m.get("liq0") is not None}}
+    recs_by = {}
+    for r in entries:
+        fm, om = _masks(_factors(r, fates[r[R_POOL]], ctx))
+        recs_by.setdefault(r[R_EID], []).append((r, fm, om))
+    log(f"hkanaliza: factors in {time.time() - t0:.1f} s")
+
+    # older months vs the newest NEWEST_DAYS (by graduation date) among graduations with a known outcome
+    known_created = [fates[r[R_POOL]]["created_ts"] for r in entries if r[R_X2] is not None or r[R_A24] is not None]
+    if known_created:
+        lo_c, hi_c = min(known_created), max(known_created)
+        span = hi_c - lo_c
+        split_ts = hi_c - NEWEST_DAYS * DAY if span >= 2 * NEWEST_DAYS * DAY else hi_c - int(span * 0.3)
+    else:
+        split_ts = now
+    found, tried = _find_rules(recs_by, lp_of, split_ts)
+    found.sort(key=lambda fr: (not fr["held"], -abs(math.log(max(1e-6, fr["older"][2] or 1e-6) /
+                                                         max(1e-6, fr["older"][6] / fr["older"][5])))
+                               * math.sqrt(fr["older"][0])))
+    rules, rule_match = [], {}
+    for fr in found[:MAX_RULES_OUT]:
+        rd, match = _rule_dict(fr, recs_by, lp_of)
+        rules.append(rd)
+        rule_match[rd["id"]] = (fr, match)
+    log(f"hkanaliza: {tried} combinations, {len(found)} found, {sum(1 for f in found if f['held'])} held, "
+        f"{time.time() - t0:.1f} s")
+
+    bond = part("bond", lambda: _bond(P), {})
+    before = part("before_bonding", lambda: _before_bonding(bond), {})
+    held = [r for r in rules if r["held"]]
+    boxes = part("boxes", lambda: _boxes(held, rules, found, tried, recs_by, split_ts, before), [])
+    winners = part("winners", lambda: _winners(held, rule_match, recs_by, fates, meta, ctx, dex_snaps, now), [])
+    wallets = part("wallets", lambda: _wallets(first_buyers, fates, winners, tracked_since, ctx), [])
+    social = part("social", lambda: _social(recs_by, fates, ctx, winners),
+                  {"n_tokens_with_mentions": 0, "text": "", "rows": []})
+    created = [f["created_ts"] for f in fates.values()]
+    inv = part("inventory", lambda: _inventory(lcon, P, fates, entries, calls, tracked_trades, mentions, dex_info,
+                                                first_buyers, recs_tool, bond), [])
+    d = {
+        "v": V, "computed": now,
+        "window": {"from": min(created), "to": max(created), "n_graduations": len(fates),
+                   "launchpads": sorted({lp for lp in lp_of.values() if lp and lp != "?"}),
+                   "split_ts": int(split_ts), "newest_days": NEWEST_DAYS},
+        "method": _method(len(fates), len(entries), tried, len(found), len(held), split_ts),
+        "inventory": inv, "tried": tried, "found": len(found), "held_n": sum(1 for f in found if f["held"]),
+        "rules": rules, "boxes": boxes, "social": social, "before_bonding": before, "wallets": wallets,
+        "winners": winners,
+        "collecting": _collecting(dex_info),
+        "compute_s": round(time.time() - t0, 1),
+    }
+    return d
+
+
+def _method(n_grad, n_entries, tried, n_found, n_held, split_ts):
+    return [
+        f"We followed {n_grad:,} graduated tokens from their bonding, with hourly prices and the tracker's death rule "
+        f"(dead at 10 % of the graduation price or under 500 $ traded in 24 h).",
+        f"Entries are moments anyone could have used: a fixed age after bonding, the first time the market cap reached "
+        f"a level, or a recommendation the tool recorded at the time ({n_entries:,} entries in all).",
+        "Every condition uses only what was known before the entry: calls, wallet buys, paid orders and mentions with "
+        "an earlier timestamp, and a wallet's or creator's record only from tokens that had finished by then.",
+        f"Rules were found on graduations before {_date(split_ts)} and checked separately on the newer ones; only "
+        "rules whose 95 % interval held on the newer data feed the conclusions.",
+        f"{tried:,} combinations were measured, {n_found:,} looked different on the older months and {n_held:,} held "
+        "on the newer ones, so some of what looks strong is chance. Not financial advice.",
+    ]
+
+
+def _collecting(dex_info):
+    since = dex_info.get("since")
+    return [{"what": "DexScreener profile, boosts, links and paid orders 30 minutes and 2 hours after bonding",
+             "since_ts": since,
+             "text": ("Collected for every new graduation from " + (_date(since) if since else "the next deploy") +
+                      f" ({dex_info.get('snaps', 0):,} tokens so far); used as a factor once a few months exist.")},
+            {"what": "Paid DexScreener orders of past graduations, with their payment time",
+             "since_ts": since,
+             "text": f"Read for {dex_info.get('read', 0):,} tokens so far, newest first, a few thousand a day."}]
+
+
+# ---------- boxes ------------------------------------------------------------------------------------------------------
+
+def _box_lines(r):
+    a = r["after"]
+    lines = [r["text"]]
+    lines.append(f"Price after the entry (median): {_xs(a['h24_median'])} after 24 h and {_xs(a['d7_median'])} after "
+                 f"7 days; from the entry to the top: median {_xs(r['entry_to_top']['median'])}.")
+    w = r["newest"]
+    lines.append(f"Checked on the newest {NEWEST_DAYS} days: {_pct(w['rate'])} (n = {w['n']:,}) against "
+                 f"{_pct(w['base_rate'])}. Not financial advice.")
+    return lines
+
+
+def _boxes(held, rules, found, tried, recs_by, split_ts, before):
+    boxes = []
+    ups = [r for r in held if r["direction"] == "up"]
+    downs = [r for r in held if r["direction"] == "down"]
+    used = set()
+    for r in sorted(ups, key=lambda r: (r["outcome"]["key"] != "x2_before_half", -(r["rate"] or 0)))[:2]:
+        if r["outcome"]["key"] in used:
+            continue
+        used.add(r["outcome"]["key"])
+        boxes.append({"kind": "enter", "title": "In the past: " + ("more often 2x" if r["outcome"]["key"] ==
+                                                                   "x2_before_half" else "more often alive"),
+                      "lines": _box_lines(r), "rule_ids": [r["id"]]})
+    for r in sorted(downs, key=lambda r: (r["rate"] or 0))[:1]:
+        boxes.append({"kind": "avoid", "title": "In the past: worse than average", "lines": _box_lines(r),
+                      "rule_ids": [r["id"]]})
+    wait = _wait_box(recs_by, split_ts)
+    if wait:
+        boxes.append(wait)
+    if before and before.get("n"):
+        boxes.append({"kind": "before_bonding", "title": "Before bonding",
+                      "lines": [before["text"], "The model sees only what is known at the launch; it is checked on "
+                                "launches it never saw. Not financial advice."], "rule_ids": []})
+    if len(held) < 2:
+        n_found = len(found)
+        boxes.insert(0, {"kind": "wait", "title": "Few rules held",
+                         "lines": [f"We measured {tried:,} combinations of an entry and one or two conditions; "
+                                   f"{n_found:,} looked better or worse on the older months and only {len(held)} "
+                                   "held on the newest data.",
+                                   "We show only what held, so this page says less rather than guessing. "
+                                   "Not financial advice."], "rule_ids": []})
+    return boxes[:6]
+
+
+def _wait_box(recs_by, split_ts):
+    """Survival 7 days after the entry by the age at entry: a measured comparison, both periods, no factor chosen."""
+    rows = []
+    for a in AGE_ENTRIES:
+        recs = recs_by.get(f"age_{a}h") or []
+        res = []
+        for per in (0, 1):
+            vals = [r[R_A7] for r, _fm, _om in recs if r[R_A7] is not None and
+                    (1 if r[R_TE] - r[R_AGE] * H >= split_ts else 0) == per]
+            res.append((len(vals), sum(1 for v in vals if v)))
+        rows.append((a, res))
+    good = [(a, res) for a, res in rows if res[0][0] >= MIN_N]
+    if len(good) < 2:
+        return None
+    first, last = good[0], good[-1]
+    r1, r2 = first[1][0][1] / first[1][0][0], last[1][0][1] / last[1][0][0]
+    lines = [f"In the past, of tokens still trading {first[0]} h after bonding, {_pct(r1)} were alive 7 days later "
+             f"(n = {first[1][0][0]:,}); of those still trading {last[0]} h after bonding, {_pct(r2)} "
+             f"(n = {last[1][0][0]:,})."]
+    if first[1][1][0] >= MIN_NEW and last[1][1][0] >= MIN_NEW:
+        n1, n2 = first[1][1], last[1][1]
+        lines.append(f"On the newest {NEWEST_DAYS} days: {_pct(n1[1] / n1[0])} (n = {n1[0]:,}) and "
+                     f"{_pct(n2[1] / n2[0])} (n = {n2[0]:,}). Waiting costs the early move. Not financial advice.")
+    else:
+        lines.append("Waiting costs the early move. Not financial advice.")
+    return {"kind": "wait", "title": "In the past: waiting", "lines": lines, "rule_ids": []}
+
+
+# ---------- before bonding (the walk-forward bonding model) ----------------------------------------------------------
+
+BOND_WORDS = {"kupnja_log": "the size of the creator's own first buy", "bez_kupnje": "the creator bought nothing",
+              "kupnja_velika": "the creator bought more than 2 SOL",
+              "dev_24h_log": "how many tokens the creator launched in 24 h",
+              "dev_ranijih_s_ishodom_log": "how many earlier tokens of the creator had a known outcome",
+              "dev_ranije_bondao": "an earlier token of the creator had bonded",
+              "dev_ranije_10k": "an earlier token of the creator had reached 10k $",
+              "mayhem": "Mayhem Mode", "sezonsko_ime": "a seasonal name", "pool_drugi": "launched outside the usual pool",
+              "guzva_log": "how many launches there were in the last 10 minutes"}
+
+
+def _before_bonding(bond):
+    r = (bond or {}).get("bond")
+    if not r or not r.get("n_test"):
+        return {}
+    sig = []
+    model = ((r.get("detail") or {}).get("model") or {})
+    feats, w = model.get("features") or [], model.get("w") or []
+    pairs = []
+    for i, f in enumerate(feats):
+        if f.startswith("sat_") or i + 1 >= len(w):
+            continue
+        pairs.append((abs(w[i + 1]), f, w[i + 1]))
+    for _a, f, wt in sorted(pairs, reverse=True)[:3]:
+        sig.append(f"{BOND_WORDS.get(f, f)} ({'more' if wt > 0 else 'less'} likely to bond)")
+    base, p1, p5, auc = r.get("base"), r.get("p1"), r.get("p5"), r.get("auc")
+    text = (f"In the past, on {r['n_test']:,} pump.fun launches the model never saw, the top 1 % it scored at launch "
+            f"bonded within 12 h in {_pct(p1)} of cases and the top 5 % in {_pct(p5)}, against {_pct(base)} of all "
+            f"launches (AUC {auc:.2f})." if auc is not None else "")
+    return {"n": r["n_test"], "auc": _r(auc, 3), "top1_precision": _r(p1), "top5_precision": _r(p5),
+            "base_rate": _r(base, 5), "text": text, "signals": sig, "from_ts": r.get("od_ts"), "to_ts": r.get("do_ts")}
+
+
+# ---------- winners ---------------------------------------------------------------------------------------------------
+
+def _winners(held, rule_match, recs_by, fates, meta, ctx, dex_snaps, now):
+    cands = {}   # pool -> (record, kind, rule_id)
+    for r, _fm, _om in recs_by.get("tool", []):
+        cands.setdefault(r[R_POOL], []).append((r, "tool", None))
+    for rd in held:
+        if rd["direction"] != "up":
+            continue
+        for r in rule_match[rd["id"]][1]:
+            cands.setdefault(r[R_POOL], []).append((r, "rule", rd["id"]))
+    fallback = False
+    if len(cands) < WINNERS_MIN:      # too few: the plain entry by market cap, said as a rule entry
+        fallback = True
+        for eid in ("mcap_250k", "mcap_100k", "age_6h"):
+            for r, _fm, _om in recs_by.get(eid, []):
+                cands.setdefault(r[R_POOL], []).append((r, "rule", f"{eid}.all.base"))
+            if len(cands) >= 50:
+                break
+    best = []
+    for pool, lst in cands.items():
+        f = fates[pool]
+        lst = [x for x in lst if x[0][R_PX24] is not None and (f.get("fin") or f["event"] is not None)]
+        if not lst:
+            continue
+        r, kind, rid = max(lst, key=lambda x: (x[1] == "tool", x[0][R_TOP]))
+        best.append((r[R_TOP], pool, r, kind, rid))
+    best.sort(reverse=True)
+    chosen = []
+    for gap in (WINNER_GAP_DAYS, 2, 0):
+        for x, pool, r, kind, rid in best:
+            if len(chosen) >= WINNERS_MAX:
+                break
+            if any(c[1] == pool for c in chosen):
+                continue
+            ct = fates[pool]["created_ts"]
+            if gap and any(abs(fates[c[1]]["created_ts"] - ct) < gap * DAY for c in chosen):
+                continue
+            chosen.append((x, pool, r, kind, rid))
+        if len(chosen) >= WINNERS_MIN:
+            break
+    return [_winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback) for c in chosen]
+
+
+def _wallet_ok(w):
+    return _listable(w, _HIDDEN[0]) and lt2.show_wallets()
+
+
+_HIDDEN = [set()]
+
+
+def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
+    _x, pool, r, kind, rid = c
+    f = fates[pool]
+    tok, created, te = f.get("token"), f["created_ts"], r[R_TE]
+    sym = _symbol(f.get("name"), tok)
+    fv = _factors(r, f, ctx)
+    entry = {"kind": "tool" if kind == "tool" else "rule", "ts": te, "mcap": _r(r[R_MCAP], 0), "price": r[R_PE],
+             "source": r[R_SRC] if kind == "tool" else _entry_label(r[R_EID])["label"], "rule_id": rid,
+             "recorded_ts": r[R_REC_TS], "recorded_mcap": r[R_REC_MCAP]}
+    top_mcap = r[R_MCAP] * r[R_TOP]
+    after = {"h24_x": _r(r[R_PX24] / r[R_PE]) if r[R_PX24] else None,
+             "d7_x": _r(r[R_PX7] / r[R_PE]) if r[R_PX7] else None,
+             "now_x": _r((f.get("fdv_now") or 0) / r[R_MCAP]) if f.get("fdv_now") and r[R_MCAP] else None}
+    calls = [c_ for c_ in ctx["calls"].get(tok, ())]
+    tracked = [t for t in ctx["tracked_trades"].get(tok, ()) if ctx["tracked_since"].get(t[1], 1e18) < t[0]]
+    paid = ctx["dex_paid"].get(tok)
+    fb = ctx["first_buyers"].get(pool) or []
+    cr = _creator_at(ctx["creators"], f, te) if f.get("creator") else None
+    # timeline
+    tl = [{"ts": created, "kind": "bonding", "text": f"Bonded ({f.get('launchpad') or '?'}), market cap "
+                                                     f"{_money(f.get('fdv0'))} at graduation."}]
+    if r[R_REC_TS]:
+        tl.append({"ts": r[R_REC_TS], "kind": "recommendation",
+                   "text": f"The tool recorded a {'proposal' if r[R_SRC] == 'proposal' else 'demo entry'}"
+                           + (f" at {_money(r[R_REC_MCAP])}" if r[R_REC_MCAP] else "") + "."})
+    for t, h, mc in calls[:5]:
+        tl.append({"ts": t, "kind": "call", "text": f"Influencer call by @{h}" + (f" at {_money(mc)}" if mc else "")
+                   + "."})
+    for t, w, side, sol in tracked[:5]:
+        tl.append({"ts": t, "kind": "wallet", "text": f"A tracked wallet {'bought' if side == 'buy' else 'sold'}"
+                   + (f" {abs(sol):.2f} SOL" if sol else "") + "."})
+    for t, k in (paid or [])[:4]:
+        tl.append({"ts": t, "kind": "paid", "text": f"Paid DexScreener {('boost' if k == 'boost' else k)}."})
+    tl.append({"ts": te, "kind": "entry", "text": ("Entry at the tool's recommendation" if kind == "tool" else
+                                                   "Rule entry") + f", market cap {_money(r[R_MCAP])}."})
+    tl.append({"ts": r[R_TTOP], "kind": "top", "text": f"Top: {_xs(r[R_TOP])} from the entry, about "
+                                                        f"{_money(top_mcap)}."})
+    tl.sort(key=lambda x: x["ts"] or 0)
+    # why: only facts known at the entry
+    why = [FLABEL[k].capitalize() + "." for k in FKEYS if fv.get(k)]
+    nc = sum(1 for c_ in calls if c_[0] < te)
+    if nc:
+        why.append(f"{nc} influencer call{'s' if nc != 1 else ''} before the entry.")
+    if paid is not None:
+        before_p = [t for t, _k in paid if t < te]
+        if before_p:
+            why.append(f"A paid DexScreener order on {_date(before_p[0])}, before the entry.")
+    if cr:
+        why.append(f"The creator had {cr[0]} earlier graduation{'s' if cr[0] != 1 else ''} known at the entry, "
+                   f"{cr[1]} of them dead by then.")
+    if not why:
+        why.append("None of the measured conditions was present at the entry: it matched only the entry rule.")
+    # first buyers with their record at the entry
+    fbs = []
+    for w, ts in fb:
+        if not _wallet_ok(w):
+            continue
+        n, x2, dead = ctx["prior"].at(w, te)
+        fbs.append({"wallet": w, "ts": ts, "prior": {"n": n, "x2": x2, "dead": dead},
+                    "tracked": ctx["tracked_since"].get(w, 1e18) < te})
+    look = _lookalikes(r, f, fv, fates, ctx, recs_by)
+    spot = []
+    matched = [h for h in held if h["direction"] == "up" and
+               all(fv.get(fk["key"]) for fk in h["factors"]) and h["entry"] == _entry_label(r[R_EID])]
+    for h in matched[:2]:
+        spot.append("Same entry and conditions: " + h["text"])
+    for lk in look:
+        diff = [FLABEL[k] for k in FKEYS if fv.get(k) and not lk.pop("_fv", {}).get(k)]
+        if diff:
+            spot.append(f"Unlike {lk['symbol']} (similar start, died), it had: " + "; ".join(diff[:2]) + ".")
+    if not spot:
+        spot.append("Watch the same entry and compare with the lookalikes below: a similar start often ended in a "
+                    "death within days. Not financial advice.")
+    for lk in look:
+        lk.pop("_fv", None)
+    snap = dex_snaps.get(tok) or {}
+    s_last = snap.get("2h") or snap.get("30m") or {}
+    hd = _q_one(ctx, "holders_full", pool)
+    mts = ctx["mentions"].get(tok, ())
+    ment = {}
+    for t in mts:
+        if created - DAY <= t <= created + WEEK:
+            h0 = t - t % H
+            ment[h0] = ment.get(h0, 0) + 1
+    return {
+        "slug": _slug(sym, pool), "token": tok, "pool": pool, "name": f.get("name"), "symbol": sym,
+        "launchpad": f.get("launchpad"), "graduated_ts": created, "fdv_grad": f.get("fdv0"),
+        "entry": entry, "fallback": fallback,
+        "top": {"ts": r[R_TTOP], "x_from_entry": r[R_TOP], "mcap": _r(top_mcap, 0)},
+        "after": after, "why": why[:6], "spot_next": spot[:3], "timeline": tl,
+        "first_buyers": fbs,
+        "tracked_wallets": [{"wallet": w, "ts": t, "side": s, "sol": _r(sol, 3)} for t, w, s, sol in tracked[:20]
+                            if _wallet_ok(w)],
+        "calls": [{"handle": h, "ts": t, "mcap": _r(mc, 0), "before_entry": t < te} for t, h, mc in calls[:20]],
+        "mentions": [{"ts": k, "n": v} for k, v in sorted(ment.items())][:200],
+        "dex": {"paid_profile_ts": next((t for t, k in (paid or []) if k == "tokenProfile"), None),
+                "paid": [{"ts": t, "kind": k, "before_entry": t < te} for t, k in (paid or [])][:10],
+                "website": s_last.get("website") or None, "x": s_last.get("x") or None,
+                "telegram": s_last.get("telegram") or None, "boosts": s_last.get("boosts"),
+                "as_of": s_last.get("ts"), "orders_read": paid is not None},
+        "creator": ({"wallet": f["creator"] if _wallet_ok(f["creator"]) else None, "launched": cr[0], "died": cr[1],
+                     "crashed": cr[2], "period": _creator_period(ctx["creators"], f)} if cr else None),
+        "holders": hd,
+        "lookalikes": look,
+    }
+
+
+def _q_one(ctx, key, pool):
+    h = ctx.get("holders_full", {}).get(pool)
+    if not h:
+        return None
+    return {"at_grad": h[0], "at_1h": h[1], "at_24h": h[2], "max_7d": h[3]}
+
+
+def _creator_period(cidx, f):
+    v = cidx.get(f.get("creator") or "")
+    if not v:
+        return None
+    return {"from": v[0][0], "to": v[-1][0], "n": len(v)}
+
+
+def _lookalikes(r, f, fv, fates, ctx, recs_by):
+    """1-2 tokens with the same entry, a market cap within 30 % at the entry, graduated within 21 days of this one,
+    that died within 7 days of their entry (or never went 2x and died)."""
+    out = []
+    best = []
+    for x, _fm, _om in recs_by.get(r[R_EID], []):
+        if x[R_POOL] == r[R_POOL]:
+            continue
+        g = fates[x[R_POOL]]
+        if abs(g["created_ts"] - f["created_ts"]) > 21 * DAY or not x[R_MCAP] or not r[R_MCAP]:
+            continue
+        ratio = x[R_MCAP] / r[R_MCAP]
+        if not (0.7 <= ratio <= 1.3):
+            continue
+        dead = x[R_A7] is False or (g["event"] is not None and g["created_ts"] + g["event"] * H <= x[R_TE] + WEEK)
+        if not dead:
+            continue
+        gv = _factors(x, g, ctx)
+        same = sum(1 for k in FKEYS if fv.get(k) is not None and gv.get(k) == fv.get(k))
+        best.append((-same, abs(math.log(ratio)), abs(g["created_ts"] - f["created_ts"]), x, g, gv))
+    best.sort(key=lambda t: t[:3])
+    for _s, _lr, _dt, x, g, gv in best[:2]:
+        died_h = (g["created_ts"] + g["event"] * H - x[R_TE]) / H if g["event"] is not None else None
+        sym = _symbol(g.get("name"), g.get("token"))
+        shared = [FLABEL[k] for k in FKEYS if fv.get(k) and gv.get(k)]
+        why = (f"same entry ({_entry_label(x[R_EID])['label']}) at {_money(x[R_MCAP])}, graduated "
+               f"{_date(g['created_ts'])}" + ("; also " + "; ".join(shared[:2]) if shared else ""))
+        outcome = ((f"died {died_h:.0f} h after the entry" if died_h is not None else "died within 7 days") +
+                   f"; from the entry to the top {_xs(x[R_TOP])}; price 24 h after the entry "
+                   f"{_xs(x[R_PX24] / x[R_PE]) if x[R_PX24] else '?'}")
+        out.append({"symbol": sym, "pool": x[R_POOL], "token": g.get("token"), "why_similar": why,
+                    "outcome": outcome, "_fv": gv})
+    return out
+
+
+# ---------- wallets, social, inventory ---------------------------------------------------------------------------------
+
+def _wallets(first_buyers, fates, winners, tracked_since, ctx):
+    """Wallets that were first buyers in several winners, then wallets that were first buyers in many graduations
+    with an unusual share of 2x (a descriptive record over the whole window, with counts)."""
+    win_pools = {w["pool"] for w in winners}
+    stats = {}
+    for pool, fb in first_buyers.items():
+        f = fates[pool]
+        x2 = (f.get("peak_x") or 0) >= 2
+        dead = f["event"] is not None and f["event"] <= 168
+        for w, ts in fb:
+            s = stats.get(w)
+            if s is None:
+                s = stats[w] = [0, 0, 0, 0, []]
+            s[0] += 1
+            s[1] += x2
+            s[2] += dead
+            s[3] += pool in win_pools
+            s[4].append((ts, pool))
+            if len(s[4]) > 40:
+                s[4].sort()
+                del s[4][:-20]
+    tot = sum(s[0] for s in stats.values()) or 1
+    base = sum(s[1] for s in stats.values()) / tot
+    picks = []
+    for w, s in stats.items():
+        if not _wallet_ok(w):
+            continue
+        if s[3] >= 2:
+            picks.append((0, -s[3], -s[1], w))
+        elif s[0] >= 5:
+            _rate, lo, _hi = wilson(s[1], s[0])
+            if lo > base:
+                picks.append((1, -lo, -s[0], w))
+    picks.sort()
+    out = []
+    for _g, _a, _b, w in picks[:15]:
+        s = stats[w]
+        rec = sorted(s[4])[-5:]
+        recent = []
+        for ts, pool in reversed(rec):
+            f = fates[pool]
+            recent.append({"symbol": _symbol(f.get("name"), f.get("token")), "pool": pool, "ts": ts,
+                           "x": f.get("peak_x")})
+        first_ts, last_ts = min(t for t, _p in s[4]), max(t for t, _p in s[4])
+        out.append({"wallet": w, "first_buyer_in": s[0], "x2": s[1], "dead": s[2], "in_winners": s[3],
+                    "tracked": w in tracked_since, "recent": recent,
+                    "text": (f"Among the first {FIRST_N} buyers of {s[0]} graduations (seen {_date(first_ts)} to "
+                             f"{_date(last_ts)}): {s[1]} reached 2x in their first week, {s[2]} died within it"
+                             + (f"; first buyer in {s[3]} of the tokens below" if s[3] else "") + ".")})
+    return out
+
+
+def _social(recs_by, fates, ctx, winners):
+    recs = recs_by.get("mcap_250k") or recs_by.get("mcap_100k") or []
+    with_m = [r for r, _fm, om in recs if om & FBIT["mentions"]]
+    yes = [r for r, fm, _om in recs if fm & FBIT["mentions"] and r[R_X2] is not None]
+    no = [r for r, fm, om in recs if om & FBIT["mentions"] and not fm & FBIT["mentions"] and r[R_X2] is not None]
+    n_tok = sum(1 for t in ctx["mentions"] if ctx["mentions"][t])
+    text = ""
+    if len(yes) >= MIN_N and len(no) >= MIN_N:
+        ry, rn = sum(1 for r in yes if r[R_X2]) / len(yes), sum(1 for r in no if r[R_X2]) / len(no)
+        text = (f"In the past, tokens mentioned in the free X / Telegram feeds before they first reached that market "
+                f"cap went 2x before halving in {_pct(ry)} of cases (n = {len(yes):,}), against {_pct(rn)} without "
+                f"a mention (n = {len(no):,}). Free data only; not financial advice.")
+    elif with_m:
+        text = f"Mentions are known for {len(with_m):,} entries so far; too few to compare."
+    rows = []
+    for w in winners:
+        tok = w.get("token")
+        te = (w.get("entry") or {}).get("ts") or 0
+        m = ctx["mentions"].get(tok, ())
+        rows.append({"token": tok, "symbol": w.get("symbol"), "slug": w.get("slug"),
+                     "mentions_before_entry": bisect.bisect_left(m, te),
+                     "calls_before_entry": sum(1 for c in ctx["calls"].get(tok, ()) if c[0] < te),
+                     "first_mention_ts": m[0] if m else None})
+    return {"n_tokens_with_mentions": n_tok, "text": text, "rows": rows}
+
+
+def _inventory(lcon, P, fates, entries, calls, tracked_trades, mentions, dex_info, first_buyers, recs_tool, bond):
+    created = [f["created_ts"] for f in fates.values()]
+
+    def mx(con, table):
+        r = _q(con, f"SELECT MAX(rowid) FROM {table}")
+        return r[0][0] or 0 if r else 0
+
+    def span(con, sql):
+        r = _q(con, sql)
+        return (r[0][0], r[0][1]) if r and r[0] else (None, None)
+
+    inv = [{"source": "tracker", "what": "graduations with a price path (one per token)", "rows": len(fates),
+            "from_ts": min(created), "to_ts": max(created)},
+           {"source": "tracker", "what": "entries measured (age, market cap, tool)", "rows": len(entries),
+            "from_ts": min(created), "to_ts": max(created)}]
+    a, b = span(lcon, "SELECT MIN(ts), MAX(ts) FROM candles WHERE ts > 0")
+    inv.append({"source": "tracker", "what": "hourly candles (about)", "rows": mx(lcon, "candles"), "from_ts": a,
+                "to_ts": b})
+    a, b = span(lcon, "SELECT MIN(ts), MAX(ts) FROM early_trades")
+    inv.append({"source": "tracker", "what": "trades of the first 30 minutes (about)", "rows": mx(lcon, "early_trades"),
+                "from_ts": a, "to_ts": b})
+    inv.append({"source": "tracker", "what": "graduations with their first buyers", "rows": len(first_buyers),
+                "from_ts": None, "to_ts": None})
+    for name, n, d in (("kol", sum(len(v) for v in calls.values()), "influencer calls of these tokens"),
+                       ("wallets", sum(len(v) for v in tracked_trades.values()),
+                        "tracked wallets' trades of these tokens"),
+                       ("hype", sum(len(v) for v in mentions.values()), "free X / Telegram mentions of these tokens"),
+                       ("tool", sum(len(v) for v in recs_tool.values()), "recommendations the tool recorded")):
+        inv.append({"source": name, "what": d, "rows": n, "from_ts": None, "to_ts": None})
+    inv.append({"source": "dexscreener", "what": "tokens whose paid orders were read", "rows": dex_info.get("read", 0),
+                "from_ts": dex_info.get("since"), "to_ts": None})
+    r = (bond or {}).get("bond")
+    if r:
+        inv.append({"source": "bondmodel", "what": "pump.fun launches in the bonding model's test",
+                    "rows": r.get("n_test") or 0, "from_ts": r.get("od_ts"), "to_ts": r.get("do_ts")})
+    return inv
+
+
+# ---------- the job ----------------------------------------------------------------------------------------------------
+
+COMPUTE_EVERY_S = float(os.environ.get("HKANALIZA_EVERY_H", "3")) * H
+
+
+def _rss_mb():
+    try:
+        import resource
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def job(now=None, force=False, client=None, log=print):
+    """(1) the free DexScreener step (longtail/dexsnap.collect), (2) compute + write_cache when the cache is missing,
+    of another version or older than COMPUTE_EVERY_S. One step never stops the other; returns 0."""
+    now = int(time.time() if now is None else now)
+    try:
+        from longtail import dexsnap
+        c = dexsnap.collect(now=now, client=client, log=log)
+        log(f"hkdex: {c['snap']} snapshots, {c['orders']} order reads, {c['errors']} errors, {c['due']} due")
+    except Exception as e:  # noqa: BLE001
+        log(f"hkdex: {type(e).__name__}: {e}")
+    try:
+        old = read_cache()
+        if not force and old and now - (old.get("computed") or 0) < COMPUTE_EVERY_S:
+            return 0
+        t0 = time.time()
+        d = compute(now=int(time.time()), log=log)
+        d["compute_s"] = round(time.time() - t0, 1)
+        write_cache(d)
+        log(f"hkanaliza: {d['window']['n_graduations']:,} graduations, {d['tried']:,} tried, "
+            f"{d.get('held_n', 0)} held, {len(d['winners'])} winners in {d['compute_s']} s, max RSS {_rss_mb():.0f} MB")
+    except Exception as e:  # noqa: BLE001
+        log(f"hkanaliza: {type(e).__name__}: {e}")
+    return 0
+
+
+# example of the full shape for tests only (never shown on a production page): made-up base58 strings
+SAMPLE = {
+    "v": 1, "computed": 1796900000,
+    "window": {"from": 1790000000, "to": 1796800000, "n_graduations": 1200, "launchpads": ["pump.fun"],
+               "split_ts": 1794200000, "newest_days": 30},
+    "method": ["SAMPLE: an obviously fake example of the analysis for tests."],
+    "inventory": [{"source": "tracker", "what": "graduations with a price path (one per token)", "rows": 1200,
+                   "from_ts": 1790000000, "to_ts": 1796800000}],
+    "tried": 540, "found": 12, "held_n": 2,
+    "rules": [{
+        "id": "mcap_250k.all.calls1.x2_before_half", "launchpad": "all",
+        "entry": {"kind": "mcap", "value": 250000, "label": "that first reached 250k $ market cap"},
+        "factors": [{"key": "calls1", "label": "at least one influencer call before the entry", "value": True}],
+        "outcome": {"key": "x2_before_half", "label": "went 2x before halving"}, "direction": "up",
+        "n": 120, "rate": 0.41, "lo": 0.33, "hi": 0.5, "base": {"n": 900, "rate": 0.27},
+        "older": {"n": 90, "rate": 0.42, "lo": 0.32, "hi": 0.52, "base_rate": 0.27},
+        "newest": {"n": 30, "rate": 0.4, "lo": 0.25, "hi": 0.58, "base_rate": 0.26}, "held": True,
+        "entry_to_top": {"median": 1.8, "p75": 3.1}, "after": {"h24_median": 0.9, "d7_median": 0.4},
+        "text": "SAMPLE: in the past, tokens that first reached 250k $ ... (n = 120)."}],
+    "boxes": [{"kind": "enter", "title": "SAMPLE box", "lines": ["SAMPLE line one (n = 120).", "SAMPLE line two."],
+               "rule_ids": ["mcap_250k.all.calls1.x2_before_half"]},
+              {"kind": "wait", "title": "SAMPLE wait", "lines": ["SAMPLE (n = 300)."], "rule_ids": []},
+              {"kind": "before_bonding", "title": "SAMPLE before", "lines": ["SAMPLE (n = 5000)."], "rule_ids": []}],
+    "social": {"n_tokens_with_mentions": 40, "text": "SAMPLE social text (n = 40).",
+               "rows": [{"token": "SAMPLEtok1Gx7Pq", "symbol": "SAMPLE1", "slug": "sample1-smpl1a",
+                         "mentions_before_entry": 3, "calls_before_entry": 1, "first_mention_ts": 1795000000}]},
+    "before_bonding": {"n": 5000, "auc": 0.71, "top1_precision": 0.12, "top5_precision": 0.06, "base_rate": 0.01,
+                       "text": "SAMPLE before-bonding text (n = 5000).", "signals": ["SAMPLE signal"]},
+    "wallets": [{"wallet": "SMPLwa11et7Kq3Zr9Vx2Ny5Mb8Lc4Hd6Fg1Jt", "first_buyer_in": 9, "x2": 5, "dead": 2,
+                 "in_winners": 2, "tracked": False,
+                 "recent": [{"symbol": "SAMPLE1", "pool": "SMPLpoo1Aq9Wz3Xe7Rt5Yu2Io8Pa4Sd6Fg", "ts": 1795000000,
+                             "x": 3.2}],
+                 "text": "SAMPLE wallet text (n = 9)."}],
+    "winners": [{
+        "slug": "sample1-smpl1a", "token": "SAMPLEtok1Gx7Pq", "pool": "SMPLpoo1Aq9Wz3Xe7Rt5Yu2Io8Pa4Sd6Fg",
+        "name": "SAMPLE1 / SOL", "symbol": "SAMPLE1", "launchpad": "pump.fun", "graduated_ts": 1795000000,
+        "fdv_grad": 60000.0,
+        "entry": {"kind": "rule", "ts": 1795010000, "mcap": 250000, "price": 0.00025, "source": "rule entry",
+                  "rule_id": "mcap_250k.all.calls1.x2_before_half", "recorded_ts": None, "recorded_mcap": None},
+        "top": {"ts": 1795100000, "x_from_entry": 4.0, "mcap": 1000000},
+        "after": {"h24_x": 1.5, "d7_x": 0.6, "now_x": 0.2},
+        "why": ["SAMPLE: at least one influencer call before the entry."], "spot_next": ["SAMPLE spot."],
+        "timeline": [{"ts": 1795000000, "kind": "bonding", "text": "SAMPLE bonded."},
+                     {"ts": 1795010000, "kind": "entry", "text": "SAMPLE entry."},
+                     {"ts": 1795100000, "kind": "top", "text": "SAMPLE top."}],
+        "first_buyers": [{"wallet": "SMPLwa11et7Kq3Zr9Vx2Ny5Mb8Lc4Hd6Fg1Jt", "ts": 1795000030,
+                          "prior": {"n": 4, "x2": 3, "dead": 1}, "tracked": False}],
+        "tracked_wallets": [], "calls": [{"handle": "sample_caller", "ts": 1795005000, "mcap": 180000,
+                                          "before_entry": True}],
+        "mentions": [{"ts": 1795003600, "n": 2}],
+        "dex": {"paid_profile_ts": 1795002000, "paid": [{"ts": 1795002000, "kind": "tokenProfile",
+                                                         "before_entry": True}],
+                "website": None, "x": None, "telegram": None, "boosts": None, "as_of": None, "orders_read": True},
+        "creator": {"wallet": None, "launched": 2, "died": 2, "crashed": 0,
+                    "period": {"from": 1794000000, "to": 1795000000, "n": 3}},
+        "holders": {"at_grad": 300, "at_1h": 520, "at_24h": 900, "max_7d": 1100},
+        "lookalikes": [{"symbol": "SAMPLE2", "pool": "SMPLpoo2Bw8Xc4Vn6Mk2Lj9Hg3Fd5Sa7Qe", "token": "SAMPLEtok2Hy8Rr",
+                        "why_similar": "SAMPLE similar.", "outcome": "SAMPLE died 30 h after the entry."}],
+    }],
+    "collecting": [{"what": "SAMPLE DexScreener snapshots", "since_ts": 1796900000, "text": "SAMPLE collecting."}],
+}
+
+
+def main(argv=None):
+    a = list(sys.argv[1:] if argv is None else argv)
+    cmd = a[0] if a else "job"
+    if cmd == "job":
+        return job(force="--force" in a)
+    if cmd == "compute":
+        t0 = time.time()
+        d = compute(log=print)
+        print(json.dumps({k: d[k] for k in ("window", "tried", "found", "held_n", "boxes")}, indent=1)[:4000])
+        print(f"{time.time() - t0:.1f} s, max RSS {_rss_mb():.0f} MB")
+        return 0
+    print("usage: python3 longtail/hkanaliza.py [job [--force] | compute]")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
