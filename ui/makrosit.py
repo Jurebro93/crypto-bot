@@ -1193,7 +1193,11 @@ def _mts(k):
 def _surv_lt2(blk):
     """Graduation Survival 2 (summary()["lt2"]["months"]): every launchpad together, one row per graduation month with
     its 24-hour survival, shown only where the tracker shows it (ripe). The sentence names the newest month whose
-    graduations were seen from the start (complete), else the newest month with a number."""
+    graduations were seen from the start (complete), else the newest month with a number.
+    9.12. (review): the chart line holds only the complete months when there is one. The block's months are "as found",
+    never a trend: an older month we found weeks later looks healthier because many of its dead tokens were already
+    gone (the tracker says so under its month table), so a line through every month drew a fall in survival that is
+    only our capture. With one complete month there is no line (ui/graf leaves out a tab with fewer than two points)."""
     if not isinstance(blk, dict) or not isinstance(blk.get("months"), list):
         return None
     rows = []
@@ -1206,9 +1210,10 @@ def _surv_lt2(blk):
     if not rows:
         return None
     rows.sort()
-    k, sv, _c = ([r for r in rows if r[2]] or rows)[-1]
-    return {"month": k, "p": sv, "lp": None, "lines": [(None, [(_mts(r[0]), r[1]) for r in rows])],
-            "partial": not all(r[2] for r in rows)}
+    drawn = [r for r in rows if r[2]] or rows
+    k, sv, _c = drawn[-1]
+    return {"month": k, "p": sv, "lp": None, "lines": [(None, [(_mts(r[0]), r[1]) for r in drawn])],
+            "partial": not all(r[2] for r in drawn)}
 
 
 def _surv_months(months):

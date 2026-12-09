@@ -85,8 +85,38 @@ class Survival(unittest.TestCase):
         self.assertEqual(U.surv_text(sv, "hr", NOW26),
                          "Novi tokeni: od tokena koji su u studenome izašli s krivulje, nakon 24 sata živo je 31 %.")
         self.assertEqual(len(sv["lines"]), 1)
-        self.assertEqual([round(v, 2) for _t, v in sv["lines"][0][1]], [0.25, 0.27, 0.31, 0.44])
+        # 9.12. (review): the line holds only the complete months (the block's months are "as found", never a trend);
+        # December, not seen from the start, is not drawn
+        self.assertEqual([round(v, 2) for _t, v in sv["lines"][0][1]], [0.25, 0.27, 0.31])
+        self.assertFalse(sv["partial"])
+
+    def test_lt2_chart_never_mixes_incomplete_months_into_the_line(self):
+        """The lt2 months are as found: an older month found weeks later looks healthier (its dead tokens were already
+        gone). A line through every month drew a fall in survival that was only our capture."""
+        # the shape longtail/lt2.py gives: old months found late (high, incomplete), the live months complete
+        blk = {"months": [lt2_month("2025-12", 0.59, complete=False), lt2_month("2026-01", 0.54, complete=False),
+                          lt2_month("2026-02", 0.55, complete=False), lt2_month("2026-03", 0.18),
+                          lt2_month("2026-04", 0.20)]}
+        sv = U.survival({"computed": NOW26, "lt2": blk})
+        self.assertEqual(sv["month"], (2026, 4))
+        self.assertEqual([round(v, 2) for _t, v in sv["lines"][0][1]], [0.18, 0.20])
+        self.assertFalse(sv["partial"])
+        # one complete month: the sentence, but no line of one point (ui/graf leaves the tab out)
+        one = {"months": blk["months"][:4]}
+        sv = U.survival({"computed": NOW26, "lt2": one})
+        self.assertEqual((sv["month"], sv["p"]), ((2026, 3), 0.18))
+        self.assertEqual(len(sv["lines"][0][1]), 1)
+        tabs = U.now_tabs("en", {}, {}, None, sv)
+        self.assertEqual([x["key"] for x in tabs], ["surv"])
+        from ui import graf
+        self.assertEqual(graf.html("t", None, {"tabs": tabs}, "en"), "")
+        # no complete month at all: every ripe month is drawn, with the note that months are a partial sample
+        none = {"months": blk["months"][:3]}
+        sv = U.survival({"computed": NOW26, "lt2": none})
+        self.assertEqual(sv["month"], (2026, 2))
+        self.assertEqual(len(sv["lines"][0][1]), 3)
         self.assertTrue(sv["partial"])
+        self.assertIn(U.T["en"]["n_part"], U.now_tabs("en", {}, {}, None, sv)[0]["note"])
 
     def test_today_keys_when_there_is_no_lt2_block(self):
         sv = U.survival(LITE)
