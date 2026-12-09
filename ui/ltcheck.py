@@ -10,8 +10,9 @@ small inline SVG draws the token's path since graduation from the points the che
 
 Never: the pasted text in the URL path (the form is a POST to the same path), the pasted text echoed back when it is
 not a token, a wallet address on the page (one exception, owner 8.12.2026: the wallet that launched the token, as a
-block explorer link next to counts and dates of its earlier graduations; see _creator), anything stored. GET carries only what our own links carry: ?token=<mint>
-and ?pool=<pool> (the pool is resolved from the tracker's database only). The page is noindex, nofollow, no-store,
+block explorer link next to counts and dates of its earlier graduations; see _creator), anything stored. GET carries only what our own links carry: ?token=<mint>,
+?pool=<pool> (the pool is resolved from the tracker's database only) and ?example=rug|creator (9.12., HK5: a real
+graduation the tracker picked, resolved again on each request; the link itself carries no address). The page is noindex, nofollow, no-store,
 without a canonical link, not in the sitemap; run_ui calls handle() before ui/public.route (integrator hook).
 """
 import math
@@ -41,6 +42,9 @@ T = {
         "ph": "Token address (mint)",
         "btn": "Check",
         "example": "Try the latest graduation",
+        # 9.12. (HK5): two more one-click examples, each a real graduation from the tracker (the link names only its kind)
+        "ex_rug": "A rug in the first 6 hours",
+        "ex_creator": ("From a wallet with {n} earlier graduation", "From a wallet with {n} earlier graduations"),
         "nothing_kept": "Nothing you paste is stored. A wallet address gets no answer.",
         "checked": "Checked at {t}",
         "f_lp": "Launchpad", "f_at": "Graduated at", "f_fdv0": "FDV at graduation", "f_fdvn": "FDV now",
@@ -78,6 +82,9 @@ T = {
         "ph": "Adresa tokena (mint)",
         "btn": "Provjeri",
         "example": "Probaj zadnje bondanje",
+        "ex_rug": "Rug u prvih 6 sati",
+        "ex_creator": ("Od novčanika s {n} ranijim bondanjem", "Od novčanika s {n} ranija bondanja",
+                       "Od novčanika s {n} ranijih bondanja"),
         "nothing_kept": "Ništa što zalijepiš ne spremamo. Za adresu novčanika nema odgovora.",
         "checked": "Provjereno {t}",   # the time already reads "8. 12. 2026. u 10:09 UTC"
         "f_lp": "Launchpad", "f_at": "Bondao", "f_fdv0": "FDV pri bondanju", "f_fdvn": "FDV sada",
@@ -171,13 +178,59 @@ def _example_pool():
         return None
 
 
+EXAMPLES = ("rug", "creator")
+
+
+def examples():
+    """9.12. (HK5): the one-click examples, from the tracker's computed summary (0 outside calls): {"rug": pool or None,
+    "creator": (pool, earlier graduations) or None}. A link to one carries only its kind (?example=rug), never the
+    address, so the judges' page can show it; the check resolves the kind again when it is opened."""
+    out = {"rug": None, "creator": None}
+    try:
+        from ui import longtailpub as LT
+        data, state = LT.summary()
+        if state != "ok" or not isinstance(data, dict):
+            return out
+        ex = (data.get("lt2") or {}).get("examples")
+        ex = ex if isinstance(ex, dict) else {}
+        out["rug"] = _addr(ex.get("rug"))
+        cr = ex.get("creator") if isinstance(ex.get("creator"), dict) else {}
+        prior = cr.get("prior")
+        if _addr(cr.get("pool")) and isinstance(prior, int) and not isinstance(prior, bool) and prior > 0:
+            out["creator"] = (cr["pool"], prior)
+    except Exception:  # noqa: BLE001 - the page works without the examples
+        pass
+    return out
+
+
+def example_links(lang, ex=None):
+    """[(href, label)] of the examples that exist now, in EXAMPLES order; [] when there is none."""
+    ex = examples() if ex is None else ex
+    t, path, out = T[lang], PATHS[lang], []
+    if ex.get("rug"):
+        out.append((f"{path}?example=rug", t["ex_rug"]))
+    if ex.get("creator"):
+        out.append((f"{path}?example=creator", _form_n(ex["creator"][1], t["ex_creator"], lang)))
+    return out
+
+
+def _example_by_kind(kind):
+    """The pool behind ?example=<kind> now, or None (an unknown kind, or no such graduation yet)."""
+    if kind not in EXAMPLES:
+        return None
+    v = examples().get(kind)
+    return v[0] if isinstance(v, tuple) else v
+
+
 def _form(lang, example=True):
     t, path = T[lang], PATHS[lang]
     ex = ""
     if example:
         pool = _example_pool()
-        if pool:
-            ex = f"<p class=ltc-ex><a href=\"{path}?pool={pool}\" rel=nofollow>{esc(t['example'])} →</a></p>"
+        links = ([(f"{path}?pool={pool}", t["example"])] if pool else []) + example_links(lang)
+        if links:
+            ex = "<p class=ltc-ex>" + " · ".join(f"<a href=\"{esc(h)}\" rel=nofollow>{esc(x)} →</a>"
+                                                 for h, x in links) + "</p>"
     # the field is always empty: nothing pasted is ever written back into the page
     return (f"<form class=ltc-f method=post action=\"{path}\"><label for=ltc-token>{esc(t['label'])}</label>"
             f"<input type=text id=ltc-token name=token maxlength={MAX_INPUT} autocomplete=off autocapitalize=off "
@@ -545,7 +598,7 @@ def _page(lang, body, name=""):
 
 def handle(method, path, qs, form, client, ua, lang, *, con=None, now=None, fetch=None):
     """(code, html bytes) for one of PATHS. GET without token/pool: the empty form (0 outside calls). POST: the form's
-    `token` (at most MAX_INPUT bytes). GET ?token= / ?pool=: our own links. Never raises."""
+    `token` (at most MAX_INPUT bytes). GET ?token= / ?pool= / ?example=: our own links. Never raises."""
     lang = "hr" if lang == "hr" else "en"
     path = path if is_path(path) else PATHS[lang]
     qs, form = qs or {}, form or {}
@@ -559,6 +612,10 @@ def handle(method, path, qs, form, client, ua, lang, *, con=None, now=None, fetc
             text = str(qs.get("token"))[:MAX_INPUT]
         elif qs.get("pool") is not None:
             pool = str(qs.get("pool"))[:MAX_INPUT]
+        elif qs.get("example") is not None:
+            pool = _example_by_kind(str(qs.get("example"))[:20])   # 9.12. (HK5): our own example links
+            if pool is None:   # no such graduation (any more): the empty form, nothing checked
+                return 200, _page(lang, _form(lang)).encode("utf-8")
         else:
             return 200, _page(lang, _form(lang)).encode("utf-8")
         from longtail import check as K

@@ -86,7 +86,27 @@ T = {
               "30, 60 and 90 days, how they die and who launches them again.",
               "How: every graduation we find is followed with hour candles to day 7 and day candles to day 90, dead "
               "ones included, and the numbers are computed again every 10 minutes."),
-        b_live="Open the live tracker", b_repo="Public GitHub repo", b_hack="Hackathon page",
+        b_live="Open the tracker", b_repo="Public GitHub repo", b_hack="Hackathon page", b_check="Check a token",
+        # 9.12. (HK5): the headline finding under the title, from the tracker's complete cohort at 7 days (never a
+        # sample number); the collecting sentence while too few graduations are 7 days old
+        hl="Of 100 graduations we followed for 7 days, {a} rugged in the first 6 hours, {b} died slowly and {c} still "
+           "trade after 7 days (n = {n}, graduations seen from the start).",
+        hl_wait="Rugs in the first 6 hours, slow deaths and survival to 7 days: collecting. The numbers appear here as "
+                "soon as enough graduations are 7 days old.",
+        # 9.12. (HK5): which part of the page answers which judging criterion
+        ix_h="Judging criteria on this page:", ix_use="Usefulness", ix_cg="CoinGecko data", ix_sol="Solana",
+        ix_exec="Execution", ix_design="Design and demo",
+        # 9.12. (HK5): the source under each number and chart
+        src="Source:", src_hour="CoinGecko onchain OHLCV (GeckoTerminal), hourly candles",
+        src_day="CoinGecko onchain OHLCV (GeckoTerminal), daily candles",
+        src_curve="CoinGecko onchain OHLCV (GeckoTerminal), hourly and daily candles",
+        src_min="CoinGecko onchain OHLCV (GeckoTerminal), minute candles",
+        src_where="CoinGecko onchain OHLCV and pool data (GeckoTerminal)",
+        src_cr="CoinGecko onchain token info and the token's curve account on Solana",
+        # 9.12. (HK5): alive above or below the graduation price, one sentence (the chart is on the tracker)
+        bl="Alive, but below the graduation price? At {age}, of {n} graduations seen from the start and old enough: "
+           "{a} at or above their graduation price, {b} alive below it, {c} dead.",
+        bl_more="1, 3 and 7 days on the tracker",
         num_h="Live numbers", num_src="From the tracker's own store, computed {t}.",
         n_tracked="graduations tracked", n_since="since {a}", n_24="alive after 24 h", n_7="alive after 7 days",
         n_of="of {n} graduations from {a} to {b}",
@@ -133,6 +153,7 @@ T = {
         cg_off="stored, not shown on any page{since}",
         cg_off_since=" (collection paused since {d})",
         cg_in_rows="counted in the rows above",
+        cg_total="Total of the calls in this table",   # 9.12. (HK5): the sum of the rows the page shows
         cg_more="Calls per day and per job: the judges' card",
         cg_attr="Powered by",
         sol_h="How Solana is used",
@@ -217,7 +238,22 @@ T = {
               "90 dana, kako umiru i tko ih ponovno lansira.",
               "Kako: svako bondanje koje nađemo pratimo satnim svijećama do 7. dana i dnevnim svijećama do 90. dana, "
               "zajedno s mrtvima, a brojke se ponovno računaju svakih 10 minuta."),
-        b_live="Otvori tracker uživo", b_repo="Javni GitHub repo", b_hack="Stranica hackathona",
+        b_live="Otvori tracker", b_repo="Javni GitHub repo", b_hack="Stranica hackathona", b_check="Provjeri token",
+        hl="Od 100 bondanja koja smo pratili 7 dana, {a} doživjelo je rug u prvih 6 sati, {b} umrlo je polako, a {c} "
+           "se još trguje nakon 7 dana (n = {n}, bondanja viđena od početka).",
+        hl_wait="Rugovi u prvih 6 sati, spore smrti i preživljavanje do 7 dana: skupljamo. Brojke se pojavljuju ovdje "
+                "čim dovoljno bondanja bude staro 7 dana.",
+        ix_h="Kriteriji ocjenjivanja na ovoj stranici:", ix_use="Korisnost", ix_cg="CoinGecko podaci", ix_sol="Solana",
+        ix_exec="Izvedba", ix_design="Dizajn i demo",
+        src="Izvor:", src_hour="CoinGecko onchain OHLCV (GeckoTerminal), satne svijeće",
+        src_day="CoinGecko onchain OHLCV (GeckoTerminal), dnevne svijeće",
+        src_curve="CoinGecko onchain OHLCV (GeckoTerminal), satne i dnevne svijeće",
+        src_min="CoinGecko onchain OHLCV (GeckoTerminal), minutne svijeće",
+        src_where="CoinGecko onchain OHLCV i podaci poola (GeckoTerminal)",
+        src_cr="CoinGecko onchain podaci o tokenu i račun krivulje tokena na Solani",
+        bl="Živ, ali ispod cijene pri bondanju? Nakon {age}, od {n} bondanja viđenih od početka i dovoljno starih: "
+           "{a} na cijeni pri bondanju ili iznad nje, {b} živo ispod nje, {c} mrtvo.",
+        bl_more="1, 3 i 7 dana na trackeru",
         num_h="Brojke uživo", num_src="Iz trackerove baze, izračunato {t}.",
         n_tracked="praćenih bondanja", n_since="od {a}", n_24="živo nakon 24 h", n_7="živo nakon 7 dana",
         n_of="od {n} bondanja od {a} do {b}",
@@ -262,6 +298,7 @@ T = {
         cg_off="spremljeno, ne prikazuje se ni na jednoj stranici{since}",
         cg_off_since=" (prikupljanje stoji od {d})",
         cg_in_rows="uračunato u retke iznad",
+        cg_total="Zbroj poziva u ovoj tablici",
         cg_more="Pozivi po danu i po poslu: kartica za suce",
         cg_attr="Pokreće",
         sol_h="Kako se koristi Solana",
@@ -442,6 +479,7 @@ main{padding-bottom:140px}
 .hk-hl b.f{font-size:17px;color:var(--mut);font-weight:700;line-height:1.25}
 .hk-fig{margin:4px 0 2px;max-width:780px;min-width:0}.hk-fig figure{margin:0}.hk-fig svg{display:block;max-width:100%;
 height:auto;overflow:visible}.hk-more{font-size:14px;margin:2px 0 16px}.hk-more a{font-weight:620}
+.hk-ex{font-size:14px;margin:0 0 14px}.hk-ex a{font-weight:620}
 .hk-form input[type=text]{font-family:ui-monospace,Menlo,monospace;max-width:520px;flex:1 1 240px}
 @media(max-width:900px){.hk-hl5{grid-template-columns:1fr 1fr}.hk-hl5 div:first-child{grid-column:1/-1}}
 @media(max-width:600px){.hk-hl{grid-template-columns:1fr 1fr}.hk-hl div:first-child{grid-column:1/-1}}
@@ -751,10 +789,25 @@ def _try(lang):
     except Exception:  # noqa: BLE001 - the judges' page never breaks because of the check module
         return ""
     t = T[lang]
-    return (f"<h3>{esc(t['try_h'])}</h3><p>{esc(t['try_p'])}</p>"
+    return (f"<div id=hk-try><h3>{esc(t['try_h'])}</h3><p>{esc(t['try_p'])}</p>"
             f"<form class=hk-form method=post action=\"{esc(path)}\"><label for=hk-c>{esc(label)}</label>"
             f"<input id=hk-c type=text name=token maxlength={cap} autocomplete=off autocapitalize=off spellcheck=false "
-            f"placeholder=\"{esc(ph)}\" required><button type=submit>{esc(btn)}</button></form>")
+            f"placeholder=\"{esc(ph)}\" required><button type=submit>{esc(btn)}</button></form>{_examples(lang)}</div>")
+
+
+def _examples(lang):
+    """9.12. (HK5): the one-click examples under the form ("A rug in the first 6 hours", "From a wallet with N earlier
+    graduations"): real graduations the tracker picked, each link carrying only its kind (?example=rug), never an
+    address; a link only for an example that exists. "" without any."""
+    try:
+        from ui import ltcheck
+        links = ltcheck.example_links(lang)
+    except Exception:  # noqa: BLE001 - the form stands without the examples
+        return ""
+    good = [(h, x) for h, x in links if isinstance(h, str) and "?example=" in h and not B58_RE.search(h + x)]
+    if not good:
+        return ""
+    return "<p class=hk-ex>" + " · ".join(_a(h, x + " →") for h, x in good) + "</p>"
 
 
 # ---------- sections --------------------------------------------------------------------------------------------------
