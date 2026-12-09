@@ -1306,6 +1306,33 @@ class BondingVerdictPages(unittest.TestCase):
         en = _plain(K._before_bonding("en", self.d(auc=0.72, top1_lo=0.036, base_rate=0.01)))
         self.assertNotIn("no reliable signal", en)
 
+    def test_older_cache_box_says_it_too(self):
+        """9.12. (review): the live cache of 19:20 UTC has no "reliable" and its before-bonding box is titled "Before
+        bonding" with the AUC 0.50 sentence first; until the job recomputes it, the box says plainly too."""
+        d = self.d()
+        old = {"kind": "before_bonding", "title": "Before bonding",
+               "lines": [self.LIVE["text"], "The model sees only what is known at the launch; it is checked on "
+                         "launches it never saw. Not financial advice."], "rule_ids": []}
+        d["boxes"][3] = old
+        en = _plain(K.boxes_html("en", d))
+        self.assertIn("Before bonding: no reliable signal yet On its latest test (pump.fun launches from 25 Nov 2026 "
+                      "to 26 Nov 2026), the model was no better than picking at random. In the past, on 6,340", en)
+        ov = _plain(K.overview_finding("en", d))
+        self.assertIn("Before bonding: no reliable signal yet On its latest test (pump.fun launches", ov)
+        hr = _plain(K.boxes_html("hr", d))
+        self.assertIn("Prije bondanja: još nema pouzdanog signala Na zadnjem testu (pump.fun lansiranja od 25. 11. "
+                      "2026. do 26. 11. 2026.) model nije bio bolji od nasumičnog odabira. U prošlosti", hr)
+        # lane A's own verdict is not repeated; a reliable model's box is left as it is
+        d["boxes"][3] = {"kind": "before_bonding", "title": "Before bonding: no reliable signal yet",
+                         "lines": ["On its latest test, the model was no better than picking at random.",
+                                   self.LIVE["text"]], "rule_ids": []}
+        self.assertEqual(_plain(K.boxes_html("en", d)).count("no better than picking at random"), 1)
+        d = self.d(reliable=True)
+        d["boxes"][3] = old
+        en = _plain(K.boxes_html("en", d))
+        self.assertNotIn("no reliable signal", en)
+        self.assertNotIn("picking at random", en)
+
     def test_box_title_and_verdict_in_croatian(self):
         d = fixture()
         verdict = ("On its latest test, on pump.fun launches from 2026-11-25 to 2026-11-26, the model was no better "

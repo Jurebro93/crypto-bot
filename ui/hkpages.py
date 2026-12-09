@@ -1157,6 +1157,7 @@ def boxes_html(lang, d, short=False, skip=None):
     t = T[lang]
     out = []
     texts = _rule_texts(d) if lang == "hr" else {}
+    bb_old = None   # 9.12. (review): an older cache's before-bonding box, titled "Before bonding" without the verdict
     for i, b in enumerate(_l(_d(d).get("boxes"))[:8]):
         if not isinstance(b, dict) or i == skip:
             continue
@@ -1165,6 +1166,10 @@ def boxes_html(lang, d, short=False, skip=None):
         src = [x for x in (_s(y) for y in _l(b.get("lines"))) if x]
         keep = _short_lines(src) if short else src[:4]
         lines = [_tr(lang, x, d, texts) for x in keep]
+        if _s(b.get("kind")) == "before_bonding" and _s(b.get("title"), 160) == "Before bonding":
+            bb_old = _bb_verdict(lang, _d(d).get("before_bonding")) if bb_old is None else bb_old
+            if bb_old:
+                title, lines = t["bb_h_none"], [bb_old] + lines
         if short:
             title, lines = _no_addr(title), [x for x in map(_no_addr, lines) if x]
         if not title and not lines:
@@ -1440,16 +1445,26 @@ def _bb_signal(lang, s, none):
     return f"{name} ({T[lang]['bb_dir'][m[2]]})"
 
 
+def _bb_verdict(lang, b):
+    """The page's own sentence that the bonding model gave no reliable signal on its latest test, or "" when it did
+    (or it is unknown)."""
+    t, b = T[lang], _d(b)
+    if _bb_reliable(b) is not False:
+        return ""
+    span = (t["bb_span"].format(a=_date(b["from_ts"], lang), b=_date(b["to_ts"], lang))
+            if _gm(b.get("from_ts")) and _gm(b.get("to_ts")) else "")
+    top = _isnum(b.get("auc")) and b["auc"] >= BOND_AUC_MIN   # ranks better than chance: the top 1 % failed
+    return t["bb_none_top" if top else "bb_none"].format(span=span)
+
+
 def _before_bonding(lang, d):
     t = T[lang]
     b = _d(d.get("before_bonding"))
     out = []
-    none = _bb_reliable(b) is False
+    verdict = _bb_verdict(lang, b)
+    none = bool(verdict)
     if none:
-        span = (t["bb_span"].format(a=_date(b["from_ts"], lang), b=_date(b["to_ts"], lang))
-                if _gm(b.get("from_ts")) and _gm(b.get("to_ts")) else "")
-        top = _isnum(b.get("auc")) and b["auc"] >= BOND_AUC_MIN   # ranks better than chance: the top 1 % failed
-        out.append(f"<p>{esc(t['bb_none_top' if top else 'bb_none'].format(span=span))}</p>")
+        out.append(f"<p>{esc(verdict)}</p>")
     if _s(b.get("text")):
         out.append(f"<p>{esc(_tr(lang, _s(b.get('text')), d))}</p>")
     if _isnum(b.get("n")) and _isnum(b.get("auc")):
