@@ -216,7 +216,8 @@ the others; nothing is counted as "not made").
 * **Nothing is asked forever.** Every pool, hour and token has a status row: a pool without minute candles gets a
   `crash` row with `n_min` 0, a day-candle read that fails three times stays `error`, a capture read that fails three
   times is given up, a token without a curve account gets an empty creator, and so does a token CoinGecko does not
-  know (404), whose address it refuses (400 / 422) or whose answer could not be read three times in a row.
+  know (404), whose address it refuses (400 / 422) or whose read failed three times (a token whose read failed
+  waits an hour while the tokens after it are read, so one bad token never holds up the GT pass).
 * **The Solana node** for the creator job is the public one, or the one in `LONGTAIL_CHECK_RPC_URL`. It is given to
   the client explicitly: the node in `SOLANA_RPC_URL` is never used here.
 * **The GT creator pass** asks CoinGecko who launched each graduation the curve cannot answer for first: pump.fun

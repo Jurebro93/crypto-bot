@@ -45,9 +45,10 @@ SELL_RUGS = 2              # and wallets that sold in the window before this man
 GRAD = "fdv0 >= 20000 AND fdv0 <= 500000"
 GT_GRAD = "p.fdv0 >= 20000 AND p.fdv0 <= 500000 AND p.launchpad IS NOT NULL AND p.launchpad != ''"   # = deep.GRAD
 GT_STOP_KEY = "creator:gt_stopped"   # set (to the time and the token) when an answer lacked developer_address
-GT_TRIES = 3               # a token whose answer cannot be read this many times in a row gets creator ''
+GT_TRIES = 3               # a token whose read failed this many times gets creator '' and is left alone
+GT_WAIT_S = 3600           # a token whose read failed waits this long; the tokens after it are read meanwhile
 GT_BACKLOG_S = 3600        # gt_pending counts tokens older than this (the newest hour is the daily trickle)
-_GT_FAILS = {}             # token -> unreadable answers in this process
+_GT_FAILS = {}             # token -> [failed reads in this process, not before this time]
 
 
 def rpc(opener=None):
@@ -201,14 +202,17 @@ _GT_DUE = (f"FROM pools p WHERE {GT_GRAD} AND p.created_ts <= ? AND NOT EXISTS (
 def gt_due(con, now=None, limit=40):
     """Graduation tokens at least 10 minutes old without a 'gt' row, in the order of the GT pass: pump.fun tokens
     whose curve gave no person (the curve creator is a PDA or '', or the mint has no pump.fun suffix, so it has no
-    curve to read), then letsbonk, then bags, then the rest; newest first inside each group."""
+    curve to read), then letsbonk, then bags, then the rest; newest first inside each group. A token whose last read
+    failed less than GT_WAIT_S ago is left out."""
     now = time.time() if now is None else now
-    return [r[0] for r in con.execute(
+    wait = {t for t, (_n, until) in _GT_FAILS.items() if until > now}
+    rows = con.execute(
         "SELECT p.token, MAX(p.created_ts) AS c, MIN(CASE WHEN p.launchpad = 'pump.fun' AND (p.token NOT LIKE '%pump' "
         "OR EXISTS (SELECT 1 FROM creators v WHERE v.token = p.token AND v.src = 'curve' AND (v.pda = 1 OR "
         "v.creator = ''))) THEN 0 WHEN p.launchpad = 'letsbonk' THEN 1 WHEN p.launchpad = 'bags' THEN 2 ELSE 3 END) "
         f"AS g {_GT_DUE} GROUP BY p.token ORDER BY g, c DESC, p.token LIMIT ?",
-        (int(now - MIN_AGE_S), int(limit))).fetchall()]
+        (int(now - MIN_AGE_S), int(limit) + len(wait))).fetchall()
+    return [r[0] for r in rows if r[0] not in wait][:int(limit)]
 
 
 def gt_pending(con, now=None):
@@ -228,32 +232,48 @@ def _gt_row(token, attrs, now):
     return (token, "gt", addr, int(not pumpcurve.on_curve(pumpcurve.b58decode(addr))), int(now))
 
 
+def _gt_failed(token, now):
+    """Note a failed read of `token`: it waits GT_WAIT_S while the tokens after it are read. True once it has failed
+    GT_TRIES times (it then gets creator '' and is not asked again)."""
+    n = _GT_FAILS.get(token, [0, 0])[0] + 1
+    if n >= GT_TRIES:
+        _GT_FAILS.pop(token, None)
+        return True
+    _GT_FAILS[token] = [n, now + GT_WAIT_S]
+    return False
+
+
 def gt_step(con, gk, now=None, max_calls=40, log=print):
-    """Up to max_calls CoinGecko calls of the GT pass (1 a token). Returns {"calls": made, "more": tokens still due,
-    "stopped": the pass is stopped}. Answers already read are kept when a later call fails; the failure is raised
-    (the loop logs it and the job waits), except a 400 / 422 (CoinGecko does not take that address: creator '') and
-    an answer that cannot be read GT_TRIES times in a row (creator ''). A call refused before it is sent (no
-    allowance) raises and writes nothing for that token."""
+    """Up to max_calls CoinGecko calls of the GT pass (1 a token; a retry after 429 or a server error counts too, as
+    in the other lt2 steps). Returns {"calls": made, "more": tokens still due, "stopped": the pass is stopped}.
+    Answers already read are kept when a later call fails. A 400 / 422 (CoinGecko does not take that address) gives
+    creator ''. A 401 / 403 (the key, not the token) is raised as it is. Any other failure is raised (the loop logs it
+    and the job waits) and that token waits GT_WAIT_S while the tokens after it are read; after GT_TRIES failures it
+    gets creator '', so no token is asked forever and one bad token never holds up the rest. The step is only called
+    with an allowance (Lt2.turn, lt2_once), so a refused call is not expected here."""
     if gt_stopped(con):
         return {"calls": 0, "more": False, "stopped": True}
     now = time.time() if now is None else now
-    calls, rows = 0, []
+    start, rows = gk.calls, []
+
+    def used():
+        return gk.calls - start
     try:
-        while calls < max_calls:
-            tokens = gt_due(con, now, max_calls - calls)
+        while used() < max_calls:
+            tokens = gt_due(con, now, max_calls - used())
             if not tokens:
                 break
             for t in tokens:
-                calls += 1
+                if used() >= max_calls:
+                    break
                 try:
                     a = gk.token_info(t)
                 except urllib.error.HTTPError as e:
-                    if e.code not in (400, 422):
+                    if e.code in (401, 403) or (e.code not in (400, 422) and not _gt_failed(t, now)):
                         raise
                     a = None
-                except ValueError:
-                    _GT_FAILS[t] = _GT_FAILS.get(t, 0) + 1
-                    if _GT_FAILS[t] < GT_TRIES:
+                except Exception:  # noqa: BLE001  unreachable, timed out, not JSON: this token waits, the rest go on
+                    if not _gt_failed(t, now):
                         raise
                     a = None
                 _GT_FAILS.pop(t, None)
@@ -262,14 +282,14 @@ def gt_step(con, gk, now=None, max_calls=40, log=print):
                     con.commit()
                     log(f"lt2 creator: CoinGecko's token info has no developer_address field (token {t}); the GT "
                         "pass is stopped (kv creator:gt_stopped), the curve pass goes on")
-                    return {"calls": calls, "more": False, "stopped": True}
+                    return {"calls": used(), "more": False, "stopped": True}
                 rows.append(_gt_row(t, a, now))
             _store(con, rows)
             rows = []
     finally:
         if rows:
             _store(con, rows)
-    return {"calls": calls, "more": bool(gt_due(con, now, 1)), "stopped": False}
+    return {"calls": used(), "more": bool(gt_due(con, now, 1)), "stopped": False}
 
 
 def pending(con, now=None):

@@ -1111,6 +1111,8 @@ class Lt2Base(LifeBase):
         super().setUp()
         jobs._OPT.clear()
         self.addCleanup(jobs._OPT.clear)
+        creators._GT_FAILS.clear()           # the GT pass notes failed tokens per process: none from another test
+        self.addCleanup(creators._GT_FAILS.clear)
         for name in ("longtail.kohorta", "longtail.lt2"):
             sys.modules.pop(name, None)
             self.addCleanup(sys.modules.pop, name, None)
@@ -2027,19 +2029,57 @@ class GtPass(Base):
         with self.assertRaises(RuntimeError):
             self.step(gk)
         self.assertEqual(self.gt(), {c: (wallet("c"), 0)})                    # c was read before b failed
-        gk.info[b] = urllib.error.HTTPError("u", 400, "bad", {}, None)       # CoinGecko does not take the address
         gk.info[a] = ValueError("not JSON")
-        self.assertEqual(self.step(gk, max_calls=1)["calls"], 1)
+        with self.assertRaises(ValueError):                                   # b waits, so a is asked now
+            self.step(gk)
+        self.assertEqual(len(gk.asked(b)), 1)
+        self.assertEqual(creators.gt_due(self.con, NOW), [])                 # both wait; the pass has nothing now
+        gk.info[b] = urllib.error.HTTPError("u", 400, "bad", {}, None)       # CoinGecko does not take the address
+        wait = creators.GT_WAIT_S
+        with self.assertRaises(ValueError):
+            self.step(gk, now=NOW + wait + 1)                                 # b (newer): ''; a fails a second time
         self.assertEqual(self.gt()[b], ("", 0))
-        for _ in range(creators.GT_TRIES - 1):
-            with self.assertRaises(ValueError):
-                self.step(gk)
         self.assertNotIn(a, self.gt())
-        self.assertEqual(self.step(gk)["more"], False)                        # the third time: creator ''
-        self.assertEqual(self.gt()[a], ("", 0))
-        gk.info[c] = urllib.error.HTTPError("u", 401, "key", {}, None)
-        self.grad("D", 0.5, token=c[:-5] + "Dpump")
-        self.assertEqual(len(creators.gt_due(self.con, NOW)), 1)
+        r = self.step(gk, now=NOW + 2 * wait + 2)                             # the third failure: creator ''
+        self.assertEqual((r["more"], self.gt()[a]), (False, ("", 0)))
+        self.assertEqual(creators.gt_pending(self.con, NOW + 3 * wait), 0)
+        d = self.grad("D", 0.5, token=c[:-5] + "Dpump")
+        gk.info[d] = urllib.error.HTTPError("u", 401, "key", {}, None)       # the key, not the token
+        with self.assertRaises(urllib.error.HTTPError):
+            self.step(gk)
+        self.assertEqual(creators.gt_due(self.con, NOW), [d])                 # not held back: asked again next time
+
+    def test_one_token_that_keeps_failing_does_not_hold_up_the_others(self):
+        x, y, z = self.grad("X", 1), self.grad("Y", 2), self.grad("Z", 3)     # x is the newest: asked first
+        gk = API(info={x: RuntimeError("CoinGecko unreachable"), y: info(wallet("y")), z: info(wallet("z"))})
+        with self.assertRaises(RuntimeError):
+            self.step(gk)
+        r = self.step(gk, now=NOW + jobs.LT2_COOL_S)                          # the loop comes back after its wait
+        self.assertEqual((r["calls"], r["more"]), (2, False))
+        self.assertEqual(sorted(self.gt()), sorted([y, z]))
+        self.assertEqual(creators.gt_pending(self.con, NOW + jobs.LT2_COOL_S), 1)   # x still holds the backfill
+
+    def test_a_retried_call_counts_against_the_step(self):
+        for i in range(5):
+            self.grad(f"T{i}", i + 1)
+        sent = []
+
+        class Answer(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def opener(req, timeout=30):
+            sent.append(req.full_url)
+            if len(sent) % 2:                                                 # every token: one 429, then the answer
+                raise urllib.error.HTTPError(req.full_url, 429, "slow down", {}, io.BytesIO())
+            return Answer(json.dumps(info(None)).encode())
+        gk = G.Gecko(key="test", opener=opener, min_gap=0)
+        with mock.patch.object(G.time, "sleep"):
+            r = self.step(gk, max_calls=4)
+        self.assertEqual((r["calls"], len(sent), gk.calls, len(self.gt())), (4, 4, 4, 2))
 
     def test_a_refused_call_writes_nothing(self):
         a = self.grad("A", 3)
