@@ -1194,6 +1194,27 @@ class TestedSection(unittest.TestCase):
         self.assertIn("Bez jasne razlike: spominjanja na X-u i plaćene DexScreener narudžbe.",
                       _plain(K.overview_finding("hr", d)))
 
+    def test_a_condition_in_a_held_rule_is_not_named(self):
+        """9.12. (review): the table measures each condition alone on all launchpads; a condition inside a rule that
+        held (with another condition, or on one launchpad) feeds a box, so the overview line does not call it "no
+        clear difference" next to that box."""
+        d = self.d()
+        d["rules"][0]["factors"] = [{"key": "steady_vol", "label": "x", "value": True},
+                                    {"key": "mentions", "label": "y", "value": True}]
+        d["rules"].append({"id": "r9", "held": False, "factors": [{"key": "tracked_buy", "label": "z"}]})
+        en = _plain(K.overview_finding("en", d))
+        self.assertIn("Influencer calls, buys by tracked wallets and paid DexScreener orders made no clear difference",
+                      en)
+        self.assertIn("Bez jasne razlike: pozivi influencera, kupnje praćenih novčanika i plaćene DexScreener "
+                      "narudžbe.", _plain(K.overview_finding("hr", d)))
+        d["rules"][0]["factors"] = "junk"
+        self.assertIn("X mentions and paid DexScreener orders made no clear difference",
+                      _plain(K.overview_finding("en", d)))
+        d["rules"][0]["factors"] = [{"key": "good_caller"}]    # a narrower call condition held
+        en = _plain(K.overview_finding("en", d))
+        self.assertIn("Buys by tracked wallets, X mentions and paid DexScreener orders made no clear difference", en)
+        self.assertNotIn("nfluencer", en.split("made no clear difference")[0][-200:])
+
     def test_influencer_calls_cover_the_narrower_call_conditions(self):
         d = self.d()
         d["tested"].insert(1, dict(d["tested"][0], key="calls2", label="calls from 2 or more influencers before the "

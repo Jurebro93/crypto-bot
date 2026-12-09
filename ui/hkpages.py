@@ -1592,8 +1592,14 @@ def tested_line(lang, d):
     """The overview, under the boxes: one line naming the conditions that made no clear difference, linked to their
     table on What to do now; "" when none did (or an older cache)."""
     t = T[lang]
+    # 9.12. (review): a condition inside a rule that held (with another one, or on one launchpad) feeds a box, so the
+    # line does not call it "no clear difference" next to that box
+    in_held = {_s(f.get("key"), 40) for r in _l(_d(d).get("rules")) if isinstance(r, dict) and r.get("held") is True
+               for f in _l(r.get("factors")) if isinstance(f, dict)}
+    if in_held & {"calls2", "good_caller"}:   # "influencer calls" would cover the narrower one that held
+        in_held.add("calls1")
     keys = [_s(r.get("key"), 40) for r in _tested_rows(d) if _s(r.get("status")) == "no_difference"
-            and not _small(r)]
+            and not _small(r) and _s(r.get("key"), 40) not in in_held]
     if "calls1" in keys:   # "influencer calls" already covers the narrower call conditions
         keys = [k for k in keys if k not in ("calls2", "good_caller")]
     names = []
