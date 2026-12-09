@@ -1342,7 +1342,9 @@ def _boxes(held, rules, found, tried, recs_by, split_ts, before, nd=NEWEST_DAYS)
     ups = [r for r in held if r["direction"] == "up"]
     downs = [r for r in held if r["direction"] == "down"]
     used = set()
-    for r in sorted(ups, key=lambda r: (r["outcome"]["key"] != "x2_before_half", -(r["lo"] or 0)))[:4]:
+    # 9.12. (integration): all held rules are looked at, not the first four (with many held rules those were all
+    # x2_before_half and the second outcome's box never came)
+    for r in sorted(ups, key=lambda r: (r["outcome"]["key"] != "x2_before_half", -(r["lo"] or 0))):
         if r["outcome"]["key"] in used or len(used) >= 2:     # at most two "enter" boxes, different outcomes
             continue
         used.add(r["outcome"]["key"])

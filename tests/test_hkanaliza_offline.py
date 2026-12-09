@@ -849,6 +849,19 @@ class TestRules(unittest.TestCase):
         enter = [b for b in boxes if b["kind"] == "enter"]
         self.assertIn("newest 12 days", " ".join(enter[0]["lines"]))
 
+    def test_two_enter_boxes_when_many_rules_share_the_first_outcome(self):
+        """9.12. (integration, production-size run: 24 held rules, the strongest four all x2_before_half): the second
+        "enter" box (another outcome) must still be found, not cut off by looking only at the first four."""
+        def rule(i, outcome, lo):
+            return {"id": f"r{i}", "direction": "up", "lo": lo, "text": f"In the past, rule {i} (n = 40).",
+                    "outcome": {"key": outcome}, "after": {"h24_median": 1.1, "d7_median": 0.5},
+                    "entry_to_top": {"median": 1.8}, "newest": {"rate": 0.5, "n": 25, "base_rate": 0.3}}
+        held = [rule(i, "x2_before_half", 0.7 - i / 100) for i in range(6)] + [rule(9, "alive_7d", 0.6)]
+        boxes = K._boxes(held, held, [], 100, {}, 0, {})
+        enter = [b for b in boxes if b["kind"] == "enter"]
+        self.assertEqual([b["rule_ids"] for b in enter], [["r0"], ["r9"]])
+        self.assertEqual(enter[1]["title"], "In the past: more often alive")
+
 
 class TestWinnerFallback(unittest.TestCase):
     def test_fallback_when_offered_pools_are_not_usable(self):
