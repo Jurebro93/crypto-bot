@@ -267,14 +267,17 @@ pages read its cache (`hkanaliza.json` next to `survival.db`, also served as `/h
   bonding (the tracker's rule), the move from the entry to the top and the price 24 h and 7 days after the entry.
   Outcomes count only for graduations whose first week is over, so the newest days do not hold only their early
   deaths.
-* **Point in time:** every condition uses only what has a timestamp before the entry: influencer calls (kol.db), an
-  influencer's record from calls measured before the entry, buys of wallets that were already tracked (wallets.db),
-  first buyers' records from tokens that had finished before the entry, the creator's earlier graduations and deaths
-  known by then, steady hourly volume, free X / Telegram mentions (hype.db), a paid DexScreener order paid before the
-  entry, holder growth, sniper concentration, early selling, CoinGecko trending, liquidity at graduation. A condition
-  that cannot be known for a token at its entry is "unknown" and the token is left out of that comparison (early
-  trades, holders and trending are paused since 8 Dec unless switched on, so first buyers, holder growth and trending
-  are unknown for later tokens).
+* **Point in time:** every condition uses only what has a timestamp before the entry: influencer calls (kol.db, only
+  those read from the influencers' own posts: timelines, the stars' query, the live hook; calls found by searching X
+  for a chosen token, such as a token that had already pumped, are in the data because of how the token did, so they
+  never count), an influencer's record from such calls measured before the entry, buys of wallets that were already
+  tracked (wallets.db), first buyers' records from tokens that had finished before the entry, the creator's earlier
+  graduations and deaths known by then, steady hourly volume, free X / Telegram mentions (hype.db), a paid
+  DexScreener order paid before the entry (unknown when the orders were read before the entry and nothing was paid
+  by then), holder growth (from 25 h after bonding: the holders chart can be a day coarse), sniper concentration,
+  early selling, CoinGecko trending, liquidity at graduation. A condition that cannot be known for a token at its
+  entry is "unknown" and the token is left out of that comparison (early trades, holders and trending are paused
+  since 8 Dec unless switched on, so first buyers, holder growth and trending are unknown for later tokens).
 * **Honest numbers:** one or two conditions on top of an entry, Wilson 95 % intervals, at least 30 tokens; a rule is
   found on the older months and must hold separately on the newest 30 days. The page says how many combinations were
   measured, how many looked different and how many held; the "what to do now" boxes use only rules that held.
@@ -284,8 +287,9 @@ pages read its cache (`hkanaliza.json` next to `survival.db`, also served as `/h
   lookalikes that started the same way and died.
 * **DexScreener (free):** `longtail/dexsnap.py` reads `/orders/v1/solana/<token>` once per graduation (past paid
   orders and boosts with their payment time), newest first, at most 20 requests a minute and 4 minutes a pass (five
-  failures in a row end the pass), into its own `hkdex.db`; new graduations also get a snapshot of their profile, links and boosts 30 minutes and 2 hours
-  after bonding (collected from 9 Dec 2026; links seen today are never used as a factor).
+  failures in a row end the pass), into its own `hkdex.db`; new graduations also get a snapshot of their profile,
+  links and boosts 30 minutes and 2 hours after bonding (collected from 9 Dec 2026; links seen today are never used
+  as a factor).
 * **Schedule:** `run_sched.py` job `hkanaliza` every 10 minutes: the DexScreener step, then the analysis when its cache
   is missing or 3 hours old (not in the 01-06 CET night window). Light (no heavy lock), read-only on every database,
   nice 10. On a synthetic copy of production size (12,000 graduations, 1.6 million hourly candles, 1.4 million early

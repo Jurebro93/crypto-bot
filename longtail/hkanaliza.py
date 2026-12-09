@@ -47,6 +47,7 @@ import time
 if __name__ == "__main__":   # run as a file by run_sched.py: the repository root must be importable
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from kol import tgout     # noqa: E402
 from longtail import lt2   # noqa: E402
 
 V = 1
@@ -84,6 +85,13 @@ EARLY_DUMP = 0.5
 LIQ_DEEP = 20_000.0
 MENTIONS_MIN = 1
 CALLER_MIN_N, CALLER_HIT = 5, 0.4           # a caller's record: 5+ measured earlier calls, 40 % doubled within 24 h
+# 9.12. (review): kol.db calls.source of the reads that follow ACCOUNTS (their timelines, the stars' query, the live
+# X hook and webhook), whatever the token did. The other sources search X for CHOSEN tokens: follow-ups of tokens that
+# already pumped (kol_search), winners (kol_win, the retrospective backfill), trending (kol_trend), the scanner's buzz
+# search (x_buzz), wallet-linked accounts (kol_nx). Their calls have earlier timestamps, but whether they are in the
+# data depends on how the token did, so they never feed a call condition or a caller's record (the winners' facts
+# keep them).
+ACCOUNT_SOURCES = ("kol_timeline", "backfill_timeline", "kol_stars", "x_hook", "webhook")
 WINNERS_MIN, WINNERS_MAX = 5, 8
 WINNER_GAP_DAYS = 5
 CHUNK = 5_000
@@ -400,23 +408,38 @@ def _first_buyers(lcon, pools):
     return out
 
 
+def _source_col(con):
+    """True when kol.db calls has its source column (every kol.db the collector made since it began)."""
+    return bool(con is not None and any(r[1] == "source" for r in _q(con, "PRAGMA table_info(calls)")))
+
+
 def _calls(paths, tokens):
-    """({token: [(ts, handle, mcap)]}, coverage_from_ts) of influencer calls (kol.db, kind 'call')."""
+    """({token: [(ts, handle, mcap)]} of calls read from accounts (ACCOUNT_SOURCES: the call conditions),
+    {token: [(ts, handle, mcap)]} of every call (the winners' facts), coverage_from_ts of the account reads) of
+    influencer calls (kol.db, kind 'call')."""
     con = _ro(paths.get("kol"))
-    out, first, names = {}, None, {}
+    acct, every, first, names = {}, {}, None, {}
     try:
-        for tok, ts, handle, mc in _stream(con, "calls", "token, ts, handle, mcap0", "AND kind = 'call'"):
-            if ts is None:
+        has_src = _source_col(con)
+        for tok, ts, handle, mc, src in _stream(con, "calls", "token, ts, handle, mcap0, " +
+                                                ("source" if has_src else "NULL"), "AND kind = 'call'"):
+            if ts is None or tgout.is_tg(handle):   # Telegram channels are out of every calculation (19.11.)
                 continue
-            first = ts if first is None else min(first, ts)
+            by_acct = not has_src or src in ACCOUNT_SOURCES
+            if by_acct:
+                first = ts if first is None else min(first, ts)
             if tok in tokens:
-                out.setdefault(tok, []).append((int(ts), names.setdefault(handle or "", handle or ""), mc))
+                c = (int(ts), names.setdefault(handle or "", handle or ""), mc)
+                every.setdefault(tok, []).append(c)
+                if by_acct:
+                    acct.setdefault(tok, []).append(c)
     finally:
         if con is not None:
             con.close()
-    for v in out.values():
-        v.sort()
-    return out, first
+    for d in (acct, every):
+        for v in d.values():
+            v.sort()
+    return acct, every, first
 
 
 class _Callers:
@@ -444,25 +467,28 @@ class _Callers:
 
 
 def _callers(paths):
-    """_Callers from every measured call of kol.db (any token), read in one ordered pass over its (handle, ts)
-    index; calls whose measured path is not trusted (bad) are left out."""
+    """_Callers from every measured call of kol.db (any token) read from accounts (ACCOUNT_SOURCES: a search for a
+    token that already pumped would make its callers look good), in one ordered pass over its (handle, ts) index;
+    calls whose measured path is not trusted (bad) are left out."""
     out = _Callers()
     con = _ro(paths.get("kol"))
     if con is None:
         return out
     try:
+        src = (" AND source IN (" + ",".join("?" * len(ACCOUNT_SOURCES)) + ")") if _source_col(con) else ""
+        args = ACCOUNT_SOURCES if src else ()
         for sql in ("SELECT handle, ts, max24 FROM calls WHERE kind = 'call' AND max24 IS NOT NULL "
-                    "AND (bad IS NULL OR bad = '') ORDER BY handle, ts",
-                    "SELECT handle, ts, max24 FROM calls WHERE kind = 'call' AND max24 IS NOT NULL "
-                    "ORDER BY handle, ts"):
+                    "AND (bad IS NULL OR bad = '')" + src + " ORDER BY handle, ts",
+                    "SELECT handle, ts, max24 FROM calls WHERE kind = 'call' AND max24 IS NOT NULL" + src +
+                    " ORDER BY handle, ts"):
             try:
-                cur = con.execute(sql)
+                cur = con.execute(sql, args)
             except sqlite3.Error as e:
                 if lt2._missing(e):
                     continue
                 raise
             for h, ts, m in cur:
-                if h and ts is not None:
+                if h and ts is not None and not tgout.is_tg(h):
                     out.add(h, ts + DAY, m >= 1.0)
             break
     finally:
@@ -1091,7 +1117,7 @@ def _compute(lcon, P, now, log):
         x2 = (f.get("peak_x") or 0) >= 2
         dead = f["event"] is not None and f["event"] <= 168
         prior.add_token(f["created_ts"] + WEEK, x2, dead, [w for w, _ts in first_buyers[pool]])
-    calls, calls_from = part("calls", lambda: _calls(P, set(tokens)), ({}, None))
+    calls, calls_all, calls_from = part("calls", lambda: _calls(P, set(tokens)), ({}, {}, None))
     callers = part("callers", lambda: _callers(P), _Callers())
     tracked_since, tracked_first, tracked_from = part("wallets", lambda: _tracked(P, set(tokens)), ({}, {}, None))
     mentions, mentions_from = part("mentions", lambda: _mentions(P, set(tokens)), ({}, None))
@@ -1099,7 +1125,7 @@ def _compute(lcon, P, now, log):
                                                    ({}, {}, {}, {"since": None, "read": 0, "snaps": 0}))
     trending = {r[0]: r[1] for r in _q(lcon, "SELECT pool, MIN(ts) FROM trending GROUP BY pool")}
     tcov = _q(lcon, "SELECT MIN(ts), MAX(ts) FROM trending")
-    ctx = {"calls": calls, "calls_from": calls_from, "callers": callers,
+    ctx = {"calls": calls, "calls_all": calls_all, "calls_from": calls_from, "callers": callers,
            "tracked_since": tracked_since, "tracked_first": tracked_first,
            "tracked_loader": lambda keep: part("wallets", lambda: _tracked_trades(P, keep, tracked_since), {}),
            "tracked_from": tracked_from, "first_buyers": first_buyers, "prior": prior,
@@ -1194,7 +1220,9 @@ def _method(n_grad, n_entries, tried, n_found, n_held, split_ts, coverage=None):
         f"Entries are moments anyone could have used: a fixed age after bonding, the first time the market cap reached "
         f"a level, or a recommendation the tool recorded at the time ({n_entries:,} entries in all).",
         "Every condition uses only what was known before the entry: calls, wallet buys, paid orders and mentions with "
-        "an earlier timestamp, and a wallet's or creator's record only from tokens that had finished by then.",
+        "an earlier timestamp, and a wallet's or creator's record only from tokens that had finished by then; calls "
+        "count only when read from the influencers' own posts, never from a search for a token that had already "
+        "moved.",
         f"Rules were found on graduations before {_date(split_ts)} and checked separately on the newer ones; only "
         "rules whose 95 % interval held on the newer data feed the conclusions.",
         coverage,
@@ -1408,7 +1436,7 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
     after = {"h24_x": _r(r[R_PX24] / r[R_PE]) if r[R_PX24] else None,
              "d7_x": _r(r[R_PX7] / r[R_PE]) if r[R_PX7] else None,
              "now_x": _r((f.get("fdv_now") or 0) / r[R_MCAP]) if f.get("fdv_now") and r[R_MCAP] else None}
-    calls = [c_ for c_ in ctx["calls"].get(tok, ())]
+    calls = list((ctx.get("calls_all") or ctx["calls"]).get(tok, ()))   # every call: facts with their time
     tracked = (ctx.get("tracked_trades") or {}).get(tok, ())
     paid = ctx["dex_paid"].get(tok)
     fb = ctx["first_buyers"].get(pool) or []
@@ -1438,7 +1466,7 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
     # why: only facts known at the entry
     why, skip = [], {"calls1", "calls2"}
     cb = [c_ for c_ in calls if c_[0] < te]
-    if cb and (fv.get("calls1") or fv.get("calls2")):
+    if cb:      # a fact at the entry, whichever read found it (the call conditions count account reads only)
         why.append(f"{len(cb)} influencer call{'s' if len(cb) != 1 else ''} before the entry, the first by "
                    f"@{cb[0][1]}" + (f" at {_money(cb[0][2])}" if cb[0][2] else "") + ".")
     before_p = sorted(t for t, _k in paid if t < te) if paid is not None else []
@@ -1643,7 +1671,8 @@ def _social(recs_by, fates, ctx, winners):
         m = ctx["mentions"].get(tok, ())
         rows.append({"token": tok, "symbol": w.get("symbol"), "slug": w.get("slug"),
                      "mentions_before_entry": bisect.bisect_left(m, te),
-                     "calls_before_entry": sum(1 for c in ctx["calls"].get(tok, ()) if c[0] < te),
+                     "calls_before_entry": sum(1 for c in (ctx.get("calls_all") or ctx["calls"]).get(tok, ())
+                                               if c[0] < te),
                      "first_mention_ts": m[0] if m else None})
     return {"n_tokens_with_mentions": n_tok, "text": text, "rows": rows}
 
@@ -1666,7 +1695,8 @@ def _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info
                 "from_ts": None, "to_ts": None})
     inv.append({"source": "tracker", "what": "graduations with their first buyers", "rows": len(first_buyers),
                 "from_ts": None, "to_ts": None})
-    for name, n, d in (("kol", sum(len(v) for v in calls.values()), "influencer calls of these tokens"),
+    for name, n, d in (("kol", sum(len(v) for v in calls.values()),
+                        "influencer calls of these tokens read from the influencers' own posts"),
                        ("wallets", sum(v[1] for v in tracked_first.values()),
                         "tracked wallets' trades of these tokens"),
                        ("hype", sum(len(v) for v in mentions.values()), "free X / Telegram mentions of these tokens"),
