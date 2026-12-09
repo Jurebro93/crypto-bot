@@ -856,6 +856,14 @@ class Page(unittest.TestCase):
         self.assertNotIn("creator wallet sold in the first 30 minutes", html)
         self.assertEqual(len(re.findall(r'<polyline class="ln"', fig(html, "creators"))), 2)   # a small group: no line
 
+    def test_head_does_not_claim_every_trade_of_the_first_30_minutes(self):
+        # review N17: some trade reads stopped at the page cap, so the head says "read", not "every trade"
+        en, hr = text(self.page("en")), text(self.page("hr"))
+        self.assertIn("with the first 30 min of trades read", en)
+        self.assertNotIn("with every trade of the first 30 min", en)
+        self.assertIn("s pročitanim tradeovima prvih 30 min", hr)
+        self.assertNotIn("sa svim tradeovima prvih 30 min", hr)
+
     def test_addresses_are_shown_with_the_switch_on(self):
         for lang, ck, src, exp in (("en", "/graduation-survival/check", "launched by",
                                     "all graduations of the same months: about 8"),

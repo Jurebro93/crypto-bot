@@ -899,7 +899,7 @@ T = {
         # 8.12. (HK-UZORAK, H18): the fourth tile was "CoinGecko API calls used", a number for the judges, not for a
         # trader; the call count stays on the judges' card, linked under the tiles
         tot=("graduations tracked", "launchpads", "months covered", "data window"),
-        tot_of="{a} to {b} · {m} with minute candles of the first 6 h · {s} with every trade of the first 30 min",
+        tot_of="{a} to {b} · {m} with minute candles of the first 6 h · {s} with the first 30 min of trades read",
         mo_h="Survival by graduation month", mo_p="Share still alive after 24 hours and after 7 days, per launchpad and "
         "the month it graduated (Kaplan-Meier, same death rule). A point is drawn once a month has enough "
         "graduations of that launchpad that are old enough for it (24 hours, 7 days); until then the table shows a "
@@ -965,7 +965,7 @@ T = {
         hack="Napravljeno za CoinGecko x Superteam Long Tail hackathon.",
         credit="Powered by CoinGecko API",   # the brand phrase stays in English (attribution guide)
         tot=("praćenih bondanja", "launchpada", "obuhvaćenih mjeseci", "razdoblje podataka"),
-        tot_of="{a} – {b} · {m} s minutnim svijećama prvih 6 h · {s} sa svim tradeovima prvih 30 min",
+        tot_of="{a} – {b} · {m} s minutnim svijećama prvih 6 h · {s} s pročitanim tradeovima prvih 30 min",
         mo_h="Preživljavanje po mjesecu bondanja", mo_p="Udio još živih nakon 24 sata i nakon 7 dana, po launchpadu i "
         "mjesecu bondanja (Kaplan-Meier, isto pravilo smrti). Točka se crta kad mjesec ima dovoljno bondanja tog "
         "launchpada koja su dovoljno stara za nju (24 sata, 7 dana); dotad u tablici stoji crtica. Zadrži pokazivač "
