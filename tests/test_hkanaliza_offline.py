@@ -726,6 +726,27 @@ class TestSocialText(unittest.TestCase):
         self.assertIn("no clear difference", txt)
 
 
+class TestLookalikeAge(unittest.TestCase):
+    def test_lookalikes_prefer_the_same_age_at_entry(self):
+        """A lookalike should have started alike: at a market-cap entry, one that reached the level days later is
+        not a comparable start, however close its market cap. The age at the entry is named in the text."""
+        def rec(pool, created, age_h, mcap):
+            te = created + int(age_h * H)
+            return ("mcap_250k", pool, te, 1.0, mcap, age_h, False, False, False, 1.1, te, 0.5, 0.1, None, None,
+                    None, None)
+        created = 1_000_000
+        fates = {p: {"pool": p, "token": "T" + p, "name": p + " / SOL", "created_ts": created + k * DAY,
+                     "event": 150.0, "creator": None} for k, p in enumerate(("W", "OLD", "NEAR"))}
+        fates["W"]["event"] = None
+        r = rec("W", created, 3.0, 2.6e5)
+        recs = {"mcap_250k": [(r, 0, 0), (rec("OLD", created + DAY, 100.0, 2.6e5), 0, 0),
+                              (rec("NEAR", created + 2 * DAY, 3.5, 3.2e5), 0, 0)]}
+        ctx = TestPointInTime._ctx(self)
+        look = K._lookalikes(r, fates["W"], {}, fates, ctx, recs)
+        self.assertEqual([x["pool"] for x in look], ["NEAR", "OLD"])
+        self.assertIn("4 h after bonding", look[0]["why_similar"])
+
+
 class TestSecondReviewFixture(Base):
     def test_wallet_tokens_carry_later_prices(self):
         """A listed wallet's recent tokens show the move to the top (x from the graduation price), so the price 24 h
