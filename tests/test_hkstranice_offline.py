@@ -734,5 +734,45 @@ class Server(unittest.TestCase):
         self.assertNotIn("hackathon", public.route("/robots.txt")[1].decode())
 
 
+def _plain(h):
+    return html_lib.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)))
+
+
+class JudgeRead(unittest.TestCase):
+    """9.12. (integration, judge read of the pages rendered from lane A's real output)."""
+
+    def test_collecting_names_what_is_collected(self):
+        """The list showed only lane A's text ("Collected for every new graduation from ...") and never what."""
+        d = fixture()
+        d["collecting"] = [{"what": "Paid DexScreener orders of past graduations", "since_ts": 1764000000,
+                            "text": "Read for 12,000 tokens so far."}]
+        h = K.collecting_html("en", d)
+        self.assertIn("Paid DexScreener orders of past graduations", h)
+        self.assertIn("Read for 12,000 tokens so far.", h)
+
+    def test_mentions_table_says_it_lists_the_winners_and_links_them(self):
+        d = fixture()
+        d["social"]["rows"] = [{"token": T1, "symbol": "SAMPLE1", "slug": "sample1", "mentions_before_entry": 4}]
+        for lang, want in (("en", "The winners"), ("hr", "Pobjednici")):
+            h = K._social(lang, d)
+            self.assertIn(want, _plain(h))
+            self.assertIn(K.winner_path("sample1", lang), h)
+
+    def test_before_bonding_line_says_launches_and_group_sizes(self):
+        """"Measured on 6,000 tokens before they graduated" read as if all 6,000 graduated (base rate 1 %)."""
+        d = fixture()
+        d["before_bonding"].update({"n": 6000, "base_rate": 0.01, "top1_precision": 0.08, "top1_n": 60,
+                                    "top1_lo": 0.036, "top1_hi": 0.18, "top5_precision": 0.04, "top5_n": 300,
+                                    "top5_lo": 0.023, "top5_hi": 0.069})
+        en = _plain(K._before_bonding("en", d))
+        self.assertNotIn("before they graduated", en)
+        self.assertIn("6,000 pump.fun launches", en)
+        self.assertIn("n = 60", en)
+        self.assertIn("n = 300", en)
+        hr = _plain(K._before_bonding("hr", d))
+        self.assertIn("6.000 pump.fun lansiranja", hr)
+        self.assertIn("n = 60", hr)
+
+
 if __name__ == "__main__":
     unittest.main()

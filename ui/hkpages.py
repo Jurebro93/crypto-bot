@@ -85,9 +85,11 @@ T = {
         method_h="Method in plain words",
         inv_h="Data linked for this analysis", inv_src="Source", inv_what="What", inv_rows="Rows", inv_period="Period",
         social_h="Mentions before the entry (free data only)", social_tok="Token", social_n="Mentions before entry",
+        social_rows="The winners on the Winners page, with their mentions before the entry:",
         bb_h="Before bonding",
-        bb_line="Measured on {n} tokens before they graduated (base rate {b}): AUC {auc}, precision of the top 1 % {p1}, "
-                "of the top 5 % {p5}.",
+        # 9.12. (integration, judge read): launches scored at launch (most never bond), each top group with its n
+        bb_line="Measured on {n} pump.fun launches, each scored at its launch (most never bond; base rate {b}): AUC "
+                "{auc}, share that bonded among the top 1 % {p1}, among the top 5 % {p5}.",
         bb_sig="Signals measured:",
         coll_h="Being collected from today",
         coll_since="since {d}",
@@ -180,9 +182,10 @@ T = {
         inv_h="Podaci povezani za ovu analizu", inv_src="Izvor", inv_what="Što", inv_rows="Redaka", inv_period="Razdoblje",
         social_h="Spominjanja prije ulaza (samo besplatni podaci)", social_tok="Token",
         social_n="Spominjanja prije ulaza",
+        social_rows="Pobjednici sa stranice Pobjednici i njihova spominjanja prije ulaza:",
         bb_h="Prije bondanja",
-        bb_line="Izmjereno na {n} tokena prije bondanja (osnovna stopa {b}): AUC {auc}, preciznost najboljih 1 % {p1}, "
-                "najboljih 5 % {p5}.",
+        bb_line="Izmjereno na {n} pump.fun lansiranja, svako ocijenjeno pri lansiranju (većina nikad ne bonda; osnovna "
+                "stopa {b}): AUC {auc}, udio bondanih među najboljih 1 % {p1}, među najboljih 5 % {p5}.",
         bb_sig="Izmjereni signali:",
         coll_h="Skuplja se od danas",
         coll_since="od {d}",
@@ -791,12 +794,15 @@ def _social(lang, d):
         r = _d(r)
         if not (_s(r.get("symbol")) or _s(r.get("token"))):
             continue
-        rows.append(f"<tr><td>{esc(_s(r.get('symbol'), 40) or '?')}</td>"
-                    f"<td class=n>{_num(r.get('mentions_before_entry'), lang)}</td></tr>")
+        # 9.12. (integration, judge read): lane HK-ANALIZA's rows are the winners; each links to its page
+        sym, slug = esc(_s(r.get("symbol"), 40) or "?"), _slug(r) if _s(r.get("slug")) else ""
+        cell = f"<a href=\"{winner_path(slug, lang)}\">{sym}</a>" if slug else sym
+        rows.append(f"<tr><td>{cell}</td><td class=n>{_num(r.get('mentions_before_entry'), lang)}</td></tr>")
     text = _s(s.get("text"))
     if not text and not rows:
         return ""
     return (f"<h2 id=social class=s>{esc(t['social_h'])}</h2>" + (f"<p>{esc(text)}</p>" if text else "")
+            + (f"<p class=hk-note>{esc(t['social_rows'])}</p>" if rows else "")
             + _tw([(t["social_tok"], 0), (t["social_n"], 1)], rows))
 
 
@@ -808,7 +814,12 @@ def _before_bonding(lang, d):
         out.append(f"<p>{esc(_s(b.get('text')))}</p>")
     if _isnum(b.get("n")) and _isnum(b.get("auc")):
         auc = _dec(b["auc"], 2, lang)
-        out.append(f"<p class=hk-note>{esc(t['bb_line'].format(n=_num(b['n'], lang), b=_pct(b.get('base_rate'), lang), auc=auc, p1=_pct(b.get('top1_precision'), lang), p5=_pct(b.get('top5_precision'), lang)))}"
+
+        def grp(k):   # 9.12. (integration): lane A's group size and interval (optional fields) next to the share
+            out_ = _band({"rate": b.get(f"top{k}_precision"), "lo": b.get(f"top{k}_lo"), "hi": b.get(f"top{k}_hi")},
+                         lang)
+            return out_ + (f", n = {_num(b[f'top{k}_n'], lang)}" if _isnum(b.get(f"top{k}_n")) else "")
+        out.append(f"<p class=hk-note>{esc(t['bb_line'].format(n=_num(b['n'], lang), b=_pct(b.get('base_rate'), lang), auc=auc, p1=grp(1), p5=grp(5)))}"
                    "</p>")
     sig = [x for x in (_s(s, 200) for s in _l(b.get("signals"))) if x]
     if sig:
@@ -821,11 +832,13 @@ def collecting_html(lang, d):
     items = []
     for c in _l(_d(d).get("collecting")):
         c = _d(c)
-        text = _s(c.get("text")) or _s(c.get("what"))
-        if not text:
+        # 9.12. (integration, judge read): what is collected, then lane A's sentence (it showed only the sentence)
+        what, text = _s(c.get("what"), 200), _s(c.get("text"))
+        if not (what or text):
             continue
         since = f" ({t['coll_since'].format(d=_date(c['since_ts'], lang))})" if _isnum(c.get("since_ts")) else ""
-        items.append(f"<li>{esc(text + since)}</li>")
+        body = f"<b>{esc(what)}</b>: {esc(text)}" if what and text else esc(what or text)
+        items.append(f"<li>{body}{esc(since)}</li>")
     return (f"<h2 id=collecting class=s>{esc(t['coll_h'])}</h2><ul>{''.join(items)}</ul>") if items else ""
 
 
