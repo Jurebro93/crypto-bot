@@ -60,6 +60,7 @@ WEEK = 7 * DAY
 AGE_ENTRIES = (1, 2, 6, 24)                              # hours after bonding (the first hourly close at or after)
 AGE_SLACK_H = 3                                           # no trade within this many hours after the age: no entry
 MCAP_ENTRIES = (100_000, 250_000, 500_000, 1_000_000)    # first hourly close at or above, within the first week
+MCAP_START_S = 2 * H                                      # ... when the first close is at most this long after bonding
 ALIVE7_SLACK_H = 2                                        # the hourly week ends at 167-169 h: 166 h counts
 PX7_SLACK_S = 3 * H                                       # see _price_at
 TOOL_SLACK_S = 2 * H                                      # a recommendation is entered at the next close within this
@@ -782,8 +783,11 @@ def _pool_entries(f, meta, c, recs):
         i = bisect.bisect_left(times, created + a * H)
         if i < len(pts) and pts[i][0] - created <= (a + AGE_SLACK_H) * H:
             add(f"age_{a}h", i)
+    # 9.12. (second review): "the first time it reached a level" is known only when the hourly path starts at the
+    # bonding; a path that starts later may have crossed the level (and fallen back, or died) before it begins
+    starts = pts[0][0] - created <= MCAP_START_S
     for lvl in MCAP_ENTRIES:
-        if f0 >= lvl:
+        if f0 >= lvl or not starts:
             continue
         for i, (t, cl, _v) in enumerate(pts):
             if t - created > WEEK:
