@@ -2261,8 +2261,11 @@ def _fig_below(x, lang, compact=False):
     for i, c in cps:
         age = t["bl_ages"][i]
         vals, n = [c["above"], c["below"], c["dead"]], c["n"]
-        trs.append([esc(age), _num(n, lang)] + [f"{_num(v, lang)} ({_pct(v / n, lang)})" if n else "0" for v in vals])
-        if not c.get("ripe") or n < MIN_GROUP:
+        ripe = bool(c.get("ripe")) and n >= MIN_GROUP
+        # a share only for a ripe age; below the smallest group the counts stand alone, as in the rugs table
+        trs.append([esc(age), _num(n, lang)] + [f"{_num(v, lang)} ({_pct(v / n, lang)})" if ripe else _num(v, lang)
+                                                for v in vals])
+        if not ripe:
             rows.append({"label": age, "note": t["few"].format(n=_nn(n, lang))})
             continue
         last = (t["bl_at"][i], c)

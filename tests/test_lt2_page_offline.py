@@ -577,6 +577,19 @@ class Page(unittest.TestCase):
         self.assertIn("too few (n = 1,240)", f)                          # an unripe age: words, no bar
         self.assertIn("At 7 days (n = 640)", f)
 
+    def test_an_unripe_age_in_the_table_has_counts_but_no_shares(self):
+        # review 9.12. (HK5): a share is never computed from a group below the smallest one (as in the rugs table)
+        cps = copy.deepcopy(FIX["below"]["cps"])
+        small = dict(cps[1], n=6, above=1, below=1, dead=4, ripe=False)
+        for lang, unripe, ripe in (("en", "3 days", "7 days"), ("hr", "3 dana", "7 dana")):
+            f = fig(self.page(lang, self.block(below={"cps": [cps[0], small, cps[2]]})), "below")
+            rows = {re.sub(r"<[^>]+>", "", r[0]): [re.sub(r"<[^>]+>", "", c) for c in r[1:]]
+                    for r in (re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr) for tr in re.findall(r"(?s)<tr>(.*?)</tr>", f))
+                    if r}
+            self.assertEqual(rows[unripe], ["6", "1", "1", "4"], lang)    # counts only, no "(17%)"
+            self.assertTrue(all("%" in c for c in rows[ripe][1:]), (lang, rows[ripe]))
+            self.assertNotIn("17", "".join(rows[unripe]), lang)
+
     def test_of_100_parts_add_up(self):
         self.assertEqual(L._of100_parts([255, 345, 40], "en"), ["40", "54", "6"])
         self.assertEqual(L._of100_parts([1, 1, 1], "en"), ["34", "33", "33"])
