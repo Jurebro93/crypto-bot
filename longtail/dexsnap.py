@@ -135,6 +135,31 @@ def links(pair):
     return web, x, tg
 
 
+MAX_JSON = 20000
+
+
+def _compact(items, is_boost):
+    """9.12. (second review): the JSON kept for one list of an /orders answer: only what paid_times() reads (type,
+    status, payment time), oldest first, and when it is still longer than MAX_JSON the latest are left out (the
+    earliest payments are the ones an entry can come after). Cutting the JSON text itself, as before, left invalid JSON
+    for a token with hundreds of boosts, read back as "no paid order"."""
+    keep = []
+    for o in items if isinstance(items, list) else []:
+        if not isinstance(o, dict) or _ms(o.get("paymentTimestamp")) is None:
+            continue
+        c = {"paymentTimestamp": o.get("paymentTimestamp")}
+        if not is_boost:
+            c["type"] = o.get("type")
+            c["status"] = o.get("status")
+        keep.append(c)
+    keep.sort(key=lambda c: _ms(c["paymentTimestamp"]))
+    text = json.dumps(keep)
+    while len(text) > MAX_JSON and keep:
+        keep = keep[:max(0, int(len(keep) * MAX_JSON / len(text)) - 1)]
+        text = json.dumps(keep)
+    return text
+
+
 def _save_orders(con, token, created, now, d=None, error=False):
     if error:
         con.execute("INSERT INTO dex_orders (token, read_ts, created_ts, status, tries) VALUES (?,?,?,?,1) "
@@ -142,7 +167,7 @@ def _save_orders(con, token, created, now, d=None, error=False):
                     "status=CASE WHEN status='ok' THEN 'ok' ELSE 'error' END", (token, int(now), created, "error"))
         return
     con.execute("INSERT OR REPLACE INTO dex_orders VALUES (?,?,?,?,?,?,?)",
-                (token, int(now), created, "ok", 0, json.dumps(d["orders"])[:20000], json.dumps(d["boosts"])[:20000]))
+                (token, int(now), created, "ok", 0, _compact(d["orders"], False), _compact(d["boosts"], True)))
 
 
 def _lt_ro(lt_db):

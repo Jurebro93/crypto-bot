@@ -642,17 +642,17 @@ class TestSecondReview(unittest.TestCase):
         invalid JSON, read back as "no paid order"."""
         with tempfile.TemporaryDirectory() as t:
             con = dexsnap.connect(os.path.join(t, "hkdex.db"))
-            boosts = [{"type": "boost", "amount": 10, "paymentTimestamp": (5000 + k) * 1000, "chainId": "solana",
+            boosts = [{"type": "boost", "amount": 10, "paymentTimestamp": (1_790_005_000 + k) * 1000, "chainId": "solana",
                        "tokenAddress": "T" * 44} for k in range(800)]
-            orders = [{"type": "tokenProfile", "status": "approved", "paymentTimestamp": 4000 * 1000,
+            orders = [{"type": "tokenProfile", "status": "approved", "paymentTimestamp": 1_790_004_000 * 1000,
                        "padding": "x" * 50}]
             dexsnap._save_orders(con, "T1", 1000, 9000, {"orders": orders, "boosts": boosts})
             o, b = con.execute("SELECT orders, boosts FROM dex_orders WHERE token = 'T1'").fetchone()
             con.close()
             self.assertLessEqual(len(b), 20000)
             paid = dexsnap.paid_times(o, b)
-            self.assertEqual(paid[0], (4000, "tokenProfile"))
-            self.assertEqual(paid[1], (5000, "boost"))
+            self.assertEqual(paid[0], (1_790_004_000, "tokenProfile"))
+            self.assertEqual(paid[1], (1_790_005_000, "boost"))
 
     def test_telegram_mentions_left_out(self):
         """Telegram is out of every calculation (owner, 19.11., kol/tgout.py): the mentions condition and the
