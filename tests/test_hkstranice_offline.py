@@ -399,6 +399,32 @@ class LaneAShapes(unittest.TestCase):
         self.assertNotIn("#rule-", main(html))
         self.assertIn("rule entry: tokens that first reached 250k $ market cap", text(html))
 
+    def test_judge_readability(self):
+        """9.12. (second review): what a judge reading the pages for the first time could not tell."""
+        self.d["rules"][0]["entry"]["label"] = "that first reached 250k $ market cap"   # lane A's label, a fragment
+        what = main(K.route("/hackathon/what-to-do")[1].decode())
+        self.assertIn(f"<tr id=rule-{self.RID}><td>Tokens that first reached 250k $ market cap", what)
+        for path, want in (("/hackathon/wallets", "Followed by MemeSonar"), ("/hr/hackathon/novcanici",
+                                                                           "Prati ga MemeSonar"),
+                           ("/hackathon/winners/sample1", "Followed by MemeSonar")):
+            self.assertIn(want, text(K.route(path)[1].decode()), path)
+            self.assertNotIn(">Tracked<", K.route(path)[1].decode(), path)
+        note = "Rečenice iz analize"
+        for path in ("/hr/hackathon/sto-sada", "/hr/hackathon/pobjednici", "/hr/hackathon/novcanici",
+                     "/hr/hackathon/pobjednici/sample1"):
+            self.assertIn(note, text(K.route(path)[1].decode()), path)  # lane A writes them in English
+        self.assertNotIn(note, text(K.route("/hr/hackathon/coingecko")[1].decode()))
+
+    def test_absurd_timestamps_cost_no_block(self):
+        self.d["computed"] = 1e300
+        self.d["winners"][0]["top"]["ts"] = 1e300
+        with mock.patch("builtins.print") as log:
+            what = main(K.route("/hackathon/what-to-do")[1].decode())
+            win = main(K.route("/hackathon/winners/sample1")[1].decode())
+        self.assertIn("<div class=hk-box>", what)
+        self.assertIn("id=facts", win)
+        self.assertFalse(log.called, log.call_args_list)
+
     def test_rules_for_all_launchpads_say_so(self):
         self.d["rules"][0]["launchpad"] = "all"
         self.assertIn("30 min after bonding (all launchpads)", text(K.route("/hackathon/what-to-do")[1].decode()))

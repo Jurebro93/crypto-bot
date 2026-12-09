@@ -58,6 +58,7 @@ T = {
         measuring="Being measured, back soon.",
         nfa="Not financial advice. These are past measurements, not a promise about the next token.",
         nfa_short="Not financial advice.",
+        en_note="",   # the analysis' sentences are English already (only the Croatian pages say so)
         # what to do now
         what_title="What to do now: what past graduations say", what_h1="What to do now",
         what_desc="Rules measured on past graduations of pump.fun, letsbonk and bags tokens: entry, conditions, how often "
@@ -112,8 +113,8 @@ T = {
         w_fb_note="Earlier record: tokens in our data this wallet bought first, how many of them reached 2× and how many "
                   "died. Facts from our data only; no wallet is labelled.",
         c_wallet="Wallet", c_time="Time (UTC)", c_prior="Earlier tokens", c_x2="Reached 2×", c_dead="Died",
-        c_tracked="Tracked", c_side="Side", c_sol="SOL",
-        w_tw="Tracked wallets in this token", buy="buy", sell="sell",
+        c_tracked="Followed by MemeSonar", c_side="Side", c_sol="SOL",
+        w_tw="Wallets MemeSonar follows: their trades in this token", buy="buy", sell="sell",
         w_calls="Influencer calls", c_handle="Account", c_mcap="Market value at the call",
         w_ment="Mentions over time", c_ment="Mentions",
         w_dex="DexScreener", dex_paid="Paid DexScreener profile ordered {d}.", dex_nopaid="No paid DexScreener profile "
@@ -149,6 +150,7 @@ T = {
         measuring="Mjeri se, vraćamo se uskoro.",
         nfa="Nije financijski savjet (Not financial advice). Ovo su prošla mjerenja, ne obećanje za sljedeći token.",
         nfa_short="Nije financijski savjet (Not financial advice).",
+        en_note="Rečenice iz analize (okviri, pravila, razlozi, metoda) su na engleskom, kao i prijava na hackathon.",
         what_title="Što sada: što kažu prošla bondanja", what_h1="Što sada",
         what_desc="Pravila izmjerena na prošlim bondanjima pump.fun, letsbonk i bags tokena: ulaz, uvjeti, koliko je "
                   "često uspjelo, s n, intervalom i provjerom na najnovijim podacima.",
@@ -203,8 +205,8 @@ T = {
         w_fb_note="Ranija povijest: tokeni u našim podacima koje je taj novčanik kupio među prvima, koliko ih je doseglo "
                   "2× i koliko ih je umrlo. Samo činjenice iz naših podataka; nijedan novčanik nije označen.",
         c_wallet="Novčanik", c_time="Vrijeme (UTC)", c_prior="Raniji tokeni", c_x2="Doseglo 2×", c_dead="Umrlo",
-        c_tracked="Praćen", c_side="Strana", c_sol="SOL",
-        w_tw="Praćeni novčanici u ovom tokenu", buy="kupnja", sell="prodaja",
+        c_tracked="Prati ga MemeSonar", c_side="Strana", c_sol="SOL",
+        w_tw="Novčanici koje MemeSonar prati: njihovi tradeovi u ovom tokenu", buy="kupnja", sell="prodaja",
         w_calls="Pozivi influencera", c_handle="Račun", c_mcap="Tržišna vrijednost pri pozivu",
         w_ment="Spominjanja kroz vrijeme", c_ment="Spominjanja",
         w_dex="DexScreener", dex_paid="Plaćeni DexScreener profil naručen {d}.",
@@ -450,17 +452,26 @@ def _usd(x, lang):
     return "$" + _dec(x, 0, lang)
 
 
-def _date(ts, lang):
+def _gm(ts):
+    """time.gmtime of a plausible timestamp, else None (9.12., second review: an absurd one cost a whole block)."""
     if not _isnum(ts) or ts <= 0:
+        return None
+    try:
+        return time.gmtime(ts)
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _date(ts, lang):
+    t = _gm(ts)
+    if t is None:
         return "–"
-    t = time.gmtime(ts)
     return time.strftime("%d %b %Y", t).lstrip("0") if lang == "en" else f"{t.tm_mday}. {t.tm_mon}. {t.tm_year}."
 
 
 def _stamp(ts):
-    if not _isnum(ts) or ts <= 0:
-        return "–"
-    return time.strftime("%Y-%m-%d %H:%M", time.gmtime(ts))
+    t = _gm(ts)
+    return "–" if t is None else time.strftime("%Y-%m-%d %H:%M", t)
 
 
 def _band(r, lang):
@@ -507,6 +518,12 @@ def _tw(head, rows):
         return ""
     return ("<div class=hk-tw><table><tr>" + "".join(f"<th{' class=n' if n else ''}>{esc(h)}</th>" for h, n in head)
             + "</tr>" + "".join(rows) + "</table></div>")
+
+
+def _en_note(lang, d):
+    """9.12. (second review): on a Croatian page, one line that the analysis' own sentences are English (lane
+    HK-ANALIZA writes them in English only); "" in English or without the cache."""
+    return f"<p class=hk-note>{esc(T['hr']['en_note'])}</p>" if lang == "hr" and d else ""
 
 
 def _measuring(lang):
@@ -593,7 +610,7 @@ def overview_finding(lang, d):
         return head + _measuring(lang)
     f = _no_addr(main_finding(lang, d) or "")
     lead = f"<p class=hk-lede>{esc(f)}</p>" if f else f"<p>{esc(t['finding_none'])}</p>"
-    return (head + lead + boxes_html(lang, d, short=True)
+    return (head + lead + boxes_html(lang, d, short=True) + _en_note(lang, d)
             + f"<p class=hk-more><a href=\"{path_of('what', lang)}\">{esc(t['what_more'])}</a> · "
               f"{esc(t['nfa_short'])}</p>")
 
@@ -682,6 +699,8 @@ def _rule_row(lang, r):
     t = T[lang]
     e = _d(r.get("entry"))
     entry = _s(e.get("label"), 160) or "–"
+    if lang == "en" and entry[0].islower():   # 9.12. (second review): lane A's label is a fragment ("that first ...")
+        entry = "Tokens " + entry
     lp = _s(r.get("launchpad"), 30)
     if lp:   # 9.12. (second review): lane HK-ANALIZA's "all" is every launchpad
         entry += f" ({t['lp_all'] if lp == 'all' else lp})"
@@ -730,7 +749,7 @@ def _window_line(lang, d):
         lps = ", ".join(x for x in (_s(v, 30) for v in _l(w.get("launchpads"))) if x) or "–"
         parts.append(T[lang]["window"].format(a=_date(w["from"], lang), b=_date(w["to"], lang),
                                               n=_num(w.get("n_graduations"), lang), lp=lps))
-    if _isnum(d.get("computed")) and d["computed"] > 0:
+    if _gm(d.get("computed")):
         parts.append(T[lang]["computed"].format(t=_stamp(d["computed"])))
     return f"<p class=hk-note>{esc(' '.join(parts))}</p>" if parts else ""
 
@@ -807,7 +826,7 @@ def collecting_html(lang, d):
 def render_what(lang, d):
     t = T[lang]
     out = [f"<section class=ph1><h1>{esc(t['what_h1'])}</h1><p class=hkp-lead>{esc(t['what_lead'])}</p>"
-           f"{_nfa(lang)}</section>"]
+           f"{_nfa(lang)}{_en_note(lang, d)}</section>"]
     if not d:
         return "".join(out) + _measuring(lang)
     out.append(_window_line(lang, d))
@@ -821,7 +840,7 @@ def render_what(lang, d):
 def render_winners(lang, d):
     t = T[lang]
     out = [f"<section class=ph1><h1>{esc(t['win_h1'])}</h1><p class=hkp-lead>{esc(t['win_lead'])}</p>"
-           f"{_nfa(lang)}</section>"]
+           f"{_nfa(lang)}{_en_note(lang, d)}</section>"]
     ws = _winners(d) if d else []
     if not ws:
         return "".join(out) + _measuring(lang)
@@ -1070,7 +1089,7 @@ def render_winner(lang, d, w):
     full = _s(w.get("name"), 60)
     h1 = f"{full} ({name})" if full and full != name else name
     out = [f"<section class=ph1><div class=crumb><a href=\"{path_of('winners', lang)}\">{esc(t['w_back'])}</a> / "
-           f"{esc(name)}</div><h1>{esc(h1)}</h1>{_nfa(lang)}</section>"]
+           f"{esc(name)}</div><h1>{esc(h1)}</h1>{_nfa(lang)}{_en_note(lang, d)}</section>"]
     for fn in (lambda lg, x: _facts(lg, x, d), lambda lg, x: _list_block("why", t["w_why"], _l(x.get("why"))),
                lambda lg, x: _list_block("spot", t["w_spot"], _l(x.get("spot_next"))),
                _timeline, _first_buyers, _tracked, _calls, _mentions, _dex, _creator, _holders, _lookalikes):
@@ -1083,7 +1102,7 @@ def render_winner(lang, d, w):
 def render_wallets(lang, d):
     t = T[lang]
     out = [f"<section class=ph1><h1>{esc(t['wal_h1'])}</h1><p class=hkp-lead>{esc(t['wal_lead'])}</p>"
-           f"{_nfa(lang)}</section>"]
+           f"{_nfa(lang)}{_en_note(lang, d)}</section>"]
     ws = [w for w in _l(_d(d).get("wallets")) if isinstance(w, dict)] if d else []
     rows = []
     for w in ws:
