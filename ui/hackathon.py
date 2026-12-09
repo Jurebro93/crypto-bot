@@ -451,6 +451,7 @@ CSS = """<style>
 border-radius:12px;border:1px solid var(--line);font-weight:620;text-decoration:none;color:var(--fg);background:#fff}
 .hk-btns a.p{background:var(--acc);border-color:var(--acc);color:#fff}
 .hk-what{margin:6px 0 0;padding-left:18px}.hk-what li{margin:4px 0}
+.hk-lede{font-size:clamp(17px,2.4vw,20px);font-weight:650;line-height:1.4;margin:8px 0 4px;max-width:820px}
 .hk-hl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 6px}
 .hk-hl div{border:1px solid var(--line);border-radius:16px;padding:14px 14px 12px;background:#fff;min-width:0}
 .hk-hl b{display:block;font-size:clamp(22px,4vw,32px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
@@ -812,12 +813,35 @@ def _examples(lang):
 
 # ---------- sections --------------------------------------------------------------------------------------------------
 
-def _what(lang):
+def _headline(lang, d):
+    """9.12. (HK5): the headline finding under the title: of 100 graduations followed for 7 days, how many were rugs in
+    their first 6 hours, how many died slowly and how many still trade, with the n it rests on and no start date. Read
+    from the tracker's own complete-cohort row (summary()["lt2"]["rugs"]["rows"], key "all": graduations seen from the
+    start and at least 7 days old), never a sample number. While that row is smaller than the tracker's smallest
+    group (or not whole): the collecting sentence. "" without the LT2 part (the page of before)."""
+    b = _lt2_block(d)
+    if not b:
+        return ""
+    t = T[lang]
+    rows = _dict(b.get("rugs")).get("rows")
+    row = next((r for r in rows if isinstance(r, dict) and r.get("key") == "all"), None) if isinstance(rows, list) \
+        else None
+    v = [_dict(row).get(k) for k in ("rug", "slow", "alive", "n")]
+    whole = all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in v)
+    if not whole or sum(v[:3]) != v[3] or v[3] < _min_n():
+        return f"<p class=hk-lede>{esc(t['hl_wait'])}</p>"
+    a, s, c = _lt()._of100_parts(v[:3], lang)   # adds up to 100, as on the tracker
+    return f"<p class=hk-lede>{esc(t['hl'].format(a=a, b=s, c=c, n=_num(v[3], lang)))}</p>"
+
+
+def _what(lang, check=False):
+    """The two buttons ("Open the tracker"; "Check a token", to the form on this page when it is there), the links
+    to the repository and the hackathon, then the three lines on who it is for."""
     t = T[lang]
     items = "".join(f"<li>{esc(s)}</li>" for s in t["what"])
-    btns = (_a(TRACKER[lang], t["b_live"], "p") + _a(REPO_URL, t["b_repo"], ext=True)
-            + _a(HACKATHON_URL, t["b_hack"], ext=True))
-    return f"<ul class=hk-what>{items}</ul><div class=hk-btns>{btns}</div>"
+    btns = (_a(TRACKER[lang], t["b_live"], "p") + (_a("#hk-try", t["b_check"], "p") if check else "")
+            + _a(REPO_URL, t["b_repo"], ext=True) + _a(HACKATHON_URL, t["b_hack"], ext=True))
+    return f"<div class=hk-btns>{btns}</div><ul class=hk-what>{items}</ul>"
 
 
 def _numbers(lang, now, live=None):
@@ -1130,7 +1154,6 @@ def page(lang="en", msg=None, readme=None, now=None):
     lang = "en" if lang == "en" else "hr"
     t = T[lang]
     now = now or time.time()
-    parts = [CSS, f"<section class=ph1><h1>{esc(t['h1'])}</h1>{_what(lang)}</section>"]
     live = _live()
     lead = []   # LT2: the answers, the charts and the check form come first, each on its own (one may fail)
     for fn in (lambda: _lead(lang, live[0], now), lambda: _figures(lang, live[0])):
@@ -1138,9 +1161,16 @@ def page(lang="en", msg=None, readme=None, now=None):
             lead.append(fn())
         except Exception as e:  # noqa: BLE001
             print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
+    form = _try(lang) if any(lead) else ""
+    try:
+        head = _headline(lang, live[0])
+    except Exception as e:  # noqa: BLE001 - the title stands without the headline
+        print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
+        head = ""
+    parts = [CSS, f"<section class=ph1><h1>{esc(t['h1'])}</h1>{head}{_what(lang, check=bool(form))}</section>"]
     if any(lead):
         parts.extend(lead)
-        parts.append(_try(lang))
+        parts.append(form)
     for fn in (lambda: _numbers(lang, now, live), lambda: _coingecko(lang),
                lambda: _solana(lang, _lt2_block(live[0])), lambda: _judges(lang, live[0])):
         try:

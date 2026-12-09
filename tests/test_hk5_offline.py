@@ -1,6 +1,9 @@
 """HK5 (9.12.2026): the judges' page /hackathon and the token check, offline.
 
-Covered: the one-click examples (a rug in the first 6 hours, a graduation from a wallet with earlier graduations): on
+Covered: the headline finding under the title (from the tracker's complete-cohort row "all" at 7 days, with its n
+and no start date; the collecting sentence below the tracker's smallest group or for a row that is not whole; never the
+spec's sample numbers) and the two buttons "Open the tracker" and "Check a token" (to the form on the page, only when
+the form is there). The one-click examples (a rug in the first 6 hours, a graduation from a wallet with earlier graduations): on
 /hackathon only as links that carry the kind (?example=rug), never an address and never ?pool=; no link for an example
 that does not exist; the check resolves the kind from the tracker's summary and checks nothing for an unknown one.
 """
@@ -15,9 +18,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from longtail import check as K  # noqa: E402
 from tests import test_lt2_check_offline as LC  # noqa: E402
 from tests.test_lt2_check_offline import hk_main, hk_part, summary_with, wallet  # noqa: E402
+from ui import hackathon as H  # noqa: E402
 from ui import ltcheck as P  # noqa: E402
 
 UA = "Mozilla/5.0 (X11; Linux x86_64)"
+H_MIN = H._min_n()
 B58 = re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b")
 
 
@@ -100,6 +105,81 @@ class Examples(LC.HkBase):
             html = P.handle("GET", P.PATHS["en"], {"example": "rug"}, None, "1.2.3.4", UA, "en")[1].decode()
             self.assertEqual(len(seen), n)                            # no such graduation: the form, no check
             self.assertNotIn("?example=", html)
+
+
+def ph1(html):
+    return html.split("<section class=ph1>", 1)[1].split("</section>", 1)[0]
+
+
+class Headline(LC.HkBase):
+    def all_row(self, **kw):
+        row = next(r for r in self.block["rugs"]["rows"] if r["key"] == "all")
+        row.update(kw)
+        return row
+
+    def test_the_sentence_reads_the_complete_cohort_row(self):
+        self.all_row(n=200, rug=50, slow=120, alive=30)
+        en, hr = ph1(self.page("en")), ph1(self.page("hr"))
+        self.assertIn("<p class=hk-lede>Of 100 graduations we followed for 7 days, 25 rugged in the first 6 hours, 60 "
+                      "died slowly and 15 still trade after 7 days (n = 200, graduations seen from the start).</p>", en)
+        self.assertIn("<p class=hk-lede>Od 100 bondanja koja smo pratili 7 dana, 25 doživjelo je rug u prvih 6 sati, "
+                      "60 umrlo je polako, a 15 se još trguje nakon 7 dana (n = 200, bondanja viđena od početka).</p>",
+                      hr)
+        self.assertLess(en.index("</h1>"), en.index("hk-lede"))
+        self.assertLess(en.index("hk-lede"), en.index("hk-btns"))     # the sentence, then the buttons
+        # the contract's own row: 255 / 345 / 40 of 640 add up to 100 after rounding (40 / 54 / 6)
+        self.all_row(n=640, rug=255, slow=345, alive=40)
+        self.assertIn("40 rugged in the first 6 hours, 54 died slowly and 6 still trade after 7 days (n = 640,",
+                      ph1(self.page("en")))
+        self.all_row(n=1234, rug=1000, slow=233, alive=1)
+        self.assertIn("less than 1 still trade after 7 days (n = 1,234,", ph1(self.page("en")))
+        self.assertIn("(n = 1.234, bondanja", ph1(self.page("hr")))
+        for lang in ("en", "hr"):                                     # no start date in the sentence
+            lede = re.search(r"<p class=hk-lede>([^<]*)</p>", ph1(self.page(lang))).group(1)
+            self.assertNotRegex(lede, r"20\d\d|since|\d\. \d")   # no year, no "since", no HR date
+
+    def test_too_few_or_not_whole_is_the_collecting_sentence(self):
+        bad = [dict(n=H_MIN - 1, rug=1, slow=H_MIN - 3, alive=1), dict(n=100, rug=50, slow=40, alive=11),
+               dict(n=100, rug=True, slow=59, alive=40), dict(n=100, rug=-1, slow=61, alive=40),
+               dict(n=100, rug=None, slow=60, alive=40), dict(n=100.0, rug=50, slow=40, alive=10)]
+        for row in bad:
+            self.all_row(**row)
+            for lang in ("en", "hr"):
+                head = ph1(self.page(lang))
+                self.assertIn(f"<p class=hk-lede>{H.T[lang]['hl_wait']}</p>", head, row)
+                self.assertNotIn(" of 100" if lang == "en" else " od 100", head, row)
+        self.block["rugs"]["rows"] = [r for r in self.block["rugs"]["rows"] if r["key"] != "all"]
+        self.assertIn(H.T["en"]["hl_wait"], ph1(self.page("en")))
+        self.block["rugs"] = "not a dict"
+        self.assertIn(H.T["en"]["hl_wait"], ph1(self.page("en")))
+        for lang in ("en", "hr"):                                      # without the LT2 part: the page of before
+            self.assertNotIn("hk-lede", ph1(self.page(lang, block=None)))
+
+    def test_never_the_sample_numbers_of_the_spec(self):
+        for lang in ("en", "hr"):
+            for k in ("hl", "hl_wait"):
+                self.assertEqual(re.findall(r"\d+", H.T[lang][k]), ["100", "7", "6", "7"] if k == "hl" else
+                                 ["6", "7", "7"], (lang, k))
+        for row in (dict(n=3, rug=1, slow=1, alive=1), None):
+            if row:
+                self.all_row(**row)
+            else:
+                self.block["rugs"] = {}
+            for lang in ("en", "hr"):
+                self.assertNotRegex(ph1(self.page(lang)), r"\b(31|63|650)\b")
+
+    def test_two_buttons_and_the_form_they_lead_to(self):
+        for lang, live, check in (("en", "Open the tracker", "Check a token"), ("hr", "Otvori tracker", "Provjeri token")):
+            html = self.page(lang)
+            head = ph1(html)
+            self.assertIn(f'<a class=p href="{H.TRACKER[lang]}">{live}</a>', head)
+            self.assertIn(f'<a class=p href="#hk-try">{check}</a>', head)
+            self.assertLess(head.index(live), head.index(check))
+            self.assertEqual(hk_main(html).count("id=hk-try"), 1)
+            self.assertIn("<form class=hk-form", hk_main(html).split("id=hk-try", 1)[1])
+            old = self.page(lang, block=None)                          # no form on the page: no button to it
+            self.assertNotIn("#hk-try", old)
+            self.assertIn(f'<a class=p href="{H.TRACKER[lang]}">{live}</a>', ph1(old))
 
 
 if __name__ == "__main__":
