@@ -40,13 +40,15 @@ def sync(con, cfg, monitor=None, now=None, log=print):
     rows = dict(con.execute("SELECT handle, last_run FROM monitor"))
     last = max(rows.values()) if rows else 0
     why = apify.off("kol_monitor")
-    if why:   # 11.11.: switched off in hype/apify.json "ugaseno": stop the running monitor once, then nothing
+    if why:   # switched off in hype/apify.json "ugaseno": nothing is started or stopped again
+        # 9.12. (vlasnik: „ugasi praćenje u sekundi odmah"): no stop call either. apify.check refuses every call of a
+        # source that is off, the stop included, so the old stop call raised on every round and never cleared the rows;
+        # the monitor pauses itself 24 h after its last run, so forgetting our rows is all that is left to do
         if not rows:
             return False
-        monitor(list(rows), url, stop=True, hours=round((now - last) / 3600, 2))
         con.execute("DELETE FROM monitor")
         con.commit()
-        log(f"live: xquik monitor zaustavljen ({why[:80]})")
+        log(f"live: xquik monitor ugašen, više se ne pokreće ({len(rows)} računa; {why[:60]})")
         return True
     changed, due = plan(watch, list(rows), last, now, cfg["watch"]["resync_h"])
     import hashlib
@@ -86,6 +88,8 @@ def pause(con, cfg, monitor=None, now=None, log=print):
     url = hook_url()
     if not url or not apify.enabled():
         return None
+    if apify.off("kol_monitor"):   # 9.12.: switched off for good: the same as sync, no call (its check would refuse it)
+        return sync(con, cfg, monitor=monitor, now=now, log=log)
     rows = dict(con.execute("SELECT handle, last_run FROM monitor"))
     if not rows:
         return False

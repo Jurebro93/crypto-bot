@@ -420,9 +420,15 @@ def _watch(con):
         mon, rows = {}, []
     hook = hook_handles(con)   # 9.11. (audit P42): the webhook is the channel that actually delivers in seconds
     on = live.hook_url() is not None
+    try:   # 9.12. (vlasnik): the monitor is switched off in hype/apify.json, so nothing "waits to start"
+        from hype import apify
+        off = bool(apify.off("kol_monitor"))
+    except Exception:
+        off = False
     out = []
     for h, sc, since, why in rows:
-        st = (badge("uživo", "good") if h in mon else badge("čeka pokretanje", "warn")) if on else badge("isključeno", "bad")
+        st = (badge("ugašeno", "bad") if off else (badge("uživo", "good") if h in mon else badge("čeka pokretanje", "warn"))
+              if on else badge("isključeno", "bad"))
         wh = badge("webhook", "good") if h.lower() in hook else ("–", 0, "mut")
         out.append([klink(h), (f"<b>{sc:.0f}</b>", sc, "n"), (esc(why), "", "wrap"), ago(since), st, wh, ago(mon.get(h))])
     return table(["X račun", ("Moć poziva", "n"), ("Razlog", "wrap"), "Na listi od", "Praćenje uživo", "Brzi kanal",

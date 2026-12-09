@@ -36,7 +36,8 @@ class ApifyBrake(unittest.TestCase):
                 mock.patch.dict(apify._month, {"end": time.time() + 9 * D}):
             with self.assertRaises(apify.BudgetExceeded):
                 apify.check("x_buzz")          # $0.2 today is over its braked share
-            apify.check("kol_monitor")         # KOL tracking (and the KOL test) keeps going
+            with mock.patch.object(apify, "off", return_value=None):   # 9.12.: switched off by config; the brake alone
+                apify.check("kol_monitor")     # KOL tracking (and the KOL test) keeps going
 
 
 class GeckoGate(unittest.TestCase):

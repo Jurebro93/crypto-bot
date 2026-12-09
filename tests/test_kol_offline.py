@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -231,6 +232,10 @@ class Live(unittest.TestCase):
         self.assertEqual(self.con.execute("SELECT since FROM watch WHERE handle='early'").fetchone()[0], 1000)
 
         from kol import live
+        from hype import apify
+        off = mock.patch.object(apify, "off", return_value=None)   # 9.12.: off by config; this tests the switched-on sync
+        off.start()
+        self.addCleanup(off.stop)
         calls = []
         import tempfile
         env = {"RENDER_EXTERNAL_URL": "https://bot.example", "UI_PASSWORD": "pw", "DATA_DIR": tempfile.mkdtemp()}
