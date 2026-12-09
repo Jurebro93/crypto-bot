@@ -296,7 +296,8 @@ pages read its cache (`hkanaliza.json` next to `survival.db`, also served as `/h
 * **Schedule:** `run_sched.py` job `hkanaliza` every 10 minutes: the DexScreener step, then the analysis when its cache
   is missing or 3 hours old (not in the 01-06 CET night window). Light (no heavy lock), read-only on every database,
   nice 10. On a synthetic copy of production size (12,000 graduations, 1.6 million hourly candles, 1.4 million early
-  trades, 200,000 calls, 1 million wallet trades, 400,000 mentions) one analysis takes about 10-15 s and 135-145 MB.
+  trades, 200,000 calls, 1 million wallet trades, 1.1 million wallet score rows, 400,000 mentions) one analysis takes
+  about 13-22 s and 150 MB.
 * By hand: `python3 longtail/hkanaliza.py compute` prints the summary (read-only); `python3 longtail/hkanaliza.py job
   --force` runs the job once. Tests: `tests/test_hkanaliza_offline.py`.
 * Not financial advice: every number is a historical measurement with its n.
