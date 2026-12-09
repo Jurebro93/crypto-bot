@@ -157,8 +157,19 @@ class Survival(unittest.TestCase):
                     d = U.survival_data()
                 self.assertEqual(sm.call_count, 1)
                 self.assertIsInstance(d, dict)
+                # 9.12.: the tracker's summary carries the Graduation Survival 2 block (main #268), so the sentence is
+                # every launchpad together, the newest complete month the tracker shows, with the tracker's own number
+                from longtail import lt2
                 sv = U.survival(d)
                 self.assertIsNotNone(sv)
+                self.assertIsNone(sv["lp"])
+                key = "%04d-%02d" % sv["month"]
+                self.assertEqual(round(1 - sv["p"], 4), lt2.month_rates(d["lt2"])[key])
+                self.assertIn(key, [m["key"] for m in d["lt2"]["months"] if m["complete"] and m["ripe"]["24"]])
+                self.assertRegex(U.surv_text(sv, "en"), r"^New tokens: of the tokens that left the curve in "
+                                                        r"[A-Z][a-z]+( \d{4})?, \d+% are alive after 24 hours\.$")
+                # without that block, today's month table of the same summary still gives a launchpad's sentence
+                sv = U.survival({k: v for k, v in d.items() if k != "lt2"})
                 self.assertIn(sv["lp"], longtailpub.LAUNCHPADS)
                 self.assertRegex(U.surv_text(sv, "en"), r"^New tokens: of the [a-z.]+ tokens that left the curve in "
                                                         r"[A-Z][a-z]+( \d{4})?, \d+% are alive after 24 hours\.$")
