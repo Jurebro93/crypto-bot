@@ -183,17 +183,18 @@ class MasovnoDayPause(unittest.TestCase):
 
 
 class ApifyOff(unittest.TestCase):
-    def test_x_buzz_off_by_config_and_xquik_kept_with_its_reason(self):
+    def test_x_buzz_and_xquik_off_by_config_with_their_reasons(self):
         from hype import apify
         cfg = apify.config()
         self.assertTrue(apify.off("x_buzz", cfg))
-        self.assertIsNone(apify.off("kol_monitor", cfg))             # precondition of the audit not met: stays on
-        self.assertIn("kol_mentions", cfg["zadrzano"]["kol_monitor"])
+        self.assertIn("9.12.", apify.off("kol_monitor", cfg))       # 9.12. (vlasnik): per-second tracking off
+        self.assertNotIn("kol_monitor", cfg.get("zadrzano") or {})
         line = apify.status_line(cfg)
         self.assertTrue(line.startswith("apify: ugašeno x_buzz"))
-        self.assertIn("ostaje kol_monitor", line)
-        with self.assertRaises(apify.BudgetExceeded):
-            apify.check("x_buzz")                                    # no run, whoever asks
+        self.assertIn("ugašeno kol_monitor", line)
+        for source in ("x_buzz", "kol_monitor"):
+            with self.assertRaises(apify.BudgetExceeded):
+                apify.check(source)                                  # no run, whoever asks, a stop included
 
     def test_xhook_does_not_cover_what_the_hype_scan_reads(self):
         """The audit's precondition for switching xquik off: /hook/x must write hype.db kol_mentions. It writes
@@ -202,7 +203,7 @@ class ApifyOff(unittest.TestCase):
         from kol import xhook
         self.assertNotIn("kol_mentions", inspect.getsource(xhook))
 
-    def test_switching_kol_monitor_off_stops_the_running_monitor_once(self):
+    def test_switching_kol_monitor_off_forgets_the_monitor_without_a_call(self):
         from hype import apify
         from kol import live, store as kstore
         con = kstore.connect(os.path.join(tempfile.mkdtemp(), "kol.db"))
@@ -215,9 +216,28 @@ class ApifyOff(unittest.TestCase):
                 mock.patch.object(apify, "enabled", return_value=True), \
                 mock.patch.object(apify, "off", side_effect=lambda s, cfg=None: "test" if s == "kol_monitor" else None):
             self.assertTrue(live.sync(con, {"watch": {"resync_h": 6}}, monitor=mon, now=DAY0 + H, log=lambda *a: None))
-            self.assertEqual(calls, [(["a"], True)])
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM monitor").fetchone()[0], 0)   # our rows forgotten
             self.assertFalse(live.sync(con, {"watch": {"resync_h": 6}}, monitor=mon, now=DAY0 + 2 * H, log=lambda *a: None))
-        self.assertEqual(len(calls), 1)
+            self.assertFalse(live.pause(con, {"watch": {"resync_h": 6}}, monitor=mon, now=DAY0 + 3 * H, log=lambda *a: None))
+        self.assertEqual(calls, [])          # 9.12.: no call at all: apify.check refuses every call of a source that is off
+
+    def test_with_the_real_config_a_round_with_rows_makes_no_call_and_raises_nothing(self):
+        """9.12.: the round that runs right after the deploy, with the monitor rows of the last start still there,
+        inside and outside the social window: the real sources.kol_monitor is never reached."""
+        from hype import apify, sources
+        from kol import live, store as kstore
+        for fn in (live.sync, live.pause):
+            con = kstore.connect(os.path.join(tempfile.mkdtemp(), "kol.db"))
+            con.execute("INSERT INTO watch VALUES ('a', 1, 0, '')")
+            con.execute("INSERT INTO monitor VALUES ('a', 0, ?)", (DAY0,))
+            con.commit()
+            with mock.patch.object(live, "hook_url", return_value="https://x/hook/kol?key=k"), \
+                    mock.patch.object(apify, "enabled", return_value=True), \
+                    mock.patch.object(apify, "_api", side_effect=AssertionError("no Apify request")):
+                self.assertTrue(fn(con, {"watch": {"resync_h": 6}}, now=DAY0 + H, log=lambda *a: None))
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM monitor").fetchone()[0], 0)
+            con.close()
+        self.assertTrue(callable(sources.kol_monitor))
 
 
 class XTimeline(unittest.TestCase):
