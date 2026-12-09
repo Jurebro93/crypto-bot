@@ -94,19 +94,19 @@ FACTORS = (
     ("calls2", "calls from 2 or more influencers before the entry"),
     ("good_caller", "a call before the entry by an influencer whose earlier calls (5+) doubled within 24 h at least "
                     "40 % of the time"),
-    ("tracked_buy", "a wallet we already tracked bought before the entry"),
+    ("tracked_buy", "a buy by a wallet we already tracked, before the entry"),
     ("fb_good", "a first buyer whose earlier tokens went 2x at least half the time (3+ finished tokens)"),
     ("fb_dead", "3 or more first buyers whose earlier tokens mostly died"),
-    ("creator_prior", "the creator had launched an earlier graduation"),
-    ("creator_dead", "an earlier graduation of the same creator had already died"),
-    ("steady_vol", f"each of the last {STEADY_H} hours traded at least {STEADY_USD / 1000:.0f}k $"),
-    ("mentions", "mentioned in the free X / Telegram feeds before the entry"),
+    ("creator_prior", "a creator who had launched an earlier graduation"),
+    ("creator_dead", "a creator whose earlier graduation had already died"),
+    ("steady_vol", f"at least {STEADY_USD / 1000:.0f}k $ traded in each of the last {STEADY_H} hours"),
+    ("mentions", "a mention in the free X / Telegram feeds before the entry"),
     ("dex_paid", "a paid DexScreener order (profile, ad or boost) before the entry"),
-    ("holder_growth", "holders grew by half or more in the first hour"),
-    ("sniper_conc", "the top 5 first buyers bought half or more of the first 5 minutes"),
-    ("early_dump", "half or more of the early buyers sold within 30 minutes"),
-    ("trending", "on CoinGecko's trending list before the entry"),
-    ("liq_deep", f"liquidity at graduation {LIQ_DEEP / 1000:.0f}k $ or more"),
+    ("holder_growth", "holders up by half or more in the first hour"),
+    ("sniper_conc", "the top 5 first buyers taking half or more of the first 5 minutes' buys"),
+    ("early_dump", "half or more of the early buyers selling within 30 minutes"),
+    ("trending", "a place on CoinGecko's trending list before the entry"),
+    ("liq_deep", f"liquidity of {LIQ_DEEP / 1000:.0f}k $ or more at graduation"),
 )
 FKEYS = tuple(k for k, _l in FACTORS)
 FLABEL = dict(FACTORS)
@@ -1158,14 +1158,14 @@ def _boxes(held, rules, found, tried, recs_by, split_ts, before):
     ups = [r for r in held if r["direction"] == "up"]
     downs = [r for r in held if r["direction"] == "down"]
     used = set()
-    for r in sorted(ups, key=lambda r: (r["outcome"]["key"] != "x2_before_half", -(r["rate"] or 0)))[:2]:
-        if r["outcome"]["key"] in used:
+    for r in sorted(ups, key=lambda r: (r["outcome"]["key"] != "x2_before_half", -(r["lo"] or 0)))[:4]:
+        if r["outcome"]["key"] in used or len(used) >= 2:     # at most two "enter" boxes, different outcomes
             continue
         used.add(r["outcome"]["key"])
         boxes.append({"kind": "enter", "title": "In the past: " + ("more often 2x" if r["outcome"]["key"] ==
                                                                    "x2_before_half" else "more often alive"),
                       "lines": _box_lines(r), "rule_ids": [r["id"]]})
-    for r in sorted(downs, key=lambda r: (r["rate"] or 0))[:1]:
+    for r in sorted(downs, key=lambda r: (r["hi"] if r["hi"] is not None else 1))[:1]:
         boxes.append({"kind": "avoid", "title": "In the past: worse than average", "lines": _box_lines(r),
                       "rule_ids": [r["id"]]})
     wait = _wait_box(recs_by, split_ts)
@@ -1514,7 +1514,7 @@ def _wallets(first_buyers, fates, winners, tracked_since, ctx):
         out.append({"wallet": w, "first_buyer_in": s[0], "x2": s[1], "dead": s[2], "in_winners": s[3],
                     "tracked": w in tracked_since, "recent": recent,
                     "text": (f"Among the first {FIRST_N} buyers of {s[0]} graduations (seen {_date(first_ts)} to "
-                             f"{_date(last_ts)}): {s[1]} reached 2x in their first week, {s[2]} died within it"
+                             f"{_date(last_ts)}): {s[1]} reached 2x their graduation price in their first week, {s[2]} died within it"
                              + (f"; first buyer in {s[3]} of the tokens below" if s[3] else "") + ".")})
     return out
 
@@ -1552,20 +1552,15 @@ def _inventory(lcon, P, fates, entries, calls, tracked_trades, mentions, dex_inf
         r = _q(con, f"SELECT MAX(rowid) FROM {table}")
         return r[0][0] or 0 if r else 0
 
-    def span(con, sql):
-        r = _q(con, sql)
-        return (r[0][0], r[0][1]) if r and r[0] else (None, None)
-
     inv = [{"source": "tracker", "what": "graduations with a price path (one per token)", "rows": len(fates),
             "from_ts": min(created), "to_ts": max(created)},
            {"source": "tracker", "what": "entries measured (age, market cap, tool)", "rows": len(entries),
             "from_ts": min(created), "to_ts": max(created)}]
-    a, b = span(lcon, "SELECT MIN(ts), MAX(ts) FROM candles WHERE ts > 0")
-    inv.append({"source": "tracker", "what": "hourly candles (about)", "rows": mx(lcon, "candles"), "from_ts": a,
-                "to_ts": b})
-    a, b = span(lcon, "SELECT MIN(ts), MAX(ts) FROM early_trades")
+    # counts by the largest rowid (instant; "about"): a COUNT or MIN / MAX over these tables would hold the read lock
+    inv.append({"source": "tracker", "what": "hourly candles (about)", "rows": mx(lcon, "candles"),
+                "from_ts": min(created), "to_ts": None})
     inv.append({"source": "tracker", "what": "trades of the first 30 minutes (about)", "rows": mx(lcon, "early_trades"),
-                "from_ts": a, "to_ts": b})
+                "from_ts": None, "to_ts": None})
     inv.append({"source": "tracker", "what": "graduations with their first buyers", "rows": len(first_buyers),
                 "from_ts": None, "to_ts": None})
     for name, n, d in (("kol", sum(len(v) for v in calls.values()), "influencer calls of these tokens"),
