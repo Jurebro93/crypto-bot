@@ -268,6 +268,17 @@ class TestShape(Base):
         self.assertIn("never saw", self.d["before_bonding"]["text"])
 
 
+class TestSlug(unittest.TestCase):
+    def test_slug_is_plain_ascii(self):
+        """9.12. (integration): the pages accept only [a-z0-9-] in a winner's address; a symbol like 狗狗 or Ünï gave
+        "狗狗-heshvd", which the pages had to rewrite to another slug than the one in analysis.json."""
+        pool = "HEshVDDdh8my4Eg19jTndnQJnYeJLAdFRCcJPX4tx8KL"
+        self.assertEqual(K._slug("狗狗", pool), "token-heshvd")
+        self.assertEqual(K._slug("Ünï", pool), "n-heshvd")
+        self.assertEqual(K._slug("$WIF", pool), "wif-heshvd")
+        self.assertEqual(K._slug(None, pool), "token-heshvd")
+
+
 class TestWinners(Base):
     def test_selection(self):
         w = self.d["winners"]
@@ -287,6 +298,7 @@ class TestWinners(Base):
             self.assertFalse(any(" x / telegram" in y or "coingecko" in y or "dexscreener" in y for y in x["why"]))
             self.assertFalse(any("order on" in y for y in x["why"]) and any("ad or boost" in y for y in x["why"]))
             self.assertTrue(x["slug"].endswith(x["pool"][:6].lower()))
+            self.assertRegex(x["slug"], r"^[a-z0-9][a-z0-9-]{0,79}$")   # the pages' own slug rule (ui/hkpages.SLUG)
             for fb in x["first_buyers"]:
                 self.assertTrue(lt2._on_curve(fb["wallet"]))
                 self.assertLessEqual(fb["prior"]["x2"], fb["prior"]["n"])

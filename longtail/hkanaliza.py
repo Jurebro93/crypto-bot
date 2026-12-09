@@ -277,7 +277,8 @@ def _symbol(name, token=None):
 
 
 def _slug(symbol, pool):
-    s = "".join(ch for ch in (symbol or "").lower() if ch.isalnum())[:20] or "token"
+    # 9.12. (integration): ASCII letters and digits only (the pages' rule); "狗狗" or "Ünï" stayed in the slug
+    s = "".join(ch for ch in (symbol or "").lower() if ch.isascii() and ch.isalnum())[:20] or "token"
     return f"{s}-{(pool or '')[:6].lower()}"
 
 
