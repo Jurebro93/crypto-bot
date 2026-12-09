@@ -270,6 +270,8 @@ class TestWinners(Base):
             for fb in x["first_buyers"]:
                 self.assertTrue(lt2._on_curve(fb["wallet"]))
                 self.assertLessEqual(fb["prior"]["x2"], fb["prior"]["n"])
+        # the tracked wallets' trades are read again for the chosen winners only
+        self.assertTrue(any(x["tracked_wallets"] for x in w))
 
     def test_lookalikes_died(self):
         n = 0
@@ -298,7 +300,7 @@ def _rec(eid="age_6h", te=None, created=1_000_000, steady=None):
 
 class TestPointInTime(unittest.TestCase):
     def _ctx(self, **kw):
-        ctx = {"calls": {}, "calls_from": 0, "callers": K._Callers(), "tracked_since": {}, "tracked_trades": {},
+        ctx = {"calls": {}, "calls_from": 0, "callers": K._Callers(), "tracked_since": {}, "tracked_first": {},
                "tracked_from": 0,
                "first_buyers": {}, "prior": K._Prior(), "creators": {}, "mentions": {}, "mentions_from": 0,
                "dex_paid": {}, "holders_full": {}, "snipers": {}, "trending": {}, "trending_cov": None, "liq0": {}}
@@ -320,14 +322,29 @@ class TestPointInTime(unittest.TestCase):
         f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": None}
         r = _rec(created=created)
         te = r[K.R_TE]
-        ctx = self._ctx(dex_paid={"T1": [(te + 5, "tokenProfile")]},
-                        tracked_since={"W": created - DAY}, tracked_trades={"T1": [(te + 5, "W", "buy", -1)]})
+        def first(rows, since):
+            return K._tracked_scan(rows, {"T1"}, since)[1]
+        since = {"W": created - DAY}
+        ctx = self._ctx(dex_paid={"T1": [(te + 5, "tokenProfile")]}, tracked_since=since,
+                        tracked_first=first([("W", te + 5, "T1", -1, "buy")], since))
         fv = K._factors(r, f, ctx)
         self.assertFalse(fv["dex_paid"])
         self.assertFalse(fv["tracked_buy"])
+        # a sell before the entry is not a buy; a buy before it is
+        rows = [("W", te - 120, "T1", 1, "sell"), ("W", te + 5, "T1", -1, "buy")]
+        self.assertFalse(K._factors(r, f, self._ctx(tracked_since=since, tracked_first=first(rows, since)))
+                         ["tracked_buy"])
+        rows.append(("W", te - 60, "T1", -1, "buy"))
+        self.assertTrue(K._factors(r, f, self._ctx(tracked_since=since, tracked_first=first(rows, since)))
+                        ["tracked_buy"])
         # a wallet that became tracked only after its buy does not count either
-        ctx = self._ctx(tracked_since={"W": te - 10}, tracked_trades={"T1": [(te - 60, "W", "buy", -1)]})
+        since = {"W": te - 10}
+        ctx = self._ctx(tracked_since=since, tracked_first=first([("W", te - 60, "T1", -1, "buy")], since))
         self.assertFalse(K._factors(r, f, ctx)["tracked_buy"])
+        # the winners' trade list keeps only trades made while tracked, sorted
+        tr = K._tracked_scan([("W", te + 9, "T1", -2, "buy"), ("W", te - 60, "T1", -1, "buy"),
+                              ("V", te, "T1", -1, "buy")], {"T1"}, since, {"T1"})[2]
+        self.assertEqual(tr, {"T1": [(te + 9, "W", "buy", -2)]})
         # unread orders: unknown, not "no order"
         self.assertNotIn("dex_paid", K._factors(r, f, self._ctx()))
 

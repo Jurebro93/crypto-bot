@@ -467,34 +467,67 @@ def _callers(paths):
     return out
 
 
+def _tracked_scan(rows, tokens, since, keep=None):
+    """One pass over wallet_trades rows (wallet, ts, mint, sol, kind). Only trades of the population's tokens made
+    while the wallet was already tracked count. Returns (coverage_from_ts, {token: [first_buy_ts, n_trades]},
+    {token: [(ts, wallet, side, sol)]} for the tokens in `keep` only, at most MAX_TRACKED_KEPT each)."""
+    first, firsts, trades = None, {}, {}
+    for w, ts, mint, sol, kind in rows:
+        if ts is None:
+            continue
+        first = ts if first is None else min(first, ts)
+        if mint not in tokens:
+            continue
+        s = since.get(w)
+        if s is None or s >= ts:
+            continue
+        ts = int(ts)
+        v = firsts.get(mint)
+        if v is None:
+            v = firsts[mint] = [None, 0]
+        v[1] += 1
+        if kind == "buy" and (v[0] is None or ts < v[0]):
+            v[0] = ts
+        if keep is not None and mint in keep:
+            lst = trades.setdefault(mint, [])
+            if len(lst) < MAX_TRACKED_KEPT:
+                lst.append((ts, w, "buy" if kind == "buy" else "sell", round(sol, 4) if sol is not None else None))
+    for lst in trades.values():
+        lst.sort()
+    return first, firsts, trades
+
+
 def _tracked(paths, tokens):
-    """({wallet: tracked_since_ts}, {token: [(ts, wallet, side, sol)]}, coverage_from_ts): wallets that had a score
-    row good enough to be followed (wallets/pnl.tier S / A / B) and their trades of the population's tokens."""
+    """({wallet: tracked_since_ts}, {token: [first_buy_ts, n_trades]}, coverage_from_ts): wallets that had a score
+    row good enough to be followed (wallets/pnl.tier S / A / B) and, per token of the population, their first buy
+    made while already tracked (the factor needs no more; the winners' trades are read again by _tracked_trades)."""
     con = _ro(paths.get("wallets"))
-    since, trades, first = {}, {}, None
+    since, firsts, first = {}, {}, None
     try:
         for w, ts in _q(con, "SELECT wallet, MIN(ts) FROM wallet_pnl WHERE score >= ? OR copy_score >= ? "
                              "GROUP BY wallet", (TRACK_SCORE, TRACK_COPY)):
             since[w] = int(ts)
         if since:
-            names = {}
-            for w, ts, mint, sol, kind in _stream(con, "wallet_trades", "wallet, ts, mint, sol, kind"):
-                if ts is None:
-                    continue
-                first = ts if first is None else min(first, ts)
-                # only trades made while the wallet was already tracked (the only ones any reader uses), at most
-                # MAX_TRACKED_KEPT per token
-                if mint in tokens and since.get(w, ts) < ts:
-                    v = trades.setdefault(mint, [])
-                    if len(v) < MAX_TRACKED_KEPT:
-                        v.append((int(ts), names.setdefault(w, w), "buy" if kind == "buy" else "sell",
-                                  round(sol, 4) if sol is not None else None))
+            first, firsts, _t = _tracked_scan(_stream(con, "wallet_trades", "wallet, ts, mint, sol, kind"),
+                                              tokens, since)
     finally:
         if con is not None:
             con.close()
-    for v in trades.values():
-        v.sort()
-    return since, trades, first
+    return since, firsts, first
+
+
+def _tracked_trades(paths, keep, since):
+    """{token: [(ts, wallet, side, sol)]}: the tracked wallets' trades of a few tokens (the winners), one more pass."""
+    con = _ro(paths.get("wallets"))
+    if con is None:
+        return {}
+    try:
+        if not keep or not since:
+            return {}
+        return _tracked_scan(_stream(con, "wallet_trades", "wallet, ts, mint, sol, kind"), set(keep), since,
+                             set(keep))[2]
+    finally:
+        con.close()
 
 
 def _iso_ts(s):
@@ -774,9 +807,8 @@ def _factors(rec, f, ctx):
         out["good_caller"] = good
     tfrom = ctx["tracked_from"]
     if tfrom is not None and created >= tfrom:
-        since = ctx["tracked_since"]
-        out["tracked_buy"] = any(t < te and s == "buy" and since.get(w, 1e18) < t
-                                 for t, w, s, _sol in ctx["tracked_trades"].get(tok, ()))
+        fbuy = (ctx["tracked_first"].get(tok) or (None, 0))[0]   # made while the wallet was already tracked
+        out["tracked_buy"] = fbuy is not None and fbuy < te
     fb = ctx["first_buyers"].get(pool)
     if fb and te >= created + 1800:          # the first 30 minutes are over: the first buyers are known
         good = dead = 0
@@ -1050,13 +1082,14 @@ def _compute(lcon, P, now, log):
         prior.add_token(f["created_ts"] + WEEK, x2, dead, [w for w, _ts in first_buyers[pool]])
     calls, calls_from = part("calls", lambda: _calls(P, set(tokens)), ({}, None))
     callers = part("callers", lambda: _callers(P), _Callers())
-    tracked_since, tracked_trades, tracked_from = part("wallets", lambda: _tracked(P, set(tokens)), ({}, {}, None))
+    tracked_since, tracked_first, tracked_from = part("wallets", lambda: _tracked(P, set(tokens)), ({}, {}, None))
     mentions, mentions_from = part("mentions", lambda: _mentions(P, set(tokens)), ({}, None))
     dex_paid, dex_snaps, dex_info = part("dex", lambda: _dex(P), ({}, {}, {"since": None, "read": 0, "snaps": 0}))
     trending = {r[0]: r[1] for r in _q(lcon, "SELECT pool, MIN(ts) FROM trending GROUP BY pool")}
     tcov = _q(lcon, "SELECT MIN(ts), MAX(ts) FROM trending")
     ctx = {"calls": calls, "calls_from": calls_from, "callers": callers,
-           "tracked_since": tracked_since, "tracked_trades": tracked_trades,
+           "tracked_since": tracked_since, "tracked_first": tracked_first,
+           "tracked_loader": lambda keep: part("wallets", lambda: _tracked_trades(P, keep, tracked_since), {}),
            "tracked_from": tracked_from, "first_buyers": first_buyers, "prior": prior,
            "creators": _creator_index(fates), "mentions": mentions, "mentions_from": mentions_from,
            "dex_paid": dex_paid,
@@ -1104,7 +1137,7 @@ def _compute(lcon, P, now, log):
     social = part("social", lambda: _social(recs_by, fates, ctx, winners),
                   {"n_tokens_with_mentions": 0, "text": "", "rows": []})
     created = [f["created_ts"] for f in fates.values()]
-    inv = part("inventory", lambda: _inventory(lcon, P, fates, entries, calls, tracked_trades, mentions, dex_info,
+    inv = part("inventory", lambda: _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info,
                                                 first_buyers, recs_tool, bond), [])
     d = {
         "v": V, "computed": now,
@@ -1260,36 +1293,46 @@ def _before_bonding(bond):
 # ---------- winners ---------------------------------------------------------------------------------------------------
 
 def _winners(held, rule_match, recs_by, fates, meta, ctx, dex_snaps, now):
-    cands = {}   # pool -> (record, kind, rule_id)
+    # per pool only its best candidate entry (a recorded tool recommendation first, then the largest entry_to_top),
+    # one with the price 7 days after the entry kept apart from one without it
+    seen, best_full, best_part = set(), {}, {}
+
+    def offer(r, kind, rid):
+        pool = r[R_POOL]
+        seen.add(pool)
+        f = fates[pool]
+        if r[R_PX24] is None or not (f.get("fin") or f["event"] is not None):
+            return
+        key = (kind == "tool", r[R_TOP])
+        d = best_full if r[R_PX7] is not None else best_part
+        cur = d.get(pool)
+        if cur is None or key > cur[0]:
+            d[pool] = (key, (r, kind, rid))
+
     for r, _fm, _om in recs_by.get("tool", []):
-        cands.setdefault(r[R_POOL], []).append((r, "tool", None))
+        offer(r, "tool", None)
     for rd in held:
         if rd["direction"] != "up":
             continue
         for r in rule_match[rd["id"]][1]:
-            cands.setdefault(r[R_POOL], []).append((r, "rule", rd["id"]))
+            offer(r, "rule", rd["id"])
     fallback = False
-    if len(cands) < WINNERS_MIN:      # too few: the plain entry by market cap, said as a rule entry
+    if len(seen) < WINNERS_MIN:      # too few: the plain entry by market cap, said as a rule entry
         fallback = True
         for eid in ("mcap_250k", "mcap_100k", "age_6h"):
             for r, _fm, _om in recs_by.get(eid, []):
-                cands.setdefault(r[R_POOL], []).append((r, "rule", f"{eid}.all.base"))
-            if len(cands) >= 50:
+                offer(r, "rule", f"{eid}.all.base")
+            if len(seen) >= 50:
                 break
+    # the price 7 days after the entry is always shown when enough candidates have it
+    strict = len(best_full) >= WINNERS_MIN
     best = []
-    n_full = sum(1 for lst in cands.values() if any(x[0][R_PX7] is not None and x[0][R_PX24] is not None
-                                                   for x in lst))
-    strict = n_full >= WINNERS_MIN
-    for pool, lst in cands.items():
-        f = fates[pool]
-        lst = [x for x in lst if x[0][R_PX24] is not None and (f.get("fin") or f["event"] is not None)]
-        full = [x for x in lst if x[0][R_PX7] is not None]   # the price 7 days after the entry is always shown
-        lst = full or ([] if strict else lst)
-        if not lst:
-            continue
-        r, kind, rid = max(lst, key=lambda x: (x[1] == "tool", x[0][R_TOP]))
-        best.append((r[R_TOP], pool, r, kind, rid))
-    best.sort(reverse=True)
+    for pool in set(best_full) | set(best_part):
+        c = best_full.get(pool) or (None if strict else best_part.get(pool))
+        if c is not None:
+            r, kind, rid = c[1]
+            best.append((r[R_TOP], pool, r, kind, rid))
+    best.sort(key=lambda b_: (b_[0], b_[1]), reverse=True)
     chosen = []
     for gap in (WINNER_GAP_DAYS, 2, 0):
         for x, pool, r, kind, rid in best:
@@ -1303,6 +1346,9 @@ def _winners(held, rule_match, recs_by, fates, meta, ctx, dex_snaps, now):
             chosen.append((x, pool, r, kind, rid))
         if len(chosen) >= WINNERS_MIN:
             break
+    loader = ctx.get("tracked_loader")
+    if loader is not None and chosen:      # the full trades of the tracked wallets only for the chosen few
+        ctx["tracked_trades"] = loader({fates[c[1]].get("token") for c in chosen} - {None})
     return [_winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback) for c in chosen]
 
 
@@ -1327,7 +1373,7 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
              "d7_x": _r(r[R_PX7] / r[R_PE]) if r[R_PX7] else None,
              "now_x": _r((f.get("fdv_now") or 0) / r[R_MCAP]) if f.get("fdv_now") and r[R_MCAP] else None}
     calls = [c_ for c_ in ctx["calls"].get(tok, ())]
-    tracked = [t for t in ctx["tracked_trades"].get(tok, ()) if ctx["tracked_since"].get(t[1], 1e18) < t[0]]
+    tracked = (ctx.get("tracked_trades") or {}).get(tok, ())
     paid = ctx["dex_paid"].get(tok)
     fb = ctx["first_buyers"].get(pool) or []
     cr = _creator_at(ctx["creators"], f, te) if f.get("creator") else None
@@ -1555,7 +1601,7 @@ def _social(recs_by, fates, ctx, winners):
     return {"n_tokens_with_mentions": n_tok, "text": text, "rows": rows}
 
 
-def _inventory(lcon, P, fates, entries, calls, tracked_trades, mentions, dex_info, first_buyers, recs_tool, bond):
+def _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info, first_buyers, recs_tool, bond):
     created = [f["created_ts"] for f in fates.values()]
 
     def mx(con, table):
@@ -1574,7 +1620,7 @@ def _inventory(lcon, P, fates, entries, calls, tracked_trades, mentions, dex_inf
     inv.append({"source": "tracker", "what": "graduations with their first buyers", "rows": len(first_buyers),
                 "from_ts": None, "to_ts": None})
     for name, n, d in (("kol", sum(len(v) for v in calls.values()), "influencer calls of these tokens"),
-                       ("wallets", sum(len(v) for v in tracked_trades.values()),
+                       ("wallets", sum(v[1] for v in tracked_first.values()),
                         "tracked wallets' trades of these tokens"),
                        ("hype", sum(len(v) for v in mentions.values()), "free X / Telegram mentions of these tokens"),
                        ("tool", sum(len(v) for v in recs_tool.values()), "recommendations the tool recorded")):
