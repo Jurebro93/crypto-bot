@@ -1584,8 +1584,10 @@ class Block(Big):
         self.assertEqual(w["rug"][1], sum(1 for r in rugs if 30_000 <= r["pre_fdv"] < 50_000))
         self.assertEqual(w["slow"][3], sum(1 for r in slow if 100_000 <= r["peak_fdv"] < 250_000))
         self.assertEqual(w["top_rug_band"], w["bands"][w["rug"].index(max(w["rug"]))])
-        self.assertEqual(w["as_found"]["n_rug"], sum(1 for r in self.rows if r["rug"]))
-        self.assertGreater(w["as_found"]["n_slow"], w["n_slow"])
+        later = [r for r in self.rows if not lt2._complete(r)]        # review N6: the found-later rows only
+        self.assertEqual(w["as_found"]["n_rug"], sum(1 for r in later if r["rug"]))
+        self.assertEqual(w["as_found"]["n_rug"] + w["n_rug"], sum(1 for r in self.rows if r["rug"]))
+        self.assertGreater(w["as_found"]["n_slow"], 0)
         rg = self.d["rugs"]
         c6 = [r for r in self.comp if NOW2 - r["created_ts"] >= 6 * H and r["rug"] is not None]
         self.assertEqual((rg["share6h"]["n"], rg["share6h"]["rug"]), (len(c6), sum(1 for r in c6 if r["rug"])))

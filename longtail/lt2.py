@@ -827,7 +827,9 @@ def _where(rows, comp):
         return WHERE[counts.index(max(counts))][0] if any(counts) else None
     return {"bands": [k for k, _t in WHERE], "rug": w["rug"], "slow": w["slow"], "n_rug": w["n_rug"],
             "n_slow": w["n_slow"], "top_rug_band": top(w["rug"]), "top_slow_band": top(w["slow"]),
-            "as_found": _where_counts(rows)}
+            # 9.12. (review N6): only the graduations found later, so the row labelled that way does not hold the
+            # complete cohort of the row above it a second time
+            "as_found": _where_counts([r for r in rows if not _complete(r)])}
 
 
 def _rug_row(key, rows, **more):
