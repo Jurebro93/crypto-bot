@@ -1345,6 +1345,25 @@ class TestJudgeAuditFixture(Base):
         for b in self.d["boxes"]:
             self.assertNotIn("alive", " ".join([b["title"]] + b["lines"]))
 
+    def test_spot_lines_lead_with_the_newest_period(self):
+        """9.12. (verifier): a winner's "Same entry and conditions" line gave the rule's whole period (72 %) while its
+        box leads with the newest 30 days (54 %, "the effect has weakened lately"); the line now says what the box
+        says, and the whole period only when the newest period has too few tokens."""
+        held = [r for r in self.d["rules"] if r["held"]]
+        ok = {K._lead(r) or r["text"] for r in held}
+        n = 0
+        for w in self.d["winners"]:
+            for s in w["spot_next"]:
+                if s.startswith("Same entry and conditions: "):
+                    self.assertIn(s[len("Same entry and conditions: "):], ok, s)
+                    n += 1
+        self.assertGreater(n, 0)
+        by_id = {r["id"]: r for r in self.d["rules"]}
+        for b in self.d["boxes"]:
+            for rid in b["rule_ids"]:
+                if K._lead(by_id[rid]):
+                    self.assertEqual(b["lines"][0], K._lead(by_id[rid]))
+
     def test_winner_mentions_window_and_spot_factors(self):
         n_spot = 0
         for w in self.d["winners"]:

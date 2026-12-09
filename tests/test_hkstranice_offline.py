@@ -823,7 +823,9 @@ class CroatianFromLaneA(unittest.TestCase):
                 self.assertNotIn(w, body, (w, body[max(0, body.find(w) - 200):body.find(w) + 200]))
         # 9.12. (judge audit): the boxes lead with the newest period; the rules' own sentences are on the winners
         self.assertIn("Na najnovijih 30 dana su tokeni", _plain(K.render_what("hr", self.d)))
-        self.assertTrue(any("U prošlosti su tokeni" in _plain(h) for h in self.pages("hr")))
+        # 9.12. (verifier): a winner's "same entry and conditions" line says what the rule's box says (newest first)
+        self.assertTrue(any(re.search(r"Isti ulaz i uvjeti: (Na najnovijih|Učinak je u zadnje vrijeme oslabio: na "
+                                      r"najnovijih|U prošlosti su tokeni)", _plain(h)) for h in self.pages("hr")))
 
     def test_english_pages_unchanged(self):
         body = _plain(K.render_what("en", self.d))
@@ -881,6 +883,20 @@ class CroatianFromLaneA(unittest.TestCase):
         h = K._tr("hr", K.WEAK_EN + nt[0].lower() + nt[1:], self.d)
         self.assertTrue(h.startswith("Učinak je u zadnje vrijeme oslabio: na najnovijih "), h)
         self.assertIn(f"n = {K._num(r['newest']['n'], 'hr')}", h)
+
+    def test_spot_line_with_the_newest_period_in_croatian(self):
+        """9.12. (verifier): "Same entry and conditions: " carries the box's lead (the newest period, "The effect has
+        weakened lately: " in front when it has); a newest sentence was translated with the whole period's numbers."""
+        r = next(r for r in self.d["rules"] if r.get("newest_text"))
+        nt, pre = r["newest_text"], "Same entry and conditions: "
+        for s, want in ((nt, "Isti ulaz i uvjeti: Na najnovijih "),
+                        (K.WEAK_EN + nt[0].lower() + nt[1:],
+                         "Isti ulaz i uvjeti: Učinak je u zadnje vrijeme oslabio: na najnovijih "),
+                        (r["text"], "Isti ulaz i uvjeti: U prošlosti ")):
+            h = K._tr("hr", pre + s, self.d)
+            self.assertTrue(h.startswith(want), h)
+            self.assertIn(f"n = {K._num(r['newest']['n'] if s != r['text'] else r['n'], 'hr')}", h)
+        self.assertEqual(K._tr("hr", pre + "Something new.", self.d), pre + "Something new.")
 
     def test_still_trading_outcome_in_croatian(self):
         rows = K._rules_table("hr", self.d)

@@ -1375,6 +1375,15 @@ def _weakened(r):
     return w["lo"] > o["hi"] if r.get("direction") == "down" else w["hi"] < o["lo"]
 
 
+def _lead(r, nd=NEWEST_DAYS):
+    """The newest period's sentence a box leads with ("The effect has weakened lately: " in front when it has), or
+    None when the newest period has too few tokens. 9.12. (verifier): also a winner's "how to spot" line."""
+    lead = r.get("newest_text") or _newest_text(r, nd)
+    if not lead:
+        return None
+    return WEAK_LEAD + lead[0].lower() + lead[1:] if _weakened(r) else lead
+
+
 def _box_lines(r, nd=NEWEST_DAYS):
     """9.12. (judge audit): a box leads with what someone acting now should expect: the newest period's rate with its
     n and interval (saying so when it has weakened against the older months), then the whole period and the older
@@ -1382,9 +1391,9 @@ def _box_lines(r, nd=NEWEST_DAYS):
     30 days were 54 %. A "still trading" outcome says that it does not mean the price held."""
     a = r.get("after") or {}
     w, o, b = r.get("newest") or {}, r.get("older") or {}, r.get("base") or {}
-    lead = r.get("newest_text") or _newest_text(r, nd)
+    lead = _lead(r, nd)
     if lead:
-        lines = [WEAK_LEAD + lead[0].lower() + lead[1:] if _weakened(r) else lead,
+        lines = [lead,
                  f"Over the whole period: {_band(r.get('rate'), r.get('lo'), r.get('hi'), r.get('n'))} against "
                  f"{_pct(b.get('rate'))} for all such tokens (n = {b.get('n') or 0:,}); on the older months, where the "
                  f"rule was found: {_band(o.get('rate'), o.get('lo'), o.get('hi'), o.get('n'))}."]
@@ -1688,7 +1697,9 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
     matched = [h for h in held if h["direction"] == "up" and
                all(fv.get(fk["key"]) for fk in h["factors"]) and h["entry"] == _entry_label(r[R_EID])]
     for h in matched[:2]:
-        spot.append("Same entry and conditions: " + h["text"])
+        # 9.12. (verifier): what the rule's box says (the newest period first), not the whole period (72 % while the
+        # newest 30 days were 54 %); the whole period only when the newest period has too few tokens
+        spot.append("Same entry and conditions: " + (_lead(h) or h["text"]))
         spot_f.update(fk["key"] for fk in h["factors"])
     for lk in look:
         # 9.12. (review): the lookalike's conditions taken once; popped inside the loop they were gone after the

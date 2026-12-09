@@ -1005,9 +1005,12 @@ def _tr(lang, s, d=None, texts=None):
         h = _hr_rule_newest(r) if r else None
         return WEAK_HR + h[:1].lower() + h[1:] if h else s
     pre = "Same entry and conditions: "
-    if s.startswith(pre) and s[len(pre):] in texts:
-        h = _hr_rule(texts[s[len(pre):]])
-        return "Isti ulaz i uvjeti: " + h if h else s
+    if s.startswith(pre):
+        # 9.12. (verifier): the rest is a rule's text, its newest-period sentence or that sentence after "The effect
+        # has weakened lately: " (a newest sentence was translated with the whole period's numbers)
+        rest = s[len(pre):]
+        h = _tr(lang, rest, d, texts)
+        return "Isti ulaz i uvjeti: " + h if h and h != rest else s
     if s in HR_EXACT:
         return HR_EXACT[s]
     if s in HR_TITLE:
