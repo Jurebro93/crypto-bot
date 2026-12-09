@@ -1333,6 +1333,17 @@ class BondingVerdictPages(unittest.TestCase):
         self.assertNotIn("no reliable signal", en)
         self.assertNotIn("picking at random", en)
 
+    def test_croatian_hours_after_a_numeral(self):
+        """9.12. (review): "u svakom od zadnja 3 sata", not "zadnjih 3 sati" (2-4 take "zadnja ... sata")."""
+        self.assertEqual(K._hr_factor("at least 5k $ traded in each of the last 3 hours"),
+                         "barem 5k $ prometa u svakom od zadnja 3 sata")
+        self.assertEqual(K._hr_factor("at least 5k $ traded in each of the last 6 hours"),
+                         "barem 5k $ prometa u svakom od zadnjih 6 sati")
+        self.assertEqual(K._hr_factor("at least 5k $ traded in each of the last 12 hours"),
+                         "barem 5k $ prometa u svakom od zadnjih 12 sati")
+        self.assertEqual(K._hr_factor("at least 5k $ traded in each of the last 24 hours"),
+                         "barem 5k $ prometa u svakom od zadnja 24 sata")
+
     def test_box_title_and_verdict_in_croatian(self):
         d = fixture()
         verdict = ("On its latest test, on pump.fun launches from 2026-11-25 to 2026-11-26, the model was no better "

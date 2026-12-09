@@ -704,9 +704,15 @@ HR_FACTOR = {
     "half or more of the early buyers selling within 30 minutes": "pola ili više ranih kupaca prodalo je unutar 30 minuta",
     "a place on CoinGecko's trending list before the entry": "mjesto na CoinGeckovoj listi trendova prije ulaza",
 }
+def _hr_last_hours(n):
+    """9.12. (review): "zadnja 3 sata" after 2-4 (not 12-14), else "zadnjih 6 sati"."""
+    n = int(n)
+    return f"zadnja {n} sata" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else f"zadnjih {n} sati"
+
+
 HR_FACTOR_RX = (
     (re.compile(r"at least (\S+) \$ traded in each of the last (\d+) hours"),
-     lambda m: f"barem {_hn(m[1])} $ prometa u svakom od zadnjih {m[2]} sati"),
+     lambda m: f"barem {_hn(m[1])} $ prometa u svakom od {_hr_last_hours(m[2])}"),
     (re.compile(r"liquidity of (\S+) \$ or more at graduation"),
      lambda m: f"likvidnost od {_hn(m[1])} $ ili više pri bondanju"),
 )
