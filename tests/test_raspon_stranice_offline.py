@@ -183,18 +183,26 @@ class TokenPage(Base):
         self.assertTrue(en and hr)
         for s in ("In a range · at 35% of its height", "Width", "40%", "Lasting", "6 days",
                   "Full moves from low to high", "<b>2</b>", "Earlier ranges that broke down", "1 of 3",
-                  "low $0.01", "high $0.014", "The range from $0.01 to $0.014 has lasted 6 days",
+                  "low $0.01", "high $0.014",
                   "The range is moving down: this one sits lower than the previous one, which ran from $0.018 to $0.026."):
             self.assertIn(s, en, s)
+        # 9.12. (proposal 6, two screens): raspon/'s own sentence is now one of the verdict's reasons on the first
+        # screen, not repeated in the tile
+        verdict = re.search(r"<section class=tkv-v id=presuda>.*?</section>", pg["en"], re.S).group(0)
+        self.assertIn("The range from $0.01 to $0.014 has lasted 6 days", verdict)
+        self.assertIn("In a range · at 35% of its height", verdict)
+        self.assertEqual(pg["en"].count("The range from $0.01 to $0.014 has lasted 6 days"), 1)
         for s in ("U rasponu · na 35 % visine", "Širina", "40 %", "Traje", "6 dana", "Punih hodova od dna do vrha",
                   "Ranijih raspona puklo dolje", "1 od 3", "dno $0,01", "vrh $0,014",
                   "Raspon se spušta: ovaj je niži od prethodnog, koji je bio od $0,018 do $0,026."):
             self.assertIn(s, hr, s)
-        # right under the price: after the cards, before the charts and the statistics
+        # 9.12. (proposal 6): the first tile of the second screen: after the cards, the verdict and the chart, before
+        # the statistics (which now sit behind "More")
         for html in pg.values():
             i = html.index("id=raspon")
             self.assertGreater(i, html.index("<div class=cards>"))
-            self.assertLess(i, html.index("<h2 class=s>"))
+            self.assertGreater(i, html.index('<figure class="gf"'))
+            self.assertLess(i, html.index("<details class=tkv-more"))
 
     def test_top100_coin_page_block_en_and_hr_without_an_earlier_range(self):
         self.refresh()

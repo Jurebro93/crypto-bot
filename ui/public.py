@@ -1526,8 +1526,7 @@ C = {
         p_desc="{name} ({sym}) is the #{rank} Solana meme coin with a ${mcap} market cap and {holders} holders. Price "
                "chart, safety check, liquidity and the influencers who called it.",
         p_h1="{name} ({sym})", p_sub="price, holders and influencer calls",
-        summary="{name} is the #{rank} Solana meme coin by market cap ({mcap}). It has {holders} holders, {liq} of "
-                "liquidity and {vol} traded in the last 24 hours. The price moved {chg} in 24 hours.",
+        summary="{name} is the #{rank} Solana meme coin by market cap.",
         cards=("Price", "Market cap", "24h change", "Holders", "Liquidity (all pools)", "24h volume"),
         chart_p="Price", chart_h="Holders", chart_src_d="daily, last {n} days", chart_src_h="since we started tracking", chart_src_24="last 24 hours",
         safe_h="Safety check", safe=("Mint authority", "Freeze authority", "Top holders own", "Dev wallet holds",
@@ -1561,8 +1560,7 @@ C = {
         p_desc="{name} ({sym}) je #{rank} Solana meme coin s tržišnom vrijednošću ${mcap} i {holders} holdera. Graf "
                "cijene, sigurnosna provjera, likvidnost i influenceri koji su ga zvali.",
         p_h1="{name} ({sym})", p_sub="cijena, holderi i pozivi influencera",
-        summary="{name} je #{rank} Solana meme coin po tržišnoj vrijednosti ({mcap}). Ima {holders} holdera, {liq} "
-                "likvidnosti i {vol} trgovanja u zadnja 24 sata. Cijena se u 24 sata promijenila {chg}.",
+        summary="{name} je #{rank} Solana meme coin po tržišnoj vrijednosti.",
         cards=("Cijena", "Tržišna vrijednost", "Promjena 24 h", "Holderi", "Likvidnost (svi poolovi)", "Volumen 24 h"),
         chart_p="Cijena", chart_h="Holderi", chart_src_d="dnevno, zadnjih {n} dana", chart_src_h="otkad ga pratimo", chart_src_24="zadnja 24 sata",
         safe_h="Sigurnosna provjera", safe=("Mint ovlast", "Freeze ovlast", "Najveći holderi drže", "Dev novčanik drži",
@@ -1900,20 +1898,21 @@ def coin_page(slug, lang):
     hold = _int(r["holders"], lang)
     vol_txt = "$0" if zv.get("vol0") else _usd(r["vol24"], lang)    # a measured zero is "$0", not "we do not know"
     liq_txt = "$0" if zv.get("liq0") else _usd(r["liq"], lang)
-    summary = t["summary"].format(name=name, rank=r["rank"] or "–", mcap=_usd(r["mcap"], lang), holders=hold,
-                                  liq=liq_txt, vol=vol_txt,
-                                  chg=(_loc(f"{r['chg24h']:+.1f}", lang) + "%" if r["chg24h"] is not None else "–"))
+    # 9.12. (proposal 6): the lead no longer repeats the numbers; each is printed once, in its card
+    summary = t["summary"].format(name=name, rank=r["rank"] or "–")
     c24 = r["chg24h"]
     chg_card = (f"<b class={'pos' if c24 > 0 else 'neg'}>{_loc(f'{c24:+.1f}', lang)}%</b>" if c24 is not None else "<b>–</b>")
     labs = [zv.get("labels", {}).get(i, lab) for i, lab in enumerate(t["cards"])]   # a card is named by what it shows
-    cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
-                    for v, lab in zip((_price(r["price"], lang), zv.get("fdv_txt") or _usd(r["mcap"], lang), chg_card,
-                                       hold, liq_txt, vol_txt), labs))
+    card = [f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
+            for v, lab in zip((_price(r["price"], lang), zv.get("fdv_txt") or _usd(r["mcap"], lang), chg_card,
+                               hold, liq_txt, vol_txt), labs)]
+    # 9.12. (proposal 6): the first screen has the price, its 24 h change and the market cap, liquidity and volume once
+    # each; the holder count is the first card inside "More"
+    cards, hold_card = "".join(card[:3] + card[4:]), card[3]
     # 7.12. (audit coin-10): ONE holder count on the page, Jupiter's (the card, the rug check, the FAQ). The chart and
     # the trend sentence read the same count from our snapshots of the list, never the other daily count (dugo.db)
     # 8.12. (zapis/): when the page's count is not Jupiter's (the record's own count), Jupiter's history is not drawn
     jup_count = zv.get("hold_kind", "jup") == "jup"
-    hp, hsrc = _hist_or_day(hist, "holders", K.day_series(r, 1, r["holders"]), t) if jup_count else ([], "")
     # 3.12. (SEO): the price / market cap history with range toggles and tooltips, from our daily closes
     # 7.12. (audit): the token-page snapshot's daily closes first, the same series its "Change 7 / 30 / 90 days" row
     # reads, so the 30-day sentence, the chart and the statistics never disagree; our own candles without a snapshot
@@ -1935,25 +1934,22 @@ def coin_page(slug, lang):
     pxs = next((x for x in (([] if frozen else [spx]) + [own, byday]) if current(x)), None)
     if pxs is None:
         pxs = [] if frozen else (spx if len(spx) >= 2 else own if len(own) >= 2 else spx)
-    # the small price chart (drawn only without the interactive one): our daily candles when we have them, else our
-    # own snapshots of the list; on a frozen page candles that ended days ago are not drawn either
-    if len(own) >= 7 and (current(own) or not frozen):
-        pp, psrc = own, t["chart_src_d"].format(n=len(own))
-    else:
-        pp, psrc = _hist_or_day(hist, "price", K.day_series(r, 0, r["price"]), t)
-    up = len(pp) >= 2 and pp[-1][1] >= pp[0][1]
-    supply = r["mcap"] / r["price"] if r["mcap"] and r["price"] else None
+    # 9.12. (proposal 6): the ONE chart (ui/graf.py through ui/bogatije.chart): the daily closes above, the snapshot's
+    # daily volume when the closes are the snapshot's, the range band(s) and the markers (first call of each account,
+    # the number of tracked wallets that bought on a day, both older than PUBLIC_DELAY_S). The static price and holder
+    # charts without axes are gone; the holder count is a card inside "More".
+    rsp = _tp(lambda T: T.raspon_info(r["mint"], lang), {}) or {}
+    sd_calls = [c for c in (sd.get("calls") or {}).get("list") or [] if c.get("clean", 1) and c.get("who")
+                and not BAD.search(c["who"])]
+    mk_calls = sd_calls if snap else [{"ts": c["ts"], "who": (c["handle"] or "")[3:] if (c["handle"] or "").startswith("tg:")
+                                       else c["handle"], "kind": "tg" if (c["handle"] or "").startswith("tg:") else "x"}
+                                      for c in o["calls"] if c.get("handle")]
+    marks = sorted(_tp(lambda T: T.oznake_poziva(mk_calls, now_ts, PUBLIC_DELAY_S), [])
+                   + _tp(lambda T: T.oznake_kupnji(r["mint"], delay_s=PUBLIC_DELAY_S), []), key=lambda x: x[0])
     ichart = B.chart("c", _sym(r["symbol"], r["mint"]),
-                     {"px": pxs, "mc": [(d, v * supply) for d, v in pxs] if supply else []}, lang)
-    charts = ""
-    for title, pts, src, col, fmt in ((t["chart_p"], [] if ichart else pp, psrc, "#16a34a" if up else "#dc2626", _price),
-                                      (t["chart_h"], hp, hsrc, "#4f46e5", lambda v: _int(round(v), lang))):
-        svg = K.svg_line(pts, color=col, label=f"{sym} {title}")
-        if svg:
-            charts += (f"<div class=card style='padding:18px'><div style='display:flex;justify-content:space-between'>"
-                       f"<b style='font-size:16px'>{title}</b><span class=mut style='font-size:13px'>{src}</span></div>"
-                       f"{svg}<div class=rng><span>{fmt(pts[0][1])}</span><span>{fmt(pts[-1][1])}</span></div></div>")
-    charts = ichart + (f"<div class=charts>{charts}</div>" if charts else "")
+                     {"px": pxs, "vol": [tuple(x) for x in (sd.get("hist") or {}).get("vol") or []] if pxs is spx else [],
+                      "band": rsp.get("band"), "marks": marks}, lang)
+    charts = ichart
     # 7.12. (audit coin-7): ONE answer per authority for the rug check, this table, the FAQ and the risk line: Jupiter's
     # live flag and the snapshot's RugCheck reading together; when they disagree the page says so and counts no pass
     def _jf(k):
@@ -2053,21 +2049,30 @@ def coin_page(slug, lang):
     jsonld = faq_ld + (B._ld({"@context": "https://schema.org", "@type": "WebPage", "name": title,
                               "url": f"{base}{t['prof']}{slug}", "dateModified": B.iso(upd)}) if upd else "")
     rug_link = ((f"/rug-check/{slug}" if lang == "en" else f"/hr/provjera/{slug}"), B.T[lang]["rug_coin"].format(sym=sym))
+    # 9.12. (proposal 6): two screens (cards, verdict with its reasons, the chart; then the Range, Wallets and Safety
+    # tiles), everything else in the same HTML behind one "More"
+    chg = ((sd.get("chg") or {}) if snap and not frozen and pxs is spx else
+           {"30d": _tp(lambda T: T.promjena(pxs, 30, now_ts), None), "7d": _tp(lambda T: T.promjena(pxs, 7, now_ts), None)})
+    verdict, reasons = _tp(lambda T: T.presuda(lang, rsp, chg, cst, checks, None, sd.get("m")), ("", []))
+    extra = _tp(lambda T: T.coin_extra(r, lang, snap))
+    rest = ((f"<p class=rq-sum>{summary2}</p>" if summary2 else "") + f"<div class=cards>{hold_card}</div>"
+            + (f"<div id=rug>{rug}</div>" if rug else "") + lock
+            + f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
+            f"{scat}{calls}{inf_chips}{extra}{addr}{faq_html}{_seo_extra(lambda S: S.more(r, lang, 'coin'))}")
+    more = _tp(lambda T: T.vise_html(lang, rest, (("sum",) if summary2 else ()) + ("safety", "calls")
+                                     + (("stats", "holders") if extra else ()) + ("faq",)), rest)
     body = (f"<section class=ph1><div class=crumb><a href={t['lb_path']}>{t['back']}</a></div>"
             f"<h1>{_icon(r['icon'], sym, r.get('mint'), 44)}{t['p_h1'].format(name=name, sym=sym)} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['p_sub']}</span></h1>"
             f"<p class=lead>{summary}</p>{B.updated(upd, lang)}</section>"
             + _tp(lambda T: T.frozen_note(snap, lang))
-            + (f"<p class=rq-sum>{summary2}</p>" if summary2 else "")
             + f"<div class=cards>{cards}</div>{zv.get('note') or ''}"
-            + _tp(lambda T: T.raspon_html(r["mint"], lang))   # 8.12. (prijedlog 5): the ONE range, under the price
-            + charts + _tp(lambda T: T.novcanici_html(r["mint"], lang, sym=r["symbol"]))   # 8.12. (prijedlog 8)
-            + f"{rug}{lock}"
-            f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
-            f"{scat}{calls}{inf_chips}{_tp(lambda T: T.coin_extra(r, lang, snap))}{addr}{faq_html}"
-            f"{_seo_extra(lambda S: S.more(r, lang, 'coin'))}"
+            + _tp(lambda T: f"<style>{T.TK_CSS}</style>" + T.presuda_html(verdict, reasons)) + charts
+            + _tp(lambda T: T.plocice_html(rsp.get("tile"), T.novcanici_html(r["mint"], lang, sym=r["symbol"]),
+                                           T.sigurnost_html(checks, lang)))
+            + more
             + (f"<h2 class=s>{t['similar']}</h2><div class=chips>{sim}</div>" if sim else "")
-            + B.next_links(lang, rug_link) + B.assets())
+            + B.next_links(lang, rug_link) + B.assets() + _tp(lambda T: T._graf_assets(charts)) + _tp(lambda T: T.TK_JS))
     desc = t["p_desc"].format(name=r["name"] or r["symbol"], sym=r["symbol"], rank=r["rank"] or "–",
                               mcap=_usd(r["mcap"], lang).lstrip("$"), holders=hold)
     return _shell(lang, title, desc, f"/coin/{slug}", f"/hr/coin/{slug}", body, jsonld=jsonld)
