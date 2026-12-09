@@ -63,7 +63,7 @@ T = {
         what_desc="Rules measured on past graduations of pump.fun, letsbonk and bags tokens: entry, conditions, how often "
                   "it worked, with n, interval and the check on the newest data.",
         what_lead="Each box sums up rules that held on the newest data. Every number is a past measurement with its n, "
-                  "never a signal to buy.",
+                  "never a trading signal.",
         what_more="What to do now →",
         finding_h="The main finding",
         finding_none="No rule held on the newest data yet; the measured rules are on the page \"What to do now\".",
@@ -146,7 +146,7 @@ T = {
         what_desc="Pravila izmjerena na prošlim bondanjima pump.fun, letsbonk i bags tokena: ulaz, uvjeti, koliko je "
                   "često uspjelo, s n, intervalom i provjerom na najnovijim podacima.",
         what_lead="Svaki okvir sažima pravila koja su vrijedila i na najnovijim podacima. Svaka brojka je prošlo mjerenje "
-                  "sa svojim n, nikad signal za kupnju.",
+                  "sa svojim n, nikad signal za trgovanje.",
         what_more="Što sada →",
         finding_h="Glavni nalaz",
         finding_none="Nijedno pravilo još nije vrijedilo na najnovijim podacima; izmjerena pravila su na stranici "
@@ -344,6 +344,19 @@ def load():
     return d
 
 
+def _clean(x, depth=0):
+    """The cache with every NaN or infinity as null (strict JSON), at most 12 levels deep."""
+    if isinstance(x, float) and not math.isfinite(x):
+        return None
+    if depth > 12:
+        return None
+    if isinstance(x, dict):
+        return {str(k): _clean(v, depth + 1) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_clean(v, depth + 1) for v in x]
+    return x
+
+
 def analysis_json():
     """(code, body bytes) for /hackathon/analysis.json: the cache as JSON, or 404 with a short JSON error."""
     d = load()
@@ -352,7 +365,7 @@ def analysis_json():
     with _memo_lock:
         if _memo["d"] is d and _memo["json"] is not None:
             return 200, _memo["json"]
-    body = json.dumps(d, ensure_ascii=False, allow_nan=False, default=str).encode("utf-8")
+    body = json.dumps(_clean(d), ensure_ascii=False, allow_nan=False, default=str).encode("utf-8")
     with _memo_lock:
         if _memo["d"] is d:
             _memo["json"] = body
@@ -1085,6 +1098,8 @@ def route(path):
         return 404, not_found_page(lang).encode("utf-8"), "text/html"
     except Exception as e:  # noqa: BLE001 - one calm page, never a traceback
         print(f"hkpages: {path[:80]}: {type(e).__name__}: {e}"[:200], flush=True)
+        if path == JSON_PATH:
+            return 404, json.dumps({"error": T["en"]["json_none"]}).encode("utf-8"), "application/json"
         body = (f"<!doctype html><meta charset=utf-8><meta name=robots content=\"noindex,nofollow\">"
                 f"<p>{esc(T[lang]['measuring'])}</p>")
         return 200, body.encode("utf-8"), "text/html"
