@@ -17,9 +17,9 @@ and the read-only counts command.
 Indexing: noindex (meta from ui/public._shell, X-Robots-Tag "noindex, follow" from run_ui), not in the sitemap, robots.txt
 untouched. Menu: one item "Hackathon" next to the tracker link (ui/sitenav PLUGINS -> nav_items); MENU below (or the
 setting HACKATHON_MENU=0) takes it out after the results on 22.12.
-README: shown only in the answer to a POST with the right password (setting HACKATHON_README_PASS, compared with
-hmac.compare_digest). Without that setting there is no form (fail closed, no default). The typed value is never logged,
-stored or echoed. At most ATTEMPTS tries per address per WINDOW_S, kept in memory.
+README: its judges' part (judges_part: no operator settings, nothing below the entry) is shown only in the answer to
+a POST with the right password (setting HACKATHON_README_PASS, compared with hmac.compare_digest). Without that
+setting there is no form (fail closed, no default). The typed value is never logged, stored or echoed. At most ATTEMPTS tries per address per WINDOW_S, kept in memory.
 Never shown: weights, thresholds, formulas, costs, keys, setting names, wallet addresses.
 """
 import hmac
@@ -1122,14 +1122,42 @@ def _allow(addr, now=None):
         return True
 
 
+README_CUT = "MemeSonar (the rest of this repository, not part of the entry)"   # README.md: the operator part starts here
+OPERATOR_SECTIONS = ("Settings",)   # headings of the entry's part that only operators need (setting names)
+
+
+def judges_part(text):
+    """The part of README.md a judge reads on this page (9.12.): the entry above the line README_CUT (the rule just
+    above it goes too), without the OPERATOR_SECTIONS (each up to the next heading of its level or higher). The full
+    README stays on GitHub for operators. A file without that line is taken whole, minus those sections."""
+    text = text.replace("\r\n", "\n")
+    i = text.find(README_CUT)
+    if i >= 0:
+        text = re.sub(r"\n[ \t]*(?:---+|\*\*\*+|___+)[ \t]*\n\s*$", "\n", text[:i])
+    out, skip, fence = [], None, False
+    for line in text.split("\n"):
+        if line.strip().startswith("```"):
+            fence = not fence
+        m = None if fence else re.match(r"(#{1,6})\s+(.*?)\s*#*\s*$", line)
+        if m:
+            level = len(m.group(1))
+            if skip is not None and level <= skip:
+                skip = None
+            if skip is None and m.group(2).strip() in OPERATOR_SECTIONS:
+                skip = level
+        if skip is None:
+            out.append(line)
+    return "\n".join(out).rstrip() + "\n"
+
+
 def readme_html():
-    """The root README.md rendered (str), or None when the file is not there."""
+    """The judges' part of the root README.md rendered (str), or None when the file is not there."""
     try:
         with open(README_PATH, encoding="utf-8") as f:
             text = f.read()
     except OSError:
         return None
-    return render_md(text)
+    return render_md(judges_part(text))
 
 
 def post(lang, typed, addr):
