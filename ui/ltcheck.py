@@ -44,7 +44,10 @@ T = {
         "nothing_kept": "Nothing you paste is stored. A wallet address gets no answer.",
         "checked": "Checked at {t}",
         "f_lp": "Launchpad", "f_at": "Graduated at", "f_fdv0": "FDV at graduation", "f_fdvn": "FDV now",
-        "f_fdv7": "FDV at 7 days", "f_liq": "Liquidity (CoinGecko)",
+        "f_fdv7": "FDV at 7 days", "f_liq": "Liquidity (CoinGecko)", "f_noliq": "no liquidity",
+        # 9.12. (HK5): what this one answer took from outside, counted as the check made it (no extra call)
+        "calls": "This answer took {x}.", "calls_and": " and ", "calls_none": "Answered from our database, no outside call.",
+        "calls_cg": ("{n} CoinGecko call", "{n} CoinGecko calls"), "calls_rpc": ("{n} Solana read", "{n} Solana reads"),
         "links": "Check it yourself",
         "l_mint": "Token on Solscan", "l_pool": "Pool on Solscan", "l_gt": "Pool on GeckoTerminal",
         "copy": "Link to this check",
@@ -78,7 +81,10 @@ T = {
         "nothing_kept": "Ništa što zalijepiš ne spremamo. Za adresu novčanika nema odgovora.",
         "checked": "Provjereno {t}",   # the time already reads "8. 12. 2026. u 10:09 UTC"
         "f_lp": "Launchpad", "f_at": "Bondao", "f_fdv0": "FDV pri bondanju", "f_fdvn": "FDV sada",
-        "f_fdv7": "FDV nakon 7 dana", "f_liq": "Likvidnost (CoinGecko)",
+        "f_fdv7": "FDV nakon 7 dana", "f_liq": "Likvidnost (CoinGecko)", "f_noliq": "nema likvidnosti",
+        "calls": "Za ovaj odgovor: {x}.", "calls_and": " i ", "calls_none": "Odgovoreno iz naše baze, bez vanjskog poziva.",
+        "calls_cg": ("{n} poziv CoinGecku", "{n} poziva CoinGecku", "{n} poziva CoinGecku"),
+        "calls_rpc": ("{n} čitanje sa Solane", "{n} čitanja sa Solane", "{n} čitanja sa Solane"),
         "links": "Provjeri sam",
         "l_mint": "Token na Solscanu", "l_pool": "Pool na Solscanu", "l_gt": "Pool na GeckoTerminalu",
         "copy": "Poveznica na ovu provjeru",
@@ -104,7 +110,7 @@ CSS = """<style>
 border-radius:12px;width:100%;box-sizing:border-box;font-family:ui-monospace,Menlo,monospace}
 .ltc-f button{align-self:flex-start;font-size:16px;padding:10px 22px;border-radius:12px;border:0;background:var(--acc);
 color:#fff;font-weight:650;cursor:pointer}
-.ltc-ex,.ltc-nk,.ltc-t{color:var(--mut);font-size:14px;margin:4px 0}
+.ltc-ex,.ltc-nk,.ltc-t,.ltc-cl{color:var(--mut);font-size:14px;margin:4px 0}
 .ltc-res{border:1px solid var(--line);border-radius:18px;background:#fff;padding:16px;margin:12px 0;max-width:760px}
 .ltc-h{font-size:19px;font-weight:700;line-height:1.4;margin:0 0 8px;overflow-wrap:anywhere}
 .ltc-nm{font-size:15px;margin:0 0 4px;overflow-wrap:anywhere}
@@ -198,11 +204,36 @@ def _facts(res, lang):
         if fate.get("now_x") is not None:
             past = (res.get("age_h") or 0) >= 168
             out.append((t["f_fdv7" if past else "f_fdvn"], _usd(fdv0 * fate["now_x"], lang)))
-    if isinstance(res.get("liq_usd"), (int, float)) and res["liq_usd"] >= 1:   # below 1 $ nothing, never "0 $"
-        out.append((t["f_liq"], _usd(res["liq_usd"], lang)))
+    liq = res.get("liq_usd")
+    if isinstance(liq, (int, float)) and not isinstance(liq, bool) and liq == liq:   # unknown (None): nothing
+        out.append((t["f_liq"], _usd(liq, lang) if liq >= 1 else t["f_noliq"]))     # below 1 $: words, never "0 $"
     if not out:
         return ""
     return "<div class=ltc-fx>" + "".join(f"<div><span>{esc(k)}</span><b>{esc(v)}</b></div>" for k, v in out) + "</div>"
+
+
+def _form_n(n, forms, lang):
+    """"1 CoinGecko call" / "2 CoinGecko calls"; HR with its three forms (1 poziv, 2 poziva, 5 poziva)."""
+    if lang == "hr":
+        from ui import longtailpub as LT
+        return LT._hr_form(n, *forms).format(n=n)
+    return (forms[0] if n == 1 else forms[1]).format(n=n)
+
+
+def calls_line(res, lang):
+    """9.12. (HK5): one line under the result: the CoinGecko calls and Solana reads this answer made (as longtail/check
+    counted them while it made them), or "answered from our database" when it made none. "" when there is nothing to
+    say (no count, or an input that got no answer: invalid, busy, unavailable)."""
+    t, c = T[lang], res.get("calls")
+    if not isinstance(c, dict):
+        return ""
+    cg, rpc = (c.get(k) if isinstance(c.get(k), int) and not isinstance(c.get(k), bool) else 0 for k in ("cg", "rpc"))
+    if cg <= 0 and rpc <= 0:
+        if res.get("state") in (None, "invalid", "busy", "unavailable"):
+            return ""
+        return f"<p class=ltc-cl>{esc(t['calls_none'])}</p>"
+    bits = ([_form_n(cg, t["calls_cg"], lang)] if cg > 0 else []) + ([_form_n(rpc, t["calls_rpc"], lang)] if rpc > 0 else [])
+    return f"<p class=ltc-cl>{esc(t['calls'].format(x=t['calls_and'].join(bits)))}</p>"
 
 
 def _links(res, lang):
@@ -488,6 +519,7 @@ def _result(res, lang, path, con=None):
     parts.append(_similar_long(res, lang))
     if res.get("checked_ts"):
         parts.append(f"<p class=ltc-t>{esc(t['checked'].format(t=_utc(res['checked_ts'], lang)))}</p>")
+    parts.append(calls_line(res, lang))
     parts.append(_facts(res, lang))
     parts.append(_links(res, lang))
     parts.append(_copy(res, lang, path))
