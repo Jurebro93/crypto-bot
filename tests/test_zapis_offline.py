@@ -283,14 +283,16 @@ class NobodyTrades(unittest.TestCase):
     the record) changes that on purpose, so the rule is now an allowlist: one module imports the record
     (tokenstranice/podaci.py), and only the token pages' display code asks that module for it. Everything that decides
     a trade, real or demo, stays outside both lists."""
-    IMPORTS = ["tokenstranice/podaci.py"]
+    # step 3 (8.12., the lists read the record): the BNB view imports it too (its list and token page, display only)
+    IMPORTS = ["bnb/pogled.py", "tokenstranice/podaci.py"]
     # who may mention the record at all: the reader, the display modules that call it, the schedule entry
-    MENTIONS = ["run_sched.py", "tokenstranice/podaci.py", "ui/javniapi.py", "ui/pages.py", "ui/public.py",
+    MENTIONS = ["bnb/pogled.py", "run_sched.py", "tokenstranice/podaci.py", "ui/coins.py", "ui/coinseo.py", "ui/dugo.py",
+                "ui/javniapi.py", "ui/midcaplist.py", "ui/pages.py", "ui/pregledsvjeze.py", "ui/public.py",
                 "ui/tokenstranica.py"]
     # the trading and demo sites of the inventory (prijedlog 10): they keep their own readings
     LEFT = ["league/copy.py", "run_paper.py", "trade/mjerenje.py", "fast/checks.py", "rangedca/data.py",
             "kol/measure.py", "kol/snap.py", "ui/real.py", "veliki/live.py", "trade/equity.py", "veliki/sjena.py"]
-    WORDS = r"\bzapis_of\b|zapis\.db|ZAPIS_DB|zapis/pisi|zapis\.citaj|zapis_view|\bapp_view\(|\bcoin_view\("
+    WORDS = r"\bzapisi?_of\b|zapis\.db|ZAPIS_DB|zapis/pisi|zapis\.citaj|zapis_view|\bapp_view\(|\bcoin_view\("
 
     def files(self):
         for dp, dn, fn in os.walk(ROOT):
@@ -337,7 +339,7 @@ class NobodyTrades(unittest.TestCase):
 
 class Raspored(unittest.TestCase):
     """8.12. (prijedlog 10, korak 2): the writer is scheduled, and its command is safe on an empty data directory."""
-    DBS = ("ZAPIS_DB", "MIDCAP_DB", "VELIKI_DB", "KVALITETA_DB", "PUBLIC_DB", "DUGO_DB")
+    DBS = ("ZAPIS_DB", "MIDCAP_DB", "VELIKI_DB", "KVALITETA_DB", "PUBLIC_DB", "DUGO_DB", "BNB_DB")
 
     def env(self, d):
         env = {k: v for k, v in os.environ.items() if k not in ("SENTRY_DSN", "DATA_DIR")}
