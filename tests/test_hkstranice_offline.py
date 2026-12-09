@@ -491,6 +491,15 @@ class Elsewhere(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertIn(f'href="{ltcheck.PATHS[lang]}" aria-current=page', html)
 
+    def test_check_page_says_not_financial_advice(self):
+        """9.12. (second review): the check shows how similar graduations fared (percentages); owner, 9.12.: on the
+        check page too, always with "Not financial advice"."""
+        from ui import ltcheck
+        for lang, want in (("en", "Not financial advice"), ("hr", "Nije financijski savjet")):
+            code, body = ltcheck.handle("GET", ltcheck.PATHS[lang], {}, None, "127.0.0.1", "UA", lang)
+            self.assertEqual(code, 200)
+            self.assertIn(want, text(body.decode()))
+
     def test_menu_starts_with_the_hackathon_group(self):
         from ui import sitenav
         for lang in ("en", "hr"):

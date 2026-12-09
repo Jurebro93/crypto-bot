@@ -60,6 +60,7 @@ T = {
         "credit": "Powered by CoinGecko API",
         "onchain": "Onchain reads: Solana mainnet (public RPC)",
         "back": "Back to the graduation survival tracker",
+        "nfa": "Past measurements, not a promise about this token. Not financial advice.",   # 9.12. (HK-STRANICE)
         "fail": "This check could not be finished right now. Try again in a few minutes.",
         "pool_unknown": "The tracker does not know the pool in this link. Paste the token address instead.",
         # HK-PLUS-GRAF: the small chart under the headline (no number but the axis ages and the 1x line)
@@ -101,6 +102,7 @@ T = {
         "credit": "Powered by CoinGecko API",
         "onchain": "Čitanja s lanca: Solana mainnet (javni RPC)",
         "back": "Natrag na tracker preživljavanja nakon bondanja",
+        "nfa": "Prošla mjerenja, ne obećanje za ovaj token. Nije financijski savjet (Not financial advice).",
         "fail": "Provjeru trenutno nije moguće dovršiti. Pokušaj ponovno za nekoliko minuta.",
         "pool_unknown": "Tracker ne poznaje pool iz ove poveznice. Umjesto nje zalijepi adresu tokena.",
         "sp_cap": "Cijena od bondanja, satne svijeće, CoinGecko",
@@ -602,7 +604,7 @@ def _page(lang, body, name=""):
     head = (f"{CSS}{_hk_bar(lang)}<section class=ph1><div class=crumb><a href={LT.PUB[lang]}>{esc(t['crumb'])}</a> / "
             f"{esc(t['h1'])}</div><h1>{esc(t['h1'])}</h1><p class=lead>{esc(t['lead'])}</p></section>")
     foot = (f"<p class=ltc-cr><a href=\"{CG_API}\" rel=\"nofollow noopener\" target=_blank>{esc(t['credit'])}</a> · "
-            f"{esc(t['onchain'])}</p><p class=lt-cta><a href={LT.PUB[lang]}>{esc(t['back'])} →</a></p>")
+            f"{esc(t['onchain'])}</p><p class=ltc-cr>{esc(t['nfa'])}</p><p class=lt-cta><a href={LT.PUB[lang]}>{esc(t['back'])} →</a></p>")
     title = f"{name} · {t['title']}" if name else t["title"]
     html = P._shell(lang, title, t["desc"], PATHS["en"], PATHS["hr"], head + body + foot, noindex=True)
     # the shell's noindex is "noindex,follow"; this page follows nothing (the hook also sends the header)
