@@ -1,6 +1,7 @@
 """Per-pool deep reads (Analyst endpoints): what happens in the first seconds, minutes and hours of a graduation.
 
   early     minute candles of the first 6 h -> death minute, peak, low, volume            (1 call, any age)
+            and, from the same candles, the rug flag (table crash, longtail/crash.py; no extra call)
   seconds   1-second candles of the first 15 min -> the snipe and the first dump          (1 call, young pools)
   snipers   pool trades of the first 30 min -> buyers, concentration, who sold fast       (pages, see below)
   holders   holder count at graduation, +1 h, +24 h, max in 7 days                        (1 call)
@@ -22,6 +23,7 @@ Each read is stored once; the job loop (longtail/jobs.py) decides what is due an
 """
 import time
 
+from longtail import crash as crash_rule
 from longtail import gecko as G
 from longtail import paused
 
@@ -33,19 +35,102 @@ def _p0(con, pool):
     return (r["price0"], r["created_ts"]) if r else (None, None)
 
 
-def early(con, gk, pool, dead_x=0.10):
+def early(con, gk, pool, dead_x=0.10, src="live", write_early=True):
+    """Minute candles of the first 6 h (1 call): the `early` row and, from the same candles, the rug flag in `crash`
+    (longtail/crash.py; no call of its own). src: 'live' for the read that also fills `early`, 'reread' for
+    crash_step. write_early=False (crash_step): only `crash` is written, the stored `early` row is not touched.
+    Returns the number of minute candles."""
     p0, created = _p0(con, pool)
     rows = G.ohlcv(gk, pool, "minute", 1, limit=361, before=created + 6 * 3600 + 60)
     rows = [r for r in rows if r[0] >= created - 60]
+    _crash_row(con, pool, rows, created, p0, src)
     if not rows:
-        con.execute("INSERT OR REPLACE INTO early (pool, src, n_min) VALUES (?, 'minute', 0)", (pool,))
-        return
+        if write_early:
+            con.execute("INSERT OR REPLACE INTO early (pool, src, n_min) VALUES (?, 'minute', 0)", (pool,))
+        return 0
+    if not write_early:
+        return len(rows)
     p0 = p0 or rows[0][1]
     death = next(((r[0] - created) / 60 for r in rows if r[4] <= dead_x * p0), None)
     hi = max(rows, key=lambda r: r[2])
     con.execute("INSERT OR REPLACE INTO early VALUES (?,?,?,?,?,?,?,?,?)",
                 (pool, "minute", len(rows), death, hi[2] / p0, (hi[0] - created) / 60,
                  min(r[3] for r in rows) / p0, sum(r[5] for r in rows), rows[-1][4] / p0))
+    return len(rows)
+
+
+_CRASH_WARNED = set()
+
+
+def _crash_row(con, pool, rows, created, p0, src):
+    """The rug flag of one pool from its minute candles (n_min 0 when there are none). Never raises: the `early` read
+    that pays for the candles must be stored whatever happens here (an older database, a broken candle)."""
+    try:
+        con.execute("INSERT OR REPLACE INTO crash (pool, read_ts, src, n_min, crash, crash_min, pre_x, bottom_x, "
+                    "after_x, peak_x, sens) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (pool, int(time.time()), src, *crash_rule.row(rows, created, p0)))
+        return True
+    except Exception as e:  # noqa: BLE001
+        if type(e).__name__ not in _CRASH_WARNED:   # once per kind of error: the loop comes here for every pool
+            _CRASH_WARNED.add(type(e).__name__)
+            print(f"longtail crash row: {type(e).__name__}: {e}"[:200], flush=True)
+        return False
+
+
+GRAD = "p.fdv0 >= 20000 AND p.fdv0 <= 500000 AND p.launchpad IS NOT NULL AND p.launchpad != ''"
+CRASH_TRIES = 3       # a pool whose re-read failed this many times gets a row without candles and is left alone
+CRASH_WAIT_S = 3600   # a pool whose re-read failed waits this long; the pools after it are read meanwhile
+_CRASH_ERR = {}       # pool -> [failed re-reads in this process, not before this time]
+
+
+def crash_due(con, limit=40, now=None):
+    """Graduations whose minute candles were read (an `early` row with candles) and that have no rug flag yet, newest
+    first. A pool whose last re-read failed less than CRASH_WAIT_S ago is left out."""
+    now = time.time() if now is None else now
+    wait = {p for p, (_n, until) in _CRASH_ERR.items() if until > now}
+    rows = con.execute(
+        f"SELECT p.pool FROM pools p JOIN early e ON e.pool = p.pool WHERE e.n_min > 0 AND {GRAD} AND NOT EXISTS "
+        "(SELECT 1 FROM crash c WHERE c.pool = p.pool) ORDER BY p.created_ts DESC LIMIT ?",
+        (int(limit) + len(wait),)).fetchall()
+    return [r[0] for r in rows if r[0] not in wait][:int(limit)]
+
+
+def crash_pending(con):
+    """How many graduations still wait for the re-read (for the backfill flag)."""
+    return con.execute(
+        f"SELECT COUNT(*) FROM pools p JOIN early e ON e.pool = p.pool WHERE e.n_min > 0 AND {GRAD} AND NOT EXISTS "
+        "(SELECT 1 FROM crash c WHERE c.pool = p.pool)").fetchone()[0]
+
+
+def crash_step(con, gk, max_calls=40, now=None):
+    """The rug flag for graduations that only have the old `early` summary: the same minute call again (1 per pool),
+    newest first. Writes only `crash`; the `early` row stays as it is. A pool CoinGecko no longer keeps minutes for
+    gets a row with n_min 0 and is not asked again. Returns the calls used.
+    A failed read raises (the loop logs it and comes back later); that pool then waits CRASH_WAIT_S while the others
+    go on, and after CRASH_TRIES failures it gets the n_min 0 row, so no pool is retried forever."""
+    now = time.time() if now is None else now
+    start = gk.calls
+    for pool in crash_due(con, limit=max(1, max_calls), now=now):
+        if gk.calls - start >= max_calls:
+            break
+        try:
+            early(con, gk, pool, src="reread", write_early=False)
+        except Exception:  # noqa: BLE001
+            n = _CRASH_ERR.get(pool, [0, 0])[0] + 1
+            _CRASH_ERR[pool] = [n, now + CRASH_WAIT_S]
+            if n >= CRASH_TRIES and _crash_row(con, pool, [], None, None, "reread"):
+                _CRASH_ERR.pop(pool, None)
+            con.commit()
+            raise
+        _CRASH_ERR.pop(pool, None)
+        if not con.execute("SELECT 1 FROM crash WHERE pool=?", (pool,)).fetchone():
+            # the candles were read but the flag could not be stored: note the pool as read without candles, and if
+            # even that fails stop, so the same pool is never paid for again and again
+            if not _crash_row(con, pool, [], None, None, "reread"):
+                con.commit()
+                raise RuntimeError("crash row cannot be written")
+    con.commit()
+    return gk.calls - start
 
 
 def seconds(con, gk, pool):

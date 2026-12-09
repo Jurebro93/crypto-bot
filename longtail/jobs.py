@@ -33,7 +33,30 @@ first 30 minutes (the sniper summary is still computed) and the top-trader PnL w
 is still walked in its old place and order, without the call: the pool or token is noted and the call is counted as
 not made (paused_calls). Budget counts those as spent (target, plan, stop), so history, the minute candles, the
 sniper reads and the pump trades get exactly the allowance they had, and the calls not made are spent on nothing.
+
+Owner, 8.12.2026 (Graduation Survival 2): what the richer tracker reads is collected by five more jobs, each counted
+under its own name in `calls` and switched in longtail/config.json:
+
+  creator   the token's creator from the pump.fun curve account and the wallet check (longtail/creators.py): Solana
+            RPC only, no CoinGecko call, so it does not wait for the allowance.
+  capture   what CoinGecko's list still returns for the creation hours we watched (longtail/capture.py).
+  life      day candles of graduations alive after their first week, to 90 days (longtail/life.py).
+  crash     the rug flag from the minute candles of the first 6 h, for graduations read before the flag existed
+            (deep.crash_step); new pools get it with their minute read, at no extra call.
+  cohort    another module's step (longtail/kohorta.py, the on-chain sample); skipped when the module is not there.
+
+Their place in the plan is one slot, "lt2", served before history and before deep_hist / wallets. Until the kv flag
+lt2:backfill_done it is a fixed slot: min(LT2_DAY, target - live - other - REST_MIN) calls a UTC day, used back to
+back at any hour (the reads are resumable: every pool, hour or token has a status row). What history or deep_hist
+spent earlier that day is not taken off it, so a backfill day may end above its target; the later targets are
+recomputed from what is left, and STOP_AT / RESERVE stop everything as before. After the flag: LT2_DAILY calls a day,
+spread over the day like deep_hist. A job that is switched off is idle: its share goes back to the others, and nothing
+is counted as "not made". The slot is held back from history and deep_hist / wallets only while the loop reports that
+the lt2 jobs are reading: when none of them has read anything from CoinGecko for LT2_IDLE_S (nothing due, or a job
+that keeps failing), the others get their usual share until an lt2 job reads again; the lt2 jobs keep their allowance.
+The day-candle candidates are built once after a start and then once a night (01-06 CET).
 """
+import importlib
 import os
 import sqlite3
 import time
@@ -61,6 +84,16 @@ SNIPER_PAGES = int(os.environ.get("LONGTAIL_DEEP_SNIPER_PAGES", "15"))
 OTHER_DEXES = ("raydium", "meteora-damm-v2")   # letsbonk / bags graduations (collect.LAUNCHPADS)
 DEXES = ("pumpswap",) + OTHER_DEXES
 DEX_LP = {dex: lp for lp, (dex, _s) in collect.LAUNCHPADS.items()}
+# Graduation Survival 2 (8.12.): the jobs of the "lt2" slot (switches of the same names in longtail/config.json)
+LT2_JOBS = ("life", "crash", "creator", "capture", "cohort", "dumpers")
+LT2_DAY = int(os.environ.get("LONGTAIL_LT2_DAY", "30000"))        # the fixed slot of a backfill day (at most)
+LT2_DAILY = int(os.environ.get("LONGTAIL_LT2_DAILY", "1500"))     # a day's allowance once the backfill is done
+LT2_FLAG = "lt2:backfill_done"
+LT2_COOL_S = 600      # a job whose step failed waits this long (one bad answer never spins the loop)
+LT2_PASS_S = 20       # no further lt2 step is started in a pass that already took this long: live discovery is next
+LT2_CAPTURE_DAY = int(os.environ.get("LONGTAIL_LT2_CAPTURE_DAY", "1500"))   # capture never takes more of a day's slot
+LT2_IDLE_S = 900      # no CoinGecko read by any lt2 job for this long: the slot is not held back from the others
+CREATOR_RPC = 10      # Solana RPC calls per pass of the creator job (100 tokens each)
 
 
 def _utc_day(now=None):
@@ -98,8 +131,11 @@ class Budget:
         self.remaining = None       # from /key
         self._ours_at_check = 0     # our month counter when /key was read (calls since then are added)
         self._checked = 0
+        self.deny = False           # True: a request is refused before it is sent (a step called with no allowance)
 
     def _count(self, _path):
+        if self.deny:
+            raise RuntimeError(f"no call allowance left for {self.job}")
         day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         self.con.execute("INSERT INTO calls VALUES (?,?,1) ON CONFLICT(day, job) DO UPDATE SET n = n + 1",
                          (day, self.job))
@@ -178,7 +214,8 @@ class Budget:
         return t
 
     def plan(self, now=None, hist_done=False):
-        """{job: calls it may still spend today} for hist, deep_hist and wallet (live is never limited here)."""
+        """{job: calls it may still spend today} for lt2, hist, deep_hist and wallet (live is never limited here).
+        lt2 (the Graduation Survival 2 jobs, LT2_JOBS) comes first: history and the rest get what is left after it."""
         now = now if now is not None else time.time()
         tgt = self.target(now)
         day, yday = _utc_day(now).isoformat(), (_utc_day(now) - timedelta(days=1)).isoformat()
@@ -186,23 +223,35 @@ class Budget:
         # gets a larger allowance because of it (longtail/paused.py)
         used = {j: self.today(j, now) + P.not_made(self.con, day=day, job=j)
                 for j in ("live", "hist", "deep_hist", "wallet")}
+        used["lt2"] = sum(self.today(j, now) + P.not_made(self.con, day=day, job=j) for j in LT2_JOBS)
         made = self.today(now=now)
         spent = made + P.not_made(self.con, day=day)
         y = self.con.execute("SELECT n FROM calls WHERE day=? AND job='live'", (yday,)).fetchone()
         y_live = ((y[0] if y else 0) or 0) + P.not_made(self.con, day=yday, job="live")
         live_exp = max(used["live"], y_live or LIVE_DAY)
         other = spent - sum(used.values())                     # meta, makro, ...: already spent, counted as is
-        hist_cap = 0 if hist_done else min(HIST_NIGHT, max(0, tgt - live_exp - other - REST_MIN))
+        # lt2: a fixed slot while the backfill runs, a small daily allowance after it; nothing when every job is off
+        backfill = store.kv_get(self.con, LT2_FLAG) != "1"
+        lt2_cap = 0
+        if any(P.on(j) for j in LT2_JOBS):
+            lt2_cap = min(LT2_DAY if backfill else LT2_DAILY, max(0, tgt - live_exp - other - REST_MIN))
+        # the slot is held back from history and deep_hist / wallets only while the loop reports that its jobs are
+        # reading (set_idle, every pass). Nothing reported today, or nothing read for a while: the others get their
+        # usual share; the jobs keep their allowance and take it up again when something is due
+        lt2_active = store.kv_get(self.con, f"idle:lt2:{day}") == "0"
+        lt2_exp = max(used["lt2"], lt2_cap) if lt2_active else used["lt2"]
+        hist_cap = 0 if hist_done else min(HIST_NIGHT, max(0, tgt - live_exp - other - lt2_exp - REST_MIN))
         z = datetime.fromtimestamp(now, ZG)
         night_over = z.hour >= 6 and z.date() == _utc_day(now)   # this UTC day's window (01-06 CET) has passed
         hist_exp = used["hist"] if (hist_done or night_over) else max(used["hist"], hist_cap)
-        rest = max(0, tgt - live_exp - hist_exp - other)
+        rest = max(0, tgt - live_exp - hist_exp - other - lt2_exp)
         idle = {j: store.kv_get(self.con, f"idle:{j}:{_utc_day(now).isoformat()}") == "1" for j in SHARES}
         caps = split_rest(rest, used, idle)
         # spread over the day: what may be spent by now is the cap times the share of the day gone, plus one hour
         frac = min(1.0, ((now % 86400) + 3600) / 86400)
         out = {"target": tgt, "spent": made, "paused": spent - made, "rest": rest,
-               "hist": max(0, hist_cap - used["hist"])}
+               "hist": max(0, hist_cap - used["hist"]),
+               "lt2": max(0, (lt2_cap if backfill else int(lt2_cap * frac)) - used["lt2"])}
         for j, c in caps.items():
             cap = min(c, WALLET_DAY) if j == "wallet" else c
             out[j] = max(0, int(cap * frac) - used[j])
@@ -462,6 +511,255 @@ def wallet_step(con, icon, gk, now=None, max_calls=BATCH, out=None):
     return gk.calls - start
 
 
+# ---------- Graduation Survival 2: creator, capture, life, crash, cohort ---------------------------------------------
+
+_OPT = {}
+
+
+def _opt(name, log=print):
+    """A module that may not be there (another lane's step) or must never stop the collector (a new step): the module,
+    or None when it cannot be imported. A missing module is silent; any other import error is logged once."""
+    if name not in _OPT:
+        try:
+            _OPT[name] = importlib.import_module(name)
+        except ModuleNotFoundError as e:
+            _OPT[name] = None
+            if e.name != name:
+                log(f"lt2: {name} not loaded: {e}")
+        except Exception as e:  # noqa: BLE001
+            _OPT[name] = None
+            log(f"lt2: {name} not loaded: {type(e).__name__}: {e}"[:300])
+    return _OPT[name]
+
+
+class Lt2:
+    """The lt2 jobs inside the loop: one turn runs each job that is switched on once, in this order: creator (free
+    RPC), capture, life, crash, cohort. Every step runs under its own job name in `calls`, takes at most
+    min(BATCH, what is left of the allowance) calls, and is wrapped: a step that raises is logged (once per message)
+    and its job waits LT2_COOL_S; a job with nothing to do is asked again after IDLE_S. A turn that already took
+    LT2_PASS_S starts no further step (live discovery is next); the following turn starts with the job that was cut,
+    so every job gets its turn. capture takes at most LT2_CAPTURE_DAY calls a UTC day."""
+    ORDER = ("capture", "life", "crash", "cohort")
+    DAY_CAP = {"capture": LT2_CAPTURE_DAY}    # a busy DEX can cost 20 calls an hour: the rug flag and day candles go on
+    IDLE_S = {"creator": 600, "capture": 300, "life": 60, "crash": 300}
+
+    def __init__(self, con, gk, budget, log=print, rpc=None):
+        self.con, self.gk, self.b, self.log = con, gk, budget, log
+        self.rpc = rpc            # the creator job's own Solana client (creators.rpc(): never the real-money node)
+        self.wait = {}            # job -> not before this time
+        self.said = set()
+        self.cohort_ready = False
+        self.first = 0            # the job of ORDER the next turn starts with (see the time guard in turn)
+        self.last_read = time.time()   # the last time an lt2 job read from CoinGecko (idle: see Budget.plan)
+
+    def _once(self, key, msg):
+        if key not in self.said:
+            self.said.add(key)
+            self.log(msg)
+
+    def _run(self, job, now, fn):
+        """fn() under the job's name. Returns what it returns (calls used); 0 after an error, which is logged and
+        makes the job wait. Never raises."""
+        prev, self.b.job = self.b.job, job
+        try:
+            return int(fn() or 0)
+        except Exception as e:  # noqa: BLE001  one bad answer never stops the loop
+            self.wait[job] = now + LT2_COOL_S
+            self._once((job, repr(e)[:120]), f"lt2 {job}: {repr(e)[:200]} (the job waits {LT2_COOL_S // 60} min "
+                                             "after an error; the same message is not repeated)")
+            return 0
+        finally:
+            self.b.job, self.b.deny = prev, False
+            try:
+                self.con.commit()
+            except sqlite3.Error:
+                pass
+
+    def _fn(self, job, now, max_calls):
+        """The step of `job` as a function without arguments, or None when its module is not there."""
+        con, gk = self.con, self.gk
+        if job == "creator":
+            mod = _opt("longtail.creators", self.log)
+            if mod is None:
+                return None
+
+            def go():
+                if self.rpc is None:
+                    self.rpc = mod.rpc()
+                r = mod.step(con, self.rpc, now, max_calls=max_calls)
+                if not r["ok"]:
+                    raise RuntimeError("the Solana node did not answer")
+                if not r["more"]:
+                    self.wait["creator"] = now + self.IDLE_S["creator"]   # new graduations: every 10 minutes
+                return r["rpc"]
+            return go
+        if job == "capture":
+            mod = _opt("longtail.capture", self.log)
+            return None if mod is None else (lambda: mod.step(con, gk, now, max_calls))
+        if job == "life":
+            mod = _opt("longtail.life", self.log)
+            if mod is None:
+                return None
+
+            def go():
+                if not mod.ready() or (night() and mod.stale(now)):   # the list: once after a start, then once a night
+                    mod.refresh(con, now)
+                return mod.step(con, gk, now, max_calls)
+            return go
+        if job == "crash":
+            return lambda: deep.crash_step(con, gk, max_calls, now)
+        if job == "cohort":
+            mod = _opt("longtail.kohorta", self.log)
+            if mod is None:
+                return None
+
+            def go():
+                if not self.cohort_ready:
+                    mod.ensure(con)
+                    self.cohort_ready = True
+                self.b.deny = max_calls <= 0      # no allowance: its free Solana reads go on, a CoinGecko call does not
+                return mod.step(con, gk, self.log, now, max(0, max_calls))
+            return go
+        return None
+
+    def turn(self, now, allowance):
+        """One pass over the jobs. allowance: CoinGecko calls the lt2 slot may still spend now (plan()["lt2"]).
+        Returns True when something was read (the loop then comes back after 1 s instead of 5). Never raises."""
+        t0, busy, left = time.monotonic(), False, int(allowance or 0)
+        if P.on("creator") and now >= self.wait.get("creator", 0):
+            fn = self._fn("creator", now, CREATOR_RPC)
+            if fn is not None and self._run("creator", now, fn):
+                busy = True
+        order = self.ORDER[self.first:] + self.ORDER[:self.first]
+        self.first, ran = 0, 0
+        for job in order:
+            if not P.on(job) or now < self.wait.get(job, 0) or (left <= 0 and job != "cohort"):
+                continue
+            if ran and time.monotonic() - t0 > LT2_PASS_S:     # at least one step a turn, then the clock decides
+                self.first = self.ORDER.index(job)
+                break
+            room = min(BATCH, left)
+            if job in self.DAY_CAP:
+                room = min(room, self.DAY_CAP[job] - self.b.today(job, now))
+                if room <= 0:
+                    continue
+            fn = self._fn(job, now, room)
+            if fn is None:
+                continue
+            n = self._run(job, now, fn)
+            ran += 1
+            left -= n
+            if n:
+                busy, self.last_read = True, now
+            elif job in self.IDLE_S and now >= self.wait.get(job, 0):
+                self.wait[job] = now + self.IDLE_S[job]
+        return busy
+
+    def idle(self, now):
+        """True when no lt2 job has read from CoinGecko for LT2_IDLE_S (the plan then gives the slot to the others)."""
+        return now - self.last_read > LT2_IDLE_S
+
+    def once(self, job, now, max_calls):
+        """run_longtail.py lt2 <job>: one step now, whatever the switch and the waits say. Returns calls used."""
+        fn = self._fn(job, now, max_calls)
+        if fn is None:
+            self.log(f"lt2 {job}: its module is not in this version")
+            return 0
+        return self._run(job, now, fn)
+
+    def backlog(self, now):
+        """{job: items still due (None: not known yet)} for the jobs that are switched on, and whether the cohort
+        module is there, switched on and not finished."""
+        out = {}
+        if P.on("crash"):
+            out["crash"] = deep.crash_pending(self.con)
+        life = _opt("longtail.life", self.log) if P.on("life") else None
+        if life is not None:
+            out["life"] = life.pending(self.con)
+        capture = _opt("longtail.capture", self.log) if P.on("capture") else None
+        if capture is not None:
+            out["capture"] = capture.backlog(self.con, now)
+        creators = _opt("longtail.creators", self.log) if P.on("creator") else None
+        gt = getattr(creators, "gt_pending", None)       # the CoinGecko creator pass, when this version has it
+        if gt is not None:
+            out["creator"] = gt(self.con)
+        kohorta = _opt("longtail.kohorta", self.log) if P.on("cohort") else None
+        return out, bool(kohorta is not None and not kohorta.done(self.con))
+
+    def flag(self, now):
+        """Keep lt2:backfill_done: set when nothing is due any more; taken back when a new large backlog appears
+        (more than a day's small allowance, e.g. a pass added by a later version) or the cohort step is not finished.
+        Returns the flag's value. With every job switched off nothing is measured, so the flag is left as it is
+        (nothing is written or logged: the pass is then the one of before these jobs)."""
+        cur = store.kv_get(self.con, LT2_FLAG)
+        if not any(P.on(j) for j in LT2_JOBS):
+            return cur
+        todo, cohort_open = self.backlog(now)
+        known = sum(v for v in todo.values() if v)
+        if not cohort_open and all(v == 0 for v in todo.values()):
+            new = "1"
+        elif cur == "1" and (cohort_open or known > LT2_DAILY):
+            new = "0"
+        else:
+            new = cur
+        if new != cur:
+            store.kv_set(self.con, LT2_FLAG, new)
+            self.log(f"lt2: backfill {'done' if new == '1' else 'open again'} (still due: {todo}, cohort open: "
+                     f"{cohort_open})")
+        return new
+
+    def cache(self, now):
+        """The page numbers computed here instead of in the web process, only when longtail/config.json says
+        "lt2_in_collector": true and that module has write_cache. Never raises."""
+        if not P.flag("lt2_in_collector"):
+            return False
+        fn = getattr(_opt("longtail.lt2", self.log), "write_cache", None)
+        if fn is None:
+            return False
+        try:
+            fn(self.con, now)
+            return True
+        except Exception as e:  # noqa: BLE001
+            self._once(("cache", repr(e)[:120]), f"lt2 cache: {repr(e)[:200]}")
+            return False
+
+
+def lt2_once(what, gk, limit=None, log=print, con=None, now=None):
+    """run_longtail.py lt2 <life|crash|creators|capture|sellers|cohort> [--limit N]: one step of one job, once, with
+    the loop's own counting (the job's name in `calls`) and stop (STOP_AT, RESERVE). Returns the calls used, or None
+    when nothing was run."""
+    job = {"creators": "creator"}.get(what, what)
+    if job == "sellers":
+        log("lt2 sellers: the night pass over the stored trades is not in this version yet")
+        return None
+    if job not in ("life", "crash", "creator", "capture", "cohort"):
+        log(f"lt2: unknown step {what!r} (life, crash, creators, capture, sellers, cohort)")
+        return None
+    con = con or store.connect()
+    b = Budget(con, gk)
+    b.check()
+    if b.stopped():
+        log(f"budget: {b.used_now()} calls used (stop at {STOP_AT}, reserve {RESERVE}): nothing run")
+        return None
+    now = time.time() if now is None else now
+    if not P.on(job):
+        log(f"lt2 {job}: its switch is off in longtail/config.json; this one step runs anyway")
+    lt2 = Lt2(con, gk, b, log)
+    if job == "cohort" and _opt("longtail.kohorta", log) is None:
+        log("lt2 cohort: longtail/kohorta.py is not in this version")
+        return None
+    start = gk.calls
+    n = lt2.once(job, now, int(limit) if limit else BATCH)
+    con.commit()
+    rpc_calls = getattr(lt2.rpc, "calls", 0)
+    log(f"lt2 {job}: CoinGecko calls {gk.calls - start}, Solana RPC calls {rpc_calls}, step returned {n}")
+    if job == "capture" and gk.calls == start:
+        mod = _opt("longtail.capture", log)
+        if mod is not None and not mod.window_safe(now):
+            log("lt2 capture: no read starts in the last minutes of a clock hour; run it again after the whole hour")
+    return gk.calls - start
+
+
 # ---------- the loop -------------------------------------------------------------------------------------------------
 
 def run(gk, rpc, log=print):
@@ -471,6 +769,7 @@ def run(gk, rpc, log=print):
         pass
     con = store.connect()
     b = Budget(con, gk)
+    lt2 = Lt2(con, gk, b, log)
     icon = None
     try:
         from insajderi import store as istore
@@ -514,10 +813,22 @@ def run(gk, rpc, log=print):
             if due("trending", 600):
                 trending_step(con, gk, now)
             done = hist_done(con, now)
+            if any(P.on(j) for j in LT2_JOBS):   # the lt2 slot is held only while its jobs are reading (Budget.plan)
+                b.set_idle("lt2", now, idle=lt2.idle(now))
             plan = b.plan(now, hist_done=done)
             if due("pace_log", 3600):
                 log("pace: target {target}, spent {spent}, not made on purpose {paused}, hist {hist}, "
-                    "deep_hist {deep_hist}, wallet {wallet} left now".format(**plan))
+                    "deep_hist {deep_hist}, wallet {wallet}, lt2 {lt2} left now".format(**plan))
+            try:   # Graduation Survival 2: before history and before deep_hist / wallets; its failure is its own
+                if lt2.turn(now, plan["lt2"]):
+                    pause = 1
+                if due("lt2_flag", 3600):
+                    lt2.flag(now)
+                if due("lt2_cache", 3600):
+                    lt2.cache(now)
+            except Exception as e:  # noqa: BLE001
+                log("lt2 error:", repr(e)[:300])
+            b.job = "live"
             if night() and not done and plan["hist"] > 0 and b.night_used() < HIST_NIGHT:
                 b.job = "hist"
                 if hist_step(con, gk, rpc, log, now):
@@ -529,7 +840,7 @@ def run(gk, rpc, log=print):
                 used = deep_hist_step(con, gk, min(BATCH, plan["deep_hist"]), now, out=st)
                 busy = bool(used or st.get("paused"))   # a step that only passed over paused reads used its share too
                 b.set_idle("deep_hist", now, idle=not busy)
-                pause = 1 if busy else 5
+                pause = 1 if busy else pause
             if icon is not None and plan["wallet"] > 0 and due("wallet", 60):
                 b.job = "wallet"
                 st = {}
