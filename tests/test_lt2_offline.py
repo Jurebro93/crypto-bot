@@ -1932,6 +1932,17 @@ class Cache(Big):
             self.assertEqual(shape_errors(got, json.load(f)), [])
         self.assertEqual(lt2.public_json({"lt2": got}, "ok")[0], 200)
 
+    def test_a_symlinked_database_reads_what_the_collector_wrote(self):
+        # review SEAM-A-CACHE-1: LONGTAIL_DB a symlink in another folder; both sides name the file next to the real DB
+        other = tempfile.mkdtemp(dir=self.dir)
+        link = os.path.join(other, "survival.db")
+        os.symlink(self.path, link)
+        self.addCleanup(lambda: (os.remove(link), os.rmdir(other)))
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": link}):
+            lt2.write_cache(self.con, NOW2)
+            self.assertIsNotNone(lt2.read_cache(7200, now=NOW2 + 100))
+            self.assertEqual(os.path.realpath(lt2.cache_path()), os.path.realpath(self.file))
+
     def test_an_old_block_is_not_used(self):
         lt2.write_cache(self.con, NOW2)
         self.assertIsNotNone(lt2.read_cache(7200, now=NOW2 + 7200))

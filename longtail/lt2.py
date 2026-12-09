@@ -1252,7 +1252,9 @@ CACHE_NAME = "ui_lt2.json"
 def cache_path(db=None):
     """The file the collector writes the data block to: next to the tracker database (where the pages keep their own
     ui_survival.json). db: the database file; None = the tracker's database as the pages resolve it."""
-    return os.path.join(os.path.dirname(db or db_path()) or ".", CACHE_NAME)
+    # the real file on both sides: the collector names it from its connection (PRAGMA database_list, a resolved path)
+    # and the pages from LONGTAIL_DB, which can be a symlink in another folder (review SEAM-A-CACHE-1)
+    return os.path.join(os.path.dirname(os.path.realpath(db or db_path())) or ".", CACHE_NAME)
 
 
 def _db_file(con):
