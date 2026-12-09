@@ -153,7 +153,8 @@ def make_dbs(d, n_pools=400, seed=7, days=120, trades_per_pool=40, n_wallets=300
         h.close()
     if dex:
         x = dexsnap.connect(paths["dex"])
-        x.executemany("INSERT INTO dex_orders VALUES (?,?,?,?,?,?,?)", dex_rows)
+        x.executemany("INSERT INTO dex_orders (token, read_ts, created_ts, status, tries, orders, boosts, ok_ts) "
+                      "VALUES (?,?,?,?,?,?,?,?)", [r + (r[1],) for r in dex_rows])
         x.execute("INSERT INTO kv VALUES ('since', ?)", (str(NOW - DAY),))
         x.commit()
         x.close()

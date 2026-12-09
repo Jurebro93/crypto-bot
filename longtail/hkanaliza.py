@@ -675,7 +675,11 @@ def _dex(paths):
     con = _ro(paths.get("dex"))
     paid, read, snaps, info = {}, {}, {}, {"since": None, "read": 0, "snaps": 0}
     try:
-        for tok, o, b, rts in _q(con, "SELECT token, orders, boosts, read_ts FROM dex_orders WHERE status = 'ok'"):
+        # 9.12. (second review): the time of the stored answer (ok_ts), not of a later failed attempt (read_ts)
+        sql = ("SELECT token, orders, boosts, COALESCE(ok_ts, read_ts) FROM dex_orders WHERE status = 'ok'"
+               if any(r[1] == "ok_ts" for r in _q(con, "PRAGMA table_info(dex_orders)")) else
+               "SELECT token, orders, boosts, read_ts FROM dex_orders WHERE status = 'ok'")
+        for tok, o, b, rts in _q(con, sql):
             paid[tok] = dexsnap.paid_times(o, b)
             read[tok] = rts
         for r in _q(con, "SELECT token, kind, ts, website, x, telegram, boosts, profile FROM dex_snap ORDER BY ts"):

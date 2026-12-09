@@ -40,12 +40,14 @@ MIN_GRAD_FDV, MAX_GRAD_FDV = 20_000.0, 500_000.0   # the same graduation sizes a
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS dex_orders (token TEXT PRIMARY KEY, read_ts INTEGER, created_ts INTEGER, status TEXT,
-  tries INTEGER, orders TEXT, boosts TEXT);
+  tries INTEGER, orders TEXT, boosts TEXT, ok_ts INTEGER);
 CREATE TABLE IF NOT EXISTS dex_snap (token TEXT, kind TEXT, ts INTEGER, pool TEXT, age_s INTEGER, profile INTEGER,
   website TEXT, x TEXT, telegram TEXT, boosts INTEGER, paid INTEGER, PRIMARY KEY (token, kind));
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 """
 # dex_orders.status: ok (answered; orders / boosts are the JSON lists, maybe empty) or error (tries counts the failures)
+# dex_orders.read_ts: the last attempt; ok_ts: the time of the stored answer (9.12. second review: a failed re-read
+# after the first week used to move read_ts, and an answer from 2 h after bonding then counted as read after the entry)
 # dex_snap.paid: 1 when an order or boost was paid at or before the snapshot, 0 when none, NULL when orders failed
 
 
@@ -60,6 +62,10 @@ def db_path(lt_db=None):
 def connect(path=None):
     con = sqlite3.connect(path or db_path(), timeout=30)
     con.executescript(SCHEMA)
+    if not any(r[1] == "ok_ts" for r in con.execute("PRAGMA table_info(dex_orders)")):   # a file from before ok_ts
+        con.execute("ALTER TABLE dex_orders ADD COLUMN ok_ts INTEGER")
+        con.execute("UPDATE dex_orders SET ok_ts = read_ts WHERE status = 'ok' AND tries = 0")
+        con.commit()
     return con
 
 
@@ -166,8 +172,10 @@ def _save_orders(con, token, created, now, d=None, error=False):
                     "ON CONFLICT(token) DO UPDATE SET read_ts=excluded.read_ts, tries=tries+1, "
                     "status=CASE WHEN status='ok' THEN 'ok' ELSE 'error' END", (token, int(now), created, "error"))
         return
-    con.execute("INSERT OR REPLACE INTO dex_orders VALUES (?,?,?,?,?,?,?)",
-                (token, int(now), created, "ok", 0, _compact(d["orders"], False), _compact(d["boosts"], True)))
+    con.execute("INSERT OR REPLACE INTO dex_orders (token, read_ts, created_ts, status, tries, orders, boosts, ok_ts) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (token, int(now), created, "ok", 0, _compact(d["orders"], False), _compact(d["boosts"], True),
+                 int(now)))
 
 
 def _lt_ro(lt_db):
@@ -263,8 +271,9 @@ def collect(now=None, client=None, lt_db=None, db=None, budget_s=BUDGET_S, sleep
                 con.commit()
                 out["snap"] += 1
         # 2. order backfill of the measured window, newest first
-        read = {r[0]: (r[1], r[2], r[3], r[4]) for r in
-                con.execute("SELECT token, status, read_ts, created_ts, tries FROM dex_orders")}
+        read = {r[0]: (r[1], r[2], r[3], r[4], r[5]) for r in
+                con.execute("SELECT token, status, read_ts, created_ts, tries, COALESCE(ok_ts, read_ts) "
+                            "FROM dex_orders")}
         start = window_from if window_from is not None else 0
         todo = []
         for token, _pool, created in _grads(lcon, start, now - 3 * 3600):
@@ -273,8 +282,9 @@ def collect(now=None, client=None, lt_db=None, db=None, budget_s=BUDGET_S, sleep
                 todo.append((token, created))
             elif r[0] == "error" and (r[3] or 0) < MAX_TRIES and now - (r[1] or 0) >= 3600:
                 todo.append((token, created))
-            elif r[0] == "ok" and created and (r[1] or 0) - created < WEEK <= now - created:
-                todo.append((token, created))     # first read in its first week: once more after it
+            elif (r[0] == "ok" and created and (r[4] or 0) - created < WEEK <= now - created and
+                  (r[3] or 0) < MAX_TRIES and now - (r[1] or 0) >= 3600):
+                todo.append((token, created))     # answered in its first week: once more after it
         seen = set()
         todo = [t for t in todo if not (t[0] in seen or seen.add(t[0]))]
         out["due"] = len(todo)
