@@ -1269,9 +1269,9 @@ T = {
         "cr_base": " (sva bondanja istih mjeseci: oko {y} od {m})",
         "cr_rugs": "Rug u prvih 6 sati: {z} od {k} izmjerenih.",
         "cr_alive": "Živo nakon 7 dana: {w} od {o}.",
-        "cr_span": "Bondala su od {a} do {b}.",
-        "cr_span1": "Bondalo je {a}.",
-        "cr_span_day": "Sva su bondala {a}.",
+        "cr_span": "Bondala su od {a} do {b}",
+        "cr_span1": "Bondalo je {a}",
+        "cr_span_day": "Sva su bondala {a}",
         "cr_f_rug": "rug u prvih 6 sati", "cr_f_slow": "mrtav", "cr_f_alive": "živ nakon 7 dana",
         "cr_f_young": "živ, mlađi od 7 dana",
         "cr_grad": "bondao {d}",
@@ -1324,8 +1324,8 @@ def _sample(res, lang):
     LT, t = _fmt(), T[lang]
     s = res.get("sample") or {}
     lp = res.get("launchpad") or ""
-    if s.get("first_ts"):   # the HR date ends with a dot; the sentence adds its own
-        return t["sample"].format(lp=lp, d=LT._date(s["first_ts"], lang)).rstrip(".")
+    if s.get("first_ts"):   # the HR date keeps its dot ("od 15. 9. 2025."); a sentence that ends on it strips it
+        return t["sample"].format(lp=lp, d=LT._date(s["first_ts"], lang))
     return t["sample_nod"].format(lp=lp)
 
 
@@ -1403,7 +1403,7 @@ def _about(v, lang):
 
 
 def _day(ts, lang):
-    return _fmt()._date(ts, lang).rstrip(".")   # the HR date ends with a dot; the sentence adds its own
+    return _fmt()._date(ts, lang)   # the HR date ends with a dot ("27. 3. 2026."); HR sentences ending on it add none
 
 
 def creator_lines(res, lang="en"):
@@ -1526,7 +1526,7 @@ def reasons(res, lang="en"):
         parts = t["and"].join(t["cond_part"].format(p=LT._pct(c["share"], lang), to=t[f"d{c['to_h']}"],
                                                     n=_num(c["n"], lang)) for c in res["cond"])
         cohort = t["cond"].format(lp=res["launchpad"], age=_ago(res.get("age_h"), lang), parts=parts,
-                                  sample=_sample(res, lang))
+                                  sample=_sample(res, lang).rstrip("."))   # its own full stop ends the HR date
     elif res.get("similar"):
         g = res["similar"]
         parts = [t["sim24"].format(p=LT._pct(g["s24"], lang))] if g.get("ripe24") else []

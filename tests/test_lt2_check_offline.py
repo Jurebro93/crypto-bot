@@ -934,6 +934,20 @@ class CreatorReason(Db):
         self.h["stands_out"] = 1                                       # only the boolean counts
         self.assertNotIn("same wallet", " ".join(K.reasons(self.res(), "en")))
 
+    def test_hr_dates_keep_their_dot(self):
+        # review UX-F12 / BR-9: a Croatian date ends with a dot ("27. 3. 2026."), also inside a sentence
+        r = self.res()
+        span = [f for f in K.creator_lines(r, "hr")["facts"] if f.startswith("Bondala su od")]
+        self.assertEqual(len(span), 1)
+        self.assertRegex(span[0], r"^Bondala su od \d{1,2}\. \d{1,2}\. \d{4}\. do \d{1,2}\. \d{1,2}\. \d{4}\.$")
+        en = [f for f in K.creator_lines(r, "en")["facts"] if f.startswith("Graduated from")]
+        self.assertRegex(en[0], r"^Graduated from \d{1,2} \w{3} \d{4} to \d{1,2} \w{3} \d{4}\.$")
+        txt = " ".join(K.reasons(r, "hr"))
+        self.assertNotIn("..", txt)
+        self.assertIn("praćena od ", txt)                               # the similar-start sample, in brackets
+        for m in re.finditer(r"praćena od (\d{1,2}\. \d{1,2}\. \d{4})(.)", txt):
+            self.assertEqual(m.group(2), ".")
+
     def test_never_without_the_months_rate_next_to_it(self):
         r = self.res(block=None)                                       # no month rates: nothing to compare with
         self.assertNotIn("same wallet", " ".join(K.reasons(r, "en")))
