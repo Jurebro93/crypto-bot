@@ -76,6 +76,9 @@ DEAD_PRIOR_N, DEAD_PRIOR_SHARE = 3, 0.8   # a "dead record" first buyer: 3+ fini
 TRACK_SCORE, TRACK_COPY = 40, 35          # wallets/pnl.tier: tier S / A / B
 STEADY_H, STEADY_USD = 3, 5000.0
 HOLDER_GROWTH = 1.5
+HOLDERS_KNOWN_S = 25 * H   # 9.12. (review): holders.at_1h is the first holders-chart point at or after the first
+                           # hour; a chart read with days=30 / max (older pools, deep history) has coarse points, so
+                           # that point can be up to a day later: the count is known only from 25 h after bonding
 SNIPER_CONC = 0.5
 EARLY_DUMP = 0.5
 LIQ_DEEP = 20_000.0
@@ -573,13 +576,15 @@ def _mentions(paths, tokens):
 
 
 def _dex(paths):
-    """({token: [(paid_ts, kind)]} for tokens whose orders were read, {token: snapshot dict}, collecting info)."""
+    """({token: [(paid_ts, kind)]} for tokens whose orders were read, {token: read_ts}, {token: snapshot dict},
+    collecting info). 9.12. (review): the read time too, since an answer lists only the orders paid until then."""
     from longtail import dexsnap
     con = _ro(paths.get("dex"))
-    paid, snaps, info = {}, {}, {"since": None, "read": 0, "snaps": 0}
+    paid, read, snaps, info = {}, {}, {}, {"since": None, "read": 0, "snaps": 0}
     try:
-        for tok, o, b in _q(con, "SELECT token, orders, boosts FROM dex_orders WHERE status = 'ok'"):
+        for tok, o, b, rts in _q(con, "SELECT token, orders, boosts, read_ts FROM dex_orders WHERE status = 'ok'"):
             paid[tok] = dexsnap.paid_times(o, b)
+            read[tok] = rts
         for r in _q(con, "SELECT token, kind, ts, website, x, telegram, boosts, profile FROM dex_snap ORDER BY ts"):
             snaps.setdefault(r[0], {})[r[1]] = {"ts": r[2], "website": r[3], "x": r[4], "telegram": r[5],
                                                "boosts": r[6], "profile": r[7]}
@@ -588,7 +593,7 @@ def _dex(paths):
     finally:
         if con is not None:
             con.close()
-    return paid, snaps, info
+    return paid, read, snaps, info
 
 
 def _bond(paths):
@@ -833,9 +838,15 @@ def _factors(rec, f, ctx):
         out["mentions"] = bisect.bisect_left(m, te) >= MENTIONS_MIN
     paid = ctx["dex_paid"].get(tok)
     if paid is not None:
-        out["dex_paid"] = any(t < te for t, _k in paid)
+        # 9.12. (review): an answer lists the orders paid until it was read; read before the entry with nothing paid
+        # by then, an order paid between the read and the entry is unseen: unknown, not "no"
+        rts = (ctx.get("dex_read") or {}).get(tok)
+        if any(t < te for t, _k in paid):
+            out["dex_paid"] = True
+        elif rts is None or rts >= te:
+            out["dex_paid"] = False
     hd = ctx["holders_full"].get(pool)
-    if hd and hd[0] and hd[1] is not None and te >= created + H:
+    if hd and hd[0] and hd[1] is not None and te >= created + HOLDERS_KNOWN_S:
         out["holder_growth"] = hd[1] / hd[0] >= HOLDER_GROWTH
     sn = ctx["snipers"].get(pool)
     if sn and sn[2] and te >= created + 1800:
@@ -1084,7 +1095,8 @@ def _compute(lcon, P, now, log):
     callers = part("callers", lambda: _callers(P), _Callers())
     tracked_since, tracked_first, tracked_from = part("wallets", lambda: _tracked(P, set(tokens)), ({}, {}, None))
     mentions, mentions_from = part("mentions", lambda: _mentions(P, set(tokens)), ({}, None))
-    dex_paid, dex_snaps, dex_info = part("dex", lambda: _dex(P), ({}, {}, {"since": None, "read": 0, "snaps": 0}))
+    dex_paid, dex_read, dex_snaps, dex_info = part("dex", lambda: _dex(P),
+                                                   ({}, {}, {}, {"since": None, "read": 0, "snaps": 0}))
     trending = {r[0]: r[1] for r in _q(lcon, "SELECT pool, MIN(ts) FROM trending GROUP BY pool")}
     tcov = _q(lcon, "SELECT MIN(ts), MAX(ts) FROM trending")
     ctx = {"calls": calls, "calls_from": calls_from, "callers": callers,
@@ -1092,7 +1104,7 @@ def _compute(lcon, P, now, log):
            "tracked_loader": lambda keep: part("wallets", lambda: _tracked_trades(P, keep, tracked_since), {}),
            "tracked_from": tracked_from, "first_buyers": first_buyers, "prior": prior,
            "creators": _creator_index(fates), "mentions": mentions, "mentions_from": mentions_from,
-           "dex_paid": dex_paid,
+           "dex_paid": dex_paid, "dex_read": dex_read,
            "holders_full": {r[0]: tuple(r[1:]) for r in
                             _q(lcon, "SELECT pool, at_grad, at_1h, at_24h, max_7d FROM holders")},
            "snipers": {r[0]: (r[1], r[2], r[3]) for r in
