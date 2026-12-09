@@ -18,6 +18,7 @@ import importlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -425,15 +426,17 @@ class Http(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        from kol import store as kstore
         from league import store as lstore
-        cls.lstore = lstore
+        cls.kstore, cls.lstore = kstore, lstore
         cls.old_env = dict(os.environ)
         cls.tmp = tempfile.mkdtemp()
-        cls.old_db = (settings.DB, lstore.DB)
+        cls.old_db = (settings.DB, lstore.DB, kstore.DB)
         settings.DB, lstore.DB = os.path.join(cls.tmp, "trade.db"), os.path.join(cls.tmp, "league.db")
+        kstore.DB = os.path.join(cls.tmp, "kol.db")   # not a stub table another test module left behind
         os.environ.update(DATA_DIR=cls.tmp, UI_USERS="Ana,Ivan,Marko,Jure", UI_PASS_ANA="anapw", UI_PASS_IVAN="ivanpw",
                           UI_PASS_MARKO="markopw", UI_PASS_JURE="jurepw", TRADE_OWNER="Jure", UI_ADMINS="Jure,Marko",
-                          UI_SNAP_DIR=os.path.join(cls.tmp, "snap"))
+                          UI_SNAP_DIR=os.path.join(cls.tmp, "snap"), KOL_DB=os.path.join(cls.tmp, "kol.db"))
         roles.reset_cache()
         importlib.reload(run_ui)
         roles.set_role("Ivan", "prijatelj", "Jure")
@@ -448,11 +451,12 @@ class Http(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
         cls.srv.server_close()
-        settings.DB, cls.lstore.DB = cls.old_db
+        settings.DB, cls.lstore.DB, cls.kstore.DB = cls.old_db
         os.environ.clear()
         os.environ.update(cls.old_env)
         roles.reset_cache()
         importlib.reload(run_ui)
+        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     @staticmethod
     def _open(req):
@@ -685,11 +689,27 @@ def public_page(path):
     if path in ("/check-influencer", "/hr/provjeri-influencera"):
         from ui import provjeri
         return provjeri.page(lang, 3)
+    with public._lock:
+        public._cache.pop(path, None)       # a copy another test module left (a 404 from its stub database) is not ours
     r = public.route(path)
     return r[1].decode("utf-8", "replace") if r and r[0] == 200 else ""
 
 
 class PublicMenu(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # the influencer pages read KOL_DB; earlier test modules leave it pointing at their own stub tables (without
+        # the name column), which made /influencers a 404 in the whole suite. These tests read an empty database of
+        # their own, as on a fresh checkout.
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.env = mock.patch.dict(os.environ, {"KOL_DB": os.path.join(cls.tmp.name, "kol.db")})
+        cls.env.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.env.stop()
+        cls.tmp.cleanup()
+
     def test_five_groups_in_both_languages(self):
         want = {"en": [("Tokens", "/solana-meme-coins"), ("Influencers", "/influencers"), ("Market", "/macro-situation"),
                        ("Guide", "/blog"), ("Pricing", "/pricing")],
