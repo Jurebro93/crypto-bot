@@ -15,18 +15,27 @@ class NavTest(unittest.TestCase):
         hrefs = [p["href"] for _, items in html.SECTIONS for p in items]
         self.assertEqual(len(hrefs), len(set(hrefs)))
         out = html.page("x", "<h1>x</h1>", "/token/abc")
-        # 10.11. (Jure, prijedlog 3.5): the side menu keeps only the core items + Više; Natjecanje is one tap away on
-        # the "Više" page (and in the search), not in every page's menu any more
-        self.assertIn('href="/vise"', out)
-        self.assertIn('href="/kol"', html.vise_page({})[1])   # 19.11.: Natjecanje is gone
-        self.assertIn('<a href="/tokens" class="on">Tokeni</a>', out)
+        # 10.11. (Jure, prijedlog 3.5): the side menu keeps only the core items + Više; 8.12. (IZBORNIK): five items,
+        # the last one Račun (it was "Više"), each with its icon
+        self.assertNotIn('href="/vise"', out)
+        self.assertIn('href="/racun"', out)
+        self.assertIn('href="/kol"', html.side_menu("/tokens", "/token/abc"))   # 19.11.: Natjecanje is gone
+        self.assertRegex(html.side_menu("/tokens", "/token/abc"), r'<a href="/tokens" class="on"><svg[^>]*>.*?</svg>Tokeni</a>')
         self.assertIn('id=q name=q', out)
 
-    def test_map_page_lists_all(self):
-        _, body = html.map_page({})
+    def test_every_page_is_at_most_two_taps_away(self):
+        # 8.12. (IZBORNIK): "Sve stranice" (/mapa) is gone; every page of the menu is a menu item, a link in the row
+        # under its item, or a row on Račun (admins: its admin part). The one exception is /pojmovnik, kept as a
+        # deep link: the glossary itself is on Vodič (two taps), which links the full page
+        from ui import racun, vodic
+        reach = html.side_menu("/pregled", "/pregled") + racun.page({})[1] + "".join(html.pod_links(h) for h in html.PET)
         for _, items in html.SECTIONS:
             for p in items:
-                self.assertIn(f'href="{p["href"]}"', body)
+                if p["href"] == "/pojmovnik":
+                    self.assertIn('href="/pojmovnik"', vodic.page({})[1])
+                    self.assertIn('href="/vodic"', reach)
+                    continue
+                self.assertIn(f'href="{p["href"]}"', reach)
 
     def test_logos(self):
         for k in html.LOGOS:

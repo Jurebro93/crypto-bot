@@ -16,7 +16,10 @@ def _admin_only(t):
         return True
     if t["cat"] == "stranice" and t.get("href"):
         from league import roles
-        return roles.deny_get(t["href"], "osnovni") is not None
+        from ui.html import ADMIN
+        # 8.12.: a page of the admins' menu groups is an admin's also when the roles table lets everyone request it
+        # (/pravi-trade answers a non-owner with a notice), so its name and description stay out of a user's copy
+        return t.get("section") in ADMIN or roles.deny_get(t["href"], "osnovni") is not None
     return False
 
 

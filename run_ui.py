@@ -378,12 +378,15 @@ def route(path, qs):
     if path == "/pojmovnik":
         from ui import glossarypage
         return glossarypage.page(qs)
-    if path == "/mapa":
-        from ui.html import map_page
-        return map_page(qs)
-    if path in ("/vise", "/vise/sustav"):   # 10.11. (Jure, prijedlog 3.5): "Više" is a page now, not the ☰ drawer
-        from ui.html import vise_page
-        return vise_page(qs, "sustav" if path == "/vise/sustav" else None)
+    if path == "/racun":   # 8.12. (IZBORNIK): the fifth menu item; /vise and /mapa lead here and to /vodic (do_GET)
+        from ui import racun
+        return racun.page(qs)
+    if path == "/vodic":
+        from ui import vodic
+        return vodic.page(qs)
+    if path == "/vise/sustav":   # the admin's list from the old "Više" page keeps its address
+        from ui import racun
+        return racun.sustav_page(qs)
     if path == "/trazi":
         from ui import search
         return search.page(qs)
@@ -827,16 +830,18 @@ class Handler(BaseHTTPRequestHandler):
             # that box, the page then just stays blank. 401 without WWW-Authenticate, so no box pops up.
             nxt = path + (f"?{u.query}" if u.query else "")
             return self._send(401, login_page({"next": nxt}).encode("utf-8"))
+        # 8.12. (IZBORNIK): the two pages the five-item menu replaced and the retired strategy pages lead to the living
+        # page (303, the exact address, GET only; /paper/izlaz and /api/paper are other addresses). The old view of a
+        # retired page (weights, thresholds, rules of strategies we no longer run; audit 8.12., proposal 4) stays the
+        # admin's: only an admin's ?arhiva=1 passes, for everyone else the parameter changes nothing
+        from ui import umirovljeno
+        to = maknuto.MENU.get(path) or umirovljeno.redirect(path, qs, admin=not AUTH or self.role == "admin")
+        if to:
+            return self._redirect(to, code=303)
         from league import roles
         need = roles.deny_get(path, self.role)
         if need:   # checked on the server for every page, not only hidden in the menu
             return self._forbidden(path, need)
-        if AUTH and self.role != "admin" and qs.get("arhiva") == "1":
-            # 8.12. (audit, proposal 4): the old view of a retired page (weights, thresholds, rules of strategies we no
-            # longer run) is the admin's. Its link was adm-only, but the parameter itself opened it for anyone signed in
-            from ui import umirovljeno
-            if umirovljeno.retired(path):
-                return self._redirect(path, code=302)
         if path == "/korisnici":
             from ui import userroles
             try:
@@ -1118,6 +1123,10 @@ class Handler(BaseHTTPRequestHandler):
             from ui import reportpage
             body = reportpage.raw(path[len("/izvjestaj/raw/"):])
             return self._send(200 if body else 404, body or b"nema izvjestaja")
+        if path == "/api/izbornik":   # 8.12. (IZBORNIK): the search list's pages only this user's role may see listed
+            from ui.html import pages_extra
+            out = json.dumps(pages_extra("admin" if not AUTH else self.role, not AUTH or _owner(self.user)), ensure_ascii=False)
+            return self._send(200, out.encode("utf-8"), "application/json")
         if path == "/api/trazi":
             from ui import search
             out = search.api(qs.get("q", ""))

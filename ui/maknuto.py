@@ -9,10 +9,17 @@ calendar.db); see the report of that commit for the inventory.
   /prijedlozi           Ideje za alat: users' ideas (league.db ideas stays)                               -> /pregled
   /natjecanje, /natjecanje/<x>, /copy-trading
                         Natjecanje: users' own demo accounts, leaderboard, copy on that account           -> /pregled
+
+8.12. (revizija, prijedlog 7, paket IZBORNIK): the two pages the five-item menu replaced (MENU). They are asked for
+after the login (run_ui._do_get), so a visitor who is not signed in gets the same login page as before:
+  /vise                 "Više": the list of every page outside the old menu                              -> /racun
+  /mapa                 "Sve stranice": every page as a card                                             -> /vodic
 """
 GET = {"/events": "/tokens", "/watch": "/tokens", "/radar": "/tokens", "/whatsapp": "/pregled",
        "/prijedlozi": "/pregled", "/natjecanje": "/pregled", "/copy-trading": "/pregled"}
 PREFIX = (("/natjecanje/", "/pregled"), ("/prijedlozi/", "/pregled"), ("/whatsapp/", "/pregled"))
+# this exact address only (/vise/sustav stays a page), GET only, for a signed-in user
+MENU = {"/vise": "/racun", "/mapa": "/vodic"}
 # POSTs that still work: invite links (an admin's tool, league/roles POSTS) moved with the invite block to /zahtjevi
 KEEP_POST = ("/natjecanje/pozivnica/",)
 

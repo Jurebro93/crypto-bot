@@ -3,6 +3,11 @@ their jobs are OFF, so the pages were empty or showed old numbers as if current.
 "Više"; the routes still answer (old links, bookmarks), with one plain line and the way to what the tool does now.
 The old view stays one tap away for the owner (?arhiva=1, admins only: the link is adm-only); nothing is deleted.
 
+8.12. (revizija, prijedlog 7, paket IZBORNIK; vlasnik: "Odobravam sve prijedloge"): a signed-in GET of one of these
+addresses no longer shows the one line, it leads to the living page that took its place (303, this exact address
+only: /paper/izlaz, /api/paper and every other address under them work as before). An admin who asks for the archive
+(?arhiva=1) still gets the old view; for everyone else the parameter changes nothing. GET below is the list.
+
   /radar        Zadnji sken            hype scan of new tokens (run_hype scan: OFF)
   /paper        Demo trading           the microcap demo bot (paper: RETARGET, no new entries)
   /kol-test     KOL test               $50 demo on every fresh KOL call (paper: RETARGET, no new entries)
@@ -25,8 +30,23 @@ PAGES = {
 }
 
 
+# where a signed-in GET of a retired page leads (run_ui._do_get asks redirect() after the login). /radar is answered
+# earlier, by ui/maknuto.py, with the same target; it is listed so that the two stay in step
+GET = {"/radar": "/tokens", "/paper": "/pregled", "/kol-test": "/kol", "/learn": "/vodic", "/korelacije": "/trziste",
+       "/izlazi": "/pregled", "/izlazi/izvori": "/pregled"}
+
+
 def retired(path):
     return path in PAGES
+
+
+def redirect(path, qs=None, admin=False):
+    """Where a GET of a retired page goes (the 303 target), or None: `path` is not one of them, or an admin asked
+    for the archive (?arhiva=1) and gets the old view."""
+    to = GET.get(path)
+    if not to or (admin and (qs or {}).get("arhiva") == "1"):
+        return None
+    return to
 
 
 def page(path, qs=None):

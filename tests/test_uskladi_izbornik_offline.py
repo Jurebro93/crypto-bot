@@ -111,33 +111,37 @@ class Menu(unittest.TestCase):
         self.assertEqual(len(heads), 4)
         for p, head in zip(H.CETIRI, heads):              # the description is the home page's headline
             self.assertTrue(p["desc"].startswith(head), (p["desc"], head))
-        core = [p["href"] for p in H.SECTIONS[0][1]]
-        self.assertEqual(core, ["/pregled"] + HREFS + ["/tokens"])
+        # 8.12. evening (IZBORNIK, revizija, prijedlog 7): the menu has five items; Influenceri and Novčanici are
+        # items, Provjera ruga is the first link under Tokeni and Launchpadi the link under Tržište
+        tree = dict(H.stablo())
+        self.assertIn("/kol", H.PET)
+        self.assertIn("/wallets", H.PET)
+        self.assertEqual(tree["/tokens"][0], "/provjera-ruga")
+        self.assertEqual(tree["/trziste"], ["/market"])
         self.assertNotIn("/market", [p["href"] for s, items in H.SECTIONS if s == "Sustav" for p in items])
-        self.assertEqual([h for h, _i, _t in H.BOTTOM], ["/pregled", "/wallets", "/tokens", "/kol"])   # unchanged
+        self.assertEqual([h for h, _i, _t in H.BOTTOM], list(H.PET))
 
     def test_every_role_sees_the_four_names_in_order(self):
-        _t, vise = H.vise_page({})
+        # 8.12. evening (IZBORNIK): the five-item menu replaced the six-item one and the "Više" page. For every role
+        # each of the four names is a menu item or a link in the row under a menu item the role sees (one tap more),
+        # under exactly the home page's name; the row of four on Pregled keeps the home page's order (tested below)
         side = H.side_menu("/pregled", "/pregled")
         items = json.loads(H._pages_json().replace("<\\/", "</"))
         for role in ROLES:
-            # SECTIONS / the side menu: the four, exactly these names, in the home page's order
-            self.assertEqual([p["name"] for p in H.SECTIONS[0][1] if p["href"] in HREFS
-                              and roles.deny_get(p["href"], role) is None], FOUR, role)
-            self.assertEqual(names_in(visible(side, role)), FOUR, role)
+            menu = visible(side, role)
+            under = "".join(visible(H.pod_links(h), role) for h in re.findall(r'<a href="([^"]+)"', menu))
+            got = dict(zip(HREFS, FOUR))
+            for href, name in got.items():
+                self.assertRegex(menu + under, rf'<a href="{href}"[^>]*>(?:<svg.*?</svg>)?{name}</a>', (role, href))
+            self.assertLess(menu.index('href="/kol"'), menu.index('href="/wallets"'), role)   # the home page's order
+            self.assertLess(menu.index('href="/wallets"'), menu.index('href="/tokens"'), role)
             # the search list (the same for every role; none of the four is refused to any role)
-            self.assertEqual([p["name"] for p in items if p["href"] in HREFS
-                              and roles.deny_get(p["href"], role) is None], FOUR, role)
-            # "Više": the first group is the four, in order, and none of its rows is hidden for the role
-            v = visible(vise, role)
-            first = v[v.index("Četiri skupa podataka"):v.index("</nav>", v.index("Četiri skupa podataka"))]
-            self.assertEqual(names_in(first), FOUR, role)
-            self.assertEqual(v.index("Četiri skupa podataka"), v.index("<div class=ms-gt>") + len("<div class=ms-gt>"))
+            self.assertEqual(sorted(p["name"] for p in items if p["href"] in HREFS
+                                    and roles.deny_get(p["href"], role) is None), sorted(FOUR), role)
         for href in HREFS:
             self.assertEqual(H._role_cls(href), "", href)
-        # Influenceri is not twice on "Više" (its old row in the later group is gone; the Telegram row stays)
-        self.assertEqual(vise.count('href="/kol"'), 1)
-        self.assertIn('href="/telegram-kanali"', vise)
+        self.assertEqual(side.count('href="/kol"'), 1)
+        self.assertIn('href="/telegram-kanali"', H.pod_links("/kol"))
 
     def test_search_finds_launchpads_and_the_rug_check(self):
         for q in ("launchpad", "pump.fun", "Launchpadi", "pumpfun"):
@@ -147,31 +151,32 @@ class Menu(unittest.TestCase):
             self.assertIn("Provjera ruga", js_search(q), q)
             self.assertIn("Provjera ruga", [p["name"] for p in search.pages(q)], q)
 
-    def test_vise_columns_split_from_group_sizes(self):
-        self.assertEqual(H.vise_half([5, 3, 2, 3, 5], 3), 3)        # 10 left, 8 + 3 right
-        self.assertEqual(H.vise_half([1, 1, 1, 9], 3), 3)           # a big last group goes right alone
-        self.assertEqual(H.vise_half([12, 1, 1], 0), 1)             # a big first group stays left alone
-        self.assertEqual(H.vise_half([2, 2], 0), 1)                 # a tie: one each
-        self.assertEqual(H.vise_half([4], 3), 1)
-        self.assertEqual(H.vise_half([], 3), 0)
-        _t, body = H.vise_page({})
-        left, right = body.split("<div class=ms-cols>", 1)[1].split("</div><div>", 1)
-        self.assertIn("Četiri skupa podataka", left)
-        self.assertIn("/vise/sustav", right)                         # the Sustav block closes the right column
-        lines = lambda s: s.count("<div class=ms-gt") + s.count("<a href=") + s.count("<p class=ms-gl")  # noqa: E731
-        self.assertLessEqual(abs(lines(left) - lines(right)), 6)
+    def test_racun_columns(self):
+        # 8.12. evening (IZBORNIK): the two columns of "Više" (split from group sizes, html.vise_half) are gone with the
+        # page; Račun has one column for a user and a second one, the admins' part, only in an admin's copy
+        from ui import racun
+        _t, body = racun.page({})
+        left, right = body.split("<div class=ms-cols>", 1)[1].split("<div class=adm-only>", 1)
+        self.assertIn('href="/vodic"', left)
+        self.assertIn('href="/usage"', right)
+        self.assertNotIn("<div class=adm-only>", admstrip.strip(body))
+        self.assertFalse(hasattr(H, "vise_half"))
 
     def test_no_five_days_in_the_menu(self):
-        self.assertEqual(H.VISE_NOTE, {})
+        from ui import racun, vodic
+        self.assertFalse(hasattr(H, "VISE_NOTE"))
         text = " ".join(p["desc"] + " " + p["name"] for _s, items in H.SECTIONS for p in items)
-        _t, vise = H.vise_page({})
-        for s in (text, vise, H.side_menu("/pregled", "/pregled"), H._pages_json(), " ".join(H.VISE_NOTE.values())):
+        pod = "".join(H.pod_links(h) for h in H.PET)
+        for s in (text, racun.page({})[1], vodic.page({})[1][:3000], pod, H.side_menu("/pregled", "/pregled"),
+                  H._pages_json(), json.dumps(H.pages_extra("admin", owner=True), ensure_ascii=False)):
             self.assertNotIn("5 dana", s)
 
-    def test_phone_bar_lights_vise_for_the_two_new_core_pages(self):
-        for path in ("/market", "/provjera-ruga"):
-            self.assertIn('class="vise on"', H.bottom_bar(path), path)
-        self.assertNotIn('class="vise on"', H.bottom_bar("/kol"))
+    def test_phone_bar_lights_the_item_the_two_pages_live_under(self):
+        # 8.12. evening (IZBORNIK): Provjera ruga lights Tokeni and Launchpadi lights Tržište (both lit "Više")
+        self.assertIn('<a href="/tokens" class="on">', H.bottom_bar("/provjera-ruga"))
+        self.assertIn('<a href="/trziste" class="on r-pri">', H.bottom_bar("/market"))
+        self.assertIn('<a href="/market" class="on r-osn">', H.bottom_bar("/market"))   # the basic role's Tržište
+        self.assertNotIn('<a href="/tokens" class="on">', H.bottom_bar("/kol"))
         self.assertNotIn('class="vise on"', H.bottom_bar("/wallets"))
 
 

@@ -1800,10 +1800,10 @@ class Access(unittest.TestCase):
             self.assertEqual(self.call("/pump-tokeni/slika/1", who)[0], 403)
             self.assertEqual(self.call("/pump-tokeni/ploca", who)[0], 403)
         self.assertEqual(self.call("/pump-tokeni")[0], 401)
-        code, html, _ = self.call("/vise", jure)
+        code, html, _ = self.call("/racun", jure)   # 8.12. (IZBORNIK): "Više" (/vise) became Račun
         self.assertIn('href="/pump-tokeni"', html)
         for who in (ana, ivan):
-            code, html, _ = self.call("/vise", who)
+            code, html, _ = self.call("/racun", who)
             self.assertEqual(code, 200)
             self.assertNotIn("/pump-tokeni", html)
             self.assertNotIn("/pump-tokeni", self.call("/vise/sustav", who)[1])

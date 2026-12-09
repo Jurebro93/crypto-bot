@@ -162,8 +162,12 @@ class Pages(unittest.TestCase):
         from ui import html
         if not html.AP_OFF:
             self.skipTest("ui.html imported with AUTOPILOT_OFF=0")
-        hrefs = [h for _t, items in html.VISE for h, _n, _c in items]
+        # 8.12. (IZBORNIK): the "Više" list (html.VISE) became the Račun page (ui/racun.py)
+        import re
+        from ui import racun
+        hrefs = re.findall(r'<a href="([^"]+)"', racun.page({})[1])
         self.assertNotIn("/autopilot", hrefs)
+        self.assertNotIn("/autopilot", [h for kids in html.POD.values() for h in kids])
         self.assertIn("/pravi-trade", hrefs)
         self.assertNotIn("Autopilot", [s for s, _i in html.SECTIONS])
 
