@@ -8,7 +8,8 @@ What it does, in one pass over the databases (all opened read-only; this module 
                first time the market cap reaches a level (MCAP_ENTRIES $), and at a recommendation the tool actually
                recorded at the time (proposals.db proposals, paper.db demo trades; with their own timestamps)
   outcomes     x2_before_half (the price reached 2x the entry before it fell to half, within the hourly path of the
-               first week), alive_24h / alive_7d (the tracker's death rule, 24 h / 7 days after the entry), and for
+               first week), alive_24h (the tracker's death rule, 24 h after the entry) and alive_7d (alive 7 days after
+               bonding, the tracker's checkpoint), counted only for graduations whose first week is over, and for
                every rule the move from the entry to the top and the price 24 h and 7 days after the entry
   factors      only information with a timestamp before the entry (FACTORS): influencer calls (kol.db), wallets we
                already tracked at the time buying (wallets.db, tracked = a score row before the entry), first buyers
@@ -56,10 +57,11 @@ WEEK = 7 * DAY
 AGE_ENTRIES = (1, 2, 6, 24)                              # hours after bonding (the first hourly close at or after)
 AGE_SLACK_H = 3                                           # no trade within this many hours after the age: no entry
 MCAP_ENTRIES = (100_000, 250_000, 500_000, 1_000_000)    # first hourly close at or above, within the first week
+ALIVE7_SLACK_H = 2                                        # the hourly week ends at 167-169 h: 166 h counts
 TOOL_SLACK_S = 2 * H                                      # a recommendation is entered at the next close within this
 OUTCOMES = ("x2_before_half", "alive_24h", "alive_7d")
 OUTCOME_LABEL = {"x2_before_half": "went 2x before halving", "alive_24h": "were still alive 24 h after the entry",
-                 "alive_7d": "were still alive 7 days after the entry"}
+                 "alive_7d": "were still alive 7 days after bonding"}
 MIN_N = 30            # a rule is shown only with at least this many tokens on the older months
 MIN_NEW = 20          # and judged on the newest period only with at least this many there
 LIFT = 1.2            # found: the rate is at least 1.2x the base (or at most 1/1.2 of it) and the interval clear of it
@@ -474,12 +476,12 @@ def _outcomes(pts, i, created, f, a):
     if x2 is None and (f.get("fin") or dead_ts is not None or pts[-1][0] >= te + WEEK):
         x2 = False
 
-    def alive(hours):
-        if ev is not None:
-            return ev > a + hours
-        return True if (known or 0) >= a + hours else None
-
-    return (x2, alive(24), alive(168), round(top / pe, 4), t_top,
+    if ev is not None:
+        a24, a7 = ev > a + 24, ev > 168
+    else:
+        a24 = True if (known or 0) >= a + 24 else None
+        a7 = True if (known or 0) >= 168 - ALIVE7_SLACK_H else None
+    return (x2, a24, a7, round(top / pe, 4), t_top,
             _price_at(pts, te + DAY, dead_ts), _price_at(pts, te + WEEK, dead_ts))
 
 
@@ -859,12 +861,20 @@ def _compute(lcon, P, now, log):
 
     recs_tool = part("tool", lambda: _tool_recs(P, set(tokens)), {})
     # one ordered pass over the hourly candles: every entry of every pool with its outcomes
-    entries = []
+    entries, data_end = [], 0
     for pool, _fin, c in lt2._candle_groups(lcon):
         f = fates.get(pool)
         if f is None or not c:
             continue
+        data_end = max(data_end, c[-1][0] + H)
         entries.extend(_pool_entries(f, meta.get(pool), c, recs_tool.get(f.get("token"))))
+    # an outcome counts only for a graduation whose first week was over by the end of the data, whatever happened to
+    # it: otherwise the newest days would hold their early deaths and early 2x and not yet the rest (a bias)
+    for i, r in enumerate(entries):
+        if fates[r[R_POOL]]["created_ts"] + WEEK > data_end:
+            entries[i] = r[:R_X2] + (None, None, None) + r[R_A7 + 1:]
+        elif r[R_X2] is None:
+            entries[i] = r[:R_X2] + (False,) + r[R_X2 + 1:]
     # price 7 days after the entry from the day candles where the hourly path ends earlier
     life_ok = {r[0] for r in _q(lcon, "SELECT pool FROM life WHERE status = 'ok'")}
     for i, r in enumerate(entries):
@@ -1027,7 +1037,7 @@ def _boxes(held, rules, found, tried, recs_by, split_ts, before):
 
 
 def _wait_box(recs_by, split_ts):
-    """Survival 7 days after the entry by the age at entry: a measured comparison, both periods, no factor chosen."""
+    """Alive 7 days after bonding by the age at entry: a measured comparison, both periods, no factor chosen."""
     rows = []
     for a in AGE_ENTRIES:
         recs = recs_by.get(f"age_{a}h") or []
@@ -1042,7 +1052,7 @@ def _wait_box(recs_by, split_ts):
         return None
     first, last = good[0], good[-1]
     r1, r2 = first[1][0][1] / first[1][0][0], last[1][0][1] / last[1][0][0]
-    lines = [f"In the past, of tokens still trading {first[0]} h after bonding, {_pct(r1)} were alive 7 days later "
+    lines = [f"In the past, of tokens still trading {first[0]} h after bonding, {_pct(r1)} were alive 7 days after bonding "
              f"(n = {first[1][0][0]:,}); of those still trading {last[0]} h after bonding, {_pct(r2)} "
              f"(n = {last[1][0][0]:,})."]
     if first[1][1][0] >= MIN_NEW and last[1][1][0] >= MIN_NEW:
@@ -1426,9 +1436,18 @@ def _rss_mb():
         return None
 
 
+def _night():
+    try:
+        from ops import heavy
+        return heavy.night_hours() is not None and heavy.night_now()
+    except Exception:  # noqa: BLE001 - unreadable: compute as by day
+        return False
+
+
 def job(now=None, force=False, client=None, log=print):
     """(1) the free DexScreener step (longtail/dexsnap.collect), (2) compute + write_cache when the cache is missing,
-    of another version or older than COMPUTE_EVERY_S. One step never stops the other; returns 0."""
+    of another version or older than COMPUTE_EVERY_S (not in the night window, unless there is no cache at all). One
+    step never stops the other; returns 0."""
     now = int(time.time() if now is None else now)
     try:
         from longtail import dexsnap
@@ -1440,6 +1459,8 @@ def job(now=None, force=False, client=None, log=print):
         old = read_cache()
         if not force and old and now - (old.get("computed") or 0) < COMPUTE_EVERY_S:
             return 0
+        if not force and old and _night():
+            return 0       # the night window (01-06 Zagreb) belongs to the heavy jobs: the old cache stays until 06
         t0 = time.time()
         d = compute(now=int(time.time()), log=log)
         d["compute_s"] = round(time.time() - t0, 1)
@@ -1490,6 +1511,7 @@ SAMPLE = {
         "fdv_grad": 60000.0,
         "entry": {"kind": "rule", "ts": 1795010000, "mcap": 250000, "price": 0.00025, "source": "rule entry",
                   "rule_id": "mcap_250k.all.calls1.x2_before_half", "recorded_ts": None, "recorded_mcap": None},
+        "fallback": False,
         "top": {"ts": 1795100000, "x_from_entry": 4.0, "mcap": 1000000},
         "after": {"h24_x": 1.5, "d7_x": 0.6, "now_x": 0.2},
         "why": ["SAMPLE: at least one influencer call before the entry."], "spot_next": ["SAMPLE spot."],

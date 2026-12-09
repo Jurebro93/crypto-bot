@@ -1,0 +1,607 @@
+"""Hackathon analysis (longtail/hkanaliza.py) and its free DexScreener collector (longtail/dexsnap.py), 9.12.2026.
+
+Offline: synthetic SQLite databases in a temp dir, a fake DexScreener client, no network. Covers point in time (a
+call, a wallet buy or a paid order after the entry is ignored; a first buyer's record counts only tokens finished
+before the entry), Wilson numbers, held / not held, winner selection and lookalikes, the cache round trip, missing
+databases (a valid dict with what there is), the collector (snapshots at 30 min / 2 h, the order backfill, polite
+spacing, failures) and the contract shape (SAMPLE).
+
+make_dbs() is also the generator of the production-size synthetic database used to time compute() (n_pools=12000).
+"""
+import json
+import os
+import random
+import sqlite3
+import sys
+import tempfile
+import time
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from longtail import dexsnap, hkanaliza as K, lt2, pumpcurve, store  # noqa: E402
+
+H, DAY = 3600, 86400
+NOW = 1796900000          # 2026-12-09
+END = NOW - 2 * DAY       # the newest hourly candle of the fixture
+
+
+def _addr(rng, curve=True, suffix=""):
+    """A made-up base58 address (32 random bytes); curve=True: an ordinary key (listable), never a real account."""
+    while True:
+        raw = bytes(rng.getrandbits(8) for _ in range(32))
+        if not curve or pumpcurve.on_curve(raw):
+            a = pumpcurve.b58encode(raw)
+            return (a[:-len(suffix)] + suffix) if suffix else a
+
+
+def make_dbs(d, n_pools=400, seed=7, days=120, trades_per_pool=40, n_wallets=3000, calls=True, wallets=True,
+             mentions=True, dex=True, tool=True, bond=True):
+    """Synthetic databases in folder d. A planted signal: tokens with an influencer call in their first hours (40 %)
+    go 2x before halving far more often, in every month. Returns the paths and the facts the tests check."""
+    rng = random.Random(seed)
+    paths = {"survival": os.path.join(d, "survival.db"), "kol": os.path.join(d, "kol.db"),
+             "wallets": os.path.join(d, "wallets.db"), "hype": os.path.join(d, "hype.db"),
+             "paper": os.path.join(d, "paper.db"), "proposals": os.path.join(d, "proposals.db"),
+             "bond": os.path.join(d, "bond_model.db"), "dex": os.path.join(d, dexsnap.DB_NAME)}
+    con = store.connect(paths["survival"])
+    good_wallets = [_addr(rng) for _ in range(30)]
+    crowd = [_addr(rng) for _ in range(n_wallets)]
+    creators = [_addr(rng) for _ in range(max(5, n_pools // 4))]
+    start = END - days * DAY - 8 * DAY
+    facts = {"called": set(), "pools": []}
+    pools, candles, obs, sn, et, hold, cr, trend = [], [], [], [], [], [], [], []
+    call_rows, mention_rows, wtrades, dex_rows = [], [], [], []
+    for i in range(n_pools):
+        pool, tok = _addr(rng, curve=False), _addr(rng, curve=False, suffix="pump")
+        created = start + int(i * (days * DAY) / n_pools) + rng.randint(0, 3000)
+        called = rng.random() < 0.4
+        winner = rng.random() < (0.7 if called else 0.15)
+        p0 = 6e-5
+        pools.append((pool, tok, f"T{i} / SOL", "pumpswap", created, created + 60, p0, p0 * 1e9,
+                      rng.uniform(8000, 40000), None, 0, 0, None, None, None, None, None, "pump.fun"))
+        # hourly path: winners climb to 3-5x in the first two days; losers fade; some die (stop trading)
+        h0 = created - created % H
+        price, peak_at = p0, rng.randint(8, 48)
+        target = rng.uniform(3, 5) if winner else rng.uniform(0.3, 1.4)
+        die_at = rng.randint(10, 120) if (not winner and rng.random() < 0.5) else None
+        for k in range(169):
+            ts = h0 + k * H
+            if ts + H > END:
+                break
+            if k <= peak_at:
+                price = p0 * (1 + (target - 1) * k / peak_at) * rng.uniform(0.95, 1.05)
+            else:
+                price *= rng.uniform(0.93, 1.03)
+            if die_at is not None and k >= die_at:
+                price = p0 * 0.05
+                candles.append((pool, ts, price, price, price, price, 100.0))
+                break
+            candles.append((pool, ts, price, price * 1.02, price * 0.98, price, rng.uniform(4000, 60000)))
+        if h0 + 169 * H <= END:
+            candles.append((pool, -1, None, None, None, None, None))
+        obs.append((pool, created + 600, 0.17, p0, p0 * 1e9, 20000, 1000, 5000, 10, 50))
+        sn.append((pool, 100, 40, 3000, rng.uniform(0.2, 0.8), rng.uniform(0.1, 0.9), 1))
+        buyers = []
+        if winner:
+            buyers += rng.sample(good_wallets, 2)
+        buyers += rng.sample(crowd, max(0, trades_per_pool - len(buyers)))
+        for j, w in enumerate(buyers):
+            et.append((pool, f"tx{i}_{j}", w, created + 5 + j * 20, "buy" if j % 4 else "sell", 50.0, 0.3, 1000.0))
+        hold.append((pool, 200, int(200 * rng.uniform(1.0, 2.2)), 600, 900))
+        cr.append((tok, "curve", rng.choice(creators), 0, created))
+        if rng.random() < 0.1:
+            trend.append((created + 2 * H, "pools", rng.randint(1, 20), pool, tok, "T", 1e5))
+        if called:
+            facts["called"].add(tok)
+            call_rows.append((f"tw{i}", tok, f"caller{rng.randint(1, 30)}", created + rng.randint(1800, 3 * H),
+                              "call", 90000.0))
+        else:   # a call AFTER the 6 h entry: must not count for entries before it
+            if rng.random() < 0.5:
+                call_rows.append((f"tw{i}", tok, "latecaller", created + 30 * H, "call", 400000.0))
+        if rng.random() < 0.3:
+            mention_rows.append((created + rng.randint(60, 4 * H), "x_user", tok))
+        if rng.random() < 0.2:
+            wtrades.append((good_wallets[0], f"sig{i}", created + 2400, tok, 1e6, -0.5, "buy"))
+        if dex:
+            orders = ([{"type": "tokenProfile", "status": "approved", "paymentTimestamp": (created + 1200) * 1000}]
+                      if rng.random() < 0.3 else [])
+            dex_rows.append((tok, NOW - DAY, created, "ok", 0, json.dumps(orders), "[]"))
+        facts["pools"].append((pool, tok, created, called, winner))
+    con.executemany("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, liq0, peak, "
+                    "mint_auth, freeze_auth, pool_pct, top10_pct, holders_src, last_ts, dead_ts, launchpad) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", pools)
+    con.executemany("INSERT INTO candles VALUES (?,?,?,?,?,?,?)", candles)
+    con.executemany("INSERT INTO obs VALUES (?,?,?,?,?,?,?,?,?,?)", obs)
+    con.executemany("INSERT INTO snipers VALUES (?,?,?,?,?,?,?)", sn)
+    con.executemany("INSERT INTO early_trades VALUES (?,?,?,?,?,?,?,?)", et)
+    con.executemany("INSERT INTO holders VALUES (?,?,?,?,?)", hold)
+    con.executemany("INSERT INTO creators VALUES (?,?,?,?,?)", cr)
+    con.executemany("INSERT OR IGNORE INTO trending VALUES (?,?,?,?,?,?,?)", trend)
+    con.commit()
+    con.close()
+    if calls:
+        k = sqlite3.connect(paths["kol"])
+        k.execute("CREATE TABLE calls (tweet_id TEXT, token TEXT, handle TEXT, ts INTEGER, kind TEXT, mcap0 REAL)")
+        k.executemany("INSERT INTO calls VALUES (?,?,?,?,?,?)", call_rows)
+        k.commit()
+        k.close()
+    if wallets:
+        w = sqlite3.connect(paths["wallets"])
+        w.execute("CREATE TABLE wallet_pnl (wallet TEXT, ts INTEGER, realized_sol REAL, unrealized_sol REAL, "
+                  "win_rate REAL, closed INTEGER, score REAL, copy_score REAL)")
+        w.execute("CREATE TABLE wallet_trades (wallet TEXT, sig TEXT, ts INTEGER, mint TEXT, tokens REAL, sol REAL, "
+                  "kind TEXT)")
+        w.execute("INSERT INTO wallet_pnl VALUES (?,?,0,0,0,0,80,70)", (good_wallets[0], start - DAY))
+        w.executemany("INSERT INTO wallet_trades VALUES (?,?,?,?,?,?,?)", wtrades)
+        w.commit()
+        w.close()
+    if mentions:
+        h = sqlite3.connect(paths["hype"])
+        h.execute("CREATE TABLE kol_mentions (ts INTEGER, handle TEXT, ca TEXT, tickers TEXT, text TEXT)")
+        h.executemany("INSERT INTO kol_mentions (ts, handle, ca) VALUES (?,?,?)", mention_rows)
+        h.execute("CREATE TABLE tg_mentions (channel TEXT, post TEXT, time TEXT, ca TEXT, tickers TEXT)")
+        h.commit()
+        h.close()
+    if dex:
+        x = dexsnap.connect(paths["dex"])
+        x.executemany("INSERT INTO dex_orders VALUES (?,?,?,?,?,?,?)", dex_rows)
+        x.execute("INSERT INTO kv VALUES ('since', ?)", (str(NOW - DAY),))
+        x.commit()
+        x.close()
+    if tool:
+        p = sqlite3.connect(paths["proposals"])
+        p.execute("CREATE TABLE proposals (id INTEGER PRIMARY KEY, token TEXT, created_ts INTEGER, mcap0 REAL)")
+        for pool, tok, created, called, winner in facts["pools"][::25]:
+            p.execute("INSERT INTO proposals (token, created_ts, mcap0) VALUES (?,?,?)", (tok, created + 3 * H, 1.5e5))
+        p.commit()
+        p.close()
+    if bond:
+        from bondmodel import model as bm
+        b = bm.connect(paths["bond"])
+        b.execute("INSERT INTO runs (ts, cilj, izvori, od_ts, do_ts, n_rows, n_test, pos_test, base, auc, auc_se, p1, "
+                  "p5, lift1, lift5, verdict, detail) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (NOW, "bond", "[]", start, END, 9000, 6000, 60, 0.01, 0.72, 0.02, 0.08, 0.04, 8, 4, "ok",
+                   json.dumps({"model": {"features": ["kupnja_log", "dev_ranije_bondao"], "w": [0, 0.6, 0.3]}})))
+        b.close()
+    return paths, facts
+
+
+class Base(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.paths, cls.facts = make_dbs(cls.tmp.name)
+        cls.d = K.compute(now=NOW, **cls.paths)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+
+class TestWilson(unittest.TestCase):
+    def test_numbers(self):
+        p, lo, hi = K.wilson(30, 100)
+        self.assertAlmostEqual(p, 0.3)
+        self.assertAlmostEqual(lo, 0.2189, places=3)
+        self.assertAlmostEqual(hi, 0.3958, places=3)
+        self.assertEqual(K.wilson(0, 0), (None, None, None))
+        p, lo, hi = K.wilson(0, 20)
+        self.assertEqual(lo, 0.0)
+        self.assertLess(hi, 0.2)
+
+
+class TestShape(Base):
+    def test_contract_fields(self):
+        d = self.d
+        for k in ("v", "computed", "window", "method", "inventory", "tried", "rules", "boxes", "social",
+                  "before_bonding", "wallets", "winners", "collecting"):
+            self.assertIn(k, d)
+        self.assertEqual(d["v"], 1)
+        self.assertEqual(d["window"]["n_graduations"], 400)
+        self.assertIn("pump.fun", d["window"]["launchpads"])
+        self.assertTrue(3 <= len(d["method"]) <= 6)
+        self.assertGreater(d["tried"], 50)
+        self.assertTrue(3 <= len(d["boxes"]) <= 6, d["boxes"])
+        for b in d["boxes"]:
+            self.assertIn(b["kind"], ("enter", "avoid", "wait", "before_bonding"))
+            self.assertNotIn(" buy ", " " + " ".join(b["lines"]).lower().replace("bought", "") + " ")
+        json.dumps(d)
+
+    def test_sample_shape_matches(self):
+        s = K.SAMPLE
+        self.assertEqual(set(s) - {"found", "held_n"}, set(self.d) - {"found", "held_n", "compute_s"})
+        self.assertEqual(set(s["rules"][0]) , set(self.d["rules"][0]))
+        if self.d["winners"]:
+            self.assertEqual(set(s["winners"][0]), set(self.d["winners"][0]))
+        for w in s["wallets"] + [b for x in s["winners"] for b in x["first_buyers"]]:
+            self.assertFalse(lt2._on_curve(w["wallet"]))   # made-up strings, never a real key
+
+    def test_planted_rule_found_and_held(self):
+        r = [x for x in self.d["rules"] if x["outcome"]["key"] == "x2_before_half" and x["direction"] == "up"
+             and [f["key"] for f in x["factors"]] == ["calls1"] and x["launchpad"] == "all"]
+        self.assertTrue(r, [x["id"] for x in self.d["rules"]])
+        held = [x for x in r if x["held"]]
+        self.assertTrue(held)
+        x = held[0]
+        self.assertGreater(x["rate"], x["base"]["rate"])
+        self.assertLessEqual(x["lo"], x["rate"])
+        self.assertGreaterEqual(x["hi"], x["rate"])
+        self.assertIn("n = ", x["text"])
+        self.assertIsNotNone(x["entry_to_top"]["median"])
+        self.assertIn("h24_median", x["after"])
+        self.assertTrue(any(x["id"] in b["rule_ids"] for b in self.d["boxes"]) or
+                        any(b["kind"] == "enter" for b in self.d["boxes"]))
+
+    def test_inventory_and_collecting(self):
+        src = {i["source"] for i in self.d["inventory"]}
+        self.assertTrue({"tracker", "kol", "dexscreener", "bondmodel"} <= src)
+        self.assertTrue(self.d["collecting"])
+        self.assertEqual(self.d["before_bonding"]["n"], 6000)
+        self.assertIn("never saw", self.d["before_bonding"]["text"])
+
+
+class TestWinners(Base):
+    def test_selection(self):
+        w = self.d["winners"]
+        self.assertTrue(K.WINNERS_MIN <= len(w) <= K.WINNERS_MAX, len(w))
+        xs = [x["top"]["x_from_entry"] for x in w]
+        self.assertTrue(all(x > 1 for x in xs))
+        self.assertEqual(len({x["slug"] for x in w}), len(w))
+        days = sorted(x["graduated_ts"] for x in w)
+        self.assertTrue(all(b - a >= 2 * DAY for a, b in zip(days, days[1:])) or len(w) <= K.WINNERS_MIN)
+        for x in w:
+            self.assertIn(x["entry"]["kind"], ("tool", "rule"))
+            self.assertIsNotNone(x["after"]["h24_x"])
+            self.assertTrue(x["timeline"])
+            self.assertEqual(x["timeline"], sorted(x["timeline"], key=lambda t: t["ts"] or 0))
+            self.assertTrue(x["why"])
+            self.assertTrue(x["slug"].endswith(x["pool"][:6].lower()))
+            for fb in x["first_buyers"]:
+                self.assertTrue(lt2._on_curve(fb["wallet"]))
+                self.assertLessEqual(fb["prior"]["x2"], fb["prior"]["n"])
+
+    def test_lookalikes_died(self):
+        n = 0
+        for x in self.d["winners"]:
+            for lk in x["lookalikes"]:
+                n += 1
+                self.assertNotEqual(lk["pool"], x["pool"])
+                self.assertIn("died", lk["outcome"])
+                self.assertNotIn("_fv", lk)
+        self.assertGreater(n, 0)
+
+    def test_wallets(self):
+        ws = self.d["wallets"]
+        self.assertTrue(ws)
+        for w in ws:
+            self.assertTrue(lt2._on_curve(w["wallet"]))
+            self.assertLessEqual(w["x2"], w["first_buyer_in"])
+            self.assertIn("graduations", w["text"])
+
+
+def _rec(eid="age_6h", te=None, created=1_000_000, steady=None):
+    te = te if te is not None else created + 6 * H
+    return (eid, "P1", te, 1.0, 1e5, (te - created) / H, True, True, True, 2.0, te + H, 1.0, 1.0, steady, None, None,
+            None)
+
+
+class TestPointInTime(unittest.TestCase):
+    def _ctx(self, **kw):
+        ctx = {"calls": {}, "calls_from": 0, "tracked_since": {}, "tracked_trades": {}, "tracked_from": 0,
+               "first_buyers": {}, "prior": K._Prior(), "creators": {}, "mentions": {}, "mentions_from": 0,
+               "dex_paid": {}, "holders_full": {}, "snipers": {}, "trending": {}, "trending_cov": None, "liq0": {}}
+        ctx["prior"].freeze()
+        ctx.update(kw)
+        return ctx
+
+    def test_call_after_entry_ignored(self):
+        created = 1_000_000
+        f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": None}
+        r = _rec(created=created)
+        ctx = self._ctx(calls={"T1": [(r[K.R_TE] + 60, "late", 5e5)]})
+        self.assertFalse(K._factors(r, f, ctx)["calls1"])
+        ctx = self._ctx(calls={"T1": [(r[K.R_TE] - 60, "early", 5e4)]})
+        self.assertTrue(K._factors(r, f, ctx)["calls1"])
+
+    def test_paid_order_and_wallet_after_entry_ignored(self):
+        created = 1_000_000
+        f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": None}
+        r = _rec(created=created)
+        te = r[K.R_TE]
+        ctx = self._ctx(dex_paid={"T1": [(te + 5, "tokenProfile")]},
+                        tracked_since={"W": created - DAY}, tracked_trades={"T1": [(te + 5, "W", "buy", -1)]})
+        fv = K._factors(r, f, ctx)
+        self.assertFalse(fv["dex_paid"])
+        self.assertFalse(fv["tracked_buy"])
+        # a wallet that became tracked only after its buy does not count either
+        ctx = self._ctx(tracked_since={"W": te - 10}, tracked_trades={"T1": [(te - 60, "W", "buy", -1)]})
+        self.assertFalse(K._factors(r, f, ctx)["tracked_buy"])
+        # unread orders: unknown, not "no order"
+        self.assertNotIn("dex_paid", K._factors(r, f, self._ctx()))
+
+    def test_first_buyer_record_only_from_finished_tokens(self):
+        created = 10 * K.WEEK
+        f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": None}
+        r = _rec(created=created)
+        te = r[K.R_TE]
+        pr = K._Prior()
+        for k in range(3):    # three earlier tokens that went 2x, their first week over before the entry
+            pr.add("W", te - DAY - k, True, False)
+        pr.add("W", te + DAY, False, True)   # finishes after the entry: not known yet
+        pr.freeze()
+        self.assertEqual(pr.at("W", te), (3, 3, 0))
+        ctx = self._ctx(prior=pr, first_buyers={"P1": [("W", created + 10)]})
+        self.assertTrue(K._factors(r, f, ctx)["fb_good"])
+        pr2 = K._Prior()
+        for k in range(3):
+            pr2.add("W", te + DAY + k, True, False)
+        pr2.freeze()
+        ctx = self._ctx(prior=pr2, first_buyers={"P1": [("W", created + 10)]})
+        self.assertFalse(K._factors(r, f, ctx)["fb_good"])
+        # an entry inside the first 30 minutes cannot know its first buyers
+        r0 = _rec(created=created, te=created + 600)
+        self.assertNotIn("fb_good", K._factors(r0, f, ctx))
+
+    def test_creator_record_known_before_entry(self):
+        created = 1_000_000
+        cidx = {"C": [(created - 3 * DAY, created - 2 * DAY, None), (created - DAY, created + 10 * H, None),
+                      (created, None, None)]}
+        f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": "C"}
+        r = _rec(created=created)
+        self.assertEqual(K._creator_at(cidx, f, r[K.R_TE]), (2, 1, 0))   # the second death comes after the entry
+        fv = K._factors(r, f, self._ctx(creators=cidx))
+        self.assertTrue(fv["creator_prior"])
+        self.assertTrue(fv["creator_dead"])
+
+    def test_steady_volume_needs_age(self):
+        created = 1_000_000
+        h0 = created - created % H
+        pts = [(h0 + (k + 1) * H, 1.0, 6000.0) for k in range(8)]
+        self.assertIsNone(K._steady(pts, 1, created))
+        self.assertTrue(K._steady(pts, 6, created))
+        pts[5] = (pts[5][0], 1.0, 10.0)
+        self.assertFalse(K._steady(pts, 6, created))
+
+
+class TestRules(unittest.TestCase):
+    def _recs(self, n_old, k_old, n_new, k_new, n_base_old, k_base_old, n_base_new, k_base_new, split=5000):
+        """Records of one entry: with the factor calls1 (observable for all), before / after the split."""
+        out = []
+        bit = K.FBIT["calls1"]
+
+        def add(n, k, newer, fac):
+            for i in range(n):
+                created = split + 10 if newer else split - 10 - i
+                r = ("age_6h", f"P{len(out)}", created + 6 * H, 1.0, 1e5, 6.0, i < k, True, True, 2.0, 0, 1.0, 1.0,
+                     None, None, None, None)
+                out.append((r, bit if fac else 0, bit))
+        add(n_old, k_old, False, True)
+        add(n_new, k_new, True, True)
+        add(n_base_old, k_base_old, False, False)
+        add(n_base_new, k_base_new, True, False)
+        return {"age_6h": out}, {r[0][K.R_POOL]: "pump.fun" for r in out}
+
+    def test_held_and_not_held(self):
+        recs, lp = self._recs(100, 60, 40, 24, 300, 60, 100, 20)
+        found, tried = K._find_rules(recs, lp, 5000)
+        f = [x for x in found if x["fac"] == ("calls1",) and x["outcome"] == "x2_before_half"]
+        self.assertTrue(f)
+        self.assertTrue(f[0]["held"])
+        self.assertGreater(tried, 0)
+        # the same on the older months, gone on the newest: found, not held
+        recs, lp = self._recs(100, 60, 40, 8, 300, 60, 100, 20)
+        found, _t = K._find_rules(recs, lp, 5000)
+        f = [x for x in found if x["fac"] == ("calls1",) and x["outcome"] == "x2_before_half"]
+        self.assertTrue(f)
+        self.assertFalse(f[0]["held"])
+        # too few on the older months: not even tried
+        recs, lp = self._recs(20, 15, 40, 24, 300, 60, 100, 20)
+        found, tried = K._find_rules(recs, lp, 5000)
+        self.assertFalse([x for x in found if x["fac"] == ("calls1",)])
+
+    def test_few_rules_box(self):
+        boxes = K._boxes([], [], [], 120, {}, 0, {})
+        self.assertEqual(boxes[0]["title"], "Few rules held")
+        self.assertIn("120", boxes[0]["lines"][0])
+
+
+class TestMissingAndCache(unittest.TestCase):
+    def test_no_survival_db(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = K.compute(now=NOW, survival=os.path.join(t, "nope.db"), kol=os.path.join(t, "x.db"))
+            self.assertEqual(d["v"], 1)
+            self.assertEqual(d["winners"], [])
+            self.assertTrue(d["boxes"])
+            self.assertFalse(os.path.exists(os.path.join(t, "nope.db")))
+
+    def test_only_tracker(self):
+        with tempfile.TemporaryDirectory() as t:
+            paths, _f = make_dbs(t, n_pools=200, calls=False, wallets=False, mentions=False, dex=False, tool=False,
+                                 bond=False)
+            only = {"survival": paths["survival"]}
+            for k in ("kol", "wallets", "hype", "paper", "proposals", "bond", "dex"):
+                only[k] = os.path.join(t, "missing_" + k + ".db")
+            d = K.compute(now=NOW, **only)
+            self.assertEqual(d["window"]["n_graduations"], 200)
+            self.assertTrue(d["boxes"])
+            self.assertEqual(d["before_bonding"], {})
+            json.dumps(d)
+            for k in ("kol", "wallets", "hype", "proposals", "dex"):
+                self.assertFalse(os.path.exists(only[k]))
+
+    def test_cache_round_trip(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, K.CACHE_NAME)
+            self.assertIsNone(K.read_cache(p))
+            K.write_cache(K.SAMPLE, p)
+            self.assertEqual(K.read_cache(p), json.loads(json.dumps(K.SAMPLE)))
+            with open(p, "w") as f:
+                json.dump({"v": 2}, f)
+            self.assertIsNone(K.read_cache(p))
+            with open(p, "w") as f:
+                f.write("{not json")
+            self.assertIsNone(K.read_cache(p))
+            self.assertEqual([x for x in os.listdir(t) if x.endswith(".tmp")], [])
+
+    def test_cache_path_next_to_tracker(self):
+        with tempfile.TemporaryDirectory() as t:
+            old = os.environ.get("LONGTAIL_DIR")
+            os.environ["LONGTAIL_DIR"] = t
+            try:
+                self.assertEqual(K.cache_path(), os.path.join(t, "hkanaliza.json"))
+                self.assertEqual(dexsnap.db_path(), os.path.join(t, "hkdex.db"))
+            finally:
+                if old is None:
+                    os.environ.pop("LONGTAIL_DIR", None)
+                else:
+                    os.environ["LONGTAIL_DIR"] = old
+
+
+class FakeClient:
+    def __init__(self, fail=()):
+        self.fail = set(fail)
+        self.order_calls, self.token_calls = [], []
+
+    def tokens(self, chain, addrs):
+        self.token_calls.append(list(addrs))
+        return [{"baseToken": {"address": a}, "pairAddress": "x", "boosts": {"active": 2},
+                 "info": {"websites": [{"url": "https://example.org"}],
+                          "socials": [{"type": "twitter", "url": "https://x.com/example"},
+                                      {"type": "telegram", "url": "https://t.me/example"}]}} for a in addrs]
+
+    def orders_and_boosts(self, chain, token):
+        self.order_calls.append(token)
+        if token in self.fail:
+            raise OSError("boom")
+        return {"orders": [{"type": "tokenProfile", "status": "approved", "paymentTimestamp": 1796000000000}],
+                "boosts": [{"amount": 10, "paymentTimestamp": 1796000100000}]}
+
+
+class TestDexSnap(unittest.TestCase):
+    def _lt(self, t, rows):
+        p = os.path.join(t, "survival.db")
+        con = store.connect(p)
+        con.executemany("INSERT INTO pools (pool, token, name, dex, created_ts, fdv0) VALUES (?,?,?,?,?,?)", rows)
+        con.commit()
+        con.close()
+        return p
+
+    def test_snapshots_and_backfill(self):
+        with tempfile.TemporaryDirectory() as t:
+            now = NOW
+            lt = self._lt(t, [("PA", "TA", "A / SOL", "pumpswap", now - 2000, 60000.0),     # 33 min: 30m snapshot
+                              ("PB", "TB", "B / SOL", "pumpswap", now - 8000, 60000.0),     # 2.2 h: 2h snapshot
+                              ("PC", "TC", "C / SOL", "pumpswap", now - 20 * DAY, 60000.0),  # backfill
+                              ("PD", "TD", "D / SOL", "pumpswap", now - 30 * DAY, 9e6)])    # not a graduation
+            sleeps, clock = [], [0.0]
+
+            def sleep(s):
+                sleeps.append(s)
+                clock[0] += s
+
+            c = FakeClient()
+            out = dexsnap.collect(now=now, client=c, lt_db=lt, sleep=sleep, clock=lambda: clock[0])
+            self.assertEqual(out["snap"], 2)
+            self.assertEqual(sorted(c.order_calls), ["TA", "TB", "TC"])
+            self.assertTrue(all(s <= dexsnap.ORDER_GAP_S for s in sleeps))
+            self.assertGreaterEqual(len(sleeps), 2)
+            con = dexsnap.ro(dexsnap.db_path(lt))
+            snaps = {r[0]: r[1:] for r in con.execute("SELECT token, kind, website, x, telegram, boosts, paid "
+                                                      "FROM dex_snap")}
+            self.assertEqual(snaps["TA"][0], "30m")
+            self.assertEqual(snaps["TB"][0], "2h")
+            self.assertEqual(snaps["TA"][1:4], ("https://example.org", "https://x.com/example", "https://t.me/example"))
+            self.assertEqual(snaps["TA"][5], 1)
+            o, b = con.execute("SELECT orders, boosts FROM dex_orders WHERE token='TC'").fetchone()
+            self.assertEqual([k for _t, k in dexsnap.paid_times(o, b)], ["tokenProfile", "boost"])
+            self.assertEqual(dexsnap.paid_times(o, b)[0][0], 1796000000)   # milliseconds -> seconds
+            con.close()
+            # the second pass asks nobody again
+            c2 = FakeClient()
+            dexsnap.collect(now=now + 60, client=c2, lt_db=lt, sleep=sleep, clock=lambda: clock[0])
+            self.assertEqual(c2.order_calls, [])
+
+    def test_failure_retried_then_given_up_and_budget(self):
+        with tempfile.TemporaryDirectory() as t:
+            now = NOW
+            lt = self._lt(t, [(f"P{i}", f"T{i}", "X / SOL", "pumpswap", now - (10 + i) * DAY, 60000.0)
+                              for i in range(10)])
+            clock = [0.0]
+
+            def sleep(s):
+                clock[0] += s
+
+            c = FakeClient(fail={"T0"})
+            out = dexsnap.collect(now=now, client=c, lt_db=lt, sleep=sleep, clock=lambda: clock[0], log=lambda s: None,
+                                  budget_s=dexsnap.ORDER_GAP_S * 3.5)
+            self.assertLessEqual(len(c.order_calls), 5)      # the budget stops the pass
+            self.assertEqual(out["errors"], 1)
+            for k in range(1, dexsnap.MAX_TRIES + 2):
+                c = FakeClient(fail={"T0"})
+                dexsnap.collect(now=now + k * 7200, client=c, lt_db=lt, sleep=sleep, clock=lambda: clock[0],
+                                log=lambda s: None)
+            con = dexsnap.ro(dexsnap.db_path(lt))
+            st, tries = con.execute("SELECT status, tries FROM dex_orders WHERE token='T0'").fetchone()
+            con.close()
+            self.assertEqual(st, "error")
+            self.assertEqual(tries, dexsnap.MAX_TRIES)
+            c = FakeClient(fail={"T0"})
+            dexsnap.collect(now=now + 99 * 3600, client=c, lt_db=lt, sleep=sleep, clock=lambda: clock[0],
+                            log=lambda s: None)
+            self.assertNotIn("T0", c.order_calls)
+
+    def test_no_tracker_db(self):
+        with tempfile.TemporaryDirectory() as t:
+            out = dexsnap.collect(now=NOW, client=FakeClient(), lt_db=os.path.join(t, "none.db"))
+            self.assertEqual(out["orders"], 0)
+            self.assertFalse(os.path.exists(os.path.join(t, "hkdex.db")))
+
+
+class TestJob(unittest.TestCase):
+    def test_job_writes_cache_and_survives_collector_failure(self):
+        with tempfile.TemporaryDirectory() as t:
+            make_dbs(t, n_pools=120, calls=False, wallets=False, mentions=False, tool=False, bond=False)
+            old = {k: os.environ.get(k) for k in ("LONGTAIL_DIR", "LONGTAIL_DB", "KOL_DB", "WALLET_DB", "HYPE_DB",
+                                                  "PAPER_DB", "PROPOSALS_DB", "BOND_MODEL_DB")}
+            os.environ["LONGTAIL_DIR"] = t
+            os.environ.pop("LONGTAIL_DB", None)
+            for k in ("KOL_DB", "WALLET_DB", "HYPE_DB", "PAPER_DB", "PROPOSALS_DB", "BOND_MODEL_DB"):
+                os.environ[k] = os.path.join(t, "none_" + k.lower() + ".db")
+
+            class Broken:
+                def tokens(self, *a):
+                    raise RuntimeError("down")
+
+                def orders_and_boosts(self, *a):
+                    raise RuntimeError("down")
+            lines = []
+            try:
+                K.job(now=int(time.time()), client=Broken(), log=lines.append)
+                d = K.read_cache()
+                self.assertIsNotNone(d)
+                self.assertEqual(d["window"]["n_graduations"], 120)
+                # fresh cache: the next run only collects
+                c = d["computed"]
+                K.job(now=int(time.time()), client=Broken(), log=lines.append)
+                self.assertEqual(K.read_cache()["computed"], c)
+            finally:
+                for k, v in old.items():
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+            self.assertTrue(any(x.startswith("hkanaliza:") for x in lines))
+
+    def test_registered_in_scheduler(self):
+        import run_sched
+        names = {j[0]: j for j in run_sched.JOBS}
+        self.assertIn("hkanaliza", names)
+        args = names["hkanaliza"][2]
+        self.assertEqual(args[0][0], "longtail/hkanaliza.py")
+        self.assertTrue(os.path.isfile(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                    args[0][0])))
+
+
+if __name__ == "__main__":
+    unittest.main()
