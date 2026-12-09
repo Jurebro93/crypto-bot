@@ -36,7 +36,7 @@ PUBLIC_PATH = re.compile(r"^/(hr(/.*)?|en|robots\.txt|sitemap\.xml|influencers?(
                          r"pricing|check-influencer|methodology|cijene|provjeri-influencera|metodologija|"   # 28.11.
                          r"en/(pricing|cijene|check-influencer|methodology)|"   # 28.11.: old addresses, 301
                          r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"
-                         r"graduation-survival(/api-usage|/check|/sample\.tsv|/data\.json|/survival\.csv)?|macro-situation|hackathon|"   # 9.12. (LT2): the two public data files, noindex, nofollow   # 8.12. (HK-LISTA): the judges' sample list, noindex, nofollow   # 8.12. (ui/ltcheck): the token check   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
+                         r"graduation-survival(/api-usage|/check|/sample\.tsv|/data\.json|/survival\.csv)?|macro-situation|hackathon(/what-to-do|/winners(/[a-z0-9-]+)?|/wallets|/coingecko|/analysis\.json)?|"   # 9.12. (HK-STRANICE): the cluster subpages   # 9.12. (LT2): the two public data files, noindex, nofollow   # 8.12. (HK-LISTA): the judges' sample list, noindex, nofollow   # 8.12. (ui/ltcheck): the token check   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
                          r"embed/.*|static/landing/.*|share/novosti\.png)$")
 
 
@@ -745,7 +745,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, register.page_html(qs).encode("utf-8"))
         if path in NEW_PUBLIC or path in NEW_ALIASES:   # 28.11.: prices, the free check, the methodology
             return self._new_public(path, qs)
-        if path in ("/hackathon", "/hr/hackathon"):   # 8.12. (ui/hackathon): the judges' page, noindex, not in the sitemap
+        if path in ("/hackathon", "/hr/hackathon") or path.startswith(("/hackathon/", "/hr/hackathon/")):
+            # 8.12. (ui/hackathon) + 9.12. (ui/hkpages): the judges' cluster, noindex, nofollow (ui/hkpages.is_path; not
+            # imported here, so a broken cluster module never costs another page)
             return self._hackathon(path)
         if path == "/graduation-survival/sample.tsv":   # 8.12. (HK-LISTA): the judges' sample list, plain text
             return self._longtail_sample()
@@ -1785,8 +1787,22 @@ class Handler(BaseHTTPRequestHandler):
         """8.12. (ui/hackathon): GET the judges' page; POST its README form (shown only in this answer, never cached).
         The typed password is not logged."""
         from ui import hackathon
-        self._public, self._index, self._robots = True, False, "noindex, follow"
+        # 9.12. (HK-STRANICE): every page of the cluster is noindex, nofollow (meta and header), not in the sitemap
+        self._public, self._index, self._robots = True, False, "noindex, nofollow"
         lang = "hr" if path.startswith("/hr/") else "en"
+        sub = None
+        if not post:   # the subpages and /hackathon/analysis.json; None: the overview
+            try:
+                from ui import hkpages
+                sub = hkpages.route(path)
+            except Exception as e:  # noqa: BLE001 - the overview stands without the cluster module, a subpage is a 404
+                print(f"hackathon: hkpages: {type(e).__name__}: {e}"[:200], flush=True)
+                if path not in ("/hackathon", "/hr/hackathon"):
+                    sub = (404, b"<!doctype html><meta charset=utf-8><meta name=robots content=\"noindex,nofollow\">"
+                                b"<p>Not found.</p>", "text/html")
+        if sub is not None:
+            code, body, ctype = sub
+            return self._send(code, body, ctype, cache_control="public, max-age=300" if code == 200 else None)
         if not post:
             return self._send(200, hackathon.page(lang).encode("utf-8"))
         form = dict(parse_qsl(self._read_body(4000).decode("utf-8", "replace")))

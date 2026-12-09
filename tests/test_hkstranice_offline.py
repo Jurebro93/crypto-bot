@@ -1,0 +1,726 @@
+"""The Hackathon cluster pages (ui/hkpages.py, ui/hkbar.py, 9.12.2026, HK-STRANICE), offline.
+
+Every route answers in EN and HR from a fixture dict of the analysis contract (v = 1) and from "no cache" (the
+"Being measured, back soon" line); an unknown winner or subpath is a 404; noindex, nofollow in the meta and the header;
+no "None"/"nan" in a page; wallet addresses only on the cluster pages (never on /hackathon itself, the home page or a
+coin page); a token name with </script> or quotes cannot break a page; the cluster bar is on every cluster page, the
+tracker and the token check; the menu starts with the Hackathon group and the home page has its banner while the
+switch is on. The fixture is made up: symbols like SAMPLE1, addresses that are base58 but belong to nobody."""
+import html as html_lib
+import http.client
+import json
+import os
+import re
+import sys
+import tempfile
+import threading
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from ui import hackathon as H  # noqa: E402
+from ui import hkbar  # noqa: E402
+from ui import hkpages as K  # noqa: E402
+
+B58 = re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b")
+
+
+def addr(tag):
+    """A made-up base58 string of 44 characters (no 0, O, I, l), not a real account."""
+    s = (tag + "Hk9Test8Wa77etNotRea1Account2345678abcdefghijkmnopqrstuvwxyz")[:44]
+    assert re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{44}", s), s
+    return s
+
+
+W1, W2, W3, CR, P1, P2, P3, T1 = (addr(x) for x in ("Wa", "Wb", "Wc", "Cr", "Pa", "Pb", "Pc", "Ta"))
+EVIL = 'Evil</script><script>alert(1)</script>"q\'<b>'
+
+
+def fixture():
+    ts = 1764000000
+    return {
+        "v": 1, "computed": ts + 9 * 86400,
+        "window": {"from": ts - 60 * 86400, "to": ts, "n_graduations": 12345, "launchpads": ["pump.fun", "letsbonk"]},
+        "method": ["Each graduation counts from when we first saw it.", "Rules were found on older months and checked "
+                   "on the newest month."],
+        "inventory": [{"source": "Tracker", "what": "graduations with hourly candles", "rows": 12345,
+                       "from_ts": ts - 60 * 86400, "to_ts": ts},
+                      {"source": None, "what": "dropped: no source"}],
+        "tried": 48,
+        "rules": [
+            {"id": "r1", "launchpad": "pump.fun", "entry": {"kind": "age", "value": 30, "label": "30 min after bonding"},
+             "factors": [{"key": "mcap", "label": "Market value at entry", "value": "≥ $250k"}],
+             "outcome": {"key": "x2_before_half", "label": "2× before halving"},
+             "n": 812, "rate": 0.31, "lo": 0.28, "hi": 0.34, "base": {"n": 5000, "rate": 0.18},
+             "older": {"n": 600, "rate": 0.32, "lo": 0.28, "hi": 0.36}, "newest": {"n": 212, "rate": 0.29,
+                                                                                    "lo": 0.23, "hi": 0.35},
+             "held": True, "entry_to_top": {"median": 1.8, "p75": 3.4}, "after": {"h24_median": 0.71,
+                                                                                    "d7_median": 0.42},
+             "text": "In the past, 31% of pump.fun graduations above $250k 30 min after bonding reached 2× before "
+                     "halving (n = 812)."},
+            {"id": "r2", "launchpad": "bags", "entry": {"kind": "mcap", "value": None, "label": None},
+             "factors": None, "outcome": None, "n": None, "rate": float("nan"), "lo": None, "hi": None,
+             "base": None, "older": None, "newest": {}, "held": False, "entry_to_top": None, "after": None,
+             "text": None},
+        ],
+        "boxes": [
+            {"kind": "enter", "title": "Above $250k, 30 min after bonding", "lines": [
+                "In the past: 31% reached 2× before halving (n = 812; without the condition 18%, n = 5,000).",
+                "Price 24 h after the entry: median 0.71× the entry price."], "rule_ids": ["r1"]},
+            {"kind": "avoid", "title": "A creator wallet with dead launches", "lines": [
+                "In the past: 9% reached 2× (n = 402).", None, ""], "rule_ids": []},
+            {"kind": "wait", "title": None, "lines": None},
+            {"kind": "before_bonding", "title": "Before bonding", "lines": ["Measured on 3,000 tokens (n = 3,000)."]},
+        ],
+        "social": {"n_tokens_with_mentions": 3, "text": "Mentions from the free data we already collect.",
+                   "rows": [{"token": T1, "symbol": "SAMPLE1", "mentions_before_entry": 4},
+                            {"token": None, "symbol": None}]},
+        "before_bonding": {"n": 3000, "auc": 0.61, "top1_precision": 0.22, "top5_precision": 0.15,
+                           "base_rate": 0.08, "text": "Before bonding the signal is weak.",
+                           "signals": ["buyers in the first hour", None]},
+        "wallets": [
+            {"wallet": W1, "first_buyer_in": 14, "x2": 6, "dead": 5, "tracked": True,
+             "recent": [{"symbol": "SAMPLE1", "pool": P1, "ts": ts, "x": 3.2}, {"symbol": None}],
+             "text": "First buyer in 14 graduated tokens in 60 days."},
+            {"wallet": "not-an-address", "first_buyer_in": 3},
+            {"wallet": W2, "first_buyer_in": None, "x2": None, "dead": float("nan"), "tracked": None,
+             "recent": None, "text": None},
+        ],
+        "winners": [
+            {"slug": "sample1", "token": T1, "pool": P1, "name": EVIL, "symbol": "SAMPLE1", "launchpad": "pump.fun",
+             "graduated_ts": ts - 5 * 86400, "fdv_grad": 69000,
+             "entry": {"kind": "tool", "ts": ts - 5 * 86400 + 1800, "mcap": 250000, "price": 0.00025,
+                       "source": "rule", "rule_id": "r1"},
+             "top": {"ts": ts - 4 * 86400, "x_from_entry": 7.5, "mcap": 1875000},
+             "after": {"h24_x": 0.8, "d7_x": 2.1, "now_x": 0.4},
+             "why": ["Fresh wallets kept buying in the first hour.", None],
+             "spot_next": ["Market value above $250k 30 min after bonding."],
+             "timeline": [{"ts": ts - 5 * 86400, "kind": "bonding", "text": "Graduated on pump.fun"},
+                          {"ts": ts - 4 * 86400, "kind": "top", "text": "Top at 7.5× the entry"},
+                          {"ts": None, "kind": "x", "text": None}],
+             "first_buyers": [{"wallet": W1, "ts": ts - 5 * 86400 + 30, "prior": {"n": 14, "x2": 6, "dead": 5},
+                               "tracked": True}, {"wallet": "bad", "ts": 1}],
+             "tracked_wallets": [{"wallet": W3, "ts": ts - 5 * 86400 + 600, "side": "buy", "sol": 1.5}],
+             "calls": [{"handle": "@sample_caller", "ts": ts - 5 * 86400 + 3600, "mcap": 400000}],
+             "mentions": [{"ts": ts - 5 * 86400, "n": 3}, {"ts": None, "n": 1}],
+             "dex": {"paid_profile_ts": ts - 5 * 86400 + 900, "website": "https://sample.invalid", "x": "sample_x",
+                     "telegram": None, "boosts": 2, "as_of": ts + 9 * 86400},
+             "creator": {"wallet": CR, "launched": 7, "died": 5, "crashed": 2, "period": "60 days"},
+             "holders": {"top10_share": 0.31, "n": 1520, "note": None},
+             "lookalikes": [{"symbol": "SAMPLE2", "pool": P2, "why_similar": "same first-hour buyers",
+                             "outcome": "died in 6 hours"}]},
+            {"slug": "sample3", "symbol": "SAMPLE3", "name": "Sample three", "entry": {"kind": "tool", "ts": None},
+             "top": {"x_from_entry": 3.0}, "after": {"h24_x": None, "d7_x": 1.1}},
+            {"slug": "Bad Slug!", "symbol": "SAMPLE4"},
+            {"slug": "sample5", "symbol": None, "name": None, "entry": None, "top": None, "after": None,
+             "why": None, "timeline": None, "first_buyers": None, "dex": None, "creator": None, "holders": None},
+        ],
+        "collecting": [{"what": "DexScreener snapshots", "since_ts": ts + 9 * 86400,
+                        "text": "DexScreener snapshots 30 min and 2 h after bonding"}, {"what": None}],
+    }
+
+
+def main(html):
+    body = html.split("<main", 1)[1].split("</main>", 1)[0]
+    return re.sub(r"(?s)<style>.*?</style>", "", body)
+
+
+def text(html):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", main(html)))
+
+
+SUBS = [(key, lang) for key in ("what", "winners", "wallets", "coingecko") for lang in ("en", "hr")]
+
+
+class Pages(unittest.TestCase):
+    def setUp(self):
+        self.d = fixture()
+        self.load = mock.patch.object(K, "load", return_value=self.d)
+        self.load.start()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(os.environ, {"LONGTAIL_DB": os.path.join(self.tmp.name, "none", "survival.db"),
+                                                "LONGTAIL_DIR": os.path.join(self.tmp.name, "none")})
+        self.env.start()
+        os.environ.pop("HACKATHON_MENU", None)
+
+    def tearDown(self):
+        self.env.stop()
+        self.load.stop()
+        self.tmp.cleanup()
+
+    def routes(self):
+        out = [K.SUB[k][0 if lang == "en" else 1] for k, lang in SUBS]
+        return out + ["/hackathon/winners/sample1", "/hr/hackathon/pobjednici/sample1", "/hackathon/winners/sample3",
+                      "/hackathon/winners/sample5"]
+
+    def test_every_route_answers_in_both_languages(self):
+        for path in self.routes():
+            code, body, ctype = K.route(path)
+            self.assertEqual((code, ctype), (200, "text/html"), path)
+            html = body.decode()
+            self.assertIn('<meta name=robots content="noindex,nofollow">', html, path)
+            self.assertNotIn('content="noindex,follow"', html, path)
+            self.assertIn("<nav class=hkbar", html, path)
+            self.assertEqual(html.count(" aria-current=page>"), 1, path)
+            self.assertIn("<html lang=hr>" if path.startswith("/hr/") else "<html lang=en>", html, path)
+        for path in ("/hackathon/winners/nope", "/hr/hackathon/pobjednici/nope", "/hackathon/winners/Bad%20Slug",
+                     "/hackathon/nothing", "/hr/hackathon/x/y", "/hackathon/winners/"):
+            code, body, _ct = K.route(path)
+            self.assertEqual(code, 404, path)
+            self.assertIn('content="noindex,nofollow"', body.decode(), path)
+        self.assertIsNone(K.route("/hackathon"))            # ui/hackathon renders the overview
+        self.assertIsNone(K.route("/graduation-survival"))
+
+    def test_no_none_or_nan_anywhere(self):
+        pages = [K.route(p)[1].decode() for p in self.routes()]
+        pages += [H.page(lang) for lang in ("en", "hr")]
+        for html in pages:
+            t = text(html)
+            self.assertNotRegex(t, r"\bNone\b|\bnan\b|\bNaN\b|\bnull\b|\binf\b")
+
+    def test_what_to_do_shows_boxes_rules_and_honesty(self):
+        html = K.route("/hackathon/what-to-do")[1].decode()
+        body = main(html)
+        self.assertEqual(body.count("<div class=hk-box>"), 3)      # the box without title and lines is left out
+        self.assertIn("Not financial advice", body)
+        self.assertIn("Rule combinations measured: 48", text(html))
+        self.assertIn("31% (28–34%)", body)                         # rate with its interval
+        self.assertIn("18% (n = 5,000)", body)                       # base rate with n
+        self.assertIn("0.71× · 0.42×", body)                         # price 24 h and 7 d after entry
+        self.assertIn("1.8× · 3.4×", body)                           # entry to top, median and p75
+        self.assertLess(body.index("30 min after bonding"), body.index("<td>no</td>"))   # the held rule first
+        self.assertIn("<tr id=rule-r1>", body)
+        self.assertIn('<a href=#rule-r1>The rule behind it (1) ↓</a>', body)   # the box links its rule's row
+        self.assertEqual(body.count("<a href=#rule-"), 1)            # only ids that exist
+        self.assertNotRegex(text(html), r"\b[Bb]uy\b")              # never "buy"
+        self.assertRegex(text(html), r"Computed \d{4}-\d\d-\d\d \d\d:\d\d UTC\.")   # when the cache was computed
+        self.assertIn("Izračunato ", text(K.route("/hr/hackathon/sto-sada")[1].decode()))
+        hr = K.route("/hr/hackathon/sto-sada")[1].decode()
+        self.assertIn("Izmjerenih kombinacija pravila: 48", text(hr))
+        self.assertIn("31 % (28–34 %)", main(hr))
+        self.assertIn("Not financial advice", hr)
+
+    def test_winner_cards_always_carry_24h_and_7d(self):
+        body = html_lib.unescape(main(K.route("/hackathon/winners")[1].decode()))
+        cards = re.findall(r"<div class=hkp-card>.*?</div>", body)
+        self.assertEqual(len(cards), 4)                              # "Bad Slug!" opens /hackathon/winners/badslug
+        for c in cards:
+            self.assertIn("24 h after entry", c)
+            self.assertIn("7 d after entry", c)
+        self.assertIn("tool's recommendation, recorded", cards[0])  # recorded with its time
+        self.assertIn("rule entry", cards[1])                       # "tool" without a time is a rule entry
+        self.assertNotIn("tool's recommendation", cards[1])
+        self.assertIn('href="/hackathon/winners/sample1"', body)
+        self.assertIn('href="/hackathon/winners/badslug"', body)     # 9.12. (review): only its plain letters
+        self.assertNotIn("/hackathon/winners/Bad", body)
+
+    def test_winner_page_facts_wallets_and_labels(self):
+        html = K.route("/hackathon/winners/sample1")[1].decode()
+        body = main(html)
+        for a in (W1, W3, CR, T1):
+            self.assertIn(a, body)
+        self.assertIn(f'href="https://solscan.io/account/{W1}"', body)
+        self.assertIn(f'href="https://solscan.io/account/{CR}"', body)
+        self.assertNotIn("account/bad", body)
+        self.assertIn("7.5×", body)
+        self.assertIn("24 h after entry: 0.80×", body)
+        self.assertIn("7 d after entry: 2.1×", body)
+        self.assertIn("Paid DexScreener profile ordered", body)
+        self.assertIn("Links as seen today", body)
+        self.assertNotIn('href="https://sample.invalid"', body)       # the token's own links are text, not links
+        self.assertIn("Launched 7 tokens (60 days): 5 died, 2 crashed fast.", text(html))
+        self.assertIn("@sample_caller", body)
+        self.assertIn("SAMPLE2", body)
+        for word in ("scammer", "insider", "scam", "fraud"):
+            self.assertNotIn(word, text(html).lower())
+
+    def test_escaping_of_token_names(self):
+        for path in ("/hackathon/winners/sample1", "/hackathon/winners", "/hr/hackathon/pobjednici/sample1"):
+            html = K.route(path)[1].decode()
+            self.assertNotIn("</script><script>alert(1)", html, path)
+            self.assertNotIn("<b>", main(html).replace("<b>Hackathon", ""), path)
+            self.assertEqual(html.count("<script>alert"), 0, path)
+        html = K.route("/hackathon/winners/sample1")[1].decode()
+        self.assertIn("Evil&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;&quot;q&#x27;&lt;b&gt;", html)
+        title = re.search(r"<title>(.*?)</title>", html).group(1)
+        self.assertNotIn("<", title)
+
+    def test_wallets_page(self):
+        for lang, path in (("en", "/hackathon/wallets"), ("hr", "/hr/hackathon/novcanici")):
+            body = main(K.route(path)[1].decode())
+            self.assertIn(f'href="https://solscan.io/account/{W1}"', body)
+            self.assertIn(W2, body)
+            self.assertNotIn("not-an-address", body)
+            self.assertIn("SAMPLE1", body)
+            self.assertIn(f"?pool={P1}", body)
+            self.assertIn("Not financial advice", body)
+
+    def test_coingecko_page_lists_the_pages(self):
+        for lang, path in (("en", "/hackathon/coingecko"), ("hr", "/hr/hackathon/coingecko")):
+            body = main(K.route(path)[1].decode())
+            for href, *_x in K.CG_PAGES[lang]:
+                self.assertIn(f'href="{href}"', body)
+            self.assertIn("id=coingecko", body)                      # the calls table of the judges' page
+
+    def test_overview_blocks_in_order_and_without_addresses(self):
+        for lang in ("en", "hr"):
+            html = H.page(lang)
+            body = main(html)
+            self.assertIsNone(B58.search(body), lang)                # no address on /hackathon itself
+            ids = ["id=finding", "id=hk-try", "id=winners", "id=numbers", "id=coingecko", "id=readme"]
+            pos = [body.find(x) for x in ids]
+            self.assertTrue(all(p >= 0 for p in pos), list(zip(ids, pos)))
+            self.assertEqual(pos, sorted(pos), lang)
+            self.assertLess(body.index("<nav class=hkbar"), body.index("<h1>"))
+            self.assertIn('aria-current=page>' + ("Overview" if lang == "en" else "Pregled"), body)
+            self.assertIn(f'href="{K.SUB["what"][0 if lang == "en" else 1]}"', body)
+            self.assertIn(f'href="{K.SUB["winners"][0 if lang == "en" else 1]}"', body)
+            self.assertEqual(body.count("<div class=hkp-card>"), 2)  # the teaser: winners with a page and a top
+            self.assertIn(".hk-box{", html)                          # the boxes are styled here too
+            self.assertIn("31%" if lang == "en" else "31%", body)
+            self.assertIn('<meta name=robots content="noindex,nofollow">', html)
+            self.assertNotIn("</script><script>alert(1)", html)
+
+    def test_bar_links_and_highlight(self):
+        for lang in ("en", "hr"):
+            b = hkbar.bar(lang, "wallets")
+            hrefs = re.findall(r'href="([^"]+)"', b)
+            self.assertEqual(len(hrefs), 8)
+            self.assertEqual(hrefs[0], H.PATHS[lang])
+            self.assertIn(H.TRACKER[lang], hrefs)
+            self.assertEqual(hrefs[-1], H.PATHS[lang] + "#readme")
+            self.assertEqual(b.count(" aria-current=page>"), 1)
+            self.assertIn("flex-wrap:wrap", b)
+
+
+class LaneAShapes(unittest.TestCase):
+    """9.12. (review): the shapes lane HK-ANALIZA really writes: rule ids with dots and "+", a tool entry with its
+    recorded time, the creator's period as {from, to, n}, DexScreener orders not read, a wallet's recent peak, a winner
+    whose symbol is not ASCII."""
+
+    RID = "mcap_250k.pump.fun.calls1+good_caller+creator_dead.x2_before_half"
+
+    def setUp(self):
+        d = fixture()
+        d["rules"][0]["id"] = self.RID
+        d["boxes"][0]["rule_ids"] = [self.RID]
+        w = d["winners"][0]
+        ts = w["entry"]["ts"]
+        w["entry"].update(ts=ts + 240, recorded_ts=ts, recorded_mcap=240000)
+        w["creator"] = {"wallet": None, "launched": 4, "died": 3, "crashed": 1,
+                        "period": {"from": 1764000000 - 40 * 86400, "to": 1764000000 - 5 * 86400, "n": 6}}
+        w["dex"] = {"paid_profile_ts": None, "paid": [], "website": None, "x": None, "telegram": None, "boosts": None,
+                    "as_of": None, "orders_read": False}
+        d["winners"].append({"slug": "狗狗-smplpo", "symbol": "狗狗", "name": "狗狗 / SOL", "pool": P3,
+                             "entry": {"kind": "rule", "ts": 1764000000}, "top": {"x_from_entry": 5.0},
+                             "after": {"h24_x": 1.2, "d7_x": 0.3}})
+        self.d = d
+        self.load = mock.patch.object(K, "load", return_value=d)
+        self.load.start()
+
+    def tearDown(self):
+        self.load.stop()
+
+    def test_boxes_link_rules_whose_ids_have_dots(self):
+        body = main(K.route("/hackathon/what-to-do")[1].decode())
+        row = re.search(r"<tr id=(rule-[^ >]+)><td>30 min after bonding", body)
+        self.assertTrue(row, "the held rule's row has no id")
+        self.assertIn(f"<a href=#{row.group(1)}>", body)
+        self.assertEqual(len(re.findall(r"<tr id=rule-", body)), len(set(re.findall(r"<tr id=(rule-[^ >]+)", body))))
+
+    def test_tool_recommendation_shows_the_recorded_time(self):
+        rec = K._stamp(self.d["winners"][0]["entry"]["recorded_ts"])
+        later = K._stamp(self.d["winners"][0]["entry"]["ts"])
+        for path in ("/hackathon/winners", "/hackathon/winners/sample1"):
+            body = html_lib.unescape(main(K.route(path)[1].decode()))
+            self.assertIn(f"tool's recommendation, recorded {rec} UTC", body, path)
+            self.assertNotIn(f"recorded {later}", body, path)
+
+    def test_creator_record_with_its_period_without_an_address(self):
+        t = text(K.route("/hackathon/winners/sample1")[1].decode())
+        self.assertIn("4", t)
+        self.assertRegex(t, r"Creator")
+        self.assertIn(K._date(self.d["winners"][0]["creator"]["period"]["from"], "en"), t)
+        self.assertIn(K._date(self.d["winners"][0]["creator"]["period"]["to"], "en"), t)
+        self.assertNotIn("account/None", t)
+        hr = text(K.route("/hr/hackathon/pobjednici/sample1")[1].decode())
+        self.assertIn("Sva bondanja ovog kreatora u našim podacima: 6, od ", hr)
+        self.assertNotIn("..", hr)
+
+    def test_dex_orders_not_read_claim_nothing(self):
+        t = text(K.route("/hackathon/winners/sample1")[1].decode())
+        self.assertNotIn("No paid DexScreener profile seen", t)
+        d = self.d["winners"][0]
+        d["dex"] = {"paid_profile_ts": None, "paid": [{"ts": 1764000000, "kind": "boost", "before_entry": False}],
+                    "orders_read": True}
+        t = text(K.route("/hackathon/winners/sample1")[1].decode())
+        self.assertIn("boost", t)
+        self.assertIn(K._stamp(1764000000), t)
+
+    def test_wallet_recent_tokens_carry_no_bare_multiple(self):
+        body = main(K.route("/hackathon/wallets")[1].decode())
+        self.assertIn("SAMPLE1", body)
+        self.assertNotIn("3.2×", body)       # a peak without the price 24 h and 7 d after an entry is not shown
+
+    def test_a_winner_with_a_non_ascii_symbol_still_has_a_page(self):
+        body = main(K.route("/hackathon/winners")[1].decode())
+        self.assertIn("狗狗", body)
+        hrefs = re.findall(r'href="(/hackathon/winners/[^"]+)"', body)
+        self.assertEqual(len(hrefs), 5, hrefs)
+        self.assertEqual(hrefs[-1], "/hackathon/winners/smplpo")
+        self.d["winners"].append(dict(self.d["winners"][-1], symbol="SECOND"))   # the same slug twice: one card
+        self.assertEqual(len(re.findall(r'href="/hackathon/winners/smplpo"',
+                                        main(K.route("/hackathon/winners")[1].decode()))), 1)
+        for h in hrefs:
+            self.assertTrue(re.fullmatch(r"/hackathon/winners/[a-z0-9][a-z0-9-]*", h), h)
+            self.assertEqual(K.route(h)[0], 200, h)
+        self.assertIn("狗狗", main(K.route(hrefs[-1])[1].decode()))
+
+    def test_a_rule_entry_names_its_rule_and_links_it(self):
+        """9.12. (second review): a judge reading "rule entry" on a winner page could not tell which rule. Lane
+        HK-ANALIZA sends entry.rule_id and entry.source (the entry's label); the facts name it and link the rule's row
+        on "What to do now" when the rule is in the table (a fallback id like "mcap_250k.all.base" is not)."""
+        w = self.d["winners"][1]                                       # sample3
+        w["entry"] = {"kind": "rule", "ts": 1764000000, "mcap": 250000, "rule_id": self.RID,
+                      "source": "that first reached 250k $ market cap"}
+        for lang, path, what in (("en", "/hackathon/winners/sample3", "/hackathon/what-to-do"),
+                                 ("hr", "/hr/hackathon/pobjednici/sample3", "/hr/hackathon/sto-sada")):
+            body = main(K.route(path)[1].decode())
+            self.assertIn(f'href="{what}#rule-{self.RID}"', body, lang)
+            self.assertIn("30 min after bonding", body, lang)            # the rule's own entry label first
+            self.assertNotIn("tool's recommendation", body)
+        self.assertIn("rule entry: 30 min after bonding", text(K.route("/hackathon/winners/sample3")[1].decode()))
+        w["entry"]["source"] = "rule entry"                              # lane A's SAMPLE: a kind, not a label
+        self.assertNotIn("rule entry: rule entry", text(K.route("/hackathon/winners/sample3")[1].decode()))
+        w["entry"]["source"] = "that first reached 250k $ market cap"
+        w["entry"]["rule_id"] = "mcap_250k.all.base"                    # the fallback: named, not linked
+        html = K.route("/hackathon/winners/sample3")[1].decode()
+        self.assertNotIn("#rule-", main(html))
+        self.assertIn("rule entry: tokens that first reached 250k $ market cap", text(html))
+
+    def test_judge_readability(self):
+        """9.12. (second review): what a judge reading the pages for the first time could not tell."""
+        self.d["rules"][0]["entry"]["label"] = "that first reached 250k $ market cap"   # lane A's label, a fragment
+        what = main(K.route("/hackathon/what-to-do")[1].decode())
+        self.assertIn(f"<tr id=rule-{self.RID}><td>Tokens that first reached 250k $ market cap", what)
+        for path, want in (("/hackathon/wallets", "Followed by MemeSonar"), ("/hr/hackathon/novcanici",
+                                                                           "Prati ga MemeSonar"),
+                           ("/hackathon/winners/sample1", "Followed by MemeSonar")):
+            self.assertIn(want, text(K.route(path)[1].decode()), path)
+            self.assertNotIn(">Tracked<", K.route(path)[1].decode(), path)
+        note = "Rečenice iz analize"
+        for path in ("/hr/hackathon/sto-sada", "/hr/hackathon/pobjednici", "/hr/hackathon/novcanici",
+                     "/hr/hackathon/pobjednici/sample1"):
+            self.assertIn(note, text(K.route(path)[1].decode()), path)  # lane A writes them in English
+        self.assertNotIn(note, text(K.route("/hr/hackathon/coingecko")[1].decode()))
+
+    def test_no_rule_measured_yet_is_not_called_a_finding(self):
+        """9.12. (second review): lane HK-ANALIZA's empty answer (no graduations yet: rules [], tried 0) made the
+        overview say "No rule held on the newest data yet", as if rules had been measured and failed."""
+        empty = {"v": 1, "computed": 1764000000, "window": {"from": None, "to": None, "n_graduations": 0},
+                 "method": ["The tracker has no graduations with a price path yet."], "tried": 0, "rules": [],
+                 "boxes": [{"kind": "wait", "title": "Being measured", "lines": ["No graduations yet."]}],
+                 "winners": [], "wallets": []}
+        for lang, want, nope in (("en", "Being measured, back soon.", "No rule held"),
+                                 ("hr", "Mjeri se, vraćamo se uskoro.", "Nijedno pravilo")):
+            body = text("<main>" + K.overview_finding(lang, empty) + "</main>")
+            self.assertIn(want, body)
+            self.assertNotIn(nope, body)
+            self.assertIn("No graduations yet.", body)                  # the box still says why
+        for r in self.d["rules"]:                                        # rules measured, none held: said so
+            r["held"] = False
+        self.assertIn("No rule held", text("<main>" + K.overview_finding("en", self.d) + "</main>"))
+
+    def test_croatian_to_the_top_in_the_genitive(self):
+        """9.12. (second review): the HR card read "od ulaz po pravilu do vrha" / "od preporuka alata do vrha"; the
+        owner's words are "od preporuke alata (ili ulaza po pravilu) do vrha"."""
+        body = text(K.route("/hr/hackathon/pobjednici")[1].decode())
+        self.assertIn("od preporuke alata do vrha", body)               # sample1: a recorded recommendation
+        self.assertIn("od ulaza po pravilu do vrha", body)
+        self.assertNotIn("od ulaz po", body)
+        self.assertNotIn("od preporuka", body)
+        en = text(K.route("/hackathon/winners")[1].decode())
+        self.assertIn("from the tool's recommendation to the top", html_lib.unescape(en))
+        self.assertIn("from the rule entry to the top", en)
+
+    def test_absurd_timestamps_cost_no_block(self):
+        self.d["computed"] = 1e300
+        self.d["winners"][0]["top"]["ts"] = 1e300
+        with mock.patch("builtins.print") as log:
+            what = main(K.route("/hackathon/what-to-do")[1].decode())
+            win = main(K.route("/hackathon/winners/sample1")[1].decode())
+        self.assertIn("<div class=hk-box>", what)
+        self.assertIn("id=facts", win)
+        self.assertFalse(log.called, log.call_args_list)
+
+    def test_rules_for_all_launchpads_say_so(self):
+        self.d["rules"][0]["launchpad"] = "all"
+        self.assertIn("30 min after bonding (all launchpads)", text(K.route("/hackathon/what-to-do")[1].decode()))
+        self.assertIn("30 min after bonding (svi launchpadi)", text(K.route("/hr/hackathon/sto-sada")[1].decode()))
+
+
+class NoCache(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(os.environ, {"LONGTAIL_DIR": os.path.join(self.tmp.name, "lt"),
+                                                "LONGTAIL_DB": os.path.join(self.tmp.name, "lt", "survival.db")})
+        self.env.start()
+        K._memo.update(key=None, d=None, json=None)
+
+    def tearDown(self):
+        self.env.stop()
+        K._memo.update(key=None, d=None, json=None)
+        self.tmp.cleanup()
+
+    def test_being_measured_everywhere(self):
+        self.assertIsNone(K.load())
+        for key, lang in SUBS:
+            code, body, _ct = K.route(K.SUB[key][0 if lang == "en" else 1])
+            self.assertEqual(code, 200)
+            if key != "coingecko":
+                want = "Being measured, back soon." if lang == "en" else "Mjeri se, vraćamo se uskoro."
+                self.assertIn(want, body.decode(), (key, lang))
+        self.assertEqual(K.route("/hackathon/winners/sample1")[0], 404)
+        for lang, want in (("en", "Being measured, back soon."), ("hr", "Mjeri se, vraćamo se uskoro.")):
+            body = main(H.page(lang))
+            self.assertEqual(body.count(want), 2, lang)              # the finding and the winners
+        code, body, ctype = K.route(K.JSON_PATH)
+        self.assertEqual((code, ctype), (404, "application/json"))
+        self.assertEqual(json.loads(body), {"error": "not computed yet"})
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "lt")))   # reading creates nothing
+
+    def test_cache_file_is_read_and_served(self):
+        os.makedirs(os.path.join(self.tmp.name, "lt"))
+        path = K.cache_path()
+        d = fixture()
+        d["winners"][0]["name"] = "Plain"
+        d["rules"][1]["rate"] = None                                 # JSON has no nan
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        with mock.patch.dict(sys.modules, {"longtail.hkanaliza": None}):   # before lane HK-ANALIZA: read directly
+            self.assertEqual(K.load()["tried"], 48)
+            code, body, ctype = K.route(K.JSON_PATH)
+            self.assertEqual((code, ctype), (200, "application/json"))
+            self.assertEqual(json.loads(body)["tried"], 48)
+            self.assertEqual(K.route("/hackathon/winners/sample1")[0], 200)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(dict(d, v=2), f)                               # another version: not read
+        os.utime(path, ns=(1, 1))
+        with mock.patch.dict(sys.modules, {"longtail.hkanaliza": None}):
+            self.assertIsNone(K.load())
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("{broken")
+        os.utime(path, ns=(2, 2))
+        with mock.patch.dict(sys.modules, {"longtail.hkanaliza": None}):
+            self.assertIsNone(K.load())
+
+    def test_lane_a_reader_is_used_when_present(self):
+        import types
+        mod = types.ModuleType("longtail.hkanaliza")
+        mod.read_cache = lambda path=None: {"v": 1, "tried": 7}
+        os.makedirs(os.path.join(self.tmp.name, "lt"))
+        with open(K.cache_path(), "w", encoding="utf-8") as f:
+            f.write("{}")
+        with mock.patch.dict(sys.modules, {"longtail.hkanaliza": mod}):
+            self.assertEqual(K.load(), {"v": 1, "tried": 7})
+            mod.read_cache = lambda path=None: (_ for _ in ()).throw(OSError("x"))
+            K._memo.update(key=None)
+            self.assertIsNone(K.load())                              # a broken reader is "being measured"
+
+    def test_any_shape_renders(self):
+        bad = {"v": 1, "window": [], "method": "x", "inventory": {}, "tried": "many", "rules": [None, 1, "x", {}],
+               "boxes": "x", "social": [], "before_bonding": 3, "wallets": {}, "collecting": None,
+               "winners": [None, {"slug": "ok", "entry": "x", "top": [], "after": 1, "why": "x", "timeline": [1],
+                                  "first_buyers": [None], "dex": [], "creator": "x", "holders": [], "lookalikes": 5,
+                                  "calls": [{"handle": None}], "mentions": "x"}]}
+        with mock.patch.object(K, "load", return_value=bad):
+            for path in ["/hackathon/what-to-do", "/hackathon/winners", "/hackathon/winners/ok", "/hackathon/wallets"]:
+                code, body, _ct = K.route(path)
+                self.assertEqual(code, 200, path)
+                self.assertNotRegex(text(body.decode()), r"\bNone\b|\bnan\b")
+            for lang in ("en", "hr"):
+                self.assertIn("<h1>", H.page(lang))
+
+
+class Elsewhere(unittest.TestCase):
+    """The bar on the tracker and the check, the menu, the banner, and no address outside the cluster."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(os.environ, {"LONGTAIL_DB": os.path.join(self.tmp.name, "none", "survival.db"),
+                                                "LONGTAIL_DIR": os.path.join(self.tmp.name, "none"),
+                                                "KOL_DB": os.path.join(self.tmp.name, "kol.db")})
+        self.env.start()
+        os.environ.pop("HACKATHON_MENU", None)
+        self.load = mock.patch.object(K, "load", return_value=fixture())
+        self.load.start()
+
+    def tearDown(self):
+        self.load.stop()
+        self.env.stop()
+        self.tmp.cleanup()
+
+    def test_bar_on_tracker_and_check(self):
+        from ui import longtailpub, ltcheck
+        longtailpub.drop_cache()
+        for lang in ("en", "hr"):
+            tr = longtailpub.survival_page(lang)
+            self.assertIn("<nav class=hkbar", tr)
+            self.assertIn(f'href="{H.TRACKER[lang]}" aria-current=page', tr)
+            code, body = ltcheck.handle("GET", ltcheck.PATHS[lang], {}, None, "127.0.0.1", "UA", lang)
+            html = body.decode()
+            self.assertEqual(code, 200)
+            self.assertIn(f'href="{ltcheck.PATHS[lang]}" aria-current=page', html)
+
+    def test_check_page_says_not_financial_advice(self):
+        """9.12. (second review): the check shows how similar graduations fared (percentages); owner, 9.12.: on the
+        check page too, always with "Not financial advice"."""
+        from ui import ltcheck
+        for lang, want in (("en", "Not financial advice"), ("hr", "Nije financijski savjet")):
+            code, body = ltcheck.handle("GET", ltcheck.PATHS[lang], {}, None, "127.0.0.1", "UA", lang)
+            self.assertEqual(code, 200)
+            self.assertIn(want, text(body.decode()))
+
+    def test_menu_starts_with_the_hackathon_group(self):
+        from ui import sitenav
+        for lang in ("en", "hr"):
+            m = sitenav.menu(lang)
+            self.assertEqual(m[0][0], "hackathon")
+            self.assertEqual(m[0][2], H.PATHS[lang])
+            flat = [h for _k, _l, _h, _d, rows in m for h, _n, _x in rows]
+            self.assertEqual(len(flat), len(set(flat)))              # the tracker and Hackathon only once
+            self.assertIn(H.TRACKER[lang], [h for h, _n, _x in m[0][4]])
+            foot = re.findall(r"href=([^ >]+)", sitenav.footer(lang))
+            self.assertEqual(foot[0], H.PATHS[lang])
+            self.assertEqual(len(foot), 7)
+            self.assertNotIn(H.TRACKER[lang], foot)
+            self.assertTrue(sitenav.mobile(lang).index(H.PATHS[lang]) < sitenav.mobile(lang).index("/blog"))
+        with mock.patch.object(H, "MENU", False):
+            for lang in ("en", "hr"):
+                self.assertNotEqual(sitenav.menu(lang)[0][0], "hackathon")
+                self.assertNotIn(H.PATHS[lang], sitenav.footer(lang) + sitenav.mobile(lang))
+
+    def test_tablet_top_bar_switches_to_the_phone_menu_while_the_group_is_on(self):
+        """9.12. (second review): with the fifth group the desktop bar needs about 860 px; from 761 to about 860 px
+        (iPad portrait) its labels wrapped and Pricing was pushed off the screen (measured in headless Chrome). While
+        the Hackathon group is there, the phone menu (☰) is used up to 960 px."""
+        from ui import sitenav
+        for lang in ("en", "hr"):
+            self.assertEqual(sitenav.nav(lang).count("'dd hm hkdd'"), 1)
+        css = sitenav.CSS.replace("\n", "")
+        m = re.search(r"@media\(max-width:(\d+)px\)\{([^@]*?\.hkdd[^@]*)\}", css)
+        self.assertTrue(m, "no rule for the bar with the Hackathon group")
+        self.assertGreaterEqual(int(m.group(1)), 900)
+        self.assertIn(".mnav{display:block}", m.group(2))
+        self.assertIn(".hm{display:none}", m.group(2))
+        with mock.patch.object(H, "MENU", False):
+            for lang in ("en", "hr"):
+                self.assertNotIn("hkdd", sitenav.nav(lang))
+
+    def test_home_banner_only_while_the_menu_is_on_and_no_address(self):
+        from ui import landing
+        for lang, want in (("en", "Long Tail hackathon: for judges →"), ("hr", "Long Tail hackathon: za suce →")):
+            html = landing.page_html({}, lang=lang)
+            self.assertIn(want, html)
+            self.assertIn(f"href={H.PATHS[lang]} ", html)
+            for a in (W1, W2, W3, CR, T1, P1):
+                self.assertNotIn(a, html)
+            with mock.patch.object(H, "MENU", False):
+                self.assertNotIn("ns-hk", landing.page_html({}, lang=lang))
+
+    def test_no_cluster_address_on_a_coin_page(self):
+        from ui import public
+        for path in ("/coin/sample1", "/hr/coin/sample1", "/solana-meme-coins"):
+            r = public.route(path)
+            html = r[1].decode("utf-8", "replace") if r else ""
+            for a in (W1, W2, W3, CR, T1, P1):
+                self.assertNotIn(a, html, path)
+
+
+class Server(unittest.TestCase):
+    """Through run_ui: status, X-Robots-Tag noindex, nofollow, the JSON route and the public path rule."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.env = mock.patch.dict(os.environ, {"LONGTAIL_DIR": os.path.join(cls.tmp.name, "lt"),
+                                               "LONGTAIL_DB": os.path.join(cls.tmp.name, "lt", "survival.db")})
+        cls.env.start()
+        os.environ.setdefault("DB_DIR", cls.tmp.name)
+        import run_ui
+        cls.run_ui = run_ui
+        cls.srv = run_ui.ThreadingHTTPServer(("127.0.0.1", 0), run_ui.Handler)
+        cls.srv.verbose = False
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.env.stop()
+        cls.tmp.cleanup()
+
+    def _get(self, path, method="GET"):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=60)
+        c.request(method, path)
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status, dict(r.getheaders()), data.decode("utf-8", "replace")
+
+    def test_routes_headers_and_json(self):
+        with mock.patch.object(K, "load", return_value=fixture()):
+            for path in ["/hackathon", "/hr/hackathon"] + [K.SUB[k][i] for k in K.SUB for i in (0, 1)] + \
+                    ["/hackathon/winners/sample1", "/hr/hackathon/pobjednici/sample1"]:
+                st, hd, html = self._get(path)
+                self.assertEqual(st, 200, path)
+                self.assertEqual(hd.get("X-Robots-Tag"), "noindex, nofollow", path)
+                self.assertIn('content="noindex,nofollow"', html, path)
+                self.assertTrue(self.run_ui.PUBLIC_PATH.match(path), path)
+                st, _hd, body = self._get(path, "HEAD")
+                self.assertEqual((st, body), (200, ""), path)
+            st, hd, body = self._get("/hackathon/winners/nope")
+            self.assertEqual((st, hd.get("X-Robots-Tag")), (404, "noindex, nofollow"))
+        st, hd, body = self._get(K.JSON_PATH)
+        self.assertEqual(st, 404)
+        self.assertTrue(hd.get("Content-Type", "").startswith("application/json"))
+        self.assertEqual(hd.get("X-Robots-Tag"), "noindex, nofollow")
+        self.assertIn("error", json.loads(body))
+        d = fixture()
+        d["rules"][1]["rate"] = None
+        with mock.patch.object(K, "load", return_value=d):
+            K._memo.update(json=None)
+            st, hd, body = self._get(K.JSON_PATH)
+            self.assertEqual(st, 200)
+            self.assertEqual(json.loads(body)["tried"], 48)
+            self.assertEqual(hd.get("X-Robots-Tag"), "noindex, nofollow")
+
+    def test_a_broken_cluster_module_costs_only_its_own_pages(self):
+        """9.12. (review): run_ui imports ui/hkpages only for the cluster's own paths."""
+        import ui
+        saved = getattr(ui, "hkpages", None)
+        try:
+            if saved is not None:
+                del ui.hkpages
+            with mock.patch.dict(sys.modules, {"ui.hkpages": None}):   # every import of it fails
+                st, _hd, _b = self._get("/graduation-survival/sample.tsv")
+                self.assertIn(st, (200, 404, 503))                       # answered, not a dropped connection
+                st, hd, _b = self._get("/hackathon/what-to-do")
+                self.assertEqual((st, hd.get("X-Robots-Tag")), (404, "noindex, nofollow"))
+                st, hd, html = self._get("/hackathon")
+                self.assertEqual(st, 200)
+                self.assertIn('content="noindex,nofollow"', html)
+        finally:
+            if saved is not None:
+                ui.hkpages = saved
+
+    def test_not_in_sitemap(self):
+        from ui import public
+        public.drop_caches()
+        sm = public.route("/sitemap.xml")[1].decode()
+        self.assertNotIn("hackathon", sm)
+        self.assertNotIn("hackathon", public.route("/robots.txt")[1].decode())
+
+
+if __name__ == "__main__":
+    unittest.main()

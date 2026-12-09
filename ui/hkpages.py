@@ -1,0 +1,1242 @@
+"""The subpages of the Hackathon cluster (9.12.2026, HK-STRANICE; owner: "graduation, survival i hackathon page ...
+jedno ... umreženo", "više tih podstranica na koje suci mogu kliknuti, otići i vidjeti konkretne podatke").
+
+  /hackathon/what-to-do            /hr/hackathon/sto-sada          the yellow "what to do now" boxes and the rules
+                                                                    behind them (n, interval, base rate, older vs newest)
+  /hackathon/winners               /hr/hackathon/pobjednici        one card per winning token
+  /hackathon/winners/<slug>        /hr/hackathon/pobjednici/<slug> the deep page of one winner (unknown slug: 404)
+  /hackathon/wallets               /hr/hackathon/novcanici         wallets with public addresses, facts only
+  /hackathon/coingecko             /hr/hackathon/coingecko         how the CoinGecko API is used, and the other pages
+                                                                    built on CoinGecko / GeckoTerminal data
+  /hackathon/analysis.json                                          the analysis cache as JSON (404 before it exists)
+
+Data: only the analysis cache that longtail/hkanaliza.py (lane HK-ANALIZA) writes next to the tracker's database
+(hkanaliza.json, contract v = 1). This module never computes anything and never opens a database; every field of the
+dict is optional (missing, None or empty renders as "being measured" or is left out). Pages are pure functions
+`render_*(lang, d)`; route() reads the cache once per change of the file.
+Rules (owner, 9.12.): thresholds, market-cap levels and percentages are public, always as a past measurement with n,
+never "buy", always with "Not financial advice"; "from the tool's recommendation (or the rule's entry) to the top" is
+always shown with the price 24 h and 7 d after the entry; "tool's recommendation" only for one the tool recorded at
+the time; wallet addresses only on these pages, as facts with an explorer link, no labels. noindex, nofollow (meta and
+header), not in the sitemap. Works without JavaScript; tables scroll in their own box.
+"""
+import json
+import math
+import os
+import re
+import threading
+import time
+
+from ui.html import esc
+
+CACHE_NAME = "hkanaliza.json"
+VERSION = 1
+SUB = {   # key -> (EN path, HR path)
+    "what": ("/hackathon/what-to-do", "/hr/hackathon/sto-sada"),
+    "winners": ("/hackathon/winners", "/hr/hackathon/pobjednici"),
+    "wallets": ("/hackathon/wallets", "/hr/hackathon/novcanici"),
+    "coingecko": ("/hackathon/coingecko", "/hr/hackathon/coingecko"),
+}
+OVERVIEW = ("/hackathon", "/hr/hackathon")
+WIN_PREFIX = {"en": "/hackathon/winners/", "hr": "/hr/hackathon/pobjednici/"}
+JSON_PATH = "/hackathon/analysis.json"
+SOLSCAN = "https://solscan.io/account/"
+B58 = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
+B58_IN = re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b")
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
+MAX_ROWS = 200     # a table never grows past this many rows
+MAX_TEXT = 600     # one text from the cache is cut here
+
+_memo = {"key": None, "d": None, "json": None}
+_memo_lock = threading.Lock()
+
+
+# ---------- texts -----------------------------------------------------------------------------------------------------
+
+T = {
+    "en": dict(
+        measuring="Being measured, back soon.",
+        nfa="Not financial advice. These are past measurements, not a promise about the next token.",
+        nfa_short="Not financial advice.",
+        en_note="",   # the analysis' sentences are English already (only the Croatian pages say so)
+        # what to do now
+        what_title="What to do now: what past graduations say", what_h1="What to do now",
+        what_desc="Rules measured on past graduations of pump.fun, letsbonk and bags tokens: entry, conditions, how often "
+                  "it worked, with n, interval and the check on the newest data.",
+        what_lead="Each box sums up rules that held on the newest data. Every number is a past measurement with its n, "
+                  "never a trading signal.",
+        what_more="What to do now →",
+        finding_h="The main finding",
+        finding_none="No rule held on the newest data yet; the measured rules are on the page \"What to do now\".",
+        kind={"enter": "Entry", "avoid": "Avoid", "wait": "Wait", "before_bonding": "Before bonding"},
+        rule_ref="The rule behind it ({n}) ↓",
+        rules_h="The rules behind the boxes",
+        rules_p="Every rule that was measured, the ones that held on the newest data first. Interval: 95 % (Wilson). "
+                "Base rate: the same entry without the conditions.",
+        c_entry="Entry", c_factors="Conditions (known before the entry)", c_outcome="Outcome", c_n="n",
+        c_rate="How often", c_base="Base rate", c_split="Older months → newest", c_held="Held",
+        c_top="Entry → top (median · p75)", c_after="Price 24 h · 7 d after entry (median)",
+        yes="yes", no="no",
+        tried="Rule combinations measured: {n}. Only rules that held on the newest data feed the boxes above; with "
+              "this many tries, some rules look good by chance, which is why each one is checked on later months.",
+        window="Graduations from {a} to {b} (n = {n}; launchpads: {lp}).",
+        computed="Computed {t} UTC.",
+        method_h="Method in plain words",
+        inv_h="Data linked for this analysis", inv_src="Source", inv_what="What", inv_rows="Rows", inv_period="Period",
+        social_h="Mentions before the entry (free data only)", social_tok="Token", social_n="Mentions before entry",
+        bb_h="Before bonding",
+        bb_line="Measured on {n} tokens before they graduated (base rate {b}): AUC {auc}, precision of the top 1 % {p1}, "
+                "of the top 5 % {p5}.",
+        bb_sig="Signals measured:",
+        coll_h="Being collected from today",
+        coll_since="since {d}",
+        # winners
+        win_title="Winners: graduated tokens that went far", win_h1="Winners",
+        win_desc="Graduated pump.fun, letsbonk and bags tokens that went far after the entry: why, how to spot the next "
+                 "ones, the price 24 h and 7 d after the entry.",
+        win_lead="Each card: from the tool's recommendation (or the rule's entry) to the top, always with the price 24 h "
+                 "and 7 days after that entry, so no example reads like a sure win.",
+        win_all="All winners →", win_teaser_h="Winners: tokens that went far after the entry",
+        e_tool="tool's recommendation", e_rule="rule entry", e_tool_at="tool's recommendation, recorded {t}",
+        entry_at="price taken {t}", rule_link="the rule →", lp_all="all launchpads",
+        launched="graduated {d}", to_top="from the {e} to the top", h24="24 h after entry", d7="7 d after entry",
+        top_gen={"tool": "tool's recommendation", "rule": "rule entry"},   # {e} of to_top
+        now_x="today", open="Open →",
+        x_of="{x} the entry price",
+        # winner page
+        w_title="{s}: why it went far and how to spot the next one",
+        w_desc="The token {s} after graduation: entry, top, the price 24 h and 7 d after entry, timeline, first buyers "
+               "and what similar tokens did.",
+        w_facts="Facts", f_lp="Launchpad", f_grad="Graduated", f_fdv="Market value at graduation", f_entry="Entry",
+        f_top="Top after the entry", f_after="Price after the entry", f_token="Token",
+        w_why="Why it went far", w_spot="How to spot the next one", w_tl="Timeline",
+        w_fb="First buyers and their earlier record",
+        w_fb_note="Earlier record: tokens in our data this wallet bought first, how many of them reached 2× and how many "
+                  "died. Facts from our data only; no wallet is labelled.",
+        c_wallet="Wallet", c_time="Time (UTC)", c_prior="Earlier tokens", c_x2="Reached 2×", c_dead="Died",
+        c_tracked="Followed by MemeSonar", c_side="Side", c_sol="SOL",
+        w_tw="Wallets MemeSonar follows: their trades in this token", buy="buy", sell="sell",
+        w_calls="Influencer calls", c_handle="Account", c_mcap="Market value at the call",
+        w_ment="Mentions over time", c_ment="Mentions",
+        w_dex="DexScreener", dex_paid="Paid DexScreener profile ordered {d}.", dex_nopaid="No paid DexScreener profile "
+                                                                                          "seen.",
+        dex_orders="Paid DexScreener orders (dated):", dex_before=" (before the entry)", dex_after=" (after the entry)",
+        dex_boosts="Boosts: {n}.", dex_today="Links as seen today ({d}), not at the entry:", dex_site="website",
+        w_creator="Creator wallet", cr_line="Launched {l} tokens{p}: {d} died, {c} crashed fast.",
+        cr_known="Earlier graduated tokens of this creator known at the entry: {l}; {d} of them had died, {c} had "
+                 "crashed fast.",
+        cr_period="All graduations of this creator in our data: {n}, from {a} to {b}.",
+        w_hold="Holders", w_look="Similar tokens that died", c_why_sim="Why similar", c_out="What happened",
+        w_back="All winners", not_found="This winner is not in the analysis.",
+        # wallets
+        wal_title="Wallets: first buyers of graduated tokens", wal_h1="Wallets",
+        wal_desc="Wallets that were among the first buyers of graduated tokens: public addresses with explorer links, "
+                 "how often and with what result. Facts only.",
+        wal_lead="Public addresses with a link to the Solscan explorer. Facts from our data only: in how many graduated "
+                 "tokens the wallet was among the first buyers, how many of those reached 2× and how many died. No "
+                 "wallet is labelled, and a past record says nothing certain about the next token.",
+        c_first="First buyer in", c_recent="Recent tokens",
+        # coingecko
+        cg_title="CoinGecko API: how MemeSonar uses it", cg_h1="CoinGecko API at MemeSonar",
+        cg_desc="How the Graduation Survival Tracker uses CoinGecko's on-chain API, and the other MemeSonar pages built on "
+                "CoinGecko and GeckoTerminal data.",
+        cg_lead="The tracker's numbers come from CoinGecko's on-chain API (GeckoTerminal). Below: what each job asks for, "
+                "how many calls it made, and the other MemeSonar pages built on CoinGecko data.",
+        cg_pages_h="Other MemeSonar pages built on CoinGecko data",
+        cg_link="Open",
+        nf_title="Not found", nf_p="This page is not part of the hackathon pages.",
+        json_none="not computed yet",
+    ),
+    "hr": dict(
+        measuring="Mjeri se, vraćamo se uskoro.",
+        nfa="Nije financijski savjet (Not financial advice). Ovo su prošla mjerenja, ne obećanje za sljedeći token.",
+        nfa_short="Nije financijski savjet (Not financial advice).",
+        en_note="Rečenice iz analize (okviri, pravila, razlozi, metoda) su na engleskom, kao i prijava na hackathon.",
+        what_title="Što sada: što kažu prošla bondanja", what_h1="Što sada",
+        what_desc="Pravila izmjerena na prošlim bondanjima pump.fun, letsbonk i bags tokena: ulaz, uvjeti, koliko je "
+                  "često uspjelo, s n, intervalom i provjerom na najnovijim podacima.",
+        what_lead="Svaki okvir sažima pravila koja su vrijedila i na najnovijim podacima. Svaka brojka je prošlo mjerenje "
+                  "sa svojim n, nikad signal za trgovanje.",
+        what_more="Što sada →",
+        finding_h="Glavni nalaz",
+        finding_none="Nijedno pravilo još nije vrijedilo na najnovijim podacima; izmjerena pravila su na stranici "
+                     "„Što sada”.",
+        kind={"enter": "Ulaz", "avoid": "Izbjegavaj", "wait": "Čekaj", "before_bonding": "Prije bondanja"},
+        rule_ref="Pravilo iza okvira ({n}) ↓",
+        rules_h="Pravila iza okvira",
+        rules_p="Svako izmjereno pravilo, prvo ona koja su vrijedila i na najnovijim podacima. Interval: 95 % (Wilson). "
+                "Osnovna stopa: isti ulaz bez uvjeta.",
+        c_entry="Ulaz", c_factors="Uvjeti (poznati prije ulaza)", c_outcome="Ishod", c_n="n",
+        c_rate="Koliko često", c_base="Osnovna stopa", c_split="Stariji mjeseci → najnoviji", c_held="Vrijedi",
+        c_top="Ulaz → vrh (medijan · p75)", c_after="Cijena 24 h · 7 d nakon ulaza (medijan)",
+        yes="da", no="ne",
+        tried="Izmjerenih kombinacija pravila: {n}. Okvire gore pune samo pravila koja su vrijedila i na najnovijim "
+              "podacima; uz toliko pokušaja neka pravila izgledaju dobro slučajno, zato se svako provjerava na kasnijim "
+              "mjesecima.",
+        window="Bondanja od {a} do {b} (n = {n}; launchpadi: {lp}).",
+        computed="Izračunato {t} UTC.",
+        method_h="Metoda jednostavnim riječima",
+        inv_h="Podaci povezani za ovu analizu", inv_src="Izvor", inv_what="Što", inv_rows="Redaka", inv_period="Razdoblje",
+        social_h="Spominjanja prije ulaza (samo besplatni podaci)", social_tok="Token",
+        social_n="Spominjanja prije ulaza",
+        bb_h="Prije bondanja",
+        bb_line="Izmjereno na {n} tokena prije bondanja (osnovna stopa {b}): AUC {auc}, preciznost najboljih 1 % {p1}, "
+                "najboljih 5 % {p5}.",
+        bb_sig="Izmjereni signali:",
+        coll_h="Skuplja se od danas",
+        coll_since="od {d}",
+        win_title="Pobjednici: bondani tokeni koji su otišli daleko", win_h1="Pobjednici",
+        win_desc="Bondani pump.fun, letsbonk i bags tokeni koji su nakon ulaza otišli daleko: zašto, kako prepoznati "
+                 "sljedeće, cijena 24 h i 7 d nakon ulaza.",
+        win_lead="Svaka kartica: od preporuke alata (ili ulaza po pravilu) do vrha, uvijek uz cijenu 24 h i 7 dana nakon "
+                 "tog ulaza, da nijedan primjer ne izgleda kao siguran dobitak.",
+        win_all="Svi pobjednici →", win_teaser_h="Pobjednici: tokeni koji su nakon ulaza otišli daleko",
+        e_tool="preporuka alata", e_rule="ulaz po pravilu", e_tool_at="preporuka alata, zabilježena {t}",
+        entry_at="cijena uzeta {t}", rule_link="pravilo →", lp_all="svi launchpadi",
+        launched="bondao {d}", to_top="od {e} do vrha", h24="24 h nakon ulaza", d7="7 d nakon ulaza",
+        top_gen={"tool": "preporuke alata", "rule": "ulaza po pravilu"},   # genitive after "od"
+        now_x="danas", open="Otvori →",
+        x_of="{x} cijene pri ulazu",
+        w_title="{s}: zašto je otišao daleko i kako prepoznati sljedeći",
+        w_desc="Token {s} nakon bondanja: ulaz, vrh, cijena 24 h i 7 d nakon ulaza, vremenska crta, prvi kupci i što su "
+               "napravili slični tokeni.",
+        w_facts="Činjenice", f_lp="Launchpad", f_grad="Bondao", f_fdv="Tržišna vrijednost pri bondanju", f_entry="Ulaz",
+        f_top="Vrh nakon ulaza", f_after="Cijena nakon ulaza", f_token="Token",
+        w_why="Zašto je otišao daleko", w_spot="Kako prepoznati sljedeći", w_tl="Vremenska crta",
+        w_fb="Prvi kupci i njihova ranija povijest",
+        w_fb_note="Ranija povijest: tokeni u našim podacima koje je taj novčanik kupio među prvima, koliko ih je doseglo "
+                  "2× i koliko ih je umrlo. Samo činjenice iz naših podataka; nijedan novčanik nije označen.",
+        c_wallet="Novčanik", c_time="Vrijeme (UTC)", c_prior="Raniji tokeni", c_x2="Doseglo 2×", c_dead="Umrlo",
+        c_tracked="Prati ga MemeSonar", c_side="Strana", c_sol="SOL",
+        w_tw="Novčanici koje MemeSonar prati: njihovi tradeovi u ovom tokenu", buy="kupnja", sell="prodaja",
+        w_calls="Pozivi influencera", c_handle="Račun", c_mcap="Tržišna vrijednost pri pozivu",
+        w_ment="Spominjanja kroz vrijeme", c_ment="Spominjanja",
+        w_dex="DexScreener", dex_paid="Plaćeni DexScreener profil naručen {d}.",
+        dex_nopaid="Plaćeni DexScreener profil nije viđen.",
+        dex_orders="Plaćene DexScreener narudžbe (s datumom):", dex_before=" (prije ulaza)", dex_after=" (nakon ulaza)",
+        dex_boosts="Boostovi: {n}.", dex_today="Poveznice kako izgledaju danas ({d}), ne pri ulazu:",
+        dex_site="web stranica",
+        w_creator="Novčanik kreatora", cr_line="Lansirao {l} tokena{p}: {d} umrlo, {c} se naglo srušilo.",
+        cr_known="Raniji bondani tokeni ovog kreatora poznati pri ulazu: {l}; {d} ih je umrlo, {c} se naglo srušilo.",
+        cr_period="Sva bondanja ovog kreatora u našim podacima: {n}, od {a} do {b}",   # the date ends with "."
+        w_hold="Holderi", w_look="Slični tokeni koji su umrli", c_why_sim="Zašto sličan", c_out="Što se dogodilo",
+        w_back="Svi pobjednici", not_found="Ovog pobjednika nema u analizi.",
+        wal_title="Novčanici: prvi kupci bondanih tokena", wal_h1="Novčanici",
+        wal_desc="Novčanici koji su bili među prvim kupcima bondanih tokena: javne adrese s poveznicom na explorer, "
+                 "koliko često i s kojim ishodom. Samo činjenice.",
+        wal_lead="Javne adrese s poveznicom na Solscan explorer. Samo činjenice iz naših podataka: u koliko je bondanih "
+                 "tokena novčanik bio među prvim kupcima, koliko ih je doseglo 2× i koliko ih je umrlo. Nijedan "
+                 "novčanik nije označen, a prošla povijest ne govori ništa sigurno o sljedećem tokenu.",
+        c_first="Prvi kupac u", c_recent="Nedavni tokeni",
+        cg_title="CoinGecko API: kako ga MemeSonar koristi", cg_h1="CoinGecko API u MemeSonaru",
+        cg_desc="Kako Graduation Survival Tracker koristi CoinGeckov on-chain API i ostale MemeSonar stranice napravljene "
+                "na podacima CoinGecka i GeckoTerminala.",
+        cg_lead="Brojke trackera dolaze iz CoinGeckova on-chain API-ja (GeckoTerminal). Ispod: što koji posao traži, "
+                "koliko je poziva napravio i ostale MemeSonar stranice napravljene na CoinGecko podacima.",
+        cg_pages_h="Ostale MemeSonar stranice na CoinGecko podacima",
+        cg_link="Otvori",
+        nf_title="Nije pronađeno", nf_p="Ova stranica nije dio hackathon stranica.",
+        json_none="not computed yet",
+    ),
+}
+
+# The other MemeSonar pages built on CoinGecko / GeckoTerminal data: (EN path, HR path, title, what it shows, the data)
+CG_PAGES = {
+    "en": [
+        ("/graduation-survival", "Graduation Survival Tracker",
+         "How many graduated pump.fun, letsbonk and bags tokens are alive after 1 hour, 1 day, 7 days and 30, 60 and "
+         "90 days, how they die and who launches them again.",
+         "CoinGecko on-chain API (GeckoTerminal): new pools, hourly, minute and daily OHLCV, trades, token info."),
+        ("/graduation-survival/check", "Token check",
+         "Paste a token address: did it graduate, is it still alive, who launched it, was it a rug in its first 6 hours.",
+         "CoinGecko on-chain API: the token's pools and hourly OHLCV, at most two calls per check."),
+        ("/graduation-survival/api-usage", "The judges' API card",
+         "Every CoinGecko call the tracker made, per day and per job.",
+         "The tracker's own count of its CoinGecko requests."),
+        ("/solana-meme-coins", "Solana meme coin pages",
+         "The top Solana meme coins, each with its own page (/coin/<name>): price history, holders, exchanges.",
+         "GeckoTerminal daily candles and token info (holders); CoinGecko: on which exchanges a coin is listed."),
+        ("/macro-situation", "Macro situation",
+         "What moves the whole market today: Bitcoin dominance, total market value and the spot volume of the big "
+         "exchanges, next to funding and liquidations.",
+         "CoinGecko /global (Bitcoin dominance, total market value) and exchange volume charts."),
+    ],
+    "hr": [
+        ("/hr/prezivljavanje-nakon-bondanja", "Graduation Survival Tracker",
+         "Koliko je bondanih pump.fun, letsbonk i bags tokena živo nakon 1 sata, 1 dana, 7 dana te 30, 60 i 90 dana, "
+         "kako umiru i tko ih ponovno lansira.",
+         "CoinGeckov on-chain API (GeckoTerminal): novi poolovi, satne, minutne i dnevne OHLCV svijeće, tradeovi, "
+         "podaci o tokenu."),
+        ("/hr/provjera-bondanja", "Provjera tokena",
+         "Zalijepi adresu tokena: je li bondao, je li još živ, tko ga je lansirao, je li doživio rug u prvih 6 sati.",
+         "CoinGeckov on-chain API: poolovi tokena i satne OHLCV svijeće, najviše dva poziva po provjeri."),
+        ("/graduation-survival/api-usage", "API kartica za suce",
+         "Svaki CoinGecko poziv trackera, po danu i po poslu (na engleskom).",
+         "Trackerovo vlastito brojanje CoinGecko zahtjeva."),
+        ("/hr/solana-meme-coini", "Stranice Solana meme coina",
+         "Najveći Solana meme coini, svaki sa svojom stranicom (/hr/coin/<ime>): povijest cijene, holderi, burze.",
+         "GeckoTerminal dnevne svijeće i podaci o tokenu (holderi); CoinGecko: na kojim je burzama coin izlistan."),
+        ("/hr/makro-situacija", "Makro situacija",
+         "Što danas pokreće cijelo tržište: dominacija Bitcoina, ukupna tržišna vrijednost i spot volumen velikih burzi, "
+         "uz funding i likvidacije.",
+         "CoinGecko /global (dominacija Bitcoina, ukupna tržišna vrijednost) i grafovi volumena burzi."),
+    ],
+}
+
+CSS = """<style>
+.hkp-lead{font-size:16px;max-width:820px;margin:6px 0 12px}
+.hkp-nfa{display:inline-block;font-weight:650;font-size:14px;margin:6px 0 10px;padding:6px 10px;border-radius:10px;
+background:var(--soft);border:1px solid var(--line)}
+.hk-boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin:10px 0 8px}
+.hk-box{background:#fff3bf;color:#2b2100;border:1px solid #d9b300;border-radius:16px;padding:14px 16px;min-width:0;
+overflow-wrap:anywhere}
+.hk-box h3{margin:0 0 6px;font-size:16.5px;line-height:1.3;color:#2b2100}
+.hk-box p{margin:5px 0 0;font-size:14.5px;line-height:1.45;color:#2b2100}
+.hk-box .k{display:inline-block;font-size:11.5px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;
+color:#5c4400;margin-bottom:4px}
+.hk-box a{color:#4a3500;font-weight:650;text-decoration:underline}
+.hkp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:10px 0}
+.hkp-card{border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:#fff;min-width:0;
+overflow-wrap:anywhere}
+.hkp-card h3{margin:0 0 4px;font-size:17px}.hkp-card p{margin:4px 0;font-size:14px;line-height:1.45}
+.hkp-card .hkp-m{color:var(--mut);font-size:13px}.hkp-card .hkp-x{font-size:20px;font-weight:800;margin:6px 0 2px;
+font-variant-numeric:tabular-nums}.hkp-card a.hkp-o{font-weight:650}
+.hkp-dl{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:6px 14px;margin:8px 0;font-size:14.5px}
+.hkp-dl dt{color:var(--mut)}.hkp-dl dd{margin:0;overflow-wrap:anywhere}
+.hkp-tl{margin:6px 0;padding-left:20px}.hkp-tl li{margin:5px 0;font-size:14.5px}.hkp-tl time{color:var(--mut);
+font-variant-numeric:tabular-nums;margin-right:6px}
+.hkp-w code{font-size:12.5px;word-break:break-all}.hk-tw .hkp-w code{display:inline-block;max-width:16em}
+.hk-tw td code{word-break:break-all}
+@media(max-width:600px){.hkp-dl{grid-template-columns:1fr}.hkp-dl dt{margin-top:6px}}
+</style>"""
+
+
+# ---------- the cache -------------------------------------------------------------------------------------------------
+
+def cache_path():
+    """Where lane HK-ANALIZA writes the cache (longtail/store.path's folder, without creating anything)."""
+    base = os.environ.get("LONGTAIL_DIR") or os.path.join(os.environ.get("DATA_DIR", "."), "longtail_data")
+    return os.path.join(base, CACHE_NAME)
+
+
+def _read_direct(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) and d.get("v") == VERSION else None
+
+
+def _read():
+    try:
+        from longtail import hkanaliza
+    except ImportError:   # before lane HK-ANALIZA is merged: the same file, read directly
+        return _read_direct(cache_path())
+    fn = getattr(hkanaliza, "read_cache", None)
+    if not callable(fn):
+        return _read_direct(cache_path())
+    d = fn()
+    return d if isinstance(d, dict) and d.get("v") == VERSION else None
+
+
+def load():
+    """The analysis dict (contract v = 1) or None; read again only when the file changed. Never raises."""
+    path = cache_path()
+    try:
+        st = os.stat(path)
+        key = (path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = (path, None, None)
+    with _memo_lock:
+        if _memo["key"] == key:
+            return _memo["d"]
+    try:
+        d = _read() if key[1] is not None else None
+    except Exception as e:  # noqa: BLE001 - a broken cache is "being measured", never a 500
+        print(f"hkpages: cache: {type(e).__name__}: {e}"[:200], flush=True)
+        d = None
+    with _memo_lock:
+        _memo.update(key=key, d=d, json=None)
+    return d
+
+
+def _clean(x, depth=0):
+    """The cache with every NaN or infinity as null (strict JSON), at most 12 levels deep."""
+    if isinstance(x, float) and not math.isfinite(x):
+        return None
+    if depth > 12:
+        return None
+    if isinstance(x, dict):
+        return {str(k): _clean(v, depth + 1) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_clean(v, depth + 1) for v in x]
+    return x
+
+
+def analysis_json():
+    """(code, body bytes) for /hackathon/analysis.json: the cache as JSON, or 404 with a short JSON error."""
+    d = load()
+    if not d:
+        return 404, json.dumps({"error": T["en"]["json_none"]}).encode("utf-8")
+    with _memo_lock:
+        if _memo["d"] is d and _memo["json"] is not None:
+            return 200, _memo["json"]
+    body = json.dumps(_clean(d), ensure_ascii=False, allow_nan=False, default=str).encode("utf-8")
+    with _memo_lock:
+        if _memo["d"] is d:
+            _memo["json"] = body
+    return 200, body
+
+
+# ---------- safe readers and formatting -------------------------------------------------------------------------------
+
+def _d(x):
+    return x if isinstance(x, dict) else {}
+
+
+def _l(x):
+    return x[:MAX_ROWS] if isinstance(x, list) else []
+
+
+def _isnum(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _s(x, cap=MAX_TEXT):
+    """A text from the cache: str (numbers as text), never "None"/"nan"; cut at `cap`."""
+    if isinstance(x, str):
+        s = x.strip()
+    elif _isnum(x):
+        s = str(x)
+    else:
+        return ""
+    if s.lower() in ("none", "nan", "null", "inf", "-inf"):
+        return ""
+    return s[:cap]
+
+
+def _dec(v, d, lang):
+    s = f"{v:,.{d}f}"
+    return s if lang == "en" else s.replace(",", " ").replace(".", ",").replace(" ", ".")
+
+
+def _num(x, lang):
+    return _dec(x, 0, lang) if _isnum(x) else "–"
+
+
+def _pct(x, lang):
+    if not _isnum(x):
+        return "–"
+    v = x * 100
+    s = _dec(v, 1 if 0 < abs(v) < 10 else 0, lang)
+    return s + "%" if lang == "en" else s + " %"
+
+
+def _x(x, lang):
+    """A multiple of the entry price: 3.2×, 0.45×; "–" without a number."""
+    if not _isnum(x) or x < 0:
+        return "–"
+    if x == 0:
+        return "0×"
+    if x < 0.001:
+        return "< " + _dec(0.001, 3, lang) + "×"
+    d = 3 if x < 0.01 else (2 if x < 1 else (1 if x < 100 else 0))   # a dead token's 0.004× never reads as 0.00×
+    return _dec(x, d, lang) + "×"
+
+
+def _usd(x, lang):
+    if not _isnum(x) or x < 0:
+        return "–"
+    for div, u in ((1e9, "B"), (1e6, "M"), (1e3, "k")):
+        if x >= div:
+            return "$" + _dec(x / div, 1 if x / div < 100 else 0, lang) + u
+    return "$" + _dec(x, 0, lang)
+
+
+def _gm(ts):
+    """time.gmtime of a plausible timestamp, else None (9.12., second review: an absurd one cost a whole block)."""
+    if not _isnum(ts) or ts <= 0:
+        return None
+    try:
+        return time.gmtime(ts)
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _date(ts, lang):
+    t = _gm(ts)
+    if t is None:
+        return "–"
+    return time.strftime("%d %b %Y", t).lstrip("0") if lang == "en" else f"{t.tm_mday}. {t.tm_mon}. {t.tm_year}."
+
+
+def _stamp(ts):
+    t = _gm(ts)
+    return "–" if t is None else time.strftime("%Y-%m-%d %H:%M", t)
+
+
+def _band(r, lang):
+    """rate (lo–hi) of a dict with rate/lo/hi, or "–"."""
+    r = _d(r)
+    if not _isnum(r.get("rate")):
+        return "–"
+    out = _pct(r["rate"], lang)
+    if _isnum(r.get("lo")) and _isnum(r.get("hi")):
+        out += f" ({_pct(r['lo'], lang).replace(' %', '').replace('%', '')}–{_pct(r['hi'], lang)})"
+    return out
+
+
+def _is_addr(a):
+    return isinstance(a, str) and bool(B58.fullmatch(a))
+
+
+def wallet_link(a):
+    """A wallet address with its Solscan link (the address in full), or "" for anything that is not one."""
+    if not _is_addr(a):
+        return ""
+    return (f'<a class=hkp-w href="{SOLSCAN}{a}" rel="nofollow noopener" target=_blank><code>{a}</code></a>')
+
+
+def _check_path(lang):
+    try:
+        from ui import ltcheck
+        return ltcheck.PATHS[lang]
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _token_link(lang, symbol, pool):
+    """The symbol, linked to the token check of its pool (our own page) when the pool is an address."""
+    s = esc(_s(symbol, 40) or "?")
+    ck = _check_path(lang)
+    if ck and _is_addr(pool):
+        return f'<a href="{esc(ck)}?pool={pool}" rel=nofollow>{s}</a>'
+    return s
+
+
+def _tw(head, rows):
+    if not rows:
+        return ""
+    return ("<div class=hk-tw><table><tr>" + "".join(f"<th{' class=n' if n else ''}>{esc(h)}</th>" for h, n in head)
+            + "</tr>" + "".join(rows) + "</table></div>")
+
+
+def _en_note(lang, d):
+    """9.12. (second review): on a Croatian page, one line that the analysis' own sentences are English (lane
+    HK-ANALIZA writes them in English only); "" in English or without the cache."""
+    return f"<p class=hk-note>{esc(T['hr']['en_note'])}</p>" if lang == "hr" and d else ""
+
+
+def _measuring(lang):
+    return f"<p class=hk-msg>{esc(T[lang]['measuring'])}</p>"
+
+
+def _nfa(lang, short=False):
+    return f"<p class=hkp-nfa>{esc(T[lang]['nfa_short' if short else 'nfa'])}</p>"
+
+
+def _no_addr(s):
+    """A text for the overview page, which never shows an address: "" when it holds one."""
+    return "" if B58_IN.search(s) else s
+
+
+def path_of(key, lang):
+    if key == "overview":
+        return OVERVIEW[0 if lang == "en" else 1]
+    return SUB[key][0 if lang == "en" else 1]
+
+
+def winner_path(slug, lang):
+    return WIN_PREFIX["en" if lang == "en" else "hr"] + slug
+
+
+# ---------- blocks ----------------------------------------------------------------------------------------------------
+
+def _rules_by_id(d):
+    return {_s(r.get("id")): r for r in _l(d.get("rules")) if isinstance(r, dict) and _s(r.get("id"))}
+
+
+def _rule_anchor(rid):
+    """The id of a rule's row in the rules table ("rule-<id>"), or "" for an id that is not plain. 9.12. (review):
+    lane HK-ANALIZA's ids look like "mcap_250k.pump.fun.calls1+good_caller.x2_before_half" (dots, "+", often longer
+    than 40), all valid in an HTML id and a URL fragment."""
+    rid = _s(rid, 160)
+    return f"rule-{rid}" if re.fullmatch(r"[A-Za-z0-9_.+-]{1,160}", rid) else ""
+
+
+def boxes_html(lang, d, short=False):
+    """The yellow boxes (3-6 in the cache): kind, title, 2-3 lines with numbers and n. short: title and first line, no
+    address. "" without boxes."""
+    t = T[lang]
+    out = []
+    for b in _l(_d(d).get("boxes"))[:8]:
+        if not isinstance(b, dict):
+            continue
+        title = _s(b.get("title"), 160)
+        lines = [_s(x, 400) for x in _l(b.get("lines"))]
+        lines = [x for x in lines if x][:1 if short else 4]
+        if short:
+            title, lines = _no_addr(title), [x for x in map(_no_addr, lines) if x]
+        if not title and not lines:
+            continue
+        kind = t["kind"].get(_s(b.get("kind")), "")
+        refs = ""
+        if not short:   # the rules behind the box, linked to their rows in the table below
+            known = _rules_by_id(d)
+            ids = [a for a in (_rule_anchor(x) for x in _l(b.get("rule_ids")) if _s(x) in known) if a]
+            if ids:
+                refs = "<p>" + " · ".join(f"<a href=#{a}>{esc(t['rule_ref'].format(n=i + 1))}</a>"
+                                         for i, a in enumerate(ids[:4])) + "</p>"
+        out.append("<div class=hk-box>" + (f"<span class=k>{esc(kind)}</span>" if kind else "")
+                   + (f"<h3>{esc(title)}</h3>" if title else "") + "".join(f"<p>{esc(x)}</p>" for x in lines)
+                   + refs + "</div>")
+    return f"<div class=hk-boxes>{''.join(out)}</div>" if out else ""
+
+
+def main_finding(lang, d):
+    """One sentence: the text of the first rule that held on the newest data (None without the cache)."""
+    if not d:
+        return None
+    for r in _l(d.get("rules")):
+        if isinstance(r, dict) and r.get("held") is True and _s(r.get("text")):
+            return _s(r.get("text"), 400)
+    return ""
+
+
+def overview_finding(lang, d):
+    """/hackathon block 1: the main finding and the boxes in short form, with the link to "What to do now"."""
+    t = T[lang]
+    head = f"<h2 id=finding class=s>{esc(t['finding_h'])}</h2>"
+    if not d:
+        return head + _measuring(lang)
+    f = _no_addr(main_finding(lang, d) or "")
+    # 9.12. (second review): "no rule held" only once rules were measured; before that, being measured
+    measured = bool(_l(d.get("rules"))) or (_isnum(d.get("tried")) and d["tried"] > 0)
+    lead = (f"<p class=hk-lede>{esc(f)}</p>" if f else f"<p>{esc(t['finding_none'])}</p>" if measured
+            else _measuring(lang))
+    return (head + lead + boxes_html(lang, d, short=True) + _en_note(lang, d)
+            + f"<p class=hk-more><a href=\"{path_of('what', lang)}\">{esc(t['what_more'])}</a> · "
+              f"{esc(t['nfa_short'])}</p>")
+
+
+def _entry_label(lang, e):
+    """"tool's recommendation, recorded <time>" only for one the tool recorded (kind tool with its time), else
+    "rule entry"."""
+    t = T[lang]
+    e = _d(e)
+    # 9.12. (review): lane HK-ANALIZA's ts of a tool entry is the first candle after the recommendation; the time the
+    # tool recorded it is recorded_ts (outside the contract, optional): that one is "recorded"
+    rec = e.get("recorded_ts") if _isnum(e.get("recorded_ts")) and e["recorded_ts"] > 0 else e.get("ts")
+    if _s(e.get("kind")) == "tool" and _isnum(rec) and rec > 0:
+        return t["e_tool_at"].format(t=_stamp(rec) + " UTC"), True
+    return t["e_rule"], False
+
+
+def _winners(d):
+    """The winners that have a page (a plain slug, each once: a card never opens another winner's page); the others
+    are not shown."""
+    out, seen = [], set()
+    for w in _l(_d(d).get("winners")):
+        sl = _slug(w) if isinstance(w, dict) else ""
+        if sl and sl not in seen:
+            seen.add(sl)
+            out.append(w)
+    return out
+
+
+def _slug(w):
+    """The winner's page slug: the cache's when it is plain, else its ASCII letters and digits (lane HK-ANALIZA builds
+    "<symbol>-<pool[:6]>", and a symbol like 狗狗 would leave the winner without a page); "" without any."""
+    s = _s(w.get("slug"), 80)
+    if SLUG.fullmatch(s):
+        return s
+    s = re.sub(r"-{2,}", "-", re.sub(r"[^a-z0-9-]", "", s.lower())).strip("-")[:80]
+    return s if SLUG.fullmatch(s) else ""
+
+
+def _name(w):
+    return _s(w.get("symbol"), 40) or _s(w.get("name"), 60) or "?"
+
+
+def _after_line(lang, w):
+    """"24 h after entry 0.8× · 7 d after entry 1.4×": always next to the multiple to the top."""
+    t = T[lang]
+    a = _d(w.get("after"))
+    return f"{t['h24']}: {_x(a.get('h24_x'), lang)} · {t['d7']}: {_x(a.get('d7_x'), lang)}"
+
+
+def winner_card(lang, w, teaser=False):
+    t = T[lang]
+    name = _name(w)
+    slug = _slug(w)
+    label, tool = _entry_label(lang, w.get("entry"))
+    top = _d(w.get("top"))
+    e_word = t["top_gen"]["tool" if tool else "rule"]   # 9.12. (second review): HR "od preporuke alata do vrha"
+    why = [_s(x, 300) for x in _l(w.get("why"))]
+    why = next((x for x in why if x), "")
+    grad = t["launched"].format(d=_date(w["graduated_ts"], lang)) if _isnum(w.get("graduated_ts")) else ""
+    meta = " · ".join(x for x in (_s(w.get("launchpad"), 30), grad, label) if x)
+    if teaser:
+        name, why, meta = _no_addr(name) or "?", _no_addr(why), _no_addr(meta)
+    link = f"<p><a class=hkp-o href=\"{winner_path(slug, lang)}\">{esc(t['open'])}</a></p>" if slug else ""
+    return (f"<div class=hkp-card><h3>{esc(name)}</h3><p class=hkp-m>{esc(meta)}</p>"
+            f"<p class=hkp-x>{esc(_x(top.get('x_from_entry'), lang))}</p>"
+            f"<p class=hkp-m>{esc(t['to_top'].format(e=e_word))}</p><p>{esc(_after_line(lang, w))}</p>"
+            + (f"<p>{esc(why)}</p>" if why else "") + link + "</div>")
+
+
+def overview_winners(lang, d, k=3):
+    """/hackathon block 3: three winners (no address) and the link to all of them."""
+    t = T[lang]
+    head = f"<h2 id=winners class=s>{esc(t['win_teaser_h'])}</h2>"
+    ws = [w for w in _winners(d) if _isnum(_d(w.get("top")).get("x_from_entry"))] if d else []
+    if not ws:
+        return head + _measuring(lang)
+    cards = "".join(winner_card(lang, w, teaser=True) for w in ws[:k])
+    return (head + f"<p class=hk-note>{esc(t['win_lead'])}</p><div class=hkp-cards>{cards}</div>"
+            f"<p class=hk-more><a href=\"{path_of('winners', lang)}\">{esc(t['win_all'])}</a></p>")
+
+
+# ---------- pages -----------------------------------------------------------------------------------------------------
+
+def _rule_row(lang, r):
+    t = T[lang]
+    e = _d(r.get("entry"))
+    entry = _s(e.get("label"), 160) or "–"
+    if lang == "en" and entry[0].islower():   # 9.12. (second review): lane A's label is a fragment ("that first ...")
+        entry = "Tokens " + entry
+    lp = _s(r.get("launchpad"), 30)
+    if lp:   # 9.12. (second review): lane HK-ANALIZA's "all" is every launchpad
+        entry += f" ({t['lp_all'] if lp == 'all' else lp})"
+    facs = []
+    for f in _l(r.get("factors"))[:8]:
+        f = _d(f)
+        lab, val = _s(f.get("label"), 120), _s(f.get("value"), 60)
+        if lab:
+            facs.append(f"{lab}: {val}" if val else lab)
+    out_l = _s(_d(r.get("outcome")).get("label"), 120) or "–"
+    base = _d(r.get("base"))
+    base_s = _pct(base.get("rate"), lang) + (f" (n = {_num(base.get('n'), lang)})" if _isnum(base.get("n")) else "")
+    old, new = _d(r.get("older")), _d(r.get("newest"))
+    split = (f"{_band(old, lang)} (n = {_num(old.get('n'), lang)}) → {_band(new, lang)} "
+             f"(n = {_num(new.get('n'), lang)})")
+    held = t["yes"] if r.get("held") is True else t["no"]
+    et = _d(r.get("entry_to_top"))
+    top = f"{_x(et.get('median'), lang)} · {_x(et.get('p75'), lang)}"
+    af = _d(r.get("after"))
+    after = f"{_x(af.get('h24_median'), lang)} · {_x(af.get('d7_median'), lang)}"
+    cells = [esc(entry), esc("; ".join(facs) or "–"), esc(out_l)]
+    rid = _rule_anchor(r.get("id"))
+    return (f"<tr{' id=' + rid if rid else ''}>" + "".join(f"<td>{c}</td>" for c in cells)
+            + f"<td class=n>{_num(r.get('n'), lang)}</td><td class=n>{esc(_band(r, lang))}</td>"
+              f"<td class=n>{esc(base_s)}</td><td class=n>{esc(split)}</td><td>{esc(held)}</td>"
+              f"<td class=n>{esc(top)}</td><td class=n>{esc(after)}</td></tr>")
+
+
+def _rules_table(lang, d):
+    t = T[lang]
+    rules = [r for r in _l(d.get("rules")) if isinstance(r, dict)]
+    if not rules:
+        return ""
+    rules.sort(key=lambda r: r.get("held") is not True)   # the ones that held first, otherwise in the cache's order
+    head = [(t["c_entry"], 0), (t["c_factors"], 0), (t["c_outcome"], 0), (t["c_n"], 1), (t["c_rate"], 1),
+            (t["c_base"], 1), (t["c_split"], 1), (t["c_held"], 0), (t["c_top"], 1), (t["c_after"], 1)]
+    return (f"<h2 id=rules class=s>{esc(t['rules_h'])}</h2><p class=hk-note>{esc(t['rules_p'])}</p>"
+            + _tw(head, [_rule_row(lang, r) for r in rules]))
+
+
+def _window_line(lang, d):
+    # 9.12. (HK-B): lane A also stamps when the cache was computed; optional, outside the contract.
+    w = _d(d.get("window"))
+    parts = []
+    if _isnum(w.get("from")) and _isnum(w.get("to")):
+        lps = ", ".join(x for x in (_s(v, 30) for v in _l(w.get("launchpads"))) if x) or "–"
+        parts.append(T[lang]["window"].format(a=_date(w["from"], lang), b=_date(w["to"], lang),
+                                              n=_num(w.get("n_graduations"), lang), lp=lps))
+    if _gm(d.get("computed")):
+        parts.append(T[lang]["computed"].format(t=_stamp(d["computed"])))
+    return f"<p class=hk-note>{esc(' '.join(parts))}</p>" if parts else ""
+
+
+def _method(lang, d):
+    t = T[lang]
+    out = []
+    if _isnum(d.get("tried")) and d["tried"] > 0:
+        out.append(f"<p>{esc(t['tried'].format(n=_num(d['tried'], lang)))}</p>")
+    ms = [x for x in (_s(m) for m in _l(d.get("method"))) if x]
+    if ms:
+        out.append("<ul>" + "".join(f"<li>{esc(m)}</li>" for m in ms) + "</ul>")
+    rows = []
+    for i in _l(d.get("inventory")):
+        i = _d(i)
+        if not _s(i.get("source")):
+            continue
+        period = (f"{_date(i.get('from_ts'), lang)} – {_date(i.get('to_ts'), lang)}"
+                  if _isnum(i.get("from_ts")) and _isnum(i.get("to_ts")) else "–")
+        rows.append(f"<tr><td>{esc(_s(i.get('source'), 80))}</td><td>{esc(_s(i.get('what'), 300))}</td>"
+                    f"<td class=n>{_num(i.get('rows'), lang)}</td><td>{esc(period)}</td></tr>")
+    if rows:
+        out.append(f"<h3>{esc(t['inv_h'])}</h3>" + _tw([(t["inv_src"], 0), (t["inv_what"], 0), (t["inv_rows"], 1),
+                                                         (t["inv_period"], 0)], rows))
+    return (f"<h2 id=method class=s>{esc(t['method_h'])}</h2>" + "".join(out)) if out else ""
+
+
+def _social(lang, d):
+    t = T[lang]
+    s = _d(d.get("social"))
+    rows = []
+    for r in _l(s.get("rows"))[:50]:
+        r = _d(r)
+        if not (_s(r.get("symbol")) or _s(r.get("token"))):
+            continue
+        rows.append(f"<tr><td>{esc(_s(r.get('symbol'), 40) or '?')}</td>"
+                    f"<td class=n>{_num(r.get('mentions_before_entry'), lang)}</td></tr>")
+    text = _s(s.get("text"))
+    if not text and not rows:
+        return ""
+    return (f"<h2 id=social class=s>{esc(t['social_h'])}</h2>" + (f"<p>{esc(text)}</p>" if text else "")
+            + _tw([(t["social_tok"], 0), (t["social_n"], 1)], rows))
+
+
+def _before_bonding(lang, d):
+    t = T[lang]
+    b = _d(d.get("before_bonding"))
+    out = []
+    if _s(b.get("text")):
+        out.append(f"<p>{esc(_s(b.get('text')))}</p>")
+    if _isnum(b.get("n")) and _isnum(b.get("auc")):
+        auc = _dec(b["auc"], 2, lang)
+        out.append(f"<p class=hk-note>{esc(t['bb_line'].format(n=_num(b['n'], lang), b=_pct(b.get('base_rate'), lang), auc=auc, p1=_pct(b.get('top1_precision'), lang), p5=_pct(b.get('top5_precision'), lang)))}"
+                   "</p>")
+    sig = [x for x in (_s(s, 200) for s in _l(b.get("signals"))) if x]
+    if sig:
+        out.append(f"<p>{esc(t['bb_sig'])}</p><ul>" + "".join(f"<li>{esc(x)}</li>" for x in sig) + "</ul>")
+    return (f"<h2 id=before-bonding class=s>{esc(t['bb_h'])}</h2>" + "".join(out)) if out else ""
+
+
+def collecting_html(lang, d):
+    t = T[lang]
+    items = []
+    for c in _l(_d(d).get("collecting")):
+        c = _d(c)
+        text = _s(c.get("text")) or _s(c.get("what"))
+        if not text:
+            continue
+        since = f" ({t['coll_since'].format(d=_date(c['since_ts'], lang))})" if _isnum(c.get("since_ts")) else ""
+        items.append(f"<li>{esc(text + since)}</li>")
+    return (f"<h2 id=collecting class=s>{esc(t['coll_h'])}</h2><ul>{''.join(items)}</ul>") if items else ""
+
+
+def render_what(lang, d):
+    t = T[lang]
+    out = [f"<section class=ph1><h1>{esc(t['what_h1'])}</h1><p class=hkp-lead>{esc(t['what_lead'])}</p>"
+           f"{_nfa(lang)}{_en_note(lang, d)}</section>"]
+    if not d:
+        return "".join(out) + _measuring(lang)
+    out.append(_window_line(lang, d))
+    out.append(boxes_html(lang, d) or _measuring(lang))
+    for fn in (_rules_table, _before_bonding, _social, _method, collecting_html):
+        out.append(_block(fn, lang, d))
+    out.append(_nfa(lang, short=True))
+    return "".join(out)
+
+
+def render_winners(lang, d):
+    t = T[lang]
+    out = [f"<section class=ph1><h1>{esc(t['win_h1'])}</h1><p class=hkp-lead>{esc(t['win_lead'])}</p>"
+           f"{_nfa(lang)}{_en_note(lang, d)}</section>"]
+    ws = _winners(d) if d else []
+    if not ws:
+        return "".join(out) + _measuring(lang)
+    out.append("<div class=hkp-cards>" + "".join(_block(winner_card, lang, w) for w in ws) + "</div>")
+    out.append(_nfa(lang, short=True))
+    return "".join(out)
+
+
+def find_winner(d, slug):
+    for w in _winners(d):
+        if _slug(w) and _slug(w) == slug:
+            return w
+    return None
+
+
+def _rule_named(lang, d, e):
+    """9.12. (second review): a rule entry with its label ("tokens that first reached 250k $ market cap", lane
+    HK-ANALIZA's entry.source) and a link to its row on "What to do now" when the rule is in the table. (text, html)."""
+    t = T[lang]
+    rid = _s(e.get("rule_id"), 160)
+    rule = _rules_by_id(_d(d)).get(rid) if rid else None
+    src = _s(_d(_d(rule).get("entry")).get("label"), 160) or _s(e.get("source"), 160)
+    if src.lower() in ("rule", "rule entry", "tool", T["en"]["e_rule"]):   # a kind, not a label (lane A's SAMPLE)
+        src = ""
+    if src and src[0].islower() and lang == "en" and not src.startswith("tokens "):
+        src = "tokens " + src
+    a = _rule_anchor(rid) if rule else ""
+    link = f' <a href="{path_of("what", lang)}#{a}">{esc(t["rule_link"])}</a>' if a else ""
+    return (f": {src}" if src else ""), link
+
+
+def _facts(lang, w, d=None):
+    t = T[lang]
+    e, top, a = _d(w.get("entry")), _d(w.get("top")), _d(w.get("after"))
+    label, _tool = _entry_label(lang, e)
+    named, link = ("", "") if _tool else _rule_named(lang, d, e)
+    entry = label + named + (f" · {_stamp(e.get('ts'))} UTC" if _isnum(e.get("ts")) and not _tool else "")
+    if _tool and _isnum(e.get("recorded_ts")) and _isnum(e.get("ts")) and _stamp(e["ts"]) != _stamp(e["recorded_ts"]):
+        entry += " · " + t["entry_at"].format(t=_stamp(e["ts"]) + " UTC")   # the candle the multiples start from
+    if _isnum(e.get("mcap")):
+        entry += f" · {_usd(e['mcap'], lang)}"
+    top_s = _x(top.get("x_from_entry"), lang)
+    if _isnum(top.get("ts")):
+        top_s += f" · {_stamp(top['ts'])} UTC"
+    if _isnum(top.get("mcap")):
+        top_s += f" · {_usd(top['mcap'], lang)}"
+    after = _after_line(lang, w) + (f" · {t['now_x']}: {_x(a.get('now_x'), lang)}" if _isnum(a.get("now_x")) else "")
+    rows = [(t["f_lp"], esc(_s(w.get("launchpad"), 30) or "–")),
+            (t["f_grad"], esc(_stamp(w.get("graduated_ts")) + " UTC" if _isnum(w.get("graduated_ts")) else "–")),
+            (t["f_fdv"], esc(_usd(w.get("fdv_grad"), lang))),
+            (t["f_entry"], esc(entry) + link), (t["f_top"], esc(top_s)), (t["f_after"], esc(after))]
+    tok = w.get("token")
+    if _is_addr(tok):
+        rows.insert(0, (t["f_token"], f'<a href="https://solscan.io/token/{tok}" rel="nofollow noopener" '
+                                      f'target=_blank><code>{tok}</code></a>'))
+    dl = "".join(f"<dt>{esc(k)}</dt><dd>{v}</dd>" for k, v in rows)
+    return f"<h2 id=facts class=s>{esc(t['w_facts'])}</h2><dl class=hkp-dl>{dl}</dl>"
+
+
+def _list_block(sid, title, items):
+    items = [x for x in (_s(i, 400) for i in items) if x]
+    return f"<h2 id={sid} class=s>{esc(title)}</h2><ul>{''.join(f'<li>{esc(x)}</li>' for x in items)}</ul>" \
+        if items else ""
+
+
+def _timeline(lang, w):
+    items = []
+    for e in sorted((_d(x) for x in _l(w.get("timeline"))), key=lambda x: x.get("ts") if _isnum(x.get("ts")) else 0):
+        text = _s(e.get("text"), 300)
+        if not text:
+            continue
+        items.append(f"<li><time>{esc(_stamp(e.get('ts')))}</time>{esc(text)}</li>")
+    return (f"<h2 id=timeline class=s>{esc(T[lang]['w_tl'])} (UTC)</h2><ol class=hkp-tl>{''.join(items)}</ol>"
+            if items else "")
+
+
+def _first_buyers(lang, w):
+    t = T[lang]
+    rows = []
+    for b in _l(w.get("first_buyers")):
+        b = _d(b)
+        link = wallet_link(b.get("wallet"))
+        if not link:
+            continue
+        p = _d(b.get("prior"))
+        rows.append(f"<tr><td>{link}</td><td class=n>{esc(_stamp(b.get('ts')))}</td>"
+                    f"<td class=n>{_num(p.get('n'), lang)}</td><td class=n>{_num(p.get('x2'), lang)}</td>"
+                    f"<td class=n>{_num(p.get('dead'), lang)}</td>"
+                    f"<td>{esc(t['yes'] if b.get('tracked') is True else t['no'])}</td></tr>")
+    if not rows:
+        return ""
+    return (f"<h2 id=first-buyers class=s>{esc(t['w_fb'])}</h2><p class=hk-note>{esc(t['w_fb_note'])}</p>"
+            + _tw([(t["c_wallet"], 0), (t["c_time"], 1), (t["c_prior"], 1), (t["c_x2"], 1), (t["c_dead"], 1),
+                   (t["c_tracked"], 0)], rows))
+
+
+def _tracked(lang, w):
+    t = T[lang]
+    rows = []
+    for b in _l(w.get("tracked_wallets")):
+        b = _d(b)
+        link = wallet_link(b.get("wallet"))
+        if not link:
+            continue
+        side = {"buy": t["buy"], "sell": t["sell"]}.get(_s(b.get("side")), "–")
+        sol = _dec(b["sol"], 2, lang) if _isnum(b.get("sol")) else "–"
+        rows.append(f"<tr><td>{link}</td><td class=n>{esc(_stamp(b.get('ts')))}</td><td>{esc(side)}</td>"
+                    f"<td class=n>{sol}</td></tr>")
+    if not rows:
+        return ""
+    return (f"<h2 id=tracked class=s>{esc(t['w_tw'])}</h2>"
+            + _tw([(t["c_wallet"], 0), (t["c_time"], 1), (t["c_side"], 0), (t["c_sol"], 1)], rows))
+
+
+def _calls(lang, w):
+    t = T[lang]
+    rows = []
+    for c in _l(w.get("calls")):
+        c = _d(c)
+        h = _s(c.get("handle"), 40).lstrip("@")
+        if not h:
+            continue
+        rows.append(f"<tr><td>@{esc(h)}</td><td class=n>{esc(_stamp(c.get('ts')))}</td>"
+                    f"<td class=n>{esc(_usd(c.get('mcap'), lang))}</td></tr>")
+    if not rows:
+        return ""
+    return (f"<h2 id=calls class=s>{esc(t['w_calls'])}</h2>"
+            + _tw([(t["c_handle"], 0), (t["c_time"], 1), (t["c_mcap"], 1)], rows))
+
+
+def _mentions(lang, w):
+    t = T[lang]
+    rows = [f"<tr><td class=n>{esc(_stamp(m.get('ts')))}</td><td class=n>{_num(m.get('n'), lang)}</td></tr>"
+            for m in (_d(x) for x in _l(w.get("mentions"))) if _isnum(m.get("ts")) and _isnum(m.get("n"))]
+    if not rows:
+        return ""
+    return f"<h2 id=mentions class=s>{esc(t['w_ment'])}</h2>" + _tw([(t["c_time"], 1), (t["c_ment"], 1)], rows)
+
+
+def _dex(lang, w):
+    t = T[lang]
+    x = w.get("dex")
+    if not isinstance(x, dict) or not x:
+        return ""
+    # 9.12. (review): "not seen" only when the orders were read (lane HK-ANALIZA: orders_read); every paid order of
+    # its list (a boost, an ad) dated, not only the profile
+    out = []
+    if _isnum(x.get("paid_profile_ts")):
+        out.append(f"<p>{esc(t['dex_paid'].format(d=_stamp(x['paid_profile_ts']) + ' UTC'))}</p>")
+    elif x.get("orders_read") is not False:
+        out.append(f"<p>{esc(t['dex_nopaid'])}</p>")
+    paid = []
+    for o in _l(x.get("paid"))[:10]:
+        o = _d(o)
+        kind = _s(o.get("kind"), 40)
+        if not kind or not _isnum(o.get("ts")) or (kind == "tokenProfile" and _isnum(x.get("paid_profile_ts"))):
+            continue
+        when = t["dex_before"] if o.get("before_entry") is True else (t["dex_after"] if o.get("before_entry") is False
+                                                                       else "")
+        paid.append(f"<li>{esc(_stamp(o['ts']))} UTC: {esc(kind)}{esc(when)}</li>")
+    if paid:
+        out.append(f"<p>{esc(t['dex_orders'])}</p><ul>{''.join(paid)}</ul>")
+    if _isnum(x.get("boosts")):
+        out.append(f"<p>{esc(t['dex_boosts'].format(n=_num(x['boosts'], lang)))}</p>")
+    socials = [(lab, _s(x.get(k), 200)) for k, lab in (("website", t["dex_site"]), ("x", "X"),
+                                                       ("telegram", "Telegram"))]
+    socials = [(lab, v) for lab, v in socials if v]
+    if socials:   # plain text, not links: what the token's own profile says today
+        asof = _date(x.get("as_of"), lang) if _isnum(x.get("as_of")) else "–"
+        out.append(f"<p>{esc(t['dex_today'].format(d=asof))}</p><ul>"
+                   + "".join(f"<li>{esc(lab)}: {esc(v)}</li>" for lab, v in socials) + "</ul>")
+    return (f"<h2 id=dexscreener class=s>{esc(t['w_dex'])}</h2>" + "".join(out)) if out else ""
+
+
+def _creator(lang, w):
+    """The creator's record: facts with numbers and their period (owner, 8.12.), the address with its explorer link
+    when lane HK-ANALIZA lists it. 9.12. (review): its period is {from, to, n} (all the creator's graduations in our
+    data), its counts are the earlier ones known at the entry; a text period (older shape) still reads as before."""
+    t = T[lang]
+    c = _d(w.get("creator"))
+    link = wallet_link(c.get("wallet"))
+    per = c.get("period")
+    lines = []
+    if _isnum(c.get("launched")):
+        if isinstance(per, dict):
+            lines.append(t["cr_known"].format(l=_num(c.get("launched"), lang), d=_num(c.get("died"), lang),
+                                              c=_num(c.get("crashed"), lang)))
+            p = _d(per)
+            if _isnum(p.get("from")) and _isnum(p.get("to")):
+                lines.append(t["cr_period"].format(n=_num(p.get("n"), lang), a=_date(p["from"], lang),
+                                                   b=_date(p["to"], lang)))
+        else:
+            per = _s(per, 80)
+            lines.append(t["cr_line"].format(l=_num(c.get("launched"), lang), p=f" ({per})" if per else "",
+                                             d=_num(c.get("died"), lang), c=_num(c.get("crashed"), lang)))
+    if not link and not lines:
+        return ""
+    return (f"<h2 id=creator class=s>{esc(t['w_creator'])}</h2>" + (f"<p>{link}</p>" if link else "")
+            + "".join(f"<p>{esc(x)}</p>" for x in lines))
+
+
+HOLDER_KEYS = {   # the holder counts of lane HK-ANALIZA, named; any other key is shown as it is
+    "en": {"at_grad": "Holders at graduation", "at_1h": "1 h after graduation", "at_24h": "24 h after graduation",
+           "max_7d": "Most in the first 7 days", "n": "Holders"},
+    "hr": {"at_grad": "Holderi pri bondanju", "at_1h": "1 h nakon bondanja", "at_24h": "24 h nakon bondanja",
+           "max_7d": "Najviše u prvih 7 dana", "n": "Holderi"},
+}
+
+
+def _holders(lang, w):
+    h = _d(w.get("holders"))
+    rows = []
+    for k, v in list(h.items())[:12]:
+        key = HOLDER_KEYS[lang].get(_s(k, 60)) or _s(k, 60).replace("_", " ")
+        if not key:
+            continue
+        if _isnum(v):
+            val = _pct(v, lang) if ("share" in key or "pct" in key) and 0 <= v <= 1 else _dec(v, 0 if float(v).is_integer() else 2, lang)
+        else:
+            val = _s(v, 120)
+        if val:
+            rows.append(f"<dt>{esc(key)}</dt><dd>{esc(val)}</dd>")
+    return (f"<h2 id=holders class=s>{esc(T[lang]['w_hold'])}</h2><dl class=hkp-dl>{''.join(rows)}</dl>"
+            if rows else "")
+
+
+def _lookalikes(lang, w):
+    t = T[lang]
+    rows = []
+    for x in _l(w.get("lookalikes"))[:5]:
+        x = _d(x)
+        if not _s(x.get("symbol")):
+            continue
+        rows.append(f"<tr><td>{_token_link(lang, x.get('symbol'), x.get('pool'))}</td>"
+                    f"<td>{esc(_s(x.get('why_similar'), 300) or '–')}</td><td>{esc(_s(x.get('outcome'), 300) or '–')}"
+                    f"</td></tr>")
+    if not rows:
+        return ""
+    return (f"<h2 id=lookalikes class=s>{esc(t['w_look'])}</h2>"
+            + _tw([(t["social_tok"], 0), (t["c_why_sim"], 0), (t["c_out"], 0)], rows))
+
+
+def render_winner(lang, d, w):
+    t = T[lang]
+    name = _name(w)
+    full = _s(w.get("name"), 60)
+    h1 = f"{full} ({name})" if full and full != name else name
+    out = [f"<section class=ph1><div class=crumb><a href=\"{path_of('winners', lang)}\">{esc(t['w_back'])}</a> / "
+           f"{esc(name)}</div><h1>{esc(h1)}</h1>{_nfa(lang)}{_en_note(lang, d)}</section>"]
+    for fn in (lambda lg, x: _facts(lg, x, d), lambda lg, x: _list_block("why", t["w_why"], _l(x.get("why"))),
+               lambda lg, x: _list_block("spot", t["w_spot"], _l(x.get("spot_next"))),
+               _timeline, _first_buyers, _tracked, _calls, _mentions, _dex, _creator, _holders, _lookalikes):
+        out.append(_block(fn, lang, w))
+    out.append(f"<p class=hk-more><a href=\"{path_of('winners', lang)}\">← {esc(t['w_back'])}</a></p>")
+    out.append(_nfa(lang, short=True))
+    return "".join(out)
+
+
+def render_wallets(lang, d):
+    t = T[lang]
+    out = [f"<section class=ph1><h1>{esc(t['wal_h1'])}</h1><p class=hkp-lead>{esc(t['wal_lead'])}</p>"
+           f"{_nfa(lang)}{_en_note(lang, d)}</section>"]
+    ws = [w for w in _l(_d(d).get("wallets")) if isinstance(w, dict)] if d else []
+    rows = []
+    for w in ws:
+        link = wallet_link(w.get("wallet"))
+        if not link:
+            continue
+        rec = []
+        for r in _l(w.get("recent"))[:5]:
+            r = _d(r)
+            if _s(r.get("symbol")):
+                # 9.12. (review): no bare multiple here (lane HK-ANALIZA's x is the token's peak): a multiple to the
+                # top is shown only next to the price 24 h and 7 d after an entry (owner, 9.12.)
+                rec.append(_token_link(lang, r.get("symbol"), r.get("pool"))
+                           + (f" ({esc(_date(r.get('ts'), lang))})" if _isnum(r.get("ts")) else ""))
+        text = _s(w.get("text"), 300)
+        rows.append(f"<tr><td>{link}" + (f"<br><small>{esc(text)}</small>" if text else "") + "</td>"
+                    f"<td class=n>{_num(w.get('first_buyer_in'), lang)}</td><td class=n>{_num(w.get('x2'), lang)}</td>"
+                    f"<td class=n>{_num(w.get('dead'), lang)}</td>"
+                    f"<td>{esc(t['yes'] if w.get('tracked') is True else t['no'])}</td>"
+                    f"<td>{', '.join(rec) or '–'}</td></tr>")
+    if not rows:
+        return "".join(out) + _measuring(lang)
+    out.append(_tw([(t["c_wallet"], 0), (t["c_first"], 1), (t["c_x2"], 1), (t["c_dead"], 1), (t["c_tracked"], 0),
+                    (t["c_recent"], 0)], rows))
+    out.append(_nfa(lang, short=True))
+    return "".join(out)
+
+
+def render_coingecko(lang, d=None):
+    t = T[lang]
+    out = [f"<section class=ph1><h1>{esc(t['cg_h1'])}</h1><p class=hkp-lead>{esc(t['cg_lead'])}</p></section>"]
+    try:
+        from ui import hackathon
+        out.append(hackathon._coingecko(lang))   # the same table as on /hackathon (the tracker's own call counts)
+    except Exception as e:  # noqa: BLE001 - the cards below stand without the table
+        print(f"hkpages: coingecko: {type(e).__name__}: {e}"[:200], flush=True)
+        out.append(_measuring(lang))
+    cards = "".join(f"<div class=hkp-card><h3>{esc(title)}</h3><p>{esc(what)}</p><p class=hkp-m>{esc(data)}</p>"
+                    f"<p><a class=hkp-o href=\"{esc(href)}\">{esc(t['cg_link'])} →</a></p></div>"
+                    for href, title, what, data in CG_PAGES[lang])
+    out.append(f"<h2 id=cg-pages class=s>{esc(t['cg_pages_h'])}</h2><div class=hkp-cards>{cards}</div>")
+    out.append(_nfa(lang, short=True))
+    return "".join(out)
+
+
+# ---------- frame and routing -----------------------------------------------------------------------------------------
+
+def _block(fn, *a):
+    """One block never costs a page: "" and a one-line error."""
+    try:
+        return fn(*a) or ""
+    except Exception as e:  # noqa: BLE001
+        print(f"hkpages: {getattr(fn, '__name__', 'blok')}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
+NOINDEX_META = ('<meta name=robots content="noindex,follow">', '<meta name=robots content="noindex,nofollow">')
+
+
+def nofollow(html):
+    """The shell's noindex meta says "noindex,follow"; every hackathon page follows nothing."""
+    return html.replace(NOINDEX_META[0], NOINDEX_META[1], 1)
+
+
+def shell(lang, key, title, desc, path_en, path_hr, body, not_found=False):
+    from ui import hackathon
+    from ui import hkbar
+    from ui import public as P
+    html = P._shell(lang, title, desc, path_en, path_hr,
+                    hackathon.CSS + CSS + hkbar.bar(lang, key) + body, noindex=True, not_found=not_found)
+    return nofollow(html)
+
+
+def not_found_page(lang):
+    t = T[lang]
+    body = f"<section class=ph1><h1>{esc(t['nf_title'])}</h1><p>{esc(t['nf_p'])}</p></section>"
+    return shell(lang, None, t["nf_title"], t["nf_p"], OVERVIEW[0], OVERVIEW[1], body, not_found=True)
+
+
+def page(lang, key, d, slug=None):
+    """(code, html) of one subpage from the dict d (None: "being measured")."""
+    lang = "en" if lang == "en" else "hr"
+    t = T[lang]
+    if key == "winner":
+        w = find_winner(d, slug) if d and slug else None
+        if w is None:
+            return 404, not_found_page(lang)
+        name = _name(w)
+        body = _block(render_winner, lang, d, w) or _measuring(lang)
+        return 200, shell(lang, "winners", t["w_title"].format(s=name), t["w_desc"].format(s=name),
+                          winner_path(slug, "en"), winner_path(slug, "hr"), body)
+    fn, tk, dk = {"what": (render_what, "what_title", "what_desc"),
+                  "winners": (render_winners, "win_title", "win_desc"),
+                  "wallets": (render_wallets, "wal_title", "wal_desc"),
+                  "coingecko": (render_coingecko, "cg_title", "cg_desc")}[key]
+    body = _block(fn, lang, d) or _measuring(lang)
+    return 200, shell(lang, key, t[tk], t[dk], SUB[key][0], SUB[key][1], body)
+
+
+def is_path(path):
+    """True for /hackathon, /hr/hackathon and every path under them (an unknown one answers 404)."""
+    return path in OVERVIEW or path.startswith(("/hackathon/", "/hr/hackathon/"))
+
+
+def route(path):
+    """(code, body bytes, content type) for a subpage or analysis.json, or None for the overview pages (ui/hackathon
+    renders those) and paths outside the cluster. Never raises."""
+    if path in OVERVIEW or not is_path(path):
+        return None
+    lang = "hr" if path.startswith("/hr/") else "en"
+    try:
+        if path == JSON_PATH:
+            code, body = analysis_json()
+            return code, body, "application/json"
+        for key, (en, hr) in SUB.items():
+            if path in (en, hr):
+                code, html = page("en" if path == en else "hr", key, load() if key != "coingecko" else None)
+                return code, html.encode("utf-8"), "text/html"
+        pre = WIN_PREFIX[lang]
+        if path.startswith(pre):
+            slug = path[len(pre):]
+            if SLUG.fullmatch(slug):
+                code, html = page(lang, "winner", load(), slug)
+                return code, html.encode("utf-8"), "text/html"
+        return 404, not_found_page(lang).encode("utf-8"), "text/html"
+    except Exception as e:  # noqa: BLE001 - one calm page, never a traceback
+        print(f"hkpages: {path[:80]}: {type(e).__name__}: {e}"[:200], flush=True)
+        if path == JSON_PATH:
+            return 404, json.dumps({"error": T["en"]["json_none"]}).encode("utf-8"), "application/json"
+        body = (f"<!doctype html><meta charset=utf-8><meta name=robots content=\"noindex,nofollow\">"
+                f"<p>{esc(T[lang]['measuring'])}</p>")
+        return 200, body.encode("utf-8"), "text/html"
