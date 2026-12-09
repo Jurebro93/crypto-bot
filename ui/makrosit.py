@@ -591,7 +591,7 @@ line-height:1.55;scroll-margin-top:80px}.ms-mkt li b{display:block;font-size:12p
 text-transform:uppercase;letter-spacing:.04em;margin:0 0 2px}
 """
 # 8.12.: a link to a part of the page inside the closed "More" block opens the block first
-OPEN_JS = ("(function(){function o(){var h=decodeURIComponent(location.hash.slice(1));if(!h)return;"
+OPEN_JS = ("(function(){function o(){var h;try{h=decodeURIComponent(location.hash.slice(1))}catch(x){return}if(!h)return;"
            "var e=document.getElementById(h);if(!e)return;var d=e.closest('details.ms-more');"
            "if(d&&!d.open){d.open=true;e.scrollIntoView()}}addEventListener('hashchange',o);"
            "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',o);else o()})()")
@@ -967,6 +967,11 @@ def _pts(raw):
     return sorted(out)
 
 
+def _span_days(t0, t1):
+    """Calendar days from the day of t0 to the day of t1, both counted (the window a fact line names)."""
+    return int(t1) // 86400 - int(t0) // 86400 + 1
+
+
 def fact_text(c, lang):
     """The one line that replaces a static chart (STATIC): its window, lowest, highest and latest value with its day.
     '' when the chart carries nothing to read."""
@@ -979,7 +984,9 @@ def fact_text(c, lang):
         vals = [v for _t, v in pts]
         f = (lambda v: fmt(v, c.get("fmt") or "num2", lang))
         lab = _fact_label(c.get("cap"))
-        ndays = len({p[0] // 86400 for p in pts})
+        # the calendar days from the first reading to the last: the dollar, yields and stocks have no reading on
+        # weekends, so 21 readings cover the last 31 days (counting readings said "the last 21 days")
+        ndays = _span_days(pts[0][0], pts[-1][0])
         if ndays == 1:
             return t["fact_one" if lab else "fact_one_nl"].format(l=lab, v=f(vals[-1]), d=_date(pts[-1][0], lang))
         w = _days_words(ndays, lang)
@@ -987,7 +994,7 @@ def fact_text(c, lang):
                                                       hi=f(max(vals)), v=f(vals[-1]), d=_date(pts[-1][0], lang))
     if kind == "xcols":
         keys, names = list(c.get("keys") or []), list(c.get("names") or [])
-        days = [(int(d), v) for d, v in c.get("days") or [] if isinstance(v, dict)]
+        days = sorted(((int(d), v) for d, v in c.get("days") or [] if isinstance(v, dict)), key=lambda x: x[0])
         if not days or not keys:
             return ""
         tot = [sum(float(v.get(k) or 0.0) for k in keys) for _d, v in days]
@@ -996,7 +1003,8 @@ def fact_text(c, lang):
                           if last.get(k))
         if not split:
             split = fmt(0.0, "usd", lang)
-        return t["fact_x"].format(l=_fact_label(c.get("cap")), w=_days_words(len(days), lang), lo=fmt(min(tot), "usd", lang),
+        w = _days_words(_span_days(days[0][0], days[-1][0]), lang)
+        return t["fact_x"].format(l=_fact_label(c.get("cap")), w=w, lo=fmt(min(tot), "usd", lang),
                                   hi=fmt(max(tot), "usd", lang), v=fmt(tot[-1], "usd", lang),
                                   d=_date(days[-1][0], lang), x=split)
     if kind == "dual":
@@ -1315,7 +1323,8 @@ def mkt_facts(mkt, lang):
         from ui import marketpub as MP
     except Exception:  # noqa: BLE001
         return []
-    reg = [r for r in mkt.get("regime") or [] if isinstance(r, (list, tuple)) and len(r) >= 2]
+    reg = [r for r in mkt.get("regime") or [] if isinstance(r, (list, tuple)) and len(r) >= 2
+           and isinstance(r[0], (int, float)) and isinstance(r[1], (int, float)) and not isinstance(r[1], bool)]
     if reg:
         rd, score = reg[-1][0], reg[-1][1]
         s = t["m_season"].format(s=f"{score:.0f}", lab=MP.label(score, lang), d=day_txt(rd, lang))

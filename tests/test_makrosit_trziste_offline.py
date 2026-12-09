@@ -297,6 +297,15 @@ class Page(TM.Base):
                 self.assertNotIn(bad, text(html), bad)
             self.assertIn(t["more_sum"], html)
 
+    def test_one_bad_regime_row_leaves_the_other_market_facts(self):
+        """9.12. (review): a season index row without a score took every market fact down with it (one exception in
+        mkt_facts); now that row is skipped and the other facts stay."""
+        bad = dict(self.mkt, regime=list(self.mkt["regime"]) + [(self.mkt["day"] + D, None, None, {})])
+        for lang in ("en", "hr"):
+            good = [a for a, _l, _t in U.mkt_facts(self.mkt, lang)]
+            self.assertEqual([a for a, _l, _t in U.mkt_facts(bad, lang)], good)
+            self.assertIn("indeks-sezone", good)
+
     def test_without_survival_or_market_data(self):
         d = self.full()
         for lang in ("en", "hr"):
@@ -393,6 +402,25 @@ class Text(unittest.TestCase):
         self.assertIn("Bitcoin: ", s)
         self.assertIn("(Dec 8)", s)
         self.assertEqual(U.fact_html({"t": "line", "pts": "bad", "cap": "x"}, "en"), "")
+        # 9.12. (review): the window is the calendar days the readings cover, not the number of readings. The dollar,
+        # yields and stocks have no reading on weekends: 22 readings from Mon 9 Nov to Tue 8 Dec said "the last 22
+        # days".
+        wk = [(T0 - i * D, 100.0 + i) for i in range(30) if time.gmtime(T0 - i * D).tm_wday < 5][::-1]
+        self.assertEqual(len(wk), 22)
+        self.assertEqual(U.fact_text({"t": "line", "pts": wk, "fmt": "num1", "cap": "Daily"}, "en")[:22],
+                         "The last 30 days: from")
+        self.assertTrue(U.fact_text({"t": "line", "pts": wk, "fmt": "num1", "cap": "Po danu"}, "hr")
+                        .startswith("Zadnjih 30 dana: od"))
+        wk31 = [(T0 - 30 * D, 99.0)] + wk                         # from Sun 8 Nov: 31 days, "zadnji 31 dan"
+        self.assertTrue(U.fact_text({"t": "line", "pts": wk31, "fmt": "num1", "cap": "Po danu"}, "hr")
+                        .startswith("Zadnji 31 dan: od"))
+        two = [(T0 - 9 * D, 1.0), (T0, 2.0)]
+        self.assertTrue(U.fact_text({"t": "cols", "pts": two, "fmt": "num2", "cap": "x"}, "en")
+                        .startswith("x, the last 10 days: from 1.00 to 2.00"))
+        gap = {"t": "xcols", "keys": ["okx"], "names": ["OKX"], "cap": "Per day and exchange",
+               "days": [(T0, {"okx": 2e6}), (T0 - 6 * D, {"okx": 1e6})]}           # out of order, with a gap
+        self.assertEqual(U.fact_text(gap, "en"), "Per day and exchange, the last 7 days: from $1.0M to $2.0M a day; "
+                                                 "latest $2.0M (Dec 8: OKX $2.0M).")
         # a kept card (the whales) draws its charts as before
         c = {"t": "line", "pts": pts, "fmt": "num2", "cap": "x"}
         self.assertIn("<div class=lc>", U.draw(c, "en", keep=True))
