@@ -272,7 +272,7 @@ pages read its cache (`hkanaliza.json` next to `survival.db`, also served as `/h
   searching X for a chosen token, such as a token that had already pumped, and the history of accounts found that way
   (the one-off backfill) are in the data because of how tokens did, so they never count), an influencer's record from
   such calls measured before the entry, buys of wallets while they were tracked (their latest score before the buy
-  was tier S / A / B and at most 3 days old; wallets.db), first buyers' records from tokens that had finished before the entry, the creator's earlier
+  was tier S / A / B and at most 3 days old; wallets.db), first buyers' records from tokens that had finished before the entry (first buyers only from early-trades reads that reached back to the graduation), the creator's earlier
   graduations and deaths known by then, steady hourly volume, free X / Telegram mentions (hype.db), a paid
   DexScreener order paid before the entry (unknown when the orders were read before the entry and nothing was paid
   by then), holder growth (from 25 h after bonding: the holders chart can be a day coarse), sniper concentration,

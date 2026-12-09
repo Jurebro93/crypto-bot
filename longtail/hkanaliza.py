@@ -417,6 +417,14 @@ def _first_buyers(lcon, pools):
     return out
 
 
+def _fb_pools(lcon, pools):
+    """9.12. (second review): the pools whose early-trades read reached back to the graduation (snipers.complete = 1).
+    The trades API pages from the newest trade back; a read that stopped earlier saw only the later part of the first
+    30 minutes (or none of it), so its "first buyers" are not the first buyers. Those reads are left out everywhere:
+    the first-buyer conditions, the records, and the public wallets list."""
+    return {r[0] for r in _q(lcon, "SELECT pool FROM snipers WHERE complete = 1") if r[0] in pools}
+
+
 def _source_col(con):
     """True when kol.db calls has its source column (every kol.db the collector made since it began)."""
     return bool(con is not None and any(r[1] == "source" for r in _q(con, "PRAGMA table_info(calls)")))
@@ -1187,7 +1195,7 @@ def _compute(lcon, P, now, log):
     log(f"hkanaliza: {len(entries)} entries of {len(fates)} graduations in {time.time() - t0:.1f} s")
 
     # the factor sources
-    first_buyers = part("first buyers", lambda: _first_buyers(lcon, set(fates)), {})
+    first_buyers = part("first buyers", lambda: _first_buyers(lcon, _fb_pools(lcon, set(fates))), {})
     prior = _Prior()
     for pool in sorted(first_buyers, key=lambda p: fates[p]["created_ts"]):
         f = fates[pool]
