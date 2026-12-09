@@ -497,8 +497,9 @@ def public_token(addr, lang, now=None):
     vals = (price_pub(k.get("price"), lang), _mc_pub(k, lang), chg, _usd0(k.get("vol24"), lang),
             _usd0(k.get("liq"), lang), _cnt(k.get("pumps") or 0, lang))
     labs = list(t["cards"])
-    if k.get("mcap_fdv") and k.get("mcap"):   # 8.12.: the FDV card is not called "Market cap"
-        labs[1] = "FDV"
+    if k.get("mcap_fdv") and k.get("mcap"):   # 8.12.: the FDV card is not called "Market cap"; its label says what FDV is
+        labs[1] = f"<span{_fdv_title(k, lang)}>FDV</span>"
+        vals = vals[:1] + (P._usd(k.get("mcap"), lang),) + vals[2:]
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
                     for v, lab in zip(vals, labs))
     charts = ""

@@ -448,6 +448,11 @@ class Bnb(unittest.TestCase):
         self.assertIn(f'title="{B.T["hr"]["fdv_t"]}"', B._mc_pub(r, "hr"))
         self.assertIn(f'title="{tokens.FDV_TITLE}"', B._fdv_title(r))
         self.assertEqual(B._fdv_title({"mcap": 8e6, "mcap_fdv": False}), "")
+        self.write()
+        for lang, mc in (("en", "$8.0M"), ("hr", "$8,0M")):     # the token card: labelled FDV with its meaning, once
+            html = B.public_token(TOK3, lang, now=self.now)
+            self.assertIn(f'<div class=card><b>{mc}</b><span><span title="{B.T[lang]["fdv_t"]}">FDV</span></span></div>', html)
+            self.assertNotIn(f"<b>{mc} <span", html)
 
 
 # ---------- the English app text of the new marks ---------------------------------------------------------------------------
