@@ -33,6 +33,8 @@ ORDER_GAP_S = 3.0           # one /orders request every 3 s at most (20 a minute
 BUDGET_S = 240.0            # one pass spends at most this long on requests
 NEW_MAX = 40                # new graduations snapshotted per pass (at most)
 MAX_TRIES = 3
+MAX_ERRORS_ROW = 5          # this many failures in a row end the backfill pass (an outage or a rate limit
+                            # must not use up the tokens' tries)
 WEEK = 7 * 86400
 MIN_GRAD_FDV, MAX_GRAD_FDV = 20_000.0, 500_000.0   # the same graduation sizes as longtail/analyze.is_grad
 
@@ -244,16 +246,22 @@ def collect(now=None, client=None, lt_db=None, db=None, budget_s=BUDGET_S, sleep
         seen = set()
         todo = [t for t in todo if not (t[0] in seen or seen.add(t[0]))]
         out["due"] = len(todo)
+        in_row = 0
         for token, created in todo:
             if clock() - t0 >= budget_s:
+                break
+            if in_row >= MAX_ERRORS_ROW:
+                log(f"hkdex: {in_row} failures in a row, the backfill waits for the next pass")
                 break
             try:
                 gap()
                 d = _orders(client, token)
                 _save_orders(con, token, created, now, d)
                 out["orders"] += 1
+                in_row = 0
             except Exception as e:  # noqa: BLE001
                 out["errors"] += 1
+                in_row += 1
                 _save_orders(con, token, created, now, error=True)
                 if out["errors"] <= 3:
                     log(f"hkdex: orders {token[:6]}: {type(e).__name__}")

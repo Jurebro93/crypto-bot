@@ -637,6 +637,27 @@ class TestDexSnap(unittest.TestCase):
                             log=lambda s: None)
             self.assertNotIn("T0", c.order_calls)
 
+    def test_outage_ends_the_pass_without_using_up_tries(self):
+        with tempfile.TemporaryDirectory() as t:
+            now = NOW
+            lt = self._lt(t, [(f"P{i}", f"T{i}", "X / SOL", "pumpswap", now - (10 + i) * DAY, 60000.0)
+                              for i in range(20)])
+            clock = [0.0]
+
+            def sleep(s):
+                clock[0] += s
+
+            c = FakeClient(fail={f"T{i}" for i in range(20)})
+            out = dexsnap.collect(now=now, client=c, lt_db=lt, sleep=sleep, clock=lambda: clock[0], log=lambda s: None)
+            self.assertEqual(len(c.order_calls), dexsnap.MAX_ERRORS_ROW)
+            self.assertEqual(out["errors"], dexsnap.MAX_ERRORS_ROW)
+            # one success resets the count: the next pass reads the rest
+            c = FakeClient()
+            out = dexsnap.collect(now=now + 7200, client=c, lt_db=lt, sleep=sleep, clock=lambda: clock[0],
+                                  log=lambda s: None)
+            self.assertEqual(out["errors"], 0)
+            self.assertEqual(out["orders"], 20)
+
     def test_no_tracker_db(self):
         with tempfile.TemporaryDirectory() as t:
             out = dexsnap.collect(now=NOW, client=FakeClient(), lt_db=os.path.join(t, "none.db"))
