@@ -2,7 +2,7 @@
  {
   "datum": "2026-12-09",
   "naslov": "Hackathon: što nije napravilo jasnu razliku",
-  "tekst": "Stranica What to do now sada pokazuje i uvjete koje smo izmjerili, a koji nisu jasno promijenili ishod (na primjer pozivi influencera, kupnje praćenih novčanika, spominjanja na X-u i plaćene DexScreener narudžbe), svaki s brojem tokena i rasponom, ili s napomenom da je tokena premalo. Okvir Prije bondanja jasno kaže kad model na zadnjem testu nije bio bolji od nasumičnog odabira. Sve je povijesno mjerenje, nije financijski savjet."
+  "tekst": "Stranica What to do now sada pokazuje i svaki pojedini uvjet koji smo izmjerili (pozivi influencera, kupnje praćenih novčanika, spominjanja na X-u, plaćene DexScreener narudžbe i drugi): je li jasno promijenio ishod, s brojem tokena i rasponom, ili da je tokena premalo. Okvir Prije bondanja jasno kaže kad model na zadnjem testu nije dao pouzdan signal. Sve je povijesno mjerenje, nije financijski savjet."
  },
  {
   "datum": "2026-12-09",
