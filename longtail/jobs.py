@@ -749,7 +749,7 @@ def lt2_once(what, gk, limit=None, log=print, con=None, now=None):
         log("lt2 cohort: longtail/kohorta.py is not in this version")
         return None
     start = gk.calls
-    n = lt2.once(job, now, int(limit) if limit else BATCH)
+    n = lt2.once(job, now, BATCH if limit is None else max(0, int(limit)))   # --limit 0 means no CoinGecko call
     con.commit()
     rpc_calls = getattr(lt2.rpc, "calls", 0)
     log(f"lt2 {job}: CoinGecko calls {gk.calls - start}, Solana RPC calls {rpc_calls}, step returned {n}")

@@ -1473,6 +1473,15 @@ class Lt2Once(Lt2Base):
         out, _ = self.run_once("life", gk)
         self.assertEqual((out, self.ledger()["life"]), (1, 1))
 
+    def test_limit_zero_makes_no_coingecko_call(self):
+        # review SEAM-E-C-1: --limit 0 is "no paid call", not the default batch
+        gk, rpc, b, lt2 = self.world()
+        before = gk.calls
+        out, _ = self.run_once("crash", gk, limit=0)
+        self.assertEqual(gk.calls - before, 1)                      # only the /key reading of the budget
+        self.assertEqual(count(self.con, "crash"), 0)
+        self.assertNotIn("crash", self.ledger())
+
     def test_capture_by_hand_just_before_a_whole_hour_says_why_nothing_ran(self):
         gk, rpc, b, lt2 = self.world()
         out = jobs.lt2_once("capture", gk, log=self.log, con=self.con, now=NOW + HOUR - 60)
