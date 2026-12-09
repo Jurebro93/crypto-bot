@@ -93,10 +93,13 @@ T = {
                 "{auc}, share that bonded among the top 1 % {p1}, among the top 5 % {p5}.",
         # 9.12. (judges): what the model weighs is not a finding when the model is no better than chance
         bb_sig="What the model weighs:",
-        bb_sig_none="What the model weighs (not findings: on its latest test it was no better than chance):",
+        bb_sig_none="What the model weighs (not findings: on its latest test it gave no reliable signal):",
         bb_dir={"more": "counted toward bonding", "less": "counted against bonding"},
         bb_h_none="Before bonding: no reliable signal yet",
         bb_none="On its latest test{span}, the model was no better than picking at random.",
+        # 9.12. (review): an AUC of 0.55 or more ranks better than chance; then what failed is the top 1 %
+        bb_none_top="On its latest test{span}, the launches it scored highest (its top 1 %) did not bond clearly more "
+                    "often than all launches.",
         bb_span=" (pump.fun launches from {a} to {b})",
         # 9.12. (judges): what made no clear difference (lane HK-ANALIZA's "tested")
         tested_h="What made no clear difference",
@@ -233,10 +236,12 @@ T = {
         bb_line="Izmjereno na {n} pump.fun lansiranja, svako ocijenjeno pri lansiranju (većina nikad ne bonda; osnovna "
                 "stopa {b}): AUC {auc}, udio bondanih među najboljih 1 % {p1}, među najboljih 5 % {p5}.",
         bb_sig="Što model uzima u obzir:",
-        bb_sig_none="Što model uzima u obzir (nisu nalazi: na zadnjem testu nije bio bolji od slučajnog odabira):",
+        bb_sig_none="Što model uzima u obzir (nisu nalazi: na zadnjem testu nije dao pouzdan signal):",
         bb_dir={"more": "računa se u prilog bondanju", "less": "računa se protiv bondanja"},
         bb_h_none="Prije bondanja: još nema pouzdanog signala",
         bb_none="Na zadnjem testu{span} model nije bio bolji od nasumičnog odabira.",
+        bb_none_top="Na zadnjem testu{span} lansiranja koja je model ocijenio najbolje (njegovih najboljih 1 %) nisu "
+                    "bondala jasno češće od svih lansiranja.",
         bb_span=" (pump.fun lansiranja od {a} do {b})",
         tested_h="Što nije napravilo jasnu razliku",
         tested_p="Izmjerili smo i ove uvjete. Nisu jasno promijenili ishod ili je bilo premalo tokena da bi se moglo "
@@ -775,6 +780,10 @@ HR_EXACT = {
     "Not financial advice.": "Nije financijski savjet.",
     "On its latest test, the model was no better than picking at random.":
         "Na zadnjem testu model nije bio bolji od nasumičnog odabira.",
+    "On its latest test, the launches it scored highest (its top 1 %) did not bond clearly more often than all "
+    "launches.":
+        "Na zadnjem testu lansiranja koja je model ocijenio najbolje (njegovih najboljih 1 %) nisu bondala jasno "
+        "češće od svih lansiranja.",
     "Free data only; not financial advice.": "Samo besplatni podaci; nije financijski savjet.",
     # collecting and inventory
     "DexScreener profile, boosts, links and paid orders 30 minutes and 2 hours after bonding":
@@ -880,6 +889,10 @@ HR_RX = (
      r"random\.",
      lambda m: f"Na zadnjem testu, na pump.fun lansiranjima od {m[1]} do {m[2]}, model nije bio bolji od nasumičnog "
                f"odabira."),
+    (r"On its latest test, on pump\.fun launches from (\S+) to (\S+), the launches it scored highest \(its top 1 %\) "
+     r"did not bond clearly more often than all launches\.",
+     lambda m: f"Na zadnjem testu, na pump.fun lansiranjima od {m[1]} do {m[2]}, lansiranja koja je model ocijenio "
+               f"najbolje (njegovih najboljih 1 %) nisu bondala jasno češće od svih lansiranja."),
     (rf"In the past, on {_N} pump\.fun launches the model never saw, its AUC was (\S+)\.",
      lambda m: f"U prošlosti, na {_hn(m[1])} pump.fun lansiranja koja model nije vidio, AUC je bio {_hn(m[2])}."),
     (rf"We measured {_N} combinations of an entry and one or two conditions; {_N} looked better or worse on the "
@@ -1435,7 +1448,8 @@ def _before_bonding(lang, d):
     if none:
         span = (t["bb_span"].format(a=_date(b["from_ts"], lang), b=_date(b["to_ts"], lang))
                 if _gm(b.get("from_ts")) and _gm(b.get("to_ts")) else "")
-        out.append(f"<p>{esc(t['bb_none'].format(span=span))}</p>")
+        top = _isnum(b.get("auc")) and b["auc"] >= BOND_AUC_MIN   # ranks better than chance: the top 1 % failed
+        out.append(f"<p>{esc(t['bb_none_top' if top else 'bb_none'].format(span=span))}</p>")
     if _s(b.get("text")):
         out.append(f"<p>{esc(_tr(lang, _s(b.get('text')), d))}</p>")
     if _isnum(b.get("n")) and _isnum(b.get("auc")):

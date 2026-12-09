@@ -1724,7 +1724,11 @@ def _before_bonding(bond):
     if reliable is False:
         a, b = r.get("od_ts"), r.get("do_ts")
         span = f", on pump.fun launches from {_date(a)} to {_date(b)}," if a and b else ","
-        verdict = f"On its latest test{span} the model was no better than picking at random."
+        # 9.12. (review): with an AUC of BOND_AUC_MIN or more the model ranks better than chance; what failed is that
+        # its top 1 % did not bond clearly more often than all launches
+        verdict = (f"On its latest test{span} the model was no better than picking at random." if auc < BOND_AUC_MIN
+                   else f"On its latest test{span} the launches it scored highest (its top 1 %) did not bond clearly "
+                        f"more often than all launches.")
     return {"n": n, "auc": _r(auc, 3), "top1_precision": _r(p1), "top5_precision": _r(p5),
             "top1_n": k1, "top1_lo": _r(lo1), "top1_hi": _r(hi1), "top5_n": k5, "top5_lo": _r(lo5),
             "top5_hi": _r(hi5), "base_rate": _r(base, 5), "text": text, "signals": sig, "from_ts": r.get("od_ts"),

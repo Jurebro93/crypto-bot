@@ -1567,9 +1567,16 @@ class TestBondingVerdict(unittest.TestCase):
         self.assertEqual(b["lines"][:2], [bb["verdict"], bb["text"]])
 
     def test_top_interval_reaching_the_base_rate_is_no_signal(self):
+        """9.12. (review): with AUC 0.62 the model ranks better than chance, so the verdict names what failed: its
+        top 1 % did not bond clearly more often (the interval reaches down to the base rate)."""
         bb = K._before_bonding({"bond": dict(self.LIVE, auc=0.62)})
         self.assertIs(bb["reliable"], False)
-        self.assertIn("no better than picking at random", bb["verdict"])
+        self.assertEqual(bb["verdict"], "On its latest test, on pump.fun launches from 2026-11-25 to 2026-11-26, the "
+                                        "launches it scored highest (its top 1 %) did not bond clearly more often "
+                                        "than all launches.")
+        bb = K._before_bonding({"bond": dict(self.LIVE, auc=0.62, od_ts=None)})
+        self.assertEqual(bb["verdict"], "On its latest test, the launches it scored highest (its top 1 %) did not "
+                                        "bond clearly more often than all launches.")
 
     def test_without_dates(self):
         bb = K._before_bonding({"bond": dict(self.LIVE, od_ts=None, do_ts=None)})

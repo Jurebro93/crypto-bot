@@ -1271,6 +1271,32 @@ class BondingVerdictPages(unittest.TestCase):
         for en_w in ("likely to bond", "no better", "In the past"):
             self.assertNotIn(en_w, hr)
 
+    def test_better_ranking_but_top_group_not_clear(self):
+        """9.12. (review): AUC 0.62 is better than chance, so the section does not say "no better than picking at
+        random"; it says what failed (the top 1 %'s interval reaches down to the base rate)."""
+        for kw in ({"auc": 0.62}, {"auc": 0.62, "reliable": False}):
+            en = _plain(K._before_bonding("en", self.d(**kw)))
+            self.assertIn("Before bonding: no reliable signal yet", en)
+            self.assertIn("On its latest test (pump.fun launches from 25 Nov 2026 to 26 Nov 2026), the launches it "
+                          "scored highest (its top 1 %) did not bond clearly more often than all launches.", en)
+            self.assertNotIn("picking at random", en)
+            self.assertNotIn("no better than chance", en)
+            hr = _plain(K._before_bonding("hr", self.d(**kw)))
+            self.assertIn("Na zadnjem testu (pump.fun lansiranja od 25. 11. 2026. do 26. 11. 2026.) lansiranja koja je "
+                          "model ocijenio najbolje (njegovih najboljih 1 %) nisu bondala jasno češće od svih "
+                          "lansiranja.", hr)
+            self.assertNotIn("nasumičnog", hr)
+        self.assertEqual(K._tr("hr", "On its latest test, on pump.fun launches from 2026-11-25 to 2026-11-26, the "
+                                     "launches it scored highest (its top 1 %) did not bond clearly more often than "
+                                     "all launches."),
+                         "Na zadnjem testu, na pump.fun lansiranjima od 2026-11-25 do 2026-11-26, lansiranja koja je "
+                         "model ocijenio najbolje (njegovih najboljih 1 %) nisu bondala jasno češće od svih "
+                         "lansiranja.")
+        self.assertEqual(K._tr("hr", "On its latest test, the launches it scored highest (its top 1 %) did not bond "
+                                     "clearly more often than all launches."),
+                         "Na zadnjem testu lansiranja koja je model ocijenio najbolje (njegovih najboljih 1 %) nisu "
+                         "bondala jasno češće od svih lansiranja.")
+
     def test_lane_a_says_reliable(self):
         en = _plain(K._before_bonding("en", self.d(reliable=True)))
         self.assertNotIn("no reliable signal", en)
