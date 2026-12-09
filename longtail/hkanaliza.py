@@ -625,6 +625,10 @@ def _tracked(paths, tokens):
         if trk:
             first, firsts, _t = _tracked_scan(_stream(con, "wallet_trades", "wallet, ts, mint, sol, kind"),
                                               tokens, trk)
+            # 9.12. (second review): a wallet's history read at its first scoring reaches back before any wallet
+            # was followed; graduations from before the first good score row are unknown, not "no tracked buy"
+            if first is not None and trk.first:
+                first = max(first, min(trk.first.values()))
     finally:
         if con is not None:
             con.close()
