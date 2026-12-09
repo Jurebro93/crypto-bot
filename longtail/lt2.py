@@ -832,7 +832,15 @@ def _where(rows, comp):
             "as_found": _where_counts([r for r in rows if not _complete(r)])}
 
 
+def _settled7(r):
+    """The fate at 7 days is known: a rug, a death by 7 days, or followed to at least 7 days (review N10: an obs-only
+    pool last read at 162 h is not 'alive at 7 days')."""
+    return bool(r["rug"]) or (r["event"] is not None and r["event"] <= 168) \
+        or r.get("known_h") is None or r["known_h"] >= 168
+
+
 def _rug_row(key, rows, **more):
+    rows = [r for r in rows if _settled7(r)]
     rug = sum(1 for r in rows if r["rug"])
     slow = sum(1 for r in rows if not r["rug"] and r["event"] is not None and r["event"] <= 168)
     return {"key": key, "n": len(rows), "rug": rug, "slow": slow, "alive": len(rows) - rug - slow, **more}

@@ -1612,7 +1612,8 @@ class Block(Big):
         c6 = [r for r in self.comp if NOW2 - r["created_ts"] >= 6 * H and r["rug"] is not None]
         self.assertEqual((rg["share6h"]["n"], rg["share6h"]["rug"]), (len(c6), sum(1 for r in c6 if r["rug"])))
         self.assertIs(rg["share6h"]["about"], True)       # one variant of the rule finds clearly fewer rugs here
-        old = [r for r in self.comp if NOW2 - r["created_ts"] >= 170 * H and r["rug"] is not None]
+        old = [r for r in self.comp if NOW2 - r["created_ts"] >= 170 * H and r["rug"] is not None
+               and lt2._settled7(r)]
         self.assertEqual([x["key"] for x in rg["rows"]], ["all", "pump.fun", "letsbonk", "bags"])
         a = rg["rows"][0]
         self.assertEqual(a["n"], len(old))
@@ -1627,6 +1628,14 @@ class Block(Big):
         self.assertEqual(cov["rug"], {"due": self.d["cohort"]["n_6h"], "done": len(c6), "since_ts": NOW2 - H})
         self.assertGreater(cov["rug_all"]["due"], cov["rug"]["due"])
         self.assertNotIn("sens", json.dumps(self.d))
+
+    def test_alive_at_7_days_needs_a_fate_known_to_7_days(self):
+        # review N10: not a rug, no death, but only known to 162 h: left out of the rug / slow / alive row
+        base = {"rug": False, "event": None, "known_h": 200.0}
+        rows = [dict(base, rug=True), dict(base, event=50.0), dict(base), dict(base, known_h=162.1),
+                dict(base, event=400.0, known_h=400.0)]
+        r = lt2._rug_row("all", rows)
+        self.assertEqual((r["n"], r["rug"], r["slow"], r["alive"]), (4, 1, 1, 2))
 
     def test_months_are_as_found_and_hold_only_our_own_rows(self):
         ms = self.d["months"]
