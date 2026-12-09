@@ -1,5 +1,10 @@
 [
  {
+  "datum": "2026-12-09",
+  "naslov": "Preživljavanje nakon bondanja 2: kako tokeni umiru",
+  "tekst": "tracker preživljavanja nakon bondanja sada pokazuje preživljavanje do 30, 60 i 90 dana, kada tokeni umiru, koliko ih je rugano u prvih 6 sati u odnosu na sporo umiranje, kreatore koji lansiraju ponovno (koliko su lansirali i koliko je od toga umrlo, uz prosjek svih bondanja) i novčanike koji su prodavali neposredno prije ruga (zasad samo brojke). Svaki broj ima broj tokena i razdoblje. Provjera tokena pokazuje ime tokena i povijest kreatora uz prosjek svih bondanja. Nova stranica za suce hackathona sažima nalaze s izvorom podataka."
+ },
+ {
   "datum": "2026-12-08",
   "naslov": "Ista imena na naslovnici i u aplikaciji",
   "tekst": "četiri skupa podataka sada se svugdje zovu isto: Influenceri, Novčanici, Provjera ruga i Launchpadi, na naslovnici i na prvom ekranu aplikacije. Influenceri se otvaraju na ljestvici s istim brojem kao naslovnica (nakon troška), Novčanici počinju rečenicom o tome koliko ih je pouzdano kopirljivo, a Launchpadi prvo kažu koliki je bio promet zadnjeg punog dana i koji launchpad vodi."

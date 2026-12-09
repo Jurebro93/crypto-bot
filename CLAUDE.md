@@ -79,6 +79,8 @@
   koji umru ili se naglo sruše prikazuju se javno na trackeru, hackathon stranici i provjeri tokena (druga iznimka uz
   tablicu kitova); samo činjenice s brojem i razdobljem (koliko lansirao, koliko umrlo, koliko palo naglo), poveznica na
   explorer i metodu, bez etiketa poput „prevarant”, bez veze s X računom; stranice ostaju noindex.
+- Hackathon (9.12., vlasnik): Claude Code ne radi demo video i ne šalje snimke zaslona ni preglede kao isporuku; adrese
+  prodavača prije ruga javno tek od 11.12. i nakon pregleda (longtail/not_shown.txt); X praćenje u sekundi ugašeno.
 - Teški poslovi koji ne smiju biti prekinuti: 01–06 CET. Deploy skuplja više promjena u jedan merge.
 - Za sve što se ne može poništiti (brisanje, plaćanje, slanje van, produkcija) pitaj prije.
 - X objave (Buffer): samo sadržaj iz share/novosti.json, bez env imena, ključeva, adresa, troškova, internih servisa.
