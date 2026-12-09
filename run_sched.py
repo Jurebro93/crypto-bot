@@ -377,6 +377,15 @@ JOBS = [
     # 27.11. (vlasnik: novčanici grupirani u osobe, profil, moguće veze s praćenim X računima, moć grupnih poziva;
     # osobe/): reads the other jobs' databases only, no API; once a Zagreb night at 03:20 under the heavy-job lock
     ("osobe", daily_local, (["run_osobe.py", "noc"], 3, False, 20)),
+    # 9.12. (vlasnik, Hackathon klaster: "Imaš povijesne podatke, poveži"; longtail/hkanaliza.py): every 10 min the
+    # free DexScreener step (snapshots 30 min / 2 h after bonding, paid-order backfill at 20 requests a minute, at most
+    # 4 min a pass), and the analysis itself when its cache is missing or 3 h old (the first pass after a deploy: 3 min
+    # wait, up to 4 min of requests, then the analysis, so within ~10 min). Light, no heavy lock: it only reads
+    # (mode=ro), writes its own small hkdex.db and one JSON file, measured under 2 min and ~150 MB on a production-size
+    # copy; under the lock it would queue behind the night's 800-1150 MB jobs for hours and, holding it, would delay
+    # them. In the night window (01-06 Zagreb) it only collects and does not recompute (only when no cache exists at
+    # all), so it adds no memory next to the night jobs.
+    ("hkanaliza", every, (["longtail/hkanaliza.py", "job"], float(os.environ.get("HKANALIZA_EVERY_MIN", "10")), True)),
 ]
 
 

@@ -417,7 +417,14 @@ class Indexing(unittest.TestCase):
     def test_linked_from_nav_and_app(self):
         from ui import sitenav
         self.assertIn("/graduation-survival", sitenav.nav("en"))
-        self.assertIn("/hr/prezivljavanje-nakon-bondanja", sitenav.mobile("hr"))
+        self.assertIn("/hr/prezivljavanje-nakon-bondanja", sitenav.nav("hr"))
+        # 9.12. (HK-STRANICE): on a phone, the menu's first group opens the judges' page, whose bar links the tracker
+        from ui import hackathon, hkbar
+        if hackathon.menu_on():
+            self.assertIn("/hr/hackathon", sitenav.mobile("hr"))
+            self.assertIn("/hr/prezivljavanje-nakon-bondanja", hkbar.bar("hr"))
+        else:
+            self.assertIn("/hr/prezivljavanje-nakon-bondanja", sitenav.mobile("hr"))
         from ui import tokens
         _t, body = tokens.page({}, now=NOW, d={"tokens": [], "pumps": []})
         self.assertIn("/hr/prezivljavanje-nakon-bondanja", body)

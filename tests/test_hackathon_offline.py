@@ -28,6 +28,7 @@ B58_LONG = re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b")
 def _main(html):
     """The page body only (the shared site frame around it has its own tests)."""
     body = html.split("<main", 1)[1].split("</main>", 1)[0]
+    body = re.sub(r"(?s)<nav class=hkbar.*?</nav>", "", body)   # 9.12.: the cluster bar has its own tests
     return re.sub(r"(?s)<style>.*?</style>", "", body)
 
 
@@ -74,7 +75,7 @@ class NoStore(Base):
     def test_both_languages_render_collecting_state(self):
         for lang in ("en", "hr"):
             html = H.page(lang)
-            self.assertIn('<meta name=robots content="noindex,follow">', html)
+            self.assertIn('<meta name=robots content="noindex,nofollow">', html)   # 9.12.: the cluster follows nothing
             self.assertIn(H.T[lang]["empty"], _text(html))
         self.assertFalse(os.path.exists(self.db))   # read only: nothing is created
         self.assertIn("How Coingecko API is used", H.page("en"))
@@ -254,7 +255,9 @@ class Password(Base):
                 html = H.page(lang)
                 self.assertIn("type=password", html)
                 self.assertTrue(below[lang] in _text(html).lower(), f"{lang}: '{below[lang]}' missing above the form")
-                self.assertLess(html.index(H.T[lang]["rd_pw"]), html.index("<form class=hk-form"))
+                # 9.12.: the token check's form comes first on the page now; this is the README's own form
+                self.assertLess(html.index(H.T[lang]["rd_pw"]),
+                                html.index(f'<form class=hk-form method=post action="{H.PATHS[lang]}#readme"'))
 
     def test_wrong_then_right(self):
         with mock.patch.dict(os.environ, {"HACKATHON_README_PASS": FAKE_PASS}):
@@ -395,13 +398,14 @@ class Menu(unittest.TestCase):
         from ui import sitenav
         return [h for _k, _l, _h, _d, rows in sitenav.menu(lang) for h, _n, _x in rows]
 
-    def test_item_after_tracker_in_both_languages(self):
+    def test_group_first_with_the_tracker_in_both_languages(self):
+        # 9.12. (HK-STRANICE): "Hackathon (judges)" is the first group; the tracker moved into it from Market
         for lang in ("en", "hr"):
             hrefs = self._hrefs(lang)
-            self.assertIn(H.PATHS[lang], hrefs)
-            self.assertEqual(hrefs.index(H.PATHS[lang]), hrefs.index(H.TRACKER[lang]) + 1)
+            self.assertEqual(hrefs.index(H.PATHS[lang]), 0)
+            self.assertEqual(hrefs.index(H.TRACKER[lang]), 1)
         from ui import sitenav
-        self.assertIn(">Hackathon<", sitenav.nav("en"))
+        self.assertIn(">Hackathon<span class=hkj> (judges)</span>", sitenav.nav("en"))
         self.assertIn("/hr/hackathon", sitenav.mobile("hr"))
 
     def test_switch_removes_it(self):
@@ -453,8 +457,8 @@ class Server(Base):
         for path in ("/hackathon", "/hr/hackathon"):
             st, hd, html = self._req("GET", path)
             self.assertEqual(st, 200, path)
-            self.assertEqual(hd.get("X-Robots-Tag"), "noindex, follow")
-            self.assertIn('<meta name=robots content="noindex,follow">', html)
+            self.assertEqual(hd.get("X-Robots-Tag"), "noindex, nofollow")   # 9.12. (HK-STRANICE)
+            self.assertIn('<meta name=robots content="noindex,nofollow">', html)
             self.assertTrue(self.run_ui.PUBLIC_PATH.match(path))
             st, hd, body = self._req("HEAD", path)
             self.assertEqual((st, body), (200, ""))
@@ -468,7 +472,7 @@ class Server(Base):
             st, hd, html = self._req("POST", "/hr/hackathon", "p=" + FAKE_PASS)
             self.assertEqual(st, 200)
             self.assertEqual(hd.get("Cache-Control"), "no-store")
-            self.assertEqual(hd.get("X-Robots-Tag"), "noindex, follow")
+            self.assertEqual(hd.get("X-Robots-Tag"), "noindex, nofollow")
             self.assertIn("class=hk-md", html)
             self.assertNotIn("Set-Cookie", hd)
 

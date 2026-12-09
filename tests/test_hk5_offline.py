@@ -43,7 +43,8 @@ class Examples(LC.HkBase):
         for lang, rug, cr in (("en", "A rug in the first 6 hours →", "From a wallet with 4 earlier graduations →"),
                               ("hr", "Rug u prvih 6 sati →", "Od novčanika s 4 ranija bondanja →")):
             html = self.page(lang)
-            lead = hk_part(html, "answers", "numbers")
+            # 9.12. (HK-STRANICE): the form is block 2 of the page, above the winners and the answers
+            lead = hk_main(html).split("<div id=hk-try>", 1)[1].split("<h2 ", 1)[0]
             path = P.PATHS[lang]
             self.assertIn(f'<a href="{path}?example=rug" rel=nofollow>{rug}</a>', lead)
             self.assertIn(f'<a href="{path}?example=creator" rel=nofollow>{cr}</a>', lead)
@@ -52,8 +53,9 @@ class Examples(LC.HkBase):
                 self.assertNotIn(addr, html)
             self.assertNotIn("?pool=", html)
             self.assertIsNone(B58.search(hk_main(html)), lang)
-            self.assertEqual(html.count(f'href="{path}"'), 2)       # the two lines the page already had
-            self.assertEqual(lead.count("<h3>"), 5)
+            self.assertEqual(html.count(f'href="{path}"'), 3)       # the two lines the page already had + the bar
+            self.assertEqual(lead.count("<h3>"), 1)
+            self.assertEqual(hk_part(html, "answers", "numbers").count("<h3>"), 2)   # the two key charts
 
     def test_no_link_for_an_example_that_does_not_exist(self):
         for ex in ({"rug": None, "creator": None}, None, {"rug": "not an address", "creator": {"pool": "x"}}):
@@ -182,11 +184,13 @@ class Headline(LC.HkBase):
             self.assertLess(head.index(live), head.index(check))
             self.assertEqual(hk_main(html).count("id=hk-try"), 1)
             self.assertIn("<form class=hk-form", hk_main(html).split("id=hk-try", 1)[1])
-            old = self.page(lang, block=None)                          # no form on the page: the check page itself
-            self.assertNotIn("#hk-try", old)
+            old = self.page(lang, block=None)   # 9.12. (HK-STRANICE): the form is on the page without the LT2 part too
+            self.assertIn(f'<a class=p href="#hk-try">{check}</a>', ph1(old))
             self.assertIn(f'<a class=p href="{H.TRACKER[lang]}">{live}</a>', ph1(old))
-            self.assertIn(f'<a class=p href="{P.PATHS[lang]}">{check}</a>', ph1(old))
-            with mock.patch.object(H, "_check_page", return_value=None):   # no check module: no button at all
+            with mock.patch.object(H, "_try", return_value=""):        # no form: the button goes to the check page
+                self.assertIn(f'<a class=p href="{P.PATHS[lang]}">{check}</a>', ph1(self.page(lang, block=None)))
+            with mock.patch.object(H, "_check_page", return_value=None), \
+                    mock.patch.object(H, "_try", return_value=""):    # no check module: no button at all
                 self.assertNotIn(check, ph1(self.page(lang, block=None)))
 
 
@@ -261,21 +265,19 @@ class Sources(LC.HkBase):
         lead = hk_part(self.page("en"), "answers", "numbers")
         figs = [html_lib.unescape(x) for x in
                 re.findall(r"<div class=hk-fig>.*?</figure></div><p class=hk-src>([^<]*)</p><p class=hk-more>", lead)]
+        # 9.12. (HK-STRANICE): the two key charts on the overview; the other two are on the tracker
         self.assertEqual(figs, ["Source: CoinGecko onchain OHLCV (GeckoTerminal), hourly and daily candles",
                                 "Source: CoinGecko onchain OHLCV (GeckoTerminal), minute candles · known for 2,085 of "
-                                "2,100",
-                                "Source: CoinGecko onchain OHLCV and pool data (GeckoTerminal)",
-                                "Source: CoinGecko onchain token info and the token's curve account on Solana · known "
-                                "for 11,320 of 11,398"])
+                                "2,100"])
         self.assertIn("<p class=hk-src>Source: CoinGecko onchain OHLCV (GeckoTerminal), hourly candles</p>",
                       lead.split("<p class=hk-bl>", 1)[1])            # under the sentence on the graduation price
         hr = hk_part(self.page("hr"), "answers", "numbers")
-        self.assertEqual(hr.count("<p class=hk-src>Izvor: "), 5)
+        self.assertEqual(hr.count("<p class=hk-src>Izvor: "), 3)
 
     def test_the_criteria_index_links_sections_of_the_page(self):
         for lang, block, want in (("en", "own", ["#answers", "#coingecko", "#solana", "#judges", "#hk-try"]),
                                   ("hr", "own", ["#answers", "#coingecko", "#solana", "#judges", "#hk-try"]),
-                                  ("en", None, ["#numbers", "#coingecko", "#solana", "#judges"])):
+                                  ("en", None, ["#numbers", "#coingecko", "#solana", "#judges", "#hk-try"])):
             html = self.page(lang, block=block)
             ix = re.search(r"<p class=hk-ix>(.*?)</p>", ph1(html)).group(1)
             self.assertTrue(ix.startswith(H.T[lang]["ix_h"] + " "), ix)

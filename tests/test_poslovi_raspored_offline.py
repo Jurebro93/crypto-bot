@@ -54,7 +54,7 @@ RETIRED_JOBS = ("learn", "learn6", "exits", "shadow", "masovno", "postai", "corr
 # 8.12. (prijedlog 10, korak 2): zapis (zapis/pisi.py prolaz, every 10 min, light) right before raspon
 STILL_JOBS = ["exits_rb", "market", "usage", "makrosit", "makrosit_ws", "trziste", "zapis", "raspon", "web", "events",
               "evreport", "trosak", "kriticar", "kriticar_dan", "kriticar_dubinski", "kriticar_trziste", "tocnost",
-              "tokenstranice", "osobe"]
+              "tokenstranice", "osobe", "hkanaliza"]   # 9.12. (HK-ANALIZA): the hackathon analysis, light
 
 # what replaces the real programs while a block of start.sh runs: python3 writes its arguments down and ends the
 # background loop it was called from; "python3 -c" (a switch read) answers with $SWITCH_RC; the third sleep of a loop ends it

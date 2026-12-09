@@ -14,9 +14,13 @@ page is the one from before with the same ripeness rule. No wallet address is ev
 holds an address-like string is left out. With that part "For the judges" also says how much of the sample is pump.fun
 and gives the method in plain words and, when longtail.lt2 offers them, the two data files (data.json, survival.csv)
 and the read-only counts command.
-Indexing: noindex (meta from ui/public._shell, X-Robots-Tag "noindex, follow" from run_ui), not in the sitemap, robots.txt
-untouched. Menu: one item "Hackathon" next to the tracker link (ui/sitenav PLUGINS -> nav_items); MENU below (or the
-setting HACKATHON_MENU=0) takes it out after the results on 22.12.
+Indexing: noindex, nofollow (meta and X-Robots-Tag from run_ui; 9.12.: the whole cluster follows nothing), not in the
+sitemap, robots.txt untouched. Menu (9.12., HK-STRANICE): "Hackathon (judges)" is the first group of the site menu
+(nav_group, nav_items: this page and the tracker); MENU below (or the setting HACKATHON_MENU=0) takes it out after the
+results on 22.12.
+Cluster (9.12., HK-STRANICE): the bar of ui/hkbar on top; the main finding with the yellow boxes and three winners come
+from the analysis cache through ui/hkpages (its subpages: what to do now, winners, wallets, CoinGecko API); the token
+check form is block 2; the two key charts of the tracker stay (the other two are on the tracker).
 README: its judges' part (judges_part: no operator settings, nothing below the entry) is shown only in the answer to
 a POST with the right password (setting HACKATHON_README_PASS, compared with hmac.compare_digest). Without that
 setting there is no form (fail closed, no default). The typed value is never logged, stored or echoed. At most ATTEMPTS tries per address per WINDOW_S, kept in memory.
@@ -36,6 +40,7 @@ PATHS = {"en": "/hackathon", "hr": "/hr/hackathon"}
 MENU = True   # 22.12. (results day): set to False (or HACKATHON_MENU=0 in the settings) to take the menu item out
 TRACKER = {"en": "/graduation-survival", "hr": "/hr/prezivljavanje-nakon-bondanja"}
 API_CARD = "/graduation-survival/api-usage"
+CG_PAGE = {"en": "/hackathon/coingecko", "hr": "/hr/hackathon/coingecko"}   # 9.12. (HK-STRANICE)
 HACKATHON_URL = "https://superteam.fun/earn/hackathon/long-tail"
 REPO_URL = "https://github.com/Jurebro93/crypto-bot"
 README_URL = REPO_URL + "#readme"
@@ -60,13 +65,30 @@ def menu_on():
     return MENU and os.environ.get("HACKATHON_MENU", "1").strip() != "0"
 
 
+NAV = {   # 9.12. (HK-STRANICE): the first group of the site menu while MENU is on (ui/sitenav.groups)
+    "en": ("Hackathon (judges)", "Findings, winners, wallets and the token check for the Long Tail judges",
+           "Hackathon for judges", "Graduation survival", "pump.fun, letsbonk, bags after bonding"),
+    "hr": ("Hackathon (suci)", "Nalazi, pobjednici, novčanici i provjera tokena za suce Long Taila",
+           "Hackathon za suce", "Preživljavanje nakon bondanja", "pump.fun, letsbonk, bags nakon bondanja"),
+}
+
+
+def nav_group(lang):
+    """ui/sitenav: (label, hub, description) of the Hackathon group, first in the menu; None when MENU is off."""
+    if not menu_on():
+        return None
+    lang = "en" if lang == "en" else "hr"
+    return NAV[lang][0], PATHS[lang], NAV[lang][1]
+
+
 def nav_items(lang):
-    """ui/sitenav plugin: one item "Hackathon" right after the tracker link (same word in both languages)."""
+    """ui/sitenav plugin: the two rows of the Hackathon group, the judges' page (the group's hub) and the tracker,
+    which leaves Market while the group is there (9.12.: the menu gets shorter, not longer)."""
     if not menu_on():
         return []
     lang = "en" if lang == "en" else "hr"
-    desc = "For the Long Tail judges" if lang == "en" else "Za suce Long Tail hackathona"
-    return [("tools", PATHS[lang], "Hackathon", desc, TRACKER[lang])]
+    g = NAV[lang]
+    return [("hackathon", PATHS[lang], g[2], g[1]), ("hackathon", TRACKER[lang], g[3], g[4])]
 
 
 def is_page(path):
@@ -156,6 +178,7 @@ T = {
         cg_in_rows="counted in the rows above",
         cg_total="Total of the calls in this table",   # 9.12. (HK5): the sum of the rows the page shows
         cg_more="Calls per day and per job: the judges' card",
+        cg_all="Every MemeSonar page built on CoinGecko data", all_numbers="All numbers on the tracker",
         cg_attr="Powered by",
         sol_h="How Solana is used",
         sol_direct="Read straight from Solana (read-only JSON-RPC, no wallet, no signing):",
@@ -301,6 +324,7 @@ T = {
         cg_in_rows="uračunato u retke iznad",
         cg_total="Zbroj poziva u ovoj tablici",
         cg_more="Pozivi po danu i po poslu: kartica za suce",
+        cg_all="Sve MemeSonar stranice na CoinGecko podacima", all_numbers="Sve brojke na trackeru",
         cg_attr="Pokreće",
         sol_h="Kako se koristi Solana",
         sol_direct="Čitano izravno sa Solane (JSON-RPC samo za čitanje, bez novčanika, bez potpisa):",
@@ -642,7 +666,8 @@ def _check_page(lang):
 # ---------- LT2: reading summary()["lt2"] (every reader tolerates a missing or half-filled part) ------------------------
 
 B58_RE = re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b")   # an address-like string: never on this page
-FIGS = (("curve", "alive"), ("rugs", "rugs"), ("where", "where"), ("creators", "creators"))   # figure key, tracker anchor
+FIGS = (("curve", "alive"), ("rugs", "rugs"))   # figure key, tracker anchor (9.12. HK-STRANICE: the two key charts;
+# where they die and the creators are on the tracker, linked from "All numbers")
 AGES = (("1", "1 h"), ("6", "6 h"), ("24", "24 h"), ("72", "3 d"), ("168", "7 d"))
 LONG_AGES = (("720", "30 d"), ("1440", "60 d"), ("2160", "90 d"))
 
@@ -1014,7 +1039,8 @@ def _numbers(lang, now, live=None):
     return "".join(out)
 
 
-def _coingecko(lang):
+def _coingecko(lang, more=False):
+    """The calls table. more: the link to the cluster's CoinGecko page (/hackathon/coingecko) under it."""
     t = T[lang]
     head = f"<h2 id=coingecko class=s>{t['cg_h']}</h2><p class=hk-note>{esc(t['cg_p'])}</p>"
     u = _usage() or {}
@@ -1046,6 +1072,8 @@ def _coingecko(lang):
         table = f"<p class=hk-msg>{esc(t['cg_none'])}</p>"
     attr = (f"<p class=hk-attr>{t['cg_attr']} {_a(CG_API_URL, 'CoinGecko API', ext=True)} · "
             f"{_a(GT_URL, 'GeckoTerminal', ext=True)} · {_a(API_CARD, t['cg_more'])}</p>")
+    if more:   # 9.12. (HK-STRANICE)
+        attr += f"<p class=hk-more>{_a(CG_PAGE[lang], t['cg_all'] + ' →')}</p>"
     return head + table + attr
 
 
@@ -1213,31 +1241,73 @@ def _readme_section(lang, msg=None, readme=None):
     return "".join(out)
 
 
+def _cluster(lang, fn_name, *a):
+    """9.12. (HK-STRANICE): one block of ui/hkpages (the analysis cache) on this page; "" when it fails."""
+    try:
+        from ui import hkpages
+        return getattr(hkpages, fn_name)(lang, *a)
+    except Exception as e:  # noqa: BLE001 - the judges' page never breaks because of the cluster pages
+        print(f"hackathon: {fn_name}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
+def _analysis():
+    try:
+        from ui import hkpages
+        return hkpages.load()
+    except Exception as e:  # noqa: BLE001
+        print(f"hackathon: analiza: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
+
+
+def _cluster_css():
+    try:
+        from ui import hkpages
+        return hkpages.CSS   # the yellow boxes and the winner cards
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _bar(lang):
+    try:
+        from ui import hkbar
+        return hkbar.bar(lang, "overview")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def page(lang="en", msg=None, readme=None, now=None):
-    """The whole page (str). msg: one plain sentence above the form; readme: the rendered README (after the password)."""
+    """The whole page (str). msg: one plain sentence above the form; readme: the rendered README (after the password).
+    9.12. (HK-STRANICE): the cluster bar on top, then for a judge: 1) the main finding and the yellow boxes (short),
+    2) the token check form, 3) three winners, 4) the five answers and the two key tracker charts with the live
+    numbers, 5) the CoinGecko API block, then Solana, the judges' lines and the README (id=readme)."""
     from ui import public as P
     lang = "en" if lang == "en" else "hr"
     t = T[lang]
     now = now or time.time()
     live = _live()
-    lead = []   # LT2: the answers, the charts and the check form come first, each on its own (one may fail)
+    an = _analysis()
+    lead = []   # LT2: the answers and the charts, each on its own (one may fail)
     for fn in (lambda: _lead(lang, live[0], now), lambda: _figures(lang, live[0])):
         try:
             lead.append(fn())
         except Exception as e:  # noqa: BLE001
             print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
-    form = _try(lang) if any(lead) else ""
+    form = _try(lang)
     try:
         head = _headline(lang, live[0])
     except Exception as e:  # noqa: BLE001 - the title stands without the headline
         print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
         head = ""
-    parts = [CSS, f"<section class=ph1><h1>{esc(t['h1'])}</h1>{head}{_what(lang, check=bool(form))}"
-                  f"{_index(lang, answers=any(lead), form=bool(form))}</section>"]
+    parts = [CSS, _cluster_css(), _bar(lang), f"<section class=ph1><h1>{esc(t['h1'])}</h1>{head}{_what(lang, check=bool(form))}"
+                              f"{_index(lang, answers=any(lead), form=bool(form))}</section>"]
+    parts.append(_cluster(lang, "overview_finding", an))
+    parts.append(form)
+    parts.append(_cluster(lang, "overview_winners", an))
     if any(lead):
         parts.extend(lead)
-        parts.append(form)
-    for fn in (lambda: _numbers(lang, now, live), lambda: _coingecko(lang),
+        parts.append(f"<p class=hk-more>{_a(TRACKER[lang], t['all_numbers'] + ' →')}</p>")
+    for fn in (lambda: _numbers(lang, now, live), lambda: _coingecko(lang, more=True),
                lambda: _solana(lang, _lt2_block(live[0])), lambda: _judges(lang, live[0])):
         try:
             parts.append(fn())
@@ -1245,7 +1315,9 @@ def page(lang="en", msg=None, readme=None, now=None):
             print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
     parts.append(_readme_section(lang, msg, readme))
     parts.append(f"<p class=hk-note style='margin-top:18px'>{esc(t['disc'])}</p>")
-    return P._shell(lang, t["title"], t["desc"], PATHS["en"], PATHS["hr"], "".join(parts), noindex=True)
+    html = P._shell(lang, t["title"], t["desc"], PATHS["en"], PATHS["hr"], "".join(parts), noindex=True)
+    # 9.12. (HK-STRANICE): every page of the cluster follows nothing (run_ui sends the same header)
+    return html.replace('<meta name=robots content="noindex,follow">', '<meta name=robots content="noindex,nofollow">', 1)
 
 
 # ---------- README behind a password ----------------------------------------------------------------------------------

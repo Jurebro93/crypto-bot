@@ -1,6 +1,11 @@
 [
  {
   "datum": "2026-12-09",
+  "naslov": "Hackathon stranica: što podaci kažu i tokeni koji su uspjeli",
+  "tekst": "Stranica Long Tail hackathona dobila je traku s podstranicama: What to do now, Winners, Wallets, Check a token, All numbers, CoinGecko API i README. What to do now u žutim boksovima pokazuje izmjerena pravila ulaza s brojem tokena i rasponom, provjerena i na najnovijim tjednima. Winners za svaki token koji je uspio prikazuje vremensku crtu, zašto je uspio, prve kupce i njihovu raniju povijest, pozive influencera, plaćeni DexScreener profil i slične tokene koji su umrli. Sve je povijesno mjerenje, nije financijski savjet."
+ },
+ {
+  "datum": "2026-12-09",
   "naslov": "Stranica tokena u dva ekrana i nova početna",
   "tekst": "Stranica svakog tokena na prvom ekranu pokazuje cijenu, promjenu u 24 h, vrijednost, likvidnost i promet, presudu s najviše tri razloga i jedan graf s cijenom, prometom, rasponom i prvim pozivima; ispod su pločice Raspon, Novčanici i Sigurnost, a sve ostalo je iza „Više”. Početna odmah nudi pretragu tokena i influencera te tri bloka: tokeni u rasponu sada, zadnji pozivi praćenih influencera i stanje tržišta danas."
  },
