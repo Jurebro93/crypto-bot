@@ -566,15 +566,18 @@ SAMPLE = {"en": "/graduation-survival/sample.tsv"}   # English only, no HR twin
 SAMPLE_MIN_AGE_D = 9      # every graduation of the chosen day is at least this many days old (7-day path + margin)
 SAMPLE_CAP = 200          # rows, oldest first (export_list's cut)
 SAMPLE_TTL_S = 3600       # the body is kept in memory this long
-SAMPLE_LOOKBACK = 14      # past days tried when the newest old-enough day has no row of a known launchpad
+SAMPLE_LOOKBACK = 45      # past days with graduations tried, newest first
+SAMPLE_MIN_ROWS = 50      # 9.12.: the newest old-enough day with at least this many rows wins, else the fullest day
 SAMPLE_UNAVAILABLE = b"The sample list is not available right now, please try again later.\n"
 _sample_lock = threading.Lock()
 _sample_mem = {"t": 0.0, "db": None, "body": None}
 
 
 def sample_text(path=None, now=None):
-    """The list text (comment line + export_list) for the newest UTC day whose graduations are all at least
-    SAMPLE_MIN_AGE_D days old and that has rows; None when the store is missing, empty or has no such day."""
+    """The list text (comment line + export_list) for one UTC day whose graduations are all at least SAMPLE_MIN_AGE_D
+    days old: 9.12. (the live list had 1 row) the newest such day with at least SAMPLE_MIN_ROWS rows among the last
+    SAMPLE_LOOKBACK days that have graduations, else the one with the most rows (the newer on a tie). None when the
+    store is missing, empty or has no such day."""
     from longtail import sample as S   # not at import: longtail/sample.py imports this module
     now = int(now if now is not None else time.time())
     con = _ro(path or db_path())
@@ -583,19 +586,25 @@ def sample_text(path=None, now=None):
     try:
         # the start of the UTC day that holds now - 9 days: a day that ends at or before it is wholly old enough
         limit = (now - SAMPLE_MIN_AGE_D * 86400) // 86400 * 86400
+        best = None   # (rows, day, text)
         for _ in range(SAMPLE_LOOKBACK):
             r = _q(con, "SELECT MAX(created_ts) FROM pools WHERE created_ts < ?", limit)
             if not r or r[0][0] is None:
-                return None
+                break
             start = int(r[0][0]) // 86400 * 86400
             day = time.strftime("%Y-%m-%d", time.gmtime(start))
             text = S.export_list(con, day, cap=SAMPLE_CAP, now=now)
             n = sum(1 for ln in text.splitlines() if ln and not ln.startswith("#"))
-            if n:
-                return (f"# MemeSonar graduation survival sample: graduations recorded on {day} UTC, {n} pools; "
-                        "public on-chain identifiers only\n" + text)
+            if n and (best is None or n > best[0]):
+                best = (n, day, text)
+            if n >= SAMPLE_MIN_ROWS:
+                break
             limit = start
-        return None
+        if best is None:
+            return None
+        n, day, text = best
+        return (f"# MemeSonar graduation survival sample: graduations recorded on {day} UTC, {n} pools; "
+                "public on-chain identifiers only\n" + text)
     finally:
         con.close()
 
