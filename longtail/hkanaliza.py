@@ -82,7 +82,7 @@ LIQ_DEEP = 20_000.0
 MENTIONS_MIN = 1
 WINNERS_MIN, WINNERS_MAX = 5, 8
 WINNER_GAP_DAYS = 5
-CHUNK = 20_000
+CHUNK = 5_000
 MAX_RULES_OUT = 40
 MAX_MENTIONS_KEPT = 3000
 LP_WORD = {"all": "", "pump.fun": "pump.fun ", "letsbonk": "letsbonk ", "bags": "bags "}
@@ -563,42 +563,48 @@ def _entry_label(eid):
 # ---------- factors at the entry (point in time) ----------------------------------------------------------------------
 
 class _Prior:
-    """A wallet's record as first buyer, by the time each token's first week was over (when its outcome was known)."""
+    """A wallet's record as first buyer, by the time each token's first week was over (when its outcome was known).
+
+    Compact on purpose (tens of thousands of wallets): tokens are numbered in the order their week ended (fin holds
+    the times), and each wallet has ONE array of packed integers, k << 40 | x2 so far << 20 | dead so far, ascending
+    in k, so a bisect gives the count and the two running sums at any moment."""
 
     def __init__(self):
+        self.raw = []
+        self.fin = array.array("q")
         self.by = {}
 
     def add(self, wallet, finish_ts, x2, dead):
-        self.by.setdefault(wallet, []).append((finish_ts, x2, dead))
+        """One token of one wallet, in any order (freeze() before at())."""
+        self.raw.append((int(finish_ts), bool(x2), bool(dead), wallet))
 
-    def add_sorted(self, wallet, finish_ts, x2, dead):
-        """add() for callers that feed tokens in finish order: straight into the arrays (no list of tuples first);
-        such a Prior needs no freeze()."""
-        v = self.by.get(wallet)
-        if v is None:
-            v = self.by[wallet] = (array.array("q"), array.array("i", [0]), array.array("i", [0]))
-        v[0].append(int(finish_ts))
-        v[1].append(v[1][-1] + (1 if x2 else 0))
-        v[2].append(v[2][-1] + (1 if dead else 0))
+    def add_token(self, finish_ts, x2, dead, wallets):
+        """One token and its first buyers, fed in the order the tokens' weeks ended (no freeze() needed)."""
+        k = len(self.fin)
+        self.fin.append(int(finish_ts))
+        for w in wallets:
+            v = self.by.get(w)
+            if v is None:
+                v = self.by[w] = array.array("q")
+            px = (v[-1] >> 20) & 0xFFFFF if v else 0
+            pd = v[-1] & 0xFFFFF if v else 0
+            v.append((k << 40) | ((px + (1 if x2 else 0)) << 20) | (pd + (1 if dead else 0)))
 
     def freeze(self):
-        """Sorted finish times and running counts per wallet, as compact arrays (tens of thousands of wallets)."""
-        for w, v in self.by.items():
-            v.sort()
-            fin, cx, cd = array.array("q"), array.array("i", [0]), array.array("i", [0])
-            for t, x2, dead in v:
-                fin.append(int(t))
-                cx.append(cx[-1] + (1 if x2 else 0))
-                cd.append(cd[-1] + (1 if dead else 0))
-            self.by[w] = (fin, cx, cd)
+        for t, x2, dead, w in sorted(self.raw, key=lambda r: r[0]):
+            self.add_token(t, x2, dead, (w,))
+        self.raw = []
 
     def at(self, wallet, ts):
         """(n, x2, dead) of tokens it first-bought whose first week ended before ts."""
         v = self.by.get(wallet)
         if not v:
             return 0, 0, 0
-        k = bisect.bisect_left(v[0], ts)
-        return k, v[1][k], v[2][k]
+        j = bisect.bisect_left(v, bisect.bisect_left(self.fin, ts) << 40)
+        if not j:
+            return 0, 0, 0
+        p = v[j - 1]
+        return j, (p >> 20) & 0xFFFFF, p & 0xFFFFF
 
 
 def _creator_index(fates):
@@ -913,8 +919,7 @@ def _compute(lcon, P, now, log):
         f = fates[pool]
         x2 = (f.get("peak_x") or 0) >= 2
         dead = f["event"] is not None and f["event"] <= 168
-        for w, _ts in first_buyers[pool]:
-            prior.add_sorted(w, f["created_ts"] + WEEK, x2, dead)
+        prior.add_token(f["created_ts"] + WEEK, x2, dead, [w for w, _ts in first_buyers[pool]])
     calls, calls_from = part("calls", lambda: _calls(P, set(tokens)), ({}, None))
     tracked_since, tracked_trades, tracked_from = part("wallets", lambda: _tracked(P, set(tokens)), ({}, {}, None))
     mentions, mentions_from = part("mentions", lambda: _mentions(P, set(tokens)), ({}, None))
