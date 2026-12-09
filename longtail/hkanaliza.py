@@ -1136,6 +1136,9 @@ def _compute(lcon, P, now, log):
     keep = ("pool", "token", "name", "launchpad", "created_ts", "event", "known_h", "peak_x", "fdv0", "fdv_now",
             "creator", "rug", "fin", "px")
     fates = {f["pool"]: {k: f.get(k) for k in keep} for f in fl if f.get("created_ts") and f.get("pool")}
+    for f in fates.values():     # the price 24 h and 7 days after the graduation, as a small tuple (memory)
+        px = f.get("px")
+        f["px"] = (px.get("24"), px.get("168")) if px else None
     del fl
     gc.collect()
     if not fates:
@@ -1719,11 +1722,11 @@ def _wallets(first_buyers, fates, winners, tracked_since, ctx):
         recent = []
         for ts, pool in reversed(rec):
             f = fates[pool]
-            px = f.get("px") or {}
+            px = f.get("px") or (None, None)
             # 9.12. (second review): x is the move from the graduation price to the top of the first week, so the
             # price 24 h and 7 days after the graduation go with it (owner, 9.12.); None where the path does not reach
             recent.append({"symbol": _symbol(f.get("name"), f.get("token")), "pool": pool, "ts": ts,
-                           "x": f.get("peak_x"), "h24_x": px.get("24"), "d7_x": px.get("168")})
+                           "x": f.get("peak_x"), "h24_x": px[0], "d7_x": px[1]})
         first_ts, last_ts = min(t for t, _p in s[4]), max(t for t, _p in s[4])
         out.append({"wallet": w, "first_buyer_in": s[0], "x2": s[1], "dead": s[2], "in_winners": s[3],
                     "tracked": w in tracked_since, "recent": recent,
