@@ -36,7 +36,7 @@ PUBLIC_PATH = re.compile(r"^/(hr(/.*)?|en|robots\.txt|sitemap\.xml|influencers?(
                          r"pricing|check-influencer|methodology|cijene|provjeri-influencera|metodologija|"   # 28.11.
                          r"en/(pricing|cijene|check-influencer|methodology)|"   # 28.11.: old addresses, 301
                          r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"
-                         r"graduation-survival(/api-usage|/check|/sample\.tsv)?|macro-situation|hackathon|"   # 8.12. (HK-LISTA): the judges' sample list, noindex, nofollow   # 8.12. (ui/ltcheck): the token check   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
+                         r"graduation-survival(/api-usage|/check|/sample\.tsv|/data\.json|/survival\.csv)?|macro-situation|hackathon|"   # 9.12. (LT2): the two public data files, noindex, nofollow   # 8.12. (HK-LISTA): the judges' sample list, noindex, nofollow   # 8.12. (ui/ltcheck): the token check   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
                          r"embed/.*|static/landing/.*|share/novosti\.png)$")
 
 
@@ -746,6 +746,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._hackathon(path)
         if path == "/graduation-survival/sample.tsv":   # 8.12. (HK-LISTA): the judges' sample list, plain text
             return self._longtail_sample()
+        if path in ("/graduation-survival/data.json", "/graduation-survival/survival.csv"):   # 9.12. (LT2): public data
+            return self._longtail_data(path)
         site = on_site_host(self.headers.get("Host"))
         if path in ("/dobrodosli", "/hr", "/en") or (path == "/" and (site or not ok and not APP_URL)):
             # public sales page (English main); with an own app host, "/" on the site is always this page
@@ -1793,6 +1795,26 @@ class Handler(BaseHTTPRequestHandler):
             print(f"sample.tsv: {type(e).__name__}: {e}"[:200], flush=True)
             code, body = 503, b"The sample list is not available right now, please try again later.\n"
         return self._send(code, body, "text/plain", cache_control="public, max-age=3600" if code == 200 else None)
+
+    def _longtail_data(self, path):
+        """9.12. (LT2, longtail/lt2.data_answer): the tracker's numbers as JSON and CSV, built from the pages' cached
+        summary (no database on a request). noindex, nofollow, readable from any origin, public for ten minutes; a
+        per-visitor limit in memory answers 429 with Retry-After; no data yet is a 503, never a 500."""
+        from longtail import lt2
+
+        def summary():
+            from ui import longtailpub
+            return longtailpub.summary()
+        code, body, headers = lt2.data_answer(path, self._client_ip(), summary)
+        self.send_response(code)
+        for k, v in headers:
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     def _new_public(self, path, qs):
         """28.11.: /hr/cijene, /pricing, /hr/provjeri-influencera, /check-influencer, /hr/metodologija, /methodology
