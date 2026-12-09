@@ -1380,5 +1380,173 @@ class TestJudgeAuditFixture(Base):
         self.assertGreater(n_spot, 0)
 
 
+class TestTested(unittest.TestCase):
+    """9.12. (judges: "what made no clear difference"): one measurement per single factor on all launchpads, kept
+    next to the rules without changing which rules are found, held or counted."""
+    SPLIT = 5000
+
+    def _set(self, eid, age, n_old=400, n_new=100):
+        """Records of one entry: calls1 (every 4th) like the rest, creator_dead (the next every 4th) worse, mentions
+        known for 10 older tokens only; no other factor is known."""
+        out = []
+        c, cd, mn = K.FBIT["calls1"], K.FBIT["creator_dead"], K.FBIT["mentions"]
+        for newer, n in ((False, n_old), (True, n_new)):
+            x2_cd = x2_c = x2_o = 0
+            for i in range(n):
+                created = self.SPLIT + 10 + i if newer else self.SPLIT - 10 - i
+                kind = i % 4
+                if kind == 0:     # calls1: 30 % on the older months, like the rest
+                    x2 = x2_c < (0.3 * n / 4)
+                    x2_c += 1
+                elif kind == 1:   # creator_dead: 10 % older, 8 % newest
+                    x2 = x2_cd < (n // 40 if not newer else 2)
+                    x2_cd += 1
+                else:
+                    x2 = x2_o < (0.4 * n / 2)
+                    x2_o += 1
+                fm = (c if kind == 0 else 0) | (cd if kind == 1 else 0)
+                om = c | cd | (mn if (not newer and i < 10) else 0)
+                fm |= mn if (not newer and i < 5) else 0
+                r = (eid, f"P{eid}{int(newer)}{i}", created + age * H, 1.0, 1e5, float(age), x2, True, True, 2.0, 0,
+                     1.0, 1.0, None, None, None, None)
+                out.append((r, fm, om))
+        return out
+
+    def _recs(self):
+        recs = {"age_1h": self._set("age_1h", 1), "age_2h": self._set("age_2h", 2),
+                "age_6h": self._set("age_6h", 6, n_old=240, n_new=60)}
+        lp = {r[K.R_POOL]: "pump.fun" for v in recs.values() for r, _f, _o in v}
+        return recs, lp
+
+    def test_measuring_changes_nothing_found(self):
+        recs, lp = self._recs()
+        found, tried = K._find_rules(recs, lp, self.SPLIT)
+        raw = {}
+        found2, tried2 = K._find_rules(recs, lp, self.SPLIT, raw)
+        self.assertEqual(tried, tried2)
+        self.assertEqual(found, found2)
+        self.assertTrue(raw["meas"])
+
+    def test_rows(self):
+        recs, lp = self._recs()
+        raw = {}
+        found, _tried = K._find_rules(recs, lp, self.SPLIT, raw)
+        rows = K._tested(raw, found, 30, {"dex_paid": {"what": "paid DexScreener orders", "read": 70}})
+        keys = [r["key"] for r in rows]
+        self.assertEqual(keys, list(K.TESTED_FIRST) + [k for k in K.FKEYS if k not in K.TESTED_FIRST])
+        self.assertEqual(keys[:6], ["calls1", "calls2", "good_caller", "tracked_buy", "mentions", "dex_paid"])
+        by = {r["key"]: r for r in rows}
+        c = by["calls1"]
+        self.assertEqual(c["status"], "no_difference")
+        # x2 preferred; age_1h and age_2h both have n = 100: the earliest age entry
+        self.assertEqual((c["entry"]["id"], c["outcome"]["key"], c["n"]), ("age_1h", "x2_before_half", 100))
+        self.assertEqual(c["entry"]["label"], "still trading 1 h after bonding")
+        self.assertAlmostEqual(c["rate"], 0.3)
+        self.assertLess(c["lo"], 0.3)
+        self.assertGreater(c["hi"], 0.3)
+        self.assertEqual(c["base"], {"n": 400, "rate": 0.3})
+        self.assertEqual(c["newest"]["n"], 25)
+        self.assertTrue(c["text"].startswith("On the older months, tokens still trading 1 h after bonding with at least "
+                                             "one influencer call before the entry went 2x before halving in 30 % "
+                                             "of cases (95 % interval "), c["text"])
+        self.assertTrue(c["text"].endswith("n = 100), against 30 % for all such tokens (n = 400): no clear "
+                                           "difference."), c["text"])
+        cd = by["creator_dead"]
+        self.assertEqual((cd["status"], cd["held"], cd["entry"]["id"]), ("lower", True, "age_1h"))
+        self.assertTrue(cd["text"].endswith(": lower, and it held on the newest 30 days."), cd["text"])
+        m = by["mentions"]
+        self.assertEqual((m["status"], m["n"], m["rate"]), ("too_few", 5, None))
+        self.assertIsNone(m["newest"])
+        self.assertTrue(m["text"].startswith("A mention in the free X feed before the entry: too few tokens with this "
+                                             "condition to measure (largest n = 5)"), m["text"])
+        d = by["dex_paid"]
+        self.assertEqual((d["status"], d["n"]), ("too_few", 0))
+        self.assertIn("paid orders of past tokens are still being read (70 tokens so far)", d["text"])
+        self.assertEqual(d["source"], {"what": "paid DexScreener orders", "read": 70})
+        for r in rows:
+            self.assertIn(r["status"], ("no_difference", "higher", "lower", "too_few"))
+            for k in ("key", "label", "status", "entry", "outcome", "n", "rate", "lo", "hi", "base", "newest",
+                      "text"):
+                self.assertIn(k, r)
+            self.assertEqual(r["label"], K.FLABEL[r["key"]])
+            json.dumps(r)
+
+    def test_found_but_not_held_says_so(self):
+        recs, lp = self._recs()
+        for v in recs.values():   # the newest creator_dead tokens now do as well as the rest
+            for i, (r, fm, om) in enumerate(v):
+                if fm & K.FBIT["creator_dead"] and r[K.R_TE] - r[K.R_AGE] * H >= self.SPLIT:
+                    v[i] = (r[:K.R_X2] + (True,) + r[K.R_X2 + 1:], fm, om)
+        raw = {}
+        found, _t = K._find_rules(recs, lp, self.SPLIT, raw)
+        cd = {r["key"]: r for r in K._tested(raw, found, 30)}["creator_dead"]
+        self.assertEqual((cd["status"], cd["held"]), ("lower", False))
+        self.assertTrue(cd["text"].endswith(": lower, but not confirmed on the newest 30 days."), cd["text"])
+
+    def test_source_notes_for_too_few(self):
+        src = {"what": "first buyers", "from_ts": 1795000000, "to_ts": 1796600000, "paused_since": "2026-12-08"}
+        row = K._tested({"meas": {("fb_good", "age_1h", "x2_before_half"): (3, 1, 50, 10)}, "groups": {}}, [], 30,
+                        {"fb_good": src})
+        fb = {r["key"]: r for r in row}["fb_good"]
+        self.assertEqual(fb["status"], "too_few")
+        self.assertEqual(fb["source"], src)
+        self.assertIn("first buyers are known only for graduations from 2026-11-18 to 2026-12-06, and their "
+                      "collection has been paused since 2026-12-08", fb["text"])
+
+    def test_fixture_has_one_row_per_factor_and_keeps_the_counts(self):
+        from unittest import mock
+        tmp = tempfile.TemporaryDirectory()
+        orig = K._find_rules
+        try:
+            paths, _f = make_dbs(tmp.name)
+            d = K.compute(now=NOW, **paths)
+            with mock.patch.object(K, "_find_rules", lambda recs, lp, split, tested=None: orig(recs, lp, split)):
+                d0 = K.compute(now=NOW, **paths)    # the same run without the measurements kept
+        finally:
+            tmp.cleanup()
+        self.assertEqual([r["key"] for r in d["tested"]],
+                         list(K.TESTED_FIRST) + [k for k in K.FKEYS if k not in K.TESTED_FIRST])
+        calls = d["tested"][0]
+        self.assertEqual((calls["key"], calls["status"], calls["held"]), ("calls1", "higher", True))
+        for k in ("tried", "found", "held_n", "rules", "boxes", "winners", "wallets", "social", "method"):
+            self.assertEqual(d[k], d0[k], k)
+        self.assertIn("tested", K.SAMPLE)
+        self.assertEqual(set(K.SAMPLE["tested"][0]), set(calls))
+
+
+class TestBondingVerdict(unittest.TestCase):
+    """9.12. (judges): the live model's latest test had AUC 0.50 (top 1 % bonded 3 % against 2 %); the box says
+    plainly that it was no better than picking at random."""
+    LIVE = {"n_test": 6340, "base": 0.02019, "auc": 0.5, "p1": 0.0312, "p5": 0.0284, "od_ts": 1795612353,
+            "do_ts": 1795732948, "detail": {"model": {"features": ["kupnja_log"], "w": [0, 0.5]}}}
+
+    def test_random_model_says_so_first(self):
+        bb = K._before_bonding({"bond": self.LIVE})
+        self.assertIs(bb["reliable"], False)
+        self.assertEqual(bb["verdict"], "On its latest test, on pump.fun launches from 2026-11-25 to 2026-11-26, the "
+                                        "model was no better than picking at random.")
+        boxes = K._boxes([], [], [], 10, {}, 0, bb)
+        b = [x for x in boxes if x["kind"] == "before_bonding"][0]
+        self.assertEqual(b["title"], "Before bonding: no reliable signal yet")
+        self.assertEqual(b["lines"][:2], [bb["verdict"], bb["text"]])
+
+    def test_top_interval_reaching_the_base_rate_is_no_signal(self):
+        bb = K._before_bonding({"bond": dict(self.LIVE, auc=0.62)})
+        self.assertIs(bb["reliable"], False)
+        self.assertIn("no better than picking at random", bb["verdict"])
+
+    def test_without_dates(self):
+        bb = K._before_bonding({"bond": dict(self.LIVE, od_ts=None, do_ts=None)})
+        self.assertEqual(bb["verdict"], "On its latest test, the model was no better than picking at random.")
+
+    def test_a_better_model_keeps_the_wording(self):
+        bb = K._before_bonding({"bond": dict(self.LIVE, auc=0.72, base=0.01, p1=0.08, n_test=6000)})
+        self.assertIs(bb["reliable"], True)
+        self.assertIsNone(bb["verdict"])
+        b = [x for x in K._boxes([], [], [], 10, {}, 0, bb) if x["kind"] == "before_bonding"][0]
+        self.assertEqual(b["title"], "Before bonding")
+        self.assertEqual(b["lines"][0], bb["text"])
+
+
 if __name__ == "__main__":
     unittest.main()
