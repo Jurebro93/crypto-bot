@@ -91,7 +91,11 @@ CALLER_MIN_N, CALLER_HIT = 5, 0.4           # a caller's record: 5+ measured ear
 # search (x_buzz), wallet-linked accounts (kol_nx). Their calls have earlier timestamps, but whether they are in the
 # data depends on how the token did, so they never feed a call condition or a caller's record (the winners' facts
 # keep them).
-ACCOUNT_SOURCES = ("kol_timeline", "backfill_timeline", "kol_stars", "x_hook", "webhook")
+# 9.12. (second review): backfill_timeline is out too. The one-off KOL backfill (kol/backfill.py) searched X for winners
+# (and a smaller sample of others) and then read the history of the accounts it found: those accounts were chosen for
+# calling tokens that pumped. The sources left are read live from accounts chosen before the call (each round reads
+# only the last hours to a day), so the coverage also starts with the live reads.
+ACCOUNT_SOURCES = ("kol_timeline", "kol_stars", "x_hook", "webhook")
 WINNERS_MIN, WINNERS_MAX = 5, 8
 WINNER_GAP_DAYS = 5
 CHUNK = 5_000
@@ -1224,8 +1228,8 @@ def _method(n_grad, n_entries, tried, n_found, n_held, split_ts, coverage=None):
         f"a level, or a recommendation the tool recorded at the time ({n_entries:,} entries in all).",
         "Every condition uses only what was known before the entry: calls, wallet buys, paid orders and mentions with "
         "an earlier timestamp, and a wallet's or creator's record only from tokens that had finished by then; calls "
-        "count only when read from the influencers' own posts, never from a search for a token that had already "
-        "moved.",
+        "count only when read live from accounts we already followed, never from a search for a token that had "
+        "already moved or from an account found that way.",
         f"Rules were found on graduations before {_date(split_ts)} and checked separately on the newer ones; only "
         "rules whose 95 % interval held on the newer data feed the conclusions.",
         coverage,
@@ -1699,7 +1703,7 @@ def _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info
     inv.append({"source": "tracker", "what": "graduations with their first buyers", "rows": len(first_buyers),
                 "from_ts": None, "to_ts": None})
     for name, n, d in (("kol", sum(len(v) for v in calls.values()),
-                        "influencer calls of these tokens read from the influencers' own posts"),
+                        "influencer calls of these tokens read live from followed accounts"),
                        ("wallets", sum(v[1] for v in tracked_first.values()),
                         "tracked wallets' trades of these tokens"),
                        ("hype", sum(len(v) for v in mentions.values()), "free X / Telegram mentions of these tokens"),
