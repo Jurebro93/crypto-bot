@@ -1544,8 +1544,12 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
                    + (f" {abs(sol):.2f} SOL" if sol else "") + "."})
     for t, k in (paid or [])[:4]:
         tl.append({"ts": t, "kind": "paid", "text": f"Paid DexScreener {PAID_WORD.get(k, k)}."})
+    # 9.12. (second review): a fallback winner (no held rule, no usable recommendation) was picked afterwards for its
+    # move from a plain entry; its timeline says so, so it never reads like a rule that worked
     tl.append({"ts": te, "kind": "entry", "text": ("Entry at the tool's recommendation" if kind == "tool" else
-                                                   "Rule entry") + f", market cap {_money(r[R_MCAP])}."})
+                                                   f"Plain entry ({_entry_label(r[R_EID])['label']}; no rule held, "
+                                                   "so this token was picked afterwards for its move)" if fallback
+                                                   else "Rule entry") + f", market cap {_money(r[R_MCAP])}."})
     # 9.12. (review): the move to the top always with the price 24 h and 7 days after the entry (owner, 9.12.)
     tl.append({"ts": r[R_TTOP], "kind": "top", "text": f"Top: {_xs(r[R_TOP])} from the entry, about "
                                                         f"{_money(top_mcap)}; the price 24 h after the entry "
