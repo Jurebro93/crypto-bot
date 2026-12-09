@@ -191,6 +191,7 @@ def collect(now=None, client=None, lt_db=None, db=None, budget_s=BUDGET_S, sleep
             sleep(wait)
         last[0] = clock()
 
+    in_row = 0     # failures in a row, over both steps (an outage ends the whole pass)
     try:
         # 1. snapshots of new graduations
         have = {(r[0], r[1]) for r in con.execute("SELECT token, kind FROM dex_snap WHERE ts >= ?", (now - 2 * 86400,))}
@@ -211,6 +212,10 @@ def collect(now=None, client=None, lt_db=None, db=None, budget_s=BUDGET_S, sleep
             except Exception as e:  # noqa: BLE001 - the links stay empty, the orders are still read
                 log(f"hkdex: tokens: {type(e).__name__}: {e}")
             for token, pool, created, kind, age in due:
+                # 9.12. (review): the budget and the outage guard count here too, not only in the backfill
+                if clock() - t0 >= budget_s or in_row >= MAX_ERRORS_ROW:
+                    log(f"hkdex: snapshots stop ({in_row} failures in a row or the pass's time is spent)")
+                    break
                 p = pairs.get(token)
                 web, x, tg = links(p)
                 boosts = ((p or {}).get("boosts") or {}).get("active")
@@ -220,9 +225,11 @@ def collect(now=None, client=None, lt_db=None, db=None, budget_s=BUDGET_S, sleep
                     d = _orders(client, token)
                     _save_orders(con, token, created, now, d)
                     out["orders"] += 1
+                    in_row = 0
                     paid = int(any(t <= now for t, _k in paid_times(json.dumps(d["orders"]), json.dumps(d["boosts"]))))
                 except Exception as e:  # noqa: BLE001
                     out["errors"] += 1
+                    in_row += 1
                     _save_orders(con, token, created, now, error=True)
                     log(f"hkdex: orders {token[:6]}: {type(e).__name__}")
                 con.execute("INSERT OR REPLACE INTO dex_snap VALUES (?,?,?,?,?,?,?,?,?,?,?)",
@@ -246,7 +253,6 @@ def collect(now=None, client=None, lt_db=None, db=None, budget_s=BUDGET_S, sleep
         seen = set()
         todo = [t for t in todo if not (t[0] in seen or seen.add(t[0]))]
         out["due"] = len(todo)
-        in_row = 0
         for token, created in todo:
             if clock() - t0 >= budget_s:
                 break
