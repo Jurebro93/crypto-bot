@@ -11,7 +11,8 @@ Sources (every one may be missing, empty or stale; the part that needs it is the
     raspon.db                   the declared ranges with the bounds they were declared with (raspon/citaj.povijest)
                                 and the 4-hour candles the ranges came from
     midcap.db snap              the token's price at the time of a buy (DexScreener, every 90 s, kept 14 days)
-    zapis.db                    the price that values the net flow (zapis/citaj)
+    the token's stored record   the price that values the net flow (tokenstranice/podaci.zapis_of, the one module
+                                that imports the record; its fresh price only)
 
 Periods. The data cover only what the tables hold: the live table KEEP_DAYS, the long copy from its first row of this
 token (no backfill). Every window is min(its length, the data we hold), and the answer carries its start (od_ts) and
@@ -79,7 +80,7 @@ def putovi():
             out[k] = __import__(mod, fromlist=["db_path"]).db_path()
         except Exception:  # noqa: BLE001 - that part is then left out
             out[k] = None
-    out["zapis"] = None   # zapis/citaj finds its own file
+    out["zapis"] = None   # the record finds its own file
     return out
 
 
@@ -180,16 +181,19 @@ def _kupci(rows, od):
     return len(b), len(s)
 
 
-def _cijena_zapis(mint, paths):
+def _cijena_zapis(mint, paths, now=None):
+    """The record's fresh price of the token (None when there is none, or it is stale). Read through
+    tokenstranice/podaci, the one module that imports the record (tests/test_zapis_offline.NobodyTrades)."""
     try:
-        from zapis import citaj
-        z = citaj.za_token(mint, path=(paths or {}).get("zapis"))
+        from tokenstranice import podaci
+        z = podaci.zapis_of(mint, now=now, path=(paths or {}).get("zapis"))
     except Exception:  # noqa: BLE001
         return None
-    if not z or z.get("price") is None or "price" in (z.get("staro_lista") or []):
+    nw = (z or {}).get("now") or {}
+    if nw.get("price") is None or "price" in (nw.get("staro") or []):
         return None
     try:
-        p = float(z["price"])
+        p = float(nw["price"])
     except (TypeError, ValueError):
         return None
     return p if p > 0 else None
@@ -331,7 +335,7 @@ def _izracun(mint, now, delay_s, paths):
                         if (complete and len(tr) >= CFG["tok_min_redova"]
                                 and len({w for _t, w, _s, _a in tr}) >= CFG["tok_min_novcanika"]):
                             kol = sum(float(a) if s == "buy" else -float(a) for _t, _w, s, a in tr)
-                            px = _cijena_zapis(mint, paths)
+                            px = _cijena_zapis(mint, paths, now)
                             out["tok"] = {"kolicina": kol, "usd": kol * px if px else None, "od_ts": od_t,
                                           "puni": od_t == od7 and puni7, "novcanika": len({r[1] for r in tr})}
                     out["dno"] = _dno(mint, rows, od30, paths)

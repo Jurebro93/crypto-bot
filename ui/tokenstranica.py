@@ -1246,9 +1246,8 @@ def _nv_body(a, lang, sym=None, delay=False):
         kol = float(tok["kolicina"])
         val = _nv_kol(abs(kol), lang).lstrip("+") + (f" {esc(sym)}" if sym else "")
         sub = ""
-        if tok.get("usd") is not None:
-            from zapis import citaj as _zc
-            sub = t["vrijedi"].format(v=_zc.usd(abs(tok["usd"]), lang))
+        if tok.get("usd"):   # the page's own dollar format; the record is imported by tokenstranice/podaci alone
+            sub = t["vrijedi"].format(v=_P()._usd(abs(tok["usd"]), lang))
         tiles.append((val, f"{t['tok' if kol > 0 else 'tok_p']}, {per(tok.get('puni'), tok['od_ts'], 7)}", sub))
     if bz and bz.get("slanja"):
         parts = [", ".join(esc(x) for x in (bz.get("burze") or [])[:3]),

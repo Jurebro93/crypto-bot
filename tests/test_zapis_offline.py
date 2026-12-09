@@ -286,9 +286,11 @@ class NobodyTrades(unittest.TestCase):
     # step 3 (8.12., the lists read the record): the BNB view imports it too (its list and token page, display only)
     IMPORTS = ["bnb/pogled.py", "tokenstranice/podaci.py"]
     # who may mention the record at all: the reader, the display modules that call it, the schedule entry
+    # prijedlog 8 (8.12., the token pages' wallet block): wallets/potoken asks podaci.zapis_of for the price that values
+    # the net flow; only ui/tokenstranica imports it (display only)
     MENTIONS = ["bnb/pogled.py", "run_sched.py", "tokenstranice/podaci.py", "ui/coins.py", "ui/coinseo.py", "ui/dugo.py",
                 "ui/javniapi.py", "ui/midcaplist.py", "ui/pages.py", "ui/pregledsvjeze.py", "ui/public.py",
-                "ui/tokenstranica.py"]
+                "ui/tokenstranica.py", "wallets/potoken.py"]
     # the trading and demo sites of the inventory (prijedlog 10): they keep their own readings
     LEFT = ["league/copy.py", "run_paper.py", "trade/mjerenje.py", "fast/checks.py", "rangedca/data.py",
             "kol/measure.py", "kol/snap.py", "ui/real.py", "veliki/live.py", "trade/equity.py", "veliki/sjena.py"]
