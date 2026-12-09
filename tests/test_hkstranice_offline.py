@@ -979,6 +979,25 @@ class JudgeAuditPages(unittest.TestCase):
                           "went 2x at least half the time (3+ finished tokens) went 2x (n = 40)."]
         self.assertIn("first buyers yet", _plain(K.render_winner("en", d, w)))
 
+    def test_spot_says_the_wallets_page_is_a_short_list(self):
+        """9.12. (verifier): the Wallets page lists 15 wallets while the condition counts any first buyer with such a
+        record (on the production-size synthetic data 4 of the 8 winners' own such first buyers were not on it), so the
+        note says how many wallets the page lists and that a first buyer missing from it can still have the record."""
+        d, w = self.winner()
+        n = sum(1 for x in d["wallets"] if K.wallet_link(x.get("wallet")))
+        self.assertGreater(n, 0)
+        en, hr = _plain(K.render_winner("en", d, w)), _plain(K.render_winner("hr", d, w))
+        self.assertIn(f"That page lists only {n} wallet", en)
+        self.assertIn("a first buyer missing from it can still have such a record", en)
+        self.assertIn(f"Ta stranica navodi samo {n} novčanik", hr)
+        self.assertIn("prvi kupac kojeg ondje nema i dalje može imati takvu povijest", hr)
+        d["wallets"] = []
+        self.assertIn("The Wallets page lists no wallets yet.", _plain(K.render_winner("en", d, w)))
+        self.assertIn("Stranica Novčanici još ne navodi nijedan novčanik.", _plain(K.render_winner("hr", d, w)))
+        self.assertEqual(K._wallets_word("hr", 1), "novčanik")
+        self.assertEqual(K._wallets_word("hr", 15), "novčanika")
+        self.assertEqual(K._wallets_word("en", 1), "wallet")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -132,6 +132,9 @@ T = {
                 "What you can do: compare a new token's first buyers (its earliest trades on a Solana explorer) with "
                 "the addresses on the Wallets page, each listed with its record.",
         spot_fb_link="Wallets →",
+        # 9.12. (verifier): the Wallets page is a short list, the condition counts any first buyer with such a record
+        spot_fb_n="That page lists only {n} {w}, so a first buyer missing from it can still have such a record.",
+        spot_fb_0="The Wallets page lists no wallets yet.",
         w_dex="DexScreener", dex_paid="Paid DexScreener profile ordered {d}.", dex_nopaid="No paid DexScreener profile "
                                                                                           "seen.",
         dex_orders="Paid DexScreener orders (dated):", dex_before=" (before the entry)", dex_after=" (after the entry)",
@@ -238,6 +241,8 @@ T = {
                 "možeš: usporediti prve kupce novog tokena (njegove najranije tradeove na Solana exploreru) s adresama "
                 "na stranici Novčanici, gdje je uz svaku navedena njezina povijest.",
         spot_fb_link="Novčanici →",
+        spot_fb_n="Ta stranica navodi samo {n} {w}, pa prvi kupac kojeg ondje nema i dalje može imati takvu povijest.",
+        spot_fb_0="Stranica Novčanici još ne navodi nijedan novčanik.",
         w_dex="DexScreener", dex_paid="Plaćeni DexScreener profil naručen {d}.",
         dex_nopaid="Plaćeni DexScreener profil nije viđen.",
         dex_orders="Plaćene DexScreener narudžbe (s datumom):", dex_before=" (prije ulaza)", dex_after=" (nakon ulaza)",
@@ -1517,9 +1522,16 @@ FB_GOOD_EN = "a first buyer whose earlier tokens went 2x at least half the time"
 STILL_EN = "Still trading does not mean the price held"
 
 
-def _spot(lang, w, items):
+def _wallets_word(lang, n):
+    if lang == "hr":
+        return "novčanik" if n % 10 == 1 and n % 100 != 11 else "novčanika"
+    return "wallet" if n == 1 else "wallets"
+
+
+def _spot(lang, w, items, d=None):
     """How to spot the next one; 9.12. (judge audit): when its lines name the first-buyer condition, how a reader can
-    use it (the Wallets page; the token check does not show first buyers yet)."""
+    use it (the Wallets page; the token check does not show first buyers yet). 9.12. (verifier): with how many wallets
+    the Wallets page lists (a short list: a first buyer missing from it can still have such a record)."""
     t = T[lang]
     block = _list_block("spot", t["w_spot"], items)
     if not block:
@@ -1528,7 +1540,12 @@ def _spot(lang, w, items):
     fb = ("fb_good" in [_s(k) for k in keys] if isinstance(keys, list)
           else any(FB_GOOD_EN in _s(x) for x in _l(w.get("spot_next"))))
     if fb:
-        block += (f"<p class=hk-note>{esc(t['spot_fb'])} <a href=\"{path_of('wallets', lang)}\">"
+        ws = _d(d).get("wallets")
+        more = ""
+        if isinstance(ws, list):   # the rows the Wallets page shows (a valid address each)
+            n = sum(1 for x in ws if isinstance(x, dict) and wallet_link(x.get("wallet")))
+            more = " " + (t["spot_fb_n"].format(n=_num(n, lang), w=_wallets_word(lang, n)) if n else t["spot_fb_0"])
+        block += (f"<p class=hk-note>{esc(t['spot_fb'] + more)} <a href=\"{path_of('wallets', lang)}\">"
                   f"{esc(t['spot_fb_link'])}</a></p>")
     return block
 
@@ -1649,7 +1666,7 @@ def render_winner(lang, d, w):
     def tr_list(lg, xs):
         return [_tr(lg, _s(i), d, texts) for i in _l(xs)]
     for fn in (lambda lg, x: _facts(lg, x, d), lambda lg, x: _list_block("why", t["w_why"], tr_list(lg, x.get("why"))),
-               lambda lg, x: _spot(lg, x, tr_list(lg, x.get("spot_next"))),
+               lambda lg, x: _spot(lg, x, tr_list(lg, x.get("spot_next")), d),
                _timeline, _first_buyers, _tracked, _calls, _mentions, _dex, _creator, _holders, _lookalikes):
         out.append(_block(fn, lang, w))
     out.append(f"<p class=hk-more><a href=\"{path_of('winners', lang)}\">← {esc(t['w_back'])}</a></p>")
