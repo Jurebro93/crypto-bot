@@ -853,6 +853,10 @@ class TestWinnerFallback(unittest.TestCase):
         w = K._winners([], {}, {"tool": tool, "mcap_250k": plain}, fates, {}, ctx, {}, 2_000_000)
         self.assertGreaterEqual(len(w), K.WINNERS_MIN)
         self.assertTrue(all(x["fallback"] and x["entry"]["kind"] == "rule" for x in w))
+        # 9.12. (second review): a fallback winner was picked afterwards for its move; its timeline says so
+        for x in w:
+            entry = [t for t in x["timeline"] if t["kind"] == "entry"][0]["text"]
+            self.assertIn("picked afterwards", entry)
         self.assertTrue(all(x["after"]["h24_x"] is not None and x["after"]["d7_x"] is not None for x in w))
 
 
