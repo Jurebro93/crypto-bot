@@ -422,7 +422,11 @@ def _x(x, lang):
     """A multiple of the entry price: 3.2×, 0.45×; "–" without a number."""
     if not _isnum(x) or x < 0:
         return "–"
-    d = 2 if x < 1 else (1 if x < 100 else 0)
+    if x == 0:
+        return "0×"
+    if x < 0.001:
+        return "< " + _dec(0.001, 3, lang) + "×"
+    d = 3 if x < 0.01 else (2 if x < 1 else (1 if x < 100 else 0))   # a dead token's 0.004× never reads as 0.00×
     return _dec(x, d, lang) + "×"
 
 

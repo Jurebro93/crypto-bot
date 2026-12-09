@@ -14,9 +14,13 @@ page is the one from before with the same ripeness rule. No wallet address is ev
 holds an address-like string is left out. With that part "For the judges" also says how much of the sample is pump.fun
 and gives the method in plain words and, when longtail.lt2 offers them, the two data files (data.json, survival.csv)
 and the read-only counts command.
-Indexing: noindex (meta from ui/public._shell, X-Robots-Tag "noindex, follow" from run_ui), not in the sitemap, robots.txt
-untouched. Menu: one item "Hackathon" next to the tracker link (ui/sitenav PLUGINS -> nav_items); MENU below (or the
-setting HACKATHON_MENU=0) takes it out after the results on 22.12.
+Indexing: noindex, nofollow (meta and X-Robots-Tag from run_ui; 9.12.: the whole cluster follows nothing), not in the
+sitemap, robots.txt untouched. Menu (9.12., HK-STRANICE): "Hackathon (judges)" is the first group of the site menu
+(nav_group, nav_items: this page and the tracker); MENU below (or the setting HACKATHON_MENU=0) takes it out after the
+results on 22.12.
+Cluster (9.12., HK-STRANICE): the bar of ui/hkbar on top; the main finding with the yellow boxes and three winners come
+from the analysis cache through ui/hkpages (its subpages: what to do now, winners, wallets, CoinGecko API); the token
+check form is block 2; the two key charts of the tracker stay (the other two are on the tracker).
 README: its judges' part (judges_part: no operator settings, nothing below the entry) is shown only in the answer to
 a POST with the right password (setting HACKATHON_README_PASS, compared with hmac.compare_digest). Without that
 setting there is no form (fail closed, no default). The typed value is never logged, stored or echoed. At most ATTEMPTS tries per address per WINDOW_S, kept in memory.
