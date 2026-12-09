@@ -234,6 +234,16 @@ class TestShape(Base):
             self.assertRegex(a, b58)
             self.assertTrue(a.startswith("SMPL"))
 
+    def test_wallet_text_names_the_winners(self):
+        """9.12. (integration): the wallets page shows a wallet's five most recent tokens next to its text, not the
+        winners, so the text names the winners and never points at "the tokens below"."""
+        ws = [w for w in self.d["wallets"] if w["in_winners"]]
+        self.assertTrue(ws)
+        for w in self.d["wallets"]:
+            self.assertNotIn("below", w["text"])
+        for w in ws:
+            self.assertIn(f"first buyers of {w['in_winners']} of the winners", w["text"])
+
     def test_planted_rule_found_and_held(self):
         r = [x for x in self.d["rules"] if x["outcome"]["key"] == "x2_before_half" and x["direction"] == "up"
              and [f["key"] for f in x["factors"]] == ["calls1"] and x["launchpad"] == "all"]

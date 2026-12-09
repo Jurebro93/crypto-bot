@@ -1750,7 +1750,9 @@ def _wallets(first_buyers, fates, winners, tracked_since, ctx):
                     "text": (f"Among the first {FIRST_N} buyers of {s[0]} graduations (seen {_date(first_ts)} to "
                              f"{_date(last_ts)}): {s[1]} reached 2x their graduation price in their first week, "
                              f"{s[2]} died within it"
-                             + (f"; first buyer in {s[3]} of the tokens below" if s[3] else "") + ".")})
+                             # 9.12. (integration): the page lists the wallet's most recent tokens, not the winners
+                             + (f"; among the first buyers of {s[3]} of the winners on the Winners page" if s[3]
+                                else "") + ".")})
     return out
 
 
