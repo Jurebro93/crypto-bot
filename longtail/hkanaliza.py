@@ -99,6 +99,9 @@ MAX_RULES_OUT = 40
 MAX_MENTIONS_KEPT = 3000
 MAX_TRACKED_KEPT = 500
 LP_WORD = {"all": "", "pump.fun": "pump.fun ", "letsbonk": "letsbonk ", "bags": "bags "}
+# 9.12. (review): DexScreener's order types in words for the timeline (an unknown type is shown as it comes)
+PAID_WORD = {"tokenProfile": "token profile", "communityTakeover": "community takeover", "tokenAd": "ad",
+             "trendingBarAd": "trending-bar ad", "boost": "boost"}
 
 FACTORS = (
     ("calls1", "at least one influencer call before the entry"),
@@ -1455,7 +1458,7 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
         tl.append({"ts": t, "kind": "wallet", "text": f"A tracked wallet {'bought' if side == 'buy' else 'sold'}"
                    + (f" {abs(sol):.2f} SOL" if sol else "") + "."})
     for t, k in (paid or [])[:4]:
-        tl.append({"ts": t, "kind": "paid", "text": f"Paid DexScreener {('boost' if k == 'boost' else k)}."})
+        tl.append({"ts": t, "kind": "paid", "text": f"Paid DexScreener {PAID_WORD.get(k, k)}."})
     tl.append({"ts": te, "kind": "entry", "text": ("Entry at the tool's recommendation" if kind == "tool" else
                                                    "Rule entry") + f", market cap {_money(r[R_MCAP])}."})
     # 9.12. (review): the move to the top always with the price 24 h and 7 days after the entry (owner, 9.12.)
