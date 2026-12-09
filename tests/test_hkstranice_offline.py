@@ -415,6 +415,23 @@ class LaneAShapes(unittest.TestCase):
             self.assertIn(note, text(K.route(path)[1].decode()), path)  # lane A writes them in English
         self.assertNotIn(note, text(K.route("/hr/hackathon/coingecko")[1].decode()))
 
+    def test_no_rule_measured_yet_is_not_called_a_finding(self):
+        """9.12. (second review): lane HK-ANALIZA's empty answer (no graduations yet: rules [], tried 0) made the
+        overview say "No rule held on the newest data yet", as if rules had been measured and failed."""
+        empty = {"v": 1, "computed": 1764000000, "window": {"from": None, "to": None, "n_graduations": 0},
+                 "method": ["The tracker has no graduations with a price path yet."], "tried": 0, "rules": [],
+                 "boxes": [{"kind": "wait", "title": "Being measured", "lines": ["No graduations yet."]}],
+                 "winners": [], "wallets": []}
+        for lang, want, nope in (("en", "Being measured, back soon.", "No rule held"),
+                                 ("hr", "Mjeri se, vraćamo se uskoro.", "Nijedno pravilo")):
+            body = text("<main>" + K.overview_finding(lang, empty) + "</main>")
+            self.assertIn(want, body)
+            self.assertNotIn(nope, body)
+            self.assertIn("No graduations yet.", body)                  # the box still says why
+        for r in self.d["rules"]:                                        # rules measured, none held: said so
+            r["held"] = False
+        self.assertIn("No rule held", text("<main>" + K.overview_finding("en", self.d) + "</main>"))
+
     def test_absurd_timestamps_cost_no_block(self):
         self.d["computed"] = 1e300
         self.d["winners"][0]["top"]["ts"] = 1e300

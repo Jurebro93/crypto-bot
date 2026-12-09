@@ -609,7 +609,10 @@ def overview_finding(lang, d):
     if not d:
         return head + _measuring(lang)
     f = _no_addr(main_finding(lang, d) or "")
-    lead = f"<p class=hk-lede>{esc(f)}</p>" if f else f"<p>{esc(t['finding_none'])}</p>"
+    # 9.12. (second review): "no rule held" only once rules were measured; before that, being measured
+    measured = bool(_l(d.get("rules"))) or (_isnum(d.get("tried")) and d["tried"] > 0)
+    lead = (f"<p class=hk-lede>{esc(f)}</p>" if f else f"<p>{esc(t['finding_none'])}</p>" if measured
+            else _measuring(lang))
     return (head + lead + boxes_html(lang, d, short=True) + _en_note(lang, d)
             + f"<p class=hk-more><a href=\"{path_of('what', lang)}\">{esc(t['what_more'])}</a> · "
               f"{esc(t['nfa_short'])}</p>")
