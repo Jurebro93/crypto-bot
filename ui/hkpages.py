@@ -97,7 +97,7 @@ T = {
                  "and 7 days after that entry, so no example reads like a sure win.",
         win_all="All winners →", win_teaser_h="Winners: tokens that went far after the entry",
         e_tool="tool's recommendation", e_rule="rule entry", e_tool_at="tool's recommendation, recorded {t}",
-        entry_at="price taken {t}",
+        entry_at="price taken {t}", rule_link="the rule →", lp_all="all launchpads",
         launched="graduated {d}", to_top="from the {e} to the top", h24="24 h after entry", d7="7 d after entry",
         now_x="today", open="Open →",
         x_of="{x} the entry price",
@@ -189,7 +189,7 @@ T = {
                  "tog ulaza, da nijedan primjer ne izgleda kao siguran dobitak.",
         win_all="Svi pobjednici →", win_teaser_h="Pobjednici: tokeni koji su nakon ulaza otišli daleko",
         e_tool="preporuka alata", e_rule="ulaz po pravilu", e_tool_at="preporuka alata, zabilježena {t}",
-        entry_at="cijena uzeta {t}",
+        entry_at="cijena uzeta {t}", rule_link="pravilo →", lp_all="svi launchpadi",
         launched="bondao {d}", to_top="od {e} do vrha", h24="24 h nakon ulaza", d7="7 d nakon ulaza",
         now_x="danas", open="Otvori →",
         x_of="{x} cijene pri ulazu",
@@ -682,8 +682,9 @@ def _rule_row(lang, r):
     t = T[lang]
     e = _d(r.get("entry"))
     entry = _s(e.get("label"), 160) or "–"
-    if _s(r.get("launchpad"), 30):
-        entry += f" ({_s(r.get('launchpad'), 30)})"
+    lp = _s(r.get("launchpad"), 30)
+    if lp:   # 9.12. (second review): lane HK-ANALIZA's "all" is every launchpad
+        entry += f" ({t['lp_all'] if lp == 'all' else lp})"
     facs = []
     for f in _l(r.get("factors"))[:8]:
         f = _d(f)
@@ -836,11 +837,28 @@ def find_winner(d, slug):
     return None
 
 
-def _facts(lang, w):
+def _rule_named(lang, d, e):
+    """9.12. (second review): a rule entry with its label ("tokens that first reached 250k $ market cap", lane
+    HK-ANALIZA's entry.source) and a link to its row on "What to do now" when the rule is in the table. (text, html)."""
+    t = T[lang]
+    rid = _s(e.get("rule_id"), 160)
+    rule = _rules_by_id(_d(d)).get(rid) if rid else None
+    src = _s(_d(_d(rule).get("entry")).get("label"), 160) or _s(e.get("source"), 160)
+    if src.lower() in ("rule", "rule entry", "tool", T["en"]["e_rule"]):   # a kind, not a label (lane A's SAMPLE)
+        src = ""
+    if src and src[0].islower() and lang == "en" and not src.startswith("tokens "):
+        src = "tokens " + src
+    a = _rule_anchor(rid) if rule else ""
+    link = f' <a href="{path_of("what", lang)}#{a}">{esc(t["rule_link"])}</a>' if a else ""
+    return (f": {src}" if src else ""), link
+
+
+def _facts(lang, w, d=None):
     t = T[lang]
     e, top, a = _d(w.get("entry")), _d(w.get("top")), _d(w.get("after"))
     label, _tool = _entry_label(lang, e)
-    entry = label + (f" · {_stamp(e.get('ts'))} UTC" if _isnum(e.get("ts")) and not _tool else "")
+    named, link = ("", "") if _tool else _rule_named(lang, d, e)
+    entry = label + named + (f" · {_stamp(e.get('ts'))} UTC" if _isnum(e.get("ts")) and not _tool else "")
     if _tool and _isnum(e.get("recorded_ts")) and _isnum(e.get("ts")) and _stamp(e["ts"]) != _stamp(e["recorded_ts"]):
         entry += " · " + t["entry_at"].format(t=_stamp(e["ts"]) + " UTC")   # the candle the multiples start from
     if _isnum(e.get("mcap")):
@@ -854,7 +872,7 @@ def _facts(lang, w):
     rows = [(t["f_lp"], esc(_s(w.get("launchpad"), 30) or "–")),
             (t["f_grad"], esc(_stamp(w.get("graduated_ts")) + " UTC" if _isnum(w.get("graduated_ts")) else "–")),
             (t["f_fdv"], esc(_usd(w.get("fdv_grad"), lang))),
-            (t["f_entry"], esc(entry)), (t["f_top"], esc(top_s)), (t["f_after"], esc(after))]
+            (t["f_entry"], esc(entry) + link), (t["f_top"], esc(top_s)), (t["f_after"], esc(after))]
     tok = w.get("token")
     if _is_addr(tok):
         rows.insert(0, (t["f_token"], f'<a href="https://solscan.io/token/{tok}" rel="nofollow noopener" '
@@ -1053,7 +1071,7 @@ def render_winner(lang, d, w):
     h1 = f"{full} ({name})" if full and full != name else name
     out = [f"<section class=ph1><div class=crumb><a href=\"{path_of('winners', lang)}\">{esc(t['w_back'])}</a> / "
            f"{esc(name)}</div><h1>{esc(h1)}</h1>{_nfa(lang)}</section>"]
-    for fn in (_facts, lambda lg, x: _list_block("why", t["w_why"], _l(x.get("why"))),
+    for fn in (lambda lg, x: _facts(lg, x, d), lambda lg, x: _list_block("why", t["w_why"], _l(x.get("why"))),
                lambda lg, x: _list_block("spot", t["w_spot"], _l(x.get("spot_next"))),
                _timeline, _first_buyers, _tracked, _calls, _mentions, _dex, _creator, _holders, _lookalikes):
         out.append(_block(fn, lang, w))

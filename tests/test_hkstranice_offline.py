@@ -377,6 +377,33 @@ class LaneAShapes(unittest.TestCase):
             self.assertEqual(K.route(h)[0], 200, h)
         self.assertIn("狗狗", main(K.route(hrefs[-1])[1].decode()))
 
+    def test_a_rule_entry_names_its_rule_and_links_it(self):
+        """9.12. (second review): a judge reading "rule entry" on a winner page could not tell which rule. Lane
+        HK-ANALIZA sends entry.rule_id and entry.source (the entry's label); the facts name it and link the rule's row
+        on "What to do now" when the rule is in the table (a fallback id like "mcap_250k.all.base" is not)."""
+        w = self.d["winners"][1]                                       # sample3
+        w["entry"] = {"kind": "rule", "ts": 1764000000, "mcap": 250000, "rule_id": self.RID,
+                      "source": "that first reached 250k $ market cap"}
+        for lang, path, what in (("en", "/hackathon/winners/sample3", "/hackathon/what-to-do"),
+                                 ("hr", "/hr/hackathon/pobjednici/sample3", "/hr/hackathon/sto-sada")):
+            body = main(K.route(path)[1].decode())
+            self.assertIn(f'href="{what}#rule-{self.RID}"', body, lang)
+            self.assertIn("30 min after bonding", body, lang)            # the rule's own entry label first
+            self.assertNotIn("tool's recommendation", body)
+        self.assertIn("rule entry: 30 min after bonding", text(K.route("/hackathon/winners/sample3")[1].decode()))
+        w["entry"]["source"] = "rule entry"                              # lane A's SAMPLE: a kind, not a label
+        self.assertNotIn("rule entry: rule entry", text(K.route("/hackathon/winners/sample3")[1].decode()))
+        w["entry"]["source"] = "that first reached 250k $ market cap"
+        w["entry"]["rule_id"] = "mcap_250k.all.base"                    # the fallback: named, not linked
+        html = K.route("/hackathon/winners/sample3")[1].decode()
+        self.assertNotIn("#rule-", main(html))
+        self.assertIn("rule entry: tokens that first reached 250k $ market cap", text(html))
+
+    def test_rules_for_all_launchpads_say_so(self):
+        self.d["rules"][0]["launchpad"] = "all"
+        self.assertIn("30 min after bonding (all launchpads)", text(K.route("/hackathon/what-to-do")[1].decode()))
+        self.assertIn("30 min after bonding (svi launchpadi)", text(K.route("/hr/hackathon/sto-sada")[1].decode()))
+
 
 class NoCache(unittest.TestCase):
     def setUp(self):
