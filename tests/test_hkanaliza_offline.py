@@ -532,6 +532,167 @@ class TestPointInTime(unittest.TestCase):
         self.assertFalse(K._steady(pts, 6, created))
 
 
+class TestSecondReview(unittest.TestCase):
+    """9.12. (second review): data that is in the databases because of how a token did, facts that could be false
+    on a public page, and a box sentence without a number."""
+
+    def test_backfilled_timelines_never_count(self):
+        """The one-off KOL backfill searched X for winners (and a smaller sample of others), then read the full
+        timelines of the accounts it found (source backfill_timeline). Those accounts were chosen because they
+        called tokens that pumped, so their history is in the data because of how tokens did: never a call
+        condition, never a caller's record, and not the start of the calls' coverage."""
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "kol.db")
+            k = sqlite3.connect(p)
+            k.execute("CREATE TABLE calls (tweet_id TEXT, token TEXT, handle TEXT, ts INTEGER, kind TEXT, mcap0 REAL, "
+                      "max24 REAL, bad TEXT, source TEXT)")
+            rows = [("a", "T1", "acct", 1000, "call", 5e4, 1.5, None, "kol_timeline"),
+                    ("e", "T3", "found", 700, "call", 4e4, 2.0, None, "backfill_timeline"),
+                    ("f", "T1", "found", 800, "call", 4e4, 2.0, None, "backfill_timeline")]
+            k.executemany("INSERT INTO calls VALUES (?,?,?,?,?,?,?,?,?)", rows)
+            k.commit()
+            k.close()
+            acct, every, first = K._calls({"kol": p}, {"T1", "T3"})
+            self.assertNotIn("T3", acct)
+            self.assertEqual([c[1] for c in acct["T1"]], ["acct"])
+            self.assertEqual(first, 1000)
+            self.assertEqual(sorted(c[1] for c in every["T1"]), ["acct", "found"])   # still a fact for the winners
+            self.assertEqual(K._callers({"kol": p}).at("found", 10 ** 9), (0, 0))
+
+    def test_tracked_means_followed_at_the_trade(self):
+        """A wallet counts as tracked at a trade only while its latest score row before the trade was good (tier
+        S / A / B) and recent: a wallet that dropped out of tracking is re-scored only when it is seen again, often
+        as an early buyer of a token that pumped, and that re-score fetches the trades of the gap, so a buy from
+        the gap is in the data because of how the token did."""
+        t0 = 10 * K.WEEK
+        trk = K._Tracking()
+        for ts, sc, cs in ((t0, 80, 70), (t0 + DAY, 80, 70), (t0 + 2 * DAY, 10, 5), (t0 + 20 * DAY, 80, 70)):
+            trk.add("W", ts, sc, cs)
+        trk.add("V", t0, 10, 5)
+        trk.done()
+        self.assertFalse(trk.at("W", t0))                 # only after a good score row
+        self.assertTrue(trk.at("W", t0 + 1))
+        self.assertTrue(trk.at("W", t0 + DAY + 12 * H))
+        self.assertFalse(trk.at("W", t0 + 2 * DAY + 1))   # its tier dropped
+        self.assertFalse(trk.at("W", t0 + 10 * DAY))      # the gap
+        self.assertTrue(trk.at("W", t0 + 20 * DAY + 1))
+        self.assertFalse(trk.at("W", t0 + 24 * DAY))      # no fresh score row any more
+        self.assertFalse(trk.at("V", t0 + 1))
+        self.assertEqual(trk.first, {"W": t0})
+        created = t0 + 10 * DAY - 2 * H
+        f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": None}
+        r = _rec(created=created)
+        firsts = K._tracked_scan([("W", t0 + 10 * DAY, "T1", -1, "buy")], {"T1"}, trk)[1]
+        ctx = TestPointInTime._ctx(self, tracked_first=firsts)
+        self.assertFalse(K._factors(r, f, ctx)["tracked_buy"])
+        firsts = K._tracked_scan([("W", t0 + 1 + H, "T1", -1, "buy")], {"T1"}, trk)[1]
+        r2 = _rec(created=t0, te=t0 + 6 * H)
+        f2 = dict(f, created_ts=t0)
+        self.assertTrue(K._factors(r2, f2, TestPointInTime._ctx(self, tracked_first=firsts))["tracked_buy"])
+
+    def test_tracked_from_wallets_db(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "wallets.db")
+            w = sqlite3.connect(p)
+            w.execute("CREATE TABLE wallet_pnl (wallet TEXT, ts INTEGER, realized_sol REAL, unrealized_sol REAL, "
+                      "win_rate REAL, closed INTEGER, score REAL, copy_score REAL, PRIMARY KEY (wallet, ts))")
+            w.execute("CREATE TABLE wallet_trades (wallet TEXT, sig TEXT, ts INTEGER, mint TEXT, tokens REAL, "
+                      "sol REAL, kind TEXT)")
+            w.executemany("INSERT INTO wallet_pnl VALUES (?,?,0,0,0,0,?,?)",
+                          [("W", 1000, 80, 70), ("W", 1000 + 2 * DAY, 10, 5), ("W", 1000 + 30 * DAY, 80, 70)])
+            w.executemany("INSERT INTO wallet_trades VALUES (?,?,?,?,1,-1,'buy')",
+                          [("W", "s1", 1000 + DAY, "T1"), ("W", "s2", 1000 + 10 * DAY, "T2")])
+            w.commit()
+            w.close()
+            trk, firsts, first = K._tracked({"wallets": p}, {"T1", "T2"})
+            self.assertEqual(set(firsts), {"T1"})
+            self.assertEqual(trk.first, {"W": 1000})
+            self.assertEqual(first, 1000 + DAY)
+
+    def test_first_buyers_only_from_complete_reads(self):
+        """The trades API pages from the newest trade back; when the read stops before the graduation (snipers
+        complete = 0), the buyers it saw in the first 30 minutes are not the first buyers. They are never listed or
+        counted as first buyers (the wallets list names them publicly)."""
+        with tempfile.TemporaryDirectory() as t:
+            con = store.connect(os.path.join(t, "survival.db"))
+            con.executemany("INSERT INTO snipers VALUES (?,?,?,?,?,?,?)",
+                            [("PA", 10, 5, 100, 0.5, 0.2, 1), ("PB", 10, 5, 100, 0.5, 0.2, 0)])
+            con.commit()
+            self.assertEqual(K._fb_pools(con, {"PA", "PB", "PC"}), {"PA"})
+            con.close()
+            paths, _f = make_dbs(t, n_pools=150, dex=False, tool=False, bond=False)
+            s = sqlite3.connect(paths["survival"])
+            s.execute("UPDATE snipers SET complete = 0")
+            s.commit()
+            s.close()
+            d = K.compute(now=NOW, **paths)
+            self.assertEqual(d["wallets"], [])
+            self.assertTrue(all(w["first_buyers"] == [] for w in d["winners"]))
+
+    def test_long_order_lists_stay_readable(self):
+        """A token with hundreds of boosts: the stored answer used to be cut at 20,000 characters, which left
+        invalid JSON, read back as "no paid order"."""
+        with tempfile.TemporaryDirectory() as t:
+            con = dexsnap.connect(os.path.join(t, "hkdex.db"))
+            boosts = [{"type": "boost", "amount": 10, "paymentTimestamp": (5000 + k) * 1000, "chainId": "solana",
+                       "tokenAddress": "T" * 44} for k in range(800)]
+            orders = [{"type": "tokenProfile", "status": "approved", "paymentTimestamp": 4000 * 1000,
+                       "padding": "x" * 50}]
+            dexsnap._save_orders(con, "T1", 1000, 9000, {"orders": orders, "boosts": boosts})
+            o, b = con.execute("SELECT orders, boosts FROM dex_orders WHERE token = 'T1'").fetchone()
+            con.close()
+            self.assertLessEqual(len(b), 20000)
+            paid = dexsnap.paid_times(o, b)
+            self.assertEqual(paid[0], (4000, "tokenProfile"))
+            self.assertEqual(paid[1], (5000, "boost"))
+
+    def test_telegram_mentions_left_out(self):
+        """Telegram is out of every calculation (owner, 19.11., kol/tgout.py): the mentions condition and the
+        winners' mention counts read only the X feed."""
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "hype.db")
+            h = sqlite3.connect(p)
+            h.execute("CREATE TABLE kol_mentions (ts INTEGER, handle TEXT, ca TEXT, tickers TEXT, text TEXT)")
+            h.execute("INSERT INTO kol_mentions (ts, handle, ca) VALUES (5000, 'x_user', 'T2')")
+            h.execute("CREATE TABLE tg_mentions (channel TEXT, post TEXT, time TEXT, ca TEXT, tickers TEXT)")
+            h.execute("INSERT INTO tg_mentions (channel, time, ca) VALUES ('ch', '1970-01-01T00:16:40+00:00', 'T1')")
+            h.commit()
+            h.close()
+            m, first = K._mentions({"hype": p}, {"T1", "T2"})
+            self.assertNotIn("T1", m)
+            self.assertEqual(m["T2"], [5000])
+            self.assertEqual(first, 5000)
+        self.assertNotIn("Telegram", K.FLABEL["mentions"])
+
+    def test_wait_box_measures_the_price_of_waiting(self):
+        """The wait box said "Waiting costs the early move" without a number. It now says what the price did
+        between the two ages, measured on the tokens trading at both."""
+        recs = {"age_1h": [], "age_24h": []}
+        for i in range(40):
+            created = 1_000_000 + i * DAY
+            for a, px, alive in ((1, 1.0, i < 10), (24, 0.5, i < 20)):
+                te = created + a * H
+                recs[f"age_{a}h"].append(((f"age_{a}h", f"P{i}", te, px, 1e5, float(a), False, True, alive, 1.0,
+                                           te, px, px, None, None, None, None), 0, 0))
+        box = K._wait_box(recs, 10 ** 10, 30)
+        text = " ".join(box["lines"])
+        self.assertNotIn("Waiting costs the early move", text)
+        self.assertIn("0.50x", text)
+        self.assertIn("n = 40", text)
+
+
+class TestSecondReviewFixture(Base):
+    def test_wallet_tokens_carry_later_prices(self):
+        """A listed wallet's recent tokens show the move to the top (x from the graduation price), so the price 24 h
+        and 7 days after the graduation go with it (owner, 9.12.)."""
+        self.assertTrue(self.d["wallets"])
+        for w in self.d["wallets"]:
+            for t in w["recent"]:
+                self.assertIn("h24_x", t)
+                self.assertIn("d7_x", t)
+        self.assertTrue(any(t["h24_x"] is not None for w in self.d["wallets"] for t in w["recent"]))
+
+
 class TestCandleChunks(unittest.TestCase):
     def test_same_groups_as_one_pass(self):
         with tempfile.TemporaryDirectory() as t:
