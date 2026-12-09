@@ -181,6 +181,35 @@ class Public(TN.Base):
             self.assertNotIn("id=ns-qd", no_data)
             self.assertNotIn("fetch(", h)                                     # nothing is fetched
 
+    def test_count_without_public_rows_keeps_only_the_first_sentence(self):
+        # review 9.12.: tokens in a range, none with a public coin page: no "the closest to the low come first" over
+        # a list that is not there
+        for lang, gone in (("en", "closest to the low"), ("hr", "najbliže dnu")):
+            b = block(self.page(lang, prvi(raspon={"n": 4, "rows": []})), "u-rasponu")
+            self.assertIn(N.T[lang]["r_p1"], b)
+            self.assertNotIn(gone, b)
+            self.assertNotIn("<ul", b)
+            self.assertIn("4 token", b)
+            self.assertIn(gone, block(self.page(lang, prvi()), "u-rasponu"))      # with rows: both sentences
+
+    def test_search_data_cannot_end_the_script(self):
+        # review 9.12.: coin names are written by whoever launched the coin
+        bad = "</script><!--<script>x"
+        for lang in ("en", "hr"):
+            h = self.page(lang, prvi(trazi={"c": [["EVIL", bad, "evil", MINT]], "k": ["caller_one"]}))
+            raw = re.search(r"(?s)<script type=application/json id=ns-qd>(.*?)</script>", h).group(1)
+            self.assertNotIn("<", raw)
+            self.assertEqual(json.loads(raw)["c"][0][1], bad)
+            self.assertIn("id=proizvodi", h)
+        self.assertIn("if(!q){", N.SEARCH_JS)                                  # "$" or "@" alone opens no coin
+
+    def test_one_or_two_blocks_share_the_width(self):
+        # review 9.12.: a partly filled first screen leaves no empty columns on a wide screen
+        for keys, n in (((), 3), (("pozivi",), 2), (("pozivi", "trziste"), 1)):
+            h = self.page("en", prvi(**{k: None for k in keys}))
+            self.assertIn(f"<div class='ns-trio c{n}'>", h)
+        self.assertIn(".ns-cl li>span:first-child{min-width:0;display:flex;flex-direction:column}", N.CSS)
+
 
 def kol_db(path, now=NOW):
     """kol.db: four public accounts and a bot; calls inside and outside the public window."""

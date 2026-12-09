@@ -624,6 +624,7 @@ T = {
         now_lab="Sada",
         r_h="U rasponu sada", r_hn="U rasponu sada · {n}", r_one="token", r_few="tokena", r_many="tokena",
         r_p="Tokeni čija se cijena kreće između dna i vrha raspona. Prvi su oni najbliže dnu.",
+        r_p1="Tokeni čija se cijena kreće između dna i vrha raspona.",
         r_0="Trenutno nijedan praćeni token nije u rasponu.",
         r_at="na {p} raspona", r_lo="ispod dna", r_hi="iznad vrha", r_l="Top 100 meme coina",
         c_h="Zadnji pozivi influencera",
@@ -720,6 +721,7 @@ T = {
         now_lab="Now",
         r_h="In a range now", r_hn="In a range now · {n}", r_one="token", r_few="tokens", r_many="tokens",
         r_p="Tokens whose price moves between the low and the top of a range. The ones closest to the low come first.",
+        r_p1="Tokens whose price moves between the low and the top of a range.",
         r_0="No tracked token is in a range right now.",
         r_at="at {p} of the range", r_lo="below the low", r_hi="above the top", r_l="Top 100 meme coins",
         c_h="Latest influencer calls",
@@ -785,15 +787,18 @@ border:1px solid var(--line);margin:0 2px}
 .ns-why{list-style:disc!important;padding-left:20px!important;color:var(--mut);font-size:14.5px;line-height:1.45}
 .ns-b .ns-why li{border:0;padding:2px 0}
 .ns-cl li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;font-size:15px}
-.ns-cl li>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ns-cl a{color:var(--fg);font-weight:650;text-decoration:none}.ns-cl .s{color:var(--mut)}
+.ns-cl li>span:first-child{min-width:0;display:flex;flex-direction:column}
+.ns-cl li>span:first-child>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ns-cl a{color:var(--fg);font-weight:650;text-decoration:none}.ns-cl .s{color:var(--mut);font-size:13.5px}
 .ns-cl .r{display:flex;flex-direction:column;align-items:flex-end;flex:none}
 .ns-cl .r b{font-weight:750;font-variant-numeric:tabular-nums}.ns-cl .r small{color:var(--mut);font-size:12.5px}
 .ns-cl b.pos{color:#15803d}.ns-cl b.neg{color:#b91c1c}
 .ns-b>p.ns-m{margin:0 0 6px;color:var(--fg);font-size:16.5px;display:flex;align-items:center;gap:8px}
 .ns-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
 .ns-intro{padding:30px 0 0;text-align:center}.ns-intro .sub{margin-bottom:22px}
-@media(max-width:860px){.ns-trio{grid-template-columns:1fr}}
+.ns-trio.c2{grid-template-columns:repeat(2,minmax(0,1fr))}.ns-trio.c1{grid-template-columns:minmax(0,1fr);max-width:560px;
+margin:0 auto}
+@media(max-width:860px){.ns-trio,.ns-trio.c2{grid-template-columns:1fr}}
 @media(max-width:480px){.ns-q .btn{padding:13px 16px}section.ns-now{padding-top:18px}.hero.ns.top1{padding-top:36px}}
 """
 
@@ -947,7 +952,8 @@ def raspon_blok(lang, r):
                     f"<small>{esc(where)}</small></a></li>")
     body = f"<ul class=ns-rr>{''.join(rows)}</ul>" if rows else ""
     head = t["r_hn"].format(n=f"{num(n, lang)} {_pl(n, lang, t)}")
-    return _blk("u-rasponu", head, t["r_p"], body, P_LIST[lang], t["r_l"])
+    # no row with a public page: the count and what a range is, without "the closest to the low come first"
+    return _blk("u-rasponu", head, t["r_p"] if rows else t["r_p1"], body, P_LIST[lang], t["r_l"])
 
 
 def pozivi_blok(lang, calls):
@@ -994,7 +1000,7 @@ def prvi_html(lang, p, now=None):
                           trziste_blok(lang, p.get("trziste"))) if b]
     if not blocks:
         return ""
-    return (f"<section class=ns-now aria-label=\"{esc(T[lang]['now_lab'])}\"><div class=w><div class=ns-trio>"
+    return (f"<section class=ns-now aria-label=\"{esc(T[lang]['now_lab'])}\"><div class=w><div class='ns-trio c{len(blocks)}'>"
             + "".join(blocks) + "</div></div></section>")
 
 
@@ -1005,7 +1011,9 @@ def trazi_html(lang, data=None):
     t = T[lang]
     js = ""
     if data:
-        js = (f"<script type=application/json id=ns-qd>{_j(data)}</script><script>{SEARCH_JS}</script>")
+        # "<" escaped: no coin or account name can end the script element or open a comment inside it
+        blob = _j(data).replace("<", "\\u003c")
+        js = f"<script type=application/json id=ns-qd>{blob}</script><script>{SEARCH_JS}</script>"
     return (f"<form class=ns-q id=ns-q role=search action={P_LIST[lang]} method=get>"
             f"<label class=vh for=ns-qi>{esc(t['q_lab'])}</label>"
             f"<input id=ns-qi type=search autocomplete=off list=ns-ql placeholder=\"{esc(t['q_ph'])}\" maxlength=80>"
@@ -1020,10 +1028,11 @@ let filled=false;i.addEventListener('focus',()=>{if(filled)return;filled=true;co
 cs.forEach(c=>{const o=document.createElement('option');o.value=c[0];o.label=c[1];fr.appendChild(o)});
 ks.forEach(k=>{const o=document.createElement('option');o.value='@'+k;fr.appendChild(o)});dl.appendChild(fr)});
 f.addEventListener('submit',e=>{const raw=i.value.trim();if(!raw)return;e.preventDefault();const at=raw[0]==='@',
-q=lo(raw.replace(/^[@$]+/,''));let c=null,k=null;if(!at)c=cs.find(x=>lo(x[0])===q||lo(x[1])===q||x[2]===q||x[3]===raw.trim());
+q=lo(raw.replace(/^[@$]+/,'')),lb=en?'/influencers':'/hr/influenceri';if(!q){location.href=at?lb:f.getAttribute('action');return}
+let c=null,k=null;if(!at)c=cs.find(x=>lo(x[0])===q||lo(x[1])===q||x[2]===q||x[3]===raw.trim());
 if(!c)k=ks.find(x=>lo(x)===q);if(!c&&!k&&!at)c=cs.find(x=>lo(x[0]).startsWith(q)||lo(x[1]).startsWith(q));
 if(!c&&!k)k=ks.find(x=>lo(x).startsWith(q));if(c){location.href=cp+c[2];return}if(k){location.href=kp+k;return}
-location.href=at?(en?'/influencers':'/hr/influenceri'):f.getAttribute('action')})})()"""
+location.href=at?lb:f.getAttribute('action')})})()"""
 
 
 def href_lb(lang):
