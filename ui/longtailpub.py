@@ -66,6 +66,7 @@ SMALL_N = 100             # a launchpad with fewer graduations carries a "small 
 # as the live-collected days.
 PARTIAL_MONTHS = True
 TTL_S = int(os.environ.get("LONGTAIL_UI_TTL_S", "600"))
+RETRY_S = 60   # 9.12.: after a failed refresh (a locked store) the copy shown is computed again this soon
 SYNC_MAX_POOLS = 5000     # bigger databases are computed in a background thread, never on the request
 # 8.12.: the shape of compute()'s data. A copy on disk written by an older version (without the "old enough" counts)
 # is not shown: the page says "computing" until the first computation of this version is done.
@@ -173,6 +174,11 @@ def pool_fates(con):
         return _pool_fates_today(con)
     try:
         rows = fates(con)
+    except sqlite3.OperationalError:
+        # 9.12. (review UX-F2, POGON-4): "database is locked" while the collector writes. Today's rule on the same
+        # locked file would read nothing (or, a moment later, cost ~340 MB and drop the LT2 block): the refresh fails
+        # instead, the copy shown stays as it is and is computed again a minute later
+        raise
     except Exception as e:  # noqa: BLE001 - a failing new reader never takes the page down
         print(f"longtailpub: lt2.fates: {type(e).__name__}: {e}"[:200], flush=True)
         return _pool_fates_today(con)
@@ -446,6 +452,8 @@ def _lt2_block(con, now, rows):
         if not isinstance(blk, dict):
             blk = m.compute(con, now, rows)
         return blk if isinstance(blk, dict) else None
+    except sqlite3.OperationalError:
+        raise   # a locked file: the refresh fails and the copy shown (with its block) stays, see pool_fates
     except Exception as e:  # noqa: BLE001 - no block; every other key of compute() is already there
         print(f"longtailpub: lt2.compute: {type(e).__name__}: {e}"[:200], flush=True)
         return None
@@ -486,7 +494,18 @@ def _refresh(path):
             finally:
                 con.close()
         with _lock:
-            _mem.update(t=time.time(), data=data, db=path)
+            prev = _mem["data"] if _mem["db"] == path else None
+        if data is not None and not data.get("n") and isinstance(prev, dict) and prev.get("n"):
+            # 9.12. (review POGON-2, SEAM-A-DB-1): "0 graduations" where the copy shown has some is a store that could
+            # not be read (locked while the collector writes), never stored: the copy shown stays
+            raise RuntimeError(f"0 graduations read where the copy shown has {prev.get('n')}: not stored")
+        soon = bool(data) and "lt2" not in data and _lt2() is not None
+        if soon and isinstance(prev, dict) and isinstance(prev.get("lt2"), dict):
+            # 9.12. (review UX-F2): the new block failed; the previous one (with its own "computed") stays, so the
+            # pages do not fall back to the old layout and its "collecting" line
+            data["lt2"] = prev["lt2"]
+        with _lock:   # a failed block is tried again after RETRY_S, not after TTL_S
+            _mem.update(t=time.time() - (TTL_S - RETRY_S if soon else 0), data=data, db=path)
         if data:
             try:
                 tmp = _cache_file(path) + ".tmp"
@@ -498,6 +517,10 @@ def _refresh(path):
             _drop_pages()
     except Exception as e:  # noqa: BLE001
         print(f"longtailpub: {type(e).__name__}: {e}"[:200], flush=True)
+        with _lock:   # the copy shown stays; the next view after RETRY_S computes again (not on every view)
+            if _mem["db"] == path and _mem["data"] is not None:
+                _mem["t"] = time.time() - TTL_S + RETRY_S
+        data = None
     finally:
         with _lock:
             _mem["busy"] = False
@@ -518,9 +541,12 @@ def summary():
     if con is None:
         return None, "empty"
     try:
-        n = (_q(con, "SELECT COUNT(*) FROM pools") or [[0]])[0][0]
+        r = _q(con, "SELECT COUNT(*) FROM pools")
     finally:
         con.close()
+    if not r and data is not None:   # 9.12.: a store locked right now keeps the copy shown, never "empty"
+        return data, ("ok" if data.get("n") else "empty")
+    n = (r or [[0]])[0][0]
     if not n:
         return None, "empty"
     if data is None:   # after a restart: the last copy on disk, refreshed in the background

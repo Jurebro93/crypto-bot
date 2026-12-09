@@ -1385,6 +1385,35 @@ class Thinned(unittest.TestCase):
         self.assertEqual(pts[1:-1], [[round(t, 3), round(s, 4)] for t, s in tab["curve"] if t <= 2160])
 
 
+class Locked(Db):
+    """Review POGON-2 / SEAM-A-DB-1: a table that is not there reads as no rows, but a store locked by the collector
+    longer than the reader waits raises, so no summary is ever computed from empty reads."""
+    lt2_tables = True
+
+    def test_a_locked_store_raises_and_a_missing_table_reads_as_nothing(self):
+        self.pool("P1", NOW2 - 3 * 86400)
+        self.candles("P1", NOW2 - 3 * 86400, range(0, 30))
+        self.con.commit()
+        ro = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, timeout=0.05)
+        try:
+            self.assertEqual(lt2._rows(ro, "SELECT * FROM no_such_table_here"), [])
+            self.assertEqual(lt2._dicts(ro, "SELECT no_such_column FROM pools"), [])
+            self.assertEqual(len(lt2.fates(ro)), 1)
+            w = store.connect(self.path)
+            try:
+                w.execute("BEGIN EXCLUSIVE")
+                for fn in (lambda: lt2._rows(ro, "SELECT * FROM pools"), lambda: lt2._dicts(ro, "SELECT * FROM pools"),
+                           lambda: list(lt2._groups(ro, "SELECT pool, ts FROM candles ORDER BY pool")),
+                           lambda: list(lt2._candle_groups(ro)), lambda: lt2.fates(ro)):
+                    with self.assertRaises(sqlite3.OperationalError):
+                        fn()
+            finally:
+                w.rollback()
+                w.close()
+        finally:
+            ro.close()
+
+
 class Dropped(unittest.TestCase):
     """coverage.entry_dropped: graduations that were already dead at the age we found them, and only those."""
 

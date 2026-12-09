@@ -67,12 +67,22 @@ EXTRA_KEYS = ("entry_h", "chain", "ours", "rug", "cause", "crash_min", "pre_fdv"
 
 # ---------- reading ---------------------------------------------------------------------------------------------------
 
+def _missing(e):
+    """9.12. (review POGON-2, SEAM-A-DB-1): only a table or column that is not there (yet) reads as no rows. Any other
+    SQLite error (above all "database is locked" while the collector writes) is raised, so the caller keeps its last
+    good copy instead of storing a summary computed from empty reads."""
+    m = str(e).lower()
+    return "no such table" in m or "no such column" in m
+
+
 def _rows(con, sql, args=()):
-    """The rows of a query as tuples; a table that does not exist (or any other SQLite error) reads as no rows."""
+    """The rows of a query as tuples; a table or column that does not exist reads as no rows."""
     try:
         return [tuple(r) for r in con.execute(sql, args)]
-    except sqlite3.Error:
-        return []
+    except sqlite3.Error as e:
+        if _missing(e):
+            return []
+        raise
 
 
 def _dicts(con, sql, args=()):
@@ -80,16 +90,20 @@ def _dicts(con, sql, args=()):
         cur = con.execute(sql, args)
         cols = [d[0] for d in cur.description]
         return [dict(zip(cols, r)) for r in cur]
-    except sqlite3.Error:
-        return []
+    except sqlite3.Error as e:
+        if _missing(e):
+            return []
+        raise
 
 
 def _groups(con, sql):
     """(key, [rows as tuples]) from one query ordered by its first column; a missing table yields nothing."""
     try:
         cur = con.execute(sql)
-    except sqlite3.Error:
-        return
+    except sqlite3.Error as e:
+        if _missing(e):
+            return
+        raise
     key, rows = None, []
     for r in cur:
         if r[0] != key:
@@ -106,8 +120,10 @@ def _candle_groups(con):
     marker row ts = -1 (the pool's week was read)."""
     try:
         cur = con.execute("SELECT pool, ts, o, c, v FROM candles ORDER BY pool, ts")
-    except sqlite3.Error:
-        return
+    except sqlite3.Error as e:
+        if _missing(e):
+            return
+        raise
     pool, fin, rows = None, False, []
     for p, ts, o, c, v in cur:
         if p != pool:
@@ -925,7 +941,9 @@ def _creators(con, rows, comp, now, since, rates, show, kinds, hidden):
                     with_trades.add(pool)
                 if wallet and wallet == rug_of[pool]:
                     dev_sold.add(pool)
-    except sqlite3.Error:
+    except sqlite3.Error as e:
+        if not _missing(e):
+            raise
         any_row = False
     if any_row:
         out["rug_dev_sold"] = {"rugs_with_trades": len(with_trades), "dev_sold": len(dev_sold & with_trades)}

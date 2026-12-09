@@ -360,6 +360,67 @@ class Plumbing(unittest.TestCase):
                 P._cache.update(saved)
             L.drop_cache()
 
+    def test_a_locked_store_keeps_the_copy_shown(self):
+        """Review POGON-2 / UX-F2 / POGON-4: the collector holds the store longer than the reader waits. The refresh
+        then stores nothing (never "0 graduations", never a summary without its block): the copy shown stays in memory
+        and on disk, summary() keeps answering it, and it is computed again after RETRY_S, not after TTL_S."""
+        real = L._ro
+
+        def ro(path=None):
+            c = real(path)
+            if c is not None:
+                c.execute("PRAGMA busy_timeout = 50")
+            return c
+        for with_lt2 in (False, True):
+            with self.subTest(lt2=with_lt2):
+                L.drop_cache()
+                lt2_mod = __import__("longtail.lt2", fromlist=["fates"]) if with_lt2 else None
+                with mock.patch.object(L, "_lt2", return_value=lt2_mod), redirect_stdout(io.StringIO()):
+                    first = L._refresh(self.path)
+                    self.assertTrue(first and first["n"])
+                    with open(L._cache_file(self.path), "rb") as f:
+                        disk = f.read()
+                    w = sqlite3.connect(self.path)
+                    try:
+                        w.execute("BEGIN EXCLUSIVE")
+                        with mock.patch.object(L, "_ro", ro):
+                            t0 = time.time()
+                            self.assertIsNone(L._refresh(self.path))
+                            with L._lock:
+                                L._mem["t"] = min(L._mem["t"], t0 - L.TTL_S + L.RETRY_S)
+                                self.assertIs(L._mem["data"], first)
+                            data, state = L.summary()
+                            self.assertIs(data, first)
+                            self.assertEqual(state, "ok")
+                    finally:
+                        w.rollback()
+                        w.close()
+                    with open(L._cache_file(self.path), "rb") as f:
+                        self.assertEqual(f.read(), disk)
+                    with L._lock:
+                        self.assertLess(time.time() - L._mem["t"], L.TTL_S)        # shown, not stale
+                        self.assertGreaterEqual(time.time() - L._mem["t"], L.TTL_S - L.RETRY_S - 5)   # retried soon
+        L.drop_cache()
+
+    def test_a_failed_block_keeps_the_previous_block(self):
+        """Review UX-F2: lt2.compute fails once (any error but a locked store). The summary keeps the previous block,
+        so the pages do not fall back to the old layout and its "collecting since" line, and the block is computed
+        again after RETRY_S."""
+        blk = {"computed": NOW - 60, "curve": {}}
+        m = fake_lt2()
+        with mock.patch.object(L, "_lt2", return_value=m), redirect_stdout(io.StringIO()):
+            with mock.patch.object(L, "_lt2_block", return_value=blk):
+                first = L._refresh(self.path)
+            self.assertEqual(first["lt2"], blk)
+            with mock.patch.object(L, "_lt2_block", return_value=None):
+                again = L._refresh(self.path)
+        self.assertEqual(again["lt2"], blk)
+        with open(L._cache_file(self.path), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["lt2"], blk)
+        with L._lock:
+            self.assertGreaterEqual(time.time() - L._mem["t"], L.TTL_S - L.RETRY_S - 5)
+        L.drop_cache()
+
 
 # ---------- the page with the block ------------------------------------------------------------------------------------
 
