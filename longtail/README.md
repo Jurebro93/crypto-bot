@@ -181,20 +181,21 @@ the trades around midcap pumps (`i2_trades` with their `i2_src` label).
 
 ### 8 December: Graduation Survival 2 collection
 
-The richer tracker needs four things the collector did not store: what happens after day 7, whether a pool was pulled
-down within minutes, who launched the token, and how complete our list of graduations is. Five jobs collect exactly
-that, each counted under its own name in the call counter and each with a switch under `"collect"` in
-`longtail/config.json` (`true`: runs; `false` or missing: idle, and its share of the calls goes back to the others;
-nothing is counted as "not made").
+The richer tracker needs five things the collector did not store: what happens after day 7, whether a pool was pulled
+down within minutes, who launched the token, how complete our list of graduations is, and who sold right before a
+rug. Six jobs collect exactly that, each counted under its own name in the call counter and each with a switch under
+`"collect"` in `longtail/config.json` (`true`: runs; `false` or missing: idle, and its share of the calls goes back to
+the others; nothing is counted as "not made").
 
 | switch / job | fills | endpoint | calls |
 | --- | --- | --- | --- |
 | `crash` | `crash` (one row per pool: fell 80 % within 5 minutes in the first 6 h and never got back to half, when, how deep, four stricter and looser variants) | the minute candles the collector already reads (`/pools/{pool}/ohlcv/minute`) | 0 extra for new pools (the same call fills `early` and `crash`); 1 per older graduation that only has the `early` summary, once, newest first |
 | `life` | `daily` (day candles), `life` (status and the next read per pool) | `/pools/{pool}/ohlcv/day` | 1 per graduation alive at the end of its 7-day path (up to 3 when the first candle is later than the pool's first day); alive pools are read again after their 30 / 60 / 90-day point, at most weekly, never after day 92 |
-| `creator` | `creators` (token, source `curve`, creator, is it a program address), `wallet_kind` (owner program, executable) | Solana RPC `getMultipleAccounts`: the pump.fun curve account (33 bytes from byte 48), then the creator's own account for creators with 2 or more graduations | no CoinGecko call. 1 RPC call per 100 tokens, at most 10 a pass, new graduations every 10 minutes |
+| `creator` | `creators` (token, source `curve` or `gt`, creator, is it a program address), `wallet_kind` (owner program, executable) | Solana RPC `getMultipleAccounts`: the pump.fun curve account (33 bytes from byte 48), then the creator's own account for creators with 2 or more graduations and for wallets that sold right before 2 or more rugs; the GT pass: `/networks/solana/tokens/{mint}/info` (`developer_address`) | curve pass and wallet check: no CoinGecko call, 1 RPC call per 100 tokens, at most 10 a pass, new graduations every 10 minutes. GT pass: 1 CoinGecko call per graduation token, once (about 11.4k for the graduations stored on 8 Dec), then about 220 a day for the new ones, counted as `creator` inside the slot |
 | `capture` | `capture` (per creation hour and DEX: ours, listed now, ours still listed, listed but not ours, ours alive at 7 days, of those still listed) | `/pools/megafilter` for the hours since 1 Dec 2026 that the live collector watched | at least 2 per hour and DEX (a page and the empty page that ends it); each hour once when it is a day old, again after 7 and after 30 days |
 | `cohort` | another module's tables (`longtail/kohorta.py`, the on-chain sample of older days) | that module's own | counted as `cohort`; skipped when the module is not there |
 | `dumpers` | nothing yet | | off, not built |
+| `sellers` | `crash_sellers` (per rug: the 10 wallets that sold the most in the 5 minutes before the crash minute and in that minute, each at least $50; per token: every sell of its own creator in the first 30 minutes), `seller_stats` (per wallet: tokens it sold at least $50 of in the first 30 minutes, rugs among them where it sold at least $50 in that window, the dollars, the creation range) | none: the trades of the first 30 minutes that are already stored (`early_trades`) | 0 CoinGecko calls; 01-06 CET only, at most one pass a night, none when nothing changed |
 
 * **Budget.** `LONGTAIL_STOP_AT` and `LONGTAIL_RESERVE` are unchanged and stop these jobs like every other. In the
   day's plan they are one slot, `lt2`, served before history and before deep history / wallets: until the backfill
@@ -204,7 +205,8 @@ nothing is counted as "not made").
   target; the next targets are computed from what is left of the month. The slot is held back from the other jobs only
   while these jobs are reading: after 15 minutes without a read (nothing due, or a job that keeps failing) history and
   deep history get their usual share again. The hourly pace line shows `lt2 N left now`.
-* **Order in a pass,** after the live steps: creator (RPC), capture, life, crash, cohort; each takes at most 40 calls.
+* **Order in a pass,** after the live steps: creator (RPC), capture, life, crash, cohort, creator (GT); each takes at
+  most 40 calls.
   A pass that already took 20 s starts no further step and the next pass goes on with the job that was cut, so live
   discovery keeps its minute. A step that fails logs one line and waits 10 minutes; the loop goes on. `capture` takes
   at most `LONGTAIL_LT2_CAPTURE_DAY` (1,500) calls a UTC day, so a busy DEX cannot use up the slot. It starts no read
@@ -213,11 +215,40 @@ nothing is counted as "not made").
   minutes. With every one of these jobs switched off, `lt2:backfill_done` is neither written nor logged.
 * **Nothing is asked forever.** Every pool, hour and token has a status row: a pool without minute candles gets a
   `crash` row with `n_min` 0, a day-candle read that fails three times stays `error`, a capture read that fails three
-  times is given up, a token without a curve account gets an empty creator.
+  times is given up, a token without a curve account gets an empty creator, and so does a token CoinGecko does not
+  know (404), whose address it refuses (400 / 422) or whose read failed three times (a token whose read failed
+  waits an hour while the tokens after it are read, so one bad token never holds up the GT pass).
 * **The Solana node** for the creator job is the public one, or the one in `LONGTAIL_CHECK_RPC_URL`. It is given to
   the client explicitly: the node in `SOLANA_RPC_URL` is never used here.
+* **The GT creator pass** asks CoinGecko who launched each graduation the curve cannot answer for first: pump.fun
+  tokens whose curve creator is a program address or empty (or that have no pump.fun suffix), then letsbonk, then
+  bags, then the rest, newest first inside each group. It has its own wait and is switched with `creator`. The answer
+  is expected to carry `developer_address` (null is stored as an empty creator). If an answer lacks the field
+  entirely, the pass stops for good: kv `creator:gt_stopped` is set, one line is logged, nothing is written for that
+  token, `run_longtail.py lt2 creators` says so, and the curve pass still gives the pump.fun creators. Setting that kv
+  value to `0` starts the pass again. A creator found this way with 2 or more graduations gets the wallet check on the
+  next RPC pass.
+* **The sellers pass** (`longtail/sellers.py`) reads only the database. Only graduations whose stored trades reach
+  back to the creation (the sniper read was complete) take part, and a token counts for a wallet only where its
+  window is observable: the rug flag was read from candles and says no rug, or a rug in minute 29 or earlier (the
+  window then lies inside the stored 30 minutes). It runs in slices of about 2 s inside the loop at night, reads
+  `early_trades` in rowid ranges (the read lock is held for one query at a time, so the collector commits in between;
+  no index is added to that table), keeps the per-wallet sums in a private temporary file instead of memory, and
+  rewrites its rows with INSERT OR REPLACE (nothing is deleted). kv `sellers:sig` notes what the data looked like,
+  `sellers:night` the night of the last pass and `sellers:last` its counts. A pass that the end of the night cuts
+  starts again the next night. Wallets that sold right before two or more rugs get the wallet check of the creator
+  job (Solana RPC, a few calls).
 * **One step by hand** (counted like in the loop, stops at the same limits):
-  `python3 run_longtail.py lt2 <life|crash|creators|capture|cohort> [--limit N]`.
+  `python3 run_longtail.py lt2 <life|crash|creators|capture|sellers|cohort> [--limit N]`; `creators` runs the RPC
+  step and then the GT step (`--limit` for each); `sellers` runs the whole pass at once (no CoinGecko call) and says
+  so when it is not night.
 * `"lt2_in_collector": true` at the top of `longtail/config.json` lets the collector write the page's numbers once an
   hour, when that module has the function for it. Off as shipped.
-* Tests: `tests/test_lt2_crash_offline.py`, `tests/test_lt2_collect_offline.py`.
+* **Counts for the owner:** `python3 -m longtail.provjera [--db PATH] [--json]` (read-only, mode=ro, no network call,
+  no address in the output) ends with a "Graduation Survival 2 collection" part: the rows of every new table (and of
+  the cohort module's `chain_cohort` / `capture_days` when they exist), life status counts, crash rows (read from
+  candles, without minutes, no rug, rugs, rugs by minute 29), creators by source with the PDA count and the creators
+  with 2 or more graduations, whether the GT pass is stopped, wallet owners (System Program, no account, other,
+  invalid), `crash_sellers` pools and rows per window, `seller_stats` wallets, capture hours, the last sellers pass,
+  the backfill flag and today's calls per job. A statement that runs longer than 20 s shows `-` instead of a number.
+* Tests: `tests/test_lt2_crash_offline.py`, `tests/test_lt2_collect_offline.py`, `tests/test_longtail_provjera_offline.py`.

@@ -1,0 +1,5 @@
+# Adrese koje se nikad ne prikazuju javno na trackeru, provjeri tokena ni u data.json (Graduation Survival 2).
+# Jedna adresa po retku; sve iza # je komentar. Ovdje idu servisni novčanici, routeri, mjenjačnice i market makeri
+# koje automatska vrata (PDA, program, zatvoren račun, izvršni račun) ne prepoznaju. Popis uređuje samo glavna sesija
+# nakon pregleda stvarnih najčešćih kreatora i prodavača; dodana adresa nestaje s javnih površina pri sljedećem
+# posluživanju stranice. Ništa se ne briše iz baze.

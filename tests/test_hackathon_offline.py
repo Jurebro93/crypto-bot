@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from longtail import store  # noqa: E402
 from tests.test_longtailui_offline import SECRET, build_db  # noqa: E402
+from tests.test_ltcheck_offline import wait_for_tracker  # noqa: E402
 from ui import hackathon as H  # noqa: E402
 from ui import longtailpub as L  # noqa: E402
 
@@ -67,6 +68,7 @@ class NoStore(Base):
 
     @classmethod
     def tearDownClass(cls):
+        wait_for_tracker()   # the tracker may still be writing its copy next to this database
         cls.tmp.cleanup()
 
     def test_both_languages_render_collecting_state(self):
@@ -111,6 +113,7 @@ class WithData(Base):
 
     @classmethod
     def tearDownClass(cls):
+        wait_for_tracker()   # the tracker may still be writing its copy next to this database
         cls.tmp.cleanup()
 
     def test_sections_in_order_with_numbers(self):
@@ -122,9 +125,19 @@ class WithData(Base):
         self.assertTrue(all(p >= 0 for p in pos), list(zip(order, pos)))
         self.assertEqual(pos, sorted(pos))
         d, _state = L.summary()
-        self.assertIn(f"{d['all']['n']:,}", body)                                 # the tracker's own count
-        self.assertIn(L._pct(d["all"]["cp"]["24"]["survival"], "en"), body)
-        self.assertIn(f"n = {d['all']['cp']['24']['at_risk']}", body)            # every number carries its n
+        lt2 = d.get("lt2") if isinstance(d.get("lt2"), dict) else {}
+        cp24 = ((((lt2.get("curve") or {}).get("groups") or {}).get("all") or {}).get("cp") or {}).get("24")
+        if cp24:   # Graduation Survival 2: the tiles and the table read the same numbers from summary()["lt2"]
+            self.assertIn("The answers first", body)
+            if cp24.get("ripe"):
+                self.assertIn(L._pct(cp24["s"], "en"), body)
+                self.assertIn(f"n = {cp24['old']:,}", body)                       # every number carries its n
+            else:
+                self.assertIn("being filled", body)
+        else:      # before it: the tracker's own count and the three tiles
+            self.assertIn(f"{d['all']['n']:,}", body)
+            self.assertIn(L._pct(d["all"]["cp"]["24"]["survival"], "en"), body)
+            self.assertIn(f"n = {d['all']['cp']['24']['at_risk']}", body)        # every number carries its n
         for lp in d["launchpads"]:
             self.assertIn(lp, body)
         self.assertIn(H.HACKATHON_URL, html)
@@ -171,10 +184,14 @@ class WithData(Base):
             self.assertNotIn(SECRET, html)
             self.assertNotIn(WALLET, html)
             self.assertIsNone(B58_LONG.search(body), lang)        # no wallet or pool address at all
-            for bad in ("$", "USD", "credit", "kredit", "cost", "trošak", "Analyst", "500,000", "500.000",
+            for bad in ("USD", "credit", "kredit", "cost", "trošak", "Analyst", "500,000", "500.000",
                         "threshold", "prag", "weight", "težin", "formula", "Kaplan", "HACKATHON_", "LONGTAIL_",
                         "COINGECKO_", "SOLANA_RPC", "api_key", "x-cg-", ".py", ".db", "/tmp/", "/home/"):
                 self.assertNotIn(bad, body, (lang, bad))
+            # 9.12. (Graduation Survival 2): a chart of the tracker may label market-value bands in dollars; the
+            # page's own text still never names money (no price of the key, no spend)
+            own = re.sub(r"(?s)<div class=hk-fig>.*?</figure>\s*</div>", "", body)
+            self.assertNotIn("$", own, lang)
 
     def test_video_and_track_only_when_set(self):
         body = _text(_main(H.page("en")))
@@ -204,6 +221,7 @@ class Password(Base):
 
     @classmethod
     def tearDownClass(cls):
+        wait_for_tracker()   # the tracker may still be writing its copy next to this database
         cls.tmp.cleanup()
 
     def setUp(self):
@@ -363,6 +381,7 @@ class Server(Base):
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown()
+        wait_for_tracker()   # the tracker may still be writing its copy next to this database
         cls.tmp.cleanup()
 
     def _req(self, method, path, body=None):

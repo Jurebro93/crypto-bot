@@ -17,6 +17,10 @@ failures in a row pause that source for 10 min; a bot never triggers a live call
 
 Never: SOLANA_RPC_URL (the real-money RPC), a signature, a trade, a wallet address in the result (the input when it is
 not a mint, authorities, holders, buyers), the API key in any output, a weight, threshold or formula in the text.
+One exception (owner, 8.12.2026, "Prikaži sve javno"; Graduation Survival 2): the wallet that launched the token, with
+its earlier graduations the tracker followed, as counts and dates next to the rate of all graduations of the same
+months. Never a label on the wallet, never a link to a person; a program-derived address, a wallet the tracker's
+wallet check does not pass and the owner's "not shown" list are never shown, and one switch hides every address.
 
 Counted (8.12., HK-PLUS-ULAZI): every CoinGecko request the check sends goes into the tracker's own call counter (table
 `calls` of the tracker's database, job "check"), the counter the judges' card, the /hackathon table and the jobs'
@@ -25,6 +29,7 @@ count in memory and it is written a little later (no new storage).
 """
 import base64
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -55,6 +60,7 @@ CONCURRENT = 2
 VISITOR_HOUR = 30
 CG_BREAK_N, RPC_BREAK_N, BREAK_S = 2, 3, 600
 WINDOW_H = 168
+PEAK_ODD_X = 1000   # 9.12.: a peak above this multiple of the graduation price is called unusually high, not shown
 HORIZON_CANDLES = 170   # collect.finalize stores HORIZON_H + 2 hourly candles from the pool's creation
 PATH_MAX = 200
 BOT_RE = re.compile(r"bot|crawl|spider|preview|fetch|facebookexternalhit|whatsapp", re.I)   # 8.12.: link previews of a
@@ -347,6 +353,21 @@ def _rpc(fetch, method, params, timeout):
 
 # ---------- the tracker's database ----------------------------------------------------------------------------------
 
+def _lt2():
+    """longtail.lt2 (LT2: the one fate rule with rugs, creators and the wallet check) when it is importable, else None:
+    without it the check answers exactly as before it existed."""
+    try:
+        return importlib.import_module("longtail.lt2")
+    except Exception:  # noqa: BLE001 - a missing or broken module means today's behaviour
+        return None
+
+
+def _lt2_fn(name):
+    m = _lt2()
+    f = getattr(m, name, None) if m is not None else None
+    return f if callable(f) else None
+
+
 def pool_fate(con, pool):
     """The ui.longtailpub.pool_fates row of one pool, or None (see _pool_fate_full)."""
     r = _pool_fate_full(con, pool)
@@ -354,8 +375,33 @@ def pool_fate(con, pool):
 
 
 def _pool_fate_full(con, pool):
-    """The ui.longtailpub.pool_fates row of one pool (same pts, same 24 h volume, same is_grad), or None when
-    pool_fates would leave it out. first_per_token is the caller's job (check() takes the earliest such pool)."""
+    """The tracker's row of one pool, or None when the tracker leaves it out. first_per_token is the caller's job
+    (check() takes the earliest such pool).
+
+    LT2 (one rule in one place): when longtail.lt2.fate_one is there, its row is the answer (the same rule as the
+    tracker's pages: silent pools, day candles after 7 days, rug, creator), and the hourly path below is kept only for
+    the small chart (the chart stays at 7 days). lt2 leaving the pool out leaves it out here too. Without lt2, or when
+    it raises, today's rule (_pool_fate_today)."""
+    out = _pool_fate_today(con, pool)
+    one = _lt2_fn("fate_one")
+    if one is None:
+        return out
+    try:
+        row = one(con, pool)
+    except Exception:  # noqa: BLE001 - a failing lt2 step falls back to today's rule, the check goes on
+        return out
+    if not isinstance(row, dict):
+        return None
+    merged = dict(row)
+    merged["_p0"], merged["_pts"] = (out["_p0"], out["_pts"]) if out else (None, [])
+    merged["_src"] = out["_src"] if out else None
+    merged["_lt2"] = True
+    return merged
+
+
+def _pool_fate_today(con, pool):
+    """The ui.longtailpub.pool_fates row of one pool (same pts, same 24 h volume, same is_grad, same obs_price), or
+    None when pool_fates would leave it out."""
     from longtail import analyze as A
     from ui import longtailpub as LT
     rows = LT._q(con, "SELECT * FROM pools WHERE pool=?", pool)
@@ -378,8 +424,8 @@ def _pool_fate_full(con, pool):
     if fate is None:
         if not o:
             return None
-        # 8.12. (review): each reading's price as pool_fates reads it (analyze.obs_price), so a pool whose liquidity
-        # was pulled is dead here too and the row's own check link never says "alive" for a row the tracker shows dead
+        # LT2 lane D: each reading's price as pool_fates reads it (analyze.obs_price, hk/q H17): a pool whose liquidity
+        # was pulled keeps a meaningless pool price while the FDV of the same reading shows the fall
         p0 = row["price0"]
         f0 = row["fdv0"] or (p0 or 0) * 1e9
         fate = (p0, [(x[2], A.obs_price(x[3], x[5], p0, f0), x[4]) for x in o if x[2] is not None], None, None)
@@ -525,7 +571,23 @@ def _live_rpc(mint, pool, curve, fetch, deadline, calls):
                 except (ValueError, TypeError):
                     raw = b""
             out["curve"] = PC.parse_curve(raw) if c.get("owner") == PC.PUMP_PROGRAM else "unknown"
+            if c.get("owner") == PC.PUMP_PROGRAM:
+                out["creator"] = _curve_creator(raw)   # LT2: from the bytes this call already returned (no new call)
     return out
+
+
+def _curve_creator(raw):
+    """{"wallet", "pda"} read from a pump.fun curve account's bytes by pumpcurve.curve_creator (LT2, the collection
+    lane's function), or None: that function is missing, the bytes hold no creator, or anything goes wrong."""
+    fn = getattr(PC, "curve_creator", None)
+    if not callable(fn):
+        return None
+    try:
+        who, pda = fn(raw)
+    except Exception:  # noqa: BLE001
+        return None
+    who = _valid(who)
+    return {"wallet": who, "pda": bool(pda)} if who else None
 
 
 # ---------- cohort ------------------------------------------------------------------------------------------------------
@@ -541,14 +603,21 @@ def _s_at(curve, x):
 
 
 def _cohort(res, top5):
-    """cond, similar and first_buyers from summary() (nothing when it is computing or empty)."""
+    """cond, similar and first_buyers from summary() (nothing when it is computing or empty). Returns the summary's
+    data (or None), so what follows reads the same copy."""
     from ui import longtailpub as LT
     try:
         data, state = LT.summary()
     except Exception:  # noqa: BLE001
         data, state = None, "empty"
     if state != "ok" or not isinstance(data, dict):
-        return
+        return None
+    _cohort_fill(res, top5, data)
+    return data
+
+
+def _cohort_fill(res, top5, data):
+    from ui import longtailpub as LT
     lp, age = res["launchpad"], res["age_h"]
     g = (data.get("launchpads") or {}).get(lp)
     if g:
@@ -578,14 +647,210 @@ def _cohort(res, top5):
             res["first_buyers"] = {"pct": pct, "share": round(top5, 4)}
 
 
+# ---------- LT2: who launched it ----------------------------------------------------------------------------------------
+# Everything here reads the tracker's database and summary(): no outside call. Without longtail/lt2.py (or when it
+# fails) the result has no creator part and the page shows none, as before.
+
+CREATOR_ROWS = 5            # earlier graduations listed under the creator
+# A creator the tracker's wallet check has not read yet (no wallet_kind row) and with no earlier graduation the tracker
+# followed: True shows the bare address (the pump.fun curve account names it; nothing is counted against it), False
+# keeps every address back until the wallet check passed. One place to change it.
+SHOW_UNREAD_FIRST = True
+FATES = ("rug", "slow", "alive", "young")
+
+
+def _int(x):
+    try:
+        return max(0, int(x))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _history(h, pool, created):
+    """lt2.creator_history's dict with plain numbers, at most CREATOR_ROWS rows, never this token's own pool and never
+    a graduation that came after it (lt2 already leaves both out; the rows are checked once more), or None."""
+    if not isinstance(h, dict):
+        return None
+    items = []
+    for it in h.get("items") or ():
+        if not isinstance(it, dict) or it.get("pool") == pool or it.get("fate") not in FATES:
+            continue
+        ts = it.get("created_ts")
+        if created and ts and ts >= created:
+            continue
+        items.append({"pool": _valid(it.get("pool")), "name": it.get("name"), "created_ts": ts, "fate": it["fate"]})
+    exp = h.get("expected_died_24h")
+    return {"n": _int(h.get("n")), "died_24h": _int(h.get("died_24h")), "old_24h": _int(h.get("old_24h")),
+            "expected_died_24h": float(exp) if isinstance(exp, (int, float)) and not isinstance(exp, bool) else None,
+            "stands_out": h.get("stands_out") is True, "rugs": _int(h.get("rugs")),
+            "rugs_known": _int(h.get("rugs_known")), "alive_7d": _int(h.get("alive_7d")),
+            "old_7d": _int(h.get("old_7d")), "first_ts": h.get("first_ts"), "last_ts": h.get("last_ts"),
+            "items": items[:CREATOR_ROWS]}
+
+
+def _may_show(m, con, who, hist):
+    """True when the creator's address itself may be on the page. The owner's switch is on, the address is an
+    ordinary keypair address (never a program-derived one), it is not on the owner's "not shown" list, and:
+      * the tracker's wallet check passes (lt2.listable), or
+      * the check has no reading of this wallet yet (no wallet_kind row) and nothing but the bare address would be
+        shown: the tracker followed no earlier graduation of it. Counts of deaths and rugs are put next to an address
+        only after the wallet check passed; a wallet the check read as a program or service account is never shown."""
+    from ui import longtailpub as LT
+    try:
+        if not m.show_wallets() or not PC.on_curve(PC.b58decode(who)):
+            return False
+        hidden = m.not_shown() if callable(getattr(m, "not_shown", None)) else ()
+        if who in hidden:
+            return False
+    except Exception:  # noqa: BLE001 - when in doubt the address stays out
+        return False
+    try:
+        if con is not None and m.listable(con, who):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    if not SHOW_UNREAD_FIRST or hist is None or hist["n"]:
+        return False
+    try:
+        # 9.12. (review F1): a wallet that launched more than one token we track is not shown before the wallet check
+        # read it, even on its oldest token (service and program wallets launch many: they were shown there)
+        many = con is not None and ((LT._q(con, "SELECT COUNT(DISTINCT token) FROM creators WHERE creator=?", who)
+                                     or [[0]])[0][0] or 0) > 1
+    except Exception:  # noqa: BLE001 - when in doubt the address stays out
+        return False
+    if many:
+        return False
+    try:
+        return not (con is not None and LT._q(con, "SELECT 1 FROM wallet_kind WHERE wallet=?", who))
+    except Exception:  # noqa: BLE001 - no wallet check table yet: nothing has been read about this wallet
+        return True
+
+
+def _creator(res, con, db, rpc_part, d_lt2):
+    """res["creator"] = {"known", "src", "wallet", "hist"}: `src` "gt" (CoinGecko's token info: who launched it),
+    "curve" (the creator wallet on the pump.fun curve account, which receives the creator fees) or another collection
+    source; `wallet` the address only when it may be shown; `hist` the wallet's earlier graduations the tracker
+    followed. From the tracker's row; for a token not in the store (or without a creator row yet), from the curve
+    bytes the Solana read of this check returned. Nothing without longtail.lt2."""
+    m = _lt2()
+    if m is None or not callable(getattr(m, "show_wallets", None)):
+        return
+    who = src = None
+    if isinstance(db, dict) and db.get("_lt2") and _valid(db.get("creator")):
+        who, src = db["creator"], db.get("creator_src") or "curve"
+    elif isinstance(rpc_part, dict) and isinstance(rpc_part.get("creator"), dict) \
+            and not rpc_part["creator"].get("pda"):
+        who, src = _valid(rpc_part["creator"].get("wallet")), "curve"
+    out = {"known": bool(who), "src": src if who else None, "wallet": None, "hist": None}
+    res["creator"] = out
+    if not who:
+        return
+    if con is not None and callable(getattr(m, "creator_history", None)):
+        try:
+            rates = m.month_rates(d_lt2) if isinstance(d_lt2, dict) and callable(getattr(m, "month_rates", None)) \
+                else None
+        except Exception:  # noqa: BLE001 - without the months' rates the counts stand alone
+            rates = None
+        try:
+            out["hist"] = _history(m.creator_history(con, who, before_ts=res["created_ts"], limit=CREATOR_ROWS,
+                                                     exclude_pool=res["pool"], month_rates=rates),
+                                   res["pool"], res["created_ts"])
+        except Exception:  # noqa: BLE001
+            out["hist"] = None
+    out["wallet"] = who if _may_show(m, con, who, out["hist"]) else None
+
+
+# ---------- LT2: rug in the first 6 hours, similar tokens later ------------------------------------------------------------
+# Read from the tracker's row and from summary()["lt2"]: no outside call. Nothing here without longtail.lt2.
+
+RUG_H = 6.0                                           # the rug rule looks at the first 6 hours after graduation
+LONG_CPS = (("720", 30), ("1440", 60), ("2160", 90))  # the contract's checkpoint keys (hours) and their days
+WHERE_BANDS = ("lt30k", "30to50k", "50to100k", "100to250k", "250kto1m", "ge1m")
+
+
+def _number(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x
+
+
+def _rugs_later(d_lt2, minutes):
+    """Of 100 measured rugs, how many came later than `minutes` after graduation (from the contract's 21 evenly
+    spaced quantiles of the crash minute), or None when too few rugs are measured or the list is not as agreed."""
+    rm = ((d_lt2 or {}).get("deaths") or {}).get("rug_minutes") if isinstance(d_lt2, dict) else None
+    q = (rm or {}).get("q") if isinstance(rm, dict) else None
+    from ui import longtailpub as LT
+    if not isinstance(q, list) or len(q) != 21 or not all(_number(v) for v in q) or sorted(q) != q \
+            or not _number(rm.get("total")) or rm["total"] < LT.MIN_GROUP:
+        return None
+    if minutes < q[0]:
+        return 100
+    if minutes >= q[-1]:
+        return 0
+    below = 0.0
+    for i in range(20):
+        a, b = q[i], q[i + 1]
+        if minutes >= b:
+            below = (i + 1) / 20
+        elif minutes >= a:
+            below = (i + (minutes - a) / (b - a)) / 20
+            break
+    return max(0, min(100, int(round(100 * (1 - below)))))
+
+
+def _rug(res, db, d_lt2):
+    """res["rug"] = {"state": "rug" | "none" | "young" | "unknown", "minute", "later"} from the tracker's row.
+    "young": the token has not finished its first 6 hours and has no rug so far; "unknown": not measured (also every
+    token outside the store). `later`: of 100 measured rugs, how many came after this token's present age."""
+    if _lt2() is None:
+        return
+    row = db if isinstance(db, dict) and db.get("_lt2") else {}
+    flag, minute, age = row.get("rug"), row.get("crash_min"), res.get("age_h")
+    out = {"state": "unknown", "minute": None, "later": None}
+    if flag is True:
+        out["state"] = "rug"
+        if _number(minute) and 0 <= minute <= RUG_H * 60:
+            out["minute"] = int(minute)
+    elif age is not None and age < RUG_H:
+        out["state"], out["later"] = "young", _rugs_later(d_lt2, age * 60)
+    elif flag is False:
+        out["state"] = "none"
+    res["rug"] = out
+
+
+def _similar_long(res, d_lt2):
+    """res["similar_long"]: graduations of the same launchpad and starting value, from summary()["lt2"]["similar"]:
+    alive after 30, 60 and 90 days (ripe points only, each with its band), the share that were rugs in their first 6
+    hours, and at which market value they were just before the crash. Small groups give nothing."""
+    from ui import longtailpub as LT
+    if _lt2() is None or not isinstance(d_lt2, dict) or not res.get("fate"):
+        return
+    b = LT._bucket_fdv(res.get("_fdv0"))
+    g = (d_lt2.get("similar") or {}).get(f"{res.get('launchpad')}|{b}") if b else None
+    if not isinstance(g, dict) or not _number(g.get("n")) or g["n"] < LT.MIN_GROUP:
+        return
+    days = []
+    for k, d in LONG_CPS:
+        v = [(g.get(x) or {}).get(k) if isinstance(g.get(x), dict) else None for x in ("cp", "lo", "hi")]
+        if (g.get("ripe") or {}).get(k) is True and all(_number(x) for x in v) and 0 <= v[1] <= v[0] <= v[2] <= 1:
+            days.append({"d": d, "s": v[0], "lo": v[1], "hi": v[2]})
+    where, wr = None, g.get("where_rug")
+    if isinstance(wr, list) and len(wr) == len(WHERE_BANDS) and all(_number(x) and x >= 0 for x in wr) \
+            and sum(wr) >= LT.MIN_GROUP:
+        where = {"n": int(sum(wr)), "bands": [int(x) for x in wr], "top": max(range(len(wr)), key=lambda i: wr[i])}
+    rug = None
+    if _number(g.get("n_rug_known")) and g["n_rug_known"] >= LT.MIN_GROUP and _number(g.get("rug_share")) \
+            and 0 <= g["rug_share"] <= 1:
+        rug = {"share": g["rug_share"], "n": int(g["n_rug_known"])}
+    res["similar_long"] = {"bucket": b, "n": int(g["n"]), "days": days, "rug": rug, "where": where}
+
+
 # ---------- the check ---------------------------------------------------------------------------------------------------
 
 def _blank(now):
     return {"state": None, "mint": None, "pool": None, "launchpad": None, "name": None, "created_ts": None,
             "age_h": None, "in_sample": False, "fate": None, "path": [], "path_src": None, "cond": [], "similar": None,
             "first_buyers": None, "solana": {"error": "unavailable"}, "liq_usd": None, "limited": None,
-            "sample": None, "note": None, "fdv0": None, "calls": {"cg": 0, "rpc": 0, "cached": False},
-            "checked_ts": int(now)}
+            "sample": None, "note": None, "fdv0": None, "creator": None, "rug": None, "similar_long": None,
+            "calls": {"cg": 0, "rpc": 0, "cached": False}, "checked_ts": int(now)}
 
 
 def _valid(text):
@@ -609,15 +874,31 @@ def _thin_path(p0, pts):
     return [(round(a, 3), round(p / p0, 4)) for a, p, _v in keep]
 
 
-def _fill_fate(res, p0, pts, fdv0):
+LONG_DAYS = (90, 60, 30)   # LT2: day candles carry the tracker's rule past 7 days (the headline names the last reached)
+
+
+def _fill_fate(res, p0, pts, fdv0, row=None):
+    """res["fate"] and res["path"]. `row` from longtail.lt2 (a "_lt2" row) decides the fate (its rule, its peak); the
+    path for the small chart is always the hourly one of the first 7 days."""
     from longtail import analyze as A
     res["_fdv0"] = fdv0
-    if not (p0 and pts and A.is_grad(fdv0)):
-        return
-    ev, last, peak = A.fate(p0, pts)
-    now_p = next((p for _a, p, _v in reversed(pts) if p is not None), None)
+    lt = isinstance(row, dict) and row.get("_lt2")
+    if lt:
+        ev, last, peak = row.get("event"), row.get("last"), row.get("peak_x")
+        if last is None:
+            return
+    else:
+        if not (p0 and pts and A.is_grad(fdv0)):
+            return
+        ev, last, peak = A.fate(p0, pts)
+    now_p = next((p for _a, p, _v in reversed(pts or ()) if p is not None), None) if p0 else None
     res["fate"] = {"dead": ev is not None, "dead_after_h": round(ev, 2) if ev is not None else None,
-                   "peak_x": round(peak, 2), "now_x": round(now_p / p0, 3) if now_p else None}
+                   "peak_x": round(peak or 1.0, 2), "now_x": round(now_p / p0, 3) if now_p else None}
+    if lt:
+        # alive past 30 / 60 / 90 days: only from day points (a row without them stops at its hourly path)
+        long = bool(row.get("long"))
+        res["fate"]["long"] = long
+        res["fate"]["alive_d"] = next((d for d in LONG_DAYS if ev is None and long and last >= d * 24), None)
     res["path"] = _thin_path(p0, pts)
 
 
@@ -699,7 +980,7 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
         res.update(state="graduated", mint=mint, pool=db["pool"], launchpad=db["launchpad"], name=db["name"],
                    created_ts=db["created_ts"], in_sample=True)
         top5, res["liq_usd"] = _db_extra(con, db["pool"])
-        _fill_fate(res, db["_p0"], db["_pts"], db["fdv0"] or (db["_p0"] or 0) * 1e9)
+        _fill_fate(res, db["_p0"], db["_pts"], db["fdv0"] or (db["_p0"] or 0) * 1e9, row=db)
         res["path_src"] = db["_src"] if res["path"] else None
     need_cg = db is None and cg_part is None
     need_rpc = rpc_part is None
@@ -801,7 +1082,15 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
     res["calls"]["cached"] = used_cache
     if res["state"] == "graduated" and res["created_ts"]:
         res["age_h"] = round(max(0.0, (now - res["created_ts"]) / 3600), 3)
-        _cohort(res, top5)
+        data = _cohort(res, top5)
+        d_lt2 = (data or {}).get("lt2")
+        for key, fill in (("creator", lambda: _creator(res, con, db, rpc_part, d_lt2)),
+                          ("rug", lambda: _rug(res, db, d_lt2)),
+                          ("similar_long", lambda: _similar_long(res, d_lt2))):
+            try:   # LT2: database and summary only, never a call; a failure leaves the answer as it was
+                fill()
+            except Exception:  # noqa: BLE001
+                res[key] = None
     return res
 
 
@@ -832,8 +1121,13 @@ T = {
         "dead": "counted as dead by the tracker's rule after {h}",
         "now_peak": "now {now}x its graduation price, peak {peak}x",
         "end_peak": "{now}x its graduation price at 7 days, peak {peak}x",
+        "now_peak_odd": "now {now}x its graduation price, unusually high peak, see the chart",
+        "end_peak_odd": "{now}x its graduation price at 7 days, unusually high peak, see the chart",
+        "now_peak_odd_nc": "now {now}x its graduation price, unusually high peak",
+        "end_peak_odd_nc": "{now}x its graduation price at 7 days, unusually high peak",
         "past": "past the tracker's 7-day window",
         "alive_7d": "it was still alive at 7 days by the tracker's rule",
+        "alive_d": "still alive after {d} days by the tracker's rule",
         "not_sample": "not yet in the tracker's sample",
         "cond": "Of {lp} graduations still alive at {age}, {parts}. Sample: {sample}.",
         "cond_part": "{p} were still alive at {to} (n = {n} still followed at {to})",
@@ -862,6 +1156,52 @@ T = {
         "top5_lo": "The top 5 first buyers took {s} of the buying in the first 30 minutes: less concentrated than "
                    "{p} of the graduations we measured.",
         "d24": "24 h", "d168": "7 days",
+        # LT2: who launched it (the wording says where the address comes from)
+        "cr_h": "Who launched it",
+        "cr_gt": "Launched by {w}.",
+        "cr_curve": "Creator wallet on pump.fun (receives the creator fees): {w}.",
+        "cr_other": "Creator wallet: {w}.",
+        "cr_hidden": "The creator wallet is known; its address is not shown.",
+        "cr_unknown": "Creator not known yet.",
+        "cr_first": "The first graduation we tracked from this wallet.",
+        "cr_first_out": "No earlier graduation we tracked from this wallet.",
+        "cr_n1": "1 earlier graduation we tracked from this wallet.",
+        "cr_n": "{n} earlier graduations we tracked from this wallet.",
+        "cr_died": "Died within a day: {x} of {m}{base}.",
+        "cr_base": " (all graduations of the same months: about {y} of {m})",
+        "cr_rugs": "Rug in the first 6 hours: {z} of {k} measured.",
+        "cr_alive": "Alive at 7 days: {w} of {o}.",
+        "cr_span": "Graduated from {a} to {b}.",
+        "cr_span1": "Graduated {a}.",
+        "cr_span_day": "All graduated on {a}.",
+        "cr_f_rug": "rug in its first 6 hours", "cr_f_slow": "dead", "cr_f_alive": "alive at 7 days",
+        "cr_f_young": "alive, younger than 7 days",
+        "cr_grad": "graduated {d}",
+        "cr_note": "Facts only (counts and dates). This is not an accusation; check the wallet on the block explorer.",
+        "cr_method": "How we count",
+        "r_creator": "Earlier graduations we tracked from the same wallet: {n}. Died within a day: {x} of {m}{base}.",
+        # LT2: the rug rule in plain words (the same words as the tracker's method)
+        "rug_at": "Rug at minute {m}: in its first 6 hours it fell 80% or more within 5 minutes and never came "
+                  "back to half.",
+        "rug_yes": "Rug: in its first 6 hours it fell 80% or more within 5 minutes and never came back to half.",
+        "rug_no": "No rug in its first 6 hours.",
+        "rug_young": "Too early: younger than 6 hours.",
+        "rug_later": "About {n} of 100 rugs we measured came later than this token's age.",
+        "rug_unknown": "Rug in its first 6 hours: not measured.",
+        # LT2: similar tokens after 30, 60 and 90 days, and where they rugged
+        "sl_h": "Similar tokens later",
+        "sl_days": "Graduations with a similar start ({lp}, {b} at graduation) still alive: {parts}; n = {n} "
+                   "graduations.",
+        "sl_part": "after {d} days about {p} ({band})",
+        "sl_note": "After 7 days: graduations we found later, counted from the day we found them.",
+        "sl_fill": "Graduations with a similar start ({lp}, {b} at graduation) after 30, 60 and 90 days: being "
+                   "filled.",
+        "sl_rug": "{p} of them were rugs in their first 6 hours (n = {n} seen live, first 6 hours measured).",
+        "sl_where": "Where similar tokens rugged: most often at a market value of {band} just before the crash "
+                    "({k} of {n} rugs in their first 6 hours).",
+        "sl_th_band": "Market value just before the crash", "sl_th_n": "Rugs", "sl_th_share": "Share",
+        "sl_b0": "under $30k", "sl_b1": "$30k to $50k", "sl_b2": "$50k to $100k", "sl_b3": "$100k to $250k",
+        "sl_b4": "$250k to $1M", "sl_b5": "$1M or more",
     },
     "hr": {
         "invalid": "To nije adresa Solana tokena.",
@@ -880,8 +1220,13 @@ T = {
         "dead": "po pravilu trackera računa se mrtvim nakon {h}",
         "now_peak": "sada {now}x cijene pri bondanju, vrh {peak}x",
         "end_peak": "{now}x cijene pri bondanju nakon 7 dana, vrh {peak}x",
+        "now_peak_odd": "sada {now}x cijene pri bondanju, neobično visok vrh, pogledaj graf",
+        "end_peak_odd": "{now}x cijene pri bondanju nakon 7 dana, neobično visok vrh, pogledaj graf",
+        "now_peak_odd_nc": "sada {now}x cijene pri bondanju, neobično visok vrh",
+        "end_peak_odd_nc": "{now}x cijene pri bondanju nakon 7 dana, neobično visok vrh",
         "past": "izvan je trackerova prozora od 7 dana",
         "alive_7d": "po pravilu trackera bio je živ i nakon 7 dana",
+        "alive_d": "po pravilu trackera živ je i nakon {d} dana",
         "not_sample": "još nije u uzorku trackera",
         "cond": "Od bondanja s launchpada {lp} koja su bila živa u dobi od {age}, {parts}. Uzorak: {sample}.",
         "cond_part": "{p} ih je bilo živo i nakon {to} (n = {n} još praćenih u dobi od {to})",
@@ -910,6 +1255,49 @@ T = {
         "top5_lo": "Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: manje koncentrirano nego {p} "
                    "izmjerenih bondanja.",
         "d24": "24 h", "d168": "7 dana",
+        "cr_h": "Tko ga je lansirao",
+        "cr_gt": "Lansirao ga je novčanik {w}.",
+        "cr_curve": "Novčanik kreatora na pump.funu (prima naknade kreatora): {w}.",
+        "cr_other": "Novčanik kreatora: {w}.",
+        "cr_hidden": "Novčanik kreatora je poznat; adresa se ne prikazuje.",
+        "cr_unknown": "Kreator još nije poznat.",
+        "cr_first": "Prvo bondanje ovog novčanika koje smo pratili.",
+        "cr_first_out": "Nema ranijeg bondanja ovog novčanika koje smo pratili.",
+        "cr_n1": "Ranija bondanja ovog novčanika koja smo pratili: 1.",
+        "cr_n": "Ranija bondanja ovog novčanika koja smo pratili: {n}.",
+        "cr_died": "Umrlo unutar jednog dana: {x} od {m}{base}.",
+        "cr_base": " (sva bondanja istih mjeseci: oko {y} od {m})",
+        "cr_rugs": "Rug u prvih 6 sati: {z} od {k} izmjerenih.",
+        "cr_alive": "Živo nakon 7 dana: {w} od {o}.",
+        "cr_span": "Bondala su od {a} do {b}",
+        "cr_span1": "Bondalo je {a}",
+        "cr_span_day": "Sva su bondala {a}",
+        "cr_f_rug": "rug u prvih 6 sati", "cr_f_slow": "mrtav", "cr_f_alive": "živ nakon 7 dana",
+        "cr_f_young": "živ, mlađi od 7 dana",
+        "cr_grad": "bondao {d}",
+        "cr_note": "Samo činjenice (brojevi i datumi). Ovo nije optužba; provjeri novčanik na exploreru.",
+        "cr_method": "Kako brojimo",
+        "r_creator": "Ranija bondanja istog novčanika koja smo pratili: {n}. Umrlo unutar jednog dana: {x} od "
+                     "{m}{base}.",
+        "rug_at": "Rug u {m}. minuti: u prvih 6 sati pao je 80 % ili više unutar 5 minuta i nije se vratio na "
+                  "polovicu.",
+        "rug_yes": "Rug: u prvih 6 sati pao je 80 % ili više unutar 5 minuta i nije se vratio na polovicu.",
+        "rug_no": "Bez ruga u prvih 6 sati.",
+        "rug_young": "Prerano: mlađi je od 6 sati.",
+        "rug_later": "Oko {n} od 100 izmjerenih rugova dogodilo se kasnije od sadašnje dobi ovog tokena.",
+        "rug_unknown": "Rug u prvih 6 sati: nije izmjereno.",
+        "sl_h": "Slični tokeni kasnije",
+        "sl_days": "Bondanja sa sličnim početkom ({lp}, {b} pri bondanju) koja su još živa: {parts}; n = {n} "
+                   "bondanja.",
+        "sl_part": "nakon {d} dana oko {p} ({band})",
+        "sl_note": "Nakon 7 dana: bondanja koja smo pronašli kasnije, brojana od dana kad smo ih pronašli.",
+        "sl_fill": "Bondanja sa sličnim početkom ({lp}, {b} pri bondanju) nakon 30, 60 i 90 dana: podaci se pune.",
+        "sl_rug": "{p} ih je doživjelo rug u prvih 6 sati (n = {n} viđenih uživo, s izmjerenih prvih 6 sati).",
+        "sl_where": "Gdje su slični tokeni doživjeli rug: najčešće pri tržišnoj vrijednosti {band} neposredno prije "
+                    "pada ({k} od {n} rugova u prvih 6 sati).",
+        "sl_th_band": "Tržišna vrijednost neposredno prije pada", "sl_th_n": "Rugovi", "sl_th_share": "Udio",
+        "sl_b0": "ispod 30k $", "sl_b1": "30k do 50k $", "sl_b2": "50k do 100k $", "sl_b3": "100k do 250k $",
+        "sl_b4": "250k do 1M $", "sl_b5": "1M $ ili više",
     },
 }
 
@@ -936,8 +1324,8 @@ def _sample(res, lang):
     LT, t = _fmt(), T[lang]
     s = res.get("sample") or {}
     lp = res.get("launchpad") or ""
-    if s.get("first_ts"):   # the HR date ends with a dot; the sentence adds its own
-        return t["sample"].format(lp=lp, d=LT._date(s["first_ts"], lang)).rstrip(".")
+    if s.get("first_ts"):   # the HR date keeps its dot ("od 15. 9. 2025."); a sentence that ends on it strips it
+        return t["sample"].format(lp=lp, d=LT._date(s["first_ts"], lang))
     return t["sample_nod"].format(lp=lp)
 
 
@@ -950,16 +1338,23 @@ def headline(res, lang="en"):
         parts = [t["grad"].format(lp=res.get("launchpad") or "?", ago=_ago(res.get("age_h"), lang))]
         f = res.get("fate")
         past = (res.get("age_h") or 0) >= WINDOW_H
-        if past:
+        # LT2: a row with day points was followed past the 7-day window, so the sentence does not call it "past" it;
+        # neither a token that died inside the window (the window is no news next to its death, review N11)
+        if past and not (f and (f.get("long") or f.get("dead"))):
             parts.append(t["past"])
         if f:
             if f["dead"]:
                 parts.append(t["dead"].format(h=LT._hours(f["dead_after_h"], lang)))
+            elif past and f.get("alive_d"):
+                parts.append(t["alive_d"].format(d=f["alive_d"]))
             else:
                 parts.append(t["alive_7d"] if past else t["alive"])
             if f.get("now_x") is not None:   # past the window the last measured price is the one at 7 days
-                parts.append(t["end_peak" if past else "now_peak"].format(now=_x(f["now_x"], lang),
-                                                                          peak=_x(f["peak_x"], lang)))
+                key = "end_peak" if past else "now_peak"
+                if isinstance(f.get("peak_x"), (int, float)) and f["peak_x"] > PEAK_ODD_X:
+                    # 9.12. (main session): an implausible peak (a bad candle) is not headlined as a number
+                    key += "_odd" if len(res.get("path") or []) >= 2 else "_odd_nc"
+                parts.append(t[key].format(now=_x(f["now_x"], lang), peak=_x(f["peak_x"], lang)))
         if not res.get("in_sample"):
             parts.append(t["not_sample"])
         return ", ".join(parts) + "."
@@ -1003,8 +1398,125 @@ def _sol_reason(res, lang):
     return t["sol"].format(slot=_num(s.get("slot"), lang), what=t["sol_join"].join(bits), auth=auth), risky
 
 
+def _about(v, lang):
+    """An expected count as a whole number, as the tracker's creators table prints it ("about 8 of 12")."""
+    return _num(round(v), lang)
+
+
+def _day(ts, lang):
+    return _fmt()._date(ts, lang)   # the HR date ends with a dot ("27. 3. 2026."); HR sentences ending on it add none
+
+
+def creator_lines(res, lang="en"):
+    """The creator block as text for the page: {"who": sentence with "{w}" where the address goes (or without it),
+    "wallet": the address or None, "facts": [sentences], "rows": [{"name", "pool", "text"}], "note": bool}, or None
+    when the result has no creator part (not a graduation, or before LT2). Counts and dates only: no label, no rate
+    the visitor would have to interpret without the rate of all graduations of the same months next to it."""
+    lang = "hr" if lang == "hr" else "en"
+    c, t = res.get("creator"), T[lang]
+    if res.get("state") != "graduated" or not isinstance(c, dict):
+        return None
+    if not c.get("known"):
+        return {"who": t["cr_unknown"], "wallet": None, "facts": [], "rows": [], "note": False}
+    w = c.get("wallet")
+    h = c.get("hist")
+    if w and isinstance(h, dict) and h.get("n") and h.get("old_24h") and h.get("expected_died_24h") is None:
+        # 9.12. (review F5): a wallet's deaths without the rate of all graduations of the same months (the summary is
+        # still being computed after a restart) are shown without its address
+        w = None
+    who = t["cr_hidden"] if not w else t.get("cr_" + str(c.get("src")), t["cr_other"])
+    facts, rows = [], []
+    if h is not None:
+        n = h["n"]
+        if not n:
+            facts.append(t["cr_first" if res.get("in_sample") else "cr_first_out"])
+        else:
+            facts.append(t["cr_n1"] if n == 1 else t["cr_n"].format(n=_num(n, lang)))
+            if h["old_24h"]:
+                m = _num(h["old_24h"], lang)
+                base = t["cr_base"].format(y=_about(h["expected_died_24h"], lang), m=m) \
+                    if h["expected_died_24h"] is not None else ""
+                facts.append(t["cr_died"].format(x=_num(h["died_24h"], lang), m=m, base=base))
+            if h["rugs_known"]:
+                facts.append(t["cr_rugs"].format(z=_num(h["rugs"], lang), k=_num(h["rugs_known"], lang)))
+            if h["old_7d"]:
+                facts.append(t["cr_alive"].format(w=_num(h["alive_7d"], lang), o=_num(h["old_7d"], lang)))
+            a, b = h.get("first_ts"), h.get("last_ts")
+            if a and b:
+                da, db_ = _day(a, lang), _day(b, lang)
+                facts.append(t["cr_span"].format(a=da, b=db_) if da != db_ else
+                             t["cr_span1" if n == 1 else "cr_span_day"].format(a=da))
+            if w:   # the wallet's other tokens are listed only next to its address (they lead straight to it)
+                for it in h["items"]:
+                    bits = [t["cr_grad"].format(d=_day(it["created_ts"], lang))] if it.get("created_ts") else []
+                    bits.append(t["cr_f_" + it["fate"]])
+                    rows.append({"name": it.get("name"), "pool": it.get("pool"), "text": " · ".join(bits)})
+    return {"who": who, "wallet": w, "facts": facts, "rows": rows, "note": bool(w)}
+
+
+def rug_line(res, lang="en"):
+    """The rug sentence for the page (always "in its first 6 hours"), or None when the result has no rug part."""
+    lang = "hr" if lang == "hr" else "en"
+    r, t = res.get("rug"), T[lang]
+    if res.get("state") != "graduated" or not isinstance(r, dict):
+        return None
+    if r.get("state") == "rug":
+        return t["rug_at"].format(m=_num(r["minute"], lang)) if r.get("minute") is not None else t["rug_yes"]
+    if r.get("state") == "young":
+        later = r.get("later")
+        return t["rug_young"] + (" " + t["rug_later"].format(n=later) if later else "")
+    return t["rug_no"] if r.get("state") == "none" else t["rug_unknown"]
+
+
+def _band(lo, hi, lang):
+    """A band of two shares as "1.3-3.0%" (HR "1,3-3,0 %"): the unit once, after the upper end."""
+    LT = _fmt()
+    a = LT._pct(lo, lang).replace(" %", "").replace("%", "")
+    return f"{a}-{LT._pct(hi, lang)}"
+
+
+def similar_long_lines(res, lang="en"):
+    """Text for the page's "similar tokens later" block: {"days": sentence, "note": sentence | None, "rug": sentence |
+    None, "where": sentence | None, "table": [(band label, rugs, share text)]}, or None. Every number has its n; a
+    point that is not ripe is never a value."""
+    lang = "hr" if lang == "hr" else "en"
+    g, t, LT = res.get("similar_long"), T[lang], _fmt()
+    if res.get("state") != "graduated" or not isinstance(g, dict):
+        return None
+    lab = (g.get("bucket") or "").replace(">=", "≥ ").replace("<", "< ") + " FDV"
+    lp = res.get("launchpad") or ""
+    if g["days"]:
+        parts = ", ".join(t["sl_part"].format(d=x["d"], p=LT._pct(x["s"], lang), band=_band(x["lo"], x["hi"], lang))
+                          for x in g["days"])
+        days = t["sl_days"].format(lp=lp, b=lab, parts=parts, n=_num(g["n"], lang))
+    else:
+        days = t["sl_fill"].format(lp=lp, b=lab)
+    out = {"days": days, "note": t["sl_note"] if g["days"] else None, "rug": None, "where": None, "table": []}
+    if g.get("rug"):
+        out["rug"] = t["sl_rug"].format(p=LT._pct(g["rug"]["share"], lang), n=_num(g["rug"]["n"], lang))
+    w = g.get("where")
+    if w:
+        out["where"] = t["sl_where"].format(band=t[f"sl_b{w['top']}"], k=_num(w["bands"][w["top"]], lang),
+                                            n=_num(w["n"], lang))
+        out["table"] = [(t[f"sl_b{i}"], _num(k, lang), LT._pct(k / w["n"], lang)) for i, k in enumerate(w["bands"])]
+    return out
+
+
+def _creator_reason(res, lang):
+    """LT2: the creator's earlier graduations as a reason, only when longtail.lt2 says the record stands out from all
+    graduations of the same months (its own rule) and both numbers can be put side by side. No address in it."""
+    h = (res.get("creator") or {}).get("hist") if isinstance(res.get("creator"), dict) else None
+    if not h or h.get("stands_out") is not True or not h.get("n") or not h.get("old_24h") \
+            or h.get("expected_died_24h") is None:
+        return None
+    t, m = T[lang], _num(h["old_24h"], lang)
+    return t["r_creator"].format(n=_num(h["n"], lang), x=_num(h["died_24h"], lang), m=m,
+                                 base=t["cr_base"].format(y=_about(h["expected_died_24h"], lang), m=m))
+
+
 def reasons(res, lang="en"):
-    """At most three reasons, the strongest first: cohort, Solana now, first buyers (database only)."""
+    """At most three reasons, the strongest first: a risky Solana reading, the creator's record when it stands out
+    (LT2), cohort, Solana now, first buyers (database only)."""
     lang = "hr" if lang == "hr" else "en"
     t, LT, out = T[lang], _fmt(), []
     st = res.get("state")
@@ -1015,7 +1527,7 @@ def reasons(res, lang="en"):
         parts = t["and"].join(t["cond_part"].format(p=LT._pct(c["share"], lang), to=t[f"d{c['to_h']}"],
                                                     n=_num(c["n"], lang)) for c in res["cond"])
         cohort = t["cond"].format(lp=res["launchpad"], age=_ago(res.get("age_h"), lang), parts=parts,
-                                  sample=_sample(res, lang))
+                                  sample=_sample(res, lang).rstrip("."))   # its own full stop ends the HR date
     elif res.get("similar"):
         g = res["similar"]
         parts = [t["sim24"].format(p=LT._pct(g["s24"], lang))] if g.get("ripe24") else []
@@ -1027,6 +1539,9 @@ def reasons(res, lang="en"):
     sol, risky = _sol_reason(res, lang)
     if risky:
         out.append(sol)
+    cr = _creator_reason(res, lang) if st == "graduated" else None
+    if cr:
+        out.append(cr)
     if cohort:
         out.append(cohort)
     if not risky:

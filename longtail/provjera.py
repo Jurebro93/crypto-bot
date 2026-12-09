@@ -1,11 +1,14 @@
 """Read-only counts on the tracker database for the owner (8.12.2026, H5 and H16): how many graduations have holder
 shares and mint/freeze authority read straight from Solana, how complete each month of the history is, and the disk.
+Since 9.12.2026 also the Graduation Survival 2 collection (item 9): the rows of each new table, life status, crash
+rows and rugs, creators by source and PDA, wallet owners, the sellers tables, the capture hours, the kv markers of
+those jobs and today's calls per job.
 
     python3 -m longtail.provjera [--db PATH] [--json]
     python3 /tmp/provjera.py [--db PATH] [--json]      (a pasted copy, run from the app directory)
 
 Opens the database with mode=ro (never store.connect, which creates tables), writes nothing, makes no network call,
-reads no wallet table and prints counts only: no pool, token, name or address.
+reads the wallet tables only to count them and prints counts only: no pool, token, name or address.
 """
 import argparse
 import calendar
@@ -28,6 +31,10 @@ from longtail.analyze import first_per_token, is_grad  # noqa: E402
 from ui.longtailpub import LAUNCHPADS, MIN_GROUP, _launchpad, db_path  # noqa: E402
 
 TABLES = ("pools", "obs", "candles", "early_trades", "snipers")
+LT2_TABLES = ("daily", "life", "crash", "creators", "wallet_kind", "capture", "crash_sellers", "seller_stats",
+              "chain_cohort", "capture_days")      # the last two belong to the cohort module: counted when there
+LT2_CALLS = ("life", "crash", "creator", "capture", "cohort", "dumpers", "sellers")
+SYSTEM_PROGRAM = "11111111111111111111111111111111"
 RPC, CG = "rpc@graduation", "coingecko@graduation"
 CHUNK = 2000       # pools per statement: the read lock is held briefly, so the collector can commit in between
 COUNT_CAP_S = 20   # a row count that runs longer stops and reports max(rowid) (the collector's writes wait up to 60 s)
@@ -136,6 +143,110 @@ def _count(con, t):
     return con.execute(f"SELECT MAX(rowid) FROM {t}").fetchone()[0] or 0, True
 
 
+def _capped(con, sql, args=()):
+    """All rows of one statement, or None when it runs longer than COUNT_CAP_S (stopped like a slow count)."""
+    tm = threading.Timer(COUNT_CAP_S, con.interrupt)
+    tm.start()
+    try:
+        return con.execute(sql, args).fetchall()
+    except sqlite3.OperationalError as e:
+        if "interrupted" not in str(e):
+            raise
+        return None
+    finally:
+        tm.cancel()
+        tm.join()
+
+
+def _kv(con, key):
+    try:
+        r = con.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
+    except sqlite3.OperationalError:
+        return None
+    return r[0] if r else None
+
+
+def _n(x):
+    return int(x or 0)
+
+
+def lt2(con, now=None):
+    """Counts of the Graduation Survival 2 tables (None: the table is not there, or a count ran past COUNT_CAP_S)."""
+    out = {"rows": {}, "rows_upper_bound": []}
+    for t in LT2_TABLES:
+        try:
+            out["rows"][t], approx = _count(con, t)
+        except sqlite3.OperationalError as e:
+            if "no such table" not in str(e):
+                raise
+            out["rows"][t], approx = None, False
+        if approx:
+            out["rows_upper_bound"].append(t)
+    have = {t for t, n in out["rows"].items() if n is not None}
+    if "life" in have:
+        r = _capped(con, "SELECT COALESCE(status, ''), COUNT(*) FROM life GROUP BY 1 ORDER BY 1")
+        out["life_status"] = None if r is None else {k or "none": n for k, n in r}
+    if "crash" in have:
+        r = _capped(con, "SELECT COUNT(*), SUM(n_min > 0), SUM(n_min = 0 OR n_min IS NULL), "
+                         "SUM(n_min > 0 AND crash = 0), SUM(n_min > 0 AND crash = 1), "
+                         "SUM(n_min > 0 AND crash = 1 AND crash_min <= 29) FROM crash")
+        out["crash"] = None if r is None else dict(zip(
+            ("rows", "read", "no_minutes", "no_rug", "rugs", "rugs_by_minute_29"), (_n(x) for x in r[0])))
+    if "creators" in have:
+        r = _capped(con, "SELECT src, COUNT(*), SUM(creator != ''), SUM(creator != '' AND pda = 1) FROM creators "
+                         "GROUP BY src ORDER BY src")
+        out["creators"] = None if r is None else {
+            src: {"tokens": _n(a), "with_creator": _n(b), "pda": _n(c)} for src, a, b, c in r}
+        # the page's creator of a token: 'gt' when it has one, else 'curve' when it is not a PDA (creators.preferred)
+        r = _capped(con, "SELECT creator, COUNT(*) FROM (SELECT token, creator FROM creators WHERE src = 'gt' AND "
+                         "creator != '' UNION ALL SELECT c.token, c.creator FROM creators c WHERE c.src = 'curve' "
+                         "AND c.creator != '' AND c.pda = 0 AND NOT EXISTS (SELECT 1 FROM creators g WHERE "
+                         "g.token = c.token AND g.src = 'gt' AND g.creator != '')) GROUP BY creator")
+        out["creators_with_2_or_more"] = None if r is None else sum(n >= 2 for _c, n in r)
+        out["creators_tokens_named"] = None if r is None else sum(n for _c, n in r)
+    out["gt_pass_stopped"] = (_kv(con, "creator:gt_stopped") or "0") != "0"
+    if "wallet_kind" in have:
+        r = _capped(con, "SELECT SUM(owner = ?), SUM(owner = ''), SUM(owner = 'invalid'), "
+                         "SUM(owner NOT IN (?, '', 'invalid')), SUM(executable = 1) FROM wallet_kind",
+                    (SYSTEM_PROGRAM, SYSTEM_PROGRAM))
+        out["wallet_kind"] = None if r is None else dict(zip(
+            ("system_program", "no_account", "invalid", "other_owner", "executable"), (_n(x) for x in r[0])))
+    if "crash_sellers" in have:
+        r = _capped(con, "SELECT win, src, COUNT(DISTINCT pool), COUNT(*) FROM crash_sellers GROUP BY win, src "
+                         "ORDER BY win, src")
+        out["crash_sellers"] = None if r is None else {f"{w}/{s}": {"pools": p, "rows": n} for w, s, p, n in r}
+    if "seller_stats" in have:
+        r = _capped(con, "SELECT COUNT(*), SUM(rugs_window >= 1), SUM(rugs_window >= 2), SUM(pools_sold >= 2) "
+                         "FROM seller_stats")
+        out["seller_stats"] = None if r is None else dict(zip(
+            ("wallets", "rugs_window_1_or_more", "rugs_window_2_or_more", "pools_sold_2_or_more"),
+            (_n(x) for x in r[0])))
+    if "capture" in have:
+        r = _capped(con, "SELECT COUNT(DISTINCT hour_ts), COUNT(DISTINCT dex), MIN(hour_ts), MAX(hour_ts) FROM capture")
+        if r is not None:
+            h, d, lo, hi = r[0]
+            out["capture"] = {"hours": _n(h), "dexes": _n(d), "first_hour": _day(lo) if lo else None,
+                              "last_hour": _day(hi) if hi else None}
+    last = _kv(con, "sellers:last")
+    try:
+        last = json.loads(last) if last else None
+    except ValueError:
+        last = None
+    if isinstance(last, dict):
+        last = {k: v for k, v in last.items() if isinstance(v, (int, float))}    # numbers only
+    out["sellers_last"] = last if isinstance(last, dict) else None
+    out["sellers_night"] = _kv(con, "sellers:night")
+    out["backfill_done"] = _kv(con, "lt2:backfill_done")
+    today = _day(int(now or time.time()))
+    try:
+        out["calls_today"] = {j: n for j, n in con.execute(
+            f"SELECT job, SUM(n) FROM calls WHERE day = ? AND job IN ({','.join('?' * len(LT2_CALLS))}) GROUP BY job "
+            "ORDER BY job", (today, *LT2_CALLS))}
+    except sqlite3.OperationalError:
+        out["calls_today"] = None
+    return out
+
+
 def disk(con, db):
     out = {"db_bytes": os.path.getsize(db), "wal_bytes": os.path.getsize(db + "-wal") if os.path.exists(db + "-wal") else 0,
            "rows": {}, "rows_upper_bound": []}
@@ -183,7 +294,40 @@ def text(res):
     lines += ["", f"disk: db {gb['db']}, wal {gb['wal']}, free {gb['free']} of {gb['total']}",
               "rows: " + ", ".join(f"{t_}={'<=' if t_ in k['rows_upper_bound'] else ''}{_v(n)}"
                                    for t_, n in k["rows"].items())]
+    if res.get("lt2"):
+        lines += [""] + lt2_text(res["lt2"])
     return "\n".join(lines)
+
+
+def _kv_line(d):
+    return "-" if d is None else ", ".join(f"{k} {v}" for k, v in d.items()) or "none"
+
+
+def lt2_text(g):
+    """The Graduation Survival 2 part of the text output: counts only."""
+    rows = ", ".join(f"{t}={'<=' if t in g['rows_upper_bound'] else ''}{_v(n)}" for t, n in g["rows"].items())
+    lines = ["Graduation Survival 2 collection", f"rows: {rows}"]
+    if "life_status" in g:
+        lines.append(f"life status: {_kv_line(g['life_status'])}")
+    if "crash" in g:
+        lines.append(f"crash: {_kv_line(g['crash'])}")
+    if "creators" in g:
+        per = "; ".join(f"{src}: {c['tokens']} tokens, {c['with_creator']} with a creator, {c['pda']} PDA"
+                        for src, c in (g["creators"] or {}).items()) or "none"
+        lines.append(f"creators: {per}; creators with 2 or more graduations: {_v(g.get('creators_with_2_or_more'))}")
+    lines.append(f"GT creator pass stopped: {'yes' if g['gt_pass_stopped'] else 'no'}")
+    if "wallet_kind" in g:
+        lines.append(f"wallet owners: {_kv_line(g['wallet_kind'])}")
+    if "crash_sellers" in g:
+        per = "; ".join(f"{k}: {v['pools']} pools, {v['rows']} rows" for k, v in (g["crash_sellers"] or {}).items())
+        lines.append(f"crash_sellers: {per or 'none'}")
+    if "seller_stats" in g:
+        lines.append(f"seller_stats: {_kv_line(g['seller_stats'])}")
+    if "capture" in g:
+        lines.append(f"capture: {_kv_line(g['capture'])}")
+    lines.append(f"sellers pass: last {_kv_line(g['sellers_last'])}; night {_v(g['sellers_night'])}")
+    lines.append(f"backfill done: {_v(g['backfill_done'])}; calls today (UTC): {_kv_line(g['calls_today'])}")
+    return lines
 
 
 def main(argv=None, now=None):
@@ -202,6 +346,7 @@ def main(argv=None, now=None):
         con.execute("PRAGMA query_only=1")
         res = counts(con, now)
         res["disk"] = disk(con, db)
+        res["lt2"] = lt2(con, now)
     except sqlite3.DatabaseError as e:
         if "locked" in str(e) or "busy" in str(e):
             print("busy, try again")

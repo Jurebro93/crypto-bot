@@ -76,6 +76,7 @@ class Db(TT.Base):
 
     def tearDown(self):
         self.con.close()
+        TT.wait_for_tracker()   # a refresh still running may write next to a copied database
         self.tmp2.cleanup()
         super().tearDown()
 
@@ -248,7 +249,10 @@ class Examples(Db):
         self.assertTrue(all(r["event"] is None and r["last"] < 168 for r in LT.pool_fates(con)
                             if r["created_ts"] < NOW - 7 * DAY))
         for k in (1, 3, 5):
-            ex, st = self.statements(con, lambda: S.similar_examples(con, "pump.fun", 60_000.0, None, NOW, k=k))
+            # left out by whatever rule is in the tree (with longtail/lt2.py, its fate_one)
+            self.assertEqual(S.similar_examples(con, "pump.fun", 60_000.0, None, NOW, k=k), [])
+            with mock.patch.dict(sys.modules, {"longtail.lt2": None}):   # the module's own read and its budget
+                ex, st = self.statements(con, lambda: S.similar_examples(con, "pump.fun", 60_000.0, None, NOW, k=k))
             self.assertEqual(ex, [])
             self.assertEqual(len(st), k + 3)   # the pools statement and k + 2 outcome reads, then it stops
         res = {"state": "graduated", "launchpad": "pump.fun", "fdv0": 60_000.0, "mint": None, "checked_ts": NOW}
@@ -257,6 +261,19 @@ class Examples(Db):
 
 
 class Budget(Db):
+    """The statement budget of the module's own read (the path used when longtail/lt2.py is missing or fails). LT2,
+    9.12.: with lt2 each outcome is one lt2.fate_one call, whose statements are lt2's; that path is bounded by the
+    pools read (tests/test_lt2_check_offline.py, OneRuleExamples), so these tests pin lt2 as not importable."""
+
+    def setUp(self):
+        super().setUp()
+        self.no_lt2 = mock.patch.dict(sys.modules, {"longtail.lt2": None})
+        self.no_lt2.start()
+
+    def tearDown(self):
+        self.no_lt2.stop()
+        super().tearDown()
+
     def test_at_most_k_plus_3_statements(self):
         for lp in LT.LAUNCHPADS:
             for k in (1, 3, 5, 8):

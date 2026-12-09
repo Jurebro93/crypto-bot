@@ -1,0 +1,130 @@
+{
+  "_note": "SYNTHETIC example values, invented: only the SHAPE is the contract (final 8.12.2026 after the critique; SPEC F lists every key). Lane A produces this dict as summary()['lt2'] (longtail/lt2.compute); lanes B and D only read it. Checkpoint keys are strings (JSON). Any value may be null when not ripe or not collected yet; any list may be empty; keys marked optional in SPEC F may be absent; the whole block may be missing (old cache, tables missing): readers then show the 'collecting' state, never an error. Survival in curve.groups, curve.cond7, deaths, similar and creators.groups is Kaplan-Meier with delayed entry (honest). Every key named as_found holds pooled values of graduations as we found them (method text, the month heatmap and a grey reference line only, never a tile). The wallet strings below are synthetic and are not real accounts.",
+  "v": 1,
+  "computed": 1765380000,
+  "window": {"first_ts": 1757894400, "last_ts": 1765375200},
+  "n": 11398,
+  "show_wallets": true,
+  "cohort": {"since_ts": 1764547200, "n": 2150, "n_6h": 2100, "n_7d": 650, "chain_days": 12, "chain_n": 2900, "chain_only": 900},
+  "coverage": {
+    "long": {"due": 1400, "done": 1340, "since_ts": 1765303200},
+    "rug": {"due": 2100, "done": 2085, "since_ts": 1765303200},
+    "rug_all": {"due": 11300, "done": 10400},
+    "creator": {"due": 11398, "done": 11320, "since_ts": 1765303200},
+    "sellers": {"pools": 2710, "first_ts": 1762560000, "last_ts": 1765152000, "ready": false},
+    "entry_dropped": 1300
+  },
+  "capture": {"since_ts": 1764547200, "hours": 168, "ours": 1500, "still_listed_7d": 0.62, "alive7_still_listed": 0.99, "dead7_still_listed": 0.58, "missed_live": 0.03, "alive7": 600, "alive7_found": 594, "dead7": 900, "dead7_found": 522},
+  "curve": {
+    "cps": [1, 6, 24, 72, 168, 720, 1440, 2160],
+    "older_from_h": 168,
+    "older_window": {"first_ts": 1759276800, "last_ts": 1764374400},
+    "half_dead_h": 2.4,
+    "groups": {
+      "all": {
+        "n": 11398, "n_entered": 4400, "small": false,
+        "pts": [[0.0, 1.0], [1.0, 0.58], [6.0, 0.33], [24.0, 0.21], [72.0, 0.11], [168.0, 0.062], [720.0, 0.024], [1440.0, 0.015]],
+        "cp": {
+          "1": {"s": 0.58, "lo": 0.56, "hi": 0.6, "n_risk": 1240, "min_risk": 1240, "old": 2140, "known": 2140, "ripe": true},
+          "6": {"s": 0.33, "lo": 0.31, "hi": 0.35, "n_risk": 690, "min_risk": 690, "old": 2100, "known": 2100, "ripe": true},
+          "24": {"s": 0.21, "lo": 0.19, "hi": 0.23, "n_risk": 400, "min_risk": 400, "old": 1950, "known": 1950, "ripe": true},
+          "72": {"s": 0.11, "lo": 0.096, "hi": 0.125, "n_risk": 160, "min_risk": 160, "old": 1500, "known": 1500, "ripe": true},
+          "168": {"s": 0.062, "lo": 0.05, "hi": 0.076, "n_risk": 41, "min_risk": 41, "old": 650, "known": 650, "ripe": true},
+          "720": {"s": 0.024, "lo": 0.017, "hi": 0.033, "n_risk": 160, "min_risk": 95, "old": 1500, "known": 1400, "ripe": true},
+          "1440": {"s": 0.015, "lo": 0.009, "hi": 0.024, "n_risk": 60, "min_risk": 41, "old": 900, "known": 800, "ripe": true},
+          "2160": {"s": null, "lo": null, "hi": null, "n_risk": 12, "min_risk": 9, "old": 600, "known": 300, "ripe": false}
+        }
+      },
+      "pump.fun": {"n": 11346, "n_entered": 4380, "small": false, "pts": [[0.0, 1.0], [1.0, 0.58], [168.0, 0.062]],
+        "cp": {"168": {"s": 0.062, "lo": 0.05, "hi": 0.076, "n_risk": 41, "min_risk": 41, "old": 648, "known": 648, "ripe": true}}},
+      "letsbonk": {"n": 9, "n_entered": 2, "small": true, "pts": [[0.0, 1.0]],
+        "cp": {"24": {"s": null, "lo": null, "hi": null, "n_risk": 1, "min_risk": 1, "old": 2, "known": 2, "ripe": false}}},
+      "bags": {"n": 43, "n_entered": 9, "small": true, "pts": [[0.0, 1.0]],
+        "cp": {"24": {"s": null, "lo": null, "hi": null, "n_risk": 3, "min_risk": 3, "old": 9, "known": 9, "ripe": false}}}
+    },
+    "as_found": {"n": 11398,
+      "cp": {"1": 0.76, "6": 0.53, "24": 0.42, "72": 0.28, "168": 0.17, "720": 0.062, "1440": 0.041, "2160": null},
+      "pts": [[0.0, 1.0], [1.0, 0.76], [24.0, 0.42], [168.0, 0.17], [720.0, 0.062], [1440.0, 0.041]]},
+    "cond7": {"n": 41, "cp": {"720": 0.39, "1440": 0.24, "2160": null}, "ripe": {"720": true, "1440": true, "2160": false}},
+    "eta_ts": {"720": null, "1440": null, "2160": 1766275200}
+  },
+  "deaths": {
+    "bins": ["lt1h", "1to6h", "6to24h", "1to3d", "3to7d", "7to30d", "30to90d"],
+    "share": [0.42, 0.25, 0.12, 0.10, 0.048, 0.038, null],
+    "deaths": [900, 530, 260, 220, 105, 70, 30],
+    "n_risk": [2150, 1240, 690, 400, 160, 410, 160],
+    "n": 11398,
+    "rug_minutes": {"bins": ["lt5", "5to15", "15to30", "30to60", "60to120", "120to360"], "n": [90, 210, 230, 170, 80, 40], "total": 820, "median_min": 21,
+      "q": [0, 1, 3, 5, 7, 9, 11, 13, 15, 18, 21, 24, 27, 31, 36, 42, 50, 62, 80, 120, 352]}
+  },
+  "where": {
+    "bands": ["lt30k", "30to50k", "50to100k", "100to250k", "250kto1m", "ge1m"],
+    "rug": [120, 380, 210, 80, 25, 5],
+    "slow": [610, 260, 120, 40, 12, 3],
+    "n_rug": 820, "n_slow": 1045,
+    "top_rug_band": "30to50k", "top_slow_band": "lt30k",
+    "as_found": {"rug": [520, 1610, 1180, 540, 200, 50], "slow": [2900, 1100, 520, 190, 70, 20], "n_rug": 4100, "n_slow": 4800}
+  },
+  "rugs": {
+    "min_age_h": 170,
+    "share6h": {"n": 2085, "rug": 820, "about": false},
+    "rows": [
+      {"key": "all", "n": 640, "rug": 255, "slow": 345, "alive": 40},
+      {"key": "pump.fun", "n": 638, "rug": 254, "slow": 344, "alive": 40},
+      {"key": "letsbonk", "n": 1, "rug": 0, "slow": 1, "alive": 0},
+      {"key": "bags", "n": 1, "rug": 1, "slow": 0, "alive": 0}
+    ],
+    "months": [
+      {"key": "2026-10", "n": 1800, "rug": 500, "slow": 900, "alive": 400, "complete": false},
+      {"key": "2026-11", "n": 3300, "rug": 1100, "slow": 1750, "alive": 450, "complete": false},
+      {"key": "2026-12", "n": 640, "rug": 255, "slow": 345, "alive": 40, "complete": true}
+    ]
+  },
+  "creators": {
+    "n_known": 11320, "n_creators": 9800,
+    "repeat_share": 0.14, "repeat_n": 300,
+    "multi_share": 0.05, "multi_wallets": 140,
+    "base": {"n": 2150, "s24": 0.21, "s168": 0.062, "since_ts": 1764547200},
+    "groups": {
+      "first": {"n": 1850, "s24": 0.22, "s168": 0.066, "ripe24": true, "ripe168": true, "pts": [[0.0, 1.0], [24.0, 0.22], [168.0, 0.066]]},
+      "1to2": {"n": 200, "s24": 0.17, "s168": 0.05, "ripe24": true, "ripe168": true, "pts": [[0.0, 1.0], [24.0, 0.17], [168.0, 0.05]]},
+      "3plus": {"n": 100, "s24": 0.12, "s168": null, "ripe24": true, "ripe168": false, "pts": [[0.0, 1.0], [24.0, 0.12]]}
+    },
+    "top": [
+      {"wallet": "SYNTHETICcreatorAAAAAAAAAAAAAAAAAAAAAAAAAAA", "src": "gt", "n": 12, "died_24h": 11, "old_24h": 11,
+       "expected_died_24h": 8.4,
+       "rugs": 7, "rugs_known": 10, "alive_7d": 0, "old_7d": 12, "first_ts": 1762560000, "last_ts": 1765152000,
+       "recent": [{"pool": "SYNTHETICpoolBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "name": "EXAMPLE", "created_ts": 1765152000, "fate": "rug"}]}
+    ],
+    "rug_dev_sold": {"rugs_with_trades": 600, "dev_sold": 140}
+  },
+  "sellers": {
+    "pools": 2710, "rugs": 600, "first_ts": 1762560000, "last_ts": 1765152000,
+    "base": {"rugs_window": 3100, "pools_sold": 62000},
+    "top": [
+      {"wallet": "SYNTHETICsellerCCCCCCCCCCCCCCCCCCCCCCCCCCCC", "rugs": 9, "pools_sold": 14, "usd": 12345.0, "first_ts": 1762600000, "last_ts": 1765100000}
+    ]
+  },
+  "months": [
+    {"key": "2026-10", "n": 1858, "per_day": 59.9, "migr_per_day": 60.0, "ours_per_day": 18.6,
+     "cp": {"1": 0.71, "6": 0.5, "24": 0.39, "72": 0.25, "168": 0.14, "720": 0.05, "1440": null, "2160": null},
+     "ripe": {"1": true, "6": true, "24": true, "72": true, "168": true, "720": true, "1440": false, "2160": false},
+     "coverage": 0.31, "coverage_src": "migr", "complete": false},
+    {"key": "2026-12", "n": 2150, "per_day": 223.3, "migr_per_day": 230.2, "ours_per_day": 223.3,
+     "cp": {"1": 0.58, "6": 0.33, "24": 0.21, "72": 0.11, "168": 0.062, "720": null, "1440": null, "2160": null},
+     "ripe": {"1": true, "6": true, "24": true, "72": true, "168": true, "720": false, "1440": false, "2160": false},
+     "coverage": 0.97, "coverage_src": "onchain", "complete": true}
+  ],
+  "similar": {
+    "pump.fun|<$50k": {"n": 9020,
+      "cp": {"720": 0.02, "1440": 0.012, "2160": null},
+      "lo": {"720": 0.013, "1440": 0.006, "2160": null},
+      "hi": {"720": 0.03, "1440": 0.022, "2160": null},
+      "ripe": {"720": true, "1440": true, "2160": false},
+      "rug_share": 0.41, "n_rug_known": 1700,
+      "where_rug": [110, 330, 170, 60, 12, 2]}
+  },
+  "latest": {
+    "SYNTHETICpoolBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB": {"rug": true, "crash_min": 14, "prior": 3}
+  }
+}

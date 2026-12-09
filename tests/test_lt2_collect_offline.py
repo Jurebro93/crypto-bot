@@ -16,6 +16,7 @@ import unittest.mock as mock
 from datetime import datetime, timezone
 
 from longtail import deep, paused, pumpcurve, store
+from longtail import gecko as G
 
 DAY = 86400
 LT2_ON = {"collect": {"life": True, "crash": True, "creator": True, "capture": True, "cohort": True}}
@@ -32,10 +33,11 @@ class API:
     pro = True
     base = "https://example.invalid/onchain"
 
-    def __init__(self, minute=None, day=None, hour=None, listed=None, fail=()):
+    def __init__(self, minute=None, day=None, hour=None, listed=None, fail=(), info=None):
         self.calls, self.paths, self.kw, self.on_call = 0, [], [], None
         self.minute, self.day, self.hour = minute or {}, day or {}, hour or {}
         self.listed, self.fail = listed or {}, set(fail)
+        self.info = info or {}     # token -> the whole /info answer (dict) or an exception to raise; else a 404
         self.key = {"current_total_monthly_calls": 1000, "current_remaining_monthly_calls": 499000}
 
     def _hit(self, path, **kw):
@@ -74,7 +76,15 @@ class API:
             if before is not None and not callable(src):
                 rows = [r for r in rows if r[0] < before]
             return {"data": {"attributes": {"ohlcv_list": list(reversed(rows))[:kw.get("limit") or 1000]}}}
-        return {"data": []}
+        if path.startswith("/networks/solana/tokens/") and path.endswith("/info"):
+            ans = self.info.get(path.split("/")[4])
+            if isinstance(ans, BaseException):
+                raise ans
+            if ans is not None:
+                return ans
+        return {"data": []}            # what the real client returns for a 404
+
+    token_info = G.Gecko.token_info    # the real parsing on top of the fake get
 
     def asked(self, part):
         return [p for p in self.paths if part in p]
@@ -1096,20 +1106,36 @@ class PlanLt2(Base):
         self.assertEqual(count(self.con, "calls", "job='cohort'"), 1)
 
 
+_ABSENT = object()
+
+
 class Lt2Base(LifeBase):
     def setUp(self):
         super().setUp()
         jobs._OPT.clear()
         self.addCleanup(jobs._OPT.clear)
+        creators._GT_FAILS.clear()           # the GT pass notes failed tokens per process: none from another test
+        self.addCleanup(creators._GT_FAILS.clear)
+        # The other lanes' modules are in the tree now: every test here starts with both of them absent (None in
+        # sys.modules makes an import fail as "not found"), a test that needs one puts a stand-in in, and whatever
+        # was in sys.modules before is put back afterwards, so later test classes see the real modules again.
         for name in ("longtail.kohorta", "longtail.lt2"):
-            sys.modules.pop(name, None)
-            self.addCleanup(sys.modules.pop, name, None)
+            self.addCleanup(self._restore_module, name, sys.modules.get(name, _ABSENT))
+            sys.modules[name] = None
         self.con, self.logs = self.new_db(), []
         self.log = lambda *a: self.logs.append(" ".join(str(x) for x in a))
 
+    @staticmethod
+    def _restore_module(name, was):
+        if was is _ABSENT:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = was
+
     def world(self, **fail):
         """One thing due for every job: CR waits for its rug flag, LF for its day candles, hour H1 for the capture
-        check, token of CT for its creator."""
+        check, token of CT for its creator (curve and CoinGecko; the other three tokens are not addresses, so their
+        curve row is empty and CoinGecko answers 404 for them)."""
         con = self.con
         add_pool(con, "CR", NOW - 40 * DAY, NOW - 30 * DAY)
         con.execute("INSERT INTO early VALUES ('CR', 'minute', 300, 12.5, 2.0, 4.0, 0.05, 9000.0, 0.06)")
@@ -1121,7 +1147,8 @@ class Lt2Base(LifeBase):
         con.commit()
         gk = API(minute={"CR": rug_shape(NOW - 40 * DAY)},
                  day={"LF": day_candles((NOW - 20 * DAY) // DAY * DAY, DAY0)},
-                 listed={"pumpswap": [listed_pool("CP", H1 + 600)]}, **fail)
+                 listed={"pumpswap": [listed_pool("CP", H1 + 600)]},
+                 info={self.tok: {"data": {"attributes": {"developer_address": wallet("dev")}}}}, **fail)
         rpc = FakeRpc({pumpcurve.curve_address(self.tok): curve_account(wallet("dev"))})
         b = jobs.Budget(con, gk)
         return gk, rpc, b, jobs.Lt2(con, gk, b, self.log, rpc=rpc)
@@ -1152,17 +1179,23 @@ class Lt2Turn(Lt2Base):
         gk, rpc, b, lt2 = self.world()
         b.job = "live"
         self.assertTrue(lt2.turn(NOW, 100))
-        self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1})       # the creator read is RPC only
+        # the curve read is RPC only; the GT pass comes last and is counted as "creator"
+        self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1, "creator": 4})
         self.assertEqual([p.split("/pools/")[-1] for p in gk.paths],
                          ["megafilter:pumpswap"] * 2 + ["megafilter:raydium", "megafilter:meteora-damm-v2",
-                                                        "LF/ohlcv/day", "CR/ohlcv/minute"])
+                                                        "LF/ohlcv/day", "CR/ohlcv/minute"]
+                         + [f"/networks/solana/tokens/{t}/info" for t in ("CPpump", "LFpump", "CRpump", self.tok)])
         self.assertEqual(b.job, "live")                              # the name is handed back
         self.assertEqual(rpc.calls, 1)
         self.assertEqual(count(self.con, "creators", "src='curve' AND creator != ''"), 1)
+        gt = [tuple(r) for r in self.con.execute("SELECT token, creator, pda FROM creators WHERE src = 'gt' AND "
+                                                 "creator != ''")]
+        self.assertEqual(gt, [(self.tok, wallet("dev"), 0)])
+        self.assertEqual(count(self.con, "creators", "src='gt'"), 4)
         self.assertEqual((count(self.con, "capture"), count(self.con, "life"), count(self.con, "crash")), (3, 1, 1))
         self.assertEqual(self.logs, [])
         self.assertFalse(lt2.turn(NOW + 5, 100))                     # nothing is due: nothing is asked
-        self.assertEqual((gk.calls, rpc.calls), (6, 1))
+        self.assertEqual((gk.calls, rpc.calls), (10, 1))
 
     def test_the_allowance_is_shared_in_order(self):
         gk, rpc, b, lt2 = self.world()
@@ -1170,8 +1203,9 @@ class Lt2Turn(Lt2Base):
         self.assertEqual(self.ledger(), {"capture": 3})              # capture took it all: life and crash wait
         lt2.turn(NOW + 1, 2)
         self.assertEqual(self.ledger(), {"capture": 4, "life": 1})
+        self.assertEqual(self.ledger(), {"capture": 4, "life": 1})  # crash and the GT pass wait
         lt2.turn(NOW + 2, 40)
-        self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1})
+        self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1, "creator": 4})
 
     def test_without_allowance_only_the_free_rpc_read_runs(self):
         gk, rpc, b, lt2 = self.world()
@@ -1191,7 +1225,7 @@ class Lt2Turn(Lt2Base):
     def test_a_failing_step_is_logged_once_waits_and_the_others_go_on(self):
         gk, rpc, b, lt2 = self.world(fail=["megafilter:pumpswap"])
         self.assertTrue(lt2.turn(NOW, 100))
-        self.assertEqual(self.ledger(), {"capture": 1, "life": 1, "crash": 1})
+        self.assertEqual(self.ledger(), {"capture": 1, "life": 1, "crash": 1, "creator": 4})
         self.assertEqual(len(self.logs), 1)
         self.assertIn("lt2 capture:", self.logs[0])
         self.assertEqual(b.job, "live")
@@ -1221,6 +1255,8 @@ class Lt2Turn(Lt2Base):
             self.assertEqual(self.ledger(), {"capture": 4, "life": 1})
             lt2.turn(NOW + 2, 100)
             self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1})
+            lt2.turn(NOW + 3, 100)
+            self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1, "creator": 4})
 
     def test_capture_has_a_daily_share_of_the_slot(self):
         gk, rpc, b, lt2 = self.world()
@@ -1307,7 +1343,7 @@ class CohortHook(Lt2Base):
             raise ValueError("cohort broke")
         self.cohort(step=boom)
         self.assertTrue(lt2.turn(NOW, 100))
-        self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1})
+        self.assertEqual(self.ledger(), {"capture": 4, "life": 1, "crash": 1, "creator": 4})
         lt2.turn(NOW + jobs.LT2_COOL_S + 1, 100)
         self.assertEqual([x for x in self.logs if "cohort broke" in x].__len__(), 1)
         self.assertEqual(b.job, "live")
@@ -1333,9 +1369,9 @@ class BackfillFlag(Lt2Base):
     def test_set_when_nothing_is_due_and_not_before(self):
         gk, rpc, b, lt2 = self.world()
         self.assertIsNone(lt2.flag(NOW))                             # the day-candle list does not exist yet
-        self.assertEqual(lt2.backlog(NOW)[0], {"crash": 1, "life": None, "capture": 3})
+        self.assertEqual(lt2.backlog(NOW)[0], {"crash": 1, "life": None, "capture": 3, "creator": 4})
         lt2.turn(NOW, 100)
-        self.assertEqual(lt2.backlog(NOW)[0], {"crash": 0, "life": 0, "capture": 0})
+        self.assertEqual(lt2.backlog(NOW)[0], {"crash": 0, "life": 0, "capture": 0, "creator": 0})
         self.assertEqual(lt2.flag(NOW), "1")
         self.assertEqual(store.kv_get(self.con, jobs.LT2_FLAG), "1")
         self.assertEqual(len([x for x in self.logs if "backfill done" in x]), 1)
@@ -1380,6 +1416,30 @@ class BackfillFlag(Lt2Base):
         store.kv_set(self.con, jobs.LT2_FLAG, "0")                   # what an earlier run left stays
         self.assertEqual(lt2.flag(NOW + 3600), "0")
         self.assertEqual(self.logs, [])
+
+
+class RealModules(unittest.TestCase):
+    """The calls jobs.py makes into the other lanes' modules fit the real modules' signatures."""
+
+    def test_cohort_and_lt2_take_the_calls_jobs_makes(self):
+        import inspect
+        from longtail import kohorta, lt2
+        con, gk, log, now = object(), object(), print, 0
+        inspect.signature(kohorta.ensure).bind(con)
+        inspect.signature(kohorta.step).bind(con, gk, log, now, 5)
+        inspect.signature(kohorta.done).bind(con)
+        inspect.signature(lt2.write_cache).bind(con, now)
+
+    def test_the_real_modules_are_found_by_the_loader(self):
+        jobs._OPT.clear()
+        self.addCleanup(jobs._OPT.clear)
+        logs = []
+        for name, attrs in (("longtail.kohorta", ("ensure", "step", "done")), ("longtail.lt2", ("write_cache",))):
+            m = jobs._opt(name, logs.append)
+            self.assertIsNotNone(m, name)
+            for a in attrs:
+                self.assertTrue(callable(getattr(m, a, None)), (name, a))
+        self.assertEqual(logs, [])
 
 
 class CacheHook(Lt2Base):
@@ -1436,6 +1496,15 @@ class Lt2Once(Lt2Base):
         out, _ = self.run_once("life", gk)
         self.assertEqual((out, self.ledger()["life"]), (1, 1))
 
+    def test_limit_zero_makes_no_coingecko_call(self):
+        # review SEAM-E-C-1: --limit 0 is "no paid call", not the default batch
+        gk, rpc, b, lt2 = self.world()
+        before = gk.calls
+        out, _ = self.run_once("crash", gk, limit=0)
+        self.assertEqual(gk.calls - before, 1)                      # only the /key reading of the budget
+        self.assertEqual(count(self.con, "crash"), 0)
+        self.assertNotIn("crash", self.ledger())
+
     def test_capture_by_hand_just_before_a_whole_hour_says_why_nothing_ran(self):
         gk, rpc, b, lt2 = self.world()
         out = jobs.lt2_once("capture", gk, log=self.log, con=self.con, now=NOW + HOUR - 60)
@@ -1449,9 +1518,10 @@ class Lt2Once(Lt2Base):
     def test_creators_uses_its_own_rpc_client(self):
         gk, rpc, b, lt2 = self.world()
         out, made = self.run_once("creators", gk, rpc=rpc)
-        self.assertEqual((out, rpc.calls, made.call_count), (0, 1, 1))
-        self.assertEqual(count(self.con, "creators", "creator != ''"), 1)
-        self.assertTrue(any("Solana RPC calls 1" in x for x in self.logs), self.logs)
+        self.assertEqual((out, rpc.calls, made.call_count), (4, 1, 1))     # then the GT pass: 1 call a token
+        self.assertEqual(count(self.con, "creators", "creator != ''"), 2)      # curve and gt of CT
+        self.assertEqual(self.ledger(), {"meta": 1, "creator": 4})
+        self.assertTrue(any("CoinGecko calls 4, Solana RPC calls 1" in x for x in self.logs), self.logs)
 
     def test_nothing_runs_at_the_stop(self):
         gk, rpc, b, lt2 = self.world()
@@ -1466,8 +1536,7 @@ class Lt2Once(Lt2Base):
 
     def test_steps_that_are_not_there_say_so(self):
         gk, rpc, b, lt2 = self.world()
-        for what, part in (("sellers", "not in this version"), ("cohort", "kohorta.py is not in this version"),
-                           ("nonsense", "unknown step")):
+        for what, part in (("cohort", "kohorta.py is not in this version"), ("nonsense", "unknown step")):
             out, _ = self.run_once(what, gk)
             self.assertIsNone(out, what)
             self.assertTrue(any(part in x for x in self.logs), (what, self.logs))
@@ -1552,6 +1621,564 @@ class LoopPass(Lt2Base):
         self.assertEqual(count(self.con, "kv", "key LIKE 'lt2:%'"), 0)             # no "backfill done" either
         self.assertEqual([x for x in self.logs if x.startswith("lt2")], [])
         self.assertEqual((count(self.con, "life"), count(self.con, "capture"), count(self.con, "creators")), (0, 0, 0))
+
+
+
+# ---------- item 6: who sold right before a rug (the night pass) ------------------------------------------------------
+
+from longtail import sellers  # noqa: E402
+
+NIGHT10 = int(datetime(2026, 12, 10, 1, 30, tzinfo=timezone.utc).timestamp())     # 02:30 in Zagreb
+T0 = NOW - 10 * DAY                                                                # creation of the fixture's pools
+
+
+def sell(con, pool, w, minute, usd, side="sell", created=T0):
+    """One stored trade of the first 30 minutes, `minute` minutes after the pool's creation."""
+    ts = int(created + minute * 60)
+    con.execute("INSERT INTO early_trades VALUES (?,?,?,?,?,?,?,?)",
+                (pool, f"tx:{pool}:{w}:{ts}:{side}:{usd}:{con.total_changes}", w, ts, side, usd, None, 1.0))
+
+
+def snipe(con, pool, complete=1):
+    con.execute("INSERT INTO snipers (pool, n_trades, complete) VALUES (?, 0, ?)", (pool, complete))
+
+
+def flag(con, pool, rug, crash_min=None, n_min=300):
+    con.execute("INSERT INTO crash (pool, read_ts, src, n_min, crash, crash_min) VALUES (?,?,?,?,?,?)",
+                (pool, NOW, "live", n_min, rug if n_min else None, crash_min))
+
+
+def graduation(con, pool, created=T0, rug=None, crash_min=None, complete=1, n_min=300, **kw):
+    add_pool(con, pool, created, **kw)
+    snipe(con, pool, complete)
+    if rug is not None:
+        flag(con, pool, rug, crash_min, n_min)
+
+
+def table(con, name):
+    return sorted(tuple(r) for r in con.execute(f"SELECT * FROM {name}"))
+
+
+class SellersBase(Base):
+    def stats(self, con):
+        return {r["wallet"]: (r["pools_sold"], r["rugs_window"], r["usd_window"], r["first_ts"], r["last_ts"])
+                for r in con.execute("SELECT * FROM seller_stats")}
+
+    def cs(self, con, win=None):
+        sql = "SELECT pool, wallet, win, usd, n, src FROM crash_sellers" + (" WHERE win = ?" if win else "")
+        return sorted(tuple(r) for r in con.execute(sql, (win,) if win else ()))
+
+    def run_pass(self, con, now=NIGHT10):
+        logs = []
+        sellers.run(con, now, logs.append)
+        return logs
+
+
+class SellersWindows(SellersBase):
+    def test_the_window_is_the_five_minutes_before_the_crash_minute_and_that_minute(self):
+        con = self.new_db()
+        graduation(con, "R29", rug=1, crash_min=29)
+        for w, minute in (("EARLY", 23.99), ("START", 24), ("MID", 27), ("LAST", 29.99), ("AFTER", 30)):
+            sell(con, "R29", w, minute, 100)
+        graduation(con, "R30", created=T0 + 3600, rug=1, crash_min=30)       # its window ends after the 30 minutes
+        sell(con, "R30", "START", 26, 100, created=T0 + 3600)
+        con.commit()
+        self.run_pass(con)
+        self.assertEqual(self.cs(con, "crash"), [("R29", "LAST", "crash", 100.0, 1, "early"),
+                                                 ("R29", "MID", "crash", 100.0, 1, "early"),
+                                                 ("R29", "START", "crash", 100.0, 1, "early")])
+        st = self.stats(con)
+        self.assertEqual(st["START"], (1, 1, 100.0, T0, T0))                # R30 is not observable: not counted
+        self.assertEqual(st["EARLY"], (1, 0, 0.0, T0, T0))                  # sold in R29, not in its window
+        self.assertEqual(st["AFTER"], (1, 0, 0.0, T0, T0))
+
+    def test_top_ten_by_usd_with_at_least_fifty_dollars_and_a_sum_per_wallet(self):
+        con = self.new_db()
+        graduation(con, "R", rug=1, crash_min=12)
+        for i in range(12):
+            sell(con, "R", f"W{i:02d}", 10, 60 + i)
+        sell(con, "R", "SPLIT", 8, 30)
+        sell(con, "R", "SPLIT", 11, 30)                                      # two sells of 30: 60 in the window
+        sell(con, "R", "DUST", 10, 49.99)
+        sell(con, "R", "BUYER", 10, 5000, side="buy")                        # a buy is not a sale
+        con.commit()
+        self.run_pass(con)
+        rows = self.cs(con, "crash")
+        self.assertEqual(len(rows), sellers.TOP)
+        self.assertEqual({r[1] for r in rows}, {f"W{i:02d}" for i in range(2, 12)})
+        self.assertNotIn("DUST", self.stats(con))
+        self.assertNotIn("BUYER", self.stats(con))
+        self.assertEqual(self.stats(con)["SPLIT"], (1, 1, 60.0, T0, T0))     # in seller_stats, not in the top 10
+
+    def test_the_creator_sells_of_the_first_30_minutes(self):
+        con = self.new_db()
+        dev, gt_dev = wallet("dev"), wallet("gt-dev")
+        graduation(con, "R", rug=1, crash_min=40, token="TOKpump")          # a late rug: no window, but dev30 counts
+        graduation(con, "N", created=T0 + 7200, rug=0, token="TOK2pump")
+        con.executemany("INSERT INTO creators VALUES (?,?,?,?,?)",
+                        [("TOKpump", "curve", dev, 0, NOW), ("TOK2pump", "gt", gt_dev, 0, NOW),
+                         ("TOK2pump", "curve", "", 0, NOW)])
+        sell(con, "R", dev, 1, 10)
+        sell(con, "R", dev, 2, 15)
+        sell(con, "R", dev, 31, 1000)                                        # after the 30 minutes
+        sell(con, "N", gt_dev, 3, 7, created=T0 + 7200)
+        sell(con, "N", dev, 3, 500, created=T0 + 7200)                       # the other token's creator
+        con.commit()
+        self.run_pass(con)
+        self.assertEqual(self.cs(con, "dev30"), [("N", gt_dev, "dev30", 7.0, 1, "early"),
+                                                 ("R", dev, "dev30", 25.0, 2, "early")])
+        self.assertEqual(self.cs(con, "crash"), [])
+
+
+class SellersStats(SellersBase):
+    def test_only_tokens_with_an_observable_window_count(self):
+        con = self.new_db()
+        cases = (("A", dict(rug=0)), ("B", dict(rug=1, crash_min=10)), ("C", dict(rug=1, crash_min=40)),
+                 ("D", dict()), ("E", dict(rug=1, crash_min=10, n_min=0)), ("F", dict(rug=0, complete=0)),
+                 ("G", dict(rug=0, fdv0=900_000)))
+        for i, (pool, kw) in enumerate(cases):
+            graduation(con, pool, created=T0 + i * 3600, **kw)
+            sell(con, pool, "W", 9, 100, created=T0 + i * 3600)
+            sell(con, pool, "SMALL", 9, 30, created=T0 + i * 3600)
+        con.commit()
+        logs = self.run_pass(con)
+        self.assertEqual(self.stats(con), {"W": (2, 1, 100.0, T0, T0 + 3600)})
+        self.assertEqual(self.cs(con), [("B", "W", "crash", 100.0, 1, "early")])
+        last = sellers.last(con)
+        self.assertEqual((last["pools"], last["observable"], last["rugs"], last["wallets"]), (5, 2, 1, 1))
+        self.assertEqual(len(logs), 1)
+        self.assertIn("2 of them with an observable window (1 rugs)", logs[0])
+
+    def test_the_same_data_gives_the_same_rows(self):
+        con = self.new_db()
+        graduation(con, "A", rug=0)
+        graduation(con, "B", created=T0 + 3600, rug=1, crash_min=5)
+        for pool, c in (("A", T0), ("B", T0 + 3600)):
+            for i in range(5):
+                sell(con, pool, f"W{i}", i + 1, 50 + 10 * i, created=c)
+        con.commit()
+        self.run_pass(con)
+        first = (table(con, "seller_stats"), table(con, "crash_sellers"))
+        self.run_pass(con)
+        self.assertEqual((table(con, "seller_stats"), table(con, "crash_sellers")), first)
+        self.assertEqual(self.stats(con)["W4"], (2, 1, 90.0, T0, T0 + 3600))
+
+    def test_once_a_night_and_only_when_something_changed(self):
+        con = self.new_db()
+        graduation(con, "A", rug=0)
+        sell(con, "A", "W", 3, 100)
+        con.commit()
+        self.assertTrue(sellers.due(con, NIGHT10))
+        self.run_pass(con)
+        self.assertFalse(sellers.due(con, NIGHT10 + 3600))                   # done tonight
+        self.assertFalse(sellers.due(con, NIGHT10 + DAY))                    # the next night: nothing new
+        graduation(con, "B", created=T0 + 3600, rug=1, crash_min=3)          # a pool got its rug flag
+        sell(con, "B", "W", 2, 80, created=T0 + 3600)
+        con.commit()
+        self.assertFalse(sellers.due(con, NIGHT10 + 3600))                   # still the same night
+        self.assertTrue(sellers.due(con, NIGHT10 + DAY))
+        self.run_pass(con, NIGHT10 + DAY)
+        self.assertEqual(self.stats(con)["W"], (2, 1, 80.0, T0, T0 + 3600))
+
+    def test_slices_out_of_order_rows_and_small_chunks_give_the_same_result(self):
+        def build():
+            con = self.new_db()
+            graduation(con, "A", rug=1, crash_min=8)
+            graduation(con, "B", created=T0 + 3600, rug=0)
+            for i in range(30):                                              # A, B, A, B ...: written out of order
+                pool, c = (("A", T0), ("B", T0 + 3600))[i % 2]
+                sell(con, pool, f"W{i % 7}", 3 + i % 10, 20 + i, created=c)
+                sell(con, pool, f"W{i % 7}", 1, 5, side="buy", created=c)
+            con.commit()
+            return con
+        one = build()
+        self.run_pass(one)
+        sliced = build()
+        with mock.patch.object(sellers, "RANGE_ROWS", 3), mock.patch.object(sellers, "SCAN_ROWS", 4), \
+                mock.patch.object(sellers, "WRITE_ROWS", 1):
+            p = sellers.Pass(sliced, NIGHT10, lambda *_: None)
+            steps = 0
+            while not p.step(0):
+                steps += 1
+        self.assertGreater(steps, 20)
+        self.assertEqual(table(sliced, "seller_stats"), table(one, "seller_stats"))
+        self.assertEqual(table(sliced, "crash_sellers"), table(one, "crash_sellers"))
+        self.assertTrue(table(one, "seller_stats"))
+
+    def test_no_lock_is_held_between_two_slices_and_no_index_is_added(self):
+        con = self.new_db()
+        path = con.execute("PRAGMA database_list").fetchone()[2]
+        graduation(con, "A", rug=0)
+        for i in range(20):
+            sell(con, "A", f"W{i}", 2, 100)
+        con.commit()
+        before = table(con, "sqlite_master")
+        other = sqlite3.connect(path, timeout=0)
+        self.addCleanup(other.close)
+        with mock.patch.object(sellers, "RANGE_ROWS", 2), mock.patch.object(sellers, "SCAN_ROWS", 2), \
+                mock.patch.object(sellers, "WRITE_ROWS", 2):
+            p = sellers.Pass(con, NIGHT10, lambda *_: None)
+            done, n = False, 0
+            while not done:
+                done = p.step(0)
+                other.execute("INSERT OR REPLACE INTO kv VALUES ('probe', ?)", (str(n),))   # the collector commits
+                other.commit()
+                n += 1
+        self.assertGreater(n, 10)
+        self.assertEqual([r for r in table(con, "sqlite_master") if r[0] == "index"],
+                         [r for r in before if r[0] == "index"])
+        self.assertEqual(len(self.stats(con)), 20)
+
+    def test_an_empty_or_old_database(self):
+        con = self.new_db()
+        self.run_pass(con)
+        self.assertEqual((count(con, "seller_stats"), count(con, "crash_sellers")), (0, 0))
+        self.assertEqual(sellers.last(con)["pools"], 0)
+        self.assertFalse(sellers.due(con, NIGHT10 + 60))
+
+
+class SellersWalletCheck(SellersBase):
+    def test_wallets_that_sold_before_two_rugs_get_the_wallet_check(self):
+        con = self.new_db()
+        two, one = wallet("two"), wallet("one")
+        for i in range(3):
+            c = T0 + i * 3600
+            graduation(con, f"R{i}", created=c, rug=1, crash_min=6)
+            sell(con, f"R{i}", two if i < 2 else one, 4, 100, created=c)
+        con.commit()
+        self.run_pass(con)
+        self.assertEqual(creators.kind_due(con, NOW), [two])
+        rpc = FakeRpc({two: {"data": b"", "owner": SYSTEM, "executable": False}})
+        creators.kind_pass(con, rpc, creators.kind_due(con, NOW), NOW)
+        self.assertEqual(con.execute("SELECT owner FROM wallet_kind WHERE wallet=?", (two,)).fetchone()[0], SYSTEM)
+        self.assertEqual(creators.kind_due(con, NOW), [])
+
+
+class SellersInTheLoop(Lt2Base):
+    def setUp(self):
+        super().setUp()
+        graduation(self.con, "RS", rug=1, crash_min=6)
+        sell(self.con, "RS", "W", 4, 100)
+        self.con.commit()
+
+    def lt2(self):
+        gk = API()
+        b = jobs.Budget(self.con, gk)
+        b.job = "live"
+        lt2 = jobs.Lt2(self.con, gk, b, self.log)
+        self.addCleanup(lambda: lt2.sell and lt2.sell.close())               # a pass a test leaves unfinished
+        return gk, b, lt2
+
+    def test_only_at_night_and_only_with_its_switch(self):
+        gk, b, lt2 = self.lt2()
+        with mock.patch.object(jobs, "night", return_value=False):
+            self.assertFalse(lt2.sellers(NIGHT10))
+        paused.use({"collect": {**LT2_ON["collect"], "sellers": False}})
+        with mock.patch.object(jobs, "night", return_value=True):
+            self.assertFalse(lt2.sellers(NIGHT10))
+        self.assertEqual(count(self.con, "seller_stats"), 0)
+        paused.use({"collect": {"sellers": True}})
+        with mock.patch.object(jobs, "night", return_value=True):
+            n = 0
+            while lt2.sellers(NIGHT10 + n):
+                n += 1
+            self.assertGreater(n, 1)
+            self.assertEqual(count(self.con, "seller_stats"), 1)
+            self.assertFalse(lt2.sellers(NIGHT10 + n + 1))                   # done tonight: it waits
+            lt2.wait = {}
+            self.assertFalse(lt2.sellers(NIGHT10 + 3600))                    # and nothing is due
+        self.assertEqual((gk.calls, b.job, b.deny), (0, "live", False))
+        self.assertEqual(count(self.con, "calls"), 0)
+        self.assertEqual(len([x for x in self.logs if x.startswith("sellers:")]), 1)
+
+    def test_no_coingecko_call_can_be_made_in_the_pass(self):
+        gk, b, lt2 = self.lt2()
+        paused.use({"collect": {"sellers": True}})
+
+        def greedy(*a, **kw):
+            gk.get("/networks/solana/pools/RS/trades")
+            return True
+        with mock.patch.object(jobs, "night", return_value=True), mock.patch.object(sellers.Pass, "step", greedy):
+            self.assertFalse(lt2.sellers(NIGHT10))
+        self.assertEqual(count(self.con, "calls"), 0)                        # refused before it was counted
+        self.assertTrue(any("lt2 sellers:" in x and "no call allowance" in x for x in self.logs), self.logs)
+        self.assertIsNone(lt2.sell)
+        self.assertEqual(b.deny, False)
+
+    def test_a_failing_pass_is_dropped_logged_once_and_waits(self):
+        gk, b, lt2 = self.lt2()
+        paused.use({"collect": {"sellers": True}})
+        with mock.patch.object(jobs, "night", return_value=True), \
+                mock.patch.object(sellers.Pass, "_scan", side_effect=sqlite3.OperationalError("disk I/O error")):
+            for i in range(5):
+                lt2.sellers(NIGHT10 + i)
+            self.assertIsNone(lt2.sell)
+            self.assertEqual(len([x for x in self.logs if "disk I/O" in x]), 1)
+            lt2.sellers(NIGHT10 + jobs.LT2_COOL_S + 10)
+            self.assertEqual(len([x for x in self.logs if "disk I/O" in x]), 1)
+        self.assertEqual(count(self.con, "seller_stats"), 0)
+
+    def test_a_pass_the_night_window_cuts_is_dropped(self):
+        gk, b, lt2 = self.lt2()
+        paused.use({"collect": {"sellers": True}})
+        with mock.patch.object(jobs, "night", return_value=True):
+            lt2.sellers(NIGHT10)
+            lt2.sellers(NIGHT10 + 1)
+        self.assertIsNotNone(lt2.sell)
+        with mock.patch.object(jobs, "night", return_value=False):
+            self.assertFalse(lt2.sellers(NIGHT10 + 5 * 3600))
+        self.assertIsNone(lt2.sell)
+        self.assertTrue(any("starts again next night" in x for x in self.logs), self.logs)
+        self.assertEqual(count(self.con, "seller_stats"), 0)
+
+    def test_by_hand_the_whole_pass_runs_with_no_call(self):
+        gk = API()
+        with mock.patch.object(jobs, "night", return_value=False):
+            out = jobs.lt2_once("sellers", gk, log=self.log, con=self.con, now=NOW)
+        self.assertEqual((out, gk.calls, count(self.con, "calls")), (0, 0, 0))
+        self.assertEqual(count(self.con, "seller_stats"), 1)
+        self.assertTrue(any("outside 01-06 CET" in x for x in self.logs), self.logs)
+        self.assertTrue(any("CoinGecko calls 0" in x for x in self.logs), self.logs)
+
+
+class SellersLoopPass(LoopPass):
+    def test_at_night_the_loop_works_on_the_pass_and_the_jobs_go_on(self):
+        gk, rpc, _b, _lt2 = self.world()
+        graduation(self.con, "RS", rug=1, crash_min=6)
+        sell(self.con, "RS", "W", 4, 100)
+        self.con.commit()
+        with mock.patch.object(sellers, "SLICE_S", 60):
+            self.one_pass(gk, rpc, night=True)
+        self.assertEqual([x for x in self.logs if "error" in x and "insajderi" not in x], [], self.logs)
+        led = self.ledger()
+        self.assertEqual((led["capture"], led["life"], led["crash"]), (4, 1, 1))
+        self.assertNotIn("sellers", led)
+        lt2_pass = [x for x in self.logs if x.startswith("sellers:")]
+        self.assertEqual(lt2_pass, [])                                       # one slice only: the plan
+        self.assertEqual(count(self.con, "seller_stats"), 0)
+
+
+
+# ---------- item 4c: the GT creator pass ------------------------------------------------------------------------------
+
+import urllib.error  # noqa: E402
+
+
+def off_curve(seed):
+    """A base58 address that is not on the ed25519 curve (a program-derived account)."""
+    i = 0
+    while True:
+        b = hashlib.sha256(f"pda{seed}:{i}".encode()).digest()
+        if not pumpcurve.on_curve(b):
+            return pumpcurve.b58encode(b)
+        i += 1
+
+
+def info(dev, **more):
+    return {"data": {"id": "solana_x", "type": "token", "attributes": {"developer_address": dev, **more}}}
+
+
+class GtInfo(unittest.TestCase):
+    def test_token_info_reads_the_attributes(self):
+        gk = API(info={"T": info("D", name="x")})
+        self.assertEqual(gk.token_info("T"), {"developer_address": "D", "name": "x"})
+        self.assertEqual(gk.paths, ["/networks/solana/tokens/T/info"])
+        self.assertIsNone(gk.token_info("U"))                        # 404: the client answers {"data": []}
+        gk.info["V"] = {"data": {"id": "solana_V"}}
+        self.assertEqual(gk.token_info("V"), {})                     # a data object without attributes
+        gk.info["W"] = {"data": {"attributes": {"name": "w"}}}
+        self.assertNotIn("developer_address", gk.token_info("W"))
+        self.assertEqual(gk.calls, 4)
+
+
+class GtPass(Base):
+    def setUp(self):
+        super().setUp()
+        creators._GT_FAILS.clear()
+        self.addCleanup(creators._GT_FAILS.clear)
+        self.con, self.logs = self.new_db(), []
+
+    def grad(self, pool, age_h, lp="pump.fun", token=None, curve=None, **kw):
+        """A graduation age_h hours old; curve: (creator, pda) of its 'curve' row, or None for no row."""
+        token = token or mint(pool)
+        add_pool(self.con, pool, NOW - age_h * HOUR, lp=lp, token=token, **kw)
+        if curve is not None:
+            self.con.execute("INSERT INTO creators VALUES (?, 'curve', ?, ?, ?)", (token, curve[0], curve[1], NOW))
+        self.con.commit()
+        return token
+
+    def step(self, gk, max_calls=40, now=NOW):
+        return creators.gt_step(self.con, gk, now, max_calls, log=self.logs.append)
+
+    def gt(self):
+        return {r[0]: (r[1], r[2]) for r in self.con.execute("SELECT token, creator, pda FROM creators WHERE src='gt'")}
+
+    def test_the_order_curve_without_a_person_then_letsbonk_then_bags_then_the_rest(self):
+        t = {
+            "rest_new": self.grad("R1", 1, curve=(wallet("r1"), 0)),
+            "rest_old": self.grad("R2", 50),                                   # no curve row yet
+            "pda_old": self.grad("P1", 40, curve=(off_curve("p1"), 1)),
+            "nosuffix": self.grad("P2", 30, token=wallet("nosuffix")),         # pump.fun without the suffix
+            "empty_new": self.grad("P3", 3, curve=("", 0)),
+            "bonk_old": self.grad("B1", 20, lp="letsbonk", dex="raydium", token=wallet("b1") + "bonk"),
+            "bonk_new": self.grad("B2", 2, lp="letsbonk", dex="raydium", token=wallet("b2") + "bonk"),
+            "bags": self.grad("G1", 60, lp="bags", dex="meteora-damm-v2", token=wallet("g1") + "BAGS"),
+        }
+        self.grad("X1", 5, lp=None)                                            # not a launchpad graduation
+        self.grad("Y1", 5, fdv0=600_000)                                       # above the graduation range
+        self.grad("Z1", 0.1)                                                   # 6 minutes old: not yet
+        order = ["empty_new", "nosuffix", "pda_old", "bonk_new", "bonk_old", "bags", "rest_new", "rest_old"]
+        self.assertEqual(creators.gt_due(self.con, NOW, 100), [t[k] for k in order])
+        gk = API()
+        r = self.step(gk, max_calls=3)
+        self.assertEqual(r, {"calls": 3, "more": True, "stopped": False})
+        self.assertEqual(gk.paths, [f"/networks/solana/tokens/{t[k]}/info" for k in order[:3]])
+        r = self.step(gk)
+        self.assertEqual((r["calls"], r["more"], gk.calls), (5, False, 8))
+        self.assertEqual([p.split("/")[4] for p in gk.paths], [t[k] for k in order])
+        self.assertEqual(self.step(gk)["calls"], 0)                            # every token has its row
+        self.assertEqual(self.step(gk, now=NOW + HOUR)["calls"], 1)            # Z1 is old enough now
+
+    def test_rows_address_pda_null_and_unknown(self):
+        a = self.grad("A", 5)
+        b = self.grad("B", 4)
+        c = self.grad("C", 3)
+        d = self.grad("D", 2)
+        e = self.grad("E", 1)
+        gk = API(info={a: info(wallet("dev")), b: info(off_curve("fee")), c: info(None), e: info("not an address")})
+        r = self.step(gk)                                                     # d: 404
+        self.assertEqual(r, {"calls": 5, "more": False, "stopped": False})
+        self.assertEqual(self.gt(), {a: (wallet("dev"), 0), b: (off_curve("fee"), 1), c: ("", 0), d: ("", 0),
+                                     e: ("", 0)})
+        self.assertEqual(self.logs, [])
+        self.assertEqual(creators.preferred(self.con), {a: wallet("dev"), b: off_curve("fee")})
+
+    def test_an_answer_without_the_field_stops_the_pass_for_good(self):
+        a, b, c = self.grad("A", 3), self.grad("B", 2), self.grad("C", 1)
+        gk = API(info={c: info(wallet("c")), b: {"data": {"attributes": {"name": "b"}}}, a: info(wallet("a"))})
+        r = self.step(gk)
+        self.assertEqual(r, {"calls": 2, "more": False, "stopped": True})
+        self.assertEqual(self.gt(), {c: (wallet("c"), 0)})                    # the answer before it is kept
+        self.assertTrue(creators.gt_stopped(self.con))
+        self.assertTrue(store.kv_get(self.con, creators.GT_STOP_KEY).endswith(b))
+        self.assertEqual(len(self.logs), 1)
+        self.assertIn("no developer_address", self.logs[0])
+        self.assertEqual((self.step(gk), gk.calls), ({"calls": 0, "more": False, "stopped": True}, 2))
+        self.assertEqual(creators.gt_pending(self.con, NOW), 0)               # it no longer holds the backfill
+        self.assertEqual(len(self.logs), 1)
+        store.kv_set(self.con, creators.GT_STOP_KEY, "0")                     # switched back on by hand
+        self.assertEqual(creators.gt_pending(self.con, NOW), 2)
+
+    def test_failures_keep_what_was_read_and_no_token_is_asked_forever(self):
+        a, b, c = self.grad("A", 3), self.grad("B", 2), self.grad("C", 1)
+        gk = API(info={c: info(wallet("c")), b: RuntimeError("CoinGecko unreachable")})
+        with self.assertRaises(RuntimeError):
+            self.step(gk)
+        self.assertEqual(self.gt(), {c: (wallet("c"), 0)})                    # c was read before b failed
+        gk.info[a] = ValueError("not JSON")
+        with self.assertRaises(ValueError):                                   # b waits, so a is asked now
+            self.step(gk)
+        self.assertEqual(len(gk.asked(b)), 1)
+        self.assertEqual(creators.gt_due(self.con, NOW), [])                 # both wait; the pass has nothing now
+        gk.info[b] = urllib.error.HTTPError("u", 400, "bad", {}, None)       # CoinGecko does not take the address
+        wait = creators.GT_WAIT_S
+        with self.assertRaises(ValueError):
+            self.step(gk, now=NOW + wait + 1)                                 # b (newer): ''; a fails a second time
+        self.assertEqual(self.gt()[b], ("", 0))
+        self.assertNotIn(a, self.gt())
+        r = self.step(gk, now=NOW + 2 * wait + 2)                             # the third failure: creator ''
+        self.assertEqual((r["more"], self.gt()[a]), (False, ("", 0)))
+        self.assertEqual(creators.gt_pending(self.con, NOW + 3 * wait), 0)
+        d = self.grad("D", 0.5, token=c[:-5] + "Dpump")
+        gk.info[d] = urllib.error.HTTPError("u", 401, "key", {}, None)       # the key, not the token
+        with self.assertRaises(urllib.error.HTTPError):
+            self.step(gk)
+        self.assertEqual(creators.gt_due(self.con, NOW), [d])                 # not held back: asked again next time
+
+    def test_one_token_that_keeps_failing_does_not_hold_up_the_others(self):
+        x, y, z = self.grad("X", 1), self.grad("Y", 2), self.grad("Z", 3)     # x is the newest: asked first
+        gk = API(info={x: RuntimeError("CoinGecko unreachable"), y: info(wallet("y")), z: info(wallet("z"))})
+        with self.assertRaises(RuntimeError):
+            self.step(gk)
+        r = self.step(gk, now=NOW + jobs.LT2_COOL_S)                          # the loop comes back after its wait
+        self.assertEqual((r["calls"], r["more"]), (2, False))
+        self.assertEqual(sorted(self.gt()), sorted([y, z]))
+        self.assertEqual(creators.gt_pending(self.con, NOW + jobs.LT2_COOL_S), 1)   # x still holds the backfill
+
+    def test_a_retried_call_counts_against_the_step(self):
+        for i in range(5):
+            self.grad(f"T{i}", i + 1)
+        sent = []
+
+        class Answer(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def opener(req, timeout=30):
+            sent.append(req.full_url)
+            if len(sent) % 2:                                                 # every token: one 429, then the answer
+                raise urllib.error.HTTPError(req.full_url, 429, "slow down", {}, io.BytesIO())
+            return Answer(json.dumps(info(None)).encode())
+        gk = G.Gecko(key="test", opener=opener, min_gap=0)
+        with mock.patch.object(G.time, "sleep"):
+            r = self.step(gk, max_calls=4)
+        self.assertEqual((r["calls"], len(sent), gk.calls, len(self.gt())), (4, 4, 4, 2))
+
+    def test_a_refused_call_writes_nothing(self):
+        a = self.grad("A", 3)
+        gk = API(info={a: info(wallet("a"))})
+        b = jobs.Budget(self.con, gk)
+        b.deny, b.job = True, "creator"
+        with self.assertRaises(RuntimeError):
+            self.step(gk)
+        self.assertEqual((self.gt(), count(self.con, "calls")), ({}, 0))
+
+    def test_pending_counts_tokens_older_than_an_hour(self):
+        self.grad("A", 3)
+        self.grad("B", 0.5)
+        self.grad("C", 0.1)
+        self.assertEqual(creators.gt_pending(self.con, NOW), 1)
+        self.assertEqual(len(creators.gt_due(self.con, NOW)), 2)
+
+    def test_new_gt_creators_with_two_graduations_get_the_wallet_check(self):
+        dev = wallet("serial")
+        a = self.grad("A", 3, token=wallet("a1") + "bonk", lp="letsbonk", dex="raydium")
+        b = self.grad("B", 2, token=wallet("b1") + "bonk", lp="letsbonk", dex="raydium")
+        self.assertEqual(creators.kind_due(self.con, NOW), [])
+        self.step(API(info={a: info(dev), b: info(dev)}))
+        self.assertEqual(creators.kind_due(self.con, NOW), [dev])
+
+
+class GtInTheLoop(Lt2Base):
+    def test_the_gt_pass_has_its_own_wait_and_the_creator_switch(self):
+        gk, rpc, b, lt2 = self.world()
+        paused.use({"collect": {"creator": True}})
+        self.assertTrue(lt2.turn(NOW, 100))
+        self.assertEqual((self.ledger(), rpc.calls), ({"creator": 4}, 1))
+        self.assertGreaterEqual(lt2.wait["creator_gt"], NOW + 600)            # nothing left: asked again later
+        paused.use({"collect": {"crash": True}})
+        with mock.patch.object(creators_mod, "gt_step", side_effect=AssertionError("must not run")):
+            lt2.turn(NOW + DAY, 100)                                          # switched off with "creator"
+
+    def test_a_failing_gt_pass_waits_and_the_rpc_pass_goes_on(self):
+        gk, rpc, b, lt2 = self.world(fail=["/info"])
+        lt2.turn(NOW, 100)
+        self.assertEqual(self.ledger()["creator"], 1)
+        self.assertEqual(len([x for x in self.logs if x.startswith("lt2 creator_gt:")]), 1)
+        self.assertEqual(lt2.wait["creator_gt"], NOW + jobs.LT2_COOL_S)
+        self.assertEqual((rpc.calls, count(self.con, "creators", "src='curve'")), (1, 4))   # the RPC pass ran
+        self.assertEqual(b.job, "live")
+
+    def test_by_hand_a_stopped_pass_says_so(self):
+        gk, rpc, b, lt2 = self.world()
+        store.kv_set(self.con, creators.GT_STOP_KEY, "1 x")
+        with mock.patch.object(creators_mod, "rpc", return_value=rpc):
+            out = jobs.lt2_once("creators", gk, log=self.log, con=self.con, now=NOW)
+        self.assertEqual((out, self.ledger()), (0, {"meta": 1}))
+        self.assertTrue(any("GT pass is stopped" in x for x in self.logs), self.logs)
 
 
 if __name__ == "__main__":

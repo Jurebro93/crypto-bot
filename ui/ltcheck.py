@@ -9,7 +9,8 @@ Solana call, with its own cap, breakers, per-visitor limit and bot rule); this m
 small inline SVG draws the token's path since graduation from the points the check returned (spark_svg, 0 calls).
 
 Never: the pasted text in the URL path (the form is a POST to the same path), the pasted text echoed back when it is
-not a token, a wallet address on the page, anything stored. GET carries only what our own links carry: ?token=<mint>
+not a token, a wallet address on the page (one exception, owner 8.12.2026: the wallet that launched the token, as a
+block explorer link next to counts and dates of its earlier graduations; see _creator), anything stored. GET carries only what our own links carry: ?token=<mint>
 and ?pool=<pool> (the pool is resolved from the tracker's database only). The page is noindex, nofollow, no-store,
 without a canonical link, not in the sitemap; run_ui calls handle() before ui/public.route (integrator hook).
 """
@@ -106,6 +107,7 @@ color:#fff;font-weight:650;cursor:pointer}
 .ltc-ex,.ltc-nk,.ltc-t{color:var(--mut);font-size:14px;margin:4px 0}
 .ltc-res{border:1px solid var(--line);border-radius:18px;background:#fff;padding:16px;margin:12px 0;max-width:760px}
 .ltc-h{font-size:19px;font-weight:700;line-height:1.4;margin:0 0 8px;overflow-wrap:anywhere}
+.ltc-nm{font-size:15px;margin:0 0 4px;overflow-wrap:anywhere}
 .ltc-res ul{margin:8px 0 8px 18px;padding:0}.ltc-res li{margin:4px 0;line-height:1.5;overflow-wrap:anywhere}
 .ltc-fx{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.ltc-fx div{border:1px solid var(--line);border-radius:12px;
 padding:8px 12px;background:var(--soft);min-width:0}.ltc-fx b{display:block;font-size:15px}
@@ -114,6 +116,15 @@ padding:8px 12px;background:var(--soft);min-width:0}.ltc-fx b{display:block;font
 .ltc-cp input{font-size:16px;width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);
 border-radius:10px;font-family:ui-monospace,Menlo,monospace}
 .ltc-cr{color:var(--mut);font-size:13.5px;margin:14px 0 0}.ltc-cr a{color:var(--acc)}
+.ltc-cb{margin:12px 0 6px}.ltc-cb h2{font-size:16px;line-height:1.35;margin:0 0 2px}.ltc-cb p{margin:4px 0;
+line-height:1.5;overflow-wrap:anywhere}.ltc-cb a{color:var(--acc)}.ltc-cb li span{color:var(--mut);font-size:14px}
+.ltc-cb code{font-family:ui-monospace,Menlo,monospace;font-size:14.5px}
+.ltc-rug{margin:8px 0;line-height:1.5;font-weight:600}.ltc-rug[data-rug=young],.ltc-rug[data-rug=unknown]{
+font-weight:400;color:var(--mut)}
+.ltc-sl{margin:12px 0 6px}.ltc-sl h2{font-size:16px;line-height:1.35;margin:0 0 2px}.ltc-sl p{margin:4px 0;
+line-height:1.5;overflow-wrap:anywhere}.ltc-scroll{overflow-x:auto;max-width:100%}
+.ltc-sl table{border-collapse:collapse;font-size:14px;margin:6px 0}.ltc-sl th,.ltc-sl td{padding:4px 12px 4px 0;
+text-align:left;border-bottom:1px solid var(--line)}.ltc-sl .num{text-align:right;font-variant-numeric:tabular-nums}
 .ltc-sp{margin:10px 0 8px;max-width:400px}.ltc-sp svg{display:block;width:100%;height:auto;max-width:100%}
 .ltc-sp text{font:12px Inter,system-ui,sans-serif;fill:var(--mut)}.ltc-sp .ax{stroke:var(--line)}
 .ltc-sp .gl{stroke:var(--line)}.ltc-sp .r{stroke:var(--mut)}
@@ -187,7 +198,7 @@ def _facts(res, lang):
         if fate.get("now_x") is not None:
             past = (res.get("age_h") or 0) >= 168
             out.append((t["f_fdv7" if past else "f_fdvn"], _usd(fdv0 * fate["now_x"], lang)))
-    if res.get("liq_usd"):
+    if isinstance(res.get("liq_usd"), (int, float)) and res["liq_usd"] >= 1:   # below 1 $ nothing, never "0 $"
         out.append((t["f_liq"], _usd(res["liq_usd"], lang)))
     if not out:
         return ""
@@ -217,6 +228,86 @@ def _copy(res, lang, path):
     url = f"{_base()}{path}?token={mint}"
     return (f"<div class=ltc-cp><p class=ltc-t>{esc(T[lang]['copy'])}</p>"
             f"<input type=text readonly value=\"{esc(url)}\" aria-label=\"{esc(T[lang]['copy'])}\"></div>")
+
+
+def short_addr(a):
+    """AbCd…WxYz: how an address is written on the page (the full one is in the link and its title)."""
+    return f"{a[:4]}…{a[-4:]}"
+
+
+def _creator(res, lang):
+    """LT2: who launched the token and how that wallet's earlier graduations ended, as the core returned it (database
+    only, 0 outside calls), or "". The one wallet address on this page (owner, 8.12.2026): a link to the block
+    explorer with the full address in its title, no label on the wallet and no link to a person."""
+    try:
+        from longtail import check as K
+        from ui import longtailpub as LT
+        c = K.creator_lines(res, lang)
+        if not c:
+            return ""
+        t = K.T[lang]
+        w = _addr(c.get("wallet"))
+        who = esc(c["who"])
+        if w and "{w}" in c["who"]:
+            a = (f"<a href=\"https://solscan.io/account/{w}\" rel=\"nofollow noopener\" target=_blank "
+                 f"title=\"{w}\"><code>{esc(short_addr(w))}</code></a>")
+            who = esc(c["who"]).replace("{w}", a)
+        elif "{w}" in c["who"]:
+            return ""
+        out = [f"<div class=ltc-cb><h2>{esc(t['cr_h'])}</h2><p>{who}</p>"]
+        if c["facts"]:
+            out.append(f"<p>{esc(' '.join(c['facts']))}</p>")
+        rows = []
+        for r in c["rows"]:
+            pool = _addr(r.get("pool"))
+            name = esc((r.get("name") or "").strip()[:40] or "?")
+            link = f"<a href=\"{PATHS[lang]}?pool={pool}\">{name}</a>" if pool else name
+            rows.append(f"<li>{link} <span>{esc(r['text'])}</span></li>")
+        if rows:
+            out.append("<ul>" + "".join(rows) + "</ul>")
+        if c["note"] or c["facts"]:
+            note = esc(t["cr_note"]) + " " if c["note"] else ""
+            out.append(f"<p class=ltc-t>{note}<a href=\"{LT.PUB[lang]}#method\">{esc(t['cr_method'])}</a></p>")
+        out.append("</div>")
+        return "".join(out)
+    except Exception:  # noqa: BLE001 - the result stands without the block
+        return ""
+
+
+def _rug(res, lang):
+    """LT2: one line saying whether the token was a rug in its first 6 hours (from the tracker's row), or ""."""
+    try:
+        from longtail import check as K
+        line = K.rug_line(res, lang)
+        state = (res.get("rug") or {}).get("state") or ""
+        return f"<p class=ltc-rug data-rug=\"{esc(state)}\">{esc(line)}</p>" if line else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _similar_long(res, lang):
+    """LT2: similar graduations after 30, 60 and 90 days, the share that were rugs in their first 6 hours and the
+    market value they were at just before the crash (summary only, 0 outside calls), or ""."""
+    try:
+        from longtail import check as K
+        c = K.similar_long_lines(res, lang)
+        if not c:
+            return ""
+        t = K.T[lang]
+        out = [f"<div class=ltc-sl><h2>{esc(t['sl_h'])}</h2><p>{esc(c['days'])}"
+               + (f" {esc(c['rug'])}" if c["rug"] else "") + "</p>"]
+        if c["note"]:
+            out.append(f"<p class=ltc-t>{esc(c['note'])}</p>")
+        if c["where"]:
+            rows = "".join(f"<tr><td>{esc(b)}</td><td class=num>{esc(n)}</td><td class=num>{esc(p)}</td></tr>"
+                           for b, n, p in c["table"])
+            out.append(f"<p>{esc(c['where'])}</p><div class=ltc-scroll><table><thead><tr>"
+                       f"<th>{esc(t['sl_th_band'])}</th><th class=num>{esc(t['sl_th_n'])}</th>"
+                       f"<th class=num>{esc(t['sl_th_share'])}</th></tr></thead><tbody>{rows}</tbody></table></div>")
+        out.append("</div>")
+        return "".join(out)
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _similar(res, lang, con):
@@ -345,14 +436,32 @@ def _spark(res, lang):
     """The chart and its caption for a graduated token's result, or "" (no path, or fewer than 2 points)."""
     if res.get("state") != "graduated":
         return ""
+    dead = (res.get("fate") or {}).get("dead_after_h")
     try:
-        svg = spark_svg(res.get("path") or [], (res.get("fate") or {}).get("dead_after_h"), lang)
+        # LT2: a death after the chart's 7 days (day candles) is said in the headline; the chart draws no marker for it
+        if dead is not None and float(dead) > SP_MAX_H + 3:
+            dead = None
+        svg = spark_svg(res.get("path") or [], dead, lang)
     except Exception:  # noqa: BLE001 - the result stands without the chart
         return ""
     if not svg:
         return ""
     cap = {"candles": "sp_cap", "reads": "sp_cap_reads"}.get(res.get("path_src"), "sp_cap_any")
     return f"<figure class=ltc-sp>{svg}<figcaption>{esc(T[lang][cap])}</figcaption></figure>"
+
+
+NAME_MAX = 40   # characters of a token's name shown on the check
+
+
+def token_name(res):
+    """The token's name or symbol as its pool carries it ("NAME / SOL" without the quote side), cut to NAME_MAX
+    characters, or "" (not a confirmed token, or no name)."""
+    if res.get("state") not in CONFIRMED:
+        return ""
+    nm = " ".join(str(res.get("name") or "").split())
+    if " / " in nm:
+        nm = nm.rsplit(" / ", 1)[0].strip()
+    return (nm[:NAME_MAX - 1].rstrip() + "…") if len(nm) > NAME_MAX else nm
 
 
 def _result(res, lang, path, con=None):
@@ -363,13 +472,20 @@ def _result(res, lang, path, con=None):
     if res.get("note") == "pool_unknown":   # a ?pool= link the database does not know: nothing was asked outside, so
         head, rs = t["pool_unknown"], []    # no "CoinGecko has no pool" and no "Solana read unavailable"
     calm = st in ("busy", "unavailable") or res.get("limited") in ("cap", "busy", "paused")
-    parts = [f"<section class=ltc-res data-state=\"{esc(st)}\"><p class=ltc-h>{esc(head)}</p>"]
+    parts = [f"<section class=ltc-res data-state=\"{esc(st)}\">"]
+    nm = token_name(res)
+    if nm:   # 9.12. (main session): the token's own name or symbol, cut, above the result
+        parts.append(f"<p class=ltc-nm><b>{esc(nm)}</b></p>")
+    parts.append(f"<p class=ltc-h>{esc(head)}</p>")
     if calm and res.get("mint") and (rs or res.get("fate")):
         parts.append(f"<p class=ltc-t>{esc(t['still'])}</p>")
     parts.append(_spark(res, lang))   # HK-PLUS-GRAF: under the headline, above the reasons
     if rs:
         parts.append("<ul>" + "".join(f"<li>{esc(r)}</li>" for r in rs) + "</ul>")
+    parts.append(_rug(res, lang))
+    parts.append(_creator(res, lang))
     parts.append(_similar(res, lang, con))
+    parts.append(_similar_long(res, lang))
     if res.get("checked_ts"):
         parts.append(f"<p class=ltc-t>{esc(t['checked'].format(t=_utc(res['checked_ts'], lang)))}</p>")
     parts.append(_facts(res, lang))
@@ -379,7 +495,7 @@ def _result(res, lang, path, con=None):
     return "".join(parts)
 
 
-def _page(lang, body):
+def _page(lang, body, name=""):
     from ui import longtailpub as LT
     from ui import public as P
     t = T[lang]
@@ -387,7 +503,8 @@ def _page(lang, body):
             f"{esc(t['h1'])}</div><h1>{esc(t['h1'])}</h1><p class=lead>{esc(t['lead'])}</p></section>")
     foot = (f"<p class=ltc-cr><a href=\"{CG_API}\" rel=\"nofollow noopener\" target=_blank>{esc(t['credit'])}</a> · "
             f"{esc(t['onchain'])}</p><p class=lt-cta><a href={LT.PUB[lang]}>{esc(t['back'])} →</a></p>")
-    html = P._shell(lang, t["title"], t["desc"], PATHS["en"], PATHS["hr"], head + body + foot, noindex=True)
+    title = f"{name} · {t['title']}" if name else t["title"]
+    html = P._shell(lang, title, t["desc"], PATHS["en"], PATHS["hr"], head + body + foot, noindex=True)
     # the shell's noindex is "noindex,follow"; this page follows nothing (the hook also sends the header)
     html = html.replace('<meta name=robots content="noindex,follow">', '<meta name=robots content="noindex,nofollow">', 1)
     # brief item 4: no canonical on this page (a noindex page names no preferred copy; ?token= / ?pool= are this page)
@@ -416,7 +533,7 @@ def handle(method, path, qs, form, client, ua, lang, *, con=None, now=None, fetc
         kw = {"con": con, "now": now, "client": client, "ua": ua or "", "fetch": fetch}
         res = K.check(pool=pool, **kw) if pool is not None else K.check(text, **kw)
         body = _result(res, lang, path, con=con) + _form(lang, example=False)
-        return 200, _page(lang, body).encode("utf-8")
+        return 200, _page(lang, body, token_name(res)).encode("utf-8")
     except Exception:  # noqa: BLE001 - one calm sentence, nothing about the input
         try:
             body = (f"<section class=ltc-res data-state=\"unavailable\"><p class=ltc-h>{esc(T[lang]['fail'])}</p>"

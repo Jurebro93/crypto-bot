@@ -346,7 +346,55 @@ class Unavailable(unittest.TestCase):
             build_store(p, n_target=3, young=False)
             code, body = L.sample_tsv()
             self.assertEqual(code, 200)
-            self.assertEqual(len(_data_lines(body.decode())), 3)
+            # no day has SAMPLE_MIN_ROWS rows: the fullest old-enough day (5 rows) is served, not the newest (3)
+            self.assertEqual(len(_data_lines(body.decode())), 5)
+
+
+class DayRule(unittest.TestCase):
+    """9.12. (the live list had 1 row): the newest old-enough day with at least SAMPLE_MIN_ROWS rows within the
+    look-back, else the day with the most rows (the newer one on a tie)."""
+    NOW2 = 1796814000 // DAY * DAY + 11 * 3600            # 9 Dec 2026 11:00 UTC
+    LIMIT = (NOW2 - 9 * DAY) // DAY * DAY                 # the first day that is not old enough
+
+    def make(self, per_day):
+        """per_day: {days before LIMIT (1 = the newest old-enough day, 0 or less = too young): rows}"""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        db = os.path.join(tmp, "survival.db")
+        con = store.connect(db)
+        i = 0
+        for back, n in per_day.items():
+            start = self.LIMIT - back * DAY
+            for j in range(n):
+                i += 1
+                con.execute("INSERT INTO pools (pool, token, dex, created_ts, first_seen_ts, launchpad) VALUES "
+                            "(?,?,?,?,?,?)", (f"P{i:040d}", f"T{i:039d}pump", "pumpswap", start + 60 * j + 30,
+                                              start + 60 * j + 90, "pump.fun"))
+        con.commit()
+        con.close()
+        return db
+
+    def day(self, text):
+        return HEAD.fullmatch(text.splitlines()[0]).groups()
+
+    def back(self, n):
+        return time.strftime("%Y-%m-%d", time.gmtime(self.LIMIT - n * DAY))
+
+    def test_a_thin_newest_day_gives_way_to_the_newest_full_one(self):
+        db = self.make({1: 1, 2: 7, 4: 60, 6: 120, -1: 500})
+        self.assertEqual(self.day(L.sample_text(db, now=self.NOW2)), (self.back(4), "60"))
+
+    def test_without_a_full_day_the_fullest_newer_one_on_a_tie(self):
+        db = self.make({1: 1, 3: 30, 5: 12, 8: 30})
+        self.assertEqual(self.day(L.sample_text(db, now=self.NOW2)), (self.back(3), "30"))
+
+    def test_a_full_newest_day_is_kept(self):
+        db = self.make({1: 80, 2: 200})
+        self.assertEqual(self.day(L.sample_text(db, now=self.NOW2)), (self.back(1), "80"))
+
+    def test_nothing_old_enough(self):
+        db = self.make({-1: 100, 0: 100})
+        self.assertIsNone(L.sample_text(db, now=self.NOW2))
 
 
 class Indexing(unittest.TestCase):

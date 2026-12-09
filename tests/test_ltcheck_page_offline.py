@@ -729,3 +729,50 @@ class ServeHook(TT.Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Details(unittest.TestCase):
+    """9.12. (main session, from the live old version): the result names the token, never says "0 $" of liquidity,
+    and never headlines an implausible peak as a number."""
+
+    def fate(self, peak):
+        return {"dead": False, "dead_after_h": None, "now_x": 1.4, "peak_x": peak, "long": False}
+
+    def test_the_token_name_is_shown_cut_and_escaped(self):
+        res = {"state": "graduated", "name": "Cat <b>Coin</b> / SOL"}
+        self.assertEqual(P.token_name(res), "Cat <b>Coin</b>")
+        long = {"state": "graduated", "name": "A" * 60 + " / SOL"}
+        self.assertEqual(len(P.token_name(long)), P.NAME_MAX)
+        self.assertTrue(P.token_name(long).endswith("…"))
+        self.assertEqual(P.token_name({"state": "invalid", "name": "X / SOL"}), "")
+        self.assertEqual(P.token_name({"state": "graduated", "name": None}), "")
+        with mock.patch.object(K, "headline", return_value="Graduated."), \
+                mock.patch.object(K, "reasons", return_value=[]):
+            for lang in ("en", "hr"):
+                html = P._result(dict(res, launchpad="pump.fun"), lang, P.PATHS[lang])
+                self.assertIn("<p class=ltc-nm><b>Cat &lt;b&gt;Coin&lt;/b&gt;</b></p><p class=ltc-h>", html)
+                page = P._page(lang, html, P.token_name(res))
+                self.assertIn(f"<title>{esc('Cat <b>Coin</b> · ' + P.T[lang]['title'])}", page)
+                self.assertNotIn("<b>Coin</b>", page)
+        self.assertIn(f"<title>{esc(P.T['en']['title'])}", P._page("en", ""))
+
+    def test_liquidity_below_one_dollar_is_not_shown(self):
+        for liq, shown in ((0, False), (0.4, False), (None, False), (1.0, True), (25000.0, True)):
+            for lang in ("en", "hr"):
+                html = P._facts({"launchpad": "pump.fun", "liq_usd": liq}, lang)
+                self.assertEqual(P.T[lang]["f_liq"] in html, shown, (liq, lang))
+                self.assertNotIn("$0<", html)
+
+    def test_an_implausible_peak_is_not_headlined_as_a_number(self):
+        for lang in ("en", "hr"):
+            base = {"state": "graduated", "launchpad": "pump.fun", "age_h": 30.0, "in_sample": True,
+                    "path": [(0, 1.0), (1, 2.0)]}
+            ok = K.headline(dict(base, fate=self.fate(12.5)), lang)
+            self.assertIn("12,5x" if lang == "hr" else "12.5x", ok)
+            odd = K.headline(dict(base, fate=self.fate(9972.4)), lang)
+            self.assertNotIn("9972", odd.replace(".", "").replace(",", ""))
+            self.assertIn(K.T[lang]["now_peak_odd"].split(", ", 1)[1], odd)
+            bare = K.headline(dict(base, path=[], fate=self.fate(1943.7)), lang)
+            self.assertNotIn("1943", bare.replace(".", "").replace(",", ""))
+            self.assertIn(K.T[lang]["now_peak_odd_nc"].split(", ", 1)[1], bare)
+            self.assertNotIn(K.T[lang]["now_peak_odd"].split(", ")[-1], bare)

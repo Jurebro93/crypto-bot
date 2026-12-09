@@ -1,24 +1,37 @@
 """Who launched a graduated token, and whether that address is an ordinary wallet (Graduation Survival 2, job
-"creator"). Free reads on Solana; no CoinGecko call here.
+"creator"). The curve pass and the wallet check are free reads on Solana; the GT pass asks CoinGecko (counted under
+"creator" inside the lt2 slot).
 
   curve pass    pump.fun tokens (mint ends in "pump") of graduations without a 'curve' row in `creators`: the token's
                 bonding-curve account (pumpcurve.curve_address) holds the creator in bytes 49..81. 100 tokens per
                 getMultipleAccounts call, asking only for those 33 bytes (dataSlice offset 48, length 33). The row
                 says creator '' when the account has none, and pda = 1 when the address is a program-derived account
                 (the creator fee was handed to a program, so it is not a person's wallet).
-  wallet check  creators with two or more graduations and no `wallet_kind` row (or one older than 7 days): who owns
-                the account. 100 per getMultipleAccounts call with a zero-length data slice: owner (the program id,
-                '' when there is no account) and executable. A wallet whose owner is the System Program is an ordinary
+  wallet check  creators with two or more graduations, and wallets that sold right before two or more rugs
+                (seller_stats), without a `wallet_kind` row (or with one older than 7 days): who owns the account.
+                100 per getMultipleAccounts call with a zero-length data slice: owner (the program id, '' when there
+                is no account) and executable. A wallet whose owner is the System Program is an ordinary
                 wallet; anything else is a program or a service account, and the pages do not list it.
+  GT pass       every graduation token without a 'gt' row: CoinGecko's token info (/networks/solana/tokens/{mint}/info,
+                1 call a token) gives `developer_address`. Order: pump.fun tokens whose curve creator is a PDA or
+                missing first (the curve gave no person), then letsbonk, then bags, then the rest; newest first
+                inside each group. The row says creator '' when the field is null or CoinGecko has no such token, and
+                pda = 1 when the address is a program-derived account. Pretpostavka (8.12.): the paid answer carries
+                the field (the public one did on 9.12.). The first answer that lacks the key entirely stops the
+                pass for good: kv creator:gt_stopped is set, one line is logged, nothing is written for that token,
+                and the curve pass still gives the pump.fun creators. New 'gt' creators with two or more graduations
+                get the wallet check on the next RPC pass.
 
 The node is LONGTAIL_CHECK_RPC_URL or the public Solana node. Never SOLANA_RPC_URL: that is the real-money RPC.
 A token's preferred creator: the 'gt' row when it has an address, else the 'curve' row when it is not a PDA.
 """
 import base64
 import os
+import sqlite3
 import time
+import urllib.error
 
-from longtail import pumpcurve
+from longtail import pumpcurve, store
 from longtail.solana import DEFAULT_RPC, Rpc
 
 RPC_ENV = "LONGTAIL_CHECK_RPC_URL"     # the same node as the token check (longtail/check.py)
@@ -28,7 +41,14 @@ MIN_GAP_S = 0.5            # the public node allows 40 calls of one method per 1
 MIN_AGE_S = 600            # a new graduation is read once it is 10 minutes old
 KIND_TTL_S = 7 * 86400     # the wallet check is repeated after a week
 MIN_GRADS = 2              # only creators with this many graduations get the wallet check
+SELL_RUGS = 2              # and wallets that sold in the window before this many rugs (seller_stats.rugs_window)
 GRAD = "fdv0 >= 20000 AND fdv0 <= 500000"
+GT_GRAD = "p.fdv0 >= 20000 AND p.fdv0 <= 500000 AND p.launchpad IS NOT NULL AND p.launchpad != ''"   # = deep.GRAD
+GT_STOP_KEY = "creator:gt_stopped"   # set (to the time and the token) when an answer lacked developer_address
+GT_TRIES = 3               # a token whose read failed this many times gets creator '' and is left alone
+GT_WAIT_S = 3600           # a token whose read failed waits this long; the tokens after it are read meanwhile
+GT_BACKLOG_S = 3600        # gt_pending counts tokens older than this (the newest hour is the daily trickle)
+_GT_FAILS = {}             # token -> [failed reads in this process, not before this time]
 
 
 def rpc(opener=None):
@@ -109,13 +129,20 @@ def preferred(con):
 
 
 def kind_due(con, now=None):
-    """Creators with MIN_GRADS or more graduations whose account was not checked in the last 7 days."""
+    """Wallets whose account was not checked in the last 7 days: creators with MIN_GRADS or more graduations, and
+    wallets that sold right before SELL_RUGS or more rugs (seller_stats, filled by the night pass of
+    longtail/sellers.py)."""
     now = time.time() if now is None else now
     n = {}
     for creator in preferred(con).values():
         n[creator] = n.get(creator, 0) + 1
+    want = {w for w, k in n.items() if k >= MIN_GRADS}
+    try:
+        want |= {r[0] for r in con.execute("SELECT wallet FROM seller_stats WHERE rugs_window >= ?", (SELL_RUGS,))}
+    except sqlite3.Error:     # an older database without the table: the creators alone
+        pass
     fresh = {r[0] for r in con.execute("SELECT wallet FROM wallet_kind WHERE read_ts > ?", (int(now - KIND_TTL_S),))}
-    return sorted(w for w, k in n.items() if k >= MIN_GRADS and w not in fresh)
+    return sorted(w for w in want if w and w not in fresh)
 
 
 def _is_address(w):
@@ -160,6 +187,109 @@ def step(con, rpc_, now=None, max_calls=10):
         return {"rpc": calls, "more": more or calls >= max_calls, "ok": ok}
     k, left, ok = kind_pass(con, rpc_, kind_due(con, now), now, max_calls - calls)
     return {"rpc": calls + k, "more": bool(left), "ok": ok}
+
+
+def gt_stopped(con):
+    """True once an answer lacked developer_address (kv creator:gt_stopped; the value "0" or nothing: running)."""
+    v = store.kv_get(con, GT_STOP_KEY)
+    return bool(v) and v != "0"
+
+
+_GT_DUE = (f"FROM pools p WHERE {GT_GRAD} AND p.created_ts <= ? AND NOT EXISTS (SELECT 1 FROM creators c WHERE "
+           "c.token = p.token AND c.src = 'gt')")
+
+
+def gt_due(con, now=None, limit=40):
+    """Graduation tokens at least 10 minutes old without a 'gt' row, in the order of the GT pass: pump.fun tokens
+    whose curve gave no person (the curve creator is a PDA or '', or the mint has no pump.fun suffix, so it has no
+    curve to read), then letsbonk, then bags, then the rest; newest first inside each group. A token whose last read
+    failed less than GT_WAIT_S ago is left out."""
+    now = time.time() if now is None else now
+    wait = {t for t, (_n, until) in _GT_FAILS.items() if until > now}
+    rows = con.execute(
+        "SELECT p.token, MAX(p.created_ts) AS c, MIN(CASE WHEN p.launchpad = 'pump.fun' AND (p.token NOT LIKE '%pump' "
+        "OR EXISTS (SELECT 1 FROM creators v WHERE v.token = p.token AND v.src = 'curve' AND (v.pda = 1 OR "
+        "v.creator = ''))) THEN 0 WHEN p.launchpad = 'letsbonk' THEN 1 WHEN p.launchpad = 'bags' THEN 2 ELSE 3 END) "
+        f"AS g {_GT_DUE} GROUP BY p.token ORDER BY g, c DESC, p.token LIMIT ?",
+        (int(now - MIN_AGE_S), int(limit) + len(wait))).fetchall()
+    return [r[0] for r in rows if r[0] not in wait][:int(limit)]
+
+
+def gt_pending(con, now=None):
+    """Tokens older than an hour still without a 'gt' row (for the backfill flag); 0 once the pass is stopped."""
+    if gt_stopped(con):
+        return 0
+    now = time.time() if now is None else now
+    return con.execute(f"SELECT COUNT(DISTINCT p.token) {_GT_DUE}",
+                       (int(now - max(MIN_AGE_S, GT_BACKLOG_S)),)).fetchone()[0]
+
+
+def _gt_row(token, attrs, now):
+    addr = (attrs or {}).get("developer_address")
+    addr = addr.strip() if isinstance(addr, str) else ""
+    if not addr or not _is_address(addr):
+        return (token, "gt", "", 0, int(now))
+    return (token, "gt", addr, int(not pumpcurve.on_curve(pumpcurve.b58decode(addr))), int(now))
+
+
+def _gt_failed(token, now):
+    """Note a failed read of `token`: it waits GT_WAIT_S while the tokens after it are read. True once it has failed
+    GT_TRIES times (it then gets creator '' and is not asked again)."""
+    n = _GT_FAILS.get(token, [0, 0])[0] + 1
+    if n >= GT_TRIES:
+        _GT_FAILS.pop(token, None)
+        return True
+    _GT_FAILS[token] = [n, now + GT_WAIT_S]
+    return False
+
+
+def gt_step(con, gk, now=None, max_calls=40, log=print):
+    """Up to max_calls CoinGecko calls of the GT pass (1 a token; a retry after 429 or a server error counts too, as
+    in the other lt2 steps). Returns {"calls": made, "more": tokens still due, "stopped": the pass is stopped}.
+    Answers already read are kept when a later call fails. A 400 / 422 (CoinGecko does not take that address) gives
+    creator ''. A 401 / 403 (the key, not the token) is raised as it is. Any other failure is raised (the loop logs it
+    and the job waits) and that token waits GT_WAIT_S while the tokens after it are read; after GT_TRIES failures it
+    gets creator '', so no token is asked forever and one bad token never holds up the rest. The step is only called
+    with an allowance (Lt2.turn, lt2_once), so a refused call is not expected here."""
+    if gt_stopped(con):
+        return {"calls": 0, "more": False, "stopped": True}
+    now = time.time() if now is None else now
+    start, rows = gk.calls, []
+
+    def used():
+        return gk.calls - start
+    try:
+        while used() < max_calls:
+            tokens = gt_due(con, now, max_calls - used())
+            if not tokens:
+                break
+            for t in tokens:
+                if used() >= max_calls:
+                    break
+                try:
+                    a = gk.token_info(t)
+                except urllib.error.HTTPError as e:
+                    if e.code in (401, 403) or (e.code not in (400, 422) and not _gt_failed(t, now)):
+                        raise
+                    a = None
+                except Exception:  # noqa: BLE001  unreachable, timed out, not JSON: this token waits, the rest go on
+                    if not _gt_failed(t, now):
+                        raise
+                    a = None
+                _GT_FAILS.pop(t, None)
+                if a is not None and "developer_address" not in a:
+                    store.kv_set(con, GT_STOP_KEY, f"{int(now)} {t}")
+                    con.commit()
+                    log(f"lt2 creator: CoinGecko's token info has no developer_address field (token {t}); the GT "
+                        "pass is stopped (kv creator:gt_stopped), the curve pass goes on")
+                    return {"calls": used(), "more": False, "stopped": True}
+                rows.append(_gt_row(t, a, now))
+            _store(con, rows)
+            rows = []
+    finally:
+        if rows:
+            _store(con, rows)
+    return {"calls": used(), "more": bool(gt_due(con, now, 1)), "stopped": False}
 
 
 def pending(con, now=None):
