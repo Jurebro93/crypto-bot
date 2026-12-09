@@ -1255,15 +1255,16 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None):
     hold_row = ("Holderi", R.num(holders) if holders else None)
     pad = ""
     nw, hi = (view or {}).get("nw"), (view or {}).get("hi") or {}
-    if nw:
+    if nw or hi.get("n"):
         try:
             from ui import tokenstranica as _ts
             lt = _ts.L["hr"]
-            if nw.get("liq") is not None:
+            if nw and nw.get("liq") is not None:
                 liq_row = (lt["card_liq"][nw["liq_kind"]], R.usd(nw["liq"]))
-            if hi.get("n"):
+            if hi.get("n"):   # 8.12. (prijedlog 8): ONE holder count, also without a record (the block's own)
                 hold_row = (lt["hold_kind"][hi["kind"]], R.num(hi["n"]))
-            pad = _ts.pad_note(nw, hi, "hr", text=True, only=("liq", "holders"))   # what this block prints
+            if nw:
+                pad = _ts.pad_note(nw, hi, "hr", text=True, only=("liq", "holders"))   # what this block prints
         except Exception as e:  # noqa: BLE001 - the block then prints what it always did
             print(f"token view: {type(e).__name__}: {e}"[:200])
     kv = [("Cijena", _price_txt((pair or {}).get("priceUsd") or (st or {}).get("price"))),
@@ -1339,9 +1340,17 @@ def _callers_html(mint, mcap_now, now):
                if full else ""))
 
 
-def _smart_html(mint, det, now):
-    """Smart walleti: who of the registry bought it (good roles only), how much, and whether it still holds."""
+def _smart_html(mint, det, now, sym=None):
+    """Novčanici koje pratimo: what they did on this token (ui/tokenstranica.novcanici_html: counts and one or two
+    sentences, both languages, nothing when there is no data), then who of the registry bought it (good roles only),
+    how much, and whether it still holds (app only: addresses and wallet pages are for logged-in users)."""
     from ui import redak as R
+    try:   # 8.12. (prijedlog 8): the same block as the public page, fresh (no 24 h delay)
+        from ui import tokenstranica as _tsn
+        blok = _tsn.novcanici_html(mint, "hr", app=True, sym=sym)
+    except Exception as e:  # noqa: BLE001 - the page never breaks over the wallets
+        print(f"novcanici: {type(e).__name__}: {e}"[:200])
+        blok = ""
     sg = [x for x in data.sightings(token=mint) if x.get("role") in ("early_buyer", "smart", "top_trader", "holder", "manual")]
     seen, rows = set(), []
     for x in sg:
@@ -1350,9 +1359,9 @@ def _smart_html(mint, det, now):
             rows.append(x)
     n_sm = len((det or {}).get("smart_buyers") or [])
     sub = f"{n_sm} među prvima" if n_sm else (f"{len(rows)} iz registra" if rows else "")
-    head = f'<h2 class="ms-h2"><span>Smart walleti</span><span class="tkp-h2s">{esc(sub)}</span></h2>'
-    if not rows:
-        return head + R.hint("Nijedan wallet iz registra nije zabilježen na ovom tokenu.")
+    head = f'<h2 class="ms-h2"><span>Novčanici koje pratimo</span><span class="tkp-h2s">{esc(sub)}</span></h2>' + blok
+    if not rows:   # with the block above, "nijedan" would contradict its counts (another source): the block alone
+        return head + ("" if blok else R.hint("Nijedan novčanik iz registra nije zabilježen na ovom tokenu."))
     rows = sorted(rows, key=lambda x: -(x.get("sol_in") or 0))[:5]
     ws = [x["wallet"] for x in rows]
     proven = set()
@@ -1377,9 +1386,9 @@ def _smart_html(mint, det, now):
             hold = None
         cs_ = (rank.get(w) or {}).get("score")
         if w in proven:
-            what = R.cat(R.dot("good"), "dokazan dvaput")
+            what = R.cat(R.dot("good"), "u plusu i na novijima")
         elif cs_:
-            what = f"ocjena za kopiranje {R.num(cs_)}"
+            what = f"ocjena {R.num(cs_)}"
         else:
             what = ROLE.get(x["role"], (x["role"],))[0]
         items.append(R.row(_short_addr(w), reason=R.cat(what, " · ", R.ago(x.get("ts"), now)),
@@ -1640,7 +1649,7 @@ def token(mint, qs):
     pl = data.token_pulse(mint)
     b.append('<div class="tkp-g2"><section>' + _market_html(pair, st, top, rug, det, pl, url, tview) + "</section><section>"
              + _callers_html(mint, mcap_now, now) + "</section></div>")
-    b.append('<div class="tkp-g2"><section>' + _smart_html(mint, det, now) + "</section><section>"
+    b.append('<div class="tkp-g2"><section>' + _smart_html(mint, det, now, sym) + "</section><section>"
              + _rug_html(top, rug, now) + "</section></div>")
 
     # how it got its grade: the full reading, the seven layers, live pulse (all one tap away)

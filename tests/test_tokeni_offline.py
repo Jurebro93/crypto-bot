@@ -291,7 +291,7 @@ class TokenPage(unittest.TestCase):
         title, html = self._render()
         self.assertEqual(title, "GIGAFROG")
         order = ['class="tkp-back"', ">GIGAFROG<", "ms-panel ms-verdict", 'class="tkp-btns"', ">Tržište<", ">Tko ga je zvao<",
-                 ">Smart walleti<", ">Provjera ruga<", ">Kako je dobio ocjenu<"]
+                 ">Novčanici koje pratimo<", ">Provjera ruga<", ">Kako je dobio ocjenu<"]
         pos = [html.index(x) for x in order]
         self.assertEqual(pos, sorted(pos))
         self.assertIn("Giga Frog</bdi> · ", html)   # 13.11.: the name is marked translate=no (ui/i18n)
