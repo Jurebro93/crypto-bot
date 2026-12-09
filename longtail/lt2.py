@@ -950,11 +950,13 @@ def _examples(rows, kinds, hidden):
     their addresses; the check resolves them): the newest rug in its first 6 hours, and the newest graduation from a
     wallet with at least REPEAT_MIN earlier graduations whose address the check may show. None where there is none."""
     rug = [r for r in rows if r["rug"] and r["pool"] and r["created_ts"]]
+    rug_pool = max(rug, key=lambda r: r["created_ts"])["pool"] if rug else None
     rep = [r for r in rows if r["pool"] and r["created_ts"] and (r["prior"] or 0) >= REPEAT_MIN
            and _listable(r["creator"], kinds.get(r["creator"]), hidden)]
-    best = max(rep, key=lambda r: r["created_ts"]) if rep else None
-    return {"rug": max(rug, key=lambda r: r["created_ts"])["pool"] if rug else None,
-            "creator": {"pool": best["pool"], "prior": best["prior"]} if best else None}
+    # review 9.12.: two links that open the same token read as a mistake; the creator example is another pool when
+    # there is one
+    best = max(rep, key=lambda r: (r["pool"] != rug_pool, r["created_ts"])) if rep else None
+    return {"rug": rug_pool, "creator": {"pool": best["pool"], "prior": best["prior"]} if best else None}
 
 
 def _months(con, rows, now, window, month_ok):

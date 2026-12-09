@@ -1330,6 +1330,11 @@ class Examples(Db):
         ex = lt2._examples(rows, kinds, {w_hidden})
         self.assertEqual(ex, {"rug": "R2", "creator": {"pool": "C2", "prior": 7}})
         self.assertEqual(lt2._examples([r("X", T0, rug=False)], kinds, set()), {"rug": None, "creator": None})
+        # review 9.12.: the creator example is not the rug example's pool when another one exists
+        both = r("B", T0 + 9900, rug=True, prior=5, creator=w_ok)
+        self.assertEqual(lt2._examples(rows + [both], kinds, {w_hidden}),
+                         {"rug": "B", "creator": {"pool": "C2", "prior": 7}})
+        self.assertEqual(lt2._examples([both], kinds, set()), {"rug": "B", "creator": {"pool": "B", "prior": 5}})
 
     def test_in_the_block_but_not_in_data_json(self):
         self.assertIn("examples", lt2.PAGE_ONLY)
