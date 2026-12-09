@@ -17,9 +17,9 @@ and the read-only counts command.
 Indexing: noindex (meta from ui/public._shell, X-Robots-Tag "noindex, follow" from run_ui), not in the sitemap, robots.txt
 untouched. Menu: one item "Hackathon" next to the tracker link (ui/sitenav PLUGINS -> nav_items); MENU below (or the
 setting HACKATHON_MENU=0) takes it out after the results on 22.12.
-README: shown only in the answer to a POST with the right password (setting HACKATHON_README_PASS, compared with
-hmac.compare_digest). Without that setting there is no form (fail closed, no default). The typed value is never logged,
-stored or echoed. At most ATTEMPTS tries per address per WINDOW_S, kept in memory.
+README: its judges' part (judges_part: no operator settings, nothing below the entry) is shown only in the answer to
+a POST with the right password (setting HACKATHON_README_PASS, compared with hmac.compare_digest). Without that
+setting there is no form (fail closed, no default). The typed value is never logged, stored or echoed. At most ATTEMPTS tries per address per WINDOW_S, kept in memory.
 Never shown: weights, thresholds, formulas, costs, keys, setting names, wallet addresses.
 """
 import hmac
@@ -41,6 +41,7 @@ REPO_URL = "https://github.com/Jurebro93/crypto-bot"
 README_URL = REPO_URL + "#readme"
 CODE_URL = REPO_URL + "/tree/main/longtail"
 CG_API_URL = "https://www.coingecko.com/en/api"
+GT_URL = "https://www.geckoterminal.com/solana/pools"   # 9.12. (HK5): the mark next to CoinGecko's, where its data is
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README_PATH = os.path.join(ROOT, "README.md")
 
@@ -86,7 +87,27 @@ T = {
               "30, 60 and 90 days, how they die and who launches them again.",
               "How: every graduation we find is followed with hour candles to day 7 and day candles to day 90, dead "
               "ones included, and the numbers are computed again every 10 minutes."),
-        b_live="Open the live tracker", b_repo="Public GitHub repo", b_hack="Hackathon page",
+        b_live="Open the tracker", b_repo="Public GitHub repo", b_hack="Hackathon page", b_check="Check a token",
+        # 9.12. (HK5): the headline finding under the title, from the tracker's complete cohort at 7 days (never a
+        # sample number); the collecting sentence while too few graduations are 7 days old
+        hl="Of 100 graduations we followed for 7 days, {a} rugged in the first 6 hours, {b} died slowly and {c} still "
+           "trade after 7 days (n = {n}, graduations seen from the start).",
+        hl_wait="Rugs in the first 6 hours, slow deaths and survival to 7 days: collecting. The numbers appear here as "
+                "soon as enough graduations are 7 days old.",
+        # 9.12. (HK5): which part of the page answers which judging criterion
+        ix_h="Judging criteria on this page:", ix_use="Usefulness", ix_cg="CoinGecko data", ix_sol="Solana",
+        ix_exec="Execution", ix_design="Design and demo",
+        # 9.12. (HK5): the source under each number and chart
+        src="Source:", src_hour="CoinGecko onchain OHLCV (GeckoTerminal), hourly candles",
+        src_day="CoinGecko onchain OHLCV (GeckoTerminal), daily candles",
+        src_curve="CoinGecko onchain OHLCV (GeckoTerminal), hourly and daily candles",
+        src_min="CoinGecko onchain OHLCV (GeckoTerminal), minute candles",
+        src_where="CoinGecko onchain OHLCV and pool data (GeckoTerminal)",
+        src_cr="CoinGecko onchain token info and the token's curve account on Solana",
+        # 9.12. (HK5): alive above or below the graduation price, one sentence (the chart is on the tracker)
+        bl="Alive, but below the graduation price? At {age}, of {n} graduations seen from the start and old enough: "
+           "{a} at or above their graduation price, {b} alive below it, {c} dead.",
+        bl_more="1, 3 and 7 days on the tracker",
         num_h="Live numbers", num_src="From the tracker's own store, computed {t}.",
         n_tracked="graduations tracked", n_since="since {a}", n_24="alive after 24 h", n_7="alive after 7 days",
         n_of="of {n} graduations from {a} to {b}",
@@ -133,6 +154,7 @@ T = {
         cg_off="stored, not shown on any page{since}",
         cg_off_since=" (collection paused since {d})",
         cg_in_rows="counted in the rows above",
+        cg_total="Total of the calls in this table",   # 9.12. (HK5): the sum of the rows the page shows
         cg_more="Calls per day and per job: the judges' card",
         cg_attr="Powered by",
         sol_h="How Solana is used",
@@ -165,6 +187,7 @@ T = {
         # LT2 (9.12.): the judges' material of Graduation Survival 2, shown only with summary()["lt2"]
         jd_data="The tracker's numbers as data (the numbers the pages show, each with its n; search engines do not "
                 "index these two files):",
+        jd_src="The prices and market caps behind both files: CoinGecko on-chain API (GeckoTerminal).",
         jd_repro="Reproduce the counts behind the tables on your own sample (the README's step 2 builds it, step 6 "
                  "has the full line). The command only reads the database:",
         jd_repro_note="The site's database is not in the repository, so your counts are those of the sample day.",
@@ -216,7 +239,22 @@ T = {
               "90 dana, kako umiru i tko ih ponovno lansira.",
               "Kako: svako bondanje koje nađemo pratimo satnim svijećama do 7. dana i dnevnim svijećama do 90. dana, "
               "zajedno s mrtvima, a brojke se ponovno računaju svakih 10 minuta."),
-        b_live="Otvori tracker uživo", b_repo="Javni GitHub repo", b_hack="Stranica hackathona",
+        b_live="Otvori tracker", b_repo="Javni GitHub repo", b_hack="Stranica hackathona", b_check="Provjeri token",
+        hl="Od 100 bondanja koja smo pratili 7 dana, {a} doživjelo je rug u prvih 6 sati, {b} umrlo je polako, a {c} "
+           "se još trguje nakon 7 dana (n = {n}, bondanja viđena od početka).",
+        hl_wait="Rugovi u prvih 6 sati, spore smrti i preživljavanje do 7 dana: skupljamo. Brojke se pojavljuju ovdje "
+                "čim dovoljno bondanja bude staro 7 dana.",
+        ix_h="Kriteriji ocjenjivanja na ovoj stranici:", ix_use="Korisnost", ix_cg="CoinGecko podaci", ix_sol="Solana",
+        ix_exec="Izvedba", ix_design="Dizajn i demo",
+        src="Izvor:", src_hour="CoinGecko onchain OHLCV (GeckoTerminal), satne svijeće",
+        src_day="CoinGecko onchain OHLCV (GeckoTerminal), dnevne svijeće",
+        src_curve="CoinGecko onchain OHLCV (GeckoTerminal), satne i dnevne svijeće",
+        src_min="CoinGecko onchain OHLCV (GeckoTerminal), minutne svijeće",
+        src_where="CoinGecko onchain OHLCV i podaci poola (GeckoTerminal)",
+        src_cr="CoinGecko onchain podaci o tokenu i račun krivulje tokena na Solani",
+        bl="Živ, ali ispod cijene pri bondanju? Nakon {age}, od {n} bondanja viđenih od početka i dovoljno starih: "
+           "{a} na cijeni pri bondanju ili iznad nje, {b} živo ispod nje, {c} mrtvo.",
+        bl_more="1, 3 i 7 dana na trackeru",
         num_h="Brojke uživo", num_src="Iz trackerove baze, izračunato {t}.",
         n_tracked="praćenih bondanja", n_since="od {a}", n_24="živo nakon 24 h", n_7="živo nakon 7 dana",
         n_of="od {n} bondanja od {a} do {b}",
@@ -261,6 +299,7 @@ T = {
         cg_off="spremljeno, ne prikazuje se ni na jednoj stranici{since}",
         cg_off_since=" (prikupljanje stoji od {d})",
         cg_in_rows="uračunato u retke iznad",
+        cg_total="Zbroj poziva u ovoj tablici",
         cg_more="Pozivi po danu i po poslu: kartica za suce",
         cg_attr="Pokreće",
         sol_h="Kako se koristi Solana",
@@ -291,6 +330,7 @@ T = {
         run_more="Svi ostali koraci (lokalne stranice, uzorak podataka, vlastiti ključ) su u README-u na GitHubu.",
         jd_data="Brojke trackera kao podaci (brojke koje stranice prikazuju, svaka sa svojim n; tražilice ove dvije "
                 "datoteke ne indeksiraju):",
+        jd_src="Cijene i tržišne kapitalizacije iza obje datoteke: CoinGecko on-chain API (GeckoTerminal).",
         jd_repro="Ponovi brojanje iza tablica na vlastitom uzorku (korak 2 u README-u ga gradi, u koraku 6 je cijeli "
                  "redak). Naredba samo čita bazu:",
         jd_repro_note="Baza same stranice nije u repozitoriju, pa su tvoje brojke one za dan iz uzorka.",
@@ -412,6 +452,12 @@ CSS = """<style>
 border-radius:12px;border:1px solid var(--line);font-weight:620;text-decoration:none;color:var(--fg);background:#fff}
 .hk-btns a.p{background:var(--acc);border-color:var(--acc);color:#fff}
 .hk-what{margin:6px 0 0;padding-left:18px}.hk-what li{margin:4px 0}
+.hk-src{display:block;font-style:normal;font-size:12px;color:var(--mut);margin:2px 0 0;line-height:1.35}
+.hk-hl .hk-src{margin-top:6px;font-size:11.5px}
+.hk-ix{font-size:13.5px;color:var(--mut);margin:10px 0 0;line-height:1.6}.hk-ix a{font-weight:620}
+.hk-tw tr.hk-sum td{font-weight:700;border-top:2px solid var(--line)}
+.hk-bl{font-size:15px;margin:10px 0 4px;max-width:820px}.hk-bl a{font-weight:620;white-space:nowrap}
+.hk-lede{font-size:clamp(17px,2.4vw,20px);font-weight:650;line-height:1.4;margin:8px 0 4px;max-width:820px}
 .hk-hl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 6px}
 .hk-hl div{border:1px solid var(--line);border-radius:16px;padding:14px 14px 12px;background:#fff;min-width:0}
 .hk-hl b{display:block;font-size:clamp(22px,4vw,32px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
@@ -440,6 +486,7 @@ main{padding-bottom:140px}
 .hk-hl b.f{font-size:17px;color:var(--mut);font-weight:700;line-height:1.25}
 .hk-fig{margin:4px 0 2px;max-width:780px;min-width:0}.hk-fig figure{margin:0}.hk-fig svg{display:block;max-width:100%;
 height:auto;overflow:visible}.hk-more{font-size:14px;margin:2px 0 16px}.hk-more a{font-weight:620}
+.hk-ex{font-size:14px;margin:0 0 14px}.hk-ex a{font-weight:620}
 .hk-form input[type=text]{font-family:ui-monospace,Menlo,monospace;max-width:520px;flex:1 1 240px}
 @media(max-width:900px){.hk-hl5{grid-template-columns:1fr 1fr}.hk-hl5 div:first-child{grid-column:1/-1}}
 @media(max-width:600px){.hk-hl{grid-template-columns:1fr 1fr}.hk-hl div:first-child{grid-column:1/-1}}
@@ -650,6 +697,22 @@ def _known(b, key, lang):
     return T[lang]["ld_young"]
 
 
+def _src(lang, key, b=None, cov=None):
+    """9.12. (HK5): the source line under a number or a chart: "Source: CoinGecko onchain OHLCV (GeckoTerminal),
+    hourly candles", with "known for X of Y" from the block's coverage when `cov` names a part that has it."""
+    t = T[lang]
+    out = f"{t['src']} {t[key]}"
+    c = _dict(_dict(_dict(b).get("coverage")).get(cov)) if cov else {}
+    if _isnum(c.get("due")) and _isnum(c.get("done")) and 0 <= c["done"] <= c["due"] and c["due"] > 0:
+        out += " · " + t["ld_known"].format(x=_num(c["done"], lang), y=_num(c["due"], lang))
+    return out
+
+
+TILE_SRC = (("src_hour", None), ("src_hour", None), ("src_day", "long"), ("src_min", "rug"), ("src_cr", "creator"))
+FIG_SRC = {"curve": ("src_curve", None), "rugs": ("src_min", "rug"), "where": ("src_where", None),
+           "creators": ("src_cr", "creator")}
+
+
 def _lead(lang, d, now):
     """LT2: the five answers a judge looks for first, each with its n and window, from summary()["lt2"] only (the
     honest numbers: `curve.groups`, `rugs.share6h`, `creators`; never an `as_found` value). "" without that part."""
@@ -699,8 +762,10 @@ def _lead(lang, d, now):
                       t["ld_cr_n"].format(k=_num(k_cr, lang), n=_num(n_cr, lang)) + " · " + win, True))
     else:
         tiles.append((t["ld_fill"], t["ld_cr"], _known(b, "creator", lang), False))
-    html = "".join(f"<div><b{'' if ok else ' class=f'}>{esc(v)}</b><span>{esc(k)}</span><small>{esc(sm)}</small></div>"
-                   for v, k, sm, ok in tiles)
+    # 9.12. (HK5): each tile names its source; "known for X of Y" only on a filled tile (an empty one says it already)
+    html = "".join(f"<div><b{'' if ok else ' class=f'}>{esc(v)}</b><span>{esc(k)}</span><small>{esc(sm)}</small>"
+                   f"<em class=hk-src>{esc(_src(lang, key, b, cov if ok else None))}</em></div>"
+                   for (v, k, sm, ok), (key, cov) in zip(tiles, TILE_SRC))
     out = [f"<h2 id=answers class=s>{esc(t['ld_h'])}</h2><div class=\"hk-hl hk-hl5\">{html}</div>"]
     first = _dict(b.get("window")).get("first_ts")
     small_n = getattr(_lt(), "SMALL_N", 100)
@@ -714,7 +779,29 @@ def _lead(lang, d, now):
         else:
             line = ""
         out.append(f"<p class=hk-note>{esc((line + ' ' + t['ld_entry']).strip())}</p>")
+    out.append(_below_line(lang, b))
     return "".join(out)
+
+
+def _below_line(lang, b):
+    """9.12. (HK5): one sentence on alive above or below the graduation price, at the oldest age that is ripe (7 days,
+    else 3, else 1), with the counts and the n they add up to (the tracker's own "below" part, read the same way as
+    its chart), and a link to the tracker's chart of all three ages. "" while no age is ripe."""
+    try:
+        lt = _lt()
+        cps = lt.below_cps(b)
+        ages = lt.T2[lang]["bl_at"]
+    except Exception:  # noqa: BLE001 - the answers stand without this sentence
+        return ""
+    ripe = [(i, c) for i, c in cps if c.get("ripe") is True and c["n"] >= _min_n() and i < len(ages)]
+    if not ripe:
+        return ""
+    i, c = ripe[-1]
+    t = T[lang]
+    text = t["bl"].format(age=ages[i], n=_num(c["n"], lang), a=_num(c["above"], lang), b=_num(c["below"], lang),
+                          c=_num(c["dead"], lang))
+    return (f"<p class=hk-bl>{esc(text)} {_a(TRACKER[lang] + '#below', t['bl_more'] + ' →')}</p>"
+            f"<p class=hk-src>{esc(_src(lang, 'src_hour'))}</p>")
 
 
 def _figures(lang, d):
@@ -735,7 +822,9 @@ def _figures(lang, d):
         if B58_RE.search(fig):
             print(f"hackathon: graf {key}: izostavljen (adresa u grafu)", flush=True)
             continue
+        sk, cov = FIG_SRC[key]
         out.append(f"<h3>{esc(t['fg_' + key])}</h3><div class=hk-fig>{fig}</div>"
+                   f"<p class=hk-src>{esc(_src(lang, sk, _lt2_block(d), cov))}</p>"
                    f"<p class=hk-more>{_a(TRACKER[lang] + '#' + anchor, t['fg_more'] + ' →')}</p>")
     return "".join(out)
 
@@ -749,20 +838,72 @@ def _try(lang):
     except Exception:  # noqa: BLE001 - the judges' page never breaks because of the check module
         return ""
     t = T[lang]
-    return (f"<h3>{esc(t['try_h'])}</h3><p>{esc(t['try_p'])}</p>"
+    return (f"<div id=hk-try><h3>{esc(t['try_h'])}</h3><p>{esc(t['try_p'])}</p>"
             f"<form class=hk-form method=post action=\"{esc(path)}\"><label for=hk-c>{esc(label)}</label>"
             f"<input id=hk-c type=text name=token maxlength={cap} autocomplete=off autocapitalize=off spellcheck=false "
-            f"placeholder=\"{esc(ph)}\" required><button type=submit>{esc(btn)}</button></form>")
+            f"placeholder=\"{esc(ph)}\" required><button type=submit>{esc(btn)}</button></form>{_examples(lang)}</div>")
+
+
+def _examples(lang):
+    """9.12. (HK5): the one-click examples under the form ("A rug in the first 6 hours", "From a wallet with N earlier
+    graduations"): real graduations the tracker picked, each link carrying only its kind (?example=rug), never an
+    address; a link only for an example that exists. "" without any."""
+    try:
+        from ui import ltcheck
+        links = ltcheck.example_links(lang)
+    except Exception:  # noqa: BLE001 - the form stands without the examples
+        return ""
+    good = [(h, x) for h, x in links if isinstance(h, str) and "?example=" in h and not B58_RE.search(h + x)]
+    if not good:
+        return ""
+    # rel=nofollow as on the check page's own example links: a crawler following them only reaches a noindex page
+    return "<p class=hk-ex>" + " · ".join(f'<a href="{esc(h)}" rel=nofollow>{esc(x + " →")}</a>' for h, x in good) \
+        + "</p>"
 
 
 # ---------- sections --------------------------------------------------------------------------------------------------
 
-def _what(lang):
+def _headline(lang, d):
+    """9.12. (HK5): the headline finding under the title: of 100 graduations followed for 7 days, how many were rugs in
+    their first 6 hours, how many died slowly and how many still trade, with the n it rests on and no start date. Read
+    from the tracker's own complete-cohort row (summary()["lt2"]["rugs"]["rows"], key "all": graduations seen from the
+    start and at least 7 days old), never a sample number. While that row is smaller than the tracker's smallest
+    group (or not whole): the collecting sentence. "" without the LT2 part (the page of before)."""
+    b = _lt2_block(d)
+    if not b:
+        return ""
+    t = T[lang]
+    rows = _dict(b.get("rugs")).get("rows")
+    row = next((r for r in rows if isinstance(r, dict) and r.get("key") == "all"), None) if isinstance(rows, list) \
+        else None
+    v = [_dict(row).get(k) for k in ("rug", "slow", "alive", "n")]
+    whole = all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in v)
+    if not whole or sum(v[:3]) != v[3] or v[3] < _min_n():
+        return f"<p class=hk-lede>{esc(t['hl_wait'])}</p>"
+    a, s, c = _lt()._of100_parts(v[:3], lang)   # adds up to 100, as on the tracker
+    return f"<p class=hk-lede>{esc(t['hl'].format(a=a, b=s, c=c, n=_num(v[3], lang)))}</p>"
+
+
+def _what(lang, check=False):
+    """The two buttons ("Open the tracker"; "Check a token", to the form on this page when it is there, else to the
+    token check page itself; none without the check module), the links to the repository and the hackathon, then the
+    three lines on who it is for."""
     t = T[lang]
     items = "".join(f"<li>{esc(s)}</li>" for s in t["what"])
-    btns = (_a(TRACKER[lang], t["b_live"], "p") + _a(REPO_URL, t["b_repo"], ext=True)
-            + _a(HACKATHON_URL, t["b_hack"], ext=True))
-    return f"<ul class=hk-what>{items}</ul><div class=hk-btns>{btns}</div>"
+    cp = None if check else _check_page(lang)
+    to_check = "#hk-try" if check else (cp[0] if cp else None)
+    btns = (_a(TRACKER[lang], t["b_live"], "p") + (_a(to_check, t["b_check"], "p") if to_check else "")
+            + _a(REPO_URL, t["b_repo"], ext=True) + _a(HACKATHON_URL, t["b_hack"], ext=True))
+    return f"<div class=hk-btns>{btns}</div><ul class=hk-what>{items}</ul>"
+
+
+def _index(lang, answers=False, form=False):
+    """9.12. (HK5): a small index under the title: which part of this page answers which judging criterion (links to
+    the sections on this page; a part that is not on the page is not linked)."""
+    t = T[lang]
+    items = [("#answers" if answers else "#numbers", t["ix_use"]), ("#coingecko", t["ix_cg"]), ("#solana", t["ix_sol"]),
+             ("#judges", t["ix_exec"])] + ([("#hk-try", t["ix_design"])] if form else [])
+    return f"<p class=hk-ix>{esc(t['ix_h'])} " + " · ".join(_a(h, x) for h, x in items) + "</p>"
 
 
 def _numbers(lang, now, live=None):
@@ -882,11 +1023,12 @@ def _coingecko(lang):
     for job in LT2_JOBS:   # LT2: new job names, counted where usage() does not list them by name
         if not jobs.get(job) and direct.get(job):
             jobs[job] = direct[job]
-    rows = []
+    rows, total = [], 0
     for job, eps, drives in JOB_ROWS[lang]:
         n = jobs.get(job)
         if not n:
             continue
+        total += n if _isnum(n) else 0
         rows.append(f"<tr><td class=hk-ep><code>{esc(eps)}</code></td><td>{esc(drives)}</td>"
                     f"<td class=n>{_num(n, lang)}</td></tr>")
     if rows:
@@ -894,6 +1036,8 @@ def _coingecko(lang):
         off = t["cg_off"].format(since=t["cg_off_since"].format(d=_date_iso(since, lang)) if since else "")
         rows.append(f"<tr><td class=hk-ep><code>{esc(OFF_ROW[lang])}</code></td><td>{esc(off)}</td>"
                     f"<td class=n>{esc(t['cg_in_rows'])}</td></tr>")
+        # 9.12. (HK5): the sum of exactly the rows above, so a judge can add them up and get the same number
+        rows.append(f"<tr class=hk-sum><td colspan=2>{esc(t['cg_total'])}</td><td class=n>{_num(total, lang)}</td></tr>")
         days = [day for day, _x in (u.get("days") or [])]
         span = f" ({days[0]} – {days[-1]}, UTC)" if days else ""
         table = _tw(f"<table><tr><th>{t['cg_ep']}</th><th>{t['cg_drives']}</th><th class=n>{t['cg_calls']}{span}"
@@ -901,7 +1045,7 @@ def _coingecko(lang):
     else:
         table = f"<p class=hk-msg>{esc(t['cg_none'])}</p>"
     attr = (f"<p class=hk-attr>{t['cg_attr']} {_a(CG_API_URL, 'CoinGecko API', ext=True)} · "
-            f"{_a(API_CARD, t['cg_more'])}</p>")
+            f"{_a(GT_URL, 'GeckoTerminal', ext=True)} · {_a(API_CARD, t['cg_more'])}</p>")
     return head + table + attr
 
 
@@ -1013,7 +1157,7 @@ def _judges_lt2(lang, d):
         out.append(f"<p>{esc(t['jd_repro'])} <code>{esc(COUNTS_CMD)}</code> {esc(t['jd_repro_note'])}</p>")
     if _offers(lt2, "public_json", "survival_csv"):
         links = " · ".join(f'<a href="{href}" rel=nofollow>{esc(name)}</a>' for name, href in DATA_FILES)
-        out.append(f"<p>{esc(t['jd_data'])} {links}</p>")
+        out.append(f"<p>{esc(t['jd_data'])} {links}. {esc(t['jd_src'])}</p>")   # the CSV has no comment line
     ps = _pump_share(d)
     if ps:
         line = t["jd_pump"].format(p=_pct1(ps[0], lang), n=_num(ps[1], lang), m=_num(ps[2], lang))
@@ -1075,7 +1219,6 @@ def page(lang="en", msg=None, readme=None, now=None):
     lang = "en" if lang == "en" else "hr"
     t = T[lang]
     now = now or time.time()
-    parts = [CSS, f"<section class=ph1><h1>{esc(t['h1'])}</h1>{_what(lang)}</section>"]
     live = _live()
     lead = []   # LT2: the answers, the charts and the check form come first, each on its own (one may fail)
     for fn in (lambda: _lead(lang, live[0], now), lambda: _figures(lang, live[0])):
@@ -1083,9 +1226,17 @@ def page(lang="en", msg=None, readme=None, now=None):
             lead.append(fn())
         except Exception as e:  # noqa: BLE001
             print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
+    form = _try(lang) if any(lead) else ""
+    try:
+        head = _headline(lang, live[0])
+    except Exception as e:  # noqa: BLE001 - the title stands without the headline
+        print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
+        head = ""
+    parts = [CSS, f"<section class=ph1><h1>{esc(t['h1'])}</h1>{head}{_what(lang, check=bool(form))}"
+                  f"{_index(lang, answers=any(lead), form=bool(form))}</section>"]
     if any(lead):
         parts.extend(lead)
-        parts.append(_try(lang))
+        parts.append(form)
     for fn in (lambda: _numbers(lang, now, live), lambda: _coingecko(lang),
                lambda: _solana(lang, _lt2_block(live[0])), lambda: _judges(lang, live[0])):
         try:
@@ -1122,14 +1273,42 @@ def _allow(addr, now=None):
         return True
 
 
+README_CUT = "MemeSonar (the rest of this repository, not part of the entry)"   # README.md: the operator part starts here
+OPERATOR_SECTIONS = ("Settings",)   # headings of the entry's part that only operators need (setting names)
+
+
+def judges_part(text):
+    """The part of README.md a judge reads on this page (9.12.): the entry above the line README_CUT (the rule just
+    above it goes too), without the OPERATOR_SECTIONS (each up to the next heading of its level or higher). The full
+    README stays on GitHub for operators. A file without that line is taken whole, minus those sections."""
+    text = text.replace("\r\n", "\n")
+    i = text.find(README_CUT)
+    if i >= 0:
+        text = re.sub(r"\n[ \t]*(?:---+|\*\*\*+|___+)[ \t]*\n\s*$", "\n", text[:i])
+    out, skip, fence = [], None, False
+    for line in text.split("\n"):
+        if line.strip().startswith("```"):
+            fence = not fence
+        m = None if fence else re.match(r"(#{1,6})\s+(.*?)\s*#*\s*$", line)
+        if m:
+            level = len(m.group(1))
+            if skip is not None and level <= skip:
+                skip = None
+            if skip is None and m.group(2).strip() in OPERATOR_SECTIONS:
+                skip = level
+        if skip is None:
+            out.append(line)
+    return "\n".join(out).rstrip() + "\n"
+
+
 def readme_html():
-    """The root README.md rendered (str), or None when the file is not there."""
+    """The judges' part of the root README.md rendered (str), or None when the file is not there."""
     try:
         with open(README_PATH, encoding="utf-8") as f:
             text = f.read()
     except OSError:
         return None
-    return render_md(text)
+    return render_md(judges_part(text))
 
 
 def post(lang, typed, addr):

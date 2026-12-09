@@ -94,22 +94,19 @@ def _x(now, first, regime_of):
             "regime": {k: {"n": n, "rate": h / n} for k, (n, h) in reg.items() if n >= 30}}
 
 
-def _ranges():
-    """How many bonded tokens trade in a range right now (rangedca), a number only."""
+def _ranges(now=None):
+    """How many tokens are in a declared range right now: 8.12. (prijedlog 5) the ONE count of the site, the length
+    of the app list "U rasponu sada" (tokenstranice/podaci.u_rasponu: raspon/, without the tokens the quality gate
+    keeps off every list). It replaced the count of rangedca's own ranges (a second definition of "in a range").
+    None (the card goes) when the range data are not fresh: a stopped job never shows a number."""
     try:
-        from rangedca import data as rdata
-        con = rdata.ro()
-    except Exception:  # noqa: BLE001
-        con = None
-    if con is None:
+        from tokenstranice import podaci
+        if not podaci.raspon_svjez(now):
+            return None
+        return {"active": len(podaci.u_rasponu(now))}
+    except Exception as e:  # noqa: BLE001 - the page never breaks over one card
+        print(f"marketcalls: raspon: {type(e).__name__}: {e}"[:200], flush=True)
         return None
-    try:
-        n, act = con.execute("SELECT COUNT(*), SUM(CASE WHEN active=1 THEN 1 ELSE 0 END) FROM ranges").fetchone()
-        return {"total": n or 0, "active": act or 0} if n else None
-    except sqlite3.Error:
-        return None
-    finally:
-        con.close()
 
 
 def _avg(vals):
@@ -146,7 +143,7 @@ def stats(now=None, regime_of=lambda day: None):
 
     return {
         "day": day, "days": days, "x": xs, "out": outs, "grad": x["grad"], "regime": x["regime"],
-        "ranges": _ranges(), "today": xs.get(today), "hours_today": (now - today) / 3600,
+        "ranges": _ranges(now), "today": xs.get(today), "hours_today": (now - today) / 3600,
         "calls_avg7": wk(calls, day - D), "callers_avg7": wk(callers, day - D),
         "out_day": oday,
         "hit7": pooled(oday, 7, "hit") if oday else None, "hit30": pooled(oday, 30, "hit") if oday else None,

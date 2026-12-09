@@ -1065,7 +1065,10 @@ def card_ls(M, lang):
     t = TX[lang]["ls"]
     cur = ls[-1][1]
     lv = _hist_level(cur, [v for _t, v in ls[:-1]])
-    side = "long" if cur >= 1 else "short"
+    # 8.12. (proposal 11, item 1): the side follows the number as shown (two decimals): 0.996 is shown as "1.00", and
+    # "Only 1.00 accounts bet on a rise ...: the crowd leans short" contradicted it. 1.00 reads as before for 1.0.
+    shown = round(cur, 2)
+    side = "long" if shown >= 1 else "short"
     parts = [t["cur"][side].format(v=plain(cur, lang, 2))]
     if lv:
         # 8.12. (audit makro-2): the comparison with past days is worded for the side of 1 : 1 the ratio is on, so
@@ -1079,7 +1082,7 @@ def card_ls(M, lang):
     note = "" if lv else nohist(ls[0][0], lang, M.get("now"))
     # 7.12. (audit): "the crowd leans short" next to "most small traders are long" (a high ratio under 1 : 1): the
     # signal (level for the summary and the meaning) only when it agrees with the side of 1 : 1
-    sig = lv if (lv == "high" and cur >= 1) or (lv == "low" and cur < 1) else ("normal" if lv else None)
+    sig = lv if (lv == "high" and shown >= 1) or (lv == "low" and shown < 1) else ("normal" if lv else None)
     return _card("ls", lang, plain(cur, lang, 2), sub, sig, parts[0], " ".join(parts), t["means"][sig or "normal"],
                  [line_chart(ls, "num2", t["cap"], ref=1.0, ref_label=t["even"])], note)
 

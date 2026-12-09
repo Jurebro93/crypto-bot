@@ -329,7 +329,7 @@ class Login(unittest.TestCase):
         code, hdr = post_login("Ivan", "ivanpw")
         self.assertEqual((code, hdr["Location"]), (303, "/tokens"))
         cookie = hdr["Set-Cookie"].split(";")[0]
-        r = opener.open(urllib.request.Request(base + "/vise", headers={"Cookie": cookie}))   # 19.11.
+        r = opener.open(urllib.request.Request(base + "/racun", headers={"Cookie": cookie}))   # 19.11. /vise; 8.12. /racun
         self.assertEqual(r.status, 200)
         self.assertEqual(run_ui.cookie_user(cookie.split("=", 1)[1]), (True, "Ivan"))
         self.assertEqual(post_login("Ivan", "nope")[0], 401)

@@ -245,7 +245,10 @@ class P33HeavyPagesNeverHang(unittest.TestCase):
         code, html = self.run_ui._building_html("/pregled")
         self.assertEqual(code, 503)
         self.assertIn(b'<head><meta http-equiv="refresh"', html)
-        self.assertIn(b"/pravi-trade", html)
+        # 8.12. (IZBORNIK): the page offers the lists that never wait; the admins' "Pravi trade" came with the page
+        # list in every shell and is no longer sent to every role (ui/html._pages_json)
+        self.assertIn(b"href=/wallets", html)
+        self.assertNotIn(b"/pravi-trade", html)
         self.assertIn("Pokušaj ponovno za minutu".encode(), html)
 
     def test_get_bg_returns_placeholder_then_the_page(self):
@@ -423,26 +426,29 @@ class AutopilotMenuForAdmins(unittest.TestCase):
     everybody else receives (class adm-only, stripped server-side by ui/admstrip)."""
 
     def test_menu_has_the_admin_button_under_the_core_items(self):
-        from ui import admstrip, html
+        from ui import admstrip, html, racun
         menu = html.side_menu("/pregled")
-        # 19.11. (vlasnik: "Autopilot stavi u drugi plan dok rekonstruiramo app"): out of the side menu, under Više
+        # 19.11. (vlasnik: "Autopilot stavi u drugi plan dok rekonstruiramo app"): out of the side menu, under Više;
+        # 8.12. (IZBORNIK): "Više" became "Račun" (ui/racun.py), the row sits in the admins' part of that page
         self.assertNotIn('href="/pravi-trade"', menu)
-        self.assertIn('<a href="/pravi-trade" class="adm-only">', html.vise_page({})[1])
+        acc = racun.page({})[1]
+        self.assertIn('href="/pravi-trade"', acc[acc.index("<div class=adm-only>"):])
         self.assertNotIn("linear-gradient", html.ADMIN_CSS[html.ADMIN_CSS.find(".side .sec-ap"):][:200])   # no orange block
         self.assertNotIn("<h4>Autopilot</h4>", menu)
-        self.assertIn('class="vise on"', html.side_menu("/pravi-trade", "/pravi-trade"))   # it lights Više
+        self.assertIn('<a href="/racun" class="on">', html.side_menu("/pravi-trade", "/pravi-trade"))   # it lights Račun
         stripped = admstrip.strip(menu)
-        self.assertNotIn("/pravi-trade", admstrip.strip(html.vise_page({})[1]))   # a non-admin's copy has no trace of it
+        self.assertNotIn("/pravi-trade", admstrip.strip(acc))   # a non-admin's copy has no trace of it
         self.assertIn('href="/pregled"', stripped)                                # ... and keeps the rest of the menu
         self.assertIn(html.AP_GROUP, html.ADMIN)   # 27.11.: "Pravi trade" while the Autopilot is removed
         self.assertIn(".side .sec-ap a.ap", html.ADMIN_CSS)
 
-    def test_map_page_marks_the_autopilot_group_admin_only(self):
-        from ui import admstrip, html
-        _, body = html.map_page()
-        i = body.index(f"{html.AP_GROUP}</h2>")
-        self.assertIn("adm-only", body[body.rfind("<h2", 0, i):i])
-        self.assertNotIn("/pravi-trade", admstrip.strip(body))
+    def test_page_list_keeps_the_autopilot_group_for_admins_only(self):
+        # 8.12. (IZBORNIK): "Sve stranice" (/mapa) is gone (303 to /vodic); the page list of the search box, which
+        # every cached page carries, has no admin page, and the admins' part comes per request (/api/izbornik)
+        from ui import html
+        self.assertNotIn("/pravi-trade", html._pages_json())
+        self.assertEqual(html.pages_extra("prijatelj"), [])
+        self.assertIn("/pravi-trade", [p["href"] for p in html.pages_extra("admin")])
 
 
 class KolSearchRoundIsCheap(unittest.TestCase):

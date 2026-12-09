@@ -2,9 +2,9 @@
 
 **What it is.** When a pump.fun, letsbonk or bags token leaves its bonding curve and gets a real DEX pool, traders
 have to decide fast whether to buy and how long to hold, and nobody tells them how such tokens usually end. The
-Graduation Survival Tracker follows the graduations it finds, from the hour they leave the curve to day 7, and
-measures how many are still alive after 1 hour, 6 hours, 1 day, 3 days and 1 week, including the ones that died
-(no survivorship bias). The answer is a public page with survival curves, splits by starting value and by how the
+Graduation Survival Tracker follows the graduations it finds from the hour they leave the curve, and measures how
+many are still alive after 1 hour, 6 hours, 1 day, 3 days and 1 week, and up to 90 days from day candles, including
+the ones that died (no survivorship bias). The answer is a public page with survival curves, splits by starting value and by how the
 first buyers behaved, and a live table of the newest graduations. For tokens MemeSonar already tracks, the same
 numbers sit on the token page. It measures and does not trade.
 

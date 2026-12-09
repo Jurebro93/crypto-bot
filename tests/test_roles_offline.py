@@ -98,7 +98,7 @@ class Roles(unittest.TestCase):
             novi, ivan, jure, viewer = (login("Novi", "novipw1novipw1"), login("Ivan", "ivanpw"), login("Jure", "jurepw"),
                                         login("Claude", "gledam"))
             # basic user: core pages yes, spend/admin/AI-cost pages and paid actions no
-            for p in ("/korisnici", "/usage", "/analitika", "/zahtjevi", "/outputs", "/learn", "/criteria",
+            for p in ("/korisnici", "/usage", "/analitika", "/zahtjevi", "/outputs", "/criteria",
                       "/izvjestaj", "/nas-token",
                       # 27.11.: these opened by URL for a basic user although the menu hides them
                       # 8.12. (USKLADI-IZBORNIK): /market (Launchpadi, one of the home page's four data sets) opens
@@ -108,6 +108,12 @@ class Roles(unittest.TestCase):
                 self.assertEqual(code, 403, p)
                 self.assertIn("Ovo nije za tvoj račun", body)
             self.assertNotEqual(call("/market", cookie=novi)[0], 403)   # 8.12.: Launchpadi, open to the basic role
+            # 8.12. (IZBORNIK, revizija, prijedlog 7): the retired /learn sends every signed-in role to Vodič (303) and
+            # shows nothing of the old page (27.11. it answered 403 to non-admins); the admin's archive is ?arhiva=1
+            for who in (novi, ivan):
+                code, hdr, body = call("/learn", cookie=who)
+                self.assertEqual((code, hdr["Location"], body), (303, "/vodic", ""))
+                self.assertEqual(call("/learn?arhiva=1", cookie=who)[0], 303)
             for p in ("/run/wallets", "/korisnici/uloga", "/natjecanje/pozivnica/nova", "/paper/izlaz",
                       "/nas-token/rpc"):   # 19.11.: /prijedlozi/* answer 410 (ui/maknuto)
                 self.assertEqual(call(p, {"x": "1"}, novi)[0], 403, p)
@@ -123,7 +129,7 @@ class Roles(unittest.TestCase):
             self.assertEqual(call("/usage", cookie="x")[0], 401)
             # friend: friend pages yes, admin no
             self.assertEqual(call("/korisnici", cookie=ivan)[0], 403)
-            for p in ("/criteria", "/learn"):   # 27.11.: the rules and the learning (the recipe) are admin-only
+            for p in ("/criteria",):   # 27.11.: the rules (the recipe) are admin-only; 8.12.: /learn is a 303, above
                 self.assertEqual(call(p, cookie=ivan)[0], 403, p)
             self.assertNotEqual(call("/strategije", cookie=ivan)[0], 403)
             self.assertEqual(call("/run/wallets", {"x": "1"}, ivan)[0], 403)

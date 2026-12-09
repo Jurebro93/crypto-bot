@@ -49,8 +49,11 @@ def _smart(wallets, syms):
     return lines
 
 
-def interpret(mint):
-    """(headline, [paragraph html]) for the top of a token's page."""
+def interpret(mint, view=None):
+    """(headline, [paragraph html]) for the top of a token's page.
+    view (8.12., zapis/): ui/tokenstranica.app_view of the page. For a token with a stored record the sentences print
+    the page's ONE market cap and ONE liquidity, each named by what it is (the header and "Tržište" print the same
+    ones). Words only: the score below keeps reading the live pair, as before."""
     sigs = data.hype_signals("token=?", (mint,), "ts DESC", limit=200)
     sig = sigs[0] if sigs else None
     _, det = evidence.details(mint)
@@ -69,6 +72,15 @@ def interpret(mint):
     sym = ((pair or {}).get("baseToken") or {}).get("symbol") or (sig or {}).get("symbol") or (rug or {}).get("symbol") or mint[:6]
     syms = data.symbols()
 
+    nw = (view or {}).get("nw") or {}
+    mc_say, mc_word, liq_say, liq_word = mcap, "mcap", liq, ""
+    if nw.get("mcap_kind") == "fdv" and nw.get("fdv"):
+        mc_say, mc_word = nw["fdv"], "potpuno razrijeđena vrijednost (FDV)"
+    elif nw.get("mcap"):
+        mc_say = nw["mcap"]
+    if nw.get("liq") is not None and nw.get("liq_kind") in ("all", "pool"):
+        liq_say, liq_word = nw["liq"], " u svim poolovima" if nw["liq_kind"] == "all" else " u jednom poolu"
+
     pro, con, facts = [], [], []
     # market
     if pair:
@@ -77,7 +89,7 @@ def interpret(mint):
         tx = (pair.get("txns") or {}).get("h1") or {}
         age_h = (time.time() * 1000 - (pair.get("pairCreatedAt") or time.time() * 1000)) / 3.6e6
         facts.append(f"{esc(sym)} je star {age_h:.0f} h" if age_h < 72 else f"{esc(sym)} je star {age_h / 24:.0f} dana")
-        facts.append(f"mcap {_usd(mcap or 0)}, likvidnost {_usd(liq or 0)}")
+        facts.append(f"{mc_word} {_usd(mc_say or 0)}, likvidnost {_usd(liq_say or 0)}{liq_word}")
         if vol.get("h1"):
             facts.append(f"u zadnjem satu {_usd(vol['h1'])} volumena i {tx.get('buys', 0)} kupnji naspram {tx.get('sells', 0)} prodaja")
         if chg.get("h1") is not None:
@@ -154,10 +166,11 @@ def interpret(mint):
             con.append("Rug filter: oprez (" + esc("; ".join(d.get("flags", [])[:2])) + ").")
     else:
         con.append("Rug filter ga još nije provjerio, pa holderi i dev nisu potvrđeni.")
-    if liq is not None and liq < 10000:
-        con.append(f"Likvidnost je mala ({_usd(liq)}): i mala prodaja jako miče cijenu, a izlaz je skup.")
-    if mcap and mcap > 1_000_000:
-        con.append(f"Već je na {_usd(mcap)} mcap, pa je prostor za višestruki rast manji nego kod svježih tokena.")
+    if liq_say is not None and liq_say < 10000:
+        con.append(f"Likvidnost je mala ({_usd(liq_say)}): i mala prodaja jako miče cijenu, a izlaz je skup.")
+    if mc_say and mc_say > 1_000_000:
+        con.append((f"Već je na {_usd(mc_say)} mcap" if mc_word == "mcap" else f"Njegova {mc_word} već je {_usd(mc_say)}")
+                   + ", pa je prostor za višestruki rast manji nego kod svježih tokena.")
     if (f.get("momentum") or 0) >= 0.9 and (f.get("buy_pressure") or 0) < 0.2:
         con.append("Cijena je već jako skočila, a kupci više ne prevladavaju: moguće je da je vrh prošao.")
     h1 = ((pair or {}).get("priceChange") or {}).get("h1")

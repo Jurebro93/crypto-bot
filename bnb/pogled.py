@@ -264,8 +264,10 @@ def _vrijednosti(r, st):
     return mcap, fdv, liq, vol, int(seen or 0), created, None
 
 
-def _redak(r, st, px, ev, now):
-    """One list row (LKEYS + mcap_fdv, meme, state_ts, prati, kod) or None when the gate takes it off the list."""
+def _redak(r, st, px, ev, now, z=None):
+    """One list row (LKEYS + mcap_fdv, fdv, meme, state_ts, prati, kod) or None when the gate takes it off the list.
+    z: the token's stored record (zapis/, chain "bnb"): only the printed values may come from it (_iz_zapisa); the gate
+    and the freshness rules read the row's own values."""
     tok, sym, name, dex = r[0], r[1], _name(r[2]), r[3]
     mcap, fdv, liq, vol, state_ts, created, s = _vrijednosti(r, st)
     p = presuda(tok, sym, name, mcap, fdv, liq, vol)
@@ -283,9 +285,83 @@ def _redak(r, st, px, ev, now):
     n, n15, last = ev.get(tok, (0, 0, None))
     d = dict(zip(LKEYS, (tok, sym, name, dex, price, pts, mcap if mcap is not None else fdv, chg, vol, liq, n or 0,
                          n15 or 0, last, state_ts)))
-    d.update(mcap_fdv=mcap is None and fdv is not None, state_ts=state_ts, meme=bool(p is not None and p.meme is True),
-             prati=p is None or p.ok, kod=None if p is None else p.kod)
+    d.update(mcap_fdv=mcap is None and fdv is not None, fdv=fdv, state_ts=state_ts,
+             meme=bool(p is not None and p.meme is True), prati=p is None or p.ok, kod=None if p is None else p.kod)
+    return _iz_zapisa(d, z) if z else d
+
+
+# 8.12. (zapis/, prijedlog 10 korak 3): the BNB rows of the stored record (zapis/pisi.py writes them from za_zapis below
+# in its scheduled pass, no call of its own); the list and the token page print the record's values
+ZAPIS_CHAIN = "bnb"
+
+
+def _zapisi(tokens, now=None):
+    """{token: stored record} of BNB tokens ({} without the record: the pages as before). Never raises."""
+    try:
+        from zapis import citaj
+        return citaj.za_tokene(list(tokens or ()), chain=ZAPIS_CHAIN, now=now)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _iz_zapisa(d, z):
+    """d (a list row) with the record's price, market cap or FDV, liquidity and 24 h volume where the record holds a
+    fresh value that is not older than the row's own (so a page never prints an older value than before), in place."""
+    try:
+        staro = set(z.get("staro_lista") or ())
+        own = d.get("state_ts") or 0
+        upd = {}
+        if z.get("price") and "price" not in staro and (z.get("price_ts") or 0) >= (d.get("price_ts") or 0):
+            upd.update(price=z["price"], price_ts=int(z["price_ts"]))
+        if z.get("mcap_kind") == "mc" and z.get("mcap") and "mcap" not in staro and (z.get("mcap_ts") or 0) >= own:
+            upd.update(mcap=z["mcap"], mcap_fdv=False)
+        elif (z.get("mcap_kind") == "fdv" and z.get("fdv") and "fdv" not in staro and "mcap" not in staro
+              and (z.get("fdv_ts") or 0) >= own):
+            upd.update(mcap=z["fdv"], fdv=z["fdv"], mcap_fdv=True)
+        for k in ("liq", "vol24"):
+            if z.get(k) is not None and k not in staro and (z.get(f"{k}_ts") or 0) >= own:
+                upd[k] = z[k]
+    except Exception:  # noqa: BLE001
+        return d
+    d.update(upd)
     return d
+
+
+def za_zapis(path=None, now=None):
+    """[{token, symbol, pool, dex, price, price_ts, price_src, mcap, fdv, liq, vol24, ts, src}] for zapis/pisi.py: the
+    values this module prints for each meme row of the newest FRESH_S (_okvir; the gate is not applied, a token page
+    shows its values also when it is off the list), computed WITHOUT reading the record. src "dex" = DexScreener (the
+    per-pass refresh or the discovery's own answer), "gt" = GeckoTerminal (discovery list, candle close). No network.
+    [] without the database."""
+    import time as _t
+    now = int(now or _t.time())
+    con = _con(path)
+    if con is None:
+        return []
+    try:
+        rows, st, _w = _okvir(con, now)
+        px = _prices(con, [r[0] for r in rows], now)
+        meta = {t: (pool, src) for t, pool, src in store.q(
+            con, "SELECT token, pool, src FROM bnb_tokens WHERE chain = ? AND meme = 1", (store.CHAIN,))}
+        spool = dict(store.q(con, "SELECT token, pool FROM bnb_stanje WHERE chain = ?", (store.CHAIN,)))
+    finally:
+        con.close()
+    out = []
+    for r in rows:
+        try:
+            d = _redak(r, st, px, {}, now)
+            mcap, fdv, liq, vol, ts, _c, s = _vrijednosti(r, st)
+            pool, src0 = meta.get(r[0], (None, None))
+            src = "dex" if s or src0 == "ds" else "gt" if src0 == "gt" else "dex"
+            psrc = None
+            if d.get("price") is not None:
+                psrc = "dex" if s and s.get("price") and d["price_ts"] == int(s["ts"]) else "gt"
+            out.append({"token": r[0], "symbol": r[1], "pool": (spool.get(r[0]) if s else None) or pool, "dex": r[3],
+                        "price": d.get("price"), "price_ts": d.get("price_ts"), "price_src": psrc, "mcap": mcap,
+                        "fdv": fdv, "liq": liq, "vol24": vol, "ts": ts, "src": src})
+        except Exception:  # noqa: BLE001 - one token's bad data never stops the pass
+            continue
+    return out
 
 
 def _okvir(con, now):
@@ -322,6 +398,10 @@ def token_list(limit=400, path=None, now=None):
     out = [d for d in (_redak(r, st, px, ev, now) for r in rows) if d["prati"]]
     newest = max((d["state_ts"] for d in out), default=0)
     out = [d for d in out if d["state_ts"] >= newest - window]
+    zm = _zapisi([d["token"] for d in out], now)   # 8.12.: the printed values from the record (after the gate)
+    for d in out:
+        if zm.get(d["token"]):
+            _iz_zapisa(d, zm[d["token"]])
     out.sort(key=lambda d: -(d.get("mcap") or 0))
     return out[:int(limit)]
 
@@ -468,7 +548,7 @@ def token(addr, path=None, owner_rows=30, now=None):
                        "listed": (b["owner"] or b["address"]) in listed or b["address"] in listed}
                       for b in by.values()), key=lambda w: -(w["usd_out"] - w["usd_in"]))[:int(owner_rows)]
     t = _redak(r[0][:10], st, px, {tok: (len(pumps), sum(1 for p in pumps if p["tier"] == "pumpa15"),
-                                         pumps[0]["t0"] if pumps else None)}, now)
+                                         pumps[0]["t0"] if pumps else None)}, now, z=_zapisi([tok], now).get(tok))
     if t["prati"] and tok in drop:   # a stablecoin by its price, or not a meme coin by today's rule
         t.update(prati=False, kod="nije_meme")
     elif t["prati"]:   # 8.12.: values too old for the list: "we have no fresh trading and liquidity data"

@@ -1,6 +1,7 @@
 """ui/redak.py (10.11., Jure, prijedlog ui-prijedlozi.md odjeljak 2): Croatian numbers, escaping, the row, hero,
 verdict panel, segment and dot; and the navigation of section 3.5 (bottom bar, "Više" page, no ☰, novo dot)."""
 import os
+import re
 import sys
 import unittest
 
@@ -115,52 +116,63 @@ class Navigation(unittest.TestCase):
         bar = out[out.index("class=bbar"):]
         bar = bar[:bar.index("</nav>")]
         # 19.11. (vlasnik: "Autopilot stavi u drugi plan"): Pregled, Novčanici, Tokeni, Influenceri, Više for every role
+        # 8.12. (IZBORNIK): Tokeni, Influenceri, Novčanici, Tržište, Račun; Pregled is the logo, "Više" became Račun
         self.assertNotIn('href="/pravi-trade"', bar)
         self.assertIn('href="/wallets"', bar)
         self.assertIn('href="/kol"', bar)
-        self.assertIn('href="/vise" class="vise', bar)
-        self.assertNotIn("data-nav", bar)                              # Više is a page, not the drawer
+        self.assertIn('href="/racun" class=""', bar)
+        self.assertNotIn('href="/vise"', bar)
+        self.assertNotIn("data-nav", bar)                              # Račun is a page, not the drawer
         other = admstrip.strip(bar)
         self.assertEqual(other, bar)                                   # the same bar for every role
         self.assertNotIn("menu-btn", out[out.index("<header"):out.index("</header>")])   # no ☰
-        self.assertIn('class="on"><span class=bi>', html.bottom_bar("/tokens"))
-        self.assertIn('class="vise on"', html.bottom_bar("/events"))          # pages under Više light it
-        self.assertIn('class="vise on"', html.bottom_bar("/pravi-trade"))   # the Autopilot lives under Više
-        self.assertNotIn(" on", html.bottom_bar("/")[html.bottom_bar("/").index('href="/vise"'):][:30])
+        self.assertIn('<a href="/tokens" class="on"><span class="bi">', html.bottom_bar("/tokens"))
+        self.assertIn('<a href="/racun" class="on">', html.bottom_bar("/postavke"))      # pages under Račun light it
+        self.assertIn('<a href="/racun" class="on">', html.bottom_bar("/pravi-trade"))   # "Pravi trade" lives under Račun
+        self.assertNotIn(' class="on"', html.bottom_bar("/"))                            # Pregled lights nothing
 
-    def test_vise_has_17_rows_and_every_page_stays_reachable(self):
-        _, body = html.vise_page({})
-        rows = body[:body.index("ms-note")].count("<a href=")
-        # 19.11.: 1 + 2 + 3 + 4 + Sustav, Postavke, Odjava; 25.11.: + Pump Fun tokeni; 27.11. (Autopilot uklonjen,
-        # ops/autopilot_off): its public page "Autopilot: rezultati i chat" left the list; 27.11.: + Osobe iza novčanika
-        # 8.12. (USKLADI-IZBORNIK): + the group "Četiri skupa podataka" (Influenceri, Novčanici, Provjera ruga,
-        # Launchpadi) and − the Influenceri row of the later "Influenceri" group (now in the first group): 3 more
-        self.assertEqual(rows, (16 if html.AP_OFF else 17) + 1)
+    def test_racun_rows_and_every_page_stays_reachable(self):
+        # 8.12. (IZBORNIK, revizija, prijedlog 7): "Više" (17 rows in five groups) became "Račun" (ui/racun.py): what a
+        # user sees is Vodič, Postavke, Što je novo, Naš token, the plans link (in the page's language) and Odjava;
+        # the lists are the menu items and the rows of links under them
+        from ui import racun
+        _, body = racun.page({})
+        mine = admstrip.strip(body)
+        rows = re.findall(r'<a href="([^"]+)"', mine[:mine.index("ms-note")])
+        self.assertEqual(rows, ["/vodic", "/postavke", "/novo", "/nas-token"] + ([] if html.AP_OFF else ["/autopilot"])
+                         + ["/hr/cijene", "/pricing", "/odjava"])
         self.assertNotIn("/pump-tokeni", admstrip.strip(admstrip.strip(body), "own-only"))   # 25.11.: owner only
-        _, sub = html.vise_page({}, "sustav")
+        _, sub = racun.sustav_page({})
         sustav = next(items for s, items in html.SECTIONS if s == "Sustav")
         for p in sustav:
             self.assertIn(f'href="{p["href"]}"', sub)
+            self.assertIn(f'href="{p["href"]}"', body)                # 8.12.: the admins' rows are on Račun itself
         self.assertNotIn("/usage", admstrip.strip(sub))               # admins only
-        self.assertNotIn("/vise/sustav", admstrip.strip(body))
-        # every page of the old menu: on Više, in its Sustav sub-page, in the side menu, or on "Sve stranice"
+        self.assertNotIn("/usage", mine)
+        # every page of the menu: a menu item, a link in the row under its item, or a row on Račun
         side = html.side_menu("/pregled", "/pregled")
-        _, mapa = html.map_page({})
-        self.assertIn('href="/mapa"', body)
+        pod = "".join(html.pod_links(h) for h in html.PET)
+        self.assertNotIn('href="/mapa"', body)                        # "Sve stranice" is gone (303 to /vodic)
+        from ui import vodic
         for _, items in html.SECTIONS:
             for p in items:
                 h = f'href="{p["href"]}"'
-                self.assertTrue(h in body or h in sub or h in side or h in mapa, p["href"])
+                if p["href"] == "/pojmovnik":      # kept as a deep link: the glossary is on Vodič, which links it
+                    self.assertIn(h, vodic.page({})[1])
+                    continue
+                self.assertTrue(h in body or h in side or h in pod, p["href"])
         import run_ui
-        self.assertEqual(run_ui.route("/vise", {})[0], "Više")
+        self.assertEqual(run_ui.route("/racun", {})[0], "Račun")
         self.assertEqual(run_ui.route("/vise/sustav", {})[0], "Sustav")
 
-    def test_side_menu_is_short_and_lights_vise(self):
+    def test_side_menu_is_short_and_lights_racun(self):
         side = html.side_menu("/tokens", "/token/abc")
-        self.assertIn('<a href="/tokens" class="on">Tokeni</a>', side)
+        self.assertRegex(side, r'<a href="/tokens" class="on"><svg[^>]*>.*?</svg>Tokeni</a>')
         self.assertNotIn("<h4>", side)                                 # no 37-link groups any more
-        self.assertIn('class="vise on"', html.side_menu(None, "/events"))
-        self.assertIn('class="vise"', side)
+        # 8.12. (IZBORNIK): "Više" became Račun; its pages light it, a page outside the menu lights nothing
+        self.assertIn('<a href="/racun" class="on">', html.side_menu(None, "/novo"))
+        self.assertNotIn(' class="on"><svg', html.side_menu(None, "/events"))
+        self.assertIn('<a href="/racun" class="">', side)
 
 
 if __name__ == "__main__":

@@ -1,10 +1,17 @@
 """Navigation of the public site: one menu, grouped by topic, used everywhere.
 
-Top bar (desktop dropdowns), ☰ phone menu, footer columns and the landing page "Explore" block all come from MENU, so
+Top bar (desktop dropdowns), ☰ phone menu, footer line and the landing page "Explore" block all come from MENU, so
 every public page is reachable from every other page (internal links for SEO) and a new section is added in one place.
 
+8.12. (revizija, prijedlog 7, paket IZBORNIK; vlasnik: "Odobravam sve prijedloge"): five groups that mirror the app's
+menu: Tokens, Influencers, Market, Guide, Pricing (Tokeni, Influenceri, Tržište, Vodič, Cijene). The phone menu shows
+each group's hub and at most PHONE more links (17 links; it had 36), the footer one line of the hubs (FOOT; 8 links
+with Hackathon, it had 39). The desktop dropdowns keep every row the old menu had, under the new groups, so no public
+page lost its link from the other pages. Pricing is the button the top bar and the phone menu already have.
+
 Other modules can add items without touching this file: a module listed in PLUGINS may define
-`nav_items(lang) -> [(group_key, href, label, description)]` (e.g. blog categories).
+`nav_items(lang) -> [(group_key, href, label, description)]` (e.g. blog categories). A fifth element names the href
+the item goes right after (it then joins that row's group). The group keys from before 8.12. still work (STARI).
 """
 import importlib
 
@@ -12,51 +19,76 @@ from ui.html import esc
 
 # group key -> (label, hub href, one-line description)
 GROUPS = {
-    "en": {"coins": ("Meme coins", "/solana-meme-coins", "Live data on the top 100 Solana meme coins"),
+    "en": {"tokens": ("Tokens", "/solana-meme-coins", "Live data on the top 100 Solana meme coins"),
            "kols": ("Influencers", "/influencers", "Every crypto influencer call measured"),
-           "tools": ("Tools", "/best-crypto-tools", "Crypto tools compared, with prices"),
-           "learn": ("Learn", "/blog", "Guides, tax, exchanges and a glossary")},
-    "hr": {"coins": ("Meme coini", "/hr/solana-meme-coini", "Podaci uživo o top 100 Solana meme coina"),
+           "market": ("Market", "/macro-situation", "Macro, launchpads and what survives after bonding"),
+           "guide": ("Guide", "/blog", "Rug check, how to buy, tools, glossary and the blog"),
+           "pricing": ("Pricing", "/pricing", "Plans and early access")},
+    "hr": {"tokens": ("Tokeni", "/hr/solana-meme-coini", "Podaci uživo o top 100 Solana meme coina"),
            "kols": ("Influenceri", "/hr/influenceri", "Svaki poziv kripto influencera izmjeren"),
-           "tools": ("Alati", "/hr/najbolji-kripto-alati", "Usporedba kripto alata s cijenama"),
-           "learn": ("Uči", "/hr/blog", "Vodiči, porezi, burze i rječnik")},
+           "market": ("Tržište", "/hr/makro-situacija", "Makro, launchpadi i što preživi nakon bondanja"),
+           "guide": ("Vodič", "/hr/blog", "Provjera ruga, kako kupiti, alati, rječnik i blog"),
+           "pricing": ("Cijene", "/hr/cijene", "Planovi i rani pristup")},
 }
+# the group whose link is the button in the top bar and at the end of the phone menu (ui/public._shell, mobile())
+CTA = "pricing"
+# how many links the phone menu shows after a group's hub
+PHONE = 3
+# the group keys plugins used before 8.12.
+STARI = {"coins": "tokens", "tools": "guide", "learn": "guide"}
+# plugin rows that belong to Market whatever group their module names (ui/marketpub, ui/makrosit)
+U_TRZISTE = ("/solana-market", "/hr/solana-trziste", "/macro-situation", "/hr/makro-situacija")
 
+# the order inside a group is the order here; the phone menu shows the hub and the first PHONE rows after it
 ITEMS = {
     "en": [
-        ("coins", "/solana-meme-coins", "Top 100 Solana meme coins", "Ranked by market cap, with charts"),
-        ("coins", "/solana-meme-coins/gainers", "Top gainers today", "Biggest 24 h price gains"),
-        ("coins", "/solana-meme-coins/trending", "Trending today", "Most traders in 24 h"),
-        ("coins", "/solana-meme-coins/new", "New coins", "Youngest coins in the top 100"),
-        ("coins", "/how-to-buy", "How to buy", "Step-by-step for every coin"),
-        ("coins", "/rug-check", "Rug checks", "Safety score for every coin"),
-        ("kols", "/influencers", "Influencer ranking", "Reached +15 %, rugs and clean calls"),   # 8.12.
+        ("tokens", "/solana-meme-coins", "Top 100 Solana meme coins", "Ranked by market cap, with charts"),
+        ("tokens", "/solana-meme-coins/gainers", "Top gainers today", "Biggest 24 h price gains"),
+        ("tokens", "/solana-meme-coins/trending", "Trending today", "Most traders in 24 h"),
+        ("tokens", "/solana-meme-coins/new", "New coins", "Youngest coins in the top 100"),
+        ("kols", "/influencers", "Influencer ranking", "Result, measured calls and verdict"),   # 8.12.
+        ("kols", "/check-influencer", "Check an influencer", "Free: what their calls returned"),   # 28.11.
         ("kols", "/glossary/call-power", "How we score calls", "What call power means"),
         ("kols", "/glossary/kol", "What is a KOL?", "Crypto influencers explained"),
-        ("kols", "/check-influencer", "Check an influencer", "Free: what their calls returned"),   # 28.11.
-        ("tools", "/best-crypto-tools", "All crypto tools", "The full comparison"),
-        ("tools", "/graduation-survival", "Graduation survival", "pump.fun, letsbonk, bags after bonding"),   # 2.12.
-        ("learn", "/blog", "Blog", "All articles"),
-        ("learn", "/glossary", "Crypto glossary", "Terms explained in plain words"),
-        ("learn", "/methodology", "How we measure", "Out of sample, after real cost"),   # 28.11.
+        ("market", "/solana-launchpads", "Launchpads", "pump.fun and the other launchpads in numbers"),
+        ("market", "/graduation-survival", "Graduation survival", "pump.fun, letsbonk, bags after bonding"),   # 2.12.
+        ("guide", "/blog", "Blog", "All articles"),
+        ("guide", "/rug-check", "Rug check", "Safety score for every coin"),
+        ("guide", "/how-to-buy", "How to buy", "Step-by-step for every coin"),
+        ("guide", "/best-crypto-tools", "Best crypto tools", "The full comparison"),
+        ("guide", "/glossary", "Crypto glossary", "Terms explained in plain words"),
+        ("guide", "/methodology", "How we measure", "Out of sample, after real cost"),   # 28.11.
+        ("pricing", "/pricing", "Pricing", "Plans and early access"),
     ],
     "hr": [
-        ("coins", "/hr/solana-meme-coini", "Top 100 Solana meme coina", "Po market capu, s grafovima"),
-        ("coins", "/hr/solana-meme-coini/rastuci", "Najveći rast danas", "Najveći skok cijene u 24 h"),
-        ("coins", "/hr/solana-meme-coini/popularni", "Popularni danas", "Najviše tradera u 24 h"),
-        ("coins", "/hr/solana-meme-coini/novi", "Novi coini", "Najmlađi coini u top 100"),
-        ("coins", "/hr/kako-kupiti", "Kako kupiti", "Korak po korak za svaki coin"),
-        ("coins", "/hr/provjera", "Provjera ruga", "Sigurnosna ocjena za svaki coin"),
-        ("kols", "/hr/influenceri", "Ljestvica influencera", "Doseglo +15 %, rugovi i čisti pozivi"),   # 8.12.
+        ("tokens", "/hr/solana-meme-coini", "Top 100 Solana meme coina", "Po market capu, s grafovima"),
+        ("tokens", "/hr/solana-meme-coini/rastuci", "Najveći rast danas", "Najveći skok cijene u 24 h"),
+        ("tokens", "/hr/solana-meme-coini/popularni", "Popularni danas", "Najviše tradera u 24 h"),
+        ("tokens", "/hr/solana-meme-coini/novi", "Novi coini", "Najmlađi coini u top 100"),
+        ("kols", "/hr/influenceri", "Ljestvica influencera", "Rezultat, izmjereni pozivi i presuda"),   # 8.12.
+        ("kols", "/hr/provjeri-influencera", "Provjeri influencera", "Besplatno: što su donijeli pozivi"),   # 28.11.
         ("kols", "/hr/rjecnik/moc-poziva", "Kako ocjenjujemo pozive", "Što znači moć poziva"),
         ("kols", "/hr/rjecnik/kol", "Što je KOL?", "Kripto influenceri objašnjeni"),
-        ("kols", "/hr/provjeri-influencera", "Provjeri influencera", "Besplatno: što su donijeli pozivi"),   # 28.11.
-        ("tools", "/hr/najbolji-kripto-alati", "Svi kripto alati", "Cijela usporedba"),
-        ("tools", "/hr/prezivljavanje-nakon-bondanja", "Preživljavanje nakon bondanja", "pump.fun, letsbonk, bags nakon bondanja"),
-        ("learn", "/hr/blog", "Blog", "Svi članci"),
-        ("learn", "/hr/rjecnik", "Kripto rječnik", "Pojmovi objašnjeni jednostavno"),
-        ("learn", "/hr/metodologija", "Kako mjerimo", "Izvan uzorka, nakon stvarnog troška"),   # 28.11.
+        ("market", "/hr/solana-launchpadi", "Launchpadi", "pump.fun i ostali launchpadi u brojkama"),
+        ("market", "/hr/prezivljavanje-nakon-bondanja", "Preživljavanje nakon bondanja", "pump.fun, letsbonk, bags nakon bondanja"),
+        ("guide", "/hr/blog", "Blog", "Svi članci"),
+        ("guide", "/hr/provjera", "Provjera ruga", "Sigurnosna ocjena za svaki coin"),
+        ("guide", "/hr/kako-kupiti", "Kako kupiti", "Korak po korak za svaki coin"),
+        ("guide", "/hr/najbolji-kripto-alati", "Najbolji kripto alati", "Cijela usporedba"),
+        ("guide", "/hr/rjecnik", "Kripto rječnik", "Pojmovi objašnjeni jednostavno"),
+        ("guide", "/hr/metodologija", "Kako mjerimo", "Izvan uzorka, nakon stvarnog troška"),   # 28.11.
+        ("pricing", "/hr/cijene", "Cijene", "Planovi i rani pristup"),
     ],
+}
+# the footer line: these rows of the menu, in this order, each only while the menu has it ("Hackathon" stays right after
+# the tracker link until ui/hackathon.MENU takes it out of the menu). Pricing, the methodology, the free check, the
+# cookie settings and the language switch are the footer's own second line (ui/public._foot_extra,
+# ui/naslovnica.footer_html), so they are not repeated here.
+FOOT = {
+    "en": ("/solana-meme-coins", "/influencers", "/macro-situation", "/graduation-survival", "/hackathon", "/rug-check",
+           "/how-to-buy", "/blog"),
+    "hr": ("/hr/solana-meme-coini", "/hr/influenceri", "/hr/makro-situacija", "/hr/prezivljavanje-nakon-bondanja",
+           "/hr/hackathon", "/hr/provjera", "/hr/kako-kupiti", "/hr/blog"),
 }
 
 PLUGINS = ("ui.blog", "ui.coinseo", "ui.botguides", "ui.marketpub", "ui.makrosit",   # 4.12.: Macro situation
@@ -70,43 +102,71 @@ def _tools_items(lang):
     except Exception:  # noqa: BLE001
         return []
     base = "/best-crypto-tools/" if lang == "en" else "/hr/najbolji-kripto-alati/"
-    return [("tools", base + c[f"{lang}_slug"], c[lang]["short"], "") for c in T.CATS]
+    taken = {n for _k, _h, n, _d in ITEMS[lang]}   # a category named like a fixed row (Provjera ruga) says what it is
+    note = "Tools compared" if lang == "en" else "Usporedba alata"
+    return [("guide", base + c[f"{lang}_slug"], c[lang]["short"], note if c[lang]["short"] in taken else "")
+            for c in T.CATS]
 
 
-def menu(lang):
-    """[(key, label, hub, desc, [(href, label, desc)])] in display order."""
-    lang = "en" if lang == "en" else "hr"
-    items = list(ITEMS[lang]) + _tools_items(lang)
+def _items(lang):
+    """Every menu row as (group key, href, label, description, the href it follows or None): the fixed rows, the tool
+    categories, then what the plugins add. Old group keys are mapped to the new groups (STARI, U_TRZISTE) and a row
+    that follows another one joins that row's group."""
+    raw = list(ITEMS[lang]) + _tools_items(lang)
     for mod in PLUGINS:
         try:
             fn = getattr(importlib.import_module(mod), "nav_items", None)
             if fn:
-                items += [tuple(x) for x in fn(lang)]
+                raw += [tuple(x) for x in fn(lang)]
         except Exception:  # noqa: BLE001  (a broken plugin must not take the menu down)
             pass
-    seen, out = set(), []
-    for key, (label, hub, desc) in GROUPS[lang].items():
-        rows, later = [], []
-        for k, h, n, d, *after in items:   # an optional 5th element: the href the item goes right after
-            if k == key and h not in seen:
-                seen.add(h)
-                (later if after else rows).append(((h, n, d), after[0] if after else None))
-        rows = [r for r, _a in rows]
-        for r, a in later:
-            i = next((j + 1 for j, x in enumerate(rows) if x[0] == a), len(rows))
-            rows.insert(i, r)
-        out.append((key, label, hub, desc, rows))
+    out = []
+    for k, h, n, d, *after in raw:
+        k = "market" if h in U_TRZISTE else STARI.get(k, k)
+        out.append([k, h, n, d, after[0] if after else None])
+    group = {h: k for k, h, _n, _d, _a in out}
+    for row in out:
+        if row[4] in group:
+            row[0] = group[row[4]]
     return out
 
 
+def _menu(lang):
+    """[(key, label, hub, desc, [(href, label, desc, the href it follows or None)])]: see menu()."""
+    lang = "en" if lang == "en" else "hr"
+    items = _items(lang)
+    seen, out = set(), []
+    for key, (label, hub, desc) in GROUPS[lang].items():
+        rows, later = [], []
+        for k, h, n, d, after in items:
+            if k == key and h not in seen:
+                seen.add(h)
+                (later if after else rows).append((h, n, d, after))
+        for r in later:
+            i = next((j + 1 for j, x in enumerate(rows) if x[0] == r[3]), len(rows))
+            rows.insert(i, r)
+        first = [r for r in rows if r[0] == hub] or [(hub, label, desc, None)]   # the hub leads its group
+        out.append((key, label, hub, desc, first[:1] + [r for r in rows if r[0] != hub]))
+    return out
+
+
+def menu(lang):
+    """[(key, label, hub, desc, [(href, label, desc)])] in display order; the first row of a group is its hub."""
+    return [(k, label, hub, desc, [r[:3] for r in rows]) for k, label, hub, desc, rows in _menu(lang)]
+
+
 def nav(lang):
-    """Desktop top bar: each group is a link to its hub with a dropdown (CSS only, works on hover and keyboard focus)."""
+    """Desktop top bar: each group is a link to its hub with a dropdown (CSS only, works on hover and keyboard focus).
+    The group of the top bar's own button (CTA) has no dropdown; a long group opens in two columns."""
     out = []
-    for _k, label, hub, _d, rows in menu(lang):
+    for k, label, hub, _d, rows in menu(lang):
+        if k == CTA:
+            continue
         dd = "".join(f"<a href={h}><b>{esc(n)}</b>" + (f"<span>{esc(d)}</span>" if d else "") + "</a>"
                      for h, n, d in rows)
+        cls = "'ddm ddw'" if len(rows) > 12 else "ddm"
         out.append(f"<div class='dd hm'><a class=lnk href={hub} aria-haspopup=true aria-expanded=false>{esc(label)} <i>▾</i></a>"
-                   f"<div class=ddm>{dd}</div></div>")
+                   f"<div class={cls}>{dd}</div></div>")
     return "".join(out) + DD_JS
 
 
@@ -126,25 +186,33 @@ DD_JS = ("<script>(function(){if(window.__dd)return;window.__dd=1;var T=matchMed
 
 
 def mobile(lang):
-    """Phones: ☰ opens all groups (a <details> element, no JS)."""
-    # 28.11.: the one call to action of the public site is the prices page (no more "request access" to a bot)
-    home, req = ("/pricing", "Pricing") if lang == "en" else ("/hr/cijene", "Cijene")
-    groups = "".join(f"<p class=mg>{esc(label)}</p>" + "".join(f"<a href={h}>{esc(n)}</a>" for h, n, _d in rows)
-                     for _k, label, _hub, _d, rows in menu(lang))
-    return (f"<details class=mnav><summary aria-label=Menu>☰</summary><div>{groups}"
-            f"<a class='btn p sm' href={home}>{req}</a></div></details>")
+    """Phones: ☰ opens the groups (a <details> element, no JS): under each name the group's hub and at most PHONE
+    more links, then the one button (the CTA group: the prices page, 28.11.). 4 x (1 + 3) + 1 = 17 links at most."""
+    lang = "en" if lang == "en" else "hr"
+    groups, cta = [], None
+    for k, label, hub, _d, rows in menu(lang):
+        if k == CTA:
+            cta = (hub, label)
+            continue
+        groups.append(f"<p class=mg>{esc(label)}</p>" + "".join(f"<a href={h}>{esc(n)}</a>" for h, n, _x in rows[:1 + PHONE]))
+    home, req = cta or (("/pricing", "Pricing") if lang == "en" else ("/hr/cijene", "Cijene"))
+    return (f"<details class=mnav><summary aria-label=Menu>☰</summary><div>{''.join(groups)}"
+            f"<a class='btn p sm' href={home}>{esc(req)}</a></div></details>")
 
 
 def footer(lang):
-    cols = "".join(f"<div><b><a href={hub}>{esc(label)}</a></b>" + "".join(f"<a href={h}>{esc(n)}</a>" for h, n, _d in rows)
-                   + "</div>" for _k, label, hub, _d, rows in menu(lang))
-    return f"<div class=fcols>{cols}</div>"
+    """One line of links under every public page: the rows of FOOT the menu has. 8 links with Hackathon, 7 without."""
+    lang = "en" if lang == "en" else "hr"
+    by = {h: n for _k, _l, _h, _d, rows in menu(lang) for h, n, _x in rows}
+    return "<p class=fcols>" + "".join(f"<a href={h}>{esc(by[h])}</a>" for h in FOOT[lang] if h in by) + "</p>"
 
 
 def explore(lang):
     """Landing page: one card per group with its links."""
     out = []
-    for _k, label, hub, desc, rows in menu(lang):
+    for k, label, hub, desc, rows in menu(lang):
+        if k == CTA:
+            continue
         links = "".join(f"<a href={h}>{esc(n)} →</a>" for h, n, _d in rows[:8])
         out.append(f"<div class=exc><a class=exh href={hub}><b>{esc(label)}</b><span>{esc(desc)}</span></a>"
                    f"<div class=exl>{links}</div></div>")
@@ -220,6 +288,9 @@ box-shadow:0 24px 60px -24px rgba(11,18,32,.35);z-index:100;transition:opacity .
 .dd:before{content:"";position:absolute;left:-14px;right:-14px;top:100%;height:14px}
 .ddm a{display:block;padding:9px 12px;border-radius:10px}.ddm a:hover{background:var(--soft)}
 .ddm b{display:block;font-size:14.5px;font-weight:600;color:var(--fg)}.ddm span{display:block;font-size:12.5px;color:var(--mut)}
+.ddm.ddw{grid-template-columns:1fr 1fr;column-gap:6px;min-width:560px;left:auto;right:-14px;
+ max-height:calc(100vh - 64px);overflow-y:auto}
+@media(max-width:1100px){.ddm.ddw{grid-template-columns:1fr;min-width:280px;left:-14px;right:auto}}
 .mnav{display:none;position:relative}.mnav summary{list-style:none;cursor:pointer;font-size:22px;line-height:1;padding:6px 4px}
 .mnav summary::-webkit-details-marker{display:none}.mnav summary:after{content:none!important}
 .mnav>div{position:absolute;right:0;top:44px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px 8px 10px;
@@ -228,9 +299,8 @@ width:min(300px,86vw);max-height:75vh;overflow:auto;box-shadow:0 20px 50px -20px
 .mnav .mg{margin:10px 12px 2px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
 .mnav>div a.btn{display:flex!important;margin-top:8px;color:#fff}
 @media(max-width:760px){.mnav{display:block}}
-.fcols{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;text-align:left;margin:0 auto 28px;max-width:1040px}
-.fcols div{display:grid;gap:6px;align-content:start}.fcols b a{color:var(--fg);font-size:14px}.fcols a{color:var(--mut);font-size:13.5px}
-.fcols a:hover{color:var(--fg)}@media(max-width:760px){.fcols{grid-template-columns:1fr 1fr}}
+.fcols{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px;margin:0 auto 14px;max-width:1040px}
+.fcols a{color:var(--fg);font-size:14px;font-weight:550}.fcols a:hover{color:var(--acc)}
 .exg{margin-top:22px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px}@media(max-width:960px){.exg{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.exg{grid-template-columns:1fr}}
 .exc{border:1px solid var(--line);border-radius:20px;padding:20px;background:#fff}

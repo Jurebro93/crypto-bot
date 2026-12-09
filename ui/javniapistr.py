@@ -148,6 +148,11 @@ do_not_copy · not_proven_yet · not_proven · not_rated; <b>copyable</b> (da/ne
 izmjerenim pozivima starijim od 24 h: measured_calls, enough_data, price_up_after_1h_share,
 reached_plus_15pct_in_24h_share, median_24h_return, fell_90pct_share (udjeli 0–1), vs_median_account (better · same ·
 worse), measured_since.</td></tr>
+<tr><td><code>following_first_calls</code></td><td>U istom odgovoru, za X račune: što bi donijelo praćenje prvih poziva
+računa u zadnjih 30 dana, iste brojke kao na njegovoj stranici. first_calls, measured_calls, verdict (paid_to_follow ·
+one_token_carries_the_plus · not_worth_following · too_few_measured_calls), result_after_cost,
+result_after_cost_without_best_token, up_a_day_later, up_a_day_later_share i njegov raspon, early_share, fade,
+checked_posts, deleted_posts, call_power. Podatak koji nemamo je null, a ne nula.</td></tr>
 <tr><td><code>/api/v1/signals?limit=50</code></td><td>Do 50 nedavnih signala: token, symbol, kind (social_call ·
 wallet_buy · market_scan), callers, first_seen_ts (unix, na minutu), market_cap_usd, risk; uz zakašnjeli plan i
 change_24h_after_first_call. Tokeni s premalim market capom se ne navode.</td></tr>

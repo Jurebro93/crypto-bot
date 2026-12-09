@@ -10,8 +10,9 @@ small inline SVG draws the token's path since graduation from the points the che
 
 Never: the pasted text in the URL path (the form is a POST to the same path), the pasted text echoed back when it is
 not a token, a wallet address on the page (one exception, owner 8.12.2026: the wallet that launched the token, as a
-block explorer link next to counts and dates of its earlier graduations; see _creator), anything stored. GET carries only what our own links carry: ?token=<mint>
-and ?pool=<pool> (the pool is resolved from the tracker's database only). The page is noindex, nofollow, no-store,
+block explorer link next to counts and dates of its earlier graduations; see _creator), anything stored. GET carries only what our own links carry: ?token=<mint>,
+?pool=<pool> (the pool is resolved from the tracker's database only) and ?example=rug|creator (9.12., HK5: a real
+graduation the tracker picked, resolved again on each request; the link itself carries no address). The page is noindex, nofollow, no-store,
 without a canonical link, not in the sitemap; run_ui calls handle() before ui/public.route (integrator hook).
 """
 import math
@@ -41,10 +42,17 @@ T = {
         "ph": "Token address (mint)",
         "btn": "Check",
         "example": "Try the latest graduation",
+        # 9.12. (HK5): two more one-click examples, each a real graduation from the tracker (the link names only its kind)
+        "ex_rug": "A rug in the first 6 hours",
+        "ex_creator": ("From a wallet with {n} earlier graduation", "From a wallet with {n} earlier graduations"),
         "nothing_kept": "Nothing you paste is stored. A wallet address gets no answer.",
         "checked": "Checked at {t}",
         "f_lp": "Launchpad", "f_at": "Graduated at", "f_fdv0": "FDV at graduation", "f_fdvn": "FDV now",
-        "f_fdv7": "FDV at 7 days", "f_liq": "Liquidity (CoinGecko)",
+        "f_fdv7": "FDV at 7 days", "f_liq": "Liquidity (CoinGecko)", "f_noliq": "no liquidity",
+        # 9.12. (HK5): what this one answer took from outside, counted as the check made it (no extra call)
+        "calls": "This answer took {x}.", "calls_and": " and ", "calls_none": "Answered from our database, no outside call.",
+        "calls_recent": "No new outside call: this answer reuses a check from the last few minutes.",
+        "calls_cg": ("{n} CoinGecko call", "{n} CoinGecko calls"), "calls_rpc": ("{n} Solana read", "{n} Solana reads"),
         "links": "Check it yourself",
         "l_mint": "Token on Solscan", "l_pool": "Pool on Solscan", "l_gt": "Pool on GeckoTerminal",
         "copy": "Link to this check",
@@ -75,10 +83,17 @@ T = {
         "ph": "Adresa tokena (mint)",
         "btn": "Provjeri",
         "example": "Probaj zadnje bondanje",
+        "ex_rug": "Rug u prvih 6 sati",
+        "ex_creator": ("Od novčanika s {n} ranijim bondanjem", "Od novčanika s {n} ranija bondanja",
+                       "Od novčanika s {n} ranijih bondanja"),
         "nothing_kept": "Ništa što zalijepiš ne spremamo. Za adresu novčanika nema odgovora.",
         "checked": "Provjereno {t}",   # the time already reads "8. 12. 2026. u 10:09 UTC"
         "f_lp": "Launchpad", "f_at": "Bondao", "f_fdv0": "FDV pri bondanju", "f_fdvn": "FDV sada",
-        "f_fdv7": "FDV nakon 7 dana", "f_liq": "Likvidnost (CoinGecko)",
+        "f_fdv7": "FDV nakon 7 dana", "f_liq": "Likvidnost (CoinGecko)", "f_noliq": "nema likvidnosti",
+        "calls": "Za ovaj odgovor: {x}.", "calls_and": " i ", "calls_none": "Odgovoreno iz naše baze, bez vanjskog poziva.",
+        "calls_recent": "Bez novog vanjskog poziva: ovaj odgovor koristi provjeru iz zadnjih nekoliko minuta.",
+        "calls_cg": ("{n} poziv CoinGecku", "{n} poziva CoinGecku", "{n} poziva CoinGecku"),
+        "calls_rpc": ("{n} čitanje sa Solane", "{n} čitanja sa Solane", "{n} čitanja sa Solane"),
         "links": "Provjeri sam",
         "l_mint": "Token na Solscanu", "l_pool": "Pool na Solscanu", "l_gt": "Pool na GeckoTerminalu",
         "copy": "Poveznica na ovu provjeru",
@@ -104,7 +119,7 @@ CSS = """<style>
 border-radius:12px;width:100%;box-sizing:border-box;font-family:ui-monospace,Menlo,monospace}
 .ltc-f button{align-self:flex-start;font-size:16px;padding:10px 22px;border-radius:12px;border:0;background:var(--acc);
 color:#fff;font-weight:650;cursor:pointer}
-.ltc-ex,.ltc-nk,.ltc-t{color:var(--mut);font-size:14px;margin:4px 0}
+.ltc-ex,.ltc-nk,.ltc-t,.ltc-cl{color:var(--mut);font-size:14px;margin:4px 0}
 .ltc-res{border:1px solid var(--line);border-radius:18px;background:#fff;padding:16px;margin:12px 0;max-width:760px}
 .ltc-h{font-size:19px;font-weight:700;line-height:1.4;margin:0 0 8px;overflow-wrap:anywhere}
 .ltc-nm{font-size:15px;margin:0 0 4px;overflow-wrap:anywhere}
@@ -165,13 +180,59 @@ def _example_pool():
         return None
 
 
+EXAMPLES = ("rug", "creator")
+
+
+def examples():
+    """9.12. (HK5): the one-click examples, from the tracker's computed summary (0 outside calls): {"rug": pool or None,
+    "creator": (pool, earlier graduations) or None}. A link to one carries only its kind (?example=rug), never the
+    address, so the judges' page can show it; the check resolves the kind again when it is opened."""
+    out = {"rug": None, "creator": None}
+    try:
+        from ui import longtailpub as LT
+        data, state = LT.summary()
+        if state != "ok" or not isinstance(data, dict):
+            return out
+        ex = (data.get("lt2") or {}).get("examples")
+        ex = ex if isinstance(ex, dict) else {}
+        out["rug"] = _addr(ex.get("rug"))
+        cr = ex.get("creator") if isinstance(ex.get("creator"), dict) else {}
+        prior = cr.get("prior")
+        if _addr(cr.get("pool")) and isinstance(prior, int) and not isinstance(prior, bool) and prior > 0:
+            out["creator"] = (cr["pool"], prior)
+    except Exception:  # noqa: BLE001 - the page works without the examples
+        pass
+    return out
+
+
+def example_links(lang, ex=None):
+    """[(href, label)] of the examples that exist now, in EXAMPLES order; [] when there is none."""
+    ex = examples() if ex is None else ex
+    t, path, out = T[lang], PATHS[lang], []
+    if ex.get("rug"):
+        out.append((f"{path}?example=rug", t["ex_rug"]))
+    if ex.get("creator"):
+        out.append((f"{path}?example=creator", _form_n(ex["creator"][1], t["ex_creator"], lang)))
+    return out
+
+
+def _example_by_kind(kind):
+    """The pool behind ?example=<kind> now, or None (an unknown kind, or no such graduation yet)."""
+    if kind not in EXAMPLES:
+        return None
+    v = examples().get(kind)
+    return v[0] if isinstance(v, tuple) else v
+
+
 def _form(lang, example=True):
     t, path = T[lang], PATHS[lang]
     ex = ""
     if example:
         pool = _example_pool()
-        if pool:
-            ex = f"<p class=ltc-ex><a href=\"{path}?pool={pool}\" rel=nofollow>{esc(t['example'])} →</a></p>"
+        links = ([(f"{path}?pool={pool}", t["example"])] if pool else []) + example_links(lang)
+        if links:
+            ex = "<p class=ltc-ex>" + " · ".join(f"<a href=\"{esc(h)}\" rel=nofollow>{esc(x)} →</a>"
+                                                 for h, x in links) + "</p>"
     # the field is always empty: nothing pasted is ever written back into the page
     return (f"<form class=ltc-f method=post action=\"{path}\"><label for=ltc-token>{esc(t['label'])}</label>"
             f"<input type=text id=ltc-token name=token maxlength={MAX_INPUT} autocomplete=off autocapitalize=off "
@@ -198,11 +259,40 @@ def _facts(res, lang):
         if fate.get("now_x") is not None:
             past = (res.get("age_h") or 0) >= 168
             out.append((t["f_fdv7" if past else "f_fdvn"], _usd(fdv0 * fate["now_x"], lang)))
-    if isinstance(res.get("liq_usd"), (int, float)) and res["liq_usd"] >= 1:   # below 1 $ nothing, never "0 $"
-        out.append((t["f_liq"], _usd(res["liq_usd"], lang)))
+    liq = res.get("liq_usd")
+    if isinstance(liq, (int, float)) and not isinstance(liq, bool) and liq == liq:   # unknown (None): nothing
+        out.append((t["f_liq"], _usd(liq, lang) if liq >= 1 else t["f_noliq"]))     # below 1 $: words, never "0 $"
     if not out:
         return ""
     return "<div class=ltc-fx>" + "".join(f"<div><span>{esc(k)}</span><b>{esc(v)}</b></div>" for k, v in out) + "</div>"
+
+
+def _form_n(n, forms, lang):
+    """"1 CoinGecko call" / "2 CoinGecko calls"; HR with its three forms (1 poziv, 2 poziva, 5 poziva)."""
+    if lang == "hr":
+        from ui import longtailpub as LT
+        return LT._hr_form(n, *forms).format(n=n)
+    return (forms[0] if n == 1 else forms[1]).format(n=n)
+
+
+def calls_line(res, lang):
+    """9.12. (HK5): one line under the result: the CoinGecko calls and Solana reads this answer made (as longtail/check
+    counted them while it made them), or "answered from our database" when it made none (for a token outside the
+    sample: "reuses a check from the last few minutes"). "" when there is nothing to
+    say (no count, or an input that got no answer: invalid, busy, unavailable)."""
+    t, c = T[lang], res.get("calls")
+    if not isinstance(c, dict):
+        return ""
+    cg, rpc = (c.get(k) if isinstance(c.get(k), int) and not isinstance(c.get(k), bool) else 0 for k in ("cg", "rpc"))
+    if cg <= 0 and rpc <= 0:
+        if res.get("state") in (None, "invalid", "busy", "unavailable"):
+            return ""
+        # a token outside our sample answered without a call came from the check's short memory of an earlier
+        # answer (its CoinGecko part), not from our database
+        recent = c.get("cached") is True and not res.get("in_sample")
+        return f"<p class=ltc-cl>{esc(t['calls_recent' if recent else 'calls_none'])}</p>"
+    bits = ([_form_n(cg, t["calls_cg"], lang)] if cg > 0 else []) + ([_form_n(rpc, t["calls_rpc"], lang)] if rpc > 0 else [])
+    return f"<p class=ltc-cl>{esc(t['calls'].format(x=t['calls_and'].join(bits)))}</p>"
 
 
 def _links(res, lang):
@@ -488,6 +578,7 @@ def _result(res, lang, path, con=None):
     parts.append(_similar_long(res, lang))
     if res.get("checked_ts"):
         parts.append(f"<p class=ltc-t>{esc(t['checked'].format(t=_utc(res['checked_ts'], lang)))}</p>")
+    parts.append(calls_line(res, lang))
     parts.append(_facts(res, lang))
     parts.append(_links(res, lang))
     parts.append(_copy(res, lang, path))
@@ -513,7 +604,7 @@ def _page(lang, body, name=""):
 
 def handle(method, path, qs, form, client, ua, lang, *, con=None, now=None, fetch=None):
     """(code, html bytes) for one of PATHS. GET without token/pool: the empty form (0 outside calls). POST: the form's
-    `token` (at most MAX_INPUT bytes). GET ?token= / ?pool=: our own links. Never raises."""
+    `token` (at most MAX_INPUT bytes). GET ?token= / ?pool= / ?example=: our own links. Never raises."""
     lang = "hr" if lang == "hr" else "en"
     path = path if is_path(path) else PATHS[lang]
     qs, form = qs or {}, form or {}
@@ -527,6 +618,10 @@ def handle(method, path, qs, form, client, ua, lang, *, con=None, now=None, fetc
             text = str(qs.get("token"))[:MAX_INPUT]
         elif qs.get("pool") is not None:
             pool = str(qs.get("pool"))[:MAX_INPUT]
+        elif qs.get("example") is not None:
+            pool = _example_by_kind(str(qs.get("example"))[:20])   # 9.12. (HK5): our own example links
+            if pool is None:   # no such graduation (any more): the empty form, nothing checked
+                return 200, _page(lang, _form(lang)).encode("utf-8")
         else:
             return 200, _page(lang, _form(lang)).encode("utf-8")
         from longtail import check as K

@@ -11,7 +11,7 @@ from ui.cols import CSS as COLS_CSS, JS as COLS_JS
 from ui import favicon as _fav  # noqa: E402
 
 # Menu: a few plain groups, every page with an icon and a one-line description. The same list drives the side menu
-# (laptop), the drawer + bottom bar (phone), the "Gdje je što" page and the page part of the search box.
+# (laptop), the bottom bar (phone), the "Račun" page and the page part of the search box.
 def _p(href, icon, name, desc, kw=""):
     return {"href": href, "icon": icon, "name": name, "desc": desc, "kw": kw}
 
@@ -26,7 +26,7 @@ AP_GROUP = "Pravi trade" if AP_OFF else "Autopilot"
 # 8.12. (vlasnik: "Podaci Solana Launchpad, ko kupuje prije pumpe, provjera ruga s izmjerenom točnošću, ishod svakog
 # poziva nakon troška ... preteško naći da se drugačije zove kada se uđe u aplikaciju"; USKLADI-IZBORNIK): the four data
 # sets the home page promises (ui/naslovnica.py T[lang]["prods"]) carry ONE name in the app, in the home page's order:
-# the menu, the "Više" page, the search list and the row of four links on top of Pregled (ui/pocetna.py) all read
+# the menu, the search list and the row of four links on top of Pregled (ui/pocetna.py) all read
 # this list. The description is the home page's headline.
 CETIRI = [
     _p("/kol", "📣", "Influenceri", "Ishod svakog poziva, nakon troška.",
@@ -39,84 +39,174 @@ CETIRI = [
        "launchpad launchpadi pump.fun pumpfun bonk letsbonk meteora trenchevi volumen promet market tržište"),
 ]
 
-SECTIONS = [
-    # 19.11. (vlasnik: fokus na novčanike koji kupuju prije pumpe, zatim midcapovi): Pregled, Novčanici, Tokeni lead the
-    # menu, the phone bar and the map. 8.12. (USKLADI-IZBORNIK): Pregled, then the four data sets of the home page in
-    # its order (CETIRI), then Tokeni; Launchpadi (/market) left "Sustav"
-    ("Glavno", [
-        _p("/pregled", "🏠", "Pregled", "Što alat sada radi: novčanici koji kupuju prije pumpe" + ("" if AP_OFF else ", Autopilot")
-           + " i midcapovi koji su skočili.",
-           "overview home početna pregled start nadzorna ploča dashboard sažetak"),
-        *CETIRI,
-        _p("/tokens", "🪙", "Tokeni", "Midcap tokeni koje pratimo (od 2 M $) i oni koji su nedavno skočili.",
-           "midcap tokeni lista coin skok pumpa popis"),
-    ]),
-    ("Novčanici i tokeni", [
-        _p("/dugorocno", "🌱", "Dugoročni", "Sigurniji stariji tokeni koji se oporavljaju i rastu.",
-           "dugorocno long term preživjeli veliki holderi burze"),
-        # 27.11. (vlasnik: novčanici grupirani u osobe s izmišljenim imenima; osobe/, ui/osobe.py): behind the login
-        _p("/osobe", "🕵", "Osobe iza novčanika", "Novčanici grupirani u osobe: profil, pumpe, snopovi i grupni pozivi.",
-           "osobe profil grupe novčanika bundle snop povezani walleti tko stoji iza"),
-        _p("/strategije", "🏁", "Usporedba strategija", "Midcap strategije u demu, jedna uz drugu.",
-           "strategije usporedba demo midcap"),
-        # 20.11. (vlasnik: BTC i Fear & Greed uz skokove i padove tokena; market/trziste.py)
-        _p("/trziste", "🌦", "Tržište i tokeni", "BTC, strah i pohlepa i volumen meme platformi uz skokove i padove "
-           "tokena.", "btc bitcoin fear greed strah pohlepa režim tržište korelacija skokovi padovi manipulacija"),
-        # 24.11. (vlasnik: "želim to sve prikazano u frontendu, raspoređeno po tabovima"): the BNB Smart Chain job (bnb/)
-        _p("/bnb", "🟡", "BNB Chain", "Pumpe na BNB Smart Chainu, novčanici koji kupuju prije njih i mjerenje praćenja.",
-           "bnb bsc binance smart chain pumpe novčanici prije pumpe pancakeswap"),
-    ]),
-    ("Alati", [
-        _p("/izvjestaj", "📰", "Jutarnji izvještaj", "Dnevni sažetak, gotov prije 8 h.", "email mail report sažetak"),
-        _p("/nas-token", "🪙", "Naš token", "Naš vlastiti Solana meme token.",
-           "token generator trezor vault sef lansiraj pump.fun meme coin marketing suradnja strategija promocija"),
-        _p("/pojmovnik", "📖", "Pojmovnik", "Što znači svaki pojam i broj.",
-           "objašnjenje pojmovi rječnik značenje help pomoć info"),
-        _p("/novo", "✨", "Što je novo", "Sve što je dodano u aplikaciju, po datumima.",
-           "novosti novo promjene dnevnik log povijest update changelog dodano"),
-        _p("/mapa", "🧭", "Sve stranice", "Sve stranice na jednom mjestu.", "izbornik mapa pomoć help gdje je što"),
-    ]),
-    (AP_GROUP, [
-        _p("/pravi-trade", "💰", "Pravi trade", "Ručna kupnja vlasnika, otvorene pozicije i kill switch.",
-           "pravi trade pravi novac wallet ručna kupnja prodaja kill switch")
-        if AP_OFF else
-        _p("/pravi-trade", "💰", "Autopilot", "Bot trguje pravim novcem iz tvog walleta, po onima koje odabereš.",
-           "pravi trade pravi novac live trading wallet phantom jupiter prekidač limit kupnja prodaja autopilot usdc"),
-    ]),
-    ("Sustav", [
-        # 19.11. (vlasnik: "the admin must have a dashboard with more data about the wallets"): the owner only
-        _p("/novcanici-admin", "👛", "Novčanici: administracija", "Grupe koje kupuju prije pumpe, bundle, isključeni, "
-           "test kopiranja, povijest i veliki holderi.", "insajderi kupuje prije pumpe bundle novčanici admin pnl holderi"),
-        _p("/criteria", "📏", "Pravila", "Pravila po kojima bot ocjenjuje.", "kriteriji criteria"),
-        _p("/analitika", "📈", "Analitika", "Posjete s Googlea.", "google search console gsc seo klikovi prikazi upiti posjete"),
-        _p("/usage", "💸", "Potrošnja", "Koliko trošimo na servise.", "trošak budžet krediti"),
-        _p("/zahtjevi", "📨", "Pozivnice i zahtjevi", "Linkovi za registraciju i tko je zatražio pristup.",
-           "pristup zahtjev pozivnica invite lista čekanja novi korisnici registracija"),
-        _p("/outputs", "🗂", "Izvještaji modula", "Pisani izvještaji pojedinih dijelova bota.", "outputs datoteke"),
-        _p("/korisnici", "👥", "Korisnici i uloge", "Tko što smije vidjeti i raditi u aplikaciji.",
-           "uloge admin prijatelj osnovni pristup prava korisnici dozvole"),
-    ]),
-]
-# the three things the app is about (Nicholas 2.11.): they lead the menu, Pregled, the phone bar and the map
-CORE = ("Glavno",)
-BONUS = None   # 19.11.: Natjecanje is gone (vlasnik: "Makni natjecanje")
-# menu groups only an admin sees (UI_ADMINS); everyone else still reaches the pages by link or search
-# 9.11. (Jure): Autopilot is for the administrators only: shown to them at the top of the menu, highlighted (see
-# autopilot_link); everybody else gets a copy without it (ui/admstrip strips adm-only elements server-side)
+# 8.12. (revizija, prijedlog 7, paket IZBORNIK; vlasnik: "Odobravam sve prijedloge"): the app menu is FIVE items and
+# every page lives under one of them, at most two taps away (the item, then a link on its page). Which five is this
+# ONE line. Built: option (b) of the owner's decision 3 (still open): Tokeni, Influenceri, Novčanici, Tržište, Račun.
+# Option (a), the text of the approved proposal, is the same line with
+#     PET = ("/tokens", "/kol", "/trziste", "/vodic", "/racun")
+# and nothing else changes: Novčanici then live under Tokeni and Vodič becomes its own item (DOM below).
+PET = ("/tokens", "/kol", "/wallets", "/trziste", "/racun")
+# the laptop menu lists the five in the order of the home page's names (CETIRI: Influenceri, Novčanici, then the item
+# that holds Provjera ruga, then the one that holds Launchpadi); False = the order of PET, as in the phone bar
+REDOM_NASLOVNICE = True
+
+# every page of the menu by its address; name and description are the ones the page had in the old menu
+_STR = {p["href"]: p for p in [
+    _p("/pregled", "🏠", "Pregled", "Što alat sada radi: novčanici koji kupuju prije pumpe" + ("" if AP_OFF else ", Autopilot")
+       + " i midcapovi koji su skočili.",
+       "overview home početna pregled start nadzorna ploča dashboard sažetak"),
+    *CETIRI,
+    _p("/tokens", "🪙", "Tokeni", "Midcap tokeni koje pratimo (od 2 M $) i oni koji su nedavno skočili.",
+       "midcap tokeni lista coin skok pumpa popis"),
+    _p("/dugorocno", "🌱", "Dugoročni", "Sigurniji stariji tokeni koji se oporavljaju i rastu.",
+       "dugorocno long term preživjeli veliki holderi burze"),
+    # 27.11. (vlasnik: novčanici grupirani u osobe s izmišljenim imenima; osobe/, ui/osobe.py): behind the login
+    _p("/osobe", "🕵", "Osobe iza novčanika", "Novčanici grupirani u osobe: profil, pumpe, snopovi i grupni pozivi.",
+       "osobe profil grupe novčanika bundle snop povezani walleti tko stoji iza"),
+    _p("/strategije", "🏁", "Usporedba strategija", "Midcap strategije u demu, jedna uz drugu.",
+       "strategije usporedba demo midcap"),
+    # 20.11. (vlasnik: BTC i Fear & Greed uz skokove i padove tokena; market/trziste.py). 8.12. (IZBORNIK): the menu
+    # item is "Tržište"; the page keeps its own title
+    _p("/trziste", "🌦", "Tržište", "BTC, strah i pohlepa i volumen meme platformi uz skokove i padove "
+       "tokena.", "btc bitcoin fear greed strah pohlepa režim tržište korelacija skokovi padovi manipulacija tokeni"),
+    # 24.11. (vlasnik: "želim to sve prikazano u frontendu, raspoređeno po tabovima"): the BNB Smart Chain job (bnb/)
+    _p("/bnb", "🟡", "BNB Chain", "Pumpe na BNB Smart Chainu, novčanici koji kupuju prije njih i mjerenje praćenja.",
+       "bnb bsc binance smart chain pumpe novčanici prije pumpe pancakeswap"),
+    # 8.12. (IZBORNIK): the two new pages (ui/racun.py, ui/vodic.py)
+    _p("/racun", "👤", "Račun", "Postavke, vodič, novosti i pretplata.",
+       "račun racun profil postavke pretplata odjava više izbornik"),
+    _p("/vodic", "🧭", "Vodič", "Pojmovnik s pretragom, kako mjerimo i blog.",
+       "vodič vodic pomoć help pojmovnik metoda metodologija blog objašnjenje sve stranice mapa gdje je što"),
+    _p("/pojmovnik", "📖", "Pojmovnik", "Što znači svaki pojam i broj.",
+       "objašnjenje pojmovi rječnik značenje help pomoć info"),
+    _p("/novo", "✨", "Što je novo", "Sve što je dodano u aplikaciju, po datumima.",
+       "novosti novo promjene dnevnik log povijest update changelog dodano"),
+    _p("/nas-token", "🪙", "Naš token", "Naš vlastiti Solana meme token.",
+       "token generator trezor vault sef lansiraj pump.fun meme coin marketing suradnja strategija promocija"),
+]}
+# two pages that have a place under the five but no card in the search list or the glossary (as before 8.12.):
+# 19.11. (vlasnik: "Telegram KOLs makni iz izračuna ... samo informativna lista skrivena negdje sa strane"): one quiet
+# link to the informational channel list (/telegram-kanali, ui/tgkanali.py)
+_TIHO = {p["href"]: p for p in [
+    _p("/telegram-kanali", "📨", "Telegram kanali (informativno)", "", ""),
+    _p("/postavke", "⚙️", "Postavke", "", ""),
+    # only while the Autopilot is not removed (ops/autopilot_off): its public page, as on the old "Više" page
+    *([] if AP_OFF else [_p("/autopilot", "🤖", "Autopilot: rezultati i chat", "", "")]),
+]}
+# the pages under each possible item, in the order of its row of links (a page is listed once)
+POD = {
+    "/tokens": ("/provjera-ruga", "/dugorocno", "/bnb", "/strategije"),
+    "/kol": ("/telegram-kanali",),
+    "/wallets": ("/osobe",),
+    "/trziste": ("/market",),
+    "/vodic": ("/pojmovnik",),
+    "/racun": ("/postavke", "/novo", "/nas-token") + (() if AP_OFF else ("/autopilot",)),
+}
+# where a possible item lives while it is not one of the five (its own pages follow it there)
+DOM = {"/wallets": "/tokens", "/vodic": "/racun"}
+
+
+def strana(href):
+    """The menu card of a page (name, icon, description), or None."""
+    return _STR.get(href) or _TIHO.get(href)
+
+
+def stablo(pet=None):
+    """[(item, [the pages under it])] for the five items of the menu, in the order of `pet` (default PET). A possible
+    item that is not one of the five comes first under its home (DOM), followed by its own pages; a home that is not
+    among the five either is followed up, and what still has no place goes under the last item (Račun)."""
+    pet = tuple(pet or PET)
+    kids = {top: [] for top in pet}
+    for c in POD:
+        if c in pet:
+            continue
+        home, seen = DOM.get(c), set()
+        while home is not None and home not in pet and home not in seen:
+            seen.add(home)
+            home = DOM.get(home)
+        kids[home if home in pet else pet[-1]] += [c, *POD[c]]
+    return [(top, kids[top] + [h for h in POD.get(top, ()) if h not in kids[top]]) for top in pet]
+
+
+def izravno(top, pet=None):
+    """The pages one tap from the item `top`: its own (POD) and the possible items that live under it, without the
+    pages of those (they are one tap further, on their own page)."""
+    pet = tuple(pet or PET)
+    own = dict(stablo(pet)).get(top, [])
+    inner = {h for c in POD if c not in pet for h in POD[c]}
+    return [h for h in own if h not in inner]
+
+
+def _sections():
+    """SECTIONS: Pregled (the home behind the logo), the five items each with its pages, then the two groups only an
+    admin sees. The same list drives the menu, the search list (ui/search.py) and the glossary's page entries."""
+    out = [("Pregled", [_STR["/pregled"]])]
+    for top, kids in stablo():
+        out.append((_STR[top]["name"], [_STR[h] for h in (top, *kids) if h in _STR]))
+    return out + [
+        (AP_GROUP, [
+            _p("/pravi-trade", "💰", "Pravi trade", "Ručna kupnja vlasnika, otvorene pozicije i kill switch.",
+               "pravi trade pravi novac wallet ručna kupnja prodaja kill switch")
+            if AP_OFF else
+            _p("/pravi-trade", "💰", "Autopilot", "Bot trguje pravim novcem iz tvog walleta, po onima koje odabereš.",
+               "pravi trade pravi novac live trading wallet phantom jupiter prekidač limit kupnja prodaja autopilot usdc"),
+        ]),
+        ("Sustav", [
+            # 8.12. (IZBORNIK): the morning report moved here from "Alati" (the brief puts it with the owner's pages)
+            _p("/izvjestaj", "📰", "Jutarnji izvještaj", "Dnevni sažetak, gotov prije 8 h.", "email mail report sažetak"),
+            # 19.11. (vlasnik: "the admin must have a dashboard with more data about the wallets"): the owner only
+            _p("/novcanici-admin", "👛", "Novčanici: administracija", "Grupe koje kupuju prije pumpe, bundle, isključeni, "
+               "test kopiranja, povijest i veliki holderi.", "insajderi kupuje prije pumpe bundle novčanici admin pnl holderi"),
+            _p("/criteria", "📏", "Pravila", "Pravila po kojima bot ocjenjuje.", "kriteriji criteria"),
+            _p("/analitika", "📈", "Analitika", "Posjete s Googlea.", "google search console gsc seo klikovi prikazi upiti posjete"),
+            _p("/usage", "💸", "Potrošnja", "Koliko trošimo na servise.", "trošak budžet krediti"),
+            _p("/zahtjevi", "📨", "Pozivnice i zahtjevi", "Linkovi za registraciju i tko je zatražio pristup.",
+               "pristup zahtjev pozivnica invite lista čekanja novi korisnici registracija"),
+            _p("/outputs", "🗂", "Izvještaji modula", "Pisani izvještaji pojedinih dijelova bota.", "outputs datoteke"),
+            _p("/korisnici", "👥", "Korisnici i uloge", "Tko što smije vidjeti i raditi u aplikaciji.",
+               "uloge admin prijatelj osnovni pristup prava korisnici dozvole"),
+        ]),
+    ]
+
+
+SECTIONS = _sections()
+# menu groups only an admin sees (UI_ADMINS); 8.12. (IZBORNIK): their pages are listed only on "Račun", in an admin's
+# copy of it, and they are not in the search list every page carries (_pages_json)
 ADMIN = (AP_GROUP, "Sustav")
 # only the trade owner and the players they invite (cookie cb_pt, see run_ui._trade_cookie)
 PRIVATE = (AP_GROUP,)
+# the owner's own pages (run_ui.py checks is_owner on each of them before anything is read). Never in SECTIONS, so
+# never in the search list or the glossary every user gets: rows on "Račun" with adm-only AND own-only (stripped from
+# every copy but the owner's), and the owner's part of the search list (pages_extra)
+VLASNIK = [
+    _p("/stanje", "🎛", "Stanje sustava", "Što je uključeno, tko je to postavio i otkad.",
+       "stanje sustava prekidači strojevi stanja uključeno isključeno"),
+    _p("/kol-insajderi", "🕵", "Insajderski novčanici", "Vjerojatno povezani novčanici influencera.",
+       "insajderi influenceri novčanici povezani kol"),
+    _p("/pump-tokeni", "🚀", "Pump Fun tokeni", "Lansiranja naših pump.fun tokena.", "pump fun pumpfun lansiranje naši tokeni"),
+    _p("/tocnost", "🎯", "Točnost ocjena", "Izmjerena točnost svake ocjene na stranici.", "točnost tocnost ocjene mjerenje"),
+    _p("/prijave", "📝", "Prijave i B2B upiti", "Upisi za rani pristup i B2B upiti.", "prijave rani pristup lista čekanja b2b upiti"),
+    _p("/api-kljucevi", "🔑", "API ključevi", "Ključevi javnog API-ja po korisniku.", "api ključevi kljucevi javni api"),
+]
 # detail pages light up the menu item they belong to
 NAV_PREFIX = {"/bnb/": "/tokens", "/postavke": "/postavke", "/osobe": "/wallets", "/token/": "/tokens", "/tokens/": "/tokens", "/dugorocno": "/tokens", "/wallet/": "/wallets", "/outputs/": "/outputs", "/kol/": "/kol",
               "/prijava": "/", "/nas-token/": "/nas-token", "/registracija": "/pregled", "/izvjestaj/": "/izvjestaj"}
-# phone bottom bar (19.11., vlasnik: "Autopilot stavi u drugi plan dok rekonstruiramo app"): Pregled, Novčanici, Tokeni,
-# Influenceri, Više for every role; the Autopilot is under "Više". Line icons, one colour.
+# pages outside the menu list that still belong to one of the five (which item is lit while they are open)
+POD_PREFIX = (("/kol-makro", "/kol"), ("/ekipe", "/kol"), ("/vise/", "/racun"), ("/api", "/racun"))
+# phone bottom bar and laptop menu: line icons, one colour
 _SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">{}</svg>'
-BOTTOM = [("/pregled", _SVG.format('<path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/>'), "Pregled"),
-          ("/wallets", _SVG.format('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M16 12h2"/>'), "Novčanici"),
-          ("/tokens", _SVG.format('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'), "Tokeni"),
-          ("/kol", _SVG.format('<path d="M4 10v4l11 5V5L4 10z"/><path d="M15 9a4 4 0 0 1 0 6"/>'), "Influenceri")]
+IKONE = {
+    "/pregled": _SVG.format('<path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/>'),
+    "/wallets": _SVG.format('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M16 12h2"/>'),
+    "/tokens": _SVG.format('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'),
+    "/kol": _SVG.format('<path d="M4 10v4l11 5V5L4 10z"/><path d="M15 9a4 4 0 0 1 0 6"/>'),
+    "/trziste": _SVG.format('<path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-8"/>'),
+    "/vodic": _SVG.format('<path d="M5 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H5z"/><path d="M19 5h-4a2 2 0 0 0-2 2"/><path d="M13 19a2 2 0 0 1 2-2h4V5"/>'),
+    "/racun": _SVG.format('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5a7 7 0 0 1 14 0"/>'),
+}
 MORE_ICON = _SVG.format('<circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/>')
+# the phone bar: the five items of PET, same order for every role
+BOTTOM = [(h, IKONE.get(h, MORE_ICON), _STR[h]["name"]) for h in PET]
 
 # Logo: candidates, LOGO picks the one shown. Plain SVG, no files to serve.
 LOGOS = {
@@ -172,6 +262,29 @@ def nav_group(path):
     return next((sec for sec, items in SECTIONS if any(p["href"] == href for p in items)), None)
 
 
+def top_of(path, pet=None):
+    """Which of the five menu items is lit while `path` is open, or None (Pregled, the search page, the login).
+    A page of the menu lights the item it lives under (stablo), a detail page the item of its list (NAV_PREFIX,
+    POD_PREFIX), and every page only an admin or the owner sees lights "Račun", where those pages are listed."""
+    pet = tuple(pet or PET)
+    href = nav_item(path) or path
+    tree = stablo(pet)
+    for top, kids in tree:
+        if href == top or href in kids:
+            return top
+    for pre, top in POD_PREFIX:
+        if path == pre or path.startswith(pre.rstrip("/") + "/"):
+            for t, kids in tree:
+                if top == t or top in kids:
+                    return t
+    last = pet[-1]
+    if path.startswith("/pravi-trade") or any(p["href"] == href for s_, items in SECTIONS if s_ in ADMIN for p in items):
+        return last
+    if any(path == p["href"] or path.startswith(p["href"] + "/") for p in VLASNIK):
+        return last
+    return None
+
+
 # one box at the top of every page: what the page is for, which data is on it, and where it sits in the pipeline
 # (kalendar -> skener -> slojevi T0-T3 -> Šansa -> demo trading -> učenje). Keyed by route or route prefix.
 INTRO = {
@@ -181,6 +294,11 @@ INTRO = {
     "/postavke": ("Tvoj račun, tvoja pravila", "Lozinka, profilna slika, jezik aplikacije (hrvatski ili engleski), "
                   "društvene mreže i e-mail, odjava sa svih uređaja i brisanje računa.",
                   "Jezik vrijedi za cijelu aplikaciju."),
+    # 8.12. (IZBORNIK): the two new pages
+    "/racun": ("Tvoj račun i sve što nije popis", "Postavke, Vodič s pojmovnikom, novosti, naš token i pretplata; "
+               "odjava je na dnu.", "Peta stavka izbornika: ovdje je sve osim tokena, influencera, novčanika i tržišta."),
+    "/vodic": ("Što znači svaki broj i kako mjerimo", "Pojmovnik s pretragom, opis metode i blog.",
+               "Kad ne znaš što neki pojam ili broj znači, kreni odavde."),
     "/novo": ("Dnevnik promjena", "Svaka nova mogućnost i popravak, s datumom.",
               "Kad se nešto doda, na vrhu aplikacije se pojavi kratka obavijest s linkom ovamo."),
     "/pojmovnik": ("Što znači svaki pojam u alatu", "Svaki pojam, ocjena, stupac i stranica objašnjeni običnim riječima, "
@@ -235,7 +353,7 @@ INTRO = {
     # 8.12. (USKLADI-IZBORNIK): the home page's names; the result in words, no scale or formula
     "/market": ("Launchpadi u brojkama", "Promet pump.funa i ostalih launchpada po danima: koliko se trgovalo zadnjeg "
                 "punog dana, koji je launchpad najveći i kako se tjedan mijenja.",
-                "Isti podaci kao na javnoj stranici o launchpadima; ostatak tržišta je ispod, pod Više."),
+                "Isti podaci kao na javnoj stranici o launchpadima."),
     "/provjera-ruga": ("Provjera ruga s izmjerenom točnošću", "Koliko je tokena koje je provjera ruga označila "
                        "rizičnima stvarno palo, prema svim provjerenima, i zadnje provjere.",
                        "Ista provjera stoji na stranici svakog tokena; ovdje se vidi koliko je točna."),
@@ -267,50 +385,83 @@ INTRO = {
 
 def bottom_item(path):
     """href of the phone-bar tab that is lit for this path (a detail page lights its core feature)."""
-    hrefs = [h for h, _, _ in BOTTOM]
-    if path in hrefs:
-        return path
-    for pre, href in NAV_PREFIX.items():
-        if path.startswith(pre) and href in hrefs:
-            return href
-    return None
+    return top_of(path)
 
 
-# 10.11. (Jure, prijedlog 3.5): the Autopilot gets the fourth place of the phone bar for the administrators (the
-# people the menu shows it to today, adm-only); everybody else keeps Novčanici there (they do not see the Autopilot).
-AP_ICON = _SVG.format('<path d="M3.5 16a8.5 8.5 0 0 1 17 0"/><path d="M12 16l4.2-4.6"/><circle cx="12" cy="16" r="1.2"/>')
+def _alt(top):
+    """Where the menu item `top` leads for the basic role when its own page asks for more (league/roles.PAGES): the
+    first page under it that every role may open, or None. Tržište (/trziste, friends and admins) leads the basic role
+    to Launchpadi (/market), so the menu has five items for every role."""
+    from league import roles
+    if roles.PAGES.get(top) != "prijatelj":
+        return None
+    return next((h for h in dict(stablo()).get(top, []) if roles.PAGES.get(h) is None), None)
+
+
+def _item(top, inner, on, extra=""):
+    """One menu item as a link: the page itself, and for an item the basic role cannot open a second link (class
+    r-osn, shown only to that role) to the page _alt names."""
+    cls = " ".join(x for x in ("on" if on else "", extra) if x)
+    alt = _alt(top)
+    out = f'<a href="{top}" class="{(cls + _role_cls(top)).strip()}">{inner}</a>'
+    if alt:
+        out += f'<a href="{alt}" class="{(cls + " r-osn").strip()}">{inner}</a>'
+    return out
 
 
 def bottom_bar(path, cur=None):
-    """Phone bar (19.11.): Pregled, Novčanici, Tokeni, Influenceri, Više (/vise, a page now, not the drawer) for every
-    role; the Autopilot pages light Više (they live under it while the app is rebuilt).
-    The dot on Više (class nd) shows while "Što je novo" has an entry the user has not opened (ADMIN_JS, html.novo)."""
-    bcur = "/vise" if path.startswith("/pravi-trade") else bottom_item(path)
-    cur = cur if cur is not None else nav_item(path)
-    # 8.12. (USKLADI-IZBORNIK): Provjera ruga and Launchpadi are core items of the laptop menu but not in the phone bar;
-    # on the phone they live on "Više" (its first group), so their pages light it
-    if bcur is None and (_more_cur(path, cur) or cur in {p["href"] for p in CETIRI}):
-        bcur = "/vise"
+    """Phone bar: the five items of the menu (PET), the same for every role. A page lights the item it lives under
+    (top_of); Pregled is the logo in the top bar. The dot on Račun (class nd) shows while "Što je novo" has an entry
+    the user has not opened (ADMIN_JS, html.novo)."""
+    bcur = top_of(path)
     out = []
     for h, i, t in BOTTOM:
-        on = "on" if h == bcur else ""
-        out.append(f'<a href="{h}" class="{on}"><span class=bi>{i}</span>{t}</a>')
-    out.append(f'<a href="/vise" class="vise{" on" if bcur == "/vise" else ""}"><span class="bi nd">{MORE_ICON}</span>Više</a>')
+        nd = " nd" if h == PET[-1] else ""
+        out.append(_item(h, f'<span class="bi{nd}">{i}</span>{t}', h == bcur))
     return "<nav class=bbar aria-label='Brzi izbornik'>" + "".join(out) + "</nav>"
 
 
+def pod_links(path):
+    """The row of links under the top bar on the page of a menu item and on the pages listed under it: the item and
+    its pages, the open one lit, so every page is two taps away (the item, then its link). "" on Pregled, on detail
+    pages (a token, a wallet) and under Račun, whose own page is the list."""
+    top = top_of(path)
+    if not top or top == PET[-1]:
+        return ""
+    kids = dict(stablo()).get(top, [])
+    if not kids or path not in (top, *kids):
+        return ""
+    row = [h for h in (top, *kids) if strana(h)]
+    links = "".join(f'<a href="{h}" class="{(("on" if h == path else "") + _role_cls(h)).strip()}"'
+                    + (' aria-current="page"' if h == path else "") + f'>{esc(strana(h)["name"])}</a>' for h in row)
+    return f'<nav class=ms-pod aria-label="{esc(strana(top)["name"])}">{links}</nav>'
+
+
 BAR_CSS = """
-/* 10.11. (Jure, prijedlog 3.5): no ☰ (the bottom bar and /vise do its job); Autopilot or Novčanici in the bar */
+/* 10.11. (Jure, prijedlog 3.5): no ☰ (the bottom bar does its job); 8.12. (IZBORNIK): five items, the fifth is Račun */
 .menu-btn{display:none!important}
 .bbar .on{color:var(--acc)}
 .side .sec-c+a.set{border-top:0;margin-top:8px}
+.side .sec-c+a.pub{margin-top:16px}
+/* 8.12. (IZBORNIK): an item the basic role cannot open has a second link only that role sees */
+.r-osn{display:none!important}html.r-osnovni .side a.r-osn,html.r-osnovni .bbar a.r-osn{display:flex!important}
+/* the row of links of a menu item (its pages), under the top bar */
+.ms-pod{display:flex;flex-wrap:wrap;gap:6px 8px;margin:10px 0 4px}
+.ms-pod a{display:inline-flex;align-items:center;padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);
+ color:var(--mut);font-size:14px;line-height:1.3;font-weight:500;text-decoration:none;white-space:nowrap}
+.ms-pod a:hover{border-color:var(--line2);color:var(--fg)}
+.ms-pod a.on{background:var(--fg);border-color:var(--fg);color:#fff;font-weight:600}
 html.adm .nadm{display:none!important}
+/* a row to a public page: its Croatian and its English address are both in the page, the page's language shows one */
+html[lang=en] a.l-hr,html:not([lang=en]) a.l-en{display:none!important}
+.ms-grp a.l-hr+a.l-en{border-top:0}.ms-grp a+a.l-hr+a.l-en{border-top:1px solid var(--line)}
 html.adm .bbar a.adm-only{display:flex!important}
 .bbar .bi.nd{position:relative}
 html.novo .bbar .bi.nd::after{content:"";position:absolute;top:1px;right:-3px;width:8px;height:8px;border-radius:50%;background:var(--acc)}
 .side .sec-c .vd{position:relative}
+.side .sec-c svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 html.novo .side .sec-c .vd::after{content:"";position:absolute;top:2px;right:-11px;width:8px;height:8px;border-radius:50%;background:var(--acc)}
-/* the "Više" page: groups of rows on a soft page, like iOS settings (makete/izbornik.html) */
+/* the "Račun" page (ui/racun.py; before 8.12. the "Više" page): groups of rows on a soft page, like iOS settings */
 body:has(.ms-vise){background:var(--soft)}
 .ms-vise .ms-gt{font-size:15px;font-weight:600;color:var(--mut);margin:26px 4px 8px}
 .ms-vise .ms-gn{font-weight:400}
@@ -332,51 +483,10 @@ html.adm .ms-grp a.adm-only{display:flex!important}
 
 
 def _vrow(href, label, right="", cls=""):
-    """One row of the "Više" page: name left, optional note and a chevron right."""
+    """One row of the "Račun" page (ui/racun.py): name left, optional note and a chevron right."""
     c = (cls + _role_cls(href)).strip()
     ca = f' class="{c}"' if c else ""
     return f'<a href="{href}"{ca}>{esc(label)}<span class=r>{right}<span class=ms-chev></span></span></a>'
-
-
-# The "Više" page (10.11., Jure, prijedlog 3.5; 19.11. regrouped around the new focus: novčanici prije pumpe, midcapovi).
-# Pages of the microcap strategies that stopped on 15.11. left the list (ui/umirovljeno.py: their routes answer with
-# one line); "Sve stranice" (/mapa) lists every page that is still in use.
-VISE = [
-    # 8.12. (USKLADI-IZBORNIK): the four data sets of the home page first, in its order and with its names (CETIRI)
-    ("Četiri skupa podataka", [(p["href"], p["name"], "") for p in CETIRI]),
-    ("Novčanici i tokeni", [("/dugorocno", "Dugoročni tokeni", ""), ("/osobe", "Osobe iza novčanika", "")]),
-    # 19.11. (vlasnik: "Telegram KOLs makni iz izračuna ... samo informativna lista skrivena negdje sa strane"): one
-    # quiet link to the informational channel list (/telegram-kanali, ui/tgkanali.py: built in another branch);
-    # 8.12.: the Influenceri row itself moved to the first group
-    ("Influenceri", [("/telegram-kanali", "Telegram kanali (informativno)", "ms-quiet")]),
-    # 19.11. (vlasnik: "Autopilot stavi u drugi plan dok rekonstruiramo app"): the Autopilot family near the end;
-    # the heading and its line follow the real-money pause (ui/pauza), see vise_page
-    ("Pravi trade", [("/pravi-trade", "Pravi trade", "adm-only"), ("/strategije", "Usporedba strategija (demo)", "")])
-    if AP_OFF else
-    ("Autopilot", [("/pravi-trade", "Autopilot", "adm-only"), ("/strategije", "Usporedba strategija (demo)", ""),
-                   ("/autopilot", "Autopilot: rezultati i chat", "")]),
-    ("Alati", [("/izvjestaj", "Jutarnji izvještaj", ""), ("/nas-token", "Naš token", ""), ("/pojmovnik", "Pojmovnik", ""),
-               ("/novo", "Što je novo", "")]),
-]
-# a short note next to a group's heading; 8.12. (USKLADI-IZBORNIK): "osvježava se jednom u 5 dana" is gone (the 5-day
-# rule for influencers was abolished on 27.11.)
-VISE_NOTE = {}
-AP_PAUSED_LINE = "Pauzirano: kupnje pravim novcem stoje, alat se preslaguje oko novčanika."
-
-
-def _ap_paused():
-    try:
-        from ui import pauza
-        return pauza.on()
-    except Exception:  # noqa: BLE001
-        return False
-
-
-# 25.11. (vlasnik: "novu stavku izbornika koju vidi SAMO on"): "Pump Fun tokeni" (ui/pumptokeni.py). Not in SECTIONS
-# (so not in the search list or the map every user gets); _owner_row(): class adm-only (stripped for non-admins) AND own-only
-# (run_ui._no_owner strips it for an admin who is not the owner); the page itself checks is_owner on the server
-def _owner_row():
-    return _vrow("/pump-tokeni", "Pump Fun tokeni", "", "adm-only own-only")
 
 
 # The row of four links on top of Pregled (8.12., USKLADI-IZBORNIK; ui/pocetna.page puts it under the open real-money
@@ -392,65 +502,6 @@ def cetiri_links():
     open all four (none of them is in league/roles.PAGES), so the cached page is the same for everyone."""
     return (CETIRI_CSS + '<nav class=pg-4 aria-label="Četiri skupa podataka">'
             + "".join(f'<a href="{p["href"]}">{esc(p["name"])}</a>' for p in CETIRI) + "</nav>")
-
-
-VISE_TAIL = 3   # lines of the Sustav block at the end of the right column on a laptop: heading, Sustav, Odjava
-
-
-def vise_half(sizes, tail=VISE_TAIL):
-    """Where the "Više" groups split into the two laptop columns: groups[:i] left, groups[i:] and the closing block
-    (`tail` lines) right, so the two columns are as close in height as possible. sizes: lines per group (its heading
-    and its rows). At least one group stays left; a tie keeps the left column the longer one."""
-    if len(sizes) < 2:
-        return len(sizes)
-    total = sum(sizes) + tail
-    best, gap, left = 1, None, 0
-    for i in range(1, len(sizes)):
-        left += sizes[i - 1]
-        d = abs(left - (total - left))
-        if gap is None or d < gap or (d == gap and left >= total - left):
-            best, gap = i, d
-    return best
-
-
-def vise_page(qs=None, sub=None):
-    """/vise (and /vise/sustav): the "Više" page. Rows the role cannot open carry r-pri / r-adm like the old menu;
-    Sustav is adm-only (stripped from the copy a non-admin gets). Same for everyone, so it is cached like /mapa."""
-    sustav = next(items for s, items in SECTIONS if s == "Sustav")
-    if sub == "sustav":
-        rows = "".join(_vrow(p["href"], p["name"]) for p in sustav) + _owner_row()
-        body = ('<div class=ms-vise><div class=ms-top><h1 class=ms-h1>Sustav</h1></div>'
-                '<p class=ms-sub><a href="/vise">Više</a></p>'
-                f'<nav class="ms-grp adm-only" style="margin-top:22px">{rows}</nav>'
-                '<p class="ms-note nadm">Ove stranice vide samo administratori.</p></div>')
-        return "Sustav", body
-    groups, sizes = [], []
-    paused = _ap_paused()
-    for title, items in VISE:
-        rows = "".join(_vrow(h, t, '<span class=new data-novo>novo</span>' if h == "/novo" else "", c) for h, t, c in items)
-        note = VISE_NOTE.get(title)
-        size = 1 + len(items)              # the heading and one line per row
-        if title == "Autopilot" and paused:
-            title = "Autopilot (pauzirano)"
-            rows = f'<p class=ms-gl>{esc(AP_PAUSED_LINE)}</p>' + rows
-            size += 1
-        groups.append(f'<div class=ms-gt>{esc(title)}' + (f' <span class=ms-gn>· {esc(note)}</span>' if note else "")
-                      + f'</div><nav class=ms-grp>{rows}</nav>')
-        sizes.append(size)
-    last = ('<div class="ms-gt adm-only">Sustav</div><nav class=ms-grp>'
-            + _vrow("/vise/sustav", "Sustav", str(len(sustav)), "adm-only")
-            + _owner_row()
-            + _vrow("/postavke", "Postavke", "", "m-only")
-            + '<a href="/odjava"><span class=out>Odjava</span></a></nav>')
-    # 8.12. (USKLADI-IZBORNIK): the split of the two laptop columns follows the groups (it was a fixed 2): the left
-    # column takes the first groups, the right one the rest and the Sustav block (heading, Sustav, Odjava on a laptop)
-    half = vise_half(sizes, VISE_TAIL)
-    body = ('<div class=ms-vise><div class=ms-top><h1 class=ms-h1>Više</h1></div><div class=ms-cols>'
-            f'<div>{"".join(groups[:half])}</div><div>{"".join(groups[half:])}{last}</div></div>'
-            '<p class=ms-note>Stranice strategija za nove tokene (mikrokapove) koje više ne vodimo od 15.11. maknute su s '
-            f'popisa; sve ostale su na <a href="/mapa">Sve stranice</a>; javna stranica: '
-            f'<a href="{_home_link()}" target=_blank rel=noopener>Naslovna</a>.</p></div>')
-    return "Više", body
 
 
 CSS = """
@@ -676,7 +727,9 @@ dialog#gl .bar2 button{border-radius:999px;background:#fff}.gl-here{background:v
 
 
 NAV_JS = """
-(()=>{const P=__PAGES__;
+(()=>{let P=__PAGES__;
+/* 8.12. (IZBORNIK): the list in the page is the same for every role; an admin's browser asks for the rest */
+if(/(^|; )cb_adm=1/.test(document.cookie))fetch('/api/izbornik').then(r=>r.ok?r.json():[]).then(x=>{if(Array.isArray(x))P=P.concat(x)}).catch(()=>{});
 document.querySelectorAll('[data-nav]').forEach(b=>b.addEventListener('click',()=>document.body.classList.toggle('nav-open')));
 const inp=document.getElementById('q'),dd=document.getElementById('sdrop');if(!inp)return;
 const f=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
@@ -712,12 +765,35 @@ document.addEventListener('keydown',ev=>{if(ev.key==='/'&&!/INPUT|TEXTAREA|SELEC
 """
 
 
-def _pages_json():
-    import json
+def _pages(sections):
     from ui.i18n import t
-    return json.dumps([{"href": p["href"], "icon": p["icon"], "name": t(p["name"]), "desc": t(p["desc"]),
-                        "kw": p["kw"] + " " + p["name"], "sec": t(sec)}
-                       for sec, items in SECTIONS for p in items], ensure_ascii=False).replace("</", "<\\/")
+    return [{"href": p["href"], "icon": p["icon"], "name": t(p["name"]), "desc": t(p["desc"]),
+             "kw": p["kw"] + " " + p["name"], "sec": t(sec)} for sec, items in sections for p in items]
+
+
+def _pages_json():
+    """The page part of the search box, written into every page. A page is cached once and served to every role, so
+    this list holds only what every signed-in user may see listed: no group of ADMIN, none of the owner's pages
+    (8.12., IZBORNIK). An admin's browser asks /api/izbornik for the rest (pages_extra)."""
+    import json
+    return json.dumps(_pages([(sec, items) for sec, items in SECTIONS if sec not in ADMIN]),
+                      ensure_ascii=False).replace("</", "<\\/")
+
+
+# pages of the ADMIN groups that only the owner may open (run_ui.py checks is_owner on them)
+SAMO_VLASNIK = ("/novcanici-admin",)
+
+
+def pages_extra(role="osnovni", owner=False):
+    """The rest of the search list, by role: [] for everyone but an admin; an admin gets the pages of the ADMIN
+    groups, and the owner also the pages only the owner may open (SAMO_VLASNIK, VLASNIK). Sent by /api/izbornik to
+    the signed-in user; never written into a page."""
+    if role != "admin":
+        return []
+    secs = [(sec, [p for p in items if owner or p["href"] not in SAMO_VLASNIK]) for sec, items in SECTIONS if sec in ADMIN]
+    if owner:
+        secs.append(("Sustav", VLASNIK))
+    return _pages(secs)
 
 
 def _role_cls(href):
@@ -727,41 +803,36 @@ def _role_cls(href):
     return " r-pri" if need == "prijatelj" else " r-adm" if need == "admin" else ""
 
 
-def autopilot_link(cur):
-    """9.11. (Jure: "istakni Autopilot da ga administratori lakše nađu, ostalima sakriven"): right under the core
-    items, class adm-only (admins see it, non-admins get the page without it). 10.11. (Jure, prijedlog 3.5): a plain
-    row like the core items, without the orange block and the emoji ("bez narančastog bloka")."""
-    return (f'<div class="sec-ap adm-only"><a href="/pravi-trade" class="ap{" on" if cur == "/pravi-trade" else ""}">'
-            f'{AP_GROUP}</a></div>')
-
-
-def _more_cur(path, cur):
-    """True when the page lives under "Više" (not one of the core items, not the Autopilot, not the start page)."""
-    if path in ("/", ""):
-        return False
-    if cur == "/pravi-trade" or path.startswith("/pravi-trade"):   # 19.11.: the Autopilot lives under "Više" now
-        return True
-    return cur not in [p["href"] for p in SECTIONS[0][1]]
+def side_order(pet=None):
+    """The five items in the order of the laptop menu: the order of the home page's names (CETIRI) when
+    REDOM_NASLOVNICE is on (an item sorts by the first of those names it is or holds; the rest keep the order of
+    PET), else the order of PET."""
+    pet = tuple(pet or PET)
+    if not REDOM_NASLOVNICE:
+        return list(pet)
+    names = [p["href"] for p in CETIRI]
+    tree = dict(stablo(pet))
+    def rank(top):
+        return min([names.index(h) for h in (top, *tree[top]) if h in names] or [len(names)])
+    return sorted(pet, key=rank)
 
 
 def side_menu(cur, path=None):
-    """Left menu (laptop): the "Glavno" items of SECTIONS, then Više. 8.12. (USKLADI-IZBORNIK): Pregled, the home
-    page's four data sets in its order (Influenceri, Novčanici, Provjera ruga, Launchpadi), Tokeni, Više; every other
-    page is on the "Više" page (/vise) and in the search. Postavke, Naslovna, Odjava and HR/EN stay at the bottom as
-    before. On the phone the bottom bar and /vise replace it (the ☰ drawer is gone)."""
+    """Left menu (laptop). 8.12. (IZBORNIK): the five items of PET and nothing else above the line; Pregled is the
+    logo, every other page is one tap further (the row of links on an item's page, the list on Račun) and in the
+    search. Naslovna, Odjava and HR/EN stay at the bottom as before; Postavke moved to Račun. On the phone the bottom
+    bar shows the same five."""
     svg, name = logo(26)
     b = [f'<aside class=side id=side aria-label="Izbornik"><div class=side-head><a class=brand href="/pregled">{svg}<span>{esc(name)}</span></a>'
          '<button data-nav aria-label="Zatvori izbornik">✕</button></div>']
-    core = SECTIONS[0][1]
-    links = "".join(f'<a href="{p["href"]}" class="{"on" if p["href"] == cur else ""}{_role_cls(p["href"])}">'
-                    f'{esc(p["name"])}</a>' for p in core)
-    more_on = path is not None and _more_cur(path, cur) or cur == "/vise"
-    b.append(f'<div class=sec-c>{links}'
-             f'<a href="/vise" class="vise{" on" if more_on else ""}"><span class=vd>Više</span></a></div>')
+    on = top_of(path if path is not None else (cur or ""))
+    links = "".join(_item(h, IKONE.get(h, MORE_ICON) + (f'<span class=vd>{esc(_STR[h]["name"])}</span>' if h == PET[-1]
+                                                        else esc(_STR[h]["name"])), h == on)
+                    for h in side_order())
+    b.append(f'<div class=sec-c>{links}</div>')
     from ui.i18n import lang
     en = lang() == "en"
-    b.append(f'<a href="/postavke" class="set{" on" if cur == "/postavke" else ""}">Postavke</a>'
-             f'<a class=pub href="{_home_link()}" target=_blank rel=noopener>Naslovna stranica ↗</a>'
+    b.append(f'<a class=pub href="{_home_link()}" target=_blank rel=noopener>Naslovna stranica ↗</a>'
              '<div class=outrow><a class=out href="/odjava">Odjava</a>'
              '<span class=lsw translate=no aria-label="Jezik / Language">'
              f'<a href="/jezik?l=hr" class="{"" if en else "on"}" title="Hrvatski">HR</a>'
@@ -795,10 +866,12 @@ ADMIN_JS = (# 4.11. audit: every POST form carries the login-bound token from co
             "document.documentElement.classList.add('r-'+(_r?_r[2]:'osnovni'));"
             # 4.11.: news the user has not opened yet. 10.11. (Jure, prijedlog 3.5): no strip on top of every page
             # any more, only a dot on "Više" (bar and side menu) and "N novo" next to "Što je novo" (class novo on
-            # <html>); the key is the number of entries, so N = entries added since the user last opened /novo
+            # <html>); the key is the number of entries, so N = entries added since the user last opened /novo.
+            # The class name is in double quotes: ui/i18n.js reads single-quoted strings as words, and its 'novo' →
+            # 'new' put class "new" on the English app's <html>, where no dot and no "N new" ever showed (8.12.)
             "(function(){var h=document.documentElement,q=document.querySelector('meta[name=novo]'),k=q&&q.content;"
             "if(!k||location.pathname==='/novo')return;var c=/(^|; )cb_novo=([^;]*)/.exec(document.cookie);"
-            "if(c&&c[2]===k)return;h.classList.add('novo');var n=c?parseInt(k,10)-parseInt(c[2],10):0;"
+            "if(c&&c[2]===k)return;h.classList.add(\"novo\");var n=c?parseInt(k,10)-parseInt(c[2],10):0;"
             "document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('[data-novo]')"
             ".forEach(function(e){e.textContent=(n>0&&n<100?n+' ':'')+(h.lang==='en'?'new':'novo')})})})();"
             # players without an e-mail (3.11.): a box on top of every page until they add one in Postavke
@@ -1020,19 +1093,8 @@ def page(title, body, path="/"):
             f"initial-scale=1'><meta name=color-scheme content=light><title>{esc(title)} · {esc(name)}</title>{_fav.HEAD}"
             f"<meta name=novo content=\"{esc(nk)}\" data-t=\"{esc(nt)}\" translate=no><script>{ADMIN_JS}</script>"
             f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{MS_CSS}{TABLE_CSS}</style></head><body>"
-            f"{header}{ban}<div class=shell>{side_menu(cur, path)}<div class=scrim data-nav></div><main>{secnav.markup()}{annotate(body)}</main></div>"
+            f"{header}{ban}<div class=shell>{side_menu(cur, path)}<div class=scrim data-nav></div><main>{pod_links(path)}{secnav.markup()}{annotate(body)}</main></div>"
             f"{bbar}<script>{(JS + GL_JS + CH_JS + COLS_JS + NAV_JS).replace('__PAGES__', _pages_json())}{secnav.JS}{TABLE_JS}</script>{deploypage.register_tag()}</body></html>")
-
-
-def map_page(qs=None):
-    """/mapa: every page as a card, grouped like the menu; the three core features first."""
-    b = ["<h1>Sve stranice</h1>"]
-    for sec, items in SECTIONS:
-        b.append(f"<h2{' class=adm-only' if sec in ADMIN else ''}>{esc(sec)}</h2>"
-                 f"<div class='mapgrid{' adm-only' if sec in ADMIN else ''}'>" + "".join(
-                     f'<a class="mapcard{" pillar" if sec in CORE else ""}{_role_cls(p["href"])}" href="{p["href"]}"><span class=mi>{p["icon"]}</span>'
-                     f'<b>{esc(p["name"])}</b><span class=mut>{esc(p["desc"])}</span></a>' for p in items) + "</div>")
-    return "Sve stranice", "".join(b)
 
 
 def note(text):

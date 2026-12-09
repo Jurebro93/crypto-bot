@@ -1082,7 +1082,9 @@ class HkBase(Db):
     def tiles(self, html):
         lead = hk_part(html, "answers", "numbers")
         return [tuple(html_lib.unescape(x) for x in m) for m in re.findall(
-            r"<div><b(?: class=f)?>([^<]*)</b><span>([^<]*)</span><small>([^<]*)</small></div>", lead)]
+            # 9.12. (HK5): a tile ends with its source line (tests/test_hk5_offline.py reads that line)
+            r"<div><b(?: class=f)?>([^<]*)</b><span>([^<]*)</span><small>([^<]*)</small>"
+            r"(?:<em class=hk-src>[^<]*</em>)?</div>", lead)]
 
 
 class Hackathon(HkBase):
@@ -1551,6 +1553,8 @@ class HackathonJudges(HkBase):
             self.assertIn(links, part, lang)
             self.assertIn(H.esc(H.T[lang]["jd_repro"]), part, lang)
             self.assertIn(H.esc(H.T[lang]["jd_data"]), part, lang)
+            self.assertIn(f"{links}. {H.esc(H.T[lang]['jd_src'])}</p>", part, lang)   # 9.12. (F7): the files' source
+            self.assertIn("CoinGecko on-chain API (GeckoTerminal)", H.T[lang]["jd_src"])
         for mod in (None, offering(), offering("counts"), offering("public_json")):   # absent or half there
             part, _html = self.judges("en", mod=mod)
             self.assertNotIn("longtail.lt2", part)

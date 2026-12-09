@@ -16,6 +16,13 @@ and the pumps, read-only, for the Tokeni page, the Pregled block "Skočili nedav
                                                         wallet, exactly as score.aggregate) had a wallet that bought
                                                         before t0 (bought_before = 1)
   kol.db snaps                                          the newest market cap of a called token (mcap_now)
+  zapis.db zapis (8.12., prijedlog 10 korak 3)          the token's stored record: load() prints its market cap (or
+                                                        its fully diluted value, named so), liquidity and 24 h volume
+                                                        while fresh, the same numbers the token page prints
+                                                        (tokenstranice.podaci.list_view); without it, or stale, the
+                                                        list's own values as before. mcap_now() does NOT read it: its
+                                                        value goes into the app token page's buy guard and is compared
+                                                        with the value stored at a call (same source, same kind)
 
 Never raises, never touches the network; every database is opened read-only and may be missing.
 """
@@ -166,6 +173,36 @@ def pumps(path, now, days=PUMP_LIST_DAYS):
         con.close()
 
 
+def zapis(toks, now=None, path=None, zmap=None):
+    """8.12. (zapis/, prijedlog 10 korak 3), in place: each member's market cap, liquidity and 24 h volume are the
+    token's stored record while fresh (tokenstranice.podaci.list_view, the rule of the token page), so the list and the
+    token page print the same numbers; a value that is only the fully diluted one keeps fdv_only = True. The tab (15 /
+    2-15 M $) and the order follow the printed value. liq_kind / vol24_kind ("all" | "pool") are set only from a
+    record. No database, no row, a stale field or any error: the list's own value, exactly as before. Display only:
+    nothing that trades reads this list. zmap: test seam ({mint: record})."""
+    if not toks:
+        return toks
+    try:
+        from tokenstranice import podaci
+        if zmap is None:
+            zmap = podaci.zapisi_of([t["mint"] for t in toks], now, path)
+        upd = []
+        for t in toks:
+            z = (zmap or {}).get(t["mint"])
+            if not z:
+                continue
+            v = podaci.list_view(z, mcap=t.get("mcap"), liq=t.get("liq"), vol24=t.get("vol24"),
+                                 ts=t.get("snap_ts") or t.get("last_ts"), src="dex", fdv_only=t.get("fdv_only"))
+            new = {"mcap": v["mcap"], "liq": v["liq"], "vol24": v["vol24"], "fdv_only": v["fdv_only"]}
+            new.update({k: v[k] for k in ("liq_kind", "vol24_kind") if v[k]})
+            upd.append((t, new))
+    except Exception:  # noqa: BLE001 - the record is a help; the list never depends on it (all or nothing)
+        return toks
+    for t, new in upd:
+        t.update(new)
+    return toks
+
+
 def load(now=None, p=None):
     """{"ok": midcap.db readable, "tokens": [...], "pumps": [...], "by_mint": {mint: newest pump}, "updated": ts,
     "n15", "n2", "pumped7": distinct tokens with a pump in PUMP_DAYS}. 8.12.: tokens and pumps leave out what the
@@ -182,6 +219,7 @@ def load(now=None, p=None):
         finally:
             con.close()
     names = _names(p.get("tokenstranice"), [t["mint"] for t in toks]) if toks else {}
+    zapis(toks, now, p.get("zapis"))
     for t in toks:
         t["name"] = names.get(t["mint"])
         t["tier"] = tier(t["mcap"])

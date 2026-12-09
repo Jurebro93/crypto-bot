@@ -300,6 +300,62 @@ class Password(Base):
             self.rp.start()
 
 
+ENV_LIKE = re.compile(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b")
+MONTHLY_COST = re.compile(r"\$\s?\d[\d.,]*[^.\n]{0,40}?(?:\b(?:a|per)\s+month|/\s*(?:mo\b|month)|mjesečno)|"
+                          r"\d[\d.,]*\s?\$\s*(?:/\s*mj|mjesečno|a month|per month)|"
+                          r"\b(?:monthly|mjesečn\w*)\b[^.\n]{0,40}?\$\s?\d", re.I)
+
+
+class JudgesReadme(Base):
+    """9.12. (finding F10): what /hackathon serves of README.md is for judges: no setting names (UPPER_SNAKE words that
+    end in _KEY, _URL or _TOKEN, or that README.md names anywhere), no "Render", no "Helius", no dollar cost per month.
+    The operator part stays in README.md on GitHub."""
+    setUpClass = classmethod(Password.setUpClass.__func__)          # an empty store; README_PATH is the real file
+    tearDownClass = classmethod(Password.tearDownClass.__func__)
+
+    def served(self, lang):
+        with mock.patch.dict(os.environ, {"HACKATHON_README_PASS": FAKE_PASS}):   # the real README.md
+            html, opened = H.post(lang, FAKE_PASS, f"7.7.7.{len(lang)}")
+        self.assertTrue(opened)
+        return html
+
+    def test_the_served_text_names_no_setting_host_or_monthly_cost(self):
+        with open(os.path.join(H.ROOT, "README.md"), encoding="utf-8") as f:
+            whole = f.read()
+        listed = set(ENV_LIKE.findall(whole))
+        self.assertTrue({"LONGTAIL_CG_KEY", "HELIUS_API_KEY"} <= listed)   # the file itself still has them
+        self.assertIn("Helius", whole)
+        for lang in ("en", "hr"):
+            for html in (self.served(lang), H.page(lang)):
+                text = _text(_main(html))
+                for name in ENV_LIKE.findall(text):
+                    self.assertFalse(name.endswith(("_KEY", "_URL", "_TOKEN")), (lang, name))
+                    self.assertNotIn(name, listed, (lang, name))
+                self.assertIsNone(re.search(r"\bRender\b", text), lang)
+                self.assertNotIn("Helius", text)
+                self.assertIsNone(MONTHLY_COST.search(text), lang)
+            self.assertIn("Graduation Survival Tracker", self.served(lang))   # the entry itself is there
+
+    def test_the_cut_keeps_the_entry_and_drops_only_the_operator_parts(self):
+        md = ("# Entry\n\nIntro.\n\n### Settings\n\n`SOME_KEY` is read.\n\n```\n# a shell comment\n```\n\n"
+              "## The method\n\nKept.\n\n---\n\n" + H.README_CUT + "\n\n# Operator\n\nHelius, Render, $99 per month.\n")
+        part = H.judges_part(md)
+        self.assertIn("Intro.", part)
+        self.assertIn("## The method", part)
+        self.assertIn("Kept.", part)
+        for gone in ("Settings", "SOME_KEY", "a shell comment", H.README_CUT, "Operator", "Helius", "---"):
+            self.assertNotIn(gone, part)
+        self.assertEqual(H.judges_part("plain text, no cut line"), "plain text, no cut line\n")
+        self.assertIn("<h2>Entry</h2>", H.render_md(part))
+
+    def test_monthly_cost_pattern(self):
+        for bad in ("$49 per month", "about $3.24 a month", "$150/month", "monthly plan of $129", "$29 mjesečno",
+                    "29 $ mjesečno"):
+            self.assertIsNotNone(MONTHLY_COST.search(bad), bad)
+        for ok in ("less than $500 was traded in a day", "calls used this month"):
+            self.assertIsNone(MONTHLY_COST.search(ok), ok)
+
+
 class Markdown(unittest.TestCase):
     def test_escapes_html_and_bad_links(self):
         md = ("# T <img src=x onerror=alert(1)>\n\n<script>alert(1)</script>\n\n"

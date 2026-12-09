@@ -153,6 +153,16 @@ def _stat(v, label):
     return f"<div class=st><div class=v>{v}</div><div class=l>{esc(label)}</div></div>"
 
 
+def _fdv_title(t, lang=None):
+    """8.12. (prijedlog 10 korak 3, stavka 5): a value that is only the FDV says what FDV is (title of its mark)."""
+    if not (t.get("mcap_fdv") and t.get("mcap")):
+        return ""
+    if lang in T:
+        return f' title="{esc(T[lang]["fdv_t"])}"'
+    from ui.tokens import FDV_TITLE
+    return f' title="{esc(FDV_TITLE)}"'
+
+
 def _app_row(t):
     from ui import redak as R
     sym, name = _sym(t), t.get("name") or ""
@@ -167,7 +177,7 @@ def _app_row(t):
     return (f'<a class="mc-r" href="{APP_TOKEN}{esc(t["token"])}" {attrs}>'
             f'<span class="mc-n"><b translate=no>{esc(sym)}</b>{nm}</span>'
             f'<span class="mc-w">{sub_txt or esc(price_hr(t.get("price")))}</span>'
-            f'<span class="mc-m">{esc(R.usd(t.get("mcap")) + (" FDV" if t.get("mcap_fdv") else "") if t.get("mcap") else R.DASH)}</span>'
+            f'<span class="mc-m"{_fdv_title(t)}>{esc(R.usd(t.get("mcap")) + (" FDV" if t.get("mcap_fdv") else "") if t.get("mcap") else R.DASH)}</span>'
             f'<span class="mc-c">{chs}</span>'
             f'<span class="mc-l">{esc(R.usd(t.get("vol24")) if t.get("vol24") is not None else R.DASH)}</span>'
             '<span class="ms-chev" aria-hidden="true"></span></a>')
@@ -336,6 +346,8 @@ T = {
         list_desc="BNB Chain meme coins we follow: price, market cap, 24 h change, volume, liquidity and the pumps we recorded.",
         list_lead="{n} meme coins on BNB Chain, biggest market cap first, with the pumps we recorded for each.",
         cols=("#", "Coin", "Price", "24 h", "Market cap", "Volume 24 h", "Liquidity", "Pumps"),
+        fdv_t="FDV is the fully diluted value: the value of every token that will ever exist, not only those in "
+              "circulation. We have no market cap for this coin.",
         mc="Market cap", wait="Data is being collected.", wait_list="The BNB Chain list appears here as soon as the first pass is stored.",
         updated="Updated", not_advice="Data, not financial advice. Past results do not guarantee future ones.",
         back="← BNB Chain meme coins", p_sub="BNB Chain", p_title="{name} ({sym}) on BNB Chain: price, market cap and pumps",
@@ -357,6 +369,8 @@ T = {
         list_desc="BNB Chain meme coini koje pratimo: cijena, market cap, promjena u 24 h, volumen, likvidnost i pumpe koje smo zabilježili.",
         list_lead="{n} meme coina na BNB Chainu, najveći market cap prvi, uz pumpe koje smo zabilježili za svaki.",
         cols=("#", "Coin", "Cijena", "24 h", "Market cap", "Volumen 24 h", "Likvidnost", "Pumpe"),
+        fdv_t="FDV je potpuno razrijeđena vrijednost: vrijednost svih tokena koji će ikad postojati, ne samo onih u "
+              "optjecaju. Market cap za ovaj coin nemamo.",
         mc="Market cap", wait="Podaci se skupljaju.", wait_list="Popis BNB Chaina pojavi se ovdje čim bude spremljen prvi prolaz.",
         updated="Osvježeno", not_advice="Podaci, ne financijski savjet. Prošli rezultat ne jamči budući.",
         back="← BNB Chain meme coini", p_sub="BNB Chain", p_title="{name} ({sym}) na BNB Chainu: cijena, market cap i pumpe",
@@ -410,7 +424,7 @@ def _px(x, lang):
 def _mc_pub(r, lang):
     """The market cap, or the FDV labelled as such when no market cap is stored (7.12.)."""
     from ui import public as P
-    return P._usd(r.get("mcap"), lang) + (" <span class=mut>FDV</span>" if r.get("mcap_fdv") and r.get("mcap") else "")
+    return P._usd(r.get("mcap"), lang) + (f" <span class=mut{_fdv_title(r, lang)}>FDV</span>" if r.get("mcap_fdv") and r.get("mcap") else "")
 
 
 def _shell(lang, title, desc, path_en, path_hr, body):
@@ -429,7 +443,7 @@ def _pub_rows(rows, t, p, lang):
     for i, r in enumerate(rows, 1):
         href = p["prof"] + esc(r["token"])
         name = esc(r.get("name") or _sym(r))
-        lab = "FDV" if r.get("mcap_fdv") else t["mc"]   # 8.12.: never "Market cap $4.7M FDV"
+        lab = f"<span{_fdv_title(r, lang)}>FDV</span>" if r.get("mcap_fdv") else t["mc"]   # 8.12.: never "Market cap $4.7M FDV"
         trs.append(f"<tr><td class=mut>{i}</td><td><a href=\"{href}\" rel=nofollow><span translate=no>{name}</span></a> "
                    f"<span class=mut translate=no>{esc(_sym(r))}</span><div class='m mut'>{lab} {P._usd(r.get('mcap'), lang)}</div></td>"
                    f"<td class=n>{price_pub(r.get('price'), lang)}</td><td class=n>{P._chg(r.get('chg24'), lang)}</td>"
@@ -482,8 +496,12 @@ def public_token(addr, lang, now=None):
            if c24 is not None else "<b>–</b>")
     vals = (price_pub(k.get("price"), lang), _mc_pub(k, lang), chg, _usd0(k.get("vol24"), lang),
             _usd0(k.get("liq"), lang), _cnt(k.get("pumps") or 0, lang))
+    labs = list(t["cards"])
+    if k.get("mcap_fdv") and k.get("mcap"):   # 8.12.: the FDV card is not called "Market cap"; its label says what FDV is
+        labs[1] = f"<span{_fdv_title(k, lang)}>FDV</span>"
+        vals = vals[:1] + (P._usd(k.get("mcap"), lang),) + vals[2:]
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
-                    for v, lab in zip(vals, t["cards"]))
+                    for v, lab in zip(vals, labs))
     charts = ""
     for title, pts in ((t["chart_7"], d["candles_1h"]), (t["chart_d"], d["candles_1d"])):
         svg = _chart(pts, sym, title)

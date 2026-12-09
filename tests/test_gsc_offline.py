@@ -138,7 +138,9 @@ class WiringTest(unittest.TestCase):
         import run_ui
         from ui import glossary, html
         self.assertEqual(run_ui.route("/analitika", {})[0], "Analitika")
-        self.assertIn("/analitika", html._pages_json())
+        # 8.12. (IZBORNIK): admin pages left the page list every role receives; admins get them per request
+        self.assertNotIn("/analitika", html._pages_json())
+        self.assertIn("/analitika", [p["href"] for p in html.pages_extra("admin")])
         for k in ("google-search-console", "klikovi", "prikazi", "ctr", "prosjecna-pozicija", "upit"):
             self.assertTrue(glossary.get(k), k)
         self.assertEqual(glossary.lookup("Prosj. pozicija"), "prosjecna-pozicija")

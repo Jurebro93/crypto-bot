@@ -216,7 +216,8 @@ class Http(unittest.TestCase):
             code, _, body = call("/postavke", cookie=c1)
             self.assertEqual(code, 200)
             self.assertIn("⚙️ Postavke", body)
-            self.assertIn('href="/postavke"', body)                        # menu item
+            self.assertIn('href="/racun"', body)                           # 8.12. (IZBORNIK): Postavke is a row on Račun
+            self.assertIn('href="/postavke"', call("/racun", cookie=c1)[2])
             self.assertIn("/jezik?l=en", body)                             # switch next to Odjava
             time.sleep(1.1)
             c2 = login("ivanpw")                                           # a second device

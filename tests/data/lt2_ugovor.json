@@ -124,6 +124,14 @@
       "rug_share": 0.41, "n_rug_known": 1700,
       "where_rug": [110, 330, 170, 60, 12, 2]}
   },
+  "below": {
+    "cps": [
+      {"h": 24, "n": 1240, "above": 210, "below": 330, "dead": 700, "ripe": true},
+      {"h": 72, "n": 980, "above": 95, "below": 185, "dead": 700, "ripe": true},
+      {"h": 168, "n": 640, "above": 22, "below": 48, "dead": 570, "ripe": true}
+    ]
+  },
+  "examples": {"rug": "SYNTHETICpoolBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "creator": {"pool": "SYNTHETICpoolCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC", "prior": 4}},
   "latest": {
     "SYNTHETICpoolBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB": {"rug": true, "crash_min": 14, "prior": 3}
   }

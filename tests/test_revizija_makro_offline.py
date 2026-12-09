@@ -420,26 +420,44 @@ class SurvivalPage(unittest.TestCase):
         self.addCleanup(L.drop_cache)
 
     def test_a_week_young_tracker_shows_no_seven_day_number(self):
+        # 9.12.: ported to the Graduation Survival 2 page (main #268). A tracker younger than a week shows its 24-hour
+        # survival as a number and its 7-day survival nowhere as a number: "being filled" / "puni se" in the headline
+        # and the chart's reading, "–" in the chart's table and its at-risk row, no dot at 7 days, an empty month cell
         p = os.path.join(self.tmp.name, "mlado.db")
         now = int(time.time())
         ltbase.build_db(p, counts={"pump.fun": 90}, recent=90, now=now, sniper_share=1.0, calls_days=1, hostile=False)
         with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
-            for lang, a24, a7 in (("en", "alive after 24 h", "alive after 7 days"),
-                                  ("hr", "živo nakon 24 h", "živo nakon 7 dana")):
+            for lang, a24, a7, fill, days7, pct in (
+                    ("en", "alive after 1 day", "alive after 7 days", "being filled", "7 days", r"\d[\d.,]*%"),
+                    ("hr", "živo nakon 1 dana", "živo nakon 7 dana", "puni se", "7 dana", r"\d[\d.,]* %")):
                 html = L.survival_page(lang)
-                self.assertIn(f"<div><b>–</b><span>{a7}</span></div>", html)
-                self.assertRegex(html, rf"<div><b>\d[\d.,]* ?%</b><span>{a24}</span></div>")
-                table = html.split("id=table")[1].split("</table>")[0]
-                row = table.split("<b>pump.fun</b>")[1]
-                cells = re.findall(r"<td class=n>(.*?)</td>", row)
-                self.assertEqual(cells[5], "–", cells)                       # the 7 d column (n, 1 h, 6 h, 24 h, 3 d, 7 d)
-                self.assertNotEqual(cells[3], "–", cells)                    # 24 h is there
-                self.assertIn("<div class=lt-br>7 d<i></i><strong>–</strong></div>", html.split("id=fdv")[1])
-                curve = html.split("id=curve")[1].split("</svg>")[0]
-                # the end label has no seven-day percent (8.12., HK-UZORAK H18: under SMALL_N graduations it carries
-                # its "small sample" line, as here with 90)
-                self.assertRegex(curve, r">pump\.fun(<tspan class=tg[^>]*>[^<%]*</tspan>)?</text>")
-                self.assertNotIn("168 h:", curve)                            # and no dot at 7 d
+                self.assertIn(f"<div><b><em>{fill}</em></b><span>{a7}</span>", html)
+                self.assertRegex(html, rf"<div><b>{pct}</b><span>{a24}</span>")
+                fig = html.split('id="fig-alive"')[1].split("</figure>")[0]
+                self.assertIn(f"{days7}: {fill}.", re.search(r'<figcaption class="lt-read">(.*?)</figcaption>', fig).group(1))
+                rows = {age: cell for lp, age, cell in
+                        re.findall(r'<tr><td>([^<]*)</td><td>([^<]*)</td><td class="n">([^<]*)</td>', fig) if lp == "pump.fun"}
+                self.assertEqual(rows["7 d"], "–", rows)                     # the chart's table
+                self.assertRegex(rows["24 h"], rf"^{pct}$", rows)             # 24 h is there
+                svg = re.search(r"<svg.*?</svg>", fig, re.S).group(0)
+                texts = re.findall(r"<text[^>]*>(.*?)</text>", svg, re.S)
+                self.assertEqual([t for t in texts if "%" in t and t.replace(" ", "") not in ("0%", "25%", "50%", "75%", "100%")],
+                                 [], texts)                                  # no percent next to the curve, only the axis
+                risk = texts[texts.index("at risk" if lang == "en" else "praćeno") + 1:][:8]   # 1 h ... 90 d
+                self.assertEqual(risk[4], "–", risk)                         # nobody at risk at 7 d yet
+                dots = re.findall(r"<title>(.*?)</title>", svg)
+                self.assertEqual([t for t in dots if t.startswith(days7)], [], dots)          # and no dot at 7 d
+                self.assertTrue([t for t in dots if t.startswith(("1 day:", "1 dan:"))], dots)
+                month = re.search(r"<tr><td>\d\d/\d{4}</td>(.*?)</tr>", html.split("id=months")[1]).group(1)
+                cells = re.findall(r'<td class="n">(.*?)</td>', month)      # n, 1 h, 6 h, 24 h, 3 d, 7 d, ...
+                self.assertRegex(cells[3], rf"^{pct}$", cells)
+                self.assertNotRegex(cells[5], r"\d", cells)
+                first30 = html.split("id=first30")[1]
+                self.assertIn("<div class=lt-br>7 d<i></i><strong>–</strong></div>", first30)
+                self.assertNotIn("<div class=lt-br>7 d<i><em", first30)
+            blk = L.summary()[0]["lt2"]["curve"]["groups"]["all"]["cp"]
+        self.assertEqual((blk["168"]["old"], blk["168"]["ripe"]), (0, False))
+        self.assertTrue(blk["24"]["ripe"])
         g = L.compute(L._ro(p), now=now)["launchpads"]["pump.fun"]
         self.assertEqual(g["cp"]["168"]["old"], 0)
         self.assertGreaterEqual(g["cp"]["24"]["old"], L.MIN_GROUP)

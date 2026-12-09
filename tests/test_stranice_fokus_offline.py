@@ -4,6 +4,7 @@ novčanika prije skoka), navigacija (Pregled, Novčanici, Tokeni, Influenceri, V
 strategija, Pregled (novčanici prvi, Autopilot sklopljen na dnu), filtar poziva na tokene ispod 30k $, stranica tokena
 (bez "Kupi" ispod 30k kad ga ne pratimo, riječi pauze), Makro prva kartica Influencera, bez Telegram redaka.
 Bez mreže; baze su privremene (scripts/seed_tokeni.py)."""
+import json
 import os
 import re
 import shutil
@@ -158,50 +159,43 @@ class Redirects(unittest.TestCase):
 
 class Navigation(unittest.TestCase):
     def test_bottom_bar_same_order_for_every_role(self):
-        self.assertEqual([t for _h, _i, t in html.BOTTOM], ["Pregled", "Novčanici", "Tokeni", "Influenceri"])
+        # 8.12. (IZBORNIK, revizija, prijedlog 7): five items, Pregled is the logo and "Više" became Račun
+        self.assertEqual([t for _h, _i, t in html.BOTTOM], ["Tokeni", "Influenceri", "Novčanici", "Tržište", "Račun"])
         bar = html.bottom_bar("/pregled")
         for b in (bar, admstrip.strip(bar)):
-            names = re.findall(r"</span>([^<]+)</a>", b)
-            self.assertEqual(names, ["Pregled", "Novčanici", "Tokeni", "Influenceri", "Više"])
+            names = re.findall(r"</span>([^<]+)</a>", b)   # Tržište twice: /trziste, and /market for the basic role
+            self.assertEqual(names, ["Tokeni", "Influenceri", "Novčanici", "Tržište", "Tržište", "Račun"])
         self.assertNotIn("/pravi-trade", bar)
-        self.assertIn('class="vise on"', html.bottom_bar("/pravi-trade"))   # the Autopilot lives under Više
+        self.assertIn('<a href="/racun" class="on">', html.bottom_bar("/pravi-trade"))   # "Pravi trade" lives under Račun
         side = html.side_menu("/pregled", "/pregled")
-        # 8.12. (USKLADI-IZBORNIK): the laptop menu follows the home page (Pregled, its four data sets in its order,
-        # Tokeni); it was Pregled, Novčanici, Tokeni, Influenceri. The phone bar above is unchanged.
-        order = [side.index(f'href="{h}"') for h in ("/pregled", "/kol", "/wallets", "/provjera-ruga", "/market",
-                                                      "/tokens", "/vise")]
+        # 8.12.: the laptop menu follows the home page's order of names (Influenceri, Novčanici, then Tokeni, which
+        # holds Provjera ruga, then Tržište, which holds Launchpadi), Račun last; Pregled is the logo above them
+        order = [side.index(f'href="{h}"') for h in ("/pregled", "/kol", "/wallets", "/tokens", "/trziste", "/racun")]
         self.assertEqual(order, sorted(order))
         self.assertNotIn('href="/pravi-trade"', side)
 
-    def test_vise_groups_autopilot_and_telegram_link(self):
-        with mock.patch.object(pauza, "on", return_value=True):
-            _t, body = html.vise_page({})
-        heads = re.findall(r"<div class=ms-gt>([^<]+)", body)
-        if html.AP_OFF:   # 27.11. (ops/autopilot_off): the owner's "Pravi trade", no public Autopilot page
-            # 8.12. (USKLADI-IZBORNIK): the home page's four data sets are the first group now
-            self.assertEqual([h.strip() for h in heads][:5],
-                             ["Četiri skupa podataka", "Novčanici i tokeni", "Influenceri", "Pravi trade", "Alati"])
-            self.assertIn('href="/pravi-trade"', body)
-            self.assertNotIn('href="/autopilot"', body)
-            return
-        self.assertEqual([h.strip() for h in heads][:5],     # 8.12.: the four data sets first (USKLADI-IZBORNIK)
-                         ["Četiri skupa podataka", "Novčanici i tokeni", "Influenceri", "Autopilot (pauzirano)", "Alati"])
-        self.assertIn("Pauzirano: kupnje pravim novcem stoje, alat se preslaguje oko novčanika.", body)
+    def test_racun_groups_autopilot_and_telegram_link(self):
+        # 8.12. (IZBORNIK, revizija, prijedlog 7): the "Više" page with its five groups became Račun (ui/racun.py): the
+        # lists are menu items with a row of links under them, Račun keeps the account rows and the admins' part
+        from ui import racun
+        _t, body = racun.page({})
+        heads = [h.strip() for h in re.findall(r"<div class=(?:ms-gt|\"ms-gt own-only\")>([^<]+)", body)]
+        self.assertEqual(heads, ["Pretplata", "Vlasnik", "Sustav"])
         self.assertIn('href="/pravi-trade"', body)
-        self.assertIn('href="/autopilot"', body)
-        self.assertIn('href="/telegram-kanali"', body)
-        self.assertIn("Telegram kanali (informativno)", body)
+        self.assertEqual('href="/autopilot"' in body, not html.AP_OFF)   # 27.11.: no public Autopilot page while off
+        pod = html.pod_links("/kol")
+        self.assertIn('href="/telegram-kanali"', pod)                    # one tap from Influenceri
+        self.assertIn("Telegram kanali (informativno)", pod)
         # 8.12. (USKLADI-IZBORNIK): the note "osvježava se jednom u 5 dana" is gone; the 5-day rule for influencers
         # was abolished on 27.11. (CLAUDE.md), so the menu must not say it any more
-        self.assertNotIn("5 dana", body)
-        with mock.patch.object(pauza, "on", return_value=False):
-            _t, body2 = html.vise_page({})
-        self.assertNotIn("Pauzirano:", body2)
+        self.assertNotIn("5 dana", body + pod)
+        self.assertNotIn("Pauzirano:", body)                             # the paused-Autopilot line left with its group
 
     def test_retired_pages_left_the_navigation_and_still_answer(self):
         import run_ui
         hrefs = {p["href"] for _s, items in html.SECTIONS for p in items}
-        _t, vise = html.vise_page({})
+        from ui import racun
+        _t, vise = racun.page({})   # 8.12. (IZBORNIK): "Više" became Račun
         for path in umirovljeno.PAGES:
             self.assertNotIn(path, hrefs)
             self.assertNotIn(f'href="{path}"', vise)
@@ -393,9 +387,10 @@ class Removed(unittest.TestCase):
     def test_not_in_menu_vise_search_or_map_for_any_role(self):
         from ui import search
         hrefs = {p["href"] for _s, items in html.SECTIONS for p in items}
-        _t, vise = html.vise_page({})
-        _t, mapa = html.map_page({})
-        js = html._pages_json()
+        from ui import racun, vodic
+        _t, vise = racun.page({})    # 8.12. (IZBORNIK): "Više" became Račun, "Sve stranice" became Vodič
+        _t, mapa = vodic.page({})
+        js = html._pages_json() + json.dumps(html.pages_extra("admin", owner=True))
         for p in self.GONE:
             self.assertNotIn(p, hrefs)
             for body in (vise, admstrip.strip(vise), mapa, js):
@@ -506,7 +501,7 @@ class RemovedHttp(unittest.TestCase):
         code, hdr, _ = call("/registracija", {"k": tok, "name": "Novak", "email": "n@x.hr", "pw": "novakpw12345",
                                               "pw2": "novakpw12345"})
         self.assertEqual((code, hdr["Location"]), (303, "/pregled"))
-        body = call("/vise", cookie=jure)[2]
+        body = call("/racun", cookie=jure)[2]   # 8.12. (IZBORNIK): "Više" (/vise) became Račun
         for p in ("/natjecanje", "/events", "/whatsapp", "/prijedlozi", "/radar"):
             self.assertNotIn(f'href="{p}"', body)
 

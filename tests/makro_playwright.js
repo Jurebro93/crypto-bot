@@ -26,7 +26,17 @@ const [FILE, SHOTS] = process.argv.slice(2);
         if (r.width && r.right > vw + 1 && !el.closest('.tw,.tsc,.secnav,details:not([open])')) wide.push(el.tagName + '.' + el.className + '<' + (el.parentElement.className||el.parentElement.tagName) + ':' + (el.textContent||'').trim().slice(0,20));
       }
       return { vw, scroll: document.documentElement.scrollWidth, wide: wide.slice(0, 10),
-               cards: document.querySelectorAll('.msc').length };
+               cards: document.querySelectorAll('.msc').length, more: !!document.querySelector('details.ms-more') };
+    });
+    // 8.12.: open the closed "More" block (every card is inside it) and check again
+    rep.wide_open = await page.evaluate(() => {
+      for (const d of document.querySelectorAll('details.ms-more')) d.open = true;
+      const vw = document.documentElement.clientWidth, wide = [];
+      for (const el of document.querySelectorAll('main *')) {
+        const r = el.getBoundingClientRect();
+        if (r.width && r.right > vw + 1 && !el.closest('.tw,.tsc,.secnav,details:not([open])')) wide.push(el.tagName + '.' + el.className + '<' + (el.parentElement.className||el.parentElement.tagName) + ':' + (el.textContent||'').trim().slice(0,20));
+      }
+      return wide.slice(0, 10);
     });
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/makro_${w}.png`, fullPage: true });
     out.push({ w, ...rep, errors });

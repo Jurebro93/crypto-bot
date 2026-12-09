@@ -37,30 +37,27 @@ _inflight = {}   # path -> Event while one thread builds that public page (23.11
 L = {
     "en": dict(
         lb_title="Crypto influencer leaderboard: who really moves Solana tokens",
-        lb_desc="Scores for {n} crypto influencers on X, measured on their first call of each Solana token: share "
-                "that reached +15 %, 24 h result and rugs. Updated daily.",
+        lb_desc="{n} crypto influencers on X, ordered by the measured result of their calls: the first call of each "
+                "Solana token, a day later, after cost, with the number of measured calls. Updated daily.",
         lb_h1="Crypto influencer leaderboard",
-        lb_lead="We measure what the price did after every Solana token call an influencer posts on X: 1 hour, 24 hours, "
-                "the peak, and whether it rugged. The score shows who actually moves the market.",
-        cols=("#", "Influencer", "Verdict", "1 h", "24 h", "Score", "Reached +15 %", "Median 24 h result", "Rugs",
-              "Clean calls", "Followers", "Calls (14 d)"),
+        lb_lead="We measure what the price did a day after the first call of every Solana token an influencer posts on "
+                "X. The table is ordered by that measured result, after cost, with the number of measured calls next to it.",
+        # 8.12. (revizija, prijedlog 9): result, measured calls, the share in plus with its range, the verdict word
+        cols=("#", "Influencer", "Result", "Measured calls", "Up a day later", "Verdict"),
+        lb_meas="measured",
         how_h="How to read the table",
-        how=("1 h: share of calls that reached +10 % before a −20 % stop within the first hour, measured from the minute "
-             "of the call (last 14 days).",
-             "24 h: share of calls still in profit a day later.",
-             "Verdict, from those two numbers: holds up (calls reach the target in the first hour and are still up a "
-             "day later), quick exit only (the first hour works, a day later it does not), not worth it (too few calls "
-             "reach the target in the first hour), too few calls (not enough measured calls in 14 days to say).",
-             "Period: verdict, 1 h, 24 h and Calls (14 d) cover the last 14 days; reached +15 %, median 24 h result, "
-             "rugs and clean calls cover every clean call, the same calls the profile counts.",
-             "Clean calls: the first post on each token, outcome measured, not made after the price had already "
-             "doubled, not found through winner searches. Only accounts with enough clean calls get a rank.",
-             "Reached +15 %: share of clean calls whose token reached +15 % within 24 hours.",
-             "Median 24 h result: the typical price change a day after the call.",
-             "Rugs: share of clean calls whose token was 90 % or more lower a day later.",
-             "Bots that post every new token are excluded. Few measured calls means a less certain score.",
-             "Each profile also shows tradable outcomes: price higher 1 hour after the post, calls that reached +15 %, "
-             "median 24 h result, on clean calls only (not late, not found through winner searches)."),
+        how=("Result: the average of the account's calls a day after the post, after cost, as if you had bought on "
+             "every call and sold a day later. Only the first call of each token counts.",
+             "Measured calls: first calls of the last {d} days with a clean measurement a day later (the outcome is "
+             "measured, the call did not come after the price had already run up strongly, and we did not find it only "
+             "by searching for tokens that had already risen).",
+             "Up a day later: the share of those calls that were higher a day later after cost. The range under it "
+             "shows how much of that share can be luck: the fewer the calls, the wider the range.",
+             "Verdict: paid to follow (the result is positive, also without the best token), one token carries the "
+             "plus (positive only because of one token), not worth following (the result is negative).",
+             "Accounts with too few measured calls are listed under the table without numbers.",
+             "Bots that post every new token are excluded. Calls younger than 24 hours are not shown.",
+             "Past calls are not a prediction or financial advice."),
         p_title="@{h} crypto: calls, track record and score {sc} ({hit} hit rate) | MemeSonar",
         p_desc="How did @{h}'s Solana token calls play out? {m} calls measured: {hit} gained 50%+ within 24h, median "
                "peak {mx}, {rug} rugged. Updated daily.",
@@ -81,30 +78,26 @@ L = {
         "endorsements.", home="/", lb="/influencers", prof="/influencer/", login="Log in"),
     "hr": dict(
         lb_title="Ljestvica kripto influencera: tko stvarno pomiče Solana tokene",
-        lb_desc="Ocjene {n} crypto influencera na X-u, izmjerene na prvom pozivu svakog Solana tokena: udio koji je "
-                "dosegao +15 %, rezultat nakon 24 h i rugovi. Osvježava se svaki dan.",
+        lb_desc="{n} crypto influencera na X-u, poredano po izmjerenom rezultatu poziva: prvi poziv svakog Solana "
+                "tokena, dan kasnije, nakon troška, uz broj izmjerenih poziva. Osvježava se svaki dan.",
         lb_h1="Ljestvica crypto influencera",
-        lb_lead="Za svaki poziv Solana tokena koji influencer objavi na X-u mjerimo što je cijena napravila: nakon sat "
-                "vremena, nakon 24 sata, najviši vrh i je li završio kao rug. Ocjena pokazuje tko stvarno pomiče tržište.",
-        cols=("#", "Influencer", "Presuda", "1 h", "24 h", "Ocjena", "Doseglo +15 %", "Medijan nakon 24 h", "Rugovi",
-              "Čisti pozivi", "Pratitelji", "Pozivi (14 d)"),
+        lb_lead="Mjerimo što je cijena napravila dan nakon prvog poziva svakog Solana tokena koji influencer objavi na "
+                "X-u. Tablica je poredana po tom izmjerenom rezultatu, nakon troška, a uz njega stoji broj izmjerenih poziva.",
+        cols=("#", "Influencer", "Rezultat", "Izmjereno poziva", "U plusu dan kasnije", "Presuda"),
+        lb_meas="izmjereno",
         how_h="Kako čitati tablicu",
-        how=("1 h: udio poziva koji su u prvom satu došli do +10 % prije stopa −20 %, mjereno od minute poziva (zadnjih "
-             "14 dana).",
-             "24 h: udio poziva koji su dan kasnije u plusu.",
-             "Presuda iz ta dva broja: drži se (pozivi u prvom satu dođu do cilja i dan kasnije su još u plusu), samo "
-             "brzo (prvi sat prolazi, dan kasnije ne), ne isplati se (premalo poziva u prvom satu dođe do cilja), "
-             "premalo poziva (nedovoljno izmjerenih poziva u 14 dana za presudu).",
-             "Razdoblje: presuda, 1 h, 24 h i Pozivi (14 d) odnose se na zadnjih 14 dana; doseglo +15 %, medijan nakon "
-             "24 h, rugovi i čisti pozivi na sve čiste pozive, iste koje broji profil.",
-             "Čisti pozivi: prva objava o svakom tokenu, ishod izmjeren, ne nakon što se cijena već udvostručila, ne "
-             "nađeni preko pretrage pobjednika. Mjesto na ljestvici dobiju samo računi s dovoljno čistih poziva.",
-             "Doseglo +15 %: udio čistih poziva čiji je token u 24 sata dosegao +15 %.",
-             "Medijan nakon 24 h: tipična promjena cijene dan nakon poziva.",
-             "Rugovi: udio čistih poziva čiji je token dan kasnije bio 90 % ili više niže.",
-             "Botovi koji objavljuju svaki novi token su izbačeni. Malo izmjerenih poziva znači manje sigurnu ocjenu.",
-             "Svaki profil pokazuje i trgovive ishode: cijena viša sat nakon objave, pozivi koji su dosegli +15 %, medijan "
-             "nakon 24 h, samo na čistim pozivima (ne kasnima, ne nađenima preko pretrage pobjednika)."),
+        how=("Rezultat: prosjek poziva računa dan nakon objave, nakon troška, kao da si kupio na svaki poziv i prodao "
+             "dan kasnije. Broji se samo prvi poziv svakog tokena.",
+             "Izmjereno poziva: prvi pozivi zadnjih {d} dana s čistim mjerenjem dan kasnije (ishod je izmjeren, poziv "
+             "nije došao nakon što je cijena već snažno narasla i nismo ga našli tek pretragom tokena koji su već "
+             "narasli).",
+             "U plusu dan kasnije: udio tih poziva koji su dan kasnije bili viši nakon troška. Raspon ispod pokazuje "
+             "koliko taj udio može biti slučajan: što je manje poziva, raspon je širi.",
+             "Presuda: isplatilo se pratiti (rezultat je pozitivan i bez najboljeg tokena), plus nosi jedan token "
+             "(pozitivan je samo zbog jednog tokena), ne isplati se pratiti (rezultat je negativan).",
+             "Računi s premalo izmjerenih poziva navedeni su ispod tablice, bez brojki.",
+             "Botovi koji objavljuju svaki novi token su izbačeni. Pozivi mlađi od 24 sata se ne prikazuju.",
+             "Prošli pozivi nisu predviđanje ni financijski savjet."),
         p_title="@{h} kripto: pozivi, rezultati i ocjena {sc} (pogodak {hit}) | MemeSonar",
         p_desc="Kako su prošli pozivi Solana tokena od @{h}? Izmjereno {m} poziva: {hit} je naraslo 50%+ u 24 h, medijan "
                "vrha {mx}, {rug} rugova. Osvježava se svaki dan.",
@@ -478,8 +471,10 @@ LB_T = {
                     "Rising stars have fewer followers and fewer bots watching them, so a good call leaves room for you.",
                     "<a href=/blog/why-big-influencer-calls-are-hard-to-trade>Read the full explanation, with a bot-queue calculator →</a>"),
                cmp_h="What happened after their calls (median)", cmp=("24 hours after", "1 hour after", "Calls measured"),
-               collect_h="Still collecting calls",
-               collect_note="Not enough clean calls yet for a rank. Their profiles show what we have measured so far."),
+               collect_h="Too few measured calls",
+               collect_note="Too few measured calls in the last {d} days to say anything. Their profiles show what we "
+                            "have measured so far.",
+               none_enough="In the last {d} days no account has enough measured calls for a result yet."),
     "hr": dict(rising="Rastuće zvijezde", stars="Zvijezde",
                rising_note="Manje poznati influenceri s izmjerenom poviješću: manje pratitelja, manje botova koji čekaju "
                            "njihove pozive. Takve vrijedi naći rano.",
@@ -495,9 +490,10 @@ LB_T = {
                     "Rastuće zvijezde imaju manje pratitelja i manje botova koji ih prate, pa dobar poziv ostavlja prostora i tebi.",
                     "<a href=/hr/blog/zasto-je-tesko-trgovati-pozive-velikih-influencera>Cijelo objašnjenje s kalkulatorom reda botova →</a>"),
                cmp_h="Što se dogodilo nakon njihovih poziva (medijan)", cmp=("Dan nakon", "Sat nakon", "Izmjerenih poziva"),
-               collect_h="Još skupljamo pozive",
-               collect_note="Još nemaju dovoljno čistih poziva za mjesto na ljestvici. Na profilu je ono što smo dosad "
-                            "izmjerili."),
+               collect_h="Premalo izmjerenih poziva",
+               collect_note="U zadnjih {d} dana imaju premalo izmjerenih poziva da išta kažemo. Na profilu je ono što "
+                            "smo dosad izmjerili.",
+               none_enough="U zadnjih {d} dana još nitko nema dovoljno izmjerenih poziva za rezultat."),
 }
 
 
@@ -603,42 +599,77 @@ def _verdict_cells(v, lang):
             f"<td class='n vdc{few}'>{_pct(h1)}</td><td class='n vdc{few}'>{_pct(d24)}</td>")
 
 
+def follow():
+    """ui/kolprati.shared of the public kol.db: {"by", "board", "low", "total"} of the measured window, one read per 15
+    min for every public page (leaderboard, profiles, API). Empty without kol.db."""
+    from ui import kolprati
+    return kolprati.shared(_kol_db())
+
+
+def follow_of(handle, fol=None):
+    """The measured summary (ui/kolprati.summary) of one public handle, whatever the case it is stored in; None when
+    the account has no measured call in the window."""
+    fol = follow() if fol is None else fol
+    b = fol["board"]
+    return b.get(handle) or b.get(fol["low"].get((handle or "").lower()) or "")
+
+
+def _lb_answer(lang, tot):
+    """The leaderboard's first line: the home page's own influencer number (ui/naslovnica.kol_number: the same rows,
+    cost and words), from the totals of the board below it; "" below the home page's minimum."""
+    from ui import naslovnica as N
+    if not tot or not tot.get("n") or tot["n"] < N.KOL_MIN_N:
+        return ""
+    t = N.T[lang]
+    day = time.strftime("%Y-%m-%d", time.gmtime(tot["ts"]))
+    return (f"<p class=lead id=lb-answer style='margin-bottom:8px'><b>{N.pct(tot['plus'] / tot['n'], lang)}</b> "
+            f"{t['p_kol']}. <span class=mut style='display:block;font-size:14px;margin-top:2px'>"
+            f"{t['p_kol_m'].format(n=N.num(tot['n'], lang), d=N.day_text(day, lang))}</span></p>")
+
+
 def leaderboard(lang):
+    """8.12. (revizija, prijedlog 9): ordered by the measured result of following the account's calls (ui/kolprati:
+    the home page's computation per account), with the number of measured calls next to it; columns result, measured
+    calls, share in plus with its range, verdict word. Accounts below the minimum sample are listed after the table,
+    labelled "premalo izmjerenih poziva", without numbers."""
+    from ui import kolprati as KP, naslovnica as N
     t, x = L[lang], LB_T[lang]
+    kt = KP.TXT[lang]
     allrows = influencers()
     stars = star_handles()
-    board = clean_board()
-    # 8.12. (audit influenceri-2): ranked accounts first (score order), then the ones still collecting calls
-    allrows = sorted(allrows, key=lambda r: not is_ranked(board.get(r["handle"].lower())))
+    fol = follow()
+    fs = {r["handle"]: follow_of(r["handle"], fol) or {} for r in allrows}
+    by_h = {r["handle"]: r for r in allrows}
+    allrows = [by_h[h] for h in KP.order(list(by_h), fs)]
     star_rows = [r for r in allrows if is_star(r, stars)][:50]
     rising = [r for r in allrows if not is_star(r, stars)][:100]
     c = t["cols"]
-    # 10.11. (pregled): the verdict and the 1 h / 24 h columns never break inside a word on a phone
-    head = "".join(f"<th class='{'n ' if j > 2 else ''}{'vdc' if j in (2, 3, 4) else ''}'>{h}</th>" for j, h in enumerate(c))
-    vs = _verdicts()
+    cls = ("", "", "n", "n x", "n", "x vdc")
+    head = "".join(f"<th class='{k}'>{h}</th>" for k, h in zip(cls, c))
 
     def table(rows):
-        # 8.12. (audit influenceri-2): a rank only with enough clean calls (first call per token), the profile's own
-        # rule; the rest are listed without a rank, score or rate. The rate columns come from the same clean calls as
-        # the profile (influenceri-5, presjek-3: was the +50 % wick hit rate, the 24 h peak and the 'rug' flag of
-        # another sample), and the count of those calls stands next to them.
-        ranked = [r for r in rows if is_ranked(board.get(r["handle"].lower()))]
+        ranked = [r for r in rows if fs[r["handle"]].get("enough")]
         trs = []
         for i, r in enumerate(ranked, 1):
-            s, b = r["s"], board[r["handle"].lower()]
-            trs.append(f"<tr><td class=mut>{i}</td><td><a href=\"{t['prof']}{r['handle']}\">@{esc(r['handle'])}</a></td>"
-                       + _verdict_cells(vs.get(r["handle"].lower()), lang)
-                       + f"<td class=n><b>{r['score']:.0f}</b>{_rng(s)}</td><td class=n>{_pct(b['hit15'])}</td>"
-                       f"<td class='n {_cls(b['med24'])}'>{_pct(b['med24'], True)}</td>"
-                       f"<td class=n>{_pct(b['rug'])}</td><td class=n>{b['n']}</td>"
-                       f"<td class=n>{_int(r['followers'], lang)}</td>"
-                       # 7.12. (audit): the same 14 days as the verdict next to it (was: every measured call)
-                       f"<td class=n>{(vs.get(r['handle'].lower()) or {}).get('n', 0)}</td></tr>")
+            s = fs[r["handle"]]
+            word = esc(kt["word"][s["key"]])
+            dot = f"<span class='vd {KP.DOT[s['key']]}'></span>"
+            trs.append(
+                f"<tr><td class=mut>{i}</td><td class=lbr><a href=\"{t['prof']}{r['handle']}\">@{esc(r['handle'])}</a>"
+                f"<small class=m>{dot}{word} · {t['lb_meas']} {KP.fmt_int(s['n'], lang)}</small></td>"
+                f"<td class='n {_cls(s['result'])}'><b>{KP.fmt_pct(s['result'], lang, True)}</b></td>"
+                f"<td class='n x'>{KP.fmt_int(s['n'], lang)}</td>"
+                f"<td class='n lbr'><span>{KP.fmt_pct(s['share'], lang)}"
+                f"<small>{esc(kt['approx'].format(r=KP.fmt_range(s['lo'], s['hi'], lang)))}</small></span></td>"
+                f"<td class='x vdc'><span>{dot}{word}</span></td></tr>")
+        rest = [r for r in rows if not fs[r["handle"]].get("enough")]
+        # review 9.12.: with only too-few accounts, "no measured calls yet" contradicted the list below it
+        empty = x["none_enough"].format(d=N.KOL_DAYS) if rest else t["none"]
         out = (f"<div class=tw><table class=coins><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"
-               if trs else f"<p class=mut>{t['none']}</p>")
-        rest = [r for r in rows if not is_ranked(board.get(r["handle"].lower()))]
+               if trs else f"<p class=mut>{empty}</p>")
         if rest:
-            out += (f"<h3 style='margin:22px 0 6px;font-size:17px'>{x['collect_h']}</h3><p class=mut>{x['collect_note']}</p>"
+            out += (f"<h3 style='margin:22px 0 6px;font-size:17px'>{x['collect_h']}</h3>"
+                    f"<p class=mut>{x['collect_note'].format(d=N.KOL_DAYS)}</p>"
                     "<div class=chips>" + "".join(f"<a href=\"{t['prof']}{r['handle']}\">@{esc(r['handle'])}</a>"
                                                   for r in rest) + "</div>")
         return out
@@ -674,17 +705,18 @@ def leaderboard(lang):
           ".forEach(b=>b.classList.toggle('on',b===t));document.querySelectorAll('.bp[data-p]').forEach(p=>p.hidden="
           "p.dataset.p!==t.dataset.t);history.replaceState(null,'','#'+t.dataset.t)});"
           "if(location.hash==='#stars')document.querySelector('.lbt button[data-t=stars]').click()</script>")
-    from ui import kolsummary as KS
-    how = "".join(f"<li>{h}</li>" for h in t["how"]).format(h1=_pct(KS.VERDICT_H1), d24=_pct(KS.VERDICT_D24),
-                                                             n=KS.VERDICT_MIN_N)
-    from ops import drustveni   # 19.11. (vlasnik): influencers refreshed once in 5 days, all resources on wallets
-    body = (f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t['lb_h1']}</h1><p class=lead>{t['lb_lead']}</p>"
-            f"</section>{drustveni.public_notice(lang)}{tabs}<h2 class=s>{x['why_h']}</h2><ul class=how>{why}</ul>{cmp}"
-            f"<h2 class=s>{t['how_h']}</h2><ul class=how>{how}</ul>"
+    how = "".join(f"<li>{h.format(d=N.KOL_DAYS)}</li>" for h in t["how"])
+    from ops import drustveni   # the notice of a paused refresh (ops/drustveni; nothing since 27.11.)
+    body = (f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t['lb_h1']}</h1>{_lb_answer(lang, fol.get('total'))}"
+            f"<p class=lead>{t['lb_lead']}</p>"
+            f"</section>{drustveni.public_notice(lang)}{tabs}<h2 class=s>{t['how_h']}</h2><ul class=how>{how}</ul>"
+            f"<h2 class=s>{x['why_h']}</h2><ul class=how>{why}</ul>{cmp}"
             f"<div class=lock><p>{t['lb_lock']}</p><a class='btn sm' href={t['home']}#pristup>{t['cta']}</a></div>"
-            + core_links("influencer", lang, skip={t["prof"] + r["handle"] for r in star_rows + rising}) + js)
-    # 8.12. (review): "Scores for {n} influencers" counts the ranked ones only, the others show no score
-    n_ranked = sum(1 for r in allrows if is_ranked(board.get(r["handle"].lower())))
+            + core_links("influencer", lang, skip={t["prof"] + r["handle"] for r in star_rows + rising})
+            + f"<style>{KP.CSS}</style>" + js)
+    # the description counts the accounts that are ordered by a result, not the ones still under "too few measured
+    # calls" (review 8.12.: the number in the description is the number of accounts the page gives a result for)
+    n_ranked = sum(1 for r in star_rows + rising if fs[r["handle"]].get("enough"))
     return _shell(lang, t["lb_title"], t["lb_desc"].format(n=n_ranked), "/influencers", "/hr/influenceri", body)
 
 
@@ -702,11 +734,15 @@ def profile(handle, lang):
     if con is None:
         return None
     cut = int(time.time()) - PUBLIC_DELAY_S
+    from ui import kolprati as KP
     try:
-        fresh = con.execute("SELECT COUNT(DISTINCT token) FROM calls WHERE handle=? AND kind='call' AND ts >= ?",
-                            (h, cut)).fetchone()[0]
-    except sqlite3.OperationalError:
-        fresh = 0
+        try:
+            fresh = con.execute("SELECT COUNT(DISTINCT token) FROM calls WHERE handle=? AND kind='call' AND ts >= ?",
+                                (h, cut)).fetchone()[0]
+        except sqlite3.OperationalError:
+            fresh = 0
+        # 8.12. (revizija, prijedlog 9): the first screen's numbers (ui/kolprati: the leaderboard's own computation)
+        det = KP.detail(con, h)
     finally:
         con.close()
     honest = honest_block(h, lang, me)
@@ -724,7 +760,7 @@ def profile(handle, lang):
                 (t["inf"][2], _int(views[len(views) // 2], lang) if views else "–")]
     inf_html = ("<div class=tw><table><tbody>" + "".join(f"<tr><td>{a}</td><td class=n><b>{b}</b></td></tr>"
                                                       for a, b in inf_rows) + "</tbody></table></div>")
-    calls = clean[:25]
+    calls = clean[:200]   # 8.12.: "svi pozivi" under "Više" (long tables page themselves, ui/secnav)
     slugs = coin_slugs({c["token"] for c in clean})
     crow = []
     for c in calls:
@@ -769,9 +805,25 @@ def profile(handle, lang):
                                                                          med=_pct(B.median(a["r"]), True)))
                   for tok, a in called]
     summary_p = B.profile_summary(h, s, clean, basev, lang, P2[lang]["sess"])
-    pts = [{"ts": c["ts"], "r24h": c["r24h"], "r1h": c["r1h"], "sym": _sym(c["symbol"], c["token"])} for c in clean]
-    rich = (B.compare(h, s, basev, lang) + B.scatter("p", pts, lang)
-            + (B.simulator("p", clean, lang) if s["enough"] else ""))
+    kt = KP.TXT[lang]
+    # the chart of first calls: a dot per token, its height the result a day later, hollow when the post is gone
+    pts = [{"ts": c["ts"], "r24h": c["r24h"], "r1h": c["r1h"], "sym": _sym(c["symbol"], c["token"]),
+            "deleted": bool(c.get("deleted_ts"))} for c in clean]
+    note = kt["chart_note"]
+    if pts and min(p["ts"] for p in pts) < KP.window()[0]:   # the first screen counts the window, the chart every call
+        note += " " + kt["chart_all"].format(d=det["days"])
+    chart = B.scatter("p", pts, lang, title=kt["chart_h"], note=note, gone=(kt["chart_del"], kt["chart_gone"]))
+    rich = B.compare(h, s, basev, lang) + (B.simulator("p", clean, lang) if s["enough"] else "")
+    # who calls the same tokens at the same time: only accounts with a public profile (never a wallet or a channel)
+    fol = follow()
+    pub = known_handles()
+    tog = [(pub[o.lower()], k) for o, k in KP.together(fol["by"], fol["low"].get(h.lower(), h)) if o.lower() in pub]
+    tog_html = (f"<h2 class=s id=together>{kt['tog_h']}</h2><p class=mut>{kt['tog'].format(d=det['days'])}</p>"
+                "<div class=chips>" + "".join(f"<a href=\"{t['prof']}{o}\">@{esc(o)} ({k})</a>" for o, k in tog)
+                + "</div>") if tog else ""
+    links = [("calls", kt["more_links"][0])] + ([("together", kt["more_links"][1])] if tog else []) + [
+        ("method", kt["more_links"][2])]
+    first, rest = KP.first_screen(det, lang, links)
     qa = [(f["name"], esc(f["acceptedAnswer"]["text"])) for f in honest["faq"]]
     qa += B.profile_qa(h, s, clean, [(a["sym"], a["k"]) for _tok, a in called], lang)
     faq_html, faq_ld = B.faq(qa, B.T[lang]["faq_h"].format(h=esc(h))) if s["enough"] else ("", "")
@@ -785,15 +837,22 @@ def profile(handle, lang):
               + faq_ld)   # 10.11. (pregled)
     lock = (f"<div class=lock><p>{P2[lang]['lock'].format(n=fresh)}</p><a class='btn sm' href={t['home']}#pristup>"
             f"{t['cta']}</a></div>")
+    # two screens: the verdict with its three numbers and reasons, then the chart of first calls; everything the page
+    # had before (and "Brojke", who they call with, the method) is one tap below, in the same HTML
+    more = (KP.numbers_block(rest, lang)
+            + (f"<h2 class=s>{bt['sum_h']}</h2><p class=rq-sum>{summary_p}</p>" if summary_p else "")
+            + f"<p>{honest['verdict']}</p>{honest['html']}{rich}"
+            f"<h2 class=s>{t['inf_h']}</h2>{inf_html}<h2 class=s id=calls>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
+            f"{calls_html}" + B.chips(bt["coins_h"].format(h=esc(h)), coin_items, bt["coins_note"]) + tog_html
+            + KP.method_block(lang) + faq_html)
     body = (f"<section class=ph1><div class=crumb><a href={t['lb']}>{t['back']}</a></div>"
             f"<h1>@{esc(h)}{(' <span class=mut style=font-weight:500>' + esc(me['name']) + '</span>') if me['name'] and not BAD.search(me['name']) else ''}</h1>"
-            f"<p class=mut>{honest['who']}</p><p class=lead>{honest['verdict']}</p>{B.updated(upd_ts, lang)}</section>"
-            + (f"<h2 class=s>{bt['sum_h']}</h2><p class=rq-sum>{summary_p}</p>" if summary_p else "")
-            + f"{honest['html']}{rich}{lock}"
-            f"<h2 class=s>{t['inf_h']}</h2>{inf_html}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
-            f"{calls_html}" + B.chips(bt["coins_h"].format(h=esc(h)), coin_items, bt["coins_note"]) + faq_html
+            f"<p class=mut>{honest['who']}</p>{B.updated(upd_ts, lang)}</section>"
+            + first + chart
+            + f"<details class=fp-more id=more><summary>{kt['more']}: {', '.join(x for _a, x in links)}</summary>{more}</details>"
+            + lock
             + (f"<h2 class=s>{t['similar']}</h2><div class=chips>{sim}</div>" if sim else "")
-            + B.next_links(lang) + B.assets())
+            + B.next_links(lang) + B.assets() + f"<style>{KP.CSS}</style>" + KP.JS)
     return _shell(lang, honest["title"], honest["desc"], f"/influencer/{h}", f"/hr/influencer/{h}", body, jsonld=jsonld,
                   noindex=not honest["enough"])
 
@@ -1767,12 +1826,16 @@ def coin_list(lang):
         attrs = (f' data-q="{q}"' + (f" data-mc={r['mcap']:.0f}" if r["mcap"] else "")
                  + (f" data-c={r['chg24h']:.2f}" if r["chg24h"] is not None else "") + (f" data-r={coinseo.of9(ok, n)}" if n else ""))
         rugc = f"<a href={rug_u.format(s=r['slug'])}>{ok}/{n}</a>" if n else ""
+        # 9.12. (zapis/): only the fully diluted value is known: shown with its FDV mark, as on the hubs, never as a
+        # market cap and never as a dash where the coin page shows a value
+        fdv = coinseo._fdv_only(r)
+        mc = coinseo._mc(r, lang) if fdv else _usd(r['mcap'], lang)
         trs.append(f"<tr{attrs}><td class=mut>{r['rank']}</td><td><a href=\"{t['prof']}{r['slug']}\">{_icon(r['icon'], r['symbol'], r.get('mint'))}"
                    f"{esc(r['name'] or r['symbol'])}</a> <span class=mut>{esc(r['symbol'])}</span>"
-                   f"<div class='m mut'>{t['cols'][4]} {_usd(r['mcap'], lang)}</div></td>"
+                   f"<div class='m mut'>{mc if fdv else t['cols'][4] + ' ' + mc}</div></td>"
                    f"<td class=n>{_price(r['price'], lang)}</td><td class=n>{_chg(r['chg24h'], lang)}</td>"
                    f"<td class=n>{rugc}</td>"
-                   f"<td class='n x'>{_usd(r['mcap'], lang)}</td><td class='n x'>{_usd(r['liq'], lang)}</td>"
+                   f"<td class='n x'>{mc}</td><td class='n x'>{_usd(r['liq'], lang)}</td>"
                    f"<td class='n x'>{_int(r['holders'], lang)}</td><td class='n x'>{_usd(r['vol24'], lang)}</td></tr>")
     cols = tuple(t["cols"][:4]) + (x["rug_col"],) + tuple(t["cols"][4:])
     head = "".join(f"<th class='{'n' if j > 1 else ''}{' x' if j > 4 else ''}'>{c}</th>" for j, c in enumerate(cols))
@@ -1820,6 +1883,11 @@ def coin_page(slug, lang):
     r, hist = K.coin(slug)
     if not r:
         return None
+    # 8.12. (zapis/, prijedlog 10): the token's stored record first, so price, market cap, liquidity, 24 h volume and
+    # holders each have ONE value for everything below (ui/tokenstranica.coin_view). Without a record, or when that
+    # module fails, the list row as it is: the page is then exactly as before
+    r = _tp(lambda T: T.coin_view(r, lang), r)
+    zv = r.get("zapis_view") or {}
     t, base_t = C[lang], L[lang]
     o = K.ours(r["mint"], PUBLIC_DELAY_S)
     from ui import bogatije as B
@@ -1830,17 +1898,22 @@ def coin_page(slug, lang):
     same = name.lower().lstrip("$") == sym.lower().lstrip("$")
     a = json.loads(r["audit"] or "{}")
     hold = _int(r["holders"], lang)
+    vol_txt = "$0" if zv.get("vol0") else _usd(r["vol24"], lang)    # a measured zero is "$0", not "we do not know"
+    liq_txt = "$0" if zv.get("liq0") else _usd(r["liq"], lang)
     summary = t["summary"].format(name=name, rank=r["rank"] or "–", mcap=_usd(r["mcap"], lang), holders=hold,
-                                  liq=_usd(r["liq"], lang), vol=_usd(r["vol24"], lang),
+                                  liq=liq_txt, vol=vol_txt,
                                   chg=(_loc(f"{r['chg24h']:+.1f}", lang) + "%" if r["chg24h"] is not None else "–"))
     c24 = r["chg24h"]
     chg_card = (f"<b class={'pos' if c24 > 0 else 'neg'}>{_loc(f'{c24:+.1f}', lang)}%</b>" if c24 is not None else "<b>–</b>")
+    labs = [zv.get("labels", {}).get(i, lab) for i, lab in enumerate(t["cards"])]   # a card is named by what it shows
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
-                    for v, lab in zip((_price(r["price"], lang), _usd(r["mcap"], lang), chg_card, hold, _usd(r["liq"], lang),
-                                       _usd(r["vol24"], lang)), t["cards"]))
+                    for v, lab in zip((_price(r["price"], lang), zv.get("fdv_txt") or _usd(r["mcap"], lang), chg_card,
+                                       hold, liq_txt, vol_txt), labs))
     # 7.12. (audit coin-10): ONE holder count on the page, Jupiter's (the card, the rug check, the FAQ). The chart and
     # the trend sentence read the same count from our snapshots of the list, never the other daily count (dugo.db)
-    hp, hsrc = _hist_or_day(hist, "holders", K.day_series(r, 1, r["holders"]), t)
+    # 8.12. (zapis/): when the page's count is not Jupiter's (the record's own count), Jupiter's history is not drawn
+    jup_count = zv.get("hold_kind", "jup") == "jup"
+    hp, hsrc = _hist_or_day(hist, "holders", K.day_series(r, 1, r["holders"]), t) if jup_count else ([], "")
     # 3.12. (SEO): the price / market cap history with range toggles and tooltips, from our daily closes
     # 7.12. (audit): the token-page snapshot's daily closes first, the same series its "Change 7 / 30 / 90 days" row
     # reads, so the 30-day sentence, the chart and the statistics never disagree; our own candles without a snapshot
@@ -1946,7 +2019,7 @@ def coin_page(slug, lang):
     else:
         segs, seg_t = [], ""
     rug = B.rug_card(checks, lang, segs, seg_t, checked_ts=r.get("updated"))
-    hold_series = [(h["ts"], h["holders"]) for h in hist if h["holders"]]   # the card's own count over time
+    hold_series = [(h["ts"], h["holders"]) for h in hist if h["holders"]] if jup_count else []   # the card's own count
     cst = (sd.get("calls") or {}).get("stats") or {}
     summary2 = B.coin_summary(sym, pxs, hold_series, cst, {"checks": checks}, lang)
     clist = [c for c in (sd.get("calls") or {}).get("list") or [] if c.get("clean", 1) and c.get("who")
@@ -1986,7 +2059,10 @@ def coin_page(slug, lang):
             f"<p class=lead>{summary}</p>{B.updated(upd, lang)}</section>"
             + _tp(lambda T: T.frozen_note(snap, lang))
             + (f"<p class=rq-sum>{summary2}</p>" if summary2 else "")
-            + f"<div class=cards>{cards}</div>{charts}{rug}{lock}"
+            + f"<div class=cards>{cards}</div>{zv.get('note') or ''}"
+            + _tp(lambda T: T.raspon_html(r["mint"], lang))   # 8.12. (prijedlog 5): the ONE range, under the price
+            + charts + _tp(lambda T: T.novcanici_html(r["mint"], lang, sym=r["symbol"]))   # 8.12. (prijedlog 8)
+            + f"{rug}{lock}"
             f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
             f"{scat}{calls}{inf_chips}{_tp(lambda T: T.coin_extra(r, lang, snap))}{addr}{faq_html}"
             f"{_seo_extra(lambda S: S.more(r, lang, 'coin'))}"

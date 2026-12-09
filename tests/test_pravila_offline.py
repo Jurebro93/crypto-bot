@@ -193,13 +193,14 @@ class WalletsPage(unittest.TestCase):
         from wallets import dokazani
         full = str(pages._wallets_hint())
         u = user(full)
-        self.assertIn("Dokazan dvaput: u plusu na starijim tradeovima i opet na novijima", u)
+        # 8.12. (prijedlog 8): the mark is named for what it measures ("Dokazan dvaput" before)
+        self.assertIn("U plusu i na novijima: u plusu na starijim tradeovima i opet na novijima", u)
         self.assertNotRegex(u, r"\d")                                   # no rule number at all in the user's hint
         self.assertIn(f"{dokazani.RULE['min_closed']}+ zatvorenih", text(full))
         self.assertIn("Pojmovnik", u)
 
     def test_marks_do_not_name_the_autopilot(self):
-        self.assertEqual([h for h, _ in pages.MARK_HEAD], ["Dokazani dvaput", "Pratimo ga", "Naše kopije 14 d"])
+        self.assertEqual([h for h, _ in pages.MARK_HEAD], ["U plusu i na novijima", "Pratimo ga", "Naše kopije 14 d"])
         self.assertNotIn("ispod 0.1 SOL", read("ui/pages.py"))        # the "sitni kupac" label lost its limit
 
 
@@ -210,11 +211,15 @@ class PublicTexts(unittest.TestCase):
         for lang, title in (("en", "How to read the table"), ("hr", "Kako čitati tablicu")):
             t = public.L[lang]
             self.assertEqual(t["how_h"], title)
-            verdict = t["how"][2]
-            self.assertNotRegex(verdict, r"\{h1\}|\{d24\}|\{n\}", lang)   # the cut-offs are no longer filled in
-            self.assertNotRegex(verdict, r"\d+\s?%", lang)
-        self.assertIn("still up a day later", public.L["en"]["how"][2])
-        self.assertIn("dan kasnije su još u plusu", public.L["hr"]["how"][2])
+            # 8.12. evening (revizija, prijedlog 9): the leaderboard's verdict is the measured result of following the
+            # calls (was the minute-based "holds up / quick exit only"), so the line that explains it changed; the
+            # rule stays: in words, with no cut-off, in any line of the explanation
+            verdict = t["how"][3]
+            for line in t["how"]:
+                self.assertNotRegex(line, r"\{h1\}|\{d24\}|\{n\}", lang)   # the cut-offs are no longer filled in
+                self.assertNotRegex(line, r"\d+\s?%", lang)
+        self.assertIn("the result is positive, also without the best token", public.L["en"]["how"][3])
+        self.assertIn("rezultat je pozitivan i bez najboljeg tokena", public.L["hr"]["how"][3])
 
     def test_profile_note_has_no_call_count_limit(self):
         for lang in ("en", "hr"):
@@ -415,10 +420,12 @@ class RetiredArchive(unittest.TestCase):
         ivan, jure = self.login("Ivan", "ivanpw"), self.login("Jure", "jurepw")
         self.assertEqual(self.roles.role("Ivan"), "osnovni")
         code, loc, _ = self.get("/paper?arhiva=1", ivan)
-        self.assertEqual((code, loc), (302, "/paper"))                 # sent back to the one-line page
-        code, _, body = self.get("/paper", ivan)
-        self.assertEqual(code, 200)
-        self.assertNotIn("arhiva=1", body)                             # and his copy has no link to the old view
+        # 8.12. (IZBORNIK, revizija, prijedlog 7): the retired pages send every signed-in visitor on (303) instead of
+        # showing the one-line page; ?arhiva=1 changes nothing for a non-admin
+        self.assertEqual((code, loc), (303, "/pregled"))
+        code, loc, body = self.get("/paper", ivan)
+        self.assertEqual((code, loc), (303, "/pregled"))
+        self.assertNotIn("arhiva=1", body)                             # and he gets no link to the old view
         with mock.patch.object(run_ui, "route", return_value=("Demo trading", "<p>STARI PRIKAZ</p>")):
             code, loc, body = self.get("/paper?arhiva=1", jure)
         self.assertEqual(code, 200)

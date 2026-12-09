@@ -382,18 +382,19 @@ class WalletsAutopilotMarks(unittest.TestCase):
             _, html_all = pages.wallets({"v": "svi"})
             _, table = pages.wallets({"v": "tablica"})                              # every column one tap away
         self.assertEqual(title, "Novčanici")
-        # 11.11. (Jure, wallets/rang.py): "Za kopiranje" is the ranking table by Ocjena; the Autopilot's own marks
-        # ("dokazan dvaput" / "pratimo ga"; 8.12.: no longer "prati Autopilot", the Autopilot is shut down) stand next
-        # to the name; the hero above names the first proven wallet
-        self.assertIn("dokazan dvaput", html)
+        # 11.11. (Jure, wallets/rang.py): the first tab ("Rani na tokenima koji su kasnije rasli" since 8.12.,
+        # prijedlog 8; "Za kopiranje" before) is the ranking table by Ocjena; the Autopilot's own marks
+        # ("u plusu i na novijima" / "pratimo ga"; 8.12.: no longer "prati Autopilot", the Autopilot is shut down)
+        # stand next to the name; the hero above names the first proven wallet
+        self.assertIn("u plusu i na novijima", html)
         self.assertIn("pratimo ga", html)
-        self.assertIn("lista dokazanih prije 1 h", html)                            # data time of the proven list
+        self.assertIn("„u plusu i na novijima” izračunato prije 1 h", html)        # data time of the proven list
         lst, lst_all = html[html.index("data-rt"):], html_all[html_all.index('class="ms-wl"'):]
         self.assertLess(lst.index("/wallet/BEST"), lst.index("/wallet/PROVEN"))
         self.assertLess(lst.index("/wallet/PROVEN"), lst.index("/wallet/FOLLOWED"))
         self.assertLess(lst_all.index("BEST"), lst_all.index("PROVEN"))             # "Svi" keeps the Ocjena order
-        self.assertIn(">Dokazan<", html_all)
-        self.assertIn("Dokazani dvaput", table)
+        self.assertIn(">Novije u plusu<", html_all)
+        self.assertIn("U plusu i na novijima", table)
         self.assertIn("lista iz prije 1.0 h", table)
 
 

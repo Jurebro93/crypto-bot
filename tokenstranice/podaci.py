@@ -388,11 +388,106 @@ def liq_agree(a, b):
     return bool(a and b and a > 0 and b > 0 and max(a, b) / min(a, b) <= AGREE_X)
 
 
+# ---------- the stored record of a token (zapis/; 8.12., prijedlog 10 korak 2) ----------------------------------------
+# One row per token with ONE value per field (price, market cap or FDV, liquidity, 24 h volume, holders), each with its
+# own time, written every 10 minutes from the databases the numbers below come from (zapis/pisi.py). The token pages
+# read it FIRST; a field the record does not have, or whose value is too old (the record's own "staro" list, checked
+# again at read time), comes from the path this module always had, and the page then says how old that value is.
+# No zapis.db, no table, no row: nothing is attached and every page is exactly as before. Only display code reads it.
+
+ZAPIS_NOW = ("price", "price_ts", "mcap", "mcap_kind", "mcap_ts", "fdv", "fdv_ts", "liq", "liq_kind", "liq_ts",
+             "liq_pool", "vol24", "vol24_kind", "vol24_ts")
+ZAPIS_FIELDS = ("price", "mcap", "liq", "vol24")     # the fields of a "now" record a page prints, in page order
+
+
+def zapis_of(mint, now=None, path=None):
+    """The token's stored record as a small JSON-safe dict, or None (no database, no row, any error):
+    {"now": {the ZAPIS_NOW columns that have a value, "staro": [stale fields]},
+     "holders": {"n", "src", "ts", "staro": 0 | 1} or None}. Never raises."""
+    try:
+        from zapis import citaj
+        r = citaj.za_token(mint, path=path, now=now)
+    except Exception:  # noqa: BLE001 - the record is a help; a page never depends on it
+        return None
+    return _zapis_shape(r) if r else None
+
+
+def zapisi_of(mints, now=None, path=None, chain="solana"):
+    """{mint: the zapis_of() dict} of every token in `mints` the record holds, in one read (8.12., prijedlog 10 korak 3:
+    the lists). {} without the database or on any error, so a list is exactly as before. Never raises."""
+    try:
+        from zapis import citaj
+        rows = citaj.za_tokene(list(mints or ()), chain=chain, path=path, now=now)
+    except Exception:  # noqa: BLE001
+        return {}
+    out = {}
+    for m, r in (rows or {}).items():
+        try:
+            out[m] = _zapis_shape(r)
+        except Exception:  # noqa: BLE001 - one bad row never costs the list its other rows
+            continue
+    return out
+
+
+def list_view(z=None, mcap=None, liq=None, vol24=None, price=None, ts=None, src="dex", fdv_only=False):
+    """The numbers one list row prints (8.12., prijedlog 10 korak 3), by the rule of its token page (liq_view): each
+    of price, market cap, liquidity and 24 h volume is the record's while it is fresh, else the list's own value.
+    z: the token's zapis_of() dict or None. The list's own values: mcap (the value the list stores, which may be the
+    fully diluted one: fdv_only says so), liq, vol24, price, their time ts and src ("jup": the list is Jupiter's top
+    list, so its liquidity covers every pool; else one pool). Returns
+      {"price", "mcap", "fdv_only", "liq", "liq_kind", "vol24", "vol24_kind", "zapis": bool}
+    where mcap is the value to print and fdv_only = True when it is the fully diluted value (the list's own flag while
+    the record has no fresh market cap of its own). liq_kind / vol24_kind are None without a record (the list never
+    named them). Without z every value is the list's own, untouched."""
+    base = {"price": price, "mcap": mcap, "fdv_only": bool(fdv_only), "liq": liq, "liq_kind": None, "vol24": vol24,
+            "vol24_kind": None, "zapis": False}
+    if not isinstance(z, dict) or not isinstance(z.get("now"), dict):
+        return base
+    v = liq_view({"ts": ts, "price": price, "mcap": mcap, "liq": liq, "vol24": vol24, "src": src, "zapis": z["now"]})
+    out = dict(base, price=v.get("price"), liq=v.get("liq"), vol24=v.get("vol24"), zapis=True)
+    if v.get("mcap_kind") == "fdv":
+        out.update(mcap=v.get("fdv"), fdv_only=True)
+    elif v.get("mcap_kind") == "mc":
+        out.update(mcap=v.get("mcap"), fdv_only=False)
+    rec = z["now"]
+    if "liq" not in (v.get("pad") or {}) and rec.get("liq") is not None and "liq" not in (rec.get("staro") or ()):
+        out["liq_kind"] = v.get("liq_kind")
+    if "vol24" not in (v.get("pad") or {}) and rec.get("vol24") is not None and "vol24" not in (rec.get("staro") or ()):
+        out["vol24_kind"] = v.get("vol24_kind")
+    return out
+
+
+def _zapis_shape(r):
+    """zapis_of's dict of one record row (zapis.citaj)."""
+    staro = [x for x in r.get("staro_lista") or []]
+    nw = {k: r[k] for k in ZAPIS_NOW if r.get(k) is not None}
+    nw["staro"] = [x for x in staro if x != "holders"]
+    ho = None
+    if r.get("holders") and r.get("holders_src"):
+        ho = {"n": int(r["holders"]), "src": r["holders_src"], "ts": r.get("holders_ts"), "staro": int("holders" in staro)}
+    return {"now": nw, "holders": ho}
+
+
+def _zapis(ctx, mint):
+    """One read of the record per token and pass (now_of and holders_of share it)."""
+    return ctx.memo(("zapis", mint), lambda: zapis_of(mint, ctx.now, ctx.p.get("zapis")))
+
+
 def now_of(ctx, mint, base=None):
     """The newest numbers: midcap.db snap, else public.db coins, else the universe row. The stored record keeps liq and
     vol24 exactly as they always were (with a snap row: the one pool DexScreener's batch call returned, which is not
     always the deepest and never the whole token); 7.12. (audit coin-1) the all-pool reading Jupiter reports goes next
-    to it as liq_all / vol24_all while the list row is fresh. Pages read the record through liq_view()."""
+    to it as liq_all / vol24_all while the list row is fresh. Pages read the record through liq_view().
+    8.12.: the token's stored record (zapis/), when there is one, goes next to these as "zapis"; liq_view() reads it
+    first. The fields above stay as they are (the sitemap rule and the stored pages.mcap / vol24 read them)."""
+    out = _now_old(ctx, mint, base)
+    z = _zapis(ctx, mint)
+    if z:
+        out["zapis"] = z["now"]
+    return out
+
+
+def _now_old(ctx, mint, base=None):
     out = None
     tid = _tid(ctx, mint)
     if tid is not None:
@@ -408,7 +503,7 @@ def now_of(ctx, mint, base=None):
             return {"ts": r[0], "price": r[1], "mcap": r[2], "liq": r[3], "vol24": r[4], "chg24": r[5], "buys24": r[6],
                     "sells24": r[7], "chg1h": r[8], "holders": r[9], "src": "jup"}
         if r[3] and ctx.now - (r[0] or 0) <= JUP_FRESH_S:
-            out.update(liq_all=r[3], vol24_all=r[4])
+            out.update(liq_all=r[3], vol24_all=r[4], ts_all=r[0])
     if out is not None:
         return out
     b = base or {}
@@ -421,17 +516,64 @@ def liq_view(nw):
       liq_kind "all"   every pool together, as Jupiter reports it (liq_all, or a record read from the top list);
       liq_kind "pool"  the one pool we read: one of possibly many.
     liq_pool / vol24_pool keep the one-pool reading next to an "all" figure; liq_agree says the two readings describe
-    the same depth (only then does the page give a verdict on it). A record that already went through here is kept."""
+    the same depth (only then does the page give a verdict on it). A record that already went through here is kept.
+    8.12. (zapis/): with a stored record next to the numbers ("zapis", see now_of) each field comes from the record
+    first; a field the record holds only as a stale value keeps the value computed here, and "pad" says from when
+    that value is ({field: ts}), which the page prints. Without "zapis" the result is what it always was. Also set:
+      vol24_kind  what the printed 24 h volume covers ("all" | "pool")
+      mcap_kind   "fdv" when only the fully diluted value is known: mcap is then None and "fdv" holds the value,
+                  so no page calls it a market cap."""
     nw = dict(nw or {})
     if nw.get("liq_kind"):
         return nw
+    t_liq = nw.get("ts")
     if nw.get("liq_all"):
         nw.update(liq_pool=nw.get("liq"), vol24_pool=nw.get("vol24"), liq=nw["liq_all"],
                   vol24=nw.get("vol24_all") or nw.get("vol24"), liq_kind="all")
+        t_liq = nw.get("ts_all") or t_liq
     else:
         nw["liq_kind"] = "all" if nw.get("src") == "jup" else "pool"
+    nw["vol24_kind"] = nw["liq_kind"]
+    z = nw.get("zapis")
+    if isinstance(z, dict):
+        _zapis_view(nw, z, t_liq)
     nw["liq_agree"] = int(liq_agree(nw.get("liq"), nw.get("liq_pool")))
     return nw
+
+
+def _zapis_view(nw, z, t_liq):
+    """liq_view's record step, in place: nw is today's view, z the record's "now" part, t_liq the time of today's
+    liquidity and volume."""
+    staro, pad = set(z.get("staro") or ()), {}
+    if z.get("price"):
+        if "price" in staro:
+            pad["price"] = nw.get("ts")
+        else:
+            nw["price"] = z["price"]
+    if z.get("mcap_kind") == "fdv" and z.get("fdv"):
+        if "fdv" in staro:
+            pad["mcap"] = nw.get("ts")
+        else:
+            nw.update(mcap=None, mcap_kind="fdv", fdv=z["fdv"])
+    elif z.get("mcap"):
+        if "mcap" in staro:
+            pad["mcap"] = nw.get("ts")
+        else:
+            nw.update(mcap=z["mcap"], mcap_kind="mc")
+    if z.get("liq") is not None and z.get("liq_kind") in ("all", "pool"):
+        if "liq" in staro:
+            pad["liq"] = t_liq
+        else:
+            nw.update(liq=z["liq"], liq_kind=z["liq_kind"], liq_ts=z.get("liq_ts"),
+                      liq_pool=z.get("liq_pool") if z["liq_kind"] == "all" else None)
+    if z.get("vol24") is not None and z.get("vol24_kind") in ("all", "pool"):
+        if "vol24" in staro:
+            pad["vol24"] = t_liq
+        else:
+            nw.update(vol24=z["vol24"], vol24_kind=z["vol24_kind"])
+    pad = {k: int(v) for k, v in pad.items() if v and nw.get(k) is not None}
+    if pad:
+        nw["pad"] = pad
 
 
 def liq_kind(nw):
@@ -515,6 +657,152 @@ def bounce_list(daily, crash=None, keep=5):
         out.append({"ts": t, "up7": round((max(x[2] for x in nxt) / c - 1) * 100, 1),
                     "dn7": round((min(x[3] for x in nxt) / c - 1) * 100, 1)})
     return out[-keep:]
+
+
+# ---------- the ONE range (raspon/, 8.12., prijedlog 5) ---------------------------------------------------------------
+# The pages show the range of raspon/ (a declared range that keeps its bounds until the price breaks them) and nothing
+# else. range_of / bounce_list above stay as they are (the stored snapshot keeps them, the sitemap rule reads its day
+# count, the typical daily range stays on the page); only their 30-day range and the bounces off its bottom are no
+# longer passed to the pages: a second "range" with its own low and its own bounces would contradict the first.
+OLD_RANGE = ("lo30", "hi30", "pos30", "width30")
+OLD_BOUNCES = ("bounce_n", "hit15", "med_up7", "med_dn7")
+SMJER_DIO = 0.25   # internal: the middle of a range moved by at least this share of the earlier range's height
+
+
+def bez_starog_raspona(d):
+    """A copy of a page's numbers without the old 30-day range (its low, high, width, the position in it) and without
+    the bounces off its bottom (the list and the counts in m). The typical daily range (med, p25, p75, n) stays.
+    The stored snapshot itself is not touched."""
+    if not d:
+        return d
+    d = dict(d)
+    if d.get("range"):
+        d["range"] = {k: v for k, v in d["range"].items() if k not in OLD_RANGE}
+    if d.get("m"):
+        d["m"] = {k: v for k, v in d["m"].items() if k not in OLD_BOUNCES}
+    if "bounces" in d:
+        d["bounces"] = []
+    return d
+
+
+def raspon_of(mint, now=None, path=None):
+    """raspon.citaj.za_token(mint) (see that module for the row), None without a row or on any failure."""
+    try:
+        from raspon import citaj
+        return citaj.za_token(mint, now, path)
+    except Exception as e:  # noqa: BLE001 - a page never breaks over the range
+        print(f"raspon {str(mint)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
+
+
+def povijest_of(mint, path=None):
+    """raspon.citaj.povijest(mint): the token's declared ranges, newest first; [] on any failure."""
+    try:
+        from raspon import citaj
+        return citaj.povijest(mint, path=path) or []
+    except Exception as e:  # noqa: BLE001
+        print(f"raspon {str(mint)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+        return []
+
+
+def smjer(r, pov):
+    """Where the range is heading, from the declared ranges alone (raspon.citaj.povijest, newest first): the live
+    range (status "raspon") or, for a token not in a range now, its last ended one, against the range declared just
+    before it. Higher = both bounds above the earlier ones and the middle moved by at least SMJER_DIO of the earlier
+    range's height (in log terms, so it reads the same at any price); lower the same way down; anything else holds
+    the level.
+    -> {"kamo": "gore" | "dolje" | "isto", "zivi": bool, "sada": range, "prije": range} or None (no earlier range,
+    no range at all, a stale or unknown status). A range is {"od_ts", "do_ts", "dno", "vrh", "kako", "hodova"}."""
+    import math
+    if not r or not pov:
+        return None
+    st = r.get("status")
+    if st == "raspon" and r.get("od_ts") is not None:
+        key, zivi = r["od_ts"], True
+    elif st == "nema" and r.get("zadnji"):
+        key, zivi = r["zadnji"]["od_ts"], False
+    else:
+        return None
+    po = sorted((e for e in pov if e.get("od_ts") is not None), key=lambda e: e["od_ts"], reverse=True)
+    i = next((k for k, e in enumerate(po) if e["od_ts"] == key), None)
+    if i is None or i + 1 >= len(po):
+        return None
+    sada, prije = po[i], po[i + 1]
+    try:
+        lo, hi, plo, phi = (float(x) for x in (sada["dno"], sada["vrh"], prije["dno"], prije["vrh"]))
+        if min(lo, hi, plo, phi) <= 0 or phi <= plo:
+            return None
+        pomak = (math.log(lo * hi) - math.log(plo * phi)) / 2 / math.log(phi / plo)
+    except (TypeError, ValueError, KeyError):
+        return None
+    if lo > plo and hi > phi and pomak >= SMJER_DIO:
+        kamo = "gore"
+    elif lo < plo and hi < phi and pomak <= -SMJER_DIO:
+        kamo = "dolje"
+    else:
+        kamo = "isto"
+    return {"kamo": kamo, "zivi": zivi, "sada": sada, "prije": prije}
+
+
+def pojas(mint, now=None, path=None):
+    """The range band of the token's chart (the chart package draws it; nothing here draws):
+        {"status": the raspon status (raspon / nema / malo / ceka / zastarjelo / izvan),
+         "sada": {"dno", "vrh", "od_ts"} | None    the declared range live now; only with status "raspon" (a stale
+                                                     reading is never "in a range now")
+         "ranije": [{"od_ts", "do_ts", "dno", "vrh", "kako"}]   the token's ended ranges, oldest first
+                                                     (kako: dolje / gore / izblijedio / rupa)}
+    None when the token has no range row (never computed, no raspon.db). Never raises."""
+    r = raspon_of(mint, now, path)
+    if not r:
+        return None
+    sada = ({"dno": r["dno"], "vrh": r["vrh"], "od_ts": r["od_ts"]}
+            if r.get("status") == "raspon" and r.get("u_rasponu") and r.get("dno") and r.get("vrh") else None)
+    ranije = sorted(({k: e.get(k) for k in ("od_ts", "do_ts", "dno", "vrh", "kako")}
+                     for e in povijest_of(mint, path) if e.get("do_ts") is not None), key=lambda e: e["od_ts"])
+    return {"status": r.get("status"), "sada": sada, "ranije": ranije}
+
+
+def raspon_svjez(now=None, path=None):
+    """Is the range data fresh: the last pass of the range job (kv pokrivenost) is no older than a row may be before
+    the readers call it stale (raspon/citaj.py). An empty list then means "no tracked token is in a range now"; a
+    stale one means we cannot say. False without raspon.db or on any failure."""
+    try:
+        from raspon import citaj, jezgra
+        ts = (citaj.pokrivenost(path) or {}).get("ts")
+        if not ts:
+            return False
+        now = time.time() if now is None else now
+        return now - float(ts) <= float(jezgra.parametri()["citanje_max_h"]) * 3600
+    except Exception as e:  # noqa: BLE001
+        print(f"raspon: svjezina: {type(e).__name__}: {e}"[:200], flush=True)
+        return False
+
+
+def u_rasponu(now=None, path=None, stanje=None):
+    """The tokens in a declared range now that a list may show, the price closest to the low first
+    (raspon.citaj.u_rasponu_sada) without the tokens the quality gate keeps off every list (kvaliteta/vrata.stanje:
+    "prikaz"; dead tokens are not listed). The ONE count of "tokens in a range now" on the site (the app list, the
+    public calls page). [] without raspon.db, with a stale pass or on any failure. stanje: test seam (mint -> dict)."""
+    try:
+        from raspon import citaj
+        rows = citaj.u_rasponu_sada(now=now, path=path)
+    except Exception as e:  # noqa: BLE001
+        print(f"raspon: lista: {type(e).__name__}: {e}"[:200], flush=True)
+        return []
+    if not rows:
+        return []
+    if stanje is None:
+        from kvaliteta import vrata
+        stanje = vrata.stanje
+    out = []
+    for r in rows:
+        try:
+            ok = bool((stanje(r["mint"]) or {}).get("prikaz"))
+        except Exception:  # noqa: BLE001 - a gate that cannot answer never puts a token on a list
+            ok = False
+        if ok:
+            out.append(r)
+    return out
 
 
 M_KEYS = ("age_d", "age_bucket", "pers30", "pers90", "cv30", "vol_day_avg30", "beta_d", "corr_d", "beta_4h", "corr_4h",
@@ -637,12 +925,16 @@ def holders_of(ctx, mint):
     if pr:
         out["n_holders_jup"] = pr[0]
         out["jup_fresh"] = int(ctx.now - (pr[2] or 0) <= JUP_FRESH_S)
+        out["jup_ts"] = pr[2]
         try:
             a = json.loads(pr[1] or "{}")
             out["jup"] = {"mint_off": a.get("mintAuthorityDisabled"), "freeze_off": a.get("freezeAuthorityDisabled"),
                           "top_pct": a.get("topHoldersPercentage"), "dev_pct": a.get("devBalancePercentage")}
         except ValueError:
             pass
+    z = _zapis(ctx, mint)   # 8.12. (zapis/): the record's one holder count, read first by holder_count()
+    if z and z.get("holders"):
+        out["zapis"] = z["holders"]
     return out
 
 
@@ -667,21 +959,37 @@ def holder_count(h, live=None, top=False):
     card said 562,312 and the table 2,010,853 under the same word). Order: "jup" Jupiter's count (`live`: the top list
     row the page was opened with; else the snapshot's while that row was fresh), "day" our own daily count (dugo.db,
     its newest day), "rc" RugCheck's (two to four times larger on the same tokens, so never mixed with the others),
-    and a stale Jupiter count last. top: the token was on the top list when the snapshot was taken."""
+    and a stale Jupiter count last. top: the token was on the top list when the snapshot was taken.
+    8.12. (zapis/): the stored record's count comes first while it is fresh (h["zapis"], see holders_of): the same
+    order, decided once for every page, with "census" (our own count of the holders on the chain) in front. A stale
+    record count is not used: the order above decides, and holder_info() gives the time of that count."""
+    i = holder_info(h, live, top)
+    return i["n"], i["kind"]
+
+
+def holder_info(h, live=None, top=False):
+    """{"n", "kind", "ts", "pad"}: holder_count's answer with the time of the count (None when not known) and pad = 1
+    when the stored record's count was too old and the count comes from the old order instead."""
     h = h or {}
     if live:
-        return int(live), "jup"
+        return {"n": int(live), "kind": "jup", "ts": None, "pad": 0}
+    z = h.get("zapis") or {}
+    if z.get("n") and z.get("src") in HOLDER_KIND and not z.get("staro"):
+        return {"n": int(z["n"]), "kind": z["src"], "ts": z.get("ts"), "pad": 0}
+    pad = int(bool(z.get("n")))
     jn = h.get("n_holders_jup")
     fresh = h.get("jup_fresh") if h.get("jup_fresh") is not None else top
-    if jn and fresh:
-        return int(jn), "jup"
     hist = h.get("hist") or []
+    rc = h.get("rc") or {}
+    if jn and fresh:
+        return {"n": int(jn), "kind": "jup", "ts": h.get("jup_ts"), "pad": pad}
     if hist and hist[-1][1]:
-        return int(hist[-1][1]), "day"
-    rc = (h.get("rc") or {}).get("holders")
-    if rc:
-        return int(rc), "rc"
-    return (int(jn), "jup") if jn else (None, None)
+        return {"n": int(hist[-1][1]), "kind": "day", "ts": hist[-1][0], "pad": pad}
+    if rc.get("holders"):
+        return {"n": int(rc["holders"]), "kind": "rc", "ts": rc.get("ts"), "pad": pad}
+    if jn:
+        return {"n": int(jn), "kind": "jup", "ts": h.get("jup_ts"), "pad": pad}
+    return {"n": None, "kind": None, "ts": None, "pad": 0}
 
 
 def listing_of(ctx, mint, symbol):
@@ -830,7 +1138,10 @@ def sections(mint, ctx, delay_s=PUBLIC_DELAY_S, base=None):
                                          or (None,))[0]
     d = {"mint": mint, "symbol": str(sym).strip()[:20], "name": base.get("name"), "ts": now, "delay_s": delay_s,
          "src": base.get("src"), "top": base.get("top"), "now": nw}
-    supply = (nw["mcap"] / nw["price"]) if nw.get("mcap") and nw.get("price") else None
+    # 8.12. (zapis/): the market cap history is the daily closes times the supply of the page's ONE market cap (the
+    # view's), so the chart ends at the figure the card shows; a token with only an FDV gets no market cap history
+    v = liq_view(nw)
+    supply = (v["mcap"] / v["price"]) if v.get("mcap") and v.get("price") else None
     last = daily[-180:]
     d["hist"] = {"px": [(c[0], c[4]) for c in last], "vol": [(c[0], round(c[5])) for c in last if c[5]],
                  "mc": [(c[0], round(c[4] * supply)) for c in last] if supply else [],
@@ -911,7 +1222,7 @@ def basis(d):
     quoted "days_with_volume_over_50k_share_30d is only 1" next to a table that said 100 %).
     -> {"v": BASIS_V, "note", "token", "facts": [sentence]}; json.dumps of it starts with BASIS_MARK."""
     from tokenstranice import tumac as TU
-    d = sane(d)
+    d = bez_starog_raspona(sane(d))   # 8.12. (prijedlog 5): the opinion never quotes a second range or bare bounces
     nw, m, rg, cs, h = d.get("now") or {}, d.get("m") or {}, d.get("range") or {}, (d.get("calls") or {}).get("stats") \
         or {}, d.get("holders") or {}
     ch, ins = d.get("chg") or {}, d.get("ins") or {}
@@ -928,6 +1239,9 @@ def basis(d):
 
     if nw.get("mcap"):
         f.append(f"Market cap: {usd(nw['mcap'])}.")
+    elif nw.get("mcap_kind") == "fdv" and nw.get("fdv"):   # 8.12. (zapis/): never an FDV under the name market cap
+        f.append(f"Fully diluted value: {usd(nw['fdv'])}. Its market cap is not known, so do not call this figure a "
+                 f"market cap.")
     if nw.get("liq"):
         if liq_kind(nw) == "all":
             f.append(f"Liquidity across all its pools (Jupiter's figure): {usd(nw['liq'])}.")
@@ -935,7 +1249,9 @@ def basis(d):
             f.append(f"Liquidity of the one pool we read: {usd(nw['liq'])}. The token may trade in other pools too, so "
                      f"do not call its liquidity thin or deep from this.")
     if nw.get("vol24"):
-        f.append(f"Traded in the last 24 hours{'' if liq_kind(nw) == 'all' else ' in that pool'}: {usd(nw['vol24'])}.")
+        lk, vk = liq_kind(nw), nw.get("vol24_kind") or liq_kind(nw)
+        where = "" if vk == "all" else " in that pool" if lk == "pool" else " in the one pool we read"
+        f.append(f"Traded in the last 24 hours{where}: {usd(nw['vol24'])}.")
     moves = [f"{pc(v, 1, True)} in {lab}" for v, lab in ((nw.get("chg24"), "24 hours"), (ch.get("7d"), "7 days"),
                                                           (ch.get("30d"), "30 days"), (ch.get("90d"), "90 days"))
              if v is not None]
@@ -948,8 +1264,6 @@ def basis(d):
     if rg:
         f.append(f"Typical day, from its low to its high: {pc(rg.get('med'))}; half of the days between "
                  f"{pc(rg.get('p25'))} and {pc(rg.get('p75'))}.")
-        if rg.get("pos30") is not None:
-            f.append(f"Position in its 30-day range: {pc(rg['pos30'], 0)} (0 % is the bottom, 100 % the top).")
     if m.get("dd_ath") is not None and m.get("days_history"):
         f.append(f"The price is {pc(-m['dd_ath'] * 100, 0)} under the highest point of the {m['days_history']} days of "
                  f"history we hold.")
@@ -964,10 +1278,6 @@ def basis(d):
     if m.get("btc_up72_n"):
         f.append(f"After days when Bitcoin rose 3 % or more: higher 72 hours later on {m.get('btc_up72_k') or 0} of "
                  f"{m['btc_up72_n']} such days.")
-    if m.get("bounce_n"):
-        f.append(f"Visits to the bottom of its 30-day range: {m['bounce_n']}; {sh(m.get('hit15'))} of them reached "
-                 f"+15 % within 7 days (median best {pc(m.get('med_up7'), 0, True)}, median worst "
-                 f"{pc(m.get('med_dn7'), 0, True)}).")
     if m.get("cat") in TU.T["en"]["cat"]:
         f.append(TU.T["en"]["cat"][m["cat"]])
     if cs.get("n"):
@@ -1000,4 +1310,5 @@ def basis(d):
     return {"v": BASIS_V, "note": BASIS_NOTE, "token": f"{name} ({sym})" if name and name != sym else sym, "facts": f}
 
 
-HOLDER_KIND = {"jup": "Jupiter's count", "day": "our daily count", "rc": "RugCheck's count"}
+HOLDER_KIND = {"jup": "Jupiter's count", "day": "our daily count", "rc": "RugCheck's count",
+               "census": "our own count on the chain"}

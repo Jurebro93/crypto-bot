@@ -839,7 +839,10 @@ class TestPage(Base):
             for k in ("funding", "fcoins", "memes", "oi", "ls", "liq", "cbp", "dvol", "stable", "fng", "dom", "dxy",
                       "us10y", "spx", "ff"):
                 self.assertIn(f"id={k}>", html, k)
-            self.assertGreaterEqual(html.count("class=lc>"), 10)    # line / column charts with axis labels
+            # 8.12. (audit 7.12., proposal 11): the static line / column charts are no longer drawn; each is one line
+            # with its numbers (tests/test_makrosit_trziste_offline.py checks the four-tab chart that replaces them)
+            self.assertEqual(html.count("class=lc>"), 0)
+            self.assertGreaterEqual(html.count("<p class=mfact>"), 10)
             self.assertIn("class=ms-dr", html)                     # diverging bars (funding per coin)
             self.assertIn("class=sb>", html)                       # long / short stacked bar
             self.assertIn("class=sc>", html)                       # the Fear & Greed scale
@@ -996,6 +999,8 @@ class TestPage(Base):
                 self.assertEqual(r["wide"], [], r)
                 self.assertEqual(r["errors"], [], r)
                 self.assertGreaterEqual(r["cards"], 12)
+                self.assertEqual(r["wide_open"], [], r)        # 8.12.: with "More" open nothing sticks out either
+                self.assertTrue(r["more"], r)
 
 
 # ---------- 5.12.: max pain, whales, websockets, walls, correlations ------------------------------------------------------

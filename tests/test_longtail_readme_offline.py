@@ -173,6 +173,12 @@ class Lt2(unittest.TestCase):
         self.assertIn("python3 -m longtail.check <token address>", self.judges)   # hk/ulazi's check lines
         self.assertIn(LIVE + "/check", self.judges)
 
+    def test_what_it_is_names_the_page_horizon(self):
+        # 9.12.: the opening paragraph said the tracker follows graduations "to day 7"; the page measures up to 90 days
+        what = self.flat[self.flat.index("**What it is.**"):self.flat.index("It measures and does not trade.")]
+        self.assertNotIn("day 7", what)
+        self.assertIn("up to 90 days from day candles", what)
+
     def test_the_method_in_plain_words(self):
         method = re.sub(r"\s+", " ", self.part("## The method in plain words", "## How Coingecko API is used"))
         for must in ("**Dead.**", "at or below a tenth of the graduation price", "Dead is final",

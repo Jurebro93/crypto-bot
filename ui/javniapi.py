@@ -418,9 +418,90 @@ def token_result(address, fresh, now=None, market=None):
     out = {"token": address, "risk": level, "late": bool(late), "reasons": reasons,
            "market_cap_usd": _round(mk["market_cap_usd"]), "liquidity_usd": _round(mk["liquidity_usd"]),
            "as_of": int(now)}
+    out.update(_record(address, m, now))
+    rng = _range(address, now)
+    if rng:
+        out["range"] = rng
     if fresh:
         out["calls_last_hour"] = _cached(("c", address), lambda: _calls_last_hour(address, now))
     return 200, out
+
+
+def _record(address, m, now):
+    """8.12. (zapis/, prijedlog 10 korak 2): the numbers of the answer from the token's stored record, the same ONE
+    value per field the token pages print (tokenstranice/podaci.liq_view: the record first, the live market reading
+    for a field the record holds only as a stale value). {} for a token without a record: the answer is then exactly
+    what it always was. With one:
+      market_cap_usd            the market cap; null when only the fully diluted value is known, which then comes as
+      fully_diluted_value_usd   (never under the name market cap)
+      liquidity_usd             with liquidity_pools "all" (every pool together) or "one" (the one pool we read)
+      holders                   the record's one holder count, when it has a fresh one
+    The risk verdict above keeps reading the live market, as before. Never raises."""
+    try:
+        from tokenstranice import podaci
+        z = podaci.zapis_of(address, now)
+        if not z:
+            return {}
+        m = m or {}
+        v = podaci.liq_view({"ts": int(now), "price": m.get("price") or None, "mcap": m.get("mcap") or None,
+                             "liq": m.get("liq") or None, "vol24": m.get("vol_h24"), "src": "dex", "zapis": z["now"]})
+        out = {"market_cap_usd": _round(v.get("mcap")), "liquidity_usd": _round(v.get("liq"))}
+        if v.get("mcap_kind") == "fdv":
+            out["fully_diluted_value_usd"] = _round(v.get("fdv"))
+        if v.get("liq") is not None:
+            out["liquidity_pools"] = "all" if v.get("liq_kind") == "all" else "one"
+        hi = podaci.holder_info({"zapis": z.get("holders")})
+        if hi["n"]:
+            out["holders"] = hi["n"]
+        return out
+    except Exception as e:  # noqa: BLE001 - the answer then carries the live market reading, as before
+        print(f"javniapi: zapis: {type(e).__name__}", flush=True)
+        return {}
+
+
+RANGE_STATUS = {"raspon": "in_range", "nema": "not_in_range", "zastarjelo": "stale"}
+
+
+def _sig(x, n=6):
+    try:
+        return float(f"{float(x):.{n}g}") if x is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _range(address, now):
+    """8.12. (prijedlog 5): the token's declared range (raspon/), the numbers the token page shows and nothing of how
+    a range is found. None without a row and for a token we cannot measure yet or do not track (the page shows no
+    range block for those either). Never raises.
+      status            "in_range" | "not_in_range" | "stale" (the range data are not fresh: nothing else is given)
+      low_usd, high_usd, width_pct, since_ts, duration_days, full_moves
+                        the live range (in_range only): its low and high, how wide, since when, how long, how many
+                        full moves from the low to the high it has made
+      position_pct      where the price is: 0 at the low, 100 at the high (under 0 / over 100 outside the range)
+      earlier           how the token's earlier ranges ended: {"ended", "broke_down", "broke_up", "faded"}"""
+    try:
+        from tokenstranice import podaci
+        r = podaci.raspon_of(address, now)
+        st = RANGE_STATUS.get((r or {}).get("status"))
+        if not st:
+            return None
+        if st == "stale":
+            return {"status": st}
+        p = r.get("povijest") or {}
+        out = {"status": st}
+        if st == "in_range" and r.get("u_rasponu"):
+            out.update(low_usd=_sig(r.get("dno")), high_usd=_sig(r.get("vrh")),
+                       width_pct=_round((r.get("sirina") or 0) * 100, 1), since_ts=r.get("od_ts"),
+                       duration_days=_round((r.get("traje_s") or 0) / 86400, 1), full_moves=int(r.get("hodova") or 0),
+                       position_pct=_round(r["polozaj"] * 100, 1) if r.get("polozaj") is not None else None)
+        elif st == "in_range":
+            return None
+        out["earlier"] = {"ended": int(p.get("zavrseno") or 0), "broke_down": int(p.get("dolje") or 0),
+                          "broke_up": int(p.get("gore") or 0), "faded": int(p.get("izblijedio") or 0)}
+        return out
+    except Exception as e:  # noqa: BLE001 - the answer then has no range, as before
+        print(f"javniapi: raspon: {type(e).__name__}", flush=True)
+        return None
 
 
 def mcpapi_runup():
@@ -518,6 +599,16 @@ def influencer_result(handle):
         h = r[0]
         s = KS.stats(KS.clean_calls(con, h))
         base = _cached("base", lambda: KS.baseline(con), ttl=3600)
+        # 8.12. (revizija, prijedlog 9): the numbers of the profile's first screen and "Brojke" (ui/kolprati: result
+        # of following the first calls, measured calls, share in plus with its range, early share, fade, deleted
+        # posts, call power). X accounts only; None when they cannot be read, the rest of the answer as before.
+        follow = None
+        if not h.startswith(("tg:", "w:")):
+            try:
+                from ui import kolprati
+                follow = kolprati.api(kolprati.detail(con, h))
+            except Exception:
+                follow = None
     finally:
         con.close()
     pct = (lambda x: round(x, 3) if x is not None else None)
@@ -525,7 +616,8 @@ def influencer_result(handle):
                  "price_up_after_1h_share": pct(s["up1h"]), "reached_plus_15pct_in_24h_share": pct(s["hit15"]),
                  "median_24h_return": pct(s["med24"]), "fell_90pct_share": pct(s["rug"]),
                  "vs_median_account": KS.compare(s, base) if s["enough"] else None,
-                 "measured_since": s["since"], "note": "clean calls older than 24 hours; past results, not a prediction"}
+                 "measured_since": s["since"], "following_first_calls": follow,
+                 "note": "clean calls older than 24 hours; past results, not a prediction"}
 
 
 _KIND = {"caller": "social_call", "wallet": "wallet_buy", "scan": "market_scan", "beta": "market_scan"}

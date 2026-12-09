@@ -153,9 +153,13 @@ class MarketPub(unittest.TestCase):
         self.assertIn("Allow: /embed/", rb)
         for lang in ("en", "hr"):
             groups = sitenav.menu(lang)
-            self.assertEqual([g[0] for g in groups], ["coins", "kols", "tools", "learn"])   # no new top-level group
+            # 8.12. (IZBORNIK, revizija, prijedlog 7): the public menu has the five groups of the app's menu; the
+            # market pages add no group of their own. Two of them are in the menu now: the market hub (this module's
+            # nav_items) and Launchpads, one of the home page's four names (a fixed row of ui/sitenav.ITEMS)
+            self.assertEqual([g[0] for g in groups], ["tokens", "kols", "market", "guide", "pricing"])
             hrefs = [h for g in groups for h, _n, _d in g[4]]
-            self.assertEqual(sum(1 for h in hrefs if h in {p for ps in M.PAGES.values() for p in ps}), 1)
+            self.assertEqual(sorted(h for h in hrefs if h in {p for ps in M.PAGES.values() for p in ps}),
+                             sorted([M.PAGES["market"][lang != "en"], M.PAGES["launchpads"][lang != "en"]]))
             self.assertIn(M.PAGES["market"][lang != "en"], hrefs)
 
     def test_empty_db(self):

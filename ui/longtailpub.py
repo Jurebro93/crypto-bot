@@ -1080,6 +1080,18 @@ T2 = {
         rugs_old="Older months, as found",
         rugs_tip="{g} · {k}: {p} ({c} of {n})",
         th_rugs=("Group", "n", "Rug in the first 6 hours", "Died slowly by 7 days", "Alive at 7 days"),
+        # 9.12. (HK5): alive above or below the graduation price, or dead, at 1, 3 and 7 days
+        bl_h="Alive, but below the graduation price?",
+        bl_desc="Graduations we saw from the start, at 1, 3 and 7 days: trading at or above the graduation price, "
+                "alive below it, or dead.",
+        bl_ages=("1 day", "3 days", "7 days"), bl_at=("1 day", "3 days", "7 days"),
+        k_above="alive, at or above the graduation price", k_below="alive, below the graduation price", k_dead="dead",
+        bl_r="At {age} ({n}): {a} of 100 trade at or above the graduation price, {b} are alive below it, {c} are "
+             "dead.",
+        bl_note="The graduation price here is the opening price of the token's first hourly candle on CoinGecko, the "
+                "same for every token, and only graduations we saw from the start count. A token whose candles stop "
+                "before an age is not counted at that age.",
+        th_below=("Age", "n", "At or above the graduation price", "Alive below it", "Dead"),
         cr_h="Creators who come back",
         cr_desc="Share still trading to 7 days, by how many earlier graduations we tracked from the same creator "
                 "wallet.",
@@ -1151,6 +1163,10 @@ T2 = {
                 "one, so those days have no gap.",
         m_rug=("Rug", "In its first 6 hours the price fell 80% or more within 5 minutes and never came back to half "
                "of the level before the fall."),
+        # 9.12. (HK5): the one group the "below the graduation price" chart counts, in the method
+        m_below=("Graduation price", "Alive above or below the graduation price counts only graduations we saw from the "
+                 "start; their graduation price is the opening price of the first hourly candle on CoinGecko, the same "
+                 "for every token. Graduations found later are not in it."),
         m_creator=("Creator", "'Launched by' is the wallet that deployed the token (CoinGecko's on-chain data); "
                    "'creator wallet on pump.fun' is the wallet that receives the creator fees, which can change. We "
                    "only see launches that graduated while we tracked them, so earlier graduations are a lower bound. "
@@ -1164,6 +1180,7 @@ T2 = {
              "filled\" means too few of them are old enough or measured yet."),
         m_window="Data window", m_source="Source",
         d_json="Data as JSON", d_csv="Survival table as CSV", d_tsv="Sample list (TSV)",
+        d_src="The prices and market caps behind the JSON and CSV: CoinGecko on-chain API (GeckoTerminal).",
     ),
     "hr": dict(
         lead="Svako pump.fun bondanje koje smo vidjeli od {a} ({n}; letsbonk i bags: dosad ih je nađeno samo "
@@ -1236,6 +1253,17 @@ T2 = {
         rugs_old="Stariji mjeseci, kako je nađeno",
         rugs_tip="{g} · {k}: {p} ({c} od {n})",
         th_rugs=("Skupina", "n", "Rug u prvih 6 sati", "Umro polako do 7 dana", "Živ nakon 7 dana"),
+        bl_h="Živ, ali ispod cijene pri bondanju?",
+        bl_desc="Bondanja koja smo vidjeli od početka, nakon 1, 3 i 7 dana: trguje se na cijeni pri bondanju ili iznad "
+                "nje, živ ispod nje, ili mrtav.",
+        bl_ages=("1 dan", "3 dana", "7 dana"), bl_at=("1 dana", "3 dana", "7 dana"),   # "Nakon 1 dana"
+        k_above="živ, na cijeni pri bondanju ili iznad", k_below="živ, ispod cijene pri bondanju", k_dead="mrtav",
+        bl_r="Nakon {age} ({n}): {a} od 100 trguje se na cijeni pri bondanju ili iznad nje, {b} živi ispod nje, {c} "
+             "mrtvo.",
+        bl_note="Cijena pri bondanju ovdje je početna cijena prve satne svijeće tokena na CoinGecku, ista za svaki "
+                "token, i broje se samo bondanja koja smo vidjeli od početka. Token čije svijeće prestanu prije neke "
+                "dobi ne broji se u toj dobi.",
+        th_below=("Dob", "n", "Na cijeni pri bondanju ili iznad", "Živ ispod nje", "Mrtav"),
         cr_h="Kreatori koji se vraćaju",
         cr_desc="Udio tokena kojima se još trguje do 7 dana, po broju ranijih bondanja koja smo pratili s istog "
                 "novčanika kreatora.",
@@ -1307,6 +1335,9 @@ T2 = {
                 "svaku, pa ti dani nemaju rupu.",
         m_rug=("Rug", "U prvih 6 sati cijena je pala 80 % ili više unutar 5 minuta i nikad se nije vratila na "
                "polovicu razine prije pada."),
+        m_below=("Cijena pri bondanju", "Živ iznad ili ispod cijene pri bondanju broji samo bondanja koja smo vidjeli "
+                 "od početka; njihova cijena pri bondanju je početna cijena prve satne svijeće na CoinGecku, ista za "
+                 "svaki token. Bondanja pronađena kasnije nisu u tome."),
         m_creator=("Kreator", "„Lansirao” je novčanik koji je kreirao token (CoinGeckovi on-chain podaci); „novčanik "
                    "kreatora na pump.fun” je novčanik koji prima naknade kreatora i može se promijeniti. Vidimo samo "
                    "lansiranja koja su bondala dok smo ih pratili, pa su ranija bondanja donja granica. Uz svaki "
@@ -1320,6 +1351,7 @@ T2 = {
              "da ih je još premalo dovoljno starih ili izmjerenih."),
         m_window="Razdoblje podataka", m_source="Izvor",
         d_json="Podaci kao JSON", d_csv="Tablica preživljavanja kao CSV", d_tsv="Popis uzorka (TSV)",
+        d_src="Cijene i tržišne kapitalizacije iza JSON-a i CSV-a: CoinGecko on-chain API (GeckoTerminal).",
     ),
 }
 
@@ -1719,6 +1751,19 @@ def _of100(v, lang):
     return str(k)
 
 
+def _of100_parts(vals, lang):
+    """Counts as "N of 100" each that add up to 100 (largest remainder: the rounding never says 101 of 100); a part
+    above 0 that would read 0 says "less than 1"."""
+    tot = sum(vals)
+    if not tot:
+        return ["0" for _ in vals]
+    raw = [v * 100 / tot for v in vals]
+    k = [int(math.floor(x)) for x in raw]
+    for i in sorted(range(len(vals)), key=lambda i: -(raw[i] - k[i]))[:100 - sum(k)]:
+        k[i] += 1
+    return [_of100(0.001, lang) if k[i] == 0 and vals[i] > 0 else str(k[i]) for i in range(len(vals))]
+
+
 def _band(lo, hi, lang):
     """"(1.7-3.3%)" / "(1,7-3,3 %)": the range next to a number after 7 days; "" when there is none."""
     if lo is None or hi is None:
@@ -2017,10 +2062,8 @@ def _fig_rugs(x, lang, compact=False):
         rd.append(t["rugs_r"].format(about=t["about"] + " " if sh.get("about") else "", n=_nn(sh["n"], lang),
                                      a=_of100((sh.get("rug") or 0) / sh["n"], lang)))
     if allrow and (allrow.get("n") or 0) >= MIN_GROUP:
-        vals = [allrow.get(k) or 0 for k in ("rug", "slow", "alive")]
-        tot = sum(vals) or 1
-        rd.append(t["rugs_r2"].format(n=_nn(allrow["n"], lang), a=_of100(vals[0] / tot, lang),
-                                      b=_of100(vals[1] / tot, lang), c=_of100(vals[2] / tot, lang)))
+        a, b, c = _of100_parts([allrow.get(k) or 0 for k in ("rug", "slow", "alive")], lang)   # adds up to 100
+        rd.append(t["rugs_r2"].format(n=_nn(allrow["n"], lang), a=a, b=b, c=c))
     leg = S.legend([(S.RUG, "box", kk[0]), (S.SLOW, "box", kk[1]), (S.ALIVE, "box", kk[2])])
     return S.figure_html("rugs", t["rugs_h"], t["rugs_desc"], svg, _tidy(" ".join(rd)),
                          "" if compact else S.table_html(t["th_rugs"], trs, num=(1, 2, 3, 4)), leg, "", summary=t["table"])
@@ -2192,8 +2235,58 @@ def _fig_sellers(x, lang, compact=False):
             f'{note}</figure>')
 
 
+def below_cps(x):
+    """[(index of the age, {h, n, above, below, dead})] of the "below" part that can be read (counts that add up to n);
+    the ripe flag is the block's own. Shared with the judges' page."""
+    out = []
+    for i, c in enumerate(((x.get("below") or {}).get("cps") or [])[:3] if isinstance(x, dict) else []):
+        if not isinstance(c, dict):
+            continue
+        v = [c.get(k) for k in ("above", "below", "dead", "n")]
+        if all(isinstance(z, int) and not isinstance(z, bool) and z >= 0 for z in v) and sum(v[:3]) == v[3]:
+            out.append((i, c))
+    return out
+
+
+def _fig_below(x, lang, compact=False):
+    """9.12. (HK5): alive above / alive below the graduation price, or dead, at 1, 3 and 7 days (the block's "below":
+    one group, named in the note). A bar only for a ripe age; the table has every age with its n."""
+    from ui import ltsvg as S
+    t = T2[lang]
+    cps = below_cps(x)
+    if not cps:
+        return ""
+    kk = (t["k_above"], t["k_below"], t["k_dead"])
+    rows, trs, last = [], [], None
+    for i, c in cps:
+        age = t["bl_ages"][i]
+        vals, n = [c["above"], c["below"], c["dead"]], c["n"]
+        ripe = bool(c.get("ripe")) and n >= MIN_GROUP
+        # a share only for a ripe age; below the smallest group the counts stand alone, as in the rugs table
+        trs.append([esc(age), _num(n, lang)] + [f"{_num(v, lang)} ({_pct(v / n, lang)})" if ripe else _num(v, lang)
+                                                for v in vals])
+        if not ripe:
+            rows.append({"label": age, "note": t["few"].format(n=_nn(n, lang))})
+            continue
+        last = (t["bl_at"][i], c)
+        rows.append({"label": age, "values": vals, "texts": [_pct(v / n, lang, 0) for v in vals],
+                     "tips": [t["rugs_tip"].format(g=age, k=kk[j], p=_pct(v / n, lang), c=_num(v, lang),
+                                                   n=_num(n, lang)) for j, v in enumerate(vals)]})
+    if last is None:
+        return ""
+    svg = S.hbars(rows, [{"color": S.ALIVE, "on": True}, {"color": S.SLOW}, {"color": S.O3, "on": True}],
+                  stacked=True, label_w=96)
+    age, c = last
+    a, b, d = _of100_parts([c["above"], c["below"], c["dead"]], lang)
+    reading = t["bl_r"].format(age=age, n=_nn(c["n"], lang), a=a, b=b, c=d)
+    leg = S.legend([(S.ALIVE, "box", kk[0]), (S.SLOW, "box", kk[1]), (S.O3, "box", kk[2])])
+    return S.figure_html("below", t["bl_h"], t["bl_desc"], svg, reading,
+                         "" if compact else S.table_html(t["th_below"], trs, num=(1, 2, 3, 4)), leg,
+                         esc(t["bl_note"]), summary=t["table"])
+
+
 FIGS = {"curve": _fig_curve, "deaths": _fig_deaths, "where": _fig_where, "rugs": _fig_rugs, "creators": _fig_creators,
-        "sellers": _fig_sellers, "months": _fig_months}
+        "sellers": _fig_sellers, "months": _fig_months, "below": _fig_below}
 
 
 def figure(key, d, lang, compact=False, css=None):
@@ -2349,7 +2442,10 @@ def _cov_rug(x, lang):
 def _sec_alive(d, x, lang):
     t = T2[lang]
     fig = _fig_curve(x, lang) or f"<div class=lt-fig><p style='margin:6px'>{esc(t['alive_none'])}</p></div>"
-    return _section("alive", t["alive_h"], fig + credit(lang))
+    # 9.12. (HK5): "alive, but below the graduation price?" under the curve, in this section (no new section)
+    below = _safe(_fig_below, x, lang)
+    below = f"<h3 id=below>{esc(t['bl_h'])}</h3>{below}" if below else ""
+    return _section("alive", t["alive_h"], fig + credit(lang) + below)
 
 
 def _sec_when(d, x, lang):
@@ -2413,7 +2509,7 @@ def _method2(lang, d, x, ck):
     h, s = t["m_found"]
     if (co.get("chain_days") or 0) > 0:
         s += t["m_chain"].format(n=_num(co["chain_days"], lang))
-    items += [(h, s), t["m_rug"], t["m_creator"]]
+    items += [(h, s), t["m_rug"]] + ([t["m_below"]] if below_cps(x) else []) + [t["m_creator"]]
     se, cv = x.get("sellers") or {}, (x.get("coverage") or {}).get("sellers") or {}
     pools = cv.get("pools") or se.get("pools")
     a, b = cv.get("first_ts") or se.get("first_ts"), cv.get("last_ts") or se.get("last_ts")
@@ -2447,7 +2543,11 @@ def _method2(lang, d, x, ck):
     except Exception:  # noqa: BLE001 - that table is left out by its own section
         shown = False
     note = _note(t["note_ws"]) if shown else ""
-    return f"<h2 id=method class=s>{esc(t['m_h'])}</h2><div class=lt-m>{cells}</div>{note}<p class=lt-of>{ln}</p>"
+    # 9.12. (review F7): the CSV starts with its header row (no comment line), so the source of both files is named
+    # here, next to their links (only when they are linked)
+    src = f" · {esc(t['d_src'])}" if len(links) > 1 else ""
+    return (f"<h2 id=method class=s>{esc(t['m_h'])}</h2><div class=lt-m>{cells}</div>{note}"
+            f"<p class=lt-of>{ln}{src}</p>")
 
 
 def _page2(d, x, lang, now, ck):
