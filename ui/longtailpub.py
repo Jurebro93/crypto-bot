@@ -1163,6 +1163,10 @@ T2 = {
                 "one, so those days have no gap.",
         m_rug=("Rug", "In its first 6 hours the price fell 80% or more within 5 minutes and never came back to half "
                "of the level before the fall."),
+        # 9.12. (HK5): the one group the "below the graduation price" chart counts, in the method
+        m_below=("Graduation price", "Alive above or below the graduation price counts only graduations we saw from the "
+                 "start; their graduation price is the opening price of the first hourly candle on CoinGecko, the same "
+                 "for every token. Graduations found later are not in it."),
         m_creator=("Creator", "'Launched by' is the wallet that deployed the token (CoinGecko's on-chain data); "
                    "'creator wallet on pump.fun' is the wallet that receives the creator fees, which can change. We "
                    "only see launches that graduated while we tracked them, so earlier graduations are a lower bound. "
@@ -1331,6 +1335,9 @@ T2 = {
                 "svaku, pa ti dani nemaju rupu.",
         m_rug=("Rug", "U prvih 6 sati cijena je pala 80 % ili više unutar 5 minuta i nikad se nije vratila na "
                "polovicu razine prije pada."),
+        m_below=("Cijena pri bondanju", "Živ iznad ili ispod cijene pri bondanju broji samo bondanja koja smo vidjeli "
+                 "od početka; njihova cijena pri bondanju je početna cijena prve satne svijeće na CoinGecku, ista za "
+                 "svaki token. Bondanja pronađena kasnije nisu u tome."),
         m_creator=("Kreator", "„Lansirao” je novčanik koji je kreirao token (CoinGeckovi on-chain podaci); „novčanik "
                    "kreatora na pump.fun” je novčanik koji prima naknade kreatora i može se promijeniti. Vidimo samo "
                    "lansiranja koja su bondala dok smo ih pratili, pa su ranija bondanja donja granica. Uz svaki "
@@ -2499,7 +2506,7 @@ def _method2(lang, d, x, ck):
     h, s = t["m_found"]
     if (co.get("chain_days") or 0) > 0:
         s += t["m_chain"].format(n=_num(co["chain_days"], lang))
-    items += [(h, s), t["m_rug"], t["m_creator"]]
+    items += [(h, s), t["m_rug"]] + ([t["m_below"]] if below_cps(x) else []) + [t["m_creator"]]
     se, cv = x.get("sellers") or {}, (x.get("coverage") or {}).get("sellers") or {}
     pools = cv.get("pools") or se.get("pools")
     a, b = cv.get("first_ts") or se.get("first_ts"), cv.get("last_ts") or se.get("last_ts")

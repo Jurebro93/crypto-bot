@@ -553,6 +553,16 @@ class Page(unittest.TestCase):
                       "nje, 89 mrtvo.", hr)
         self.assertIn("1 dan 1.240 210 (17 %)", hr)
 
+    def test_the_method_names_the_one_group_of_the_graduation_price(self):
+        for lang in ("en", "hr"):
+            meth = text(self.page(lang).split("<h2 id=method class=s>", 1)[1])
+            head, body = L.T2[lang]["m_below"]
+            self.assertIn(f"{head} {body}", meth)
+        self.assertIn("counts only graduations we saw from the start", L.T2["en"]["m_below"][1])
+        self.assertIn("first hourly candle on CoinGecko", L.T2["en"]["m_below"][1])
+        meth = text(self.page("en", self.block(below=None)).split("<h2 id=method class=s>", 1)[1])
+        self.assertNotIn(L.T2["en"]["m_below"][1], meth)                  # no chart, no line about it
+
     def test_below_figure_only_with_readable_ripe_counts(self):
         cps = copy.deepcopy(FIX["below"]["cps"])
         for blk in (self.block(below=None), self.block(below={}), self.block(below={"cps": "x"}),
@@ -1083,8 +1093,9 @@ class Page(unittest.TestCase):
         sec = html[html.index("<h2 id=method"):html.index(L.T["en"]["disc"])]
         txt = text(sec)
         heads = re.findall(r"<div><b>([^<]+)</b><span>", sec)
-        self.assertEqual(heads, ["Graduation", "Dead", "How we count", "As found", "Rug", "Creator", "Sellers",
-                                 "Coverage", "Every number shows its n", "Data window", "Source"])
+        self.assertEqual(heads, ["Graduation", "Dead", "How we count", "As found", "Rug",
+                                 "Graduation price",   # 9.12. (HK5): the group the "below" chart counts
+                                 "Creator", "Sellers", "Coverage", "Every number shows its n", "Data window", "Source"])
         for want in ("Since 1 Dec 2025 we see graduations within minutes",
                      "Of our graduations still trading at 7 days, 99% (594 of 600) were still in the list when we read "
                      "it again a week after graduation; of those already dead, 58% (522 of 900).",
