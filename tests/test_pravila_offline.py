@@ -199,7 +199,7 @@ class WalletsPage(unittest.TestCase):
         self.assertIn("Pojmovnik", u)
 
     def test_marks_do_not_name_the_autopilot(self):
-        self.assertEqual([h for h, _ in pages.MARK_HEAD], ["Dokazani dvaput", "Pratimo ga", "Naše kopije 14 d"])
+        self.assertEqual([h for h, _ in pages.MARK_HEAD], ["U plusu i na novijima", "Pratimo ga", "Naše kopije 14 d"])
         self.assertNotIn("ispod 0.1 SOL", read("ui/pages.py"))        # the "sitni kupac" label lost its limit
 
 

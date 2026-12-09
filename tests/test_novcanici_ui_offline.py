@@ -306,7 +306,7 @@ class Demo(Base):
         self.assertIn("Otvoreno: 7; zatvoreno u 14 dana: 12", html)            # both demo accounts, by source prefix
         self.assertRegex(html, r"Zatvoreni, neto nakon stvarnog troška \(nikad ispod 3 %\): prije pumpe 15–200 M \$ "
                                r"n=\d+, [+−][\d,]+\xa0%; 2–15 M \$ n=\d+.*; kandidati n=\d+.*; bundle n=\d+.*; "
-                               r"kopija dokazanih n=\d+.*; insajderi2 n=\d+")
+                               r"kopija novčanika u plusu i na novijima n=\d+.*; insajderi2 n=\d+")
         self.assertIn("kandidat · 2–15\xa0M $".replace("\xa0", " "), html)
         self.assertIn("prije pumpe · 15–200 M $", html)
         self.assertIn("bundle ", html)

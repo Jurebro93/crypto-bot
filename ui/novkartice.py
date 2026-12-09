@@ -559,7 +559,8 @@ def _wallet_sentence(h):
             f"{rd.pct(h.get('win_rate'), sign=False, frac=True)} u plusu"]
     if h.get("realized") is not None:
         bits.append(f"ostvareno {rd.sol(h.get('realized'), 2, sign=True)}")
-    txt = ", ".join(bits) + ("; dokazan dvaput na starijim i novijim danima." if h.get("proven") else ".")
+    # 8.12. (prijedlog 8): what the mark measures, not "dokazan"
+    txt = ", ".join(bits) + ("; u plusu i na starijim i na novijim danima." if h.get("proven") else ".")
     return txt[:1].upper() + txt[1:]
 
 
@@ -603,7 +604,7 @@ def _summary_line(st):
         return (f"n={rd.num(x['n'])}, {rd.pct(x.get('mean_pct'), 1, sign=True)}" if x.get("n") else "n=0")
     return ("Zatvoreni, neto nakon stvarnog troška (nikad ispod 3 %): prije pumpe 15–200 M $ "
             f"{part('prije_pumpe', '15-200M')}; 2–15 M $ {part('prije_pumpe', '2-15M')}; kandidati "
-            f"{part('prije_pumpe_kandidat')}; bundle {part('bundle')}; kopija dokazanih {part('kopija')}; "
+            f"{part('prije_pumpe_kandidat')}; bundle {part('bundle')}; kopija novčanika u plusu i na novijima {part('kopija')}; "
             f"insajderi2 {part('insajderi2')}.")
 
 

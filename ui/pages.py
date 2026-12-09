@@ -102,8 +102,11 @@ _W_JS = ("<script>document.querySelectorAll('input[data-wf]').forEach(function(i
          "(navigator.clipboard?navigator.clipboard.writeText(m):Promise.reject()).then(function(){"
          "b.title='Kopirano'},function(){prompt('Kopiraj adresu:',m)})}})</script>")
 
-SORTS = [("dokaz", "Poredano: prvo dokazani", "Prvo dokazani"),
-         ("copy", "Poredano po ocjeni za kopiranje", "Po ocjeni za kopiranje"),
+# 8.12. (prijedlog 8): the list part says what the marks measure, never "za kopiranje" / "dokazani" (the copy test is
+# negative in the median): "u plusu i na novijima" = wallets/dokazani (in profit before and after the cut), the list
+# of the copy ranking's wallets with enough closed trades = "Rani na tokenima koji su kasnije rasli"
+SORTS = [("dokaz", "Poredano: prvo u plusu i na novijima", "Prvo u plusu i na novijima"),
+         ("copy", "Poredano po ocjeni", "Po ocjeni"),
          ("zarada", "Poredano po zaradi", "Po zaradi"), ("plus", "Poredano po udjelu u plusu", "Po udjelu u plusu"),
          ("zadnji", "Poredano po zadnjem tradeu", "Po zadnjem tradeu")]
 
@@ -232,7 +235,7 @@ def autopilot_marks(now=None):
 
 
 def _mark_cells(w, marks):
-    """Three cells: Dokazani dvaput · Prati Autopilot · Autopilot 14 d (ROI, win, closed of its chain buys)."""
+    """Three cells: U plusu i na novijima (wallets/dokazani) · Prati Autopilot · Autopilot 14 d (ROI, win, closed of its chain buys)."""
     pr = marks["proven"].get(w)
     bags = f' <span class=mut title="otvorenih gubitnika koje nije zatvorio">{pr["bags"]} bagova</span>' if pr and pr.get("bags") else ""
     yes_p = (badge("DA", "good") + bags, 1, "n") if pr else (badge("ne"), 0, "n")
@@ -245,12 +248,13 @@ def _mark_cells(w, marks):
 
 # 8.12. (audit, proposal 4): the Autopilot is shut down (27.11.), so the marks say what is true today: we track the
 # wallet's buys, and these are our own copies of them
-MARK_HEAD = [("Dokazani dvaput", "n"), ("Pratimo ga", "n"), ("Naše kopije 14 d", "n")]
+MARK_HEAD = [("U plusu i na novijima", "n"), ("Pratimo ga", "n"), ("Naše kopije 14 d", "n")]
 
 
 def _wallet_hero(ws, marks, now=None):
-    """Hero "Koga kopirati": prvi s popisa preporuke (ui/preporuka.rank_wallets: pouzdanost, ocjena za kopiranje,
-    isti red kao prijedlog na Pregledu) koji je i dokazan dvaput; bez dokazanih prvi s preporuke. None bez ikoga."""
+    """Hero "Na vrhu liste" (8.12.; prije "Koga kopirati"): prvi s popisa preporuke (ui/preporuka.rank_wallets:
+    pouzdanost, ocjena, isti red kao prijedlog na Pregledu) koji je i u plusu i na novijima (wallets/dokazani); bez
+    takvih prvi s preporuke. None bez ikoga."""
     from ui import preporuka
     from wallets import dokazani
     try:
@@ -263,8 +267,8 @@ def _wallet_hero(ws, marks, now=None):
     s, addr = w.get("stats") or {}, w["wallet"]
     proven = addr in marks["proven"]
     cop = dokazani.copyable(s, w.get("labels") or []) and bool((w.get("rang") or {}).get("copyable"))
-    facts = rd.cat(rd.dot("good" if proven else ""), "dokazan dvaput" if proven else "nije dokazan dvaput",
-                   " · ", "kopirljiv" if cop else "nije kopirljiv", " · ocjena" + rd.NBSP, rd.num(w.get("ocjena"), 1))
+    facts = rd.cat(*((rd.dot("good"), "u plusu i na novijim tradeovima", " · ") if proven else ()),
+                   "kopirljiv" if cop else "nije kopirljiv", " · ocjena" + rd.NBSP, rd.num(w.get("ocjena"), 1))
     n = s.get("closed") or 0
     lead = {"visoka": "Najviše dokaza", "srednja": "Dovoljno dokaza"}.get(r.get("tier"), "Malo dokaza")
     rk = w.get("rang") or {}
@@ -291,12 +295,12 @@ def _wallet_hero(ws, marks, now=None):
         foot = rd.raw("<span>" + rd.cat("Zadnja kupnja: ", rd.raw("<b>"), sym, rd.raw("</b> "), rd.ago(lb["ts"], now),
                                          ", još drži" if not lb.get("sold") else f", prodao {rd.ago(lb['sold'], now)}")
                       + "</span>")
-    return rd.hero(short(addr), why=why, label="Koga kopirati", facts=facts, href=f"/wallet/{quote(addr)}", foot=foot)
+    return rd.hero(short(addr), why=why, label="Na vrhu liste", facts=facts, href=f"/wallet/{quote(addr)}", foot=foot)
 
 
 def _wrow(w, marks, now=None, show_bad=False):
     """Jedan redak novčanika: adresa i jedan razlog lijevo, zarada i "68 % od 31" desno; na računalu i stupci Copy,
-    Drži, Dokazan, Autopilot, Zadnji trade (prijedlog 4.6). show_bad: botovi i snajperi narančasto (pogled Svi)."""
+    Drži, Novije u plusu, Autopilot, Zadnji trade (prijedlog 4.6). show_bad: botovi i snajperi narančasto (pogled Svi)."""
     s, addr = w.get("stats") or {}, w["wallet"]
     proven, followed = addr in marks["proven"], addr in marks["followed"]
     rec = marks["recs"].get(addr)
@@ -305,7 +309,7 @@ def _wrow(w, marks, now=None, show_bad=False):
     if bad:
         why.append(rd.raw(f'<span class="warn">{rd.h(", ".join(labels.wallet_label(b) for b in bad))}</span>'))
     if proven:
-        why.append(rd.cat(rd.dot("good"), "dokazan dvaput"))
+        why.append(rd.cat(rd.dot("good"), "u plusu i na novijima"))
     if not s:
         why.append("još nije ocijenjen")
     else:
@@ -362,7 +366,7 @@ def _sort_menu(v, cur):
 
 
 def _wallets_foot(ws, marks, now=None):
-    """Redak na dnu: kad su ocjene i lista dokazanih zadnji put izračunate, i (samo administrator) "Ocijeni sada"."""
+    """Redak na dnu: kad su ocjene i „u plusu i na novijima” zadnji put izračunate, i (samo administrator) "Ocijeni sada"."""
     now = now or time.time()
     scored = max((w.get("scored_at") or 0 for w in ws), default=0)
     left = []
@@ -371,10 +375,10 @@ def _wallets_foot(ws, marks, now=None):
     if marks.get("as_of"):
         every = float(os.environ.get("WALLETS_EVERY_H", "3") or 3) * 3600
         nxt = marks["as_of"] + every - now
-        left.append(f"lista dokazanih {rd.ago(marks['as_of'], now)}"
-                    + (f", sljedeća za {_hold(nxt / 60)}" if nxt > 60 else ""))
+        left.append(f"„u plusu i na novijima” izračunato {rd.ago(marks['as_of'], now)}"
+                    + (f", sljedeće za {_hold(nxt / 60)}" if nxt > 60 else ""))
     elif ws:
-        left.append("lista dokazanih još nije izračunata")
+        left.append("„u plusu i na novijima” još nije izračunato")
     since, last, tail = jobs.status("wallets")
     if since:
         btn = f'<button disabled>Ocjenjivanje radi ({rd.h(rd.ago(since, now))})</button>'
@@ -392,12 +396,12 @@ def _wallets_hint():
     r = dokazani.RULE
     links = '<a href="/wallets?v=tablica">Sve brojke u tablici</a> · <a href="/pojmovnik">Pojmovnik</a></p>'
     # 8.12. (audit, proposal 4; owner 27.11.): the rule's numbers are the admin's copy only (the same pair as on the
-    # wallet page); everybody else reads what "dokazan dvaput" and "kopirljiv" mean
+    # wallet page); everybody else reads what "u plusu i na novijima" and "kopirljiv" mean
     return rd.raw('<p class="ms-hint nadm" style="margin-top:4px">' + rd.h(
-        "Dokazan dvaput: u plusu na starijim tradeovima i opet na novijima koje odabir nije vidio. Kopirljiv: ne trguje "
+        "U plusu i na novijima: u plusu na starijim tradeovima i opet na novijima koje odabir nije vidio. Kopirljiv: ne trguje "
         "prebrzo ni prečesto, nije bot ni sniper. Zarada je njegova, na lancu, ne naša kopija. ") + links
         + '<p class="ms-hint adm-only" style="margin-top:4px">' + rd.h(
-        f"Dokazan dvaput: u plusu na {r['min_closed']}+ zatvorenih prije reza od {r['cut_days']} dana (pola ili više "
+        f"U plusu i na novijima: u plusu na {r['min_closed']}+ zatvorenih prije reza od {r['cut_days']} dana (pola ili više "
         f"u plusu) i opet u plusu poslije njega. Kopirljiv: drži {r['min_hold_min']}+ min, do {r['max_tpd']} tradeova "
         "dnevno, nije bot ni sniper. Zarada je njegova, na lancu, ne naša kopija. ") + links)
 
@@ -519,14 +523,19 @@ def _kop_answer(now=None):
 
 
 def wallets(qs):
-    """Novčanici: Za kopiranje (the copy list) · Svi (every wallet) · Aktivnost (who just bought or sold); ?v=tablica
+    """Novčanici: Rani na tokenima koji su kasnije rasli (the copy ranking's list; "Za kopiranje" until 8.12.) · Svi
+    (every wallet) · Aktivnost (who just bought or sold); ?v=tablica
     keeps the old table with every column one tap away (prijedlog 6: "tablice sa svim stupcima na računalu")."""
     # 7.11. (Jure): the copy list with its verdict opens first; the raw activity feed (addresses) goes last
     v = qs.get("v") or ("svi" if qs.get("all") == "1" else "lista")
     if v == "tablica":
         return _wallets_table(qs)
-    sw = rd.seg([("/wallets", "Za kopiranje"), ("/wallets?v=svi", "Svi"), ("/wallets?v=aktivnost", "Aktivnost")],
-                "/wallets" + (f"?v={v}" if v in ("svi", "aktivnost") else ""))
+    # 8.12. (prijedlog 8): the list is named by what it is, not "Za kopiranje" (a longer first tab may wrap)
+    sw = rd.raw("<style>.nv-seg .ms-seg a{white-space:normal;line-height:1.25;display:flex;align-items:center;"
+                "justify-content:center;padding:6px 8px}.nv-seg .ms-seg a:first-child{flex:2}</style><div class=nv-seg>"
+                + rd.seg([("/wallets", "Rani na tokenima koji su kasnije rasli"), ("/wallets?v=svi", "Svi"),
+                          ("/wallets?v=aktivnost", "Aktivnost")],
+                         "/wallets" + (f"?v={v}" if v in ("svi", "aktivnost") else "")) + "</div>")
     # 10.11. (Jure, prijedlog 4.6 i 5.1): "Prijedlog za danas" (prijedlog.box) lives only on Pregled; Novčanici
     # start with their own answer (hero) and list
     now = time.time()
@@ -546,7 +555,7 @@ def wallets(qs):
     marks = autopilot_marks()   # 9.11. (audit P44): the bot's own lists next to the page's Ocjena
     scored = [w for w in ws if w.get("stats")]
     sub = (f"{rd.num(len(scored))} {_pl(len(scored), 'ocijenjen', 'ocijenjena', 'ocijenjenih')} · "
-           f"{rd.num(len(marks['proven']))} {_pl(len(marks['proven']), 'dokazan', 'dokazana', 'dokazanih')} dvaput")
+           f"{rd.num(len(marks['proven']))} u plusu i na novijima")
     try:
         hero = _wallet_hero(scored, marks, now) or ""
     except Exception:  # noqa: BLE001 - the answer is a nicety; the list below still works
@@ -566,15 +575,15 @@ def wallets(qs):
         few = [r for r in rk if not r["proven"]][:RANG_FEW_SHOW]
         tags = {}
         for t in set(marks["proven"]) | set(marks["followed"]):   # the Autopilot's own marks next to the name
-            tags[t] = (["dokazan dvaput"] if t in marks["proven"] else []) + (
+            tags[t] = (["u plusu i na novijima"] if t in marks["proven"] else []) + (
                 ["pratimo ga"] if t in marks["followed"] and t not in marks["proven"] else [])
         tbl = rangtable.table(top_, "wallet", now, tags=tags, empty=(
-            "Trenutno nema dokazanih novčanika: nijedan nema dovoljno zatvorenih tradeova u 30 dana. Rang se računa "
-            "iz ocjena novčanika."
+            "Trenutno nema novčanika na ovoj listi: nijedan nema dovoljno zatvorenih tradeova u 30 dana. Rang se "
+            "računa iz ocjena novčanika."
             if allr else None))
         more = ""
         if few:
-            more = ('<details class="ms-more" style="margin-top:14px"><summary>Još nisu dokazani (premalo zatvorenih) · '
+            more = ('<details class="ms-more" style="margin-top:14px"><summary>Još nisu na listi (premalo zatvorenih) · '
                     f'{rd.num(len(few))}</summary>{rangtable.table(few, "wallet", now, tags=tags)}</details>')
         # 19.11. (fokus na novčanike koji kupuju prije pumpe): the card "Novčanici koje vrijedi pratiti" first
         body = (head + _vrijedi_pratiti() + hero + rd.hint(sub) + sw + fld + str(tbl) + more + str(rangtable.note("wallet"))
@@ -583,7 +592,7 @@ def wallets(qs):
     srt = qs.get("s") if qs.get("s") in {k for k, _, _ in SORTS} else "copy"
     ws = _sort_ws(ws, srt, marks)
     cols = rd.raw('<div class="ms-wth grid">' + _sort_menu(v, srt)
-                  + "".join(f'<span class="d">{t}</span>' for t in ("Ocjena", "Zarada", "U plusu", "Drži", "Dokazan",
+                  + "".join(f'<span class="d">{t}</span>' for t in ("Ocjena", "Zarada", "U plusu", "Drži", "Novije u plusu",
                                                                      "Naše kopije", "Zadnji trade"))
                   + '<span class="p">zarada · u plusu</span><span class="d"></span></div>')
     rows = "".join(_wrow(w, marks, now, show_bad=show_all) for w in ws)
@@ -628,15 +637,15 @@ def _wallets_table(qs):
                      esc(", ".join(f"{SOURCE.get(k, k)}" for k in w["sources"])),
                      " ".join(badge(labels.wallet_label(l), "bad") for l in w["labels"]),
                      (esc("; ".join(why + (s.get("copy_notes") or []))) or "–", "", "wrap")])
-    head = ["Wallet", "Tier", *MARK_HEAD, "Na listi", ("Ocjena za kopiranje", "n"), ("Profitabilnost", "n"), ("PnL SOL", "n"), ("ROI", "n"),
+    head = ["Wallet", "Tier", *MARK_HEAD, "Na listi", ("Ocjena", "n"), ("Profitabilnost", "n"), ("PnL SOL", "n"), ("ROI", "n"),
             ("Win", "n"), ("Zatv.", "n"), ("2x+", "n"), ("Medijan držanja", "n"), ("Kupnja SOL", "n"), ("Trejd/dan", "n"),
             ("Neaktivan d", "n"), ("Rano u pobj.", "n"), "Izvor", "Oznake", ("Zašto nije na listi / napomene", "wrap")]
     form = f'<div class=flt>{filt("wt", "Filtriraj adresu, oznaku…")}</div>'
     n_pf = sum(1 for w in ws if w["wallet"] in marks["proven"] or w["wallet"] in marks["followed"])
-    legend = ('<p class=mut style="font-size:13px"><b>Dokazani dvaput</b> = u plusu i prije i poslije reza'
+    legend = ('<p class=mut style="font-size:13px"><b>U plusu i na novijima</b> = u plusu i prije i poslije reza'
               + (f" (lista iz {ago(marks['as_of'])[0]})" if marks["as_of"] else " (lista još nije izračunata)") + ", "
               "<b>Pratimo ga</b> = njegove kupnje pratimo uživo, <b>Naše kopije 14 d</b> = ROI/win/zatvoreno na "
-              "njegovim kupnjama u 14 dana. <b>Ocjena za kopiranje</b> je rang iz zadnjih 30 dana (zatvorene pozicije, "
+              "njegovim kupnjama u 14 dana. <b>Ocjena</b> je rang iz zadnjih 30 dana (zatvorene pozicije, "
               f"bez apsolutne zarade u SOL-u); u ovom pogledu {n_pf} novčanika ima jednu od prve dvije oznake.</p>")
     return "Novčanici", (W_CSS + '<a class="ms-back" href="/wallets?v=svi">Novčanici</a>'
                          + rd.top("Sve brojke novčanika") + form + legend
