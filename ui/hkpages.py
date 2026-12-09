@@ -79,6 +79,7 @@ T = {
         tried="Rule combinations measured: {n}. Only rules that held on the newest data feed the boxes above; with "
               "this many tries, some rules look good by chance, which is why each one is checked on later months.",
         window="Graduations from {a} to {b} (n = {n}; launchpads: {lp}).",
+        computed="Computed {t} UTC.",
         method_h="Method in plain words",
         inv_h="Data linked for this analysis", inv_src="Source", inv_what="What", inv_rows="Rows", inv_period="Period",
         social_h="Mentions before the entry (free data only)", social_tok="Token", social_n="Mentions before entry",
@@ -165,6 +166,7 @@ T = {
               "podacima; uz toliko pokušaja neka pravila izgledaju dobro slučajno, zato se svako provjerava na kasnijim "
               "mjesecima.",
         window="Bondanja od {a} do {b} (n = {n}; launchpadi: {lp}).",
+        computed="Izračunato {t} UTC.",
         method_h="Metoda jednostavnim riječima",
         inv_h="Podaci povezani za ovu analizu", inv_src="Izvor", inv_what="Što", inv_rows="Redaka", inv_period="Razdoblje",
         social_h="Spominjanja prije ulaza (samo besplatni podaci)", social_tok="Token",
@@ -694,12 +696,16 @@ def _rules_table(lang, d):
 
 
 def _window_line(lang, d):
+    # 9.12. (HK-B): lane A also stamps when the cache was computed; optional, outside the contract.
     w = _d(d.get("window"))
-    if not (_isnum(w.get("from")) and _isnum(w.get("to"))):
-        return ""
-    lps = ", ".join(x for x in (_s(v, 30) for v in _l(w.get("launchpads"))) if x) or "–"
-    return (f"<p class=hk-note>{esc(T[lang]['window'].format(a=_date(w['from'], lang), b=_date(w['to'], lang), n=_num(w.get('n_graduations'), lang), lp=lps))}"
-            f"</p>")
+    parts = []
+    if _isnum(w.get("from")) and _isnum(w.get("to")):
+        lps = ", ".join(x for x in (_s(v, 30) for v in _l(w.get("launchpads"))) if x) or "–"
+        parts.append(T[lang]["window"].format(a=_date(w["from"], lang), b=_date(w["to"], lang),
+                                              n=_num(w.get("n_graduations"), lang), lp=lps))
+    if _isnum(d.get("computed")) and d["computed"] > 0:
+        parts.append(T[lang]["computed"].format(t=_stamp(d["computed"])))
+    return f"<p class=hk-note>{esc(' '.join(parts))}</p>" if parts else ""
 
 
 def _method(lang, d):

@@ -194,6 +194,8 @@ class Pages(unittest.TestCase):
         self.assertIn('<a href=#rule-r1>The rule behind it (1) ↓</a>', body)   # the box links its rule's row
         self.assertEqual(body.count("<a href=#rule-"), 1)            # only ids that exist
         self.assertNotRegex(text(html), r"\b[Bb]uy\b")              # never "buy"
+        self.assertRegex(text(html), r"Computed \d{4}-\d\d-\d\d \d\d:\d\d UTC\.")   # when the cache was computed
+        self.assertIn("Izračunato ", text(K.route("/hr/hackathon/sto-sada")[1].decode()))
         hr = K.route("/hr/hackathon/sto-sada")[1].decode()
         self.assertIn("Izmjerenih kombinacija pravila: 48", text(hr))
         self.assertIn("31 % (28–34 %)", main(hr))
