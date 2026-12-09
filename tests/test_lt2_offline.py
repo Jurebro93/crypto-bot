@@ -1414,6 +1414,26 @@ class Locked(Db):
             ro.close()
 
 
+class SellersWindow(Db):
+    """Review UX-F8 / BR-4 / N16: before the first night pass (crash_sellers and seller_stats empty) the sellers'
+    window is the tokens whose first 30 minutes of trades are stored, so the page can say what is being collected."""
+    lt2_tables = True
+
+    def test_the_window_comes_from_the_stored_trades(self):
+        base = NOW2 - 20 * 86400
+        for i in range(5):
+            self.pool(f"S{i}", base + i * 86400)
+            self.candles(f"S{i}", base + i * 86400, range(0, 30))
+        for i in (1, 2, 3):
+            self.con.execute("INSERT INTO early_trades (pool, tx, wallet, ts, side, usd, sol) VALUES (?,?,?,?,?,?,?)",
+                             (f"S{i}", f"tx{i}", "W" * 44, base + i * 86400 + 60, "buy", 10.0, 0.1))
+        self.con.commit()
+        rows = lt2.fates(self.con)
+        block, cover = lt2._sellers(self.con, rows, False, {}, set())
+        self.assertEqual(block["pools"], 0)
+        self.assertEqual(cover, {"pools": 3, "first_ts": base + 86400, "last_ts": base + 3 * 86400, "ready": False})
+
+
 class Dropped(unittest.TestCase):
     """coverage.entry_dropped: graduations that were already dead at the age we found them, and only those."""
 

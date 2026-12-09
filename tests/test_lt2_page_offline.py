@@ -967,6 +967,17 @@ class Page(unittest.TestCase):
         self.assertIn("<div class=lt-sn>", f30)
         self.assertIn("Graduations of the same days, as found.", text(f30))
         self.assertIn(L.T["en"]["f30_all"], text(f30))
+        # review UX-F8 / BR-4: before the first night pass the night pass has counted no token yet, but the trades
+        # are stored: the section and the method say what is being collected
+        blk = self.block()
+        blk["sellers"].update(pools=0, rugs=0, first_ts=None, last_ts=None, top=[])
+        blk["coverage"]["sellers"].update(pools=2799, ready=False)
+        for lang, want in (("en", "stored for 2,799 tokens"), ("hr", "spremljenih za 2.799 tokena")):
+            html = self.page(lang, blk)
+            sec = text(html[html.index("<h2 id=sellers"):html.index("<h2 id=first30")])
+            self.assertIn(want, sec)
+            self.assertIn(L.T2[lang]["se_wait"][:30], sec)
+            self.assertIn(want, text(html[html.index("<h2 id=method"):]))
         blk = self.block(sellers=None)
         blk["coverage"]["sellers"] = None
         self.assertNotIn("<h2 id=sellers", self.page("en", blk))

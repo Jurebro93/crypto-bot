@@ -976,7 +976,12 @@ def _sellers(con, rows, show, kinds, hidden):
              "rugs": sum(1 for r in mine if r["rug"] and r["crash_min"] is not None and r["crash_min"] <= 29),
              "first_ts": min(ts) if ts else None, "last_ts": max(ts) if ts else None,
              "base": {"rugs_window": rugs_w, "pools_sold": sold}, "top": top}
-    cover = {"pools": block["pools"], "first_ts": block["first_ts"], "last_ts": block["last_ts"],
+    # 9.12. (review UX-F8, BR-4, N16): the window is the tokens whose first 30 minutes of trades are stored (what the
+    # night pass reads), so the section says what is being collected before the first pass has counted any wallet
+    stored = {r[0] for r in _rows(con, "SELECT DISTINCT pool FROM early_trades")}
+    win = [r for r in rows if r["pool"] in stored] or mine
+    wts = [r["created_ts"] for r in win if r["created_ts"]]
+    cover = {"pools": len(win), "first_ts": min(wts) if wts else None, "last_ts": max(wts) if wts else None,
              "ready": bool(n_stats)}
     return block, cover
 

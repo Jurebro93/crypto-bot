@@ -2173,8 +2173,9 @@ def _fig_sellers(x, lang, compact=False):
     pass has counted the wallets, that it is being collected."""
     t, se = T2[lang], x.get("sellers") or {}
     cov = (x.get("coverage") or {}).get("sellers") or {}
-    pools = se.get("pools") or cov.get("pools")
-    a, b = se.get("first_ts") or cov.get("first_ts"), se.get("last_ts") or cov.get("last_ts")
+    # 9.12.: the window of stored trades (coverage) first, the tokens the night pass has already counted second
+    pools = cov.get("pools") or se.get("pools")
+    a, b = cov.get("first_ts") or se.get("first_ts"), cov.get("last_ts") or se.get("last_ts")
     if not pools or not a or not b:
         return ""
     s = [_tidy(t["se_win"].format(n=_num(pools, lang), a=_date(a, lang), b=_date(b, lang)))]
@@ -2403,8 +2404,8 @@ def _method2(lang, d, x, ck):
         s += t["m_chain"].format(n=_num(co["chain_days"], lang))
     items += [(h, s), t["m_rug"], t["m_creator"]]
     se, cv = x.get("sellers") or {}, (x.get("coverage") or {}).get("sellers") or {}
-    pools = se.get("pools") or cv.get("pools")
-    a, b = se.get("first_ts") or cv.get("first_ts"), se.get("last_ts") or cv.get("last_ts")
+    pools = cv.get("pools") or se.get("pools")
+    a, b = cv.get("first_ts") or se.get("first_ts"), cv.get("last_ts") or se.get("last_ts")
     if pools and a and b:
         items.append((t["m_sellers"][0],
                       _tidy(t["m_sellers"][1].format(n=_num(pools, lang), a=_date(a, lang), b=_date(b, lang)))))
