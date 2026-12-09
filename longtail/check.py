@@ -711,6 +711,15 @@ def _may_show(m, con, who, hist):
     if not SHOW_UNREAD_FIRST or hist is None or hist["n"]:
         return False
     try:
+        # 9.12. (review F1): a wallet that launched more than one token we track is not shown before the wallet check
+        # read it, even on its oldest token (service and program wallets launch many: they were shown there)
+        many = con is not None and ((LT._q(con, "SELECT COUNT(DISTINCT token) FROM creators WHERE creator=?", who)
+                                     or [[0]])[0][0] or 0) > 1
+    except Exception:  # noqa: BLE001 - when in doubt the address stays out
+        return False
+    if many:
+        return False
+    try:
         return not (con is not None and LT._q(con, "SELECT 1 FROM wallet_kind WHERE wallet=?", who))
     except Exception:  # noqa: BLE001 - no wallet check table yet: nothing has been read about this wallet
         return True

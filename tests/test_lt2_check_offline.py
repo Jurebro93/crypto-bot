@@ -543,6 +543,23 @@ class Creator(Db):
         with mock.patch.object(K, "SHOW_UNREAD_FIRST", False):
             en, _hr = self.both()
         self.assertNotIn(short(self.w), en)
+        # review F1: an unread wallet that launched two tokens we track is not shown, even on its oldest one (service
+        # and program wallets launch many)
+        rw = sqlite3.connect(self.path)
+        rw.execute("CREATE TABLE IF NOT EXISTS creators (token TEXT, src TEXT, creator TEXT, pda INTEGER, "
+                   "read_ts INTEGER, PRIMARY KEY (token, src))")   # the collection lane's table (plan, E1)
+        rw.executemany("INSERT OR REPLACE INTO creators VALUES (?,?,?,?,?)",
+                       [(self.r0["token"], "curve", self.w, 0, NOW), ("OtherTokenOfTheSameWallet", "curve", self.w, 0,
+                                                                     NOW)])
+        rw.commit()
+        en, _hr = self.both()
+        self.assertNotIn(short(self.w), en)
+        self.assertIn("The creator wallet is known; its address is not shown.", en)
+        rw.execute("DELETE FROM creators WHERE token = 'OtherTokenOfTheSameWallet'")   # one token: shown again
+        rw.commit()
+        rw.close()
+        en, _hr = self.both()
+        self.assertIn(short(self.w), en)
         # the wallet check read another wallet (a row exists) and lt2 still says no: never shown
         w2 = wallet("read-as-a-program-account")
         rw = sqlite3.connect(self.path)
