@@ -856,7 +856,9 @@ def _examples(lang):
     good = [(h, x) for h, x in links if isinstance(h, str) and "?example=" in h and not B58_RE.search(h + x)]
     if not good:
         return ""
-    return "<p class=hk-ex>" + " · ".join(_a(h, x + " →") for h, x in good) + "</p>"
+    # rel=nofollow as on the check page's own example links: a crawler following them only reaches a noindex page
+    return "<p class=hk-ex>" + " · ".join(f'<a href="{esc(h)}" rel=nofollow>{esc(x + " →")}</a>' for h, x in good) \
+        + "</p>"
 
 
 # ---------- sections --------------------------------------------------------------------------------------------------
@@ -883,11 +885,14 @@ def _headline(lang, d):
 
 
 def _what(lang, check=False):
-    """The two buttons ("Open the tracker"; "Check a token", to the form on this page when it is there), the links
-    to the repository and the hackathon, then the three lines on who it is for."""
+    """The two buttons ("Open the tracker"; "Check a token", to the form on this page when it is there, else to the
+    token check page itself; none without the check module), the links to the repository and the hackathon, then the
+    three lines on who it is for."""
     t = T[lang]
     items = "".join(f"<li>{esc(s)}</li>" for s in t["what"])
-    btns = (_a(TRACKER[lang], t["b_live"], "p") + (_a("#hk-try", t["b_check"], "p") if check else "")
+    cp = None if check else _check_page(lang)
+    to_check = "#hk-try" if check else (cp[0] if cp else None)
+    btns = (_a(TRACKER[lang], t["b_live"], "p") + (_a(to_check, t["b_check"], "p") if to_check else "")
             + _a(REPO_URL, t["b_repo"], ext=True) + _a(HACKATHON_URL, t["b_hack"], ext=True))
     return f"<div class=hk-btns>{btns}</div><ul class=hk-what>{items}</ul>"
 

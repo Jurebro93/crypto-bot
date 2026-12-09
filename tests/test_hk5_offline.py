@@ -45,8 +45,8 @@ class Examples(LC.HkBase):
             html = self.page(lang)
             lead = hk_part(html, "answers", "numbers")
             path = P.PATHS[lang]
-            self.assertIn(f'<a href="{path}?example=rug">{rug}</a>', lead)
-            self.assertIn(f'<a href="{path}?example=creator">{cr}</a>', lead)
+            self.assertIn(f'<a href="{path}?example=rug" rel=nofollow>{rug}</a>', lead)
+            self.assertIn(f'<a href="{path}?example=creator" rel=nofollow>{cr}</a>', lead)
             self.assertLess(lead.index("<form class=hk-form"), lead.index("?example=rug"))   # under the form
             for addr in (self.rug, self.cr):
                 self.assertNotIn(addr, html)
@@ -182,9 +182,12 @@ class Headline(LC.HkBase):
             self.assertLess(head.index(live), head.index(check))
             self.assertEqual(hk_main(html).count("id=hk-try"), 1)
             self.assertIn("<form class=hk-form", hk_main(html).split("id=hk-try", 1)[1])
-            old = self.page(lang, block=None)                          # no form on the page: no button to it
+            old = self.page(lang, block=None)                          # no form on the page: the check page itself
             self.assertNotIn("#hk-try", old)
             self.assertIn(f'<a class=p href="{H.TRACKER[lang]}">{live}</a>', ph1(old))
+            self.assertIn(f'<a class=p href="{P.PATHS[lang]}">{check}</a>', ph1(old))
+            with mock.patch.object(H, "_check_page", return_value=None):   # no check module: no button at all
+                self.assertNotIn(check, ph1(self.page(lang, block=None)))
 
 
 class BelowSentence(LC.HkBase):
