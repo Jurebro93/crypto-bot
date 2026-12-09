@@ -20,6 +20,7 @@ always shown with the price 24 h and 7 d after the entry; "tool's recommendation
 the time; wallet addresses only on these pages, as facts with an explorer link, no labels. noindex, nofollow (meta and
 header), not in the sitemap. Works without JavaScript; tables scroll in their own box.
 """
+import calendar
 import importlib
 import json
 import math
@@ -90,7 +91,38 @@ T = {
         # 9.12. (integration, judge read): launches scored at launch (most never bond), each top group with its n
         bb_line="Measured on {n} pump.fun launches, each scored at its launch (most never bond; base rate {b}): AUC "
                 "{auc}, share that bonded among the top 1 % {p1}, among the top 5 % {p5}.",
-        bb_sig="Signals measured:",
+        # 9.12. (judges): what the model weighs is not a finding when the model is no better than chance
+        bb_sig="What the model weighs:",
+        bb_sig_none="What the model weighs (not findings: on its latest test it gave no reliable signal):",
+        bb_dir={"more": "counted toward bonding", "less": "counted against bonding"},
+        bb_h_none="Before bonding: no reliable signal yet",
+        bb_none="On its latest test{span}, the model was no better than picking at random.",
+        # 9.12. (review): an AUC of 0.55 or more ranks better than chance; then what failed is the top 1 %
+        bb_none_top="On its latest test{span}, the launches it scored highest (its top 1 %) did not bond clearly more "
+                    "often than all launches.",
+        bb_span=" (pump.fun launches from {a} to {b})",
+        # 9.12. (judges): what made no clear difference (lane HK-ANALIZA's "tested")
+        tested_h="What made no clear difference",
+        tested_p="We also measured these conditions. They did not change the outcome clearly, or there were too few "
+                 "tokens to say.",
+        tested_p2="Where the verdict says higher or lower, the condition alone did make a measurable difference on the "
+                  "older months; next to it, whether that held on the newest days.",
+        c_cond="Condition", c_with="With the condition (older months)", c_all="All such tokens", c_verdict="Verdict",
+        v_none="No clear difference", v_dir={"higher": "Higher", "lower": "Lower"},
+        # 9.12. (review): an interval clear of the base, but under lane HK-ANALIZA's 1.2x (LIFT)
+        v_small={"higher": "Slightly higher, but the difference is under the {lift}x needed for a finding",
+                 "lower": "Slightly lower, but the difference is under the {lift}x needed for a finding"},
+        v_held="held on the newest {nd} days", v_notheld="not confirmed on the newest {nd} days",
+        v_few="Too few tokens with this condition to measure (largest n = {n}).",
+        v_few_wo="Too few tokens without this condition to compare (n without = {n}).",
+        src={"first buyers": "First buyers are known only for graduations from {a} to {b}",
+             "holder counts": "Holder counts are known only for graduations from {a} to {b}",
+             "sniper summaries": "Sniper summaries are known only for graduations from {a} to {b}",
+             "CoinGecko trending": "CoinGecko's trending list was read only from {a} to {b}"},
+        src_paused="; collection paused since {d}",
+        src_dex="Paid orders of past tokens are still being read ({n} tokens so far).",
+        tested_line="{names} made no clear difference: {link}", tested_link="see what we measured →",
+        tested_and=" and ", tested_more="{k} other {w}",
         coll_h="Being collected from today",
         coll_since="since {d}",
         # winners
@@ -203,7 +235,34 @@ T = {
         bb_h="Prije bondanja",
         bb_line="Izmjereno na {n} pump.fun lansiranja, svako ocijenjeno pri lansiranju (većina nikad ne bonda; osnovna "
                 "stopa {b}): AUC {auc}, udio bondanih među najboljih 1 % {p1}, među najboljih 5 % {p5}.",
-        bb_sig="Izmjereni signali:",
+        bb_sig="Što model uzima u obzir:",
+        bb_sig_none="Što model uzima u obzir (nisu nalazi: na zadnjem testu nije dao pouzdan signal):",
+        bb_dir={"more": "računa se u prilog bondanju", "less": "računa se protiv bondanja"},
+        bb_h_none="Prije bondanja: još nema pouzdanog signala",
+        bb_none="Na zadnjem testu{span} model nije bio bolji od nasumičnog odabira.",
+        bb_none_top="Na zadnjem testu{span} lansiranja koja je model ocijenio najbolje (njegovih najboljih 1 %) nisu "
+                    "bondala jasno češće od svih lansiranja.",
+        bb_span=" (pump.fun lansiranja od {a} do {b})",
+        tested_h="Što nije napravilo jasnu razliku",
+        tested_p="Izmjerili smo i ove uvjete. Nisu jasno promijenili ishod ili je bilo premalo tokena da bi se moglo "
+                 "reći.",
+        tested_p2="Gdje zaključak kaže više ili niže, sam je uvjet na starijim mjesecima ipak napravio izmjerljivu "
+                  "razliku; uz to piše je li to vrijedilo i na najnovijim danima.",
+        c_cond="Uvjet", c_with="S uvjetom (stariji mjeseci)", c_all="Svi takvi tokeni", c_verdict="Zaključak",
+        v_none="Nema jasne razlike", v_dir={"higher": "Više", "lower": "Niže"},
+        v_small={"higher": "Nešto više, ali razlika je manja od {lift}x, koliko je potrebno za nalaz",
+                 "lower": "Nešto niže, ali razlika je manja od {lift}x, koliko je potrebno za nalaz"},
+        v_held="vrijedilo je i na najnovijih {nd} dana", v_notheld="nije potvrđeno na najnovijih {nd} dana",
+        v_few="Premalo tokena s ovim uvjetom za mjerenje (najveći n = {n}).",
+        v_few_wo="Premalo tokena bez ovog uvjeta za usporedbu (n bez uvjeta = {n}).",
+        src={"first buyers": "Prvi kupci poznati su samo za bondanja od {a} do {b}",
+             "holder counts": "Broj holdera poznat je samo za bondanja od {a} do {b}",
+             "sniper summaries": "Podaci o snajperima poznati su samo za bondanja od {a} do {b}",
+             "CoinGecko trending": "CoinGeckova lista trendova čitana je samo od {a} do {b}"},
+        src_paused="; skupljanje je pauzirano od {d}",
+        src_dex="Plaćene narudžbe prošlih tokena još se čitaju (dosad {n} tokena).",
+        tested_line="Bez jasne razlike: {names}. {link}", tested_link="Pogledaj što smo izmjerili →",
+        tested_and=" i ", tested_more="još {k} {w}",
         coll_h="Skuplja se od danas",
         coll_since="od {d}",
         win_title="Pobjednici: bondani tokeni koji su otišli daleko", win_h1="Pobjednici",
@@ -273,6 +332,29 @@ T = {
         json_none="not computed yet",
     ),
 }
+
+# 9.12. (judges): the conditions in a few words, for the overview's line on what made no clear difference (lane
+# HK-ANALIZA's factor keys; an unknown key is left out of the line)
+SHORT = {
+    "en": {"calls1": "influencer calls", "calls2": "calls from 2 or more influencers",
+           "good_caller": "calls by influencers with a good record", "tracked_buy": "buys by tracked wallets",
+           "mentions": "X mentions", "dex_paid": "paid DexScreener orders",
+           "fb_good": "first buyers with a good record", "fb_dead": "first buyers whose tokens mostly died",
+           "creator_prior": "a creator's earlier graduation", "creator_dead": "a creator's earlier token that died",
+           "steady_vol": "steady volume", "holder_growth": "fast holder growth", "sniper_conc": "sniper concentration",
+           "early_dump": "early selling", "trending": "CoinGecko trending", "liq_deep": "deep liquidity"},
+    "hr": {"calls1": "pozivi influencera", "calls2": "pozivi 2 ili više influencera",
+           "good_caller": "pozivi influencera s dobrom poviješću", "tracked_buy": "kupnje praćenih novčanika",
+           "mentions": "spominjanja na X-u", "dex_paid": "plaćene DexScreener narudžbe",
+           "fb_good": "prvi kupci s dobrom poviješću", "fb_dead": "prvi kupci čiji su tokeni većinom umrli",
+           "creator_prior": "raniji bondani token kreatora", "creator_dead": "raniji umrli token kreatora",
+           "steady_vol": "stalan promet", "holder_growth": "brz rast broja holdera",
+           "sniper_conc": "koncentracija snajpera", "early_dump": "rana prodaja", "trending": "CoinGecko trendovi",
+           "liq_deep": "duboka likvidnost"},
+}
+SHORT_MAX = 4
+BOND_AUC_MIN = 0.55   # lane HK-ANALIZA's threshold, for an older cache without "reliable"
+LIFT_MIN = 1.2        # lane HK-ANALIZA's LIFT: a finding is at least 1.2x the base rate (or at most 1/1.2 of it)
 
 # The other MemeSonar pages built on CoinGecko / GeckoTerminal data: (EN path, HR path, title, what it shows, the data)
 CG_PAGES = {
@@ -622,9 +704,15 @@ HR_FACTOR = {
     "half or more of the early buyers selling within 30 minutes": "pola ili više ranih kupaca prodalo je unutar 30 minuta",
     "a place on CoinGecko's trending list before the entry": "mjesto na CoinGeckovoj listi trendova prije ulaza",
 }
+def _hr_last_hours(n):
+    """9.12. (review): "zadnja 3 sata" after 2-4 (not 12-14), else "zadnjih 6 sati"."""
+    n = int(n)
+    return f"zadnja {n} sata" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else f"zadnjih {n} sati"
+
+
 HR_FACTOR_RX = (
     (re.compile(r"at least (\S+) \$ traded in each of the last (\d+) hours"),
-     lambda m: f"barem {_hn(m[1])} $ prometa u svakom od zadnjih {m[2]} sati"),
+     lambda m: f"barem {_hn(m[1])} $ prometa u svakom od {_hr_last_hours(m[2])}"),
     (re.compile(r"liquidity of (\S+) \$ or more at graduation"),
      lambda m: f"likvidnost od {_hn(m[1])} $ ili više pri bondanju"),
 )
@@ -649,6 +737,7 @@ HR_TITLE = {"In the past: more often 2x": "U prošlosti: češće 2x",
             "In the past: more often alive": "U prošlosti: češće i dalje u trgovanju",
             "In the past: worse than average": "U prošlosti: lošije od prosjeka",
             "In the past: waiting": "U prošlosti: čekanje", "Before bonding": "Prije bondanja",
+            "Before bonding: no reliable signal yet": "Prije bondanja: još nema pouzdanog signala",
             "Few rules held": "Vrijedilo je malo pravila", "Being measured": "Mjeri se"}
 HR_PAID = {"token profile": "profil tokena", "community takeover": "preuzimanje zajednice", "ad": "oglas",
            "trending-bar ad": "oglas u traci trendova", "boost": "boost"}
@@ -695,6 +784,12 @@ HR_EXACT = {
         "je već narastao ni s računa nađenog na taj način.",
     "The intervals overlap: no clear difference.": "Intervali se preklapaju: nema jasne razlike.",
     "Not financial advice.": "Nije financijski savjet.",
+    "On its latest test, the model was no better than picking at random.":
+        "Na zadnjem testu model nije bio bolji od nasumičnog odabira.",
+    "On its latest test, the launches it scored highest (its top 1 %) did not bond clearly more often than all "
+    "launches.":
+        "Na zadnjem testu lansiranja koja je model ocijenio najbolje (njegovih najboljih 1 %) nisu bondala jasno "
+        "češće od svih lansiranja.",
     "Free data only; not financial advice.": "Samo besplatni podaci; nije financijski savjet.",
     # collecting and inventory
     "DexScreener profile, boosts, links and paid orders 30 minutes and 2 hours after bonding":
@@ -796,6 +891,14 @@ HR_RX = (
                f"interval {m[4]}–{m[5]}), a najboljih 5 % ({_hn(m[6])} lansiranja) u {m[7]} ({m[8]}–{m[9]}), naspram "
                f"{m[10]} svih lansiranja (AUC {_hn(m[11])}). Dakle oko {m[12]} od 100 lansiranja iz njegovih "
                f"najboljih 1 % nije bondalo."),
+    (r"On its latest test, on pump\.fun launches from (\S+) to (\S+), the model was no better than picking at "
+     r"random\.",
+     lambda m: f"Na zadnjem testu, na pump.fun lansiranjima od {m[1]} do {m[2]}, model nije bio bolji od nasumičnog "
+               f"odabira."),
+    (r"On its latest test, on pump\.fun launches from (\S+) to (\S+), the launches it scored highest \(its top 1 %\) "
+     r"did not bond clearly more often than all launches\.",
+     lambda m: f"Na zadnjem testu, na pump.fun lansiranjima od {m[1]} do {m[2]}, lansiranja koja je model ocijenio "
+               f"najbolje (njegovih najboljih 1 %) nisu bondala jasno češće od svih lansiranja."),
     (rf"In the past, on {_N} pump\.fun launches the model never saw, its AUC was (\S+)\.",
      lambda m: f"U prošlosti, na {_hn(m[1])} pump.fun lansiranja koja model nije vidio, AUC je bio {_hn(m[2])}."),
     (rf"We measured {_N} combinations of an entry and one or two conditions; {_N} looked better or worse on the "
@@ -1060,6 +1163,7 @@ def boxes_html(lang, d, short=False, skip=None):
     t = T[lang]
     out = []
     texts = _rule_texts(d) if lang == "hr" else {}
+    bb_old = None   # 9.12. (review): an older cache's before-bonding box, titled "Before bonding" without the verdict
     for i, b in enumerate(_l(_d(d).get("boxes"))[:8]):
         if not isinstance(b, dict) or i == skip:
             continue
@@ -1068,6 +1172,10 @@ def boxes_html(lang, d, short=False, skip=None):
         src = [x for x in (_s(y) for y in _l(b.get("lines"))) if x]
         keep = _short_lines(src) if short else src[:4]
         lines = [_tr(lang, x, d, texts) for x in keep]
+        if _s(b.get("kind")) == "before_bonding" and _s(b.get("title"), 160) == "Before bonding":
+            bb_old = _bb_verdict(lang, _d(d).get("before_bonding")) if bb_old is None else bb_old
+            if bb_old:
+                title, lines = t["bb_h_none"], [bb_old] + lines
         if short:
             title, lines = _no_addr(title), [x for x in map(_no_addr, lines) if x]
         if not title and not lines:
@@ -1128,7 +1236,7 @@ def overview_finding(lang, d):
     if hb is not None:   # the headline box's other short-form lines (what "weakened" compares with, still trading)
         more = _short_lines([x for x in (_s(y) for y in _l(d["boxes"][hb].get("lines"))) if x])[1:]
         lead += "".join(f"<p class=hk-note>{esc(_no_addr(_tr(lang, x, d)))}</p>" for x in more[:2])
-    return (head + lead + boxes_html(lang, d, short=True, skip=hb) + _en_note(lang, d)
+    return (head + lead + boxes_html(lang, d, short=True, skip=hb) + _block(tested_line, lang, d) + _en_note(lang, d)
             + f"<p class=hk-more><a href=\"{path_of('what', lang)}\">{esc(t['what_more'])}</a> · "
               f"{esc(t['nfa_short'])}</p>")
 
@@ -1323,10 +1431,46 @@ def _social(lang, d):
             + _tw([(t["social_tok"], 0), (t["social_n"], 1)], rows))
 
 
+def _bb_reliable(b):
+    """9.12. (judges): lane HK-ANALIZA's "reliable"; for an older cache without it, the same test on its numbers (AUC
+    under 0.55, or the top 1 %'s interval reaching down to the base rate: no better than chance); None when unknown."""
+    if isinstance(b.get("reliable"), bool):
+        return b["reliable"]
+    if not _isnum(b.get("auc")):
+        return None
+    lo, base = b.get("top1_lo"), b.get("base_rate")
+    return b["auc"] >= BOND_AUC_MIN and not (_isnum(lo) and _isnum(base) and lo <= base)
+
+
+def _bb_signal(lang, s, none):
+    """One of the model's signals; with no reliable signal its direction is what the model counts, not a finding."""
+    m = re.fullmatch(r"(.+) \((more|less) likely to bond\)", s)
+    if not none or not m:
+        return _tr(lang, s)
+    name = (HR_BOND.get(m[1]) or m[1]) if lang == "hr" else m[1]
+    return f"{name} ({T[lang]['bb_dir'][m[2]]})"
+
+
+def _bb_verdict(lang, b):
+    """The page's own sentence that the bonding model gave no reliable signal on its latest test, or "" when it did
+    (or it is unknown)."""
+    t, b = T[lang], _d(b)
+    if _bb_reliable(b) is not False:
+        return ""
+    span = (t["bb_span"].format(a=_date(b["from_ts"], lang), b=_date(b["to_ts"], lang))
+            if _gm(b.get("from_ts")) and _gm(b.get("to_ts")) else "")
+    top = _isnum(b.get("auc")) and b["auc"] >= BOND_AUC_MIN   # ranks better than chance: the top 1 % failed
+    return t["bb_none_top" if top else "bb_none"].format(span=span)
+
+
 def _before_bonding(lang, d):
     t = T[lang]
     b = _d(d.get("before_bonding"))
     out = []
+    verdict = _bb_verdict(lang, b)
+    none = bool(verdict)
+    if none:
+        out.append(f"<p>{esc(verdict)}</p>")
     if _s(b.get("text")):
         out.append(f"<p>{esc(_tr(lang, _s(b.get('text')), d))}</p>")
     if _isnum(b.get("n")) and _isnum(b.get("auc")):
@@ -1338,10 +1482,144 @@ def _before_bonding(lang, d):
             return out_ + (f", n = {_num(b[f'top{k}_n'], lang)}" if _isnum(b.get(f"top{k}_n")) else "")
         out.append(f"<p class=hk-note>{esc(t['bb_line'].format(n=_num(b['n'], lang), b=_pct(b.get('base_rate'), lang), auc=auc, p1=grp(1), p5=grp(5)))}"
                    "</p>")
-    sig = [_tr(lang, x) for x in (_s(s, 200) for s in _l(b.get("signals"))) if x]
+    sig = [_bb_signal(lang, x, none) for x in (_s(s, 200) for s in _l(b.get("signals"))) if x]
     if sig:
-        out.append(f"<p>{esc(t['bb_sig'])}</p><ul>" + "".join(f"<li>{esc(x)}</li>" for x in sig) + "</ul>")
-    return (f"<h2 id=before-bonding class=s>{esc(t['bb_h'])}</h2>" + "".join(out)) if out else ""
+        out.append(f"<p>{esc(t['bb_sig_none' if none else 'bb_sig'])}</p><ul>"
+                   + "".join(f"<li>{esc(x)}</li>" for x in sig) + "</ul>")
+    return (f"<h2 id=before-bonding class=s>{esc(t['bb_h_none' if none else 'bb_h'])}</h2>" + "".join(out)
+            if out else "")
+
+
+# ---------- what made no clear difference (9.12., judges) -------------------------------------------------------------
+
+def _day(s, lang):
+    """A day as lane HK-ANALIZA writes it ("2026-12-08") in the page's language, or the text as it came."""
+    try:
+        return _date(calendar.timegm(time.strptime(s, "%Y-%m-%d")), lang)
+    except (TypeError, ValueError, OverflowError):
+        return s
+
+
+def _src_note(lang, src):
+    """Which graduations a source covers (and since when its collection is paused), or how many tokens' paid orders
+    were read: for a condition with too few tokens. "" when unknown."""
+    t, src = T[lang], _d(src)
+    what = _s(src.get("what"), 60)
+    if what == "paid DexScreener orders":
+        return t["src_dex"].format(n=_num(src.get("read"), lang)) if _isnum(src.get("read")) else ""
+    tpl = t["src"].get(what)
+    if not tpl or not (_gm(src.get("from_ts")) and _gm(src.get("to_ts"))):
+        return ""
+    out = tpl.format(a=_date(src["from_ts"], lang), b=_date(src["to_ts"], lang))
+    ps = _s(src.get("paused_since"), 20)
+    if ps:
+        out += t["src_paused"].format(d=_day(ps, lang))
+    return out.rstrip(".") + "."
+
+
+def _entry_cell(lang, label):
+    label = _s(label, 160)
+    if not label:
+        return "–"
+    if lang == "hr" and _hr_entry(label):
+        return "Tokeni " + _hr_entry(label)
+    return "Tokens " + label if lang == "en" and label[0].islower() else label
+
+
+def _tested_rows(d):
+    return [r for r in _l(_d(d).get("tested")) if isinstance(r, dict) and _s(r.get("label"))
+            and _s(r.get("status")) in ("no_difference", "higher", "lower", "too_few")]
+
+
+def _small(r):
+    """9.12. (review): "higher" / "lower" when a measured condition's interval is clear of the base rate but under
+    LIFT_MIN (lane HK-ANALIZA's "small"; a row without the field is judged on its own numbers), else None."""
+    if "small" in r:
+        return r["small"] if r["small"] in ("higher", "lower") else None
+    lo, hi, b = r.get("lo"), r.get("hi"), _d(r.get("base")).get("rate")
+    if not (_isnum(lo) and _isnum(hi) and _isnum(b)):
+        return None
+    return "higher" if lo > b else "lower" if hi < b else None
+
+
+def _tested_row(lang, r, nd):
+    t = T[lang]
+    lab = _s(r.get("label"), 200)
+    cond = (_hr_factor(lab) or lab) if lang == "hr" else lab
+    out_l = _s(_d(r.get("outcome")).get("label"), 120) or "–"
+    if lang == "hr":
+        out_l = HR_OUTCOME_CELL.get(out_l, out_l)
+    st, n = _s(r.get("status")), r.get("n")
+    nn = f"n = {_num(n, lang)}" if _isnum(n) else ""
+    with_ = (f"{_band(r, lang)}, {nn}" if nn else _band(r, lang)) if _isnum(r.get("rate")) else (nn or "–")
+    base = _d(r.get("base"))
+    all_ = (_pct(base["rate"], lang) + (f", n = {_num(base.get('n'), lang)}" if _isnum(base.get("n")) else "")
+            if _isnum(base.get("rate")) else "–")
+    if st == "no_difference":
+        sm = _small(r)
+        verdict = t["v_small"][sm].format(lift=_dec(LIFT_MIN, 1, lang)) if sm else t["v_none"]
+    elif st in ("higher", "lower"):
+        held = r.get("held")
+        verdict = t["v_dir"][st] + ("; " + t["v_held"].format(nd=nd) if held is True else
+                                    "; " + t["v_notheld"].format(nd=nd) if held is False else "")
+    else:
+        verdict = (t["v_few_wo"].format(n=_num(r["n_without"], lang)) if _isnum(r.get("n_without")) else
+                   t["v_few"].format(n=_num(n, lang)))
+        note = _src_note(lang, r.get("source"))
+        verdict += (" " + note) if note else ""
+    cells = [cond[:1].upper() + cond[1:], _entry_cell(lang, _d(r.get("entry")).get("label")), out_l]
+    return ("<tr>" + "".join(f"<td>{esc(c)}</td>" for c in cells) + f"<td class=n>{esc(with_)}</td>"
+            f"<td class=n>{esc(all_)}</td><td>{esc(verdict)}</td></tr>")
+
+
+def tested_html(lang, d):
+    """What to do now, after the boxes: the conditions that were measured and made no clear difference (or had too
+    few tokens), one row each, with n and interval. "" without lane HK-ANALIZA's "tested" (an older cache)."""
+    t = T[lang]
+    rows = _tested_rows(d)
+    if not rows:
+        return ""
+    nd = _d(d.get("window")).get("newest_days")
+    nd = _num(nd, lang) if _isnum(nd) and nd > 0 else "30"
+    head = [(t["c_cond"], 0), (t["c_entry"], 0), (t["c_outcome"], 0), (t["c_with"], 1), (t["c_all"], 1),
+            (t["c_verdict"], 0)]
+    p2 = (" " + t["tested_p2"]) if any(_s(r.get("status")) in ("higher", "lower") for r in rows) else ""
+    return (f"<h2 id=tested class=s>{esc(t['tested_h'])}</h2><p class=hk-note>{esc(t['tested_p'] + p2)}</p>"
+            + _tw(head, [_tested_row(lang, r, nd) for r in rows]))
+
+
+def tested_line(lang, d):
+    """The overview, under the boxes: one line naming the conditions that made no clear difference, linked to their
+    table on What to do now; "" when none did (or an older cache)."""
+    t = T[lang]
+    # 9.12. (review): a condition inside a rule that held (with another one, or on one launchpad) feeds a box, so the
+    # line does not call it "no clear difference" next to that box
+    in_held = {_s(f.get("key"), 40) for r in _l(_d(d).get("rules")) if isinstance(r, dict) and r.get("held") is True
+               for f in _l(r.get("factors")) if isinstance(f, dict)}
+    if in_held & {"calls2", "good_caller"}:   # "influencer calls" would cover the narrower one that held
+        in_held.add("calls1")
+    keys = [_s(r.get("key"), 40) for r in _tested_rows(d) if _s(r.get("status")) == "no_difference"
+            and not _small(r) and _s(r.get("key"), 40) not in in_held]
+    if "calls1" in keys:   # "influencer calls" already covers the narrower call conditions
+        keys = [k for k in keys if k not in ("calls2", "good_caller")]
+    names = []
+    for k in keys:
+        nm = SHORT[lang].get(k)
+        if nm and nm not in names:
+            names.append(nm)
+    if not names:
+        return ""
+    shown, more = names[:SHORT_MAX], len(names) - SHORT_MAX
+    if more > 0:
+        w = (("uvjet" if more % 10 == 1 and more % 100 != 11 else "uvjeta") if lang == "hr" else
+             "condition" if more == 1 else "conditions")
+        shown.append(t["tested_more"].format(k=more, w=w))
+    txt = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + t["tested_and"] + shown[-1]
+    if lang == "en":
+        txt = txt[:1].upper() + txt[1:]
+    a, b = t["tested_line"].split("{link}", 1)
+    link = f"<a href=\"{path_of('what', lang)}#tested\">{esc(t['tested_link'])}</a>"
+    return f"<p class=hk-note>{esc(a.format(names=txt))}{link}{esc(b)}</p>"
 
 
 def collecting_html(lang, d):
@@ -1367,7 +1645,7 @@ def render_what(lang, d):
         return "".join(out) + _measuring(lang)
     out.append(_window_line(lang, d))
     out.append(boxes_html(lang, d) or _measuring(lang))
-    for fn in (_rules_table, _before_bonding, _social, _method, collecting_html):
+    for fn in (tested_html, _rules_table, _before_bonding, _social, _method, collecting_html):
         out.append(_block(fn, lang, d))
     out.append(_nfa(lang, short=True))
     return "".join(out)

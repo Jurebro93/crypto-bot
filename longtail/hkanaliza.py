@@ -155,7 +155,9 @@ def wilson(k, n, z=Z):
     d = 1 + z * z / n
     c = (p + z * z / (2 * n)) / d
     h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return p, max(0.0, c - h), min(1.0, c + h)
+    # 9.12. (review): exact at the ends; the float rounding left a lower bound of 5e-20 for 0 of n (n = 11, 44, ...),
+    # and "lo > base" then found a rule at 0 % against 0 %
+    return p, (0.0 if k <= 0 else max(0.0, c - h)), (1.0 if k >= n else min(1.0, c + h))
 
 
 def _r(x, nd=4):
@@ -1045,8 +1047,12 @@ def _newest_text(r, nd=NEWEST_DAYS):
             f"{_pct(w['base_rate'])} for all such tokens{base_n}.")
 
 
-def _find_rules(recs_by, lp_of, split_ts):
-    """[(rule dict, matching record indices)] of rules found on the older months, with the newest check; tried."""
+def _find_rules(recs_by, lp_of, split_ts, tested=None):
+    """[(rule dict, matching record indices)] of rules found on the older months, with the newest check; tried.
+    tested (a dict, optional; 9.12., judges: "what made no clear difference"): filled with every single factor's
+    measurement on all launchpads, {(factor, entry, outcome): (n, k, n_base, k_base)} on the older months under
+    "meas", and each entry's aggregated groups under "groups" (for the newest period of the one shown). It changes
+    nothing that is found, held or counted."""
     tried, found = 0, []
     combos = _combos()
     for eid, recs in recs_by.items():
@@ -1065,6 +1071,10 @@ def _find_rules(recs_by, lp_of, split_ts):
                     continue
                 key = (1 if r[R_TE] - r[R_AGE] * H >= split_ts else 0, om, fm, (r[R_X2], r[R_A24], r[R_A7]))
                 groups[key] = groups.get(key, 0) + 1
+            keep = tested is not None and lp == "all"
+            if keep:
+                tested.setdefault("groups", {})[eid] = groups
+                meas = tested.setdefault("meas", {})
             single = {}
             for fac in combos:
                 need = 0
@@ -1072,6 +1082,8 @@ def _find_rules(recs_by, lp_of, split_ts):
                     need |= FBIT[k]
                 for oi, outcome in enumerate(OUTCOMES):
                     n, k, bn, bk = _count(groups, need, 0, oi)
+                    if keep and len(fac) == 1:
+                        meas[(fac[0], eid, outcome)] = (n, k, bn, bk)
                     if n < MIN_N or bn - n < MIN_N:
                         continue
                     tried += 1
@@ -1142,11 +1154,161 @@ def _rule_dict(fr, recs_by, lp_of, nd=NEWEST_DAYS):
     return rd, match
 
 
+# ---------- what made no clear difference -----------------------------------------------------------------------------
+# 9.12. (judges): the rules show what held; the judges also see the measured negatives, one row per single factor on
+# all launchpads, so "influencer calls made no difference" is a finding with its n and interval, not a silence.
+
+TESTED_FIRST = ("calls1", "calls2", "good_caller", "tracked_buy", "mentions", "dex_paid", "fb_good", "fb_dead",
+                "creator_prior", "creator_dead", "steady_vol")   # what the owner and the judges ask about first
+# the sources that cover only part of the window: (factors, name, the context key, longtail/paused.py switch)
+TESTED_SOURCES = ((("fb_good", "fb_dead"), "first buyers", "first_buyers", "early_trades"),
+                  (("holder_growth",), "holder counts", "holders_full", "holders"),
+                  (("sniper_conc", "early_dump"), "sniper summaries", "snipers", None))
+
+
+def _eid_order(eid):
+    """Entries in their natural order: by age, then by market-cap level, then the tool's recommendation."""
+    try:
+        if eid.startswith("age_"):
+            return 0, int(eid[4:-1])
+        if eid.startswith("mcap_"):
+            return 1, int(eid[5:-1])
+    except ValueError:
+        pass
+    return 2, 0
+
+
+def _tested_sources(ctx, fates, dex_info):
+    """{factor: source} for the factors whose data covers only part of the window: the graduations it covers and,
+    when its collection is off in longtail/paused.py, since when; the paid orders: how many tokens were read."""
+    try:
+        from longtail import paused
+        since = paused.config().get("paused_since")
+        off = {s for s in ("early_trades", "holders", "trending") if not paused.on(s)}
+    except Exception:  # noqa: BLE001 - without the switches nothing is said about a pause
+        since, off = None, set()
+    out = {}
+    for keys, what, ck, switch in TESTED_SOURCES:
+        ts = [fates[p]["created_ts"] for p in (ctx.get(ck) or {}) if p in fates]
+        src = {"what": what, "from_ts": min(ts) if ts else None, "to_ts": max(ts) if ts else None,
+               "paused_since": since if switch in off else None}
+        for k in keys:
+            out[k] = src
+    tr = ctx.get("trending_cov")
+    out["trending"] = {"what": "CoinGecko trending", "from_ts": tr[0] if tr else None, "to_ts": tr[1] if tr else None,
+                       "paused_since": since if "trending" in off else None}
+    out["dex_paid"] = {"what": "paid DexScreener orders", "read": int((dex_info or {}).get("read") or 0)}
+    return out
+
+
+def _source_note(src):
+    """"; first buyers are known only for graduations from A to B, and their collection has been paused since C"."""
+    if not src:
+        return ""
+    if src.get("what") == "paid DexScreener orders":
+        return f"; paid orders of past tokens are still being read ({src.get('read') or 0:,} tokens so far)"
+    a, b = src.get("from_ts"), src.get("to_ts")
+    if not a or not b:
+        note = f"; {src['what']} are not in our data yet"
+    elif src["what"] == "CoinGecko trending":
+        note = f"; CoinGecko's trending list was read only from {_date(a)} to {_date(b)}"
+    else:
+        note = f"; {src['what']} are known only for graduations from {_date(a)} to {_date(b)}"
+    if src.get("paused_since"):
+        note += f", and {'its' if src['what'] == 'CoinGecko trending' else 'their'} collection has been paused since " \
+                f"{src['paused_since']}"
+    return note
+
+
+def _tested_text(row, nd):
+    lab = row["label"]
+    if row["status"] == "too_few":
+        note = _source_note(row.get("source"))
+        if row.get("n_without") is not None:
+            return (f"{lab[0].upper() + lab[1:]}: too few tokens without this condition to compare (n without = "
+                    f"{row['n_without']:,}){note}.")
+        return (f"{lab[0].upper() + lab[1:]}: too few tokens with this condition to measure (largest n = "
+                f"{row['n']:,}){note}.")
+    if row["status"] == "no_difference":
+        # 9.12. (review): an interval clear of the base with less than LIFT is a small difference, not none
+        verdict = (f"slightly {row['small']}, but the difference is under the {LIFT:g}x needed for a finding"
+                   if row.get("small") else "no clear difference")
+    else:
+        verdict = row["status"] + (f", and it held on the newest {nd} days" if row.get("held") else
+                                   f", but not confirmed on the newest {nd} days")
+    b = row["base"]
+    return (f"On the older months, tokens {row['entry']['label']} with {lab} {row['outcome']['label']} in "
+            f"{_pct(row['rate'])} of cases (95 % interval {_pct(row['lo'])}-{_pct(row['hi'])}, n = {row['n']:,}), "
+            f"against {_pct(b['rate'])} for all such tokens (n = {b['n']:,}): {verdict}.")
+
+
+def _tested(raw, found, nd=NEWEST_DAYS, sources=None):
+    """One row per single factor on all launchpads, the owner's factors first: the representative measurement (a rule
+    found for that factor alone, the held one first; else the x2_before_half measurement with the largest n where the
+    factor could be measured, ties to the earliest entry; else "too few") on the older months, with the newest period
+    of the same measurement. status: higher / lower only for a found rule (held says whether the newest period agreed),
+    no_difference when it was measured and no rule was found (the interval overlaps the base or the lift is small;
+    small: "higher" / "lower" when the interval is clear of the base but the lift is under LIFT, else None)."""
+    meas, groups, sources = raw.get("meas") or {}, raw.get("groups") or {}, sources or {}
+    by_f = {}
+    for (k, eid, oc), v in meas.items():
+        by_f.setdefault(k, []).append((eid, oc, v))
+    fr_of = {}
+    for fr in found:
+        if fr["lp"] == "all" and len(fr["fac"]) == 1:
+            fr_of.setdefault(fr["fac"][0], []).append(fr)
+    rows = []
+    for key in TESTED_FIRST + tuple(k for k in FKEYS if k not in TESTED_FIRST):
+        ms, frs = by_f.get(key) or [], fr_of.get(key)
+        held, n_without = None, None
+        if frs:
+            fr = min(frs, key=lambda f: (not f["held"], f["outcome"] != "x2_before_half", -f["older"][0],
+                                         _eid_order(f["eid"]), OUTCOMES.index(f["outcome"])))
+            eid, oc = fr["eid"], fr["outcome"]
+            n, k, bn, bk = fr["older"][0], fr["older"][1], fr["older"][5], fr["older"][6]
+            status, held = ("higher" if fr["dir"] == "up" else "lower"), fr["held"]
+        else:
+            ok = [m for m in ms if m[2][0] >= MIN_N and m[2][2] - m[2][0] >= MIN_N]
+            if ok:
+                eid, oc, (n, k, bn, bk) = min(ok, key=lambda m: (m[1] != "x2_before_half", -m[2][0], _eid_order(m[0]),
+                                                                 OUTCOMES.index(m[1])))
+                status = "no_difference"
+            else:
+                status = "too_few"
+                if ms:
+                    eid, oc, (n, k, bn, bk) = min(ms, key=lambda m: (-m[2][0], m[1] != "x2_before_half",
+                                                                     _eid_order(m[0]), OUTCOMES.index(m[1])))
+                    if n >= MIN_N:
+                        n_without = bn - n
+                else:
+                    eid, oc, (n, k, bn, bk) = None, None, (0, 0, 0, 0)
+        row = {"key": key, "label": FLABEL[key], "status": status,
+               "entry": {"id": eid, "label": _entry_label(eid)["label"]} if eid else None,
+               "outcome": {"key": oc, "label": OUTCOME_LABEL[oc]} if oc else None,
+               "n": n, "rate": None, "lo": None, "hi": None, "base": {"n": bn, "rate": _r(bk / bn) if bn else None},
+               "newest": None, "held": held, "n_without": n_without, "source": sources.get(key), "small": None}
+        if status != "too_few":
+            rate, lo, hi = wilson(k, n)
+            row.update(rate=_r(rate), lo=_r(lo), hi=_r(hi))
+            if status == "no_difference" and bn:   # 9.12. (review): clear of the base, but under LIFT
+                row["small"] = "higher" if lo > bk / bn else "lower" if hi < bk / bn else None
+        g = groups.get(eid) if eid else None
+        if g and oc:
+            nn, kn, bnn, bkn = _count(g, FBIT[key], 1, OUTCOMES.index(oc))
+            if nn >= MIN_NEW:
+                rn, lon, hin = wilson(kn, nn)
+                row["newest"] = {"n": nn, "rate": _r(rn), "lo": _r(lon), "hi": _r(hin), "base_n": bnn,
+                                 "base_rate": _r(bkn / bnn) if bnn else None}
+        row["text"] = _tested_text(row, nd)
+        rows.append(row)
+    return rows
+
+
 # ---------- compute ---------------------------------------------------------------------------------------------------
 
 def _empty(now, why):
     return {"v": V, "computed": int(now), "window": {"from": None, "to": None, "n_graduations": 0, "launchpads": []},
-            "method": [why], "inventory": [], "tried": 0, "found": 0, "held_n": 0, "rules": [],
+            "method": [why], "inventory": [], "tried": 0, "found": 0, "held_n": 0, "rules": [], "tested": [],
             "boxes": [{"kind": "wait", "title": "Being measured", "lines": [why], "rule_ids": []}],
             "social": {"n_tokens_with_mentions": 0, "text": "", "rows": []},
             "before_bonding": {}, "wallets": [], "winners": [], "collecting": []}
@@ -1271,7 +1433,8 @@ def _compute(lcon, P, now, log):
         newest_days = max(1, int(round((hi_c - split_ts) / DAY)))   # 9.12. (review): the texts say the real length
     else:
         split_ts, newest_days = now, NEWEST_DAYS
-    found, tried = _find_rules(recs_by, lp_of, split_ts)
+    tested_raw = {}
+    found, tried = _find_rules(recs_by, lp_of, split_ts, tested_raw)
     found.sort(key=lambda fr: (not fr["held"], -abs(math.log(max(1e-6, fr["older"][2] or 1e-6) /
                                                          max(1e-6, fr["older"][6] / fr["older"][5])))
                                * math.sqrt(fr["older"][0])))
@@ -1283,6 +1446,8 @@ def _compute(lcon, P, now, log):
     log(f"hkanaliza: {tried} combinations, {len(found)} found, {sum(1 for f in found if f['held'])} held, "
         f"{time.time() - t0:.1f} s")
 
+    tested = part("tested", lambda: _tested(tested_raw, found, newest_days, _tested_sources(ctx, fates, dex_info)), [])
+    del tested_raw
     bond = part("bond", lambda: _bond(P), {})
     before = part("before_bonding", lambda: _before_bonding(bond), {})
     held = [r for r in rules if r["held"]]
@@ -1302,7 +1467,8 @@ def _compute(lcon, P, now, log):
         "method": _method(len(fates), len(entries), tried, len(found), len(held), split_ts,
                           part("coverage", lambda: _coverage_line(fates, ctx, max(created)), None)),
         "inventory": inv, "tried": tried, "found": len(found), "held_n": sum(1 for f in found if f["held"]),
-        "rules": rules, "boxes": boxes, "social": social, "before_bonding": before, "wallets": wallets,
+        "rules": rules, "tested": tested, "boxes": boxes, "social": social, "before_bonding": before,
+        "wallets": wallets,
         "winners": winners,
         "collecting": _collecting(dex_info),
         "compute_s": round(time.time() - t0, 1),
@@ -1435,9 +1601,13 @@ def _boxes(held, rules, found, tried, recs_by, split_ts, before, nd=NEWEST_DAYS)
     if wait:
         boxes.append(wait)
     if before and before.get("n"):
-        boxes.append({"kind": "before_bonding", "title": "Before bonding",
-                      "lines": [before["text"], "The model sees only what is known at the launch; it is checked on "
-                                "launches it never saw. Not financial advice."], "rule_ids": []})
+        lines = [before["text"], "The model sees only what is known at the launch; it is checked on launches it never "
+                                 "saw. Not financial advice."]
+        title = "Before bonding"
+        if before.get("reliable") is False and before.get("verdict"):   # 9.12. (judges): say it first, plainly
+            title = "Before bonding: no reliable signal yet"
+            lines.insert(0, before["verdict"])
+        boxes.append({"kind": "before_bonding", "title": title, "lines": lines, "rule_ids": []})
     if len(held) < 2:
         n_found = len(found)
         boxes.insert(0, {"kind": "wait", "title": "Few rules held",
@@ -1511,6 +1681,9 @@ BOND_WORDS = {"kupnja_log": "the size of the creator's own first buy", "bez_kupn
               "guzva_log": "how many launches there were in the last 10 minutes"}
 
 
+BOND_AUC_MIN = 0.55
+
+
 def _before_bonding(bond):
     r = (bond or {}).get("bond")
     if not r or not r.get("n_test"):
@@ -1543,10 +1716,23 @@ def _before_bonding(bond):
                 f"all launches (AUC {auc:.2f}). So about {round((1 - p1) * 100)} of 100 launches in its top 1 % did not bond.")
     elif auc is not None:
         text = f"In the past, on {n:,} pump.fun launches the model never saw, its AUC was {auc:.2f}."
+    # 9.12. (judges; the live model's latest test: AUC 0.50, the top 1 % bonded 3 % against 2 %): under BOND_AUC_MIN,
+    # or with the top 1 %'s interval reaching down to the base rate, the model is no better than picking at random
+    reliable = verdict = None
+    if auc is not None:
+        reliable = auc >= BOND_AUC_MIN and not (lo1 is not None and base is not None and lo1 <= base)
+    if reliable is False:
+        a, b = r.get("od_ts"), r.get("do_ts")
+        span = f", on pump.fun launches from {_date(a)} to {_date(b)}," if a and b else ","
+        # 9.12. (review): with an AUC of BOND_AUC_MIN or more the model ranks better than chance; what failed is that
+        # its top 1 % did not bond clearly more often than all launches
+        verdict = (f"On its latest test{span} the model was no better than picking at random." if auc < BOND_AUC_MIN
+                   else f"On its latest test{span} the launches it scored highest (its top 1 %) did not bond clearly "
+                        f"more often than all launches.")
     return {"n": n, "auc": _r(auc, 3), "top1_precision": _r(p1), "top5_precision": _r(p5),
             "top1_n": k1, "top1_lo": _r(lo1), "top1_hi": _r(hi1), "top5_n": k5, "top5_lo": _r(lo5),
             "top5_hi": _r(hi5), "base_rate": _r(base, 5), "text": text, "signals": sig, "from_ts": r.get("od_ts"),
-            "to_ts": r.get("do_ts")}
+            "to_ts": r.get("do_ts"), "reliable": reliable, "verdict": verdict}
 
 
 # ---------- winners ---------------------------------------------------------------------------------------------------
@@ -2045,8 +2231,16 @@ SAMPLE = {
                "rows": [{"token": "SMPLtok1Gx7PqRw3Ez5Ty8Uk2Hj4Nb6Vc9pump", "symbol": "SAMPLE1",
                          "slug": "sample1-smpl1a",
                          "mentions_before_entry": 3, "calls_before_entry": 1, "first_mention_ts": 1795000000}]},
+    "tested": [{"key": "calls1", "label": "at least one influencer call before the entry", "status": "no_difference",
+                "entry": {"id": "age_2h", "label": "still trading 2 h after bonding"},
+                "outcome": {"key": "x2_before_half", "label": "went 2x before halving"},
+                "n": 400, "rate": 0.31, "lo": 0.27, "hi": 0.36, "base": {"n": 4000, "rate": 0.29},
+                "newest": {"n": 90, "rate": 0.3, "lo": 0.21, "hi": 0.4, "base_n": 700, "base_rate": 0.27},
+                "held": None, "n_without": None, "source": None, "small": None,
+                "text": "SAMPLE: on the older months, ... (n = 400): no clear difference."}],
     "before_bonding": {"n": 5000, "auc": 0.71, "top1_precision": 0.12, "top5_precision": 0.06, "base_rate": 0.01,
-                       "text": "SAMPLE before-bonding text (n = 5000).", "signals": ["SAMPLE signal"]},
+                       "text": "SAMPLE before-bonding text (n = 5000).", "signals": ["SAMPLE signal"],
+                       "reliable": True, "verdict": None},
     "wallets": [{"wallet": "SMPLwa11et7Kq3Zr9Vx2Ny5Mb8Lc4Hd6Fg1Jt", "first_buyer_in": 9, "x2": 5, "dead": 2,
                  "in_winners": 2, "tracked": False,
                  "recent": [{"symbol": "SAMPLE1", "pool": "SMPLpoo1Aq9Wz3Xe7Rt5Yu2Ho8Pa4Sd6Fg", "ts": 1795000000,
