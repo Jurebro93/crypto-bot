@@ -155,7 +155,9 @@ def wilson(k, n, z=Z):
     d = 1 + z * z / n
     c = (p + z * z / (2 * n)) / d
     h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return p, max(0.0, c - h), min(1.0, c + h)
+    # 9.12. (review): exact at the ends; the float rounding left a lower bound of 5e-20 for 0 of n (n = 11, 44, ...),
+    # and "lo > base" then found a rule at 0 % against 0 %
+    return p, (0.0 if k <= 0 else max(0.0, c - h)), (1.0 if k >= n else min(1.0, c + h))
 
 
 def _r(x, nd=4):

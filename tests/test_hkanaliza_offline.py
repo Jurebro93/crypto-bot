@@ -199,6 +199,13 @@ class TestWilson(unittest.TestCase):
         self.assertEqual(lo, 0.0)
         self.assertLess(hi, 0.2)
 
+    def test_exact_bounds_at_zero_and_all(self):
+        """9.12. (review): 0 of n has a lower bound of exactly 0 and n of n an upper bound of exactly 1 (the float
+        rounding left 5e-20 for n = 11, 44, 6,397 ..., and "lo > base" then found a rule at 0 % against 0 %)."""
+        for n in (1, 6, 11, 21, 44, 6397, 8598, 19999):
+            self.assertEqual(K.wilson(0, n)[1], 0.0, n)
+            self.assertEqual(K.wilson(n, n)[2], 1.0, n)
+
 
 class TestShape(Base):
     def test_contract_fields(self):
@@ -856,6 +863,14 @@ class TestRules(unittest.TestCase):
         recs, lp = self._recs(20, 15, 40, 24, 300, 60, 100, 20)
         found, tried = K._find_rules(recs, lp, 5000)
         self.assertFalse([x for x in found if x["fac"] == ("calls1",)])
+
+    def test_zero_against_zero_is_no_rule(self):
+        """9.12. (review; the synthetic production-size copy: good_caller "found" at 0 % against 0 %, n = 6,397): with
+        no token reaching the outcome, with or without the condition, nothing is higher."""
+        recs, lp = self._recs(44, 0, 22, 0, 300, 0, 100, 0)
+        found, tried = K._find_rules(recs, lp, 5000)
+        self.assertGreater(tried, 0)
+        self.assertFalse([x for x in found if x["fac"] == ("calls1",) and x["outcome"] == "x2_before_half"])
 
     def test_few_rules_box(self):
         boxes = K._boxes([], [], [], 120, {}, 0, {})
