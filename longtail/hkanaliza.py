@@ -33,7 +33,9 @@ The dict it returns is the contract with the pages (hk-ugovor, v = 1); read_cach
 the tracker's database. job() runs the free DexScreener step, then compute + write_cache (run_sched.py, light).
 Standard library and SQLite only; never imports the pages.
 """
+import array
 import bisect
+import gc
 import json
 import math
 import os
@@ -80,7 +82,7 @@ LIQ_DEEP = 20_000.0
 MENTIONS_MIN = 1
 WINNERS_MIN, WINNERS_MAX = 5, 8
 WINNER_GAP_DAYS = 5
-CHUNK = 50_000
+CHUNK = 20_000
 MAX_RULES_OUT = 40
 MAX_MENTIONS_KEPT = 3000
 LP_WORD = {"all": "", "pump.fun": "pump.fun ", "letsbonk": "letsbonk ", "bags": "bags "}
@@ -305,11 +307,12 @@ def _first_buyers(lcon, pools):
     A pool's rows are written together by one sniper read, so a pool is finished once it has not appeared for two
     chunks; at most a few thousand pools are open at once."""
     out, open_, seen_at, k = {}, {}, {}, 0
+    names = {}     # one string per first buyer, however many tokens it was first in
 
     def close(p):
         d = open_.pop(p)
         seen_at.pop(p, None)
-        out[p] = sorted(d.items(), key=lambda x: (x[1], x[0]))[:FIRST_N]
+        out[p] = [(names.setdefault(w, w), ts) for w, ts in sorted(d.items(), key=lambda x: (x[1], x[0]))[:FIRST_N]]
 
     n = 0
     for pool, wallet, ts, side in _stream(lcon, "early_trades", "pool, wallet, ts, side"):
@@ -568,12 +571,23 @@ class _Prior:
     def add(self, wallet, finish_ts, x2, dead):
         self.by.setdefault(wallet, []).append((finish_ts, x2, dead))
 
+    def add_sorted(self, wallet, finish_ts, x2, dead):
+        """add() for callers that feed tokens in finish order: straight into the arrays (no list of tuples first);
+        such a Prior needs no freeze()."""
+        v = self.by.get(wallet)
+        if v is None:
+            v = self.by[wallet] = (array.array("q"), array.array("i", [0]), array.array("i", [0]))
+        v[0].append(int(finish_ts))
+        v[1].append(v[1][-1] + (1 if x2 else 0))
+        v[2].append(v[2][-1] + (1 if dead else 0))
+
     def freeze(self):
+        """Sorted finish times and running counts per wallet, as compact arrays (tens of thousands of wallets)."""
         for w, v in self.by.items():
             v.sort()
-            fin, cx, cd = [], [0], [0]
+            fin, cx, cd = array.array("q"), array.array("i", [0]), array.array("i", [0])
             for t, x2, dead in v:
-                fin.append(t)
+                fin.append(int(t))
                 cx.append(cx[-1] + (1 if x2 else 0))
                 cd.append(cd[-1] + (1 if dead else 0))
             self.by[w] = (fin, cx, cd)
@@ -846,7 +860,11 @@ def _compute(lcon, P, now, log):
     t0 = time.time()
     _HIDDEN[0] = lt2.not_shown()
     fl = lt2.fates(lcon)
-    fates = {f["pool"]: f for f in fl if f.get("created_ts") and f.get("pool")}
+    keep = ("pool", "token", "name", "launchpad", "created_ts", "event", "known_h", "peak_x", "fdv0", "fdv_now",
+            "creator", "rug", "fin")
+    fates = {f["pool"]: {k: f.get(k) for k in keep} for f in fl if f.get("created_ts") and f.get("pool")}
+    del fl
+    gc.collect()
     if not fates:
         return _empty(now, "The tracker has no graduations with a price path yet.")
     tokens = {f["token"]: f["pool"] for f in fates.values() if f.get("token")}
@@ -891,14 +909,12 @@ def _compute(lcon, P, now, log):
     # the factor sources
     first_buyers = part("first buyers", lambda: _first_buyers(lcon, set(fates)), {})
     prior = _Prior()
-    for pool, fb in first_buyers.items():
+    for pool in sorted(first_buyers, key=lambda p: fates[p]["created_ts"]):
         f = fates[pool]
-        fin_ts = f["created_ts"] + WEEK
         x2 = (f.get("peak_x") or 0) >= 2
         dead = f["event"] is not None and f["event"] <= 168
-        for w, _ts in fb:
-            prior.add(w, fin_ts, x2, dead)
-    prior.freeze()
+        for w, _ts in first_buyers[pool]:
+            prior.add_sorted(w, f["created_ts"] + WEEK, x2, dead)
     calls, calls_from = part("calls", lambda: _calls(P, set(tokens)), ({}, None))
     tracked_since, tracked_trades, tracked_from = part("wallets", lambda: _tracked(P, set(tokens)), ({}, {}, None))
     mentions, mentions_from = part("mentions", lambda: _mentions(P, set(tokens)), ({}, None))
@@ -1325,24 +1341,17 @@ def _wallets(first_buyers, fates, winners, tracked_since, ctx):
         f = fates[pool]
         x2 = (f.get("peak_x") or 0) >= 2
         dead = f["event"] is not None and f["event"] <= 168
-        for w, ts in fb:
+        inw = pool in win_pools
+        for w, _ts in fb:
             s = stats.get(w)
             if s is None:
-                s = stats[w] = [0, 0, 0, 0, []]
-            s[0] += 1
-            s[1] += x2
-            s[2] += dead
-            s[3] += pool in win_pools
-            s[4].append((ts, pool))
-            if len(s[4]) > 40:
-                s[4].sort()
-                del s[4][:-20]
+                stats[w] = (1, int(x2), int(dead), int(inw))
+            else:
+                stats[w] = (s[0] + 1, s[1] + x2, s[2] + dead, s[3] + inw)
     tot = sum(s[0] for s in stats.values()) or 1
     base = sum(s[1] for s in stats.values()) / tot
     picks = []
     for w, s in stats.items():
-        if not _wallet_ok(w):
-            continue
         if s[3] >= 2:
             picks.append((0, -s[3], -s[1], w))
         elif s[0] >= 5:
@@ -1350,9 +1359,20 @@ def _wallets(first_buyers, fates, winners, tracked_since, ctx):
             if lo > base:
                 picks.append((1, -lo, -s[0], w))
     picks.sort()
+    listed = []
+    for p in picks:                      # the address check (a curve test) only for the few that would be listed
+        if len(listed) >= 15:
+            break
+        if _wallet_ok(p[3]):
+            listed.append(p)
+    seen = {p[3]: [] for p in listed}      # second pass: the tokens of the listed wallets only
+    for pool, fb in first_buyers.items():
+        for w, ts in fb:
+            if w in seen:
+                seen[w].append((ts, pool))
     out = []
-    for _g, _a, _b, w in picks[:15]:
-        s = stats[w]
+    for _g, _a, _b, w in listed:
+        s = stats[w] + (seen[w],)
         rec = sorted(s[4])[-5:]
         recent = []
         for ts, pool in reversed(rec):
