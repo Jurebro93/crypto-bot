@@ -1415,8 +1415,10 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
         tl.append({"ts": t, "kind": "paid", "text": f"Paid DexScreener {('boost' if k == 'boost' else k)}."})
     tl.append({"ts": te, "kind": "entry", "text": ("Entry at the tool's recommendation" if kind == "tool" else
                                                    "Rule entry") + f", market cap {_money(r[R_MCAP])}."})
+    # 9.12. (review): the move to the top always with the price 24 h and 7 days after the entry (owner, 9.12.)
     tl.append({"ts": r[R_TTOP], "kind": "top", "text": f"Top: {_xs(r[R_TOP])} from the entry, about "
-                                                        f"{_money(top_mcap)}."})
+                                                        f"{_money(top_mcap)}; the price 24 h after the entry "
+                                                        f"{_xs(after['h24_x'])}, 7 days after {_xs(after['d7_x'])}."})
     tl.sort(key=lambda x: x["ts"] or 0)
     # why: only facts known at the entry
     why, skip = [], {"calls1", "calls2"}
@@ -1453,7 +1455,10 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
     for h in matched[:2]:
         spot.append("Same entry and conditions: " + h["text"])
     for lk in look:
-        diff = [FLABEL[k] for k in FKEYS if fv.get(k) and not lk.pop("_fv", {}).get(k)]
+        # 9.12. (review): the lookalike's conditions taken once; popped inside the loop they were gone after the
+        # first condition, and every later one was listed as missing whatever the lookalike had
+        lk_fv = lk.pop("_fv", None) or {}
+        diff = [FLABEL[k] for k in FKEYS if fv.get(k) and not lk_fv.get(k)]
         if diff:
             spot.append(f"Unlike {lk['symbol']} (similar start, died), it had: " + "; ".join(diff[:2]) + ".")
     if not spot:
@@ -1536,7 +1541,8 @@ def _lookalikes(r, f, fv, fates, ctx, recs_by):
                f"{_date(g['created_ts'])}" + ("; also " + "; ".join(shared[:2]) if shared else ""))
         outcome = ((f"died {died_h:.0f} h after the entry" if died_h is not None else "died within 7 days") +
                    f"; from the entry to the top {_xs(x[R_TOP])}; price 24 h after the entry "
-                   f"{_xs(x[R_PX24] / x[R_PE]) if x[R_PX24] else '?'}")
+                   f"{_xs(x[R_PX24] / x[R_PE]) if x[R_PX24] else '?'}, 7 days after the entry "
+                   f"{_xs(x[R_PX7] / x[R_PE]) if x[R_PX7] else '?'}")
         out.append({"symbol": sym, "pool": x[R_POOL], "token": g.get("token"), "why_similar": why,
                     "outcome": outcome, "_fv": gv})
     return out
