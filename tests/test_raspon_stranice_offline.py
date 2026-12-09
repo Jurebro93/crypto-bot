@@ -378,26 +378,52 @@ class OldRangeGone(Base):
 
     def test_stored_opinion_that_quotes_the_old_range_waits_for_its_rewrite(self):
         self.refresh()
+        new = podaci.BASIS_MARK + ' "facts": ["Typical day, from its low to its high: 12 %."]}'
+        old = (podaci.BASIS_MARK + ' "facts": ["Position in its 30-day range: 40 % (0 % is the bottom, 100 % the top).", '
+               '"Visits to the bottom of its 30-day range: 4; 50 % of them reached +15 % within 7 days."]}')
 
-        def put(text):
+        def put(text, basis):
             con = sqlite3.connect(os.environ["TOKENSTRANICE_DB"])
             con.execute("INSERT OR REPLACE INTO opinions (mint, ts, model, data, cost_usd, basis) VALUES (?,?,?,?,?,?)",
                         (A, NOW, "m", json.dumps({"en": {"text": text, "risks": ["Thin pool"]},
-                                                  "hr": {"text": text, "risks": ["Tanak pool"]}}), 0.002,
-                         podaci.BASIS_MARK + ' "facts": []}'))
+                                                  "hr": {"text": text, "risks": ["Tanak pool"]}}), 0.002, basis))
             con.commit()
             con.close()
             public._cache.clear()
             TT.TS.reset_cache()
         ok = "Typical daily range of 12 % and steady volume on 20 of 30 days; the price fell 20 % in 30 days."
-        put(ok)
-        self.assertIn("steady volume on 20 of 30 days", self.html("/coin/mida")[1])
-        for bad in ("It sits at 40 % of its 30-day range and steady volume keeps coming in every day.",
-                    "It bounced off the bottom four times in a month with steady volume every day."):
-            put(bad)
+        for basis in (new, old):
+            put(ok, basis)
+            self.assertIn("steady volume on 20 of 30 days", self.html("/coin/mida")[1])
+        bounced = "It bounced off the bottom four times in a month with steady volume every day."
+        for bad, basis in (("It sits at 40 % of its 30-day range and steady volume keeps coming in every day.", new),
+                           ("It sits at 40 % of its 30-day range and steady volume keeps coming in every day.", old),
+                           (bounced, old)):
+            put(bad, basis)
             html = self.html("/coin/mida")[1]
             self.assertNotIn(bad[:30], html)
             self.assertIn("No AI opinion yet", html)
+
+    def test_a_rewritten_opinion_that_says_bounce_stays_on_the_page(self):
+        """9.12. (review): the bounce words hide only an opinion written from the old basis. The daily rewrite gets the
+        new basis (no 30-day range, no bounces); if it says "bounce" in another sense it is shown, or every paid
+        rewrite of that token would be hidden again."""
+        self.refresh()
+        text = "The price tends to bounce when Bitcoin rises; steady volume on 20 of 30 days."
+        con = sqlite3.connect(os.environ["TOKENSTRANICE_DB"])
+        con.execute("INSERT OR REPLACE INTO opinions (mint, ts, model, data, cost_usd, basis) VALUES (?,?,?,?,?,?)",
+                    (A, NOW, "m", json.dumps({"en": {"text": text, "risks": ["Thin pool"]},
+                                              "hr": {"text": "Cijena nakon odskoka Bitcoina obično raste.",
+                                                     "risks": ["Tanak pool"]}}), 0.002,
+                     json.dumps(podaci.basis({"symbol": "MIDA", "range": {"med": 12.0, "p25": 8.0, "p75": 15.0,
+                                                                          "pos30": 40.0, "lo30": 0.01, "hi30": 0.02},
+                                              "m": {"bounce_n": 4, "hit15": 0.5}}), ensure_ascii=False)))
+        con.commit()
+        con.close()
+        public._cache.clear()
+        TT.TS.reset_cache()
+        self.assertIn("tends to bounce when Bitcoin rises", self.html("/coin/mida")[1])
+        self.assertIn("nakon odskoka Bitcoina", self.html("/hr/coin/mida")[1])
 
     def test_owner_zone_section_byte_identical(self):
         """ui/tokenstranica._ours_html ("Naša zona ulaza i tradeovi", the state of the daily trading rule): the exact

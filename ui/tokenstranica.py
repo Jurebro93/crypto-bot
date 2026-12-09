@@ -298,25 +298,36 @@ RAW_KEY = re.compile(r"\b[a-z][a-z0-9]*_[a-z0-9_]+\b")   # an internal field nam
 
 
 # 8.12. (prijedlog 5): an opinion written before the page dropped the old 30-day range may quote it, or the bounces off
-# its bottom without how often that bottom broke; such an opinion waits for the daily batch's rewrite (no extra call)
-OLD_RANGE_OP = re.compile(r"30[- ]?day range|30[- ]?dnevn\w* raspon|raspon\w* (od )?30 dana|\bbounc|odbijanj|odskok", re.I)
+# its bottom without how often that bottom broke; such an opinion waits for the daily batch's rewrite (no extra call).
+# 9.12. (review): the 30-day range is never shown, whoever wrote it, but the bounce words only in an opinion written from
+# the old basis (its facts named the 30-day range): a new opinion that says "bounce" in another sense stays on the page,
+# or every daily rewrite of that token would be paid for and hidden again.
+OLD_RANGE_OP = re.compile(r"30[- ]?day range|30[- ]?dnevn\w* raspon|raspon\w* (od )?30 dana", re.I)
+OLD_BOUNCE_OP = re.compile(r"\bbounc|odbijanj|odskok", re.I)
+OLD_BASIS = "30-day range"   # only in the facts of the old basis (podaci.basis before 8.12.)
+BASIS_CUT = 4000             # the stored basis is cut here (tokenstranice/misljenje.run_batch): a cut one may be old
 
 
 def _op(S, con, mint):
     """The stored AI opinion, or None when it was written from raw field names (7.12. audit coin-6: before
     podaci.BASIS_V 2 the model got snake_case keys and unit-less shares, quoted them and read a share of 1.0 as "only 1
     day"). Such an opinion is not shown; the daily batch writes a new one from finished sentences. 8.12.: nor one that
-    quotes the old 30-day range or its bounces (OLD_RANGE_OP)."""
+    quotes the old 30-day range (OLD_RANGE_OP), nor one written from the old basis that quotes its bounces
+    (OLD_BOUNCE_OP)."""
     from tokenstranice import podaci
     op = S.opinion(con, mint)
     if not op:
         return None
     r = con.execute("SELECT basis FROM opinions WHERE mint=?", (mint,)).fetchone()
-    if not (r and str(r[0] or "").startswith(podaci.BASIS_MARK)):
+    basis = str((r[0] if r else "") or "")
+    if not basis.startswith(podaci.BASIS_MARK):
         return None
     words = [str((op.get(j) or {}).get("text") or "") for j in ("en", "hr")]
     words += [str(x) for j in ("en", "hr") for x in ((op.get(j) or {}).get("risks") or [])]
-    return None if any(OLD_RANGE_OP.search(w) for w in words) else op
+    if any(OLD_RANGE_OP.search(w) for w in words):
+        return None
+    old = OLD_BASIS in basis or len(basis) >= BASIS_CUT
+    return None if old and any(OLD_BOUNCE_OP.search(w) for w in words) else op
 
 
 def _op_clean(o):
