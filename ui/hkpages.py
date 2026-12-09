@@ -604,13 +604,25 @@ HR_FACTOR_RX = (
     (re.compile(r"liquidity of (\S+) \$ or more at graduation"),
      lambda m: f"likvidnost od {_hn(m[1])} $ ili više pri bondanju"),
 )
+# 9.12. (judge audit): the outcomes follow the tracker's rule (still trading), not "the price held": "i dalje se
+# trguje" (an older cache's "were still alive" reads the same way)
 HR_OUTCOME = {"went 2x before halving": "dosegli 2x prije pada na pola",
-              "were still alive 24 h after the entry": "bili još živi 24 h nakon ulaza",
-              "were still alive 7 days after bonding": "bili još živi 7 dana nakon bondanja"}
+              "were still trading 24 h after the entry": "i dalje bili u trgovanju 24 h nakon ulaza",
+              "were still trading 7 days after bonding": "i dalje bili u trgovanju 7 dana nakon bondanja",
+              "were still alive 24 h after the entry": "i dalje bili u trgovanju 24 h nakon ulaza",
+              "were still alive 7 days after bonding": "i dalje bili u trgovanju 7 dana nakon bondanja"}
 HR_OUTCOME_CELL = {"went 2x before halving": "2x prije pada na pola",
-                   "were still alive 24 h after the entry": "još živi 24 h nakon ulaza",
-                   "were still alive 7 days after bonding": "još živi 7 dana nakon bondanja"}
-HR_TITLE = {"In the past: more often 2x": "U prošlosti: češće 2x", "In the past: more often alive": "U prošlosti: češće živi",
+                   "were still trading 24 h after the entry": "i dalje se trguje 24 h nakon ulaza",
+                   "were still trading 7 days after bonding": "i dalje se trguje 7 dana nakon bondanja",
+                   "were still alive 24 h after the entry": "i dalje se trguje 24 h nakon ulaza",
+                   "were still alive 7 days after bonding": "i dalje se trguje 7 dana nakon bondanja"}
+WEAK_EN, WEAK_HR = "The effect has weakened lately: ", "Učinak je u zadnje vrijeme oslabio: "
+HR_TITLE = {"In the past: more often 2x": "U prošlosti: češće 2x",
+            "In the past: more often still trading 7 days after bonding":
+                "U prošlosti: češće i dalje u trgovanju 7 dana nakon bondanja",
+            "In the past: more often still trading 24 h after the entry":
+                "U prošlosti: češće i dalje u trgovanju 24 h nakon ulaza",
+            "In the past: more often alive": "U prošlosti: češće i dalje u trgovanju",
             "In the past: worse than average": "U prošlosti: lošije od prosjeka",
             "In the past: waiting": "U prošlosti: čekanje", "Before bonding": "Prije bondanja",
             "Few rules held": "Vrijedilo je malo pravila", "Being measured": "Mjeri se"}
@@ -654,6 +666,7 @@ HR_EXACT = {
         "pozivi se broje samo kad su pročitani uživo s računa koje smo već pratili, nikad iz pretrage za tokenom koji "
         "je već narastao ni s računa nađenog na taj način.",
     "The intervals overlap: no clear difference.": "Intervali se preklapaju: nema jasne razlike.",
+    "Not financial advice.": "Nije financijski savjet.",
     "Free data only; not financial advice.": "Samo besplatni podaci; nije financijski savjet.",
     # collecting and inventory
     "DexScreener profile, boosts, links and paid orders 30 minutes and 2 hours after bonding":
@@ -686,12 +699,42 @@ def _hr_at(m):
     return f" pri {_hn(m)}" if m else ""
 
 
+def _hr_n(m):
+    return f" (n = {_hn(m)})" if m else ""
+
+
 HR_RX = (
     # boxes
-    (rf"Price after the entry \(median\): (\S+) after 24 h and (\S+) after 7 days; from the entry to the top: median "
-     rf"(\S+)\.",
-     lambda m: f"Cijena nakon ulaza (medijan): {_hn(m[1])} nakon 24 h i {_hn(m[2])} nakon 7 dana; od ulaza do vrha: "
-               f"medijan {_hn(m[3])}."),
+    # 9.12. (judge audit): each median price with its n; "Not financial advice." after it is its own sentence
+    (rf"Price after the entry \(median\): (\S+) after 24 h(?: \(n = {_N}\))? and (\S+) after 7 days(?: \(n = {_N}\))?; "
+     rf"from the entry to the top: median (\S+)\.",
+     lambda m: f"Cijena nakon ulaza (medijan): {_hn(m[1])} nakon 24 h{_hr_n(m[2])} i {_hn(m[3])} nakon 7 dana"
+               f"{_hr_n(m[4])}; od ulaza do vrha: medijan {_hn(m[5])}."),
+    (rf"Still trading does not mean the price held: 7 days after the entry the median price was (\S+) the entry "
+     rf"price(?: \(n = {_N}\))?, 24 h after it (\S+)(?: \(n = {_N}\))?; from the entry to the top: median (\S+)\.",
+     lambda m: f"To što se i dalje trguje ne znači da je cijena izdržala: 7 dana nakon ulaza medijan cijene bio je "
+               f"{_hn(m[1])} cijene pri ulazu{_hr_n(m[2])}, 24 h nakon ulaza {_hn(m[3])}{_hr_n(m[4])}; od ulaza do "
+               f"vrha: medijan {_hn(m[5])}."),
+    (rf"Over the whole period: {_P} \(95 % interval {_P}-{_P}, n = {_N}\) against {_P} for all such tokens "
+     rf"\(n = {_N}\); on the older months, where the rule was found: {_P} \(95 % interval {_P}-{_P}, n = {_N}\)\.",
+     lambda m: f"Za cijelo razdoblje: {m[1]} (95 % interval {m[2]}–{m[3]}, n = {_hn(m[4])}) naspram {m[5]} za sve "
+               f"takve tokene (n = {_hn(m[6])}); na starijim mjesecima, na kojima je pravilo pronađeno: {m[7]} (95 % "
+               f"interval {m[8]}–{m[9]}, n = {_hn(m[10])})."),
+    (rf"Too few such tokens on the newest (\d+) days to check \(n = {_N}\)\.",
+     lambda m: f"Na najnovijih {m[1]} dana premalo je takvih tokena za provjeru (n = {_hn(m[2])})."),
+    (rf"On the newest (\d+) days, of tokens still trading (\d+) h after bonding, {_P} were still trading 7 days after "
+     rf"bonding \(95 % interval {_P}-{_P}, n = {_N}\); of those still trading (\d+) h after bonding, {_P} \(95 % "
+     rf"interval {_P}-{_P}, n = {_N}\)\.",
+     lambda m: f"Na najnovijih {m[1]} dana, od tokena koji su se još trgovali {m[2]} h nakon bondanja, {m[3]} ih je i "
+               f"dalje bilo u trgovanju 7 dana nakon bondanja (95 % interval {m[4]}–{m[5]}, n = {_hn(m[6])}); od onih "
+               f"koji su se još trgovali {m[7]} h nakon bondanja, {m[8]} (95 % interval {m[9]}–{m[10]}, "
+               f"n = {_hn(m[11])})."),
+    (rf"Over the whole period: {_P} \(95 % interval {_P}-{_P}, n = {_N}\) and {_P} \(95 % interval {_P}-{_P}, "
+     rf"n = {_N}\); on the older months: {_P} \(95 % interval {_P}-{_P}, n = {_N}\) and {_P} \(95 % interval "
+     rf"{_P}-{_P}, n = {_N}\)\.",
+     lambda m: f"Za cijelo razdoblje: {m[1]} (95 % interval {m[2]}–{m[3]}, n = {_hn(m[4])}) i {m[5]} (95 % interval "
+               f"{m[6]}–{m[7]}, n = {_hn(m[8])}); na starijim mjesecima: {m[9]} (95 % interval {m[10]}–{m[11]}, "
+               f"n = {_hn(m[12])}) i {m[13]} (95 % interval {m[14]}–{m[15]}, n = {_hn(m[16])})."),
     (rf"Checked on the newest (\d+) days: {_P} \(95 % interval {_P}-{_P}, n = {_N}\) against {_P}, so the interval "
      rf"stayed (above|below) the base rate there\. Not financial advice\.",
      lambda m: f"Provjereno na najnovijih {m[1]} dana: {m[2]} (95 % interval {m[3]}–{m[4]}, n = {_hn(m[5])}) naspram "
@@ -700,12 +743,13 @@ HR_RX = (
     (rf"Checked on the newest (\d+) days: {_P} \(n = {_N}\) against {_P}\. Not financial advice\.",
      lambda m: f"Provjereno na najnovijih {m[1]} dana: {m[2]} (n = {_hn(m[3])}) naspram {m[4]}. Nije financijski "
                f"savjet."),
-    (rf"In the past \(older months\), of tokens still trading (\d+) h after bonding, {_P} were alive 7 days after "
-     rf"bonding \(95 % interval {_P}-{_P}, n = {_N}\); of those still trading (\d+) h after bonding, {_P} \(95 % "
-     rf"interval {_P}-{_P}, n = {_N}\)\.",
+    (rf"In the past \(older months\), of tokens still trading (\d+) h after bonding, {_P} were (?:alive|still "
+     rf"trading) 7 days after bonding \(95 % interval {_P}-{_P}, n = {_N}\); of those still trading (\d+) h after "
+     rf"bonding, {_P} \(95 % interval {_P}-{_P}, n = {_N}\)\.",
      lambda m: f"U prošlosti (stariji mjeseci), od tokena koji su se još trgovali {m[1]} h nakon bondanja, {m[2]} ih je "
-               f"bilo živo 7 dana nakon bondanja (95 % interval {m[3]}–{m[4]}, n = {_hn(m[5])}); od onih koji su se "
-               f"još trgovali {m[6]} h nakon bondanja, {m[7]} (95 % interval {m[8]}–{m[9]}, n = {_hn(m[10])})."),
+               f"i dalje bilo u trgovanju 7 dana nakon bondanja (95 % interval {m[3]}–{m[4]}, n = {_hn(m[5])}); od "
+               f"onih koji su se još trgovali {m[6]} h nakon bondanja, {m[7]} (95 % interval {m[8]}–{m[9]}, "
+               f"n = {_hn(m[10])})."),
     (rf"Of the tokens trading at both ages, the price (\d+) h after bonding was a median (\S+) of the price (\d+) h "
      rf"after bonding, and at least as high in {_P} of cases \(n = {_N}\)\.",
      lambda m: f"Kod tokena koji su se trgovali u obje dobi, cijena {m[1]} h nakon bondanja bila je u medijanu "
@@ -867,26 +911,59 @@ def _hr_pint(x):
     return (f"{x * 100:.1f} %" if 0 < x < 0.01 else f"{x * 100:.0f} %").replace(".", ",")
 
 
-def _hr_rule(r):
-    """A rule's sentence in Croatian, built from the rule's own fields (the same numbers as lane A's English text), or
-    None when a label or a number is not known."""
+def _hr_who(r):
+    """(tokens with their conditions, outcome) of a rule in Croatian, or None when a label is not known."""
     r = _d(r)
     e = _hr_entry(_d(r.get("entry")).get("label"))
     facs = [_hr_factor(_d(f).get("label")) for f in _l(r.get("factors"))]
     o = HR_OUTCOME.get(_s(_d(r.get("outcome")).get("label"), 120))
-    base = _d(r.get("base"))
-    nums = [_hr_pint(r.get(k)) for k in ("rate", "lo", "hi")] + [_hr_pint(base.get("rate"))]
-    if not e or not o or not all(facs) or not all(nums) or not _isnum(r.get("n")) or not _isnum(base.get("n")):
+    if not e or not o or not all(facs):
         return None
     lp = _s(r.get("launchpad"), 30)
     who = ("" if lp in ("", "all") else lp + " ") + "tokeni " + e
     cond = (", uz uvjet: " if len(facs) == 1 else ", uz uvjete: ") + "; ".join(facs) + "," if facs else ""
-    return (f"U prošlosti su {who}{cond} {o} u {nums[0]} slučajeva (n = {_num(r['n'], 'hr')}; 95 % interval "
+    return who + cond, o
+
+
+def _hr_rule(r):
+    """A rule's sentence in Croatian, built from the rule's own fields (the same numbers as lane A's English text), or
+    None when a label or a number is not known."""
+    r = _d(r)
+    wo = _hr_who(r)
+    base = _d(r.get("base"))
+    nums = [_hr_pint(r.get(k)) for k in ("rate", "lo", "hi")] + [_hr_pint(base.get("rate"))]
+    if not wo or not all(nums) or not _isnum(r.get("n")) or not _isnum(base.get("n")):
+        return None
+    return (f"U prošlosti su {wo[0]} {wo[1]} u {nums[0]} slučajeva (n = {_num(r['n'], 'hr')}; 95 % interval "
             f"{nums[1]}–{nums[2]}), naspram {nums[3]} za sve takve tokene (n = {_num(base['n'], 'hr')}).")
 
 
+def _hr_rule_newest(r):
+    """9.12. (judge audit): a rule's sentence on the newest period (lane A's newest_text, the lead of its box) in
+    Croatian from the rule's own fields, or None."""
+    r = _d(r)
+    m = re.match(r"On the newest (\d+) days, ", _s(r.get("newest_text")))
+    w = _d(r.get("newest"))
+    wo = _hr_who(r)
+    rate, base = _hr_pint(w.get("rate")), _hr_pint(w.get("base_rate"))
+    if not m or not wo or not rate or not base or not _isnum(w.get("n")):
+        return None
+    band = (f"; 95 % interval {_hr_pint(w['lo'])}–{_hr_pint(w['hi'])}" if _isnum(w.get("lo")) and _isnum(w.get("hi"))
+            else "")
+    bn = f" (n = {_num(w['base_n'], 'hr')})" if _isnum(w.get("base_n")) and w["base_n"] else ""
+    return (f"Na najnovijih {m[1]} dana su {wo[0]} {wo[1]} u {rate} slučajeva (n = {_num(w['n'], 'hr')}{band}), "
+            f"naspram {base} za sve takve tokene{bn}.")
+
+
 def _rule_texts(d):
-    return {_s(r.get("text"), 400): r for r in _l(_d(d).get("rules")) if isinstance(r, dict) and _s(r.get("text"))}
+    """{a rule's sentence: the rule}, its text and (9.12., judge audit) its newest-period sentence."""
+    out = {}
+    for r in _l(_d(d).get("rules")):
+        if isinstance(r, dict):
+            for k in ("newest_text", "text"):
+                if _s(r.get(k)):
+                    out[_s(r.get(k))] = r
+    return out
 
 
 def _tr(lang, s, d=None, texts=None):
@@ -896,7 +973,13 @@ def _tr(lang, s, d=None, texts=None):
         return s
     texts = _rule_texts(d) if texts is None else texts
     if s in texts:
-        return _hr_rule(texts[s]) or s
+        r = texts[s]
+        return (_hr_rule_newest(r) if s == _s(r.get("newest_text")) else _hr_rule(r)) or s
+    if s.startswith(WEAK_EN):          # 9.12. (judge audit): a box's lead when the effect has weakened lately
+        rest = s[len(WEAK_EN):]
+        r = texts.get(rest[:1].upper() + rest[1:])
+        h = _hr_rule_newest(r) if r else None
+        return WEAK_HR + h[:1].lower() + h[1:] if h else s
     pre = "Same entry and conditions: "
     if s.startswith(pre) and s[len(pre):] in texts:
         h = _hr_rule(texts[s[len(pre):]])
@@ -940,18 +1023,22 @@ def _rule_anchor(rid):
     return f"rule-{rid}" if re.fullmatch(r"[A-Za-z0-9_.+-]{1,160}", rid) else ""
 
 
-def boxes_html(lang, d, short=False):
+def boxes_html(lang, d, short=False, skip=None):
     """The yellow boxes (3-6 in the cache): kind, title, 2-3 lines with numbers and n. short: title and first line, no
-    address. "" without boxes."""
+    address. skip: the index of a box not shown (the overview's headline box). "" without boxes."""
     t = T[lang]
     out = []
     texts = _rule_texts(d) if lang == "hr" else {}
-    for b in _l(_d(d).get("boxes"))[:8]:
-        if not isinstance(b, dict):
+    for i, b in enumerate(_l(_d(d).get("boxes"))[:8]):
+        if not isinstance(b, dict) or i == skip:
             continue
         title = _tr(lang, _s(b.get("title"), 160), d, texts)
-        lines = [_tr(lang, _s(x, 400), d, texts) for x in _l(b.get("lines"))]
-        lines = [x for x in lines if x][:1 if short else 4]
+        # 9.12. (judge audit): lines up to MAX_TEXT (a lead with two long conditions is over 400 characters)
+        src = [x for x in (_s(y) for y in _l(b.get("lines"))) if x]
+        # short: the first line, and (9.12., judge audit) the line saying that still trading is not the price holding,
+        # so the overview's "still trading" box never reads as a price that held
+        keep = src[:1] + [x for x in src[1:] if x.startswith(STILL_EN)] if short else src[:4]
+        lines = [_tr(lang, x, d, texts) for x in keep]
         if short:
             title, lines = _no_addr(title), [x for x in map(_no_addr, lines) if x]
         if not title and not lines:
@@ -970,18 +1057,35 @@ def boxes_html(lang, d, short=False):
     return f"<div class=hk-boxes>{''.join(out)}</div>" if out else ""
 
 
+def _headline_box(d):
+    """9.12. (judge audit): the index of the first box built on a rule that held (its first line is the main finding:
+    the overview's headline was another rule than the first yellow box), or None."""
+    held = {_s(r.get("id")) for r in _l(_d(d).get("rules")) if isinstance(r, dict) and r.get("held") is True}
+    for i, b in enumerate(_l(_d(d).get("boxes"))[:8]):
+        if isinstance(b, dict) and any(_s(x) in held for x in _l(b.get("rule_ids"))) and \
+                next((x for x in (_s(y) for y in _l(b.get("lines"))) if x), ""):
+            return i
+    return None
+
+
 def main_finding(lang, d):
-    """One sentence: the text of the first rule that held on the newest data (None without the cache)."""
+    """One sentence: the first line of the first box built on a rule that held (the newest period's rate first), else
+    the text of the first rule that held (None without the cache)."""
     if not d:
         return None
+    i = _headline_box(d)
+    if i is not None:
+        line = next(x for x in (_s(y) for y in _l(d["boxes"][i].get("lines"))) if x)
+        return _tr(lang, line, d)
     for r in _l(d.get("rules")):
         if isinstance(r, dict) and r.get("held") is True and _s(r.get("text")):
-            return (_hr_rule(r) if lang == "hr" else None) or _s(r.get("text"), 400)
+            return (_hr_rule(r) if lang == "hr" else None) or _s(r.get("text"))
     return ""
 
 
 def overview_finding(lang, d):
-    """/hackathon block 1: the main finding and the boxes in short form, with the link to "What to do now"."""
+    """/hackathon block 1: the main finding and the boxes in short form, with the link to "What to do now". The box
+    the main finding comes from is not repeated under it (it would read the same); "What to do now" keeps it."""
     t = T[lang]
     head = f"<h2 id=finding class=s>{esc(t['finding_h'])}</h2>"
     if not d:
@@ -991,7 +1095,11 @@ def overview_finding(lang, d):
     measured = bool(_l(d.get("rules"))) or (_isnum(d.get("tried")) and d["tried"] > 0)
     lead = (f"<p class=hk-lede>{esc(f)}</p>" if f else f"<p>{esc(t['finding_none'])}</p>" if measured
             else _measuring(lang))
-    return (head + lead + boxes_html(lang, d, short=True) + _en_note(lang, d)
+    hb = _headline_box(d) if f else None
+    if hb is not None:   # a "still trading" headline keeps the line that it is not the price holding
+        still = [x for x in (_s(y) for y in _l(d["boxes"][hb].get("lines"))[1:]) if x.startswith(STILL_EN)]
+        lead += "".join(f"<p class=hk-note>{esc(_no_addr(_tr(lang, x, d)))}</p>" for x in still[:1])
+    return (head + lead + boxes_html(lang, d, short=True, skip=hb) + _en_note(lang, d)
             + f"<p class=hk-more><a href=\"{path_of('what', lang)}\">{esc(t['what_more'])}</a> · "
               f"{esc(t['nfa_short'])}</p>")
 
@@ -1377,6 +1485,9 @@ def _mentions(lang, w):
     if not rows:
         return ""
     return f"<h2 id=mentions class=s>{esc(t['w_ment'])}</h2>" + _tw([(t["c_time"], 1), (t["c_ment"], 1)], rows)
+
+
+STILL_EN = "Still trading does not mean the price held"
 
 
 def _dex(lang, w):

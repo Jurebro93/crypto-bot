@@ -65,8 +65,15 @@ ALIVE7_SLACK_H = 2                                        # the hourly week ends
 PX7_SLACK_S = 3 * H                                       # see _price_at
 TOOL_SLACK_S = 2 * H                                      # a recommendation is entered at the next close within this
 OUTCOMES = ("x2_before_half", "alive_24h", "alive_7d")
-OUTCOME_LABEL = {"x2_before_half": "went 2x before halving", "alive_24h": "were still alive 24 h after the entry",
-                 "alive_7d": "were still alive 7 days after bonding"}
+# 9.12. (judge audit): "alive" read as "the price held" next to a median price 7 days after the entry of 0.05x; both
+# outcomes follow the tracker's death rule (still trading), so they are named that way, with their reference point
+# (7 days after bonding, not after the entry: a 24 h entry has 6 days to go)
+OUTCOME_LABEL = {"x2_before_half": "went 2x before halving", "alive_24h": "were still trading 24 h after the entry",
+                 "alive_7d": "were still trading 7 days after bonding"}
+BOX_TITLE = {"x2_before_half": "In the past: more often 2x",
+             "alive_24h": "In the past: more often still trading 24 h after the entry",
+             "alive_7d": "In the past: more often still trading 7 days after bonding"}
+WEAK_LEAD = "The effect has weakened lately: "
 MIN_N = 30            # a rule is shown only with at least this many tokens on the older months
 MIN_NEW = 20          # and judged on the newest period only with at least this many there
 LIFT = 1.2            # found: the rate is at least 1.2x the base (or at most 1/1.2 of it) and the interval clear of it
@@ -1019,6 +1026,25 @@ def _rule_text(lp, eid, fac, outcome, n, rate, lo, hi, base_n, base_rate):
             f"{_pct(lo)}-{_pct(hi)}), against {_pct(base_rate)} for all such tokens (n = {base_n:,}).")
 
 
+def _newest_text(r, nd=NEWEST_DAYS):
+    """9.12. (judge audit): a rule's sentence on the newest period alone (what someone acting now should expect), from
+    the rule dict's own fields, worded like its text; None when the newest period has too few tokens."""
+    w = r.get("newest") or {}
+    if (w.get("n") or 0) < MIN_NEW or w.get("rate") is None or w.get("base_rate") is None:
+        return None
+    lp = r.get("launchpad") or "all"
+    who = f"{LP_WORD.get(lp, lp + ' ')}tokens {(r.get('entry') or {}).get('label') or ''}".rstrip()
+    fl = [f.get("label") for f in r.get("factors") or [] if f.get("label")]
+    if fl:
+        who += " with " + " and ".join(fl)
+    o = r.get("outcome") or {}
+    lab = o.get("label") or OUTCOME_LABEL.get(o.get("key"), "")
+    band = f"; 95 % interval {_pct(w['lo'])}-{_pct(w['hi'])}" if w.get("lo") is not None else ""
+    base_n = f" (n = {w['base_n']:,})" if w.get("base_n") else ""
+    return (f"On the newest {nd} days, {who} {lab} in {_pct(w['rate'])} of cases (n = {w['n']:,}{band}), against "
+            f"{_pct(w['base_rate'])} for all such tokens{base_n}.")
+
+
 def _find_rules(recs_by, lp_of, split_ts):
     """[(rule dict, matching record indices)] of rules found on the older months, with the newest check; tried."""
     tried, found = 0, []
@@ -1072,7 +1098,7 @@ def _find_rules(recs_by, lp_of, split_ts):
     return found, tried
 
 
-def _rule_dict(fr, recs_by, lp_of):
+def _rule_dict(fr, recs_by, lp_of, nd=NEWEST_DAYS):
     eid, lp, fac, outcome, need = fr["eid"], fr["lp"], fr["fac"], fr["outcome"], fr["need"]
     oi = OUTCOMES.index(outcome)
     oi_r = (R_X2, R_A24, R_A7)[oi]
@@ -1093,7 +1119,9 @@ def _rule_dict(fr, recs_by, lp_of):
     o, w = fr["older"], fr["newest"]
     fac_id = "+".join(fac) if fac else "base"
     rid = f"{eid}.{lp}.{fac_id}.{outcome}"
-    return {
+    px24 = [r[R_PX24] / r[R_PE] for r in match if r[R_PX24]]
+    px7 = [r[R_PX7] / r[R_PE] for r in match if r[R_PX7]]
+    rd = {
         "id": rid, "launchpad": lp, "entry": _entry_label(eid),
         "factors": [{"key": k_, "label": FLABEL[k_], "value": True} for k_ in fac],
         "outcome": {"key": outcome, "label": OUTCOME_LABEL[outcome]},
@@ -1103,13 +1131,15 @@ def _rule_dict(fr, recs_by, lp_of):
         "older": {"n": o[0], "rate": _r(o[2]), "lo": _r(o[3]), "hi": _r(o[4]),
                   "base_rate": _r(o[6] / o[5] if o[5] else None)},
         "newest": {"n": w[0], "rate": _r(w[2]), "lo": _r(w[3]), "hi": _r(w[4]),
-                   "base_rate": _r(w[6] / w[5] if w[5] else None)},
+                   "base_rate": _r(w[6] / w[5] if w[5] else None), "base_n": w[5]},
         "held": fr["held"],
         "entry_to_top": {"median": _med(r[R_TOP] for r in match), "p75": _p75([r[R_TOP] for r in match])},
-        "after": {"h24_median": _med(r[R_PX24] / r[R_PE] if r[R_PX24] else None for r in match),
-                  "d7_median": _med(r[R_PX7] / r[R_PE] if r[R_PX7] else None for r in match)},
+        # 9.12. (judge audit): each median price with its own n (the 7-day price is missing where the path ends)
+        "after": {"h24_median": _med(px24), "d7_median": _med(px7), "h24_n": len(px24), "d7_n": len(px7)},
         "text": _rule_text(lp, eid, fac, outcome, n, rate, lo, hi, base_n, base_rate),
-    }, match
+    }
+    rd["newest_text"] = _newest_text(rd, nd)
+    return rd, match
 
 
 # ---------- compute ---------------------------------------------------------------------------------------------------
@@ -1247,7 +1277,7 @@ def _compute(lcon, P, now, log):
                                * math.sqrt(fr["older"][0])))
     rules, rule_match = [], {}
     for fr in found[:MAX_RULES_OUT]:
-        rd, match = _rule_dict(fr, recs_by, lp_of)
+        rd, match = _rule_dict(fr, recs_by, lp_of, newest_days)
         rules.append(rd)
         rule_match[rd["id"]] = (fr, match)
     log(f"hkanaliza: {tried} combinations, {len(found)} found, {sum(1 for f in found if f['held'])} held, "
@@ -1330,17 +1360,49 @@ def _collecting(dex_info):
 
 # ---------- boxes -----------------------------------------------------------------------------------------------------
 
+def _band(rate, lo, hi, n):
+    """"72 % (95 % interval 71 %-73 %, n = 5,706)", or without the interval when it is not known."""
+    band = f"95 % interval {_pct(lo)}-{_pct(hi)}, " if lo is not None and hi is not None else ""
+    return f"{_pct(rate)} ({band}n = {n or 0:,})"
+
+
+def _weakened(r):
+    """The newest period's interval clear of the older months' interval on the weak side (an "up" rule lower, an
+    "avoid" rule higher): the effect has weakened lately."""
+    o, w = r.get("older") or {}, r.get("newest") or {}
+    if None in (o.get("lo"), o.get("hi"), w.get("lo"), w.get("hi")):
+        return False
+    return w["lo"] > o["hi"] if r.get("direction") == "down" else w["hi"] < o["lo"]
+
+
 def _box_lines(r, nd=NEWEST_DAYS):
-    a = r["after"]
-    lines = [r["text"]]
-    lines.append(f"Price after the entry (median): {_xs(a['h24_median'])} after 24 h and {_xs(a['d7_median'])} after "
-                 f"7 days; from the entry to the top: median {_xs(r['entry_to_top']['median'])}.")
-    w = r["newest"]
-    # 9.12. (integration, judge read): the newest check with its interval, and which side of the base it stayed on
-    side = "below" if r.get("direction") == "down" else "above"
-    band = f"95 % interval {_pct(w.get('lo'))}-{_pct(w.get('hi'))}, " if w.get("lo") is not None else ""
-    lines.append(f"Checked on the newest {nd} days: {_pct(w['rate'])} ({band}n = {w['n']:,}) against "
-                 f"{_pct(w['base_rate'])}, so the interval stayed {side} the base rate there. Not financial advice.")
+    """9.12. (judge audit): a box leads with what someone acting now should expect: the newest period's rate with its
+    n and interval (saying so when it has weakened against the older months), then the whole period and the older
+    months, then the price after the entry with its n. Boxes used to lead with the whole period (72 %) while the newest
+    30 days were 54 %. A "still trading" outcome says that it does not mean the price held."""
+    a = r.get("after") or {}
+    w, o, b = r.get("newest") or {}, r.get("older") or {}, r.get("base") or {}
+    lead = r.get("newest_text") or _newest_text(r, nd)
+    if lead:
+        lines = [WEAK_LEAD + lead[0].lower() + lead[1:] if _weakened(r) else lead,
+                 f"Over the whole period: {_band(r.get('rate'), r.get('lo'), r.get('hi'), r.get('n'))} against "
+                 f"{_pct(b.get('rate'))} for all such tokens (n = {b.get('n') or 0:,}); on the older months, where the "
+                 f"rule was found: {_band(o.get('rate'), o.get('lo'), o.get('hi'), o.get('n'))}."]
+    else:
+        lines = [r["text"], f"Too few such tokens on the newest {nd} days to check (n = {w.get('n') or 0:,})."]
+
+    def nn(k):
+        return f" (n = {a[k]:,})" if a.get(k) is not None else ""
+    top = _xs((r.get("entry_to_top") or {}).get("median"))
+    if (r.get("outcome") or {}).get("key") in ("alive_24h", "alive_7d"):
+        lines.append(f"Still trading does not mean the price held: 7 days after the entry the median price was "
+                     f"{_xs(a.get('d7_median'))} the entry price{nn('d7_n')}, 24 h after it "
+                     f"{_xs(a.get('h24_median'))}{nn('h24_n')}; from the entry to the top: median {top}. "
+                     "Not financial advice.")
+    else:
+        lines.append(f"Price after the entry (median): {_xs(a.get('h24_median'))} after 24 h{nn('h24_n')} and "
+                     f"{_xs(a.get('d7_median'))} after 7 days{nn('d7_n')}; from the entry to the top: median {top}. "
+                     "Not financial advice.")
     return lines
 
 
@@ -1355,8 +1417,7 @@ def _boxes(held, rules, found, tried, recs_by, split_ts, before, nd=NEWEST_DAYS)
         if r["outcome"]["key"] in used or len(used) >= 2:     # at most two "enter" boxes, different outcomes
             continue
         used.add(r["outcome"]["key"])
-        boxes.append({"kind": "enter", "title": "In the past: " + ("more often 2x" if r["outcome"]["key"] ==
-                                                                   "x2_before_half" else "more often alive"),
+        boxes.append({"kind": "enter", "title": BOX_TITLE.get(r["outcome"]["key"], "In the past: more often 2x"),
                       "lines": _box_lines(r, nd), "rule_ids": [r["id"]]})
     for r in sorted(downs, key=lambda r: (r["hi"] if r["hi"] is not None else 1))[:1]:
         boxes.append({"kind": "avoid", "title": "In the past: worse than average", "lines": _box_lines(r, nd),
@@ -1380,7 +1441,7 @@ def _boxes(held, rules, found, tried, recs_by, split_ts, before, nd=NEWEST_DAYS)
 
 
 def _wait_box(recs_by, split_ts, nd=NEWEST_DAYS):
-    """Alive 7 days after bonding by the age at entry: a measured comparison, both periods, no factor chosen."""
+    """Still trading 7 days after bonding by the age at entry: a measured comparison, both periods, no factor chosen."""
     rows = []
     for a in AGE_ENTRIES:
         recs = recs_by.get(f"age_{a}h") or []
@@ -1399,9 +1460,21 @@ def _wait_box(recs_by, split_ts, nd=NEWEST_DAYS):
         p_, lo_, hi_ = wilson(nk[1], nk[0])
         return p_, f"95 % interval {_pct(lo_)}-{_pct(hi_)}, n = {nk[0]:,}"
     (r1, b1), (r2, b2) = band(first[1][0]), band(last[1][0])
-    # the n is the older months' (the newest period is its own line), which the rules table counts together
-    lines = [f"In the past (older months), of tokens still trading {first[0]} h after bonding, {_pct(r1)} were alive "
-             f"7 days after bonding ({b1}); of those still trading {last[0]} h after bonding, {_pct(r2)} ({b2})."]
+    # 9.12. (judge audit): the newest period first (what someone waiting now should expect), then the whole period
+    # (the rules table's n) and the older months; the older months alone when the newest period has too few tokens
+    if first[1][1][0] >= MIN_NEW and last[1][1][0] >= MIN_NEW:
+        (q1, c1), (q2, c2) = band(first[1][1]), band(last[1][1])
+        (a1, d1), (a2, d2) = (band((x[1][0][0] + x[1][1][0], x[1][0][1] + x[1][1][1])) for x in (first, last))
+        lines = [f"On the newest {nd} days, of tokens still trading {first[0]} h after bonding, {_pct(q1)} were still "
+                 f"trading 7 days after bonding ({c1}); of those still trading {last[0]} h after bonding, {_pct(q2)} "
+                 f"({c2}).",
+                 f"Over the whole period: {_pct(a1)} ({d1}) and {_pct(a2)} ({d2}); on the older months: {_pct(r1)} "
+                 f"({b1}) and {_pct(r2)} ({b2})."]
+    else:
+        lines = [f"In the past (older months), of tokens still trading {first[0]} h after bonding, {_pct(r1)} were "
+                 f"still trading 7 days after bonding ({b1}); of those still trading {last[0]} h after bonding, "
+                 f"{_pct(r2)} ({b2}).",
+                 f"Too few on the newest {nd} days to check."]
     # 9.12. (second review): what waiting did to the price, measured on the tokens trading at both ages (the box used
     # to say "Waiting costs the early move" without a number)
     pe1 = {r[R_POOL]: r[R_PE] for r, _fm, _om in recs_by.get(f"age_{first[0]}h") or [] if r[R_PE]}
@@ -1412,11 +1485,7 @@ def _wait_box(recs_by, split_ts, nd=NEWEST_DAYS):
         lines.append(f"Of the tokens trading at both ages, the price {last[0]} h after bonding was a median "
                      f"{_xs(statistics.median(ratios))} of the price {first[0]} h after bonding, and at least as high "
                      f"in {_pct(up)} of cases (n = {len(ratios):,}).")
-    if first[1][1][0] >= MIN_NEW and last[1][1][0] >= MIN_NEW:
-        (q1, c1), (q2, c2) = band(first[1][1]), band(last[1][1])
-        lines.append(f"On the newest {nd} days: {_pct(q1)} ({c1}) and {_pct(q2)} ({c2}). Not financial advice.")
-    else:
-        lines[-1] += " Not financial advice."
+    lines[-1] += " Not financial advice."
     return {"kind": "wait", "title": "In the past: waiting", "lines": lines, "rule_ids": []}
 
 
@@ -1929,9 +1998,11 @@ SAMPLE = {
         "outcome": {"key": "x2_before_half", "label": "went 2x before halving"}, "direction": "up",
         "n": 120, "rate": 0.41, "lo": 0.33, "hi": 0.5, "base": {"n": 900, "rate": 0.27},
         "older": {"n": 90, "rate": 0.42, "lo": 0.32, "hi": 0.52, "base_rate": 0.27},
-        "newest": {"n": 30, "rate": 0.4, "lo": 0.25, "hi": 0.58, "base_rate": 0.26}, "held": True,
-        "entry_to_top": {"median": 1.8, "p75": 3.1}, "after": {"h24_median": 0.9, "d7_median": 0.4},
-        "text": "SAMPLE: in the past, tokens that first reached 250k $ ... (n = 120)."}],
+        "newest": {"n": 30, "rate": 0.4, "lo": 0.25, "hi": 0.58, "base_rate": 0.26, "base_n": 200}, "held": True,
+        "entry_to_top": {"median": 1.8, "p75": 3.1},
+        "after": {"h24_median": 0.9, "d7_median": 0.4, "h24_n": 118, "d7_n": 110},
+        "text": "SAMPLE: in the past, tokens that first reached 250k $ ... (n = 120).",
+        "newest_text": "SAMPLE: on the newest 30 days, ... (n = 30)."}],
     "boxes": [{"kind": "enter", "title": "SAMPLE box", "lines": ["SAMPLE line one (n = 120).", "SAMPLE line two."],
                "rule_ids": ["mcap_250k.all.calls1.x2_before_half"]},
               {"kind": "wait", "title": "SAMPLE wait", "lines": ["SAMPLE (n = 300)."], "rule_ids": []},

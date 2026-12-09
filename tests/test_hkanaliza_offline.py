@@ -882,7 +882,7 @@ class TestRules(unittest.TestCase):
         boxes = K._boxes(held, held, [], 100, {}, 0, {})
         enter = [b for b in boxes if b["kind"] == "enter"]
         self.assertEqual([b["rule_ids"] for b in enter], [["r0"], ["r9"]])
-        self.assertEqual(enter[1]["title"], "In the past: more often alive")
+        self.assertEqual(enter[1]["title"], "In the past: more often still trading 7 days after bonding")
 
 
 class TestWinnerFallback(unittest.TestCase):
@@ -1208,10 +1208,11 @@ class TestJudgeText(unittest.TestCase):
         r = {"text": "In the past, X (n = 100).", "after": {"h24_median": 1.2, "d7_median": 0.4},
              "entry_to_top": {"median": 2.0},
              "newest": {"n": 50, "rate": 0.5, "lo": 0.37, "hi": 0.63, "base_rate": 0.3}}
-        last = K._box_lines(r, 30)[-1]
-        self.assertIn("50 %", last)
-        self.assertIn("95 % interval 37 %-63 %", last)
-        self.assertIn("n = 50", last)
+        first = K._box_lines(r, 30)[0]          # 9.12. (judge audit): the newest period leads the box
+        self.assertTrue(first.startswith("On the newest 30 days, "), first)
+        self.assertIn("50 %", first)
+        self.assertIn("95 % interval 37 %-63 %", first)
+        self.assertIn("n = 50", first)
 
     def test_small_rates_keep_a_decimal(self):
         """A Wilson interval of 0/1,889 read "0 %-0 %"; under 1 % one decimal is kept (0.2 %)."""
@@ -1231,11 +1232,101 @@ class TestJudgeText(unittest.TestCase):
                 recs[f"age_{a}h"].append(((f"age_{a}h", f"P{i}", te, 1.0, 1e5, float(a), False, True, alive, 1.0,
                                            te, 1.0, 1.0, None, None, None, None), 0, 0))
         box = K._wait_box(recs, split, 30)
-        first = box["lines"][0]
-        self.assertIn("older months", first)
+        first, second = box["lines"][:2]
+        # 9.12. (judge audit): the newest period first, then the whole period and the older months
+        self.assertTrue(first.startswith("On the newest 30 days, "), first)
         self.assertIn("95 % interval", first)
         self.assertIn("n = 30", first)
-        self.assertIn("95 % interval", box["lines"][-1])
+        self.assertTrue(second.startswith("Over the whole period: "), second)
+        self.assertIn("n = 60", second)
+        self.assertIn("older months", second)
+        self.assertNotIn("alive", " ".join(box["lines"]))
+        self.assertTrue(box["lines"][-1].endswith("Not financial advice."))
+        # too few on the newest period: the older months, and it says so
+        box = K._wait_box(recs, split + 40 * DAY, 30)
+        self.assertIn("older months", box["lines"][0])
+        self.assertEqual(box["lines"][1], "Too few on the newest 30 days to check.")
+
+
+class TestJudgeAuditBoxes(unittest.TestCase):
+    """9.12. (judge audit, second read of the pages): "alive 7 d" read as "the price held" next to a median price of
+    0.05x 7 days after the entry; boxes led with the whole period (72 %) while the newest 30 days were 54 %; a winner's
+    reason "a mention before the entry" sat next to a mentions table that started a day before bonding; the "how to
+    spot" lines named conditions without saying which ones a reader can check."""
+
+    def rule(self, outcome="x2_before_half", older=(0.82, 0.81, 0.83, 3681), newest=(0.54, 0.52, 0.56, 2025)):
+        r = {"id": "age_1h.all.fb_good." + outcome, "launchpad": "all", "direction": "up",
+             "entry": {"kind": "age", "value": 1, "label": "still trading 1 h after bonding"},
+             "factors": [{"key": "fb_good", "label": K.FLABEL["fb_good"], "value": True}],
+             "outcome": {"key": outcome, "label": K.OUTCOME_LABEL[outcome]},
+             "n": 5706, "rate": 0.72, "lo": 0.71, "hi": 0.73, "base": {"n": 11999, "rate": 0.37},
+             "older": {"n": older[3], "rate": older[0], "lo": older[1], "hi": older[2], "base_rate": 0.37},
+             "newest": {"n": newest[3], "rate": newest[0], "lo": newest[1], "hi": newest[2], "base_rate": 0.36,
+                        "base_n": 4000},
+             "held": True, "entry_to_top": {"median": 3.25, "p75": 3.8},
+             "after": {"h24_median": 2.54, "d7_median": 0.05, "h24_n": 5600, "d7_n": 5500},
+             "text": "In the past, tokens still trading 1 h after bonding ... (n = 5,706)."}
+        r["newest_text"] = K._newest_text(r, 30)
+        return r
+
+    def test_outcomes_are_named_still_trading(self):
+        for k in ("alive_24h", "alive_7d"):
+            self.assertIn("still trading", K.OUTCOME_LABEL[k])
+            self.assertNotIn("alive", K.OUTCOME_LABEL[k])
+        self.assertEqual(K.OUTCOME_LABEL["alive_7d"], "were still trading 7 days after bonding")
+
+    def test_box_leads_with_the_newest_period_and_says_it_weakened(self):
+        lines = K._box_lines(self.rule(), 30)
+        self.assertTrue(lines[0].startswith("The effect has weakened lately: on the newest 30 days, tokens still "
+                                            "trading 1 h after bonding with a first buyer"), lines[0])
+        self.assertIn("in 54 % of cases (n = 2,025; 95 % interval 52 %-56 %), against 36 % for all such tokens "
+                      "(n = 4,000).", lines[0])
+        self.assertTrue(lines[1].startswith("Over the whole period: 72 % (95 % interval 71 %-73 %, n = 5,706) "
+                                            "against 37 %"), lines[1])
+        self.assertIn("on the older months, where the rule was found: 82 % (95 % interval 81 %-83 %, n = 3,681)",
+                      lines[1])
+        self.assertIn("2.54x after 24 h (n = 5,600) and 0.05x after 7 days (n = 5,500)", lines[2])
+        self.assertTrue(lines[2].endswith("Not financial advice."))
+        self.assertLessEqual(len(lines), 3)
+
+    def test_overlapping_intervals_are_not_called_weaker(self):
+        lines = K._box_lines(self.rule(newest=(0.80, 0.78, 0.83, 500)), 30)
+        self.assertTrue(lines[0].startswith("On the newest 30 days, tokens still trading 1 h"), lines[0])
+
+    def test_too_few_on_the_newest_period_is_said(self):
+        lines = K._box_lines(self.rule(newest=(0.9, 0.6, 0.98, 10)), 30)
+        self.assertEqual(lines[0], self.rule()["text"])
+        self.assertEqual(lines[1], "Too few such tokens on the newest 30 days to check (n = 10).")
+
+    def test_still_trading_is_not_the_price_holding(self):
+        lines = K._box_lines(self.rule("alive_7d"), 30)
+        self.assertIn("were still trading 7 days after bonding in 54 %", lines[0])
+        self.assertEqual(lines[2], "Still trading does not mean the price held: 7 days after the entry the median "
+                                   "price was 0.05x the entry price (n = 5,500), 24 h after it 2.54x (n = 5,600); "
+                                   "from the entry to the top: median 3.25x. Not financial advice.")
+        r = self.rule("alive_7d")
+        box = [b for b in K._boxes([r], [r], [], 10, {}, 0, {}) if b["kind"] == "enter"][0]
+        self.assertEqual(box["title"], "In the past: more often still trading 7 days after bonding")
+        self.assertNotIn("alive", " ".join([box["title"]] + box["lines"]))
+
+
+class TestJudgeAuditFixture(Base):
+    def test_rules_carry_the_newest_sentence_and_price_counts(self):
+        held = [r for r in self.d["rules"] if r["held"]]
+        self.assertTrue(held)
+        for r in held:
+            self.assertTrue(r["newest_text"].startswith("On the newest "), r["newest_text"])
+            self.assertIn(f"n = {r['newest']['n']:,}", r["newest_text"])
+            self.assertIn("base_n", r["newest"])
+            self.assertIn("d7_n", r["after"])
+        by_id = {r["id"]: r for r in self.d["rules"]}
+        for b in self.d["boxes"]:
+            for rid in b["rule_ids"]:
+                lead = b["lines"][0]
+                nt = by_id[rid]["newest_text"]
+                self.assertIn(lead, (nt, K.WEAK_LEAD + nt[0].lower() + nt[1:]))
+        for b in self.d["boxes"]:
+            self.assertNotIn("alive", " ".join([b["title"]] + b["lines"]))
 
 
 if __name__ == "__main__":

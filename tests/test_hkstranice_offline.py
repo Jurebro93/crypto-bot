@@ -785,7 +785,10 @@ class CroatianFromLaneA(unittest.TestCase):
           "The model sees", "Price after the entry", "first buyer whose", "Rule entry", "Entry at the tool",
           "were still alive", "Rules were found", "Entries are moments", "On the newest", "Of the tokens",
           "A paid DexScreener", "The creator", "Unlike ", "Paid DexScreener", "died ", "graduations with",
-          "entries measured", "hourly candles", "Free data only", "The intervals")
+          "entries measured", "hourly candles", "Free data only", "The intervals",
+          # 9.12. (judge audit): the boxes lead with the newest period; "still trading" is not the price holding
+          "Over the whole period", "does not mean", "The effect has weakened", "Too few such", "were still trading",
+          "Not financial advice.")
 
     @classmethod
     def setUpClass(cls):
@@ -818,7 +821,9 @@ class CroatianFromLaneA(unittest.TestCase):
             body = _plain(h)
             for w in self.EN:
                 self.assertNotIn(w, body, (w, body[max(0, body.find(w) - 200):body.find(w) + 200]))
-        self.assertIn("U prošlosti su tokeni", _plain(K.render_what("hr", self.d)))
+        # 9.12. (judge audit): the boxes lead with the newest period; the rules' own sentences are on the winners
+        self.assertIn("Na najnovijih 30 dana su tokeni", _plain(K.render_what("hr", self.d)))
+        self.assertTrue(any("U prošlosti su tokeni" in _plain(h) for h in self.pages("hr")))
 
     def test_english_pages_unchanged(self):
         body = _plain(K.render_what("en", self.d))
@@ -846,6 +851,44 @@ class CroatianFromLaneA(unittest.TestCase):
         self.assertIn("0 %–0,2 %", h)
         self.assertIn("0,4 % bez spominjanja", h)
         self.assertIn("n = 1.889", h)
+
+    def test_main_finding_is_the_first_boxs_lead(self):
+        """9.12. (judge audit): the main finding at the top of /hackathon was another rule than the first yellow box;
+        it is now that box's first line (the newest period first), and the overview does not repeat the box."""
+        d = self.d
+        held = {r["id"] for r in d["rules"] if r["held"]}
+        i, box = next((i, b) for i, b in enumerate(d["boxes"]) if set(b["rule_ids"]) & held)
+        lead = box["lines"][0]
+        self.assertTrue(lead.startswith(("On the newest ", "The effect has weakened lately: ")), lead)
+        for lang in ("en", "hr"):
+            ov = K.overview_finding(lang, d)
+            want = K._tr(lang, lead, d)
+            self.assertIn(f"<p class=hk-lede>{K.esc(want)}</p>", ov, lang)
+            self.assertEqual(_plain(ov).count(_plain(K.esc(want))), 1, lang)     # said once
+            self.assertNotIn(K.esc(K._tr(lang, box["title"], d)), ov.split("hk-lede", 1)[1], lang)
+            self.assertIn(K.esc(K._tr(lang, box["title"], d)), K.render_what(lang, d), lang)   # the page keeps it
+        self.assertTrue(K._tr("hr", lead, d).startswith(("Na najnovijih ", "Učinak je u zadnje vrijeme oslabio")))
+        # a "still trading" box keeps its price line in the short form, so it never reads as a price that held
+        still = [b for b in d["boxes"] if any(x.startswith(K.STILL_EN) for x in b["lines"])]
+        self.assertTrue(still)
+        for lang, want in (("en", "Still trading does not mean the price held"),
+                           ("hr", "To što se i dalje trguje ne znači da je cijena izdržala")):
+            self.assertIn(want, _plain(K.overview_finding(lang, d)), lang)
+
+    def test_weakened_lead_in_croatian(self):
+        r = next(r for r in self.d["rules"] if r.get("newest_text"))
+        nt = r["newest_text"]
+        h = K._tr("hr", K.WEAK_EN + nt[0].lower() + nt[1:], self.d)
+        self.assertTrue(h.startswith("Učinak je u zadnje vrijeme oslabio: na najnovijih "), h)
+        self.assertIn(f"n = {K._num(r['newest']['n'], 'hr')}", h)
+
+    def test_still_trading_outcome_in_croatian(self):
+        rows = K._rules_table("hr", self.d)
+        if any(r["outcome"]["key"] == "alive_7d" for r in self.d["rules"]):
+            self.assertIn("i dalje se trguje 7 dana nakon bondanja", rows)
+        self.assertNotIn("živi", rows)
+        self.assertEqual(K.HR_OUTCOME_CELL["were still trading 7 days after bonding"],
+                         "i dalje se trguje 7 dana nakon bondanja")
 
     def test_unknown_sentence_stays_as_it_came(self):
         s = "A sentence lane A adds later, with 12,345 tokens."
@@ -881,6 +924,27 @@ class JudgeReadWinner(unittest.TestCase):
         d, w = self.winner()
         self.assertIn("what was known at the entry", _plain(K.render_winner("en", d, w)))
         self.assertIn("što se znalo pri ulazu", _plain(K.render_winner("hr", d, w)))
+
+class JudgeAuditPages(unittest.TestCase):
+    """9.12. (judge audit, second read): the main finding is the first box's lead and is not repeated in the box list
+    on the overview."""
+
+    def test_overview_headline_is_the_first_box_and_not_repeated(self):
+        d = fixture()
+        box = d["boxes"][0]
+        ov = K.overview_finding("en", d)
+        self.assertIn(f"<p class=hk-lede>{K.esc(box['lines'][0])}</p>", ov)
+        self.assertNotIn(K.esc(box["title"]), ov)                        # the box list starts from the second box
+        self.assertIn(K.esc(d["boxes"][1]["title"]), ov)
+        self.assertNotIn(K.esc(d["rules"][0]["text"]), ov)
+        self.assertIn(K.esc(box["title"]), K.render_what("en", d))       # What to do now keeps every box
+        box["lines"].append("Still trading does not mean the price held: 7 days after the entry the median price "
+                            "was 0.05x the entry price (n = 816), 24 h after it 0.71x (n = 2,842); from the entry to "
+                            "the top: median 1.04x. Not financial advice.")
+        self.assertIn("median price was 0.05x the entry price (n = 816)", _plain(K.overview_finding("en", d)))
+        self.assertIn("medijan cijene bio je 0,05x cijene pri ulazu (n = 816)", _plain(K.overview_finding("hr", d)))
+        d["rules"][0]["held"] = False                                     # no held rule behind it: no headline box
+        self.assertIn("No rule held", _plain(K.overview_finding("en", d)))
 
 
 if __name__ == "__main__":
