@@ -23,7 +23,7 @@ LABEL = {"en": "Long Tail hackathon: pages for the judges", "hr": "Long Tail hac
 CSS = """<style>
 .hkbar{margin:4px 0 14px;padding:8px 0 10px;border-bottom:1px solid var(--line)}
 .hkbar p{margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
-.hkbar ul{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.hkbar div{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0}
 .hkbar a{display:inline-block;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:14px;
 font-weight:600;color:var(--fg);background:#fff;text-decoration:none;line-height:1.25}
 .hkbar a:hover{border-color:var(--acc);color:var(--acc)}
@@ -40,12 +40,27 @@ def href(key, lang):
     return None
 
 
+def _check_paths():
+    """(EN, HR) path of the token check from ui/ltcheck itself, or None while that module is missing or broken (then
+    the bar has no such item, as the other pages have no check link without it)."""
+    try:
+        from ui import ltcheck
+        return ltcheck.PATHS["en"], ltcheck.PATHS["hr"]
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def bar(lang, current=None):
     """The bar (str) with `current` (a key of ITEMS) highlighted; never raises."""
     lang = "en" if lang == "en" else "hr"
     out = []
     for k, en, hr, le, lh in ITEMS:
+        if k == "check":
+            ck = _check_paths()
+            if not ck:
+                continue
+            en, hr = ck
         cur = " aria-current=page" if k == current else ""
-        out.append(f"<li><a href=\"{esc(en if lang == 'en' else hr)}\"{cur}>{esc(le if lang == 'en' else lh)}</a></li>")
+        out.append(f"<a href=\"{esc(en if lang == 'en' else hr)}\"{cur}>{esc(le if lang == 'en' else lh)}</a>")
     return (f"{CSS}<nav class=hkbar aria-label=\"{esc(LABEL[lang])}\"><p>{esc(LABEL[lang])}</p>"
-            f"<ul>{''.join(out)}</ul></nav>")
+            f"<div>{''.join(out)}</div></nav>")

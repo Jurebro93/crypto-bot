@@ -36,7 +36,7 @@ PUBLIC_PATH = re.compile(r"^/(hr(/.*)?|en|robots\.txt|sitemap\.xml|influencers?(
                          r"pricing|check-influencer|methodology|cijene|provjeri-influencera|metodologija|"   # 28.11.
                          r"en/(pricing|cijene|check-influencer|methodology)|"   # 28.11.: old addresses, 301
                          r"bnb-chain-meme-coins|bnb-chain/coin/[^/]+|"
-                         r"graduation-survival(/api-usage|/check|/sample\.tsv|/data\.json|/survival\.csv)?|macro-situation|hackathon(/.*)?|"   # 9.12. (HK-STRANICE): the cluster subpages   # 9.12. (LT2): the two public data files, noindex, nofollow   # 8.12. (HK-LISTA): the judges' sample list, noindex, nofollow   # 8.12. (ui/ltcheck): the token check   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
+                         r"graduation-survival(/api-usage|/check|/sample\.tsv|/data\.json|/survival\.csv)?|macro-situation|hackathon(/what-to-do|/winners(/[a-z0-9-]+)?|/wallets|/coingecko|/analysis\.json)?|"   # 9.12. (HK-STRANICE): the cluster subpages   # 9.12. (LT2): the two public data files, noindex, nofollow   # 8.12. (HK-LISTA): the judges' sample list, noindex, nofollow   # 8.12. (ui/ltcheck): the token check   # 8.12. (ui/hackathon): noindex   # 2.12. (ui/longtailpub): noindex, not in the sitemap   # 29.11. (ui/bnbmreza): noindex, not in the sitemap
                          r"embed/.*|static/landing/.*|share/novosti\.png)$")
 
 

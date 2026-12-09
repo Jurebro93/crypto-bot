@@ -242,7 +242,7 @@ class HackathonLines(unittest.TestCase):
                 sec = _section(html, start, end)
                 self.assertIn(f'<a href="{C.PATHS[lang]}">{C.T[lang]["title"]}</a>', sec, (lang, start))
                 self.assertIn("<code>python3 -m longtail.check &lt;mint&gt;</code>", sec, (lang, start))
-            self.assertEqual(html.count(f'href="{C.PATHS[lang]}"'), 2)
+            self.assertEqual(html.count(f'href="{C.PATHS[lang]}"'), 3)   # 9.12.: + the cluster bar
 
     def test_check_row_in_the_coingecko_table(self):
         for lang, label in (("en", "Token check (on request)"), ("hr", "Provjera tokena (na zahtjev)")):

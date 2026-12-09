@@ -1031,7 +1031,7 @@ class Limits(Db):
 HK_BAD = ("USD", "credit", "kredit", "cost", "trošak", "Analyst", "500,000", "500.000", "threshold", "prag", "weight",
           "težin", "formula", "Kaplan", "HACKATHON_", "LONGTAIL_", "COINGECKO_", "SOLANA_RPC", "api_key", "x-cg-",
           ".py", ".db", "/tmp/", "/home/", "—")
-FIG_KEYS = ["curve", "rugs", "where", "creators"]
+FIG_KEYS = ["curve", "rugs"]   # 9.12. (HK-STRANICE): the two key charts on the overview (the rest on the tracker)
 
 
 def hk_main(html):
@@ -1162,9 +1162,9 @@ class Hackathon(HkBase):
             lead = hk_part(html, "answers", "numbers")
             self.assertEqual(self.fig_calls, [(k, lang, True) for k in FIG_KEYS])
             self.assertEqual(re.findall(r'data-key="(\w+)"', lead), FIG_KEYS)
-            for anchor in ("alive", "rugs", "where", "creators"):
+            for anchor in ("alive", "rugs"):
                 self.assertEqual(lead.count(f'href="{H.TRACKER[lang]}#{anchor}"'), 1)
-            self.assertEqual(lead.count("<h3>"), 5)                   # four charts and the check form
+            self.assertEqual(lead.count("<h3>"), 2)                   # two charts (the check form is above, 9.12.)
             self.assertLess(lead.index("hk-hl5"), lead.index("<figure"))
         self.assertIn("Full chart and table →", hk_text(html.replace("Cijeli graf i tablica", "Full chart and table")))
 
@@ -1179,10 +1179,10 @@ class Hackathon(HkBase):
     def test_the_check_form_posts_to_the_check_page(self):
         for lang in ("en", "hr"):
             html = self.page(lang)
-            lead = hk_part(html, "answers", "numbers")
+            lead = hk_main(html).split("<div id=hk-try>", 1)[1].split("<h2 ", 1)[0]   # 9.12.: block 2 of the page
             self.assertIn(f'<form class=hk-form method=post action="{P.PATHS[lang]}">', lead)
             self.assertIn("name=token", lead)
-            self.assertEqual(html.count(f'href="{P.PATHS[lang]}"'), 2)   # the two lines the page already had
+            self.assertEqual(html.count(f'href="{P.PATHS[lang]}"'), 3)   # the two lines the page already had + the bar
             self.assertNotIn("?pool=", html)
             self.assertNotIn("value=", lead)                          # the field is always empty
 
@@ -1206,7 +1206,11 @@ class Hackathon(HkBase):
             return self.figure(key, d, lang, compact)
         html = self.page("en", figure=fig)
         body = hk_main(html)
-        self.assertEqual(re.findall(r'data-key="?(\w+)"?', body), ["where"])
+        self.assertEqual(re.findall(r'data-key="?(\w+)"?', body), [])   # 9.12.: where/creators are not asked for
+        with mock.patch.object(H, "FIGS", (("curve", "alive"), ("rugs", "rugs"), ("where", "where"),
+                                            ("creators", "creators"))):
+            html = self.page("en", figure=fig)
+            self.assertEqual(re.findall(r'data-key="?(\w+)"?', hk_main(html)), ["where"])
         self.assertNotIn(addr, html)
         self.assertNotIn("How many are still alive", hk_part(html, "answers", "numbers"))   # no empty heading
         self.assertEqual(len(self.tiles(html)), 5)
@@ -1219,7 +1223,7 @@ class Hackathon(HkBase):
             body = hk_main(html)
             self.assertNotIn("<h2 id=answers", body)
             self.assertNotIn("<figure", body)
-            self.assertNotIn("hk-c", body)                            # the form comes with the tiles
+            self.assertIn("hk-c", body)            # 9.12. (HK-STRANICE): the form is block 2 of the page, tiles or not
             self.assertEqual(self.fig_calls, [])
             self.assertIn("hk-hl", body)
             self.assertNotIn("hk-hl5", body)
@@ -1587,7 +1591,7 @@ class HackathonJudges(HkBase):
             self.assertIn("python3 -m unittest tests.test_longtail_offline tests.test_longtailui_offline", part)
             self.assertIn(f'<a href="{P.PATHS[lang]}">{P.T[lang]["title"]}</a>', part)
             self.assertIn("<code>python3 -m longtail.check &lt;mint&gt;</code>", part)
-            self.assertEqual(html.count(f'href="{P.PATHS[lang]}"'), 2)   # the shared test's count, with the new part
+            self.assertEqual(html.count(f'href="{P.PATHS[lang]}"'), 3)   # the shared test's count + the cluster bar
             self.assertLess(part.index("python3 -m longtail.check"), part.index("python3 -m longtail.lt2"))
 
     def test_a_failure_in_the_new_part_keeps_the_lines_of_before(self):
