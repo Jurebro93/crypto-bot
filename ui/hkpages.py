@@ -20,6 +20,7 @@ always shown with the price 24 h and 7 d after the entry; "tool's recommendation
 the time; wallet addresses only on these pages, as facts with an explorer link, no labels. noindex, nofollow (meta and
 header), not in the sitemap. Works without JavaScript; tables scroll in their own box.
 """
+import importlib
 import json
 import math
 import os
@@ -329,8 +330,8 @@ def _read_direct(path):
 
 
 def _read():
-    try:
-        from longtail import hkanaliza
+    try:   # import_module consults sys.modules first (a plain "from longtail import" would take the package attribute)
+        hkanaliza = importlib.import_module("longtail.hkanaliza")
     except ImportError:   # before lane HK-ANALIZA is merged: the same file, read directly
         return _read_direct(cache_path())
     fn = getattr(hkanaliza, "read_cache", None)
