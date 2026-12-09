@@ -266,6 +266,9 @@ class TestWinners(Base):
             self.assertTrue(x["timeline"])
             self.assertEqual(x["timeline"], sorted(x["timeline"], key=lambda t: t["ts"] or 0))
             self.assertTrue(x["why"])
+            self.assertEqual(len(set(x["why"])), len(x["why"]))
+            self.assertFalse(any(" x / telegram" in y or "coingecko" in y or "dexscreener" in y for y in x["why"]))
+            self.assertFalse(any("order on" in y for y in x["why"]) and any("ad or boost" in y for y in x["why"]))
             self.assertTrue(x["slug"].endswith(x["pool"][:6].lower()))
             for fb in x["first_buyers"]:
                 self.assertTrue(lt2._on_curve(fb["wallet"]))

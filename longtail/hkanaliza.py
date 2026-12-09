@@ -1419,18 +1419,23 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
                                                         f"{_money(top_mcap)}."})
     tl.sort(key=lambda x: x["ts"] or 0)
     # why: only facts known at the entry
-    why = [FLABEL[k].capitalize() + "." for k in FKEYS if fv.get(k) and k not in ("calls1", "calls2")]
+    why, skip = [], {"calls1", "calls2"}
     cb = [c_ for c_ in calls if c_[0] < te]
     if cb and (fv.get("calls1") or fv.get("calls2")):
-        why.insert(0, f"{len(cb)} influencer call{'s' if len(cb) != 1 else ''} before the entry, the first by "
-                      f"@{cb[0][1]}" + (f" at {_money(cb[0][2])}" if cb[0][2] else "") + ".")
-    if paid is not None:
-        before_p = [t for t, _k in paid if t < te]
-        if before_p:
-            why.append(f"A paid DexScreener order on {_date(before_p[0])}, before the entry.")
-    if cr:
+        why.append(f"{len(cb)} influencer call{'s' if len(cb) != 1 else ''} before the entry, the first by "
+                   f"@{cb[0][1]}" + (f" at {_money(cb[0][2])}" if cb[0][2] else "") + ".")
+    before_p = sorted(t for t, _k in paid if t < te) if paid is not None else []
+    if before_p:                    # the dated line says the same as the dex_paid condition, with its date
+        why.append(f"A paid DexScreener order on {_date(before_p[0])}, before the entry.")
+        skip.add("dex_paid")
+    if cr:                          # and the creator's counts say more than the two creator conditions
+        skip.update(("creator_prior", "creator_dead"))
+    why.extend(FLABEL[k][:1].upper() + FLABEL[k][1:] + "." for k in FKEYS if fv.get(k) and k not in skip)
+    if cr and cr[0]:
         why.append(f"The creator had {cr[0]} earlier graduation{'s' if cr[0] != 1 else ''} known at the entry, "
                    f"{cr[1]} of them dead by then.")
+    elif cr:
+        why.append("The creator's first graduation: none earlier was known at the entry.")
     if not why:
         why.append("None of the measured conditions was present at the entry: it matched only the entry rule.")
     # first buyers with their record at the entry
