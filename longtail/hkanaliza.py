@@ -1130,7 +1130,7 @@ def _compute(lcon, P, now, log):
     _HIDDEN[0] = lt2.not_shown()
     fl = lt2.fates(lcon)
     keep = ("pool", "token", "name", "launchpad", "created_ts", "event", "known_h", "peak_x", "fdv0", "fdv_now",
-            "creator", "rug", "fin")
+            "creator", "rug", "fin", "px")
     fates = {f["pool"]: {k: f.get(k) for k in keep} for f in fl if f.get("created_ts") and f.get("pool")}
     del fl
     gc.collect()
@@ -1715,8 +1715,11 @@ def _wallets(first_buyers, fates, winners, tracked_since, ctx):
         recent = []
         for ts, pool in reversed(rec):
             f = fates[pool]
+            px = f.get("px") or {}
+            # 9.12. (second review): x is the move from the graduation price to the top of the first week, so the
+            # price 24 h and 7 days after the graduation go with it (owner, 9.12.); None where the path does not reach
             recent.append({"symbol": _symbol(f.get("name"), f.get("token")), "pool": pool, "ts": ts,
-                           "x": f.get("peak_x")})
+                           "x": f.get("peak_x"), "h24_x": px.get("24"), "d7_x": px.get("168")})
         first_ts, last_ts = min(t for t, _p in s[4]), max(t for t, _p in s[4])
         out.append({"wallet": w, "first_buyer_in": s[0], "x2": s[1], "dead": s[2], "in_winners": s[3],
                     "tracked": w in tracked_since, "recent": recent,
@@ -1869,7 +1872,7 @@ SAMPLE = {
     "wallets": [{"wallet": "SMPLwa11et7Kq3Zr9Vx2Ny5Mb8Lc4Hd6Fg1Jt", "first_buyer_in": 9, "x2": 5, "dead": 2,
                  "in_winners": 2, "tracked": False,
                  "recent": [{"symbol": "SAMPLE1", "pool": "SMPLpoo1Aq9Wz3Xe7Rt5Yu2Ho8Pa4Sd6Fg", "ts": 1795000000,
-                             "x": 3.2}],
+                             "x": 3.2, "h24_x": 1.4, "d7_x": 0.5}],
                  "text": "SAMPLE wallet text (n = 9)."}],
     "winners": [{
         "slug": "sample1-smpl1a", "token": "SMPLtok1Gx7PqRw3Ez5Ty8Uk2Hj4Nb6Vc9pump",
