@@ -984,7 +984,7 @@ def page_old(qs=None):
 # na promjenu fokusa"). Top to bottom: (a) three plain answers about the wallets that buy before a pump (insajderi.db,
 # read-only), (b) the card "Novčanici koje vrijedi pratiti" (ui/novkartice, read-only), (c) the Autopilot (the pause
 # notice while trade.db pravi_novac_pauza is on), (d) "Skočili nedavno" (ui/midcaplist), then, dated and lower, the old
-# blocks that still have live data (influencers, refreshed once in 5 days; the webhook wallets' buys and sells; the
+# blocks that still have live data (influencers, refreshed every day since 27.11.; the webhook wallets' buys and sells; the
 # data counts). Removed: the microcap suggestion box (hype scan off since 15.11.), the week's best trade and the
 # microcap strategy comparison (strat/: no new entries), the scored wallet pick (wallets score off since 15.11.).
 
@@ -1134,8 +1134,25 @@ def jumped_html(now=None, d=None, n=5):
             + R.raw('<p class=ms-hint><a class=ms-acc href="/tokens?t=skok">Svi skokovi</a></p>'))
 
 
+def _cadence(days):
+    """How often the influencers refresh, in words: "svaki dan", "jednom u 3 dana", "svakih 6 h"."""
+    try:
+        d = float(days)
+    except (TypeError, ValueError):
+        return None
+    if d <= 0:
+        return None
+    if d < 1:
+        h = max(1, int(round(d * 24)))
+        return f"svakih {h} h"
+    n = int(round(d))
+    return "svaki dan" if n == 1 else f"jednom u {n} {plural(n, 'dan', 'dana', 'dana')}"
+
+
 def kol_later_row(stats=None):
-    """The influencer row lower on the page, with its refresh cadence (ops/drustveni: once in 5 days)."""
+    """The influencer row lower on the page, with its refresh cadence (ops/drustveni). 9.12. (POCETNA, handover from
+    IZBORNIK): the cadence comes from the setting itself (drustveni.every_d), never a fixed "jednom u 5 dana"; since
+    27.11. the window is gone (drustveni.abolished) and the influencers refresh every day."""
     from ui import redak as R
     r = kol_row(stats)
     try:
@@ -1147,11 +1164,86 @@ def kol_later_row(stats=None):
         daily = drustveni.abolished()
     except Exception:  # noqa: BLE001
         daily = True
-    if daily:
+    every = None
+    if not daily:
+        try:
+            every = _cadence(drustveni.every_d())
+        except Exception:  # noqa: BLE001
+            every = None
+    if daily or every is None or every == "svaki dan":
         note = "osvježava se svaki dan"
     else:
-        note = f"osvježeno {_when(last)}, jednom u 5 dana" if last else "osvježava se jednom u 5 dana"
+        note = f"osvježeno {_when(last)}, {every}" if last else f"osvježava se {every}"
     return R.cat(R.rows([r]), R.hint(f"Influenceri: {note}."))
+
+
+# ---------- 9.12. (POCETNA): the home page's three blocks on top of Pregled -----------------------------------------
+# Under the row of four links: "U rasponu sada" (the Tokeni list's sentence and its first rows), "Svježi pozivi
+# influencera" (moved up from the fresh blocks, three rows) and "Tržište danas" (the macro page's state). A block
+# without fresh data is left out; the fresh blocks (Upravo sada, Tokeni koji se sada miču) follow.
+
+TRIO_RASPON_N = 5
+TRIO_POZIVI_N = 3
+TRIO_CSS = ("<style>.pg-trio{margin:0}.pg-trio .ms-h2{margin-top:22px}"
+            ".pg-tz-en{display:none}html[lang=en] .pg-tz-en{display:block}html[lang=en] .pg-tz-hr{display:none}"
+            ".pg-tz .pg-a b{font-weight:650}.pg-tz-dot{display:inline-block;width:10px;height:10px;border-radius:50%;"
+            "margin-right:8px;vertical-align:0}.pg-tz ul{margin:6px 0 0;padding-left:20px;color:var(--mut);font-size:15px;"
+            "line-height:1.45}</style>")
+
+
+def raspon_blok(now=None, rows=None, svjez=None, n=TRIO_RASPON_N):
+    """"U rasponu sada": the sentence of the Tokeni list (tokens.raspon_head) and its first n rows, the link to the
+    whole list (/tokens?t=raspon). "" when the range data are not fresh: a job that did not run never says
+    "0 tokena". rows / svjez: test seams (tokenstranice/podaci.u_rasponu, raspon_svjez)."""
+    from tokenstranice import podaci
+    from ui import redak as R, tokens
+    if svjez is None:
+        svjez = podaci.raspon_svjez(now)
+    if not svjez:
+        return ""
+    if rows is None:
+        rows = podaci.u_rasponu(now)
+    head = R.section("U rasponu sada", "Tokeni", "/tokens?t=raspon", sid="pg-raspon")
+    if not rows:
+        return (f'<section class=pg-trio>{head}'
+                f'<p class="pg-a">{R.h("Trenutno nijedan praćeni token nije u rasponu.")}</p></section>')
+    return (f'<section class=pg-trio>{head}{tokens.MC_CSS}{tokens.RS_CSS}'
+            f'<p class="pg-a">{R.h(tokens.raspon_head(len(rows)))}</p>'
+            f'<div class="mc-list">{"".join(tokens.raspon_row(r) for r in rows[:n])}</div></section>')
+
+
+def trziste_blok(now=None, m=None):
+    """"Tržište danas": the state of the macro page (ui/naslovnica.prvi_trziste: its name, first sentence and up to two
+    reasons) in both languages, the page language shows one (no translation call), with a link to the macro page.
+    "" without it (fewer than 3 fresh market cards). m: test seam."""
+    from ui import naslovnica as N, redak as R
+    if m is None:
+        m = N.prvi_trziste(now)
+    if not m:
+        return ""
+    parts = []
+    for lang, href, link in (("hr", N.P_MACRO["hr"], "Makro situacija"), ("en", N.P_MACRO["en"], "Macro situation")):
+        x = m.get(lang) or {}
+        if not x.get("label"):
+            return ""
+        dot = (f'<i class=pg-tz-dot style="background:{R.h(x["color"])}"></i>' if x.get("color") else "")
+        why = "".join(f"<li>{R.h(r[:1].upper() + r[1:])}</li>" for r in (x.get("reasons") or [])[:2] if r)
+        parts.append(f'<div class="pg-tz pg-tz-{lang}" lang={lang} translate=no>'
+                     f'<p class="pg-a">{dot}<b>{R.h(x["label"])}.</b> {R.h(x.get("text") or "")}</p>'
+                     + (f"<ul>{why}</ul>" if why else "")
+                     + f'<p class=ms-hint><a class=ms-acc href="{R.h(href)}">{R.h(link)}</a></p></div>')
+    return f'<section class=pg-trio>{R.section("Tržište danas", sid="pg-trziste")}{"".join(parts)}</section>'
+
+
+def trio(now=None, p=None):
+    """(HTML of the three blocks, the calls shown in them) for page(); each block is left out on its own failure."""
+    from ui import pregledsvjeze as PS
+    calls = _safe("pozivi", lambda: PS.pozivi(now, p, n=TRIO_POZIVI_N)) or []
+    html = [_safe("raspon", lambda: raspon_blok(now)) or "",
+            _safe("pozivi html", lambda: PS.pozivi_html(calls, now)) or "",
+            _safe("tržište", lambda: trziste_blok(now)) or ""]
+    body = "".join(html)
+    return (TRIO_CSS + body if body else ""), calls
 
 
 def page(qs=None, now=None):
@@ -1163,14 +1255,17 @@ def page(qs=None, now=None):
     the rest folded), "Skočili nedavno", Makro, the rest dated and lower, the Autopilot folded at the end.
     8.12. (vlasnik: "preteško naći da se drugačije zove kada se uđe u aplikaciju"; USKLADI-IZBORNIK): right under the
     open real-money line, one row of four links with the home page's names (Influenceri, Novčanici, Provjera ruga,
-    Launchpadi), each one tap; the fresh blocks follow at once."""
+    Launchpadi), each one tap; the fresh blocks follow at once.
+    9.12. (POCETNA, vlasnik: "Moze oboje napravi odmah"): under the four links the home page's three blocks (trio():
+    in a range now, the fresh influencer calls, the market today), then the remaining fresh blocks and the rest."""
     from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R
     now = now or time.time()
     t = now
     risk = _safe("otvoreno", open_real_line) or ""
     four = _safe("četiri", H.cetiri_links) or ""
+    tri, tri_calls = _safe("tri bloka", lambda: trio(now)) or ("", [])
     d = _safe("midcap", lambda: midcaplist.load(now)) or {}
-    fresh, activity = _safe("svježe", lambda: pregledsvjeze.first_screen(now, d=d)) or ("", {})
+    fresh, activity = _safe("svježe", lambda: pregledsvjeze.first_screen(now, d=d, calls_shown=tri_calls)) or ("", {})
     t = data.stage("/pregled svježe", t)
     f = _safe("novčanici", wallet_facts)
     ans = wallet_answers(f)
@@ -1187,7 +1282,7 @@ def page(qs=None, now=None):
     data.stage("/pregled ostalo", t)
     age = R.raw(f'<span id=pdj-age data-ts="{int(now)}">osvježeno upravo sada</span>')
     when = (f"Zadnji izračun novčanika: {_when(f['ts'])}." if f and f.get("ts") else "")
-    b = [PG_CSS, '<div class="ms-page pg">', R.top("Pregled", sub=R.cat(today(now), " · ", age)), risk, four, fresh,
+    b = [PG_CSS, '<div class="ms-page pg">', R.top("Pregled", sub=R.cat(today(now), " · ", age)), risk, four, tri, fresh,
          R.section("Novčanici koji kupuju prije pumpe", "Novčanici", "/wallets"),
          f'<p class="pg-a">{R.h(ans[0])}</p>',
          "".join(f'<p class="pg-a">{R.h(x)}</p>' for x in ans[1:]),

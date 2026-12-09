@@ -113,6 +113,11 @@ def compute():
         v["dokaz"] = naslovnica.proof()
     except Exception as e:  # noqa: BLE001
         print(f"naslovnica: dokaz nije pročitan: {type(e).__name__}: {e}", flush=True)
+    try:   # 9.12. (POCETNA): the first screen of the home page (search data, in a range now, latest calls, market)
+        from ui import naslovnica
+        v["prvi"] = naslovnica.prvi_ekran()
+    except Exception as e:  # noqa: BLE001
+        print(f"naslovnica: prvi ekran nije pročitan: {type(e).__name__}: {e}", flush=True)
     try:   # 10.11.: the site log rows (a few rows by primary key) are kept with the numbers, so a visit reads no database
         from ui import sitelog
         v["log"] = sitelog.recent(LOG_READ)
