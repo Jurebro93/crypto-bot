@@ -442,7 +442,7 @@ class Table(unittest.TestCase):
         tbl = html[html.index("table class=rt data-rt"):]
         self.assertIn("8xiS…aftH", tbl)                                        # shown, marked "ne"
         self.assertLess(tbl.index("GD11…w011"), tbl.index("8xiS…aftH"))
-        self.assertIn("Još nisu dokazani", html)
+        self.assertIn("Još nisu na listi", html)                               # 8.12. (prijedlog 8): the words
         self.assertNotIn("BOTW", tbl)
         self.assertIn(">Ocjena</span>", svi)                                   # Svi: the column is the new Ocjena
 

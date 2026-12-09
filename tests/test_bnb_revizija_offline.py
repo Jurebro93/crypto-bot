@@ -436,7 +436,9 @@ class Names(Db):
         self.assertEqual(r["name"], "Quantum Node")
         self.assertTrue(r["mcap_fdv"] and r["meme"])
         html = B.public_list("en", now=NOW)
-        self.assertIn("<div class='m mut'>FDV $4.7M</div>", html)
+        # 8.12. (prijedlog 10 korak 3): the FDV label carries what FDV means (its title); the text stays "FDV $4.7M"
+        self.assertIn(f"<div class='m mut'><span title=\"{B.T['en']['fdv_t']}\">FDV</span> $4.7M</div>", html)
+        self.assertIn("fully diluted value", B.T["en"]["fdv_t"])
         self.assertNotIn("Market cap $4.7M", html)
 
 

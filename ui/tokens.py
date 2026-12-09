@@ -386,13 +386,15 @@ def cols_tool():
 
 OLD_VIEWS = [("/tokens", "Novi"), ("/tokens/jaki", "Jaki"), ("/dugorocno", "Dugoročni")]
 # 19.11. (vlasnik: "Kome treba ova stranica"): the three views of what the tool follows now (ui/midcaplist)
-TABS = (("15", "Od 15 M $"), ("2", "2–15 M $"), ("skok", "Skočili nedavno"))
+# 8.12. (prijedlog 5): "U rasponu sada", the tokens in a declared range now (raspon/), the closest to the low first
+TABS = (("15", "Od 15 M $"), ("2", "2–15 M $"), ("skok", "Skočili nedavno"), ("raspon", "U rasponu sada"))
 TAB_KEYS = tuple(k for k, _ in TABS)
 VIEWS = [("/tokens" if k == "15" else f"/tokens?t={k}", lab) for k, lab in TABS]
 
 
 def switch(cur):
-    """Od 15 M $ · 2–15 M $ · Skočili nedavno (the calm segment over the full width); /dugorocno lights none."""
+    """Od 15 M $ · 2–15 M $ · Skočili nedavno · U rasponu sada (the calm segment over the full width); /dugorocno
+    lights none."""
     return R.seg(VIEWS, cur)
 
 
@@ -598,10 +600,18 @@ def _sym(t):
     return t.get("symbol") or (m[:4] + "…" + m[-4:])
 
 
+# 8.12. (prijedlog 10 korak 3, stavka 5): the short mark next to a value that is only the fully diluted one, and what it
+# means (the app translates the title through ui/i18n_en.json); the liquidity cell names what it covers once the
+# numbers come from the token's stored record (ui/midcaplist.zapis)
+FDV_TITLE = ("FDV je potpuno razrijeđena vrijednost: vrijednost svih tokena koji će ikad postojati, ne samo onih u "
+             "optjecaju. Tržišnu vrijednost za ovaj token nemamo.")
+LIQ_TITLE = {"all": "Likvidnost svih poolova", "pool": "Likvidnost jednog poola"}
+
+
 def mid_row(t, pump=None, show_date=False):
     """One token: symbol + name, MC, 24 h change, 24 h volume, liquidity; under the name the pump and the groups when
     known. 8.12.: the volume is on the row (a real zero reads "0 $", a dash only when the number is missing) and a
-    value that is the fully diluted one says so."""
+    value that is the fully diluted one says so (the mark "FDV" and, on the cell, what it means)."""
     mint = t.get("mint") or t.get("token")
     sym, name = _sym(t), t.get("name") or ""
     mc, ch, lq, vol = t.get("mcap"), t.get("c24"), t.get("liq"), t.get("vol24")
@@ -612,6 +622,8 @@ def mid_row(t, pump=None, show_date=False):
                            f"vol. {R.usd(vol)}" if vol is not None else "") if x]
     mcs = (R.usd(mc) + (" FDV" if t.get("fdv_only") else "")) if mc else \
         ("vrh " + R.usd(pump["peak_mc"])) if (pump or {}).get("peak_mc") else R.DASH
+    fdv_t = f' title="{esc(FDV_TITLE)}"' if mc and t.get("fdv_only") else ""
+    liq_t = f' title="{esc(LIQ_TITLE[t["liq_kind"]])}"' if lq is not None and t.get("liq_kind") in LIQ_TITLE else ""
     # each part its own <span>: one dictionary entry per phrase, not per combination (ui/i18n)
     sub_txt = " · ".join(f"<span>{esc(x)}</span>" for x in sub)
     nm = f'<span class="mc-nm" translate=no>{esc(name)}</span>' if name and name.lower() != sym.lower() else ""
@@ -621,10 +633,10 @@ def mid_row(t, pump=None, show_date=False):
     return (f'<a class="mc-r mc-5" href="/token/{esc(mint)}" {attrs}>'
             f'<span class="mc-n"><b translate=no>{esc(sym)}</b>{nm}</span>'
             f'<span class="mc-w">{sub_txt or esc(R.DASH)}</span>'
-            f'<span class="mc-m">{esc(mcs)}</span>'
+            f'<span class="mc-m"{fdv_t}>{esc(mcs)}</span>'
             f'<span class="mc-c">{chs}</span>'
             f'<span class="mc-l mc-vo">{esc(R.DASH if vol is None else R.usd(vol))}</span>'
-            f'<span class="mc-l">{esc(R.DASH if lq is None else R.usd(lq))}</span>'
+            f'<span class="mc-l"{liq_t}>{esc(R.DASH if lq is None else R.usd(lq))}</span>'
             '<span class="ms-chev" aria-hidden="true"></span></a>')
 
 
@@ -659,6 +671,8 @@ MC_CSS = """<style>
  .mc-r.mc-5 .ms-chev{grid-column:6}
  .mc-head .d{display:block;text-align:right}.mc-head .p{display:none}
 }
+#mc-root .ms-seg a{white-space:normal;line-height:1.2;padding:7px 3px;display:flex;align-items:center;justify-content:center}
+@media(max-width:520px){#mc-root .ms-seg a{font-size:14px}}
 </style>"""
 
 MC_JS = r"""<script>(()=>{const q=document.getElementById('tk-q'),root=document.getElementById('mc-root');if(!q||!root)return;
@@ -668,6 +682,95 @@ const f=()=>{const s=q.value.trim().toLowerCase();let n=0;rows.forEach(r=>{const
 q.addEventListener('input',f);document.getElementById('tk-f').addEventListener('submit',e=>{const v=q.value.trim();
  if(MINT.test(v)){e.preventDefault();location.href='/token/'+v;return}
  const vis=rows.filter(r=>!r.hidden);if(v&&vis.length===1){e.preventDefault();location.href=vis[0].getAttribute('href')}})})()</script>"""
+
+
+# ---------- "U rasponu sada" (8.12., prijedlog 5) ------------------------------------------------------------------------
+# One row a token: the symbol and the width of its range on top, a bar from the low to the high with the price marked,
+# and under it the honest numbers of the token page (how long it lasts, full moves from the low to the high, how many
+# of its earlier ranges broke down), so the list never shows a low without how often lows broke. Each phrase its own
+# <span> (one dictionary entry per phrase, ui/i18n_en.json; no translation call).
+RS_CSS = """<style>
+.mc-head.rs-h{grid-template-columns:minmax(0,1fr) auto 14px}
+.mc-r.rs-r{grid-template-columns:minmax(0,1fr) auto 14px;grid-template-areas:"n w v" "b b v" "f f v";row-gap:6px;padding:12px 0}
+.rs-r .rs-n{grid-area:n;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.rs-r .rs-n b{font-weight:600}
+.rs-r .rs-w{grid-area:w;text-align:right;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rs-r .rs-b{grid-area:b;position:relative;display:block;height:8px;border-radius:6px;background:var(--soft);margin:4px 0}
+.rs-r .rs-b i{position:absolute;top:-4px;width:4px;height:16px;margin-left:-2px;border-radius:3px;background:var(--fg)}
+.rs-r .rs-f{grid-area:f;font-size:14px;color:var(--mut);line-height:1.35}
+.mc-r.rs-r .ms-chev{grid-area:v}
+.rs-ans{font-size:17px;line-height:1.45;margin:16px 0 0}
+</style>"""
+
+
+def _rs_trajanje(s):
+    from raspon import recenice
+    if s is None:
+        return ""
+    n = int(round(s / recenice.D))
+    if n < 1:
+        return "traje manje od jednog dana"
+    if n == 1:
+        return "traje jedan dan"
+    return f"traje {n} {plural(n, 'dan', 'dana', 'dana')}"
+
+
+def _rs_hodova(n):
+    n = int(n or 0)
+    if n == 1:
+        return "jedan puni hod"
+    return f"{n} {plural(n, 'puni hod', 'puna hoda', 'punih hodova')}"
+
+
+def _rs_puklo(p):
+    n, k = int((p or {}).get("zavrseno") or 0), int((p or {}).get("dolje") or 0)
+    return f"ranijih puklo dolje {k} od {n}" if n else "nijedan raniji raspon još nije završio"
+
+
+def raspon_row(r):
+    """One token of "U rasponu sada" (a row of raspon.citaj.u_rasponu_sada)."""
+    from raspon import recenice
+    mint = r.get("mint") or ""
+    sym = r.get("simbol") or (mint[:4] + "…" + mint[-4:])
+    pol = float(r.get("polozaj") or 0.0)
+    x = min(1.0, max(0.0, pol)) * 100
+    gdje = ("Cijena je ispod dna raspona." if pol < 0 else "Cijena je iznad vrha raspona." if pol > 1 else
+            f"Cijena je na {recenice.posto(pol, 'hr')} visine raspona.")
+    facts = [f for f in (_rs_trajanje(r.get("traje_s")), _rs_hodova(r.get("hodova")), _rs_puklo(r.get("povijest")))
+             if f]
+    return (f'<a class="mc-r rs-r" href="/token/{esc(mint)}" data-s="{esc((sym + " " + mint).lower())}">'
+            f'<span class="rs-n"><b translate=no>{esc(sym)}</b></span>'
+            f'<span class="rs-w">{esc(recenice.posto(r.get("sirina") or 0.0, "hr"))}</span>'
+            f'<span class="rs-b" title="{esc(gdje)}"><i style="left:{x:.1f}%"></i></span>'
+            f'<span class="rs-f">{" · ".join(f"<span>{esc(f)}</span>" for f in facts)}</span>'
+            '<span class="ms-chev" aria-hidden="true"></span></a>')
+
+
+def raspon_head(n):
+    """The sentence over the list: how many tokens, and that the closest to the low come first."""
+    if n == 1:
+        return "U rasponu je 1 token."
+    return (f"U rasponu {plural(n, 'je', 'su', 'je')} {n} {plural(n, 'token', 'tokena', 'tokena')}. "
+            "Prvi su oni najbliže dnu.")
+
+
+def raspon_tab(now=None, rows=None, svjez=None):
+    """The HTML of the tab under the switch. rows / svjez: test seams (tokenstranice/podaci.u_rasponu, raspon_svjez)."""
+    from tokenstranice import podaci
+    if rows is None:
+        rows = podaci.u_rasponu(now)
+    if not rows:
+        if svjez is None:
+            svjez = podaci.raspon_svjez(now)
+        empty = ("Trenutno nijedan praćeni token nije u rasponu." if svjez else
+                 "Podaci o rasponu nisu svježi, pa popis sada ne prikazujemo.")
+        return f'<div class="mc-empty">{esc(empty)}</div>'
+    head = ('<div class="mc-head rs-h"><span>Token · gdje je cijena, od dna do vrha</span>'
+            '<span class="r">Širina raspona</span><span></span></div>')
+    return (f'<p class="rs-ans">{esc(raspon_head(len(rows)))}</p><p class="ms-sub">Mrtvi tokeni nisu na listi.</p>'
+            + head + f'<div class="mc-list">{"".join(raspon_row(r) for r in rows)}</div>'
+            '<div class="mc-empty" id="mc-none" hidden>Nema tokena s tim simbolom ili adresom na ovom popisu. Zalijepi '
+            'punu adresu za bilo koji token.</div>')
 
 
 def tab_of(qs):
@@ -716,7 +819,10 @@ def page(qs, now=None, d=None):
     if age:
         b.append(f'<p class="ms-sub">{esc(age)}</p>')
     b += [switch(cur), SEARCH]
-    if tab == "skok":
+    if tab == "raspon":
+        items, head, empty = [], "", ""
+        b += [RS_CSS, raspon_tab(now)]
+    elif tab == "skok":
         items = [mid_row(p, pump=p) for p in d.get("pumps") or []]
         head = ('<div class="mc-head mc-5"><span>Token · skok · skupine</span><span class="r p">mcap · 24 h</span>'
                 '<span class="r d">Mcap</span><span class="r d">24 h</span><span class="r d">Volumen 24 h</span>'
@@ -731,7 +837,9 @@ def page(qs, now=None, d=None):
                 '<span class="r d">Likv.</span><span></span></div>')
         empty = ("Trenutno nijedan praćeni token ne vrijedi 15 M $ ili više." if tab == "15" else
                  "Trenutno nijedan praćeni token ne vrijedi između 2 i 15 M $.") if toks else answer(d, now)
-    if items:
+    if tab == "raspon":
+        pass
+    elif items:
         b += [head, f'<div class="mc-list">{"".join(items)}</div>',
               '<div class="mc-empty" id="mc-none" hidden>Nema tokena s tim simbolom ili adresom na ovom popisu. Zalijepi '
               'punu adresu za bilo koji token.</div>']

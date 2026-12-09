@@ -36,9 +36,34 @@ def _rows(con, kind, day, n=40):
 
 def _val(mc, fdv=False):
     """The value cell: the market cap, or the fully diluted value marked as such when the source gave no market cap
-    (8.12., audit app-b-4)."""
+    (8.12., audit app-b-4); the mark says what it means (prijedlog 10 korak 3, stavka 5)."""
+    from ui.tokens import FDV_TITLE
     c = usd(mc)
-    return (c[0] + " <span class=mut>FDV</span>", c[1], c[2]) if fdv and mc is not None else c
+    return (c[0] + f" <span class=mut title=\"{esc(FDV_TITLE)}\">FDV</span>", c[1], c[2]) if fdv and mc is not None else c
+
+
+def _zapisi(mints, now=None):
+    """8.12. (zapis/, prijedlog 10 korak 3): {mint: stored record} of the rows' tokens ({} without it: the page as
+    before). The record holds the tokens that have a token page; a token only this layer follows has none."""
+    try:
+        from tokenstranice import podaci
+        return podaci.zapisi_of(mints, now)
+    except Exception:  # noqa: BLE001 - the record is a help; the page never depends on it
+        return {}
+
+
+def _rv(zm, m, mc, liq=None, vol=None, fdv=False):
+    """(mcap, liq, vol24, fdv_only) a row prints: the token's stored record while fresh, the rule of its token page
+    (tokenstranice.podaci.list_view), else the daily row's own values. The rank and the score stay the day's."""
+    z = (zm or {}).get(m)
+    if not z:
+        return mc, liq, vol, fdv
+    try:
+        from tokenstranice import podaci
+        v = podaci.list_view(z, mcap=mc, liq=liq, vol24=vol, src="dex", fdv_only=fdv)
+    except Exception:  # noqa: BLE001
+        return mc, liq, vol, fdv
+    return v["mcap"], v["liq"], v["vol24"], v["fdv_only"]
 
 
 def _vol24(con):
@@ -89,14 +114,15 @@ def _book(con):
     return out, inv, tot, tot_sol
 
 
-def _uzori(con, day, cfg_uzori, fdv=None):
+def _uzori(con, day, cfg_uzori, fdv=None, zm=None):
     out = []
     for name, m in cfg_uzori.items():
         r = con.execute("SELECT features, mcap, liquidity FROM snap WHERE mint=? AND day=? LIMIT 1", (m, day)).fetchone()
         if not r:
             continue
         f = json.loads(r["features"])
-        out.append([tlink(m, name), _val(r["mcap"], m in (fdv or ())), _pct(f.get("pad_od_vrha")),
+        mc, _lq, _v, fd = _rv(zm, m, r["mcap"], r["liquidity"], None, m in (fdv or ()))
+        out.append([tlink(m, name), _val(mc, fd), _pct(f.get("pad_od_vrha")),
                     num(f.get("oporavaka"), "{:.0f}"), _share(f.get("udio_oporavaka")), _f(f.get("korelacija_btc")),
                     _f(f.get("beta_btc")), _pct(f.get("povrat_30d"))])
     return out
@@ -122,6 +148,7 @@ def page(qs):
         n_dead = con.execute("SELECT COUNT(*) FROM tokens WHERE status='mrtav'").fetchone()[0]
         dug, bud, jak = _rows(con, "dugorocni", day), _rows(con, "budjenje", day), _rows(con, "jaki", day)
         fdv, vol24 = store.fdv_only(con), _vol24(con)
+        zm = _zapisi([r[0] for r in list(dug) + list(jak) + list(bud)] + list(cfg["uzori"].values()))
         from ui import simianx as sxui
         sx_ops, sx_ins, sx_con = sxui.load()
         brows, inv, tot, tot_sol = _book(con)
@@ -133,8 +160,9 @@ def page(qs):
         rows, mints = [], []
         for m, sym, s, rk, px, liq, mc, fj, why in dug:
             f = json.loads(fj)
+            mc, liq, _v, fd = _rv(zm, m, mc, liq, None, m in fdv)
             rows.append([num(rk, "{:.0f}"), tlink(m, sym), num(s, "{:.0f}"), _share(f.get("slicnost_uzoru")),
-                         num(f.get("starost_d"), "{:.0f} d"), usd(liq), _val(mc, m in fdv), _pct(f.get("pad_od_vrha")),
+                         num(f.get("starost_d"), "{:.0f} d"), usd(liq), _val(mc, fd), _pct(f.get("pad_od_vrha")),
                          num(f.get("oporavaka"), "{:.0f}"), _pct(f.get("povrat_30d")), _f(f.get("korelacija_btc")),
                          num(f.get("kol_tjedana_60d"), "{:.0f}"), num(f.get("holderi")), _pct(f.get("holderi_30d")),
                          num(f.get("burze_velike"), "{:.0f}"), num(f.get("veliki_kupuju"), "{:.0f}"),
@@ -154,8 +182,9 @@ def page(qs):
         rows = []
         for m, sym, s_, rk, px, liq, mc, fj, why in jak:
             f = json.loads(fj)
+            mc, liq, _v, fd = _rv(zm, m, mc, liq, None, m in fdv)
             rows.append([num(rk, "{:.0f}"), tlink(m, sym), num(s_, "{:.0f}"), num(f.get("starost_d"), "{:.0f} d"),
-                         _val(mc, m in fdv), usd(liq), usd(f.get("volumen_dan")), _share(f.get("stalnost_volumena")), num(f.get("holderi")),
+                         _val(mc, fd), usd(liq), usd(f.get("volumen_dan")), _share(f.get("stalnost_volumena")), num(f.get("holderi")),
                          _pct(f.get("holderi_30d")), _pct(f.get("povrat_30d")), _pct(f.get("pad_od_vrha")),
                          sxui.cell(sx_ops, sx_ins, m), esc(why)])
         b.append(table(["#", "Token", "Ocjena", "Starost", "Vrijednost", "Likvidnost", "Volumen dnevno (14 d)",
@@ -169,9 +198,10 @@ def page(qs):
         rows = []
         for m, sym, s, rk, px, liq, mc, fj, why in bud:
             f = json.loads(fj)
+            mc, liq, vol, fd = _rv(zm, m, mc, liq, vol24.get(m), m in fdv)
             # 8.12.: the 24 h volume is on the row (a real zero reads "$0", a dash only when the source gave none)
             rows.append([num(rk, "{:.0f}"), tlink(m, sym), num(s, "{:.0f}"), num(f.get("starost_d"), "{:.0f} d"), usd(liq),
-                         usd(vol24.get(m)), _val(mc, m in fdv), _pct(f.get("pad_od_vrha")), _pct(f.get("od_dna_30d")),
+                         usd(vol), _val(mc, fd), _pct(f.get("pad_od_vrha")), _pct(f.get("od_dna_30d")),
                          num(f.get("volumen_trend"), "{:.1f}×"), _pct(f.get("povrat_7d")),
                          num(f.get("kol_7d"), "{:.0f}"), sxui.cell(sx_ops, sx_ins, m), esc(why)])
         b.append(table(["#", "Token", "Ocjena", "Starost", "Likvidnost", "Volumen 24 h", "Vrijednost", "Od vrha", "Od dna 30 d",
@@ -191,7 +221,7 @@ def page(qs):
             "Kako izgledaju tokeni koje želimo naći. Sličnost uzoru na popisu ispod mjeri koliko je token blizu ovom "
             "profilu (pad od vrha, koliko se puta oporavio, kretanje s BTC-om, volatilnost, likvidnost)."))
         b.append(table(["Token", "Tržišna vrijednost", "Od vrha (6 mj.)", "Oporavaka", "Udio oporavaka", "Korelacija s BTC",
-                        "Beta BTC", "30 dana"], _uzori(con, day, cfg["uzori"], fdv), empty="Uzori još nemaju povijest."))
+                        "Beta BTC", "30 dana"], _uzori(con, day, cfg["uzori"], fdv, zm), empty="Uzori još nemaju povijest."))
 
         try:
             b.append(sxui.section(sx_con, sx_ops, sx_ins))
@@ -249,10 +279,13 @@ def _whales(con, cfg):
         "i prati što još kupuju, i velike i male tokene. Kad više njih kupi isti token, to je znak da veći igrači ulaze; "
         "isti signal dobiva i skener novih tokena. Kupnja vlastitog dugoročnog tokena se ne broji.")]
     rows = []
-    for mint, r in sorted(buys.items(), key=lambda x: (-x[1]["n"], -x[1]["sol"]))[:40]:
+    top = sorted(buys.items(), key=lambda x: (-x[1]["n"], -x[1]["sol"]))[:40]
+    zm = _zapisi([m for m, _r in top])
+    for mint, r in top:
         sym, mc = _sym(con, mint)
+        mc, _lq, _v, fd = _rv(zm, mint, mc, fdv=mint in fdv)
         size = "–" if mc is None else "velik" if mc >= mx["veliki_mcap"] else "srednji" if mc >= mx["srednji_mcap"] else "mali"
-        rows.append([tlink(mint, sym), num(r["n"]), num(r["sol"], "{:,.1f}"), _val(mc, mint in fdv), esc(size),
+        rows.append([tlink(mint, sym), num(r["n"]), num(r["sol"], "{:,.1f}"), _val(mc, fd), esc(size),
                      ago(r["first"])])
     out.append(table(["Token", "Velikih holdera kupilo", "SOL ukupno", "Vrijednost", "Veličina", "Prva kupnja"], rows,
                      empty="Još nema: walleti velikih holdera čekaju prvu provjeru trejdova (registar walleta, nekoliko sati)."))
@@ -268,13 +301,16 @@ def _whales(con, cfg):
 def _listings(con, day):
     from dugo import holders
     rows, fdv = [], store.fdv_only(con)
-    for (mint,) in con.execute("SELECT DISTINCT mint FROM big_holders"):
+    mints = [m for (m,) in con.execute("SELECT DISTINCT mint FROM big_holders")]
+    zm = _zapisi(mints)
+    for mint in mints:
         sh, ch = holders.exchange_share(con, mint)
         r = con.execute("SELECT top_cex, all_cex, names FROM listings WHERE mint=? ORDER BY day DESC LIMIT 1", (mint,)).fetchone()
         if (ch or 0) < 0.01 and not r:
             continue
         sym, mc = _sym(con, mint)
-        rows.append(([tlink(mint, sym), _val(mc, mint in fdv), _share(sh), signed(None if ch is None else 100 * ch, "{:+.1f} pp"),
+        mc, _lq, _v, fd = _rv(zm, mint, mc, fdv=mint in fdv)
+        rows.append(([tlink(mint, sym), _val(mc, fd), _share(sh), signed(None if ch is None else 100 * ch, "{:+.1f} pp"),
                       num(r[0] if r else None, "{:.0f}"), num(r[1] if r else None, "{:.0f}")], ch or 0))
     rows.sort(key=lambda x: -x[1])
     return ("<h2>Burze i mogući listinzi</h2>" + tdesc(

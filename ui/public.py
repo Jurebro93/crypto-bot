@@ -1826,12 +1826,16 @@ def coin_list(lang):
         attrs = (f' data-q="{q}"' + (f" data-mc={r['mcap']:.0f}" if r["mcap"] else "")
                  + (f" data-c={r['chg24h']:.2f}" if r["chg24h"] is not None else "") + (f" data-r={coinseo.of9(ok, n)}" if n else ""))
         rugc = f"<a href={rug_u.format(s=r['slug'])}>{ok}/{n}</a>" if n else ""
+        # 9.12. (zapis/): only the fully diluted value is known: shown with its FDV mark, as on the hubs, never as a
+        # market cap and never as a dash where the coin page shows a value
+        fdv = coinseo._fdv_only(r)
+        mc = coinseo._mc(r, lang) if fdv else _usd(r['mcap'], lang)
         trs.append(f"<tr{attrs}><td class=mut>{r['rank']}</td><td><a href=\"{t['prof']}{r['slug']}\">{_icon(r['icon'], r['symbol'], r.get('mint'))}"
                    f"{esc(r['name'] or r['symbol'])}</a> <span class=mut>{esc(r['symbol'])}</span>"
-                   f"<div class='m mut'>{t['cols'][4]} {_usd(r['mcap'], lang)}</div></td>"
+                   f"<div class='m mut'>{mc if fdv else t['cols'][4] + ' ' + mc}</div></td>"
                    f"<td class=n>{_price(r['price'], lang)}</td><td class=n>{_chg(r['chg24h'], lang)}</td>"
                    f"<td class=n>{rugc}</td>"
-                   f"<td class='n x'>{_usd(r['mcap'], lang)}</td><td class='n x'>{_usd(r['liq'], lang)}</td>"
+                   f"<td class='n x'>{mc}</td><td class='n x'>{_usd(r['liq'], lang)}</td>"
                    f"<td class='n x'>{_int(r['holders'], lang)}</td><td class='n x'>{_usd(r['vol24'], lang)}</td></tr>")
     cols = tuple(t["cols"][:4]) + (x["rug_col"],) + tuple(t["cols"][4:])
     head = "".join(f"<th class='{'n' if j > 1 else ''}{' x' if j > 4 else ''}'>{c}</th>" for j, c in enumerate(cols))
@@ -1879,6 +1883,11 @@ def coin_page(slug, lang):
     r, hist = K.coin(slug)
     if not r:
         return None
+    # 8.12. (zapis/, prijedlog 10): the token's stored record first, so price, market cap, liquidity, 24 h volume and
+    # holders each have ONE value for everything below (ui/tokenstranica.coin_view). Without a record, or when that
+    # module fails, the list row as it is: the page is then exactly as before
+    r = _tp(lambda T: T.coin_view(r, lang), r)
+    zv = r.get("zapis_view") or {}
     t, base_t = C[lang], L[lang]
     o = K.ours(r["mint"], PUBLIC_DELAY_S)
     from ui import bogatije as B
@@ -1889,17 +1898,22 @@ def coin_page(slug, lang):
     same = name.lower().lstrip("$") == sym.lower().lstrip("$")
     a = json.loads(r["audit"] or "{}")
     hold = _int(r["holders"], lang)
+    vol_txt = "$0" if zv.get("vol0") else _usd(r["vol24"], lang)    # a measured zero is "$0", not "we do not know"
+    liq_txt = "$0" if zv.get("liq0") else _usd(r["liq"], lang)
     summary = t["summary"].format(name=name, rank=r["rank"] or "–", mcap=_usd(r["mcap"], lang), holders=hold,
-                                  liq=_usd(r["liq"], lang), vol=_usd(r["vol24"], lang),
+                                  liq=liq_txt, vol=vol_txt,
                                   chg=(_loc(f"{r['chg24h']:+.1f}", lang) + "%" if r["chg24h"] is not None else "–"))
     c24 = r["chg24h"]
     chg_card = (f"<b class={'pos' if c24 > 0 else 'neg'}>{_loc(f'{c24:+.1f}', lang)}%</b>" if c24 is not None else "<b>–</b>")
+    labs = [zv.get("labels", {}).get(i, lab) for i, lab in enumerate(t["cards"])]   # a card is named by what it shows
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
-                    for v, lab in zip((_price(r["price"], lang), _usd(r["mcap"], lang), chg_card, hold, _usd(r["liq"], lang),
-                                       _usd(r["vol24"], lang)), t["cards"]))
+                    for v, lab in zip((_price(r["price"], lang), zv.get("fdv_txt") or _usd(r["mcap"], lang), chg_card,
+                                       hold, liq_txt, vol_txt), labs))
     # 7.12. (audit coin-10): ONE holder count on the page, Jupiter's (the card, the rug check, the FAQ). The chart and
     # the trend sentence read the same count from our snapshots of the list, never the other daily count (dugo.db)
-    hp, hsrc = _hist_or_day(hist, "holders", K.day_series(r, 1, r["holders"]), t)
+    # 8.12. (zapis/): when the page's count is not Jupiter's (the record's own count), Jupiter's history is not drawn
+    jup_count = zv.get("hold_kind", "jup") == "jup"
+    hp, hsrc = _hist_or_day(hist, "holders", K.day_series(r, 1, r["holders"]), t) if jup_count else ([], "")
     # 3.12. (SEO): the price / market cap history with range toggles and tooltips, from our daily closes
     # 7.12. (audit): the token-page snapshot's daily closes first, the same series its "Change 7 / 30 / 90 days" row
     # reads, so the 30-day sentence, the chart and the statistics never disagree; our own candles without a snapshot
@@ -2005,7 +2019,7 @@ def coin_page(slug, lang):
     else:
         segs, seg_t = [], ""
     rug = B.rug_card(checks, lang, segs, seg_t, checked_ts=r.get("updated"))
-    hold_series = [(h["ts"], h["holders"]) for h in hist if h["holders"]]   # the card's own count over time
+    hold_series = [(h["ts"], h["holders"]) for h in hist if h["holders"]] if jup_count else []   # the card's own count
     cst = (sd.get("calls") or {}).get("stats") or {}
     summary2 = B.coin_summary(sym, pxs, hold_series, cst, {"checks": checks}, lang)
     clist = [c for c in (sd.get("calls") or {}).get("list") or [] if c.get("clean", 1) and c.get("who")
@@ -2045,7 +2059,10 @@ def coin_page(slug, lang):
             f"<p class=lead>{summary}</p>{B.updated(upd, lang)}</section>"
             + _tp(lambda T: T.frozen_note(snap, lang))
             + (f"<p class=rq-sum>{summary2}</p>" if summary2 else "")
-            + f"<div class=cards>{cards}</div>{charts}{rug}{lock}"
+            + f"<div class=cards>{cards}</div>{zv.get('note') or ''}"
+            + _tp(lambda T: T.raspon_html(r["mint"], lang))   # 8.12. (prijedlog 5): the ONE range, under the price
+            + charts + _tp(lambda T: T.novcanici_html(r["mint"], lang, sym=r["symbol"]))   # 8.12. (prijedlog 8)
+            + f"{rug}{lock}"
             f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
             f"{scat}{calls}{inf_chips}{_tp(lambda T: T.coin_extra(r, lang, snap))}{addr}{faq_html}"
             f"{_seo_extra(lambda S: S.more(r, lang, 'coin'))}"

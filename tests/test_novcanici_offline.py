@@ -151,7 +151,7 @@ class ListPage(unittest.TestCase):
     def test_hero_rows_and_columns(self):
         title, html = self.render({})
         self.assertEqual(title, "Novčanici")
-        self.assertIn("Koga kopirati", html)
+        self.assertIn("Na vrhu liste", html)                           # 8.12. (prijedlog 8): not "Koga kopirati"
         hero = html[:html.index('class="ms-seg"')]
         self.assertIn("PROVEN", hero)                                  # the first proven of the recommendation order
         self.assertIn("<b>GIGAFROG</b>", hero)
@@ -160,7 +160,7 @@ class ListPage(unittest.TestCase):
         lst = html[html.index("data-rt"):]
         self.assertNotIn("SNIPE", lst)                                 # a bad label: not on the copy list
         self.assertLess(lst.index("/wallet/BEST"), lst.index("/wallet/PROVEN"))   # 11.11.: by Ocjena
-        self.assertIn("dokazan dvaput", lst)                           # the bot's own marks next to the name
+        self.assertIn("u plusu i na novijima", lst)                    # the bot's own marks next to the name
         self.assertIn("pratimo ga", lst)                               # 8.12.: the Autopilot is shut down, the mark says
         self.assertNotIn("Autopilot", lst)                             # what is true today
         for col in ("Ocjena", "ROI %", "Medijan/trade", "Win (donja granica)", "Koncentracija", "Kopirljivo", "Drži",
@@ -188,11 +188,11 @@ class ListPage(unittest.TestCase):
     def test_empty_copy_list(self):
         self.ws = [_w("SNIPE", 0, ["sniper"])]
         _, html = self.render({})
-        self.assertIn("Trenutno nema dokazanih novčanika", html)
+        self.assertIn("Trenutno nema novčanika na ovoj listi", html)
         self.ws = [_w("FEW", 50, closed=4)]
         _, html = self.render({})
-        self.assertIn("Trenutno nema dokazanih novčanika", html)
-        self.assertIn("Još nisu dokazani", html)                       # the unproven one tap below
+        self.assertIn("Trenutno nema novčanika na ovoj listi", html)
+        self.assertIn("Još nisu na listi", html)                       # the unproven one tap below
         self.ws = []
         _, html = self.render({})
         self.assertIn("Rang za kopiranje još nije izračunat", html)

@@ -75,6 +75,8 @@ class Pregled(unittest.TestCase):
         from ui import pages
         import run_ui  # noqa: F401
         title, body = pages.wallets({})
-        self.assertLess(body.find("Za kopiranje"), body.find("Aktivnost"))   # copy list first, activity last
+        # copy list first ("Za kopiranje" until 8.12., prijedlog 8), activity last
+        self.assertLess(body.find("Rani na tokenima koji su kasnije rasli"), body.find("Aktivnost"))
+        self.assertGreater(body.find("Rani na tokenima koji su kasnije rasli"), 0)
         # 10.11. (Jure, prijedlog 5.1): the box lives only on Pregled now; Novčanici start with their own list
         self.assertNotIn("Prijedlog za danas", body)

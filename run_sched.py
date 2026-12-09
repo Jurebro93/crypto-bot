@@ -335,6 +335,10 @@ JOBS = [
     # 20.11. (vlasnik: BTC, Fear & Greed i volumen meme platformi uz skokove i padove tokena; market/trziste.py): analysis
     # only, local databases + one free DefiLlama call (the first run backfills: up to 6 free calls); light, nice 10
     ("trziste", every, (["run_market.py", "trziste"], float(os.environ.get("TRZISTE_EVERY_MIN", "360")), True)),
+    # 8.12. (revizija 7.12., prijedlog 10; vlasnik odobrio): one record per token (price, value, liquidity, volume,
+    # holders, each with its source and time) from the databases we already fill into zapis.db, read by the token
+    # pages; no network, read-only on the sources, nice 10, light, no lock; the first run creates the empty tables
+    ("zapis", every, (["zapis/pisi.py", "prolaz"], float(os.environ.get("ZAPIS_EVERY_MIN", "10")), True)),
     # 8.12. (revizija 7.12., raspon; vlasnik odobrio): one latched range calculation from midcap.db into raspon.db; no
     # network, read-only on midcap.db, at most 60 s a pass, nice 10; only the closed 4-hour steps, so hourly is enough
     ("raspon", every, (["raspon/posao.py", "prolaz"], float(os.environ.get("RASPON_EVERY_MIN", "60")), True)),

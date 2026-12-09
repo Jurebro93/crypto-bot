@@ -32,6 +32,13 @@ T = {
         sc_cols=("Scenario", "Price", "Market cap needed", "Comparable coin today"),
         sc_names=(("-50%", 0.5), ("Today", 1.0), ("2x", 2), ("5x", 5), ("10x", 10)),
         sc_none="bigger than any meme coin in our list",
+        pp_lead_fdv="{name} trades at {price}. We have no market cap for it, only its fully diluted value (FDV) of "
+                    "{fdv} (#{rank} Solana meme coin). Instead of guessing a price, we show what our live signals say "
+                    "right now.",
+        sc_fdv="These scenarios need a market cap. For {sym} we only know the fully diluted value, so we do not "
+               "compute them.",
+        fdv_t="FDV is the fully diluted value: the value of every token that will ever exist, not only those in "
+              "circulation. We have no market cap for this coin.",
         sig_h="Live signals", sig_lead="{pos} of {n} signals point up, {neg} point down.",
         sig_cols=("Signal", "Now", "Reading"),
         up="up", down="down", flat="neutral",
@@ -121,6 +128,12 @@ T = {
         sc_cols=("Scenarij", "Cijena", "Potreban market cap", "Usporediv coin danas"),
         sc_names=(("-50%", 0.5), ("Danas", 1.0), ("2x", 2), ("5x", 5), ("10x", 10)),
         sc_none="veće od bilo kojeg meme coina na našoj listi",
+        pp_lead_fdv="{name} trenutno vrijedi {price}. Market cap za njega nemamo, samo potpuno razrijeđenu vrijednost "
+                    "(FDV) od {fdv} (#{rank} Solana meme coin). Umjesto da nagađamo cijenu, pokazujemo što naši živi "
+                    "signali sad kažu.",
+        sc_fdv="Ovi scenariji traže market cap. Za {sym} znamo samo potpuno razrijeđenu vrijednost pa ih ne računamo.",
+        fdv_t="FDV je potpuno razrijeđena vrijednost: vrijednost svih tokena koji će ikad postojati, ne samo onih u "
+              "optjecaju. Market cap za ovaj coin nemamo.",
         sig_h="Živi signali", sig_lead="{pos} od {n} signala pokazuje gore, {neg} dolje.",
         sig_cols=("Signal", "Sada", "Očitanje"),
         up="gore", down="dolje", flat="neutralno",
@@ -214,16 +227,40 @@ def _price(x, lang):
     return _num(_P()._price(x), lang)
 
 
-def _load(slug):
+def _load(slug, lang="en"):
     from ui import coins as K
     if not SLUG.fullmatch(slug or ""):
         return None
     r, hist = K.coin(slug)
     if not r:
         return None
+    r = _view(r, lang)
     r["a"] = json.loads(r.get("audit") or "{}")
     r["hist"] = hist
     return r
+
+
+def _view(r, lang):
+    """8.12. (zapis/, prijedlog 10 korak 3): the coin's numbers as its own page prints them (the stored record while
+    fresh, ui/tokenstranica.coin_view), so the price prediction, how-to-buy and rug-check pages agree with it.
+    Without the record, or on any error: the stored row as before."""
+    try:
+        from ui import tokenstranica as TS
+        return TS.coin_view(r, lang)
+    except Exception:  # noqa: BLE001
+        return r
+
+
+def _fdv_only(r):
+    return (r.get("zapis_view") or {}).get("mcap_kind") == "fdv" and bool((r.get("zapis_view") or {}).get("fdv"))
+
+
+def _mc(r, lang):
+    """A list's market cap cell: the market cap, or the fully diluted value with a short "FDV" mark that says what it
+    is (never printed as a market cap)."""
+    if _fdv_only(r):
+        return (f'{_usd(r["zapis_view"]["fdv"], lang)} <span class=mut title="{esc(T[lang]["fdv_t"])}">FDV</span>')
+    return _usd(r.get("mcap"), lang)
 
 
 def _dd(s):
@@ -451,7 +488,7 @@ def rug_bars(have, up, mid, down):
 def prediction(slug, lang):
     from ui import coins as K
     P = _P()
-    r = _load(slug)
+    r = _load(slug, lang)
     if not r:
         return None
     t = T[lang]
@@ -474,11 +511,17 @@ def prediction(slug, lang):
     svg = K.svg_line(pts, color="#2a78d6", label=t["chart_h"].format(sym=sym)) if len(pts) >= 2 else ""
     chart = (f"<div class=card style='padding:18px;margin:20px 0'><b style='font-size:16px'>{t['chart_h'].format(sym=sym)}"
              f"</b> <span class=mut style='font-size:13px'>· {t['chart_src']}</span>{svg}</div>") if svg else ""
-    lead = t["pp_lead"].format(name=name, price=_price(r["price"], lang), mcap=_usd(r["mcap"], lang),
-                               rank=r.get("rank") or "–")
+    if _fdv_only(r):   # 8.12.: only the fully diluted value is known: never called a market cap, no scenarios on it
+        lead = t["pp_lead_fdv"].format(name=name, price=_price(r["price"], lang),
+                                       fdv=_usd(r["zapis_view"]["fdv"], lang), rank=r.get("rank") or "–")
+        scen = f"<p>{t['sc_fdv'].format(sym=sym)}</p>"
+    else:
+        lead = t["pp_lead"].format(name=name, price=_price(r["price"], lang), mcap=_usd(r["mcap"], lang),
+                                   rank=r.get("rank") or "–")
+        scen = _table(t['sc_cols'], sc)
     body = (f"<article class=art><section class=ph1><div class=crumb><a href={t['coin'].format(s=slug)}>← {sym}</a></div>"
             f"<h1>{t['pp_h1'].format(sym=sym)}</h1><p class=lead>{lead}</p></section>{chart}"
-            f"<h2>{t['sc_h'].format(sym=sym)}</h2>{_table(t['sc_cols'], sc)}"
+            f"<h2>{t['sc_h'].format(sym=sym)}</h2>{scen}"
             f"<h2>{t['sig_h']}</h2><p>{t['sig_lead'].format(pos=pos, n=len(sig), neg=neg)}</p>"
             f"{_table(t['sig_cols'], sig_rows)}<p class=note>{t['pp_how']}</p>{_lock(lang)}"
             f"<p class=note>{t['nfa']}</p></article>{more(r, lang, 'pp')}")
@@ -491,7 +534,7 @@ def how_to_buy(slug, lang):
     from ui import coins as K
     from ui.blogviz import grid
     P = _P()
-    r = _load(slug)
+    r = _load(slug, lang)
     if not r:
         return None
     t = T[lang]
@@ -524,7 +567,7 @@ def how_to_buy(slug, lang):
 
 def rug_check(slug, lang):
     P = _P()
-    r = _load(slug)
+    r = _load(slug, lang)
     if not r:
         return None
     t = T[lang]
@@ -563,7 +606,7 @@ def hub(kind, lang):
         ok, n = score(x)
         link = t["buy"].format(s=x["slug"])
         out.append((x.get("rank") or "", f"<a href={link}>{esc(x['symbol'] or x['slug'])}</a> "
-                    f"<span class=mut>{esc((x['name'] or '')[:30])}</span>", _usd(x["mcap"], lang), f"{ok}/{n}"))
+                    f"<span class=mut>{esc((x['name'] or '')[:30])}</span>", _mc(x, lang), f"{ok}/{n}"))
     body = (f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t['hb_h1']}</h1>"
             f"<p class=lead>{t['hb_lead']}</p></section>{_table(t['hub_cols'], out, 2)}{_lock(lang)}")
     return P._shell(lang, t["hb_title"], t["hb_desc"], T["en"]["buy_hub"], T["hr"]["buy_hub"], body)
@@ -724,7 +767,7 @@ def rug_hub(rows, lang):
         q = esc(" ".join(str(v or "") for v in (r["name"], r["symbol"], r["slug"])).lower())
         trs.append(f"<tr data-q=\"{q}\"" + (f" data-r={of9(ok, n)} data-f={1 if ok == n else 0}" if n else "") + ">"
                    f"<td>{r.get('rank') or ''}</td><td><a href={t['rug'].format(s=r['slug'])}>{esc(r['symbol'] or r['slug'])}</a> "
-                   f"<span class=mut>{esc((r['name'] or '')[:30])}</span></td><td class=n>{_usd(r['mcap'], lang)}</td>"
+                   f"<span class=mut>{esc((r['name'] or '')[:30])}</span></td><td class=n>{_mc(r, lang)}</td>"
                    f"<td class=n>{f'{ok}/{n}' if n else ''}</td></tr>")
     head = "".join(f"<th{' class=n' if j >= 2 else ''}>{h}</th>" for j, h in enumerate(t["hub_cols"]))
     upd = max((r.get("updated") or 0 for r in rows), default=0)
@@ -836,8 +879,11 @@ LIST_N = 25
 
 
 def _pick(kind, rows):
+    """A daily list's coins in its order. 8.12. (zapis/): which coins make the list reads the list's own values
+    (ui/coins.live), as before the record; the rows then print the record's numbers."""
+    from ui import coins as K
     if kind == "gainers":
-        rows = [x for x in rows if (x.get("liq") or 0) >= 25_000 and x.get("chg24h") is not None]
+        rows = [x for x in rows if (K.live(x, "liq") or 0) >= 25_000 and x.get("chg24h") is not None]
         return sorted(rows, key=lambda x: -x["chg24h"])
     if kind == "trending":
         return sorted([x for x in rows if x.get("traders24")], key=lambda x: -x["traders24"])
@@ -872,7 +918,7 @@ def daily(kind, lang):
                   f"{esc((x['name'] or '')[:24])}</div>", ""),
                  (_price(x["price"], lang), "n x"),
                  (_num(P._chg(x["chg24h"]), lang) if x.get("chg24h") is not None else "–", "n"),
-                 (_usd(x["mcap"], lang), "n x"), (f"<a href={t['rug'].format(s=x['slug'])}>{ok}/{n}</a>", "n")]
+                 (_mc(x, lang), "n x"), (f"<a href={t['rug'].format(s=x['slug'])}>{ok}/{n}</a>", "n")]
         if m is not None:
             cells.insert(4, (m, "n"))
         trs.append("<tr>" + "".join(f"<td class='{c}'>{v}</td>" for v, c in cells) + "</tr>")
