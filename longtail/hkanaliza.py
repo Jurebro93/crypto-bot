@@ -1684,18 +1684,21 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
         fbs.append({"wallet": w, "ts": ts, "prior": {"n": n, "x2": x2, "dead": dead},
                     "tracked": bool(ctx.get("tracking") and ctx["tracking"].at(w, te))})
     look = _lookalikes(r, f, fv, fates, ctx, recs_by)
-    spot = []
+    spot, spot_f = [], set()
     matched = [h for h in held if h["direction"] == "up" and
                all(fv.get(fk["key"]) for fk in h["factors"]) and h["entry"] == _entry_label(r[R_EID])]
     for h in matched[:2]:
         spot.append("Same entry and conditions: " + h["text"])
+        spot_f.update(fk["key"] for fk in h["factors"])
     for lk in look:
         # 9.12. (review): the lookalike's conditions taken once; popped inside the loop they were gone after the
         # first condition, and every later one was listed as missing whatever the lookalike had
         lk_fv = lk.pop("_fv", None) or {}
-        diff = [FLABEL[k] for k in FKEYS if fv.get(k) and not lk_fv.get(k)]
+        diff = [k for k in FKEYS if fv.get(k) and not lk_fv.get(k)][:2]
         if diff:
-            spot.append(f"Unlike {lk['symbol']} (similar start, died), it had: " + "; ".join(diff[:2]) + ".")
+            spot.append(f"Unlike {lk['symbol']} (similar start, died), it had: " + "; ".join(FLABEL[k] for k in diff)
+                        + ".")
+            spot_f.update(diff)
     if not spot:
         spot.append("Watch the same entry and compare with the lookalikes below: a similar start often ended in a "
                     "death within days. Not financial advice.")
@@ -1704,23 +1707,20 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
     snap = dex_snaps.get(tok) or {}
     s_last = snap.get("2h") or snap.get("30m") or {}
     hd = _q_one(ctx, "holders_full", pool)
-    mts = ctx["mentions"].get(tok, ())
-    ment = {}
-    for t in mts:
-        if created - DAY <= t <= created + WEEK:
-            h0 = t - t % H
-            ment[h0] = ment.get(h0, 0) + 1
+    ment, ment_win = _mention_hours(ctx["mentions"].get(tok, ()), created, te)
     return {
         "slug": _slug(sym, pool), "token": tok, "pool": pool, "name": f.get("name"), "symbol": sym,
         "launchpad": f.get("launchpad"), "graduated_ts": created, "fdv_grad": f.get("fdv0"),
         "entry": entry, "fallback": fallback,
         "top": {"ts": r[R_TTOP], "x_from_entry": r[R_TOP], "mcap": _r(top_mcap, 0)},
         "after": after, "why": why[:6], "spot_next": spot[:3], "timeline": tl,
+        # 9.12. (judge audit): the conditions the "how to spot" lines name (the pages say how a reader can use them)
+        "spot_factors": [k for k in FKEYS if k in spot_f],
         "first_buyers": fbs,
         "tracked_wallets": [{"wallet": w, "ts": t, "side": s, "sol": _r(sol, 3)} for t, w, s, sol in tracked[:20]
                             if _wallet_ok(w)],
         "calls": [{"handle": h, "ts": t, "mcap": _r(mc, 0), "before_entry": t < te} for t, h, mc in calls[:20]],
-        "mentions": [{"ts": k, "n": v} for k, v in sorted(ment.items())][:200],
+        "mentions": ment, "mentions_window": ment_win,
         "dex": {"paid_profile_ts": next((t for t, k in (paid or []) if k == "tokenProfile"), None),
                 "paid": [{"ts": t, "kind": k, "before_entry": t < te} for t, k in (paid or [])][:10],
                 "website": s_last.get("website") or None, "x": s_last.get("x") or None,
@@ -1731,6 +1731,29 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
         "holders": hd,
         "lookalikes": look,
     }
+
+
+def _mention_hours(mts, created, te, max_rows=200):
+    """Mentions per hour for a winner's table, and its window. 9.12. (judge audit): the table covered one day before
+    bonding to 7 days after, while the reason "a mention before the entry" counts every earlier mention, so a reason
+    could sit next to an empty or later-only table. The window now starts at the earliest mention counted before the
+    entry (or a day before bonding, whichever is earlier) and ends 7 days after bonding, or at the last hour shown when
+    the table is cut at max_rows hours."""
+    mts = sorted(mts)
+    before = bisect.bisect_left(mts, te)
+    start = min(created - DAY, mts[0]) if before else created - DAY
+    start -= start % H
+    end = created + WEEK
+    ment = {}
+    for t in mts:
+        if start <= t <= end:
+            h0 = t - t % H
+            ment[h0] = ment.get(h0, 0) + 1
+    rows = [{"ts": k, "n": v} for k, v in sorted(ment.items())]
+    if len(rows) > max_rows:
+        rows = rows[:max_rows]
+        end = rows[-1]["ts"] + H - 1
+    return rows, {"from": int(start), "to": int(end), "before_entry": before, "entry_ts": te}
 
 
 def _q_one(ctx, key, pool):
@@ -2029,6 +2052,7 @@ SAMPLE = {
         "top": {"ts": 1795100000, "x_from_entry": 4.0, "mcap": 1000000},
         "after": {"h24_x": 1.5, "d7_x": 0.6, "now_x": 0.2},
         "why": ["SAMPLE: at least one influencer call before the entry."], "spot_next": ["SAMPLE spot."],
+        "spot_factors": ["calls1"],
         "timeline": [{"ts": 1795000000, "kind": "bonding", "text": "SAMPLE bonded."},
                      {"ts": 1795010000, "kind": "entry", "text": "SAMPLE entry."},
                      {"ts": 1795100000, "kind": "top", "text": "SAMPLE top."}],
@@ -2037,6 +2061,7 @@ SAMPLE = {
         "tracked_wallets": [], "calls": [{"handle": "sample_caller", "ts": 1795005000, "mcap": 180000,
                                           "before_entry": True}],
         "mentions": [{"ts": 1795003600, "n": 2}],
+        "mentions_window": {"from": 1794913600, "to": 1795604800, "before_entry": 2, "entry_ts": 1795010000},
         "dex": {"paid_profile_ts": 1795002000, "paid": [{"ts": 1795002000, "kind": "tokenProfile",
                                                          "before_entry": True}],
                 "website": None, "x": None, "telegram": None, "boosts": None, "as_of": None, "orders_read": True},

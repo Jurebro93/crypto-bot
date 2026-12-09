@@ -1309,6 +1309,23 @@ class TestJudgeAuditBoxes(unittest.TestCase):
         self.assertEqual(box["title"], "In the past: more often still trading 7 days after bonding")
         self.assertNotIn("alive", " ".join([box["title"]] + box["lines"]))
 
+    def test_mentions_window_starts_at_the_earliest_counted_mention(self):
+        created = 1_000_000 * H
+        te = created + 6 * H
+        mts = [created - 3 * DAY + 600, created + 2 * H + 5, created + 3 * DAY]
+        rows, win = K._mention_hours(mts, created, te)
+        self.assertEqual(win["before_entry"], 2)
+        self.assertEqual(win["from"], created - 3 * DAY)
+        self.assertEqual(win["to"], created + 7 * DAY)
+        self.assertEqual([r["ts"] for r in rows], [created - 3 * DAY, created + 2 * H, created + 3 * DAY])
+        # no mention before the entry: the window starts a day before bonding, as before
+        rows, win = K._mention_hours([created + 3 * DAY], created, te)
+        self.assertEqual((win["from"], win["before_entry"], len(rows)), (created - DAY, 0, 1))
+        # cut at max_rows hours: the window ends at the last hour shown
+        rows, win = K._mention_hours([created + i * H for i in range(10)], created, te, max_rows=4)
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(win["to"], created + 4 * H - 1)
+
 
 class TestJudgeAuditFixture(Base):
     def test_rules_carry_the_newest_sentence_and_price_counts(self):
@@ -1327,6 +1344,21 @@ class TestJudgeAuditFixture(Base):
                 self.assertIn(lead, (nt, K.WEAK_LEAD + nt[0].lower() + nt[1:]))
         for b in self.d["boxes"]:
             self.assertNotIn("alive", " ".join([b["title"]] + b["lines"]))
+
+    def test_winner_mentions_window_and_spot_factors(self):
+        n_spot = 0
+        for w in self.d["winners"]:
+            win = w["mentions_window"]
+            self.assertEqual(win["entry_ts"], w["entry"]["ts"])
+            self.assertLessEqual(win["from"], w["graduated_ts"] - DAY)
+            self.assertTrue(all(win["from"] <= m["ts"] <= win["to"] for m in w["mentions"]))
+            rows = {x["slug"]: x for x in self.d["social"]["rows"]}
+            self.assertEqual(win["before_entry"], rows[w["slug"]]["mentions_before_entry"])
+            for k in K.FKEYS:
+                if any(K.FLABEL[k] in s for s in w["spot_next"]):
+                    self.assertIn(k, w["spot_factors"])
+            n_spot += len(w["spot_factors"])
+        self.assertGreater(n_spot, 0)
 
 
 if __name__ == "__main__":

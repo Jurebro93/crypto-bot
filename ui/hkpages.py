@@ -121,6 +121,17 @@ T = {
         w_tw="Wallets MemeSonar follows: their trades in this token", buy="buy", sell="sell",
         w_calls="Influencer calls", c_handle="Account", c_mcap="Market value at the call",
         w_ment="Mentions over time", c_ment="Mentions",
+        # 9.12. (judge audit): the table's window, so a reason "a mention before the entry" never sits next to an
+        # empty or later-only table
+        ment_win="Mentions per hour from {a} to {b} UTC. The window starts at the earliest mention before the entry, "
+                 "or a day before bonding if that is earlier, so every mention a reason counts is in it. Before the "
+                 "entry ({e} UTC): {n}.",
+        # 9.12. (judge audit): the first-buyer condition cannot be checked on a live token on our public pages
+        spot_fb="The first-buyer condition (a first buyer whose earlier tokens went 2x at least half the time) cannot "
+                "be checked on a live token from our public pages: the token check does not show first buyers yet. "
+                "What you can do: compare a new token's first buyers (its earliest trades on a Solana explorer) with "
+                "the addresses on the Wallets page, each listed with its record.",
+        spot_fb_link="Wallets →",
         w_dex="DexScreener", dex_paid="Paid DexScreener profile ordered {d}.", dex_nopaid="No paid DexScreener profile "
                                                                                           "seen.",
         dex_orders="Paid DexScreener orders (dated):", dex_before=" (before the entry)", dex_after=" (after the entry)",
@@ -219,6 +230,14 @@ T = {
         w_tw="Novčanici koje MemeSonar prati: njihovi tradeovi u ovom tokenu", buy="kupnja", sell="prodaja",
         w_calls="Pozivi influencera", c_handle="Račun", c_mcap="Tržišna vrijednost pri pozivu",
         w_ment="Spominjanja kroz vrijeme", c_ment="Spominjanja",
+        ment_win="Spominjanja po satu od {a} do {b} UTC. Razdoblje počinje najranijim spominjanjem prije ulaza ili "
+                 "danom prije bondanja ako je to ranije, pa je u njemu svako spominjanje koje razlog broji. Prije "
+                 "ulaza ({e} UTC): {n}.",
+        spot_fb="Uvjet o prvom kupcu (prvi kupac čiji su raniji tokeni barem u pola slučajeva dosegli 2x) ne može se "
+                "provjeriti na živom tokenu s naših javnih stranica: provjera tokena još ne prikazuje prve kupce. Što "
+                "možeš: usporediti prve kupce novog tokena (njegove najranije tradeove na Solana exploreru) s adresama "
+                "na stranici Novčanici, gdje je uz svaku navedena njezina povijest.",
+        spot_fb_link="Novčanici →",
         w_dex="DexScreener", dex_paid="Plaćeni DexScreener profil naručen {d}.",
         dex_nopaid="Plaćeni DexScreener profil nije viđen.",
         dex_orders="Plaćene DexScreener narudžbe (s datumom):", dex_before=" (prije ulaza)", dex_after=" (nakon ulaza)",
@@ -1484,10 +1503,34 @@ def _mentions(lang, w):
             for m in (_d(x) for x in _l(w.get("mentions"))) if _isnum(m.get("ts")) and _isnum(m.get("n"))]
     if not rows:
         return ""
-    return f"<h2 id=mentions class=s>{esc(t['w_ment'])}</h2>" + _tw([(t["c_time"], 1), (t["c_ment"], 1)], rows)
+    # 9.12. (judge audit): the table says its window (lane HK-ANALIZA: mentions_window, optional)
+    win = _d(w.get("mentions_window"))
+    note = ""
+    if all(_isnum(win.get(k)) for k in ("from", "to", "entry_ts", "before_entry")):
+        note = (f"<p class=hk-note>{esc(t['ment_win'].format(a=_stamp(win['from']), b=_stamp(win['to']), e=_stamp(win['entry_ts']), n=_num(win['before_entry'], lang)))}"
+                "</p>")
+    return (f"<h2 id=mentions class=s>{esc(t['w_ment'])}</h2>" + note
+            + _tw([(t["c_time"], 1), (t["c_ment"], 1)], rows))
 
 
+FB_GOOD_EN = "a first buyer whose earlier tokens went 2x at least half the time"
 STILL_EN = "Still trading does not mean the price held"
+
+
+def _spot(lang, w, items):
+    """How to spot the next one; 9.12. (judge audit): when its lines name the first-buyer condition, how a reader can
+    use it (the Wallets page; the token check does not show first buyers yet)."""
+    t = T[lang]
+    block = _list_block("spot", t["w_spot"], items)
+    if not block:
+        return ""
+    keys = w.get("spot_factors")
+    fb = ("fb_good" in [_s(k) for k in keys] if isinstance(keys, list)
+          else any(FB_GOOD_EN in _s(x) for x in _l(w.get("spot_next"))))
+    if fb:
+        block += (f"<p class=hk-note>{esc(t['spot_fb'])} <a href=\"{path_of('wallets', lang)}\">"
+                  f"{esc(t['spot_fb_link'])}</a></p>")
+    return block
 
 
 def _dex(lang, w):
@@ -1606,7 +1649,7 @@ def render_winner(lang, d, w):
     def tr_list(lg, xs):
         return [_tr(lg, _s(i), d, texts) for i in _l(xs)]
     for fn in (lambda lg, x: _facts(lg, x, d), lambda lg, x: _list_block("why", t["w_why"], tr_list(lg, x.get("why"))),
-               lambda lg, x: _list_block("spot", t["w_spot"], tr_list(lg, x.get("spot_next"))),
+               lambda lg, x: _spot(lg, x, tr_list(lg, x.get("spot_next"))),
                _timeline, _first_buyers, _tracked, _calls, _mentions, _dex, _creator, _holders, _lookalikes):
         out.append(_block(fn, lang, w))
     out.append(f"<p class=hk-more><a href=\"{path_of('winners', lang)}\">← {esc(t['w_back'])}</a></p>")

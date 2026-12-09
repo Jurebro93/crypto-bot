@@ -788,7 +788,7 @@ class CroatianFromLaneA(unittest.TestCase):
           "entries measured", "hourly candles", "Free data only", "The intervals",
           # 9.12. (judge audit): the boxes lead with the newest period; "still trading" is not the price holding
           "Over the whole period", "does not mean", "The effect has weakened", "Too few such", "were still trading",
-          "Not financial advice.")
+          "Not financial advice.", "Mentions per hour", "first-buyer condition")
 
     @classmethod
     def setUpClass(cls):
@@ -927,7 +927,7 @@ class JudgeReadWinner(unittest.TestCase):
 
 class JudgeAuditPages(unittest.TestCase):
     """9.12. (judge audit, second read): the main finding is the first box's lead and is not repeated in the box list
-    on the overview."""
+    on the overview; the mentions table says its window; "how to spot" says how to use the first-buyer condition."""
 
     def test_overview_headline_is_the_first_box_and_not_repeated(self):
         d = fixture()
@@ -945,6 +945,39 @@ class JudgeAuditPages(unittest.TestCase):
         self.assertIn("medijan cijene bio je 0,05x cijene pri ulazu (n = 816)", _plain(K.overview_finding("hr", d)))
         d["rules"][0]["held"] = False                                     # no held rule behind it: no headline box
         self.assertIn("No rule held", _plain(K.overview_finding("en", d)))
+
+    def winner(self):
+        d = fixture()
+        w = d["winners"][0]
+        w["mentions_window"] = {"from": 1764000000 - 8 * 86400, "to": 1764000000 + 2 * 86400, "before_entry": 4,
+                                "entry_ts": 1764000000 - 5 * 86400 + 1800}
+        w["spot_factors"] = ["fb_good"]
+        return d, w
+
+    def test_mentions_table_says_its_window(self):
+        d, w = self.winner()
+        en, hr = _plain(K._mentions("en", w)), _plain(K._mentions("hr", w))
+        self.assertIn("Mentions per hour from 2025-11-16 16:00 to 2025-11-26 16:00 UTC.", en)
+        self.assertIn("Before the entry (2025-11-19 16:30 UTC): 4.", en)
+        self.assertIn("Spominjanja po satu od 2025-11-16 16:00 do 2025-11-26 16:00 UTC.", hr)
+        self.assertIn("Prije ulaza (2025-11-19 16:30 UTC): 4.", hr)
+        del w["mentions_window"]                                          # an older cache: the table as before
+        self.assertNotIn("Mentions per hour", _plain(K._mentions("en", w)))
+
+    def test_spot_says_how_to_use_the_first_buyer_condition(self):
+        d, w = self.winner()
+        for lang, want, path in (("en", "the token check does not show first buyers yet", "/hackathon/wallets"),
+                                 ("hr", "provjera tokena još ne prikazuje prve kupce", "/hr/hackathon/novcanici")):
+            h = K.render_winner(lang, d, w)
+            spot = h.split("id=spot", 1)[1].split("<h2", 1)[0]
+            self.assertIn(want, _plain(spot), lang)
+            self.assertIn(f'href="{path}"', spot, lang)
+        w["spot_factors"] = ["calls1"]
+        self.assertNotIn("first buyers yet", _plain(K.render_winner("en", d, w)))
+        del w["spot_factors"]                                             # an older cache: from the lines
+        w["spot_next"] = ["Same entry and conditions: In the past, tokens with a first buyer whose earlier tokens "
+                          "went 2x at least half the time (3+ finished tokens) went 2x (n = 40)."]
+        self.assertIn("first buyers yet", _plain(K.render_winner("en", d, w)))
 
 
 if __name__ == "__main__":
