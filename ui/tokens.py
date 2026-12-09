@@ -598,10 +598,18 @@ def _sym(t):
     return t.get("symbol") or (m[:4] + "…" + m[-4:])
 
 
+# 8.12. (prijedlog 10 korak 3, stavka 5): the short mark next to a value that is only the fully diluted one, and what it
+# means (the app translates the title through ui/i18n_en.json); the liquidity cell names what it covers once the
+# numbers come from the token's stored record (ui/midcaplist.zapis)
+FDV_TITLE = ("FDV je potpuno razrijeđena vrijednost: vrijednost svih tokena koji će ikad postojati, ne samo onih u "
+             "optjecaju. Tržišnu vrijednost za ovaj token nemamo.")
+LIQ_TITLE = {"all": "Likvidnost svih poolova", "pool": "Likvidnost jednog poola"}
+
+
 def mid_row(t, pump=None, show_date=False):
     """One token: symbol + name, MC, 24 h change, 24 h volume, liquidity; under the name the pump and the groups when
     known. 8.12.: the volume is on the row (a real zero reads "0 $", a dash only when the number is missing) and a
-    value that is the fully diluted one says so."""
+    value that is the fully diluted one says so (the mark "FDV" and, on the cell, what it means)."""
     mint = t.get("mint") or t.get("token")
     sym, name = _sym(t), t.get("name") or ""
     mc, ch, lq, vol = t.get("mcap"), t.get("c24"), t.get("liq"), t.get("vol24")
@@ -612,6 +620,8 @@ def mid_row(t, pump=None, show_date=False):
                            f"vol. {R.usd(vol)}" if vol is not None else "") if x]
     mcs = (R.usd(mc) + (" FDV" if t.get("fdv_only") else "")) if mc else \
         ("vrh " + R.usd(pump["peak_mc"])) if (pump or {}).get("peak_mc") else R.DASH
+    fdv_t = f' title="{esc(FDV_TITLE)}"' if mc and t.get("fdv_only") else ""
+    liq_t = f' title="{esc(LIQ_TITLE[t["liq_kind"]])}"' if lq is not None and t.get("liq_kind") in LIQ_TITLE else ""
     # each part its own <span>: one dictionary entry per phrase, not per combination (ui/i18n)
     sub_txt = " · ".join(f"<span>{esc(x)}</span>" for x in sub)
     nm = f'<span class="mc-nm" translate=no>{esc(name)}</span>' if name and name.lower() != sym.lower() else ""
@@ -621,10 +631,10 @@ def mid_row(t, pump=None, show_date=False):
     return (f'<a class="mc-r mc-5" href="/token/{esc(mint)}" {attrs}>'
             f'<span class="mc-n"><b translate=no>{esc(sym)}</b>{nm}</span>'
             f'<span class="mc-w">{sub_txt or esc(R.DASH)}</span>'
-            f'<span class="mc-m">{esc(mcs)}</span>'
+            f'<span class="mc-m"{fdv_t}>{esc(mcs)}</span>'
             f'<span class="mc-c">{chs}</span>'
             f'<span class="mc-l mc-vo">{esc(R.DASH if vol is None else R.usd(vol))}</span>'
-            f'<span class="mc-l">{esc(R.DASH if lq is None else R.usd(lq))}</span>'
+            f'<span class="mc-l"{liq_t}>{esc(R.DASH if lq is None else R.usd(lq))}</span>'
             '<span class="ms-chev" aria-hidden="true"></span></a>')
 
 

@@ -252,7 +252,44 @@ def upravo_sada(now=None, p=None, window_s=WINDOW_BUYS_S, n=N_BUYS, activity=Non
                     "max_pumps": t["max_pumps"], "kinds": sorted(t["kinds"]),
                     "persons": [nm for nm in t["persons"].values() if nm][:2], "n_persons": len(t["persons"])})
     out.sort(key=lambda x: (-(x["n_groups"] + x["n_persons"]), -x["n_owners"], -x["last_ts"], x["mint"]))
-    return out[:n]
+    return _zapis_mcap(out[:n], now)
+
+
+def _zapis_mcap(items, now=None, zmap=None):
+    """8.12. (zapis/, prijedlog 10 korak 3): the market cap a row prints is the one its token page prints (the stored
+    record while fresh, tokenstranice.podaci.list_view); a value that is only the fully diluted one is marked. Which
+    tokens are on the screen and their order stay on the reading above (the 30k rule, mcap_now). Without the record,
+    or on any error, the rows are as before. zmap: test seam ({mint: record})."""
+    if not items:
+        return items
+    try:
+        from tokenstranice import podaci
+        if zmap is None:
+            zmap = podaci.zapisi_of([b["mint"] for b in items], now)
+        upd = []
+        for b in items:
+            z = (zmap or {}).get(b["mint"])
+            if z:
+                v = podaci.list_view(z, mcap=b.get("mcap"), src="dex")
+                upd.append((b, v["mcap"], v["fdv_only"]))
+    except Exception:  # noqa: BLE001 - all or nothing
+        return items
+    for b, mc, fd in upd:
+        b["mcap"], b["fdv_only"] = mc, fd
+    return items
+
+
+def _usd_mark(mc, fdv=False):
+    """A market cap in dollars; a value that is only the fully diluted one carries the "FDV" mark and what it means."""
+    if fdv and mc:
+        from ui.tokens import FDV_TITLE
+        return R.raw(f'{R.h(R.usd(mc))} <span class=mut title="{R.h(FDV_TITLE)}">FDV</span>')
+    return R.usd(mc)
+
+
+def _mcap_cell(b):
+    """The value cell of an "Upravo sada" row: the market cap, the fully diluted value with its mark, or "MC nepoznat"."""
+    return _usd_mark(b["mcap"], b.get("fdv_only")) if b.get("mcap") else "MC nepoznat"
 
 
 def _buy_reason(b):
@@ -288,7 +325,7 @@ def upravo_html(items, now):
     for b in items:
         sym = b["symbol"] or _short(b["mint"])
         rows.append(R.row(R.raw(f'<span translate=no>{R.h(sym)}</span>'), reason=_buy_reason(b),
-                          value=R.usd(b["mcap"]) if b["mcap"] else "MC nepoznat",
+                          value=_mcap_cell(b),
                           sub=R.raw(ago_html(b["last_ts"], now)), href=f"/token/{quote(b['mint'])}"))
     return _block("Upravo sada", "Kupnje praćenih novčanika, zadnjih 6 h", "najnovija", newest, WINDOW_BUYS_S, now, R.rows(rows),
                   "pg-sada", "Novčanici", "/wallets")
@@ -456,7 +493,7 @@ def micu_html(items, bnb, now):
             sym = t.get("symbol") or _short(t["mint"])
             c1, c24 = t.get("c1h"), t.get("c24")
             main, other = ((c1, " u 1 h"), (c24, " u 24 h")) if t.get("by") == "1h" else ((c24, " u 24 h"), (c1, " u 1 h"))
-            sub = R.usd(t.get("mcap"))
+            sub = _usd_mark(t.get("mcap"), t.get("fdv_only"))
             if other[0] is not None:
                 sub = R.cat(R.pct(other[0], 1), other[1], " · ", sub)
             rows.append(R.row(R.raw(f'<span translate=no>{R.h(sym)}</span>'), reason=t["why"],

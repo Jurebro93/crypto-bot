@@ -158,7 +158,11 @@ class Vrijednost(Base):
         self.listed()
         self.con.commit()
         from ui import dugo as page
-        self.assertEqual(page._val(118e6, True)[0], "$118.00M <span class=mut>FDV</span>")
+        from ui.html import esc
+        from ui.tokens import FDV_TITLE
+        mark = f' <span class=mut title="{esc(FDV_TITLE)}">FDV</span>'     # the mark says what an FDV is
+        self.assertIn("potpuno razrijeđena vrijednost", FDV_TITLE)
+        self.assertEqual(page._val(118e6, True)[0], "$118.00M" + mark)
         self.assertEqual(page._val(2e7, False)[0], "$20.00M")
         self.assertEqual(page._val(None, True)[0], "–")
         old_db, old_cfg = store.DB, run.config
@@ -167,8 +171,8 @@ class Vrijednost(Base):
             body = page.page({})[1]
         finally:
             store.DB, run.config = old_db, old_cfg
-        self.assertEqual(body.count("$118.00M <span class=mut>FDV</span>") > 0, True)
-        self.assertNotIn("$20.00M <span class=mut>FDV</span>", body)
+        self.assertEqual(body.count("$118.00M" + mark) > 0, True)
+        self.assertNotIn("$20.00M" + mark, body)
 
     def test_database_from_before_the_tables_reads_as_before(self):
         import sqlite3

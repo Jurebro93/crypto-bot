@@ -409,8 +409,56 @@ def zapis_of(mint, now=None, path=None):
         r = citaj.za_token(mint, path=path, now=now)
     except Exception:  # noqa: BLE001 - the record is a help; a page never depends on it
         return None
-    if not r:
-        return None
+    return _zapis_shape(r) if r else None
+
+
+def zapisi_of(mints, now=None, path=None, chain="solana"):
+    """{mint: the zapis_of() dict} of every token in `mints` the record holds, in one read (8.12., prijedlog 10 korak 3:
+    the lists). {} without the database or on any error, so a list is exactly as before. Never raises."""
+    try:
+        from zapis import citaj
+        rows = citaj.za_tokene(list(mints or ()), chain=chain, path=path, now=now)
+    except Exception:  # noqa: BLE001
+        return {}
+    out = {}
+    for m, r in (rows or {}).items():
+        try:
+            out[m] = _zapis_shape(r)
+        except Exception:  # noqa: BLE001 - one bad row never costs the list its other rows
+            continue
+    return out
+
+
+def list_view(z=None, mcap=None, liq=None, vol24=None, price=None, ts=None, src="dex", fdv_only=False):
+    """The numbers one list row prints (8.12., prijedlog 10 korak 3), by the rule of its token page (liq_view): each
+    of price, market cap, liquidity and 24 h volume is the record's while it is fresh, else the list's own value.
+    z: the token's zapis_of() dict or None. The list's own values: mcap (the value the list stores, which may be the
+    fully diluted one: fdv_only says so), liq, vol24, price, their time ts and src ("jup": the list is Jupiter's top
+    list, so its liquidity covers every pool; else one pool). Returns
+      {"price", "mcap", "fdv_only", "liq", "liq_kind", "vol24", "vol24_kind", "zapis": bool}
+    where mcap is the value to print and fdv_only = True when it is the fully diluted value (the list's own flag while
+    the record has no fresh market cap of its own). liq_kind / vol24_kind are None without a record (the list never
+    named them). Without z every value is the list's own, untouched."""
+    base = {"price": price, "mcap": mcap, "fdv_only": bool(fdv_only), "liq": liq, "liq_kind": None, "vol24": vol24,
+            "vol24_kind": None, "zapis": False}
+    if not isinstance(z, dict) or not isinstance(z.get("now"), dict):
+        return base
+    v = liq_view({"ts": ts, "price": price, "mcap": mcap, "liq": liq, "vol24": vol24, "src": src, "zapis": z["now"]})
+    out = dict(base, price=v.get("price"), liq=v.get("liq"), vol24=v.get("vol24"), zapis=True)
+    if v.get("mcap_kind") == "fdv":
+        out.update(mcap=v.get("fdv"), fdv_only=True)
+    elif v.get("mcap_kind") == "mc":
+        out.update(mcap=v.get("mcap"), fdv_only=False)
+    rec = z["now"]
+    if "liq" not in (v.get("pad") or {}) and rec.get("liq") is not None and "liq" not in (rec.get("staro") or ()):
+        out["liq_kind"] = v.get("liq_kind")
+    if "vol24" not in (v.get("pad") or {}) and rec.get("vol24") is not None and "vol24" not in (rec.get("staro") or ()):
+        out["vol24_kind"] = v.get("vol24_kind")
+    return out
+
+
+def _zapis_shape(r):
+    """zapis_of's dict of one record row (zapis.citaj)."""
     staro = [x for x in r.get("staro_lista") or []]
     nw = {k: r[k] for k in ZAPIS_NOW if r.get(k) is not None}
     nw["staro"] = [x for x in staro if x != "holders"]
