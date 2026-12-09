@@ -844,7 +844,8 @@ class PublicMenu(unittest.TestCase):
                 fn = getattr(importlib.import_module(mod), "nav_items", None)
                 for row in (fn(lang) if fn else []):
                     self.assertIn(row[1].rstrip("/"), nav, (mod, row[1]))
-            self.assertEqual(sitenav.nav(lang).count("<div class='dd hm'>"), 5)   # + Hackathon; Pricing is the button
+            # + Hackathon (its dropdown also carries hkdd, 9.12.); Pricing is the button
+            self.assertEqual(sitenav.nav(lang).count("<div class='dd hm"), 5)
             self.assertNotIn("class=lnk href=" + sitenav.GROUPS[lang]["pricing"][1], sitenav.nav(lang))
 
     def test_every_sitemap_address_is_within_two_clicks_of_the_home_page(self):
