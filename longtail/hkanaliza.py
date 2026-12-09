@@ -1662,14 +1662,17 @@ def _lookalikes(r, f, fv, fates, ctx, recs_by):
             continue
         gv = _factors(x, g, ctx)
         same = sum(1 for k in FKEYS if fv.get(k) is not None and gv.get(k) == fv.get(k))
-        best.append((-same, abs(math.log(ratio)), abs(g["created_ts"] - f["created_ts"]), x, g, gv))
-    best.sort(key=lambda t: t[:3])
-    for _s, _lr, _dt, x, g, gv in best[:2]:
+        # 9.12. (second review): a comparable start is also a similar age at the entry (a market-cap level reached
+        # days later is another start, however close the market cap)
+        far = abs(x[R_AGE] - r[R_AGE]) > max(6.0, 0.5 * r[R_AGE])
+        best.append((far, -same, abs(math.log(ratio)), abs(g["created_ts"] - f["created_ts"]), x, g, gv))
+    best.sort(key=lambda t: t[:4])
+    for _far, _s, _lr, _dt, x, g, gv in best[:2]:
         died_h = (g["created_ts"] + g["event"] * H - x[R_TE]) / H if g["event"] is not None else None
         sym = _symbol(g.get("name"), g.get("token"))
         shared = [FLABEL[k] for k in FKEYS if fv.get(k) and gv.get(k)]
-        why = (f"same entry ({_entry_label(x[R_EID])['label']}) at {_money(x[R_MCAP])}, graduated "
-               f"{_date(g['created_ts'])}" + ("; also " + "; ".join(shared[:2]) if shared else ""))
+        why = (f"same entry ({_entry_label(x[R_EID])['label']}) at {_money(x[R_MCAP])}, {x[R_AGE]:.0f} h after "
+               f"bonding, graduated {_date(g['created_ts'])}" + ("; also " + "; ".join(shared[:2]) if shared else ""))
         outcome = ((f"died {died_h:.0f} h after the entry" if died_h is not None else "died within 7 days") +
                    f"; from the entry to the top {_xs(x[R_TOP])}; price 24 h after the entry "
                    f"{_xs(x[R_PX24] / x[R_PE]) if x[R_PX24] else '?'}, 7 days after the entry "
