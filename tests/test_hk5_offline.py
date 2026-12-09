@@ -3,7 +3,8 @@
 Covered: the headline finding under the title (from the tracker's complete-cohort row "all" at 7 days, with its n
 and no start date; the collecting sentence below the tracker's smallest group or for a row that is not whole; never the
 spec's sample numbers) and the two buttons "Open the tracker" and "Check a token" (to the form on the page, only when
-the form is there). The one-click examples (a rug in the first 6 hours, a graduation from a wallet with earlier graduations): on
+the form is there). The sentence on alive above or below the graduation price (the oldest ripe age, counts that add
+up to their n, nothing while no age is ripe). The one-click examples (a rug in the first 6 hours, a graduation from a wallet with earlier graduations): on
 /hackathon only as links that carry the kind (?example=rug), never an address and never ?pool=; no link for an example
 that does not exist; the check resolves the kind from the tracker's summary and checks nothing for an unknown one.
 """
@@ -180,6 +181,43 @@ class Headline(LC.HkBase):
             old = self.page(lang, block=None)                          # no form on the page: no button to it
             self.assertNotIn("#hk-try", old)
             self.assertIn(f'<a class=p href="{H.TRACKER[lang]}">{live}</a>', ph1(old))
+
+
+class BelowSentence(LC.HkBase):
+    def line(self, lang="en"):
+        m = re.search(r"<p class=hk-bl>(.*?)</p>", hk_part(self.page(lang), "answers", "numbers"))
+        return m.group(1) if m else None
+
+    def test_the_oldest_ripe_age_with_counts_that_add_up(self):
+        en = self.line("en")
+        self.assertTrue(en.startswith("Alive, but below the graduation price? At 7 days, of 640 graduations seen from "
+                                      "the start and old enough: 22 at or above their graduation price, 48 alive below "
+                                      "it, 570 dead. "), en)
+        self.assertIn(f'<a href="{H.TRACKER["en"]}#below">1, 3 and 7 days on the tracker →</a>', en)
+        hr = self.line("hr")
+        self.assertIn("Nakon 7 dana, od 640 bondanja viđenih od početka i dovoljno starih: 22 na cijeni pri bondanju "
+                      "ili iznad nje, 48 živo ispod nje, 570 mrtvo.", hr)
+        self.assertIn(f'href="{H.TRACKER["hr"]}#below"', hr)
+        nums = [int(x.replace(",", "")) for x in re.findall(r"(?<![\d,])\d[\d,]*(?=\s(?:graduations|at or|alive|dead))",
+                                                              en)]
+        self.assertEqual(nums[0], sum(nums[1:]))                     # 640 = 22 + 48 + 570
+
+    def test_an_unripe_or_unreadable_age_falls_back_or_says_nothing(self):
+        cps = self.block["below"]["cps"]
+        cps[2]["ripe"] = False
+        self.assertIn("At 3 days, of 980 graduations", self.line())
+        cps[2]["ripe"] = True
+        cps[2]["dead"] = 571                                          # does not add up to its n
+        self.assertIn("At 3 days, of 980 graduations", self.line())
+        for c in cps:
+            c["ripe"] = False
+        self.assertIsNone(self.line())
+        for c in cps:
+            c.update(ripe=True, n=H_MIN - 1, above=1, below=1, dead=H_MIN - 3)   # ripe flag, but fewer than the group
+        self.assertIsNone(self.line())
+        self.block.pop("below")                                       # a copy computed before HK5
+        self.assertIsNone(self.line())
+        self.assertIsNone(self.line("hr"))
 
 
 if __name__ == "__main__":

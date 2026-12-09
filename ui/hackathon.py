@@ -451,6 +451,7 @@ CSS = """<style>
 border-radius:12px;border:1px solid var(--line);font-weight:620;text-decoration:none;color:var(--fg);background:#fff}
 .hk-btns a.p{background:var(--acc);border-color:var(--acc);color:#fff}
 .hk-what{margin:6px 0 0;padding-left:18px}.hk-what li{margin:4px 0}
+.hk-bl{font-size:15px;margin:10px 0 4px;max-width:820px}.hk-bl a{font-weight:620;white-space:nowrap}
 .hk-lede{font-size:clamp(17px,2.4vw,20px);font-weight:650;line-height:1.4;margin:8px 0 4px;max-width:820px}
 .hk-hl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 6px}
 .hk-hl div{border:1px solid var(--line);border-radius:16px;padding:14px 14px 12px;background:#fff;min-width:0}
@@ -755,7 +756,28 @@ def _lead(lang, d, now):
         else:
             line = ""
         out.append(f"<p class=hk-note>{esc((line + ' ' + t['ld_entry']).strip())}</p>")
+    out.append(_below_line(lang, b))
     return "".join(out)
+
+
+def _below_line(lang, b):
+    """9.12. (HK5): one sentence on alive above or below the graduation price, at the oldest age that is ripe (7 days,
+    else 3, else 1), with the counts and the n they add up to (the tracker's own "below" part, read the same way as
+    its chart), and a link to the tracker's chart of all three ages. "" while no age is ripe."""
+    try:
+        lt = _lt()
+        cps = lt.below_cps(b)
+        ages = lt.T2[lang]["bl_at"]
+    except Exception:  # noqa: BLE001 - the answers stand without this sentence
+        return ""
+    ripe = [(i, c) for i, c in cps if c.get("ripe") is True and c["n"] >= _min_n() and i < len(ages)]
+    if not ripe:
+        return ""
+    i, c = ripe[-1]
+    t = T[lang]
+    text = t["bl"].format(age=ages[i], n=_num(c["n"], lang), a=_num(c["above"], lang), b=_num(c["below"], lang),
+                          c=_num(c["dead"], lang))
+    return f"<p class=hk-bl>{esc(text)} {_a(TRACKER[lang] + '#below', t['bl_more'] + ' →')}</p>"
 
 
 def _figures(lang, d):
