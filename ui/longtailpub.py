@@ -1814,8 +1814,9 @@ def _fig_curve(x, lang, compact=False):
         if afp[-1][0] < end:
             afp.append((end, afp[-1][1]))
         refs.append({"pts": afp, "tip": t["k_found"], "step": True})
-    risk = None if compact else (t["risk"], [(cp, _num(_cpd(g, cp)["n_risk"], lang)) for cp in CPS2
-                                             if _cpd(g, cp).get("n_risk") is not None])
+    # an unripe checkpoint shows a dash, not "0 at risk" (review UX-F11: it read as "none survive to 60 days")
+    risk = None if compact else (t["risk"], [(cp, _num(_cpd(g, cp)["n_risk"], lang) if _ok(_cpd(g, cp)) else "–")
+                                             for cp in CPS2 if _cpd(g, cp).get("n_risk") is not None])
     keys = [(S.C1, "line", t["all"])] + ([(S.MUT, "dot", t["k_found"])] if refs else [])
     # the last three ticks sit close together on the stretched axis: their labels end at the tick (30 d, 60 d) or
     # are centred in the right margin (90 d), and 60 d is one of the labels a phone leaves out
@@ -1873,7 +1874,7 @@ def _fig_curve(x, lang, compact=False):
                 ok = _ok(c)
                 rng = _band(c.get("lo"), c.get("hi"), lang).strip("()") if ok else ""
                 rows.append([name, CP_LAB[cp], _pct(c["s"], lang) if ok else "–", rng or "–",
-                             _num(c["n_risk"], lang) if c.get("n_risk") is not None else "–",
+                             _num(c["n_risk"], lang) if ok and c.get("n_risk") is not None else "–",
                              _num(c["old"], lang) if c.get("old") is not None else "–"])
         table = S.table_html(t["th_curve"], rows, num=(2, 3, 4, 5))
     return S.figure_html("alive", t["alive_h"], t["alive_desc"], svg, _tidy(" ".join(rd)), table, S.legend(leg),

@@ -673,7 +673,8 @@ class Page(unittest.TestCase):
         self.assertIn("<title>1 day: 21% alive · n = 400 at risk</title>", f)
         self.assertNotIn("90 days: 0", f)
         txt = text(f)
-        for want in ("at risk 1,240 690 400 160 41 160 60 12",
+        # review UX-F11: the unripe 90 days shows a dash in the at-risk row, not its count (read as "none survive")
+        for want in ("at risk 1,240 690 400 160 41 160 60 –",
                      "after 7 days: graduations we found later, counted from the day we found them",
                      "likely range", "as found (too high)",
                      "After a day about 21 of 100 still trade (n = 1,950); after 7 days about 6 (n = 650).",
@@ -687,7 +688,7 @@ class Page(unittest.TestCase):
                      "90 days: being filled. Day candles read for 1,340 of 1,400 tokens (collecting since 9 Dec 2025). "
                      "90 days: first value about 21 Dec 2025.",
                      "letsbonk – too few so far (n = 9)", "bags – too few so far (n = 43)",
-                     "all graduations 90 d – – 12 600"):
+                     "all graduations 90 d – – – 600"):
             self.assertIn(want, txt)
         self.assertNotIn("42%", txt)   # the "as found" value is a line and a tooltip, never a number of the reading
         hr = text(fig(self.page("hr"), "alive"))
@@ -708,7 +709,7 @@ class Page(unittest.TestCase):
         self.assertNotIn("<polygon", f)
         self.assertNotIn("After 30 days", text(f))
         self.assertIn("30 days, 60 days and 90 days: being filled.", text(f))
-        self.assertIn("all graduations 30 d – – 160 1,500", text(f))
+        self.assertIn("all graduations 30 d – – – 1,500", text(f))       # review UX-F11: no at-risk count when unripe
         # nothing ripe at all: no chart, a line of words; the page stays whole
         for c in blk["curve"]["groups"]["all"]["cp"].values():
             c.update(ripe=False)
