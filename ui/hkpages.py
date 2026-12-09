@@ -214,7 +214,7 @@ T = {
         dex_site="web stranica",
         w_creator="Novčanik kreatora", cr_line="Lansirao {l} tokena{p}: {d} umrlo, {c} se naglo srušilo.",
         cr_known="Raniji bondani tokeni ovog kreatora poznati pri ulazu: {l}; {d} ih je umrlo, {c} se naglo srušilo.",
-        cr_period="Sva bondanja ovog kreatora u našim podacima: {n}, od {a} do {b}.",
+        cr_period="Sva bondanja ovog kreatora u našim podacima: {n}, od {a} do {b}",   # the date ends with "."
         w_hold="Holderi", w_look="Slični tokeni koji su umrli", c_why_sim="Zašto sličan", c_out="Što se dogodilo",
         w_back="Svi pobjednici", not_found="Ovog pobjednika nema u analizi.",
         wal_title="Novčanici: prvi kupci bondanih tokena", wal_h1="Novčanici",

@@ -344,6 +344,9 @@ class LaneAShapes(unittest.TestCase):
         self.assertIn(K._date(self.d["winners"][0]["creator"]["period"]["from"], "en"), t)
         self.assertIn(K._date(self.d["winners"][0]["creator"]["period"]["to"], "en"), t)
         self.assertNotIn("account/None", t)
+        hr = text(K.route("/hr/hackathon/pobjednici/sample1")[1].decode())
+        self.assertIn("Sva bondanja ovog kreatora u našim podacima: 6, od ", hr)
+        self.assertNotIn("..", hr)
 
     def test_dex_orders_not_read_claim_nothing(self):
         t = text(K.route("/hackathon/winners/sample1")[1].decode())
