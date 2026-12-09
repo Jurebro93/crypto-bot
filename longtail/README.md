@@ -178,3 +178,46 @@ the trades around midcap pumps (`i2_trades` with their `i2_src` label).
 * The morning report says in one sentence what is paused and since when, and a paused table is never listed as stale;
   the hourly health line carries the same sentence.
 * Tests: `tests/test_longtail_paused_offline.py`.
+
+### 8 December: Graduation Survival 2 collection
+
+The richer tracker needs four things the collector did not store: what happens after day 7, whether a pool was pulled
+down within minutes, who launched the token, and how complete our list of graduations is. Five jobs collect exactly
+that, each counted under its own name in the call counter and each with a switch under `"collect"` in
+`longtail/config.json` (`true`: runs; `false` or missing: idle, and its share of the calls goes back to the others;
+nothing is counted as "not made").
+
+| switch / job | fills | endpoint | calls |
+| --- | --- | --- | --- |
+| `crash` | `crash` (one row per pool: fell 80 % within 5 minutes in the first 6 h and never got back to half, when, how deep, four stricter and looser variants) | the minute candles the collector already reads (`/pools/{pool}/ohlcv/minute`) | 0 extra for new pools (the same call fills `early` and `crash`); 1 per older graduation that only has the `early` summary, once, newest first |
+| `life` | `daily` (day candles), `life` (status and the next read per pool) | `/pools/{pool}/ohlcv/day` | 1 per graduation alive at the end of its 7-day path (up to 3 when the first candle is later than the pool's first day); alive pools are read again after their 30 / 60 / 90-day point, at most weekly, never after day 92 |
+| `creator` | `creators` (token, source `curve`, creator, is it a program address), `wallet_kind` (owner program, executable) | Solana RPC `getMultipleAccounts`: the pump.fun curve account (33 bytes from byte 48), then the creator's own account for creators with 2 or more graduations | no CoinGecko call. 1 RPC call per 100 tokens, at most 10 a pass, new graduations every 10 minutes |
+| `capture` | `capture` (per creation hour and DEX: ours, listed now, ours still listed, listed but not ours, ours alive at 7 days, of those still listed) | `/pools/megafilter` for the hours since 1 Dec 2026 that the live collector watched | at least 2 per hour and DEX (a page and the empty page that ends it); each hour once when it is a day old, again after 7 and after 30 days |
+| `cohort` | another module's tables (`longtail/kohorta.py`, the on-chain sample of older days) | that module's own | counted as `cohort`; skipped when the module is not there |
+| `dumpers` | nothing yet | | off, not built |
+
+* **Budget.** `LONGTAIL_STOP_AT` and `LONGTAIL_RESERVE` are unchanged and stop these jobs like every other. In the
+  day's plan they are one slot, `lt2`, served before history and before deep history / wallets: until the backfill
+  is done (kv `lt2:backfill_done`) `min(LONGTAIL_LT2_DAY (30,000), target - live - other - LONGTAIL_REST_MIN)` calls a
+  UTC day, used back to back at any hour; after it `LONGTAIL_LT2_DAILY` (1,500) a day, spread over the day. What
+  history or deep history spent earlier that day is not taken off the slot, so a backfill day can end above its
+  target; the next targets are computed from what is left of the month. The slot is held back from the other jobs only
+  while these jobs are reading: after 15 minutes without a read (nothing due, or a job that keeps failing) history and
+  deep history get their usual share again. The hourly pace line shows `lt2 N left now`.
+* **Order in a pass,** after the live steps: creator (RPC), capture, life, crash, cohort; each takes at most 40 calls.
+  A pass that already took 20 s starts no further step and the next pass goes on with the job that was cut, so live
+  discovery keeps its minute. A step that fails logs one line and waits 10 minutes; the loop goes on. `capture` takes
+  at most `LONGTAIL_LT2_CAPTURE_DAY` (1,500) calls a UTC day, so a busy DEX cannot use up the slot. It starts no read
+  in the last 5 minutes of a clock hour: CoinGecko counts the "hours ago" window from the moment a request arrives, so
+  a read that close to a whole hour could leave out the pools of the hour's first seconds; what is due waits those
+  minutes. With every one of these jobs switched off, `lt2:backfill_done` is neither written nor logged.
+* **Nothing is asked forever.** Every pool, hour and token has a status row: a pool without minute candles gets a
+  `crash` row with `n_min` 0, a day-candle read that fails three times stays `error`, a capture read that fails three
+  times is given up, a token without a curve account gets an empty creator.
+* **The Solana node** for the creator job is the public one, or the one in `LONGTAIL_CHECK_RPC_URL`. It is given to
+  the client explicitly: the node in `SOLANA_RPC_URL` is never used here.
+* **One step by hand** (counted like in the loop, stops at the same limits):
+  `python3 run_longtail.py lt2 <life|crash|creators|capture|cohort> [--limit N]`.
+* `"lt2_in_collector": true` at the top of `longtail/config.json` lets the collector write the page's numbers once an
+  hour, when that module has the function for it. Off as shipped.
+* Tests: `tests/test_lt2_crash_offline.py`, `tests/test_lt2_collect_offline.py`.

@@ -6,6 +6,8 @@
   python3 run_longtail.py run               # collector loop (survival only)
   python3 run_longtail.py jobs              # everything: live + deep + wallets + nightly history, with budget
   python3 run_longtail.py report            # longtail_data/site/index.html + survival.json
+  python3 run_longtail.py lt2 crash --limit 5   # one step of one Graduation Survival 2 job, once, counted like in the
+                                            # loop: life | crash | creators | capture | sellers | cohort
 
 Without any key (the judge path; longtail_sample/ only, never longtail_data/):
   python3 run_longtail.py sample            # load longtail/sample_pools.tsv keyless -> longtail_sample/survival.db + site/
@@ -35,7 +37,10 @@ def main(argv=None):
         print(f"sentry: {type(e).__name__}: {e}", flush=True)
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["discover", "refresh", "finalize", "backfill", "run", "jobs", "report",
-                                    "sample", "serve"])
+                                    "sample", "serve", "lt2"])
+    ap.add_argument("what", nargs="?", default=None,
+                    help="lt2: which step to run once (life, crash, creators, capture, sellers, cohort)")
+    ap.add_argument("--limit", type=int, default=None, help="lt2: at most this many calls in the step")
     ap.add_argument("--from", dest="hmax", type=int, default=336, help="backfill: hours ago, oldest")
     ap.add_argument("--to", dest="hmin", type=int, default=168, help="backfill: hours ago, newest")
     ap.add_argument("--pages", type=int, default=10)
@@ -57,6 +62,8 @@ def main(argv=None):
         return _sample(a)
     if a.cmd == "serve":
         return _serve(a)
+    if a.cmd == "lt2":
+        return _lt2(a)
     gk = Gecko()
     rpc = None if a.no_rpc else Rpc()
     con = store.connect()
@@ -77,6 +84,20 @@ def main(argv=None):
         out = os.path.join(os.path.dirname(store.path()), "site")
         print(report.write(analyze.summary(con), out))
     print("CoinGecko calls:", gk.calls, "| RPC calls:", rpc.calls if rpc else 0)
+
+
+def _lt2(a):
+    """One step of one Graduation Survival 2 job with the loop's counting and stop (longtail/jobs.lt2_once). The
+    creator step builds its own Solana client (never the node from SOLANA_RPC_URL)."""
+    from longtail import jobs
+    steps = ("life", "crash", "creators", "capture", "sellers", "cohort")
+    if a.what not in steps:
+        print("lt2: say which step: " + " | ".join(steps))
+        return 2
+    gk = Gecko()
+    used = jobs.lt2_once(a.what, gk, limit=a.limit)
+    print("CoinGecko calls:", gk.calls)
+    return 0 if used is not None else 1
 
 
 def _sample(a):

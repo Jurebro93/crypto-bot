@@ -7,6 +7,14 @@
     "trending": false,
     "early_trades": false,
     "top_traders": false,
-    "liq": false
-  }
+    "liq": false,
+    "life": true,
+    "crash": true,
+    "creator": true,
+    "capture": true,
+    "cohort": true,
+    "dumpers": false
+  },
+  "lt2": "8.12.2026 (Graduation Survival 2): life, crash, creator, capture i cohort su poslovi koji pune nove dijelove trackera (longtail/jobs.py, utor „lt2”); false = posao miruje i njegov dio poziva vraća se ostalima (ne broji se kao nenapravljen poziv). dumpers još nije izgrađen. lt2_in_collector: true samo ako glavna sesija odluči da sakupljač računa brojke stranice umjesto web procesa.",
+  "lt2_in_collector": false
 }

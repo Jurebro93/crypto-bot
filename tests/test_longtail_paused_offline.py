@@ -110,11 +110,48 @@ class Switches(Base):
     def test_shipped_config_collects_none_of_them(self):
         with open(paused.PATH, encoding="utf-8") as f:
             cfg = json.load(f)
-        self.assertEqual(cfg["collect"], {name: False for name in paused.SWITCHES})
+        self.assertEqual({k: v for k, v in cfg["collect"].items() if k not in paused.LT2},
+                         {name: False for name in paused.SWITCHES})
         self.assertEqual(cfg["paused_since"], "2026-12-08")
         paused.use(None)                  # read the file itself
         for name in paused.SWITCHES:
             self.assertFalse(paused.on(name), name)
+
+    def test_shipped_config_runs_the_lt2_jobs(self):
+        """8.12. (Graduation Survival 2): the jobs that fill the new tracker tables have switches in the same block.
+        They are on as shipped, except the one that is not built yet; they are not paused reads."""
+        with open(paused.PATH, encoding="utf-8") as f:
+            cfg = json.load(f)
+        self.assertEqual({k: v for k, v in cfg["collect"].items() if k in paused.LT2},
+                         {"life": True, "crash": True, "creator": True, "capture": True, "cohort": True,
+                          "dumpers": False})
+        self.assertIs(cfg["lt2_in_collector"], False)
+        self.assertEqual(set(paused.LT2) & set(paused.SWITCHES), set())
+        self.assertEqual(set(jobs.LT2_JOBS), set(paused.LT2))
+        paused.use(None)
+        self.assertEqual([n for n in paused.LT2 if paused.on(n)], ["life", "crash", "creator", "capture", "cohort"])
+        self.assertFalse(paused.flag("lt2_in_collector"))
+        self.assertEqual(paused.config()["collect"]["life"], True)
+
+    def test_lt2_switches_follow_the_same_rule(self):
+        for name in paused.LT2:                                  # the default of this class: an empty config
+            self.assertFalse(paused.on(name), name)
+        paused.use({"collect": {"life": True, "crash": "true", "creator": 1}, "lt2_in_collector": "yes"})
+        self.assertTrue(paused.on("life"))
+        self.assertFalse(paused.on("crash"))                     # only a JSON true turns one on
+        self.assertFalse(paused.on("creator"))
+        self.assertFalse(paused.flag("lt2_in_collector"))
+        paused.use({"lt2_in_collector": True})
+        self.assertTrue(paused.flag("lt2_in_collector"))
+        self.assertFalse(paused.flag("collect"))
+        self.assertFalse(paused.flag("no_such_key"))
+        # they are not paused reads: the list of tables that are not filled and the owner's line do not change
+        on = {"collect": {name: True for name in paused.LT2}}
+        off = {"collect": {name: False for name in paused.LT2}}
+        self.assertEqual(paused.tables(on), paused.tables(off))
+        self.assertEqual(paused.status(cfg=on, db="/nonexistent/x.db")["names"],
+                         paused.status(cfg=off, db="/nonexistent/x.db")["names"])
+        self.assertEqual(paused.line(cfg=on, db="/nonexistent/x.db"), paused.line(cfg=off, db="/nonexistent/x.db"))
 
     def test_off_is_the_default_and_only_true_turns_one_on(self):
         for name in paused.SWITCHES:
@@ -136,7 +173,8 @@ class Switches(Base):
         for p in (bad, os.path.join(d, "none.json")):
             with mock.patch.object(paused, "PATH", p):
                 paused.use(None)
-                self.assertEqual([n for n in paused.SWITCHES if paused.on(n)], [], p)
+                self.assertEqual([n for n in (*paused.SWITCHES, *paused.LT2) if paused.on(n)], [], p)
+                self.assertFalse(paused.flag("lt2_in_collector"))
         paused.use(None)
 
     def test_tables_lists_exactly_what_is_not_filled(self):

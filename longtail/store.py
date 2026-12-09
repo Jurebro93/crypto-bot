@@ -44,10 +44,32 @@ CREATE INDEX IF NOT EXISTS pools_created ON pools(created_ts);
 CREATE INDEX IF NOT EXISTS pools_token ON pools(token);
 CREATE TABLE IF NOT EXISTS paused_calls (day TEXT, job TEXT, kind TEXT, n INTEGER, PRIMARY KEY (day, job, kind));
 CREATE TABLE IF NOT EXISTS paused_seen (kind TEXT, id TEXT, ts INTEGER, PRIMARY KEY (kind, id)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS daily (pool TEXT, ts INTEGER, o REAL, h REAL, l REAL, c REAL, v REAL, PRIMARY KEY (pool, ts));
+CREATE TABLE IF NOT EXISTS life (pool TEXT PRIMARY KEY, read_ts INTEGER, first_ts INTEGER, last_ts INTEGER, n INTEGER,
+  pages INTEGER, status TEXT, next_ts INTEGER);
+CREATE TABLE IF NOT EXISTS crash (pool TEXT PRIMARY KEY, read_ts INTEGER, src TEXT, n_min INTEGER, crash INTEGER,
+  crash_min REAL, pre_x REAL, bottom_x REAL, after_x REAL, peak_x REAL, sens TEXT);
+CREATE TABLE IF NOT EXISTS creators (token TEXT, src TEXT, creator TEXT, pda INTEGER, read_ts INTEGER,
+  PRIMARY KEY (token, src));
+CREATE INDEX IF NOT EXISTS creators_creator ON creators(creator);
+CREATE TABLE IF NOT EXISTS wallet_kind (wallet TEXT PRIMARY KEY, owner TEXT, executable INTEGER, read_ts INTEGER);
+CREATE TABLE IF NOT EXISTS capture (hour_ts INTEGER, dex TEXT, read_ts INTEGER, ours INTEGER, found INTEGER,
+  ours_found INTEGER, extra INTEGER, ours_alive7 INTEGER, alive7_found INTEGER, PRIMARY KEY (hour_ts, dex, read_ts));
+CREATE TABLE IF NOT EXISTS crash_sellers (pool TEXT, wallet TEXT, win TEXT, usd REAL, n INTEGER, src TEXT,
+  PRIMARY KEY (pool, wallet, win));
+CREATE TABLE IF NOT EXISTS seller_stats (wallet TEXT PRIMARY KEY, pools_sold INTEGER, rugs_window INTEGER,
+  usd_window REAL, first_ts INTEGER, last_ts INTEGER, read_ts INTEGER);
 """
 # 8.12. (longtail/paused.py): seconds, early_trades, liq, holders and trending are no longer filled unless their switch
 # in longtail/config.json is on; the tables and their rows stay. paused_calls counts the calls not made (per UTC day,
 # job and switch) and paused_seen notes the pool or token a paused read passed over.
+# 8.12. (Graduation Survival 2): what the new tracker sections read, all additive (an older database only gets the
+# empty tables). daily: day candles after the 7-day hourly path (ts = start of the UTC day); life: one row per pool
+# whose day candles were read (status ok / empty / partial / error, next_ts = when it is read again); crash: the rug
+# flag from the minute candles of the first 6 hours (longtail/crash.py; the minute candles themselves are not kept);
+# creators: the token's creator per source (curve = the pump.fun curve account, gt = CoinGecko; '' = none);
+# wallet_kind: who owns a wallet's account on Solana ('' = no account); capture: what CoinGecko's list still returns
+# for a creation hour we watched; crash_sellers / seller_stats: who sold right before a rug (filled by the night pass).
 
 
 def connect(db=None):
