@@ -273,7 +273,7 @@ class Pages(unittest.TestCase):
             self.assertTrue(all(p >= 0 for p in pos), list(zip(ids, pos)))
             self.assertEqual(pos, sorted(pos), lang)
             self.assertLess(body.index("<nav class=hkbar"), body.index("<h1>"))
-            self.assertIn('aria-current=page>' + ("Overview" if lang == "en" else "Pregled"), body)
+            self.assertIn('aria-current=page><strong>' + ("Overview" if lang == "en" else "Pregled") + "</strong>", body)
             self.assertIn(f'href="{K.SUB["what"][0 if lang == "en" else 1]}"', body)
             self.assertIn(f'href="{K.SUB["winners"][0 if lang == "en" else 1]}"', body)
             self.assertEqual(body.count("<div class=hkp-card>"), 2)  # the teaser: winners with a page and a top
@@ -292,6 +292,13 @@ class Pages(unittest.TestCase):
             self.assertEqual(hrefs[-1], H.PATHS[lang] + "#readme")
             self.assertEqual(b.count(" aria-current=page>"), 1)
             self.assertIn("flex-wrap:wrap", b)
+            # 9.12. evening (owner: the links did not look like links to other pages): a heading that says each card
+            # opens its own page, a note under every page name, an arrow on the others and "you are here" on this one
+            self.assertIn("Each card opens its own page" if lang == "en" else "Svaka kartica otvara svoju stranicu", b)
+            self.assertEqual(b.count("<small>"), 8)
+            self.assertEqual(b.count("<i aria-hidden=true>\u2192</i>"), 7)
+            self.assertIn("You are here" if lang == "en" else "Ovdje ste", b)
+            self.assertIn("grid-template-columns:1fr 1fr", b)                   # two columns on phones
 
 
 class LaneAShapes(unittest.TestCase):
