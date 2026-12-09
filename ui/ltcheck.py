@@ -9,7 +9,8 @@ Solana call, with its own cap, breakers, per-visitor limit and bot rule); this m
 small inline SVG draws the token's path since graduation from the points the check returned (spark_svg, 0 calls).
 
 Never: the pasted text in the URL path (the form is a POST to the same path), the pasted text echoed back when it is
-not a token, a wallet address on the page, anything stored. GET carries only what our own links carry: ?token=<mint>
+not a token, a wallet address on the page (one exception, owner 8.12.2026: the wallet that launched the token, as a
+block explorer link next to counts and dates of its earlier graduations; see _creator), anything stored. GET carries only what our own links carry: ?token=<mint>
 and ?pool=<pool> (the pool is resolved from the tracker's database only). The page is noindex, nofollow, no-store,
 without a canonical link, not in the sitemap; run_ui calls handle() before ui/public.route (integrator hook).
 """
@@ -114,6 +115,15 @@ padding:8px 12px;background:var(--soft);min-width:0}.ltc-fx b{display:block;font
 .ltc-cp input{font-size:16px;width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);
 border-radius:10px;font-family:ui-monospace,Menlo,monospace}
 .ltc-cr{color:var(--mut);font-size:13.5px;margin:14px 0 0}.ltc-cr a{color:var(--acc)}
+.ltc-cb{margin:12px 0 6px}.ltc-cb h2{font-size:16px;line-height:1.35;margin:0 0 2px}.ltc-cb p{margin:4px 0;
+line-height:1.5;overflow-wrap:anywhere}.ltc-cb a{color:var(--acc)}.ltc-cb li span{color:var(--mut);font-size:14px}
+.ltc-cb code{font-family:ui-monospace,Menlo,monospace;font-size:14.5px}
+.ltc-rug{margin:8px 0;line-height:1.5;font-weight:600}.ltc-rug[data-rug=young],.ltc-rug[data-rug=unknown]{
+font-weight:400;color:var(--mut)}
+.ltc-sl{margin:12px 0 6px}.ltc-sl h2{font-size:16px;line-height:1.35;margin:0 0 2px}.ltc-sl p{margin:4px 0;
+line-height:1.5;overflow-wrap:anywhere}.ltc-scroll{overflow-x:auto;max-width:100%}
+.ltc-sl table{border-collapse:collapse;font-size:14px;margin:6px 0}.ltc-sl th,.ltc-sl td{padding:4px 12px 4px 0;
+text-align:left;border-bottom:1px solid var(--line)}.ltc-sl .num{text-align:right;font-variant-numeric:tabular-nums}
 .ltc-sp{margin:10px 0 8px;max-width:400px}.ltc-sp svg{display:block;width:100%;height:auto;max-width:100%}
 .ltc-sp text{font:12px Inter,system-ui,sans-serif;fill:var(--mut)}.ltc-sp .ax{stroke:var(--line)}
 .ltc-sp .gl{stroke:var(--line)}.ltc-sp .r{stroke:var(--mut)}
@@ -217,6 +227,86 @@ def _copy(res, lang, path):
     url = f"{_base()}{path}?token={mint}"
     return (f"<div class=ltc-cp><p class=ltc-t>{esc(T[lang]['copy'])}</p>"
             f"<input type=text readonly value=\"{esc(url)}\" aria-label=\"{esc(T[lang]['copy'])}\"></div>")
+
+
+def short_addr(a):
+    """AbCd…WxYz: how an address is written on the page (the full one is in the link and its title)."""
+    return f"{a[:4]}…{a[-4:]}"
+
+
+def _creator(res, lang):
+    """LT2: who launched the token and how that wallet's earlier graduations ended, as the core returned it (database
+    only, 0 outside calls), or "". The one wallet address on this page (owner, 8.12.2026): a link to the block
+    explorer with the full address in its title, no label on the wallet and no link to a person."""
+    try:
+        from longtail import check as K
+        from ui import longtailpub as LT
+        c = K.creator_lines(res, lang)
+        if not c:
+            return ""
+        t = K.T[lang]
+        w = _addr(c.get("wallet"))
+        who = esc(c["who"])
+        if w and "{w}" in c["who"]:
+            a = (f"<a href=\"https://solscan.io/account/{w}\" rel=\"nofollow noopener\" target=_blank "
+                 f"title=\"{w}\"><code>{esc(short_addr(w))}</code></a>")
+            who = esc(c["who"]).replace("{w}", a)
+        elif "{w}" in c["who"]:
+            return ""
+        out = [f"<div class=ltc-cb><h2>{esc(t['cr_h'])}</h2><p>{who}</p>"]
+        if c["facts"]:
+            out.append(f"<p>{esc(' '.join(c['facts']))}</p>")
+        rows = []
+        for r in c["rows"]:
+            pool = _addr(r.get("pool"))
+            name = esc((r.get("name") or "").strip()[:40] or "?")
+            link = f"<a href=\"{PATHS[lang]}?pool={pool}\">{name}</a>" if pool else name
+            rows.append(f"<li>{link} <span>{esc(r['text'])}</span></li>")
+        if rows:
+            out.append("<ul>" + "".join(rows) + "</ul>")
+        if c["note"] or c["facts"]:
+            note = esc(t["cr_note"]) + " " if c["note"] else ""
+            out.append(f"<p class=ltc-t>{note}<a href=\"{LT.PUB[lang]}#method\">{esc(t['cr_method'])}</a></p>")
+        out.append("</div>")
+        return "".join(out)
+    except Exception:  # noqa: BLE001 - the result stands without the block
+        return ""
+
+
+def _rug(res, lang):
+    """LT2: one line saying whether the token was a rug in its first 6 hours (from the tracker's row), or ""."""
+    try:
+        from longtail import check as K
+        line = K.rug_line(res, lang)
+        state = (res.get("rug") or {}).get("state") or ""
+        return f"<p class=ltc-rug data-rug=\"{esc(state)}\">{esc(line)}</p>" if line else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _similar_long(res, lang):
+    """LT2: similar graduations after 30, 60 and 90 days, the share that were rugs in their first 6 hours and the
+    market value they were at just before the crash (summary only, 0 outside calls), or ""."""
+    try:
+        from longtail import check as K
+        c = K.similar_long_lines(res, lang)
+        if not c:
+            return ""
+        t = K.T[lang]
+        out = [f"<div class=ltc-sl><h2>{esc(t['sl_h'])}</h2><p>{esc(c['days'])}"
+               + (f" {esc(c['rug'])}" if c["rug"] else "") + "</p>"]
+        if c["note"]:
+            out.append(f"<p class=ltc-t>{esc(c['note'])}</p>")
+        if c["where"]:
+            rows = "".join(f"<tr><td>{esc(b)}</td><td class=num>{esc(n)}</td><td class=num>{esc(p)}</td></tr>"
+                           for b, n, p in c["table"])
+            out.append(f"<p>{esc(c['where'])}</p><div class=ltc-scroll><table><thead><tr>"
+                       f"<th>{esc(t['sl_th_band'])}</th><th class=num>{esc(t['sl_th_n'])}</th>"
+                       f"<th class=num>{esc(t['sl_th_share'])}</th></tr></thead><tbody>{rows}</tbody></table></div>")
+        out.append("</div>")
+        return "".join(out)
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _similar(res, lang, con):
@@ -345,8 +435,12 @@ def _spark(res, lang):
     """The chart and its caption for a graduated token's result, or "" (no path, or fewer than 2 points)."""
     if res.get("state") != "graduated":
         return ""
+    dead = (res.get("fate") or {}).get("dead_after_h")
     try:
-        svg = spark_svg(res.get("path") or [], (res.get("fate") or {}).get("dead_after_h"), lang)
+        # LT2: a death after the chart's 7 days (day candles) is said in the headline; the chart draws no marker for it
+        if dead is not None and float(dead) > SP_MAX_H + 3:
+            dead = None
+        svg = spark_svg(res.get("path") or [], dead, lang)
     except Exception:  # noqa: BLE001 - the result stands without the chart
         return ""
     if not svg:
@@ -369,7 +463,10 @@ def _result(res, lang, path, con=None):
     parts.append(_spark(res, lang))   # HK-PLUS-GRAF: under the headline, above the reasons
     if rs:
         parts.append("<ul>" + "".join(f"<li>{esc(r)}</li>" for r in rs) + "</ul>")
+    parts.append(_rug(res, lang))
+    parts.append(_creator(res, lang))
     parts.append(_similar(res, lang, con))
+    parts.append(_similar_long(res, lang))
     if res.get("checked_ts"):
         parts.append(f"<p class=ltc-t>{esc(t['checked'].format(t=_utc(res['checked_ts'], lang)))}</p>")
     parts.append(_facts(res, lang))
