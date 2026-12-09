@@ -689,6 +689,22 @@ class TestSecondReview(unittest.TestCase):
         self.assertIn("n = 40", text)
 
 
+class TestMcapEntryNeedsTheStart(unittest.TestCase):
+    def test_first_time_at_a_level_only_when_the_path_starts_at_bonding(self):
+        """"The first hourly close at or above a market cap" is known only when the hourly path starts at the
+        bonding: a path that starts a day later may have crossed the level (and fallen back, or died) before it."""
+        created = 1_000_000 - 1_000_000 % H + 600
+        f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "known_h": 200, "fin": True}
+        meta = {"price0": 1e-4, "fdv0": 1e5}
+
+        def path(start_h):
+            return [(created - created % H + k * H, 3e-4, 3e-4, 9000.0) for k in range(start_h, 170)]
+        late = [r[0] for r in K._pool_entries(f, meta, path(30), None)]
+        self.assertFalse([e for e in late if e.startswith("mcap_")])
+        early = [r[0] for r in K._pool_entries(f, meta, path(0), None)]
+        self.assertIn("mcap_250k", early)
+
+
 class TestSecondReviewFixture(Base):
     def test_wallet_tokens_carry_later_prices(self):
         """A listed wallet's recent tokens show the move to the top (x from the graduation price), so the price 24 h
