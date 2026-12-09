@@ -120,7 +120,7 @@ FACTORS = (
     ("creator_prior", "a creator who had launched an earlier graduation"),
     ("creator_dead", "a creator whose earlier graduation had already died"),
     ("steady_vol", f"at least {STEADY_USD / 1000:.0f}k $ traded in each of the last {STEADY_H} hours"),
-    ("mentions", "a mention in the free X / Telegram feeds before the entry"),
+    ("mentions", "a mention in the free X feed before the entry"),
     ("dex_paid", "a paid DexScreener order (profile, ad or boost) before the entry"),
     ("holder_growth", "holders up by half or more in the first hour"),
     ("sniper_conc", "the top 5 first buyers taking half or more of the first 5 minutes' buys"),
@@ -644,40 +644,21 @@ def _tracked_trades(paths, keep, tracking):
         con.close()
 
 
-def _iso_ts(s):
-    try:
-        import datetime as dt
-        t = dt.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
-        if t.tzinfo is None:
-            t = t.replace(tzinfo=dt.timezone.utc)
-        return int(t.timestamp())
-    except (ValueError, TypeError):
-        return None
-
-
 def _mentions(paths, tokens):
-    """({token: [ts]}, coverage_from_ts): posts that named the token's address in the free feeds we already read
-    (hype.db kol_mentions from X, tg_mentions from Telegram)."""
+    """({token: [ts]}, coverage_from_ts): posts that named the token's address in the free X feed we already read
+    (hype.db kol_mentions, the monitored accounts' webhook). 9.12. (second review): Telegram channel posts
+    (tg_mentions) are left out, like every Telegram call: out of every calculation since 19.11. (owner, kol/tgout.py)."""
     con = _ro(paths.get("hype"))
     out, first = {}, None
     try:
-        for ts, ca in _stream(con, "kol_mentions", "ts, ca"):
-            if ts is None:
+        for ts, ca, handle in _stream(con, "kol_mentions", "ts, ca, handle"):
+            if ts is None or tgout.is_tg(handle):
                 continue
             first = ts if first is None else min(first, ts)
             if ca in tokens:
                 v = out.setdefault(ca, [])
                 if len(v) < MAX_MENTIONS_KEPT:
                     v.append(int(ts))
-        for t, ca in _stream(con, "tg_mentions", "time, ca"):
-            ts = _iso_ts(t)
-            if ts is None:
-                continue
-            first = ts if first is None else min(first, ts)
-            if ca in tokens:
-                v = out.setdefault(ca, [])
-                if len(v) < MAX_MENTIONS_KEPT:
-                    v.append(ts)
     finally:
         if con is not None:
             con.close()
@@ -1745,7 +1726,7 @@ def _social(recs_by, fates, ctx, winners):
     text = ""
     if len(yes) >= MIN_N and len(no) >= MIN_N:
         ry, rn = sum(1 for r in yes if r[R_X2]) / len(yes), sum(1 for r in no if r[R_X2]) / len(no)
-        text = (f"In the past, tokens mentioned in the free X / Telegram feeds before they first reached that market "
+        text = (f"In the past, tokens mentioned in the free X feed before they first reached that market "
                 f"cap went 2x before halving in {_pct(ry)} of cases (n = {len(yes):,}), against {_pct(rn)} without "
                 f"a mention (n = {len(no):,}). Free data only; not financial advice.")
     elif with_m:
@@ -1785,7 +1766,7 @@ def _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info
                         "influencer calls of these tokens read live from followed accounts"),
                        ("wallets", sum(v[1] for v in tracked_first.values()),
                         "tracked wallets' trades of these tokens"),
-                       ("hype", sum(len(v) for v in mentions.values()), "free X / Telegram mentions of these tokens"),
+                       ("hype", sum(len(v) for v in mentions.values()), "free X mentions of these tokens"),
                        ("tool", sum(len(v) for v in recs_tool.values()), "recommendations the tool recorded")):
         inv.append({"source": name, "what": d, "rows": n, "from_ts": None, "to_ts": None})
     inv.append({"source": "dexscreener", "what": "tokens whose paid orders were read", "rows": dex_info.get("read", 0),
