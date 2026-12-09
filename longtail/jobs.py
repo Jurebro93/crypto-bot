@@ -44,6 +44,9 @@ under its own name in `calls` and switched in longtail/config.json:
   crash     the rug flag from the minute candles of the first 6 h, for graduations read before the flag existed
             (deep.crash_step); new pools get it with their minute read, at no extra call.
   cohort    another module's step (longtail/kohorta.py, the on-chain sample); skipped when the module is not there.
+  sellers   01-06 CET only, no CoinGecko call: who sold right before a rug and how often each wallet sells early,
+            from the stored trades of the first 30 minutes (longtail/sellers.py). One pass a night at most, in
+            slices of a few seconds between the loop's other steps, so live discovery keeps its minute.
 
 Their place in the plan is one slot, "lt2", served before history and before deep_hist / wallets. Until the kv flag
 lt2:backfill_done it is a fixed slot: min(LT2_DAY, target - live - other - REST_MIN) calls a UTC day, used back to
@@ -541,7 +544,7 @@ class Lt2:
     so every job gets its turn. capture takes at most LT2_CAPTURE_DAY calls a UTC day."""
     ORDER = ("capture", "life", "crash", "cohort")
     DAY_CAP = {"capture": LT2_CAPTURE_DAY}    # a busy DEX can cost 20 calls an hour: the rug flag and day candles go on
-    IDLE_S = {"creator": 600, "capture": 300, "life": 60, "crash": 300}
+    IDLE_S = {"creator": 600, "capture": 300, "life": 60, "crash": 300, "sellers": 600}
 
     def __init__(self, con, gk, budget, log=print, rpc=None):
         self.con, self.gk, self.b, self.log = con, gk, budget, log
@@ -551,6 +554,7 @@ class Lt2:
         self.cohort_ready = False
         self.first = 0            # the job of ORDER the next turn starts with (see the time guard in turn)
         self.last_read = time.time()   # the last time an lt2 job read from CoinGecko (idle: see Budget.plan)
+        self.sell = None          # the sellers pass in progress (longtail/sellers.Pass), kept between two calls
 
     def _once(self, key, msg):
         if key not in self.said:
@@ -655,6 +659,43 @@ class Lt2:
                 self.wait[job] = now + self.IDLE_S[job]
         return busy
 
+    def sellers(self, now):
+        """The night pass over the stored early trades (longtail/sellers.py), one slice of about sellers.SLICE_S per
+        call. Only 01-06 CET (heavy work that must not be cut by a deploy) and only with its switch on; at most one
+        finished pass a night, and none when nothing changed. It makes no CoinGecko call: one would be refused before
+        it is sent. A pass that the end of the night window cuts is dropped and starts again the next night; a pass
+        that fails is dropped, logged once, and the job waits LT2_COOL_S. Returns True when it worked on something.
+        Never raises."""
+        if not (P.on("sellers") and night()):
+            if self.sell is not None:
+                self.sell.close()
+                self.sell = None
+                self.log("lt2 sellers: the night window ended before the pass was finished; it starts again next "
+                         "night")
+            return False
+        if now < self.wait.get("sellers", 0):
+            return False
+        mod = _opt("longtail.sellers", self.log)
+        if mod is None:
+            return False
+
+        def go():
+            self.b.deny = True
+            if self.sell is None:
+                if not mod.due(self.con, now):
+                    self.wait["sellers"] = now + self.IDLE_S["sellers"]
+                    return 0
+                self.sell = mod.Pass(self.con, now, self.log)
+            try:
+                if self.sell.step(mod.SLICE_S):
+                    self.sell = None
+            except BaseException:
+                self.sell.close()
+                self.sell = None
+                raise
+            return 1
+        return bool(self._run("sellers", now, go))
+
     def idle(self, now):
         """True when no lt2 job has read from CoinGecko for LT2_IDLE_S (the plan then gives the slot to the others)."""
         return now - self.last_read > LT2_IDLE_S
@@ -726,12 +767,11 @@ class Lt2:
 
 def lt2_once(what, gk, limit=None, log=print, con=None, now=None):
     """run_longtail.py lt2 <life|crash|creators|capture|sellers|cohort> [--limit N]: one step of one job, once, with
-    the loop's own counting (the job's name in `calls`) and stop (STOP_AT, RESERVE). Returns the calls used, or None
-    when nothing was run."""
+    the loop's own counting (the job's name in `calls`) and stop (STOP_AT, RESERVE). sellers: the whole night pass
+    (no CoinGecko call, so no budget check). Returns the calls used, or None when nothing was run."""
     job = {"creators": "creator"}.get(what, what)
     if job == "sellers":
-        log("lt2 sellers: the night pass over the stored trades is not in this version yet")
-        return None
+        return _sellers_once(gk, log, con, now)
     if job not in ("life", "crash", "creator", "capture", "cohort"):
         log(f"lt2: unknown step {what!r} (life, crash, creators, capture, sellers, cohort)")
         return None
@@ -758,6 +798,31 @@ def lt2_once(what, gk, limit=None, log=print, con=None, now=None):
         if mod is not None and not mod.window_safe(now):
             log("lt2 capture: no read starts in the last minutes of a clock hour; run it again after the whole hour")
     return gk.calls - start
+
+
+def _sellers_once(gk, log, con, now):
+    """run_longtail.py lt2 sellers: the whole pass now (it reads only the database; no CoinGecko call is made, and
+    one would be refused before it is sent). Returns 0 (calls used), or None when the module is not there."""
+    mod = _opt("longtail.sellers", log)
+    if mod is None:
+        log("lt2 sellers: longtail/sellers.py is not in this version")
+        return None
+    con = con or store.connect()
+    now = time.time() if now is None else now
+    if not P.on("sellers"):
+        log("lt2 sellers: its switch is off in longtail/config.json; this one pass runs anyway")
+    if not night():
+        log("lt2 sellers: run by hand outside 01-06 CET; the loop runs it only at night")
+    b = Budget(con, gk)
+    b.job, b.deny = "sellers", True
+    start = gk.calls
+    try:
+        mod.run(con, now, log)
+    finally:
+        b.job, b.deny = "live", False
+    con.commit()
+    log(f"lt2 sellers: CoinGecko calls {gk.calls - start}")
+    return 0
 
 
 # ---------- the loop -------------------------------------------------------------------------------------------------
@@ -821,6 +886,8 @@ def run(gk, rpc, log=print):
                     "deep_hist {deep_hist}, wallet {wallet}, lt2 {lt2} left now".format(**plan))
             try:   # Graduation Survival 2: before history and before deep_hist / wallets; its failure is its own
                 if lt2.turn(now, plan["lt2"]):
+                    pause = 1
+                if lt2.sellers(now):    # 01-06 CET only, in slices of a few seconds, no CoinGecko call
                     pause = 1
                 if due("lt2_flag", 3600):
                     lt2.flag(now)

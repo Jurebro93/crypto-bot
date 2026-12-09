@@ -6,9 +6,10 @@
                 getMultipleAccounts call, asking only for those 33 bytes (dataSlice offset 48, length 33). The row
                 says creator '' when the account has none, and pda = 1 when the address is a program-derived account
                 (the creator fee was handed to a program, so it is not a person's wallet).
-  wallet check  creators with two or more graduations and no `wallet_kind` row (or one older than 7 days): who owns
-                the account. 100 per getMultipleAccounts call with a zero-length data slice: owner (the program id,
-                '' when there is no account) and executable. A wallet whose owner is the System Program is an ordinary
+  wallet check  creators with two or more graduations, and wallets that sold right before two or more rugs
+                (seller_stats), without a `wallet_kind` row (or with one older than 7 days): who owns the account.
+                100 per getMultipleAccounts call with a zero-length data slice: owner (the program id, '' when there
+                is no account) and executable. A wallet whose owner is the System Program is an ordinary
                 wallet; anything else is a program or a service account, and the pages do not list it.
 
 The node is LONGTAIL_CHECK_RPC_URL or the public Solana node. Never SOLANA_RPC_URL: that is the real-money RPC.
@@ -16,6 +17,7 @@ A token's preferred creator: the 'gt' row when it has an address, else the 'curv
 """
 import base64
 import os
+import sqlite3
 import time
 
 from longtail import pumpcurve
@@ -28,6 +30,7 @@ MIN_GAP_S = 0.5            # the public node allows 40 calls of one method per 1
 MIN_AGE_S = 600            # a new graduation is read once it is 10 minutes old
 KIND_TTL_S = 7 * 86400     # the wallet check is repeated after a week
 MIN_GRADS = 2              # only creators with this many graduations get the wallet check
+SELL_RUGS = 2              # and wallets that sold in the window before this many rugs (seller_stats.rugs_window)
 GRAD = "fdv0 >= 20000 AND fdv0 <= 500000"
 
 
@@ -109,13 +112,20 @@ def preferred(con):
 
 
 def kind_due(con, now=None):
-    """Creators with MIN_GRADS or more graduations whose account was not checked in the last 7 days."""
+    """Wallets whose account was not checked in the last 7 days: creators with MIN_GRADS or more graduations, and
+    wallets that sold right before SELL_RUGS or more rugs (seller_stats, filled by the night pass of
+    longtail/sellers.py)."""
     now = time.time() if now is None else now
     n = {}
     for creator in preferred(con).values():
         n[creator] = n.get(creator, 0) + 1
+    want = {w for w, k in n.items() if k >= MIN_GRADS}
+    try:
+        want |= {r[0] for r in con.execute("SELECT wallet FROM seller_stats WHERE rugs_window >= ?", (SELL_RUGS,))}
+    except sqlite3.Error:     # an older database without the table: the creators alone
+        pass
     fresh = {r[0] for r in con.execute("SELECT wallet FROM wallet_kind WHERE read_ts > ?", (int(now - KIND_TTL_S),))}
-    return sorted(w for w, k in n.items() if k >= MIN_GRADS and w not in fresh)
+    return sorted(w for w in want if w and w not in fresh)
 
 
 def _is_address(w):

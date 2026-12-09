@@ -56,6 +56,8 @@ LT2 = {
     "capture": "what CoinGecko's list still returns for the hours we watched (table capture)",
     "cohort": "the on-chain sample of older days (longtail/kohorta.py, when that module is there)",
     "dumpers": "trades around a rug for pools without stored early trades (not built yet)",
+    "sellers": "who sold right before a rug, from the stored early trades, 01-06 CET only (tables crash_sellers, "
+               "seller_stats; no CoinGecko call, so it is not part of the slot)",
 }
 DEFAULT = {"paused_since": SINCE, "collect": {name: False for name in (*SWITCHES, *LT2)}}
 _CFG = {"t": None, "cfg": None, "fixed": None}

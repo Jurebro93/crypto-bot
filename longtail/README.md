@@ -181,11 +181,11 @@ the trades around midcap pumps (`i2_trades` with their `i2_src` label).
 
 ### 8 December: Graduation Survival 2 collection
 
-The richer tracker needs four things the collector did not store: what happens after day 7, whether a pool was pulled
-down within minutes, who launched the token, and how complete our list of graduations is. Five jobs collect exactly
-that, each counted under its own name in the call counter and each with a switch under `"collect"` in
-`longtail/config.json` (`true`: runs; `false` or missing: idle, and its share of the calls goes back to the others;
-nothing is counted as "not made").
+The richer tracker needs five things the collector did not store: what happens after day 7, whether a pool was pulled
+down within minutes, who launched the token, how complete our list of graduations is, and who sold right before a
+rug. Six jobs collect exactly that, each counted under its own name in the call counter and each with a switch under
+`"collect"` in `longtail/config.json` (`true`: runs; `false` or missing: idle, and its share of the calls goes back to
+the others; nothing is counted as "not made").
 
 | switch / job | fills | endpoint | calls |
 | --- | --- | --- | --- |
@@ -195,6 +195,7 @@ nothing is counted as "not made").
 | `capture` | `capture` (per creation hour and DEX: ours, listed now, ours still listed, listed but not ours, ours alive at 7 days, of those still listed) | `/pools/megafilter` for the hours since 1 Dec 2026 that the live collector watched | at least 2 per hour and DEX (a page and the empty page that ends it); each hour once when it is a day old, again after 7 and after 30 days |
 | `cohort` | another module's tables (`longtail/kohorta.py`, the on-chain sample of older days) | that module's own | counted as `cohort`; skipped when the module is not there |
 | `dumpers` | nothing yet | | off, not built |
+| `sellers` | `crash_sellers` (per rug: the 10 wallets that sold the most in the 5 minutes before the crash minute and in that minute, each at least $50; per token: every sell of its own creator in the first 30 minutes), `seller_stats` (per wallet: tokens it sold at least $50 of in the first 30 minutes, rugs among them where it sold at least $50 in that window, the dollars, the creation range) | none: the trades of the first 30 minutes that are already stored (`early_trades`) | 0 CoinGecko calls; 01-06 CET only, at most one pass a night, none when nothing changed |
 
 * **Budget.** `LONGTAIL_STOP_AT` and `LONGTAIL_RESERVE` are unchanged and stop these jobs like every other. In the
   day's plan they are one slot, `lt2`, served before history and before deep history / wallets: until the backfill
@@ -216,8 +217,19 @@ nothing is counted as "not made").
   times is given up, a token without a curve account gets an empty creator.
 * **The Solana node** for the creator job is the public one, or the one in `LONGTAIL_CHECK_RPC_URL`. It is given to
   the client explicitly: the node in `SOLANA_RPC_URL` is never used here.
+* **The sellers pass** (`longtail/sellers.py`) reads only the database. Only graduations whose stored trades reach
+  back to the creation (the sniper read was complete) take part, and a token counts for a wallet only where its
+  window is observable: the rug flag was read from candles and says no rug, or a rug in minute 29 or earlier (the
+  window then lies inside the stored 30 minutes). It runs in slices of about 2 s inside the loop at night, reads
+  `early_trades` in rowid ranges (the read lock is held for one query at a time, so the collector commits in between;
+  no index is added to that table), keeps the per-wallet sums in a private temporary file instead of memory, and
+  rewrites its rows with INSERT OR REPLACE (nothing is deleted). kv `sellers:sig` notes what the data looked like,
+  `sellers:night` the night of the last pass and `sellers:last` its counts. A pass that the end of the night cuts
+  starts again the next night. Wallets that sold right before two or more rugs get the wallet check of the creator
+  job (Solana RPC, a few calls).
 * **One step by hand** (counted like in the loop, stops at the same limits):
-  `python3 run_longtail.py lt2 <life|crash|creators|capture|cohort> [--limit N]`.
+  `python3 run_longtail.py lt2 <life|crash|creators|capture|sellers|cohort> [--limit N]`; `sellers` runs the whole
+  pass at once (no CoinGecko call) and says so when it is not night.
 * `"lt2_in_collector": true` at the top of `longtail/config.json` lets the collector write the page's numbers once an
   hour, when that module has the function for it. Off as shipped.
 * Tests: `tests/test_lt2_crash_offline.py`, `tests/test_lt2_collect_offline.py`.
