@@ -58,6 +58,7 @@ AGE_ENTRIES = (1, 2, 6, 24)                              # hours after bonding (
 AGE_SLACK_H = 3                                           # no trade within this many hours after the age: no entry
 MCAP_ENTRIES = (100_000, 250_000, 500_000, 1_000_000)    # first hourly close at or above, within the first week
 ALIVE7_SLACK_H = 2                                        # the hourly week ends at 167-169 h: 166 h counts
+PX7_SLACK_S = 3 * H                                       # see _price_at
 TOOL_SLACK_S = 2 * H                                      # a recommendation is entered at the next close within this
 OUTCOMES = ("x2_before_half", "alive_24h", "alive_7d")
 OUTCOME_LABEL = {"x2_before_half": "went 2x before halving", "alive_24h": "were still alive 24 h after the entry",
@@ -447,11 +448,13 @@ def _bond(paths):
 
 # ---------- one pool's entries ----------------------------------------------------------------------------------------
 
-def _price_at(pts, target, dead_ts):
-    """The last close at or before `target` when the path reaches it (or the token was dead by then), else None."""
+def _price_at(pts, target, dead_ts, slack=0):
+    """The last close at or before `target` when the path reaches it (or the token was dead by then), else None.
+    slack: the path may end this many seconds before the target (the hourly week ends at 167-169 h after bonding, so
+    "7 days after an entry 1 h after bonding" is its last close; a later entry reads the day candles instead)."""
     if not pts:
         return None
-    if pts[-1][0] < target and not (dead_ts is not None and dead_ts <= target):
+    if pts[-1][0] < target - slack and not (dead_ts is not None and dead_ts <= target):
         return None
     i = bisect.bisect_right([p[0] for p in pts], target) - 1
     return pts[i][1] if i >= 0 else None
@@ -482,7 +485,7 @@ def _outcomes(pts, i, created, f, a):
         a24 = True if (known or 0) >= a + 24 else None
         a7 = True if (known or 0) >= 168 - ALIVE7_SLACK_H else None
     return (x2, a24, a7, round(top / pe, 4), t_top,
-            _price_at(pts, te + DAY, dead_ts), _price_at(pts, te + WEEK, dead_ts))
+            _price_at(pts, te + DAY, dead_ts), _price_at(pts, te + WEEK, dead_ts, PX7_SLACK_S))
 
 
 def _steady(pts, i, created):
@@ -1118,9 +1121,14 @@ def _winners(held, rule_match, recs_by, fates, meta, ctx, dex_snaps, now):
             if len(cands) >= 50:
                 break
     best = []
+    n_full = sum(1 for lst in cands.values() if any(x[0][R_PX7] is not None and x[0][R_PX24] is not None
+                                                   for x in lst))
+    strict = n_full >= WINNERS_MIN
     for pool, lst in cands.items():
         f = fates[pool]
         lst = [x for x in lst if x[0][R_PX24] is not None and (f.get("fin") or f["event"] is not None)]
+        full = [x for x in lst if x[0][R_PX7] is not None]   # the price 7 days after the entry is always shown
+        lst = full or ([] if strict else lst)
         if not lst:
             continue
         r, kind, rid = max(lst, key=lambda x: (x[1] == "tool", x[0][R_TOP]))
@@ -1188,10 +1196,11 @@ def _winner(c, fates, meta, ctx, dex_snaps, recs_by, held, fallback):
                                                         f"{_money(top_mcap)}."})
     tl.sort(key=lambda x: x["ts"] or 0)
     # why: only facts known at the entry
-    why = [FLABEL[k].capitalize() + "." for k in FKEYS if fv.get(k)]
-    nc = sum(1 for c_ in calls if c_[0] < te)
-    if nc:
-        why.append(f"{nc} influencer call{'s' if nc != 1 else ''} before the entry.")
+    why = [FLABEL[k].capitalize() + "." for k in FKEYS if fv.get(k) and k not in ("calls1", "calls2")]
+    cb = [c_ for c_ in calls if c_[0] < te]
+    if cb and (fv.get("calls1") or fv.get("calls2")):
+        why.insert(0, f"{len(cb)} influencer call{'s' if len(cb) != 1 else ''} before the entry, the first by "
+                      f"@{cb[0][1]}" + (f" at {_money(cb[0][2])}" if cb[0][2] else "") + ".")
     if paid is not None:
         before_p = [t for t, _k in paid if t < te]
         if before_p:
