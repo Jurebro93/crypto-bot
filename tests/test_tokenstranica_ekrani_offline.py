@@ -181,6 +181,17 @@ class Pages(RB.Base):
         self.assertIn("TK_JS", dir(T))
         self.assertIn("d.open=true", mida)                                     # a link to #rug, #bondanje ... opens it
 
+    def test_on_a_phone_the_lead_cards_sit_three_to_a_row(self):
+        # at 390 px the five cards two to a row took about 320 px of the first screen; three to a row and a tighter
+        # verdict bring the chart up. The rule reaches the lead cards only (a sibling after the title section), not
+        # the holders cards inside "More".
+        for path, html in self.all_pages().items():
+            self.assertIn("@media(max-width:520px){.ph1~.cards{grid-template-columns:repeat(3,minmax(0,1fr))", html, path)
+            main = html[html.find("<main"):]
+            self.assertEqual(main.count("<section class=ph1>"), 1, path)
+            self.assertNotIn("<section class=ph1>", main[main.index("<details class=tkv-more"):], path)
+            self.assertEqual(outside(html).count("<div class=cards>"), 1, path)
+
     def test_seo_head_unchanged(self):
         """An invariant (it held before the change too): the layout moves nothing in the head."""
         for path, html in self.all_pages().items():

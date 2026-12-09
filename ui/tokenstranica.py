@@ -820,7 +820,13 @@ TK_CSS = (".tkv-v{border:1px solid var(--line);border-radius:18px;padding:14px 1
           "list-style:none;position:relative}details.tkv-more>summary::-webkit-details-marker{display:none}"
           "details.tkv-more>summary span{display:block;font-weight:400;font-size:14px;color:var(--mut);margin-top:2px}"
           "details.tkv-more>summary::after{content:'+';position:absolute;right:16px;top:14px;color:var(--mut)}"
-          "details.tkv-more[open]>summary::after{content:'−'}details.tkv-more[open]>summary{margin-bottom:18px}")
+          "details.tkv-more[open]>summary::after{content:'−'}details.tkv-more[open]>summary{margin-bottom:18px}"
+          # on a phone the five lead cards sit three to a row and the verdict is tighter, so the chart starts sooner
+          # (only the top-level cards after the title; the holders cards inside "More" keep the site style)
+          "@media(max-width:520px){.ph1~.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 16px}"
+          ".ph1~.cards .card{padding:10px;border-radius:14px}.ph1~.cards .card b{font-size:16px}"
+          ".ph1~.cards .card span{display:block;font-size:12px;line-height:1.3}"
+          ".tkv-v{padding:12px 14px;margin-bottom:14px}.tkv-vt{font-size:17px}.tkv-r{font-size:14.5px;line-height:1.45}}")
 # a link to an anchor inside "More" (#bondanje, #rug, an FAQ ...) opens it
 TK_JS = ("<script>(()=>{const d=document.getElementById('more');if(!d)return;const o=()=>{const h=decodeURIComponent("
          "location.hash.slice(1));if(!h)return;const t=document.getElementById(h);if(t&&(t===d||d.contains(t))){"
