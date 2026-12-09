@@ -513,6 +513,7 @@ class TestMissingAndCache(unittest.TestCase):
             self.assertEqual(d["v"], 1)
             self.assertEqual(d["winners"], [])
             self.assertTrue(d["boxes"])
+            self.assertEqual((d["found"], d["held_n"]), (0, 0))   # the extra counts are there on an empty answer too
             self.assertFalse(os.path.exists(os.path.join(t, "nope.db")))
 
     def test_only_tracker(self):

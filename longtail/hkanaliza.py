@@ -997,7 +997,7 @@ def _rule_dict(fr, recs_by, lp_of):
 
 def _empty(now, why):
     return {"v": V, "computed": int(now), "window": {"from": None, "to": None, "n_graduations": 0, "launchpads": []},
-            "method": [why], "inventory": [], "tried": 0, "rules": [],
+            "method": [why], "inventory": [], "tried": 0, "found": 0, "held_n": 0, "rules": [],
             "boxes": [{"kind": "wait", "title": "Being measured", "lines": [why], "rule_ids": []}],
             "social": {"n_tokens_with_mentions": 0, "text": "", "rows": []},
             "before_bonding": {}, "wallets": [], "winners": [], "collecting": []}
@@ -1784,7 +1784,7 @@ def main(argv=None):
     if cmd == "compute":
         t0 = time.time()
         d = compute(log=print)
-        print(json.dumps({k: d[k] for k in ("window", "tried", "found", "held_n", "boxes")}, indent=1)[:4000])
+        print(json.dumps({k: d.get(k) for k in ("window", "tried", "found", "held_n", "boxes")}, indent=1)[:4000])
         print(f"{time.time() - t0:.1f} s, max RSS {_rss_mb():.0f} MB")
         return 0
     print("usage: python3 longtail/hkanaliza.py [job [--force] | compute]")
