@@ -230,7 +230,10 @@ class StoreAndPage(unittest.TestCase):
 
 class Isolation(unittest.TestCase):
     def test_nothing_that_trades_imports_bondmodel(self):
-        allowed = {os.path.join("ui", "bondmodel.py"), os.path.join("ui", "pumptokeni.py")}
+        # 9.12.: longtail/hkanaliza.py only reports the model's measured accuracy on the Hackathon pages; nothing that
+        # trades reads its output (only ui/hkpages.py and the scheduler import it, test below)
+        allowed = {os.path.join("ui", "bondmodel.py"), os.path.join("ui", "pumptokeni.py"),
+                   os.path.join("longtail", "hkanaliza.py")}
         bad = []
         for d, _sub, files in os.walk(ROOT):
             rel = os.path.relpath(d, ROOT)
@@ -250,6 +253,25 @@ class Isolation(unittest.TestCase):
                 if re.search(r"(from|import)\s+bondmodel|from ui import .*bondmodel", txt):
                     bad.append(p)
         self.assertEqual(bad, [])
+
+    def test_hkanaliza_output_is_read_only_by_pages_and_the_scheduler(self):
+        users = []
+        for d, _sub, files in os.walk(ROOT):
+            rel = os.path.relpath(d, ROOT)
+            if rel.startswith((".git", "tests", ".cache")):
+                continue
+            for f in files:
+                if not f.endswith(".py"):
+                    continue
+                p = os.path.normpath(os.path.join(rel, f))
+                try:
+                    with open(os.path.join(d, f), encoding="utf-8") as fh:
+                        txt = fh.read()
+                except (OSError, UnicodeDecodeError):
+                    continue
+                if p != os.path.join("longtail", "hkanaliza.py") and "hkanaliza" in txt:
+                    users.append(p)
+        self.assertEqual(sorted(users), sorted([os.path.join("ui", "hkpages.py"), "run_sched.py"]))
 
     def test_model_has_no_network_or_trading_imports(self):
         for f in ("model.py", "posao.py"):
