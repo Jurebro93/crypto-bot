@@ -1116,6 +1116,10 @@ class TestedSection(unittest.TestCase):
             self.assertIn(want, h)
         self.assertNotIn("an unknown condition", h)
         self.assertNotIn("None", h)
+        self.assertIn("Where the verdict says higher or lower, the condition alone did make a measurable difference", h)
+        d = self.d()
+        d["tested"] = [r for r in d["tested"] if isinstance(r, dict) and r.get("status") not in ("higher", "lower")]
+        self.assertNotIn("Where the verdict says", _plain(K.render_what("en", d)))
 
     def test_croatian_cells(self):
         h = _plain(K.render_what("hr", self.d()))
@@ -1128,7 +1132,9 @@ class TestedSection(unittest.TestCase):
                      "Premalo tokena s ovim uvjetom za mjerenje (najveći n = 5).",
                      "Prvi kupci poznati su samo za bondanja od 24. 11. 2025. do 7. 12. 2025.; skupljanje je "
                      "pauzirano od 8. 12. 2026.",
-                     "Premalo tokena bez ovog uvjeta za usporedbu (n bez uvjeta = 12)."):
+                     "Premalo tokena bez ovog uvjeta za usporedbu (n bez uvjeta = 12).",
+                     "Gdje zaključak kaže više ili niže, sam je uvjet na starijim mjesecima ipak napravio izmjerljivu "
+                     "razliku"):
             self.assertIn(want, h)
         for en in ("No clear difference", "Too few tokens", "We also measured", "influencer call before",
                    "still trading", "went 2x", "known only"):
@@ -1158,6 +1164,16 @@ class TestedSection(unittest.TestCase):
                 r["status"] = "too_few"
         self.assertNotIn("#tested", K.overview_finding("en", d))
         self.assertNotIn("#tested", K.overview_finding("hr", d))
+
+    def test_influencer_calls_cover_the_narrower_call_conditions(self):
+        d = self.d()
+        d["tested"].insert(1, dict(d["tested"][0], key="calls2", label="calls from 2 or more influencers before the "
+                                                                       "entry"))
+        en = _plain(K.overview_finding("en", d))
+        self.assertIn("Influencer calls, buys by tracked wallets, X mentions and paid DexScreener orders made", en)
+        d["tested"][0]["status"] = "too_few"
+        en = _plain(K.overview_finding("en", d))
+        self.assertIn("Calls from 2 or more influencers, buys by tracked wallets, X mentions and paid", en)
 
     def test_many_names_are_cut(self):
         d = self.d()

@@ -102,6 +102,8 @@ T = {
         tested_h="What made no clear difference",
         tested_p="We also measured these conditions. They did not change the outcome clearly, or there were too few "
                  "tokens to say.",
+        tested_p2="Where the verdict says higher or lower, the condition alone did make a measurable difference on the "
+                  "older months; next to it, whether that held on the newest days.",
         c_cond="Condition", c_with="With the condition (older months)", c_all="All such tokens", c_verdict="Verdict",
         v_none="No clear difference", v_dir={"higher": "Higher", "lower": "Lower"},
         v_held="held on the newest {nd} days", v_notheld="not confirmed on the newest {nd} days",
@@ -236,6 +238,8 @@ T = {
         tested_h="Što nije napravilo jasnu razliku",
         tested_p="Izmjerili smo i ove uvjete. Nisu jasno promijenili ishod ili je bilo premalo tokena da bi se moglo "
                  "reći.",
+        tested_p2="Gdje zaključak kaže više ili niže, sam je uvjet na starijim mjesecima ipak napravio izmjerljivu "
+                  "razliku; uz to piše je li to vrijedilo i na najnovijim danima.",
         c_cond="Uvjet", c_with="S uvjetom (stariji mjeseci)", c_all="Svi takvi tokeni", c_verdict="Zaključak",
         v_none="Nema jasne razlike", v_dir={"higher": "Više", "lower": "Niže"},
         v_held="vrijedilo je i na najnovijih {nd} dana", v_notheld="nije potvrđeno na najnovijih {nd} dana",
@@ -1526,7 +1530,8 @@ def tested_html(lang, d):
     nd = _num(nd, lang) if _isnum(nd) and nd > 0 else "30"
     head = [(t["c_cond"], 0), (t["c_entry"], 0), (t["c_outcome"], 0), (t["c_with"], 1), (t["c_all"], 1),
             (t["c_verdict"], 0)]
-    return (f"<h2 id=tested class=s>{esc(t['tested_h'])}</h2><p class=hk-note>{esc(t['tested_p'])}</p>"
+    p2 = (" " + t["tested_p2"]) if any(_s(r.get("status")) in ("higher", "lower") for r in rows) else ""
+    return (f"<h2 id=tested class=s>{esc(t['tested_h'])}</h2><p class=hk-note>{esc(t['tested_p'] + p2)}</p>"
             + _tw(head, [_tested_row(lang, r, nd) for r in rows]))
 
 
@@ -1534,9 +1539,12 @@ def tested_line(lang, d):
     """The overview, under the boxes: one line naming the conditions that made no clear difference, linked to their
     table on What to do now; "" when none did (or an older cache)."""
     t = T[lang]
+    keys = [_s(r.get("key"), 40) for r in _tested_rows(d) if _s(r.get("status")) == "no_difference"]
+    if "calls1" in keys:   # "influencer calls" already covers the narrower call conditions
+        keys = [k for k in keys if k not in ("calls2", "good_caller")]
     names = []
-    for r in _tested_rows(d):
-        nm = SHORT[lang].get(_s(r.get("key"), 40)) if _s(r.get("status")) == "no_difference" else None
+    for k in keys:
+        nm = SHORT[lang].get(k)
         if nm and nm not in names:
             names.append(nm)
     if not names:
