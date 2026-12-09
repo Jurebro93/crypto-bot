@@ -1062,9 +1062,7 @@ def boxes_html(lang, d, short=False, skip=None):
         title = _tr(lang, _s(b.get("title"), 160), d, texts)
         # 9.12. (judge audit): lines up to MAX_TEXT (a lead with two long conditions is over 400 characters)
         src = [x for x in (_s(y) for y in _l(b.get("lines"))) if x]
-        # short: the first line, and (9.12., judge audit) the line saying that still trading is not the price holding,
-        # so the overview's "still trading" box never reads as a price that held
-        keep = src[:1] + [x for x in src[1:] if x.startswith(STILL_EN)] if short else src[:4]
+        keep = _short_lines(src) if short else src[:4]
         lines = [_tr(lang, x, d, texts) for x in keep]
         if short:
             title, lines = _no_addr(title), [x for x in map(_no_addr, lines) if x]
@@ -1123,9 +1121,9 @@ def overview_finding(lang, d):
     lead = (f"<p class=hk-lede>{esc(f)}</p>" if f else f"<p>{esc(t['finding_none'])}</p>" if measured
             else _measuring(lang))
     hb = _headline_box(d) if f else None
-    if hb is not None:   # a "still trading" headline keeps the line that it is not the price holding
-        still = [x for x in (_s(y) for y in _l(d["boxes"][hb].get("lines"))[1:]) if x.startswith(STILL_EN)]
-        lead += "".join(f"<p class=hk-note>{esc(_no_addr(_tr(lang, x, d)))}</p>" for x in still[:1])
+    if hb is not None:   # the headline box's other short-form lines (what "weakened" compares with, still trading)
+        more = _short_lines([x for x in (_s(y) for y in _l(d["boxes"][hb].get("lines"))) if x])[1:]
+        lead += "".join(f"<p class=hk-note>{esc(_no_addr(_tr(lang, x, d)))}</p>" for x in more[:2])
     return (head + lead + boxes_html(lang, d, short=True, skip=hb) + _en_note(lang, d)
             + f"<p class=hk-more><a href=\"{path_of('what', lang)}\">{esc(t['what_more'])}</a> · "
               f"{esc(t['nfa_short'])}</p>")
@@ -1523,6 +1521,15 @@ def _mentions(lang, w):
 
 FB_GOOD_EN = "a first buyer whose earlier tokens went 2x at least half the time"
 STILL_EN = "Still trading does not mean the price held"
+WHOLE_EN = "Over the whole period: "
+
+
+def _short_lines(src):
+    """A box's lines in its short form (the overview): the first; the line saying that still trading is not the
+    price holding (9.12., judge audit: a "still trading" box never reads as a price that held); and (9.12., verifier)
+    after a lead saying the effect has weakened lately, the whole period and older months line it compares with."""
+    weak = bool(src) and src[0].startswith(WEAK_EN)
+    return src[:1] + [x for x in src[1:] if x.startswith(STILL_EN) or (weak and x.startswith(WHOLE_EN))]
 
 
 def _wallets_word(lang, n):

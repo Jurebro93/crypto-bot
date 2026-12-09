@@ -962,6 +962,27 @@ class JudgeAuditPages(unittest.TestCase):
         d["rules"][0]["held"] = False                                     # no held rule behind it: no headline box
         self.assertIn("No rule held", _plain(K.overview_finding("en", d)))
 
+    def test_overview_says_what_weakened_means(self):
+        """9.12. (verifier): the overview's headline and short boxes said "The effect has weakened lately" with only
+        the newest period, so the older months it weakened from were one click away; the short form now keeps the
+        whole period and older months line after such a lead."""
+        d = fixture()
+        whole = ("Over the whole period: 72 % (95 % interval 71 %-73 %, n = 5,706) against 37 % for all such tokens "
+                 "(n = 11,999); on the older months, where the rule was found: 82 % (95 % interval 81 %-83 %, "
+                 "n = 3,681).")
+        for b in d["boxes"][:2]:
+            b["lines"] = [K.WEAK_EN + "on the newest 30 days, sample tokens went 2x (n = 50).", whole,
+                          "Price after the entry (median): 2.54x after 24 h (n = 5,706) and 0.15x after 7 days "
+                          "(n = 5,706); from the entry to the top: median 3.25x. Not financial advice."]
+        en, hr = _plain(K.overview_finding("en", d)), _plain(K.overview_finding("hr", d))
+        self.assertEqual(en.count("on the older months, where the rule was found: 82 %"), 2, en)   # headline + box 2
+        self.assertEqual(hr.count("na starijim mjesecima, na kojima je pravilo pronađeno: 82 %"), 2, hr)
+        self.assertNotIn("Price after the entry", en)                    # the short form stays short
+        for b in d["boxes"][:2]:                                          # not weakened: the short form as before
+            b["lines"][0] = "On the newest 30 days, sample tokens went 2x (n = 50)."
+        self.assertNotIn("Over the whole period", _plain(K.overview_finding("en", d)))
+        self.assertIn("Over the whole period", _plain(K.render_what("en", d)))
+
     def winner(self):
         d = fixture()
         w = d["winners"][0]
