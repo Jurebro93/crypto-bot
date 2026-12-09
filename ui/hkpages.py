@@ -612,12 +612,24 @@ def _entry_label(lang, e):
 
 
 def _winners(d):
-    """The winners that have a page (a plain slug); the others are not shown."""
-    return [w for w in _l(_d(d).get("winners")) if isinstance(w, dict) and _slug(w)]
+    """The winners that have a page (a plain slug, each once: a card never opens another winner's page); the others
+    are not shown."""
+    out, seen = [], set()
+    for w in _l(_d(d).get("winners")):
+        sl = _slug(w) if isinstance(w, dict) else ""
+        if sl and sl not in seen:
+            seen.add(sl)
+            out.append(w)
+    return out
 
 
 def _slug(w):
+    """The winner's page slug: the cache's when it is plain, else its ASCII letters and digits (lane HK-ANALIZA builds
+    "<symbol>-<pool[:6]>", and a symbol like 狗狗 would leave the winner without a page); "" without any."""
     s = _s(w.get("slug"), 80)
+    if SLUG.fullmatch(s):
+        return s
+    s = re.sub(r"-{2,}", "-", re.sub(r"[^a-z0-9-]", "", s.lower())).strip("-")[:80]
     return s if SLUG.fullmatch(s) else ""
 
 
@@ -1064,8 +1076,9 @@ def render_wallets(lang, d):
         for r in _l(w.get("recent"))[:5]:
             r = _d(r)
             if _s(r.get("symbol")):
+                # 9.12. (review): no bare multiple here (lane HK-ANALIZA's x is the token's peak): a multiple to the
+                # top is shown only next to the price 24 h and 7 d after an entry (owner, 9.12.)
                 rec.append(_token_link(lang, r.get("symbol"), r.get("pool"))
-                           + (f" {esc(_x(r.get('x'), lang))}" if _isnum(r.get("x")) else "")
                            + (f" ({esc(_date(r.get('ts'), lang))})" if _isnum(r.get("ts")) else ""))
         text = _s(w.get("text"), 300)
         rows.append(f"<tr><td>{link}" + (f"<br><small>{esc(text)}</small>" if text else "") + "</td>"

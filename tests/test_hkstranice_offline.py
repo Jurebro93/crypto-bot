@@ -204,7 +204,7 @@ class Pages(unittest.TestCase):
     def test_winner_cards_always_carry_24h_and_7d(self):
         body = html_lib.unescape(main(K.route("/hackathon/winners")[1].decode()))
         cards = re.findall(r"<div class=hkp-card>.*?</div>", body)
-        self.assertEqual(len(cards), 3)                              # the one without a plain slug has no page
+        self.assertEqual(len(cards), 4)                              # "Bad Slug!" opens /hackathon/winners/badslug
         for c in cards:
             self.assertIn("24 h after entry", c)
             self.assertIn("7 d after entry", c)
@@ -212,7 +212,7 @@ class Pages(unittest.TestCase):
         self.assertIn("rule entry", cards[1])                       # "tool" without a time is a rule entry
         self.assertNotIn("tool's recommendation", cards[1])
         self.assertIn('href="/hackathon/winners/sample1"', body)
-        self.assertNotIn("SAMPLE4", body)                            # "Bad Slug!": no page, no card
+        self.assertIn('href="/hackathon/winners/badslug"', body)     # 9.12. (review): only its plain letters
         self.assertNotIn("/hackathon/winners/Bad", body)
 
     def test_winner_page_facts_wallets_and_labels(self):
@@ -364,7 +364,11 @@ class LaneAShapes(unittest.TestCase):
         body = main(K.route("/hackathon/winners")[1].decode())
         self.assertIn("狗狗", body)
         hrefs = re.findall(r'href="(/hackathon/winners/[^"]+)"', body)
-        self.assertEqual(len(hrefs), 4, hrefs)
+        self.assertEqual(len(hrefs), 5, hrefs)
+        self.assertEqual(hrefs[-1], "/hackathon/winners/smplpo")
+        self.d["winners"].append(dict(self.d["winners"][-1], symbol="SECOND"))   # the same slug twice: one card
+        self.assertEqual(len(re.findall(r'href="/hackathon/winners/smplpo"',
+                                        main(K.route("/hackathon/winners")[1].decode()))), 1)
         for h in hrefs:
             self.assertTrue(re.fullmatch(r"/hackathon/winners/[a-z0-9][a-z0-9-]*", h), h)
             self.assertEqual(K.route(h)[0], 200, h)
