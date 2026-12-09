@@ -90,7 +90,6 @@ L = {
         days="{n} days", days_min="more than {n} days", of="{k} of {n}",
         cat={"A": "A: old, steady volume, follows Bitcoin",
              "B": "B: steady volume", "C": "C: young or sporadic volume"},
-        b_h="Last bounces from the bottom of the 30-day range", bcols=("Day", "Best in 7 days", "Worst in 7 days"),
         int_h="What the numbers say", int_note="Plain-language reading of the numbers above, by fixed rules. Not "
                                                "advice.", risks_h="Risks",
         op_h="Opinion", op_none="No AI opinion yet: it is written once a day for tokens with enough data.",
@@ -195,7 +194,6 @@ L = {
         days="{n} dana", days_min="više od {n} dana", of="{k} od {n}",
         cat={"A": "A: star, stalan volumen, prati Bitcoin", "B": "B: stalan volumen",
              "C": "C: mlad ili nestalan volumen"},
-        b_h="Zadnja odbijanja s dna 30-dnevnog raspona", bcols=("Dan", "Najbolje u 7 dana", "Najgore u 7 dana"),
         int_h="Što kažu brojke", int_note="Čitanje brojki iznad jednostavnim riječima, po stalnim pravilima. Nije "
                                           "savjet.", risks_h="Rizici",
         op_h="Mišljenje", op_none="Još nema mišljenja AI-ja: piše se jednom dnevno za tokene s dovoljno podataka.",
@@ -299,16 +297,26 @@ def _opinion(mint):
 RAW_KEY = re.compile(r"\b[a-z][a-z0-9]*_[a-z0-9_]+\b")   # an internal field name ("liquidity_usd") in a text
 
 
+# 8.12. (prijedlog 5): an opinion written before the page dropped the old 30-day range may quote it, or the bounces off
+# its bottom without how often that bottom broke; such an opinion waits for the daily batch's rewrite (no extra call)
+OLD_RANGE_OP = re.compile(r"30[- ]?day range|30[- ]?dnevn\w* raspon|raspon\w* (od )?30 dana|\bbounc|odbijanj|odskok", re.I)
+
+
 def _op(S, con, mint):
     """The stored AI opinion, or None when it was written from raw field names (7.12. audit coin-6: before
     podaci.BASIS_V 2 the model got snake_case keys and unit-less shares, quoted them and read a share of 1.0 as "only 1
-    day"). Such an opinion is not shown; the daily batch writes a new one from finished sentences."""
+    day"). Such an opinion is not shown; the daily batch writes a new one from finished sentences. 8.12.: nor one that
+    quotes the old 30-day range or its bounces (OLD_RANGE_OP)."""
     from tokenstranice import podaci
     op = S.opinion(con, mint)
     if not op:
         return None
     r = con.execute("SELECT basis FROM opinions WHERE mint=?", (mint,)).fetchone()
-    return op if r and str(r[0] or "").startswith(podaci.BASIS_MARK) else None
+    if not (r and str(r[0] or "").startswith(podaci.BASIS_MARK)):
+        return None
+    words = [str((op.get(j) or {}).get("text") or "") for j in ("en", "hr")]
+    words += [str(x) for j in ("en", "hr") for x in ((op.get(j) or {}).get("risks") or [])]
+    return None if any(OLD_RANGE_OP.search(w) for w in words) else op
 
 
 def _op_clean(o):
@@ -498,11 +506,11 @@ def stats_html(d, lang, frozen_ts=None):
     def add(i, v):
         if v not in (None, "", "–"):
             rows.append((t["stats"][i], v))
+    # 8.12. (prijedlog 5): the old 30-day range (its low, high and the position in it) and the bounces off its bottom
+    # are no longer printed: the page shows ONE range, the block at the top (raspon_html). The typical day stays.
     if rg:
         add(0, _pc(rg.get("med"), lang, 1))
         add(1, f"{_pc(rg.get('p25'), lang, 1)} – {_pc(rg.get('p75'), lang, 1)}")
-        add(2, f"{P._price(rg.get('lo30'), lang)} – {P._price(rg.get('hi30'), lang)} ({_pc(rg.get('width30'), lang)})")
-        add(3, _pc(rg.get("pos30"), lang))
     if any(ch.get(k) is not None for k in ("7d", "30d", "90d")):
         add(4, " / ".join(f"<span class={_cls(ch.get(k))}>{_pc(ch.get(k), lang, 0, True)}</span>" for k in ("7d", "30d", "90d")))
     if m.get("dd_ath") is not None:
@@ -518,10 +526,6 @@ def stats_html(d, lang, frozen_ts=None):
         add(10, f"{_sh(m.get('btc_up_hit'), lang)} ({t['of'].format(k=m.get('btc_up72_k') or 0, n=m['btc_up72_n'])})")
     elif m.get("btc_up_n") and "btc_up72_n" not in m:   # a snapshot from before the counts: the share alone
         add(10, _sh(m.get("btc_up_hit"), lang))
-    if m.get("bounce_n"):
-        add(11, str(m["bounce_n"]))
-        add(12, _sh(m.get("hit15"), lang))
-        add(13, f"{_pc(m.get('med_up7'), lang, 0, True)} / {_pc(m.get('med_dn7'), lang, 0, True)}")
     if m.get("age_d") is not None:   # 8.12. (coin-8): a floored creation date is only a lower bound
         add(14, t["days_min" if m.get("age_min") else "days"].format(n=int(m["age_d"])))
     if m.get("cat") in t["cat"]:
@@ -530,19 +534,13 @@ def stats_html(d, lang, frozen_ts=None):
         return ""
     body = "".join(f"<tr><td>{k}</td><td class=n><b>{v}</b></td></tr>" for k, v in rows)
     head = t["stats_h_frozen"].format(d=_day(frozen_ts)) if frozen_ts else t["stats_h"]
-    out = f"<h2 class=s>{head}</h2><div class=tw><table><tbody>{body}</tbody></table></div>"
-    bl = d.get("bounces") or []
-    if bl:
-        out += (f"<h3 style='margin:18px 0 8px'>{t['b_h']}</h3>" + _table(t["bcols"], [
-            (_day(b["ts"]), f"<span class=pos>{_pc(b['up7'], lang, 0, True)}</span>",
-             f"<span class=neg>{_pc(b['dn7'], lang, 0, True)}</span>") for b in bl[::-1]]))
-    return out
+    return f"<h2 class=s>{head}</h2><div class=tw><table><tbody>{body}</tbody></table></div>"
 
 
 def interpret_html(d, lang, private=False):
-    from tokenstranice import tumac
+    from tokenstranice import podaci, tumac
     t = L[lang]
-    x = tumac.explain(d, lang)
+    x = tumac.explain(podaci.bez_starog_raspona(d), lang)   # 8.12.: no second range, no bounces without breaks
     tn = " translate=no" if private else ""
     lines = "".join(f"<li>{esc(s)}</li>" for s in x["lines"])
     risks = "".join(f"<li>{esc(s)}</li>" for s in x["risks"])
@@ -947,7 +945,7 @@ def page(slug, lang):
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['sub']}</span></h1>"
             f"<p class=lead>{lead}</p>{B.updated(upd, lang)}</section>{note}"
             + (f"<p class=rq-sum>{summary}</p>" if summary else "")
-            + f"<div class=cards>{cards}</div>{pad_note(nw, hi, lang)}{ichart}"
+            + f"<div class=cards>{cards}</div>{pad_note(nw, hi, lang)}{raspon_html(mint, lang)}{ichart}"
             f"{charts_html(d, lang, ('px', 'mc') if ichart else ())}{rug}"
             f"{graduation_html(mint, lang)}"
             + stats_html(d, lang, frozen)
@@ -963,6 +961,154 @@ def page(slug, lang):
         n=cs.get("n") or 0)
     return P._shell(lang, title, desc, f"/coin/{canon}", f"/hr/coin/{canon}", body, jsonld=jsonld,
                     noindex=not enough or slug != canon)
+
+
+# ---------- the ONE range at the top of the page (raspon/, 8.12., prijedlog 5) ------------------------------------------
+# Shown under the price on the public page (EN, HR) and in the app: the declared range of raspon/, four numbers (how
+# wide, how long, how many full moves from the low to the high, how many of the token's earlier ranges broke down) and
+# two or three sentences. Never shown for a token we cannot measure yet (malo, ceka), one out of tracking (izvan) or
+# without a row; a stale reading never says "in a range" (the public page leaves the block out, the app says the data
+# are not fresh). No threshold, window or formula in any word of it.
+RASPON_T = {
+    "en": dict(u="In a range · at {p} of its height", ispod="In a range · below its low",
+               iznad="In a range · above its high", nema="Not in a range", dno="low", vrh="high",
+               k=("Width", "Lasting", "Full moves from low to high", "Earlier ranges that broke down"),
+               k_nema=("Width of the last one", "It lasted", "Full moves from low to high",
+                       "Earlier ranges that broke down"),
+               of="{k} of {n}", none="none ended yet", staro="The range data are not fresh (last computed {t}).",
+               staro0="The range data are not fresh.",
+               smjer={(True, "dolje"): "The range is moving down: this one sits lower than the previous one, which "
+                                       "ran from {lo} to {hi}.",
+                      (True, "gore"): "The range is moving up: this one sits higher than the previous one, which ran "
+                                      "from {lo} to {hi}.",
+                      (True, "isto"): "The range is holding its level: the previous one ran from {lo} to {hi}.",
+                      (False, "dolje"): "The ranges are moving down: the last one sat lower than the one before it "
+                                        "(from {lo} to {hi}).",
+                      (False, "gore"): "The ranges are moving up: the last one sat higher than the one before it "
+                                       "(from {lo} to {hi}).",
+                      (False, "isto"): "The ranges are holding their level: the last one sat at the level of the one "
+                                       "before it (from {lo} to {hi})."}),
+    "hr": dict(u="U rasponu · na {p} visine", ispod="U rasponu · ispod dna", iznad="U rasponu · iznad vrha",
+               nema="Nije u rasponu", dno="dno", vrh="vrh",
+               k=("Širina", "Traje", "Punih hodova od dna do vrha", "Ranijih raspona puklo dolje"),
+               k_nema=("Širina zadnjeg", "Trajao je", "Punih hodova od dna do vrha", "Ranijih raspona puklo dolje"),
+               of="{k} od {n}", none="nijedan završen", staro="Podaci o rasponu nisu svježi (zadnji izračun {t}).",
+               staro0="Podaci o rasponu nisu svježi.",
+               smjer={(True, "dolje"): "Raspon se spušta: ovaj je niži od prethodnog, koji je bio od {lo} do {hi}.",
+                      (True, "gore"): "Raspon se penje: ovaj je viši od prethodnog, koji je bio od {lo} do {hi}.",
+                      (True, "isto"): "Raspon drži istu razinu: prethodni je bio od {lo} do {hi}.",
+                      (False, "dolje"): "Rasponi se spuštaju: zadnji je bio niži od onog prije njega (od {lo} do {hi}).",
+                      (False, "gore"): "Rasponi se penju: zadnji je bio viši od onog prije njega (od {lo} do {hi}).",
+                      (False, "isto"): "Rasponi drže istu razinu: zadnji je bio na razini onog prije njega (od {lo} do "
+                                       "{hi})."}),
+}
+RASPON_SKRIVEN = ("malo", "ceka", "izvan")
+RASPON_CSS = (".rsp{border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin:0 0 22px;background:#fff}"
+              ".rsp-t{font-size:20px;font-weight:700;letter-spacing:-.01em;margin:0 0 10px}"
+              ".rsp-bar{position:relative;height:10px;border-radius:8px;background:var(--soft);margin:14px 0 6px}"
+              ".rsp-bar i{position:absolute;top:-4px;width:4px;height:18px;margin-left:-2px;border-radius:3px;"
+              "background:var(--fg)}"
+              ".rsp-lh{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mut)}"
+              ".rsp-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 4px}"
+              ".rsp-k div{border:1px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0}"
+              ".rsp-k b{display:block;font-size:18px;font-weight:700;overflow-wrap:anywhere}"
+              ".rsp-k span{display:block;font-size:12.5px;color:var(--mut);line-height:1.3;margin-top:2px}"
+              ".rsp p{margin:8px 0 0;line-height:1.5}.rsp p.rsp-m{color:var(--mut);margin:0}"
+              "@media(max-width:700px){.rsp-k{grid-template-columns:1fr 1fr}}"
+              ".rsp-app{margin:18px 0 22px}.rsp-en{display:none}html[lang=en] .rsp-app .rsp-en{display:block}"
+              "html[lang=en] .rsp-app .rsp-hr{display:none}")
+
+
+def _raspon_kad(ts, lang):
+    t = time.gmtime(ts)
+    from raspon import recenice
+    return f"{recenice.datum(ts, lang)} {t.tm_hour:02d}:{t.tm_min:02d} UTC"
+
+
+def _raspon_smjer(r, pov, lang):
+    """The third sentence: where the range is heading (tokenstranice/podaci.smjer), "" without an earlier range."""
+    from raspon import recenice
+    from tokenstranice import podaci
+    s = podaci.smjer(r, pov)
+    if not s:
+        return ""
+    p = s["prije"]
+    return RASPON_T[lang]["smjer"][(s["zivi"], s["kamo"])].format(lo=recenice.cijena(p["dno"], lang),
+                                                                  hi=recenice.cijena(p["vrh"], lang))
+
+
+def _raspon_body(r, pov, lang):
+    """The block's inner HTML in one language for a row with status raspon or nema ("" for any other)."""
+    from raspon import recenice
+    t, st = RASPON_T[lang], r.get("status")
+    pov_ = r.get("povijest") or {}
+    n, k = int(pov_.get("zavrseno") or 0), int(pov_.get("dolje") or 0)
+    puklo = t["of"].format(k=k, n=n) if n else t["none"]
+    bar, tiles = "", None
+    if st == "raspon" and r.get("u_rasponu") and r.get("dno") and r.get("vrh"):
+        pol = r.get("polozaj")
+        if pol is None:
+            return ""
+        title = t["ispod"] if pol < 0 else t["iznad"] if pol > 1 else t["u"].format(p=recenice.posto(pol, lang))
+        x = min(1.0, max(0.0, float(pol))) * 100
+        bar = (f"<div class=rsp-bar aria-hidden=true><i style='left:{x:.1f}%'></i></div><div class=rsp-lh>"
+               f"<span>{t['dno']} {esc(recenice.cijena(r['dno'], lang))}</span>"
+               f"<span>{t['vrh']} {esc(recenice.cijena(r['vrh'], lang))}</span></div>")
+        tiles = (t["k"], (recenice.posto(r["sirina"], lang), recenice.trajanje(r.get("traje_s"), lang),
+                          str(int(r.get("hodova") or 0)), puklo))
+    elif st == "nema":
+        title = t["nema"]
+        z = r.get("zadnji")
+        if z and z.get("dno") and z.get("vrh") and z.get("do_ts") and z.get("od_ts") is not None:
+            tiles = (t["k_nema"], (recenice.posto(z["vrh"] / z["dno"] - 1, lang),
+                                   recenice.trajanje(z["do_ts"] - z["od_ts"], lang), str(int(z.get("hodova") or 0)),
+                                   puklo))
+    else:
+        return ""
+    sent = list(((r.get("recenice") or {}).get(lang) or [])[:2])
+    tri = _raspon_smjer(r, pov, lang)
+    if tri:
+        sent.append(tri)
+    k_html = ("<div class=rsp-k>" + "".join(f"<div><b>{esc(v)}</b><span>{esc(lab)}</span></div>"
+                                            for lab, v in zip(*tiles)) + "</div>") if tiles else ""
+    return (f"<div class=rsp-t>{esc(title)}</div>{bar}{k_html}"
+            + "".join(f"<p>{esc(s)}</p>" for s in sent if s))
+
+
+def raspon_html(mint, lang="en", app=False, now=None, path=None):
+    """The range block of a token page ("" when it is not shown; see RASPON_T above). app=True: the app's token page,
+    which also says when the data are stale, in Croatian with its English next to it (the app is written in Croatian
+    and translated on the way out; these sentences come in both languages from raspon/, so the block carries both and
+    the page language picks one, without a translation call). Never raises."""
+    try:
+        from tokenstranice import podaci
+        r = podaci.raspon_of(mint, now, path)
+        if not r or r.get("status") in RASPON_SKRIVEN:
+            return ""
+        if r.get("status") not in ("raspon", "nema"):     # zastarjelo (or anything unknown): never "in a range"
+            if not app:
+                return ""
+            ts = r.get("izracun_ts")
+
+            def staro(j):
+                t = RASPON_T[j]
+                return f"<p class=rsp-m>{esc(t['staro'].format(t=_raspon_kad(ts, j)) if ts else t['staro0'])}</p>"
+            return (f"<style>{RASPON_CSS}</style><section class='rsp rsp-app' id=raspon>"
+                    f"<div class=rsp-hr lang=hr translate=no>{staro('hr')}</div>"
+                    f"<div class=rsp-en lang=en translate=no>{staro('en')}</div></section>")
+        pov = podaci.povijest_of(mint, path)
+        if app:
+            hr, en = _raspon_body(r, pov, "hr"), _raspon_body(r, pov, "en")
+            if not hr:
+                return ""
+            return (f"<style>{RASPON_CSS}</style><section class='rsp rsp-app' id=raspon>"
+                    f"<div class=rsp-hr lang=hr translate=no>{hr}</div>"
+                    f"<div class=rsp-en lang=en translate=no>{en}</div></section>")
+        body = _raspon_body(r, pov, lang)
+        return f"<style>{RASPON_CSS}</style><section class=rsp id=raspon>{body}</section>" if body else ""
+    except Exception as e:  # noqa: BLE001 - the page never breaks over the range
+        print(f"raspon {str(mint)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
 
 
 # ---------- hooks for the top 100 page (ui/public.coin_page) -----------------------------------------------------------

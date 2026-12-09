@@ -1622,6 +1622,11 @@ def token(mint, qs):
         b.append(f'<div class="tkp-g2 a"><div>{chart}</div><div>{panel}{actions}</div></div>')
     else:
         b.append(panel + actions)
+    try:   # 8.12. (prijedlog 5): the ONE range (raspon/), right under the verdict; both languages, no translation call
+        from ui import tokenstranica as _tsr
+        b.append(_tsr.raspon_html(mint, "hr", app=True, now=now))
+    except Exception as e:  # noqa: BLE001 - the page never breaks over the range
+        print(f"raspon: {type(e).__name__}: {e}"[:200])
 
     pl = data.token_pulse(mint)
     b.append('<div class="tkp-g2"><section>' + _market_html(pair, st, top, rug, det, pl, url, tview) + "</section><section>"

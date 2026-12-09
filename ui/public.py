@@ -2000,7 +2000,9 @@ def coin_page(slug, lang):
             f"<p class=lead>{summary}</p>{B.updated(upd, lang)}</section>"
             + _tp(lambda T: T.frozen_note(snap, lang))
             + (f"<p class=rq-sum>{summary2}</p>" if summary2 else "")
-            + f"<div class=cards>{cards}</div>{zv.get('note') or ''}{charts}{rug}{lock}"
+            + f"<div class=cards>{cards}</div>{zv.get('note') or ''}"
+            + _tp(lambda T: T.raspon_html(r["mint"], lang))   # 8.12. (prijedlog 5): the ONE range, under the price
+            + f"{charts}{rug}{lock}"
             f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
             f"{scat}{calls}{inf_chips}{_tp(lambda T: T.coin_extra(r, lang, snap))}{addr}{faq_html}"
             f"{_seo_extra(lambda S: S.more(r, lang, 'coin'))}"
