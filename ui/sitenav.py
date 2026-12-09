@@ -191,7 +191,8 @@ def nav(lang):
         if k == "hackathon" and " (" in label:   # 9.12.: "(judges)" only where the top bar has room
             a, b = label.split(" (", 1)
             lab = f"{esc(a)}<span class=hkj> ({esc(b)}</span>"
-        out.append(f"<div class='dd hm'><a class=lnk href={hub} aria-haspopup=true aria-expanded=false>{lab} <i>▾</i></a>"
+        hk = " hkdd" if k == "hackathon" else ""   # 9.12.: the bar with this group goes ☰ below 960 px (CSS)
+        out.append(f"<div class='dd hm{hk}'><a class=lnk href={hub} aria-haspopup=true aria-expanded=false>{lab} <i>▾</i></a>"
                    f"<div class={cls}>{dd}</div></div>")
     return "".join(out) + DD_JS
 
@@ -316,6 +317,9 @@ def coin_board(lang):
 
 CSS = """
 @media(max-width:1180px){.hkj{display:none}}
+/* 9.12. (second review): with the Hackathon group the desktop bar needs about 860 px; from 761 px up its labels
+   wrapped and Pricing went off the screen (iPad portrait). While the group is there: the phone menu up to 960 px. */
+@media(max-width:960px){nav.top .w:has(.hkdd) .hm{display:none}nav.top .w:has(.hkdd) .mnav{display:block}}
 .dd{position:relative}.dd>.lnk i{font-style:normal;font-size:10px;opacity:.6}
 nav.top{z-index:100}
 .ddm{display:grid;gap:2px;visibility:hidden;opacity:0;transform:translateY(4px);position:absolute;left:-14px;top:100%;padding:10px;

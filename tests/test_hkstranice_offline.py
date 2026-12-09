@@ -510,6 +510,23 @@ class Elsewhere(unittest.TestCase):
                 self.assertNotEqual(sitenav.menu(lang)[0][0], "hackathon")
                 self.assertNotIn(H.PATHS[lang], sitenav.footer(lang) + sitenav.mobile(lang))
 
+    def test_tablet_top_bar_switches_to_the_phone_menu_while_the_group_is_on(self):
+        """9.12. (second review): with the fifth group the desktop bar needs about 860 px; from 761 to about 860 px
+        (iPad portrait) its labels wrapped and Pricing was pushed off the screen (measured in headless Chrome). While
+        the Hackathon group is there, the phone menu (☰) is used up to 960 px."""
+        from ui import sitenav
+        for lang in ("en", "hr"):
+            self.assertEqual(sitenav.nav(lang).count("'dd hm hkdd'"), 1)
+        css = sitenav.CSS.replace("\n", "")
+        m = re.search(r"@media\(max-width:(\d+)px\)\{([^@]*?\.hkdd[^@]*)\}", css)
+        self.assertTrue(m, "no rule for the bar with the Hackathon group")
+        self.assertGreaterEqual(int(m.group(1)), 900)
+        self.assertIn(".mnav{display:block}", m.group(2))
+        self.assertIn(".hm{display:none}", m.group(2))
+        with mock.patch.object(H, "MENU", False):
+            for lang in ("en", "hr"):
+                self.assertNotIn("hkdd", sitenav.nav(lang))
+
     def test_home_banner_only_while_the_menu_is_on_and_no_address(self):
         from ui import landing
         for lang, want in (("en", "Long Tail hackathon: for judges →"), ("hr", "Long Tail hackathon: za suce →")):
