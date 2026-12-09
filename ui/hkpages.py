@@ -99,7 +99,8 @@ T = {
         win_all="All winners →", win_teaser_h="Winners: tokens that went far after the entry",
         e_tool="tool's recommendation", e_rule="rule entry", e_tool_at="tool's recommendation, recorded {t}",
         entry_at="price taken {t}", rule_link="the rule →", lp_all="all launchpads",
-        launched="graduated {d}", to_top="from the {e} to the top", top_gen={"tool": "tool's recommendation", "rule": "rule entry"}, h24="24 h after entry", d7="7 d after entry",
+        launched="graduated {d}", to_top="from the {e} to the top", h24="24 h after entry", d7="7 d after entry",
+        top_gen={"tool": "tool's recommendation", "rule": "rule entry"},   # {e} of to_top
         now_x="today", open="Open →",
         x_of="{x} the entry price",
         # winner page
@@ -192,7 +193,8 @@ T = {
         win_all="Svi pobjednici →", win_teaser_h="Pobjednici: tokeni koji su nakon ulaza otišli daleko",
         e_tool="preporuka alata", e_rule="ulaz po pravilu", e_tool_at="preporuka alata, zabilježena {t}",
         entry_at="cijena uzeta {t}", rule_link="pravilo →", lp_all="svi launchpadi",
-        launched="bondao {d}", to_top="od {e} do vrha", top_gen={"tool": "preporuke alata", "rule": "ulaza po pravilu"}, h24="24 h nakon ulaza", d7="7 d nakon ulaza",
+        launched="bondao {d}", to_top="od {e} do vrha", h24="24 h nakon ulaza", d7="7 d nakon ulaza",
+        top_gen={"tool": "preporuke alata", "rule": "ulaza po pravilu"},   # genitive after "od"
         now_x="danas", open="Otvori →",
         x_of="{x} cijene pri ulazu",
         w_title="{s}: zašto je otišao daleko i kako prepoznati sljedeći",
