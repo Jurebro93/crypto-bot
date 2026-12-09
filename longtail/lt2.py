@@ -888,7 +888,8 @@ def _creators(con, rows, comp, now, since, rates, show, kinds, hidden):
         h = _history(rs, now, 3, rates)
         top.append({"wallet": w if show else None,
                     "src": Counter(r["creator_src"] for r in rs).most_common(1)[0][0], "n": h["n"],
-                    "died_24h": h["died_24h"], "expected_died_24h": h["expected_died_24h"], "rugs": h["rugs"],
+                    "died_24h": h["died_24h"], "old_24h": h["old_24h"],   # 9.12. (review N4): died of old_24h
+                    "expected_died_24h": h["expected_died_24h"], "rugs": h["rugs"],
                     "rugs_known": h["rugs_known"], "alive_7d": h["alive_7d"], "old_7d": h["old_7d"],
                     "first_ts": h["first_ts"], "last_ts": h["last_ts"], "recent": h["items"] if show else []})
     out = {"n_known": n_known, "n_creators": len(by),

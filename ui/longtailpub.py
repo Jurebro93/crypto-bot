@@ -2063,7 +2063,10 @@ def _creators_top(x, lang, ck):
         else:
             who = esc(t["wallet_n"].format(i=i)) + sub
         n = w.get("n") or 0
-        died = esc(t["of"].format(a=_num(w.get("died_24h") or 0, lang), b=_num(n, lang)))
+        # 9.12. (review N4): died within a day is counted over the graduations at least a day old (old_24h), as its
+        # expected count and the token check are; a block from before the key falls back to n
+        old24 = w.get("old_24h") if isinstance(w.get("old_24h"), int) else n
+        died = esc(t["of"].format(a=_num(w.get("died_24h") or 0, lang), b=_num(old24, lang)))
         if w.get("expected_died_24h") is not None:
             died += f"<small class=lt-b>{esc(t['cr_exp'].format(y=_num(round(w['expected_died_24h']), lang)))}</small>"
         of = lambda a, b: esc(t["of"].format(a=_num(w.get(a) or 0, lang), b=_num(w[b], lang))) if w.get(b) else "–"  # noqa: E731

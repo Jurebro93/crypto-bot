@@ -814,7 +814,8 @@ class Page(unittest.TestCase):
             self.assertIn('<div class=\'tw lt-scroll\'><table class="lt">', sec)
             self.assertNotIn(SELLER, html)                             # the sellers' table is not built
         txt = text(self.page("en"))
-        self.assertIn("12 11 of 12 all graduations of the same months: about 8 7 of 10 0 of 12", txt)
+        # review N4: died within a day of the graduations at least a day old (old_24h 11), not of all 12
+        self.assertIn("12 11 of 11 all graduations of the same months: about 8 7 of 10 0 of 12", txt)
         blk = self.block()
         blk["creators"]["top"][0]["src"] = "curve"
         self.assertIn("<small class=lt-b>creator wallet on pump.fun</small>", self.page("en", blk))
@@ -836,7 +837,7 @@ class Page(unittest.TestCase):
                 sec = body[body.index("<h2 id=creators"):body.index("<h2 id=sellers")]
                 self.assertIn(row, text(sec), name)
                 self.assertIsNone(B58.search(re.sub(r'\?pool=[^"]+', "", text(sec) + sec)), name)
-                self.assertIn(L.T2[lang]["of"].format(a=11, b=12), text(sec))          # the same facts
+                self.assertIn(L.T2[lang]["of"].format(a=11, b=11), text(sec))          # the same facts
                 self.assertNotIn(L.T2[lang]["note_w"], text(body), name)               # no note about addresses
                 self.assertNotIn(L.T2[lang]["note_ws"], text(body), name)
         # an address is only ever one the block gave: nothing else on the page looks like a wallet link

@@ -1641,9 +1641,9 @@ class Block(Big):
         rates = lt2.month_rates(self.d)
         for t in top:
             h = lt2.creator_history(self.con, t["wallet"], month_rates=rates, limit=3, now=NOW2)
-            self.assertEqual({k: t[k] for k in ("n", "died_24h", "expected_died_24h", "rugs", "rugs_known", "alive_7d",
+            self.assertEqual({k: t[k] for k in ("n", "died_24h", "old_24h", "expected_died_24h", "rugs", "rugs_known", "alive_7d",
                                                 "old_7d", "first_ts", "last_ts")},
-                             {k: h[k] for k in ("n", "died_24h", "expected_died_24h", "rugs", "rugs_known", "alive_7d",
+                             {k: h[k] for k in ("n", "died_24h", "old_24h", "expected_died_24h", "rugs", "rugs_known", "alive_7d",
                                                 "old_7d", "first_ts", "last_ts")})
             self.assertEqual(t["recent"], h["items"])
             self.assertGreaterEqual(t["n"], 3)

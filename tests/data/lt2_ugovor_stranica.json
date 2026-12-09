@@ -91,7 +91,8 @@
       "3plus": {"n": 100, "s24": 0.12, "s168": null, "ripe24": true, "ripe168": false, "pts": [[0.0, 1.0], [24.0, 0.12]]}
     },
     "top": [
-      {"wallet": "SYNTHETICcreatorAAAAAAAAAAAAAAAAAAAAAAAAAAA", "src": "gt", "n": 12, "died_24h": 11, "expected_died_24h": 8.4,
+      {"wallet": "SYNTHETICcreatorAAAAAAAAAAAAAAAAAAAAAAAAAAA", "src": "gt", "n": 12, "died_24h": 11, "old_24h": 11,
+       "expected_died_24h": 8.4,
        "rugs": 7, "rugs_known": 10, "alive_7d": 0, "old_7d": 12, "first_ts": 1762560000, "last_ts": 1765152000,
        "recent": [{"pool": "SYNTHETICpoolBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "name": "EXAMPLE", "created_ts": 1765152000, "fate": "rug"}]}
     ],
