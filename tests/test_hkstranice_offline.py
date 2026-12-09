@@ -409,7 +409,7 @@ class LaneAShapes(unittest.TestCase):
                            ("/hackathon/winners/sample1", "Followed by MemeSonar")):
             self.assertIn(want, text(K.route(path)[1].decode()), path)
             self.assertNotIn(">Tracked<", K.route(path)[1].decode(), path)
-        note = "Rečenice iz analize"
+        note = "Analiza piše svoje rečenice na engleskom"   # 9.12. (integration): translated here where it can be
         for path in ("/hr/hackathon/sto-sada", "/hr/hackathon/pobjednici", "/hr/hackathon/novcanici",
                      "/hr/hackathon/pobjednici/sample1"):
             self.assertIn(note, text(K.route(path)[1].decode()), path)  # lane A writes them in English
@@ -772,6 +772,75 @@ class JudgeRead(unittest.TestCase):
         hr = _plain(K._before_bonding("hr", d))
         self.assertIn("6.000 pump.fun lansiranja", hr)
         self.assertIn("n = 60", hr)
+
+
+class CroatianFromLaneA(unittest.TestCase):
+    """9.12. (integration, judge read): the Croatian pages showed lane HK-ANALIZA's English sentences (boxes, the main
+    finding, table cells like "still trading 6 h after bonding (svi launchpadi)", reasons, timeline). Rendered here
+    from lane A's real output on its own synthetic databases, so a template lane A changes shows up as a failure here
+    (the page itself then keeps the English sentence)."""
+    EN = ("In the past", "went 2x", "still trading", "after the entry", "before the entry", "Checked on the newest",
+          "nfluencer call", "A tracked wallet", "Bonded (", "Top: ", "same entry", "Same entry", "Among the first",
+          "Collected for", "Read for", "We followed", "Every condition", "combinations were measured", "likely to bond",
+          "The model sees", "Price after the entry", "first buyer whose", "Rule entry", "Entry at the tool",
+          "were still alive", "Rules were found", "Entries are moments", "On the newest", "Of the tokens",
+          "A paid DexScreener", "The creator", "Unlike ", "Paid DexScreener", "died ", "graduations with",
+          "entries measured", "hourly candles", "Free data only", "The intervals")
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib
+        A = importlib.import_module("longtail.hkanaliza")
+        fx = importlib.import_module("tests.test_hkanaliza_offline")   # functions only, never its test classes
+        cls.tmp = tempfile.TemporaryDirectory()
+        paths, _facts = fx.make_dbs(cls.tmp.name)
+        cls.d = A.compute(now=fx.NOW, log=lambda s: None, **paths)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def pages(self, lang):
+        d = self.d
+        out = [K.render_what(lang, d), K.render_winners(lang, d), K.render_wallets(lang, d),
+               K.overview_finding(lang, d), K.overview_winners(lang, d)]
+        out += [K.render_winner(lang, d, w) for w in K._winners(d)]
+        return out
+
+    def test_lane_a_output_has_every_part(self):
+        d = self.d
+        self.assertTrue(d["rules"] and d["boxes"] and d["winners"] and d["wallets"] and d["method"])
+        self.assertTrue(any(w["timeline"] for w in d["winners"]))
+        self.assertTrue(any(w["lookalikes"] for w in d["winners"]))
+
+    def test_croatian_pages_carry_no_english_sentence_of_lane_a(self):
+        for h in self.pages("hr"):
+            body = _plain(h)
+            for w in self.EN:
+                self.assertNotIn(w, body, (w, body[max(0, body.find(w) - 200):body.find(w) + 200]))
+        self.assertIn("U prošlosti su tokeni", _plain(K.render_what("hr", self.d)))
+
+    def test_english_pages_unchanged(self):
+        body = _plain(K.render_what("en", self.d))
+        self.assertIn("In the past", body)
+        self.assertNotIn("U prošlosti", body)
+        for b in self.d["boxes"]:
+            self.assertIn(b["title"], body)
+            for line in b["lines"]:
+                self.assertIn(line, body)
+
+    def test_croatian_rule_has_the_rules_numbers(self):
+        for r in self.d["rules"]:
+            h = K._hr_rule(r)
+            self.assertIsNotNone(h, r["text"])
+            self.assertIn(f"n = {K._num(r['n'], 'hr')}", h)
+            self.assertIn(f"{r['rate'] * 100:.0f} %", h)
+            self.assertIn(f"{r['base']['rate'] * 100:.0f} %", h)
+
+    def test_unknown_sentence_stays_as_it_came(self):
+        s = "A sentence lane A adds later, with 12,345 tokens."
+        self.assertEqual(K._tr("hr", s, self.d), s)
+        self.assertEqual(K._tr("en", "In the past, x.", self.d), "In the past, x.")
 
 
 if __name__ == "__main__":

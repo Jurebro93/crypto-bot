@@ -154,7 +154,8 @@ T = {
         measuring="Mjeri se, vraćamo se uskoro.",
         nfa="Nije financijski savjet (Not financial advice). Ovo su prošla mjerenja, ne obećanje za sljedeći token.",
         nfa_short="Nije financijski savjet (Not financial advice).",
-        en_note="Rečenice iz analize (okviri, pravila, razlozi, metoda) su na engleskom, kao i prijava na hackathon.",
+        en_note="Analiza piše svoje rečenice na engleskom, kao i prijava na hackathon; ovdje su prevedene, a rečenica "
+                "za koju prijevod još ne postoji ostaje na engleskom.",
         what_title="Što sada: što kažu prošla bondanja", what_h1="Što sada",
         what_desc="Pravila izmjerena na prošlim bondanjima pump.fun, letsbonk i bags tokena: ulaz, uvjeti, koliko je "
                   "često uspjelo, s n, intervalom i provjerom na najnovijim podacima.",
@@ -555,6 +556,368 @@ def winner_path(slug, lang):
     return WIN_PREFIX["en" if lang == "en" else "hr"] + slug
 
 
+# ---------- Croatian for lane HK-ANALIZA's sentences -------------------------------------------------------------------
+# 9.12. (integration, judge read): lane HK-ANALIZA writes its sentences in English only, so the Croatian pages showed
+# English boxes, table cells half in each language ("still trading 6 h after bonding (svi launchpadi)") and English
+# reasons. Each sentence lane A builds from a known template is rendered in Croatian here, its numbers taken from the
+# sentence itself (or, for a rule's sentence, from the rule's own fields); a sentence that matches no template stays as
+# it came (English), so a changed template in lane A never shows a wrong translation.
+
+def _hn(s):
+    """A number written by lane A ("5,706", "0.30", "1.5M $") in the Croatian way ("5.706", "0,30", "1,5M $")."""
+    return (s or "").replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+
+
+# the entry as a phrase after "tokeni" that reads in both tenses (the table's definition, the past sentence)
+HR_ENTRY = ((re.compile(r"still trading (\d+) h after bonding"), "još u trgovanju {0} h nakon bondanja"),
+            (re.compile(r"that first reached (\S+ ?\$) market cap"), "pri prvom dosezanju tržišne vrijednosti od {0}"),
+            (re.compile(r"at a recommendation the tool recorded at the time"),
+             "pri preporuci koju je alat tada zabilježio"))
+HR_FACTOR = {
+    "at least one influencer call before the entry": "barem jedan poziv influencera prije ulaza",
+    "calls from 2 or more influencers before the entry": "pozivi 2 ili više influencera prije ulaza",
+    "a call before the entry by an influencer whose earlier calls (5+) doubled within 24 h at least 40 % of the time":
+        "poziv prije ulaza od influencera čiji su se raniji pozivi (5+) udvostručili unutar 24 h barem u 40 % slučajeva",
+    "a buy by a wallet we already tracked, before the entry": "kupnja novčanika koji smo već pratili, prije ulaza",
+    "a first buyer whose earlier tokens went 2x at least half the time (3+ finished tokens)":
+        "prvi kupac čiji su raniji tokeni barem u pola slučajeva dosegli 2x (3+ završena tokena)",
+    "3 or more first buyers whose earlier tokens mostly died": "3 ili više prvih kupaca čiji su raniji tokeni većinom umrli",
+    "a creator who had launched an earlier graduation": "kreator koji je već lansirao raniji bondani token",
+    "a creator whose earlier graduation had already died": "kreator čiji je raniji bondani token već umro",
+    "a mention in the free X feed before the entry": "spominjanje u besplatnom X feedu prije ulaza",
+    "a paid DexScreener order (profile, ad or boost) before the entry":
+        "plaćena DexScreener narudžba (profil, oglas ili boost) prije ulaza",
+    "holders up by half or more in the first hour": "broj holdera porastao za pola ili više u prvom satu",
+    "the top 5 first buyers taking half or more of the first 5 minutes' buys":
+        "5 najvećih prvih kupaca s pola ili više kupnji u prvih 5 minuta",
+    "half or more of the early buyers selling within 30 minutes": "pola ili više ranih kupaca prodalo je unutar 30 minuta",
+    "a place on CoinGecko's trending list before the entry": "mjesto na CoinGeckovoj listi trendova prije ulaza",
+}
+HR_FACTOR_RX = (
+    (re.compile(r"at least (\S+) \$ traded in each of the last (\d+) hours"),
+     lambda m: f"barem {_hn(m[1])} $ prometa u svakom od zadnjih {m[2]} sati"),
+    (re.compile(r"liquidity of (\S+) \$ or more at graduation"),
+     lambda m: f"likvidnost od {_hn(m[1])} $ ili više pri bondanju"),
+)
+HR_OUTCOME = {"went 2x before halving": "dosegli 2x prije pada na pola",
+              "were still alive 24 h after the entry": "bili još živi 24 h nakon ulaza",
+              "were still alive 7 days after bonding": "bili još živi 7 dana nakon bondanja"}
+HR_OUTCOME_CELL = {"went 2x before halving": "2x prije pada na pola",
+                   "were still alive 24 h after the entry": "još živi 24 h nakon ulaza",
+                   "were still alive 7 days after bonding": "još živi 7 dana nakon bondanja"}
+HR_TITLE = {"In the past: more often 2x": "U prošlosti: češće 2x", "In the past: more often alive": "U prošlosti: češće živi",
+            "In the past: worse than average": "U prošlosti: lošije od prosjeka",
+            "In the past: waiting": "U prošlosti: čekanje", "Before bonding": "Prije bondanja",
+            "Few rules held": "Vrijedilo je malo pravila", "Being measured": "Mjeri se"}
+HR_PAID = {"token profile": "profil tokena", "community takeover": "preuzimanje zajednice", "ad": "oglas",
+           "trending-bar ad": "oglas u traci trendova", "boost": "boost"}
+HR_BOND = {"the size of the creator's own first buy": "veličina kreatorove prve kupnje",
+           "the creator bought nothing": "kreator nije ništa kupio",
+           "the creator bought more than 2 SOL": "kreator je kupio više od 2 SOL",
+           "how many tokens the creator launched in 24 h": "koliko je tokena kreator lansirao u 24 h",
+           "how many earlier tokens of the creator had a known outcome": "koliko ranijih tokena kreatora ima poznat ishod",
+           "an earlier token of the creator had bonded": "raniji token kreatora je bondao",
+           "an earlier token of the creator had reached 10k $": "raniji token kreatora je dosegao 10k $",
+           "Mayhem Mode": "Mayhem Mode", "a seasonal name": "sezonsko ime",
+           "launched outside the usual pool": "lansiran izvan uobičajenog poola",
+           "how many launches there were in the last 10 minutes": "koliko je lansiranja bilo u zadnjih 10 minuta"}
+HR_SOURCE = {"first buyers": "prvi kupci", "holder counts": "broj holdera", "CoinGecko trending": "CoinGecko trendovi"}
+HR_EXACT = {
+    # boxes
+    "The model sees only what is known at the launch; it is checked on launches it never saw. Not financial advice.":
+        "Model vidi samo ono što je poznato pri lansiranju; provjerava se na lansiranjima koja nije vidio. Nije "
+        "financijski savjet.",
+    "We show only what held, so this page says less rather than guessing. Not financial advice.":
+        "Prikazujemo samo ono što je vrijedilo, pa ova stranica radije kaže manje nego da nagađa. Nije financijski "
+        "savjet.",
+    # winners
+    "The creator's first graduation: none earlier was known at the entry.":
+        "Prvo bondanje kreatora: pri ulazu nije bilo poznato nijedno ranije.",
+    "None of the measured conditions was present at the entry: it matched only the entry rule.":
+        "Pri ulazu nije bio prisutan nijedan izmjereni uvjet: odgovarao je samo pravilu ulaza.",
+    "Watch the same entry and compare with the lookalikes below: a similar start often ended in a death within days. "
+    "Not financial advice.":
+        "Prati isti ulaz i usporedi ga sa sličnim tokenima ispod: sličan početak često je završio smrću u nekoliko dana. "
+        "Nije financijski savjet.",
+    # method
+    "Every condition uses only what was known before the entry: calls, wallet buys, paid orders and mentions with an "
+    "earlier timestamp, and a wallet's or creator's record only from tokens that had finished by then; calls count "
+    "only when read live from accounts we already followed, never from a search for a token that had already moved or "
+    "from an account found that way.":
+        "Svaki uvjet koristi samo ono što je bilo poznato prije ulaza: pozive, kupnje novčanika, plaćene narudžbe i "
+        "spominjanja s ranijim vremenom, a povijest novčanika ili kreatora samo iz tokena koji su do tada završili; "
+        "pozivi se broje samo kad su pročitani uživo s računa koje smo već pratili, nikad iz pretrage za tokenom koji "
+        "je već narastao ni s računa nađenog na taj način.",
+    "The intervals overlap: no clear difference.": "Intervali se preklapaju: nema jasne razlike.",
+    "Free data only; not financial advice.": "Samo besplatni podaci; nije financijski savjet.",
+    # collecting and inventory
+    "DexScreener profile, boosts, links and paid orders 30 minutes and 2 hours after bonding":
+        "DexScreener profil, boostovi, poveznice i plaćene narudžbe 30 minuta i 2 sata nakon bondanja",
+    "Paid DexScreener orders of past graduations, with their payment time":
+        "Plaćene DexScreener narudžbe prošlih bondanja, s vremenom plaćanja",
+    "graduations with a price path (one per token)": "bondanja s putanjom cijene (jedno po tokenu)",
+    "entries measured (age, market cap, tool)": "izmjereni ulazi (dob, tržišna vrijednost, alat)",
+    "hourly candles (about)": "satne svijeće (približno)",
+    "trades of the first 30 minutes (about)": "tradeovi prvih 30 minuta (približno)",
+    "graduations with their first buyers": "bondanja s prvim kupcima",
+    "influencer calls of these tokens read live from followed accounts":
+        "pozivi influencera za ove tokene, čitani uživo s praćenih računa",
+    "tracked wallets' trades of these tokens": "tradeovi praćenih novčanika u ovim tokenima",
+    "free X mentions of these tokens": "besplatna spominjanja ovih tokena na X-u",
+    "recommendations the tool recorded": "preporuke koje je alat zabilježio",
+    "tokens whose paid orders were read": "tokeni čije su plaćene narudžbe pročitane",
+    "pump.fun launches in the bonding model's test": "pump.fun lansiranja u testu modela bondanja",
+}
+_P = r"(\S+ %)"            # a percentage as lane A writes it ("72 %")
+_N = r"([\d,]+)"           # a count ("5,706")
+
+
+def _calls_word(n):
+    n = int(n)
+    return "poziv" if n % 10 == 1 and n % 100 != 11 else "poziva"
+
+
+def _hr_at(m):
+    return f" pri {_hn(m)}" if m else ""
+
+
+HR_RX = (
+    # boxes
+    (rf"Price after the entry \(median\): (\S+) after 24 h and (\S+) after 7 days; from the entry to the top: median "
+     rf"(\S+)\.",
+     lambda m: f"Cijena nakon ulaza (medijan): {_hn(m[1])} nakon 24 h i {_hn(m[2])} nakon 7 dana; od ulaza do vrha: "
+               f"medijan {_hn(m[3])}."),
+    (rf"Checked on the newest (\d+) days: {_P} \(95 % interval {_P}-{_P}, n = {_N}\) against {_P}, so the interval "
+     rf"stayed (above|below) the base rate there\. Not financial advice\.",
+     lambda m: f"Provjereno na najnovijih {m[1]} dana: {m[2]} (95 % interval {m[3]}–{m[4]}, n = {_hn(m[5])}) naspram "
+               f"{m[6]}, pa je interval ondje ostao {'iznad' if m[7] == 'above' else 'ispod'} osnovne stope. Nije "
+               f"financijski savjet."),
+    (rf"Checked on the newest (\d+) days: {_P} \(n = {_N}\) against {_P}\. Not financial advice\.",
+     lambda m: f"Provjereno na najnovijih {m[1]} dana: {m[2]} (n = {_hn(m[3])}) naspram {m[4]}. Nije financijski "
+               f"savjet."),
+    (rf"In the past \(older months\), of tokens still trading (\d+) h after bonding, {_P} were alive 7 days after "
+     rf"bonding \(95 % interval {_P}-{_P}, n = {_N}\); of those still trading (\d+) h after bonding, {_P} \(95 % "
+     rf"interval {_P}-{_P}, n = {_N}\)\.",
+     lambda m: f"U prošlosti (stariji mjeseci), od tokena koji su se još trgovali {m[1]} h nakon bondanja, {m[2]} ih je "
+               f"bilo živo 7 dana nakon bondanja (95 % interval {m[3]}–{m[4]}, n = {_hn(m[5])}); od onih koji su se "
+               f"još trgovali {m[6]} h nakon bondanja, {m[7]} (95 % interval {m[8]}–{m[9]}, n = {_hn(m[10])})."),
+    (rf"Of the tokens trading at both ages, the price (\d+) h after bonding was a median (\S+) of the price (\d+) h "
+     rf"after bonding, and at least as high in {_P} of cases \(n = {_N}\)\.",
+     lambda m: f"Kod tokena koji su se trgovali u obje dobi, cijena {m[1]} h nakon bondanja bila je medijan "
+               f"{_hn(m[2])} cijene {m[3]} h nakon bondanja, a barem jednako visoka u {m[4]} slučajeva "
+               f"(n = {_hn(m[5])})."),
+    (rf"On the newest (\d+) days: {_P} \(95 % interval {_P}-{_P}, n = {_N}\) and {_P} \(95 % interval {_P}-{_P}, "
+     rf"n = {_N}\)\. Not financial advice\.",
+     lambda m: f"Na najnovijih {m[1]} dana: {m[2]} (95 % interval {m[3]}–{m[4]}, n = {_hn(m[5])}) i {m[6]} (95 % "
+               f"interval {m[7]}–{m[8]}, n = {_hn(m[9])}). Nije financijski savjet."),
+    (rf"In the past, on {_N} pump\.fun launches the model never saw, the top 1 % it scored at launch \({_N} launches\) "
+     rf"bonded within 12 h in {_P} of cases \(95 % interval {_P}-{_P}\) and the top 5 % \({_N} launches\) in {_P} "
+     rf"\({_P}-{_P}\), against {_P} of all launches \(AUC (\S+)\)\. So about (\d+) of 100 launches in its top 1 % did "
+     rf"not bond\.",
+     lambda m: f"U prošlosti, na {_hn(m[1])} pump.fun lansiranja koja model nije vidio, najboljih 1 % po njegovoj "
+               f"procjeni pri lansiranju ({_hn(m[2])} lansiranja) bondalo je unutar 12 h u {m[3]} slučajeva (95 % "
+               f"interval {m[4]}–{m[5]}), a najboljih 5 % ({_hn(m[6])} lansiranja) u {m[7]} ({m[8]}–{m[9]}), naspram "
+               f"{m[10]} svih lansiranja (AUC {_hn(m[11])}). Dakle oko {m[12]} od 100 lansiranja iz njegovih "
+               f"najboljih 1 % nije bondalo."),
+    (rf"In the past, on {_N} pump\.fun launches the model never saw, its AUC was (\S+)\.",
+     lambda m: f"U prošlosti, na {_hn(m[1])} pump.fun lansiranja koja model nije vidio, AUC je bio {_hn(m[2])}."),
+    (rf"We measured {_N} combinations of an entry and one or two conditions; {_N} looked better or worse on the "
+     rf"older months and only (\d+) held on the newest data\.",
+     lambda m: f"Izmjerili smo {_hn(m[1])} kombinacija ulaza i jednog ili dva uvjeta; {_hn(m[2])} ih je na starijim "
+               f"mjesecima izgledalo bolje ili lošije, a samo {m[3]} vrijedilo je i na najnovijim podacima."),
+    # winners: why, spot, timeline, lookalikes
+    (r"(\d+) influencer calls? before the entry, the first by @(\S+?)(?: at (.+))?\.",
+     lambda m: f"{m[1]} {_calls_word(m[1])} influencera prije ulaza, prvi od @{m[2]}{_hr_at(m[3])}."),
+    (r"A paid DexScreener order on (\S+), before the entry\.",
+     lambda m: f"Plaćena DexScreener narudžba {m[1]}, prije ulaza."),
+    (r"The creator had (\d+) earlier graduations? known at the entry, (\d+) of them dead by then\.",
+     lambda m: f"Ranija bondanja kreatora poznata pri ulazu: {m[1]}, od toga mrtvih do tada: {m[2]}."),
+    (r"Bonded \((.+?)\), market cap (.+) at graduation\.",
+     lambda m: f"Bondao ({m[1]}), tržišna vrijednost {_hn(m[2])} pri bondanju."),
+    (r"The tool recorded a (proposal|demo entry)(?: at (.+))?\.",
+     lambda m: f"Alat je zabilježio {'prijedlog' if m[1] == 'proposal' else 'demo ulaz'}{_hr_at(m[2])}."),
+    (r"Influencer call by @(\S+?)(?: at (.+))?\.", lambda m: f"Poziv influencera @{m[1]}{_hr_at(m[2])}."),
+    (r"A tracked wallet (bought|sold)(?: (\S+) SOL)?\.",
+     lambda m: f"Praćeni novčanik je {'kupio' if m[1] == 'bought' else 'prodao'}"
+               + (f" {_hn(m[2])} SOL" if m[2] else "") + "."),
+    (r"Paid DexScreener (.+)\.",
+     lambda m: f"Plaćeno na DexScreeneru: {HR_PAID[m[1]]}." if m[1] in HR_PAID else None),
+    (r"Rule entry, market cap (.+)\.", lambda m: f"Ulaz po pravilu, tržišna vrijednost {_hn(m[1])}."),
+    (r"Entry at the tool's recommendation, market cap (.+)\.",
+     lambda m: f"Ulaz pri preporuci alata, tržišna vrijednost {_hn(m[1])}."),
+    (r"Plain entry \((.+); no rule held, so this token was picked afterwards for its move\), market cap (.+)\.",
+     lambda m: (f"Običan ulaz (tokeni {_hr_entry(m[1])}; nijedno pravilo nije vrijedilo, pa je token odabran naknadno "
+                f"zbog svog kretanja), tržišna vrijednost {_hn(m[2])}.") if _hr_entry(m[1]) else None),
+    (r"Top: (\S+) from the entry, about (.+); the price 24 h after the entry (\S+), 7 days after (\S+)\.",
+     lambda m: f"Vrh: {_hn(m[1])} od ulaza, oko {_hn(m[2])}; cijena 24 h nakon ulaza {_hn(m[3])}, 7 dana nakon "
+               f"{_hn(m[4])}."),
+    (r"Unlike (.+?) \(similar start, died\), it had: (.+)\.",
+     lambda m: (f"Za razliku od {m[1]} (sličan početak, umro), imao je: {_hr_factors(m[2])}."
+                if _hr_factors(m[2]) else None)),
+    (r"same entry \((.+?)\) at (.+?), (\d+) h after bonding, graduated (\S+)(?:; also (.+))?",
+     lambda m: (f"isti ulaz (tokeni {_hr_entry(m[1])}) pri {_hn(m[2])}, {m[3]} h nakon bondanja, bondao {m[4]}"
+                + (f"; također: {_hr_factors(m[5])}" if m[5] else ""))
+     if _hr_entry(m[1]) and (not m[5] or _hr_factors(m[5])) else None),
+    (r"(?:died (\d+) h after the entry|died within 7 days); from the entry to the top (\S+); price 24 h after the "
+     r"entry (\S+), 7 days after the entry (\S+)",
+     lambda m: (f"umro {m[1]} h nakon ulaza" if m[1] else "umro unutar 7 dana")
+               + f"; od ulaza do vrha {_hn(m[2])}; cijena 24 h nakon ulaza {_hn(m[3])}, 7 dana nakon ulaza {_hn(m[4])}"),
+    # wallets
+    (rf"Among the first (\d+) buyers of {_N} graduations \(seen (\S+) to (\S+)\): {_N} reached 2x their graduation "
+     rf"price in their first week, {_N} died within it(?:; among the first buyers of {_N} of the winners on the "
+     rf"Winners page)?\.",
+     lambda m: f"Među prvih {m[1]} kupaca u {_hn(m[2])} bondanih tokena (viđeno od {m[3]} do {m[4]}): {_hn(m[5])} ih je u "
+               f"prvom tjednu doseglo 2x cijene pri bondanju, {_hn(m[6])} ih je u tom tjednu umrlo"
+               + (f"; među prvim kupcima {_hn(m[7])} pobjednika sa stranice Pobjednici" if m[7] else "") + "."),
+    # collecting
+    (rf"Collected for every new graduation from (\S+|the next deploy) \({_N} tokens so far\); used as a factor once a "
+     rf"few months exist\.",
+     lambda m: f"Skuplja se za svako novo bondanje od {'sljedećeg deploya' if m[1] == 'the next deploy' else m[1]} "
+               f"(dosad {_hn(m[2])} tokena); kao uvjet koristi se kad se skupi nekoliko mjeseci."),
+    (rf"Read for {_N} tokens so far, newest first, up to about {_N} a day\.",
+     lambda m: f"Dosad pročitano za {_hn(m[1])} tokena, od najnovijih, do oko {_hn(m[2])} dnevno."),
+    # method
+    (rf"We followed {_N} graduated tokens from their bonding, with hourly prices and the tracker's death rule \(dead "
+     rf"at 10 % of the graduation price or under 500 \$ traded in 24 h\)\.",
+     lambda m: f"Pratili smo {_hn(m[1])} bondanih tokena od bondanja, sa satnim cijenama i trackerovim pravilom smrti "
+               f"(mrtav pri 10 % cijene pri bondanju ili ispod 500 $ prometa u 24 h)."),
+    (rf"Entries are moments anyone could have used: a fixed age after bonding, the first time the market cap reached "
+     rf"a level, or a recommendation the tool recorded at the time \({_N} entries in all\)\.",
+     lambda m: f"Ulazi su trenuci koje je svatko mogao iskoristiti: zadana dob nakon bondanja, prvi put kad je tržišna "
+               f"vrijednost dosegla neku razinu ili preporuka koju je alat tada zabilježio (ukupno {_hn(m[1])} ulaza)."),
+    (r"Rules were found on graduations before (\S+) and checked separately on the newer ones; only rules whose 95 % "
+     r"interval held on the newer data feed the conclusions\.",
+     lambda m: f"Pravila su pronađena na bondanjima prije {m[1]} i zasebno provjerena na novijima; zaključke pune samo "
+               f"pravila čiji je 95 % interval vrijedio i na novijim podacima."),
+    (rf"{_N} combinations were measured, {_N} looked different on the older months and {_N} held on the newer ones, so "
+     rf"some of what looks strong is chance\. Not financial advice\.",
+     lambda m: f"Izmjereno je {_hn(m[1])} kombinacija, {_hn(m[2])} ih je na starijim mjesecima izgledalo drukčije, a "
+               f"{_hn(m[3])} ih je vrijedilo i na novijima, pa je dio onoga što izgleda snažno slučajnost. Nije "
+               f"financijski savjet."),
+    (r"Some sources stopped earlier \((.+)\); for later tokens those conditions are unknown and the tokens are left "
+     r"out of them, never counted as \"no\"\.",
+     lambda m: (f"Neki izvori su stali ranije ({_hr_sources(m[1])}); za kasnije tokene ti uvjeti nisu poznati i tokeni "
+                f"se u njima izostavljaju, nikad se ne broje kao „ne”.") if _hr_sources(m[1]) else None),
+    # mentions
+    (rf"In the past, tokens mentioned in the free X feed before they first reached (\S+ \$) market cap went 2x before "
+     rf"halving in {_P} of cases \(95 % interval {_P}-{_P}, n = {_N}\), against {_P} without a mention \({_P}-{_P}, "
+     rf"n = {_N}\)\.",
+     lambda m: f"U prošlosti su tokeni spomenuti u besplatnom X feedu prije prvog dosezanja tržišne vrijednosti od "
+               f"{_hn(m[1])} dosegli 2x prije pada na pola u {m[2]} slučajeva (95 % interval {m[3]}–{m[4]}, "
+               f"n = {_hn(m[5])}), naspram {m[6]} bez spominjanja ({m[7]}–{m[8]}, n = {_hn(m[9])})."),
+    (rf"On the newest (\d+) days: {_P} \(n = {_N}\) against {_P} \(n = {_N}\)\.",
+     lambda m: f"Na najnovijih {m[1]} dana: {m[2]} (n = {_hn(m[3])}) naspram {m[4]} (n = {_hn(m[5])})."),
+    (r"Too few on the newest (\d+) days to check\.", lambda m: f"Na najnovijih {m[1]} dana premalo za provjeru."),
+    (rf"Mentions are known for {_N} entries so far; too few to compare\.",
+     lambda m: f"Spominjanja su dosad poznata za {_hn(m[1])} ulaza; premalo za usporedbu."),
+    # before bonding signals
+    (r"(.+) \((more|less) likely to bond\)",
+     lambda m: (f"{HR_BOND[m[1]]} ({'veća' if m[2] == 'more' else 'manja'} vjerojatnost bondanja)"
+                if m[1] in HR_BOND else None)),
+)
+HR_RX = tuple((re.compile(rx), fn) for rx, fn in HR_RX)
+
+
+def _hr_entry(label):
+    """Lane A's entry label ("still trading 1 h after bonding") as the Croatian clause after "tokeni", or None."""
+    label = _s(label, 160)
+    for rx, fmt in HR_ENTRY:
+        m = rx.fullmatch(label)
+        if m:
+            return fmt.format(*(_hn(g) for g in m.groups()))
+    return None
+
+
+def _hr_factor(label):
+    label = _s(label, 200)
+    if label in HR_FACTOR:
+        return HR_FACTOR[label]
+    for rx, fn in HR_FACTOR_RX:
+        m = rx.fullmatch(label)
+        if m:
+            return fn(m)
+    return None
+
+
+def _hr_factors(text):
+    """"a; b" (lane A's conditions joined by "; ") in Croatian, or None when one is unknown."""
+    out = [_hr_factor(x) for x in text.split("; ")]
+    return "; ".join(out) if all(out) else None
+
+
+def _hr_sources(text):
+    out = []
+    for part in text.split(", "):
+        m = re.fullmatch(r"(.+) up to (\S+)", part)
+        if not m or m[1] not in HR_SOURCE:
+            return None
+        out.append(f"{HR_SOURCE[m[1]]} do {m[2]}")
+    return ", ".join(out)
+
+
+def _hr_pint(x):
+    return f"{x * 100:.0f} %" if _isnum(x) else None
+
+
+def _hr_rule(r):
+    """A rule's sentence in Croatian, built from the rule's own fields (the same numbers as lane A's English text), or
+    None when a label or a number is not known."""
+    r = _d(r)
+    e = _hr_entry(_d(r.get("entry")).get("label"))
+    facs = [_hr_factor(_d(f).get("label")) for f in _l(r.get("factors"))]
+    o = HR_OUTCOME.get(_s(_d(r.get("outcome")).get("label"), 120))
+    base = _d(r.get("base"))
+    nums = [_hr_pint(r.get(k)) for k in ("rate", "lo", "hi")] + [_hr_pint(base.get("rate"))]
+    if not e or not o or not all(facs) or not all(nums) or not _isnum(r.get("n")) or not _isnum(base.get("n")):
+        return None
+    lp = _s(r.get("launchpad"), 30)
+    who = ("" if lp in ("", "all") else lp + " ") + "tokeni " + e
+    cond = (", uz uvjet: " if len(facs) == 1 else ", uz uvjete: ") + "; ".join(facs) + "," if facs else ""
+    return (f"U prošlosti su {who}{cond} {o} u {nums[0]} slučajeva (n = {_num(r['n'], 'hr')}; 95 % interval "
+            f"{nums[1]}–{nums[2]}), naspram {nums[3]} za sve takve tokene (n = {_num(base['n'], 'hr')}).")
+
+
+def _rule_texts(d):
+    return {_s(r.get("text"), 400): r for r in _l(_d(d).get("rules")) if isinstance(r, dict) and _s(r.get("text"))}
+
+
+def _tr(lang, s, d=None, texts=None):
+    """One sentence of lane A for the page's language: unchanged in English; in Croatian the translation of its
+    template, else the sentence as it came."""
+    if lang != "hr" or not s:
+        return s
+    texts = _rule_texts(d) if texts is None else texts
+    if s in texts:
+        return _hr_rule(texts[s]) or s
+    pre = "Same entry and conditions: "
+    if s.startswith(pre) and s[len(pre):] in texts:
+        h = _hr_rule(texts[s[len(pre):]])
+        return "Isti ulaz i uvjeti: " + h if h else s
+    if s in HR_EXACT:
+        return HR_EXACT[s]
+    if s in HR_TITLE:
+        return HR_TITLE[s]
+    h = _hr_factor(s[0].lower() + s[1:-1]) if s.endswith(".") and len(s) > 2 else None
+    if h:                       # a condition as a reason ("A first buyer whose ...")
+        return h[0].upper() + h[1:] + "."
+    for rx, fn in HR_RX:
+        m = rx.fullmatch(s)
+        if m:
+            try:
+                h = fn(m)
+            except Exception:  # noqa: BLE001 - a sentence that does not translate stays as it came
+                h = None
+            if h:
+                return h
+    # several of lane A's sentences in one text (the mentions comparison): each one, or the text as it came
+    parts = re.split(r"(?<=\.) (?=[A-Z])", s)
+    if len(parts) > 1:
+        out = [_tr(lang, p, d, texts) for p in parts]
+        if all(o != p for o, p in zip(out, parts)):
+            return " ".join(out)
+    return s
+
+
 # ---------- blocks ----------------------------------------------------------------------------------------------------
 
 def _rules_by_id(d):
@@ -574,11 +937,12 @@ def boxes_html(lang, d, short=False):
     address. "" without boxes."""
     t = T[lang]
     out = []
+    texts = _rule_texts(d) if lang == "hr" else {}
     for b in _l(_d(d).get("boxes"))[:8]:
         if not isinstance(b, dict):
             continue
-        title = _s(b.get("title"), 160)
-        lines = [_s(x, 400) for x in _l(b.get("lines"))]
+        title = _tr(lang, _s(b.get("title"), 160), d, texts)
+        lines = [_tr(lang, _s(x, 400), d, texts) for x in _l(b.get("lines"))]
         lines = [x for x in lines if x][:1 if short else 4]
         if short:
             title, lines = _no_addr(title), [x for x in map(_no_addr, lines) if x]
@@ -604,7 +968,7 @@ def main_finding(lang, d):
         return None
     for r in _l(d.get("rules")):
         if isinstance(r, dict) and r.get("held") is True and _s(r.get("text")):
-            return _s(r.get("text"), 400)
+            return (_hr_rule(r) if lang == "hr" else None) or _s(r.get("text"), 400)
     return ""
 
 
@@ -678,7 +1042,7 @@ def winner_card(lang, w, teaser=False):
     top = _d(w.get("top"))
     e_word = t["top_gen"]["tool" if tool else "rule"]   # 9.12. (second review): HR "od preporuke alata do vrha"
     why = [_s(x, 300) for x in _l(w.get("why"))]
-    why = next((x for x in why if x), "")
+    why = _tr(lang, next((x for x in why if x), ""))
     grad = t["launched"].format(d=_date(w["graduated_ts"], lang)) if _isnum(w.get("graduated_ts")) else ""
     meta = " · ".join(x for x in (_s(w.get("launchpad"), 30), grad, label) if x)
     if teaser:
@@ -708,7 +1072,9 @@ def _rule_row(lang, r):
     t = T[lang]
     e = _d(r.get("entry"))
     entry = _s(e.get("label"), 160) or "–"
-    if lang == "en" and entry[0].islower():   # 9.12. (second review): lane A's label is a fragment ("that first ...")
+    if lang == "hr" and _hr_entry(entry):
+        entry = "Tokeni " + _hr_entry(entry)
+    elif lang == "en" and entry[0].islower():   # 9.12. (second review): lane A's label is a fragment ("that first ...")
         entry = "Tokens " + entry
     lp = _s(r.get("launchpad"), 30)
     if lp:   # 9.12. (second review): lane HK-ANALIZA's "all" is every launchpad
@@ -716,10 +1082,14 @@ def _rule_row(lang, r):
     facs = []
     for f in _l(r.get("factors"))[:8]:
         f = _d(f)
-        lab, val = _s(f.get("label"), 120), _s(f.get("value"), 60)
+        lab, val = _s(f.get("label"), 200), _s(f.get("value"), 60)
+        if lang == "hr":
+            lab = _hr_factor(lab) or lab
         if lab:
             facs.append(f"{lab}: {val}" if val else lab)
     out_l = _s(_d(r.get("outcome")).get("label"), 120) or "–"
+    if lang == "hr":
+        out_l = HR_OUTCOME_CELL.get(out_l, out_l)
     base = _d(r.get("base"))
     base_s = _pct(base.get("rate"), lang) + (f" (n = {_num(base.get('n'), lang)})" if _isnum(base.get("n")) else "")
     old, new = _d(r.get("older")), _d(r.get("newest"))
@@ -768,7 +1138,7 @@ def _method(lang, d):
     out = []
     if _isnum(d.get("tried")) and d["tried"] > 0:
         out.append(f"<p>{esc(t['tried'].format(n=_num(d['tried'], lang)))}</p>")
-    ms = [x for x in (_s(m) for m in _l(d.get("method"))) if x]
+    ms = [_tr(lang, x, d) for x in (_s(m) for m in _l(d.get("method"))) if x]
     if ms:
         out.append("<ul>" + "".join(f"<li>{esc(m)}</li>" for m in ms) + "</ul>")
     rows = []
@@ -778,7 +1148,7 @@ def _method(lang, d):
             continue
         period = (f"{_date(i.get('from_ts'), lang)} – {_date(i.get('to_ts'), lang)}"
                   if _isnum(i.get("from_ts")) and _isnum(i.get("to_ts")) else "–")
-        rows.append(f"<tr><td>{esc(_s(i.get('source'), 80))}</td><td>{esc(_s(i.get('what'), 300))}</td>"
+        rows.append(f"<tr><td>{esc(_s(i.get('source'), 80))}</td><td>{esc(_tr(lang, _s(i.get('what'), 300)))}</td>"
                     f"<td class=n>{_num(i.get('rows'), lang)}</td><td>{esc(period)}</td></tr>")
     if rows:
         out.append(f"<h3>{esc(t['inv_h'])}</h3>" + _tw([(t["inv_src"], 0), (t["inv_what"], 0), (t["inv_rows"], 1),
@@ -798,7 +1168,7 @@ def _social(lang, d):
         sym, slug = esc(_s(r.get("symbol"), 40) or "?"), _slug(r) if _s(r.get("slug")) else ""
         cell = f"<a href=\"{winner_path(slug, lang)}\">{sym}</a>" if slug else sym
         rows.append(f"<tr><td>{cell}</td><td class=n>{_num(r.get('mentions_before_entry'), lang)}</td></tr>")
-    text = _s(s.get("text"))
+    text = _tr(lang, _s(s.get("text")), d)
     if not text and not rows:
         return ""
     return (f"<h2 id=social class=s>{esc(t['social_h'])}</h2>" + (f"<p>{esc(text)}</p>" if text else "")
@@ -811,7 +1181,7 @@ def _before_bonding(lang, d):
     b = _d(d.get("before_bonding"))
     out = []
     if _s(b.get("text")):
-        out.append(f"<p>{esc(_s(b.get('text')))}</p>")
+        out.append(f"<p>{esc(_tr(lang, _s(b.get('text')), d))}</p>")
     if _isnum(b.get("n")) and _isnum(b.get("auc")):
         auc = _dec(b["auc"], 2, lang)
 
@@ -821,7 +1191,7 @@ def _before_bonding(lang, d):
             return out_ + (f", n = {_num(b[f'top{k}_n'], lang)}" if _isnum(b.get(f"top{k}_n")) else "")
         out.append(f"<p class=hk-note>{esc(t['bb_line'].format(n=_num(b['n'], lang), b=_pct(b.get('base_rate'), lang), auc=auc, p1=grp(1), p5=grp(5)))}"
                    "</p>")
-    sig = [x for x in (_s(s, 200) for s in _l(b.get("signals"))) if x]
+    sig = [_tr(lang, x) for x in (_s(s, 200) for s in _l(b.get("signals"))) if x]
     if sig:
         out.append(f"<p>{esc(t['bb_sig'])}</p><ul>" + "".join(f"<li>{esc(x)}</li>" for x in sig) + "</ul>")
     return (f"<h2 id=before-bonding class=s>{esc(t['bb_h'])}</h2>" + "".join(out)) if out else ""
@@ -833,7 +1203,7 @@ def collecting_html(lang, d):
     for c in _l(_d(d).get("collecting")):
         c = _d(c)
         # 9.12. (integration, judge read): what is collected, then lane A's sentence (it showed only the sentence)
-        what, text = _s(c.get("what"), 200), _s(c.get("text"))
+        what, text = _tr(lang, _s(c.get("what"), 200)), _tr(lang, _s(c.get("text")))
         if not (what or text):
             continue
         since = f" ({t['coll_since'].format(d=_date(c['since_ts'], lang))})" if _isnum(c.get("since_ts")) else ""
@@ -884,6 +1254,8 @@ def _rule_named(lang, d, e):
     src = _s(_d(_d(rule).get("entry")).get("label"), 160) or _s(e.get("source"), 160)
     if src.lower() in ("rule", "rule entry", "tool", T["en"]["e_rule"]):   # a kind, not a label (lane A's SAMPLE)
         src = ""
+    if lang == "hr" and _hr_entry(src):
+        src = "tokeni " + _hr_entry(src)
     if src and src[0].islower() and lang == "en" and not src.startswith("tokens "):
         src = "tokens " + src
     a = _rule_anchor(rid) if rule else ""
@@ -920,7 +1292,7 @@ def _facts(lang, w, d=None):
 
 
 def _list_block(sid, title, items):
-    items = [x for x in (_s(i, 400) for i in items) if x]
+    items = [x for x in (_s(i) for i in items) if x]
     return f"<h2 id={sid} class=s>{esc(title)}</h2><ul>{''.join(f'<li>{esc(x)}</li>' for x in items)}</ul>" \
         if items else ""
 
@@ -928,7 +1300,7 @@ def _list_block(sid, title, items):
 def _timeline(lang, w):
     items = []
     for e in sorted((_d(x) for x in _l(w.get("timeline"))), key=lambda x: x.get("ts") if _isnum(x.get("ts")) else 0):
-        text = _s(e.get("text"), 300)
+        text = _tr(lang, _s(e.get("text"), 300))
         if not text:
             continue
         items.append(f"<li><time>{esc(_stamp(e.get('ts')))}</time>{esc(text)}</li>")
@@ -1094,7 +1466,8 @@ def _lookalikes(lang, w):
         if not _s(x.get("symbol")):
             continue
         rows.append(f"<tr><td>{_token_link(lang, x.get('symbol'), x.get('pool'))}</td>"
-                    f"<td>{esc(_s(x.get('why_similar'), 300) or '–')}</td><td>{esc(_s(x.get('outcome'), 300) or '–')}"
+                    f"<td>{esc(_tr(lang, _s(x.get('why_similar'), 300)) or '–')}</td>"
+                    f"<td>{esc(_tr(lang, _s(x.get('outcome'), 300)) or '–')}"
                     f"</td></tr>")
     if not rows:
         return ""
@@ -1109,8 +1482,12 @@ def render_winner(lang, d, w):
     h1 = f"{full} ({name})" if full and full != name else name
     out = [f"<section class=ph1><div class=crumb><a href=\"{path_of('winners', lang)}\">{esc(t['w_back'])}</a> / "
            f"{esc(name)}</div><h1>{esc(h1)}</h1>{_nfa(lang)}{_en_note(lang, d)}</section>"]
-    for fn in (lambda lg, x: _facts(lg, x, d), lambda lg, x: _list_block("why", t["w_why"], _l(x.get("why"))),
-               lambda lg, x: _list_block("spot", t["w_spot"], _l(x.get("spot_next"))),
+    texts = _rule_texts(d) if lang == "hr" else {}
+
+    def tr_list(lg, xs):
+        return [_tr(lg, _s(i), d, texts) for i in _l(xs)]
+    for fn in (lambda lg, x: _facts(lg, x, d), lambda lg, x: _list_block("why", t["w_why"], tr_list(lg, x.get("why"))),
+               lambda lg, x: _list_block("spot", t["w_spot"], tr_list(lg, x.get("spot_next"))),
                _timeline, _first_buyers, _tracked, _calls, _mentions, _dex, _creator, _holders, _lookalikes):
         out.append(_block(fn, lang, w))
     out.append(f"<p class=hk-more><a href=\"{path_of('winners', lang)}\">← {esc(t['w_back'])}</a></p>")
@@ -1136,7 +1513,7 @@ def render_wallets(lang, d):
                 # top is shown only next to the price 24 h and 7 d after an entry (owner, 9.12.)
                 rec.append(_token_link(lang, r.get("symbol"), r.get("pool"))
                            + (f" ({esc(_date(r.get('ts'), lang))})" if _isnum(r.get("ts")) else ""))
-        text = _s(w.get("text"), 300)
+        text = _tr(lang, _s(w.get("text"), 300))
         rows.append(f"<tr><td>{link}" + (f"<br><small>{esc(text)}</small>" if text else "") + "</td>"
                     f"<td class=n>{_num(w.get('first_buyer_in'), lang)}</td><td class=n>{_num(w.get('x2'), lang)}</td>"
                     f"<td class=n>{_num(w.get('dead'), lang)}</td>"
