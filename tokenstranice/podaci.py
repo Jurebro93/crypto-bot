@@ -659,6 +659,152 @@ def bounce_list(daily, crash=None, keep=5):
     return out[-keep:]
 
 
+# ---------- the ONE range (raspon/, 8.12., prijedlog 5) ---------------------------------------------------------------
+# The pages show the range of raspon/ (a declared range that keeps its bounds until the price breaks them) and nothing
+# else. range_of / bounce_list above stay as they are (the stored snapshot keeps them, the sitemap rule reads its day
+# count, the typical daily range stays on the page); only their 30-day range and the bounces off its bottom are no
+# longer passed to the pages: a second "range" with its own low and its own bounces would contradict the first.
+OLD_RANGE = ("lo30", "hi30", "pos30", "width30")
+OLD_BOUNCES = ("bounce_n", "hit15", "med_up7", "med_dn7")
+SMJER_DIO = 0.25   # internal: the middle of a range moved by at least this share of the earlier range's height
+
+
+def bez_starog_raspona(d):
+    """A copy of a page's numbers without the old 30-day range (its low, high, width, the position in it) and without
+    the bounces off its bottom (the list and the counts in m). The typical daily range (med, p25, p75, n) stays.
+    The stored snapshot itself is not touched."""
+    if not d:
+        return d
+    d = dict(d)
+    if d.get("range"):
+        d["range"] = {k: v for k, v in d["range"].items() if k not in OLD_RANGE}
+    if d.get("m"):
+        d["m"] = {k: v for k, v in d["m"].items() if k not in OLD_BOUNCES}
+    if "bounces" in d:
+        d["bounces"] = []
+    return d
+
+
+def raspon_of(mint, now=None, path=None):
+    """raspon.citaj.za_token(mint) (see that module for the row), None without a row or on any failure."""
+    try:
+        from raspon import citaj
+        return citaj.za_token(mint, now, path)
+    except Exception as e:  # noqa: BLE001 - a page never breaks over the range
+        print(f"raspon {str(mint)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
+
+
+def povijest_of(mint, path=None):
+    """raspon.citaj.povijest(mint): the token's declared ranges, newest first; [] on any failure."""
+    try:
+        from raspon import citaj
+        return citaj.povijest(mint, path=path) or []
+    except Exception as e:  # noqa: BLE001
+        print(f"raspon {str(mint)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+        return []
+
+
+def smjer(r, pov):
+    """Where the range is heading, from the declared ranges alone (raspon.citaj.povijest, newest first): the live
+    range (status "raspon") or, for a token not in a range now, its last ended one, against the range declared just
+    before it. Higher = both bounds above the earlier ones and the middle moved by at least SMJER_DIO of the earlier
+    range's height (in log terms, so it reads the same at any price); lower the same way down; anything else holds
+    the level.
+    -> {"kamo": "gore" | "dolje" | "isto", "zivi": bool, "sada": range, "prije": range} or None (no earlier range,
+    no range at all, a stale or unknown status). A range is {"od_ts", "do_ts", "dno", "vrh", "kako", "hodova"}."""
+    import math
+    if not r or not pov:
+        return None
+    st = r.get("status")
+    if st == "raspon" and r.get("od_ts") is not None:
+        key, zivi = r["od_ts"], True
+    elif st == "nema" and r.get("zadnji"):
+        key, zivi = r["zadnji"]["od_ts"], False
+    else:
+        return None
+    po = sorted((e for e in pov if e.get("od_ts") is not None), key=lambda e: e["od_ts"], reverse=True)
+    i = next((k for k, e in enumerate(po) if e["od_ts"] == key), None)
+    if i is None or i + 1 >= len(po):
+        return None
+    sada, prije = po[i], po[i + 1]
+    try:
+        lo, hi, plo, phi = (float(x) for x in (sada["dno"], sada["vrh"], prije["dno"], prije["vrh"]))
+        if min(lo, hi, plo, phi) <= 0 or phi <= plo:
+            return None
+        pomak = (math.log(lo * hi) - math.log(plo * phi)) / 2 / math.log(phi / plo)
+    except (TypeError, ValueError, KeyError):
+        return None
+    if lo > plo and hi > phi and pomak >= SMJER_DIO:
+        kamo = "gore"
+    elif lo < plo and hi < phi and pomak <= -SMJER_DIO:
+        kamo = "dolje"
+    else:
+        kamo = "isto"
+    return {"kamo": kamo, "zivi": zivi, "sada": sada, "prije": prije}
+
+
+def pojas(mint, now=None, path=None):
+    """The range band of the token's chart (the chart package draws it; nothing here draws):
+        {"status": the raspon status (raspon / nema / malo / ceka / zastarjelo / izvan),
+         "sada": {"dno", "vrh", "od_ts"} | None    the declared range live now; only with status "raspon" (a stale
+                                                     reading is never "in a range now")
+         "ranije": [{"od_ts", "do_ts", "dno", "vrh", "kako"}]   the token's ended ranges, oldest first
+                                                     (kako: dolje / gore / izblijedio / rupa)}
+    None when the token has no range row (never computed, no raspon.db). Never raises."""
+    r = raspon_of(mint, now, path)
+    if not r:
+        return None
+    sada = ({"dno": r["dno"], "vrh": r["vrh"], "od_ts": r["od_ts"]}
+            if r.get("status") == "raspon" and r.get("u_rasponu") and r.get("dno") and r.get("vrh") else None)
+    ranije = sorted(({k: e.get(k) for k in ("od_ts", "do_ts", "dno", "vrh", "kako")}
+                     for e in povijest_of(mint, path) if e.get("do_ts") is not None), key=lambda e: e["od_ts"])
+    return {"status": r.get("status"), "sada": sada, "ranije": ranije}
+
+
+def raspon_svjez(now=None, path=None):
+    """Is the range data fresh: the last pass of the range job (kv pokrivenost) is no older than a row may be before
+    the readers call it stale (raspon/citaj.py). An empty list then means "no tracked token is in a range now"; a
+    stale one means we cannot say. False without raspon.db or on any failure."""
+    try:
+        from raspon import citaj, jezgra
+        ts = (citaj.pokrivenost(path) or {}).get("ts")
+        if not ts:
+            return False
+        now = time.time() if now is None else now
+        return now - float(ts) <= float(jezgra.parametri()["citanje_max_h"]) * 3600
+    except Exception as e:  # noqa: BLE001
+        print(f"raspon: svjezina: {type(e).__name__}: {e}"[:200], flush=True)
+        return False
+
+
+def u_rasponu(now=None, path=None, stanje=None):
+    """The tokens in a declared range now that a list may show, the price closest to the low first
+    (raspon.citaj.u_rasponu_sada) without the tokens the quality gate keeps off every list (kvaliteta/vrata.stanje:
+    "prikaz"; dead tokens are not listed). The ONE count of "tokens in a range now" on the site (the app list, the
+    public calls page). [] without raspon.db, with a stale pass or on any failure. stanje: test seam (mint -> dict)."""
+    try:
+        from raspon import citaj
+        rows = citaj.u_rasponu_sada(now=now, path=path)
+    except Exception as e:  # noqa: BLE001
+        print(f"raspon: lista: {type(e).__name__}: {e}"[:200], flush=True)
+        return []
+    if not rows:
+        return []
+    if stanje is None:
+        from kvaliteta import vrata
+        stanje = vrata.stanje
+    out = []
+    for r in rows:
+        try:
+            ok = bool((stanje(r["mint"]) or {}).get("prikaz"))
+        except Exception:  # noqa: BLE001 - a gate that cannot answer never puts a token on a list
+            ok = False
+        if ok:
+            out.append(r)
+    return out
+
+
 M_KEYS = ("age_d", "age_bucket", "pers30", "pers90", "cv30", "vol_day_avg30", "beta_d", "corr_d", "beta_4h", "corr_4h",
           "btc_up_n", "btc_up_hit", "btc_up_24h", "btc_up_72h", "btc_up72_n", "btc_up72_k", "dd_ath", "ath_ts",
           "days_history", "bounce_n", "hit15", "med_up7", "med_dn7", "cat", "score")
@@ -1076,7 +1222,7 @@ def basis(d):
     quoted "days_with_volume_over_50k_share_30d is only 1" next to a table that said 100 %).
     -> {"v": BASIS_V, "note", "token", "facts": [sentence]}; json.dumps of it starts with BASIS_MARK."""
     from tokenstranice import tumac as TU
-    d = sane(d)
+    d = bez_starog_raspona(sane(d))   # 8.12. (prijedlog 5): the opinion never quotes a second range or bare bounces
     nw, m, rg, cs, h = d.get("now") or {}, d.get("m") or {}, d.get("range") or {}, (d.get("calls") or {}).get("stats") \
         or {}, d.get("holders") or {}
     ch, ins = d.get("chg") or {}, d.get("ins") or {}
@@ -1118,8 +1264,6 @@ def basis(d):
     if rg:
         f.append(f"Typical day, from its low to its high: {pc(rg.get('med'))}; half of the days between "
                  f"{pc(rg.get('p25'))} and {pc(rg.get('p75'))}.")
-        if rg.get("pos30") is not None:
-            f.append(f"Position in its 30-day range: {pc(rg['pos30'], 0)} (0 % is the bottom, 100 % the top).")
     if m.get("dd_ath") is not None and m.get("days_history"):
         f.append(f"The price is {pc(-m['dd_ath'] * 100, 0)} under the highest point of the {m['days_history']} days of "
                  f"history we hold.")
@@ -1134,10 +1278,6 @@ def basis(d):
     if m.get("btc_up72_n"):
         f.append(f"After days when Bitcoin rose 3 % or more: higher 72 hours later on {m.get('btc_up72_k') or 0} of "
                  f"{m['btc_up72_n']} such days.")
-    if m.get("bounce_n"):
-        f.append(f"Visits to the bottom of its 30-day range: {m['bounce_n']}; {sh(m.get('hit15'))} of them reached "
-                 f"+15 % within 7 days (median best {pc(m.get('med_up7'), 0, True)}, median worst "
-                 f"{pc(m.get('med_dn7'), 0, True)}).")
     if m.get("cat") in TU.T["en"]["cat"]:
         f.append(TU.T["en"]["cat"][m["cat"]])
     if cs.get("n"):
