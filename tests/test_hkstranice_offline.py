@@ -898,6 +898,16 @@ class CroatianFromLaneA(unittest.TestCase):
             self.assertIn(f"n = {K._num(r['newest']['n'] if s != r['text'] else r['n'], 'hr')}", h)
         self.assertEqual(K._tr("hr", pre + "Something new.", self.d), pre + "Something new.")
 
+    def test_inventory_sources_in_croatian(self):
+        """9.12. (verifier): the data table's source column showed lane A's English names ("wallets", "tool")."""
+        en, hr = K._method("en", self.d), K._method("hr", self.d)
+        self.assertIn("<tr><td>wallets</td>", en)
+        for w in ("wallets", "tool", "hype", "bondmodel"):
+            self.assertNotIn(f"<tr><td>{w}</td>", hr)
+        self.assertIn("<tr><td>novčanici</td>", hr)
+        self.assertIn("<tr><td>alat</td>", hr)
+        self.assertIn("<tr><td>tracker</td>", hr)                         # the product's name, as on the tracker
+
     def test_still_trading_outcome_in_croatian(self):
         rows = K._rules_table("hr", self.d)
         if any(r["outcome"]["key"] == "alive_7d" for r in self.d["rules"]):

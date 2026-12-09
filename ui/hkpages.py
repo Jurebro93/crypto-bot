@@ -662,6 +662,10 @@ HR_BOND = {"the size of the creator's own first buy": "veličina kreatorove prve
            "Mayhem Mode": "Mayhem Mode", "a seasonal name": "sezonsko ime",
            "launched outside the usual pool": "lansiran izvan uobičajenog poola",
            "how many launches there were in the last 10 minutes": "koliko je lansiranja bilo u zadnjih 10 minuta"}
+# 9.12. (verifier): the data table's source column (lane A's short source names) in Croatian; "tracker" is the
+# product's name on the Croatian pages too
+HR_INV_SOURCE = {"kol": "influenceri", "wallets": "novčanici", "hype": "spominjanja", "tool": "alat",
+                 "dexscreener": "DexScreener", "bondmodel": "model bondanja"}
 HR_SOURCE = {"first buyers": "prvi kupci", "holder counts": "broj holdera", "CoinGecko trending": "CoinGecko trendovi"}
 HR_EXACT = {
     # boxes
@@ -1289,7 +1293,9 @@ def _method(lang, d):
             continue
         period = (f"{_date(i.get('from_ts'), lang)} – {_date(i.get('to_ts'), lang)}"
                   if _isnum(i.get("from_ts")) and _isnum(i.get("to_ts")) else "–")
-        rows.append(f"<tr><td>{esc(_s(i.get('source'), 80))}</td><td>{esc(_tr(lang, _s(i.get('what'), 300)))}</td>"
+        src = _s(i.get("source"), 80)
+        src = HR_INV_SOURCE.get(src, src) if lang == "hr" else src
+        rows.append(f"<tr><td>{esc(src)}</td><td>{esc(_tr(lang, _s(i.get('what'), 300)))}</td>"
                     f"<td class=n>{_num(i.get('rows'), lang)}</td><td>{esc(period)}</td></tr>")
     if rows:
         out.append(f"<h3>{esc(t['inv_h'])}</h3>" + _tw([(t["inv_src"], 0), (t["inv_what"], 0), (t["inv_rows"], 1),
