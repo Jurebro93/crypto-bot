@@ -17,9 +17,9 @@ from urllib.parse import quote
 from zapis import pisi
 
 IZVOR = {"hr": {"jup": "Jupiter", "dex": "DexScreener", "rc": "RugCheck", "day": "naše dnevno mjerenje",
-                "census": "naše brojanje na lancu"},
+                "census": "naše brojanje na lancu", "gt": "GeckoTerminal"},
          "en": {"jup": "Jupiter", "dex": "DexScreener", "rc": "RugCheck", "day": "our daily reading",
-                "census": "our on-chain count"}}
+                "census": "our on-chain count", "gt": "GeckoTerminal"}}
 VRSTA = {"hr": {"all": "svi poolovi", "pool": "jedan pool", "fdv": "samo potpuno razrijeđena vrijednost (FDV)"},
          "en": {"all": "all pools", "pool": "one pool", "fdv": "fully diluted value (FDV) only"}}
 RIJEC = {"hr": {"izvor": "izvor", "prije": "prije {}", "sad": "upravo", "nema": "nema podatka"},

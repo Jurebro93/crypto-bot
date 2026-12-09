@@ -40,6 +40,12 @@ Item 3 of the brief (free DexScreener token_pairs for tokens Jupiter does not li
 (300/min) is shared with the demo live reads (dexscreener.client.tokens_live) and their production use cannot be measured
 from here, so it cannot be shown to stay far under it. Those tokens keep the one-pool reading with the flag jedan_pool.
 
+BNB Chain (8.12., prijedlog 10 korak 3): the same pass also writes one row per BNB token (chain "bnb") from what the
+BNB collectors already store (bnb.db: the per-pass DexScreener refresh, the discovery, the candle closes; the values
+bnb/pogled.za_zapis prints, computed without reading the record). No call of its own: the BNB collectors' GeckoTerminal /
+CoinGecko and DexScreener counts are unchanged. One pool per token there, so liq_kind and vol24_kind are "pool"; no
+holder count (the field is "nema").
+
 Fail safe: a missing source is skipped, one token's error never stops the pass, prolaz() never raises. Nothing that
 decides trading reads zapis.db. Scheduling: run_sched.py starts `zapis/pisi.py prolaz` every 10 minutes (light, no
 lock, no night window); the first run creates the empty tables, so a reader sees "no row" until the first pass writes.
@@ -57,6 +63,7 @@ if __package__ in (None, ""):   # started by its path (run_sched.py: ["zapis/pis
     sys.path.insert(0, ROOT)    # (veliki.midcap, ui.coins ...) must resolve as they do inside the app
 H, D = 3600, 86400
 CHAIN = "solana"
+BNB = "bnb"
 
 FRESH_S = {"price": 6 * H, "mcap": 6 * H, "fdv": 12 * H, "liq": 12 * H, "vol24": 12 * H, "holders": 3 * D,
            "census": 8 * D}
@@ -120,6 +127,11 @@ def izvori_putovi():
         out["public"] = K.DB
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from bnb import store as bstore
+        out["bnb"] = bstore.db_path()
+    except Exception:  # noqa: BLE001
+        out["bnb"] = _data("bnb.db", "BNB_DB")
     return out
 
 
@@ -401,6 +413,76 @@ def census_za(con, chain=CHAIN):
     return {m: (ts, n) for m, n, ts in _q(con, "SELECT mint, n, ts FROM census WHERE chain=? AND n > 0", (chain,))}
 
 
+def sastavi_bnb(d, now):
+    """One BNB Chain row of zapis from a bnb/pogled.za_zapis value set (one pool, one time per reading)."""
+    r = {k: None for k in KOLONE}
+    r.update(chain=BNB, mint=d["token"], symbol=d.get("symbol"), pool=d.get("pool"), dex=d.get("dex"), updated_ts=int(now))
+    flags = set()
+    ts, src = d.get("ts"), d.get("src") or "dex"
+    if _poz(d.get("price")):
+        r.update(price=_poz(d["price"]), price_src=d.get("price_src") or src, price_ts=d.get("price_ts") or ts)
+    if _poz(d.get("mcap")):
+        r.update(mcap=_poz(d["mcap"]), mcap_kind="mc", mcap_src=src, mcap_ts=ts)
+    elif _poz(d.get("fdv")):
+        r["mcap_kind"] = "fdv"
+        flags.add(FDV_UMJESTO_MC)
+    else:
+        r["mcap_kind"] = "nema"
+    if _poz(d.get("fdv")):
+        r.update(fdv=_poz(d["fdv"]), fdv_src=src, fdv_ts=ts)
+    if _f(d.get("liq")) is not None:
+        r.update(liq=_f(d["liq"]), liq_kind="pool", liq_src=src, liq_ts=ts)
+        flags.add(JEDAN_POOL)
+    if _f(d.get("vol24")) is not None:
+        r.update(vol24=_f(d["vol24"]), vol24_kind="pool", vol24_src=src, vol24_ts=ts)
+    nema = [p for p in POLJA if r[p] is None]
+    staro = stara_polja(r, now)
+    if staro:
+        flags.add(STARO)
+    if nema:
+        flags.add(NEMA)
+    order = (STARO, JEDAN_POOL, NE_SLAZU, FDV_UMJESTO_MC, NEMA)
+    r["kvaliteta"] = ",".join(f for f in order if f in flags) or OK
+    r["staro"], r["nema"] = ",".join(staro) or None, ",".join(nema) or None
+    return r
+
+
+def bnb_redovi(now, bnb_path):
+    """[zapis row] of the BNB tokens bnb/pogled prints values for ([] without bnb.db). Never raises."""
+    if not bnb_path or not os.path.exists(bnb_path) or not os.path.getsize(bnb_path):
+        return []
+    try:
+        from bnb import pogled
+        vals = pogled.za_zapis(path=bnb_path, now=now)
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for d in vals:
+        try:
+            out.append(sastavi_bnb(d, now))
+        except Exception:  # noqa: BLE001 - one token's bad data never stops the pass
+            continue
+    return out
+
+
+def _bnb_prolaz(con, now, bnb_path, path, log):
+    """The BNB step of prolaz: -> rows written (0 on any failure; the Solana rows are never affected)."""
+    try:
+        rows = bnb_redovi(now, bnb_path)
+        if not rows:
+            return 0
+        own = con is None
+        con = con or connect(path)
+        try:
+            return spremi(con, rows)
+        finally:
+            if own:
+                con.close()
+    except Exception as e:  # noqa: BLE001
+        log(f"zapis: BNB nije zapisan ({type(e).__name__}: {e})")
+        return 0
+
+
 def spremi(con, rows):
     if not rows:
         return 0
@@ -417,12 +499,14 @@ def prolaz(now=None, log=print, path=None, paths=None):
     Scheduled every 10 min (run_sched.py, job "zapis": `python3 zapis/pisi.py prolaz`, see main()).
     Returns {"tokeni", "zapisano", "kvaliteta": {flag: count}} ({"greska": text} on a failure)."""
     now = int(now or time.time())
-    p = paths or izvori_putovi()
+    p = dict(paths or izvori_putovi())
+    bnb_path = p.pop("bnb", None)   # read by bnb/pogled itself (_bnb_prolaz); tests without it skip the BNB step
     cons = {k: _ro(v) for k, v in p.items()}
     try:
         mints = popis(cons)
         if not mints:
-            return {"tokeni": 0, "zapisano": 0, "kvaliteta": {}}
+            nb = _bnb_prolaz(None, now, bnb_path, path, log)
+            return dict({"tokeni": 0, "zapisano": 0, "kvaliteta": {}}, **({"bnb": nb} if nb else {}))
         out = connect(path)
         try:
             facts = cinjenice(cons, list(mints), census_za(out))
@@ -440,12 +524,16 @@ def prolaz(now=None, log=print, path=None, paths=None):
                 for fl in r["kvaliteta"].split(","):
                     kv[fl] = kv.get(fl, 0) + 1
             res = {"tokeni": len(mints), "zapisano": n, "kvaliteta": kv, "greske": err}
+            nb = _bnb_prolaz(out, now, bnb_path, path, log)
+            if nb:
+                res["bnb"] = nb
             out.execute("INSERT OR REPLACE INTO kv (k, v) VALUES ('zadnji_prolaz', ?)",
                         (json.dumps(dict(res, ts=now)),))
             out.commit()
         finally:
             out.close()
-        log(f"zapis: {n} tokena, " + ", ".join(f"{k} {v}" for k, v in sorted(kv.items())))
+        log(f"zapis: {n} tokena, " + ", ".join(f"{k} {v}" for k, v in sorted(kv.items()))
+            + (f"; BNB {res['bnb']}" if res.get("bnb") else ""))
         return res
     except Exception as e:  # noqa: BLE001 - the record is a help; the collectors never depend on it
         log(f"zapis: prolaz nije uspio ({type(e).__name__}: {e})")
@@ -482,7 +570,9 @@ def main(argv=None):
         return 1
     if (res or {}).get("greska"):
         return 1
-    if not res.get("tokeni"):
+    if not res.get("tokeni") and res.get("bnb"):
+        print(f"zapis: 0 tokena; BNB {res['bnb']}", flush=True)
+    elif not res.get("tokeni"):
         print("zapis: nema tokena sa stranicom, ništa nije zapisano", flush=True)
     return 0
 
