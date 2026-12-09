@@ -353,7 +353,7 @@ INTRO = {
     # 8.12. (USKLADI-IZBORNIK): the home page's names; the result in words, no scale or formula
     "/market": ("Launchpadi u brojkama", "Promet pump.funa i ostalih launchpada po danima: koliko se trgovalo zadnjeg "
                 "punog dana, koji je launchpad najveći i kako se tjedan mijenja.",
-                "Isti podaci kao na javnoj stranici o launchpadima; ostatak tržišta je jedan dodir dalje, pod Tržište."),
+                "Isti podaci kao na javnoj stranici o launchpadima."),
     "/provjera-ruga": ("Provjera ruga s izmjerenom točnošću", "Koliko je tokena koje je provjera ruga označila "
                        "rizičnima stvarno palo, prema svim provjerenima, i zadnje provjere.",
                        "Ista provjera stoji na stranici svakog tokena; ovdje se vidi koliko je točna."),
