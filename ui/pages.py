@@ -615,6 +615,18 @@ def rangtable_rows():
         return []
 
 
+def _ocjena_th(html):
+    """The copy ranking's column header in the full table keeps the ranking's own explanation. 9.12. (review): a bare
+    "Ocjena" took ui/help's and ui/glossary's text of the profitability score (the next column) once the header lost
+    "za kopiranje", so that one header's tip is swapped for the ranking's."""
+    from ui import glossary
+    from ui.help import HELP
+    from ui.html import th, tip
+    k = "copy-ocjena"
+    h = HELP.get("Ocjena za kopiranje") or (glossary.get(k) or {}).get("short")
+    return html.replace(th("Ocjena", "n"), f'<th class="n">Ocjena{" " + tip(h, k, "Ocjena") if h else ""}</th>', 1)
+
+
 def _wallets_table(qs):
     """/wallets?v=tablica: every scored and unscored wallet with all columns (the table /wallets?v=svi showed until
     10.11.), one tap away from the rows; column chooser and phone cards as before."""
@@ -649,7 +661,7 @@ def _wallets_table(qs):
               f"bez apsolutne zarade u SOL-u); u ovom pogledu {n_pf} novčanika ima jednu od prve dvije oznake.</p>")
     return "Novčanici", (W_CSS + '<a class="ms-back" href="/wallets?v=svi">Novčanici</a>'
                          + rd.top("Sve brojke novčanika") + form + legend
-                         + table(head, rows, "wt", "Još nema novčanika. Bot ih skuplja i ocjenjuje sam, noću."))
+                         + _ocjena_th(table(head, rows, "wt", "Još nema novčanika. Bot ih skuplja i ocjenjuje sam, noću.")))
 
 
 POS_STATUS = {"closed": "zatvoreno", "open": "otvoreno", "moved": "prebačeno na drugi wallet",

@@ -1140,12 +1140,15 @@ NOV_T = {
                vise_k="More of the wallets we track bought this token than sold it ({p}).",
                vise_p="More of the wallets we track sold this token than bought it ({p}).",
                isto="As many of the wallets we track bought this token as sold it ({p}).",
-               samo="{n} of the wallets we track traded this token ({p}).",
+               samo={1: "{n} of the wallets we track traded this token ({p}).",
+                     2: "{n} of the wallets we track traded this token ({p}).",
+                     5: "{n} of the wallets we track traded this token ({p})."},
                samo1="One of the wallets we track traded this token ({p}).",
                slali="A large holder sent part of the supply to an exchange ({p}).",
                slali_vise="Large holders sent part of the supply to an exchange ({p}).",
                dno_r="Some of their buys came while the price sat near the low of the range the token was in then.",
                note="Only the wallets we track, not every buyer of the token; no wallet address is shown.",
+               note_app="Only the wallets we track, not every buyer of the token.",
                kasni="Shown here with a 24-hour delay.", vrijedi="≈ {v}"),
     "hr": dict(h="Novčanici koje pratimo", od="od {d}", d7="7 dana", d30="30 dana", h24="24\u00a0h",
                kupili="Kupili (novčanika)", prodali="Prodali (novčanika)", trgovali="Trgovali tokenom (novčanika)",
@@ -1155,12 +1158,15 @@ NOV_T = {
                vise_k="Ovaj token kupilo je više novčanika koje pratimo nego što ih je prodalo ({p}).",
                vise_p="Ovaj token prodalo je više novčanika koje pratimo nego što ih je kupilo ({p}).",
                isto="Ovaj token kupilo je jednako novčanika koje pratimo koliko ih je prodalo ({p}).",
-               samo="Ovim tokenom trgovalo je {n} novčanika koje pratimo ({p}).",
+               samo={1: "Ovim tokenom trgovao je {n} novčanik koji pratimo ({p}).",
+                     2: "Ovim tokenom trgovala su {n} novčanika koja pratimo ({p}).",
+                     5: "Ovim tokenom trgovalo je {n} novčanika koje pratimo ({p})."},
                samo1="Ovim tokenom trgovao je jedan novčanik koji pratimo ({p}).",
                slali="Veliki holder poslao je dio ponude na burzu ({p}).",
                slali_vise="Veliki holderi poslali su dio ponude na burzu ({p}).",
                dno_r="Dio njihovih kupnji bio je dok je cijena bila pri dnu raspona u kojem je token tada bio.",
                note="Samo novčanici koje pratimo, ne svi kupci tokena; adrese novčanika ne prikazujemo.",
+               note_app="Samo novčanici koje pratimo, ne svi kupci tokena.",
                kasni="Ovdje s odgodom od 24 sata.", vrijedi="≈ {v}"),
 }
 NOV_CSS = (".nvb{border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin:18px 0 22px;"
@@ -1193,12 +1199,18 @@ def _nv_kol(x, lang):
     return f"{sign}{_nv_broj(v, lang, 0 if v >= 100 else 2)}"
 
 
+def _nv_oblik(n, lang):
+    """The plural form key of a count: 1 / 2 / 5 (HR: 1, 21, 31 / 2-4, 22-24 / 5-20, 25-30; EN: 1 / 2)."""
+    if lang == "en":
+        return 1 if n == 1 else 2
+    return 1 if n % 10 == 1 and n % 100 != 11 else 2 if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else 5
+
+
 def _nv_novc(n, lang):
     forms = NOV_T[lang]["novc"]
     if lang == "en":
-        return forms[1 if n == 1 else 2].format(n=n)
-    return forms[1 if n % 10 == 1 and n % 100 != 11 else 2 if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14)
-                 else 5].format(n=_nv_broj(n, lang))
+        return forms[_nv_oblik(n, lang)].format(n=n)
+    return forms[_nv_oblik(n, lang)].format(n=_nv_broj(n, lang))
 
 
 def _nv_body(a, lang, sym=None, delay=False):
@@ -1228,7 +1240,8 @@ def _nv_body(a, lang, sym=None, delay=False):
         tiles.append((_nv_broj(dugo["novcanika"], lang), f"{t['trgovali']}, {pl}", ""))
         if not d7:
             n = dugo["novcanika"]
-            first.append(t["samo1"].format(p=pl) if n == 1 else t["samo"].format(n=_nv_broj(n, lang), p=pl))
+            first.append(t["samo1"].format(p=pl) if n == 1
+                         else t["samo"][_nv_oblik(n, lang)].format(n=_nv_broj(n, lang), p=pl))
     if tok and tok.get("kolicina"):   # bought minus sold, as an amount of the token: "Neto kupili" or "Neto prodali"
         kol = float(tok["kolicina"])
         val = _nv_kol(abs(kol), lang).lstrip("+") + (f" {esc(sym)}" if sym else "")
@@ -1252,7 +1265,9 @@ def _nv_body(a, lang, sym=None, delay=False):
         return ""
     k_html = ("<div class=nvb-k>" + "".join(f"<div><b>{v}</b><span>{esc(lab)}</span>" + (f"<i>{sub}</i>" if sub else "")
                                             + "</div>" for v, lab, sub in tiles) + "</div>") if tiles else ""
-    note = t["note"] + (" " + t["kasni"] if delay else "")
+    # 9.12. (review): the app lists the registry's wallets with their short address right under the block, so its note
+    # does not say "no address is shown"; the public page (always delayed) never shows one
+    note = (t["note"] + " " + t["kasni"]) if delay else t["note_app"]
     return "".join(f"<p>{esc(x)}</p>" for x in sent) + k_html + f"<p class=nvb-m>{esc(note)}</p>"
 
 
