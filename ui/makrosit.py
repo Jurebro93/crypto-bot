@@ -19,9 +19,21 @@ and Bybit (websockets) to OKX; and the section "What moves together" (makrosit/d
 coloured only where reliable, 3-5 plain conclusions, two dual-line charts, links). Tables are drawn as div grids: the
 site's shell folds real tables into rows on phones.
 
+8.12. (audit of 7 Dec, proposal 11, owner: "Odobravam sve prijedloge"): the page was 17.9 phone screens with 14 static
+charts without axes. Now, top to bottom: the state card (unchanged), "Market now" (four plain sentences: Solana DEX
+volume, funding, the betting ratio, survival of new tokens; then ONE chart from ui/graf with four tabs, real axes and a
+tooltip on tap), the Hyperliquid whale card (unchanged, see KEEP), and one closed "More" block with everything else:
+the headline facts of the Solana market pages (season index, best time, launchpads, DEX volume), every indicator card,
+"What moves together", the explainers, the sources and the FAQ. The static SVG charts (STATIC) are no longer drawn:
+each is one line with its latest value and the lowest and highest of its days (fact_html). The bars, scales and tables
+that carry their own labels stay. On the test fixture at 390 x 844 px: 15.8 screens before, 3.3 now down to "More"
+(2.2 without the whale card).
+
 Built ONLY from stored rows (makrosit/collect.py via makrosit/tumac.load; ui/public caches the HTML a short time on
 top): a page view never calls an API. A source that is missing or late is named in a small note and its card is not
-drawn; numbers are never invented.
+drawn; numbers are never invented. The two readers added on 8.12. are local too: ui/marketpub.snapshot() (market.db)
+and ui/longtailpub.summary() (the graduation tracker's own summary); when either is missing, empty or changes shape,
+its sentence, tab or fact is left out and the rest of the page is as before.
 
 Never shown (CLAUDE.md 27.11.): our cut-offs, weights or formulas, API keys, env names, internal services, wallets,
 costs.
@@ -90,7 +102,43 @@ T = {
             "options and exchange volume once a day.",
         longs="Longs pay", shorts="Shorts pay", axis_l="← shorts pay", axis_r="longs pay →",
         ls_short="← short", ls_long="long →",
-        open_more="Open"),
+        open_more="Open",
+        # 8.12. (proposal 11): "Market now", the four-tab chart, the one-line facts and the "More" block
+        now_h="Market now", more_sum="More: every indicator, explained",
+        more_p="Each number with what it is, what it says now and what it means for you.",
+        fx_dex="Solana DEX volume: {v} on {d}, the last full day.",
+        fx_fund="Bitcoin funding: {v} per 8 hours. {s}", fx_ls="Betting ratio on Bitcoin: {s}",
+        fx_surv="New tokens: of the tokens that left the curve in {m}, {p} are alive after 24 hours.",
+        fx_surv_lp="New tokens: of the {lp} tokens that left the curve in {m}, {p} are alive after 24 hours.",
+        fx_surv_a="How we count",
+        tabs="Chart", tab_dex="Solana volume", tab_fund="Funding", tab_fng="Fear and greed", tab_surv="New tokens",
+        long_dex="Solana DEX volume per day", long_fund="Bitcoin funding per day",
+        long_fng="Fear and greed index per day", long_surv="New tokens alive after 24 hours, by month",
+        n_dex="Volume on Solana exchanges per day (DefiLlama). Tap the chart for the number of one day.",
+        n_fund="Bitcoin, daily average per 8 hours. Above zero longs pay shorts, below zero shorts pay longs.",
+        n_fng="From 0 (extreme fear) to 100 (extreme greed), one reading a day.",
+        n_surv="Share of tokens still alive 24 hours after they left the bonding curve, by the month they left it.",
+        n_part=" Older months are a partial sample; compare months with care.",
+        s_dex="DEX volume", s_fund="Funding per 8 hours", s_fng="Fear and greed index", s_surv="All launchpads",
+        days_1="the last day", days_n="the last {n} days",
+        fact="{l}, {w}: from {lo} to {hi}; latest {v} ({d}).", fact_one="{l}: {v} ({d}).",
+        fact_nl="{w}: from {lo} to {hi}; latest {v} ({d}).", fact_one_nl="Latest {v} ({d}).",
+        fact_x="{l}, {w}: from {lo} to {hi} a day; latest {v} ({d}: {x}).",
+        fact_dual="{a}: {va} · {b}: {vb} ({d}).", fact_idx="{a}: {va} · {b}: {vb} ({d}; {d0} = 100).",
+        mood="Macro influencers' mood", mood_scale=" (from −100% fully bearish to +100% fully bullish)",
+        g_mkt="Solana meme coin market", mkt_p="The headline numbers of the Solana market, read once a day.",
+        m_lp="Solana launchpads traded {v} on {d}", m_dex="Solana DEXs traded {v} on {d}",
+        m_7=" and {v7} in the last 7 days", m_chg=" ({c} vs the week before)",
+        m_lp_share=" That is {s} of all Solana DEX volume.", m_dex_top=" The biggest by volume: {n}.",
+        m_season="Meme coin season index: {s}/100 ({lab}) on {d}", m_up=", {n} higher than a week ago",
+        m_down=", {n} lower than a week ago", m_same=", about the same as a week ago",
+        m_pads="{n} handled {p} of Solana launchpad volume in the last 7 days ({v} of {tot}).", m_pads_next=" Next: {x}.",
+        m_time="Meme coin volume peaks between {a}:00 and {b}:00 UTC.",
+        m_time_best=" Influencer calls posted in the {s} session did best ({r} rose {x}%+ within 24 hours).",
+        m_time_same=" Influencer calls did about the same in every session (from {lo} to {hi} rose {x}%+ within 24 "
+        "hours).",
+        l_season="Season index", l_pads="Launchpads", l_lp="Launchpad volume", l_dex="DEX volume",
+        l_time="Best time"),
     "hr": dict(
         title="Makro situacija danas: funding, poluga, dolar, objašnjeno | MemeSonar",
         desc="Funding po coinu, open interest, likvidacije, Coinbase premija, volatilnost, stablecoini, strah i "
@@ -115,7 +163,46 @@ T = {
             "opcije i volumen burzi jednom dnevno.",
         longs="Plaćaju longovi", shorts="Plaćaju shortovi", axis_l="← plaćaju shortovi", axis_r="plaćaju longovi →",
         ls_short="← short", ls_long="long →",
-        open_more="Otvori"),
+        open_more="Otvori",
+        now_h="Tržište sada", more_sum="Više: svi pokazatelji s objašnjenjem",
+        more_p="Svaki broj s objašnjenjem: što je to, što sada govori i što znači za tebe.",
+        fx_dex="Promet na Solana DEX-ovima: {v} dana {d}, zadnjeg potpunog dana.",
+        fx_fund="Funding Bitcoina: {v} na 8 sati. {s}", fx_ls="Omjer klađenja na Bitcoinu: {s}",
+        fx_surv="Novi tokeni: od tokena koji su u {m} izašli s krivulje, nakon 24 sata živo je {p}.",
+        fx_surv_lp="Novi tokeni: od {lp} tokena koji su u {m} izašli s krivulje, nakon 24 sata živo je {p}.",
+        fx_surv_a="Kako brojimo",
+        tabs="Graf", tab_dex="Promet na Solani", tab_fund="Funding", tab_fng="Strah i pohlepa", tab_surv="Novi tokeni",
+        long_dex="Promet na Solana DEX-ovima po danu", long_fund="Funding Bitcoina po danu",
+        long_fng="Indeks straha i pohlepe po danu", long_surv="Novi tokeni živi nakon 24 sata, po mjesecu",
+        n_dex="Promet na mjenjačnicama na Solani po danu (DefiLlama). Dodirni graf za broj jednog dana.",
+        n_fund="Bitcoin, dnevni prosjek po 8 sati. Iznad nule longovi plaćaju shortovima, ispod nule shortovi "
+        "longovima.",
+        n_fng="Od 0 (krajnji strah) do 100 (krajnja pohlepa), jedno očitanje dnevno.",
+        n_surv="Udio tokena koji su živi 24 sata nakon izlaska s krivulje, po mjesecu izlaska.",
+        n_part=" Stariji mjeseci su djelomičan uzorak; mjesece uspoređuj oprezno.",
+        s_dex="DEX promet", s_fund="Funding po 8 sati", s_fng="Indeks straha i pohlepe", s_surv="Svi launchpadi",
+        days_1="zadnji dan", days_n="zadnjih {n} dana",
+        fact="{l}, {w}: od {lo} do {hi}; zadnja vrijednost {v} ({d}).", fact_one="{l}: {v} ({d}).",
+        fact_nl="{w}: od {lo} do {hi}; zadnja vrijednost {v} ({d}).", fact_one_nl="Zadnja vrijednost {v} ({d}).",
+        fact_x="{l}, {w}: od {lo} do {hi} dnevno; zadnja vrijednost {v} ({d}: {x}).",
+        fact_dual="{a}: {va} · {b}: {vb} ({d}).", fact_idx="{a}: {va} · {b}: {vb} ({d}; {d0} = 100).",
+        mood="Raspoloženje makro influencera",
+        mood_scale=" (od −100 % potpuno medvjeđe do +100 % potpuno bikovsko)",
+        g_mkt="Tržište Solana meme coina", mkt_p="Glavni brojevi Solana tržišta, očitani jednom dnevno.",
+        m_lp="Na Solana launchpadima trgovalo se {v} dana {d}", m_dex="Na Solana DEX-ovima trgovalo se {v} dana {d}",
+        m_7=", a u zadnjih 7 dana {v7}", m_chg=" ({c} prema tjednu prije)",
+        m_lp_share=" To je {s} cijelog prometa na Solana DEX-ovima.", m_dex_top=" Najveći po prometu: {n}.",
+        m_season="Indeks sezone meme coina: {s}/100 ({lab}) na dan {d}", m_up=", {n} više nego prije tjedan dana",
+        m_down=", {n} manje nego prije tjedan dana", m_same=", otprilike isto kao prije tjedan dana",
+        m_pads="{n} je u zadnjih 7 dana imao {p} prometa svih Solana launchpada ({v} od {tot}).",
+        m_pads_next=" Slijede: {x}.",
+        m_time="Promet meme coina najveći je između {a}:00 i {b}:00 UTC.",
+        m_time_best=" Pozivi influencera objavljeni u sesiji {s} prošli su najbolje ({r} ih je naraslo {x} % ili više "
+        "u 24 sata).",
+        m_time_same=" Pozivi influencera prošli su otprilike jednako u svakoj sesiji (od {lo} do {hi} ih je naraslo "
+        "{x} % ili više u 24 sata).",
+        l_season="Indeks sezone", l_pads="Launchpadi", l_lp="Promet launchpada", l_dex="DEX promet",
+        l_time="Najbolje vrijeme"),
 }
 
 FAQ = {
@@ -347,6 +434,16 @@ GROUPS = (("lev", "g_lev", "lev_p"), ("flow", "g_flow", None), ("mood", "g_mood"
           ("tradfi", "g_tradfi", "tradfi_p"))
 WIDE = ("fcoins",)
 STATE_COLOR = {"calm": "#16a34a", "overheated": "#e0702e", "washed": "#2a78d6", "riskoff": "#b0397a"}
+# 8.12. (proposal 11): the static SVG charts without real axes. Each becomes one line with its numbers (fact_html);
+# a card in KEEP renders every chart exactly as before (the owner's 8.12. decision on the Hyperliquid whale card).
+STATIC = ("line", "cols", "xcols", "dual")
+KEEP = ("kitovi",)
+NOW_ID = "ms-now"          # the id of the four-tab chart (ui/graf)
+DEX_DAYS = 90              # days of Solana DEX volume in the chart tab
+MONTH_LOC = {"en": ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+                    "November", "December"),
+             "hr": ("siječnju", "veljači", "ožujku", "travnju", "svibnju", "lipnju", "srpnju", "kolovozu", "rujnu",
+                    "listopadu", "studenome", "prosincu")}
 
 CSS = """
 .ms{--ms-long:#e0702e;--ms-short:#2a78d6;--ms-ink:var(--acc,#4f46e5);--ms-card:var(--bg,#fff);
@@ -475,7 +572,29 @@ border:1px solid var(--line)}.kch{display:grid;gap:4px}@media(min-width:860px){.
 .kln{font-size:13.5px;margin:10px 0 4px}.kln .chips{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:4px}
 @media(max-width:420px){.msv b{font-size:26px}.db .ax{display:none}.db .ax,.ms-dr{grid-template-columns:var(--lw) minmax(0,1fr) 70px}
 .ms-dr .ms-vl{font-size:12px}}
+.ms .mfact{margin:6px 0 8px;font-size:13.5px;line-height:1.5;color:var(--mut)}
+.ms .ms-nw{margin:0 0 16px}.ms .ms-nw h2.s{margin:28px 0 10px}
+.ms-nl{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}
+.ms-nl li{border-left:3px solid var(--line);padding:2px 0 2px 12px;font-size:15.5px;line-height:1.55}
+.ms-nl li b{font-weight:650}.ms-nl li a{white-space:nowrap}
+.ms-g.one{grid-template-columns:minmax(0,1fr)}
+.ms details.ms-more{margin:8px 0 22px;border:0;padding:0}.ms .ms-more>summary:after{content:none}
+.ms-more>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;
+border:1px solid var(--line);border-radius:14px;background:var(--ms-card);padding:14px 16px;font-weight:650;
+font-size:16.5px;color:var(--ms-ink);user-select:none}
+.ms-more>summary::-webkit-details-marker{display:none}
+.ms-more>summary:hover,.ms-more>summary:focus-visible{border-color:var(--ms-ink)}
+.ms-more[open]>summary{margin-bottom:14px}
+.ms-mkt{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:8px}
+.ms-mkt li{border:1px solid var(--line);border-radius:12px;background:var(--ms-card);padding:10px 14px;font-size:15px;
+line-height:1.55;scroll-margin-top:80px}.ms-mkt li b{display:block;font-size:12px;font-weight:650;color:var(--mut);
+text-transform:uppercase;letter-spacing:.04em;margin:0 0 2px}
 """
+# 8.12.: a link to a part of the page inside the closed "More" block opens the block first
+OPEN_JS = ("(function(){function o(){var h=decodeURIComponent(location.hash.slice(1));if(!h)return;"
+           "var e=document.getElementById(h);if(!e)return;var d=e.closest('details.ms-more');"
+           "if(d&&!d.open){d.open=true;e.scrollIntoView()}}addEventListener('hashchange',o);"
+           "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',o);else o()})()")
 
 
 # ---------- formats ---------------------------------------------------------------------------------------------------
@@ -810,13 +929,120 @@ def chart_html(c, lang):
     return f"<figure class=ch role=img aria-label='{esc(c.get('cap') or '')}'>{cap}{body}</figure>"
 
 
+# ---------- 8.12.: one line in place of a static chart -------------------------------------------------------------------
+
+def _days_words(n, lang):
+    """"the last 30 days" / "zadnjih 30 dana" (Croatian counts its nouns: 21 dan, 22 dana, 25 dana)."""
+    t = T[lang]
+    if n <= 1:
+        return t["days_1"]
+    if lang == "hr":
+        if n % 10 == 1 and n % 100 != 11:
+            return f"zadnji {n} dan"
+        if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+            return f"zadnja {n} dana"
+        return f"zadnjih {n} dana"
+    return t["days_n"].format(n=n)
+
+
+GENERIC = ("daily", "per day", "our readings", "po danu", "naša očitanja")   # captions that only name the frequency
+
+
+def _fact_label(cap):
+    """The chart's caption without the words about the drawing itself ("· the dashed line is 1 : 1",
+    ": above the line ..."): the line has no drawing to point at. '' for a caption that only says "Daily"."""
+    lab = (cap or "").split(" · ")[0].split(": ")[0].strip()
+    return "" if lab.lower() in GENERIC else lab
+
+
+def _pts(raw):
+    out = []
+    for p in raw or []:
+        try:
+            ts, v = int(p[0]), p[1]
+        except (TypeError, ValueError, IndexError):
+            continue
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
+            out.append((ts, float(v)))
+    return sorted(out)
+
+
+def fact_text(c, lang):
+    """The one line that replaces a static chart (STATIC): its window, lowest, highest and latest value with its day.
+    '' when the chart carries nothing to read."""
+    t = T[lang]
+    kind = c.get("t")
+    if kind in ("line", "cols"):
+        pts = _pts(c.get("pts"))
+        if not pts:
+            return ""
+        vals = [v for _t, v in pts]
+        f = (lambda v: fmt(v, c.get("fmt") or "num2", lang))
+        lab = _fact_label(c.get("cap"))
+        ndays = len({p[0] // 86400 for p in pts})
+        if ndays == 1:
+            return t["fact_one" if lab else "fact_one_nl"].format(l=lab, v=f(vals[-1]), d=_date(pts[-1][0], lang))
+        w = _days_words(ndays, lang)
+        return t["fact" if lab else "fact_nl"].format(l=lab, w=w if lab else w[:1].upper() + w[1:], lo=f(min(vals)),
+                                                      hi=f(max(vals)), v=f(vals[-1]), d=_date(pts[-1][0], lang))
+    if kind == "xcols":
+        keys, names = list(c.get("keys") or []), list(c.get("names") or [])
+        days = [(int(d), v) for d, v in c.get("days") or [] if isinstance(v, dict)]
+        if not days or not keys:
+            return ""
+        tot = [sum(float(v.get(k) or 0.0) for k in keys) for _d, v in days]
+        last = days[-1][1]
+        split = ", ".join(f"{n} {fmt(float(last.get(k) or 0.0), 'usd', lang)}" for k, n in zip(keys, names)
+                          if last.get(k))
+        if not split:
+            split = fmt(0.0, "usd", lang)
+        return t["fact_x"].format(l=_fact_label(c.get("cap")), w=_days_words(len(days), lang), lo=fmt(min(tot), "usd", lang),
+                                  hi=fmt(max(tot), "usd", lang), v=fmt(tot[-1], "usd", lang),
+                                  d=_date(days[-1][0], lang), x=split)
+    if kind == "dual":
+        a, b = _pts(c.get("a")), _pts(c.get("b"))
+        if not a or not b:
+            return ""
+        fa = (lambda v: fmt(v, c.get("fa") or "num2", lang))
+        fb = (lambda v: fmt(v, c.get("fb") or "num2", lang))
+        la = c.get("la") or ""
+        if c.get("fa") == "sent":
+            la = t["mood"]
+            va = fa(a[-1][1]) + t["mood_scale"]
+        else:
+            va = fa(a[-1][1])
+        d = _date(max(a[-1][0], b[-1][0]), lang)
+        if c.get("shared"):
+            return t["fact_idx"].format(a=la, va=va, b=c.get("lb") or "", vb=fb(b[-1][1]), d=d,
+                                        d0=_date(min(a[0][0], b[0][0]), lang))
+        return t["fact_dual"].format(a=la, va=va, b=c.get("lb") or "", vb=fb(b[-1][1]), d=d)
+    return ""
+
+
+def fact_html(c, lang):
+    try:
+        s = fact_text(c, lang)
+    except Exception as e:  # noqa: BLE001 - one bad line never takes the card down
+        print(f"makro situacija: cinjenica {c.get('t')}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+    return f"<p class=mfact>{esc(s)}</p>" if s else ""
+
+
+def draw(c, lang, keep=False):
+    """A card's chart: a static chart becomes its one line (fact_html), unless the card is kept as it was (KEEP)."""
+    if c.get("t") in STATIC and not keep:
+        return fact_html(c, lang)
+    return chart_html(c, lang)
+
+
 # ---------- page --------------------------------------------------------------------------------------------------------
 
 def card_html(c, lang):
     t = T[lang]
     wide = " wide" if c["key"] in WIDE else ""
     sub = f"<span>{esc(c['sub'])}</span>" if c.get("sub") else ""
-    charts = "".join(chart_html(x, lang) for x in c.get("charts") or [])
+    keep = c["key"] in KEEP
+    charts = "".join(draw(x, lang, keep) for x in c.get("charts") or [])
     note = f"<p class=mnote>{esc(c['note'])}</p>" if c.get("note") else ""
     return (f"<article class='msc{wide}' id={c['key']}><h3>{esc(c['title'])}</h3>"
             f"<div class=msv><b>{esc(c['value'])}</b>{sub}</div><p class=ml>{esc(c['line'])}</p>{charts}{note}"
@@ -896,7 +1122,7 @@ def korel_html(lang, M):
             f"{esc(k['legend_neg'])}</span><span><i class=kgy></i>{esc(k['legend_grey'])}</span></div>")
     concl = "".join(f"<li>{esc(x)}</li>" for x in v["concl"])
     notes = "".join(f"<p class=mnote>{esc(x)}</p>" for x in v["notes"])
-    charts = "".join(chart_html(c, lang) for c in v["charts"])
+    charts = "".join(draw(c, lang) for c in v["charts"])
     links = "".join(f"<a href={h}>{esc(n)}</a>" for h, n in v["links"])
     fig = f"<figure class=ch>{grid}</figure>" if grid else ""
     exp = (f"<details class=mx><summary><span>{esc(k['explain'])}</span><i class=chev aria-hidden=true></i></summary>"
@@ -908,8 +1134,333 @@ def korel_html(lang, M):
             f"<p class=kln><b>{esc(k['links'])}:</b> <span class=chips>{links}</span></p></section>")
 
 
-def body_html(lang, M, cs, sm):
+# ---------- 8.12.: "Market now", the four-tab chart, the market facts -------------------------------------------------
+
+D = 86400
+SURV_PUB = {"en": "/graduation-survival", "hr": "/hr/prezivljavanje-nakon-bondanja"}   # ui/longtailpub.PUB
+
+
+def market_data():
+    """The Solana market numbers the market pages show: ui/marketpub.snapshot() (market.db, cached there for 30
+    minutes). None when there is nothing or the reader fails: the page is then as it was."""
+    try:
+        from ui import marketpub
+        d = marketpub.snapshot()
+    except Exception as e:  # noqa: BLE001 - a market reader never takes the macro page down
+        print(f"makro situacija: trziste: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def survival_data():
+    """The graduation tracker's own summary, through the function its page calls (ui/longtailpub.summary()).
+    None when it is missing, still being computed, or the reader fails."""
+    try:
+        from ui import longtailpub
+        d = longtailpub.summary()[0]
+    except Exception as e:  # noqa: BLE001
+        print(f"makro situacija: prezivljavanje: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _share(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1 else None
+
+
+def _mkey(k):
+    """'2026-11' -> (2026, 11); anything else -> None."""
+    k = str(k or "")
+    if len(k) != 7 or k[4] != "-" or not (k[:4] + k[5:]).isdigit():
+        return None
+    y, m = int(k[:4]), int(k[5:])
+    return (y, m) if 1 <= m <= 12 and y >= 2000 else None
+
+
+def _mts(k):
+    import calendar
+    return calendar.timegm((k[0], k[1], 1, 0, 0, 0))
+
+
+def _surv_lt2(blk):
+    """Graduation Survival 2 (summary()["lt2"]["months"]): every launchpad together, one row per graduation month with
+    its 24-hour survival, shown only where the tracker shows it (ripe). The sentence names the newest month whose
+    graduations were seen from the start (complete), else the newest month with a number."""
+    if not isinstance(blk, dict) or not isinstance(blk.get("months"), list):
+        return None
+    rows = []
+    for m in blk["months"]:
+        if not isinstance(m, dict):
+            continue
+        k, sv = _mkey(m.get("key")), _share((m.get("cp") or {}).get("24"))
+        if k and sv is not None and (m.get("ripe") or {}).get("24") is True:
+            rows.append((k, sv, bool(m.get("complete"))))
+    if not rows:
+        return None
+    rows.sort()
+    k, sv, _c = ([r for r in rows if r[2]] or rows)[-1]
+    return {"month": k, "p": sv, "lp": None, "lines": [(None, [(_mts(r[0]), r[1]) for r in rows])],
+            "partial": not all(r[2] for r in rows)}
+
+
+def _surv_months(months):
+    """Today's month table (summary()["months"][YYYY-MM][launchpad]): one line per launchpad, a month counted where
+    the tracker's own month chart draws it (enough graduations, enough of them old enough). The sentence names the
+    launchpad with the most graduations in the newest such month."""
+    if not isinstance(months, dict):
+        return None
+    try:
+        from ui.longtailpub import LAUNCHPADS, MIN_GROUP, PARTIAL_MONTHS
+    except Exception:  # noqa: BLE001
+        LAUNCHPADS, MIN_GROUP, PARTIAL_MONTHS = ("pump.fun", "letsbonk", "bags"), 20, True
+    lines = {}
+    for mk, by in months.items():
+        k = _mkey(mk)
+        if not k or not isinstance(by, dict):
+            continue
+        for lp, g in by.items():
+            if not isinstance(g, dict):
+                continue
+            sv, n, old = _share(g.get("s24")), g.get("n"), g.get("old24")
+            if sv is None or not isinstance(n, int) or not isinstance(old, int) or min(n, old) < MIN_GROUP:
+                continue
+            lines.setdefault(str(lp), []).append((k, sv, n))
+    if not lines:
+        return None
+    k = max(r[0] for v in lines.values() for r in v)
+    lp, row = max(((lp, r) for lp, v in lines.items() for r in v if r[0] == k), key=lambda x: (x[1][2], x[0]))
+    order = [x for x in LAUNCHPADS if x in lines] + sorted(x for x in lines if x not in LAUNCHPADS)
+    return {"month": k, "p": row[1], "lp": lp, "lines": [(x, [(_mts(r[0]), r[1]) for r in sorted(lines[x])])
+                                                         for x in order], "partial": bool(PARTIAL_MONTHS)}
+
+
+def survival(lt):
+    """New-token survival at 24 hours by graduation month, read from the tracker's summary: the Graduation Survival 2
+    block ("lt2") when it gives a number, else today's month table. {"month": (y, m), "p": share alive, "lp": launchpad
+    or None, "lines": [(name or None, [(ts, share)])], "partial": bool}, or None when neither gives a number (the
+    sentence and the tab are then left out)."""
+    if not isinstance(lt, dict):
+        return None
+    try:
+        return _surv_lt2(lt.get("lt2")) or _surv_months(lt.get("months"))
+    except Exception as e:  # noqa: BLE001
+        print(f"makro situacija: prezivljavanje: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
+
+
+def _month_words(k, lang, now=None):
+    name = MONTH_LOC[lang][k[1] - 1]
+    if k[0] == time.gmtime(now or time.time()).tm_year:
+        return name
+    return f"{name} {k[0]}." if lang == "hr" else f"{name} {k[0]}"
+
+
+def surv_text(sv, lang, now=None):
+    """"New tokens: of the tokens that left the curve in November, 62% are alive after 24 hours." ('' without data)"""
+    from makrosit.tumac import pct
+    if not sv:
+        return ""
+    t = T[lang]
+    m, p = _month_words(sv["month"], lang, now), pct(sv["p"], lang, 0, signed=False)
+    return t["fx_surv_lp"].format(lp=sv["lp"], m=m, p=p) if sv.get("lp") else t["fx_surv"].format(m=m, p=p)
+
+
+def _sum7(ser, day):
+    w = [ser.get(day - i * D) for i in range(7)]
+    return sum(w) if all(isinstance(v, (int, float)) for v in w) else None
+
+
+def _plat_name(p):
+    try:
+        from ui.marketpub import LABEL
+    except Exception:  # noqa: BLE001
+        LABEL = {}
+    x = LABEL.get(p.get("slug"))
+    return x[0] if x else (p.get("name") or p.get("slug") or "")
+
+
+def _points(n, lang):
+    if lang == "en":
+        return f"{n} point" + ("" if n == 1 else "s")
+    w = "bod" if n % 10 == 1 and n % 100 != 11 else "boda" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) \
+        else "bodova"
+    return f"{n} {w}"
+
+
+def _vol_fact(t, key, ser, day, lang, extra=""):
+    from makrosit.tumac import day_txt, pct, usd
+    v = ser.get(day)
+    if not isinstance(v, (int, float)):
+        return ""
+    v7, p7 = _sum7(ser, day), _sum7(ser, day - 7 * D)
+    s = t[key].format(v=usd(v, lang), d=day_txt(day, lang))
+    if v7:
+        s += t["m_7"].format(v7=usd(v7, lang))
+        if p7:
+            s += t["m_chg"].format(c=pct(v7 / p7 - 1, lang, 0))
+    return s + "." + extra
+
+
+def mkt_facts(mkt, lang):
+    """The headline facts of the Solana market pages (season index, launchpads, launchpad and DEX volume, best time),
+    each one line: [(anchor id, label, text)]. [] without market data."""
+    from makrosit.tumac import day_txt, pct, usd
+    if not isinstance(mkt, dict):
+        return []
+    t, out = T[lang], []
+    day = mkt.get("day")
+    ser = mkt.get("ser") or {}
+    plats = mkt.get("plats") or {}
+    try:
+        from ui import marketpub as MP
+    except Exception:  # noqa: BLE001
+        return []
+    reg = [r for r in mkt.get("regime") or [] if isinstance(r, (list, tuple)) and len(r) >= 2]
+    if reg:
+        rd, score = reg[-1][0], reg[-1][1]
+        s = t["m_season"].format(s=f"{score:.0f}", lab=MP.label(score, lang), d=day_txt(rd, lang))
+        week = next((r[1] for r in reversed(reg) if rd - 8 * D <= r[0] <= rd - 7 * D), None)
+        if week is not None:
+            dlt = round(score - week)
+            s += (t["m_up"] if dlt > 0 else t["m_down"]).format(n=_points(abs(dlt), lang)) if dlt else t["m_same"]
+        out.append(("indeks-sezone", t["l_season"], s + "."))
+    ps = plats.get("launchpad") or []
+    tot7 = sum(p.get("v7") or 0 for p in ps)
+    if ps and tot7:
+        top = ps[0]
+        s = t["m_pads"].format(n=_plat_name(top), p=pct(top["v7"] / tot7, lang, 0, signed=False),
+                               v=usd(top["v7"], lang), tot=usd(tot7, lang))
+        nxt = ", ".join(f"{_plat_name(p)} {pct(p['v7'] / tot7, lang, 0, signed=False)}" for p in ps[1:3] if p.get("v7"))
+        out.append(("launchpadi", t["l_pads"], s + (t["m_pads_next"].format(x=nxt) if nxt else "")))
+    if day:
+        lp, dx = ser.get("launchpad") or {}, ser.get("dex") or {}
+        l7, d7 = _sum7(lp, day), _sum7(dx, day)
+        share = t["m_lp_share"].format(s=pct(l7 / d7, lang, 1, signed=False)) if l7 and d7 else ""
+        s = _vol_fact(t, "m_lp", lp, day, lang, share)
+        if s:
+            out.append(("promet-launchpada", t["l_lp"], s))
+        top = (plats.get("dex") or [None])[0]
+        s = _vol_fact(t, "m_dex", dx, day, lang, t["m_dex_top"].format(n=_plat_name(top)) if top else "")
+        if s:
+            out.append(("dex-promet", t["l_dex"], s))
+    s = _time_fact(mkt.get("hours"), lang, MP)
+    if s:
+        out.append(("najbolje-vrijeme", t["l_time"], s))
+    return out
+
+
+def _time_fact(hrs, lang, MP):
+    """The best-time page's lead in one line: the 3-hour window with the most meme coin volume and the session whose
+    influencer calls did best (or "about the same" when no session is clearly better), by that page's own rule."""
+    from makrosit.tumac import pct
+    if not isinstance(hrs, dict):
+        return ""
+    t = T[lang]
+    vol = hrs.get("vol")
+    s = ""
+    if vol and len(vol) == 24:
+        win = [(sum(vol[(h + k) % 24] for k in range(3)), h) for h in range(24)]
+        peak = max(win, key=lambda x: (round(x[0], 9), -x[1]))[1]
+        s = t["m_time"].format(a=f"{peak:02d}", b=f"{(peak + 3) % 24:02d}")
+    sess = hrs.get("sess") or {}
+    rated = {k: v for k, v in sess.items() if isinstance(v, dict) and v.get("rate") is not None and v.get("n", 0) >= 30}
+    if s and hrs.get("n") and rated:
+        best = max(rated, key=lambda k: rated[k]["rate"])
+        rr = [v["rate"] for v in rated.values()]
+        x = f"{MP.HIT_X * 100:.0f}"
+        if len(rr) > 1 and MP._zbest(rated, best) < 2:
+            s += t["m_time_same"].format(lo=pct(min(rr), lang, 0, signed=False), hi=pct(max(rr), lang, 0, signed=False),
+                                         x=x)
+        else:
+            s += t["m_time_best"].format(s=MP.SESSION_NAMES[lang].get(best, best),
+                                         r=pct(rated[best]["rate"], lang, 0, signed=False), x=x)
+    return s
+
+
+def mkt_html(facts, lang):
+    if not facts:
+        return ""
+    t = T[lang]
+    items = "".join(f"<li id={a}><b>{esc(lab)}</b>{esc(txt)}</li>" for a, lab, txt in facts)
+    return f"<h2 class=s id=g-mkt>{esc(t['g_mkt'])}</h2><p class=gp>{esc(t['mkt_p'])}</p><ul class=ms-mkt>{items}</ul>"
+
+
+def _first(line):
+    """The first sentence of a card's reading (the part that names the paying side or the leaning side)."""
+    line = (line or "").strip()
+    i = line.find(". ")
+    return line[:i + 1] if i > 0 else line
+
+
+def now_tabs(lang, M, cs, mkt, sv):
+    """The four tabs of the one chart: Solana DEX volume, Bitcoin funding, fear and greed, new-token survival. A tab
+    without data is left out (ui/graf also leaves out a tab with fewer than two points)."""
+    from makrosit.tumac import last_days
+    t, tabs = T[lang], []
+    if isinstance(mkt, dict) and mkt.get("day"):
+        day = mkt["day"]
+        dx = (mkt.get("ser") or {}).get("dex") or {}
+        pts = sorted((d, v) for d, v in dx.items() if isinstance(v, (int, float)) and day - (DEX_DAYS - 1) * D <= d <= day)
+        if pts:
+            tabs.append({"key": "dex", "label": t["tab_dex"], "long": t["long_dex"], "note": t["n_dex"],
+                         "series": [{"kind": "bars", "name": t["s_dex"], "fmt": "usd", "data": pts}]})
+    if "funding" in cs:
+        fd = last_days((M.get("funding_daily") or {}).get("BTC") or [], 30)
+        if fd:
+            tabs.append({"key": "funding", "label": t["tab_fund"], "long": t["long_fund"], "note": t["n_fund"],
+                         "series": [{"kind": "line", "name": t["s_fund"], "fmt": "spct", "area": True,
+                                     "data": [(a, v) for a, v in fd]}]})
+    fg = [(r[0], r[1]) for r in M.get("fng") or [] if isinstance(r[1], (int, float))]
+    if fg:
+        tabs.append({"key": "fng", "label": t["tab_fng"], "long": t["long_fng"], "note": t["n_fng"], "ymin": 0,
+                     "ymax": 100, "series": [{"kind": "line", "name": t["s_fng"], "fmt": "int", "data": fg}]})
+    if sv:
+        tabs.append({"key": "surv", "label": t["tab_surv"], "long": t["long_surv"], "ymin": 0,
+                     "note": t["n_surv"] + (t["n_part"] if sv.get("partial") else ""),
+                     "series": [{"kind": "line", "name": n or t["s_surv"], "fmt": "pct", "data": pts}
+                                for n, pts in sv["lines"]]})
+    return tabs
+
+
+def now_html(lang, M, cs, mkt, lt):
+    """"Market now": one line each for Solana DEX volume, Bitcoin funding, the betting ratio and new-token survival,
+    then ONE chart (ui/graf) with four tabs. '' when there is nothing to say."""
+    from makrosit.tumac import day_txt, usd
+    from ui import graf
+    t, rows = T[lang], []
+    if isinstance(mkt, dict) and mkt.get("day"):
+        v = ((mkt.get("ser") or {}).get("dex") or {}).get(mkt["day"])
+        if isinstance(v, (int, float)):
+            rows.append(t["fx_dex"].format(v=usd(v, lang), d=day_txt(mkt["day"], lang)))
+    if "funding" in cs:
+        rows.append(t["fx_fund"].format(v=cs["funding"]["value"], s=_first(cs["funding"]["line"])))
+    if "ls" in cs:
+        rows.append(t["fx_ls"].format(s=cs["ls"]["line"]))
+    sv = survival(lt)
+    st = surv_text(sv, lang, (lt or {}).get("computed") if isinstance(lt, dict) else None)
+    if st:
+        rows.append(st)
+    items = []
+    for r in rows:
+        lab, _sep, rest = r.partition(": ")
+        li = f"<b>{esc(lab)}</b>: {esc(rest)}"
+        if r is st:
+            li += f" <a href={SURV_PUB[lang]}>{esc(t['fx_surv_a'])} →</a>"
+        items.append(f"<li>{li}</li>")
+    try:
+        chart = graf.html(NOW_ID, None, {"tabs": now_tabs(lang, M, cs, mkt, sv), "tabs_label": t["tabs"]}, lang)
+    except Exception as e:  # noqa: BLE001 - the chart never takes the page down
+        print(f"makro situacija: graf: {type(e).__name__}: {e}"[:200], flush=True)
+        chart = ""
+    if not items and not chart:
+        return ""
+    return (f"<div class=ms-nw><h2 class=s id=g-now>{esc(t['now_h'])}</h2>"
+            + (f"<ul class=ms-nl>{''.join(items)}</ul>" if items else "") + chart + "</div>")
+
+
+def body_html(lang, M, cs, sm, mkt=None, lt=None):
     from makrosit.tumac import GROUPS as CG
+    from ui import graf
     t = T[lang]
     hub = "/solana-market" if lang == "en" else "/hr/solana-trziste"
     home = "/" if lang == "en" else "/hr"
@@ -930,41 +1481,61 @@ def body_html(lang, M, cs, sm):
     late = _late(M, cs, lang)
     if late and makro:
         parts.append(f"<p class=ms-late>{esc(t['late'].format(s=', '.join(late)))}</p>")
+    parts.append(now_html(lang, M, cs, mkt, lt))
+    # the Hyperliquid whale card stays in view right after the chart, drawn exactly as before (KEEP)
+    kept = "".join(card_html(cs[k], lang) for k in KEEP if k in cs)
+    if kept:
+        parts.append(f"<div class='ms-g one'>{kept}</div>")
+    more = []
+    try:
+        facts = mkt_facts(mkt, lang)
+    except Exception as e:  # noqa: BLE001 - a snapshot of another shape never takes the page down
+        print(f"makro situacija: cinjenice trzista: {type(e).__name__}: {e}"[:200], flush=True)
+        facts = []
     kor = korel_html(lang, M)
-    toc = [(f"g-{g}", t[head]) for g, head, _i in GROUPS if any(k in cs for k in keys[g])]
+    toc = [("g-mkt", t["g_mkt"])] if facts else []
+    toc += [(f"g-{g}", t[head]) for g, head, _i in GROUPS if any(k in cs and k not in KEEP for k in keys[g])]
     if kor:
         from makrosit.dodaci import KOR
         toc.append(("g-kor", KOR[lang]["h2"]))
     toc.append(("g-edu", t["g_edu"]))
-    parts.append(f"<nav class=ms-toc aria-label='{esc(t['onpage'])}'>"
-                 + "".join(f"<a href=#{a}>{esc(n.split(':')[0])}</a>" for a, n in toc) + "</nav>")
+    more.append(f"<nav class=ms-toc aria-label='{esc(t['onpage'])}'>"
+                + "".join(f"<a href=#{a}>{esc(n.split(':')[0])}</a>" for a, n in toc) + "</nav>")
+    more.append(mkt_html(facts, lang))
     for g, head, intro in GROUPS:
-        here = [cs[k] for k in keys[g] if k in cs]
+        here = [cs[k] for k in keys[g] if k in cs and k not in KEEP]
         if not here:
             continue
-        parts.append(f"<h2 class=s id=g-{g}>{esc(t[head])}</h2>" + (f"<p class=gp>{esc(t[intro])}</p>" if intro else "")
-                     + "<div class=ms-g>" + "".join(card_html(c, lang) for c in here) + "</div>")
+        more.append(f"<h2 class=s id=g-{g}>{esc(t[head])}</h2>" + (f"<p class=gp>{esc(t[intro])}</p>" if intro else "")
+                    + "<div class=ms-g>" + "".join(card_html(c, lang) for c in here) + "</div>")
     if kor:
-        parts.append(kor)
-    parts.append(f"<h2 class=s id=g-edu>{esc(t['g_edu'])}</h2><p class=gp>{esc(t['edu_p'])}</p>{edu_html(lang)}")
-    parts.append(f"<p class=gp style='font-size:13.5px'>{esc(t['src'])}</p>")
+        more.append(kor)
+    more.append(f"<h2 class=s id=g-edu>{esc(t['g_edu'])}</h2><p class=gp>{esc(t['edu_p'])}</p>{edu_html(lang)}")
+    more.append(f"<p class=gp style='font-size:13.5px'>{esc(t['src'])}</p>")
     qa = "".join(f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>" for q, a in FAQ[lang])
-    parts.append(f"<h2 class=s>{t['faq']}</h2><div class=mfaq>{qa}</div>")
+    more.append(f"<h2 class=s>{t['faq']}</h2><div class=mfaq>{qa}</div>")
     chips = "".join(f"<a href={h}>{esc(n)}</a>" for h, n in LINKS[lang])
-    parts.append(f"<h2 class=s>{t['more']}</h2><div class=chips>{chips}</div>")
+    more.append(f"<h2 class=s>{t['more']}</h2><div class=chips>{chips}</div>")
+    parts.append(f"<details class=ms-more id=more><summary><span>{esc(t['more_sum'])}</span>"
+                 f"<i class=chev aria-hidden=true></i></summary><p class=gp>{esc(t['more_p'])}</p>{''.join(more)}"
+                 f"</details>")
     parts.append(f"<p class=gp style='margin-top:18px'>{t['nfa']}</p>")
-    return f"<div class=ms>{''.join(parts)}</div><style>{CSS}</style>"
+    return f"<div class=ms>{''.join(parts)}</div><style>{CSS}</style>{graf.assets()}<script>{OPEN_JS}</script>"
 
 
 def page(lang, data=None):
-    """The whole page. data: makrosit.tumac.load()'s dict (tests pass their own)."""
+    """The whole page. data: makrosit.tumac.load()'s dict (tests pass their own, with optional "mkt" (the market
+    snapshot) and "lt" (the tracker's summary); without data the page reads both itself, read-only and cached)."""
     from makrosit import tumac
     from ui import public as P
     lang = "hr" if lang == "hr" else "en"
     t = T[lang]
-    d = data if data is not None else tumac.load()
+    if data is None:
+        d, mkt, lt = tumac.load(), market_data(), survival_data()
+    else:
+        d, mkt, lt = data, data.get("mkt"), data.get("lt")
     M = d.get("M") or {}
     cs, sm = d.get(lang) or ({}, None)
-    body = body_html(lang, M, cs, sm)
+    body = body_html(lang, M, cs, sm, mkt, lt)
     return P._shell(lang, t["title"], t["desc"], PAGE["en"], PAGE["hr"], body,
                     jsonld=_jsonld(lang, t["title"], t["desc"], M.get("updated")), noindex=not index_on())
