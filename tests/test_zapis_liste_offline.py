@@ -257,6 +257,12 @@ class Top100(Base):
         for path, lang in (("/how-to-buy", "en"), ("/hr/kako-kupiti", "hr"), ("/rug-check", "en"), ("/hr/provjera", "hr")):
             fdv = "$650.0M" if lang == "en" else "$650,0M"
             self.assertIn(f'{fdv} <span class=mut title="{coinseo.T[lang]["fdv_t"]}">FDV</span>', h[path], path)
+        for path, lang in (("/solana-meme-coins", "en"), ("/hr/solana-meme-coini", "hr")):   # the top 100 list too
+            fdv = "$650.0M" if lang == "en" else "$650,0M"
+            mark = f'{fdv} <span class=mut title="{coinseo.T[lang]["fdv_t"]}">FDV</span>'
+            self.assertIn(f"<div class='m mut'>{mark}</div>", h[path], path)
+            self.assertIn(f"<td class='n x'>{mark}</td>", h[path], path)
+            self.assertNotIn(f"{public.C[lang]['cols'][4]} –", h[path], path)
         self.assertIn("fully diluted value", coinseo.T["en"]["fdv_t"])
         self.assertIn("potpuno razrijeđena vrijednost", coinseo.T["hr"]["fdv_t"])
         en, hr = text(h["/coin/peng/price-prediction"]), text(h["/hr/coin/peng/prognoza"])

@@ -1767,12 +1767,16 @@ def coin_list(lang):
         attrs = (f' data-q="{q}"' + (f" data-mc={r['mcap']:.0f}" if r["mcap"] else "")
                  + (f" data-c={r['chg24h']:.2f}" if r["chg24h"] is not None else "") + (f" data-r={coinseo.of9(ok, n)}" if n else ""))
         rugc = f"<a href={rug_u.format(s=r['slug'])}>{ok}/{n}</a>" if n else ""
+        # 9.12. (zapis/): only the fully diluted value is known: shown with its FDV mark, as on the hubs, never as a
+        # market cap and never as a dash where the coin page shows a value
+        fdv = coinseo._fdv_only(r)
+        mc = coinseo._mc(r, lang) if fdv else _usd(r['mcap'], lang)
         trs.append(f"<tr{attrs}><td class=mut>{r['rank']}</td><td><a href=\"{t['prof']}{r['slug']}\">{_icon(r['icon'], r['symbol'], r.get('mint'))}"
                    f"{esc(r['name'] or r['symbol'])}</a> <span class=mut>{esc(r['symbol'])}</span>"
-                   f"<div class='m mut'>{t['cols'][4]} {_usd(r['mcap'], lang)}</div></td>"
+                   f"<div class='m mut'>{mc if fdv else t['cols'][4] + ' ' + mc}</div></td>"
                    f"<td class=n>{_price(r['price'], lang)}</td><td class=n>{_chg(r['chg24h'], lang)}</td>"
                    f"<td class=n>{rugc}</td>"
-                   f"<td class='n x'>{_usd(r['mcap'], lang)}</td><td class='n x'>{_usd(r['liq'], lang)}</td>"
+                   f"<td class='n x'>{mc}</td><td class='n x'>{_usd(r['liq'], lang)}</td>"
                    f"<td class='n x'>{_int(r['holders'], lang)}</td><td class='n x'>{_usd(r['vol24'], lang)}</td></tr>")
     cols = tuple(t["cols"][:4]) + (x["rug_col"],) + tuple(t["cols"][4:])
     head = "".join(f"<th class='{'n' if j > 1 else ''}{' x' if j > 4 else ''}'>{c}</th>" for j, c in enumerate(cols))
