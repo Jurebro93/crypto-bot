@@ -544,6 +544,41 @@ class MissingAndZero(Base):
         for page in pg.values():
             self.assertFalse(self.has(page, ("$2.0M", "$2,0M")))
 
+    def test_zero_liquidity_is_a_zero_not_a_dash(self):
+        # 9.12. (review): a drained pool's measured zero reads like a zero volume. The app page printed "$0" already;
+        # the public page printed the dash of "we do not know" for the same record
+        mc = sqlite3.connect(os.environ["MIDCAP_DB"])
+        mc.execute("UPDATE snap SET liq = 0 WHERE id = 1 AND ts = ?", (NOW,))
+        mc.commit()
+        mc.close()
+        self.refresh()
+        self.assertIn("<b>–</b><span>Liquidity (one pool)</span>", self.pages("mida")["en"])   # before the record
+        lines = []
+        res = pisi.prolaz(now=NOW, log=lines.append, path=self.zpath)          # the real writer on the fixture databases
+        self.assertGreaterEqual(res["zapisano"], 1, lines)
+        z = citaj.za_token(A, path=self.zpath, now=NOW)
+        self.assertEqual((z["liq"], z["liq_kind"]), (0.0, "pool"))
+        self.refresh()
+        pg = self.pages("mida")
+        self.assertIn("<b>$0</b><span>Liquidity (one pool)</span>", pg["en"])
+        self.assertIn("<b>$0</b><span>Likvidnost (jedan pool)</span>", pg["hr"])
+        self.assertIn("$0 of liquidity", text(pg["en"]))
+        self.assertIn("$0 likvidnosti", text(pg["hr"]))
+        for page in pg.values():
+            self.assertNotIn("<b>–</b><span>Li", page)
+        self.assertEqual(tokenstranica._liq({"liq": 0}, "en"), "–")           # without a record: as it always was
+        self.assertEqual(tokenstranica._liq({"liq": None, "zapis": {}}, "en"), "–")
+
+    def test_zero_liquidity_on_the_top_100_page(self):
+        self.refresh()
+        self.put(P, {"snap": {"ts": NOW, "px": 0.03, "mc": 500e6, "liq": 0, "v24": 2e6}})
+        pg = self.pages("peng")
+        self.assertIn("<b>$0</b><span>Liquidity (one pool)</span>", pg["en"])
+        self.assertIn("<b>$0</b><span>Likvidnost (jedan pool)</span>", pg["hr"])
+        self.assertIn("$0 of liquidity", text(pg["en"]))
+        for page in pg.values():
+            self.assertFalse(self.has(page, ("$3.0M", "$3,0M")))
+
 
 # ---------- liquidity and volume that do not cover the same pools ------------------------------------------------------
 

@@ -358,6 +358,13 @@ def _vol(nw, lang):
     return "$0" if v == 0 and "zapis" in (nw or {}) else _P()._usd(v, lang)
 
 
+def _liq(nw, lang):
+    """The liquidity of a page's "now" view, the same way as _vol: a measured zero from the stored record (one pool's
+    reading, zapis/ never stores Jupiter's "0 = not known") is "$0", never the dash that means "we do not know"."""
+    v = (nw or {}).get("liq")
+    return "$0" if v == 0 and "zapis" in (nw or {}) else _P()._usd(v, lang)
+
+
 def _vol_lab(t, liq_kind, vol_kind):
     """The 24 h volume card's label by what the volume covers. A stored record can hold the liquidity of every pool
     next to the volume of one pool: "that pool" is said only beside the liquidity of that same pool."""
@@ -852,7 +859,7 @@ def page(slug, lang):
     mc_txt, fdv_only = _mc(nw, lang)
     vol_txt = _vol(nw, lang)
     lead = t[("lead" if is_meme else "lead_n") + ("_fdv" if fdv_only else "")].format(
-        name=name, mc=mc_txt, liq=P._usd(nw.get("liq"), lang),
+        name=name, mc=mc_txt, liq=_liq(nw, lang),
         vol=vol_txt, since=t["since"].format(d=_day(first)) if first else "")
     note = ""
     frozen = None if p.get("active") else (p.get("out_ts") or p.get("updated") or d.get("ts"))
@@ -868,7 +875,7 @@ def page(slug, lang):
              _vol_lab(t, lk, nw.get("vol24_kind") or lk)) + t["cards"][5:])
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
                     for v, lab in zip((P._price(nw.get("price"), lang), mc_txt, chg,
-                                       P._usd(nw.get("liq"), lang), vol_txt, esc(cat or "–")),
+                                       _liq(nw, lang), vol_txt, esc(cat or "–")),
                                       labs))
     calls_ans = (t["faq_calls"].format(n=cs["n"], sym=sym, up=_sh(cs.get("up1h"), lang)) if cs.get("n")
                  else t["faq_nocalls"].format(sym=sym))
@@ -999,7 +1006,7 @@ def coin_view(r, lang="en", now=None):
     the page is exactly as before. With one, a copy whose "zapis_view" says how to name the numbers:
       liq_kind, vol24_kind   "all" | "pool"          mcap_kind "fdv" + fdv: only the fully diluted value is known
       hold_kind              whose holder count it is (the list's own Jupiter count stays the live row's)
-      vol0                   the 24 h volume is a measured zero
+      vol0, liq0             the 24 h volume / the liquidity is a measured zero
       labels                 {card index: label} where the card's usual label would be wrong
       note                   the "as of" line for numbers the record could not give fresh ("" as a rule)."""
     from tokenstranice import podaci
@@ -1027,7 +1034,8 @@ def coin_view(r, lang="en", now=None):
     out = dict(r, price=v.get("price"), mcap=v.get("mcap"), liq=v.get("liq"), vol24=v.get("vol24"), holders=hi["n"])
     out["zapis_view"] = {"liq_kind": v["liq_kind"], "vol24_kind": v["vol24_kind"], "mcap_kind": v.get("mcap_kind"),
                          "fdv": v.get("fdv"), "fdv_txt": _mc(v, lang)[0] if fdv_only else "", "hold_kind": hi["kind"],
-                         "vol0": v.get("vol24") == 0, "labels": labels, "note": pad_note(v, hi, lang)}
+                         "vol0": v.get("vol24") == 0, "liq0": v.get("liq") == 0, "labels": labels,
+                         "note": pad_note(v, hi, lang)}
     return out
 
 

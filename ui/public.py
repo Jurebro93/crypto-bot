@@ -1836,15 +1836,16 @@ def coin_page(slug, lang):
     a = json.loads(r["audit"] or "{}")
     hold = _int(r["holders"], lang)
     vol_txt = "$0" if zv.get("vol0") else _usd(r["vol24"], lang)    # a measured zero is "$0", not "we do not know"
+    liq_txt = "$0" if zv.get("liq0") else _usd(r["liq"], lang)
     summary = t["summary"].format(name=name, rank=r["rank"] or "–", mcap=_usd(r["mcap"], lang), holders=hold,
-                                  liq=_usd(r["liq"], lang), vol=vol_txt,
+                                  liq=liq_txt, vol=vol_txt,
                                   chg=(_loc(f"{r['chg24h']:+.1f}", lang) + "%" if r["chg24h"] is not None else "–"))
     c24 = r["chg24h"]
     chg_card = (f"<b class={'pos' if c24 > 0 else 'neg'}>{_loc(f'{c24:+.1f}', lang)}%</b>" if c24 is not None else "<b>–</b>")
     labs = [zv.get("labels", {}).get(i, lab) for i, lab in enumerate(t["cards"])]   # a card is named by what it shows
     cards = "".join(f"<div class=card>{v if v.startswith('<b') else f'<b>{v}</b>'}<span>{lab}</span></div>"
                     for v, lab in zip((_price(r["price"], lang), zv.get("fdv_txt") or _usd(r["mcap"], lang), chg_card,
-                                       hold, _usd(r["liq"], lang), vol_txt), labs))
+                                       hold, liq_txt, vol_txt), labs))
     # 7.12. (audit coin-10): ONE holder count on the page, Jupiter's (the card, the rug check, the FAQ). The chart and
     # the trend sentence read the same count from our snapshots of the list, never the other daily count (dugo.db)
     # 8.12. (zapis/): when the page's count is not Jupiter's (the record's own count), Jupiter's history is not drawn
