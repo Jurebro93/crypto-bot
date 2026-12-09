@@ -60,6 +60,7 @@ CONCURRENT = 2
 VISITOR_HOUR = 30
 CG_BREAK_N, RPC_BREAK_N, BREAK_S = 2, 3, 600
 WINDOW_H = 168
+PEAK_ODD_X = 1000   # 9.12.: a peak above this multiple of the graduation price is called unusually high, not shown
 HORIZON_CANDLES = 170   # collect.finalize stores HORIZON_H + 2 hourly candles from the pool's creation
 PATH_MAX = 200
 BOT_RE = re.compile(r"bot|crawl|spider|preview|fetch|facebookexternalhit|whatsapp", re.I)   # 8.12.: link previews of a
@@ -1120,6 +1121,10 @@ T = {
         "dead": "counted as dead by the tracker's rule after {h}",
         "now_peak": "now {now}x its graduation price, peak {peak}x",
         "end_peak": "{now}x its graduation price at 7 days, peak {peak}x",
+        "now_peak_odd": "now {now}x its graduation price, unusually high peak, see the chart",
+        "end_peak_odd": "{now}x its graduation price at 7 days, unusually high peak, see the chart",
+        "now_peak_odd_nc": "now {now}x its graduation price, unusually high peak",
+        "end_peak_odd_nc": "{now}x its graduation price at 7 days, unusually high peak",
         "past": "past the tracker's 7-day window",
         "alive_7d": "it was still alive at 7 days by the tracker's rule",
         "alive_d": "still alive after {d} days by the tracker's rule",
@@ -1215,6 +1220,10 @@ T = {
         "dead": "po pravilu trackera računa se mrtvim nakon {h}",
         "now_peak": "sada {now}x cijene pri bondanju, vrh {peak}x",
         "end_peak": "{now}x cijene pri bondanju nakon 7 dana, vrh {peak}x",
+        "now_peak_odd": "sada {now}x cijene pri bondanju, neobično visok vrh, pogledaj graf",
+        "end_peak_odd": "{now}x cijene pri bondanju nakon 7 dana, neobično visok vrh, pogledaj graf",
+        "now_peak_odd_nc": "sada {now}x cijene pri bondanju, neobično visok vrh",
+        "end_peak_odd_nc": "{now}x cijene pri bondanju nakon 7 dana, neobično visok vrh",
         "past": "izvan je trackerova prozora od 7 dana",
         "alive_7d": "po pravilu trackera bio je živ i nakon 7 dana",
         "alive_d": "po pravilu trackera živ je i nakon {d} dana",
@@ -1340,8 +1349,11 @@ def headline(res, lang="en"):
             else:
                 parts.append(t["alive_7d"] if past else t["alive"])
             if f.get("now_x") is not None:   # past the window the last measured price is the one at 7 days
-                parts.append(t["end_peak" if past else "now_peak"].format(now=_x(f["now_x"], lang),
-                                                                          peak=_x(f["peak_x"], lang)))
+                key = "end_peak" if past else "now_peak"
+                if isinstance(f.get("peak_x"), (int, float)) and f["peak_x"] > PEAK_ODD_X:
+                    # 9.12. (main session): an implausible peak (a bad candle) is not headlined as a number
+                    key += "_odd" if len(res.get("path") or []) >= 2 else "_odd_nc"
+                parts.append(t[key].format(now=_x(f["now_x"], lang), peak=_x(f["peak_x"], lang)))
         if not res.get("in_sample"):
             parts.append(t["not_sample"])
         return ", ".join(parts) + "."

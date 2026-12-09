@@ -107,6 +107,7 @@ color:#fff;font-weight:650;cursor:pointer}
 .ltc-ex,.ltc-nk,.ltc-t{color:var(--mut);font-size:14px;margin:4px 0}
 .ltc-res{border:1px solid var(--line);border-radius:18px;background:#fff;padding:16px;margin:12px 0;max-width:760px}
 .ltc-h{font-size:19px;font-weight:700;line-height:1.4;margin:0 0 8px;overflow-wrap:anywhere}
+.ltc-nm{font-size:15px;margin:0 0 4px;overflow-wrap:anywhere}
 .ltc-res ul{margin:8px 0 8px 18px;padding:0}.ltc-res li{margin:4px 0;line-height:1.5;overflow-wrap:anywhere}
 .ltc-fx{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.ltc-fx div{border:1px solid var(--line);border-radius:12px;
 padding:8px 12px;background:var(--soft);min-width:0}.ltc-fx b{display:block;font-size:15px}
@@ -197,7 +198,7 @@ def _facts(res, lang):
         if fate.get("now_x") is not None:
             past = (res.get("age_h") or 0) >= 168
             out.append((t["f_fdv7" if past else "f_fdvn"], _usd(fdv0 * fate["now_x"], lang)))
-    if res.get("liq_usd"):
+    if isinstance(res.get("liq_usd"), (int, float)) and res["liq_usd"] >= 1:   # below 1 $ nothing, never "0 $"
         out.append((t["f_liq"], _usd(res["liq_usd"], lang)))
     if not out:
         return ""
@@ -449,6 +450,20 @@ def _spark(res, lang):
     return f"<figure class=ltc-sp>{svg}<figcaption>{esc(T[lang][cap])}</figcaption></figure>"
 
 
+NAME_MAX = 40   # characters of a token's name shown on the check
+
+
+def token_name(res):
+    """The token's name or symbol as its pool carries it ("NAME / SOL" without the quote side), cut to NAME_MAX
+    characters, or "" (not a confirmed token, or no name)."""
+    if res.get("state") not in CONFIRMED:
+        return ""
+    nm = " ".join(str(res.get("name") or "").split())
+    if " / " in nm:
+        nm = nm.rsplit(" / ", 1)[0].strip()
+    return (nm[:NAME_MAX - 1].rstrip() + "…") if len(nm) > NAME_MAX else nm
+
+
 def _result(res, lang, path, con=None):
     from longtail import check as K
     t, st = T[lang], res.get("state") or "unavailable"
@@ -457,7 +472,11 @@ def _result(res, lang, path, con=None):
     if res.get("note") == "pool_unknown":   # a ?pool= link the database does not know: nothing was asked outside, so
         head, rs = t["pool_unknown"], []    # no "CoinGecko has no pool" and no "Solana read unavailable"
     calm = st in ("busy", "unavailable") or res.get("limited") in ("cap", "busy", "paused")
-    parts = [f"<section class=ltc-res data-state=\"{esc(st)}\"><p class=ltc-h>{esc(head)}</p>"]
+    parts = [f"<section class=ltc-res data-state=\"{esc(st)}\">"]
+    nm = token_name(res)
+    if nm:   # 9.12. (main session): the token's own name or symbol, cut, above the result
+        parts.append(f"<p class=ltc-nm><b>{esc(nm)}</b></p>")
+    parts.append(f"<p class=ltc-h>{esc(head)}</p>")
     if calm and res.get("mint") and (rs or res.get("fate")):
         parts.append(f"<p class=ltc-t>{esc(t['still'])}</p>")
     parts.append(_spark(res, lang))   # HK-PLUS-GRAF: under the headline, above the reasons
@@ -476,7 +495,7 @@ def _result(res, lang, path, con=None):
     return "".join(parts)
 
 
-def _page(lang, body):
+def _page(lang, body, name=""):
     from ui import longtailpub as LT
     from ui import public as P
     t = T[lang]
@@ -484,7 +503,8 @@ def _page(lang, body):
             f"{esc(t['h1'])}</div><h1>{esc(t['h1'])}</h1><p class=lead>{esc(t['lead'])}</p></section>")
     foot = (f"<p class=ltc-cr><a href=\"{CG_API}\" rel=\"nofollow noopener\" target=_blank>{esc(t['credit'])}</a> · "
             f"{esc(t['onchain'])}</p><p class=lt-cta><a href={LT.PUB[lang]}>{esc(t['back'])} →</a></p>")
-    html = P._shell(lang, t["title"], t["desc"], PATHS["en"], PATHS["hr"], head + body + foot, noindex=True)
+    title = f"{name} · {t['title']}" if name else t["title"]
+    html = P._shell(lang, title, t["desc"], PATHS["en"], PATHS["hr"], head + body + foot, noindex=True)
     # the shell's noindex is "noindex,follow"; this page follows nothing (the hook also sends the header)
     html = html.replace('<meta name=robots content="noindex,follow">', '<meta name=robots content="noindex,nofollow">', 1)
     # brief item 4: no canonical on this page (a noindex page names no preferred copy; ?token= / ?pool= are this page)
@@ -513,7 +533,7 @@ def handle(method, path, qs, form, client, ua, lang, *, con=None, now=None, fetc
         kw = {"con": con, "now": now, "client": client, "ua": ua or "", "fetch": fetch}
         res = K.check(pool=pool, **kw) if pool is not None else K.check(text, **kw)
         body = _result(res, lang, path, con=con) + _form(lang, example=False)
-        return 200, _page(lang, body).encode("utf-8")
+        return 200, _page(lang, body, token_name(res)).encode("utf-8")
     except Exception:  # noqa: BLE001 - one calm sentence, nothing about the input
         try:
             body = (f"<section class=ltc-res data-state=\"unavailable\"><p class=ltc-h>{esc(T[lang]['fail'])}</p>"
