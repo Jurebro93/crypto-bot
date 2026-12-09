@@ -1244,7 +1244,7 @@ def _compute(lcon, P, now, log):
     boxes = part("boxes", lambda: _boxes(held, rules, found, tried, recs_by, split_ts, before, newest_days), [])
     winners = part("winners", lambda: _winners(held, rule_match, recs_by, fates, meta, ctx, dex_snaps, now), [])
     wallets = part("wallets", lambda: _wallets(first_buyers, fates, winners, tracked_since, ctx), [])
-    social = part("social", lambda: _social(recs_by, fates, ctx, winners),
+    social = part("social", lambda: _social(recs_by, fates, ctx, winners, split_ts, newest_days),
                   {"n_tokens_with_mentions": 0, "text": "", "rows": []})
     created = [f["created_ts"] for f in fates.values()]
     inv = part("inventory", lambda: _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info,
@@ -1734,18 +1734,40 @@ def _wallets(first_buyers, fates, winners, tracked_since, ctx):
     return out
 
 
-def _social(recs_by, fates, ctx, winners):
-    recs = recs_by.get("mcap_250k") or recs_by.get("mcap_100k") or []
+def _social(recs_by, fates, ctx, winners, split_ts=None, nd=NEWEST_DAYS):
+    """The mentions comparison at the first time a token reached 250k $ (100k $ when there is no such entry), with
+    Wilson intervals and the newest period's numbers. 9.12. (second review): it named no level and had no interval and
+    no newest check, so a chance difference read like a finding."""
+    eid = "mcap_250k" if recs_by.get("mcap_250k") else "mcap_100k"
+    recs = recs_by.get(eid) or []
+    level = _entry_label(eid)["value"]
     with_m = [r for r, _fm, om in recs if om & FBIT["mentions"]]
     yes = [r for r, fm, _om in recs if fm & FBIT["mentions"] and r[R_X2] is not None]
     no = [r for r, fm, om in recs if om & FBIT["mentions"] and not fm & FBIT["mentions"] and r[R_X2] is not None]
     n_tok = sum(1 for t in ctx["mentions"] if ctx["mentions"][t])
     text = ""
+
+    def rate(rs):
+        return wilson(sum(1 for r in rs if r[R_X2]), len(rs))
+
     if len(yes) >= MIN_N and len(no) >= MIN_N:
-        ry, rn = sum(1 for r in yes if r[R_X2]) / len(yes), sum(1 for r in no if r[R_X2]) / len(no)
-        text = (f"In the past, tokens mentioned in the free X feed before they first reached that market "
-                f"cap went 2x before halving in {_pct(ry)} of cases (n = {len(yes):,}), against {_pct(rn)} without "
-                f"a mention (n = {len(no):,}). Free data only; not financial advice.")
+        ry, ly, hy = rate(yes)
+        rn, ln, hn = rate(no)
+        text = (f"In the past, tokens mentioned in the free X feed before they first reached {_money(level)} market "
+                f"cap went 2x before halving in {_pct(ry)} of cases (95 % interval {_pct(ly)}-{_pct(hy)}, "
+                f"n = {len(yes):,}), against {_pct(rn)} without a mention ({_pct(ln)}-{_pct(hn)}, n = {len(no):,}).")
+        if ly <= hn and ln <= hy:
+            text += " The intervals overlap: no clear difference."
+        if split_ts is not None:
+            def newer(rs):
+                return [r for r in rs if r[R_TE] - r[R_AGE] * H >= split_ts]
+            yn, nn = newer(yes), newer(no)
+            if len(yn) >= MIN_NEW and len(nn) >= MIN_NEW:
+                text += (f" On the newest {nd} days: {_pct(rate(yn)[0])} (n = {len(yn):,}) against "
+                         f"{_pct(rate(nn)[0])} (n = {len(nn):,}).")
+            else:
+                text += f" Too few on the newest {nd} days to check."
+        text += " Free data only; not financial advice."
     elif with_m:
         text = f"Mentions are known for {len(with_m):,} entries so far; too few to compare."
     rows = []
