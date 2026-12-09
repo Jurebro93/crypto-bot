@@ -80,6 +80,7 @@ SNIPER_CONC = 0.5
 EARLY_DUMP = 0.5
 LIQ_DEEP = 20_000.0
 MENTIONS_MIN = 1
+CALLER_MIN_N, CALLER_HIT = 5, 0.4           # a caller's record: 5+ measured earlier calls, 40 % doubled within 24 h
 WINNERS_MIN, WINNERS_MAX = 5, 8
 WINNER_GAP_DAYS = 5
 CHUNK = 5_000
@@ -90,6 +91,8 @@ LP_WORD = {"all": "", "pump.fun": "pump.fun ", "letsbonk": "letsbonk ", "bags": 
 FACTORS = (
     ("calls1", "at least one influencer call before the entry"),
     ("calls2", "calls from 2 or more influencers before the entry"),
+    ("good_caller", "a call before the entry by an influencer whose earlier calls (5+) doubled within 24 h at least "
+                    "40 % of the time"),
     ("tracked_buy", "a wallet we already tracked bought before the entry"),
     ("fb_good", "a first buyer whose earlier tokens went 2x at least half the time (3+ finished tokens)"),
     ("fb_dead", "3 or more first buyers whose earlier tokens mostly died"),
@@ -351,6 +354,56 @@ def _calls(paths, tokens):
     for v in out.values():
         v.sort()
     return out, first
+
+
+class _Callers:
+    """Each influencer's record as known at a moment: its calls measured 24 h after the call (kol.db max24, the
+    return to the highest price within 24 h), counted only once those 24 h were over. Sorted arrays per handle."""
+
+    def __init__(self):
+        self.by = {}
+
+    def add(self, handle, known_ts, hit):
+        """Calls of one handle must come in time order."""
+        v = self.by.get(handle)
+        if v is None:
+            v = self.by[handle] = (array.array("q"), array.array("i", [0]))
+        v[0].append(int(known_ts))
+        v[1].append(v[1][-1] + (1 if hit else 0))
+
+    def at(self, handle, ts):
+        """(n, hits) of the handle's calls whose 24 h were over before ts."""
+        v = self.by.get(handle)
+        if not v:
+            return 0, 0
+        j = bisect.bisect_left(v[0], ts)
+        return j, v[1][j]
+
+
+def _callers(paths):
+    """_Callers from every measured call of kol.db (any token), read in one ordered pass over its (handle, ts)
+    index; calls whose measured path is not trusted (bad) are left out."""
+    out = _Callers()
+    con = _ro(paths.get("kol"))
+    if con is None:
+        return out
+    try:
+        for sql in ("SELECT handle, ts, max24 FROM calls WHERE kind = 'call' AND max24 IS NOT NULL "
+                    "AND (bad IS NULL OR bad = '') ORDER BY handle, ts",
+                    "SELECT handle, ts, max24 FROM calls WHERE kind = 'call' AND max24 IS NOT NULL ORDER BY handle, ts"):
+            try:
+                cur = con.execute(sql)
+            except sqlite3.Error as e:
+                if lt2._missing(e):
+                    continue
+                raise
+            for h, ts, m in cur:
+                if h and ts is not None:
+                    out.add(h, ts + DAY, m >= 1.0)
+            break
+    finally:
+        con.close()
+    return out
 
 
 def _tracked(paths, tokens):
@@ -645,6 +698,13 @@ def _factors(rec, f, ctx):
         cl = [c for c in ctx["calls"].get(tok, ()) if c[0] < te]
         out["calls1"] = len(cl) >= 1
         out["calls2"] = len({c[1] for c in cl}) >= 2
+        good = False
+        for _t, h, _m in cl:
+            n, hits = ctx["callers"].at(h, te)
+            if n >= CALLER_MIN_N and hits / n >= CALLER_HIT:
+                good = True
+                break
+        out["good_caller"] = good
     tfrom = ctx["tracked_from"]
     if tfrom is not None and created >= tfrom:
         since = ctx["tracked_since"]
@@ -921,12 +981,13 @@ def _compute(lcon, P, now, log):
         dead = f["event"] is not None and f["event"] <= 168
         prior.add_token(f["created_ts"] + WEEK, x2, dead, [w for w, _ts in first_buyers[pool]])
     calls, calls_from = part("calls", lambda: _calls(P, set(tokens)), ({}, None))
+    callers = part("callers", lambda: _callers(P), _Callers())
     tracked_since, tracked_trades, tracked_from = part("wallets", lambda: _tracked(P, set(tokens)), ({}, {}, None))
     mentions, mentions_from = part("mentions", lambda: _mentions(P, set(tokens)), ({}, None))
     dex_paid, dex_snaps, dex_info = part("dex", lambda: _dex(P), ({}, {}, {"since": None, "read": 0, "snaps": 0}))
     trending = {r[0]: r[1] for r in _q(lcon, "SELECT pool, MIN(ts) FROM trending GROUP BY pool")}
     tcov = _q(lcon, "SELECT MIN(ts), MAX(ts) FROM trending")
-    ctx = {"calls": calls, "calls_from": calls_from, "tracked_since": tracked_since, "tracked_trades": tracked_trades,
+    ctx = {"calls": calls, "calls_from": calls_from, "callers": callers, "tracked_since": tracked_since, "tracked_trades": tracked_trades,
            "tracked_from": tracked_from, "first_buyers": first_buyers, "prior": prior,
            "creators": _creator_index(fates), "mentions": mentions, "mentions_from": mentions_from,
            "dex_paid": dex_paid,

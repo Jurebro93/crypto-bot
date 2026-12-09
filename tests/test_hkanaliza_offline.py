@@ -95,10 +95,10 @@ def make_dbs(d, n_pools=400, seed=7, days=120, trades_per_pool=40, n_wallets=300
         if called:
             facts["called"].add(tok)
             call_rows.append((f"tw{i}", tok, f"caller{rng.randint(1, 30)}", created + rng.randint(1800, 3 * H),
-                              "call", 90000.0))
+                              "call", 90000.0, 1.5 if winner else 0.2))
         else:   # a call AFTER the 6 h entry: must not count for entries before it
             if rng.random() < 0.5:
-                call_rows.append((f"tw{i}", tok, "latecaller", created + 30 * H, "call", 400000.0))
+                call_rows.append((f"tw{i}", tok, "latecaller", created + 30 * H, "call", 400000.0, 0.1))
         if rng.random() < 0.3:
             mention_rows.append((created + rng.randint(60, 4 * H), "x_user", tok))
         if rng.random() < 0.2:
@@ -122,8 +122,10 @@ def make_dbs(d, n_pools=400, seed=7, days=120, trades_per_pool=40, n_wallets=300
     con.close()
     if calls:
         k = sqlite3.connect(paths["kol"])
-        k.execute("CREATE TABLE calls (tweet_id TEXT, token TEXT, handle TEXT, ts INTEGER, kind TEXT, mcap0 REAL)")
-        k.executemany("INSERT INTO calls VALUES (?,?,?,?,?,?)", call_rows)
+        k.execute("CREATE TABLE calls (tweet_id TEXT, token TEXT, handle TEXT, ts INTEGER, kind TEXT, mcap0 REAL, "
+                  "max24 REAL, bad TEXT)")
+        k.executemany("INSERT INTO calls VALUES (?,?,?,?,?,?,?,NULL)", call_rows)
+        k.execute("CREATE INDEX calls_handle ON calls (handle, ts)")
         k.commit()
         k.close()
     if wallets:
@@ -288,7 +290,7 @@ def _rec(eid="age_6h", te=None, created=1_000_000, steady=None):
 
 class TestPointInTime(unittest.TestCase):
     def _ctx(self, **kw):
-        ctx = {"calls": {}, "calls_from": 0, "tracked_since": {}, "tracked_trades": {}, "tracked_from": 0,
+        ctx = {"calls": {}, "calls_from": 0, "callers": K._Callers(), "tracked_since": {}, "tracked_trades": {}, "tracked_from": 0,
                "first_buyers": {}, "prior": K._Prior(), "creators": {}, "mentions": {}, "mentions_from": 0,
                "dex_paid": {}, "holders_full": {}, "snipers": {}, "trending": {}, "trending_cov": None, "liq0": {}}
         ctx["prior"].freeze()
@@ -353,6 +355,37 @@ class TestPointInTime(unittest.TestCase):
         fv = K._factors(r, f, self._ctx(creators=cidx))
         self.assertTrue(fv["creator_prior"])
         self.assertTrue(fv["creator_dead"])
+
+    def test_caller_record_only_from_measured_calls(self):
+        created = 10 * K.WEEK
+        f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": None}
+        r = _rec(created=created)
+        te = r[K.R_TE]
+        cs = K._Callers()
+        for k in range(6):           # six earlier calls, all doubled, their 24 h over before the entry
+            cs.add("ace", te - 10 * DAY + k * H + DAY, True)
+        ctx = self._ctx(calls={"T1": [(te - 600, "ace", 5e4)]}, callers=cs)
+        self.assertTrue(K._factors(r, f, ctx)["good_caller"])
+        cs2 = K._Callers()
+        for k in range(6):           # the same calls, but made 2 h before the entry: not measured yet
+            cs2.add("ace", te - 2 * H + k + DAY, True)
+        ctx = self._ctx(calls={"T1": [(te - 600, "ace", 5e4)]}, callers=cs2)
+        self.assertFalse(K._factors(r, f, ctx)["good_caller"])
+        self.assertEqual(cs2.at("ace", te), (0, 0))
+
+    def test_price_seven_days_after(self):
+        created = 1_000_000
+        h0 = created - created % H
+        pts = [(h0 + (k + 1) * H, 1.0 + k / 100, 6000.0) for k in range(168)]
+        f = {"event": None, "known_h": 168.5, "fin": True}
+        o = K._outcomes(pts, 2, created, f, (pts[2][0] - created) / H)   # an entry ~2 h after bonding
+        self.assertIsNotNone(o[6])                                        # the end of the hourly week counts
+        o = K._outcomes(pts, 30, created, f, (pts[30][0] - created) / H)  # ~30 h: needs the day candles
+        self.assertIsNone(o[6])
+        dead = {"event": 40.0, "known_h": 40.0, "fin": True}
+        o = K._outcomes(pts[:40], 5, created, dead, 6.0)
+        self.assertIsNotNone(o[6])                                        # dead by then: its last price
+        self.assertFalse(o[2])                                            # not alive 7 days after bonding
 
     def test_steady_volume_needs_age(self):
         created = 1_000_000
