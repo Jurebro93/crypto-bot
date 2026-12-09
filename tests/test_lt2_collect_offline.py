@@ -1173,8 +1173,9 @@ class Lt2Turn(Lt2Base):
         self.assertEqual(b.job, "live")                              # the name is handed back
         self.assertEqual(rpc.calls, 1)
         self.assertEqual(count(self.con, "creators", "src='curve' AND creator != ''"), 1)
-        self.assertEqual([tuple(r) for r in self.con.execute(
-            "SELECT token, creator, pda FROM creators WHERE src = 'gt' AND creator != ''")], [(self.tok, wallet("dev"), 0)])
+        gt = [tuple(r) for r in self.con.execute("SELECT token, creator, pda FROM creators WHERE src = 'gt' AND "
+                                                 "creator != ''")]
+        self.assertEqual(gt, [(self.tok, wallet("dev"), 0)])
         self.assertEqual(count(self.con, "creators", "src='gt'"), 4)
         self.assertEqual((count(self.con, "capture"), count(self.con, "life"), count(self.con, "crash")), (3, 1, 1))
         self.assertEqual(self.logs, [])

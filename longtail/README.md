@@ -243,4 +243,11 @@ the others; nothing is counted as "not made").
   so when it is not night.
 * `"lt2_in_collector": true` at the top of `longtail/config.json` lets the collector write the page's numbers once an
   hour, when that module has the function for it. Off as shipped.
-* Tests: `tests/test_lt2_crash_offline.py`, `tests/test_lt2_collect_offline.py`.
+* **Counts for the owner:** `python3 -m longtail.provjera [--db PATH] [--json]` (read-only, mode=ro, no network call,
+  no address in the output) ends with a "Graduation Survival 2 collection" part: the rows of every new table (and of
+  the cohort module's `chain_cohort` / `capture_days` when they exist), life status counts, crash rows (read from
+  candles, without minutes, no rug, rugs, rugs by minute 29), creators by source with the PDA count and the creators
+  with 2 or more graduations, whether the GT pass is stopped, wallet owners (System Program, no account, other,
+  invalid), `crash_sellers` pools and rows per window, `seller_stats` wallets, capture hours, the last sellers pass,
+  the backfill flag and today's calls per job. A statement that runs longer than 20 s shows `-` instead of a number.
+* Tests: `tests/test_lt2_crash_offline.py`, `tests/test_lt2_collect_offline.py`, `tests/test_longtail_provjera_offline.py`.
