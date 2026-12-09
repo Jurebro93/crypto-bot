@@ -2643,6 +2643,15 @@ def _latest_html(d, lang, now, ck, x=None, limit=25, links=True, head=True):
             f"{t['live_p'].format(t=upd)}</p>{table}{credit(lang)}")
 
 
+def _hk_bar(lang):
+    """9.12. (HK-STRANICE): the Hackathon cluster bar on top of the tracker ("" when ui/hkbar is missing or broken)."""
+    try:
+        from ui import hkbar
+        return hkbar.bar(lang, "numbers")
+    except Exception:  # noqa: BLE001 - the tracker never breaks because of the bar
+        return ""
+
+
 def survival_page(lang, now=None):
     from ui import public as P
     lang = "en" if lang == "en" else "hr"
@@ -2667,7 +2676,7 @@ def survival_page(lang, now=None):
     # stay, with one line saying what is being collected. Never "computing" because of the new block.
     x = _x(d) if d else None
     lead = (_safe(_lead2, d, x, lang) if x is not None else "") or t["lead"]
-    head = (f"{CSS}<section class=ph1><div class=crumb><a href={tools}>{t['crumb']}</a> / Long Tail</div>"
+    head = (f"{CSS}{_hk_bar(lang)}<section class=ph1><div class=crumb><a href={tools}>{t['crumb']}</a> / Long Tail</div>"
             f"<h1>{t['h1']}</h1><p class=lead>{esc(lead)}</p>{form}</section>")
     check = "Check a bonded token" if lang == "en" else "Provjeri bondani token"
     foot = ((f"<p class=lt-cta><a href={ck}>{check} →</a></p>" if ck else "")

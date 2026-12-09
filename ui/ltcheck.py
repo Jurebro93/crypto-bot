@@ -586,11 +586,20 @@ def _result(res, lang, path, con=None):
     return "".join(parts)
 
 
+def _hk_bar(lang):
+    """9.12. (HK-STRANICE): the Hackathon cluster bar on top of the check ("" when ui/hkbar is missing or broken)."""
+    try:
+        from ui import hkbar
+        return hkbar.bar(lang, "check")
+    except Exception:  # noqa: BLE001 - the check never breaks because of the bar
+        return ""
+
+
 def _page(lang, body, name=""):
     from ui import longtailpub as LT
     from ui import public as P
     t = T[lang]
-    head = (f"{CSS}<section class=ph1><div class=crumb><a href={LT.PUB[lang]}>{esc(t['crumb'])}</a> / "
+    head = (f"{CSS}{_hk_bar(lang)}<section class=ph1><div class=crumb><a href={LT.PUB[lang]}>{esc(t['crumb'])}</a> / "
             f"{esc(t['h1'])}</div><h1>{esc(t['h1'])}</h1><p class=lead>{esc(t['lead'])}</p></section>")
     foot = (f"<p class=ltc-cr><a href=\"{CG_API}\" rel=\"nofollow noopener\" target=_blank>{esc(t['credit'])}</a> · "
             f"{esc(t['onchain'])}</p><p class=lt-cta><a href={LT.PUB[lang]}>{esc(t['back'])} →</a></p>")

@@ -61,13 +61,30 @@ def menu_on():
     return MENU and os.environ.get("HACKATHON_MENU", "1").strip() != "0"
 
 
+NAV = {   # 9.12. (HK-STRANICE): the first group of the site menu while MENU is on (ui/sitenav.groups)
+    "en": ("Hackathon (judges)", "Findings, winners, wallets and the token check for the Long Tail judges",
+           "Hackathon for judges", "Graduation survival", "pump.fun, letsbonk, bags after bonding"),
+    "hr": ("Hackathon (suci)", "Nalazi, pobjednici, novčanici i provjera tokena za suce Long Taila",
+           "Hackathon za suce", "Preživljavanje nakon bondanja", "pump.fun, letsbonk, bags nakon bondanja"),
+}
+
+
+def nav_group(lang):
+    """ui/sitenav: (label, hub, description) of the Hackathon group, first in the menu; None when MENU is off."""
+    if not menu_on():
+        return None
+    lang = "en" if lang == "en" else "hr"
+    return NAV[lang][0], PATHS[lang], NAV[lang][1]
+
+
 def nav_items(lang):
-    """ui/sitenav plugin: one item "Hackathon" right after the tracker link (same word in both languages)."""
+    """ui/sitenav plugin: the two rows of the Hackathon group, the judges' page (the group's hub) and the tracker,
+    which leaves Market while the group is there (9.12.: the menu gets shorter, not longer)."""
     if not menu_on():
         return []
     lang = "en" if lang == "en" else "hr"
-    desc = "For the Long Tail judges" if lang == "en" else "Za suce Long Tail hackathona"
-    return [("tools", PATHS[lang], "Hackathon", desc, TRACKER[lang])]
+    g = NAV[lang]
+    return [("hackathon", PATHS[lang], g[2], g[1]), ("hackathon", TRACKER[lang], g[3], g[4])]
 
 
 def is_page(path):

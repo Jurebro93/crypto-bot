@@ -12,6 +12,11 @@ page lost its link from the other pages. Pricing is the button the top bar and t
 Other modules can add items without touching this file: a module listed in PLUGINS may define
 `nav_items(lang) -> [(group_key, href, label, description)]` (e.g. blog categories). A fifth element names the href
 the item goes right after (it then joins that row's group). The group keys from before 8.12. still work (STARI).
+
+9.12. (HK-STRANICE; owner: "izbornik ima beskonačno stavki, kako da sudac nađe to"): while ui/hackathon.MENU is on,
+"Hackathon (judges)" is the FIRST group (ui/hackathon.nav_group) with two rows, the judges' page and the tracker; the
+tracker and the Hackathon rows leave Market, and the footer starts with the judges' page instead of listing the tracker
+and Hackathon (7 links). Every page of the cluster is one tap away through its bar (ui/hkbar).
 """
 import importlib
 
@@ -131,12 +136,29 @@ def _items(lang):
     return out
 
 
+def _hk_group(lang):
+    """(label, hub, desc) of the Hackathon group while ui/hackathon.MENU is on, else None."""
+    try:
+        from ui import hackathon
+        g = hackathon.nav_group(lang)
+    except Exception:  # noqa: BLE001 - a broken module never takes the menu down
+        return None
+    return tuple(g) if g else None
+
+
+def groups(lang):
+    """GROUPS in display order: the Hackathon group first while it is on (9.12.)."""
+    lang = "en" if lang == "en" else "hr"
+    hk = _hk_group(lang)
+    return {"hackathon": hk, **GROUPS[lang]} if hk else dict(GROUPS[lang])
+
+
 def _menu(lang):
     """[(key, label, hub, desc, [(href, label, desc, the href it follows or None)])]: see menu()."""
     lang = "en" if lang == "en" else "hr"
     items = _items(lang)
     seen, out = set(), []
-    for key, (label, hub, desc) in GROUPS[lang].items():
+    for key, (label, hub, desc) in groups(lang).items():
         rows, later = [], []
         for k, h, n, d, after in items:
             if k == key and h not in seen:
@@ -165,7 +187,11 @@ def nav(lang):
         dd = "".join(f"<a href={h}><b>{esc(n)}</b>" + (f"<span>{esc(d)}</span>" if d else "") + "</a>"
                      for h, n, d in rows)
         cls = "'ddm ddw'" if len(rows) > 12 else "ddm"
-        out.append(f"<div class='dd hm'><a class=lnk href={hub} aria-haspopup=true aria-expanded=false>{esc(label)} <i>▾</i></a>"
+        lab = esc(label)
+        if k == "hackathon" and " (" in label:   # 9.12.: "(judges)" only where the top bar has room
+            a, b = label.split(" (", 1)
+            lab = f"{esc(a)}<span class=hkj> ({esc(b)}</span>"
+        out.append(f"<div class='dd hm'><a class=lnk href={hub} aria-haspopup=true aria-expanded=false>{lab} <i>▾</i></a>"
                    f"<div class={cls}>{dd}</div></div>")
     return "".join(out) + DD_JS
 
@@ -201,10 +227,18 @@ def mobile(lang):
 
 
 def footer(lang):
-    """One line of links under every public page: the rows of FOOT the menu has. 8 links with Hackathon, 7 without."""
+    """One line of links under every public page: the rows of FOOT the menu has (7 links). 9.12.: while the Hackathon
+    group is on, its page comes first and the tracker and Hackathon entries of FOOT are left out (both are one tap
+    away from it)."""
     lang = "en" if lang == "en" else "hr"
-    by = {h: n for _k, _l, _h, _d, rows in menu(lang) for h, n, _x in rows}
-    return "<p class=fcols>" + "".join(f"<a href={h}>{esc(by[h])}</a>" for h in FOOT[lang] if h in by) + "</p>"
+    m = menu(lang)
+    by = {h: n for _k, _l, _h, _d, rows in m for h, n, _x in rows}
+    hk = next((rows for k, _l, _h, _d, rows in m if k == "hackathon"), None)
+    hrefs = FOOT[lang]
+    if hk:
+        moved = {h for h, _n, _x in hk}
+        hrefs = (hk[0][0],) + tuple(h for h in hrefs if h not in moved)
+    return "<p class=fcols>" + "".join(f"<a href={h}>{esc(by[h])}</a>" for h in hrefs if h in by) + "</p>"
 
 
 def explore(lang):
@@ -279,6 +313,7 @@ def coin_board(lang):
 
 
 CSS = """
+@media(max-width:1180px){.hkj{display:none}}
 .dd{position:relative}.dd>.lnk i{font-style:normal;font-size:10px;opacity:.6}
 nav.top{z-index:100}
 .ddm{display:grid;gap:2px;visibility:hidden;opacity:0;transform:translateY(4px);position:absolute;left:-14px;top:100%;padding:10px;

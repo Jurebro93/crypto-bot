@@ -1097,6 +1097,22 @@ def footer_html(lang, name):
             f"</div></footer>")
 
 
+HK_BANNER = {"en": ("/hackathon", "Long Tail hackathon: for judges →"),
+             "hr": ("/hr/hackathon", "Long Tail hackathon: za suce →")}
+
+
+def hk_banner(lang):
+    """9.12. (HK-STRANICE): one slim line under the top bar to the judges' page, only while ui/hackathon.MENU is on.
+    Title, description, canonical and FAQ of the home page are not touched."""
+    from ui import hackathon
+    if not hackathon.menu_on():
+        return ""
+    href, text = HK_BANNER["en" if lang == "en" else "hr"]
+    return (f"<div class=ns-hk style='background:#fff3bf;border-bottom:1px solid #d9b300;text-align:center;"
+            f"padding:8px 16px;font-size:14.5px;line-height:1.35'><a href={href} style='color:#2b2100;font-weight:650;"
+            f"text-decoration:underline'>{esc(text)}</a></div>")
+
+
 def page_html(qs=None, logged_in=False, ok=False, err="", form=None, lang="hr", v=None, site_log=""):
     """The whole homepage. v: the numbers of ui/landing.stats() (proof under "dokaz", the first screen under "prvi").
     9.12. (POCETNA, vlasnik: "Moze oboje napravi odmah"): the first screen is the search box under the h1, then three
@@ -1161,7 +1177,7 @@ def page_html(qs=None, logged_in=False, ok=False, err="", form=None, lang="hr", 
 <nav class=top><div class=w><a class=brand href={home}>{svg}<span>{esc(name)}</span></a><span class=sp></span>
 {P.nav_links(lang)}{switch}
 <a class=lnk href={app_href}>{app_label}</a><a class='btn p sm' href={pricing}>{t['prices']}</a>{P.mobile_menu(lang)}</div></nav>
-<header class='hero ns top1'><div class=w>
+{part("hackathon", hk_banner, lang)}<header class='hero ns top1'><div class=w>
 <span class=pill><span class=dot></span>{t['pill']}</span>
 <h1>{t['h1']}</h1>
 {part("trazi", trazi_html, lang, prvi.get("trazi"))}
