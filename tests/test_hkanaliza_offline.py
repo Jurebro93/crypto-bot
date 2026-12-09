@@ -1213,6 +1213,12 @@ class TestJudgeText(unittest.TestCase):
         self.assertIn("95 % interval 37 %-63 %", last)
         self.assertIn("n = 50", last)
 
+    def test_small_rates_keep_a_decimal(self):
+        """A Wilson interval of 0/1,889 read "0 %-0 %"; under 1 % one decimal is kept (0.2 %)."""
+        self.assertEqual(K._pct(0.0021), "0.2 %")
+        self.assertEqual(K._pct(0.0), "0 %")
+        self.assertEqual(K._pct(0.53), "53 %")
+
     def test_wait_box_names_the_period_and_intervals(self):
         """The wait box's n was the older months' only (8,998 where the table says 11,999) without saying so, and
         its rates had no interval."""

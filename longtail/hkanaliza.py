@@ -156,7 +156,10 @@ def _r(x, nd=4):
 
 
 def _pct(x):
-    return "?" if x is None else f"{x * 100:.0f} %"
+    # 9.12. (integration, judge read): under 1 % one decimal ("0.2 %"), so an interval never reads "0 %-0 %"
+    if x is None:
+        return "?"
+    return f"{x * 100:.1f} %" if 0 < x < 0.01 else f"{x * 100:.0f} %"
 
 
 def _money(x):

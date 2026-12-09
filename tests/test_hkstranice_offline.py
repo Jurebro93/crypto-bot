@@ -834,8 +834,18 @@ class CroatianFromLaneA(unittest.TestCase):
             h = K._hr_rule(r)
             self.assertIsNotNone(h, r["text"])
             self.assertIn(f"n = {K._num(r['n'], 'hr')}", h)
-            self.assertIn(f"{r['rate'] * 100:.0f} %", h)
-            self.assertIn(f"{r['base']['rate'] * 100:.0f} %", h)
+            self.assertIn(K._hr_pint(r["rate"]), h)
+            self.assertIn(K._hr_pint(r["base"]["rate"]), h)
+            self.assertIn(r["text"].split(" of cases", 1)[0].rsplit(" in ", 1)[1].replace(".", ","), h)   # as lane A
+
+    def test_small_percentages_are_croatian(self):
+        s = "In the past, tokens mentioned in the free X feed before they first reached 250k $ market cap went 2x " \
+            "before halving in 0 % of cases (95 % interval 0 %-0.2 %, n = 1,889), against 0.4 % without a mention " \
+            "(0 %-3 %, n = 108)."
+        h = K._tr("hr", s, {})
+        self.assertIn("0 %–0,2 %", h)
+        self.assertIn("0,4 % bez spominjanja", h)
+        self.assertIn("n = 1.889", h)
 
     def test_unknown_sentence_stays_as_it_came(self):
         s = "A sentence lane A adds later, with 12,345 tokens."

@@ -708,7 +708,7 @@ HR_RX = (
                f"još trgovali {m[6]} h nakon bondanja, {m[7]} (95 % interval {m[8]}–{m[9]}, n = {_hn(m[10])})."),
     (rf"Of the tokens trading at both ages, the price (\d+) h after bonding was a median (\S+) of the price (\d+) h "
      rf"after bonding, and at least as high in {_P} of cases \(n = {_N}\)\.",
-     lambda m: f"Kod tokena koji su se trgovali u obje dobi, cijena {m[1]} h nakon bondanja bila je medijan "
+     lambda m: f"Kod tokena koji su se trgovali u obje dobi, cijena {m[1]} h nakon bondanja bila je u medijanu "
                f"{_hn(m[2])} cijene {m[3]} h nakon bondanja, a barem jednako visoka u {m[4]} slučajeva "
                f"(n = {_hn(m[5])})."),
     (rf"On the newest (\d+) days: {_P} \(95 % interval {_P}-{_P}, n = {_N}\) and {_P} \(95 % interval {_P}-{_P}, "
@@ -861,7 +861,10 @@ def _hr_sources(text):
 
 
 def _hr_pint(x):
-    return f"{x * 100:.0f} %" if _isnum(x) else None
+    """A rate as lane A writes it (longtail/hkanaliza._pct: one decimal under 1 %), the Croatian way."""
+    if not _isnum(x):
+        return None
+    return (f"{x * 100:.1f} %" if 0 < x < 0.01 else f"{x * 100:.0f} %").replace(".", ",")
 
 
 def _hr_rule(r):
@@ -913,7 +916,7 @@ def _tr(lang, s, d=None, texts=None):
             except Exception:  # noqa: BLE001 - a sentence that does not translate stays as it came
                 h = None
             if h:
-                return h
+                return re.sub(r"(\d)\.(\d+ %)", r"\1,\2", h)   # a percentage with a decimal ("0.2 %"): "0,2 %"
     # several of lane A's sentences in one text (the mentions comparison): each one, or the text as it came
     parts = re.split(r"(?<=\.) (?=[A-Z])", s)
     if len(parts) > 1:
