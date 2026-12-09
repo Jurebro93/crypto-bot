@@ -1187,5 +1187,50 @@ class TestJob(unittest.TestCase):
                                                     args[0][0])))
 
 
+class TestJudgeText(unittest.TestCase):
+    """9.12. (integration, judge read): the numbers a judge acts on carry their n and interval."""
+
+    def test_before_bonding_states_group_sizes_intervals_and_misses(self):
+        """"The top 1 % bonded in 8 % of cases" hid that the top 1 % of 6,000 is 60 launches (interval about 3-18 %)
+        and that 92 of 100 of those picks did not bond."""
+        detail = {"model": {"features": ["kupnja_log"], "w": [0, 0.5]}}
+        bb = K._before_bonding({"bond": {"n_test": 6000, "base": 0.01, "auc": 0.72, "auc_se": 0.02, "p1": 0.08,
+                                         "p5": 0.04, "od_ts": 1, "do_ts": 2, "detail": detail}})
+        self.assertEqual((bb["top1_n"], bb["top5_n"]), (60, 300))
+        self.assertLess(bb["top1_lo"], 0.08)
+        self.assertGreater(bb["top1_hi"], 0.15)
+        self.assertIn("60 launches", bb["text"])
+        self.assertIn("95 % interval", bb["text"])
+        self.assertIn("did not bond", bb["text"])
+        self.assertIn("AUC 0.72", bb["text"])
+
+    def test_box_newest_line_has_its_interval(self):
+        r = {"text": "In the past, X (n = 100).", "after": {"h24_median": 1.2, "d7_median": 0.4},
+             "entry_to_top": {"median": 2.0},
+             "newest": {"n": 50, "rate": 0.5, "lo": 0.37, "hi": 0.63, "base_rate": 0.3}}
+        last = K._box_lines(r, 30)[-1]
+        self.assertIn("50 %", last)
+        self.assertIn("95 % interval 37 %-63 %", last)
+        self.assertIn("n = 50", last)
+
+    def test_wait_box_names_the_period_and_intervals(self):
+        """The wait box's n was the older months' only (8,998 where the table says 11,999) without saying so, and
+        its rates had no interval."""
+        recs = {"age_1h": [], "age_24h": []}
+        split = 1_000_000 + 30 * DAY
+        for i in range(60):
+            created = 1_000_000 + i * DAY
+            for a, alive in ((1, i % 3 == 0), (24, i % 2 == 0)):
+                te = created + a * H
+                recs[f"age_{a}h"].append(((f"age_{a}h", f"P{i}", te, 1.0, 1e5, float(a), False, True, alive, 1.0,
+                                           te, 1.0, 1.0, None, None, None, None), 0, 0))
+        box = K._wait_box(recs, split, 30)
+        first = box["lines"][0]
+        self.assertIn("older months", first)
+        self.assertIn("95 % interval", first)
+        self.assertIn("n = 30", first)
+        self.assertIn("95 % interval", box["lines"][-1])
+
+
 if __name__ == "__main__":
     unittest.main()

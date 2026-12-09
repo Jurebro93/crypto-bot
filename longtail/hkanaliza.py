@@ -1333,8 +1333,11 @@ def _box_lines(r, nd=NEWEST_DAYS):
     lines.append(f"Price after the entry (median): {_xs(a['h24_median'])} after 24 h and {_xs(a['d7_median'])} after "
                  f"7 days; from the entry to the top: median {_xs(r['entry_to_top']['median'])}.")
     w = r["newest"]
-    lines.append(f"Checked on the newest {nd} days: {_pct(w['rate'])} (n = {w['n']:,}) against "
-                 f"{_pct(w['base_rate'])}. Not financial advice.")
+    # 9.12. (integration, judge read): the newest check with its interval, and which side of the base it stayed on
+    side = "below" if r.get("direction") == "down" else "above"
+    band = f"95 % interval {_pct(w.get('lo'))}-{_pct(w.get('hi'))}, " if w.get("lo") is not None else ""
+    lines.append(f"Checked on the newest {nd} days: {_pct(w['rate'])} ({band}n = {w['n']:,}) against "
+                 f"{_pct(w['base_rate'])}, so the interval stayed {side} the base rate there. Not financial advice.")
     return lines
 
 
@@ -1388,11 +1391,14 @@ def _wait_box(recs_by, split_ts, nd=NEWEST_DAYS):
     if len(good) < 2:
         return None
     first, last = good[0], good[-1]
-    r1, r2 = first[1][0][1] / first[1][0][0], last[1][0][1] / last[1][0][0]
-    lines = [f"In the past, of tokens still trading {first[0]} h after bonding, {_pct(r1)} were alive 7 days after "
-             "bonding "
-             f"(n = {first[1][0][0]:,}); of those still trading {last[0]} h after bonding, {_pct(r2)} "
-             f"(n = {last[1][0][0]:,})."]
+
+    def band(nk):   # 9.12. (integration, judge read): every rate of the box with its Wilson interval and n
+        p_, lo_, hi_ = wilson(nk[1], nk[0])
+        return p_, f"95 % interval {_pct(lo_)}-{_pct(hi_)}, n = {nk[0]:,}"
+    (r1, b1), (r2, b2) = band(first[1][0]), band(last[1][0])
+    # the n is the older months' (the newest period is its own line), which the rules table counts together
+    lines = [f"In the past (older months), of tokens still trading {first[0]} h after bonding, {_pct(r1)} were alive "
+             f"7 days after bonding ({b1}); of those still trading {last[0]} h after bonding, {_pct(r2)} ({b2})."]
     # 9.12. (second review): what waiting did to the price, measured on the tokens trading at both ages (the box used
     # to say "Waiting costs the early move" without a number)
     pe1 = {r[R_POOL]: r[R_PE] for r, _fm, _om in recs_by.get(f"age_{first[0]}h") or [] if r[R_PE]}
@@ -1404,9 +1410,8 @@ def _wait_box(recs_by, split_ts, nd=NEWEST_DAYS):
                      f"{_xs(statistics.median(ratios))} of the price {first[0]} h after bonding, and at least as high "
                      f"in {_pct(up)} of cases (n = {len(ratios):,}).")
     if first[1][1][0] >= MIN_NEW and last[1][1][0] >= MIN_NEW:
-        n1, n2 = first[1][1], last[1][1]
-        lines.append(f"On the newest {nd} days: {_pct(n1[1] / n1[0])} (n = {n1[0]:,}) and "
-                     f"{_pct(n2[1] / n2[0])} (n = {n2[0]:,}). Not financial advice.")
+        (q1, c1), (q2, c2) = band(first[1][1]), band(last[1][1])
+        lines.append(f"On the newest {nd} days: {_pct(q1)} ({c1}) and {_pct(q2)} ({c2}). Not financial advice.")
     else:
         lines[-1] += " Not financial advice."
     return {"kind": "wait", "title": "In the past: waiting", "lines": lines, "rule_ids": []}
@@ -1440,11 +1445,27 @@ def _before_bonding(bond):
     for _a, f, wt in sorted(pairs, reverse=True)[:3]:
         sig.append(f"{BOND_WORDS.get(f, f)} ({'more' if wt > 0 else 'less'} likely to bond)")
     base, p1, p5, auc = r.get("base"), r.get("p1"), r.get("p5"), r.get("auc")
-    text = (f"In the past, on {r['n_test']:,} pump.fun launches the model never saw, the top 1 % it scored at launch "
-            f"bonded within 12 h in {_pct(p1)} of cases and the top 5 % in {_pct(p5)}, against {_pct(base)} of all "
-            f"launches (AUC {auc:.2f})." if auc is not None else "")
-    return {"n": r["n_test"], "auc": _r(auc, 3), "top1_precision": _r(p1), "top5_precision": _r(p5),
-            "base_rate": _r(base, 5), "text": text, "signals": sig, "from_ts": r.get("od_ts"), "to_ts": r.get("do_ts")}
+    n = r["n_test"]
+    # 9.12. (integration, judge read): the size of each top group (bondmodel.model.precision_at: ceil(n * q)) and its
+    # Wilson interval, and how many of the top picks did not bond, so "8 %" never reads as more than it is
+    grp = {}
+    for q, p in ((0.01, p1), (0.05, p5)):
+        k = max(1, math.ceil(n * q))
+        _p, lo, hi = wilson(round(p * k), k) if p is not None else (None, None, None)
+        grp[q] = (k, lo, hi)
+    (k1, lo1, hi1), (k5, lo5, hi5) = grp[0.01], grp[0.05]
+    text = ""
+    if auc is not None and p1 is not None and p5 is not None:
+        text = (f"In the past, on {n:,} pump.fun launches the model never saw, the top 1 % it scored at launch "
+                f"({k1:,} launches) bonded within 12 h in {_pct(p1)} of cases (95 % interval {_pct(lo1)}-{_pct(hi1)}) "
+                f"and the top 5 % ({k5:,} launches) in {_pct(p5)} ({_pct(lo5)}-{_pct(hi5)}), against {_pct(base)} of "
+                f"all launches (AUC {auc:.2f}). So about {round((1 - p1) * 100)} of 100 launches in its top 1 % did not bond.")
+    elif auc is not None:
+        text = f"In the past, on {n:,} pump.fun launches the model never saw, its AUC was {auc:.2f}."
+    return {"n": n, "auc": _r(auc, 3), "top1_precision": _r(p1), "top5_precision": _r(p5),
+            "top1_n": k1, "top1_lo": _r(lo1), "top1_hi": _r(hi1), "top5_n": k5, "top5_lo": _r(lo5),
+            "top5_hi": _r(hi5), "base_rate": _r(base, 5), "text": text, "signals": sig, "from_ts": r.get("od_ts"),
+            "to_ts": r.get("do_ts")}
 
 
 # ---------- winners ---------------------------------------------------------------------------------------------------
