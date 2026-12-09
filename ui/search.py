@@ -14,7 +14,7 @@ import unicodedata
 from urllib.parse import quote
 
 from ui import data
-from ui.html import SECTIONS, esc, ext_icons
+from ui.html import ADMIN, SECTIONS, esc, ext_icons
 
 HERE = data.HERE
 ADDR = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
@@ -56,6 +56,8 @@ def pages(q):
     words = f.split()
     out = []
     for sec, items in SECTIONS:
+        if sec in ADMIN:   # 9.12.: the result is cached per query and served to every role, like _pages_json
+            continue
         for p in items:
             hay = fold(" ".join([p["name"], p["desc"], p.get("kw", ""), sec]))
             name = fold(p["name"])

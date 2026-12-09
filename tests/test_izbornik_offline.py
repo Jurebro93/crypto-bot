@@ -419,6 +419,18 @@ class PageList(unittest.TestCase):
         self.assertIn("if(/(^|; )cb_adm=1/.test(document.cookie))fetch('/api/izbornik')", H.NAV_JS)
 
 
+    def test_the_search_page_lists_no_admin_or_owner_page(self):
+        # /trazi and /api/trazi cache one answer per query and give it to every role
+        from ui import search
+        with mock.patch.dict(search._CACHE, clear=True):
+            for sec, items in H.SECTIONS:
+                if sec not in H.ADMIN:
+                    continue
+                for p in items:
+                    found = [x["href"] for x in search.pages(p["name"])]
+                    self.assertNotIn(p["href"], found, p["name"])
+            self.assertIn("/tokens", [x["href"] for x in search.pages("tokeni")])
+
 # ---------- over HTTP: redirects, archive, role copies ------------------------------------------------------------
 
 class Http(unittest.TestCase):
