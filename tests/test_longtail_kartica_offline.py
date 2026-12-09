@@ -48,6 +48,19 @@ def _jobs(html):
     return out
 
 
+def setUpModule():
+    # 9.12. (LT2): this file is about the tracker without the Graduation Survival 2 block: today's sections, which the
+    # page keeps when longtail/lt2 is missing or fails and for a copy on disk from before it. The page with the block
+    # is tests/test_lt2_page_offline.py.
+    global _NO_LT2
+    _NO_LT2 = mock.patch.object(L, "_lt2", return_value=None)
+    _NO_LT2.start()
+
+
+def tearDownModule():
+    _NO_LT2.stop()
+
+
 class Credit(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

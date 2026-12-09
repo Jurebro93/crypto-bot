@@ -5,6 +5,7 @@ no API key, header or file path in any page, hostile token names escaped."""
 import os
 import random
 import re
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -41,9 +42,13 @@ def _death_age(rng, shape):
     return None   # survives the week
 
 
-def build_db(path, counts=None, now=NOW, seed=7, recent=40, sniper_share=0.5, calls_days=12, hostile=True):
+def build_db(path, counts=None, now=NOW, seed=7, recent=40, sniper_share=0.5, calls_days=12, hostile=True,
+             late_h=0):
     """A synthetic tracker database: completed 7-day cohorts with hourly candles (backfill shape), young pools with live
-    re-reads (obs), sniper reads, the call counter and a /key reading. Deterministic for a seed."""
+    re-reads (obs), sniper reads, the call counter and a /key reading. Deterministic for a seed.
+    9.12. (LT2): every pool is first seen a minute after its creation (the live collector), so survival counted from
+    the moment we saw a graduation equals survival as found; with `late_h` the completed cohorts are first seen that
+    many hours after creation (the night history, which finds a graduation a week or more later)."""
     rng = random.Random(seed)
     counts = counts or {"pump.fun": 160, "letsbonk": 60, "bags": 30}
     con = store.connect(path)
@@ -64,7 +69,8 @@ def build_db(path, counts=None, now=NOW, seed=7, recent=40, sniper_share=0.5, ca
                 name = "<script>alert(1)</script> / SOL"
             con.execute("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, liq0, peak, "
                         "launchpad) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                        (pool, tok, name, dex, created, created + (60 if young else 86400 * 8), p0, fdv0, 12000,
+                        (pool, tok, name, dex, created, created + (60 if young or not late_h else int(late_h * 3600)),
+                         p0, fdv0, 12000,
                          p0 * peak_x, lp))
 
             def price(age):
@@ -121,6 +127,19 @@ def _text(html):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
 
 
+def setUpModule():
+    # 9.12. (LT2): this file is about the tracker without the Graduation Survival 2 block: today's sections, which the
+    # page keeps when longtail/lt2 is missing or fails and for a copy on disk from before it. The page with the block
+    # is tests/test_lt2_page_offline.py.
+    global _NO_LT2
+    _NO_LT2 = mock.patch.object(L, "_lt2", return_value=None)
+    _NO_LT2.start()
+
+
+def tearDownModule():
+    _NO_LT2.stop()
+
+
 class WithData(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -142,6 +161,8 @@ class WithData(unittest.TestCase):
         L.drop_cache()
 
     def test_same_numbers_as_the_tracker(self):
+        # 9.12. (LT2): each graduation counts from the moment we first saw it; in this database every one was seen a
+        # minute after its creation, so the numbers still equal the collector's own summary (as found)
         con = store.connect(self.path)
         ref = analyze.summary(con)
         mine = L.compute(L._ro(self.path), now=NOW)
@@ -400,6 +421,93 @@ class Indexing(unittest.TestCase):
         from ui import tokens
         _t, body = tokens.page({}, now=NOW, d={"tokens": [], "pumps": []})
         self.assertIn("/hr/prezivljavanje-nakon-bondanja", body)
+
+
+class ApiCard(unittest.TestCase):
+    """9.12. (LT2): the reads of Graduation Survival 2 on the judges' card: a row for each job, one stack in the
+    chart, its legend and the daily table; every total unchanged."""
+    NEW = {"life": 310, "crash": 205, "creator": 150, "capture": 12, "cohort": 44, "dumpers": 31}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.path = os.path.join(cls.tmp.name, "survival.db")
+        build_db(cls.path, counts={"pump.fun": 60, "letsbonk": 10, "bags": 10}, calls_days=4)
+        con = sqlite3.connect(cls.path)
+        cls.before = con.execute("SELECT COALESCE(SUM(n), 0) FROM calls").fetchone()[0]
+        cls.day = con.execute("SELECT MAX(day) FROM calls").fetchone()[0]
+        for job, n in cls.NEW.items():
+            con.execute("INSERT INTO calls VALUES (?,?,?)", (cls.day, job, n))
+        con.execute("INSERT INTO calls VALUES (?,?,?)", (cls.day, "a_job_nobody_named", 7))
+        con.commit()
+        con.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {"LONGTAIL_DB": self.path})
+        self.env.start()
+        self.no_lt2 = mock.patch.object(L, "_lt2", return_value=None)
+        self.no_lt2.start()
+        L.drop_cache()
+
+    def tearDown(self):
+        self.no_lt2.stop()
+        self.env.stop()
+        L.drop_cache()
+
+    def test_usage_counts_each_new_job_by_its_name(self):
+        u = L.usage()
+        for job, n in self.NEW.items():
+            self.assertEqual(u["jobs"][job], n, job)           # not folded into "other"
+            self.assertEqual(dict(u["days"])[self.day][job], n, job)
+        self.assertEqual(u["jobs"]["other"], 7)
+        self.assertEqual(u["total"], self.before + sum(self.NEW.values()) + 7)
+        self.assertEqual(set(L.LT2_JOBS), set(self.NEW))
+        for job in L.LT2_JOBS:
+            self.assertIn(job, L.JOBS)
+            self.assertIn(job, L.JOB_COLOR)
+            name, eps, why, reads = L.JOBS[job]
+            self.assertTrue(name and eps and why, job)
+            self.assertEqual(L.job_name(job), name)
+
+    def test_stacked_sums_the_new_jobs_and_keeps_the_total(self):
+        d = dict(self.NEW, live=100, hist=50, other=7)
+        s = L.stacked(d)
+        self.assertEqual(s, {"lt2": sum(self.NEW.values()), "live": 100, "hist": 50, "other": 7})
+        self.assertEqual(sum(s.values()), sum(d.values()))
+        self.assertEqual(L.stacked({}), {})
+        self.assertEqual(L.job_name("lt2"), "Graduation Survival 2 reads")
+        self.assertEqual(len({L.JOB_COLOR[j] for j in L.LT2_JOBS} | {L.JOB_COLOR["lt2"]}), 1)   # one colour, one stack
+
+    def test_the_card_has_a_row_for_each_job_and_one_stack_in_the_chart(self):
+        html = L.api_page("en")
+        total = self.before + sum(self.NEW.values()) + 7
+        self.assertIn(f"<b>{L._num(total, 'en')}</b><span>calls counted by the tracker</span>", html)
+        jobs = html[html.index("<h2 id=jobs"):html.index("<h2 id=table")]
+        for job, n in self.NEW.items():
+            name = L.job_text(job)[0]
+            self.assertIn(f"{L.esc(name)}: {L._num(n, 'en')} calls (", jobs, job)
+        self.assertEqual(jobs.count("<div><b><span class=lt-dot"), len(L.grouped(L.usage())["jobs"]))
+        leg = html[html.index("<div class=lt-leg>"):html.index("<h2 id=pace")]
+        self.assertEqual(leg.count("Graduation Survival 2 reads"), 1)
+        for job in self.NEW:
+            self.assertNotIn(f">{L.esc(L.job_text(job)[0])}<", leg, job)
+        table = html[html.index("<h2 id=table"):]
+        head = table[:table.index("</tr>")]
+        self.assertEqual(head.count("<th class=n>Graduation Survival 2 reads</th>"), 1)
+        row = re.search(rf"<tr><td>{self.day}</td>(.*?)</tr>", table).group(1)
+        cells = [int(c.replace(",", "")) for c in re.findall(r"<td class=n>(?:<b>)?([\d,]+)", row)]
+        self.assertIn(sum(self.NEW.values()), cells)            # one column holds the six jobs of that day
+        day_total = sum(dict(L.usage()["days"])[self.day].values())
+        self.assertIn(day_total, cells)                          # the day's total is unchanged by the stacking
+        for job in self.NEW:
+            for ep, _note in L.job_text(job)[1]:
+                self.assertIn(L.esc(ep), jobs, job)
+        self.assertNotIn("\u2014", html[html.index("<section class=ph1>"):])
+        self.assertIn('<meta name=robots content="noindex,follow">', html.split("</head>", 1)[0])
 
 
 if __name__ == "__main__":

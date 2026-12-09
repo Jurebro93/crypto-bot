@@ -68,6 +68,19 @@ def _add_old_pool(path, days_ago=60, pool="OutsideWindowPooL11111111111111111111
     con.close()
 
 
+def setUpModule():
+    # 9.12. (LT2): this file is about the tracker without the Graduation Survival 2 block: today's sections, which the
+    # page keeps when longtail/lt2 is missing or fails and for a copy on disk from before it. The page with the block
+    # is tests/test_lt2_page_offline.py.
+    global _NO_LT2
+    _NO_LT2 = mock.patch.object(L, "_lt2", return_value=None)
+    _NO_LT2.start()
+
+
+def tearDownModule():
+    _NO_LT2.stop()
+
+
 class First30Window(unittest.TestCase):
     """H16a: the first-30-minute section says which days it covers and compares with all graduations of those days."""
     @classmethod
@@ -95,7 +108,7 @@ class First30Window(unittest.TestCase):
         a, b = min(created), max(created)
         self.assertEqual(d["first30_win"], [a, b])
         same = [r for r in rows if a <= r["created_ts"] <= b]
-        self.assertEqual(d["first30_all"], L._lite(same, NOW))
+        self.assertEqual(d["first30_all"], L._lite(same, NOW, entry=False))   # 9.12. (LT2): this row stays as found
         self.assertEqual(d["first30_all"]["n"], len(same))
         self.assertGreater(d["first30_all"]["n"], d["n_snipers"])   # more than the split groups: every graduation
 
