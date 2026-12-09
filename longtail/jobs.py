@@ -38,7 +38,8 @@ Owner, 8.12.2026 (Graduation Survival 2): what the richer tracker reads is colle
 under its own name in `calls` and switched in longtail/config.json:
 
   creator   the token's creator from the pump.fun curve account and the wallet check (longtail/creators.py): Solana
-            RPC only, no CoinGecko call, so it does not wait for the allowance.
+            RPC only, no CoinGecko call, so it does not wait for the allowance. Its GT pass (CoinGecko's token info,
+            1 call a token, for every graduation) runs last in the turn, inside the allowance, counted as "creator".
   capture   what CoinGecko's list still returns for the creation hours we watched (longtail/capture.py).
   life      day candles of graduations alive after their first week, to 90 days (longtail/life.py).
   crash     the rug flag from the minute candles of the first 6 h, for graduations read before the flag existed
@@ -537,14 +538,16 @@ def _opt(name, log=print):
 
 class Lt2:
     """The lt2 jobs inside the loop: one turn runs each job that is switched on once, in this order: creator (free
-    RPC), capture, life, crash, cohort. Every step runs under its own job name in `calls`, takes at most
+    RPC), capture, life, crash, cohort, creator_gt (the creator job's CoinGecko pass: counted as "creator", switched
+    with "creator", with its own wait). Every step runs under its own job name in `calls`, takes at most
     min(BATCH, what is left of the allowance) calls, and is wrapped: a step that raises is logged (once per message)
     and its job waits LT2_COOL_S; a job with nothing to do is asked again after IDLE_S. A turn that already took
     LT2_PASS_S starts no further step (live discovery is next); the following turn starts with the job that was cut,
     so every job gets its turn. capture takes at most LT2_CAPTURE_DAY calls a UTC day."""
-    ORDER = ("capture", "life", "crash", "cohort")
+    ORDER = ("capture", "life", "crash", "cohort", "creator_gt")
     DAY_CAP = {"capture": LT2_CAPTURE_DAY}    # a busy DEX can cost 20 calls an hour: the rug flag and day candles go on
-    IDLE_S = {"creator": 600, "capture": 300, "life": 60, "crash": 300, "sellers": 600}
+    IDLE_S = {"creator": 600, "capture": 300, "life": 60, "crash": 300, "sellers": 600, "creator_gt": 600}
+    JOB = {"creator_gt": "creator"}           # a step -> its job name in `calls` and its switch (default: the step)
 
     def __init__(self, con, gk, budget, log=print, rpc=None):
         self.con, self.gk, self.b, self.log = con, gk, budget, log
@@ -564,7 +567,7 @@ class Lt2:
     def _run(self, job, now, fn):
         """fn() under the job's name. Returns what it returns (calls used); 0 after an error, which is logged and
         makes the job wait. Never raises."""
-        prev, self.b.job = self.b.job, job
+        prev, self.b.job = self.b.job, self.JOB.get(job, job)
         try:
             return int(fn() or 0)
         except Exception as e:  # noqa: BLE001  one bad answer never stops the loop
@@ -612,6 +615,17 @@ class Lt2:
             return go
         if job == "crash":
             return lambda: deep.crash_step(con, gk, max_calls, now)
+        if job == "creator_gt":
+            mod = _opt("longtail.creators", self.log)
+            if getattr(mod, "gt_step", None) is None:
+                return None
+
+            def go():
+                r = mod.gt_step(con, gk, now, max_calls, log=self.log)
+                if not r["more"]:
+                    self.wait["creator_gt"] = now + self.IDLE_S["creator_gt"]   # new graduations: every 10 minutes
+                return r["calls"]
+            return go
         if job == "cohort":
             mod = _opt("longtail.kohorta", self.log)
             if mod is None:
@@ -637,7 +651,7 @@ class Lt2:
         order = self.ORDER[self.first:] + self.ORDER[:self.first]
         self.first, ran = 0, 0
         for job in order:
-            if not P.on(job) or now < self.wait.get(job, 0) or (left <= 0 and job != "cohort"):
+            if not P.on(self.JOB.get(job, job)) or now < self.wait.get(job, 0) or (left <= 0 and job != "cohort"):
                 continue
             if ran and time.monotonic() - t0 > LT2_PASS_S:     # at least one step a turn, then the clock decides
                 self.first = self.ORDER.index(job)
@@ -723,7 +737,7 @@ class Lt2:
         creators = _opt("longtail.creators", self.log) if P.on("creator") else None
         gt = getattr(creators, "gt_pending", None)       # the CoinGecko creator pass, when this version has it
         if gt is not None:
-            out["creator"] = gt(self.con)
+            out["creator"] = gt(self.con, now)
         kohorta = _opt("longtail.kohorta", self.log) if P.on("cohort") else None
         return out, bool(kohorta is not None and not kohorta.done(self.con))
 
@@ -790,6 +804,11 @@ def lt2_once(what, gk, limit=None, log=print, con=None, now=None):
         return None
     start = gk.calls
     n = lt2.once(job, now, int(limit) if limit else BATCH)
+    if job == "creator":     # then its CoinGecko pass, with the same limit in CoinGecko calls
+        n += lt2.once("creator_gt", now, int(limit) if limit else BATCH)
+        mod = _opt("longtail.creators", log)
+        if getattr(mod, "gt_stopped", None) is not None and mod.gt_stopped(con):
+            log("lt2 creator: the GT pass is stopped (an answer had no developer_address; kv creator:gt_stopped)")
     con.commit()
     rpc_calls = getattr(lt2.rpc, "calls", 0)
     log(f"lt2 {job}: CoinGecko calls {gk.calls - start}, Solana RPC calls {rpc_calls}, step returned {n}")

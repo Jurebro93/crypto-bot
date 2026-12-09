@@ -52,7 +52,8 @@ SWITCHES = {
 LT2 = {
     "life": "day candles after day 7 (tables daily, life)",
     "crash": "the rug flag from the minute candles of the first 6 h, re-read for older graduations (table crash)",
-    "creator": "the token's creator and the wallet check (tables creators, wallet_kind)",
+    "creator": "the token's creator (pump.fun curve by Solana RPC, then CoinGecko's token info) and the wallet check "
+               "(tables creators, wallet_kind)",
     "capture": "what CoinGecko's list still returns for the hours we watched (table capture)",
     "cohort": "the on-chain sample of older days (longtail/kohorta.py, when that module is there)",
     "dumpers": "trades around a rug for pools without stored early trades (not built yet)",
