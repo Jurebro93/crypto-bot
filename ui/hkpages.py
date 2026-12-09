@@ -97,6 +97,7 @@ T = {
                  "and 7 days after that entry, so no example reads like a sure win.",
         win_all="All winners →", win_teaser_h="Winners: tokens that went far after the entry",
         e_tool="tool's recommendation", e_rule="rule entry", e_tool_at="tool's recommendation, recorded {t}",
+        entry_at="price taken {t}",
         launched="graduated {d}", to_top="from the {e} to the top", h24="24 h after entry", d7="7 d after entry",
         now_x="today", open="Open →",
         x_of="{x} the entry price",
@@ -117,8 +118,12 @@ T = {
         w_ment="Mentions over time", c_ment="Mentions",
         w_dex="DexScreener", dex_paid="Paid DexScreener profile ordered {d}.", dex_nopaid="No paid DexScreener profile "
                                                                                           "seen.",
+        dex_orders="Paid DexScreener orders (dated):", dex_before=" (before the entry)", dex_after=" (after the entry)",
         dex_boosts="Boosts: {n}.", dex_today="Links as seen today ({d}), not at the entry:", dex_site="website",
         w_creator="Creator wallet", cr_line="Launched {l} tokens{p}: {d} died, {c} crashed fast.",
+        cr_known="Earlier graduated tokens of this creator known at the entry: {l}; {d} of them had died, {c} had "
+                 "crashed fast.",
+        cr_period="All graduations of this creator in our data: {n}, from {a} to {b}.",
         w_hold="Holders", w_look="Similar tokens that died", c_why_sim="Why similar", c_out="What happened",
         w_back="All winners", not_found="This winner is not in the analysis.",
         # wallets
@@ -184,6 +189,7 @@ T = {
                  "tog ulaza, da nijedan primjer ne izgleda kao siguran dobitak.",
         win_all="Svi pobjednici →", win_teaser_h="Pobjednici: tokeni koji su nakon ulaza otišli daleko",
         e_tool="preporuka alata", e_rule="ulaz po pravilu", e_tool_at="preporuka alata, zabilježena {t}",
+        entry_at="cijena uzeta {t}",
         launched="bondao {d}", to_top="od {e} do vrha", h24="24 h nakon ulaza", d7="7 d nakon ulaza",
         now_x="danas", open="Otvori →",
         x_of="{x} cijene pri ulazu",
@@ -203,9 +209,12 @@ T = {
         w_ment="Spominjanja kroz vrijeme", c_ment="Spominjanja",
         w_dex="DexScreener", dex_paid="Plaćeni DexScreener profil naručen {d}.",
         dex_nopaid="Plaćeni DexScreener profil nije viđen.",
+        dex_orders="Plaćene DexScreener narudžbe (s datumom):", dex_before=" (prije ulaza)", dex_after=" (nakon ulaza)",
         dex_boosts="Boostovi: {n}.", dex_today="Poveznice kako izgledaju danas ({d}), ne pri ulazu:",
         dex_site="web stranica",
         w_creator="Novčanik kreatora", cr_line="Lansirao {l} tokena{p}: {d} umrlo, {c} se naglo srušilo.",
+        cr_known="Raniji bondani tokeni ovog kreatora poznati pri ulazu: {l}; {d} ih je umrlo, {c} se naglo srušilo.",
+        cr_period="Sva bondanja ovog kreatora u našim podacima: {n}, od {a} do {b}.",
         w_hold="Holderi", w_look="Slični tokeni koji su umrli", c_why_sim="Zašto sličan", c_out="Što se dogodilo",
         w_back="Svi pobjednici", not_found="Ovog pobjednika nema u analizi.",
         wal_title="Novčanici: prvi kupci bondanih tokena", wal_h1="Novčanici",
@@ -594,8 +603,11 @@ def _entry_label(lang, e):
     "rule entry"."""
     t = T[lang]
     e = _d(e)
-    if _s(e.get("kind")) == "tool" and _isnum(e.get("ts")) and e["ts"] > 0:
-        return t["e_tool_at"].format(t=_stamp(e["ts"]) + " UTC"), True
+    # 9.12. (review): lane HK-ANALIZA's ts of a tool entry is the first candle after the recommendation; the time the
+    # tool recorded it is recorded_ts (outside the contract, optional): that one is "recorded"
+    rec = e.get("recorded_ts") if _isnum(e.get("recorded_ts")) and e["recorded_ts"] > 0 else e.get("ts")
+    if _s(e.get("kind")) == "tool" and _isnum(rec) and rec > 0:
+        return t["e_tool_at"].format(t=_stamp(rec) + " UTC"), True
     return t["e_rule"], False
 
 
@@ -817,6 +829,8 @@ def _facts(lang, w):
     e, top, a = _d(w.get("entry")), _d(w.get("top")), _d(w.get("after"))
     label, _tool = _entry_label(lang, e)
     entry = label + (f" · {_stamp(e.get('ts'))} UTC" if _isnum(e.get("ts")) and not _tool else "")
+    if _tool and _isnum(e.get("recorded_ts")) and _isnum(e.get("ts")) and _stamp(e["ts"]) != _stamp(e["recorded_ts"]):
+        entry += " · " + t["entry_at"].format(t=_stamp(e["ts"]) + " UTC")   # the candle the multiples start from
     if _isnum(e.get("mcap")):
         entry += f" · {_usd(e['mcap'], lang)}"
     top_s = _x(top.get("x_from_entry"), lang)
@@ -922,8 +936,24 @@ def _dex(lang, w):
     x = w.get("dex")
     if not isinstance(x, dict) or not x:
         return ""
-    out = [f"<p>{esc(t['dex_paid'].format(d=_stamp(x['paid_profile_ts']) + ' UTC'))}</p>"
-           if _isnum(x.get("paid_profile_ts")) else f"<p>{esc(t['dex_nopaid'])}</p>"]
+    # 9.12. (review): "not seen" only when the orders were read (lane HK-ANALIZA: orders_read); every paid order of
+    # its list (a boost, an ad) dated, not only the profile
+    out = []
+    if _isnum(x.get("paid_profile_ts")):
+        out.append(f"<p>{esc(t['dex_paid'].format(d=_stamp(x['paid_profile_ts']) + ' UTC'))}</p>")
+    elif x.get("orders_read") is not False:
+        out.append(f"<p>{esc(t['dex_nopaid'])}</p>")
+    paid = []
+    for o in _l(x.get("paid"))[:10]:
+        o = _d(o)
+        kind = _s(o.get("kind"), 40)
+        if not kind or not _isnum(o.get("ts")) or (kind == "tokenProfile" and _isnum(x.get("paid_profile_ts"))):
+            continue
+        when = t["dex_before"] if o.get("before_entry") is True else (t["dex_after"] if o.get("before_entry") is False
+                                                                       else "")
+        paid.append(f"<li>{esc(_stamp(o['ts']))} UTC: {esc(kind)}{esc(when)}</li>")
+    if paid:
+        out.append(f"<p>{esc(t['dex_orders'])}</p><ul>{''.join(paid)}</ul>")
     if _isnum(x.get("boosts")):
         out.append(f"<p>{esc(t['dex_boosts'].format(n=_num(x['boosts'], lang)))}</p>")
     socials = [(lab, _s(x.get(k), 200)) for k, lab in (("website", t["dex_site"]), ("x", "X"),
@@ -933,19 +963,34 @@ def _dex(lang, w):
         asof = _date(x.get("as_of"), lang) if _isnum(x.get("as_of")) else "–"
         out.append(f"<p>{esc(t['dex_today'].format(d=asof))}</p><ul>"
                    + "".join(f"<li>{esc(lab)}: {esc(v)}</li>" for lab, v in socials) + "</ul>")
-    return f"<h2 id=dexscreener class=s>{esc(t['w_dex'])}</h2>" + "".join(out)
+    return (f"<h2 id=dexscreener class=s>{esc(t['w_dex'])}</h2>" + "".join(out)) if out else ""
 
 
 def _creator(lang, w):
+    """The creator's record: facts with numbers and their period (owner, 8.12.), the address with its explorer link
+    when lane HK-ANALIZA lists it. 9.12. (review): its period is {from, to, n} (all the creator's graduations in our
+    data), its counts are the earlier ones known at the entry; a text period (older shape) still reads as before."""
     t = T[lang]
     c = _d(w.get("creator"))
     link = wallet_link(c.get("wallet"))
-    if not link:
+    per = c.get("period")
+    lines = []
+    if _isnum(c.get("launched")):
+        if isinstance(per, dict):
+            lines.append(t["cr_known"].format(l=_num(c.get("launched"), lang), d=_num(c.get("died"), lang),
+                                              c=_num(c.get("crashed"), lang)))
+            p = _d(per)
+            if _isnum(p.get("from")) and _isnum(p.get("to")):
+                lines.append(t["cr_period"].format(n=_num(p.get("n"), lang), a=_date(p["from"], lang),
+                                                   b=_date(p["to"], lang)))
+        else:
+            per = _s(per, 80)
+            lines.append(t["cr_line"].format(l=_num(c.get("launched"), lang), p=f" ({per})" if per else "",
+                                             d=_num(c.get("died"), lang), c=_num(c.get("crashed"), lang)))
+    if not link and not lines:
         return ""
-    per = _s(c.get("period"), 80)
-    line = t["cr_line"].format(l=_num(c.get("launched"), lang), p=f" ({per})" if per else "",
-                               d=_num(c.get("died"), lang), c=_num(c.get("crashed"), lang))
-    return f"<h2 id=creator class=s>{esc(t['w_creator'])}</h2><p>{link}</p><p>{esc(line)}</p>"
+    return (f"<h2 id=creator class=s>{esc(t['w_creator'])}</h2>" + (f"<p>{link}</p>" if link else "")
+            + "".join(f"<p>{esc(x)}</p>" for x in lines))
 
 
 HOLDER_KEYS = {   # the holder counts of lane HK-ANALIZA, named; any other key is shown as it is
