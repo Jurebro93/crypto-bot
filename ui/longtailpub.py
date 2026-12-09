@@ -1140,8 +1140,10 @@ T2 = {
                   "that was already dead when we found it is left out, so it cannot make the numbers look better. This "
                   "assumes that a graduation that is still trading stays in CoinGecko's list; we check it by reading "
                   "the list again a week later."),
-        m_capture=" Of our graduations still trading at 7 days, {x} were still listed a week later; of those already "
-                  "dead, {y}.",
+        m_capture=" Of our graduations still trading at 7 days, {x} ({k} of {n}) were still in the list when we read "
+                  "it again a week after graduation; of those already dead, {y} ({k2} of {n2}).",
+        m_capture_wait=" Whether they stay in the list is being measured: the first value comes when enough of our "
+                       "graduations are a week old.",
         m_found=("As found", "The grey line counts every graduation from its start, also the ones we found weeks "
                  "later. It is too high, because in older months many dead graduations were gone from the list before "
                  "we found them; read it as 'at most'."),
@@ -1293,8 +1295,10 @@ T2 = {
                   "dana. Token koji je već bio mrtav kad smo ga našli izostavlja se, pa ne može uljepšati brojke. "
                   "Pretpostavka je da bondanje kojim se još trguje ostaje na CoinGeckovu popisu; to provjeravamo tako "
                   "da popis ponovno pročitamo tjedan dana kasnije."),
-        m_capture=" Od naših bondanja kojima se nakon 7 dana još trgovalo, {x} je tjedan dana kasnije još bilo na "
-                  "popisu; od onih već mrtvih, {y}.",
+        m_capture=" Od naših bondanja kojima se nakon 7 dana još trgovalo, {x} ({k} od {n}) još je bilo na popisu "
+                  "kad smo ga ponovno pročitali tjedan dana nakon bondanja; od onih već mrtvih, {y} ({k2} od {n2}).",
+        m_capture_wait=" Ostaju li na popisu, još mjerimo: prva vrijednost stiže kad dovoljno naših bondanja bude "
+                       "staro tjedan dana.",
         m_found=("Kako je nađeno", "Siva linija broji svako bondanje od njegova početka, i ona koja smo našli "
                  "tjednima kasnije. Previsoka je jer su u starijim mjesecima mnoga mrtva bondanja nestala s popisa "
                  "prije nego što smo ih našli; čitaj je kao „najviše”."),
@@ -2385,7 +2389,14 @@ def _method2(lang, d, x, ck):
     s = s.format(d=_date(co["since_ts"], lang)) if co.get("since_ts") else s
     cap = x.get("capture")
     if isinstance(cap, dict) and cap.get("alive7_still_listed") is not None and cap.get("dead7_still_listed") is not None:
-        s += t["m_capture"].format(x=_pct(cap["alive7_still_listed"], lang), y=_pct(cap["dead7_still_listed"], lang))
+        # 9.12. (review N8, BR-1): each share with its n, and only from a group of at least MIN_GROUP graduations
+        n, n2 = cap.get("alive7"), cap.get("dead7")
+        if isinstance(n, int) and isinstance(n2, int) and n >= MIN_GROUP and n2 >= MIN_GROUP:
+            s += t["m_capture"].format(x=_pct(cap["alive7_still_listed"], lang), y=_pct(cap["dead7_still_listed"], lang),
+                                       k=_num(cap.get("alive7_found") or 0, lang), n=_num(n, lang),
+                                       k2=_num(cap.get("dead7_found") or 0, lang), n2=_num(n2, lang))
+        else:
+            s += t["m_capture_wait"]
     items.append((h, s))
     h, s = t["m_found"]
     if (co.get("chain_days") or 0) > 0:

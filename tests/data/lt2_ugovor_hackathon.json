@@ -14,7 +14,7 @@
     "sellers": {"pools": 2710, "first_ts": 1762560000, "last_ts": 1765152000, "ready": false},
     "entry_dropped": 1300
   },
-  "capture": {"since_ts": 1764547200, "hours": 168, "ours": 1500, "still_listed_7d": 0.62, "alive7_still_listed": 0.99, "dead7_still_listed": 0.58, "missed_live": 0.03},
+  "capture": {"since_ts": 1764547200, "hours": 168, "ours": 1500, "still_listed_7d": 0.62, "alive7_still_listed": 0.99, "dead7_still_listed": 0.58, "missed_live": 0.03, "alive7": 600, "alive7_found": 594, "dead7": 900, "dead7_found": 522},
   "curve": {
     "cps": [1, 6, 24, 72, 168, 720, 1440, 2160],
     "older_from_h": 168,

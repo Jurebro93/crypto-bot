@@ -1464,7 +1464,9 @@ def _capture(con):
         return round(a / b, 4) if b else None
     return {"since_ts": min(h for h, _d in best), "hours": len({h for h, _d in best}), "ours": ours,
             "still_listed_7d": share(ours_found, ours), "alive7_still_listed": share(alive7_found, alive7),
-            "dead7_still_listed": share(ours_found - alive7_found, dead7), "missed_live": share(extra, ours + extra)}
+            "dead7_still_listed": share(ours_found - alive7_found, dead7), "missed_live": share(extra, ours + extra),
+            # 9.12. (review N8, BR-1): the counts behind the two shares, so the page shows each with its n
+            "alive7": alive7, "alive7_found": alive7_found, "dead7": dead7, "dead7_found": ours_found - alive7_found}
 
 
 def main(argv=None):

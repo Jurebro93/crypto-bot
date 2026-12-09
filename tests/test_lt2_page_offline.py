@@ -1008,8 +1008,8 @@ class Page(unittest.TestCase):
         self.assertEqual(heads, ["Graduation", "Dead", "How we count", "As found", "Rug", "Creator", "Sellers",
                                  "Coverage", "Every number shows its n", "Data window", "Source"])
         for want in ("Since 1 Dec 2025 we see graduations within minutes",
-                     "Of our graduations still trading at 7 days, 99% were still listed a week later; of those already "
-                     "dead, 58%.",
+                     "Of our graduations still trading at 7 days, 99% (594 of 600) were still in the list when we read "
+                     "it again a week after graduation; of those already dead, 58% (522 of 900).",
                      "For 12 days of August to November we read every pump.fun migration from Solana and followed each "
                      "one, so those days have no gap.",
                      "In its first 6 hours the price fell 80% or more within 5 minutes",
@@ -1037,12 +1037,23 @@ class Page(unittest.TestCase):
             m["coverage"] = None
         with mock.patch.object(L, "_lt2", return_value=None):
             txt = text(self.page("en", blk))
-        self.assertNotIn("were still listed a week later", txt)
+        self.assertNotIn("were still in the list", txt)
+        self.assertNotIn("being measured", txt)
         self.assertNotIn("so those days have no gap", txt)
         self.assertNotIn("migrations a day on Solana", txt)
         hr = text(self.page("hr"))
         self.assertIn("U prosincu 2026. našli smo 223 bondanja dnevno; pump.fun je na Solani imao 230 migracija dnevno.", hr)
-        self.assertIn("99 % je tjedan dana kasnije još bilo na popisu; od onih već mrtvih, 58 %.", hr)
+        self.assertIn("99 % (594 od 600) još je bilo na popisu kad smo ga ponovno pročitali tjedan dana nakon bondanja; "
+                      "od onih već mrtvih, 58 % (522 od 900).", hr)
+        # review N8 / BR-1: 13 of 15 is not a share to publish; without the counts (an older block) neither
+        for cap in ({"alive7": 15, "alive7_found": 13}, {"dead7": 12}, {"alive7": None}):
+            blk = self.block()
+            blk["capture"].update(cap)
+            for lang in ("en", "hr"):
+                txt = text(self.page(lang, blk))
+                self.assertIn(L.T2[lang]["m_capture_wait"].strip(), txt)
+                self.assertNotIn("99", txt.split(L.T2[lang]["m_capture_wait"].strip())[0][-300:])
+                self.assertNotIn("13 of 15", txt)
 
     # --- states of the data
 

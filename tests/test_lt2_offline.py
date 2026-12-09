@@ -1764,7 +1764,8 @@ class Block(Big):
                 self.assertEqual(v["cp"][cp] is not None, v["ripe"][cp])
         self.assertEqual(self.d["capture"], {"since_ts": NOW2 - NOW2 % DAY - 12 * DAY, "hours": 48, "ours": 480,
                                              "still_listed_7d": 0.6, "alive7_still_listed": 1.0,
-                                             "dead7_still_listed": 0.5, "missed_live": 0.0909})
+                                             "dead7_still_listed": 0.5, "missed_live": 0.0909,
+                                             "alive7": 96, "alive7_found": 96, "dead7": 384, "dead7_found": 192})
 
 
 class BlockNinetyDays(Big):
