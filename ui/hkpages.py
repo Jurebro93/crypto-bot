@@ -621,12 +621,12 @@ def winner_card(lang, w, teaser=False):
     e_word = t["e_tool"] if tool else t["e_rule"]
     why = [_s(x, 300) for x in _l(w.get("why"))]
     why = next((x for x in why if x), "")
-    meta = " · ".join(x for x in (_s(w.get("launchpad"), 30), t["launched"].format(d=_date(w.get("graduated_ts"),
-                                                                                             lang))) if x)
+    grad = t["launched"].format(d=_date(w["graduated_ts"], lang)) if _isnum(w.get("graduated_ts")) else ""
+    meta = " · ".join(x for x in (_s(w.get("launchpad"), 30), grad, label) if x)
     if teaser:
         name, why, meta = _no_addr(name) or "?", _no_addr(why), _no_addr(meta)
     link = f"<p><a class=hkp-o href=\"{winner_path(slug, lang)}\">{esc(t['open'])}</a></p>" if slug else ""
-    return (f"<div class=hkp-card><h3>{esc(name)}</h3><p class=hkp-m>{esc(meta)} · {esc(label)}</p>"
+    return (f"<div class=hkp-card><h3>{esc(name)}</h3><p class=hkp-m>{esc(meta)}</p>"
             f"<p class=hkp-x>{esc(_x(top.get('x_from_entry'), lang))}</p>"
             f"<p class=hkp-m>{esc(t['to_top'].format(e=e_word))}</p><p>{esc(_after_line(lang, w))}</p>"
             + (f"<p>{esc(why)}</p>" if why else "") + link + "</div>")
