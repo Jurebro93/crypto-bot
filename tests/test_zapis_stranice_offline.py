@@ -198,7 +198,8 @@ class NoRecord(Base):
         self.assertIn("<b>$600.0k</b><span>Liquidity (one pool)</span>", en)
         self.assertIn("<b>$600,0k</b><span>Likvidnost (jedan pool)</span>", hr)
         self.assertIn("<b>$12.0M</b><span>Market cap</span>", en)
-        self.assertIn(">Liquidity</b>", en)                                   # the 14-day chart of that pool is drawn
+        self.assertNotIn(">Liquidity</b>", en)    # 9.12. (proposal 6): the static 14-day chart without axes is gone
+        self.assertIn('class="gf"', en)           # one real chart instead
         self.assertIn("Holders (our daily count)", en)
         self.assertIn("The holder count moved from", text(en))                # as before
         for page in (en, hr, r["peng/en"], r["peng/hr"], r["block"]):
@@ -377,8 +378,10 @@ class FdvOnly(Base):
         en, hr = pg["en"], pg["hr"]
         self.assertIn("<b>$40.0M</b><span>Fully diluted value</span>", en)
         self.assertIn("<b>$40,0M</b><span>Potpuno razrijeđena vrijednost</span>", hr)
-        self.assertIn("with a fully diluted value of $40.0M", text(en))
-        self.assertIn("s potpuno razrijeđenom vrijednošću $40,0M", text(hr))
+        # 9.12. (proposal 6, two screens): the lead sentence carries no numbers any more; the three record numbers
+        # stand once each, in the cards, so the FDV is named there and nowhere as a market cap
+        self.assertNotIn("with a fully diluted value of", text(en))
+        self.assertNotIn("s potpuno razrijeđenom vrijednošću", text(hr))
         self.assertIn('content="Mida Coin (MIDA) on Solana: fully diluted value $40.0M', en)
         self.assertIn('content="Mida Coin (MIDA) na Solani: potpuno razrijeđena vrijednost $40,0M', hr)
         for page in pg.values():
@@ -526,11 +529,12 @@ class MissingAndZero(Base):
         pg = self.pages("mida")
         self.assertIn("<b>$0</b><span>24h volume (that pool)</span>", pg["en"])
         self.assertIn("<b>$0</b><span>Volumen 24 h (taj pool)</span>", pg["hr"])
-        self.assertIn("and $0 traded in the last 24 hours", text(pg["en"]))
-        self.assertIn("i $0 trgovanja u zadnja 24 sata", text(pg["hr"]))
+        # 9.12. (proposal 6, two screens): the lead sentence has no numbers and the static liquidity chart without
+        # axes is gone; the zero is the card's, once
+        self.assertNotIn("traded in the last 24 hours", text(pg["en"]).split("Similar tokens")[0].split("More")[0])
         self.assertIn("<b>$600.0k</b><span>Liquidity (one pool)</span>", pg["en"])
-        self.assertIn(">Liquidity</b>", pg["en"])                             # that pool's own chart stays: it ends here
-        self.assertEqual(tokenstranica._liq_pts(podaci.sane(self.page_row(A)["data"]))[-1][1], 600e3)
+        for page in pg.values():
+            self.assertNotIn(">Liquidity</b>", page)                          # no static chart of liquidity
 
     def test_zero_volume_on_the_top_100_page(self):
         self.refresh()
@@ -540,8 +544,8 @@ class MissingAndZero(Base):
         pg = self.pages("peng")
         self.assertIn("<b>$0</b><span>24h volume</span>", pg["en"])
         self.assertIn("<b>$0</b><span>Volumen 24 h</span>", pg["hr"])
-        self.assertIn("and $0 traded in the last 24 hours", text(pg["en"]))
-        for page in pg.values():
+        for page in pg.values():                                              # 9.12.: the lead has no numbers now
+            self.assertEqual(page.count("<b>$0</b>"), 1)
             self.assertFalse(self.has(page, ("$2.0M", "$2,0M")))
 
     def test_zero_liquidity_is_a_zero_not_a_dash(self):
@@ -562,10 +566,9 @@ class MissingAndZero(Base):
         pg = self.pages("mida")
         self.assertIn("<b>$0</b><span>Liquidity (one pool)</span>", pg["en"])
         self.assertIn("<b>$0</b><span>Likvidnost (jedan pool)</span>", pg["hr"])
-        self.assertIn("$0 of liquidity", text(pg["en"]))
-        self.assertIn("$0 likvidnosti", text(pg["hr"]))
-        for page in pg.values():
-            self.assertNotIn("<b>–</b><span>Li", page)
+        for page in pg.values():                                              # 9.12.: the zero is the card's; the lead
+            self.assertNotIn("<b>–</b><span>Li", page)                       # sentence carries no numbers any more
+            self.assertNotIn("of liquidity", text(page).split("More")[0])
         self.assertEqual(tokenstranica._liq({"liq": 0}, "en"), "–")           # without a record: as it always was
         self.assertEqual(tokenstranica._liq({"liq": None, "zapis": {}}, "en"), "–")
 
@@ -575,8 +578,7 @@ class MissingAndZero(Base):
         pg = self.pages("peng")
         self.assertIn("<b>$0</b><span>Liquidity (one pool)</span>", pg["en"])
         self.assertIn("<b>$0</b><span>Likvidnost (jedan pool)</span>", pg["hr"])
-        self.assertIn("$0 of liquidity", text(pg["en"]))
-        for page in pg.values():
+        for page in pg.values():                                              # 9.12.: the lead has no numbers now
             self.assertFalse(self.has(page, ("$3.0M", "$3,0M")))
 
 

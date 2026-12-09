@@ -70,19 +70,20 @@ class Recenica(Base):
         self.classes()
         for slug, name in (("xaut0", "Tether Gold"), ("cards", "Collector Crypt"), ("geod", "Geodnet Token")):
             en, hr = self.lead(slug, "en"), self.lead(slug, "hr")
-            self.assertTrue(en.startswith(f"{name} is a Solana token with a market cap of "), en)
-            self.assertTrue(hr.startswith(f"{name} je Solana token s tržišnom vrijednošću "), hr)
+            # 9.12. (proposal 6, two screens): the lead sentence carries no numbers; the cards hold them once each
+            self.assertTrue(en.startswith(f"{name} is a Solana token."), en)
+            self.assertTrue(hr.startswith(f"{name} je Solana token."), hr)
             self.assertNotIn("meme coin", en + hr)
         for slug, name in (("pengu", "Pudgy Penguins"), ("dog", "Dog Coin")):
-            self.assertTrue(self.lead(slug, "en").startswith(f"{name} is a Solana meme coin with a market cap of "))
-            self.assertTrue(self.lead(slug, "hr").startswith(f"{name} je Solana meme coin s tržišnom vrijednošću "))
+            self.assertTrue(self.lead(slug, "en").startswith(f"{name} is a Solana meme coin."))
+            self.assertTrue(self.lead(slug, "hr").startswith(f"{name} je Solana meme coin."))
 
     def test_without_the_class_store_the_sentence_is_neutral_not_wrong(self):
-        self.assertIn("is a Solana token with", self.lead("pengu", "en"))        # no tag known yet: no claim
-        self.assertIn("is a Solana token with", self.lead("xaut0", "en"))
-        self.assertIn("is a Solana meme coin with", self.lead("dog", "en"))      # the mint itself is the evidence
+        self.assertIn("is a Solana token.", self.lead("pengu", "en"))           # no tag known yet: no claim
+        self.assertIn("is a Solana token.", self.lead("xaut0", "en"))
+        self.assertIn("is a Solana meme coin.", self.lead("dog", "en"))         # the mint itself is the evidence
         with mock.patch.object(vrata, "je_meme", side_effect=RuntimeError("x")):
-            self.assertIn("is a Solana token with", self.lead("dog", "en"))      # the gate unreadable: neutral
+            self.assertIn("is a Solana token.", self.lead("dog", "en"))         # the gate unreadable: neutral
         # the rest of the sentence is the same in both forms
         a = tokenstranica.L["en"]["lead"].replace("meme coin", "token")
         self.assertEqual(a, tokenstranica.L["en"]["lead_n"])

@@ -404,7 +404,12 @@ class Frozen(Base):
         con.close()
         public._cache.clear()
         html = self.html("/coin/peng")[1]
-        self.assertIn(str(DAY0 - 5 * D), html)                      # the list's own prices by day
+        # 9.12. (proposal 6): the chart is graf's; its table names each day instead of carrying raw timestamps
+        from ui import graf
+        chart = re.search(r'<figure class="gf" id="gf-c">.*?</figure>', html, re.S).group(0)
+        self.assertIn(">%s<" % graf._when(DAY0 - 5 * D, "day", "en"), chart)    # the list's own prices by day
+        self.assertIn(">%s<" % graf._when(DAY0 - D, "day", "en"), chart)
+        self.assertNotIn(graf._when(self.OLD0 + 29 * D, "day", "en"), chart)  # not the candles that ended weeks ago
         self.assertNotIn(str(self.OLD0 + 29 * D), html)
 
     def test_frozen_page_never_falls_back_to_candles_that_ended_weeks_ago(self):

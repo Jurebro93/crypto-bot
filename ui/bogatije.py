@@ -2,7 +2,7 @@
 
 Shared, data-only building blocks for the influencer profile (ui/public.profile) and both coin page templates
 (ui/public.coin_page for the top 100, ui/tokenstranica.page for midcaps), EN + HR:
-    chart(...)        inline SVG price / market cap history with metric and range toggles and tap tooltips
+    chart(...)        the token chart (ui/graf.py): price, volume, range band, call and wallet markers
     scatter(...)      inline SVG of calls: date vs 24 h result, green up / red down, tap tooltips
     simulator(...)    "if you had followed every call": buy size, exit rule, cost (never under 3 %), in inline JS from
                       the measured outcomes embedded as a JSON data island; the default result is rendered on the server
@@ -31,8 +31,8 @@ _IDX = {"1h": "r1h", "6h": "r6h", "24h": "r24h"}
 T = {
     "en": dict(
         px="Price", mc="Market cap", all="All", rng="{n}D", hi="high", lo="low",
-        ch_h="{sym} price and market cap history", ch_note="Daily closes from our own data. Tap the chart for a day's value.",
-        ch_cap="{d0} → {d1}: {v0} → {v1}",
+        ch_h="{sym} price history", ch_note="Daily closes and volume from our own data. Tap the chart for a day's numbers.",
+        ch_vol="Daily volume", ch_band="Range",
         sc_h="Every measured call on a timeline", sc_note="Each dot is one clean call: when it was posted and where the "
              "price was 24 hours later. Tap a dot for the token and the result.",
         sc_up="higher after 24 h ({n})", sc_dn="lower after 24 h ({n})", sc_24="24 h", sc_1h="1 h",
@@ -65,9 +65,9 @@ T = {
     ),
     "hr": dict(
         px="Cijena", mc="Tržišna vrijednost", all="Sve", rng="{n} d", hi="vrh", lo="dno",
-        ch_h="{sym}: povijest cijene i tržišne vrijednosti", ch_note="Dnevna zatvaranja iz naših podataka. Dodirni graf "
-                                                                    "za vrijednost pojedinog dana.",
-        ch_cap="{d0} → {d1}: {v0} → {v1}",
+        ch_h="{sym}: povijest cijene", ch_note="Dnevna zatvaranja i promet iz naših podataka. Dodirni graf za brojke "
+                                               "pojedinog dana.",
+        ch_vol="Dnevni promet", ch_band="Raspon",
         sc_h="Svaki izmjereni poziv na vremenskoj crti", sc_note="Svaka točka je jedan čisti poziv: kad je objavljen i "
              "gdje je cijena bila 24 sata kasnije. Dodirni točku za token i rezultat.",
         sc_up="viša nakon 24 h ({n})", sc_dn="niža nakon 24 h ({n})", sc_24="24 h", sc_1h="1 h",
@@ -85,7 +85,7 @@ T = {
         cmp_rows=("Viša sat nakon objave", "Doseglo +15 % unutar 24 h", "Medijan nakon 24 h"),
         cmp_note="Medijan {a} računa s dovoljno čistih izmjerenih poziva.",
         rug_h="Provjera ruga na prvi pogled", rug_pass="Prolazi {ok} od {n} provjera",
-        rug_flag="Naš filtar označio ga je kao rug {d}.",
+        rug_flag="Naš filtar označio ga je kao rug {d}",   # the Croatian date ends with its own period
         rug_note="Izmjereni podaci s blockchaina iz zadnje provjere ({d}), a ne optužba ni jamstvo.",
         rug_note_nd="Izmjereni podaci s blockchaina, a ne optužba ni jamstvo.",
         auth_conf="izvori se ne slažu",
@@ -148,43 +148,12 @@ letter-spacing:-.01em;overflow-wrap:anywhere}.rq-o>span{color:var(--mut);font-si
 JS = r"""(()=>{const hr=document.documentElement.lang==='hr';
 const loc=s=>hr?s.replace(/,/g,'\u0001').replace(/\./g,',').replace(/\u0001/g,'.'):s;
 const e=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const usd=x=>{if(x==null)return'–';const a=Math.abs(x),g=x<0?'-':'';for(const[d,s]of[[1e9,'B'],[1e6,'M'],[1e3,'k']])
- if(a>=d)return loc(g+'$'+(a/d).toFixed(1)+s);return loc(g+'$'+a.toFixed(0))};
-const price=p=>{if(!p)return'–';if(p>=1)return loc('$'+p.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}));
- if(p>=.01)return loc('$'+p.toFixed(4));return loc('$'+p.toFixed(Math.min(14,3-Math.floor(Math.log10(p)))))};
-const int=x=>loc(Math.round(x).toLocaleString('en-US'));
 const money=x=>loc((x<0?'-':'')+'$'+Math.round(Math.abs(x)).toLocaleString('en-US'));
 const pct=x=>x==null?'–':((x>=0?'+':'')+(x*100).toFixed(0)+'%');
 const share=x=>(x*100).toFixed(0)+'%';
 const day=t=>new Date(t*1000).toISOString().slice(0,10);
-const F={price,usd,int};
 const place=(box,tip,x,y)=>{tip.hidden=false;const w=box.clientWidth,tw=tip.offsetWidth,th=tip.offsetHeight;
  let l=Math.min(Math.max(0,x-tw/2),Math.max(0,w-tw)),t=y-th-12;if(t<0)t=y+14;tip.style.left=l+'px';tip.style.top=t+'px'};
-const geo=(P,W,H,pd)=>{const t0=P[0][0],t1=P[P.length-1][0];let lo=Infinity,hi=-Infinity;P.forEach(p=>{lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])});
- if(hi===lo){hi=hi*1.01+1e-12;lo=lo*.99}const X=t=>(t-t0)/((t1-t0)||1)*W,Y=v=>pd+(1-(v-lo)/(hi-lo))*(H-2*pd);
- const d=P.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ');return{X,Y,d,lo,hi}};
-document.querySelectorAll('.rq-ch').forEach(box=>{let D;try{D=JSON.parse(document.getElementById(box.dataset.d).textContent)}catch(x){return}
- const svg=box.querySelector('svg'),ln=svg.querySelector('.ln'),ar=svg.querySelector('.ar'),vl=svg.querySelector('.vl'),
- plot=box.querySelector('.rq-plot'),tip=box.querySelector('.rq-tip'),dot=box.querySelector('.rq-dot'),hi=box.querySelector('.rq-hi'),
- lo=box.querySelector('.rq-lo'),cap=box.querySelector('.rq-cap');const W=640,H=+svg.dataset.h,pd=12;let m=box.dataset.m,r=+box.dataset.r,P=[],G=null;
- const draw=()=>{const all=D.s[m]||[];const last=all.length?all[all.length-1][0]:0;P=r?all.filter(p=>p[0]>=last-r*86400):all;
-  if(P.length<2)return;G=geo(P,W,H,pd);const f=F[D.f[m]];ln.setAttribute('d',G.d);ar.setAttribute('d',G.d+' L'+W+','+H+' L0,'+H+' Z');
-  const up=P[P.length-1][1]>=P[0][1],col=m==='px'?(up?'#16a34a':'#dc2626'):'#4f46e5';ln.setAttribute('stroke',col);
-  svg.querySelectorAll('stop').forEach(s=>s.setAttribute('stop-color',col));dot.style.borderColor=col;
-  hi.textContent=D.l.hi+' '+f(G.hi);lo.textContent=D.l.lo+' '+f(G.lo);const c=P[P.length-1][1]/P[0][1]-1;
-  cap.innerHTML=e(D.l.cap.replace('{d0}',day(P[0][0])).replace('{d1}',day(P[P.length-1][0])).replace('{v0}',f(P[0][1])).replace('{v1}',f(P[P.length-1][1])))
-   +' (<span class='+(c>0?'pos':c<0?'neg':'mut')+'>'+pct(c)+'</span>)';hide()};
- const hide=()=>{tip.hidden=true;dot.hidden=true;vl.setAttribute('opacity',0)};
- const show=ev=>{if(!G)return;const rc=svg.getBoundingClientRect(),fx=(ev.clientX-rc.left)/rc.width;const tt=P[0][0]+fx*(P[P.length-1][0]-P[0][0]);
-  let b=0;P.forEach((p,i)=>{if(Math.abs(p[0]-tt)<Math.abs(P[b][0]-tt))b=i});const p=P[b],x=G.X(p[0])/W*rc.width,y=G.Y(p[1])/H*rc.height;
-  vl.setAttribute('x1',G.X(p[0]));vl.setAttribute('x2',G.X(p[0]));vl.setAttribute('opacity',1);dot.hidden=false;dot.style.left=x+'px';dot.style.top=y+'px';
-  tip.innerHTML=e(day(p[0]))+' · <b>'+e(F[D.f[m]](p[1]))+'</b>';place(plot,tip,x,y)};
- svg.addEventListener('pointermove',show);svg.addEventListener('pointerdown',show);
- svg.addEventListener('pointerleave',ev=>{if(ev.pointerType==='mouse')hide()});
- document.addEventListener('pointerdown',ev=>{if(!plot.contains(ev.target))hide()});
- box.querySelectorAll('button[data-m],button[data-r]').forEach(b=>b.addEventListener('click',()=>{
-  if(b.dataset.m){m=b.dataset.m;box.querySelectorAll('button[data-m]').forEach(x=>x.classList.toggle('on',x===b))}
-  else{r=+b.dataset.r;box.querySelectorAll('button[data-r]').forEach(x=>x.classList.toggle('on',x===b))}draw()}));draw()});
 document.querySelectorAll('.rq-sc').forEach(box=>{let D;try{D=JSON.parse(document.getElementById(box.dataset.d).textContent)}catch(x){return}
  const svg=box.querySelector('svg'),plot=box.querySelector('.rq-plot'),tip=box.querySelector('.rq-tip'),cs=[...svg.querySelectorAll('circle[data-i]')];let on=null;
  const show=ev=>{const rc=svg.getBoundingClientRect(),k=rc.width/640;let best=null,bd=1e9;cs.forEach(c=>{
@@ -281,71 +250,56 @@ def _sym(sym, token=""):
     return _P()._sym(sym, token)
 
 
-# ---------- price / market cap chart ----------------------------------------------------------------------------------
-
-def _geo(pts, w, h, pad):
-    t0, t1 = pts[0][0], pts[-1][0]
-    lo, hi = min(v for _, v in pts), max(v for _, v in pts)
-    if hi == lo:
-        hi, lo = hi * 1.01 + 1e-12, lo * 0.99
-
-    def X(t):
-        return (t - t0) / ((t1 - t0) or 1) * w
-
-    def Y(v):
-        return pad + (1 - (v - lo) / (hi - lo)) * (h - 2 * pad)
-    d = " ".join(f"{'L' if i else 'M'}{X(t):.1f},{Y(v):.1f}" for i, (t, v) in enumerate(pts))
-    return d, lo, hi
-
-
 def _fmt(kind, lang):
     P = _P()
     return {"price": lambda v: P._price(v, lang), "usd": lambda v: P._usd(v, lang),
             "int": lambda v: P._int(round(v), lang)}[kind]
 
 
+# ---------- the token chart (ui/graf.py) --------------------------------------------------------------------------------
+
+CHART_RANGES = (7, 30, 90, 180)   # the snapshot keeps 180 daily closes (tokenstranice/podaci.sections)
+
+
 def chart(cid, sym, series, lang):
-    """series: {"px": [(day ts, price)], "mc": [(day ts, market cap)]} oldest first (either may be missing). "" when no
-    metric has 2+ points. Metric buttons only for metrics with data; range buttons only for ranges that are a real
-    subset of the history (with 2+ points in them)."""
+    """The ONE chart of both coin page templates (9.12., audit of 7 Dec, proposal 6: one chart code path, ui/graf.py):
+    the price as a line from daily closes (candles where a row carries open, high and low), the daily volume as bars
+    under it, the range band(s) and markers for the first call of each account and for the NUMBER of tracked wallets
+    that bought on a day (never an address). Range tabs 7 / 30 / 90 / 180 days, 30 days first.
+    series: {"px": [(day ts, close)] or [(ts, o, h, l, c)], "vol": [(day ts, usd)], "band": [(ts, low, high[, end ts])],
+    "marks": [(ts, "call" | "buy", count, label)]}, oldest first, every key optional. "mc" is accepted and not drawn:
+    one axis per panel, and the market cap moves with the price. "" with fewer than two closes. The page appends
+    graf.assets() once. Never raises."""
+    from ui import graf
     t = T[lang]
-    kinds = {"px": "price", "mc": "usd"}
-    s = {k: [(int(a), float(b)) for a, b in (series.get(k) or []) if b is not None and b > 0] for k in kinds}
-    s = {k: v for k, v in s.items() if len(v) >= 2}
-    if not s:
+    try:
+        px = []
+        for row in series.get("px") or []:
+            row = tuple(row)
+            if len(row) >= 5 and all(v is not None and v > 0 for v in row[1:5]):
+                px.append((int(row[0]), float(row[1]), float(row[2]), float(row[3]), float(row[4])))
+            elif len(row) >= 2 and row[1] is not None and row[1] > 0:
+                px.append((int(row[0]), float(row[1])))
+        if len(px) < 2:
+            return ""
+        ser = [{"kind": "candles", "name": t["px"], "fmt": "price", "data": px}]
+        vol = [(int(a), float(b)) for a, b in (tuple(x)[:2] for x in series.get("vol") or []) if b is not None and b >= 0]
+        if len(vol) >= 2:
+            ser.append({"kind": "bars", "name": t["ch_vol"], "fmt": "usd", "data": vol})
+        if series.get("band"):
+            ser.append({"kind": "band", "name": t["ch_band"], "fmt": "price", "data": list(series["band"])})
+        if series.get("marks"):
+            ser.append({"kind": "markers", "data": list(series["marks"])})
+        o = {"title": t["ch_h"].format(sym=sym), "note": t["ch_note"], "ranges": CHART_RANGES, "default": "30d"}
+        out = graf.html(cid, ser, o, lang)
+        if not out:   # under four closes no range tab can be drawn: the whole history in one view
+            o.pop("ranges")
+            o.pop("default")
+            out = graf.html(cid, ser, o, lang)
+        return out
+    except Exception as e:  # noqa: BLE001 - the page never breaks over its chart
+        print(f"chart {cid}: {type(e).__name__}: {e}"[:200], flush=True)
         return ""
-    m = "px" if "px" in s else "mc"
-    pts = s[m]
-    span = (pts[-1][0] - pts[0][0]) / DAY
-    ranges = [n for n in (7, 30, 90, 180) if span > n + 1 and sum(1 for p in pts if p[0] >= pts[-1][0] - n * DAY) >= 2]
-    W, H = 640, 220
-    d, lo, hi = _geo(pts, W, H, 12)
-    f = _fmt(kinds[m], lang)
-    up = pts[-1][1] >= pts[0][1]
-    col = ("#16a34a" if up else "#dc2626") if m == "px" else "#4f46e5"
-    c = pts[-1][1] / pts[0][1] - 1
-    did = f"rqd-{cid}"
-    btn_m = ("<div class=rq-tg role=group>" + "".join(
-        f"<button type=button data-m={k}{' class=on' if k == m else ''}>{t[k]}</button>" for k in kinds if k in s)
-             + "</div>") if len(s) > 1 else ""
-    btn_r = ("<div class=rq-tg role=group>" + "".join(f"<button type=button data-r={n}>{t['rng'].format(n=n)}</button>"
-                                                       for n in ranges)
-             + f"<button type=button data-r=0 class=on>{t['all']}</button></div>") if ranges else ""
-    cap = t["ch_cap"].format(d0=_day(pts[0][0]), d1=_day(pts[-1][0]), v0=f(pts[0][1]), v1=f(pts[-1][1]))
-    data = {"s": {k: [[a, b] for a, b in v] for k, v in s.items()}, "f": {k: kinds[k] for k in s},
-            "l": {"hi": t["hi"], "lo": t["lo"], "cap": t["ch_cap"]}}
-    svg = (f"<svg viewBox='0 0 {W} {H}' data-h={H} preserveAspectRatio=none style='height:{H}px' role=img "
-           f"aria-label=\"{esc(t['ch_h'].format(sym=sym))}\"><defs><linearGradient id=g{did} x1=0 y1=0 x2=0 y2=1>"
-           f"<stop offset=0 stop-color='{col}' stop-opacity=.2 /><stop offset=1 stop-color='{col}' stop-opacity=0 />"
-           f"</linearGradient></defs><path class=ar d='{d} L{W},{H} L0,{H} Z' fill='url(#g{did})'/>"
-           f"<path class=ln d='{d}' fill=none stroke='{col}' stroke-width=2.2 stroke-linejoin=round "
-           f"vector-effect=non-scaling-stroke /><line class=vl x1=0 x2=0 y1=0 y2={H} stroke='var(--mut)' "
-           f"stroke-dasharray=3,3 vector-effect=non-scaling-stroke opacity=0 /></svg>")
-    return (f"<div class='rq rq-ch' data-d={did} data-m={m} data-r=0><h3>{esc(t['ch_h'].format(sym=sym))}</h3>"
-            f"<p class=mut>{t['ch_note']}</p>{btn_m}{btn_r}<div class=rq-plot>{svg}"
-            f"<span class=rq-hi>{t['hi']} {f(hi)}</span><span class=rq-lo>{t['lo']} {f(lo)}</span>"
-            f"<div class=rq-dot hidden></div><div class=rq-tip hidden></div></div>"
-            f"<div class=rq-cap>{esc(cap)} (<span class={_clsv(c)}>{_pct(c, True)}</span>)</div>{_island(did, data)}</div>")
 
 
 # ---------- calls scatter ---------------------------------------------------------------------------------------------

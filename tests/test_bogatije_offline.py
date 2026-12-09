@@ -66,18 +66,25 @@ class Units(unittest.TestCase):
             self.assertNotIn(word, B.rug_qa("S", [], lang, flag_ts=1_800_000_000, meme=False)[1])
 
     def test_chart_ranges_and_escaped_island(self):
+        # 9.12. (proposal 6): the token chart is graf's (axes, ranges as radio tabs, a table under it); the old
+        # canvas-free SVG with its JSON island and the market cap line are gone. The title is still escaped.
         now = 1_800_000_000 // D * D
         px = [(now - k * D, 1 + k / 100) for k in range(60)][::-1]
-        html = B.chart("x", "<b>EVIL</script>", {"px": px, "mc": [(t, v * 1e6) for t, v in px]}, "en")
-        self.assertIn("data-r=7", html)
-        self.assertIn("data-r=30", html)
-        self.assertNotIn("data-r=90", html)                 # 59 days of history: 90 d would be the same as All
-        self.assertIn("data-m=mc", html)
+        html = B.chart("x", "<b>EVIL</script>", {"px": px, "vol": [(t, 1e6) for t, _ in px]}, "en")
+        self.assertTrue(html.startswith('<figure class="gf" id="gf-x">'), html[:80])
+        labels = re.findall(r'<label for="gf-x-\d">([^<]+)</label>', html)
+        self.assertEqual(labels, ["7D", "30D", "90D"])     # 59 days of history: 180 d would be the same picture as 90 d
+        self.assertEqual(re.findall(r'id="(gf-x-\d)" aria-label="[^"]+" checked>', html), ["gf-x-1"])   # 30 days first
+        self.assertIn('class="gf-y"', html)                 # a price axis
+        self.assertIn('class="gf-x"', html)                 # a time axis
         self.assertNotIn("<b>EVIL", html)
         self.assertNotIn("EVIL</script>", html)
-        d = _island(html, "rqd-")
-        self.assertEqual(len(d["s"]["px"]), 60)
-        self.assertEqual(d["f"], {"px": "price", "mc": "usd"})
+        self.assertNotIn("rqd-", html)                      # no JSON island any more
+        self.assertNotIn("data-m=mc", html)
+        self.assertEqual(B.chart("x", "S", {"px": px[:1]}, "en"), "")       # one close is no chart
+        short = B.chart("x", "S", {"px": px[:3]}, "en")                      # three closes: one view, no range tabs
+        self.assertIn('class="gf"', short)
+        self.assertNotIn("<label for=", short)
 
     def test_scatter_and_simulator_server_render(self):
         calls = [dict(c, ts=1_700_000_000 + i * D) for i, c in enumerate(self.CALLS * 3)]
@@ -178,13 +185,17 @@ class Pages(TT.Base):
         self.refresh()
         code, html = self.html("/coin/mida")
         self.assertEqual(code, 200)
-        for s in ("class='rq rq-ch'", "MIDA price and market cap history", "data-m=mc", "Rug check at a glance",
+        # 9.12. (proposal 6): one graf chart of the price (axes, ranges), the old rq-ch chart and its market cap line
+        # are gone; the sections below now sit behind one "More"
+        for s in ('<figure class="gf" id="gf-t">', "MIDA price history", "Rug check at a glance",
                   "Who holds the supply", "Over the last ", "clean influencer calls of MIDA by 3 accounts",
                   "Every measured call on a timeline", "Influencers who called MIDA", 'href="/influencer/goodcaller"',
                   "Is MIDA a rug pull?", "On our last check MIDA passed", '"dateModified"', "Updated ",
                   'href="/rug-check"', 'href="/check-influencer"', 'href="/pricing"'):
             self.assertIn(s, html, s)
-        self.assertEqual(html.count("<svg viewBox='0 0 640 220'"), 1)     # one interactive chart, price not drawn twice
+        self.assertEqual(html.count("<svg viewBox='0 0 640 220'"), 0)     # no static chart without axes
+        self.assertEqual(html.count('<figure class="gf"'), 1)               # one chart, price not drawn twice
+        self.assertEqual(html.count("<details class=tkv-more"), 1)
         ld = [json.loads(x) for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)]
         names = [q["name"] for x in ld if x["@type"] == "FAQPage" for q in x["mainEntity"]]
         self.assertIn("Is MIDA a rug pull?", names)
@@ -200,7 +211,7 @@ class Pages(TT.Base):
         self.assertIn("Rug check at a glance", html)
         self.assertIn("Is PENG a rug pull?", html)
         self.assertIn('href="/rug-check/peng"', html)
-        for s in ("class='rq rq-sc'", "Influencers who called", "class='rq rq-ch'"):
+        for s in ("class='rq rq-sc'", "Influencers who called", "class='rq rq-ch'", 'class="gf"'):
             self.assertNotIn(s, html, s)
         self.refresh()
         code, html = self.html("/coin/thin")

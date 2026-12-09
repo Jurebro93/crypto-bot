@@ -79,8 +79,15 @@
   koji umru ili se naglo sruše prikazuju se javno na trackeru, hackathon stranici i provjeri tokena (druga iznimka uz
   tablicu kitova); samo činjenice s brojem i razdobljem (koliko lansirao, koliko umrlo, koliko palo naglo), poveznica na
   explorer i metodu, bez etiketa poput „prevarant”, bez veze s X računom; stranice ostaju noindex.
-- Hackathon (9.12., vlasnik): Claude Code ne radi demo video i ne šalje snimke zaslona ni preglede kao isporuku; adrese
-  prodavača prije ruga javno tek od 11.12. i nakon pregleda (longtail/not_shown.txt); X praćenje u sekundi ugašeno.
+- Hackathon (9.12., vlasnik): Claude Code ne šalje snimke zaslona ni preglede kao isporuku; adrese prodavača prije
+  ruga javno tek od 11.12. i nakon pregleda (longtail/not_shown.txt); X praćenje u sekundi ugašeno. Popodne 9.12.
+  (vlasnik: „napravi prodajni video prema skripti”): demo/prodajni video po skripti je dopušten.
+- Hackathon klaster (9.12. popodne, vlasnik: „Pragovi i postoci javno može ... nije financijski savjet”, „Novčanici sa
+  adresama javnim”, „Imaš povijesne podatke, poveži. Nema više čekanja”): na /hackathon i podstranicama, trackeru i
+  provjeri tokena pragovi, razine market capa i postoci su javni, uvijek kao povijesno mjerenje s n, nikad „kupi”,
+  uz „Not financial advice”; adrese novčanika javne samo ondje (činjenice, explorer, bez etiketa); umjesto „zarade”
+  „od preporuke alata (ili ulaza po pravilu) do vrha”, uvijek uz cijenu 24 h i 7 d nakon ulaza; stranice noindex.
+  Engagement na X-u kasnije; spominjanja samo iz besplatnih podataka koje već skupljamo.
 - Teški poslovi koji ne smiju biti prekinuti: 01–06 CET. Deploy skuplja više promjena u jedan merge.
 - Za sve što se ne može poništiti (brisanje, plaćanje, slanje van, produkcija) pitaj prije.
 - X objave (Buffer): samo sadržaj iz share/novosti.json, bez env imena, ključeva, adresa, troškova, internih servisa.

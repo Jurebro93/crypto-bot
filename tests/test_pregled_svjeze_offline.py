@@ -57,7 +57,8 @@ class Base(unittest.TestCase):
 class Fresh(Base):
     def test_blocks_on_top_in_order(self):
         h = self.page()
-        i = [h.index(x) for x in ("Upravo sada", "Svježi pozivi influencera", "Tokeni koji se sada miču", "Točnost, zadnjih 30",
+        # 9.12. (POCETNA): the calls moved up into the home page's three blocks under the four links
+        i = [h.index(x) for x in ("Svježi pozivi influencera", "Upravo sada", "Tokeni koji se sada miču", "Točnost, zadnjih 30",
                                   "Podaci, ne financijski savjet", "Novčanici koji kupuju prije pumpe", "Skočili nedavno")]
         self.assertEqual(i, sorted(i))
         self.assertIn('class=pg-ago data-ts="', h)                    # every block says how fresh it is

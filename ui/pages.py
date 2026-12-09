@@ -1651,21 +1651,25 @@ def token(mint, qs):
         b.append(f'<div class="tkp-g2 a"><div>{chart}</div><div>{panel}{actions}</div></div>')
     else:
         b.append(panel + actions)
-    try:   # 8.12. (prijedlog 5): the ONE range (raspon/), right under the verdict; both languages, no translation call
-        from ui import tokenstranica as _tsr
-        b.append(_tsr.raspon_html(mint, "hr", app=True, now=now))
+    # 9.12. (revizija 7.12., prijedlog 6): the same two screens as the public token page. First screen: the header (name,
+    # market cap, 24 h), the chart (ui/graf through ui/tokenchart) next to the verdict and the buttons (unchanged), then
+    # Tržište with the price, liquidity and volume once. Second screen: the tiles Raspon, Novčanici, Provjera ruga.
+    # The rest (Tko ga je zvao, Kako je dobio ocjenu, Tržište i token) behind one "Više" in the same HTML; the owner's
+    # blocks (the token page's fresh sections, the buy sheet) stay below it, as they were.
+    from ui import tokenstranica as _tsr
+    pl = data.token_pulse(mint)
+    b.append('<section class="tkp-mk">' + _market_html(pair, st, top, rug, det, pl, url, tview) + "</section>")
+    try:   # 8.12. (prijedlog 5): the ONE range (raspon/); both languages, no translation call
+        rsp = _tsr.raspon_html(mint, "hr", app=True, now=now)
     except Exception as e:  # noqa: BLE001 - the page never breaks over the range
         print(f"raspon: {type(e).__name__}: {e}"[:200])
-
-    pl = data.token_pulse(mint)
-    b.append('<div class="tkp-g2"><section>' + _market_html(pair, st, top, rug, det, pl, url, tview) + "</section><section>"
-             + _callers_html(mint, mcap_now, now) + "</section></div>")
-    b.append('<div class="tkp-g2"><section>' + _smart_html(mint, det, now, sym) + "</section><section>"
-             + _rug_html(top, rug, now) + "</section></div>")
+        rsp = ""
+    b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(
+        rsp, "<section>" + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now) + "</section>"))
 
     # how it got its grade: the full reading, the seven layers, live pulse (all one tap away)
     opened = qs.get("sve") == "1"
-    b.append(R.section("Kako je dobio ocjenu"))
+    vise = ["<section>" + _callers_html(mint, mcap_now, now) + "</section>", R.section("Kako je dobio ocjenu")]
     full = []
     if analysed:
         try:
@@ -1694,20 +1698,20 @@ def token(mint, qs):
                 + _sum_row("Puls uživo", (hpulse.describe(sf) or "").replace("Snaga: ", "")
                            or ("kupci i prodavači u zadnjih 15 min" if live_html else "nema očitanja u zadnja 24 h"))
                 + f'<div class="tkp-in">{live_html}{_pulse_table(pl)}</div></details>')
-    b.append('<div class="ms-list">' + "".join(full) + "</div>")
-    b.append(R.hint("Pouzdanost: koliko se neovisni izvori slažu. Šansa za skok: koliko je sličnih tokena nastavilo rasti.")
-             .replace("</p>", ' <a class="ms-acc" href="/pojmovnik#confidence" style="text-decoration:none">Pojmovnik</a></p>'))
+    vise.append('<div class="ms-list">' + "".join(full) + "</div>")
+    vise.append(R.hint("Pouzdanost: koliko se neovisni izvori slažu. Šansa za skok: koliko je sličnih tokena nastavilo rasti.")
+                .replace("</p>", ' <a class="ms-acc" href="/pojmovnik#confidence" style="text-decoration:none">Pojmovnik</a></p>'))
     try:   # 20.11. (market/trziste.py): does this token follow the market; a compact timeline with its own jumps / drops
         from ui import trziste as _tz
-        b.append(_tz.token_html(mint))
+        vise.append(_tz.token_html(mint))
     except Exception as e:  # noqa: BLE001 - the token page stays up without it
         print(f"trziste: {type(e).__name__}: {e}"[:200])
+    b.append(_tsr.vise_app_html("".join(vise), opened))
     try:   # 15.11.: the token page's sections, fresh (tokenstranice/, ui/tokenstranica.py) + link to the public page
-        from ui import tokenstranica
-        b.append(tokenstranica.private_html(mint, qs, tview))
+        b.append(_tsr.private_html(mint, qs, tview))
     except Exception as e:  # noqa: BLE001 - the token page stays up without them
         print(f"tokenstranica: {type(e).__name__}: {e}"[:200])
-    b.append(("" if small_untracked else quickbuy.buy_sheet(mint, sym, locked)) + "</div>" + TOKEN_JS)
+    b.append(("" if small_untracked else quickbuy.buy_sheet(mint, sym, locked)) + "</div>" + TOKEN_JS + _tsr.TK_JS)
     # a detail page of about three screens: no row of section chips on top (ui/secnav builds one from 3+ <h2>)
     return sym or short(mint), "".join(b).replace("<h2", '<h2 data-sec=""')
 

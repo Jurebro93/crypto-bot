@@ -135,29 +135,31 @@ class Chart(unittest.TestCase):
         pts = tokenchart.series("x", snaps=[{"ts": NOW - 9000, "mcap": None, "price": 1.0}], pulse=pulse)
         self.assertEqual(pts[0], (NOW - 9000, 100.0))
 
-    def test_ticks_and_labels(self):
-        self.assertEqual(tokenchart.ticks(180_000, 420_000), [200_000, 300_000])
-        self.assertEqual(tokenchart.ticks(5, 5), [])
-        self.assertEqual(tokenchart.short_usd(200_000), "200k")
-        self.assertEqual(tokenchart.short_usd(1_500_000), "1,5M")
-        self.assertEqual(tokenchart.short_usd(2_000_000), "2M")
-
     def test_chart_with_call_dots_and_ranges(self):
+        # 9.12. (proposal 6): the chart is ui/graf's (axes, tabs as radio buttons, a table of the numbers), in Croatian
+        # and English side by side (translate=no, the page language shows one); the old SVG, its axis helpers
+        # (ticks, short_usd, figure) and its script are gone
         pts = [(NOW - 86400 + i * 1200, 200_000 + i * 2500) for i in range(73)]
         marks = [(NOW - 3000, "bitecong", 330_000), (NOW - 600, "tg:kanal", 380_000), (NOW - 30 * 86400, "old", 1)]
-        html = tokenchart.chart_html("x", "GIGA", NOW, pts=pts, marks=marks)
-        self.assertIn('data-r="24h"', html)
-        self.assertIn("<svg", html)
-        self.assertIn("@bitecong, prvi poziv", html)
+        buys = [(NOW // 3600 * 3600 - 7200, "buy", 3, "W1" + "a" * 40)]
+        html = tokenchart.chart_html("x", "GIGA", NOW, pts=pts, marks=marks, buys=buys)
+        self.assertIn('<figure class="gf" id="gf-tc-hr">', html)
+        self.assertIn('<figure class="gf" id="gf-tc-en">', html)
+        self.assertIn('<div class="tc-hr" lang=hr translate=no>', html)
+        self.assertIn('<div class="tc-en" lang=en translate=no>', html)
+        self.assertEqual(re.findall(r'<label for="gf-tc-hr-\d">([^<]+)</label>', html), ["1 h", "6 h", "24 h", "7 d"])
+        self.assertEqual(re.findall(r'id="(gf-tc-hr-\d)" aria-label="[^"]+" checked>', html), ["gf-tc-hr-2"])  # 24 h
+        self.assertIn('class="gf-y"', html)
+        self.assertIn('class="gf-x"', html)
+        self.assertIn("@bitecong", html)
         self.assertIn("kanal (Telegram)", html)
-        self.assertIn("poziv influencera", html)
-        self.assertIn(">sada<", html)
-        self.assertEqual(html.count('class="tc-fig" data-r='), 1)          # only the 24 h figure is visible
-        self.assertIn('class="tc-fig" data-r="24h"', html)
-        self.assertEqual(tokenchart.chart_html("x", "", NOW, pts=[(NOW - 60, 1.0)], marks=[]), "")
-
-    def test_figure_needs_two_points(self):
-        self.assertEqual(tokenchart.figure([(NOW - 60, 5.0)], [], 3600, NOW, "1h"), "")
+        self.assertNotIn("@old", html)                                     # outside the 7 days
+        self.assertIn("gf-g-buy", html)                                    # tracked wallets' buys: a count
+        self.assertNotIn("W1aaaa", html)                                   # never an address
+        self.assertEqual(html.count("<style"), 1)                          # graf's assets once
+        self.assertEqual(tokenchart.chart_html("x", "", NOW, pts=[(NOW - 60, 1.0)], marks=[], buys=[]), "")
+        self.assertEqual(tokenchart.chart_html("x", "", NOW, pts=[(NOW - 9 * 86400, 1.0), (NOW - 8 * 86400, 2.0)],
+                                               marks=[], buys=[]), "")    # nothing in the last 7 days
 
 
 class Verdict(unittest.TestCase):
@@ -290,8 +292,11 @@ class TokenPage(unittest.TestCase):
     def test_order_and_words(self):
         title, html = self._render()
         self.assertEqual(title, "GIGAFROG")
-        order = ['class="tkp-back"', ">GIGAFROG<", "ms-panel ms-verdict", 'class="tkp-btns"', ">Tržište<", ">Tko ga je zvao<",
-                 ">Novčanici koje pratimo<", ">Provjera ruga<", ">Kako je dobio ocjenu<"]
+        # 9.12. (proposal 6, two screens): the market numbers, then the tiles (wallets, rug check), then "More" with
+        # who called it and how it got its grade
+        order = ['class="tkp-back"', ">GIGAFROG<", "ms-panel ms-verdict", 'class="tkp-btns"', ">Tržište<",
+                 "<div class=tkv-t>", ">Novčanici koje pratimo<", ">Provjera ruga<", "<details class=tkv-more id=more>",
+                 ">Tko ga je zvao<", ">Kako je dobio ocjenu<"]
         pos = [html.index(x) for x in order]
         self.assertEqual(pos, sorted(pos))
         self.assertIn("Giga Frog</bdi> · ", html)   # 13.11.: the name is marked translate=no (ui/i18n)
