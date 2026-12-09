@@ -432,6 +432,18 @@ class LaneAShapes(unittest.TestCase):
             r["held"] = False
         self.assertIn("No rule held", text("<main>" + K.overview_finding("en", self.d) + "</main>"))
 
+    def test_croatian_to_the_top_in_the_genitive(self):
+        """9.12. (second review): the HR card read "od ulaz po pravilu do vrha" / "od preporuka alata do vrha"; the
+        owner's words are "od preporuke alata (ili ulaza po pravilu) do vrha"."""
+        body = text(K.route("/hr/hackathon/pobjednici")[1].decode())
+        self.assertIn("od preporuke alata do vrha", body)               # sample1: a recorded recommendation
+        self.assertIn("od ulaza po pravilu do vrha", body)
+        self.assertNotIn("od ulaz po", body)
+        self.assertNotIn("od preporuka", body)
+        en = text(K.route("/hackathon/winners")[1].decode())
+        self.assertIn("from the tool's recommendation to the top", html_lib.unescape(en))
+        self.assertIn("from the rule entry to the top", en)
+
     def test_absurd_timestamps_cost_no_block(self):
         self.d["computed"] = 1e300
         self.d["winners"][0]["top"]["ts"] = 1e300
