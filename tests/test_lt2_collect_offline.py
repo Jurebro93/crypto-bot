@@ -1096,16 +1096,29 @@ class PlanLt2(Base):
         self.assertEqual(count(self.con, "calls", "job='cohort'"), 1)
 
 
+_ABSENT = object()
+
+
 class Lt2Base(LifeBase):
     def setUp(self):
         super().setUp()
         jobs._OPT.clear()
         self.addCleanup(jobs._OPT.clear)
+        # The other lanes' modules are in the tree now: every test here starts with both of them absent (None in
+        # sys.modules makes an import fail as "not found"), a test that needs one puts a stand-in in, and whatever
+        # was in sys.modules before is put back afterwards, so later test classes see the real modules again.
         for name in ("longtail.kohorta", "longtail.lt2"):
-            sys.modules.pop(name, None)
-            self.addCleanup(sys.modules.pop, name, None)
+            self.addCleanup(self._restore_module, name, sys.modules.get(name, _ABSENT))
+            sys.modules[name] = None
         self.con, self.logs = self.new_db(), []
         self.log = lambda *a: self.logs.append(" ".join(str(x) for x in a))
+
+    @staticmethod
+    def _restore_module(name, was):
+        if was is _ABSENT:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = was
 
     def world(self, **fail):
         """One thing due for every job: CR waits for its rug flag, LF for its day candles, hour H1 for the capture
@@ -1380,6 +1393,30 @@ class BackfillFlag(Lt2Base):
         store.kv_set(self.con, jobs.LT2_FLAG, "0")                   # what an earlier run left stays
         self.assertEqual(lt2.flag(NOW + 3600), "0")
         self.assertEqual(self.logs, [])
+
+
+class RealModules(unittest.TestCase):
+    """The calls jobs.py makes into the other lanes' modules fit the real modules' signatures."""
+
+    def test_cohort_and_lt2_take_the_calls_jobs_makes(self):
+        import inspect
+        from longtail import kohorta, lt2
+        con, gk, log, now = object(), object(), print, 0
+        inspect.signature(kohorta.ensure).bind(con)
+        inspect.signature(kohorta.step).bind(con, gk, log, now, 5)
+        inspect.signature(kohorta.done).bind(con)
+        inspect.signature(lt2.write_cache).bind(con, now)
+
+    def test_the_real_modules_are_found_by_the_loader(self):
+        jobs._OPT.clear()
+        self.addCleanup(jobs._OPT.clear)
+        logs = []
+        for name, attrs in (("longtail.kohorta", ("ensure", "step", "done")), ("longtail.lt2", ("write_cache",))):
+            m = jobs._opt(name, logs.append)
+            self.assertIsNotNone(m, name)
+            for a in attrs:
+                self.assertTrue(callable(getattr(m, a, None)), (name, a))
+        self.assertEqual(logs, [])
 
 
 class CacheHook(Lt2Base):
