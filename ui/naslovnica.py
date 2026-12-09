@@ -4,7 +4,10 @@ smo napravili profitabilan bot").
 One promise: measured data about Solana memecoins, i.e. what influencer calls and wallets really returned after cost,
 and next to every score its measured out-of-sample accuracy. The page:
 
-  hero             the promise, two buttons (the free influencer check, the prices)
+  first screen     9.12. (POCETNA): the h1 and a search box (token or influencer), then three blocks, each with one
+                   sentence and a link: in a range now, latest influencer calls, market today (prvi_ekran(), counted in
+                   the background; a block without fresh data is left out)
+  promise          the promise, two buttons (the free influencer check, the prices)
   proof strip      three measured numbers from our own data, each with its sample size and date (proof()); a number
                    without enough data says "still measuring" instead, never a made-up value
   products         the four data sets under the app's own four names (ui/html.CETIRI): Influenceri, Novčanici,
@@ -369,6 +372,139 @@ def proof(now=None):
     return out
 
 
+# ---------- the first screen (9.12., POCETNA): search, then three blocks, each with one sentence and a link ----------
+# Counted in the background with the proof strip (ui/landing.compute), never on a page view. Every block shows only
+# what the base already shows publicly: a token's symbol and where its price sits in its range (the coin page shows the
+# same range block), a public influencer's handle and a call as the profile shows it (24 h late, a day later, after
+# COST), and the market state of the macro page. A block without fresh data is None and the page leaves it out; the
+# whole first screen goes when its count is older than PRVI_MAX_S (the background count stopped).
+
+PRVI_MAX_S = 3 * 3600        # a first screen counted longer ago than this is not shown (the count runs every 30 min)
+PRVI_RASPON_N = 5            # rows of "In a range now"
+PRVI_POZIVI_N = 3            # rows of "Latest influencer calls"
+PRVI_POZIVI_DAYS = 2         # those calls: posted in the 2 days before the public 24 h delay; none in them = no block
+PRVI_TRAZI_COINS = 100       # the search box knows the top coins and the public influencer profiles
+PRVI_TRAZI_HANDLES = 300
+
+
+def prvi_raspon(now=None):
+    """{"n", "rows": [{"sym", "slug", "pol"}]}: how many tracked tokens are in a declared range now (the ONE count of
+    the site, tokenstranice/podaci.u_rasponu), and up to PRVI_RASPON_N of them, closest to the low first, that have a
+    public coin page (the page shows the same range). None when the range data are not fresh (a job that did not run
+    never says "0 tokens")."""
+    from tokenstranice import podaci
+    from ui import public
+    if not podaci.raspon_svjez(now):
+        return None
+    rows = podaci.u_rasponu(now)
+    slugs = public.coin_slugs([r.get("mint") for r in rows]) if rows else {}
+    shown = []
+    for r in rows:
+        m, sym = r.get("mint"), (r.get("simbol") or "").strip().lstrip("$")
+        if m in slugs and sym and r.get("polozaj") is not None:
+            shown.append({"sym": public._sym(sym, m), "slug": slugs[m], "pol": float(r["polozaj"])})
+        if len(shown) >= PRVI_RASPON_N:
+            break
+    return {"n": len(rows), "rows": shown}
+
+
+def prvi_pozivi(now=None, path=None):
+    """[{"handle", "sym", "r", "ts"}]: the newest clean calls (_clean: the rows of every public influencer number) of
+    PRVI_POZIVI_N different accounts with a public profile, posted in the PRVI_POZIVI_DAYS before the public delay,
+    with r = the result a day after the call, after COST (as best_call and the profiles show it). None when there are
+    none (the calls stopped coming in)."""
+    from ui import kolstats as KS
+    from ui import public
+    now = now or time.time()
+    con = _ro(path or public._kol_db())
+    if con is None:
+        return None
+    end = now - KS.PUBLIC_DELAY_S
+    try:
+        try:
+            rows = _clean(con, now, end - PRVI_POZIVI_DAYS * 86400, end, "ORDER BY ts DESC LIMIT 60",
+                          "handle, token, COALESCE(NULLIF(symbol, ''), (SELECT t.symbol FROM tokens t "
+                          "WHERE t.token = calls.token)), r24h, ts")
+        except sqlite3.OperationalError:
+            rows = _clean(con, now, end - PRVI_POZIVI_DAYS * 86400, end, "ORDER BY ts DESC LIMIT 60",
+                          "handle, token, symbol, r24h, ts")
+    except sqlite3.Error:
+        return None
+    finally:
+        con.close()
+    known = public.known_handles()
+    out, seen = [], set()
+    for h, tok, sym, r24, ts in rows:
+        key = (h or "").lower()
+        sym = (sym or "").strip().lstrip("$")
+        if not key or key in seen or key not in known or not sym or r24 is None:
+            continue
+        seen.add(key)
+        out.append({"handle": known[key], "sym": public._sym(sym, tok), "r": _net(r24), "ts": int(ts)})
+        if len(out) >= PRVI_POZIVI_N:
+            break
+    return out or None
+
+
+def prvi_trziste(now=None):
+    """{lang: {"state", "label", "text", "reasons", "color"}}: the market state of the macro page (makrosit/tumac.load,
+    the same summary its first card shows) with the first sentence of its text and up to two of its reasons. None with
+    fewer than 3 fresh cards (tumac leaves stale sources out)."""
+    from makrosit import tumac
+    d = tumac.load(now)
+    out = {}
+    for lang in ("en", "hr"):
+        sm = (d.get(lang) or ({}, None))[1]
+        if not sm or not sm.get("label") or not sm.get("text"):
+            return None
+        text = sm["text"]
+        cut = text.find(". ")
+        out[lang] = {"state": sm.get("state") or "", "label": sm["label"], "text": text[:cut + 1] if cut > 0 else text,
+                     # the reasons the macro page lists under its state (plain phrases); the calm state's are card
+                     # readings with numbers, the home page leaves them to the macro page
+                     "reasons": [] if sm.get("state") == "calm" else [str(x) for x in (sm.get("reasons") or [])][:2]}
+    try:
+        from ui import makrosit
+        color = makrosit.STATE_COLOR.get(out["en"]["state"])
+    except Exception:  # noqa: BLE001 - the colour is an extra
+        color = None
+    for x in out.values():
+        x["color"] = color
+    return out
+
+
+def prvi_trazi():
+    """{"c": [[symbol, name, slug, mint]], "k": [handle]}: what the search box resolves in the browser, the coins of
+    the public top list (ui/coins.shown) and the ranked public influencer profiles. None when both are empty."""
+    from ui import coins
+    from ui import public
+    c = []
+    for r in coins.shown()[:PRVI_TRAZI_COINS]:
+        if r.get("slug") and r.get("symbol") and not public.BAD.search(f"{r.get('symbol')} {r.get('name') or ''}"):
+            c.append([str(r["symbol"])[:18], str(r.get("name") or "")[:40], r["slug"], r.get("mint") or ""])
+    k = []
+    for x in public.influencers():
+        if not x.get("bot") and public.HANDLE.fullmatch(x.get("handle") or "") and not public.BAD.search(x["handle"]):
+            k.append(x["handle"])
+        if len(k) >= PRVI_TRAZI_HANDLES:
+            break
+    return {"c": c, "k": k} if (c or k) else None
+
+
+def prvi_ekran(now=None):
+    """The data of the first screen, for ui/landing.compute (never on a page view): each part may be None."""
+    now = now or time.time()
+    out = {"ts": int(now)}
+    for key, fn in (("raspon", lambda: prvi_raspon(now)), ("pozivi", lambda: prvi_pozivi(now)),
+                    ("trziste", lambda: prvi_trziste(now)), ("trazi", prvi_trazi)):
+        try:
+            out[key] = fn()
+        except Exception as e:  # noqa: BLE001 - one block never costs the others
+            print(f"naslovnica: prvi ekran {key}: {type(e).__name__}: {e}"[:200], flush=True)
+            out[key] = None
+    return out
+
+
 # ---------- formatting -------------------------------------------------------------------------------------------
 
 _MON_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -483,6 +619,17 @@ T = {
         flinks=(("Cijene", "/hr/cijene"), ("Metodologija", "/hr/metodologija"),
                 ("Provjeri influencera", "/hr/provjeri-influencera")),
         mcta="Provjeri influencera",
+        # 9.12. (POCETNA): the first screen
+        q_lab="Traži token ili influencera", q_ph="Token ili @influencer", q_btn="Traži",
+        now_lab="Sada",
+        r_h="U rasponu sada", r_hn="U rasponu sada · {n}", r_one="token", r_few="tokena", r_many="tokena",
+        r_p="Tokeni čija se cijena kreće između dna i vrha raspona. Prvi su oni najbliže dnu.",
+        r_0="Trenutno nijedan praćeni token nije u rasponu.",
+        r_at="na {p} raspona", r_lo="ispod dna", r_hi="iznad vrha", r_l="Top 100 meme coina",
+        c_h="Zadnji pozivi influencera",
+        c_p="Pozive objavljujemo s odmakom od 24 h; postotak je rezultat dan nakon poziva, nakon troška.",
+        c_l="Ljestvica influencera",
+        m_h="Tržište danas", m_l="Makro situacija",
     ),
     "en": dict(
         title="MemeSonar · measured data on Solana memecoins",
@@ -569,6 +716,16 @@ T = {
         foot="Data, not financial advice. Crypto carries a high risk.",
         flinks=(("Pricing", "/pricing"), ("Methodology", "/methodology"), ("Check an influencer", "/check-influencer")),
         mcta="Check an influencer",
+        q_lab="Search a token or an influencer", q_ph="Token or @influencer", q_btn="Search",
+        now_lab="Now",
+        r_h="In a range now", r_hn="In a range now · {n}", r_one="token", r_few="tokens", r_many="tokens",
+        r_p="Tokens whose price moves between the low and the top of a range. The ones closest to the low come first.",
+        r_0="No tracked token is in a range right now.",
+        r_at="at {p} of the range", r_lo="below the low", r_hi="above the top", r_l="Top 100 meme coins",
+        c_h="Latest influencer calls",
+        c_p="Calls are published with a 24 h delay; the percentage is the result a day after the call, after cost.",
+        c_l="Influencer ranking",
+        m_h="Market today", m_l="Macro situation",
     ),
 }
 
@@ -602,6 +759,42 @@ form.rq .ck input{width:20px;height:20px;margin:2px 0 0;flex:none;-webkit-appear
 @media(max-width:860px){.ns-proof,.ns-plans{grid-template-columns:1fr}.ns-prod{grid-template-columns:1fr}
 .ns-how{grid-template-columns:1fr 1fr}}
 @media(max-width:480px){.ns-how{grid-template-columns:1fr}.hero.ns{padding:44px 0 0}.ns-proof>div{padding:18px}}
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ns-q{display:flex;gap:8px;max-width:560px;margin:22px auto 0}
+.ns-q input{flex:1;min-width:0;width:auto;margin:0;background:#fff;color:var(--fg);border:1px solid #cfd5e1;
+border-radius:999px;padding:13px 20px;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
+.ns-q input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 4px rgba(79,70,229,.12)}
+.ns-q .btn{padding:13px 22px;flex:none}
+.hero.ns.top1{padding-bottom:0}.hero.ns.top1 h1{margin-bottom:6px}
+section.ns-now{padding:26px 0 8px}
+.ns-trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
+.ns-b{background:#fff;border:1px solid var(--line);border-radius:20px;padding:18px 18px 16px;text-align:left;
+display:flex;flex-direction:column;min-width:0}
+.ns-b h2{font-size:19px;letter-spacing:-.015em;line-height:1.3;margin:0 0 6px;font-weight:750}
+.ns-b>p{margin:0 0 10px;color:var(--mut);font-size:14.5px;line-height:1.45}
+.ns-b ul{list-style:none;margin:0 0 12px;padding:0}.ns-b li{border-top:1px solid var(--line)}
+.ns-b a.ns-pl{margin-top:auto;font-size:14.5px;font-weight:620;color:var(--acc);text-decoration:none}
+.ns-rr a{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n w" "b b";gap:6px 10px;
+align-items:center;padding:9px 0 11px;color:var(--fg);text-decoration:none;font-size:15px}
+.ns-rr a:hover b{color:var(--acc)}
+.ns-rr b{grid-area:n;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ns-bar{grid-area:b;position:relative;display:block;height:8px;border-radius:6px;background:var(--soft);
+border:1px solid var(--line);margin:0 2px}
+.ns-bar i{position:absolute;top:-5px;width:4px;height:16px;margin-left:-2px;border-radius:3px;background:var(--fg)}
+.ns-rr small{grid-area:w;color:var(--mut);font-size:13px;white-space:nowrap}
+.ns-why{list-style:disc!important;padding-left:20px!important;color:var(--mut);font-size:14.5px;line-height:1.45}
+.ns-b .ns-why li{border:0;padding:2px 0}
+.ns-cl li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;font-size:15px}
+.ns-cl li>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ns-cl a{color:var(--fg);font-weight:650;text-decoration:none}.ns-cl .s{color:var(--mut)}
+.ns-cl .r{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+.ns-cl .r b{font-weight:750;font-variant-numeric:tabular-nums}.ns-cl .r small{color:var(--mut);font-size:12.5px}
+.ns-cl b.pos{color:#15803d}.ns-cl b.neg{color:#b91c1c}
+.ns-b>p.ns-m{margin:0 0 6px;color:var(--fg);font-size:16.5px;display:flex;align-items:center;gap:8px}
+.ns-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.ns-intro{padding:30px 0 0;text-align:center}.ns-intro .sub{margin-bottom:22px}
+@media(max-width:860px){.ns-trio{grid-template-columns:1fr}}
+@media(max-width:480px){.ns-q .btn{padding:13px 16px}section.ns-now{padding-top:18px}.hero.ns.top1{padding-top:36px}}
 """
 
 JS = """
@@ -704,6 +897,135 @@ def proof_html(lang, d):
             f"<h2>{t['proof_h']}</h2><p class=lead>{t['proof_p']}</p><div class=ns-proof>{body}</div></div></section>")
 
 
+def _pl(n, lang, t):
+    if lang == "en":
+        return t["r_one"] if n == 1 else t["r_many"]
+    if n % 10 == 1 and n % 100 != 11:
+        return t["r_one"]
+    return t["r_few"] if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else t["r_many"]
+
+
+def _signed(x, lang):
+    """+4 % / −31 % (Croatian), +4% / −31% (English); a true minus sign, never a bare "0" with a sign."""
+    v = round(x * 100)
+    s = f"{abs(v):,}" if lang == "en" else f"{abs(v):,}".replace(",", ".")
+    sign = "+" if v > 0 else "−" if v < 0 else ""
+    return f"{sign}{s}%" if lang == "en" else f"{sign}{s} %"
+
+
+def coin_href(slug, lang):
+    return ("/coin/" if lang == "en" else "/hr/coin/") + slug
+
+
+def prof_href(handle, lang):
+    return ("/influencer/" if lang == "en" else "/hr/influencer/") + handle
+
+
+def _blk(bid, head, sentence, body, href, link, pre=""):
+    return (f"<article class=ns-b id={bid}><h2>{esc(head)}</h2>{pre}<p>{esc(sentence)}</p>{body}"
+            f"<a class=ns-pl href=\"{esc(href)}\">{esc(link)} →</a></article>")
+
+
+def raspon_blok(lang, r):
+    """"In a range now · N tokens": the sentence, up to PRVI_RASPON_N rows (symbol, a bar with the price's place
+    between the low and the top, the place in words), a link to the coin list. "" without fresh data."""
+    if not r:
+        return ""
+    t = T[lang]
+    n = int(r.get("n") or 0)
+    if n <= 0:
+        return _blk("u-rasponu", t["r_h"], t["r_0"], "", P_LIST[lang], t["r_l"])
+    from raspon import recenice
+    rows = []
+    for x in r.get("rows") or ():
+        pol = float(x["pol"])
+        where = (t["r_lo"] if pol < 0 else t["r_hi"] if pol > 1 else
+                 t["r_at"].format(p=recenice.posto(pol, "en" if lang == "en" else "hr")))
+        left = min(1.0, max(0.0, pol)) * 100
+        rows.append(f"<li><a href=\"{esc(coin_href(x['slug'], lang))}\"><b translate=no>{esc(x['sym'])}</b>"
+                    f"<span class=ns-bar role=img aria-label=\"{esc(where)}\"><i style=\"left:{left:.0f}%\"></i></span>"
+                    f"<small>{esc(where)}</small></a></li>")
+    body = f"<ul class=ns-rr>{''.join(rows)}</ul>" if rows else ""
+    head = t["r_hn"].format(n=f"{num(n, lang)} {_pl(n, lang, t)}")
+    return _blk("u-rasponu", head, t["r_p"], body, P_LIST[lang], t["r_l"])
+
+
+def pozivi_blok(lang, calls):
+    """"Latest influencer calls": up to PRVI_POZIVI_N rows (@handle to the profile, $SYMBOL, the result a day after
+    the call after cost, the day). "" without calls."""
+    if not calls:
+        return ""
+    t = T[lang]
+    rows = []
+    for c in calls:
+        tone = "pos" if c["r"] > 0.005 else "neg" if c["r"] < -0.005 else ""
+        rows.append(f"<li><span><a href=\"{esc(prof_href(c['handle'], lang))}\" translate=no>@{esc(c['handle'])}</a>"
+                    f" <span class=s translate=no>${esc(c['sym'])}</span></span>"
+                    f"<span class=r><b class=\"{tone}\">{esc(_signed(c['r'], lang))}</b>"
+                    f"<small>{esc(day_text(_ymd(c['ts']), lang))}</small></span></li>")
+    return _blk("zadnji-pozivi", t["c_h"], t["c_p"], f"<ul class=ns-cl>{''.join(rows)}</ul>", href_lb(lang), t["c_l"])
+
+
+def trziste_blok(lang, m):
+    """"Market today": the state of the macro page (its name, its first sentence, up to two reasons), a link to the
+    macro page. "" without it."""
+    x = (m or {}).get(lang)
+    if not x:
+        return ""
+    t = T[lang]
+    dot = (f"<i class=ns-dot style=\"background:{esc(x['color'])}\"></i>" if x.get("color") else "")
+    pre = f"<p class=ns-m>{dot}<b>{esc(x['label'])}</b></p>"
+    why = "".join(f"<li>{esc(r[:1].upper() + r[1:])}</li>" for r in (x.get("reasons") or [])[:2] if r)
+    return _blk("trziste", t["m_h"], x["text"], f"<ul class=ns-why>{why}</ul>" if why else "", P_MACRO[lang], t["m_l"],
+                pre=pre)
+
+
+P_LIST = {"en": "/solana-meme-coins", "hr": "/hr/solana-meme-coini"}
+P_MACRO = {"en": "/macro-situation", "hr": "/hr/makro-situacija"}
+
+
+def prvi_html(lang, p, now=None):
+    """The three blocks of the first screen from the background count p (prvi_ekran() or None): each one is left out
+    without its data, and all of them when the count is older than PRVI_MAX_S. "" when none is left."""
+    now = now or time.time()
+    if not p or now - float(p.get("ts") or 0) > PRVI_MAX_S:
+        return ""
+    blocks = [b for b in (raspon_blok(lang, p.get("raspon")), pozivi_blok(lang, p.get("pozivi")),
+                          trziste_blok(lang, p.get("trziste"))) if b]
+    if not blocks:
+        return ""
+    return (f"<section class=ns-now aria-label=\"{esc(T[lang]['now_lab'])}\"><div class=w><div class=ns-trio>"
+            + "".join(blocks) + "</div></div></section>")
+
+
+def trazi_html(lang, data=None):
+    """The search box: a plain form to the coin list (it works without JavaScript); the script below sends a typed
+    symbol, coin name, token address or @handle straight to its coin page or influencer profile (data: prvi_trazi(),
+    embedded as JSON, nothing is fetched)."""
+    t = T[lang]
+    js = ""
+    if data:
+        js = (f"<script type=application/json id=ns-qd>{_j(data)}</script><script>{SEARCH_JS}</script>")
+    return (f"<form class=ns-q id=ns-q role=search action={P_LIST[lang]} method=get>"
+            f"<label class=vh for=ns-qi>{esc(t['q_lab'])}</label>"
+            f"<input id=ns-qi type=search autocomplete=off list=ns-ql placeholder=\"{esc(t['q_ph'])}\" maxlength=80>"
+            f"<datalist id=ns-ql></datalist><button class='btn p' type=submit>{esc(t['q_btn'])}</button></form>{js}")
+
+
+SEARCH_JS = """(()=>{const f=document.getElementById('ns-q'),el=document.getElementById('ns-qd');if(!f||!el)return;
+let d={};try{d=JSON.parse(el.textContent)||{}}catch(e){return}
+const en=document.documentElement.lang==='en',i=f.querySelector('input'),dl=document.getElementById('ns-ql');
+const cs=d.c||[],ks=d.k||[],cp=en?'/coin/':'/hr/coin/',kp=en?'/influencer/':'/hr/influencer/',lo=s=>(s||'').toLowerCase();
+let filled=false;i.addEventListener('focus',()=>{if(filled)return;filled=true;const fr=document.createDocumentFragment();
+cs.forEach(c=>{const o=document.createElement('option');o.value=c[0];o.label=c[1];fr.appendChild(o)});
+ks.forEach(k=>{const o=document.createElement('option');o.value='@'+k;fr.appendChild(o)});dl.appendChild(fr)});
+f.addEventListener('submit',e=>{const raw=i.value.trim();if(!raw)return;e.preventDefault();const at=raw[0]==='@',
+q=lo(raw.replace(/^[@$]+/,''));let c=null,k=null;if(!at)c=cs.find(x=>lo(x[0])===q||lo(x[1])===q||x[2]===q||x[3]===raw.trim());
+if(!c)k=ks.find(x=>lo(x)===q);if(!c&&!k&&!at)c=cs.find(x=>lo(x[0]).startsWith(q)||lo(x[1]).startsWith(q));
+if(!c&&!k)k=ks.find(x=>lo(x).startsWith(q));if(c){location.href=cp+c[2];return}if(k){location.href=kp+k;return}
+location.href=at?(en?'/influencers':'/hr/influenceri'):f.getAttribute('action')})})()"""
+
+
 def href_lb(lang):
     return "/influencers" if lang == "en" else "/hr/influenceri"
 
@@ -767,7 +1089,10 @@ def footer_html(lang, name):
 
 
 def page_html(qs=None, logged_in=False, ok=False, err="", form=None, lang="hr", v=None, site_log=""):
-    """The whole homepage. v: the numbers of ui/landing.stats() (proof under "dokaz")."""
+    """The whole homepage. v: the numbers of ui/landing.stats() (proof under "dokaz", the first screen under "prvi").
+    9.12. (POCETNA, vlasnik: "Moze oboje napravi odmah"): the first screen is the search box under the h1, then three
+    blocks (in a range now, latest influencer calls, market today), each with one sentence and a link; the promise
+    and its two buttons follow, then the rest of the page as before. Head, h1 and JSON-LD are unchanged."""
     from ui import public as P
     from ui import urls
     from ui.landing import CSS as BASE_CSS
@@ -782,6 +1107,7 @@ def page_html(qs=None, logged_in=False, ok=False, err="", form=None, lang="hr", 
     app_href, app_label = (urls.app_link("/"), t["app"]) if logged_in else (urls.app_link("/prijava"), t["login"])
     ok = ok or qs.get("prijava") == "ok"
     v = v or {}
+    prvi = v.get("prvi") or {}
 
     def part(nm, fn, *a):
         try:
@@ -826,12 +1152,16 @@ def page_html(qs=None, logged_in=False, ok=False, err="", form=None, lang="hr", 
 <nav class=top><div class=w><a class=brand href={home}>{svg}<span>{esc(name)}</span></a><span class=sp></span>
 {P.nav_links(lang)}{switch}
 <a class=lnk href={app_href}>{app_label}</a><a class='btn p sm' href={pricing}>{t['prices']}</a>{P.mobile_menu(lang)}</div></nav>
-<header class='hero ns'><div class=w>
+<header class='hero ns top1'><div class=w>
 <span class=pill><span class=dot></span>{t['pill']}</span>
 <h1>{t['h1']}</h1>
+{part("trazi", trazi_html, lang, prvi.get("trazi"))}
+</div></header>
+{part("prvi", prvi_html, lang, prvi)}
+<section class=ns-intro><div class=w>
 <p class=sub>{t['sub']}</p>
 <div class=ctas><a class='btn p' href={check}>{t['cta1']}</a><a class='btn g' href={pricing}>{t['cta2']}</a></div>
-</div></header>
+</div></section>
 {part("dokaz", proof_html, lang, v.get("dokaz"))}
 
 <section id=proizvodi style='padding-top:40px'><div class=w><div class=eyebrow>{t['prod_eye']}</div><h2>{t['prod_h']}</h2>
