@@ -133,32 +133,72 @@ class Board(Fixture):
             k["s"] = json.loads(k["stats"])
         return ks_
 
-    def test_ranked_by_first_hour_few_apart(self):
-        ranked, few = ukol.board(self._kols(), ks.verdict_stats(14))
-        self.assertEqual([r["k"]["handle"] for r in ranked], ["steady", "fast"])
-        self.assertEqual([r["k"]["handle"] for r in few], ["Rare"])     # @old has no call in the window: not listed
-        self.assertEqual(ranked[0]["v"]["key"], "drzi_se")
-        row = ukol.board_row(ranked[1], 2, self.now)
-        self.assertIn("rug 35", row)                                   # 30 %+ rugs replace the call count, in orange
-        self.assertIn('data-h1="0.8"', row)
-        self.assertIn('class="c1">80', row)
-        few_row = ukol.board_row(few[0], None, self.now)
-        self.assertIn("2 poziva · premalo", few_row)
-        self.assertIn("c1 mut", few_row)
+    def _measured(self):
+        """The leaderboard counts a call once its 24 h peak is measured (ui/kolstats.CLEAN); the fixture leaves it out."""
+        import sqlite3
+        con = sqlite3.connect(self.kdb)
+        con.execute("UPDATE calls SET max24 = MAX(r24h, 0) + 0.1")
+        con.commit()
+        con.close()
+
+    def test_ranked_by_measured_result_few_apart(self):
+        """8.12. evening (revizija, prijedlog 9): the app leaderboard is ordered by the measured result of following
+        the account's first calls (ui/kolprati: the order of the public leaderboard, the home page's computation).
+        Until then this test pinned the order by the first hour from minute candles (["steady", "fast"], data-h1,
+        "2 poziva · premalo"); that order is what the proposal replaces, so the test pins the new one. The minute
+        verdict itself is untouched and still travels with the row."""
+        from ui import kolprati as KP
+        self._measured()
+        con = store.ro()
+        try:
+            fol = KP.board(con, self.now)
+        finally:
+            con.close()
+        ranked, few = ukol.board(self._kols(), ks.verdict_stats(30), fol=fol)
+        self.assertEqual([r["k"]["handle"] for r in ranked], ["fast"])          # 10 measured first calls
+        # 6 and 2 measured calls: below the minimum sample, more measured first; @old has no call in the window
+        self.assertEqual([r["k"]["handle"] for r in few], ["steady", "Rare"])
+        self.assertEqual(ranked[0]["f"]["key"], "ne_isplati_se")               # 1 of 10 up a day later
+        self.assertEqual(ranked[0]["v"]["key"], "samo_brzo")                   # ui/kolsummary's verdict: as it was
+        row = str(ukol.board_row(ranked[0], 1, self.now))
+        self.assertIn("rug 35", row)                                   # 30 %+ rugs: said in orange
+        self.assertIn('data-n="10"', row)
+        self.assertIn('data-sh="0.1"', row)
+        self.assertRegex(row, r'data-res="-0\.\d+"')
+        self.assertIn("<span>ne isplati se pratiti</span>", row)
+        self.assertIn("· izmjereno 10 · u plusu 10\u00a0%, otprilike", row)
+        self.assertRegex(row, r'<span class="c1 neg">−\d+\u00a0%</span>')
+        for old in ("data-h1", "prije stopa", "title="):
+            self.assertNotIn(old, row)
+        few_row = str(ukol.board_row(few[0], None, self.now))
+        self.assertIn("<span>premalo izmjerenih poziva</span>", few_row)
+        self.assertIn('<span class="c1 mut">–</span><span class="x c2 mut">–</span><span class="x n">–</span>', few_row)
+        self.assertNotIn("data-res", few_row)                          # no result, share or count below the sample
+        self.assertNotIn("izmjereno", few_row)
+        # the measured results cannot be read: nobody is ranked, everybody with a call is listed without a number
+        ranked, few = ukol.board(self._kols(), ks.verdict_stats(30))
+        self.assertEqual(ranked, [])
+        self.assertEqual(sorted(r["k"]["handle"] for r in few), ["Rare", "fast", "steady"])
+        self.assertIn("premalo izmjerenih poziva", str(ukol.board_row(few[0], None, self.now)))
 
     def test_page(self):
+        """8.12. evening (revizija, prijedlog 9): the hero is the best measured result of following (it used to be
+        the best first hour, "@steady ... 4 od 6 je u plusu"); in this fixture nobody's result is positive, and the
+        hero says so. The hero with a followed account is in tests/test_kolprati_offline.py."""
+        self._measured()
         with mock.patch("ui.kol.ap_follows", return_value={"steady": "kol"}):
             title, body = ukol.page({})
         self.assertEqual(title, "Influenceri")
         # 19.11.: Makro is the first tab; the call leaderboard's answer opens its own tab (Ljestvica)
         hero = body[body.index("data-pane=ljestvica"):body.index("<div class=kl-ctl>")]
-        self.assertIn("@steady", hero)                                 # best first hour, holds up a day later
-        self.assertIn("4 od 6 je u plusu", hero)
-        self.assertIn("<span class=adm-only> · Autopilot ga prati</span>", hero)
-        self.assertNotIn("Drže se i 24 h", hero)                      # nobody else holds up: no foot line
+        self.assertIn("Najbolji koga se isplatilo pratiti", hero)
+        self.assertIn("Nikoga se nije isplatilo pratiti", hero)
+        self.assertNotIn("@steady", hero)                              # 6 measured calls: no result yet
+        self.assertNotIn("prije stopa", hero)                          # no threshold in the answer
         self.assertEqual(body.count("class=kl-set "), 2 * len(ukol.BOARD_DAYS))
         self.assertEqual(len(re.findall(r"class=kl-set data-g=\w+ data-d=\d+>", body)), 1)   # one visible list
-        self.assertIn("Premalo poziva", body)
+        self.assertIn(f"class=kl-set data-g=rising data-d={ukol.BOARD_DEFAULT}>", body)
+        self.assertIn("Premalo izmjerenih poziva", body)
         self.assertIn('data-pane=pozivi id=pozivi hidden', body)       # Upravo zvali: second half of the segment
         self.assertIn("/kol/analize#zajedno", body)
         self.assertIn('"provjera"', body)                              # old /kol#<id> links go to /kol/analize
@@ -227,25 +267,42 @@ class Routes(unittest.TestCase):
 
 class Public(Fixture):
     def test_leaderboard_verdict_columns(self):
-        from ui import public
-        # 8.12. (audit influenceri-2): only accounts with enough clean calls are ranked; here both are
-        board = {h: {"n": 12, "up1h": 0.5, "hit15": 0.4, "med24": -0.1, "rug": 0.1} for h in ("fast", "steady")}
-        with mock.patch.dict(os.environ, {"KOL_DB": self.kdb}), mock.patch.object(public, "clean_board", return_value=board):
+        """8.12. evening (revizija, prijedlog 9): the public leaderboard is ordered by the measured result of following
+        the account's calls and its verdict column is that result's word (ui/kolprati). It used to print the app's
+        minute-based verdict ("holds up", "quick exit only") with a 1 h and a 24 h share; two verdicts on one row is
+        what the proposal removes, so this test now pins the new column and that the old words are gone."""
+        import sqlite3
+        from ui import javniteret, public
+        con = sqlite3.connect(self.kdb)     # the public pages count a call only once its 24 h peak is measured
+        con.execute("UPDATE calls SET max24 = MAX(r24h, 0) + 0.1")
+        con.commit()
+        con.close()
+        with mock.patch.dict(os.environ, {"KOL_DB": self.kdb}):
             public._cache.clear()
             ks._VCACHE.clear()
+            javniteret.forget()
             en = public.leaderboard("en")
             hr = public.leaderboard("hr")
-        # 10.11. (pregled): no-break space and the nowrap class, so the columns hold on a phone
-        self.assertIn("<th class='vdc'>Verdict</th><th class='n vdc'>1\u00a0h</th><th class='n vdc'>24\u00a0h</th>", en)
-        self.assertIn("holds up", en)
-        self.assertIn("quick exit only", en)
-        self.assertIn("drži se", hr)
-        self.assertIn("<th class='vdc'>Presuda</th>", hr)
-        # 8.12. (audit, proposal 4; owner 27.11.: a result and 2-3 reasons, never thresholds): the explanation used
-        # to print the cut-offs from kolsummary ("1 h 50%"); now it says in words what each verdict means
+            javniteret.forget()
+            public._cache.clear()
+        # 10.11. (pregled): the nowrap class, so the column holds on a phone
+        self.assertIn("<th class='x vdc'>Verdict</th>", en)
+        self.assertIn("<th class='x vdc'>Presuda</th>", hr)
+        # @fast: 10 measured first calls, one of them up a day later: the result is negative
+        row = re.search(r'<tr><td class=mut>1</td><td class=lbr><a href="/influencer/fast">.*?</tr>', en).group(0)
+        self.assertIn("not worth following", row)
+        self.assertIn("ne isplati se pratiti", hr)
+        for old in ("holds up", "quick exit only", "1\u00a0h</th>"):
+            self.assertNotIn(old, en)
+        self.assertNotIn("drži se", hr)
+        # @steady has 6 measured calls: listed after the table, without a number
+        self.assertNotIn('<a href="/influencer/steady">@steady</a><small', en)
+        self.assertIn("Too few measured calls", en)
+        # 8.12. (audit, proposal 4; owner 27.11.: a result and 2-3 reasons, never thresholds): the explanation says
+        # in words what each verdict means
         self.assertNotIn("1 h 50%", hr)
-        self.assertIn("dan kasnije su još u plusu", hr)
-        self.assertIn("still up a day later", en)
+        self.assertIn("rezultat je pozitivan i bez najboljeg tokena", hr)
+        self.assertIn("the result is positive, also without the best token", en)
 
 
 if __name__ == "__main__":

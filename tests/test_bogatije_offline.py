@@ -133,8 +133,10 @@ class Pages(TT.Base):
         self.assertEqual(code, 200)
         self.assertNotIn("noindex", html.split("</head>")[0])
         # 8.12. (audit influenceri-1): two calls of MIDA count once, so 13 clean calls, not 14
+        # 8.12. evening (revizija, prijedlog 9): the chart is the profile's second screen and is titled as the chart
+        # of first calls ("First calls: the result a day later"; was "Every measured call on a timeline")
         for s in ("In short", "Out of 13 clean measured calls @richcaller posted", "rq-sim", "If you had followed every call",
-                  "Every measured call on a timeline", "@richcaller against the median influencer", "Median of 4 accounts",
+                  "First calls: the result a day later", "@richcaller against the median influencer", "Median of 4 accounts",
                   "Questions about @richcaller", "What was @richcaller's best call?",
                   "How much would I have made following every @richcaller call?", "Which coins has @richcaller called?",
                   "Most recent: ", "Coins @richcaller called", 'href="/coin/mida"', "Updated ", '"dateModified"',

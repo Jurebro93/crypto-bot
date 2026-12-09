@@ -204,11 +204,18 @@ class KolPage(KolFixture):
         self.assertIn("hs==='makro'", body)
 
     def test_every_per_call_number_says_before_cost(self):
+        """8.12. evening (revizija, prijedlog 9): the leaderboard's rows are the account's measured result and share
+        in plus AFTER cost (the home page's computation per account), and the hint under the list says so. Until then
+        the rows were per-call 1 h and 24 h shares before cost, which this test pinned (the hint's "24 h: ... prije
+        troška" and the row tooltip with the hit rule); those are gone with the old order. What is the number of one
+        call ("Upravo zvali", the profile's 24 h row, the chart of first calls) still says "prije troška"."""
         with mock.patch("ui.midcaplist.split_calls", lambda rows, key: (rows, [])):   # every token still listed
             _t, body = self.page()
-        self.assertIn("24 h: koliko poziva je bilo u plusu dan kasnije, prije troška.", text(body))
-        self.assertRegex(body, r'title="1 h: \d+ od \d+ do \+10 % prije stopa · 24 h: \d+ od \d+ u plusu dan kasnije, '
-                               r'prije troška"')
+        self.assertIn("Rezultat: prosjek po pozivu dan nakon objave, nakon troška kupnje i prodaje", text(body))
+        self.assertIn("U plusu: koliko je takvih poziva bilo u plusu dan kasnije, nakon troška", text(body))
+        board = body[body.index("data-pane=ljestvica"):body.index("data-pane=makro")]
+        for old in ('title="1 h:', "prije stopa", "data-h1"):
+            self.assertNotIn(old, board, old)
         rec = body[body.index("data-pane=pozivi"):]
         self.assertIn("kretanje od poziva, prije troška", rec)
         with mock.patch("ui.kol.ap_follows", return_value={}):
@@ -217,6 +224,7 @@ class KolPage(KolFixture):
                     mock.patch.object(ukol, "live_handles", return_value={"ana"}):    # on the fast list, not live
                 _t, slow = ukol.kol_page("ana", {})
         self.assertIn("u plusu dan kasnije, prije troška", prof)
+        self.assertIn("visina je rezultat dan kasnije, prije troška", prof)   # the chart of first calls: one call each
         self.assertNotIn("5 dana", text(prof))
         self.assertIn("na brzoj listi; uživo samo dok traje osvježavanje", slow)
         self.assertNotIn("5 dana", text(slow))                          # the 5-day rule ended on 27.11.

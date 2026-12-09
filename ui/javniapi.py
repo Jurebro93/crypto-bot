@@ -518,6 +518,16 @@ def influencer_result(handle):
         h = r[0]
         s = KS.stats(KS.clean_calls(con, h))
         base = _cached("base", lambda: KS.baseline(con), ttl=3600)
+        # 8.12. (revizija, prijedlog 9): the numbers of the profile's first screen and "Brojke" (ui/kolprati: result
+        # of following the first calls, measured calls, share in plus with its range, early share, fade, deleted
+        # posts, call power). X accounts only; None when they cannot be read, the rest of the answer as before.
+        follow = None
+        if not h.startswith(("tg:", "w:")):
+            try:
+                from ui import kolprati
+                follow = kolprati.api(kolprati.detail(con, h))
+            except Exception:
+                follow = None
     finally:
         con.close()
     pct = (lambda x: round(x, 3) if x is not None else None)
@@ -525,7 +535,8 @@ def influencer_result(handle):
                  "price_up_after_1h_share": pct(s["up1h"]), "reached_plus_15pct_in_24h_share": pct(s["hit15"]),
                  "median_24h_return": pct(s["med24"]), "fell_90pct_share": pct(s["rug"]),
                  "vs_median_account": KS.compare(s, base) if s["enough"] else None,
-                 "measured_since": s["since"], "note": "clean calls older than 24 hours; past results, not a prediction"}
+                 "measured_since": s["since"], "following_first_calls": follow,
+                 "note": "clean calls older than 24 hours; past results, not a prediction"}
 
 
 _KIND = {"caller": "social_call", "wallet": "wallet_buy", "scan": "market_scan", "beta": "market_scan"}
