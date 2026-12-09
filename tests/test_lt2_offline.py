@@ -1629,6 +1629,15 @@ class Block(Big):
         self.assertGreater(cov["rug_all"]["due"], cov["rug"]["due"])
         self.assertNotIn("sens", json.dumps(self.d))
 
+    def test_a_name_next_to_an_address_carries_no_label_handle_or_link(self):
+        # review F6: the creator picks the token name; next to a listed wallet it must not say "scammer" or @someone
+        for name, want in (("Elon Musk is a SCAMMER @elonmusk", None), ("RUGPULL", None), ("prevarant", None),
+                           ("Moon cat x.com/mooncat", "Moon cat"), ("@handle", None), ("Pepe 2.0", "Pepe 2.0"),
+                           (None, None)):
+            self.assertEqual(lt2.safe_name(name), want, name)
+        rows = [dict(r, name="Elon Musk is a SCAMMER @elonmusk") for r in self.rows[:3]]
+        self.assertEqual([i["name"] for i in lt2._history(rows, NOW2)["items"]], [None, None, None])
+
     def test_alive_at_7_days_needs_a_fate_known_to_7_days(self):
         # review N10: not a rug, no death, but only known to 162 h: left out of the rug / slow / alive row
         base = {"rug": False, "event": None, "known_h": 200.0}

@@ -32,6 +32,7 @@ import io
 import json
 import math
 import os
+import re
 import sqlite3
 import statistics
 import threading
@@ -473,8 +474,26 @@ def _history(rows, now, limit=5, rates=None):
     return {"n": len(rows), "died_24h": died, "old_24h": old24, "expected_died_24h": expected, "stands_out": stands,
             "rugs": rugs, "rugs_known": known, "alive_7d": alive7, "old_7d": old7,
             "first_ts": min(ts) if ts else None, "last_ts": max(ts) if ts else None,
-            "items": [{"pool": r["pool"], "name": r["name"], "created_ts": r["created_ts"],
+            "items": [{"pool": r["pool"], "name": safe_name(r["name"]), "created_ts": r["created_ts"],
                        "fate": _fate_word(r, now)} for r in rows[:max(0, limit)]]}
+
+
+# A token name sits next to a listed wallet address: the creator chose it, so it must not put a label word, an X handle
+# or a link beside the address (review F6). Words in English and Croatian; a name that carries one is not shown.
+LABEL_WORDS = ("scam", "rug", "fraud", "thief", "steal", "ponzi", "honeypot", "prevar", "lopov", "varalic", "krad",
+               "prijevar")
+_NAME_DROP = re.compile(r"(?i)https?://\S+|www\.\S+|@\w+|\b[\w-]+\.(?:com|io|xyz|net|org|app|fun|me|gg)\b\S*")
+
+
+def safe_name(name):
+    """The token name as it may stand next to a wallet address: handles and links removed; None when what is left is
+    empty or carries a label word."""
+    if not isinstance(name, str):
+        return None
+    s = " ".join(_NAME_DROP.sub(" ", name).split())
+    if not s or any(w in s.lower() for w in LABEL_WORDS):
+        return None
+    return s
 
 
 def creator_history(con, creator, before_ts=None, limit=5, exclude_pool=None, month_rates=None, now=None):
