@@ -936,11 +936,19 @@ def _creator(lang, w):
     return f"<h2 id=creator class=s>{esc(t['w_creator'])}</h2><p>{link}</p><p>{esc(line)}</p>"
 
 
+HOLDER_KEYS = {   # the holder counts of lane HK-ANALIZA, named; any other key is shown as it is
+    "en": {"at_grad": "Holders at graduation", "at_1h": "1 h after graduation", "at_24h": "24 h after graduation",
+           "max_7d": "Most in the first 7 days", "n": "Holders"},
+    "hr": {"at_grad": "Holderi pri bondanju", "at_1h": "1 h nakon bondanja", "at_24h": "24 h nakon bondanja",
+           "max_7d": "Najviše u prvih 7 dana", "n": "Holderi"},
+}
+
+
 def _holders(lang, w):
     h = _d(w.get("holders"))
     rows = []
     for k, v in list(h.items())[:12]:
-        key = _s(k, 60).replace("_", " ")
+        key = HOLDER_KEYS[lang].get(_s(k, 60)) or _s(k, 60).replace("_", " ")
         if not key:
             continue
         if _isnum(v):
