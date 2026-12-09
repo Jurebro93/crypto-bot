@@ -190,6 +190,9 @@ class Pages(unittest.TestCase):
         self.assertIn("0.71× · 0.42×", body)                         # price 24 h and 7 d after entry
         self.assertIn("1.8× · 3.4×", body)                           # entry to top, median and p75
         self.assertLess(body.index("30 min after bonding"), body.index("<td>no</td>"))   # the held rule first
+        self.assertIn("<tr id=rule-r1>", body)
+        self.assertIn('<a href=#rule-r1>The rule behind it (1) ↓</a>', body)   # the box links its rule's row
+        self.assertEqual(body.count("<a href=#rule-"), 1)            # only ids that exist
         self.assertNotRegex(text(html), r"\b[Bb]uy\b")              # never "buy"
         hr = K.route("/hr/hackathon/sto-sada")[1].decode()
         self.assertIn("Izmjerenih kombinacija pravila: 48", text(hr))

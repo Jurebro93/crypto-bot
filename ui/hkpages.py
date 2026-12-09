@@ -68,6 +68,7 @@ T = {
         finding_h="The main finding",
         finding_none="No rule held on the newest data yet; the measured rules are on the page \"What to do now\".",
         kind={"enter": "Entry", "avoid": "Avoid", "wait": "Wait", "before_bonding": "Before bonding"},
+        rule_ref="The rule behind it ({n}) ↓",
         rules_h="The rules behind the boxes",
         rules_p="Every rule that was measured, the ones that held on the newest data first. Interval: 95 % (Wilson). "
                 "Base rate: the same entry without the conditions.",
@@ -152,6 +153,7 @@ T = {
         finding_none="Nijedno pravilo još nije vrijedilo na najnovijim podacima; izmjerena pravila su na stranici "
                      "„Što sada”.",
         kind={"enter": "Ulaz", "avoid": "Izbjegavaj", "wait": "Čekaj", "before_bonding": "Prije bondanja"},
+        rule_ref="Pravilo iza okvira ({n}) ↓",
         rules_h="Pravila iza okvira",
         rules_p="Svako izmjereno pravilo, prvo ona koja su vrijedila i na najnovijim podacima. Interval: 95 % (Wilson). "
                 "Osnovna stopa: isti ulaz bez uvjeta.",
@@ -288,7 +290,7 @@ font-variant-numeric:tabular-nums}.hkp-card a.o{font-weight:650}
 .hkp-dl dt{color:var(--mut)}.hkp-dl dd{margin:0;overflow-wrap:anywhere}
 .hkp-tl{margin:6px 0;padding-left:20px}.hkp-tl li{margin:5px 0;font-size:14.5px}.hkp-tl time{color:var(--mut);
 font-variant-numeric:tabular-nums;margin-right:6px}
-.hkp-w code{font-size:12.5px;word-break:break-all}
+.hkp-w code{font-size:12.5px;word-break:break-all}.hk-tw .hkp-w code{display:inline-block;max-width:16em}
 .hk-tw td code{word-break:break-all}
 @media(max-width:600px){.hkp-dl{grid-template-columns:1fr}.hkp-dl dt{margin-top:6px}}
 </style>"""
@@ -521,6 +523,12 @@ def _rules_by_id(d):
     return {_s(r.get("id")): r for r in _l(d.get("rules")) if isinstance(r, dict) and _s(r.get("id"))}
 
 
+def _rule_anchor(rid):
+    """The id of a rule's row in the rules table ("rule-<id>"), or "" for an id that is not plain."""
+    rid = _s(rid, 40)
+    return f"rule-{rid}" if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", rid) else ""
+
+
 def boxes_html(lang, d, short=False):
     """The yellow boxes (3-6 in the cache): kind, title, 2-3 lines with numbers and n. short: title and first line, no
     address. "" without boxes."""
@@ -537,9 +545,16 @@ def boxes_html(lang, d, short=False):
         if not title and not lines:
             continue
         kind = t["kind"].get(_s(b.get("kind")), "")
+        refs = ""
+        if not short:   # the rules behind the box, linked to their rows in the table below
+            known = _rules_by_id(d)
+            ids = [a for a in (_rule_anchor(x) for x in _l(b.get("rule_ids")) if _s(x) in known) if a]
+            if ids:
+                refs = "<p>" + " · ".join(f"<a href=#{a}>{esc(t['rule_ref'].format(n=i + 1))}</a>"
+                                         for i, a in enumerate(ids[:4])) + "</p>"
         out.append("<div class=hk-box>" + (f"<span class=k>{esc(kind)}</span>" if kind else "")
                    + (f"<h3>{esc(title)}</h3>" if title else "") + "".join(f"<p>{esc(x)}</p>" for x in lines)
-                   + "</div>")
+                   + refs + "</div>")
     return f"<div class=hk-boxes>{''.join(out)}</div>" if out else ""
 
 
@@ -654,7 +669,8 @@ def _rule_row(lang, r):
     af = _d(r.get("after"))
     after = f"{_x(af.get('h24_median'), lang)} · {_x(af.get('d7_median'), lang)}"
     cells = [esc(entry), esc("; ".join(facs) or "–"), esc(out_l)]
-    return ("<tr>" + "".join(f"<td>{c}</td>" for c in cells)
+    rid = _rule_anchor(r.get("id"))
+    return (f"<tr{' id=' + rid if rid else ''}>" + "".join(f"<td>{c}</td>" for c in cells)
             + f"<td class=n>{_num(r.get('n'), lang)}</td><td class=n>{esc(_band(r, lang))}</td>"
               f"<td class=n>{esc(base_s)}</td><td class=n>{esc(split)}</td><td>{esc(held)}</td>"
               f"<td class=n>{esc(top)}</td><td class=n>{esc(after)}</td></tr>")
