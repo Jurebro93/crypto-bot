@@ -1133,8 +1133,8 @@ class TestedSection(unittest.TestCase):
                      "Prvi kupci poznati su samo za bondanja od 24. 11. 2025. do 7. 12. 2025.; skupljanje je "
                      "pauzirano od 8. 12. 2026.",
                      "Premalo tokena bez ovog uvjeta za usporedbu (n bez uvjeta = 12).",
-                     "Gdje zaključak kaže više ili niže, sam je uvjet na starijim mjesecima ipak napravio izmjerljivu "
-                     "razliku"):
+                     "Gdje zaključak kaže više ili niže, sam je uvjet na starijim mjesecima ipak napravio "
+                     "izmjerljivu razliku"):
             self.assertIn(want, h)
         for en in ("No clear difference", "Too few tokens", "We also measured", "influencer call before",
                    "still trading", "went 2x", "known only"):
@@ -1157,8 +1157,8 @@ class TestedSection(unittest.TestCase):
         self.assertNotIn("first buyers", _plain(en).split("made no clear difference")[0])
         hr = K.overview_finding("hr", d)
         self.assertIn('href="/hr/hackathon/sto-sada#tested"', hr)
-        self.assertIn("Bez jasne razlike: pozivi influencera, kupnje praćenih novčanika, spominjanja na X-u i plaćene "
-                      "DexScreener narudžbe. Pogledaj što smo izmjerili →", _plain(hr))
+        self.assertIn("Bez jasne razlike: pozivi influencera, kupnje praćenih novčanika, spominjanja na X-u i "
+                      "plaćene DexScreener narudžbe. Pogledaj što smo izmjerili →", _plain(hr))
         for r in d["tested"]:
             if isinstance(r, dict) and r.get("status") == "no_difference":
                 r["status"] = "too_few"
@@ -1184,8 +1184,14 @@ class TestedSection(unittest.TestCase):
         self.assertIn("Influencer calls, buys by tracked wallets, X mentions, paid DexScreener orders and 4 other "
                       "conditions made no clear difference", en)
         hr = _plain(K.overview_finding("hr", d))
-        self.assertIn("Bez jasne razlike: pozivi influencera, kupnje praćenih novčanika, spominjanja na X-u, plaćene "
-                      "DexScreener narudžbe i još 4 uvjeta.", hr)
+        self.assertIn("Bez jasne razlike: pozivi influencera, kupnje praćenih novčanika, spominjanja na X-u, "
+                      "plaćene DexScreener narudžbe i još 4 uvjeta.", hr)
+        for r in d["tested"]:
+            if isinstance(r, dict) and r.get("key") in ("creator_dead", "fb_dead", "liq_deep"):
+                r["status"] = "too_few"
+        self.assertIn("paid DexScreener orders and 1 other condition made no clear difference",
+                      _plain(K.overview_finding("en", d)))
+        self.assertIn("plaćene DexScreener narudžbe i još 1 uvjet.", _plain(K.overview_finding("hr", d)))
 
     def test_overview_page_carries_the_line(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(K, "load", return_value=self.d()), \
@@ -1228,8 +1234,8 @@ class BondingVerdictPages(unittest.TestCase):
         self.assertNotIn("Signals measured", en)
         hr = _plain(K._before_bonding("hr", self.d()))
         self.assertIn("Prije bondanja: još nema pouzdanog signala", hr)
-        self.assertIn("Na zadnjem testu (pump.fun lansiranja od 25. 11. 2026. do 26. 11. 2026.) model nije bio bolji od "
-                      "nasumičnog odabira.", hr)
+        self.assertIn("Na zadnjem testu (pump.fun lansiranja od 25. 11. 2026. do 26. 11. 2026.) model nije bio "
+                      "bolji od nasumičnog odabira.", hr)
         self.assertIn("Što model uzima u obzir (nisu nalazi", hr)
         self.assertIn("koliko je tokena kreator lansirao u 24 h (računa se protiv bondanja)", hr)
         self.assertIn("veličina kreatorove prve kupnje (računa se u prilog bondanju)", hr)

@@ -1225,7 +1225,8 @@ def _tested_text(row, nd):
         if row.get("n_without") is not None:
             return (f"{lab[0].upper() + lab[1:]}: too few tokens without this condition to compare (n without = "
                     f"{row['n_without']:,}){note}.")
-        return f"{lab[0].upper() + lab[1:]}: too few tokens with this condition to measure (largest n = {row['n']:,}){note}."
+        return (f"{lab[0].upper() + lab[1:]}: too few tokens with this condition to measure (largest n = "
+                f"{row['n']:,}){note}.")
     if row["status"] == "no_difference":
         verdict = "no clear difference"
     else:

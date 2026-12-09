@@ -1446,9 +1446,9 @@ class TestTested(unittest.TestCase):
         self.assertGreater(c["hi"], 0.3)
         self.assertEqual(c["base"], {"n": 400, "rate": 0.3})
         self.assertEqual(c["newest"]["n"], 25)
-        self.assertTrue(c["text"].startswith("On the older months, tokens still trading 1 h after bonding with at least "
-                                             "one influencer call before the entry went 2x before halving in 30 % "
-                                             "of cases (95 % interval "), c["text"])
+        self.assertTrue(c["text"].startswith("On the older months, tokens still trading 1 h after bonding with at "
+                                             "least one influencer call before the entry went 2x before halving in "
+                                             "30 % of cases (95 % interval "), c["text"])
         self.assertTrue(c["text"].endswith("n = 100), against 30 % for all such tokens (n = 400): no clear "
                                            "difference."), c["text"])
         cd = by["creator_dead"]

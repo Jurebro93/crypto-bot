@@ -116,7 +116,7 @@ T = {
         src_paused="; collection paused since {d}",
         src_dex="Paid orders of past tokens are still being read ({n} tokens so far).",
         tested_line="{names} made no clear difference: {link}", tested_link="see what we measured →",
-        tested_and=" and ", tested_more="{k} other conditions",
+        tested_and=" and ", tested_more="{k} other {w}",
         coll_h="Being collected from today",
         coll_since="since {d}",
         # winners
@@ -1551,7 +1551,8 @@ def tested_line(lang, d):
         return ""
     shown, more = names[:SHORT_MAX], len(names) - SHORT_MAX
     if more > 0:
-        w = ("uvjet" if more % 10 == 1 and more % 100 != 11 else "uvjeta") if lang == "hr" else ""
+        w = (("uvjet" if more % 10 == 1 and more % 100 != 11 else "uvjeta") if lang == "hr" else
+             "condition" if more == 1 else "conditions")
         shown.append(t["tested_more"].format(k=more, w=w))
     txt = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + t["tested_and"] + shown[-1]
     if lang == "en":
