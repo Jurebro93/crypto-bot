@@ -1126,8 +1126,9 @@ def _compute(lcon, P, now, log):
         lo_c, hi_c = min(known_created), max(known_created)
         span = hi_c - lo_c
         split_ts = hi_c - NEWEST_DAYS * DAY if span >= 2 * NEWEST_DAYS * DAY else hi_c - int(span * 0.3)
+        newest_days = max(1, int(round((hi_c - split_ts) / DAY)))   # 9.12. (review): the texts say the real length
     else:
-        split_ts = now
+        split_ts, newest_days = now, NEWEST_DAYS
     found, tried = _find_rules(recs_by, lp_of, split_ts)
     found.sort(key=lambda fr: (not fr["held"], -abs(math.log(max(1e-6, fr["older"][2] or 1e-6) /
                                                          max(1e-6, fr["older"][6] / fr["older"][5])))
@@ -1143,7 +1144,7 @@ def _compute(lcon, P, now, log):
     bond = part("bond", lambda: _bond(P), {})
     before = part("before_bonding", lambda: _before_bonding(bond), {})
     held = [r for r in rules if r["held"]]
-    boxes = part("boxes", lambda: _boxes(held, rules, found, tried, recs_by, split_ts, before), [])
+    boxes = part("boxes", lambda: _boxes(held, rules, found, tried, recs_by, split_ts, before, newest_days), [])
     winners = part("winners", lambda: _winners(held, rule_match, recs_by, fates, meta, ctx, dex_snaps, now), [])
     wallets = part("wallets", lambda: _wallets(first_buyers, fates, winners, tracked_since, ctx), [])
     social = part("social", lambda: _social(recs_by, fates, ctx, winners),
@@ -1155,7 +1156,7 @@ def _compute(lcon, P, now, log):
         "v": V, "computed": now,
         "window": {"from": min(created), "to": max(created), "n_graduations": len(fates),
                    "launchpads": sorted({lp for lp in lp_of.values() if lp and lp != "?"}),
-                   "split_ts": int(split_ts), "newest_days": NEWEST_DAYS},
+                   "split_ts": int(split_ts), "newest_days": newest_days},
         "method": _method(len(fates), len(entries), tried, len(found), len(held), split_ts,
                           part("coverage", lambda: _coverage_line(fates, ctx, max(created)), None)),
         "inventory": inv, "tried": tried, "found": len(found), "held_n": sum(1 for f in found if f["held"]),
@@ -1215,18 +1216,18 @@ def _collecting(dex_info):
 
 # ---------- boxes -----------------------------------------------------------------------------------------------------
 
-def _box_lines(r):
+def _box_lines(r, nd=NEWEST_DAYS):
     a = r["after"]
     lines = [r["text"]]
     lines.append(f"Price after the entry (median): {_xs(a['h24_median'])} after 24 h and {_xs(a['d7_median'])} after "
                  f"7 days; from the entry to the top: median {_xs(r['entry_to_top']['median'])}.")
     w = r["newest"]
-    lines.append(f"Checked on the newest {NEWEST_DAYS} days: {_pct(w['rate'])} (n = {w['n']:,}) against "
+    lines.append(f"Checked on the newest {nd} days: {_pct(w['rate'])} (n = {w['n']:,}) against "
                  f"{_pct(w['base_rate'])}. Not financial advice.")
     return lines
 
 
-def _boxes(held, rules, found, tried, recs_by, split_ts, before):
+def _boxes(held, rules, found, tried, recs_by, split_ts, before, nd=NEWEST_DAYS):
     boxes = []
     ups = [r for r in held if r["direction"] == "up"]
     downs = [r for r in held if r["direction"] == "down"]
@@ -1237,11 +1238,11 @@ def _boxes(held, rules, found, tried, recs_by, split_ts, before):
         used.add(r["outcome"]["key"])
         boxes.append({"kind": "enter", "title": "In the past: " + ("more often 2x" if r["outcome"]["key"] ==
                                                                    "x2_before_half" else "more often alive"),
-                      "lines": _box_lines(r), "rule_ids": [r["id"]]})
+                      "lines": _box_lines(r, nd), "rule_ids": [r["id"]]})
     for r in sorted(downs, key=lambda r: (r["hi"] if r["hi"] is not None else 1))[:1]:
-        boxes.append({"kind": "avoid", "title": "In the past: worse than average", "lines": _box_lines(r),
+        boxes.append({"kind": "avoid", "title": "In the past: worse than average", "lines": _box_lines(r, nd),
                       "rule_ids": [r["id"]]})
-    wait = _wait_box(recs_by, split_ts)
+    wait = _wait_box(recs_by, split_ts, nd)
     if wait:
         boxes.append(wait)
     if before and before.get("n"):
@@ -1259,7 +1260,7 @@ def _boxes(held, rules, found, tried, recs_by, split_ts, before):
     return boxes[:6]
 
 
-def _wait_box(recs_by, split_ts):
+def _wait_box(recs_by, split_ts, nd=NEWEST_DAYS):
     """Alive 7 days after bonding by the age at entry: a measured comparison, both periods, no factor chosen."""
     rows = []
     for a in AGE_ENTRIES:
@@ -1281,7 +1282,7 @@ def _wait_box(recs_by, split_ts):
              f"(n = {last[1][0][0]:,})."]
     if first[1][1][0] >= MIN_NEW and last[1][1][0] >= MIN_NEW:
         n1, n2 = first[1][1], last[1][1]
-        lines.append(f"On the newest {NEWEST_DAYS} days: {_pct(n1[1] / n1[0])} (n = {n1[0]:,}) and "
+        lines.append(f"On the newest {nd} days: {_pct(n1[1] / n1[0])} (n = {n1[0]:,}) and "
                      f"{_pct(n2[1] / n2[0])} (n = {n2[0]:,}). Waiting costs the early move. Not financial advice.")
     else:
         lines.append("Waiting costs the early move. Not financial advice.")
@@ -1350,12 +1351,14 @@ def _winners(held, rule_match, recs_by, fates, meta, ctx, dex_snaps, now):
         for r in rule_match[rd["id"]][1]:
             offer(r, "rule", rd["id"])
     fallback = False
-    if len(seen) < WINNERS_MIN:      # too few: the plain entry by market cap, said as a rule entry
+    # too few usable candidates (9.12. review: counted after the checks, not as pools offered, so six recommendations
+    # without a 24 h price no longer leave the page with no winner): the plain entry by market cap, as a rule entry
+    if len(set(best_full) | set(best_part)) < WINNERS_MIN:
         fallback = True
         for eid in ("mcap_250k", "mcap_100k", "age_6h"):
             for r, _fm, _om in recs_by.get(eid, []):
                 offer(r, "rule", f"{eid}.all.base")
-            if len(seen) >= 50:
+            if len(set(best_full) | set(best_part)) >= 50:
                 break
     # the price 7 days after the entry is always shown when enough candidates have it
     strict = len(best_full) >= WINNERS_MIN

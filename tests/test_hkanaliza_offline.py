@@ -562,6 +562,41 @@ class TestRules(unittest.TestCase):
         self.assertEqual(boxes[0]["title"], "Few rules held")
         self.assertIn("120", boxes[0]["lines"][0])
 
+    def test_box_says_the_real_length_of_the_newest_period(self):
+        """9.12. (review): with less than 60 days of history the newest period is 30 % of it, not 30 days."""
+        r = {"id": "x", "direction": "up", "lo": 0.3, "text": "In the past, ... (n = 40).",
+             "outcome": {"key": "x2_before_half"}, "after": {"h24_median": 1.1, "d7_median": 0.5},
+             "entry_to_top": {"median": 1.8}, "newest": {"rate": 0.5, "n": 25, "base_rate": 0.3}}
+        boxes = K._boxes([r], [r], [], 10, {}, 0, {}, 12)
+        enter = [b for b in boxes if b["kind"] == "enter"]
+        self.assertIn("newest 12 days", " ".join(enter[0]["lines"]))
+
+
+class TestWinnerFallback(unittest.TestCase):
+    def test_fallback_when_offered_pools_are_not_usable(self):
+        """9.12. (review): six recorded recommendations without a 24 h price used to block the plain-entry fallback
+        (it counted pools offered, not usable candidates), so the page had no winner at all."""
+        fates, tool, plain = {}, [], []
+        for i in range(10):
+            pool, created = f"P{i}", 1_000_000 + i * 10 * DAY
+            fates[pool] = {"pool": pool, "token": f"T{i}", "name": f"W{i} / SOL", "launchpad": "pump.fun",
+                           "created_ts": created, "event": None, "known_h": 200, "fin": True, "fdv0": 60000.0,
+                           "fdv_now": 30000.0, "creator": None, "peak_x": 3.0}
+            te = created + 2 * H
+            if i < 6:   # a recorded recommendation, but no price 24 h after it
+                tool.append((("tool", pool, te, 1.0, 1e5, 2.0, True, True, True, 3.0, te + H, None, None, None,
+                              "proposal", te - 600, 9e4), 0, 0))
+            plain.append((("mcap_250k", pool, te, 1.0, 2.5e5, 2.0, True, True, True, 2.0 + i / 10, te + H, 1.2, 0.8,
+                           None, None, None, None), 0, 0))
+        ctx = {"calls": {}, "calls_from": None, "callers": K._Callers(), "tracked_since": {}, "tracked_first": {},
+               "tracked_from": None, "first_buyers": {}, "prior": K._Prior(), "creators": {}, "mentions": {},
+               "mentions_from": None, "dex_paid": {}, "dex_read": {}, "holders_full": {}, "snipers": {},
+               "trending": {}, "trending_cov": None, "liq0": {}}
+        w = K._winners([], {}, {"tool": tool, "mcap_250k": plain}, fates, {}, ctx, {}, 2_000_000)
+        self.assertGreaterEqual(len(w), K.WINNERS_MIN)
+        self.assertTrue(all(x["fallback"] and x["entry"]["kind"] == "rule" for x in w))
+        self.assertTrue(all(x["after"]["h24_x"] is not None and x["after"]["d7_x"] is not None for x in w))
+
 
 class TestMissingAndCache(unittest.TestCase):
     def test_no_survival_db(self):
