@@ -41,6 +41,7 @@ REPO_URL = "https://github.com/Jurebro93/crypto-bot"
 README_URL = REPO_URL + "#readme"
 CODE_URL = REPO_URL + "/tree/main/longtail"
 CG_API_URL = "https://www.coingecko.com/en/api"
+GT_URL = "https://www.geckoterminal.com/solana/pools"   # 9.12. (HK5): the mark next to CoinGecko's, where its data is
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README_PATH = os.path.join(ROOT, "README.md")
 
@@ -451,6 +452,10 @@ CSS = """<style>
 border-radius:12px;border:1px solid var(--line);font-weight:620;text-decoration:none;color:var(--fg);background:#fff}
 .hk-btns a.p{background:var(--acc);border-color:var(--acc);color:#fff}
 .hk-what{margin:6px 0 0;padding-left:18px}.hk-what li{margin:4px 0}
+.hk-src{display:block;font-style:normal;font-size:12px;color:var(--mut);margin:2px 0 0;line-height:1.35}
+.hk-hl .hk-src{margin-top:6px;font-size:11.5px}
+.hk-ix{font-size:13.5px;color:var(--mut);margin:10px 0 0;line-height:1.6}.hk-ix a{font-weight:620}
+.hk-tw tr.hk-sum td{font-weight:700;border-top:2px solid var(--line)}
 .hk-bl{font-size:15px;margin:10px 0 4px;max-width:820px}.hk-bl a{font-weight:620;white-space:nowrap}
 .hk-lede{font-size:clamp(17px,2.4vw,20px);font-weight:650;line-height:1.4;margin:8px 0 4px;max-width:820px}
 .hk-hl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 6px}
@@ -692,6 +697,22 @@ def _known(b, key, lang):
     return T[lang]["ld_young"]
 
 
+def _src(lang, key, b=None, cov=None):
+    """9.12. (HK5): the source line under a number or a chart: "Source: CoinGecko onchain OHLCV (GeckoTerminal),
+    hourly candles", with "known for X of Y" from the block's coverage when `cov` names a part that has it."""
+    t = T[lang]
+    out = f"{t['src']} {t[key]}"
+    c = _dict(_dict(_dict(b).get("coverage")).get(cov)) if cov else {}
+    if _isnum(c.get("due")) and _isnum(c.get("done")) and 0 <= c["done"] <= c["due"] and c["due"] > 0:
+        out += " · " + t["ld_known"].format(x=_num(c["done"], lang), y=_num(c["due"], lang))
+    return out
+
+
+TILE_SRC = (("src_hour", None), ("src_hour", None), ("src_day", "long"), ("src_min", "rug"), ("src_cr", "creator"))
+FIG_SRC = {"curve": ("src_curve", None), "rugs": ("src_min", "rug"), "where": ("src_where", None),
+           "creators": ("src_cr", "creator")}
+
+
 def _lead(lang, d, now):
     """LT2: the five answers a judge looks for first, each with its n and window, from summary()["lt2"] only (the
     honest numbers: `curve.groups`, `rugs.share6h`, `creators`; never an `as_found` value). "" without that part."""
@@ -741,8 +762,10 @@ def _lead(lang, d, now):
                       t["ld_cr_n"].format(k=_num(k_cr, lang), n=_num(n_cr, lang)) + " · " + win, True))
     else:
         tiles.append((t["ld_fill"], t["ld_cr"], _known(b, "creator", lang), False))
-    html = "".join(f"<div><b{'' if ok else ' class=f'}>{esc(v)}</b><span>{esc(k)}</span><small>{esc(sm)}</small></div>"
-                   for v, k, sm, ok in tiles)
+    # 9.12. (HK5): each tile names its source; "known for X of Y" only on a filled tile (an empty one says it already)
+    html = "".join(f"<div><b{'' if ok else ' class=f'}>{esc(v)}</b><span>{esc(k)}</span><small>{esc(sm)}</small>"
+                   f"<em class=hk-src>{esc(_src(lang, key, b, cov if ok else None))}</em></div>"
+                   for (v, k, sm, ok), (key, cov) in zip(tiles, TILE_SRC))
     out = [f"<h2 id=answers class=s>{esc(t['ld_h'])}</h2><div class=\"hk-hl hk-hl5\">{html}</div>"]
     first = _dict(b.get("window")).get("first_ts")
     small_n = getattr(_lt(), "SMALL_N", 100)
@@ -777,7 +800,8 @@ def _below_line(lang, b):
     t = T[lang]
     text = t["bl"].format(age=ages[i], n=_num(c["n"], lang), a=_num(c["above"], lang), b=_num(c["below"], lang),
                           c=_num(c["dead"], lang))
-    return f"<p class=hk-bl>{esc(text)} {_a(TRACKER[lang] + '#below', t['bl_more'] + ' →')}</p>"
+    return (f"<p class=hk-bl>{esc(text)} {_a(TRACKER[lang] + '#below', t['bl_more'] + ' →')}</p>"
+            f"<p class=hk-src>{esc(_src(lang, 'src_hour'))}</p>")
 
 
 def _figures(lang, d):
@@ -798,7 +822,9 @@ def _figures(lang, d):
         if B58_RE.search(fig):
             print(f"hackathon: graf {key}: izostavljen (adresa u grafu)", flush=True)
             continue
+        sk, cov = FIG_SRC[key]
         out.append(f"<h3>{esc(t['fg_' + key])}</h3><div class=hk-fig>{fig}</div>"
+                   f"<p class=hk-src>{esc(_src(lang, sk, _lt2_block(d), cov))}</p>"
                    f"<p class=hk-more>{_a(TRACKER[lang] + '#' + anchor, t['fg_more'] + ' →')}</p>")
     return "".join(out)
 
@@ -864,6 +890,15 @@ def _what(lang, check=False):
     btns = (_a(TRACKER[lang], t["b_live"], "p") + (_a("#hk-try", t["b_check"], "p") if check else "")
             + _a(REPO_URL, t["b_repo"], ext=True) + _a(HACKATHON_URL, t["b_hack"], ext=True))
     return f"<div class=hk-btns>{btns}</div><ul class=hk-what>{items}</ul>"
+
+
+def _index(lang, answers=False, form=False):
+    """9.12. (HK5): a small index under the title: which part of this page answers which judging criterion (links to
+    the sections on this page; a part that is not on the page is not linked)."""
+    t = T[lang]
+    items = [("#answers" if answers else "#numbers", t["ix_use"]), ("#coingecko", t["ix_cg"]), ("#solana", t["ix_sol"]),
+             ("#judges", t["ix_exec"])] + ([("#hk-try", t["ix_design"])] if form else [])
+    return f"<p class=hk-ix>{esc(t['ix_h'])} " + " · ".join(_a(h, x) for h, x in items) + "</p>"
 
 
 def _numbers(lang, now, live=None):
@@ -983,11 +1018,12 @@ def _coingecko(lang):
     for job in LT2_JOBS:   # LT2: new job names, counted where usage() does not list them by name
         if not jobs.get(job) and direct.get(job):
             jobs[job] = direct[job]
-    rows = []
+    rows, total = [], 0
     for job, eps, drives in JOB_ROWS[lang]:
         n = jobs.get(job)
         if not n:
             continue
+        total += n if _isnum(n) else 0
         rows.append(f"<tr><td class=hk-ep><code>{esc(eps)}</code></td><td>{esc(drives)}</td>"
                     f"<td class=n>{_num(n, lang)}</td></tr>")
     if rows:
@@ -995,6 +1031,8 @@ def _coingecko(lang):
         off = t["cg_off"].format(since=t["cg_off_since"].format(d=_date_iso(since, lang)) if since else "")
         rows.append(f"<tr><td class=hk-ep><code>{esc(OFF_ROW[lang])}</code></td><td>{esc(off)}</td>"
                     f"<td class=n>{esc(t['cg_in_rows'])}</td></tr>")
+        # 9.12. (HK5): the sum of exactly the rows above, so a judge can add them up and get the same number
+        rows.append(f"<tr class=hk-sum><td colspan=2>{esc(t['cg_total'])}</td><td class=n>{_num(total, lang)}</td></tr>")
         days = [day for day, _x in (u.get("days") or [])]
         span = f" ({days[0]} – {days[-1]}, UTC)" if days else ""
         table = _tw(f"<table><tr><th>{t['cg_ep']}</th><th>{t['cg_drives']}</th><th class=n>{t['cg_calls']}{span}"
@@ -1002,7 +1040,7 @@ def _coingecko(lang):
     else:
         table = f"<p class=hk-msg>{esc(t['cg_none'])}</p>"
     attr = (f"<p class=hk-attr>{t['cg_attr']} {_a(CG_API_URL, 'CoinGecko API', ext=True)} · "
-            f"{_a(API_CARD, t['cg_more'])}</p>")
+            f"{_a(GT_URL, 'GeckoTerminal', ext=True)} · {_a(API_CARD, t['cg_more'])}</p>")
     return head + table + attr
 
 
@@ -1189,7 +1227,8 @@ def page(lang="en", msg=None, readme=None, now=None):
     except Exception as e:  # noqa: BLE001 - the title stands without the headline
         print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
         head = ""
-    parts = [CSS, f"<section class=ph1><h1>{esc(t['h1'])}</h1>{head}{_what(lang, check=bool(form))}</section>"]
+    parts = [CSS, f"<section class=ph1><h1>{esc(t['h1'])}</h1>{head}{_what(lang, check=bool(form))}"
+                  f"{_index(lang, answers=any(lead), form=bool(form))}</section>"]
     if any(lead):
         parts.extend(lead)
         parts.append(form)

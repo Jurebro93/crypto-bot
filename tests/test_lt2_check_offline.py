@@ -1082,7 +1082,9 @@ class HkBase(Db):
     def tiles(self, html):
         lead = hk_part(html, "answers", "numbers")
         return [tuple(html_lib.unescape(x) for x in m) for m in re.findall(
-            r"<div><b(?: class=f)?>([^<]*)</b><span>([^<]*)</span><small>([^<]*)</small></div>", lead)]
+            # 9.12. (HK5): a tile ends with its source line (tests/test_hk5_offline.py reads that line)
+            r"<div><b(?: class=f)?>([^<]*)</b><span>([^<]*)</span><small>([^<]*)</small>"
+            r"(?:<em class=hk-src>[^<]*</em>)?</div>", lead)]
 
 
 class Hackathon(HkBase):

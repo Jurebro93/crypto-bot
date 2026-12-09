@@ -4,10 +4,14 @@ Covered: the headline finding under the title (from the tracker's complete-cohor
 and no start date; the collecting sentence below the tracker's smallest group or for a row that is not whole; never the
 spec's sample numbers) and the two buttons "Open the tracker" and "Check a token" (to the form on the page, only when
 the form is there). The sentence on alive above or below the graduation price (the oldest ripe age, counts that add
-up to their n, nothing while no age is ripe). The one-click examples (a rug in the first 6 hours, a graduation from a wallet with earlier graduations): on
+up to their n, nothing while no age is ripe). The source under each tile and chart (CoinGecko onchain OHLCV with the
+GeckoTerminal mark, "known for X of Y" from the coverage only on a filled tile), the criteria index whose every link
+lands on a section of the page, the sum of the calls the CoinGecko table shows, and no "credit", cost or setting name
+anywhere on the page. The one-click examples (a rug in the first 6 hours, a graduation from a wallet with earlier graduations): on
 /hackathon only as links that carry the kind (?example=rug), never an address and never ?pool=; no link for an example
 that does not exist; the check resolves the kind from the tracker's summary and checks nothing for an unknown one.
 """
+import html as html_lib
 import os
 import re
 import sys
@@ -218,6 +222,93 @@ class BelowSentence(LC.HkBase):
         self.block.pop("below")                                       # a copy computed before HK5
         self.assertIsNone(self.line())
         self.assertIsNone(self.line("hr"))
+
+
+def tiles(html):
+    return [tuple(html_lib.unescape(x) for x in m) for m in TILE.findall(hk_part(html, "answers", "numbers"))]
+
+
+TILE = re.compile(r"<div><b(?: class=f)?>([^<]*)</b><span>([^<]*)</span><small>([^<]*)</small>"
+                  r"<em class=hk-src>([^<]*)</em></div>")
+
+
+class Sources(LC.HkBase):
+    def test_every_tile_names_its_source(self):
+        en = tiles(self.page("en"))
+        self.assertEqual([x[3] for x in en], [
+            "Source: CoinGecko onchain OHLCV (GeckoTerminal), hourly candles",
+            "Source: CoinGecko onchain OHLCV (GeckoTerminal), hourly candles",
+            "Source: CoinGecko onchain OHLCV (GeckoTerminal), daily candles · known for 1,340 of 1,400",
+            "Source: CoinGecko onchain OHLCV (GeckoTerminal), minute candles · known for 2,085 of 2,100",
+            "Source: CoinGecko onchain token info and the token's curve account on Solana · known for 11,320 of 11,398"])
+        hr = tiles(self.page("hr"))
+        self.assertEqual(hr[3][3], "Izvor: CoinGecko onchain OHLCV (GeckoTerminal), minutne svijeće · poznato za 2.085 "
+                                   "od 2.100")
+        self.assertEqual(len(hr), 5)
+        # an empty tile already says "known for X of Y" in its own line: the source line does not say it twice
+        self.block["rugs"]["share6h"]["n"] = H_MIN - 1
+        rug = tiles(self.page("en"))[3]
+        self.assertEqual(rug[2], "known for 2,085 of 2,100")
+        self.assertEqual(rug[3], "Source: CoinGecko onchain OHLCV (GeckoTerminal), minute candles")
+        self.block["coverage"] = {"rug": {"due": 0, "done": 0}, "creator": {"due": 5, "done": 9}}   # not readable
+        for _v, _k, _sm, src in tiles(self.page("en")):
+            self.assertNotIn("known for", src)
+
+    def test_every_chart_names_its_source(self):
+        lead = hk_part(self.page("en"), "answers", "numbers")
+        figs = [html_lib.unescape(x) for x in
+                re.findall(r"<div class=hk-fig>.*?</figure></div><p class=hk-src>([^<]*)</p><p class=hk-more>", lead)]
+        self.assertEqual(figs, ["Source: CoinGecko onchain OHLCV (GeckoTerminal), hourly and daily candles",
+                                "Source: CoinGecko onchain OHLCV (GeckoTerminal), minute candles · known for 2,085 of "
+                                "2,100",
+                                "Source: CoinGecko onchain OHLCV and pool data (GeckoTerminal)",
+                                "Source: CoinGecko onchain token info and the token's curve account on Solana · known "
+                                "for 11,320 of 11,398"])
+        self.assertIn("<p class=hk-src>Source: CoinGecko onchain OHLCV (GeckoTerminal), hourly candles</p>",
+                      lead.split("<p class=hk-bl>", 1)[1])            # under the sentence on the graduation price
+        hr = hk_part(self.page("hr"), "answers", "numbers")
+        self.assertEqual(hr.count("<p class=hk-src>Izvor: "), 5)
+
+    def test_the_criteria_index_links_sections_of_the_page(self):
+        for lang, block, want in (("en", "own", ["#answers", "#coingecko", "#solana", "#judges", "#hk-try"]),
+                                  ("hr", "own", ["#answers", "#coingecko", "#solana", "#judges", "#hk-try"]),
+                                  ("en", None, ["#numbers", "#coingecko", "#solana", "#judges"])):
+            html = self.page(lang, block=block)
+            ix = re.search(r"<p class=hk-ix>(.*?)</p>", ph1(html)).group(1)
+            self.assertTrue(ix.startswith(H.T[lang]["ix_h"] + " "), ix)
+            hrefs = re.findall(r'href="([^"]+)"', ix)
+            self.assertEqual(hrefs, want, (lang, block))
+            for h in hrefs:
+                self.assertRegex(hk_main(html), rf"id={h[1:]}[ >]", (lang, h))
+        en = re.sub(r"<[^>]+>", "", re.search(r"<p class=hk-ix>(.*?)</p>", ph1(self.page("en"))).group(1))
+        self.assertEqual(en, "Judging criteria on this page: Usefulness · CoinGecko data · Solana · Execution · "
+                             "Design and demo")
+
+    def test_the_calls_table_adds_up_and_carries_the_geckoterminal_mark(self):
+        u = {"jobs": {"live": 1000, "hist": 234, "check": 7, "wallet": 999999}, "days": [["2026-12-01", 1]]}
+        with mock.patch.object(H, "_usage", return_value=u), mock.patch.object(H, "_job_calls",
+                                                                                return_value={"cohort": 66}):
+            for lang, total, label in (("en", "1,307", "Total of the calls in this table"),
+                                       ("hr", "1.307", "Zbroj poziva u ovoj tablici")):
+                part = hk_part(self.page(lang), "coingecko", "solana")
+                self.assertIn(f"<tr class=hk-sum><td colspan=2>{label}</td><td class=n>{total}</td></tr>", part)
+                cells = [int(c.replace(",", "").replace(".", "")) for c in
+                         re.findall(r"<tr><td class=hk-ep>(?:(?!</tr>).)*<td class=n>([\d.,]+)</td></tr>", part)]
+                self.assertEqual(sorted(cells), [7, 66, 234, 1000])     # the rows the sum is made of
+                self.assertNotIn("999", part)                             # a job outside the entry is not added
+                self.assertIn(f'<a href="{H.GT_URL}" target=_blank rel="noopener">GeckoTerminal</a>', part)
+        with mock.patch.object(H, "_usage", return_value={"jobs": {}}), mock.patch.object(H, "_job_calls",
+                                                                                          return_value={}):
+            self.assertNotIn("hk-sum", hk_part(self.page("en"), "coingecko", "solana"))   # no rows, no sum
+
+    def test_no_credit_cost_or_setting_name_anywhere(self):
+        self.block["examples"] = {"rug": wallet("r"), "creator": {"pool": wallet("c"), "prior": 3}}
+        for block in ("own", None):
+            for lang in ("en", "hr"):
+                body = hk_main(self.page(lang, block=block))
+                for bad in LC.HK_BAD + ("$", "kredit", "Credit"):
+                    self.assertNotIn(bad, body, (lang, block, bad))
+                self.assertIsNone(B58.search(body), (lang, block))
 
 
 if __name__ == "__main__":
