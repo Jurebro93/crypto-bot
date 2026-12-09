@@ -1060,6 +1060,17 @@ class Hackathon(HkBase):
             ("14 %", "od novčanika koji je već imao bondanje",
              f"300 od 2.150 bondanja s poznatim kreatorom · bondanja od {od}")])
 
+    def test_the_intro_and_the_api_table_say_what_the_tracker_measures_now(self):
+        """Review N9 / N19 / BR-8: no "followed to day 7" and no "no survivorship bias" (the method says as-found
+        months are too high); the intro names 30, 60 and 90 days."""
+        en, hr = hk_text(self.page("en")), hk_text(self.page("hr"))
+        for bad in ("followed to day 7", "survivorship", "3 days and 1 week", "7-day path"):
+            self.assertNotIn(bad, en)
+        for bad in ("pratimo do 7. dana", "pristranosti preživjelih", "1 tjedna", "putem do 7. dana"):
+            self.assertNotIn(bad, hr)
+        self.assertIn("30, 60 and 90 days", en)
+        self.assertIn("dnevnim svijećama do 90. dana", hr)
+
     def test_the_creator_tile_counts_only_graduations_with_a_known_creator(self):
         """Review N1: the share is of the graduations seen live whose creator is known (the tracker's denominator),
         not of every graduation seen live (creators.base.n)."""

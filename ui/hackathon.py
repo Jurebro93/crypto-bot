@@ -82,10 +82,10 @@ T = {
         h1="Graduation Survival Tracker: for the Long Tail judges",
         what=("Who it is for: a Solana trader who sees a pump.fun, letsbonk or bags token leave its bonding curve and "
               "has to decide fast whether to buy and how long to hold.",
-              "The question it answers: how many of these tokens are still alive after 1 hour, 6 hours, 1 day, "
-              "3 days and 1 week.",
-              "How: every graduation we find is followed to day 7, dead ones included, and the result is a public "
-              "page that refreshes every 10 minutes."),
+              "The question it answers: how many of these tokens are still alive after 1 hour, 1 day, 7 days and "
+              "30, 60 and 90 days, how they die and who launches them again.",
+              "How: every graduation we find is followed with hour candles to day 7 and day candles to day 90, dead "
+              "ones included, and the numbers are computed again every 10 minutes."),
         b_live="Open the live tracker", b_repo="Public GitHub repo", b_hack="Hackathon page",
         num_h="Live numbers", num_src="From the tracker's own store, computed {t}.",
         n_tracked="graduations tracked", n_since="since {a}", n_24="alive after 24 h", n_7="alive after 7 days",
@@ -210,10 +210,10 @@ T = {
         h1="Graduation Survival Tracker: za suce Long Taila",
         what=("Za koga: Solana trader koji vidi da pump.fun, letsbonk ili bags token izlazi s bonding krivulje i mora "
               "brzo odlučiti hoće li kupiti i koliko dugo držati.",
-              "Pitanje na koje odgovara: koliko je tih tokena još živo nakon 1 sata, 6 sati, 1 dana, 3 dana i "
-              "1 tjedna.",
-              "Kako: svako bondanje koje nađemo pratimo do 7. dana, zajedno s mrtvima, a rezultat je javna stranica "
-              "koja se osvježava svakih 10 minuta."),
+              "Pitanje na koje odgovara: koliko je tih tokena još živo nakon 1 sata, 1 dana, 7 dana te 30, 60 i "
+              "90 dana, kako umiru i tko ih ponovno lansira.",
+              "Kako: svako bondanje koje nađemo pratimo satnim svijećama do 7. dana i dnevnim svijećama do 90. dana, "
+              "zajedno s mrtvima, a brojke se ponovno računaju svakih 10 minuta."),
         b_live="Otvori tracker uživo", b_repo="Javni GitHub repo", b_hack="Stranica hackathona",
         num_h="Brojke uživo", num_src="Iz trackerove baze, izračunato {t}.",
         n_tracked="praćenih bondanja", n_since="od {a}", n_24="živo nakon 24 h", n_7="živo nakon 7 dana",
@@ -337,7 +337,8 @@ JOB_ROWS = {
          "Finding each graduation, alive or dead now, the survival curves and table, “Latest graduations” and "
          "“First 30 minutes” (graduation survival page); the Graduation card on token pages"),
         ("hist", "/onchain/pools/megafilter (past hours, dead pools included) · /pools/{pool}/ohlcv/hour",
-         "Past graduations with their 7-day path: survival by month, no survivorship bias (graduation survival page)"),
+         "Past graduations with their hourly path, found later: older months keep mostly survivors, so each graduation "
+         "counts from the day we found it (graduation survival page)"),
         ("deep_hist", "/pools/{pool}/ohlcv/minute · /pools/{pool}/trades (first 30 min)",
          "Minute candles of the first 6 hours and “First 30 minutes” for past graduations (graduation survival page)"),
         ("check", "/networks/solana/tokens/{token}/pools · /pools/{pool}/ohlcv/hour",
@@ -370,8 +371,8 @@ JOB_ROWS = {
          "Pronalazak svakog bondanja, živ ili mrtav sada, krivulje i tablica preživljavanja, „Najnovija bondanja” i "
          "„Prvih 30 minuta” (stranica preživljavanja); kartica bondanja na stranicama tokena"),
         ("hist", "/onchain/pools/megafilter (prošli sati, i mrtvi poolovi) · /pools/{pool}/ohlcv/hour",
-         "Prošla bondanja s putem do 7. dana: preživljavanje po mjesecu, bez pristranosti preživjelih (stranica "
-         "preživljavanja)"),
+         "Prošla bondanja sa satnim putem, nađena kasnije: stariji mjeseci zadržavaju uglavnom preživjele, pa se "
+         "svako bondanje broji od dana kad smo ga našli (stranica preživljavanja)"),
         ("deep_hist", "/pools/{pool}/ohlcv/minute · /pools/{pool}/trades (prvih 30 min)",
          "Minutne svijeće prvih 6 sati i „Prvih 30 minuta” za prošla bondanja (stranica preživljavanja)"),
         ("check", "/networks/solana/tokens/{token}/pools · /pools/{pool}/ohlcv/hour",

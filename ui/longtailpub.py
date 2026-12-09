@@ -858,7 +858,8 @@ T = {
              "DAMM v2 for bags) for a token with the launchpad's address ending, paired with SOL and seeded with real "
              "liquidity. Pools under $20k FDV are not counted."),
             ("Survival", "Kaplan-Meier estimate at 1 h, 6 h, 24 h, 3 days and 7 days, so young tokens that are still "
-             "alive do not bias the numbers. Past windows are loaded including dead pools (no survivorship bias)."),
+             "alive do not bias the numbers. Past windows are loaded including dead pools; a graduation we found "
+             "later counts from the day we found it."),
             ("Data window", "{w}"),
             # 8.12. (HK-KARTICA): {src} follows lane F's switches (SRC_READS, _reads), like the judges' card
             ("Source", "CoinGecko on-chain API (GeckoTerminal): {src} Solana RPC for mint and freeze authority."),
@@ -926,8 +927,8 @@ T = {
              "bags) za token s nastavkom adrese tog launchpada, u paru sa SOL-om i sa stvarnom likvidnošću. Poolovi "
              "ispod 20k $ FDV-a se ne broje."),
             ("Preživljavanje", "Kaplan-Meier procjena na 1 h, 6 h, 24 h, 3 dana i 7 dana, tako da mladi tokeni koji "
-             "su još živi ne iskrivljuju brojke. Prošli periodi učitani su zajedno s mrtvim poolovima (bez pristranosti "
-             "preživjelih)."),
+             "su još živi ne iskrivljuju brojke. Prošli periodi učitani su zajedno s mrtvim poolovima; bondanje koje "
+             "smo našli kasnije broji se od dana kad smo ga našli."),
             ("Razdoblje podataka", "{w}"),
             ("Izvor", "CoinGecko on-chain API (GeckoTerminal): {src} Solana RPC za mint i freeze ovlasti."),
         ],
@@ -2611,7 +2612,8 @@ JOBS = {
              [("/onchain/pools/megafilter (one creation hour at a time, dead pools included)", None),
               ("/onchain/networks/solana/pools/{pool}/ohlcv/hour (the 7-day path)", None)],
              "Past graduations of all three launchpads with full 7-day paths, loaded hour by hour backwards in time, "
-             "so the curve has no survivorship bias and every month has its own cohort. A launchpad that had no "
+             "dead pools included; months found this way keep mostly survivors, so each graduation counts from the "
+             "day we found it, and every month has its own row. A launchpad that had no "
              "graduations yet is marked finished after a week of empty hours.", []),
     "deep_hist": ("Deep history (all day)",
                   [("/onchain/networks/solana/pools/{pool}/ohlcv/minute (first 6 h, before_timestamp)", None),
