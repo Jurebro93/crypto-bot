@@ -106,11 +106,11 @@
     ]
   },
   "months": [
-    {"key": "2026-10", "n": 1858, "per_day": 59.9,
+    {"key": "2026-10", "n": 1858, "per_day": 59.9, "migr_per_day": 60.0, "ours_per_day": 18.6,
      "cp": {"1": 0.71, "6": 0.5, "24": 0.39, "72": 0.25, "168": 0.14, "720": 0.05, "1440": null, "2160": null},
      "ripe": {"1": true, "6": true, "24": true, "72": true, "168": true, "720": true, "1440": false, "2160": false},
      "coverage": 0.31, "coverage_src": "migr", "complete": false},
-    {"key": "2026-12", "n": 2150, "per_day": 223.3,
+    {"key": "2026-12", "n": 2150, "per_day": 223.3, "migr_per_day": 230.2, "ours_per_day": 223.3,
      "cp": {"1": 0.58, "6": 0.33, "24": 0.21, "72": 0.11, "168": 0.062, "720": null, "1440": null, "2160": null},
      "ripe": {"1": true, "6": true, "24": true, "72": true, "168": true, "720": false, "1440": false, "2160": false},
      "coverage": 0.97, "coverage_src": "onchain", "complete": true}

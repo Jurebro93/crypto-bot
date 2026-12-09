@@ -1649,7 +1649,11 @@ class Block(Big):
         self.assertEqual((jan["coverage"], jan["coverage_src"]), (0.1, "migr"))
         self.assertEqual(ms[-1]["coverage_src"], "onchain")
         self.assertEqual((ms[0]["coverage"], ms[0]["coverage_src"]), (None, None))
-        self.assertEqual(ms[-1]["per_day"], round(ms[-1]["n"] / 11, 1))      # eleven days of March in the window
+        # review N7: ten whole days of March in the window and 7 hours of today (a part day is not a whole day)
+        self.assertEqual(ms[-1]["per_day"], round(ms[-1]["n"] / (10 + 7 / 24), 1))
+        # review N7: the coverage sentence's two numbers are counted over the same on-chain days
+        self.assertEqual((jan["migr_per_day"], jan["ours_per_day"]), (60.0, 6.0))
+        self.assertEqual((ms[0]["migr_per_day"], ms[0]["ours_per_day"]), (None, None))
         self.assertEqual(lt2.month_rates(self.d), {m["key"]: round(1 - m["cp"]["24"], 4) for m in ms})
 
     def test_creators(self):

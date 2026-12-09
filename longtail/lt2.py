@@ -886,14 +886,19 @@ def _months(con, rows, now, window, month_ok):
         start = calendar.timegm((y, mo, 1, 0, 0, 0))
         end = calendar.timegm((y + (mo == 12), mo % 12 + 1, 1, 0, 0, 0))
         lo = max(start, (window["first_ts"] or start) // DAY * DAY)
-        hi = min(end, ((window["last_ts"] or end) // DAY + 1) * DAY)
+        hi = min(end, ((window["last_ts"] or end) // DAY + 1) * DAY, max(lo + DAY, int(now)))   # today counts as elapsed
         days = max(1.0, (hi - lo) / DAY)
         src = next((s for s in ("migr", "onchain") if any(d.startswith(m) for d in cap[s])), None)
-        cov = None
+        cov = migr_day = ours_day = None
         if src:
-            total = sum(n for d, n in cap[src].items() if d.startswith(m))
-            cov = round(sum(per_day[d] for d in cap[src] if d.startswith(m)) / total, 4) if total else None
+            counted = [d for d in cap[src] if d.startswith(m)]
+            total = sum(cap[src][d] for d in counted)
+            ours = sum(per_day[d] for d in counted)
+            cov = round(ours / total, 4) if total else None
+            if cov is not None:   # both counted over the same days: what the coverage sentence prints
+                migr_day, ours_day = round(total / len(counted), 1), round(ours / len(counted), 1)
         out.append({"key": m, "n": len(items), "per_day": round(len(items) / days, 1),
+                    "migr_per_day": migr_day, "ours_per_day": ours_day,
                     "cp": {str(cp): v["s"] for cp, v in tab["cp"].items()},
                     "ripe": {str(cp): v["ripe"] for cp, v in tab["cp"].items()},
                     "coverage": cov, "coverage_src": src if cov is not None else None,

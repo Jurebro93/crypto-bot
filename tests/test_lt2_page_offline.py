@@ -1025,7 +1025,8 @@ class Page(unittest.TestCase):
                      "one, so those days have no gap.",
                      "In its first 6 hours the price fell 80% or more within 5 minutes",
                      "stored for 2,710 tokens that graduated 8 Nov 2025 to 8 Dec 2025.",
-                     "In December 2026 we found 223 graduations a day; pump.fun had 230 migrations a day on Solana.",
+                     "On the days counted in December 2026 we found 223 pump.fun graduations a day; pump.fun had 230 "
+                     "migrations a day on Solana.",
                      "Graduations from ", "CoinGecko on-chain API (GeckoTerminal)"):
             self.assertIn(want, txt)
         self.assertIn(f'<a href="{L.SAMPLE["en"]}" rel=nofollow>', sec)
@@ -1053,7 +1054,23 @@ class Page(unittest.TestCase):
         self.assertNotIn("so those days have no gap", txt)
         self.assertNotIn("migrations a day on Solana", txt)
         hr = text(self.page("hr"))
-        self.assertIn("U prosincu 2026. našli smo 223 bondanja dnevno; pump.fun je na Solani imao 230 migracija dnevno.", hr)
+        self.assertIn("U prosincu 2026., u prebrojanim danima, našli smo 223 pump.fun bondanja dnevno; pump.fun je na "
+                      "Solani imao 230 migracija dnevno.", hr)
+        # review N7: both numbers are the ones counted over the same days, never per_day / coverage
+        blk = self.block()
+        dec = next(m for m in blk["months"] if m["key"] == "2026-12")
+        dec.update(per_day=208.2, coverage=0.4705, migr_per_day=470.2, ours_per_day=221.2)
+        with mock.patch.object(L, "_lt2", return_value=None):
+            en, hr = text(self.page("en", blk)), text(self.page("hr", blk))
+        self.assertIn("we found 221 pump.fun graduations a day; pump.fun had 470 migrations a day on Solana.", en)
+        self.assertIn("našli smo 221 pump.fun bondanje dnevno; pump.fun je na Solani imao 470 migracija dnevno.", hr)
+        dec.update(migr_per_day=443.0)
+        with mock.patch.object(L, "_lt2", return_value=None):
+            self.assertIn("imao 443 migracije dnevno.", text(self.page("hr", blk)))
+        for m in blk["months"]:
+            m.pop("migr_per_day", None)    # an older block without the counted values: no derived number
+        with mock.patch.object(L, "_lt2", return_value=None):
+            self.assertNotIn("migrations a day on Solana", text(self.page("en", blk)))
         self.assertIn("99 % (594 od 600) još je bilo na popisu kad smo ga ponovno pročitali tjedan dana nakon bondanja; "
                       "od onih već mrtvih, 58 % (522 od 900).", hr)
         # review N8 / BR-1: 13 of 15 is not a share to publish; without the counts (an older block) neither

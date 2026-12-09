@@ -1158,7 +1158,8 @@ T2 = {
         m_sellers=("Sellers", "From every trade of the first 30 minutes, stored for {n} tokens that graduated {a} to "
                    "{b}. A wallet is listed only when it sold in the 5 minutes before the crash in many of the tokens "
                    "it sold in, much more often than sellers in general."),
-        m_cov=("Coverage", "In {m} we found {x} graduations a day; pump.fun had {y} migrations a day on Solana."),
+        m_cov=("Coverage", "On the days counted in {m} we found {x} pump.fun graduations a day; pump.fun had {y} "
+                           "migrations a day on Solana."),
         m_n=("Every number shows its n", "n is the number of graduations a number was counted on. A dash or \"being "
              "filled\" means too few of them are old enough or measured yet."),
         m_window="Data window", m_source="Source",
@@ -1313,7 +1314,8 @@ T2 = {
         m_sellers=("Prodavači", "Iz svakog tradea prvih 30 minuta, spremljenih za {n} tokena bondanih od {a} do {b}. "
                    "Novčanik se navodi samo ako je prodavao u 5 minuta prije pada u mnogim tokenima u kojima je "
                    "prodavao, znatno češće nego prodavači općenito."),
-        m_cov=("Pokrivenost", "U {m} našli smo {x} bondanja dnevno; pump.fun je na Solani imao {y} migracija dnevno."),
+        m_cov=("Pokrivenost", "U {m}, u prebrojanim danima, našli smo {x} pump.fun {xn} dnevno; pump.fun je na "
+                              "Solani imao {y} {yn} dnevno."),
         m_n=("Svaki broj pokazuje svoj n", "n je broj bondanja na kojem je broj izračunat. Crtica ili „puni se” znači "
              "da ih je još premalo dovoljno starih ili izmjerenih."),
         m_window="Razdoblje podataka", m_source="Izvor",
@@ -2249,6 +2251,14 @@ _MONTH_HR = ("siječnju", "veljači", "ožujku", "travnju", "svibnju", "lipnju",
              "listopadu", "studenome", "prosincu")   # "u prosincu 2026."
 
 
+def _hr_form(n, one, few, many):
+    """Croatian noun form after a whole number: 1 / 21 bondanje, 2-4 / 443 migracije, 5-20 / 470 migracija."""
+    n = abs(int(n))
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    return few if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else many
+
+
 def _safe(fn, *a, **k):
     try:
         return fn(*a, **k) or ""
@@ -2411,11 +2421,14 @@ def _method2(lang, d, x, ck):
                       _tidy(t["m_sellers"][1].format(n=_num(pools, lang), a=_date(a, lang), b=_date(b, lang)))))
     for m in sorted((m for m in (x.get("months") or []) if isinstance(m, dict) and m.get("key")),
                     key=lambda m: m["key"], reverse=True):
-        if m.get("coverage") and m.get("per_day"):   # the newest month whose migrations were counted on Solana
+        if m.get("coverage") and m.get("migr_per_day") and m.get("ours_per_day") is not None:
+            # the newest month whose migrations were counted on Solana: both numbers counted over the same days
             yy, mm = int(m["key"][:4]), int(m["key"][5:7])
             name = f"{_MONTH_EN[mm - 1]} {yy}" if lang == "en" else f"{_MONTH_HR[mm - 1]} {yy}."
-            items.append((t["m_cov"][0], t["m_cov"][1].format(m=name, x=_num(round(m["per_day"]), lang),
-                                                              y=_num(round(m["per_day"] / m["coverage"]), lang))))
+            ours, migr = round(m["ours_per_day"]), round(m["migr_per_day"])
+            items.append((t["m_cov"][0], t["m_cov"][1].format(m=name, x=_num(ours, lang), y=_num(migr, lang),
+                                                              xn=_hr_form(ours, "bondanje", "bondanja", "bondanja"),
+                                                              yn=_hr_form(migr, "migraciju", "migracije", "migracija"))))
             break
     items.append(t["m_n"])
     w = _window(d, lang)
