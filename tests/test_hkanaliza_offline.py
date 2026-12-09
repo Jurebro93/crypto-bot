@@ -796,6 +796,27 @@ class TestDexSnap(unittest.TestCase):
             self.assertEqual(out["errors"], 0)
             self.assertEqual(out["orders"], 20)
 
+    def test_outage_ends_the_snapshots_too(self):
+        """9.12. (review): the snapshot step had no budget and no failure count, so an outage with a backlog of new
+        graduations (after a restart) held the job for a timeout per token before the analysis could run."""
+        with tempfile.TemporaryDirectory() as t:
+            now = NOW
+            lt = self._lt(t, [(f"P{i}", f"T{i}", "X / SOL", "pumpswap", now - 2000 - i * 30, 60000.0)
+                              for i in range(30)])
+            clock = [0.0]
+
+            def sleep(s):
+                clock[0] += s
+
+            c = FakeClient(fail={f"T{i}" for i in range(30)})
+            out = dexsnap.collect(now=now, client=c, lt_db=lt, sleep=sleep, clock=lambda: clock[0], log=lambda s: None)
+            self.assertEqual(len(c.order_calls), dexsnap.MAX_ERRORS_ROW)
+            self.assertEqual(out["snap"], dexsnap.MAX_ERRORS_ROW)
+            c = FakeClient()
+            out = dexsnap.collect(now=now + 60, client=c, lt_db=lt, sleep=sleep, clock=lambda: clock[0],
+                                  log=lambda s: None, budget_s=dexsnap.ORDER_GAP_S * 4.5)
+            self.assertLessEqual(len(c.order_calls), 6)          # the budget counts for the snapshots as well
+
     def test_no_tracker_db(self):
         with tempfile.TemporaryDirectory() as t:
             out = dexsnap.collect(now=NOW, client=FakeClient(), lt_db=os.path.join(t, "none.db"))
