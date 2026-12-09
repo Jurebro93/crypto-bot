@@ -272,7 +272,9 @@ pages read its cache (`hkanaliza.json` next to `survival.db`, also served as `/h
   first buyers' records from tokens that had finished before the entry, the creator's earlier graduations and deaths
   known by then, steady hourly volume, free X / Telegram mentions (hype.db), a paid DexScreener order paid before the
   entry, holder growth, sniper concentration, early selling, CoinGecko trending, liquidity at graduation. A condition
-  that cannot be known for a token at its entry is "unknown" and the token is left out of that comparison.
+  that cannot be known for a token at its entry is "unknown" and the token is left out of that comparison (early
+  trades, holders and trending are paused since 8 Dec unless switched on, so first buyers, holder growth and trending
+  are unknown for later tokens).
 * **Honest numbers:** one or two conditions on top of an entry, Wilson 95 % intervals, at least 30 tokens; a rule is
   found on the older months and must hold separately on the newest 30 days. The page says how many combinations were
   measured, how many looked different and how many held; the "what to do now" boxes use only rules that held.
@@ -281,13 +283,13 @@ pages read its cache (`hkanaliza.json` next to `survival.db`, also served as `/h
   first buyers and their record at that moment, calls, mentions, paid orders, the creator's record, and one or two
   lookalikes that started the same way and died.
 * **DexScreener (free):** `longtail/dexsnap.py` reads `/orders/v1/solana/<token>` once per graduation (past paid
-  orders and boosts with their payment time), newest first, at most 20 requests a minute and 4 minutes a pass, into
-  its own `hkdex.db`; new graduations also get a snapshot of their profile, links and boosts 30 minutes and 2 hours
+  orders and boosts with their payment time), newest first, at most 20 requests a minute and 4 minutes a pass (five
+  failures in a row end the pass), into its own `hkdex.db`; new graduations also get a snapshot of their profile, links and boosts 30 minutes and 2 hours
   after bonding (collected from 9 Dec 2026; links seen today are never used as a factor).
 * **Schedule:** `run_sched.py` job `hkanaliza` every 10 minutes: the DexScreener step, then the analysis when its cache
   is missing or 3 hours old (not in the 01-06 CET night window). Light (no heavy lock), read-only on every database,
-  nice 10. On a synthetic copy of production size (12,000 graduations, 2 million hourly candles, 1.4 million early
-  trades, 200,000 calls, 1 million wallet trades) one analysis takes about 10-15 s and 135-160 MB.
+  nice 10. On a synthetic copy of production size (12,000 graduations, 1.6 million hourly candles, 1.4 million early
+  trades, 200,000 calls, 1 million wallet trades, 400,000 mentions) one analysis takes about 10-15 s and 135-145 MB.
 * By hand: `python3 longtail/hkanaliza.py compute` prints the summary (read-only); `python3 longtail/hkanaliza.py job
   --force` runs the job once. Tests: `tests/test_hkanaliza_offline.py`.
 * Not financial advice: every number is a historical measurement with its n.
