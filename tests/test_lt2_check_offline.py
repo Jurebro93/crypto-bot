@@ -275,6 +275,18 @@ class OneRule(Db):
                 self.assertIn("it was still alive at 7 days by the tracker's rule", en)
             self.assertEqual("past the tracker's 7-day window" in en, not long)
 
+    def test_a_token_dead_inside_the_window_is_not_called_past_it(self):
+        # review N11: dead at 53 minutes, checked 100 days later: the 7-day window is no news next to its death
+        r0 = self.old_alive()
+        self.fake.extra[r0["pool"]] = {"event": 53 / 60, "last": 53 / 60, "long": False}
+        with lt2_module(self.fake):
+            r = self.check(r0, now=NOW + 100 * 86400)
+        self.assertTrue(r["fate"]["dead"])
+        en, hr = K.headline(r, "en"), K.headline(r, "hr")
+        self.assertIn("counted as dead", en)
+        self.assertNotIn("past the tracker's 7-day window", en)
+        self.assertNotIn("izvan je trackerova prozora", hr)
+
     def test_a_pool_lt2_leaves_out_is_not_in_the_sample(self):
         r0 = self.old_alive()
         self.fake.out.add(r0["pool"])

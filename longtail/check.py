@@ -1338,8 +1338,9 @@ def headline(res, lang="en"):
         parts = [t["grad"].format(lp=res.get("launchpad") or "?", ago=_ago(res.get("age_h"), lang))]
         f = res.get("fate")
         past = (res.get("age_h") or 0) >= WINDOW_H
-        # LT2: a row with day points was followed past the 7-day window, so the sentence does not call it "past" it
-        if past and not (f and f.get("long")):
+        # LT2: a row with day points was followed past the 7-day window, so the sentence does not call it "past" it;
+        # neither a token that died inside the window (the window is no news next to its death, review N11)
+        if past and not (f and (f.get("long") or f.get("dead"))):
             parts.append(t["past"])
         if f:
             if f["dead"]:

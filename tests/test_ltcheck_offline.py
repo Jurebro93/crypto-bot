@@ -664,12 +664,13 @@ class WithDb(Base):
         r = K.check(r0["token"], con=self.con, now=NOW, fetch=net)
         self.assertEqual(r["cond"], [])
         h = K.headline(r, "en")
-        self.assertIn("past the tracker's 7-day window", h)
+        dead = bool(r["fate"]["dead"])   # review N11: a token that died inside the window is not called "past" it
+        self.assertEqual("past the tracker's 7-day window" in h, not dead)
         self.assertTrue("counted as dead" in h or "still alive at 7 days" in h, h)
         self.assertNotIn("now ", h)   # the last measured price is the one at 7 days, never called "now"
         self.assertIn("at 7 days, peak", h)
         self.assertIn("nakon 7 dana, vrh", K.headline(r, "hr"))
-        self.assertIn("izvan je trackerova prozora od 7 dana", K.headline(r, "hr"))
+        self.assertEqual("izvan je trackerova prozora od 7 dana" in K.headline(r, "hr"), not dead)
 
     def test_summary_computing_no_cohort(self):
         r0 = self._valid(lambda r: r["event"] is None)
