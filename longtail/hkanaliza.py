@@ -245,8 +245,9 @@ def _stream(con, table, cols, where=""):
 
 def _candle_groups(con, chunk=20_000):
     """(pool, [(ts, o, c, v)] with ts > 0) for every pool with candles, in pool order, read in keyset chunks of the
-    primary key (pool, ts): each statement is short, so the collector can commit between them (survival.db has a
-    rollback journal; one long read would hold its writer back for its whole length). The last pool of a full chunk
+    primary key (pool, ts): each statement is short, so the collector can commit between them (survival.db had a
+    rollback journal, where one long read held its writer back for its whole length; 10.12. (lock): it is WAL now, and
+    short statements still let the collector's checkpoints keep the -wal file small). The last pool of a full chunk
     may be cut: it is not yielded there, the next chunk starts with it."""
     sql = "SELECT pool, ts, o, c, v FROM candles WHERE pool >= ? AND ts > 0 ORDER BY pool, ts LIMIT ?"
     last = ""

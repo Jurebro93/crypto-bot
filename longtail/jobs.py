@@ -863,6 +863,7 @@ def run(gk, rpc, log=print):
     except Exception as e:  # noqa: BLE001  the collector runs without MemeSonar's wallet DB (e.g. a judge's machine)
         log("insajderi.db not available, wallet part off:", e)
     nxt = {}
+    locked = 0    # final commits in a row that found the file locked
 
     def due(name, every):
         now = time.time()
@@ -936,5 +937,18 @@ def run(gk, rpc, log=print):
         except Exception as e:  # noqa: BLE001  a bad answer must not stop a two-week collection
             log("error:", repr(e)[:300])
         b.job = "live"
-        con.commit()
+        # 10.12. (lock): a locked file at this commit no longer ends the process and rolls back the pass's paid reads
+        # (39 exits on 9.12.): the transaction stays open and a later pass commits it. One line per locked stretch;
+        # any other error still ends the process as before.
+        try:
+            con.commit()
+            if locked:
+                log(f"commit: written again after {locked} locked tries")
+                locked = 0
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e):
+                raise
+            locked += 1
+            if locked == 1:
+                log(f"commit: {e}; the open transaction is kept and a later pass commits it")
         time.sleep(pause)

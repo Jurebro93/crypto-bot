@@ -72,9 +72,42 @@ CREATE TABLE IF NOT EXISTS seller_stats (wallet TEXT PRIMARY KEY, pools_sold INT
 # for a creation hour we watched; crash_sellers / seller_stats: who sold right before a rug (filled by the night pass).
 
 
+# 10.12. (lock): the tracker's own database runs in WAL. In the rollback journal every long read of the web process
+# (the tracker's refresh streams all candles) held a SHARED lock, the collector's COMMIT waited its 60 s and failed,
+# and the second failed commit ended the process (39 exits on 9.12., each losing the pass's paid reads). In WAL a
+# commit never waits for readers and readers never wait for the commit; two writers still take turns.
+WAL_WAIT_S = 5                    # connect() waits this long for readers to switch; busy: left for a later connect
+WAL_LIMIT = 64 * 1024 * 1024      # the -wal file is cut back to this when it restarts (no big file left behind)
+
+
+def wal(con, wait_s=None):
+    """Switch the file to WAL (persistent: one success is enough). Returns the journal mode after the try ('wal' when
+    on). Needs no reader on the file in rollback mode, so it waits at most wait_s (WAL_WAIT_S) for them; never
+    raises."""
+    wait_s = WAL_WAIT_S if wait_s is None else wait_s
+    mode = "?"
+    try:
+        mode = con.execute("PRAGMA journal_mode").fetchone()[0]
+        if mode == "wal":
+            return mode
+        before = con.execute("PRAGMA busy_timeout").fetchone()[0]
+        con.execute(f"PRAGMA busy_timeout={int(wait_s * 1000)}")
+        try:
+            return con.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+        finally:
+            con.execute(f"PRAGMA busy_timeout={int(before)}")
+    except sqlite3.Error as e:
+        return f"{mode} ({e})"
+
+
 def connect(db=None):
     con = sqlite3.connect(db or path(), timeout=60)
     con.row_factory = sqlite3.Row
+    if db is None:   # 10.12. (lock): only the tracker's own file; a sample or test database given by path stays as is
+        mode = wal(con)
+        if mode != "wal":
+            print(f"longtail: survival.db is not in WAL yet ({mode}); the next connect tries again", flush=True)
+        con.execute(f"PRAGMA journal_size_limit={WAL_LIMIT}")
     con.executescript(SCHEMA)
     con.executescript(CANDLES)
     con.executescript(EXTRA)
