@@ -252,3 +252,42 @@ the others; nothing is counted as "not made").
   invalid), `crash_sellers` pools and rows per window, `seller_stats` wallets, capture hours, the last sellers pass,
   the backfill flag and today's calls per job. A statement that runs longer than 20 s shows `-` instead of a number.
 * Tests: `tests/test_lt2_crash_offline.py`, `tests/test_lt2_collect_offline.py`, `tests/test_longtail_provjera_offline.py`.
+
+### 9 December: the hackathon analysis (what the data says, linked together)
+
+The judges' pages used to list numbers ("only 18 % of tokens survive 24 h") without concluding anything.
+`longtail/hkanaliza.py` links what MemeSonar already collects and measures concrete, historical conclusions; the
+pages read its cache (`hkanaliza.json` next to `survival.db`, also served as `/hackathon/analysis.json`).
+
+* **Population:** every graduation of the tracker, with the tracker's own death rule (`longtail/lt2.fates`).
+* **Entries:** moments anyone could have used: a fixed age after bonding (1, 2, 6, 24 h), the first hourly close at a
+  market-cap level (100k, 250k, 500k, 1M $), and a recommendation the tool recorded at the time (proposals, demo
+  entries; never one decided afterwards).
+* **Outcomes:** 2x before halving (hourly closes, first week), alive 24 h after the entry and alive 7 days after
+  bonding (the tracker's rule), the move from the entry to the top and the price 24 h and 7 days after the entry.
+  Outcomes count only for graduations whose first week is over, so the newest days do not hold only their early
+  deaths.
+* **Point in time:** every condition uses only what has a timestamp before the entry: influencer calls (kol.db), an
+  influencer's record from calls measured before the entry, buys of wallets that were already tracked (wallets.db),
+  first buyers' records from tokens that had finished before the entry, the creator's earlier graduations and deaths
+  known by then, steady hourly volume, free X / Telegram mentions (hype.db), a paid DexScreener order paid before the
+  entry, holder growth, sniper concentration, early selling, CoinGecko trending, liquidity at graduation. A condition
+  that cannot be known for a token at its entry is "unknown" and the token is left out of that comparison.
+* **Honest numbers:** one or two conditions on top of an entry, Wilson 95 % intervals, at least 30 tokens; a rule is
+  found on the older months and must hold separately on the newest 30 days. The page says how many combinations were
+  measured, how many looked different and how many held; the "what to do now" boxes use only rules that held.
+* **Winners:** 5 to 8 tokens chosen by code (the largest move from a recorded recommendation or a held rule's entry to
+  the top, both later prices known, different launch weeks), each with its timeline, the facts known at the entry,
+  first buyers and their record at that moment, calls, mentions, paid orders, the creator's record, and one or two
+  lookalikes that started the same way and died.
+* **DexScreener (free):** `longtail/dexsnap.py` reads `/orders/v1/solana/<token>` once per graduation (past paid
+  orders and boosts with their payment time), newest first, at most 20 requests a minute and 4 minutes a pass, into
+  its own `hkdex.db`; new graduations also get a snapshot of their profile, links and boosts 30 minutes and 2 hours
+  after bonding (collected from 9 Dec 2026; links seen today are never used as a factor).
+* **Schedule:** `run_sched.py` job `hkanaliza` every 10 minutes: the DexScreener step, then the analysis when its cache
+  is missing or 3 hours old (not in the 01-06 CET night window). Light (no heavy lock), read-only on every database,
+  nice 10. On a synthetic copy of production size (12,000 graduations, 2 million hourly candles, 1.4 million early
+  trades, 200,000 calls, 1 million wallet trades) one analysis takes about 10-15 s and 135-160 MB.
+* By hand: `python3 longtail/hkanaliza.py compute` prints the summary (read-only); `python3 longtail/hkanaliza.py job
+  --force` runs the job once. Tests: `tests/test_hkanaliza_offline.py`.
+* Not financial advice: every number is a historical measurement with its n.
