@@ -788,7 +788,10 @@ class CroatianFromLaneA(unittest.TestCase):
           "entries measured", "hourly candles", "Free data only", "The intervals",
           # 9.12. (judge audit): the boxes lead with the newest period; "still trading" is not the price holding
           "Over the whole period", "does not mean", "The effect has weakened", "Too few such", "were still trading",
-          "Not financial advice.", "Mentions per hour", "first-buyer condition")
+          "Not financial advice.", "Mentions per hour", "first-buyer condition",
+          # 9.12. (judges): what made no clear difference; the bonding model with no reliable signal
+          "o clear difference", "Too few tokens", "We also measured", "known only", "What the model weighs",
+          "no better than picking", "counted toward", "counted against", "no reliable signal", "older months")
 
     @classmethod
     def setUpClass(cls):
@@ -823,6 +826,11 @@ class CroatianFromLaneA(unittest.TestCase):
                 self.assertNotIn(w, body, (w, body[max(0, body.find(w) - 200):body.find(w) + 200]))
         # 9.12. (judge audit): the boxes lead with the newest period; the rules' own sentences are on the winners
         self.assertIn("Na najnovijih 30 dana su tokeni", _plain(K.render_what("hr", self.d)))
+        # 9.12. (judges): lane A's measured conditions, every row in Croatian
+        self.assertEqual(_plain(K.render_what("hr", self.d)).count(" Nema jasne razlike ") +
+                         _plain(K.render_what("hr", self.d)).count(" Više; ") +
+                         _plain(K.render_what("hr", self.d)).count(" Niže; ") +
+                         _plain(K.render_what("hr", self.d)).count(" Premalo tokena "), len(self.d["tested"]))
         # 9.12. (verifier): a winner's "same entry and conditions" line says what the rule's box says (newest first)
         self.assertTrue(any(re.search(r"Isti ulaz i uvjeti: (Na najnovijih|Učinak je u zadnje vrijeme oslabio: na "
                                       r"najnovijih|U prošlosti su tokeni)", _plain(h)) for h in self.pages("hr")))
@@ -1044,6 +1052,198 @@ class JudgeAuditPages(unittest.TestCase):
         self.assertEqual(K._wallets_word("hr", 1), "novčanik")
         self.assertEqual(K._wallets_word("hr", 15), "novčanika")
         self.assertEqual(K._wallets_word("en", 1), "wallet")
+
+
+def tested_rows():
+    """Lane HK-ANALIZA's "tested" rows (9.12., judges: what made no clear difference), one of each kind."""
+    def row(key, label, status, **kw):
+        r = {"key": key, "label": label, "status": status,
+             "entry": {"id": "age_2h", "label": "still trading 2 h after bonding"},
+             "outcome": {"key": "x2_before_half", "label": "went 2x before halving"},
+             "n": 412, "rate": 0.31, "lo": 0.27, "hi": 0.36, "base": {"n": 4028, "rate": 0.29},
+             "newest": {"n": 90, "rate": 0.3, "lo": 0.21, "hi": 0.4}, "held": None, "n_without": None,
+             "source": None, "text": "On the older months, ...: no clear difference."}
+        r.update(kw)
+        return r
+    return [
+        row("calls1", "at least one influencer call before the entry", "no_difference"),
+        row("tracked_buy", "a buy by a wallet we already tracked, before the entry", "no_difference"),
+        row("mentions", "a mention in the free X feed before the entry", "no_difference"),
+        row("dex_paid", "a paid DexScreener order (profile, ad or boost) before the entry", "no_difference"),
+        row("fb_good", "a first buyer whose earlier tokens went 2x at least half the time (3+ finished tokens)",
+            "higher", held=True, rate=0.6, lo=0.58, hi=0.62),
+        row("creator_dead", "a creator whose earlier graduation had already died", "lower", held=False, rate=0.18,
+            lo=0.14, hi=0.22),
+        row("fb_dead", "3 or more first buyers whose earlier tokens mostly died", "too_few", n=5, rate=None, lo=None,
+            hi=None, newest=None, source={"what": "first buyers", "from_ts": 1764000000, "to_ts": 1765100000,
+                                          "paused_since": "2026-12-08"}),
+        row("liq_deep", "liquidity of 20k $ or more at graduation", "too_few", n=4000, n_without=12, rate=None),
+        {"key": "x", "label": None, "status": "no_difference"}, None, "junk",
+        row("weird", "an unknown condition", "maybe"),
+    ]
+
+
+class TestedSection(unittest.TestCase):
+    """9.12. (judges): "What made no clear difference" on What to do now (after the boxes, before the rules) and one
+    line on the overview naming the conditions that made no clear difference, linked to it."""
+
+    def d(self):
+        d = fixture()
+        d["window"]["newest_days"] = 30
+        d["tested"] = tested_rows()
+        return d
+
+    def test_section_after_the_boxes_before_the_rules(self):
+        for lang, path in (("en", "/hackathon/what-to-do"), ("hr", "/hr/hackathon/sto-sada")):
+            h = K.render_what(lang, self.d())
+            i = h.index("id=tested")
+            self.assertGreater(i, h.rindex("class=hk-box"))
+            self.assertLess(i, h.index("id=rules"))
+            self.assertIn("<div class=hk-tw>", h[i:h.index("id=rules")])
+
+    def test_english_cells(self):
+        h = _plain(K.render_what("en", self.d()))
+        for want in ("What made no clear difference",
+                     "We also measured these conditions. They did not change the outcome clearly, or there were too "
+                     "few tokens to say.",
+                     "At least one influencer call before the entry", "Tokens still trading 2 h after bonding",
+                     "31% (27–36%), n = 412", "29%, n = 4,028", "No clear difference",
+                     "Higher; held on the newest 30 days", "Lower; not confirmed on the newest 30 days",
+                     "Too few tokens with this condition to measure (largest n = 5).",
+                     "First buyers are known only for graduations from 24 Nov 2025 to 7 Dec 2025; collection paused "
+                     "since 8 Dec 2026.",
+                     "Too few tokens without this condition to compare (n without = 12)."):
+            self.assertIn(want, h)
+        self.assertNotIn("an unknown condition", h)
+        self.assertNotIn("None", h)
+
+    def test_croatian_cells(self):
+        h = _plain(K.render_what("hr", self.d()))
+        for want in ("Što nije napravilo jasnu razliku",
+                     "Izmjerili smo i ove uvjete. Nisu jasno promijenili ishod ili je bilo premalo tokena da bi se "
+                     "moglo reći.",
+                     "Barem jedan poziv influencera prije ulaza", "Tokeni još u trgovanju 2 h nakon bondanja",
+                     "2x prije pada na pola", "31 % (27–36 %), n = 412", "29 %, n = 4.028", "Nema jasne razlike",
+                     "Više; vrijedilo je i na najnovijih 30 dana", "Niže; nije potvrđeno na najnovijih 30 dana",
+                     "Premalo tokena s ovim uvjetom za mjerenje (najveći n = 5).",
+                     "Prvi kupci poznati su samo za bondanja od 24. 11. 2025. do 7. 12. 2025.; skupljanje je "
+                     "pauzirano od 8. 12. 2026.",
+                     "Premalo tokena bez ovog uvjeta za usporedbu (n bez uvjeta = 12)."):
+            self.assertIn(want, h)
+        for en in ("No clear difference", "Too few tokens", "We also measured", "influencer call before",
+                   "still trading", "went 2x", "known only"):
+            self.assertNotIn(en, h)
+
+    def test_older_cache_without_the_field(self):
+        d = fixture()
+        for lang in ("en", "hr"):
+            h = K.render_what(lang, d)
+            self.assertNotIn("id=tested", h)
+            self.assertIn("id=rules", h)
+            self.assertNotIn("#tested", K.overview_finding(lang, d))
+
+    def test_overview_line_names_only_no_difference(self):
+        d = self.d()
+        en = K.overview_finding("en", d)
+        self.assertIn('href="/hackathon/what-to-do#tested"', en)
+        self.assertIn("Influencer calls, buys by tracked wallets, X mentions and paid DexScreener orders made no clear "
+                      "difference: see what we measured →", _plain(en))
+        self.assertNotIn("first buyers", _plain(en).split("made no clear difference")[0])
+        hr = K.overview_finding("hr", d)
+        self.assertIn('href="/hr/hackathon/sto-sada#tested"', hr)
+        self.assertIn("Bez jasne razlike: pozivi influencera, kupnje praćenih novčanika, spominjanja na X-u i plaćene "
+                      "DexScreener narudžbe. Pogledaj što smo izmjerili →", _plain(hr))
+        for r in d["tested"]:
+            if isinstance(r, dict) and r.get("status") == "no_difference":
+                r["status"] = "too_few"
+        self.assertNotIn("#tested", K.overview_finding("en", d))
+        self.assertNotIn("#tested", K.overview_finding("hr", d))
+
+    def test_many_names_are_cut(self):
+        d = self.d()
+        for r in d["tested"]:
+            if isinstance(r, dict) and r.get("key") in ("fb_good", "creator_dead", "fb_dead", "liq_deep"):
+                r["status"] = "no_difference"
+        en = _plain(K.overview_finding("en", d))
+        self.assertIn("Influencer calls, buys by tracked wallets, X mentions, paid DexScreener orders and 4 other "
+                      "conditions made no clear difference", en)
+        hr = _plain(K.overview_finding("hr", d))
+        self.assertIn("Bez jasne razlike: pozivi influencera, kupnje praćenih novčanika, spominjanja na X-u, plaćene "
+                      "DexScreener narudžbe i još 4 uvjeta.", hr)
+
+    def test_overview_page_carries_the_line(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(K, "load", return_value=self.d()), \
+                mock.patch.dict(os.environ, {"LONGTAIL_DB": os.path.join(tmp, "none", "survival.db"),
+                                             "LONGTAIL_DIR": os.path.join(tmp, "none")}):
+            for lang, href in (("en", "/hackathon/what-to-do#tested"), ("hr", "/hr/hackathon/sto-sada#tested")):
+                body = main(H.page(lang))
+                self.assertIn(f'href="{href}"', body)
+                self.assertIsNone(B58.search(body), lang)                # still no address on /hackathon itself
+
+
+class BondingVerdictPages(unittest.TestCase):
+    """9.12. (judges; the live model's latest test: AUC 0.50): the before-bonding section says plainly that the model
+    was no better than picking at random and lists what the model weighs without presenting it as a finding."""
+    LIVE = {"n": 6340, "auc": 0.5, "top1_precision": 0.0312, "top5_precision": 0.0284, "top1_n": 64,
+            "top1_lo": 0.0086, "top1_hi": 0.107, "top5_n": 317, "top5_lo": 0.015, "top5_hi": 0.0531,
+            "base_rate": 0.02019,
+            "text": "In the past, on 6,340 pump.fun launches the model never saw, the top 1 % it scored at launch (64 "
+                    "launches) bonded within 12 h in 3 % of cases (95 % interval 0.9 %-11 %) and the top 5 % (317 "
+                    "launches) in 3 % (2 %-5 %), against 2 % of all launches (AUC 0.50). So about 97 of 100 launches "
+                    "in its top 1 % did not bond.",
+            "signals": ["how many tokens the creator launched in 24 h (less likely to bond)",
+                        "the size of the creator's own first buy (more likely to bond)"],
+            "from_ts": 1795612353, "to_ts": 1795732948}
+
+    def d(self, **kw):
+        d = fixture()
+        d["before_bonding"] = dict(self.LIVE, **kw)
+        return d
+
+    def test_older_cache_with_a_random_model(self):
+        en = _plain(K._before_bonding("en", self.d()))
+        self.assertIn("Before bonding: no reliable signal yet", en)
+        self.assertIn("On its latest test (pump.fun launches from 25 Nov 2026 to 26 Nov 2026), the model was no better "
+                      "than picking at random.", en)
+        self.assertLess(en.index("no better than picking"), en.index("In the past, on 6,340"))
+        self.assertIn("What the model weighs (not findings", en)
+        self.assertIn("how many tokens the creator launched in 24 h (counted against bonding)", en)
+        self.assertNotIn("likely to bond", en)
+        self.assertNotIn("Signals measured", en)
+        hr = _plain(K._before_bonding("hr", self.d()))
+        self.assertIn("Prije bondanja: još nema pouzdanog signala", hr)
+        self.assertIn("Na zadnjem testu (pump.fun lansiranja od 25. 11. 2026. do 26. 11. 2026.) model nije bio bolji od "
+                      "nasumičnog odabira.", hr)
+        self.assertIn("Što model uzima u obzir (nisu nalazi", hr)
+        self.assertIn("koliko je tokena kreator lansirao u 24 h (računa se protiv bondanja)", hr)
+        self.assertIn("veličina kreatorove prve kupnje (računa se u prilog bondanju)", hr)
+        for en_w in ("likely to bond", "no better", "In the past"):
+            self.assertNotIn(en_w, hr)
+
+    def test_lane_a_says_reliable(self):
+        en = _plain(K._before_bonding("en", self.d(reliable=True)))
+        self.assertNotIn("no reliable signal", en)
+        self.assertIn("What the model weighs:", en)
+        self.assertIn("(less likely to bond)", en)
+        self.assertIn("Before bonding", en)
+        en = _plain(K._before_bonding("en", self.d(auc=0.72, top1_lo=0.036, base_rate=0.01)))
+        self.assertNotIn("no reliable signal", en)
+
+    def test_box_title_and_verdict_in_croatian(self):
+        d = fixture()
+        verdict = ("On its latest test, on pump.fun launches from 2026-11-25 to 2026-11-26, the model was no better "
+                   "than picking at random.")
+        d["boxes"][3] = {"kind": "before_bonding", "title": "Before bonding: no reliable signal yet",
+                         "lines": [verdict, self.LIVE["text"], "The model sees only what is known at the launch; it is "
+                                   "checked on launches it never saw. Not financial advice."], "rule_ids": []}
+        hr = _plain(K.boxes_html("hr", d))
+        self.assertIn("Prije bondanja: još nema pouzdanog signala", hr)
+        self.assertIn("Na zadnjem testu, na pump.fun lansiranjima od 2026-11-25 do 2026-11-26, model nije bio bolji od "
+                      "nasumičnog odabira.", hr)
+        self.assertEqual(K._tr("hr", "On its latest test, the model was no better than picking at random."),
+                         "Na zadnjem testu model nije bio bolji od nasumičnog odabira.")
+        ov = _plain(K.overview_finding("hr", d))
+        self.assertIn("Na zadnjem testu, na pump.fun lansiranjima", ov)
 
 
 if __name__ == "__main__":
