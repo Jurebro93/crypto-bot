@@ -1164,6 +1164,7 @@ T2 = {
              "filled\" means too few of them are old enough or measured yet."),
         m_window="Data window", m_source="Source",
         d_json="Data as JSON", d_csv="Survival table as CSV", d_tsv="Sample list (TSV)",
+        d_src="The prices and market caps behind the JSON and CSV: CoinGecko on-chain API (GeckoTerminal).",
     ),
     "hr": dict(
         lead="Svako pump.fun bondanje koje smo vidjeli od {a} ({n}; letsbonk i bags: dosad ih je nađeno samo "
@@ -1320,6 +1321,7 @@ T2 = {
              "da ih je još premalo dovoljno starih ili izmjerenih."),
         m_window="Razdoblje podataka", m_source="Izvor",
         d_json="Podaci kao JSON", d_csv="Tablica preživljavanja kao CSV", d_tsv="Popis uzorka (TSV)",
+        d_src="Cijene i tržišne kapitalizacije iza JSON-a i CSV-a: CoinGecko on-chain API (GeckoTerminal).",
     ),
 }
 
@@ -2447,7 +2449,11 @@ def _method2(lang, d, x, ck):
     except Exception:  # noqa: BLE001 - that table is left out by its own section
         shown = False
     note = _note(t["note_ws"]) if shown else ""
-    return f"<h2 id=method class=s>{esc(t['m_h'])}</h2><div class=lt-m>{cells}</div>{note}<p class=lt-of>{ln}</p>"
+    # 9.12. (review F7): the CSV starts with its header row (no comment line), so the source of both files is named
+    # here, next to their links (only when they are linked)
+    src = f" · {esc(t['d_src'])}" if len(links) > 1 else ""
+    return (f"<h2 id=method class=s>{esc(t['m_h'])}</h2><div class=lt-m>{cells}</div>{note}"
+            f"<p class=lt-of>{ln}{src}</p>")
 
 
 def _page2(d, x, lang, now, ck):

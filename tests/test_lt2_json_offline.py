@@ -33,6 +33,23 @@ INTERNAL = ("LONGTAIL", "SHOW_WALLETS", "LIFE_DONE", "SILENT_ZERO", "SELL_LIFT",
 INTERNAL_ANY_CASE = ("sens", "not_shown", "wallet_kind", "crash_sellers", "seller_stats", "chain_cohort",
                      "capture_days", "sqlite", "coingecko", "geckoterminal", "helius", "onrender", "silent_zero",
                      "life_done", "sell_lift")
+# 9.12. (review F7): CoinGecko and GeckoTerminal are the public source of the prices and market caps, named in the
+# "attribution" field of data.json (CoinGecko's API terms); everywhere else in both bodies they stay forbidden
+ATTRIBUTION = ("MemeSonar, memesonar.app/graduation-survival. Prices and market caps: CoinGecko on-chain API "
+               "(GeckoTerminal)")
+PUBLIC_SOURCES = ("coingecko", "geckoterminal")
+
+
+def without_attribution(text):
+    """The body with the attribution field's value taken out (the one place the public source names may stand)."""
+    try:
+        d = json.loads(text)
+    except ValueError:
+        return text
+    if isinstance(d, dict) and "attribution" in d:
+        d["attribution"] = ""
+        return json.dumps(d, ensure_ascii=False)
+    return text
 
 
 class Fixture(unittest.TestCase):
@@ -75,7 +92,8 @@ class Files(Fixture):
         self.assertEqual(set(d), (set(self.block) - {"latest"}) | {"generated", "method", "attribution"})
         self.assertEqual(d["generated"], time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(F.NOW2)))
         self.assertEqual(d["method"], "https://memesonar.app/graduation-survival#method")
-        self.assertEqual(d["attribution"], "MemeSonar, memesonar.app/graduation-survival")
+        self.assertEqual(d["attribution"], ATTRIBUTION)
+        self.assertEqual(lt2.ATTRIBUTION, ATTRIBUTION)
         for k in set(self.block) - {"latest"}:
             self.assertEqual(d[k], json.loads(json.dumps(self.block[k])), k)
         self.assertEqual(lt2.public_json(self.summary), (code, body))          # the state is optional
@@ -110,12 +128,24 @@ class Files(Fixture):
     def test_nothing_internal_in_either_body(self):
         for fn in (lt2.public_json, lt2.survival_csv):
             for data in (self.summary, None):
-                text = fn(data, "ok")[1].decode("utf-8")
+                text = without_attribution(fn(data, "ok")[1].decode("utf-8"))
                 for word in INTERNAL:
                     self.assertFalse(word in text, word)
                 for word in INTERNAL_ANY_CASE:
                     self.assertFalse(word in text.lower(), word)
                 self.assertEqual(re.findall(r"\b[A-Z][A-Z0-9]+_[A-Z0-9_]+\b", text), [])      # no NAME_LIKE_THIS
+        att = json.loads(lt2.public_json(self.summary, "ok")[1])["attribution"]
+        self.assertTrue(att.startswith("MemeSonar, memesonar.app/graduation-survival"))
+        for name in ("CoinGecko", "GeckoTerminal"):          # the source of the prices and market caps, by name
+            self.assertIn(name, att)
+        for word in INTERNAL:
+            self.assertNotIn(word, att)
+        for word in set(INTERNAL_ANY_CASE) - set(PUBLIC_SOURCES):
+            self.assertNotIn(word, att.lower())
+        for word in ("render", "$", "month", "key"):           # no host, cost or key in the one line either
+            self.assertNotIn(word, att.lower())
+        self.assertNotIn("\n", att)
+        self.assertLess(len(att), 120)
         text = lt2.public_json(self.summary, "ok")[1].decode("utf-8")
         for w in (self.info["repeat"][0], self.info["repeat"][7], self.info["repeat"][9], self.info["odd"],
                   *self.info["sellers"][2:]):
@@ -245,7 +275,7 @@ class _Http:
         d = json.loads(body)
         self.assertNotIn("latest", d)
         self.assertEqual(d["curve"], json.loads(json.dumps(self.block["curve"])))
-        self.assertEqual(d["attribution"], "MemeSonar, memesonar.app/graduation-survival")
+        self.assertEqual(d["attribution"], ATTRIBUTION)
         st, hd2, empty = self._req("HEAD", JSON_PATH)
         self.assertEqual((st, empty), (200, b""))
         self.assertEqual({k: hd2.get(k) for k in ("Content-Type", "Cache-Control", "X-Robots-Tag", "Content-Length",

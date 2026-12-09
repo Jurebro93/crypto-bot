@@ -1125,7 +1125,10 @@ def compute(con, now, rows):
 # ---------- the public data files (data.json, survival.csv) ---------------------------------------------------------
 
 METHOD_URL = "https://memesonar.app/graduation-survival#method"
-ATTRIBUTION = "MemeSonar, memesonar.app/graduation-survival"
+# 9.12. (review F7, CoinGecko API terms): the line also names where the prices and market caps come from. CoinGecko and
+# GeckoTerminal are public data sources; they may appear in this field only (tests/test_lt2_json_offline).
+ATTRIBUTION = ("MemeSonar, memesonar.app/graduation-survival. Prices and market caps: CoinGecko on-chain API "
+               "(GeckoTerminal)")
 CSV_HEADER = "group,checkpoint_h,survival,lo,hi,n_risk,old,ripe"
 NOT_READY = "computing, try again in a few minutes"
 TOO_MANY = "too many requests, try again later"

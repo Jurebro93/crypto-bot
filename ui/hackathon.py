@@ -165,6 +165,7 @@ T = {
         # LT2 (9.12.): the judges' material of Graduation Survival 2, shown only with summary()["lt2"]
         jd_data="The tracker's numbers as data (the numbers the pages show, each with its n; search engines do not "
                 "index these two files):",
+        jd_src="The prices and market caps behind both files: CoinGecko on-chain API (GeckoTerminal).",
         jd_repro="Reproduce the counts behind the tables on your own sample (the README's step 2 builds it, step 6 "
                  "has the full line). The command only reads the database:",
         jd_repro_note="The site's database is not in the repository, so your counts are those of the sample day.",
@@ -291,6 +292,7 @@ T = {
         run_more="Svi ostali koraci (lokalne stranice, uzorak podataka, vlastiti ključ) su u README-u na GitHubu.",
         jd_data="Brojke trackera kao podaci (brojke koje stranice prikazuju, svaka sa svojim n; tražilice ove dvije "
                 "datoteke ne indeksiraju):",
+        jd_src="Cijene i tržišne kapitalizacije iza obje datoteke: CoinGecko on-chain API (GeckoTerminal).",
         jd_repro="Ponovi brojanje iza tablica na vlastitom uzorku (korak 2 u README-u ga gradi, u koraku 6 je cijeli "
                  "redak). Naredba samo čita bazu:",
         jd_repro_note="Baza same stranice nije u repozitoriju, pa su tvoje brojke one za dan iz uzorka.",
@@ -1013,7 +1015,7 @@ def _judges_lt2(lang, d):
         out.append(f"<p>{esc(t['jd_repro'])} <code>{esc(COUNTS_CMD)}</code> {esc(t['jd_repro_note'])}</p>")
     if _offers(lt2, "public_json", "survival_csv"):
         links = " · ".join(f'<a href="{href}" rel=nofollow>{esc(name)}</a>' for name, href in DATA_FILES)
-        out.append(f"<p>{esc(t['jd_data'])} {links}</p>")
+        out.append(f"<p>{esc(t['jd_data'])} {links}. {esc(t['jd_src'])}</p>")   # the CSV has no comment line
     ps = _pump_share(d)
     if ps:
         line = t["jd_pump"].format(p=_pct1(ps[0], lang), n=_num(ps[1], lang), m=_num(ps[2], lang))

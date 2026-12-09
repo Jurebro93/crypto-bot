@@ -1044,12 +1044,19 @@ class Page(unittest.TestCase):
         self.assertIn(f'<a href="{L.SAMPLE["en"]}" rel=nofollow>', sec)
         self.assertNotIn("data.json", sec)     # the two data routes belong to longtail/lt2: linked when it has them
         self.assertNotIn("survival.csv", sec)
+        self.assertNotIn("behind the JSON and CSV", sec)   # their source note goes with them
         lt2 = fake_lt2(public_json=lambda *a: "{}", survival_csv=lambda *a: "")
         with mock.patch.object(L, "_lt2", return_value=lt2):
             sec = self.page("en")
         for url in ("/graduation-survival/data.json", "/graduation-survival/survival.csv",
                     "/graduation-survival/sample.tsv"):
             self.assertIn(f'<a href="{url}" rel=nofollow>', sec)
+        # 9.12. (review F7): the CSV starts with its header, so the source of both files is named next to their links
+        self.assertIn("rel=nofollow>Sample list (TSV)</a> · The prices and market caps behind the JSON and CSV: "
+                      "CoinGecko on-chain API (GeckoTerminal).</p>", sec)
+        with mock.patch.object(L, "_lt2", return_value=lt2):
+            hr = self.page("hr")
+        self.assertIn("Cijene i tržišne kapitalizacije iza JSON-a i CSV-a: CoinGecko on-chain API (GeckoTerminal).", hr)
         foot = self.page("en")[html.index("<h2 id=method"):]
         for link in ("<a href=/graduation-survival/check>Check a bonded token →</a>", "<a href=/hackathon>Hackathon →</a>",
                      f"<a href={L.API['en']}>"):

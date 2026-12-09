@@ -1551,6 +1551,8 @@ class HackathonJudges(HkBase):
             self.assertIn(links, part, lang)
             self.assertIn(H.esc(H.T[lang]["jd_repro"]), part, lang)
             self.assertIn(H.esc(H.T[lang]["jd_data"]), part, lang)
+            self.assertIn(f"{links}. {H.esc(H.T[lang]['jd_src'])}</p>", part, lang)   # 9.12. (F7): the files' source
+            self.assertIn("CoinGecko on-chain API (GeckoTerminal)", H.T[lang]["jd_src"])
         for mod in (None, offering(), offering("counts"), offering("public_json")):   # absent or half there
             part, _html = self.judges("en", mod=mod)
             self.assertNotIn("longtail.lt2", part)
