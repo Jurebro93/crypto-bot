@@ -1287,6 +1287,11 @@ class Hackathon(HkBase):
         part = text[text.index("By launchpad"):text.index("Freshest graduations")]
         self.assertIn("pump.fun 11,346", part)
         self.assertIn("bags small sample 43", part)
+        # review UX-F3: the share carries the n it comes from, under a header that does not claim to be its n
+        self.assertIn("6.2% · n = 648", part)
+        self.assertIn("Graduations found", part)
+        self.assertNotIn("Graduations (n)", part)
+        self.assertIn("6,2 % · n = 648", hk_text(self.page("hr")))
         g = self.block["curve"]["groups"]["bags"]["cp"]
         if g["24"].get("ripe"):
             g["24"].update(ripe=False, s=0.77)

@@ -94,6 +94,8 @@ T = {
         hz_note="Share of all {n} tracked graduations still alive at each age. n is how many tokens we have followed "
                 "that long.",
         lp_h="By launchpad", lp="Launchpad", lp_n="Graduations (n)", small="small sample",
+        lp_n2="Graduations found", lp_note="Each share counts graduations from the age we first saw them; n under it is "
+                                           "how many were old enough.",
         new_h="Freshest graduations", tok="Token", age="Age", st="Status", alive="alive", dead="dead after {h}",
         refreshed="Data last refreshed {t}.",
         # LT2: the answers first (tiles), four charts, the check form; "being filled" instead of an unripe value
@@ -222,6 +224,8 @@ T = {
         hz_note="Udio svih {n} praćenih bondanja koji je još živ u svakoj dobi. n je koliko smo tokena pratili toliko "
                 "dugo.",
         lp_h="Po launchpadu", lp="Launchpad", lp_n="Bondanja (n)", small="mali uzorak",
+        lp_n2="Nađena bondanja", lp_note="Svaki udio broji bondanja od dobi u kojoj smo ih prvi put vidjeli; n uz njega "
+                                         "je koliko ih je bilo dovoljno staro.",
         new_h="Najnovija bondanja", tok="Token", age="Dob", st="Stanje", alive="živ", dead="mrtav nakon {h}",
         refreshed="Podaci zadnji put osvježeni {t}.",
         ld_h="Najprije odgovori",
@@ -840,12 +844,18 @@ def _numbers(lang, now, live=None):
         cells = ""
         for key in ("24", "168"):
             v = _ripe_cp(gcp.get(key))
-            cells += f"<td class=n>{_pct(v, lang) if v is not None else esc(t['lp_few'])}</td>"
+            old = _dict(gcp.get(key)).get("old")
+            # 9.12. (review UX-F3): on the LT2 path each share carries its own n (graduations old enough, seen from
+            # the age we found them), so it is not read as a share of every graduation found
+            nn = f" · n = {_num(old, lang)}" if use_lt2 and v is not None and _isnum(old) else ""
+            cells += f"<td class=n>{_pct(v, lang) + nn if v is not None else esc(t['lp_few'])}</td>"
         lrows.append(f"<tr><td>{esc(lp)}{tag}</td><td class=n>{_num(g.get('n'), lang)}</td>{cells}</tr>")
     if lrows:
-        out.append(f"<h3>{t['lp_h']}</h3>" + _tw(f"<table><tr><th>{t['lp']}</th><th class=n>{t['lp_n']}</th>"
+        out.append(f"<h3>{t['lp_h']}</h3>" + _tw(f"<table><tr><th>{t['lp']}</th>"
+                                                f"<th class=n>{t['lp_n2' if use_lt2 else 'lp_n']}</th>"
                                                 f"<th class=n>{t['n_24']}</th><th class=n>{t['n_7']}</th></tr>"
-                                                f"{''.join(lrows)}</table>"))
+                                                f"{''.join(lrows)}</table>")
+                   + (f"<p class=hk-note>{esc(t['lp_note'])}</p>" if use_lt2 else ""))
     latest = (d.get("latest") or [])[:5]
     if latest:
         lr = []
