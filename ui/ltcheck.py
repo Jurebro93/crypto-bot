@@ -51,6 +51,7 @@ T = {
         "f_fdv7": "FDV at 7 days", "f_liq": "Liquidity (CoinGecko)", "f_noliq": "no liquidity",
         # 9.12. (HK5): what this one answer took from outside, counted as the check made it (no extra call)
         "calls": "This answer took {x}.", "calls_and": " and ", "calls_none": "Answered from our database, no outside call.",
+        "calls_recent": "No new outside call: this answer reuses a check from the last few minutes.",
         "calls_cg": ("{n} CoinGecko call", "{n} CoinGecko calls"), "calls_rpc": ("{n} Solana read", "{n} Solana reads"),
         "links": "Check it yourself",
         "l_mint": "Token on Solscan", "l_pool": "Pool on Solscan", "l_gt": "Pool on GeckoTerminal",
@@ -90,6 +91,7 @@ T = {
         "f_lp": "Launchpad", "f_at": "Bondao", "f_fdv0": "FDV pri bondanju", "f_fdvn": "FDV sada",
         "f_fdv7": "FDV nakon 7 dana", "f_liq": "Likvidnost (CoinGecko)", "f_noliq": "nema likvidnosti",
         "calls": "Za ovaj odgovor: {x}.", "calls_and": " i ", "calls_none": "Odgovoreno iz naše baze, bez vanjskog poziva.",
+        "calls_recent": "Bez novog vanjskog poziva: ovaj odgovor koristi provjeru iz zadnjih nekoliko minuta.",
         "calls_cg": ("{n} poziv CoinGecku", "{n} poziva CoinGecku", "{n} poziva CoinGecku"),
         "calls_rpc": ("{n} čitanje sa Solane", "{n} čitanja sa Solane", "{n} čitanja sa Solane"),
         "links": "Provjeri sam",
@@ -275,7 +277,8 @@ def _form_n(n, forms, lang):
 
 def calls_line(res, lang):
     """9.12. (HK5): one line under the result: the CoinGecko calls and Solana reads this answer made (as longtail/check
-    counted them while it made them), or "answered from our database" when it made none. "" when there is nothing to
+    counted them while it made them), or "answered from our database" when it made none (for a token outside the
+    sample: "reuses a check from the last few minutes"). "" when there is nothing to
     say (no count, or an input that got no answer: invalid, busy, unavailable)."""
     t, c = T[lang], res.get("calls")
     if not isinstance(c, dict):
@@ -284,7 +287,10 @@ def calls_line(res, lang):
     if cg <= 0 and rpc <= 0:
         if res.get("state") in (None, "invalid", "busy", "unavailable"):
             return ""
-        return f"<p class=ltc-cl>{esc(t['calls_none'])}</p>"
+        # a token outside our sample answered without a call came from the check's short memory of an earlier
+        # answer (its CoinGecko part), not from our database
+        recent = c.get("cached") is True and not res.get("in_sample")
+        return f"<p class=ltc-cl>{esc(t['calls_recent' if recent else 'calls_none'])}</p>"
     bits = ([_form_n(cg, t["calls_cg"], lang)] if cg > 0 else []) + ([_form_n(rpc, t["calls_rpc"], lang)] if rpc > 0 else [])
     return f"<p class=ltc-cl>{esc(t['calls'].format(x=t['calls_and'].join(bits)))}</p>"
 

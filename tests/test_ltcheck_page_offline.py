@@ -809,9 +809,18 @@ class Details(unittest.TestCase):
                  (1, 0, "This answer took 1 CoinGecko call.", "Za ovaj odgovor: 1 poziv CoinGecku."),
                  (0, 0, "Answered from our database, no outside call.", "Odgovoreno iz naše baze, bez vanjskog poziva."))
         for cg, rpc, en, hr in cases:
-            res = {"state": "graduated", "calls": {"cg": cg, "rpc": rpc, "cached": not (cg or rpc)}}
+            res = {"state": "graduated", "in_sample": True, "calls": {"cg": cg, "rpc": rpc, "cached": not (cg or rpc)}}
             self.assertEqual(P.calls_line(res, "en"), f"<p class=ltc-cl>{en}</p>")
             self.assertEqual(P.calls_line(res, "hr"), f"<p class=ltc-cl>{hr}</p>")
+        # review 9.12.: a token outside our sample answered from the check's short memory did not come from our
+        # database; a pool our database does not know (nothing cached) still says it was looked up there
+        outside = {"state": "graduated", "in_sample": False, "calls": {"cg": 0, "rpc": 0, "cached": True}}
+        self.assertEqual(P.calls_line(outside, "en"), "<p class=ltc-cl>No new outside call: this answer reuses a "
+                                                      "check from the last few minutes.</p>")
+        self.assertEqual(P.calls_line(outside, "hr"), "<p class=ltc-cl>Bez novog vanjskog poziva: ovaj odgovor "
+                                                      "koristi provjeru iz zadnjih nekoliko minuta.</p>")
+        unknown = {"state": "not_indexed", "in_sample": False, "calls": {"cg": 0, "rpc": 0, "cached": False}}
+        self.assertIn("Answered from our database", P.calls_line(unknown, "en"))
         for st in ("invalid", "busy", "unavailable"):      # no answer at all: no "from our database" either
             self.assertEqual(P.calls_line({"state": st, "calls": {"cg": 0, "rpc": 0}}, "en"), "")
         self.assertIn("1 Solana read", P.calls_line({"state": "unavailable", "calls": {"cg": 0, "rpc": 1}}, "en"))
