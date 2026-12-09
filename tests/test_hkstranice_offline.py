@@ -202,7 +202,7 @@ class Pages(unittest.TestCase):
     def test_winner_cards_always_carry_24h_and_7d(self):
         body = html_lib.unescape(main(K.route("/hackathon/winners")[1].decode()))
         cards = re.findall(r"<div class=hkp-card>.*?</div>", body)
-        self.assertEqual(len(cards), 4)
+        self.assertEqual(len(cards), 3)                              # the one without a plain slug has no page
         for c in cards:
             self.assertIn("24 h after entry", c)
             self.assertIn("7 d after entry", c)
@@ -210,7 +210,7 @@ class Pages(unittest.TestCase):
         self.assertIn("rule entry", cards[1])                       # "tool" without a time is a rule entry
         self.assertNotIn("tool's recommendation", cards[1])
         self.assertIn('href="/hackathon/winners/sample1"', body)
-        self.assertNotIn("Bad Slug", body.split("SAMPLE4", 1)[1].split("</div>", 1)[0] + "")
+        self.assertNotIn("SAMPLE4", body)                            # "Bad Slug!": no page, no card
         self.assertNotIn("/hackathon/winners/Bad", body)
 
     def test_winner_page_facts_wallets_and_labels(self):
@@ -274,7 +274,8 @@ class Pages(unittest.TestCase):
             self.assertIn('aria-current=page>' + ("Overview" if lang == "en" else "Pregled"), body)
             self.assertIn(f'href="{K.SUB["what"][0 if lang == "en" else 1]}"', body)
             self.assertIn(f'href="{K.SUB["winners"][0 if lang == "en" else 1]}"', body)
-            self.assertEqual(body.count("<div class=hkp-card>"), 3)  # the teaser: three winners
+            self.assertEqual(body.count("<div class=hkp-card>"), 2)  # the teaser: winners with a page and a top
+            self.assertIn(".hk-box{", html)                          # the boxes are styled here too
             self.assertIn("31%" if lang == "en" else "31%", body)
             self.assertIn('<meta name=robots content="noindex,nofollow">', html)
             self.assertNotIn("</script><script>alert(1)", html)

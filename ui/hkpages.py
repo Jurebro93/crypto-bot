@@ -284,8 +284,8 @@ color:#5c4400;margin-bottom:4px}
 .hkp-card{border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:#fff;min-width:0;
 overflow-wrap:anywhere}
 .hkp-card h3{margin:0 0 4px;font-size:17px}.hkp-card p{margin:4px 0;font-size:14px;line-height:1.45}
-.hkp-card .m{color:var(--mut);font-size:13px}.hkp-card .x{font-size:20px;font-weight:800;margin:6px 0 2px;
-font-variant-numeric:tabular-nums}.hkp-card a.o{font-weight:650}
+.hkp-card .hkp-m{color:var(--mut);font-size:13px}.hkp-card .hkp-x{font-size:20px;font-weight:800;margin:6px 0 2px;
+font-variant-numeric:tabular-nums}.hkp-card a.hkp-o{font-weight:650}
 .hkp-dl{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:6px 14px;margin:8px 0;font-size:14.5px}
 .hkp-dl dt{color:var(--mut)}.hkp-dl dd{margin:0;overflow-wrap:anywhere}
 .hkp-tl{margin:6px 0;padding-left:20px}.hkp-tl li{margin:5px 0;font-size:14.5px}.hkp-tl time{color:var(--mut);
@@ -592,7 +592,8 @@ def _entry_label(lang, e):
 
 
 def _winners(d):
-    return [w for w in _l(_d(d).get("winners")) if isinstance(w, dict)]
+    """The winners that have a page (a plain slug); the others are not shown."""
+    return [w for w in _l(_d(d).get("winners")) if isinstance(w, dict) and _slug(w)]
 
 
 def _slug(w):
@@ -624,10 +625,10 @@ def winner_card(lang, w, teaser=False):
                                                                                              lang))) if x)
     if teaser:
         name, why, meta = _no_addr(name) or "?", _no_addr(why), _no_addr(meta)
-    link = f"<p><a class=o href=\"{winner_path(slug, lang)}\">{esc(t['open'])}</a></p>" if slug else ""
-    return (f"<div class=hkp-card><h3>{esc(name)}</h3><p class=m>{esc(meta)} · {esc(label)}</p>"
-            f"<p class=x>{esc(_x(top.get('x_from_entry'), lang))}</p>"
-            f"<p class=m>{esc(t['to_top'].format(e=e_word))}</p><p>{esc(_after_line(lang, w))}</p>"
+    link = f"<p><a class=hkp-o href=\"{winner_path(slug, lang)}\">{esc(t['open'])}</a></p>" if slug else ""
+    return (f"<div class=hkp-card><h3>{esc(name)}</h3><p class=hkp-m>{esc(meta)} · {esc(label)}</p>"
+            f"<p class=hkp-x>{esc(_x(top.get('x_from_entry'), lang))}</p>"
+            f"<p class=hkp-m>{esc(t['to_top'].format(e=e_word))}</p><p>{esc(_after_line(lang, w))}</p>"
             + (f"<p>{esc(why)}</p>" if why else "") + link + "</div>")
 
 
@@ -635,7 +636,7 @@ def overview_winners(lang, d, k=3):
     """/hackathon block 3: three winners (no address) and the link to all of them."""
     t = T[lang]
     head = f"<h2 id=winners class=s>{esc(t['win_teaser_h'])}</h2>"
-    ws = _winners(d) if d else []
+    ws = [w for w in _winners(d) if _isnum(_d(w.get("top")).get("x_from_entry"))] if d else []
     if not ws:
         return head + _measuring(lang)
     cards = "".join(winner_card(lang, w, teaser=True) for w in ws[:k])
@@ -1024,8 +1025,8 @@ def render_coingecko(lang, d=None):
     except Exception as e:  # noqa: BLE001 - the cards below stand without the table
         print(f"hkpages: coingecko: {type(e).__name__}: {e}"[:200], flush=True)
         out.append(_measuring(lang))
-    cards = "".join(f"<div class=hkp-card><h3>{esc(title)}</h3><p>{esc(what)}</p><p class=m>{esc(data)}</p>"
-                    f"<p><a class=o href=\"{esc(href)}\">{esc(t['cg_link'])} →</a></p></div>"
+    cards = "".join(f"<div class=hkp-card><h3>{esc(title)}</h3><p>{esc(what)}</p><p class=hkp-m>{esc(data)}</p>"
+                    f"<p><a class=hkp-o href=\"{esc(href)}\">{esc(t['cg_link'])} →</a></p></div>"
                     for href, title, what, data in CG_PAGES[lang])
     out.append(f"<h2 id=cg-pages class=s>{esc(t['cg_pages_h'])}</h2><div class=hkp-cards>{cards}</div>")
     out.append(_nfa(lang, short=True))

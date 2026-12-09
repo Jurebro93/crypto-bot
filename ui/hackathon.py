@@ -1256,6 +1256,14 @@ def _analysis():
         return None
 
 
+def _cluster_css():
+    try:
+        from ui import hkpages
+        return hkpages.CSS   # the yellow boxes and the winner cards
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _bar(lang):
     try:
         from ui import hkbar
@@ -1287,7 +1295,7 @@ def page(lang="en", msg=None, readme=None, now=None):
     except Exception as e:  # noqa: BLE001 - the title stands without the headline
         print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
         head = ""
-    parts = [CSS, _bar(lang), f"<section class=ph1><h1>{esc(t['h1'])}</h1>{head}{_what(lang, check=bool(form))}"
+    parts = [CSS, _cluster_css(), _bar(lang), f"<section class=ph1><h1>{esc(t['h1'])}</h1>{head}{_what(lang, check=bool(form))}"
                               f"{_index(lang, answers=any(lead), form=bool(form))}</section>"]
     parts.append(_cluster(lang, "overview_finding", an))
     parts.append(form)
