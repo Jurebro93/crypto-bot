@@ -284,7 +284,35 @@ class TestWinners(Base):
                 self.assertNotEqual(lk["pool"], x["pool"])
                 self.assertIn("died", lk["outcome"])
                 self.assertNotIn("_fv", lk)
+                # 9.12. (review): the move to the top always with the price 24 h AND 7 days after the entry
+                self.assertIn("24 h after the entry", lk["outcome"])
+                self.assertIn("7 days after the entry", lk["outcome"])
         self.assertGreater(n, 0)
+
+    def test_unlike_lines_name_only_what_the_lookalike_lacked(self):
+        """9.12. (review): "Unlike X (similar start, died), it had: A; B" must not name a condition X also had (the
+        lookalike's own conditions were dropped after the first one, so the second was listed whatever X had)."""
+        n = 0
+        for x in self.d["winners"]:
+            by = {lk["symbol"]: lk for lk in x["lookalikes"]}
+            for s in x["spot_next"]:
+                if not s.startswith("Unlike "):
+                    continue
+                sym = s[len("Unlike "):].split(" (", 1)[0]
+                had = s.split("it had: ", 1)[1].rstrip(".").split("; ")
+                also = by[sym]["why_similar"].split("; also ", 1)
+                shared = also[1].split("; ") if len(also) > 1 else []
+                for h in had:
+                    n += 1
+                    self.assertNotIn(h, shared, (x["symbol"], s, by[sym]["why_similar"]))
+        self.assertGreater(n, 0)
+
+    def test_top_in_the_timeline_with_both_later_prices(self):
+        for x in self.d["winners"]:
+            top = [t for t in x["timeline"] if t["kind"] == "top"]
+            self.assertEqual(len(top), 1)
+            self.assertIn("24 h after the entry", top[0]["text"])
+            self.assertIn("7 days after", top[0]["text"])
 
     def test_wallets(self):
         ws = self.d["wallets"]
@@ -436,6 +464,32 @@ class TestPointInTime(unittest.TestCase):
         r = _rec(created=created)
         self.assertTrue(K._factors(r, f, self._ctx(liq0={"P1": (30000.0, created + 60)}))["liq_deep"])
         self.assertNotIn("liq_deep", K._factors(r, f, self._ctx(liq0={"P1": (30000.0, r[K.R_TE] + 60)})))
+
+    def test_paid_orders_read_before_the_entry_are_unknown(self):
+        """9.12. (review): /orders lists the orders paid up to the moment it was read; read before the entry with
+        nothing paid by then, an order paid between the read and the entry is unseen: unknown, not "no"."""
+        created = 1_000_000
+        f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": None}
+        r = _rec(created=created)
+        te = r[K.R_TE]
+        ctx = self._ctx(dex_paid={"T1": []}, dex_read={"T1": created + 2 * H})
+        self.assertNotIn("dex_paid", K._factors(r, f, ctx))
+        ctx = self._ctx(dex_paid={"T1": [(te + 600, "tokenProfile")]}, dex_read={"T1": created + 2 * H})
+        self.assertNotIn("dex_paid", K._factors(r, f, ctx))
+        ctx = self._ctx(dex_paid={"T1": []}, dex_read={"T1": te + 60})
+        self.assertFalse(K._factors(r, f, ctx)["dex_paid"])
+        ctx = self._ctx(dex_paid={"T1": [(created + 600, "tokenProfile")]}, dex_read={"T1": created + 2 * H})
+        self.assertTrue(K._factors(r, f, ctx)["dex_paid"])
+
+    def test_holder_growth_only_once_a_daily_chart_could_show_the_first_hour(self):
+        """9.12. (review): at_1h is the first holders-chart point at or after the first hour; a chart read with
+        days=30 / max has coarse points, so that point can be up to a day later. Known only from 25 h on."""
+        created = 1_000_000
+        f = {"pool": "P1", "token": "T1", "created_ts": created, "event": None, "creator": None}
+        ctx = self._ctx(holders_full={"P1": (100, 200, 300, 400)})
+        for te in (created + H + 60, created + 6 * H, created + 24 * H):
+            self.assertNotIn("holder_growth", K._factors(_rec(created=created, te=te), f, ctx))
+        self.assertTrue(K._factors(_rec(created=created, te=created + 25 * H), f, ctx)["holder_growth"])
 
     def test_steady_volume_needs_age(self):
         created = 1_000_000
