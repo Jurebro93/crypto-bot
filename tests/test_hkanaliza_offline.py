@@ -705,6 +705,26 @@ class TestMcapEntryNeedsTheStart(unittest.TestCase):
         self.assertIn("mcap_250k", early)
 
 
+class TestSocialText(unittest.TestCase):
+    def test_names_the_level_with_intervals_and_the_newest_period(self):
+        """The mentions comparison named no market cap ("that market cap") and had no interval and no newest check,
+        so a chance difference read like a finding."""
+        bit = K.FBIT["mentions"]
+        recs = []
+        for i in range(120):
+            created = 1_000_000 + i * DAY
+            r = ("mcap_250k", f"P{i}", created + 5 * H, 1.0, 2.5e5, 5.0, i % 2 == 0, True, True, 1.5, 0, 1.0, 1.0,
+                 None, None, None, None)
+            recs.append((r, bit if i % 3 == 0 else 0, bit))
+        ctx = {"mentions": {"T1": [5]}, "calls": {}}
+        txt = K._social({"mcap_250k": recs}, {}, ctx, [], split_ts=1_000_000 + 80 * DAY, nd=40)["text"]
+        self.assertIn("250k $", txt)
+        self.assertNotIn("that market cap", txt)
+        self.assertIn("95 % interval", txt)
+        self.assertIn("newest 40 days", txt)
+        self.assertIn("no clear difference", txt)
+
+
 class TestSecondReviewFixture(Base):
     def test_wallet_tokens_carry_later_prices(self):
         """A listed wallet's recent tokens show the move to the top (x from the graduation price), so the price 24 h
