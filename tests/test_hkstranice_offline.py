@@ -584,6 +584,25 @@ class Server(unittest.TestCase):
             self.assertEqual(json.loads(body)["tried"], 48)
             self.assertEqual(hd.get("X-Robots-Tag"), "noindex, nofollow")
 
+    def test_a_broken_cluster_module_costs_only_its_own_pages(self):
+        """9.12. (review): run_ui imports ui/hkpages only for the cluster's own paths."""
+        import ui
+        saved = getattr(ui, "hkpages", None)
+        try:
+            if saved is not None:
+                del ui.hkpages
+            with mock.patch.dict(sys.modules, {"ui.hkpages": None}):   # every import of it fails
+                st, _hd, _b = self._get("/graduation-survival/sample.tsv")
+                self.assertIn(st, (200, 404, 503))                       # answered, not a dropped connection
+                st, hd, _b = self._get("/hackathon/what-to-do")
+                self.assertEqual((st, hd.get("X-Robots-Tag")), (404, "noindex, nofollow"))
+                st, hd, html = self._get("/hackathon")
+                self.assertEqual(st, 200)
+                self.assertIn('content="noindex,nofollow"', html)
+        finally:
+            if saved is not None:
+                ui.hkpages = saved
+
     def test_not_in_sitemap(self):
         from ui import public
         public.drop_caches()

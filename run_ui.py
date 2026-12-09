@@ -745,8 +745,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, register.page_html(qs).encode("utf-8"))
         if path in NEW_PUBLIC or path in NEW_ALIASES:   # 28.11.: prices, the free check, the methodology
             return self._new_public(path, qs)
-        from ui import hkpages
-        if hkpages.is_path(path):   # 8.12. (ui/hackathon) + 9.12. (ui/hkpages): the judges' cluster, noindex, nofollow
+        if path in ("/hackathon", "/hr/hackathon") or path.startswith(("/hackathon/", "/hr/hackathon/")):
+            # 8.12. (ui/hackathon) + 9.12. (ui/hkpages): the judges' cluster, noindex, nofollow (ui/hkpages.is_path; not
+            # imported here, so a broken cluster module never costs another page)
             return self._hackathon(path)
         if path == "/graduation-survival/sample.tsv":   # 8.12. (HK-LISTA): the judges' sample list, plain text
             return self._longtail_sample()
@@ -1785,11 +1786,20 @@ class Handler(BaseHTTPRequestHandler):
     def _hackathon(self, path, post=False):
         """8.12. (ui/hackathon): GET the judges' page; POST its README form (shown only in this answer, never cached).
         The typed password is not logged."""
-        from ui import hackathon, hkpages
+        from ui import hackathon
         # 9.12. (HK-STRANICE): every page of the cluster is noindex, nofollow (meta and header), not in the sitemap
         self._public, self._index, self._robots = True, False, "noindex, nofollow"
         lang = "hr" if path.startswith("/hr/") else "en"
-        sub = None if post else hkpages.route(path)   # the subpages and /hackathon/analysis.json; None: the overview
+        sub = None
+        if not post:   # the subpages and /hackathon/analysis.json; None: the overview
+            try:
+                from ui import hkpages
+                sub = hkpages.route(path)
+            except Exception as e:  # noqa: BLE001 - the overview stands without the cluster module, a subpage is a 404
+                print(f"hackathon: hkpages: {type(e).__name__}: {e}"[:200], flush=True)
+                if path not in ("/hackathon", "/hr/hackathon"):
+                    sub = (404, b"<!doctype html><meta charset=utf-8><meta name=robots content=\"noindex,nofollow\">"
+                                b"<p>Not found.</p>", "text/html")
         if sub is not None:
             code, body, ctype = sub
             return self._send(code, body, ctype, cache_control="public, max-age=300" if code == 200 else None)
