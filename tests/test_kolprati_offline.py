@@ -12,6 +12,7 @@ Offline: temp kol.db, minute.db and moc.db only.
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -105,6 +106,7 @@ def moc_result(path, ts, rows=None):
 class Base(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)   # review 9.12.: no temp databases left behind
         self.kdb, self.mdb, self.modb = make(self.d)
         self._env = mock.patch.dict(os.environ, {"KOL_DB": self.kdb, "MINUTE_DB": self.mdb, "MOC_DB": self.modb,
                                                  "RENDER_EXTERNAL_URL": "https://example.com"})
@@ -203,6 +205,30 @@ class Computation(Base):
         mcon.close()
         self.assertIsNone(KP.fade("full", NOW))
 
+    def test_fade_counts_only_the_first_call_of_a_token(self):
+        """Review 9.12.: a minute path of a repeat is not a first call. A token first called before the window (its
+        repeat inside it has a minute path) and a token whose first call has no minute path (a later repeat has one)
+        stay out of the fade; the five real first calls are the statistic."""
+        con, mcon = self.con(), sqlite3.connect(self.mdb)
+        path = ("INSERT INTO call_path (tweet_id, token, handle, ts, entry, t10, sl_min, r60) "
+                "VALUES (?,?,?,?,1.0,?,NULL,?)")
+        for i in range(5):
+            ts = NOW - (3 + i) * D
+            call(con, f"rep{i}", tok(f"RP{i:02d}"), "rep", ts, r24=0.1)
+            mcon.execute(path, (f"rep{i}", tok(f"RP{i:02d}"), "rep", ts, 5, 0.1))
+        call(con, "old1", tok("ROLD"), "rep", NOW - 40 * D, r24=0.1)                  # first call, before the window
+        call(con, "old2", tok("ROLD"), "rep", NOW - 5 * D, r24=0.1)                   # its repeat, minute-measured
+        mcon.execute(path, ("old2", tok("ROLD"), "rep", NOW - 5 * D, None, -0.5))
+        call(con, "nom1", tok("RNOM"), "rep", NOW - 6 * D, r24=0.1)                   # first call, no minute path
+        call(con, "nom2", tok("RNOM"), "rep", NOW - 4 * D, r24=0.1)                   # its repeat, minute-measured
+        mcon.execute(path, ("nom2", tok("RNOM"), "rep", NOW - 4 * D, None, -0.5))
+        con.commit()
+        mcon.commit()
+        mcon.close()
+        fd = KP.detail(con, "rep", NOW)["fade"]
+        con.close()
+        self.assertEqual((fd["n"], fd["hits"], fd["back"]), (5, 5, 0))
+
     def test_call_power_is_read_only_from_a_fresh_stored_result(self):
         self.assertIsNotNone(KP.power("full", NOW))
         self.assertIsNone(KP.power("plain", NOW))                     # the result does not carry this account
@@ -243,6 +269,21 @@ class Words(Base):
                 self.assertEqual(len(re.findall(r"\{\w+\}", s)), len(set(re.findall(r"\{\w+\}", s))), s)
         self.assertEqual(sorted(KP.TXT["hr"]["title"]), sorted(KP.KEYS))
         self.assertEqual(KP.TXT["hr"]["word"]["premalo"], "premalo izmjerenih poziva")
+
+    def test_call_power_sentence_says_what_the_stored_result_counts(self):
+        """Review 9.12.: veliki/moc.py ranks the posts it already has (the macro accounts' posts, every one) together
+        with the posts of its paid search (only popular ones), so the sentence must not say that every counted post is
+        a popular one; it says that part of them comes from that search. No number of likes is named."""
+        from veliki import moc
+        src = open(moc.__file__, encoding="utf-8").read()
+        self.assertIn("for p in bought + free:", src)                  # both sources go into the ranking
+        hr, en = KP.TXT["hr"]["power"], KP.TXT["en"]["power"]
+        self.assertNotIn("Brojimo samo objave", hr)
+        self.assertNotIn("We count only posts", en)
+        self.assertIn("Dio objava nalazimo pretragom koja vraća samo popularnije objave", hr)
+        self.assertIn("Some posts come from a search that returns only the more popular ones", en)
+        for x in (hr, en):
+            self.assertNotRegex(x, r"\d")
 
     def test_all_six_statistics_have_a_sentence_when_their_data_exists(self):
         d = KP.detail(self.con(), "full", NOW)

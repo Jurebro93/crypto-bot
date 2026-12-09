@@ -188,11 +188,14 @@ def first_calls(con, handle, now=None, days=None):
     return []
 
 
-def fade(handle, now=None, days=None, path=None):
+def fade(handle, now=None, days=None, path=None, firsts=None):
     """How fast the move fades, from the minute candles of the account's first calls in the window (kol/minute.py,
     kept 30 days): {"n", "hits", "med", "back"}: calls measured by the minute, how many rose in the first hour (the
     site's one hit definition, kol/minute.clean_hit), the typical minutes it took, how many were under the price of
-    the post's minute an hour later. None without minute.db or with fewer than FADE_MIN such calls."""
+    the post's minute an hour later. None without minute.db or with fewer than FADE_MIN such calls.
+    firsts: {token: ts} of the account's first calls (first_calls); a minute path counts only when it is that call,
+    so a repeat is never read as a first call (review 9.12.: a token first called before the window, or whose first
+    call has no minute path, was counted through a later repeat)."""
     try:
         from kol import minute
         mcon = minute.ro(path)
@@ -209,6 +212,8 @@ def fade(handle, now=None, days=None, path=None):
     first = {}
     for r in got:
         if r["r60"] is None:
+            continue
+        if firsts is not None and firsts.get(r["token"]) != r["ts"]:
             continue
         if r["token"] not in first or r["ts"] < first[r["token"]]["ts"]:
             first[r["token"]] = r
@@ -258,7 +263,8 @@ def detail(con, handle, now=None, days=None, minute_path=None, moc_path=None):
     deleted = ({"checked": len(chk), "deleted": len(gone), "known": len(gone_known),
                 "losers": sum(1 for c in gone_known if c["r24h"] < 0)} if chk else None)
     return {"days": days or N.KOL_DAYS, "called": len(fc), "s": s, "late": late,
-            "fade": fade(handle, now, days, minute_path), "deleted": deleted, "power": power(handle, now, moc_path)}
+            "fade": fade(handle, now, days, minute_path, firsts={c["token"]: c["ts"] for c in fc}),
+            "deleted": deleted, "power": power(handle, now, moc_path)}
 
 
 API_VERDICT = {"isplatilo_se": "paid_to_follow", "jedan_token": "one_token_carries_the_plus",
@@ -342,8 +348,8 @@ TXT = {
         del_some="Provjerenih objava: {checked}. Na X-u više nije dostupno: {deleted}.",
         del_none="Provjerenih objava: {checked}. Nijedna nije nestala s X-a.",
         power="Na većim tokenima koje pratimo (tokena: {tokens}, objava: {posts}) cijena je dan nakon njegovih objava "
-              "u prosjeku bila {x} prema uobičajenom kretanju tog tokena. Brojimo samo objave s više lajkova, pa je "
-              "slika vjerojatno ljepša od stvarne.",
+              "u prosjeku bila {x} prema uobičajenom kretanju tog tokena. Dio objava nalazimo pretragom koja vraća samo "
+              "popularnije objave, pa je slika vjerojatno ljepša od stvarne.",
         more="Više", more_links=("svi pozivi", "s kim zove zajedno", "kako mjerimo"),
         tog_h="S kim zove zajedno",
         tog="Isti token u kratkom razmaku zvali su i ovi računi (u zagradi broj zajedničkih tokena u zadnjih {d} "
@@ -395,8 +401,8 @@ TXT = {
         del_some="Posts re-checked: {checked}. No longer available on X: {deleted}.",
         del_none="Posts re-checked: {checked}. None has disappeared from X.",
         power="On the larger tokens we track (tokens: {tokens}, posts: {posts}) the price a day after their posts was "
-              "on average {x} against that token's usual move. We count only posts with more likes, so the picture is "
-              "probably rosier than the truth.",
+              "on average {x} against that token's usual move. Some posts come from a search that returns only the more "
+              "popular ones, so the picture is probably rosier than the truth.",
         more="More", more_links=("all calls", "who they call with", "how we measure"),
         tog_h="Who they call with",
         tog="These accounts called the same token within a short time (in brackets: shared tokens in the last {d} "
