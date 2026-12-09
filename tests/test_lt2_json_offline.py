@@ -89,12 +89,16 @@ class Files(Fixture):
         d = json.loads(body.decode("utf-8"))
         self.assertNotIn("latest", d)
         self.assertIn("latest", self.block)
-        self.assertEqual(set(d), (set(self.block) - {"latest"}) | {"generated", "method", "attribution"})
+        # 9.12. (HK5): the judges' page examples are per-token pointers for the pages, like the token list
+        self.assertNotIn("examples", d)
+        self.assertIn("examples", self.block)
+        self.assertIn("below", d)
+        self.assertEqual(set(d), (set(self.block) - {"latest", "examples"}) | {"generated", "method", "attribution"})
         self.assertEqual(d["generated"], time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(F.NOW2)))
         self.assertEqual(d["method"], "https://memesonar.app/graduation-survival#method")
         self.assertEqual(d["attribution"], ATTRIBUTION)
         self.assertEqual(lt2.ATTRIBUTION, ATTRIBUTION)
-        for k in set(self.block) - {"latest"}:
+        for k in set(self.block) - {"latest", "examples"}:
             self.assertEqual(d[k], json.loads(json.dumps(self.block[k])), k)
         self.assertEqual(lt2.public_json(self.summary), (code, body))          # the state is optional
         # the listed wallets are in the file (owner decision of 8 Dec), the per-token rows are not

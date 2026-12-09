@@ -1267,6 +1267,75 @@ def frow(event=None, last=200.0, entry=0.0, age_h=5000.0, now=NOW2, fin=True, al
     return r
 
 
+class BelowGraduationPrice(Db):
+    """9.12. (HK5): alive above / alive below / dead against the graduation price at 1, 3 and 7 days. One group: the
+    graduations seen from the start whose graduation price is the open of their first hourly candle (px); the three
+    counts add up to n at every age; a token whose path stops short of an age is not counted there."""
+
+    def test_px_is_the_close_at_each_age_against_the_first_open(self):
+        c0 = T0 + 600
+        self.pool("A", c0, p0=P0 * 2)                       # the live reading (price0) is not the price used here
+        self.candles("A", c0, range(0, 170), close=lambda h: 1.0 if h == 0 else 0.5 if h < 30 else 1.5)
+        self.pool("B", c0 + 7200, seen=c0 + 7200 + 60)      # its path ends at 50 h: no 72 h or 168 h value
+        self.candles("B", c0 + 7200, range(0, 50), close=1.2)
+        self.pool("C", c0, seen=c0 + 5 * H)                 # found late: in the rows, never in the group below
+        self.candles("C", c0, range(5, 170), close=0.9)
+        rows = _by_pool(lt2.fates(self.con))
+        self.assertEqual(rows["A"]["px"], {"24": 0.5, "72": 1.5, "168": 1.5})
+        self.assertEqual(rows["B"]["px"], {"24": 1.0, "72": None, "168": None})
+        self.assertIsNone(rows["C"]["px"])                  # its first candle starts at hour 5, not in the first hour
+        self.assertIn("px", lt2.EXTRA_KEYS)
+        one = lt2.fate_one(self.con, "A")
+        self.assertEqual(one["px"], rows["A"]["px"])         # the token check reads the same value
+
+    def test_counts_add_up_and_follow_the_group(self):
+        px = {"24": 1.2, "72": 0.8, "168": 0.4}
+        rows = [frow(px=px), frow(px=dict(px, **{"168": None}), last=100.0),          # stops short of 7 days
+                frow(event=30.0, px=px), frow(event=5.0, px=px),                       # dead by 3 days, by 1 day
+                frow(px={"24": 1.0, "72": 1.0, "168": 1.0}),                           # exactly 1x: not below
+                frow(px=px, age_h=40.0),                                               # 40 h old: only at 1 day
+                frow(px=None), frow(event=2.0, px=None)]                               # not in the group
+        out = {c["h"]: c for c in lt2._below(rows, NOW2)["cps"]}
+        self.assertEqual([c["h"] for c in lt2._below(rows, NOW2)["cps"]], [24, 72, 168])
+        self.assertEqual({k: out[24][k] for k in ("n", "above", "below", "dead")},
+                         {"n": 6, "above": 5, "below": 0, "dead": 1})     # dead at 30 h: alive at 1 day
+        self.assertEqual({k: out[72][k] for k in ("n", "above", "below", "dead")},
+                         {"n": 5, "above": 1, "below": 2, "dead": 2})
+        self.assertEqual({k: out[168][k] for k in ("n", "above", "below", "dead")},
+                         {"n": 4, "above": 1, "below": 1, "dead": 2})
+        for c in out.values():
+            self.assertEqual(c["above"] + c["below"] + c["dead"], c["n"])
+            self.assertFalse(c["ripe"])                     # fewer than the tracker's smallest group
+        many = [frow(px=px) for _ in range(A.MIN_GROUP)]
+        self.assertTrue(all(c["ripe"] for c in lt2._below(many, NOW2)["cps"]))
+        self.assertEqual(lt2._below([], NOW2)["cps"][0], {"h": 24, "n": 0, "above": 0, "below": 0, "dead": 0,
+                                                          "ripe": False})
+
+
+class Examples(Db):
+    """9.12. (HK5): the two one-click examples of the judges' page: the newest rug in its first 6 hours and the newest
+    graduation from a wallet with at least REPEAT_MIN earlier ones whose address may be shown."""
+
+    def test_newest_of_each_kind_and_none_without(self):
+        w_ok, w_pda, w_hidden = _wallet("ex-ok"), _wallet("ex-pda", pda=True), _wallet("ex-hidden")
+        kinds = {w_ok: (lt2.SYSTEM_PROGRAM, 0), w_hidden: (lt2.SYSTEM_PROGRAM, 0), w_pda: (lt2.SYSTEM_PROGRAM, 0)}
+
+        def r(pool, ts, rug=None, prior=None, creator=None):
+            return {"pool": pool, "created_ts": ts, "rug": rug, "prior": prior, "creator": creator}
+        rows = [r("R1", T0 + 100, rug=True), r("R2", T0 + 900, rug=True), r("R3", T0 + 5000, rug=False),
+                r("C1", T0 + 200, prior=lt2.REPEAT_MIN, creator=w_ok), r("C2", T0 + 800, prior=7, creator=w_ok),
+                r("C3", T0 + 9000, prior=2, creator=w_ok),                       # too few earlier graduations
+                r("C4", T0 + 9100, prior=9, creator=w_hidden), r("C5", T0 + 9200, prior=9, creator=w_pda),
+                r("C6", T0 + 9300, prior=9, creator=_wallet("ex-unread"))]       # its account was never read
+        ex = lt2._examples(rows, kinds, {w_hidden})
+        self.assertEqual(ex, {"rug": "R2", "creator": {"pool": "C2", "prior": 7}})
+        self.assertEqual(lt2._examples([r("X", T0, rug=False)], kinds, set()), {"rug": None, "creator": None})
+
+    def test_in_the_block_but_not_in_data_json(self):
+        self.assertIn("examples", lt2.PAGE_ONLY)
+        self.assertIn("latest", lt2.PAGE_ONLY)
+
+
 class Ripe(unittest.TestCase):
     """When a checkpoint of a group is shown (the rule is internal; the pages only read `ripe`)."""
 
@@ -1462,6 +1531,23 @@ class Block(Big):
         with mock.patch.object(lt2, "sellers_public", return_value=True):   # the seller gate open (after review)
             cls.d = lt2.compute(cls.con, NOW2, cls.rows)
         cls.comp = [r for r in cls.rows if r["entry_h"] < 1 or r["chain"]]
+
+    def test_below_and_examples_on_the_big_fixture(self):
+        b = self.d["below"]["cps"]
+        self.assertEqual([c["h"] for c in b], list(lt2.BELOW_CPS))
+        group = [r for r in self.comp if isinstance(r.get("px"), dict)]
+        self.assertTrue(group)
+        for c in b:
+            self.assertEqual(c["above"] + c["below"] + c["dead"], c["n"])
+            self.assertLessEqual(c["n"], sum(1 for r in group if (NOW2 - r["created_ts"]) / H >= c["h"]))
+            self.assertEqual(c["ripe"], c["n"] >= A.MIN_GROUP)
+        ex = self.d["examples"]
+        rows = {r["pool"]: r for r in self.rows}
+        if ex["rug"] is not None:
+            self.assertTrue(rows[ex["rug"]]["rug"])
+        if ex["creator"] is not None:
+            self.assertGreaterEqual(rows[ex["creator"]["pool"]]["prior"], lt2.REPEAT_MIN)
+            self.assertEqual(ex["creator"]["prior"], rows[ex["creator"]["pool"]]["prior"])
 
     def test_matches_the_contract(self):
         with open(CONTRACT, encoding="utf-8") as f:

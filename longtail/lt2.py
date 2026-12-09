@@ -63,7 +63,11 @@ CREATOR_SRC = ("gt", "curve", "launchlab", "dbc")   # the order in which a token
 LIFE_OK = ("ok", "empty", "partial")                 # a day-candle read that is finished (an 'error' is retried)
 _LP = {"pump.fun": ("pumpswap", "pump"), "letsbonk": ("raydium", "bonk"), "bags": ("meteora-damm-v2", "BAGS")}
 EXTRA_KEYS = ("entry_h", "chain", "ours", "rug", "cause", "crash_min", "pre_fdv", "peak_fdv", "long", "known_h",
-              "creator", "creator_src", "prior", "fin", "alive_h", "life")
+              "creator", "creator_src", "prior", "fin", "alive_h", "life", "px")
+# 9.12. (HK5, "alive but below its graduation price"): the ages at which the price is set against the graduation price.
+# Here the graduation price is one thing for every token: the open of its first hourly candle, when that candle starts
+# within its first hour (the live collector's own price0 is a reading taken when it found the pool, so it is not used).
+BELOW_CPS = (24, 72, 168)
 
 
 # ---------- reading ---------------------------------------------------------------------------------------------------
@@ -162,7 +166,27 @@ def _hourly_state(row, c, fin, sz):
     ev, last, peak = A.fate(p0, pts)
     return {"p0": p0, "f0": f0, "ev": ev, "last": last, "peak_h": peak, "peak": peak, "last_c": c[-1][2],
             "last_c_ts": c[-1][0], "end_ts": int(round(created + pts[-1][0] * H)), "fin": fin, "alive_h": ev is None,
-            "long": False}
+            "long": False, "px": _px(c, created, pts)}
+
+
+def _px(c, created, pts):
+    """{"24": x, "72": x, "168": x}: the close at each age (the last hourly point at or before it) as a multiple of the
+    open of the first hourly candle; None for an age the path does not reach. None for the whole pool when its first
+    candle does not start within its first hour or has no price (then its graduation price is not that open)."""
+    o0 = c[0][1]
+    if not (o0 and o0 > 0 and created and c[0][0] < created + H):
+        return None
+    out = {}
+    for cp in BELOW_CPS:
+        x = None
+        if pts and pts[-1][0] >= cp:
+            for age, price, _v in pts:
+                if age > cp:
+                    break
+                if price is not None and price > 0:
+                    x = round(price / o0, 4)
+        out[str(cp)] = x
+    return out
 
 
 def _obs_state(row, o):
@@ -174,7 +198,7 @@ def _obs_state(row, o):
         return None
     ev, last, peak = A.fate(p0, pts)
     return {"p0": p0, "f0": f0, "ev": ev, "last": last, "peak_h": peak, "peak": peak, "last_c": None,
-            "last_c_ts": None, "end_ts": None, "fin": False, "alive_h": False, "long": False}
+            "last_c_ts": None, "end_ts": None, "fin": False, "alive_h": False, "long": False, "px": None}
 
 
 def _extend(s, created, days, life):
@@ -244,7 +268,7 @@ def _row(row, s, last_obs, crash, creator, chain, life):
             "pre_fdv": crash[3] * s["f0"] if rug and crash[3] is not None else None,
             "peak_fdv": s["peak"] * s["f0"], "long": s["long"],
             "known_h": s["ev"] if dead else s["last"], "creator": who, "creator_src": src, "prior": None,
-            "fin": s["fin"], "alive_h": s["alive_h"], "life": life[1] if life else None}
+            "fin": s["fin"], "alive_h": s["alive_h"], "life": life[1] if life else None, "px": s.get("px")}
 
 
 def fates(con, silent_zero=None, now=None):
@@ -263,6 +287,7 @@ def fates(con, silent_zero=None, now=None):
                    program-derived address
       prior        earlier graduations of the sample from the same creator (created strictly before); None if unknown
       fin, alive_h, life     week read (marker), alive at the end of the hourly path, status of the day-candle read
+      px           {"24", "72", "168": price against the open of the first hourly candle, or None}, or None (_px)
     Each pool's fate is computed while its rows stream past; only this small row is kept, never a path. silent_zero:
     None = analyze.SILENT_ZERO. `now` is accepted for the callers' convenience; no fate depends on it."""
     sz = A.SILENT_ZERO if silent_zero is None else bool(silent_zero)
@@ -892,6 +917,46 @@ def _rugs(con, rows, comp, now, month_ok):
             "months": [_rug_row(m, by[m], complete=bool(month_ok.get(m))) for m in sorted(by)]}
 
 
+def _below(comp, now):
+    """9.12. (HK5): alive above, alive below or dead against the graduation price at 1, 3 and 7 days. One group: the
+    graduations seen from the start (the complete cohort) whose graduation price is the open of their first hourly
+    candle (px, the same definition for every token). At each age only the tokens old enough that we know how they
+    stood: dead by the tracker's rule by then, or alive with a price at that age (a path that stops short is not
+    counted). above + below + dead = n; ripe once n reaches the tracker's smallest group."""
+    out = []
+    for cp in BELOW_CPS:
+        above = below = dead = 0
+        for r in comp:
+            px = r.get("px")
+            if not isinstance(px, dict) or _age_h(r, now) < cp:
+                continue
+            if r["event"] is not None and r["event"] <= cp:
+                dead += 1
+                continue
+            x = px.get(str(cp))
+            if x is None:
+                continue
+            if x >= 1:
+                above += 1
+            else:
+                below += 1
+        n = above + below + dead
+        out.append({"h": cp, "n": n, "above": above, "below": below, "dead": dead, "ripe": n >= A.MIN_GROUP})
+    return {"cps": out}
+
+
+def _examples(rows, kinds, hidden):
+    """9.12. (HK5): two real graduations for the one-click examples of the judges' page (the page itself never shows
+    their addresses; the check resolves them): the newest rug in its first 6 hours, and the newest graduation from a
+    wallet with at least REPEAT_MIN earlier graduations whose address the check may show. None where there is none."""
+    rug = [r for r in rows if r["rug"] and r["pool"] and r["created_ts"]]
+    rep = [r for r in rows if r["pool"] and r["created_ts"] and (r["prior"] or 0) >= REPEAT_MIN
+           and _listable(r["creator"], kinds.get(r["creator"]), hidden)]
+    best = max(rep, key=lambda r: r["created_ts"]) if rep else None
+    return {"rug": max(rug, key=lambda r: r["created_ts"])["pool"] if rug else None,
+            "creator": {"pool": best["pool"], "prior": best["prior"]} if best else None}
+
+
 def _months(con, rows, now, window, month_ok):
     """Per graduation month, the graduations we hold ourselves, as found (no entry): what the capture looked like,
     never a trend. coverage = ours against the pump.fun migrations counted on-chain on the same days."""
@@ -1113,6 +1178,8 @@ def compute(con, now, rows):
         "sellers": sellers,
         "months": months,
         "similar": _similar(rows, now),
+        "below": _below(comp, now),
+        "examples": _examples(rows, kinds, hidden),
         "latest": {r["pool"]: {"rug": r["rug"], "crash_min": r["crash_min"], "prior": r["prior"]}
                    for r in sorted(rows, key=lambda r: -(r["created_ts"] or 0))[:LATEST_N]},
     }
@@ -1127,6 +1194,7 @@ def compute(con, now, rows):
 METHOD_URL = "https://memesonar.app/graduation-survival#method"
 # 9.12. (review F7, CoinGecko API terms): the line also names where the prices and market caps come from. CoinGecko and
 # GeckoTerminal are public data sources; they may appear in this field only (tests/test_lt2_json_offline).
+PAGE_ONLY = ("latest", "examples")   # parts of the block for the pages only, not in data.json (per-token pointers)
 ATTRIBUTION = ("MemeSonar, memesonar.app/graduation-survival. Prices and market caps: CoinGecko on-chain API "
                "(GeckoTerminal)")
 CSV_HEADER = "group,checkpoint_h,survival,lo,hi,n_risk,old,ripe"
@@ -1184,7 +1252,7 @@ def public_json(data, state=None):
     blk = _block(data, state)
     if blk is None:
         return 503, json.dumps({"status": "computing", "message": NOT_READY}).encode("utf-8") + b"\n"
-    out = {k: v for k, v in blk.items() if k != "latest"}
+    out = {k: v for k, v in blk.items() if k not in PAGE_ONLY}
     if not show_wallets():       # turned off after this block was computed
         out = _without_wallets(out)
     else:
