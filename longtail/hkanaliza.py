@@ -86,6 +86,7 @@ WINNER_GAP_DAYS = 5
 CHUNK = 5_000
 MAX_RULES_OUT = 40
 MAX_MENTIONS_KEPT = 3000
+MAX_TRACKED_KEPT = 500
 LP_WORD = {"all": "", "pump.fun": "pump.fun ", "letsbonk": "letsbonk ", "bags": "bags "}
 
 FACTORS = (
@@ -345,6 +346,23 @@ def _tool_recs(paths, tokens):
     return out
 
 
+class _FB(tuple):
+    """The first buyers of one pool, compact: (wallets as a tuple, their first buy times as an array). Iterating it
+    gives (wallet, ts) pairs."""
+
+    def __new__(cls, wallets, times):
+        return tuple.__new__(cls, (wallets, times))
+
+    def __iter__(self):
+        return zip(tuple.__getitem__(self, 0), tuple.__getitem__(self, 1))
+
+    def __len__(self):
+        return len(tuple.__getitem__(self, 0))
+
+    def __bool__(self):
+        return len(self) > 0
+
+
 def _first_buyers(lcon, pools):
     """{pool: [(wallet, ts)]}: the first FIRST_N distinct buyers of each pool (early_trades, read in rowid chunks).
     A pool's rows are written together by one sniper read, so a pool is finished once it has not appeared for two
@@ -355,7 +373,8 @@ def _first_buyers(lcon, pools):
     def close(p):
         d = open_.pop(p)
         seen_at.pop(p, None)
-        out[p] = [(names.setdefault(w, w), ts) for w, ts in sorted(d.items(), key=lambda x: (x[1], x[0]))[:FIRST_N]]
+        first = sorted(d.items(), key=lambda x: (x[1], x[0]))[:FIRST_N]
+        out[p] = _FB(tuple(names.setdefault(w, w) for w, _t in first), array.array("q", (int(t) for _w, t in first)))
 
     n = 0
     for pool, wallet, ts, side in _stream(lcon, "early_trades", "pool, wallet, ts, side"):
@@ -368,7 +387,7 @@ def _first_buyers(lcon, pools):
             continue
         d = open_.get(pool)
         if d is None:
-            d = open_[pool] = dict(out.pop(pool, []))   # a pool seen again later: merge
+            d = open_[pool] = dict(out.pop(pool, ()))   # a pool seen again later: merge
         if wallet not in d or ts < d[wallet]:
             d[wallet] = ts
         seen_at[pool] = k
@@ -380,14 +399,14 @@ def _first_buyers(lcon, pools):
 def _calls(paths, tokens):
     """({token: [(ts, handle, mcap)]}, coverage_from_ts) of influencer calls (kol.db, kind 'call')."""
     con = _ro(paths.get("kol"))
-    out, first = {}, None
+    out, first, names = {}, None, {}
     try:
         for tok, ts, handle, mc in _stream(con, "calls", "token, ts, handle, mcap0", "AND kind = 'call'"):
             if ts is None:
                 continue
             first = ts if first is None else min(first, ts)
             if tok in tokens:
-                out.setdefault(tok, []).append((int(ts), handle or "", mc))
+                out.setdefault(tok, []).append((int(ts), names.setdefault(handle or "", handle or ""), mc))
     finally:
         if con is not None:
             con.close()
@@ -456,12 +475,18 @@ def _tracked(paths, tokens):
                         (TRACK_SCORE, TRACK_COPY)):
             since[w] = int(ts)
         if since:
+            names = {}
             for w, ts, mint, sol, kind in _stream(con, "wallet_trades", "wallet, ts, mint, sol, kind"):
                 if ts is None:
                     continue
                 first = ts if first is None else min(first, ts)
-                if mint in tokens and w in since:
-                    trades.setdefault(mint, []).append((int(ts), w, kind or "", sol))
+                # only trades made while the wallet was already tracked (the only ones any reader uses), at most
+                # MAX_TRACKED_KEPT per token
+                if mint in tokens and since.get(w, ts) < ts:
+                    v = trades.setdefault(mint, [])
+                    if len(v) < MAX_TRACKED_KEPT:
+                        v.append((int(ts), names.setdefault(w, w), "buy" if kind == "buy" else "sell",
+                                  round(sol, 4) if sol is not None else None))
     finally:
         if con is not None:
             con.close()
