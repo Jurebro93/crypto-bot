@@ -585,9 +585,10 @@ AGE_JS = ("<script>(()=>{const en=document.documentElement.lang==='en';function 
           ".forEach(e=>{if(n-(+e.dataset.newest)>(+e.dataset.max))e.hidden=true})}f();setInterval(f,30000)})()</script>")
 
 
-def first_screen(now=None, p=None, d=None, stats=None):
+def first_screen(now=None, p=None, d=None, stats=None, calls_shown=None):
     """(HTML of the fresh blocks: CSS + blocks + accuracy + free line + disclaimer + JS, {owner: newest buy ts} for
-    the wallet card)."""
+    the wallet card). calls_shown: the calls the caller already shows higher up (9.12., ui/pocetna's three blocks):
+    the calls block is then left out here, and the "nothing fresh" line counts them."""
     now = int(now or time.time())
     p = p or paths()
     parts = []
@@ -601,8 +602,9 @@ def first_screen(now=None, p=None, d=None, stats=None):
     activity = {}
     buys = safe("upravo sada", lambda: upravo_sada(now, p, activity=activity), [])
     parts.append(safe("upravo html", lambda: upravo_html(buys, now), ""))
-    calls = safe("pozivi", lambda: pozivi(now, p, stats), [])
-    parts.append(safe("pozivi html", lambda: pozivi_html(calls, now), ""))
+    if calls_shown is None:
+        calls = safe("pozivi", lambda: pozivi(now, p, stats), [])
+        parts.append(safe("pozivi html", lambda: pozivi_html(calls, now), ""))
     if d is None:
         from ui import midcaplist
         d = safe("midcap", lambda: midcaplist.load(now, p), {}) or {}
@@ -610,7 +612,7 @@ def first_screen(now=None, p=None, d=None, stats=None):
     bnb = safe("bnb", lambda: bnb_pumpe(now, p), [])
     parts.append(safe("miču html", lambda: micu_html(mv, bnb, now), ""))
     shown = [x for x in parts if x]
-    if not shown:
+    if not shown and not calls_shown:
         shown = ['<p class=pg-none>Zadnjih sati nema svježih kupnji praćenih novčanika ni poziva influencera; '
                  'stanje novčanika i tokena je ispod.</p>']
     tp, as_of = safe("točnost", lambda: tocnost_parts(now, p), ([], None))

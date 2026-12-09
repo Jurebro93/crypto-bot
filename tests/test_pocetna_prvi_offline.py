@@ -292,5 +292,99 @@ class Data(TN.Base):
         self.assertEqual(p["ts"], NOW)
 
 
+# ---------- the app's Pregled ---------------------------------------------------------------------------------------
+
+from tests import test_pregled_svjeze_offline as PSV  # noqa: E402
+from ui import pocetna, pregledsvjeze as PS  # noqa: E402
+
+RANGE_ROWS = [{"mint": f"Mint{i}", "simbol": f"R{i}", "polozaj": i / 10, "sirina": 0.4, "traje_s": 3 * 86400,
+               "hodova": 2, "povijest": {"zavrseno": 1, "dolje": 0}} for i in range(7)]
+MARKET = prvi()["trziste"]
+
+
+class Pregled(PSV.Base):
+    def page(self, rows=RANGE_ROWS, svjez=True, market=MARKET):
+        from tokenstranice import podaci
+        with mock.patch.object(podaci, "raspon_svjez", return_value=svjez), \
+                mock.patch.object(podaci, "u_rasponu", return_value=rows), \
+                mock.patch.object(N, "prvi_trziste", return_value=market):
+            return super().page()
+
+    def test_three_blocks_under_the_four_links(self):
+        h = self.page()
+        i = [h.index(x) for x in ("class=pg-4", "U rasponu sada", "Svježi pozivi influencera", "Tržište danas",
+                                  "Upravo sada", "Tokeni koji se sada miču", "Novčanici koji kupuju prije pumpe")]
+        self.assertEqual(i, sorted(i))
+        self.assertEqual(h.count("Svježi pozivi influencera"), 1)            # moved up, not shown twice
+        calls = h[h.index("Svježi pozivi influencera"):h.index("Tržište danas")]
+        self.assertLessEqual(calls.count('class="ms-row'), pocetna.TRIO_POZIVI_N)
+        self.assertGreater(calls.count('class="ms-row'), 0)
+        rng = h[h.index("U rasponu sada"):h.index("Svježi pozivi influencera")]
+        self.assertIn('href="/tokens?t=raspon"', rng)                         # the app page that lists them
+        self.assertIn("U rasponu je 7 tokena. Prvi su oni najbliže dnu.", rng)
+        self.assertEqual(rng.count('href="/token/Mint'), pocetna.TRIO_RASPON_N)
+        mk = h[h.index("Tržište danas"):h.index("Upravo sada")]
+        for x in ('href="/hr/makro-situacija"', 'href="/macro-situation"', "Strah, poluga očišćena",
+                  "Fear, leverage washed out", "translate=no"):
+            self.assertIn(x, mk)
+        self.assertIn('href="/kol"', calls)                                   # the influencer page of the app
+
+    def test_missing_or_stale_data_hides_the_block(self):
+        h = self.page(svjez=False, rows=[], market=None)
+        self.assertNotIn("U rasponu sada", h)
+        self.assertNotIn("Tržište danas", h)
+        self.assertNotRegex(h, r"\b0 tokena")
+        self.assertIn("Svježi pozivi influencera", h)
+        h = self.page(rows=[])
+        self.assertIn("Trenutno nijedan praćeni token nije u rasponu.", h)   # fresh data, really none
+
+    def test_english_without_a_translation_call(self):
+        from ui import i18n
+        tok = i18n.LANG.set("en")
+        try:
+            from ui import tokens
+            body = (pocetna.raspon_blok(svjez=True, rows=[]) + pocetna.trziste_blok(m=MARKET)
+                    + f"<p class=pg-a>{tokens.raspon_head(7)}</p><p class=pg-a>{tokens.raspon_head(21)}</p>")
+            out = i18n.translate(body)
+            missing = i18n.last_missing()
+        finally:
+            i18n.LANG.reset(tok)
+        self.assertIn("In a range now", out)
+        self.assertIn("Market today", out)
+        self.assertIn("No tracked token is in a range right now.", out)
+        self.assertIn("7 tokens are in a range.", out)
+        self.assertEqual(missing, 0)                                          # every new segment has a static English
+
+    def test_cadence_follows_the_setting(self):
+        from ops import drustveni
+        from ui import redak as R
+        with mock.patch.object(pocetna, "kol_row", return_value=R.row("x")), \
+                mock.patch.object(drustveni, "notice_dates", return_value=(None, None)):
+            with mock.patch.dict(os.environ, {"SOCIAL_WINDOW": "", "SOCIAL_EVERY_D": "3"}):
+                self.assertIn("Influenceri: osvježava se svaki dan.", pocetna.kol_later_row())
+            with mock.patch.dict(os.environ, {"SOCIAL_WINDOW": "1", "SOCIAL_EVERY_D": "3"}):
+                h = pocetna.kol_later_row()
+            self.assertIn("osvježava se jednom u 3 dana", h)
+            self.assertNotIn("5 dana", h)
+        self.assertEqual(pocetna._cadence(1), "svaki dan")
+        self.assertEqual(pocetna._cadence(5), "jednom u 5 dana")
+        self.assertEqual(pocetna._cadence(0.25), "svakih 6 h")
+        self.assertIsNone(pocetna._cadence(None))
+
+
+class PregledEmpty(PSV.Base):
+    SEED = False
+
+    def test_calls_shown_above_count_for_the_nothing_fresh_line(self):
+        call = {"handle": "a", "mint": "M", "ts": self.now, "symbol": "S"}
+        html, _act = PS.first_screen(self.now, d={}, calls_shown=[call])
+        self.assertNotIn("class=pg-none", html)
+        self.assertNotIn("Svježi pozivi influencera", html)
+        html, _act = PS.first_screen(self.now, d={}, calls_shown=[])
+        self.assertIn("class=pg-none", html)
+        html, _act = PS.first_screen(self.now, d={})                       # default: as before
+        self.assertIn("class=pg-none", html)
+
+
 if __name__ == "__main__":
     unittest.main()
