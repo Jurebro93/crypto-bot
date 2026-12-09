@@ -184,6 +184,7 @@ T = {
         "dead": "dead after {h}",
         "alive": "alive at 7 days",
         "peak": "peak {x}x",
+        "peak_odd": "unusually high peak",   # 9.12. (HK5): above longtail.check.PEAK_ODD_X, as on the headline
         "unnamed": "Unnamed token",
     },
     "hr": {
@@ -195,6 +196,7 @@ T = {
         "dead": "mrtav nakon {h}",
         "alive": "živ nakon 7 dana",
         "peak": "vrh {x}x",
+        "peak_odd": "neobično visok vrh",
         "unnamed": "Token bez imena",
     },
 }
@@ -213,6 +215,7 @@ def html(examples, lang="en"):
     ex = [e for e in (examples or []) if isinstance(e, dict)][:K]
     if len(ex) < MIN_SHOWN:
         return ""
+    from longtail.check import PEAK_ODD_X as odd   # the one plausibility bound of the check
     items = []
     for e in ex:
         name = esc((e.get("name") or t["unnamed"])[:NAME_MAX])
@@ -227,8 +230,11 @@ def html(examples, lang="en"):
         elif e.get("dead_after_h") is not None:
             bits.append(t["dead"].format(h=LT._hours(e["dead_after_h"], lang)))
         if e.get("peak_x") is not None:
-            x = f"{float(e['peak_x']):.1f}"
-            bits.append(t["peak"].format(x=x if lang == "en" else x.replace(".", ",")))
+            if float(e["peak_x"]) > odd:   # a bad candle, not a move: no number (the GeckoTerminal link shows it)
+                bits.append(t["peak_odd"])
+            else:
+                x = f"{float(e['peak_x']):.1f}"
+                bits.append(t["peak"].format(x=x if lang == "en" else x.replace(".", ",")))
         items.append(f"<li>{cell} <span>· {esc(' · '.join(bits))}</span></li>")
     head = t.get(f"h{len(ex)}") or t["h5"]
     return (f"{CSS}<div class=ltc-sim><h2>{esc(head)}</h2><p class=ltc-t>{esc(t['sub'])}</p>"

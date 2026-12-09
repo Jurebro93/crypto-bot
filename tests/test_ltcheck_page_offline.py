@@ -295,6 +295,25 @@ class PageDb(TT.Base):
         self.assertIn(f'href="{EN}?pool={latest}"', body.decode())
         self.assertEqual(len(net.cg()), 0)
 
+    def test_the_calls_line_is_the_count_of_this_request(self):
+        # HK5 (9.12.): a database token asks CoinGecko nothing and Solana once; the same check a minute later is
+        # answered from what is stored (no outside call). The line says so; it adds no call of its own.
+        r0 = self._valid(lambda r: r["event"] is None and NOW - r["created_ts"] < 20 * 3600)
+        acc = {r0["token"]: mint_acc(), r0["pool"]: POOL_ACC, PAIRS.get(r0["token"], "x"): None}
+        from longtail import pumpcurve as PC
+        acc[PC.curve_address(r0["token"])] = curve_acc(1)
+        net = Net(accounts=acc, cg_err=AssertionError("no CoinGecko call for a database token"))
+        K.reset()
+        html = P.handle("GET", EN, {"token": r0["token"]}, None, "1.2.3.4", UA, "en", con=self.con, now=NOW,
+                        fetch=net)[1].decode()
+        self.assertEqual(state_of(html), "graduated")
+        self.assertEqual((len(net.cg()), len(net.rpc())), (0, 1))
+        self.assertIn("<p class=ltc-cl>This answer took 1 Solana read.</p>", html)
+        html = P.handle("GET", HR, {"token": r0["token"]}, None, "1.2.3.4", UA, "hr", con=self.con, now=NOW + 30,
+                        fetch=net)[1].decode()
+        self.assertEqual((len(net.cg()), len(net.rpc())), (0, 1))     # nothing new went out
+        self.assertIn("<p class=ltc-cl>Odgovoreno iz naše baze, bez vanjskog poziva.</p>", html)
+
     def test_hostile_database_name_escaped(self):
         row = next((r for r in self.rows if "<script>" in (r["name"] or "") and K._valid(r["token"])), None)
         if row is None:
@@ -756,12 +775,62 @@ class Details(unittest.TestCase):
                 self.assertNotIn("<b>Coin</b>", page)
         self.assertIn(f"<title>{esc(P.T['en']['title'])}", P._page("en", ""))
 
-    def test_liquidity_below_one_dollar_is_not_shown(self):
-        for liq, shown in ((0, False), (0.4, False), (None, False), (1.0, True), (25000.0, True)):
+    def test_liquidity_below_one_dollar_says_no_liquidity(self):
+        # HK5 (9.12.): below 1 $ the words "no liquidity", never "0 $"; unknown (None) stays out (null, not zero)
+        words = {"en": "no liquidity", "hr": "nema likvidnosti"}
+        for liq, shown, said in ((0, True, True), (0.4, True, True), (None, False, False), (float("nan"), False, False),
+                                 (1.0, True, False), (25000.0, True, False)):
             for lang in ("en", "hr"):
                 html = P._facts({"launchpad": "pump.fun", "liq_usd": liq}, lang)
                 self.assertEqual(P.T[lang]["f_liq"] in html, shown, (liq, lang))
+                self.assertEqual(f"<b>{words[lang]}</b>" in html, said, (liq, lang))
                 self.assertNotIn("$0<", html)
+                self.assertNotIn("0 $<", html)
+                self.assertNotIn("$0.", html)
+
+    def test_an_implausible_peak_in_the_similar_list_is_words(self):
+        # HK5 (9.12.): the list of earlier similar graduations uses the headline's bound (check.PEAK_ODD_X)
+        from longtail import checkslicni as S
+        ex = [{"name": f"T{i}", "created_ts": NOW - 9 * 86400, "alive_7d": True, "peak_x": px, "pool": None}
+              for i, px in enumerate((2.5, 9972.4, K.PEAK_ODD_X))]
+        for lang, plain, edge in (("en", "peak 2.5x", "peak 1000.0x"), ("hr", "vrh 2,5x", "vrh 1000,0x")):
+            html = S.html(ex, lang)
+            self.assertIn(plain, html)
+            self.assertIn(edge, html)                    # the bound itself is still a number
+            self.assertNotIn("9972", html.replace(".", "").replace(",", ""))
+            self.assertEqual(html.count(S.T[lang]["peak_odd"]), 1)
+        self.assertEqual(S.T["en"]["peak_odd"], "unusually high peak")
+        self.assertEqual(S.T["hr"]["peak_odd"], "neobično visok vrh")
+
+    def test_the_calls_line_counts_what_the_answer_took(self):
+        cases = ((2, 1, "This answer took 2 CoinGecko calls and 1 Solana read.",
+                  "Za ovaj odgovor: 2 poziva CoinGecku i 1 čitanje sa Solane."),
+                 (0, 1, "This answer took 1 Solana read.", "Za ovaj odgovor: 1 čitanje sa Solane."),
+                 (1, 0, "This answer took 1 CoinGecko call.", "Za ovaj odgovor: 1 poziv CoinGecku."),
+                 (0, 0, "Answered from our database, no outside call.", "Odgovoreno iz naše baze, bez vanjskog poziva."))
+        for cg, rpc, en, hr in cases:
+            res = {"state": "graduated", "in_sample": True, "calls": {"cg": cg, "rpc": rpc, "cached": not (cg or rpc)}}
+            self.assertEqual(P.calls_line(res, "en"), f"<p class=ltc-cl>{en}</p>")
+            self.assertEqual(P.calls_line(res, "hr"), f"<p class=ltc-cl>{hr}</p>")
+        # review 9.12.: a token outside our sample answered from the check's short memory did not come from our
+        # database; a pool our database does not know (nothing cached) still says it was looked up there
+        outside = {"state": "graduated", "in_sample": False, "calls": {"cg": 0, "rpc": 0, "cached": True}}
+        self.assertEqual(P.calls_line(outside, "en"), "<p class=ltc-cl>No new outside call: this answer reuses a "
+                                                      "check from the last few minutes.</p>")
+        self.assertEqual(P.calls_line(outside, "hr"), "<p class=ltc-cl>Bez novog vanjskog poziva: ovaj odgovor "
+                                                      "koristi provjeru iz zadnjih nekoliko minuta.</p>")
+        unknown = {"state": "not_indexed", "in_sample": False, "calls": {"cg": 0, "rpc": 0, "cached": False}}
+        self.assertIn("Answered from our database", P.calls_line(unknown, "en"))
+        for st in ("invalid", "busy", "unavailable"):      # no answer at all: no "from our database" either
+            self.assertEqual(P.calls_line({"state": st, "calls": {"cg": 0, "rpc": 0}}, "en"), "")
+        self.assertIn("1 Solana read", P.calls_line({"state": "unavailable", "calls": {"cg": 0, "rpc": 1}}, "en"))
+        self.assertEqual(P.calls_line({"state": "graduated"}, "en"), "")
+        self.assertEqual(P.calls_line({"state": "graduated", "calls": None}, "en"), "")
+        with mock.patch.object(K, "headline", return_value="Graduated."), \
+                mock.patch.object(K, "reasons", return_value=[]):
+            html = P._result({"state": "graduated", "launchpad": "pump.fun", "checked_ts": NOW,
+                              "calls": {"cg": 2, "rpc": 1, "cached": False}}, "en", EN)
+        self.assertLess(html.index("Checked at"), html.index("<p class=ltc-cl>This answer took"))
 
     def test_an_implausible_peak_is_not_headlined_as_a_number(self):
         for lang in ("en", "hr"):

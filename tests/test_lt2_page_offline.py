@@ -526,6 +526,84 @@ class Page(unittest.TestCase):
 
     # --- layout
 
+    def test_below_the_graduation_price_in_the_alive_section(self):
+        # 9.12. (HK5): one small figure, inside the alive section under the curve (no new section), every count with
+        # its n; the method names the one group; the reading's three parts add up to 100
+        for lang in ("en", "hr"):
+            html = self.page(lang)
+            t2 = L.T2[lang]
+            alive = html[html.index("<h2 id=alive class=s>"):html.index("<h2 id=when class=s>")]
+            self.assertIn(f"<h3 id=below>{t2['bl_h']}</h3>", alive)
+            self.assertLess(alive.index('id="fig-alive"'), alive.index('id="fig-below"'))
+            f = fig(alive, "below")
+            self.assertTrue(f, lang)
+            self.assertIn("<svg", f)
+            self.assertIn(t2["bl_note"], text(f))
+            for key in ("k_above", "k_below", "k_dead"):
+                self.assertIn(t2[key], text(f))
+        f = text(fig(self.page("en"), "below"))
+        self.assertIn("At 7 days (n = 640): 3 of 100 trade at or above the graduation price, 8 are alive below it, "
+                      "89 are dead.", f)
+        for cells in ("1 day 1,240 210 (17%) 330 (27%) 700 (56%)", "3 days 980 95 (9.7%) 185 (19%) 700 (71%)",
+                      "7 days 640 22 (3.4%) 48 (7.5%) 570 (89%)"):
+            self.assertIn(cells, f)
+        self.assertIn("opening price of the token's first hourly candle on CoinGecko, the same for every token", f)
+        hr = text(fig(self.page("hr"), "below"))
+        self.assertIn("Nakon 7 dana (n = 640): 3 od 100 trguje se na cijeni pri bondanju ili iznad nje, 8 živi ispod "
+                      "nje, 89 mrtvo.", hr)
+        self.assertIn("1 dan 1.240 210 (17 %)", hr)
+
+    def test_the_method_names_the_one_group_of_the_graduation_price(self):
+        for lang in ("en", "hr"):
+            meth = text(self.page(lang).split("<h2 id=method class=s>", 1)[1])
+            head, body = L.T2[lang]["m_below"]
+            self.assertIn(f"{head} {body}", meth)
+        self.assertIn("counts only graduations we saw from the start", L.T2["en"]["m_below"][1])
+        self.assertIn("first hourly candle on CoinGecko", L.T2["en"]["m_below"][1])
+        meth = text(self.page("en", self.block(below=None)).split("<h2 id=method class=s>", 1)[1])
+        self.assertNotIn(L.T2["en"]["m_below"][1], meth)                  # no chart, no line about it
+
+    def test_below_figure_only_with_readable_ripe_counts(self):
+        cps = copy.deepcopy(FIX["below"]["cps"])
+        for blk in (self.block(below=None), self.block(below={}), self.block(below={"cps": "x"}),
+                    self.block(below={"cps": [dict(c, ripe=False) for c in cps]}),
+                    self.block(below={"cps": [dict(c, dead=c["dead"] + 1) for c in cps]})):   # does not add up
+            html = self.page("en", blk)
+            self.assertNotIn('id="fig-below"', html)
+            self.assertNotIn("<h3 id=below>", html)
+            self.assertIn('id="fig-alive"', html)                       # the rest of the section stays
+        blk = self.block(below={"cps": [dict(cps[0], ripe=False)] + cps[1:]})
+        f = text(fig(self.page("en", blk), "below"))
+        self.assertIn("too few (n = 1,240)", f)                          # an unripe age: words, no bar
+        self.assertIn("At 7 days (n = 640)", f)
+
+    def test_an_unripe_age_in_the_table_has_counts_but_no_shares(self):
+        # review 9.12. (HK5): a share is never computed from a group below the smallest one (as in the rugs table)
+        cps = copy.deepcopy(FIX["below"]["cps"])
+        small = dict(cps[1], n=6, above=1, below=1, dead=4, ripe=False)
+        for lang, unripe, ripe in (("en", "3 days", "7 days"), ("hr", "3 dana", "7 dana")):
+            f = fig(self.page(lang, self.block(below={"cps": [cps[0], small, cps[2]]})), "below")
+            rows = {re.sub(r"<[^>]+>", "", r[0]): [re.sub(r"<[^>]+>", "", c) for c in r[1:]]
+                    for r in (re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr) for tr in re.findall(r"(?s)<tr>(.*?)</tr>", f))
+                    if r}
+            self.assertEqual(rows[unripe], ["6", "1", "1", "4"], lang)    # counts only, no "(17%)"
+            self.assertTrue(all("%" in c for c in rows[ripe][1:]), (lang, rows[ripe]))
+            self.assertNotIn("17", "".join(rows[unripe]), lang)
+
+    def test_of_100_parts_add_up(self):
+        self.assertEqual(L._of100_parts([255, 345, 40], "en"), ["40", "54", "6"])
+        self.assertEqual(L._of100_parts([1, 1, 1], "en"), ["34", "33", "33"])
+        self.assertEqual(L._of100_parts([1, 999, 0], "hr"), ["manje od 1", "100", "0"])
+        self.assertEqual(L._of100_parts([0, 0], "en"), ["0", "0"])
+        import random
+        rng = random.Random(5)
+        for _ in range(200):
+            v = [rng.randint(0, 500) for _ in range(3)]
+            if sum(v):
+                self.assertEqual(sum(int(x) for x in L._of100_parts(v, "en") if x.isdigit()),
+                                 100 if all(x.isdigit() for x in L._of100_parts(v, "en")) else
+                                 sum(int(x) for x in L._of100_parts(v, "en") if x.isdigit()))
+
     def test_sections_in_order_in_both_languages(self):
         for lang in ("en", "hr"):
             html = self.page(lang)
@@ -1028,8 +1106,9 @@ class Page(unittest.TestCase):
         sec = html[html.index("<h2 id=method"):html.index(L.T["en"]["disc"])]
         txt = text(sec)
         heads = re.findall(r"<div><b>([^<]+)</b><span>", sec)
-        self.assertEqual(heads, ["Graduation", "Dead", "How we count", "As found", "Rug", "Creator", "Sellers",
-                                 "Coverage", "Every number shows its n", "Data window", "Source"])
+        self.assertEqual(heads, ["Graduation", "Dead", "How we count", "As found", "Rug",
+                                 "Graduation price",   # 9.12. (HK5): the group the "below" chart counts
+                                 "Creator", "Sellers", "Coverage", "Every number shows its n", "Data window", "Source"])
         for want in ("Since 1 Dec 2025 we see graduations within minutes",
                      "Of our graduations still trading at 7 days, 99% (594 of 600) were still in the list when we read "
                      "it again a week after graduation; of those already dead, 58% (522 of 900).",
@@ -1044,12 +1123,19 @@ class Page(unittest.TestCase):
         self.assertIn(f'<a href="{L.SAMPLE["en"]}" rel=nofollow>', sec)
         self.assertNotIn("data.json", sec)     # the two data routes belong to longtail/lt2: linked when it has them
         self.assertNotIn("survival.csv", sec)
+        self.assertNotIn("behind the JSON and CSV", sec)   # their source note goes with them
         lt2 = fake_lt2(public_json=lambda *a: "{}", survival_csv=lambda *a: "")
         with mock.patch.object(L, "_lt2", return_value=lt2):
             sec = self.page("en")
         for url in ("/graduation-survival/data.json", "/graduation-survival/survival.csv",
                     "/graduation-survival/sample.tsv"):
             self.assertIn(f'<a href="{url}" rel=nofollow>', sec)
+        # 9.12. (review F7): the CSV starts with its header, so the source of both files is named next to their links
+        self.assertIn("rel=nofollow>Sample list (TSV)</a> · The prices and market caps behind the JSON and CSV: "
+                      "CoinGecko on-chain API (GeckoTerminal).</p>", sec)
+        with mock.patch.object(L, "_lt2", return_value=lt2):
+            hr = self.page("hr")
+        self.assertIn("Cijene i tržišne kapitalizacije iza JSON-a i CSV-a: CoinGecko on-chain API (GeckoTerminal).", hr)
         foot = self.page("en")[html.index("<h2 id=method"):]
         for link in ("<a href=/graduation-survival/check>Check a bonded token →</a>", "<a href=/hackathon>Hackathon →</a>",
                      f"<a href={L.API['en']}>"):
