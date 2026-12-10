@@ -225,7 +225,7 @@ class Loop(Base):
             count_call(con_)
             return 0
         with mock.patch("time.sleep", side_effect=sleep), mock.patch("os.nice", create=True), \
-                mock.patch.object(store, "connect", return_value=con), mock.patch.object(jobs, "Budget", FakeBudget), \
+                mock.patch.object(store, "WAL_WAIT_S", 0.1), mock.patch.object(store, "connect", return_value=con), mock.patch.object(jobs, "Budget", FakeBudget), \
                 mock.patch.object(jobs, "Lt2", FakeLt2), mock.patch.dict(sys.modules, {"insajderi": None}), \
                 mock.patch.object(collect, "discover", side_effect=discover), \
                 mock.patch.object(collect, "refresh"), mock.patch.object(collect, "finalize"), \
@@ -271,6 +271,19 @@ class Loop(Base):
         self.assertEqual([x for x in logs if x.startswith(("commit:", "error:"))], [])
         self.assertEqual(calls(self.path), 3)       # visible while the reader is still in its statement
         self.assertEqual(len(cur.fetchall()), ROWS - 1)
+
+    def test_a_busy_switch_is_tried_again_by_the_loop(self):
+        """connect() found the file busy (rollback journal kept): the loop switches it once the reader is gone."""
+        w = self.keep(store.connect(self.path))     # given by path: connect() leaves the journal as it is
+        fill(w)
+        self.assertEqual(w.execute("PRAGMA journal_mode").fetchone()[0], "delete")
+
+        def on_sleep(n):
+            raise Stop
+        logs = self.run_loop(w, on_sleep)
+        self.assertEqual(w.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+        self.assertIn("survival.db: journal wal", logs)
+        self.assertEqual(calls(self.path), 3)
 
     def test_any_other_commit_error_still_ends_the_loop(self):
         con = self.keep(store.connect())

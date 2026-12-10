@@ -864,6 +864,12 @@ def run(gk, rpc, log=print):
         log("insajderi.db not available, wallet part off:", e)
     nxt = {}
     locked = 0    # final commits in a row that found the file locked
+    # 10.12. (lock, review): connect() tries the switch to WAL once and this process no longer restarts after a locked
+    # commit, so a switch that found the file busy (a reader in the web process) is tried again every hour here.
+    try:
+        journal = con.execute("PRAGMA journal_mode").fetchone()[0]
+    except sqlite3.Error:
+        journal = "?"
 
     def due(name, every):
         now = time.time()
@@ -883,6 +889,10 @@ def run(gk, rpc, log=print):
                 time.sleep(3600)
                 continue
             b.job = "live"
+            if journal != "wal" and not con.in_transaction and due("wal", 3600):
+                journal = store.wal(con)
+                if journal == "wal":
+                    log("survival.db: journal wal")
             if due("discover", 60):
                 n = collect.discover(con, gk, rpc, now, pages=1)
                 if due("discover_other", 300):
