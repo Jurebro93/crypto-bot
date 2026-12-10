@@ -512,14 +512,21 @@ def povijest_html(st, now):
         cards.append(_stat("Zadnja obrada povijesti", NOT_YET, "nijedna obrada još nije zapisana"))
     pl = st.get("pilot")
     if pl:   # 10.12. (Helius plan): the history pilot's own state, its cycle cap and why it stopped itself
-        state = {"radi": "radi", "prosao": "prošao provjeru presude", "ugasen": "sam se ugasio"}.get(
-            pl.get("state"), pl.get("state") or NOT_YET)
+        state = {"radi": "radi", "prosao": "prošao provjeru presude", "ugasen": "sam se ugasio",
+                 "ceka": "čeka mjerenje kopirljivosti"}.get(pl.get("state"), pl.get("state") or NOT_YET)
         cap = pl.get("ciklus_strop")
+        end = time.strftime(" do %d.%m.", time.gmtime(pl["do"] + 12 * 3600)) if pl.get("do") else ""
+        # 10.12. (review): paid reads only at night; the wallets scored from stored pages (0 credits) apart
         sub = (f"u ovom ciklusu {rd.num(pl.get('ciklus'))}" + (f" od {rd.num(cap)} jedinica" if cap else " jedinica")
+               + f"; plaća samo noću (01-06){end}"
                + (f"; prva noć {pl['night_date']}: ocijenjeno {rd.num(pl.get('night_scored'))} od "
                   f"{rd.num(pl.get('night_n'))} plaćenih" if pl.get("night_date") else "")
-               + (f"; presudu ima {rd.num(pl.get('with_verdict'))} od {rd.num(pl.get('seen'))} izmjerenih"
+               + (f"; presudu ima {rd.num(pl.get('with_verdict'))} od {rd.num(pl.get('seen'))} izmjerenih plaćenih"
                   if pl.get("check_ts") else "")
+               + ("; dok ne stigne potpuno mjerenje ne plaća ništa" if pl.get("state") == "ceka" else "")
+               + (f"; iz već spremljenih stranica ocijenjeno {rd.num(pl.get('lokalno'))} bez troška"
+                  + (f" (presudu ima {rd.num(pl.get('lok_verdict'))} od {rd.num(pl.get('lok_seen'))} izmjerenih)"
+                     if pl.get("lok_seen") else "") if pl.get("lokalno") else "")
                + (f"; razlog: {pl['reason']}" if pl.get("reason") else ""))
         cards.append(_stat(f"Pilot povijesti ({pl.get('id')})", state, sub,
                            "warn" if pl.get("state") == "ugasen" else ""))

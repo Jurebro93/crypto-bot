@@ -28,20 +28,33 @@ Switch (8.12., revizija 7.12.): wallets/config.json "povijest" ukljuceno; false 
 no Helius call and leaves the queue and its state alone (only the free, local class of big holders is rebuilt).
 
 Pilot (10.12., vlasnik: "Kreni s preporukom za Helius, do 1,0 M"; the history pilot of that plan): "povijest" pilot
-{id, dana, presuda_min} plus kredita_ciklus. The job then stops ITSELF (persisted in wallets.db povijest_pilot, one
-line "... PILOT UGAŠEN SAM ..."; enabled() is false from then on, also for start.sh) when
-  - the first night (the night window, 01-06 Zagreb, of the first pass that paid Helius) scored 0 of the wallets it
-    paid for ("scored" = the line's "ocijenjenih": a score with at least one closed position), or
-  - dana (3) days after the first paid read, fewer than presuda_min (10 %) of the paid-for wallets have a verdict:
-    a kopirljivost.db row (kind novcanik) "kopirljivo" or "nije kopirljivo" at any delay, not "premalo podataka".
-    Only wallets read before the last kopirljivost pass count (the measurement had them); none = no measurement =
-    stop as well (credits must not run without a way to judge them).
+{id, dana, presuda_min, cekaj_d, min_n, do} plus kredita_ciklus. Under a pilot only the NIGHT pass pays Helius, and
+only until the night window (01-06 Zagreb) closes; the day passes score stored pages and pay nothing (review 10.12.:
+they paid outside 01-06 and, overlapping the night pass, could pass the caps and pay for one wallet twice). The job
+stops ITSELF (persisted in wallets.db povijest_pilot, one line "... PILOT UGAŠEN SAM ..."; enabled() is false from
+then on, also for start.sh) when
+  - its first night with paid reads (the night windows of the first paid reads, added up until min_n (20) wallets were
+    paid: a handful is no verdict) scored 0 of the wallets it paid for ("scored" = a score with at least one closed
+    position), or
+  - dana (3) days after the first paid read, fewer than presuda_min (10 %) of the paid-for wallets that the last
+    COMPLETE kopirljivost pass had (kv zadnji_potpun: a cut pass measures only part of the tokens) have a verdict, a
+    kopirljivost.db row (kind novcanik) "kopirljivo" or "nije kopirljivo" at any delay, not "premalo podataka". Until a
+    complete pass had min_n of them (all of them when fewer were paid) the pilot WAITS (state "ceka") and pays nothing;
+    after cekaj_d (3) more days without one it stops (credits must not run without a way to judge them), or
+  - the date `do` (00:00 Zagreb) has come: the approved budget is for the current Helius cycle only.
+Those counts are read from the stored rows (helius_credits method povijest, wallets.stats) at every check, so a pass
+that was killed after it paid still counts. The rules judge what the credits buy: wallets scored from stored pages
+(lokalno_prvo, 0 credits; povijest_lokalno) are not in them; their verdict share is kept and shown apart. The "before
+pump" wallets lead the queue, but those whose pages were stored 2.-8.12. are scored locally, so the paid reads go to
+the next wallets in the queue (the early buyers of the pumps).
 kredita_ciklus: the most the job spends from the pilot's start within the Helius cycle (the account reading's
 cycle_start, usage.db; unknown = since the start). A new pilot id in the config (the owner) starts a new pilot.
 Lokalno prvo (lokalno_prvo, 10.12.): a due wallet with no score whose trades are ALREADY in wallet_trades (the pages
 paid 2.-8.12. while score_one failed after storing them) is scored from those rows, 0 credits, in at most half the
 pass time and lokalno_max_s (600 s: a night pass holds the heavy-job lock), and it is never sent to a paid read while
-it waits; the paid reads go to the rest. Its Helius calls are booked in usage.db under the job name "povijest".
+it waits; the paid reads go to the rest. A fast wallet (its typical gap between trades under 72 s: 2.-8.12. it got one
+page, its newest ~100 transactions, a night) is scored from its newest unbroken stretch only (newest_block). Its Helius
+calls are booked in usage.db under the job name "povijest".
 
 Budget (wallets/config.json "povijest"): kredita_dan Helius credits a UTC day (method "povijest"), never past the
 wallet tool's monthly share (run_wallets MONTHLY x SHARE, every wallet method together); najvise_stranica pages a
@@ -97,8 +110,9 @@ CREATE TABLE IF NOT EXISTS veliki_holderi (wallet TEXT, mint TEXT, symbol TEXT, 
     pct REAL, first_ts INTEGER, held_days REAL, src TEXT, updated INTEGER, PRIMARY KEY (wallet, mint));
 CREATE TABLE IF NOT EXISTS povijest_pilot (id TEXT PRIMARY KEY, start_ts INTEGER, first_paid_ts INTEGER,
     night_date TEXT, night_end INTEGER, night_n INTEGER DEFAULT 0, night_scored INTEGER DEFAULT 0, night_ok INTEGER,
-    check_ts INTEGER, piloted INTEGER, seen INTEGER, with_verdict INTEGER, share REAL, state TEXT, stop_ts INTEGER,
-    reason TEXT);
+    check_ts INTEGER, piloted INTEGER, seen INTEGER, with_verdict INTEGER, share REAL, lok_n INTEGER, lok_seen INTEGER,
+    lok_verdict INTEGER, wait_ts INTEGER, state TEXT, stop_ts INTEGER, reason TEXT);
+CREATE TABLE IF NOT EXISTS povijest_lokalno (wallet TEXT PRIMARY KEY, ts INTEGER, closed INTEGER, cut INTEGER);
 """
 
 
@@ -131,16 +145,32 @@ def ensure(con):
 
 # ---------- the pilot (10.12., Helius plan) ----------------------------------------------------------------------------
 
+def _date_ts(s):
+    """'YYYY-MM-DD' -> 00:00 Europe/Zagreb of that day (unix), None when empty or unreadable."""
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    try:
+        d = dt.date.fromisoformat(str(s))
+    except (TypeError, ValueError):
+        return None
+    return int(dt.datetime(d.year, d.month, d.day, tzinfo=ZoneInfo("Europe/Zagreb")).timestamp())
+
+
 def pilot_cfg(c):
-    """{"id", "dana", "presuda_min"} of the configured pilot, or None (no pilot: no pilot rules)."""
+    """{"id", "dana", "presuda_min", "cekaj_d", "min_n", "do" (unix or None)} of the configured pilot, or None (no
+    pilot: no pilot rules)."""
     p = c.get("pilot") if isinstance(c, dict) else None
     if not isinstance(p, dict) or not p.get("id"):
         return None
-    return {"id": str(p["id"]), "dana": float(p.get("dana", 3)), "presuda_min": float(p.get("presuda_min", 0.10))}
+    return {"id": str(p["id"]), "dana": float(p.get("dana", 3)), "presuda_min": float(p.get("presuda_min", 0.10)),
+            # 10.12. (review): wait for a complete measurement, judge only from min_n wallets, end on a date
+            "cekaj_d": float(p.get("cekaj_d", 3)), "min_n": int(p.get("min_n", 20)),
+            "do": _date_ts(p.get("do")) if p.get("do") else None}
 
 
 PILOT_KEYS = ("id", "start_ts", "first_paid_ts", "night_date", "night_end", "night_n", "night_scored", "night_ok",
-              "check_ts", "piloted", "seen", "with_verdict", "share", "state", "stop_ts", "reason")
+              "check_ts", "piloted", "seen", "with_verdict", "share", "lok_n", "lok_seen", "lok_verdict", "wait_ts",
+              "state", "stop_ts", "reason")
 
 
 def pilot_row(con, pid):
@@ -255,9 +285,33 @@ def piloted(con, since):
                                          "credits > 0 AND wallet IS NOT NULL GROUP BY wallet", (METHOD, int(since)))}
 
 
+def local_scored(con, since):
+    """10.12. (review): {wallet: ts} of the queue wallets scored from their stored pages (0 credits) since `since`."""
+    try:
+        return {w: t for w, t in con.execute("SELECT wallet, ts FROM povijest_lokalno WHERE ts >= ?", (int(since),))}
+    except sqlite3.Error:
+        return {}
+
+
+def _closed(con, wallets):
+    """{wallet} of `wallets` whose stored score has at least one closed position (the pass line's "ocijenjenih")."""
+    out, ws = set(), sorted(wallets)
+    for i in range(0, len(ws), 400):
+        ch = ws[i:i + 400]
+        for w, s in con.execute(f"SELECT wallet, stats FROM wallets WHERE wallet IN ({','.join('?' * len(ch))})", ch):
+            try:
+                if (json.loads(s or "{}") or {}).get("closed"):
+                    out.add(w)
+            except (ValueError, TypeError, AttributeError):
+                pass
+    return out
+
+
 def verdicts(wallets, kop_path=None):
-    """(the kopirljivost pass time or None, {wallet} with a verdict "kopirljivo" / "nije" at any delay) from
-    kopirljivost.db (read-only)."""
+    """(the time of the last COMPLETE kopirljivost pass or None, {wallet} with a verdict "kopirljivo" / "nije" at any
+    delay) from kopirljivost.db (read-only). 10.12. (review): a cut pass ("djelomično", BUDGET_S) also writes kv
+    "zadnji" but only for the tokens it reached, so its time would count wallets it never measured: only kv
+    "zadnji_potpun" (an older database: "zadnji" when it was not cut) is the measurement's time."""
     try:
         from wallets import kopirljivost
         path = kop_path or kopirljivost.db_path()
@@ -268,14 +322,21 @@ def verdicts(wallets, kop_path=None):
         return None, set()
     try:
         kts = None
-        r = _q(kc, "SELECT value FROM kv WHERE key = 'zadnji'")
-        if r:
+        for key in ("zadnji_potpun", "zadnji"):
+            r = _q(kc, "SELECT value FROM kv WHERE key = ?", (key,))
+            if not r:
+                continue
             try:
-                kts = int((json.loads(r[0][0]) or {}).get("ts") or 0) or None
-            except (ValueError, TypeError, AttributeError):
+                v = json.loads(r[0][0])
+            except (ValueError, TypeError):
+                continue
+            if key == "zadnji":
+                v = v.get("ts") if isinstance(v, dict) and not v.get("partial") else None
+            try:
+                kts = int(v or 0) or None
+            except (ValueError, TypeError):
                 kts = None
-        if kts is None:
-            kts = (_q(kc, "SELECT MAX(updated) FROM kopirljivost") or [(None,)])[0][0]
+            break
         ws, got = sorted(wallets), set()
         for i in range(0, len(ws), 400):
             ch = ws[i:i + 400]
@@ -290,9 +351,57 @@ def _pct(x):
     return f"{100 * x:.1f}".replace(".", ",") + " %"
 
 
+def _utc(ts):
+    return time.strftime("%d.%m. %H:%M UTC", time.gmtime(ts)) if ts else "nema"
+
+
+def pilot_sync(con, c, now, r=None):
+    """10.12. (review): the pilot's counts from the STORED rows, not from what a pass added up at its end (a pass killed
+    after it paid, by a deploy or the memory watchdog, left nothing): the first paid read (helius_credits, method
+    povijest, credits > 0, since the pilot's start) and, until the first night is judged, its first nights: the night
+    windows of the wallets' first paid reads, added up until min_n wallets, and how many of them have a score with a
+    closed position (wallets.stats). -> the row (None without a pilot row)."""
+    pc = pilot_cfg(c)
+    if pc is None:
+        return None
+    r = r or pilot_row(con, pc["id"])
+    if r is None or r["state"] == "ugasen":
+        return r
+    paid = piloted(con, r["start_ts"])
+    kw = {}
+    first = min(paid.values()) if paid else None
+    if first is not None and first != r["first_paid_ts"]:
+        kw["first_paid_ts"] = first
+    if r["night_ok"] is None and paid:
+        nights = {}
+        for w, t in paid.items():
+            win = night_window(t)
+            if win:
+                nights.setdefault(win[1], (win[2], []))[1].append(w)
+        n = scored = 0
+        dates, end = [], None
+        for e in sorted(nights):
+            d, ws = nights[e]
+            n += len(ws)
+            scored += len(_closed(con, ws))
+            dates.append(d)
+            end = e
+            if n >= pc["min_n"]:
+                break
+        if end is not None:
+            date = dates[0] if len(dates) == 1 else f"{dates[0]} do {dates[-1]}"
+            new = {"night_date": date, "night_end": end, "night_n": n, "night_scored": scored}
+            kw.update({k: v for k, v in new.items() if r.get(k) != v})
+    if kw:
+        _pilot_set(con, pc["id"], **kw)
+        r = pilot_row(con, pc["id"])
+    return r
+
+
 def pilot_check(con, c, now, p=None, log=print):
     """The pilot's rules at the start of a pass (before any paid call). -> the stop reason (now persisted, one line
-    logged) or None. Also logs one line when the first night or the day-`dana` check passes."""
+    logged) or None. Also logs one line when the first night or the day-`dana` check passes, and one when the check
+    has to wait for a complete kopirljivost pass (state "ceka": budget() gives such a pass nothing)."""
     pc = pilot_cfg(c)
     if pc is None:
         return None
@@ -300,7 +409,12 @@ def pilot_check(con, c, now, p=None, log=print):
     if r["state"] == "ugasen":
         return r["reason"]
     pid, reason = pc["id"], None
-    if r["night_end"] and r["night_ok"] is None and now >= r["night_end"]:
+    if pc["do"] and now >= pc["do"]:
+        reason = (f"pilot je došao do kraja ({time.strftime('%d.%m.%Y.', time.gmtime(pc['do'] + 12 * 3600))}): "
+                  "odobreni proračun vrijedi za tekući Helius ciklus")
+    r = pilot_sync(con, c, now, r)
+    if reason is None and r["night_end"] and r["night_ok"] is None and now >= r["night_end"] \
+            and (r["night_n"] or 0) >= pc["min_n"]:   # 10.12. (review): a handful of wallets is no verdict
         if not r["night_scored"]:
             reason = (f"prve noći ({r['night_date']}) plaćeno {r['night_n'] or 0} novčanika, ocijenjeno 0 "
                       "(nijedan sa zatvorenom pozicijom)")
@@ -308,23 +422,40 @@ def pilot_check(con, c, now, p=None, log=print):
             _pilot_set(con, pid, night_ok=1)
             log(f"{PREFIX}pilot {pid}: prva noć ({r['night_date']}) ocijenila {r['night_scored']} od "
                 f"{r['night_n']} plaćenih novčanika; nastavlja")
-    if reason is None and r["first_paid_ts"] and r["check_ts"] is None and now >= r["first_paid_ts"] + pc["dana"] * D:
+    due = (r["first_paid_ts"] or 0) + pc["dana"] * D
+    if reason is None and r["first_paid_ts"] and r["check_ts"] is None and now >= due:
         paid = piloted(con, r["start_ts"])
-        kts, got = verdicts(set(paid), (p or {}).get("kopirljivost_db"))
+        loc = local_scored(con, r["start_ts"])
+        kts, got = verdicts(set(paid) | set(loc), (p or {}).get("kopirljivost_db"))
         seen = {w for w, t in paid.items() if kts and t < kts}
-        n_v = len(got & seen)
-        share = n_v / len(seen) if seen else 0.0
-        _pilot_set(con, pid, check_ts=int(now), piloted=len(paid), seen=len(seen), with_verdict=n_v, share=share)
-        if not seen:
-            reason = (f"nakon {pc['dana']:g} dana nijedan od {len(paid)} plaćenih novčanika nije prošao mjerenje "
-                      f"kopirljivosti (zadnje mjerenje: {time.strftime('%d.%m. %H:%M UTC', time.gmtime(kts)) if kts else 'nema'})")
-        elif share < pc["presuda_min"]:
-            reason = (f"nakon {pc['dana']:g} dana presudu kopirljivosti ima {n_v} od {len(seen)} izmjerenih "
-                      f"pilotiranih novčanika ({_pct(share)}), ispod {_pct(pc['presuda_min'])}")
+        if len(seen) < max(1, min(pc["min_n"], len(paid))):
+            # 10.12. (review): no complete measurement of enough paid wallets yet (the pass was cut, or did not run):
+            # wait without paying, then stop
+            if now < due + pc["cekaj_d"] * D:
+                if r["state"] != "ceka":
+                    _pilot_set(con, pid, state="ceka", wait_ts=int(now), piloted=len(paid), seen=len(seen))
+                    log(f"{PREFIX}pilot {pid}: nakon {pc['dana']:g} dana potpuno mjerenje kopirljivosti ima "
+                        f"{len(seen)} od {len(paid)} plaćenih novčanika (zadnje potpuno: {_utc(kts)}); čeka ga "
+                        f"najviše {pc['cekaj_d']:g} dana, dotad bez plaćenih čitanja")
+                return None
+            reason = (f"nakon {pc['dana']:g} dana i još {pc['cekaj_d']:g} dana čekanja potpuno mjerenje kopirljivosti "
+                      f"ima {len(seen)} od {len(paid)} plaćenih novčanika (zadnje potpuno: {_utc(kts)})")
+            _pilot_set(con, pid, piloted=len(paid), seen=len(seen))
         else:
-            _pilot_set(con, pid, state="prosao")
-            log(f"{PREFIX}pilot {pid}: nakon {pc['dana']:g} dana presudu ima {n_v} od {len(seen)} izmjerenih "
-                f"pilotiranih novčanika ({_pct(share)}); nastavlja do stropa ciklusa")
+            n_v = len(got & seen)
+            share = n_v / len(seen)
+            lseen = {w for w, t in loc.items() if kts and t < kts}
+            _pilot_set(con, pid, check_ts=int(now), piloted=len(paid), seen=len(seen), with_verdict=n_v, share=share,
+                       lok_n=len(loc), lok_seen=len(lseen), lok_verdict=len(got & lseen))
+            lok = (f"; lokalno ocijenjeni iz reda (bez kredita, nisu u pravilu): presudu ima {len(got & lseen)} od "
+                   f"{len(lseen)} izmjerenih" if lseen else "")
+            if share < pc["presuda_min"]:
+                reason = (f"nakon {pc['dana']:g} dana presudu kopirljivosti ima {n_v} od {len(seen)} izmjerenih "
+                          f"plaćenih novčanika ({_pct(share)}), ispod {_pct(pc['presuda_min'])}" + lok)
+            else:
+                _pilot_set(con, pid, state="prosao")
+                log(f"{PREFIX}pilot {pid}: nakon {pc['dana']:g} dana presudu ima {n_v} od {len(seen)} izmjerenih "
+                    f"plaćenih novčanika ({_pct(share)}){lok}; nastavlja do stropa ciklusa")
     if reason is None:
         return None
     _pilot_set(con, pid, state="ugasen", stop_ts=int(now), reason=reason)
@@ -333,39 +464,38 @@ def pilot_check(con, c, now, p=None, log=print):
     return reason
 
 
-def pilot_after(con, c, now, spent, n_paid, scored_paid):
-    """After a pass: the first paid read starts the day-`dana` clock; the passes of the first night (the night window
-    of the first pass that paid) add up their paid wallets and scores."""
-    pc = pilot_cfg(c)
-    if pc is None or not spent:
-        return
-    r = pilot_row(con, pc["id"])
-    if r is None or r["state"] == "ugasen":
-        return
-    kw = {}
-    if not r["first_paid_ts"]:
-        kw["first_paid_ts"] = int(now)
-    win = night_window(now)
-    if win and (r["night_date"] is None or (r["night_date"] == win[2] and now < (r["night_end"] or 0))):
-        kw.update(night_date=win[2], night_end=win[1], night_n=(r["night_n"] or 0) + int(n_paid),
-                  night_scored=(r["night_scored"] or 0) + int(scored_paid))
-    if kw:
-        _pilot_set(con, pc["id"], **kw)
+def _reading_ro():
+    """10.12. (review): the newest Helius account reading from usage.db opened READ-ONLY (for the pages: no write
+    open, no 10 s lock wait); () when there is none, so cycle_since does not open it again."""
+    try:
+        from usage import meter
+        uc = _ro(meter.DB)
+        if uc is None:
+            return ()
+        try:
+            return uc.execute("SELECT ts, used, lim, cycle_start, cycle_end FROM account WHERE service = 'helius' "
+                              "ORDER BY ts DESC LIMIT 1").fetchone() or ()
+        finally:
+            uc.close()
+    except Exception:  # noqa: BLE001
+        return ()
 
 
-def pilot_status(con, c):
+def pilot_status(con, c, now=None, reading=None):
     pc = pilot_cfg(c)
     if pc is None:
         return None
     r = pilot_row(con, pc["id"]) or {"id": pc["id"], "state": "još nije počeo"}
     out = dict(r)
-    out["dana"], out["presuda_min"] = pc["dana"], pc["presuda_min"]
+    out["dana"], out["presuda_min"], out["min_n"], out["do"] = pc["dana"], pc["presuda_min"], pc["min_n"], pc["do"]
     cap = c.get("kredita_ciklus")
     out["ciklus_strop"] = int(cap) if cap else None
+    now = int(now or time.time())
     try:
-        out["ciklus"] = credits_since(con, cycle_since(con, c, int(time.time()))) if r.get("start_ts") else 0
+        out["ciklus"] = credits_since(con, cycle_since(con, c, now, reading)) if r.get("start_ts") else 0
     except sqlite3.Error:
         out["ciklus"] = None
+    out["lokalno"] = len(local_scored(con, r["start_ts"])) if r.get("start_ts") else 0
     return out
 
 
@@ -633,7 +763,16 @@ def month_left(con, now):
 
 def budget(con, c, now, kind):
     """Credits this pass may spend: the day cap left (a day pass: at most dan_udio of the cap for all day passes of
-    the UTC day), never past the monthly wallet share."""
+    the UTC day), never past the monthly wallet share. 10.12. (review): under a pilot only the night pass pays (heavy
+    Helius reads only 01-06; the day passes, without the night lock, ran beside the night pass with their own `left`),
+    and nothing while the pilot waits for a complete measurement or after it stopped."""
+    pc = pilot_cfg(c)
+    if pc is not None:
+        if kind != "night":
+            return 0
+        r = pilot_row(con, pc["id"])
+        if r and r["state"] in ("ceka", "ugasen"):
+            return 0
     used = credits_today(con, now)
     cap = int(c["kredita_dan"])
     try:   # 1.12.: the monthly brake (usage/heliuskocnica): half when the pace is too fast, nothing at 95 %
@@ -668,6 +807,17 @@ class Clock:
         return self.max_s is not None and self.elapsed() >= self.max_s
 
 
+def pass_max_s(c, kind, now):
+    """The pass's deadline (s): pass_max_s of its kind. 10.12. (review): under a pilot a night pass sends no paid read
+    after the night window (01-06 Zagreb) closes (a pass started at 05:50 ran on to 06:50)."""
+    s = float((c.get("pass_max_s") or {}).get(kind) or 300)
+    if kind == "night" and pilot_cfg(c) is not None:
+        win = night_window(now)
+        if win:
+            s = min(s, float(max(0, win[1] - int(now))))
+    return s
+
+
 def _as_job():
     """The usage meter's thread-local job name (usage/meter.as_script) for this thread's Helius calls."""
     try:
@@ -699,23 +849,56 @@ def stored_unscored(con):
         "EXISTS (SELECT 1 FROM wallet_trades t WHERE t.wallet = q.wallet)")}
 
 
+# 10.12. (review): a fast wallet's stored trades are separate windows (2.-8.12. it got one page, its newest ~100
+# transactions, under 2 h, a night: rpc.BOT_PAGE_HOURS); a gap longer than this, or LOK_GAP_K x its median gap, is a
+# hole in what was read, not a pause
+LOK_FAST_S = 72          # the median gap of a wallet whose 100-transaction page spans under 2 h
+LOK_GAP_MIN_S = 6 * 3600
+LOK_GAP_K = 20
+
+
+def newest_block(ts):
+    """The oldest ts of the newest unbroken stretch of a wallet's stored trades (ts ascending, repeats allowed), and
+    whether it cut anything. Only a fast wallet (median gap between its distinct trade times under LOK_FAST_S) is cut,
+    at its newest gap longer than max(LOK_GAP_MIN_S, LOK_GAP_K x that median): scored as one history its sells that
+    fell in a hole stay open positions and its holds look days long. A slower wallet got more pages a night (its read
+    reached back to the night before or to the 90 days), so its pauses are real and nothing is cut."""
+    t = sorted(set(int(x) for x in ts if x is not None))
+    if len(t) < 3:
+        return (t[0] if t else None), False
+    import statistics
+    gaps = [b - a for a, b in zip(t, t[1:])]
+    med = statistics.median(gaps)
+    if med >= LOK_FAST_S:
+        return t[0], False
+    lim = max(LOK_GAP_MIN_S, LOK_GAP_K * med)
+    for i in range(len(gaps) - 1, -1, -1):
+        if gaps[i] > lim:
+            return t[i + 1], True
+    return t[0], False
+
+
 def local_first(con, c, now, clk, log=print):
     """10.12. (lokalno_prvo): stored_due() scored by the scorer itself from the stored rows (score_one with an empty
     fetched page: no Helius call, 0 credits), within lokalno_udio of the pass time and at most lokalno_max_s (a night
-    pass holds the heavy-job lock: it stays short; the day passes, without the lock, do most of it).
-    -> (n, scored, profitable)."""
+    pass holds the heavy-job lock: it stays short; the day passes, without the lock, do most of it). A fast wallet
+    from its newest unbroken stretch only (newest_block). Each scored wallet is noted in povijest_lokalno (the pilot
+    shows their verdicts apart). -> (n, scored, profitable, cut)."""
     if not c.get("lokalno_prvo", True):
-        return 0, 0, 0
+        return 0, 0, 0, 0
     import run_wallets as rw
     pages, lookback = int(c["najvise_stranica"]), int(c["lookback_d"])
     mx = c.get("lokalno_max_s")
     until = min(float(c.get("lokalno_udio", DEFAULT["lokalno_udio"])) * (clk.max_s or 0),
                 float(DEFAULT["lokalno_max_s"] if mx is None else mx))
-    n = scored = plus = 0
+    n = scored = plus = n_cut = 0
     for w, _cnt, oldest, newest in stored_due(con, c, now):
         if clk.max_s is not None and clk.elapsed() >= until:
             break
-        fetched = {"rows": [], "complete": False, "newest": newest, "oldest": oldest, "credits": []}
+        start, cut = newest_block([t for (t,) in con.execute("SELECT ts FROM wallet_trades WHERE wallet = ? ORDER BY ts",
+                                                             (w,))])
+        # history_from = `oldest` of an incomplete read: the scorer then reads the trades from there on
+        fetched = {"rows": [], "complete": False, "newest": newest, "oldest": start or oldest, "credits": []}
         n += 1
         try:
             s, _t, _pos = rw.score_one(con, w, pages, now=now, method=METHOD, lookback_d=lookback, fetched=fetched)
@@ -727,9 +910,12 @@ def local_first(con, c, now, clk, log=print):
         if s and s.get("closed"):
             scored += 1
             plus += int((s.get("realized_sol") or 0) > 0)
+        n_cut += int(cut)
         con.execute("UPDATE povijest_queue SET status='ocijenjen', done_ts=? WHERE wallet=?", (now, w))
+        con.execute("INSERT OR REPLACE INTO povijest_lokalno VALUES (?,?,?,?)",
+                    (w, int(now), int((s or {}).get("closed") or 0), int(cut)))
         con.commit()
-    return n, scored, plus
+    return n, scored, plus, n_cut
 
 
 def _pooled(con, c, now, todo, left, per, clk, swaps=None, log=print):
@@ -796,7 +982,7 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
     own = con is None
     con = con or wstore.connect()
     ensure(con)
-    clk = Clock(float((c.get("pass_max_s") or {}).get(kind) or 300), clock)
+    clk = Clock(pass_max_s(c, kind, now), clock)
     try:
         hinfo = holders(con, c, now, p.get("holderi_db"))
         stop, why, fresh_stop = stop_of(c, con=con), None, False
@@ -813,11 +999,17 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
             else:
                 ln = (f"{PREFIX}pauzirano (prekidač reda povijesti isključen): bez Helius poziva, red i ocjene ostaju; "
                       f"veliki holderi osvježeni ({hinfo.get('n', 0)})")
+            loc = (0, 0, 0, 0)
+            if stop is not None and c.get("ukljuceno") is True:
+                # 10.12. (review): pages already paid for are still scored after the pilot stopped (0 credits)
+                loc = local_first(con, c, now, clk, log)
+                ln += _local_part(con, loc, bool(c.get("lokalno_prvo", True)))
             if not fresh_stop:
                 log(ln)
             _holders_file(con, hinfo, now)
             return {"n": 0, "scored": 0, "profitable": 0, "credits": 0, "left": None, "by": {}, "secs": 0.0,
-                    "cut": False, "holders": hinfo, "line": ln, "paused": True, "stopped": stop is not None}
+                    "cut": False, "holders": hinfo, "line": ln, "paused": True, "stopped": stop is not None,
+                    "local": {"n": loc[0], "scored": loc[1], "profitable": loc[2], "cut": loc[3]}}
         build_queue(con, p, c, now)
         loc = local_first(con, c, now, clk, log)   # 10.12.: stored pages first, 0 credits
         todo = due(con, c, now)
@@ -835,8 +1027,9 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
                 rpc.LIMIT.set_rps(float(c.get("helius_rps") or 8))
             except Exception:  # noqa: BLE001
                 pass
-            r = _pooled(con, c, now, todo, left, per, clk, swaps, log)
-            n, n_scored, n_plus, spent, cut, pool_line = r
+            if left >= per:   # 10.12.: nothing fits (a day pass under the pilot, a spent cap): no plan, no pool
+                r = _pooled(con, c, now, todo, left, per, clk, swaps, log)
+                n, n_scored, n_plus, spent, cut, pool_line = r
             todo = []
         for w, src in todo:
             if clk.over():
@@ -863,7 +1056,8 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
             con.execute("UPDATE povijest_queue SET status='ocijenjen', done_ts=?, credits=credits+? WHERE wallet=?",
                         (now, got, w))
             con.commit()
-        pilot_after(con, c, now, spent, n, n_scored)
+        if pilot_cfg(c) is not None:   # 10.12. (review): the pilot's counts from the stored rows
+            pilot_sync(con, c, now)
         rest = due(con, c, now)
         by = {}
         for _w, src in rest:
@@ -871,11 +1065,7 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
             by[g] = by.get(g, 0) + 1
         secs = round(clk.elapsed(), 1)
         used = credits_today(con, now)
-        local = ""
-        if loc[0] or waiting:   # 10.12.: the stored pages scored this pass, and how many still wait for it
-            left_local = len(stored_unscored(con)) if waiting else 0
-            local = (f"; iz već spremljenih tradeova bez Helius poziva: obrađeno {loc[0]}, u plusu {loc[2]} od "
-                     f"{loc[1]} ocijenjenih" + (f", čeka još {left_local}" if left_local else ""))
+        local = _local_part(con, loc, bool(waiting))
         ln = (f"{PREFIX}obrađeno {n} (red {len(rest)}: prije pumpe {by.get('prije pumpe', 0)}, rani kupci "
               f"{by.get('rani kupci', 0)}, holderi {by.get('holderi', 0)}), u plusu {n_plus} od {n_scored} ocijenjenih, "
               f"Helius {used:,}/{int(c['kredita_dan']):,}, trajanje {secs:.0f} s"
@@ -889,11 +1079,25 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
         log(ln)
         _holders_file(con, hinfo, now)
         return {"n": n, "scored": n_scored, "profitable": n_plus, "credits": spent, "left": len(rest), "by": by,
-                "secs": secs, "cut": cut, "holders": hinfo, "line": ln, "paused": False,
-                "local": {"n": loc[0], "scored": loc[1], "profitable": loc[2]}}
+                "secs": secs, "cut": cut, "holders": hinfo, "line": ln, "paused": False, "stopped": False,
+                "local": {"n": loc[0], "scored": loc[1], "profitable": loc[2], "cut": loc[3]}}
     finally:
         if own:
             con.close()
+
+
+def _local_part(con, loc, waiting):
+    """"; iz već spremljenih tradeova bez Helius poziva: ..." for the pass line ("" when nothing was or waits)."""
+    if not (loc[0] or waiting):
+        return ""
+    left_local = len(stored_unscored(con)) if waiting else 0
+    return (f"; iz već spremljenih tradeova bez Helius poziva: obrađeno {loc[0]}, u plusu {loc[2]} od "
+            f"{loc[1]} ocijenjenih" + (f" ({loc[3]} samo iz najnovijeg neprekinutog dijela)" if loc[3] else "")
+            + (f", čeka još {left_local}" if left_local else ""))
+
+
+STATE_HR = {"radi": "radi", "prosao": "prošao provjeru presude",
+            "ceka": "čeka potpuno mjerenje kopirljivosti, bez plaćenih čitanja", "ugasen": "sam se ugasio"}
 
 
 def _pilot_part(con, c, now):
@@ -904,16 +1108,24 @@ def _pilot_part(con, c, now):
     r = pilot_row(con, pc["id"]) or {}
     cap = c.get("kredita_ciklus")
     used = credits_since(con, cycle_since(con, c, now))
-    st = {"radi": "radi", "prosao": "prošao provjeru presude"}.get(r.get("state"), r.get("state") or "?")
+    st = STATE_HR.get(r.get("state"), r.get("state") or "?")
     night = ""
     if r.get("night_date"):
         night = (f", prva noć {r['night_date']}: ocijenjeno {r.get('night_scored') or 0} od {r.get('night_n') or 0} "
-                 f"plaćenih" + ("" if r.get("night_ok") else " (provjera nakon noći)"))
+                 f"plaćenih" + ("" if r.get("night_ok") else
+                                " (provjera nakon noći)" if (r.get("night_n") or 0) >= pc["min_n"] else
+                                f" (presuda od {pc['min_n']} plaćenih, broji i sljedeće noći)"))
     check = ""
     if r.get("first_paid_ts") and r.get("check_ts") is None:
         check = time.strftime(", provjera presude od %d.%m. %H:%M UTC", time.gmtime(r["first_paid_ts"] + pc["dana"] * D))
-    return f"; pilot {pc['id']} ({st}): ciklus {used:,}/{int(cap):,}" + night + check if cap else \
-        f"; pilot {pc['id']} ({st})" + night + check
+    elif r.get("check_ts"):
+        check = (f", presudu ima {r.get('with_verdict') or 0} od {r.get('seen') or 0} izmjerenih plaćenih"
+                 + (f" (lokalno ocijenjeni, nisu u pravilu: {r.get('lok_verdict') or 0} od {r.get('lok_seen') or 0})"
+                    if r.get("lok_seen") else ""))
+    end = time.strftime(", plaća samo noću 01-06, do %d.%m.", time.gmtime(pc["do"] + 12 * 3600)) if pc["do"] else \
+        ", plaća samo noću 01-06"
+    return f"; pilot {pc['id']} ({st}): ciklus {used:,}/{int(cap):,}" + night + check + end if cap else \
+        f"; pilot {pc['id']} ({st})" + night + check + end
 
 
 def _holders_file(con, hinfo, now):
@@ -943,7 +1155,7 @@ def status(path=None, now=None):
         return out
     try:
         try:   # 10.12.: the pilot's state, the cycle cap and the reason it stopped itself
-            out["pilot"] = pilot_status(con, c)
+            out["pilot"] = pilot_status(con, c, now, _reading_ro())
         except sqlite3.Error:
             out["pilot"] = None
         fresh = now - int(float(c["refresh_d"]) * 86400)
