@@ -501,8 +501,10 @@ CREATE TABLE rec (wallet TEXT, fin_ts INTEGER, pool TEXT, x2 INTEGER, dead INTEG
 """
 
 
-def fb_path():
-    return os.path.join(os.path.dirname(cache_path()), FB_NAME)
+def fb_path(db=None):
+    """Next to the tracker's database (db: its file; None = as the pages resolve it, lt2.db_path), the real folder on
+    both sides like lt2.cache_path."""
+    return os.path.join(os.path.dirname(os.path.realpath(db or lt2.db_path())) or ".", FB_NAME)
 
 
 def write_fb(payload, path=None):
@@ -2358,7 +2360,7 @@ def job(now=None, force=False, client=None, log=print):
         write_cache(d)
         if fb:   # 10.12. (Helius plan): the token check's first buyers; a failure here never costs the cache
             try:
-                write_fb(fb[0])
+                write_fb(fb[0], fb_path(default_paths()["survival"]))
             except Exception as e:  # noqa: BLE001
                 log(f"hkanaliza: first-buyer file: {type(e).__name__}: {e}")
         log(f"hkanaliza: {d['window']['n_graduations']:,} graduations, {d['tried']:,} tried, "
