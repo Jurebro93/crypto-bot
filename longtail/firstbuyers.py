@@ -190,7 +190,7 @@ def legs(tx, mint, pool=None):
     if len(sides) == 1 and abs(pool_q) > EPS and (pool_q > 0) == next(iter(sides)):
         total = sum(abs(d) for d in traders.values())
         for o, d in traders.items():
-            out.append((o, "buy" if d > 0 else "sell", abs(d), abs(pool_q) * abs(d) / total))
+            out.append((o, "buy" if d > 0 else "sell", abs(d), round(abs(pool_q) * abs(d) / total, 9)))
         return out
     pre, post = meta.get("preBalances") or [], meta.get("postBalances") or []
     for o, d in traders.items():   # several sides in one transaction, or no pool leg: the trader's own SOL change
@@ -200,7 +200,7 @@ def legs(tx, mint, pool=None):
             if i < len(pre) and i < len(post):
                 sol += (post[i] - pre[i]) / 1e9
         amt = -sol if d > 0 else sol
-        out.append((o, "buy" if d > 0 else "sell", abs(d), amt if amt > EPS else None))
+        out.append((o, "buy" if d > 0 else "sell", abs(d), round(amt, 9) if amt > EPS else None))
     return out
 
 
@@ -751,7 +751,7 @@ class Run:
                 self.store(mode, r)
             else:
                 self.w.put(lambda con, n=self.night, c=r["credits"]: _book(con, n, mode, c, 1, 0))
-                self._paid(mode, credits)
+                self._paid(mode, r["credits"])
         if bad or not found:
             line = (f"{mode}: probe STOPPED: {len(picks)} single-page reads, {found} found a buyer, {bad} answered "
                     "with an error or with transactions outside the asked window")
