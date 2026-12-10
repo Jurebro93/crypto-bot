@@ -17,6 +17,9 @@ from longtail import deep, jobs, paused, store, wallets
 
 ALL_ON = {"collect": {name: True for name in paused.SWITCHES}}
 PAUSED_TABLES = ("seconds", "holders", "trending", "early_trades", "liq")
+# 10.12. (Helius plan, Faza 0): with early_trades off a complete sniper read still keeps the first buy of each of its
+# first 10 buyers (deep._gecko_first_buyers); only those rows, never the other trades
+FIRST_BUYER_ROWS = "SELECT COUNT(*) FROM early_trades WHERE side = 'buy'"
 
 
 def trade(tx, wallet, ts, kind="buy", usd=100.0):
@@ -108,14 +111,16 @@ class Base(unittest.TestCase):
 
 class Switches(Base):
     def test_shipped_config_collects_none_of_them(self):
+        """10.12. (Helius plan, Faza 0): holders is on again (hkanaliza reads it for holder_growth); the rest stay
+        off."""
         with open(paused.PATH, encoding="utf-8") as f:
             cfg = json.load(f)
         self.assertEqual({k: v for k, v in cfg["collect"].items() if k not in paused.LT2},
-                         {name: False for name in paused.SWITCHES})
+                         {name: name == "holders" for name in paused.SWITCHES})
         self.assertEqual(cfg["paused_since"], "2026-12-08")
         paused.use(None)                  # read the file itself
         for name in paused.SWITCHES:
-            self.assertFalse(paused.on(name), name)
+            self.assertEqual(paused.on(name), name == "holders", name)
 
     def test_shipped_config_runs_the_lt2_jobs(self):
         """8.12. (Graduation Survival 2): the jobs that fill the new tracker tables have switches in the same block.
@@ -239,7 +244,8 @@ class LiveReads(Base):
         self.assertEqual(con.execute("SELECT n_trades FROM snipers WHERE pool='L1'").fetchone()[0], 4)
         self.assertGreater(con.execute("SELECT n_min FROM early WHERE pool='L2'").fetchone()[0], 0)
         for t in PAUSED_TABLES:
-            self.assertEqual(count(con, t), 0, t)
+            self.assertEqual(count(con, t), 3 if t == "early_trades" else 0, t)   # L1's 3 first buyers (Faza 0)
+        self.assertEqual(con.execute(FIRST_BUYER_ROWS).fetchone()[0], 3)
         self.assertEqual(ledger(con), {("live", "seconds"): 1, ("live", "holders"): 1})
         jobs.live_deep(con, gk, self.now + 300)      # the next pass: nothing is counted twice, nothing is requested
         self.assertEqual(gk.calls, 2)
@@ -268,7 +274,8 @@ class LiveReads(Base):
         self.assertEqual(got[True][0], got[None][0])
         self.assertEqual(got[None][0][1:3], (4, 3))                 # trades in the window, buyers
         self.assertAlmostEqual(got[None][0][5], 0.5)                # early buyers who sold within 30 min
-        self.assertEqual((got[True][1], got[None][1]), (4, 0))      # the trades themselves: kept only when on
+        # the trades themselves: kept only when on; off, the first buy of each of the 3 first buyers (Faza 0)
+        self.assertEqual((got[True][1], got[None][1]), (4, 3))
 
     def test_trending_snapshot_is_not_requested(self):
         con, gk = self._db(), API()
@@ -301,7 +308,9 @@ class LiveReads(Base):
         jobs.live_deep(con, gk, self.now)
         jobs.trending_step(con, gk, self.now)
         jobs.deep_hist_step(con, gk, max_calls=40, now=self.now)
-        self.assertEqual([count(con, t) for t in ("seconds", "holders", "trending", "early_trades")], [1, 1, 1, 1])
+        # early_trades: OLD's row stays; L1's 3 first buyers come with its sniper read (Faza 0)
+        self.assertEqual([count(con, t) for t in ("seconds", "holders", "trending", "early_trades")], [1, 1, 1, 4])
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM early_trades WHERE pool='OLD'").fetchone()[0], 1)
         self.assertEqual(con.execute("SELECT at_grad FROM holders WHERE pool='OLD'").fetchone()[0], 77)
 
 
@@ -605,7 +614,8 @@ class Loop(Base):
         self.assertEqual(len(gk.asked("/pools/L1/trades")), 1)       # what the page reads is still requested
         self.assertEqual(count(con, "snipers"), 2)
         for t in PAUSED_TABLES:
-            self.assertEqual(count(con, t), 0, t)
+            self.assertEqual(count(con, t), 1 if t == "early_trades" else 0, t)   # L1's one first buyer (Faza 0)
+        self.assertEqual(tuple(con.execute("SELECT src, status, n FROM fb_read WHERE pool='L1'").fetchone()), ("gecko", "ok", 1))
         self.assertEqual(count(icon, "i2_cg_pnl"), 0)
         self.assertEqual(ledger(con), {("live", "trending"): 2, ("live", "seconds"): 1, ("deep_hist", "seconds"): 1,
                                        ("deep_hist", "holders"): 1, ("wallet", "top_traders"): 1})

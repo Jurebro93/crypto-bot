@@ -59,6 +59,14 @@ CREATE TABLE IF NOT EXISTS crash_sellers (pool TEXT, wallet TEXT, win TEXT, usd 
   PRIMARY KEY (pool, wallet, win));
 CREATE TABLE IF NOT EXISTS seller_stats (wallet TEXT PRIMARY KEY, pools_sold INTEGER, rugs_window INTEGER,
   usd_window REAL, first_ts INTEGER, last_ts INTEGER, read_ts INTEGER);
+CREATE TABLE IF NOT EXISTS fb_read (pool TEXT PRIMARY KEY, src TEXT, status TEXT, n INTEGER, pages INTEGER,
+  credits INTEGER, read_ts INTEGER);
+CREATE TABLE IF NOT EXISTS early30 (pool TEXT PRIMARY KEY, src TEXT, status TEXT, window_s INTEGER, n_buys INTEGER,
+  n_sells INTEGER, n_buyers INTEGER, top5_share REAL, sold30_share REAL, pages INTEGER, credits INTEGER,
+  read_ts INTEGER);
+CREATE TABLE IF NOT EXISTS early30_sample (pool TEXT PRIMARY KEY, month TEXT, part TEXT, picked_ts INTEGER);
+CREATE TABLE IF NOT EXISTS helius_spend (night TEXT, job TEXT, credits INTEGER, calls INTEGER, pools INTEGER,
+  PRIMARY KEY (night, job));
 """
 # 8.12. (longtail/paused.py): seconds, early_trades, liq, holders and trending are no longer filled unless their switch
 # in longtail/config.json is on; the tables and their rows stay. paused_calls counts the calls not made (per UTC day,
@@ -70,6 +78,24 @@ CREATE TABLE IF NOT EXISTS seller_stats (wallet TEXT PRIMARY KEY, pools_sold INT
 # creators: the token's creator per source (curve = the pump.fun curve account, gt = CoinGecko; '' = none);
 # wallet_kind: who owns a wallet's account on Solana ('' = no account); capture: what CoinGecko's list still returns
 # for a creation hour we watched; crash_sellers / seller_stats: who sold right before a rug (filled by the night pass).
+# 10.12. (Helius plan, owner: "Kreni s preporukom za Helius, do 1,0 M"): where the first buyers of a pool come from and
+# the first 30 minutes of older graduations, all additive (longtail/firstbuyers.py writes them, deep.snipers writes the
+# 'gecko' rows of fb_read).
+#   fb_read   one row per pool whose first buyers were read: src 'gecko' (the CoinGecko trades read of deep.snipers,
+#             only when it reached back to the graduation) or 'helius'; status ok | empty | partial | error; n = first
+#             buyers stored in early_trades (at most 10, the first buy of each, side 'buy'); pages read; credits =
+#             Helius credits (0 for gecko).
+#   early30   the first 30 minutes of a sampled graduation read from Helius, summary only (raw trades are not kept).
+#             top5_share and sold30_share are EXACTLY snipers.top5_buy_share and snipers.sold_30m_share (one function,
+#             deep.sniper_summary, computes both): top5_share = the 5 biggest buyers' share of the buy volume in
+#             [created, created + 30 min]; sold30_share = of the wallets that bought in the first 5 minutes, the share
+#             that sold in the 30 minutes. The volume is the SOL that went into the pool (CoinGecko's USD volume in
+#             snipers; a ratio, so the unit cancels). window_s = the seconds of the window the read covered (1800 when
+#             status ok); status partial = the page cap stopped the read before the window's end: its shares are not
+#             the definition and must not be used as one.
+#   early30_sample  the frozen deterministic sample of early30 (part 'month' = spread over all months, 'calib' =
+#             graduations that also have a complete CoinGecko snipers row, to compare the two sources).
+#   helius_spend    Helius credits of these jobs per night (the Zagreb date of the 01-06 window) and job.
 
 
 # 10.12. (lock): the tracker's own database runs in WAL. In the rollback journal every long read of the web process
