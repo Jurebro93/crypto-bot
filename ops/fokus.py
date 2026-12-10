@@ -100,7 +100,8 @@ EXCEPTIONS = (
     # wallets/povijest.py): the history queue, the scorer's own Helius call within its own day cap and deadline
     (("run_wallets", "povijest"), "povijest",
      "Povijest novčanika: članovi grupa koje kupuju prije pumpe, bundle, rani kupci pumpi, veliki holderi, stari "
-     "registar; Helius do 60.000 kr. dnevno (5 stranica po novčaniku), noću do 60 min, danju 5 min svaka 2 h"),
+     "registar; Helius do 10.000 kr. dnevno i 40.000 u ciklusu (pilot od 10.12., sam se gasi; 5 stranica po "
+     "novčaniku), noću do 60 min, danju 5 min svaka 2 h"),   # 10.12. (Helius plan): the pilot's caps
 )
 _OFF_KEYS = {key for _m, key, _w in OFF}
 # what each OFF / RETARGET job cost, from its own caps in the code and start.sh (Pretpostavka: the caps, not a measured
