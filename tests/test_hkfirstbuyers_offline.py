@@ -3,12 +3,16 @@
 Offline: a synthetic survival.db (tests/test_hkanaliza_offline.make_dbs) whose early_trades holds rows of both kinds:
 every trade of the first 30 minutes (snipers.complete = 1) and, for half of the pools, only the first buys of the first
 10 buyers with an fb_read row (src 'helius' or 'gecko'; some next to the rows of an older incomplete trades read), plus
-early30 rows with deep.snipers' two definitions for the pools without a complete trades read. No network, no key.
+early30 rows with deep.snipers' two definitions for the pools without a complete trades read. The rows are written the
+way lane A1 writes them: a Helius row has usd NULL, a CoinGecko row its USD; firstbuyers.mark_stored gives every complete
+trades read with stored rows its own fb_read row (src 'gecko'). No network, no key.
 
 Checks: 10 rows per pool give the same first buyers, wallets, winners and factor results as every trade; fb_read 'ok'
-without rows, 'empty', 'partial' and 'error'; sniper_conc / early_dump from early30 with n in the "tested" sources; the
-inventory lines; the first-buyer file and the token check's block (file and bounded fresh read); the tracker's first 30
-minutes with its coverage; the sellers' window without first-buy-only pools.
+without rows, 'empty', 'partial' and 'error' (an fb_read row decides over a complete trades read); one wallet
+definition per pool (a Helius read never mixed with CoinGecko rows); sniper_conc / early_dump from early30 with n in
+the "tested" sources; the inventory lines; the first-buyer file and the token check's block (file and bounded fresh
+read, never a pool cut at the range's edge); the tracker's first 30 minutes with its coverage; the sellers' window
+without first-buy-only pools.
 """
 import contextlib
 import html as H
@@ -48,12 +52,56 @@ def first10(rows):
     return sorted(((w, t, tx) for w, (t, tx) in first.items()), key=lambda x: (x[1], x[0]))[:K.FIRST_N]
 
 
-def to_ten(path, now=NOW):
+def mark_stored(con, now=NOW):
+    """What lane A1's longtail/firstbuyers.mark_stored does once before its first read: every pool with a complete
+    trades read whose rows early_trades holds gets an fb_read row (src 'gecko', 'ok' with up to FIRST_N buyers, else
+    'empty'); a complete read that found no trade gets 'empty'. A pool that already has an fb_read row is left as it
+    is."""
+    complete = dict(con.execute("SELECT pool, n_trades FROM snipers WHERE complete = 1"))
+    seen, buyers = set(), {}
+    for pool, wallet, side in con.execute("SELECT pool, wallet, side FROM early_trades ORDER BY rowid"):
+        if pool in complete:
+            seen.add(pool)
+            if side == "buy" and wallet:
+                b = buyers.setdefault(pool, set())
+                if len(b) < K.FIRST_N:
+                    b.add(wallet)
+    rows = []
+    for pool, n_trades in complete.items():
+        if pool in seen:
+            n = len(buyers.get(pool, ()))
+            rows.append((pool, "gecko", "ok" if n else "empty", n, None, 0, now - DAY))
+        elif not n_trades:
+            rows.append((pool, "gecko", "empty", 0, None, 0, now - DAY))
+    con.executemany("INSERT OR IGNORE INTO fb_read VALUES (?,?,?,?,?,?,?)", rows)
+
+
+def no_buys(path, pools):
+    """The fixture's pools whose stored first 30 minutes hold no buy (every trade a sell): the full and the 10-row
+    database both, so the two give the same answers."""
+    con = sqlite3.connect(path)
+    con.execute("UPDATE early_trades SET side = 'sell' WHERE pool IN (%s)" % ",".join("?" * len(pools)), tuple(pools))
+    con.commit()
+    con.close()
+
+
+def empty_pools(path):
+    con = sqlite3.connect(path)
+    pools = [r[0] for r in con.execute("SELECT pool FROM pools ORDER BY created_ts")]
+    con.close()
+    return pools[1:7:2]
+
+
+def to_ten(path, now=NOW, marked=True):
     """Rewrite the fixture's survival.db the way the new reads leave it: every other pool keeps only the first buys of
-    its first 10 buyers (appended at the end, as lane A1 writes them), with an fb_read 'ok' row; a quarter of those
-    also keep the later rows of an older incomplete trades read; their snipers row becomes incomplete (or is gone, the
-    older months) and early30 carries the same two shares. Three pools with a complete trades read also get an
-    fb_read 'empty' row (a read that found nothing never replaces the trades). Returns the facts."""
+    its first 10 buyers (appended at the end, as lane A1 writes them: a Helius read with usd NULL, a CoinGecko read
+    with its USD), with an fb_read 'ok' row; a quarter of those also keep the later rows of an older incomplete trades
+    read; their snipers row becomes incomplete (or is gone, the older months) and early30 carries the same two shares.
+    Three pools with a complete trades read hold only sells (empty_pools, no_buys). marked: lane A1's mark_stored has
+    run (every complete read with rows has its 'gecko' row; the three without a buy are 'empty'), as after its first
+    night. Returns the facts."""
+    empty = empty_pools(path)
+    no_buys(path, empty)
     con = sqlite3.connect(path)
     con.executescript(CONTRACT_DDL)
     pools = [r[0] for r in con.execute("SELECT pool FROM pools ORDER BY created_ts")]
@@ -70,23 +118,26 @@ def to_ten(path, now=NOW):
                         (p, *keep))
         else:
             con.execute("DELETE FROM early_trades WHERE pool=?", (p,))
-        add += [(p, tx, w, ts, "buy", None, sol, tok) for w, ts, side, tx, _usd, sol, tok in rows if tx in keep]
+        src[p] = "helius" if i % 3 else "gecko"
+        add += [(p, tx, w, ts, "buy", None if src[p] == "helius" else usd, sol, tok)
+                for w, ts, side, tx, usd, sol, tok in rows if tx in keep]
         top5, sold = con.execute("SELECT top5_buy_share, sold_30m_share FROM snipers WHERE pool=?", (p,)).fetchone()
         if i % 2:
             con.execute("DELETE FROM snipers WHERE pool=?", (p,))
         else:
             con.execute("UPDATE snipers SET complete = 0 WHERE pool=?", (p,))
-        src[p] = "helius" if i % 3 else "gecko"
         con.execute("INSERT INTO fb_read VALUES (?,?,?,?,?,?,?)", (p, src[p], "ok", len(top), 1, 0, now - DAY))
         con.execute("INSERT INTO early30 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                     (p, "helius", "ok", 1800, 30, 10, 30, top5, sold, 2, 0, now - DAY))
     con.executemany("INSERT INTO early_trades VALUES (?,?,?,?,?,?,?,?)", add)
-    empty = pools[1:7:2]
-    con.executemany("INSERT INTO fb_read VALUES (?,?,?,?,?,?,?)", [(p, "helius", "empty", 0, 1, 0, now - DAY)
-                                                                    for p in empty])
+    if marked:
+        mark_stored(con, now)
+        for p in pools:
+            if p not in src and p not in empty:
+                src[p] = "gecko"
     con.commit()
     con.close()
-    return {"pools": pools, "picked": picked, "kept_old": kept_old, "src": src, "empty": empty}
+    return {"pools": pools, "picked": picked, "kept_old": kept_old, "src": src, "empty": empty, "marked": marked}
 
 
 class TenRows(unittest.TestCase):
@@ -98,6 +149,7 @@ class TenRows(unittest.TestCase):
         full, ten = os.path.join(cls.tmp, "full"), os.path.join(cls.tmp, "ten")
         os.makedirs(full)
         cls.paths, _f = HT.make_dbs(full, n_pools=240, dex=False, tool=False, bond=False)
+        no_buys(cls.paths["survival"], empty_pools(cls.paths["survival"]))
         shutil.copytree(full, ten, dirs_exist_ok=True)
         cls.tpaths = {k: (v.replace(full, ten) if isinstance(v, str) else v) for k, v in cls.paths.items()}
         cls.facts = to_ten(cls.tpaths["survival"])
@@ -114,14 +166,17 @@ class TenRows(unittest.TestCase):
 
     def test_same_first_buyers(self):
         pools = set(self.facts["pools"])
+        with_buys = pools - set(self.facts["empty"])
         a, b = self.con("full"), self.con("ten")
         try:
             full = K._first_buyers(a, pools)
             with mock.patch.object(K, "CHUNK", 300):   # pools split over chunks, and old rows far from the new ones
-                ten = K._first_buyers(b, set(K._fb_src(b, pools)))
-            self.assertEqual(set(full), pools)
-            self.assertEqual(set(ten), pools)
-            for p in pools:
+                src = K._fb_src(b, pools)
+                ten = K._first_buyers(b, set(src), src)
+            self.assertEqual(set(full), with_buys)
+            self.assertEqual(set(ten), with_buys)
+            self.assertEqual(set(src), with_buys)   # the 'empty' reads decide: no first buyers, not "none had a record"
+            for p in with_buys:
                 self.assertEqual(list(full[p]), list(ten[p]), p)
         finally:
             a.close()
@@ -140,15 +195,17 @@ class TenRows(unittest.TestCase):
         self.assertTrue(rows(self.d_full))
         self.assertEqual(rows(self.d_full), rows(self.d_ten))
         self.assertEqual(self.d_full["wallets_basis"], self.d_ten["wallets_basis"])
-        self.assertEqual(self.d_ten["wallets_basis"]["n_graduations"], 240)
+        self.assertEqual(self.d_ten["wallets_basis"]["n_graduations"], 240 - len(self.facts["empty"]))
 
     def test_inventory_says_where_first_buyers_come_from(self):
         inv = {r["what"]: r for r in self.d_ten["inventory"]}
-        n_trades = 240 - len(self.facts["picked"])
         n_gecko = sum(1 for s in self.facts["src"].values() if s == "gecko")
         n_hel = sum(1 for s in self.facts["src"].values() if s == "helius")
-        self.assertEqual(inv["graduations with their first buyers (the first 10 per token)"]["rows"], 240)
-        self.assertEqual(inv["first buyers from every stored trade of the first 30 minutes"]["rows"], n_trades)
+        self.assertEqual(n_gecko + n_hel, 240 - len(self.facts["empty"]))
+        self.assertEqual(inv["graduations with their first buyers (the first 10 per token)"]["rows"],
+                         240 - len(self.facts["empty"]))
+        # lane A1 marked every complete trades read with stored rows (src 'gecko'): no pool is left on the trades alone
+        self.assertNotIn("first buyers from every stored trade of the first 30 minutes", inv)
         self.assertEqual(inv["first buyers from CoinGecko's trades read back to the graduation"]["rows"], n_gecko)
         self.assertEqual(inv["first buyers from Solana's transaction history, read from the bonding moment"]["rows"],
                          n_hel)
@@ -156,7 +213,9 @@ class TenRows(unittest.TestCase):
                          "solana")
         self.assertEqual(inv["graduations whose first-buyer read found no buys"]["rows"], len(self.facts["empty"]))
         self.assertIn("stored early trades and first buys (about)", inv)
-        full = {r["what"] for r in self.d_full["inventory"]}
+        full = {r["what"]: r for r in self.d_full["inventory"]}
+        self.assertEqual(full["first buyers from every stored trade of the first 30 minutes"]["rows"],
+                         240 - len(self.facts["empty"]))
         self.assertNotIn("graduations whose first-buyer read found no buys", full)
         self.assertNotIn("first buyers from Solana's transaction history, read from the bonding moment", full)
         # the pages translate every new line
@@ -175,7 +234,7 @@ class TenRows(unittest.TestCase):
         try:
             meta = dict(f.execute("SELECT key, value FROM meta"))
             self.assertEqual(meta["v"], str(K.FB_V))
-            self.assertEqual(int(meta["pools"]), 240)
+            self.assertEqual(int(meta["pools"]), 240 - len(self.facts["empty"]))
             n_fb = sum(len(x) for x in self.fb[0]["first_buyers"].values())
             self.assertEqual(f.execute("SELECT COUNT(*) FROM fb").fetchone()[0], n_fb)
             done = self.fb[0]["computed"]
@@ -186,6 +245,23 @@ class TenRows(unittest.TestCase):
             self.assertEqual({r[0] for r in f.execute("SELECT DISTINCT pool FROM rec")}, weeks)
         finally:
             f.close()
+
+    def test_stale_temp_files_removed(self):
+        """review 10.12.: a write killed half way leaves its temp file (about 30 MB in production); the next write
+        removes it, and never the temp file of a write running at the same moment."""
+        with tempfile.TemporaryDirectory() as t:
+            path = os.path.join(t, K.FB_NAME)
+            old, fresh = f"{path}.11.tmp", f"{path}.12.tmp"
+            for f in (old, fresh):
+                with open(f, "wb") as fh:
+                    fh.write(b"x")
+            os.utime(old, (NOW - 2 * K.STALE_TMP_S, NOW - 2 * K.STALE_TMP_S))
+            os.utime(fresh, (NOW - 10, NOW - 10))
+            with mock.patch.object(K.time, "time", return_value=NOW):
+                K.write_fb({"computed": NOW, "mark": 1, "first_buyers": {}, "src": {}, "fates": {}}, path)
+            self.assertFalse(os.path.exists(old))
+            self.assertTrue(os.path.exists(fresh))
+            self.assertTrue(os.path.exists(path))
 
 
 @contextlib.contextmanager
@@ -262,14 +338,23 @@ class TokenCheck(unittest.TestCase):
         self.assertEqual(set(lines), set(C.first10_lines(r, "hr")))
 
     def test_older_than_30_days(self):
-        pool = min(self.facts["pools"], key=lambda p: self.payload["fates"][p][0])
+        pool = min(self.payload["first_buyers"], key=lambda p: self.payload["fates"][p][0])
         created = self.payload["fates"][pool][0]
         self.assertLess(created, NOW - 30 * DAY)
         r = self.res(pool, created)
         with env(self.db):
             C._first10(r, self.con)
         self.assertEqual(r["first10"]["state"], "ok")
-        self.assertEqual(len(r["first10"]["buyers"]), len(self.payload["first_buyers"][pool]))
+        want = list(self.payload["first_buyers"][pool])
+        self.assertEqual([b["wallet"] for b in r["first10"]["buyers"]], [w for w, _t in want])
+        self.assertEqual([b["prior"] for b in r["first10"]["buyers"]], [self.prior(w, created, pool) for w, _t in want])
+        # a newer graduation of the same buyers: a record counts only tokens whose first week ended before it
+        later = max(self.payload["first_buyers"], key=lambda p: self.payload["fates"][p][0])
+        r2 = self.res(later, self.payload["fates"][later][0])
+        with env(self.db):
+            C._first10(r2, self.con)
+        self.assertEqual([b["prior"] for b in r2["first10"]["buyers"]],
+                         [self.prior(w, r2["created_ts"], later) for w, _t in self.payload["first_buyers"][later]])
 
     def test_hidden_and_switched_off(self):
         pool = self.facts["picked"][3]
@@ -289,11 +374,13 @@ class TokenCheck(unittest.TestCase):
 
     def test_empty_none_and_no_file(self):
         pool = self.facts["empty"][0]
-        # a pool with a complete trades read and an fb_read 'empty' row: the trades read still gives its buyers
-        r = self.res(pool, self.payload["fates"][pool][0])
+        # a complete trades read without a buy, marked 'empty' by lane A1: says so, never a list
+        self.assertNotIn(pool, self.payload["first_buyers"])
+        r = self.res(pool, self.con.execute("SELECT created_ts FROM pools WHERE pool=?", (pool,)).fetchone()[0])
         with env(self.db):
             C._first10(r, self.con)
-        self.assertEqual(r["first10"]["state"], "ok")
+        self.assertEqual(r["first10"]["state"], "empty")
+        self.assertEqual(r["first10"]["buyers"], [])
         r = self.res("Unknown1111111111111111111111111111111111", NOW - DAY)
         with env(self.db):
             C._first10(r, self.con)
@@ -337,6 +424,22 @@ class TokenCheck(unittest.TestCase):
                           [("HalfPool", f"htx{i}", w, created + i, "buy", None, 0.5, 1e6) for i, w in enumerate(ws)])
             c.execute("INSERT INTO fb_read VALUES ('HalfPool', 'helius', 'partial', 12, 1, 0, ?)", (NOW,))
             c.execute("INSERT INTO fb_read VALUES ('NoBuys', 'helius', 'empty', 0, 1, 0, ?)", (NOW,))
+            # review 10.12.: a complete CoinGecko read 8.12.-10.12. stored no rows (raw trades paused), so Helius read
+            # it; that read stopped at its page cap ('partial', 4 buyers) or failed ('error')
+            c.executemany("INSERT INTO snipers VALUES (?,?,?,?,?,?,?)",
+                          [("CutPool", 900, 300, 100, 0.5, 0.2, 1), ("ErrPool", 900, 300, 100, 0.5, 0.2, 1)])
+            c.executemany("INSERT INTO early_trades VALUES (?,?,?,?,?,?,?,?)",
+                          [("CutPool", f"ctx{i}", w, created + i, "buy", None, 0.5, 1e6) for i, w in enumerate(ws[:4])])
+            c.execute("INSERT INTO fb_read VALUES ('CutPool', 'helius', 'partial', 4, 2, 20, ?)", (NOW,))
+            c.execute("INSERT INTO fb_read VALUES ('ErrPool', 'helius', 'error', 0, 0, 0, ?)", (NOW,))
+            # a Helius read 'ok' next to the rows of an older incomplete CoinGecko read (usd set, the signer as wallet)
+            c.executemany("INSERT INTO early_trades VALUES (?,?,?,?,?,?,?,?)",
+                          [("MixPool", f"gtx{i}", f"Signer{i:02d}" + "2" * 36, created + 1 + i, "buy", 25.0, 0.5, 1e6)
+                           for i in range(6)])
+            c.executemany("INSERT INTO early_trades VALUES (?,?,?,?,?,?,?,?)",
+                          [("MixPool", f"mtx{i}", w, created + 2 + i * 3, "buy", None, 0.5, 1e6)
+                           for i, w in enumerate(ws[:10])])
+            c.execute("INSERT INTO fb_read VALUES ('MixPool', 'helius', 'ok', 10, 1, 10, ?)", (NOW,))
             c.commit()
             plan = " ".join(r[-1] for r in c.execute(
                 "EXPLAIN QUERY PLAN SELECT wallet, ts FROM early_trades WHERE rowid > ? AND rowid <= ? AND pool = ? "
@@ -359,15 +462,31 @@ class TokenCheck(unittest.TestCase):
                     r = self.res("HalfPool", created)
                     C._first10(r, c)
                     self.assertEqual(r["first10"]["state"], "none")
+                    for p in ("CutPool", "ErrPool"):   # the fb_read row decides, not the complete trades read
+                        r = self.res(p, created)
+                        C._first10(r, c)
+                        self.assertEqual((r["first10"]["state"], r["first10"]["src"], r["first10"]["buyers"]),
+                                         ("none", None, []), p)
+                        self.assertEqual(ltcheck._first10(r, "en"), "")
+                    r = self.res("MixPool", created)   # the Helius read only, never the CoinGecko signers
+                    C._first10(r, c)
+                    self.assertEqual([b["after_s"] for b in r["first10"]["buyers"]], [2 + 3 * i for i in range(10)])
+                    self.assertEqual([b["wallet"] for b in r["first10"]["buyers"]][:4], ws[:4])
                     r = self.res("NoBuys", created)
                     C._first10(r, c)
                     self.assertEqual(r["first10"]["state"], "empty")
                     self.assertIn(C.T["en"]["fb_empty"], H.unescape(ltcheck._first10(r, "en")))
-                    # rows older than the newest FRESH_ROWS are never read for a pool missing from the file
-                    with mock.patch.object(C, "FRESH_ROWS", len(ws) + 3):   # HalfPool's rows, then 3 of FreshPool
+                    # rows older than the newest FRESH_ROWS are never read for a pool missing from the file, and a
+                    # pool cut at the range's lower edge is not shown (its first buyers may lie below it)
+                    tail = 6 + 10 + 4 + len(ws)          # MixPool, CutPool and HalfPool rows after FreshPool's
+                    with mock.patch.object(C, "FRESH_ROWS", tail + 3):   # the last 3 rows of FreshPool
                         r = self.res("FreshPool", created)
                         C._first10(r, c)
-                    self.assertEqual(len(r["first10"]["buyers"]), 3)
+                    self.assertEqual((r["first10"]["state"], r["first10"]["buyers"]), ("none", []))
+                    with mock.patch.object(C, "FRESH_ROWS", tail + len(ws) + 1):   # all of FreshPool and one row more
+                        r = self.res("FreshPool", created)
+                        C._first10(r, c)
+                    self.assertEqual(len(r["first10"]["buyers"]), K.FIRST_N)
             finally:
                 c.close()
 
@@ -387,23 +506,51 @@ class States(unittest.TestCase):
     def test_fb_read_states(self):
         c = self.con
         c.executemany("INSERT INTO snipers VALUES (?,?,?,?,?,?,?)",
-                      [("PA", 10, 5, 100, 0.5, 0.2, 1), ("PG", 10, 5, 100, 0.5, 0.2, 1), ("PH", 10, 5, 100, 0.5, 0.2, 0)])
+                      [("PA", 10, 5, 100, 0.5, 0.2, 1), ("PG", 10, 5, 100, 0.5, 0.2, 1), ("PH", 10, 5, 100, 0.5, 0.2, 0),
+                       ("PI", 900, 300, 100, 0.5, 0.2, 1), ("PJ", 900, 300, 100, 0.5, 0.2, 1),
+                       ("PK", 10, 5, 100, 0.5, 0.2, 1)])
         c.executemany("INSERT INTO fb_read VALUES (?,?,?,?,?,?,?)",
                       [("PB", "helius", "ok", 2, 1, 0, 1), ("PC", "helius", "ok", 0, 1, 0, 1),
                        ("PD", "helius", "empty", 0, 1, 0, 1), ("PE", "helius", "partial", 2, 1, 0, 1),
-                       ("PF", "gecko", "error", 0, 1, 0, 1), ("PG", "gecko", "ok", 2, 1, 0, 1)])
+                       ("PF", "gecko", "error", 0, 1, 0, 1), ("PG", "gecko", "ok", 2, 1, 0, 1),
+                       # review 10.12.: a complete trades read (8.12.-10.12., no rows) that Helius read only in part,
+                       # or with an error; and one marked 'empty' (lane A1's mark_stored)
+                       ("PI", "helius", "partial", 3, 2, 20, 1), ("PJ", "helius", "error", 0, 0, 0, 1),
+                       ("PK", "gecko", "empty", 0, None, 0, 1)])
         rows = []
-        for p in ("PA", "PB", "PE", "PG", "PH"):
-            rows += [(p, f"{p}t{i}", f"{p}w{i}", 100 + i, "buy", None, 0.1, 1.0) for i in range(3)]
+        for p in ("PA", "PB", "PE", "PH", "PI", "PK"):
+            rows += [(p, f"{p}t{i}", f"{p}w{i}", 100 + i, "buy", None if p in ("PB", "PE", "PI") else 5.0, 0.1, 1.0)
+                     for i in range(3)]
+        rows += [("PG", f"PGt{i}", f"PGw{i}", 100 + i, "buy", 5.0, 0.1, 1.0) for i in range(3)]
+        # PG: a Helius read stopped at its page cap, then a complete CoinGecko read (gecko 'ok' replaced 'partial'): the
+        # Helius rows (usd NULL, the token account's owner) are not mixed with the CoinGecko ones (the signer)
+        rows += [("PG", f"PGh{i}", f"PGo{i}", 99 + i, "buy", None, 0.1, 1.0) for i in range(2)]
+        # PB: next to its Helius rows, the rows of an older incomplete CoinGecko read (usd set)
+        rows += [("PB", f"PBg{i}", f"PBs{i}", 90 + i, "buy", 5.0, 0.1, 1.0) for i in range(2)]
         c.executemany("INSERT INTO early_trades VALUES (?,?,?,?,?,?,?,?)", rows)
         c.commit()
-        every = {"PA", "PB", "PC", "PD", "PE", "PF", "PG", "PH"}
-        self.assertEqual(K._fb_src(c, every), {"PA": "trades", "PB": "helius", "PC": "helius", "PG": "gecko"})
+        every = {"PA", "PB", "PC", "PD", "PE", "PF", "PG", "PH", "PI", "PJ", "PK"}
+        src = K._fb_src(c, every)
+        self.assertEqual(src, {"PA": "trades", "PB": "helius", "PC": "helius", "PG": "gecko"})
         self.assertEqual(K._fb_pools(c, every - {"PB"}), {"PA", "PC", "PG"})
-        fb = K._first_buyers(c, K._fb_pools(c, every))
+        fb = K._first_buyers(c, set(src), src)
         # 'ok' without rows: no first buyers known (never an empty list that would count as "none had a record")
         self.assertEqual(set(fb), {"PA", "PB", "PG"})
-        self.assertEqual(K._fb_read_counts(c, every), {"ok": 3, "empty": 1, "partial": 1, "error": 1})
+        self.assertEqual([w for w, _t in fb["PB"]], ["PBw0", "PBw1", "PBw2"])
+        self.assertEqual([w for w, _t in fb["PG"]], ["PGw0", "PGw1", "PGw2"])
+        self.assertEqual(K._fb_read_counts(c, every), {"ok": 3, "empty": 2, "partial": 2, "error": 2})
+        # the token check the same way (no first-buyer file: the bounded read of the newest rows)
+        with env(os.path.join(self.dir, "survival.db")):
+            for p, state, srcp, n in (("PA", "ok", "trades", 3), ("PB", "ok", "helius", 3), ("PG", "ok", "gecko", 3),
+                                      ("PI", "none", None, 0), ("PJ", "none", None, 0), ("PK", "empty", None, 0),
+                                      ("PE", "none", None, 0)):
+                r = {"pool": p, "created_ts": 90, "state": "graduated"}
+                C._first10(r, c)
+                f = r["first10"]
+                self.assertEqual((f["state"], f["src"], len(f["buyers"])), (state, srcp, n), p)
+            r = {"pool": "PB", "created_ts": 90, "state": "graduated"}
+            C._first10(r, c)   # the Helius rows only (100-102 s), not the older CoinGecko read's (90-91 s)
+            self.assertEqual([b["after_s"] for b in r["first10"]["buyers"]], [10, 11, 12])
 
     def test_sniper_sources(self):
         c = self.con
@@ -427,6 +574,15 @@ class States(unittest.TestCase):
         src = K._tested_sources({"snipers": sn}, fates, {})
         self.assertEqual(src["sniper_conc"]["n"], 3)
         self.assertEqual(src["early_dump"]["n"], 3)
+        # review 10.12.: a read with no trades (shares None) is not a graduation where the share is known
+        sn2 = dict(sn, PX=(None, None, 1, "early30"), PY=(0.4, None, 1, "trades"))
+        fates2 = dict(fates, PX={"created_ts": fates["PA"]["created_ts"] - DAY},
+                      PY={"created_ts": fates["PC"]["created_ts"] + DAY})
+        src2 = K._tested_sources({"snipers": sn2}, fates2, {})
+        self.assertEqual((src2["sniper_conc"]["n"], src2["early_dump"]["n"]), (4, 3))
+        self.assertEqual(src2["sniper_conc"]["from_ts"], fates["PA"]["created_ts"])
+        self.assertEqual(src2["sniper_conc"]["to_ts"], fates2["PY"]["created_ts"])
+        self.assertEqual(src2["early_dump"]["to_ts"], fates["PC"]["created_ts"])
         self.assertEqual((src["sniper_conc"]["from_ts"], src["sniper_conc"]["to_ts"]),
                          (fates["PA"]["created_ts"], fates["PC"]["created_ts"]))
         self.assertIn("known only for 3 graduations from", K._source_note(src["sniper_conc"]))
@@ -459,6 +615,7 @@ class Tracker(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp()
         cls.paths, _f = HT.make_dbs(cls.tmp, n_pools=200, calls=False, wallets=False, mentions=False, dex=False,
                                     tool=False, bond=False)
+        no_buys(cls.paths["survival"], empty_pools(cls.paths["survival"]))
         cls.full = sqlite3.connect(f"file:{cls.paths['survival']}?mode=ro", uri=True)
         cls.d_full = LT.compute(cls.full, now=NOW)
         cls.full.close()
@@ -488,6 +645,7 @@ class Tracker(unittest.TestCase):
         m = self.d["first30_cover"]["months"]
         self.assertIn(f"This section covers 200 graduations in {m} months", en)
         self.assertIn("read from Solana's transaction history", en)
+        self.assertNotIn("older ones", en)          # review 10.12.: the sample covers the newest weeks too
         self.assertIn(LT.T["en"]["f30_all_sec"], en)
         self.assertIn("Ovaj odjeljak obuhvaća 200 bondanja", hr)
         en = H.unescape(LT._first30_body(self.d_full, "en"))

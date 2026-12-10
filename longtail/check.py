@@ -797,20 +797,29 @@ def _fb_file(db=None):
     return None
 
 
-def _fb_fresh(con, pool, mark):
+def _fb_fresh(con, pool, mark, src=None):
     """The first FIRST_N distinct buyers of a pool from early_trades rows after `mark` (at most the newest
-    FRESH_ROWS rows), as (wallet, first buy ts) in the analysis' order (time, then address); [] when none."""
+    FRESH_ROWS rows), as (wallet, first buy ts) in the analysis' order (time, then address); [] when none. src: where
+    the pool's first buyers come from (only that read's rows, hkanaliza._row_kind_ok). 10.12. (review): a pool whose
+    rows start right at the range's lower edge, where FRESH_ROWS (not the mark) set it, may have earlier rows below it:
+    [] then (nothing shown) rather than later buyers shown as the first."""
     from longtail import hkanaliza as HK
     from ui import longtailpub as LT
     hi = (LT._q(con, "SELECT MAX(rowid) FROM early_trades") or [[0]])[0][0] or 0
-    lo = max(int(mark or 0), hi - FRESH_ROWS)
+    mark = int(mark or 0)
+    lo = max(mark, hi - FRESH_ROWS)
     if hi <= lo:
         return []
-    first = {}
-    for w, ts in LT._q(con, "SELECT wallet, ts FROM early_trades WHERE rowid > ? AND rowid <= ? AND pool = ? "
-                            "AND side = 'buy'", lo, hi, pool):
+    first, low = {}, None
+    for rid, w, ts, usd in LT._q(con, "SELECT rowid, wallet, ts, usd FROM early_trades WHERE rowid > ? AND rowid <= ? "
+                                      "AND pool = ? AND side = 'buy'", lo, hi, pool):
+        if not HK._row_kind_ok(src, usd):
+            continue
+        low = rid if low is None else min(low, rid)
         if w and ts is not None and (w not in first or ts < first[w]):
             first[w] = ts
+    if low is not None and low == lo + 1 and lo > mark:
+        return []
     return sorted(first.items(), key=lambda x: (x[1], x[0]))[:HK.FIRST_N]
 
 
@@ -828,14 +837,20 @@ def _first10(res, con):
         return
     st = LT._q(con, "SELECT src, status FROM fb_read WHERE pool=?", pool) if con is not None else []
     full = LT._q(con, "SELECT 1 FROM snipers WHERE pool=? AND complete = 1", pool) if con is not None else []
-    read_ok = bool(full) or bool(st and st[0][1] == "ok")
-    out["src"] = (st[0][0] if st and st[0][1] == "ok" else None) or ("trades" if full else None)
+    # 10.12. (review): as hkanaliza._fb_src, the pool's fb_read row decides when it has one ('ok' only); a complete
+    # trades read counts only for a pool without one
+    if st:
+        read_ok = st[0][1] == "ok"
+        out["src"] = (st[0][0] or "?") if read_ok else None
+    else:
+        read_ok = bool(full)
+        out["src"] = "trades" if full else None
     f = _fb_file()
     fc, meta = f if f else (None, {})
     try:
         rows = fc.execute("SELECT wallet, ts FROM fb WHERE pool=? ORDER BY rank", (pool,)).fetchall() if fc else []
         if not rows and read_ok and con is not None:
-            rows = _fb_fresh(con, pool, meta.get("mark"))
+            rows = _fb_fresh(con, pool, meta.get("mark"), out["src"])
         if not rows:
             out["state"] = "empty" if st and st[0][1] == "empty" else "none"
             return

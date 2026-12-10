@@ -132,10 +132,10 @@ FACTORS = (
     ("mentions", "a mention in the free X feed before the entry"),
     ("dex_paid", "a paid DexScreener order (profile, ad or boost) before the entry"),
     ("holder_growth", "holders up by half or more in the first hour"),
-    # 10.12. (Helius plan): the label said "the first 5 minutes' buys"; deep.snipers (and early30) measure the buy
-    # volume of the whole first 30 minutes, and the 5 largest buyers of it (not the first 5); the early buyers of
-    # early_dump are the first 5 minutes' buyers
-    ("sniper_conc", "the 5 largest buyers of the first 30 minutes taking half or more of its buy volume"),
+    # 10.12. (Helius plan, Faza 0): the label said 5 minutes; deep.sniper_summary measures the buy volume of the first
+    # 30 minutes (top5_buy_share), as the tracker page says
+    ("sniper_conc", "the 5 biggest buyers taking half or more of the buy volume of the first 30 minutes"),
+    # 10.12. (Helius plan): the early buyers of early_dump are the first 5 minutes' buyers
     ("early_dump", "half or more of the first 5 minutes' buyers selling within 30 minutes"),
     ("trending", "a place on CoinGecko's trending list before the entry"),
     ("liq_deep", f"liquidity of {LIQ_DEEP / 1000:.0f}k $ or more at graduation"),
@@ -403,12 +403,28 @@ class _FB(tuple):
         return len(self) > 0
 
 
-def _first_buyers(lcon, pools):
+def _row_kind_ok(src, usd):
+    """10.12. (review): whether an early_trades row belongs to the read a pool's first buyers come from. A Helius row
+    (usd NULL, lane A1's contract) names the owner of the token account; a CoinGecko row (usd set, deep.trade_row) the
+    signer of the transaction. One pool can hold both (an older incomplete CoinGecko read next to a Helius read, or a
+    Helius read stopped at its page cap and then a complete CoinGecko read), and mixing the two could hold one buyer
+    twice under two addresses and push out the real 10th. src 'helius': Helius rows only; 'gecko': CoinGecko rows
+    only; 'trades' (or unknown): every row (no Helius read was ever stored for such a pool)."""
+    if src == "helius":
+        return usd is None
+    if src == "gecko":
+        return usd is not None
+    return True
+
+
+def _first_buyers(lcon, pools, src=None):
     """{pool: [(wallet, ts)]}: the first FIRST_N distinct buyers of each pool (early_trades, read in rowid chunks).
     A pool's rows are written together by one sniper read, so a pool is finished once it has not appeared for two
-    chunks; at most a few thousand pools are open at once."""
+    chunks; at most a few thousand pools are open at once. src ({pool: source} of _fb_src): only the rows of the read
+    the first buyers come from (_row_kind_ok)."""
     out, open_, seen_at, k = {}, {}, {}, 0
     names = {}     # one string per first buyer, however many tokens it was first in
+    src = src or {}
 
     def close(p):
         d = open_.pop(p)
@@ -417,13 +433,13 @@ def _first_buyers(lcon, pools):
         out[p] = _FB(tuple(names.setdefault(w, w) for w, _t in first), array.array("q", (int(t) for _w, t in first)))
 
     n = 0
-    for pool, wallet, ts, side in _stream(lcon, "early_trades", "pool, wallet, ts, side"):
+    for pool, wallet, ts, side, usd in _stream(lcon, "early_trades", "pool, wallet, ts, side, usd"):
         n += 1
         if n % CHUNK == 0:
             k += 1
             for p in [p for p, c in seen_at.items() if c < k - 1]:
                 close(p)
-        if side != "buy" or pool not in pools or not wallet or ts is None:
+        if side != "buy" or pool not in pools or not wallet or ts is None or not _row_kind_ok(src.get(pool), usd):
             continue
         d = open_.get(pool)
         if d is None:
@@ -448,13 +464,20 @@ def _fb_pools(lcon, pools):
 
 
 def _fb_src(lcon, pools):
-    """{pool: where its first buyers come from} for the pools of _fb_pools: 'trades' (every trade of the first 30
-    minutes was stored, snipers.complete = 1) or fb_read.src ('gecko', 'helius'). An fb_read 'ok' row wins over the
-    trades read (it is the newer read of the same pool)."""
+    """{pool: where its first buyers come from} for the pools of _fb_pools: fb_read.src ('gecko', 'helius') of an
+    'ok' row, or 'trades' (every trade of the first 30 minutes was stored, snipers.complete = 1) for a pool without an
+    fb_read row. 10.12. (review): a pool's fb_read row decides whenever it has one: a complete CoinGecko read of
+    8.12.-10.12. stored no rows (the raw trades were paused), so lane A1 reads it from Helius, and a 'partial' read
+    there (its page cap came before the 10th buyer) holds only the first few buyers; its complete snipers row must
+    not make them count as the first 10."""
     out = {r[0]: "trades" for r in _q(lcon, "SELECT pool FROM snipers WHERE complete = 1") if r[0] in pools}
-    for pool, src in _q(lcon, "SELECT pool, src FROM fb_read WHERE status = 'ok'"):
-        if pool in pools:
+    for pool, src, status in _q(lcon, "SELECT pool, src, status FROM fb_read"):
+        if pool not in pools:
+            continue
+        if status == "ok":
             out[pool] = src or "?"
+        else:
+            out.pop(pool, None)
     return out
 
 
@@ -507,6 +530,23 @@ def fb_path(db=None):
     return os.path.join(os.path.dirname(os.path.realpath(db or lt2.db_path())) or ".", FB_NAME)
 
 
+STALE_TMP_S = 3600   # a write takes about a second; an older temp file is one a killed process left behind
+
+
+def _drop_stale_tmp(path, now=None):
+    """10.12. (review): remove the temp files of first-buyer writes that never finished (the container killed during a
+    write; one is about 30 MB, and disk is short since 8.12.). Only files older than STALE_TMP_S, so a write running
+    in another process at the same moment keeps its own. Never raises."""
+    import glob
+    now = now or time.time()
+    for f in glob.glob(glob.escape(path) + ".*.tmp"):
+        try:
+            if now - os.path.getmtime(f) > STALE_TMP_S:
+                os.remove(f)
+        except OSError:
+            pass
+
+
 def write_fb(payload, path=None):
     """Write the first-buyer file atomically (a temp file, then os.replace). payload: {"computed", "mark" (the largest
     early_trades rowid when the stream began), "first_buyers" {pool: _FB}, "src" {pool: source}, "fates" {pool:
@@ -515,6 +555,7 @@ def write_fb(payload, path=None):
     path = path or fb_path()
     tmp = f"{path}.{os.getpid()}.tmp"
     done = int(payload.get("computed") or time.time())
+    _drop_stale_tmp(path)
     try:
         if os.path.exists(tmp):
             os.remove(tmp)
@@ -1296,19 +1337,19 @@ def _tested_sources(ctx, fates, dex_info):
         since, off = None, set()
     out = {}
     for keys, what, ck, switch in TESTED_SOURCES:
-        pools = ctx.get(ck) or {}
-        if ck == "snipers":   # 10.12.: only the summaries a condition can use (a complete read), see _sniper_rows
-            pools = {p for p, v in pools.items() if v and v[2]}
-        ts = [fates[p]["created_ts"] for p in pools if p in fates]
         if switch == "early_trades" and ctx.get("fb_collecting"):
             switch = None   # 10.12. (Helius plan): first buyers are read again on their own (fb_read), whatever the
             # switch of the raw trades says
-        # 10.12. (Helius plan): with n, since the older months are a sample (Solana reads), not every graduation of
-        # the period
-        src = {"what": what, "from_ts": min(ts) if ts else None, "to_ts": max(ts) if ts else None, "n": len(ts),
-               "paused_since": since if switch in off else None}
-        for k in keys:
-            out[k] = src
+        for i, k in enumerate(keys):
+            pools = ctx.get(ck) or {}
+            if ck == "snipers":   # 10.12.: only the summaries a condition can use (a complete read with this factor's
+                # share: a read without trades has none, see _sniper_rows and _factors), per factor
+                pools = {p for p, v in pools.items() if v and v[2] and v[i] is not None}
+            ts = [fates[p]["created_ts"] for p in pools if p in fates]
+            # 10.12. (Helius plan): with n, since the older months are a sample (Solana reads), not every graduation of
+            # the period
+            out[k] = {"what": what, "from_ts": min(ts) if ts else None, "to_ts": max(ts) if ts else None,
+                      "n": len(ts), "paused_since": since if switch in off else None}
     tr = ctx.get("trending_cov")
     out["trending"] = {"what": "CoinGecko trending", "from_ts": tr[0] if tr else None, "to_ts": tr[1] if tr else None,
                        "paused_since": since if "trending" in off else None}
@@ -1507,10 +1548,11 @@ def _compute(lcon, P, now, log, fb_out=None):
     # the factor sources
     # 10.12. (Helius plan): the first buyers of every graduation whose first buyers were read (fb_src: the stored
     # first-30-minute trades or an fb_read 'ok' row); mark = the newest early_trades row before the stream (the check
-    # looks up only rows after it, see write_fb)
-    fb_src = part("first buyers", lambda: _fb_src(lcon, set(fates)), {})
+    # looks up only rows after it, see write_fb). 10.12. (review): read before fb_src, so a pool written in between is
+    # either in the file or after the mark, never neither
     mark = (_q(lcon, "SELECT MAX(rowid) FROM early_trades") or [[0]])[0][0] or 0
-    first_buyers = part("first buyers", lambda: _first_buyers(lcon, set(fb_src)), {})
+    fb_src = part("first buyers", lambda: _fb_src(lcon, set(fates)), {})
+    first_buyers = part("first buyers", lambda: _first_buyers(lcon, set(fb_src), fb_src), {})
     prior = _Prior()
     for pool in sorted(first_buyers, key=lambda p: fates[p]["created_ts"]):
         f = fates[pool]
