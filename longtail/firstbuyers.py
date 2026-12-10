@@ -25,8 +25,13 @@ Gates and caps, all inside the job (the sandbox has no key; the job proves itsel
   * per mode: PROBE_CALLS single-page reads, then a pilot of PILOT_N graduations, then the rest. The pilot stops the
     mode (kv <mode>:stage = stopped, one log line) when firstbuyers needs more than FB_MAX_CREDITS credits a
     graduation or window30 more than W30_MAX_PAGES pages a graduation, or fewer than MIN_FOUND of the graduations
-    show a buyer. A stopped mode is started again only by hand (kv <mode>:stage = run, or run_longtail.py helius
-    reset <mode>).
+    show a buyer (firstbuyers: also in each age third of the list, oldest first), or window30 reads more than
+    W30_MAX_PARTIAL of them not to the window's end. After the pilot the same gate is asked of every last ROLL_N reads
+    of a run. A stopped mode is started again only by hand (run_longtail.py helius reset:<mode>); the reset also lets
+    the 'empty' and 'error' reads made before it be read once more (after the cause is fixed, nothing is deleted).
+  * a pool whose own request failed (an error answer, or POOL_TRIES runs in which it failed while other pools
+    answered) gets status 'error', so the list can end and window30 can start; a transient error answer (node
+    behind, internal error) is treated like a network failure, never as a reason to stop a mode.
   * credits: at most NIGHT_CREDITS a night for both modes together and TOTAL_CREDITS[mode] in all, counted from the
     owner's approval (SINCE), never reset by a new Helius billing cycle (10.12. review: the approval was "up to 1.0 M",
     not 1.0 M a cycle); longtail/config.json "helius" may lower them, never raise
@@ -40,6 +45,8 @@ Gates and caps, all inside the job (the sandbox has no key; the job proves itsel
     helius_spend, the pilot counters); a write that finds the file locked is kept and written later, so a paid read
     is not lost; a restart goes on where it stopped (a pool with its row is never read again).
 """
+import bisect
+import collections
 import fcntl
 import hashlib
 import json
@@ -65,8 +72,15 @@ MIN_AGE_S = 86400         # a graduation younger than a day is left to the CoinG
 PROBE_CALLS = 3
 PILOT_N = 200
 FB_MAX_CREDITS = 25       # pilot gate: firstbuyers credits a graduation
+W30_MAX_PARTIAL = 0.10    # pilot gate (10.12. review): window30 reads that did not reach the window's end
+HEAVY_AFTER_S, HEAVY_X = 300, 2.5   # window30: when a read is judged hopeless (hopeless())
 W30_MAX_PAGES = 30        # pilot gate: window30 pages a graduation
-MIN_FOUND = 0.5           # pilot gate: share of graduations with at least one buyer found
+MIN_FOUND = 0.85          # pilot gate: share of graduations with at least one buyer found. 10.12. (review): a
+                          # graduation almost always has a buy in its first 30 minutes; fewer means the source or the
+                          # creation times are off, and the run would write final 'empty' rows
+THIRD_MIN = 20            # firstbuyers: an age third of the pilot with at least this many reads is gated on its own
+ROLL_N = 100              # after the pilot: the gate is asked again of every last ROLL_N reads of a run
+POOL_TRIES = 3            # failures of one pool (in runs where other pools answered) before it gets status 'error'
 ERR_RUN = 3               # answers with an error in a row: the run stops, and the mode too when no pool answered
 NIGHT_CREDITS = 250_000   # the owner's caps (10.12.): a night, both modes together ...
 TOTAL_CREDITS = {"firstbuyers": 260_000, "window30": 600_000}   # ... and per mode in all, from SINCE on
@@ -258,25 +272,68 @@ class Helius:
         self.calls += 1
         data = self.rpc._send(req)
         if "error" in data:
-            raise AnswerError(f"Helius getTransactionsForAddress: {data['error']}"[:300])
+            err = data["error"] if isinstance(data["error"], dict) else {}
+            raise AnswerError(f"Helius getTransactionsForAddress: {data['error']}"[:300], code=err.get("code"))
         res = data.get("result") or {}
         return res.get("data") or [], res.get("paginationToken")
 
 
 class AnswerError(RuntimeError):
-    """Helius answered, with an error for this request (not a transport failure)."""
+    """Helius answered, with an error for this request (not a transport failure). 10.12. (review): `transient` when
+    its JSON-RPC code says the node could not serve it now (internal error, node behind, ...): such an answer is
+    treated like a transport failure (tried again later), never as a reason to stop a mode. A request the method or
+    the plan refuses (DEFINITIVE codes, or such words in the message), and an answer without a code, are definitive."""
+
+    def __init__(self, msg, code=None):
+        super().__init__(msg)
+        self.code = code
+
+    @property
+    def transient(self):
+        if not isinstance(self.code, int) or self.code in DEFINITIVE:
+            return False
+        return not any(w in str(self).lower() for w in REFUSED)
+
+
+DEFINITIVE = (-32600, -32601, -32602)   # invalid request, method not found, invalid params
+REFUSED = ("plan", "upgrade", "not allowed", "not available", "not supported", "forbidden", "unauthorized",
+           "api key")
+
+
+def error_kind(e):
+    """'answer' (Helius refused this request for good), 'transient' (no usable answer now: network, 429 / 5xx after
+    the back-off, a body that is not JSON, a transient error code) or None (not a Helius failure: raise it)."""
+    if isinstance(e, AnswerError):
+        return "transient" if e.transient else "answer"
+    if isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500 and e.code not in (408, 429):
+        return "answer"     # 401 / 403 / 404: the key, the plan or the method, not the network
+    if isinstance(e, (urllib.error.URLError, OSError, ValueError, RuntimeError)):
+        return "transient"
+    return None
 
 
 def credits_for(n_tx):
     return max(10, -(-int(n_tx) // PAGE) * 10)
 
 
+def hopeless(created, prev_last, last, pages, max_pages):
+    """10.12. (review): True when a window30 read cannot reach the window's end inside its page cap, judged only after
+    the opening burst (HEAVY_AFTER_S of the window read): at the pace of the latest page the rest of the window needs
+    more than HEAVY_X times the pages left. The burst right after the graduation is the busiest part of the window,
+    so the pace of a later page is the honest one; the margin keeps a pool whose trading slows down being read."""
+    if last is None or prev_last is None or last - created < HEAVY_AFTER_S:
+        return False
+    need = (created + WINDOW_S - last) / max(1, last - prev_last)
+    return need > HEAVY_X * (max_pages - pages)
+
+
 def read_pool(fetch, mode, pool, mint, created, max_pages):
     """Read one pool -> {pool, status, pages, credits, ...}. firstbuyers stops at FIRST_N buyers; window30 reads to the
     window's end. status: ok (done: 10 buyers or the window's end; window30: the window's end), empty (the window ended
-    without a buyer), partial (the page cap came first). Raises what fetch raises (nothing is stored then)."""
+    without a buyer), partial (the page cap came first; window30 also when hopeless() says the cap would come first:
+    r["heavy"]). Raises what fetch raises (nothing is stored then)."""
     pages = credits = 0
-    token, txs, trades, out_window, ended = None, [], [], 0, False
+    token, txs, trades, out_window, ended, heavy, last = None, [], [], 0, False, False, None
     while pages < max_pages:
         data, token = fetch(pool, created - 1, created + WINDOW_S, token)
         pages += 1
@@ -289,7 +346,11 @@ def read_pool(fetch, mode, pool, mint, created, max_pages):
             break
         if mode == "firstbuyers" and len(deep.first_buys(trades)) >= FIRST_N:
             break
-    r = {"pool": pool, "pages": pages, "credits": credits, "out_window": out_window}
+        prev_last, last = last, max((tx.get("blockTime") or 0 for tx in data), default=None)
+        if mode == "window30" and hopeless(created, prev_last, last, pages, max_pages):
+            heavy = True
+            break
+    r = {"pool": pool, "pages": pages, "credits": credits, "out_window": out_window, "heavy": heavy}
     buyers = {t[1] for t in trades if t[3] == "buy"}
     r["found"] = bool(buyers)
     if mode == "firstbuyers":
@@ -331,12 +392,24 @@ def _universe_sql(extra=""):
             f"AND {_grad('q')} AND {_seen('q')}) " + extra)
 
 
+def reread_before(con, mode):
+    """The time of the last reset of `mode` by hand: its Helius 'empty' and 'error' reads made before it are due
+    again, once (a read after it replaces the row). 0 = none."""
+    try:
+        return int(store.kv_get(con, f"{mode}:reread_before") or 0)
+    except ValueError:
+        return 0
+
+
 def fb_due(con, now, limit=None):
-    """[(pool, mint, created)] of graduations without first buyers (no fb_read row), oldest first."""
-    sql = _universe_sql("AND NOT EXISTS (SELECT 1 FROM fb_read f WHERE f.pool = p.pool) ORDER BY p.created_ts ASC")
+    """[(pool, mint, created)] of graduations without first buyers (no fb_read row, or a Helius 'empty' / 'error'
+    row older than the last reset), oldest first."""
+    sql = _universe_sql("AND NOT EXISTS (SELECT 1 FROM fb_read f WHERE f.pool = p.pool AND NOT (f.src = 'helius' AND "
+                        "f.status IN ('empty', 'error') AND f.read_ts < :before)) ORDER BY p.created_ts ASC")
     if limit is not None:
         sql += f" LIMIT {int(limit)}"
-    return [tuple(r) for r in con.execute(sql, {"young": int(now - MIN_AGE_S)}).fetchall()]
+    return [tuple(r) for r in con.execute(sql, {"young": int(now - MIN_AGE_S),
+                                                "before": reread_before(con, "firstbuyers")}).fetchall()]
 
 
 RANGE_ROWS = 200_000   # rowids per query of the scan of early_trades (each query holds the read for a moment only)
@@ -442,7 +515,8 @@ def ensure_sample(con, now, cfg, log=print):
 def w30_due(con):
     """[(pool, mint, created)] of the sample without an early30 row, in sha256 order (every month from the start)."""
     rows = con.execute("SELECT s.pool, p.token, p.created_ts FROM early30_sample s JOIN pools p ON p.pool = s.pool "
-                       "WHERE NOT EXISTS (SELECT 1 FROM early30 e WHERE e.pool = s.pool)").fetchall()
+                       "WHERE NOT EXISTS (SELECT 1 FROM early30 e WHERE e.pool = s.pool AND NOT (e.status = 'error' "
+                       "AND e.read_ts < ?))", (reread_before(con, "window30"),)).fetchall()
     return sorted((tuple(r) for r in rows), key=lambda r: _rank(r[0]))
 
 
@@ -540,20 +614,52 @@ def _store_fn(mode, r, night, now, st, pilot_add=None):
     return go
 
 
-def gate(mode, p):
-    """(passed, one line) for the pilot counters p = {n, credits, pages, found}."""
+def gate(mode, p, what="pilot"):
+    """(passed, one line) for the counters p = {n, credits, pages, found, partial, n0..n2, found0..found2} of the
+    pilot (or of the last ROLL_N reads of a run: what)."""
     n = p.get("n", 0) or 0
     if not n:
-        return False, f"{mode}: pilot without a graduation read"
+        return False, f"{mode}: {what} without a graduation read"
     cpg, ppg, share = p.get("credits", 0) / n, p.get("pages", 0) / n, p.get("found", 0) / n
+    ok = share >= MIN_FOUND
     if mode == "firstbuyers":
-        ok = cpg <= FB_MAX_CREDITS and share >= MIN_FOUND
-        what = f"{cpg:.1f} credits a graduation (limit {FB_MAX_CREDITS})"
+        ok = ok and cpg <= FB_MAX_CREDITS
+        line = f"{cpg:.1f} credits a graduation (limit {FB_MAX_CREDITS})"
+        thirds = []
+        for k in range(3):       # the run goes oldest first: a part of the list the source cannot read must show here
+            nk = p.get(f"n{k}", 0) or 0
+            if nk >= THIRD_MIN:
+                sk = (p.get(f"found{k}", 0) or 0) / nk
+                thirds.append(f"{sk:.0%}")
+                ok = ok and sk >= MIN_FOUND
+        if thirds:
+            line += ", by age third (oldest first) " + " / ".join(thirds) + " with a buyer"
     else:
-        ok = ppg <= W30_MAX_PAGES and share >= MIN_FOUND
-        what = f"{ppg:.1f} pages a graduation (limit {W30_MAX_PAGES})"
-    return ok, (f"{mode}: pilot {'passed' if ok else 'STOPPED'}: {what}, {share:.0%} of the graduations with a buyer "
+        part = (p.get("partial", 0) or 0) / n
+        ok = ok and ppg <= W30_MAX_PAGES and part <= W30_MAX_PARTIAL
+        line = (f"{ppg:.1f} pages a graduation (limit {W30_MAX_PAGES}), {part:.0%} not read to the window's end "
+                f"(limit {W30_MAX_PARTIAL:.0%})")
+    return ok, (f"{mode}: {what} {'passed' if ok else 'STOPPED'}: {line}, {share:.0%} of the graduations with a buyer "
                 f"(limit {MIN_FOUND:.0%}), n={n}")
+
+
+def _counts(mode, r, created=None, cuts=None):
+    """One read's gate counters (gate()); cuts = the creation times that split the pilot's list into age thirds."""
+    out = {"n": 1, "credits": r["credits"], "pages": r["pages"], "found": int(r["found"]),
+           "partial": int(r["status"] == "partial")}
+    if mode == "firstbuyers" and cuts:
+        k = bisect.bisect_right(cuts, created or 0)
+        out[f"n{k}"], out[f"found{k}"] = 1, int(r["found"])
+    return out
+
+
+def _fails(con, mode):
+    """{pool: failures} of the pools whose reads failed while others answered (kv <mode>:fails)."""
+    try:
+        f = json.loads(store.kv_get(con, f"{mode}:fails") or "{}")
+        return f if isinstance(f, dict) else {}
+    except ValueError:
+        return {}
 
 
 # ---------- the run --------------------------------------------------------------------------------------------------
@@ -579,6 +685,8 @@ class Run:
         self.used_night = spent(con, night=self.night)
         self.used_total = {m: spent(con, job=m, since=SINCE) for m in MODES}
         self.stats = {m: {"pools": 0, "credits": 0, "found": 0} for m in MODES}
+        self.roll = {m: collections.deque(maxlen=ROLL_N) for m in MODES}   # the gate counters of the last reads
+        self.fails = {}                # {mode: {pool: failures}} as this run keeps it (kv <mode>:fails)
 
     # -- state ------------------------------------------------------------------------------------------------------
     def stage(self, mode):
@@ -619,8 +727,9 @@ class Run:
 
     # -- one pool ---------------------------------------------------------------------------------------------------
     def read(self, mode, pool, mint, created, pages):
-        """(result, None) or (None, (kind, error)); kind 'answer' = Helius answered with an error for this request,
-        'transport' = no usable answer (network, HTTP status, a body that is not JSON)."""
+        """(result, None) or (None, (kind, error)); kind 'answer' = Helius refused this request for good (error_kind),
+        'transient' = it answered with an error that says "not now", 'transport' = no usable answer (network, 429 /
+        5xx after the back-off, a body that is not JSON)."""
         got = []
 
         def fetch(*a):
@@ -634,15 +743,19 @@ class Run:
                 night, credits = self.night, sum(got)
                 self.w.put(lambda con: _book(con, night, mode, credits, len(got), 0))
                 self._paid(mode, credits)
-            if isinstance(e, AnswerError):
-                return None, ("answer", e)
-            if isinstance(e, (urllib.error.URLError, OSError, ValueError, RuntimeError)):
-                return None, ("transport", e)
-            raise
+            kind = error_kind(e)
+            if kind is None:
+                raise
+            if kind == "transient" and not isinstance(e, AnswerError):
+                kind = "transport"
+            return None, (kind, e)
 
     def store(self, mode, r, pilot_add=None):
         self.done.add((mode, r["pool"]))
         self.w.put(_store_fn(mode, r, self.night, self.now_fn(), None, pilot_add))
+        f = self.fails.get(mode)
+        if f and f.pop(r["pool"], None) is not None:
+            self.kv(f"{mode}:fails", json.dumps(f))
         self._paid(mode, r["credits"])
         self.stats[mode]["pools"] += 1
         self.stats[mode]["found"] += int(r["found"])
@@ -667,7 +780,7 @@ class Run:
         (a short phrase)."""
         st = self.stage(mode)
         if st == "stopped":
-            return "stopped by its pilot (" + (store.kv_get(self.con, f"{mode}:stop_reason") or "?") + ")"
+            return "stopped (" + (store.kv_get(self.con, f"{mode}:stop_reason") or "?") + ")"
         pages = self.cfg["fb_pages"] if mode == "firstbuyers" else self.cfg["w30_pages"]
         why = self.why_not(mode, 10 if st == "probe" else pages * 10)
         if why:            # before the list: a run after tonight's cap ends without a query
@@ -681,13 +794,16 @@ class Run:
             return "waits for firstbuyers (its pilot and its list)"
         if not due:
             return self._empty(mode, st)
+        self.fails[mode] = _fails(self.con, mode)
         if st == "probe":
             why = self._probe(mode, due)
             if why:
                 return why
             due = self.due(mode)
             st = self.stage(mode)
+        cuts = None
         if st == "pilot" and mode == "firstbuyers":
+            cuts = self._cuts(mode, due)
             due = spread_first(due, PILOT_N - (pilot(self.con, mode).get("n") or 0))
         errs, held = 0, []
         for pool, mint, created in due:
@@ -697,28 +813,80 @@ class Run:
             r, err = self.read(mode, pool, mint, created, pages)
             if err:
                 errs += 1
-                if err[0] == "answer":
-                    held.append(pool)
-                self.log(f"helius {mode}: {pool[:8]}: {type(err[1]).__name__}: {str(err[1])[:160]}")
+                held.append((pool, err[0]))
+                self.log(f"helius {mode}: {pool[:8]}: {err[0]}: {type(err[1]).__name__}: {str(err[1])[:160]}")
                 if errs >= ERR_RUN:
-                    if err[0] == "answer" and not self.stats[mode]["pools"]:
+                    if all(k == "answer" for _p, k in held[-ERR_RUN:]) and not self.stats[mode]["pools"]:
                         self.set_stage(mode, "stopped", f"{ERR_RUN} error answers in a row before any read")
                         return f"stopped: {ERR_RUN} error answers in a row before any read"
                     return f"{ERR_RUN} errors in a row ({err[0]}); tried again at the next run"
                 continue
-            for p in held:    # an error answer, then a good one: that pool's own request was the problem
-                self.done.add((mode, p))
-                self.w.put(_store_fn(mode, {"pool": p, "status": "error", "rows": [], "n": 0, "pages": 0,
-                                            "credits": 0}, self.night, self.now_fn(), None))
+            self._settle(mode, held, True)    # failures, then a good answer: those pools' own requests failed
             errs, held = 0, []
             st = self.stage(mode)
-            add = {"n": 1, "credits": r["credits"], "pages": r["pages"], "found": int(r["found"])} \
-                if st == "pilot" else None
-            self.store(mode, r, add)
+            counts = _counts(mode, r, created, cuts)
+            self.store(mode, r, counts if st == "pilot" else None)
             if st == "pilot" and not self.w.pending and (pilot(self.con, mode).get("n") or 0) >= PILOT_N:
                 if not self.judge(mode):
                     return "stopped by its pilot"
+            elif st == "run" and not self._steady(mode, counts):
+                return "stopped by its gate on the last reads"
+        self._settle(mode, held, bool(self.stats[mode]["pools"]))
         return self._empty(mode, self.stage(mode), checked=False)
+
+    def _settle(self, mode, held, answered):
+        """The pools whose reads failed in this run, once it is known whether other pools answered (answered): an
+        error answer then gets status 'error'; a transient failure is counted when others answered or the pool had
+        failed so before (not a Helius outage then), and the POOL_TRIES-th gets status 'error', so the list can end
+        and window30 can start (10.12. review)."""
+        f = self.fails.setdefault(mode, {})
+        changed = False
+        for pool, kind in held:
+            if not answered and (kind == "answer" or not f.get(pool)):
+                continue
+            changed = True
+            if kind != "answer":
+                f[pool] = f.get(pool, 0) + 1
+                if f[pool] < POOL_TRIES:
+                    continue
+                f.pop(pool)
+                self.log(f"helius {mode}: {pool[:8]}: failed in {POOL_TRIES} runs while others answered; status error")
+            self.done.add((mode, pool))
+            self.w.put(_store_fn(mode, {"pool": pool, "status": "error", "rows": [], "n": 0, "pages": 0,
+                                        "credits": 0}, self.night, self.now_fn(), None))
+        if changed:
+            self.kv(f"{mode}:fails", json.dumps(f))
+
+    def _cuts(self, mode, due):
+        """The creation times that split the pilot's list (oldest first) into thirds, fixed when the pilot starts."""
+        p = pilot(self.con, mode)
+        if isinstance(p.get("cuts"), list):
+            return p["cuts"]
+        ts = sorted(c for _p, _m, c in due)
+        cuts = [ts[len(ts) // 3], ts[2 * len(ts) // 3]] if len(ts) >= 3 else []
+
+        def go(con):
+            q = pilot(con, mode)
+            q.setdefault("cuts", cuts)
+            con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (f"{mode}:pilot", json.dumps(q)))
+        self.w.put(go)
+        return cuts
+
+    def _steady(self, mode, counts):
+        """After the pilot: the gate of the last ROLL_N reads of this run. False (and the mode stopped) when it fails:
+        a part of the list the source cannot read, or that costs more than the pilot did."""
+        self.roll[mode].append(counts)
+        if len(self.roll[mode]) < ROLL_N:
+            return True
+        tot = {}
+        for c in self.roll[mode]:
+            for k, v in c.items():
+                tot[k] = tot.get(k, 0) + v
+        ok, line = gate(mode, tot, f"last {ROLL_N} reads")
+        if not ok:
+            self.log("helius " + line)
+            self.set_stage(mode, "stopped", line)
+        return ok
 
     def _empty(self, mode, st, checked=True):
         """The list is done: firstbuyers notes it (window30 may start); a pilot that ran out of pools is judged on
@@ -750,12 +918,17 @@ class Run:
     def _probe(self, mode, due):
         """PROBE_CALLS single-page reads (firstbuyers: the oldest, the middle and the newest pool due; window30: the
         first in its order). A conclusive one (firstbuyers: 10 buyers or the window's end; window30: the window's
-        end) is stored as a normal read; the credits of the others are booked. Passes (stage pilot) when every call
-        answered, its transactions lay inside the asked window and at least one found a buyer. A transport failure
-        leaves the stage as it is (tried again at the next run). Returns why the mode stops now, or None."""
-        picks = spread_first(due, PROBE_CALLS)[:PROBE_CALLS] if mode == "firstbuyers" else due[:PROBE_CALLS]
-        found = bad = 0
-        for pool, mint, created in picks:
+        end) is stored as a normal read; the credits of the others are booked. Passes (stage pilot) when the calls
+        answered, their transactions lay inside the asked window and at least one found a buyer. A transport failure
+        leaves the stage as it is (tried again at the next run). 10.12. (review): one transient error answer is
+        replaced by the next pool in the list; the probe stops the mode on a definitive error answer or on two error
+        answers. Returns why the mode stops now, or None."""
+        cands = spread_first(due, PROBE_CALLS) if mode == "firstbuyers" else due
+        answered = found = bad = 0
+        errors = []
+        for pool, mint, created in cands:
+            if answered >= PROBE_CALLS or answered + len(errors) >= PROBE_CALLS + 1:
+                break
             why = self.why_not(mode, 10)
             if why:
                 return why
@@ -764,9 +937,12 @@ class Run:
                 self.log(f"helius {mode}: probe: {type(err[1]).__name__}: {str(err[1])[:160]}; tried again later")
                 return "probe could not reach Helius"
             if err:
-                bad += 1
-                self.log(f"helius {mode}: probe {pool[:8]}: {str(err[1])[:200]}")
+                errors.append(err[0])
+                self.log(f"helius {mode}: probe {pool[:8]}: {err[0]}: {str(err[1])[:200]}")
+                if err[0] == "answer" or len(errors) >= 2:
+                    break
                 continue
+            answered += 1
             found += int(r["found"])
             bad += int(r["out_window"] > 0)
             if r["status"] != "partial":
@@ -774,13 +950,16 @@ class Run:
             else:
                 self.w.put(lambda con, n=self.night, c=r["credits"]: _book(con, n, mode, c, 1, 0))
                 self._paid(mode, r["credits"])
-        if bad or not found:
-            line = (f"{mode}: probe STOPPED: {len(picks)} single-page reads, {found} found a buyer, {bad} answered "
-                    "with an error or with transactions outside the asked window")
+        if "answer" not in errors and len(errors) < 2 and not answered:
+            return "probe: Helius answered with a transient error only; tried again at the next run"
+        if "answer" in errors or len(errors) >= 2 or bad or not found:
+            line = (f"{mode}: probe STOPPED: {answered + len(errors)} single-page reads, {found} found a buyer, "
+                    f"{len(errors)} answered with an error ({'definitive' if 'answer' in errors else 'transient'}), "
+                    f"{bad} with transactions outside the asked window")
             self.log("helius " + line)
             self.set_stage(mode, "stopped", line)
             return "stopped by its probe"
-        self.log(f"helius {mode}: probe passed ({found} of {len(picks)} found a buyer); pilot of {PILOT_N} "
+        self.log(f"helius {mode}: probe passed ({found} of {answered} found a buyer); pilot of {PILOT_N} "
                  "graduations next")
         self.set_stage(mode, "pilot")
         return None
@@ -868,7 +1047,9 @@ def main(what=None, limit=None, log=print, fetch=None, con=None, night_fn=None, 
             return 2
         store.kv_set(con, f"{mode}:stage", "run")
         store.kv_set(con, f"{mode}:stop_reason", "")
-        log(f"helius {mode}: stage set to run by hand (its pilot gate is not asked again)")
+        store.kv_set(con, f"{mode}:reread_before", str(int(time.time())))
+        log(f"helius {mode}: stage set to run by hand (its pilot gate is not asked again; the gate of the last reads "
+            "is); its 'empty' and 'error' reads before now are read once more")
         return 0
     if what and what not in MODES:
         log(f"helius: unknown step {what!r} (firstbuyers, window30, status, reset:<mode>)")

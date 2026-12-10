@@ -460,7 +460,7 @@ class Pilot(Base):
         self.assertEqual(fb.spread_first(list(range(1000)), 5)[:6], [0, 250, 500, 749, 999, 1])
 
     def test_a_pilot_that_finds_too_few_buyers_stops_the_mode(self):
-        def txs(p, c):     # 2 of 5 graduations show a buyer (40 % < 50 %)
+        def txs(p, c):     # 2 of 5 graduations show a buyer (40 % < 85 %)
             return one_buy(p, c) if int(p[1:]) % 5 in (0, 1) else [liquidity("m" + p, c, "Curve", 1e6, 80.0,
                                                                                 pool=p, mint=p + "pump")]
         t = self.pools(260, txs=txs)
@@ -474,25 +474,70 @@ class Pilot(Base):
         f2 = FakeHelius(t)
         r, out = self.run_(f2, modes=("firstbuyers", "window30"))
         self.assertEqual(f2.calls, [])
-        self.assertIn("stopped by its pilot", out["firstbuyers"])
+        self.assertIn("stopped (firstbuyers: pilot STOPPED", out["firstbuyers"])
         self.assertIn("waits for firstbuyers", out["window30"])
         lines = []
+        empties = self.count("fb_read", "status='empty'")
+        self.assertEqual(empties, 1 + 120)            # one probe read and 120 of the pilot's 200 found no buyer
+        time.sleep(1.01)                              # the reset comes a second after those reads
         self.assertEqual(fb.main("reset:firstbuyers", con=self.con, log=lines.append), 0)
         self.assertEqual(self.kv("firstbuyers:stage"), "run")
+        # 10.12. (review): the reset lets the empty reads be read once more (after the cause is fixed); here the cause
+        # is not fixed, so the gate of the last reads stops the mode again after ROLL_N reads
+        due = fb.fb_due(self.con, NOW)
+        self.assertEqual(len(due), 260 - 203 + empties)
         f3 = FakeHelius(t)
-        self.run_(f3, modes=("firstbuyers",))
-        self.assertEqual(len(f3.calls), 260 - 203)    # the rest, once (each probe read was conclusive: ok or empty)
+        r, out = self.run_(f3, modes=("firstbuyers",))
+        self.assertEqual(len(f3.calls), fb.ROLL_N)
+        self.assertEqual(len(set(f3.pools())), fb.ROLL_N)
+        self.assertEqual(self.kv("firstbuyers:stage"), "stopped")
+        self.assertIn("last 100 reads STOPPED", self.kv("firstbuyers:stop_reason"))
+        self.assertIn("stopped by its gate", out["firstbuyers"])
+        # a pool read again after the reset is not read a third time
+        again = {p for p in f3.pools() if p in {d[0] for d in due}}
+        self.assertFalse(again & {d[0] for d in fb.fb_due(self.con, NOW)})
 
     def test_gate_lines(self):
         ok, line = fb.gate("firstbuyers", {"n": 200, "credits": 5200, "pages": 520, "found": 190})
         self.assertFalse(ok)
         self.assertIn("26.0 credits a graduation (limit 25)", line)
-        ok, line = fb.gate("firstbuyers", {"n": 200, "credits": 2400, "pages": 240, "found": 100})
+        ok, line = fb.gate("firstbuyers", {"n": 200, "credits": 2400, "pages": 240, "found": 180})
         self.assertTrue(ok)
+        # 10.12. (review): 55 % with a buyer no longer passes (a graduation almost always has a buy in 30 minutes)
+        self.assertFalse(fb.gate("firstbuyers", {"n": 200, "credits": 2400, "pages": 240, "found": 110})[0])
+        # 90 % in all, but the oldest third of the list only 70 %: stopped (the run goes oldest first)
+        p = {"n": 200, "credits": 2400, "pages": 240, "found": 180, "n0": 67, "found0": 47, "n1": 67, "found1": 67,
+             "n2": 66, "found2": 66}
+        ok, line = fb.gate("firstbuyers", p)
+        self.assertFalse(ok)
+        self.assertIn("by age third (oldest first) 70% / 100% / 100% with a buyer", line)
+        self.assertTrue(fb.gate("firstbuyers", dict(p, found0=60, found=193))[0])
+        self.assertTrue(fb.gate("firstbuyers", dict(p, n0=10, found0=0, found=180))[0])   # a third under 20 reads
         ok, line = fb.gate("window30", {"n": 200, "credits": 62000, "pages": 6200, "found": 200})
         self.assertFalse(ok)
         self.assertIn("31.0 pages a graduation (limit 30)", line)
         self.assertFalse(fb.gate("window30", {})[0])
+        # window30: more than 10 % of the reads not to the window's end
+        ok, line = fb.gate("window30", {"n": 100, "credits": 20000, "pages": 2000, "found": 100, "partial": 11})
+        self.assertFalse(ok)
+        self.assertIn("11% not read to the window's end (limit 10%)", line)
+        self.assertTrue(fb.gate("window30", {"n": 100, "credits": 20000, "pages": 2000, "found": 100,
+                                             "partial": 10})[0])
+
+    def test_a_pilot_whose_oldest_third_is_unreadable_stops(self):
+        def txs(p, c):     # the oldest third: 3 of 10 without a buyer; the rest all with one (90 % in all)
+            i = int(p[1:])
+            return [liquidity("m" + p, c, "Curve", 1e6, 80.0, pool=p, mint=p + "pump")] if i < 100 and i % 10 < 3 \
+                else one_buy(p, c)
+        t = self.pools(300, txs=txs)
+        f = FakeHelius(t)
+        r, out = self.run_(f, modes=("firstbuyers",))
+        self.assertEqual(self.kv("firstbuyers:stage"), "stopped")
+        reason = self.kv("firstbuyers:stop_reason")
+        self.assertIn("pilot STOPPED", reason)
+        self.assertRegex(reason, r"by age third \(oldest first\) 7\d% / 100% / 100%")
+        self.assertEqual(json.loads(self.kv("firstbuyers:pilot"))["cuts"], [NOW - 40 * DAY + 100 * 3600,
+                                                                            NOW - 40 * DAY + 200 * 3600])
 
     def test_a_probe_that_finds_nobody_stops_before_the_pilot(self):
         t = self.pools(10, txs=lambda p, c: [liquidity("m" + p, c, "Curve", 1e6, 80.0, pool=p, mint=p + "pump")])
