@@ -488,7 +488,7 @@ class Pilot(unittest.TestCase):
         cfg = pilot_cfg(kredita_dan=80, pilot={"id": "t-1", "dana": 3, "presuda_min": 0.1, "min_n": 2})
         self.run_(NIGHT1, swaps=buys_only(self.calls), cfg=cfg)
         paid = set(self.calls)
-        rest = [w for w, _s in povijest.due(self.con, cfg, NIGHT1) if w not in paid][0]
+        rest = next(w for w, _s in povijest.due(self.con, cfg, NIGHT1) if w not in paid)
         wstore.save_trades(self.con, rest, swaps_fake([])(rest)[0])
         self.con.commit()
         r = self.run_(MORNING, swaps=buys_only(self.calls), cfg=cfg)

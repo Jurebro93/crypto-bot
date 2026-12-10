@@ -863,11 +863,12 @@ def newest_block(ts):
     at its newest gap longer than max(LOK_GAP_MIN_S, LOK_GAP_K x that median): scored as one history its sells that
     fell in a hole stay open positions and its holds look days long. A slower wallet got more pages a night (its read
     reached back to the night before or to the 90 days), so its pauses are real and nothing is cut."""
-    t = sorted(set(int(x) for x in ts if x is not None))
+    t = sorted({int(x) for x in ts if x is not None})
     if len(t) < 3:
         return (t[0] if t else None), False
+    import itertools
     import statistics
-    gaps = [b - a for a, b in zip(t, t[1:])]
+    gaps = [b - a for a, b in itertools.pairwise(t)]
     med = statistics.median(gaps)
     if med >= LOK_FAST_S:
         return t[0], False
