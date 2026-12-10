@@ -356,7 +356,7 @@ def pilot_status(con, c):
     pc = pilot_cfg(c)
     if pc is None:
         return None
-    r = pilot_row(con, pc["id"]) or {"id": pc["id"], "state": "čeka prvi prolaz"}
+    r = pilot_row(con, pc["id"]) or {"id": pc["id"], "state": "još nije počeo"}
     out = dict(r)
     out["dana"], out["presuda_min"] = pc["dana"], pc["presuda_min"]
     cap = c.get("kredita_ciklus")

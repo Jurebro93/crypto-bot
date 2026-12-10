@@ -163,7 +163,7 @@ class Paused(unittest.TestCase):
         # 10.12.: the shipped config runs the pilot: on until the pilot stops itself (wallets.db povijest_pilot)
         st = povijest.status(path=path, now=NOW)
         self.assertIs(st["ukljuceno"], True)
-        self.assertEqual(st["pilot"]["state"], "čeka prvi prolaz")
+        self.assertEqual(st["pilot"]["state"], "još nije počeo")
         povijest.pilot_begin(self.con, povijest.config(), NOW)
         self.con.execute("UPDATE povijest_pilot SET state='ugasen', stop_ts=?, reason='test'", (NOW,))
         self.con.commit()

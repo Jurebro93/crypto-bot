@@ -510,6 +510,19 @@ def povijest_html(st, now):
                            f"isteklo vrijeme: {'da' if last.get('cut') else 'ne'}"))
     else:
         cards.append(_stat("Zadnja obrada povijesti", NOT_YET, "nijedna obrada još nije zapisana"))
+    pl = st.get("pilot")
+    if pl:   # 10.12. (Helius plan): the history pilot's own state, its cycle cap and why it stopped itself
+        state = {"radi": "radi", "prosao": "prošao provjeru presude", "ugasen": "sam se ugasio"}.get(
+            pl.get("state"), pl.get("state") or NOT_YET)
+        cap = pl.get("ciklus_strop")
+        sub = (f"u ovom ciklusu {rd.num(pl.get('ciklus'))}" + (f" od {rd.num(cap)} jedinica" if cap else " jedinica")
+               + (f"; prva noć {pl['night_date']}: ocijenjeno {rd.num(pl.get('night_scored'))} od "
+                  f"{rd.num(pl.get('night_n'))} plaćenih" if pl.get("night_date") else "")
+               + (f"; presudu ima {rd.num(pl.get('with_verdict'))} od {rd.num(pl.get('seen'))} izmjerenih"
+                  if pl.get("check_ts") else "")
+               + (f"; razlog: {pl['reason']}" if pl.get("reason") else ""))
+        cards.append(_stat(f"Pilot povijesti ({pl.get('id')})", state, sub,
+                           "warn" if pl.get("state") == "ugasen" else ""))
     per = " · ".join(f"{lab} {rd.num(qd.get(k, 0))}" for k, lab in QUEUE_HR)
     return (f'<div class=na-grid>{"".join(cards)}</div><p class=na-note><b>Čeka po izvoru:</b> {rd.h(per)}.</p>')
 
