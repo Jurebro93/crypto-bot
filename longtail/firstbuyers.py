@@ -72,6 +72,7 @@ CYCLE_FROM = "2026-12-10"  # without an account reading the cycle is counted fro
 DEFAULT = {"firstbuyers": False, "window30": False, "night_credits": NIGHT_CREDITS, "cycle_credits": CYCLE_CREDITS,
            "rps": 3.0, "fb_pages": 2, "w30_pages": 50, "sample": 3000, "calib": 100}
 LOCK_TRIES, LOCK_WAIT_S = 10, 30   # a write that found the file locked: tried again this often at the end
+BRAKE_EVERY_S = 600       # the monthly brake is asked again this often during a run (the account is read every 15 min)
 
 
 # ---------- settings -------------------------------------------------------------------------------------------------
@@ -562,6 +563,7 @@ class Run:
         self.night = night_key(now)
         self.since = CYCLE_FROM if reading is False else cycle_from(now, reading)
         self.night_cap = int(self.cfg["night_credits"] * self.brake_fn(now))
+        self.brake_t = now
         self.used_night = spent(con, night=self.night)
         self.used_cycle = {m: spent(con, job=m, since=self.since) for m in MODES}
         self.stats = {m: {"pools": 0, "credits": 0, "found": 0} for m in MODES}
@@ -586,6 +588,10 @@ class Run:
 
     def why_not(self, mode, worst):
         """None when a read that costs at most `worst` credits may start now, else why not."""
+        now = self.now_fn()
+        if now - self.brake_t >= BRAKE_EVERY_S:     # a long night run sees the brake that the month reaches meanwhile
+            self.brake_t = now
+            self.night_cap = min(self.night_cap, int(self.cfg["night_credits"] * self.brake_fn(now)))
         if not self.night_fn():
             return "the night window (01-06 Zagreb) is over"
         if self.night_cap <= 0:
@@ -650,6 +656,9 @@ class Run:
         if st == "stopped":
             return "stopped by its pilot (" + (store.kv_get(self.con, f"{mode}:stop_reason") or "?") + ")"
         pages = self.cfg["fb_pages"] if mode == "firstbuyers" else self.cfg["w30_pages"]
+        why = self.why_not(mode, 10 if st == "probe" else pages * 10)
+        if why:            # before the list: a run after tonight's cap ends without a query
+            return why
         try:
             due = self.due(mode)
         except sqlite3.OperationalError as e:

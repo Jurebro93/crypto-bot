@@ -376,9 +376,18 @@ class Caps(Base):
         r, out = self.run_(f, {"night_credits": 100}, brake=lambda now: 0.5, modes=("firstbuyers",))
         self.assertEqual((r.night_cap, len(f.calls)), (50, 4))
 
+    def test_the_brake_is_asked_again_during_a_long_run(self):
+        f = FakeHelius(self.txs)
+        # asked at the start, before the list and before each pool: the month reaches its brake after the 3rd read
+        said = iter([1.0] * 5 + [0.0] * 99)
+        with mock.patch.object(fb, "BRAKE_EVERY_S", 0):
+            r, out = self.run_(f, brake=lambda now: next(said), modes=("firstbuyers",))
+        self.assertEqual(len(f.calls), 3)
+        self.assertIn("brake", out["firstbuyers"])
+
     def test_night_window(self):
         f = FakeHelius(self.txs)
-        left = iter([True] * 3 + [False] * 99)
+        left = iter([True] * 4 + [False] * 99)       # asked before the list, then before each pool
         r, out = self.run_(f, night=lambda: next(left), modes=("firstbuyers",))
         self.assertEqual(len(f.calls), 3)
         self.assertIn("night window", out["firstbuyers"])
@@ -700,7 +709,8 @@ class Main(Base):
     def test_idle_night_and_status(self):
         lines = []
         f = FakeHelius({})
-        fb.main(con=self.con, fetch=f, night_fn=lambda: True, cfg=ON, log=lines.append, reading=False)
+        fb.main(con=self.con, fetch=f, night_fn=lambda: True, cfg=ON, log=lines.append, reading=False,
+                brake_fn=lambda now: 1.0)
         self.assertEqual(self.kv("helius:idle"), fb.night_key())
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
