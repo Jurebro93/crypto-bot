@@ -170,7 +170,7 @@ def trades_period(created, now=None):
 
 
 EARLY_S = 300        # "early buyers" of sold_30m_share: the wallets that bought in the first 5 minutes
-FIRST_N = 10         # 10.12. (Helius plan): first buyers kept per pool (hkanaliza.FIRST_N reads 10)
+FIRST_N = 10         # 10.12. (Helius plan): first buyers kept per pool (the hackathon analysis reads 10)
 
 
 def sniper_summary(first, created):
@@ -213,14 +213,15 @@ _FB_WARNED = set()
 def _gecko_first_buyers(con, pool, first, pages, keep_trades):
     """10.12. (Helius plan, Faza 0): the first FIRST_N buyers of a read that reached back to the graduation go to
     early_trades (the first buy of each; all trades are there already when the early_trades switch is on) and the pool
-    gets an fb_read row (src 'gecko'), so hkanaliza, the wallets page and the token check keep getting first buyers
-    while the raw trades stay paused (8.12., disk). A pool whose first buyers Helius already read (status ok / empty)
-    is left as it is. Never raises: the sniper summary of the same read is already stored."""
+    gets an fb_read row (src 'gecko'), so the hackathon analysis, the wallets page and the token check keep getting
+    first buyers while the raw trades stay paused (8.12., disk). A pool whose first buyers Helius already read (status
+    ok / empty) is left as it is. Never raises: the sniper summary of the same read is already stored."""
     try:
         r = con.execute("SELECT status FROM fb_read WHERE pool=?", (pool,)).fetchone()
         if r is not None and r[0] in ("ok", "empty"):
             return 0
-        # CoinGecko's timestamps are whole seconds: same-second buys in the order hkanaliza._first_buyers sorts them
+        # CoinGecko's timestamps are whole seconds: same-second buys in the order the hackathon analysis sorts them
+        # (ts, wallet)
         fb = first_buys(sorted((t for t in first if t[3] == "buy"), key=lambda t: (t[2], t[1] or "", t[0] or "")))
         if not keep_trades:
             con.executemany("INSERT OR IGNORE INTO early_trades VALUES (?,?,?,?,?,?,?,?)",

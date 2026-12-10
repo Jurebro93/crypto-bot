@@ -308,8 +308,8 @@ def read_pool(fetch, mode, pool, mint, created, max_pages):
 # ---------- what is due ----------------------------------------------------------------------------------------------
 
 def _universe_sql(extra=""):
-    """The tracker's graduations as hkanaliza counts them (longtail/lt2.fates): a launchpad pool with a creation time
-    and candles or readings, the earliest pool of its token, older than MIN_AGE_S."""
+    """The tracker's graduations as the hackathon analysis counts them (longtail/lt2.fates): a launchpad pool with a
+    creation time and candles or readings, the earliest pool of its token, older than MIN_AGE_S."""
     return ("SELECT p.pool, p.token, p.created_ts FROM pools p WHERE p.launchpad IS NOT NULL AND p.launchpad != '' "
             "AND p.created_ts IS NOT NULL AND p.created_ts <= :young AND p.token IS NOT NULL AND p.token != '' "
             "AND NOT EXISTS (SELECT 1 FROM pools q WHERE q.token = p.token AND q.created_ts < p.created_ts) "
