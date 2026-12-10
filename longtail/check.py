@@ -16,7 +16,10 @@ checks per visitor per hour (a salted hash of the visitor, never stored or logge
 failures in a row pause that source for 10 min; a bot never triggers a live call.
 
 Never: SOLANA_RPC_URL (the real-money RPC), a signature, a trade, a wallet address in the result (the input when it is
-not a mint, authorities, holders, buyers), the API key in any output, a weight, threshold or formula in the text.
+not a mint, authorities, holders), the API key in any output, a weight or formula in the text.
+10.12. (Helius plan; owner 9.12.2026, Hackathon klaster: addresses public on the token check as facts with an explorer
+link, thresholds as past measurements with n): the first buyers after graduation and each one's earlier record, from
+the database and the analysis' first-buyer file (_first10), never a call.
 One exception (owner, 8.12.2026, "Prikaži sve javno"; Graduation Survival 2): the wallet that launched the token, with
 its earlier graduations the tracker followed, as counts and dates next to the rate of all graduations of the same
 months. Never a label on the wallet, never a link to a person; a program-derived address, a wallet the tracker's
@@ -464,9 +467,11 @@ def _db_token(con, mint):
 
 def _db_extra(con, pool):
     from ui import longtailpub as LT
-    sn = LT._q(con, "SELECT top5_buy_share FROM snipers WHERE pool=? AND n_trades > 0", pool)
+    # 10.12. (Helius plan): the top-5 share also for an older graduation whose first 30 minutes were read from Solana
+    # (early30), in the tracker's order (ui/longtailpub.first30_rows)
+    top5 = LT.top5_of(con, pool)
     liq = LT._q(con, "SELECT liq FROM obs WHERE pool=? AND liq IS NOT NULL ORDER BY ts DESC LIMIT 1", pool)
-    return (sn[0][0] if sn else None), (liq[0][0] if liq else None)
+    return top5, (liq[0][0] if liq else None)
 
 
 # ---------- CoinGecko (live) ----------------------------------------------------------------------------------------
@@ -760,6 +765,117 @@ def _creator(res, con, db, rpc_part, d_lt2):
     out["wallet"] = who if _may_show(m, con, who, out["hist"]) else None
 
 
+# ---------- 10.12. (Helius plan): the first buyers after graduation and their earlier record ----------------------------
+# Owner, 9.12. (Hackathon klaster): wallet addresses are public on the token check as facts with an explorer link, never
+# a label. The first FIRST_N distinct buyers in the graduation pool come from the analysis' first-buyer file
+# (longtail/hkanaliza.write_fb, rewritten with the analysis every few hours; primary-key reads only). A pool read since
+# then is looked up in the newest FRESH_ROWS rows of early_trades only (a bounded rowid range: the table has millions
+# of rows and no index on pool), and only when its first buyers were read in full (fb_read 'ok' or a complete trades
+# read). Each buyer's earlier record: graduations in the file where it was also among the first buyers and whose first
+# week had ended before this token graduated (how many reached 2x, how many died in that week). 0 outside calls.
+FRESH_ROWS = 50_000
+
+
+def _fb_file(db=None):
+    """(read-only connection, meta) of the analysis' first-buyer file, or None (missing, unreadable, other version)."""
+    from longtail import hkanaliza as HK
+    from ui import longtailpub as LT
+    path = HK.fb_path(db or LT.db_path())
+    if not os.path.isfile(path):
+        return None
+    try:
+        c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+    except sqlite3.Error:
+        return None
+    try:
+        meta = dict(c.execute("SELECT key, value FROM meta").fetchall())
+        if meta.get("v") == str(HK.FB_V):
+            return c, meta
+    except sqlite3.Error:
+        pass
+    c.close()
+    return None
+
+
+def _fb_fresh(con, pool, mark, src=None):
+    """The first FIRST_N distinct buyers of a pool from early_trades rows after `mark` (at most the newest
+    FRESH_ROWS rows), as (wallet, first buy ts) in the analysis' order (time, then address); [] when none. src: where
+    the pool's first buyers come from (only that read's rows, hkanaliza._row_kind_ok). 10.12. (review): a pool whose
+    rows start right at the range's lower edge, where FRESH_ROWS (not the mark) set it, may have earlier rows below it:
+    [] then (nothing shown) rather than later buyers shown as the first."""
+    from longtail import hkanaliza as HK
+    from ui import longtailpub as LT
+    hi = (LT._q(con, "SELECT MAX(rowid) FROM early_trades") or [[0]])[0][0] or 0
+    mark = int(mark or 0)
+    lo = max(mark, hi - FRESH_ROWS)
+    if hi <= lo:
+        return []
+    first, low = {}, None
+    for rid, w, ts, usd in LT._q(con, "SELECT rowid, wallet, ts, usd FROM early_trades WHERE rowid > ? AND rowid <= ? "
+                                      "AND pool = ? AND side = 'buy'", lo, hi, pool):
+        if not HK._row_kind_ok(src, usd):
+            continue
+        low = rid if low is None else min(low, rid)
+        if w and ts is not None and (w not in first or ts < first[w]):
+            first[w] = ts
+    if low is not None and low == lo + 1 and lo > mark:
+        return []
+    return sorted(first.items(), key=lambda x: (x[1], x[0]))[:HK.FIRST_N]
+
+
+def _first10(res, con):
+    """res["first10"] = {"state": "ok" | "empty" | "none", "src", "buyers": [{"wallet" (None when it may not be
+    shown), "after_s", "prior": {"n", "x2", "dead"} or None}], "with_record", "good", "dead_rec", "first_n"}."""
+    from longtail import hkanaliza as HK
+    from longtail import lt2
+    from ui import longtailpub as LT
+    pool, created = res.get("pool"), res.get("created_ts")
+    out = {"state": "none", "src": None, "buyers": [], "with_record": 0, "good": 0, "dead_rec": 0,
+           "first_n": HK.FIRST_N, "records": False}
+    res["first10"] = out
+    if not pool or not created:
+        return
+    st = LT._q(con, "SELECT src, status FROM fb_read WHERE pool=?", pool) if con is not None else []
+    full = LT._q(con, "SELECT 1 FROM snipers WHERE pool=? AND complete = 1", pool) if con is not None else []
+    # 10.12. (review): as hkanaliza._fb_src, the pool's fb_read row decides when it has one ('ok' only); a complete
+    # trades read counts only for a pool without one
+    if st:
+        read_ok = st[0][1] == "ok"
+        out["src"] = (st[0][0] or "?") if read_ok else None
+    else:
+        read_ok = bool(full)
+        out["src"] = "trades" if full else None
+    f = _fb_file()
+    fc, meta = f if f else (None, {})
+    try:
+        rows = fc.execute("SELECT wallet, ts FROM fb WHERE pool=? ORDER BY rank", (pool,)).fetchall() if fc else []
+        if not rows and read_ok and con is not None:
+            rows = _fb_fresh(con, pool, meta.get("mark"), out["src"])
+        if not rows:
+            out["state"] = "empty" if st and st[0][1] == "empty" else "none"
+            return
+        show = lt2.show_wallets()
+        hidden = lt2.not_shown() if show else set()
+        for w, ts in rows[:HK.FIRST_N]:
+            prior = None
+            if fc is not None:
+                n, x2, dead = fc.execute("SELECT COUNT(*), COALESCE(SUM(x2), 0), COALESCE(SUM(dead), 0) FROM rec "
+                                         "WHERE wallet=? AND fin_ts < ? AND pool != ?", (w, created, pool)).fetchone()
+                prior = {"n": int(n), "x2": int(x2), "dead": int(dead)}
+                if n >= HK.GOOD_PRIOR_N:
+                    out["with_record"] += 1
+                    out["good"] += int(x2 / n >= HK.GOOD_PRIOR_X2)
+                if n >= HK.DEAD_PRIOR_N:
+                    out["dead_rec"] += int(dead / n >= HK.DEAD_PRIOR_SHARE)
+            out["buyers"].append({"wallet": w if show and HK._listable(w, hidden) else None,
+                                  "after_s": max(0, int(ts) - int(created)), "prior": prior})
+        out["state"] = "ok"
+        out["records"] = fc is not None
+    finally:
+        if fc is not None:
+            fc.close()
+
+
 # ---------- LT2: rug in the first 6 hours, similar tokens later ------------------------------------------------------------
 # Read from the tracker's row and from summary()["lt2"]: no outside call. Nothing here without longtail.lt2.
 
@@ -850,7 +966,7 @@ def _blank(now):
             "age_h": None, "in_sample": False, "fate": None, "path": [], "path_src": None, "cond": [], "similar": None,
             "first_buyers": None, "solana": {"error": "unavailable"}, "liq_usd": None, "limited": None,
             "sample": None, "note": None, "fdv0": None, "creator": None, "rug": None, "similar_long": None,
-            "calls": {"cg": 0, "rpc": 0, "cached": False}, "checked_ts": int(now)}
+            "first10": None, "calls": {"cg": 0, "rpc": 0, "cached": False}, "checked_ts": int(now)}
 
 
 def _valid(text):
@@ -1086,7 +1202,8 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
         d_lt2 = (data or {}).get("lt2")
         for key, fill in (("creator", lambda: _creator(res, con, db, rpc_part, d_lt2)),
                           ("rug", lambda: _rug(res, db, d_lt2)),
-                          ("similar_long", lambda: _similar_long(res, d_lt2))):
+                          ("similar_long", lambda: _similar_long(res, d_lt2)),
+                          ("first10", lambda: _first10(res, con))):   # 10.12. (Helius plan)
             try:   # LT2: database and summary only, never a call; a failure leaves the answer as it was
                 fill()
             except Exception:  # noqa: BLE001
@@ -1151,9 +1268,9 @@ T = {
         "risky": "; Token-2022 features that let the issuer move, freeze or tax tokens: {ext}",
         "sol_na": "Solana read unavailable right now.",
         "sol_paused": "Live Solana read is paused for today.",
-        "top5_hi": "The top 5 first buyers took {s} of the buying in the first 30 minutes: more concentrated than "
+        "top5_hi": "The 5 largest buyers of the first 30 minutes took {s} of the buying: more concentrated than "
                    "{p} of the graduations we measured.",
-        "top5_lo": "The top 5 first buyers took {s} of the buying in the first 30 minutes: less concentrated than "
+        "top5_lo": "The 5 largest buyers of the first 30 minutes took {s} of the buying: less concentrated than "
                    "{p} of the graduations we measured.",
         "d24": "24 h", "d168": "7 days",
         # LT2: who launched it (the wording says where the address comes from)
@@ -1202,6 +1319,27 @@ T = {
         "sl_th_band": "Market value just before the crash", "sl_th_n": "Rugs", "sl_th_share": "Share",
         "sl_b0": "under $30k", "sl_b1": "$30k to $50k", "sl_b2": "$50k to $100k", "sl_b3": "$100k to $250k",
         "sl_b4": "$250k to $1M", "sl_b5": "$1M or more",
+        # 10.12. (Helius plan): the first buyers after graduation (owner, 9.12.: addresses as facts with an explorer
+        # link, thresholds as past measurements)
+        "fb_h": "First buyers after graduation",
+        "fb_lead": "The first {n} wallets that bought in the graduation pool, in order, with each one's earlier "
+                   "record: graduations in our data where the same wallet was also among the first {k} buyers and "
+                   "whose first week had ended before this token graduated.",
+        "fb_th": "Wallet|First buy|Earlier tokens|Reached 2×|Died in their first week",
+        "fb_hidden": "address not shown",
+        "fb_sum": "{k} of these {n} wallets had {m} or more earlier tokens: for {g} of them half or more reached 2×, "
+                  "for {d} of them {p} or more died.",
+        "fb_sum_none": "None of these {n} wallets had {m} or more earlier tokens in our data.",
+        "fb_src_trades": "Read from every trade of the first 30 minutes (CoinGecko).",
+        "fb_src_gecko": "Read from the pool's trades back to the graduation (CoinGecko).",
+        "fb_src_helius": "Read from Solana's transaction history from the moment the pool opened.",
+        "fb_none": "The first buyers of this graduation are not in our data yet.",
+        "fb_empty": "The read of this graduation's first trades found no buys.",
+        "fb_norec": "Earlier records are added with the next analysis run.",
+        "fb_note": "Facts from our data with explorer links. No wallet is labelled, and a past record says nothing "
+                   "certain about this token.",
+        "fb_link": "What these records showed as a condition in the past",
+        "fb_s": "+{n} s", "fb_min": "+{n} min", "fb_hr": "+{n} h",
     },
     "hr": {
         "invalid": "To nije adresa Solana tokena.",
@@ -1250,9 +1388,9 @@ T = {
         "risky": "; Token-2022 mogućnosti kojima izdavatelj može micati, zamrzavati ili oporezivati tokene: {ext}",
         "sol_na": "Čitanje sa Solane trenutno nije dostupno.",
         "sol_paused": "Čitanje sa Solane uživo pauzirano je za danas.",
-        "top5_hi": "Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: koncentriranije nego {p} izmjerenih "
+        "top5_hi": "5 najvećih kupaca prvih 30 minuta uzelo je {s} kupnji: koncentriranije nego {p} izmjerenih "
                    "bondanja.",
-        "top5_lo": "Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: manje koncentrirano nego {p} "
+        "top5_lo": "5 najvećih kupaca prvih 30 minuta uzelo je {s} kupnji: manje koncentrirano nego {p} "
                    "izmjerenih bondanja.",
         "d24": "24 h", "d168": "7 dana",
         "cr_h": "Tko ga je lansirao",
@@ -1298,6 +1436,25 @@ T = {
         "sl_th_band": "Tržišna vrijednost neposredno prije pada", "sl_th_n": "Rugovi", "sl_th_share": "Udio",
         "sl_b0": "ispod 30k $", "sl_b1": "30k do 50k $", "sl_b2": "50k do 100k $", "sl_b3": "100k do 250k $",
         "sl_b4": "250k do 1M $", "sl_b5": "1M $ ili više",
+        "fb_h": "Prvi kupci nakon bondanja",
+        "fb_lead": "Prvih {n} novčanika koji su kupili u poolu nakon bondanja, redom, i ranija povijest svakog od njih: "
+                   "bondanja u našim podacima u kojima je isti novčanik također bio među prvih {k} kupaca i čiji je "
+                   "prvi tjedan završio prije nego što je ovaj token bondao.",
+        "fb_th": "Novčanik|Prva kupnja|Raniji tokeni|Doseglo 2×|Umrlo u prvom tjednu",
+        "fb_hidden": "adresa nije prikazana",
+        "fb_sum": "{k} od ovih {n} novčanika ima {m} ili više ranijih tokena: kod {g} je pola ili više doseglo 2×, "
+                  "kod {d} je {p} ili više umrlo.",
+        "fb_sum_none": "Nijedan od ovih {n} novčanika nema {m} ili više ranijih tokena u našim podacima.",
+        "fb_src_trades": "Pročitano iz svih tradeova prvih 30 minuta (CoinGecko).",
+        "fb_src_gecko": "Pročitano iz tradeova poola unatrag do bondanja (CoinGecko).",
+        "fb_src_helius": "Pročitano iz povijesti transakcija na Solani od otvaranja poola.",
+        "fb_none": "Prvi kupci ovog bondanja još nisu u našim podacima.",
+        "fb_empty": "Čitanje prvih tradeova ovog bondanja nije našlo nijednu kupnju.",
+        "fb_norec": "Ranija povijest dodaje se sa sljedećim izračunom analize.",
+        "fb_note": "Činjenice iz naših podataka s poveznicama na explorer. Nijedan novčanik nije označen, a prošla "
+                   "povijest ne govori ništa sigurno o ovom tokenu.",
+        "fb_link": "Što su te povijesti pokazale kao uvjet u prošlosti",
+        "fb_s": "+{n} s", "fb_min": "+{n} min", "fb_hr": "+{n} h",
     },
 }
 
@@ -1452,6 +1609,50 @@ def creator_lines(res, lang="en"):
                     bits.append(t["cr_f_" + it["fate"]])
                     rows.append({"name": it.get("name"), "pool": it.get("pool"), "text": " · ".join(bits)})
     return {"who": who, "wallet": w, "facts": facts, "rows": rows, "note": bool(w)}
+
+
+def _after(sec, lang):
+    t = T[lang]
+    if sec < 60:
+        return t["fb_s"].format(n=int(sec))
+    if sec < 3600:
+        return t["fb_min"].format(n=int(sec // 60))
+    return t["fb_hr"].format(n=int(sec // 3600))
+
+
+def first10_lines(res, lang="en"):
+    """10.12. (Helius plan): the first-buyer block as text for the page, or None when the result has no such part
+    (not a graduation). {"state", "h", "msg"} for "none" / "empty"; for "ok" also "lead", "th", "rows" [{"wallet"
+    (the address or None), "after", "n", "x2", "dead"} (counts as text, "–" without a record)], "sum", "src",
+    "note". Counts, times and thresholds as past facts only: no label, no advice."""
+    from longtail import hkanaliza as HK
+    from ui import longtailpub as LT
+    f, t = res.get("first10"), T[lang]
+    if not isinstance(f, dict) or res.get("state") != "graduated":
+        return None
+    st = f.get("state")
+    if st != "ok" or not f.get("buyers"):
+        return {"state": st if st == "empty" else "none", "h": t["fb_h"],
+                "msg": t["fb_empty" if st == "empty" else "fb_none"]}
+    bs = f["buyers"]
+    rows = []
+    for b in bs:
+        p = b.get("prior")
+        rows.append({"wallet": _valid(b.get("wallet")), "after": _after(b.get("after_s") or 0, lang),
+                     "n": _num(p["n"], lang) if p else "–", "x2": _num(p["x2"], lang) if p else "–",
+                     "dead": _num(p["dead"], lang) if p else "–"})
+    m = HK.GOOD_PRIOR_N
+    if not f.get("records"):
+        summ = t["fb_norec"]
+    elif f.get("with_record"):
+        summ = t["fb_sum"].format(k=_num(f["with_record"], lang), n=_num(len(bs), lang), m=m,
+                                  g=_num(f.get("good") or 0, lang), d=_num(f.get("dead_rec") or 0, lang),
+                                  p=LT._pct(HK.DEAD_PRIOR_SHARE, lang))
+    else:
+        summ = t["fb_sum_none"].format(n=_num(len(bs), lang), m=m)
+    return {"state": "ok", "h": t["fb_h"], "lead": t["fb_lead"].format(n=_num(len(bs), lang), k=f.get("first_n")),
+            "th": t["fb_th"].split("|"), "rows": rows, "sum": summ, "src": t.get(f"fb_src_{f.get('src')}", ""),
+            "note": t["fb_note"]}
 
 
 def rug_line(res, lang="en"):

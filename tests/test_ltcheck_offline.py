@@ -656,7 +656,7 @@ class WithDb(Base):
         top5 = self.con.execute("SELECT top5_buy_share FROM snipers WHERE pool=?", (r0["pool"],)).fetchone()[0]
         data, _ = LT.summary()
         self.assertEqual(r["first_buyers"]["pct"], LT.percentile(data["top5_q"], top5))
-        self.assertTrue(any("top 5 first buyers" in x for x in K.reasons(r, "en")))
+        self.assertTrue(any("5 largest buyers of the first 30 minutes" in x for x in K.reasons(r, "en")))
 
     def test_old_token_past_window(self):
         r0 = self._valid(lambda r: NOW - r["created_ts"] > 8 * 86400)

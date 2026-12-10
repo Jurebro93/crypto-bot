@@ -9,8 +9,9 @@ Solana call, with its own cap, breakers, per-visitor limit and bot rule); this m
 small inline SVG draws the token's path since graduation from the points the check returned (spark_svg, 0 calls).
 
 Never: the pasted text in the URL path (the form is a POST to the same path), the pasted text echoed back when it is
-not a token, a wallet address on the page (one exception, owner 8.12.2026: the wallet that launched the token, as a
-block explorer link next to counts and dates of its earlier graduations; see _creator), anything stored. GET carries only what our own links carry: ?token=<mint>,
+not a token, a wallet address on the page (exceptions: owner 8.12.2026, the wallet that launched the token, as a
+block explorer link next to counts and dates of its earlier graduations, see _creator; owner 9.12.2026, Hackathon
+klaster, the first buyers after graduation with their earlier record, see _first10), anything stored. GET carries only what our own links carry: ?token=<mint>,
 ?pool=<pool> (the pool is resolved from the tracker's database only) and ?example=rug|creator (9.12., HK5: a real
 graduation the tracker picked, resolved again on each request; the link itself carries no address). The page is noindex, nofollow, no-store,
 without a canonical link, not in the sitemap; run_ui calls handle() before ui/public.route (integrator hook).
@@ -142,6 +143,8 @@ font-weight:400;color:var(--mut)}
 line-height:1.5;overflow-wrap:anywhere}.ltc-scroll{overflow-x:auto;max-width:100%}
 .ltc-sl table{border-collapse:collapse;font-size:14px;margin:6px 0}.ltc-sl th,.ltc-sl td{padding:4px 12px 4px 0;
 text-align:left;border-bottom:1px solid var(--line)}.ltc-sl .num{text-align:right;font-variant-numeric:tabular-nums}
+.ltc-fb table{border-collapse:collapse;font-size:14px;margin:6px 0}.ltc-fb th,.ltc-fb td{padding:4px 12px 4px 0;
+text-align:left;border-bottom:1px solid var(--line)}.ltc-fb .num{text-align:right;font-variant-numeric:tabular-nums}
 .ltc-sp{margin:10px 0 8px;max-width:400px}.ltc-sp svg{display:block;width:100%;height:auto;max-width:100%}
 .ltc-sp text{font:12px Inter,system-ui,sans-serif;fill:var(--mut)}.ltc-sp .ax{stroke:var(--line)}
 .ltc-sp .gl{stroke:var(--line)}.ltc-sp .r{stroke:var(--mut)}
@@ -366,6 +369,40 @@ def _creator(res, lang):
         return ""
 
 
+def _first10(res, lang):
+    """10.12. (Helius plan): the first buyers after graduation and each one's earlier record, as the core returned them
+    (database and the analysis' first-buyer file only, 0 outside calls), or "". Owner, 9.12. (Hackathon klaster):
+    addresses as links to the block explorer with the full address in the title, no label on any wallet."""
+    try:
+        from longtail import check as K
+        c = K.first10_lines(res, lang)
+        if not c or c["state"] == "none":   # nothing read for this pool yet: no block rather than a promise
+            return ""
+        if c["state"] != "ok":
+            return f"<div class=ltc-cb><h2>{esc(c['h'])}</h2><p class=ltc-t>{esc(c['msg'])}</p></div>"
+        t = K.T[lang]
+        rows = []
+        for r in c["rows"]:
+            w = _addr(r.get("wallet"))
+            who = (f"<a href=\"https://solscan.io/account/{w}\" rel=\"nofollow noopener\" target=_blank "
+                   f"title=\"{w}\"><code>{esc(short_addr(w))}</code></a>" if w else f"<span>{esc(t['fb_hidden'])}</span>")
+            rows.append(f"<tr><td>{who}</td><td class=num>{esc(r['after'])}</td><td class=num>{esc(r['n'])}</td>"
+                        f"<td class=num>{esc(r['x2'])}</td><td class=num>{esc(r['dead'])}</td></tr>")
+        th = "".join(f"<th{' class=num' if i else ''}>{esc(h)}</th>" for i, h in enumerate(c["th"]))
+        link = ""
+        try:
+            from ui import hkpages
+            link = (f" <a href=\"{hkpages.path_of('what', lang)}#tested\">{esc(t['fb_link'])} →</a>")
+        except Exception:  # noqa: BLE001 - the block stands without the link
+            link = ""
+        return (f"<div class='ltc-cb ltc-fb'><h2>{esc(c['h'])}</h2><p>{esc(c['lead'])}</p>"
+                f"<div class=ltc-scroll><table><thead><tr>{th}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
+                f"<p>{esc(c['sum'])}</p><p class=ltc-t>{esc(' '.join(x for x in (c['src'], c['note']) if x))}{link}</p>"
+                "</div>")
+    except Exception:  # noqa: BLE001 - the result stands without the block
+        return ""
+
+
 def _rug(res, lang):
     """LT2: one line saying whether the token was a rug in its first 6 hours (from the tracker's row), or ""."""
     try:
@@ -576,6 +613,7 @@ def _result(res, lang, path, con=None):
         parts.append("<ul>" + "".join(f"<li>{esc(r)}</li>" for r in rs) + "</ul>")
     parts.append(_rug(res, lang))
     parts.append(_creator(res, lang))
+    parts.append(_first10(res, lang))   # 10.12. (Helius plan)
     parts.append(_similar(res, lang, con))
     parts.append(_similar_long(res, lang))
     if res.get("checked_ts"):
