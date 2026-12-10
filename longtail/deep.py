@@ -177,7 +177,8 @@ def sniper_summary(first, created):
     """(n_trades, n_buyers, buy_usd_5m, top5_buy_share, sold_30m_share) of the trades of a pool's first 30 minutes.
     first: (tx, wallet, ts, side, usd, sol, tokens) inside [created, created + window]. 10.12. (Helius plan): the one
     definition of the sniper summary, used by snipers() below for CoinGecko's trades and by longtail/firstbuyers.py
-    (early30) for Helius' trades, so both columns mean exactly the same:
+    (early30) for Helius' trades, so both apply the same formula (each to its source's wallets: CoinGecko's signer,
+    Helius' token-account owner; see the early30 note in longtail/store.py):
       top5_buy_share = the 5 wallets with the largest buy volume, their share of all buy volume in the window;
       sold_30m_share = of the wallets with a buy in the first EARLY_S seconds, the share that has a sell in the window.
     The volume is column 4 (CoinGecko: USD; Helius: the SOL that went into the pool); a share, so the unit cancels."""

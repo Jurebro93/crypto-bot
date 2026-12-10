@@ -84,15 +84,22 @@ CREATE TABLE IF NOT EXISTS helius_spend (night TEXT, job TEXT, credits INTEGER, 
 #   fb_read   one row per pool whose first buyers were read: src 'gecko' (the CoinGecko trades read of deep.snipers,
 #             only when it reached back to the graduation) or 'helius'; status ok | empty | partial | error; n = first
 #             buyers stored in early_trades (at most 10, the first buy of each, side 'buy'); pages read; credits =
-#             Helius credits (0 for gecko).
+#             Helius credits (0 for gecko). The wallet depends on the source: 'gecko' rows carry CoinGecko's
+#             tx_from_address (the transaction's signer), 'helius' rows the owner of the token account that received
+#             the tokens. On an ordinary buy (the buyer signs and receives) that is the same wallet; on a relayed or
+#             bundled buy it is not (one payer, several receiving owners).
 #   early30   the first 30 minutes of a sampled graduation read from Helius, summary only (raw trades are not kept).
-#             top5_share and sold30_share are EXACTLY snipers.top5_buy_share and snipers.sold_30m_share (one function,
-#             deep.sniper_summary, computes both): top5_share = the 5 biggest buyers' share of the buy volume in
-#             [created, created + 30 min]; sold30_share = of the wallets that bought in the first 5 minutes, the share
-#             that sold in the 30 minutes. The volume is the SOL that went into the pool (CoinGecko's USD volume in
-#             snipers; a ratio, so the unit cancels). window_s = the seconds of the window the read covered (1800 when
-#             status ok); status partial = the page cap stopped the read before the window's end: its shares are not
-#             the definition and must not be used as one.
+#             top5_share and sold30_share use the formula of snipers.top5_buy_share and snipers.sold_30m_share (one
+#             function, deep.sniper_summary, computes both): top5_share = the 5 biggest buyers' share of the buy
+#             volume in [created, created + 30 min]; sold30_share = of the wallets that bought in the first 5 minutes,
+#             the share that sold in the 30 minutes. The inputs are the source's own: the wallet (here the
+#             token-account owner, in snipers CoinGecko's signer, so on relayed or bundled buys top5_share here can
+#             come out lower) and the volume (here the SOL that went into the pool, 0 for a trade whose SOL cannot be
+#             told; in snipers CoinGecko's USD; a ratio, so the unit cancels). The 'calib' part of early30_sample
+#             measures how far the two sources differ on the same pools. window_s = the seconds of the window the read
+#             covered (1800 when status ok); status partial = the read stopped before the window's end (the page cap,
+#             or firstbuyers.hopeless: it could not have reached the end inside the cap): its shares are not the
+#             definition and must not be used as one; status error = the pool's own request kept failing.
 #   early30_sample  the frozen deterministic sample of early30 (part 'month' = spread over all months, 'calib' =
 #             graduations that also have a complete CoinGecko snipers row, to compare the two sources).
 #   helius_spend    Helius credits of these jobs per night (the Zagreb date of the 01-06 window) and job.
