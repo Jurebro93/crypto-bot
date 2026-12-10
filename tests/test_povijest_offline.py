@@ -101,6 +101,9 @@ class Queue(unittest.TestCase):
         # 8.12. (revizija 7.12., vlasnik odobrio prijedlog 2): the queue is paused by default behind its own switch;
         # these tests are about the queue when it is ON (tests/test_poslovi_povijest_offline.py covers the pause)
         self.c = dict(povijest.config(), ukljuceno=True)
+        # 10.12. (Helius plan): the pilot's own rules and cycle cap are tests/test_povijest_pilot_offline.py's; here the
+        # queue itself
+        self.c.update(pilot=None, kredita_ciklus=None)
 
     def tearDown(self):
         self.con.close()
@@ -165,7 +168,8 @@ class Queue(unittest.TestCase):
         self.assertEqual(r2["n"], 1)                                        # 90 used today, 90 left, 70 a wallet
         st = povijest.status(os.path.join(self.tmp.name, "w.db"), NOW)
         self.assertEqual(set(st), {"queue", "skipped", "scored", "scored_povijest", "profitable", "credits_today",
-                                   "cap_day", "last", "holders", "ukljuceno"})   # 8.12.: + the queue's own switch
+                                   "cap_day", "last", "holders", "ukljuceno", "pilot"})   # 8.12.: + the switch;
+        # 10.12.: + the pilot
         self.assertEqual(st["credits_today"], 120)
         self.assertEqual(st["last"]["kind"], "night")
         self.assertEqual(set(st["queue"]), set(povijest.SOURCES))

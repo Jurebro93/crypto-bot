@@ -8,6 +8,10 @@
   python3 run_longtail.py report            # longtail_data/site/index.html + survival.json
   python3 run_longtail.py lt2 crash --limit 5   # one step of one Graduation Survival 2 job, once, counted like in the
                                             # loop: life | crash | creators | capture | sellers | cohort
+  python3 run_longtail.py helius            # 10.12. (Helius plan): the night read of first buyers, then of the first
+                                            # 30 minutes of a sample (longtail/firstbuyers.py; 01-06 Zagreb only, caps
+                                            # inside; run_sched.py starts it); helius firstbuyers | window30 [--limit N]
+                                            # one mode; helius status; helius reset:<mode> after a stopped pilot
 
 Without any key (the judge path; longtail_sample/ only, never longtail_data/):
   python3 run_longtail.py sample            # load longtail/sample_pools.tsv keyless -> longtail_sample/survival.db + site/
@@ -37,10 +41,12 @@ def main(argv=None):
         print(f"sentry: {type(e).__name__}: {e}", flush=True)
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["discover", "refresh", "finalize", "backfill", "run", "jobs", "report",
-                                    "sample", "serve", "lt2"])
+                                    "sample", "serve", "lt2", "helius"])
     ap.add_argument("what", nargs="?", default=None,
-                    help="lt2: which step to run once (life, crash, creators, capture, sellers, cohort)")
-    ap.add_argument("--limit", type=int, default=None, help="lt2: at most this many calls in the step")
+                    help="lt2: which step to run once (life, crash, creators, capture, sellers, cohort); helius: "
+                         "firstbuyers | window30 | status | reset:<mode> (none: both modes)")
+    ap.add_argument("--limit", type=int, default=None,
+                    help="lt2: at most this many calls in the step; helius: at most this many graduations a mode")
     ap.add_argument("--from", dest="hmax", type=int, default=336, help="backfill: hours ago, oldest")
     ap.add_argument("--to", dest="hmin", type=int, default=168, help="backfill: hours ago, newest")
     ap.add_argument("--pages", type=int, default=10)
@@ -64,6 +70,9 @@ def main(argv=None):
         return _serve(a)
     if a.cmd == "lt2":
         return _lt2(a)
+    if a.cmd == "helius":   # no CoinGecko or RPC client: Helius only, through longtail/firstbuyers.py
+        from longtail import firstbuyers
+        return firstbuyers.main(a.what, limit=a.limit)
     gk = Gecko()
     rpc = None if a.no_rpc else Rpc()
     con = store.connect()

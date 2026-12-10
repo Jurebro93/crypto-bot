@@ -1031,18 +1031,23 @@ class JudgeAuditPages(unittest.TestCase):
 
     def test_spot_says_how_to_use_the_first_buyer_condition(self):
         d, w = self.winner()
-        for lang, want, path in (("en", "the token check does not show first buyers yet", "/hackathon/wallets"),
-                                 ("hr", "provjera tokena još ne prikazuje prve kupce", "/hr/hackathon/novcanici")):
+        # 10.12. (Helius plan): the token check now lists a graduation's first 10 buyers with their record
+        from ui import ltcheck
+        for lang, want, path in (("en", "can be checked on a graduated token with the token check", "/hackathon/wallets"),
+                                 ("hr", "može se provjeriti na bondanom tokenu provjerom tokena",
+                                  "/hr/hackathon/novcanici")):
             h = K.render_winner(lang, d, w)
             spot = h.split("id=spot", 1)[1].split("<h2", 1)[0]
             self.assertIn(want, _plain(spot), lang)
             self.assertIn(f'href="{path}"', spot, lang)
+            self.assertIn(f'href="{ltcheck.PATHS[lang]}"', spot, lang)
+            self.assertNotIn("does not show first buyers", _plain(spot), lang)
         w["spot_factors"] = ["calls1"]
-        self.assertNotIn("first buyers yet", _plain(K.render_winner("en", d, w)))
+        self.assertNotIn("first 10 buyers", _plain(K.render_winner("en", d, w)))
         del w["spot_factors"]                                             # an older cache: from the lines
         w["spot_next"] = ["Same entry and conditions: In the past, tokens with a first buyer whose earlier tokens "
                           "went 2x at least half the time (3+ finished tokens) went 2x (n = 40)."]
-        self.assertIn("first buyers yet", _plain(K.render_winner("en", d, w)))
+        self.assertIn("first 10 buyers", _plain(K.render_winner("en", d, w)))
 
     def test_spot_says_the_wallets_page_is_a_short_list(self):
         """9.12. (verifier): the Wallets page lists 15 wallets while the condition counts any first buyer with such a

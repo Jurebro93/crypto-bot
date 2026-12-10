@@ -352,6 +352,38 @@ def percentile(q, x):
     return round(below / len(q), 2)
 
 
+def first30_rows(con):
+    """{pool: {"top5_buy_share", "sold_30m_share", "n_buyers", "src"}}: the first 30 minutes of every graduation that
+    has a read of them. 10.12. (Helius plan): a trades read that reached the graduation (snipers.complete = 1) first,
+    then the summary read from Solana's history (early30, status 'ok': the whole window, with deep.snipers' two
+    definitions), then an incomplete trades read with trades in it (what the page counted before). Two small tables
+    (one row per pool), never early_trades: the refresh stays as cheap as before."""
+    out = {}
+    for r in _q(con, "SELECT pool, top5_buy_share, sold_30m_share, n_buyers, complete FROM snipers WHERE n_trades > 0"):
+        out[r[0]] = {"top5_buy_share": r[1], "sold_30m_share": r[2], "n_buyers": r[3], "src": "trades",
+                     "_complete": bool(r[4])}
+    for r in _q(con, "SELECT pool, top5_share, sold30_share, n_buyers FROM early30 WHERE status = 'ok' "
+                     "AND COALESCE(n_buys, 0) + COALESCE(n_sells, 0) > 0"):
+        old = out.get(r[0])
+        if old is None or not old["_complete"]:
+            out[r[0]] = {"top5_buy_share": r[1], "sold_30m_share": r[2], "n_buyers": r[3], "src": "early30",
+                         "_complete": True}
+    return out
+
+
+def top5_of(con, pool):
+    """The top-5 share of one pool's first 30 minutes (first30_rows' order: a complete trades read, early30, an
+    incomplete trades read), or None. Two primary-key reads."""
+    sn = _q(con, "SELECT top5_buy_share, complete FROM snipers WHERE pool=? AND n_trades > 0", pool)
+    if sn and sn[0][1]:
+        return sn[0][0]
+    e = _q(con, "SELECT top5_share FROM early30 WHERE pool=? AND status = 'ok' "
+                "AND COALESCE(n_buys, 0) + COALESCE(n_sells, 0) > 0", pool)
+    if e:
+        return e[0][0]
+    return sn[0][0] if sn else None
+
+
 def compute(con, now=None):
     """Everything the two pages show, as plain JSON-able data.
 
@@ -374,8 +406,7 @@ def compute(con, now=None):
         g = _group([r for r in rows if _bucket_fdv(r["fdv0"]) == b], now, entry=True)
         if g:
             out["fdv"][b] = g
-    sn = {r["pool"]: r for r in _q(con, "SELECT pool, top5_buy_share, sold_30m_share, n_buyers FROM snipers "
-                                        "WHERE n_trades > 0")}
+    sn = first30_rows(con)   # 10.12. (Helius plan): with the first 30 minutes read from Solana (early30)
     with_sn = [r for r in rows if r["pool"] in sn]
     out["n_snipers"] = len(with_sn)
     for key, col in (("top5", "top5_buy_share"), ("sold", "sold_30m_share")):
@@ -398,8 +429,20 @@ def compute(con, now=None):
     win = [r["created_ts"] for r in with_sn if r["created_ts"]]
     if win:
         out["first30_win"] = [min(win), max(win)]
-        out["first30_all"] = _lite([r for r in rows if r["created_ts"] and min(win) <= r["created_ts"] <= max(win)],
-                                   now, entry=False)
+        # 10.12. (Helius plan): how many graduations and months the section covers, and how many of them were read
+        # from Solana (early30: a sample spread over the older months)
+        n_chain = sum(1 for r in with_sn if sn[r["pool"]]["src"] == "early30")
+        out["first30_cover"] = {"n": len(with_sn), "months": len({_month(t) for t in win}), "from_ts": min(win),
+                                "to_ts": max(win), "n_chain": n_chain}
+        if n_chain:
+            # the section is no longer a run of days: a sample of older months next to the newest weeks, so "every
+            # graduation of the same days" would be every graduation, with another mix of months. The row to compare
+            # with is then the section's own graduations without the split (same months, same mix).
+            out["first30_all"] = _lite(with_sn, now, entry=False)
+            out["first30_all_kind"] = "section"
+        else:
+            out["first30_all"] = _lite([r for r in rows if r["created_ts"] and min(win) <= r["created_ts"] <= max(win)],
+                                       now, entry=False)
     out["top5_q"] = _quantiles([sn[r["pool"]]["top5_buy_share"] for r in with_sn
                                 if sn[r["pool"]]["top5_buy_share"] is not None])
     months = {}
@@ -911,9 +954,18 @@ T = {
         "earliest buyers sold within 30 minutes. A group is shown once it has enough tokens.",
         f30_g={"lt30": "under 30%", "30to60": "30-60%", "ge60": "60% or more"},
         # 8.12. (HK-UZORAK, H16a): what the section covers, and the same days without the split to compare with
-        f30_win="This section covers only graduations from {a} to {b}: CoinGecko returns a pool's trades for about "
-        "the last 30 days, so older graduations have no read of their first 30 minutes.",
+        f30_win="This section covers only graduations from {a} to {b} ({n}): CoinGecko returns a pool's trades for "
+        "about the last 30 days, so older graduations have no read of their first 30 minutes.",
         f30_all="All graduations of the same days",
+        # 10.12. (Helius plan): a sample spread over every month read from Solana's transaction history (review: the
+        # newest weeks too, where CoinGecko's read stopped short, so never "older ones"). Review 10.12.: only the
+        # formula is shared (longtail/store.py, the early30 note): the wallet differs on relayed or bundled buys
+        f30_mix="This section covers {n}, from {a} to {b}: {c} of them read from Solana's transaction history from the "
+        "moment the pool opened (a sample spread over the months), the rest from CoinGecko's trades, read within "
+        "about 30 days of the graduation. The same formula for both; the Solana read counts the wallet that received "
+        "the tokens, CoinGecko's the wallet that signed, so on bundled buys the two can differ.",
+        f30_all_sec="All graduations in this section",
+        f30_cnt=("{g} in {m}", "graduation", "graduations", "month", "months"),
         # 8.12. (HK-PLUS-ULAZI): the way into the token check from the first screen and from every live row
         ck_label="Just graduated? Check a token", ck_ph="Token address (mint)", ck_btn="Check", ck_row="check",
         ck_row_t="Check {name}",
@@ -976,9 +1028,15 @@ T = {
         "poola), preživljavanje po tome koliko su prvi kupci bili koncentrirani i koliko je najranijih kupaca prodalo "
         "unutar 30 minuta. Skupina se prikazuje kad ima dovoljno tokena.",
         f30_g={"lt30": "ispod 30 %", "30to60": "30–60 %", "ge60": "60 % ili više"},
-        f30_win="Ovaj odjeljak obuhvaća samo bondanja od {a} do {b}: CoinGecko vraća tradeove poola za otprilike "
-        "zadnjih 30 dana, pa starija bondanja nemaju čitanje prvih 30 minuta.",
+        f30_win="Ovaj odjeljak obuhvaća samo bondanja od {a} do {b} ({n}): CoinGecko vraća tradeove poola za "
+        "otprilike zadnjih 30 dana, pa starija bondanja nemaju čitanje prvih 30 minuta.",
         f30_all="Sva bondanja istih dana",
+        f30_mix="Ovaj odjeljak obuhvaća {n}, od {a} do {b}: od toga {c} iz povijesti transakcija na Solani, od "
+        "otvaranja poola (uzorak raspoređen po mjesecima), a ostala iz CoinGeckovih tradeova, pročitanih unutar "
+        "otprilike 30 dana od bondanja. Formula je ista za oba izvora; čitanje sa Solane broji novčanik koji je primio "
+        "tokene, CoinGeckovo novčanik koji je potpisao, pa se na paketnim (bundle) kupnjama to dvoje može razlikovati.",
+        f30_all_sec="Sva bondanja u ovom odjeljku",
+        f30_cnt=("{g} u {m}", ("bondanje", "bondanja", "bondanja"), ("mjesecu", "mjeseca", "mjeseci")),
         ck_label="Upravo bondao? Provjeri token", ck_ph="Adresa tokena (mint)", ck_btn="Provjeri", ck_row="provjeri",
         ck_row_t="Provjeri {name}",
     ),
@@ -1124,6 +1182,7 @@ T2 = {
         se_wait="Collecting: the wallets are counted in a night pass over these trades. The table appears here after "
                 "the first pass.",
         f30_h="The first 30 minutes", f30_note="Graduations of the same days, as found.",
+        f30_note_sec="Graduations as found.",
         mo_h="How complete each month is",
         mo_desc="Per graduation month, as found: share still alive at each age, graduations found per day and our "
                 "coverage of pump.fun migrations on Solana.",
@@ -1296,6 +1355,7 @@ T2 = {
         se_wait="Skupljamo: novčanici se broje u noćnom prolazu kroz te tradeove. Tablica se pojavljuje ovdje nakon "
                 "prvog prolaza.",
         f30_h="Prvih 30 minuta", f30_note="Bondanja istih dana, kako je nađeno.",
+        f30_note_sec="Bondanja kako je nađeno.",
         mo_h="Koliko je svaki mjesec potpun",
         mo_desc="Po mjesecu bondanja, kako je nađeno: udio još živih u svakoj dobi, nađena bondanja dnevno i naša "
                 "pokrivenost pump.fun migracija na Solani.",
@@ -1704,10 +1764,27 @@ def _first30_body(d, lang):
     # a copy computed before this version has neither and shows the section as before
     win, cmp_ = d.get("first30_win"), d.get("first30_all")
     if win and cmp_:
-        say = t["f30_win"].format(a=_date(win[0], lang), b=_date(win[1], lang))
+        cov = d.get("first30_cover") or {}
+        a, b = _date(win[0], lang), _date(win[1], lang)
+        if cov.get("n_chain"):   # 10.12. (Helius plan): older months read from Solana, compared with the section
+            say = t["f30_mix"].format(n=_f30_count(cov, lang), a=a, b=b, c=_num(cov["n_chain"], lang))
+        elif cov.get("n"):
+            say = t["f30_win"].format(a=a, b=b, n=_f30_count(cov, lang))
+        else:   # a copy computed before 10.12. has no count
+            say = t["f30_win"].replace(" ({n})", "").format(a=a, b=b)
+        label = t["f30_all_sec"] if d.get("first30_all_kind") == "section" else t["f30_all"]
         pre = (f"<p class=lt-note style='margin-bottom:10px'>{esc(say)}</p>"
-               f"<div class='lt-fig lt-bars'>{_f30_row(t['f30_all'], cmp_, lang)}</div>")
+               f"<div class='lt-fig lt-bars'>{_f30_row(label, cmp_, lang)}</div>")
     return pre + f"<div class=lt-sn>{''.join(boxes)}</div>"
+
+
+def _f30_count(cov, lang):
+    """"1,234 graduations in 3 months" / "1.234 bondanja u 3 mjeseca" (10.12.)."""
+    n, m = int(cov.get("n") or 0), int(cov.get("months") or 0)
+    f = T[lang]["f30_cnt"]
+    if lang == "hr":
+        return f[0].format(g=f"{_num(n, lang)} {_hr_form(n, *f[1])}", m=f"{_num(m, lang)} {_hr_form(m, *f[2])}")
+    return f[0].format(g=f"{_num(n, lang)} {f[1] if n == 1 else f[2]}", m=f"{_num(m, lang)} {f[3] if m == 1 else f[4]}")
 
 
 def first30_html(d, lang, sid="snipers", note="", title=None):
@@ -2481,7 +2558,10 @@ def _sec_sellers(d, x, lang):
 def _sec_first30(d, x, lang):
     if d.get("first30") is None:
         return ""
-    return first30_html(d, lang, sid="first30", note=T2[lang]["f30_note"], title=T2[lang]["f30_h"])
+    # 10.12. (Helius plan): with older months read from Solana the comparison row is the section itself, not "the same
+    # days"
+    note = T2[lang]["f30_note_sec" if d.get("first30_all_kind") == "section" else "f30_note"]
+    return first30_html(d, lang, sid="first30", note=note, title=T2[lang]["f30_h"])
 
 
 def _sec_months(d, x, lang):

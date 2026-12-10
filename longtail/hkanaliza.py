@@ -1,7 +1,8 @@
 """Hackathon analysis (9.12., HK-ANALIZA; owner: "Imaš povijesne podatke, poveži. Nema više čekanja."): measured,
 concrete conclusions for the judges' pages, from data MemeSonar already has, linked together.
 
-What it does, in one pass over the databases (all opened read-only; this module writes only its cache file):
+What it does, in one pass over the databases (all opened read-only; this module writes only its cache file and,
+10.12., the first-buyer file the token check reads, FB_NAME):
 
   population   every graduation of the tracker (longtail/lt2.fates: one row per token, the tracker's own death rule)
   entries      points in time at which someone could have entered: by age after bonding (AGE_ENTRIES hours), by the
@@ -131,8 +132,11 @@ FACTORS = (
     ("mentions", "a mention in the free X feed before the entry"),
     ("dex_paid", "a paid DexScreener order (profile, ad or boost) before the entry"),
     ("holder_growth", "holders up by half or more in the first hour"),
-    ("sniper_conc", "the top 5 first buyers taking half or more of the first 5 minutes' buys"),
-    ("early_dump", "half or more of the early buyers selling within 30 minutes"),
+    # 10.12. (Helius plan, Faza 0): the label said 5 minutes; deep.sniper_summary measures the buy volume of the first
+    # 30 minutes (top5_buy_share), as the tracker page says
+    ("sniper_conc", "the 5 biggest buyers taking half or more of the buy volume of the first 30 minutes"),
+    # 10.12. (Helius plan): the early buyers of early_dump are the first 5 minutes' buyers
+    ("early_dump", "half or more of the first 5 minutes' buyers selling within 30 minutes"),
     ("trending", "a place on CoinGecko's trending list before the entry"),
     ("liq_deep", f"liquidity of {LIQ_DEEP / 1000:.0f}k $ or more at graduation"),
 )
@@ -399,12 +403,28 @@ class _FB(tuple):
         return len(self) > 0
 
 
-def _first_buyers(lcon, pools):
+def _row_kind_ok(src, usd):
+    """10.12. (review): whether an early_trades row belongs to the read a pool's first buyers come from. A Helius row
+    (usd NULL, as longtail/firstbuyers.py writes it) names the owner of the token account; a CoinGecko row (usd set,
+    deep.trade_row) the signer of the transaction. One pool can hold both (an older incomplete CoinGecko read next to
+    a Helius read, or a Helius read stopped at its page cap and then a complete CoinGecko read), and mixing the two
+    could hold one buyer twice under two addresses and push out the real 10th. src 'helius': Helius rows only;
+    'gecko': CoinGecko rows only; 'trades' (or unknown): every row (no Helius read was ever stored for such a pool)."""
+    if src == "helius":
+        return usd is None
+    if src == "gecko":
+        return usd is not None
+    return True
+
+
+def _first_buyers(lcon, pools, src=None):
     """{pool: [(wallet, ts)]}: the first FIRST_N distinct buyers of each pool (early_trades, read in rowid chunks).
     A pool's rows are written together by one sniper read, so a pool is finished once it has not appeared for two
-    chunks; at most a few thousand pools are open at once."""
+    chunks; at most a few thousand pools are open at once. src ({pool: source} of _fb_src): only the rows of the read
+    the first buyers come from (_row_kind_ok)."""
     out, open_, seen_at, k = {}, {}, {}, 0
     names = {}     # one string per first buyer, however many tokens it was first in
+    src = src or {}
 
     def close(p):
         d = open_.pop(p)
@@ -413,13 +433,13 @@ def _first_buyers(lcon, pools):
         out[p] = _FB(tuple(names.setdefault(w, w) for w, _t in first), array.array("q", (int(t) for _w, t in first)))
 
     n = 0
-    for pool, wallet, ts, side in _stream(lcon, "early_trades", "pool, wallet, ts, side"):
+    for pool, wallet, ts, side, usd in _stream(lcon, "early_trades", "pool, wallet, ts, side, usd"):
         n += 1
         if n % CHUNK == 0:
             k += 1
             for p in [p for p, c in seen_at.items() if c < k - 1]:
                 close(p)
-        if side != "buy" or pool not in pools or not wallet or ts is None:
+        if side != "buy" or pool not in pools or not wallet or ts is None or not _row_kind_ok(src.get(pool), usd):
             continue
         d = open_.get(pool)
         if d is None:
@@ -436,8 +456,136 @@ def _fb_pools(lcon, pools):
     """9.12. (second review): the pools whose early-trades read reached back to the graduation (snipers.complete = 1).
     The trades API pages from the newest trade back; a read that stopped earlier saw only the later part of the first
     30 minutes (or none of it), so its "first buyers" are not the first buyers. Those reads are left out everywhere:
-    the first-buyer conditions, the records, and the public wallets list."""
-    return {r[0] for r in _q(lcon, "SELECT pool FROM snipers WHERE complete = 1") if r[0] in pools}
+    the first-buyer conditions, the records, and the public wallets list.
+    10.12. (Helius plan): also every pool whose first buyers were read on their own (table fb_read, status 'ok': the
+    first 10 buyers from the CoinGecko read that reached the graduation, or from Solana's history read oldest first
+    from the bonding moment). 'partial', 'empty' and 'error' reads are left out like an incomplete trades read."""
+    return set(_fb_src(lcon, pools))
+
+
+def _fb_src(lcon, pools):
+    """{pool: where its first buyers come from} for the pools of _fb_pools: fb_read.src ('gecko', 'helius') of an
+    'ok' row, or 'trades' (every trade of the first 30 minutes was stored, snipers.complete = 1) for a pool without an
+    fb_read row. 10.12. (review): a pool's fb_read row decides whenever it has one: a complete CoinGecko read of
+    8.12.-10.12. stored no rows (the raw trades were paused), so firstbuyers.py reads it from Helius, and a 'partial'
+    read there (its page cap came before the 10th buyer) holds only the first few buyers; its complete snipers row
+    must not make them count as the first 10."""
+    out = {r[0]: "trades" for r in _q(lcon, "SELECT pool FROM snipers WHERE complete = 1") if r[0] in pools}
+    for pool, src, status in _q(lcon, "SELECT pool, src, status FROM fb_read"):
+        if pool not in pools:
+            continue
+        if status == "ok":
+            out[pool] = src or "?"
+        else:
+            out.pop(pool, None)
+    return out
+
+
+def _fb_read_counts(lcon, pools):
+    """{status: pools} of the first-buyer reads (fb_read) among the graduations: the inventory says how many reads
+    found nothing ('empty') next to how many found buyers."""
+    out = {}
+    for pool, status in _q(lcon, "SELECT pool, status FROM fb_read"):
+        if pool in pools:
+            out[status or "?"] = out.get(status or "?", 0) + 1
+    return out
+
+
+def _sniper_rows(lcon):
+    """{pool: (top5_share, sold_share, complete, src)} for sniper_conc and early_dump. 10.12. (Helius plan): a trades
+    read that reached the graduation (snipers.complete = 1, src 'trades') first; for a pool without one, the summary of
+    its first 30 minutes read from Solana's history (early30, status 'ok': the whole window read; src 'early30'), which
+    longtail/firstbuyers.py writes with the formula of deep.snipers (the early30 note in longtail/store.py; top5_share:
+    the 5 largest buyers' share of the buy volume of the first 30 minutes; sold30_share: the share of the first 5
+    minutes' buyers who sold within the first 30 minutes). An incomplete trades read stays as it was (complete = 0:
+    never a condition). Both tables are small (one row per pool, read by primary key order), so this adds no scan of
+    the trades."""
+    out = {r[0]: (r[1], r[2], r[3], "trades") for r in
+           _q(lcon, "SELECT pool, top5_buy_share, sold_30m_share, complete FROM snipers")}
+    for pool, top5, sold in _q(lcon, "SELECT pool, top5_share, sold30_share FROM early30 WHERE status = 'ok'"):
+        old = out.get(pool)
+        if old is None or not old[2]:
+            out[pool] = (top5, sold, 1, "early30")
+    return out
+
+
+# ---------- the first buyers for the token check (10.12., Helius plan) ------------------------------------------------
+# The check (longtail/check.py) shows a graduation's first 10 buyers and each one's earlier record. early_trades has no
+# index on pool (millions of rows), so the web process never looks a pool up there: the hourly job writes what it
+# already computed (the first buyers of every graduation and each wallet's finished tokens) into a small file of its
+# own next to its cache, read by primary key. Only rows newer than the file (pools read since the last compute) are
+# looked up in early_trades by the check, in a bounded rowid range (check.FRESH_ROWS).
+FB_NAME = "hkfirstbuyers.db"
+FB_V = 1
+FB_SCHEMA = """
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE fb (pool TEXT, rank INTEGER, wallet TEXT, ts INTEGER, PRIMARY KEY (pool, rank)) WITHOUT ROWID;
+CREATE TABLE rec (wallet TEXT, fin_ts INTEGER, pool TEXT, x2 INTEGER, dead INTEGER, PRIMARY KEY (wallet, fin_ts, pool))
+  WITHOUT ROWID;
+"""
+
+
+def fb_path(db=None):
+    """Next to the tracker's database (db: its file; None = as the pages resolve it, lt2.db_path), the real folder on
+    both sides like lt2.cache_path."""
+    return os.path.join(os.path.dirname(os.path.realpath(db or lt2.db_path())) or ".", FB_NAME)
+
+
+STALE_TMP_S = 3600   # a write takes about a second; an older temp file is one a killed process left behind
+
+
+def _drop_stale_tmp(path, now=None):
+    """10.12. (review): remove the temp files of first-buyer writes that never finished (the container killed during a
+    write; one is about 30 MB, and disk is short since 8.12.). Only files older than STALE_TMP_S, so a write running
+    in another process at the same moment keeps its own. Never raises."""
+    import glob
+    now = now or time.time()
+    for f in glob.glob(glob.escape(path) + ".*.tmp"):
+        try:
+            if now - os.path.getmtime(f) > STALE_TMP_S:
+                os.remove(f)
+        except OSError:
+            pass
+
+
+def write_fb(payload, path=None):
+    """Write the first-buyer file atomically (a temp file, then os.replace). payload: {"computed", "mark" (the largest
+    early_trades rowid when the stream began), "first_buyers" {pool: _FB}, "src" {pool: source}, "fates" {pool:
+    (created_ts, x2, dead)}}. A token's outcome is stored only once its first week is over (fin_ts <= computed), so a
+    wallet's record never counts a token still in its first week. Returns the path."""
+    path = path or fb_path()
+    tmp = f"{path}.{os.getpid()}.tmp"
+    done = int(payload.get("computed") or time.time())
+    _drop_stale_tmp(path)
+    try:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        con = sqlite3.connect(tmp)
+        try:
+            con.executescript(FB_SCHEMA)
+            fbs, fates = payload.get("first_buyers") or {}, payload.get("fates") or {}
+            con.executemany("INSERT INTO fb VALUES (?,?,?,?)",
+                            ((p, i, w, int(t)) for p, fb in fbs.items() for i, (w, t) in enumerate(fb)))
+            rec = []
+            for p, fb in fbs.items():
+                f = fates.get(p)
+                if not f or f[0] is None or f[0] + WEEK > done:
+                    continue
+                rec.extend((w, int(f[0] + WEEK), p, int(bool(f[1])), int(bool(f[2]))) for w, _t in fb)
+            con.executemany("INSERT OR IGNORE INTO rec VALUES (?,?,?,?,?)", rec)
+            srcs = payload.get("src") or {}
+            con.executemany("INSERT INTO meta VALUES (?,?)",
+                            [("v", str(FB_V)), ("computed", str(done)), ("mark", str(int(payload.get("mark") or 0))),
+                             ("pools", str(len(fbs))), ("src", json.dumps({k: sum(1 for p in fbs if srcs.get(p) == k)
+                                                                         for k in sorted(set(srcs.values()))}))])
+            con.commit()
+        finally:
+            con.close()
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return path
 
 
 def _source_col(con):
@@ -1190,11 +1338,19 @@ def _tested_sources(ctx, fates, dex_info):
         since, off = None, set()
     out = {}
     for keys, what, ck, switch in TESTED_SOURCES:
-        ts = [fates[p]["created_ts"] for p in (ctx.get(ck) or {}) if p in fates]
-        src = {"what": what, "from_ts": min(ts) if ts else None, "to_ts": max(ts) if ts else None,
-               "paused_since": since if switch in off else None}
-        for k in keys:
-            out[k] = src
+        if switch == "early_trades" and ctx.get("fb_collecting"):
+            switch = None   # 10.12. (Helius plan): first buyers are read again on their own (fb_read), whatever the
+            # switch of the raw trades says
+        for i, k in enumerate(keys):
+            pools = ctx.get(ck) or {}
+            if ck == "snipers":   # 10.12.: only the summaries a condition can use (a complete read with this factor's
+                # share: a read without trades has none, see _sniper_rows and _factors), per factor
+                pools = {p for p, v in pools.items() if v and v[2] and v[i] is not None}
+            ts = [fates[p]["created_ts"] for p in pools if p in fates]
+            # 10.12. (Helius plan): with n, since the older months are a sample (Solana reads), not every graduation of
+            # the period
+            out[k] = {"what": what, "from_ts": min(ts) if ts else None, "to_ts": max(ts) if ts else None,
+                      "n": len(ts), "paused_since": since if switch in off else None}
     tr = ctx.get("trending_cov")
     out["trending"] = {"what": "CoinGecko trending", "from_ts": tr[0] if tr else None, "to_ts": tr[1] if tr else None,
                        "paused_since": since if "trending" in off else None}
@@ -1213,6 +1369,8 @@ def _source_note(src):
         note = f"; {src['what']} are not in our data yet"
     elif src["what"] == "CoinGecko trending":
         note = f"; CoinGecko's trending list was read only from {_date(a)} to {_date(b)}"
+    elif src.get("n"):   # 10.12.: how many graduations of the period (a sample of the older months, see _tested_sources)
+        note = f"; {src['what']} are known only for {src['n']:,} graduations from {_date(a)} to {_date(b)}"
     else:
         note = f"; {src['what']} are known only for graduations from {_date(a)} to {_date(b)}"
     if src.get("paused_since"):
@@ -1312,12 +1470,13 @@ def _empty(now, why):
             "method": [why], "inventory": [], "tried": 0, "found": 0, "held_n": 0, "rules": [], "tested": [],
             "boxes": [{"kind": "wait", "title": "Being measured", "lines": [why], "rule_ids": []}],
             "social": {"n_tokens_with_mentions": 0, "text": "", "rows": []},
-            "before_bonding": {}, "wallets": [], "winners": [], "collecting": []}
+            "before_bonding": {}, "wallets": [], "wallets_basis": None, "winners": [], "collecting": []}
 
 
-def compute(now=None, log=None, **paths):
+def compute(now=None, log=None, fb_out=None, **paths):
     """The analysis dict (contract v = 1). Reads the databases read-only, writes nothing. Missing databases or tables
-    leave their parts empty; the dict is always valid."""
+    leave their parts empty; the dict is always valid. fb_out (10.12.): a list that receives the first-buyer payload
+    for write_fb (job() writes it next to the cache; the dict itself never carries it)."""
     now = int(time.time() if now is None else now)
     log = log or (lambda s: None)
     P = default_paths()
@@ -1329,12 +1488,12 @@ def compute(now=None, log=None, **paths):
     if lcon is None:
         return _empty(now, "The tracker's database is not there yet, so nothing was measured.")
     try:
-        return _compute(lcon, P, now, log)
+        return _compute(lcon, P, now, log, fb_out)
     finally:
         lcon.close()
 
 
-def _compute(lcon, P, now, log):
+def _compute(lcon, P, now, log, fb_out=None):
     t0 = time.time()
     _HIDDEN[0] = lt2.not_shown()
     fl = lt2.fates(lcon)
@@ -1388,7 +1547,13 @@ def _compute(lcon, P, now, log):
     log(f"hkanaliza: {len(entries)} entries of {len(fates)} graduations in {time.time() - t0:.1f} s")
 
     # the factor sources
-    first_buyers = part("first buyers", lambda: _first_buyers(lcon, _fb_pools(lcon, set(fates))), {})
+    # 10.12. (Helius plan): the first buyers of every graduation whose first buyers were read (fb_src: the stored
+    # first-30-minute trades or an fb_read 'ok' row); mark = the newest early_trades row before the stream (the check
+    # looks up only rows after it, see write_fb). 10.12. (review): read before fb_src, so a pool written in between is
+    # either in the file or after the mark, never neither
+    mark = (_q(lcon, "SELECT MAX(rowid) FROM early_trades") or [[0]])[0][0] or 0
+    fb_src = part("first buyers", lambda: _fb_src(lcon, set(fates)), {})
+    first_buyers = part("first buyers", lambda: _first_buyers(lcon, set(fb_src), fb_src), {})
     prior = _Prior()
     for pool in sorted(first_buyers, key=lambda p: fates[p]["created_ts"]):
         f = fates[pool]
@@ -1408,12 +1573,13 @@ def _compute(lcon, P, now, log):
            "tracked_since": tracked_since, "tracking": tracking, "tracked_first": tracked_first,
            "tracked_loader": lambda keep: part("wallets", lambda: _tracked_trades(P, keep, tracking), {}),
            "tracked_from": tracked_from, "first_buyers": first_buyers, "prior": prior,
+           # 10.12.: the first buyers are collected on their own while fb_read got a row in the last two days
+           "fb_collecting": now - ((_q(lcon, "SELECT MAX(read_ts) FROM fb_read") or [[None]])[0][0] or 0) <= 2 * DAY,
            "creators": _creator_index(fates), "mentions": mentions, "mentions_from": mentions_from,
            "dex_paid": dex_paid, "dex_read": dex_read,
            "holders_full": {r[0]: tuple(r[1:]) for r in
                             _q(lcon, "SELECT pool, at_grad, at_1h, at_24h, max_7d FROM holders")},
-           "snipers": {r[0]: (r[1], r[2], r[3]) for r in
-                       _q(lcon, "SELECT pool, top5_buy_share, sold_30m_share, complete FROM snipers")},
+           "snipers": part("snipers", lambda: _sniper_rows(lcon), {}),
            "trending": trending, "trending_cov": tcov[0] if tcov and tcov[0][0] is not None else None,
            # liquidity "at graduation" only where it was read within the first hour (the live collector's discovery;
            # a pool found later has the liquidity of that later moment), and it counts only once it was read
@@ -1455,11 +1621,12 @@ def _compute(lcon, P, now, log):
     boxes = part("boxes", lambda: _boxes(held, rules, found, tried, recs_by, split_ts, before, newest_days), [])
     winners = part("winners", lambda: _winners(held, rule_match, recs_by, fates, meta, ctx, dex_snaps, now), [])
     wallets = part("wallets", lambda: _wallets(first_buyers, fates, winners, tracked_since, ctx), [])
+    wallets_basis = part("wallets", lambda: _wallets_basis(first_buyers, fates), None)
     social = part("social", lambda: _social(recs_by, fates, ctx, winners, split_ts, newest_days),
                   {"n_tokens_with_mentions": 0, "text": "", "rows": []})
     created = [f["created_ts"] for f in fates.values()]
     inv = part("inventory", lambda: _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info,
-                                                first_buyers, recs_tool, bond), [])
+                                                first_buyers, recs_tool, bond, fb_src), [])
     d = {
         "v": V, "computed": now,
         "window": {"from": min(created), "to": max(created), "n_graduations": len(fates),
@@ -1469,11 +1636,16 @@ def _compute(lcon, P, now, log):
                           part("coverage", lambda: _coverage_line(fates, ctx, max(created)), None)),
         "inventory": inv, "tried": tried, "found": len(found), "held_n": sum(1 for f in found if f["held"]),
         "rules": rules, "tested": tested, "boxes": boxes, "social": social, "before_bonding": before,
-        "wallets": wallets,
+        "wallets": wallets, "wallets_basis": wallets_basis,
         "winners": winners,
         "collecting": _collecting(dex_info),
         "compute_s": round(time.time() - t0, 1),
     }
+    if fb_out is not None:
+        fb_out.append({"computed": now, "mark": mark, "first_buyers": first_buyers, "src": fb_src,
+                       "fates": {p: (fates[p]["created_ts"], (fates[p].get("peak_x") or 0) >= 2,
+                                     fates[p]["event"] is not None and fates[p]["event"] <= 168)
+                                 for p in first_buyers}})
     return d
 
 
@@ -2071,6 +2243,17 @@ def _wallets(first_buyers, fates, winners, tracked_since, ctx):
     return out
 
 
+def _wallets_basis(first_buyers, fates):
+    """10.12. (Helius plan): what the wallets list is built from, for the page: the graduations with first buyers, the
+    period of their graduations and how many different wallets were among their first buyers."""
+    ts = [fates[p]["created_ts"] for p in first_buyers if p in fates]
+    ws = set()
+    for fb in first_buyers.values():
+        ws.update(w for w, _t in fb)
+    return {"n_graduations": len(ts), "from_ts": min(ts) if ts else None, "to_ts": max(ts) if ts else None,
+            "n_wallets": len(ws), "first_n": FIRST_N}
+
+
 def _social(recs_by, fates, ctx, winners, split_ts=None, nd=NEWEST_DAYS):
     """The mentions comparison at the first time a token reached 250k $ (100k $ when there is no such entry), with
     Wilson intervals and the newest period's numbers. 9.12. (second review): it named no level and had no interval and
@@ -2120,7 +2303,14 @@ def _social(recs_by, fates, ctx, winners, split_ts=None, nd=NEWEST_DAYS):
     return {"n_tokens_with_mentions": n_tok, "text": text, "rows": rows}
 
 
-def _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info, first_buyers, recs_tool, bond):
+# 10.12. (Helius plan): where the first buyers of a graduation come from, in the inventory's words
+FB_SOURCE_INV = (("trades", "coingecko", "first buyers from every stored trade of the first 30 minutes"),
+                 ("gecko", "coingecko", "first buyers from CoinGecko's trades read back to the graduation"),
+                 ("helius", "solana", "first buyers from Solana's transaction history, read from the bonding moment"))
+
+
+def _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info, first_buyers, recs_tool, bond,
+               fb_src=None):
     created = [f["created_ts"] for f in fates.values()]
 
     def mx(con, table):
@@ -2134,10 +2324,24 @@ def _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info
     # counts by the largest rowid (instant; "about"): a COUNT or MIN / MAX over these tables would hold the read lock
     inv.append({"source": "tracker", "what": "hourly candles (about)", "rows": mx(lcon, "candles"),
                 "from_ts": min(created), "to_ts": None})
-    inv.append({"source": "tracker", "what": "trades of the first 30 minutes (about)", "rows": mx(lcon, "early_trades"),
-                "from_ts": None, "to_ts": None})
-    inv.append({"source": "tracker", "what": "graduations with their first buyers", "rows": len(first_buyers),
-                "from_ts": None, "to_ts": None})
+    # 10.12. (Helius plan): early_trades holds every trade of the first 30 minutes for the older reads and, since
+    # then, only the first buy of each of a pool's first 10 buyers, so its row count is no longer "trades of the first
+    # 30 minutes"
+    inv.append({"source": "tracker", "what": "stored early trades and first buys (about)",
+                "rows": mx(lcon, "early_trades"), "from_ts": None, "to_ts": None})
+    fts = [fates[p]["created_ts"] for p in first_buyers if p in fates]
+    inv.append({"source": "tracker", "what": f"graduations with their first buyers (the first {FIRST_N} per token)",
+                "rows": len(first_buyers), "from_ts": min(fts) if fts else None, "to_ts": max(fts) if fts else None})
+    fb_src = fb_src or {}
+    for key, src, what in FB_SOURCE_INV:
+        ps = [p for p in first_buyers if fb_src.get(p) == key and p in fates]
+        if ps:
+            ts = [fates[p]["created_ts"] for p in ps]
+            inv.append({"source": src, "what": what, "rows": len(ps), "from_ts": min(ts), "to_ts": max(ts)})
+    empty = _fb_read_counts(lcon, set(fates)).get("empty", 0)
+    if empty:
+        inv.append({"source": "tracker", "what": "graduations whose first-buyer read found no buys", "rows": empty,
+                    "from_ts": None, "to_ts": None})
     for name, n, d in (("kol", sum(len(v) for v in calls.values()),
                         "influencer calls of these tokens read live from followed accounts"),
                        ("wallets", sum(v[1] for v in tracked_first.values()),
@@ -2193,9 +2397,15 @@ def job(now=None, force=False, client=None, log=print):
         if not force and old and _night():
             return 0       # the night window (01-06 Zagreb) belongs to the heavy jobs: the old cache stays until 06
         t0 = time.time()
-        d = compute(now=int(time.time()), log=log)
+        fb = []
+        d = compute(now=int(time.time()), log=log, fb_out=fb)
         d["compute_s"] = round(time.time() - t0, 1)
         write_cache(d)
+        if fb:   # 10.12. (Helius plan): the token check's first buyers; a failure here never costs the cache
+            try:
+                write_fb(fb[0], fb_path(default_paths()["survival"]))
+            except Exception as e:  # noqa: BLE001
+                log(f"hkanaliza: first-buyer file: {type(e).__name__}: {e}")
         log(f"hkanaliza: {d['window']['n_graduations']:,} graduations, {d['tried']:,} tried, "
             f"{d.get('held_n', 0)} held, {len(d['winners'])} winners in {d['compute_s']} s, max RSS {_rss_mb():.0f} MB")
     except Exception as e:  # noqa: BLE001
@@ -2247,6 +2457,8 @@ SAMPLE = {
                  "recent": [{"symbol": "SAMPLE1", "pool": "SMPLpoo1Aq9Wz3Xe7Rt5Yu2Ho8Pa4Sd6Fg", "ts": 1795000000,
                              "x": 3.2, "h24_x": 1.4, "d7_x": 0.5}],
                  "text": "SAMPLE wallet text (n = 9)."}],
+    "wallets_basis": {"n_graduations": 1100, "from_ts": 1790000000, "to_ts": 1796800000, "n_wallets": 6000,
+                      "first_n": 10},
     "winners": [{
         "slug": "sample1-smpl1a", "token": "SMPLtok1Gx7PqRw3Ez5Ty8Uk2Hj4Nb6Vc9pump",
         "pool": "SMPLpoo1Aq9Wz3Xe7Rt5Yu2Ho8Pa4Sd6Fg",

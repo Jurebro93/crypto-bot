@@ -13,6 +13,9 @@ turns one back on ("collect": {"<switch>": true}). Nothing is deleted: the rows 
                                                                    minutes, kept next to the sniper summary. The
                                                                    summary (survival.db snipers, read by the public
                                                                    page and the token card) is computed as before.
+                                                                   10.12. (Helius plan, Faza 0): a read that reached
+                                                                   back to the graduation still keeps the first buy of
+                                                                   its first 10 buyers (deep._gecko_first_buyers).
   top_traders   insajderi.db i2_cg_pnl, i2_cg_tok, i2_cg_wallet    1 call per candidate token (top-trader PnL) and the
                                                                    6-hourly aggregate built from it
   liq           survival.db liq                                    never collected (deep.liq has no caller); the

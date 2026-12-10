@@ -66,6 +66,15 @@ class Fixture(Base, Plain):
                                              r"skočili\. Cijelo vrijeme prati nove kupnje svih 30 skupina\. Svaku noć "
                                              r"ponovno provjerava odgovor s novim podacima\. Od tebe sada ne treba ništa\.")
 
+    def test_a_stopped_history_queue_is_not_said_to_read(self):
+        # 10.12. (review): the history pilot can stop itself; the page then does not say it reads more histories
+        real = P.povijest_status
+        with mock.patch.object(P, "povijest_status", lambda path=None, now=None: dict(real(path, now) or {},
+                                                                                       ukljuceno=False)):
+            hd = headline(self.now)
+        self.assertNotIn("čita povijest", hd["next"]["text"])
+        self.assertIn("traži nove skupine u tokenima koji su skočili", hd["next"]["text"])
+
     def test_first_screen_cards_and_details(self):
         _t, html = novadmin.page({}, "Jure", self.now)
         self.check_page(html)

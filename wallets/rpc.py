@@ -96,18 +96,36 @@ def _send(req):
             LIMIT.pause(delay)
 
 
-def _rpc(method, params, ttl=CACHE_TTL):
+def has_key():
+    """10.12.: whether this process has a Helius key (the key itself stays in this module)."""
+    return bool(os.environ.get("HELIUS_API_KEY"))
+
+
+def _request(body):
+    """The POST request of one JSON-RPC body; the only place the key goes into a URL. Never log req.full_url."""
     key = os.environ.get("HELIUS_API_KEY")
     if not key:
+        raise RuntimeError("HELIUS_API_KEY nije postavljen")
+    return urllib.request.Request(f"{URL}?api-key={key}", data=body, method="POST",
+                                  headers={"Content-Type": "application/json", "User-Agent": http.USER_AGENT})
+
+
+def post(method, params):
+    """10.12. (longtail/firstbuyers): one JSON-RPC call through _send (the process limiter, the 429 / 5xx back-off, the
+    usage meter) WITHOUT the disk cache of _rpc. Returns the whole answer: {"result": ...} or {"error": ...}."""
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+    return _send(_request(body))
+
+
+def _rpc(method, params, ttl=CACHE_TTL):
+    if not has_key():
         raise RuntimeError("HELIUS_API_KEY nije postavljen")
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
     path = os.path.join(http.CACHE_DIR, "rpc-" + hashlib.sha1(body).hexdigest() + ".json")
     if ttl and os.path.exists(path) and time.time() - os.path.getmtime(path) < ttl:
         with open(path) as f:
             return json.load(f), True
-    req = urllib.request.Request(f"{URL}?api-key={key}", data=body, method="POST",
-                                 headers={"Content-Type": "application/json", "User-Agent": http.USER_AGENT})
-    data = _send(req)
+    data = _send(_request(body))
     if "error" in data:
         raise RuntimeError(f"Helius {method}: {data['error']}")
     os.makedirs(http.CACHE_DIR, exist_ok=True)

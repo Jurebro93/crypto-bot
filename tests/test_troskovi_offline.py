@@ -172,6 +172,25 @@ class Table(unittest.TestCase):
         self.assertTrue(r["apify"]["procitano"].startswith("nije mjereno"))
         self.assertTrue(r["openai"]["procitano"].startswith("nije mjereno (nema tablica"))
 
+    def test_what_the_helius_night_job_filled(self):
+        """10.12. (Helius plan, review): the first buyers and first 30 minutes the night job read from Helius are in
+        the Helius row; the first buyers taken from the stored CoinGecko trades (0 credits) are not."""
+        os.makedirs(os.path.join(self.tmp.name, "longtail_data"))
+        con = sqlite3.connect(os.path.join(self.tmp.name, "longtail_data", "survival.db"))
+        con.execute("CREATE TABLE fb_read (pool TEXT, src TEXT, read_ts INTEGER)")
+        con.execute("CREATE TABLE early30 (pool TEXT, src TEXT, read_ts INTEGER)")
+        con.executemany("INSERT INTO fb_read VALUES (?,?,?)",
+                        [("a", "helius", DAYS[-1] + 10), ("b", "helius", DAYS[-2]), ("c", "gecko", DAYS[-1]),
+                         ("d", "helius", DAYS[0] - 1)])
+        con.execute("INSERT INTO early30 VALUES ('a', 'helius', ?)", (DAYS[-1] + 20,))
+        con.commit()
+        con.close()
+        h = self.by(self.t(citanje=True))["helius"]["procitano"]
+        self.assertIn("prvi kupci bondanja: 2 novih redaka", h)
+        self.assertIn("prvih 30 minuta uzorka bondanja: 1 novih redaka", h)
+        self.assertIn("hackathon stranice, tracker i provjera tokena", h)
+        self.assertNotRegex(h, r"\.db|fb_read|early30")
+
     def test_daily_cap_not_measured_without_meter(self):
         """Review 8.12.: rows that hold nothing for a source say "nije mjereno", not "dosegnut 0 od 7 dana"."""
         rows = [{"day": troskovi._day(t), "ts": t, "twitterapi": {"usd": 1.0}} for t in DAYS[-7:]]

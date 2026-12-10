@@ -3,7 +3,7 @@
   "paused_since": "2026-12-08",
   "collect": {
     "seconds": false,
-    "holders": false,
+    "holders": true,
     "trending": false,
     "early_trades": false,
     "top_traders": false,
@@ -17,5 +17,21 @@
     "sellers": true
   },
   "lt2": "8.12.2026 (Graduation Survival 2): life, crash, creator, capture i cohort su poslovi koji pune nove dijelove trackera (longtail/jobs.py, utor „lt2”); false = posao miruje i njegov dio poziva vraća se ostalima (ne broji se kao nenapravljen poziv). dumpers još nije izgrađen. sellers je noćni prolaz (01-06 CET) kroz spremljene tradeove prvih 30 minuta: tko je prodavao neposredno prije ruga; ne troši CoinGecko pozive. lt2_in_collector: true samo ako glavna sesija odluči da sakupljač računa brojke stranice umjesto web procesa.",
-  "lt2_in_collector": false
+  "lt2_in_collector": false,
+  "_holders_1012": "10.12.2026 (vlasnik, Helius plan: „Kreni s preporukom za Helius, do 1,0 M”, Faza 0): holders ponovno uključen jer ga hkanaliza čita (uvjet holder_growth). To su CoinGecko pozivi, 0 Helius kredita. Tempo u longtail/jobs.py ih je i dok su bili pauzirani brojao kao potrošene (paused_calls), pa uključivanje ne diže dnevni cilj ni ukupnu potrošnju ključa; samo umjesto nenapravljenih postaju stvarni pozivi.",
+  "helius": {
+    "_": "10.12.2026 (vlasnik: „Kreni s preporukom za Helius, do 1,0 M”, Faza 1 i 2): noćno čitanje s Heliusa (longtail/firstbuyers.py, samo 01-06 CET, posao „helius” u run_sched.py). firstbuyers = prvih 10 kupaca svakog bondanja bez njih; window30 = cijelih prvih 30 minuta za uzorak od 3.000 bondanja raspoređen po mjesecima, tek kad firstbuyers prođe pilot i jednom nema što čitati. true = radi, false = ne čita. Brojevi ovdje mogu samo spustiti stropove iz koda (krediti po noći za oba načina zajedno: 240.000, uz 10.000 pilota povijesti novčanika iste noći ukupno 250.000; po načinu ukupno od odobrenja 10.12., ne po ciklusu naplate: novi ciklus ih ne oslobađa ponovno), nikad ih podići. Pilot (ili provjera zadnjih 100 čitanja) koji je zaustavio način ponovno pali samo ručno: python3 run_longtail.py helius reset:firstbuyers (ili reset:window30); reset jednom ponovno čita i prazna i neuspjela čitanja od prije (kad je uzrok popravljen), ništa se ne briše.",
+    "firstbuyers": true,
+    "window30": true,
+    "night_credits": 240000,
+    "total_credits": {
+      "firstbuyers": 260000,
+      "window30": 600000
+    },
+    "rps": 3,
+    "fb_pages": 2,
+    "w30_pages": 50,
+    "sample": 3000,
+    "calib": 100
+  }
 }
