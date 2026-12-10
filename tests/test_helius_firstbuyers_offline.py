@@ -328,6 +328,24 @@ class Early30(Base):
         r = fb.read_pool(FakeHelius({POOL: hx}, page=2), "window30", POOL, MINT, c, 3)
         self.assertEqual((r["status"], r["pages"], r["window_s"]), ("partial", 3, 50))
 
+    def test_a_read_that_cannot_reach_the_window_end_stops_early(self):
+        # 10.12. (review): a trade every 2 seconds for 30 minutes is 90 pages of 10; the cap is 20. After the first
+        # 5 minutes the pace of the latest page says so, and the read stops there instead of paying for 20 pages
+        c = NOW - 20 * DAY
+        hx = [buy(f"t{i}", c + 2 * i, f"W{i}", 1.0) for i in range(900)]
+        f = FakeHelius({POOL: hx}, page=10)
+        r = fb.read_pool(f, "window30", POOL, MINT, c, 20)
+        self.assertEqual((r["status"], r["heavy"], r["pages"]), ("partial", True, 16))
+        self.assertGreaterEqual(r["window_s"], fb.HEAVY_AFTER_S)
+
+    def test_a_busy_opening_that_slows_down_is_read_to_the_end(self):
+        c = NOW - 20 * DAY
+        hx = [buy(f"b{i}", c + 1 + i // 10, f"B{i}", 1.0) for i in range(60)]          # 60 trades in 6 seconds
+        hx += [buy(f"s{i}", c + 10 + 100 * i, f"S{i}", 1.0) for i in range(18)]      # then one every 100 s
+        r = fb.read_pool(FakeHelius({POOL: hx}, page=10), "window30", POOL, MINT, c, 20)
+        self.assertEqual((r["status"], r["heavy"], r["window_s"]), ("ok", False, fb.WINDOW_S))
+        self.assertFalse(fb.hopeless(c, c + 5, c + 6, 3, 20))       # judged only after the first 5 minutes
+
 
 # ---------- settings and caps ---------------------------------------------------------------------------------------
 
@@ -555,6 +573,56 @@ class Pilot(Base):
         self.assertIsNone(self.kv("firstbuyers:stage"))
         self.assertEqual(out["firstbuyers"], "probe could not reach Helius")
 
+    def test_one_transient_error_answer_in_the_probe_takes_the_next_pool(self):
+        # 10.12. (review): one "node behind" on night 1 no longer stalls the mode until a reset
+        t = self.pools(10)
+        f = FakeHelius(t, fail=lambda pool, n: fb.AnswerError("internal", code=-32603) if n == 2 else None)
+        r, out = self.run_(f, modes=("firstbuyers",))
+        self.assertTrue(any("probe passed (3 of 3" in x for x in self.lines))
+        self.assertEqual(len(set(f.pools()[:4])), 4)          # the oldest, the middle, the newest, then one more
+        self.assertEqual(self.kv("firstbuyers:stage"), "pilot")
+        self.assertEqual(len(f.calls), 4 + 7)                 # the pilot reads the other 7, the failed one too
+        self.assertEqual(self.count("fb_read", "status='ok'"), 10)
+
+    def test_two_error_answers_or_a_definitive_one_stop_the_probe(self):
+        t = self.pools(10)
+        f = FakeHelius(t, fail=lambda pool, n: fb.AnswerError("internal", code=-32603) if n in (1, 3) else None)
+        self.run_(f, modes=("firstbuyers",))
+        self.assertEqual(len(f.calls), 3)
+        self.assertEqual(self.kv("firstbuyers:stage"), "stopped")
+        self.assertIn("2 answered with an error (transient)", self.kv("firstbuyers:stop_reason"))
+        Base.setUp(self)
+        t = self.pools(10)
+        f = FakeHelius(t, fail=lambda pool, n: fb.AnswerError("method not found", code=-32601) if n == 1 else None)
+        self.run_(f, modes=("firstbuyers",))
+        self.assertEqual(len(f.calls), 1)
+        self.assertEqual(self.kv("firstbuyers:stage"), "stopped")
+        self.assertIn("(definitive)", self.kv("firstbuyers:stop_reason"))
+
+    def test_a_probe_with_only_a_transient_answer_tries_again_later(self):
+        t = self.pools(1)
+        f = FakeHelius(t, fail=lambda pool, n: fb.AnswerError("internal", code=-32603))
+        r, out = self.run_(f, modes=("firstbuyers",))
+        self.assertEqual(len(f.calls), 1)
+        self.assertIsNone(self.kv("firstbuyers:stage"))
+        self.assertIn("tried again at the next run", out["firstbuyers"])
+
+    def test_the_gate_of_the_last_reads_stops_a_run_that_drifts(self):
+        def txs(p, c):     # from the 40th graduation on, half of them without a buyer
+            i = int(p[1:])
+            return [liquidity("m" + p, c, "Curve", 1e6, 80.0, pool=p, mint=p + "pump")] if i >= 40 and i % 2 \
+                else one_buy(p, c)
+        t = self.pools(120, txs=txs)
+        store.kv_set(self.con, "firstbuyers:stage", "run")
+        store.kv_set(self.con, "firstbuyers:stored", "1")
+        with mock.patch.object(fb, "ROLL_N", 50):
+            f = FakeHelius(t)
+            r, out = self.run_(f, modes=("firstbuyers",))
+        self.assertEqual(self.kv("firstbuyers:stage"), "stopped")
+        self.assertIn("last 50 reads STOPPED", self.kv("firstbuyers:stop_reason"))
+        self.assertLess(len(f.calls), 120)
+        self.assertEqual(out["firstbuyers"], "stopped by its gate on the last reads")
+
 
 # ---------- window30 ------------------------------------------------------------------------------------------------
 
@@ -748,6 +816,66 @@ class Errors(Base):
         self.assertEqual(self.con.execute("SELECT status FROM fb_read WHERE pool='P0001'").fetchone()[0], "error")
         self.assertEqual(self.count("fb_read", "status='ok'"), 7)
 
+    def test_transient_error_answers_do_not_stop_the_mode(self):
+        # 10.12. (review): "node behind" / internal error codes are not a verdict on the method
+        f = FakeHelius(self.txs, fail=lambda pool, n: fb.AnswerError("node is behind", code=-32005))
+        r, out = self.run_(f, modes=("firstbuyers",))
+        self.assertEqual(len(f.calls), fb.ERR_RUN)
+        self.assertEqual(self.kv("firstbuyers:stage"), "run")
+        self.assertIn("tried again at the next run", out["firstbuyers"])
+        self.assertEqual(self.count("fb_read"), 0)
+
+    def test_error_kinds(self):
+        self.assertEqual(fb.error_kind(fb.AnswerError("x", code=-32603)), "transient")
+        self.assertEqual(fb.error_kind(fb.AnswerError("x", code=-32601)), "answer")
+        self.assertEqual(fb.error_kind(fb.AnswerError("x", code=-32602)), "answer")
+        self.assertEqual(fb.error_kind(fb.AnswerError("method not available on your plan", code=-32000)), "answer")
+        self.assertEqual(fb.error_kind(fb.AnswerError("no code")), "answer")
+        http = urllib.error.HTTPError("u", 403, "Forbidden", {}, None)
+        self.assertEqual(fb.error_kind(http), "answer")
+        self.assertEqual(fb.error_kind(urllib.error.HTTPError("u", 503, "x", {}, None)), "transient")
+        self.assertEqual(fb.error_kind(urllib.error.URLError("down")), "transient")
+        self.assertIsNone(fb.error_kind(KeyError("bug")))
+
+    def test_a_pool_that_keeps_failing_gets_error_and_window30_can_start(self):
+        # 10.12. (review): one pool whose reads never get an answer used to keep the list open for ever
+        bad = lambda pool, n: urllib.error.URLError("timeout") if pool == "P0003" else None
+        outs = []
+        for night in range(fb.POOL_TRIES):
+            f = FakeHelius(self.txs, fail=bad)
+            r, out = self.run_(f, cfg={"sample": 5, "calib": 0})
+            outs.append(out)
+            self.assertIn("P0003", f.pools())
+        self.assertEqual(outs[0]["window30"], "waits for firstbuyers (its pilot and its list)")
+        self.assertEqual(self.con.execute("SELECT status FROM fb_read WHERE pool='P0003'").fetchone()[0], "error")
+        self.assertEqual(self.kv("firstbuyers:done"), "1")
+        self.assertNotIn("waits", outs[-1]["window30"])
+        self.assertEqual(json.loads(self.kv("firstbuyers:fails")), {})
+        f = FakeHelius(self.txs, fail=bad)
+        self.run_(f, modes=("firstbuyers",))
+        self.assertNotIn("P0003", f.pools())                  # never asked again
+
+    def test_a_failure_during_an_outage_is_not_counted_against_the_pool(self):
+        f = FakeHelius(self.txs, fail=lambda pool, n: urllib.error.URLError("down"))
+        for night in range(fb.POOL_TRIES + 1):
+            self.run_(f, modes=("firstbuyers",))
+        self.assertEqual(self.count("fb_read"), 0)
+        self.assertEqual(json.loads(self.kv("firstbuyers:fails") or "{}"), {})
+
+    def test_a_pool_that_failed_once_and_then_answers_is_forgotten(self):
+        state = {"n": 0}
+
+        def flaky(pool, n):
+            if pool == "P0002" and state["n"] == 0:
+                return urllib.error.URLError("once")
+            return None
+        self.run_(FakeHelius(self.txs, fail=flaky), modes=("firstbuyers",), limit=4)
+        self.assertEqual(json.loads(self.kv("firstbuyers:fails")), {"P0002": 1})
+        state["n"] = 1
+        self.run_(FakeHelius(self.txs, fail=flaky), modes=("firstbuyers",))
+        self.assertEqual(json.loads(self.kv("firstbuyers:fails")), {})
+        self.assertEqual(self.con.execute("SELECT status FROM fb_read WHERE pool='P0002'").fetchone()[0], "ok")
+
     def test_a_read_that_failed_half_way_still_counts_its_paid_pages(self):
         p = "P0000"
         self.txs[p] = [buy(f"{p}{i}", NOW - 40 * DAY + i, f"V{i}", 1.0, pool=p, mint=p + "pump") for i in range(3)]
@@ -830,8 +958,14 @@ class Client(unittest.TestCase):
         self.assertIn("api-key=k123", sent[0].full_url)
         with mock.patch.object(rpc, "_send", lambda req: {"error": {"code": -32601, "message": "nope"}}), \
                 mock.patch.dict(os.environ, {"HELIUS_API_KEY": "k123"}):
-            with self.assertRaises(fb.AnswerError):
+            with self.assertRaises(fb.AnswerError) as e:
                 fb.Helius()(POOL, 1, 2)
+        self.assertEqual((e.exception.code, fb.error_kind(e.exception)), (-32601, "answer"))
+        with mock.patch.object(rpc, "_send", lambda req: {"error": {"code": -32603, "message": "internal"}}), \
+                mock.patch.dict(os.environ, {"HELIUS_API_KEY": "k123"}):
+            with self.assertRaises(fb.AnswerError) as e:
+                fb.Helius()(POOL, 1, 2)
+        self.assertEqual(fb.error_kind(e.exception), "transient")
 
     def test_credits(self):
         self.assertEqual([fb.credits_for(n) for n in (0, 1, 100, 101)], [10, 10, 10, 20])
