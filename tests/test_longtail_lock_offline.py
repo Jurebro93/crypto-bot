@@ -10,6 +10,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock as mock
@@ -217,7 +218,11 @@ class Loop(Base):
         logs = []
         sleeps = []
 
+        real_sleep, me = time.sleep, threading.get_ident()
+
         def sleep(_s):
+            if threading.get_ident() != me:   # a background thread of another test module sleeps for real
+                return real_sleep(_s)
             sleeps.append(_s)
             on_sleep(len(sleeps))
 
