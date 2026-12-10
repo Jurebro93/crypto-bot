@@ -10,6 +10,9 @@
   - the queue is paused unless wallets/config.json "povijest" says ukljuceno: a paused pass makes no Helius call,
     keeps the queue and its state, still refreshes the (free, local) class of big holders and prints one line;
   - the day cap is 10,000 credits when it is on; start.sh starts the night loop only when it is on.
+  - 10.12. (vlasnik: "Kreni s preporukom za Helius, do 1,0 M"): the config turns the queue on as the history pilot
+    (10,000 a day, 40,000 in the cycle, its own stop rules: tests/test_povijest_pilot_offline.py); the switch-off
+    cases below set ukljuceno false themselves.
 
     python3 -m unittest tests.test_poslovi_povijest_offline
 """
@@ -19,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -116,9 +120,11 @@ class Paused(unittest.TestCase):
         self.assertEqual(povijest.DEFAULT["kredita_dan"], 10000)
         with open(os.path.join(ROOT, "wallets", "config.json"), encoding="utf-8") as f:
             pv = json.load(f)["povijest"]
-        self.assertIs(pv["ukljuceno"], False)
-        self.assertEqual(pv["kredita_dan"], 10000)
-        self.assertFalse(povijest.enabled())
+        # 10.12. (Helius plan, approved by the owner): on as the pilot, 10k a day, 40k in the cycle, its stop rules
+        self.assertIs(pv["ukljuceno"], True)
+        self.assertEqual((pv["kredita_dan"], pv["kredita_ciklus"]), (10000, 40000))
+        self.assertEqual(pv["pilot"], {"id": "2026-12-10", "dana": 3, "presuda_min": 0.1})
+        self.assertFalse(povijest.enabled(dict(pv, ukljuceno=False)))
         self.assertTrue(povijest.enabled({"ukljuceno": True}))
         self.assertFalse(povijest.enabled({"ukljuceno": "da"}))   # only a real true turns a paid job on
 
@@ -132,8 +138,8 @@ class Paused(unittest.TestCase):
         runs = self.con.execute("SELECT COUNT(*) FROM povijest_runs").fetchone()[0]
         self.assertTrue(before)
         n1 = len(calls)
-        r = povijest.run("night", now=NOW, con=self.con, cfg=dict(povijest.config(), workers=1), clock=Clock(),
-                         swaps=swaps_fake(calls), log=lines.append, **self.p)
+        r = povijest.run("night", now=NOW, con=self.con, cfg=dict(povijest.config(), ukljuceno=False, workers=1),
+                         clock=Clock(), swaps=swaps_fake(calls), log=lines.append, **self.p)
         self.assertEqual(calls[n1:], [])
         self.assertTrue(r["paused"])
         self.assertEqual((r["n"], r["credits"]), (0, 0))
@@ -149,9 +155,21 @@ class Paused(unittest.TestCase):
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM veliki_holderi WHERE updated = ?", (NOW,)).fetchone()[0], 1)
 
     def test_status_says_paused(self):
-        st = povijest.status(path=os.path.join(self.tmp.name, "w.db"), now=NOW)
+        path = os.path.join(self.tmp.name, "w.db")
+        with mock.patch.object(povijest, "config", lambda path=None: dict(povijest.DEFAULT)):
+            st = povijest.status(path=path, now=NOW)
         self.assertIs(st["ukljuceno"], False)
         self.assertEqual(st["cap_day"], 10000)
+        # 10.12.: the shipped config runs the pilot: on until the pilot stops itself (wallets.db povijest_pilot)
+        st = povijest.status(path=path, now=NOW)
+        self.assertIs(st["ukljuceno"], True)
+        self.assertEqual(st["pilot"]["state"], "čeka prvi prolaz")
+        povijest.pilot_begin(self.con, povijest.config(), NOW)
+        self.con.execute("UPDATE povijest_pilot SET state='ugasen', stop_ts=?, reason='test'", (NOW,))
+        self.con.commit()
+        st = povijest.status(path=path, now=NOW)
+        self.assertIs(st["ukljuceno"], False)
+        self.assertEqual((st["pilot"]["state"], st["pilot"]["reason"]), ("ugasen", "test"))
 
 
 class StartList(unittest.TestCase):
@@ -167,8 +185,24 @@ class StartList(unittest.TestCase):
             sh = f.read()
         code = "from wallets import povijest; print(int(povijest.enabled()))"
         self.assertIn(f"python3 -c '{code}' 2>/dev/null || echo 0", sh)   # unreadable = 0 = not started
-        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60)
-        self.assertEqual((out.stdout.strip(), out.returncode), ("0", 0))
+        # 10.12. (Helius plan): the shipped config runs the pilot, so the deploy starts the night loop (1); once the
+        # pilot stopped itself (persisted in wallets.db) the same check prints 0 and the loop is not started
+        from wallets import store as wstore
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "wallets.db")
+            env = dict(os.environ, WALLET_DB=db)
+            out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60,
+                                 env=env)
+            self.assertEqual((out.stdout.strip(), out.returncode), ("1", 0))
+            con = wstore.connect(db)
+            povijest.ensure(con)
+            povijest.pilot_begin(con, povijest.config(), NOW)
+            con.execute("UPDATE povijest_pilot SET state='ugasen', stop_ts=?, reason='test'", (NOW,))
+            con.commit()
+            con.close()
+            out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60,
+                                 env=env)
+            self.assertEqual((out.stdout.strip(), out.returncode), ("0", 0))
 
 
 if __name__ == "__main__":

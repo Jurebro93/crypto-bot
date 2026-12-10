@@ -209,7 +209,10 @@ def score_one(con, wallet, max_pages=3, now=None, verbose=False, method="wallet_
     trades = wstore.trades(con, wallet, since=max(hist, now - 2 * max(LOOKBACK_D, lookback_d) * 86400))
     pos = pnl.positions(trades)
     open_mints = [m for m, p in pos.items() if p["status"] == "open"]
-    prices, _ = pnl.prices_sol(open_mints, client) if open_mints else ({}, None)
+    try:
+        prices, _ = pnl.prices_sol(open_mints, client) if open_mints else ({}, None)
+    except Exception:  # noqa: BLE001 - 10.12. (Helius plan): a DexScreener hiccup must not throw away pages already
+        prices = {}    # paid for (the wallet would wait greska_h and be paid for again): open prices stay unknown
     pos = pnl.positions(trades, prices)
     s = pnl.score(pos, trades, now, wstore.labels(con, wallet))
     wins = {t for (t,) in con.execute("SELECT DISTINCT token FROM wallet_sightings WHERE wallet=? AND role IN "

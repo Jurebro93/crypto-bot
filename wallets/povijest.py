@@ -27,6 +27,21 @@ Queue (povijest_queue, rebuilt every pass from what the other jobs stored; reads
 Switch (8.12., revizija 7.12.): wallets/config.json "povijest" ukljuceno; false (the default) = paused: a pass makes
 no Helius call and leaves the queue and its state alone (only the free, local class of big holders is rebuilt).
 
+Pilot (10.12., vlasnik: "Kreni s preporukom za Helius, do 1,0 M"; the history pilot of that plan): "povijest" pilot
+{id, dana, presuda_min} plus kredita_ciklus. The job then stops ITSELF (persisted in wallets.db povijest_pilot, one
+line "... PILOT UGAŠEN SAM ..."; enabled() is false from then on, also for start.sh) when
+  - the first night (the night window, 01-06 Zagreb, of the first pass that paid Helius) scored 0 of the wallets it
+    paid for ("scored" = the line's "ocijenjenih": a score with at least one closed position), or
+  - dana (3) days after the first paid read, fewer than presuda_min (10 %) of the paid-for wallets have a verdict:
+    a kopirljivost.db row (kind novcanik) "kopirljivo" or "nije kopirljivo" at any delay, not "premalo podataka".
+    Only wallets read before the last kopirljivost pass count (the measurement had them); none = no measurement =
+    stop as well (credits must not run without a way to judge them).
+kredita_ciklus: the most the job spends from the pilot's start within the Helius cycle (the account reading's
+cycle_start, usage.db; unknown = since the start). A new pilot id in the config (the owner) starts a new pilot.
+Lokalno prvo (lokalno_prvo, 10.12.): a due wallet with no score whose trades are ALREADY in wallet_trades (the pages
+paid 2.-8.12. while score_one failed after storing them) is scored from those rows first, 0 credits, in at most half
+the pass time; the paid reads go to the rest. Its Helius calls are booked in usage.db under the job name "povijest".
+
 Budget (wallets/config.json "povijest"): kredita_dan Helius credits a UTC day (method "povijest"), never past the
 wallet tool's monthly share (run_wallets MONTHLY x SHARE, every wallet method together); najvise_stranica pages a
 wallet (a first look: one page first, more only for a slow or profitable trader, rpc.wallet_swaps; a recheck at most
@@ -58,7 +73,12 @@ METHOD = "povijest"
 # wallet whose read failed is not tried again for that many hours (it used to come back first on every pass).
 DEFAULT = {"ukljuceno": False, "workers": 6, "helius_rps": 8, "kredita_dan": 10000, "najvise_stranica": 5,
            "pass_max_s": {"day": 300, "night": 3600}, "refresh_d": 7, "greska_h": 24,
-           "lookback_d": 90, "dan_udio": 0.4, "holder_min_usd": 50000, "holder_min_days": 30, "red_max": 20000}
+           "lookback_d": 90, "dan_udio": 0.4, "holder_min_usd": 50000, "holder_min_days": 30, "red_max": 20000,
+           # 10.12. (Helius plan): no cycle cap and no pilot unless the config sets them; scoring stored trades first
+           "kredita_ciklus": None, "pilot": None, "lokalno_prvo": True, "lokalno_udio": 0.5}
+# 10.12. (Helius plan): the usage.db job name of this job's Helius calls (usage/daily "trošak po izvoru")
+JOB = "povijest"
+D = 86400
 SOURCES = ("prije_pumpe", "prije_pumpe_kandidat", "birdeye", "bundle", "rani_pumpa15", "rani_pumpa2", "rani_bez_prodaje", "holder",
            "registar")
 GROUP = {"prije_pumpe": "prije pumpe", "prije_pumpe_kandidat": "prije pumpe", "bundle": "prije pumpe",
@@ -74,6 +94,10 @@ CREATE TABLE IF NOT EXISTS povijest_runs (ts INTEGER, kind TEXT, n INTEGER, scor
     credits INTEGER, secs REAL, cut INTEGER, line TEXT);
 CREATE TABLE IF NOT EXISTS veliki_holderi (wallet TEXT, mint TEXT, symbol TEXT, tier TEXT, mcap REAL, value_usd REAL,
     pct REAL, first_ts INTEGER, held_days REAL, src TEXT, updated INTEGER, PRIMARY KEY (wallet, mint));
+CREATE TABLE IF NOT EXISTS povijest_pilot (id TEXT PRIMARY KEY, start_ts INTEGER, first_paid_ts INTEGER,
+    night_date TEXT, night_end INTEGER, night_n INTEGER DEFAULT 0, night_scored INTEGER DEFAULT 0, night_ok INTEGER,
+    check_ts INTEGER, piloted INTEGER, seen INTEGER, with_verdict INTEGER, share REAL, state TEXT, stop_ts INTEGER,
+    reason TEXT);
 """
 
 
@@ -87,17 +111,261 @@ def config(path=None):
     return c
 
 
-def enabled(c=None):
+def enabled(c=None, path=None, con=None):
     """The queue's own switch (wallets/config.json "povijest" ukljuceno): True only for a real true. Unreadable or
-    missing = paused (no paid call)."""
+    missing = paused (no paid call). 10.12.: and not stopped by its own pilot rules (wallets.db povijest_pilot of the
+    configured pilot id; con, else read-only path or wallets.db), so start.sh does not start the night loop either."""
     try:
-        return (config() if c is None else c).get("ukljuceno") is True
+        c = config() if c is None else c
+        if c.get("ukljuceno") is not True:
+            return False
+        return stop_of(c, path=path, con=con) is None
     except Exception:  # noqa: BLE001 - fail safe: paused
         return False
 
 
 def ensure(con):
     con.executescript(SCHEMA)
+
+
+# ---------- the pilot (10.12., Helius plan) ----------------------------------------------------------------------------
+
+def pilot_cfg(c):
+    """{"id", "dana", "presuda_min"} of the configured pilot, or None (no pilot: no pilot rules)."""
+    p = c.get("pilot") if isinstance(c, dict) else None
+    if not isinstance(p, dict) or not p.get("id"):
+        return None
+    return {"id": str(p["id"]), "dana": float(p.get("dana", 3)), "presuda_min": float(p.get("presuda_min", 0.10))}
+
+
+PILOT_KEYS = ("id", "start_ts", "first_paid_ts", "night_date", "night_end", "night_n", "night_scored", "night_ok",
+              "check_ts", "piloted", "seen", "with_verdict", "share", "state", "stop_ts", "reason")
+
+
+def pilot_row(con, pid):
+    try:
+        r = con.execute(f"SELECT {', '.join(PILOT_KEYS)} FROM povijest_pilot WHERE id = ?", (pid,)).fetchone()
+    except sqlite3.Error:
+        return None
+    return dict(zip(PILOT_KEYS, r)) if r else None
+
+
+def stop_of(c, path=None, con=None):
+    """{"ts", "reason"} when the configured pilot stopped itself, else None (also with no pilot configured)."""
+    pc = pilot_cfg(c)
+    if pc is None:
+        return None
+    own = None
+    if con is None:
+        if path is None:
+            from wallets import store as wstore
+            path = wstore.DB
+        con = own = _ro(path)
+        if con is None:
+            return None
+    try:
+        r = pilot_row(con, pc["id"])
+    finally:
+        if own is not None:
+            own.close()
+    if r and r["state"] == "ugasen":
+        return {"ts": r["stop_ts"], "reason": r["reason"]}
+    return None
+
+
+def night_window(now):
+    """(start, end, Zagreb date) of the heavy-job night window (ops/heavy, 01-06 Zagreb) holding `now`, else None."""
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    try:
+        from ops import heavy
+        win, tz = heavy.night_hours(), heavy.NIGHT_TZ
+    except Exception:  # noqa: BLE001
+        win, tz = (1, 6), "Europe/Zagreb"
+    if not win:
+        return None
+    a, b = win
+    z = ZoneInfo(tz)
+    t = dt.datetime.fromtimestamp(int(now), z)
+    day = t.date()
+    if a < b:
+        if not a <= t.hour < b:
+            return None
+        s, e = day, day
+    elif t.hour >= a:
+        s, e = day, day + dt.timedelta(days=1)
+    elif t.hour < b:
+        s, e = day - dt.timedelta(days=1), day
+    else:
+        return None
+    start = int(dt.datetime(s.year, s.month, s.day, a, tzinfo=z).timestamp())
+    end = int(dt.datetime(e.year, e.month, e.day, b, tzinfo=z).timestamp())
+    return start, end, e.isoformat()
+
+
+def _pilot_set(con, pid, **kw):
+    con.execute(f"UPDATE povijest_pilot SET {', '.join(k + ' = ?' for k in kw)} WHERE id = ?", (*kw.values(), pid))
+    con.commit()
+
+
+def pilot_begin(con, c, now):
+    """The configured pilot's row (made on its first enabled pass), or None without a pilot."""
+    pc = pilot_cfg(c)
+    if pc is None:
+        return None
+    ensure(con)
+    con.execute("INSERT OR IGNORE INTO povijest_pilot (id, start_ts, state) VALUES (?, ?, 'radi')", (pc["id"], int(now)))
+    con.commit()
+    return pilot_row(con, pc["id"])
+
+
+def cycle_since(con, c, now, reading=None):
+    """Where the cycle cap counts from: the pilot's start, never before the Helius cycle's start (usage.db account
+    reading; without one, the pilot's start; with neither, the UTC month)."""
+    import datetime as dt
+    start = None
+    pc = pilot_cfg(c)
+    if pc is not None:
+        r = pilot_row(con, pc["id"])
+        start = r["start_ts"] if r else int(now)
+    cyc = None
+    try:
+        if reading is None:
+            from usage import heliuskocnica
+            reading = heliuskocnica._reading()
+        if reading and reading[3]:
+            cyc = int(reading[3])
+    except Exception:  # noqa: BLE001
+        cyc = None
+    if start is None and cyc is None:
+        d = dt.datetime.fromtimestamp(int(now), dt.timezone.utc)
+        return int(dt.datetime(d.year, d.month, 1, tzinfo=dt.timezone.utc).timestamp())
+    return max(x for x in (start, cyc) if x is not None)
+
+
+def credits_since(con, since):
+    return con.execute("SELECT COALESCE(SUM(credits), 0) FROM helius_credits WHERE method = ? AND ts >= ?",
+                       (METHOD, int(since))).fetchone()[0]
+
+
+def piloted(con, since):
+    """{wallet: first paid ts} of the wallets this job paid Helius for since `since` (helius_credits, method povijest)."""
+    return {w: t for w, t in con.execute("SELECT wallet, MIN(ts) FROM helius_credits WHERE method = ? AND ts >= ? AND "
+                                         "credits > 0 AND wallet IS NOT NULL GROUP BY wallet", (METHOD, int(since)))}
+
+
+def verdicts(wallets, kop_path=None):
+    """(the kopirljivost pass time or None, {wallet} with a verdict "kopirljivo" / "nije" at any delay) from
+    kopirljivost.db (read-only)."""
+    try:
+        from wallets import kopirljivost
+        path = kop_path or kopirljivost.db_path()
+    except Exception:  # noqa: BLE001
+        return None, set()
+    kc = _ro(path)
+    if kc is None:
+        return None, set()
+    try:
+        kts = None
+        r = _q(kc, "SELECT value FROM kv WHERE key = 'zadnji'")
+        if r:
+            try:
+                kts = int((json.loads(r[0][0]) or {}).get("ts") or 0) or None
+            except (ValueError, TypeError, AttributeError):
+                kts = None
+        if kts is None:
+            kts = (_q(kc, "SELECT MAX(updated) FROM kopirljivost") or [(None,)])[0][0]
+        ws, got = sorted(wallets), set()
+        for i in range(0, len(ws), 400):
+            ch = ws[i:i + 400]
+            got |= {s for (s,) in _q(kc, f"SELECT DISTINCT source FROM kopirljivost WHERE kind = 'novcanik' AND verdict "
+                                         f"IN ('kopirljivo', 'nije') AND source IN ({','.join('?' * len(ch))})", ch)}
+        return kts, got
+    finally:
+        kc.close()
+
+
+def _pct(x):
+    return f"{100 * x:.1f}".replace(".", ",") + " %"
+
+
+def pilot_check(con, c, now, p=None, log=print):
+    """The pilot's rules at the start of a pass (before any paid call). -> the stop reason (now persisted, one line
+    logged) or None. Also logs one line when the first night or the day-`dana` check passes."""
+    pc = pilot_cfg(c)
+    if pc is None:
+        return None
+    r = pilot_row(con, pc["id"]) or pilot_begin(con, c, now)
+    if r["state"] == "ugasen":
+        return r["reason"]
+    pid, reason = pc["id"], None
+    if r["night_end"] and r["night_ok"] is None and now >= r["night_end"]:
+        if not r["night_scored"]:
+            reason = (f"prve noći ({r['night_date']}) plaćeno {r['night_n'] or 0} novčanika, ocijenjeno 0 "
+                      "(nijedan sa zatvorenom pozicijom)")
+        else:
+            _pilot_set(con, pid, night_ok=1)
+            log(f"{PREFIX}pilot {pid}: prva noć ({r['night_date']}) ocijenila {r['night_scored']} od "
+                f"{r['night_n']} plaćenih novčanika; nastavlja")
+    if reason is None and r["first_paid_ts"] and r["check_ts"] is None and now >= r["first_paid_ts"] + pc["dana"] * D:
+        paid = piloted(con, r["start_ts"])
+        kts, got = verdicts(set(paid), (p or {}).get("kopirljivost_db"))
+        seen = {w for w, t in paid.items() if kts and t < kts}
+        n_v = len(got & seen)
+        share = n_v / len(seen) if seen else 0.0
+        _pilot_set(con, pid, check_ts=int(now), piloted=len(paid), seen=len(seen), with_verdict=n_v, share=share)
+        if not seen:
+            reason = (f"nakon {pc['dana']:g} dana nijedan od {len(paid)} plaćenih novčanika nije prošao mjerenje "
+                      f"kopirljivosti (zadnje mjerenje: {time.strftime('%d.%m. %H:%M UTC', time.gmtime(kts)) if kts else 'nema'})")
+        elif share < pc["presuda_min"]:
+            reason = (f"nakon {pc['dana']:g} dana presudu kopirljivosti ima {n_v} od {len(seen)} izmjerenih "
+                      f"pilotiranih novčanika ({_pct(share)}), ispod {_pct(pc['presuda_min'])}")
+        else:
+            _pilot_set(con, pid, state="prosao")
+            log(f"{PREFIX}pilot {pid}: nakon {pc['dana']:g} dana presudu ima {n_v} od {len(seen)} izmjerenih "
+                f"pilotiranih novčanika ({_pct(share)}); nastavlja do stropa ciklusa")
+    if reason is None:
+        return None
+    _pilot_set(con, pid, state="ugasen", stop_ts=int(now), reason=reason)
+    log(f"{PREFIX}PILOT UGAŠEN SAM ({pid}): {reason}; red povijesti bez Helius poziva dok vlasnik ne pokrene novi "
+        "pilot (wallets/config.json povijest.pilot.id)")
+    return reason
+
+
+def pilot_after(con, c, now, spent, n_paid, scored_paid):
+    """After a pass: the first paid read starts the day-`dana` clock; the passes of the first night (the night window
+    of the first pass that paid) add up their paid wallets and scores."""
+    pc = pilot_cfg(c)
+    if pc is None or not spent:
+        return
+    r = pilot_row(con, pc["id"])
+    if r is None or r["state"] == "ugasen":
+        return
+    kw = {}
+    if not r["first_paid_ts"]:
+        kw["first_paid_ts"] = int(now)
+    win = night_window(now)
+    if win and (r["night_date"] is None or (r["night_date"] == win[2] and now < (r["night_end"] or 0))):
+        kw.update(night_date=win[2], night_end=win[1], night_n=(r["night_n"] or 0) + int(n_paid),
+                  night_scored=(r["night_scored"] or 0) + int(scored_paid))
+    if kw:
+        _pilot_set(con, pc["id"], **kw)
+
+
+def pilot_status(con, c):
+    pc = pilot_cfg(c)
+    if pc is None:
+        return None
+    r = pilot_row(con, pc["id"]) or {"id": pc["id"], "state": "čeka prvi prolaz"}
+    out = dict(r)
+    out["dana"], out["presuda_min"] = pc["dana"], pc["presuda_min"]
+    cap = c.get("kredita_ciklus")
+    out["ciklus_strop"] = int(cap) if cap else None
+    try:
+        out["ciklus"] = credits_since(con, cycle_since(con, c, int(time.time()))) if r.get("start_ts") else 0
+    except sqlite3.Error:
+        out["ciklus"] = None
+    return out
 
 
 def _ro(path):
@@ -119,7 +387,7 @@ def _q(con, sql, args=()):
 
 
 def paths(**over):
-    p = {"insajderi_db": None, "holderi_db": None}
+    p = {"insajderi_db": None, "holderi_db": None, "kopirljivost_db": None}
     try:
         from insajderi import store as istore
         p["insajderi_db"] = istore.db_path()
@@ -377,6 +645,9 @@ def budget(con, c, now, kind):
         left = min(left, int(cap * float(c["dan_udio"])) - con.execute(
             "SELECT COALESCE(SUM(credits), 0) FROM povijest_runs WHERE kind = 'day' AND ts >= ?",
             (_day0(now),)).fetchone()[0])
+    cyc = c.get("kredita_ciklus")
+    if cyc:   # 10.12. (Helius plan): the job's own cap in the Helius cycle, counted from the pilot's start
+        left = min(left, int(cyc) - credits_since(con, cycle_since(con, c, now)))
     return max(0, min(left, int(month_left(con, now))))
 
 
@@ -396,6 +667,58 @@ class Clock:
         return self.max_s is not None and self.elapsed() >= self.max_s
 
 
+def _as_job():
+    """The usage meter's thread-local job name (usage/meter.as_script) for this thread's Helius calls."""
+    try:
+        from usage import meter
+        return meter.as_script(JOB)
+    except Exception:  # noqa: BLE001
+        import contextlib
+        return contextlib.nullcontext()
+
+
+def stored_due(con, c, now):
+    """10.12.: [(wallet, n stored trades, oldest ts, newest ts)] of the due queue wallets that have NO score yet but
+    whose trades are already in wallet_trades (score_one stores the pages before it scores; 2.-8.12. it failed right
+    after storing them, so the queue paid for the same wallets night after night), best first."""
+    failed = int(now) - int(float(c.get("greska_h", DEFAULT["greska_h"])) * 3600)
+    return con.execute(
+        "SELECT q.wallet, (SELECT COUNT(*) FROM wallet_trades t WHERE t.wallet = q.wallet), (SELECT MIN(ts) FROM "
+        "wallet_trades t WHERE t.wallet = q.wallet), (SELECT MAX(ts) FROM wallet_trades t WHERE t.wallet = q.wallet) "
+        "FROM povijest_queue q LEFT JOIN wallets w ON w.wallet = q.wallet WHERE q.status NOT LIKE 'preskočen%' AND "
+        "w.scored_at IS NULL AND NOT (q.status LIKE 'greška lokalno%' AND COALESCE(q.done_ts, 0) > ?) AND EXISTS "
+        "(SELECT 1 FROM wallet_trades t WHERE t.wallet = q.wallet) ORDER BY q.prio, q.added", (failed,)).fetchall()
+
+
+def local_first(con, c, now, clk, log=print):
+    """10.12. (lokalno_prvo): stored_due() scored by the scorer itself from the stored rows (score_one with an empty
+    fetched page: no Helius call, 0 credits), within lokalno_udio of the pass time. -> (n, scored, profitable)."""
+    if not c.get("lokalno_prvo", True):
+        return 0, 0, 0
+    import run_wallets as rw
+    pages, lookback = int(c["najvise_stranica"]), int(c["lookback_d"])
+    until = float(c.get("lokalno_udio", DEFAULT["lokalno_udio"])) * (clk.max_s or 0)
+    n = scored = plus = 0
+    for w, _cnt, oldest, newest in stored_due(con, c, now):
+        if clk.max_s is not None and clk.elapsed() >= until:
+            break
+        fetched = {"rows": [], "complete": False, "newest": newest, "oldest": oldest, "credits": []}
+        n += 1
+        try:
+            s, _t, _pos = rw.score_one(con, w, pages, now=now, method=METHOD, lookback_d=lookback, fetched=fetched)
+        except Exception as e:  # noqa: BLE001 - one wallet never stops the rest
+            con.execute("UPDATE povijest_queue SET status=?, done_ts=? WHERE wallet=?",
+                        (f"greška lokalno: {type(e).__name__}"[:60], now, w))
+            con.commit()
+            continue
+        if s and s.get("closed"):
+            scored += 1
+            plus += int((s.get("realized_sol") or 0) > 0)
+        con.execute("UPDATE povijest_queue SET status='ocijenjen', done_ts=? WHERE wallet=?", (now, w))
+        con.commit()
+    return n, scored, plus
+
+
 def _pooled(con, c, now, todo, left, per, clk, swaps=None, log=print):
     """19.11. navečer (2): the queue on wallets/helpool.Pool (workers, default 6; 1 = one at a time): a worker runs
     run_wallets.fetch_swaps (the Helius pages: network only), this thread runs score_one(fetched=...) (wallets.db,
@@ -413,7 +736,8 @@ def _pooled(con, c, now, todo, left, per, clk, swaps=None, log=print):
         tasks.append({"wallet": w, "plan": rw.swap_plan(con, w, pages, now, lookback), "cost": per})
 
     def call(t):   # a worker: the network only (fetch_swaps attaches the credits of a failed call to its error)
-        res = rw.fetch_swaps(t["plan"], swaps)
+        with _as_job():   # 10.12.: usage.db books these Helius calls under the job's own name, not run_wallets.py
+            res = rw.fetch_swaps(t["plan"], swaps)
         return res, sum(res["credits"])
 
     def done(t, res, err):
@@ -462,14 +786,27 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
     clk = Clock(float((c.get("pass_max_s") or {}).get(kind) or 300), clock)
     try:
         hinfo = holders(con, c, now, p.get("holderi_db"))
-        if not enabled(c):   # 8.12.: paused: no Helius call, the queue and its state untouched; the free part above stays
-            ln = (f"{PREFIX}pauzirano (prekidač reda povijesti isključen): bez Helius poziva, red i ocjene ostaju; "
-                  f"veliki holderi osvježeni ({hinfo.get('n', 0)})")
-            log(ln)
+        stop, why, fresh_stop = stop_of(c, con=con), None, False
+        if c.get("ukljuceno") is True and stop is None:   # 10.12.: the pilot's own rules, before any paid call
+            why = pilot_check(con, c, now, p, log)
+            stop, fresh_stop = (stop_of(c, con=con), True) if why else (None, False)
+        if c.get("ukljuceno") is not True or stop is not None:
+            # 8.12.: paused: no Helius call, the queue and its state untouched; the free part above stays. 10.12.: also
+            # after the pilot stopped itself (the pass that stops it logs only its one "PILOT UGAŠEN SAM" line)
+            if stop is not None:
+                ln = (f"{PREFIX}pauzirano (pilot se sam ugasio "
+                      f"{time.strftime('%d.%m. %H:%M UTC', time.gmtime(stop['ts'] or now))}: {stop['reason']}): bez "
+                      f"Helius poziva, red i ocjene ostaju; veliki holderi osvježeni ({hinfo.get('n', 0)})")
+            else:
+                ln = (f"{PREFIX}pauzirano (prekidač reda povijesti isključen): bez Helius poziva, red i ocjene ostaju; "
+                      f"veliki holderi osvježeni ({hinfo.get('n', 0)})")
+            if not fresh_stop:
+                log(ln)
             _holders_file(con, hinfo, now)
             return {"n": 0, "scored": 0, "profitable": 0, "credits": 0, "left": None, "by": {}, "secs": 0.0,
-                    "cut": False, "holders": hinfo, "line": ln, "paused": True}
+                    "cut": False, "holders": hinfo, "line": ln, "paused": True, "stopped": stop is not None}
         build_queue(con, p, c, now)
+        loc = local_first(con, c, now, clk, log)   # 10.12.: stored pages first, 0 credits
         todo = due(con, c, now)
         left = budget(con, c, now, kind)
         per = 10 * (int(c["najvise_stranica"]) + 2)
@@ -510,6 +847,7 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
             con.execute("UPDATE povijest_queue SET status='ocijenjen', done_ts=?, credits=credits+? WHERE wallet=?",
                         (now, got, w))
             con.commit()
+        pilot_after(con, c, now, spent, n, n_scored)
         rest = due(con, c, now)
         by = {}
         for _w, src in rest:
@@ -521,6 +859,9 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
               f"{by.get('rani kupci', 0)}, holderi {by.get('holderi', 0)}), u plusu {n_plus} od {n_scored} ocijenjenih, "
               f"Helius {used:,}/{int(c['kredita_dan']):,}, trajanje {secs:.0f} s"
               + (f"; prekinuto na vremenskoj granici {clk.max_s:.0f} s" if cut else "")
+              + (f"; iz već spremljenih tradeova bez Helius poziva: obrađeno {loc[0]}, u plusu {loc[2]} od {loc[1]} "
+                 "ocijenjenih" if loc[0] else "")
+              + _pilot_part(con, c, now)
               + (f"; {pool_line}" if pool_line else ""))
         con.execute("INSERT INTO povijest_runs VALUES (?,?,?,?,?,?,?,?,?)",
                     (now, kind, n, n_scored, n_plus, spent, secs, int(cut), ln))
@@ -528,10 +869,31 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
         log(ln)
         _holders_file(con, hinfo, now)
         return {"n": n, "scored": n_scored, "profitable": n_plus, "credits": spent, "left": len(rest), "by": by,
-                "secs": secs, "cut": cut, "holders": hinfo, "line": ln, "paused": False}
+                "secs": secs, "cut": cut, "holders": hinfo, "line": ln, "paused": False,
+                "local": {"n": loc[0], "scored": loc[1], "profitable": loc[2]}}
     finally:
         if own:
             con.close()
+
+
+def _pilot_part(con, c, now):
+    """"; pilot <id> (<state>): ciklus <used>/<cap>[, prva noć ...]" for the pass line, "" without a pilot."""
+    pc = pilot_cfg(c)
+    if pc is None:
+        return ""
+    r = pilot_row(con, pc["id"]) or {}
+    cap = c.get("kredita_ciklus")
+    used = credits_since(con, cycle_since(con, c, now))
+    st = {"radi": "radi", "prosao": "prošao provjeru presude"}.get(r.get("state"), r.get("state") or "?")
+    night = ""
+    if r.get("night_date"):
+        night = (f", prva noć {r['night_date']}: ocijenjeno {r.get('night_scored') or 0} od {r.get('night_n') or 0} "
+                 f"plaćenih" + ("" if r.get("night_ok") else " (provjera nakon noći)"))
+    check = ""
+    if r.get("first_paid_ts") and r.get("check_ts") is None:
+        check = time.strftime(", provjera presude od %d.%m. %H:%M UTC", time.gmtime(r["first_paid_ts"] + pc["dana"] * D))
+    return f"; pilot {pc['id']} ({st}): ciklus {used:,}/{int(cap):,}" + night + check if cap else \
+        f"; pilot {pc['id']} ({st})" + night + check
 
 
 def _holders_file(con, hinfo, now):
@@ -547,17 +909,23 @@ def status(path=None, now=None):
     """For the UI (read-only): {"queue": {source: n waiting}, "skipped": n, "scored": n wallets with a score,
     "scored_povijest": n read by this job, "profitable": n of those with realized SOL > 0, "credits_today": int,
     "cap_day": int, "last": {"ts", "kind", "n", "scored", "profitable", "credits", "secs", "cut", "line"} or None,
-    "holders": n wallets in veliki_holderi, "ukljuceno": bool (8.12.: the queue's own switch; False = paused)}.
-    Empty numbers before the first pass."""
+    "holders": n wallets in veliki_holderi, "ukljuceno": bool (8.12.: the queue's own switch; False = paused; 10.12.:
+    also False once the pilot stopped itself), "pilot": pilot_status() or None (10.12.)}. Empty numbers before the
+    first pass."""
     from wallets import store as wstore
     now = int(now or time.time())
     c = config()
     out = {"queue": {s: 0 for s in SOURCES}, "skipped": 0, "scored": 0, "scored_povijest": 0, "profitable": 0,
-           "credits_today": 0, "cap_day": int(c["kredita_dan"]), "last": None, "holders": 0, "ukljuceno": enabled(c)}
+           "credits_today": 0, "cap_day": int(c["kredita_dan"]), "last": None, "holders": 0,
+           "ukljuceno": enabled(c, path=path or wstore.DB), "pilot": None}
     con = _ro(path or wstore.DB)
     if con is None:
         return out
     try:
+        try:   # 10.12.: the pilot's state, the cycle cap and the reason it stopped itself
+            out["pilot"] = pilot_status(con, c)
+        except sqlite3.Error:
+            out["pilot"] = None
         fresh = now - int(float(c["refresh_d"]) * 86400)
         for s, n in _q(con, "SELECT q.source, COUNT(*) FROM povijest_queue q LEFT JOIN wallets w ON w.wallet = q.wallet "
                             "WHERE q.status NOT LIKE 'preskočen%' AND (w.scored_at IS NULL OR w.scored_at < ?) "
