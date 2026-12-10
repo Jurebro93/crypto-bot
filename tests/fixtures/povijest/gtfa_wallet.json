@@ -1,5 +1,5 @@
 {
- "_": "10.12. (Helius plan, history pilot): one getTransactionsForAddress answer (full, jsonParsed, desc) in Helius's shape for one wallet; the offline proof that the scorer scores a wallet from a stored history page (tests/test_povijest_pilot_offline.py)",
+ "_": "10.12. (Helius plan, history pilot): one SYNTHETIC getTransactionsForAddress answer (full, jsonParsed, desc) in Helius's response shape for one made-up wallet (made-up addresses and signatures, real program ids; not a captured production answer); the offline proof that the scorer scores a wallet from a stored history page (tests/test_povijest_pilot_offline.py)",
  "wallet": "fPbn8LrgkFskL9v9j1Ab7LFAUbN5Hoh3oCLTsE6VBJZC",
  "mints": {
   "A": "GkbpK35HA3mVAuHxr4wQbbp5R6X9pQvRdtLw6wdypump",

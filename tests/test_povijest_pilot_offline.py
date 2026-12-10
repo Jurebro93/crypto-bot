@@ -1,19 +1,23 @@
 """10.12. (vlasnik: "Kreni s preporukom za Helius, do 1,0 M"; the history pilot of that plan), offline:
 
-  - the proof the pilot cannot pay for nothing again: the scorer scores a wallet the registry never saw from a
-    recorded-shape getTransactionsForAddress page (tests/fixtures/povijest/gtfa_wallet.json: full, jsonParsed, desc)
-    through the real request path (wallets/rpc -> event_calendar/http, only urlopen is faked), and the pass books its
-    Helius calls in usage.db under the job name "povijest". Before 8.12. the same page ended in "greška: TypeError"
-    AFTER the page was paid and stored: score_one read wallets.history_from of a row that did not exist;
-  - trades already stored (the pages paid 2.-8.12.) are scored from wallet_trades first, 0 credits;
-  - the pilot's own rules, persisted in wallets.db povijest_pilot and read by enabled() (start.sh too): the first night
-    that scores 0 of the wallets it paid for stops it; dana (3) days after the first paid read fewer than presuda_min
-    (10 %) of the paid wallets with a kopirljivost verdict stops it (no measurement stops it too), else it goes on;
-    one line when it stops, then paused passes without a Helius call; a new pilot id starts again;
+  - the scorer scores a wallet the registry never saw from a getTransactionsForAddress page through the real request
+    path (wallets/rpc -> event_calendar/http, only urlopen is faked), and the pass books its Helius calls in usage.db
+    under the job name "povijest". The page (tests/fixtures/povijest/gtfa_wallet.json: full, jsonParsed, desc) is
+    SYNTHETIC, written in Helius's response shape with made-up addresses and signatures, not a captured production
+    answer. Before 8.12. score_one read wallets.history_from of a row that did not exist and raised TypeError AFTER the
+    page was paid and stored; the old code itself is not run here (the test shows only that read on such a wallet);
+  - trades already stored (the pages paid 2.-8.12.) are scored from wallet_trades first, 0 credits; a fast wallet's
+    separate stored windows from its newest unbroken stretch only;
+  - the pilot's own rules, persisted in wallets.db povijest_pilot and read by enabled() (start.sh too), counted from the
+    stored rows: the first night with min_n paid wallets that scores 0 of them stops it; dana (3) days after the first
+    paid read fewer than presuda_min (10 %) of the paid wallets the last COMPLETE kopirljivost pass had with a verdict
+    stops it; without such a pass it waits, paying nothing, cekaj_d days, then stops; it ends on its date; one line when
+    it stops, then paused passes without a Helius call (stored pages still scored); a new pilot id starts again;
+  - under a pilot only the night pass pays, and not after the night window;
   - the cycle cap counts this job's credits from the pilot's start (never the 630k paid before it), from a newer Helius
     cycle start when the account reading has one;
   - the "before pump" wallets (prije pumpe: confirmed and unconfirmed pump groups, Birdeye's top traders, bundles) are
-    read first.
+    read first when their pages are not stored; those with stored pages are scored locally and shown apart.
 
     python3 -m unittest tests.test_povijest_pilot_offline
 """
@@ -37,7 +41,7 @@ from wallets import povijest, store as wstore  # noqa: E402
 
 D, H = 86400, 3600
 FX = os.path.join(ROOT, "tests", "fixtures", "povijest", "gtfa_wallet.json")
-REC_NOW = 1796697000          # 2026-12-08 02:10 UTC: the last night the old code paid and scored nobody
+REC_NOW = 1796697000          # 2026-12-08 02:10 UTC: the last night the old code paid and scored nobody (the page's clock)
 NIGHT1 = NOW + 15 * H         # 01:00 UTC = 02:00 Zagreb: inside the night window (01-06 Zagreb)
 MORNING = NOW + 21 * H        # 07:00 UTC = 08:00 Zagreb: the first pass after that night
 
@@ -79,7 +83,7 @@ class FakeResp(io.BytesIO):
 
 
 class RecordedHistory(unittest.TestCase):
-    """The real request path with one recorded-shape answer; no network."""
+    """The real request path with one synthetic answer in Helius's shape; no network."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -126,7 +130,7 @@ class RecordedHistory(unittest.TestCase):
         ic.close()
         return {"insajderi_db": ip, "holderi_db": os.path.join(self.tmp.name, "none.db")}
 
-    def test_fixed_scorer_scores_an_unknown_wallet_from_a_recorded_page(self):
+    def test_fixed_scorer_scores_an_unknown_wallet_from_a_helius_shaped_page(self):
         import run_wallets as rw
         con = wstore.connect(os.path.join(self.tmp.name, "w.db"))
         self.assertIsNone(con.execute("SELECT 1 FROM wallets WHERE wallet=?", (self.w,)).fetchone())
@@ -154,10 +158,11 @@ class RecordedHistory(unittest.TestCase):
         self.assertEqual(con.execute("SELECT COUNT(*) FROM wallet_trades WHERE wallet=?", (self.w,)).fetchone()[0], 6)
         con.close()
 
-    def test_the_old_failure_and_why_it_scored_nobody(self):
+    def test_the_old_read_raises_on_a_wallet_the_registry_never_saw(self):
         """Before 8.12. score_one read `SELECT history_from FROM wallets WHERE wallet=?` with fetchone()[0]: for a
         queue wallet the registry never saw that is None[0] -> TypeError, raised AFTER the page's credits were logged
-        and its trades saved; the pass committed both, marked the wallet "greška" and offered it again next pass."""
+        and its trades saved; the pass committed both, marked the wallet "greška" and offered it again next pass.
+        This shows only that read on such a wallet; it does not run the old score_one."""
         con = wstore.connect(os.path.join(self.tmp.name, "w.db"))
         self.assertIsNone(con.execute("SELECT history_from FROM wallets WHERE wallet=?", (self.w,)).fetchone())
         with self.assertRaises(TypeError):

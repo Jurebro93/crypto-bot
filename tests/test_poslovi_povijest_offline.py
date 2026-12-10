@@ -123,7 +123,8 @@ class Paused(unittest.TestCase):
         # 10.12. (Helius plan, approved by the owner): on as the pilot, 10k a day, 40k in the cycle, its stop rules
         self.assertIs(pv["ukljuceno"], True)
         self.assertEqual((pv["kredita_dan"], pv["kredita_ciklus"]), (10000, 40000))
-        self.assertEqual(pv["pilot"], {"id": "2026-12-10", "dana": 3, "presuda_min": 0.1})
+        self.assertEqual(pv["pilot"], {"id": "2026-12-10", "dana": 3, "presuda_min": 0.1, "cekaj_d": 3, "min_n": 20,
+                                       "do": "2026-12-29"})   # 10.12. (review): wait, min n, the cycle's end
         self.assertFalse(povijest.enabled(dict(pv, ukljuceno=False)))
         self.assertTrue(povijest.enabled({"ukljuceno": True}))
         self.assertFalse(povijest.enabled({"ukljuceno": "da"}))   # only a real true turns a paid job on
