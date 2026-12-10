@@ -254,8 +254,8 @@ class Isolation(unittest.TestCase):
                     bad.append(p)
         self.assertEqual(bad, [])
 
-    def test_hkanaliza_output_is_read_only_by_pages_and_the_scheduler(self):
-        users = []
+    @staticmethod
+    def _sources():
         for d, _sub, files in os.walk(ROOT):
             rel = os.path.relpath(d, ROOT)
             if rel.startswith((".git", "tests", ".cache")):
@@ -263,15 +263,30 @@ class Isolation(unittest.TestCase):
             for f in files:
                 if not f.endswith(".py"):
                     continue
-                p = os.path.normpath(os.path.join(rel, f))
                 try:
                     with open(os.path.join(d, f), encoding="utf-8") as fh:
-                        txt = fh.read()
+                        yield os.path.normpath(os.path.join(rel, f)), fh.read()
                 except (OSError, UnicodeDecodeError):
                     continue
-                if p != os.path.join("longtail", "hkanaliza.py") and "hkanaliza" in txt:
-                    users.append(p)
-        self.assertEqual(sorted(users), sorted([os.path.join("ui", "hkpages.py"), "run_sched.py"]))
+
+    def test_hkanaliza_output_is_read_only_by_pages_and_the_scheduler(self):
+        # 10.12. (Helius plan): longtail/check.py is the token check page's engine (rendered by ui/ltcheck.py); it reads
+        # the analysis' first-buyer file to show a graduation's first 10 buyers (owner 9.12., Hackathon klaster:
+        # addresses public on the token check as facts), so it is a page reader too. The next test keeps it one.
+        users = [p for p, txt in self._sources()
+                 if p != os.path.join("longtail", "hkanaliza.py") and "hkanaliza" in txt]
+        self.assertEqual(sorted(users), sorted([os.path.join("ui", "hkpages.py"), "run_sched.py",
+                                                os.path.join("longtail", "check.py")]))
+
+    def test_token_check_is_reached_only_by_its_page(self):
+        # 10.12. (Helius plan): since the token check reads the analysis' output, nothing that trades may import it:
+        # only its page and two tracker modules that take a constant from it (no trading code reaches them)
+        pat = re.compile(r"from\s+longtail\s+import\s+[^\n]*\bcheck\b|from\s+longtail\.check\s+import|"
+                         r"import\s+longtail\.check\b|[\"']longtail\.check[\"']")
+        users = [p for p, txt in self._sources() if p != os.path.join("longtail", "check.py") and pat.search(txt)]
+        self.assertEqual(sorted(users), sorted([os.path.join("ui", "ltcheck.py"),
+                                                os.path.join("longtail", "checkslicni.py"),
+                                                os.path.join("longtail", "kohorta.py")]))
 
     def test_model_has_no_network_or_trading_imports(self):
         for f in ("model.py", "posao.py"):
