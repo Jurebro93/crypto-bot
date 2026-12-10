@@ -169,33 +169,97 @@ def trades_period(created, now=None):
     return "30d" if age_d < 29.5 else None
 
 
-def snipers(con, gk, pool, window_s=1800, max_pages=15, period="1d", keep_trades=None):
-    """The sniper summary of a pool (one row in snipers), from every trade of its first 30 minutes. 8.12.: the trades
-    themselves are kept in early_trades only when that switch is on (keep_trades; default longtail/config.json):
-    nothing reads them and they were almost all of the database's growth. The summary is the same either way."""
-    if keep_trades is None:
-        keep_trades = paused.on("early_trades")
-    p0, created = _p0(con, pool)
-    token = con.execute("SELECT token FROM pools WHERE pool=?", (pool,)).fetchone()["token"]
-    rows, complete = G.trades(gk, f"/networks/solana/pools/{pool}/trades", until_ts=created, max_pages=max_pages,
-                              period=period)
-    tr = [trade_row(a, token) for a in rows if a.get("block_timestamp")]
-    first = [t for t in tr if created <= t[2] <= created + window_s]
-    if keep_trades:
-        con.executemany("INSERT OR IGNORE INTO early_trades VALUES (?,?,?,?,?,?,?,?)",
-                        [(pool, t[0], t[1], t[2], t[3], t[4], t[5], t[6]) for t in first])
+EARLY_S = 300        # "early buyers" of sold_30m_share: the wallets that bought in the first 5 minutes
+FIRST_N = 10         # 10.12. (Helius plan): first buyers kept per pool (the hackathon analysis reads 10)
+
+
+def sniper_summary(first, created):
+    """(n_trades, n_buyers, buy_usd_5m, top5_buy_share, sold_30m_share) of the trades of a pool's first 30 minutes.
+    first: (tx, wallet, ts, side, usd, sol, tokens) inside [created, created + window]. 10.12. (Helius plan): the one
+    definition of the sniper summary, used by snipers() below for CoinGecko's trades and by longtail/firstbuyers.py
+    (early30) for Helius' trades, so both apply the same formula (each to its source's wallets: CoinGecko's signer,
+    Helius' token-account owner; see the early30 note in longtail/store.py):
+      top5_buy_share = the 5 wallets with the largest buy volume, their share of all buy volume in the window;
+      sold_30m_share = of the wallets with a buy in the first EARLY_S seconds, the share that has a sell in the window.
+    The volume is column 4 (CoinGecko: USD; Helius: the SOL that went into the pool); a share, so the unit cancels."""
     buys = [t for t in first if t[3] == "buy"]
     by_w = {}
     for t in buys:
         by_w[t[1]] = by_w.get(t[1], 0) + t[4]
     total = sum(by_w.values()) or 0
     top5 = sum(sorted(by_w.values(), reverse=True)[:5])
-    early_buyers = {t[1] for t in buys if t[2] <= created + 300}
+    early_buyers = {t[1] for t in buys if t[2] <= created + EARLY_S}
     sold = {t[1] for t in first if t[3] == "sell" and t[1] in early_buyers}
+    return (len(first), len(by_w), sum(t[4] for t in buys if t[2] <= created + EARLY_S),
+            top5 / total if total else None, len(sold) / len(early_buyers) if early_buyers else None)
+
+
+def first_buys(trades, n=FIRST_N):
+    """The first buy of each of the first n distinct buyers, in the order given (oldest first). trades: tuples
+    (tx, wallet, ts, side, ...); rows without a wallet are skipped."""
+    out, seen = [], set()
+    for t in trades:
+        if t[3] != "buy" or not t[1] or t[1] in seen:
+            continue
+        seen.add(t[1])
+        out.append(t)
+        if len(out) >= n:
+            break
+    return out
+
+
+_FB_WARNED = set()
+
+
+def _gecko_first_buyers(con, pool, first, pages, keep_trades):
+    """10.12. (Helius plan, Faza 0): the first FIRST_N buyers of a read that reached back to the graduation go to
+    early_trades (the first buy of each; all trades are there already when the early_trades switch is on) and the pool
+    gets an fb_read row (src 'gecko'), so the hackathon analysis, the wallets page and the token check keep getting
+    first buyers while the raw trades stay paused (8.12., disk). A pool whose first buyers Helius already read (status
+    ok / empty) is left as it is. Never raises: the sniper summary of the same read is already stored."""
+    try:
+        r = con.execute("SELECT status FROM fb_read WHERE pool=?", (pool,)).fetchone()
+        if r is not None and r[0] in ("ok", "empty"):
+            return 0
+        # CoinGecko's timestamps are whole seconds: same-second buys in the order the hackathon analysis sorts them
+        # (ts, wallet)
+        fb = first_buys(sorted((t for t in first if t[3] == "buy"), key=lambda t: (t[2], t[1] or "", t[0] or "")))
+        if not keep_trades:
+            con.executemany("INSERT OR IGNORE INTO early_trades VALUES (?,?,?,?,?,?,?,?)",
+                            [(pool, t[0], t[1], t[2], t[3], t[4], t[5], t[6]) for t in fb])
+        con.execute("INSERT OR REPLACE INTO fb_read VALUES (?,?,?,?,?,?,?)",
+                    (pool, "gecko", "ok" if fb else "empty", len(fb), pages, 0, int(time.time())))
+        return len(fb)
+    except Exception as e:  # noqa: BLE001
+        if type(e).__name__ not in _FB_WARNED:   # once per kind of error: the loop comes here for every pool
+            _FB_WARNED.add(type(e).__name__)
+            print(f"longtail first buyers (gecko): {type(e).__name__}: {e}"[:200], flush=True)
+        return 0
+
+
+def snipers(con, gk, pool, window_s=1800, max_pages=15, period="1d", keep_trades=None):
+    """The sniper summary of a pool (one row in snipers), from every trade of its first 30 minutes. 8.12.: the trades
+    themselves are kept in early_trades only when that switch is on (keep_trades; default longtail/config.json):
+    nothing reads them and they were almost all of the database's growth. The summary is the same either way.
+    10.12. (Helius plan, Faza 0): with the switch off the first FIRST_N buyers of a complete read are still kept
+    (_gecko_first_buyers), about 10 rows a pool."""
+    if keep_trades is None:
+        keep_trades = paused.on("early_trades")
+    p0, created = _p0(con, pool)
+    token = con.execute("SELECT token FROM pools WHERE pool=?", (pool,)).fetchone()["token"]
+    calls0 = getattr(gk, "calls", 0) or 0
+    rows, complete = G.trades(gk, f"/networks/solana/pools/{pool}/trades", until_ts=created, max_pages=max_pages,
+                              period=period)
+    pages = max(0, (getattr(gk, "calls", 0) or 0) - calls0)
+    tr = [trade_row(a, token) for a in rows if a.get("block_timestamp")]
+    first = [t for t in tr if created <= t[2] <= created + window_s]
+    if keep_trades:
+        con.executemany("INSERT OR IGNORE INTO early_trades VALUES (?,?,?,?,?,?,?,?)",
+                        [(pool, t[0], t[1], t[2], t[3], t[4], t[5], t[6]) for t in first])
     con.execute("INSERT OR REPLACE INTO snipers VALUES (?,?,?,?,?,?,?)",
-                (pool, len(first), len(by_w), sum(t[4] for t in buys if t[2] <= created + 300),
-                 top5 / total if total else None, len(sold) / len(early_buyers) if early_buyers else None,
-                 int(complete)))
+                (pool, *sniper_summary(first, created), int(complete)))
+    if complete:   # an incomplete read did not see the first minutes: its buyers are not the first buyers
+        _gecko_first_buyers(con, pool, first, pages, keep_trades)
 
 
 def holders(con, gk, pool, any_age=False):
