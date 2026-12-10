@@ -863,6 +863,13 @@ def run(gk, rpc, log=print):
     except Exception as e:  # noqa: BLE001  the collector runs without MemeSonar's wallet DB (e.g. a judge's machine)
         log("insajderi.db not available, wallet part off:", e)
     nxt = {}
+    locked = 0    # final commits in a row that found the file locked
+    # 10.12. (lock, review): connect() tries the switch to WAL once and this process no longer restarts after a locked
+    # commit, so a switch that found the file busy (a reader in the web process) is tried again every hour here.
+    try:
+        journal = con.execute("PRAGMA journal_mode").fetchone()[0]
+    except sqlite3.Error:
+        journal = "?"
 
     def due(name, every):
         now = time.time()
@@ -882,6 +889,10 @@ def run(gk, rpc, log=print):
                 time.sleep(3600)
                 continue
             b.job = "live"
+            if journal != "wal" and not con.in_transaction and due("wal", 3600):
+                journal = store.wal(con)
+                if journal == "wal":
+                    log("survival.db: journal wal")
             if due("discover", 60):
                 n = collect.discover(con, gk, rpc, now, pages=1)
                 if due("discover_other", 300):
@@ -936,5 +947,18 @@ def run(gk, rpc, log=print):
         except Exception as e:  # noqa: BLE001  a bad answer must not stop a two-week collection
             log("error:", repr(e)[:300])
         b.job = "live"
-        con.commit()
+        # 10.12. (lock): a locked file at this commit no longer ends the process and rolls back the pass's paid reads
+        # (39 exits on 9.12.): the transaction stays open and a later pass commits it. One line per locked stretch;
+        # any other error still ends the process as before.
+        try:
+            con.commit()
+            if locked:
+                log(f"commit: written again after {locked} locked tries")
+                locked = 0
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e):
+                raise
+            locked += 1
+            if locked == 1:
+                log(f"commit: {e}; the open transaction is kept and a later pass commits it")
         time.sleep(pause)

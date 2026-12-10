@@ -266,6 +266,22 @@ def _compact_via_tmp(path, mb, new_mb):
     return f"{os.path.basename(path)} {mb:.0f}->{os.path.getsize(path) / 1e6:.0f} MB (preko privremenog diska, {time.time() - t:.0f} s)"
 
 
+def longtail_wal():
+    """10.12. (lock): the tracker's survival.db (DATA_DIR/longtail_data/, so not in files()) to WAL, here where no
+    loop has it open yet. Only the journal mode: it stays out of files() on purpose, because hourly() would then
+    rewrite all of its ~2.7 GB once a day (compact) while the collector writes. Returns the mode, None without a file."""
+    base = os.environ.get("LONGTAIL_DIR") or os.path.join(disk.DATA_DIR, "longtail_data")
+    path = os.path.join(base, "survival.db")
+    if not os.path.isfile(path) or not os.path.getsize(path):
+        return None
+    from longtail import store
+    con = _con(path, timeout=30)
+    try:
+        return store.wal(con, wait_s=30)
+    finally:
+        con.close()
+
+
 def startup():
     """Once before the loops start: retention count, auto_vacuum switch (VACUUM where there is room), WAL on.
 
@@ -274,6 +290,12 @@ def startup():
     20+ deploys a day. Both already run hourly (hourly()), so here only the seconds-long work stays; the offline
     compaction (the only one that works on a full disk) stays, but only when the disk is tight."""
     t0 = time.time()
+    try:
+        lt = longtail_wal()
+        if lt is not None:
+            print(f"baze: longtail_data/survival.db journal {lt}", flush=True)
+    except Exception as e:  # noqa: BLE001  the tracker's file must never stop the start-up of the others
+        print(f"baze: survival.db preskočena ({e})", flush=True)
     gone = retention(count_only=True)   # 8.11.: big deletes belong to the hourly job (Render's start-up deadline)
     ensure_indexes()
     free0 = disk.free_mb()   # 9.11. (audit P9): offline compact only on a tight disk; unknown free space (None) is not
