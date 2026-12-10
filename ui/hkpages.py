@@ -712,12 +712,13 @@ HR_FACTOR = {
     "a paid DexScreener order (profile, ad or boost) before the entry":
         "plaćena DexScreener narudžba (profil, oglas ili boost) prije ulaza",
     "holders up by half or more in the first hour": "broj holdera porastao za pola ili više u prvom satu",
+    "the 5 biggest buyers taking half or more of the buy volume of the first 30 minutes":
+        "5 najvećih kupaca s pola ili više volumena kupnji u prvih 30 minuta",
+    # 10.12.: the old label of an analysis cached before the fix (it said 5 minutes; the measurement is 30 minutes)
     "the top 5 first buyers taking half or more of the first 5 minutes' buys":
-        "5 najvećih prvih kupaca s pola ili više kupnji u prvih 5 minuta",
+        "5 najvećih kupaca s pola ili više volumena kupnji u prvih 30 minuta",
     "half or more of the early buyers selling within 30 minutes": "pola ili više ranih kupaca prodalo je unutar 30 minuta",
-    # 10.12.: the labels as the data measures them (the 5 largest buyers of 30 minutes; buyers of the first 5 minutes)
-    "the 5 largest buyers of the first 30 minutes taking half or more of its buy volume":
-        "5 najvećih kupaca prvih 30 minuta s pola ili više volumena kupnji",
+    # 10.12.: early_dump's label as the data measures it (the buyers of the first 5 minutes)
     "half or more of the first 5 minutes' buyers selling within 30 minutes":
         "pola ili više kupaca prvih 5 minuta prodalo je unutar 30 minuta",
     "a place on CoinGecko's trending list before the entry": "mjesto na CoinGeckovoj listi trendova prije ulaza",

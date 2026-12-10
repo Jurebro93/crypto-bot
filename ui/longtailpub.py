@@ -957,10 +957,11 @@ T = {
         f30_win="This section covers only graduations from {a} to {b} ({n}): CoinGecko returns a pool's trades for "
         "about the last 30 days, so older graduations have no read of their first 30 minutes.",
         f30_all="All graduations of the same days",
-        # 10.12. (Helius plan): older months read from Solana's transaction history (a sample spread over the months)
-        f30_mix="This section covers {n}, from {a} to {b}: the newest as CoinGecko returns their trades (about the "
-        "last 30 days), {c} older ones read from Solana's transaction history from the moment the pool opened, a "
-        "sample spread over the months. The same two measures for both.",
+        # 10.12. (Helius plan): a sample spread over every month read from Solana's transaction history (review: the
+        # newest weeks too, where CoinGecko's read stopped short, so never "older ones")
+        f30_mix="This section covers {n}, from {a} to {b}: {c} of them read from Solana's transaction history from the "
+        "moment the pool opened (a sample spread over the months), the rest from CoinGecko's trades, read within "
+        "about 30 days of the graduation. The same two measures for both.",
         f30_all_sec="All graduations in this section",
         f30_cnt=("{g} in {m}", "graduation", "graduations", "month", "months"),
         # 8.12. (HK-PLUS-ULAZI): the way into the token check from the first screen and from every live row
@@ -1028,9 +1029,9 @@ T = {
         f30_win="Ovaj odjeljak obuhvaća samo bondanja od {a} do {b} ({n}): CoinGecko vraća tradeove poola za "
         "otprilike zadnjih 30 dana, pa starija bondanja nemaju čitanje prvih 30 minuta.",
         f30_all="Sva bondanja istih dana",
-        f30_mix="Ovaj odjeljak obuhvaća {n}, od {a} do {b}: najnovija kako CoinGecko vraća njihove tradeove (otprilike "
-        "zadnjih 30 dana), a {c} starijih pročitano je iz povijesti transakcija na Solani od otvaranja poola, kao "
-        "uzorak raspoređen po mjesecima. Obje mjere su iste za oba izvora.",
+        f30_mix="Ovaj odjeljak obuhvaća {n}, od {a} do {b}: od toga {c} iz povijesti transakcija na Solani, od "
+        "otvaranja poola (uzorak raspoređen po mjesecima), a ostala iz CoinGeckovih tradeova, pročitanih unutar "
+        "otprilike 30 dana od bondanja. Obje mjere su iste za oba izvora.",
         f30_all_sec="Sva bondanja u ovom odjeljku",
         f30_cnt=("{g} u {m}", ("bondanje", "bondanja", "bondanja"), ("mjesecu", "mjeseca", "mjeseci")),
         ck_label="Upravo bondao? Provjeri token", ck_ph="Adresa tokena (mint)", ck_btn="Provjeri", ck_row="provjeri",
