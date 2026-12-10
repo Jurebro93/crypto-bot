@@ -650,9 +650,9 @@ GRAD_TTL_S = 600
 _GRAD = {}
 GRAD_T = {
     "en": dict(h="Graduation", res="Graduated from {lp}'s bonding curve on {d}, at {fdv} fully diluted value.",
-               top5_hi="The top 5 first buyers took {s} of the buying in the first 30 minutes: more concentrated than "
+               top5_hi="The 5 largest buyers of the first 30 minutes took {s} of the buying: more concentrated than "
                        "{p} of the graduations we measured.",
-               top5_lo="The top 5 first buyers took {s} of the buying in the first 30 minutes: less concentrated than "
+               top5_lo="The 5 largest buyers of the first 30 minutes took {s} of the buying: less concentrated than "
                        "{p} of the graduations we measured.",
                sim="Tokens with a similar start ({lp}, {b} at graduation): half were dead after {h}; {s24} were still "
                    "alive after a day ({n} tokens).",
@@ -660,9 +660,9 @@ GRAD_T = {
                          "7 days ({n} tokens).",
                link="How graduated tokens survive →", note="Measured data, not financial advice."),
     "hr": dict(h="Bondanje", res="Izašao s bonding krivulje launchpada {lp} {d}, pri FDV-u od {fdv}.",
-               top5_hi="Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: koncentriranije nego {p} izmjerenih "
+               top5_hi="5 najvećih kupaca prvih 30 minuta uzelo je {s} kupnji: koncentriranije nego {p} izmjerenih "
                        "bondanja.",
-               top5_lo="Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: manje koncentrirano nego {p} "
+               top5_lo="5 najvećih kupaca prvih 30 minuta uzelo je {s} kupnji: manje koncentrirano nego {p} "
                        "izmjerenih bondanja.",
                sim="Tokeni sa sličnim početkom ({lp}, {b} pri bondanju): pola ih je bilo mrtvo nakon {h}; {s24} ih je "
                    "bilo živo nakon jednog dana ({n} tokena).",

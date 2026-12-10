@@ -119,6 +119,10 @@ T = {
              "holder counts": "Holder counts are known only for graduations from {a} to {b}",
              "sniper summaries": "Sniper summaries are known only for graduations from {a} to {b}",
              "CoinGecko trending": "CoinGecko's trending list was read only from {a} to {b}"},
+        # 10.12. (Helius plan): with how many graduations, since the older months are read as a sample
+        src_n={"first buyers": "First buyers are known only for {n} graduations from {a} to {b}",
+               "holder counts": "Holder counts are known only for {n} graduations from {a} to {b}",
+               "sniper summaries": "Sniper summaries are known only for {n} graduations from {a} to {b}"},
         src_paused="; collection paused since {d}",
         src_dex="Paid orders of past tokens are still being read ({n} tokens so far).",
         tested_line="{names} made no clear difference: {link}", tested_link="see what we measured →",
@@ -159,11 +163,12 @@ T = {
                  "or a day before bonding if that is earlier, so every mention a reason counts is in it. Before the "
                  "entry ({e} UTC): {n}.",
         # 9.12. (judge audit): the first-buyer condition cannot be checked on a live token on our public pages
-        spot_fb="The first-buyer condition (a first buyer whose earlier tokens went 2x at least half the time) cannot "
-                "be checked on a new token from our public pages: the token check does not show first buyers yet. "
-                "What you can do: compare a new token's first buyers (its earliest trades on a Solana explorer) with "
-                "the addresses on the Wallets page, each listed with its record.",
-        spot_fb_link="Wallets →",
+        # 10.12. (Helius plan): the token check now shows a graduation's first 10 buyers with their earlier record
+        spot_fb="The first-buyer condition (a first buyer whose earlier tokens went 2x at least half the time) can be "
+                "checked on a graduated token with the token check: it lists the token's first 10 buyers after "
+                "graduation, once we have read them, each with how many earlier tokens it bought first and how many "
+                "of those reached 2x. The Wallets page lists the first buyers with the longest records.",
+        spot_fb_link="Wallets →", spot_fb_check="Token check →",
         # 9.12. (verifier): the Wallets page is a short list, the condition counts any first buyer with such a record
         spot_fb_n="That page lists only {n} {w}, so a first buyer missing from it can still have such a record.",
         spot_fb_0="The Wallets page lists no wallets yet.",
@@ -187,6 +192,9 @@ T = {
                  "tokens the wallet was among the first buyers, how many of those reached 2× and how many died. No "
                  "wallet is labelled, and a past record says nothing certain about the next token.",
         c_first="First buyer in", c_recent="Recent tokens",
+        # 10.12. (Helius plan): what the list is built from (all graduations whose first buyers we have read)
+        wal_basis="Built from the first {k} buyers of each of {n} graduations from {a} to {b} ({w} {ww} in all). "
+                  "Only wallets with a long or unusual record are listed.",
         # coingecko
         cg_title="CoinGecko API: how MemeSonar uses it", cg_h1="CoinGecko API at MemeSonar",
         cg_desc="How the Graduation Survival Tracker uses CoinGecko's on-chain API, and the other MemeSonar pages built on "
@@ -259,6 +267,9 @@ T = {
              "holder counts": "Broj holdera poznat je samo za bondanja od {a} do {b}",
              "sniper summaries": "Podaci o snajperima poznati su samo za bondanja od {a} do {b}",
              "CoinGecko trending": "CoinGeckova lista trendova čitana je samo od {a} do {b}"},
+        src_n={"first buyers": "Prvi kupci poznati su samo za {n} bondanja od {a} do {b}",
+               "holder counts": "Broj holdera poznat je samo za {n} bondanja od {a} do {b}",
+               "sniper summaries": "Podaci o snajperima poznati su samo za {n} bondanja od {a} do {b}"},
         src_paused="; skupljanje je pauzirano od {d}",
         src_dex="Plaćene narudžbe prošlih tokena još se čitaju (dosad {n} tokena).",
         tested_line="Bez jasne razlike: {names}. {link}", tested_link="Pogledaj što smo izmjerili →",
@@ -295,11 +306,11 @@ T = {
         ment_win="Spominjanja po satu od {a} do {b} UTC. Razdoblje počinje najranijim spominjanjem prije ulaza ili "
                  "danom prije bondanja ako je to ranije, pa je u njemu svako spominjanje koje razlog broji. Prije "
                  "ulaza ({e} UTC): {n}.",
-        spot_fb="Uvjet o prvom kupcu (prvi kupac čiji su raniji tokeni barem u pola slučajeva dosegli 2x) ne može se "
-                "provjeriti na novom tokenu s naših javnih stranica: provjera tokena još ne prikazuje prve kupce. Što "
-                "možeš: usporediti prve kupce novog tokena (njegove najranije tradeove na Solana exploreru) s adresama "
-                "na stranici Novčanici, gdje je uz svaku navedena njezina povijest.",
-        spot_fb_link="Novčanici →",
+        spot_fb="Uvjet o prvom kupcu (prvi kupac čiji su raniji tokeni barem u pola slučajeva dosegli 2x) može se "
+                "provjeriti na bondanom tokenu provjerom tokena: ona navodi prvih 10 kupaca tokena nakon bondanja, "
+                "kad smo ih pročitali, i uz svakog koliko je ranijih tokena kupio među prvima i koliko ih je doseglo "
+                "2x. Stranica Novčanici navodi prve kupce s najduljom poviješću.",
+        spot_fb_link="Novčanici →", spot_fb_check="Provjera tokena →",
         spot_fb_n="Ta stranica navodi samo {n} {w}, pa prvi kupac kojeg ondje nema i dalje može imati takvu povijest.",
         spot_fb_0="Stranica Novčanici još ne navodi nijedan novčanik.",
         w_dex="DexScreener", dex_paid="Plaćeni DexScreener profil naručen {d}.",
@@ -321,6 +332,8 @@ T = {
                  "tokena novčanik bio među prvim kupcima, koliko ih je doseglo 2× i koliko ih je umrlo. Nijedan "
                  "novčanik nije označen, a prošla povijest ne govori ništa sigurno o sljedećem tokenu.",
         c_first="Prvi kupac u", c_recent="Nedavni tokeni",
+        wal_basis="Izrađeno od prvih {k} kupaca svakog od {n} bondanja od {a} do {b} (ukupno {w} {ww}). Navedeni su "
+                  "samo novčanici s dugom ili neuobičajenom poviješću.",
         cg_title="CoinGecko API: kako ga MemeSonar koristi", cg_h1="CoinGecko API u MemeSonaru",
         cg_desc="Kako Graduation Survival Tracker koristi CoinGeckov on-chain API i ostale MemeSonar stranice napravljene "
                 "na podacima CoinGecka i GeckoTerminala.",
@@ -702,6 +715,11 @@ HR_FACTOR = {
     "the top 5 first buyers taking half or more of the first 5 minutes' buys":
         "5 najvećih prvih kupaca s pola ili više kupnji u prvih 5 minuta",
     "half or more of the early buyers selling within 30 minutes": "pola ili više ranih kupaca prodalo je unutar 30 minuta",
+    # 10.12.: the labels as the data measures them (the 5 largest buyers of 30 minutes; buyers of the first 5 minutes)
+    "the 5 largest buyers of the first 30 minutes taking half or more of its buy volume":
+        "5 najvećih kupaca prvih 30 minuta s pola ili više volumena kupnji",
+    "half or more of the first 5 minutes' buyers selling within 30 minutes":
+        "pola ili više kupaca prvih 5 minuta prodalo je unutar 30 minuta",
     "a place on CoinGecko's trending list before the entry": "mjesto na CoinGeckovoj listi trendova prije ulaza",
 }
 def _hr_last_hours(n):
@@ -754,7 +772,8 @@ HR_BOND = {"the size of the creator's own first buy": "veličina kreatorove prve
 # 9.12. (verifier): the data table's source column (lane A's short source names) in Croatian; "tracker" is the
 # product's name on the Croatian pages too
 HR_INV_SOURCE = {"kol": "influenceri", "wallets": "novčanici", "hype": "spominjanja", "tool": "alat",
-                 "dexscreener": "DexScreener", "bondmodel": "model bondanja"}
+                 "dexscreener": "DexScreener", "bondmodel": "model bondanja", "coingecko": "CoinGecko",
+                 "solana": "Solana"}
 HR_SOURCE = {"first buyers": "prvi kupci", "holder counts": "broj holdera", "CoinGecko trending": "CoinGecko trendovi"}
 HR_EXACT = {
     # boxes
@@ -801,6 +820,16 @@ HR_EXACT = {
     "hourly candles (about)": "satne svijeće (približno)",
     "trades of the first 30 minutes (about)": "tradeovi prvih 30 minuta (približno)",
     "graduations with their first buyers": "bondanja s prvim kupcima",
+    # 10.12. (Helius plan): the first buyers by where they were read
+    "stored early trades and first buys (about)": "spremljeni rani tradeovi i prve kupnje (približno)",
+    "graduations with their first buyers (the first 10 per token)": "bondanja s prvim kupcima (prvih 10 po tokenu)",
+    "first buyers from every stored trade of the first 30 minutes":
+        "prvi kupci iz svih spremljenih tradeova prvih 30 minuta",
+    "first buyers from CoinGecko's trades read back to the graduation":
+        "prvi kupci iz CoinGeckovih tradeova čitanih unatrag do bondanja",
+    "first buyers from Solana's transaction history, read from the bonding moment":
+        "prvi kupci iz povijesti transakcija na Solani, čitani od trenutka bondanja",
+    "graduations whose first-buyer read found no buys": "bondanja u kojima čitanje prvih kupaca nije našlo kupnje",
     "influencer calls of these tokens read live from followed accounts":
         "pozivi influencera za ove tokene, čitani uživo s praćenih računa",
     "tracked wallets' trades of these tokens": "tradeovi praćenih novčanika u ovim tokenima",
@@ -1510,7 +1539,10 @@ def _src_note(lang, src):
     tpl = t["src"].get(what)
     if not tpl or not (_gm(src.get("from_ts")) and _gm(src.get("to_ts"))):
         return ""
-    out = tpl.format(a=_date(src["from_ts"], lang), b=_date(src["to_ts"], lang))
+    n = src.get("n")
+    if _isnum(n) and n > 0 and what in t["src_n"]:   # 10.12.: a newer cache says how many graduations
+        tpl = t["src_n"][what]
+    out = tpl.format(a=_date(src["from_ts"], lang), b=_date(src["to_ts"], lang), n=_num(n, lang))
     ps = _s(src.get("paused_since"), 20)
     if ps:
         out += t["src_paused"].format(d=_day(ps, lang))
@@ -1824,8 +1856,9 @@ def _wallets_word(lang, n):
 
 def _spot(lang, w, items, d=None):
     """How to spot the next one; 9.12. (judge audit): when its lines name the first-buyer condition, how a reader can
-    use it (the Wallets page; the token check does not show first buyers yet). 9.12. (verifier): with how many wallets
-    the Wallets page lists (a short list: a first buyer missing from it can still have such a record)."""
+    use it (10.12.: the token check, which lists a graduation's first 10 buyers with their record, and the Wallets
+    page). 9.12. (verifier): with how many wallets the Wallets page lists (a short list: a first buyer missing from it
+    can still have such a record)."""
     t = T[lang]
     block = _list_block("spot", t["w_spot"], items)
     if not block:
@@ -1839,8 +1872,10 @@ def _spot(lang, w, items, d=None):
         if isinstance(ws, list):   # the rows the Wallets page shows (a valid address each)
             n = sum(1 for x in ws if isinstance(x, dict) and wallet_link(x.get("wallet")))
             more = " " + (t["spot_fb_n"].format(n=_num(n, lang), w=_wallets_word(lang, n)) if n else t["spot_fb_0"])
-        block += (f"<p class=hk-note>{esc(t['spot_fb'] + more)} <a href=\"{path_of('wallets', lang)}\">"
-                  f"{esc(t['spot_fb_link'])}</a></p>")
+        chk = _check_path(lang)
+        block += (f"<p class=hk-note>{esc(t['spot_fb'] + more)} "
+                  + (f"<a href=\"{esc(chk)}\">{esc(t['spot_fb_check'])}</a> " if chk else "")
+                  + f"<a href=\"{path_of('wallets', lang)}\">{esc(t['spot_fb_link'])}</a></p>")
     return block
 
 
@@ -1968,10 +2003,22 @@ def render_winner(lang, d, w):
     return "".join(out)
 
 
+def _wal_basis(lang, d):
+    """10.12. (Helius plan): one line on what the list is built from (an older cache has none: "")."""
+    b = _d(_d(d).get("wallets_basis"))
+    n, w, k = b.get("n_graduations"), b.get("n_wallets"), b.get("first_n")
+    if not (_isnum(n) and n > 0 and _isnum(w) and _isnum(k) and _gm(b.get("from_ts")) and _gm(b.get("to_ts"))):
+        return ""
+    t = T[lang]
+    return ("<p class=hk-note>" + esc(t["wal_basis"].format(k=_num(k, lang), n=_num(n, lang), a=_date(b["from_ts"], lang),
+                                                            b=_date(b["to_ts"], lang), w=_num(w, lang),
+                                                            ww=_wallets_word(lang, w))) + "</p>")
+
+
 def render_wallets(lang, d):
     t = T[lang]
     out = [f"<section class=ph1><h1>{esc(t['wal_h1'])}</h1><p class=hkp-lead>{esc(t['wal_lead'])}</p>"
-           f"{_nfa(lang)}{_en_note(lang, d)}</section>"]
+           f"{_wal_basis(lang, d)}{_nfa(lang)}{_en_note(lang, d)}</section>"]
     ws = [w for w in _l(_d(d).get("wallets")) if isinstance(w, dict)] if d else []
     rows = []
     for w in ws:

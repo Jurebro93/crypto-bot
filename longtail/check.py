@@ -1253,9 +1253,9 @@ T = {
         "risky": "; Token-2022 features that let the issuer move, freeze or tax tokens: {ext}",
         "sol_na": "Solana read unavailable right now.",
         "sol_paused": "Live Solana read is paused for today.",
-        "top5_hi": "The top 5 first buyers took {s} of the buying in the first 30 minutes: more concentrated than "
+        "top5_hi": "The 5 largest buyers of the first 30 minutes took {s} of the buying: more concentrated than "
                    "{p} of the graduations we measured.",
-        "top5_lo": "The top 5 first buyers took {s} of the buying in the first 30 minutes: less concentrated than "
+        "top5_lo": "The 5 largest buyers of the first 30 minutes took {s} of the buying: less concentrated than "
                    "{p} of the graduations we measured.",
         "d24": "24 h", "d168": "7 days",
         # LT2: who launched it (the wording says where the address comes from)
@@ -1373,9 +1373,9 @@ T = {
         "risky": "; Token-2022 mogućnosti kojima izdavatelj može micati, zamrzavati ili oporezivati tokene: {ext}",
         "sol_na": "Čitanje sa Solane trenutno nije dostupno.",
         "sol_paused": "Čitanje sa Solane uživo pauzirano je za danas.",
-        "top5_hi": "Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: koncentriranije nego {p} izmjerenih "
+        "top5_hi": "5 najvećih kupaca prvih 30 minuta uzelo je {s} kupnji: koncentriranije nego {p} izmjerenih "
                    "bondanja.",
-        "top5_lo": "Top 5 prvih kupaca uzelo je {s} kupnji u prvih 30 minuta: manje koncentrirano nego {p} "
+        "top5_lo": "5 najvećih kupaca prvih 30 minuta uzelo je {s} kupnji: manje koncentrirano nego {p} "
                    "izmjerenih bondanja.",
         "d24": "24 h", "d168": "7 dana",
         "cr_h": "Tko ga je lansirao",
