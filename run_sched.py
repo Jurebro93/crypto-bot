@@ -21,6 +21,8 @@ process that ends and gives its memory back; this process only keeps the clock. 
   tocnost run_tocnost.py noc     once a day at 03:00 Zagreb (TOCNOST_HOUR): accuracy of every shown score, heavy lock
   tokenstranice run_tokenstranice.py sat  every TOKENSTRANICE_EVERY_MIN (60): the token pages + AI opinions; light
   osobe   run_osobe.py noc      once a Zagreb night at 03:20: wallets grouped into persons (osobe/); heavy lock, no API
+  helius  run_longtail.py helius every LONGTAIL_HELIUS_EVERY_MIN (20) inside 01-06 Zagreb: first buyers, then the first
+                                30 minutes of a sample, from Helius (longtail/firstbuyers.py, its own caps); light
 
 8.12. (revizija 7.12.): learn, learn6, exits (refit), shadow, masovno, postai, corr, tokenstatus and kolfill are no longer
 scheduled (retired microcap jobs, off with the owner's focus switch since 15.11.; RETIRED keeps their commands). The
@@ -386,6 +388,13 @@ JOBS = [
     # them. In the night window (01-06 Zagreb) it only collects and does not recompute (only when no cache exists at
     # all), so it adds no memory next to the night jobs.
     ("hkanaliza", every, (["longtail/hkanaliza.py", "job"], float(os.environ.get("HKANALIZA_EVERY_MIN", "10")), True)),
+    # 10.12. (vlasnik: "Kreni s preporukom za Helius, do 1,0 M"; longtail/firstbuyers.py): the night read of the first
+    # buyers of every graduation, then of the first 30 minutes of a frozen sample. Night only (01-06 Zagreb, checked
+    # again before every pool), its own process and lock file, so the collector's live work never waits for it; it
+    # waits on the network at 3 requests a second (light, no heavy lock). Caps, the pilot gate and the monthly brake
+    # are inside the job; switches in longtail/config.json "helius". A run that finds nothing to do ends at once.
+    ("helius", every, (["run_longtail.py", "helius"], float(os.environ.get("LONGTAIL_HELIUS_EVERY_MIN", "20")), True,
+                       True)),
 ]
 
 
