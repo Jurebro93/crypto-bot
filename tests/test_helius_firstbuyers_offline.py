@@ -1,9 +1,10 @@
 """10.12.2026 (owner: "Kreni s preporukom za Helius, do 1,0 M"; Faza 1 and Faza 2), without network and without a key:
 longtail/firstbuyers.py reads the first buyers of every graduation and the first 30 minutes of a frozen sample from
 Helius. Recorded-shape answers (jsonParsed getTransactionsForAddress pages) from a fake: the buyer is the owner of the
-receiving token account, never the fee payer; 10 buyers and the job stops; the probe and the pilot gate; the caps (a
-night for both modes, the total per mode since the approval, the monthly brake, a config that can only lower them); the night window; a
-restart goes on where it stopped and never pays for a pool twice; early30 says what snipers says on the same trades."""
+receiving token account, never the fee payer (nor a fee account); 10 buyers and the job stops; the probe, the pilot
+gate and the gate of the last reads; the caps (a night for both modes, the total per mode since the approval, the
+monthly brake, a config that can only lower them); the night window; a restart goes on where it stopped and never pays
+for a pool twice; a pool that keeps failing ends as 'error'; early30 says what snipers says on the same trades."""
 import contextlib
 import fcntl
 import io
