@@ -85,6 +85,10 @@ WALLET_DAY = int(os.environ.get("LONGTAIL_WALLET_DAY", "8000"))     # hard cap o
 SHARES = {"deep_hist": 0.75, "wallet": 0.25}
 BATCH = int(os.environ.get("LONGTAIL_DEEP_BATCH", "40"))           # calls per deep_hist / wallet step
 SNIPER_PAGES = int(os.environ.get("LONGTAIL_DEEP_SNIPER_PAGES", "15"))
+# 10.12. (Helius plan, review): holders reads a live pass makes at most (oldest first). Switching holders back on
+# made every young pool it had passed over due at once (a few hundred), all read in one write transaction of
+# survival.db while discover and refresh waited; the rest come on the next 5-minute pass.
+LIVE_HOLDERS = int(os.environ.get("LONGTAIL_LIVE_HOLDERS", "20"))
 OTHER_DEXES = ("raydium", "meteora-damm-v2")   # letsbonk / bags graduations (collect.LAUNCHPADS)
 DEXES = ("pumpswap",) + OTHER_DEXES
 DEX_LP = {dex: lp for lp, (dex, _s) in collect.LAUNCHPADS.items()}
@@ -285,9 +289,10 @@ def live_deep(con, gk, now):
                now - 6 * 3600 - 300):
         deep.early(con, gk, r["pool"])
     noted = "" if hol else " AND pool NOT IN (SELECT id FROM paused_seen WHERE kind = 'holders')"
+    cap = f" ORDER BY created_ts LIMIT {max(1, LIVE_HOLDERS)}" if hol else ""   # a note costs no call: no cap then
     try:
         due = q(f"SELECT pool FROM pools WHERE {young} AND created_ts <= ? AND created_ts > ? AND pool NOT IN "
-                f"(SELECT pool FROM holders){noted}", now - 24 * 3600, now - 6 * 86400)
+                f"(SELECT pool FROM holders){noted}{cap}", now - 24 * 3600, now - 6 * 86400)
     except sqlite3.Error:
         if hol:
             raise

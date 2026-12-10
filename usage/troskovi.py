@@ -52,11 +52,16 @@ METERED = ("helius", "coingecko", "twitterapi", "apify", "openai", "anthropic", 
 # i2_part; wallets/ writes wallet_trades; live/store.py live_trades (PumpPortal stream); kol.db calls and makroinf.db
 # tweets / calls (twitterapi.io); tokenstranice.db opinions (OpenAI); trade.db vijece_ocjene (council, both
 # members); longtail_data/survival.db pools (hackathon key, ui/longtailpub.py).
+# 10.12. (Helius plan, review): the night job longtail/firstbuyers.py fills fb_read (its own reads only: src 'helius';
+# the 'gecko' rows cost no Helius credit) and early30; an optional 5th item is a filter on the rows.
 CITANJE = {
     "helius": ((("hype.db", "chain_trades", ("ts",), "kupnje i prodaje praćenih novčanika"),
                 ("insajderi.db", "i2_part", ("buy_ts",), "kupnje insajdera"),
-                ("wallets.db", "wallet_trades", ("ts",), "tradeovi novčanika")),
-               "praćenje novčanika (demo kopiranje, Novčanici prije pumpe, stranica Novčanici)"),
+                ("wallets.db", "wallet_trades", ("ts",), "tradeovi novčanika"),
+                ("longtail_data/survival.db", "fb_read", ("read_ts",), "prvi kupci bondanja", "src = 'helius'"),
+                ("longtail_data/survival.db", "early30", ("read_ts",), "prvih 30 minuta uzorka bondanja")),
+               "praćenje novčanika (demo kopiranje, Novčanici prije pumpe, stranica Novčanici); hackathon stranice, "
+               "tracker i provjera tokena (prvi kupci, prvih 30 minuta)"),
     "coingecko": ((), "cijene i popis midcapova (demo ulazi), graf povijesti, druge cijene"),
     "coingecko_hackathon": ((("longtail_data/survival.db", "pools", ("first_seen_ts", "created_ts"),
                               "novi bondani tokeni"),),
@@ -300,8 +305,10 @@ def fmt(x, unit):
 # ---------- what was read ------------------------------------------------------------------------------------------------
 
 def _written(spec, t0, t1):
-    """(rows written in [t0, t1), table label) or (None, label) when the table is not there."""
+    """Rows written in [t0, t1) (and matching the spec's filter, its 5th item, when it has one), or None when the
+    table is not there."""
     db, table, cols = spec[:3]
+    where = f" AND ({spec[4]})" if len(spec) > 4 and spec[4] else ""
     path = os.path.join(_data_dir(), db)
     if not os.path.exists(path):
         path = os.path.join(ROOT, db)
@@ -313,7 +320,7 @@ def _written(spec, t0, t1):
         col = next((c for c in cols if c in have), None)
         if not col:
             return None
-        return int(con.execute(f"SELECT COUNT(*) FROM {table} WHERE {col} >= ? AND {col} < ?",
+        return int(con.execute(f"SELECT COUNT(*) FROM {table} WHERE {col} >= ? AND {col} < ?{where}",
                                (int(t0), int(t1))).fetchone()[0] or 0)
     except sqlite3.Error:
         return None

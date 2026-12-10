@@ -2,7 +2,7 @@
  {
   "datum": "2026-12-10",
   "naslov": "Prvi kupci na provjeri tokena",
-  "tekst": "Provjera tokena za bondani token sada pokazuje njegovih prvih 10 kupaca nakon bondanja, gdje smo ih pročitali: koliko je nakon bondanja svaki prvi put kupio, poveznicu na Solscan i njegovu raniju povijest (u koliko je ranijih tokena bio među prvim kupcima, koliko ih je doseglo 2x i koliko je umrlo u prvom tjednu). Prvi kupci starijih bondanja čitaju se idućih noći. Stranica Wallets na hackathonu izrađena je od prvih kupaca svih bondanja koja smo pročitali i kaže od koliko bondanja i iz kojeg razdoblja. Ispravljen je opis uvjeta o koncentraciji: to je 5 najvećih kupaca prvih 30 minuta. Sve je povijesno mjerenje, nije financijski savjet."
+  "tekst": "Provjera tokena za bondani token sada pokazuje njegovih prvih 10 kupaca nakon bondanja, gdje smo ih pročitali: koliko je nakon bondanja svaki prvi put kupio, poveznicu na Solscan i njegovu raniju povijest (u koliko je ranijih tokena bio među prvim kupcima, koliko ih je doseglo 2x i koliko je umrlo u prvom tjednu). Prvi kupci starijih bondanja čitaju se idućih noći. Stranica Novčanici na hackathonu izrađena je od prvih kupaca svih bondanja koja smo pročitali i kaže od koliko bondanja i iz kojeg razdoblja. Ispravljen je opis uvjeta o koncentraciji: to je 5 najvećih kupaca prvih 30 minuta. Sve je povijesno mjerenje, nije financijski savjet."
  },
  {
   "datum": "2026-12-09",

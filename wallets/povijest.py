@@ -47,14 +47,16 @@ that was killed after it paid still counts. The rules judge what the credits buy
 (lokalno_prvo, 0 credits; povijest_lokalno) are not in them; their verdict share is kept and shown apart. The "before
 pump" wallets lead the queue, but those whose pages were stored 2.-8.12. are scored locally, so the paid reads go to
 the next wallets in the queue (the early buyers of the pumps).
-kredita_ciklus: the most the job spends from the pilot's start within the Helius cycle (the account reading's
-cycle_start, usage.db; unknown = since the start). A new pilot id in the config (the owner) starts a new pilot.
+kredita_ciklus: the most the job spends from the pilot's start (a new Helius billing cycle does not free it again; the
+end date bounds it); without a pilot, within the Helius cycle (the account reading's cycle_start, usage.db). A new
+pilot id in the config (the owner) starts a new pilot. The pilot the owner approved (APPROVED: 10k a day, 40k in all,
+to 29.12.) has those numbers as ceilings in the code; the config can only lower them.
 Lokalno prvo (lokalno_prvo, 10.12.): a due wallet with no score whose trades are ALREADY in wallet_trades (the pages
 paid 2.-8.12. while score_one failed after storing them) is scored from those rows, 0 credits, in at most half the
-pass time and lokalno_max_s (600 s: a night pass holds the heavy-job lock), and it is never sent to a paid read while
-it waits; the paid reads go to the rest. A fast wallet (its typical gap between trades under 72 s: 2.-8.12. it got one
-page, its newest ~100 transactions, a night) is scored from its newest unbroken stretch only (newest_block). Its Helius
-calls are booked in usage.db under the job name "povijest".
+pass time and lokalno_max_s (600 s; a night pass, which holds the heavy-job lock, 60 s), and it is never sent to a
+paid read while it waits; the paid reads go to the rest. A fast wallet (its typical gap between trades under 72 s:
+2.-8.12. it got one page, its newest ~100 transactions, a night) is scored from its newest unbroken stretch only
+(newest_block). Its Helius calls are booked in usage.db under the job name "povijest".
 
 Budget (wallets/config.json "povijest"): kredita_dan Helius credits a UTC day (method "povijest"), never past the
 wallet tool's monthly share (run_wallets MONTHLY x SHARE, every wallet method together); najvise_stranica pages a
@@ -123,7 +125,31 @@ def config(path=None):
             c.update((json.load(f) or {}).get("povijest") or {})
     except (OSError, ValueError):
         pass
-    return c
+    return approved(c)
+
+
+# 10.12. (review): what the owner approved for a pilot (vlasnik: "Kreni s preporukom za Helius, do 1,0 M": 10k credits
+# a day, 40k in all, to 29.12.), as ceilings in code: wallets/config.json may lower them for that pilot id, never raise
+# or drop them. Another pilot id is another decision of the owner.
+APPROVED = {"2026-12-10": {"kredita_dan": 10_000, "kredita_ciklus": 40_000, "do": "2026-12-29"}}
+
+
+def approved(c):
+    """c with the caps of its pilot (APPROVED, by the pilot's id) as ceilings: kredita_dan and kredita_ciklus at most
+    the approved numbers (a missing or unreadable one is the approved one), the end date at the latest the approved
+    one. c itself when its pilot is not in APPROVED."""
+    p = c.get("pilot") if isinstance(c, dict) else None
+    cap = APPROVED.get(str(p.get("id"))) if isinstance(p, dict) and p.get("id") else None
+    if cap is None:
+        return c
+
+    def most(v, hi):
+        return min(v, hi) if isinstance(v, (int, float)) and not isinstance(v, bool) else hi
+    out = dict(c, kredita_dan=most(c.get("kredita_dan"), cap["kredita_dan"]),
+               kredita_ciklus=most(c.get("kredita_ciklus"), cap["kredita_ciklus"]))
+    do = p.get("do")
+    out["pilot"] = dict(p, do=min(do, cap["do"]) if isinstance(do, str) and _date_ts(do) else cap["do"])
+    return out
 
 
 def enabled(c=None, path=None, con=None):
@@ -251,14 +277,15 @@ def pilot_begin(con, c, now):
 
 
 def cycle_since(con, c, now, reading=None):
-    """Where the cycle cap counts from: the pilot's start, never before the Helius cycle's start (usage.db account
-    reading; without one, the pilot's start; with neither, the UTC month)."""
+    """Where the cycle cap counts from: under a pilot its start only (10.12. review: the approval was 40k for the pilot,
+    not 40k a billing cycle; a new Helius cycle before the pilot's end date does not free it again, and the end date
+    bounds it); without a pilot the Helius cycle's start (usage.db account reading; without one, the UTC month)."""
     import datetime as dt
     start = None
     pc = pilot_cfg(c)
     if pc is not None:
         r = pilot_row(con, pc["id"])
-        start = r["start_ts"] if r else int(now)
+        return r["start_ts"] if r else int(now)
     cyc = None
     try:
         if reading is None:
@@ -766,6 +793,7 @@ def budget(con, c, now, kind):
     the UTC day), never past the monthly wallet share. 10.12. (review): under a pilot only the night pass pays (heavy
     Helius reads only 01-06; the day passes, without the night lock, ran beside the night pass with their own `left`),
     and nothing while the pilot waits for a complete measurement or after it stopped."""
+    c = approved(c)
     pc = pilot_cfg(c)
     if pc is not None:
         if kind != "night":
@@ -786,7 +814,7 @@ def budget(con, c, now, kind):
             "SELECT COALESCE(SUM(credits), 0) FROM povijest_runs WHERE kind = 'day' AND ts >= ?",
             (_day0(now),)).fetchone()[0])
     cyc = c.get("kredita_ciklus")
-    if cyc:   # 10.12. (Helius plan): the job's own cap in the Helius cycle, counted from the pilot's start
+    if cyc is not None:   # 10.12. (Helius plan): the job's own cap, counted from the pilot's start (0: nothing)
         left = min(left, int(cyc) - credits_since(con, cycle_since(con, c, now)))
     return max(0, min(left, int(month_left(con, now))))
 
@@ -855,6 +883,10 @@ def stored_unscored(con):
 LOK_FAST_S = 72          # the median gap of a wallet whose 100-transaction page spans under 2 h
 LOK_GAP_MIN_S = 6 * 3600
 LOK_GAP_K = 20
+# 10.12. (review): the local scoring of a night pass (lane-a heavy lock) at most this long. Until the 2.-8.12. backlog
+# of stored, unscored wallets is worked off it ran its 600 s in every hourly night pass (~50 min of the lock a night,
+# while tocnost, osobe and kopirljivost queued); it costs no credit, so the lock-free day passes take it.
+LOKALNO_NOC_S = 60
 
 
 def newest_block(ts):
@@ -879,12 +911,13 @@ def newest_block(ts):
     return t[0], False
 
 
-def local_first(con, c, now, clk, log=print):
+def local_first(con, c, now, clk, log=print, kind="day"):
     """10.12. (lokalno_prvo): stored_due() scored by the scorer itself from the stored rows (score_one with an empty
-    fetched page: no Helius call, 0 credits), within lokalno_udio of the pass time and at most lokalno_max_s (a night
-    pass holds the heavy-job lock: it stays short; the day passes, without the lock, do most of it). A fast wallet
-    from its newest unbroken stretch only (newest_block). Each scored wallet is noted in povijest_lokalno (the pilot
-    shows their verdicts apart). -> (n, scored, profitable, cut)."""
+    fetched page: no Helius call, 0 credits), within lokalno_udio of the pass time and at most lokalno_max_s. A night
+    pass (kind "night") holds the heavy-job lock: at most LOKALNO_NOC_S there; the day passes, without the lock (they
+    run every 2 h at night too), do most of it. A fast wallet from its newest unbroken stretch only (newest_block).
+    Each scored wallet is noted in povijest_lokalno (the pilot shows their verdicts apart). -> (n, scored, profitable,
+    cut)."""
     if not c.get("lokalno_prvo", True):
         return 0, 0, 0, 0
     import run_wallets as rw
@@ -892,6 +925,8 @@ def local_first(con, c, now, clk, log=print):
     mx = c.get("lokalno_max_s")
     until = min(float(c.get("lokalno_udio", DEFAULT["lokalno_udio"])) * (clk.max_s or 0),
                 float(DEFAULT["lokalno_max_s"] if mx is None else mx))
+    if kind == "night":
+        until = min(until, float(LOKALNO_NOC_S))
     n = scored = plus = n_cut = 0
     for w, _cnt, oldest, newest in stored_due(con, c, now):
         if clk.max_s is not None and clk.elapsed() >= until:
@@ -983,6 +1018,7 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
     own = con is None
     con = con or wstore.connect()
     ensure(con)
+    c = approved(c)   # 10.12. (review): the approved pilot's caps, whatever config was passed
     clk = Clock(pass_max_s(c, kind, now), clock)
     try:
         hinfo = holders(con, c, now, p.get("holderi_db"))
@@ -1003,7 +1039,7 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
             loc = (0, 0, 0, 0)
             if stop is not None and c.get("ukljuceno") is True:
                 # 10.12. (review): pages already paid for are still scored after the pilot stopped (0 credits)
-                loc = local_first(con, c, now, clk, log)
+                loc = local_first(con, c, now, clk, log, kind)
                 ln += _local_part(con, loc, bool(c.get("lokalno_prvo", True)))
             if not fresh_stop:
                 log(ln)
@@ -1012,7 +1048,7 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
                     "cut": False, "holders": hinfo, "line": ln, "paused": True, "stopped": stop is not None,
                     "local": {"n": loc[0], "scored": loc[1], "profitable": loc[2], "cut": loc[3]}}
         build_queue(con, p, c, now)
-        loc = local_first(con, c, now, clk, log)   # 10.12.: stored pages first, 0 credits
+        loc = local_first(con, c, now, clk, log, kind)   # 10.12.: stored pages first, 0 credits
         todo = due(con, c, now)
         waiting = stored_unscored(con) if c.get("lokalno_prvo", True) else set()
         if waiting:   # 10.12.: a wallet whose pages we already hold is never paid for again; it waits for local_first

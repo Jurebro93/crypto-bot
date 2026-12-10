@@ -26,17 +26,18 @@ Gates and caps, all inside the job (the sandbox has no key; the job proves itsel
     mode (kv <mode>:stage = stopped, one log line) when firstbuyers needs more than FB_MAX_CREDITS credits a
     graduation or window30 more than W30_MAX_PAGES pages a graduation, or fewer than MIN_FOUND of the graduations
     show a buyer (firstbuyers: also in each age third of the list, oldest first), or window30 reads more than
-    W30_MAX_PARTIAL of them not to the window's end. After the pilot the same gate is asked of every last ROLL_N reads
-    of a run. A stopped mode is started again only by hand (run_longtail.py helius reset:<mode>); the reset also lets
-    the 'empty' and 'error' reads made before it be read once more (after the cause is fixed, nothing is deleted).
+    W30_MAX_PARTIAL of them not to the window's end; it stops as soon as that verdict is certain (best_case), not only
+    at its PILOT_N-th read. After the pilot the same gate is asked of every last ROLL_N reads of a run. A stopped
+    mode is started again only by hand (run_longtail.py helius reset:<mode>); the reset also lets the 'empty' and
+    'error' reads made before it be read once more (after the cause is fixed, nothing is deleted).
   * a pool whose own request failed (an error answer, or POOL_TRIES runs in which it failed while other pools
     answered) gets status 'error', so the list can end and window30 can start; a transient error answer (node
     behind, internal error) is treated like a network failure, never as a reason to stop a mode.
-  * credits: at most NIGHT_CREDITS a night for both modes together and TOTAL_CREDITS[mode] in all, counted from the
-    owner's approval (SINCE), never reset by a new Helius billing cycle (10.12. review: the approval was "up to 1.0 M",
-    not 1.0 M a cycle); longtail/config.json "helius" may lower them, never raise
-    them. The monthly brake (usage/heliuskocnica: slow = half, stop = nothing) scales the night cap. A pool is
-    started only when its worst case (its page cap) still fits.
+  * credits: at most NIGHT_CREDITS a night for both modes together (with the history pilot's 10k a night the plan's
+    250k) and TOTAL_CREDITS[mode] in all, counted from the owner's approval (SINCE), never reset by a new Helius
+    billing cycle (10.12. review: the approval was "up to 1.0 M", not 1.0 M a cycle); longtail/config.json "helius"
+    may lower them, never raise them. The monthly brake (usage/heliuskocnica: slow = half, stop = nothing) scales the
+    night cap. A pool is started only when its worst case (its page cap) still fits.
   * only inside the night window (ops/heavy.night_now, 01-06 Zagreb), RPS requests a second, one process at a time
     (a lock file next to survival.db). Every call is metered under the job's name (usage/meter.as_script), so the
     daily cost line shows "firstbuyers" and "window30" on their own; nothing goes through the RPC disk cache
@@ -55,7 +56,6 @@ import re
 import sqlite3
 import time
 import urllib.error
-import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -83,7 +83,9 @@ THIRD_MIN = 20            # firstbuyers: an age third of the pilot with at least
 ROLL_N = 100              # after the pilot: the gate is asked again of every last ROLL_N reads of a run
 POOL_TRIES = 3            # failures of one pool (in runs where other pools answered) before it gets status 'error'
 ERR_RUN = 3               # answers with an error in a row: the run stops, and the mode too when no pool answered
-NIGHT_CREDITS = 250_000   # the owner's caps (10.12.): a night, both modes together ...
+# the owner's caps (10.12.): a night, both modes together (the plan's 250k a night for all its Helius jobs, less the
+# history pilot's 10k a day of the same night, wallets/config.json "povijest": review 10.12.) ...
+NIGHT_CREDITS = 240_000
 TOTAL_CREDITS = {"firstbuyers": 260_000, "window30": 600_000}   # ... and per mode in all, from SINCE on
 SINCE = "2026-12-10"      # the night key of the owner's approval; more than TOTAL_CREDITS needs a new decision
 DEFAULT = {"firstbuyers": False, "window30": False, "night_credits": NIGHT_CREDITS, "total_credits": TOTAL_CREDITS,
@@ -114,11 +116,11 @@ def settings(cfg=None):
         v = cyc.get(m)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
             out["total_credits"][m] = int(min(v, TOTAL_CREDITS[m]))
-    out["rps"] = float(num("rps", 3.0, 0.1))
-    out["fb_pages"] = int(num("fb_pages", 2, 1))
-    out["w30_pages"] = int(num("w30_pages", 60, 1))
-    out["sample"] = int(num("sample", 3000, 0))
-    out["calib"] = int(num("calib", 300, 0))
+    out["rps"] = float(num("rps", DEFAULT["rps"], 0.1))   # 10.12. (review): the defaults are the ceilings
+    out["fb_pages"] = int(num("fb_pages", DEFAULT["fb_pages"], 1))
+    out["w30_pages"] = int(num("w30_pages", DEFAULT["w30_pages"], 1))
+    out["sample"] = int(num("sample", DEFAULT["sample"], 0))
+    out["calib"] = int(num("calib", DEFAULT["calib"], 0))
     return out
 
 
@@ -242,9 +244,10 @@ def trades_of(txs, mint, pool, created):
 # ---------- Helius, without the disk cache ---------------------------------------------------------------------------
 
 class Helius:
-    """getTransactionsForAddress pages of one pool, oldest first, inside a blockTime window. Through wallets/rpc._send
-    (the process limiter, 429 / 5xx back-off, the usage meter of event_calendar/http) but never rpc._rpc, which
-    writes every answer to disk; at most `rps` requests a second of its own."""
+    """getTransactionsForAddress pages of one pool, oldest first, inside a blockTime window. Through wallets/rpc.post
+    (rpc._send: the process limiter, 429 / 5xx back-off, the usage meter of event_calendar/http; the key and the URL
+    are built there) but never rpc._rpc, which writes every answer to disk; at most `rps` requests a second of its
+    own."""
 
     def __init__(self, rps=3.0):
         from wallets import rpc
@@ -253,25 +256,22 @@ class Helius:
         self.calls = 0
 
     @staticmethod
-    def key():
-        return os.environ.get("HELIUS_API_KEY") or ""
+    def has_key():
+        """10.12. (review): the key itself stays in wallets/rpc (rpc.post builds the URL); nothing here holds it."""
+        from wallets import rpc
+        return rpc.has_key()
 
     def __call__(self, pool, since_ts, until_ts, token=None):
         """One page -> (transactions, next pagination token or None)."""
-        from event_calendar import http
         flt = {"status": "succeeded", "tokenAccounts": "balanceChanged",
                "blockTime": {"gt": int(since_ts), "lte": int(until_ts)}}
         opts = {"transactionDetails": "full", "encoding": "jsonParsed", "maxSupportedTransactionVersion": 1,
                 "limit": PAGE, "sortOrder": "asc", "filters": flt}
         if token:
             opts["paginationToken"] = token
-        body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "getTransactionsForAddress",
-                           "params": [pool, opts]}).encode()
-        req = urllib.request.Request(f"{self.rpc.URL}?api-key={self.key()}", data=body, method="POST",
-                                     headers={"Content-Type": "application/json", "User-Agent": http.USER_AGENT})
         self.limit.wait()
         self.calls += 1
-        data = self.rpc._send(req)
+        data = self.rpc.post("getTransactionsForAddress", [pool, opts])
         if "error" in data:
             err = data["error"] if isinstance(data["error"], dict) else {}
             raise AnswerError(f"Helius getTransactionsForAddress: {data['error']}"[:300], code=err.get("code"))
@@ -644,6 +644,25 @@ def gate(mode, p, what="pilot"):
                 f"(limit {MIN_FOUND:.0%}), n={n}")
 
 
+def best_case(mode, p, total=PILOT_N):
+    """The pilot counters p as they would stand after `total` reads if every read still to come were the best one
+    (one page, 10 credits, a buyer found, read to the window's end). Each age third gets all of them when it is gated
+    already (a third under THIRD_MIN is left as it is: it may stay ungated), so gate() of this passes whenever the
+    real verdict still can: a False is final. None when there is nothing to judge (no read yet, or none left)."""
+    n = p.get("n", 0) or 0
+    rest = total - n
+    if not n or rest <= 0:
+        return None
+    out = dict(p, n=total, found=(p.get("found", 0) or 0) + rest, pages=(p.get("pages", 0) or 0) + rest,
+               credits=(p.get("credits", 0) or 0) + 10 * rest)
+    if mode == "firstbuyers":
+        for k in range(3):
+            if (p.get(f"n{k}", 0) or 0) >= THIRD_MIN:
+                out[f"n{k}"] = p[f"n{k}"] + rest
+                out[f"found{k}"] = (p.get(f"found{k}", 0) or 0) + rest
+    return out
+
+
 def _counts(mode, r, created=None, cuts=None):
     """One read's gate counters (gate()); cuts = the creation times that split the pilot's list into age thirds."""
     out = {"n": 1, "credits": r["credits"], "pages": r["pages"], "found": int(r["found"]),
@@ -734,7 +753,13 @@ class Run:
         got = []
 
         def fetch(*a):
-            data, token = self.fetch(*a)
+            try:
+                data, token = self.fetch(*a)
+            except AnswerError:
+                # 10.12. (review): Helius answered (HTTP 200) with an error; the usage meter books that answer as
+                # an empty page (10 credits), so the caps count it too and the two ledgers agree
+                got.append(credits_for(0))
+                raise
             got.append(credits_for(len(data or [])))
             return data, token
         try:
@@ -827,9 +852,13 @@ class Run:
             st = self.stage(mode)
             counts = _counts(mode, r, created, cuts)
             self.store(mode, r, counts if st == "pilot" else None)
-            if st == "pilot" and not self.w.pending and (pilot(self.con, mode).get("n") or 0) >= PILOT_N:
-                if not self.judge(mode):
-                    return "stopped by its pilot"
+            if st == "pilot" and not self.w.pending:
+                p = pilot(self.con, mode)
+                if (p.get("n") or 0) >= PILOT_N:
+                    if not self.judge(mode):
+                        return "stopped by its pilot"
+                elif self._doomed(mode, p):
+                    return "stopped by its pilot (it could no longer pass)"
             elif st == "run" and not self._steady(mode, counts):
                 return "stopped by its gate on the last reads"
         self._settle(mode, held, bool(self.stats[mode]["pools"]))
@@ -909,6 +938,21 @@ class Run:
         except sqlite3.OperationalError:
             self.con.rollback()
             return True
+
+    def _doomed(self, mode, p):
+        """10.12. (review): True (and the mode stopped, as judge() stops it) when the pilot's verdict at PILOT_N reads
+        can no longer be 'passed' whatever its remaining reads give (best_case), so no credit is paid for a pilot
+        whose outcome is already known (window30: a third of busy pools that end 'partial' was certain at read ~60,
+        and the next ~140 reads cost tens of thousands of credits)."""
+        best = best_case(mode, p)
+        if best is None or gate(mode, best)[0]:
+            return False
+        _ok, line = gate(mode, p)
+        line = line.replace("pilot STOPPED:", f"pilot STOPPED after {p.get('n') or 0} of {PILOT_N} reads (it could no "
+                            "longer pass):", 1)
+        self.log("helius " + line)
+        self.set_stage(mode, "stopped", line)
+        return True
 
     def judge(self, mode):
         ok, line = gate(mode, pilot(self.con, mode))
@@ -1067,7 +1111,7 @@ def main(what=None, limit=None, log=print, fetch=None, con=None, night_fn=None, 
     if what is None and store.kv_get(con, "helius:idle") == night:
         return 0      # an earlier run tonight found nothing to do
     if fetch is None:
-        if not Helius.key():
+        if not Helius.has_key():
             if store.kv_get(con, "helius:nokey") != night:
                 _kv_try(con, "helius:nokey", night, log)
                 log("helius: no HELIUS_API_KEY in this process; nothing read")

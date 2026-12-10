@@ -263,6 +263,27 @@ class LiveReads(Base):
         self.assertEqual(count(con, "early_trades"), 4)
         self.assertEqual(ledger(con), {})
 
+    def test_holders_backlog_is_read_a_few_a_pass(self):
+        """10.12. (review): with holders back on, every young pool it passed over while paused is due at once; one
+        live pass reads at most LIVE_HOLDERS of them (oldest first) and the next passes read the rest."""
+        paused.use({"collect": {"holders": True}})
+        con, n = self.new_db(), self.now
+        for i in range(5):
+            add_pool(con, f"H{i}", n - 2 * 86400 - i * 3600)
+            con.execute("INSERT INTO snipers (pool, n_trades) VALUES (?, 0)", (f"H{i}",))
+            con.execute("INSERT INTO early (pool, src, n_min) VALUES (?, 'minute', 300)", (f"H{i}",))
+        con.commit()
+        gk = API()
+        with mock.patch.object(jobs, "LIVE_HOLDERS", 2):
+            for k in range(3):
+                jobs.live_deep(con, gk, n + 300 * k)
+                self.assertEqual(count(con, "holders"), min(5, 2 * (k + 1)))
+            jobs.live_deep(con, gk, n + 900)
+        self.assertEqual([p.split("/tokens/")[1].split("pump")[0] for p in gk.asked("/holders_chart")],
+                         ["H4", "H3", "H2", "H1", "H0"])
+        self.assertEqual(gk.calls, 5)
+        self.assertEqual(jobs.LIVE_HOLDERS, 20)
+
     def test_sniper_summary_is_the_same_without_storing_the_trades(self):
         got = {}
         for keep in (True, None):                    # None: the switch decides (off)

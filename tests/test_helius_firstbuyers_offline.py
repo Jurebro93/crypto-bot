@@ -354,18 +354,26 @@ class Settings(unittest.TestCase):
     def test_config_can_only_lower_the_caps(self):
         s = fb.settings({"helius": {"firstbuyers": True, "window30": "true", "night_credits": 10 ** 9,
                                     "total_credits": {"firstbuyers": 10 ** 9, "window30": 1000}, "rps": 50,
-                                    "fb_pages": 99, "w30_pages": 500, "sample": 10 ** 6}})
+                                    "fb_pages": 99, "w30_pages": 500, "sample": 10 ** 6, "calib": 10 ** 6}})
         self.assertEqual((s["firstbuyers"], s["window30"]), (True, False))      # only a JSON true
         self.assertEqual(s["night_credits"], fb.NIGHT_CREDITS)
         self.assertEqual(s["total_credits"], {"firstbuyers": 260_000, "window30": 1000})
         self.assertEqual((s["rps"], s["fb_pages"], s["sample"]), (3.0, 2, 3000))
-        self.assertLessEqual(s["w30_pages"], 60)
+        # 10.12. (review): the page cap of window30 and the calibration part cannot rise above the code's defaults
+        self.assertEqual((s["w30_pages"], s["calib"]), (50, 100))
+        s = fb.settings({"helius": {"w30_pages": 60, "calib": 300}})
+        self.assertEqual((s["w30_pages"], s["calib"]), (fb.DEFAULT["w30_pages"], fb.DEFAULT["calib"]))
+        s = fb.settings({"helius": {"w30_pages": 20, "calib": 10, "fb_pages": 1}})
+        self.assertEqual((s["w30_pages"], s["calib"], s["fb_pages"]), (20, 10, 1))          # lowering still works
         self.assertEqual(fb.settings({})["firstbuyers"], False)
 
     def test_shipped_config(self):
         with open(os.path.join(os.path.dirname(fb.__file__), "config.json"), encoding="utf-8") as f:
             s = fb.settings(json.load(f))
-        self.assertEqual((s["firstbuyers"], s["window30"], s["night_credits"], s["rps"]), (True, True, 250_000, 3.0))
+        self.assertEqual((s["firstbuyers"], s["window30"], s["night_credits"], s["rps"]), (True, True, 240_000, 3.0))
+        # 10.12. (review): with the history pilot's day cap of the same night, the plan's 250k a night
+        from wallets import povijest
+        self.assertEqual(fb.NIGHT_CREDITS + int(povijest.config()["kredita_dan"]), 250_000)
         self.assertEqual(s["total_credits"], {"firstbuyers": 260_000, "window30": 600_000})
 
     def test_the_night_job_is_scheduled(self):
@@ -487,9 +495,15 @@ class Pilot(Base):
         r, out = self.run_(f, modes=("firstbuyers",))
         stop = [x for x in self.lines if "pilot STOPPED" in x]
         self.assertEqual(len(stop), 1)
-        self.assertIn("40% of the graduations with a buyer", stop[0])
+        self.assertRegex(stop[0], r"pilot STOPPED after \d+ of 200 reads \(it could no longer pass\)")
+        self.assertRegex(stop[0], r"[34]\d% of the graduations with a buyer")
         self.assertEqual(self.kv("firstbuyers:stage"), "stopped")
-        self.assertEqual(len(f.calls), 203)                    # 3 probe calls, 200 pilot reads, nothing after
+        # 10.12. (review): it stops at the read after which 85 % of 200 can no longer have a buyer (the 31st without
+        # one), not after all 200 pilot reads; nothing is read after it
+        pl = json.loads(self.kv("firstbuyers:pilot"))
+        self.assertEqual(pl["n"] - pl["found"], 31)
+        self.assertLess(pl["n"], 70)
+        self.assertEqual(len(f.calls), 3 + pl["n"])            # 3 probe calls, the pilot reads, nothing after
         f2 = FakeHelius(t)
         r, out = self.run_(f2, modes=("firstbuyers", "window30"))
         self.assertEqual(f2.calls, [])
@@ -497,14 +511,14 @@ class Pilot(Base):
         self.assertIn("waits for firstbuyers", out["window30"])
         lines = []
         empties = self.count("fb_read", "status='empty'")
-        self.assertEqual(empties, 1 + 120)            # one probe read and 120 of the pilot's 200 found no buyer
+        self.assertEqual(empties, 1 + 31)             # one probe read and the pilot's 31 found no buyer
         time.sleep(1.01)                              # the reset comes a second after those reads
         self.assertEqual(fb.main("reset:firstbuyers", con=self.con, log=lines.append), 0)
         self.assertEqual(self.kv("firstbuyers:stage"), "run")
         # 10.12. (review): the reset lets the empty reads be read once more (after the cause is fixed); here the cause
         # is not fixed, so the gate of the last reads stops the mode again after ROLL_N reads
         due = fb.fb_due(self.con, NOW)
-        self.assertEqual(len(due), 260 - 203 + empties)
+        self.assertEqual(len(due), 260 - len(f.calls) + empties)
         f3 = FakeHelius(t)
         r, out = self.run_(f3, modes=("firstbuyers",))
         self.assertEqual(len(f3.calls), fb.ROLL_N)
@@ -543,6 +557,43 @@ class Pilot(Base):
         self.assertTrue(fb.gate("window30", {"n": 100, "credits": 20000, "pages": 2000, "found": 100,
                                              "partial": 10})[0])
 
+    def test_a_window30_pilot_stops_once_its_verdict_is_certain(self):
+        """10.12. (review): 30 % of the sample are busy pools whose read ends 'partial' (the page cap or hopeless()).
+        The gate allows 10 % of 200; the pilot stops at the 21st partial read, not after 200 paid reads."""
+        c, txs = {}, {}
+        for i in range(260):
+            p = f"M{i:04d}"
+            c[p] = int(datetime(2026, 6 + i % 4, 10, tzinfo=timezone.utc).timestamp()) + i * 3600
+            add_pool(self.con, p, c[p])
+            busy = int(fb._rank(p), 16) % 10 < 3
+            n = 12 if busy else 2
+            txs[p] = [buy(f"{p}{k}", c[p] + (1790 // n) * k, f"W{k}", 1.0, pool=p, mint=p + "pump") for k in range(n)]
+        self.con.commit()
+        for k, v in (("firstbuyers:stage", "run"), ("firstbuyers:done", "1"), ("window30:stage", "pilot")):
+            store.kv_set(self.con, k, v)
+        f = FakeHelius(txs, page=1)
+        r, out = self.run_(f, {"firstbuyers": False, "sample": 250, "calib": 0, "w30_pages": 5}, modes=("window30",))
+        pl = json.loads(self.kv("window30:pilot"))
+        self.assertEqual(out["window30"], "stopped by its pilot (it could no longer pass)")
+        self.assertEqual(self.kv("window30:stage"), "stopped")
+        self.assertEqual(pl["partial"], int(fb.W30_MAX_PARTIAL * fb.PILOT_N) + 1)
+        self.assertLess(pl["n"], 70)
+        self.assertEqual(self.count("early30"), pl["n"])
+        self.assertEqual(len({p for p, _t in f.calls}), pl["n"])       # no pool read after the stop
+        self.assertRegex(self.kv("window30:stop_reason"), r"pilot STOPPED after \d+ of 200 reads .* not read to the "
+                                                                  r"window's end \(limit 10%\)")
+        # a verdict that can still go either way does not stop the pilot
+        self.assertIsNone(fb.best_case("window30", {"n": 200, "partial": 30}))
+        self.assertTrue(fb.gate("window30", fb.best_case("window30", {"n": 60, "credits": 900, "pages": 90,
+                                                                      "found": 60, "partial": 20}))[0])
+        self.assertFalse(fb.gate("window30", fb.best_case("window30", {"n": 60, "credits": 900, "pages": 90,
+                                                                       "found": 60, "partial": 21}))[0])
+        # firstbuyers: an age third is judged on its own best case; one under 20 reads may stay ungated
+        p = {"n": 60, "credits": 600, "pages": 60, "found": 50, "n0": 20, "found0": 10, "n1": 19, "found1": 9}
+        self.assertTrue(fb.gate("firstbuyers", fb.best_case("firstbuyers", p))[0])
+        self.assertFalse(fb.gate("firstbuyers", fb.best_case("firstbuyers", dict(p, n=170, n0=80, found0=40,
+                                                                                 found=160)))[0])
+
     def test_a_pilot_whose_oldest_third_is_unreadable_stops(self):
         def txs(p, c):     # the oldest third: 3 of 10 without a buyer; the rest all with one (90 % in all)
             i = int(p[1:])
@@ -554,7 +605,8 @@ class Pilot(Base):
         self.assertEqual(self.kv("firstbuyers:stage"), "stopped")
         reason = self.kv("firstbuyers:stop_reason")
         self.assertIn("pilot STOPPED", reason)
-        self.assertRegex(reason, r"by age third \(oldest first\) 7\d% / 100% / 100%")
+        # 10.12. (review): stopped once the oldest third can no longer reach 85 %, before the newest third is gated
+        self.assertRegex(reason, r"pilot STOPPED after 1\d\d of 200 reads .*by age third \(oldest first\) 7\d% / 100%")
         self.assertEqual(json.loads(self.kv("firstbuyers:pilot"))["cuts"], [NOW - 40 * DAY + 100 * 3600,
                                                                             NOW - 40 * DAY + 200 * 3600])
 
@@ -817,6 +869,19 @@ class Errors(Base):
         self.assertEqual(self.con.execute("SELECT status FROM fb_read WHERE pool='P0001'").fetchone()[0], "error")
         self.assertEqual(self.count("fb_read", "status='ok'"), 7)
 
+    def test_an_error_answer_counts_against_the_caps_as_the_meter_counts_it(self):
+        """10.12. (review): the usage meter books an HTTP 200 error answer as an empty page (10 credits); the job's own
+        ledger (helius_spend, which the caps read) counts it the same."""
+        f = FakeHelius(self.txs, fail=lambda pool, n: fb.AnswerError("bad") if pool == "P0001" else None)
+        r, out = self.run_(f, modes=("firstbuyers",))
+        self.assertEqual(len(f.calls), 8)
+        self.assertEqual(fb.spent(self.con, job="firstbuyers"), 8 * 10)     # 7 one-page reads and the error answer
+        self.assertEqual((r.used_night, r.used_total["firstbuyers"]), (80, 80))
+        from usage import meter
+        body = json.dumps({"method": "getTransactionsForAddress", "params": ["x", {"transactionDetails": "full"}]})
+        self.assertEqual(meter.helius_cost("https://mainnet.helius-rpc.com/?api-key=k", body,
+                                           {"jsonrpc": "2.0", "error": {"code": -32603}})[1], fb.credits_for(0))
+
     def test_transient_error_answers_do_not_stop_the_mode(self):
         # 10.12. (review): "node behind" / internal error codes are not a verdict on the method
         f = FakeHelius(self.txs, fail=lambda pool, n: fb.AnswerError("node is behind", code=-32005))
@@ -924,7 +989,7 @@ class Main(Base):
         with contextlib.redirect_stdout(out):
             self.assertEqual(fb.main("status", con=self.con, cfg=ON), 0)
         st = json.loads(out.getvalue())
-        self.assertEqual((st["night_cap"], st["firstbuyers"]["on"], st["since"]), (250_000, True, "2026-12-10"))
+        self.assertEqual((st["night_cap"], st["firstbuyers"]["on"], st["since"]), (240_000, True, "2026-12-10"))
         self.assertEqual(fb.main("reset", con=self.con, log=lines.append), 2)
         self.assertEqual(fb.main("nonsense", con=self.con, log=lines.append), 2)
 
@@ -958,6 +1023,16 @@ class Client(unittest.TestCase):
                          ("asc", 100, "full", "tok0"))
         self.assertEqual(opts["filters"]["blockTime"], {"gt": 99, "lte": 1899})
         self.assertIn("api-key=k123", sent[0].full_url)
+        # 10.12. (review): the key and the URL are built in wallets/rpc only (rpc.post), never in this module
+        src = open(fb.__file__, encoding="utf-8").read()
+        self.assertNotIn("api-key", src)
+        self.assertNotIn('os.environ.get("HELIUS_API_KEY")', src)
+        with mock.patch.dict(os.environ, {"HELIUS_API_KEY": ""}):
+            self.assertFalse(fb.Helius.has_key())
+            with self.assertRaises(RuntimeError):
+                rpc.post("getTransactionsForAddress", [POOL, {}])
+        with mock.patch.dict(os.environ, {"HELIUS_API_KEY": "k123"}):
+            self.assertTrue(fb.Helius.has_key())
         with mock.patch.object(rpc, "_send", lambda req: {"error": {"code": -32601, "message": "nope"}}), \
                 mock.patch.dict(os.environ, {"HELIUS_API_KEY": "k123"}):
             with self.assertRaises(fb.AnswerError) as e:

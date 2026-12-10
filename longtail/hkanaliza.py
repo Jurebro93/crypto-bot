@@ -405,11 +405,11 @@ class _FB(tuple):
 
 def _row_kind_ok(src, usd):
     """10.12. (review): whether an early_trades row belongs to the read a pool's first buyers come from. A Helius row
-    (usd NULL, lane A1's contract) names the owner of the token account; a CoinGecko row (usd set, deep.trade_row) the
-    signer of the transaction. One pool can hold both (an older incomplete CoinGecko read next to a Helius read, or a
-    Helius read stopped at its page cap and then a complete CoinGecko read), and mixing the two could hold one buyer
-    twice under two addresses and push out the real 10th. src 'helius': Helius rows only; 'gecko': CoinGecko rows
-    only; 'trades' (or unknown): every row (no Helius read was ever stored for such a pool)."""
+    (usd NULL, as longtail/firstbuyers.py writes it) names the owner of the token account; a CoinGecko row (usd set,
+    deep.trade_row) the signer of the transaction. One pool can hold both (an older incomplete CoinGecko read next to
+    a Helius read, or a Helius read stopped at its page cap and then a complete CoinGecko read), and mixing the two
+    could hold one buyer twice under two addresses and push out the real 10th. src 'helius': Helius rows only;
+    'gecko': CoinGecko rows only; 'trades' (or unknown): every row (no Helius read was ever stored for such a pool)."""
     if src == "helius":
         return usd is None
     if src == "gecko":
@@ -467,9 +467,9 @@ def _fb_src(lcon, pools):
     """{pool: where its first buyers come from} for the pools of _fb_pools: fb_read.src ('gecko', 'helius') of an
     'ok' row, or 'trades' (every trade of the first 30 minutes was stored, snipers.complete = 1) for a pool without an
     fb_read row. 10.12. (review): a pool's fb_read row decides whenever it has one: a complete CoinGecko read of
-    8.12.-10.12. stored no rows (the raw trades were paused), so lane A1 reads it from Helius, and a 'partial' read
-    there (its page cap came before the 10th buyer) holds only the first few buyers; its complete snipers row must
-    not make them count as the first 10."""
+    8.12.-10.12. stored no rows (the raw trades were paused), so firstbuyers.py reads it from Helius, and a 'partial'
+    read there (its page cap came before the 10th buyer) holds only the first few buyers; its complete snipers row
+    must not make them count as the first 10."""
     out = {r[0]: "trades" for r in _q(lcon, "SELECT pool FROM snipers WHERE complete = 1") if r[0] in pools}
     for pool, src, status in _q(lcon, "SELECT pool, src, status FROM fb_read"):
         if pool not in pools:
@@ -495,10 +495,11 @@ def _sniper_rows(lcon):
     """{pool: (top5_share, sold_share, complete, src)} for sniper_conc and early_dump. 10.12. (Helius plan): a trades
     read that reached the graduation (snipers.complete = 1, src 'trades') first; for a pool without one, the summary of
     its first 30 minutes read from Solana's history (early30, status 'ok': the whole window read; src 'early30'), which
-    lane A1 writes with the same two definitions as deep.snipers (top5_share: the 5 largest buyers' share of the buy
-    volume of the first 30 minutes; sold30_share: the share of the first 5 minutes' buyers who sold within the first
-    30 minutes). An incomplete trades read stays as it was (complete = 0: never a condition). Both tables are small (one
-    row per pool, read by primary key order), so this adds no scan of the trades."""
+    longtail/firstbuyers.py writes with the formula of deep.snipers (the early30 note in longtail/store.py; top5_share:
+    the 5 largest buyers' share of the buy volume of the first 30 minutes; sold30_share: the share of the first 5
+    minutes' buyers who sold within the first 30 minutes). An incomplete trades read stays as it was (complete = 0:
+    never a condition). Both tables are small (one row per pool, read by primary key order), so this adds no scan of
+    the trades."""
     out = {r[0]: (r[1], r[2], r[3], "trades") for r in
            _q(lcon, "SELECT pool, top5_buy_share, sold_30m_share, complete FROM snipers")}
     for pool, top5, sold in _q(lcon, "SELECT pool, top5_share, sold30_share FROM early30 WHERE status = 'ok'"):

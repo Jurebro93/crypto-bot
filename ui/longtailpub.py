@@ -958,10 +958,12 @@ T = {
         "about the last 30 days, so older graduations have no read of their first 30 minutes.",
         f30_all="All graduations of the same days",
         # 10.12. (Helius plan): a sample spread over every month read from Solana's transaction history (review: the
-        # newest weeks too, where CoinGecko's read stopped short, so never "older ones")
+        # newest weeks too, where CoinGecko's read stopped short, so never "older ones"). Review 10.12.: only the
+        # formula is shared (longtail/store.py, the early30 note): the wallet differs on relayed or bundled buys
         f30_mix="This section covers {n}, from {a} to {b}: {c} of them read from Solana's transaction history from the "
         "moment the pool opened (a sample spread over the months), the rest from CoinGecko's trades, read within "
-        "about 30 days of the graduation. The same two measures for both.",
+        "about 30 days of the graduation. The same formula for both; the Solana read counts the wallet that received "
+        "the tokens, CoinGecko's the wallet that signed, so on bundled buys the two can differ.",
         f30_all_sec="All graduations in this section",
         f30_cnt=("{g} in {m}", "graduation", "graduations", "month", "months"),
         # 8.12. (HK-PLUS-ULAZI): the way into the token check from the first screen and from every live row
@@ -1031,7 +1033,8 @@ T = {
         f30_all="Sva bondanja istih dana",
         f30_mix="Ovaj odjeljak obuhvaća {n}, od {a} do {b}: od toga {c} iz povijesti transakcija na Solani, od "
         "otvaranja poola (uzorak raspoređen po mjesecima), a ostala iz CoinGeckovih tradeova, pročitanih unutar "
-        "otprilike 30 dana od bondanja. Obje mjere su iste za oba izvora.",
+        "otprilike 30 dana od bondanja. Formula je ista za oba izvora; čitanje sa Solane broji novčanik koji je primio "
+        "tokene, CoinGeckovo novčanik koji je potpisao, pa se na paketnim (bundle) kupnjama to dvoje može razlikovati.",
         f30_all_sec="Sva bondanja u ovom odjeljku",
         f30_cnt=("{g} u {m}", ("bondanje", "bondanja", "bondanja"), ("mjesecu", "mjeseca", "mjeseci")),
         ck_label="Upravo bondao? Provjeri token", ck_ph="Adresa tokena (mint)", ck_btn="Provjeri", ck_row="provjeri",

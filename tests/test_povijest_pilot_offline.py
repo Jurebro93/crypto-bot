@@ -14,8 +14,8 @@
     stops it; without such a pass it waits, paying nothing, cekaj_d days, then stops; it ends on its date; one line when
     it stops, then paused passes without a Helius call (stored pages still scored); a new pilot id starts again;
   - under a pilot only the night pass pays, and not after the night window;
-  - the cycle cap counts this job's credits from the pilot's start (never the 630k paid before it), from a newer Helius
-    cycle start when the account reading has one;
+  - the cycle cap counts this job's credits from the pilot's start (never the 630k paid before it), and a newer Helius
+    cycle before the pilot's end does not free it again; the approved pilot's caps are ceilings in the code;
   - the "before pump" wallets (prije pumpe: confirmed and unconfirmed pump groups, Birdeye's top traders, bundles) are
     read first when their pages are not stored; those with stored pages are scored locally and shown apart.
 
@@ -508,11 +508,40 @@ class Pilot(unittest.TestCase):
         self.assertEqual(r["credits"], 0)
         self.assertEqual(povijest.budget(self.con, cfg, NIGHT1 + D, "night"), 60)
         self.assertIn("ciklus 40/100", r["line"])
-        # a newer Helius cycle (account reading) counts from its own start
+        # 10.12. (review): a newer Helius cycle (account reading) before the pilot's end does not free the cap again
+        start = povijest.pilot_row(self.con, "t-1")["start_ts"]
         with mock.patch("usage.heliuskocnica._reading",
                         lambda path=None: (NIGHT1 + 2 * D, 1, 2, NIGHT1 + 2 * D, NIGHT1 + 32 * D)):
-            self.assertEqual(povijest.cycle_since(self.con, cfg, NIGHT1 + 2 * D + H), NIGHT1 + 2 * D)
-            self.assertEqual(povijest.budget(self.con, cfg, NIGHT1 + 2 * D + H, "night"), 100)
+            self.assertEqual(povijest.cycle_since(self.con, cfg, NIGHT1 + 2 * D + H), start)
+            self.assertEqual(povijest.budget(self.con, cfg, NIGHT1 + 2 * D + H, "night"), 60)
+            # without a pilot the cap is the Helius cycle's, as before
+            self.assertEqual(povijest.cycle_since(self.con, dict(cfg, pilot=None), NIGHT1 + 2 * D + H), NIGHT1 + 2 * D)
+
+    def test_the_approved_pilot_caps_are_ceilings_in_the_code(self):
+        """Review 10.12.: the owner approved 10k a day, 40k in all, to 29.12. for pilot 2026-12-10; a config edit can
+        lower them, never raise or drop them. Another pilot id is another decision."""
+        approved = {"id": "2026-12-10", "dana": 3, "presuda_min": 0.1, "min_n": 20, "do": "2026-12-29"}
+        c = povijest.approved(dict(povijest.DEFAULT, kredita_dan=60000, kredita_ciklus=None,
+                                   pilot=dict(approved, do="2027-03-01")))
+        self.assertEqual((c["kredita_dan"], c["kredita_ciklus"], c["pilot"]["do"]), (10000, 40000, "2026-12-29"))
+        c = povijest.approved(dict(povijest.DEFAULT, kredita_dan=5000, kredita_ciklus=20000,
+                                   pilot=dict(approved, do="2026-12-20")))
+        self.assertEqual((c["kredita_dan"], c["kredita_ciklus"], c["pilot"]["do"]), (5000, 20000, "2026-12-20"))
+        c = povijest.approved(dict(povijest.DEFAULT, kredita_dan="x", pilot={k: v for k, v in approved.items()
+                                                                             if k != "do"}))
+        self.assertEqual((c["kredita_dan"], c["kredita_ciklus"], c["pilot"]["do"]), (10000, 40000, "2026-12-29"))
+        other = dict(povijest.DEFAULT, kredita_dan=60000, pilot=dict(approved, id="2027-01-05"))
+        self.assertIs(povijest.approved(other), other)
+        # the shipped config reads as approved, and the pass's budget holds the ceilings whatever config it is given
+        self.assertEqual(povijest.config()["kredita_dan"], 10000)
+        cfg = pilot_cfg(kredita_dan=60000, kredita_ciklus=None, pilot=approved)
+        self.assertEqual(povijest.budget(self.con, cfg, NIGHT1, "night"), 10000)
+        wstore.log_credits(self.con, "povijest", 35_000, None)
+        self.con.execute("UPDATE helius_credits SET ts = ? WHERE credits = 35000", (NIGHT1 - 2 * D,))
+        self.con.commit()
+        povijest.pilot_begin(self.con, cfg, NIGHT1 - 3 * D)
+        self.assertEqual(povijest.budget(self.con, cfg, NIGHT1, "night"), 5000)        # 40k - 35k since its start
+        self.assertEqual(povijest.budget(self.con, dict(cfg, kredita_ciklus=0), NIGHT1, "night"), 0)
 
     def test_before_pump_wallets_are_paid_for_first_when_their_pages_are_not_stored(self):
         self.run_(NIGHT1, cfg=pilot_cfg(kredita_dan=4 * 70))
@@ -545,6 +574,31 @@ class Pilot(unittest.TestCase):
         self.assertTrue(any("lokalno ocijenjeni iz reda (bez kredita, nisu u pravilu): presudu ima 1 od 2" in ln
                             for ln in lines))
         self.assertIn("(lokalno ocijenjeni, nisu u pravilu: 1 od 2)", lines[-1])
+
+    def test_a_night_pass_scores_stored_pages_for_a_minute_at_most(self):
+        """Review 10.12.: a night pass holds the heavy-job lock, so its local scoring (0 credits) stops after
+        LOKALNO_NOC_S; the lock-free day passes go on with the rest of the stored wallets."""
+        stored = (W["Conf"], W["Cand"], W["Kand"], W["Bund"])
+        for w in stored:
+            wstore.save_trades(self.con, w, swaps_fake([])(w)[0])
+        self.con.commit()
+        cfg = pilot_cfg()
+        povijest.build_queue(self.con, self.p, cfg, NIGHT1)
+        self.assertEqual({w for w, *_x in povijest.stored_due(self.con, cfg, NIGHT1)}, set(stored))
+        got = {}
+        for kind, now in (("night", NIGHT1), ("day", MORNING)):
+            t = [0.0]
+
+            def tick():
+                t[0] += 25.0                       # every wallet scored takes 25 s of the pass
+                return t[0]
+            clk = povijest.Clock(povijest.pass_max_s(cfg, kind, now), tick)
+            with mock.patch.object(wstore, "time", At(now)):
+                got[kind] = povijest.local_first(self.con, cfg, now, clk, lambda _m: None, kind)[0]
+        self.assertEqual(povijest.LOKALNO_NOC_S, 60)
+        self.assertEqual(got, {"night": 2, "day": 2})      # without the night limit the night pass took all 4
+        self.assertEqual(set(povijest.local_scored(self.con, NIGHT1)), set(stored))
+        self.assertEqual(self.calls, [])
 
     def test_status_shows_the_pilot(self):
         self.run_(NIGHT1)

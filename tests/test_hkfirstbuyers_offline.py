@@ -1,11 +1,11 @@
-"""First buyers and the first 30 minutes for every graduation (10.12., Helius plan, lane A2: readers and pages).
+"""First buyers and the first 30 minutes for every graduation (10.12., Helius plan: readers and pages).
 
 Offline: a synthetic survival.db (tests/test_hkanaliza_offline.make_dbs) whose early_trades holds rows of both kinds:
 every trade of the first 30 minutes (snipers.complete = 1) and, for half of the pools, only the first buys of the first
 10 buyers with an fb_read row (src 'helius' or 'gecko'; some next to the rows of an older incomplete trades read), plus
 early30 rows with deep.snipers' two definitions for the pools without a complete trades read. The rows are written the
-way lane A1 writes them: a Helius row has usd NULL, a CoinGecko row its USD; firstbuyers.mark_stored gives every complete
-trades read with stored rows its own fb_read row (src 'gecko'). No network, no key.
+way longtail/firstbuyers.py writes them: a Helius row has usd NULL, a CoinGecko row its USD; firstbuyers.mark_stored
+gives every complete trades read with stored rows its own fb_read row (src 'gecko'). No network, no key.
 
 Checks: 10 rows per pool give the same first buyers, wallets, winners and factor results as every trade; fb_read 'ok'
 without rows, 'empty', 'partial' and 'error' (an fb_read row decides over a complete trades read); one wallet
@@ -33,7 +33,7 @@ from longtail import check as C, hkanaliza as K, lt2, store  # noqa: E402
 from ui import longtailpub as LT, ltcheck  # noqa: E402
 
 NOW, DAY = HT.NOW, 86400
-# the data contract (lane A1 creates these in longtail/store.py; created here so the test does not depend on that lane)
+# the fb_read / early30 tables of longtail/store.py (created here as well, so the test does not depend on its schema)
 CONTRACT_DDL = """
 CREATE TABLE IF NOT EXISTS fb_read (pool TEXT PRIMARY KEY, src TEXT, status TEXT, n INTEGER, pages INTEGER,
   credits INTEGER, read_ts INTEGER);
@@ -53,7 +53,7 @@ def first10(rows):
 
 
 def mark_stored(con, now=NOW):
-    """What lane A1's longtail/firstbuyers.mark_stored does once before its first read: every pool with a complete
+    """What longtail/firstbuyers.mark_stored does once before its first read: every pool with a complete
     trades read whose rows early_trades holds gets an fb_read row (src 'gecko', 'ok' with up to FIRST_N buyers, else
     'empty'); a complete read that found no trade gets 'empty'. A pool that already has an fb_read row is left as it
     is."""
@@ -94,10 +94,11 @@ def empty_pools(path):
 
 def to_ten(path, now=NOW, marked=True):
     """Rewrite the fixture's survival.db the way the new reads leave it: every other pool keeps only the first buys of
-    its first 10 buyers (appended at the end, as lane A1 writes them: a Helius read with usd NULL, a CoinGecko read
-    with its USD), with an fb_read 'ok' row; a quarter of those also keep the later rows of an older incomplete trades
-    read; their snipers row becomes incomplete (or is gone, the older months) and early30 carries the same two shares.
-    Three pools with a complete trades read hold only sells (empty_pools, no_buys). marked: lane A1's mark_stored has
+    its first 10 buyers (appended at the end, as longtail/firstbuyers.py writes them: a Helius read with usd NULL, a
+    CoinGecko read with its USD), with an fb_read 'ok' row; a quarter of those also keep the later rows of an older
+    incomplete trades read; their snipers row becomes incomplete (or is gone, the older months) and early30 carries
+    the same two shares.
+    Three pools with a complete trades read hold only sells (empty_pools, no_buys). marked: firstbuyers.mark_stored has
     run (every complete read with rows has its 'gecko' row; the three without a buy are 'empty'), as after its first
     night. Returns the facts."""
     empty = empty_pools(path)
@@ -204,7 +205,8 @@ class TenRows(unittest.TestCase):
         self.assertEqual(n_gecko + n_hel, 240 - len(self.facts["empty"]))
         self.assertEqual(inv["graduations with their first buyers (the first 10 per token)"]["rows"],
                          240 - len(self.facts["empty"]))
-        # lane A1 marked every complete trades read with stored rows (src 'gecko'): no pool is left on the trades alone
+        # firstbuyers.mark_stored marked every complete trades read with stored rows (src 'gecko'): no pool is left on
+        # the trades alone
         self.assertNotIn("first buyers from every stored trade of the first 30 minutes", inv)
         self.assertEqual(inv["first buyers from CoinGecko's trades read back to the graduation"]["rows"], n_gecko)
         self.assertEqual(inv["first buyers from Solana's transaction history, read from the bonding moment"]["rows"],
@@ -374,7 +376,7 @@ class TokenCheck(unittest.TestCase):
 
     def test_empty_none_and_no_file(self):
         pool = self.facts["empty"][0]
-        # a complete trades read without a buy, marked 'empty' by lane A1: says so, never a list
+        # a complete trades read without a buy, marked 'empty' by firstbuyers.mark_stored: says so, never a list
         self.assertNotIn(pool, self.payload["first_buyers"])
         r = self.res(pool, self.con.execute("SELECT created_ts FROM pools WHERE pool=?", (pool,)).fetchone()[0])
         with env(self.db):
@@ -514,7 +516,7 @@ class States(unittest.TestCase):
                        ("PD", "helius", "empty", 0, 1, 0, 1), ("PE", "helius", "partial", 2, 1, 0, 1),
                        ("PF", "gecko", "error", 0, 1, 0, 1), ("PG", "gecko", "ok", 2, 1, 0, 1),
                        # review 10.12.: a complete trades read (8.12.-10.12., no rows) that Helius read only in part,
-                       # or with an error; and one marked 'empty' (lane A1's mark_stored)
+                       # or with an error; and one marked 'empty' (firstbuyers.mark_stored)
                        ("PI", "helius", "partial", 3, 2, 20, 1), ("PJ", "helius", "error", 0, 0, 0, 1),
                        ("PK", "gecko", "empty", 0, None, 0, 1)])
         rows = []
@@ -648,6 +650,12 @@ class Tracker(unittest.TestCase):
         self.assertNotIn("older ones", en)          # review 10.12.: the sample covers the newest weeks too
         self.assertIn(LT.T["en"]["f30_all_sec"], en)
         self.assertIn("Ovaj odjeljak obuhvaća 200 bondanja", hr)
+        # review 10.12.: only the formula is shared; the wallet each source counts differs on bundled buys
+        self.assertIn("The same formula for both; the Solana read counts the wallet that received the tokens", en)
+        self.assertIn("Formula je ista za oba izvora; čitanje sa Solane broji novčanik koji je primio tokene", hr)
+        for txt in (en, hr):
+            self.assertNotIn("same two measures", txt)
+            self.assertNotIn("Obje mjere su iste", txt)
         en = H.unescape(LT._first30_body(self.d_full, "en"))
         self.assertIn("(200 graduations in", en)
         self.assertIn(LT.T["en"]["f30_all"], en)
@@ -655,6 +663,20 @@ class Tracker(unittest.TestCase):
         old.pop("first30_cover")                                         # a copy computed before 10.12.
         self.assertIn("This section covers only graduations from", LT._first30_body(old, "en"))
         self.assertNotIn("{n}", LT._first30_body(old, "en"))
+
+
+class News(unittest.TestCase):
+    def test_the_entry_names_the_croatian_page(self):
+        """Review 10.12.: the Croatian news entry (the morning report and the X post read it) names the hackathon page
+        as the Croatian page and bar call it."""
+        import json
+        from ui import hkpages
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "share", "novosti.json"), encoding="utf-8") as f:
+            entry = next(e for e in json.load(f) if e["naslov"] == "Prvi kupci na provjeri tokena")
+        self.assertEqual(hkpages.T["hr"]["wal_h1"], "Novčanici")
+        self.assertIn("Stranica Novčanici na hackathonu", entry["tekst"])
+        self.assertNotIn("Wallets", entry["tekst"])
 
 
 class SellersCover(L2T.Db):
