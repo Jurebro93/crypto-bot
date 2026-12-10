@@ -994,8 +994,8 @@ def spread_first(due, k):
 
 
 def summary(con, now=None, cfg=None):
-    """{mode: {on, stage, pilot, stop_reason, night, total, total_cap, read}, night_cap, since} for the status
-    command and the morning line (no Helius call, no scan)."""
+    """{mode: {on, stage, pilot, stop_reason, night, total, total_cap, failing, reread_before, read}, night_cap, since}
+    for the status command and the morning line (no Helius call, no scan)."""
     now = now if now is not None else time.time()
     c = conf(cfg)
     night = night_key(now)
@@ -1004,7 +1004,8 @@ def summary(con, now=None, cfg=None):
         out[m] = {"on": c[m], "stage": stage(con, m), "pilot": pilot(con, m),
                   "stop_reason": store.kv_get(con, f"{m}:stop_reason"),
                   "night": spent(con, night=night, job=m), "total": spent(con, job=m, since=SINCE),
-                  "total_cap": c["total_credits"][m]}
+                  "total_cap": c["total_credits"][m], "failing": len(_fails(con, m)),
+                  "reread_before": reread_before(con, m)}
     out["firstbuyers"]["done"] = store.kv_get(con, "firstbuyers:done") == "1"
     out["firstbuyers"]["read"] = dict(con.execute("SELECT status, COUNT(*) FROM fb_read WHERE src = 'helius' "
                                                   "GROUP BY status").fetchall())
