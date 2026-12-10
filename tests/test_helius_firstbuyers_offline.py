@@ -2,7 +2,7 @@
 longtail/firstbuyers.py reads the first buyers of every graduation and the first 30 minutes of a frozen sample from
 Helius. Recorded-shape answers (jsonParsed getTransactionsForAddress pages) from a fake: the buyer is the owner of the
 receiving token account, never the fee payer; 10 buyers and the job stops; the probe and the pilot gate; the caps (a
-night for both modes, the cycle per mode, the monthly brake, a config that can only lower them); the night window; a
+night for both modes, the total per mode since the approval, the monthly brake, a config that can only lower them); the night window; a
 restart goes on where it stopped and never pays for a pool twice; early30 says what snipers says on the same trades."""
 import contextlib
 import fcntl
@@ -129,7 +129,7 @@ class Base(unittest.TestCase):
 
     def run_(self, fetch, cfg=None, modes=None, night=lambda: True, brake=lambda now: 1.0, con=None, limit=None):
         r = fb.Run(con or self.con, fetch, cfg=dict(ON, **(cfg or {})), log=self.log, night_fn=night,
-                   brake_fn=brake, reading=False, sleep=lambda s: None, limit=limit)
+                   brake_fn=brake, sleep=lambda s: None, limit=limit)
         return r, r.go(modes or fb.MODES)
 
     def pools(self, n, start_days=40, txs=None, gap=3600):
@@ -334,11 +334,11 @@ class Early30(Base):
 class Settings(unittest.TestCase):
     def test_config_can_only_lower_the_caps(self):
         s = fb.settings({"helius": {"firstbuyers": True, "window30": "true", "night_credits": 10 ** 9,
-                                    "cycle_credits": {"firstbuyers": 10 ** 9, "window30": 1000}, "rps": 50,
+                                    "total_credits": {"firstbuyers": 10 ** 9, "window30": 1000}, "rps": 50,
                                     "fb_pages": 99, "w30_pages": 500, "sample": 10 ** 6}})
         self.assertEqual((s["firstbuyers"], s["window30"]), (True, False))      # only a JSON true
         self.assertEqual(s["night_credits"], fb.NIGHT_CREDITS)
-        self.assertEqual(s["cycle_credits"], {"firstbuyers": 260_000, "window30": 1000})
+        self.assertEqual(s["total_credits"], {"firstbuyers": 260_000, "window30": 1000})
         self.assertEqual((s["rps"], s["fb_pages"], s["sample"]), (3.0, 2, 3000))
         self.assertLessEqual(s["w30_pages"], 60)
         self.assertEqual(fb.settings({})["firstbuyers"], False)
@@ -347,7 +347,7 @@ class Settings(unittest.TestCase):
         with open(os.path.join(os.path.dirname(fb.__file__), "config.json"), encoding="utf-8") as f:
             s = fb.settings(json.load(f))
         self.assertEqual((s["firstbuyers"], s["window30"], s["night_credits"], s["rps"]), (True, True, 250_000, 3.0))
-        self.assertEqual(s["cycle_credits"], {"firstbuyers": 260_000, "window30": 600_000})
+        self.assertEqual(s["total_credits"], {"firstbuyers": 260_000, "window30": 600_000})
 
     def test_the_night_job_is_scheduled(self):
         import run_sched
@@ -382,15 +382,19 @@ class Caps(Base):
         self.assertIn("tonight's cap", out["firstbuyers"])
         self.assertNotIn("window30", out)                     # the stop holds for every mode: the run ends
 
-    def test_cycle_cap_per_mode(self):
+    def test_total_cap_per_mode_since_the_approval(self):
+        # 10.12. (review): counted from the owner's approval in all; a new billing cycle does not free it again
         self.con.executemany("INSERT INTO helius_spend VALUES (?,?,?,?,?)",
-                             [("2026-12-10", "firstbuyers", 20, 2, 2), ("2026-12-09", "firstbuyers", 10 ** 6, 1, 1)])
+                             [("2026-12-10", "firstbuyers", 10, 1, 1), ("2026-12-31", "firstbuyers", 10, 1, 1),
+                              ("2026-12-09", "firstbuyers", 10 ** 6, 1, 1)])
         self.con.commit()
         f = FakeHelius(self.txs)
-        r, out = self.run_(f, {"cycle_credits": {"firstbuyers": 60}}, modes=("firstbuyers",))
-        self.assertEqual(len(f.calls), 3)       # 20 before (the night before the cycle does not count) + 3 x 10;
+        r, out = self.run_(f, {"total_credits": {"firstbuyers": 60}}, modes=("firstbuyers",))
+        self.assertEqual(len(f.calls), 3)       # 20 before (the night before the approval does not count) + 3 x 10;
         self.assertEqual(fb.spent(self.con, job="firstbuyers", since="2026-12-10"), 50)   # a 4th could cost 20
-        self.assertIn("cycle cap of firstbuyers", out["firstbuyers"])
+        self.assertIn("total cap of firstbuyers", out["firstbuyers"])
+        self.assertIn("since 2026-12-10", out["firstbuyers"])
+        self.assertFalse(hasattr(fb, "cycle_from"))     # no account reading can move the start
 
     def test_the_monthly_brake(self):
         f = FakeHelius(self.txs)
@@ -419,8 +423,7 @@ class Caps(Base):
         self.assertEqual(self.count("fb_read"), 3)
         lines = []
         f = FakeHelius(self.txs)
-        self.assertEqual(fb.main(con=self.con, fetch=f, night_fn=lambda: False, cfg=ON, log=lines.append,
-                                 reading=False), 0)
+        self.assertEqual(fb.main(con=self.con, fetch=f, night_fn=lambda: False, cfg=ON, log=lines.append,), 0)
         self.assertEqual((f.calls, len(lines)), ([], 1))
         self.assertIn("night window", lines[0])
 
@@ -722,7 +725,7 @@ class Main(Base):
         from usage import meter
         with mock.patch.object(meter, "flush"):
             code = fb.main(con=self.con, fetch=f, night_fn=lambda: True, cfg=dict(ON, sample=5, calib=0),
-                           log=lines.append, reading=False, brake_fn=lambda now: 1.0, sleep=lambda s: None)
+                           log=lines.append, brake_fn=lambda now: 1.0, sleep=lambda s: None)
         self.assertEqual(code, 0)
         self.assertEqual(set(f.scripts), {"firstbuyers", "window30"})
         self.assertTrue(any(x.startswith("helius firstbuyers: 5 graduations read, 50 credits") for x in lines))
@@ -731,8 +734,7 @@ class Main(Base):
         with open(fb.lock_path(), "a+") as lf:
             fcntl.flock(lf, fcntl.LOCK_EX | fcntl.LOCK_NB)
             lines, f = [], FakeHelius(txs)
-            fb.main("firstbuyers", con=self.con, fetch=f, night_fn=lambda: True, cfg=ON, log=lines.append,
-                    reading=False)
+            fb.main("firstbuyers", con=self.con, fetch=f, night_fn=lambda: True, cfg=ON, log=lines.append)
             self.assertEqual(f.calls, [])
             self.assertIn("another run holds the lock", lines[-1])
         self.assertTrue(os.path.dirname(fb.lock_path()).startswith(self.dir))
@@ -740,23 +742,22 @@ class Main(Base):
     def test_idle_night_and_status(self):
         lines = []
         f = FakeHelius({})
-        fb.main(con=self.con, fetch=f, night_fn=lambda: True, cfg=ON, log=lines.append, reading=False,
+        fb.main(con=self.con, fetch=f, night_fn=lambda: True, cfg=ON, log=lines.append,
                 brake_fn=lambda now: 1.0)
         self.assertEqual(self.kv("helius:idle"), fb.night_key())
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.assertEqual(fb.main("status", con=self.con, cfg=ON, reading=False), 0)
+            self.assertEqual(fb.main("status", con=self.con, cfg=ON), 0)
         st = json.loads(out.getvalue())
-        self.assertEqual((st["night_cap"], st["firstbuyers"]["on"], st["cycle_from"]), (250_000, True, "2026-12-10"))
+        self.assertEqual((st["night_cap"], st["firstbuyers"]["on"], st["since"]), (250_000, True, "2026-12-10"))
         self.assertEqual(fb.main("reset", con=self.con, log=lines.append), 2)
         self.assertEqual(fb.main("nonsense", con=self.con, log=lines.append), 2)
 
     def test_without_a_key_nothing_is_read(self):
         lines = []
         with mock.patch.dict(os.environ, {"HELIUS_API_KEY": ""}):
-            self.assertEqual(fb.main(con=self.con, night_fn=lambda: True, cfg=ON, log=lines.append,
-                                     reading=False), 0)
-            fb.main(con=self.con, night_fn=lambda: True, cfg=ON, log=lines.append, reading=False)
+            self.assertEqual(fb.main(con=self.con, night_fn=lambda: True, cfg=ON, log=lines.append), 0)
+            fb.main(con=self.con, night_fn=lambda: True, cfg=ON, log=lines.append)
         self.assertEqual(len([x for x in lines if "no HELIUS_API_KEY" in x]), 1)      # once a night
 
 

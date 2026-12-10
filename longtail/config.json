@@ -20,11 +20,11 @@
   "lt2_in_collector": false,
   "_holders_1012": "10.12.2026 (vlasnik, Helius plan: „Kreni s preporukom za Helius, do 1,0 M”, Faza 0): holders ponovno uključen jer ga hkanaliza čita (uvjet holder_growth). To su CoinGecko pozivi, 0 Helius kredita. Tempo u longtail/jobs.py ih je i dok su bili pauzirani brojao kao potrošene (paused_calls), pa uključivanje ne diže dnevni cilj ni ukupnu potrošnju ključa; samo umjesto nenapravljenih postaju stvarni pozivi.",
   "helius": {
-    "_": "10.12.2026 (vlasnik: „Kreni s preporukom za Helius, do 1,0 M”, Faza 1 i 2): noćno čitanje s Heliusa (longtail/firstbuyers.py, samo 01-06 CET, posao „helius” u run_sched.py). firstbuyers = prvih 10 kupaca svakog bondanja bez njih; window30 = cijelih prvih 30 minuta za uzorak od 3.000 bondanja raspoređen po mjesecima, tek kad firstbuyers prođe pilot i jednom nema što čitati. true = radi, false = ne čita. Brojevi ovdje mogu samo spustiti stropove iz koda (krediti po noći za oba načina zajedno, po načinu u ciklusu naplate), nikad ih podići. Pilot koji je zaustavio način ponovno pali samo ručno: python3 run_longtail.py helius reset:firstbuyers (ili reset:window30).",
+    "_": "10.12.2026 (vlasnik: „Kreni s preporukom za Helius, do 1,0 M”, Faza 1 i 2): noćno čitanje s Heliusa (longtail/firstbuyers.py, samo 01-06 CET, posao „helius” u run_sched.py). firstbuyers = prvih 10 kupaca svakog bondanja bez njih; window30 = cijelih prvih 30 minuta za uzorak od 3.000 bondanja raspoređen po mjesecima, tek kad firstbuyers prođe pilot i jednom nema što čitati. true = radi, false = ne čita. Brojevi ovdje mogu samo spustiti stropove iz koda (krediti po noći za oba načina zajedno, po načinu ukupno od odobrenja 10.12., ne po ciklusu naplate: novi ciklus ih ne oslobađa ponovno), nikad ih podići. Pilot koji je zaustavio način ponovno pali samo ručno: python3 run_longtail.py helius reset:firstbuyers (ili reset:window30).",
     "firstbuyers": true,
     "window30": true,
     "night_credits": 250000,
-    "cycle_credits": {
+    "total_credits": {
       "firstbuyers": 260000,
       "window30": 600000
     },

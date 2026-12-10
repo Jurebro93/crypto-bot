@@ -27,8 +27,9 @@ Gates and caps, all inside the job (the sandbox has no key; the job proves itsel
     graduation or window30 more than W30_MAX_PAGES pages a graduation, or fewer than MIN_FOUND of the graduations
     show a buyer. A stopped mode is started again only by hand (kv <mode>:stage = run, or run_longtail.py helius
     reset <mode>).
-  * credits: at most NIGHT_CREDITS a night for both modes together and CYCLE_CREDITS[mode] in the Helius billing cycle
-    (usage/account reading, else counted from CYCLE_FROM); longtail/config.json "helius" may lower them, never raise
+  * credits: at most NIGHT_CREDITS a night for both modes together and TOTAL_CREDITS[mode] in all, counted from the
+    owner's approval (SINCE), never reset by a new Helius billing cycle (10.12. review: the approval was "up to 1.0 M",
+    not 1.0 M a cycle); longtail/config.json "helius" may lower them, never raise
     them. The monthly brake (usage/heliuskocnica: slow = half, stop = nothing) scales the night cap. A pool is
     started only when its worst case (its page cap) still fits.
   * only inside the night window (ops/heavy.night_now, 01-06 Zagreb), RPS requests a second, one process at a time
@@ -68,9 +69,9 @@ W30_MAX_PAGES = 30        # pilot gate: window30 pages a graduation
 MIN_FOUND = 0.5           # pilot gate: share of graduations with at least one buyer found
 ERR_RUN = 3               # answers with an error in a row: the run stops, and the mode too when no pool answered
 NIGHT_CREDITS = 250_000   # the owner's caps (10.12.): a night, both modes together ...
-CYCLE_CREDITS = {"firstbuyers": 260_000, "window30": 600_000}   # ... and per mode in the billing cycle
-CYCLE_FROM = "2026-12-10"  # without an account reading the cycle is counted from the day the owner approved it
-DEFAULT = {"firstbuyers": False, "window30": False, "night_credits": NIGHT_CREDITS, "cycle_credits": CYCLE_CREDITS,
+TOTAL_CREDITS = {"firstbuyers": 260_000, "window30": 600_000}   # ... and per mode in all, from SINCE on
+SINCE = "2026-12-10"      # the night key of the owner's approval; more than TOTAL_CREDITS needs a new decision
+DEFAULT = {"firstbuyers": False, "window30": False, "night_credits": NIGHT_CREDITS, "total_credits": TOTAL_CREDITS,
            "rps": 3.0, "fb_pages": 2, "w30_pages": 50, "sample": 3000, "calib": 100}
 LOCK_TRIES, LOCK_WAIT_S = 10, 30   # a write that found the file locked: tried again this often at the end
 BRAKE_EVERY_S = 600       # the monthly brake is asked again this often during a run (the account is read every 15 min)
@@ -83,7 +84,7 @@ def settings(cfg=None):
     or a page count, never raise one above the owner's caps."""
     raw = (paused._load() if cfg is None else cfg).get("helius")
     raw = raw if isinstance(raw, dict) else {}
-    out = dict(DEFAULT, cycle_credits=dict(CYCLE_CREDITS))
+    out = dict(DEFAULT, total_credits=dict(TOTAL_CREDITS))
     for m in MODES:
         out[m] = raw.get(m) is True
 
@@ -93,11 +94,11 @@ def settings(cfg=None):
             return min(v, hi)
         return DEFAULT[key]
     out["night_credits"] = int(num("night_credits", NIGHT_CREDITS))
-    cyc = raw.get("cycle_credits") if isinstance(raw.get("cycle_credits"), dict) else {}
+    cyc = raw.get("total_credits") if isinstance(raw.get("total_credits"), dict) else {}
     for m in MODES:
         v = cyc.get(m)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
-            out["cycle_credits"][m] = int(min(v, CYCLE_CREDITS[m]))
+            out["total_credits"][m] = int(min(v, TOTAL_CREDITS[m]))
     out["rps"] = float(num("rps", 3.0, 0.1))
     out["fb_pages"] = int(num("fb_pages", 2, 1))
     out["w30_pages"] = int(num("w30_pages", 60, 1))
@@ -128,20 +129,6 @@ def _brake(now):
         return heliuskocnica.factor(now)
     except Exception:  # noqa: BLE001
         return 1.0
-
-
-def cycle_from(now=None, reading=None):
-    """The night key from which the billing cycle's credits are counted: the account reading's cycle start
-    (usage/heliuskocnica), else CYCLE_FROM."""
-    try:
-        if reading is None:
-            from usage import heliuskocnica
-            reading = heliuskocnica._reading()
-        if reading and reading[3]:
-            return night_key(int(reading[3]))
-    except Exception:  # noqa: BLE001
-        pass
-    return CYCLE_FROM
 
 
 # ---------- what a transaction says ----------------------------------------------------------------------------------
@@ -573,11 +560,10 @@ def gate(mode, p):
 
 class Run:
     """One night run (firstbuyers first, then window30). fetch(pool, since, until, token) -> (txs, next token) is the
-    Helius page reader (Helius() in production, a fake in the tests). reading: the Helius account reading for the
-    cycle start (None: usage/heliuskocnica; False: CYCLE_FROM)."""
+    Helius page reader (Helius() in production, a fake in the tests)."""
 
     def __init__(self, con, fetch, cfg=None, log=print, now_fn=time.time, night_fn=None, brake_fn=None,
-                 reading=None, sleep=time.sleep, limit=None):
+                 sleep=time.sleep, limit=None):
         self.con, self.fetch, self.log, self.now_fn = con, fetch, log, now_fn
         self.cfg = conf(cfg)
         self.night_fn = night_fn or _night_now
@@ -588,11 +574,10 @@ class Run:
         self.done = set()              # pools stored in this run (their rows may still wait for a locked file)
         now = now_fn()
         self.night = night_key(now)
-        self.since = CYCLE_FROM if reading is False else cycle_from(now, reading)
         self.night_cap = int(self.cfg["night_credits"] * self.brake_fn(now))
         self.brake_t = now
         self.used_night = spent(con, night=self.night)
-        self.used_cycle = {m: spent(con, job=m, since=self.since) for m in MODES}
+        self.used_total = {m: spent(con, job=m, since=SINCE) for m in MODES}
         self.stats = {m: {"pools": 0, "credits": 0, "found": 0} for m in MODES}
 
     # -- state ------------------------------------------------------------------------------------------------------
@@ -610,7 +595,7 @@ class Run:
     # -- money ------------------------------------------------------------------------------------------------------
     def _paid(self, mode, credits):
         self.used_night += credits
-        self.used_cycle[mode] += credits
+        self.used_total[mode] += credits
         self.stats[mode]["credits"] += credits
 
     def why_not(self, mode, worst):
@@ -625,8 +610,9 @@ class Run:
             return "the monthly Helius brake says stop"
         if self.night_cap - self.used_night < worst:
             return f"tonight's cap reached ({self.used_night:,}/{self.night_cap:,} credits)"
-        if self.cfg["cycle_credits"][mode] - self.used_cycle[mode] < worst:
-            return f"the cycle cap of {mode} reached ({self.used_cycle[mode]:,}/{self.cfg['cycle_credits'][mode]:,})"
+        if self.cfg["total_credits"][mode] - self.used_total[mode] < worst:
+            return (f"the total cap of {mode} reached ({self.used_total[mode]:,}/{self.cfg['total_credits'][mode]:,} "
+                    f"credits since {SINCE}; more needs the owner)")
         if self.limit is not None and self.stats[mode]["pools"] >= self.limit:
             return f"--limit {self.limit} reached"
         return None
@@ -828,26 +814,25 @@ def spread_first(due, k):
     return [due[i] for i in sorted(idx)] + [d for i, d in enumerate(due) if i not in idx]
 
 
-def summary(con, now=None, cfg=None, reading=None):
-    """{mode: {on, stage, pilot, stop_reason, night, cycle, cycle_cap, read}, night_cap, cycle_from} for the status
+def summary(con, now=None, cfg=None):
+    """{mode: {on, stage, pilot, stop_reason, night, total, total_cap, read}, night_cap, since} for the status
     command and the morning line (no Helius call, no scan)."""
     now = now if now is not None else time.time()
     c = conf(cfg)
-    since = CYCLE_FROM if reading is False else cycle_from(now, reading)
     night = night_key(now)
     out = {}
     for m in MODES:
         out[m] = {"on": c[m], "stage": stage(con, m), "pilot": pilot(con, m),
                   "stop_reason": store.kv_get(con, f"{m}:stop_reason"),
-                  "night": spent(con, night=night, job=m), "cycle": spent(con, job=m, since=since),
-                  "cycle_cap": c["cycle_credits"][m]}
+                  "night": spent(con, night=night, job=m), "total": spent(con, job=m, since=SINCE),
+                  "total_cap": c["total_credits"][m]}
     out["firstbuyers"]["done"] = store.kv_get(con, "firstbuyers:done") == "1"
     out["firstbuyers"]["read"] = dict(con.execute("SELECT status, COUNT(*) FROM fb_read WHERE src = 'helius' "
                                                   "GROUP BY status").fetchall())
     out["window30"]["read"] = dict(con.execute("SELECT status, COUNT(*) FROM early30 GROUP BY status").fetchall())
     out["window30"]["sample"] = con.execute("SELECT COUNT(*) FROM early30_sample").fetchone()[0]
     out["night_cap"] = c["night_credits"]
-    out["cycle_from"] = since
+    out["since"] = SINCE
     return out
 
 
@@ -866,15 +851,15 @@ def _kv_try(con, key, value, log):
 QUIET = ("nothing due", "switched off in longtail/config.json")
 
 
-def main(what=None, limit=None, log=print, fetch=None, con=None, night_fn=None, cfg=None, reading=None,
+def main(what=None, limit=None, log=print, fetch=None, con=None, night_fn=None, cfg=None,
          brake_fn=None, sleep=time.sleep, now_fn=time.time):
     """run_longtail.py helius [firstbuyers | window30 | status | reset:<mode>] [--limit N]. Without a step: both modes,
     in order, as the scheduler runs it (run_sched.py, every 20 minutes inside 01-06 Zagreb). Returns an exit code.
-    The keyword arguments after con are for the tests (a fake Helius, the night, the config, the account reading)."""
+    The keyword arguments after con are for the tests (a fake Helius, the night, the config, the brake)."""
     con = con or store.connect()
     night_fn = night_fn or _night_now
     if what == "status":
-        print(json.dumps(summary(con, cfg=cfg, reading=reading), indent=1, default=str))
+        print(json.dumps(summary(con, cfg=cfg), indent=1, default=str))
         return 0
     if what and what.startswith("reset"):
         mode = what.split(":", 1)[1] if ":" in what else None
@@ -917,7 +902,7 @@ def main(what=None, limit=None, log=print, fetch=None, con=None, night_fn=None, 
         except Exception:  # noqa: BLE001
             meter = None
         t0 = time.time()
-        r = Run(con, fetch, cfg=cfg, log=log, now_fn=now_fn, night_fn=night_fn, brake_fn=brake_fn, reading=reading,
+        r = Run(con, fetch, cfg=cfg, log=log, now_fn=now_fn, night_fn=night_fn, brake_fn=brake_fn,
                 sleep=sleep, limit=limit)
         out = {}
         for m in modes:
@@ -938,8 +923,8 @@ def main(what=None, limit=None, log=print, fetch=None, con=None, night_fn=None, 
             if s["pools"] or s["credits"] or why not in QUIET:
                 cpg = s["credits"] / s["pools"] if s["pools"] else 0
                 log(f"helius {m}: {s['pools']} graduations read, {s['credits']:,} credits ({cpg:.1f} a graduation), "
-                    f"{s['found']} with a buyer; tonight {r.used_night:,}/{r.night_cap:,}, cycle "
-                    f"{r.used_cycle[m]:,}/{r.cfg['cycle_credits'][m]:,}; stage {r.stage(m)}; ended: {why} "
+                    f"{s['found']} with a buyer; tonight {r.used_night:,}/{r.night_cap:,}, since "
+                    f"{SINCE} {r.used_total[m]:,}/{r.cfg['total_credits'][m]:,}; stage {r.stage(m)}; ended: {why} "
                     f"({time.time() - t0:.0f} s)")
         if meter:
             meter.flush()
