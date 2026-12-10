@@ -59,6 +59,7 @@ WINDOW_S = 1800           # the first 30 minutes, as deep.snipers reads them: [c
 FIRST_N = deep.FIRST_N    # first buyers kept per pool
 PAGE = 100                # transactions a page (10 credits)
 EPS = 1e-9
+FEE_SHARE = 0.05          # 10.12. (review): next to a signer that traded, a smaller leg of another wallet is a fee
 MIN_AGE_S = 86400         # a graduation younger than a day is left to the CoinGecko read of the live collector
 PROBE_CALLS = 3
 PILOT_N = 200
@@ -156,7 +157,10 @@ def _amount(b):
 def legs(tx, mint, pool=None):
     """One raw jsonParsed transaction -> [(wallet, side, tokens, sol)] for `mint`: wallet = the owner of the token
     account whose balance changed (never the fee payer), side 'buy' / 'sell', sol = SOL into / out of the pool for it
-    (None when no SOL leg can be told). [] for a failed transaction and for a liquidity add / remove (the migration)."""
+    (None when no SOL leg can be told). [] for a failed transaction and for a liquidity add / remove (the migration).
+    10.12. (review): when a signer traded the mint, another wallet's leg counts only on the signer's side and from
+    FEE_SHARE of the largest leg (a platform or referral fee taken in the mint is not a buyer); a buyer who wrapped
+    more SOL than the trade took (its WSOL up, its lamports down more) is a buyer, not a liquidity add."""
     meta = tx.get("meta") or {}
     if meta.get("err"):
         return []
@@ -173,16 +177,29 @@ def legs(tx, mint, pool=None):
                 continue
             d = tok if m == mint else quote
             d[o] = d.get(o, 0.0) + sign * _amount(b)
+    pre, post = meta.get("preBalances") or [], meta.get("postBalances") or []
+    lam = {}
+    for i, k in enumerate(keys):
+        if k and i < len(pre) and i < len(post):
+            lam[k] = lam.get(k, 0.0) + (post[i] - pre[i]) / 1e9
+
+    def own_sol(o):                # WSOL and lamports of one owner
+        return quote.get(o, 0.0) + lam.get(o, 0.0)
     moved = {o: d for o, d in tok.items() if abs(d) > EPS}
     if not moved:
         return []
     for o, d in moved.items():     # mint and SOL the same way: liquidity in or out, not a trade
-        q = quote.get(o, 0.0)
-        if abs(q) > EPS and (q > 0) == (d > 0):
+        q, t = quote.get(o, 0.0), own_sol(o)
+        if abs(q) > EPS and (q > 0) == (d > 0) and not (abs(t) > EPS and (t > 0) != (d > 0)):
             return []
     pool_side = {o for o, d in moved.items()
                  if o == pool or (o not in signers and abs(quote.get(o, 0.0)) > EPS and (quote[o] > 0) != (d > 0))}
     traders = {o: d for o, d in moved.items() if o not in pool_side}
+    signed = {d > 0 for o, d in traders.items() if o in signers}
+    if signed:                     # a signer traded: other wallets' legs only on its side and above a fee's size
+        big = max(abs(d) for d in traders.values())
+        traders = {o: d for o, d in traders.items()
+                   if o in signers or ((d > 0) in signed and abs(d) >= FEE_SHARE * big)}
     if not traders:
         return []
     pool_q = sum(quote.get(o, 0.0) for o in pool_side)          # > 0: SOL went into the pool (a buy)
@@ -193,13 +210,10 @@ def legs(tx, mint, pool=None):
         for o, d in traders.items():
             out.append((o, "buy" if d > 0 else "sell", abs(d), round(abs(pool_q) * abs(d) / total, 9)))
         return out
-    pre, post = meta.get("preBalances") or [], meta.get("postBalances") or []
     for o, d in traders.items():   # several sides in one transaction, or no pool leg: the trader's own SOL change
-        sol = quote.get(o, 0.0)
-        if o in keys:
-            i = keys.index(o)
-            if i < len(pre) and i < len(post):
-                sol += (post[i] - pre[i]) / 1e9
+        sol = own_sol(o)
+        if o not in signers and abs(sol) <= EPS:
+            continue               # a wallet that did not sign and moved no SOL: a transfer leg, not a trade
         amt = -sol if d > 0 else sol
         out.append((o, "buy" if d > 0 else "sell", abs(d), round(amt, 9) if amt > EPS else None))
     return out

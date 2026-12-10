@@ -188,6 +188,31 @@ class Attribution(unittest.TestCase):
         self.assertEqual((w, side, tokens), ("Buyer", "buy", 500.0))
         self.assertAlmostEqual(sol, 0.25)
 
+    def test_a_fee_taken_in_the_mint_is_not_a_buyer(self):
+        # 10.12. (review): a platform / referral fee account (a PDA that does not sign) receives part of the tokens
+        tx = htx("f1", 100, {"Buyer": (990.0, None), "FeePDA": (10.0, None), POOL: (-1000.0, 1.0)}, ["Buyer"],
+                 new={"Buyer", "FeePDA"})
+        self.assertEqual(fb.legs(tx, MINT, POOL), [("Buyer", "buy", 990.0, 1.0)])
+        # on a sell the fee account receives tokens of the input: it did not buy
+        tx = htx("f2", 100, {"Seller": (-1000.0, None), "FeePDA": (10.0, None), POOL: (990.0, -1.0)}, ["Seller"])
+        self.assertEqual(fb.legs(tx, MINT, POOL), [("Seller", "sell", 1000.0, 1.0)])
+        # a signer who buys for itself and a second wallet in one transaction: both bought (a bundle)
+        tx = htx("f3", 100, {"Buyer": (600.0, None), "Second": (400.0, None), POOL: (-1000.0, 1.0)}, ["Buyer"],
+                 new={"Buyer", "Second"})
+        self.assertEqual(sorted(w for w, *_ in fb.legs(tx, MINT, POOL)), ["Buyer", "Second"])
+        # several sides and no SOL of its own: a wallet that did not sign is a transfer leg
+        tx = htx("f4", 100, {"A": (500.0, None), "B": (-300.0, None), "Drop": (50.0, None), POOL: (-250.0, None)},
+                 ["A", "B"], lamports={"A": -0.5, "B": 0.3}, new={"A", "Drop"})
+        self.assertEqual(sorted(w for w, *_ in fb.legs(tx, MINT, POOL)), ["A", "B"])
+
+    def test_a_buyer_who_wrapped_more_sol_than_it_spent_is_a_buyer(self):
+        # its WSOL account ends 0.1 up, its lamports 1.1 down: SOL went the other way from the tokens
+        tx = htx("w1", 100, {"Buyer": (1000.0, 0.1), POOL: (-1000.0, 1.0)}, ["Buyer"], lamports={"Buyer": -1.1},
+                 new={"Buyer"})
+        self.assertEqual(fb.legs(tx, MINT, POOL), [("Buyer", "buy", 1000.0, 1.0)])
+        # the migration is still no trade (the pool's tokens and SOL both go in)
+        self.assertEqual(fb.legs(liquidity("m", 100, "Curve", 1e6, 80.0), MINT, POOL), [])
+
     def test_a_transaction_in_an_unknown_shape_is_skipped_not_fatal(self):
         bad = {"blockTime": 100, "meta": {"preTokenBalances": [{"owner": "X", "mint": MINT,
                                                                  "uiTokenAmount": "?"}]},
