@@ -131,9 +131,7 @@ FACTORS = (
     ("mentions", "a mention in the free X feed before the entry"),
     ("dex_paid", "a paid DexScreener order (profile, ad or boost) before the entry"),
     ("holder_growth", "holders up by half or more in the first hour"),
-    # 10.12. (Helius plan, Faza 0): the label said 5 minutes; deep.sniper_summary measures the buy volume of the first
-    # 30 minutes (top5_buy_share), as the tracker page says
-    ("sniper_conc", "the 5 biggest buyers taking half or more of the buy volume of the first 30 minutes"),
+    ("sniper_conc", "the top 5 first buyers taking half or more of the first 5 minutes' buys"),
     ("early_dump", "half or more of the early buyers selling within 30 minutes"),
     ("trending", "a place on CoinGecko's trending list before the entry"),
     ("liq_deep", f"liquidity of {LIQ_DEEP / 1000:.0f}k $ or more at graduation"),
