@@ -39,8 +39,9 @@ line "... PILOT UGAŠEN SAM ..."; enabled() is false from then on, also for star
 kredita_ciklus: the most the job spends from the pilot's start within the Helius cycle (the account reading's
 cycle_start, usage.db; unknown = since the start). A new pilot id in the config (the owner) starts a new pilot.
 Lokalno prvo (lokalno_prvo, 10.12.): a due wallet with no score whose trades are ALREADY in wallet_trades (the pages
-paid 2.-8.12. while score_one failed after storing them) is scored from those rows first, 0 credits, in at most half
-the pass time; the paid reads go to the rest. Its Helius calls are booked in usage.db under the job name "povijest".
+paid 2.-8.12. while score_one failed after storing them) is scored from those rows, 0 credits, in at most half the
+pass time and lokalno_max_s (600 s: a night pass holds the heavy-job lock), and it is never sent to a paid read while
+it waits; the paid reads go to the rest. Its Helius calls are booked in usage.db under the job name "povijest".
 
 Budget (wallets/config.json "povijest"): kredita_dan Helius credits a UTC day (method "povijest"), never past the
 wallet tool's monthly share (run_wallets MONTHLY x SHARE, every wallet method together); najvise_stranica pages a
@@ -75,7 +76,7 @@ DEFAULT = {"ukljuceno": False, "workers": 6, "helius_rps": 8, "kredita_dan": 100
            "pass_max_s": {"day": 300, "night": 3600}, "refresh_d": 7, "greska_h": 24,
            "lookback_d": 90, "dan_udio": 0.4, "holder_min_usd": 50000, "holder_min_days": 30, "red_max": 20000,
            # 10.12. (Helius plan): no cycle cap and no pilot unless the config sets them; scoring stored trades first
-           "kredita_ciklus": None, "pilot": None, "lokalno_prvo": True, "lokalno_udio": 0.5}
+           "kredita_ciklus": None, "pilot": None, "lokalno_prvo": True, "lokalno_udio": 0.5, "lokalno_max_s": 600}
 # 10.12. (Helius plan): the usage.db job name of this job's Helius calls (usage/daily "trošak po izvoru")
 JOB = "povijest"
 D = 86400
@@ -690,14 +691,26 @@ def stored_due(con, c, now):
         "(SELECT 1 FROM wallet_trades t WHERE t.wallet = q.wallet) ORDER BY q.prio, q.added", (failed,)).fetchall()
 
 
+def stored_unscored(con):
+    """10.12.: {wallet} of the queue with no score but with trades already stored: never sent to a paid read (their
+    pages were paid once; local_first scores them, whatever pass gets to them)."""
+    return {w for (w,) in con.execute(
+        "SELECT q.wallet FROM povijest_queue q LEFT JOIN wallets w ON w.wallet = q.wallet WHERE w.scored_at IS NULL AND "
+        "EXISTS (SELECT 1 FROM wallet_trades t WHERE t.wallet = q.wallet)")}
+
+
 def local_first(con, c, now, clk, log=print):
     """10.12. (lokalno_prvo): stored_due() scored by the scorer itself from the stored rows (score_one with an empty
-    fetched page: no Helius call, 0 credits), within lokalno_udio of the pass time. -> (n, scored, profitable)."""
+    fetched page: no Helius call, 0 credits), within lokalno_udio of the pass time and at most lokalno_max_s (a night
+    pass holds the heavy-job lock: it stays short; the day passes, without the lock, do most of it).
+    -> (n, scored, profitable)."""
     if not c.get("lokalno_prvo", True):
         return 0, 0, 0
     import run_wallets as rw
     pages, lookback = int(c["najvise_stranica"]), int(c["lookback_d"])
-    until = float(c.get("lokalno_udio", DEFAULT["lokalno_udio"])) * (clk.max_s or 0)
+    mx = c.get("lokalno_max_s")
+    until = min(float(c.get("lokalno_udio", DEFAULT["lokalno_udio"])) * (clk.max_s or 0),
+                float(DEFAULT["lokalno_max_s"] if mx is None else mx))
     n = scored = plus = 0
     for w, _cnt, oldest, newest in stored_due(con, c, now):
         if clk.max_s is not None and clk.elapsed() >= until:
@@ -808,6 +821,9 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
         build_queue(con, p, c, now)
         loc = local_first(con, c, now, clk, log)   # 10.12.: stored pages first, 0 credits
         todo = due(con, c, now)
+        waiting = stored_unscored(con) if c.get("lokalno_prvo", True) else set()
+        if waiting:   # 10.12.: a wallet whose pages we already hold is never paid for again; it waits for local_first
+            todo = [x for x in todo if x[0] not in waiting]
         left = budget(con, c, now, kind)
         per = 10 * (int(c["najvise_stranica"]) + 2)
         n = n_scored = n_plus = spent = 0
@@ -855,12 +871,16 @@ def run(kind="day", now=None, con=None, cfg=None, score=None, clock=None, log=pr
             by[g] = by.get(g, 0) + 1
         secs = round(clk.elapsed(), 1)
         used = credits_today(con, now)
+        local = ""
+        if loc[0] or waiting:   # 10.12.: the stored pages scored this pass, and how many still wait for it
+            left_local = len(stored_unscored(con)) if waiting else 0
+            local = (f"; iz već spremljenih tradeova bez Helius poziva: obrađeno {loc[0]}, u plusu {loc[2]} od "
+                     f"{loc[1]} ocijenjenih" + (f", čeka još {left_local}" if left_local else ""))
         ln = (f"{PREFIX}obrađeno {n} (red {len(rest)}: prije pumpe {by.get('prije pumpe', 0)}, rani kupci "
               f"{by.get('rani kupci', 0)}, holderi {by.get('holderi', 0)}), u plusu {n_plus} od {n_scored} ocijenjenih, "
               f"Helius {used:,}/{int(c['kredita_dan']):,}, trajanje {secs:.0f} s"
               + (f"; prekinuto na vremenskoj granici {clk.max_s:.0f} s" if cut else "")
-              + (f"; iz već spremljenih tradeova bez Helius poziva: obrađeno {loc[0]}, u plusu {loc[2]} od {loc[1]} "
-                 "ocijenjenih" if loc[0] else "")
+              + local
               + _pilot_part(con, c, now)
               + (f"; {pool_line}" if pool_line else ""))
         con.execute("INSERT INTO povijest_runs VALUES (?,?,?,?,?,?,?,?,?)",

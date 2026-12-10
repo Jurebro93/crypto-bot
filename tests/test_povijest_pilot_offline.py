@@ -223,6 +223,25 @@ class RecordedHistory(unittest.TestCase):
         self.assertEqual((plan["recheck"], plan["since_ts"]), (True, max(x["ts"] for x in rows)))
         con.close()
 
+    def test_a_stored_wallet_is_never_paid_for_while_it_waits(self):
+        """No time left for the local scoring in this pass: the wallet waits for a later pass, it is not paid again."""
+        from wallets import rpc
+        p = self.queue_world()
+        con = wstore.connect(os.path.join(self.tmp.name, "w.db"))
+        wstore.save_trades(con, self.w, [r for tx in self.fx["answer"]["result"]["data"]
+                                         for r in rpc.parse(tx, self.w, 150.0)])
+        con.commit()
+        cfg = dict(povijest.config(), ukljuceno=True, workers=1, pilot=None, kredita_ciklus=None, lokalno_max_s=0)
+        lines = []
+        r = povijest.run("night", now=REC_NOW, con=con, cfg=cfg, clock=Clock(), log=lines.append, **p)
+        self.assertEqual((r["n"], r["credits"], r["local"]["n"], self.sent), (0, 0, 0, []))
+        self.assertIn("iz već spremljenih tradeova bez Helius poziva: obrađeno 0, u plusu 0 od 0 ocijenjenih, čeka "
+                      "još 1", lines[-1])
+        r = povijest.run("day", now=REC_NOW + H, con=con, cfg=dict(cfg, lokalno_max_s=600), clock=Clock(),
+                         log=lambda _m: None, **p)
+        self.assertEqual((r["local"]["n"], r["local"]["scored"], r["credits"], self.sent), (1, 1, 0, []))
+        con.close()
+
     def test_switch_off_for_stored_pages_pays_as_before(self):
         from wallets import rpc
         p = self.queue_world()
