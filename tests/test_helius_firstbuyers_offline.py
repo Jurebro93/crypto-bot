@@ -97,10 +97,10 @@ class FakeHelius:
         return [c[0] for c in self.calls]
 
 
-def add_pool(con, pool, created, token=None, candles=True, launchpad="pump.fun"):
+def add_pool(con, pool, created, token=None, candles=True, launchpad="pump.fun", fdv0=5e4):
     con.execute("INSERT INTO pools (pool, token, dex, launchpad, created_ts, first_seen_ts, price0, fdv0) VALUES "
                 "(?,?,?,?,?,?,?,?)", (pool, token or pool + "pump", "pumpswap", launchpad, int(created),
-                                      int(created) + 60, 5e-5, 5e4))
+                                      int(created) + 60, 5e-5, fdv0))
     if candles:
         con.execute("INSERT INTO candles VALUES (?,?,?,?,?,?,?)", (pool, int(created), 1, 1, 1, 1, 1))
 
@@ -636,8 +636,14 @@ class Resume(Base):
         add_pool(self.con, "NOPAD", c, launchpad="")                    # not a launchpad graduation
         add_pool(self.con, "SEEN", c)
         self.con.execute("INSERT INTO fb_read VALUES ('SEEN', 'gecko', 'ok', 3, 1, 0, 1)")
+        # 10.12. (review): only graduation-sized pools (lt2.fates: 20k-500k $ FDV, price0 x 1e9 without an fdv0)
+        add_pool(self.con, "DUST", c, fdv0=5000)
+        add_pool(self.con, "HUGE", c, fdv0=2e6)
+        add_pool(self.con, "NOFDV", c + 1, fdv0=None)                    # price0 5e-5 x 1e9 = 50k $: counted
+        add_pool(self.con, "DUSTFIRST", c - 200, token="LATEpump", fdv0=1000)
+        add_pool(self.con, "LATE", c + 2, token="LATEpump")             # its token's first graduation-sized pool
         self.con.commit()
-        self.assertEqual([p for p, *_ in fb.fb_due(self.con, NOW)], ["OLD", "NEW"])
+        self.assertEqual([p for p, *_ in fb.fb_due(self.con, NOW)], ["OLD", "NEW", "NOFDV", "LATE"])
 
     def test_the_gecko_read_does_not_overwrite_helius(self):
         c = NOW - 20 * DAY

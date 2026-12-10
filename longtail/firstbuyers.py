@@ -50,7 +50,7 @@ import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from longtail import deep, paused, store
+from longtail import analyze as A, deep, paused, store
 
 ZG = ZoneInfo("Europe/Zagreb")
 WSOL = deep.WSOL
@@ -321,14 +321,27 @@ def read_pool(fetch, mode, pool, mint, created, max_pages):
 
 # ---------- what is due ----------------------------------------------------------------------------------------------
 
+def _grad(a):
+    """SQL: pool alias `a` has a graduation-sized FDV, as longtail/lt2.fates tests it (analyze.is_grad of fdv0, or of
+    price0 x 1e9 when fdv0 is missing). 10.12. (review): dust and oversized pools are not read."""
+    return (f"COALESCE(NULLIF({a}.fdv0, 0), {a}.price0 * 1e9) BETWEEN {A.MIN_GRAD_FDV:.0f} AND "
+            f"{A.MAX_GRAD_FDV:.0f}")
+
+
+def _seen(a):
+    return (f"(EXISTS (SELECT 1 FROM candles c WHERE c.pool = {a}.pool) OR "
+            f"EXISTS (SELECT 1 FROM obs o WHERE o.pool = {a}.pool))")
+
+
 def _universe_sql(extra=""):
     """The tracker's graduations as the hackathon analysis counts them (longtail/lt2.fates): a launchpad pool with a
-    creation time and candles or readings, the earliest pool of its token, older than MIN_AGE_S."""
+    creation time, a graduation-sized FDV and candles or readings, the earliest such pool of its token, older than
+    MIN_AGE_S."""
     return ("SELECT p.pool, p.token, p.created_ts FROM pools p WHERE p.launchpad IS NOT NULL AND p.launchpad != '' "
             "AND p.created_ts IS NOT NULL AND p.created_ts <= :young AND p.token IS NOT NULL AND p.token != '' "
-            "AND NOT EXISTS (SELECT 1 FROM pools q WHERE q.token = p.token AND q.created_ts < p.created_ts) "
-            "AND (EXISTS (SELECT 1 FROM candles c WHERE c.pool = p.pool) OR "
-            "EXISTS (SELECT 1 FROM obs o WHERE o.pool = p.pool)) " + extra)
+            f"AND {_grad('p')} AND {_seen('p')} "
+            "AND NOT EXISTS (SELECT 1 FROM pools q WHERE q.token = p.token AND q.created_ts < p.created_ts "
+            f"AND {_grad('q')} AND {_seen('q')}) " + extra)
 
 
 def fb_due(con, now, limit=None):
