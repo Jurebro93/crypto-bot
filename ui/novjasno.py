@@ -233,7 +233,8 @@ def _night(now):
 def what_now(con, pp, now, verdict_word=None, birdeye=None):
     n, c, k = _counts(con) if con is not None else (0, 0, 0)
     st = P.povijest_status(now=now)
-    wait = sum(int(v or 0) for v in ((st or {}).get("queue") or {}).values()) if st else 0
+    # 10.12. (review): a paused queue, or a pilot that stopped itself, reads nobody's history
+    wait = sum(int(v or 0) for v in ((st or {}).get("queue") or {}).values()) if st and st.get("ukljuceno") else 0
     lead = _night(now)
     if not pp and not n:
         doing = (f"{lead} prvi put pregledava tokene koji su skočili i traži tko je kupio prije skoka. Ujutro ovdje "
