@@ -51,6 +51,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import time
 import urllib.error
@@ -292,12 +293,12 @@ class AnswerError(RuntimeError):
     def transient(self):
         if not isinstance(self.code, int) or self.code in DEFINITIVE:
             return False
-        return not any(w in str(self).lower() for w in REFUSED)
+        return not REFUSED.search(str(self))
 
 
 DEFINITIVE = (-32600, -32601, -32602)   # invalid request, method not found, invalid params
-REFUSED = ("plan", "upgrade", "not allowed", "not available", "not supported", "forbidden", "unauthorized",
-           "api key")
+REFUSED = re.compile(r"\b(plan|upgrade|not allowed|not available|not supported|forbidden|unauthori[sz]ed|api key)\b",
+                     re.I)
 
 
 def error_kind(e):

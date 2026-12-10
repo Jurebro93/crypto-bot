@@ -832,6 +832,7 @@ class Errors(Base):
         self.assertEqual(fb.error_kind(fb.AnswerError("x", code=-32602)), "answer")
         self.assertEqual(fb.error_kind(fb.AnswerError("method not available on your plan", code=-32000)), "answer")
         self.assertEqual(fb.error_kind(fb.AnswerError("no code")), "answer")
+        self.assertEqual(fb.error_kind(fb.AnswerError("Internal error, no explanation", code=-32603)), "transient")
         http = urllib.error.HTTPError("u", 403, "Forbidden", {}, None)
         self.assertEqual(fb.error_kind(http), "answer")
         self.assertEqual(fb.error_kind(urllib.error.HTTPError("u", 503, "x", {}, None)), "transient")
