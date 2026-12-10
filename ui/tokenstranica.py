@@ -684,12 +684,15 @@ def _grad_row(mint):
         con = LT._ro()
         if con is not None:
             try:
-                r = con.execute("SELECT p.created_ts, p.launchpad, p.dex, p.token, p.fdv0, s.top5_buy_share "
+                r = con.execute("SELECT p.created_ts, p.launchpad, p.dex, p.token, p.fdv0, s.top5_buy_share, p.pool "
                                 "FROM pools p LEFT JOIN snipers s ON s.pool = p.pool AND s.n_trades > 0 "
                                 "WHERE p.token = ? AND p.fdv0 >= 20000 ORDER BY p.created_ts LIMIT 1", (mint,)).fetchone()
                 if r:
                     row = dict(r)
                     row["launchpad"] = LT._launchpad(r)
+                    # 10.12. (Helius plan): the tracker's choice of read (a complete trades read, else the first 30
+                    # minutes read from Solana, early30), so the card and the tracker show the same share
+                    row["top5_buy_share"] = LT.top5_of(con, row["pool"])
             finally:
                 con.close()
     except Exception:  # noqa: BLE001 - no tracker database or an older one: no card

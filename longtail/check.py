@@ -464,9 +464,11 @@ def _db_token(con, mint):
 
 def _db_extra(con, pool):
     from ui import longtailpub as LT
-    sn = LT._q(con, "SELECT top5_buy_share FROM snipers WHERE pool=? AND n_trades > 0", pool)
+    # 10.12. (Helius plan): the top-5 share also for an older graduation whose first 30 minutes were read from Solana
+    # (early30), in the tracker's order (ui/longtailpub.first30_rows)
+    top5 = LT.top5_of(con, pool)
     liq = LT._q(con, "SELECT liq FROM obs WHERE pool=? AND liq IS NOT NULL ORDER BY ts DESC LIMIT 1", pool)
-    return (sn[0][0] if sn else None), (liq[0][0] if liq else None)
+    return top5, (liq[0][0] if liq else None)
 
 
 # ---------- CoinGecko (live) ----------------------------------------------------------------------------------------

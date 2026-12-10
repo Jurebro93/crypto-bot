@@ -1077,7 +1077,14 @@ def _sellers(con, rows, show, kinds, hidden):
              "base": {"rugs_window": rugs_w, "pools_sold": sold}, "top": top}
     # 9.12. (review UX-F8, BR-4, N16): the window is the tokens whose first 30 minutes of trades are stored (what the
     # night pass reads), so the section says what is being collected before the first pass has counted any wallet
-    stored = {r[0] for r in _rows(con, "SELECT DISTINCT pool FROM early_trades")}
+    # 10.12. (Helius plan): early_trades now also holds only the first buys of the first 10 buyers of graduations
+    # whose trades were never stored (their first buyers read on their own, table fb_read). Such a pool is not a
+    # stored first 30 minutes: it counts only if it also has a sell row (an older trades read of the same pool). The
+    # same one pass over the table as before (DISTINCT over at most two rows per pool: no sort of the trades), plus
+    # the small fb_read.
+    fb_only = {r[0] for r in _rows(con, "SELECT pool FROM fb_read")}
+    stored = {r[0] for r in _rows(con, "SELECT DISTINCT pool, side = 'sell' FROM early_trades")
+              if r[1] or r[0] not in fb_only}
     win = [r for r in rows if r["pool"] in stored] or mine
     wts = [r["created_ts"] for r in win if r["created_ts"]]
     cover = {"pools": len(win), "first_ts": min(wts) if wts else None, "last_ts": max(wts) if wts else None,
