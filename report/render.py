@@ -15,8 +15,16 @@ FONT = "font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif"
 
 
 def base_url():
-    return (os.environ.get("REPORT_BASE_URL") or os.environ.get("RENDER_EXTERNAL_URL")
-            or "https://crypto-bot-ylvn.onrender.com").rstrip("/")
+    """Where the e-mail links open: every report link is a logged-in page (/bnb, /izvjestaj, /wallet/...).
+    11.12. (owner: "kliknem na URL, preusmjerava na render URL"): the report runs in its own process, which never
+    sees run_ui's SITE_URL rewrite, so it read the Render address and Gmail showed a redirect warning. Order:
+    REPORT_BASE_URL, APP_URL (the app's own host), SITE_URL, RENDER_EXTERNAL_URL; an *.onrender.com address is used
+    only when nothing else is set."""
+    seen = [(os.environ.get(k) or "").strip().rstrip("/")
+            for k in ("REPORT_BASE_URL", "APP_URL", "SITE_URL", "RENDER_EXTERNAL_URL")]
+    seen = [u for u in seen if u.startswith("http")]
+    own = [u for u in seen if not u.split("/")[2].endswith(".onrender.com")]
+    return (own or seen or ["https://crypto-bot-ylvn.onrender.com"])[0]
 
 
 def e(x):
