@@ -30,6 +30,10 @@ color:var(--fg)}
 .bcat{margin:4px 0 22px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px;scrollbar-width:none}.bcat::-webkit-scrollbar{display:none}
 .bcat a{white-space:nowrap}.bcat a.on{background:var(--fg);color:#fff;border-color:var(--fg)}
 h2.s a{color:inherit}h2.s a:hover{color:var(--acc)}
+.bsr{margin:6px 0 14px}.bsr input{width:100%;box-sizing:border-box;font:inherit;font-size:17px;padding:13px 16px;
+border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--fg)}.bsr input:focus{outline:2px solid var(--acc);
+outline-offset:1px;border-color:var(--acc)}.bsr p{color:var(--mut);font-size:15px;margin:8px 2px 0}.bsr p:empty{display:none}
+.bl>a[hidden],.bl[hidden],h2.s[hidden]{display:none!important}
 .art .blv{background:var(--soft)}.art .blv .bst{margin:0 0 10px;grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
 .art .blv .card{padding:14px 16px}.art .blv .card b{font-size:24px}.art .blv .blvm{font-weight:600;font-size:15px}
 .art .blv .card span{display:block;line-height:1.4;margin-top:4px}
@@ -112,8 +116,7 @@ CATS = [
      "Korak po korak: kupnja meme coina, swap na Jupiteru, plan trgovanja, DCA i koliko košta slippage.",
      ("how-to-buy-solana-meme-coins", "how-to-use-jupiter-swap", "how-to-trade-meme-coins", "what-is-pump-fun",
       "market-cap-liquidity-slippage", "what-is-dca-in-crypto", "perps-settings-after-october-10",
-      "what-to-do-with-an-airdrop", "how-to-spot-a-pump-fun-runner", "do-solana-meme-coins-follow-bitcoin",
-      "quantum-resistant-crypto")),
+      "what-to-do-with-an-airdrop", "how-to-spot-a-pump-fun-runner", "do-solana-meme-coins-follow-bitcoin")),
     ("exchanges-and-cards", "mjenjacnice-i-kartice", "Exchanges and cards", "Mjenjačnice i kartice",
      "Where to buy crypto legally in Croatia and the EU, and which cards let you spend it.",
      "Gdje legalno kupiti kripto u Hrvatskoj i EU i kojim karticama ga možeš trošiti.",
@@ -125,8 +128,12 @@ CATS = [
     ("rugs-and-scams", "rugovi-i-prevare", "Rugs and scams", "Rugovi i prevare",
      "How rug pulls, pump and dumps, bundles and snipers work, measured on thousands of tokens.",
      "Kako rade rug pullovi, pump and dump, bundleri i snajperi, izmjereno na tisućama tokena.",
-     ("how-to-spot-a-rug-pull", "what-is-a-pump-and-dump", "bundles-and-snipers", "fake-volume-check",
-      "address-poisoning", "zero-trust-support-calls")),
+     ("how-to-spot-a-rug-pull", "what-is-a-pump-and-dump", "bundles-and-snipers", "fake-volume-check")),
+    # 11.12. (owner): own category, so the quantum post is no longer hidden under Guides
+    ("security", "sigurnost", "Security", "Sigurnost",
+     "Keep your crypto safe: poisoned addresses, fake support calls and which chains are ready for quantum computers.",
+     "Zaštiti svoj kripto: zatrovane adrese, lažni pozivi podrške i koji su lanci spremni za kvantna računala.",
+     ("quantum-resistant-crypto", "address-poisoning", "zero-trust-support-calls")),
     ("wallets-and-influencers", "novcanici-i-influenceri", "Wallets and influencers", "Novčanici i influenceri",
      "Wallets that buy before pumps, copy trading tested after real costs, and influencer (KOL) calls: what the data says works.",
      "Novčanici koji kupuju prije pumpe, copy trading testiran nakon stvarnih troškova i pozivi influencera (KOL): što prema podacima radi.",
@@ -177,6 +184,8 @@ L = {
                       "the EU, and how it is taxed. Measured on thousands of tokens we track every day.",
                i_lock="Members see these signals live: new tokens, influencer calls and wallets that buy before pumps, "
                       "with a rug shield on every buy.",
+               s_label="Search the blog", s_ph="Search the blog: quantum, rug pull, tax…", s_n="Posts found: {n}",
+               s_none="No post matches. Try another word or pick a category above.",
                i_title="MemeSonar blog: Solana meme coins, crypto tax in Croatia, rug pulls",
                i_desc="Data-backed crypto guides: buying Solana meme coins, MiCA-licensed exchanges and cards in Croatia, "
                       "crypto tax, wallet tracking, copy trading and how to spot a rug pull.",
@@ -195,6 +204,8 @@ L = {
                       "Hrvatskoj i EU i kako se oporezuje. Izmjereno na tisućama tokena koje pratimo svaki dan.",
                i_lock="Članovi vide ove signale uživo: nove tokene, pozive influencera i novčanike koji kupuju prije "
                       "pumpe, uz zaštitu od ruga na svakoj kupnji.",
+               s_label="Pretraži blog", s_ph="Pretraži blog: kvantno, rug pull, porez…", s_n="Pronađeno članaka: {n}",
+               s_none="Nijedan članak ne odgovara. Probaj drugu riječ ili odaberi kategoriju gore.",
                i_title="MemeSonar blog: Solana meme coini, porez na kripto, rug pullovi",
                i_desc="Kripto vodiči uz stvarne podatke: kupnja Solana meme coina, mjenjačnice i kartice s MiCA licencom u "
                       "Hrvatskoj, porez na kriptovalute, praćenje novčanika, copy trading i rug pullovi.",
@@ -394,8 +405,35 @@ def _og(p, lang="en"):
 
 def _card(v, lang):
     from ui.blogcover import svg
-    return (f"<a class=cvr href={L[lang]['base']}/{v['slug']}>{svg(v, lang, decorative=True)}<div class=bt>"
+    c = CAT_OF.get(v["en"])
+    words = " ".join([v["tag"], v["h1"], v.get("title", ""), v["desc"], c[2] if c else "", c[3] if c else ""]
+                     + list(v.get("kw") or ()))
+    return (f"<a class=cvr href={L[lang]['base']}/{v['slug']} data-s=\"{esc(words)}\">{svg(v, lang, decorative=True)}<div class=bt>"
             f"<em>{esc(v['tag'])}</em><b>{esc(v['h1'])}</b><span>{esc(v['desc'])}</span></div></a>")
+
+
+def _search(lang):
+    """11.12. (owner): search box on /blog and /hr/blog; filters the cards in the page, no new URLs."""
+    t = L[lang]
+    return (f"<div class=bsr role=search><input id=bq type=search autocomplete=off enterkeyhint=search "
+            f"aria-label=\"{t['s_label']}\" placeholder=\"{t['s_ph']}\" aria-describedby=bqn>"
+            f"<p id=bqn aria-live=polite></p></div>")
+
+
+def _search_js(lang):
+    t = L[lang]
+    msg = json.dumps({"n": t["s_n"], "none": t["s_none"]}, ensure_ascii=False).replace("</", "<\\/")
+    return ("<script>(()=>{const q=document.getElementById('bq'),o=document.getElementById('bqn');if(!q)return;"
+            f"const M={msg};"
+            "const N=x=>(x||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/\u0111/g,'d');"
+            "const C=[...document.querySelectorAll('.bl>a.cvr')];C.forEach(a=>a._s=N(a.dataset.s+' '+a.textContent));"
+            "const run=()=>{const w=N(q.value).split(/\\s+/).filter(Boolean);let k=0;"
+            "C.forEach(a=>{const ok=w.every(x=>a._s.includes(x));a.hidden=!ok;if(ok)k++});"
+            "document.querySelectorAll('.bl').forEach(b=>{const any=[...b.children].some(c=>!c.hidden);b.hidden=!any;"
+            "const h=b.previousElementSibling;if(h&&h.matches('h2.s'))h.hidden=!any});"
+            "o.textContent=w.length?(k?M.n.replace('{n}',k):M.none):''};"
+            "q.addEventListener('input',run);q.addEventListener('keydown',e=>{if(e.key==='Escape'){q.value='';run()}});"
+            "const p=new URLSearchParams(location.search).get('q');if(p){q.value=p.slice(0,80);run()}})()</script>")
 
 
 def index(lang="en"):
@@ -403,12 +441,13 @@ def index(lang="en"):
     t = L[lang]
     vs = views(lang)
     body = (f"<div class=art style='max-width:none'><section class=ph1><div class=eyebrow>MemeSonar blog</div>"
-            f"<h1>{t['i_h1']}</h1><p class=lead>{t['i_lead']}</p></section>{cat_nav(lang)}"
+            f"<h1>{t['i_h1']}</h1><p class=lead>{t['i_lead']}</p></section>{_search(lang)}{cat_nav(lang)}"
             + "".join(f"<h2 class=s><a href={cat_path(c, lang)}>{c[2 if lang == 'en' else 3]} →</a></h2>"
                       f"<div class=bl>{''.join(_card(v, lang) for en in c[6] for v in [get_en(en, lang)] if v)}</div>" for c in CATS)
             + (f"<div class=bl>{''.join(_card(v, lang) for v in vs if v['en'] not in CAT_OF)}</div>"
                if any(v["en"] not in CAT_OF for v in vs) else "")
-            + f"<div class=lock><p>{t['i_lock']}</p><a class='btn sm' href={t['home']}#pristup>{t['cta']}</a></div></div>")
+            + f"<div class=lock><p>{t['i_lock']}</p><a class='btn sm' href={t['home']}#pristup>{t['cta']}</a></div></div>"
+            + _search_js(lang))
     jsonld = _ld({"@context": "https://schema.org", "@type": "Blog", "name": "MemeSonar blog", "inLanguage": lang,
                   "url": _base() + t["base"],
                   "blogPost": [{"@type": "BlogPosting", "headline": v["h1"], "url": f"{_base()}{t['base']}/{v['slug']}",
@@ -463,6 +502,9 @@ CAT_LINKS = {
                        "hr": (("/hr/provjera", "Provjera ruga za top 100 coina"),
                               ("/hr/najbolji-kripto-alati/provjera-ruga", "Najbolji alati za provjeru ruga"),
                               ("/hr/rjecnik/rug-pull", "Rug pull"))},
+    "security": {"en": (("/best-crypto-tools/crypto-wallets", "Best crypto wallets"), ("/rug-check", "Rug check for the top 100 coins")),
+                 "hr": (("/hr/najbolji-kripto-alati/kripto-novcanici", "Najbolji kripto novčanici"),
+                        ("/hr/provjera", "Provjera ruga za top 100 coina"))},
     "wallets-and-influencers": {"en": (("/influencers", "Crypto influencer leaderboard"),
                                        ("/crypto-influencer-calls", "Influencer calls today"),
                                        ("/best-crypto-tools/wallet-trackers", "Best wallet trackers"),
@@ -606,6 +648,7 @@ _CAT_SHORT = {"guides": ("Step-by-step how-tos", "Upute korak po korak"),
               "exchanges-and-cards": ("Licensed exchanges and crypto cards", "Licencirane mjenjačnice i kartice"),
               "tax-and-law": ("Crypto tax in Croatia, companies", "Porez na kripto, firme"),
               "rugs-and-scams": ("Rug pulls and pump and dumps", "Rug pullovi i pump and dump"),
+              "security": ("Address poisoning, fake support, quantum", "Zatrovane adrese, lažna podrška, kvantna računala"),
               "prediction-markets": ("Polymarket rules and odds", "Pravila i kvote na Polymarketu"),
               "for-crypto-projects": ("Token launches and marketing", "Lansiranje tokena i marketing"),
               "wallets-and-influencers": ("Wallet tracking, copy trading, KOLs", "Praćenje novčanika, copy trading, KOL")}
