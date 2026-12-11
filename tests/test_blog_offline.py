@@ -107,6 +107,20 @@ class Blog(unittest.TestCase):
         self.assertIn("/hr/blog/kategorija/porez-i-zakon<", sm)
         self.assertEqual(public.route("/blog/category/nope")[0], 404)
 
+    def test_security_category_and_search(self):
+        # 11.12. (owner): the quantum post sits in its own Security category; /blog has a search box
+        c = blog.CAT_OF["quantum-resistant-crypto"]
+        self.assertEqual(c[0], "security")
+        self.assertEqual(blog.CAT_OF["address-poisoning"][0], "security")
+        for lang, path in (("en", "/blog/category/security"), ("hr", "/hr/blog/kategorija/sigurnost")):
+            code, raw, _ = public.route(path)
+            self.assertEqual(code, 200, path)
+            self.assertIn(blog.get_en("quantum-resistant-crypto", lang)["slug"], raw.decode())
+            idx = public.route(blog.L[lang]["base"])[1].decode()
+            self.assertIn("id=bq type=search", idx)
+            self.assertIn("data-s=", idx)
+            self.assertIn("quantum resistant crypto", idx)       # English keywords are searchable on both pages
+
     def test_calculators(self):
         for path, cid in (("/blog/crypto-tax-croatia", "id=txen"), ("/hr/blog/porez-na-kriptovalute", "id=txhr"),
                           ("/blog/company-crypto-investment-croatia", "id=coen"), ("/blog/how-to-use-jupiter-swap", "id=slen")):
