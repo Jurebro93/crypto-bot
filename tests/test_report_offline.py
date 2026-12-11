@@ -139,6 +139,25 @@ class ReportTest(unittest.TestCase):
                 os.environ.pop(k, None)
             os.environ.update(env)
 
+    def test_links_use_own_domain(self):
+        """11.12. (owner): e-mail links went to *.onrender.com; they open the app on its own host."""
+        from report import render
+        keys = ("REPORT_BASE_URL", "APP_URL", "SITE_URL", "RENDER_EXTERNAL_URL")
+        env = {k: os.environ.pop(k) for k in keys if k in os.environ}
+        try:
+            self.assertEqual(render.base_url(), "https://crypto-bot-ylvn.onrender.com")
+            os.environ["RENDER_EXTERNAL_URL"] = "https://crypto-bot-ylvn.onrender.com"
+            os.environ["SITE_URL"] = "https://memesonar.app/"
+            self.assertEqual(render.base_url(), "https://memesonar.app")
+            os.environ["APP_URL"] = "https://app.memesonar.app"
+            self.assertIn('href="https://app.memesonar.app/bnb"', render.link("/bnb", "BNB"))
+            os.environ["REPORT_BASE_URL"] = "https://crypto-bot-ylvn.onrender.com"   # an old Render value loses
+            self.assertEqual(render.base_url(), "https://app.memesonar.app")
+        finally:
+            for k in keys:
+                os.environ.pop(k, None)
+            os.environ.update(env)
+
     def test_no_key_uses_rules(self):
         from report import ai, collect
         os.environ.pop("ANTHROPIC_API_KEY", None)
