@@ -66,15 +66,16 @@ the live site serves, and the local server, no key in any page.
 **2. See the tracker pages on your machine, without a key.**
 
 ```
-python3 run_longtail.py sample
+python3 run_longtail.py sample --fetch-list
 python3 run_longtail.py serve
 ```
 
 Then open http://127.0.0.1:8765/graduation-survival (Ctrl+C stops the server).
 
-If `longtail/sample_pools.tsv` is missing from your copy, run `python3 run_longtail.py sample --fetch-list` instead of
-`sample`: it first downloads the list from the live site (one request, no key), checks it, saves it as
-`longtail/sample_pools.tsv` and then does exactly what `sample` does.
+A fresh clone does not have the sample list `longtail/sample_pools.tsv`, so `sample --fetch-list` first downloads it
+from the live site (one request, no key), checks it, saves it as `longtail/sample_pools.tsv` and then does exactly
+what `sample` does. When the list is already in your copy, `--fetch-list` downloads nothing and the command is the
+same as `python3 run_longtail.py sample`.
 
 `sample` loads the list `longtail/sample_pools.tsv`: the graduations the live tracker recorded on one past UTC day,
 all three launchpads, oldest first, at most 200 (the first lines of the file name the day and the count). The live
@@ -89,7 +90,7 @@ drop out of the numbers, exactly as in production. It also writes the static rep
 `longtail_sample/site/index.html`. `serve` serves only the tracker pages (English, Croatian and the judges' card)
 and the token check page (step 5) from that database, on 127.0.0.1 only.
 
-If the list is missing and the live site cannot be reached, `sample` stops with a one-line message. Then `serve`
+If the list is missing and the live site cannot be reached, the command stops with a one-line message. Then `serve`
 shows the pages for a list you load with `python3 run_longtail.py sample --list FILE` (tab-separated: pool, token,
 launchpad, created_ts); survival numbers need enough graduations older than 7 days, or a paid key. With a short list
 the pages work and show the graduations, but the checkpoints show a dash.
