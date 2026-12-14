@@ -201,8 +201,9 @@ The rule lives in one place, `longtail/lt2.py`; the pages, the check and the dat
 The collector's calls are in `longtail/gecko.py`, used by `longtail/collect.py`, `longtail/deep.py`,
 `longtail/jobs.py` and the keyless sample `longtail/sample.py`. The token check builds its two requests in
 `longtail/check.py`, with the same host and key and one try each. With a key they go to CoinGecko's on-chain API;
-without one, to the public GeckoTerminal API, which returns the same data. The static report and the check page
-credit the source with "Powered by CoinGecko API".
+without one, to the public GeckoTerminal API, which returns the same data. The tracker, check and Hackathon pages
+and the static report credit the source with a linked "Data by CoinGecko API"; the command-line check prints the
+same credit with the address of CoinGecko's API page.
 
 The collection jobs of Graduation Survival 2 use the same client: `longtail/life.py` (day candles after the first
 week), `longtail/deep.py` with the rug rule in `longtail/crash.py` (minute candles of the first 6 hours),

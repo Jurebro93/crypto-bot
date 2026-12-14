@@ -938,7 +938,7 @@ T = {
         empty="Data is being collected. The first graduations appear here as soon as the tracker has followed them.",
         computing="The numbers are being computed. Reload the page in a minute.",
         hack="Built for the CoinGecko x Superteam Long Tail hackathon.",
-        credit="Powered by CoinGecko API",
+        credit="Data by CoinGecko API",
         # 8.12. (HK-UZORAK, H18): the fourth tile was "CoinGecko API calls used", a number for the judges, not for a
         # trader; the call count stays on the judges' card, linked under the tiles
         tot=("graduations tracked", "launchpads", "months covered", "data window"),
@@ -1015,7 +1015,7 @@ T = {
         empty="Podaci se skupljaju. Prva bondanja pojavit će se ovdje čim ih tracker isprati.",
         computing="Brojke se računaju. Osvježi stranicu za minutu.",
         hack="Napravljeno za CoinGecko x Superteam Long Tail hackathon.",
-        credit="Powered by CoinGecko API",   # the brand phrase stays in English (attribution guide)
+        credit="Data by CoinGecko API",   # the brand phrase stays in English (attribution guide)
         tot=("praćenih bondanja", "launchpada", "obuhvaćenih mjeseci", "razdoblje podataka"),
         tot_of="{a} – {b} · {m} s minutnim svijećama prvih 6 h · {s} s pročitanim tradeovima prvih 30 min",
         mo_h="Preživljavanje po mjesecu bondanja", mo_p="Udio još živih nakon 24 sata i nakon 7 dana, po launchpadu i "

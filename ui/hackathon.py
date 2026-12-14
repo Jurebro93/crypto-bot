@@ -46,6 +46,9 @@ REPO_URL = "https://github.com/Jurebro93/crypto-bot"
 README_URL = REPO_URL + "#readme"
 CODE_URL = REPO_URL + "/tree/main/longtail"
 CG_API_URL = "https://www.coingecko.com/en/api"
+# 14.12. (HK-PRIJAVA): the track's wording of the source credit ("Data by CoinGecko API", the whole phrase a link);
+# the brand phrase stays in English on the Croatian page too
+CG_CREDIT = "Data by CoinGecko API"
 GT_URL = "https://www.geckoterminal.com/solana/pools"   # 9.12. (HK5): the mark next to CoinGecko's, where its data is
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README_PATH = os.path.join(ROOT, "README.md")
@@ -179,7 +182,6 @@ T = {
         cg_total="Total of the calls in this table",   # 9.12. (HK5): the sum of the rows the page shows
         cg_more="Calls per day and per job: the judges' card",
         cg_all="Every MemeSonar page built on CoinGecko data", all_numbers="All numbers on the tracker",
-        cg_attr="Powered by",
         sol_h="How Solana is used",
         sol_direct="Read straight from Solana (read-only JSON-RPC, no wallet, no signing):",
         sol_auth="mint and freeze authority of the token: {a} of the {p} pools in the store.",
@@ -325,7 +327,6 @@ T = {
         cg_total="Zbroj poziva u ovoj tablici",
         cg_more="Pozivi po danu i po poslu: kartica za suce",
         cg_all="Sve MemeSonar stranice na CoinGecko podacima", all_numbers="Sve brojke na trackeru",
-        cg_attr="Pokreće",
         sol_h="Kako se koristi Solana",
         sol_direct="Čitano izravno sa Solane (JSON-RPC samo za čitanje, bez novčanika, bez potpisa):",
         sol_auth="mint i freeze ovlast tokena: {a} od {p} poolova u bazi.",
@@ -964,7 +965,7 @@ def _numbers(lang, now, live=None):
             f"<div><b{'' if ok else ' class=f'}>{esc(v)}</b><span>{esc(k)}</span><small>{esc(sm)}</small></div>"
             for v, k, sm, ok in tiles) + "</div>")
     out.append(f"<p class=hk-note>{esc(t['num_src'].format(t=_stamp(d.get('computed') or now)))} "
-               f"{t['cg_attr']} {_a(CG_API_URL, 'CoinGecko API', ext=True)}.</p>")
+               f"{_a(CG_API_URL, CG_CREDIT, ext=True)}</p>")
     rows = []
     src = lt2_cp if use_lt2 else cp
     for key, lab in AGES:
@@ -1070,7 +1071,7 @@ def _coingecko(lang, more=False):
                     f"</th></tr>{''.join(rows)}</table>")
     else:
         table = f"<p class=hk-msg>{esc(t['cg_none'])}</p>"
-    attr = (f"<p class=hk-attr>{t['cg_attr']} {_a(CG_API_URL, 'CoinGecko API', ext=True)} · "
+    attr = (f"<p class=hk-attr>{_a(CG_API_URL, CG_CREDIT, ext=True)} · "
             f"{_a(GT_URL, 'GeckoTerminal', ext=True)} · {_a(API_CARD, t['cg_more'])}</p>")
     if more:   # 9.12. (HK-STRANICE)
         attr += f"<p class=hk-more>{_a(CG_PAGE[lang], t['cg_all'] + ' →')}</p>"

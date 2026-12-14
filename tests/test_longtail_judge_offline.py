@@ -443,7 +443,7 @@ class Report(unittest.TestCase):
             self.assertNotIn(bad, body, bad)
         self.assertIn("pump.fun, letsbonk and bags", body[:body.index("</h1>")])
         self.assertIn("graduations", body)
-        self.assertIn("Powered by CoinGecko API", body)
+        self.assertIn("Data by CoinGecko API", body)
         self.assertIn('href="https://www.coingecko.com/en/api/"', body)
         self.assertIn("or CoinGecko top holders when the RPC refuses", body.replace("\n", " "))
 

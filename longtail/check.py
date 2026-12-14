@@ -69,7 +69,7 @@ PATH_MAX = 200
 BOT_RE = re.compile(r"bot|crawl|spider|preview|fetch|facebookexternalhit|whatsapp", re.I)   # 8.12.: link previews of a
 # shared ?token= check link (Facebook, Instagram, WhatsApp) carry none of the five words
 ADDR_RE = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
-CREDIT = "Powered by CoinGecko API (https://www.coingecko.com/en/api/) · onchain reads: Solana mainnet public RPC"
+CREDIT = "Data by CoinGecko API (https://www.coingecko.com/en/api/) · onchain reads: Solana mainnet public RPC"
 STATES = ("graduated", "on_curve", "not_launchpad", "not_token", "invalid", "not_indexed", "unavailable", "busy")
 
 _lock = threading.Lock()

@@ -145,7 +145,8 @@ class WithData(Base):
         self.assertIn(f'href="{H.HACKATHON_URL}" target=_blank rel="noopener"', html)
         self.assertIn(H.REPO_URL, html)
         self.assertIn('href="https://www.coingecko.com/en/api"', html)
-        self.assertIn("Powered by", body)
+        self.assertIn("Data by CoinGecko API", body)      # 14.12. (HK-PRIJAVA): the track's wording of the credit
+        self.assertNotIn("Powered by", body)
 
     def test_coingecko_table_only_this_projects_jobs(self):
         body = _text(_main(H.page("en")))
