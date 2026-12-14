@@ -17,8 +17,12 @@ only from when the tracker first saw it; "The method in plain words" below says 
 
 - **Live:** https://memesonar.app/graduation-survival (Croatian: https://memesonar.app/hr/prezivljavanje-nakon-bondanja)
 - **Where the CoinGecko API calls went (judges' card):** https://memesonar.app/graduation-survival/api-usage
-- **For the judges, on the site:** https://memesonar.app/hackathon (the answers first, four charts, how both APIs
-  are used; Croatian: https://memesonar.app/hr/hackathon)
+- **For the judges, on the site:** https://memesonar.app/hackathon (the answers first, the key charts, how both APIs
+  are used; Croatian: https://memesonar.app/hr/hackathon). Its subpages show the data behind it:
+  https://memesonar.app/hackathon/what-to-do (the measured rules, summed up in boxes),
+  https://memesonar.app/hackathon/winners (tokens that went far, each with its own page),
+  https://memesonar.app/hackathon/wallets (first buyers and their record) and
+  https://memesonar.app/hackathon/coingecko (how the CoinGecko API is used)
 - **The numbers as data:** https://memesonar.app/graduation-survival/data.json and
   https://memesonar.app/graduation-survival/survival.csv (the numbers the pages show, each with its n; both are
   served with a noindex header)
@@ -31,15 +35,44 @@ only from when the tracker first saw it; "The method in plain words" below says 
   the same field under its title and a "check" link in every row of "Latest graduations".
 - **Example token page (a token MemeSonar tracks):** https://memesonar.app/coin/mihao (section "Graduation")
 - **Track:** Analytics, Data & Media
+- **Demo video (2:50):** https://x.com/MemeSonar/status/2132412581243703463 (recorded 10 December 2026; the live
+  pages recompute every 10 minutes, so their numbers have moved since)
+- **Deck (PDF), in this repository:**
+  [docs/hackathon/memesonar-long-tail-deck.pdf](docs/hackathon/memesonar-long-tail-deck.pdf)
 - **The code of this entry:** `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, `ui/ltcheck.py` (the check
-  page), `ui/hackathon.py` (the page for the judges). The rest of this repository is
-  other MemeSonar modules and is not part of the entry.
+  page), `ui/hackathon.py` (the page for the judges), `ui/hkpages.py` (its subpages), `ui/hkbar.py` (the bar of
+  cards that links these pages) and `ui/ltsvg.py` (the charts). The subpages read the analysis that
+  `longtail/hkanaliza.py` computes. The rest of this repository is other MemeSonar modules and is not part of the
+  entry.
 
-Screenshots: see the live page.
+**Screenshots** (from the live site, 14 December 2026; the numbers on the pages move as new graduations come in).
+
+![Screenshot: the judges' overview](docs/hackathon/01-judges-overview.png)
+
+The judges' overview with the headline finding: https://memesonar.app/hackathon
+
+![Screenshot: the "What to do now" boxes](docs/hackathon/02-what-to-do-now.png)
+
+"What to do now", the boxes that sum up the measured rules, every number with its n:
+https://memesonar.app/hackathon/what-to-do
+
+![Screenshot: the survival chart](docs/hackathon/03-survival-chart.png)
+
+The tracker's survival chart, "How many are still alive": https://memesonar.app/graduation-survival
+
+![Screenshot: the result of a token check](docs/hackathon/04-token-check.png)
+
+The top of a token check's result, the page's own example of a token that rugged in its first 6 hours:
+https://memesonar.app/graduation-survival/check?example=rug
+
+Prices and survival numbers in these screenshots: [Data by CoinGecko API](https://www.coingecko.com/en/api/)
 
 **What is new since 1 December 2026.** The tracker is a new, separate module of MemeSonar. Everything in
 `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, the "Graduation" card in `ui/tokenstranica.py` and the tests
-`tests/test_longtail*_offline.py` was written from 1 December 2026. The full change log is in `longtail/README.md`.
+`tests/test_longtail*_offline.py` was written from 1 December 2026. So were the check page (`ui/ltcheck.py`), the
+pages for the judges (`ui/hackathon.py`, `ui/hkpages.py`, `ui/hkbar.py`), the charts (`ui/ltsvg.py`), the analysis
+the subpages read (`longtail/hkanaliza.py`) and their tests (`tests/test_ltcheck*_offline.py`,
+`tests/test_hackathon_offline.py`, `tests/test_hk*_offline.py`). The full change log is in `longtail/README.md`.
 
 ## Run it from a clean copy
 
@@ -66,15 +99,16 @@ the live site serves, and the local server, no key in any page.
 **2. See the tracker pages on your machine, without a key.**
 
 ```
-python3 run_longtail.py sample
+python3 run_longtail.py sample --fetch-list
 python3 run_longtail.py serve
 ```
 
 Then open http://127.0.0.1:8765/graduation-survival (Ctrl+C stops the server).
 
-If `longtail/sample_pools.tsv` is missing from your copy, run `python3 run_longtail.py sample --fetch-list` instead of
-`sample`: it first downloads the list from the live site (one request, no key), checks it, saves it as
-`longtail/sample_pools.tsv` and then does exactly what `sample` does.
+A fresh clone does not have the sample list `longtail/sample_pools.tsv`, so `sample --fetch-list` first downloads it
+from the live site (one request, no key), checks it, saves it as `longtail/sample_pools.tsv` and then does exactly
+what `sample` does. When the list is already in your copy, `--fetch-list` downloads nothing and the command is the
+same as `python3 run_longtail.py sample`.
 
 `sample` loads the list `longtail/sample_pools.tsv`: the graduations the live tracker recorded on one past UTC day,
 all three launchpads, oldest first, at most 200 (the first lines of the file name the day and the count). The live
@@ -82,14 +116,18 @@ site serves this list at https://memesonar.app/graduation-survival/sample.tsv, a
 so every graduation in it has its full first 7 days; `longtail/sample_pools.tsv`, when it is in your copy, is that
 file as downloaded. The list holds only public pool and token addresses with their launchpad and creation time;
 `sample` re-reads each pool from the public GeckoTerminal API (CoinGecko's keyless on-chain API) and stores its first
-7 days of hourly candles in `longtail_sample/survival.db`. For 200 pools we estimate about 210 keyless calls and
-about 8 minutes (an estimate from the client's pacing, not yet measured; the public API allows about 30 calls a
-minute); the command prints its own count for your list before it starts. Pools the public API returns nothing for
-drop out of the numbers, exactly as in production. It also writes the static report to
-`longtail_sample/site/index.html`. `serve` serves only the tracker pages (English, Croatian and the judges' card)
-and the token check page (step 5) from that database, on 127.0.0.1 only.
+7 days of hourly candles in `longtail_sample/survival.db`. Expect 20 to 40 minutes for 200 pools. The public API
+allows about 10 calls a minute, so the load waits 6 seconds between calls; for 200 pools it plans about 210 keyless
+calls and prints "about 21 min", the time at that limit (the command prints its own count and estimate for your list
+before it starts). When the public API answers "too many requests" anyway, the load waits and asks again, so a run
+takes longer: our own run from a clean clone on 14 December 2026 took 36 minutes. If the API keeps refusing, the
+command says so in one line and stops with exit code 1; wait a few minutes and run the same command again. A load
+that was stopped continues with the pools it has not read yet, and `serve` already shows the pages from the pools
+read so far. Pools the public API returns nothing for drop out of the numbers, exactly as in production. It also
+writes the static report to `longtail_sample/site/index.html`. `serve` serves only the tracker pages (English,
+Croatian and the judges' card) and the token check page (step 5) from that database, on 127.0.0.1 only.
 
-If the list is missing and the live site cannot be reached, `sample` stops with a one-line message. Then `serve`
+If the list is missing and the live site cannot be reached, the command stops with a one-line message. Then `serve`
 shows the pages for a list you load with `python3 run_longtail.py sample --list FILE` (tab-separated: pool, token,
 launchpad, created_ts); survival numbers need enough graduations older than 7 days, or a paid key. With a short list
 the pages work and show the graduations, but the checkpoints show a dash.
@@ -201,8 +239,9 @@ The rule lives in one place, `longtail/lt2.py`; the pages, the check and the dat
 The collector's calls are in `longtail/gecko.py`, used by `longtail/collect.py`, `longtail/deep.py`,
 `longtail/jobs.py` and the keyless sample `longtail/sample.py`. The token check builds its two requests in
 `longtail/check.py`, with the same host and key and one try each. With a key they go to CoinGecko's on-chain API;
-without one, to the public GeckoTerminal API, which returns the same data. The static report and the check page
-credit the source with "Powered by CoinGecko API".
+without one, to the public GeckoTerminal API, which returns the same data. The tracker, check and Hackathon pages
+and the static report credit the source with a linked "Data by CoinGecko API"; the command-line check prints the
+same credit with the address of CoinGecko's API page.
 
 The collection jobs of Graduation Survival 2 use the same client: `longtail/life.py` (day candles after the first
 week), `longtail/deep.py` with the rug rule in `longtail/crash.py` (minute candles of the first 6 hours),
@@ -258,6 +297,13 @@ check), with nothing signed:
   day, to measure how many graduations the tracker found;
 - `getTransaction` for every such transaction of the sample days (`longtail/kohorta.py`): whether it is a migration
   and which pool it created, so those days are a complete list.
+
+Since 10 December 2026 the first 10 buyers of each graduation are read from the chain as well
+(`longtail/firstbuyers.py`): the pool's own transaction history, oldest first from the graduation, through the
+transaction-history method of a paid Solana RPC provider. It is read-only, nothing is signed, and it runs as a
+nightly job on the server with that provider's key, so it is not part of the keyless run above. Who bought is taken from the
+token balances before and after each transaction, never from the fee payer. The check page shows those buyers
+with their earlier record, and https://memesonar.app/hackathon/wallets is built from them.
 
 ## Limits
 

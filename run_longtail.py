@@ -137,7 +137,12 @@ def _sample(a):
     if a.rpc:
         from longtail.solana import DEFAULT_RPC
         rpc = Rpc(url=DEFAULT_RPC)   # the public mainnet RPC, never a node from the environment
-    sample.load(con, rows, gk, rpc=rpc)
+    try:
+        sample.load(con, rows, gk, rpc=rpc)
+    except sample.Stopped as e:   # 14.12. (review): the public API's limit is one line and exit 1, never a traceback
+        print(f"sample: {e}")
+        con.close()
+        return 1
     print(report.write(analyze.summary(con), os.path.join(a.dir, "site")))
     print("CoinGecko calls:", gk.calls, "| RPC calls:", rpc.calls if rpc else 0)
     print(f"next: python3 run_longtail.py serve --dir {a.dir}")

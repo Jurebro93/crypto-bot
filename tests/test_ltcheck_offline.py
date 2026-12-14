@@ -754,7 +754,7 @@ class Text(Base):
         self.assertEqual((rc, rc2), (0, 0))
         text = out.getvalue() + err.getvalue()
         self.assertIn(K.CREDIT, text)
-        self.assertIn("Powered by CoinGecko API (https://www.coingecko.com/en/api/)", text)
+        self.assertIn("Data by CoinGecko API (https://www.coingecko.com/en/api/)", text)
         self.assertIn("Graduated from pump.fun", text)
         self.assertIn("calls: CoinGecko 2, Solana RPC 1", text)
         self.assertNotIn("secret-test", text)

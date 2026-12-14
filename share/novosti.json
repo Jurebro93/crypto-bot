@@ -1,5 +1,10 @@
 [
  {
+  "datum": "2026-12-14",
+  "naslov": "Hackathon: demo video, prezentacija i oznaka izvora podataka",
+  "tekst": "Na stranici za suce je poveznica na demo video (2:50), a prezentacija je u repozitoriju kao PDF. Uz podatke na trackeru, provjeri tokena i svim hackathon stranicama stoji oznaka izvora „Data by CoinGecko API”. Upute za pokretanje iz terminala imaju četiri slike sa stranice, a probno učitavanje bez ključa drži se ograničenja javnog API-ja i nastavlja gdje je stalo."
+ },
+ {
   "datum": "2026-12-11",
   "naslov": "Blog: tražilica i kategorija Sigurnost",
   "tekst": "Na vrhu bloga je tražilica: upiši riječ (npr. kvantno, rug pull, porez) i odmah vidiš članke koji odgovaraju. Nova kategorija Sigurnost skuplja članke o kvantno otpornim kriptovalutama, zatrovanim adresama i lažnim pozivima podrške."

@@ -58,7 +58,7 @@ T = {
         "l_mint": "Token on Solscan", "l_pool": "Pool on Solscan", "l_gt": "Pool on GeckoTerminal",
         "copy": "Link to this check",
         "still": "What the tracker already knows is shown below.",
-        "credit": "Powered by CoinGecko API",
+        "credit": "Data by CoinGecko API",
         "onchain": "Onchain reads: Solana mainnet (public RPC)",
         "back": "Back to the graduation survival tracker",
         "nfa": "Past measurements, not a promise about this token. Not financial advice.",   # 9.12. (HK-STRANICE)
@@ -100,7 +100,7 @@ T = {
         "l_mint": "Token na Solscanu", "l_pool": "Pool na Solscanu", "l_gt": "Pool na GeckoTerminalu",
         "copy": "Poveznica na ovu provjeru",
         "still": "Ispod je ono što tracker već zna.",
-        "credit": "Powered by CoinGecko API",
+        "credit": "Data by CoinGecko API",
         "onchain": "Čitanja s lanca: Solana mainnet (javni RPC)",
         "back": "Natrag na tracker preživljavanja nakon bondanja",
         "nfa": "Prošla mjerenja, ne obećanje za ovaj token. Nije financijski savjet (Not financial advice).",

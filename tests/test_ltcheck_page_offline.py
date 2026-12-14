@@ -52,7 +52,7 @@ class Page(TT.Base):
         self.assertNotIn('content="noindex,follow"', html)
         self.assertNotIn("rel=canonical", html)   # brief item 4: canonical not added
         self.assertIn(f'href="{P.CG_API}"', html)
-        self.assertIn("Powered by CoinGecko API", html)
+        self.assertIn("Data by CoinGecko API", html)
         self.assertIn(">" + P.T[lang]["btn"] + "<", html)
         return html
 
