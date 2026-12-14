@@ -445,7 +445,10 @@ class English(unittest.TestCase):
             for href, name in english.items():
                 self.assertRegex(out, rf'<a href="{href}"[^>]*>(?:<span class="bi">)?(?:<svg.*?</svg>)?(?:</span>)?'
                                       rf'{name}</a>', (role, href))
-            self.assertEqual(names_in(walk(under)[1])[:4], list(english.values()), role)
+            # 14.12. (val 2, spoji-tokeni): "Novčanici" is in the rows more than once (its own row and the switch
+            # Tokeni | Novčanici on the row of Tokeni), so: each of the four names is there in English, and their
+            # first appearances keep the order of the home page
+            self.assertEqual(list(dict.fromkeys(names_in(walk(under)[1]))), list(english.values()), role)
         for name in FOUR:
             self.assertEqual(walk(f"<title>{name} · MemeSonar</title>")[0], [], name)
 

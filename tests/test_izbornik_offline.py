@@ -198,7 +198,9 @@ class Menu(unittest.TestCase):
                     self.assertIn(href, second, href)
 
     def test_rug_check_and_launchpads_keep_their_names_one_tap_from_pregled(self):
-        self.assertEqual(items(H.pod_links("/tokens"))[:2], [("/tokens", "Tokeni"), ("/provjera-ruga", "Provjera ruga")])
+        # 14.12. (val 2, spoji-tokeni): the row of Tokeni starts with the switch Tokeni | Novčanici, then its pages
+        self.assertEqual(items(H.pod_links("/tokens"))[:3], [("/tokens", "Tokeni"), ("/wallets", "Novčanici"),
+                                                             ("/provjera-ruga", "Provjera ruga")])
         self.assertEqual(items(H.pod_links("/trziste")), [("/trziste", "Tržište"), ("/market", "Launchpadi")])
         self.assertEqual(items(H.pod_links("/market")), items(H.pod_links("/trziste")))   # the same row on both pages
         self.assertIn('<a href="/market" class="on" aria-current="page">Launchpadi</a>', H.pod_links("/market"))

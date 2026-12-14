@@ -70,7 +70,9 @@ class Popis(Base):
         d = self.load(NOW + 90)
         self.assertEqual({t["mint"] for t in d["tokens"]}, {"OKAY", "MALI"})
         self.assertEqual((d["n15"], d["n2"], d["hidden"]), (1, 1, 1))
-        h = tokens.page({}, now=NOW + 90, d=d)[1]
+        # 14.12. (val 2, spoji-tokeni): raspon=[] names the view (no token in a range: "Najveći"), so the default view
+        # never depends on the range data of the machine that runs the test
+        h = tokens.page({}, now=NOW + 90, d=d, raspon=[])[1]
         self.assertIn("/token/OKAY", h)
         self.assertNotIn("/token/DEAD", h)
         self.assertIn("Pratimo 2 tokena: 1 vrijedi 15 M $ ili više, 1 između 2 i 15 M $.", h)
@@ -139,7 +141,7 @@ class Redak(unittest.TestCase):
         self.assertEqual(self.cells(h), [f"1,9M{NB}$", f"400k{NB}$"])          # volume, then liquidity
         self.assertIn(f"vol. 1,9M{NB}$", h)                                    # and under the name on a phone
         self.assertIn("Volumen 24 h", tokens.page({}, now=NOW, d={"tokens": [dict(mint="M", symbol="T", mcap=30e6,
-                      liq=4e5, vol24=1e6, tier="15")], "n15": 1, "n2": 0})[1])
+                      liq=4e5, vol24=1e6, tier="15")], "n15": 1, "n2": 0}, raspon=[])[1])   # 14.12.: the view is named
 
     def test_real_zero_reads_zero_and_missing_reads_a_dash(self):
         self.assertEqual(self.cells(self.row(vol24=0, liq=0)), [f"0{NB}$", f"0{NB}$"])

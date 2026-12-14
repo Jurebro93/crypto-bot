@@ -541,13 +541,36 @@ class List(Base):
         os.remove(self.rdb)
         self.assertIn("Podaci o rasponu nisu svježi", tokens.raspon_tab())
 
-    def test_tab_in_the_switch_and_the_default_unchanged(self):
-        sw = tokens.switch("/tokens")
-        for h in ('href="/tokens"', 'href="/tokens?t=2"', 'href="/tokens?t=skok"', 'href="/tokens?t=raspon"'):
+    def test_tab_in_the_switch_and_the_default_view(self):
+        # 14.12. (val 2, spoji-tokeni; prijedlog 7): the range list is the first of the four chips, and /tokens opens
+        # on it while the range data is fresh and a token is in a range (until 14.12. the default was "Od 15 M $")
+        sw = tokens.switch("/tokens?t=raspon")
+        self.assertIn('href="/tokens?t=raspon" class="on" aria-current="page">U rasponu sada', sw)
+        for h in ('href="/tokens?t=najveci"', 'href="/tokens?t=novi"', 'href="/bnb/tokeni"'):
             self.assertIn(h, sw)
-        self.assertIn("U rasponu sada", sw)
-        self.assertEqual(tokens.tab_of({}), "15")
+        self.assertLess(sw.index("U rasponu sada"), sw.index("Najveći"))
+        rows = tokens._raspon_rows()
+        self.assertEqual([r["mint"] for r in rows], [B, A, F])
+        self.assertEqual(tokens.tab_of({}, rows), "raspon")
+        self.assertEqual(tokens.tab_of({}, []), "najveci")              # fresh, nobody in a range
+        self.assertEqual(tokens.tab_of({}), "najveci")                  # stale or unreadable
         self.assertEqual(tokens.tab_of({"t": "raspon"}), "raspon")
+        d = {"tokens": [], "pumps": []}
+        html = tokens.page({}, now=time.time(), d=d)[1]                 # reads this fixture's raspon.db
+        self.assertEqual(html, tokens.page({"t": "raspon"}, now=time.time(), d=d)[1])
+        self.assertIn('href="/tokens?t=raspon" class="on"', html)
+        self.assertIn("U rasponu su 3 tokena. Prvi su oni najbliže dnu.", html)
+        self.rebuild([stanje(A, "MIDA", "nema")])                         # a fresh pass, nobody in a range
+        self.assertEqual(tokens._raspon_rows(), [])
+        self.assertIn('href="/tokens?t=najveci" class="on"', tokens.page({}, now=time.time(), d=d)[1])
+        self.assertIn("Trenutno nijedan praćeni token nije u rasponu.", tokens.page({"t": "raspon"}, now=time.time(), d=d)[1])
+        self.rebuild([live(A, "MIDA", 0.01, 0.014, 0.3, izracun_ts=NOW - 7 * H)], pk_ts=NOW - 7 * H)   # stale
+        self.assertIsNone(tokens._raspon_rows())
+        self.assertIn('href="/tokens?t=najveci" class="on"', tokens.page({}, now=time.time(), d=d)[1])
+        self.assertIn("Podaci o rasponu nisu svježi", tokens.page({"t": "raspon"}, now=time.time(), d=d)[1])
+        os.remove(self.rdb)
+        self.assertIsNone(tokens._raspon_rows())
+        self.assertIn('href="/tokens?t=najveci" class="on"', tokens.page({}, now=time.time(), d=d)[1])
         self.assertIsNone(tokens.redirect_for("/tokens", {"t": "raspon"}))
         self.assertEqual(tokens.redirect_for("/tokens", {"t": "nesto"}), "/tokens")
 

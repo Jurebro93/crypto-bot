@@ -47,7 +47,10 @@ class Base(unittest.TestCase):
         self.addCleanup(pauza.reset)
 
     def page(self, qs=None):
-        return tokens.page(qs or {}, now=self.now)[1]
+        # 14.12. (val 2, spoji-tokeni): /tokens without ?t= opens on the range list while that list is fresh and has a
+        # token. raspon=[] says "fresh, nobody in a range", so these tests see "Najveći" whatever range data the
+        # machine that runs them has
+        return tokens.page(qs or {}, now=self.now, raspon=[])[1]
 
 
 class TokeniWithData(Base):
@@ -60,26 +63,42 @@ class TokeniWithData(Base):
         self.assertTrue(m.group(1).startswith(f"Pratimo 500 tokena: {d['n15']} vrijedi 15 M $ ili više, {d['n2']} između "
                                               "2 i 15 M $."), m.group(1))
         self.assertIn("U zadnjih 7 dana skočilo ih je", m.group(1))
-        self.assertIn('href="/tokens" class="on" aria-current="page">Od 15 M $', h)
-        self.assertIn('href="/tokens?t=2"', h)
+        # 14.12. (val 2, spoji-tokeni; prijedlog 7): one list with four chips. The two size tabs are one view,
+        # "Najveći", which the page opens on when no token is in a range; "Skočili nedavno" is a link under the list
+        seg = h[h.index('<nav class="ms-seg">'):h.index("</nav>", h.index('<nav class="ms-seg">'))]
+        self.assertEqual(re.findall(r'href="([^"]+)"', seg),
+                         ["/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=novi", "/bnb/tokeni"])
+        self.assertIn('href="/tokens?t=najveci" class="on" aria-current="page">Najveći', seg)
+        self.assertNotIn('href="/tokens?t=2"', h)
         self.assertIn('href="/tokens?t=skok"', h)
         mcs = [int(x) for x in re.findall(r'data-mc="(\d+)"', h)]
-        self.assertEqual(len(mcs), d["n15"])
-        self.assertTrue(all(x >= 15e6 for x in mcs))
+        self.assertEqual(len(mcs), d["n15"] + d["n2"])                   # what both old tabs showed, in one list
+        self.assertEqual(sum(1 for x in mcs if x >= 15e6), d["n15"])
+        self.assertTrue(all(x >= 2e6 for x in mcs))
         self.assertEqual(mcs, sorted(mcs, reverse=True))                 # market cap first
+        # the head: title, the answer sentence, the chips, the search field, then the list
+        order = [h.index(x) for x in ('<h1 class="ms-h1">Tokeni', '<p class="mc-ans">', '<nav class="ms-seg">',
+                                      'id="tk-f"', 'class="mc-list"')]
+        self.assertEqual(order, sorted(order))
         self.assertIn('href="/token/', h)
         self.assertIn("Simbol ili adresa", h)
         self.assertIn('href="/dugorocno"', h)                            # Dugoročni: a link (its job still runs)
-        # gone: the old views and the false sentences
-        for gone in ("Novi", "Jaki", "Uz evente", "Stariji od 24 h", "Skeniramo", "svake 2 min", "u zadnja 24 h",
-                     "analizirano", "Trenutno nema novih tokena"):
+        # gone: the old views and the false sentences ("Novi" is a chip of the new list since 14.12., so it left this list)
+        for gone in ("Jaki", "Uz evente", "Stariji od 24 h", "Skeniramo", "svake 2 min", "u zadnja 24 h",
+                     "analizirano", "Trenutno nema novih tokena", "Od 15 M $", "2–15 M $"):
             self.assertNotIn(gone, h)
 
     def test_tier_two_and_jumped_tab(self):
-        h = self.page({"t": "2"})
+        # 14.12. (val 2, spoji-tokeni): the 2-15 M $ tokens are part of "Najveći" (its address is the default view's);
+        # "Skočili nedavno" keeps its address and its list, has a heading and lights no chip
+        h = self.page({"t": "najveci"})
+        self.assertEqual(h, self.page())
         mcs = [int(x) for x in re.findall(r'data-mc="(\d+)"', h)]
-        self.assertTrue(mcs and all(2e6 <= x < 15e6 for x in mcs))
+        self.assertTrue(any(2e6 <= x < 15e6 for x in mcs) and any(x >= 15e6 for x in mcs))
         h = self.page({"t": "skok"})
+        seg = h[h.index('<nav class="ms-seg">'):h.index("</nav>", h.index('<nav class="ms-seg">'))]
+        self.assertNotIn('class="on"', seg)
+        self.assertIn("<h2 class=ms-h2><span>Skočili nedavno</span></h2>", h)
         ts = [int(x) for x in re.findall(r'data-ts="(\d+)"', h)]
         self.assertEqual(len(ts), 20)
         self.assertEqual(ts, sorted(ts, reverse=True))                  # by date
@@ -99,7 +118,8 @@ class TokeniWithData(Base):
         self.assertEqual(tokens.groups_phrase(0), "")
 
     def test_hostile_symbol_and_name_escaped(self):
-        h = self.page() + self.page({"t": "2"}) + self.page({"t": "skok"})
+        with mock.patch("ui.coins.top", return_value=[]):               # "Novi" reads the coins' records: none here
+            h = self.page() + self.page({"t": "najveci"}) + self.page({"t": "novi"}) + self.page({"t": "skok"})
         self.assertNotIn("<img src=x onerror=alert(7)>", h)
         self.assertNotIn("<b>name</b>", h)
         self.assertIn("&lt;img src=x onerror=alert(7)&gt;", h)
@@ -107,7 +127,7 @@ class TokeniWithData(Base):
     def test_fast_with_600_tokens(self):
         SEED.seed(self.paths, n=600, now=self.now)
         t = time.time()
-        for q in ({}, {"t": "2"}, {"t": "skok"}):
+        for q in ({}, {"t": "najveci"}, {"t": "skok"}):
             self.page(q)
         self.assertLess((time.time() - t) / 3, 0.3)                    # ~0.02 s here
 
@@ -141,7 +161,7 @@ class TokeniEmpty(Base):
             if os.path.exists(p):
                 os.remove(p)
         with mock.patch("ops.fokus.on", return_value=True):
-            for q in ({}, {"t": "2"}, {"t": "skok"}):
+            for q in ({}, {"t": "najveci"}, {"t": "novi"}, {"t": "skok"}):
                 h = self.page(q)
                 self.assertIn("Popis se puni", h)
         self.assertEqual(midcaplist.mcap_now(["x"]), {})
@@ -150,11 +170,14 @@ class TokeniEmpty(Base):
 class Redirects(unittest.TestCase):
     def test_old_views_go_to_the_new_default(self):
         self.assertEqual(tokens.redirect_for("/tokens/jaki", {}), "/tokens")
-        for qs in ({"view": "novi"}, {"v": "jaki"}, {"tab": "dugo"}, {"t": "novi"}, {"t": "15"}):
+        for qs in ({"view": "novi"}, {"v": "jaki"}, {"tab": "dugo"}, {"t": "nesto"}, {"t": "bnb"}, {"t": ""}):
             self.assertEqual(tokens.redirect_for("/tokens", qs), "/tokens", qs)
-        for qs in ({}, {"t": "2"}, {"t": "skok"}):
+        # 14.12. (val 2, spoji-tokeni): the two size tabs are one view now, and ?t=novi is a view of the new list
+        for qs in ({"t": "15"}, {"t": "2"}):
+            self.assertEqual(tokens.redirect_for("/tokens", qs), "/tokens?t=najveci", qs)
+        for qs in ({}, {"t": "raspon"}, {"t": "najveci"}, {"t": "novi"}, {"t": "skok"}):
             self.assertIsNone(tokens.redirect_for("/tokens", qs))
-        self.assertEqual(tokens.tab_of({"t": "nesto"}), "15")
+        self.assertEqual(tokens.tab_of({"t": "nesto"}), "najveci")
 
 
 class Navigation(unittest.TestCase):

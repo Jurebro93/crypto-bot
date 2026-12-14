@@ -72,7 +72,10 @@ class MidcapList(Base):
     def test_without_a_record_the_list_is_as_before(self):
         def render():
             d = self.lst()
-            return d["tokens"], tokens.page({}, now=NOW, d=self.lst())[1], tokens.page({"t": "2"}, now=NOW, d=self.lst())[1]
+            # 14.12. (val 2, spoji-tokeni): the two size tabs are one view ("Najveći"); raspon=[] names the default
+            # view, so it never depends on the range data of the machine that runs the test
+            return (d["tokens"], tokens.page({}, now=NOW, d=self.lst(), raspon=[])[1],
+                    tokens.page({"t": "najveci"}, now=NOW, d=self.lst())[1])
         got = self.states(render)
         for k in ("empty", "other", "broken"):
             self.assertEqual(got[k], got["missing"], k)
@@ -92,7 +95,7 @@ class MidcapList(Base):
         self.assertIn("<b>$13.0M</b><span>Market cap</span>", pg["en"])
         self.assertIn("<b>$1.6M</b><span>Liquidity (all pools)</span>", pg["en"])
         self.assertIn("<b>$3.1M</b><span>24h volume</span>", pg["en"])
-        html = tokens.page({"t": "2"}, now=NOW, d=self.lst())[1]                # 2-15M tab
+        html = tokens.page({"t": "najveci"}, now=NOW, d=self.lst())[1]          # 14.12.: the 2-15 M $ tab is in "Najveći"
         row = re.search(r'<a class="mc-r mc-5" href="/token/' + A + r'".*?</a>', html).group(0)
         self.assertIn(f'<span class="mc-m">13,0M{NB}$</span>', row)
         self.assertIn(f'<span class="mc-l mc-vo">3,1M{NB}$</span>', row)
@@ -105,7 +108,7 @@ class MidcapList(Base):
         self.refresh()
         a = self.row(A)
         self.assertEqual((a["mcap"], a["fdv_only"]), (40e6, True))
-        html = tokens.page({}, now=NOW, d=self.lst())[1]
+        html = tokens.page({}, now=NOW, d=self.lst(), raspon=[])[1]            # 14.12.: the view is named ("Najveći")
         row = re.search(r'<a class="mc-r mc-5" href="/token/' + A + r'".*?</a>', html).group(0)
         self.assertIn(f'<span class="mc-m" title="{tokens.FDV_TITLE}">40,0M{NB}$ FDV</span>', row)
         self.assertIn("potpuno razrijeđena vrijednost", tokens.FDV_TITLE)

@@ -868,6 +868,8 @@ def _rodjen(toks):
     date is only the floor of its source ("at least this old") keeps the token out: no page may print an exact age
     from it. A token without any date is not in the view (never a guess from when we first saw it). The record
     missing or unreadable: midcap.db's dates alone."""
+    if not toks:
+        return {}
     try:
         from ui import coins
         zapisi = {r.get("mint"): r for r in coins.top() or []}
