@@ -87,6 +87,20 @@ def frame_stub(lang, title, desc, path_en, path_hr, body, **kw):
     return json.dumps([lang, title, desc, path_en, path_hr, body, sorted(kw.items())], ensure_ascii=False)
 
 
+def keep_caches(cls):
+    """Other test modules run in the same process and some leave a market database or a built snapshot behind for the
+    next one. A class of this file must not change what they find: the market snapshot (ui/marketpub._cache) and the
+    rendered public pages (ui/public._cache) are put back exactly as they were when the class started."""
+    snap, pages = dict(M._cache), dict(public._cache)
+
+    def back():
+        M._cache.clear()
+        M._cache.update(snap)
+        public._cache.clear()
+        public._cache.update(pages)
+    cls.addClassCleanup(back)
+
+
 class Frozen(unittest.TestCase):
     """The synthetic market.db + kol.db of tests/test_marketpub_offline.py built from FROZEN, the clock stopped at
     FROZEN, the environment pinned and the sources that read other local databases (the Critic's note, the range
@@ -94,6 +108,7 @@ class Frozen(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        keep_caches(cls)
         cls.ftmp = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.ftmp, ignore_errors=True)
         mdb, kdb = os.path.join(cls.ftmp, "market.db"), os.path.join(cls.ftmp, "kol.db")
@@ -108,8 +123,6 @@ class Frozen(unittest.TestCase):
             TP._market(mdb)
             TP._kol(kdb)
         cls.enterClassContext(mock.patch.object(store, "DB", mdb))
-        cls.addClassCleanup(M._cache.update, t=0, d=None)
-        cls.addClassCleanup(public._cache.clear)
         cls.mkt = M.snapshot(force=True)
         public._cache.clear()
 
@@ -708,6 +721,7 @@ class AppRoles(unittest.TestCase):
         from ui import trziste as UT
         import run_ui
         cls.roles, cls.i18n, cls.T, cls.UT = roles, i18n, T, UT
+        keep_caches(cls)
         old_env = dict(os.environ)
         tmp = tempfile.mkdtemp()
         old_db = (settings.DB, lstore.DB, kstore.DB)
@@ -718,6 +732,7 @@ class AppRoles(unittest.TestCase):
             os.environ.update(old_env)
             roles.reset_cache()
             i18n._static = i18n._auto = None
+            run_ui.pagecache.clear()                           # no page built on this fixture stays in the app's cache
             importlib.reload(run_ui)
             shutil.rmtree(tmp, ignore_errors=True)
         cls.addClassCleanup(restore)
