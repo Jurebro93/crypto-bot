@@ -824,6 +824,15 @@ class Details(unittest.TestCase):
         for st in ("invalid", "busy", "unavailable"):      # no answer at all: no "from our database" either
             self.assertEqual(P.calls_line({"state": st, "calls": {"cg": 0, "rpc": 0}}, "en"), "")
         self.assertIn("1 Solana read", P.calls_line({"state": "unavailable", "calls": {"cg": 0, "rpc": 1}}, "en"))
+        # 14.12. (judge check): a read the node did not answer was shown as "This answer took 1 Solana read."
+        failed = {"state": "graduated", "in_sample": True, "solana": {"error": "unavailable"},
+                  "calls": {"cg": 0, "rpc": 2, "cached": False}}
+        self.assertEqual(P.calls_line(failed, "en"),
+                         "<p class=ltc-cl>This answer took 2 Solana reads that got no answer.</p>")
+        self.assertEqual(P.calls_line(failed, "hr"),
+                         "<p class=ltc-cl>Za ovaj odgovor: 2 čitanja sa Solane bez odgovora.</p>")
+        failed["calls"]["rpc"], failed["solana"] = 1, {"slot": 5, "curve": "complete"}   # the second try answered
+        self.assertEqual(P.calls_line(failed, "en"), "<p class=ltc-cl>This answer took 1 Solana read.</p>")
         self.assertEqual(P.calls_line({"state": "graduated"}, "en"), "")
         self.assertEqual(P.calls_line({"state": "graduated", "calls": None}, "en"), "")
         with mock.patch.object(K, "headline", return_value="Graduated."), \

@@ -108,11 +108,13 @@ T = {
         h1="Graduation Survival Tracker: for the Long Tail judges",
         what=("Who it is for: a Solana trader who sees a pump.fun, letsbonk or bags token leave its bonding curve and "
               "has to decide fast whether to buy and how long to hold.",
-              "The question it answers: how many of these tokens are still alive after 1 hour, 1 day, 7 days and "
-              "30, 60 and 90 days, how they die and who launches them again.",
+              # 14.12. (judge check): 30, 60 and 90 days are not an answer yet (the tile gives the first date)
+              "The question it answers: how many of these tokens are still alive after 1 hour, 1 day and 7 days "
+              "(30, 60 and 90 days are still being collected), how they die and who launches them again.",
               "How: every graduation we find is followed with hour candles to day 7 and day candles to day 90, dead "
               "ones included, and the numbers are computed again every 10 minutes."),
         b_live="Open the tracker", b_repo="Public GitHub repo", b_hack="Hackathon page", b_check="Check a token",
+        b_video="Watch the demo (under 3 min)",   # 14.12. (judge check): the video was only a bare URL far down
         # 9.12. (HK5): the headline finding under the title, from the tracker's complete cohort at 7 days (never a
         # sample number); the collecting sentence while too few graduations are 7 days old
         hl="Of 100 graduations we followed for 7 days, {a} rugged in the first 6 hours, {b} died slowly and {c} still "
@@ -133,6 +135,11 @@ T = {
         bl="Alive, but below the graduation price? At {age}, of {n} graduations seen from the start and old enough: "
            "{a} at or above their graduation price, {b} alive below it, {c} dead.",
         bl_more="1, 3 and 7 days on the tracker",
+        # 14.12. (judge check): 42 alive in the rug split, 33 alive here and 2.3 % on the curve read as a contradiction
+        bl_why="The counts of alive at 7 days differ a little between the blocks of this page, because each rests on "
+               "its own group: the split into rug and slow death takes the graduations whose first 6 hours were read "
+               "in minutes, this line leaves out a token that is alive but has no price at exactly that age, and the "
+               "survival curve counts each graduation from when we first saw it.",
         num_h="Live numbers", num_src="From the tracker's own store, computed {t}.",
         n_tracked="graduations tracked", n_since="since {a}", n_24="alive after 24 h", n_7="alive after 7 days",
         n_of="of {n} graduations from {a} to {b}",
@@ -154,6 +161,9 @@ T = {
         ld_rug_n="{k} of {n} measured graduations at least 6 hours old",
         ld_cr_n="{k} of {n} graduations with a known creator",
         ld_known="known for {x} of {y}",
+        # 14.12. (judge check): the creator read is done for nearly every graduation, but a creator wallet is known
+        # for fewer (the tracker's own count); "known for 13,826" next to "n = 12,471" read as two different facts
+        ld_read="creator read for {x} of {y}",
         ld_line="pump.fun graduations since {a} ({n}; letsbonk and bags: only a few found so far).",
         ld_line_all="Graduations since {a} ({n}).",
         ld_entry="Each graduation counts from the moment we first saw it.",
@@ -176,7 +186,6 @@ T = {
              "tracker; calls are counted by the tracker itself, one per request sent.",
         cg_ep="Endpoints", cg_drives="What it drives (page)", cg_calls="Calls made",
         cg_none="No calls recorded yet.",
-        cg_off="stored, not shown on any page{since}",
         cg_off_since=" (collection paused since {d})",
         cg_in_rows="counted in the rows above",
         cg_total="Total of the calls in this table",   # 9.12. (HK5): the sum of the rows the page shows
@@ -187,6 +196,12 @@ T = {
         sol_auth="mint and freeze authority of the token: {a} of the {p} pools in the store.",
         sol_auth_on="{k} of those {a} still had a mint or freeze authority set.",
         sol_hold="share held by the largest accounts: {r} pools.",
+        # 14.12. (judge check): the strongest chain read was missing here, and "0 pools" stood in its place
+        sol_hold_none="share held by the largest accounts: no pool has this read from the Solana node so far (the "
+                      "public node rate-limits it).",
+        sol_fb="the first {k} buyers of a graduation, read from the pool's own transaction history on Solana: "
+               "{n} graduations so far.",
+        sol_fb_more="See Wallets",
         sol_none="So far no pool in the store has a direct Solana read ({p} pools in the store).",
         sol_cg="Solana data that arrives through CoinGecko's on-chain API:",
         sol_cg_items=("every pool, price, candle and trade behind the survival numbers above",
@@ -201,8 +216,9 @@ T = {
                   "From a clean copy, without a key:",
         # LT2 (9.12.): shown only when the store has what the sentence talks about
         sol_creator="The creator wallet of a pump.fun token is read from its bonding-curve account, 100 tokens per "
-                    "call. A wallet is checked to be an ordinary wallet before it is listed. The creator is known "
+                    "call. A wallet is checked to be an ordinary wallet before it is listed. The creator was read "
                     "for {n} graduations so far.",
+        sol_creator_known=" A creator wallet is known for {k} of them.",
         sol_migr="pump.fun migrations per day are counted on Solana; for the sample days ({d}) every migration was "
                  "read ({n}) to check how many graduations we found.",
         sol_migr_days="pump.fun migrations per day are counted on Solana to check how many graduations we found.",
@@ -260,11 +276,12 @@ T = {
         h1="Graduation Survival Tracker: za suce Long Taila",
         what=("Za koga: Solana trader koji vidi da pump.fun, letsbonk ili bags token izlazi s bonding krivulje i mora "
               "brzo odlučiti hoće li kupiti i koliko dugo držati.",
-              "Pitanje na koje odgovara: koliko je tih tokena još živo nakon 1 sata, 1 dana, 7 dana te 30, 60 i "
-              "90 dana, kako umiru i tko ih ponovno lansira.",
+              "Pitanje na koje odgovara: koliko je tih tokena još živo nakon 1 sata, 1 dana i 7 dana (30, 60 i "
+              "90 dana još se skuplja), kako umiru i tko ih ponovno lansira.",
               "Kako: svako bondanje koje nađemo pratimo satnim svijećama do 7. dana i dnevnim svijećama do 90. dana, "
               "zajedno s mrtvima, a brojke se ponovno računaju svakih 10 minuta."),
         b_live="Otvori tracker", b_repo="Javni GitHub repo", b_hack="Stranica hackathona", b_check="Provjeri token",
+        b_video="Pogledaj demo (do 3 min)",
         hl="Od 100 bondanja koja smo pratili 7 dana, {a} doživjelo je rug u prvih 6 sati, {b} umrlo je polako, a {c} "
            "se još trguje nakon 7 dana (n = {n}, bondanja viđena od početka).",
         hl_wait="Rugovi u prvih 6 sati, spore smrti i preživljavanje do 7 dana: skupljamo. Brojke se pojavljuju ovdje "
@@ -280,6 +297,10 @@ T = {
         bl="Živ, ali ispod cijene pri bondanju? Nakon {age}, od {n} bondanja viđenih od početka i dovoljno starih: "
            "{a} na cijeni pri bondanju ili iznad nje, {b} živo ispod nje, {c} mrtvo.",
         bl_more="1, 3 i 7 dana na trackeru",
+        bl_why="Broj živih nakon 7 dana malo se razlikuje među dijelovima ove stranice jer svaki počiva na svojoj "
+               "skupini: podjela na rug i sporu smrt uzima bondanja kojima je prvih 6 sati pročitano u minutama, ova "
+               "rečenica izostavlja token koji je živ, ali nema cijenu točno u toj dobi, a krivulja preživljavanja "
+               "svako bondanje broji od trenutka kad smo ga prvi put vidjeli.",
         num_h="Brojke uživo", num_src="Iz trackerove baze, izračunato {t}.",
         n_tracked="praćenih bondanja", n_since="od {a}", n_24="živo nakon 24 h", n_7="živo nakon 7 dana",
         n_of="od {n} bondanja od {a} do {b}",
@@ -300,6 +321,7 @@ T = {
         ld_rug_n="{k} od {n} izmjerenih bondanja starih barem 6 sati",
         ld_cr_n="{k} od {n} bondanja s poznatim kreatorom",
         ld_known="poznato za {x} od {y}",
+        ld_read="kreator pročitan za {x} od {y}",
         ld_line="pump.fun bondanja od {a} ({n}; letsbonk i bags: zasad ih je pronađeno samo nekoliko).",
         ld_line_all="Bondanja od {a} ({n}).",
         ld_entry="Svako bondanje brojimo od trenutka kad smo ga prvi put vidjeli.",
@@ -321,7 +343,6 @@ T = {
              "trackera; pozive broji sam tracker, jedan po poslanom zahtjevu.",
         cg_ep="Endpointi", cg_drives="Što pokreće (stranica)", cg_calls="Poziva",
         cg_none="Još nema zabilježenih poziva.",
-        cg_off="spremljeno, ne prikazuje se ni na jednoj stranici{since}",
         cg_off_since=" (prikupljanje stoji od {d})",
         cg_in_rows="uračunato u retke iznad",
         cg_total="Zbroj poziva u ovoj tablici",
@@ -332,6 +353,11 @@ T = {
         sol_auth="mint i freeze ovlast tokena: {a} od {p} poolova u bazi.",
         sol_auth_on="{k} od tih {a} još je imalo postavljenu mint ili freeze ovlast.",
         sol_hold="udio najvećih računa: {r} poolova.",
+        sol_hold_none="udio najvećih računa: zasad nijedan pool nema to čitanje sa Solana čvora (javni čvor ga "
+                      "ograničava).",
+        sol_fb="prvih {k} kupaca bondanja, pročitanih iz povijesti transakcija samog poola na Solani: dosad "
+               "{n} bondanja.",
+        sol_fb_more="Vidi Novčanike",
         sol_none="Zasad nijedan pool u bazi nema podatak pročitan izravno sa Solane ({p} poolova u bazi).",
         sol_cg="Solana podaci koji stižu kroz CoinGeckov on-chain API:",
         sol_cg_items=("svaki pool, cijena, svijeća i trade iza brojki preživljavanja gore",
@@ -344,8 +370,9 @@ T = {
         run_check="Provjeri jedan token sam na stranici {page}: zalijepi adresu tokena koji je upravo bondao. Iz "
                   "čiste kopije, bez ključa:",
         sol_creator="Novčanik kreatora pump.fun tokena čita se s računa njegove bonding krivulje, 100 tokena po "
-                    "pozivu. Prije prikaza provjerava se da je novčanik običan novčanik. Kreator je dosad poznat za "
-                    "{n} bondanja.",
+                    "pozivu. Prije prikaza provjerava se da je novčanik običan novčanik. Kreator je dosad pročitan "
+                    "za {n} bondanja.",
+        sol_creator_known=" Novčanik kreatora poznat je za {k} od njih.",
         sol_migr="pump.fun migracije po danu broje se na Solani; za uzorkovane dane ({d}) pročitana je svaka "
                  "migracija ({n}) da se provjeri koliko smo bondanja pronašli.",
         sol_migr_days="pump.fun migracije po danu broje se na Solani da se provjeri koliko smo bondanja pronašli.",
@@ -402,9 +429,10 @@ T = {
 JOB_ROWS = {
     "en": [
         ("live", "/onchain/pools/megafilter · /networks/solana/pools/multi · /pools/{pool}/ohlcv/hour, /minute · "
-                 "/pools/{pool}/trades",
+                 "/pools/{pool}/trades · /tokens/{token}/top_holders",
          "Finding each graduation, alive or dead now, the survival curves and table, “Latest graduations” and "
-         "“First 30 minutes” (graduation survival page); the Graduation card on token pages"),
+         "“First 30 minutes” (graduation survival page); the Graduation card on token pages; the largest-holder "
+         "share where the Solana node refused that read"),
         ("hist", "/onchain/pools/megafilter (past hours, dead pools included) · /pools/{pool}/ohlcv/hour",
          "Past graduations with their hourly path, found later: older months keep mostly survivors, so each graduation "
          "counts from the day we found it (graduation survival page)"),
@@ -436,9 +464,10 @@ JOB_ROWS = {
     ],
     "hr": [
         ("live", "/onchain/pools/megafilter · /networks/solana/pools/multi · /pools/{pool}/ohlcv/hour, /minute · "
-                 "/pools/{pool}/trades",
+                 "/pools/{pool}/trades · /tokens/{token}/top_holders",
          "Pronalazak svakog bondanja, živ ili mrtav sada, krivulje i tablica preživljavanja, „Najnovija bondanja” i "
-         "„Prvih 30 minuta” (stranica preživljavanja); kartica bondanja na stranicama tokena"),
+         "„Prvih 30 minuta” (stranica preživljavanja); kartica bondanja na stranicama tokena; udio najvećih "
+         "holdera gdje je Solana čvor odbio to čitanje"),
         ("hist", "/onchain/pools/megafilter (prošli sati, i mrtvi poolovi) · /pools/{pool}/ohlcv/hour",
          "Prošla bondanja sa satnim putem, nađena kasnije: stariji mjeseci zadržavaju uglavnom preživjele, pa se "
          "svako bondanje broji od dana kad smo ga našli (stranica preživljavanja)"),
@@ -469,8 +498,27 @@ JOB_ROWS = {
     ],
 }
 LT2_JOBS = ("life", "crash", "creator", "capture", "cohort", "dumpers")
-OFF_ROW = {"en": "/pools/{pool}/ohlcv/second · /tokens/{token}/holders_chart · /networks/solana/trending_pools",
-           "hr": "/pools/{pool}/ohlcv/second · /tokens/{token}/holders_chart · /networks/solana/trending_pools"}
+# 14.12. (judge check): the reads stored next to the survival numbers, one row each. They shared one row that said
+# "stored, not shown on any page (collection paused since 8 Dec)", while the holder counts and the trending list each
+# have a row among the conditions on "What to do now" and the holder counts are collected again since 10.12.:
+# (longtail/paused.py switch, endpoint, where it is used). Only a switch that is off adds "collection paused since".
+STORED_ROWS = {
+    "en": [("holders", "/tokens/{token}/holders_chart",
+            "Holder counts over time: the holder-growth row among the conditions on “What to do now”"),
+           ("trending", "/networks/solana/trending_pools",
+            "CoinGecko's trending list: the trending row among the conditions on “What to do now”"),
+           ("seconds", "/pools/{pool}/ohlcv/second",
+            "Second candles of the first 15 minutes: stored, not shown on any page")],
+    "hr": [("holders", "/tokens/{token}/holders_chart",
+            "Broj holdera kroz vrijeme: redak o rastu broja holdera među uvjetima na stranici „Što sada”"),
+           ("trending", "/networks/solana/trending_pools",
+            "CoinGeckov popis trendova: redak o trendu među uvjetima na stranici „Što sada”"),
+           ("seconds", "/pools/{pool}/ohlcv/second",
+            "Sekundne svijeće prvih 15 minuta: spremljeno, ne prikazuje se ni na jednoj stranici")],
+}
+# the analysis' inventory row of the first buyers read from the chain: its source and how its text starts (the
+# page takes the row from the cache ui/hkpages.load() returns and never reads the analysis module itself)
+FB_CHAIN = ("solana", "first buyers from Solana's transaction history")
 
 CSS = """<style>
 .hk-btns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}.hk-btns a{display:inline-block;padding:10px 14px;
@@ -596,18 +644,25 @@ def solana_counts():
     return data
 
 
-def _paused_since():
-    """The date the stored-but-unshown reads were paused (package "disk", longtail/paused.py), or None."""
+def _paused_reads():
+    """({switches of the stored reads that are off}, the date they were paused or None), from longtail/paused.py.
+    When the switches cannot be read: all three off with that module's own date (the owner's decision of 8.12.)."""
+    names = ("seconds", "holders", "trending")
     try:
         from longtail import paused
     except Exception:  # noqa: BLE001 - before that package is merged: no date
-        return None
+        return set(), None
     try:
         cfg = paused.config()
-        off = [k for k in ("seconds", "holders", "trending") if not (cfg.get("collect") or {}).get(k)]
-        return (cfg.get("paused_since") or getattr(paused, "SINCE", None)) if off else None
+        off = {k for k in names if not (cfg.get("collect") or {}).get(k)}
+        return off, ((cfg.get("paused_since") or getattr(paused, "SINCE", None)) if off else None)
     except Exception:  # noqa: BLE001
-        return getattr(paused, "SINCE", None)
+        return set(names), getattr(paused, "SINCE", None)
+
+
+def _paused_since():
+    """The date the stored reads were paused (package "disk", longtail/paused.py), or None when none is paused."""
+    return _paused_reads()[1]
 
 
 # ---------- formatting ------------------------------------------------------------------------------------------------
@@ -729,8 +784,12 @@ def _long_cp(c):
 def _known(b, key, lang):
     cov = _dict(_dict(b.get("coverage")).get(key))
     if _isnum(cov.get("due")) and _isnum(cov.get("done")) and cov["due"] > 0:
-        return T[lang]["ld_known"].format(x=_num(cov["done"], lang), y=_num(cov["due"], lang))
+        return T[lang][_known_key(key)].format(x=_num(cov["done"], lang), y=_num(cov["due"], lang))
     return T[lang]["ld_young"]
+
+
+def _known_key(cov):
+    return "ld_read" if cov == "creator" else "ld_known"
 
 
 def _src(lang, key, b=None, cov=None):
@@ -740,7 +799,7 @@ def _src(lang, key, b=None, cov=None):
     out = f"{t['src']} {t[key]}"
     c = _dict(_dict(_dict(b).get("coverage")).get(cov)) if cov else {}
     if _isnum(c.get("due")) and _isnum(c.get("done")) and 0 <= c["done"] <= c["due"] and c["due"] > 0:
-        out += " · " + t["ld_known"].format(x=_num(c["done"], lang), y=_num(c["due"], lang))
+        out += " · " + t[_known_key(cov)].format(x=_num(c["done"], lang), y=_num(c["due"], lang))
     return out
 
 
@@ -838,7 +897,8 @@ def _below_line(lang, b):
     t = T[lang]
     text = t["bl"].format(age=ages[i], n=_num(c["n"], lang), a=_num(c["above"], lang), b=_num(c["below"], lang),
                           c=_num(c["dead"], lang))
-    return (f"<p class=hk-bl>{esc(text)} {_a(TRACKER[lang] + '#below', t['bl_more'] + ' →')}</p>"
+    why = f"<p class=hk-note>{esc(t['bl_why'])}</p>" if c.get("h") == 168 else ""
+    return (f"<p class=hk-bl>{esc(text)} {_a(TRACKER[lang] + '#below', t['bl_more'] + ' →')}</p>{why}"
             f"<p class=hk-src>{esc(_src(lang, 'src_hour'))}</p>")
 
 
@@ -924,6 +984,12 @@ def _headline(lang, d):
     return f"<p class=hk-lede>{esc(t['hl'].format(a=a, b=s, c=c, n=_num(v[3], lang)))}</p>"
 
 
+def _video_url():
+    """The demo video's address from the settings, or "" when none is set or it is not a plain https address."""
+    video = (os.environ.get("HACKATHON_VIDEO_URL") or "").strip()
+    return video if re.fullmatch(r"https://[^\s\"'<>]{4,300}", video) else ""
+
+
 def _what(lang, check=False):
     """The two buttons ("Open the tracker"; "Check a token", to the form on this page when it is there, else to the
     token check page itself; none without the check module), the links to the repository and the hackathon, then the
@@ -932,7 +998,9 @@ def _what(lang, check=False):
     items = "".join(f"<li>{esc(s)}</li>" for s in t["what"])
     cp = None if check else _check_page(lang)
     to_check = "#hk-try" if check else (cp[0] if cp else None)
+    video = _video_url()
     btns = (_a(TRACKER[lang], t["b_live"], "p") + (_a(to_check, t["b_check"], "p") if to_check else "")
+            + (_a(video, t["b_video"], ext=True) if video else "")
             + _a(REPO_URL, t["b_repo"], ext=True) + _a(HACKATHON_URL, t["b_hack"], ext=True))
     return f"<div class=hk-btns>{btns}</div><ul class=hk-what>{items}</ul>"
 
@@ -1073,10 +1141,11 @@ def _coingecko(lang, more=False):
         rows.append(f"<tr><td class=hk-ep><code>{esc(eps)}</code></td><td>{esc(drives)}</td>"
                     f"<td class=n>{_num(n, lang)}</td></tr>")
     if rows:
-        since = _paused_since()
-        off = t["cg_off"].format(since=t["cg_off_since"].format(d=_date_iso(since, lang)) if since else "")
-        rows.append(f"<tr><td class=hk-ep><code>{esc(OFF_ROW[lang])}</code></td><td>{esc(off)}</td>"
-                    f"<td class=n>{esc(t['cg_in_rows'])}</td></tr>")
+        off, since = _paused_reads()
+        for sw, ep, what in STORED_ROWS[lang]:
+            note = t["cg_off_since"].format(d=_date_iso(since, lang)) if sw in off and since else ""
+            rows.append(f"<tr><td class=hk-ep><code>{esc(ep)}</code></td><td>{esc(what + note)}</td>"
+                        f"<td class=n>{esc(t['cg_in_rows'])}</td></tr>")
         # 9.12. (HK5): the sum of exactly the rows above, so a judge can add them up and get the same number
         rows.append(f"<tr class=hk-sum><td colspan=2>{esc(t['cg_total'])}</td><td class=n>{_num(total, lang)}</td></tr>")
         days = [day for day, _x in (u.get("days") or [])]
@@ -1107,7 +1176,10 @@ def _solana_lt2(lang, b):
     t, out = T[lang], []
     done = _dict(_dict(b.get("coverage")).get("creator")).get("done")
     if _isnum(done) and done > 0:
-        out.append(t["sol_creator"].format(n=_num(done, lang)))
+        known = _dict(b.get("creators")).get("n_known")   # the tracker's own count ("whose creator we know")
+        out.append(t["sol_creator"].format(n=_num(done, lang))
+                   + (t["sol_creator_known"].format(k=_num(known, lang)) if _isnum(known) and 0 < known <= done
+                      else ""))
     co = _dict(b.get("cohort"))
     days, n_chain = co.get("chain_days"), co.get("chain_n")
     months = b.get("months") if isinstance(b.get("months"), list) else []
@@ -1120,7 +1192,29 @@ def _solana_lt2(lang, b):
     return out
 
 
-def _solana(lang, b=None):
+def _first_buyers_line(lang, an):
+    """14.12. (judge check): the first buyers read from the pool's own transaction history on Solana: how many
+    graduations have them from that source (the analysis' inventory row; the first buyers of the other graduations
+    come from CoinGecko's trades and are not counted here), with a link to the Wallets page. "" without the row."""
+    an = _dict(an)
+    k = _dict(an.get("wallets_basis")).get("first_n")
+    n = None
+    for row in (an.get("inventory") if isinstance(an.get("inventory"), list) else []):
+        row = _dict(row)
+        if row.get("source") == FB_CHAIN[0] and str(row.get("what") or "").startswith(FB_CHAIN[1]):
+            n = row.get("rows")
+    if not (_isnum(n) and n > 0 and _isnum(k) and k > 0):
+        return ""
+    t = T[lang]
+    try:
+        from ui import hkpages
+        link = " " + _a(hkpages.path_of("wallets", lang), t["sol_fb_more"] + " →")
+    except Exception:  # noqa: BLE001 - the sentence stands without the link
+        link = ""
+    return esc(t["sol_fb"].format(k=_num(k, lang), n=_num(n, lang))) + link
+
+
+def _solana(lang, b=None, an=None):
     t = T[lang]
     out = [f"<h2 id=solana class=s>{t['sol_h']}</h2>"]
     try:
@@ -1130,12 +1224,16 @@ def _solana(lang, b=None):
         c = None
     c = c or {"pools": 0, "auth": 0, "auth_on": 0, "rpc_holders": 0, "cg_holders": 0}
     p = _num(c["pools"], lang)
+    fb = _first_buyers_line(lang, an)   # already escaped, with its link
     if c["auth"] or c["rpc_holders"]:
         items = [t["sol_auth"].format(a=_num(c["auth"], lang), p=p)]
         if c["auth"]:
             items[0] += " " + t["sol_auth_on"].format(k=_num(c["auth_on"], lang), a=_num(c["auth"], lang))
-        items.append(t["sol_hold"].format(r=_num(c["rpc_holders"], lang)))
-        out.append(f"<p>{esc(t['sol_direct'])}</p><ul>" + "".join(f"<li>{esc(x)}</li>" for x in items) + "</ul>")
+        items.append(t["sol_hold"].format(r=_num(c["rpc_holders"], lang)) if c["rpc_holders"] else t["sol_hold_none"])
+        out.append(f"<p>{esc(t['sol_direct'])}</p><ul>" + (f"<li>{fb}</li>" if fb else "")
+                   + "".join(f"<li>{esc(x)}</li>" for x in items) + "</ul>")
+    elif fb:
+        out.append(f"<p>{esc(t['sol_direct'])}</p><ul><li>{fb}</li></ul>")
     else:
         out.append(f"<p>{esc(t['sol_none'].format(p=p))}</p>")
     cg = [t["sol_cg_items"][0]]
@@ -1222,8 +1320,8 @@ def _judges(lang, d=None):
         pre, post = esc(t["run_check"]).split("{page}", 1)
         out.append(f"<p>{pre}{_a(ck[0], ck[1])}{post} <code>{esc(CHECK_CMD)}</code></p>")
     extra = []
-    video = (os.environ.get("HACKATHON_VIDEO_URL") or "").strip()
-    if re.fullmatch(r"https://[^\s\"'<>]{4,300}", video):
+    video = _video_url()
+    if video:
         extra.append(f"<li>{esc(t['video'])}: {_a(video, video, ext=True)}</li>")
     track = (os.environ.get("HACKATHON_TRACK") or "").strip()
     if track:
@@ -1323,7 +1421,7 @@ def page(lang="en", msg=None, readme=None, now=None):
         parts.extend(lead)
         parts.append(f"<p class=hk-more>{_a(TRACKER[lang], t['all_numbers'] + ' →')}</p>")
     for fn in (lambda: _numbers(lang, now, live), lambda: _coingecko(lang, more=True),
-               lambda: _solana(lang, _lt2_block(live[0])), lambda: _judges(lang, live[0])):
+               lambda: _solana(lang, _lt2_block(live[0]), an), lambda: _judges(lang, live[0])):
         try:
             parts.append(fn())
         except Exception as e:  # noqa: BLE001 - one broken section never takes the page down

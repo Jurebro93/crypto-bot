@@ -229,6 +229,19 @@ class Sample(unittest.TestCase):
         self.assertIn("3 of 3 pools got an hourly path", logs[-1])
         self.assertEqual(analyze.summary(con)["n"], 3)
 
+    def test_a_long_load_prints_a_progress_line(self):
+        # 14.12. (clean-clone check): the load printed two lines and then nothing for 20 to 40 minutes
+        from longtail import sample
+        with mock.patch.object(sample, "PROGRESS_EVERY", 1):
+            con, gk, op, res, logs = self._load()
+        self.assertEqual([x for x in logs if x.endswith("pools read")],
+                         ["sample: 1 of 3 pools read", "sample: 2 of 3 pools read"])   # the last pool: the summary line
+        self.assertIn("3 of 3 pools got an hourly path", logs[-1])
+        con.close()
+        con, gk, op, res, logs = self._load()              # at the real step three pools print no progress line
+        self.assertEqual([x for x in logs if x.endswith("pools read")], [])
+        self.assertGreaterEqual(sample.PROGRESS_EVERY, 5)
+
     def test_no_key_header_and_public_host_only(self):
         with mock.patch.dict(os.environ, {"LONGTAIL_CG_KEY": "CG-secret", "COINGECKO_API_KEY": "CG-secret2"}):
             _con, _gk, op, _res, _logs = self._load()
@@ -565,6 +578,59 @@ class Cli(unittest.TestCase):
         self.assertEqual(len(again.reqs), 2)               # the pools/multi pass and the one path that was missing
         self.assertIn("3 of 3 pools got an hourly path", out2.getvalue())
         self.assertTrue(os.path.exists(os.path.join("smp", "site", "index.html")))
+
+    def test_ctrl_c_during_the_load_is_one_line_and_the_next_run_continues(self):
+        # 14.12. (clean-clone check): Ctrl+C in the load printed a 17-line KeyboardInterrupt traceback
+        created = NOW - 12 * 86400
+        _write_list("l.tsv", created)
+        inner = FakeOpener(created)
+
+        def op(req, timeout=None):
+            if _hour_path(FAKE[2][0]) in req.full_url:   # the person presses Ctrl+C while the third pool is read
+                raise KeyboardInterrupt
+            return inner(req, timeout)
+
+        out = io.StringIO()
+        with mock.patch.object(run_longtail, "Gecko", side_effect=lambda **kw: Gecko(min_gap=0, opener=op, **kw)), \
+                redirect_stdout(out):
+            rc = run_longtail.main(["sample", "--list", "l.tsv", "--dir", "smp"])   # no exception: no traceback
+        self.assertEqual(rc, 130)
+        last = out.getvalue().strip().splitlines()[-1]
+        self.assertTrue(last.startswith("sample: stopped; 2 of 3 pools are read and kept."), last)
+        self.assertIn("python3 run_longtail.py serve --dir smp", last)
+        self.assertIn("same command again to continue", last)
+        self.assertNotIn("Traceback", out.getvalue())
+        again, out2 = FakeOpener(created), io.StringIO()
+        with mock.patch.object(run_longtail, "Gecko", side_effect=lambda **kw: Gecko(min_gap=0, opener=again, **kw)), \
+                redirect_stdout(out2):
+            rc = run_longtail.main(["sample", "--list", "l.tsv", "--dir", "smp"])
+        self.assertEqual(rc, 0, out2.getvalue())
+        self.assertEqual(len(again.reqs), 2)               # the pools/multi pass and the one path that was missing
+        self.assertIn("3 of 3 pools got an hourly path", out2.getvalue())
+
+    def _refused(self, key):
+        """`discover` against an API that answers "too many requests" to every call, with or without a key."""
+        op = Limited(FakeOpener(NOW), lambda url: True)
+        out = io.StringIO()
+        with mock.patch.object(run_longtail, "Gecko", side_effect=lambda: Gecko(key=key, min_gap=0, opener=op)), \
+                mock.patch("time.sleep"), redirect_stdout(out):
+            rc = run_longtail.main(["discover", "--no-rpc"])
+        return rc, out.getvalue(), op
+
+    def test_discover_without_a_key_says_the_public_limit_in_one_line(self):
+        # 14.12. (clean-clone check): step 3 of the README right after step 2 ended in a traceback (HTTP 429)
+        rc, text, op = self._refused("")
+        self.assertEqual(rc, 1)
+        self.assertEqual(op.refused, 5)                    # the client's own five tries, nothing added
+        lines = text.strip().splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith("discover: the public GeckoTerminal API is not answering"), lines)
+        self.assertIn("run the same command again", lines[0])
+
+    def test_discover_with_a_key_fails_as_before(self):
+        with self.assertRaises(RuntimeError) as cm:
+            self._refused("CG-test")
+        self.assertTrue(str(cm.exception).startswith("CoinGecko unreachable"))
 
     def test_old_commands_still_build_the_environment_client(self):
         calls = []

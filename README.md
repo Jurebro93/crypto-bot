@@ -2,18 +2,21 @@
 
 **What it is.** When a pump.fun, letsbonk or bags token leaves its bonding curve and gets a real DEX pool, traders
 have to decide fast whether to buy and how long to hold, and nobody tells them how such tokens usually end. The
-Graduation Survival Tracker follows the graduations it finds from the hour they leave the curve, and measures how
-many are still alive after 1 hour, 6 hours, 1 day, 3 days and 1 week, and up to 90 days from day candles, including
-the ones that died (no survivorship bias). The answer is a public page with survival curves, splits by starting value and by how the
-first buyers behaved, and a live table of the newest graduations. For tokens MemeSonar already tracks, the same
-numbers sit on the token page. It measures and does not trade.
+Graduation Survival Tracker follows the graduations it finds from the hour they leave the curve, and measures how many
+are still alive after 1 hour, 6 hours, 1 day, 3 days and 1 week, including the ones that died (no survivorship bias).
+It keeps following them up to 90 days from day candles; the 30, 60 and 90-day numbers are still being collected (first
+30-day value about 5 January 2027). The answer is a public page with survival curves, splits by starting value and by
+how the first buyers behaved, and a live table of the newest graduations. For tokens MemeSonar already tracks, the
+same numbers sit on the token page. It measures and does not trade.
 
-**Graduation Survival 2 (9 December 2026).** The tracker now also answers what happens after the first week and how
-tokens die: survival after 30, 60 and 90 days from day candles (each number with its likely range and its n), rugs
-in the first 6 hours from minute candles, the market value at which tokens die, and how many graduations come from
-a wallet that graduated a token before. The check page also says who launched the token you check and how that
-wallet's earlier graduations ended, next to all graduations of the same months. Every number counts a graduation
-only from when the tracker first saw it; "The method in plain words" below says why.
+**Graduation Survival 2 (9 December 2026).** The tracker now also answers how tokens die: rugs in the first 6 hours
+from minute candles, the market value at which tokens die, and how many graduations come from a wallet that graduated
+a token before. Survival after 30, 60 and 90 days from day candles is being collected: on 14 December 2026 the pages
+say "being filled" for these three ages, and the first values are due about 5 January, 4 February and 6 March 2027
+(each will come with its likely range and its n). Until then the only 30, 60 and 90-day numbers on the tracker are the
+per-month "as found" shares, which are too high and marked so. The check page also says who launched the token you
+check and how that wallet's earlier graduations ended, next to all graduations of the same months. Every number counts
+a graduation only from when the tracker first saw it; "The method in plain words" below says why.
 
 - **Live:** https://memesonar.app/graduation-survival (Croatian: https://memesonar.app/hr/prezivljavanje-nakon-bondanja)
 - **Where the CoinGecko API calls went (judges' card):** https://memesonar.app/graduation-survival/api-usage
@@ -31,9 +34,11 @@ only from when the tracker first saw it; "The method in plain words" below says 
   letsbonk or bags: in a few seconds the page says whether it is still alive by the tracker's rule, how graduations
   still alive at the same age fared (a base rate with its n, not a prediction), earlier graduations with a similar
   start, what Solana says about it right now, who launched it and how that wallet's earlier graduations ended,
-  whether it rugged in its first 6 hours, and how similar tokens did after 30, 60 and 90 days. The tracker page has
+  whether it rugged in its first 6 hours, and, once enough similar tokens are old enough, how they did after 30, 60
+  and 90 days (until then that line says "being filled"). The tracker page has
   the same field under its title and a "check" link in every row of "Latest graduations".
-- **Example token page (a token MemeSonar tracks):** https://memesonar.app/coin/mihao (section "Graduation")
+- **Example token page (a token MemeSonar tracks):** https://memesonar.app/coin/mihao#bondanje (the link opens the
+  page at its section "Graduation", which sits in the block "More")
 - **Track:** Analytics, Data & Media
 - **Demo video (2:50):** https://x.com/MemeSonar/status/2132412581243703463 (recorded 10 December 2026; the live
   pages recompute every 10 minutes, so their numbers have moved since)
@@ -105,6 +110,12 @@ python3 run_longtail.py serve
 
 Then open http://127.0.0.1:8765/graduation-survival (Ctrl+C stops the server).
 
+On the sample the tiles at the top and the main chart say "being filled". That is expected: every graduation of the
+list is first seen when you load it, 9 or more days after it graduated, and the tracker counts a graduation only from
+when it first saw it, so nothing is counted from the start. The sample's numbers are in "How complete each month is"
+(the "as found" shares, each with its n) and in "Latest graduations". The live site sees graduations within minutes,
+so it shows the full chart.
+
 A fresh clone does not have the sample list `longtail/sample_pools.tsv`, so `sample --fetch-list` first downloads it
 from the live site (one request, no key), checks it, saves it as `longtail/sample_pools.tsv` and then does exactly
 what `sample` does. When the list is already in your copy, `--fetch-list` downloads nothing and the command is the
@@ -119,11 +130,12 @@ file as downloaded. The list holds only public pool and token addresses with the
 7 days of hourly candles in `longtail_sample/survival.db`. Expect 20 to 40 minutes for 200 pools. The public API
 allows about 10 calls a minute, so the load waits 6 seconds between calls; for 200 pools it plans about 210 keyless
 calls and prints "about 21 min", the time at that limit (the command prints its own count and estimate for your list
-before it starts). When the public API answers "too many requests" anyway, the load waits and asks again, so a run
+before it starts) and then one progress line for every 10 pools read. When the public API answers "too many
+requests" anyway, the load waits and asks again, so a run
 takes longer: our own run from a clean clone on 14 December 2026 took 36 minutes. If the API keeps refusing, the
-command says so in one line and stops with exit code 1; wait a few minutes and run the same command again. A load
-that was stopped continues with the pools it has not read yet, and `serve` already shows the pages from the pools
-read so far. Pools the public API returns nothing for drop out of the numbers, exactly as in production. It also
+command says so in one line and stops with exit code 1; wait a few minutes and run the same command again. Ctrl+C
+stops the load with one line that says how many pools are read and kept. A load that was stopped continues with the
+pools it has not read yet, and `serve` already shows the pages from the pools read so far. Pools the public API returns nothing for drop out of the numbers, exactly as in production. It also
 writes the static report to `longtail_sample/site/index.html`. `serve` serves only the tracker pages (English,
 Croatian and the judges' card) and the token check page (step 5) from that database, on 127.0.0.1 only.
 
@@ -143,7 +155,8 @@ CoinGecko key on a paid on-chain plan it finds pump.fun graduations as they happ
 Without a key it uses the public GeckoTerminal API and usually finds **0**: the public "new pools" list is filled
 with pump.fun curve pools, and graduated pools seldom appear in it. A free Demo key does not unlock discovery
 either; use step 2 or a paid on-chain plan. letsbonk and bags graduations are added only by the full collector
-(`jobs`).
+(`jobs`). When the public API answers "too many requests" (likely right after step 2, which runs at its limit), the
+command says so in one line and stops with exit code 1; wait a minute and run it again.
 
 **4. Static report.**
 
@@ -158,6 +171,12 @@ top-10 holder share, newest graduations). On an empty database it shows 0 gradua
 
 ```
 python3 -m longtail.check <token address>
+```
+
+For an address to try, take the first token of the sample list (after step 2 the list is in your copy):
+
+```
+python3 -m longtail.check "$(grep -v '^#' longtail/sample_pools.tsv | head -1 | cut -f2)"
 ```
 
 It prints the result in one line, up to three reasons, the calls it made (at most two to the public GeckoTerminal
@@ -187,7 +206,7 @@ the creator read and the day candles are not part of a keyless sample, so their 
 | | No key | CoinGecko key (paid on-chain plan) |
 |---|---|---|
 | Offline tests | yes | yes |
-| Keyless sample and tracker pages (step 2) | pages yes; numbers with the sample list (in your copy, or downloaded by `sample --fetch-list`) | yes |
+| Keyless sample and tracker pages (step 2) | pages yes; the sample's "as found" numbers with the sample list (in your copy, or downloaded by `sample --fetch-list`) | yes |
 | Static report | yes (dashes until data exists) | yes |
 | `discover` (one pass) | runs on the public API, slowly; usually finds no graduations | pump.fun graduations via the on-chain megafilter; letsbonk and bags are added by the full collector (`jobs`) |
 | `refresh`, `finalize` (re-reads, 7-day paths) | run; with nothing discovered they make no calls | yes |
@@ -260,8 +279,11 @@ week), `longtail/deep.py` with the rug rule in `longtail/crash.py` (minute candl
 | `/onchain/pools/megafilter` again for hours the live collector watched (a day, a week and a month later) | how complete the list of graduations is: the measured coverage in "Method and data" |
 | `/networks/solana/pools/{pool}/ohlcv/hour` for pump.fun migrations read from Solana | the sample days with every migration, also the ones the tracker had not found |
 | `/networks/solana/tokens/{token}/top_holders` | holder shares when the Solana RPC refuses |
+| `/networks/solana/tokens/{token}/holders_chart` | holder counts over time: the holder-growth row among the conditions on "What to do now" |
+| `/networks/solana/trending_pools` (read from 2 to 8 December 2026) | the trending row among the conditions on "What to do now" |
+| `/networks/solana/pools/{pool}/ohlcv/second` (read until 8 December 2026) | second candles of the first 15 minutes: stored, not shown on any page |
 | `/key` | the judges' card: calls used this month |
-| `/networks/solana/tokens/{token}/pools` and `/networks/solana/pools/{pool}/ohlcv/hour` (at most one each per check, none for a token already in the sample) | the check page and `python3 -m longtail.check`: the token's graduation pool and its path since graduation, judged with the same death rule; on the site they are counted in the same call counter as the jobs, as "Token check (on request)" on the judges' card and the Hackathon page |
+| `/networks/solana/tokens/{token}/pools` and `/networks/solana/pools/{pool}/ohlcv/hour` (at most one each per check, none for a token already in the sample) | the check page and `python3 -m longtail.check`: the token's graduation pool and its path since graduation, judged with the same death rule; on the site they are counted in the same call counter as the jobs, as "Token check (on request)" on the judges' card and the Hackathon page (the row appears there once a check has made a call) |
 
 The page reads the tracker's SQLite database (`longtail_data/survival.db`) read-only (`ui/longtailpub.py`). Each
 pool in the "Latest graduations" table links to its GeckoTerminal page.
@@ -313,7 +335,8 @@ with their earlier record, and https://memesonar.app/hackathon/wallets is built 
 - pump.fun is 99.5% of the sample (9 December 2026). letsbonk and bags have only a few graduations: a gap in our
   discovery, not a finding about those launchpads.
 - Survival after 30, 60 and 90 days comes mostly from graduations found late and counted from the day they were
-  found. It is shown as a likely range, and only when enough of them are old enough.
+  found. It is shown as a likely range, and only when enough of them are old enough: on 14 December 2026 none of the
+  three has a value yet (the first is due about 5 January 2027).
 - Creator numbers are a lower bound (only graduations the tracker saw), and the creator wallet on pump.fun can
   change.
 - Older months may hold only part of that month's graduations, so a difference between months should not be read

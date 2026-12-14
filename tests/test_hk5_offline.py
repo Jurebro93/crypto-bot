@@ -194,6 +194,137 @@ class Headline(LC.HkBase):
                 self.assertNotIn(check, ph1(self.page(lang, block=None)))
 
 
+class JudgeCheck14(LC.HkBase):
+    """14.12. (three checks the day before the deadline), the judges' page: no promise of 30, 60 and 90-day numbers
+    that are not there yet, the demo as a button under the title, why the counts of alive at 7 days differ between
+    blocks, each stored read in its own row with where it is used, and the first buyers among the Solana reads."""
+
+    VIDEO = "https://video.example/watch/1"
+
+    def test_the_question_does_not_promise_ages_still_being_collected(self):
+        en, hr = ph1(self.page("en")), ph1(self.page("hr"))
+        self.assertIn("still alive after 1 hour, 1 day and 7 days (30, 60 and 90 days are still being collected), "
+                      "how they die", en)
+        self.assertIn("još živo nakon 1 sata, 1 dana i 7 dana (30, 60 i 90 dana još se skuplja), kako umiru", hr)
+        for gone in ("7 days and 30, 60 and 90 days", "7 dana te 30, 60 i 90 dana"):
+            self.assertNotIn(gone, en + hr)
+
+    def test_the_demo_is_a_button_under_the_title(self):
+        for lang, label, check in (("en", "Watch the demo (under 3 min)", "Check a token"),
+                                   ("hr", "Pogledaj demo (do 3 min)", "Provjeri token")):
+            with mock.patch.dict(os.environ, {"HACKATHON_VIDEO_URL": self.VIDEO}):
+                html = self.page(lang)
+            head = ph1(html)
+            btn = f'<a href="{self.VIDEO}" target=_blank rel="noopener">{label}</a>'
+            self.assertIn(btn, head.split("<div class=hk-btns>", 1)[1].split("</div>", 1)[0])
+            self.assertLess(head.index(check), head.index(btn))                     # after the two main buttons
+            self.assertLess(head.index(btn), head.index(H.REPO_URL))
+            self.assertEqual(hk_main(html).count(f'href="{self.VIDEO}"'), 2)        # the button and the judges' line
+            for bad in ("", "http://video.example/1", "javascript:alert(1)", 'https://x.example/"><b>'):
+                with mock.patch.dict(os.environ, {"HACKATHON_VIDEO_URL": bad}):
+                    self.assertNotIn(label, self.page(lang), bad)
+
+    def test_why_the_counts_of_alive_at_7_days_differ(self):
+        why = {"en": "The counts of alive at 7 days differ a little between the blocks of this page, because each "
+                     "rests on its own group:",
+               "hr": "Broj živih nakon 7 dana malo se razlikuje među dijelovima ove stranice jer svaki počiva na "
+                     "svojoj skupini:"}
+        for lang in ("en", "hr"):
+            lead = hk_part(self.page(lang), "answers", "numbers")
+            self.assertEqual(lead.count(f"<p class=hk-note>{why[lang]}"), 1, lang)
+            self.assertLess(lead.index("<p class=hk-bl>"), lead.index(why[lang]))    # right under that sentence
+            note = lead.split(why[lang], 1)[1].split("</p>", 1)[0]
+            for part in (("read in minutes", "no price at exactly that age", "from when we first saw it") if lang == "en"
+                         else ("pročitano u minutama", "nema cijenu točno u toj dobi", "prvi put vidjeli")):
+                self.assertIn(part, note)                              # the three groups, each named
+        self.block["below"]["cps"][2]["ripe"] = False                 # the sentence is about 3 days: no such note
+        for lang in ("en", "hr"):
+            lead = hk_part(self.page(lang), "answers", "numbers")
+            self.assertIn("<p class=hk-bl>", lead)
+            self.assertNotIn(why[lang], lead)
+
+    def cg(self, lang, collect):
+        from longtail import paused
+        u = {"jobs": {"live": 1000, "hist": 234}, "days": [["2026-12-01", 1]]}
+        cfg = {"paused_since": "2026-12-08", "collect": collect}
+        with mock.patch.object(H, "_usage", return_value=u), mock.patch.object(H, "_job_calls", return_value={}), \
+                mock.patch.object(paused, "config", return_value=cfg):
+            html = H._coingecko(lang)
+        return [tuple(html_lib.unescape(re.sub(r"<[^>]+>", "", c)) for c in re.findall(r"<td[^>]*>(.*?)</td>", r))
+                for r in re.findall(r"<tr>(.*?)</tr>", html)]
+
+    def test_each_stored_read_has_its_row_and_only_a_paused_one_says_so(self):
+        rows = self.cg("en", {"seconds": False, "holders": True, "trending": False})
+        by = {r[0]: r[1] for r in rows if len(r) == 3}
+        self.assertEqual(by["/tokens/{token}/holders_chart"],     # collected (again since 10.12.): no pause note
+                         "Holder counts over time: the holder-growth row among the conditions on “What to do now”")
+        self.assertEqual(by["/networks/solana/trending_pools"],
+                         "CoinGecko's trending list: the trending row among the conditions on “What to do now” "
+                         "(collection paused since 8 Dec 2026)")
+        self.assertEqual(by["/pools/{pool}/ohlcv/second"],
+                         "Second candles of the first 15 minutes: stored, not shown on any page (collection paused "
+                         "since 8 Dec 2026)")
+        text = " ".join(" ".join(r) for r in rows)
+        self.assertEqual(text.count("not shown on any page"), 1)      # said of the second candles only
+        self.assertEqual(text.count("counted in the rows above"), 3)
+        live = next(r for r in rows if r and r[0].startswith("/onchain/pools/megafilter · /networks/solana/pools/"))
+        self.assertIn("/tokens/{token}/top_holders", live[0])
+        self.assertIn("the largest-holder share where the Solana node refused that read", live[1])
+        self.assertNotIn("paused", " ".join(" ".join(r) for r in self.cg(
+            "en", {"seconds": True, "holders": True, "trending": True})))
+        hr = {r[0]: r[1] for r in self.cg("hr", {"seconds": False, "holders": False, "trending": False}) if len(r) == 3}
+        self.assertEqual(hr["/tokens/{token}/holders_chart"],
+                         "Broj holdera kroz vrijeme: redak o rastu broja holdera među uvjetima na stranici „Što sada” "
+                         "(prikupljanje stoji od 8. 12. 2026.)")
+        self.assertIn("ne prikazuje se ni na jednoj stranici (prikupljanje stoji od", hr["/pools/{pool}/ohlcv/second"])
+
+    AN = {"wallets_basis": {"n_graduations": 13649, "first_n": 10},
+          "inventory": [{"source": "tracker", "what": "graduations with their first buyers (the first 10 per token)",
+                         "rows": 13649},
+                        {"source": "coingecko", "what": "first buyers from CoinGecko's trades read back to the "
+                                                        "graduation", "rows": 1938},
+                        {"source": "solana", "what": "first buyers from Solana's transaction history, read from the "
+                                                     "bonding moment", "rows": 11711}]}
+
+    def solana(self, lang, an, **counts):
+        c = dict({"pools": 16288, "auth": 4421, "auth_on": 12, "rpc_holders": 0, "cg_holders": 628}, **counts)
+        with mock.patch.object(H, "solana_counts", return_value=c):
+            return H._solana(lang, None, an)
+
+    def test_the_first_buyers_lead_the_direct_solana_reads(self):
+        from longtail import hkanaliza   # the row the page looks for is the one the analysis writes
+        chain = [(src, what) for _key, src, what in hkanaliza.FB_SOURCE_INV if src == H.FB_CHAIN[0]]
+        self.assertEqual(len(chain), 1)
+        self.assertTrue(chain[0][1].startswith(H.FB_CHAIN[1]), chain)
+        self.assertEqual(self.AN["inventory"][2]["what"], chain[0][1])
+        html = self.solana("en", self.AN)
+        items = re.findall(r"<li>(.*?)</li>", html.split("<ul>", 1)[1].split("</ul>", 1)[0])
+        # the count is the one read from the chain (11,711), not every graduation with first buyers (13,649)
+        self.assertEqual(items[0], "the first 10 buyers of a graduation, read from the pool&#x27;s own transaction "
+                                   "history on Solana: 11,711 graduations so far. "
+                                   '<a href="/hackathon/wallets">See Wallets →</a>')
+        self.assertTrue(items[1].startswith("mint and freeze authority of the token: 4,421 of the 16,288 pools"))
+        self.assertEqual(html_lib.unescape(items[2]), "share held by the largest accounts: no pool has this read from "
+                                                      "the Solana node so far (the public node rate-limits it).")
+        self.assertNotIn(": 0 pools", html)
+        self.assertNotIn("13,649", html)
+        hr = self.solana("hr", self.AN)
+        self.assertIn("prvih 10 kupaca bondanja, pročitanih iz povijesti transakcija samog poola na Solani: dosad "
+                      '11.711 bondanja. <a href="/hr/hackathon/novcanici">Vidi Novčanike →</a>', hr)
+        self.assertIn("zasad nijedan pool nema to čitanje sa Solana čvora", hr)
+        self.assertIn("share held by the largest accounts: 37 pools.", self.solana("en", self.AN, rpc_holders=37))
+        # no row of chain-read first buyers (or no analysis): no such line, the rest as before
+        only_cg = dict(self.AN, inventory=self.AN["inventory"][:2])
+        for an in (None, {}, only_cg, dict(self.AN, wallets_basis=None), dict(self.AN, inventory="x")):
+            html = self.solana("en", an)
+            self.assertNotIn("first 10 buyers", html)
+            self.assertIn("mint and freeze authority", html)
+        alone = self.solana("en", self.AN, auth=0, auth_on=0)          # nothing else read directly yet
+        self.assertIn("<ul><li>the first 10 buyers of a graduation", alone)
+        self.assertNotIn("So far no pool in the store has a direct Solana read", alone)
+        self.assertIn("So far no pool in the store has a direct Solana read", self.solana("en", None, auth=0))
+
+
 class BelowSentence(LC.HkBase):
     def line(self, lang="en"):
         m = re.search(r"<p class=hk-bl>(.*?)</p>", hk_part(self.page(lang), "answers", "numbers"))
@@ -247,8 +378,13 @@ class Sources(LC.HkBase):
             "Source: CoinGecko onchain OHLCV (GeckoTerminal), hourly candles",
             "Source: CoinGecko onchain OHLCV (GeckoTerminal), daily candles · known for 1,340 of 1,400",
             "Source: CoinGecko onchain OHLCV (GeckoTerminal), minute candles · known for 2,085 of 2,100",
-            "Source: CoinGecko onchain token info and the token's curve account on Solana · known for 11,320 of 11,398"])
+            # 14.12. (judge check): the creator was READ for that many; how many have a known wallet is another,
+            # smaller number (the tracker's "whose creator we know"), so this line does not say "known for"
+            "Source: CoinGecko onchain token info and the token's curve account on Solana · creator read for 11,320 "
+            "of 11,398"])
         hr = tiles(self.page("hr"))
+        self.assertEqual(hr[4][3], "Izvor: CoinGecko onchain podaci o tokenu i račun krivulje tokena na Solani · "
+                                   "kreator pročitan za 11.320 od 11.398")
         self.assertEqual(hr[3][3], "Izvor: CoinGecko onchain OHLCV (GeckoTerminal), minutne svijeće · poznato za 2.085 "
                                    "od 2.100")
         self.assertEqual(len(hr), 5)
@@ -260,6 +396,7 @@ class Sources(LC.HkBase):
         self.block["coverage"] = {"rug": {"due": 0, "done": 0}, "creator": {"due": 5, "done": 9}}   # not readable
         for _v, _k, _sm, src in tiles(self.page("en")):
             self.assertNotIn("known for", src)
+            self.assertNotIn("read for", src)
 
     def test_every_chart_names_its_source(self):
         lead = hk_part(self.page("en"), "answers", "numbers")

@@ -31,6 +31,7 @@ from longtail.solana import Rpc
 
 SAMPLE_LIST = os.path.join("longtail", "sample_pools.tsv")
 SAMPLE_DIR = "longtail_sample"
+UNREACHABLE = "CoinGecko unreachable"   # how longtail.gecko's RuntimeError starts after its five tries
 
 
 def main(argv=None):
@@ -77,7 +78,17 @@ def main(argv=None):
     rpc = None if a.no_rpc else Rpc()
     con = store.connect()
     if a.cmd == "discover":
-        print("new graduations:", collect.discover(con, gk, rpc))
+        try:
+            found = collect.discover(con, gk, rpc)
+        except RuntimeError as e:
+            # 14.12. (clean-clone check): without a key the public API's limit ("too many requests", likely right
+            # after the sample load) is one line and exit 1, never a traceback; with a key nothing changes
+            if getattr(gk, "key", None) != "" or not str(e).startswith(UNREACHABLE):
+                raise
+            print("discover: the public GeckoTerminal API is not answering (too many requests, or no connection). "
+                  "Wait a minute and run the same command again.")
+            return 1
+        print("new graduations:", found)
     elif a.cmd == "refresh":
         print("refreshed:", collect.refresh(con, gk))
     elif a.cmd == "finalize":
@@ -143,6 +154,18 @@ def _sample(a):
         print(f"sample: {e}")
         con.close()
         return 1
+    except KeyboardInterrupt:   # 14.12. (clean-clone check): Ctrl+C is one line too; every pool read so far is kept
+        try:
+            con.rollback()
+            done = con.execute("SELECT COUNT(DISTINCT pool) FROM candles").fetchone()[0]
+            con.close()
+        except Exception:  # noqa: BLE001 - the line is printed whatever the database says
+            done = None
+        kept = (f"{done} of {len(rows)} pools are read and kept" if done is not None
+                else "the pools read so far are kept")
+        print(f"\nsample: stopped; {kept}. Run `python3 run_longtail.py serve --dir {a.dir}` to see them, or the "
+              "same command again to continue with the rest.")
+        return 130
     print(report.write(analyze.summary(con), os.path.join(a.dir, "site")))
     print("CoinGecko calls:", gk.calls, "| RPC calls:", rpc.calls if rpc else 0)
     print(f"next: python3 run_longtail.py serve --dir {a.dir}")

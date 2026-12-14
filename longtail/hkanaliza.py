@@ -1838,7 +1838,8 @@ def _wait_box(recs_by, split_ts, nd=NEWEST_DAYS):
                      f"{_xs(statistics.median(ratios))} of the price {first[0]} h after bonding, and at least as high "
                      f"in {_pct(up)} of cases (n = {len(ratios):,}).")
     lines[-1] += " Not financial advice."
-    return {"kind": "wait", "title": "In the past: waiting", "lines": lines, "rule_ids": []}
+    # 14.12. (judge check): "waiting" read as advice; the box says how later entries fared
+    return {"kind": "wait", "title": "In the past: how later entries fared", "lines": lines, "rule_ids": []}
 
 
 # ---------- before bonding (the walk-forward bonding model) ----------------------------------------------------------
