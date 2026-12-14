@@ -202,7 +202,8 @@ def load(con, rows, gk, now=None, log=print, rpc=None):
     todo = [p for p in pools if not con.execute("SELECT 1 FROM candles WHERE pool=? LIMIT 1", (p,)).fetchone()]
     n_calls = calls_needed(len(pools), len(todo))
     log(f"sample: {len(pools)} graduations, {n_calls} keyless calls to the public GeckoTerminal API, "
-        f"about {max(1, round(n_calls * PUBLIC_GAP_S / 60))} min (the public API allows about 10 calls a minute)")
+        f"about {max(1, round(n_calls * PUBLIC_GAP_S / 60))} min at its limit of about 10 calls a minute "
+        '(longer when it answers "too many requests": the load waits and goes on)')
     start = gk.calls
     read = len(pools) - len(todo)   # pools whose hourly path an earlier run already stored
 
