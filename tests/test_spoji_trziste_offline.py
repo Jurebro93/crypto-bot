@@ -686,5 +686,234 @@ class Redirect(Frozen):
             self.assertEqual(run_ui._with_query(to, q), to + (f"?{q}" if q else ""))
 
 
+# ---------- the app: /trziste per role, through the real handler ------------------------------------------------------
+
+class AppRoles(unittest.TestCase):
+    """Ana: basic user, Ivan: friend, Marko: admin, Jure: admin and owner (the accounts of tests/test_izbornik_offline).
+    /trziste is opened to the basic role only inside each test (mock.patch.dict on roles.PAGES), so these tests hold
+    with the page friends-only and with it open: the friends' analysis is cut out of the copy of every role below a
+    friend BEFORE the page is translated."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib
+        import threading
+        from kol import store as kstore
+        from league import roles
+        from league import store as lstore
+        from market import trziste as T
+        from tests import trziste_fixture as F
+        from trade import settings
+        from ui import i18n
+        from ui import trziste as UT
+        import run_ui
+        cls.roles, cls.i18n, cls.T, cls.UT = roles, i18n, T, UT
+        old_env = dict(os.environ)
+        tmp = tempfile.mkdtemp()
+        old_db = (settings.DB, lstore.DB, kstore.DB)
+
+        def restore():
+            settings.DB, lstore.DB, kstore.DB = old_db
+            os.environ.clear()
+            os.environ.update(old_env)
+            roles.reset_cache()
+            i18n._static = i18n._auto = None
+            importlib.reload(run_ui)
+            shutil.rmtree(tmp, ignore_errors=True)
+        cls.addClassCleanup(restore)
+        settings.DB, lstore.DB = os.path.join(tmp, "trade.db"), os.path.join(tmp, "league.db")
+        kstore.DB = os.path.join(tmp, "kol.db")
+        os.environ.update(DATA_DIR=tmp, UI_USERS="Ana,Ivan,Marko,Jure", UI_PASS_ANA="anapw", UI_PASS_IVAN="ivanpw",
+                          UI_PASS_MARKO="markopw", UI_PASS_JURE="jurepw", TRADE_OWNER="Jure", UI_ADMINS="Jure,Marko",
+                          UI_SNAP_DIR=os.path.join(tmp, "snap"), KOL_DB=os.path.join(tmp, "kol.db"), I18N_OFF="1")
+        for k in ("ANTHROPIC_API_KEY",) + ENV_OFF:
+            os.environ.pop(k, None)
+        i18n._static = i18n._auto = None                       # the checked-in dictionary, no learned one
+        # the analysis on the synthetic market of tests/trziste_fixture.py, at the fixture's own "now"
+        os.mkdir(os.path.join(tmp, "trz"))
+        p, btc = F.build(os.path.join(tmp, "trz"))
+        T.run(F.NOW, p, F.fetch_for(btc), log=lambda *a: None, council=False)
+        cls.enterClassContext(mock.patch.object(store, "DB", p["market"]))
+        cls.enterClassContext(mock.patch.object(T, "paths", lambda: p))
+        cls.enterClassContext(mock.patch.object(UT, "page", lambda qs=None, now=None, f=UT.page: f(qs, F.NOW)))
+        # the card: the real block on the makro fixture (built once; the app reads it from the stored data)
+        h = MakroData("makro")
+        h.setUp()
+        try:
+            d = h.makro()
+            cls.card = U.app_block({"M": d["en"][0], "en": d["en"][1:], "hr": d["hr"][1:], "mkt": None, "lt": TT.LT2})
+        finally:
+            h.tearDown()
+        cls.enterClassContext(mock.patch.object(U, "app_block", lambda data=None: cls.card))
+        roles.reset_cache()
+        importlib.reload(run_ui)
+        cls.run_ui = run_ui
+        roles.set_role("Ivan", "prijatelj", "Jure")
+        cls.srv = run_ui.ThreadingHTTPServer(("127.0.0.1", 0), run_ui.Handler)
+        cls.srv.verbose = False
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.addClassCleanup(cls.srv.server_close)
+        cls.addClassCleanup(cls.srv.shutdown)
+        cls.base = f"http://127.0.0.1:{cls.srv.server_address[1]}"
+        cls.who = {n: cls.login(n, pw) for n, pw in (("Ana", "anapw"), ("Ivan", "ivanpw"), ("Marko", "markopw"),
+                                                     ("Jure", "jurepw"))}
+
+    @staticmethod
+    def _open(req):
+        import urllib.error
+        import urllib.request
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a):
+                return None
+        try:
+            return urllib.request.build_opener(NoRedirect).open(req, timeout=60)
+        except urllib.error.HTTPError as e:
+            return e
+
+    @classmethod
+    def login(cls, name, pw):
+        import urllib.parse
+        import urllib.request
+        body = urllib.parse.urlencode({"name": name, "pw": pw, "next": "/"}).encode()
+        with cls._open(urllib.request.Request(cls.base + "/prijava", data=body, headers={"Origin": cls.base})) as r:
+            return r.headers["Set-Cookie"].split(";")[0]
+
+    def get(self, path, name, lang="hr"):
+        import urllib.request
+        cookie = self.who[name] + (f"; {self.i18n.COOKIE}={lang}" if lang != "hr" else "")
+        with self._open(urllib.request.Request(self.base + path, headers={"Cookie": cookie})) as r:
+            return r.code, r.read().decode("utf-8", "replace")
+
+    def setUp(self):
+        self.run_ui.pagecache.clear()
+        self.enterContext(mock.patch.dict(self.roles.PAGES, {"/trziste": "osnovni"}))
+        self.queued = []
+        self.enterContext(mock.patch.object(self.i18n, "_queue",
+                                            lambda key, label=False: self.queued.append(key)))
+
+    BLOCK = ("trziste-tokeni", "pri-only", "tz-more", "Vremenska crta", "tz-fig", "tz-seg", "Tržište i tokeni")
+    PATHS = ("/trziste", "/trziste?d=30")
+
+    def rule(self):
+        """A distinctive phrase of the BTC colour rule (market/trziste.RULE_HR), which only friends and above read."""
+        phrase = self.T.RULE_HR[:16]
+        self.assertEqual(phrase, "BTC je zelen kad")
+        return phrase
+
+    def assert_stripped(self, body, who):
+        for s in self.BLOCK + (self.rule(), "Market and tokens", "Timeline"):
+            self.assertNotIn(s, body, (who, s))
+        self.assertIn('<div class="ms ms-app-hr" lang=hr translate=no>', body, who)     # the card and the chart
+        self.assertIn('id="gf-ms-app-en"', body, who)
+        self.assertTrue(body.rstrip().endswith("</body></html>"), who)                  # nothing after it was cut
+        self.assertIn("</main>", body, who)
+
+    def assert_whole(self, body, who, opened):
+        self.assertEqual(body.count('<details class="tz-more pri-only r-pri" id="trziste-tokeni"'
+                                    + (" open>" if opened else ">")), 1, who)
+        for s in ("tz-fig", "tz-seg", "BTC"):
+            self.assertIn(s, body, (who, s))
+        self.assertIn('<div class="ms ms-app-hr" lang=hr translate=no>', body, who)
+        self.assertLess(body.index("ms-app-hr"), body.index("trziste-tokeni"), who)     # the card first, the block last
+        self.assertTrue(body.rstrip().endswith("</body></html>"), who)
+
+    def test_the_basic_role_never_receives_the_analysis(self):
+        for path in self.PATHS:
+            code, body = self.get(path, "Ana")
+            self.assertEqual(code, 200, path)
+            self.assert_stripped(body, ("Ana", "hr", path))
+            self.assertIn("<h1>Tržište</h1>", body)
+            self.assertIn("<title>Tržište · MemeSonar</title>", body)
+            code, body = self.get(path, "Ana", "en")
+            self.assertEqual(code, 200, path)
+            self.assert_stripped(body, ("Ana", "en", path))
+            self.assertIn("<h1>Market</h1>", body)
+            self.assertIn("<title>Market · MemeSonar</title>", body)
+            self.assertIn("<html lang=en", body.replace('"', ""))
+
+    def test_a_friend_and_the_admins_keep_it(self):
+        for name in ("Ivan", "Marko", "Jure"):
+            for path in self.PATHS:
+                code, body = self.get(path, name)
+                self.assertEqual(code, 200, (name, path))
+                self.assert_whole(body, (name, "hr", path), opened="d=" in path)
+                for s in ("Vremenska crta", self.rule(), "<summary>Tržište i tokeni: prate li tokeni tržište</summary>"):
+                    self.assertIn(s, body, (name, path, s))
+                code, body = self.get(path, name, "en")
+                self.assertEqual(code, 200, (name, path))
+                self.assert_whole(body, (name, "en", path), opened="d=" in path)
+                self.assertIn("<summary>Market and tokens: do tokens follow the market</summary>", body)   # static pair
+
+    def test_the_basic_english_view_sends_nothing_to_the_translator(self):
+        """15.10, 15.11 and test 9 of section 11: the block is cut out BEFORE the translation and every new Croatian
+        segment of the page is a checked-in pair, so the basic role's English view queues nothing at all."""
+        for path in self.PATHS:
+            self.assertEqual(self.get(path, "Ana", "en")[0], 200)
+        self.assertEqual(self.queued, [])
+        # while nothing is stored the note is shown instead of the card: a checked-in pair too
+        self.run_ui.pagecache.clear()
+        with mock.patch.object(U, "app_block", lambda data=None: ""):
+            body = self.get("/trziste", "Ana", "en")[1]
+            self.assertIn("<div class=empty>Market data is still being collected.</div>", body)
+            self.assertNotIn("ms-app-hr", body)
+            self.assertIn("<div class=empty>Podaci o tržištu se još skupljaju.</div>", self.get("/trziste", "Ana")[1])
+        self.assertEqual(self.queued, [])
+        # the seam does record: a friend's English view holds the analysis, as before this package
+        self.run_ui.pagecache.clear()
+        self.assertEqual(self.get("/trziste", "Ivan", "en")[0], 200)
+        self.assertTrue(any(k.startswith(self.rule()) for k in self.queued), self.queued[:5])
+        for k in ("Tržište · MemeSonar", "Tržište i tokeni: prate li tokeni tržište", "Podaci o tržištu se još skupljaju."):
+            self.assertNotIn(k, self.queued)
+
+    def test_requests_in_a_row_get_their_own_copy(self):
+        for lang in ("hr", "en"):
+            for order in (("Ana", "Ivan", "Ana", "Marko", "Ana"), ("Ivan", "Ana", "Ivan"), ("Jure", "Ana", "Jure")):
+                self.run_ui.pagecache.clear()
+                for path in self.PATHS + self.PATHS:
+                    for name in order:
+                        code, body = self.get(path, name, lang)
+                        self.assertEqual(code, 200, (lang, order, path, name))
+                        if name == "Ana":
+                            self.assert_stripped(body, (lang, order, path, name))
+                        else:
+                            self.assert_whole(body, (lang, order, path, name), opened="d=" in path)
+
+    def test_an_unknown_role_is_denied_the_block(self):
+        """Denied by default: every role that is not at least a friend gets the copy without the block."""
+        roles = self.roles
+        roles.PAGES.pop("/trziste", None)            # inside setUp's patch.dict: no rule names the page
+        with mock.patch.object(roles, "role",
+                               lambda name, f=roles.role: "gost" if (name or "").lower() == "ana" else f(name)):
+            for lang in ("hr", "en"):
+                for path in self.PATHS:
+                    code, body = self.get(path, "Ana", lang)
+                    self.assertEqual(code, 200, (lang, path))
+                    self.assert_stripped(body, ("gost", lang, path))
+            self.assert_whole(self.get("/trziste", "Ivan")[1], "Ivan", opened=False)
+
+    def test_the_strip_leaves_the_rest_of_the_page(self):
+        from ui import admstrip
+        self.assertEqual(self.run_ui.PRI_DIJELOVI, ("/trziste",))
+        for path in self.PATHS:
+            whole = self.get(path, "Jure")[1]
+            tail = whole[whole.rindex("</main>"):]
+            self.assertGreater(len(tail), 1000)                               # the bottom bar and the page scripts
+            cut = admstrip.strip(whole, "pri-only")
+            self.assertNotIn("trziste-tokeni", cut)
+            self.assertTrue(cut.endswith(tail))                               # balanced: nothing after the block is lost
+            self.assertEqual(len(whole) - len(cut),
+                             len(whole[whole.index('<details class="tz-more pri-only r-pri"'):whole.rindex("</main>")]))
+            code, raw = self.run_ui._no_pri(200, whole.encode("utf-8"), None)
+            self.assertEqual((code, raw.decode("utf-8")), (200, cut))
+
+    def test_launchpads_page_is_not_touched(self):
+        for name in ("Ana", "Ivan", "Jure"):
+            code, body = self.get("/market", name)
+            self.assertEqual(code, 200, name)
+            for s in ("trziste-tokeni", "pri-only", "ms-app-hr"):
+                self.assertNotIn(s, body, (name, s))
+
+
 if __name__ == "__main__":
     unittest.main()
