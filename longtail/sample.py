@@ -46,6 +46,7 @@ PUBLIC_GAP_S = 6.0    # seconds between two calls of the load: about 10 calls a 
 RETRY_WAIT_S = 60     # the client gave up on a call (its own five tries): wait this long, then the same call again
 RETRY_ROUNDS = 3      # that many waits in a row without an answer and the load stops; the next run continues
 UNREACHABLE = "CoinGecko unreachable"   # how longtail.gecko's RuntimeError starts after its five tries
+PROGRESS_EVERY = 10   # 14.12. (clean-clone check): one line per this many pools; a 20 to 40 minute load is not silent
 LIST_URL = "https://memesonar.app/graduation-survival/sample.tsv"   # the live site's list (ui/longtailpub.SAMPLE)
 MAX_LIST_BYTES = 1_000_000   # 200 rows are about 30 KB
 
@@ -239,6 +240,8 @@ def load(con, rows, gk, now=None, log=print, rpc=None):
         con.execute("INSERT OR IGNORE INTO candles VALUES (?,?,0,0,0,0,0)", (pool, -1))   # marker, as in finalize
         con.commit()
         read += 1
+        if read % PROGRESS_EVERY == 0 and read < len(pools):
+            log(f"sample: {read} of {len(pools)} pools read")
     collect.set_grad_price(con)
     paths = sum(1 for p in pools if con.execute("SELECT 1 FROM candles WHERE pool=? AND ts>0 LIMIT 1",
                                                 (p,)).fetchone())
