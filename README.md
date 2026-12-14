@@ -107,10 +107,12 @@ site serves this list at https://memesonar.app/graduation-survival/sample.tsv, a
 so every graduation in it has its full first 7 days; `longtail/sample_pools.tsv`, when it is in your copy, is that
 file as downloaded. The list holds only public pool and token addresses with their launchpad and creation time;
 `sample` re-reads each pool from the public GeckoTerminal API (CoinGecko's keyless on-chain API) and stores its first
-7 days of hourly candles in `longtail_sample/survival.db`. For 200 pools we estimate about 210 keyless calls and
-about 8 minutes (an estimate from the client's pacing, not yet measured; the public API allows about 30 calls a
-minute); the command prints its own count for your list before it starts. Pools the public API returns nothing for
-drop out of the numbers, exactly as in production. It also writes the static report to
+7 days of hourly candles in `longtail_sample/survival.db`. For 200 pools it plans about 210 keyless calls and prints
+"about 8 min", an estimate from the client's own pacing; the command prints its own count for your list before it
+starts. It can take longer: when the public API answers "too many requests" the client waits and tries again, and
+our own run on 14 December 2026 took about 30 minutes that way. A load that was stopped continues with the pools it
+has not read yet when you run the command again. Pools the public API returns nothing for drop out of the numbers,
+exactly as in production. It also writes the static report to
 `longtail_sample/site/index.html`. `serve` serves only the tracker pages (English, Croatian and the judges' card)
 and the token check page (step 5) from that database, on 127.0.0.1 only.
 
