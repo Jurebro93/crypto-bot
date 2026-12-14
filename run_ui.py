@@ -434,6 +434,19 @@ def _no_free(code, raw, gz):
     return code, admstrip.strip(body.decode("utf-8"), "plan-free").encode("utf-8")
 
 
+# 14.12. (val 2, spoji-trziste): pages with a part only friends and above may receive (class pri-only on the element).
+# The part is cut out of the copy every lower role gets BEFORE the page is translated, so its text is neither in that
+# reader's HTML nor sent to the translator for him. A package that needs such a part on another page adds the path.
+PRI_DIJELOVI = ("/trziste",)
+
+
+def _no_pri(code, raw, gz):
+    """14.12.: (code, html bytes) of a cached page without its pri-only elements (the friends' analysis on /trziste)."""
+    from ui import admstrip
+    body = raw if raw is not None else gzip.decompress(gz)
+    return code, admstrip.strip(body.decode("utf-8"), "pri-only").encode("utf-8")
+
+
 def _no_admin(code, raw, gz):
     """(code, html bytes) of a cached page without its adm-only elements."""
     from ui import admstrip
@@ -1192,12 +1205,16 @@ class Handler(BaseHTTPRequestHandler):
         # gets the self-refreshing "being built" page at once, instead of a request that hangs 60-180 s (Cloudflare
         # gives up at 100 s) while the child renders
         fetch = (lambda k, b: pagecache.get_bg(k, b, lambda: _building_html(path))) if heavy_page else pagecache.get
-        if self.lang == "hr":
-            code, raw, gz = fetch(key, mk)
-        else:   # English = the (pre-rendered) Croatian page translated, so it is as fast as the Croatian one
-            code, raw, gz = fetch(key, mk)   # cached Croatian page, then translated
-            if code == 200:
-                code, raw, gz = pagecache.get(key + (self.lang,), lambda r=raw, g=gz: english(r, g, self.lang), light=True)
+        code, raw, gz = fetch(key, mk)   # the cached Croatian page, the same for every role
+        # 14.12. (val 2, spoji-trziste): a part for friends and above is cut out first, for every role below a friend
+        # (an unknown role too: denied by default). The key carries it, so every copy made below (English, noadm,
+        # noown, nofree) is this role group's own and none is served across roles.
+        if (AUTH and code == 200 and path in PRI_DIJELOVI
+                and roles.RANK.get(self.role, 0) < roles.RANK["prijatelj"]):
+            key = key + ("nopri",)
+            code, raw, gz = pagecache.get(key, lambda c=code, r=raw, g=gz: _no_pri(c, r, g), light=True)
+        if self.lang != "hr" and code == 200:   # English = the (pre-rendered) Croatian page translated, as fast as it
+            code, raw, gz = pagecache.get(key + (self.lang,), lambda r=raw, g=gz: english(r, g, self.lang), light=True)
         if AUTH and self.role != "admin":   # non-admins get a copy without the adm-only parts (audit 4.11. §4.2)
             code, raw, gz = pagecache.get(key + (self.lang, "noadm"), lambda c=code, r=raw, g=gz: _no_admin(c, r, g))
         elif AUTH and not _owner(self.user):   # 25.11.: an admin who is not the owner: without the own-only parts
