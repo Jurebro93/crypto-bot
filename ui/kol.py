@@ -1519,6 +1519,42 @@ def _kako():
             + "".join(f"<li>{esc(x)}</li>" for x in lines) + "</ul>")
 
 
+# the public trader leaderboards kol/idents.py reads, by the name their own sites use
+VEZA_SRC = {"kolscan": "KOLscan", "solanatracker": "Solana Tracker", "fomo": "FOMO"}
+
+
+def _veza(con, k, handle, s):
+    """14.12. (val 2, spoji-influenceri; owner, 27.11.: a wallet is tied to an X account only for public tracked
+    influencers, as a "possible link" with its evidence, never on a public page): two or three sentences behind "Više"
+    of the app profile. "" unless ALL hold: an X account (no Telegram channel, no wallet-only page), not a bot, it has
+    a public profile (ui/public.known_handles) and a public trader leaderboard we read lists a wallet under its handle
+    (kol_ids; one small query). The evidence is the name of that leaderboard and, when counted, how many of the called
+    tokens the wallet bought. No wallet address, no explorer link, no table (the admin has the trades on
+    /kol/<ime>/vise). No public function calls this. Never raises."""
+    from ui import redak as R
+    try:
+        if handle.startswith(("tg:", "w:")) or k.get("bot"):
+            return ""
+        from ui import public
+        if handle.lower() not in public.known_handles():
+            return ""
+        src = sorted({VEZA_SRC[x] for x, in con.execute("SELECT DISTINCT source FROM kol_ids WHERE lower(twitter) = ?",
+                                                        (handle.lower(),)) if x in VEZA_SRC})
+        if not src:
+            return ""
+        names = _n(", ".join(src))   # one element whatever the number of leaderboards: one dictionary entry each way
+        out = (str(R.section("Moguća veza s novčanikom", sid="veza")) + "<p class=ms-hint>"
+               + (f"Javna ljestvica trgovaca ({names}) vodi" if len(src) == 1 else
+                  f"Javne ljestvice trgovaca ({names}) vode")
+               + " jedan novčanik pod imenom ovog računa. To je moguća veza, a ne dokaz da je novčanik njegov.</p>")
+        if s.get("bought"):
+            out += f"<p class=ms-hint>Taj je novčanik kupio {_n(int(s['bought']))} od tokena koje je račun zvao.</p>"
+        return out
+    except Exception as e:  # noqa: BLE001 - the profile stands without it
+        print(f"kol: moguća veza: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
 def profile(con, k, handle, now=None):
     """/kol/<ime>. 8.12. (revizija, prijedlog 9): dva ekrana (_follow: presuda praćenja s tri broja i do tri razloga,
     zatim graf prvih poziva), a sve dosadašnje iza "Više" u istom HTML-u: prvi sat iz minutnih svijeća (10.11., Jure,
@@ -1618,14 +1654,16 @@ def profile(con, k, handle, now=None):
         first, chart, numbers, days = fol
         two = f"<div class=kl-g2><div>{first}</div><div>{chart}</div></div>" if chart else first
         # 14.12. (val 2, spoji-influenceri): behind "Više", first what the layout names (IZGLED: "Više: svi pozivi ·
-        # s kim zove zajedno · kako mjerimo"): one row of links, then "Brojke", who he calls with, how we measure
+        # s kim zove zajedno · kako mjerimo"): one row of links, then "Brojke", who he calls with, how we measure,
+        # and for a public tracked influencer the possible link with a wallet (_veza)
         from ui import kolprati as KP
         ml = KP.TXT["hr"]["more_links"]
         zajedno, kako = _zajedno(con, handle, days), _kako()
         links = ([(f"/kol/{q}/pozivi", ml[0])] + ([("#zajedno", ml[1])] if zajedno else []) + [("#kako", ml[2])])
         nav = ("<p class=kl-links>" + " · ".join(f'<a href="{esc(h)}">{esc(x)}</a>' for h, x in links) + "</p>")
         old = (two + "<details class=kl-vise id=ostalo><summary><span>Više<small>prvi sat nakon poziva, zadnji pozivi, "
-               f"s kim zove</small></span></summary>{nav}{numbers}{zajedno}{kako}{old}</details>" + VISE_JS)
+               f"s kim zove</small></span></summary>{nav}{numbers}{zajedno}{kako}{_veza(con, k, handle, s)}{old}</details>"
+               + VISE_JS)
     body = f'<div class="ms-page ms-wide kl"><style>{KL_CSS}{kolchart.CSS}</style>{head}{warn}{old}</div>'
     return kname(handle), _calm(body)
 
