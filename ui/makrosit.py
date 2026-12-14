@@ -1480,8 +1480,10 @@ def now_html(lang, M, cs, mkt, lt):
         v = ((mkt.get("ser") or {}).get("dex") or {}).get(mkt["day"])
         if isinstance(v, (int, float)):
             rows.append(t["fx_dex"].format(v=usd(v, lang), d=day_txt(mkt["day"], lang)))
+    fr = None
     if "funding" in cs:
-        rows.append(t["fx_fund"].format(v=cs["funding"]["value"], s=_first(cs["funding"]["line"])))
+        fr = t["fx_fund"].format(v=cs["funding"]["value"], s=_first(cs["funding"]["line"]))
+        rows.append(fr)
     if "ls" in cs:
         rows.append(t["fx_ls"].format(s=cs["ls"]["line"]))
     sv = survival(lt)
@@ -1494,6 +1496,8 @@ def now_html(lang, M, cs, mkt, lt):
         li = f"<b>{esc(lab)}</b>: {esc(rest)}"
         if r is st:   # 14.12. (credit): the tracker's number is measured on CoinGecko's on-chain data
             li += f" <a href={SURV_PUB[lang]}>{esc(t['fx_surv_a'])} →</a>{cg_credit(lang)}"
+        elif r is fr and "funding" in cg_cards(M, cs):   # the funding card's number, with its credit while CoinGecko
+            li += cg_credit(lang)                          # stands in for an exchange (as on the card below)
         items.append(f"<li>{li}</li>")
     try:
         chart = graf.html(NOW_ID, None, {"tabs": now_tabs(lang, M, cs, mkt, sv), "tabs_label": t["tabs"]}, lang)

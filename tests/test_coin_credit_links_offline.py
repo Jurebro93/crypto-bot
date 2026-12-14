@@ -11,8 +11,9 @@
 3. The Graduation section: the summary of "More" names it when the page has one, the script that opens "More" for a
    fragment is still there, and the similar group's count reads as on the token check (same numbers).
 4. /macro-situation: the credit in the Bitcoin dominance card, under the big exchanges' volume in "What moves
-   together", next to the tracker's survival line, and in the funding and open interest cards only while CoinGecko's
-   fallback stands in for an exchange. /solana-meme-coins shows no CoinGecko API data and carries no credit.
+   together", next to the tracker's survival line, and in the funding and open interest cards (and next to the funding
+   line of "Market now") only while CoinGecko's fallback stands in for an exchange. /solana-meme-coins shows no
+   CoinGecko API data and carries no credit.
 
 Fixtures: tests/test_tokenstranice_offline.py (databases), tests/test_makrosit_offline.py (the macro readings)."""
 import html as H
@@ -320,6 +321,18 @@ class Macro(TM.Base):
             self.assertIn(f"{link} →</a>{LINE[lang]}</li>", html, lang)        # next to the tracker's number
             self.assertEqual(html.count(PHRASE), 1)
             self.assertNotIn(PHRASE, U.now_html(lang, {}, {"ls": {"line": "x: y"}}, None, None), lang)
+
+    def test_funding_line_of_market_now_while_the_fallback_stands_in(self):
+        """The "Market now" funding line prints the funding card's number: the credit follows it only while
+        CoinGecko's /derivatives reading stands in for Binance or Bybit (the same rule as the card)."""
+        ok, late = {"stale": False}, {"stale": True}
+        cs = {"funding": {"value": "+0.0100%", "line": "Positive: longs pay shorts. More."}}
+        for lang in ("en", "hr"):
+            fb = U.now_html(lang, {"status": {"binance": late, "bybit": ok, "cg_deriv": ok}}, cs, None, None)
+            self.assertIn(f"Positive: longs pay shorts.{LINE[lang]}</li>", fb, lang)
+            self.assertEqual(fb.count(PHRASE), 1)
+            for st in ({"binance": ok, "bybit": ok, "cg_deriv": ok}, {"binance": late, "bybit": ok, "cg_deriv": late}):
+                self.assertNotIn(PHRASE, U.now_html(lang, {"status": st}, cs, None, None), (lang, st))
 
 
 class CoinList(TT.Base):
