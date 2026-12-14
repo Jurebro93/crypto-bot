@@ -104,6 +104,12 @@ POD = {
 }
 # where a possible item lives while it is not one of the five (its own pages follow it there)
 DOM = {"/wallets": "/tokens", "/vodic": "/racun"}
+# 14.12. (val 2, spoji-tokeni; prijedlog 7, vlasnik: "Prekidač Tokeni | Novčanici"): two views of one thing share a
+# switch at the start of the row of links (pod_links), under either menu (PET with or without the second view as its
+# own item). Another package adds its own pair as one more tuple.
+DVA = (("/tokens", "/wallets"),)
+# an address that is a filter of another page's list gets that page's row of links (the BNB chip of the token list)
+ISTI = {"/bnb/tokeni": "/tokens"}
 
 
 def strana(href):
@@ -421,16 +427,44 @@ def bottom_bar(path, cur=None):
     return "<nav class=bbar aria-label='Brzi izbornik'>" + "".join(out) + "</nav>"
 
 
+def _dva(path):
+    """(pair, side) when `path` is one side of a two-view pair (DVA) or a page listed under that side (POD), else
+    None."""
+    for pair in DVA:
+        for side in pair:
+            if path == side or path in POD.get(side, ()):
+                return pair, side
+    return None
+
+
 def pod_links(path):
     """The row of links under the top bar on the page of a menu item and on the pages listed under it: the item and
     its pages, the open one lit, so every page is two taps away (the item, then its link). "" on Pregled, on detail
-    pages (a token, a wallet) and under Račun, whose own page is the list."""
+    pages (a token, a wallet) and under Račun, whose own page is the list.
+    14.12. (val 2, spoji-tokeni): on the two views of a pair (DVA) and the pages under them the row starts with the
+    switch of the pair, the open view lit, followed by that view's own pages (and, when both views live under one
+    menu item, the other view's pages, so none of them becomes a third tap). On a page under a view two links are
+    lit on purpose: the view in the switch (no aria-current) and the open page (aria-current)."""
+    real = path                       # the open address: only a link to it carries aria-current
+    path = ISTI.get(path, path)
     top = top_of(path)
     if not top or top == PET[-1]:
         return ""
     kids = dict(stablo()).get(top, [])
     if not kids or path not in (top, *kids):
         return ""
+    dva = _dva(path)
+    if dva:
+        pair, side = dva
+        own = list(POD.get(side, ()))
+
+        def a(h, on):
+            return (f'<a href="{h}" class="{(("on" if on else "") + _role_cls(h)).strip()}"'
+                    + (' aria-current="page"' if h == real else "") + f'>{esc(strana(h)["name"])}</a>')
+        row = [h for h in own + [k for k in kids if k not in pair and k not in own] if strana(h)]
+        links = ("<span class=ms-par>" + "".join(a(h, h == side) for h in pair if strana(h)) + "</span>"
+                 + "".join(a(h, h == path) for h in row))
+        return f'<nav class=ms-pod aria-label="{esc(strana(top)["name"])}">{links}</nav>'
     row = [h for h in (top, *kids) if strana(h)]
     links = "".join(f'<a href="{h}" class="{(("on" if h == path else "") + _role_cls(h)).strip()}"'
                     + (' aria-current="page"' if h == path else "") + f'>{esc(strana(h)["name"])}</a>' for h in row)
@@ -451,6 +485,8 @@ BAR_CSS = """
  color:var(--mut);font-size:14px;line-height:1.3;font-weight:500;text-decoration:none;white-space:nowrap}
 .ms-pod a:hover{border-color:var(--line2);color:var(--fg)}
 .ms-pod a.on{background:var(--fg);border-color:var(--fg);color:#fff;font-weight:600}
+.ms-par{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card)}
+.ms-pod .ms-par a{border:0;border-radius:0}
 html.adm .nadm{display:none!important}
 /* a row to a public page: its Croatian and its English address are both in the page, the page's language shows one */
 html[lang=en] a.l-hr,html:not([lang=en]) a.l-en{display:none!important}

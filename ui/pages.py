@@ -403,7 +403,11 @@ def _wallets_hint():
         + '<p class="ms-hint adm-only" style="margin-top:4px">' + rd.h(
         f"U plusu i na novijima: u plusu na {r['min_closed']}+ zatvorenih prije reza od {r['cut_days']} dana (pola ili više "
         f"u plusu) i opet u plusu poslije njega. Kopirljiv: drži {r['min_hold_min']}+ min, do {r['max_tpd']} tradeova "
-        "dnevno, nije bot ni sniper. Zarada je njegova, na lancu, ne naša kopija. ") + links)
+        "dnevno, nije bot ni sniper. Zarada je njegova, na lancu, ne naša kopija. ") + links
+        # 14.12. (val 2, spoji-tokeni): this is the one wallet list, so the BNB Chain wallets (another address format,
+        # their own table) are one tap from it. A paragraph of its own, seen by every role: a third link in the line
+        # above would make that sentence a new segment of the English app
+        + '<p class="ms-hint" style="margin-top:4px"><a href="/bnb#novcanici">BNB Chain novčanici</a></p>')
 
 
 def _activity_rows(n=40, hours=48, now=None):

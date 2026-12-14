@@ -689,6 +689,7 @@ MC_CSS = """<style>
 }
 #mc-root .ms-seg a{white-space:normal;line-height:1.2;padding:7px 3px;display:flex;align-items:center;justify-content:center}
 @media(max-width:520px){#mc-root .ms-seg a{font-size:14px}}
+#mc-root .ms-seg+.ms-seg{margin-top:8px}
 </style>"""
 
 MC_JS = r"""<script>(()=>{const q=document.getElementById('tk-q'),root=document.getElementById('mc-root');if(!q||!root)return;

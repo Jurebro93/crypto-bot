@@ -1,10 +1,11 @@
 """BNB Chain as the second network of the product (29.11., vlasnik: "počni prikazivati [BNB] kao drugu mrežu. Počni
 prikazivati BNB tokene.").
 
-  * The network switch "Solana | BNB Chain" is shown only on the coin lists: the app's Tokeni page and BNB token list
-    (app_switch) and the public Solana and BNB coin lists (public_switch). A single coin's page (app or public, Solana or
-    BNB) has no switch, only its link back to the list (owner, 8.12.: a coin belongs to one network). Solana stays the
-    default; the choice is the address, never a cookie:
+  * The network switch "Solana | BNB Chain" is shown only on the coin lists: the public Solana and BNB coin lists
+    (public_switch) and, while ui/tokens.MREZA_PILL is on, the app's Tokeni page and BNB token list (app_switch;
+    14.12., val 2: off, the chip "BNB" of the one token list is the network choice there). A single coin's page (app
+    or public, Solana or BNB) has no switch, only its link back to the list (owner, 8.12.: a coin belongs to one
+    network). Solana stays the default; the choice is the address, never a cookie:
       app      /tokens                      | /bnb/tokeni, /bnb/token/<0x…>
       public   /solana-meme-coins, /coin/x  | /bnb-chain-meme-coins, /bnb-chain/coin/<0x…>   (and /hr/… twins)
   * The BNB token list and token page read bnb.db only through bnb/pogled.py (read-only, what the bnb job stored);
@@ -184,7 +185,9 @@ def _app_row(t):
 
 
 def app_list(qs=None, now=None):
-    """/bnb/tokeni: the BNB Chain memecoins we follow (title, body)."""
+    """/bnb/tokeni: the BNB Chain memecoins we follow (title, body). 14.12. (val 2, spoji-tokeni): the list is the
+    fourth chip of the one token list, so it prints the chips of the Tokeni page (ui/tokens.switch) with "BNB" lit,
+    above its own three views; the network pill is printed only while ui/tokens.MREZA_PILL is on."""
     from ui import redak as R
     from ui import tokens as TK
     now = now or time.time()
@@ -192,9 +195,11 @@ def app_list(qs=None, now=None):
     view = view if view in dict(VIEWS) else "mcap"
     store, pogled = _data()
     rows = pogled.token_list(LIST_N, now=now) if store.ro() is not None else []
-    b = [TK.MC_CSS, APP_CSS, '<div class="ms-page ms-wide" id="mc-root">', R.top("BNB Chain tokeni"), app_switch("bnb")]
+    chips = TK.switch(APP_LIST)
+    b = [TK.MC_CSS, APP_CSS, '<div class="ms-page ms-wide" id="mc-root">', R.top("BNB Chain tokeni"),
+         app_switch("bnb") if TK.MREZA_PILL else ""]
     if not rows:
-        b += [f'<div class=bm-wait>{WAIT_HR} Popis BNB Chain meme tokena pojavi se ovdje čim bude spremljen prvi '
+        b += [chips, f'<div class=bm-wait>{WAIT_HR} Popis BNB Chain meme tokena pojavi se ovdje čim bude spremljen prvi '
               'prolaz.</div>', OWNER_LINK, "</div>"]
         return "BNB Chain tokeni", "".join(b)
     seen = pogled.as_of(rows)   # 8.12.: the oldest row's values (no row is older than what the page says)
@@ -206,6 +211,7 @@ def app_list(qs=None, now=None):
         b.append(f'<p class="ms-sub">{esc("Osvježeno " + R.ago(seen, now))}</p>')
     if pogled.stale(rows, now):
         b.append(f'<p class="bm-note">{esc(STALE["hr"])}</p>')
+    b.append(chips)
     b.append(R.seg([(APP_LIST if k == "mcap" else f"{APP_LIST}?v={k}", lab) for k, lab in VIEWS],
                    APP_LIST if view == "mcap" else f"{APP_LIST}?v={view}"))
     b.append(TK.SEARCH)
