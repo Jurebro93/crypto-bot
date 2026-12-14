@@ -267,6 +267,18 @@ class Run(unittest.TestCase):
         self.assertIsNotNone(glossary.page_key("/trziste"))
         from ui import tokens
         self.assertIn('href="/trziste"', tokens.TRZISTE_LINK)
+        # 14.12. (val 2, spoji-trziste, last step): every role opens the page, and what every role reads about it
+        # (the menu description, the intro) carries no number, threshold or rule: the rule text stays in the block
+        from league import roles
+        for role in roles.ROLES:
+            self.assertIsNone(roles.deny_get("/trziste", role), role)
+        self.assertIsNone(html._alt("/trziste"))                    # no second menu link for the basic role
+        self.assertEqual(html._role_cls("/trziste"), "")
+        for text in (html.strana("/trziste")["desc"], *html.INTRO["/trziste"]):
+            self.assertNotRegex(text, r"\d|%")
+            for word in ("zelen", "crven", "žut", "prosjek", "barem", "prag"):
+                self.assertNotIn(word, text.lower(), (word, text))
+            self.assertNotIn("—", text)
 
     def test_mcp_tool(self):
         from ui import mcpapi
