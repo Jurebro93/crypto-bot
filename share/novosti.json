@@ -1,6 +1,11 @@
 [
  {
   "datum": "2026-12-14",
+  "naslov": "Stranice coina i makro situacija: izvor podataka i ispravne poveznice",
+  "tekst": "Na stranici coina ime influencera vodi na njegovu stranicu samo kad ona postoji, pa više nema poveznica koje završe greškom. Ispod grafa cijene piše odakle su dnevne svijeće, a uz graf, popis burzi i dijelove makro situacije koji dolaze s CoinGecka stoji oznaka „Data by CoinGecko API”. Odjeljak o bondanju naveden je u bloku „Više”. Na trackeru je objašnjeno zašto se broj živih nakon 7 dana malo razlikuje među dijelovima stranice, provjera tokena kad Solana čvor ne odgovori pokaže zadnje čitanje s vremenom kad je napravljeno, a stranica novčanika ima rečenicu o tome kako čitati novčanik koji je među prvim kupcima mnogih bondanja."
+ },
+ {
+  "datum": "2026-12-14",
   "naslov": "Hackathon: jasnije stranice pred predaju",
   "tekst": "Na stranici za suce demo video je sada gumb odmah ispod naslova, a uvod kaže da se preživljavanje nakon 30, 60 i 90 dana još skuplja (prva vrijednost oko 5. siječnja 2027.). Oznaka izvora „Data by CoinGecko API” stoji ispod svakog dijela trackera i stranica pobjednika koji prikazuje brojke. Provjera tokena čitanje sa Solane pokuša još jednom kad čvor ne odgovori na vrijeme. Svaki okvir s izmjerenim postocima u sebi ima „Not financial advice”, a nekoliko naslova i rečenica točnije kaže što brojke broje: kreatori, prvi kupci, živi nakon 7 dana i holderi."
  },

@@ -242,7 +242,7 @@ class PublicPage(Base):
         code, html = self.html("/coin/mida")
         self.assertEqual(code, 200)
         for s in ("Mida Coin (MIDA)", "Statistics", "Typical daily range", "What the numbers say", "Who called it",
-                  "@goodcaller", "/influencer/goodcaller", "Telegram: alphachan", "/telegram/alphachan",
+                  "@goodcaller", "Telegram: alphachan", "/telegram/alphachan",
                   "https://x.com/goodcaller/status/123456789", "1 newer calls from the last 24 hours are for members",
                   "Holders", "Team + insiders", "Binance", "listed", "Listing signals (older than 24 hours)", "OKX",
                   "Insiders and smart money", "What members see on top", "Feedback", "<svg", "FAQPage",
@@ -252,9 +252,12 @@ class PublicPage(Base):
             self.assertNotIn(s, html, s)
         self.assertNotIn("noindex", html)
         hr = self.html("/hr/coin/mida")[1]
-        for s in ("Tko ga je zvao", "Statistika", "Što kažu brojke", "Povratne informacije", "/hr/influencer/goodcaller",
+        for s in ("Tko ga je zvao", "Statistika", "Što kažu brojke", "Povratne informacije", "@goodcaller",
                   "/hr/telegram/alphachan", "Tipičan dnevni raspon"):
             self.assertIn(s, hr, s)
+        # 14.12. (dead links): goodcaller has no public influencer page here (no scored row), so the name is not a link
+        # (tests/test_coin_credit_links_offline.py checks both sides of the rule)
+        self.assertNotIn("/influencer/goodcaller", html + hr)
 
     def test_no_forbidden_content(self):
         os.environ["OPENAI_API_KEY"] = SECRET

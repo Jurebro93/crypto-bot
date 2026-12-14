@@ -111,6 +111,8 @@ T = {
         fx_surv="New tokens: of the tokens that left the curve in {m}, {p} are alive after 24 hours.",
         fx_surv_lp="New tokens: of the {lp} tokens that left the curve in {m}, {p} are alive after 24 hours.",
         fx_surv_a="How we count",
+        # 14.12. (credit): the one piece of "What moves together" that is CoinGecko's, named above its credit line
+        kor_cg="Volume on the big exchanges: the spot volume of Binance, Coinbase, OKX and Bybit per day.",
         tabs="Chart", tab_dex="Solana volume", tab_fund="Funding", tab_fng="Fear and greed", tab_surv="New tokens",
         long_dex="Solana DEX volume per day", long_fund="Bitcoin funding per day",
         long_fng="Fear and greed index per day", long_surv="New tokens alive after 24 hours, by month",
@@ -171,6 +173,7 @@ T = {
         fx_surv="Novi tokeni: od tokena koji su u {m} izašli s krivulje, nakon 24 sata živo je {p}.",
         fx_surv_lp="Novi tokeni: od {lp} tokena koji su u {m} izašli s krivulje, nakon 24 sata živo je {p}.",
         fx_surv_a="Kako brojimo",
+        kor_cg="Volumen na velikim burzama: dnevni spot volumen Binancea, Coinbasea, OKX-a i Bybita.",
         tabs="Graf", tab_dex="Promet na Solani", tab_fund="Funding", tab_fng="Strah i pohlepa", tab_surv="Novi tokeni",
         long_dex="Promet na Solana DEX-ovima po danu", long_fund="Funding Bitcoina po danu",
         long_fng="Indeks straha i pohlepe po danu", long_surv="Novi tokeni živi nakon 24 sata, po mjesecu",
@@ -1045,13 +1048,38 @@ def draw(c, lang, keep=False):
 
 # ---------- page --------------------------------------------------------------------------------------------------------
 
-def card_html(c, lang):
+def cg_credit(lang):
+    """The "Data by CoinGecko API" line under a block whose numbers come through the CoinGecko API: the tracker's own
+    helper (ui/longtailpub.credit), '' when it cannot be read (a credit never takes the page down)."""
+    try:
+        from ui import longtailpub
+        return longtailpub.credit(lang)
+    except Exception as e:  # noqa: BLE001
+        print(f"makro situacija: credit: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
+def cg_cards(M, cs):
+    """Keys of the cards whose numbers come through the CoinGecko API today (14.12., credit): Bitcoin dominance always
+    (makrosit/collect.src_cg_global, /global); funding and open interest only while CoinGecko's /derivatives fallback
+    stands in for Binance or Bybit (makrosit/tumac: a late exchange and a fresh cg_deriv reading, as in _late)."""
+    st = M.get("status") or {}
+
+    def late(src):
+        return (st.get(src) or {}).get("stale", True)
+    out = {"dom"}
+    if not late("cg_deriv") and (late("binance") or late("bybit")):
+        out |= {"funding", "oi"}
+    return {k for k in out if k in cs}
+
+
+def card_html(c, lang, credit=False):
     t = T[lang]
     wide = " wide" if c["key"] in WIDE else ""
     sub = f"<span>{esc(c['sub'])}</span>" if c.get("sub") else ""
     keep = c["key"] in KEEP
     charts = "".join(draw(x, lang, keep) for x in c.get("charts") or [])
-    note = f"<p class=mnote>{esc(c['note'])}</p>" if c.get("note") else ""
+    note = (f"<p class=mnote>{esc(c['note'])}</p>" if c.get("note") else "") + (cg_credit(lang) if credit else "")
     return (f"<article class='msc{wide}' id={c['key']}><h3>{esc(c['title'])}</h3>"
             f"<div class=msv><b>{esc(c['value'])}</b>{sub}</div><p class=ml>{esc(c['line'])}</p>{charts}{note}"
             f"<details class=mx><summary><span>{t['explain']}</span><i class=chev aria-hidden=true></i></summary>"
@@ -1136,9 +1164,15 @@ def korel_html(lang, M):
     exp = (f"<details class=mx><summary><span>{esc(k['explain'])}</span><i class=chev aria-hidden=true></i></summary>"
            f"<dl><dt>{esc(k['what'])}</dt><dd>{esc(k['what_txt'])}</dd><dt>{esc(k['warn'])}</dt>"
            f"<dd>{esc(k['warn_txt'])}</dd></dl></details>")
+    # 14.12. (credit): the big exchanges' spot volume is CoinGecko's (makrosit/collect.src_cg_vol): its row, its column
+    # and the volume index chart. The credit names that piece, since the rest of the section has other sources.
+    ex = (any(c.get("rho") is not None and (key.startswith("exvol|") or key.endswith("|exvol0"))
+              for key, c in v["cells"].items()) or any(c.get("lb") == k.get("lb_ex") for c in v["charts"]))
+    cred = cg_credit(lang) if ex else ""
+    cred = f"<p class=mnote>{esc(T[lang]['kor_cg'])}</p>{cred}" if cred else ""
     return (f"<h2 class=s id=g-kor>{esc(k['h2'])}</h2><p class=gp>{esc(k['intro'])}</p>"
             f"<section class='msc kor'>" + (f"<ul class=kcl>{concl}</ul>" if concl else "") + notes
-            + f"{fig}<div class=kch>{charts}</div>{exp}"
+            + f"{fig}<div class=kch>{charts}</div>{cred}{exp}"
             f"<p class=kln><b>{esc(k['links'])}:</b> <span class=chips>{links}</span></p></section>")
 
 
@@ -1446,8 +1480,10 @@ def now_html(lang, M, cs, mkt, lt):
         v = ((mkt.get("ser") or {}).get("dex") or {}).get(mkt["day"])
         if isinstance(v, (int, float)):
             rows.append(t["fx_dex"].format(v=usd(v, lang), d=day_txt(mkt["day"], lang)))
+    fr = None
     if "funding" in cs:
-        rows.append(t["fx_fund"].format(v=cs["funding"]["value"], s=_first(cs["funding"]["line"])))
+        fr = t["fx_fund"].format(v=cs["funding"]["value"], s=_first(cs["funding"]["line"]))
+        rows.append(fr)
     if "ls" in cs:
         rows.append(t["fx_ls"].format(s=cs["ls"]["line"]))
     sv = survival(lt)
@@ -1458,8 +1494,10 @@ def now_html(lang, M, cs, mkt, lt):
     for r in rows:
         lab, _sep, rest = r.partition(": ")
         li = f"<b>{esc(lab)}</b>: {esc(rest)}"
-        if r is st:
-            li += f" <a href={SURV_PUB[lang]}>{esc(t['fx_surv_a'])} →</a>"
+        if r is st:   # 14.12. (credit): the tracker's number is measured on CoinGecko's on-chain data
+            li += f" <a href={SURV_PUB[lang]}>{esc(t['fx_surv_a'])} →</a>{cg_credit(lang)}"
+        elif r is fr and "funding" in cg_cards(M, cs):   # the funding card's number, with its credit while CoinGecko
+            li += cg_credit(lang)                          # stands in for an exchange (as on the card below)
         items.append(f"<li>{li}</li>")
     try:
         chart = graf.html(NOW_ID, None, {"tabs": now_tabs(lang, M, cs, mkt, sv), "tabs_label": t["tabs"]}, lang)
@@ -1497,7 +1535,8 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
         parts.append(f"<p class=ms-late>{esc(t['late'].format(s=', '.join(late)))}</p>")
     parts.append(now_html(lang, M, cs, mkt, lt))
     # the Hyperliquid whale card stays in view right after the chart, drawn exactly as before (KEEP)
-    kept = "".join(card_html(cs[k], lang) for k in KEEP if k in cs)
+    cg = cg_cards(M, cs)
+    kept = "".join(card_html(cs[k], lang, k in cg) for k in KEEP if k in cs)
     if kept:
         parts.append(f"<div class='ms-g one'>{kept}</div>")
     more = []
@@ -1521,7 +1560,7 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
         if not here:
             continue
         more.append(f"<h2 class=s id=g-{g}>{esc(t[head])}</h2>" + (f"<p class=gp>{esc(t[intro])}</p>" if intro else "")
-                    + "<div class=ms-g>" + "".join(card_html(c, lang) for c in here) + "</div>")
+                    + "<div class=ms-g>" + "".join(card_html(c, lang, c["key"] in cg) for c in here) + "</div>")
     if kor:
         more.append(kor)
     more.append(f"<h2 class=s id=g-edu>{esc(t['g_edu'])}</h2><p class=gp>{esc(t['edu_p'])}</p>{edu_html(lang)}")

@@ -845,6 +845,28 @@ class Page(unittest.TestCase):
         self.assertEqual(html.count("Rugs in the first 6 hours: measured for 2,085 of 2,100 graduations we saw live "
                                     "(collecting since 9 Dec 2025)."), 2)   # under #where and under #rugs
 
+    def test_the_rug_section_says_why_the_alive_counts_differ(self):
+        # 14.12. (second round): the tracker shows 3 of 100 alive at 7 days here, 33 of 1,473 under the curve and
+        # 2.3 % on the curve with no word on why; the same explanation as on /hackathon, once, under this split
+        want = {"en": ("The counts of alive at 7 days differ a little between the blocks of this page", "read in minutes",
+                       "no price at exactly that age", "from when we first saw it"),
+                "hr": ("Broj živih nakon 7 dana malo se razlikuje među dijelovima ove stranice",
+                       "pročitano u minutama", "nema cijenu točno u toj dobi", "prvi put vidjeli")}
+        for lang in ("en", "hr"):
+            html = self.page(lang)
+            sec = html[html.index("<h2 id=rugs"):html.index("<h2 id=creators")]
+            self.assertEqual(html.count(want[lang][0]), 1, lang)
+            self.assertIn(want[lang][0], sec)
+            self.assertLess(sec.index('id="fig-rugs"'), sec.index(want[lang][0]))
+            self.assertIn("<p class=lt-note id=why7>", sec)
+            note = sec.split("<p class=lt-note id=why7>", 1)[1].split("</p>", 1)[0]
+            for part in want[lang]:
+                self.assertIn(part, note)
+            self.assertNotIn("\u2014", note)
+        blk = self.block()
+        next(r for r in blk["rugs"]["rows"] if r["key"] == "all")["n"] = L.MIN_GROUP - 1   # no 7-day split shown
+        self.assertNotIn("id=why7", self.page("en", blk))
+
     def test_where_they_die(self):
         f = fig(self.page("en"), "where")
         txt = text(f)

@@ -32,6 +32,11 @@ T = {
     "en": dict(
         px="Price", mc="Market cap", all="All", rng="{n}D", hi="high", lo="low",
         ch_h="{sym} price history", ch_note="Daily closes and volume from our own data. Tap the chart for a day's numbers.",
+        # 14.12. (credit): what the chart of a coin whose closes are stored GeckoTerminal candles says instead
+        ch_gt="{what}: GeckoTerminal daily candles (CoinGecko's on-chain API), stored by us; a day without a candle is "
+              "our own price reading.", ch_gt_px="Daily closes", ch_gt_pxv="Daily closes and volume",
+        ch_gt_own=" Everything else drawn on it (range, calls, wallet buys) is MemeSonar's own measurement.",
+        ch_tap=" Tap the chart for a day's numbers.",
         ch_vol="Daily volume", ch_band="Range",
         sc_h="Every measured call on a timeline", sc_note="Each dot is one clean call: when it was posted and where the "
              "price was 24 hours later. Tap a dot for the token and the result.",
@@ -67,6 +72,10 @@ T = {
         px="Cijena", mc="Tržišna vrijednost", all="Sve", rng="{n} d", hi="vrh", lo="dno",
         ch_h="{sym}: povijest cijene", ch_note="Dnevna zatvaranja i promet iz naših podataka. Dodirni graf za brojke "
                                                "pojedinog dana.",
+        ch_gt="{what}: dnevne svijeće s GeckoTerminala (CoinGeckov on-chain API), spremljene kod nas; dan bez svijeće "
+              "naše je očitanje cijene.", ch_gt_px="Dnevna zatvaranja", ch_gt_pxv="Dnevna zatvaranja i promet",
+        ch_gt_own=" Sve ostalo na grafu (raspon, pozivi, kupnje novčanika) MemeSonarovo je mjerenje.",
+        ch_tap=" Dodirni graf za brojke pojedinog dana.",
         ch_vol="Dnevni promet", ch_band="Raspon",
         sc_h="Svaki izmjereni poziv na vremenskoj crti", sc_note="Svaka točka je jedan čisti poziv: kad je objavljen i "
              "gdje je cijena bila 24 sata kasnije. Dodirni točku za token i rezultat.",
@@ -269,7 +278,10 @@ def chart(cid, sym, series, lang):
     series: {"px": [(day ts, close)] or [(ts, o, h, l, c)], "vol": [(day ts, usd)], "band": [(ts, low, high[, end ts])],
     "marks": [(ts, "call" | "buy", count, label)]}, oldest first, every key optional. "mc" is accepted and not drawn:
     one axis per panel, and the market cap moves with the price. "" with fewer than two closes. The page appends
-    graf.assets() once. Never raises."""
+    graf.assets() once. Never raises.
+    14.12. (credit): "gt": True when the closes are stored GeckoTerminal daily candles (the caller knows its series).
+    The line under the title then says so instead of "from our own data", says which parts are MemeSonar's own, and
+    the "Data by CoinGecko API" line (ui/longtailpub.credit, the tracker's) follows the chart."""
     from ui import graf
     t = T[lang]
     try:
@@ -290,12 +302,19 @@ def chart(cid, sym, series, lang):
             ser.append({"kind": "band", "name": t["ch_band"], "fmt": "price", "data": list(series["band"])})
         if series.get("marks"):
             ser.append({"kind": "markers", "data": list(series["marks"])})
-        o = {"title": t["ch_h"].format(sym=sym), "note": t["ch_note"], "ranges": CHART_RANGES, "default": "30d"}
+        gt = bool(series.get("gt"))
+        note = t["ch_note"] if not gt else (
+            t["ch_gt"].format(what=t["ch_gt_pxv" if len(vol) >= 2 else "ch_gt_px"])
+            + (t["ch_gt_own"] if series.get("band") or series.get("marks") else "") + t["ch_tap"])
+        o = {"title": t["ch_h"].format(sym=sym), "note": note, "ranges": CHART_RANGES, "default": "30d"}
         out = graf.html(cid, ser, o, lang)
         if not out:   # under four closes no range tab can be drawn: the whole history in one view
             o.pop("ranges")
             o.pop("default")
             out = graf.html(cid, ser, o, lang)
+        if out and gt:
+            from ui import longtailpub
+            out += longtailpub.credit(lang)
         return out
     except Exception as e:  # noqa: BLE001 - the page never breaks over its chart
         print(f"chart {cid}: {type(e).__name__}: {e}"[:200], flush=True)

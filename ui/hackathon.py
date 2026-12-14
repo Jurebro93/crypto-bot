@@ -121,6 +121,8 @@ T = {
            "trade after 7 days (n = {n}, graduations seen from the start).",
         hl_wait="Rugs in the first 6 hours, slow deaths and survival to 7 days: collecting. The numbers appear here as "
                 "soon as enough graduations are 7 days old.",
+        # 14.12. (second round): under the headline, a link to the note on the 7-day counts (bl_why, id=why7)
+        hl_why="Why the counts of alive at 7 days differ a little on this page",
         # 9.12. (HK5): which part of the page answers which judging criterion
         ix_h="Judging criteria on this page:", ix_use="Usefulness", ix_cg="CoinGecko data", ix_sol="Solana",
         ix_exec="Execution", ix_design="Design and demo",
@@ -195,6 +197,10 @@ T = {
         sol_direct="Read straight from Solana (read-only JSON-RPC, no wallet, no signing):",
         sol_auth="mint and freeze authority of the token: {a} of the {p} pools in the store.",
         sol_auth_on="{k} of those {a} still had a mint or freeze authority set.",
+        # 14.12. (second round): the pools table holds every pool stored; the graduations are fewer (longtailpub.
+        # _pool_fates_today: a price path, analyze.is_grad on the starting value, analyze.first_per_token)
+        sol_pools="The store holds more pools than the tracker counts graduations: a token counts once, by its first "
+                  "pool, and only with a price path and a starting market value that fits a graduation.",
         sol_hold="share held by the largest accounts: {r} pools.",
         # 14.12. (judge check): the strongest chain read was missing here, and "0 pools" stood in its place
         sol_hold_none="share held by the largest accounts: no pool has this read from the Solana node so far (the "
@@ -210,8 +216,12 @@ T = {
                  "reads chain data only: no wallet connection, no transaction.",
         sol_code="The tracker's code on GitHub",
         # 8.12. (HK-PLUS-ULAZI): the token check, one line in "How Solana is used" and one in "For the judges"
-        sol_check="The token check reads Solana live for the token you check: one read-only call for the mint, the "
-                  "graduation pool and, for pump.fun tokens, the bonding-curve account, with the slot it was read at.",
+        # 14.12. (second round): the read is sent once more on a timeout, and a silent node no longer leaves the
+        # line empty when the same token was read in the last 10 minutes (longtail/check.py, LAST_READ_S)
+        sol_check="The token check reads Solana live for the token you check: one read-only request for the mint, "
+                  "the graduation pool and, for pump.fun tokens, the bonding-curve account, sent once more if the "
+                  "node does not answer in time, with the slot it was read at. If no answer comes, it shows the "
+                  "last read of that token from the past 10 minutes with its time, or says the read is unavailable.",
         run_check="Check one token yourself on the page {page}: paste the address of a token that just graduated. "
                   "From a clean copy, without a key:",
         # LT2 (9.12.): shown only when the store has what the sentence talks about
@@ -286,6 +296,7 @@ T = {
            "se još trguje nakon 7 dana (n = {n}, bondanja viđena od početka).",
         hl_wait="Rugovi u prvih 6 sati, spore smrti i preživljavanje do 7 dana: skupljamo. Brojke se pojavljuju ovdje "
                 "čim dovoljno bondanja bude staro 7 dana.",
+        hl_why="Zašto se broj živih nakon 7 dana malo razlikuje na ovoj stranici",
         ix_h="Kriteriji ocjenjivanja na ovoj stranici:", ix_use="Korisnost", ix_cg="CoinGecko podaci", ix_sol="Solana",
         ix_exec="Izvedba", ix_design="Dizajn i demo",
         src="Izvor:", src_hour="CoinGecko onchain OHLCV (GeckoTerminal), satne svijeće",
@@ -352,6 +363,8 @@ T = {
         sol_direct="Čitano izravno sa Solane (JSON-RPC samo za čitanje, bez novčanika, bez potpisa):",
         sol_auth="mint i freeze ovlast tokena: {a} od {p} poolova u bazi.",
         sol_auth_on="{k} od tih {a} još je imalo postavljenu mint ili freeze ovlast.",
+        sol_pools="U bazi je više poolova nego što tracker broji bondanja: token se broji jednom, po prvom poolu, i "
+                  "samo s putanjom cijene i početnom tržišnom vrijednošću koja odgovara bondanju.",
         sol_hold="udio najvećih računa: {r} poolova.",
         sol_hold_none="udio najvećih računa: zasad nijedan pool nema to čitanje sa Solana čvora (javni čvor ga "
                       "ograničava).",
@@ -365,8 +378,10 @@ T = {
         sol_note="Brojke preživljavanja dolaze iz CoinGeckova on-chain API-ja, ne iz izravnog čitanja Solane. Tracker "
                  "samo čita podatke s lanca: bez spajanja novčanika, bez transakcija.",
         sol_code="Kod trackera na GitHubu",
-        sol_check="Provjera tokena čita Solanu uživo za token koji provjeravaš: jedan poziv samo za čitanje, za mint, "
-                  "pool bondanja i, kod pump.fun tokena, račun bonding krivulje, uz slot u kojem je pročitano.",
+        sol_check="Provjera tokena čita Solanu uživo za token koji provjeravaš: jedan zahtjev samo za čitanje, za "
+                  "mint, pool bondanja i, kod pump.fun tokena, račun bonding krivulje, poslan još jednom ako čvor ne "
+                  "odgovori na vrijeme, uz slot u kojem je pročitano. Ako odgovor ne stigne, prikazuje zadnje "
+                  "čitanje tog tokena iz proteklih 10 minuta s vremenom čitanja ili kaže da čitanje nije dostupno.",
         run_check="Provjeri jedan token sam na stranici {page}: zalijepi adresu tokena koji je upravo bondao. Iz "
                   "čiste kopije, bez ključa:",
         sol_creator="Novčanik kreatora pump.fun tokena čita se s računa njegove bonding krivulje, 100 tokena po "
@@ -897,7 +912,8 @@ def _below_line(lang, b):
     t = T[lang]
     text = t["bl"].format(age=ages[i], n=_num(c["n"], lang), a=_num(c["above"], lang), b=_num(c["below"], lang),
                           c=_num(c["dead"], lang))
-    why = f"<p class=hk-note>{esc(t['bl_why'])}</p>" if c.get("h") == 168 else ""
+    # 14.12. (second round): id=why7, the headline's link points here (page(): only when this note is on the page)
+    why = f"<p class=hk-note id=why7>{esc(t['bl_why'])}</p>" if c.get("h") == 168 else ""
     return (f"<p class=hk-bl>{esc(text)} {_a(TRACKER[lang] + '#below', t['bl_more'] + ' →')}</p>{why}"
             f"<p class=hk-src>{esc(_src(lang, 'src_hour'))}</p>")
 
@@ -963,12 +979,13 @@ def _examples(lang):
 
 # ---------- sections --------------------------------------------------------------------------------------------------
 
-def _headline(lang, d):
+def _headline(lang, d, why=False):
     """9.12. (HK5): the headline finding under the title: of 100 graduations followed for 7 days, how many were rugs in
     their first 6 hours, how many died slowly and how many still trade, with the n it rests on and no start date. Read
     from the tracker's own complete-cohort row (summary()["lt2"]["rugs"]["rows"], key "all": graduations seen from the
     start and at least 7 days old), never a sample number. While that row is smaller than the tracker's smallest
-    group (or not whole): the collecting sentence. "" without the LT2 part (the page of before)."""
+    group (or not whole): the collecting sentence. "" without the LT2 part (the page of before). why=True (14.12.,
+    second round: the note on the 7-day counts, id=why7, is on the page): a short link to it under the sentence."""
     b = _lt2_block(d)
     if not b:
         return ""
@@ -981,7 +998,8 @@ def _headline(lang, d):
     if not whole or sum(v[:3]) != v[3] or v[3] < _min_n():
         return f"<p class=hk-lede>{esc(t['hl_wait'])}</p>"
     a, s, c = _lt()._of100_parts(v[:3], lang)   # adds up to 100, as on the tracker
-    return f"<p class=hk-lede>{esc(t['hl'].format(a=a, b=s, c=c, n=_num(v[3], lang)))}</p>"
+    link = f"<p class=hk-note>{_a('#why7', t['hl_why'] + ' ↓')}</p>" if why else ""
+    return f"<p class=hk-lede>{esc(t['hl'].format(a=a, b=s, c=c, n=_num(v[3], lang)))}</p>{link}"
 
 
 def _video_url():
@@ -1229,6 +1247,7 @@ def _solana(lang, b=None, an=None):
         items = [t["sol_auth"].format(a=_num(c["auth"], lang), p=p)]
         if c["auth"]:
             items[0] += " " + t["sol_auth_on"].format(k=_num(c["auth_on"], lang), a=_num(c["auth"], lang))
+        items[0] += " " + t["sol_pools"]
         items.append(t["sol_hold"].format(r=_num(c["rpc_holders"], lang)) if c["rpc_holders"] else t["sol_hold_none"])
         out.append(f"<p>{esc(t['sol_direct'])}</p><ul>" + (f"<li>{fb}</li>" if fb else "")
                    + "".join(f"<li>{esc(x)}</li>" for x in items) + "</ul>")
@@ -1408,7 +1427,7 @@ def page(lang="en", msg=None, readme=None, now=None):
             print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
     form = _try(lang)
     try:
-        head = _headline(lang, live[0])
+        head = _headline(lang, live[0], why=" id=why7>" in "".join(lead))
     except Exception as e:  # noqa: BLE001 - the title stands without the headline
         print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
         head = ""

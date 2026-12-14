@@ -236,6 +236,38 @@ class Page(TT.Base):
         self.assertEqual(net.reqs, [])
         self.urlopen.assert_not_called()
 
+    def test_a_silent_node_shows_the_last_read_with_its_time_and_an_honest_count(self):
+        # 14.12. (judge check, second round): 8 of 32 loads showed "Solana read unavailable right now". The read of
+        # an earlier check of the same token (at most 10 minutes old) is shown with its time, never as "now"
+        acc = {MINT: mint_acc(), GRAD_POOL: POOL_ACC, PAIRS[MINT]: curve_acc(1)}
+        t0 = CREATED + 600                                              # 10:05:38 UTC
+        first = self.post(MINT, net=Net(accounts=acc), now=t0)
+        self.assertIn(f"Read from Solana now (slot {SLOT:,}): ", first)
+        self.assertIn("<p class=ltc-cl>This answer took 2 CoinGecko calls and 1 Solana read.</p>", first)
+        silent = Net(accounts=acc, rpc_err=TimeoutError())
+        html = self.post(MINT, net=silent, now=t0 + 240)
+        self.assertEqual((len(silent.cg()), len(silent.rpc())), (0, 2))
+        self.assertEqual(state_of(html), "graduated")
+        self.assertIn(f"<li>Read from Solana at 10:05:38 UTC (slot {SLOT:,}), 4 min ago: ", html)
+        self.assertIn(" The Solana node did not answer just now.</li>", html)
+        self.assertIn("<p class=ltc-cl>This answer took 2 Solana reads that got no answer.</p>", html)
+        self.assertNotIn("Read from Solana now", html)
+        self.assertNotIn("unavailable right now", html)
+        K._st["brk"]["rpc"].update(fails=0, until=0.0)
+        hr = self.post(MINT, "hr", net=Net(accounts=acc, rpc_err=TimeoutError()), now=t0 + 250)
+        self.assertIn("<li>Pročitano sa Solane u 10:05:38 UTC (slot ", hr)
+        self.assertIn("), prije 4 min: ", hr)
+        self.assertIn(" Solana čvor upravo sada nije odgovorio.</li>", hr)
+        self.assertIn("<p class=ltc-cl>Za ovaj odgovor: 2 čitanja sa Solane bez odgovora.</p>", hr)
+        self.assertNotIn("upravo sada (slot", hr)
+        K._st["brk"]["rpc"].update(fails=0, until=0.0)
+        late = self.post(MINT, net=Net(accounts=acc, rpc_err=TimeoutError()), now=t0 + K.LAST_READ_S + 1)
+        self.assertIn("<li>Solana read unavailable right now.</li>", late)     # older than 10 minutes: as before
+        self.assertNotIn("Read from Solana at", late)
+        self.assertIn("2 Solana reads that got no answer", late)
+        for html in (first, html, hr, late):
+            self.assertNotIn("\u2014", html)
+
     def test_text_keys_equal(self):
         self.assertEqual(set(P.T["en"]), set(P.T["hr"]))
         from ui import public
@@ -833,6 +865,14 @@ class Details(unittest.TestCase):
                          "<p class=ltc-cl>Za ovaj odgovor: 2 čitanja sa Solane bez odgovora.</p>")
         failed["calls"]["rpc"], failed["solana"] = 1, {"slot": 5, "curve": "complete"}   # the second try answered
         self.assertEqual(P.calls_line(failed, "en"), "<p class=ltc-cl>This answer took 1 Solana read.</p>")
+        # 14.12. (second round): an earlier read shown because this answer's own reads got no answer
+        failed["calls"]["rpc"] = 2
+        failed["solana"] = {"slot": 5, "curve": "complete", "read_ts": NOW - 240, "reused": "no_answer"}
+        self.assertEqual(P.calls_line(failed, "en"),
+                         "<p class=ltc-cl>This answer took 2 Solana reads that got no answer.</p>")
+        failed["calls"], failed["solana"]["reused"] = {"cg": 0, "rpc": 0, "cached": True}, "recent"
+        self.assertEqual(P.calls_line(failed, "en"),
+                         "<p class=ltc-cl>Answered from our database, no outside call.</p>")
         self.assertEqual(P.calls_line({"state": "graduated"}, "en"), "")
         self.assertEqual(P.calls_line({"state": "graduated", "calls": None}, "en"), "")
         with mock.patch.object(K, "headline", return_value="Graduated."), \
