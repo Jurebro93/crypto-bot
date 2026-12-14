@@ -113,7 +113,10 @@ class Menu(unittest.TestCase):
         self.assertEqual(H.PET, B)
         self.assertEqual([h for h, _i, _t in H.BOTTOM], list(B))
         for role in ROLES:
-            market = "/market" if role == "osnovni" else "/trziste"   # the basic role's Tržište is Launchpadi
+            # 14.12. (val 2, spoji-trziste): /trziste opens for every role (it shows the market's state; the
+            # friends' analysis is cut out of the basic role's copy on the server), so the basic role's Tržište is
+            # the page itself and no longer Launchpadi
+            market = "/trziste"
             bar = items(seen(H.bottom_bar("/pregled"), role))
             self.assertEqual(bar, [("/tokens", "Tokeni"), ("/kol", "Influenceri"), ("/wallets", "Novčanici"),
                                    (market, "Tržište"), ("/racun", "Račun")], role)
@@ -151,7 +154,8 @@ class Menu(unittest.TestCase):
                           ("/usage", "/racun"), ("/kol-insajderi", "/racun")):
             self.assertEqual(H.top_of(path), top, path)
             self.assertIn(f'<a href="{top}" class="on', H.bottom_bar(path), path)
-            self.assertEqual(H.bottom_bar(path).count('class="on') - (1 if top == "/trziste" else 0), 1, path)
+            # 14.12. (val 2, spoji-trziste): Tržište has no second link for the basic role any more
+            self.assertEqual(H.bottom_bar(path).count('class="on'), 1, path)
 
     def test_the_switch_to_option_a_is_one_line(self):
         with open(os.path.join(ROOT, "ui", "html.py"), encoding="utf-8") as f:
@@ -168,7 +172,7 @@ class Menu(unittest.TestCase):
         pages = lambda m: sorted(p["href"] for _s, its in m.SECTIONS for p in its)  # noqa: E731
         self.assertEqual(pages(mod), pages(H))                         # no page is lost or added by the switch
         for path in ("/pregled", "/wallets", "/vodic"):
-            self.assertEqual(len(re.findall(r"<a href=", mod.bottom_bar(path))), 6)   # five + the basic role's Tržište
+            self.assertEqual(len(re.findall(r"<a href=", mod.bottom_bar(path))), 5)   # 14.12.: five, no second Tržište
         self.assertEqual(mod.top_of("/wallets"), "/tokens")
         self.assertEqual(mod.top_of("/pojmovnik"), "/vodic")
 
@@ -214,8 +218,8 @@ class Menu(unittest.TestCase):
         for role in ROLES:
             for top in B[:4]:
                 for href, _n in items(seen(H.pod_links(top), role)):
-                    if href != top or role != "osnovni":               # the basic role reaches Tržište's row from /market
-                        self.assertIsNone(roles.deny_get(href, role), (role, href))
+                    # 14.12. (val 2, spoji-trziste): no exception for the basic role's Tržište any more
+                    self.assertIsNone(roles.deny_get(href, role), (role, href))
 
     def test_no_stale_five_days_in_the_menu(self):
         text = " ".join(p["desc"] + " " + p["name"] for _s, its in H.SECTIONS for p in its)
@@ -624,7 +628,8 @@ class English(unittest.TestCase):
         for title in ("Račun", "Vodič", "Sustav"):
             self.assertEqual(t_missing(title), [], title)
         en = walk(H.bottom_bar("/pregled"))[1]
-        self.assertEqual([n for _h, n in items(en)], ["Tokens", "Influencers", "Wallets", "Market", "Market", "Account"])
+        # 14.12. (val 2, spoji-trziste): one Market (the basic role's second link to Launchpadi is gone)
+        self.assertEqual([n for _h, n in items(en)], ["Tokens", "Influencers", "Wallets", "Market", "Account"])
         acc = walk(racun.page({})[1])[1]
         for word in (">Account<", "Guide", "Settings", "Subscription", "Log out"):
             self.assertIn(word, acc, word)

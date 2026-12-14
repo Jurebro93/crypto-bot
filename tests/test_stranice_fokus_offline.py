@@ -163,8 +163,10 @@ class Navigation(unittest.TestCase):
         self.assertEqual([t for _h, _i, t in html.BOTTOM], ["Tokeni", "Influenceri", "Novčanici", "Tržište", "Račun"])
         bar = html.bottom_bar("/pregled")
         for b in (bar, admstrip.strip(bar)):
-            names = re.findall(r"</span>([^<]+)</a>", b)   # Tržište twice: /trziste, and /market for the basic role
-            self.assertEqual(names, ["Tokeni", "Influenceri", "Novčanici", "Tržište", "Tržište", "Račun"])
+            # 14.12. (val 2, spoji-trziste): Tržište once (/trziste opens for every role; it was there twice, the
+            # second link led the basic role to /market)
+            names = re.findall(r"</span>([^<]+)</a>", b)
+            self.assertEqual(names, ["Tokeni", "Influenceri", "Novčanici", "Tržište", "Račun"])
         self.assertNotIn("/pravi-trade", bar)
         self.assertIn('<a href="/racun" class="on">', html.bottom_bar("/pravi-trade"))   # "Pravi trade" lives under Račun
         side = html.side_menu("/pregled", "/pregled")

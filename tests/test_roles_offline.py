@@ -103,11 +103,19 @@ class Roles(unittest.TestCase):
                       # 27.11.: these opened by URL for a basic user although the menu hides them
                       # 8.12. (USKLADI-IZBORNIK): /market (Launchpadi, one of the home page's four data sets) opens
                       # for the basic role now; checked to answer 200 below
-                      "/strategije", "/trziste", "/dugorocno", "/ekipe"):   # 19.11.: /whatsapp is gone (303 to Pregled, ui/maknuto)
+                      # 14.12. (val 2, spoji-trziste): /trziste left this list too (checked below)
+                      "/strategije", "/dugorocno", "/ekipe"):   # 19.11.: /whatsapp is gone (303 to Pregled, ui/maknuto)
                 code, _, body = call(p, cookie=novi)
                 self.assertEqual(code, 403, p)
                 self.assertIn("Ovo nije za tvoj račun", body)
             self.assertNotEqual(call("/market", cookie=novi)[0], 403)   # 8.12.: Launchpadi, open to the basic role
+            # 14.12. (val 2, spoji-trziste): Tržište opens for the basic role, without the friends' analysis
+            code, _, body = call("/trziste", cookie=novi)
+            self.assertEqual(code, 200)
+            self.assertIn("<h1>Tržište</h1>", body)
+            for s in ("trziste-tokeni", "pri-only", "Vremenska crta"):
+                self.assertNotIn(s, body, s)
+            self.assertIn('id="trziste-tokeni"', call("/trziste", cookie=ivan)[2])      # a friend keeps it
             # 8.12. (IZBORNIK, revizija, prijedlog 7): the retired /learn sends every signed-in role to Vodič (303) and
             # shows nothing of the old page (27.11. it answered 403 to non-admins); the admin's archive is ?arhiva=1
             for who in (novi, ivan):

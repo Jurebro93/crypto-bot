@@ -66,9 +66,10 @@ _STR = {p["href"]: p for p in [
     _p("/strategije", "🏁", "Usporedba strategija", "Midcap strategije u demu, jedna uz drugu.",
        "strategije usporedba demo midcap"),
     # 20.11. (vlasnik: BTC i Fear & Greed uz skokove i padove tokena; market/trziste.py). 8.12. (IZBORNIK): the menu
-    # item is "Tržište"; the page keeps its own title
-    _p("/trziste", "🌦", "Tržište", "BTC, strah i pohlepa i volumen meme platformi uz skokove i padove "
-       "tokena.", "btc bitcoin fear greed strah pohlepa režim tržište korelacija skokovi padovi manipulacija tokeni"),
+    # item is "Tržište". 14.12. (val 2, spoji-trziste): the page opens for every role with the market's state (one
+    # card, one chart); the description says that and names no threshold or rule
+    _p("/trziste", "🌦", "Tržište", "Stanje tržišta u jednoj kartici i graf prometa na Solani, fundinga te straha i "
+       "pohlepe.", "btc bitcoin fear greed strah pohlepa režim tržište korelacija skokovi padovi manipulacija tokeni"),
     # 24.11. (vlasnik: "želim to sve prikazano u frontendu, raspoređeno po tabovima"): the BNB Smart Chain job (bnb/)
     _p("/bnb", "🟡", "BNB Chain", "Pumpe na BNB Smart Chainu, novčanici koji kupuju prije njih i mjerenje praćenja.",
        "bnb bsc binance smart chain pumpe novčanici prije pumpe pancakeswap"),
@@ -346,10 +347,9 @@ INTRO = {
                "mijenjaju težine kojima skener ocjenjuje sutra."),
     "/criteria": ("Pravila i težine, uživo iz koda", "Svaki prag i težina po modulu: eventi, DexScreener, klase i razine, hype, "
                   "rug filter, walleti, confidence, demo.", "Referenca: kad te zanima zašto je broj takav kakav jest."),
-    "/trziste": ("Prate li tokeni tržište", "BTC po danima u tri boje (raste, konsolidira, pada), indeks straha i "
-                 "pohlepe, volumen meme platformi, skokovi i padovi midcap liste i postojeći ulazi po stanju tržišta.",
-                 "Samo analiza: provjerava vrijedi li mirovati u strahu i kupovati kad BTC krene gore; ništa ne "
-                 "mijenja trgovanje."),
+    # 14.12. (val 2, spoji-trziste): the page every role opens; the result in words, no scale, threshold or rule
+    "/trziste": ("Kakvo je tržište danas", "Stanje tržišta u jednoj kartici, s razlozima, i graf prometa na Solani, "
+                 "fundinga te straha i pohlepe.", "Isti podaci kao na javnoj stranici o makro situaciji."),
     # 8.12. (USKLADI-IZBORNIK): the home page's names; the result in words, no scale or formula
     "/market": ("Launchpadi u brojkama", "Promet pump.funa i ostalih launchpada po danima: koliko se trgovalo zadnjeg "
                 "punog dana, koji je launchpad najveći i kako se tjedan mijenja.",
@@ -390,8 +390,9 @@ def bottom_item(path):
 
 def _alt(top):
     """Where the menu item `top` leads for the basic role when its own page asks for more (league/roles.PAGES): the
-    first page under it that every role may open, or None. Tržište (/trziste, friends and admins) leads the basic role
-    to Launchpadi (/market), so the menu has five items for every role."""
+    first page under it that every role may open, or None. Until 14.12. Tržište (/trziste, then friends and admins)
+    led the basic role to Launchpadi (/market); since then every role opens /trziste (val 2, spoji-trziste), no item
+    of the five asks for more and this answers None for each of them."""
     from league import roles
     if roles.PAGES.get(top) != "prijatelj":
         return None

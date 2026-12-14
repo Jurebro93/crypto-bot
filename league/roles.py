@@ -48,7 +48,10 @@ PAGES = {
     # 27.11. (vlasnik: osnovni gleda samo novčanike, tokene i influencere): these opened by URL for a basic user;
     # now the server refuses them like the menu hides them (_role_cls in ui/html.py reads this same table).
     # 8.12. (USKLADI-IZBORNIK): "/market" (Launchpadi, one of the home page's four data sets) left this list
-    "/strategije": "prijatelj", "/trziste": "prijatelj", "/dugorocno": "prijatelj",
+    # 14.12. (val 2, spoji-trziste): "/trziste" left it too: the page opens with the market's state, the same card
+    # and chart the public macro page shows without a login. Its friends' analysis (the block with class pri-only)
+    # is cut out of the copy of every role below a friend on the server (run_ui.PRI_DIJELOVI, _no_pri).
+    "/strategije": "prijatelj", "/dugorocno": "prijatelj",
     "/ekipe": "prijatelj", "/izlazi": "prijatelj", "/korelacije": "prijatelj",
     "/api-kljucevi": "admin",    # 27.11.: and of the admins only the OWNER (run_ui.py): public API keys
     "/prijave": "admin", "/prijave.csv": "admin",   # 28.11.: and of the admins only the OWNER (run_ui.py): sign-ups

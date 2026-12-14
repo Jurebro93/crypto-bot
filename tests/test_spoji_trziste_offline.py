@@ -942,5 +942,64 @@ class AppRoles(unittest.TestCase):
                 self.assertNotIn(s, body, (name, s))
 
 
+# ---------- the last step (15.12): /trziste opens for every role -----------------------------------------------------
+
+class Opened(unittest.TestCase):
+    def missing(self, html):
+        """The segments of a piece of HTML the checked-in dictionary (ui/i18n_en.json) does not have, and its English."""
+        from ui import i18n
+        out = []
+        i18n._load()
+        tok = i18n.LANG.set("en")
+        try:
+            with mock.patch.object(i18n, "_auto", {}), \
+                    mock.patch.object(i18n, "_queue", lambda k, label=False: out.append(k)):
+                names = i18n._NAMES.set(i18n._names_rx(html))
+                en = i18n._walk(html)
+                i18n._NAMES.reset(names)
+        finally:
+            i18n.LANG.reset(tok)
+        return out, en
+
+    def test_every_role_opens_the_page_and_the_menu_has_one_link(self):
+        from league import roles
+        from ui import html as H
+        self.assertNotIn("/trziste", roles.PAGES)
+        for role in roles.ROLES:
+            self.assertIsNone(roles.deny_get("/trziste", role), role)
+            self.assertIsNone(roles.deny_get("/market", role), role)
+        for bar in (H.bottom_bar("/pregled"), H.side_menu("/pregled", "/pregled")):
+            self.assertEqual(bar.count('href="/trziste"'), 1)
+            self.assertNotIn("r-osn", bar)                                     # no second link for the basic role
+        self.assertIn('<a href="/trziste" class="on"', H.pod_links("/trziste"))   # the row Tržište | Launchpadi
+        self.assertIn('<a href="/market" class=""', H.pod_links("/trziste"))
+        # the friends' pages next to it stay friends' pages
+        for path in ("/strategije", "/dugorocno", "/ekipe", "/izlazi", "/korelacije"):
+            self.assertEqual(roles.deny_get(path, "osnovni"), "prijatelj", path)
+
+    def test_the_new_texts_are_checked_in_pairs(self):
+        """Test 9 of section 11: the menu description and the intro of /trziste never wait for a paid translation,
+        wherever they print (the search list, the glossary's page entry)."""
+        import run_ui
+        from ui import html as H
+        desc, intro = H.strana("/trziste")["desc"], H.INTRO["/trziste"]
+        miss, en = self.missing(f"<p>{desc}</p><p>{intro[0]}. {intro[1]}</p><p>Uloga u cjelini: {intro[2]}</p>")
+        self.assertEqual(miss, [])
+        for word in ("The state of the market in one card", "What the market is like today.",
+                     "The same data as on the public macro situation page."):
+            self.assertIn(word, en)
+        for word in ("Stanje", "kartici", "Kakvo", "Isti podaci"):
+            self.assertNotIn(word, en)
+        pages = {p["href"]: p for p in json.loads(H._pages_json().replace("<\\/", "</"))}
+        self.assertEqual(pages["/trziste"]["desc"], desc)
+        glossary = self.missing(run_ui.route("/pojmovnik", {})[1])[0]
+        self.assertEqual([k for k in glossary if any(w in k for w in ("kartici", "Kakvo je tržište",
+                                                                      "makro situaciji"))], [])
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui", "i18n_en.json"),
+                  encoding="utf-8") as f:
+            raw = f.read()
+        self.assertEqual(raw, json.dumps(json.loads(raw), ensure_ascii=False) + "\n")    # still one line (15.14)
+
+
 if __name__ == "__main__":
     unittest.main()
