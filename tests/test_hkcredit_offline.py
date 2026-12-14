@@ -9,7 +9,8 @@ Coingecko API" wherever the data appears".
    to the data, EN and HR: the overview (under the finding and its boxes, under the winner cards, under the answer
    tiles, under the charts, in the line above the survival tables, under the calls table), What to do now (under the
    boxes and under each table of measured conditions and rules), Winners (under the cards), one winner (under its
-   facts), Wallets (under the table), CoinGecko API (under the calls table).
+   facts and, since the judge check of 14.12., under how to spot the next one, the timeline, the first buyers'
+   record, the holders and the similar tokens), Wallets (under the table), CoinGecko API (under the calls table).
 3. No credit next to nothing: without the analysis cache ("Being measured, back soon") and with a cache from before the
    first graduations the cluster's own blocks carry none.
 The analysis fixture is the made-up one of tests/test_hkstranice_offline.py; the tracker database is synthetic.
@@ -133,9 +134,17 @@ class ClusterPages(unittest.TestCase):
         for path in ("/hackathon/winners/sample1", "/hr/hackathon/pobjednici/sample1"):
             body = self.body(path)
             pos = credits(self, body)
-            self.assertEqual(len(pos), 1, path)
             self.assertTrue(body.index("<h2 id=facts") < pos[0] < body.index("<h2 id=why"), path)
             self.assertIn("</dl>" + LINE, body, path)                      # right under the facts
+            # 14.12. (judge check): also under each block further down that is built on CoinGecko prices or holder
+            # counts, and under no other block (calls, mentions, paid orders and the creator are not CoinGecko data)
+            ids = re.findall(r"<h2 id=([a-z0-9-]+)", body)
+            self.assertEqual(ids, ["facts", "why", "spot", "timeline", "first-buyers", "tracked", "calls", "mentions",
+                                   "dexscreener", "creator", "holders", "lookalikes"], path)
+            cut = [body.index(f"<h2 id={i}") for i in ids] + [len(body)]
+            with_credit = [i for n, i in enumerate(ids) if any(cut[n] < x < cut[n + 1] for x in pos)]
+            self.assertEqual(with_credit, ["facts", "spot", "timeline", "first-buyers", "holders", "lookalikes"], path)
+            self.assertEqual(len(pos), 6, path)                            # one each
 
     def test_wallets(self):
         for path in ("/hackathon/wallets", "/hr/hackathon/novcanici"):

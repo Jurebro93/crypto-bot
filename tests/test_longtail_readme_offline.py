@@ -190,6 +190,18 @@ class Lt2(unittest.TestCase):
         limits = re.sub(r"\s+", " ", self.judges[self.judges.index("\n## Limits\n"):])
         self.assertIn("none of the three has a value yet", limits)
 
+    def test_the_endpoint_table_names_the_stored_reads(self):
+        """14.12. (judge check): the judges' page and the API usage page list the holder counts over time, the
+        trending list and the second candles; the README's endpoint table named none of them."""
+        part = self.part("## How Coingecko API is used", "## How Solana is used")
+        for row in ('| `/networks/solana/tokens/{token}/holders_chart` | holder counts over time: the holder-growth row '
+                    'among the conditions on "What to do now" |',
+                    '| `/networks/solana/trending_pools` (read from 2 to 8 December 2026) | the trending row among the '
+                    'conditions on "What to do now" |',
+                    '| `/networks/solana/pools/{pool}/ohlcv/second` (read until 8 December 2026) | second candles of '
+                    'the first 15 minutes: stored, not shown on any page |'):
+            self.assertIn(row, part)
+
     def test_the_judge_path_says_what_to_expect(self):
         # 14.12. (clean-clone check): what a judge sees in steps 2, 3 and 5 is said before it happens
         from longtail import sample

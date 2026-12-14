@@ -72,7 +72,8 @@ T = {
         what_lead="Each box sums up rules that held on the newest data. Every number is a past measurement with its n, "
                   "never a trading signal.",
         what_more="What to do now →",
-        finding_h="The main finding",
+        # 14.12. (judge check): the headline under the title is the main finding; this section is the entry rules
+        finding_h="Measured entry rules (past data)",
         finding_none="No rule held on the newest data yet; the measured rules are on the page \"What to do now\".",
         kind={"enter": "Entry", "avoid": "Avoid", "wait": "Wait", "before_bonding": "Before bonding"},
         rule_ref="The rule behind it ({n}) ↓",
@@ -106,7 +107,8 @@ T = {
                     "often than all launches.",
         bb_span=" (pump.fun launches from {a} to {b})",
         # 9.12. (judges): what made no clear difference (lane HK-ANALIZA's "tested")
-        tested_h="What made no clear difference",
+        # 14.12. (judge check): 6 of 16 rows under "What made no clear difference" had the verdict higher or lower
+        tested_h="Other conditions we measured",
         tested_p="We also measured these conditions. They did not change the outcome clearly, or there were too few "
                  "tokens to say.",
         tested_p2="Where the verdict says higher or lower, the condition alone did make a measurable difference on the "
@@ -131,7 +133,7 @@ T = {
         src_dex="Paid orders of past tokens are still being read ({n} tokens so far).",
         tested_line="{names} made no clear difference: {link}", tested_link="see what we measured →",
         tested_and=" and ", tested_more="{k} other {w}",
-        coll_h="Being collected from today",
+        coll_h="Still being collected",   # 14.12. (judge check): "from today" stood above dates of days ago
         coll_since="since {d}",
         # winners
         win_title="Winners: graduated tokens that went far", win_h1="Winners",
@@ -222,7 +224,7 @@ T = {
         what_lead="Svaki okvir sažima pravila koja su vrijedila i na najnovijim podacima. Svaka brojka je prošlo mjerenje "
                   "sa svojim n, nikad signal za trgovanje.",
         what_more="Što sada →",
-        finding_h="Glavni nalaz",
+        finding_h="Izmjerena pravila ulaza (prošli podaci)",
         finding_none="Nijedno pravilo još nije vrijedilo na najnovijim podacima; izmjerena pravila su na stranici "
                      "„Što sada”.",
         kind={"enter": "Ulaz", "avoid": "Izbjegavaj", "wait": "Čekaj", "before_bonding": "Prije bondanja"},
@@ -255,7 +257,7 @@ T = {
         bb_none_top="Na zadnjem testu{span} lansiranja koja je model ocijenio najbolje (njegovih najboljih 1 %) nisu "
                     "bondala jasno češće od svih lansiranja.",
         bb_span=" (pump.fun lansiranja od {a} do {b})",
-        tested_h="Što nije napravilo jasnu razliku",
+        tested_h="Ostali uvjeti koje smo mjerili",
         tested_p="Izmjerili smo i ove uvjete. Nisu jasno promijenili ishod ili je bilo premalo tokena da bi se moglo "
                  "reći.",
         tested_p2="Gdje zaključak kaže više ili niže, sam je uvjet na starijim mjesecima ipak napravio izmjerljivu "
@@ -278,7 +280,7 @@ T = {
         src_dex="Plaćene narudžbe prošlih tokena još se čitaju (dosad {n} tokena).",
         tested_line="Bez jasne razlike: {names}. {link}", tested_link="Pogledaj što smo izmjerili →",
         tested_and=" i ", tested_more="još {k} {w}",
-        coll_h="Skuplja se od danas",
+        coll_h="Još se skuplja",
         coll_since="od {d}",
         win_title="Pobjednici: bondani tokeni koji su otišli daleko", win_h1="Pobjednici",
         win_desc="Bondani pump.fun, letsbonk i bags tokeni koji su nakon ulaza otišli daleko: zašto, kako prepoznati "
@@ -370,6 +372,9 @@ SHORT = {
            "liq_deep": "duboka likvidnost"},
 }
 SHORT_MAX = 4
+# 14.12. (judge check): the "Wait" box's title in a cache computed before that day ("waiting" read as advice)
+TITLE_NOW = {"In the past: waiting": "In the past: how later entries fared"}
+NUMBER_BOXES = ("enter", "avoid", "wait")   # the boxes whose lines are measured percentages
 BOND_AUC_MIN = 0.55   # lane HK-ANALIZA's threshold, for an older cache without "reliable"
 LIFT_MIN = 1.2        # lane HK-ANALIZA's LIFT: a finding is at least 1.2x the base rate (or at most 1/1.2 of it)
 
@@ -377,8 +382,8 @@ LIFT_MIN = 1.2        # lane HK-ANALIZA's LIFT: a finding is at least 1.2x the b
 CG_PAGES = {
     "en": [
         ("/graduation-survival", "Graduation Survival Tracker",
-         "How many graduated pump.fun, letsbonk and bags tokens are alive after 1 hour, 1 day, 7 days and 30, 60 and "
-         "90 days, how they die and who launches them again.",
+         "How many graduated pump.fun, letsbonk and bags tokens are alive after 1 hour, 1 day and 7 days (30, 60 and "
+         "90 days are still being collected), how they die and who launches them again.",
          "CoinGecko on-chain API (GeckoTerminal): new pools, hourly, minute and daily OHLCV, trades, token info."),
         ("/graduation-survival/check", "Token check",
          "Paste a token address: did it graduate, is it still alive, who launched it, was it a rug in its first 6 hours.",
@@ -396,8 +401,8 @@ CG_PAGES = {
     ],
     "hr": [
         ("/hr/prezivljavanje-nakon-bondanja", "Graduation Survival Tracker",
-         "Koliko je bondanih pump.fun, letsbonk i bags tokena živo nakon 1 sata, 1 dana, 7 dana te 30, 60 i 90 dana, "
-         "kako umiru i tko ih ponovno lansira.",
+         "Koliko je bondanih pump.fun, letsbonk i bags tokena živo nakon 1 sata, 1 dana i 7 dana (30, 60 i 90 dana "
+         "još se skuplja), kako umiru i tko ih ponovno lansira.",
          "CoinGeckov on-chain API (GeckoTerminal): novi poolovi, satne, minutne i dnevne OHLCV svijeće, tradeovi, "
          "podaci o tokenu."),
         ("/hr/provjera-bondanja", "Provjera tokena",
@@ -772,7 +777,9 @@ HR_TITLE = {"In the past: more often 2x": "U prošlosti: češće 2x",
                 "U prošlosti: češće i dalje u trgovanju 24 h nakon ulaza",
             "In the past: more often alive": "U prošlosti: češće i dalje u trgovanju",
             "In the past: worse than average": "U prošlosti: lošije od prosjeka",
-            "In the past: waiting": "U prošlosti: čekanje", "Before bonding": "Prije bondanja",
+            "In the past: waiting": "U prošlosti: kako su prošli kasniji ulazi",
+            "In the past: how later entries fared": "U prošlosti: kako su prošli kasniji ulazi",
+            "Before bonding": "Prije bondanja",
             "Before bonding: no reliable signal yet": "Prije bondanja: još nema pouzdanog signala",
             "Few rules held": "Vrijedilo je malo pravila", "Being measured": "Mjeri se"}
 HR_PAID = {"token profile": "profil tokena", "community takeover": "preuzimanje zajednice", "ad": "oglas",
@@ -1214,7 +1221,8 @@ def boxes_html(lang, d, short=False, skip=None):
     for i, b in enumerate(_l(_d(d).get("boxes"))[:8]):
         if not isinstance(b, dict) or i == skip:
             continue
-        title = _tr(lang, _s(b.get("title"), 160), d, texts)
+        raw_title = _s(b.get("title"), 160)
+        title = _tr(lang, TITLE_NOW.get(raw_title, raw_title), d, texts)
         # 9.12. (judge audit): lines up to MAX_TEXT (a lead with two long conditions is over 400 characters)
         src = [x for x in (_s(y) for y in _l(b.get("lines"))) if x]
         keep = _short_lines(src) if short else src[:4]
@@ -1228,6 +1236,12 @@ def boxes_html(lang, d, short=False, skip=None):
         if not title and not lines:
             continue
         kind = t["kind"].get(_s(b.get("kind")), "")
+        # 14.12. (judge check): every box of measured percentages says "Not financial advice" inside the box (the
+        # short form of the "Avoid" and "Wait" boxes had it only under the whole section)
+        nfa = ""
+        if _s(b.get("kind")) in NUMBER_BOXES and lines and not any(
+                "financial advice" in x.lower() or "financijski savjet" in x.lower() for x in lines):
+            nfa = f"<p class=hk-note>{esc(t['nfa_short'])}</p>"
         refs = ""
         if not short:   # the rules behind the box, linked to their rows in the table below
             known = _rules_by_id(d)
@@ -1237,7 +1251,7 @@ def boxes_html(lang, d, short=False, skip=None):
                                          for i, a in enumerate(ids[:4])) + "</p>"
         out.append("<div class=hk-box>" + (f"<span class=k>{esc(kind)}</span>" if kind else "")
                    + (f"<h3>{esc(title)}</h3>" if title else "") + "".join(f"<p>{esc(x)}</p>" for x in lines)
-                   + refs + "</div>")
+                   + nfa + refs + "</div>")
     return f"<div class=hk-boxes>{''.join(out)}</div>" if out else ""
 
 
@@ -1975,8 +1989,16 @@ HOLDER_KEYS = {   # the holder counts of lane HK-ANALIZA, named; any other key i
 }
 
 
+HOLDER_AGES = ("at_grad", "at_1h", "at_24h", "max_7d")
+
+
 def _holders(lang, w):
     h = _d(w.get("holders"))
+    # 14.12. (judge check): on every winner the four counts were one and the same number (one reading stored for all
+    # four ages), which cannot be the count "at graduation": such a block is not shown
+    ages = [h.get(k) for k in HOLDER_AGES if _isnum(h.get(k))]
+    if len(ages) >= 2 and len(set(ages)) == 1:
+        return ""
     rows = []
     for k, v in list(h.items())[:12]:
         key = HOLDER_KEYS[lang].get(_s(k, 60)) or _s(k, 60).replace("_", " ")
@@ -2023,7 +2045,12 @@ def render_winner(lang, d, w):
     for fn in (lambda lg, x: _facts(lg, x, d), lambda lg, x: _list_block("why", t["w_why"], tr_list(lg, x.get("why"))),
                lambda lg, x: _spot(lg, x, tr_list(lg, x.get("spot_next")), d),
                _timeline, _first_buyers, _tracked, _calls, _mentions, _dex, _creator, _holders, _lookalikes):
-        out.append(_block(fn, lang, w))
+        part = _block(fn, lang, w)
+        # 14.12. (judge check): the credit also under the blocks built on CoinGecko prices and holder counts further
+        # down the page (how to spot the next one, timeline, first buyers' record, holders, similar tokens)
+        if part and re.match(r"<h2 id=(spot|timeline|first-buyers|holders|lookalikes) ", part):
+            part += _credit(lang)
+        out.append(part)
     out.append(f"<p class=hk-more><a href=\"{path_of('winners', lang)}\">← {esc(t['w_back'])}</a></p>")
     out.append(_nfa(lang, short=True))
     return "".join(out)

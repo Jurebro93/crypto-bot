@@ -279,6 +279,9 @@ week), `longtail/deep.py` with the rug rule in `longtail/crash.py` (minute candl
 | `/onchain/pools/megafilter` again for hours the live collector watched (a day, a week and a month later) | how complete the list of graduations is: the measured coverage in "Method and data" |
 | `/networks/solana/pools/{pool}/ohlcv/hour` for pump.fun migrations read from Solana | the sample days with every migration, also the ones the tracker had not found |
 | `/networks/solana/tokens/{token}/top_holders` | holder shares when the Solana RPC refuses |
+| `/networks/solana/tokens/{token}/holders_chart` | holder counts over time: the holder-growth row among the conditions on "What to do now" |
+| `/networks/solana/trending_pools` (read from 2 to 8 December 2026) | the trending row among the conditions on "What to do now" |
+| `/networks/solana/pools/{pool}/ohlcv/second` (read until 8 December 2026) | second candles of the first 15 minutes: stored, not shown on any page |
 | `/key` | the judges' card: calls used this month |
 | `/networks/solana/tokens/{token}/pools` and `/networks/solana/pools/{pool}/ohlcv/hour` (at most one each per check, none for a token already in the sample) | the check page and `python3 -m longtail.check`: the token's graduation pool and its path since graduation, judged with the same death rule; on the site they are counted in the same call counter as the jobs, as "Token check (on request)" on the judges' card and the Hackathon page (the row appears there once a check has made a call) |
 

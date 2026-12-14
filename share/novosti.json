@@ -1,6 +1,11 @@
 [
  {
   "datum": "2026-12-14",
+  "naslov": "Hackathon: jasnije stranice pred predaju",
+  "tekst": "Na stranici za suce demo video je sada gumb odmah ispod naslova, a uvod kaže da se preživljavanje nakon 30, 60 i 90 dana još skuplja (prva vrijednost oko 5. siječnja 2027.). Oznaka izvora „Data by CoinGecko API” stoji ispod svakog dijela trackera i stranica pobjednika koji prikazuje brojke. Provjera tokena čitanje sa Solane pokuša još jednom kad čvor ne odgovori na vrijeme. Svaki okvir s izmjerenim postocima u sebi ima „Not financial advice”, a nekoliko naslova i rečenica točnije kaže što brojke broje: kreatori, prvi kupci, živi nakon 7 dana i holderi."
+ },
+ {
+  "datum": "2026-12-14",
   "naslov": "Hackathon ključ samo za hackathon projekt",
   "tekst": "Makro stranica i istraživanje novčanika od 14.12. čitaju CoinGecko podatke našim vlastitim ključem, pa hackathon ključ koristi samo Graduation Survival Tracker. Stranica potrošnje poziva to sada i navodi."
  },
