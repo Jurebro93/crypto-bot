@@ -39,9 +39,10 @@ Sources (all free, keyless; every one independent: one failing source never stop
 Fear & Greed and BTC prices are already in market.db (run_market.py): read there, never fetched again here.
 
 Every call: timeout TIMEOUT (10 s), no retry (the next hourly pass is the retry), a generic User-Agent. CoinGecko:
-the hackathon key (LONGTAIL_CG_KEY) while the month's use read by longtail is under its STOP_AT, its calls counted in
-longtail's calls table as job "makro"; else event_calendar/http.cg_get_json under the job "makro" (the bot's own key and
-its day budget, or the public API). The key is never logged. A page view never calls any of this (ui/makrosit reads
+event_calendar/http.cg_get_json under the job "makro" (the bot's own key and its day budget, or the public API). Until
+14.12. the hackathon key (LONGTAIL_CG_KEY) was used instead while its month's use was under longtail's STOP_AT, counted
+in longtail's calls table as job "makro"; that route now needs MAKRO_HACKATHON_KEY=1 (the key is for the hackathon
+project only). The key is never logged. A page view never calls any of this (ui/makrosit reads
 the stored rows only).
 """
 import ast
@@ -165,6 +166,10 @@ def _ms(t):
 def _longtail_ok():
     """(True, key) when the hackathon key may be used: set, a paid key, and longtail's last /key reading under its
     STOP_AT (an unreadable reading: allowed only when longtail has never read it either)."""
+    # 14.12. (owner: "Može"): the hackathon key's terms keep it to the hackathon project, so the market page reads with
+    # the bot's own key and budget (the route below); MAKRO_HACKATHON_KEY=1 is the old behaviour.
+    if os.environ.get("MAKRO_HACKATHON_KEY") != "1":
+        return False, ""
     key = (os.environ.get("LONGTAIL_CG_KEY") or "").strip()
     if not key or os.environ.get("COINGECKO_DEMO") == "1":
         return False, ""
