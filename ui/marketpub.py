@@ -14,6 +14,7 @@ snapshot() and kept for CACHE_S, so a page view never scans the databases (publi
 import datetime as dt
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -45,6 +46,31 @@ PAGES = {
 }
 EMBEDS = ("meme-season", "launchpads")
 
+# 14.12.2026. (val 2, spoji-trziste; audit proposal 7: "devet stranica tržišta dvije"): the market pages fold into the
+# hub (/solana-market, /hr/solana-trziste) as closed sections, ONE KEY AT A TIME and only when the owner lists the key
+# in the environment value TRZISTE_SPOJI (a comma list of the keys below). Unset = off: every function here returns
+# what it returned before, so all 12 URLs, robots.txt and the sitemap are byte for byte the same.
+# A listed key: its two URLs answer 301 to the hub's section (run_ui.old_public_redirect -> moved()), its page body
+# becomes a closed <details> on the hub (sections()), the links this module prints follow (href()) and the pair leaves
+# the sitemap candidates (urls()). The season index is NOT a key: it stays its own page in every state.
+SWITCH = "TRZISTE_SPOJI"
+MERGE_ORDER = ("launchpads", "dex", "besttime", "calls")          # the order of the sections on the hub
+ANCHOR = {"launchpads": ("launchpads", "launchpadi"), "dex": ("dex-volume", "dex-volumen"),     # (en, hr) section ids
+          "besttime": ("best-time", "najbolje-vrijeme"), "calls": ("influencer-calls", "pozivi-influencera")}
+
+
+def merged():
+    """The keys of MERGE_ORDER the owner listed in TRZISTE_SPOJI, in MERGE_ORDER (read at call time). Spaces and
+    letter case are ignored; unknown words (also "market" and "season") do nothing. Unset or empty: ()."""
+    want = {w.strip().lower() for w in os.environ.get(SWITCH, "").split(",")}
+    return tuple(k for k in MERGE_ORDER if k in want)
+
+
+def href(key, lang):
+    """Where a market page lives now: the hub's section while its key is merged, else its own address."""
+    i = lang != "en"
+    return f"{PAGES['market'][i]}#{ANCHOR[key][i]}" if key in merged() else PAGES[key][i]
+
 # What a DefiLlama platform is, for people who trade meme coins. Only the well-known ones get a description.
 LABEL = {
     "pump.fun": ("pump.fun", "the biggest meme coin launchpad, bonding curve", "najveći launchpad za meme coine, bonding curve"),
@@ -61,6 +87,7 @@ LABEL = {
 T = {
     "en": dict(
         nav="Market", nav_d="Solana meme coin market data, updated daily",
+        sec_h="Everything else about the market",
         asof="Data as of {d} (last full UTC day). Source: DefiLlama, checked every hour. Updated automatically.",
         asof_own="Data as of {d} (last full UTC day). Source: MemeSonar's own tracking of influencers on X. "
                  "Updated automatically every 30 minutes.",
@@ -88,6 +115,7 @@ T = {
         crumb="Market"),
     "hr": dict(
         nav="Tržište", nav_d="Podaci o Solana meme coin tržištu, svaki dan",
+        sec_h="Sve ostalo o tržištu",
         asof="Podaci za {d} (zadnji puni UTC dan). Izvor: DefiLlama, provjera svaki sat. Osvježava se samo.",
         asof_own="Podaci za {d} (zadnji puni UTC dan). Izvor: MemeSonarovo vlastito praćenje influencera na X-u. "
                  "Osvježava se samo svakih 30 minuta.",
@@ -311,7 +339,7 @@ def livebar(d, lang):
     the finished 6 December at every hourly reading, so a 20-hour-old full-day number looked live and its "-46 %" read
     like a crash happening now. The line now says which day it is and compares it with the day before."""
     day, ser = d.get("day"), d.get("ser") or {}
-    if not day:
+    if not day or _in_sec():   # 14.12. (spoji-trziste): the hub prints this line once, not again in every section
         return ""
     t = T[lang]
     parts, compared = [], False
@@ -643,8 +671,10 @@ def _gl(slug, lang, text):
 
 
 def _more(key, lang):
+    if _in_sec():
+        return ""
     t = T[lang]
-    chips = "".join(f"<a href={PAGES[k][lang != 'en']}>{esc(NAV[lang][k][0])}</a>" for k in NAV[lang] if k != key)
+    chips = "".join(f"<a href={_to(k, lang)}>{esc(NAV[lang][k][0])}</a>" for k in NAV[lang] if k != key)
     extra = ([("/macro-situation", "Macro situation explained"),   # 4.12. (ui/makrosit)
               ("/solana-meme-coins", "Top 100 Solana meme coins"), ("/solana-meme-coins/gainers", "Top gainers today"),
               ("/best-crypto-tools/trading-bots", "Trading bots compared")] if lang == "en" else
@@ -656,6 +686,8 @@ def _more(key, lang):
 
 
 def _lockbox(lang):
+    if _in_sec():
+        return ""
     t = T[lang]
     home = "/" if lang == "en" else "/hr"
     return f"<div class=lock><p>{t['lock']}</p><a class='btn sm' href={home}#pristup>{t['cta']}</a></div>"
@@ -679,6 +711,9 @@ ASOF = {"calls": "asof_own", "besttime": "asof_mix"}   # which sources a page's 
 def _head(key, lang, h1, lead, d, day=None):
     """day: the last day the page's own numbers really have (7.12.: the season index can lag the volume day)."""
     t = T[lang]
+    if _in_sec():   # 14.12. (spoji-trziste): a section of the hub has no crumb and no second <h1>
+        return (f"<p class=mk-h><b>{h1}</b></p><p class=lead>{lead}</p>"
+                f"<p class=asof>{t[ASOF.get(key, 'asof')].format(d=_date(day or d['day'], lang))}</p>")
     hub = PAGES["market"][lang != "en"]
     crumb = (f"<a href={'/' if lang == 'en' else '/hr'}>MemeSonar</a> / "
              + (f"<a href={hub}>{t['crumb']}</a> / " if key != "market" else "") + esc(NAV[lang][key][0]))
@@ -687,6 +722,8 @@ def _head(key, lang, h1, lead, d, day=None):
 
 
 def _page(key, lang, title, desc, body, qa, d):
+    if _in_sec():   # 14.12. (spoji-trziste): the page's body alone; the hub's own frame, CSS and script hold it
+        return body
     from ui import public as P
     en, hr = PAGES[key]
     from ui import marketnotes as N
@@ -695,11 +732,87 @@ def _page(key, lang, title, desc, body, qa, d):
 
 
 def _empty(key, lang):
+    if _in_sec():   # a page without data is no section at all
+        return ""
     from ui import public as P
     t = T[lang]
     en, hr = PAGES[key]
     return P._shell(lang, NAV[lang][key][0] + " | MemeSonar", NAV[lang][key][1], en, hr,
                     f"<section class=ph1><h1>{esc(NAV[lang][key][0])}</h1><p class=lead>{t['nodata']}</p></section>")
+
+
+# ---------- 14.12. (val 2, spoji-trziste): a page as a section of the hub -----------------------------------------
+# The page functions are not rewritten. While _sec.on is set (only inside part(), per thread) the helpers that frame
+# every market page answer for a section instead: _head gives a plain title line (no crumb, no second <h1>), subnav,
+# livebar, _lockbox and _more give nothing (the hub has its own), _page gives the body alone and _empty gives "".
+
+_sec = threading.local()
+
+
+def _in_sec():
+    return getattr(_sec, "on", False)
+
+
+def _to(key, lang):
+    """href of a market page for the chips: the hub's section while merged (the hub itself never moves)."""
+    return PAGES[key][lang != "en"] if key not in ANCHOR else href(key, lang)
+
+
+def part(key, lang):
+    """The body of one market page as a section of the hub; "" when the page has no data or its builder fails (one
+    section never takes the hub down)."""
+    _sec.on = True
+    try:
+        return FNS[key](lang) or ""
+    except Exception as e:  # noqa: BLE001
+        print(f"marketpub: odjeljak {key}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+    finally:
+        _sec.on = False
+
+
+# A section's own headings go one level down (the section's name in its <summary> is the <h2>). By pattern, never a
+# plain replace: every heading of the four bodies is exactly <h2 class=s>...</h2>, and a blind replace would also
+# rewrite the members box (<div class=lh><h2>, ui/marketnotes). ui/secnav builds its chips from every visible <h2>,
+# so an inner <h2> left behind would add chips each time a reader opens a section.
+_H2 = re.compile(r"(?s)<h2 class=s>(.*?)</h2>")
+SEC_CSS = (".mk-sec{border:1px solid var(--line);border-radius:16px;background:#fff;padding:0 18px;margin:0 0 12px;"
+           "scroll-margin-top:80px}"
+           ".mk-sec>summary{align-items:center;padding:16px 0}.mk-sec>summary h2.s{margin:0;font-size:19px}"
+           ".mk-sec[open]>summary{border-bottom:1px solid var(--line);margin-bottom:18px}"
+           ".mk-sec[open]{padding-bottom:18px}"
+           # inside an open section the site's own rules for boxes that open (details p, the + / - mark) must not
+           # repaint the page's paragraphs and the closed boxes within it
+           "details:where(.mk-sec) p{color:inherit;margin:revert}"
+           ".mk-sec details:not([open])>summary:after{content:\"+\"}"
+           ".mk-sec .mk-h{font-size:22px;letter-spacing:-.02em;line-height:1.25;margin:0 0 10px}"
+           ".mk-sec .lead{margin-bottom:24px}"
+           ".mk-sec h3.s{font-size:20px;margin:32px 0 10px;scroll-margin-top:80px}"
+           # a section is narrower than the page: on a phone its number cards stand two in a row
+           "@media(max-width:520px){.mk-sec{padding:0 12px}.mk-sec>summary h2.s{font-size:17px}"
+           ".mk-sec .cards{grid-template-columns:1fr 1fr!important}}")
+# a link to a section (the 301 of its old address lands here with #anchor) opens that section
+SEC_JS = ("(function(){function o(){var h;try{h=decodeURIComponent(location.hash.slice(1))}catch(x){return}if(!h)return;"
+          "var e=document.getElementById(h);if(!e)return;var d=e.closest('details.mk-sec');"
+          "if(d&&!d.open){d.open=true;e.scrollIntoView()}}addEventListener('hashchange',o);"
+          "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',o);else o()})()")
+
+
+def sections(lang):
+    """The merged pages as closed sections of the hub, in MERGE_ORDER, with their heading, CSS and the script that
+    opens the section a link names. "" while nothing is merged (not one byte: the hub is then as it always was)."""
+    i = lang != "en"
+    out = []
+    for k in merged():
+        b = part(k, lang)
+        if not b:
+            continue
+        out.append(f"<details class=mk-sec id={ANCHOR[k][i]}><summary><h2 class=s>{esc(NAV[lang][k][0])}</h2></summary>"
+                   + _H2.sub(r"<h3 class=s>\1</h3>", b) + "</details>")
+    if not out:
+        return ""
+    return (f"<h2 class=s>{esc(T[lang]['sec_h'])}</h2>" + "".join(out)
+            + f"<style>{SEC_CSS}</style><script>{SEC_JS}</script>")
 
 
 def _cur(d):
@@ -824,6 +937,10 @@ def market(lang):
                  "<h2 class=s>Po danu (30 dana)</h2><p class=mut>Puni UTC dani. Udio = dio ukupnog Solana DEX volumena "
                  "koji je prošao kroz launchpade.</p>")
                 + _table([t["day"], t["lp"], t["chg1"], t["dexn"], t["chg1"], t["term"], t["sh"], "SOL"], rows))
+    try:   # 14.12. (spoji-trziste): the merged pages as closed sections; "" while TRZISTE_SPOJI is unset
+        body.append(sections(lang))
+    except Exception as e:  # noqa: BLE001 - a failing section never takes the hub down
+        print(f"marketpub: odjeljci: {type(e).__name__}: {e}"[:200], flush=True)
     body.append(N.locked("market", lang))
     body.append(_embed("meme-season", lang))
     body.append(_more("market", lang))
@@ -1561,9 +1678,10 @@ def embed(name, lang):
         bar = "".join(f"<i style='width:{100 * p['v7'] / tot:.2f}%;background:{cols[i]}'></i>" for i, p in enumerate(ps[:3]))
         inner = f"<div class=shb>{bar}</div>{rows}"
         title = "Solana launchpads, 7-day market share" if en else "Solana launchpadi, udio u 7 dana"
-        href = PAGES["launchpads"][lang != "en"]
+        href = _to("launchpads", lang)   # 14.12. (spoji-trziste): the hub's section while the page is merged
+    canon = href.split("#", 1)[0]        # a canonical carries no fragment (merged: the hub itself)
     return f"""<!doctype html><html lang={lang}><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<meta name=robots content="noindex,follow"><title>{esc(title)} | MemeSonar</title><link rel=canonical href="{base}{href}">
+<meta name=robots content="noindex,follow"><title>{esc(title)} | MemeSonar</title><link rel=canonical href="{base}{canon}">
 <style>body{{margin:0;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#0b1220;background:#fff}}
 .w{{border:1px solid #e8ebf2;border-radius:16px;padding:14px 16px;max-width:400px;box-sizing:border-box}}h1{{font-size:15px;margin:0 0 8px}}
 .gauge{{text-align:center}}.gauge svg{{width:100%;max-width:240px;height:auto;display:block;margin:0 auto}}
@@ -1584,6 +1702,16 @@ def calls(lang):
 
 FNS = {"market": market, "launchpads": launchpads, "besttime": besttime, "season": season, "dex": dex, "calls": calls}
 _BY_PATH = {p: (k, "en" if i == 0 else "hr") for k, ps in PAGES.items() for i, p in enumerate(ps)}
+
+
+def moved(path):
+    """14.12. (val 2, spoji-trziste): the 301 target of a market page that is merged into the hub ("/solana-market
+    #launchpads"), else None. A path of another module costs one dict lookup; nothing moves while TRZISTE_SPOJI is
+    unset, and the hub and the season index never move."""
+    hit = _BY_PATH.get((path or "").rstrip("/") or path)
+    if not hit or hit[0] not in merged():
+        return None
+    return href(*hit)
 
 
 def match(path):
@@ -1610,14 +1738,19 @@ def nav_items(lang):
 
 def subnav(key, lang):
     """Chip row under the title of every market page: the hub and its sub-pages."""
+    if _in_sec():
+        return ""
     on = " style='border-color:var(--acc);color:var(--acc)'"
-    items = "".join(f"<a href={PAGES[k][lang != 'en']}{on if k == key else ''}>"
+    items = "".join(f"<a href={_to(k, lang)}{on if k == key else ''}>"
                     f"{esc(NAV[lang][k][0])}</a>" for k in NAV[lang])
     return f"<div class=chips style='margin:-8px 0 22px'>{items}</div>"
 
 
 def urls():
-    return [(en, hr, "0.8") for en, hr in PAGES.values()]
+    """Sitemap candidates (ui/seoindex): every market page that still has its own address. A merged page answers 301
+    and leaves the list; with TRZISTE_SPOJI unset the list is the six pairs as before."""
+    gone = merged()
+    return [(en, hr, "0.8") for k, (en, hr) in PAGES.items() if k not in gone]
 
 
 ROBOTS = tuple(p for ps in PAGES.values() for p in ps) + ("/embed/", "/hr/embed/")

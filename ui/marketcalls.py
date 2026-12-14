@@ -280,7 +280,8 @@ def page(lang):
                             "Tokens" if en else "Tokeni", f"{MULTI}+ callers" if en else f"{MULTI}+ callera",
                             "+50% in 24 h" if en else "+50% u 24 h", "Median mcap" if en else "Medijan mcapa",
                             "Graduated" if en else "Graduirani"], rows))
-    body.append(N.locked("calls", lang))
+    if not M._in_sec():   # 14.12. (spoji-trziste): as a section of the hub the page leaves the members box to the hub
+        body.append(N.locked("calls", lang))
     body.append(M._more("calls", lang))
     if en:
         qa = [("How many calls do crypto influencers make a day?",

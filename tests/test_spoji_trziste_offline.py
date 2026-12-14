@@ -69,6 +69,13 @@ GOLD_MAKRO = {
     "hr": "ce360c4f79676ca26f6d1cebbd71318fa3556f2f37507d46fee71b5509dda9d8",
 }
 GOLD_APP_MARKET = "196cb4abaf19965c77c7414b7f2b719e23ec8a287e35a6e6a789c1cb2ca2fef9"
+# the two iframe widgets (/embed/<name>, /hr/embed/<name>), recorded the same way from the b5c0169 tree
+GOLD_EMBED = {
+    "meme-season:en": "e35d610e8a4fe1bd5f1878eb4e3af82577c48a384474a5ca10aab360dbd3dda0",
+    "meme-season:hr": "6bc96111f53ebabc2840ca07193f8d5f663dc834ad1abca64f4fc702916f470a",
+    "launchpads:en": "8ba4dfeff2c68b1e2e8e9899af2d3b686ea12015558798ca7614ed4d1844a6e2",
+    "launchpads:hr": "29adbb81234758f14baf82d85f6b8dd99008f9582fa53e88dd3ce22b3d8eba52",
+}
 
 
 def sha(s):
@@ -145,6 +152,10 @@ class Golden(Frozen, MakroData):
         got = {k: sha(v) for k, v in pages.items()}
         self.assertEqual(got, GOLD_MARKET, "\nnew digests:\n" + json.dumps(got, indent=4))
         self.assertEqual(self.market_pages(), pages)             # the same call twice: nothing moves between builds
+
+    def test_embeds_are_byte_identical(self):
+        got = {f"{name}:{lang}": sha(M.embed(name, lang)) for name in M.EMBEDS for lang in ("en", "hr")}
+        self.assertEqual(got, GOLD_EMBED, "\nnew digests:\n" + json.dumps(got, indent=4))
 
     def test_macro_body_is_byte_identical(self):
         d = self.makro()
@@ -268,6 +279,372 @@ class AppBlock(Frozen, MakroData):
             self.assertIn(f'<div class="ms ms-app-{lang}" lang={lang} translate=no>', out)
         en = html.split('<div class="ms ms-app-en"', 1)[1].split("<style>", 1)[0]
         self.assertIn(en, out)                                                 # the English copy byte for byte
+
+
+# ---------- the switch TRZISTE_SPOJI: sections of the hub, the 301s, the sitemap candidates -------------------------
+
+STEP1 = "launchpads,dex,calls"
+ALL4 = "launchpads,dex,besttime,calls"
+# section 6 of the brief: the exact list, 8 URLs at most
+TARGETS = {
+    "/solana-launchpads": "/solana-market#launchpads", "/hr/solana-launchpadi": "/hr/solana-trziste#launchpadi",
+    "/solana-dex-volume": "/solana-market#dex-volume", "/hr/solana-dex-volumen": "/hr/solana-trziste#dex-volumen",
+    "/crypto-influencer-calls": "/solana-market#influencer-calls",
+    "/hr/pozivi-kripto-influencera": "/hr/solana-trziste#pozivi-influencera",
+    "/best-time-to-trade-crypto": "/solana-market#best-time",
+    "/hr/najbolje-vrijeme-za-trgovanje-kriptom": "/hr/solana-trziste#najbolje-vrijeme",
+}
+NEVER = ("/solana-market", "/hr/solana-trziste", "/meme-coin-season-index", "/hr/indeks-sezone-meme-coina")
+ALL_PATHS = [p for ps in M.PAGES.values() for p in ps]
+
+
+def switch(value):
+    return mock.patch.dict(os.environ, {M.SWITCH: value})
+
+
+def frame(page):
+    lang, title, desc, en, hr, body, kw = json.loads(page)
+    return {"lang": lang, "title": title, "desc": desc, "en": en, "hr": hr, "body": body, "kw": kw}
+
+
+def sec(body, anchor):
+    """The HTML of one section of the hub (its <details> element, by depth counting)."""
+    import re
+    start = body.index(f"<details class=mk-sec id={anchor}>")
+    depth, i = 0, start
+    for m in re.finditer(r"<(/?)details\b", body[start:]):
+        depth += -1 if m.group(1) else 1
+        if depth == 0:
+            i = start + m.end() + 1
+            break
+    return body[start:i]
+
+
+class SwitchOff(Frozen):
+    def test_nothing_is_merged_by_default(self):
+        self.assertNotIn(M.SWITCH, os.environ)
+        self.assertEqual(M.SWITCH, "TRZISTE_SPOJI")
+        self.assertEqual(M.merged(), ())
+        for value in ("", " ", ",", "season", "market", "season,market,foo", "launchpad", "all", "1", "true"):
+            with switch(value):
+                self.assertEqual(M.merged(), (), value)
+        self.assertEqual(M.MERGE_ORDER, ("launchpads", "dex", "besttime", "calls"))
+        self.assertEqual(set(M.ANCHOR), set(M.MERGE_ORDER))
+        self.assertNotIn("season", M.ANCHOR)
+        for lang in ("en", "hr"):
+            self.assertEqual(M.sections(lang), "")
+            for k in M.MERGE_ORDER:
+                self.assertEqual(M.href(k, lang), M.PAGES[k][lang != "en"])
+        for path in ALL_PATHS:
+            self.assertIsNone(M.moved(path), path)
+            self.assertIsNone(M.moved(path + "/"), path)
+        for path in ("/", "", None, "/tokens", "/hr", "/embed/launchpads", "/solana-market/x"):
+            self.assertIsNone(M.moved(path), path)
+        self.assertEqual(M.urls(), [(en, hr, "0.8") for en, hr in M.PAGES.values()])
+        self.assertEqual(len(M.urls()), 6)
+        self.assertFalse(M._in_sec())
+
+    def test_the_twelve_urls_of_the_list_are_the_pages_of_the_module(self):
+        self.assertEqual(set(TARGETS) | set(NEVER), set(ALL_PATHS))
+        self.assertEqual(len(TARGETS), 8)
+
+
+class Merged(Frozen):
+    maxDiff = None
+
+    def hub(self, lang):
+        return frame(M.market(lang))
+
+    def test_step_one_moves_exactly_six_urls(self):
+        with switch(STEP1):
+            self.assertEqual(M.merged(), ("launchpads", "dex", "calls"))
+            want = {p: t for p, t in TARGETS.items() if "best-time" not in t and "najbolje-vrijeme" not in t}
+            self.assertEqual(len(want), 6)
+            for path in ALL_PATHS:
+                self.assertEqual(M.moved(path), want.get(path), path)
+                self.assertEqual(M.moved(path + "/"), want.get(path), path)          # with a trailing slash too
+            self.assertEqual(M.urls(), [(en, hr, "0.8") for k, (en, hr) in M.PAGES.items()
+                                        if k in ("market", "besttime", "season")])
+        with switch(" Launchpads , DEX,calls ,"):                                  # spaces and letter case
+            self.assertEqual(M.merged(), ("launchpads", "dex", "calls"))
+        with switch("calls,launchpads"):                                            # the hub's order, not the value's
+            self.assertEqual(M.merged(), ("launchpads", "calls"))
+
+    def test_all_four_keys_move_eight_urls_and_never_the_hub_or_the_season_index(self):
+        for value in (ALL4, ALL4 + ",season,market,foo", "season," + ALL4):
+            with switch(value):
+                self.assertEqual(M.merged(), M.MERGE_ORDER, value)
+                for path in ALL_PATHS:
+                    self.assertEqual(M.moved(path), TARGETS.get(path), path)
+                for path in NEVER:
+                    self.assertIsNone(M.moved(path))
+                self.assertEqual(M.urls(), [M.PAGES["market"] + ("0.8",), M.PAGES["season"] + ("0.8",)])
+                # the season index is a page in every state: 200 through the public router, with its own <h1>
+                for path, lang in zip(M.PAGES["season"], ("en", "hr")):
+                    public._cache.clear()
+                    code, raw, _ct = public.route(path)
+                    self.assertEqual(code, 200, path)
+                    f = frame(raw.decode())
+                    self.assertEqual((f["en"], f["hr"]), M.PAGES["season"])
+                    self.assertEqual(f["body"].count("<h1>"), 1)
+        public._cache.clear()
+
+    def test_robots_never_change(self):
+        before = (M.ROBOTS, public.robots())
+        self.assertEqual(M.ROBOTS, tuple(ALL_PATHS) + ("/embed/", "/hr/embed/"))
+        for value in (STEP1, ALL4):
+            with switch(value):
+                public._cache.clear()
+                self.assertEqual((M.ROBOTS, public.robots()), before, value)
+        public._cache.clear()
+
+    def test_hub_with_step_one(self):
+        off = {lang: self.hub(lang) for lang in ("en", "hr")}
+        with switch(STEP1):
+            for lang in ("en", "hr"):
+                i = lang != "en"
+                f = self.hub(lang)
+                # the hub's own frame is what it was: title, description, both paths, the JSON-LD, the options
+                for k in ("lang", "title", "desc", "en", "hr", "kw"):
+                    self.assertEqual(f[k], off[lang][k], (lang, k))
+                body = f["body"]
+                self.assertEqual(body.count("<h1>"), 1)
+                self.assertEqual(body.count("<section class=ph1>"), 1)
+                self.assertEqual(body.count("<div class=crumb>"), 1)
+                self.assertEqual(body.count("<details class=mk-sec"), 3)
+                ids = [M.ANCHOR[k][i] for k in ("launchpads", "dex", "calls")]
+                self.assertEqual(ids, [["launchpads", "dex-volume", "influencer-calls"],
+                                       ["launchpadi", "dex-volumen", "pozivi-influencera"]][i])
+                at = [body.index(f"<details class=mk-sec id={a}>") for a in ids]
+                self.assertEqual(at, sorted(at))
+                self.assertNotIn(f"id={M.ANCHOR['besttime'][i]}>", body)
+                self.assertNotIn("id=tz", body)
+                # the heading of the block, then the sections, then the hub's own members box, embed box and chips
+                order = [body.index(x) for x in (f"<h2 class=s>{M.T[lang]['sec_h']}</h2>", "<details class=mk-sec",
+                                                 "<div class=lkd>", "/embed/meme-season", M.T[lang]["more_h"])]
+                self.assertEqual(order, sorted(order))
+                self.assertEqual(body.count(M.SEC_CSS), 1)
+                self.assertEqual(body.count(M.SEC_JS), 1)
+                # with the switch off the same hub minus that block: nothing else on the page moved
+                start = body.index(f"<h2 class=s>{M.T[lang]['sec_h']}</h2>")
+                end = body.index("<div class=lkd>")
+                rest = body[:start] + body[end:]
+                for k in ("launchpads", "dex", "calls"):                             # only the chips changed target
+                    rest = rest.replace(f"href={M.href(k, lang)}", f"href={M.PAGES[k][i]}")
+                self.assertEqual(rest, off[lang]["body"])
+                for k, a in zip(("launchpads", "dex", "calls"), ids):
+                    one = sec(body, a)
+                    self.assertTrue(one.startswith(f"<details class=mk-sec id={a}><summary><h2 class=s>"
+                                                   f"{M.NAV[lang][k][0]}</h2></summary><p class=mk-h><b>"), one[:200])
+                    self.assertTrue(one.endswith("</details>"))
+                    # no second <h1>, no crumb, no chip row of the sub-pages, no members or access box inside
+                    for bad in ("<h1", "class=crumb", "class=ph1", "class=livebar", "class=lock>", "class=lkd",
+                                M.T[lang]["more_h"], "<style>", "<script", "application/ld+json", "<html", "<main"):
+                        self.assertNotIn(bad, one, (k, bad))
+                    self.assertNotIn("<div class=chips", one, k)
+                    self.assertEqual(one.count("<h2"), 1, k)                      # the summary's own, nothing else
+                    self.assertIn("<h3 class=s>", one)
+                    self.assertIn(f"<h3 class=s>{M.T[lang]['faq']}</h3><div class=mfaq>", one)
+                    self.assertIn("<p class=lead>", one)
+                    self.assertIn("<p class=asof>", one)
+
+    def test_chips_follow_the_switch(self):
+        with switch(STEP1):
+            for lang in ("en", "hr"):
+                i = lang != "en"
+                hubp = M.PAGES["market"][i]
+                for fn in (lambda: M.subnav("season", lang), lambda: M._more("season", lang)):
+                    chips = fn()
+                    for k in ("launchpads", "dex", "calls"):
+                        self.assertIn(f"<a href={hubp}#{M.ANCHOR[k][i]}>", chips.replace(
+                            " style='border-color:var(--acc);color:var(--acc)'", ""))
+                        self.assertNotIn(f"href={M.PAGES[k][i]}>", chips)
+                    self.assertIn(f"href={M.PAGES['besttime'][i]}>", chips)          # not merged: its own address
+                self.assertIn(f"<a href={hubp}>", M.subnav("season", lang))          # the hub never gets a fragment
+                self.assertIn(f"<a href={M.PAGES['season'][i]} style=", M.subnav("season", lang))
+                # a page that stays (the season index) links the sections, and still every page of the family
+                body = frame(M.season(lang))["body"]
+                self.assertIn(f"href={hubp}#{M.ANCHOR['launchpads'][i]}>", body)
+
+    def test_all_four_sections(self):
+        with switch(ALL4):
+            for lang in ("en", "hr"):
+                i = lang != "en"
+                body = self.hub(lang)["body"]
+                ids = [M.ANCHOR[k][i] for k in M.MERGE_ORDER]
+                at = [body.index(f"<details class=mk-sec id={a}>") for a in ids]
+                self.assertEqual(at, sorted(at))                                   # in MERGE_ORDER
+                self.assertEqual(body.count("<details class=mk-sec"), 4)
+                self.assertEqual(body.count("id=tz>"), 1)                         # one time-zone picker on the page
+                self.assertEqual(body.count("<label for=tz>"), 1)
+                self.assertEqual(body.count("class=lkd"), 1)                      # ONE members box: the hub's own
+                self.assertEqual(body.count("<div class=lock>"), 0)
+                self.assertEqual(body.count("<h1>"), 1)
+                for k, a in zip(M.MERGE_ORDER, ids):
+                    one = sec(body, a)
+                    self.assertEqual(one.count("<h2"), 1, (lang, k))
+                    self.assertEqual(one.count("</h2>"), 1, (lang, k))
+                # the embed boxes: the hub's own (season gauge) and the launchpads section's, one textarea each
+                self.assertEqual(body.count("<div class=emb>"), 2)
+                self.assertEqual(body.count("<textarea"), 2)
+                self.assertEqual(sec(body, ids[0]).count("<textarea"), 1)
+                self.assertEqual(body.count("/embed/launchpads"), 1)
+                self.assertEqual(body.count("/embed/meme-season"), 1)
+                # ids on the page stay unique
+                import re
+                found = re.findall(r"\sid=[\"']?([A-Za-z0-9_-]+)", body.split("<style>", 1)[0])
+                self.assertEqual(len(found), len(set(found)), sorted(x for x in found if found.count(x) > 1))
+
+    def test_headings_go_down_by_pattern_only(self):
+        """Every heading of the four bodies is <h2 class=s>: after the pattern none is left, and a heading of
+        another shape (the members box) is not touched by it."""
+        for lang in ("en", "hr"):
+            for k in M.MERGE_ORDER:
+                raw = M.part(k, lang)
+                self.assertGreater(raw.count("<h2 class=s>"), 1, k)
+                self.assertEqual(raw.count("<h2"), raw.count("<h2 class=s>"), k)
+                down = M._H2.sub(r"<h3 class=s>\1</h3>", raw)
+                self.assertNotIn("<h2", down, (lang, k))
+                self.assertNotIn("</h2>", down, (lang, k))
+                self.assertEqual(down.count("<h3 class=s>"), raw.count("<h2 class=s>"), k)
+            self.assertFalse(M._in_sec())
+        box = marketnotes.locked("calls", "en")
+        self.assertIn("<div class=lh><h2>", box)
+        self.assertEqual(M._H2.sub(r"<h3 class=s>\1</h3>", box), box)
+
+    def test_calls_page_keeps_its_members_box_only_as_a_page(self):
+        for lang in ("en", "hr"):
+            self.assertEqual(frame(M.calls(lang))["body"].count("class=lkd"), 1)
+            self.assertNotIn("class=lkd", M.part("calls", lang))
+        with switch("calls"):
+            for lang in ("en", "hr"):
+                self.assertEqual(self.hub(lang)["body"].count("class=lkd"), 1)
+
+    def test_a_failing_page_leaves_the_hub_without_that_section(self):
+        def boom(lang):
+            raise RuntimeError("x" * 500)
+        with switch(ALL4), mock.patch.dict(M.FNS, {"dex": boom}), mock.patch("builtins.print") as pr:
+            for lang in ("en", "hr"):
+                i = lang != "en"
+                page = M.market(lang)
+                body = frame(page)["body"]
+                self.assertEqual(body.count("<details class=mk-sec"), 3)
+                self.assertNotIn(f"id={M.ANCHOR['dex'][i]}>", body)
+                self.assertIn(f"id={M.ANCHOR['calls'][i]}>", body)
+                self.assertFalse(M._in_sec())                                     # the mode never stays on
+            line = pr.call_args_list[0][0][0]
+            self.assertTrue(line.startswith("marketpub: odjeljak dex: RuntimeError: "), line)
+            self.assertLessEqual(len(line), 200)
+            public._cache.clear()
+            code, raw, _ct = public.route("/solana-market")                      # and through the public router: 200
+            self.assertEqual(code, 200)
+            self.assertEqual(frame(raw.decode())["body"].count("<details class=mk-sec"), 3)
+        public._cache.clear()
+
+    def test_a_page_without_data_is_no_section(self):
+        with switch(ALL4), mock.patch.dict(self.mkt, {"calls": None}):
+            body = self.hub("en")["body"]
+            self.assertEqual(body.count("<details class=mk-sec"), 3)
+            self.assertNotIn("id=influencer-calls>", body)
+        with switch("calls"), mock.patch.dict(self.mkt, {"calls": None}):          # nothing left: not one byte
+            self.assertEqual(M.sections("en"), "")
+            got = M.market("en")
+            self.assertNotIn("mk-sec", got)
+            # the block is gone whole (heading, CSS, script); the chips still name the section the owner switched on
+            self.assertEqual(got.replace("href=/solana-market#influencer-calls>", "href=/crypto-influencer-calls>"),
+                             self.gold_hub("en"))
+
+    def gold_hub(self, lang):
+        with switch(""):
+            return M.market(lang)
+
+    def test_sections_itself_failing_leaves_the_hub_as_it_was(self):
+        off = {lang: self.gold_hub(lang) for lang in ("en", "hr")}
+        self.assertEqual({f"market:{k}": sha(v) for k, v in off.items()},
+                         {k: v for k, v in GOLD_MARKET.items() if k.startswith("market:")})
+        with switch(ALL4), mock.patch.object(M, "sections", side_effect=KeyError("NAV")), \
+                mock.patch("builtins.print") as pr:
+            for lang in ("en", "hr"):
+                got = frame(M.market(lang))
+                want = frame(off[lang])
+                # the page stands; only the chips point at the sections the owner switched on
+                self.assertEqual({k: got[k] for k in got if k != "body"}, {k: want[k] for k in want if k != "body"})
+                self.assertNotIn("mk-sec", got["body"])
+                self.assertEqual(got["body"].count("<h1>"), 1)
+            self.assertTrue(pr.call_args_list[0][0][0].startswith("marketpub: odjeljci: KeyError: "))
+
+    def test_section_mode_is_per_thread(self):
+        import threading
+        seen = []
+
+        def slow(lang):
+            seen.append(M._in_sec())
+            other = []
+            t = threading.Thread(target=lambda: other.append((M._in_sec(), M.subnav("season", "en") != "")))
+            t.start()
+            t.join()
+            seen.append(other[0])
+            return "<p>x</p>"
+        with mock.patch.dict(M.FNS, {"dex": slow}):
+            self.assertEqual(M.part("dex", "en"), "<p>x</p>")
+        self.assertEqual(seen, [True, (False, True)])     # another visitor's page built meanwhile is a whole page
+        self.assertFalse(M._in_sec())
+
+    def test_embed_back_link_follows_the_launchpads_page(self):
+        import re
+        off = {lang: M.embed("launchpads", lang) for lang in ("en", "hr")}
+        with switch("launchpads"):
+            for lang in ("en", "hr"):
+                i = lang != "en"
+                html = M.embed("launchpads", lang)
+                hubp = M.PAGES["market"][i]
+                self.assertIn(f'<link rel=canonical href="{BASE_URL}{hubp}">', html)          # no fragment
+                self.assertIn(f'<a href="{BASE_URL}{hubp}#{M.ANCHOR["launchpads"][i]}" target=_blank', html)
+                self.assertNotIn(M.PAGES["launchpads"][i], html)
+                self.assertEqual(html.replace(f"{hubp}#{M.ANCHOR['launchpads'][i]}", M.PAGES["launchpads"][i])
+                                 .replace(f'canonical href="{BASE_URL}{hubp}"',
+                                          f'canonical href="{BASE_URL}{M.PAGES["launchpads"][i]}"'), off[lang])
+                self.assertEqual(sha(M.embed("meme-season", lang)), GOLD_EMBED[f"meme-season:{lang}"])
+                self.assertIsNotNone(M.match(("/hr" if i else "") + "/embed/launchpads"))     # the widget keeps serving
+            self.assertEqual(len(re.findall("noindex,follow", M.embed("launchpads", "en"))), 1)
+
+    def test_router_and_menu_do_not_change(self):
+        before = ([bool(M.match(p)) for p in ALL_PATHS], M.nav_items("en"), M.nav_items("hr"), dict(M.PAGES))
+        with switch(ALL4):
+            self.assertEqual(([bool(M.match(p)) for p in ALL_PATHS], M.nav_items("en"), M.nav_items("hr"),
+                              dict(M.PAGES)), before)
+            self.assertEqual(M.nav_items("en")[0][1], "/solana-market")
+
+
+    def test_a_merged_page_leaves_the_sitemap_candidates(self):
+        """Section 11, item 6: ui/seoindex takes the market pages from marketpub.urls(), so a merged page is no
+        candidate any more (out of the core and of the sitemap) and the hub stays one. Its own database in a
+        temporary directory, every candidate in the core (the size cap is another package's subject)."""
+        import contextlib
+        import io
+        from ui import seoindex
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        self.addCleanup(seoindex.reset)
+
+        def core(now):
+            with contextlib.redirect_stdout(io.StringIO()):
+                seoindex.ensure(now=now, log=False)
+                return {u for row in seoindex.core_urls() for u in row[:2] if u}
+
+        with mock.patch.dict(os.environ, {"SEO_DB": os.path.join(d, "public.db"), "SEO_CORE_MAX": "0"}):
+            seoindex.reset()
+            before = core(FROZEN)
+            self.assertLessEqual(set(ALL_PATHS), before)
+            with switch("besttime"):
+                after = core(FROZEN + 60)
+                self.assertEqual(before - after,
+                                 {"/best-time-to-trade-crypto", "/hr/najbolje-vrijeme-za-trgovanje-kriptom"})
+                self.assertEqual(after - before, set())
+                self.assertFalse(seoindex.indexable("/best-time-to-trade-crypto"))
+                self.assertTrue(seoindex.indexable("/solana-market"))
+                self.assertTrue(seoindex.indexable("/meme-coin-season-index"))
+            self.assertEqual(core(FROZEN + 120), before)                       # the key unset: the candidates are back
 
 
 if __name__ == "__main__":
