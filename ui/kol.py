@@ -821,7 +821,9 @@ def _recent_html(con, vs, now):
     return (head + R.rows(items, empty=("Nijedan od zadnjih poziva nije na token koji danas vrijedi 30.000 $ ili više."
                                         if hidden else "Još nema poziva."))
             + R.raw(hidden_calls(R.rows(dead), len(hidden)))
-            + R.raw('<p class=ms-hint><a class=ms-acc href="/kol/analize#pozivi">Svi pozivi s objavom i brojkama</a></p>'))
+            # 14.12. (val 2, spoji-influenceri): /kol/analize is the admin's archive, so the link is the admin's too
+            + R.raw('<p class="ms-hint adm-only"><a class=ms-acc href="/kol/analize#pozivi">Svi pozivi s objavom i '
+                    'brojkama</a></p>'))
 
 
 def _hero(ranked, follows):
@@ -856,8 +858,10 @@ def _hero(ranked, follows):
 # 8.12. (revizija, USKLADI-ODGOVORI; vlasnik: "ishod svakog poziva nakon troška ... da se lako nađe"): the home page
 # promises "Ishod svakog poziva, nakon troška", so /kol opens on the leaderboard under the home page's after-cost number;
 # Makro is the second tab and old #makro links still open it (KL_JS)
-TABS = [("#ljestvica", "Ljestvica", None), ("#makro", "Makro", None), ("#kopiranje", "Za kopiranje", "Kopiranje"),
-        ("#pozivi", "Upravo zvali", "Pozivi")]
+# 14.12. (val 2, spoji-influenceri): one ranking with two views (revizija, prijedlog 7: "petnaest ekrana influencera
+# dva"; IZGLED: "Ljestvica po izmjerenom rezultatu. Makro računi kao drugi pogled"). "Upravo zvali" is a fold under the
+# ranking (/kol#pozivi opens it), "Za kopiranje" (a second ranking with its own "Ocjena") is the admin's archive
+TABS = [("#ljestvica", "Ljestvica", None), ("#makro", "Makro", None)]
 DEFAULT_TAB = "ljestvica"
 HEADLINE = "Ishod svakog poziva, nakon troška"   # the home page's headline of this data set (ui/naslovnica prods[0])
 
@@ -1007,6 +1011,100 @@ def _social_note():
         return ""
 
 
+def spojeno(path, qs=None, admin=False):
+    """14.12. (val 2, spoji-influenceri): where the GET of an influencer screen that was folded into the two screens
+    goes (the 303 target), or None. Called by run_ui for EVERY GET after the login, so it is string work only: no
+    database, no import, never raises.
+      /kol-makro (also ?str=1)   -> /kol#makro for everyone (the same list is the Makro view; ?str=2.. is the list's
+                                    next page and stays a page)
+      /kol/analize, /ekipe       -> /kol#ljestvica for everyone but an admin (they print rules and thresholds, which
+                                    users do not see: owner, 27.11.); the admin keeps both as his archive
+      /kol/<ime>/vise            -> /kol/<ime>#ostalo for everyone but an admin (the score recipe)
+    The targets carry their own fragment on purpose: /kol is served from its disk snapshot for up to a day after a
+    deploy, and the old script in it sends every old /kol#<id> to /kol/analize#<id>; a 303 without a fragment would
+    hand that fragment back to /kol and the two would bounce for ever. "ljestvica" is not an old id."""
+    try:
+        if not (path == "/ekipe" or path.startswith("/kol")):
+            return None
+        if path == "/kol-makro":
+            return "/kol#makro" if (qs or {}).get("str") in (None, "1") else None
+        if admin:
+            return None
+        if path in ("/kol/analize", "/ekipe"):
+            return "/kol#ljestvica"
+        parts = path.split("/")
+        if len(parts) == 4 and parts[1] == "kol" and parts[2] and parts[3] == "vise":
+            return "/kol/" + quote(parts[2]) + "#ostalo"
+    except Exception:  # noqa: BLE001 - a redirect helper never costs the request
+        return None
+    return None
+
+
+MOC_TITLE = "Moć poziva na većim tokenima"   # always in full: "Moć poziva" alone is the 0-100 score of the glossary
+MOC_HINT = ("Koliko se veći token pomaknuo dan nakon objave računa, iznad uobičajenog kretanja tog tokena. Na popisu su "
+            "samo računi s dovoljno izmjerenih objava, poredani po opreznijem kraju raspona, a ne po prosjeku. Račun koji "
+            "piše o jednom tokenu ili objavljuje nakon pomaka također izgleda jak. Dio objava nalazimo pretragom koja "
+            "vraća samo popularnije objave, pa je slika vjerojatno ljepša od stvarne. Ovo je mjerenje, a ne preporuka.")
+
+
+def moc_row(r, href=None, name=None):
+    """One row of call power on larger tokens (the fold on /kol, the row on a macro profile): the account, how many
+    tokens and posts were measured, the average move a day after its posts against the token's usual move, and the
+    range below it. One decimal, as the profile sentence says it. Every number and the handle is its own translate=no
+    element (_n), so each text is one dictionary entry whatever the signs are. No number of the rule."""
+    from ui import redak as R
+    pc = lambda x: R.pct(x, 1, sign=True, frac=True)   # noqa: E731
+    lo, hi = r.get("lo"), r.get("hi")
+    sub = R.raw(f"od {_n(pc(lo))} do {_n(pc(hi))}") if lo is not None and hi is not None else None
+    return R.row(R.raw(_n("@" + str(r["handle"]).lstrip("@"))) if name is None else name,
+                 R.raw(f'tokena: {_n(R.num(r.get("tokens") or 0))} · objava: {_n(R.num(r.get("posts") or 0))}'),
+                 pc(r["x24h"]), sub, href=href, value_tone=R.tone(r["x24h"]), sub_tone="mut")
+
+
+def moc_fold(now=None, known=None, path=None):
+    """14.12. (val 2, spoji-influenceri): the fold "Moć poziva na većim tokenima" under the ranking: the measurement
+    veliki/moc.py stores every three hours and no page showed (revizija, prijedlog 9). It prints the stored strongest
+    and weakest accounts (ui/kolprati.power_rows: nothing is computed or fetched here); "" without a fresh result.
+    known: {lowercase handle: stored handle} of the accounts with a profile at /kol/<ime>. A row links to that profile,
+    else to the macro profile when the account has one (makroinf.web.view: ranked + few), else it has no link; no link
+    of this list leaves the app. Never raises."""
+    from ui import kolprati as KP, redak as R
+    try:
+        pr = KP.power_rows(now, path)
+        ok = lambda r: bool(str(r.get("handle") or "").lstrip("@")) and r.get("x24h") is not None   # noqa: E731
+        low = lambda r: str(r["handle"]).lstrip("@").lower()   # noqa: E731
+        top = [r for r in pr["top"] if ok(r)]
+        seen = {low(r) for r in top}
+        bottom = [r for r in pr["bottom"] if ok(r) and low(r) not in seen]
+        if not top and not bottom:
+            return ""
+        known = known or {}
+        makro = {}
+        try:
+            from makroinf import web as miweb
+            v = miweb.view(fresh=True, now=now)
+            makro = {r["handle"].lower(): r["handle"] for r in (v["ranked"] + v["few"])} if v else {}
+        except Exception as e:  # noqa: BLE001 - the rows then stand without a macro link
+            print(f"kol: moć poziva, makro računi: {type(e).__name__}: {e}"[:200], flush=True)
+
+        def href(r):
+            h = low(r)
+            if h in known:
+                return "/kol/" + quote(known[h])
+            if h in makro:
+                return "/kol-makro/" + quote(makro[h])
+            return None
+        out = [f"<details class=kl-fold id=moc><summary>{esc(MOC_TITLE)}</summary>", str(R.hint(MOC_HINT))]
+        for title, rows in (("Najjači", top), ("Najslabiji", bottom)):
+            if rows:
+                out.append(f"<div class=kl-sec><b>{esc(title)}</b></div>"
+                           + str(R.rows([moc_row(r, href(r)) for r in rows])))
+        return "".join(out) + "</details>"
+    except Exception as e:  # noqa: BLE001 - the ranking stands without this fold
+        print(f"kol: moć poziva: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
 def page(qs):
     """/kol: Influenceri. Hero, segment Ljestvica | Upravo zvali, ljestvica po izmjerenom rezultatu praćenja prvih
     poziva (8.12., revizija, prijedlog 9: ui/kolprati, isti izračun kao broj s naslovnice; 7/14/30 dana, manje poznati
@@ -1088,6 +1186,14 @@ def page(qs):
                             href=f"/kol/analize#{sid}") for sid, t, s in ANALIZE if sid != "tgpovijest"])
     upd = R.hint(f"Ljestvica i pozivi: zadnji spremljeni poziv {_zg(max(last.values()))}." if last else
                  "Ljestvica i pozivi: nema izmjerenih poziva u zadnjih 30 dana.")
+    # 14.12. (val 2, spoji-influenceri): two folds under the ranking (call power on larger tokens, "Upravo zvali") and
+    # ONE admin block after the panes: the rows to /kol/analize, the old "Za kopiranje" ranking and the insider row.
+    # Members get the page without the block (ui/admstrip), so nothing in their copy leads to a page that prints rules
+    folds = (moc_fold(now, {k["handle"].lower(): k["handle"] for k in kols})
+             + f'<details class=kl-fold id=pozivi><summary>Upravo zvali</summary>{recent}</details>')
+    adm = ('<div class=adm-only id=kl-adm>' + R.section("Analize (administrator)", sid="analize") + analize
+           + f'<details id=kopiranje><summary>Za kopiranje (stari prikaz)</summary>{upd}{rang_pane(now)}</details>'
+           + INSIDER_ROW + "</div>")
     # 8.12. (USKLADI-ODGOVORI): answer (the home page's after-cost number), reasons, then the evidence; the leaderboard
     # pane is the one the server shows, the macro sentence lives in its own (hidden) pane
     body = (f'<div class="ms-page ms-wide kl"><style>{KL_CSS}</style>{top}'
@@ -1095,11 +1201,8 @@ def page(qs):
             + _tabs()
             + f'<div class=kl-pane data-pane=ljestvica id=ljestvica>{upd}'
             f'<p class=ms-sub>{esc(R.num(n_all))} računa · poredani po izmjerenom rezultatu prvih poziva</p>'
-            + _hero(ranked_d, follows) + f'{ctl}{th}{"".join(sets)}{hint}</div>'
-            + makro_pane(now)
-            + f'<div class=kl-pane data-pane=kopiranje id=kopiranje hidden>{upd}{rang_pane(now)}</div>'
-            + f'<div class=kl-pane data-pane=pozivi id=pozivi hidden>{upd}{recent}</div>'
-            + R.section("Analize", sid="analize") + analize + INSIDER_ROW + "</div>"
+            + _hero(ranked_d, follows) + f'{ctl}{th}{"".join(sets)}{hint}{folds}</div>'
+            + makro_pane(now) + adm + "</div>"
             + KL_JS.replace("__OLD__", json.dumps(list(OLD_IDS))))
     return "Influenceri", _calm(body)
 
@@ -1125,8 +1228,12 @@ def rang_pane(now=None):
     return out + str(rangtable.note("kol"))
 
 
+# 14.12. (val 2, spoji-influenceri): an old /kol#<analysis id> goes to /kol/analize only when the admin block is in
+# the page: /kol/analize answers a member with a 303 back to /kol (spojeno), and a 303 keeps the visitor's fragment,
+# so without the guard a member would bounce for ever. #kopiranje opens the admin's archive fold, and for a member
+# (no fold in the page) leads to /wallets; #pozivi and #moc open their folds under the ranking
 KL_JS = """<script>(()=>{const qa=s=>[...document.querySelectorAll(s)],q=s=>document.querySelector(s);
-const hs=decodeURIComponent(location.hash.slice(1));if(__OLD__.includes(hs)){location.replace('/kol/analize#'+hs);return}
+const hs=decodeURIComponent(location.hash.slice(1));if(__OLD__.includes(hs)&&q('#kl-adm')){location.replace('/kol/analize#'+hs);return}
 const load=p=>{const e=q('.kl-pane[data-pane="'+p+'"] [data-src]');if(!e||e.dataset.ok)return;e.dataset.ok=1;
 fetch(e.dataset.src,{credentials:'same-origin'}).then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>{e.innerHTML=t})
 .catch(()=>{e.dataset.ok='';e.innerHTML='<p class=ms-hint>Makro influenceri se trenutno ne mogu učitati. Pokušaj ponovno za minutu.</p>'})};
@@ -1139,7 +1246,9 @@ g.addEventListener('change',show);d.addEventListener('change',show);qa('[data-d3
 so.addEventListener('change',()=>{const k=so.value;qa('.kl-top').forEach(l=>{const rs=[...l.children];rs.sort((a,b)=>(+b.dataset[k])-(+a.dataset[k]));
 rs.forEach((r,i)=>{l.appendChild(r);const n=r.querySelector('.rk');if(n)n.textContent=i+1})})});
 qa('.kl-more').forEach(b=>b.onclick=()=>{b.previousElementSibling.classList.add('open');b.remove()});
-if(hs==='pozivi'||hs==='kopiranje'||hs==='makro'||hs==='ljestvica')pane(hs);if(hs==='zvijezde'){g.value='stars';g.dispatchEvent(new Event('change'))}})()</script>"""
+const k=q('#kopiranje');if(hs==='kopiranje'){if(k){k.open=true;k.scrollIntoView()}else{location.replace('/wallets');return}}
+if(hs==='pozivi'||hs==='moc'){pane('ljestvica');const f=q('#'+hs);if(f){f.open=true;f.scrollIntoView()}}
+if(hs==='makro'||hs==='ljestvica')pane(hs);if(hs==='zvijezde'){g.value='stars';g.dispatchEvent(new Event('change'))}})()</script>"""
 
 # the profile's "Više" opens itself for a link to something inside it (/kol/<ime>#brojke)
 VISE_JS = ("<script>(()=>{const d=document.getElementById('ostalo');if(!d)return;const o=()=>{const h=decodeURIComponent("
@@ -1210,6 +1319,11 @@ a.kl-kr:hover .tk{color:var(--acc)}
 font-size:17px;font-weight:600;padding:14px 16px;background:var(--soft);border-radius:14px}
 .kl-vise>summary::-webkit-details-marker{display:none}.kl-vise>summary::after{content:"+";color:var(--mut);font-weight:400}
 .kl-vise[open]>summary::after{content:"−"}.kl-vise>summary small{display:block;font-size:14px;font-weight:400;color:var(--mut)}
+.kl-fold{margin:20px 0 0}.kl-fold>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;
+font-size:17px;font-weight:600;padding:14px 16px;background:var(--soft);border-radius:14px}
+.kl-fold>summary::-webkit-details-marker{display:none}.kl-fold>summary::after{content:"+";color:var(--mut);font-weight:400}
+.kl-fold[open]>summary::after{content:"−"}.kl-fold .kl-sec{margin-top:16px}
+.kl-links{font-size:15px;color:var(--mut);margin:14px 0 0}.kl-links a{color:var(--acc);text-decoration:none;font-weight:500}
 @container (min-width:820px){
  .kl-kr,.kl-th{grid-template-columns:28px minmax(0,1fr) 78px 112px 78px 60px 56px 104px 14px;column-gap:14px}
  .kl-kr{grid-template-areas:"rk tk c1 c2 n rug lv last chev" "rk why c1 c2 n rug lv last chev"}

@@ -840,6 +840,10 @@ class Handler(BaseHTTPRequestHandler):
         to = maknuto.MENU.get(path) or umirovljeno.redirect(path, qs, admin=not AUTH or self.role == "admin")
         if to:
             return self._redirect(to, code=303)
+        # 14.12. (val 2, spoji-influenceri): the influencer screens folded into the two views of /kol (ui/kol.spojeno)
+        to = kol.spojeno(path, qs, admin=not AUTH or self.role == "admin")
+        if to:
+            return self._redirect(to, code=303)
         from league import roles
         need = roles.deny_get(path, self.role)
         if need:   # checked on the server for every page, not only hidden in the menu
