@@ -5,7 +5,8 @@
 The visitor pastes a token address and gets one sentence (graduated from which launchpad, how long ago, alive or dead
 by the tracker's rule, price now and peak against the graduation price), two or three reasons in plain words and links
 to check it himself. The work is done by longtail/check.check (database first, then at most 2 CoinGecko calls and 1
-Solana call, with its own cap, breakers, per-visitor limit and bot rule); this module only renders. Under the headline a
+Solana read, sent once more when the node does not answer in time, with its own cap, breakers, per-visitor limit and
+bot rule); this module only renders. Under the headline a
 small inline SVG draws the token's path since graduation from the points the check returned (spark_svg, 0 calls).
 
 Never: the pasted text in the URL path (the form is a POST to the same path), the pasted text echoed back when it is
@@ -301,7 +302,8 @@ def calls_line(res, lang):
         recent = c.get("cached") is True and not res.get("in_sample")
         return f"<p class=ltc-cl>{esc(t['calls_recent' if recent else 'calls_none'])}</p>"
     sol = res.get("solana") if isinstance(res.get("solana"), dict) else {}
-    rpc_key = "calls_rpc_na" if sol.get("error") else "calls_rpc"   # the check's own mark of a read that failed
+    # the check's own marks of a read that failed: no Solana part at all, or one kept from an earlier check
+    rpc_key = "calls_rpc_na" if sol.get("error") or sol.get("reused") == "no_answer" else "calls_rpc"
     bits = ([_form_n(cg, t["calls_cg"], lang)] if cg > 0 else []) \
         + ([_form_n(rpc, t[rpc_key], lang)] if rpc > 0 else [])
     return f"<p class=ltc-cl>{esc(t['calls'].format(x=t['calls_and'].join(bits)))}</p>"

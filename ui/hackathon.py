@@ -210,8 +210,12 @@ T = {
                  "reads chain data only: no wallet connection, no transaction.",
         sol_code="The tracker's code on GitHub",
         # 8.12. (HK-PLUS-ULAZI): the token check, one line in "How Solana is used" and one in "For the judges"
-        sol_check="The token check reads Solana live for the token you check: one read-only call for the mint, the "
-                  "graduation pool and, for pump.fun tokens, the bonding-curve account, with the slot it was read at.",
+        # 14.12. (second round): the read is sent once more on a timeout, and a silent node no longer leaves the
+        # line empty when the same token was read in the last 10 minutes (longtail/check.py, LAST_READ_S)
+        sol_check="The token check reads Solana live for the token you check: one read-only request for the mint, "
+                  "the graduation pool and, for pump.fun tokens, the bonding-curve account, sent once more if the "
+                  "node does not answer in time, with the slot it was read at. If no answer comes, it shows the "
+                  "last read of that token from the past 10 minutes with its time, or says the read is unavailable.",
         run_check="Check one token yourself on the page {page}: paste the address of a token that just graduated. "
                   "From a clean copy, without a key:",
         # LT2 (9.12.): shown only when the store has what the sentence talks about
@@ -365,8 +369,10 @@ T = {
         sol_note="Brojke preživljavanja dolaze iz CoinGeckova on-chain API-ja, ne iz izravnog čitanja Solane. Tracker "
                  "samo čita podatke s lanca: bez spajanja novčanika, bez transakcija.",
         sol_code="Kod trackera na GitHubu",
-        sol_check="Provjera tokena čita Solanu uživo za token koji provjeravaš: jedan poziv samo za čitanje, za mint, "
-                  "pool bondanja i, kod pump.fun tokena, račun bonding krivulje, uz slot u kojem je pročitano.",
+        sol_check="Provjera tokena čita Solanu uživo za token koji provjeravaš: jedan zahtjev samo za čitanje, za "
+                  "mint, pool bondanja i, kod pump.fun tokena, račun bonding krivulje, poslan još jednom ako čvor ne "
+                  "odgovori na vrijeme, uz slot u kojem je pročitano. Ako odgovor ne stigne, prikazuje zadnje "
+                  "čitanje tog tokena iz proteklih 10 minuta s vremenom čitanja ili kaže da čitanje nije dostupno.",
         run_check="Provjeri jedan token sam na stranici {page}: zalijepi adresu tokena koji je upravo bondao. Iz "
                   "čiste kopije, bez ključa:",
         sol_creator="Novčanik kreatora pump.fun tokena čita se s računa njegove bonding krivulje, 100 tokena po "
