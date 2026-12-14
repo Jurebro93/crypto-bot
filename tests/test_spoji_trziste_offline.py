@@ -165,5 +165,110 @@ class Golden(Frozen, MakroData):
         self.assertEqual(sha(html), GOLD_APP_MARKET, "\nnew digest: " + sha(html))
 
 
+class AppBlock(Frozen, MakroData):
+    """ui/makrosit.app_block: the state card and "Market now" for the app's /trziste, both languages in one block."""
+
+    def data(self, **kw):
+        d = self.makro()
+        return dict({"M": d["en"][0], "en": d["en"][1:], "hr": d["hr"][1:], "mkt": self.mkt, "lt": TT.LT2}, **kw)
+
+    def test_both_language_copies_with_their_own_chart(self):
+        from ui import graf
+        html = U.app_block(self.data())
+        for lang in ("hr", "en"):
+            t = U.T[lang]
+            self.assertEqual(html.count(f'<div class="ms ms-app-{lang}" lang={lang} translate=no>'), 1)
+            self.assertEqual(html.count(f'<figure class="gf" id="gf-ms-app-{lang}">'), 1)
+            self.assertEqual(graf._cid(f"ms-app-{lang}"), f"ms-app-{lang}")        # a plain id, not a hashed one
+            part = html.split(f'<div class="ms ms-app-{lang}"', 1)[1].split("<style>", 1)[0]
+            part = part.split('<div class="ms ms-app-en"', 1)[0] if lang == "hr" else part
+            self.assertEqual(part.count("<section class=ms-sum"), 1)
+            self.assertIn(f"<h2>{t['today']}</h2>", part)
+            self.assertIn(f"<h2 class=s>{t['now_h']}</h2>", part)
+            self.assertEqual(part.count('class="gf-r"'), 4)                       # the same four tabs as the page
+            for k in ("fx_dex", "fx_fund", "fx_ls"):
+                self.assertIn(t[k].split(":")[0], part, k)
+            self.assertTrue(part.rstrip().endswith(
+                f"<p class=ms-app-more><a href={U.PAGE[lang]}>{t['more_sum']} →</a></p></div>"), part[-200:])
+            # card first, then the sentences, then the chart, then the link out
+            i = [part.index(x) for x in ("class=ms-sum", "class=ms-nl", 'class="gf"', "class=ms-app-more")]
+            self.assertEqual(i, sorted(i))
+        self.assertLess(html.index("ms-app-hr"), html.index("ms-app-en"))
+        self.assertEqual(html.count("<style>" + U.CSS), 1)
+        self.assertIn("html[lang=en] .ms-app-en{display:block}", html)
+        self.assertIn("html[lang=en] .ms-app-hr{display:none}", html)
+        self.assertIn(".ms-app-en{display:none}", html)
+        self.assertTrue(html.endswith(graf.assets()))
+        self.assertEqual(html.count(graf.assets()), 1)
+
+    def test_only_the_card_and_market_now(self):
+        import re
+        html = U.app_block(self.data())                 # the data hold the whale card: it must not come along
+        self.assertNotIn("id=g-now", html)              # the public page's anchor is not repeated in the app
+        self.assertNotIn("kitovi", html)
+        self.assertNotIn("0x", html.split("<style>", 1)[0])
+        self.assertIsNone(re.search(r"0x[0-9a-fA-F]{40}", html))
+        for bad in ("ms-more", "id=more", "mfaq", "application/ld+json", "class=msc", "ms-toc", "<h1", "class=crumb",
+                    "ms-late", "g-edu", "<article"):
+            self.assertNotIn(bad, html.split("<style>", 1)[0], bad)
+        for lang in ("hr", "en"):
+            self.assertNotIn(U.T[lang]["nodata"], html)
+            self.assertNotIn(U.T[lang]["faq"], html.split("<style>", 1)[0])
+
+    def test_the_public_anchor_stays_on_the_public_page_only(self):
+        d = self.makro()
+        for lang in ("en", "hr"):
+            Mk, cs, sm = d[lang]
+            self.assertEqual(U.now_html(lang, Mk, cs, self.mkt, TT.LT2).count("id=g-now"), 1)
+            self.assertEqual(U.now_html(lang, Mk, cs, self.mkt, TT.LT2, cid=U.NOW_ID),
+                             U.now_html(lang, Mk, cs, self.mkt, TT.LT2))
+            other = U.now_html(lang, Mk, cs, self.mkt, TT.LT2, cid="ms-app-" + lang)
+            self.assertNotIn("id=g-now", other)
+            self.assertNotIn("gf-ms-now", other)
+            self.assertEqual(U.sum_html(lang, None), "")
+            self.assertEqual(U.body_html(lang, Mk, cs, sm, self.mkt, TT.LT2).count(U.sum_html(lang, sm)), 1)
+
+    def test_empty_without_data(self):
+        self.assertEqual(U.app_block({"M": {"no_db": True}, "en": ({}, None), "hr": ({}, None)}), "")
+        self.assertEqual(U.app_block({}), "")
+        # only the summary, no chart data at all: the card alone, still both copies
+        d = self.makro()
+        html = U.app_block({"M": {}, "en": ({}, d["en"][2]), "hr": ({}, d["hr"][2])})
+        self.assertEqual(html.count("<section class=ms-sum"), 2)
+        self.assertNotIn('class="gf"', html.split("<style>", 1)[0])
+
+    def test_reads_what_the_public_page_reads_and_fetches_nothing(self):
+        import urllib.request
+        from ui import longtailpub
+        d = self.makro()
+        data = {"M": d["en"][0], "en": d["en"][1:], "hr": d["hr"][1:]}
+        with mock.patch.object(tumac, "load", return_value=data) as ld, \
+                mock.patch.object(M, "snapshot", return_value=self.mkt), \
+                mock.patch.object(longtailpub, "summary", return_value=(TT.LT2, "ok")), \
+                mock.patch.object(urllib.request, "urlopen", side_effect=AssertionError("network")):
+            html = U.app_block()
+        self.assertEqual(ld.call_count, 1)
+        self.assertEqual(html, U.app_block(dict(data, mkt=self.mkt, lt=TT.LT2)))
+        self.assertEqual(html.count('class="gf-r"'), 8)
+
+    def test_the_apps_translation_leaves_the_block_alone(self):
+        from ui import i18n
+        html = U.app_block(self.data())
+        page = "<!doctype html><html lang=hr><body><main>" + html + "</main></body></html>"
+        sent = []
+        tok = i18n.LANG.set("en")
+        try:
+            with mock.patch.object(i18n, "_queue", lambda key, label=False: sent.append(key)):
+                out = i18n.translate(page)
+        finally:
+            i18n.LANG.reset(tok)
+        self.assertEqual(sent, [])                                             # not one segment goes to the translator
+        self.assertIn("<html lang=en>", out)                                   # the English copy is the one shown
+        for lang in ("hr", "en"):
+            self.assertIn(f'<div class="ms ms-app-{lang}" lang={lang} translate=no>', out)
+        en = html.split('<div class="ms ms-app-en"', 1)[1].split("<style>", 1)[0]
+        self.assertIn(en, out)                                                 # the English copy byte for byte
+
+
 if __name__ == "__main__":
     unittest.main()

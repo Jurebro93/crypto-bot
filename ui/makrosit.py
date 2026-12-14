@@ -1436,9 +1436,11 @@ def now_tabs(lang, M, cs, mkt, sv):
     return tabs
 
 
-def now_html(lang, M, cs, mkt, lt):
+def now_html(lang, M, cs, mkt, lt, cid=NOW_ID):
     """"Market now": one line each for Solana DEX volume, Bitcoin funding, the betting ratio and new-token survival,
-    then ONE chart (ui/graf) with four tabs. '' when there is nothing to say."""
+    then ONE chart (ui/graf) with four tabs. '' when there is nothing to say.
+    cid: the chart's id. 14.12. (val 2, spoji-trziste): the app's block (app_block) holds this part twice, once per
+    language, so each copy has its own chart id and only the public page's copy (NOW_ID) carries the anchor g-now."""
     from makrosit.tumac import day_txt, usd
     from ui import graf
     t, rows = T[lang], []
@@ -1462,14 +1464,27 @@ def now_html(lang, M, cs, mkt, lt):
             li += f" <a href={SURV_PUB[lang]}>{esc(t['fx_surv_a'])} →</a>"
         items.append(f"<li>{li}</li>")
     try:
-        chart = graf.html(NOW_ID, None, {"tabs": now_tabs(lang, M, cs, mkt, sv), "tabs_label": t["tabs"]}, lang)
+        chart = graf.html(cid, None, {"tabs": now_tabs(lang, M, cs, mkt, sv), "tabs_label": t["tabs"]}, lang)
     except Exception as e:  # noqa: BLE001 - the chart never takes the page down
         print(f"makro situacija: graf: {type(e).__name__}: {e}"[:200], flush=True)
         chart = ""
     if not items and not chart:
         return ""
-    return (f"<div class=ms-nw><h2 class=s id=g-now>{esc(t['now_h'])}</h2>"
+    return (f"<div class=ms-nw><h2 class=s{' id=g-now' if cid == NOW_ID else ''}>{esc(t['now_h'])}</h2>"
             + (f"<ul class=ms-nl>{''.join(items)}</ul>" if items else "") + chart + "</div>")
+
+
+def sum_html(lang, sm):
+    """The state card: the name of today's state, one paragraph and up to three reasons. '' without a summary.
+    14.12. (val 2, spoji-trziste): moved out of body_html unchanged, so the app's /trziste shows the same card."""
+    if not sm:
+        return ""
+    t = T[lang]
+    reasons = "".join(f"<li>{esc(r[:1].upper() + r[1:])}</li>" for r in sm["reasons"][:3])
+    return (f"<section class=ms-sum style='--sc:{STATE_COLOR[sm['state']]}'>"
+            f"<small class=ms-st>{t['state']}</small><span class=ms-badge><i></i>{esc(sm['label'])}</span>"
+            f"<h2>{t['today']}</h2><p>{esc(sm.get('short') or sm['paragraph'])}</p>"
+            + (f"<b class=why>{t['why']}</b><ul>{reasons}</ul>" if reasons else "") + "</section>")
 
 
 def body_html(lang, M, cs, sm, mkt=None, lt=None):
@@ -1486,12 +1501,7 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
     makro = [k for k in cs if k != "fng"]
     if M.get("no_db") or not makro:
         parts.append(f"<p class=ms-late>{esc(t['nodata'])}</p>")
-    if sm:
-        reasons = "".join(f"<li>{esc(r[:1].upper() + r[1:])}</li>" for r in sm["reasons"][:3])
-        parts.append(f"<section class=ms-sum style='--sc:{STATE_COLOR[sm['state']]}'>"
-                     f"<small class=ms-st>{t['state']}</small><span class=ms-badge><i></i>{esc(sm['label'])}</span>"
-                     f"<h2>{t['today']}</h2><p>{esc(sm.get('short') or sm['paragraph'])}</p>"
-                     + (f"<b class=why>{t['why']}</b><ul>{reasons}</ul>" if reasons else "") + "</section>")
+    parts.append(sum_html(lang, sm))
     late = _late(M, cs, lang)
     if late and makro:
         parts.append(f"<p class=ms-late>{esc(t['late'].format(s=', '.join(late)))}</p>")
@@ -1553,3 +1563,36 @@ def page(lang, data=None):
     body = body_html(lang, M, cs, sm, mkt, lt)
     return P._shell(lang, t["title"], t["desc"], PAGE["en"], PAGE["hr"], body,
                     jsonld=_jsonld(lang, t["title"], t["desc"], M.get("updated")), noindex=not index_on())
+
+
+# 14.12. (val 2, spoji-trziste): the page language shows one of the two copies (html lang=en once ui/i18n has
+# translated the app page; pattern: ui/tokenchart.CSS)
+APP_CSS = (".ms-app-en{display:none}html[lang=en] .ms-app-en{display:block}html[lang=en] .ms-app-hr{display:none}"
+           ".ms-app-more{margin:0 0 18px;font-size:15px}.ms-app-more a{font-weight:600}")
+
+
+def app_block(data=None):
+    """What the app's /trziste opens with (ui/trziste.page): the state card and "Market now" (its sentences and
+    the ONE chart), built by the same code as the public page, once in Croatian and once in English; the page
+    language shows one copy. Both copies are marked translate=no, so the app's translation (ui/i18n) never sends a
+    word of them to the translator. Each copy ends with a link to the public macro page. No whale card, no "More"
+    block, no FAQ and no JSON-LD here. '' when there is nothing to show.
+    data: as for page() (tests pass their own; without it the makro reading, the market snapshot and the tracker's
+    summary are read here, read-only and cached where they live)."""
+    from makrosit import tumac
+    from ui import graf
+    if data is None:
+        d, mkt, lt = tumac.load(), market_data(), survival_data()
+    else:
+        d, mkt, lt = data, data.get("mkt"), data.get("lt")
+    M = d.get("M") or {}
+    out = {}
+    for lang in ("hr", "en"):
+        cs, sm = d.get(lang) or ({}, None)
+        out[lang] = sum_html(lang, sm) + now_html(lang, M, cs, mkt, lt, cid=f"ms-app-{lang}")
+    if not out["hr"]:
+        return ""
+    return ("".join(f'<div class="ms ms-app-{lang}" lang={lang} translate=no>{out[lang]}'
+                    f"<p class=ms-app-more><a href={PAGE[lang]}>{esc(T[lang]['more_sum'])} →</a></p></div>"
+                    for lang in ("hr", "en"))
+            + f"<style>{CSS}{APP_CSS}</style>" + graf.assets())
