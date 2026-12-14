@@ -907,6 +907,33 @@ class AppRoles(unittest.TestCase):
             code, raw = self.run_ui._no_pri(200, whole.encode("utf-8"), None)
             self.assertEqual((code, raw.decode("utf-8")), (200, cut))
 
+    def test_a_merged_public_page_answers_301_through_the_handler(self):
+        """Section B through the real handler, signed out like a search engine: nothing redirects while the switch is
+        unset; with a key listed the page answers 301 to its section, the query kept before the fragment."""
+        import urllib.request
+        self.addCleanup(public._cache.clear)                                   # no copy built under the switch stays
+
+        def ask(path):
+            public._cache.clear()
+            with self._open(urllib.request.Request(self.base + path)) as r:
+                return r.code, r.headers.get("Location")
+        for path in TARGETS:
+            self.assertNotEqual(ask(path)[0], 301, path)                       # the default: every address stays
+        with switch(STEP1):
+            self.assertEqual(ask("/solana-launchpads"), (301, "/solana-market#launchpads"))
+            self.assertEqual(ask("/solana-launchpads?utm_source=x&y=2"), (301, "/solana-market?utm_source=x&y=2#launchpads"))
+            self.assertEqual(ask("/hr/solana-dex-volumen/"), (301, "/hr/solana-trziste#dex-volumen"))
+            self.assertEqual(ask("/hr/pozivi-kripto-influencera"), (301, "/hr/solana-trziste#pozivi-influencera"))
+            for path in NEVER + ("/best-time-to-trade-crypto", "/hr/najbolje-vrijeme-za-trgovanje-kriptom"):
+                self.assertNotEqual(ask(path)[0], 301, path)
+        with switch(ALL4):
+            for path, to in TARGETS.items():
+                self.assertEqual(ask(path), (301, to), path)
+            for path in NEVER:
+                self.assertEqual(ask(path)[0], 200, path)
+        for path in TARGETS:
+            self.assertNotEqual(ask(path)[0], 301, path)                       # the key unset again: the page is back
+
     def test_launchpads_page_is_not_touched(self):
         for name in ("Ana", "Ivan", "Jure"):
             code, body = self.get("/market", name)
