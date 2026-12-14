@@ -2,8 +2,12 @@
 longtail/serve.py serves only the three tracker pages (noindex, follow; / -> 302; anything else 404) and writes no file
 but longtailpub's cache; longtail/sample.py reads and exports the list (four public columns, read-only database) and
 loads it with a keyless client (ceil(N/30) + N calls, no wallet or holder table touched); run_longtail.py sample / serve
-never build the environment's client and never create longtail_data/; longtail/report.py is honest when empty."""
+never build the environment's client and never create longtail_data/; longtail/report.py is honest when empty.
+14.12.2026 (review of the judge path): the load keeps to the public API's limit of about 10 calls a minute, waits out
+"too many requests" and reads the same pool again, and a limit that does not lift is one line and exit 1 (never a
+traceback), after which the same command continues with the pools it has not read."""
 import http.client
+import io
 import json
 import math
 import os
@@ -14,6 +18,8 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
+from contextlib import redirect_stdout
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -78,6 +84,23 @@ class FakeOpener:
             rows = [[c0 + h * 3600, 5e-5, 6e-5, 4e-5, 5e-5 * (1 - h / 400), 3000] for h in range(170)]
             return _Resp({"data": {"attributes": {"ohlcv_list": rows[::-1]}}})
         raise AssertionError("unexpected request " + url)
+
+
+class Limited:
+    """A FakeOpener behind the public API's limit: "too many requests" (HTTP 429) whenever refuse(url) says so."""
+
+    def __init__(self, inner, refuse):
+        self.inner, self.refuse, self.refused = inner, refuse, 0
+
+    def __call__(self, req, timeout=None):
+        if self.refuse(req.full_url):
+            self.refused += 1
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, io.BytesIO(b""))
+        return self.inner(req, timeout)
+
+
+def _hour_path(pool):
+    return f"/pools/{pool}/ohlcv/hour"
 
 
 def _write_list(path, created, rows=FAKE):
@@ -277,6 +300,98 @@ class Sample(unittest.TestCase):
                                      "OR holders_src IS NOT NULL").fetchone()[0], 0)
         self.assertIn("read now, not at graduation: 1 of 3 mints", logs[-1])
 
+    def test_keeps_to_the_public_limit_of_about_ten_calls_a_minute(self):
+        from longtail import sample
+        self.assertGreaterEqual(sample.PUBLIC_GAP_S, 6)    # the public API's docs: "approximately 10 calls/minute"
+        rows = [(f"PooL{i:02d}", f"Mint{i:02d}pump", "pump.fun") for i in range(40)]
+        lst = os.path.join(self.tmp, "p.tsv")
+        _write_list(lst, self.created, rows)
+        op, logs = FakeOpener(self.created), []
+        gk = Gecko(key="", opener=op)                      # as run_longtail builds it: the client's own keyless pace
+        self.assertLess(gk.min_gap, sample.PUBLIC_GAP_S)
+        with mock.patch("time.sleep") as slept:
+            res = sample.load(store.connect(os.path.join(self.tmp, "p.db")), sample.read_list(lst), gk, now=self.now,
+                              log=logs.append)
+        self.assertEqual(gk.min_gap, sample.PUBLIC_GAP_S)
+        self.assertEqual(res["calls"], 42)                 # 2 pools/multi calls and 40 hourly paths
+        waits = [c.args[0] for c in slept.call_args_list]
+        self.assertEqual(len(waits), 41)                   # a wait before every call but the first
+        self.assertTrue(all(sample.PUBLIC_GAP_S - 1 < w <= sample.PUBLIC_GAP_S for w in waits), waits)
+        self.assertIn(f"42 keyless calls to the public GeckoTerminal API, about "
+                      f"{round(42 * sample.PUBLIC_GAP_S / 60)} min", logs[0])
+        self.assertIn("about 10 calls a minute", logs[0])
+        self.assertEqual(max(1, round(sample.calls_needed(200, 200) * sample.PUBLIC_GAP_S / 60)), 21)   # the README
+
+    def test_a_client_without_a_gap_is_left_as_it_is(self):
+        _con, gk, _op, _res, _logs = self._load()
+        self.assertEqual(gk.min_gap, 0)
+
+    def test_too_many_requests_is_waited_out_and_the_same_pool_is_read(self):
+        from longtail import sample
+        left = [7]   # the second pool's path is refused 7 times: the client's five tries, then two more
+
+        def refuse(url):
+            if _hour_path(FAKE[1][0]) in url and left[0]:
+                left[0] -= 1
+                return True
+            return False
+
+        op = Limited(FakeOpener(self.created), refuse)
+        gk = Gecko(key="", min_gap=0, opener=op)
+        con = store.connect(os.path.join(self.tmp, "w.db"))
+        lst = os.path.join(self.tmp, "w.tsv")
+        _write_list(lst, self.created)
+        logs = []
+        with mock.patch("time.sleep") as slept:
+            res = sample.load(con, sample.read_list(lst), gk, now=self.now, log=logs.append)
+        self.assertEqual(res, {"pools": 3, "paths": 3, "empty": 0, "calls": 4 + 7})
+        self.assertEqual(op.refused, 7)
+        waits = [c.args[0] for c in slept.call_args_list]
+        self.assertEqual(waits.count(sample.RETRY_WAIT_S), 1)      # the load's own wait, once
+        told = [ln for ln in logs if "waiting" in ln]
+        self.assertEqual(len(told), 1, logs)
+        self.assertIn("too many requests", told[0])
+        self.assertIn("1 of 3 pools read so far", told[0])
+        for pool, _tok, _lp in FAKE:
+            self.assertGreater(con.execute("SELECT COUNT(*) FROM candles WHERE pool=? AND ts>0", (pool,)).fetchone()[0],
+                               100)
+        self.assertIn("3 of 3 pools got an hourly path", logs[-1])
+
+    def test_a_limit_that_does_not_lift_stops_the_load_and_keeps_what_was_read(self):
+        from longtail import sample
+        op = Limited(FakeOpener(self.created), lambda url: _hour_path(FAKE[2][0]) in url)
+        con = store.connect(os.path.join(self.tmp, "x.db"))
+        lst = os.path.join(self.tmp, "x.tsv")
+        _write_list(lst, self.created)
+        logs = []
+        with mock.patch("time.sleep") as slept, self.assertRaises(sample.Stopped) as cm:
+            sample.load(con, sample.read_list(lst), Gecko(key="", min_gap=0, opener=op), now=self.now,
+                        log=logs.append)
+        msg = str(cm.exception)
+        self.assertNotIn("\n", msg)
+        self.assertIn("2 of 3 pools are read and kept", msg)
+        self.assertIn("run the same command again", msg)
+        self.assertEqual([c.args[0] for c in slept.call_args_list].count(sample.RETRY_WAIT_S), sample.RETRY_ROUNDS)
+        self.assertEqual(op.refused, 5 * (sample.RETRY_ROUNDS + 1))     # the client's five tries, every round
+        done = [r[0] for r in con.execute("SELECT pool FROM candles WHERE ts=-1 ORDER BY pool")]
+        self.assertEqual(done, sorted(p for p, _t, _l in FAKE[:2]))     # committed; the third has no marker
+
+    def test_an_error_that_is_not_the_clients_giving_up_is_not_swallowed(self):
+        from longtail import sample
+
+        def broken(req, timeout=None):
+            raise RuntimeError("a bug, not the API")
+
+        con = store.connect(os.path.join(self.tmp, "b.db"))
+        lst = os.path.join(self.tmp, "b.tsv")
+        _write_list(lst, self.created)
+        with mock.patch("time.sleep") as slept, self.assertRaises(RuntimeError) as cm:
+            sample.load(con, sample.read_list(lst), Gecko(key="", min_gap=0, opener=broken), now=self.now,
+                        log=lambda *_: None)
+        self.assertNotIsInstance(cm.exception, sample.Stopped)
+        self.assertEqual(str(cm.exception), "a bug, not the API")
+        slept.assert_not_called()
+
 
 class Export(unittest.TestCase):
     @classmethod
@@ -422,6 +537,34 @@ class Cli(unittest.TestCase):
         con = sqlite3.connect(os.path.join("smp", "survival.db"))
         self.assertEqual(con.execute("SELECT COUNT(*) FROM pools").fetchone()[0], 3)
         con.close()
+
+    def test_a_limit_that_does_not_lift_is_one_line_and_the_next_run_continues(self):
+        from longtail import sample
+        created = NOW - 12 * 86400
+        _write_list("l.tsv", created)
+        op = Limited(FakeOpener(created), lambda url: _hour_path(FAKE[2][0]) in url)   # the third pool: never
+        out = io.StringIO()
+        with mock.patch.object(run_longtail, "Gecko", side_effect=lambda **kw: Gecko(min_gap=0, opener=op, **kw)), \
+                mock.patch("time.sleep"), redirect_stdout(out):
+            rc = run_longtail.main(["sample", "--list", "l.tsv", "--dir", "smp"])   # no exception: no traceback
+        self.assertEqual(rc, 1)
+        lines = out.getvalue().strip().splitlines()
+        self.assertTrue(lines[-1].startswith("sample: the public GeckoTerminal API is still not answering"), lines)
+        self.assertIn("2 of 3 pools are read and kept", lines[-1])
+        self.assertIn("run the same command again", lines[-1])
+        self.assertEqual(sum("waiting" in ln for ln in lines), sample.RETRY_ROUNDS)
+        self.assertNotIn("next: python3 run_longtail.py serve", out.getvalue())
+        con = sqlite3.connect(os.path.join("smp", "survival.db"))
+        self.assertEqual(con.execute("SELECT COUNT(DISTINCT pool) FROM candles WHERE ts>0").fetchone()[0], 2)
+        con.close()
+        again, out2 = FakeOpener(created), io.StringIO()   # the same command once the API answers again
+        with mock.patch.object(run_longtail, "Gecko", side_effect=lambda **kw: Gecko(min_gap=0, opener=again, **kw)), \
+                redirect_stdout(out2):
+            rc = run_longtail.main(["sample", "--list", "l.tsv", "--dir", "smp"])
+        self.assertEqual(rc, 0, out2.getvalue())
+        self.assertEqual(len(again.reqs), 2)               # the pools/multi pass and the one path that was missing
+        self.assertIn("3 of 3 pools got an hourly path", out2.getvalue())
+        self.assertTrue(os.path.exists(os.path.join("smp", "site", "index.html")))
 
     def test_old_commands_still_build_the_environment_client(self):
         calls = []

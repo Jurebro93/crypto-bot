@@ -14,7 +14,9 @@ are comments. It holds only public on-chain identifiers of pools and mints: no w
 `load` re-reads every listed pool from the public GeckoTerminal API (CoinGecko's keyless on-chain API): one
 pools/multi pass (30 pools per call) for the name and one live reading, then one hourly OHLCV call per pool, the
 same path `collect.finalize` stores in production. Pools the public API returns nothing for drop out of the numbers
-exactly as they do in production.
+exactly as they do in production. The public API allows about 10 calls a minute, so `load` keeps to that pace; when
+the API still answers "too many requests" it waits and asks again, and when that does not help it stops with one line
+(`Stopped`) and the next run continues with the pools it has not read.
 
 Module-level imports are only the standard library, longtail.collect and ui.longtailpub, so this file also runs as a
 single pasted copy (`python3 /tmp/sample.py --export ...` from the app directory) on a checkout without it.
@@ -37,13 +39,24 @@ from longtail import collect  # noqa: E402
 from ui.longtailpub import db_path  # noqa: E402
 
 COLUMNS = ("pool", "token", "launchpad", "created_ts")
-PUBLIC_GAP_S = 2.2   # the public host's pace in longtail.gecko (about 30 calls a minute)
+# 14.12.2026 (review of the judge path): the public API's own docs say "limited to approximately 10 calls/minute";
+# at the keyless pace of longtail.gecko (2.2 s) the ninth call of a clean run got "too many requests" and the load
+# ended in a traceback. The sample keeps to the documented limit and outlasts a refusal instead.
+PUBLIC_GAP_S = 6.0    # seconds between two calls of the load: about 10 calls a minute
+RETRY_WAIT_S = 60     # the client gave up on a call (its own five tries): wait this long, then the same call again
+RETRY_ROUNDS = 3      # that many waits in a row without an answer and the load stops; the next run continues
+UNREACHABLE = "CoinGecko unreachable"   # how longtail.gecko's RuntimeError starts after its five tries
 LIST_URL = "https://memesonar.app/graduation-survival/sample.tsv"   # the live site's list (ui/longtailpub.SAMPLE)
 MAX_LIST_BYTES = 1_000_000   # 200 rows are about 30 KB
 
 
 class FetchError(Exception):
     """Why the list could not be downloaded, in one line; nothing was written."""
+
+
+class Stopped(Exception):
+    """The public API kept refusing or could not be reached, in one line. Every pool read before it is committed,
+    so the same command continues with the rest."""
 
 
 def read_list(path):
@@ -170,10 +183,14 @@ def calls_needed(n_pools, n_paths):
 
 def load(con, rows, gk, now=None, log=print, rpc=None):
     """Load the listed graduations into `con` from the keyless public API. Refuses a client with a key.
-    Returns {"pools", "paths", "empty", "calls"}."""
+    Returns {"pools", "paths", "empty", "calls"}. Keeps to the public limit (PUBLIC_GAP_S between calls). A call the
+    client gave up on is asked again after RETRY_WAIT_S; after RETRY_ROUNDS such waits in a row it raises Stopped,
+    with every pool read so far committed."""
     if getattr(gk, "key", None) != "":
         raise ValueError("the sample runs only without an API key (Gecko(key=''))")
     from longtail import gecko as G
+    if gk.min_gap:   # a client built with no gap at all (a fake transport in the tests) is left as it is
+        gk.min_gap = max(gk.min_gap, PUBLIC_GAP_S)
     now = int(now or time.time())
     for r in rows:
         con.execute("INSERT OR IGNORE INTO pools (pool, token, dex, created_ts, first_seen_ts, launchpad) "
@@ -185,21 +202,42 @@ def load(con, rows, gk, now=None, log=print, rpc=None):
     todo = [p for p in pools if not con.execute("SELECT 1 FROM candles WHERE pool=? LIMIT 1", (p,)).fetchone()]
     n_calls = calls_needed(len(pools), len(todo))
     log(f"sample: {len(pools)} graduations, {n_calls} keyless calls to the public GeckoTerminal API, "
-        f"about {max(1, round(n_calls * PUBLIC_GAP_S / 60))} min")
+        f"about {max(1, round(n_calls * PUBLIC_GAP_S / 60))} min (the public API allows about 10 calls a minute)")
     start = gk.calls
-    for p in gk.pools(pools):
-        s = G.snapshot(p)
-        if s["pool"] in created:
-            if s["name"]:
-                con.execute("UPDATE pools SET name=? WHERE pool=? AND name IS NULL", (s["name"], s["pool"]))
-            collect._obs(con, s, now, created[s["pool"]])
-    con.commit()
+    read = len(pools) - len(todo)   # pools whose hourly path an earlier run already stored
+
+    def ask(fn, *args, **kw):
+        """One read through the client; a refusal that outlasts the client's own tries is waited out."""
+        for left in range(RETRY_ROUNDS, -1, -1):
+            try:
+                return fn(*args, **kw)
+            except RuntimeError as e:
+                if not str(e).startswith(UNREACHABLE):
+                    raise
+                if not left:
+                    raise Stopped(
+                        "the public GeckoTerminal API is still not answering (too many requests, or no connection); "
+                        f"{read} of {len(pools)} pools are read and kept. Wait a few minutes and run the same "
+                        "command again: it continues with the pools it has not read.") from None
+                log(f"sample: the public API is not answering (too many requests, or no connection); {read} of "
+                    f"{len(pools)} pools read so far, waiting {RETRY_WAIT_S} s, then the same call again")
+                time.sleep(RETRY_WAIT_S)
+
+    for i in range(0, len(pools), 30):   # one call per 30 pools, as Gecko.pools splits them
+        for p in ask(gk.pools, pools[i:i + 30]):
+            s = G.snapshot(p)
+            if s["pool"] in created:
+                if s["name"]:
+                    con.execute("UPDATE pools SET name=? WHERE pool=? AND name IS NULL", (s["name"], s["pool"]))
+                collect._obs(con, s, now, created[s["pool"]])
+        con.commit()
     for pool in todo:
         before = min(created[pool] + (collect.HORIZON_H + 2) * 3600, now)
-        for c in G.ohlcv_hour(gk, pool, limit=collect.HORIZON_H + 2, before=before):
+        for c in ask(G.ohlcv_hour, gk, pool, limit=collect.HORIZON_H + 2, before=before):
             con.execute("INSERT OR IGNORE INTO candles VALUES (?,?,?,?,?,?,?)", (pool, *c[:6]))
         con.execute("INSERT OR IGNORE INTO candles VALUES (?,?,0,0,0,0,0)", (pool, -1))   # marker, as in finalize
         con.commit()
+        read += 1
     collect.set_grad_price(con)
     paths = sum(1 for p in pools if con.execute("SELECT 1 FROM candles WHERE pool=? AND ts>0 LIMIT 1",
                                                 (p,)).fetchone())
