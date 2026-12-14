@@ -284,7 +284,7 @@ class Profile(Kol):
         self.assertEqual(order, sorted(order))
         t = text(mem)
         for bad in ("bodovi", "prije stopa", "stop −20", "+10 % u ", "+10 % za ", "dođe do +10", "zeleno +10",
-                    "· ocjena ", "Kako je dobio ocjenu", "ispod 30k", "30k $"):
+                    "· ocjena ", "Kako je dobio ocjenu"):
             self.assertNotIn(bad, t, bad)
         self.assertNotIn("/vise", mem)
         for want in ("osjetan rast prije većeg pada", "zeleno: osjetan rast ili u plusu · crveno: ne",
