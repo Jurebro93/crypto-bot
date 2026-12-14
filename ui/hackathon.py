@@ -542,6 +542,16 @@ def _usage():
         return None
 
 
+def _credit(lang):
+    """14.12. (HK-PRIJAVA): the tracker's own source credit (ui/longtailpub.credit: "Data by CoinGecko API", linked)
+    under a block of this page that shows its numbers; "" when it cannot be built (the block stands without it)."""
+    try:
+        return _lt().credit(lang)
+    except Exception as e:  # noqa: BLE001
+        print(f"hackathon: credit: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
 def _job_calls():
     """{job: calls} straight from the tracker's calls table, for the jobs usage() has no name for yet (it sums every
     job it does not know into one "other" entry). Read only; {} without a store or on any error."""
@@ -793,6 +803,8 @@ def _lead(lang, d, now):
                    f"<em class=hk-src>{esc(_src(lang, key, b, cov if ok else None))}</em></div>"
                    for (v, k, sm, ok), (key, cov) in zip(tiles, TILE_SRC))
     out = [f"<h2 id=answers class=s>{esc(t['ld_h'])}</h2><div class=\"hk-hl hk-hl5\">{html}</div>"]
+    if any(ok for _v, _k, _sm, ok in tiles):   # 14.12. (HK-PRIJAVA): the credit under the tiles once one has a number
+        out.append(_credit(lang))
     first = _dict(b.get("window")).get("first_ts")
     small_n = getattr(_lt(), "SMALL_N", 100)
     n_pf = _dict(groups.get("pump.fun")).get("n")
@@ -852,6 +864,8 @@ def _figures(lang, d):
         out.append(f"<h3>{esc(t['fg_' + key])}</h3><div class=hk-fig>{fig}</div>"
                    f"<p class=hk-src>{esc(_src(lang, sk, _lt2_block(d), cov))}</p>"
                    f"<p class=hk-more>{_a(TRACKER[lang] + '#' + anchor, t['fg_more'] + ' →')}</p>")
+    if out:   # 14.12. (HK-PRIJAVA): the credit under the charts
+        out.append(_credit(lang))
     return "".join(out)
 
 

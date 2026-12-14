@@ -19,6 +19,10 @@ never "buy", always with "Not financial advice"; "from the tool's recommendation
 always shown with the price 24 h and 7 d after the entry; "tool's recommendation" only for one the tool recorded at
 the time; wallet addresses only on these pages, as facts with an explorer link, no labels. noindex, nofollow (meta and
 header), not in the sitemap. Works without JavaScript; tables scroll in their own box.
+Credit (14.12., HK-PRIJAVA; the track's rule "Credit the data"): a block of numbers that come from CoinGecko data has
+the tracker's credit line under it ("Data by CoinGecko API", a link, the same words in both languages): the boxes, the
+tables of rules and of measured conditions, the winner cards, a winner's facts, the wallets table. Never under "being
+measured".
 """
 import calendar
 import importlib
@@ -665,6 +669,19 @@ def _nfa(lang, short=False):
     return f"<p class=hkp-nfa>{esc(T[lang]['nfa_short' if short else 'nfa'])}</p>"
 
 
+def _credit(lang):
+    """14.12. (HK-PRIJAVA; the track's rule "Credit the data"): the source credit under a block of numbers that come
+    from CoinGecko data, the tracker's own line (ui/longtailpub.credit: "Data by CoinGecko API" as a link, the brand
+    phrase in English on the Croatian pages too). Only under a block that shows data, never under "being measured".
+    "" when the tracker's module cannot be loaded (the block stands without the line)."""
+    try:
+        from ui import longtailpub
+        return longtailpub.credit(lang)
+    except Exception as e:  # noqa: BLE001
+        print(f"hkpages: credit: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
 def _no_addr(s):
     """A text for the overview page, which never shows an address: "" when it holds one."""
     return "" if B58_IN.search(s) else s
@@ -1266,7 +1283,11 @@ def overview_finding(lang, d):
     if hb is not None:   # the headline box's other short-form lines (what "weakened" compares with, still trading)
         more = _short_lines([x for x in (_s(y) for y in _l(d["boxes"][hb].get("lines"))) if x])[1:]
         lead += "".join(f"<p class=hk-note>{esc(_no_addr(_tr(lang, x, d)))}</p>" for x in more[:2])
-    return (head + lead + boxes_html(lang, d, short=True, skip=hb) + _block(tested_line, lang, d) + _en_note(lang, d)
+    boxes = boxes_html(lang, d, short=True, skip=hb)
+    # 14.12. (HK-PRIJAVA): the credit under the finding and its boxes, once rules were measured (a cache from before
+    # the first graduations carries one box that only says so: no data, no credit)
+    credit = _credit(lang) if measured and (f or boxes) else ""
+    return (head + lead + boxes + credit + _block(tested_line, lang, d) + _en_note(lang, d)
             + f"<p class=hk-more><a href=\"{path_of('what', lang)}\">{esc(t['what_more'])}</a> · "
               f"{esc(t['nfa_short'])}</p>")
 
@@ -1345,7 +1366,7 @@ def overview_winners(lang, d, k=3):
     if not ws:
         return head + _measuring(lang)
     cards = "".join(winner_card(lang, w, teaser=True) for w in ws[:k])
-    return (head + f"<p class=hk-note>{esc(t['win_lead'])}</p><div class=hkp-cards>{cards}</div>"
+    return (head + f"<p class=hk-note>{esc(t['win_lead'])}</p><div class=hkp-cards>{cards}</div>{_credit(lang)}"
             f"<p class=hk-more><a href=\"{path_of('winners', lang)}\">{esc(t['win_all'])}</a></p>")
 
 
@@ -1400,7 +1421,7 @@ def _rules_table(lang, d):
     head = [(t["c_entry"], 0), (t["c_factors"], 0), (t["c_outcome"], 0), (t["c_n"], 1), (t["c_rate"], 1),
             (t["c_base"], 1), (t["c_split"], 1), (t["c_held"], 0), (t["c_top"], 1), (t["c_after"], 1)]
     return (f"<h2 id=rules class=s>{esc(t['rules_h'])}</h2><p class=hk-note>{esc(t['rules_p'])}</p>"
-            + _tw(head, [_rule_row(lang, r) for r in rules]))
+            + _tw(head, [_rule_row(lang, r) for r in rules]) + _credit(lang))
 
 
 def _window_line(lang, d):
@@ -1618,7 +1639,7 @@ def tested_html(lang, d):
             (t["c_verdict"], 0)]
     p2 = (" " + t["tested_p2"]) if any(_s(r.get("status")) in ("higher", "lower") for r in rows) else ""
     return (f"<h2 id=tested class=s>{esc(t['tested_h'])}</h2><p class=hk-note>{esc(t['tested_p'] + p2)}</p>"
-            + _tw(head, [_tested_row(lang, r, nd) for r in rows]))
+            + _tw(head, [_tested_row(lang, r, nd) for r in rows]) + _credit(lang))
 
 
 def tested_line(lang, d):
@@ -1677,7 +1698,10 @@ def render_what(lang, d):
     if not d:
         return "".join(out) + _measuring(lang)
     out.append(_window_line(lang, d))
-    out.append(boxes_html(lang, d) or _measuring(lang))
+    boxes = boxes_html(lang, d)
+    # 14.12. (HK-PRIJAVA): the credit under the boxes, once rules were measured (as on the overview)
+    measured = bool(_l(d.get("rules"))) or (_isnum(d.get("tried")) and d["tried"] > 0)
+    out.append(boxes + (_credit(lang) if measured else "") if boxes else _measuring(lang))
     for fn in (tested_html, _rules_table, _before_bonding, _social, _method, collecting_html):
         out.append(_block(fn, lang, d))
     out.append(_nfa(lang, short=True))
@@ -1692,6 +1716,7 @@ def render_winners(lang, d):
     if not ws:
         return "".join(out) + _measuring(lang)
     out.append("<div class=hkp-cards>" + "".join(_block(winner_card, lang, w) for w in ws) + "</div>")
+    out.append(_credit(lang))   # 14.12. (HK-PRIJAVA): the multiples come from CoinGecko's candles
     out.append(_nfa(lang, short=True))
     return "".join(out)
 
@@ -1746,7 +1771,7 @@ def _facts(lang, w, d=None):
         rows.insert(0, (t["f_token"], f'<a href="https://solscan.io/token/{tok}" rel="nofollow noopener" '
                                       f'target=_blank><code>{tok}</code></a>'))
     dl = "".join(f"<dt>{esc(k)}</dt><dd>{v}</dd>" for k, v in rows)
-    return f"<h2 id=facts class=s>{esc(t['w_facts'])}</h2><dl class=hkp-dl>{dl}</dl>"
+    return f"<h2 id=facts class=s>{esc(t['w_facts'])}</h2><dl class=hkp-dl>{dl}</dl>{_credit(lang)}"
 
 
 def _list_block(sid, title, items):
@@ -2044,6 +2069,7 @@ def render_wallets(lang, d):
         return "".join(out) + _measuring(lang)
     out.append(_tw([(t["c_wallet"], 0), (t["c_first"], 1), (t["c_x2"], 1), (t["c_dead"], 1), (t["c_tracked"], 0),
                     (t["c_recent"], 0)], rows))
+    out.append(_credit(lang))   # 14.12. (HK-PRIJAVA): which tokens went 2x or died is read from CoinGecko's candles
     out.append(_nfa(lang, short=True))
     return "".join(out)
 
