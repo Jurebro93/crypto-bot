@@ -74,10 +74,14 @@ class Counts(unittest.TestCase):
     def test_counts_sentence_per_verdict(self):
         base = {"n1": 30, "hits1": 21, "n24": 30, "plus24": 2}
         s = ks.verdict_counts({**base, "key": "samo_brzo", "sentence": "x"})
-        self.assertIn("21 od 30 poziva dođe do +10 %", s)
+        # 14.12. (val 2, spoji-influenceri): the sentence says it in words, without the numbers of the rule
+        self.assertIn("U prvom satu 21 od 30 poziva osjetno poraste.", s)
+        self.assertNotIn("+10", s)
         self.assertIn("28 od 30 završi u minusu", s)
         self.assertIn("16 od 30 je u plusu", ks.verdict_counts({**base, "plus24": 16, "key": "drzi_se", "sentence": ""}))
-        self.assertTrue(ks.verdict_counts({**base, "hits1": 9, "key": "ne_isplati_se", "sentence": ""}).startswith("Samo 9 od 30"))
+        no = ks.verdict_counts({**base, "hits1": 9, "key": "ne_isplati_se", "sentence": ""})
+        self.assertTrue(no.startswith("Samo 9 od 30 poziva osjetno poraste u prvom satu."), no)
+        self.assertNotIn("stopa", no)
         self.assertIn("još se ne zna", ks.verdict_counts({**base, "n24": 3, "key": "samo_brzo", "sentence": ""}))
         self.assertEqual(ks.verdict_counts({"key": "premalo", "sentence": "Samo 2 izmjerena poziva"}), "Samo 2 izmjerena poziva")
         self.assertEqual(set(ks.VERDICT_WORD_EN), set(ks.VERDICT_WORD))
@@ -199,9 +203,14 @@ class Board(Fixture):
         self.assertEqual(len(re.findall(r"class=kl-set data-g=\w+ data-d=\d+>", body)), 1)   # one visible list
         self.assertIn(f"class=kl-set data-g=rising data-d={ukol.BOARD_DEFAULT}>", body)
         self.assertIn("Premalo izmjerenih poziva", body)
-        self.assertIn('data-pane=pozivi id=pozivi hidden', body)       # Upravo zvali: second half of the segment
-        self.assertIn("/kol/analize#zajedno", body)
-        self.assertIn('"provjera"', body)                              # old /kol#<id> links go to /kol/analize
+        # 14.12. (val 2, spoji-influenceri): Upravo zvali is a fold under the ranking; the rows to /kol/analize are
+        # in the admin's block, and an old /kol#<id> goes to /kol/analize only when that block is in the page
+        self.assertIn('<details class=kl-fold id=pozivi><summary>Upravo zvali</summary>', body)
+        self.assertNotIn('data-pane=pozivi', body)
+        self.assertIn("/kol/analize#zajedno", body[body.index("<div class=adm-only id=kl-adm>"):])
+        self.assertNotIn("/kol/analize#zajedno", body[:body.index("<div class=adm-only id=kl-adm>")])
+        self.assertIn('"provjera"', body)
+        self.assertIn("&&q('#kl-adm')){location.replace('/kol/analize#'+hs)", body)
         self.assertNotIn("<h2 class=\"ms-h2\"", body)                  # no section chips (nosec) on the calm page
         self.assertIsNone(re.search(r"[\U0001F300-\U0001FAFF☀-➿]", re.sub(r"<style>.*?</style>", "", body, flags=re.S)))
 
@@ -221,7 +230,11 @@ class Board(Fixture):
         self.assertIn("<div class=adm-only><a class=kl-sw", body)      # Autopilot switch: admin only, to /pravi-trade
         self.assertIn("Autopilot ga ne prati", body)
         self.assertIn("/kol/fast/pozivi", body)
+        # 14.12. (val 2, spoji-influenceri): the rows to /kol/<ime>/vise (the score recipe) are the admin's
+        from ui import admstrip
         self.assertIn("/kol/fast/vise#ocjena", body)
+        self.assertNotIn("/vise", admstrip.strip(body))
+        self.assertIn("Koliko ga tržište sluša", admstrip.strip(body))
         self.assertIn("34 tis. pratitelja", body)
         self.assertIn("GIGA&lt;FROG&gt;", body)
         # 19.11.: calls on tokens not worth 30k $ now are one collapsed line (the 12k $ call among them)
