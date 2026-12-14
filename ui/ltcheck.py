@@ -54,6 +54,8 @@ T = {
         "calls": "This answer took {x}.", "calls_and": " and ", "calls_none": "Answered from our database, no outside call.",
         "calls_recent": "No new outside call: this answer reuses a check from the last few minutes.",
         "calls_cg": ("{n} CoinGecko call", "{n} CoinGecko calls"), "calls_rpc": ("{n} Solana read", "{n} Solana reads"),
+        # 14.12. (judge check): a read the node did not answer is said so, never counted as a read the answer rests on
+        "calls_rpc_na": ("{n} Solana read that got no answer", "{n} Solana reads that got no answer"),
         "links": "Check it yourself",
         "l_mint": "Token on Solscan", "l_pool": "Pool on Solscan", "l_gt": "Pool on GeckoTerminal",
         "copy": "Link to this check",
@@ -96,6 +98,8 @@ T = {
         "calls_recent": "Bez novog vanjskog poziva: ovaj odgovor koristi provjeru iz zadnjih nekoliko minuta.",
         "calls_cg": ("{n} poziv CoinGecku", "{n} poziva CoinGecku", "{n} poziva CoinGecku"),
         "calls_rpc": ("{n} čitanje sa Solane", "{n} čitanja sa Solane", "{n} čitanja sa Solane"),
+        "calls_rpc_na": ("{n} čitanje sa Solane bez odgovora", "{n} čitanja sa Solane bez odgovora",
+                         "{n} čitanja sa Solane bez odgovora"),
         "links": "Provjeri sam",
         "l_mint": "Token na Solscanu", "l_pool": "Pool na Solscanu", "l_gt": "Pool na GeckoTerminalu",
         "copy": "Poveznica na ovu provjeru",
@@ -296,7 +300,10 @@ def calls_line(res, lang):
         # answer (its CoinGecko part), not from our database
         recent = c.get("cached") is True and not res.get("in_sample")
         return f"<p class=ltc-cl>{esc(t['calls_recent' if recent else 'calls_none'])}</p>"
-    bits = ([_form_n(cg, t["calls_cg"], lang)] if cg > 0 else []) + ([_form_n(rpc, t["calls_rpc"], lang)] if rpc > 0 else [])
+    sol = res.get("solana") if isinstance(res.get("solana"), dict) else {}
+    rpc_key = "calls_rpc_na" if sol.get("error") else "calls_rpc"   # the check's own mark of a read that failed
+    bits = ([_form_n(cg, t["calls_cg"], lang)] if cg > 0 else []) \
+        + ([_form_n(rpc, t[rpc_key], lang)] if rpc > 0 else [])
     return f"<p class=ltc-cl>{esc(t['calls'].format(x=t['calls_and'].join(bits)))}</p>"
 
 

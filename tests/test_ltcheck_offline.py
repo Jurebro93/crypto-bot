@@ -515,6 +515,46 @@ class Live(Base):
         self.assertTrue(any("Solana read unavailable right now" in x for x in K.reasons(r, "en")))
         self.assertTrue(any("Čitanje sa Solane trenutno nije dostupno" in x for x in K.reasons(r, "hr")))
 
+    def test_a_solana_read_that_times_out_is_sent_once_more(self):
+        # 14.12. (judge check): the public node did not answer 8 of 32 page loads in time and the page said "Solana
+        # read unavailable right now"; one more try inside the same RPC_TIMEOUT_S
+        class Slow(Net):
+            def __init__(self, fails, err, **kw):
+                super().__init__(**kw)
+                self.fails, self.err = fails, err
+
+            def __call__(self, req, timeout):
+                if req.data is not None and len(self.rpc()) < self.fails:
+                    self.reqs.append({"url": req.full_url, "data": req.data, "timeout": timeout})
+                    raise self.err
+                return super().__call__(req, timeout)
+
+        acc = {MINT: mint_acc(), GRAD_POOL: POOL_ACC, PAIRS[MINT]: curve_acc(1)}
+        for err in (TimeoutError(), urllib.error.URLError(TimeoutError("timed out"))):
+            K.reset()
+            net = Slow(1, err, accounts=acc)
+            r = self.run_check(net)
+            self.assertEqual(len(net.rpc()), 2)                           # the same read, twice
+            self.assertEqual(net.rpc()[0]["data"], net.rpc()[1]["data"])
+            self.assertEqual(r["calls"]["rpc"], 2)                        # both requests are counted
+            self.assertEqual(r["solana"]["slot"], SLOT)
+            self.assertTrue(any(f"slot {SLOT:,}" in x for x in K.reasons(r, "en")))
+            self.assertLessEqual(net.rpc()[0]["timeout"], K.RPC_TRY_S)
+            # the second try ends where the one read ended before (this fake fails at once, so all of it is left)
+            self.assertLessEqual(net.rpc()[1]["timeout"], K.RPC_TIMEOUT_S)
+        self.assertLess(K.RPC_TRY_S + K.RPC_RETRY_MIN_S, K.RPC_TIMEOUT_S)   # a first try that times out leaves a second
+        K.reset()
+        net = Slow(5, TimeoutError(), accounts=acc)                       # the node stays silent: two tries, no more
+        r = self.run_check(net)
+        self.assertEqual((len(net.rpc()), r["calls"]["rpc"]), (2, 2))
+        self.assertEqual(r["solana"], {"error": "unavailable"})
+        self.assertTrue(any("Solana read unavailable right now" in x for x in K.reasons(r, "en")))
+        for err in (urllib.error.URLError("down"), http(429), http(500), OSError("refused")):
+            K.reset()                                                     # a refusal: one try, as before
+            net = Slow(5, err, accounts=acc)
+            r = self.run_check(net)
+            self.assertEqual((len(net.rpc()), r["calls"]["rpc"]), (1, 1), err)
+
     def test_cache(self):
         acc = {MINT: mint_acc(), GRAD_POOL: POOL_ACC, PAIRS[MINT]: curve_acc(1)}
         net = Net(accounts=acc)
@@ -646,6 +686,21 @@ class WithDb(Base):
         for x in rs + hr + [K.headline(r, "en"), K.headline(r, "hr")]:
             for bad in ("probab", "predict", "vjerojatn", "predviđ", "weight", "threshold", "10 %", "$500", "500 $"):
                 self.assertNotIn(bad, x.lower())
+
+    def test_the_similar_group_line_says_what_its_number_counts(self):
+        """14.12. (judge check): "15% were alive after a day, 2.4% after 7 days (n = 10,570 ...)" read as if both
+        shares were counted on 10,570 tokens; that number is the size of the group, and each graduation is counted
+        from when it was first seen (the tracker shows the number still followed at each age)."""
+        res = {"state": "graduated", "mint": "M", "launchpad": "pump.fun", "sample": {"first_ts": 1742428800},
+               "similar": {"n": 10570, "s24": 0.15, "s168": 0.024, "ripe24": True, "ripe168": True,
+                           "bucket": "<$50k"}}
+        en, hr = K.reasons(res, "en")[0], K.reasons(res, "hr")[0]
+        self.assertIn("15% were alive after a day, 2.4% after 7 days (10,570 similar graduations, each counted "
+                      "from when we first saw it; pump.fun graduations tracked since", en)
+        self.assertIn("(sličnih bondanja: 10.570, svako brojeno od trenutka kad smo ga prvi put vidjeli; bondanja "
+                      "s launchpada pump.fun praćena od", hr)
+        for x in (en, hr):
+            self.assertNotIn("n = 10", x)
 
     def test_first_buyers_only_from_database(self):
         sn = {p for (p,) in self.con.execute("SELECT pool FROM snipers WHERE n_trades > 0")}
