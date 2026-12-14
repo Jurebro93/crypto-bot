@@ -59,8 +59,25 @@ OLD_PUBLIC = {"/makro-situacija": "/hr/makro-situacija"}
 
 
 def old_public_redirect(path):
-    """301 target of an old public address (OLD_PUBLIC), else None."""
-    return OLD_PUBLIC.get(path.rstrip("/") or path)
+    """301 target of an old public address (OLD_PUBLIC), else None.
+    14.12. (val 2, spoji-trziste): also a public market page the owner merged into the Solana market page
+    (ui/marketpub.moved: only the keys listed in TRZISTE_SPOJI; unset = none, so nothing changes by default)."""
+    to = OLD_PUBLIC.get(path.rstrip("/") or path)
+    if to:
+        return to
+    try:
+        from ui import marketpub
+        return marketpub.moved(path)
+    except Exception:  # noqa: BLE001 - a broken import never blocks a page
+        return None
+
+
+def _with_query(to, query):
+    """A redirect target with the request's query kept: before the #fragment when the target has one."""
+    if not query:
+        return to
+    base, sep, frag = to.partition("#")
+    return f"{base}?{query}{sep}{frag}"
 
 
 APP_URL = os.environ.get("APP_URL", "").strip().rstrip("/") if SITE_URL else ""
@@ -713,7 +730,7 @@ class Handler(BaseHTTPRequestHandler):
             return None
         to = old_public_redirect(path) or slash_redirect(path)   # 23.11. (SEO): "/influencers/" was the 401 login page
         if to:
-            return self._redirect(to + (f"?{u.query}" if u.query else ""), code=301)
+            return self._redirect(_with_query(to, u.query), code=301)
         if path == "/robots.txt" and APP_URL and _host(self.headers.get("Host")) == _host(APP_URL):
             # 23.11. (SEO): the app host has its own robots.txt (nothing there is for search), no 301 to the site
             from ui import public

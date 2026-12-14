@@ -647,5 +647,44 @@ class Merged(Frozen):
             self.assertEqual(core(FROZEN + 120), before)                       # the key unset: the candidates are back
 
 
+class Redirect(Frozen):
+    """run_ui: the 301 of a merged page, with the request's query kept before the fragment."""
+
+    def test_old_public_redirect(self):
+        import run_ui
+        self.assertEqual(run_ui.old_public_redirect("/makro-situacija"), "/hr/makro-situacija")    # as before
+        self.assertEqual(run_ui.old_public_redirect("/makro-situacija/"), "/hr/makro-situacija")
+        for path in ALL_PATHS + ["/", "/tokens", "/trziste", "/market", "/macro-situation"]:
+            self.assertIsNone(run_ui.old_public_redirect(path), path)                              # switch unset
+        with switch(STEP1):
+            self.assertEqual(run_ui.old_public_redirect("/solana-launchpads"), "/solana-market#launchpads")
+            self.assertEqual(run_ui.old_public_redirect("/hr/solana-dex-volumen/"), "/hr/solana-trziste#dex-volumen")
+            self.assertIsNone(run_ui.old_public_redirect("/best-time-to-trade-crypto"))
+            self.assertIsNone(run_ui.old_public_redirect("/solana-market"))
+            self.assertEqual(run_ui.old_public_redirect("/makro-situacija"), "/hr/makro-situacija")
+            for path in ALL_PATHS:
+                want = None if "best-time" in TARGETS.get(path, "x") or "najbolje" in TARGETS.get(path, "x") \
+                    else TARGETS.get(path)
+                self.assertEqual(run_ui.old_public_redirect(path), want, path)
+        with switch(ALL4):
+            for path in ALL_PATHS:
+                self.assertEqual(run_ui.old_public_redirect(path), TARGETS.get(path), path)
+            with mock.patch.object(M, "moved", side_effect=RuntimeError("x")):               # never blocks a page
+                self.assertIsNone(run_ui.old_public_redirect("/solana-launchpads"))
+                self.assertEqual(run_ui.old_public_redirect("/makro-situacija"), "/hr/makro-situacija")
+
+    def test_with_query(self):
+        import run_ui
+        self.assertEqual(run_ui._with_query("/a#b", "x=1"), "/a?x=1#b")
+        self.assertEqual(run_ui._with_query("/a", "x=1"), "/a?x=1")
+        self.assertEqual(run_ui._with_query("/a", ""), "/a")
+        self.assertEqual(run_ui._with_query("/a#b", ""), "/a#b")
+        self.assertEqual(run_ui._with_query("/hr/solana-trziste#launchpadi", "utm_source=x&y=2"),
+                         "/hr/solana-trziste?utm_source=x&y=2#launchpadi")
+        # what the handler sent before for a target without a fragment
+        for to, q in (("/hr/makro-situacija", "a=1"), ("/influencers", ""), ("/hr", "x=%20y")):
+            self.assertEqual(run_ui._with_query(to, q), to + (f"?{q}" if q else ""))
+
+
 if __name__ == "__main__":
     unittest.main()
