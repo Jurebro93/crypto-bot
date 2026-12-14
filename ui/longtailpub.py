@@ -52,7 +52,8 @@ JOB_COLOR.update({"lt2": "#0f4a96", **{j: "#0f4a96" for j in LT2_JOBS}})
 # shows them as separate entries again (the owner's merge question H15).
 GROUP = {"wallet": "research", "makro": "research"}
 GROUPS = {"research": ("Other MemeSonar research (not part of this entry)",
-                       "Both use the same key; nothing of either is shown on these pages.")}
+                       "Both used the same key until 14 December 2026 and read with MemeSonar's own key since; "
+                       "nothing of either is shown on these pages.")}
 # The track's attribution rule (CoinGecko attribution guide): the credit with this link, next to the data it credits.
 CG_API_URL = "https://www.coingecko.com/en/api/"
 CPS = (1, 6, 24, 72, 168)
@@ -2916,7 +2917,8 @@ JOBS = {
     "other": ("Other", [], "Calls recorded under another name.", []),
 }
 # said only when the job has its own entry (GROUP empty); inside the group, GROUPS says it once for both
-OWN = {"wallet": "Used in MemeSonar's wallet research, never shown here.", "makro": "It uses the same key."}
+OWN = {"wallet": "Used in MemeSonar's wallet research, never shown here; on MemeSonar's own key since 14 December 2026.",
+       "makro": "It used the same key until 14 December 2026."}
 NOTE_STORED = {"early_trades": "the raw trades are no longer stored"}
 KNOWN_PLANS = ("demo", "basic", "analyst", "lite", "pro", "enterprise")   # CoinGecko's plan names; others not shown
 

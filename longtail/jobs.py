@@ -481,6 +481,25 @@ def deep_hist_step(con, gk, max_calls=BATCH, now=None, out=None):
 
 # ---------- wallets --------------------------------------------------------------------------------------------------
 
+_OWN = {}
+
+
+def wallet_client(gk):
+    """The client the wallet research reads with. 14.12. (owner: "Može"): MemeSonar's own CoinGecko key
+    (COINGECKO_API_KEY), not the hackathon key, whose terms keep it to the hackathon project; its calls are then not
+    counted in this tracker's calls table (they are not calls of the hackathon key) and the own key's day budget sees
+    them through CoinGecko's own usage reading. Without an own key in this process, with a demo key, or with
+    LONGTAIL_WALLET_OWN_KEY=0, the tracker's client `gk` as before. One client per key, kept for the process."""
+    key = (os.environ.get("COINGECKO_API_KEY") or "").strip()
+    if not key or os.environ.get("COINGECKO_DEMO") == "1" or os.environ.get("LONGTAIL_WALLET_OWN_KEY", "1") == "0":
+        return gk
+    if key == getattr(gk, "key", None):
+        return gk
+    if _OWN.get("key") != key:
+        _OWN.update(key=key, gk=G.Gecko(key=key, demo=False))
+    return _OWN["gk"]
+
+
 def wallet_step(con, icon, gk, now=None, max_calls=BATCH, out=None):
     """Top-trader PnL for every candidate token (graduations >= 1.5x, MemeSonar's lists, 24 h movers, pumps), trades
     around midcap pumps, and (every 6 h, no call) the per-wallet aggregate across tokens. Returns calls used.
@@ -947,7 +966,7 @@ def run(gk, rpc, log=print):
             if icon is not None and plan["wallet"] > 0 and due("wallet", 60):
                 b.job = "wallet"
                 st = {}
-                used = wallet_step(con, icon, gk, now, min(BATCH, plan["wallet"]), out=st)
+                used = wallet_step(con, icon, wallet_client(gk), now, min(BATCH, plan["wallet"]), out=st)
                 b.set_idle("wallet", now, idle=not (used or st.get("paused")))
         except Exception as e:  # noqa: BLE001  a bad answer must not stop a two-week collection
             log("error:", repr(e)[:300])
