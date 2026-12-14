@@ -35,6 +35,8 @@ only from when the tracker first saw it; "The method in plain words" below says 
   the same field under its title and a "check" link in every row of "Latest graduations".
 - **Example token page (a token MemeSonar tracks):** https://memesonar.app/coin/mihao (section "Graduation")
 - **Track:** Analytics, Data & Media
+- **Demo video (2:50):** https://x.com/MemeSonar/status/2132412581243703463 (recorded 10 December 2026; the live
+  pages recompute every 10 minutes, so their numbers have moved since)
 - **Deck (PDF), in this repository:**
   [docs/hackathon/memesonar-long-tail-deck.pdf](docs/hackathon/memesonar-long-tail-deck.pdf)
 - **The code of this entry:** `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, `ui/ltcheck.py` (the check
@@ -293,6 +295,13 @@ check), with nothing signed:
   day, to measure how many graduations the tracker found;
 - `getTransaction` for every such transaction of the sample days (`longtail/kohorta.py`): whether it is a migration
   and which pool it created, so those days are a complete list.
+
+Since 10 December 2026 the first 10 buyers of each graduation are read from the chain as well
+(`longtail/firstbuyers.py`): the pool's own transaction history, oldest first from the graduation, through the
+transaction-history method of a paid Solana RPC provider. It is read-only, nothing is signed, and it runs as a
+nightly job on the server with that provider's key, so it is not part of the keyless run above. Who bought is taken from the
+token balances before and after each transaction, never from the fee payer. The check page shows those buyers
+with their earlier record, and https://memesonar.app/hackathon/wallets is built from them.
 
 ## Limits
 
