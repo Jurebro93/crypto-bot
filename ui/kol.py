@@ -1380,10 +1380,11 @@ def _first_hour(mrow, call, now):
     if mc is not None and mc < MIN_MCAP:
         return "ne broji se", "mut", ("ispod 30k $", None)
     if mrow:
+        # 14.12. (val 2, spoji-influenceri): the outcome in words, without the numbers of the rule (owner, 27.11.)
         if clean_hit(mrow, 10):
-            return f"+10 % u {mrow['t10']} min", "pos", day
+            return f"osjetan rast u {mrow['t10']} min", "pos", day
         if mrow["sl_min"] is not None:
-            return "stop −20 %", "neg", day
+            return "veći pad u prvom satu", "neg", day
         return f"{R.pct(mrow['r60'] or 0, frac=True)} u 1 h", R.tone(mrow["r60"]) or "mut", day
     if now - t < 70 * 60:
         return "1 h još traje", "mut", day
@@ -1431,7 +1432,8 @@ def _last_calls(con, handle, now, n=5):
 
 
 def _follow(con, k, handle, now):
-    """8.12. (revizija, prijedlog 9: profil u dva ekrana): (prvi ekran, graf prvih poziva, "Brojke") X računa ili None.
+    """8.12. (revizija, prijedlog 9: profil u dva ekrana): (prvi ekran, graf prvih poziva, "Brojke", dana mjerenja) X
+    računa ili None.
     Prvi ekran: presuda praćenja njegovih prvih poziva (ui/kolprati: isti izračun kao ljestvica i broj s naslovnice),
     rečenica s brojkama, tri broja (pozvano, izmjereno, u plusu) i do tri razloga; drugi ekran: jedan graf prvih
     poziva (točka po tokenu, visina = rezultat dan kasnije, prazna točka = objava je nestala s X-a; ui/bogatije).
@@ -1465,10 +1467,56 @@ def _follow(con, k, handle, now):
                           gone=(t["chart_del"], t["chart_gone"]))
         numbers = (str(R.section(t["numbers"], sid="brojke")) + "<ul class=kl-fn>"
                    + "".join(f"<li data-st={key}>{x}</li>" for key, x in rest) + "</ul>") if rest else ""
-        return first, (chart + B.assets() if chart else ""), numbers
+        return first, (chart + B.assets() if chart else ""), numbers, d["days"]
     except Exception as e:  # noqa: BLE001 - the profile stands as it was without its first screen
         print(f"kol: praćenje poziva {handle}: {type(e).__name__}: {e}"[:200], flush=True)
         return None
+
+
+# 14.12. (val 2, spoji-influenceri): two texts the app says in its own words (ui/kolprati.TXT is what the public pages
+# print and is not edited): the third line of "Kako mjerimo" (the public one ends "calls younger than 24 hours are not
+# shown yet", while the app lists fresh calls) and the intro of "S kim zove zajedno" (the app lists rows with the
+# number under the name, the public page chips with the number in brackets)
+METHOD_3 = ("Čisto mjerenje znači: ishod je izmjeren, poziv nije došao nakon što je cijena već snažno narasla i nismo ga "
+            "našli tek pretragom tokena koji su već narasli. Pozivi mlađi od 24 sata još ne ulaze u mjerenje.")
+TOG_INTRO = ("Isti token u kratkom razmaku zvali su i ovi računi, u zadnjih {d} dana. To pokazuje tko objavljuje iste "
+             "tokene u isto vrijeme, a ne dogovor među njima.")
+
+
+def _zajedno(con, handle, days):
+    """"S kim zove zajedno" behind "Više" (id=zajedno): accounts whose first measured call of the same token came
+    close to this account's (ui/kolprati.together on the shared rows of the measured window, the public profile's own
+    computation), one row each with the number of shared tokens. A row links to the account's profile when it has
+    one. "" when there is nobody or the rows cannot be read."""
+    from ui import kolprati as KP, redak as R
+    try:
+        sh = KP.shared(store.DB)
+        tog = KP.together(sh["by"], sh["low"].get(handle.lower(), handle))
+        if not tog:
+            return ""
+        try:
+            have = {h for h, in con.execute(f"SELECT handle FROM kols WHERE handle IN ({','.join('?' * len(tog))})",
+                                            [o for o, _k in tog])}
+        except sqlite3.Error:
+            have = set()
+        rows = [R.row(R.raw(_n(kname(o))), R.raw(f"zajednički tokeni: {_n(R.num(n))}"),
+                      href=f"/kol/{quote(o)}" if o in have else None) for o, n in tog]
+        return (str(R.section(KP.TXT["hr"]["tog_h"], sid="zajedno"))
+                + f"<p class=ms-hint>{esc(TOG_INTRO).format(d=_n(days))}</p>" + str(R.rows(rows)))
+    except Exception as e:  # noqa: BLE001 - the profile stands without this section
+        print(f"kol: zove zajedno {handle}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
+def _kako():
+    """"Kako mjerimo" behind "Više" (id=kako): the lines of the public profile's method (ui/kolprati.TXT), the third
+    in the app's own words (METHOD_3)."""
+    from ui import kolprati as KP, redak as R
+    t = KP.TXT["hr"]
+    lines = list(t["method"])
+    lines[2] = METHOD_3
+    return (str(R.section(t["method_h"], sid="kako")) + "<ul class=kl-fn>"
+            + "".join(f"<li>{esc(x)}</li>" for x in lines) + "</ul>")
 
 
 def profile(con, k, handle, now=None):
@@ -1501,7 +1549,9 @@ def profile(con, k, handle, now=None):
     # presuda i četiri broja
     rug = s.get("rug_rate")
     rugw = R.raw(f' · <span class=warn>rug {esc(R.pct(rug, sign=False, frac=True))}</span>') if (rug or 0) >= RUG_WARN else None
-    facts = R.cat(f"{v['word']} · {v['n']} {_poziva(v['n'])}", f" · ocjena {sc:.0f}" if sc is not None else None, rugw)
+    # 14.12. (val 2, spoji-influenceri): the score is the admin's (a second "ocjena" next to the measured result)
+    facts = R.cat(f"{v['word']} · {v['n']} {_poziva(v['n'])}",
+                  R.raw(f"<span class=adm-only> · ocjena {sc:.0f}</span>") if sc is not None else None, rugw)
     title = ("Još bez presude" if v["word"] == "premalo podataka" else KS.VERDICT_TITLE[v["key"]])
     fol = _follow(con, k, handle, now)
     # with the first screen above it, this panel is the first hour only: one thing on the page is called the verdict
@@ -1518,7 +1568,7 @@ def profile(con, k, handle, now=None):
     con_live = handle.lower() in live_handles(con)
     med = sr["med_t10"]
     key = R.rows([
-        R.row("Nakon 60 min", "do +10 % prije stopa −20 %", R.share(v["hits1"], n1) if n1 else "–",
+        R.row("Nakon 60 min", "osjetan rast prije većeg pada", R.share(v["hits1"], n1) if n1 else "–",
               R.pct(v["h1"], sign=False, frac=True) if v["h1"] is not None else "još nije izmjereno", sub_tone="mut"),
         # 8.12. (USKLADI-ODGOVORI): the 24 h row says it is before cost
         R.row("Nakon 24 h", "u plusu dan kasnije, prije troška", R.share(v["plus24"], n24) if n24 else "–",
@@ -1528,7 +1578,8 @@ def profile(con, k, handle, now=None):
                                 "na brzoj listi; uživo samo dok traje osvježavanje")
               if con_live else "vidimo ga tek pri pretrazi, sporije",
               "Da" if con_live else "Sporije",
-              (f"+10 % za {R.num(med, 0)} min" if med else "+10 % u prvoj minuti") if med is not None else "–", sub_tone="mut"),
+              (f"osjetan rast za {R.num(med, 0)} min" if med else "osjetan rast u prvoj minuti") if med is not None else "–",
+              sub_tone="mut"),
     ], cls="kl-key")
     try:   # 27.11. (vlasnik: kopirljivost uz 5 / 30 / 120 s kašnjenja i stvarni trošak, wallets/kopirljivost.py)
         from wallets import kopirljivost
@@ -1546,23 +1597,34 @@ def profile(con, k, handle, now=None):
     lifts = [x for x, in con.execute("SELECT vol_lift FROM calls WHERE handle = ? AND kind IN ('call', 'bot') AND "
                                      "first_by_kol = 1 AND p0 IS NOT NULL AND bad IS NULL AND vol_lift IS NOT NULL", (handle,))]
     has_tr = con.execute(f"SELECT 1 FROM calls WHERE handle = ? AND {TRADES} LIMIT 1", (handle,)).fetchone()
-    more = [R.row(f"Kako je dobio ocjenu {sc:.0f}" if sc is not None else "Kako je dobio ocjenu",
+    # 14.12. (val 2, spoji-influenceri): /kol/<ime>/vise (the score recipe, the wallet's trades) is the admin's
+    # archive, so the rows that lead there are in the admin's copy only; what the market does after his posts stays
+    # for everyone as a line without a link
+    more = R.rows([R.row("Koliko ga tržište sluša",
+                         (f"volumen se udvostruči nakon {R.pct(sum(1 for x in lifts if x >= 2) / len(lifts), sign=False, frac=True)} objava"
+                          if lifts else "volumen i cijena sat nakon objave"))])
+    arch = [R.row(f"Kako je dobio ocjenu {sc:.0f}" if sc is not None else "Kako je dobio ocjenu",
                   "bodovi za pogodak, rast, volumen, rugove i kasne pozive", href=f"/kol/{q}/vise#ocjena"),
-            R.row("Koliko ga tržište sluša",
-                  (f"volumen se udvostruči nakon {R.pct(sum(1 for x in lifts if x >= 2) / len(lifts), sign=False, frac=True)} objava"
-                   if lifts else "volumen i cijena sat nakon objave"), href=f"/kol/{q}/vise#trziste"),
             R.row("Zove zajedno s", "tko pojačava njegove pozive i čije pozive on pojačava", href=f"/kol/{q}/vise#ekipa")]
     if has_tr:
-        more.append(R.row("Njegov novčanik", "kupnje i prodaje oko njegovih poziva", href=f"/kol/{q}/vise#novcanik"))
-    foot = ('<p class=ms-hint>Nakon 60 min: od zatvaranja minute poziva, cilj +10 % prije stopa −20 %, iz 1-min svijeća. '
-            'Nakon 24 h: cijena dan poslije objave. Brzi izlaz: prodaja na +10 %, na stopu ili nakon 60 min. Pozivi na tokene '
-            'ispod 30k $ se ne broje. <a class=ms-acc href="/pojmovnik">Pojmovnik</a></p>')
-    old = f'<div class=kl-g2>{left}{right}</div>{recent}' + R.section("Više o njemu") + R.rows(more) + foot
+        arch.append(R.row("Njegov novčanik", "kupnje i prodaje oko njegovih poziva", href=f"/kol/{q}/vise#novcanik"))
+    foot = ('<p class=ms-hint>Prvi sat: što se s cijenom dogodilo u sat vremena nakon poziva, iz minutnih svijeća. Brzi '
+            'izlaz: prodaja kad cijena osjetno poraste, na većem padu ili nakon sat vremena. Nakon 24 h: cijena dan poslije '
+            'objave, prije troška. Pozivi na vrlo male tokene se ne broje. <a class=ms-acc href="/pojmovnik">Pojmovnik</a></p>')
+    old = (f'<div class=kl-g2>{left}{right}</div>{recent}' + R.section("Više o njemu") + more
+           + f"<div class=adm-only>{R.rows(arch)}</div>" + foot)
     if fol:
-        first, chart, numbers = fol
+        first, chart, numbers, days = fol
         two = f"<div class=kl-g2><div>{first}</div><div>{chart}</div></div>" if chart else first
+        # 14.12. (val 2, spoji-influenceri): behind "Više", first what the layout names (IZGLED: "Više: svi pozivi ·
+        # s kim zove zajedno · kako mjerimo"): one row of links, then "Brojke", who he calls with, how we measure
+        from ui import kolprati as KP
+        ml = KP.TXT["hr"]["more_links"]
+        zajedno, kako = _zajedno(con, handle, days), _kako()
+        links = ([(f"/kol/{q}/pozivi", ml[0])] + ([("#zajedno", ml[1])] if zajedno else []) + [("#kako", ml[2])])
+        nav = ("<p class=kl-links>" + " · ".join(f'<a href="{esc(h)}">{esc(x)}</a>' for h, x in links) + "</p>")
         old = (two + "<details class=kl-vise id=ostalo><summary><span>Više<small>prvi sat nakon poziva, zadnji pozivi, "
-               f"ocjena</small></span></summary>{numbers}{old}</details>" + VISE_JS)
+               f"s kim zove</small></span></summary>{nav}{numbers}{zajedno}{kako}{old}</details>" + VISE_JS)
     body = f'<div class="ms-page ms-wide kl"><style>{KL_CSS}{kolchart.CSS}</style>{head}{warn}{old}</div>'
     return kname(handle), _calm(body)
 

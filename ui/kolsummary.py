@@ -574,9 +574,10 @@ def verdict_counts(r):
         day = (f"Dan kasnije {plus} od {n24} je u plusu." if k == "drzi_se"
                else f"Ako držiš dan, {n24 - plus} od {n24} završi u minusu." if k == "samo_brzo"
                else f"Dan kasnije u plusu je {plus} od {n24}.")
+    # 14.12. (val 2, spoji-influenceri): in words, without the numbers of the rule (only the profile prints this)
     if k == "ne_isplati_se":
-        return f"Samo {hits} od {n1} poziva dođe do +10\u00a0% u prvom satu, prije stopa −20\u00a0%." + (" " + day if day else "")
-    return (f"U prvom satu {hits} od {n1} poziva dođe do +10\u00a0%. "
+        return f"Samo {hits} od {n1} poziva osjetno poraste u prvom satu." + (" " + day if day else "")
+    return (f"U prvom satu {hits} od {n1} poziva osjetno poraste. "
             + (day or "Kako stoje dan kasnije, još se ne zna."))
 
 
