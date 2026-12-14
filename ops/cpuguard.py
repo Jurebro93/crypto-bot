@@ -178,6 +178,10 @@ PROCESSES = (
     # 8.12. (raspon/): hourly from the scheduler, reads midcap.db only (no network), at most 60 s a pass; nobody waits
     ("raspon", "posao.py", ("prolaz", "status"), JOBS, "raspon cijene svaki sat iz naših baza (samo čita midcap.db), "
      "najviše 60 s po prolazu"),
+    # 14.12. (val 2, raspored): once a day at 00:40 from the scheduler, reads our own databases (no network), under a
+    # second; nobody waits for it
+    ("dubina", "dubina.py", ("prolaz", "status"), JOBS, "duboki skup tokena: dnevna bilješka i tjedna odluka iz naših "
+     "baza, bez mreže"),
     ("wallets", "run_wallets.py", (), JOBS, "registar walleta: skupljanje, ocjenjivanje, popisi"),
     # 10.11. (Grok MCP audit 9): night only, at most 200 getTransaction calls a night; waits on the network, not the CPU
     ("solfill", "-m wallets.solfill", (), JOBS, "noću upisuje iznose prodaja praćenih walleta iz transakcija (Helius)"),

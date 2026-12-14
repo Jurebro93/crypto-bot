@@ -23,10 +23,17 @@ process that ends and gives its memory back; this process only keeps the clock. 
   osobe   run_osobe.py noc      once a Zagreb night at 03:20: wallets grouped into persons (osobe/); heavy lock, no API
   helius  run_longtail.py helius every LONGTAIL_HELIUS_EVERY_MIN (20) inside 01-06 Zagreb: first buyers, then the first
                                 30 minutes of a sample, from Helius (longtail/firstbuyers.py, its own caps); light
+  dubina  kvaliteta/dubina.py prolaz  once a day at 00:40 Zagreb: the deep set's daily note and weekly decision; light
+  popis   run_holderi.py popis  every 60 min inside 01-06 Zagreb: the weekly holder count of the deep set from Helius
+                                (holderi/popis.py, its own caps and switch); light
 
 8.12. (revizija 7.12.): learn, learn6, exits (refit), shadow, masovno, postai, corr, tokenstatus and kolfill are no longer
 scheduled (retired microcap jobs, off with the owner's focus switch since 15.11.; RETIRED keeps their commands). The
 four kriticar* jobs start a process only while the owner's switch openai_kritika is on (kriticar_off).
+
+14.12. (val 2, raspored): dubina and popis are scheduled only when their file is in the tree (VAL2, val2_jobs): without
+the file there is no thread and no process. popis starts no process while its switch in holderi/config.json is off
+(popis_off).
 """
 import datetime as dt
 import json
@@ -52,6 +59,24 @@ def kriticar_off(cmd):
     return settings.flag("openai_kritika") != "live"
 
 
+POPIS_CFG = os.path.join(ROOT, "holderi", "config.json")
+
+
+def popis_off(cmd, path=None):
+    """14.12. (val 2, raspored): True when cmd is the weekly holder count (run_holderi.py popis) and its switch
+    holderi/config.json "popis"."ukljuceno" is not a JSON true (the job's own rule: only true turns it on). With the
+    switch off no process is started, so the loop never only starts and exits (prijedlog 2, the same idea as
+    kriticar_off). The file is read at every scheduled start (at most 5 small reads a night); the switch and its
+    default are not changed here. A file that cannot be read raises: run() keeps the old behaviour and the job
+    decides."""
+    if len(cmd) < 3 or os.path.basename(str(cmd[1])) != "run_holderi.py" or cmd[2] != "popis":
+        return False
+    with open(path or POPIS_CFG, encoding="utf-8") as f:
+        cfg = json.load(f)
+    p = cfg.get("popis") if isinstance(cfg, dict) else None
+    return not (isinstance(p, dict) and p.get("ukljuceno") is True)
+
+
 def run(name, args, light=False):
     from ops import heavy   # one heavy job at a time (2.11.: overlapping jobs ran the 512 MB server out of memory)
     cmd = [sys.executable, os.path.join(ROOT, args[0]), *args[1:]]
@@ -71,6 +96,11 @@ def run(name, args, light=False):
         if kriticar_off(cmd):
             return 0
     except Exception:  # noqa: BLE001 - unreadable: the old behaviour (the critic's own check decides)
+        pass
+    try:   # 14.12. (val 2, raspored): the weekly holder count does not start while its switch is off
+        if popis_off(cmd):
+            return 0
+    except Exception:  # noqa: BLE001 - unreadable: the old behaviour (the job's own check decides)
         pass
     # 7.11. 10:45: a "light" job waits on an API (masovno: 500 GeckoTerminal calls at 30/min = 17 min), uses little
     # memory and would otherwise hold the lock most of the time: the token status, shadow, collect and the learning
@@ -396,6 +426,35 @@ JOBS = [
     ("helius", every, (["run_longtail.py", "helius"], float(os.environ.get("LONGTAIL_HELIUS_EVERY_MIN", "20")), True,
                        True)),
 ]
+
+# 14.12. (val 2, raspored; vlasnik 14.12.: "Napravi val 2", prijedlozi 8 i 12): the jobs wave 2 adds, each with the file
+# that must be in the tree for it to be scheduled. Without the file there is no thread and no process: a package that
+# is not merged (or is reverted) must not leave a loop that only starts and exits, and the jobs above never depend on
+# it. Both are light: neither waits for a heavy lane (ops/heavy.py), so the night queue of lane a does not grow.
+VAL2 = [
+    # the deep set of tokens (kvaliteta/dubina.py): the day's note of the quality gate's verdicts and, on the first
+    # pass of an ISO week, the weekly decision. 00:40 Zagreb, so everything that runs 01-06 (the insajderi night pass,
+    # the KOL round's night steps, popis) reads this week's set. Our own databases only, no network, under a second.
+    ("dubina", daily_local, (["kvaliteta/dubina.py", "prolaz"], 0, True, 40), "kvaliteta/dubina.py"),
+    # the weekly holder count of the deep set (holderi/popis.py), started through run_holderi.py: a path inside
+    # holderi/ would put holderi/signal.py in front of the standard library. Every 60 min inside 01-06 Zagreb; the job
+    # checks the night, its switch, its caps and what is due itself, and a run with nothing due ends at once. Light:
+    # it waits on the network and has its own lock file. While its switch is off run() starts no process (popis_off).
+    ("popis", every, (["run_holderi.py", "popis"], 60.0, True, True), "holderi/popis.py"),
+]
+
+
+def val2_jobs(root=None, jobs=None):
+    """The VAL2 entries whose file exists under root, as JOBS entries (name, fn, args), in the order of VAL2."""
+    root = ROOT if root is None else root
+    return [(name, fn, args) for name, fn, args, need in (VAL2 if jobs is None else jobs)
+            if os.path.exists(os.path.join(root, need))]
+
+
+try:
+    JOBS = JOBS + val2_jobs()
+except Exception as e:  # noqa: BLE001 - whatever happens to the new entries, the jobs above start as before
+    print(f"val2: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
 
 
 def main():
