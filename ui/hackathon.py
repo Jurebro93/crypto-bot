@@ -197,6 +197,10 @@ T = {
         sol_direct="Read straight from Solana (read-only JSON-RPC, no wallet, no signing):",
         sol_auth="mint and freeze authority of the token: {a} of the {p} pools in the store.",
         sol_auth_on="{k} of those {a} still had a mint or freeze authority set.",
+        # 14.12. (second round): the pools table holds every pool stored; the graduations are fewer (longtailpub.
+        # _pool_fates_today: a price path, analyze.is_grad on the starting value, analyze.first_per_token)
+        sol_pools="The store holds more pools than the tracker counts graduations: a token counts once, by its first "
+                  "pool, and only with a price path and a starting market value that fits a graduation.",
         sol_hold="share held by the largest accounts: {r} pools.",
         # 14.12. (judge check): the strongest chain read was missing here, and "0 pools" stood in its place
         sol_hold_none="share held by the largest accounts: no pool has this read from the Solana node so far (the "
@@ -359,6 +363,8 @@ T = {
         sol_direct="Čitano izravno sa Solane (JSON-RPC samo za čitanje, bez novčanika, bez potpisa):",
         sol_auth="mint i freeze ovlast tokena: {a} od {p} poolova u bazi.",
         sol_auth_on="{k} od tih {a} još je imalo postavljenu mint ili freeze ovlast.",
+        sol_pools="U bazi je više poolova nego što tracker broji bondanja: token se broji jednom, po prvom poolu, i "
+                  "samo s putanjom cijene i početnom tržišnom vrijednošću koja odgovara bondanju.",
         sol_hold="udio najvećih računa: {r} poolova.",
         sol_hold_none="udio najvećih računa: zasad nijedan pool nema to čitanje sa Solana čvora (javni čvor ga "
                       "ograničava).",
@@ -1241,6 +1247,7 @@ def _solana(lang, b=None, an=None):
         items = [t["sol_auth"].format(a=_num(c["auth"], lang), p=p)]
         if c["auth"]:
             items[0] += " " + t["sol_auth_on"].format(k=_num(c["auth_on"], lang), a=_num(c["auth"], lang))
+        items[0] += " " + t["sol_pools"]
         items.append(t["sol_hold"].format(r=_num(c["rpc_holders"], lang)) if c["rpc_holders"] else t["sol_hold_none"])
         out.append(f"<p>{esc(t['sol_direct'])}</p><ul>" + (f"<li>{fb}</li>" if fb else "")
                    + "".join(f"<li>{esc(x)}</li>" for x in items) + "</ul>")

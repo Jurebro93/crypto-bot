@@ -264,6 +264,15 @@ class JudgeCheck14(LC.HkBase):
         row.update(n=H_MIN - 1, rug=1, slow=H_MIN - 3, alive=1)       # the collecting sentence: no link
         self.assertNotIn('href="#why7"', self.page("en"))
 
+    def test_the_pools_in_the_store_are_told_apart_from_the_graduations(self):
+        # 14.12. (second round): 16,288 pools next to 13,827 graduations; the line says what the larger number counts
+        en, hr = html_lib.unescape(self.solana("en", self.AN)), html_lib.unescape(self.solana("hr", self.AN))
+        self.assertIn("4,421 of the 16,288 pools in the store. 12 of those 4,421 still had a mint or freeze authority "
+                      "set. The store holds more pools than the tracker counts graduations: a token counts once, by its "
+                      "first pool, and only with a price path and a starting market value that fits a graduation.", en)
+        self.assertIn("U bazi je više poolova nego što tracker broji bondanja: token se broji jednom, po prvom poolu, i "
+                      "samo s putanjom cijene i početnom tržišnom vrijednošću koja odgovara bondanju.", hr)
+
     def cg(self, lang, collect):
         from longtail import paused
         u = {"jobs": {"live": 1000, "hist": 234}, "days": [["2026-12-01", 1]]}
