@@ -468,6 +468,20 @@ class Odluka(Baza):
                          [(15, "2026-12-14", "2026-12-28")])
         self.assertEqual(self.red(mint(c3))["kod"], "malo_trgovaca")
 
+    def test_exactly_half_of_the_days_keeps_a_member_and_does_not_admit_a_candidate(self):
+        baza = [zdrav(i) for i in range(12)]
+        slab = {"tr": 100}
+        self.prolaz(kad(PON), baza + [zdrav(20), zdrav(30, **slab), zdrav(31, **slab)])
+        for j in range(6):                                                # Wed 16.12. .. Mon 21.12.: six noted days
+            self.citanje(kad(dan(2 + j)), baza + [zdrav(20, **({} if j < 3 else slab)),
+                                                  zdrav(30, **({} if j < 3 else slab)),
+                                                  zdrav(31, **({} if j < 4 else slab))])
+        ishod = self.odluka(kad(dan(7)))
+        self.assertEqual((ishod["uslo"], ishod["izaslo"], ishod["ceka"]), ([mint(31)], [], 1))
+        self.assertEqual((self.red(mint(20))["status"], self.red(mint(20))["dana_ok"], self.red(mint(20))["dana"]),
+                         ("u_skupu", 3, 6))
+        self.assertEqual((self.red(mint(30))["status"], self.red(mint(30))["dana_ok"]), ("kandidat", 3))
+
     def test_most_frequent_reason_and_the_tie(self):
         baza = [zdrav(i) for i in range(12)]
         self.prolaz(kad(PON), baza + [zdrav(20), zdrav(21)])
@@ -671,9 +685,11 @@ class Citaj(Baza):
         self.prolaz(kad(PON), zdravi)
         self.assertEqual(len(dubina.skup(path=self.dp)), 12)
         for j in range(7):
-            self.citanje(kad(dan(1 + j)), zdravi[:10])
+            self.citanje(kad(dan(1 + j)), [zdrav(i, vol=50_000.0 * (20 - i) + 1000 * j) for i in range(10)])
+        self.assertEqual(dubina.skup(path=self.dp)[0]["vol24"], 50_000.0 * 20 + 6000)   # the reading's new numbers
+        self.assertEqual(len(dubina.skup(path=self.dp)), 12)
         self.odluka(kad(dan(7)))
-        self.assertEqual(len(dubina.skup(path=self.dp)), 10)
+        self.assertEqual(len(dubina.skup(path=self.dp)), 10)              # and the decision, without waiting
 
 
 class NistaSeNeBrise(Baza):
@@ -761,10 +777,10 @@ class Cli(Baza):
         self.assertEqual(len(linije), 2)
         self.assertRegex(linije[0], r"^dubina: dan \d{4}-\d\d-\d\d: 13 kandidata, 12 prolazi$")
         self.assertTrue(linije[1].startswith("dubina: tjedna odluka: 12 u skupu (ušlo 12: "), linije[1])
-        r = self.pokreni("prolaz")                                        # the same snapshot, the same week
-        self.assertEqual(r.returncode, 0)
-        self.assertEqual(len(r.stdout.splitlines()), 1)
-        self.assertIn("(ista snimka klasa je već zabilježena); zadnje čitanje danas", r.stdout)
+        r = self.pokreni("prolaz")                                        # the same snapshot: nothing to note, exit 0
+        self.assertEqual(r.returncode, 0)                                 # (this test runs on the real clock, so it
+        self.assertRegex(r.stdout.splitlines()[0],                        # does not count on the day or the week)
+                         r"^dubina: dan nije zabilježen \(ista snimka klasa je već zabilježena\); zadnje čitanje ")
         r = self.pokreni("status")
         self.assertEqual(r.returncode, 0)
         linije = r.stdout.splitlines()
