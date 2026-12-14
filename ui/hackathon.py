@@ -121,6 +121,8 @@ T = {
            "trade after 7 days (n = {n}, graduations seen from the start).",
         hl_wait="Rugs in the first 6 hours, slow deaths and survival to 7 days: collecting. The numbers appear here as "
                 "soon as enough graduations are 7 days old.",
+        # 14.12. (second round): under the headline, a link to the note on the 7-day counts (bl_why, id=why7)
+        hl_why="Why the counts of alive at 7 days differ a little on this page",
         # 9.12. (HK5): which part of the page answers which judging criterion
         ix_h="Judging criteria on this page:", ix_use="Usefulness", ix_cg="CoinGecko data", ix_sol="Solana",
         ix_exec="Execution", ix_design="Design and demo",
@@ -290,6 +292,7 @@ T = {
            "se još trguje nakon 7 dana (n = {n}, bondanja viđena od početka).",
         hl_wait="Rugovi u prvih 6 sati, spore smrti i preživljavanje do 7 dana: skupljamo. Brojke se pojavljuju ovdje "
                 "čim dovoljno bondanja bude staro 7 dana.",
+        hl_why="Zašto se broj živih nakon 7 dana malo razlikuje na ovoj stranici",
         ix_h="Kriteriji ocjenjivanja na ovoj stranici:", ix_use="Korisnost", ix_cg="CoinGecko podaci", ix_sol="Solana",
         ix_exec="Izvedba", ix_design="Dizajn i demo",
         src="Izvor:", src_hour="CoinGecko onchain OHLCV (GeckoTerminal), satne svijeće",
@@ -903,7 +906,8 @@ def _below_line(lang, b):
     t = T[lang]
     text = t["bl"].format(age=ages[i], n=_num(c["n"], lang), a=_num(c["above"], lang), b=_num(c["below"], lang),
                           c=_num(c["dead"], lang))
-    why = f"<p class=hk-note>{esc(t['bl_why'])}</p>" if c.get("h") == 168 else ""
+    # 14.12. (second round): id=why7, the headline's link points here (page(): only when this note is on the page)
+    why = f"<p class=hk-note id=why7>{esc(t['bl_why'])}</p>" if c.get("h") == 168 else ""
     return (f"<p class=hk-bl>{esc(text)} {_a(TRACKER[lang] + '#below', t['bl_more'] + ' →')}</p>{why}"
             f"<p class=hk-src>{esc(_src(lang, 'src_hour'))}</p>")
 
@@ -969,12 +973,13 @@ def _examples(lang):
 
 # ---------- sections --------------------------------------------------------------------------------------------------
 
-def _headline(lang, d):
+def _headline(lang, d, why=False):
     """9.12. (HK5): the headline finding under the title: of 100 graduations followed for 7 days, how many were rugs in
     their first 6 hours, how many died slowly and how many still trade, with the n it rests on and no start date. Read
     from the tracker's own complete-cohort row (summary()["lt2"]["rugs"]["rows"], key "all": graduations seen from the
     start and at least 7 days old), never a sample number. While that row is smaller than the tracker's smallest
-    group (or not whole): the collecting sentence. "" without the LT2 part (the page of before)."""
+    group (or not whole): the collecting sentence. "" without the LT2 part (the page of before). why=True (14.12.,
+    second round: the note on the 7-day counts, id=why7, is on the page): a short link to it under the sentence."""
     b = _lt2_block(d)
     if not b:
         return ""
@@ -987,7 +992,8 @@ def _headline(lang, d):
     if not whole or sum(v[:3]) != v[3] or v[3] < _min_n():
         return f"<p class=hk-lede>{esc(t['hl_wait'])}</p>"
     a, s, c = _lt()._of100_parts(v[:3], lang)   # adds up to 100, as on the tracker
-    return f"<p class=hk-lede>{esc(t['hl'].format(a=a, b=s, c=c, n=_num(v[3], lang)))}</p>"
+    link = f"<p class=hk-note>{_a('#why7', t['hl_why'] + ' ↓')}</p>" if why else ""
+    return f"<p class=hk-lede>{esc(t['hl'].format(a=a, b=s, c=c, n=_num(v[3], lang)))}</p>{link}"
 
 
 def _video_url():
@@ -1414,7 +1420,7 @@ def page(lang="en", msg=None, readme=None, now=None):
             print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
     form = _try(lang)
     try:
-        head = _headline(lang, live[0])
+        head = _headline(lang, live[0], why=" id=why7>" in "".join(lead))
     except Exception as e:  # noqa: BLE001 - the title stands without the headline
         print(f"hackathon: {type(e).__name__}: {e}"[:200], flush=True)
         head = ""

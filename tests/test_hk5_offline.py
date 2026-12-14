@@ -231,7 +231,7 @@ class JudgeCheck14(LC.HkBase):
                      "svojoj skupini:"}
         for lang in ("en", "hr"):
             lead = hk_part(self.page(lang), "answers", "numbers")
-            self.assertEqual(lead.count(f"<p class=hk-note>{why[lang]}"), 1, lang)
+            self.assertEqual(lead.count(f"<p class=hk-note id=why7>{why[lang]}"), 1, lang)   # the headline's anchor
             self.assertLess(lead.index("<p class=hk-bl>"), lead.index(why[lang]))    # right under that sentence
             note = lead.split(why[lang], 1)[1].split("</p>", 1)[0]
             for part in (("read in minutes", "no price at exactly that age", "from when we first saw it") if lang == "en"
@@ -242,6 +242,27 @@ class JudgeCheck14(LC.HkBase):
             lead = hk_part(self.page(lang), "answers", "numbers")
             self.assertIn("<p class=hk-bl>", lead)
             self.assertNotIn(why[lang], lead)
+
+    def test_the_headline_links_to_the_note_on_the_7_day_counts(self):
+        # 14.12. (second round): the headline's "still trade after 7 days" sits far above the note that says why the
+        # counts of alive at 7 days differ; a few words under it link to that note on the same page
+        link = {"en": "Why the counts of alive at 7 days differ a little on this page",
+                "hr": "Zašto se broj živih nakon 7 dana malo razlikuje na ovoj stranici"}
+        row = next(r for r in self.block["rugs"]["rows"] if r["key"] == "all")
+        row.update(n=200, rug=50, slow=120, alive=30)
+        for lang in ("en", "hr"):
+            html = self.page(lang)
+            self.assertIn(f'<p class=hk-note><a href="#why7">{link[lang]} ↓</a></p>', ph1(html))
+            self.assertEqual(html.count(" id=why7>"), 1, lang)
+            self.assertLess(html.index('href="#why7"'), html.index(" id=why7>"))
+            lede = re.search(r"<p class=hk-lede>([^<]*)</p>", ph1(html)).group(1)
+            self.assertNotIn(link[lang], lede)                         # the sentence itself is unchanged
+        self.block["below"]["cps"][2]["ripe"] = False                 # no note on 7 days: no link to it
+        for lang in ("en", "hr"):
+            self.assertNotIn("#why7", self.page(lang))
+        self.block["below"]["cps"][2]["ripe"] = True
+        row.update(n=H_MIN - 1, rug=1, slow=H_MIN - 3, alive=1)       # the collecting sentence: no link
+        self.assertNotIn('href="#why7"', self.page("en"))
 
     def cg(self, lang, collect):
         from longtail import paused
