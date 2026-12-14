@@ -199,9 +199,12 @@ def _lokalno(ts):
         return dt.datetime.fromtimestamp(ts, dt.timezone.utc)
 
 
+_PRINT = print   # the default `log` of the functions below
+
+
 def _reci(log, tekst):
     """One line, always with the prefix; the default writer flushes at once (Render reads the lines live)."""
-    if log is print:
+    if log is _PRINT:
         print(PREFIX + tekst, flush=True)
     else:
         log(PREFIX + tekst)
