@@ -516,7 +516,8 @@ STORED_ROWS = {
            ("seconds", "/pools/{pool}/ohlcv/second",
             "Sekundne svijeće prvih 15 minuta: spremljeno, ne prikazuje se ni na jednoj stranici")],
 }
-# the analysis' inventory row of the first buyers read from the chain (longtail/hkanaliza.FB_SOURCE_INV)
+# the analysis' inventory row of the first buyers read from the chain: its source and how its text starts (the
+# page takes the row from the cache ui/hkpages.load() returns and never reads the analysis module itself)
 FB_CHAIN = ("solana", "first buyers from Solana's transaction history")
 
 CSS = """<style>

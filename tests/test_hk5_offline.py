@@ -292,6 +292,11 @@ class JudgeCheck14(LC.HkBase):
             return H._solana(lang, None, an)
 
     def test_the_first_buyers_lead_the_direct_solana_reads(self):
+        from longtail import hkanaliza   # the row the page looks for is the one the analysis writes
+        chain = [(src, what) for _key, src, what in hkanaliza.FB_SOURCE_INV if src == H.FB_CHAIN[0]]
+        self.assertEqual(len(chain), 1)
+        self.assertTrue(chain[0][1].startswith(H.FB_CHAIN[1]), chain)
+        self.assertEqual(self.AN["inventory"][2]["what"], chain[0][1])
         html = self.solana("en", self.AN)
         items = re.findall(r"<li>(.*?)</li>", html.split("<ul>", 1)[1].split("</ul>", 1)[0])
         # the count is the one read from the chain (11,711), not every graduation with first buyers (13,649)
