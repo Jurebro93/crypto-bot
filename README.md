@@ -63,6 +63,8 @@ The tracker's survival chart, "How many are still alive": https://memesonar.app/
 The top of a token check's result, the page's own example of a token that rugged in its first 6 hours:
 https://memesonar.app/graduation-survival/check?example=rug
 
+Prices and survival numbers in these screenshots: [Data by CoinGecko API](https://www.coingecko.com/en/api/)
+
 **What is new since 1 December 2026.** The tracker is a new, separate module of MemeSonar. Everything in
 `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, the "Graduation" card in `ui/tokenstranica.py` and the tests
 `tests/test_longtail*_offline.py` was written from 1 December 2026. So were the check page (`ui/ltcheck.py`), the
