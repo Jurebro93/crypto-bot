@@ -31,11 +31,26 @@ only from when the tracker first saw it; "The method in plain words" below says 
   the same field under its title and a "check" link in every row of "Latest graduations".
 - **Example token page (a token MemeSonar tracks):** https://memesonar.app/coin/mihao (section "Graduation")
 - **Track:** Analytics, Data & Media
+- **Deck (PDF), in this repository:**
+  [docs/hackathon/memesonar-long-tail-deck.pdf](docs/hackathon/memesonar-long-tail-deck.pdf)
 - **The code of this entry:** `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, `ui/ltcheck.py` (the check
   page), `ui/hackathon.py` (the page for the judges). The rest of this repository is
   other MemeSonar modules and is not part of the entry.
 
-Screenshots: see the live page.
+**Screenshots** (from the live site, 14 December 2026; the numbers on the pages move as new graduations come in).
+
+![Screenshot: the judges' overview](docs/hackathon/01-judges-overview.png)
+
+The judges' overview with the headline finding: https://memesonar.app/hackathon
+
+![Screenshot: the "What to do now" boxes](docs/hackathon/02-what-to-do-now.png)
+
+"What to do now", the boxes that sum up the measured rules, every number with its n:
+https://memesonar.app/hackathon/what-to-do
+
+![Screenshot: the survival chart](docs/hackathon/03-survival-chart.png)
+
+The tracker's survival chart, "How many are still alive": https://memesonar.app/graduation-survival
 
 **What is new since 1 December 2026.** The tracker is a new, separate module of MemeSonar. Everything in
 `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, the "Graduation" card in `ui/tokenstranica.py` and the tests
