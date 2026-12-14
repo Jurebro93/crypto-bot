@@ -35,8 +35,8 @@ from ui import ltcheck  # noqa: E402
 
 PHRASE = "Data by CoinGecko API"
 OLD = "Powered by"
-# the credit as a link: CoinGecko's API page (the judges' page links it without the last slash), opened in a new tab
-LINK = re.compile(r'<a href="https://www\.coingecko\.com/en/api/?" target=_blank rel="noopener">([^<]*)</a>')
+# the credit as a link: CoinGecko's API page, the same address on every page of the entry, opened in a new tab
+LINK = re.compile(r'<a href="https://www\.coingecko\.com/en/api/" target=_blank rel="noopener">([^<]*)</a>')
 LINE = '<p class=lt-src style="font-size:13.5px;margin:6px 4px 12px"><a href="https://www.coingecko.com/en/api/"'
 ENTRY_SOURCES = ("ui/longtailpub.py", "ui/ltcheck.py", "ui/hackathon.py", "ui/hkpages.py", "ui/hkbar.py",
                  "ui/tokenstranica.py", "longtail/check.py", "longtail/report.py", "longtail/README.md")
@@ -71,6 +71,7 @@ class Wording(unittest.TestCase):
         self.assertEqual(L.CG_API_URL, "https://www.coingecko.com/en/api/")
         self.assertEqual(ltcheck.CG_API, L.CG_API_URL)
         self.assertEqual(H.CG_CREDIT, PHRASE)
+        self.assertEqual(H.CG_API_URL, L.CG_API_URL)   # 14.12. (review): the judges' page linked it without the slash
         self.assertTrue(check.CREDIT.startswith(PHRASE + " (https://www.coingecko.com/en/api/)"), check.CREDIT)
         self.assertEqual(report.CREDIT, f'<a href="https://www.coingecko.com/en/api/">{PHRASE}</a>')
 

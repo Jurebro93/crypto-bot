@@ -45,7 +45,7 @@ HACKATHON_URL = "https://superteam.fun/earn/hackathon/long-tail"
 REPO_URL = "https://github.com/Jurebro93/crypto-bot"
 README_URL = REPO_URL + "#readme"
 CODE_URL = REPO_URL + "/tree/main/longtail"
-CG_API_URL = "https://www.coingecko.com/en/api"
+CG_API_URL = "https://www.coingecko.com/en/api/"   # 14.12. (review): the address every other credit of the entry has
 # 14.12. (HK-PRIJAVA): the track's wording of the source credit ("Data by CoinGecko API", the whole phrase a link);
 # the brand phrase stays in English on the Croatian page too
 CG_CREDIT = "Data by CoinGecko API"
