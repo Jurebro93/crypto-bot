@@ -201,6 +201,10 @@ T = {
         # 10.12. (Helius plan): what the list is built from (all graduations whose first buyers we have read)
         wal_basis="Built from the first {k} buyers of each of {n} graduations from {a} to {b} ({w} {ww} in all). "
                   "Only wallets with a long or unusual record are listed.",
+        # 14.12. (second round): how to read a row of a wallet in thousands of graduations (one is in 9,294 of 13,649);
+        # checked on the page's own rows: their share that died is near that of all graduations of the same months
+        wal_read="A wallet among the first buyers of a large share of all graduations buys much of what graduates, so "
+                 "its record says more about the average graduation of the same period than about choosing well.",
         # coingecko
         cg_title="CoinGecko API: how MemeSonar uses it", cg_h1="CoinGecko API at MemeSonar",
         cg_desc="How the Graduation Survival Tracker uses CoinGecko's on-chain API, and the other MemeSonar pages built on "
@@ -340,6 +344,8 @@ T = {
         c_first="Prvi kupac u", c_recent="Nedavni tokeni",
         wal_basis="Izrađeno od prvih {k} kupaca svakog od {n} bondanja od {a} do {b} (ukupno {w} {ww}). Navedeni su "
                   "samo novčanici s dugom ili neuobičajenom poviješću.",
+        wal_read="Novčanik koji je među prvim kupcima velikog dijela svih bondanja kupuje mnogo od onoga što bonda, pa "
+                 "njegov rezultat više govori o prosječnom bondanju istog razdoblja nego o dobrom odabiru.",
         cg_title="CoinGecko API: kako ga MemeSonar koristi", cg_h1="CoinGecko API u MemeSonaru",
         cg_desc="Kako Graduation Survival Tracker koristi CoinGeckov on-chain API i ostale MemeSonar stranice napravljene "
                 "na podacima CoinGecka i GeckoTerminala.",
@@ -2071,7 +2077,7 @@ def _wal_basis(lang, d):
 def render_wallets(lang, d):
     t = T[lang]
     out = [f"<section class=ph1><h1>{esc(t['wal_h1'])}</h1><p class=hkp-lead>{esc(t['wal_lead'])}</p>"
-           f"{_wal_basis(lang, d)}{_nfa(lang)}{_en_note(lang, d)}</section>"]
+           f"{_wal_basis(lang, d)}<p class=hk-note>{esc(t['wal_read'])}</p>{_nfa(lang)}{_en_note(lang, d)}</section>"]
     ws = [w for w in _l(_d(d).get("wallets")) if isinstance(w, dict)] if d else []
     rows = []
     for w in ws:

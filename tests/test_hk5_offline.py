@@ -231,7 +231,7 @@ class JudgeCheck14(LC.HkBase):
                      "svojoj skupini:"}
         for lang in ("en", "hr"):
             lead = hk_part(self.page(lang), "answers", "numbers")
-            self.assertEqual(lead.count(f"<p class=hk-note>{why[lang]}"), 1, lang)
+            self.assertEqual(lead.count(f"<p class=hk-note id=why7>{why[lang]}"), 1, lang)   # the headline's anchor
             self.assertLess(lead.index("<p class=hk-bl>"), lead.index(why[lang]))    # right under that sentence
             note = lead.split(why[lang], 1)[1].split("</p>", 1)[0]
             for part in (("read in minutes", "no price at exactly that age", "from when we first saw it") if lang == "en"
@@ -242,6 +242,36 @@ class JudgeCheck14(LC.HkBase):
             lead = hk_part(self.page(lang), "answers", "numbers")
             self.assertIn("<p class=hk-bl>", lead)
             self.assertNotIn(why[lang], lead)
+
+    def test_the_headline_links_to_the_note_on_the_7_day_counts(self):
+        # 14.12. (second round): the headline's "still trade after 7 days" sits far above the note that says why the
+        # counts of alive at 7 days differ; a few words under it link to that note on the same page
+        link = {"en": "Why the counts of alive at 7 days differ a little on this page",
+                "hr": "Zašto se broj živih nakon 7 dana malo razlikuje na ovoj stranici"}
+        row = next(r for r in self.block["rugs"]["rows"] if r["key"] == "all")
+        row.update(n=200, rug=50, slow=120, alive=30)
+        for lang in ("en", "hr"):
+            html = self.page(lang)
+            self.assertIn(f'<p class=hk-note><a href="#why7">{link[lang]} ↓</a></p>', ph1(html))
+            self.assertEqual(html.count(" id=why7>"), 1, lang)
+            self.assertLess(html.index('href="#why7"'), html.index(" id=why7>"))
+            lede = re.search(r"<p class=hk-lede>([^<]*)</p>", ph1(html)).group(1)
+            self.assertNotIn(link[lang], lede)                         # the sentence itself is unchanged
+        self.block["below"]["cps"][2]["ripe"] = False                 # no note on 7 days: no link to it
+        for lang in ("en", "hr"):
+            self.assertNotIn("#why7", self.page(lang))
+        self.block["below"]["cps"][2]["ripe"] = True
+        row.update(n=H_MIN - 1, rug=1, slow=H_MIN - 3, alive=1)       # the collecting sentence: no link
+        self.assertNotIn('href="#why7"', self.page("en"))
+
+    def test_the_pools_in_the_store_are_told_apart_from_the_graduations(self):
+        # 14.12. (second round): 16,288 pools next to 13,827 graduations; the line says what the larger number counts
+        en, hr = html_lib.unescape(self.solana("en", self.AN)), html_lib.unescape(self.solana("hr", self.AN))
+        self.assertIn("4,421 of the 16,288 pools in the store. 12 of those 4,421 still had a mint or freeze authority "
+                      "set. The store holds more pools than the tracker counts graduations: a token counts once, by its "
+                      "first pool, and only with a price path and a starting market value that fits a graduation.", en)
+        self.assertIn("U bazi je više poolova nego što tracker broji bondanja: token se broji jednom, po prvom poolu, i "
+                      "samo s putanjom cijene i početnom tržišnom vrijednošću koja odgovara bondanju.", hr)
 
     def cg(self, lang, collect):
         from longtail import paused

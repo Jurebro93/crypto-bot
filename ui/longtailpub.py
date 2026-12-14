@@ -1135,6 +1135,14 @@ T2 = {
         rugs_r="Of graduations we saw live, {about}{a} of 100 were rugs in their first 6 hours ({n}).",
         rugs_r2="Of those at least 7 days old ({n}): {a} of 100 a rug in the first 6 hours, {b} died slowly by 7 days, "
                 "{c} alive at 7 days.",
+        # 14.12. (second round): the same note as under /hackathon's 7-day line (ui/hackathon bl_why), once, here.
+        # longtail/lt2: _rugs/_rug_row take the graduations with a minute reading (rug not None); _below skips an alive
+        # token without a price at that age; the curve is Kaplan-Meier with delayed entry (entry_h)
+        rugs_why="The counts of alive at 7 days differ a little between the blocks of this page, because each rests on "
+                 "its own group: this split into rug and slow death takes the graduations whose first 6 hours were "
+                 "read in minutes, “Alive, but below the graduation price?” leaves out a token that is alive but has "
+                 "no price at exactly that age, and the survival curve counts each graduation from when we first saw "
+                 "it.",
         rugs_live="Seen live, at least 7 days old", rugs_month="By month of graduation",
         rugs_old="Older months, as found",
         rugs_tip="{g} · {k}: {p} ({c} of {n})",
@@ -1314,6 +1322,10 @@ T2 = {
         rugs_r="Od bondanja koja smo vidjeli uživo, {about}{a} od 100 doživjelo je rug u prvih 6 sati ({n}).",
         rugs_r2="Od onih starih barem 7 dana ({n}): {a} od 100 rug u prvih 6 sati, {b} umrlo polako do 7 dana, {c} "
                 "živo nakon 7 dana.",
+        rugs_why="Broj živih nakon 7 dana malo se razlikuje među dijelovima ove stranice jer svaki počiva na svojoj "
+                 "skupini: ova podjela na rug i sporu smrt uzima bondanja kojima je prvih 6 sati pročitano u minutama, "
+                 "„Živ, ali ispod cijene pri bondanju?” izostavlja token koji je živ, ali nema cijenu točno u toj dobi, "
+                 "a krivulja preživljavanja svako bondanje broji od trenutka kad smo ga prvi put vidjeli.",
         rugs_live="Viđeno uživo, staro barem 7 dana", rugs_month="Po mjesecu bondanja",
         rugs_old="Stariji mjeseci, kako je nađeno",
         rugs_tip="{g} · {k}: {p} ({c} od {n})",
@@ -2548,8 +2560,21 @@ def _sec_where(d, x, lang):
     return _section("where", T2[lang]["where_h"], _fig_where(x, lang) + _note(_cov_rug(x, lang)))
 
 
+def _rugs_why(x, lang):
+    """14.12. (second round): why the alive counts at 7 days differ between this split, the "below" part and the curve,
+    shown only when this split has its 7-day sentence (the "all" row of at least MIN_GROUP); id=why7, as on /hackathon."""
+    rows = (x.get("rugs") or {}).get("rows") if isinstance(x.get("rugs"), dict) else None
+    row = next((r for r in rows if isinstance(r, dict) and r.get("key") == "all"), None) if isinstance(rows, list) \
+        else None
+    n = (row or {}).get("n")
+    if not (isinstance(n, int) and n >= MIN_GROUP):
+        return ""
+    return f"<p class=lt-note id=why7>{esc(T2[lang]['rugs_why'])}</p>"
+
+
 def _sec_rugs(d, x, lang):
-    return _section("rugs", T2[lang]["rugs_h"], _fig_rugs(x, lang) + _note(_cov_rug(x, lang)))
+    fig = _fig_rugs(x, lang)
+    return _section("rugs", T2[lang]["rugs_h"], fig + (_rugs_why(x, lang) if fig else "") + _note(_cov_rug(x, lang)))
 
 
 def _sec_creators(d, x, lang, ck):

@@ -256,6 +256,19 @@ class Pages(unittest.TestCase):
             self.assertIn(f"?pool={P1}", body)
             self.assertIn("Not financial advice", body)
 
+    def test_wallets_page_says_how_to_read_a_wallet_in_many_graduations(self):
+        # 14.12. (second round): one wallet is among the first buyers of 9,294 of 13,649 graduations; one neutral
+        # sentence in the introduction, no label and no new number
+        want = {"en": "A wallet among the first buyers of a large share of all graduations buys much of what graduates, "
+                      "so its record says more about the average graduation of the same period than about choosing well.",
+                "hr": "Novčanik koji je među prvim kupcima velikog dijela svih bondanja kupuje mnogo od onoga što bonda, "
+                      "pa njegov rezultat više govori o prosječnom bondanju istog razdoblja nego o dobrom odabiru."}
+        for lang, path in (("en", "/hackathon/wallets"), ("hr", "/hr/hackathon/novcanici")):
+            html = K.route(path)[1].decode()
+            intro = html.split("<section class=ph1>", 1)[1].split("</section>", 1)[0]
+            self.assertIn(f"<p class=hk-note>{html_lib.escape(want[lang], quote=True)}</p>", intro)
+            self.assertNotRegex(want[lang], r"\d")
+
     def test_coingecko_page_lists_the_pages(self):
         for lang, path in (("en", "/hackathon/coingecko"), ("hr", "/hr/hackathon/coingecko")):
             body = main(K.route(path)[1].decode())

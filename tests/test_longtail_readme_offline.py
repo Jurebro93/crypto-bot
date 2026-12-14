@@ -303,6 +303,13 @@ class EnvExample(unittest.TestCase):
         self.assertIn("longtail_data/", lines)
         self.assertNotIn(".env.example", lines)
 
+    def test_gitignore_has_the_sample_list_step_2_downloads(self):
+        """14.12. (clean-clone run): after README step 2 `git status` showed the downloaded list as untracked."""
+        import run_longtail
+        lines = {ln.strip() for ln in _read(".gitignore").splitlines()}
+        self.assertIn(run_longtail.SAMPLE_LIST.replace(os.sep, "/"), lines)
+        self.assertIn("sample --fetch-list", _judges_part(_read("README.md")))   # the step that writes the file
+
 
 class KeyInstruction(unittest.TestCase):
     def test_backfill_message_names_the_variable_gecko_reads(self):

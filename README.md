@@ -180,7 +180,7 @@ python3 -m longtail.check "$(grep -v '^#' longtail/sample_pools.tsv | head -1 | 
 ```
 
 It prints the result in one line, up to three reasons, the calls it made (at most two to the public GeckoTerminal
-API and one to the public Solana RPC) and the source credit. Without the tracker's database it says "not yet in the
+API and one read of the public Solana RPC, sent once more if the node does not answer in time) and the source credit. Without the tracker's database it says "not yet in the
 tracker's sample" and leaves out the cohort numbers: the answer is the token's own fate by the tracker's rule (from
 its graduation pool and hourly candles) and the Solana read, the same as on the site. `--lang hr` answers in
 Croatian, `--json` prints the whole result. The local server from step 2 also serves the check page at
@@ -303,10 +303,13 @@ holders instead (without such a key they stay empty), and the row records which 
 "authority still set"; the static report shows the top-10 split.
 
 The check page and `python3 -m longtail.check` read Solana live for the token being checked, with one read-only
-`getMultipleAccounts` call on the public mainnet RPC (`longtail/check.py`, `longtail/pumpcurve.py`): the mint
+`getMultipleAccounts` request on the public mainnet RPC, sent once more if the node does not answer in time
+(`longtail/check.py`, `longtail/pumpcurve.py`): the mint
 (authorities, Token-2022 features), the program that owns the graduation pool (PumpSwap or another) and, for
 pump.fun tokens, the bonding-curve account, a program-derived address computed in standard-library Python, whose
 flag says whether the token has left the curve. The answer names the slot it was read at. Nothing is signed.
+If the node gives no answer, the check page shows the read of an earlier check of the same token when one was made
+in the last 10 minutes, with the time it was made and never as "now"; otherwise it says the read is unavailable.
 The creator of the token being checked comes from that same curve account: no extra call.
 
 Graduation Survival 2 adds three kinds of read, all read-only on the public mainnet RPC (the node of the token

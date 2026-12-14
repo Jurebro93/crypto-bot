@@ -176,6 +176,19 @@ class Serve(unittest.TestCase):
             self.assertIn("https://memesonar.app", body)
             self.assertNotIn("survival.db", body)
 
+    def test_the_404_lists_every_page_the_server_answers(self):
+        """14.12. (clean-clone run): the message named the three tracker pages, not the token check pages."""
+        from longtail import serve
+        from ui import ltcheck
+        r, body = self.get("/tokens")
+        self.assertEqual(r.status, 404)
+        listed = [ln.strip() for ln in body.splitlines() if ln.startswith("  /")]
+        self.assertEqual(listed, list(serve.PAGES) + [ltcheck.PATHS["en"], ltcheck.PATHS["hr"]])
+        with mock.patch("urllib.request.urlopen", side_effect=AssertionError("network")):
+            for path in listed:   # every path the message names is answered (the check: its empty form, no call)
+                r, _ = self.get(path)
+                self.assertEqual(r.status, 200, path)
+
     def test_no_file_written_but_the_cache(self):
         self.get("/graduation-survival")
         self.assertEqual(os.listdir(self.work), [])
