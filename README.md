@@ -17,8 +17,12 @@ only from when the tracker first saw it; "The method in plain words" below says 
 
 - **Live:** https://memesonar.app/graduation-survival (Croatian: https://memesonar.app/hr/prezivljavanje-nakon-bondanja)
 - **Where the CoinGecko API calls went (judges' card):** https://memesonar.app/graduation-survival/api-usage
-- **For the judges, on the site:** https://memesonar.app/hackathon (the answers first, four charts, how both APIs
-  are used; Croatian: https://memesonar.app/hr/hackathon)
+- **For the judges, on the site:** https://memesonar.app/hackathon (the answers first, the key charts, how both APIs
+  are used; Croatian: https://memesonar.app/hr/hackathon). Its subpages show the data behind it:
+  https://memesonar.app/hackathon/what-to-do (the measured rules, summed up in boxes),
+  https://memesonar.app/hackathon/winners (tokens that went far, each with its own page),
+  https://memesonar.app/hackathon/wallets (first buyers and their record) and
+  https://memesonar.app/hackathon/coingecko (how the CoinGecko API is used)
 - **The numbers as data:** https://memesonar.app/graduation-survival/data.json and
   https://memesonar.app/graduation-survival/survival.csv (the numbers the pages show, each with its n; both are
   served with a noindex header)
@@ -34,8 +38,10 @@ only from when the tracker first saw it; "The method in plain words" below says 
 - **Deck (PDF), in this repository:**
   [docs/hackathon/memesonar-long-tail-deck.pdf](docs/hackathon/memesonar-long-tail-deck.pdf)
 - **The code of this entry:** `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, `ui/ltcheck.py` (the check
-  page), `ui/hackathon.py` (the page for the judges). The rest of this repository is
-  other MemeSonar modules and is not part of the entry.
+  page), `ui/hackathon.py` (the page for the judges), `ui/hkpages.py` (its subpages), `ui/hkbar.py` (the bar of
+  cards that links these pages) and `ui/ltsvg.py` (the charts). The subpages read the analysis that
+  `longtail/hkanaliza.py` computes. The rest of this repository is other MemeSonar modules and is not part of the
+  entry.
 
 **Screenshots** (from the live site, 14 December 2026; the numbers on the pages move as new graduations come in).
 
@@ -54,7 +60,10 @@ The tracker's survival chart, "How many are still alive": https://memesonar.app/
 
 **What is new since 1 December 2026.** The tracker is a new, separate module of MemeSonar. Everything in
 `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, the "Graduation" card in `ui/tokenstranica.py` and the tests
-`tests/test_longtail*_offline.py` was written from 1 December 2026. The full change log is in `longtail/README.md`.
+`tests/test_longtail*_offline.py` was written from 1 December 2026. So were the check page (`ui/ltcheck.py`), the
+pages for the judges (`ui/hackathon.py`, `ui/hkpages.py`, `ui/hkbar.py`), the charts (`ui/ltsvg.py`), the analysis
+the subpages read (`longtail/hkanaliza.py`) and their tests (`tests/test_ltcheck*_offline.py`,
+`tests/test_hackathon_offline.py`, `tests/test_hk*_offline.py`). The full change log is in `longtail/README.md`.
 
 ## Run it from a clean copy
 
