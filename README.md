@@ -58,6 +58,11 @@ https://memesonar.app/hackathon/what-to-do
 
 The tracker's survival chart, "How many are still alive": https://memesonar.app/graduation-survival
 
+![Screenshot: the result of a token check](docs/hackathon/04-token-check.png)
+
+The top of a token check's result, the page's own example of a token that rugged in its first 6 hours:
+https://memesonar.app/graduation-survival/check?example=rug
+
 **What is new since 1 December 2026.** The tracker is a new, separate module of MemeSonar. Everything in
 `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, the "Graduation" card in `ui/tokenstranica.py` and the tests
 `tests/test_longtail*_offline.py` was written from 1 December 2026. So were the check page (`ui/ltcheck.py`), the
