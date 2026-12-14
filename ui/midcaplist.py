@@ -107,6 +107,11 @@ def _members(con, g=None):
     rows = _q(con, "SELECT mint, id, symbol, mcap, liq, vol24, last_ts, src FROM tokens WHERE member = 1")
     if not rows:   # an older midcap.db without src
         rows = [r + (None,) for r in _q(con, "SELECT mint, id, symbol, mcap, liq, vol24, last_ts FROM tokens WHERE member = 1")]
+    # 14.12. (val 2, spoji-tokeni): the date for the view "Novi" of the Tokeni page, read by a query of its own: _q()
+    # answers [] on any SQL error, so the column inside the two SELECTs above would, on a table without it, empty
+    # every list that reads load() at once. Without the column (or the date) a member simply has created_ts None.
+    # It is the oldest pool the collector saw in its last pass, not the token's birth (ui/tokens._rodjen).
+    rod = dict(_q(con, "SELECT mint, created_ts FROM tokens WHERE member = 1 AND created_ts > 0"))
     out = []
     for mint, tid, sym, mc, liq, v24, last, src in rows:
         kod, fdv = g.get(mint) or (None, 0)
@@ -121,7 +126,7 @@ def _members(con, g=None):
                 liq = r[0][2] if r[0][2] is not None and (r[0][3] or 0) >= (last or 0) else liq
         # 1.12. (Pregled "Tokeni koji se sada miču"): the 1 h change, the snap's time and the discovery sources too
         out.append({"mint": mint, "symbol": sym, "mcap": mc, "liq": liq, "vol24": v24, "last_ts": last, "c24": ch,
-                    "c1h": c1h, "snap_ts": sts, "src": src, "fdv_only": bool(fdv)})
+                    "c1h": c1h, "snap_ts": sts, "src": src, "fdv_only": bool(fdv), "created_ts": rod.get(mint)})
     return out
 
 
