@@ -464,9 +464,13 @@ def _citaj_skup(path, svi):
             "ELSE 2 END, vol24 DESC, mint")
         out = []
         for r in cur:
-            if not svi and r[0] in ISKLJUCI:
-                continue
+            if r[0] in ISKLJUCI and r[3] == U_SKUPU:   # the owner's list holds at once, for both kinds of read; the
+                if not svi:                            # stored row follows at the next weekly decision
+                    continue
+                r = r[:3] + (IZVAN, ISKLJUCEN) + r[5:]
             out.append(dict(zip(_KLJUCEVI, r[:5] + (razlog(r[4], "hr"), razlog(r[4], "en")) + r[5:])))
+        if svi:   # stable: the volume order stays inside each group
+            out.sort(key=lambda x: {U_SKUPU: 0, IZVAN: 1}.get(x["status"], 2))
         return out
     finally:
         con.close()
@@ -480,7 +484,8 @@ def skup(svi=False, path=None, max_age_s=None):
 
     [] = no deep set (no file, no decision applied yet, or any error): the caller keeps the behaviour it had before
     the set existed and never reads it as "follow nothing". Never raises. Read-only, cached CFG["cache_s"] seconds
-    (max_age_s overrides). The last decided set is returned however old it is; odluka_ts in every row is its age."""
+    (max_age_s overrides). The last decided set is returned however old it is; odluka_ts in every row is its age.
+    A member the owner put on ISKLJUCI is not a member for any reader from that moment (svi=True shows it as izvan)."""
     try:
         p = path or db_path()
         kljuc = (p, bool(svi))
@@ -555,7 +560,8 @@ def status(path=None, log=print, kandidata=15):
         dani = f"{dana_ok if dana_ok is not None else '?'}/{dana if dana is not None else '?'} dana"
         if st == U_SKUPU:
             _reci(log, f"  u skupu  {simbol or '?'}: promet {_usd(vol24)}, likvidnost {_usd(liq)}, vrijednost "
-                       f"{_usd(mcap)}, trgovaca {tr if tr is not None else '?'}, {dani}, od {_kad(od_ts)}, ulazaka {puta or 0}")
+                       f"{_usd(mcap)}, trgovaca {tr if tr is not None else '?'}, {dani}, od {_kad(od_ts)}, "
+                       f"ulazaka {puta or 0}")
         elif st == IZVAN:
             _reci(log, f"  izvan    {simbol or '?'}: {razlog(kod) or 'bez razloga'} Od {_kad(do_ts)}, {dani}.")
         elif ostalo > 0:

@@ -595,14 +595,19 @@ class Odluka(Baza):
 
     def test_excluded_mint_never_enters_and_a_member_leaves(self):
         baza = [zdrav(i) for i in range(12)]
-        self.prolaz(kad(PON), baza + [zdrav(20), zdrav(30, tr=100)])
+        self.prolaz(kad(PON), baza + [zdrav(20, vol=9e6), zdrav(30, tr=100)])
         for j in range(4):                                                # 30 passes four days, then the owner adds it
-            self.citanje(kad(dan(1 + j)), baza + [zdrav(20), zdrav(30)])
+            self.citanje(kad(dan(1 + j)), baza + [zdrav(20, vol=9e6), zdrav(30)])
         with mock.patch.object(dubina, "ISKLJUCI", frozenset({mint(20), mint(30)})):
-            self.assertNotIn(mint(20), dubina.mintovi(path=self.dp))      # out of the read at once
+            self.assertNotIn(mint(20), dubina.mintovi(path=self.dp))      # out of both reads at once
             self.assertEqual(len(self.skup()), 12)
+            svi = self.skup(svi=True)
+            self.assertEqual([r["status"] for r in svi], ["u_skupu"] * 12 + ["izvan"] + ["kandidat"])
+            self.assertEqual((svi[12]["mint"], svi[12]["kod"], svi[12]["hr"], svi[12]["en"]),
+                             (mint(20), "iskljucen", "Token je isključen iz skupa.", "The token is excluded from the set."))
+            self.assertEqual(self.red(mint(20))["status"], "u_skupu")     # the stored row waits for the decision
             for j in range(4, 7):
-                self.citanje(kad(dan(1 + j)), baza + [zdrav(20), zdrav(30)])
+                self.citanje(kad(dan(1 + j)), baza + [zdrav(20, vol=9e6), zdrav(30)])
             ishod = self.odluka(kad(dan(7)))
             self.assertEqual((ishod["uslo"], ishod["izaslo"]), ([], [mint(20)]))
             self.assertEqual((self.red(mint(20))["status"], self.red(mint(20))["kod"]), ("izvan", "iskljucen"))
