@@ -1549,8 +1549,9 @@ def profile(con, k, handle, now=None):
     # presuda i četiri broja
     rug = s.get("rug_rate")
     rugw = R.raw(f' · <span class=warn>rug {esc(R.pct(rug, sign=False, frac=True))}</span>') if (rug or 0) >= RUG_WARN else None
-    # 14.12. (val 2, spoji-influenceri): the score is the admin's (a second "ocjena" next to the measured result)
-    facts = R.cat(f"{v['word']} · {v['n']} {_poziva(v['n'])}",
+    # 14.12. (val 2, spoji-influenceri): the score is the admin's (a second "ocjena" next to the measured result).
+    # Every piece is its own element, so ui/i18n looks each up as one short entry whatever stands next to it
+    facts = R.cat(R.raw(f"<span>{esc(v['word'])}</span><span> · {v['n']} {_poziva(v['n'])}</span>"),
                   R.raw(f"<span class=adm-only> · ocjena {sc:.0f}</span>") if sc is not None else None, rugw)
     title = ("Još bez presude" if v["word"] == "premalo podataka" else KS.VERDICT_TITLE[v["key"]])
     fol = _follow(con, k, handle, now)
