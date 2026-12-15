@@ -184,7 +184,8 @@ API and one read of the public Solana RPC, sent once more if the node does not a
 tracker's sample" and leaves out the cohort numbers: the answer is the token's own fate by the tracker's rule (from
 its graduation pool and hourly candles) and the Solana read, the same as on the site. `--lang hr` answers in
 Croatian, `--json` prints the whole result. The local server from step 2 also serves the check page at
-http://127.0.0.1:8765/graduation-survival/check.
+http://127.0.0.1:8765/graduation-survival/check. Right after step 2, which runs at the public API's limit, a try may
+answer "Live data is unavailable right now" and exit with code 2; wait a minute and run the same command again.
 
 **6. Reproduce the counts on your own sample (read-only, no key).**
 
