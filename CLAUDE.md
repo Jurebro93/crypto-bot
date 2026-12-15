@@ -1,6 +1,9 @@
 # MemeSonar: stalna pravila (Jure)
 
 - Odgovaraj kratko, na hrvatskom, prvo izravan odgovor; uvijek odvoji "Provjereno" od "Pretpostavka".
+- Jednostavno (15.12., vlasnik: „Ne mogu čitati 500 riječi da bi odgovorio sa da ili ne ... objasni mi kao da sam
+  8. osnovne”): sažetak i prijedlog u 3-4 kratke rečenice, svakodnevnim riječima, bez stručnih izraza i bez tablica;
+  pitanje za da/ne na kraju. Detalji samo ako ih vlasnik zatraži.
 - **KONSTANTNO preispituj efikasnost: kako više učiti za manje novca i kako postati profitabilniji.** Prije svakog
   novog troška (API, pretplata, SOL za podatke) izmjeri što stvarno koristimo i predloži jeftiniji način; svaki tjedan
   u izvještaju navedi trošak po izvoru i što je od toga donijelo odluku ili trade. (6.11.2026.)
