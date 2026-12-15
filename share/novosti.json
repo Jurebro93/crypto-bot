@@ -1,5 +1,10 @@
 [
  {
+  "datum": "2026-12-15",
+  "naslov": "Hackathon: jasnija poruka kad provjera tokena čeka javni API",
+  "tekst": "Kad se provjera tokena pokrene iz terminala odmah nakon učitavanja uzorka, javni API zna zatražiti kratku stanku. Poruka sada to i kaže i savjetuje da se ista naredba ponovi za minutu, a README to navodi u koraku 5."
+ },
+ {
   "datum": "2026-12-14",
   "naslov": "Stranice coina i makro situacija: izvor podataka i ispravne poveznice",
   "tekst": "Na stranici coina ime influencera vodi na njegovu stranicu samo kad ona postoji, pa više nema poveznica koje završe greškom. Ispod grafa cijene piše odakle su dnevne svijeće, a uz graf, popis burzi i dijelove makro situacije koji dolaze s CoinGecka stoji oznaka „Data by CoinGecko API”. Odjeljak o bondanju naveden je u bloku „Više”. Na trackeru je objašnjeno zašto se broj živih nakon 7 dana malo razlikuje među dijelovima stranice, provjera tokena kad Solana čvor ne odgovori pokaže zadnje čitanje s vremenom kad je napravljeno, a stranica novčanika ima rečenicu o tome kako čitati novčanik koji je među prvim kupcima mnogih bondanja."

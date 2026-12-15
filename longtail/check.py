@@ -1858,8 +1858,10 @@ def main(argv=None):
         print(f"calls: CoinGecko {c['cg']}, Solana RPC {c['rpc']}" + (", cache used" if c["cached"] else ""))
         print(CREDIT)
     if network_fail:
-        print("Could not reach CoinGecko or the Solana RPC from this machine. Check the network and try again.",
-              file=sys.stderr)
+        # 15.12.: the usual cause on a keyless run is the public API's limit (right after the sample load), not the
+        # network, so the line says both and what to do
+        print("Could not read live data: the public API asked to slow down, or CoinGecko or the Solana RPC could not "
+              "be reached from this machine. Wait a minute and run the same command again.", file=sys.stderr)
         return 2
     return 0
 

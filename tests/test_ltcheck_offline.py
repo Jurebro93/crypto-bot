@@ -1008,7 +1008,9 @@ class Text(Base):
             rc_bad = K.main(["not-an-address"])
         self.assertEqual(rc, 2)
         self.assertEqual(rc_bad, 0)
-        self.assertIn("Could not reach", err.getvalue())
+        self.assertIn("Could not read live data", err.getvalue())
+        self.assertIn("asked to slow down", err.getvalue())     # 15.12.: the usual keyless cause is named
+        self.assertIn("Wait a minute and run the same command again.", err.getvalue())
 
 
 # ---------- the test folders and the tracker's background refresh ----------------------------------------------
