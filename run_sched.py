@@ -395,6 +395,11 @@ JOBS = [
     # are inside the job; switches in longtail/config.json "helius". A run that finds nothing to do ends at once.
     ("helius", every, (["run_longtail.py", "helius"], float(os.environ.get("LONGTAIL_HELIUS_EVERY_MIN", "20")), True,
                        True)),
+    # 15.12. (vlasnik: "valjda mora postojati jedan trader koji je profitabilan ... Napravi taj izračun na serveru";
+    # research/nalazi.py): an hourly look; the pass runs when its JSON is missing or 20 h old, never in 01-06 Zagreb.
+    # Read-only on the night jobs' tables (aggregates in SQL), plus up to 120 free Hyperliquid reads 1.5 s apart;
+    # light, no heavy lock, nice 10
+    ("nalazi", every, (["research/nalazi.py", "job"], float(os.environ.get("NALAZI_EVERY_MIN", "60")), True)),
 ]
 
 
