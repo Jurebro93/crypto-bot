@@ -140,6 +140,15 @@ def tickers(text):
     return {t.upper() for t in _TICK.findall(text or "")} - _NOT_TICKERS
 
 
+def _room(now):
+    try:
+        from kol import twapi
+        from usage import xbudzet
+        return xbudzet.room("otkrivanje", twapi.MAX_PAGE, now)
+    except Exception:  # noqa: BLE001 - no ledger (a laptop): the budget is open, like the other gates
+        return True
+
+
 def fetch(con, now=None, search=None, log=print, handles=None, total_usd=TOTAL_USD):
     """One search per listed account not fetched yet; True once every account is done (or the cap is reached)."""
     from kol import collect, twapi
@@ -164,6 +173,10 @@ def fetch(con, now=None, search=None, log=print, handles=None, total_usd=TOTAL_U
         if st["usd"] >= total_usd:
             log(PREFIX + f"dohvat stao na stropu {total_usd} $")
             break
+        real = search is twapi.search
+        if real and not _room(now):
+            log(PREFIX + "dohvat čeka: X budžet (otkrivanje) danas nema mjesta, nastavlja se idući sat")
+            break
         before = twapi.spent(con, now)
         try:
             tw = search(con, f"from:{h}", now - FETCH_DAYS * D, before + (total_usd - st["usd"]), max_pages=PAGES,
@@ -172,7 +185,11 @@ def fetch(con, now=None, search=None, log=print, handles=None, total_usd=TOTAL_U
             st.setdefault("failed", []).append(h)
             log(PREFIX + f"dohvat {h}: {type(e).__name__}")
             continue
-        st["usd"] = round(st["usd"] + max(0.0, twapi.spent(con, now) - before), 5)
+        spent = max(0.0, twapi.spent(con, now) - before)
+        if real and not spent:   # no request went out (the budget stopped it): not done, asked again next hour
+            log(PREFIX + f"dohvat {h}: bez upita (budžet), nastavlja se idući sat")
+            break
+        st["usd"] = round(st["usd"] + spent, 5)
         calls = [c for t in tw for c in collect.calls_from_tweet(t, source="bubblemaps")]
         saved += collect.save(con, calls) or 0
         ent = {"posts": len(tw), "with_ca": len({c["tweet_id"] for c in calls}), "tickers": {}, "fetched": now}

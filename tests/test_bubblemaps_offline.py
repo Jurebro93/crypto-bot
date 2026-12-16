@@ -231,6 +231,23 @@ class FetchTest(Base):
         self.assertTrue(any("stropu" in x for x in log))
         con.close()
 
+    def test_fetch_waits_for_the_x_budget(self):
+        from kol import twapi
+        con = kstore.connect(self.kp)
+        log = []
+        empty = mock.Mock(return_value=[])   # the real search returns [] without a request when the budget is full
+        with mock.patch.object(twapi, "search", empty), mock.patch.object(twapi, "key", return_value="k"), \
+                mock.patch.object(B, "_room", return_value=False):
+            self.assertFalse(B.fetch(con, now=NOW, log=log.append, handles=["AAA"]))
+        empty.assert_not_called()
+        with mock.patch.object(twapi, "search", empty), mock.patch.object(twapi, "key", return_value="k"), \
+                mock.patch.object(B, "_room", return_value=True):
+            self.assertFalse(B.fetch(con, now=NOW, log=log.append, handles=["AAA"]))   # asked, nothing spent
+        st = json.loads(con.execute("SELECT value FROM kv WHERE key = 'bubblemaps_fetch'").fetchone()[0])
+        self.assertEqual(st["done"], [])
+        self.assertTrue(any("budžet" in x for x in log))
+        con.close()
+
     def test_fetch_error_keeps_going(self):
         def bad(con, query, *a, **k):
             if "AAA" in query:
