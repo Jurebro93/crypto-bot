@@ -9,8 +9,10 @@ Flag kopija_dokazani (trade/settings: NEVER_LIVE, a PROFILE flag; default paper)
 off / shadow = nothing is entered (open copies still close by their exits).
 
   whom      wallets/dokazani.current() ("dokazan dvaput", itself only wallets that pass dokazani.copyable) that the copy
-            ranking calls copyable (wallets/rang: median entry liquidity 15k+), minus wallets/hygiene's bad labels and
-            bots. The same list the Helius webhook already follows (kol/chainwatch.wanted), so NO new paid volume.
+            ranking calls copyable (wallets/rang: median entry liquidity 15k+), plus (16.12., vlasnik: "pustim demo da
+            ih kopira") the wallets "kopirljivo" at 30 s in wallets/kopirljivost (at most KOP_MAX, best first), minus
+            wallets/hygiene's bad labels and bots. The same list the Helius webhook follows (kol/chainwatch.wanted puts
+            both in its proven share), so NO new paid volume beyond the webhook's own cap. Each copy keeps the wallet.
   entry     a buy of such a wallet in hype.db chain_trades (the webhook; PumpPortal's mirror) at most FRESH_S old, the
             first copy per token, behind the hard rules of konsenzus/live.guards (bonded, MC >= 30k, liquidity >= 15k,
             not rugged, not in the rug archive); 19.11. (rule change): from MC 2M veliki/live.guards instead (no
@@ -118,7 +120,7 @@ def targets(now=None, wallet_db=None, max_age_s=60):
     from wallets import dokazani, hygiene, rang
     proven = dokazani.current(wallet_db)
     ok = {r["target"] for r in rang.ranked("wallet", wallet_db, copyable=True)}
-    ws = sorted(proven & ok)
+    ws = sorted((proven & ok) | set(kop_wallets()))
     if ws:
         fs = hygiene.facts(ws, wallet_db, _hype_db())
         t = int(now or time.time())
@@ -127,6 +129,19 @@ def targets(now=None, wallet_db=None, max_age_s=60):
     if wallet_db is None:
         _WHO.update(ts=time.monotonic(), v=v)
     return v
+
+
+KOP_DELAY = 30
+KOP_MAX = 200
+
+
+def kop_wallets(path=None):
+    """16.12.: the wallets wallets/kopirljivost calls "kopirljivo" at KOP_DELAY s, best first, at most KOP_MAX."""
+    try:
+        from wallets import kopirljivost
+        return kopirljivost.copyable(KOP_DELAY, path=path, limit=KOP_MAX)
+    except Exception:  # noqa: BLE001 - the demo never breaks on this list
+        return []
 
 
 def exit_plan(wallet_db=None, max_age_s=600):
