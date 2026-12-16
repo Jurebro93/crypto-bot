@@ -400,6 +400,12 @@ JOBS = [
     # Read-only on the night jobs' tables (aggregates in SQL), plus up to 120 free Hyperliquid reads 1.5 s apart;
     # light, no heavy lock, nice 10
     ("nalazi", every, (["research/nalazi.py", "job"], float(os.environ.get("NALAZI_EVERY_MIN", "60")), True)),
+    # 16.12. (vlasnik: Bubblemaps "These KOLs are repeatedly paid by one source": "dodaj ih na listu i vidi njihove
+    # zadnje pozive ... koje korelacije naći"; research/bubblemaps.py): an hourly look; first the one-off read of their
+    # last 14 days on X (X budget "otkrivanje", the job's own cap 1 $), then the read-only analysis every 20 h, never in
+    # 01-06 Zagreb; light, nice 10
+    ("bubblemaps", every, (["research/bubblemaps.py", "job"], float(os.environ.get("BUBBLEMAPS_EVERY_MIN", "60")),
+                           True)),
 ]
 
 

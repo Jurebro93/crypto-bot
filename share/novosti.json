@@ -1,5 +1,10 @@
 [
  {
+  "datum": "2026-12-16",
+  "naslov": "Kopirljivost novčanika: prosjek umjesto medijana i procjena iz njegovih cijena",
+  "tekst": "Okvir Kopirljivost na stranici novčanika sada pokazuje što bismo u prosjeku zaradili po kopiji nakon troška. Novčanik koji često malo izgubi, a ponekad puno zaradi, više se ne odbacuje samo zbog medijana; jedan sretan trade i dalje ne može sam nositi ocjenu. Kopije za koje nemamo cijenu procjenjuju se iz njegovih vlastitih cijena kupnje i prodaje, umanjeno za izmjereni zaostatak kopije, i posebno se broje."
+ },
+ {
   "datum": "2026-12-15",
   "naslov": "Hackathon: jasnija poruka kad provjera tokena čeka javni API",
   "tekst": "Kad se provjera tokena pokrene iz terminala odmah nakon učitavanja uzorka, javni API zna zatražiti kratku stanku. Poruka sada to i kaže i savjetuje da se ista naredba ponovi za minutu, a README to navodi u koraku 5."
