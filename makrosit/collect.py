@@ -33,7 +33,13 @@ Sources (all free, keyless; every one independent: one failing source never stop
                  max pain of the nearest weekly and monthly expiry of BTC and ETH (one book summary per currency: 3
                  requests)
     cg_vol       CoinGecko /exchanges/<id>/volume_chart?days=90 for Binance, Coinbase, OKX, Bybit spot (4 calls)
+    novac        17.12.: US M2 (Federal Reserve H.6), euro area M3 (ECB), Bitcoin monthly closes (Bitstamp) and the
+                 lag test (makrosit/novac.py; 8 requests, a weekly try of CoinGecko's total market value chart)
+    likv_test    17.12.: the liquidation map's history test (makrosit/likvkarta.py; local data only)
     korel        the correlations (makrosit/korelacije.py): local data only, ~10 s of CPU, stored as one row
+  hourly         likv: 17.12. the liquidation heat map (makrosit/likvkarta.py): Binance open interest, account ratio
+                 and candles of BTC and SOL (6 fapi requests) plus up to 120 files of Binance's public archive until
+                 the year is in; the maps go to kv "likv_karta"
   live           Binance and Bybit liquidations over their websockets: a separate long-running job (run_makro.py ws,
                  makrosit/wsliq.py), hourly sums only
 Fear & Greed and BTC prices are already in market.db (run_market.py): read there, never fetched again here.
@@ -210,6 +216,16 @@ def _longtail_count():
 
 
 CG_CALLS = {"n": 0}
+
+
+def _likv():
+    from makrosit import likvkarta
+    return likvkarta
+
+
+def _novac():
+    from makrosit import novac
+    return novac
 
 
 def cg(path):
@@ -971,6 +987,9 @@ SOURCES = {
     "hl_kitovi": (KITOVI_EVERY_H * H, False, src_hl_kitovi, True),   # whales on Hyperliquid (makrosit/kitovi.py)
     "zidovi": (H, False, src_zidovi, False),            # SOL order-book walls (makrosit/zidovi.py)
     "cg_vol": (D, True, src_cg_vol, False),             # big exchanges' spot volume (CoinGecko, 4 calls a day)
+    "likv": (H, False, lambda now, con: _likv().src_likv(now, con), True),         # liquidation map (17.12.)
+    "novac": (D, True, lambda now, con: _novac().src_novac(now, con), True),       # M2 / M3 / BTC months (17.12.)
+    "likv_test": (D, True, lambda now, con: _likv().src_likv_test(now, con), True),  # the map's history test
     "korel": (D, True, src_korel, True),                # correlations, nightly (makrosit/korelacije.py), last
     "povijest": (None, False, src_povijest, False),   # one-off backfill (due(): once, a failure retried later)
 }

@@ -1,5 +1,10 @@
 [
  {
+  "datum": "2026-12-17",
+  "naslov": "Makro situacija: toplinska karta likvidacija, M2 i M3",
+  "tekst": "Na stranici makro situacije je nova toplinska karta likvidacija za BTC i SOL u tri razdoblja (24 sata, 7 dana i 30 dana): pokazuje na kojim cijenama bi se prisilno zatvorile pozicije s posuđenim novcem. Karta je procjena iz javnih podataka burze, uz nju su stvarne razine najvećih računa s Hyperliquida, a ispod piše kako je cijena u prošlosti išla prema većoj gomili likvidacija i je li ta razlika pouzdana. Glavni graf ima dvije nove kartice, novčanu masu M2 (SAD) i M3 (eurozona), a tablica veza sada uspoređuje i novčanu masu s Bitcoinom od 2015., ukupnu vrijednost kripto tržišta i gomile likvidacija s ostalim podacima. Sve je povijesno mjerenje, nije financijski savjet."
+ },
+ {
   "datum": "2026-12-16",
   "naslov": "Kopirljivost novčanika: prosjek umjesto medijana i procjena iz njegovih cijena",
   "tekst": "Okvir Kopirljivost na stranici novčanika sada pokazuje što bismo u prosjeku zaradili po kopiji nakon troška. Novčanik koji često malo izgubi, a ponekad puno zaradi, više se ne odbacuje samo zbog medijana; jedan sretan trade i dalje ne može sam nositi ocjenu. Kopije za koje nemamo cijenu procjenjuju se iz njegovih vlastitih cijena kupnje i prodaje, umanjeno za izmjereni zaostatak kopije, i posebno se broje."
