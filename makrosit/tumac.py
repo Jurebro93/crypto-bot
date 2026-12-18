@@ -224,6 +224,9 @@ def snapshot(now=None, path=None, market_path=None):
         nv = C.latest(con, "novac")[1]       # monthly numbers: the last good reading, whatever its age
         if nv:
             M["novac"] = nv
+        ob = C.latest(con, "odbijanje")[1]   # 18.12.: nightly, years of history: the last good run
+        if ob:
+            M["odb"] = ob
         sb = fresh("stable")
         if sb:
             M["stable"] = sb

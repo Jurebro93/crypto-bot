@@ -36,6 +36,8 @@ Sources (all free, keyless; every one independent: one failing source never stop
     novac        17.12.: US M2 (Federal Reserve H.6), euro area M3 (ECB), Bitcoin monthly closes (Bitstamp) and the
                  lag test (makrosit/novac.py; 8 requests, a weekly try of CoinGecko's total market value chart)
     likv_test    17.12.: the liquidation map's history test (makrosit/likvkarta.py; local data only)
+    odbijanje    18.12.: when BTC and ETH bounced after a fall, since 2021 (makrosit/odbijanje.py: Binance daily
+                 candles and funding, alternative.me; the first run reads about 145 small archive files)
     korel        the correlations (makrosit/korelacije.py): local data only, ~10 s of CPU, stored as one row
   hourly         likv: 17.12. the liquidation heat map (makrosit/likvkarta.py): Binance open interest, account ratio
                  and candles of BTC and SOL (6 fapi requests) plus up to 120 files of Binance's public archive until
@@ -226,6 +228,11 @@ def _likv():
 def _novac():
     from makrosit import novac
     return novac
+
+
+def _odb():
+    from makrosit import odbijanje
+    return odbijanje
 
 
 def cg(path):
@@ -990,6 +997,7 @@ SOURCES = {
     "likv": (H, False, lambda now, con: _likv().src_likv(now, con), True),         # liquidation map (17.12.)
     "novac": (D, True, lambda now, con: _novac().src_novac(now, con), True),       # M2 / M3 / BTC months (17.12.)
     "likv_test": (D, True, lambda now, con: _likv().src_likv_test(now, con), True),  # the map's history test
+    "odbijanje": (D, True, lambda now, con: _odb().src_odbijanje(now, con), True),  # BTC / ETH bounces (18.12.)
     "korel": (D, True, src_korel, True),                # correlations, nightly (makrosit/korelacije.py), last
     "povijest": (None, False, src_povijest, False),   # one-off backfill (due(): once, a failure retried later)
 }
