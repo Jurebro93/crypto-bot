@@ -68,7 +68,7 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
                    "hl_kitovi": "whale positions (Hyperliquid)", "zidovi": "SOL order books",
                    "cg_vol": "exchange volume (CoinGecko)", "korel": "what moves together",
                    "likv": "liquidation heat map (Binance)", "novac": "money supply (Federal Reserve, ECB)",
-                   "likv_test": "the liquidation map's history"},
+                   "likv_test": "the liquidation map's history", "odbijanje": "bounces after a fall (BTC, ETH)"},
             "hr": {"okx": "OKX (funding, open interest, long/short)", "okx_liq": "likvidacije (OKX)",
                    "hyperliquid": "futuresi coina (Hyperliquid)", "coinbase": "Coinbase premija",
                    "cg_global": "dominacija Bitcoina (CoinGecko)", "okx_fhist": "povijest fundinga (OKX)",
@@ -78,7 +78,8 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
                    "fng": "strah i pohlepa (alternative.me)", "hl_kitovi": "pozicije kitova (Hyperliquid)",
                    "zidovi": "knjige naloga za SOL", "cg_vol": "volumen burzi (CoinGecko)",
                    "korel": "što se s čim poklapa", "likv": "toplinska karta likvidacija (Binance)",
-                   "novac": "novčana masa (Federal Reserve, ECB)", "likv_test": "povijest karte likvidacija"}}
+                   "novac": "novčana masa (Federal Reserve, ECB)", "likv_test": "povijest karte likvidacija",
+                   "odbijanje": "odbijanja nakon pada (BTC, ETH)"}}
 
 T = {
     "en": dict(
@@ -1562,6 +1563,11 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
         parts.append(makro_likv.likv_html(lang, M))
     except Exception as e:  # noqa: BLE001 - the section never takes the page down
         print(f"makro situacija: karta likvidacija: {type(e).__name__}: {e}"[:200], flush=True)
+    try:   # 18.12.: when BTC and ETH bounced after a fall (makrosit/odbijanje.py)
+        from ui import makro_odb
+        parts.append(makro_odb.odb_html(lang, M))
+    except Exception as e:  # noqa: BLE001 - the section never takes the page down
+        print(f"makro situacija: odbijanja: {type(e).__name__}: {e}"[:200], flush=True)
     # the Hyperliquid whale card stays in view right after the chart, drawn exactly as before (KEEP)
     cg = cg_cards(M, cs)
     kept = "".join(card_html(cs[k], lang, k in cg) for k in KEEP if k in cs)
