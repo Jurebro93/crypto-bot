@@ -27,7 +27,8 @@ members and runs in one transaction, so an error leaves the set exactly as it wa
 
 dubina.db (DUBINA_DB, else DATA_DIR/dubina.db, else the repo folder): one writer (this job), readers read-only.
     skup  one row per token ever kept as a candidate: status u_skupu (member) / izvan (was a member, left: kod = why,
-          do_ts = when) / kandidat (seen, not in: kod = what is missing, NULL = passing and waiting for enough days);
+          do_ts = when) / kandidat (seen, not in: kod = what is missing, NULL = passing and waiting for enough days;
+          with no reading in the decision window it keeps its last failing reason, else nije_viden);
           od_ts = the last entry, puta = how many times it entered, dana_ok / dana = days passed / days noted at the
           last decision, the newest numbers and their time (broj_ts), odluka_ts = the last applied decision
     dan   one row per token and Zagreb date: did it pass, and the first failing code when it did not
@@ -71,11 +72,13 @@ U_SKUPU, IZVAN, KANDIDAT = "u_skupu", "izvan", "kandidat"
 PRAG_DUBOKI = {"vol24": 50_000.0, "likv": 100_000.0, "udio_likv": 0.005, "trgovaca": 300, "vrijednost": 2_000_000.0,
                "izlaz": 0.75}
 MALO_TRGOVACA, PREMALI, SKUP_PUN, ISKLJUCEN = "malo_trgovaca", "premali", "skup_pun", "iskljucen"
+NIJE_VIDEN = "nije_viden"   # a candidate with no reading in the decision window and no earlier failing reason
 RAZLOG = {   # words, never numbers
     MALO_TRGOVACA: ("Tokenom trguje premalo različitih novčanika.", "Too few different wallets trade the token."),
     PREMALI: ("Token je manji od onih koje pratimo.", "The token is smaller than the ones we track."),
     SKUP_PUN: ("Skup je trenutačno pun.", "The set is full for now."),
     ISKLJUCEN: ("Token je isključen iz skupa.", "The token is excluded from the set."),
+    NIJE_VIDEN: ("Nije viđen u zadnjem tjednu.", "Not seen in the last week."),
 }
 RED = (vrata.BEZ_TRGOVANJA, vrata.TANKA_LIKVIDNOST, MALO_TRGOVACA, PREMALI, vrata.NIJE_MEME, vrata.NEMA_PODATAKA)
 
@@ -365,10 +368,11 @@ def _odluka(con, now):
         return None
     do = danas.date()
     od = do - dt.timedelta(days=CFG["prozor_dana"] - 1)
-    ok_dana, kodovi, dani = collections.Counter(), collections.defaultdict(list), set()
+    ok_dana, kodovi, dani, citani = collections.Counter(), collections.defaultdict(list), set(), set()
     for mint, dan, ok, kod in con.execute("SELECT mint, dan, ok, kod FROM dan WHERE dan >= ? AND dan <= ?",
                                           (od.isoformat(), do.isoformat())):
         dani.add(dan)
+        citani.add(mint)
         if ok:
             ok_dana[mint] += 1
         elif kod:
@@ -404,15 +408,25 @@ def _odluka(con, now):
     def zasto(mint):
         return ISKLJUCEN if mint in ISKLJUCI else _najcesci(kodovi.get(mint))
 
+    def zasto_ostali(mint):
+        """NULL means "passing and waiting", so a row with no reading in the window never gets it: a token that left
+        keeps its reason; a candidate keeps its last failing reason, and without one it is "not seen"."""
+        kod = zasto(mint)
+        if kod or mint in citani:
+            return kod
+        _, status, stari = info[mint]
+        if status == IZVAN:
+            return stari
+        return stari if stari and stari != SKUP_PUN else NIJE_VIDEN
+
     con.executemany("UPDATE skup SET kod=NULL WHERE mint=?", [(m,) for m in ostaje])
     con.executemany("UPDATE skup SET status=?, do_ts=?, kod=? WHERE mint=?",
                     [(IZVAN, now, zasto(m), m) for m in izlazi])
     con.executemany("UPDATE skup SET status=?, od_ts=?, do_ts=NULL, kod=NULL, puta=COALESCE(puta, 0) + 1 WHERE mint=?",
                     [(U_SKUPU, now, m) for m in ulazi])
     con.executemany("UPDATE skup SET kod=? WHERE mint=?", [(SKUP_PUN, m) for m in pun])
-    # everyone else: what is missing now; a token that left keeps its last reason while it is not seen at all
-    con.executemany("UPDATE skup SET kod=? WHERE mint=?",
-                    [(zasto(m) or (info[m][2] if info[m][1] == IZVAN else None), m) for m in ostali])
+    # everyone else: what is missing now, or the last known reason while it is not seen at all
+    con.executemany("UPDATE skup SET kod=? WHERE mint=?", [(zasto_ostali(m), m) for m in ostali])
     con.executemany("UPDATE skup SET dana_ok=?, dana=?, odluka_ts=? WHERE mint=?",
                     [(ok_dana.get(m, 0), n_dana, now, m) for m in info])   # EVERY row: readers see one decision time
     _kv_put(con, "odluka_ts", now)

@@ -140,7 +140,7 @@ class Presuda(unittest.TestCase):
     def test_reasons_are_words_in_both_languages(self):
         kodovi = list(dubina.RAZLOG) + list(vrata.KODOVI)
         self.assertEqual(sorted(dubina.RAZLOG), sorted((dubina.MALO_TRGOVACA, dubina.PREMALI, dubina.SKUP_PUN,
-                                                       dubina.ISKLJUCEN)))
+                                                       dubina.ISKLJUCEN, dubina.NIJE_VIDEN)))
         for kod in kodovi:
             hr, en = dubina.razlog(kod, "hr"), dubina.razlog(kod, "en")
             self.assertTrue(hr and en and hr != en, kod)
@@ -502,6 +502,44 @@ class Odluka(Baza):
         self.tjedan(8, lambda j: baza)                                    # gone from the list: no row, no new reason
         r = self.red(mint(20))
         self.assertEqual((r["status"], r["kod"], r["dana_ok"], r["do_ts"]), ("izvan", "malo_trgovaca", 0, kad(dan(7))))
+
+    def test_a_candidate_not_seen_in_the_window_never_reads_as_passing(self):
+        """Fix round 1 (0-dubina-r1, 1-DUB-R1): under the pre-filter a candidate gets no row; the decision must not
+        leave it with kod NULL ("passing and waiting") and 0 days."""
+        baza = [zdrav(i) for i in range(12)]
+        self.prolaz(kad(PON), baza + [zdrav(30, tr=100)])
+        self.assertEqual(self.red(mint(30))["kod"], "malo_trgovaca")
+        ishod = self.tjedan(1, lambda j: baza + [zdrav(30, tr=100, vol=1_000.0)])
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM dan WHERE mint=? AND dan > ?", (mint(30), PON.isoformat())),
+                         [(0,)])
+        r = self.red(mint(30))
+        self.assertEqual((r["status"], r["kod"], r["dana_ok"], r["dana"]), ("kandidat", "malo_trgovaca", 0, 7))
+        self.assertEqual((ishod["ceka"], self.clanovi()), (0, {mint(i) for i in range(12)}))
+        linije = []
+        dubina.status(self.dp, linije.append)
+        self.assertIn("dubina:   kandidat ZDR30: Tokenom trguje premalo različitih novčanika. 0/7 dana.", linije)
+        self.assertNotIn("Prolazi", "\n".join(linije))
+        svi = {x["mint"]: x for x in self.skup(svi=True)}
+        self.assertEqual(svi[mint(30)]["en"], "Too few different wallets trade the token.")
+
+    def test_a_full_set_is_not_kept_as_the_reason_of_a_candidate_that_is_gone(self):
+        with mock.patch.dict(dubina.CFG, {"max_tokena": 12}):
+            baza = [zdrav(i) for i in range(12)]
+            self.prolaz(kad(PON), baza)
+            self.tjedan(1, lambda j: baza + [zdrav(30)])
+            self.assertEqual(self.red(mint(30))["kod"], "skup_pun")
+            self.tjedan(8, lambda j: baza + [zdrav(30, vol=1_000.0)])     # under the pre-filter all week
+            r = self.red(mint(30))
+            self.assertEqual((r["status"], r["kod"], r["dana_ok"]), ("kandidat", "nije_viden", 0))
+            linije = []
+            dubina.status(self.dp, linije.append)
+            self.assertIn("dubina:   kandidat ZDR30: Nije viđen u zadnjem tjednu. 0/7 dana.", linije)
+            self.tjedan(15, lambda j: baza + [zdrav(30)] if j < 3 else baza)   # back for three of seven days
+            r = self.red(mint(30))
+            self.assertEqual((r["kod"], r["dana_ok"]), (None, 3))
+            linije = []
+            dubina.status(self.dp, linije.append)
+            self.assertIn("dubina:   kandidat ZDR30: Prolazi, čeka dovoljno dana. 3/7 dana.", linije)
 
     def test_cap_leaves_the_weakest_waiting_and_never_removes_a_member(self):
         cetrnaest = [zdrav(i, tr=1000 + i) for i in range(14)]
