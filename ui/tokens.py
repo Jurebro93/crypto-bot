@@ -861,15 +861,17 @@ def _coin_ts(created):
         return None
 
 
-def _rodjen(toks):
+def _rodjen(toks, now=None):
     """{mint: ts} of the tokens the view "Novi" may list: the OLDEST date we hold for each, as on the token page.
     midcap.db's own date (created_ts) is the oldest pool the collector saw in its last pass, so alone it can make an
     old token look days old; the coin's stored record (ui/coins, read once) may know an older one. A record whose
     date is only the floor of its source ("at least this old") keeps the token out: no page may print an exact age
     from it. A token without any date is not in the view (never a guess from when we first saw it). The record
-    missing or unreadable: midcap.db's dates alone."""
+    missing or unreadable: midcap.db's dates alone. A date ahead of the clock is a bad date and counts as no date
+    (21.12.: it would put the token first with a made-up "star 1 h"); the token stays on "Najveći"."""
     if not toks:
         return {}
+    now = now or time.time()
     try:
         from ui import coins
         zapisi = {r.get("mint"): r for r in coins.top() or []}
@@ -878,14 +880,16 @@ def _rodjen(toks):
     out = {}
     for t in toks:
         mint, ts = t.get("mint"), t.get("created_ts") or None
+        if ts and not 0 < ts <= now:
+            ts = None
         z = zapisi.get(mint)
         if z:
             if z.get("created_floor"):
                 continue
             zts = _coin_ts(z.get("created"))
-            if zts and (ts is None or zts < ts):
+            if zts and 0 < zts <= now and (ts is None or zts < ts):
                 ts = zts
-        if ts and ts > 0:
+        if ts:
             out[mint] = ts
     return out
 
@@ -929,7 +933,7 @@ def page(qs, now=None, d=None, raspon=None):
                  if toks else "Još nema skokova: prvo se mora napuniti popis tokena.")
     elif tab == "novi":
         mid = [x for x in toks if x.get("tier") in ("15", "2")]
-        rod = _rodjen(mid)
+        rod = _rodjen(mid, now)
         sel = sorted((x for x in mid if x.get("mint") in rod), key=lambda x: -rod[x["mint"]])[:NOVI_N]
         items = [mid_row(x, note=_starost(rod[x["mint"]], now)) for x in sel]
         if items:

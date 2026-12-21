@@ -438,6 +438,27 @@ class Novi(unittest.TestCase):
         for bad in (None, "", "yesterday", 20260102):
             self.assertIsNone(tokens._coin_ts(bad), bad)
 
+    def test_a_date_in_the_future_is_not_a_date(self):
+        # a bad creation date (ahead of the clock) must not pin a token to the top with a made-up "star 1 h"
+        toks = [tok("AHEAD", "AHED", 30e6, created_ts=NOW + 5000), tok("REAL", "REAL", 5e6, created_ts=NOW - 20 * D),
+                tok("RECOK", "RECK", 6e6, created_ts=NOW + 5000), tok("RECBAD", "RECB", 7e6, created_ts=NOW - 3 * D),
+                tok("ONLYREC", "ONLY", 8e6)]
+        with no_coins():
+            h = page({"t": "novi"}, d=data(toks[:2]))
+        self.assertEqual(self.rows(h)[0][0], "REAL")
+        self.assertEqual([m for m, _ in self.rows(h)], ["REAL"])
+        self.assertNotIn("star 1 h", h)
+        self.assertIn("/token/AHEAD", page({"t": "najveci"}, d=data(toks[:2])))   # still on "Najveći"
+        recs = [{"mint": "RECOK", "created": iso(NOW - 50 * D), "created_floor": 0},     # the record's date is usable
+                {"mint": "RECBAD", "created": iso(NOW + 9 * D), "created_floor": 0},     # the record is ahead: our own
+                {"mint": "ONLYREC", "created": iso(NOW + 9 * D), "created_floor": 0}]    # the only date is ahead: out
+        with mock.patch("ui.coins.top", return_value=recs):
+            got = dict(self.rows(page({"t": "novi"}, d=data(toks))))
+        self.assertEqual(list(got), ["RECBAD", "REAL", "RECOK"])
+        self.assertTrue(got["RECBAD"].startswith("star 3 d"), got["RECBAD"])
+        self.assertTrue(got["RECOK"].startswith("star 50 d"), got["RECOK"])
+        self.assertEqual(tokens._rodjen([{"mint": "A", "created_ts": NOW}], NOW), {"A": NOW})   # exactly now: kept
+
     def test_records_unreadable_or_empty_leave_the_view_on_its_own_dates(self):
         toks = [tok("POOL", "POOL", 30e6, created_ts=NOW - 3 * D), tok("FRESH", "FRSH", 5e6, created_ts=NOW - 10 * D)]
         with no_coins():
