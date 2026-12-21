@@ -6,6 +6,8 @@
                                          hkfirstbuyers.db, public.db and tokenstranice.db; writes prijekupnje.db only.
                                          No network, no paid call. Returns at once inside the night window (the
                                          heavy jobs' hours), with config "ukljuceno" false or without survival.db.
+    python3 run_prijekupnje.py prolaz --rucno   the same pass by hand while "ukljuceno" is still false (it ships
+                                         false): the timed run of the gate before the job is scheduled.
     python3 run_prijekupnje.py popis     read-only, by hand: per coin page which parts it would get, so the owner
                                          sees the list before the public switch. Writes nothing.
 
@@ -93,10 +95,12 @@ def _noc():
         return False
 
 
-def prolaz(now=None, max_minta=MAX_MINTA, budzet_s=BUDZET_S, noc=None):
+def prolaz(now=None, max_minta=MAX_MINTA, budzet_s=BUDZET_S, noc=None, rucno=False):
+    """rucno: the hand run (`prolaz --rucno`): the same pass with config "ukljuceno" still false, so the run can be
+    timed on production before the switch and the scheduler entry exist. The night window holds for it too."""
     from longtail import hkanaliza as HK
     from prijekupnje import izracun, spremi
-    if not spremi.config()["ukljuceno"]:
+    if not rucno and not spremi.config()["ukljuceno"]:
         _log("isključeno (config ukljuceno)")
         return 0
     if _noc() if noc is None else noc:
@@ -241,7 +245,7 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     cmd = argv[0] if argv else ""
     if cmd == "prolaz":
-        return prolaz()
+        return prolaz(rucno="--rucno" in argv[1:])
     if cmd == "popis":
         return popis()
     print(__doc__)

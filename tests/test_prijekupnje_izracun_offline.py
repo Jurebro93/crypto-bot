@@ -237,7 +237,18 @@ class Brojevi(U.World):
         self.assertEqual(RP.FROZEN_D, T.SITEMAP_FROZEN_D)
 
 
+REAL_CONFIG = spremi.config
+
+
 class Posao(U.World):
+    def setUp(self):
+        super().setUp()
+        # the job's behaviour is tested with its switch on; the file ships with it off (test_config_file)
+        on = mock.patch.object(spremi, "config", side_effect=lambda path=None: (
+            dict(REAL_CONFIG(), ukljuceno=True) if path is None else REAL_CONFIG(path)))
+        on.start()
+        self.addCleanup(on.stop)
+
     def test_pass_writes_rows_without_any_wallet(self):
         out = _run(RP.prolaz, now=U.NOW, noc=False)
         self.assertRegex(out, r"prijekupnje: redaka 5, s kreatorom 2, s kupcima 2, drugi_pool 1, kreator_prevelik 0, "
@@ -274,7 +285,14 @@ class Posao(U.World):
     def test_off_switch_night_and_missing_database_do_nothing(self):
         with mock.patch.object(spremi, "config", return_value={"ukljuceno": False, "app": True, "plocica_prva": False}):
             self.assertIn("isključeno", _run(RP.prolaz, now=U.NOW, noc=False))
-        self.assertIn("noćni prozor", _run(RP.prolaz, now=U.NOW, noc=True))
+        # as shipped (the config file itself) the job does nothing; the hand run of the gate ignores only that switch
+        with mock.patch.object(spremi, "config", REAL_CONFIG), mock.patch.object(RP, "_noc", return_value=False):
+            self.assertIn("isključeno", _run(RP.prolaz, now=U.NOW, noc=False))
+            self.assertIn("isključeno", _run(RP.main, ["prolaz"]))
+            self.assertFalse(os.path.exists(self.p["pk"]))
+            self.assertIn("noćni prozor", _run(RP.prolaz, now=U.NOW, noc=True, rucno=True))
+            self.assertRegex(_run(RP.main, ["prolaz", "--rucno"]), r"redaka \d+, s kreatorom")
+        os.remove(self.p["pk"])                             # this test's own file
         with mock.patch.dict(os.environ, {"LONGTAIL_DB": os.path.join(self.tmp.name, "nema.db")}):
             self.assertIn("nema survival.db", _run(RP.prolaz, now=U.NOW, noc=False))
         self.assertFalse(os.path.exists(self.p["pk"]))
@@ -310,7 +328,8 @@ class Posao(U.World):
         self.assertIn("prijekupnje: redaka 0,", out)
 
     def test_config_file(self):
-        self.assertEqual(spremi.config(), {"ukljuceno": True, "app": True, "plocica_prva": False})
+        # 21.12. (review): every switch ships off; the owner or the integrator turns each on
+        self.assertEqual(REAL_CONFIG(), {"ukljuceno": False, "app": False, "plocica_prva": False})
         self.assertEqual(spremi.config(os.path.join(self.tmp.name, "nema.json")),
                          {"ukljuceno": False, "app": False, "plocica_prva": False})
         bad = os.path.join(self.tmp.name, "c.json")
@@ -320,7 +339,7 @@ class Posao(U.World):
 
     def test_the_job_imports_nothing_of_ui_and_starts_no_thread(self):
         code = ("import sys, threading; sys.path.insert(0, %r); import run_prijekupnje as R; "
-                "R.prolaz(now=%d, noc=False); "
+                "R.prolaz(now=%d, noc=False, rucno=True); "
                 "print('UI', sorted(m for m in sys.modules if m == 'ui' or m.startswith('ui.'))); "
                 "print('NITI', threading.active_count())" % (ROOT, U.NOW))
         envv = dict(os.environ, **U.env(self.p))

@@ -27,6 +27,7 @@ from ui import coins, i18n, provjeraui as PU, tokenstranica as T  # noqa: E402
 
 A, B = RB.A, RB.B
 CFG = {"ukljuceno": True, "app": True, "plocica_prva": False}
+REAL_CONFIG = spremi.config
 
 
 def tile(html):
@@ -48,16 +49,22 @@ class AppBase(RB.Base):
         self.addCleanup(ns.stop)
         os.environ.pop("SITE_URL", None)
         os.environ.pop(PU.SWITCH, None)
+        # the tile is tested with its switch on; the file ships with it off (render(isporuceno=True))
+        on = mock.patch.object(spremi, "config", return_value=dict(CFG))
+        on.start()
+        self.addCleanup(on.stop)
         for c in (PU._APP, spremi._C, izracun._RATES, T._GRAD):
             c.clear()
 
-    def render(self, mint=A, **cfg):
+    def render(self, mint=A, isporuceno=False, **cfg):
+        """isporuceno: with prijekupnje/config.json as it ships, instead of the switches of CFG."""
         from ui import tokenchart
         self.refresh()
         pts = [(RB.NOW - 86400 + i * 1200, 11e6 + i * 2e4) for i in range(73)]
-        with mock.patch("ui.tokenchart.series", return_value=pts), \
-                mock.patch.object(spremi, "config", return_value=dict(CFG, **cfg)):
-            return self.app(mint)
+        with mock.patch("ui.tokenchart.series", return_value=pts):
+            with mock.patch.object(spremi, "config", REAL_CONFIG if isporuceno else
+                                   mock.Mock(return_value=dict(CFG, **cfg))):
+                return self.app(mint)
 
 
 class Plocica(AppBase):
@@ -75,6 +82,12 @@ class Plocica(AppBase):
         self.assertIn('<h2 data-sec="" class=s>Kako je token počeo</h2>', hr)     # no chip in the section row
         self.assertIn('<h2 data-sec="" class=s>How this token started</h2>', en)
         self.assertIn("Ranija bondanja s novčanika kreatora u našim podacima: 3", hr)
+        # 21.12. (review): the tile says what graduation is and that this is no advice, right under its heading
+        self.assertIn("</h2><p class=pkp-m>Što smo izmjerili o početku ovog tokena. Bondanje je trenutak kad token "
+                      "napusti launchpad i počne se slobodno trgovati. Izmjereni podaci, ne financijski savjet.</p>", hr)
+        self.assertIn("</h2><p class=pkp-m>What we measured about the start of this token. Graduation is the moment "
+                      "a token leaves the launchpad and starts trading freely. Measured data, not financial advice."
+                      "</p>", en)
         self.assertIn("First buyers we counted: 10. All bought within 11 s of graduation.", en)
         self.assertIn("Also among the first buyers of earlier tokens in our data: 3 of 10.", en)
         self.assertIn(f'<a href="/hr/provjera-bondanja?token={A}">Pogledaj novčanike u provjeri tokena →</a>', hr)
@@ -123,6 +136,9 @@ class Plocica(AppBase):
         self.assertNotIn("pocetak", base)
         self.assertNotIn("pkp-", base)
         self.assertEqual(self.render(app=False), base)
+        # 21.12. (review): as shipped (the config file itself, no switch set) the app page has no tile either
+        self.assertFalse(REAL_CONFIG()["app"])
+        self.assertEqual(self.render(isporuceno=True), base)
         PU._APP.clear()
         buf = io.StringIO()
         with mock.patch.object(izracun, "WEB_BUDZET_S", -1.0), redirect_stdout(buf):
@@ -152,7 +168,7 @@ class Plocica(AppBase):
     def test_stored_row_is_used_and_other_states_are_silent(self):
         self.refresh()
         with redirect_stdout(io.StringIO()) as out:
-            RP.prolaz(now=U.NOW, noc=False)                             # the page fixture's tokens: A is one of them
+            RP.prolaz(now=U.NOW, noc=False, rucno=True)                 # the page fixture's tokens: A is one of them
         self.assertIn("s kreatorom 1, s kupcima 1", out.getvalue())
         con = spremi.connect()
         lcon, fcon = izracun.otvori()

@@ -181,7 +181,7 @@ class IzReda(U.World):
         import io
         from contextlib import redirect_stdout
         with redirect_stdout(io.StringIO()):
-            RP.prolaz(now=U.NOW, noc=False)
+            RP.prolaz(now=U.NOW, noc=False, rucno=True)
         spremi._C.clear()
 
     def test_switch_off_is_silent(self):

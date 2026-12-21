@@ -328,7 +328,8 @@ def _app_jezik(javno, ts, mint, lang):
     fb, fb_note = kupci_recenice(javno.get("fb"), lang, nula=False)
     if not cr and not fb:
         return ""
-    out = [f"<h2 class=s>{t['h']}</h2>"]
+    # 21.12. (review): the tile carries the block's opening line too (what graduation is, measured data, no advice)
+    out = [f"<h2 class=s>{t['h']}</h2><p class=pkp-m>{t['sub']}</p>"]
     for head, lines, note in ((t["cr_h"], cr, cr_note), (t["fb_h"], fb, fb_note)):
         if lines:
             out.append(f"<p class=pkp-t>{head}</p>" + "".join(f"<p>{x}</p>" for x in lines)

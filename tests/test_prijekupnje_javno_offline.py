@@ -76,7 +76,7 @@ class JavnoBase(RB.Base):
 
     def job(self):
         with redirect_stdout(io.StringIO()) as out:
-            RP.prolaz(now=U.NOW, noc=False)
+            RP.prolaz(now=U.NOW, noc=False, rucno=True)
         self.clear()
         return out.getvalue()
 
