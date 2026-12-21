@@ -33,9 +33,9 @@ Class store: kvaliteta.db (KVALITETA_DB, else DATA_DIR/kvaliteta.db, else the re
 token of Jupiter's verified list (tags, launchpad, liquidity over every pool, market cap, 24 h volume). The single
 writer is ui/coins.refresh(); everything else reads it read-only. Rows are never deleted.
 
-Later "duboki skup" (about 30 tokens with stricter volume, liquidity and trader floors): add a second profile next to
-PRAG (the same keys plus the trader floor), pass profil="duboki" to ocijeni() and keep the codes below; the deep set is
-then the tokens that pass that profile, and every list that wants it asks the same function. Nothing else changes.
+The "duboki skup" (14.12., val 2: about 30 tokens with stricter volume, liquidity, value and trader floors) shipped as
+kvaliteta/dubina.py: it asks presudi() here first and then applies its own floors, which live in that file. The gate's
+floors stay here, the codes below are unchanged, and nothing in this file reads or knows the deep set.
 """
 import collections
 import json
