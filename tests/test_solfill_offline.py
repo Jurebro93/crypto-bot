@@ -299,7 +299,9 @@ class Writer(unittest.TestCase):
     def test_ingest_writes_the_sale_amount(self):
         db = Db()
         from league import copy
-        with mock.patch.object(copy, "wake"):
+        # 21.12.: the fixture swap is older than chain_trades' KEEP_DAYS; the first ingest of a process prunes, so
+        # run alone this test lost its own row. The prune is not what it tests.
+        with mock.patch.object(copy, "wake"), mock.patch.dict(chainwatch._PRUNED, {"ts": time.time()}):
             self.assertEqual(chainwatch.ingest([hook_sell()], db.path), 1)
         self.assertEqual(db.sol("SIG_PUMP"), 0.7346)
         rpc = FakeRpc({"SIG_PUMP": PUMP_SELL})

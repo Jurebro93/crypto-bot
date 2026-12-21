@@ -7,6 +7,10 @@
           (the demo's watched set), catalysts and the trending log; the walk-forwards keep the last full pass's numbers
   report  the reports and the log line only
 
+14.12. (val 2, helius-poslovi): with the config switch helius_samo_noc only the night pass reads the chain (once and
+incr spend 0 Helius while a night pass is recent, _tiho). 21.12.: the deep set's tokens are read first (_duboki)
+only with the switch helius_duboki_prvi (shipped false).
+
 once / night / incr end with the pass of the influencers' probably linked wallets (insajderi/kolwallets.run_pass: its
 own small share of the Helius day cap, a time bound, one log line "insajderi kol: ...").
 
@@ -16,6 +20,7 @@ pumpe: ...") and the pump tiers first in the Helius order (chain.order_key). Eve
 under the owner switch fokus_midcap as an explicit, budgeted exception (ops/fokus.EXCEPTIONS).
 """
 import json
+import os
 import time
 
 from insajderi import chain, copy, events as ev, score, store
@@ -35,6 +40,53 @@ def _unfetched(con, c, now):
     t15 = sum(1 for e in evs if e.get("tier") == "pumpa15")
     t2 = sum(1 for e in evs if e.get("tier") == "pumpa2")
     return f"{len(evs)} događaja (pumpa15 {t15}, pumpa2 {t2}, ostalo {len(evs) - t15 - t2})"
+
+
+def _kocnica(now, usage_db):
+    """The month's Helius brake factor for the night budget; 1.0 when it cannot be read (never creates a file)."""
+    try:
+        if not usage_db or not os.path.isfile(usage_db):
+            return 1.0
+        from usage import heliuskocnica
+        return float(heliuskocnica.factor(now, usage_db))
+    except Exception:  # noqa: BLE001
+        return 1.0
+
+
+def _duboki():
+    """14.12. (val 2, helius-poslovi): the mints of the deep set (kvaliteta/dubina), read first by Helius. An empty
+    set on any failure or before the first weekly decision: the order is then exactly the one before. 21.12.: called
+    only when the config switch helius_duboki_prvi is true."""
+    try:
+        from kvaliteta import dubina
+        return set(dubina.mintovi())
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def _noc_last(con):
+    try:
+        return int(float(store.kv(con, "night_last") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _tiho(con, c, kind, credits, now):
+    """14.12. (val 2, helius-poslovi): with the config switch helius_samo_noc a once / incr pass reads no chain
+    (Helius budget 0, the influencers' wallets too) WHILE a night pass is recent (noc_kasni_h, 30 h). A night pass
+    that failed or never ran must not leave the pump analysis without a read: then the day pass keeps the rule it had
+    (once deploy_share, incr incr_share of the cap). A hand-run --credits N always reads. No switch = as before."""
+    if not c.get("helius_samo_noc") or kind == "night" or credits is not None:
+        return False
+    return now - _noc_last(con) < float(c.get("noc_kasni_h") or 30) * 3600
+
+
+def _ceka(con, c, now):
+    """{"pumpa15", "pumpa2", "ostalo"}: the events still due for Helius (the set _unfetched describes)."""
+    evs = chain.due_events(con, ev.load_horizon(con, c, now), now)
+    t15 = sum(1 for e in evs if e.get("tier") == "pumpa15")
+    t2 = sum(1 for e in evs if e.get("tier") == "pumpa2")
+    return {"pumpa15": t15, "pumpa2": t2, "ostalo": len(evs) - t15 - t2}
 
 
 def force_once(con):
@@ -209,8 +261,16 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
             with clk.stage("lanac"), store.step_mem("lanac", log):
                 cap, how = store.helius_cap(c, now, p.get("usage_db"))
                 left = store.helius_left(con, c, now, p.get("usage_db"))
+                samo_noc = bool(c.get("helius_samo_noc"))
+                tiho = _tiho(con, c, kind, credits, now)
+                # 14.12. (val 2, helius-poslovi): known limit, summer time (from 28.3.2027 the window opens at 23:00
+                # UTC): two night passes can start on one UTC day; a pass books on the UTC day of its start, so the
+                # second finds the day counter used and reads little. It can only lower spend; the fix (a counter per
+                # night) belongs in insajderi/store.py.
                 if credits is not None:
                     budget = min(int(credits), left)
+                elif tiho:   # the night pass reads the chain; this pass builds events and groups from free sources
+                    budget = 0
                 elif kind == "once":
                     budget = min(left, int(cap * float(c["deploy_share"])))
                 elif kind == "night":
@@ -220,8 +280,22 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
                         budget = max(0, left - kolwallets.reserve(con, p, c, now))
                     except Exception:  # noqa: BLE001
                         pass
+                    if samo_noc:   # the month's Helius brake (usage/heliuskocnica): 1.0 / 0.5 / 0.0, 1.0 unreadable
+                        budget = int(budget * _kocnica(now, p.get("usage_db")))
                 else:   # incr: a small share of the cap for the new calls
                     budget = min(left, int(cap * float(c["incr_share"])))
+                if samo_noc and kind != "night" and credits is None and not tiho:
+                    # 21.12. (review): once per missed night and UTC day, and no age when no night pass was recorded
+                    zadnji = _noc_last(con)
+                    znak = f"{zadnji}:{store.day(now)}"
+                    if store.kv(con, "noc_kasni_javljeno") != znak:
+                        store.kv(con, "noc_kasni_javljeno", znak)
+                        koliko = f"nije odrađen {(now - zadnji) / 3600:.0f} h" if zadnji > 0 else "još nije zabilježen"
+                        _log(log, f"noćni prolaz {koliko}: dnevni prolaz čita lanac (do {budget:,} kr.)")
+                # 21.12. (integrator, finding 0-R1): the deep-set-first order has its own switch, helius_duboki_prvi,
+                # shipped false: without a JSON true the deep set is not read and the order is the one before
+                duboki = _duboki() if (c.get("helius_duboki_prvi") is True and budget > 0) else set()
+                n_p, s_p, n2, s2 = 0, 0, 0, 0
                 n_f, spent = (0, 0)
                 if budget > 0 and not clk.over():
                     evs = ev.load_horizon(con, c, now)
@@ -239,7 +313,9 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
 
                     def pump_stop():
                         return clk.over() or (clk.max_s is not None and clk.elapsed() >= clk.max_s * share_p)
-                    n_f, spent = chain.fetch_due(con, p, c, pumps, now, budget, fetch=fetch, log=log, stop=pump_stop)
+                    n_p, s_p = chain.fetch_due(con, p, c, pumps, now, budget, fetch=fetch, log=log, stop=pump_stop,
+                                               prvi=duboki)
+                    n_f, spent = n_p, s_p
                     if not clk.over() and pump_stop():
                         _log(log, f"Helius za pumpe stao na {share_p:.0%} vremena prolaza (ostatak vremena je za popis "
                                   f"i lijevak): ostaje {_unfetched(con, c, now)}")
@@ -249,7 +325,8 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
                         return clk.over() or (clk.max_s is not None and clk.elapsed() >= clk.max_s * share_t)
                     rb = min(budget - spent, int(budget * float(c.get("rest_credit_share", 1.0))))
                     if rb >= 10 and not rest_stop():
-                        n2, s2 = chain.fetch_due(con, p, c, rest, now, rb, fetch=fetch, log=log, stop=rest_stop)
+                        n2, s2 = chain.fetch_due(con, p, c, rest, now, rb, fetch=fetch, log=log, stop=rest_stop,
+                                                 prvi=duboki)
                         n_f, spent = n_f + n2, spent + s2
                     if not clk.over() and rest_stop():
                         _log(log, f"Helius za pozive stao na {share_t:.0%} vremena prolaza (pumpe imaju prednost): "
@@ -260,12 +337,24 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
                                     stop=clk.over)
                 if clk.over():
                     clk.cut(f"Helius ostaje {_unfetched(con, c, now)} za sljedeći prolaz (istim redom)")
-                con.execute("INSERT INTO i2_runs VALUES (?,?,?,?)",
-                            (now, kind, spent, json.dumps({"new_events": new, "fetched": n_f, "budget": budget,
-                                                           "cap": cap, "cap_how": how})))
+                detail = {"new_events": new, "fetched": n_f, "budget": budget, "cap": cap, "cap_how": how}
+                ceka = None
+                if samo_noc:   # 14.12. (val 2, helius-poslovi): credits per tier and what the cap left unread
+                    detail.update({"pumpe_kr": s_p, "pozivi_kr": s2, "duboki": len(duboki)})
+                    if kind == "night":
+                        try:   # 21.12. (failure drill): a count for the log line never costs the pass its i2_runs row
+                            ceka = _ceka(con, c, now)
+                            detail["ceka"] = ceka
+                        except Exception:  # noqa: BLE001
+                            ceka = None
+                con.execute("INSERT INTO i2_runs VALUES (?,?,?,?)", (now, kind, spent, json.dumps(detail)))
                 con.commit()
             _log(log, f"Helius {spent:,} kr. ({n_f} događaja), danas {store.helius_spent(con, now):,} od {cap:,} "
                       f"({how})")
+            if samo_noc and (budget > 0 or kind == "night"):
+                _log(log, f"Helius po razredu: pumpe {s_p:,} kr. ({n_p}), pozivi {s2:,} kr. ({n2}); duboki skup prvi: "
+                          f"{len(duboki)} tokena" + (f"; čeka: pumpa15 {ceka['pumpa15']}, pumpa2 {ceka['pumpa2']}, "
+                                                     f"ostalo {ceka['ostalo']}" if ceka else ""))
             mem(log, "lanac")
             if stage == "a":
                 _save_state(con, kind, now, "b", clk, t_start)
@@ -287,7 +376,9 @@ def _rest(con, p, c, kind, now, credits, fetch, log, clk, summary=None):
             with clk.stage("kol"), store.step_mem("kol", log):
                 try:
                     from insajderi import kolwallets
-                    kolwallets.run_pass(con, p, c, now, kind=kind, fetch=fetch, credits=credits, log=log,
+                    # 14.12. (val 2, helius-poslovi): a silent day pass gives the wallets step no credits either
+                    kolwallets.run_pass(con, p, c, now, kind=kind, fetch=fetch,
+                                        credits=0 if _tiho(con, c, kind, credits, now) else credits, log=log,
                                         left_s=clk.left_s())
                 except Exception as e:  # noqa: BLE001
                     log(f"insajderi kol: prolaz nije uspio ({type(e).__name__}: {e})")

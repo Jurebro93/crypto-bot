@@ -132,10 +132,13 @@ class Misljenje(Base):
     def test_reasons(self):
         self.classes()
         codes = {}
-        for mint, _slug, sym, name, nums, _tags in PAGES:
-            p = vrata.ocijeni({"mint": mint, "symbol": sym, "name": name, "mcap": nums[0], "liq": nums[1], "vol24": nums[2]})
-            codes[mint] = p.kod
-            self.assertEqual(misljenje.gate_ok(mint, data(sym, nums), sym, name), p.ok)
+        # the class rows carry the fixed NOW; the freshness limit (klasa_max_d) must not depend on the real clock
+        with mock.patch("time.time", return_value=float(NOW)):
+            for mint, _slug, sym, name, nums, _tags in PAGES:
+                p = vrata.ocijeni({"mint": mint, "symbol": sym, "name": name, "mcap": nums[0], "liq": nums[1],
+                                   "vol24": nums[2]})
+                codes[mint] = p.kod
+                self.assertEqual(misljenje.gate_ok(mint, data(sym, nums), sym, name), p.ok)
         self.assertEqual(codes, {"GOLDMINT": vrata.NIJE_MEME, "CARDSMINT": vrata.NIJE_MEME, "PENGUMINT": None,
                                  "DOGMINTpump": None, "GEODMINT": vrata.NIJE_MEME, "DEADMINTpump": vrata.BEZ_TRGOVANJA,
                                  "THINMINTpump": vrata.TANKA_LIKVIDNOST})

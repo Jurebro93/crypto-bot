@@ -39,7 +39,9 @@
   "interval_s": 30,
   "resync_h": 6,
   "tag": "memesonar",
-  "max_value": 250
+  "max_value": 250,
+  "samo_praceni": false,
+  "_samo_praceni_1412": "14.12. (val 2, prijedlog 9): true = push pravila ostaju samo za račune koje prati račun pravog novca, ostala se isključuju (ne brišu se); false = kao dosad. Uključuje se najranije 23.12."
  },
  "reach": {
   "min_followers": 20000,
@@ -110,6 +112,19 @@
   "min_score": 20
  },
  "chain": {
+  "dubina": {
+   "on": true,
+   "kolicina": false,
+   "kopija": false,
+   "primijeni": false,
+   "mjesta": 300,
+   "veza_d": 30,
+   "veze_max_h": 48,
+   "kopija_dana": 2,
+   "kopija_gap_h": 20,
+   "samo_vezani": false
+  },
+  "_dubina_1412": "14.12. (val 2, prijedlog 8): noću se računa veza novčanika s tokenima dubokog skupa. kopija (isključeno, 21.12.): tek kad se uključi, swapovi tih tokena noću se kopiraju u dugu tablicu, pa stranica coina oko dva tjedna kasnije počne prikazivati više od 14 dana (vidljivo korisniku: uključiti zajedno s unosom u novosti); dotad se veza računa iz žive tablice. kolicina (isključeno): tek kad se uključi, noćni korak dodaje stupac količine tokena. primijeni (isključeno): tek kad se uključi, webhook prati mjesta novčanika (vezani prvi); dotad se popis samo probno izračuna i zapiše. max_wallets ostaje bazen i dosadašnje pravilo.",
   "max_wallets": 450,
   "_max_wallets_0112": "1.12. vlasnik (helius da): 300 -> 450 (novi mjesec, 10M kredita; usage/heliuskocnica vraća na 300 kad se mjesečni tempo približi 95 %)",
   "_max_wallets_1911": "19.11. vlasnik: dok je pravi novac isključen, što više demo tradeova s praćenjem novčanika: 100 -> 300 novčanika (Helius webhook ~1 kredit po događaju); insajderi 0.2 -> 0.45 (grupe koje kupuju prije pumpe, bundle, kandidati, stari insajderi: insajderi/live.webhook_wallets), javne KOL ljestvice 0.4 -> 0.2",
@@ -194,6 +209,8 @@
   "gate": true
  },
  "discover": {
+  "trazenje_novih": true,
+  "_trazenje_novih_1412": "14.12. (val 2, prijedlog 9): false = plaćeno traženje novih računa stoji (followup, winners, trending, graph); tjedna provjera profila poznatih računa radi uvijek. Ne mijenjati prije 23.12.; odluka vlasnika.",
   "daily_usd": 0.3,
   "win_x": 1.0,
   "win_hours": 48,
@@ -230,6 +247,20 @@
   },
   "_7_11": "7.11. retro: discover 54 % pogodak, 17 % ≥ +50 %, 21 pogodak po $ (najslabije); 0,8 → 0,3 $/dan"
  },
+ "dubina_x": {
+  "_": "14.12. (val 2, prijedlog 9): računi na X-u koji se čitaju u dubinu (kol/dubina_x.py). Odluka jednom tjedno, noću; popis vrijedi za čitanje timelinea tek od datuma primijeni_od. ukljuceno false = popis kao prije i tjedna odluka se ne računa (tablica ostaje). Račun izlazi nakon promasaja odluka zaredom ispod pravila i vraća se sam; ništa se ne briše.",
+  "ukljuceno": true,
+  "primijeni_od": "2026-12-23",
+  "dani": 30,
+  "min_token_dana": 3,
+  "min_tokena": 2,
+  "najmanje": 100,
+  "cilj": 120,
+  "najvise": 150,
+  "promasaja": 2,
+  "moc_duboki_prvi": false,
+  "_moc_duboki_prvi_2112": "21.12. (val 2): true = tjedna pretraga X-a po tokenima (moć poziva) prvo traži tokene dubokog skupa (isti strop, mijenja se samo redoslijed); false = redoslijed kao prije dubokog skupa. Uključuje vlasnik."
+ },
  "timeline_twapi": {
   "every_min": 120,
   "_every_min_0112": "1.12. vlasnik (X 2 $/dan): 30 -> 120 min i core 300 -> 120 (najbolji po moći poziva svaki krug, ostali rotiraju sporije); vratiti kad dođu plaćeni korisnici",
@@ -242,6 +273,9 @@
   "reserve_usd": 0.5,
   "burst_usd": 0.03,
   "max_query_chars": 300,
+  "tjedno_d": 7,
+  "dubina_dan_usd": 0.75,
+  "_dubina_1412": "14.12. (val 2, prijedlog 9): dok popis računa u dubini vrijedi (dubina_x), računi izvan dubine dolaze na red jednom u tjedno_d dana, a čitanje timelinea (dubina + tjedna provjera) smije potrošiti najviše dubina_dan_usd dnevno. Strop vrijedi od datuma primijeni_od dok je dubina_x uključena, i u krugu koji popis nije uspio pročitati. Povećanje stropa je odluka vlasnika.",
   "mrtvi": {
    "_": "11.11. (Jure, preporuka 4): račun bez ijednog poziva (kol.db calls, kind call) u zadnjih dani dana preskače se u krugu i čita se najviše jednom u svakih_h sati, da se ne izgubi račun koji je oživio; ništa se ne briše. Izuzeti: računi viđeni prvi put prije manje od dani dana (kols.first_seen) i vlasnikovi (praćeni na Autopilotu, kol/shillers.json). dani 0 = isključeno.",
    "dani": 14,

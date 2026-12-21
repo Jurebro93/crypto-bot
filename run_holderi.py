@@ -8,6 +8,8 @@ that does not list the token yet), the insider caution for veliki/prioritet, the
     python3 run_holderi.py profile <mint>   one token's holder profile (JSON)
     python3 run_holderi.py signals [days]   the signals (JSON)
     python3 run_holderi.py md               writes output/holderi.md
+    python3 run_holderi.py popis            weekly holder count of the deep set (holderi/popis.py; night only, own caps)
+    python3 run_holderi.py popis-stanje     the ledger of that count next to the record's number (no network)
 """
 import json
 import os
@@ -43,6 +45,12 @@ def main(argv=None):
         finally:
             con.close()
         return 0
+    if cmd == "popis":   # 14.12. (val 2, helius-poslovi): never started by a path inside holderi/ (holderi/signal.py)
+        from holderi import popis
+        return popis.prolaz(log=lambda s: print(s, flush=True))
+    if cmd == "popis-stanje":
+        from holderi import popis
+        return popis.stanje(log=lambda s: print(s, flush=True))
     if cmd == "status":
         from holderi import burze, run, store
         con = store.connect()

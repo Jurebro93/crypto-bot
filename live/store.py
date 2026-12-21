@@ -72,7 +72,17 @@ def mirror_chain(con, rows, followed):
     con.execute("""CREATE TABLE IF NOT EXISTS chain_trades (sig TEXT, wallet TEXT, mint TEXT, side TEXT, ts INTEGER,
                    sol REAL, PRIMARY KEY (sig, mint))""")
     mine = [(r[0], r[2], r[1], r[3], r[9], r[4] if r[3] == "buy" else None) for r in rows if r[2] in followed]
-    con.executemany("INSERT OR IGNORE INTO chain_trades VALUES (?,?,?,?,?,?)", mine)
+    # 14.12. (val 2, helius-webhook): the shared writer names its columns and keeps the token amount once the table
+    # has that column. This runs inside the feed's flush transaction: sqlite3.OperationalError goes on unchanged (the
+    # flush retries on it), anything else falls back to the six named fields, so the mirror never stops live_trades.
+    try:
+        from kol import chainwatch as _cw
+        _cw.upisi(con, [(r[0], r[2], r[1], r[3], r[9], r[4] if r[3] == "buy" else None, abs(r[5]) if r[5] else None)
+                        for r in rows if r[2] in followed])
+    except sqlite3.OperationalError:
+        raise
+    except Exception:  # noqa: BLE001
+        con.executemany("INSERT OR IGNORE INTO chain_trades (sig, wallet, mint, side, ts, sol) VALUES (?,?,?,?,?,?)", mine)
     if mine:
         try:   # 11.11. dual write into events.db (events/hooks.py): queued, never waits on the database
             from events import hooks as _ev

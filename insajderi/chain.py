@@ -451,12 +451,17 @@ LAST_POOL = {"line": None}
 LAST_FETCHED = []   # eids fetch_due read in this pass (run.run resets it): only these are rebuilt after the fetch   # the last fetch_due's "dohvat: ..." (run.time_line)
 
 
-def fetch_due(con, p, c, events, now, budget, fetch=None, log=print, stop=None, pool=None):
+def fetch_due(con, p, c, events, now, budget, fetch=None, log=print, stop=None, pool=None, prvi=None):
     """Helius for the events not fetched yet, pump tiers first then best prio (order_key), within `budget`.
     stop() true (19.11.: the pass's time budget): no further event; what was read is saved, the rest stays unfetched
     and comes first, in the same order, in the next pass. 19.11. navečer: a tiered event is read DEEP
-    (fetch_event_deep), also when it was fetched before at the old shallow depth. -> (events read, credits)."""
-    todo = sorted(due_events(con, events, now), key=order_key)
+    (fetch_event_deep), also when it was fetched before at the old shallow depth. -> (events read, credits).
+    14.12. (val 2, helius-poslovi): prvi = a set of mints (the deep set) whose events are read first, each group in
+    order_key's order; None or empty = exactly the order as before."""
+    if prvi:
+        todo = sorted(due_events(con, events, now), key=lambda e: (0 if e["token"] in prvi else 1,) + order_key(e))
+    else:
+        todo = sorted(due_events(con, events, now), key=order_key)
     rec = Counter(w for (w,) in store.q(con, "SELECT wallet FROM i2_part WHERE sold_into = 1"))
     total, n = 0, 0
     own = pool is None

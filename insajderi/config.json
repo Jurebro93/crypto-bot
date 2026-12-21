@@ -1,5 +1,9 @@
 {
-  "helius_day": 60000,
+  "helius_day": 16000,
+  "helius_samo_noc": true,
+  "helius_duboki_prvi": false,
+  "_note_2112": "21.12. (val 2): helius_duboki_prvi true = noćni prolaz prvo čita tokene dubokog skupa (isti strop, mijenja se samo redoslijed); false = redoslijed kao prije dubokog skupa. Uključuje vlasnik.",
+  "_note_1412": "14.12. (val 2, revizija 8.12., prijedlog 8: „Analiza pumpi ide jednom noću”): lanac (Helius) čita samo noćni prolaz, uz dnevni strop 16.000 kredita (današnja izmjerena potreba, prije 60.000); dnevni prolazi i dalje grade događaje i grupe iz besplatnih izvora, a čitaju lanac samo ako noćni prolaz nije odrađen 30 h. Ništa se ne briše. Povratak: helius_day 60000 i helius_samo_noc false.",
   "_note_1511": "15.11. vlasnik: smije više Helius kredita (novi paket 10M kad ovaj nestane): 30k/dan umjesto ~4,7k",
   "_note_1511b": "15.11. navečer vlasnik: 'možeš i više kredita dnevno na Heliusu za naći insajdere jer nam je to sada fokus' -> 60k/dan",
   "kol_helius_share": 0.1,
