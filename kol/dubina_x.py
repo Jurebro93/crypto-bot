@@ -55,12 +55,12 @@ def tjedan(now):
 
 def _reci(log, tekst):
     try:
-        log(PREFIX + tekst)
+        (log or print)(PREFIX + tekst)
     except Exception:  # noqa: BLE001 - a log line never takes the job down
         pass
 
 
-def u_dubini(con, cfg, now=None, log=print):
+def u_dubini(con, cfg, now=None, log=None):
     """The members in `rang` order, each in the spelling stored at decision time; None = the list is not in force
     (switched off, before `primijeni_od`, no table, no members, too few members): the caller keeps today's list.
     One small SELECT, never raises."""
@@ -68,10 +68,13 @@ def u_dubini(con, cfg, now=None, log=print):
         c = config(cfg)
         if not c.get("ukljuceno"):
             return None
-        try:
-            od = dt.date.fromisoformat(str(c.get("primijeni_od") or ""))
+        od = c.get("primijeni_od")
+        try:   # only 'YYYY-MM-DD'; no date, unreadable date: not applied
+            od = dt.date.fromisoformat(od) if isinstance(od, str) and len(od) == 10 else None
         except ValueError:
-            return None   # no date, unreadable date: not applied
+            od = None
+        if od is None:
+            return None
         if _lokalno(now or time.time()).date() < od:
             return None
         try:
@@ -201,7 +204,7 @@ def _razlog(kod, a, b, najmanje):
     return f"dopuna do {najmanje} računa po dosadašnjem poretku"
 
 
-def odluci(con, cfg, now=None, log=print, duboki=None, prati=None, javi_nije=False):
+def odluci(con, cfg, now=None, log=None, duboki=None, prati=None, javi_nije=False):
     """The weekly decision. Due when the ISO week (Europe/Zagreb) differs from the stored one or the deep set of
     tokens was decided again since. Returns the summary dict, or None when not due / postponed / failed (the stored
     set stays in force). Reads first, then every write and one commit; never raises.
