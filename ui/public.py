@@ -1946,9 +1946,12 @@ def coin_page(slug, lang):
                                       for c in o["calls"] if c.get("handle")]
     marks = sorted(_tp(lambda T: T.oznake_poziva(mk_calls, now_ts, PUBLIC_DELAY_S), [])
                    + _tp(lambda T: T.oznake_kupnji(r["mint"], delay_s=PUBLIC_DELAY_S), []), key=lambda x: x[0])
+    # 14.12. (credit): the closes are stored GeckoTerminal daily candles when they are the snapshot's and it carries
+    # daily volume (only the candle tables bring volume) or our dugo.db candles; the list's own price snapshots are not
+    gt = (pxs is spx and bool((sd.get("hist") or {}).get("vol"))) or (pxs is own and bool(own))
     ichart = B.chart("c", _sym(r["symbol"], r["mint"]),
                      {"px": pxs, "vol": [tuple(x) for x in (sd.get("hist") or {}).get("vol") or []] if pxs is spx else [],
-                      "band": rsp.get("band"), "marks": marks}, lang)
+                      "band": rsp.get("band"), "marks": marks, "gt": gt}, lang)
     charts = ichart
     # 7.12. (audit coin-7): ONE answer per authority for the rug check, this table, the FAQ and the risk line: Jupiter's
     # live flag and the snapshot's RugCheck reading together; when they disagree the page says so and counts no pass
@@ -1965,10 +1968,19 @@ def coin_page(slug, lang):
           (f"{o['cex'][0]}" + _seo_extra(lambda S: S.cex_short(o["cex"][1]))) if o["cex"] and o["cex"][0] else "–"]
     safe = ("<div class=tw><table><tbody>" + "".join(f"<tr><td>{k}</td><td class=n><b>{v}</b></td></tr>"
                                                     for k, v in zip(t["safe"], sv) if v != "–") + "</tbody></table></div>")
+    if o["cex"] and o["cex"][0]:   # 14.12. (credit): the exchange count and names are CoinGecko's (dugo.db listings)
+        try:
+            from ui import longtailpub
+            safe += longtailpub.credit(lang)
+        except Exception:  # noqa: BLE001 - the coin page never breaks for an extra
+            pass
     crow = []
+    known = known_handles()   # 14.12. (dead links): a link only to an influencer page that exists (profile()'s rows)
     for c in o["calls"]:
         h = c["handle"] or ""
-        who = (f"<a href=\"{base_t['prof']}{esc(h)}\">@{esc(h)}</a>" if HANDLE.fullmatch(h) else esc(h))
+        hk = known.get(h.lower())
+        who = (f"<a href=\"{base_t['prof']}{esc(hk)}\">@{esc(h)}</a>" if hk else
+               f"@{esc(h)}" if HANDLE.fullmatch(h) else esc(h))
         crow.append(f"<tr><td class=mut>{time.strftime('%Y-%m-%d', time.gmtime(c['ts']))}</td><td>{who}</td>"
                     f"<td class=n>{_usd(c['mcap0'], lang)}</td>"
                     + "".join(f"<td class='n {_cls(c[k])}'>{_pct(c[k], True)}</td>" for k in ("r1h", "r24h", "max24"))
@@ -2022,7 +2034,6 @@ def coin_page(slug, lang):
              and not BAD.search(c["who"])]
     scat = B.scatter("c", [{"ts": c["ts"], "r24h": c.get("r24h"), "r1h": c.get("r1h"),
                             "sym": ("@" if c.get("kind") == "x" else "Telegram: ") + c["who"]} for c in clist], lang)
-    known = known_handles()
     cnt = {}
     for c in (clist if snap else [{"kind": "x", "who": x["handle"] or ""} for x in o["calls"]]):
         hh = known.get((c.get("who") or "").lower()) if c.get("kind") == "x" else None
@@ -2059,8 +2070,10 @@ def coin_page(slug, lang):
             + (f"<div id=rug>{rug}</div>" if rug else "") + lock
             + f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
             f"{scat}{calls}{inf_chips}{extra}{addr}{faq_html}{_seo_extra(lambda S: S.more(r, lang, 'coin'))}")
+    # 14.12.: the summary names the Graduation section when the page has one (the README sends judges to #bondanje)
+    grad = ("grad",) if "id=bondanje" in (extra or "") else ()
     more = _tp(lambda T: T.vise_html(lang, rest, (("sum",) if summary2 else ()) + ("safety", "calls")
-                                     + (("stats", "holders") if extra else ()) + ("faq",)), rest)
+                                     + ((("stats",) + grad + ("holders",)) if extra else ()) + ("faq",)), rest)
     body = (f"<section class=ph1><div class=crumb><a href={t['lb_path']}>{t['back']}</a></div>"
             f"<h1>{_icon(r['icon'], sym, r.get('mint'), 44)}{t['p_h1'].format(name=name, sym=sym)} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['p_sub']}</span></h1>"

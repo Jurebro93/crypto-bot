@@ -621,11 +621,20 @@ class Page(unittest.TestCase):
             self.assertLess(html.index("<form class=lt-ck "), html.index("class='lt-hl lt-tot'"))
             self.assertLess(html.index("class='lt-hl lt-tot'"), pos[0])
             self.assertEqual(html.count("<form class=lt-ck "), 1)
-            # the source credit next to the data, as before: under the tiles, under the curve, under the latest rows
+            # the source credit next to the data: under the tiles, under the curve, under the latest rows and
+            # (14.12., judge check: six sections of numbers had none) under every section in between
             cg = [m.start() for m in re.finditer(re.escape('href="https://www.coingecko.com/en/api/"'), html)]
-            self.assertEqual(len(cg), 3, lang)
+            self.assertEqual(len(cg), 10, lang)
             self.assertTrue(html.index("class='lt-hl lt-tot'") < cg[0] < pos[0] < cg[1] < pos[1], lang)
-            self.assertTrue(pos[8] < cg[2] < pos[9], lang)
+            for i in range(1, 9):                              # when, where, rugs, creators, sellers, first30, months,
+                self.assertTrue(pos[i] < cg[i + 1] < pos[i + 1], (lang, SECTIONS[i]))   # latest: one credit each
+            self.assertLess(cg[-1], pos[9], lang)              # none in "Method and data"
+        # a section that has no numbers yet (only "collecting since") carries no credit
+        blk = self.block(where={}, rugs={})
+        html = self.page("en", blk)
+        for s, nxt in (("where", "rugs"), ("rugs", "creators")):
+            sec = html[html.index(f"<h2 id={s} class=s>"):html.index(f"<h2 id={nxt} class=s>")]
+            self.assertNotIn("coingecko.com", sec, s)
         lead = text(self.page("en"))
         n = L._num(self.d0["launchpads"]["pump.fun"]["n"], "en")
         self.assertIn(f"Every pump.fun graduation we saw since 15 Sep 2025 ({n}; letsbonk and bags: only a few found "
@@ -836,6 +845,28 @@ class Page(unittest.TestCase):
         self.assertEqual(html.count("Rugs in the first 6 hours: measured for 2,085 of 2,100 graduations we saw live "
                                     "(collecting since 9 Dec 2025)."), 2)   # under #where and under #rugs
 
+    def test_the_rug_section_says_why_the_alive_counts_differ(self):
+        # 14.12. (second round): the tracker shows 3 of 100 alive at 7 days here, 33 of 1,473 under the curve and
+        # 2.3 % on the curve with no word on why; the same explanation as on /hackathon, once, under this split
+        want = {"en": ("The counts of alive at 7 days differ a little between the blocks of this page", "read in minutes",
+                       "no price at exactly that age", "from when we first saw it"),
+                "hr": ("Broj živih nakon 7 dana malo se razlikuje među dijelovima ove stranice",
+                       "pročitano u minutama", "nema cijenu točno u toj dobi", "prvi put vidjeli")}
+        for lang in ("en", "hr"):
+            html = self.page(lang)
+            sec = html[html.index("<h2 id=rugs"):html.index("<h2 id=creators")]
+            self.assertEqual(html.count(want[lang][0]), 1, lang)
+            self.assertIn(want[lang][0], sec)
+            self.assertLess(sec.index('id="fig-rugs"'), sec.index(want[lang][0]))
+            self.assertIn("<p class=lt-note id=why7>", sec)
+            note = sec.split("<p class=lt-note id=why7>", 1)[1].split("</p>", 1)[0]
+            for part in want[lang]:
+                self.assertIn(part, note)
+            self.assertNotIn("\u2014", note)
+        blk = self.block()
+        next(r for r in blk["rugs"]["rows"] if r["key"] == "all")["n"] = L.MIN_GROUP - 1   # no 7-day split shown
+        self.assertNotIn("id=why7", self.page("en", blk))
+
     def test_where_they_die(self):
         f = fig(self.page("en"), "where")
         txt = text(f)
@@ -908,6 +939,35 @@ class Page(unittest.TestCase):
         self.assertNotIn("<h2 id=months", self.page("en", blk))
 
     # --- creators and addresses
+
+    def test_the_creator_groups_say_why_they_do_not_add_up_to_all(self):
+        """14.12. (judge check): 10%, 16% and 12% alive in the three groups stood next to 15% for "all graduations we
+        saw live": the groups hold only the graduations with a known creator wallet, and nothing said so."""
+        gap = {"en": "The three groups hold only graduations with a creator wallet in our data; “all graduations we "
+                     "saw live” also counts the 750 without one, so the groups do not add up to it.",
+               "hr": "Tri skupine sadrže samo bondanja kojima u našim podacima znamo novčanik kreatora; „sva bondanja "
+                     "koja smo vidjeli uživo” broje i 750 bondanja bez njega, pa zbroj skupina nije jednak tom retku."}
+        blk = self.block()
+        self.assertEqual(sum(g["n"] for g in blk["creators"]["groups"].values()), blk["creators"]["base"]["n"])
+        for lang in ("en", "hr"):                                     # the groups add up: nothing to explain
+            self.assertNotIn(gap[lang][:40], text(fig(self.page(lang, blk), "creators")))
+        blk["creators"]["base"]["n"] += 750
+        for lang in ("en", "hr"):
+            self.assertIn(gap[lang], text(fig(self.page(lang, blk), "creators")))
+        blk["creators"]["groups"]["1to2"]["n"] = None                 # a count that is missing: no made-up difference
+        self.assertNotIn("do not add up", text(fig(self.page("en", blk), "creators")))
+
+    def test_a_month_without_a_coverage_count_says_why_it_is_a_dash(self):
+        """14.12. (judge check): the coverage column was a dash in every row with no word on why."""
+        why = {"en": "Coverage is a dash where that month's pump.fun migrations have not been counted on Solana yet.",
+               "hr": "Pokrivenost je crtica gdje pump.fun migracije tog mjeseca još nisu prebrojane na Solani."}
+        for lang in ("en", "hr"):                                     # every month counted: no such sentence
+            self.assertNotIn(why[lang], text(fig(self.page(lang), "months")))
+        blk = self.block()
+        blk["months"][0].update(coverage=None, coverage_src=None)
+        for lang in ("en", "hr"):
+            f = text(fig(self.page(lang, blk), "months"))
+            self.assertEqual(f.count(why[lang]), 1, lang)
 
     def test_creators_who_come_back(self):
         html = self.page("en")

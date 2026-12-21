@@ -21,9 +21,15 @@ Daily series, one value per UTC day d, every one KNOWN at the end of day d (no l
             BTC close), the exchanges present on both days only.
   memevol   the day's change (log) of the meme launch platforms' volume (pump.fun, PumpSwap, LaunchLab, Meteora DBC;
             market/trziste.meme_volume).
+  liq       17.12.: the estimated liquidation pools of Bitcoin at the end of day d (makrosit/likvkarta.py, the 7-day
+            pools): (USD above the price - USD below) / both, within +-5 %; positive = more shorts to liquidate above.
 Targets, from the close of day d on: btc0 / sol0 the same day's return (close d / close d-1), btc_p3 the 3 days BEFORE
 (does the mood follow the price?), btc_f3 / sol_f3 the next 3 days (close d+3 / close d), exvol0 / memevol0 the same
-day's volume change, memevol_f3 the next 3 days' mean volume against day d's.
+day's volume change, memevol_f3 the next 3 days' mean volume against day d's; 17.12.: tot0 / tot_f3 the same for the
+total crypto market value (CoinGecko /global, read every 6 hours, its daily mean archived as "mcap_lvl"; a year back
+from /global/market_cap_chart when the plan serves it, makrosit/novac.mcap_backfill). Also 17.12.: the macro
+influencers' mood per month against the month's change of the US money supply (makrosit/novac.py), said only from
+M2_INF_MIN months on.
 
 Method: Spearman rank correlation on the days both series have; MIN_N days before anything is said ("premalo
 podataka" otherwise); a 99 % interval (ALPHA; about 60 pairs a night) from a moving-block bootstrap (blocks of BLOCK days keep the overlap of 3-day
@@ -54,10 +60,12 @@ MIN_EXTREME = 8
 SEED = 20261205
 ALPHA = 0.01           # a 99 % interval: about 60 pairs are tested each night, so 95 % would pass ~3 by chance
 
-ROWS = ("inf", "inf_w", "fng", "fund", "oi", "stable", "dxy", "exvol", "memevol")
-COLS = ("btc0", "btc_p3", "btc_f3", "sol_f3", "exvol0", "memevol0", "memevol_f3")
+ROWS = ("inf", "inf_w", "fng", "fund", "oi", "stable", "dxy", "exvol", "memevol", "liq")
+COLS = ("btc0", "btc_p3", "btc_f3", "sol_f3", "tot0", "tot_f3", "exvol0", "memevol0", "memevol_f3")
+M2_INF_MIN = 12         # months of influencer mood before its link with M2 is judged
+M2_INF_DAYS = 15        # days of mood a month needs to count
 SAME = {("exvol", "exvol0"), ("memevol", "memevol0"), ("memevol", "memevol_f3")}
-ARCHIVE = (("fund", "oi_okx", "oi_bn", "stable_lvl", "dxy_lvl", "dxy_eur_lvl")
+ARCHIVE = (("fund", "oi_okx", "oi_bn", "stable_lvl", "dxy_lvl", "dxy_eur_lvl", "mcap_lvl")
            + tuple(f"cgvol:{x}" for x in ("binance", "gdax", "okex", "bybit_spot")))
 SCHEMA = "CREATE TABLE IF NOT EXISTS kor_d (day INTEGER, key TEXT, value REAL, PRIMARY KEY (day, key));"
 
@@ -314,6 +322,9 @@ def load_makro(con, now):
     cv = C.latest(con, "cg_vol")[1] or {}
     for ex in ("binance", "gdax", "okex", "bybit_spot"):
         _archive(con, f"cgvol:{ex}", cv.get(ex) or [])
+    today = int(now) // D * D   # 17.12.: the total market value, finished days only (the 6-hourly /global readings)
+    _archive(con, "mcap_lvl", [(d, v) for d, v in C.daily_mean(C.field_series(con, "cg_global", ("mcap",), since))
+                               if d < today and v])
     con.commit()
     out = {}
     for d, k, v in con.execute("SELECT day, key, value FROM kor_d WHERE day >= ?", (int(now) - (DAYS + 10) * D,)):
@@ -343,15 +354,42 @@ def exchange_usd(arch, btc):
     return usd, chg
 
 
-def build(now, mk, arch, inf, inf_w):
+def load_liq(con):
+    """{day: the Bitcoin pool imbalance at the end of the day} from the nightly history test (makrosit/likvkarta)."""
+    from makrosit import collect as C
+    t = C.latest(con, "likv_test")[1] or {}
+    return {int(d): v for d, v in (((t.get("tests") or {}).get("BTC") or {}).get("daily_imb") or []) if v is not None}
+
+
+def m2_inf(inf, money):
+    """The macro influencers' mean mood per month (months with M2_INF_DAYS days of mood) against the month's change of
+    the US money supply: {"n" (months), "rho", "robust"}; rho only from M2_INF_MIN months on."""
+    from makrosit import novac
+    per = {}
+    for d, v in inf.items():
+        per.setdefault(novac.month0(d), []).append(v)
+    mood = {m: sum(v) / len(v) for m, v in per.items() if len(v) >= M2_INF_DAYS}
+    ch = novac.changes(money)
+    ms = sorted(m for m in mood if m in ch)
+    out = {"n": len(ms), "rho": None, "robust": False}
+    if len(ms) >= M2_INF_MIN:
+        p = pair_stats({m: mood[m] for m in ms}, {m: ch[m] for m in ms}, min_n=M2_INF_MIN)
+        out.update(rho=p.get("rho"), robust=bool(p.get("robust")))
+    return out
+
+
+def build(now, mk, arch, inf, inf_w, liq=None):
     """(features {row: {day: v}}, targets {col: {day: v}}, levels for the charts)."""
     btc, sol = mk["btc"], mk["sol"]
     ex_usd, ex_chg = exchange_usd(arch, btc)
     meme = mk["memevol"]
     rows = {"inf": inf, "inf_w": inf_w, "fng": mk["fng"], "fund": arch.get("fund") or {},
             "oi": max((log_chg(arch.get("oi_okx") or {}), log_chg(arch.get("oi_bn") or {})), key=len), "stable": log_chg(arch.get("stable_lvl") or {}),
-            "dxy": {**diff_prev(arch.get("dxy_eur_lvl") or {}), **diff_prev(arch.get("dxy_lvl") or {})}, "exvol": ex_chg, "memevol": log_chg(meme)}
+            "dxy": {**diff_prev(arch.get("dxy_eur_lvl") or {}), **diff_prev(arch.get("dxy_lvl") or {})}, "exvol": ex_chg, "memevol": log_chg(meme),
+            "liq": liq or {}}
+    tot = arch.get("mcap_lvl") or {}
     cols = {"btc0": log_chg(btc), "btc_p3": log_chg(btc, 3), "btc_f3": fwd_log(btc, 3), "sol_f3": fwd_log(sol, 3),
+            "tot0": log_chg(tot), "tot_f3": fwd_log(tot, 3),
             "exvol0": ex_chg, "memevol0": log_chg(meme), "memevol_f3": fwd_mean_log(meme, 3)}
     return rows, cols, {"btc": btc, "ex_usd": ex_usd, "meme": meme}
 
@@ -359,7 +397,8 @@ def build(now, mk, arch, inf, inf_w):
 def conclusions(pairs, contra):
     """[{"key": "row|col" or "contra", "sign": +1/-1, "n", "strong"}]: the robust pairs in a fixed order of interest
     (the influencers first), at most 5."""
-    order = [("inf", "btc_f3"), ("inf", "btc_p3"), ("inf", "btc0"), ("inf", "memevol0"), ("inf", "exvol0"),
+    order = [("inf", "btc_f3"), ("inf", "btc_p3"), ("inf", "btc0"), ("inf", "tot_f3"), ("inf", "tot0"),
+             ("liq", "btc_f3"), ("liq", "btc0"), ("inf", "memevol0"), ("inf", "exvol0"),
              ("inf", "sol_f3"), ("inf_w", "btc_f3"), ("exvol", "memevol0"), ("fng", "btc_f3"), ("fund", "btc_f3"),
              ("inf", "memevol_f3"), ("memevol", "btc0"), ("fng", "memevol_f3"), ("stable", "btc_f3"),
              ("dxy", "btc0"), ("oi", "btc0")]
@@ -398,7 +437,7 @@ def compute(now, con, market_path=None, makroinf_path=None, b=B):
     mk = load_market(now, market_path)
     arch = load_makro(con, now)
     inf, inf_w, n_acc = load_influencers(now, path=makroinf_path)
-    rows, cols, lv = build(now, mk, arch, inf, inf_w)
+    rows, cols, lv = build(now, mk, arch, inf, inf_w, load_liq(con))
     pairs, contra = analyse(rows, cols, b=b)
     since = now // D * D - 90 * D
     end_inf = (now - PUBLIC_DELAY_D * D) // D * D
@@ -410,4 +449,11 @@ def compute(now, con, market_path=None, makroinf_path=None, b=B):
             "n_cols": {k: len(v) for k, v in cols.items()}, "inf_days": len(inf), "inf_accounts": n_acc,
             "inf_last": max(inf) if inf else None, "chart_inf": chart_inf, "chart_vol": chart_vol,
             "btc_chart": [(d, v) for d, v in sorted(lv["btc"].items()) if d >= since],
-            "secs": round(time.time() - t0, 1)}
+            "m2_inf": m2_inf(inf, _money(con)), "secs": round(time.time() - t0, 1)}
+
+
+def _money(con):
+    """{month: US M2} of the newest money supply reading (makrosit/novac.py), {} without one."""
+    from makrosit import collect as C
+    row = C.latest(con, "novac")[1] or {}
+    return {int(m): v for m, v in row.get("m2") or []}

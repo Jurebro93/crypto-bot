@@ -2,9 +2,10 @@
 
   python3 run_longtail.py serve --dir longtail_sample     # http://127.0.0.1:8765/graduation-survival
 
-It serves the three tracker pages through ui/longtailpub.public_route and nothing else: no trading module, no loop,
-no job. The pages read the database read-only; the only file written is longtailpub's own small cache file next to
-the database. Every page carries the same X-Robots-Tag as on memesonar.app.
+It serves the three tracker pages through ui/longtailpub.public_route, the token check page (ui/ltcheck, English and
+Croatian) and the two data files (longtail/lt2), and nothing else: no trading module, no loop, no job. The pages read
+the database read-only; the only file written is longtailpub's own small cache file next to the database. Every page
+carries the same X-Robots-Tag as on memesonar.app.
 """
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,7 +18,9 @@ SITE = "https://memesonar.app"
 
 
 def _not_found():
-    links = "\n".join("  " + p for p in PAGES)
+    from ui import ltcheck
+    # 14.12. (clean-clone run): the message named three pages while the server also answers the token check
+    links = "\n".join("  " + p for p in PAGES + tuple(ltcheck.PATHS.values()))
     return (f"Not found. This local server serves only the Graduation Survival Tracker pages:\n{links}\n"
             f"The rest of MemeSonar is at {SITE}\n").encode()
 

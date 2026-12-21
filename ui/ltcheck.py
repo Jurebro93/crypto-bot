@@ -5,7 +5,8 @@
 The visitor pastes a token address and gets one sentence (graduated from which launchpad, how long ago, alive or dead
 by the tracker's rule, price now and peak against the graduation price), two or three reasons in plain words and links
 to check it himself. The work is done by longtail/check.check (database first, then at most 2 CoinGecko calls and 1
-Solana call, with its own cap, breakers, per-visitor limit and bot rule); this module only renders. Under the headline a
+Solana read, sent once more when the node does not answer in time, with its own cap, breakers, per-visitor limit and
+bot rule); this module only renders. Under the headline a
 small inline SVG draws the token's path since graduation from the points the check returned (spark_svg, 0 calls).
 
 Never: the pasted text in the URL path (the form is a POST to the same path), the pasted text echoed back when it is
@@ -54,11 +55,13 @@ T = {
         "calls": "This answer took {x}.", "calls_and": " and ", "calls_none": "Answered from our database, no outside call.",
         "calls_recent": "No new outside call: this answer reuses a check from the last few minutes.",
         "calls_cg": ("{n} CoinGecko call", "{n} CoinGecko calls"), "calls_rpc": ("{n} Solana read", "{n} Solana reads"),
+        # 14.12. (judge check): a read the node did not answer is said so, never counted as a read the answer rests on
+        "calls_rpc_na": ("{n} Solana read that got no answer", "{n} Solana reads that got no answer"),
         "links": "Check it yourself",
         "l_mint": "Token on Solscan", "l_pool": "Pool on Solscan", "l_gt": "Pool on GeckoTerminal",
         "copy": "Link to this check",
         "still": "What the tracker already knows is shown below.",
-        "credit": "Powered by CoinGecko API",
+        "credit": "Data by CoinGecko API",
         "onchain": "Onchain reads: Solana mainnet (public RPC)",
         "back": "Back to the graduation survival tracker",
         "nfa": "Past measurements, not a promise about this token. Not financial advice.",   # 9.12. (HK-STRANICE)
@@ -96,11 +99,13 @@ T = {
         "calls_recent": "Bez novog vanjskog poziva: ovaj odgovor koristi provjeru iz zadnjih nekoliko minuta.",
         "calls_cg": ("{n} poziv CoinGecku", "{n} poziva CoinGecku", "{n} poziva CoinGecku"),
         "calls_rpc": ("{n} čitanje sa Solane", "{n} čitanja sa Solane", "{n} čitanja sa Solane"),
+        "calls_rpc_na": ("{n} čitanje sa Solane bez odgovora", "{n} čitanja sa Solane bez odgovora",
+                         "{n} čitanja sa Solane bez odgovora"),
         "links": "Provjeri sam",
         "l_mint": "Token na Solscanu", "l_pool": "Pool na Solscanu", "l_gt": "Pool na GeckoTerminalu",
         "copy": "Poveznica na ovu provjeru",
         "still": "Ispod je ono što tracker već zna.",
-        "credit": "Powered by CoinGecko API",
+        "credit": "Data by CoinGecko API",
         "onchain": "Čitanja s lanca: Solana mainnet (javni RPC)",
         "back": "Natrag na tracker preživljavanja nakon bondanja",
         "nfa": "Prošla mjerenja, ne obećanje za ovaj token. Nije financijski savjet (Not financial advice).",
@@ -296,7 +301,11 @@ def calls_line(res, lang):
         # answer (its CoinGecko part), not from our database
         recent = c.get("cached") is True and not res.get("in_sample")
         return f"<p class=ltc-cl>{esc(t['calls_recent' if recent else 'calls_none'])}</p>"
-    bits = ([_form_n(cg, t["calls_cg"], lang)] if cg > 0 else []) + ([_form_n(rpc, t["calls_rpc"], lang)] if rpc > 0 else [])
+    sol = res.get("solana") if isinstance(res.get("solana"), dict) else {}
+    # the check's own marks of a read that failed: no Solana part at all, or one kept from an earlier check
+    rpc_key = "calls_rpc_na" if sol.get("error") or sol.get("reused") == "no_answer" else "calls_rpc"
+    bits = ([_form_n(cg, t["calls_cg"], lang)] if cg > 0 else []) \
+        + ([_form_n(rpc, t[rpc_key], lang)] if rpc > 0 else [])
     return f"<p class=ltc-cl>{esc(t['calls'].format(x=t['calls_and'].join(bits)))}</p>"
 
 

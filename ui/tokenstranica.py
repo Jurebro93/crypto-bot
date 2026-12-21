@@ -508,14 +508,18 @@ def opinion_html(op, d, lang, private=False):
             + f"<p class=mut style='font-size:13px'>{t['op_date'].format(d=_day(op.get('ts')), model=esc(model))}</p></div>")
 
 
-def _who(c, lang):
+def _who(c, lang, known=None):
+    """The caller's cell. 14.12. (dead links): an X account is a link only when its /influencer/<handle> page exists,
+    by the route's own rule (ui/public.profile answers for the public rows only; `known` is public.known_handles() of
+    those rows); every other account is the same text without a link."""
     t, P = L[lang], _P()
     w = c.get("who") or ""
     if P.BAD.search(w):
         return None
     if c.get("kind") == "tg":
         return f"<a href=\"{t['tg']}{esc(w)}\">Telegram: {esc(w)}</a>"
-    return f"<a href=\"{t['infl']}{esc(w)}\">@{esc(w)}</a>"
+    h = (known or {}).get(w.lower())
+    return f"<a href=\"{t['infl']}{esc(h)}\">@{esc(w)}</a>" if h else f"@{esc(w)}"
 
 
 def calls_html(d, lang, private=False, with_head=True):
@@ -523,8 +527,9 @@ def calls_html(d, lang, private=False, with_head=True):
     c = d.get("calls") or {}
     s = c.get("stats") or {}
     rows = []
+    known = P.known_handles() if c.get("list") else {}
     for x in c.get("list") or []:
-        who = _who(x, lang)
+        who = _who(x, lang, known)
         if not who:
             continue
         post = (f"<a href=\"{esc(x['url'])}\" target=_blank rel=\"nofollow noopener\">{t['post']} ↗</a>"
@@ -596,6 +601,11 @@ def holders_html(d, lang, top=False):
     if h.get("cg_cex"):
         names = (": " + ", ".join(esc(x) for x in h.get("cg_major") or [])) if h.get("cg_major") else ""
         out.append(f"<p>{t['cg_cex'].format(n=h['cg_cex'], names=names)}</p>")
+    # 14.12. (credit): the count of exchanges and a row whose source is CoinGecko come through the CoinGecko API (dugo.db
+    # listings, holderi.db kv cg:<mint>); rows read from an exchange's own market list alone get no credit
+    if h.get("cg_cex") or any(x.get("src") == "cg" for x in lst):
+        from ui import longtailpub as LT
+        out.append(LT.credit(lang))
     ls = (d.get("lsig") or {}).get("list") or []
     if ls:
         out.append(f"<h3 style='margin:16px 0 6px'>{t['lsig_h']}</h3>" + _table(t["lsig_cols"], [
@@ -654,20 +664,23 @@ GRAD_T = {
                        "{p} of the graduations we measured.",
                top5_lo="The 5 largest buyers of the first 30 minutes took {s} of the buying: less concentrated than "
                        "{p} of the graduations we measured.",
-               sim="Tokens with a similar start ({lp}, {b} at graduation): half were dead after {h}; {s24} were still "
-                   "alive after a day ({n} tokens).",
-               sim_alive="Tokens with a similar start ({lp}, {b} at graduation): more than half were still alive after "
-                         "7 days ({n} tokens).",
+               # 14.12.: the shares are survival estimates over graduations that enter when we first see them, so the
+               # count is worded as on the token check (longtail/check.py "sim"), not as "(n tokens)" of a plain share
+               sim="Graduations with a similar start ({lp}, {b} at graduation): half were dead after {h}; {s24} were "
+                   "still alive after a day ({n} similar graduations, each counted from when we first saw it).",
+               sim_alive="Graduations with a similar start ({lp}, {b} at graduation): more than half were still alive "
+                         "after 7 days ({n} similar graduations, each counted from when we first saw it).",
                link="How graduated tokens survive →", note="Measured data, not financial advice."),
     "hr": dict(h="Bondanje", res="Izašao s bonding krivulje launchpada {lp} {d}, pri FDV-u od {fdv}.",
                top5_hi="5 najvećih kupaca prvih 30 minuta uzelo je {s} kupnji: koncentriranije nego {p} izmjerenih "
                        "bondanja.",
                top5_lo="5 najvećih kupaca prvih 30 minuta uzelo je {s} kupnji: manje koncentrirano nego {p} "
                        "izmjerenih bondanja.",
-               sim="Tokeni sa sličnim početkom ({lp}, {b} pri bondanju): pola ih je bilo mrtvo nakon {h}; {s24} ih je "
-                   "bilo živo nakon jednog dana ({n} tokena).",
-               sim_alive="Tokeni sa sličnim početkom ({lp}, {b} pri bondanju): više od pola ih je još bilo živo nakon "
-                         "7 dana ({n} tokena).",
+               sim="Bondanja sa sličnim početkom ({lp}, {b} pri bondanju): pola ih je bilo mrtvo nakon {h}; {s24} ih "
+                   "je bilo živo nakon jednog dana (sličnih bondanja: {n}, svako brojeno od trenutka kad smo ga prvi "
+                   "put vidjeli).",
+               sim_alive="Bondanja sa sličnim početkom ({lp}, {b} pri bondanju): više od pola ih je još bilo živo "
+                         "nakon 7 dana (sličnih bondanja: {n}, svako brojeno od trenutka kad smo ga prvi put vidjeli).",
                link="Kako preživljavaju bondani tokeni →", note="Izmjereni podaci, ne financijski savjet."),
 }
 
@@ -791,8 +804,8 @@ TK = {
         rsp_h="Range", safe_h="Safety", safe_k="{ok} of {n} checks pass", safe_fail="Fails on: {x}.",
         safe_warn="Needs a look: {x}.", safe_ok="Every check passes.", safe_more="Every check with its value",
         more="More", parts={"sum": "summary", "safety": "every safety check", "stats": "statistics",
-                            "calls": "influencer calls", "holders": "holders", "faq": "questions",
-                            "src": "data sources"}),
+                            "grad": "graduation", "calls": "influencer calls", "holders": "holders",
+                            "faq": "questions", "src": "data sources"}),
     "hr": dict(
         up="U zadnjih {n} dana cijena je porasla {p}.", dn="U zadnjih {n} dana cijena je pala {p}.",
         flat="U zadnjih {n} dana cijena je ostala otprilike ista.", few="Još premalo povijesti cijene za presudu.",
@@ -802,8 +815,8 @@ TK = {
         rsp_h="Raspon", safe_h="Sigurnost", safe_k="{ok} od {n} provjera prolazi", safe_fail="Pada na: {x}.",
         safe_warn="Treba pogledati: {x}.", safe_ok="Sve provjere prolaze.", safe_more="Svaka provjera s vrijednošću",
         more="Više", parts={"sum": "sažetak", "safety": "sve sigurnosne provjere", "stats": "statistika",
-                            "calls": "pozivi influencera", "holders": "holderi", "faq": "pitanja",
-                            "src": "izvori podataka"}),
+                            "grad": "bondanje", "calls": "pozivi influencera", "holders": "holderi",
+                            "faq": "pitanja", "src": "izvori podataka"}),
 }
 CALLS_MIN = 5          # a calls reason needs this many measured calls (never a share of a handful)
 DD_REASON = -0.5       # a fall from the high is a reason from here on (the number shown is the fall itself)
@@ -1120,8 +1133,10 @@ def page(slug, lang):
     rsp = raspon_info(mint, lang)
     marks = sorted(oznake_poziva(clist, time.time(), podaci.PUBLIC_DELAY_S)
                    + oznake_kupnji(mint, delay_s=podaci.PUBLIC_DELAY_S), key=lambda x: x[0])
+    # 14.12. (credit): a snapshot that carries daily volume holds GeckoTerminal daily candles (tokenstranice/podaci.
+    # daily_raw: only the candle tables bring volume; a day without a candle is our own snapshot of the list price)
     ichart = B.chart("t", sym_raw, {"px": px, "vol": [tuple(x) for x in hist.get("vol") or []],
-                                    "band": rsp.get("band"), "marks": marks}, lang)
+                                    "band": rsp.get("band"), "marks": marks, "gt": bool(hist.get("vol"))}, lang)
     ho = d.get("holders") or {}
     rc = ho.get("rc") or {}
     a = {}
@@ -1175,15 +1190,16 @@ def page(slug, lang):
     # 9.12. (review): the trend is measured on the chart's closes, as its 30 d tab measures it (one number per screen)
     verdict, reasons = presuda(lang, rsp, {"30d": promjena(px, 30), "7d": promjena(px, 7)}, cs, checks, flag, d.get("m"))
     stats = stats_html(d, lang, frozen)
+    grad = graduation_html(mint, lang)
     more = vise_html(lang, (f"<p class=rq-sum>{summary}</p>" if summary else "")
-                     + (f"<div id=rug>{rug}</div>" if rug else "") + graduation_html(mint, lang) + stats
+                     + (f"<div id=rug>{rug}</div>" if rug else "") + grad + stats
                      + ("" if frozen else interpret_html(d, lang) + opinion_html(op, d, lang))
                      + f"{calls_html(d, lang)}{scat}{inf_chips}{holders_html(d, lang)}{insiders_html(d, lang)}"
                      f"{lock_html(d, lang)}{feedback_public(mint, lang)}{_addr(mint, lang)}{faq_html}"
                      f"<p class=mut style='font-size:13px;margin-top:24px'>"
                      f"{t['upd'].format(d=time.strftime('%Y-%m-%d %H:%M', time.gmtime(p.get('updated') or d.get('ts') or 0)))}</p>",
-                     (("sum",) if summary else ()) + (("safety",) if rug else ()) + (("stats",) if stats else ())
-                     + ("calls", "holders", "faq", "src"))
+                     (("sum",) if summary else ()) + (("safety",) if rug else ()) + (("grad",) if grad else ())
+                     + (("stats",) if stats else ()) + ("calls", "holders", "faq", "src"))
     body = (f"<style>{CSS}{TK_CSS}</style><section class=ph1><div class=crumb><a href={t['lb']}>{t['back']}</a></div>"
             f"<h1>{t['h1'].format(name=name, sym=sym) if name_raw.lower().lstrip('$') != sym_raw.lower().lstrip('$') else sym} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['sub']}</span></h1>"
