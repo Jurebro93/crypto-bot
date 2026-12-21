@@ -6,7 +6,7 @@ night window, all token accounts with a balance are paged through Helius DAS get
 1,000) and the distinct owners of each page are counted (the rule of hype/pulse.holder_count). Only the NUMBER is
 kept: no owner is stored, written or logged.
 
-    prolaz()            the job (run_holderi.py popis; the scheduler calls it every 20 minutes in the night window)
+    prolaz()            the job (run_holderi.py popis; the scheduler calls it every 60 minutes in the night window)
     objavi_iz_knjige()  copies finished counts of the ledger into zapis.db `census` (no network), only with "objavi"
     stanje()            prints the ledger (run_holderi.py popis-stanje; no network)
 
