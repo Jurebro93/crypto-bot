@@ -256,6 +256,19 @@ class Pages(unittest.TestCase):
             self.assertIn(f"?pool={P1}", body)
             self.assertIn("Not financial advice", body)
 
+    def test_wallets_page_says_how_to_read_a_wallet_in_many_graduations(self):
+        # 14.12. (second round): one wallet is among the first buyers of 9,294 of 13,649 graduations; one neutral
+        # sentence in the introduction, no label and no new number
+        want = {"en": "A wallet among the first buyers of a large share of all graduations buys much of what graduates, "
+                      "so its record says more about the average graduation of the same period than about choosing well.",
+                "hr": "Novčanik koji je među prvim kupcima velikog dijela svih bondanja kupuje mnogo od onoga što bonda, "
+                      "pa njegov rezultat više govori o prosječnom bondanju istog razdoblja nego o dobrom odabiru."}
+        for lang, path in (("en", "/hackathon/wallets"), ("hr", "/hr/hackathon/novcanici")):
+            html = K.route(path)[1].decode()
+            intro = html.split("<section class=ph1>", 1)[1].split("</section>", 1)[0]
+            self.assertIn(f"<p class=hk-note>{html_lib.escape(want[lang], quote=True)}</p>", intro)
+            self.assertNotRegex(want[lang], r"\d")
+
     def test_coingecko_page_lists_the_pages(self):
         for lang, path in (("en", "/hackathon/coingecko"), ("hr", "/hr/hackathon/coingecko")):
             body = main(K.route(path)[1].decode())
@@ -1118,7 +1131,10 @@ class TestedSection(unittest.TestCase):
 
     def test_english_cells(self):
         h = _plain(K.render_what("en", self.d()))
-        for want in ("What made no clear difference",
+        # 14.12. (judge check): the heading no longer says "What made no clear difference" above rows whose
+        # verdict is "Higher" or "Lower"
+        self.assertNotIn("What made no clear difference", h)
+        for want in ("Other conditions we measured",
                      "We also measured these conditions. They did not change the outcome clearly, or there were too "
                      "few tokens to say.",
                      "At least one influencer call before the entry", "Tokens still trading 2 h after bonding",
@@ -1138,7 +1154,8 @@ class TestedSection(unittest.TestCase):
 
     def test_croatian_cells(self):
         h = _plain(K.render_what("hr", self.d()))
-        for want in ("Što nije napravilo jasnu razliku",
+        self.assertNotIn("Što nije napravilo jasnu razliku", h)
+        for want in ("Ostali uvjeti koje smo mjerili",
                      "Izmjerili smo i ove uvjete. Nisu jasno promijenili ishod ili je bilo premalo tokena da bi se "
                      "moglo reći.",
                      "Barem jedan poziv influencera prije ulaza", "Tokeni još u trgovanju 2 h nakon bondanja",
@@ -1263,6 +1280,75 @@ class TestedSection(unittest.TestCase):
                 body = main(H.page(lang))
                 self.assertIn(f'href="{href}"', body)
                 self.assertIsNone(B58.search(body), lang)                # still no address on /hackathon itself
+
+
+class JudgeCheck14(unittest.TestCase):
+    """14.12. (three checks the day before the deadline): headings that say what stands under them, "Not financial
+    advice" inside every box of measured percentages, no holders block that shows one number as four ages."""
+
+    def test_headings_say_what_stands_under_them(self):
+        d = fixture()
+        for lang, finding, coll, gone in (
+                ("en", "Measured entry rules (past data)", "Still being collected", "Being collected from today"),
+                ("hr", "Izmjerena pravila ulaza (prošli podaci)", "Još se skuplja", "Skuplja se od danas")):
+            self.assertIn(f"<h2 id=finding class=s>{finding}</h2>", K.overview_finding(lang, d))
+            what = K.render_what(lang, d)
+            self.assertIn(f"<h2 id=collecting class=s>{coll}</h2>", what)   # above "since <a date days ago>"
+            self.assertNotIn(gone, what)
+        tracker = {lang: K.CG_PAGES[lang][0][2] for lang in ("en", "hr")}
+        self.assertIn("alive after 1 hour, 1 day and 7 days (30, 60 and 90 days are still being collected)",
+                      tracker["en"])
+        self.assertIn("živo nakon 1 sata, 1 dana i 7 dana (30, 60 i 90 dana još se skuplja)", tracker["hr"])
+
+    def boxes(self, lang, d, short):
+        return re.findall(r"<div class=hk-box>(.*?)</div>", K.boxes_html(lang, d, short=short))
+
+    def test_every_number_box_says_not_financial_advice(self):
+        d = fixture()
+        d["boxes"][2] = {"kind": "wait", "title": "In the past: waiting", "rule_ids": [], "lines": [
+            "Still trading 7 days after bonding: 12% of entries 1 h after bonding (n = 900). Not financial advice."]}
+        for lang, nfa in (("en", "Not financial advice."), ("hr", "Nije financijski savjet (Not financial advice).")):
+            for short in (True, False):
+                enter, avoid, wait, before = self.boxes(lang, d, short)
+                for box in (enter, avoid):                 # the sentence inside the box, once
+                    self.assertEqual(box.count(f"<p class=hk-note>{nfa}</p>"), 1, (lang, short))
+                    self.assertEqual(box.lower().count("financial advice"), 1, (lang, short))
+                # a box whose own line already ends with it does not say it twice
+                self.assertEqual(wait.lower().count("financial advice"), 1, (lang, short, wait))
+                self.assertNotIn("class=hk-note", wait)
+                self.assertNotIn("financial advice", before.lower())   # no measured share in this box
+        self.assertEqual(K.boxes_html("en", {"boxes": [{"kind": "avoid", "title": "T", "lines": None}]}).count(
+            "financial advice"), 0)                                    # a box with no line gets no lone sentence
+
+    def test_the_wait_box_says_how_later_entries_fared(self):
+        for title in ("In the past: waiting", "In the past: how later entries fared"):   # older and newer cache
+            d = fixture()
+            d["boxes"][2] = {"kind": "wait", "title": title, "lines": ["12% (n = 900)."], "rule_ids": []}
+            en, hr = K.boxes_html("en", d), K.boxes_html("hr", d)
+            self.assertIn("<h3>In the past: how later entries fared</h3>", en)
+            self.assertIn("<h3>U prošlosti: kako su prošli kasniji ulazi</h3>", hr)
+            for gone in ("In the past: waiting", "U prošlosti: čekanje"):
+                self.assertNotIn(gone, en + hr)
+
+    def test_one_holder_count_is_not_shown_as_four_ages(self):
+        d = fixture()
+        w = d["winners"][0]
+        for lang, head in (("en", "Holders at graduation"), ("hr", "Holderi pri bondanju")):
+            w["holders"] = {"at_grad": 15758, "at_1h": 15758, "at_24h": 15758, "max_7d": 15758}
+            page = K.render_winner(lang, d, w)
+            self.assertNotIn("<h2 id=holders", page)       # the same reading under four ages: not shown
+            self.assertNotIn(head, page)
+            self.assertIn("<h2 id=lookalikes", page)       # the rest of the page stands
+            w["holders"] = {"at_grad": 15758, "at_1h": 15758}
+            self.assertNotIn("<h2 id=holders", K.render_winner(lang, d, w))
+            w["holders"] = {"at_grad": 310, "at_1h": 980, "at_24h": 4120, "max_7d": 15758}
+            page = K.render_winner(lang, d, w)
+            self.assertIn("<h2 id=holders", page)          # four different counts: shown as before
+            self.assertIn(head, page)
+            w["holders"] = {"at_grad": 310}                # one age only
+            self.assertIn("<h2 id=holders", K.render_winner(lang, d, w))
+            w["holders"] = {"top10_share": 0.31, "n": 1520, "note": None}
+            self.assertIn("<h2 id=holders", K.render_winner(lang, d, w))
 
 
 class BondingVerdictPages(unittest.TestCase):

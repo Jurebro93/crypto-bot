@@ -61,7 +61,9 @@ class Cadence(Base):
         self.assertEqual({k: v // H for k, v in C.EVERY.items()},
                          {"binance": 1, "bybit": 1, "okx": 1, "okx_liq": 1, "hyperliquid": 1, "coinbase": 1,
                           "cg_global": 6, "okx_fhist": 8, "fred": 24, "stable": 24, "deribit": 24, "hl_kitovi": 6,
-                          "zidovi": 1, "cg_vol": 24, "korel": 24, "cg_deriv": 1})
+                          "zidovi": 1, "cg_vol": 24, "likv": 1, "novac": 24, "likv_test": 24,   # 17.12.
+                          "odbijanje": 24,   # 18.12.
+                          "korel": 24, "cg_deriv": 1})
         self.assertEqual(C.RETRY, {"hl_kitovi": H})        # no keyed source is retried sooner than before
 
     def test_a_failed_pass_is_tried_again_at_the_next_hour(self):

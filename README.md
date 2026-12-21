@@ -2,23 +2,30 @@
 
 **What it is.** When a pump.fun, letsbonk or bags token leaves its bonding curve and gets a real DEX pool, traders
 have to decide fast whether to buy and how long to hold, and nobody tells them how such tokens usually end. The
-Graduation Survival Tracker follows the graduations it finds from the hour they leave the curve, and measures how
-many are still alive after 1 hour, 6 hours, 1 day, 3 days and 1 week, and up to 90 days from day candles, including
-the ones that died (no survivorship bias). The answer is a public page with survival curves, splits by starting value and by how the
-first buyers behaved, and a live table of the newest graduations. For tokens MemeSonar already tracks, the same
-numbers sit on the token page. It measures and does not trade.
+Graduation Survival Tracker follows the graduations it finds from the hour they leave the curve, and measures how many
+are still alive after 1 hour, 6 hours, 1 day, 3 days and 1 week, including the ones that died (no survivorship bias).
+It keeps following them up to 90 days from day candles; the 30, 60 and 90-day numbers are still being collected (first
+30-day value about 5 January 2027). The answer is a public page with survival curves, splits by starting value and by
+how the first buyers behaved, and a live table of the newest graduations. For tokens MemeSonar already tracks, the
+same numbers sit on the token page. It measures and does not trade.
 
-**Graduation Survival 2 (9 December 2026).** The tracker now also answers what happens after the first week and how
-tokens die: survival after 30, 60 and 90 days from day candles (each number with its likely range and its n), rugs
-in the first 6 hours from minute candles, the market value at which tokens die, and how many graduations come from
-a wallet that graduated a token before. The check page also says who launched the token you check and how that
-wallet's earlier graduations ended, next to all graduations of the same months. Every number counts a graduation
-only from when the tracker first saw it; "The method in plain words" below says why.
+**Graduation Survival 2 (9 December 2026).** The tracker now also answers how tokens die: rugs in the first 6 hours
+from minute candles, the market value at which tokens die, and how many graduations come from a wallet that graduated
+a token before. Survival after 30, 60 and 90 days from day candles is being collected: on 14 December 2026 the pages
+say "being filled" for these three ages, and the first values are due about 5 January, 4 February and 6 March 2027
+(each will come with its likely range and its n). Until then the only 30, 60 and 90-day numbers on the tracker are the
+per-month "as found" shares, which are too high and marked so. The check page also says who launched the token you
+check and how that wallet's earlier graduations ended, next to all graduations of the same months. Every number counts
+a graduation only from when the tracker first saw it; "The method in plain words" below says why.
 
 - **Live:** https://memesonar.app/graduation-survival (Croatian: https://memesonar.app/hr/prezivljavanje-nakon-bondanja)
 - **Where the CoinGecko API calls went (judges' card):** https://memesonar.app/graduation-survival/api-usage
-- **For the judges, on the site:** https://memesonar.app/hackathon (the answers first, four charts, how both APIs
-  are used; Croatian: https://memesonar.app/hr/hackathon)
+- **For the judges, on the site:** https://memesonar.app/hackathon (the answers first, the key charts, how both APIs
+  are used; Croatian: https://memesonar.app/hr/hackathon). Its subpages show the data behind it:
+  https://memesonar.app/hackathon/what-to-do (the measured rules, summed up in boxes),
+  https://memesonar.app/hackathon/winners (tokens that went far, each with its own page),
+  https://memesonar.app/hackathon/wallets (first buyers and their record) and
+  https://memesonar.app/hackathon/coingecko (how the CoinGecko API is used)
 - **The numbers as data:** https://memesonar.app/graduation-survival/data.json and
   https://memesonar.app/graduation-survival/survival.csv (the numbers the pages show, each with its n; both are
   served with a noindex header)
@@ -27,19 +34,50 @@ only from when the tracker first saw it; "The method in plain words" below says 
   letsbonk or bags: in a few seconds the page says whether it is still alive by the tracker's rule, how graduations
   still alive at the same age fared (a base rate with its n, not a prediction), earlier graduations with a similar
   start, what Solana says about it right now, who launched it and how that wallet's earlier graduations ended,
-  whether it rugged in its first 6 hours, and how similar tokens did after 30, 60 and 90 days. The tracker page has
+  whether it rugged in its first 6 hours, and, once enough similar tokens are old enough, how they did after 30, 60
+  and 90 days (until then that line says "being filled"). The tracker page has
   the same field under its title and a "check" link in every row of "Latest graduations".
-- **Example token page (a token MemeSonar tracks):** https://memesonar.app/coin/mihao (section "Graduation")
+- **Example token page (a token MemeSonar tracks):** https://memesonar.app/coin/mihao#bondanje (the link opens the
+  page at its section "Graduation", which sits in the block "More")
 - **Track:** Analytics, Data & Media
+- **Demo video (2:50):** https://x.com/MemeSonar/status/2132412581243703463 (recorded 10 December 2026; the live
+  pages recompute every 10 minutes, so their numbers have moved since)
+- **Deck (PDF), in this repository:**
+  [docs/hackathon/memesonar-long-tail-deck.pdf](docs/hackathon/memesonar-long-tail-deck.pdf)
 - **The code of this entry:** `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, `ui/ltcheck.py` (the check
-  page), `ui/hackathon.py` (the page for the judges). The rest of this repository is
-  other MemeSonar modules and is not part of the entry.
+  page), `ui/hackathon.py` (the page for the judges), `ui/hkpages.py` (its subpages), `ui/hkbar.py` (the bar of
+  cards that links these pages) and `ui/ltsvg.py` (the charts). The subpages read the analysis that
+  `longtail/hkanaliza.py` computes. The rest of this repository is other MemeSonar modules and is not part of the
+  entry.
 
-Screenshots: see the live page.
+**Screenshots** (from the live site, 14 December 2026; the numbers on the pages move as new graduations come in).
+
+![Screenshot: the judges' overview](docs/hackathon/01-judges-overview.png)
+
+The judges' overview with the headline finding: https://memesonar.app/hackathon
+
+![Screenshot: the "What to do now" boxes](docs/hackathon/02-what-to-do-now.png)
+
+"What to do now", the boxes that sum up the measured rules, every number with its n:
+https://memesonar.app/hackathon/what-to-do
+
+![Screenshot: the survival chart](docs/hackathon/03-survival-chart.png)
+
+The tracker's survival chart, "How many are still alive": https://memesonar.app/graduation-survival
+
+![Screenshot: the result of a token check](docs/hackathon/04-token-check.png)
+
+The top of a token check's result, the page's own example of a token that rugged in its first 6 hours:
+https://memesonar.app/graduation-survival/check?example=rug
+
+Prices and survival numbers in these screenshots: [Data by CoinGecko API](https://www.coingecko.com/en/api/)
 
 **What is new since 1 December 2026.** The tracker is a new, separate module of MemeSonar. Everything in
 `longtail/`, `run_longtail.py`, `ui/longtailpub.py`, the "Graduation" card in `ui/tokenstranica.py` and the tests
-`tests/test_longtail*_offline.py` was written from 1 December 2026. The full change log is in `longtail/README.md`.
+`tests/test_longtail*_offline.py` was written from 1 December 2026. So were the check page (`ui/ltcheck.py`), the
+pages for the judges (`ui/hackathon.py`, `ui/hkpages.py`, `ui/hkbar.py`), the charts (`ui/ltsvg.py`), the analysis
+the subpages read (`longtail/hkanaliza.py`) and their tests (`tests/test_ltcheck*_offline.py`,
+`tests/test_hackathon_offline.py`, `tests/test_hk*_offline.py`). The full change log is in `longtail/README.md`.
 
 ## Run it from a clean copy
 
@@ -66,15 +104,22 @@ the live site serves, and the local server, no key in any page.
 **2. See the tracker pages on your machine, without a key.**
 
 ```
-python3 run_longtail.py sample
+python3 run_longtail.py sample --fetch-list
 python3 run_longtail.py serve
 ```
 
 Then open http://127.0.0.1:8765/graduation-survival (Ctrl+C stops the server).
 
-If `longtail/sample_pools.tsv` is missing from your copy, run `python3 run_longtail.py sample --fetch-list` instead of
-`sample`: it first downloads the list from the live site (one request, no key), checks it, saves it as
-`longtail/sample_pools.tsv` and then does exactly what `sample` does.
+On the sample the tiles at the top and the main chart say "being filled". That is expected: every graduation of the
+list is first seen when you load it, 9 or more days after it graduated, and the tracker counts a graduation only from
+when it first saw it, so nothing is counted from the start. The sample's numbers are in "How complete each month is"
+(the "as found" shares, each with its n) and in "Latest graduations". The live site sees graduations within minutes,
+so it shows the full chart.
+
+A fresh clone does not have the sample list `longtail/sample_pools.tsv`, so `sample --fetch-list` first downloads it
+from the live site (one request, no key), checks it, saves it as `longtail/sample_pools.tsv` and then does exactly
+what `sample` does. When the list is already in your copy, `--fetch-list` downloads nothing and the command is the
+same as `python3 run_longtail.py sample`.
 
 `sample` loads the list `longtail/sample_pools.tsv`: the graduations the live tracker recorded on one past UTC day,
 all three launchpads, oldest first, at most 200 (the first lines of the file name the day and the count). The live
@@ -82,14 +127,19 @@ site serves this list at https://memesonar.app/graduation-survival/sample.tsv, a
 so every graduation in it has its full first 7 days; `longtail/sample_pools.tsv`, when it is in your copy, is that
 file as downloaded. The list holds only public pool and token addresses with their launchpad and creation time;
 `sample` re-reads each pool from the public GeckoTerminal API (CoinGecko's keyless on-chain API) and stores its first
-7 days of hourly candles in `longtail_sample/survival.db`. For 200 pools we estimate about 210 keyless calls and
-about 8 minutes (an estimate from the client's pacing, not yet measured; the public API allows about 30 calls a
-minute); the command prints its own count for your list before it starts. Pools the public API returns nothing for
-drop out of the numbers, exactly as in production. It also writes the static report to
-`longtail_sample/site/index.html`. `serve` serves only the tracker pages (English, Croatian and the judges' card)
-and the token check page (step 5) from that database, on 127.0.0.1 only.
+7 days of hourly candles in `longtail_sample/survival.db`. Expect 20 to 40 minutes for 200 pools. The public API
+allows about 10 calls a minute, so the load waits 6 seconds between calls; for 200 pools it plans about 210 keyless
+calls and prints "about 21 min", the time at that limit (the command prints its own count and estimate for your list
+before it starts) and then one progress line for every 10 pools read. When the public API answers "too many
+requests" anyway, the load waits and asks again, so a run
+takes longer: our own run from a clean clone on 14 December 2026 took 36 minutes. If the API keeps refusing, the
+command says so in one line and stops with exit code 1; wait a few minutes and run the same command again. Ctrl+C
+stops the load with one line that says how many pools are read and kept. A load that was stopped continues with the
+pools it has not read yet, and `serve` already shows the pages from the pools read so far. Pools the public API returns nothing for drop out of the numbers, exactly as in production. It also
+writes the static report to `longtail_sample/site/index.html`. `serve` serves only the tracker pages (English,
+Croatian and the judges' card) and the token check page (step 5) from that database, on 127.0.0.1 only.
 
-If the list is missing and the live site cannot be reached, `sample` stops with a one-line message. Then `serve`
+If the list is missing and the live site cannot be reached, the command stops with a one-line message. Then `serve`
 shows the pages for a list you load with `python3 run_longtail.py sample --list FILE` (tab-separated: pool, token,
 launchpad, created_ts); survival numbers need enough graduations older than 7 days, or a paid key. With a short list
 the pages work and show the graduations, but the checkpoints show a dash.
@@ -105,7 +155,8 @@ CoinGecko key on a paid on-chain plan it finds pump.fun graduations as they happ
 Without a key it uses the public GeckoTerminal API and usually finds **0**: the public "new pools" list is filled
 with pump.fun curve pools, and graduated pools seldom appear in it. A free Demo key does not unlock discovery
 either; use step 2 or a paid on-chain plan. letsbonk and bags graduations are added only by the full collector
-(`jobs`).
+(`jobs`). When the public API answers "too many requests" (likely right after step 2, which runs at its limit), the
+command says so in one line and stops with exit code 1; wait a minute and run it again.
 
 **4. Static report.**
 
@@ -122,12 +173,19 @@ top-10 holder share, newest graduations). On an empty database it shows 0 gradua
 python3 -m longtail.check <token address>
 ```
 
+For an address to try, take the first token of the sample list (after step 2 the list is in your copy):
+
+```
+python3 -m longtail.check "$(grep -v '^#' longtail/sample_pools.tsv | head -1 | cut -f2)"
+```
+
 It prints the result in one line, up to three reasons, the calls it made (at most two to the public GeckoTerminal
-API and one to the public Solana RPC) and the source credit. Without the tracker's database it says "not yet in the
+API and one read of the public Solana RPC, sent once more if the node does not answer in time) and the source credit. Without the tracker's database it says "not yet in the
 tracker's sample" and leaves out the cohort numbers: the answer is the token's own fate by the tracker's rule (from
 its graduation pool and hourly candles) and the Solana read, the same as on the site. `--lang hr` answers in
 Croatian, `--json` prints the whole result. The local server from step 2 also serves the check page at
-http://127.0.0.1:8765/graduation-survival/check.
+http://127.0.0.1:8765/graduation-survival/check. Right after step 2, which runs at the public API's limit, a try may
+answer "Live data is unavailable right now" and exit with code 2; wait a minute and run the same command again.
 
 **6. Reproduce the counts on your own sample (read-only, no key).**
 
@@ -149,7 +207,7 @@ the creator read and the day candles are not part of a keyless sample, so their 
 | | No key | CoinGecko key (paid on-chain plan) |
 |---|---|---|
 | Offline tests | yes | yes |
-| Keyless sample and tracker pages (step 2) | pages yes; numbers with the sample list (in your copy, or downloaded by `sample --fetch-list`) | yes |
+| Keyless sample and tracker pages (step 2) | pages yes; the sample's "as found" numbers with the sample list (in your copy, or downloaded by `sample --fetch-list`) | yes |
 | Static report | yes (dashes until data exists) | yes |
 | `discover` (one pass) | runs on the public API, slowly; usually finds no graduations | pump.fun graduations via the on-chain megafilter; letsbonk and bags are added by the full collector (`jobs`) |
 | `refresh`, `finalize` (re-reads, 7-day paths) | run; with nothing discovered they make no calls | yes |
@@ -201,8 +259,9 @@ The rule lives in one place, `longtail/lt2.py`; the pages, the check and the dat
 The collector's calls are in `longtail/gecko.py`, used by `longtail/collect.py`, `longtail/deep.py`,
 `longtail/jobs.py` and the keyless sample `longtail/sample.py`. The token check builds its two requests in
 `longtail/check.py`, with the same host and key and one try each. With a key they go to CoinGecko's on-chain API;
-without one, to the public GeckoTerminal API, which returns the same data. The static report and the check page
-credit the source with "Powered by CoinGecko API".
+without one, to the public GeckoTerminal API, which returns the same data. The tracker, check and Hackathon pages
+and the static report credit the source with a linked "Data by CoinGecko API"; the command-line check prints the
+same credit with the address of CoinGecko's API page.
 
 The collection jobs of Graduation Survival 2 use the same client: `longtail/life.py` (day candles after the first
 week), `longtail/deep.py` with the rug rule in `longtail/crash.py` (minute candles of the first 6 hours),
@@ -221,8 +280,11 @@ week), `longtail/deep.py` with the rug rule in `longtail/crash.py` (minute candl
 | `/onchain/pools/megafilter` again for hours the live collector watched (a day, a week and a month later) | how complete the list of graduations is: the measured coverage in "Method and data" |
 | `/networks/solana/pools/{pool}/ohlcv/hour` for pump.fun migrations read from Solana | the sample days with every migration, also the ones the tracker had not found |
 | `/networks/solana/tokens/{token}/top_holders` | holder shares when the Solana RPC refuses |
+| `/networks/solana/tokens/{token}/holders_chart` | holder counts over time: the holder-growth row among the conditions on "What to do now" |
+| `/networks/solana/trending_pools` (read from 2 to 8 December 2026) | the trending row among the conditions on "What to do now" |
+| `/networks/solana/pools/{pool}/ohlcv/second` (read until 8 December 2026) | second candles of the first 15 minutes: stored, not shown on any page |
 | `/key` | the judges' card: calls used this month |
-| `/networks/solana/tokens/{token}/pools` and `/networks/solana/pools/{pool}/ohlcv/hour` (at most one each per check, none for a token already in the sample) | the check page and `python3 -m longtail.check`: the token's graduation pool and its path since graduation, judged with the same death rule; on the site they are counted in the same call counter as the jobs, as "Token check (on request)" on the judges' card and the Hackathon page |
+| `/networks/solana/tokens/{token}/pools` and `/networks/solana/pools/{pool}/ohlcv/hour` (at most one each per check, none for a token already in the sample) | the check page and `python3 -m longtail.check`: the token's graduation pool and its path since graduation, judged with the same death rule; on the site they are counted in the same call counter as the jobs, as "Token check (on request)" on the judges' card and the Hackathon page (the row appears there once a check has made a call) |
 
 The page reads the tracker's SQLite database (`longtail_data/survival.db`) read-only (`ui/longtailpub.py`). Each
 pool in the "Latest graduations" table links to its GeckoTerminal page.
@@ -242,10 +304,13 @@ holders instead (without such a key they stay empty), and the row records which 
 "authority still set"; the static report shows the top-10 split.
 
 The check page and `python3 -m longtail.check` read Solana live for the token being checked, with one read-only
-`getMultipleAccounts` call on the public mainnet RPC (`longtail/check.py`, `longtail/pumpcurve.py`): the mint
+`getMultipleAccounts` request on the public mainnet RPC, sent once more if the node does not answer in time
+(`longtail/check.py`, `longtail/pumpcurve.py`): the mint
 (authorities, Token-2022 features), the program that owns the graduation pool (PumpSwap or another) and, for
 pump.fun tokens, the bonding-curve account, a program-derived address computed in standard-library Python, whose
 flag says whether the token has left the curve. The answer names the slot it was read at. Nothing is signed.
+If the node gives no answer, the check page shows the read of an earlier check of the same token when one was made
+in the last 10 minutes, with the time it was made and never as "now"; otherwise it says the read is unavailable.
 The creator of the token being checked comes from that same curve account: no extra call.
 
 Graduation Survival 2 adds three kinds of read, all read-only on the public mainnet RPC (the node of the token
@@ -259,6 +324,13 @@ check), with nothing signed:
 - `getTransaction` for every such transaction of the sample days (`longtail/kohorta.py`): whether it is a migration
   and which pool it created, so those days are a complete list.
 
+Since 10 December 2026 the first 10 buyers of each graduation are read from the chain as well
+(`longtail/firstbuyers.py`): the pool's own transaction history, oldest first from the graduation, through the
+transaction-history method of a paid Solana RPC provider. It is read-only, nothing is signed, and it runs as a
+nightly job on the server with that provider's key, so it is not part of the keyless run above. Who bought is taken from the
+token balances before and after each transaction, never from the fee payer. The check page shows those buyers
+with their earlier record, and https://memesonar.app/hackathon/wallets is built from them.
+
 ## Limits
 
 - It measures and does not trade. Data, not financial advice.
@@ -267,7 +339,8 @@ check), with nothing signed:
 - pump.fun is 99.5% of the sample (9 December 2026). letsbonk and bags have only a few graduations: a gap in our
   discovery, not a finding about those launchpads.
 - Survival after 30, 60 and 90 days comes mostly from graduations found late and counted from the day they were
-  found. It is shown as a likely range, and only when enough of them are old enough.
+  found. It is shown as a likely range, and only when enough of them are old enough: on 14 December 2026 none of the
+  three has a value yet (the first is due about 5 January 2027).
 - Creator numbers are a lower bound (only graduations the tracker saw), and the creator wallet on pump.fun can
   change.
 - Older months may hold only part of that month's graduations, so a difference between months should not be read

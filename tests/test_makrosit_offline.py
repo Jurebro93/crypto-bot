@@ -21,9 +21,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from makrosit import collect as C  # noqa: E402
+from makrosit import odbijanje as _OD  # noqa: E402
 from makrosit import tumac as T  # noqa: E402
 from ui import makrosit as U  # noqa: E402
 
+_OD.B = 40   # 18.12.: the bounce measurement runs inside every full pass of these tests; few resamples keep them fast
 FX = os.path.join(ROOT, "tests", "fixtures", "makro")
 NOW = 1796370815   # 2026-12-04 07:53 UTC, when the fixtures were read
 H, D = 3600, 86400
@@ -65,6 +67,63 @@ def fx(name):
         return f.read()
 
 
+# 17.12. (makrosit/likvkarta.py, makrosit/novac.py): made-up answers in the real shapes
+def bn_klines_1h():
+    """fapi /fapi/v1/klines 1h: the 48 hours up to NOW (the last one still open)."""
+    end = NOW // H * H
+    return [[(end - (47 - i) * H) * 1000, "50000", "50300", "49700", str(50000 + 10 * i), "1", 0, "1", 1, "1", "1", "0"]
+            for i in range(48)]
+
+
+def h6_csv():
+    """The Federal Reserve H.6 download (seriescolumn layout): M2 from 2013-07 to 2026-10, billions."""
+    rows = ['"Series Description","M2; Not seasonally adjusted","M2; Seasonally adjusted"', '"Unit:","Currency","Currency"',
+            '"Multiplier:","1e+09","1e+09"', '"Currency:","USD","USD"', '"Unique Identifier: ","H6/H6_M2/M2_N.M","H6/H6_M2/M2.M"',
+            '"Time Period","M2_N.M","M2.M"']
+    y, m, v = 2013, 7, 10700.0
+    while (y, m) <= (2026, 10):
+        rows.append(f"{y:04d}-{m:02d},{v - 5:.1f},{v:.1f}")
+        v *= 1.005
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return "\n".join(rows) + "\n"
+
+
+def ecb_csv():
+    rows = ["KEY,FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE"]
+    y, m, v = 2013, 1, 9800000.0
+    while (y, m) <= (2026, 10):
+        rows.append(f"BSI.M.U2,M,U2,{y:04d}-{m:02d},{v:.0f}")
+        v *= 1.004
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return "\n".join(rows) + "\n"
+
+
+def bitstamp(url):
+    start = int(re.search(r"start=(\d+)", url).group(1))
+    days = [start + i * D for i in range(1000) if start + i * D < NOW]
+    return {"data": {"pair": "BTC/USD", "ohlc": [{"timestamp": str(t), "close": f"{500 + (t - 1388534400) / D * 40:.2f}"}
+                                                  for t in days]}}
+
+
+# 18.12. (makrosit/odbijanje.py): daily spot candles since a start time, with falls and recoveries, and Fear & Greed
+def bn_klines_1d(url):
+    import math
+    start = int(re.search(r"startTime=(\d+)", url).group(1)) // 1000 // D * D
+    days = [start + i * D for i in range(1000) if start + i * D <= NOW]
+    out = []
+    for t in days:
+        k = t // D
+        c = 30000 * (1 + 0.35 * math.sin(k / 23.0) + 0.1 * math.sin(k / 5.0))
+        out.append([t * 1000, f"{c * 0.99:.2f}", f"{c * 1.03:.2f}", f"{c * 0.97:.2f}", f"{c:.2f}", "100", 0,
+                    f"{1e9 * (1 + 0.5 * math.sin(k / 3.0)):.0f}", 1, "1", "1", "0"])
+    return out
+
+
+def fng_all():
+    return {"name": "Fear and Greed Index", "data": [{"value": str(20 + (i * 7) % 60), "timestamp": str(NOW // D * D - i * D)}
+                                                      for i in range(2600)]}
+
+
 class Net:
     """collect._get replacement: URL -> fixture bytes; `down` hosts raise, every URL is recorded."""
 
@@ -77,6 +136,20 @@ class Net:
                            ("fred.stlouisfed", 500), ("deribit", 500), ("llama.fi", 500), ("coinbase", 500)):
             if host in url and host in self.down:
                 raise urllib.error.HTTPError(url, code, "blocked", {}, None)
+        if "/fapi/v1/klines" in url:
+            return json.dumps(bn_klines_1h()).encode()
+        if "interval=1d&limit=1000&startTime=" in url:
+            return json.dumps(bn_klines_1d(url)).encode()
+        if "alternative.me" in url and "limit=0" in url:
+            return json.dumps(fng_all()).encode()
+        if "data.binance.vision/data/" in url:   # the public archive (likvkarta): not published in this test
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        if "federalreserve.gov" in url:
+            return h6_csv().encode()
+        if "ecb.europa.eu" in url:
+            return ecb_csv().encode()
+        if "bitstamp.net" in url:
+            return json.dumps(bitstamp(url)).encode()
         if "fapi.binance.com" in url:
             if url.endswith("/fapi/v1/premiumIndex"):
                 return json.dumps(BINANCE["premiumIndex"]).encode()
@@ -174,6 +247,9 @@ def cg_volume(ex):
 
 
 def _cg(path):
+    if "market_cap_chart" in path:   # 17.12. (makrosit/novac.mcap_backfill)
+        day = NOW // D * D
+        return {"market_cap_chart": {"market_cap": [[(day - i * D) * 1000, 2.0e12 + i * 1e9] for i in range(365, -1, -1)]}}
     if "/volume_chart" in path:
         return cg_volume(path.split("/")[2])
     return json.loads(fx("cg_derivatives.json" if path == "/derivatives" else "cg_global.json"))
@@ -235,7 +311,8 @@ class TestSources(Base):
         for src in C.SOURCES:
             self.assertEqual(res.get(src), "ok", (src, res))
         self.assertNotIn("cg_deriv", res)            # Binance and Bybit worked: no CoinGecko fallback call
-        self.assertEqual(self.cg_calls, ["/global"] + [f"/exchanges/{x}/volume_chart?days=90" for x in C.CG_EXCHANGES])
+        self.assertEqual(self.cg_calls, ["/global"] + [f"/exchanges/{x}/volume_chart?days=90" for x in C.CG_EXCHANGES]
+                         + ["/global/market_cap_chart?vs_currency=usd&days=365"])   # 17.12.: weekly at most
         con = C.connect(self.db)
         _ts, kt = C.latest(con, "hl_kitovi")                                  # whales: 6 leaderboard rows read
         self.assertEqual(kt["n_accounts"], 6)
@@ -577,7 +654,7 @@ class TestSources(Base):
     def test_backfill_runs_once(self):
         net = Net()
         self.collect(net)
-        n1 = sum(1 for u in net.seen if "fundingRate?symbol" in u)
+        n1 = sum(1 for u in net.seen if "fundingRate?symbol" in u and "limit=200" not in u)   # not odbijanje's
         self.assertEqual(n1, 3)                                  # BTC, ETH, SOL once
         hl_hist = sum(1 for u in net.seen if "hyperliquid" in u)
         # metaAndAssetCtxs + one history per coin + clearinghouseState of the 6 whale accounts (hl_kitovi)
@@ -587,7 +664,7 @@ class TestSources(Base):
             self.collect(net2, now=NOW + i * H)
         self.assertEqual(sum(1 for u in net2.seen if "fundingRate?symbol" in u), 0)
         self.assertEqual(sum(1 for u in net2.seen if "granularity=86400" in u), 0)
-        self.assertTrue(all("limit=2" in u for u in net2.seen if "openInterestHist" in u))
+        self.assertTrue(all("limit=2" in u for u in net2.seen if "openInterestHist" in u and "period=1h" not in u))
         # a failed backfill is retried, but not every hour
         os.remove(self.db)
         down = Net(down={"fapi.binance.com", "hyperliquid", "coinbase"})
@@ -847,7 +924,10 @@ class TestPage(Base):
             self.assertIn("class=sb>", html)                       # long / short stacked bar
             self.assertIn("class=sc>", html)                       # the Fear & Greed scale
             self.assertIn(U.T[lang]["explain"], html)               # the clearly marked expander
-            self.assertEqual(html.count("<details class=mx>"), len(cs) + 1)   # + the "What moves together" section
+            # + the "What moves together" section and (17.12.) the liquidation heat map
+            self.assertEqual(html.count("<details class=mx>"), len(cs) + 3)   # + the correlations, the map, the bounces
+            self.assertIn("id=g-odb", html)
+            self.assertIn("id=lkv-c", html)
             self.assertEqual(html.count("<details class=edu>"), 7)  # "How the market really works"
             self.assertIn(U.T[lang]["g_edu"], html)
             self.assertIn(U.T[lang]["today"], html)

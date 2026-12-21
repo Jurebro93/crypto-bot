@@ -55,7 +55,9 @@ RETIRED_JOBS = ("learn", "learn6", "exits", "shadow", "masovno", "postai", "corr
 STILL_JOBS = ["exits_rb", "market", "usage", "makrosit", "makrosit_ws", "trziste", "zapis", "raspon", "web", "events",
               "evreport", "trosak", "kriticar", "kriticar_dan", "kriticar_dubinski", "kriticar_trziste", "tocnost",
               "tokenstranice", "osobe", "hkanaliza",   # 9.12. (HK-ANALIZA): the hackathon analysis, light
-              "helius"]   # 10.12. (Helius plan): first buyers and the first 30 minutes, night only, light
+              "helius",   # 10.12. (Helius plan): first buyers and the first 30 minutes, night only, light
+              "nalazi",   # 15.12. (research/nalazi.py): the owner's findings summary, read-only, light
+              "bubblemaps"]   # 16.12. (research/bubblemaps.py): the Bubblemaps KOL list, one X read, then read-only
 
 # what replaces the real programs while a block of start.sh runs: python3 writes its arguments down and ends the
 # background loop it was called from; "python3 -c" (a switch read) answers with $SWITCH_RC; the third sleep of a loop ends it
