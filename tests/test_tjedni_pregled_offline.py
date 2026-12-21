@@ -731,7 +731,7 @@ class Page(Base):
         self.assertIn(f'href="/token/{MINT}"', body)
         self.assertEqual(body.count(MINT), 1)
         self.assertIn("Skupljanje: 3 sati tog tjedna prošlo je bez ijednog novog tokena.", body)
-        self.assertIn("Rug: preskočeno kandidata: 1. Cijena prije pada nije potvrđena.", body)
+        self.assertIn("Rug: 1 kandidata preskočeno jer cijena prije pada nije potvrđena.", body)
         for css in ("height:60vh", "font-size:16px", "min-height:44px", "width:100%", "flex-wrap:wrap"):
             self.assertIn(css, body)
         _t, hr = PS.page({"tjedan": "2026-12-14", "lang": "hr", "imena": "1"})

@@ -75,7 +75,7 @@ def _why(code, w):
         "rupa": f"Skupljanje: {h} sati tog tjedna prošlo je bez ijednog novog tokena.",
         "prvi_tjedan": "Tjedan prije: pouzdano mjerimo tek od 7.12.2026., pa ovaj pregled nema broj za sedam dana.",
         "rug_nema_ocitanja": "Rug: za tokene tog tjedna nema minutnih očitanja.",
-        "rug_preskocen": f"Rug: preskočeno kandidata: {c}. Cijena prije pada nije potvrđena.",
+        "rug_preskocen": f"Rug: {c} kandidata preskočeno jer cijena prije pada nije potvrđena.",
         "kol_nema": "Pozivi influencera: taj tjedan nema izmjerenih prvih poziva.",
     }.get(code)
 
