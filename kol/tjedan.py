@@ -263,7 +263,9 @@ def worklist(con, s7, now, max_tokens):
     `max_tokens` tokens are listed, plus the due calls of every other X account on those same tokens, so one request
     serves every account that called the token. A call dict: handle, token, ts, p0, r24h, source, tries.
     Whole lists are read only for the accounts of the first loop (stats "read"); the other callers of a listed token
-    are read by that token alone (clean_of_token; stats "extra" = their calls)."""
+    are read by that token alone (clean_of_token; stats "extra" = their calls). Those calls carry "attached": they
+    ride on the token's shared request and never get a request of their own (measure_pool), so the old calls of other
+    accounts cannot spend the night of the accounts that are first in order()."""
     end = now - D7 - H
     hs = order(con, s7, now)
     known = set(hs)
@@ -300,7 +302,7 @@ def worklist(con, s7, now, max_tokens):
                 continue
             row = rows.get(h)
             row = (row[0], row[1], row[2] or 0, row[3]) if row else None
-            c = {"token": token, "ts": ts, "p0": p0, "r24h": r24h, "source": source, "handle": h}
+            c = {"token": token, "ts": ts, "p0": p0, "r24h": r24h, "source": source, "handle": h, "attached": True}
             if is_due(c, row, now):
                 c["tries"] = row[2] if row is not None and row[0] == ts else 0
                 calls.append(c)
@@ -416,7 +418,8 @@ class Noc:
     def measure_pool(self, pool, calls):
         """{handle: (stanje, r7d)} of `calls` (one token) on one pool, or None when GeckoTerminal was busy. One request
         for the latest mark; a call whose mark lies before a full answer gets its own request when the cap allows
-        ('ponovi' = nothing may be written for it tonight)."""
+        ('ponovi' = nothing may be written for it tonight). An attached call (worklist: another account on a listed
+        token) never gets its own request: outside the shared candles it stays due until its account's turn."""
         got = self.candles(pool, max(c["ts"] for c in calls) + D7 + H)
         if got is None:
             return None
@@ -425,7 +428,7 @@ class Noc:
             mark = c["ts"] + D7
             used = got
             st, r = ocijeni(used, mark, c["p0"])
-            if st == "ponovi":
+            if st == "ponovi" and not c.get("attached"):
                 try:
                     used = None if self._stopped else self.candles(pool, mark + H)
                 except _Stop:

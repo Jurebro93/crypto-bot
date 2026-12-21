@@ -710,6 +710,30 @@ class Posao(unittest.TestCase):
         self.assertEqual((noc.req, noc.n["ok"]), (1, 6))                  # one request served all six
         self.assertAlmostEqual(self.rows()[("drugi0", t)][1], 1.0)        # 4.0 / 2.0 - 1
 
+    def test_old_callers_of_a_popular_token_do_not_take_the_first_accounts_night(self):
+        pop, ts = self.one("GGMCRYPTO", "POP", age=8)                    # the newest call: the first token of the night
+        mine = [pop] + [self.one("GGMCRYPTO", f"G{j}", age=9 + j)[0] for j in range(5)]
+        for i in range(150):                                             # 150 other accounts called it long before:
+            call(self.con, f"s{i}", pop, f"stari{i}", NOW - (60 + i) * D, p0=2.0)   # outside the shared 1,000 hours
+        for t in mine:
+            self.candles["P" + t[:8]] = hourly(NOW - 300 * D, NOW + 2 * D, close=4.0)
+        os.environ["SVJEDODZBA_7D_NOC"] = "6"
+        noc = self.run_job()
+        r = self.rows()
+        self.assertEqual({t for h, t in r if h == "GGMCRYPTO"}, set(mine))   # every token of the first account
+        self.assertEqual((noc.req, noc.done, noc.n["ok"], noc.n["ponovi"]), (6, 6, 6, 150))
+        self.assertEqual([p for p, *_ in self.asked], ["P" + t[:8] for t in mine])   # one request a token, no more
+        self.assertEqual([h for h, t in r if h != "GGMCRYPTO"], [])     # nothing written for a call nobody measured
+        del self.asked[:]
+        noc = self.run_job(NOW + D)                                      # GGMCRYPTO is covered: their own turn
+        self.assertEqual(noc.req, 6)
+        r = self.rows()
+        own = sorted(h for h, t in r if h != "GGMCRYPTO")
+        self.assertEqual(len(own), 46)                                   # 41 inside the shared 1,000 hours of the
+        #                                                                   latest of them, then one request each
+        for h in own:
+            self.assertEqual(r[(h, pop)][1:3], (1.0, "ok"))              # 4.0 / 2.0 - 1
+
     def test_a_call_without_a_call_price_is_measured_once_it_has_one(self):
         t, ts = self.one(p0=None)
         self.candles["P" + t[:8]] = hourly(NOW - 30 * D, NOW, close=2.0)
