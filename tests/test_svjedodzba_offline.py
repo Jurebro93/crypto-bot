@@ -435,10 +435,11 @@ class Posao(unittest.TestCase):
     def test_full_answer_later_than_the_mark_writes_nothing_and_asks_for_that_call(self):
         t, ts = self.one("ana", "DENSE", age=60, p0=1.0)
         call(self.con, "b1", t, "bruno", NOW - 8 * D, p0=1.0)
-        self.candles["P" + t[:8]] = hourly(NOW - 80 * D, NOW, close=4.0)
-        os.environ["SVJEDODZBA_7D_NOC"] = "1"
+        fill, _ = self.one("ana", "FILL", age=9)                         # no candles: its request and its pool lookup
+        self.candles["P" + t[:8]] = hourly(NOW - 80 * D, NOW, close=4.0)  # leave one request of the night's three, and
+        os.environ["SVJEDODZBA_7D_NOC"] = "3"                            # both accounts are read whole (2 tokens < 3)
         noc = self.run_job()
-        self.assertEqual(set(self.rows()), {("bruno", t)})               # 1000 candles do not reach ana's mark
+        self.assertEqual(set(self.rows()), {("ana", fill), ("bruno", t)})   # 1000 candles do not reach ana's mark
         self.assertEqual(noc.n["ponovi"], 1)
         os.environ["SVJEDODZBA_7D_NOC"] = "5"
         self.run_job()
@@ -446,6 +447,22 @@ class Posao(unittest.TestCase):
         self.assertEqual(self.rows()[("ana", t)][1:3], (3.0, "ok"))
         self.assertEqual(T.ocijeni(hourly(NOW - 10 * D, NOW)[:5], NOW - 30 * D, 1.0, limit=5), ("ponovi", None))
         self.assertEqual(T.ocijeni(hourly(NOW - 10 * D, NOW)[:5], NOW - 30 * D, 1.0), ("bez_cijene", None))
+
+    def test_a_newer_call_of_another_account_does_not_move_the_shared_request_out_of_reach(self):
+        t, ts = self.one("GGMCRYPTO", "DENSE", age=60, p0=1.0)
+        call(self.con, "n1", t, "novi", NOW - 8 * D, p0=1.0)             # 52 days later: one answer cannot hold both
+        call(self.con, "b1", t, "blizu", ts + 5 * H, p0=2.0)             # a few hours later: the same answer serves it
+        self.candles["P" + t[:8]] = hourly(NOW - 80 * D, NOW, close=4.0)
+        os.environ["SVJEDODZBA_7D_NOC"] = "1"                            # GGMCRYPTO lists the token, the others ride
+        noc = self.run_job()
+        self.assertEqual([a[3] for a in self.asked], [ts + 5 * H + 7 * D + H])
+        r = self.rows()
+        self.assertEqual(set(r), {("GGMCRYPTO", t), ("blizu", t)})        # the listed account is measured tonight
+        self.assertEqual((r[("GGMCRYPTO", t)][1:3], r[("blizu", t)][1:3]), ((3.0, "ok"), (1.0, "ok")))
+        self.assertEqual((noc.req, noc.n["ok"], noc.n["ponovi"]), (1, 2, 1))
+        self.assertEqual(T.shared_before([{"ts": 5}, {"ts": 9}]), 9 + 7 * D + H)   # no attached call: the latest mark
+        self.run_job(NOW + D)                                            # GGMCRYPTO is covered; novi's own turn
+        self.assertEqual(self.rows()[("novi", t)][1:3], (3.0, "ok"))
 
     def test_first_call_changed_updates_the_row_to_the_new_post(self):
         t, ts = self.one(age=12, p0=1.0)

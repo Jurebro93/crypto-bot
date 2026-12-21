@@ -312,6 +312,18 @@ def worklist(con, s7, now, max_tokens):
     return work, {"accounts": len(hs), "read": len(read), "left": len(left), "extra": extra}
 
 
+def shared_before(calls):
+    """`before` of a token's one shared request. Without attached calls: the latest mark + 1 h. An attached call
+    (another account on a listed token) may move it later only as far as every call of the listed accounts that the
+    request would have served still lies inside a full answer, so a newer call of another account never costs the
+    accounts that are first in order() a second request."""
+    own = [c["ts"] + D7 for c in calls if not c.get("attached")] or [c["ts"] + D7 for c in calls]
+    span = (LIMIT - 1) * H - DAN                 # a full answer reaches back at least this far before `before`
+    b_own = max(own) + H
+    reach = min(m for m in own if m >= b_own - span) + span
+    return max(m + H for m in own + [c["ts"] + D7 for c in calls] if m + H <= reach)
+
+
 # ---------- the night pass --------------------------------------------------------------------------------------------
 
 NO_ANSWER = object()     # other_pool: the lookup itself got no answer
@@ -420,12 +432,17 @@ class Noc:
         for the latest mark; a call whose mark lies before a full answer gets its own request when the cap allows
         ('ponovi' = nothing may be written for it tonight). An attached call (worklist: another account on a listed
         token) never gets its own request: outside the shared candles it stays due until its account's turn."""
-        got = self.candles(pool, max(c["ts"] for c in calls) + D7 + H)
+        before = shared_before(calls)
+        got = self.candles(pool, before)
         if got is None:
             return None
         out = {}
         for c in calls:
             mark = c["ts"] + D7
+            if mark + H > before:                # an attached call later than the shared request: not read tonight
+                c["_low"] = False
+                out[c["handle"]] = ("ponovi", None)
+                continue
             used = got
             st, r = ocijeni(used, mark, c["p0"])
             if st == "ponovi" and not c.get("attached"):
