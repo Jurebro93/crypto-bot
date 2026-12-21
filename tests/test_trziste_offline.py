@@ -266,7 +266,8 @@ class Run(unittest.TestCase):
         self.assertIn("/trziste", html.INTRO)
         self.assertIsNotNone(glossary.page_key("/trziste"))
         from ui import tokens
-        self.assertIn('href="/trziste"', tokens.TRZISTE_LINK)
+        # 21.12. (val 2, integration): the link under the token list opens the block, as the token page's link does
+        self.assertIn('href="/trziste?d=90#trziste-tokeni"', tokens.TRZISTE_LINK)
 
     def test_mcp_tool(self):
         from ui import mcpapi

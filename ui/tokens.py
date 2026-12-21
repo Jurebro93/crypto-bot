@@ -522,7 +522,9 @@ EMPTY_OFF = "Popis midcap tokena se trenutno ne puni: sakupljač je isključen."
 DUGO_LINK = ('<p class="ms-hint r-pri" style="margin-top:14px"><a class="ms-acc" href="/dugorocno">Dugoročni</a>: stariji tokeni '
              's ocjenom preživljavanja, poseban popis.</p>')
 # 20.11. (market/trziste.py): the tokens against BTC, Fear & Greed and the meme platforms' volume
-TRZISTE_LINK = ('<p class="ms-hint r-pri"><a class="ms-acc" href="/trziste">Tržište i tokeni</a>: prate li tokeni BTC, i kad se '
+# 21.12. (val 2, integration): that analysis is now the closed last block of /trziste (ui/trziste.blok), which arrives
+# open when a range is asked for, so the link goes straight to it, as the block on a token's page does
+TRZISTE_LINK = ('<p class="ms-hint r-pri"><a class="ms-acc" href="/trziste?d=90#trziste-tokeni">Tržište i tokeni</a>: prate li tokeni BTC, i kad se '
                 'događaju skokovi i padovi.</p>')
 
 LONGTAIL_LINK = ('<p class="ms-hint r-pri"><a class="ms-acc" href="/hr/prezivljavanje-nakon-bondanja">Preživljavanje nakon '

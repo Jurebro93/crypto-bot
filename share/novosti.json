@@ -1,5 +1,10 @@
 [
  {
+  "datum": "2026-12-21",
+  "naslov": "Aplikacija: tokeni, influenceri i tržište jednostavnije posloženi",
+  "tekst": "U aplikaciji su tokeni sada jedna lista s četiri pogleda: u rasponu sada, najveći, novi i BNB. Novčanici su drugi pogled iste stranice, prekidač Tokeni | Novčanici je na vrhu. Influenceri imaju dva pogleda, ljestvicu poziva i makro račune, a pod ljestvicom je novi dio „Moć poziva na većim tokenima”: koliko se veći token pomaknuo dan nakon objave pojedinog računa. Stranica Tržište prvo pokazuje stanje tržišta, a zatim analizu. Stare poveznice i dalje rade, a javne stranice su ostale iste."
+ },
+ {
   "datum": "2026-12-18",
   "naslov": "Makro situacija: kad se cijena odbila nakon pada (BTC i ETH)",
   "tekst": "Na stranici makro situacije je novi odjeljak za Bitcoin i Ethereum od 2021.: svaki dan kad je cijena bila 10 % ili više ispod vrha zadnjih 30 dana, je li prvo porasla 10 % ili pala za još toliko. Uz to piše jesu li funding, promet, strah i pohlepa, dubina pada i novčana masa tih dana išta najavili, uz provjeru na novijim godinama, te kako ti znakovi izgledaju danas. Prvi rezultat: nijedan znak nije prošao provjeru, pa se dno iz ovih brojki ne može pouzdano pogoditi. Sve je povijesno mjerenje, nije financijski savjet."
