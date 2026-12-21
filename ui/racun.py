@@ -10,9 +10,7 @@ of tokens, influencers, wallets or the market live here, one tap away.
 The page is built once and cached for everyone (run_ui.route), so the rows are filtered the way the old menu was: the
 admin column carries class adm-only (run_ui strips it from every copy that does not go to an admin), the owner's group
 also own-only (stripped for an admin who is not the owner); the pages themselves keep their own checks on the server.
-Rows a role cannot open carry r-pri / r-adm (ui/html._role_cls) and are hidden for that role.
-
-Not built here (not approved, not asked for): followed tokens and alerts; there is no placeholder for them either."""
+Rows a role cannot open carry r-pri / r-adm (ui/html._role_cls) and are hidden for that role."""
 from ui import html as H
 from ui.html import esc
 

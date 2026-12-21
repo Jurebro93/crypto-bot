@@ -619,5 +619,70 @@ class WalletSection(Page):
         self.assertNotIn("%", text(pg["hr"]).split("Što je bilo nakon")[1].split("Kako čitati")[0])
 
 
+
+MENU_PROBE = """
+import json, sys
+sys.path.insert(0, %r)
+from ui import html as H, racun
+print(json.dumps({"pod": H.POD["/racun"], "tiho": sorted(H._TIHO), "str": sorted(H._STR), "izravno": H.izravno("/racun"),
+                  "stablo": H.stablo(), "pages": H._pages_json(), "racun": racun.page()[1],
+                  "side": H.side_menu(H.nav_item("/racun"), "/racun"), "bar": H.bottom_bar("/racun", H.nav_item("/racun")),
+                  "upz": H.strana("/upozorenja"), "top": H.top_of("/upozorenja")}))
+"""
+
+
+class Menu(unittest.TestCase):
+    """The menu constants are built at import: one fresh interpreter per value of the switch."""
+
+    @classmethod
+    def setUpClass(cls):
+        import subprocess
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        cls.out = {}
+        for mode in (None, "0", "admin", "1"):
+            env = {k: v for k, v in os.environ.items() if k != "UPOZORENJA"}
+            if mode is not None:
+                env["UPOZORENJA"] = mode
+            r = subprocess.run([sys.executable, "-c", MENU_PROBE % root], env=env, capture_output=True, text=True, cwd=root)
+            assert r.returncode == 0, r.stderr[-2000:]
+            cls.out[mode] = json.loads(r.stdout)
+
+    def test_unset_and_admin_leave_the_menu_as_it_was(self):
+        off = self.out[None]
+        self.assertEqual(off["pod"][:3], ["/postavke", "/novo", "/nas-token"])
+        self.assertNotIn("upozorenja", json.dumps(off).lower())
+        self.assertIsNone(off["upz"])
+        for mode in ("0", "admin"):
+            self.assertEqual(self.out[mode], off, mode)                        # every probe byte for byte
+
+    def test_everyone_mode_adds_one_row_under_racun(self):
+        off, on = self.out[None], self.out["1"]
+        self.assertEqual(on["pod"], ["/upozorenja"] + off["pod"])
+        self.assertEqual(on["upz"]["name"], "Upozorenja")
+        self.assertEqual(on["top"], "/racun")
+        self.assertEqual([h for h in on["izravno"] if h != "/upozorenja"], off["izravno"])
+        self.assertEqual(on["izravno"].index("/upozorenja") + 1, on["izravno"].index("/postavke"))
+        self.assertEqual(on["racun"].count('href="/upozorenja"'), 1)
+        self.assertIn(">Upozorenja<", on["racun"])
+        self.assertNotIn("data-novo>novo</span></a>", on["racun"].split('href="/upozorenja"')[1].split("</a>")[0] + "</a>")
+        self.assertEqual(on["str"], off["str"])                                # no card in the search list
+        self.assertEqual(on["pages"], off["pages"])
+        self.assertEqual(on["bar"], off["bar"])
+
+    def test_no_network_ai_or_sending_in_the_package(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        files = [os.path.join(root, "upozorenja", n) for n in ("__init__.py", "store.py", "raspon.py", "novcanici.py")]
+        files.append(os.path.join(root, "ui", "upozorenja.py"))
+        for f in files:
+            with open(f, encoding="utf-8") as fh:
+                src = fh.read()
+            for bad in ("urllib", "requests", "http.client", "socket", "smtplib", "report.mail", "telegram", "anthropic",
+                        "openai", "helius", "subprocess", "zonewatch", "trade.executor", "pravi_novac", "from wallets",
+                        "DROP ", "DELETE "):
+                self.assertNotIn(bad, src, (os.path.basename(f), bad))
+        with open(os.path.join(root, "upozorenja", "__init__.py"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read().count("os.environ"), 1)                 # the one switch
+
+
 if __name__ == "__main__":
     unittest.main()
