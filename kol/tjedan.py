@@ -57,9 +57,10 @@ CREATE INDEX IF NOT EXISTS call7_token ON call7 (token);
 
 
 def db_path():
-    """svjedodzba.db in the directory of kol.db (the persistent disk in production)."""
+    """svjedodzba.db in the directory of kol.db (the persistent disk in production). The place is read at call time,
+    as ui/public._kol_db does, so a page and the job always mean the same directory."""
     from kol import store
-    return os.path.join(os.path.dirname(os.path.abspath(store.DB)), "svjedodzba.db")
+    return os.path.join(os.path.dirname(os.path.abspath(os.environ.get("KOL_DB") or store.DB)), "svjedodzba.db")
 
 
 def connect(path=None):
@@ -73,7 +74,7 @@ def connect(path=None):
 def kol_ro(path=None):
     """kol.db read-only (the job never writes it). None when the file is missing."""
     from kol import store
-    path = os.path.abspath(path or store.DB)
+    path = os.path.abspath(path or os.environ.get("KOL_DB") or store.DB)
     if not os.path.exists(path):
         return None
     return sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=60)

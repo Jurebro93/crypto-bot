@@ -728,5 +728,244 @@ class Kartica(unittest.TestCase):
         self.assertEqual(S.line([], {}, "hr", NOW), "")
 
 
+def site_db(path):
+    """ana: 12 clean calls (3 to 25 days old) + one late call; bruno: 5 clean calls; CookerFlips (on the Bubblemaps
+    list): 4 clean calls. All three have a public profile."""
+    import json
+    con = kstore.connect(path)
+    for i in range(12):
+        call(con, f"a{i}", tok(f"AN{i:02d}"), "ana", NOW - (3 + 2 * i) * D, r1=0.1 if i % 3 else -0.1,
+             r24=None if i == 5 else (0.4 if i % 2 else -0.4), mx=0.5)
+    call(con, "alate", tok("ALATE"), "ana", NOW - 14 * D, pre=2.0)
+    for i in range(5):
+        call(con, f"b{i}", tok(f"BR{i:02d}"), "bruno", NOW - (9 + i) * D)
+    for i in range(4):
+        call(con, f"c{i}", tok(f"CF{i:02d}"), "CookerFlips", NOW - (10 + i) * D, r24=0.2)
+    con.executemany("INSERT INTO kols (handle, name, followers, score, stats, bot) VALUES (?,?,?,?,?,0)",
+                    [(h, h.title(), 5000, sc, json.dumps({"measured": m, "hit_rate": 0.5, "med_max24": 0.5,
+                                                          "rug_rate": 0.0}))
+                     for h, sc, m in (("ana", 60, 12), ("bruno", 50, 5), ("CookerFlips", 40, 4))])
+    con.commit()
+    return con
+
+
+def fill7(path, con, handle, skip=()):
+    """A 7-day row for every clean call of the handle that is 7 days old: +50 %, -20 %, not traded, no price in turn."""
+    s7 = T.connect(path)
+    n = 0
+    for i, c in enumerate(reversed(KS.clean_calls(con, handle, now=NOW))):
+        if c["ts"] > NOW - 7 * D or c["token"] in skip:
+            continue
+        r, st = ((0.5, "ok"), (-0.2, "ok"), (None, "bez_trgovanja"), (None, "bez_cijene"))[i % 4]
+        s7.execute("INSERT OR REPLACE INTO call7 (handle, token, ts, r7d, stanje, pool) VALUES (?,?,?,?,?,'P')",
+                   (handle, c["token"], c["ts"], r, st))
+        n += 1
+    s7.commit()
+    s7.close()
+    return n
+
+
+class _Stranice(unittest.TestCase):
+    ENV = ("SVJEDODZBA_JAVNO", "SVJEDODZBA_OZNAKA", "SVJEDODZBA_OZNAKA_BEZ", "KOL_DB", "RENDER_EXTERNAL_URL")
+
+    def setUp(self):
+        from ui import javniteret, kolsummary, public
+        self.public = public
+        self._tmp = tempfile.TemporaryDirectory()
+        self.kol = os.path.join(self._tmp.name, "kol.db")
+        self.s7 = os.path.join(self._tmp.name, "svjedodzba.db")
+        self._env = {k: os.environ.pop(k, None) for k in self.ENV}
+        os.environ["KOL_DB"] = self.kol
+        os.environ["RENDER_EXTERNAL_URL"] = "https://example.com"
+        self.con = site_db(self.kol)
+        self._clock = mock.patch.object(time, "time", lambda: float(NOW))    # frozen clock
+        self._clock.start()
+        self._forget = lambda: (public._cache.clear(), KS._BASE.clear(), kolsummary._VCACHE.clear(),
+                                javniteret.forget())
+        self._forget()
+
+    def tearDown(self):
+        self._clock.stop()
+        self.con.close()
+        for k, v in self._env.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+        self._forget()
+        self._tmp.cleanup()
+
+
+class JavniProfil(_Stranice):
+    """Step 3: ui/public.profile(). Off = byte for byte as before; on = only the named profile's body changes."""
+
+    def page(self, handle, lang="en"):
+        self._forget()
+        return self.public.profile(handle, lang)
+
+    def pages(self):
+        return {(h, lang): self.page(h, lang) for h in ("ana", "bruno", "CookerFlips") for lang in ("en", "hr")}
+
+    def test_switches_unset_nothing_runs_and_the_pages_are_as_without_the_file(self):
+        before = self.pages()
+        self.assertTrue(all(before.values()))
+        for h in ("ana", "bruno", "CookerFlips"):
+            fill7(self.s7, self.con, h)
+        boom = mock.Mock(side_effect=AssertionError("ui/svjedodzba must not run with the switches unset"))
+        names = [n for n in dir(S) if callable(getattr(S, n)) and getattr(getattr(S, n), "__module__", "") == S.__name__]
+        self.assertGreaterEqual(len(names), 12)
+        with mock.patch.multiple(S, **{n: boom for n in names}):
+            self.assertEqual(self.pages(), before)
+        boom.assert_not_called()
+        for env in ("SVJEDODZBA_JAVNO", "SVJEDODZBA_OZNAKA"):                # an empty value is unset too
+            os.environ[env] = ""
+        with mock.patch.multiple(S, **{n: boom for n in names}):
+            self.assertEqual(self.pages(), before)
+        os.environ["SVJEDODZBA_OZNAKA"] = "app"                              # the app's value changes no public page
+        os.environ["SVJEDODZBA_JAVNO"] = "1"                                 # and "1" names no handle
+        self.assertEqual(self.pages(), before)
+        self.assertEqual((len(self.public.L["en"]["ccols"]), len(self.public.L["hr"]["ccols"])), (7, 7))
+        self.assertNotIn(">7 d<", "".join(before.values()))
+        self.assertNotIn("Bubblemaps", "".join(before.values()))
+
+    def test_a_named_handle_changes_only_that_profile(self):
+        before = self.pages()
+        n = fill7(self.s7, self.con, "ana")
+        fill7(self.s7, self.con, "bruno")
+        os.environ["SVJEDODZBA_JAVNO"] = "ANA"
+        after = self.pages()
+        for key in before:
+            if key[0] != "ana":
+                self.assertEqual(after[key], before[key], key)
+        en, hr = after[("ana", "en")], after[("ana", "hr")]
+        self.assertNotEqual(en, before[("ana", "en")])
+        self.assertEqual(n, 10)                                              # 12 clean calls, 2 younger than 7 days
+        # the card sits directly before the calls table, inside "More"
+        card = "<h2 class=s id=card>Report card: 1 hour, 1 day and 7 days after the call</h2>"
+        self.assertEqual(en.count(card), 1)
+        self.assertLess(en.index("<details class=fp-more id=more>"), en.index(card))
+        self.assertLess(en.index(card), en.index("<h2 class=s id=calls>"))
+        between = en[en.index(card):en.index("<h2 class=s id=calls>")]
+        self.assertIn("10 tokens this account called from 2026-11-25 to 2026-12-13, one call per token.", between)
+        self.assertIn("After 1 hour: 7 higher, 3 lower, 0 without a price.", between)
+        self.assertIn("After 1 day: 4 higher, 5 lower, 1 without a price.", between)
+        self.assertIn("After 7 days: 3 higher, 3 lower, 2 not traded, 2 without a price.", between)
+        self.assertIn("In that period the account called 11 tokens. 10 are counted here.", between)   # + the late one
+        self.assertNotIn("%", between)
+        self.assertIn("<h2 class=s id=card>Svjedodžba: 1 sat, 1 dan i 7 dana nakon poziva</h2>", hr)
+        self.assertIn("Nakon 7 dana: 3 skuplje, 3 jeftinije, 2 se nije trgovalo, 2 bez cijene.", hr)
+        # the first-screen line: after the verdict block, before the chart, linking to the card
+        line = ("<p class=mut>A week after the call: 3 of 10 tokens priced higher, 2 not traded. "
+                "<a href=#card>Details</a></p>")
+        self.assertEqual(en.count(line), 1)
+        self.assertLess(en.index("<div class=fp id=follow>"), en.index(line))
+        self.assertLess(en.index(line), en.index("<details class=fp-more id=more>"))
+        self.assertEqual(before[("ana", "en")], en.replace(line, "").replace(between, "").replace(
+            '<a href="#card">report card</a> · ', "").replace("More: report card, ", "More: ").replace(
+            self._head(en), self._head(before[("ana", "en")])).replace(
+            self._body(en), self._body(before[("ana", "en")])))
+        self.assertIn('<a href="#card">svjedodžba</a> · ', hr)
+        # the table: 8 header cells, 5 of them right-aligned, the 7 d cell right after the 24 h cell
+        self.assertEqual(self._head(en), "<th>Date</th><th>Token</th><th class=n>Market cap</th><th class=n>1 h</th>"
+                                         "<th class=n>24 h</th><th class=n>7 d</th><th class=n>24h peak</th><th>Post</th>")
+        self.assertIn("<th class=n>7 d</th><th class=n>Vrh 24 h</th>", hr)
+        rows = self._body(en).split("</tr>")[:-1]
+        self.assertEqual(len(rows), 12)
+        self.assertTrue(all(r.count("<td") == 8 for r in rows))
+        cells = [r.split("<td")[6] for r in rows]                            # newest first
+        self.assertEqual(sum("not yet" in c for c in cells), 2)
+        self.assertEqual(sum("+50%" in c for c in cells), 3)
+        self.assertEqual(sum("not traded" in c for c in cells), 2)
+        self.assertEqual(sum(">–<" in c for c in cells), 2)
+        self.assertEqual(sum("pos" in c for c in cells), 3)                  # = "3 higher" of the 7-day sentence
+        old_rows = self._body(before[("ana", "en")]).split("</tr>")[:-1]
+        for new, old in zip(rows, old_rows):                                 # every other cell is unchanged
+            cut = new.split("<td")
+            self.assertEqual("<td".join(cut[:6] + cut[7:]), old)
+
+    def _table(self, html):
+        t = html[html.index("<h2 class=s id=calls>"):]
+        return t[t.index("<table>"):t.index("</table>")]
+
+    def _head(self, html):
+        t = self._table(html)
+        return t[t.index("<tr>") + 4:t.index("</tr>")]
+
+    def _body(self, html):
+        t = self._table(html)
+        return t[t.index("<tbody>") + 7:t.index("</tbody>")]
+
+    def test_not_covered_yet_shows_one_sentence_and_no_line(self):
+        fill7(self.s7, self.con, "ana", skip=(tok("AN10"),))                 # a 23-day-old call has no row yet
+        os.environ["SVJEDODZBA_JAVNO"] = "ana"
+        en = self.page("ana")
+        self.assertIn("<h2 class=s id=card>Report card: 1 hour, 1 day and 7 days after the call</h2>"
+                      "<p class=mut>No call older than 7 days with a measured price yet.</p><h2 class=s id=calls>", en)
+        self.assertNotIn("A week after the call", en)
+        self.assertEqual(en.count(">measuring<"), 1)
+        os.remove(self.s7)                                                   # named, but the night job never ran
+        en = self.page("ana")
+        self.assertIn("No call older than 7 days with a measured price yet.", en)
+        self.assertEqual(en.count(">measuring<"), 10)
+
+    def test_title_canonical_robots_and_json_ld_do_not_change(self):
+        import re
+        before = self.pages()
+        for h in ("ana", "CookerFlips"):
+            fill7(self.s7, self.con, h)
+        os.environ["SVJEDODZBA_JAVNO"] = "ana,cookerflips"
+        os.environ["SVJEDODZBA_OZNAKA"] = "javno"
+        after = self.pages()
+
+        def meta(html):
+            head = html[:html.index("</head>")]
+            return (head, re.findall(r"<script type=\"application/ld\+json\">.*?</script>", html, re.S),
+                    re.findall(r"<meta name=\"?robots[^>]*>", html), re.findall(r"<link rel=\"?canonical[^>]*>", html),
+                    re.findall(r"<title>.*?</title>", html, re.S))
+        for key in before:
+            self.assertEqual(meta(after[key]), meta(before[key]), key)
+        self.assertNotEqual(after[("CookerFlips", "en")], before[("CookerFlips", "en")])
+        self.assertIn("noindex", before[("CookerFlips", "en")][:before[("CookerFlips", "en")].index("</head>")])
+        self.assertEqual(after[("bruno", "hr")], before[("bruno", "hr")])
+        for key in before:                                                   # no new address-shaped string
+            self.assertEqual(set(WALLET.findall(after[key])), set(WALLET.findall(before[key])), key)
+
+    def test_mark_only_with_javno_and_only_on_a_listed_profile(self):
+        before = self.pages()
+        mark_en = S.mark("CookerFlips", "en")
+        self.assertTrue(mark_en)
+        os.environ["SVJEDODZBA_OZNAKA"] = "javno"
+        after = self.pages()
+        for key in before:
+            if key[0] != "CookerFlips":
+                self.assertEqual(after[key], before[key], key)
+        en = after[("CookerFlips", "en")]
+        self.assertEqual(en.replace(mark_en, ""), before[("CookerFlips", "en")])    # one paragraph, nothing else
+        self.assertLess(en.index("<div class=fp id=follow>"), en.index(mark_en))    # below the verdict
+        self.assertLess(en.index(mark_en), en.index("<details class=fp-more id=more>"))
+        self.assertIn("Bubblemaps je 15.12.2026. ovaj račun stavio na popis", after[("CookerFlips", "hr")])
+        self.assertNotIn("id=card", en)                                      # independent of the card switch
+        os.environ["SVJEDODZBA_OZNAKA_BEZ"] = "cookerflips"
+        self.assertEqual(self.pages(), before)
+        del os.environ["SVJEDODZBA_OZNAKA_BEZ"]
+        fill7(self.s7, self.con, "CookerFlips")
+        os.environ["SVJEDODZBA_JAVNO"] = "CookerFlips"
+        en = self.page("CookerFlips")
+        self.assertIn("<p class=mut>The list does not say that any single call shown here was paid.</p>"
+                      "<p class=mut>Past measurements, not a forecast. Not financial advice.</p><h2 class=s id=calls>", en)
+        self.assertLess(en.index("A week after the call"), en.index(mark_en))       # line, then the mark, then the chart
+        os.environ["SVJEDODZBA_OZNAKA"] = "app"
+        en = self.page("CookerFlips")
+        self.assertNotIn("Bubblemaps", en)
+        self.assertNotIn("The list does not say", en)
+        self.assertIn("id=card", en)
+
+    def test_an_error_in_the_block_leaves_the_page_as_it_was(self):
+        before = self.page("ana")
+        fill7(self.s7, self.con, "ana")
+        os.environ["SVJEDODZBA_JAVNO"] = "ana"
+        with mock.patch.object(S, "card", side_effect=RuntimeError("x")):
+            self.assertEqual(self.page("ana"), before)
+
+
 if __name__ == "__main__":
     unittest.main()
