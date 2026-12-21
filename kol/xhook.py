@@ -14,7 +14,8 @@ import time
 import urllib.request
 
 API = "https://api.twitterapi.io/oapi/tweet_filter"
-DEFAULT = {"max_handles": 100, "interval_s": 30, "resync_h": 6, "tag": "memesonar", "max_value": 250}
+DEFAULT = {"max_handles": 100, "interval_s": 30, "resync_h": 6, "tag": "memesonar", "max_value": 250,
+           "samo_praceni": False}   # 14.12. (val 2, x-dubina): true = rules only for the real-money follows, for good
 
 
 def config(cfg):
@@ -138,7 +139,7 @@ def sync(con, cfg, api=None, now=None, log=print, force=False, only_followed=Fal
                 (json.dumps({"ts": now, "values": [v for _, v in want], "ids": ids, "handles": len(hs)}),))
     con.commit()
     log(f"xhook: twitterapi pravila: {len(want)} pravila za {len(hs)} računa, provjera svakih {c['interval_s']} s"
-        + (" (društveni prozor zatvoren: samo računi koje prati pravi novac)" if only_followed else ""))
+        + (" (samo računi koje prati pravi novac)" if only_followed else ""))
     return True
 
 

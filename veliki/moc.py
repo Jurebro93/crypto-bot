@@ -383,7 +383,13 @@ def run(now=None, log=print, path=None, mpath=None, xpath=None, get=None, paid=T
         try:
             toks, _short, _gone = replay.tokens(mcon, min_days=1)
             symmap, names = symbols(toks)
-            sw = sweep(con, toks, symmap, now, get=get, log=log) if paid else {}
+            try:   # 14.12. (val 2, x-dubina): deep-set tokens are searched first (same cap, same cadence, order only)
+                from kvaliteta import dubina
+                deep = dubina.mintovi()
+            except Exception:  # noqa: BLE001 - no deep set: today's order
+                deep = frozenset()
+            red = sorted(toks, key=lambda t: t["mint"] not in deep)   # stable: volume order kept inside both groups
+            sw = sweep(con, red, symmap, now, get=get, log=log) if paid else {}
             bought = [{"id": i, "handle": h, "ts": ts, "text": tx, "likes": lk, "views": vw, "followers": fo}
                       for i, h, ts, tx, lk, vw, fo in con.execute(
                           "SELECT id, handle, ts, text, likes, views, followers FROM posts WHERE ts>=?", (now - DAYS * D,))]

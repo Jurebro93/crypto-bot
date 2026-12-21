@@ -39,7 +39,9 @@
   "interval_s": 30,
   "resync_h": 6,
   "tag": "memesonar",
-  "max_value": 250
+  "max_value": 250,
+  "samo_praceni": false,
+  "_samo_praceni_1412": "14.12. (val 2, prijedlog 9): true = push pravila ostaju samo za račune koje prati račun pravog novca, ostala se isključuju (ne brišu se); false = kao dosad. Uključuje se najranije 23.12."
  },
  "reach": {
   "min_followers": 20000,
@@ -194,6 +196,8 @@
   "gate": true
  },
  "discover": {
+  "trazenje_novih": true,
+  "_trazenje_novih_1412": "14.12. (val 2, prijedlog 9): false = plaćeno traženje novih računa stoji (followup, winners, trending, graph); tjedna provjera profila poznatih računa radi uvijek. Ne mijenjati prije 23.12.; odluka vlasnika.",
   "daily_usd": 0.3,
   "win_x": 1.0,
   "win_hours": 48,
@@ -230,6 +234,18 @@
   },
   "_7_11": "7.11. retro: discover 54 % pogodak, 17 % ≥ +50 %, 21 pogodak po $ (najslabije); 0,8 → 0,3 $/dan"
  },
+ "dubina_x": {
+  "_": "14.12. (val 2, prijedlog 9): računi na X-u koji se čitaju u dubinu (kol/dubina_x.py). Odluka jednom tjedno, noću; popis vrijedi za čitanje timelinea tek od datuma primijeni_od. ukljuceno false = popis kao prije (tablica ostaje). Račun izlazi nakon promasaja odluka zaredom ispod pravila i vraća se sam; ništa se ne briše.",
+  "ukljuceno": true,
+  "primijeni_od": "2026-12-23",
+  "dani": 30,
+  "min_token_dana": 3,
+  "min_tokena": 2,
+  "najmanje": 100,
+  "cilj": 120,
+  "najvise": 150,
+  "promasaja": 2
+ },
  "timeline_twapi": {
   "every_min": 120,
   "_every_min_0112": "1.12. vlasnik (X 2 $/dan): 30 -> 120 min i core 300 -> 120 (najbolji po moći poziva svaki krug, ostali rotiraju sporije); vratiti kad dođu plaćeni korisnici",
@@ -242,6 +258,9 @@
   "reserve_usd": 0.5,
   "burst_usd": 0.03,
   "max_query_chars": 300,
+  "tjedno_d": 7,
+  "dubina_dan_usd": 0.75,
+  "_dubina_1412": "14.12. (val 2, prijedlog 9): dok popis računa u dubini vrijedi (dubina_x), računi izvan dubine dolaze na red jednom u tjedno_d dana, a čitanje timelinea (dubina + tjedna provjera) smije potrošiti najviše dubina_dan_usd dnevno. Povećanje stropa je odluka vlasnika.",
   "mrtvi": {
    "_": "11.11. (Jure, preporuka 4): račun bez ijednog poziva (kol.db calls, kind call) u zadnjih dani dana preskače se u krugu i čita se najviše jednom u svakih_h sati, da se ne izgubi račun koji je oživio; ništa se ne briše. Izuzeti: računi viđeni prvi put prije manje od dani dana (kols.first_seen) i vlasnikovi (praćeni na Autopilotu, kol/shillers.json). dani 0 = isključeno.",
    "dani": 14,

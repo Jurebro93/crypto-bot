@@ -80,10 +80,16 @@ def cmd_search(a, con=None, cfg=None):
         print(f"bondani: {type(e).__name__}: {e}", file=sys.stderr)
     from usage import xbudzet
     # 27.11. (vlasnik): priority 1 of the X budget first (calls on the tokens our watched wallets buy)
-    for name, fn in (("novcanici", novcanici_x.search),
-                     ("followup", collect.followup), ("timeline", collect.timeline), ("stars", collect.stars),
-                     ("winners", discover.winners), ("trending", trending.search), ("audit", discover.audit),
-                     ("graph", discover.graph)):
+    steps = (("novcanici", novcanici_x.search),
+             ("followup", collect.followup), ("timeline", collect.timeline), ("stars", collect.stars),
+             ("winners", discover.winners), ("trending", trending.search), ("audit", discover.audit),
+             ("graph", discover.graph))
+    # 14.12. (val 2, x-dubina; proposal 9): one switch pauses the paid search for NEW accounts. Shipped true = as
+    # before. The weekly profile check of known top accounts (audit) is not a search for new ones and always runs.
+    if not (cfg.get("discover") or {}).get("trazenje_novih", True):
+        steps = tuple(s for s in steps if s[0] not in NOVI_RACUNI)
+        print("search: traženje novih računa je pauzirano (prijedlog 9), preskačem " + ", ".join(NOVI_RACUNI))
+    for name, fn in steps:
         try:
             k = fn(con, cfg)
             con.commit()
@@ -94,6 +100,9 @@ def cmd_search(a, con=None, cfg=None):
         except Exception as e:
             print(f"search {name}: {type(e).__name__}: {e}", file=sys.stderr)
     return n
+
+
+NOVI_RACUNI = ("followup", "winners", "trending", "graph")   # the steps of cmd_search that look for new accounts
 
 
 def cmd_deleted(a, con=None, cfg=None):
@@ -246,9 +255,24 @@ def cmd_xhook(a, con=None, cfg=None):
     con, cfg = con or store.connect(), cfg or config()
     # 19.11.: outside the refresh window only the accounts the real-money account follows keep their X push rule
     # (their calls are entries of real money); every other rule is switched off once (xhook.sync only_followed)
-    r = xhook.sync(con, cfg, only_followed=not _social("kol_xhook"))
+    # 14.12. (val 2, x-dubina): xhook.samo_praceni keeps that mode on for good (shipped false = as before)
+    only = bool(xhook.config(cfg).get("samo_praceni")) or not _social("kol_xhook")
+    r = xhook.sync(con, cfg, only_followed=only)
     if r is None:
         print("xhook: nema TWITTERAPI_IO_KEY ili javnog URL-a, preskačem")
+
+
+def cmd_dubina_x(a, con=None, cfg=None):
+    """14.12. (val 2, x-dubina): the weekly decision which X accounts are read in depth (kol/dubina_x.py). Due once
+    an ISO week (or when the deep set of tokens was decided again); every other round it returns at once. No paid
+    call. Never raises: on any error the stored set stays in force."""
+    try:
+        from kol import dubina_x
+        con, cfg = con or store.connect(), cfg or config()
+        return dubina_x.odluci(con, cfg, javi_nije=getattr(a, "cmd", None) == "dubina-x")
+    except Exception as e:  # noqa: BLE001
+        print(f"dubina X: {type(e).__name__}: {e}", file=sys.stderr)
+        return None
 
 
 def cmd_chain(a, con=None, cfg=None):
@@ -289,8 +313,9 @@ def cmd_converge(a, con=None, cfg=None):
 # scoring (40+ min of CPU), traces, the GeckoTerminal measure, Helius flows and the deleted-posts check run only in
 # the night window (ops/heavy.NIGHT). KOL_FULL_ROUND=1 forces the full round at any hour.
 DAY_STEPS = ("cmd_collect", "cmd_chain", "cmd_xhook", "cmd_live", "cmd_snap", "cmd_converge", "cmd_crew")
-NIGHT_STEPS = ("cmd_collect", "cmd_chain", "cmd_xhook", "cmd_live", "cmd_snap", "cmd_converge", "cmd_score",
-               "cmd_rotacija", "cmd_traces", "cmd_measure", "cmd_flows", "cmd_deleted", "cmd_crew")
+# 14.12. (val 2, x-dubina): cmd_dubina_x right before the scoring (rounds have been killed inside or after it)
+NIGHT_STEPS = ("cmd_collect", "cmd_chain", "cmd_xhook", "cmd_live", "cmd_snap", "cmd_converge", "cmd_dubina_x",
+               "cmd_score", "cmd_rotacija", "cmd_traces", "cmd_measure", "cmd_flows", "cmd_deleted", "cmd_crew")
 
 
 # 19.11. (vlasnik: "stop spending resources on scraping influencers and Telegram channels ... once every 5 days. What
@@ -415,7 +440,7 @@ def main(argv=None):
     p.add_argument("--verbose", action="store_true")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("collect", "search", "search-round", "snap", "measure", "minute", "minute-loop", "flows", "score", "once",
-                 "live", "chain", "converge"):
+                 "live", "chain", "converge", "dubina-x"):
         sub.add_parser(name)
     lp = sub.add_parser("loop")
     lp.add_argument("--every", type=int, default=20, help="minuta između krugova")
@@ -437,7 +462,7 @@ def main(argv=None):
     {"collect": cmd_collect, "search": cmd_search, "snap": cmd_snap, "measure": cmd_measure, "flows": cmd_flows, "score": cmd_score,
      "top": cmd_top, "live": cmd_live, "loop": cmd_loop, "once": cycle, "backfill": cmd_backfill,
      "chain": cmd_chain, "converge": cmd_converge, "minute": cmd_minute, "minute-loop": cmd_minute_loop,
-     "search-round": cmd_search_round, "rotacija": cmd_rotacija}[a.cmd](a)
+     "search-round": cmd_search_round, "rotacija": cmd_rotacija, "dubina-x": cmd_dubina_x}[a.cmd](a)
 
 
 if __name__ == "__main__":
