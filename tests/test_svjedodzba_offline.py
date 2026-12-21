@@ -1089,8 +1089,8 @@ class AppProfil(_Stranice):
         self.assertIn("Not traded means almost nobody traded the token in the day before the 7-day mark", out)
         self.assertIn("In that period the account called 4 tokens. 4 are counted here.", out)
         self.assertIn("Past measurements, not a forecast. Not financial advice.", out)
-        self.assertIn("Bubblemaps listed this account on 15 Dec 2026 among accounts they say were paid repeatedly by "
-                      "one source. Their finding, not our measurement.", out)
+        self.assertIn("Bubblemaps listed this account on 15.12.2026 among accounts they say were paid repeatedly by "
+                      "one source. Their finding, not our measurement.", out)   # the app's English keeps the app's date
         self.assertIn(">Their post ↗</a>", out)
         self.assertIn("The list does not say that any single call shown here was paid.", out)
         for hr in ("Svjedodžba", "skuplje", "Njihova objava", "Popis ne govori"):
