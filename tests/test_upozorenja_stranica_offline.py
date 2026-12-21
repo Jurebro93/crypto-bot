@@ -154,7 +154,8 @@ class Http(unittest.TestCase):
             self.assertEqual(self.post("/upozorenja/ukljuci", name, {"m": A})[0], 404, name)
         code, _loc, body = self.get("/upozorenja", "Jure")
         self.assertEqual(code, 200)
-        self.assertIn("<h1 class=ms-h1>Upozorenja</h1>", body)
+        self.assertIn("<h1 class=ms-h1 translate=no>Upozorenja</h1>", body)
+        self.assertIn("<title>Upozorenja · MemeSonar</title>", body)
         self.assertIn("Javi mi za raspon", self.get(f"/upozorenja/gumb?m={A}", "Jure")[2])
         code, _loc, body = self.post("/upozorenja/ukljuci", "Jure", {"m": A})
         self.assertEqual(code, 200)
@@ -455,19 +456,22 @@ class Page(RSP.Base):
         self.assertIn("Još nemaš nijedno upozorenje za raspon.", html)
         self.assertFalse(os.path.exists(self.ldb) and os.path.getsize(self.ldb))
 
-    def test_whole_page_in_english_misses_only_the_title_pair(self):
+    def test_whole_page_in_english_needs_no_new_segment(self):
+        # the body is translate=no and the browser title is "<name of the page> · <site>", an entry that exists
         self.follow(A)
-        whole = run_ui.page(*UI.page("Ana", NOW), "/upozorenja")
+        tok = i18n.LANG.set("en")
+        try:
+            title, body = UI.page("Ana", NOW)
+            whole = run_ui.page(title, body, "/upozorenja")
+        finally:
+            i18n.LANG.reset(tok)
+        self.assertEqual(title, "Alerts")
         base = run_ui.page("Račun", "<p>x</p>", "/racun")
-        miss, _ = RSP.walk_en(whole)
+        miss, out = RSP.walk_en(whole)
         miss0, _ = RSP.walk_en(base)
-        # the body adds no segment; what the page's name needs is the pair list the module states (UI.I18N), which
-        # the integrator writes into ui/i18n_en.json
-        self.assertLessEqual(set(miss) - set(miss0), set(UI.I18N))
-        self.assertEqual(UI.I18N, {"Upozorenja": "Alerts", "Upozorenja · MemeSonar": "Alerts · MemeSonar"})
-        from ui import html as H
-        self.assertEqual(H.logo(30)[1], "MemeSonar")
-
+        self.assertEqual(sorted(set(miss) - set(miss0)), [])
+        self.assertIn("<title>Alerts · MemeSonar</title>", out)
+        self.assertEqual(UI.I18N, {"Upozorenja": "Alerts"})                    # the menu row, the one pair
 
 
 W = ["7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAs" + c for c in "ABCDEFGH"]

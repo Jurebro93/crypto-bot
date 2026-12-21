@@ -459,6 +459,17 @@ class Loop(unittest.TestCase):
         con.close()
         self.assertEqual(tables(lstore.DB), [])
 
+    def test_lock_wait_is_inside_the_budget_and_restored(self):
+        con = lstore.connect(lstore.DB)
+        seen = []
+        with Mode("1"), mock.patch("upozorenja.raspon.tick_raspon",
+                                   lambda c, now, rok=None: seen.append(c.execute("PRAGMA busy_timeout").fetchone()[0]) or 0):
+            self.assertEqual(upozorenja.tick(con, NOW), {"raspon": 0, "ucinak": None})
+            self.assertEqual(upozorenja.tick(con, NOW + 5), {})                # nothing due: nothing touched
+        self.assertEqual(seen, [2000])
+        self.assertEqual(con.execute("PRAGMA busy_timeout").fetchone()[0], 30000)
+        con.close()
+
     def test_gates(self):
         calls = []
         with Mode("1"), mock.patch("upozorenja.raspon.tick_raspon", lambda con, now, rok=None: calls.append(now) or 0), \

@@ -62,17 +62,20 @@ def tick(con, now=None):
         if con.in_transaction:
             return None
         mono = time.monotonic()
+        sada = [(ime, svakih) for ime, svakih in KORACI if not _ZADNJE[ime] or mono - _ZADNJE[ime] >= svakih]
+        if not sada:
+            return {}                                  # nothing is due: the database is not touched
         rok = mono + BUDZET_S
         now = int(time.time() if now is None else now)
         out = {}
         from upozorenja import store
-        store.ensure(con)
-        con.commit()
+        cekaj = con.execute("PRAGMA busy_timeout").fetchone()[0]
+        con.execute(f"PRAGMA busy_timeout={int(BUDZET_S * 1000)}")   # a lock held by a form: wait inside the budget
         con.set_progress_handler(lambda: 1 if time.monotonic() > rok else 0, _KORAK)
         try:
-            for ime, svakih in KORACI:
-                if _ZADNJE[ime] and mono - _ZADNJE[ime] < svakih:
-                    continue
+            store.ensure(con)
+            con.commit()
+            for ime, svakih in sada:
                 if time.monotonic() >= rok:
                     break
                 con.execute("SAVEPOINT upoz")
@@ -92,6 +95,7 @@ def tick(con, now=None):
                     raise
         finally:
             con.set_progress_handler(None, 0)
+            con.execute(f"PRAGMA busy_timeout={int(cekaj)}")
         return out
     except Exception as e:  # noqa: BLE001 - never into the loop
         print(f"upozorenja: {type(e).__name__}: {e}"[:200], file=sys.stderr)

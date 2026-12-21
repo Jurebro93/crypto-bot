@@ -16,10 +16,10 @@ import time
 from ui import i18n
 from ui.html import esc
 
-# The only two segments of this feature that go through the dictionary (ui/i18n_en.json): the name in the menu row
-# and the browser title of the page ("<name> · <site>", as "Postavke · MemeSonar"). Everything else is written in
-# both languages below and marked translate=no.
-I18N = {"Upozorenja": "Alerts", "Upozorenja · MemeSonar": "Alerts · MemeSonar"}
+# The only segment of this feature that needs the dictionary (ui/i18n_en.json): the name of the menu row under Račun.
+# Everything else is written in both languages below and marked translate=no; the browser title is built from the
+# page's own name (the h1 is a translate=no name, so the title is looked up as "{0} · <site>", which exists).
+I18N = {"Upozorenja": "Alerts"}
 MINT = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
 PATH = "/upozorenja"
 GUMB = "/upozorenja/gumb"
@@ -374,8 +374,7 @@ def _citati(j, b):
 
 def page(user, now=None):
     """(title, body) of the alerts page for one user. Read-only: league.db is opened with mode=ro, a GET writes
-    nothing. The body is in the reader's language and marked translate=no; only the title goes through the
-    dictionary (one pair)."""
+    nothing. Title and body are in the reader's language; the body is marked translate=no."""
     from upozorenja import store
     now = int(time.time() if now is None else now)
     j = _j()
@@ -387,7 +386,7 @@ def page(user, now=None):
     finally:
         if con is not None:
             con.close()
-    body = (CSS + f'<div class="ms-page upz" translate=no lang={j}><div class=ms-top><h1 class=ms-h1>{esc(T[j]["naslov"])}</h1></div>'
+    body = (CSS + f'<div class="ms-page upz" translate=no lang={j}><div class=ms-top><h1 class=ms-h1 translate=no>{esc(T[j]["naslov"])}</h1></div>'
             f'<p class=ms-hint>{esc(t["uvod"])}</p>' + (a + b if n else b + a) + _citati(j, bool(b))
             + f'<p class=ms-hint>{esc(t["nfa"])}</p></div>' + NOVO_JS)
-    return "Upozorenja", body
+    return T[j]["naslov"], body
