@@ -188,8 +188,17 @@ def useful(p, wallets, since, min_copy=35):
                ws, (int(since),)), "kupio prije KOL poziva")
     # 14.12. (val 2, helius-webhook): only while the seat rule is applied (chain.dubina.primijeni) a tie to a deep-set
     # token counts as a useful buy; {} otherwise. An unreadable kol.db stays a SourceError (no rotation that week).
-    from kol import vezani
-    for w, why in vezani.korisni(p, ws, since).items():
+    # 21.12. (failure drill): anything else that goes wrong in the new module (the file missing, a stored record it
+    # cannot read) is no tie, never an error of this function: night() catches only SourceError, so any other
+    # exception here would also stop the returns and the day's transfer batch that run after it.
+    try:
+        from kol import vezani
+        veze = vezani.korisni(p, ws, since)
+    except SourceError:
+        raise
+    except Exception:  # noqa: BLE001
+        veze = {}
+    for w, why in veze.items():
         out.setdefault(w, why)
     mark([(w,) for w in copyable(p, min_copy)], "kopirljiv u profitu (rang)")
     mark([(w,) for w in confirmed(p)], "u potvrđenoj grupi / osobi")

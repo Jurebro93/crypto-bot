@@ -342,8 +342,11 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
                 if samo_noc:   # 14.12. (val 2, helius-poslovi): credits per tier and what the cap left unread
                     detail.update({"pumpe_kr": s_p, "pozivi_kr": s2, "duboki": len(duboki)})
                     if kind == "night":
-                        ceka = _ceka(con, c, now)
-                        detail["ceka"] = ceka
+                        try:   # 21.12. (failure drill): a count for the log line never costs the pass its i2_runs row
+                            ceka = _ceka(con, c, now)
+                            detail["ceka"] = ceka
+                        except Exception:  # noqa: BLE001
+                            ceka = None
                 con.execute("INSERT INTO i2_runs VALUES (?,?,?,?)", (now, kind, spent, json.dumps(detail)))
                 con.commit()
             _log(log, f"Helius {spent:,} kr. ({n_f} događaja), danas {store.helius_spent(con, now):,} od {cap:,} "

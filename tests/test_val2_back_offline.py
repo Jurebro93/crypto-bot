@@ -9,7 +9,9 @@
   - every switch of wave 2 that changes what an existing job reads ships off (only a JSON true turns it on);
   - the count's own text says the cadence the scheduler really uses.
 
-Files are read as text or imported; nothing is run, no network, no file is written.
+Files are read as text or imported; nothing is run, no network, no file is written. The last class (21.12., the
+failure drill) is the exception: it calls the rotation's useful() on empty paths and one insajderi night pass in a
+temp folder, to pin that a failing wave-2 addition never becomes an error of the job it was added to.
 
     python3 -m unittest tests.test_val2_back_offline
 """
@@ -124,6 +126,52 @@ class ShippedOff(unittest.TestCase):
         self.assertIs(dubina_x.DEFAULT["moc_duboki_prvi"], False)
         self.assertIs(moc.duboki_prvi(), False)
         self.assertIs(moc.duboki_prvi(os.path.join(ROOT, "nema", "takve.json")), False)
+
+
+class ANewStepThatFailsIsNotAnErrorOfTheOldJob(unittest.TestCase):
+    """21.12. (failure drill): kol/rotacija.night catches only SourceError around the returns, the weekly rotation
+    and the transfer batch, and insajderi/run books its i2_runs row after the count for the log line. So neither
+    addition may raise anything the old code did not raise."""
+
+    def test_useful_is_as_before_when_the_ties_cannot_be_read_or_the_module_is_missing(self):
+        from unittest import mock
+        from kol import rotacija, vezani
+        before = rotacija.useful({}, ["w1", "w2"], 0)
+        self.assertEqual(before, {})
+        for err in (RuntimeError("x"), ValueError("bad record"), KeyError("ts")):
+            with mock.patch.object(vezani, "korisni", side_effect=err):
+                self.assertEqual(rotacija.useful({}, ["w1", "w2"], 0), before)
+        with mock.patch.dict(sys.modules, {"kol.vezani": None}):   # the file is not there / cannot be imported
+            self.assertEqual(rotacija.useful({}, ["w1", "w2"], 0), before)
+        # an unreadable source stays what it was: the rotation does not judge on a hole in the data
+        with mock.patch.object(vezani, "korisni", side_effect=rotacija.SourceError("kol.db")):
+            with self.assertRaises(rotacija.SourceError):
+                rotacija.useful({}, ["w1"], 0)
+        with mock.patch.object(vezani, "korisni", return_value={"w2": "trgovao tokenom dubokog skupa"}):
+            self.assertEqual(rotacija.useful({}, ["w1", "w2"], 0), {"w2": "trgovao tokenom dubokog skupa"})
+
+    def test_the_night_pass_books_its_run_when_the_waiting_count_fails(self):
+        from unittest import mock
+        from insajderi import run
+        from tests import test_insajderi_noc_helius_offline as T
+
+        class Noc(T.Base):
+            def runTest(self):
+                pass
+        t = Noc()
+        t.setUp()
+        try:
+            with mock.patch.object(run, "_ceka", side_effect=RuntimeError("drill")):
+                t.go("night", helius_samo_noc=True)
+            kind, _credits, detail = t.last_run()
+            self.assertEqual(kind, "night")
+            self.assertNotIn("ceka", detail)
+            self.assertIn("pumpe_kr", detail)
+            self.assertTrue(any(line.startswith("Helius po razredu") or "Helius po razredu" in line for line in t.lines))
+            self.assertFalse(any("čeka:" in line for line in t.lines))
+            t.go("night", helius_samo_noc=True)   # and unpatched the count is there as before
+        finally:
+            t.doCleanups()
 
 
 if __name__ == "__main__":
