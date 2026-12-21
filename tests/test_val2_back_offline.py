@@ -38,12 +38,14 @@ def _cfg(rel):
 
 class Entries(unittest.TestCase):
     def test_the_two_entries_are_the_jobs_the_packages_built(self):
-        self.assertEqual(run_sched.val2_jobs(), [
+        self.assertEqual(run_sched.val2_jobs()[:2], [
             ("dubina", run_sched.daily_local, (["kvaliteta/dubina.py", "prolaz"], 0, True, 40)),
             ("popis", run_sched.every, (["run_holderi.py", "popis"], 60.0, True, True)),
         ])
-        self.assertEqual(run_sched.JOBS[-2:], run_sched.val2_jobs())               # after the old jobs, nothing between
-        self.assertEqual([n for n, *_ in run_sched.VAL2], ["dubina", "popis"])     # and no third entry
+        new = run_sched.val2_jobs()
+        self.assertEqual(run_sched.JOBS[-len(new):], new)                          # after the old jobs, nothing between
+        # 21.12.: the entries of the five features follow (tests/test_znacajke_spoj_offline)
+        self.assertEqual([n for n, *_ in run_sched.VAL2][:2], ["dubina", "popis"])
         for _name, _fn, args, need in run_sched.VAL2:
             self.assertTrue(os.path.isfile(os.path.join(ROOT, *args[0][0].split("/"))), args[0][0])
             self.assertTrue(os.path.isfile(os.path.join(ROOT, *need.split("/"))), need)
