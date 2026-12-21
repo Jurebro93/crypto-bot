@@ -174,7 +174,9 @@ class Graduations(Built):
         live = sum(1 for r in self.grad if r["seen_live"] == "1")
         self.assertEqual((c["all"], c["tracked"], c["later"]), (len(self.grad), live, len(self.grad) - live))
         self.assertGreater(c["later"], 300)
-        self.assertEqual(c["tracked_since"], G._day(lt2._since(self.t["rows"])))
+        # 21.12. (review 0-P1): the date belongs to the count: the first tracked graduation, not the start of the
+        # tracker's latest unbroken run (rows tracked before that run are in the count too)
+        self.assertEqual(c["tracked_since"], min(r["graduated_utc"] for r in self.grad if r["seen_live"] == "1")[:10])
 
     def test_cause_and_start_value(self):
         for r in self.grad:
@@ -361,7 +363,8 @@ class Sample(Built):
         month = sorted((r for r in self.grad if r["seen_live"] == "0" and r["graduated_utc"][:7] == s["earlier_month"]),
                        key=lambda r: r["graduated_utc"])
         self.assertEqual([r["pool"] for r in b], [r["pool"] for r in month[:100]])
-        self.assertLess(s["earlier_month"], self.state["counts"]["tracked_since"][:7])
+        # "the last calendar month before tracking began": before the tracker's own start of the unbroken live run
+        self.assertLess(s["earlier_month"], G._month(lt2._since(self.t["rows"])))
 
     def test_tracked_day_is_the_day_of_the_public_sample_list(self):
         text = LT.sample_text(self.t["db"], NOW)
@@ -407,7 +410,8 @@ class NothingInternal(Built):
         readme = self.raw(G.README).decode("utf-8")
         self.assertEqual(LT.T2["en"]["m_dead"][1], G.DEAD_RULE)
         self.assertEqual(LT.T2["en"]["m_rug"][1], G.RUG_RULE)
-        for part in (G.DEAD_RULE, G.RUG_RULE, G.LICENCE, G.LOWER_BOUND, G.METHOD_URL, "not financial advice",
+        for part in (G.DEAD_RULE, G.RUG_RULE, G.LICENCE, G.lower_bound(self.state["counts"]), G.METHOD_URL,
+                     "not financial advice",
                      "CoinGecko on-chain API (GeckoTerminal)", self.state["ids"], self.state["version"]):
             self.assertIn(part, readme)
         for col in (*G.GRAD_COLS, *G.FIRST_COLS):
@@ -458,8 +462,12 @@ class State(Built):
         con = lt2._ro(self.t["db"])
         cap = lt2._capture(con)
         con.close()
+        extra = c["capture"]["extra"]
         self.assertEqual(c["capture"], {"missed_live": cap["missed_live"], "hours": cap["hours"],
-                                        "since": G._day(cap["since_ts"]), "n": cap["ours"]})
+                                        "since": G._day(cap["since_ts"]), "n": cap["ours"], "extra": extra})
+        # 21.12. (review 0-P4): the n behind the capture share is in the state, and it is the tracker's own share
+        self.assertGreater(extra, 0)
+        self.assertEqual(round(extra / (cap["ours"] + extra), 4), cap["missed_live"])
         a = c["alive_7d"]
         self.assertGreater(a["later"], a["tracked"])                           # the fixture's history is survivors
 
@@ -570,7 +578,7 @@ class Starter(Built):
         self.nothing_written()                                   # the starter itself writes nothing
 
     def test_not_due_ends_at_once_and_sada_skips_only_that(self):
-        os.makedirs(os.path.join(self.dir, "paket"))
+        shutil.copytree(self.out, os.path.join(self.dir, "paket"))      # a whole build: the files and their state
         st = dict(self.state)
         with open(os.path.join(self.dir, "paket", G.STATE), "w") as f:
             json.dump(st, f)
@@ -620,6 +628,229 @@ class Starter(Built):
             self.assertEqual(run_paket.main(["gradi"]), 0)
             sub.assert_not_called()
         self.assertFalse(os.path.exists(os.path.join(self.dir, "paket")))
+
+
+def build_copy(case, src_db, change=None, now=NOW):
+    """A build from a temp copy of the fixture's two databases, after `change(connection)`. Returns (state, folder)."""
+    tmp = tempfile.mkdtemp()
+    case.addCleanup(shutil.rmtree, tmp, True)
+    db = os.path.join(tmp, "survival.db")
+    shutil.copy(src_db, db)
+    shutil.copy(HK.fb_path(src_db), HK.fb_path(db))
+    if change:
+        con = sqlite3.connect(db)
+        change(con)
+        con.commit()
+        con.close()
+    out = os.path.join(tmp, "paket")
+    return G.build(now=now, base=out, db=db, log=lambda _s: None), out
+
+
+class Review1(Built):
+    """Round 1 of the review (21.12.): the count and its date, the README's words, an interrupted build, the id key."""
+
+    def test_tracked_count_and_its_date_are_one_thing(self):                 # 0-P1
+        c = self.state["counts"]
+        live = [r for r in self.grad if r["seen_live"] == "1"]
+        self.assertEqual(c["tracked"], len(live))
+        self.assertEqual(c["tracked_since"], min(r["graduated_utc"] for r in live)[:10])
+        self.assertEqual(c["tracked_to"], max(r["graduated_utc"] for r in live)[:10])
+        # the fixture has tracked rows before the tracker's unbroken live run: they are counted, so the date covers them
+        self.assertLess(c["tracked_since"], G._day(lt2._since(self.t["rows"])))
+        readme = self.raw(G.README).decode("utf-8")
+        self.assertIn(f"{c['tracked']:,} tokens were tracked from the first hour (seen_live = 1), since "
+                      f"{c['tracked_since']}.", readme)
+
+    def test_a_day_without_live_collection_does_not_move_the_date(self):     # 0-P1
+        day = max(r["created_ts"] for r in self.t["rows"]) // 86400 * 86400 - 6 * 86400
+        self.assertGreater(sum(1 for r in self.t["rows"] if day <= r["created_ts"] < day + 86400), 20)
+
+        def gap(con):
+            con.execute("UPDATE pools SET first_seen_ts = created_ts + 5 * 3600 WHERE created_ts >= ? AND created_ts < ?",
+                        (day, day + 86400))
+        st, out = build_copy(self, self.t["db"], gap)
+        c = st["counts"]
+        grad = read_gz(os.path.join(out, G.GRAD))
+        live = [r for r in grad if r["seen_live"] == "1"]
+        self.assertLess(c["tracked"], self.state["counts"]["tracked"])           # the gap day is no longer tracked
+        self.assertEqual(c["tracked"], len(live))
+        self.assertEqual(c["tracked_since"], self.state["counts"]["tracked_since"])
+        self.assertEqual(sum(1 for r in live if r["graduated_utc"][:10] < c["tracked_since"]), 0)
+        self.assertGreater(sum(1 for r in live if r["graduated_utc"][:10] < G._day(day)), 0)
+        self.assertEqual(sum(m["tracked"] for m in st["months"]), c["tracked"])
+
+    def test_readme_says_what_peak_x_and_2x_cover(self):                     # 0-P3
+        readme = " ".join(self.raw(G.README).decode("utf-8").split())
+        self.assertNotIn("highest hourly close of the first 7 days", readme)
+        self.assertIn("peak_x highest hourly close up to death_age_h (else up to known_to_age_h, at most the first 7 "
+                      "days), as a multiple of the starting price (seen_live = 1: our first reading; seen_live = 0: the "
+                      "open of the first hourly candle)", readme)
+        self.assertIn("before they were seen dead, within their first 7 days", readme)
+        # what the words stand on: a token seen dead keeps the peak of the hours before it
+        dead = [r for r in self.t["rows"] if r["event"] is not None and r["event"] < 168]
+        self.assertTrue(dead)
+        for r in dead:
+            self.assertEqual(r["known_h"], r["event"])
+
+    def test_every_source_value_is_explained_in_readme(self):                # 0-P5
+        readme = self.raw(G.README).decode("utf-8")
+        self.assertEqual(G.CREATOR_SOURCES, lt2.CREATOR_SRC)
+        for v in ({r["creator_source"] for r in self.grad} | {r["first_buyers_source"] for r in self.grad}
+                  | {r["source"] for r in self.first} | set(G.CREATOR_SOURCES) | set(G.SOURCE_NAME.values())
+                  | {G.OTHER}) - {""}:
+            self.assertRegex(readme, rf"(?<![\w.]){v}(?![\w.])", v)
+        self.assertEqual([G.creator_source(k) for k in ("gt", "curve", "launchlab", "dbc", "new_kind", None, "")],
+                         ["gt", "curve", "launchlab", "dbc", "other", "", ""])
+        row = dict(self.fate[self.grad[0]["pool"]], creator="X" * 40, creator_src="new_kind")
+        line = G.grad_row(row, True, lambda w: "w_0", None, None, 0)
+        self.assertEqual(line[G.GRAD_COLS.index("creator_source")], "other")
+        self.assertEqual(readme.count("other = a read of another kind") + readme.count("other: a read of another kind"), 2)
+
+    def test_month_and_sample_count_come_from_the_build(self):               # 0-P6
+        readme = self.raw(G.README).decode("utf-8")
+        since = self.state["counts"]["tracked_since"]
+        month = f"{G.MONTHS_EN[int(since[5:7]) - 1]} {since[:4]}"
+        self.assertIn(f"Before {month} the file holds a small part of all graduations", readme)
+        self.assertNotIn("December", readme)                                    # the fixture's tracking began earlier
+        self.assertIn("a free sample of 200 rows", readme)
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        t = make_tracker(tmp, per_day=8)
+        st = G.build(now=NOW, base=os.path.join(tmp, "paket"), db=t["db"], log=lambda _s: None)
+        n = st["files"][G.SAMPLE]["rows"]
+        self.assertLess(n, 200)
+        small = snapshot(os.path.join(tmp, "paket"))[G.README].decode("utf-8")
+        self.assertIn(f"a free sample of {n} rows", small)
+        self.assertNotIn("200 rows", small)
+        self.assertEqual(G.lower_bound({"tracked_since": "2026-12-02"}), G.LOWER_BOUND.format(month="December 2026"))
+        self.assertEqual(G.lower_bound({"tracked_since": None}), G.LOWER_BOUND_0)
+        self.assertNotIn("{", G.lower_bound({}))
+
+    def test_capture_is_put_into_words_only_from_enough_graduations(self):   # 0-P4
+        from longtail import analyze
+        self.assertEqual(G.MIN_N, analyze.MIN_GROUP)
+        cap = self.state["counts"]["capture"]
+        self.assertIs(G.capture_shown(self.state["counts"]), cap)
+        readme = " ".join(self.raw(G.README).decode("utf-8").split())
+        self.assertIn(f"watched hours since {cap['since']} ({cap['n'] + cap['extra']:,} graduations), ", readme)
+        for n, extra, shown in ((1, 1, False), (10, 9, False), (10, 10, True), (19, 1, True), (5, None, False)):
+            c = {"capture": dict(cap, n=n, extra=extra)}
+            self.assertEqual(G.capture_shown(c) is not None, shown, (n, extra))
+        self.assertIsNone(G.capture_shown({}))
+        st = json.loads(json.dumps(self.state))
+        st["counts"]["capture"].update(n=1, extra=1, missed_live=0.5)
+        self.assertNotIn("In a check of", G.readme_text(st))
+
+    def test_an_interrupted_build_is_due_again(self):                        # 1-P-B2
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        out = os.path.join(tmp, "paket")
+        shutil.copytree(self.out, out)
+        soon = NOW + 3600
+        self.assertFalse(G.interrupted(G.read_state(out), out))
+        self.assertFalse(G.due(now=soon, base=out, db=self.t["db"]))             # whole, built an hour ago, no new data
+        # killed between the moves: a new data file beside the old state, and temp files left behind
+        with open(os.path.join(out, G.GRAD), "ab") as f:
+            f.write(b"x")
+        self.assertTrue(G.due(now=soon, base=out, db=self.t["db"]))
+        shutil.copy(os.path.join(self.out, G.GRAD), os.path.join(out, G.GRAD))
+        self.assertFalse(G.due(now=soon, base=out, db=self.t["db"]))
+        with open(os.path.join(out, G.STATE + ".6309.tmp"), "wb") as f:
+            f.write(b"{}")
+        self.assertTrue(G.due(now=soon, base=out, db=self.t["db"]))
+        os.remove(os.path.join(out, G.STATE + ".6309.tmp"))
+        os.remove(os.path.join(out, G.SAMPLE))
+        self.assertTrue(G.due(now=soon, base=out, db=self.t["db"]))
+        # the real thing: the process dies at the third move, the next night's starter runs the build again
+        shutil.rmtree(out)
+        shutil.copytree(self.out, out)
+        real = os.replace
+
+        def dies(a, b, n=[0]):
+            n[0] += 1
+            if n[0] == 3:
+                raise KeyboardInterrupt        # as a kill: no handler of the build moves the rest
+            return real(a, b)
+
+        def newer(con):
+            con.execute("UPDATE pools SET name = name || ' x' WHERE pool = (SELECT MIN(pool) FROM pools)")
+        db2 = os.path.join(tmp, "survival.db")
+        shutil.copy(self.t["db"], db2)
+        shutil.copy(HK.fb_path(self.t["db"]), HK.fb_path(db2))
+        con = sqlite3.connect(db2)
+        newer(con)
+        con.commit()
+        con.close()
+        with mock.patch.object(G.os, "replace", side_effect=dies), mock.patch.object(G.os, "remove", side_effect=OSError):
+            with self.assertRaises(KeyboardInterrupt):
+                G.build(now=NOW + 7200, base=out, db=db2, log=lambda _s: None)
+        st = G.read_state(out)
+        self.assertEqual(st["built_ts"], NOW)                                    # the old state beside newer files
+        self.assertTrue(G.interrupted(st, out))
+        self.assertTrue(G.due(now=NOW + 86400, base=out, db=db2))
+        with mock.patch.dict(os.environ, {"DATA_DIR": tmp, "LONGTAIL_DB": db2, "PAKET_GRADI": "1"}), \
+                mock.patch.object(heavy, "night_now", return_value=True), \
+                mock.patch.object(heavy, "run", side_effect=lambda args, **kw: __import__("subprocess").CompletedProcess(
+                    args, run_paket.main(["izradi"]))), \
+                mock.patch.object(G.time, "time", return_value=NOW + 86400):
+            self.assertEqual(run_paket.main(["gradi"]), 0)
+            st = G.read_state()
+            self.assertFalse(G.due())
+        self.assertEqual(st["built_ts"], NOW + 86400)
+        self.assertEqual(sorted(os.listdir(out)), sorted((*G.FILES, G.STATE, G.SECRET)))
+        for name in G.FILES:
+            with open(os.path.join(out, name), "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), st["files"][name]["sha256"], name)
+
+    def test_the_id_key_is_written_whole_or_not_at_all(self):                # 1-P-B3
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        key = G._secret(tmp)
+        path = os.path.join(tmp, G.SECRET)
+        self.assertEqual((len(key), os.listdir(tmp), os.stat(path).st_mode & 0o777), (32, [G.SECRET], 0o600))
+        self.assertEqual(G._secret(tmp), key)                                    # made once
+        # a write that fails leaves no key file at all (the next build makes one), never a short one
+        os.remove(path)
+        with mock.patch.object(G.os, "write", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(OSError):
+                G._secret(tmp)
+        self.assertEqual(os.listdir(tmp), [])
+        key = G._secret(tmp)
+        # an empty or short key file: a clear message that names it, the file is left as it is, no new key
+        for bad in (b"", b"short"):
+            with open(path, "wb") as f:
+                f.write(bad)
+            with self.assertRaises(RuntimeError) as e:
+                G._secret(tmp)
+            self.assertIn(path, str(e.exception))
+            self.assertIn("32", str(e.exception))
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), bad)
+            self.assertEqual(os.listdir(tmp), [G.SECRET])
+        # a key another process made in between is kept and used
+        os.remove(path)
+        real_link = os.link
+
+        def raced(a, b):
+            with open(b, "wb") as f:
+                f.write(b"k" * 32)
+            return real_link(a, b)
+        with mock.patch.object(G.os, "link", side_effect=raced):
+            self.assertEqual(G._secret(tmp), b"k" * 32)
+        self.assertEqual(os.listdir(tmp), [G.SECRET])
+        # the starter's child says which file, with exit 1
+        with open(path, "wb") as f:
+            f.write(b"")
+        os.rename(path, os.path.join(tmp, "k"))
+        os.makedirs(os.path.join(tmp, "paket"))
+        os.rename(os.path.join(tmp, "k"), os.path.join(tmp, "paket", G.SECRET))
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"DATA_DIR": tmp, "LONGTAIL_DB": self.t["db"], "PAKET_GRADI": "1"}), \
+                mock.patch.object(sys, "stderr", err):
+            self.assertEqual(run_paket.main(["izradi"]), 1)
+        self.assertIn("id key file", err.getvalue())
+        self.assertNotIn("FileExistsError", err.getvalue())
+        self.assertEqual(os.listdir(os.path.join(tmp, "paket")), [G.SECRET])
 
 
 if __name__ == "__main__":

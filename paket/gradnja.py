@@ -74,8 +74,17 @@ LICENCE = ("Licensed to the named customer for internal research and models. Do 
 # Where a token's first buyers come from, as the files name it (the tracker's own source keys stay inside): the two
 # kinds of read name different accounts as "the buyer", so the files never mix them without saying which is which.
 SOURCE_NAME = {"gecko": "trades", "trades": "trades_30m", "helius": "chain_history"}
-LOWER_BOUND = ("Earlier-record counts cover only tokens in this file. Before December 2026 the file holds a small part "
+OTHER = "other"              # a source this file has no name for yet: printed as such and explained in README
+CREATOR_SOURCES = ("gt", "curve", "launchlab", "dbc")   # the tracker's creator reads (a test keeps it equal to lt2's)
+# The lower-bound sentence, with the month the tracking began (counts.tracked_since); without a tracked row the
+# sentence has no month. Croatian: ui/paketstr.
+LOWER_BOUND = ("Earlier-record counts cover only tokens in this file. Before {month} the file holds a small part "
                "of all graduations, so these counts are lower bounds.")
+LOWER_BOUND_0 = ("Earlier-record counts cover only tokens in this file. The file holds a small part of all "
+                 "graduations, so these counts are lower bounds.")
+MONTHS_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+             "November", "December")
+MIN_N = 20                   # a share is put into words only from this many tokens (as the tracker's smallest group)
 
 
 # ---------- light part: the switch, the paths, the state (starter and pages) ---------------------------------------
@@ -140,11 +149,31 @@ def newest_created(db=None):
         con.close()
 
 
+def interrupted(st, base=None):
+    """Did a build stop between its file moves? Yes when a temp file is left in the folder, or a file is missing or
+    its size is not the one stanje.json states (a directory listing and four stat calls; never raises)."""
+    folder = base or dir_path()
+    try:
+        if any(n.endswith(".tmp") for n in os.listdir(folder)):
+            return True
+    except OSError:
+        return False
+    for name in FILES:
+        want = (st["files"].get(name) or {}).get("bytes") if isinstance(st["files"].get(name), dict) else None
+        try:
+            if want is None or os.path.getsize(file_path(name, base)) != want:
+                return True
+        except OSError:
+            return True
+    return False
+
+
 def due(now=None, base=None, db=None):
-    """Is a build due? Yes when there is none yet; else only when the tracker holds a graduation newer than the
-    build's data AND the last build is at least MIN_GAP_S old (a frozen source is never rebuilt)."""
+    """Is a build due? Yes when there is none yet, or the last one was interrupted (the files and stanje.json no
+    longer belong together); else only when the tracker holds a graduation newer than the build's data AND the last
+    build is at least MIN_GAP_S old (a frozen source is never rebuilt)."""
     st = read_state(base)
-    if st is None:
+    if st is None or interrupted(st, base):
         return True
     now = time.time() if now is None else now
     if now - (st.get("built_ts") or 0) < MIN_GAP_S:
@@ -159,19 +188,40 @@ def _secret(base):
     """The 32 random bytes behind the wallet ids, made once (mode 0600) and never rewritten: the same wallet keeps
     its id in every later version."""
     path = file_path(SECRET, base)
-    try:
-        with open(path, "rb") as f:
-            raw = f.read()
-        if len(raw) == 32:
-            return raw
-    except OSError:
-        pass
+
+    def read():
+        try:
+            with open(path, "rb") as f:
+                raw = f.read()
+        except FileNotFoundError:
+            return None
+        if len(raw) != 32:
+            # never made anew silently: a new key would change every wallet id of every later version
+            raise RuntimeError(f"the id key file {path} is damaged ({len(raw)} bytes, 32 expected): restore it from a "
+                               "backup, or remove it to start new wallet ids")
+        return raw
+
+    raw = read()
+    if raw is not None:
+        return raw
     raw = os.urandom(32)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    tmp = f"{path}.{os.getpid()}.tmp"
     try:
-        os.write(fd, raw)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.write(fd, raw)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        try:
+            os.link(tmp, path)       # all 32 bytes or no file; never over a key that is already there
+        except FileExistsError:
+            return read()
     finally:
-        os.close(fd)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
     return raw
 
 
@@ -293,6 +343,11 @@ def _month(ts):
     return time.strftime("%Y-%m", time.gmtime(ts))
 
 
+def creator_source(key):
+    """The creator read as the file names it: the tracker's own key, "other" for one README has no line for."""
+    return "" if not key else (key if key in CREATOR_SOURCES else OTHER)
+
+
 def grad_row(r, live, ids, cc, fb_src, fb_n):
     """One line of graduations.csv.gz (a list in the order of GRAD_COLS) from a fates row. live: lt2._complete(r);
     ids: wallet -> id; cc: the creator counters of this pool or None; fb_src / fb_n: where its first buyers come from
@@ -304,7 +359,7 @@ def grad_row(r, live, ids, cc, fb_src, fb_n):
     return [r["token"] or "", r["pool"], r["launchpad"] or "", safe_cell(r["name"]), _utc(r["created_ts"]),
             "1" if live else "0", _num(r["entry_h"]), _num(r["fdv0"], 0), _num(r["event"]), _num(known),
             r["cause"] or "", _num(r["crash_min"], 1), _num(r["peak_x"]), *prices,
-            ids(who) if who else "", (r.get("creator_src") or "") if who else "",
+            ids(who) if who else "", creator_source(r.get("creator_src")) if who else "",
             *((str(cc[0]), str(cc[1]), str(cc[2])) if who and cc else ("", "", "")),
             fb_src or "", str(fb_n) if fb_src else ""]
 
@@ -394,8 +449,10 @@ def _alive7(rows):
     return alive, n
 
 
-def counts(rows, live, since, now, cc, fb_src, fb_rows, capture):
-    """The counts block of stanje.json. fb_rows: {pool: [(rank, wallet, ts)]}. Counts only; no address, no id."""
+def counts(rows, live, now, cc, fb_src, fb_rows, capture):
+    """The counts block of stanje.json. fb_rows: {pool: [(rank, wallet, ts)]}. Counts only; no address, no id.
+    tracked and tracked_since are one thing: every tracked row graduated on or after tracked_since (the day of the
+    first tracked graduation), whatever days without live collection lie between."""
     tracked = [r for r in rows if live[r["pool"]]]
     later = [r for r in rows if not live[r["pool"]]]
     ts = [r["created_ts"] for r in rows]
@@ -424,7 +481,7 @@ def counts(rows, live, since, now, cc, fb_src, fb_rows, capture):
     a_l, n_l = _alive7(later)
     out = {"all": len(rows), "tracked": len(tracked),
            "tracked_7d": sum(1 for r in tracked if r["created_ts"] + WEEK <= now),
-           "tracked_since": _day(since) if since is not None else (_day(min(tts)) if tts else None),
+           "tracked_since": _day(min(tts)) if tts else None,
            "tracked_to": _day(max(tts)) if tts else None,
            "later": len(rows) - len(tracked),
            "later_from": _day(min(lts)) if lts else None, "later_to": _day(max(lts)) if lts else None,
@@ -441,18 +498,61 @@ def counts(rows, live, since, now, cc, fb_src, fb_rows, capture):
                         "later": round(a_l / n_l, 4) if n_l else None, "later_n": n_l}}
     if capture and capture.get("missed_live") is not None:
         out["capture"] = {"missed_live": capture["missed_live"], "hours": capture["hours"],
-                          "since": _day(capture["since_ts"]), "n": capture["ours"]}
+                          "since": _day(capture["since_ts"]), "n": capture["ours"],
+                          "extra": capture.get("extra")}       # extra: capture_extra(), set by build()
     return out, month_rows
+
+
+def capture_extra(con):
+    """The graduations of the capture check that only the source list had (not in our live record): the `extra` of
+    the same reads lt2._capture sums (per watched hour and DEX the earliest read at 7 days or later), so that
+    extra / (ours + extra) is the share the tracker reports. None when the table is not there."""
+    try:
+        cur = con.execute("SELECT hour_ts, dex, read_ts, extra FROM capture ORDER BY hour_ts, dex, read_ts")
+        best = {}
+        for hour, dex, read, extra in cur:
+            if read - hour >= WEEK and (hour, dex) not in best:
+                best[(hour, dex)] = extra or 0
+    except sqlite3.Error:
+        return None
+    return sum(best.values()) if best else None
+
+
+def capture_shown(c):
+    """The capture figure of a counts block when it may be put into words: it exists and stands on at least MIN_N
+    graduations (ours and the ones only the source list had). Else None."""
+    cap = c.get("capture")
+    if not isinstance(cap, dict) or cap.get("missed_live") is None:
+        return None
+    if not isinstance(cap.get("n"), int) or not isinstance(cap.get("extra"), int) or cap["n"] + cap["extra"] < MIN_N:
+        return None
+    return cap
+
+
+def lower_bound(c):
+    """The lower-bound sentence (English) for a counts block: the month comes from the build, never from the code."""
+    day = c.get("tracked_since")
+    if not day:
+        return LOWER_BOUND_0
+    return LOWER_BOUND.format(month=f"{MONTHS_EN[int(day[5:7]) - 1]} {day[:4]}")
 
 
 # ---------- README --------------------------------------------------------------------------------------------------
 
+def _s(n, word):
+    """English noun after a count: 1 row, 2 rows."""
+    return word if n == 1 else word + "s"
+
+
 def readme_text(st):
     c = st["counts"]
     src = c["first_buyers_by_source"]
-    cap = c.get("capture")
-    cap_line = (f"In a check of {cap['hours']:,} watched hours since {cap['since']}, {cap['missed_live'] * 100:.0f}% of "
+    cap = capture_shown(c)
+    cap_line = (f"In a check of {cap['hours']:,} watched {_s(cap['hours'], 'hour')} since {cap['since']} "
+                f"({cap['n'] + cap['extra']:,} graduations), {cap['missed_live'] * 100:.0f}% of "
                 "the graduations the source list showed a week later were not in our live record.\n" if cap else "")
+    n_sample = st['files'][SAMPLE]['rows']
+    no_cr, no_fb = c['all'] - c['creator_known'], c['all'] - c['first_buyers_known']
     return f"""MemeSonar graduation data set
 Version {st['version']}. Data from {st['data_from']} to {st['data_to']} (UTC). First buyers read up to {st['first_buyers_to'] or '-'}.
 This is a frozen historical file: nothing here promises an update.
@@ -460,7 +560,7 @@ This is a frozen historical file: nothing here promises an update.
 WHAT IT IS
 Tokens we recorded after they graduated from a launchpad (finished the bonding curve and got their own trading pool),
 almost all from pump.fun. One row per token in graduations.csv.gz, dead tokens included. first_buyers.csv.gz holds the
-first buyers of each token, up to 10. sample.csv is a free sample of 200 rows with its price columns left empty.
+first buyers of each token, up to 10. sample.csv is a free sample of {n_sample:,} {_s(n_sample, 'row')} with its price columns left empty.
 
   graduations.csv.gz   {st['files'][GRAD]['rows']:,} rows
   first_buyers.csv.gz  {st['files'][FIRST]['rows']:,} rows
@@ -470,8 +570,8 @@ LIMITS, READ THESE FIRST
   earliest).
 - {c['tracked']:,} tokens were tracked from the first hour (seen_live = 1), since {c['tracked_since'] or '-'}. Survival can be measured only
   on those. The other {c['later']:,} were found later (seen_live = 0): do not measure survival on them.
-- {cap_line and cap_line.strip() + chr(10) + '- '}{LOWER_BOUND}
-- The creator is unknown for {c['all'] - c['creator_known']:,} tokens and the first buyers for {c['all'] - c['first_buyers_known']:,}. Those fields are empty, not guessed.
+- {cap_line and cap_line.strip() + chr(10) + '- '}{lower_bound(c)}
+- The creator is unknown for {no_cr:,} {_s(no_cr, 'token')} and the first buyers for {no_fb:,}. Those fields are empty, not guessed.
 - First buyers of a token that graduated after {st['first_buyers_to'] or '-'} are missing.
 - The read for a crash in the first 6 hours exists for {c['rug_read']:,} tokens; "cause" is empty for the rest.
 
@@ -496,11 +596,15 @@ known_to_age_h               the age up to which its fate is known (the death, e
 cause                        rug = crashed in the first 6 hours (rule above), slow = dead with no such crash, empty = not
                              dead or no crash read
 crash_minute                 minute of the crash after graduation (cause = rug only)
-peak_x                       highest hourly close of the first 7 days as a multiple of the starting price
+peak_x                       highest hourly close up to death_age_h (else up to known_to_age_h, at most the first
+                             7 days), as a multiple of the starting price (seen_live = 1: our first reading;
+                             seen_live = 0: the open of the first hourly candle). The price_x columns below use
+                             another base: the open of the first hourly candle for every row.
 price_x_24h, _3d, _7d        price at that age as a multiple of the open of the first hourly candle; empty beyond
                              known_to_age_h, or when the first candle does not start within the first hour
 creator_id                   stable id of the creator wallet; empty when unknown or a program address
-creator_source               gt = "launched by" of the CoinGecko on-chain API, curve = the launchpad's curve account
+creator_source               gt = "launched by" of the CoinGecko on-chain API; curve, launchlab, dbc = the launchpad's
+                             own account for the token (its curve); other = a read of another kind
 creator_earlier_graduations  graduations in this file by the same creator, created strictly before this one
 creator_earlier_finished     of those, the ones whose first 7 days had ended before this token graduated
 creator_earlier_dead_7d      of the finished ones, how many were seen dead within their first 7 days
@@ -516,11 +620,11 @@ buyer_is_ordinary_key         1 = an ordinary key, 0 = a program-derived address
 source                        trades (the first trades of the pool) and trades_30m (every trade of its first 30
                               minutes): the buyer is the signer of the transaction. chain_history (Solana transaction
                               history): the buyer is the owner of the token account that received the tokens. On
-                              relayed or bundled buys the two can differ.
+                              relayed or bundled buys the two can differ. other: a read of another kind.
 buyer_earlier_first10_tokens  tokens in this file where the same wallet was among the first 10 buyers and whose first
                               7 days had ended before this token graduated
-buyer_earlier_2x_7d           of those, how many reached at least 2x their starting price at an hourly close in
-                              their first 7 days
+buyer_earlier_2x_7d           of those, how many reached at least 2x their starting price at an hourly close
+                              before they were seen dead, within their first 7 days (peak_x of that token >= 2)
 buyer_earlier_dead_7d         of those, how many were seen dead within their first 7 days
 Earlier always means before this token, never after. Sources by token: {', '.join(f'{k} {v:,}' for k, v in src.items()) or '-'}.
 
@@ -593,8 +697,10 @@ def build(now=None, base=None, db=None, fb=None, log=print):
         live = {r["pool"]: bool(lt2._complete(r)) for r in rows}
         since = lt2._since(rows)
         capture = lt2._capture(con)
+        if capture:
+            capture = dict(capture, extra=capture_extra(con))
         created = {r["pool"]: r["created_ts"] for r in rows}
-        fb_src = {p: SOURCE_NAME.get(k, "other") for p, k in HK._fb_src(con, set(created)).items()}
+        fb_src = {p: SOURCE_NAME.get(k, OTHER) for p, k in HK._fb_src(con, set(created)).items()}
         fb_rows, by_wallet = {}, {}
         fb_to = None
         if fcon is not None:
@@ -638,7 +744,7 @@ def build(now=None, base=None, db=None, fb=None, log=print):
         first_gz, n_first = _gz(first_lines(), FIRST_COLS)
         tracked, earlier, s_day, s_month = sample_pick(rows, live, since, now)
         sample, n_sample = sample_text(tracked, earlier, s_day, s_month, lines)
-        cnt, months = counts(rows, live, since, now, cc, fb_src, fb_rows, capture)
+        cnt, months = counts(rows, live, now, cc, fb_src, fb_rows, capture)
         newest = max(created.values())
         state = {"v": STATE_V, "version": _day(now), "built": _utc(now), "built_ts": now,
                  "data_from": _day(min(created.values())), "data_to": _day(newest), "data_to_ts": newest,

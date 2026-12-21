@@ -41,9 +41,36 @@ def state():
     return G.read_state()
 
 
+_usable = (None, False)      # (stat of stanje.json, did both languages render): one render per build, not per request
+
+
+def usable(st):
+    """Can the public description be shown from this state? Only when both languages render from it and the sample
+    file is there: a state with a field missing must never give a page that fails or a button that leads nowhere."""
+    global _usable
+    if not st or not os.path.isfile(G.file_path(G.SAMPLE)):
+        return False
+    try:
+        x = os.stat(G.file_path(G.STATE))
+        key = (x.st_mtime_ns, x.st_size, x.st_ino)
+    except OSError:
+        return False
+    if _usable[0] != key:
+        try:
+            ok = bool(body("en", st) and body("hr", st))
+        except Exception as e:  # noqa: BLE001 - whatever is wrong with the file, the answer is "not there"
+            print(f"paket: opis se ne moze prikazati iz stanja: {type(e).__name__}"[:200], flush=True)
+            ok = False
+        _usable = (key, ok)
+    return _usable[1]
+
+
 def live():
-    """The newest build's state when the public description is on and built, else None (one small file read)."""
-    return state() if javno_on() else None
+    """The newest build's state when the public description is on, built and can be shown, else None."""
+    if not javno_on():
+        return None
+    st = state()
+    return st if usable(st) else None
 
 
 # ---------- words and numbers ------------------------------------------------------------------------------------
@@ -57,8 +84,9 @@ T = {
         later="{n} found later, from {a} to {b}, between {lo} and {hi} a day.",
         later_one="{n} found later, from {a} to {b}, about {lo} a day.",
         version="Version {v}.",
-        tiles=("graduations recorded", "with a known creator wallet", "with first buyers (up to 10)",
+        tiles=("{grads} recorded", "with a known creator wallet", "with first buyers (up to 10)",
                "tracked from the first hour, since {d}"),
+        grads=("graduation", "graduations", "graduations"),
         tile4_0="tracked from the first hour",
         in_h="What is in it",
         in_p=("Two files. The first has one row per token: when it graduated, when it was seen dead, whether it crashed "
@@ -68,27 +96,32 @@ T = {
               "bought, and how the earlier tokens of that buyer ended. Earlier means before this token, never after.",
               "Wallets appear as stable ids, not addresses. The same wallet has the same id in both files."),
         good_h="What it is good for, and what not",
-        surv="Survival can be measured only on tokens we tracked from the first hour: {n} since {d}, of which {m} are at "
-             "least 7 days old. Each row says which part it belongs to.",
-        other="The other {n} tokens were found later. ",
+        surv="Survival can be measured only on tokens we tracked from the first hour: {n} since {d}, of which {m} {old} "
+             "at least 7 days old. Each row says which part it belongs to.",
+        old=("is", "are", "are"),
+        other=("The other {n} token was found later. ", "The other {n} tokens were found later. ",
+               "The other {n} tokens were found later. "),
         other_why="In that part far more tokens look alive after a week than among the tokens we tracked from the "
                   "start, so do not measure survival on it.",
         other_plain="Do not measure survival on that part.",
         not_all="This is not every graduation. We record tokens worth $20,000 to $500,000 at the start, one pool per "
                 "token.",
-        capture=" In a check of {h} watched hours since {d}, {p} of the graduations the source list showed a week "
-                "later were not in our live record.",
-        lower=G.LOWER_BOUND,
-        unknown="The creator is unknown for {a} tokens and the first buyers for {b}. Those fields are empty, not "
+        capture=" In a check of {h} watched {hours} since {d} ({g} {grads}), {p} of the graduations the source list "
+                "showed a week later were not in our live record.",
+        hours=("hour", "hours", "hours"),
+        lower=G.LOWER_BOUND, lower_0=G.LOWER_BOUND_0, months_gen=G.MONTHS_EN,
+        unknown="The creator is unknown for {a} {tokens} and the first buyers for {b}. Those fields are empty, not "
                 "guessed.",
+        tokens=("token", "tokens", "tokens"),
         busy="One wallet is among the first 10 buyers of {a} of {n} tokens; the next two of {b} and {c}. They are in "
              "the file as they are.",
         pads="Other launchpads have too few tokens to compare ({x}).",
         months="Show month by month",
         cols=("Month", "Graduations", "Per day", "Tracked from the first hour", "Creator known", "First buyers known"),
         sample_btn="Download the sample (CSV)",
-        sample_note="{n} rows, free: {a} from one tracked day and {b} from one earlier month. Price columns are empty "
+        sample_note="{n} {rows}, free: {a} from one tracked day and {b} from one earlier month. Price columns are empty "
                     "in the sample.",
+        rows=("row", "rows", "rows"),
         ask_btn="Ask for the data", ask_note="The files are licensed to companies and researchers.",
         method="How we measure survival and what counts as dead: ", method_a="see the tracker's method",
         sources="Prices and market caps: CoinGecko on-chain API (GeckoTerminal). Creators and first buyers: Solana "
@@ -104,8 +137,9 @@ T = {
         later="{n} pronađeno naknadno, od {a} do {b}, između {lo} i {hi} dnevno.",
         later_one="{n} pronađeno naknadno, od {a} do {b}, oko {lo} dnevno.",
         version="Verzija {v}.",
-        tiles=("bondanja u zapisu", "s poznatim novčanikom kreatora", "s prvim kupcima (do 10)",
+        tiles=("{grads} u zapisu", "s poznatim novčanikom kreatora", "s prvim kupcima (do 10)",
                "praćeno od prvog sata, od {d}"),
+        grads=("bondanje", "bondanja", "bondanja"),
         tile4_0="praćeno od prvog sata",
         in_h="Što sadrži",
         in_p=("Dvije datoteke. Prva ima jedan red po tokenu: kad se bondao, kad je viđen mrtav, je li se srušio u "
@@ -115,25 +149,34 @@ T = {
               "Novčanici su prikazani kao stalne oznake, ne kao adrese. Isti novčanik ima istu oznaku u obje datoteke."),
         good_h="Za što je dobar, a za što nije",
         surv="Preživljavanje se može mjeriti samo na tokenima koje smo pratili od prvog sata: {n} od {d}, od toga {m} "
-             "starih barem 7 dana. Svaki red kaže kojem dijelu pripada.",
-        other="Ostalih {n} tokena pronađeno je naknadno. ",
+             "{old} barem 7 dana. Svaki red kaže kojem dijelu pripada.",
+        old=("star", "stara", "starih"),
+        other=("Ostali {n} token pronađen je naknadno. ", "Ostala {n} tokena pronađena su naknadno. ",
+               "Ostalih {n} tokena pronađeno je naknadno. "),
         other_why="U tom dijelu puno više tokena izgleda živo nakon tjedan dana nego među tokenima koje smo pratili od "
                   "početka, zato na njemu ne mjerite preživljavanje.",
         other_plain="Na tom dijelu ne mjerite preživljavanje.",
         not_all="Ovo nisu sva bondanja. Bilježimo tokene vrijedne 20.000 do 500.000 $ na početku, jedan pool po tokenu.",
-        capture=" U provjeri {h} praćenih sati od {d}, {p} bondanja koja je izvorni popis pokazao tjedan dana kasnije "
-                "nije bilo u našem zapisu uživo.",
-        lower="Brojevi o ranijim tokenima pokrivaju samo tokene iz ove datoteke. Prije prosinca 2026. datoteka sadrži "
+        capture=" U provjeri {h} {hours} od {d} ({g} {grads}), {p} bondanja koja je izvorni popis pokazao tjedan dana "
+                "kasnije nije bilo u našem zapisu uživo.",
+        hours=("praćenog sata", "praćena sata", "praćenih sati"),
+        lower="Brojevi o ranijim tokenima pokrivaju samo tokene iz ove datoteke. Prije {month}. datoteka sadrži "
               "mali dio svih bondanja, pa su ti brojevi donja granica.",
-        unknown="Kreator nije poznat za {a} tokena, a prvi kupci za {b}. Ta su polja prazna, ne nagađamo.",
+        lower_0="Brojevi o ranijim tokenima pokrivaju samo tokene iz ove datoteke. Datoteka sadrži mali dio svih "
+                "bondanja, pa su ti brojevi donja granica.",
+        months_gen=("siječnja", "veljače", "ožujka", "travnja", "svibnja", "lipnja", "srpnja", "kolovoza", "rujna",
+                    "listopada", "studenoga", "prosinca"),
+        unknown="Kreator nije poznat za {a} {tokens}, a prvi kupci za {b}. Ta su polja prazna, ne nagađamo.",
+        tokens=("token", "tokena", "tokena"),
         busy="Jedan novčanik je među prvih 10 kupaca u {a} od {n} tokena; sljedeća dva u {b} i {c}. U datoteci su "
              "takvi kakvi jesu.",
         pads="Drugih launchpadova ima premalo za usporedbu ({x}).",
         months="Prikaži po mjesecima",
         cols=("Mjesec", "Bondanja", "Dnevno", "Praćeno od prvog sata", "Poznat kreator", "Poznati prvi kupci"),
         sample_btn="Preuzmi uzorak (CSV)",
-        sample_note="{n} redova, besplatno: {a} iz jednog praćenog dana i {b} iz jednog ranijeg mjeseca. Stupci s "
+        sample_note="{n} {rows}, besplatno: {a} iz jednog praćenog dana i {b} iz jednog ranijeg mjeseca. Stupci s "
                     "cijenama su u uzorku prazni.",
+        rows=("red", "reda", "redova"),
         ask_btn="Zatraži podatke", ask_note="Datoteke licenciramo tvrtkama i istraživačima.",
         method="Kako mjerimo preživljavanje i što se računa kao mrtvo: ", method_a="pogledajte metodu trackera",
         sources="Cijene i tržišne vrijednosti: CoinGecko on-chain API (GeckoTerminal). Kreatori i prvi kupci: Solana "
@@ -166,6 +209,23 @@ CSS = """<style>
 def num(x, lang):
     s = f"{int(x):,}"
     return s if lang == "en" else s.replace(",", ".")
+
+
+def form(n, forms, lang):
+    """The word form that goes with a count: Croatian by the site's rule (1, 21 / 2-4, 22-24 / the rest, 11-14 too),
+    English singular for exactly 1. forms = (one, few, many)."""
+    if lang == "en":
+        return forms[0] if int(n) == 1 else forms[2]
+    from ui.tokens import plural
+    return plural(n, *forms)
+
+
+def lower_text(c, lang):
+    """The lower-bound sentence with the month tracking began (from the build's counts), or without a month."""
+    t, day = T[lang], c.get("tracked_since")
+    if not day:
+        return t["lower_0"]
+    return t["lower"].format(month=f"{t['months_gen'][int(day[5:7]) - 1]} {day[:4]}")
 
 
 def dec(x, lang):
@@ -228,7 +288,11 @@ def more_alive_later(st):
     """Did the build measure a larger share alive at 7 days in the found-later part than in the tracked part? Decides
     one sentence; the shares themselves are never printed (survival numbers stay on the tracker)."""
     a = st["counts"].get("alive_7d") or {}
-    return a.get("later") is not None and a.get("tracked") is not None and a["later"] > a["tracked"]
+    if a.get("later") is None or a.get("tracked") is None:
+        return False
+    if min(a.get("later_n") or 0, a.get("tracked_n") or 0) < G.MIN_N:      # too few tokens in a part to say "far more"
+        return False
+    return a["later"] > a["tracked"]
 
 
 def body(lang, st):
@@ -236,27 +300,33 @@ def body(lang, st):
     lang = "en" if lang == "en" else "hr"
     t, c = T[lang], st["counts"]
     since = day_text(c["tracked_since"], lang) if c.get("tracked_since") else None
-    tiles = ((c["all"], t["tiles"][0]), (c["creator_known"], t["tiles"][1]), (c["first_buyers_known"], t["tiles"][2]),
+    tiles = ((c["all"], t["tiles"][0].format(grads=form(c["all"], t["grads"], lang))),
+             (c["creator_known"], t["tiles"][1]), (c["first_buyers_known"], t["tiles"][2]),
              (c["tracked"], t["tiles"][3].format(d=since) if since else t["tile4_0"]))
     tiles = "".join(f"<div><b>{num(n, lang)}</b><span>{esc(s)}</span></div>" for n, s in tiles)
     ask = f"{PRICING[lang]}?interest=licenca#b2b-forma"
     sm = st.get("sample") or {}
-    note = t["sample_note"].format(n=num(sm.get("tracked_rows", 0) + sm.get("earlier_rows", 0), lang),
+    n_rows = sm.get("tracked_rows", 0) + sm.get("earlier_rows", 0)
+    note = t["sample_note"].format(n=num(n_rows, lang), rows=form(n_rows, t["rows"], lang),
                                    a=num(sm.get("tracked_rows", 0), lang), b=num(sm.get("earlier_rows", 0), lang))
     cta = (f"<div class=dp-cta><div><a class='btn p' href={SAMPLE_PATH} download>{esc(t['sample_btn'])}</a>"
            f"<p>{esc(note)}</p></div>"
            f"<div><a class='btn g' href=\"{ask}\">{esc(t['ask_btn'])}</a><p>{esc(t['ask_note'])}</p></div></div>")
     good = []
     if c["tracked"] and since:
-        good.append(t["surv"].format(n=num(c["tracked"], lang), d=since, m=num(c["tracked_7d"], lang)))
+        good.append(t["surv"].format(n=num(c["tracked"], lang), d=since, m=num(c["tracked_7d"], lang),
+                                     old=form(c["tracked_7d"], t["old"], lang)))
     if c["later"]:
-        good.append(t["other"].format(n=num(c["later"], lang))
+        good.append(form(c["later"], t["other"], lang).format(n=num(c["later"], lang))
                     + (t["other_why"] if more_alive_later(st) else t["other_plain"]))
-    cap = c.get("capture")
-    good.append(t["not_all"] + (t["capture"].format(h=num(cap["hours"], lang), d=day_text(cap["since"], lang),
-                                                    p=pct(cap["missed_live"], lang)) if cap else ""))
-    good.append(t["lower"])
-    good.append(t["unknown"].format(a=num(c["all"] - c["creator_known"], lang),
+    cap = G.capture_shown(c)
+    cap_n = cap["n"] + cap["extra"] if cap else 0
+    good.append(t["not_all"] + (t["capture"].format(
+        h=num(cap["hours"], lang), hours=form(cap["hours"], t["hours"], lang), d=day_text(cap["since"], lang),
+        g=num(cap_n, lang), grads=form(cap_n, t["grads"], lang), p=pct(cap["missed_live"], lang)) if cap else ""))
+    good.append(lower_text(c, lang))
+    no_cr = c["all"] - c["creator_known"]
+    good.append(t["unknown"].format(a=num(no_cr, lang), tokens=form(no_cr, t["tokens"], lang),
                                     b=num(c["all"] - c["first_buyers_known"], lang)))
     busy = c.get("busiest_buyers") or []
     if len(busy) >= 3:
@@ -297,22 +367,29 @@ def _limit():
 
 
 def public_answer(path, client, now=None):
-    """(status, body bytes, content type, robots) for one of PUBLIC. The caller (run_ui) has checked the switch.
-    No build yet: the site's 404 (never an empty page, never a link that leads nowhere)."""
+    """(status, body bytes, content type, robots, seconds to wait) for one of PUBLIC. The caller (run_ui) has checked
+    the switch. No build yet, or a state the page cannot be shown from: the site's 404 (never an empty page, never a
+    dropped connection, never a link that leads nowhere). The last value is set only with a 429 (Retry-After)."""
     from ui import public as P
     st = state()
     lang = "hr" if path == HR else "en"
-    if st is None:
-        return 404, P.not_found_html(path).encode("utf-8"), "text/html", "noindex, follow"
+    robots = "noindex, nofollow" if path == SAMPLE_PATH else "noindex, follow"
+    if not usable(st):
+        return 404, P.not_found_html(EN if path == SAMPLE_PATH else path).encode("utf-8"), "text/html", robots, None
     if path == SAMPLE_PATH:
-        if _limit().take(client or "", now):
-            return 429, TOO_MANY, "text/plain", "noindex, nofollow"
+        wait = _limit().take(client or "", now)
+        if wait:
+            return 429, TOO_MANY, "text/plain", robots, wait
         try:
             with open(G.file_path(G.SAMPLE), "rb") as f:
-                return 200, f.read(), "text/csv", "noindex, nofollow"
+                return 200, f.read(), "text/csv", robots, None
         except OSError:
-            return 404, P.not_found_html(EN).encode("utf-8"), "text/html", "noindex, nofollow"
-    return 200, page(lang, st).encode("utf-8"), "text/html", "noindex, follow"
+            return 404, P.not_found_html(EN).encode("utf-8"), "text/html", robots, None
+    try:
+        return 200, page(lang, st).encode("utf-8"), "text/html", robots, None
+    except Exception as e:  # noqa: BLE001 - a page that cannot be built is a page that is not there
+        print(f"paket: javni opis: {type(e).__name__}"[:200], flush=True)
+        return 404, P.not_found_html(path).encode("utf-8"), "text/html", robots, None
 
 
 # ---------- the pricing page's two additions (ui/cijene.py calls these) ---------------------------------------------

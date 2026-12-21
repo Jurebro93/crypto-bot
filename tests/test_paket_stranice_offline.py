@@ -459,7 +459,10 @@ class Text(Server):
             self.assertNotIn("look alive", en)
             self.assertNotIn("izgleda živo", hr)
             self.assertIn("found later. Do not measure survival on that part.", en)
-            self.assertIn("pronađeno je naknadno. Na tom dijelu ne mjerite preživljavanje.", hr)
+            # (the fixture's count ends in 2: "Ostala 492 tokena pronađena su"; review 0-P2, 21.12.)
+            self.assertIn(S.form(st["counts"]["later"], S.T["hr"]["other"], "hr").format(
+                n=S.num(st["counts"]["later"], "hr")) + "Na tom dijelu ne mjerite preživljavanje.", hr)
+            self.assertIn("naknadno. Na tom dijelu ne mjerite preživljavanje.", hr)
         # the shares themselves are never printed
         a = self.state["counts"]["alive_7d"]
         for lang in ("en", "hr"):
@@ -476,7 +479,8 @@ class Text(Server):
         for gone in ("In a check of", "One wallet is among", "Other launchpads", "found later"):
             self.assertNotIn(gone, en)
         self.assertIn("This is not every graduation.", en)
-        self.assertIn(G.LOWER_BOUND, en)
+        self.assertIn(G.lower_bound(st["counts"]), en)
+        self.assertNotIn("{", en)
         self.assertEqual(en.count("%"), 0)
 
     def test_formats(self):
@@ -497,6 +501,194 @@ class Text(Server):
                          "later, from 20 Mar 2025 to Nov 2026, between 2 and 115 a day. Version 2026-12-22.")
         self.assertEqual(S.period_line(st, "hr"), "5.759 praćeno od prvog sata (2. do 21. 12. 2026.). 10.373 pronađeno "
                          "naknadno, od 20. 3. 2025. do 11. 2026., između 2 i 115 dnevno. Verzija 2026-12-22.")
+
+
+class Review1(Server):
+    """Round 1 of the review (21.12.): word forms after a count, the n behind two sentences, a state the page cannot
+    be shown from, Retry-After, the address with a slash at the end."""
+
+    def st(self, **counts):
+        st = json.loads(json.dumps(self.state))
+        st["counts"].update(counts)
+        return st
+
+    def text(self, lang, st):
+        return visible(S.body(lang, st))
+
+    def test_word_forms_follow_the_count(self):                              # 0-P2
+        self.assertEqual([S.form(n, ("red", "reda", "redova"), "hr") for n in (1, 3, 5, 11, 12, 21, 22, 25, 100, 103)],
+                         ["red", "reda", "redova", "redova", "redova", "red", "reda", "redova", "redova", "reda"])
+        self.assertEqual([S.form(n, ("row", "rows", "rows"), "en") for n in (0, 1, 2, 21)], ["rows", "row", "rows", "rows"])
+        want = {
+            1: ("1 red, besplatno", "U provjeri 1 praćenog sata od", "Kreator nije poznat za 1 token, a",
+                "Ostali 1 token pronađen je naknadno.", "od toga 1 star barem 7 dana", "1 bondanje u zapisu"),
+            3: ("3 reda, besplatno", "U provjeri 3 praćena sata od", "Kreator nije poznat za 3 tokena, a",
+                "Ostala 3 tokena pronađena su naknadno.", "od toga 3 stara barem 7 dana", "3 bondanja u zapisu"),
+            5: ("5 redova, besplatno", "U provjeri 5 praćenih sati od", "Kreator nije poznat za 5 tokena, a",
+                "Ostalih 5 tokena pronađeno je naknadno.", "od toga 5 starih barem 7 dana", "5 bondanja u zapisu"),
+            21: ("21 red, besplatno", "U provjeri 21 praćenog sata od", "Kreator nije poznat za 21 token, a",
+                 "Ostali 21 token pronađen je naknadno.", "od toga 21 star barem 7 dana", "21 bondanje u zapisu"),
+            22: ("22 reda, besplatno", "U provjeri 22 praćena sata od", "Kreator nije poznat za 22 tokena, a",
+                 "Ostala 22 tokena pronađena su naknadno.", "od toga 22 stara barem 7 dana", "22 bondanja u zapisu"),
+        }
+        en1 = ("1 row, free", "In a check of 1 watched hour since", "The creator is unknown for 1 token and",
+               "The other 1 token was found later.", "of which 1 is at least 7 days old", "1 graduation recorded")
+        en5 = ("5 rows, free", "In a check of 5 watched hours since", "The creator is unknown for 5 tokens and",
+               "The other 5 tokens were found later.", "of which 5 are at least 7 days old", "5 graduations recorded")
+        for n in want:
+            st = self.st(all=n, creator_known=0, first_buyers_known=0, tracked_7d=n, later=n)
+            st["counts"]["capture"].update(hours=n)
+            st["sample"].update(tracked_rows=n, earlier_rows=0)
+            hr = self.text("hr", st)
+            for part in want[n]:
+                self.assertIn(part, hr, (n, part))
+            if n in (1, 5):
+                en = self.text("en", st)
+                for part in (en1 if n == 1 else en5):
+                    self.assertIn(part, en, (n, part))
+        # production's number of 21 Dec, the case the review found
+        self.assertIn("Ostala 10.373 tokena pronađena su naknadno.", self.text("hr", self.st(later=10373)))
+
+    def test_capture_sentence_has_its_n_and_a_floor(self):                   # 0-P4 (a)
+        cap = self.state["counts"]["capture"]
+        n = cap["n"] + cap["extra"]
+        self.assertGreaterEqual(n, G.MIN_N)
+        self.assertIn(f"In a check of {S.num(cap['hours'], 'en')} watched hours since {S.day_text(cap['since'], 'en')} "
+                      f"({S.num(n, 'en')} graduations), {S.pct(cap['missed_live'], 'en')} of the graduations",
+                      self.text("en", self.state))
+        self.assertIn(f"({S.num(n, 'hr')} {S.form(n, S.T['hr']['grads'], 'hr')}), {S.pct(cap['missed_live'], 'hr')} bondanja",
+                      self.text("hr", self.state))
+        for ours, extra, shown in ((1, 1, False), (10, 9, False), (10, 10, True)):
+            st = self.st()
+            st["counts"]["capture"].update(n=ours, extra=extra, hours=1, missed_live=0.5)
+            for lang, mark in (("en", "In a check of"), ("hr", "U provjeri")):
+                text = self.text(lang, st)
+                self.assertEqual(mark in text, shown, (ours, extra, lang))
+                self.assertEqual("50" in text and "%" in text, shown, (ours, extra, lang))
+                self.assertIn(S.T[lang]["not_all"], text)
+        old = self.st()                      # a state of the first version (no `extra`): the plain paragraph
+        del old["counts"]["capture"]["extra"]
+        self.assertNotIn("In a check of", self.text("en", old))
+
+    def test_far_more_alive_is_said_only_from_enough_tokens(self):           # 0-P4 (b)
+        for later_n, tracked_n, shown in ((1, 500, False), (500, 1, False), (19, 19, False), (None, 500, False),
+                                          (20, 20, True), (500, 500, True)):
+            st = self.st()
+            st["counts"]["alive_7d"].update(later=0.6, tracked=0.03, later_n=later_n, tracked_n=tracked_n)
+            self.assertEqual(S.more_alive_later(st), shown, (later_n, tracked_n))
+            en, hr = self.text("en", st), self.text("hr", st)
+            self.assertEqual("look alive" in en, shown)
+            self.assertEqual("izgleda živo" in hr, shown)
+            self.assertEqual("Do not measure survival on that part." in en, not shown)
+            self.assertEqual("Na tom dijelu ne mjerite preživljavanje." in hr, not shown)
+
+    def test_the_month_of_the_lower_bound_comes_from_the_state(self):        # 0-P6
+        since = self.state["counts"]["tracked_since"]
+        self.assertNotEqual(since[5:7], "12")                                   # the fixture's tracking began earlier
+        for lang, bad in (("en", "December"), ("hr", "prosinca")):
+            text = self.text(lang, self.state)
+            self.assertNotIn(bad, text)
+            self.assertIn(S.lower_text(self.state["counts"], lang), text)
+        self.assertIn("Before December 2026 the file holds a small part",
+                      self.text("en", self.st(tracked_since="2026-12-02")))
+        self.assertIn("Prije prosinca 2026. datoteka sadrži mali dio svih bondanja",
+                      self.text("hr", self.st(tracked_since="2026-12-02")))
+        self.assertIn("Prije ožujka 2027. datoteka", self.text("hr", self.st(tracked_since="2027-03-09")))
+        self.assertEqual(S.lower_text(self.st(tracked_since="2026-12-02")["counts"], "en"),
+                         G.lower_bound({"tracked_since": "2026-12-02"}))
+        for lang in ("en", "hr"):
+            text = self.text(lang, self.st(tracked_since=None, tracked=0))
+            self.assertIn(S.T[lang]["lower_0"], text)
+            self.assertNotIn("{", text)
+        self.assertEqual(len(S.T["hr"]["months_gen"]), 12)
+
+    def test_a_state_the_page_cannot_be_shown_from_is_a_404_not_a_dropped_connection(self):   # 1-P-B1
+        path = os.path.join(self.out, G.STATE)
+        with open(path, encoding="utf-8") as f:
+            good = f.read()
+
+        def restore():
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(good)
+        self.addCleanup(restore)
+        d = json.loads(good)
+        with mock.patch.object(cijene, "_paket", return_value=None):
+            plain = {p: self.get(p, host=SITE)[2] for p in ("/pricing", "/hr/cijene", "/pricing?interest=licenca")}
+        cases = {"only v and files": {"v": 1, "files": {}},
+                 "no counts": {k: v for k, v in d.items() if k != "counts"},
+                 "a count is null": {**d, "counts": {**d["counts"], "tracked_7d": None}},
+                 "a count is missing": {**d, "counts": {k: v for k, v in d["counts"].items() if k != "creator_known"}},
+                 "months are not rows": {**d, "months": [1, 2]}}
+        with self.javno():
+            self.assertEqual(self.get("/data-package", host=SITE)[0], 200)
+            self.assertIn(b"/data-package ", self.get("/pricing", host=SITE)[2])
+            for name, state in cases.items():
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(state, f)
+                self.assertIsNotNone(S.state(), name)                            # it parses: the old guard let it through
+                self.assertIsNone(S.live(), name)
+                for p in PUBLIC:
+                    code, h, body = self.get(p, host=SITE)
+                    self.assertEqual(code, 404, (name, p))
+                    self.assertIn(b"<h1>404</h1>", body)
+                    self.assertTrue(h["X-Robots-Tag"].startswith("noindex"))
+                for p, want in plain.items():                                    # no link to a page that is not there
+                    self.assertEqual(self.get(p, host=SITE)[2], want, (name, p))
+            restore()
+            self.assertEqual(self.get("/data-package", host=SITE)[0], 200)
+            # the sample is gone: no page with a button that leads nowhere, no link on the prices page
+            os.rename(os.path.join(self.out, G.SAMPLE), os.path.join(self.out, "sample.keep"))
+            self.addCleanup(lambda: os.path.exists(os.path.join(self.out, "sample.keep")) and os.rename(
+                os.path.join(self.out, "sample.keep"), os.path.join(self.out, G.SAMPLE)))
+            for p in PUBLIC:
+                self.assertEqual(self.get(p, host=SITE)[0], 404, p)
+            self.assertEqual(self.get("/pricing", host=SITE)[2], plain["/pricing"])
+            os.rename(os.path.join(self.out, "sample.keep"), os.path.join(self.out, G.SAMPLE))
+            for p in PUBLIC:
+                self.assertEqual(self.get(p, host=SITE)[0], 200, p)
+            # a page that fails while it is built is a 404 too
+            with mock.patch.object(S, "page", side_effect=RuntimeError("boom")):
+                code, _h, body = self.get("/hr/skup-podataka", host=SITE)
+                self.assertEqual(code, 404)
+                self.assertIn(b"<h1>404</h1>", body)
+
+    def test_the_sample_limit_says_when_to_come_back(self):                  # 1-P-B4
+        with self.javno(), mock.patch.object(S, "SAMPLE_LIMIT", 2):
+            for _ in range(2):
+                code, h, _b = self.get("/data-package/sample.csv", host=SITE)
+                self.assertEqual((code, h.get("Retry-After")), (200, None))
+            code, h, body = self.get("/data-package/sample.csv", host=SITE)
+            self.assertEqual((code, body), (429, S.TOO_MANY))
+            self.assertTrue(1 <= int(h["Retry-After"]) <= S.SAMPLE_WINDOW_S)
+            self.assertEqual(h["X-Robots-Tag"], "noindex, nofollow")
+            self.assertEqual(h["Cache-Control"], "no-store")
+            self.assertEqual(int(h["Content-Length"]), len(S.TOO_MANY))
+            self.assertNotIn("Set-Cookie", h)
+
+    def test_the_address_with_a_slash_at_the_end(self):                      # 1-P-B5
+        with self.javno():
+            for name in (None, "Jure"):
+                code, h, _b = self.get("/data-package/", name, host=SITE)
+                self.assertEqual((code, h["Location"]), (301, "/data-package"))
+            code, h, _b = self.get("/data-package/?a=1", host=SITE)
+            self.assertEqual((code, h["Location"]), (301, "/data-package?a=1"))
+            code, h, _b = self.get("/hr/skup-podataka/", host=SITE)
+            self.assertEqual((code, h["Location"]), (301, "/hr/skup-podataka"))
+            self.assertEqual(self.get("/data-package/sample.csv/", host=SITE)[0], 301)   # as before: an app path
+            self.assertNotEqual(self.get("/data-package/sample.csv/", host=SITE)[1]["Location"], "/data-package/sample.csv")
+        # switch off: the slash address answers as any unknown address of that shape (as on origin/main)
+        for value in (None, "0"):
+            with mock.patch.dict(os.environ, {} if value is None else {"PAKET_JAVNO": value}):
+                for host in (SITE, APP):
+                    for path in ("/data-package/", "/hr/skup-podataka/"):
+                        a = self.get(path, host=host)
+                        b = self.get(path.replace("data-package", "data-packagx").replace("skup-podataka", "skup-podatakx"),
+                                     host=host)
+                        self.assertEqual(a[0], b[0], (path, host))
+                        self.assertEqual((a[1].get("Location") or "").replace("data-package", "data-packagx")
+                                         .replace("skup-podataka", "skup-podatakx"), b[1].get("Location") or "")
+        code, h, _b = self.get("/data-package/", host=SITE)
+        self.assertEqual((code, h["Location"]), (301, f"https://{APP}/data-package/"))
 
 
 if __name__ == "__main__":

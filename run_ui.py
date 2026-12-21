@@ -735,12 +735,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._mcp_get(path, qs)
         if path.startswith("/api/v1/"):   # 27.11.: the public API, a key per user (ui/javniapi.py), no login, every host
             return self._api_v1(path, qs)
-        if path in ("/data-package", "/hr/skup-podataka", "/data-package/sample.csv"):
+        if path in ("/data-package", "/hr/skup-podataka", "/data-package/sample.csv", "/data-package/",
+                    "/hr/skup-podataka/"):
             # 21.12. (paket, ui/paketstr.py): the public description of the graduation data set and its free sample.
             # Only while the owner's switch is on; off = this block does nothing and each path answers as before.
             # noindex, outside the sitemap; the app host and the old hosts send a visitor to the site like any
             # public page; no build yet = the site's 404
             from ui import paketstr
+            if paketstr.javno_on() and path.endswith("/"):   # one address per page: the one without the slash
+                return self._redirect(path.rstrip("/") + (f"?{u.query}" if u.query else ""), code=301)
             if paketstr.javno_on():
                 h = _host(self.headers.get("Host"))
                 if SITE_URL and h and h != _host(SITE_URL) and ((APP_URL and h == _host(APP_URL))
@@ -748,7 +751,20 @@ class Handler(BaseHTTPRequestHandler):
                                                                 or h == "www." + _host(SITE_URL)):
                     return self._redirect(SITE_URL + path + (f"?{u.query}" if u.query else ""), code=301)
                 self._public, self._index = True, False
-                code, body, ctype, self._robots = paketstr.public_answer(path, self._client_ip())
+                code, body, ctype, self._robots, wait = paketstr.public_answer(path, self._client_ip())
+                if wait:   # the sample's limit: 429 with Retry-After, like the tracker's data route
+                    self.send_response(code)
+                    self.send_header("Content-Type", f"{ctype}; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Retry-After", str(int(wait)))
+                    self.send_header("X-Robots-Tag", self._robots)
+                    self.end_headers()
+                    try:
+                        self.wfile.write(body)
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+                    return None
                 return self._send(code, body, ctype)
         if path == "/mcp":   # 10.11.: the hosted MCP endpoint answers POST only (no server-initiated stream)
             self.send_response(405)
