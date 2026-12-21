@@ -24,6 +24,7 @@ D = 86400
 MA, MB, MX, MK = "MINTA" + "a" * 39, "MINTB" + "b" * 39, "MINTX" + "c" * 39, "MINTK" + "k" * 39
 SKUP = [{"mint": MA, "status": "u_skupu"}, {"mint": MB, "status": "izvan"}, {"mint": MK, "status": "kandidat"}]
 quiet = lambda *a, **k: None  # noqa: E731
+_SKUP = vezani._skup   # the real reader of the deep set (Base stubs vezani._skup)
 
 
 def W(i):
@@ -846,6 +847,98 @@ class Kept(Base):
         from ops import arhiva
         self.assertIsNone(arhiva.key_of("hype", "chain_trades_dugo", {"sig", "wallet", "mint", "side", "ts", "sol"}))
         self.assertIsNone(arhiva.key_of("hype", "chain_trades", {"sig", "wallet", "mint"}))
+
+
+# ---------- a decided deep set and the one switch of the webhook list (21.12., finding 0-R1) -----------------------------
+
+class OdlucenSkup(Base):
+    """A DECIDED deep set in a real dubina.db, read by the real night step. With the block of kol/config.json as
+    shipped (chain.dubina.primijeni false) the 20-minute sync sends Helius the same requests with the same wallet list
+    in the same order as with no deep set at all, and that list is the old rule's (origin/main's code path). Only
+    with `primijeni` true the list becomes the seats by the deep set."""
+
+    def setUp(self):
+        super().setUp()
+        from kvaliteta import dubina
+        self.dubina = dubina
+        self.ddb = os.path.join(self.tmp, "dubina.db")
+        for pt in (mock.patch.dict(os.environ, {"DUBINA_DB": self.ddb}), mock.patch.object(vezani, "_skup", _SKUP)):
+            pt.start()
+            self.addCleanup(pt.stop)
+        dubina._CACHE.clear()
+        self.addCleanup(dubina._CACHE.clear)
+        with open(os.path.join(ROOT, "kol", "config.json"), encoding="utf-8") as f:
+            self.blok = json.load(f)["chain"]["dubina"]                           # the shipped switches
+        self.pool = [W(i) for i in range(12)]
+        self.con.executemany("INSERT INTO kol_ids (wallet, source, rank) VALUES (?, 'kolscan', ?)",
+                             [(w, i) for i, w in enumerate(self.pool)])
+        self.h.executemany("INSERT INTO chain_trades VALUES (?,?,?,?,?,?)",       # the last three of the pool traded MA
+                           [(f"s{i}", W(i), MA, "buy", NOW - D, 0.1) for i in (9, 10, 11)])
+        self.con.commit()
+        self.h.commit()
+
+    def decide(self):
+        con = self.dubina.connect(self.ddb)
+        con.execute("INSERT INTO skup (mint, simbol, ime, status, kod, vol24, odluka_ts) VALUES (?,?,?,?,?,?,?)",
+                    (MA, "A", "A", self.dubina.U_SKUPU, "ok", 1e6, NOW - 3600))
+        con.execute("INSERT OR REPLACE INTO kv VALUES ('odluka_ts', ?)", (str(NOW - 3600),))
+        con.commit()
+        con.close()
+        self.dubina._CACHE.clear()
+        self.assertEqual(self.dubina.mintovi(), frozenset({MA}))                  # decided and readable
+
+    def cfg_of(self, **dx):
+        """The shipped block; only the number of seats is scaled to the 12-wallet fixture."""
+        return {"max_wallets": 12, "resync_h": 24, "dubina": dict(self.blok, mjesta=6, **dx)}
+
+    def round(self, cfg):
+        """The night step, then two sync rounds: every request sent to Helius, the stored webhook state, the list."""
+        sent = []
+
+        def api(m, path="", body=None):
+            sent.append((m, path, json.loads(json.dumps(body))))
+            return [] if m == "GET" else {"webhookID": "h"}
+        night = self.noc(cfg=cfg)
+        with mock.patch.object(chainwatch, "hook_url", lambda: "https://x/hook/chain"), \
+                mock.patch.object(chainwatch.store, "chain_key", lambda: "k"), \
+                mock.patch.object(time, "time", lambda: NOW + 3600), contextlib.redirect_stdout(io.StringIO()):
+            r1 = chainwatch.sync(self.con, cfg, now=NOW + 3600, api=api, log=quiet)
+            r2 = chainwatch.sync(self.con, cfg, now=NOW + 4800, api=api, log=quiet)
+            lista = chainwatch.wanted(self.con, cfg, wallet_db=self.p["wallets"], now=NOW + 3600)
+            stara = chainwatch.wanted(self.con, cfg, wallet_db=self.p["wallets"], now=NOW + 3600, _stari=True)
+        return {"sent": sent, "sync": (r1, r2), "hook": self.kv("chain_hook"), "lista": lista, "stara": stara}, night
+
+    def test_shipped_switch_sends_helius_exactly_what_it_sends_without_a_deep_set(self):
+        self.assertIs(self.blok["primijeni"], False)
+        base, night0 = self.round(self.cfg_of())                                  # no dubina.db
+        self.assertFalse(os.path.exists(self.ddb))
+        self.assertEqual(night0["status"], "nema_skupa")
+        self.assertEqual([m for m, _p, _b in base["sent"]], ["GET", "POST"])      # one edit, the second round none
+        self.assertEqual(base["sent"][-1][2]["accountAddresses"], self.pool)
+        self.setUp()
+        self.decide()
+        got, night = self.round(self.cfg_of())
+        self.assertEqual((night["status"], night["veza"]), ("ok", 3))             # the set was read, three ties exist
+        self.assertTrue(night["proba"]["proba"])                                  # and a trial list was recorded
+        self.assertEqual(len(night["proba"]["wallets"]), 6)
+        self.assertEqual(got, base)                # same requests, same list and order, same stored webhook state
+        self.assertEqual(got["lista"], got["stara"])                              # the old rule = origin/main's path
+        self.assertEqual(got["lista"], self.pool)
+        self.assertTrue(self.kv("wh_mjesta")["proba"])                            # still only a trial after the rounds
+
+    def test_switch_on_seats_the_tied_wallets_first(self):
+        self.decide()
+        got, night = self.round(self.cfg_of(primijeni=True))
+        self.assertEqual((night["status"], night["veza"]), ("ok", 3))
+        self.assertNotIn("proba", night)
+        lista = got["sent"][-1][2]["accountAddresses"]
+        self.assertEqual([m for m, _p, _b in got["sent"]], ["GET", "POST"])
+        self.assertEqual(len(lista), 6)
+        self.assertTrue({W(9), W(10), W(11)} <= set(lista))                       # the tied ones sit
+        self.assertEqual(lista, [w for w in self.pool if w in set(lista)])        # in the pool's order
+        self.assertEqual(got["lista"], lista)
+        self.assertEqual(got["stara"], self.pool)
+        self.assertIs(self.kv("wh_mjesta")["proba"], False)
 
 
 if __name__ == "__main__":
