@@ -127,6 +127,26 @@ class Defaults(unittest.TestCase):
             self.assertFalse(svjedodzba.javno("GGMCRYPTO"))
 
 
+class English(unittest.TestCase):
+    def test_the_new_link_on_the_sign_ups_page_needs_no_translation_call(self):
+        """/prijave goes through the English walk: a sentence missing from the dictionary would be sent to the paid
+        translation when the owner opens the page in English."""
+        from ui import cijene, i18n
+        lines = [x for x in cijene.owner_page()[1].split("<p>") if "/prijave/skup" in x]
+        self.assertEqual(len(lines), 1)
+        asked = []
+        i18n._load()
+        lang = i18n.LANG.set("en")
+        try:
+            with mock.patch.object(i18n, "_auto", {}), \
+                    mock.patch.object(i18n, "_queue", lambda k, label=False: asked.append(k)):
+                out = i18n._walk("<p>" + lines[0].split("</p>")[0] + "</p>")
+        finally:
+            i18n.LANG.reset(lang)
+        self.assertEqual(asked, [])
+        self.assertIn("Graduation data set: status and download", out)
+
+
 class SameCalls(unittest.TestCase):
     def test_the_card_and_the_weekly_text_count_the_same_calls(self):
         """The card reads ui/kolstats.clean_calls, the weekly text ui/naslovnica._clean: on one database, with rows both
