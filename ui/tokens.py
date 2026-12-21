@@ -9,6 +9,7 @@ day's suggestion is a group on top ("U zoni ulaza · današnji prijedlog") inste
 field filters the list and opens a pasted address; one sheet sorts and filters ("Poredaj i filtriraj"). Weak, rejected,
 event and older tokens are one tap below the list (same rows), nothing is dropped.
 """
+import calendar
 import re
 import time
 
@@ -387,14 +388,25 @@ def cols_tool():
 OLD_VIEWS = [("/tokens", "Novi"), ("/tokens/jaki", "Jaki"), ("/dugorocno", "Dugoročni")]
 # 19.11. (vlasnik: "Kome treba ova stranica"): the three views of what the tool follows now (ui/midcaplist)
 # 8.12. (prijedlog 5): "U rasponu sada", the tokens in a declared range now (raspon/), the closest to the low first
-TABS = (("15", "Od 15 M $"), ("2", "2–15 M $"), ("skok", "Skočili nedavno"), ("raspon", "U rasponu sada"))
-TAB_KEYS = tuple(k for k, _ in TABS)
-VIEWS = [("/tokens" if k == "15" else f"/tokens?t={k}", lab) for k, lab in TABS]
+# 14.12. (val 2, spoji-tokeni; prijedlog 7, vlasnik: "Jedna lista s filtrima: u rasponu sada, najveći, novi, BNB"):
+# ONE list with four filters. "Od 15 M $" and "2-15 M $" are one view (Najveći), "Novi" is the youngest tokens we
+# track, "BNB" is the BNB Chain list (its own address, ui/bnbmreza.app_list, which prints the same four chips).
+# "Skočili nedavno" has no chip any more; its view stays at /tokens?t=skok (Pregled links to it, Najveći too).
+TABS = (("raspon", "U rasponu sada"), ("najveci", "Najveći"), ("novi", "Novi"), ("bnb", "BNB"))
+# the views /tokens itself serves ("bnb" is served by /bnb/tokeni)
+TAB_KEYS = ("raspon", "najveci", "novi", "skok")
+VIEWS = [("/bnb/tokeni" if k == "bnb" else f"/tokens?t={k}", lab) for k, lab in TABS]
+NOVI_N = 25               # how many tokens the view "Novi" lists (the public "new" list shows as many)
+# 14.12. (val 2, spoji-tokeni): the two-button network pill "Solana | BNB Chain" over the two app lists (/tokens,
+# /bnb/tokeni). False = the approved mock: the chip "BNB" is the network choice and no pill is printed. True = the
+# pill is printed where it was until 14.12., in addition to the chips (this one word is the owner's choice). A single
+# token's page never has the pill or the chips, whatever this says (owner, 8.12.).
+MREZA_PILL = False
 
 
 def switch(cur):
-    """Od 15 M $ · 2–15 M $ · Skočili nedavno · U rasponu sada (the calm segment over the full width); /dugorocno
-    lights none."""
+    """U rasponu sada · Najveći · Novi · BNB (the calm segment over the full width); cur is the address of the lit
+    chip ("/tokens?t=raspon", ..., "/bnb/tokeni"). /tokens?t=skok and /dugorocno light none."""
     return R.seg(VIEWS, cur)
 
 
@@ -510,7 +522,9 @@ EMPTY_OFF = "Popis midcap tokena se trenutno ne puni: sakupljač je isključen."
 DUGO_LINK = ('<p class="ms-hint r-pri" style="margin-top:14px"><a class="ms-acc" href="/dugorocno">Dugoročni</a>: stariji tokeni '
              's ocjenom preživljavanja, poseban popis.</p>')
 # 20.11. (market/trziste.py): the tokens against BTC, Fear & Greed and the meme platforms' volume
-TRZISTE_LINK = ('<p class="ms-hint r-pri"><a class="ms-acc" href="/trziste">Tržište i tokeni</a>: prate li tokeni BTC, i kad se '
+# 21.12. (val 2, integration): that analysis is now the closed last block of /trziste (ui/trziste.blok), which arrives
+# open when a range is asked for, so the link goes straight to it, as the block on a token's page does
+TRZISTE_LINK = ('<p class="ms-hint r-pri"><a class="ms-acc" href="/trziste?d=90#trziste-tokeni">Tržište i tokeni</a>: prate li tokeni BTC, i kad se '
                 'događaju skokovi i padovi.</p>')
 
 LONGTAIL_LINK = ('<p class="ms-hint r-pri"><a class="ms-acc" href="/hr/prezivljavanje-nakon-bondanja">Preživljavanje nakon '
@@ -608,10 +622,11 @@ FDV_TITLE = ("FDV je potpuno razrijeđena vrijednost: vrijednost svih tokena koj
 LIQ_TITLE = {"all": "Likvidnost svih poolova", "pool": "Likvidnost jednog poola"}
 
 
-def mid_row(t, pump=None, show_date=False):
+def mid_row(t, pump=None, show_date=False, note=None):
     """One token: symbol + name, MC, 24 h change, 24 h volume, liquidity; under the name the pump and the groups when
     known. 8.12.: the volume is on the row (a real zero reads "0 $", a dash only when the number is missing) and a
-    value that is the fully diluted one says so (the mark "FDV" and, on the cell, what it means)."""
+    value that is the fully diluted one says so (the mark "FDV" and, on the cell, what it means).
+    14.12.: note = one more phrase, the first of the line under the name (the age on the view "Novi")."""
     mint = t.get("mint") or t.get("token")
     sym, name = _sym(t), t.get("name") or ""
     mc, ch, lq, vol = t.get("mcap"), t.get("c24"), t.get("liq"), t.get("vol24")
@@ -620,6 +635,8 @@ def mid_row(t, pump=None, show_date=False):
     if not sub:
         sub = [x for x in (f"likv. {R.usd(lq)}" if lq is not None else "",
                            f"vol. {R.usd(vol)}" if vol is not None else "") if x]
+    if note:
+        sub = [note] + sub
     mcs = (R.usd(mc) + (" FDV" if t.get("fdv_only") else "")) if mc else \
         ("vrh " + R.usd(pump["peak_mc"])) if (pump or {}).get("peak_mc") else R.DASH
     fdv_t = f' title="{esc(FDV_TITLE)}"' if mc and t.get("fdv_only") else ""
@@ -659,6 +676,7 @@ MC_CSS = """<style>
 .mc-r .ms-chev{grid-area:v}
 .mc-ans{font-size:17px;line-height:1.45;margin:14px 0 0}
 .mc-empty{text-align:center;padding:26px 6px 18px;font-size:15px;color:var(--mut)}
+.mc-lead{font-size:17px;line-height:1.45;margin:16px 0 0}
 @media(min-width:900px){
  .mc-r,.mc-head{grid-template-columns:minmax(0,1fr) 110px 90px 110px 14px;grid-template-areas:none}
  .mc-r>*{grid-area:auto}
@@ -673,6 +691,7 @@ MC_CSS = """<style>
 }
 #mc-root .ms-seg a{white-space:normal;line-height:1.2;padding:7px 3px;display:flex;align-items:center;justify-content:center}
 @media(max-width:520px){#mc-root .ms-seg a{font-size:14px}}
+#mc-root .ms-seg+.ms-seg{margin-top:8px}
 </style>"""
 
 MC_JS = r"""<script>(()=>{const q=document.getElementById('tk-q'),root=document.getElementById('mc-root');if(!q||!root)return;
@@ -773,29 +792,47 @@ def raspon_tab(now=None, rows=None, svjez=None):
             'punu adresu za bilo koji token.</div>')
 
 
-def tab_of(qs):
-    t = (qs or {}).get("t") or "15"
-    return t if t in TAB_KEYS else "15"
+def _raspon_rows(now=None):
+    """The rows of "U rasponu sada" when the range data is fresh ([] = fresh and nobody is in a range), None when it
+    is stale, missing or the reader failed (the list then cannot say, and the page does not open on it)."""
+    try:
+        from tokenstranice import podaci
+        return podaci.u_rasponu(now) if podaci.raspon_svjez(now) else None
+    except Exception:  # noqa: BLE001 - the range is one view of the page, never a reason for the page to fail
+        return None
+
+
+def default_tab(rows):
+    """The view /tokens opens on: the range list while it has a token (the approved first screen), else "Najveći"
+    (a range job that is behind, or no token in a range, must not open the page empty). rows: _raspon_rows()."""
+    return "raspon" if isinstance(rows, list) and rows else "najveci"
+
+
+def tab_of(qs, rows=None):
+    t = (qs or {}).get("t")
+    return t if t in TAB_KEYS else default_tab(rows)
 
 
 def redirect_for(path, qs):
     """The address an old Tokeni view moves to (None = serve it): /tokens/jaki, ?view= / ?v= / ?tab= of the old Novi /
-    Jaki views and an unknown ?t= go to the new default /tokens (19.11.)."""
+    Jaki views and an unknown ?t= go to /tokens (19.11.). 14.12.: the two old size tabs (?t=15, ?t=2) are one view
+    now, /tokens?t=najveci. No target is redirected again."""
     qs = qs or {}
     if path == "/tokens/jaki":
         return "/tokens"
     if path == "/tokens":
         if any(k in qs for k in ("view", "v", "tab", "pogled")):
             return "/tokens"
+        if qs.get("t") in ("15", "2"):
+            return "/tokens?t=najveci"
         if "t" in qs and qs["t"] not in TAB_KEYS:
-            return "/tokens"
-        if qs.get("t") == "15":
             return "/tokens"
     return None
 
 
 def _net_switch():
-    """29.11. (vlasnik: BNB kao druga mreža): Solana | BNB Chain (ui/bnbmreza); '' if that module fails."""
+    """29.11. (vlasnik: BNB kao druga mreža): Solana | BNB Chain (ui/bnbmreza); '' if that module fails.
+    14.12.: printed only while MREZA_PILL is on (the chip "BNB" is the network choice otherwise)."""
     try:
         from ui import bnbmreza
         return bnbmreza.app_switch("sol")
@@ -803,48 +840,125 @@ def _net_switch():
         return ""
 
 
-def page(qs, now=None, d=None):
-    """/tokens (19.11.): the midcap list the tool follows now and the recent pumps. d: test seam (midcaplist.load())."""
+def _starost(ts, now=None):
+    """The age of a token in whole numbers, as the row of "Novi" prints it: "star 5 h", "star 12 d", "star 7 mj.",
+    "star 3 g."."""
+    now = now or time.time()
+    s = max(0.0, now - float(ts))
+    d = s / 86400
+    if d < 2:
+        return f"star {max(1, int(s // 3600))} h"
+    if d < 60:
+        return f"star {int(d)} d"
+    if d < 730:
+        return f"star {int(d // 30)} mj."
+    return f"star {int(d // 365)} g."
+
+
+def _coin_ts(created):
+    """A stored coin's creation date (ui/coins: ISO text, UTC) as a timestamp, None when it is missing or unreadable."""
+    try:
+        return calendar.timegm(time.strptime(str(created)[:19], "%Y-%m-%dT%H:%M:%S")) if created else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _rodjen(toks, now=None):
+    """{mint: ts} of the tokens the view "Novi" may list: the OLDEST date we hold for each, as on the token page.
+    midcap.db's own date (created_ts) is the oldest pool the collector saw in its last pass, so alone it can make an
+    old token look days old; the coin's stored record (ui/coins, read once) may know an older one. A record whose
+    date is only the floor of its source ("at least this old") keeps the token out: no page may print an exact age
+    from it. A token without any date is not in the view (never a guess from when we first saw it). The record
+    missing or unreadable: midcap.db's dates alone. A date ahead of the clock is a bad date and counts as no date
+    (21.12.: it would put the token first with a made-up "star 1 h"); the token stays on "Najveći"."""
+    if not toks:
+        return {}
+    now = now or time.time()
+    try:
+        from ui import coins
+        zapisi = {r.get("mint"): r for r in coins.top() or []}
+    except Exception:  # noqa: BLE001 - the record is a help; the view works on the list's own dates
+        zapisi = {}
+    out = {}
+    for t in toks:
+        mint, ts = t.get("mint"), t.get("created_ts") or None
+        if ts and not 0 < ts <= now:
+            ts = None
+        z = zapisi.get(mint)
+        if z:
+            if z.get("created_floor"):
+                continue
+            zts = _coin_ts(z.get("created"))
+            if zts and 0 < zts <= now and (ts is None or zts < ts):
+                ts = zts
+        if ts:
+            out[mint] = ts
+    return out
+
+
+def page(qs, now=None, d=None, raspon=None):
+    """/tokens: ONE list with four filters (14.12., val 2: U rasponu sada · Najveći · Novi · BNB) of the midcap tokens
+    the tool follows now, and the recent pumps (?t=skok, no chip). Without ?t= it opens on the range list while that
+    list is fresh and has a token, else on "Najveći". d: test seam (midcaplist.load()). raspon: test seam, the rows
+    _raspon_rows() would return ([] = fresh and nobody in a range; left out = read), so a test never depends on the
+    range data of the machine it runs on."""
     from ui import midcaplist
     now = now or time.time()
     t0 = time.time()
     if d is None:
         d = midcaplist.load(now)
-    tab = tab_of(qs)
-    cur = "/tokens" if tab == "15" else f"/tokens?t={tab}"
+    t = (qs or {}).get("t")
+    rows = raspon
+    if rows is None and (t not in TAB_KEYS or t == "raspon"):   # the other views never read the range
+        rows = _raspon_rows(now)
+    tab = tab_of(qs, rows)
+    cur = f"/tokens?t={tab}"                                   # "skok" lights no chip
     toks = d.get("tokens") or []
-    b = [MC_CSS, '<div class="ms-page ms-wide" id="mc-root">', R.top("Tokeni"), _net_switch(),
+    b = [MC_CSS, '<div class="ms-page ms-wide" id="mc-root">', R.top("Tokeni"), _net_switch() if MREZA_PILL else "",
          f'<p class="mc-ans">{esc(answer(d, now))}</p>']
     age = age_line(d, now)
     if age:
         b.append(f'<p class="ms-sub">{esc(age)}</p>')
     b += [switch(cur), SEARCH]
+    head5 = ('<div class="mc-head mc-5"><span>{0}</span><span class="r p">mcap · 24 h</span>'
+             '<span class="r d">Mcap</span><span class="r d">24 h</span><span class="r d">Volumen 24 h</span>'
+             '<span class="r d">Likv.</span><span></span></div>')
+    lead = after = ""
     if tab == "raspon":
         items, head, empty = [], "", ""
-        b += [RS_CSS, raspon_tab(now)]
+        b += [RS_CSS, raspon_tab(now, rows=rows or [], svjez=rows is not None)]
     elif tab == "skok":
         items = [mid_row(p, pump=p) for p in d.get("pumps") or []]
-        head = ('<div class="mc-head mc-5"><span>Token · skok · skupine</span><span class="r p">mcap · 24 h</span>'
-                '<span class="r d">Mcap</span><span class="r d">24 h</span><span class="r d">Volumen 24 h</span>'
-                '<span class="r d">Likv.</span><span></span></div>')
+        lead = '<h2 class=ms-h2><span>Skočili nedavno</span></h2>'
+        head = head5.format("Token · skok · skupine")
         empty = (f"U zadnjih {midcaplist.PUMP_LIST_DAYS} dana nijedan praćeni token nije skočio."
                  if toks else "Još nema skokova: prvo se mora napuniti popis tokena.")
-    else:
-        sel = sorted((x for x in toks if x.get("tier") == tab), key=lambda x: -(x.get("mcap") or 0))
+    elif tab == "novi":
+        mid = [x for x in toks if x.get("tier") in ("15", "2")]
+        rod = _rodjen(mid, now)
+        sel = sorted((x for x in mid if x.get("mint") in rod), key=lambda x: -rod[x["mint"]])[:NOVI_N]
+        items = [mid_row(x, note=_starost(rod[x["mint"]], now)) for x in sel]
+        if items:
+            lead = ('<p class="mc-lead">Najmlađi tokeni koje pratimo, prvo najnoviji.</p>'
+                    '<p class="ms-sub">Starost brojimo od najstarijeg datuma koji imamo za token.</p>')
+        head = head5.format("Token")
+        empty = "Za praćene tokene još nemamo datum nastanka." if toks else answer(d, now)
+    else:   # "najveci": what the two old size tabs showed, as one list
+        sel = sorted((x for x in toks if x.get("tier") in ("15", "2")), key=lambda x: -(x.get("mcap") or 0))
         items = [mid_row(x) for x in sel]
-        head = ('<div class="mc-head mc-5"><span>Token</span><span class="r p">mcap · 24 h</span>'
-                '<span class="r d">Mcap</span><span class="r d">24 h</span><span class="r d">Volumen 24 h</span>'
-                '<span class="r d">Likv.</span><span></span></div>')
-        empty = ("Trenutno nijedan praćeni token ne vrijedi 15 M $ ili više." if tab == "15" else
-                 "Trenutno nijedan praćeni token ne vrijedi između 2 i 15 M $.") if toks else answer(d, now)
+        head = head5.format("Token")
+        empty = "Trenutno nijedan praćeni token ne vrijedi 2 M $ ili više." if toks else answer(d, now)
+        after = ('<p class="ms-hint"><a class="ms-acc" href="/tokens?t=skok">Skočili nedavno</a>: tokeni koji su naglo '
+                 f'skočili u zadnjih {midcaplist.PUMP_LIST_DAYS} dana.</p>')
     if tab == "raspon":
         pass
     elif items:
-        b += [head, f'<div class="mc-list">{"".join(items)}</div>',
+        b += [lead, head, f'<div class="mc-list">{"".join(items)}</div>',
               '<div class="mc-empty" id="mc-none" hidden>Nema tokena s tim simbolom ili adresom na ovom popisu. Zalijepi '
               'punu adresu za bilo koji token.</div>']
     else:
-        b.append(f'<div class="mc-empty">{esc(empty)}</div>')
+        b += [lead, f'<div class="mc-empty">{esc(empty)}</div>']
+    b.append(after)
     b.append(DUGO_LINK)
     b.append(TRZISTE_LINK)
     b.append(LONGTAIL_LINK)   # 2.12. (Long Tail hackathon): the public graduation survival page

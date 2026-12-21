@@ -1635,6 +1635,7 @@ LBX = {
               "<a href=/rug-check>rug checks</a> (or the same share of the checks we could run).",
         search="Search a coin by name or symbol", count="{n} of {t} coins match",
         f_mc="Market cap", f_ch="24 h", f_rug="Rug check", all="All", rising="Rising", falling="Falling",
+        f_rg="Range", rg_in="In a range now",
         big10="+10% or more", rug7="7+ of 9 passed", rugl="Under 7",
         empty="No coin matches these filters.",
         bands_h="How big are the top 100?", bands_s="Number of coins per market cap band.",
@@ -1670,6 +1671,7 @@ LBX = {
               "<a href=/hr/provjera>provjera ruga</a> (ili isti udio provjera koje smo mogli napraviti).",
         search="Traži coin po imenu ili simbolu", count="Odgovara {n} od {t} coina",
         f_mc="Market cap", f_ch="24 h", f_rug="Provjera ruga", all="Svi", rising="Rastu", falling="Padaju",
+        f_rg="Raspon", rg_in="U rasponu sada",
         big10="+10 % ili više", rug7="Prošlo 7+ od 9", rugl="Ispod 7",
         empty="Nijedan coin ne odgovara ovim filtrima.",
         bands_h="Koliko su veliki coini iz top 100?", bands_s="Broj coina po razredu tržišne vrijednosti.",
@@ -1816,13 +1818,18 @@ def coin_list(lang):
     rows = K.shown()   # 8.12. (presjek-1): the gate's set, ranked 1..n after the filter (no gaps, hubs agree)
     t, base_t, x = _top_n(C[lang], len(rows)), L[lang], _top_n(LBX[lang], len(rows))
     rug_u = coinseo.T[lang]["rug"]
+    # 14.12. (val 2, spoji-tokeni): the filter group "Range" (which coins are in a declared range now), only while the
+    # owner's switch is on (coinseo.filtri_on, default off) and the range data is fresh. Off: nothing below adds a
+    # byte and the range is not even read.
+    rg = coinseo.u_rasponu_mints() if coinseo.filtri_on() else None
     trs = []
     for r in rows:
         r["_rug"] = _rug_of(r)
         ok, n = r["_rug"] or (None, 0)
         q = esc(" ".join(str(v or "") for v in (r["name"], r["symbol"], r["slug"])).lower())
         attrs = (f' data-q="{q}"' + (f" data-mc={r['mcap']:.0f}" if r["mcap"] else "")
-                 + (f" data-c={r['chg24h']:.2f}" if r["chg24h"] is not None else "") + (f" data-r={coinseo.of9(ok, n)}" if n else ""))
+                 + (f" data-c={r['chg24h']:.2f}" if r["chg24h"] is not None else "") + (f" data-r={coinseo.of9(ok, n)}" if n else "")
+                 + (" data-g=1" if rg and r.get("mint") in rg else ""))
         rugc = f"<a href={rug_u.format(s=r['slug'])}>{ok}/{n}</a>" if n else ""
         # 9.12. (zapis/): only the fully diluted value is known: shown with its FDV mark, as on the hubs, never as a
         # market cap and never as a dash where the coin page shows a value
@@ -1839,7 +1846,8 @@ def coin_list(lang):
     head = "".join(f"<th class='{'n' if j > 1 else ''}{' x' if j > 4 else ''}'>{c}</th>" for j, c in enumerate(cols))
     upd = max((r["updated"] or 0 for r in rows), default=0)
     when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(upd)) if upd else ""
-    fbar = V.filter_bar("lbt", x["search"], [
+    rg_group = [(x["f_rg"], [(x["all"], ""), (x["rg_in"], "g:1:")])] if rg is not None else []
+    fbar = V.filter_bar("lbt", x["search"], rg_group + [
         (x["f_mc"], [(x["all"], ""), ("$1B+", "mc:1e9:"), (_loc("$100M–1B", lang), "mc:1e8:1e9"),
                      (_loc("$10M–100M", lang), "mc:1e7:1e8"), ("< $10M", "mc::1e7")]),
         (x["f_ch"], [(x["all"], ""), (x["rising"], "c:0.0001:"), (x["falling"], "c::0"), (x["big10"], "c:10:")]),

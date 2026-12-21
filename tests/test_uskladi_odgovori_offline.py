@@ -127,7 +127,9 @@ class KolFixture(NoNet):
 
 class KolPage(KolFixture):
     def test_opens_on_ljestvica_and_old_makro_links_still_work(self):
-        self.assertEqual([t[0] for t in ukol.TABS], ["#ljestvica", "#makro", "#kopiranje", "#pozivi"])
+        # 14.12. (val 2, spoji-influenceri): two views; "Upravo zvali" is a fold under the ranking and "Za kopiranje"
+        # the admin's archive (tests/test_spoji_influenceri_offline.py)
+        self.assertEqual([t[0] for t in ukol.TABS], ["#ljestvica", "#makro"])
         self.assertEqual(ukol.DEFAULT_TAB, "ljestvica")
         title, body = self.page()
         self.assertEqual(title, "Influenceri")
@@ -136,10 +138,10 @@ class KolPage(KolFixture):
         self.assertIn("<div class=kl-pane data-pane=ljestvica id=ljestvica>", body)       # the server shows it
         self.assertNotIn("data-pane=ljestvica id=ljestvica hidden", body)
         self.assertIn("<div class=kl-pane data-pane=makro id=makro hidden>", body)
-        for p in ("kopiranje", "pozivi"):
-            self.assertIn(f"data-pane={p} id={p} hidden", body)
         panes = re.findall(r"data-pane=(\w+) id=\w+", body)
-        self.assertEqual(panes[:2], ["ljestvica", "makro"])
+        self.assertEqual(panes, ["ljestvica", "makro"])
+        self.assertIn("<details class=kl-fold id=pozivi><summary>Upravo zvali</summary>",
+                      body[body.index("data-pane=ljestvica"):body.index("data-pane=makro")])
         self.assertIn("hs==='makro'", body)                         # /kol#makro opens the Makro pane
         self.assertIn("'.kl-pane[data-pane=\"'+p+'\"] [data-src]'", body)   # the fallback list loads in its pane
         # the macro sentence (the page's answer until 8.12.) lives in its own pane now
@@ -216,7 +218,7 @@ class KolPage(KolFixture):
         board = body[body.index("data-pane=ljestvica"):body.index("data-pane=makro")]
         for old in ('title="1 h:', "prije stopa", "data-h1"):
             self.assertNotIn(old, board, old)
-        rec = body[body.index("data-pane=pozivi"):]
+        rec = body[body.index("<details class=kl-fold id=pozivi>"):]   # 14.12.: a fold under the ranking
         self.assertIn("kretanje od poziva, prije troška", rec)
         with mock.patch("ui.kol.ap_follows", return_value={}):
             _t, prof = ukol.kol_page("ana", {})

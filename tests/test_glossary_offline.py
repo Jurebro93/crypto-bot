@@ -44,6 +44,18 @@ class Glossary(unittest.TestCase):
         self.assertIn('id="slavnost-wikidata"', body)
         self.assertIn('id="k-stupci"', body)
 
+    def test_where_links_end_where_a_member_can_read(self):
+        # 21.12. (val 2): /kol/analize and /ekipe answer a member with a 303 to the ranking (ui/kol.spojeno), so no
+        # "Gdje ga vidiš" link may name them: its label would promise a page the member never reaches
+        from ui import kol
+        links = [(k, h) for k, t in G.TERMS.items() for h, _n in t["gdje"]]
+        self.assertGreater(len(links), 20)
+        for k, h in links:
+            self.assertIsNone(kol.spojeno(h.split("#")[0].split("?")[0], {}, admin=False), (k, h))
+        for k in ("provjera-tocnosti", "tko-koga-kopira", "test-slucajnosti"):
+            self.assertEqual(G.TERMS[k]["gdje"], [("/kol", "Influenceri")], k)
+        self.assertIn('<a href="/kol">Influenceri</a>', glossarypage._links(G.TERMS["test-slucajnosti"]))
+
     def test_page_annotates_tiles_not_headings(self):
         # 2.11.: ⓘ stays on numbers (stat labels, column headers), titles and headings stay clean
         out = H.page("x", "<h1>KOL-ovi</h1><h2>Koliko ga tržište sluša</h2><div class=l>pogodak</div>"

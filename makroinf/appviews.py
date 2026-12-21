@@ -203,7 +203,9 @@ def mood_html(m):
     out.append(f"<p class=mi-rule style='font-size:15px;color:var(--fg);margin-top:6px'>{_esc(mood.line(b24))}</p>")
     out.append("<div class=mi-mood>" + "".join(_mood_card(k, m["okviri"][k], (m.get("aktivnih") or {}).get(k, 0))
                                                for k in ("24h", "7d") if k in m["okviri"]) + "</div>")
-    out.append(f"<p class=mi-rule>{_esc(mood.rule_text('hr'))} Ponderirano: točniji računi (pogodak skupljen prema "
+    # 21.12. (val 2): the rule with its thresholds and the weighting is the admin's (owner, 27.11.: users see the result,
+    # never thresholds or weights); every non-admin copy is cut by ui/admstrip (the page cache and /kol-makro/lista)
+    out.append(f"<p class='mi-rule adm-only'>{_esc(mood.rule_text('hr'))} Ponderirano: točniji računi (pogodak skupljen prema "
                "prosjeku) vrijede više, a skupina sličnih računa (isti tekst, citiranje, iste izjave u isto vrijeme) "
                "zajedno najviše kao jedan i pol. Uvjetne, nejasne, šaljive i promotivne izjave se ne broje.</p>")
     for k in ("24h", "7d"):

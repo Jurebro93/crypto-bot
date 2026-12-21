@@ -357,8 +357,8 @@ def _stance_html(st, fresh=True):
 
 def _badges(r):
     from ui.html import esc
-    if r["few"]:
-        return f"<span class='mi-b few'>nedovoljno dokaza · treba {MIN_EP}</span>"
+    if r["few"]:   # 14.12. (val 2, spoji-influenceri): app texts say it without the minimum number (owner, 27.11.)
+        return "<span class='mi-b few'>nedovoljno dokaza</span>"
     lo, hi = r["wilson95"]
     e, g = r["ekonomski"], r["integritet"]
     p_t = PRED_TONE.get(r["presuda"], "")
@@ -387,8 +387,8 @@ def _index_hero(v, now=None):
     ix = v.get("index")
     lab = "Konsenzus najtočnijih o BTC-u"
     if not ix or not ix["n"]:
-        return R.hero("Još nema konsenzusa", "Indeks se računa kad najtočniji računi (5+ izmjerenih ishoda) imaju stav "
-                      "o BTC-u; dotad svaki račun stoji sam za sebe.", label=lab)
+        return R.hero("Još nema konsenzusa", "Indeks se računa kad najtočniji računi s dovoljno izmjerenih ishoda imaju "
+                      "stav o BTC-u; dotad svaki račun stoji sam za sebe.", label=lab)
     word, tone = LEAN_HR[ix["lean"]]
     from makroinf import index as mindex
     small = ix["n"] < mindex.INDEX_LOCKED["min_coverage"]
@@ -405,7 +405,7 @@ def _how(public_link):
     link = (f" <a href='{esc(public_link)}'>Cijela metodologija →</a>" if public_link else "")
     return ("<div class=mi-how><p><b>Kako mjerimo.</b> Svaku izjavu o smjeru tržišta mjerimo prema cijeni nakon 7 i 30 "
             "dana, pravilima zaključanima unaprijed, i uspoređujemo s jednostavnim osnovama na istim datumima. "
-            f"<b>Pogodak</b>, <b>povrat</b> praćenja i <b>nedostupne</b> objave su tri odvojene ocjene; ispod {MIN_EP} "
+            "<b>Pogodak</b>, <b>povrat</b> praćenja i <b>nedostupne</b> objave su tri odvojene ocjene; račun s premalo "
             f"izmjerenih epizoda nema ranga.{link}</p></div>")
 
 
@@ -455,10 +455,10 @@ def _tab_html(now=None, page=1):
     if ranked:
         out.append("<div class=mi-list>" + "".join(_row(r, i) for i, r in ranked) + "</div>")
     elif page == 1:
-        out.append(str(R.hint(f"Još nijedan račun nema {MIN_EP} izmjerenih epizoda; poredak se pojavi čim ih skupe.")))
+        out.append(str(R.hint("Još nijedan račun nema dovoljno izmjerenih epizoda; poredak se pojavi čim ih skupe.")))
     if few:
         out.append(str(R.section(f"Skupljaju dokaze · {len(v['few'])}", sid="makro-malo")))
-        out.append(str(R.hint(f"Manje od {MIN_EP} izmjerenih epizoda: bez ranga i bez presude, samo ono što su rekli.")))
+        out.append(str(R.hint("Premalo izmjerenih epizoda: bez ranga i bez presude, samo ono što su rekli.")))
         out.append("<div class='mi-list mi-few'>" + "".join(_row(r) for r in few) + "</div>")
     out.append(_pager(page, pages, total, lo, hi))
     foot = (f"Ocjene od {zg(v.get('ts'), '%d.%m.%Y. %H:%M')} · {v['n']} računa · "
@@ -501,8 +501,8 @@ def _profile(handle, now=None):
     best_name = {"uvijek_bik": "uvijek bikovski", "nasumicno": "bacanje novčića", "trend_7d": "trend 7 dana"}
     best_k = max((k for k in base if base.get(k) is not None), key=lambda k: base[k], default=None)
     if me["few"]:
-        out.append(str(R.verdict("Nedovoljno dokaza", f"Izmjereno {me['n_epizoda']} od {MIN_EP} epizoda potrebnih za "
-                                 "presudu. Dotad nema ranga; brojke ispod su samo informativne.",
+        out.append(str(R.verdict("Nedovoljno dokaza", f"Izmjerenih epizoda: {me['n_epizoda']}. Premalo za presudu. "
+                                 "Dotad nema ranga; brojke ispod su samo informativne.",
                                  label="Prediktivna kvaliteta", facts=f"{me['n_epizoda']} izmjerenih epizoda", kind="")))
     else:
         tone = PRED_TONE.get(me["presuda"], "")
@@ -530,6 +530,20 @@ def _profile(handle, now=None):
     out.append(str(R.section("Tri ocjene")))
     out.append("<div class=mi-3>" + "".join(f"<div class=mi-c><div class=l>{lab}</div><div class=v>{esc(val)}</div>"
                                            f"<div class=w>{w}</div></div>" for lab, val, w in cards) + "</div>")
+    # 14.12. (val 2, spoji-influenceri): the macro profile in two screens, like the influencer profile: the verdict,
+    # the stance now and the three grades are the first screen; the horizons and every statement are behind "Više"
+    # (kol.VISE_JS opens it for a link to something inside). First in the fold, when the stored result of the call
+    # power on larger tokens carries this account, its row (cached with the profile until the next macro scoring)
+    first, out = out, []
+    try:
+        from ui import kolprati as KP
+        po = KP.power(h, now, wide=True)
+        if po:
+            # 21.12. (review): the title in full as a heading and a short row name: as a row name it was cut off
+            # at every phone width
+            out.append(str(R.section(kol.MOC_TITLE)) + str(R.rows([kol.moc_row(po, name=kol.MOC_ROW)], cls="kl-moc")))
+    except Exception as e_:  # noqa: BLE001 - the profile stands without this row
+        print(f"makroinf: moć poziva {h}: {type(e_).__name__}: {e_}"[:200], flush=True)
     hz = me.get("po_horizontu") or {}
     names = {"s_rokom_7d": "S rokom, 7 dana", "s_rokom_30d": "S rokom, 30 dana",
              "bez_roka_7d": "Bez roka, mjereno na 7 dana", "bez_roka_30d": "Bez roka, mjereno na 30 dana"}
@@ -559,6 +573,8 @@ def _profile(handle, now=None):
                   f"<div class=s>{_date(ts)} · horizont {esc(HZ.get(hzb, hzb or ''))}</div></div>"
                   f"<div class=r>{res_html}<span class=p>{link}</span></div></div>")
     out.append("".join(ep) if ep else str(R.hint("Još nema izmjerenih izjava.")))
+    out = first + ["<details class=kl-vise id=ostalo><summary><span>Više<small>po horizontu, sve izjave</small></span>"
+                   "</summary>" + "".join(out) + "</details>" + kol.VISE_JS]
     foot = (f"Ocjene se osvježavaju nakon svakog izračuna (svakih 30 min i noću). <a href='/kol-makro/biblioteka?racun="
             f"{quote(h)}&amp;vrsta=sve'>Sve objave @{esc(h)} u biblioteci →</a>")
     if on():

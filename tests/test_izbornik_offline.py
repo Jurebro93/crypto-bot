@@ -27,6 +27,7 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from urllib.parse import parse_qsl, urlsplit
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -43,7 +44,8 @@ B = ("/tokens", "/kol", "/wallets", "/trziste", "/racun")
 A = ("/tokens", "/kol", "/trziste", "/vodic", "/racun")
 # the brief's list: where each retired or renamed address sends a signed-in visitor
 MOVED = {"/vise": "/racun", "/mapa": "/vodic", "/radar": "/tokens", "/paper": "/pregled", "/kol-test": "/kol",
-         "/learn": "/vodic", "/korelacije": "/trziste", "/izlazi": "/pregled", "/izlazi/izvori": "/pregled"}
+         "/learn": "/vodic", "/korelacije": "/trziste?d=90#trziste-tokeni", "/izlazi": "/pregled",
+         "/izlazi/izvori": "/pregled"}
 OWNER_PAGES = [p["href"] for p in H.VLASNIK] + list(H.SAMO_VLASNIK)
 ADMIN_PAGES = [p["href"] for s, items in H.SECTIONS if s in H.ADMIN for p in items if p["href"] not in H.SAMO_VLASNIK]
 
@@ -198,7 +200,9 @@ class Menu(unittest.TestCase):
                     self.assertIn(href, second, href)
 
     def test_rug_check_and_launchpads_keep_their_names_one_tap_from_pregled(self):
-        self.assertEqual(items(H.pod_links("/tokens"))[:2], [("/tokens", "Tokeni"), ("/provjera-ruga", "Provjera ruga")])
+        # 14.12. (val 2, spoji-tokeni): the row of Tokeni starts with the switch Tokeni | Novčanici, then its pages
+        self.assertEqual(items(H.pod_links("/tokens"))[:3], [("/tokens", "Tokeni"), ("/wallets", "Novčanici"),
+                                                             ("/provjera-ruga", "Provjera ruga")])
         self.assertEqual(items(H.pod_links("/trziste")), [("/trziste", "Tržište"), ("/market", "Launchpadi")])
         self.assertEqual(items(H.pod_links("/market")), items(H.pod_links("/trziste")))   # the same row on both pages
         self.assertIn('<a href="/market" class="on" aria-current="page">Launchpadi</a>', H.pod_links("/market"))
@@ -507,13 +511,27 @@ class Http(unittest.TestCase):
                 self.assertEqual((code, loc, body), (303, to, ""), (path, name))
                 self.assertEqual(self.get(path + "?x=1", name)[:2], (303, to), (path, name))   # a query changes nothing
         for path, to in MOVED.items():                                  # the target is a page that exists
-            self.assertIsNotNone(run_ui.route(to, {}), to)
+            u = urlsplit(to)
+            self.assertIsNotNone(run_ui.route(u.path, dict(parse_qsl(u.query))), to)
+
+    def test_korelacije_leads_to_the_opened_analysis_block(self):
+        # 21.12. (val 2): /trziste opens with the state card and keeps the analysis in a closed block; the retired
+        # /korelacije (linked as "Korelacije" from /kol/analize) must not end on the top of the page with it closed
+        from ui import tokens, trziste
+        to = umirovljeno.GET["/korelacije"]
+        u = urlsplit(to)
+        self.assertEqual((u.path, u.fragment), ("/trziste", trziste.ANCHOR))
+        self.assertIn(f'href="{to}"', tokens.TRZISTE_LINK)              # the same address as under the token list
+        self.assertIn(f'id="{trziste.ANCHOR}" open>', trziste.blok(dict(parse_qsl(u.query))))   # a range opens it
+        for name in self.who:
+            self.assertEqual(self.get("/korelacije", name)[:2], (303, to), name)
+        self.assertIsNone(maknuto.MENU.get(u.path) or umirovljeno.redirect(u.path))   # no second hop
 
     def test_only_the_exact_address_and_only_get(self):
         # sub-addresses are other addresses: none of them is sent to the redirect's target
         for path, to in (("/vise/sustav", "/racun"), ("/paper/izlaz", "/pregled"), ("/paper/x", "/pregled"),
                          ("/izlazi/x", "/pregled"), ("/learn/x", "/vodic"), ("/mapa/x", "/vodic"),
-                         ("/korelacije/x", "/trziste"), ("/kol-test/x", "/kol")):
+                         ("/korelacije/x", "/trziste?d=90#trziste-tokeni"), ("/kol-test/x", "/kol")):
             code, loc, _b, _ct = self.get(path, "Jure")
             self.assertNotEqual((code, loc), (303, to), path)
         self.assertEqual(self.get("/vise/sustav", "Jure")[0], 200)

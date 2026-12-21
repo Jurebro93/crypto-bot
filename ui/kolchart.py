@@ -17,7 +17,7 @@ import datetime as _dt
 import statistics
 import time
 
-from ui.redak import Html, MINUS, NBSP, h, num, pct
+from ui.redak import Html, NBSP, h, num, pct
 
 try:
     from zoneinfo import ZoneInfo
@@ -223,10 +223,11 @@ def strips(sr):
                 f'title="{h(r["sym"])} · {h(when(r["ts"], sr["end"]))} · {h(what)}"></a>')
 
     def o1(r):
+        # 14.12. (val 2, spoji-influenceri): the tooltips and the caption in words, without the numbers of the rule
         if r["hit"]:
-            return f"+10{NBSP}% u {r['t10']} min"
+            return f"osjetan rast u {r['t10']} min"
         if r["sl"] is not None:
-            return f"stop {MINUS}20{NBSP}%"
+            return "veći pad"
         return f"nakon 60 min {pct(r['r60'] or 0, frac=True)}"
     row1 = "".join(sq(r, r["hit"], o1(r)) for r in a)
     row2 = "".join(sq(r, r["r24"] > 0, f"24 h {pct(r['r24'], frac=True)}") for r in b)
@@ -238,7 +239,7 @@ def strips(sr):
         out.append(f'<div class="kc-strip"><span class="kc-sl">1 h</span><span class="kc-sqs"{grid}>{row1}</span></div>')
     if b:
         out.append(f'<div class="kc-strip"><span class="kc-sl">24 h</span><span class="kc-sqs"{grid}>{row2}</span></div>')
-    out.append(f'<div class="kc-k"><span>{day(first)}</span><span>zeleno +10{NBSP}% ili u plusu · crveno ne</span>'
+    out.append(f'<div class="kc-k"><span>{day(first)}</span><span>zeleno: osjetan rast ili u plusu · crveno: ne</span>'
                f'<span>{day(last)}</span></div>')
     return Html("".join(out))
 

@@ -940,6 +940,29 @@ def daily(kind, lang):
     return P._shell(lang, _dd(title), desc, LISTS[kind]["en"], LISTS[kind]["hr"], body, jsonld=ld)
 
 
+# ---------- 14.12. (val 2, spoji-tokeni): the range filter of the public coin list, behind the owner's switch ---------
+
+def filtri_on():
+    """Is the extra filter group "Range" of the public coin list on. Default OFF: what the public pages show is the
+    owner's decision, so the group ships switched off and the list answers byte for byte as before until the
+    environment says SPOJI_TOKENI_JAVNO=1. It adds two filter buttons to the hub pair and nothing else: no address,
+    no link, no change of indexing, sitemap, robots or canonical."""
+    return os.environ.get("SPOJI_TOKENI_JAVNO", "") == "1"
+
+
+def u_rasponu_mints(now=None):
+    """The mints of the tokens in a declared range now (the one list the app shows, tokenstranice.podaci.u_rasponu)
+    while the range data is fresh; None when it is stale or missing, or on any failure (the list then shows no range
+    group, never an empty filter that only looks like "nobody is in a range")."""
+    try:
+        from tokenstranice import podaci
+        if not podaci.raspon_svjez(now):
+            return None
+        return {r["mint"] for r in podaci.u_rasponu(now)}
+    except Exception:  # noqa: BLE001 - a filter is a help; the list never depends on it
+        return None
+
+
 # ---------- routing and sitemap -------------------------------------------------------------------------------------
 
 _ROUTES = [

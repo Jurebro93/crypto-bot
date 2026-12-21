@@ -1,6 +1,9 @@
 """The network switch "Solana | BNB Chain" (owner, 8.12.2026: "nema potrebe da na solana meme coinu bude switcher za
 BNB chain - odvoji to"): a page about one coin belongs to one network, so single-coin pages carry no switch; the coin
-lists (public Solana, public BNB, app BNB, app Tokeni) keep it. Every coin page keeps its way back to the list. No network."""
+lists (public Solana, public BNB) keep it. Every coin page keeps its way back to the list. No network.
+14.12. (val 2, spoji-tokeni; prijedlog 7: "Jedna lista s filtrima: u rasponu sada, najveći, novi, BNB"): on the two app
+lists (Tokeni, BNB tokeni) the chip "BNB" of the one token list is the network choice; the pill comes back there with
+the one constant ui/tokens.MREZA_PILL. A single token's page has neither the pill nor the chips, whatever it says."""
 import os
 import sys
 import tempfile
@@ -16,6 +19,7 @@ from tests.test_bnbmreza_offline import NOW, TOK, build_db  # noqa: E402
 from tests.test_coins_offline import LIST  # noqa: E402
 
 NAV = "class=mreza"
+CHIPS = '<nav class="ms-seg"><a href="/tokens?t=raspon"'   # the start of the chip row of the one token list
 
 
 class SolanaCoinPage(unittest.TestCase):
@@ -78,18 +82,42 @@ class BnbPages(unittest.TestCase):
             self.assertIn(NAV, B.public_list(lang), lang)
 
     def test_app_token_pages_have_no_switch(self):
-        for addr in (TOK, "0x" + "ff" * 20):
-            _t, body = B.app_token(addr, {}, now=NOW)
-            self.assertFalse(NAV in body, addr)
-            self.assertFalse(".mreza{" in body, addr)
-            self.assertIn(f'<a href="{B.APP_LIST}">← BNB Chain tokeni</a>', body, addr)
-        _t, lst = B.app_list({}, now=NOW)
-        self.assertIn(NAV, lst)
-
-    def test_app_tokeni_keeps_switch(self):
         from ui import tokens
-        _t, body = tokens.page({}, now=NOW, d={"tokens": [], "pumps": []})
-        self.assertIn(NAV, body)
+        for pill in (False, True):                       # whatever the constant says (owner, 8.12.)
+            with mock.patch.object(tokens, "MREZA_PILL", pill):
+                for addr in (TOK, "0x" + "ff" * 20):
+                    _t, body = B.app_token(addr, {}, now=NOW)
+                    self.assertFalse(NAV in body, addr)
+                    self.assertFalse(".mreza{" in body, addr)
+                    self.assertNotIn(CHIPS, body, addr)      # 14.12.: nor the chips of the token list
+                    self.assertNotIn('class="ms-seg"', body, addr)
+                    self.assertIn(f'<a href="{B.APP_LIST}">← BNB Chain tokeni</a>', body, addr)
+        # 14.12. (val 2, spoji-tokeni): the list carries the chips of the one token list, "BNB" lit, instead of the pill
+        _t, lst = B.app_list({}, now=NOW)
+        self.assertNotIn(NAV, lst)
+        self.assertNotIn(".mreza{", lst)
+        self.assertIn(CHIPS, lst)
+        self.assertIn('<a href="/bnb/tokeni" class="on" aria-current="page">BNB</a>', lst)
+
+    def test_app_tokeni_has_the_chips_and_the_pill_is_one_constant(self):
+        # until 14.12. "test_app_tokeni_keeps_switch": the pill gave way to the chip "BNB"; MREZA_PILL brings it back
+        # on the two app lists, in addition to the chips
+        from ui import tokens
+        d = {"tokens": [], "pumps": []}
+        self.assertIs(tokens.MREZA_PILL, False)
+        _t, body = tokens.page({}, now=NOW, d=d, raspon=[])
+        self.assertNotIn(NAV, body)
+        self.assertNotIn(".mreza{", body)
+        self.assertIn(CHIPS, body)
+        self.assertIn('<a href="/bnb/tokeni">BNB</a>', body)
+        with mock.patch.object(tokens, "MREZA_PILL", True):
+            _t, body = tokens.page({}, now=NOW, d=d, raspon=[])
+            _t, lst = B.app_list({}, now=NOW)
+        for page, on in ((body, "sol"), (lst, "bnb")):
+            self.assertIn(NAV, page)
+            self.assertIn(f'class="{on} on" aria-current=page', page)
+            self.assertIn(CHIPS, page)
+            self.assertLess(page.index(NAV), page.index(CHIPS))   # the pill where it was, right under the title
 
 
 if __name__ == "__main__":
