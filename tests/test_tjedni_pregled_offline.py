@@ -907,5 +907,30 @@ class Route(unittest.TestCase):
         self.assertNotIn("tjedni-pregled", self.call("/robots.txt")[2])
 
 
+# ---------- step 3: the line in the morning report ---------------------------------------------------------------------
+
+class ReportLine(Base):
+    LINE = "Tjedni pregled je spreman (vidi ga samo vlasnik): /tjedni-pregled"
+
+    def test_line_only_with_a_fresh_complete_file(self):
+        from report import dnevni
+        base = dnevni.ukratko({}, None, NOW)
+        self.assertNotIn(self.LINE, base)                              # no file: the summary is as before
+        self.week()
+        self.s.commit()
+        P.build((S1, E1), NOW)                                         # incomplete (no kol.db)
+        self.assertEqual(dnevni.ukratko({}, None, NOW + H), base)
+        self.crowd()
+        self.k.commit()
+        d = P.build((S1, E1), NOW + H)
+        self.assertTrue(P.complete(d))
+        got = dnevni.ukratko({}, None, NOW + 4 * H)
+        self.assertEqual(got, base + [self.LINE])
+        self.assertFalse(re.search(r"\d", self.LINE))                  # no number of the draft goes into the mail
+        self.assertEqual(dnevni.ukratko({}, None, NOW + H + DAY + 60), base)     # older than a day
+        with mock.patch.object(P, "fresh", side_effect=RuntimeError("x")):
+            self.assertEqual(dnevni.ukratko({}, None, NOW + 4 * H), base)
+
+
 if __name__ == "__main__":
     unittest.main()
