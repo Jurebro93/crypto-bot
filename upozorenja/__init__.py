@@ -12,13 +12,15 @@ Off: tick returns at once and creates no table; the pages answer as if the featu
 It trades nothing, reads no trading flag, calls nothing outside this machine and sends nothing anywhere.
 """
 import os
+import sqlite3
 import sys
 import time
 
 BUDZET_S = 2.0          # wall clock a pass may spend here; what does not fit waits for the next pass
 RASPON_S = 300          # the range evaluator: at most once in 5 minutes
 UCINAK_S = 3600         # the record line: once an hour
-PONOVI_S = 60           # a step that failed or was cut is tried again after a minute
+PONOVI_S = 60           # a step that failed or found the database busy is tried again after a minute; a step the
+                        # budget cut waits its whole period (trying a too slow read every minute helps nobody)
 _KORAK = 2000           # SQLite instructions between two looks at the clock
 KORACI = (("raspon", RASPON_S), ("ucinak", UCINAK_S))
 _ZADNJE = {"raspon": 0.0, "ucinak": 0.0}
@@ -54,8 +56,11 @@ def _korak(ime, con, now, rok):
 def tick(con, now=None):
     """One pass. Returns what ran ({"raspon": n events, "ucinak": True}) or None when off / skipped. The budget is
     kept two ways: each step starts only while there is time left, and a query that runs past the deadline is
-    interrupted (SQLite progress handler); an interrupted step is rolled back to its savepoint and tried again
-    in a later pass. A transaction another block left open is never committed from here: the pass is skipped."""
+    interrupted (SQLite progress handler); an interrupted step is rolled back and tried again in a later pass.
+    Each step takes the write lock FIRST (BEGIN IMMEDIATE): league.db is in rollback-journal mode, where a read
+    that later wants to write fails at once when someone else holds the lock, while a write lock asked for at
+    the start waits (busy_timeout, inside the budget). A busy database is a quiet retry, not an error line.
+    A transaction another block left open is never committed from here: the pass is skipped."""
     if nacin() == "off":
         return None
     try:
@@ -78,20 +83,21 @@ def tick(con, now=None):
             for ime, svakih in sada:
                 if time.monotonic() >= rok:
                     break
-                con.execute("SAVEPOINT upoz")
+                try:
+                    con.execute("BEGIN IMMEDIATE")
+                except sqlite3.OperationalError as e:
+                    if "locked" not in str(e) and "busy" not in str(e):
+                        raise
+                    _ZADNJE[ime] = mono - svakih + PONOVI_S     # someone else is writing: again in a minute, no line
+                    continue
                 try:
                     out[ime] = _korak(ime, con, now, rok)
-                    con.execute("RELEASE upoz")
                     con.commit()
                     _ZADNJE[ime] = mono
-                except Exception:   # an error or the budget: nothing half-written stays; again in a minute
-                    try:
-                        con.execute("ROLLBACK TO upoz")
-                        con.execute("RELEASE upoz")
-                        con.commit()
-                    except Exception:  # noqa: BLE001 - the savepoint is gone: only this step's own writes are open
-                        con.rollback()
-                    _ZADNJE[ime] = mono - svakih + PONOVI_S
+                except Exception:   # an error or the budget: nothing half-written stays
+                    con.rollback()
+                    cut = time.monotonic() > rok
+                    _ZADNJE[ime] = mono if cut else mono - svakih + PONOVI_S
                     raise
         finally:
             con.set_progress_handler(None, 0)

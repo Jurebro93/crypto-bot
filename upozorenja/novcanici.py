@@ -6,11 +6,14 @@ the loop SAW, written before any flag, cap or guard of the demo. No other table,
     nedavne(now)       for the page: the pairs (wallet, token) first seen in the last 48 hours, grouped by token.
                        Read-only connection, a fixed window of the newest ids (never the whole table), one indexed
                        lookup per pair for an earlier row of the same pair ("first time" = first row in our
-                       measurement). Caps: 300 pairs looked up, 5 tokens per wallet, 30 tokens; what the caps or
-                       the window leave out is counted, and the page says it shows only a part. Cached 60 s.
+                       measurement). Caps: 300 pairs looked up, 5 tokens per wallet, 30 tokens; a first buy the
+                       wallet or token cap leaves out is counted, and the page says it shows only a part. Pairs
+                       beyond the 300 are NOT counted (nobody checked whether they are first buys): the page then
+                       says "a part" without a number. Cached 60 s.
     ucinak(con, now)   for the tick, once an hour: the record of such buys since the day the list took today's
-                       form, as counts (seen, measured, in profit after cost, not measurable, open, token-days),
-                       stored in upoz_kv "kupnje_ucinak". The page shows numbers only from MIN_TOKEN_DANA.
+                       form, as counts (seen, measured, in profit after cost, never entered, price gone after the
+                       entry, open, token-days and token-days in profit), stored in upoz_kv "kupnje_ucinak".
+                       The page shows numbers only from MIN_TOKEN_DANA.
 """
 import calendar
 import sqlite3
@@ -35,7 +38,7 @@ _KES = {}
 
 
 def _prazno():
-    return {"tokeni": [], "nije_prikazano": 0, "djelomicno": False}
+    return {"tokeni": [], "nije_prikazano": 0, "djelomicno": False, "neprovjereno": False}
 
 
 def _citaj(con, now):
@@ -55,7 +58,10 @@ def _citaj(con, now):
         if gid and token and (gid, token) not in parovi:
             parovi[(gid, token)] = (rid, symbol, buy_ts or seen_ts, seen_ts, mcap)
     red = sorted(parovi.items(), key=lambda kv: -kv[1][0])            # the newest first
-    skriveno = max(0, len(red) - MAX_PAROVA)
+    # 21.12. (review): pairs beyond the lookup cap were never checked for an earlier row, so they are not counted as
+    # hidden first buys (most can be repeats); the page says "a part" without a number instead
+    neprovjereno = len(red) > MAX_PAROVA
+    skriveno = 0
     prvi_put = []
     for (gid, token), (rid, symbol, kad, seen_ts, mcap) in red[:MAX_PAROVA]:
         if con.execute(SQL_RANIJE, (gid, token, seen_ts, rid)).fetchone() is None:
@@ -76,13 +82,15 @@ def _citaj(con, now):
         skriveno += len(t["kupnje"])
     for t in lista:
         t["kupnje"].sort(key=lambda k: (k[1], k[0]))
-    out.update(tokeni=lista[:MAX_TOKENA], nije_prikazano=skriveno, djelomicno=out["djelomicno"] or skriveno > 0)
+    out.update(tokeni=lista[:MAX_TOKENA], nije_prikazano=skriveno, neprovjereno=neprovjereno,
+               djelomicno=out["djelomicno"] or neprovjereno or skriveno > 0)
     return out
 
 
 def nedavne(now=None, path=None):
-    """{"tokeni": [{"token", "simbol", "mcap", "kupnje": [(wallet, ts)]}], "nije_prikazano": n, "djelomicno": bool}:
-    newest token first, at most MAX_TOKENA; never raises (an unreadable database reads as nothing seen)."""
+    """{"tokeni": [{"token", "simbol", "mcap", "kupnje": [(wallet, ts)]}], "nije_prikazano": n, "djelomicno": bool,
+    "neprovjereno": bool}: newest token first, at most MAX_TOKENA; nije_prikazano counts only verified first buys;
+    never raises (an unreadable database reads as nothing seen)."""
     now = int(time.time() if now is None else now)
     path = path or store.db_path()
     hit = _KES.get(path)
@@ -103,18 +111,33 @@ def nedavne(now=None, path=None):
 
 
 def ucinak(con, now=None):
-    """Compute and store the record line's counts (one aggregate over the rows of the source since OD_TS)."""
+    """Compute and store the record line's counts: ONE pass over the rows of the source since OD_TS, grouped by
+    token-day (league/mjera scores by token-day too), summed here row by row (never a list in memory).
+
+    bez      never entered (a guard, or no first quote): status miss without an entry
+    nestalo  entered and then the price was gone: league/mjera closes those as miss as well, but they are not
+             "could not be measured" buys of a survivor, so they are counted and printed apart
+    td_plus  token-days whose mean result after cost is above zero (many wallets on one token on one day = one)"""
     now = int(time.time() if now is None else now)
     if not store.has(con, "signal_mjera"):
         return None
-    r = con.execute(
+    cur = con.execute(
         "SELECT COUNT(*), SUM(status='closed' AND ret_net_01 IS NOT NULL), "
-        "SUM(status='closed' AND ret_net_01 > 0), SUM(status='miss'), MIN(seen_ts), MAX(seen_ts), "
-        "COUNT(DISTINCT CASE WHEN status='closed' AND ret_net_01 IS NOT NULL THEN token || '|' || token_day END) "
-        "FROM signal_mjera WHERE source='kopija' AND seen_ts >= ?", (OD_TS,)).fetchone()
-    s, m, k, x = (int(v or 0) for v in r[:4])
-    u = {"ts": now, "vidjeno": s, "izmjereno": m, "plus": k, "bez": x, "otvoreno": max(0, s - m - x),
-         "token_dana": int(r[6] or 0), "od_ts": r[4], "do_ts": r[5]}
+        "SUM(status='closed' AND ret_net_01 > 0), SUM(status='miss' AND entry_ts IS NULL), "
+        "SUM(status='miss' AND entry_ts IS NOT NULL), MIN(seen_ts), MAX(seen_ts), "
+        "AVG(CASE WHEN status='closed' THEN ret_net_01 END), token_day IS NOT NULL "
+        "FROM signal_mjera WHERE source='kopija' AND seen_ts >= ? GROUP BY token, token_day", (OD_TS,))
+    s = m = k = x = y = td = tdp = 0
+    od = do = None
+    for r in cur:
+        s, m, k, x, y = s + (r[0] or 0), m + (r[1] or 0), k + (r[2] or 0), x + (r[3] or 0), y + (r[4] or 0)
+        od = r[5] if od is None or (r[5] is not None and r[5] < od) else od
+        do = r[6] if do is None or (r[6] is not None and r[6] > do) else do
+        if r[7] is not None and r[8]:
+            td += 1
+            tdp += r[7] > 0
+    u = {"ts": now, "vidjeno": s, "izmjereno": m, "plus": k, "bez": x, "nestalo": y,
+         "otvoreno": max(0, s - m - x - y), "token_dana": td, "td_plus": tdp, "od_ts": od, "do_ts": do}
     store.ensure(con)
     store.kv_put(con, UCINAK_K, u)
     return u

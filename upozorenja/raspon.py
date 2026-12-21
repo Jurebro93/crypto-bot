@@ -7,8 +7,11 @@ writes one row of league.db upoz_raspon per event, for every such token, with wh
     povratak   the price had left the range on one side and is inside its bounds again; strana = ispod / iznad
 
 The very first pass after the switch goes on only remembers what it sees (no event: those ranges are not new).
-A row the range job has not refreshed, or whose price is old, makes no event and changes nothing. At most one
-event per token and kind in 6 hours. Rows of upoz_raspon are never updated or deleted.
+A row the range job has not refreshed, or whose price is old, makes no event and changes nothing (the first pass
+remembers its range as "inside": an old price says nothing about where the price is). At most one event per token
+and kind in 6 hours; a new range that falls inside those 6 hours is not lost: its state is left as it was, so the
+event is written at the first pass after them if that range still stands. Rows of upoz_raspon are never updated
+or deleted.
 
 upoz_stanje.unutra: 1 = inside (or near an edge), 0 = left below the low, -1 = left above the high.
 """
@@ -78,7 +81,7 @@ def tick_raspon(con, now=None, rok=None, log=print):
         svjeze = (now - (izracun_ts or 0) <= staro_s) and (cijena_ts is not None and now - cijena_ts <= staro_s)
         if not svjeze and not sjeme:
             continue
-        gdje = _gdje(cijena, lo, hi)
+        gdje = _gdje(cijena, lo, hi) if svjeze else 1   # the silent first pass on a stale row: the range, not the old price
         prije = stanje.get(mint)
         vrsta = strana = None
         if sjeme:
@@ -89,6 +92,8 @@ def tick_raspon(con, now=None, rok=None, log=print):
             vrsta, strana, gdje = "povratak", "ispod" if prije[0] == 0 else "iznad", 1
         elif prije[0] != 1:
             gdje = prije[0]                            # still outside, or only back within the margin: no change
+        if vrsta == "novi" and _nedavno(con, mint, vrsta, now):
+            continue                                   # 21.12. (review): held back, not dropped; the state stays as it was
         if vrsta and not _nedavno(con, mint, vrsta, now):
             con.execute("INSERT OR IGNORE INTO upoz_raspon (mint, simbol, vrsta, strana, ts, cijena, cijena_ts, lo, hi, "
                         "od_ts, tok_n, tok_dolje, tok_gore, tok_izblijedio, svi_n, svi_dolje) "

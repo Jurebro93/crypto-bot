@@ -320,6 +320,29 @@ class Ranges(RSP.Base):
             self.assertEqual([tuple(r) for r in self.con.execute("SELECT * FROM upoz_stanje")], before, kw)
         self.assertEqual(self.events(), [])
 
+    def test_a_second_new_range_inside_six_hours_is_held_not_lost(self):
+        self.tick()
+        self.set([R(A, "MIDA", 0.011, 0.015, 0.012, od=NOW - H)])
+        self.assertEqual(self.tick(NOW + 300), 1)
+        two = lambda t: [R(A, "MIDA", 0.020, 0.028, 0.024, od=NOW + H, t=t)]   # noqa: E731
+        self.set(two(NOW + 2 * H))
+        self.assertEqual(self.tick(NOW + 2 * H), 0)                           # inside the 6 hours: no alert yet ...
+        self.assertEqual(self.con.execute("SELECT od_ts FROM upoz_stanje").fetchone()[0], NOW - H)   # ... and not forgotten
+        self.set(two(NOW + 7 * H))
+        self.assertEqual(self.tick(NOW + 7 * H), 1)                           # the first pass after them writes it
+        self.assertEqual(self.tick(NOW + 7 * H + 300), 0)
+        rows = [tuple(r) for r in self.con.execute("SELECT vrsta, ts, lo, hi, od_ts FROM upoz_raspon ORDER BY id")]
+        self.assertEqual(rows, [("novi", NOW + 300, 0.011, 0.015, NOW - H), ("novi", NOW + 7 * H, 0.020, 0.028, NOW + H)])
+
+    def test_the_first_pass_does_not_take_a_position_from_a_stale_price(self):
+        # the range job stood still before the switch went on: a three days old price far under the low
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.0075, izracun_ts=NOW - 3 * D, cijena_ts=NOW - 3 * D)])
+        self.assertEqual(self.tick(), 0)
+        self.assertEqual(self.con.execute("SELECT unutra FROM upoz_stanje").fetchone()[0], 1)
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.012, t=NOW + H)])              # the first fresh look: inside
+        self.assertEqual(self.tick(NOW + H), 0)                               # not "was below and came back"
+        self.assertEqual(self.events(), [])
+
     def test_counts_are_stored_as_they_were(self):
         self.tick()
         self.set([R(A, "MIDA", 0.011, 0.015, 0.012, od=NOW - H, zavrseno=3, dolje=1, gore=1, izblijedio=1)])
@@ -470,6 +493,72 @@ class Loop(unittest.TestCase):
         self.assertEqual(con.execute("PRAGMA busy_timeout").fetchone()[0], 30000)
         con.close()
 
+    def test_a_busy_database_is_waited_for_inside_the_budget(self):
+        # league.db is in rollback-journal mode: the step must ask for the write lock first, so that it WAITS
+        import io
+        import threading
+        for k in upozorenja._ZADNJE:
+            upozorenja._ZADNJE[k] = 0.0
+        con = lstore.connect(lstore.DB)
+        with Mode("1"):
+            upozorenja.tick(con, NOW)                                          # tables exist from here on
+            for k in upozorenja._ZADNJE:
+                upozorenja._ZADNJE[k] = 0.0
+            drugi = sqlite3.connect(lstore.DB, check_same_thread=False)
+            drugi.execute("BEGIN IMMEDIATE")                                   # a form is writing
+            threading.Timer(0.3, drugi.rollback).start()
+            err = io.StringIO()
+            t0 = time.monotonic()
+            with mock.patch("upozorenja.raspon.tick_raspon",
+                            lambda c, now, rok=None: c.execute("INSERT OR REPLACE INTO upoz_kv VALUES ('k', '1')") and 7), \
+                    mock.patch("sys.stderr", err):
+                out = upozorenja.tick(con, NOW)
+            self.assertGreaterEqual(time.monotonic() - t0, 0.25)
+            self.assertEqual((out or {}).get("raspon"), 7)                     # it waited and ran
+            self.assertEqual(err.getvalue(), "")
+            # held for longer than the budget: no line on stderr, nothing left open, again in a minute
+            for k in upozorenja._ZADNJE:
+                upozorenja._ZADNJE[k] = 0.0
+            drugi.execute("BEGIN IMMEDIATE")
+            err = io.StringIO()
+            with mock.patch.object(upozorenja, "BUDZET_S", 0.2), mock.patch("sys.stderr", err), \
+                    mock.patch("upozorenja.raspon.tick_raspon", side_effect=AssertionError("ran without the lock")):
+                mono = time.monotonic()
+                self.assertEqual(upozorenja.tick(con, NOW), {})
+            drugi.rollback()
+            drugi.close()
+            self.assertEqual(err.getvalue(), "")
+            self.assertFalse(con.in_transaction)
+            due = upozorenja._ZADNJE["raspon"] + upozorenja.RASPON_S - mono
+            self.assertTrue(upozorenja.PONOVI_S - 2 <= due <= upozorenja.PONOVI_S + 2, due)
+        self.assertEqual(con.execute("PRAGMA busy_timeout").fetchone()[0], 30000)
+        con.close()
+
+    def test_a_step_the_budget_cut_waits_its_whole_period(self):
+        def slow(con, now):
+            con.execute("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 4000000000) "
+                        "SELECT COUNT(*) FROM c").fetchone()
+        for k in upozorenja._ZADNJE:
+            upozorenja._ZADNJE[k] = 0.0
+        con = lstore.connect(lstore.DB)
+        with Mode("1"), mock.patch.object(upozorenja, "BUDZET_S", 0.2), \
+                mock.patch("upozorenja.raspon.tick_raspon", lambda c, now, rok=None: 0), \
+                mock.patch("upozorenja.novcanici.ucinak", slow):
+            mono = time.monotonic()
+            self.assertIsNone(upozorenja.tick(con, NOW))                       # cut: the line on stderr stays
+        due = upozorenja._ZADNJE["ucinak"] + upozorenja.UCINAK_S - mono
+        self.assertGreater(due, upozorenja.UCINAK_S - 5)                       # not again in a minute
+        # an error that is not the budget is still tried again after a minute
+        for k in upozorenja._ZADNJE:
+            upozorenja._ZADNJE[k] = 0.0
+        with Mode("1"), mock.patch("upozorenja.raspon.tick_raspon", lambda c, now, rok=None: 0), \
+                mock.patch("upozorenja.novcanici.ucinak", side_effect=RuntimeError("pad")):
+            mono = time.monotonic()
+            self.assertIsNone(upozorenja.tick(con, NOW))
+        due = upozorenja._ZADNJE["ucinak"] + upozorenja.UCINAK_S - mono
+        self.assertTrue(upozorenja.PONOVI_S - 2 <= due <= upozorenja.PONOVI_S + 2, due)
+        con.close()
+
     def test_gates(self):
         calls = []
         with Mode("1"), mock.patch("upozorenja.raspon.tick_raspon", lambda con, now, rok=None: calls.append(now) or 0), \
@@ -571,6 +660,28 @@ class Wallets(unittest.TestCase):
         self.assertEqual([t["token"] for t in d["tokeni"]][:2], [tok(33), tok(32)])
         self.assertEqual((d["nije_prikazano"], d["djelomicno"]), (4, True))
 
+    def test_pairs_beyond_the_lookup_cap_are_not_counted_as_hidden_first_buys(self):
+        # 12 repeat pairs (bought days ago and again now) and ONE real first buy; the cap leaves 3 pairs unchecked
+        with mock.patch.object(self.UN, "MAX_PAROVA", 10):
+            for i in range(12):
+                sig(self.con, W[i % 8], tok(i), NOW - 5 * D)
+            for i in range(12):
+                sig(self.con, W[i % 8], tok(i), NOW - 2 * H + i)
+            sig(self.con, W[0], tok(20), NOW - H, symbol="NEW")
+            d = self.read()
+        self.assertEqual([(t["simbol"], len(t["kupnje"])) for t in d["tokeni"]], [("NEW", 1)])
+        self.assertEqual(d["nije_prikazano"], 0)                                # nothing we KNOW to be a first buy is hidden
+        self.assertEqual((d["djelomicno"], d["neprovjereno"]), (True, True))    # but the page says it shows a part
+        # under the cap the count is the hidden first buys only (repeats never counted)
+        self.con.execute("DELETE FROM signal_mjera")                            # the test's own temporary database
+        for i in range(12):
+            sig(self.con, W[1], tok(i), NOW - 5 * D)
+            sig(self.con, W[1], tok(i), NOW - 2 * H + i)
+        for i in range(12, 19):
+            sig(self.con, W[0], tok(i), NOW - H + i)
+        d = self.read()
+        self.assertEqual((len(d["tokeni"]), d["nije_prikazano"], d["neprovjereno"]), (5, 2, False))
+
     def test_the_read_is_a_rowid_range_and_the_lookup_uses_the_key_index(self):
         plan = " ".join(r[3] for r in self.con.execute("EXPLAIN QUERY PLAN " + self.UN.SQL_NEDAVNE, (5000, 0)))
         self.assertIn("USING INTEGER PRIMARY KEY (rowid>?)", plan)
@@ -633,6 +744,30 @@ class Wallets(unittest.TestCase):
         self.assertLess(u["token_dana"], self.UN.MIN_TOKEN_DANA)
         sig(self.con, W[2], tok(42), od + 5 * D, status="closed", ret=-0.2, day="2026-12-21")
         self.assertEqual(self.UN.ucinak(self.con, NOW)["token_dana"], 20)
+
+    def test_record_line_dead_tokens_and_token_days(self):
+        od = self.UN.OD_TS + 3600
+        day = lambda t: time.strftime("%Y-%m-%d", time.gmtime(t))             # noqa: E731
+        for i in range(19):                                                     # 19 token-days, one losing buy each
+            sig(self.con, W[0], tok(i), od + i, status="closed", ret=-0.04, day=day(od))
+        for i in range(8):                                                      # one token-day, 8 wallets, all in profit
+            sig(self.con, W[i], tok(30), od + 100 + i, status="closed", ret=0.2, day=day(od))
+        sig(self.con, W[0], tok(30), od + 25 * H, status="closed", ret=0.1, day=day(od + 25 * H))   # the pair again a day later
+        sig(self.con, W[1], tok(31), od + 200, status="closed", ret=0.3, day=day(od))   # mixed token-day: mean below zero
+        sig(self.con, W[2], tok(31), od + 201, status="closed", ret=-0.5, day=day(od))
+        for i in range(4):                                                      # entered, then the price was gone
+            sig(self.con, W[i], tok(32), od + 300 + i, status="miss", day=day(od))
+        self.con.execute("UPDATE signal_mjera SET entry_ts = seen_ts + 30 WHERE token = ?", (tok(32),))
+        for i in range(3):                                                      # never entered (guard, no first quote)
+            sig(self.con, W[i], tok(33), od + 400 + i, status="miss")
+        u = self.UN.ucinak(self.con, NOW)
+        self.assertEqual({k: u[k] for k in ("vidjeno", "izmjereno", "plus", "bez", "nestalo", "otvoreno")},
+                         {"vidjeno": 37, "izmjereno": 30, "plus": 10, "bez": 3, "nestalo": 4, "otvoreno": 0})
+        self.assertEqual((u["token_dana"], u["td_plus"]), (22, 2))              # 19 + tok30 twice + tok31; in profit: tok30 x 2
+        plan = " ".join(r[3] for r in self.con.execute(
+            "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM signal_mjera WHERE source='kopija' AND seen_ts >= ? "
+            "GROUP BY token, token_day", (0,)))
+        self.assertIn("signal_mjera_key", plan)
 
     def test_tick_stores_the_record_once_an_hour(self):
         for k in upozorenja._ZADNJE:
