@@ -258,17 +258,26 @@ def _dospio(con, mint, now, svakih_d):
 
 # ---------- one count --------------------------------------------------------------------------------------------------
 
+def _istek(e):
+    """True for a request that timed out: the provider may have answered, and billed, after we stopped waiting."""
+    return isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
+
+
 def _pitaj(post, params, spavaj, najvise=2):
     """(result dict or None, answers received). One retry 5 s after an error answer or an exception. `najvise`: the
-    answers the caller can still pay for (every answer is booked, also an error): no retry past it."""
+    answers the caller can still pay for (every answer is booked, also an error): no retry past it.
+    21.12. (val 2, fix C-4): a request that timed out counts as an answer (unknown outcome = paid), so it is in the
+    ledger and under the night and week caps; any other exception (no answer at all) stays unbooked."""
     odgovora = 0
     for pokusaj in (0, 1):
         if odgovora >= najvise:
             break
         try:
             a = post("getTokenAccounts", params)
-        except Exception:  # noqa: BLE001 - the text of a network error may carry the URL: never logged
+        except Exception as e:  # noqa: BLE001 - the text of a network error may carry the URL: never logged
             a = None
+            if _istek(e):
+                odgovora += 1
         if isinstance(a, dict):
             odgovora += 1
             res = a.get("result")

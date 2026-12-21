@@ -284,6 +284,34 @@ class Stranicenje(Base):
         b = popis.broji(TROLL, ch, Sat(NOW), 50, 10_000, spavaj=naps.append)
         self.assertEqual(b, {"n": 1000, "stranica": 1, "kredita": 20, "kraj": "greska"})   # the error answer is booked
 
+    def test_a_timed_out_request_is_booked_as_paid(self):
+        # 21.12. (val 2, fix C-4): the provider may have answered and billed after we stopped waiting
+        import socket
+        import urllib.error
+        for err in (TimeoutError("timed out"), socket.timeout("timed out"),
+                    urllib.error.URLError(TimeoutError("timed out"))):
+            zahtjevi = []
+
+            def post(method, params, err=err, zahtjevi=zahtjevi):
+                zahtjevi.append(params)
+                raise err
+            naps = []
+            b = popis.broji(TROLL, post, Sat(NOW), 50, 10_000, spavaj=naps.append)
+            self.assertEqual(b, {"n": 0, "stranica": 0, "kredita": 20, "kraj": "greska"})   # both tries are booked
+            self.assertEqual((len(zahtjevi), naps), (2, [5]))                                # the retry rule is kept
+        # with room for one answer only there is no retry: a timed-out request never passes the credit cap
+        zahtjevi = []
+
+        def post1(method, params):
+            zahtjevi.append(params)
+            raise TimeoutError("timed out")
+        b = popis.broji(TROLL, post1, Sat(NOW), 50, 10, spavaj=lambda s: None)
+        self.assertEqual((b["kredita"], len(zahtjevi)), (10, 1))
+        # a failure that is not a timeout (no answer at all) stays unbooked, as before
+        def post2(method, params):
+            raise RuntimeError("mreža")
+        self.assertEqual(popis.broji(TROLL, post2, Sat(NOW), 50, 10_000, spavaj=lambda s: None)["kredita"], 0)
+
     def test_window_closes_between_pages(self):
         sat = Sat(NOW + 4 * H - 1)                            # one second before 06:00 Zagreb
         ch = Lanac({TROLL: stranice(5000)}, kursor=True, sat=sat, korak=1.0)

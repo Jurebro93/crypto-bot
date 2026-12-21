@@ -560,6 +560,30 @@ class Krug(Base):
         collect.timeline_twapi(self.con, cfg(najvise=20, ukljuceno=False), get=self.get, now=NOW + 11 * H)
         self.assertTrue(self.asked)
 
+    def test_shipped_values_the_job_is_never_allowed_more_than_before_the_list(self):
+        # 21.12. (val 2, audit C-1): whatever the depth list makes the round ask, with the shipped kol/config.json
+        # the job's allowance at any hour is at most the ceiling and at most what the paced budget allowed before
+        self.decide()
+        k = KONFIG()
+        c = cfg(najvise=20)
+        c["timeline_twapi"] = dict(c["timeline_twapi"], **{x: k["timeline_twapi"][x] for x in (
+            "daily_usd", "reserve_usd", "burst_usd", "dubina_dan_usd")})
+        self.assertEqual(k["timeline_twapi"]["dubina_dan_usd"], 0.75)
+        from kol import twapi
+        day0 = NOW - NOW % DAY
+        for hour in range(24):
+            t = day0 + hour * H + 1
+            seen = []
+
+            def spy(con, query, since, budget, **kw):
+                seen.append(budget - twapi.spent(con, kw.get("now")))
+                return []
+            self.con.execute("UPDATE searches SET last_ts = 0")
+            with mock.patch.object(twapi, "search", side_effect=spy):
+                collect.timeline_twapi(self.con, c, get=self.get, now=t)
+            self.assertTrue(seen, hour)
+            self.assertLessEqual(max(seen), min(0.75, collect.paced_budget(c, t)) + 1e-9, hour)
+
     def test_the_ceiling_holds_when_the_list_cannot_be_read(self):
         # 21.12. (review 0-XD-1): a round with u_dubini None after the date ran with today's list AND today's budget
         self.decide()
@@ -605,6 +629,100 @@ class Krug(Base):
         collect.timeline_twapi(self.con, c, get=self.get, now=NOW)          # mrtvi off: only the new keys, no KeyError
         line = [a[0][0] for a in __import__("builtins").print.call_args_list if "popis" in str(a[0][0])][0]
         self.assertTrue(line.endswith(", u dubini 12, tjedna provjera 25"), line)
+
+
+class KrugUbijen(Base):
+    """21.12. (val 2, fix C-2): the kv counter twtl:<day> is in the round's open transaction, so a round killed
+    before its commit forgot what it spent and the 0.75 $ ceiling started from zero. The X budget ledger
+    (usage/xbudzet, the real one on a temp usage.db) commits after every request: the ceiling counts it too."""
+
+    def setUp(self):
+        super().setUp()
+        self.usage = os.path.join(self.tmp.name, "usage.db")
+        for p in (mock.patch.dict(os.environ, {"XBUDZET_DB": self.usage}), mock.patch("builtins.print")):
+            p.start()
+            self.addCleanup(p.stop)
+        for i in range(12):
+            self.kol(f"c{i:02d}", score=None, first_seen=NOW - 100 * DAY)
+            self.call(f"c{i:02d}", f"x{i}", NOW - DAY, measured=False)
+        for i in range(25):
+            self.kol(f"r{i:02d}", score=None, first_seen=NOW - 100 * DAY)
+            self.call(f"r{i:02d}", f"y{i}", NOW - DAY, measured=False)
+        with mock.patch("ui.kolprati.rows", return_value={f"c{i:02d}": [0] * (40 - i) for i in range(12)}):
+            self.assertTrue(self.odluci(cfg(najvise=20), now=NOW - 7 * DAY))
+        self.con.commit()
+        self.con.close()
+        self.path = os.path.join(self.tmp.name, "kol.db")
+        self.paid = 0.0
+
+    def crash_loop(self, c, now, starts):
+        from kol import twapi
+
+        def get(q, cursor):   # every request is answered with a full page; the process dies at every third one,
+            self.paid += twapi.cost(20)   # which is paid but booked nowhere (nothing can count a request it never saw)
+            get.n += 1
+            self.asks[-1] += 1
+            if get.n % 3 == 0:
+                self.booked_usd -= twapi.cost(20)
+                raise KeyboardInterrupt()
+            return {"tweets": [{"id": f"k{get.n}-{k}", "createdAt": None, "text": ""} for k in range(20)],
+                    "has_next_page": False}
+        get.n = 0
+        self.asks, self.booked_usd = [], 0.0
+        for start in range(starts):
+            self.asks.append(0)
+            con = store.connect(self.path)
+            try:
+                collect.timeline_twapi(con, c, get=get, now=now + start)
+            except KeyboardInterrupt:
+                pass
+            con.close()                                        # no commit: what a killed round leaves
+
+    def test_killed_rounds_cannot_pass_the_daily_ceiling(self):
+        c = cfg(najvise=20)
+        self.crash_loop(c, NOW + 8 * H, 400)                   # 20:00 UTC on 24.12.: allowed so far 0,655 $
+        allowed = 0.75 * (20 / 24) + 0.03
+        seen = self.paid + self.booked_usd                     # what the answered requests that returned cost
+        self.assertLessEqual(seen, allowed + 0.003 + 1e-9, seen)   # the ceiling, plus the page that reaches it
+        self.assertGreater(seen, 0.5)                          # and the loop really did spend up to it
+        self.assertLessEqual(self.paid, seen * 3 / 2 + 0.003 + 1e-9)
+        self.assertEqual(sum(self.asks[150:]), 0, self.asks[150:])   # 250 further starts: not one request
+        con = store.connect(self.path)
+        self.addCleanup(con.close)
+        kv = con.execute("SELECT value FROM kv WHERE key LIKE 'twtl:%'").fetchone()   # the kv forgot the killed rounds
+        self.assertLess(float(kv[0]) if kv else 0.0, 0.05)
+        self.assertGreater(collect._tl_ledger(NOW + 8 * H), 0.5)
+
+    def test_the_ledger_is_read_only_while_the_ceiling_is_in_force_and_never_breaks_the_round(self):
+        from usage import xbudzet
+        asked = []
+
+        def get(q, cursor):
+            asked.append(q)
+            return {"tweets": [], "has_next_page": False}
+        c = cfg(najvise=20)
+        xbudzet.book("otkrivanje", 0.60, NOW, "timeline")
+        xbudzet.book("otkrivanje", 0.15, NOW, "tjedno")
+        xbudzet.book("otkrivanje", 0.4, NOW - DAY, "timeline")     # another day
+        xbudzet.book("pozivi", 0.3, NOW, "moc")                    # another job
+        self.assertAlmostEqual(collect._tl_ledger(NOW), 0.75)
+        con = store.connect(self.path)
+        self.addCleanup(con.close)
+        collect.timeline_twapi(con, c, get=get, now=NOW + 11 * H)
+        self.assertEqual(asked, [])                                # the day is at the ceiling by the ledger alone
+        # list switched off (today's path): the ledger is not consulted, the paced budget decides as before
+        con.execute("UPDATE searches SET last_ts = 0 WHERE target = 'timeline_tw'")
+        with mock.patch.object(collect, "_tl_ledger", side_effect=AssertionError("read")):
+            collect.timeline_twapi(con, cfg(najvise=20, ukljuceno=False), get=get, now=NOW + 11 * H)
+        self.assertTrue(asked)
+        # no ledger, or one that cannot be read: 0, the round runs on the kv counter
+        with mock.patch.dict(os.environ, {"XBUDZET_DB": os.path.join(self.tmp.name, "nema", "usage.db")}):
+            self.assertEqual(collect._tl_ledger(NOW), 0.0)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "nema")))
+        with open(os.path.join(self.tmp.name, "kvar.db"), "w") as f:
+            f.write("nije baza")
+        with mock.patch.dict(os.environ, {"XBUDZET_DB": os.path.join(self.tmp.name, "kvar.db")}):
+            self.assertEqual(collect._tl_ledger(NOW), 0.0)
 
 
 class Prekidaci(unittest.TestCase):

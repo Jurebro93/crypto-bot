@@ -548,6 +548,27 @@ def paced_budget(cfg, now):
     return min(day, day * frac + t.get("burst_usd", 0.03))
 
 
+def _tl_ledger(now):
+    """21.12. (val 2, fix C-2): what the timeline job (job names timeline + tjedno) has booked today in the X budget
+    ledger (usage/xbudzet, committed on its own connection after every request), 0.0 when there is no ledger or it
+    cannot be read. The kv counter twtl:<day> lives in the round's open transaction: a round killed before its commit
+    forgets it, the ledger does not. Never raises, never creates a file."""
+    try:
+        from usage import xbudzet
+        p = xbudzet.path()
+        if not p or not os.path.isfile(p):
+            return 0.0
+        lc = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=5)
+        try:
+            r = lc.execute("SELECT COALESCE(SUM(usd), 0) FROM xb_spend WHERE day = ? AND job IN ('timeline', 'tjedno')",
+                           (time.strftime("%Y-%m-%d", time.gmtime(now)),)).fetchone()
+        finally:
+            lc.close()
+        return max(0.0, float(r[0] or 0))
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
 def timeline_twapi(con, cfg, get=None, now=None):
     """Same as timeline(), through twitterapi.io (kol/twapi.py): more accounts, more often (timeline_twapi in
     config overrides timeline: every_min, kols, core, per_query, daily_usd). Each query only asks for posts since the
@@ -613,6 +634,8 @@ def timeline_twapi(con, cfg, get=None, now=None):
     tl_key = f"twtl:{time.strftime('%Y-%m-%d', time.gmtime(now))}"
     row = con.execute("SELECT value FROM kv WHERE key = ?", (tl_key,)).fetchone()
     tl_spent = float(row[0]) if row else 0.0
+    if capped:   # 21.12. (val 2, fix C-2): the ceiling also counts what rounds killed before their commit spent
+        tl_spent = max(tl_spent, _tl_ledger(now))
     done = []
     for chunk in chunks:
         if tl_spent >= budget:
