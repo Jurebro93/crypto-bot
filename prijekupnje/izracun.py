@@ -73,6 +73,25 @@ def otvori():
     return lcon, fcon
 
 
+def usporedba_cr(cr):
+    """May the creator's died-within-a-day count stand next to the usual count? One rule for the page and for the
+    owner's list (the internal minimum is never shown)."""
+    return bool(cr and (cr.get("old_24h") or 0) >= MIN_USPOREDBA and cr.get("expected_died_24h") is not None)
+
+
+def usporedba_fb(fb):
+    """May the first buyers' died / doubled counts stand next to the counts at the rate of all measured tokens?"""
+    return bool(fb and (fb.get("n_tok") or 0) >= MIN_USPOREDBA and (fb.get("base_n") or 0) >= BAZA_MIN
+                and fb.get("exp_dead") is not None and fb.get("exp_x2") is not None)
+
+
+def ima_blok(res):
+    """Would a page print the block for this answer? State ok and at least one part (a creator part with no
+    earlier graduation still prints its one sentence)."""
+    j = (res or {}).get("javno") or {}
+    return bool(res and res.get("stanje") == OK and (j.get("cr") or (j.get("fb") or {}).get("k")))
+
+
 _RATES = {}   # cache file -> (mtime, rates)
 
 

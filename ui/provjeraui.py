@@ -136,14 +136,9 @@ def _d(ts, lang):
 
 # ---------- the sentences -----------------------------------------------------------------------------------------------
 
-def _usporedba_cr(cr):
-    """May the creator's died-within-a-day count be shown next to the usual count? (internal minimum, never shown)"""
-    return bool(cr and cr.get("old_24h", 0) >= izracun.MIN_USPOREDBA and cr.get("expected_died_24h") is not None)
-
-
-def _usporedba_fb(fb):
-    return bool(fb and fb.get("n_tok", 0) >= izracun.MIN_USPOREDBA and (fb.get("base_n") or 0) >= izracun.BAZA_MIN
-                and fb.get("exp_dead") is not None and fb.get("exp_x2") is not None)
+# one rule for the page and for the owner's list (run_prijekupnje.py popis): prijekupnje/izracun.py
+_usporedba_cr = izracun.usporedba_cr
+_usporedba_fb = izracun.usporedba_fb
 
 
 def kreator_recenice(cr, lang, nula=True):

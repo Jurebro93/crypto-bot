@@ -179,10 +179,32 @@ def _jezgra():
         con.close()
 
 
+def _snimke():
+    """The mints whose coin page has a snapshot (tokenstranice.db `pages` with data), or None when the file cannot
+    be read. Only a page with a snapshot can get the block (ui/tokenstranica.page, coin_extra)."""
+    try:
+        from tokenstranice import store as TS
+        con = TS.ro()
+    except Exception:  # noqa: BLE001
+        con = None
+    if con is None:
+        return None
+    try:
+        return {r[0] for r in con.execute("SELECT mint FROM pages WHERE data IS NOT NULL AND data != ''")}
+    except sqlite3.Error:
+        return None
+    finally:
+        con.close()
+
+
 def popis(now=None, out=print):
-    """The owner's list, computed fresh and read-only (nothing is stored). Columns: slug, in the indexed core, creator
-    part, first-buyer part, seconds from graduation to the last counted first buyer, the buyers' earlier tokens that
-    died next to the count expected at the rate of all measured tokens."""
+    """The owner's list, computed fresh and read-only (nothing is stored): the coin pages the public switch would
+    change, by the pages' own rules. Columns: slug; in the indexed core; the page has a snapshot (without one a
+    page never changes); the page changes with the switch (snapshot and a block: the block, the tile, results at
+    call markers); creator part (da = with earlier graduations, 0 = the one sentence "no earlier graduation", ne);
+    first-buyer part; seconds from graduation to the last counted first buyer; the buyers' earlier tokens that
+    died next to the count expected at the rate of all measured tokens, filled only where the page prints that
+    comparison."""
     from prijekupnje import izracun, spremi
     now = time.time() if now is None else now
     lcon, fcon = izracun.otvori()
@@ -191,20 +213,22 @@ def popis(now=None, out=print):
         return 0
     pcon = spremi.ro()
     core = _jezgra()
+    snim = _snimke()
     rates = izracun.stope()
-    tot = {"str": 0, "pool": 0, "cr": 0, "fb": 0, "idx": 0, "idx_dio": 0, "drugi": 0, "velik": 0, "usp": 0, "razl": 0,
-           "ms": 0}
+    tot = {"str": 0, "pool": 0, "cr": 0, "cr0": 0, "cr_usp": 0, "fb": 0, "idx": 0, "idx_mij": 0, "drugi": 0,
+           "velik": 0, "usp": 0, "razl": 0, "ms": 0, "mij": 0, "bez_snimke": 0}
     spans = set()
-    out("slug\tu_jezgri\tkreator\tkupci\tspan_s\tumrlo\tocekivano")
+    out("slug\tu_jezgri\tsnimka\tmijenja_se\tkreator\tkupci\tspan_s\tumrlo\tocekivano")
     try:
         for mint, slug, en in stranice(now):
             tot["str"] += 1
             idx = None if core is None else (f"/coin/{slug}" in core and en != 0)
             tot["idx"] += 1 if idx else 0
+            sn = None if snim is None else mint in snim
             try:
                 res = izracun.za_mint(mint, lcon, fcon, pcon, rates, now=now)
             except Exception as e:  # noqa: BLE001
-                out(f"{slug}\t{_dn(idx)}\tgreška: {type(e).__name__}")
+                out(f"{slug}\t{_dn(idx)}\t{_dn(sn)}\tgreška: {type(e).__name__}")
                 continue
             if res is None:
                 continue
@@ -213,15 +237,26 @@ def popis(now=None, out=print):
             tot["velik"] += 1 if res["kreator_prevelik"] else 0
             tot["ms"] = max(tot["ms"], res["kreator_ms"])
             cr, fb = res["javno"].get("cr"), res["javno"].get("fb")
-            tot["cr"] += 1 if cr else 0
+            blok = izracun.ima_blok(res)
+            # 21.12. (review): the list says what the PAGE will show. No snapshot = the page does not change;
+            # the comparison columns follow the page's own rule; a creator part with no earlier graduation is
+            # counted apart (the page then only says that we saw none).
+            mij = None if sn is None else bool(sn and blok)
+            tot["bez_snimke"] += 1 if blok and sn is False else 0
+            tot["mij"] += 1 if mij else 0
+            tot["idx_mij"] += 1 if idx and mij else 0
+            cr_n = int((cr or {}).get("n") or 0)
+            tot["cr"] += 1 if cr and cr_n >= 1 else 0
+            tot["cr0"] += 1 if cr and cr_n < 1 else 0
+            tot["cr_usp"] += 1 if izracun.usporedba_cr(cr) else 0
             tot["fb"] += 1 if fb else 0
-            tot["idx_dio"] += 1 if idx and (cr or fb) else 0
-            usp = bool(fb and fb.get("exp_dead") is not None)
+            usp = izracun.usporedba_fb(fb) and int(fb.get("j") or 0) >= 1
             tot["usp"] += 1 if usp else 0
             tot["razl"] += 1 if usp and fb["n_dead"] != fb["exp_dead"] else 0
-            if fb:
+            if fb and fb.get("span_s") is not None:
                 spans.add(fb["span_s"])
-            out("\t".join((str(slug), _dn(idx), _dn(bool(cr)), _dn(bool(fb)), str(fb["span_s"]) if fb else "",
+            out("\t".join((str(slug), _dn(idx), _dn(sn), _dn(mij), ("da" if cr_n >= 1 else "0") if cr else "ne",
+                           _dn(bool(fb)), str(fb["span_s"]) if fb and fb.get("span_s") is not None else "",
                            str(fb["n_dead"]) if usp else "", str(fb["exp_dead"]) if usp else ""))
                 + ("\tdrugi_pool" if res["stanje"] == izracun.DRUGI_POOL else "")
                 + ("\tkreator_prevelik" if res["kreator_prevelik"] else ""))
@@ -229,11 +264,15 @@ def popis(now=None, out=print):
         for c in (lcon, fcon, pcon):
             if c is not None:
                 c.close()
-    out(PREFIX + f"stranica {tot['str']}, s poolom bondanja {tot['pool']}, s dijelom o kreatoru {tot['cr']}, s dijelom "
-        f"o prvim kupcima {tot['fb']}, u jezgri (indeksirano) {tot['idx'] if core is not None else '?'}, od toga s "
-        f"barem jednim dijelom {tot['idx_dio'] if core is not None else '?'}, drugi_pool {tot['drugi']}, "
-        f"kreator_prevelik {tot['velik']}, s usporedbom {tot['usp']}, od toga se umrli razlikuju od očekivanog "
-        f"{tot['razl']}, različitih span_s {len(spans)}, najsporiji kreator {tot['ms']} ms")
+    q = (lambda x: x) if core is not None else (lambda x: "?")
+    s_ = (lambda x: x) if snim is not None else (lambda x: "?")
+    out(PREFIX + f"stranica {tot['str']}, s poolom bondanja {tot['pool']}, mijenja se uz prekidač "
+        f"{s_(tot['mij'])} (imaju snimku i blok), blok bez snimke (ne mijenja se) {s_(tot['bez_snimke'])}, "
+        f"u jezgri (indeksirano) {q(tot['idx'])}, od toga se mijenja {q(s_(tot['idx_mij']))}, "
+        f"kreator s ranijim bondanjima {tot['cr']}, od toga s usporedbom {tot['cr_usp']}, kreator bez ranijih "
+        f"{tot['cr0']}, s dijelom o prvim kupcima {tot['fb']}, kupci s usporedbom {tot['usp']}, od toga se umrli "
+        f"razlikuju od očekivanog {tot['razl']}, različitih span_s {len(spans)}, drugi_pool {tot['drugi']}, "
+        f"kreator_prevelik {tot['velik']}, najsporiji kreator {tot['ms']} ms")
     return 0
 
 

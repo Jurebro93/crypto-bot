@@ -357,22 +357,57 @@ class Posao(U.World):
         lines = []
         RP.popis(now=U.NOW, out=lines.append)
         self.assertFalse(os.path.exists(self.p["pk"]))
-        self.assertEqual(lines[0].split("\t"), ["slug", "u_jezgri", "kreator", "kupci", "span_s", "umrlo", "ocekivano"])
+        self.assertEqual(lines[0].split("\t"), ["slug", "u_jezgri", "snimka", "mijenja_se", "kreator", "kupci", "span_s",
+                                                "umrlo", "ocekivano"])
         by = {ln.split("\t")[0]: ln.split("\t") for ln in lines[1:-1]}
         self.assertEqual(sorted(by), ["drugi", "glavni", "nepoznat", "pda", "velik"])
-        self.assertEqual(by["glavni"][1:5], ["?", "da", "da", "11"])
+        self.assertEqual(by["glavni"][1:7], ["?", "ne", "ne", "da", "da", "11"])
         self.assertEqual(by["drugi"][-1], "drugi_pool")
-        self.assertEqual(by["nepoznat"][2:4], ["ne", "ne"])
-        self.assertIn("stranica 6, s poolom bondanja 5, s dijelom o kreatoru 2, s dijelom o prvim kupcima 2", lines[-1])
+        self.assertEqual(by["nepoznat"][4:6], ["ne", "ne"])
+        self.assertEqual(by["velik"][4], "0")              # a creator part that only says "no earlier graduation"
+        self.assertIn("stranica 6, s poolom bondanja 5, mijenja se uz prekidač 0 ", lines[-1])
+        self.assertIn("kreator s ranijim bondanjima 1, od toga s usporedbom 0, kreator bez ranijih 1, s dijelom o "
+                      "prvim kupcima 2, kupci s usporedbom 0,", lines[-1])
         self.assertFalse(any(w in "\n".join(lines) for w in U.ALL_WALLETS))
-        # with the base built by the job the list also compares died with expected
-        _run(RP.prolaz, now=U.NOW, noc=False)
+
+    def test_popis_says_what_the_page_will_show(self):
+        # 21.12. (review 0-P4, 1-PON-1): the comparison columns follow the page's own rule, and a page changes only
+        # with a snapshot. The main token's buyers have 2 earlier tokens: the page prints no comparison for them.
+        from ui import provjeraui as PU
+        _run(RP.prolaz, now=U.NOW, noc=False)              # builds the base
         lines = []
         RP.popis(now=U.NOW, out=lines.append)
         g = next(ln.split("\t") for ln in lines if ln.startswith("glavni\t"))
-        self.assertEqual(g[5], "1")
-        self.assertRegex(g[6], r"^\d+$")
-        self.assertRegex(lines[-1], r"s usporedbom 2, od toga se umrli razlikuju od očekivanog [01]")
+        lcon, fcon, pcon = self.cons()
+        fb = izracun.za_mint(U.MINT, lcon, fcon, pcon, izracun.stope(), now=U.NOW)["javno"]["fb"]
+        self.assertIsNotNone(fb["exp_dead"])               # computed, yet not shown on the page ...
+        self.assertNotIn("Umrlo u prvom tjednu", " ".join(PU.kupci_recenice(fb, "hr")[0]))
+        self.assertEqual(g[7:9], ["", ""])                 # ... so not in the list either
+        self.assertIn("kupci s usporedbom 0,", lines[-1])
+        with mock.patch.object(izracun, "MIN_USPOREDBA", 2), mock.patch.object(izracun, "BAZA_MIN", 50):
+            self.assertIn("Umrlo u prvom tjednu: 1.", " ".join(PU.kupci_recenice(fb, "hr")[0]))
+            lines = []
+            RP.popis(now=U.NOW, out=lines.append)
+            g = next(ln.split("\t") for ln in lines if ln.startswith("glavni\t"))
+            self.assertEqual(g[7], "1")
+            self.assertEqual(g[8], str(fb["exp_dead"]))
+            self.assertRegex(lines[-1], r"kupci s usporedbom 2, od toga se umrli razlikuju od očekivanog [012],")
+        # a snapshot: the page of the token with first buyers changes, the page with nothing to say does not
+        from tokenstranice import store as TS
+        con = sqlite3.connect(self.p["ts"])
+        con.execute("UPDATE pages SET data = '{}' WHERE mint IN (?, ?)", (U.PDA, U.NEPOZNAT))
+        con.commit()
+        try:
+            lines = []
+            RP.popis(now=U.NOW, out=lines.append)
+            by = {ln.split("\t")[0]: ln.split("\t") for ln in lines[1:-1]}
+            self.assertEqual((by["pda"][2:4], by["nepoznat"][2:4], by["glavni"][2:4], by["velik"][2:4]),
+                             (["da", "da"], ["da", "ne"], ["ne", "ne"], ["ne", "ne"]))
+            self.assertIn("mijenja se uz prekidač 1 (imaju snimku i blok), blok bez snimke (ne mijenja se) 2,", lines[-1])
+        finally:
+            con.execute("UPDATE pages SET data = NULL WHERE mint IN (?, ?)", (U.PDA, U.NEPOZNAT))
+            con.commit()
+            con.close()
 
     def test_popis_reads_the_stored_core(self):
         con = sqlite3.connect(self.p["pub"])
@@ -388,7 +423,7 @@ class Posao(U.World):
             RP.popis(now=U.NOW, out=lines.append)
             by = {ln.split("\t")[0]: ln.split("\t") for ln in lines[1:-1]}
             self.assertEqual((by["glavni"][1], by["pda"][1]), ("da", "ne"))
-            self.assertIn("u jezgri (indeksirano) 1, od toga s barem jednim dijelom 1", lines[-1])
+            self.assertIn("u jezgri (indeksirano) 1, od toga se mijenja 0,", lines[-1])    # no snapshot: no change
         finally:
             con = sqlite3.connect(self.p["pub"])
             con.executescript("DROP TABLE seo_core; DROP TABLE seo_kv;")     # this test's own tables
