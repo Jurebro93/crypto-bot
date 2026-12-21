@@ -1668,8 +1668,16 @@ def token(mint, qs):
     except Exception as e:  # noqa: BLE001 - the page never breaks over the range
         print(f"raspon: {type(e).__name__}: {e}"[:200])
         rsp = ""
-    b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(
-        rsp, "<section>" + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now) + "</section>"))
+    try:   # 21.12. (provjera): "Kako je token počeo" (ui/provjeraui): last, or first with config "plocica_prva"
+        from ui import provjeraui as _pu
+        _poc = _pu.app_html(mint)
+        _poc = (_poc, "") if _poc and _pu.prva() else ("", _poc)
+    except Exception as e:  # noqa: BLE001 - the page never breaks over this tile
+        print(f"provjera: {type(e).__name__}: {e}"[:200])
+        _poc = ("", "")
+    b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(_poc[0],
+        rsp, "<section>" + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now) + "</section>",
+        _poc[1]))
 
     # how it got its grade: the full reading, the seven layers, live pulse (all one tap away)
     opened = qs.get("sve") == "1"

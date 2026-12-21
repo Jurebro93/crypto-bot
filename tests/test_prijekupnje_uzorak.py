@@ -94,9 +94,11 @@ def base_rows(seed=3):
     return out
 
 
-def build(folder, now=NOW):
+def build(folder, now=NOW, glavni=None, stranice=True):
     """survival.db, hkfirstbuyers.db, the tracker's cache file, not_shown.txt, public.db and tokenstranice.db in
-    `folder`. Returns the paths."""
+    `folder`. Returns the paths. glavni: another mint for the token under test (a page fixture's own token);
+    stranice=False: without public.db and tokenstranice.db (the page fixture has its own in that folder)."""
+    MINT = glavni or globals()["MINT"]
     p = {"lt": os.path.join(folder, "survival.db"), "fb": os.path.join(folder, HK.FB_NAME),
          "ns": os.path.join(folder, "not_shown.txt"), "pub": os.path.join(folder, "public.db"),
          "ts": os.path.join(folder, "tokenstranice.db"), "pk": os.path.join(folder, "prijekupnje.db")}
@@ -144,6 +146,8 @@ def build(folder, now=NOW):
     with open(p["ns"], "w", encoding="utf-8") as fh:
         fh.write(f"# servis\n{SERVIS}  # test\n")
 
+    if not stranice:
+        return p
     c = sqlite3.connect(p["pub"])
     c.execute("CREATE TABLE coins (mint TEXT PRIMARY KEY, slug TEXT UNIQUE, rank INTEGER)")
     c.executemany("INSERT INTO coins VALUES (?,?,?)", [(MINT, "glavni", 1), (NIJE, "nije", 2), (DRUGI, "drugi", 3)])
