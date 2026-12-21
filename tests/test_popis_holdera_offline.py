@@ -22,7 +22,7 @@ sys.path.insert(0, ROOT)
 import run_holderi  # noqa: E402
 from holderi import popis  # noqa: E402
 from ops import heavy  # noqa: E402
-from usage import meter  # noqa: E402
+from usage import heliusnoc, meter  # noqa: E402
 from zapis import citaj, pisi  # noqa: E402
 
 NOW = calendar.timegm((2026, 12, 15, 1, 0, 0))     # 02:00 Zagreb: inside the window 01-06
@@ -398,12 +398,96 @@ class Ishodi(Base):
         (m, n, stranica, kredita, st, nap), = self.knjiga()
         self.assertEqual((n, st, nap), (2400, "gotov", "zapis bez broja"))
 
-    def test_failed_ledger_write_stops_the_run(self):
+    # 21.12. (review, helius-poslovi): the attempt is booked BEFORE the first request, so this test changed: a ledger
+    # that cannot be written now stops the run before any paid call (it used to pay for one token and stop after).
+    def test_failed_ledger_write_stops_the_run_before_any_paid_call(self):
         ch = self.lanac()
         with mock.patch.object(popis, "_upisi", mock.Mock(side_effect=sqlite3.OperationalError("database is locked"))):
+            for k in range(12):                               # the scheduler: every 20 minutes, 02:01 to 05:41
+                self.sat.t = NOW + 60 + k * 1200
+                self.assertEqual(self.go(ch), 1)
+        self.assertEqual(ch.zahtjevi, [])
+        self.assertEqual(self.knjiga(), [])
+        self.assertIn("ne brojim, stajem", self.lines[-2])
+        self.assertIn("stao: knjiga nije dostupna", self.lines[-1])
+
+    def test_full_disk_trigger_never_passes_the_night_cap(self):
+        self.skup = [{"mint": BONK, "symbol": "BONK"}]
+        self.zapis({BONK: (269_000, "jup")})
+        con = popis.knjiga(self.p["holderi_db"])
+        con.execute("CREATE TRIGGER puno BEFORE INSERT ON popis BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END")
+        con.commit()
+        con.close()
+        ch = self.lanac({BONK: stranice(269_500)})
+        for k in range(12):
+            self.sat.t = NOW + 60 + k * 1200
+            self.assertEqual(self.go(ch), 1)
+        self.assertLessEqual(len(ch.zahtjevi) * 10, popis.config(self.p["config"])["kredita_noc"])
+        self.assertEqual(ch.zahtjevi, [])
+
+    def test_killed_run_leaves_a_booked_row_and_is_not_repeated(self):
+        self.skup = [{"mint": TROLL, "symbol": "TROLL"}]
+        self.zapis({TROLL: (50_000, "jup")})                  # 52 pages expected: 520 credits reserved
+        ch = self.lanac({TROLL: stranice(50_500)})
+
+        def ubijen(method, params):
+            if len(ch.zahtjevi) >= 40:
+                raise KeyboardInterrupt()                     # the process dies at page 41
+            return ch(method, params)
+        with self.assertRaises(KeyboardInterrupt):
+            self.go(ubijen)
+        (m, n, stranica, kredita, st, nap), = self.knjiga()
+        self.assertEqual((n, st, kredita), (None, "prekinut", 520))
+        self.assertIn("u tijeku", nap)
+        self.assertGreaterEqual(kredita, len(ch.zahtjevi) * 10)   # booked at least what was paid
+        for k in (1, 2, 3):                                   # the next runs of this night do not count it again
+            self.sat.t = NOW + k * 1200
+            self.assertEqual(self.go(ch), 0)
+        self.assertEqual(len(ch.zahtjevi), 40)
+        self.assertIn("noćas 520/12,000", self.lines[-1])
+        self.sat.t = NOW + 86400                              # the next night it is due
+        self.go(ch)
+        self.assertEqual([r[4] for r in self.knjiga()], ["prekinut", "gotov"])
+
+    def test_failed_final_write_keeps_the_reservation(self):
+        ch = self.lanac()
+        with mock.patch.object(popis, "_dopuni", mock.Mock(side_effect=sqlite3.OperationalError("disk full"))):
             self.assertEqual(self.go(ch), 1)
         self.assertEqual({z[1]["mint"] for z in ch.zahtjevi}, {TROLL})        # WIF was never asked
-        self.assertIn("stajem", self.lines[-2])
+        (m, n, stranica, kredita, st, nap), = self.knjiga()
+        self.assertEqual((m, st, kredita), (TROLL, "prekinut", 40))
+        self.assertGreaterEqual(kredita, len(ch.zahtjevi) * 10)
+        self.assertIn("noćas 40/12,000", self.lines[-1])
+        k = len(ch.zahtjevi)
+        self.sat.t = NOW + 1200
+        self.go(ch)                                           # 20 minutes later: TROLL is not counted again
+        self.assertNotIn(TROLL, {z[1]["mint"] for z in ch.zahtjevi[k:]})
+
+    def test_reservation_is_raised_before_it_is_passed(self):
+        self.skup = [{"mint": TROLL, "symbol": "TROLL"}]
+        self.zapis({TROLL: (2500, "rc")})                     # 4 pages reserved, the chain has 10
+        ch = self.lanac({TROLL: stranice(9500)})
+        booked, real = [], popis._dopuni
+
+        def spy(path, mint_, ts, **polja):
+            if "stanje" not in polja:
+                booked.append((polja["kredita"], len(ch.zahtjevi) * 10))
+            return real(path, mint_, ts, **polja)
+        with mock.patch.object(popis, "_dopuni", spy):
+            self.assertEqual(self.go(ch), 0)
+        self.assertEqual(booked, [(540, 30)])                 # raised before the 4th page (it may cost 20)
+        (m, n, stranica, kredita, st, nap), = self.knjiga()
+        self.assertEqual((n, stranica, kredita, st), (9500, 11, 110, "gotov"))
+
+    def test_reservation_that_cannot_be_raised_stops_the_count(self):
+        self.skup = [{"mint": TROLL, "symbol": "TROLL"}]
+        self.zapis({TROLL: (2500, "rc")})
+        ch = self.lanac({TROLL: stranice(9500)})
+        with mock.patch.object(popis, "_dopuni", mock.Mock(side_effect=sqlite3.OperationalError("disk full"))):
+            self.assertEqual(self.go(ch), 1)
+        self.assertEqual(len(ch.zahtjevi), 3)                 # never a page that could pass the booked 40
+        (m, n, stranica, kredita, st, nap), = self.knjiga()
+        self.assertEqual((kredita, st), (40, "prekinut"))
 
     def test_rows_are_never_replaced(self):
         popis._upisi(self.p["holderi_db"], TROLL, NOW, 1, 1, 10, "greska", "a")
@@ -436,6 +520,64 @@ class Stropovi(Base):
         self.assertEqual({z[1]["mint"] for z in ch.zahtjevi}, {TROLL})
         self.assertTrue([ln for ln in self.lines if "WIF" in ln and "iznad stropa po tokenu (300)" in ln])
         self.assertIn("čeka 1", self.lines[-1])
+
+    # 21.12. (review): a token cut by the page cap can never finish, so it must not be counted again every night
+    def test_page_cap_cut_is_not_repeated_the_next_night(self):
+        self.skup = [{"mint": BONK, "symbol": "BONK"}]
+        self.zapis({BONK: (4000, "rc")})                     # the record says 6 pages, the chain has 12
+        self.cfg(ukljuceno=True, stranica_token_max=8)
+        ch = self.lanac({BONK: stranice(11_500)})
+        self.go(ch)
+        (m, n, stranica, kredita, st, nap), = self.knjiga()
+        self.assertEqual((n, stranica, kredita, st), (8000, 8, 80, "velik"))
+        self.assertIn("prekid: strop stranica (8)", nap)
+        for dana in (1, 2, 8, 29):
+            self.sat.t = NOW + dana * 86400
+            self.go(ch)
+            self.assertEqual(len(ch.zahtjevi), 8, dana)
+            self.assertIn("čeka 1", self.lines[-1])
+        self.assertTrue([ln for ln in self.lines if "BONK: zadnje brojanje stalo je na stropu stranica (8)" in ln])
+        self.assertEqual(len(self.knjiga()), 1)
+        self.assertEqual(self.census(), {})
+        self.cfg(ukljuceno=True, stranica_token_max=20)       # the owner raises the cap: counted the next run
+        self.go(ch)
+        self.assertEqual([r[4] for r in self.knjiga()], ["velik", "gotov"])
+
+    def test_page_cap_cut_is_tried_again_after_30_days(self):
+        self.skup = [{"mint": BONK, "symbol": "BONK"}]
+        self.zapis({BONK: (4000, "jup")})
+        self.cfg(ukljuceno=True, stranica_token_max=8)
+        self.red(BONK, NOW - 31 * 86400, "velik", n=8000, kredita=80)
+        ch = self.lanac({BONK: stranice(11_500)})
+        self.go(ch)
+        self.assertEqual(len(ch.zahtjevi), 8)
+
+    def test_credit_cap_cut_stays_next_night(self):
+        self.skup = [{"mint": TROLL, "symbol": "TROLL"}]
+        self.zapis({TROLL: (2500, "rc")})
+        self.usage(heliusnoc.STROP_NOC - 60)              # all jobs tonight leave 60 credits
+        ch = self.lanac({TROLL: stranice(9500)})
+        self.go(ch)
+        (m, n, stranica, kredita, st, nap), = self.knjiga()
+        self.assertEqual((stranica, kredita, st), (6, 60, "prekinut"))     # the all-jobs guard limits the token too
+        self.usage(0)
+        self.sat.t = NOW + 86400
+        self.go(ch)
+        self.assertEqual([r[4] for r in self.knjiga()], ["prekinut", "gotov"])
+
+    def test_retry_never_passes_the_credit_cap(self):
+        ch = Lanac({TROLL: stranice(9000)}, kursor=True)
+        ch.greske = {2: "error"}                              # the third request answers with an error
+        b = popis.broji(TROLL, ch, Sat(NOW), 300, 30, spavaj=lambda s: None)
+        self.assertEqual(b, {"n": 2000, "stranica": 2, "kredita": 30, "kraj": "strop"})
+        self.assertEqual(len(ch.zahtjevi), 3)                 # no retry: it would be the 4th paid answer
+        self.skup = [{"mint": TROLL, "symbol": "TROLL"}]
+        self.zapis({TROLL: (2000, "jup")})
+        self.red(BONK, NOW - 60, "gotov", kredita=11_960)     # 40 left tonight
+        ch = self.lanac({TROLL: stranice(3500)})
+        ch.greske = {3: "error"}
+        self.go(ch)
+        self.assertIn("noćas 12,000/12,000", self.lines[-1])
 
     def test_brake(self):
         self.usage(0, account=9_000_000)                      # 30 % into the cycle, 90 % used: half
@@ -525,6 +667,16 @@ class Objava(Base):
         self.assertEqual(len(ch.zahtjevi), k)
         self.assertEqual({m: v[0] for m, v in self.census().items()}, {TROLL: 2400, WIF: 4100})
         self.assertEqual(popis.objavi_iz_knjige(DAN, self.p, self.lines.append, self.skup), 0)    # nothing newer
+
+    # 21.12. (review): the publication at the START of a run is behind the switch too
+    def test_switch_off_keeps_earlier_counts_unpublished(self):
+        self.cfg(ukljuceno=True, objavi=False)
+        self.red(TROLL, NOW - 3600, "gotov")
+        self.red(WIF, NOW - 3600, "gotov", n=4100)
+        ch = self.lanac()
+        self.assertEqual(self.go(ch), 0)                      # nothing is due
+        self.assertEqual(ch.zahtjevi, [])
+        self.assertEqual(self.census(), {})
 
     def test_old_row_and_left_token_are_not_published(self):
         self.red(TROLL, DAN - 8 * 86400, "gotov", n=2400)     # older than 7 days

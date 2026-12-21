@@ -20,10 +20,18 @@ token, RPS_MAX requests a second; the month's Helius brake (usage/heliuskocnica)
 Helius use of ALL jobs (usage/heliusnoc, 250,000) is checked before every token and an unreadable usage.db means no
 spend. A count cut by the window or a cap is never published.
 
+Booking comes before spending (21.12., review): the attempt row is written BEFORE the first request of a token, with
+the credits it reserves, and the reservation is raised (a short write) before any page that would pass it. So the
+ledger always holds at least what was paid, also when the run is killed or the disk fills up; a ledger that cannot
+be written stops the run before the paid call. The row is completed with the real numbers when the token ends.
+
 Ledger (holderi.db, created here): popis (mint, ts, n, stranica, kredita, stanje, napomena), one row per attempt:
     gotov      complete and inside the agreement band of the record's number
     sumnjivo   complete but outside the band (never published; repeated after a week)
-    prekinut   cut by the window or a cap (repeated the next night)
+    prekinut   cut by the window or a credit cap, or left unfinished by a killed run, napomena "u tijeku" (repeated
+               the next night)
+    velik      cut by the page cap of a token (never published; not counted again for 30 days, unless the page cap
+               is raised above the pages reached)
     greska     the API failed twice (repeated the next night)
 
 This file is a module only: it is never started by its path (holderi/signal.py would shadow the standard library's
@@ -48,9 +56,12 @@ KREDITA_STR = 10       # credits a page (usage/meter.DAS_METHODS)
 TJEDAN_S = 7 * 86400
 PONOVI_S = 20 * 3600   # a token with a row of any state newer than this is not due
 OBJAVA_MAX_S = 7 * 86400
+VELIK_S = 30 * 86400   # a token cut by the page cap is not counted again this long (or until the cap is raised)
+REZERVA_KORAK = 500    # credits a reservation grows by when a count runs past it
+U_TIJEKU = "u tijeku"
 ZADANO = {"ukljuceno": False, "objavi": False, "svakih_d": 7, "kredita_noc": 12000, "kredita_tjedan": 24000,
           "stranica_token_max": 300, "rps": 2, "slaganje_x": 1.5, "slaganje_x_ostalo": 5.0}
-GOTOV, SUMNJIVO, PREKINUT, GRESKA = "gotov", "sumnjivo", "prekinut", "greska"
+GOTOV, SUMNJIVO, PREKINUT, GRESKA, VELIK = "gotov", "sumnjivo", "prekinut", "greska", "velik"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS popis (mint TEXT NOT NULL, ts INTEGER NOT NULL, n INTEGER, stranica INTEGER,
     kredita INTEGER, stanje TEXT, napomena TEXT, PRIMARY KEY (mint, ts));
@@ -196,7 +207,8 @@ def _zbroj(con, od):
 
 
 def _upisi(path, mint, ts, n, stranica, kredita, stanje, napomena):
-    """One attempt into the ledger, in its own short transaction on its own connection. Raises when it cannot."""
+    """One attempt into the ledger, in its own short transaction on its own connection. Raises when it cannot.
+    -> the ts of the row (its key with mint)."""
     con = knjiga(path)
     try:
         ts = int(ts)
@@ -205,8 +217,35 @@ def _upisi(path, mint, ts, n, stranica, kredita, stanje, napomena):
         con.execute("INSERT INTO popis VALUES (?,?,?,?,?,?,?)",
                     (mint, ts, n, int(stranica), int(kredita), stanje, napomena))
         con.commit()
+        return ts
     finally:
         con.close()
+
+
+def _dopuni(path, mint, ts, **polja):
+    """Update the attempt row (mint, ts) of THIS run: a raised reservation, or the real numbers when the token ends.
+    Its own short transaction on its own connection. Raises when it cannot (also when the row is not there)."""
+    con = knjiga(path)
+    try:
+        imena = [k for k in ("n", "stranica", "kredita", "stanje", "napomena") if k in polja]
+        cur = con.execute("UPDATE popis SET " + ", ".join(k + " = ?" for k in imena) + " WHERE mint = ? AND ts = ?",
+                          [polja[k] for k in imena] + [mint, int(ts)])
+        if cur.rowcount != 1:
+            raise sqlite3.OperationalError("redak pokušaja nije nađen")
+        con.commit()
+    finally:
+        con.close()
+
+
+def _velik(con, mint, now, max_str):
+    """The pages reached when the newest attempt of the last 30 days was cut by the page cap and the cap is not
+    higher now; else None. Such a token cannot finish, so it is not started again (it would burn the page cap every
+    night and use up the week's credits of the other tokens)."""
+    r = con.execute("SELECT stanje, stranica FROM popis WHERE mint = ? AND ts > ? AND stanje != ? "
+                    "ORDER BY ts DESC LIMIT 1", (mint, int(now - VELIK_S), PREKINUT)).fetchone()
+    if r and r[0] == VELIK and int(r[1] or 0) >= max_str:
+        return int(r[1] or 0)
+    return None
 
 
 def _dospio(con, mint, now, svakih_d):
@@ -219,10 +258,13 @@ def _dospio(con, mint, now, svakih_d):
 
 # ---------- one count --------------------------------------------------------------------------------------------------
 
-def _pitaj(post, params, spavaj):
-    """(result dict or None, answers received). One retry 5 s after an error answer or an exception."""
+def _pitaj(post, params, spavaj, najvise=2):
+    """(result dict or None, answers received). One retry 5 s after an error answer or an exception. `najvise`: the
+    answers the caller can still pay for (every answer is booked, also an error): no retry past it."""
     odgovora = 0
     for pokusaj in (0, 1):
+        if odgovora >= najvise:
+            break
         try:
             a = post("getTokenAccounts", params)
         except Exception:  # noqa: BLE001 - the text of a network error may carry the URL: never logged
@@ -237,10 +279,13 @@ def _pitaj(post, params, spavaj):
     return None, odgovora
 
 
-def broji(mint, post, sat, max_stranica, max_kredita, spavaj=None):
+def broji(mint, post, sat, max_stranica, max_kredita, spavaj=None, pokrij=None):
     """Count the holders of one token. -> {"n", "stranica", "kredita", "kraj"}; kraj: "kraj" (the count is complete),
-    "prozor" (the night window closed), "strop" (page or credit cap), "greska". Every answered request is booked
-    (10 credits), also a failed one. The page is dropped right after it is counted."""
+    "prozor" (the night window closed), "strop" (page or credit cap), "greska", "knjiga" (the reservation could not
+    be raised). Every answered request is booked (10 credits), also a failed one, and max_kredita is never passed:
+    an error answer is retried only when the retry still fits. pokrij(credits) -> bool is asked before every page
+    with the most the count will have paid after it; False = no further paid call. The page is dropped right after
+    it is counted."""
     from usage import heliusnoc
     spavaj = spavaj or time.sleep
     n, stranica, kredita = 0, 0, 0
@@ -255,10 +300,14 @@ def broji(mint, post, sat, max_stranica, max_kredita, spavaj=None):
             params["cursor"] = kursor
         elif nacin == "stranica":
             params["page"] = stranica + 1
-        res, odgovora = _pitaj(post, params, spavaj)
+        najvise = min(2, (max_kredita - kredita) // KREDITA_STR)
+        if pokrij is not None and not pokrij(kredita + najvise * KREDITA_STR):
+            return {"n": n, "stranica": stranica, "kredita": kredita, "kraj": "knjiga"}
+        res, odgovora = _pitaj(post, params, spavaj, najvise)
         kredita += odgovora * KREDITA_STR
-        if res is None:
-            return {"n": n, "stranica": stranica, "kredita": kredita, "kraj": "greska"}
+        if res is None:   # an error answer whose retry would pass the credit cap is a cut by the cap
+            return {"n": n, "stranica": stranica, "kredita": kredita,
+                    "kraj": "strop" if 0 < odgovora == najvise < 2 else "greska"}
         racuni = res.get("token_accounts") or []
         n += len({a.get("owner") for a in racuni if isinstance(a, dict) and a.get("owner")})
         stranica += 1
@@ -397,6 +446,12 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
         tj0 = _zbroj(kon, now - TJEDAN_S)
         red, ceka_velik, bez_zapisa = [], 0, 0
         for c in clanovi:
+            v = _velik(kon, c["mint"], now, max_str)
+            if v is not None:
+                ceka_velik += 1
+                log(PREFIX + f"{_ime(c)}: zadnje brojanje stalo je na stropu stranica ({v}), ne brojim "
+                             f"(ponovno za 30 dana ili uz viši strop po tokenu)")
+                continue
             if not _dospio(kon, c["mint"], now, cfg["svakih_d"]):
                 continue
             z = _zapis(c["mint"], p["zapis_db"])
@@ -444,22 +499,51 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
             stao = "premalo vremena do kraja prozora"
         if stao:
             break
-        with meter.as_script(SKRIPTA):
-            b = broji(mint, post, sat, max_str, min(strop_noc - noc, strop_tj - tj, ost), spavaj)
+        lim = min(strop_noc - noc, strop_tj - tj, ost)   # trazi <= lim (the checks above)
         opis = f"zapis {r} ({src or '-'})" if r else "zapis bez broja"
+        # 21.12. (review): book before spending. The attempt row with its reservation is written before the first
+        # request; when that write fails no paid call is made. A killed run leaves the row (prekinut, "u tijeku"),
+        # which keeps the credits in the caps and the token out of the queue for 20 h.
+        rez = {"kredita": trazi, "ts": None}
+        try:
+            rez["ts"] = _upisi(p["holderi_db"], mint, t, None, 0, trazi, PREKINUT, opis + "; " + U_TIJEKU)
+        except Exception as ex:  # noqa: BLE001
+            log(PREFIX + f"{ime}: pokušaj nije upisan u knjigu ({type(ex).__name__}), ne brojim, stajem")
+            izlaz, stao = 1, "knjiga nije dostupna"
+            break
+
+        def pokrij(treba, rez=rez, mint=mint, lim=lim):
+            if treba <= rez["kredita"]:
+                return True
+            novo = min(max(treba, rez["kredita"] + REZERVA_KORAK), max(lim, treba))
+            try:
+                _dopuni(p["holderi_db"], mint, rez["ts"], kredita=novo)
+            except Exception:  # noqa: BLE001
+                return False
+            rez["kredita"] = novo
+            return True
+        with meter.as_script(SKRIPTA):
+            b = broji(mint, post, sat, max_str, lim, spavaj, pokrij)
         if b["kraj"] == "kraj":
             stanje_ = GOTOV if _slaze_se(b["n"], r, src, cfg) else SUMNJIVO
         elif b["kraj"] == "greska":
             stanje_ = GRESKA
+        elif b["kraj"] == "strop" and b["stranica"] >= max_str:   # the token is larger than the page cap allows
+            stanje_ = VELIK
+            opis += f"; prekid: strop stranica ({max_str})"
         else:
             stanje_ = PREKINUT
-            opis += "; prekid: " + ("prozor" if b["kraj"] == "prozor" else "strop")
+            opis += "; prekid: " + {"prozor": "prozor", "knjiga": "knjiga"}.get(b["kraj"], "strop")
         try:
-            _upisi(p["holderi_db"], mint, sat(), b["n"], b["stranica"], b["kredita"], stanje_, opis)
-        except Exception as ex:  # noqa: BLE001
-            log(PREFIX + f"{ime}: brojanje nije upisano u knjigu ({type(ex).__name__}), stajem")
+            if b["kraj"] == "knjiga":
+                raise sqlite3.OperationalError("rezervacija nije povećana")
+            _dopuni(p["holderi_db"], mint, rez["ts"], n=b["n"], stranica=b["stranica"], kredita=b["kredita"],
+                    stanje=stanje_, napomena=opis)
+        except Exception as ex:  # noqa: BLE001 - the reserved row stays: it covers what was paid
+            log(PREFIX + f"{ime}: brojanje nije upisano u knjigu ({type(ex).__name__}), ostaje rezervacija "
+                         f"{rez['kredita']:,} kr., stajem")
             izlaz, stao = 1, "knjiga nije dostupna"
-            noc, tj = noc + b["kredita"], tj + b["kredita"]
+            noc, tj = noc + rez["kredita"], tj + rez["kredita"]
             break
         noc, tj = noc + b["kredita"], tj + b["kredita"]
         prebrojano += stanje_ == GOTOV
