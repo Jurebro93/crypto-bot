@@ -801,13 +801,14 @@ class Pokretanje(unittest.TestCase):
             c = json.load(f)
         self.assertEqual(c["helius_credits_day"], 60000)
         self.assertIs(c["listing_real"], False)
-        # integrator decision 14.12.: both switches ship OFF, so no new Helius credit and no page change at deploy
-        self.assertIs(c["popis"]["ukljuceno"], False)
+        # 21.12. (owner: "Ukljuci"): the count is on (measured only, under its night and week caps); publication
+        # stays OFF, so no page changes
+        self.assertIs(c["popis"]["ukljuceno"], True)
         self.assertIs(c["popis"]["objavi"], False)
         self.assertEqual((c["popis"]["slaganje_x"], c["popis"]["slaganje_x_ostalo"]), (1.5, 5.0))
         got = popis.config()
         self.assertEqual((got["ukljuceno"], got["objavi"], got["kredita_noc"], got["kredita_tjedan"],
-                          got["stranica_token_max"], got["rps"]), (False, False, 12000, 24000, 300, 2.0))
+                          got["stranica_token_max"], got["rps"]), (True, False, 12000, 24000, 300, 2.0))
         from holderi import run as hrun
         self.assertEqual(hrun.config()["helius_credits_day"], 60000)       # the 10-minute pass reads the file as before
         with open(os.path.join(ROOT, "insajderi", "config.json"), encoding="utf-8") as f:
