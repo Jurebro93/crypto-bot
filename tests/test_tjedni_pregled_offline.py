@@ -501,7 +501,12 @@ class Kol(Base):
         d = P._blank(S1, E1)
         d["blocks"]["kol"] = k
         en = P.text(d, "en", names=True)
-        self.assertIn("No account stood out from the average that week. All accounts together: 120 of 240", en)
+        # 21.12.: the 240 calls cover 30 days, not the week, and the sentence says so
+        self.assertRegex(en, r"In the 30 days to \d+ \w+(?: \d{4})? no account stood out from the average\. All accounts "
+                             r"together: 120 of 240")
+        self.assertNotIn("average that week", en)
+        hr = P.text(d, "hr", names=True)
+        self.assertRegex(hr, r"U 30 dana do \S+ nijedan račun nije odskočio od prosjeka\. Svi računi zajedno: 120 od 240")
         self.assertNotIn("@", en)
 
     def test_clearly_worse_account_is_named_only_with_a_call_in_the_week(self):
@@ -848,6 +853,16 @@ class Job(Base):
         self.assertEqual(P.job(now=NOW, clock=lambda: NOW, out=out.append), 0)
         self.assertEqual(out[2], "tjedno: no week to build")
 
+    def test_a_start_too_late_in_the_night_uses_no_try(self):
+        late, out = NOW + H + 46 * 60, []                                          # 05:46 in Zagreb
+        for _ in range(3):
+            self.assertEqual(P.job(now=late, clock=lambda: late, out=out.append), 0)
+        self.assertEqual(P.main(["now", "2026-12-14"], clock=lambda: late, out=out.append), 0)
+        self.assertEqual(out, ["tjedno: too close to the end of the night, nothing read"] * 4)
+        self.assertEqual(P.listing(), [])                                          # no file, no try used
+        self.assertEqual(P.main(["now", "2026-12-14", "--dan"], clock=lambda: late, out=out.append), 0)
+        self.assertEqual(P.listing(), ["2026-12-14"])                              # the owner's --dan still works
+
     def test_stop_at_the_end_of_the_night_leaves_blocks_not_done(self):
         self.week()
         self.s.commit()
@@ -1033,6 +1048,20 @@ class Page(Base):
         d["blocks"]["kol"]["up"] = "x"
         self.put(d)
         self.assertIn("ne može se pročitati", PS.page({})[1])
+
+    def test_an_unfinished_week_says_so_above_the_copy_buttons(self):
+        from ui import pregledstr as PS
+        d = sample()
+        self.put(d)
+        self.assertNotIn(PS.UNFINISHED, PS.page({})[1])
+        d["blocks"]["kol"] = {"done": False, "ok": False, "why": [{"code": "stop"}]}
+        self.put(d)
+        body = PS.page({})[1]
+        self.assertLess(body.index(PS.UNFINISHED), body.index("id=tp-naslov"))
+        self.assertEqual(body.count(PS.UNFINISHED), 2)                             # and in the list below, as before
+        d.update(final=True, tries=3)
+        self.put(d)
+        self.assertNotIn(PS.UNFINISHED, PS.page({})[1])
 
     def test_missing_lines(self):
         from ui import pregledstr as PS

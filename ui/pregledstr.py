@@ -17,6 +17,7 @@ WEEKS_SHOWN = 4
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _MINT = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 
+UNFINISHED = "Tjedan još nije dovršen: što nedostaje, pokušat će se ponovno sljedeće noći."
 CSS = """<style>
 .tp-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:8px 0}
 .tp-row a.on{font-weight:700;text-decoration:none;color:inherit}
@@ -97,7 +98,7 @@ def missing(d):
             if line and line not in out:
                 out.append(line)
     if not P.complete(d):
-        out.append("Tjedan još nije dovršen: što nedostaje, pokušat će se ponovno sljedeće noći.")
+        out.append(UNFINISHED)
     elif d.get("final"):
         out.append("Nakon tri noći ovaj je tjedan zaključen s onim što je izmjereno.")
     return out
@@ -134,6 +135,8 @@ def page(qs=None):
     except Exception:  # noqa: BLE001
         body.append("<div class=card><p>Datoteka ovog tjedna ne može se pročitati.</p></div>")
         return "Tjedni pregled", "".join(body) + note
+    if not P.complete(d):       # before the copy buttons, so an unfinished week is not pasted by mistake
+        body.append(f"<p style='font-weight:600'>{UNFINISHED}</p>")
     body.append(f'<input id=tp-naslov class=tp-f readonly translate=no value="{esc(title)}">'
                 '<button type=button class=tp-b data-ready="Kopirano" onclick="tpCopy(\'tp-naslov\',this)">Kopiraj '
                 'naslov</button>'

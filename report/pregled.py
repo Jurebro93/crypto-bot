@@ -577,8 +577,8 @@ T = {
         "kol_plain": "One account missed clearly more than the rest. In the 30 days to {d2}, {k} of its {n} {ncalls} "
                      "{were} not up a day later, after the same 3% trading cost. All accounts together: {K} of "
                      "{N}.",
-        "kol_none": "No account stood out from the average that week. All accounts together: {K} of {N} {ncalls} "
-                    "{were} not up a day later.",
+        "kol_none": "In the 30 days to {d2} no account stood out from the average. All accounts together: {K} of {N} "
+                    "{ncalls} {were} not up a day later.",
         "foot": "How we measure: memesonar.app/graduation-survival and memesonar.app/influencers.",
         "over": "more than {p}",
     },
@@ -610,8 +610,8 @@ T = {
         "kol_plain": "Jedan račun promašio je jasno više od ostalih. U 30 dana do {d2}, od {n} {ncalls} tog "
                      "računa, {k} dan kasnije {were} u plusu nakon istog troška od 3 %. Svi računi zajedno: {K} od "
                      "{N}.",
-        "kol_none": "Nijedan račun taj tjedan nije odskočio od prosjeka. Svi računi zajedno: {K} od {N} {ncalls} "
-                    "dan kasnije {were} u plusu.",
+        "kol_none": "U 30 dana do {d2} nijedan račun nije odskočio od prosjeka. Svi računi zajedno: {K} od {N} "
+                    "{ncalls} dan kasnije {were} u plusu.",
         "foot": "Kako mjerimo: memesonar.app/graduation-survival i memesonar.app/influencers.",
         "over": "više od {p}",
     },
@@ -760,7 +760,7 @@ def _kol_lines(d, t, lang, names, d2):
         out.append(t[key].format(h=w.get("h"), d2=d2, k=_num(w["k"], lang), n=_num(w["n"], lang),
                                  ncalls=_w("ncalls", w["n"], lang), were=_w("were", w["k"], lang), K=allk, N=alln))
     else:
-        out.append(t["kol_none"].format(K=allk, N=alln, ncalls=_w("ncalls", k["N"], lang),
+        out.append(t["kol_none"].format(d2=d2, K=allk, N=alln, ncalls=_w("ncalls", k["N"], lang),
                                         were=_w("were", k["K"], lang)))
     return out
 
@@ -817,6 +817,9 @@ def job(now=None, clock=time.time, out=print):
 
 
 def _run(wk, now, force, clock, out, guard):
+    if guard and closing(now):      # 21.12.: a start this late would read nothing, yet use up one of the week's tries
+        out("tjedno: too close to the end of the night, nothing read")
+        return 0
     stats, t0 = {}, clock()
     try:
         d = build(wk, now, force=force, stop=(lambda: closing(clock())) if guard else None, stats=stats)
