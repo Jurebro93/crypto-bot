@@ -279,6 +279,7 @@ def chart(cid, sym, series, lang):
     "marks": [(ts, "call" | "buy", count, label)]}, oldest first, every key optional. "mc" is accepted and not drawn:
     one axis per panel, and the market cap moves with the price. "" with fewer than two closes. The page appends
     graf.assets() once. Never raises.
+    21.12. (provjera): "note_calls": an optional sentence shown as a second note paragraph (see _druga_nota).
     14.12. (credit): "gt": True when the closes are stored GeckoTerminal daily candles (the caller knows its series).
     The line under the title then says so instead of "from our own data", says which parts are MemeSonar's own, and
     the "Data by CoinGecko API" line (ui/longtailpub.credit, the tracker's) follows the chart."""
@@ -312,6 +313,8 @@ def chart(cid, sym, series, lang):
             o.pop("ranges")
             o.pop("default")
             out = graf.html(cid, ser, o, lang)
+        if out and series.get("note_calls"):
+            out = _druga_nota(out, series["note_calls"])
         if out and gt:
             from ui import longtailpub
             out += longtailpub.credit(lang)
@@ -319,6 +322,17 @@ def chart(cid, sym, series, lang):
     except Exception as e:  # noqa: BLE001 - the page never breaks over its chart
         print(f"chart {cid}: {type(e).__name__}: {e}"[:200], flush=True)
         return ""
+
+
+def _druga_nota(out, text):
+    """21.12. (provjera): one more sentence under the chart's own note, as a second note paragraph ("note_calls":
+    what the results next to the call markers mean). ui/graf caps a note at 300 characters and the note of a chart
+    from stored candles nearly fills that, so the sentence is not joined to it. Without a note paragraph: unchanged."""
+    i = out.find('<p class="gf-note">')
+    j = out.find("</p>", i) if i >= 0 else -1
+    if j < 0:
+        return out
+    return out[:j + 4] + f'<p class="gf-note">{esc(str(text))}</p>' + out[j + 4:]
 
 
 # ---------- calls scatter ---------------------------------------------------------------------------------------------

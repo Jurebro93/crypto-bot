@@ -84,6 +84,9 @@ _STR = {p["href"]: p for p in [
     _p("/nas-token", "🪙", "Naš token", "Naš vlastiti Solana meme token.",
        "token generator trezor vault sef lansiraj pump.fun meme coin marketing suradnja strategija promocija"),
 ]}
+# 21.12. (upozorenja/): read once, at import, like the rest of the menu constants ("1" = every logged-in user)
+import upozorenja as _upz
+UPZ = _upz.nacin() == "1"
 # two pages that have a place under the five but no card in the search list or the glossary (as before 8.12.):
 # 19.11. (vlasnik: "Telegram KOLs makni iz izračuna ... samo informativna lista skrivena negdje sa strane"): one quiet
 # link to the informational channel list (/telegram-kanali, ui/tgkanali.py)
@@ -92,6 +95,8 @@ _TIHO = {p["href"]: p for p in [
     _p("/postavke", "⚙️", "Postavke", "", ""),
     # only while the Autopilot is not removed (ops/autopilot_off): its public page, as on the old "Više" page
     *([] if AP_OFF else [_p("/autopilot", "🤖", "Autopilot: rezultati i chat", "", "")]),
+    # 21.12. (upozorenja/): the Alerts page, a row under Račun only while its switch lets every logged-in user in
+    *([_p("/upozorenja", "🔔", "Upozorenja", "", "")] if UPZ else []),
 ]}
 # the pages under each possible item, in the order of its row of links (a page is listed once)
 POD = {
@@ -100,7 +105,7 @@ POD = {
     "/wallets": ("/osobe",),
     "/trziste": ("/market",),
     "/vodic": ("/pojmovnik",),
-    "/racun": ("/postavke", "/novo", "/nas-token") + (() if AP_OFF else ("/autopilot",)),
+    "/racun": (("/upozorenja",) if UPZ else ()) + ("/postavke", "/novo", "/nas-token") + (() if AP_OFF else ("/autopilot",)),
 }
 # where a possible item lives while it is not one of the five (its own pages follow it there)
 DOM = {"/wallets": "/tokens", "/vodic": "/racun"}
@@ -193,6 +198,7 @@ VLASNIK = [
     _p("/tocnost", "🎯", "Točnost ocjena", "Izmjerena točnost svake ocjene na stranici.", "točnost tocnost ocjene mjerenje"),
     _p("/prijave", "📝", "Prijave i B2B upiti", "Upisi za rani pristup i B2B upiti.", "prijave rani pristup lista čekanja b2b upiti"),
     _p("/api-kljucevi", "🔑", "API ključevi", "Ključevi javnog API-ja po korisniku.", "api ključevi kljucevi javni api"),
+    _p("/tjedni-pregled", "🗞", "Tjedni pregled", "Tjedni tekst s brojkama za Substack.", "tjedni pregled substack tekst brojke"),
 ]
 # detail pages light up the menu item they belong to
 NAV_PREFIX = {"/bnb/": "/tokens", "/postavke": "/postavke", "/osobe": "/wallets", "/token/": "/tokens", "/tokens/": "/tokens", "/dugorocno": "/tokens", "/wallet/": "/wallets", "/outputs/": "/outputs", "/kol/": "/kol",

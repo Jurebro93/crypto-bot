@@ -735,6 +735,37 @@ class Handler(BaseHTTPRequestHandler):
             return self._mcp_get(path, qs)
         if path.startswith("/api/v1/"):   # 27.11.: the public API, a key per user (ui/javniapi.py), no login, every host
             return self._api_v1(path, qs)
+        if path in ("/data-package", "/hr/skup-podataka", "/data-package/sample.csv", "/data-package/",
+                    "/hr/skup-podataka/"):
+            # 21.12. (paket, ui/paketstr.py): the public description of the graduation data set and its free sample.
+            # Only while the owner's switch is on; off = this block does nothing and each path answers as before.
+            # noindex, outside the sitemap; the app host and the old hosts send a visitor to the site like any
+            # public page; no build yet = the site's 404
+            from ui import paketstr
+            if paketstr.javno_on() and path.endswith("/"):   # one address per page: the one without the slash
+                return self._redirect(path.rstrip("/") + (f"?{u.query}" if u.query else ""), code=301)
+            if paketstr.javno_on():
+                h = _host(self.headers.get("Host"))
+                if SITE_URL and h and h != _host(SITE_URL) and ((APP_URL and h == _host(APP_URL))
+                                                                or h.endswith(".onrender.com")
+                                                                or h == "www." + _host(SITE_URL)):
+                    return self._redirect(SITE_URL + path + (f"?{u.query}" if u.query else ""), code=301)
+                self._public, self._index = True, False
+                code, body, ctype, self._robots, wait = paketstr.public_answer(path, self._client_ip())
+                if wait:   # the sample's limit: 429 with Retry-After, like the tracker's data route
+                    self.send_response(code)
+                    self.send_header("Content-Type", f"{ctype}; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Retry-After", str(int(wait)))
+                    self.send_header("X-Robots-Tag", self._robots)
+                    self.end_headers()
+                    try:
+                        self.wfile.write(body)
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+                    return None
+                return self._send(code, body, ctype)
         if path == "/mcp":   # 10.11.: the hosted MCP endpoint answers POST only (no server-initiated stream)
             self.send_response(405)
             self.send_header("Allow", "POST")
@@ -967,6 +998,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api":   # 27.11.: docs of the public API, every logged-in user, noindex like every app page
             from ui import javniapistr
             return self._send(200, page(*javniapistr.docs_page(), path).encode("utf-8"))
+        if path == "/tjedni-pregled":
+            # 21.12. (tjedno, ui/pregledstr.py): the weekly text for Substack. The OWNER only, checked here before
+            # anything is read; never cached. The page reads one small file; nothing is sent or posted from here
+            from trade import settings as tsettings
+            if not tsettings.is_owner(self.user):
+                body = ("<h1>🔒 Ovo nije za tvoj račun</h1><div class=card><p>Ovu stranicu vidi samo vlasnik.</p>"
+                        "<p><a href=/>← Na početnu</a></p></div>")
+                return self._send(403, page("Nemaš pristup", body, path).encode("utf-8"))
+            try:
+                from ui import pregledstr
+                html = page(*pregledstr.page(qs), path)
+            except Exception:
+                html = page("Greška", _error_html(), path)
+            return self._send(200, html.encode("utf-8"))
         if path in ("/prijave", "/prijave.csv"):
             # 28.11. (ui/cijene.py): early-access sign-ups and B2B enquiries. The OWNER only, checked here before
             # anything is read; never cached
@@ -1005,6 +1050,41 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 html = page("Greška", _error_html(), path)
             return self._send(200, html.encode("utf-8"))
+        if path == "/prijave/skup" or path.startswith("/prijave/skup/"):
+            # 21.12. (paket, ui/paketstr.py): the graduation data set: its status, its files and the preview of the
+            # public description. The OWNER only, checked here before anything is read; never cached; GET only.
+            # Sent as it is (translated=True): the status page is Croatian, the preview has its own two languages
+            from trade import settings as tsettings
+            from ui import paketstr
+            if not tsettings.is_owner(self.user):
+                body = ("<h1>🔒 Ovo nije za tvoj račun</h1><div class=card><p>Ovu stranicu vidi samo vlasnik.</p>"
+                        "<p><a href=/>← Na početnu</a></p></div>")
+                return self._send(403, page("Nemaš pristup", body, path).encode("utf-8"), translated=True)
+            try:
+                ans = paketstr.owner_answer(path, qs)
+            except Exception:
+                return self._send(200, page("Greška", _error_html(), path).encode("utf-8"), translated=True)
+            if ans[0] == "page":
+                return self._send(200, page(ans[1], ans[2], path).encode("utf-8"), translated=True)
+            if ans[0] == "html":
+                return self._send(200, ans[1], translated=True)
+            if ans[0] != "file":
+                body = "<h1>Nema te datoteke</h1><div class=card><p><a href=/prijave/skup>← Skup podataka</a></p></div>"
+                return self._send(404, page("Nema datoteke", body, path).encode("utf-8"), translated=True)
+            self.send_response(200)
+            self.send_header("Content-Type", ans[2])
+            self.send_header("Content-Disposition", f'attachment; filename="{ans[3]}"')
+            self.send_header("Content-Length", str(os.path.getsize(ans[1])))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
+            self.end_headers()
+            try:
+                with open(ans[1], "rb") as f:
+                    for chunk in iter(lambda: f.read(65536), b""):
+                        self.wfile.write(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return None
         if path == PUMPT or path.startswith(PUMPT + "/"):
             # 25.11. (vlasnik, ui/pumptokeni.py): launches of our own pump.fun tokens. The OWNER only, checked here on the
             # server before anything is read (other admins and users 403, visitors the login); never cached, noindex
@@ -1084,6 +1164,21 @@ class Handler(BaseHTTPRequestHandler):
             from ui import tokenstranica
             frag = tokenstranica.fb_fragment(self.user, qs.get("m", ""), qs.get("e", ""))
             return self._send(200, i18n.translate(frag).encode("utf-8"), translated=True)
+        if path == "/upozorenja/gumb":   # 21.12. (upozorenja): the alert button of a token page, for this player;
+            import upozorenja as upz   # empty while the switch is off or the page is not for this login
+            from ui import upozorenja as upzui
+            frag = upzui.gumb(self.user, qs.get("m", "")) if upz.smije(self.user) else ""
+            return self._send(200, frag.encode("utf-8"), translated=True)
+        if path == "/upozorenja":   # 21.12. (upozorenja): the alerts page, per player, never cached, read-only
+            import upozorenja as upz
+            from ui import upozorenja as upzui
+            if not upz.smije(self.user):
+                return self._redirect("/racun", code=302)
+            try:
+                html = page(*upzui.page(self.user), path)
+            except Exception:
+                html = page("Greška", _error_html(), path)
+            return self._send(200, html.encode("utf-8"))
         if path == "/pravi-trade/log":   # live order log on the Autopilot page, re-fetched every few seconds
             from ui import pravitrade
             frag = pravitrade.log_fragment(self.user)
@@ -1504,6 +1599,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._autopilot_post(path)
         if path.startswith("/tokenstranica/"):   # 15.11.: comments and votes of a token page (same rules as the chat)
             return self._tokenstranica_post(path)
+        if path in ("/upozorenja/ukljuci", "/upozorenja/iskljuci"):   # 21.12. (upozorenja): no cached page changes
+            return self._upozorenja_post(path)
         pagecache.clear()   # a run or a trade changes what the pages show
         origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
         same_site = not origin or urlsplit(origin).netloc == self.headers.get("Host")
@@ -2057,6 +2154,29 @@ class Handler(BaseHTTPRequestHandler):
                                   + "#povratne")
         frag = tokenstranica.fb_fragment(self.user, mint, "" if ok else code)
         return self._send(200, i18n.translate(frag).encode("utf-8"), translated=True)
+
+    def _upozorenja_post(self, path):
+        """The two forms of the alerts (ui/upozorenja.post): 404 while the switch is off or the page is not for this
+        login; else a same-site Origin and the form token, like the token page's forms. ajax=1: the refreshed
+        button; else back to the alerts page."""
+        import upozorenja as upz
+        from ui import upozorenja as upzui
+        if not upz.smije(self.user):
+            return self._send(404, b"", "text/plain")
+        form = dict(parse_qsl(self._read_body(2_000).decode("utf-8", "replace")))
+        origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
+        same_site = urlsplit(origin).netloc == self.headers.get("Host") if origin else not AUTH
+        want = csrf_token(self._session_value())
+        token_ok = not AUTH or bool(want) and hmac.compare_digest(form.get("_csrf", "").encode(), want.encode())
+        if not same_site or not token_ok:
+            print(f"csrf: odbijeno {self.who or '-'} POST {path} (origin={'da' if origin else 'prazan'})", flush=True)
+            self.send_response(403)
+            self.end_headers()
+            return
+        ok, kod, mint = upzui.post(path, form, self.user)
+        if form.get("ajax") != "1":
+            return self._redirect(upzui.PATH + ("" if ok else f"?e={quote(kod)}"))
+        return self._send(200, upzui.gumb(self.user, mint, "" if ok else kod).encode("utf-8"), translated=True)
 
     def _token_icon(self, path):
         """GET /img/t/<mint>.webp: the token's icon, small and from our own address (fetched once, kept on disk), or

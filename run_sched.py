@@ -26,6 +26,11 @@ process that ends and gives its memory back; this process only keeps the clock. 
   dubina  kvaliteta/dubina.py prolaz  once a day at 00:40 Zagreb: the deep set's daily note and weekly decision; light
   popis   run_holderi.py popis  every 60 min inside 01-06 Zagreb: the weekly holder count of the deep set from Helius
                                 (holderi/popis.py, its own caps and switch); light
+  paket   run_paket.py gradi    once a day at 01:20 Zagreb: starter of the graduation data set's build; does nothing
+                                while PAKET_GRADI is off (the default); light, the build itself takes heavy lane a
+  svjedodzba7 kol/tjedan.py job once a day at 02:30 Zagreb: what a token cost 7 days after an influencer's call, free
+                                GeckoTerminal only, at most SVJEDODZBA_7D_NOC requests (default 0 = off), ends by 05:30; light
+  tjedno  report/pregled.py job once a day at 04:30 Zagreb: the owner's weekly text, one closed week a night; light
 
 8.12. (revizija 7.12.): learn, learn6, exits (refit), shadow, masovno, postai, corr, tokenstatus and kolfill are no longer
 scheduled (retired microcap jobs, off with the owner's focus switch since 15.11.; RETIRED keeps their commands). The
@@ -34,6 +39,9 @@ four kriticar* jobs start a process only while the owner's switch openai_kritika
 14.12. (val 2, raspored): dubina and popis are scheduled only when their file is in the tree (VAL2, val2_jobs): without
 the file there is no thread and no process. popis starts no process while both its switches in holderi/config.json (the
 count, publication) are off (popis_off).
+
+21.12. (značajke): paket, svjedodzba7 and tjedno follow the same rule. prijekupnje (run_prijekupnje.py prolaz, every 6 h)
+is not scheduled yet: it waits for a timed hand run on the server, and its switch in prijekupnje/config.json is off.
 """
 import datetime as dt
 import json
@@ -445,7 +453,8 @@ JOBS = [
 # 14.12. (val 2, raspored; vlasnik 14.12.: "Napravi val 2", prijedlozi 8 i 12): the jobs wave 2 adds, each with the file
 # that must be in the tree for it to be scheduled. Without the file there is no thread and no process: a package that
 # is not merged (or is reverted) must not leave a loop that only starts and exits, and the jobs above never depend on
-# it. Both are light: neither waits for a heavy lane (ops/heavy.py), so the night queue of lane a does not grow.
+# it. All are light: none waits for a heavy lane (ops/heavy.py), so the night queue of lane a does not grow (only
+# paket's build, once its switch is on, queues there by itself).
 VAL2 = [
     # the deep set of tokens (kvaliteta/dubina.py): the day's note of the quality gate's verdicts and, on the first
     # pass of an ISO week, the weekly decision. 00:40 Zagreb, so everything that runs 01-06 (the insajderi night pass,
@@ -457,6 +466,19 @@ VAL2 = [
     # it waits on the network and has its own lock file. While its switches are off run() starts no process (popis_off).
     # Normally 5 starts a night; 6 when the clocks go back, one more after a restart inside the window (no state).
     ("popis", every, (["run_holderi.py", "popis"], 60.0, True, True), "holderi/popis.py"),
+    # 21.12. (značajke; vlasnik: "Može sve"): three night jobs. No paid call, no AI call, nothing sent anywhere. All
+    # three are started once a Zagreb day; after a restart by day the catch-up start finds itself outside 01-06, does
+    # nothing and counts as that day's run, so the first real pass is the next night. A failed run costs one line.
+    # The graduation data set (paket/gradnja.py): a starter that ends at once while PAKET_GRADI is not "1" (the
+    # default); switched on, it runs the build as a child under heavy lane a, night only, at most every 6 days.
+    ("paket", daily_local, (["run_paket.py", "gradi"], 1, True, 20), "run_paket.py"),
+    # The price 7 days after an influencer's call (kol/tjedan.py) into its own svjedodzba.db; kol.db is only read. Free
+    # GeckoTerminal only (event_calendar/http.CG_NEVER refuses it the paid key), at most SVJEDODZBA_7D_NOC requests a
+    # night (default 0 = off), gives way to kol/measure and ends by 05:30. Light: it waits on the network.
+    ("svjedodzba7", daily_local, (["kol/tjedan.py", "job"], 2, True, 30), "kol/tjedan.py"),
+    # The owner's weekly text (report/pregled.py): our own databases read-only, no network, one small JSON a week, stops
+    # by 05:45. Light until the first night's log line says how long it reads (else: the heavy lane).
+    ("tjedno", daily_local, (["report/pregled.py", "job"], 4, True, 30), "report/pregled.py"),
 ]
 
 

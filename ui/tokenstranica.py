@@ -754,6 +754,32 @@ def graduation_html(mint, lang):
               f"</p>{LT.credit(lang)}</div>")
 
 
+# ---------- "How this token started" (ui/provjeraui, 21.12., feature provjera) ------------------------------------------
+
+def pocetak_html(mint, lang):
+    """The block "How this token started" for a public coin page, placed right after the Graduation card. "" while
+    the owner's switch PROVJERA_JAVNO is off (the page is then byte for byte as before), without a stored row or on
+    any failure."""
+    try:
+        from ui import provjeraui
+        return provjeraui.javno_html(mint, lang) if provjeraui.javno_on() else ""
+    except Exception as e:  # noqa: BLE001 - the page never breaks over this block
+        print(f"provjera {str(mint)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
+def pocetak_plocica(mint, lang):
+    """(tile when it goes first, tile when it goes last) for plocice_html: one of the two is "", both are with the
+    switch off or when the page has no block. Last by default, first with config "plocica_prva"."""
+    try:
+        from ui import provjeraui
+        tile = provjeraui.plocica(mint, lang) if provjeraui.javno_on() else ""
+        return (tile, "") if tile and provjeraui.prva() else ("", tile)
+    except Exception as e:  # noqa: BLE001
+        print(f"provjera {str(mint)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+        return "", ""
+
+
 # ---------- the whole public page (midcaps without a top 100 page) ------------------------------------------------------
 
 def _similar(p, lang):
@@ -804,7 +830,8 @@ TK = {
         rsp_h="Range", safe_h="Safety", safe_k="{ok} of {n} checks pass", safe_fail="Fails on: {x}.",
         safe_warn="Needs a look: {x}.", safe_ok="Every check passes.", safe_more="Every check with its value",
         more="More", parts={"sum": "summary", "safety": "every safety check", "stats": "statistics",
-                            "grad": "graduation", "calls": "influencer calls", "holders": "holders",
+                            "grad": "graduation", "pocetak": "how it started", "calls": "influencer calls",
+                            "holders": "holders",
                             "faq": "questions", "src": "data sources"}),
     "hr": dict(
         up="U zadnjih {n} dana cijena je porasla {p}.", dn="U zadnjih {n} dana cijena je pala {p}.",
@@ -815,7 +842,8 @@ TK = {
         rsp_h="Raspon", safe_h="Sigurnost", safe_k="{ok} od {n} provjera prolazi", safe_fail="Pada na: {x}.",
         safe_warn="Treba pogledati: {x}.", safe_ok="Sve provjere prolaze.", safe_more="Svaka provjera s vrijednošću",
         more="Više", parts={"sum": "sažetak", "safety": "sve sigurnosne provjere", "stats": "statistika",
-                            "grad": "bondanje", "calls": "pozivi influencera", "holders": "holderi",
+                            "grad": "bondanje", "pocetak": "početak tokena", "calls": "pozivi influencera",
+                            "holders": "holderi",
                             "faq": "pitanja", "src": "izvori podataka"}),
 }
 CALLS_MIN = 5          # a calls reason needs this many measured calls (never a share of a handful)
@@ -1021,11 +1049,27 @@ def vise_app_html(body, opened=False):
             f"</summary>{body}</details>")
 
 
-def oznake_poziva(calls, now=None, delay_s=0):
+OZNAKA_MAX = 40        # ui/graf.LABEL_MAX: a longer marker label would be cut in the middle of a number
+
+
+def _pomak(x, lang="hr"):
+    """A measured price change as the marker prints it: "+4 %", "−6 %", "0 %"; in English without the space."""
+    v, p = int(round(x * 100)), "%" if lang == "en" else " %"
+    return "0" + p if v == 0 else f"{v:+d}{p}".replace("-", "−")
+
+
+def oznake_poziva(calls, now=None, delay_s=0, rezultat=False, lang="hr"):
     """Chart markers for the first clean call of each account: [(ts, "call", 1, "@handle" | "Telegram: name")],
-    oldest first. now / delay_s: a public page never marks a call younger than delay_s."""
+    oldest first. now / delay_s: a public page never marks a call younger than delay_s.
+    21.12. (provjera): rezultat=True adds what happened after the post to the label of a call that is marked clean,
+    is older than 24 hours and has both values measured: "@handle: 1 h +4 %, 24 h −6 %". A label longer than
+    OZNAKA_MAX keeps the handle alone. Rows without a clean mark (the unfiltered fallback rows of a page without a
+    snapshot) never carry a result. The result is given only for the calls the influencer's card counts
+    (ui/kolstats.CLEAN): the account's first call on the token (`prvi` of the snapshot) at or over the market cap floor."""
+    from ui.kolstats import FLOOR
     P = _P()
     cut = (now - delay_s) if now is not None and delay_s else None
+    zrelo = (time.time() if now is None else now) - 86400
     seen, out = set(), []
     for c in sorted((c for c in calls or () if c and c.get("ts")), key=lambda c: c["ts"]):
         who = (c.get("who") or "").strip()
@@ -1035,8 +1079,27 @@ def oznake_poziva(calls, now=None, delay_s=0):
         if key in seen:
             continue
         seen.add(key)
-        out.append((int(c["ts"]), "call", 1, ("@" if c.get("kind") == "x" else "Telegram: ") + who))
+        lab = ("@" if c.get("kind") == "x" else "Telegram: ") + who
+        broji = c.get("clean") and c.get("prvi") and (c.get("mcap0") is None or c["mcap0"] >= FLOOR)
+        if rezultat and broji and c["ts"] <= zrelo and c.get("r1h") is not None and c.get("r24h") is not None:
+            try:
+                dugo = f"{lab}: 1 h {_pomak(c['r1h'], lang)}, 24 h {_pomak(c['r24h'], lang)}"
+                lab = dugo if len(dugo) <= OZNAKA_MAX else lab
+            except (TypeError, ValueError, OverflowError):
+                pass
+        out.append((int(c["ts"]), "call", 1, lab))
     return out
+
+
+def nota_poziva(marks, lang):
+    """The chart note sentence for call results (ui/provjeraui): only when a marker carries one, else ""."""
+    if not any(m[1] == "call" and ": 1 h " in (m[3] or "") for m in marks or ()):
+        return ""
+    try:
+        from ui import provjeraui
+        return provjeraui.nota_poziva(lang)
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def oznake_kupnji(mint, now=None, delay_s=0, dana=180, korak=86400, paths=None):
@@ -1131,12 +1194,17 @@ def page(slug, lang):
     px = [tuple(x) for x in hist.get("px") or []]
     clist = [c for c in (d.get("calls") or {}).get("list") or [] if c.get("who") and not P.BAD.search(c["who"])]
     rsp = raspon_info(mint, lang)
-    marks = sorted(oznake_poziva(clist, time.time(), podaci.PUBLIC_DELAY_S)
+    # 21.12. (provjera): "" while the owner's switch is off. Call results on the markers only on a page that has
+    # the block, so the switch changes exactly the pages of the owner's list (run_prijekupnje.py popis)
+    poc = pocetak_html(mint, lang)
+    rez = bool(poc)
+    marks = sorted(oznake_poziva(clist, time.time(), podaci.PUBLIC_DELAY_S, rezultat=rez, lang=lang)
                    + oznake_kupnji(mint, delay_s=podaci.PUBLIC_DELAY_S), key=lambda x: x[0])
     # 14.12. (credit): a snapshot that carries daily volume holds GeckoTerminal daily candles (tokenstranice/podaci.
     # daily_raw: only the candle tables bring volume; a day without a candle is our own snapshot of the list price)
     ichart = B.chart("t", sym_raw, {"px": px, "vol": [tuple(x) for x in hist.get("vol") or []],
-                                    "band": rsp.get("band"), "marks": marks, "gt": bool(hist.get("vol"))}, lang)
+                                    "band": rsp.get("band"), "marks": marks, "gt": bool(hist.get("vol")),
+                                    "note_calls": nota_poziva(marks, lang) if rez else ""}, lang)
     ho = d.get("holders") or {}
     rc = ho.get("rc") or {}
     a = {}
@@ -1191,21 +1259,23 @@ def page(slug, lang):
     verdict, reasons = presuda(lang, rsp, {"30d": promjena(px, 30), "7d": promjena(px, 7)}, cs, checks, flag, d.get("m"))
     stats = stats_html(d, lang, frozen)
     grad = graduation_html(mint, lang)
+    poc_t = pocetak_plocica(mint, lang) if poc else ("", "")
     more = vise_html(lang, (f"<p class=rq-sum>{summary}</p>" if summary else "")
-                     + (f"<div id=rug>{rug}</div>" if rug else "") + grad + stats
+                     + (f"<div id=rug>{rug}</div>" if rug else "") + grad + poc + stats
                      + ("" if frozen else interpret_html(d, lang) + opinion_html(op, d, lang))
                      + f"{calls_html(d, lang)}{scat}{inf_chips}{holders_html(d, lang)}{insiders_html(d, lang)}"
                      f"{lock_html(d, lang)}{feedback_public(mint, lang)}{_addr(mint, lang)}{faq_html}"
                      f"<p class=mut style='font-size:13px;margin-top:24px'>"
                      f"{t['upd'].format(d=time.strftime('%Y-%m-%d %H:%M', time.gmtime(p.get('updated') or d.get('ts') or 0)))}</p>",
                      (("sum",) if summary else ()) + (("safety",) if rug else ()) + (("grad",) if grad else ())
-                     + (("stats",) if stats else ()) + ("calls", "holders", "faq", "src"))
+                     + (("pocetak",) if poc else ()) + (("stats",) if stats else ()) + ("calls", "holders", "faq", "src"))
     body = (f"<style>{CSS}{TK_CSS}</style><section class=ph1><div class=crumb><a href={t['lb']}>{t['back']}</a></div>"
             f"<h1>{t['h1'].format(name=name, sym=sym) if name_raw.lower().lstrip('$') != sym_raw.lower().lstrip('$') else sym} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['sub']}</span></h1>"
             f"<p class=lead>{lead}</p>{B.updated(upd, lang)}</section>{note}"
             f"<div class=cards>{cards}</div>{pad_note(nw, hi, lang)}{presuda_html(verdict, reasons)}{ichart}"
-            + plocice_html(rsp.get("tile"), novcanici_html(mint, lang, sym=sym_raw), sigurnost_html(checks, lang, flag))
+            + plocice_html(poc_t[0], rsp.get("tile"), novcanici_html(mint, lang, sym=sym_raw),
+                           sigurnost_html(checks, lang, flag), poc_t[1])
             + more + f"{_similar(p, lang)}{B.next_links(lang, rug_link)}" + B.assets() + _graf_assets(ichart) + TK_JS)
     same = name_raw.lower().lstrip("$") == sym_raw.lower().lstrip("$")
     desc = t["desc_fdv" if fdv_only else "desc"].format(
@@ -1700,6 +1770,7 @@ def coin_extra(r, lang, p=None):
     d = dict(d, now=live_now(r, d.get("now")), holders=ho)
     frozen = None if p.get("active") else (p.get("out_ts") or p.get("updated") or d.get("ts"))
     return (f"<style>{CSS}</style>{stats_html(d, lang, frozen)}{graduation_html(r['mint'], lang)}"
+            + pocetak_html(r["mint"], lang)      # 21.12. (provjera): "" while the owner's switch is off
             + ("" if frozen else interpret_html(d, lang) + opinion_html(op, d, lang))
             + f"{holders_html(d, lang, top=True)}{insiders_html(d, lang)}{feedback_public(r['mint'], lang)}")
 

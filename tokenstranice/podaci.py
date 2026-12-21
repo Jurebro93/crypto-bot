@@ -846,20 +846,25 @@ def calls_of(ctx, mint, now, delay_s):
     cols = {r[1] for r in q(k, "PRAGMA table_info(calls)")}
     if {"pre2h", "source", "bad"} <= cols:
         rows = q(k, f"""SELECT handle, ts, url, mcap0, r1h, r24h, max24, CASE WHEN max24 IS NOT NULL AND bad IS NULL
-            AND COALESCE(pre2h, 0) < 1.0 AND COALESCE(source, '') NOT IN ({qs}) THEN 1 ELSE 0 END FROM calls
+            AND COALESCE(pre2h, 0) < 1.0 AND COALESCE(source, '') NOT IN ({qs}) THEN 1 ELSE 0 END,
+            CASE WHEN bad IS NULL AND ROW_NUMBER() OVER (PARTITION BY handle, bad IS NULL ORDER BY ts, rowid) = 1
+            THEN 1 ELSE 0 END FROM calls
             WHERE token = ? AND kind = 'call' AND ts < ? ORDER BY ts DESC LIMIT 400""", (*KS.BIASED_SOURCES, mint, cut))
     else:   # an older kol.db without the cleanliness columns: a measured call counts as clean
-        rows = q(k, "SELECT handle, ts, url, mcap0, r1h, r24h, max24, CASE WHEN max24 IS NOT NULL THEN 1 ELSE 0 END "
-                    "FROM calls WHERE token = ? AND kind = 'call' AND ts < ? ORDER BY ts DESC LIMIT 400", (mint, cut))
+        rows = q(k, "SELECT handle, ts, url, mcap0, r1h, r24h, max24, CASE WHEN max24 IS NOT NULL THEN 1 ELSE 0 END, "
+                    "ROW_NUMBER() OVER (PARTITION BY handle ORDER BY ts, rowid) = 1 FROM calls "
+                    "WHERE token = ? AND kind = 'call' AND ts < ? ORDER BY ts DESC LIMIT 400", (mint, cut))
     out = []
-    for h, ts, url, mc0, r1, r24, mx, clean in rows:
+    for h, ts, url, mc0, r1, r24, mx, clean, prvi in rows:
         who = caller_of(h)
         if not who or h in bots:
             continue
         if delay_s and not clean:
             continue
         out.append({"kind": who[0], "who": who[1], "ts": int(ts), "url": url if url and POST_URL.fullmatch(url) else None,
-                    "mcap0": mc0, "r1h": r1, "r24h": r24, "max24": mx, "clean": int(bool(clean))})
+                    "mcap0": mc0, "r1h": r1, "r24h": r24, "max24": mx, "clean": int(bool(clean)),
+                    # 21.12. (provjera): the account's first call on the token, as ui/kolstats.source counts it (rn = 1)
+                    "prvi": int(bool(prvi))})
     cl = [c for c in out if c["clean"] and c["max24"] is not None]
     r1 = [c["r1h"] for c in cl if c["r1h"] is not None]
     r24 = [c["r24h"] for c in cl if c["r24h"] is not None]

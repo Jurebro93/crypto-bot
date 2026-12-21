@@ -351,6 +351,12 @@ def ukratko(d, mid, now):
         dz = R._sum(t, "demo", "jucer", "zatvoreno")
         dp = R._sum(t, "demo", "jucer", "pnl_usd")
         out.append(f"Demo jučer: {dz} zatvorenih, neto {dp:+.2f} $; otvoreno {t.get('otvoreno_n', 0)}.")
+    try:   # 21.12. (tjedno): a link only, when a weekly text was completed in the last 24 h; any error = no line
+        from report import pregled
+        if pregled.fresh(now):
+            out.append("Tjedni pregled je spreman (vidi ga samo vlasnik): /tjedni-pregled")
+    except Exception:  # noqa: BLE001
+        pass
     return out
 
 

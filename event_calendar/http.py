@@ -101,6 +101,9 @@ CG_PRIORITY = ("veliki", "minute", "range", "momentum", "scan")
 #      earlier, as before;
 #   3. the live jobs of CG_PRIORITY (veliki's live list, the minute loop) keep the whole slice, as before.
 CG_BACKFILL = ("velikipovijest", "masovno", "kolfill", "tokenstatus")
+# 21.12. (značajke, svjedodzba): jobs that never get the paid key, whatever is left of the day: the 7-day outcome of
+# influencer calls (kol/tjedan.py) is a back-fill on the free GeckoTerminal only. Their calls are counted as free.
+CG_NEVER = ("svjedodzba",)
 _CG_JOB = [None]
 _CG_LOCAL = threading.local()   # 14.11.: one thread's job inside a process that serves others (cg_job_as)
 
@@ -430,6 +433,8 @@ def allowance(cap, now):
 
 def cg_allow(st, job, now, cap=None, night=None):
     """(True, "") when `job` may spend one paid call now, else (False, why). Pure: st is the day state."""
+    if job in CG_NEVER:
+        return False, "samo besplatni GeckoTerminal"
     cap = cg_cap(now) if cap is None else cap
     n = st.get("n", 0)
     if n >= cap:

@@ -275,8 +275,19 @@ class Isolation(unittest.TestCase):
         # addresses public on the token check as facts), so it is a page reader too. The next test keeps it one.
         users = [p for p, txt in self._sources()
                  if p != os.path.join("longtail", "hkanaliza.py") and "hkanaliza" in txt]
+        # 21.12. (značajke): the graduation data set and "How this token started" take the first-buyer file's path and
+        # version from it; both only write files that pages read. The next test keeps them away from trading code.
         self.assertEqual(sorted(users), sorted([os.path.join("ui", "hkpages.py"), "run_sched.py",
-                                                os.path.join("longtail", "check.py")]))
+                                                os.path.join("longtail", "check.py"),
+                                                os.path.join("paket", "gradnja.py"),
+                                                os.path.join("prijekupnje", "izracun.py"), "run_prijekupnje.py"]))
+
+    def test_the_two_packages_that_read_it_are_reached_only_by_pages_and_their_runners(self):
+        pat = re.compile(r"^\s*(from|import)\s+(paket|prijekupnje|run_paket|run_prijekupnje)\b", re.M)
+        users = [p for p, txt in self._sources() if pat.search(txt)
+                 and not p.startswith(("paket" + os.sep, "prijekupnje" + os.sep))]
+        self.assertEqual(sorted(users), sorted(["run_paket.py", "run_prijekupnje.py", os.path.join("ui", "paketstr.py"),
+                                                os.path.join("ui", "provjeraui.py")]))
 
     def test_token_check_is_reached_only_by_its_page(self):
         # 10.12. (Helius plan): since the token check reads the analysis' output, nothing that trades may import it:

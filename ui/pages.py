@@ -1464,6 +1464,16 @@ def buy_line(paused=None):
     return '<span class="adm-only">Kupnja: ručno na Autopilotu (pravi novac).</span>'
 
 
+def _upz_mjesto(mint, now):
+    """21.12. (upozorenja): the placeholder of the alert button (ui/upozorenja.mjesto); never breaks the page."""
+    try:
+        from ui import upozorenja as _upz
+        return _upz.mjesto(mint, now)
+    except Exception as e:  # noqa: BLE001
+        print(f"upozorenja: {type(e).__name__}: {e}"[:200])
+        return ""
+
+
 def token(mint, qs):
     from ui import redak as R
     try:   # 25.11. (pumptokeni/own.py): our own pump.fun launch is never shown as a token to follow or buy
@@ -1649,6 +1659,7 @@ def token(mint, qs):
         actions = ('<div class="tkp-btns"><button type="button" class="tkp-btn p adm-only" data-buy'
                    + (' aria-disabled="true"' if locked else "") + '>Kupi</button>'
                    f'<button type="button" class="tkp-btn s" data-copy="{esc(mint)}"><span class="tkp-cl">Kopiraj adresu</span></button></div>'
+                   + _upz_mjesto(mint, now) +   # 21.12. (upozorenja): the alert button's empty place; "" while off
                    f'<p class="tkp-links"><span>{buy_txt}</span><br>{_token_links(mint, url, dead)}</p>')
     chart = tokenchart.chart_html(mint, sym or "", now)
     if chart:
@@ -1668,8 +1679,16 @@ def token(mint, qs):
     except Exception as e:  # noqa: BLE001 - the page never breaks over the range
         print(f"raspon: {type(e).__name__}: {e}"[:200])
         rsp = ""
-    b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(
-        rsp, "<section>" + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now) + "</section>"))
+    try:   # 21.12. (provjera): "Kako je token počeo" (ui/provjeraui): last, or first with config "plocica_prva"
+        from ui import provjeraui as _pu
+        _poc = _pu.app_html(mint)
+        _poc = (_poc, "") if _poc and _pu.prva() else ("", _poc)
+    except Exception as e:  # noqa: BLE001 - the page never breaks over this tile
+        print(f"provjera: {type(e).__name__}: {e}"[:200])
+        _poc = ("", "")
+    b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(_poc[0],
+        rsp, "<section>" + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now) + "</section>",
+        _poc[1]))
 
     # how it got its grade: the full reading, the seven layers, live pulse (all one tap away)
     opened = qs.get("sve") == "1"

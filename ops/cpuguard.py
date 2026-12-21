@@ -182,6 +182,11 @@ PROCESSES = (
     # second; nobody waits for it
     ("dubina", "dubina.py", ("prolaz", "status"), JOBS, "duboki skup tokena: dnevna bilješka i tjedna odluka iz naših "
      "baza, bez mreže"),
+    # 21.12. (značajke): three night jobs of the scheduler; nobody waits for them, a paused one goes on where it was
+    ("svjedodzba7", "tjedan.py", ("job", "popis"), JOBS, "cijena tokena 7 dana nakon poziva influencera, noću, "
+     "besplatni GeckoTerminal"),
+    ("tjedno", "pregled.py", ("job", "now"), JOBS, "tjedni tekst za vlasnika iz naših baza, noću, bez mreže"),
+    ("paket", "run_paket.py", (), JOBS, "skup podataka o bondanju: noćna izrada datoteka, bez mreže"),
     ("wallets", "run_wallets.py", (), JOBS, "registar walleta: skupljanje, ocjenjivanje, popisi"),
     # 10.11. (Grok MCP audit 9): night only, at most 200 getTransaction calls a night; waits on the network, not the CPU
     ("solfill", "-m wallets.solfill", (), JOBS, "noću upisuje iznose prodaja praćenih walleta iz transakcija (Helius)"),

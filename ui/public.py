@@ -70,6 +70,7 @@ L = {
         calls_h="Recent calls", calls_note="The first call on each token, older than 24 hours, with its measured outcome. Fresh calls are "
                                          "for members.",
         ccols=("Date", "Token", "Market cap", "1 h", "24 h", "24h peak", "Post"),
+        ccols7=("Date", "Token", "Market cap", "1 h", "24 h", "7 d", "24h peak", "Post"),   # 21.12. (svjedodzba)
         locked="{n} new calls in the last 24 hours. Fresh calls are part of the Pro plan, which opens soon.",
         lb_lock="Calls younger than 24 hours, copyability and the accuracy of every score are part of the Pro plan, "
                 "which opens soon.",
@@ -110,6 +111,7 @@ L = {
         calls_h="Zadnji pozivi", calls_note="Prvi poziv svakog tokena, stariji od 24 sata, s izmjerenim ishodom. Svježi pozivi su za "
                                          "članove.",
         ccols=("Datum", "Token", "Tržišna vrijednost", "1 h", "24 h", "Vrh 24 h", "Objava"),
+        ccols7=("Datum", "Token", "Tržišna vrijednost", "1 h", "24 h", "7 d", "Vrh 24 h", "Objava"),
         locked="{n} novih poziva u zadnja 24 sata. Svježi pozivi dio su paketa Pro, koji se uskoro otvara.",
         lb_lock="Pozivi mlađi od 24 sata, kopirljivost i točnost svake ocjene dio su paketa Pro, koji se uskoro "
                 "otvara.",
@@ -761,6 +763,30 @@ def profile(handle, lang):
     inf_html = ("<div class=tw><table><tbody>" + "".join(f"<tr><td>{a}</td><td class=n><b>{b}</b></td></tr>"
                                                       for a, b in inf_rows) + "</tbody></table></div>")
     calls = clean[:200]   # 8.12.: "svi pozivi" under "Više" (long tables page themselves, ui/secnav)
+    # 21.12. (značajke, svjedodzba): the report card (what happened 1 hour, 1 day and 7 days after the call) and the
+    # dated "listed by Bubblemaps" fact, both OFF unless the owner sets the switch: SVJEDODZBA_JAVNO names the handles
+    # whose page gets the line, the card and the "7 d" column; SVJEDODZBA_OZNAKA=javno shows the fact on a listed
+    # account. With both unset nothing of ui/svjedodzba runs and the page is byte for byte what it was. Title,
+    # description, canonical, JSON-LD and the noindex rule never change.
+    sv, sv_c7, sv_line, sv_mark, sv_card, sv_now = None, {}, "", "", "", int(time.time())
+    if os.environ.get("SVJEDODZBA_JAVNO") or os.environ.get("SVJEDODZBA_OZNAKA"):
+        try:
+            from ui import svjedodzba as _sv
+            sv_mark = _sv.mark(h, lang) if _sv.oznaka() == "javno" else ""
+            if _sv.javno(h):
+                sv_c7 = _sv.seven(h)
+                sv_called = None
+                con7 = _con()
+                if con7 is not None:
+                    try:
+                        sv_called = _sv.called(con7, h, clean, sv_c7, sv_now)
+                    finally:
+                        con7.close()
+                sv_line = _sv.line(clean, sv_c7, lang, sv_now)
+                sv_card = _sv.card(clean, sv_c7, sv_called, lang, sv_now, marked=bool(sv_mark))
+                sv = _sv
+        except Exception:  # noqa: BLE001 - the page never breaks on this block: it renders as before
+            sv, sv_line, sv_mark, sv_card = None, "", "", ""
     slugs = coin_slugs({c["token"] for c in clean})
     crow = []
     for c in calls:
@@ -771,9 +797,13 @@ def profile(handle, lang):
         sym_c = (f"<a href=\"{C[lang]['prof']}{slugs[c['token']]}\">{sym_c}</a>" if c["token"] in slugs else sym_c)
         crow.append(f"<tr><td class=mut>{d}</td><td><b>{sym_c}</b></td>"
                     f"<td class=n>{_usd(c['mcap0'], lang)}</td>"
-                    + "".join(f"<td class='n {_cls(c[k])}'>{_pct(c[k], True)}</td>" for k in ("r1h", "r24h", "max24"))
+                    + "".join(f"<td class='n {_cls(c[k])}'>{_pct(c[k], True)}</td>" for k in ("r1h", "r24h"))
+                    + (sv.col7(c, sv_c7, lang, sv_now) if sv else "")
+                    + f"<td class='n {_cls(c['max24'])}'>{_pct(c['max24'], True)}</td>"
                     + f"<td>{post}</td></tr>")
     ch = "".join(f"<th{' class=n' if 1 < j < 6 else ''}>{x}</th>" for j, x in enumerate(t["ccols"]))
+    if sv:
+        ch = "".join(f"<th{' class=n' if 1 < j < 7 else ''}>{x}</th>" for j, x in enumerate(t["ccols7"]))
     calls_html = (f"<div class=tw><table><thead><tr>{ch}</tr></thead><tbody>{''.join(crow)}</tbody></table></div>"
                   if crow else f"<p class=mut>{t['none']}</p>")
     lock = (f"<div class=lock><p>{t['locked'].format(n=fresh)}</p><a class='btn sm' href={t['home']}#pristup>"
@@ -823,6 +853,8 @@ def profile(handle, lang):
                 + "</div>") if tog else ""
     links = [("calls", kt["more_links"][0])] + ([("together", kt["more_links"][1])] if tog else []) + [
         ("method", kt["more_links"][2])]
+    if sv:
+        links = [("card", sv.TXT[lang]["link"])] + links
     first, rest = KP.first_screen(det, lang, links)
     qa = [(f["name"], esc(f["acceptedAnswer"]["text"])) for f in honest["faq"]]
     qa += B.profile_qa(h, s, clean, [(a["sym"], a["k"]) for _tok, a in called], lang)
@@ -842,13 +874,13 @@ def profile(handle, lang):
     more = (KP.numbers_block(rest, lang)
             + (f"<h2 class=s>{bt['sum_h']}</h2><p class=rq-sum>{summary_p}</p>" if summary_p else "")
             + f"<p>{honest['verdict']}</p>{honest['html']}{rich}"
-            f"<h2 class=s>{t['inf_h']}</h2>{inf_html}<h2 class=s id=calls>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
+            f"<h2 class=s>{t['inf_h']}</h2>{inf_html}{sv_card}<h2 class=s id=calls>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
             f"{calls_html}" + B.chips(bt["coins_h"].format(h=esc(h)), coin_items, bt["coins_note"]) + tog_html
             + KP.method_block(lang) + faq_html)
     body = (f"<section class=ph1><div class=crumb><a href={t['lb']}>{t['back']}</a></div>"
             f"<h1>@{esc(h)}{(' <span class=mut style=font-weight:500>' + esc(me['name']) + '</span>') if me['name'] and not BAD.search(me['name']) else ''}</h1>"
             f"<p class=mut>{honest['who']}</p>{B.updated(upd_ts, lang)}</section>"
-            + first + chart
+            + first + sv_line + sv_mark + chart
             + f"<details class=fp-more id=more><summary>{kt['more']}: {', '.join(x for _a, x in links)}</summary>{more}</details>"
             + lock
             + (f"<h2 class=s>{t['similar']}</h2><div class=chips>{sim}</div>" if sim else "")
@@ -1952,14 +1984,19 @@ def coin_page(slug, lang):
     mk_calls = sd_calls if snap else [{"ts": c["ts"], "who": (c["handle"] or "")[3:] if (c["handle"] or "").startswith("tg:")
                                        else c["handle"], "kind": "tg" if (c["handle"] or "").startswith("tg:") else "x"}
                                       for c in o["calls"] if c.get("handle")]
-    marks = sorted(_tp(lambda T: T.oznake_poziva(mk_calls, now_ts, PUBLIC_DELAY_S), [])
+    # 21.12. (provjera): with the owner's switch on, the snapshot's clean calls carry what happened after the post;
+    # the fallback rows (no snapshot, not filtered) never do. Only on a page that gets the block "How this token
+    # started" (`extra` below, the same two conditions), so the switch changes exactly the pages of the owner's list
+    rez = bool(_tp(lambda T: bool(snap and snap.get("data")) and T.pocetak_html(r["mint"], lang), False))
+    marks = sorted(_tp(lambda T: T.oznake_poziva(mk_calls, now_ts, PUBLIC_DELAY_S, rezultat=rez, lang=lang), [])
                    + _tp(lambda T: T.oznake_kupnji(r["mint"], delay_s=PUBLIC_DELAY_S), []), key=lambda x: x[0])
     # 14.12. (credit): the closes are stored GeckoTerminal daily candles when they are the snapshot's and it carries
     # daily volume (only the candle tables bring volume) or our dugo.db candles; the list's own price snapshots are not
     gt = (pxs is spx and bool((sd.get("hist") or {}).get("vol"))) or (pxs is own and bool(own))
     ichart = B.chart("c", _sym(r["symbol"], r["mint"]),
                      {"px": pxs, "vol": [tuple(x) for x in (sd.get("hist") or {}).get("vol") or []] if pxs is spx else [],
-                      "band": rsp.get("band"), "marks": marks, "gt": gt}, lang)
+                      "band": rsp.get("band"), "marks": marks, "gt": gt,
+                      "note_calls": _tp(lambda T: T.nota_poziva(marks, lang)) if rez else ""}, lang)
     charts = ichart
     # 7.12. (audit coin-7): ONE answer per authority for the rug check, this table, the FAQ and the risk line: Jupiter's
     # live flag and the snapshot's RugCheck reading together; when they disagree the page says so and counts no pass
@@ -2080,8 +2117,12 @@ def coin_page(slug, lang):
             f"{scat}{calls}{inf_chips}{extra}{addr}{faq_html}{_seo_extra(lambda S: S.more(r, lang, 'coin'))}")
     # 14.12.: the summary names the Graduation section when the page has one (the README sends judges to #bondanje)
     grad = ("grad",) if "id=bondanje" in (extra or "") else ()
+    # 21.12. (provjera): "How this token started" is in `extra` only with the owner's switch on (and a snapshot);
+    # its tile and its name in the summary follow the block, never without it
+    poc = ("pocetak",) if "id=pocetak>" in (extra or "") else ()
+    poc_t = _tp(lambda T: T.pocetak_plocica(r["mint"], lang), ("", "")) if poc else ("", "")
     more = _tp(lambda T: T.vise_html(lang, rest, (("sum",) if summary2 else ()) + ("safety", "calls")
-                                     + ((("stats",) + grad + ("holders",)) if extra else ()) + ("faq",)), rest)
+                                     + ((("stats",) + grad + poc + ("holders",)) if extra else ()) + ("faq",)), rest)
     body = (f"<section class=ph1><div class=crumb><a href={t['lb_path']}>{t['back']}</a></div>"
             f"<h1>{_icon(r['icon'], sym, r.get('mint'), 44)}{t['p_h1'].format(name=name, sym=sym)} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['p_sub']}</span></h1>"
@@ -2089,8 +2130,8 @@ def coin_page(slug, lang):
             + _tp(lambda T: T.frozen_note(snap, lang))
             + f"<div class=cards>{cards}</div>{zv.get('note') or ''}"
             + _tp(lambda T: f"<style>{T.TK_CSS}</style>" + T.presuda_html(verdict, reasons)) + charts
-            + _tp(lambda T: T.plocice_html(rsp.get("tile"), T.novcanici_html(r["mint"], lang, sym=r["symbol"]),
-                                           T.sigurnost_html(checks, lang)))
+            + _tp(lambda T: T.plocice_html(poc_t[0], rsp.get("tile"), T.novcanici_html(r["mint"], lang, sym=r["symbol"]),
+                                           T.sigurnost_html(checks, lang), poc_t[1]))
             + more
             + (f"<h2 class=s>{t['similar']}</h2><div class=chips>{sim}</div>" if sim else "")
             + B.next_links(lang, rug_link) + B.assets() + _tp(lambda T: T._graf_assets(charts)) + _tp(lambda T: T.TK_JS))

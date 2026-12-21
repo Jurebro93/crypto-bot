@@ -1,8 +1,9 @@
 """14.12. (val 2, raspored), offline: the two scheduler entries wave 2 adds and the no-start gate of the holder count.
 
-  - run_sched.VAL2 holds exactly dubina (kvaliteta/dubina.py prolaz, once a day at 00:40 Zagreb) and popis
+  - run_sched.VAL2 starts with exactly dubina (kvaliteta/dubina.py prolaz, once a day at 00:40 Zagreb) and popis
     (run_holderi.py popis, every 60 min inside 01-06 Zagreb), both light; an entry is scheduled only when its file is
-    in the tree (val2_jobs), so a lane that is not merged leaves no thread and no process;
+    in the tree (val2_jobs), so a lane that is not merged leaves no thread and no process (the entries of 21.12. that
+    follow them: tests/test_znacajke_spoj_offline);
   - the jobs that ran before are the first entries, in the same order, untouched; an error in the new entries
     leaves them as they were;
   - dubina is always due before the night window opens, in winter and in summer time;
@@ -68,8 +69,8 @@ def dubina_cmd():
 
 
 class Entries(unittest.TestCase):
-    def test_1_val2_is_exactly_the_two_entries(self):
-        self.assertEqual([e[0] for e in run_sched.VAL2], ["dubina", "popis"])
+    def test_1_val2_starts_with_exactly_the_two_entries(self):
+        self.assertEqual([e[0] for e in run_sched.VAL2][:2], ["dubina", "popis"])
         name, fn, args, need = run_sched.VAL2[0]
         self.assertIs(fn, run_sched.daily_local)
         self.assertEqual(args, (["kvaliteta/dubina.py", "prolaz"], 0, True, 40))     # 00:40 Zagreb, light
@@ -93,7 +94,7 @@ class Entries(unittest.TestCase):
             self.assertEqual([j[0] for j in got], ["dubina", "popis"])               # both, in the order of VAL2
             for job in got:
                 self.assertEqual(len(job), 3)                                        # (name, fn, args) like JOBS
-            self.assertEqual(got, [e[:3] for e in run_sched.VAL2])
+            self.assertEqual(got, [e[:3] for e in run_sched.VAL2[:2]])
             os.remove(os.path.join(tmp, "kvaliteta", "dubina.py"))                   # the holder count alone
             self.assertEqual([j[0] for j in run_sched.val2_jobs(root=tmp)], ["popis"])
             own = [("a", run_sched.every, (["x.py"], 1.0, True), "nema.py"),
