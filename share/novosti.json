@@ -1,6 +1,11 @@
 [
  {
   "datum": "2026-12-21",
+  "naslov": "Više stranica dostupno u tražilicama",
+  "tekst": "Članci, rječnik, alati, metodologija te stranice coina i influencera s dovoljno izmjerenih podataka sada se mogu pronaći preko tražilica. Prije je bio otvoren samo uži izbor."
+ },
+ {
+  "datum": "2026-12-21",
   "naslov": "Aplikacija: tokeni, influenceri i tržište jednostavnije posloženi",
   "tekst": "U aplikaciji su tokeni sada jedna lista s četiri pogleda: u rasponu sada, najveći, novi i BNB. Novčanici su drugi pogled iste stranice, prekidač Tokeni | Novčanici je na vrhu. Influenceri imaju dva pogleda, ljestvicu poziva i makro račune, a pod ljestvicom je novi dio „Moć poziva na većim tokenima”: koliko se veći token pomaknuo dan nakon objave pojedinog računa. Stranica Tržište prvo pokazuje stanje tržišta, a zatim analizu. Stare poveznice i dalje rade, a javne stranice su ostale iste."
  },

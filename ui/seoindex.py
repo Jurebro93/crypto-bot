@@ -81,6 +81,24 @@ PRODUCT_PAGES = (("/pricing", "/hr/cijene", "0.8"), ("/check-influencer", "/hr/p
 # keeps allowing the crawl, so Google sees the noindex.
 OUT_SECTIONS = ("glossary",)
 OUT_HUB = re.compile(r"/(glossary|methodology|telegram-channels)")
+OUT_HUB_OPEN = re.compile(r"/telegram-channels")
+
+
+# 21.12. (vlasnik: "makni sve noindex oznake ... na javnom contentu", "dodaj ih također sve u sitemap"): SEO_OTVORENO=1
+# lets the glossary (hub and terms) and the methodology page in as well. The Telegram hub stays out (23.11.). Together
+# with SEO_CORE_MAX=0 and high SEO_COINS / SEO_INFLUENCERS / SEO_MACRO every page with enough data of its own is in the
+# sitemap; the quality bars (coin_ok, coin_listable, MIN_CLEAN, the ranked macro accounts) stay.
+def open_all():
+    return os.environ.get("SEO_OTVORENO", "").strip() == "1"
+
+
+def _out_sections():
+    return () if open_all() else OUT_SECTIONS
+
+
+def _out_hub(path):
+    return bool((OUT_HUB_OPEN if open_all() else OUT_HUB).fullmatch(path))
+
 CORE_ALWAYS = ("/", "/pricing", "/check-influencer")
 CORE_MARKET = ("/solana-meme-coins", "/rug-check", "/meme-coin-season-index")
 CORE_FILL = (("influencer", "SEO_CORE_INFLUENCERS", 7), ("coin", "SEO_CORE_COINS", 4), ("market", "SEO_CORE_MARKET", 3),
@@ -217,6 +235,8 @@ def _hubs(now):
     if not autopilot_off.on():
         out.append(("/autopilot", "/hr/autopilot", "0.8", None))
     out.append(("/glossary", "/hr/rjecnik", "0.8", _glossary_day()))
+    if open_all():
+        out.append(("/methodology", "/hr/metodologija", "0.6", None))
     try:
         from ui import blog
         posts = blog.urls(with_lastmod=True)
@@ -695,8 +715,8 @@ def ensure(now=None, db=None, log=True):
                 st["tg"] = {n.lower(): (n, c) for n, c in tg.items()}
                 st["tg_known"] = bool(tg)
             if fixed["hub"] is not None:   # 28.11.: only the important hubs (OUT_HUB stays reachable, noindex)
-                fixed["hub"] = [u for u in fixed["hub"] if not OUT_HUB.fullmatch(norm(u[0]))]
-            for sec in OUT_SECTIONS:
+                fixed["hub"] = [u for u in fixed["hub"] if not _out_hub(norm(u[0]))]
+            for sec in _out_sections():
                 if sec in fixed:
                     fixed[sec] = []
             for sec, urls in fixed.items():
@@ -705,7 +725,7 @@ def ensure(now=None, db=None, log=True):
                 keep = {}
                 for en, hr, pr, mod in urls:
                     keep.setdefault(norm(en), (norm(hr) if hr else None, pr, mod))
-                unread = {u for u in _unreadable_hubs() if not OUT_HUB.fullmatch(u)} if sec == "hub" else set()
+                unread = {u for u in _unreadable_hubs() if not _out_hub(u)} if sec == "hub" else set()
                 for en in [k for k, r in rows.items() if r["section"] == sec and k not in keep and k not in unread]:
                     del rows[en]
                 for i, (en, (hr, pr, mod)) in enumerate(keep.items()):
@@ -728,7 +748,7 @@ def ensure(now=None, db=None, log=True):
             for sec, (elig, base) in (tpl or {}).items():
                 elig_by[sec] = elig
                 added_today += _refresh(rows, st["kv"], sec, elig, base, today, 0)
-            for en in [k for k, r in rows.items() if r["section"] in OUT_SECTIONS or OUT_HUB.fullmatch(k)]:
+            for en in [k for k, r in rows.items() if r["section"] in _out_sections() or _out_hub(k)]:
                 del rows[en]   # 28.11.: out at once, the 30-day stability does not apply
             if core_max() <= 0:   # the old behaviour: every candidate is in the core, the sections grow
                 st["kv"].pop("jezgra", None)
