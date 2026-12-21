@@ -1334,6 +1334,8 @@ font-size:17px;font-weight:600;padding:14px 16px;background:var(--soft);border-r
 .kl-fold>summary::-webkit-details-marker{display:none}.kl-fold>summary::after{content:"+";color:var(--mut);font-weight:400}
 .kl-fold[open]>summary::after{content:"−"}.kl-fold .kl-sec{margin-top:16px}
 .kl-moc .ms-row .ms-t,.kl-moc .ms-row .ms-s{white-space:normal}
+.kl-moc div.ms-row{padding-right:22px}
+.kl-pane{scroll-margin-top:136px}.kl-fold,.kl-vise{scroll-margin-top:80px}
 .kl-links{font-size:15px;color:var(--mut);margin:14px 0 0}.kl-links a{color:var(--acc);text-decoration:none;font-weight:500}
 @container (min-width:820px){
  .kl-kr,.kl-th{grid-template-columns:28px minmax(0,1fr) 78px 112px 78px 60px 56px 104px 14px;column-gap:14px}

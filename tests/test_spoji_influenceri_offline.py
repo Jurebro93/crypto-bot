@@ -157,6 +157,29 @@ class TwoViews(Kol):
         for h in ("ljestvica", "makro", "pozivi", "moc", "kopiranje", "ostalo"):
             self.assertNotIn(h, ukol.OLD_IDS, h)
 
+    def test_anchor_targets_clear_the_sticky_header(self):
+        # 21.12.: the old addresses land on /kol#makro, /kol#ljestvica and /kol/<ime>#ostalo; the header stays on top
+        # of the page (60 px), so every target keeps a scroll margin: a pane a larger one, so that the switch
+        # Ljestvica | Makro above it stays in view, a fold and "Više" the 80 px the other pages use
+        css = ukol.KL_CSS
+        self.assertIn(".kl-pane{scroll-margin-top:136px}", css)
+        self.assertIn(".kl-fold,.kl-vise{scroll-margin-top:80px}", css)
+        page = self.board()
+        self.assertLess(page.index("<div class=kl-tabs>"), page.index("<div class=kl-pane data-pane=ljestvica id=ljestvica>"))
+        for target in ("<div class=kl-pane data-pane=ljestvica id=ljestvica>", "<div class=kl-pane data-pane=makro id=makro",
+                       "<details class=kl-fold id=moc>", "<details class=kl-fold id=pozivi>"):
+            self.assertIn(target, page, target)                          # the classes the margins hang on
+        self.assertIn("<details class=kl-vise id=ostalo>", self.profile("full"))
+
+    def test_call_power_rows_without_a_profile_keep_the_arrow_column(self):
+        # 21.12.: a row with no profile to open is a <div> without the arrow; it reserves the arrow's width (the 12 px
+        # gap, the arrow and its margin), so its numbers stand in the column of the rows above
+        self.assertIn(".kl-moc div.ms-row{padding-right:22px}", ukol.KL_CSS)
+        self.assertTrue(str(ukol.moc_row({"handle": "nobody", "x24h": 0.01})).startswith('<div class="ms-row">'))
+        linked = str(ukol.moc_row({"handle": "full", "x24h": 0.01}, "/kol/full"))
+        self.assertTrue(linked.startswith('<a class="ms-row" href="/kol/full">'))
+        self.assertIn("ms-chev", linked)
+
     def test_old_addresses(self):
         S = ukol.spojeno
         for admin in (False, True):
