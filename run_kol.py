@@ -269,6 +269,7 @@ def cmd_dubina_x(a, con=None, cfg=None):
     try:
         from kol import dubina_x
         con, cfg = con or store.connect(), cfg or config()
+        con.commit()   # the step owns its transaction: a failed decision rolls back only its own writes
         return dubina_x.odluci(con, cfg, javi_nije=getattr(a, "cmd", None) == "dubina-x")
     except Exception as e:  # noqa: BLE001
         print(f"dubina X: {type(e).__name__}: {e}", file=sys.stderr)

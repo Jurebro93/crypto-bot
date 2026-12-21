@@ -264,6 +264,101 @@ class Odluka(Base):
                 mock.patch.object(sys, "stderr", new=mock.Mock()):
             self.assertIsNone(run_kol.cmd_dubina_x(None, self.con, cfg()))
 
+    def test_a_leaving_member_is_not_padded_back_in_the_same_decision(self):
+        # 21.12. (review 1-XD-B1): the row was written twice and the set ended one short of the decision line
+        self.prvi("alfa", 12)
+        self.prvi("beta", 12)
+        self.kol("alfa", lo=99)                               # the best padding candidate by score
+        for i in range(6):
+            self.kol(f"pad{i}", lo=90 - i)
+        c = cfg(najmanje=5)
+        self.odluci(c)
+        for k in (1, 2):                                      # two weekly decisions without a first call of alfa
+            t = NOW + 30 * DAY + k * 7 * DAY
+            self.prvi("beta", 12, now=t)
+            out = self.odluci(c, now=t)
+        self.assertEqual((self.red("alfa")["status"], self.red("alfa")["kod"]), ("tjedno", "ispod_praga"))
+        self.assertEqual(len(self.clanovi()), out["u_dubini"])
+        self.assertEqual(sorted(self.clanovi()), ["beta", "pad0", "pad1", "pad2", "pad3"])
+        self.assertEqual((out["u_dubini"], out["izasli"], out["po_kodu"]["jezgra"]), (5, 1, 4))
+
+    def test_padding_counts_accounts_not_spellings(self):
+        # 21.12. (review 1-XD-B3, 0-XD-3): Foo and foo are one account and take one place, with the better score
+        for h, lo in (("Foo", 80), ("foo", 90), ("Bar", 50), ("Baz", 40), ("Qux", 30)):
+            self.kol(h, lo=lo)
+        self.prvi("clan", 10)
+        self.kol("CLAN")                                      # a member's spelling still comes from kols
+        out = self.odluci(cfg(najmanje=4))
+        self.assertEqual(self.clanovi(), ["clan", "bar", "baz", "foo"])       # padding is listed by handle
+        self.assertEqual(out["u_dubini"], 4)
+        self.assertEqual([self.red(h)["x"] for h in ("clan", "foo", "bar")], ["CLAN", "foo", "Bar"])
+
+    def test_same_week_decision_keeps_padding(self):
+        # 21.12. (review 0-XD-4): a second decision in the stored ISO week: nobody leaves, padding included
+        for i in range(4):
+            self.kol(f"p{i}", lo=90 - 10 * i)
+        self.prvi("clan", 10)
+        c = cfg(najmanje=4)
+        self.odluci(c)
+        self.assertEqual(self.clanovi(), ["clan", "p0", "p1", "p2"])
+        self.kol("p3", lo=95)                                 # now better than every padding member
+        out = self.odluci(c, now=NOW + 60, duboki=(("M1", "M2", "M3"), 200))
+        self.assertEqual((sorted(self.clanovi()), out["izasli"]), (["clan", "p0", "p1", "p2"], 0))
+        t1 = NOW + 7 * DAY                                    # next week padding is ranked again
+        self.prvi("clan", 10, now=t1)
+        self.odluci(c, now=t1, duboki=(("M1", "M2", "M3"), 200))
+        self.assertEqual(sorted(self.clanovi()), ["clan", "p0", "p1", "p3"])
+        self.assertEqual(self.red("p2")["status"], "tjedno")
+
+    def test_switch_off_stops_the_decision_and_a_failed_attempt_waits(self):
+        # 21.12. (review 1-XD-B4)
+        self.prvi("a", 10)
+        self.con.commit()
+        n = len(self.lines)
+        self.assertIsNone(self.odluci(cfg(ukljuceno=False)))
+        self.assertEqual(len(self.lines), n)
+        self.assertIsNone(self.con.execute("SELECT 1 FROM sqlite_master WHERE name = 'dubina_x'").fetchone())
+        dubina_x.odluci(self.con, cfg(ukljuceno=False), now=NOW, log=self.lines.append, duboki=(("M1",), 1),
+                        javi_nije=True)
+        self.assertIn("isključeno", self.lines[-1])
+        # a failure after the reads: the next rounds of the night do not repeat them, a later night does
+        with mock.patch.object(dubina_x, "token_dana", side_effect=RuntimeError("boom")):
+            self.assertIsNone(self.odluci(cfg()))
+        self.assertIn("odluka nije uspjela (RuntimeError", self.lines[-1])
+        with mock.patch("ui.kolprati.rows", side_effect=AssertionError("read again")) as rows:
+            self.assertIsNone(self.odluci(cfg(), now=NOW + H))
+            self.assertIsNone(self.odluci(cfg(), now=NOW + 5 * H))
+            self.assertFalse(rows.called)
+        # the sub-command (a person asked) is not held back
+        self.assertTrue(dubina_x.odluci(self.con, cfg(), now=NOW + H, log=self.lines.append,
+                                        duboki=(("M1", "M2", "M3"), 100), javi_nije=True))
+        # a postponed decision (no measured first call to read) waits the same way
+        t1 = NOW + 7 * DAY
+        with mock.patch("ui.kolprati.rows", return_value={}) as rows:
+            self.assertIsNone(self.odluci(cfg(), now=t1))
+            self.assertIsNone(self.odluci(cfg(), now=t1 + H))
+            self.assertEqual(rows.call_count, 1)
+        self.prvi("a", 10, now=t1 + 6 * H)
+        self.assertTrue(self.odluci(cfg(), now=t1 + 6 * H))
+        # unreadable numbers in the stored state do not fail the decision
+        self.con.execute("UPDATE kv SET value = ? WHERE key = 'dubina_x'",
+                         (json.dumps({"tjedan": dubina_x.tjedan(t1), "dubina_odluka_ts": "abc"}),))
+        self.con.execute("UPDATE kv SET value = 'x' WHERE key = 'dubina_x_pokusaj'")
+        self.assertTrue(self.odluci(cfg(), now=t1 + 7 * H))
+        self.assertNotIn("nije uspjela", self.lines[-1])
+
+    def test_the_night_step_keeps_an_earlier_steps_open_writes(self):
+        # 21.12. (review 1-XD-B5): the rollback of a failed decision took another step's uncommitted rows with it
+        import run_kol
+        self.con.execute("INSERT INTO kv VALUES ('prior_step', 'x')")
+        with mock.patch.object(dubina_x, "_duboki", return_value=(("M1",), 100)), \
+                mock.patch.object(dubina_x, "token_dana", side_effect=RuntimeError("boom")), \
+                mock.patch("builtins.print") as pr:
+            self.assertIsNone(run_kol.cmd_dubina_x(None, self.con, cfg()))
+        self.assertIn("odluka nije uspjela", pr.call_args[0][0])
+        self.con.rollback()
+        self.assertEqual(self.con.execute("SELECT value FROM kv WHERE key = 'prior_step'").fetchall(), [("x",)])
+
     def test_module_holds_no_removal_and_light_imports(self):
         with open(os.path.join(ROOT, "kol", "dubina_x.py")) as f:
             src = f.read()
@@ -284,6 +379,8 @@ class Popis(Base):
             self.kol(h, score=None, first_seen=NOW - 100 * DAY)
             self.call(h, f"{h}-x", NOW - DAY, measured=False)
         self.con.execute("INSERT INTO watch (handle, score) VALUES ('s1', 90)")
+        # 21.12. (review 1-XD-B2): SQLite allows NULL in a TEXT PRIMARY KEY; the depth branch must not fall on it
+        self.con.execute("INSERT INTO kols (handle, score, stats, bot) VALUES (NULL, 1, '{}', 1)")
         for h, d in (("cita6", 6), ("cita8", 8), ("s4", 6), ("zvijezda3", 3), ("zvijezda9", 9)):
             self.con.execute("INSERT INTO searches (target, kind, last_ts) VALUES (?, 'timeline_kol', ?)",
                              (f"tl:{h}", NOW - d * DAY))
@@ -353,9 +450,25 @@ class Popis(Base):
         self.assertEqual(lines, ["dubina X: premalo članova (3), popis kao dosad"])
         with mock.patch("builtins.print"):
             self.assertEqual(collect.timeline_handles(self.con, c, NOW, dubina=True), base)
+        # 21.12. (review 1-XD-B2): any row the depth branch cannot read gives today's list, not an empty round
+        with mock.patch.object(dubina_x, "u_dubini", return_value=["Clan1", 7]):
+            self.assertEqual(collect.timeline_handles(self.con, cfg(), NOW, dubina=True), base)
         self.con.execute("ALTER TABLE dubina_x RENAME TO dubina_x_stara")
-        self.assertIsNone(dubina_x.u_dubini(self.con, cfg(), NOW))           # no table: None, never raises
+        lines.clear()
+        self.assertIsNone(dubina_x.u_dubini(self.con, cfg(), NOW, log=lines.append))   # no table: None, quiet
+        self.assertEqual(lines, [])
         self.assertIsNone(dubina_x.u_dubini(None, cfg(), NOW))
+        # 21.12. (review 0-XD-1): a table that exists and cannot be read says so once
+        zakljucana = mock.Mock()
+        zakljucana.execute.side_effect = sqlite3.OperationalError("database is locked")
+        self.assertIsNone(dubina_x.u_dubini(zakljucana, cfg(), NOW, log=lines.append))
+        self.assertEqual(len(lines), 1)
+        self.assertIn("popis nije pročitan (OperationalError: database is locked)", lines[0])
+        self.assertTrue(dubina_x.na_snazi(cfg(), NOW))
+        self.assertFalse(dubina_x.na_snazi(cfg(), PRIJE))
+        self.assertFalse(dubina_x.na_snazi(cfg(ukljuceno=False), NOW))
+        self.assertFalse(dubina_x.na_snazi(cfg(primijeni_od="sutra"), NOW))
+        self.assertFalse(dubina_x.na_snazi(None, "x"))
 
 
 class Krug(Base):
@@ -446,6 +559,44 @@ class Krug(Base):
         self.con.execute("UPDATE searches SET last_ts = 0")
         collect.timeline_twapi(self.con, cfg(najvise=20, ukljuceno=False), get=self.get, now=NOW + 11 * H)
         self.assertTrue(self.asked)
+
+    def test_the_ceiling_holds_when_the_list_cannot_be_read(self):
+        # 21.12. (review 0-XD-1): a round with u_dubini None after the date ran with today's list AND today's budget
+        self.decide()
+        c = cfg(najvise=20)
+        self.con.execute("INSERT OR REPLACE INTO kv VALUES ('twtl:2026-12-24', '0.75')")
+        with mock.patch.object(dubina_x, "u_dubini", return_value=None):
+            collect.timeline_twapi(self.con, c, get=self.get, now=NOW + 10 * H)
+        self.assertEqual(self.asked, [])                                     # the day is at the ceiling
+        self.con.execute("UPDATE searches SET last_ts = 0 WHERE target = 'timeline_tw'")
+        self.con.execute("INSERT OR REPLACE INTO kv VALUES ('twtl:2026-12-24', '0.10')")
+        with mock.patch.object(dubina_x, "u_dubini", return_value=None):
+            collect.timeline_twapi(self.con, c, get=self.get, now=NOW + 10 * H + 60)
+        self.assertTrue(self.asked)                                          # under it: today's list is read
+        self.assertEqual({j for _c, j in self.booked}, {"timeline"})
+        # before the date the same counter stops nothing (today's behaviour)
+        self.asked.clear()
+        self.con.execute("UPDATE searches SET last_ts = 0")
+        self.con.execute("INSERT OR REPLACE INTO kv VALUES ('twtl:2026-12-22', '0.75')")
+        collect.timeline_twapi(self.con, c, get=self.get, now=PRIJE + 10 * H)
+        self.assertTrue(self.asked)
+
+    def test_depth_accounts_go_before_the_weekly_backlog(self):
+        # 21.12. (review 0-XD-2): accounts a cut round did not reach (weekly ones) went first, depth behind them
+        self.decide()
+        c = cfg(najvise=20)
+        pend = [f"r{i:02d}" for i in range(25)] + ["c11"]
+        self.con.execute("INSERT OR REPLACE INTO kv VALUES ('tw_pending', ?)", (json.dumps(pend),))
+        collect.timeline_twapi(self.con, c, get=self.get, now=NOW)
+        self.assertTrue(self.asked[0].startswith("from:c11 OR from:c00 OR from:c01"), self.asked[0])
+        self.assertEqual(sum(q.count("from:c") for q in self.asked[:2]), 12)
+        self.assertTrue(self.asked[1].split(" since")[0].endswith("from:r07"), self.asked[1])   # pending weekly next
+        # while the list is not in force the order is today's: pending first, whoever it is
+        self.asked.clear()
+        self.con.execute("UPDATE searches SET last_ts = 0")
+        self.con.execute("INSERT OR REPLACE INTO kv VALUES ('tw_pending', ?)", (json.dumps(["r24", "r23"]),))
+        collect.timeline_twapi(self.con, cfg(najvise=20, ukljuceno=False), get=self.get, now=NOW + 3 * H)
+        self.assertTrue(self.asked[0].startswith("from:r24 OR from:r23"), self.asked[0])
 
     def test_the_list_line(self):
         self.decide()

@@ -36,6 +36,8 @@ SCHEMA = ("""CREATE TABLE IF NOT EXISTS dubina_x (handle TEXT PRIMARY KEY, x TEX
 _STUPCI = ("handle", "x", "status", "kod", "razlog", "rang", "n_prvih", "n_duboki", "promasaja", "od_ts", "do_ts",
            "puta", "odluka_ts")
 KV = "dubina_x"
+KV_POKUSAJ = "dubina_x_pokusaj"   # when a decision last failed or was postponed after its reads
+POKUSAJ_H = 6                     # ... and for how long the night rounds then leave it alone (one attempt a night)
 
 
 def config(cfg):
@@ -60,27 +62,45 @@ def _reci(log, tekst):
         pass
 
 
+def _int(v):
+    try:
+        return int(v or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def na_snazi(cfg, now=None):
+    """True when the switch is on and `primijeni_od` (Europe/Zagreb) is reached. No database read, never raises.
+    The daily ceiling of the timeline job hangs on this alone, so a round that cannot read the list (u_dubini
+    None) still spends under it."""
+    try:
+        c = config(cfg)
+        if not c.get("ukljuceno"):
+            return False
+        od = c.get("primijeni_od")
+        try:   # only 'YYYY-MM-DD'; no date, unreadable date: not applied
+            od = dt.date.fromisoformat(od) if isinstance(od, str) and len(od) == 10 else None
+        except ValueError:
+            od = None
+        return od is not None and _lokalno(now or time.time()).date() >= od
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def u_dubini(con, cfg, now=None, log=None):
     """The members in `rang` order, each in the spelling stored at decision time; None = the list is not in force
     (switched off, before `primijeni_od`, no table, no members, too few members): the caller keeps today's list.
     One small SELECT, never raises."""
     try:
         c = config(cfg)
-        if not c.get("ukljuceno"):
-            return None
-        od = c.get("primijeni_od")
-        try:   # only 'YYYY-MM-DD'; no date, unreadable date: not applied
-            od = dt.date.fromisoformat(od) if isinstance(od, str) and len(od) == 10 else None
-        except ValueError:
-            od = None
-        if od is None:
-            return None
-        if _lokalno(now or time.time()).date() < od:
+        if not na_snazi(cfg, now):
             return None
         try:
             out = [x or h for h, x in con.execute(
                 "SELECT handle, x FROM dubina_x WHERE status = ? ORDER BY rang, handle", (U_DUBINI,))]
-        except sqlite3.Error:
+        except sqlite3.Error as e:
+            if "no such table" not in str(e):   # no decision yet is quiet; a table that cannot be read is not
+                _reci(log, f"popis nije pročitan ({type(e).__name__}: {str(e)[:120]}), popis kao dosad")
             return None
         if not out:
             return None
@@ -216,23 +236,45 @@ def odluci(con, cfg, now=None, log=None, duboki=None, prati=None, javi_nije=Fals
             con.rollback()
         except Exception:  # noqa: BLE001
             pass
+        _pokusaj(con, int(now or time.time()))
         _reci(log, f"odluka nije uspjela ({type(e).__name__}: {str(e)[:160]}), sve ostaje kao dosad")
         return None
 
 
+def _pokusaj(con, now):
+    """Remember a failed or postponed attempt, so the other rounds of the same night do not repeat its reads."""
+    try:
+        con.execute("INSERT INTO kv VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (KV_POKUSAJ, str(int(now))))
+        con.commit()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _odluci(con, cfg, now, log, duboki, prati, javi_nije):
     c = config(cfg)
+    if not c.get("ukljuceno"):   # the switch stops the weekly decision too; the stored set and the tables stay
+        if javi_nije:
+            _reci(log, "isključeno (dubina_x.ukljuceno), odluka se ne računa")
+        return None
     mints, d_ts = duboki if duboki is not None else _duboki()
-    mints = tuple(mints)
+    mints, d_ts = tuple(mints), _int(d_ts)
     tj, st = tjedan(now), _stanje(con)
     isti_tjedan = st.get("tjedan") == tj
-    if isti_tjedan and int(d_ts or 0) <= int(st.get("dubina_odluka_ts") or 0):
+    if isti_tjedan and d_ts <= _int(st.get("dubina_odluka_ts")):
         if javi_nije:
             _reci(log, f"nije na redu (odluka tjedna {tj} postoji)")
         return None
     if not mints:
         _reci(log, "odluka odgođena (duboki skup tokena je prazan), sve ostaje kao dosad")
         return None
+    if not javi_nije:   # a failed or postponed attempt is not repeated in every round of the night
+        try:
+            row = con.execute("SELECT value FROM kv WHERE key = ?", (KV_POKUSAJ,)).fetchone()
+        except sqlite3.Error:
+            row = None
+        if row and 0 <= now - _int(row[0]) < POKUSAJ_H * 3600:
+            return None
 
     # ---- reads ----
     from ui import kolprati, kolstats
@@ -249,6 +291,7 @@ def _odluci(con, cfg, now, log, duboki, prati, javi_nije):
             pis.setdefault(h.lower(), h)
     if not a and any(stari[h]["kod"] == PRVI_POZIVI for h in prije):
         _reci(log, "odluka odgođena (nema izmjerenih prvih poziva za čitanje), sve ostaje kao dosad")
+        _pokusaj(con, now)
         return None
     b = token_dana(con, mints, now, c["dani"])
     for h, v in b.items():
@@ -283,7 +326,9 @@ def _odluci(con, cfg, now, log, duboki, prati, javi_nije):
         if h in botovi:   # a flagged bot leaves at once
             izasli[h] = (BOT, "označen kao bot", r["promasaja"] or 0)
         elif r["kod"] == JEZGRA:
-            continue      # padding is decided again below
+            if isti_tjedan:   # a second decision in the same ISO week: nobody leaves, padding included
+                novi[h] = [kod_za(h) or JEZGRA, 0]
+            continue      # otherwise padding is decided again below
         else:
             k = kod_za(h)
             if k:
@@ -317,21 +362,38 @@ def _odluci(con, cfg, now, log, duboki, prati, javi_nije):
             izvan += 1
         else:
             novi[h] = [PRATI, 0]
-    spell = {}   # one pass over kols: the spelling X uses for members; padding candidates on the way
+    # one pass over kols: the spelling X uses for the members, and (e) padding to `najmanje` on the way. Nothing but
+    # the members' spellings and the `fali` best candidates is kept: `hrpa` is a min-heap of (key, lowercase handle,
+    # spelling), `u_hrpi` its accounts, so two spellings of one account take one place (the better key)
+    spell = {}
     rug = {h.lower() for h in discover.ruggers(con)}
     fali = max(0, c["najmanje"] - len(novi))
-
-    def kandidati():
-        for h, score, stats, bot in con.execute("SELECT handle, score, stats, COALESCE(bot, 0) FROM kols"):
-            if not h:
-                continue
-            low = h.lower()
+    hrpa, u_hrpi = [], {}
+    for h, score, stats, bot in con.execute("SELECT handle, score, stats, COALESCE(bot, 0) FROM kols"):
+        if not h:
+            continue
+        low = h.lower()
+        if low in novi:
             spell.setdefault(low, h)
-            if fali and score is not None and not bot and _x(h) and low not in rug and low not in novi:
-                yield collect._lower(stats, score), h
-    # (e) padding to `najmanje`; max(.., 1) so the pass over kols (the spellings) happens when no padding is needed
-    for _lo, h in heapq.nlargest(max(fali, 1), kandidati(), key=lambda t: (t[0], t[1]))[:fali]:
-        novi[h.lower()] = [JEZGRA, 0]
+            continue
+        # an account that leaves in this decision (two misses, bot) is not padded back in the same decision
+        if (not fali or score is None or bot or not _x(h) or low in rug or low in botovi or low in izasli):
+            continue
+        kljuc = (collect._lower(stats, score), h)
+        if low in u_hrpi:
+            if kljuc > u_hrpi[low]:
+                hrpa = [(kljuc, low, h) if e[1] == low else e for e in hrpa]
+                heapq.heapify(hrpa)
+                u_hrpi[low] = kljuc
+        elif len(hrpa) < fali:
+            heapq.heappush(hrpa, (kljuc, low, h))
+            u_hrpi[low] = kljuc
+        elif kljuc > hrpa[0][0]:
+            del u_hrpi[heapq.heapreplace(hrpa, (kljuc, low, h))[1]]
+            u_hrpi[low] = kljuc
+    for _kljuc, low, h in sorted(hrpa, reverse=True):
+        novi[low] = [JEZGRA, 0]
+        spell[low] = h
     for h in prije:   # padding that is no longer needed
         if h not in novi and h not in izasli:
             izasli[h] = (ISPOD_PRAGA, "dopuna više nije potrebna; provjerava se tjedno", stari[h]["promasaja"] or 0)

@@ -452,10 +452,14 @@ def timeline_handles(con, cfg, now=None, stats=None, dubina=False):
     bots = {r[0] for r in con.execute("SELECT handle FROM kols WHERE COALESCE(bot, 0) = 1")}
     taken = set(watch) | set(core)
     if deep is not None:   # 14.12. (val 2, x-dubina): the depth set is the core (compared in lowercase), no score core
-        watch_l, bots_l = {w.lower() for w in watch}, {h.lower() for h in bots}
-        core = [h for h in deep if h.lower() not in watch_l and h.lower() not in bots_l]
-        taken_l = watch_l | {h.lower() for h in core}
-        taken = set(watch) | set(core) | {r[0] for r in rows if r[0].lower() in taken_l}
+        try:
+            watch_l, bots_l = {w.lower() for w in watch if w}, {h.lower() for h in bots if h}
+            deep_core = [h for h in deep if h and h.lower() not in watch_l and h.lower() not in bots_l]
+            taken_l = watch_l | {h.lower() for h in deep_core}
+            deep_taken = set(watch) | set(deep_core) | {r[0] for r in rows if r[0].lower() in taken_l}
+            core, taken = deep_core, deep_taken
+        except Exception:  # noqa: BLE001 - a row this branch cannot read: today's list, not an empty round
+            deep = None
     # 9.11. (Jure: API calls only where a winner can be): an account with fewer than min_measured measured calls
     # after its first read is read every low_refresh_d days, not every round; half the 300 accounts a round had
     # under 5 measured calls and the round spent 20-30 min on them
@@ -486,7 +490,7 @@ def timeline_handles(con, cfg, now=None, stats=None, dubina=False):
     pool = list(dict.fromkeys(discover.list_stars() + shillers.x_handles()))
     if deep is not None:   # listed stars too: only those not read in tjedno_d days, and never a depth account twice
         wk = t.get("tjedno_d", 7) * 86400
-        pool = [h for h in pool if h.lower() not in taken_l and now - (last.get(h) or 0) >= wk]
+        pool = [h for h in pool if h and h.lower() not in taken_l and now - (last.get(h) or 0) >= wk]
     stars = sorted((h for h in pool if h not in taken and h not in bots and h not in cand),
                    key=lambda h: last.get(h) or 0)[:min(t.get("stars_slots", 20), room // 2)]
     rest = [h for h in due if h not in stars][:max(0, room - len(stars))]
@@ -498,7 +502,7 @@ def timeline_handles(con, cfg, now=None, stats=None, dubina=False):
             stats.update(st)
     if deep is not None and stats is not None:
         stats["dubina_set"] = frozenset(taken_l)
-        stats["tjedno"] = sum(1 for h in out if h.lower() not in taken_l)
+        stats["tjedno"] = sum(1 for h in out if h and h.lower() not in taken_l)
     return out
 
 
@@ -577,12 +581,21 @@ def timeline_twapi(con, cfg, get=None, now=None):
     pset = set(handles)
     first = [h for h in pending if h in pset]
     handles = first + [h for h in handles if h not in set(first)]
+    if deep_set is not None:   # 14.12. (val 2, x-dubina): with the ceiling binding, depth accounts are never behind the
+        # weekly backlog: pending depth, the other depth, pending weekly, the rest (a stable sort)
+        handles = sorted(handles, key=lambda h: not (h and h.lower() in deep_set))
     read = {k[3:]: v for k, v in con.execute("SELECT target, last_ts FROM searches WHERE target LIKE 'tl:%'")}
     round_since = last[0] if last else now - 6 * 3600
     per, n = t.get("per_query", 10), 0
     budget = paced_budget(cfg, now)
-    if deep_set is not None:   # 14.12. (val 2, x-dubina): with the depth list in force the job (timeline + weekly
-        # check) is held at the measured mean of 7.-13.12.; raising the key is a spending decision of the owner
+    try:
+        from kol import dubina_x
+        capped = deep_set is not None or dubina_x.na_snazi(cfg, now)
+    except Exception:  # noqa: BLE001
+        capped = deep_set is not None
+    if capped:   # 14.12. (val 2, x-dubina): from the list's date, switch on, the job (timeline + weekly check) is held
+        # at the measured mean of 7.-13.12., also in a round that could not read the list and runs with today's
+        # list; raising the key is a spending decision of the owner
         day_cap = float(t.get("dubina_dan_usd", 0.75))
         frac = (int(now) % 86400) / 86400
         budget = min(budget, day_cap, day_cap * frac + t.get("burst_usd", 0.03))
