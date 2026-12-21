@@ -188,7 +188,8 @@ def popis(now=None, out=print):
     pcon = spremi.ro()
     core = _jezgra()
     rates = izracun.stope()
-    tot = {"str": 0, "pool": 0, "cr": 0, "fb": 0, "idx": 0, "idx_dio": 0, "drugi": 0, "velik": 0, "usp": 0, "razl": 0}
+    tot = {"str": 0, "pool": 0, "cr": 0, "fb": 0, "idx": 0, "idx_dio": 0, "drugi": 0, "velik": 0, "usp": 0, "razl": 0,
+           "ms": 0}
     spans = set()
     out("slug\tu_jezgri\tkreator\tkupci\tspan_s\tumrlo\tocekivano")
     try:
@@ -206,6 +207,7 @@ def popis(now=None, out=print):
             tot["pool"] += 1
             tot["drugi"] += 1 if res["stanje"] == izracun.DRUGI_POOL else 0
             tot["velik"] += 1 if res["kreator_prevelik"] else 0
+            tot["ms"] = max(tot["ms"], res["kreator_ms"])
             cr, fb = res["javno"].get("cr"), res["javno"].get("fb")
             tot["cr"] += 1 if cr else 0
             tot["fb"] += 1 if fb else 0
@@ -227,7 +229,7 @@ def popis(now=None, out=print):
         f"o prvim kupcima {tot['fb']}, u jezgri (indeksirano) {tot['idx'] if core is not None else '?'}, od toga s "
         f"barem jednim dijelom {tot['idx_dio'] if core is not None else '?'}, drugi_pool {tot['drugi']}, "
         f"kreator_prevelik {tot['velik']}, s usporedbom {tot['usp']}, od toga se umrli razlikuju od očekivanog "
-        f"{tot['razl']}, različitih span_s {len(spans)}")
+        f"{tot['razl']}, različitih span_s {len(spans)}, najsporiji kreator {tot['ms']} ms")
     return 0
 
 
