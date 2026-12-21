@@ -1015,6 +1015,31 @@ class Kartica(unittest.TestCase):
         self.assertEqual(S.card([], {}, None, "en", NOW).count("<p"), 1)
         self.assertEqual(S.line([], {}, "hr", NOW), "")
 
+    def test_every_singular_and_plural_form_of_the_app_card_has_its_english_pair(self):
+        # ui/i18n never cuts a sentence after a digit, so "Ovdje je ubrojen 21. Ostali ..." is ONE segment: every
+        # combination of singular / plural called, singular / plural counted, with and without "the others"
+        bad = {}
+        for n in list(range(1, 33)) + [101, 111, 121]:
+            clean = [cc(f"A{i}", 10 + i) for i in range(n)]
+            c7 = c7_of(clean, {f"A{i}": 0.5 for i in range(n)})
+            for called in [None] + list(range(n, n + 33)) + [n + 100, n + 110, n + 120]:
+                html = S.card(clean, c7, called, "hr", NOW, app=True)
+                missing, out = english(html)
+                for m in missing:
+                    bad.setdefault(m, (n, called))
+                if not missing:
+                    for hr in ("Ovdje", "Ostali", "pozvao", "koji je", "koje je"):
+                        self.assertNotIn(hr, out, (n, called))
+        self.assertEqual(bad, {})                # a missing segment would be sent to the paid translation
+        clean = [cc(f"A{i}", 10 + i) for i in range(21)]
+        c7 = c7_of(clean, {f"A{i}": 0.5 for i in range(21)})
+        out = english(S.card(clean, c7, 22, "hr", NOW, app=True))[1]
+        self.assertIn("In that period the account called 22 tokens. Counted here: 21. The others had no measured "
+                      "price or were posted after the price had already doubled.", out)
+        out = english(S.card(clean[:2], c7, 21, "hr", NOW, app=True))[1]
+        self.assertIn("Tokens the account called in that period: 21. 2 are counted here. The others had no measured "
+                      "price or were posted after the price had already doubled.", out)
+
 
 def site_db(path):
     """ana: 12 clean calls (3 to 25 days old) + one late call; bruno: 5 clean calls; CookerFlips (on the Bubblemaps
