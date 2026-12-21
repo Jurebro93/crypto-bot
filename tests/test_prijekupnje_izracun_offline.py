@@ -59,6 +59,35 @@ class Brojevi(U.World):
         self.assertNotIn("rugs", cr)
         self.assertNotIn("items", cr)
 
+    def test_later_tokens_without_a_creation_time_never_count_as_earlier(self):
+        # 21.12. (review 0-P1): the frozen creator_history reads a pool row without created_ts as "created at 0",
+        # so the creator's LATER tokens of that kind would enter the earlier record. No creator part then.
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        p = U.build(tmp.name)
+        con = sqlite3.connect(p["lt"])
+        for i in range(6):
+            tok, pool = U.addr(f"kasni{i}"), U.addr(f"pool-kasni{i}")
+            con.execute("INSERT INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, liq0, "
+                        "peak, launchpad) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        (pool, tok, "late", "pumpswap", None, U.G + 2 * DAY, 6e-5, 60000.0, 12000, 6e-5, "pump.fun"))
+            con.execute("INSERT INTO obs (pool, ts, age_h, price, vol_h24, fdv) VALUES (?,?,?,?,?,?)",
+                        (pool, U.G + 2 * DAY, 1.0, 6e-5, 5000, 60000))
+            con.execute("INSERT INTO obs (pool, ts, age_h, price, vol_h24, fdv) VALUES (?,?,?,?,?,?)",
+                        (pool, U.G + 4 * DAY, 49.0, 1e-7, 0, 100))
+            con.execute("INSERT INTO creators VALUES (?,?,?,?,?)", (tok, "curve", U.CREATOR, 0, U.G + 2 * DAY))
+        con.commit()
+        # the frozen helper does count them (the reason for the guard); if it ever stops, this line says so
+        self.assertEqual(lt2.creator_history(con, U.CREATOR, before_ts=U.G, exclude_pool=U.POOL, now=U.NOW)["n"], 9)
+        con.close()
+        lcon = izracun.ro(p["lt"])
+        self.addCleanup(lcon.close)
+        r = izracun.za_mint(U.MINT, lcon, None, None, izracun.stope(), now=U.NOW)
+        self.assertIsNone(r["javno"]["cr"])
+        self.assertEqual(r["stanje"], "prazno")
+        self.assertFalse(r["kreator_prevelik"])
+
     def test_no_month_rates_no_expected_figure(self):
         self.assertIsNone(self.za(rates={})["javno"]["cr"]["expected_died_24h"])
         os.rename(os.path.join(self.tmp.name, lt2.CACHE_NAME), os.path.join(self.tmp.name, "x.json"))

@@ -116,6 +116,12 @@ def _kreator(lcon, mint, pool, grad_ts, rates, web, now):
         return None, False
     if broj_kreatora(lcon, creator) > (KREATOR_MAX_WEB if web else KREATOR_MAX_JOB):
         return None, True
+    # 21.12. (review): the frozen creator_history reads a pool row without a creation time as "created at 0", so
+    # a LATER token of this wallet with such a row would count as an earlier graduation. The helper cannot be
+    # told to skip it: with any such row among the wallet's tokens there is no creator part (one keyed read).
+    if lcon.execute("SELECT 1 FROM pools WHERE COALESCE(created_ts, 0) <= 0 AND token IN "
+                    "(SELECT token FROM creators WHERE creator = ?) LIMIT 1", (creator,)).fetchone():
+        return None, False
     h = lt2.creator_history(lcon, creator, before_ts=grad_ts, exclude_pool=pool, limit=CITAJ_MAX,
                             month_rates=rates or None, now=now)
     citano = len(h.pop("items", ()) or ())      # the rows themselves are thrown away
