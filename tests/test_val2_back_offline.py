@@ -54,15 +54,15 @@ class Entries(unittest.TestCase):
         self.assertRegex(runner, r'if cmd == "popis":\s*(#[^\n]*)?\n\s+from holderi import popis\n\s+return popis\.prolaz\(')
         self.assertNotIn('__name__ == "__main__"', _read("holderi/popis.py"))      # a module only, never run by its path
 
-    def test_the_shipped_holder_count_starts_no_process_and_both_sides_read_the_same_switches(self):
+    def test_the_shipped_holder_count_is_on_unpublished_and_both_sides_read_the_same_switches(self):
         p = _cfg("holderi/config.json")["popis"]
-        self.assertIs(p["ukljuceno"], False)
+        self.assertIs(p["ukljuceno"], True)        # 21.12.: the owner turned the count on; publication stays off
         self.assertIs(p["objavi"], False)
-        self.assertTrue(run_sched.popis_off([sys.executable, os.path.join(ROOT, "run_holderi.py"), "popis"]))
+        self.assertFalse(run_sched.popis_off([sys.executable, os.path.join(ROOT, "run_holderi.py"), "popis"]))
         self.assertFalse(run_sched.popis_off([sys.executable, os.path.join(ROOT, "run_holderi.py"), "popis-stanje"]))
         from holderi import popis
         c = popis.config()
-        self.assertEqual((c["ukljuceno"], c["objavi"]), (False, False))
+        self.assertEqual((c["ukljuceno"], c["objavi"]), (True, False))
         self.assertIn('if not cfg["ukljuceno"] and not cfg["objavi"]:', _read("holderi/popis.py"))
 
     def test_the_count_names_the_cadence_the_scheduler_uses(self):
