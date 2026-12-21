@@ -17,9 +17,37 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from event_calendar import http  # noqa: E402
+from kol import store as kstore, tjedan as T  # noqa: E402
+from ui import kolstats as KS  # noqa: E402
+from veliki import store as vstore  # noqa: E402
 
 GT = "https://api.geckoterminal.com/api/v2/networks/solana/pools/P1/ohlcv/hour?aggregate=1&limit=1000"
 DAY0 = 1797724800   # 2026-12-20 00:00 UTC
+NOW = DAY0 + 3600    # 02:00 in Zagreb: inside the night window
+D, H = 86400, 3600
+
+
+def tok(name):
+    return (name + "x" * 44)[:44]
+
+
+def call(con, tid, token, handle, ts, p0=1.0, r1=0.1, r24=-0.2, mx=0.3, pre=0.0, src="kol_timeline", mcap=100000,
+         bad=None, kind="call"):
+    con.execute("INSERT INTO calls (tweet_id, token, symbol, handle, ts, kind, source, p0, r1h, r24h, max24, pre2h, "
+                "bad, mcap0, url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (tid, token, token[:5], handle, ts, kind, src, p0, r1, r24, mx, pre, bad, mcap,
+                 f"https://x.com/{handle}/status/{tid}"))
+
+
+def pair(con, token, pool="auto"):
+    con.execute("INSERT OR REPLACE INTO tokens (token, pair) VALUES (?, ?)",
+                (token, ("P" + token[:8]) if pool == "auto" else pool))
+
+
+def hourly(first, last, close=2.0, vol=500.0):
+    """Hourly candles with starts first..last (inclusive), oldest first."""
+    first -= first % H
+    return [(t, close, close, close, close, vol) for t in range(first, last + 1, H)]
 
 
 def _cg_allow_before(st, job, now, cap=None, night=None):
@@ -138,6 +166,377 @@ class BezPlacenogPoziva(unittest.TestCase):
         self.assertGreater(n_checked, 10000)
         self.assertEqual(http.CG_NEVER, ("svjedodzba",))
         self.assertFalse(set(http.CG_NEVER) & (set(http.CG_PRIORITY) | set(http.CG_BACKFILL)))
+
+
+class Posao(unittest.TestCase):
+    """Step 1: kol/tjedan.py. A synthetic kol.db in a temp dir; candles, pool lookups and the clock are stubbed."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.kol = os.path.join(self._tmp.name, "kol.db")
+        self.s7 = os.path.join(self._tmp.name, "svjedodzba.db")
+        self.con = kstore.connect(self.kol)
+        self._env = {k: os.environ.pop(k, None) for k in ("SVJEDODZBA_7D_NOC", "COINGECKO_API_KEY")}
+        self._gate = http.GATE_DIR
+        http.GATE_DIR = os.path.join(self._tmp.name, "gate")
+        self.asked, self.pools_asked, self.gecko_asked = [], [], []
+        self.candles = {}          # pool -> candles | None | callable(before)
+        self.dex = {}              # token -> [pair dicts]
+        self.gecko = {}            # token -> address
+        self._fetch = dict(vstore.FETCH)
+
+        def gt(pool, tf, agg, before, limit):
+            self.asked.append((pool, tf, agg, before, limit))
+            got = self.candles.get(pool, [])
+            got = got(before) if callable(got) else got
+            return None if got is None else [c for c in got if c[0] < before][-limit:]
+        vstore.FETCH["gt"] = gt
+        from dexscreener import client
+        from kol import measure
+
+        def pairs(chain, token):
+            self.pools_asked.append(token)
+            return self.dex.get(token, [])
+
+        def gpool(token):
+            self.gecko_asked.append(token)
+            return {"address": self.gecko[token]} if token in self.gecko else None
+        self._ps = [mock.patch.object(client, "token_pairs", pairs), mock.patch.object(measure, "gecko_pool", gpool),
+                    mock.patch.object(kstore, "DB", self.kol)]
+        for p in self._ps:
+            p.start()
+        self.slept = []
+
+    def tearDown(self):
+        for p in self._ps:
+            p.stop()
+        vstore.FETCH.clear()
+        vstore.FETCH.update(self._fetch)
+        http.GATE_DIR = self._gate
+        http.set_cg_job(None)
+        self.con.close()
+        for k, v in self._env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self._tmp.cleanup()
+
+    def run_job(self, now=NOW):
+        self.con.commit()
+        logs = []
+        noc = T.job(now=now, log=logs.append, sleep=self.slept.append, clock=lambda: now, kol_path=self.kol,
+                    path=self.s7)
+        self.logs = logs
+        return noc
+
+    def rows(self):
+        import sqlite3
+        if not os.path.exists(self.s7):
+            return {}
+        con = sqlite3.connect(self.s7)
+        try:
+            return {(h, t): (ts, r, st, pool, tries, dalje) for h, t, ts, r, st, pool, tries, dalje in
+                    con.execute("SELECT handle, token, ts, r7d, stanje, pool, tries, dalje_ts FROM call7")}
+        finally:
+            con.close()
+
+    def one(self, handle="ana", name="AAA", age=10, **kw):
+        t = tok(name)
+        ts = NOW - age * D
+        call(self.con, f"{handle}-{name}", t, handle, ts, **kw)
+        pair(self.con, t)
+        return t, ts
+
+    # -- the work list -------------------------------------------------------------------------------------------------
+    def test_work_list_is_the_clean_calls_older_than_7_days_of_x_accounts(self):
+        c = self.con
+        good, ts = self.one("ana", "GOOD")
+        young, _ = self.one("ana", "YOUNG", age=6)                       # not 7 days old yet
+        edge, _ = self.one("ana", "EDGE", age=7)                         # 7 days but not 7 days + 1 hour
+        late, _ = self.one("ana", "LATE", pre=1.5)                       # the price had already doubled
+        call(c, "late2", late, "ana", NOW - 9 * D)                       # ... and a later repeat cannot stand in
+        rep, rts = self.one("ana", "REP", age=12)
+        call(c, "rep2", rep, "ana", NOW - 11 * D)                        # a repeat: only the first call counts
+        self.one("ana", "DUST", mcap=11000)                              # under the site floor
+        self.one("ana", "BIAS", src="kol_win")                           # found through a winner search
+        self.one("ana", "UNM", mx=None)                                  # never measured
+        self.one("botko", "BOT")
+        c.execute("INSERT INTO kols (handle, bot) VALUES ('botko', 1)")
+        self.one("tg:kanal", "TG")
+        self.one("w:wallet", "WAL")
+        for t in (good, rep):
+            self.candles["P" + t[:8]] = hourly(NOW - 40 * D, NOW)
+        self.candles["P" + young[:8]] = self.candles["P" + edge[:8]] = hourly(NOW - 40 * D, NOW)
+        noc = self.run_job()
+        self.assertEqual(set(self.rows()), {("ana", good), ("ana", rep)})
+        self.assertEqual(self.rows()[("ana", rep)][0], rts)
+        self.assertEqual(noc.req, 2)
+        # the same definition as every public number: the clean calls of the page, cut at 7 days + 1 hour
+        clean = {x["token"] for x in KS.clean_calls(c, "ana", now=NOW) if x["ts"] < NOW - 7 * D - H}
+        self.assertEqual(clean, {good, rep})
+
+    def test_prvi_accounts_come_first_and_the_cap_holds(self):
+        for i in range(5):
+            for j in range(3):
+                self.one("velik", f"V{i}{j}", age=10 + i)                # more call rows than anyone
+        a, _ = self.one("GGMCRYPTO", "GGM")
+        b, _ = self.one("TortillasTown", "TOR")
+        for t in self.con.execute("SELECT token FROM tokens").fetchall():
+            self.candles["P" + t[0][:8]] = hourly(NOW - 30 * D, NOW)
+        os.environ["SVJEDODZBA_7D_NOC"] = "3"
+        noc = self.run_job()
+        self.assertEqual(noc.req, 3)
+        self.assertEqual(len(self.asked), 3)
+        self.assertEqual([p for p, *_ in self.asked][:2], ["P" + a[:8], "P" + b[:8]])
+        self.assertEqual(len(self.rows()), 3)
+        self.assertIn("još čeka poziva 14", "".join(self.logs))
+        os.environ["SVJEDODZBA_7D_NOC"] = "0"                            # 0 = the job does nothing
+        before = len(self.asked)
+        self.assertIsNone(self.run_job())
+        self.assertEqual(len(self.asked), before)
+
+    def test_covered_accounts_keep_their_card_before_prvi(self):
+        old, _ = self.one("mali", "OLD", age=20)
+        self.candles["P" + old[:8]] = hourly(NOW - 40 * D, NOW)
+        self.run_job()                                                    # mali is now fully covered
+        new, _ = self.one("mali", "NEW", age=8)                           # a new call became 7 days old
+        g, _ = self.one("GGMCRYPTO", "GGM")
+        self.candles["P" + new[:8]] = self.candles["P" + g[:8]] = hourly(NOW - 40 * D, NOW)
+        del self.asked[:]
+        self.run_job()
+        self.assertEqual([p for p, *_ in self.asked], ["P" + new[:8], "P" + g[:8]])
+
+    def test_one_request_serves_two_accounts_of_one_token(self):
+        t, ts = self.one("ana", "SHARED", age=12, p0=1.0)
+        call(self.con, "b1", t, "bruno", ts + 2 * D, p0=4.0)
+        self.candles["P" + t[:8]] = (hourly(NOW - 30 * D, ts + 7 * D - H, close=2.0)
+                                     + hourly(ts + 7 * D, NOW, close=6.0))
+        noc = self.run_job()
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.asked[0][1:3], ("hour", 1))
+        self.assertEqual(self.asked[0][3], ts + 2 * D + 7 * D + H)        # before = the latest due mark + 1 h
+        r = self.rows()
+        self.assertAlmostEqual(r[("ana", t)][1], 1.0)                     # 2.0 / 1.0 - 1
+        self.assertAlmostEqual(r[("bruno", t)][1], 0.5)                   # 6.0 / 4.0 - 1
+        self.assertEqual(noc.n["ok"], 2)
+
+    # -- the rule ------------------------------------------------------------------------------------------------------
+    def test_r7d_reads_the_last_candle_closed_at_the_mark_never_a_later_one(self):
+        t, ts = self.one(p0=2.0)
+        mark = ts + 7 * D
+        m0 = mark - mark % H
+        cs = hourly(m0 - 30 * H, m0 - 2 * H, close=3.0)
+        cs += [(m0 - H, 3, 3, 3, 5.0, 500.0)]                             # closes exactly at the mark: usable
+        cs += [(m0, 9, 9, 9, 50.0, 500.0), (m0 + H, 9, 9, 9, 99.0, 500.0)]   # open at / after the mark: never
+        self.candles["P" + t[:8]] = cs
+        self.run_job()
+        ts_, r, st, pool, tries, dalje = self.rows()[("ana", t)]
+        self.assertEqual((ts_, st, pool, tries, dalje), (ts, "ok", "P" + t[:8], 0, None))
+        self.assertAlmostEqual(r, 1.5)
+        self.assertEqual(T.ocijeni([(m0 - H + 1, 1, 1, 1, 7.0, 500.0)], m0, 1.0), ("bez_cijene", None))
+        self.assertEqual(T.ocijeni([(m0 - H, 1, 1, 1, 7.0, 500.0)], m0, 1.0), ("ok", 6.0))
+
+    def test_silent_day_or_thin_volume_is_not_traded(self):
+        a, ts = self.one("ana", "SILENT")
+        b, _ = self.one("ana", "THIN")
+        mark = ts + 7 * D
+        self.candles["P" + a[:8]] = hourly(mark - 20 * D, mark - 2 * D)              # last trade 2 days before
+        self.candles["P" + b[:8]] = hourly(mark - 20 * D, mark + D, vol=1.0)         # 24 x 1 $ in the day window
+        noc = self.run_job()
+        for t in (a, b):
+            self.assertEqual(self.rows()[("ana", t)][1:3], (None, "bez_trgovanja"))
+        self.assertEqual(sorted(self.pools_asked), sorted([a, b]))        # the other pool was looked for first
+        self.assertEqual(noc.low_vol, 1)
+        self.assertEqual(noc.n["bez_trgovanja"], 2)
+
+    def test_stored_pool_silent_and_another_pool_trading_is_ok(self):
+        t, ts = self.one(p0=1.0)
+        mark = ts + 7 * D
+        self.candles["P" + t[:8]] = hourly(mark - 20 * D, mark - 3 * D)
+        self.dex[t] = [{"pairAddress": "P" + t[:8], "liquidity": {"usd": 9e6}},
+                       {"pairAddress": "SMALL", "liquidity": {"usd": 10}},
+                       {"pairAddress": "DEEP", "liquidity": {"usd": 5000}}]
+        self.candles["DEEP"] = hourly(mark - 5 * D, mark + D, close=1.25)
+        noc = self.run_job()
+        ts_, r, st, pool, tries, dalje = self.rows()[("ana", t)]
+        self.assertEqual((st, pool), ("ok", "DEEP"))
+        self.assertAlmostEqual(r, 0.25)
+        self.assertEqual((noc.second, noc.second_ok, noc.req), (1, 1, 2))
+        self.assertEqual(self.gecko_asked, [])                            # DexScreener knew the pools
+
+    def test_gecko_pool_is_asked_only_when_dexscreener_knows_nothing_and_is_counted(self):
+        t, ts = self.one(p0=1.0)
+        self.con.execute("UPDATE tokens SET pair = NULL WHERE token = ?", (t,))
+        self.gecko[t] = "GP"
+        self.candles["GP"] = hourly(ts, NOW, close=0.5)
+        noc = self.run_job()
+        self.assertEqual(self.gecko_asked, [t])
+        self.assertEqual(noc.req, 2)                                      # the pool lookup and its candles
+        self.assertEqual(self.rows()[("ana", t)][2:4], ("ok", "GP"))
+
+    def test_empty_answer_is_no_price_three_tries_three_days_apart(self):
+        t, ts = self.one()
+        self.candles["P" + t[:8]] = []
+        self.run_job()
+        self.assertEqual(self.rows()[("ana", t)], (ts, None, "bez_cijene", "P" + t[:8], 1, NOW + 3 * D))
+        n = len(self.asked)
+        self.run_job(NOW + D)                                             # before dalje_ts: not asked again
+        self.assertEqual(len(self.asked), n)
+        self.run_job(NOW + 3 * D)
+        self.run_job(NOW + 6 * D)
+        self.assertEqual(self.rows()[("ana", t)][4], 3)
+        n = len(self.asked)
+        self.run_job(NOW + 30 * D)                                        # after 3 tries it stays as it is
+        self.assertEqual(len(self.asked), n)
+        self.assertEqual(self.rows()[("ana", t)][2], "bez_cijene")
+
+    def test_a_later_try_that_finds_a_price_replaces_no_price(self):
+        t, ts = self.one()
+        self.candles["P" + t[:8]] = []
+        self.run_job()
+        self.candles["P" + t[:8]] = hourly(ts, NOW + 9 * D, close=3.0)
+        self.run_job(NOW + 3 * D)
+        self.assertEqual(self.rows()[("ana", t)][1:3], (2.0, "ok"))
+        self.assertEqual(self.rows()[("ana", t)][4:], (0, None))
+
+    def test_busy_writes_nothing_and_the_third_in_a_row_ends_the_night(self):
+        ts = []
+        for i in range(5):
+            t, _ = self.one("ana", f"B{i}", age=10 + i)
+            self.candles["P" + t[:8]] = None
+            ts.append(t)
+        noc = self.run_job()
+        self.assertEqual(len(self.asked), 3)
+        self.assertEqual(self.rows(), {})
+        self.assertEqual((noc.none, noc.n["bez_cijene"]), (3, 0))
+        self.assertIn("zauzet", noc.why)
+        self.candles["P" + ts[0][:8]] = hourly(NOW - 30 * D, NOW)        # an answer in between resets the count
+        del self.asked[:]
+        noc = self.run_job()
+        self.assertEqual(len(self.asked), 4)
+        self.assertEqual(len(self.rows()), 1)
+
+    def test_full_answer_later_than_the_mark_writes_nothing_and_asks_for_that_call(self):
+        t, ts = self.one("ana", "DENSE", age=60, p0=1.0)
+        call(self.con, "b1", t, "bruno", NOW - 8 * D, p0=1.0)
+        self.candles["P" + t[:8]] = hourly(NOW - 80 * D, NOW, close=4.0)
+        os.environ["SVJEDODZBA_7D_NOC"] = "1"
+        noc = self.run_job()
+        self.assertEqual(set(self.rows()), {("bruno", t)})               # 1000 candles do not reach ana's mark
+        self.assertEqual(noc.n["ponovi"], 1)
+        os.environ["SVJEDODZBA_7D_NOC"] = "5"
+        self.run_job()
+        self.assertEqual(self.asked[-1][3], ts + 7 * D + H)               # ana's own request
+        self.assertEqual(self.rows()[("ana", t)][1:3], (3.0, "ok"))
+        self.assertEqual(T.ocijeni(hourly(NOW - 10 * D, NOW)[:5], NOW - 30 * D, 1.0, limit=5), ("ponovi", None))
+        self.assertEqual(T.ocijeni(hourly(NOW - 10 * D, NOW)[:5], NOW - 30 * D, 1.0), ("bez_cijene", None))
+
+    def test_first_call_changed_updates_the_row_to_the_new_post(self):
+        t, ts = self.one(age=12, p0=1.0)
+        call(self.con, "second", t, "ana", ts + D, p0=4.0)
+        self.candles["P" + t[:8]] = hourly(NOW - 30 * D, NOW, close=2.0)
+        self.run_job()
+        self.assertEqual(self.rows()[("ana", t)][:2], (ts, 1.0))
+        self.con.execute("UPDATE calls SET bad = 'x' WHERE tweet_id = 'ana-AAA'")   # the first post is thrown out
+        self.run_job()
+        self.assertEqual(self.rows()[("ana", t)][:3], (ts + D, -0.5, "ok"))
+        self.assertEqual(len(self.rows()), 1)
+
+    def test_kol_db_is_never_written_and_a_second_run_is_a_no_op(self):
+        import hashlib
+
+        def digest():
+            with open(self.kol, "rb") as f:
+                return hashlib.sha256(f.read()).hexdigest()
+        for i in range(4):
+            t, ts = self.one("ana", f"K{i}", age=9 + i)
+            self.candles["P" + t[:8]] = hourly(NOW - 30 * D, NOW) if i % 2 else []
+        self.con.commit()
+        dump = list(self.con.execute("SELECT * FROM calls ORDER BY tweet_id"))
+        self.con.close()
+        before = digest()
+        quiet = dict(now=NOW, log=lambda *_: None, sleep=self.slept.append, clock=lambda: NOW, kol_path=self.kol,
+                     path=self.s7)
+        T.job(**quiet)
+        self.assertEqual(digest(), before)                                # byte for byte
+        rows, n = self.rows(), len(self.asked)
+        self.assertEqual(len(rows), 4)
+        T.job(**quiet)
+        self.assertEqual((self.rows(), len(self.asked)), (rows, n))       # a second run asks and writes nothing
+        self.assertEqual(digest(), before)
+        self.assertEqual(sorted(f for f in os.listdir(self._tmp.name) if f.endswith(".db")),
+                         ["kol.db", "svjedodzba.db"])
+        self.con = kstore.connect(self.kol)
+        self.assertEqual(list(self.con.execute("SELECT * FROM calls ORDER BY tweet_id")), dump)
+
+    # -- the window and the neighbours ---------------------------------------------------------------------------------
+    def test_outside_the_night_nothing_is_requested(self):
+        t, _ = self.one()
+        self.candles["P" + t[:8]] = hourly(NOW - 30 * D, NOW)
+        for now in (DAY0 - 1, DAY0 + 5 * H, DAY0 + 6 * H, DAY0 + 12 * H, DAY0 + 22 * H):   # Zagreb 00:59, 06, 07, 13, 23
+            self.assertIsNone(self.run_job(now))
+        self.assertEqual((self.asked, self.rows()), ([], {}))
+        self.assertFalse(os.path.exists(self.s7))
+
+    def test_the_night_ending_mid_run_stops_before_the_next_request(self):
+        for i in range(3):
+            t, _ = self.one("ana", f"N{i}", age=10 + i)
+            self.candles["P" + t[:8]] = hourly(NOW - 30 * D, NOW)
+        self.con.commit()
+        clock = iter([NOW])                                               # the second request would be at 07:00
+        noc = T.job(now=NOW, log=lambda *_: None, sleep=self.slept.append, clock=lambda: next(clock, NOW + 5 * 3600),
+                    kol_path=self.kol, path=self.s7)
+        self.assertEqual((len(self.asked), len(self.rows())), (1, 1))
+        self.assertIn("izvan", noc.why)
+
+    def test_it_waits_while_another_job_holds_the_host(self):
+        t, _ = self.one()
+        self.candles["P" + t[:8]] = hourly(NOW - 30 * D, NOW)
+        held = [2]
+
+        def reserved(url):
+            held[0] -= 1
+            return 100.0 if held[0] >= 0 else 0.0
+        with mock.patch.object(http, "reserved_by_other", reserved), mock.patch.object(http, "cooling", lambda u: 0.0):
+            self.run_job()
+        self.assertEqual(self.slept, [30, 30])
+        self.assertEqual(len(self.rows()), 1)
+
+    def test_the_job_names_itself_for_the_free_path_and_restores_the_shared_settings(self):
+        t, _ = self.one()
+        self.candles["P" + t[:8]] = hourly(NOW - 30 * D, NOW)
+        seen = []
+        keep = vstore.FETCH["gt"]
+
+        def gt(*a):
+            seen.append((http.cg_job(), vstore.GT_TRIES, vstore.DEADLINE[0] > 0))
+            return keep(*a)
+        vstore.FETCH["gt"] = gt
+        tries = vstore.GT_TRIES
+        self.run_job()
+        self.assertEqual(seen, [("svjedodzba", 1, True)])
+        self.assertIn(http.cg_job(), http.CG_NEVER)
+        self.assertEqual((vstore.GT_TRIES, vstore.DEADLINE[0]), (tries, 0.0))
+
+    def test_night_log_and_popis_hold_no_address_and_no_key_name(self):
+        t, ts = self.one("GGMCRYPTO", "LOG", age=12, r24=None)
+        u, _ = self.one("GGMCRYPTO", "LOG2", age=8)
+        self.candles["P" + t[:8]] = hourly(NOW - 30 * D, NOW)
+        self.candles["P" + u[:8]] = hourly(NOW - 30 * D, NOW)
+        noc = self.run_job()
+        text = "\n".join(self.logs)
+        self.assertEqual(noc.fill24, 1)                                   # counted only: calls.r24h stays NULL
+        self.assertEqual(self.con.execute("SELECT r24h FROM calls WHERE token = ?", (t,)).fetchone()[0], None)
+        out = []
+        got = T.popis(now=NOW, log=out.append, kol_path=self.kol, path=self.s7)
+        self.assertEqual(got[0], ("GGMCRYPTO", 1, 2, True))
+        self.assertEqual([g[0] for g in got], list(T.PRVI))
+        text += "\n".join(out)
+        for bad in ("COINGECKO", "API_KEY", "SVJEDODZBA_", t, t[:8], "P" + t[:8]):
+            self.assertNotIn(bad, text)
+        self.assertIn("izmjereno 2", text)
+        self.assertIn("kol_timeline 2", text)
 
 
 if __name__ == "__main__":
