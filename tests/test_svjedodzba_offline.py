@@ -880,6 +880,40 @@ class Kartica(unittest.TestCase):
         self.assertIn("Tjedan dana nakon poziva: 2 od 6 tokena skuplje, 1 se nije trgovalo. <a href=#card>Detalji</a>",
                       S.line(self.clean, self.c7, "hr", NOW))
 
+    def test_one_token_reads_as_one_token_and_the_others_only_when_there_are_others(self):
+        one = [cc("A", 10)]
+        c7 = c7_of(one, {"A": 0.5})
+        en, hr = S.card(one, c7, 1, "en", NOW), S.card(one, c7, 1, "hr", NOW)
+        self.assertIn("<p class=mut>1 token this account called from 2026-12-10 to 2026-12-10, one call per token. "
+                      "Compared with the price at the call, before trading cost.</p>", en)
+        self.assertIn("<p class=mut>In that period the account called 1 token. 1 is counted here.</p>", en)
+        self.assertIn("A week after the call: 1 of 1 token priced higher, 0 not traded.", S.line(one, c7, "en", NOW))
+        self.assertIn("<p class=mut>1 token koji je račun pozvao od 2026-12-10 do 2026-12-10, jedan poziv po tokenu. "
+                      "Uspoređeno s cijenom kod poziva, prije troška trgovanja.</p>", hr)
+        self.assertIn("<p class=mut>U tom je razdoblju račun pozvao 1 token. Ovdje je ubrojen 1.</p>", hr)
+        self.assertIn("Tjedan dana nakon poziva: 1 od 1 tokena skuplje, 0 se nije trgovalo.", S.line(one, c7, "hr", NOW))
+        for html in (en, hr):
+            self.assertNotIn("tokens", html)
+            self.assertNotIn("The others", html)
+            self.assertNotIn("Ostali", html)
+        many = [cc(f"A{i}", 10 + i) for i in range(21)]
+        c7 = c7_of(many, {f"A{i}": 0.5 for i in range(21)})
+        hr, en = S.card(many, c7, 31, "hr", NOW), S.card(many, c7, 31, "en", NOW)
+        self.assertIn("<p class=mut>21 token koji je račun pozvao od ", hr)
+        self.assertIn("<p class=mut>U tom je razdoblju račun pozvao 31 token. Ovdje je ubrojen 21. Ostali nemaju "
+                      "izmjerenu cijenu ili su objavljeni nakon što se cijena već udvostručila.</p>", hr)
+        self.assertIn("<p class=mut>21 tokens this account called from ", en)
+        self.assertIn("<p class=mut>In that period the account called 31 tokens. 21 are counted here. The others had "
+                      "no measured price or were posted after the price had already doubled.</p>", en)
+        self.assertIn("21 of 21 tokens priced higher", S.line(many, c7, "en", NOW))
+        eleven = many[:11]
+        c7 = c7_of(eleven, {f"A{i}": 0.5 for i in range(11)})
+        hr, en = S.card(eleven, c7, 11, "hr", NOW), S.card(eleven, c7, 12, "en", NOW)
+        self.assertIn("<p class=mut>11 tokena koje je račun pozvao od ", hr)   # 11 is not a "1"
+        self.assertIn("<p class=mut>U tom je razdoblju račun pozvao 11 tokena. Ovdje ih je ubrojeno 11.</p>", hr)
+        self.assertIn("called 12 tokens. 11 are counted here. The others had", en)
+        self.assertIn("called 6 tokens. 6 are counted here.</p>", S.card(self.clean, self.c7, 6, "en", NOW))
+
     def test_one_uncovered_old_call_means_no_card_and_no_line(self):
         c7 = dict(self.c7)
         del c7[tok("E")]                                                  # 15 days old, no row
@@ -1154,6 +1188,25 @@ class JavniProfil(_Stranice):
         t = self._table(html)
         return t[t.index("<tbody>") + 7:t.index("</tbody>")]
 
+    def test_called_counts_only_first_calls_inside_the_printed_period(self):
+        d1 = NOW - 25 * D                                                    # ana's oldest clean call, 01:00 UTC
+        call(self.con, "pre1", tok("PRE1"), "ana", d1 - 10 * H, pre=2.0)     # the calendar day BEFORE the period
+        call(self.con, "pre2", tok("PRE2"), "ana", d1 - 20 * H, mx=None, r24=None, r1=None)
+        call(self.con, "bias", tok("BIAS"), "ana", d1 + 3 * D, src="kol_win")   # found afterwards through a winner search
+        call(self.con, "unm", tok("UNM"), "ana", d1 + 2 * D, mx=None, r24=None, r1=None)   # inside, never measured
+        call(self.con, "post", tok("POST"), "ana", NOW - 7 * D + H, pre=3.0)    # after the last counted call (d2)
+        self.con.commit()
+        fill7(self.s7, self.con, "ana")
+        clean = KS.clean_calls(self.con, "ana", now=NOW)
+        k = S.counts(clean, S.seven("ana"), NOW)
+        self.assertEqual((k["n"], k["d1"], k["d2"]), (10, d1, NOW - 7 * D))
+        self.assertEqual(S.called(self.con, "ana", clean, S.seven("ana"), NOW), 12)   # 10 + the late one + UNM
+        os.environ["SVJEDODZBA_JAVNO"] = "ana"
+        en = self.page("ana", "en")
+        self.assertIn("10 tokens this account called from 2026-11-25 to 2026-12-13, one call per token.", en)
+        self.assertIn("In that period the account called 12 tokens. 10 are counted here. The others had no measured "
+                      "price or were posted after the price had already doubled.", en)
+
     def test_not_covered_yet_shows_one_sentence_and_no_line(self):
         fill7(self.s7, self.con, "ana", skip=(tok("AN10"),))                 # a 23-day-old call has no row yet
         os.environ["SVJEDODZBA_JAVNO"] = "ana"
@@ -1349,6 +1402,31 @@ class AppProfil(_Stranice):
         self.assertIn("The list does not say that any single call shown here was paid.", out)
         for hr in ("Svjedodžba", "skuplje", "Njihova objava", "Popis ne govori"):
             self.assertNotIn(hr, out)
+        self.assertNotIn("The others", out)                                  # CookerFlips: 4 called, 4 counted
+        missing, out = english(self.page("ana"))                             # 11 called, 10 counted
+        self.assertIn("In that period the account called 11 tokens. 10 are counted here. The others had no measured "
+                      "price or were posted after the price had already doubled.", out)
+
+    def test_an_account_with_one_call_reads_in_english_without_a_paid_translation(self):
+        import json
+        call(self.con, "s0", tok("SOLO"), "solo", NOW - 10 * D)
+        self.con.execute("INSERT INTO kols (handle, name, followers, score, stats, bot) VALUES (?,?,?,?,?,0)",
+                         ("solo", "Solo", 5000, 30, json.dumps({"measured": 1, "hit_rate": 1.0, "med_max24": 0.3,
+                                                                 "rug_rate": 0.0})))
+        self.con.commit()
+        base = set(english(self.page("solo"))[0])
+        self.assertEqual(fill7(self.s7, self.con, "solo"), 1)
+        hr = self.page("solo")
+        self.assertIn("<p class=ms-hint>1 token koji je račun pozvao od 2026-12-10 do 2026-12-10, jedan poziv po "
+                      "tokenu. Uspoređeno s cijenom kod poziva, prije troška trgovanja.</p>", hr)
+        self.assertIn("<p class=ms-hint>U tom je razdoblju račun pozvao 1 token. Ovdje je ubrojen 1.</p>", hr)
+        missing, out = english(hr)
+        self.assertEqual(sorted(set(missing) - base), [])
+        self.assertIn("Tokens this account called from 2026-12-10 to 2026-12-10: 1, one call per token. Compared with "
+                      "the price at the call, before trading cost.", out)
+        self.assertIn("Tokens the account called in that period: 1. Counted here: 1.", out)   # right for 1 and for 21
+        for word in ("tokens. ", "1 tokens", "1 are", "The others", "Ostali", "koji je"):
+            self.assertNotIn(word, out[out.index("Report card"):out.index("Past measurements")])
 
 
 if __name__ == "__main__":

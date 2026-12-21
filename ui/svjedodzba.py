@@ -31,16 +31,21 @@ TXT = {
         h="Report card: 1 hour, 1 day and 7 days after the call",
         intro="{n} tokens this account called from {d1} to {d2}, one call per token. Compared with the price at the "
               "call, before trading cost.",
+        intro1="{n} token this account called from {d1} to {d2}, one call per token. Compared with the price at the "
+               "call, before trading cost.",
         r1="After 1 hour: {a} higher, {b} lower, {c} without a price.",
         r24="After 1 day: {a} higher, {b} lower, {c} without a price.",
         r7="After 7 days: {a} higher, {b} lower, {t} not traded, {c} without a price.",
         under="Not traded means almost nobody traded the token in the day before the 7-day mark, so it could not be "
               "sold. Without a price means we could not get a price for that moment.",
-        called="In that period the account called {called} tokens. {n} are counted here. The others had no measured "
-               "price or were posted after the price had already doubled.",
+        called="In that period the account called {called} tokens.",
+        called1="In that period the account called {called} token.",
+        counted="{n} are counted here.", counted1="{n} is counted here.",
+        others="The others had no measured price or were posted after the price had already doubled.",
         none="No call older than 7 days with a measured price yet.",
         close="Past measurements, not a forecast. Not financial advice.",
         line="A week after the call: {k} of {n} tokens priced higher, {m} not traded.", details="Details",
+        line1="A week after the call: {k} of {n} token priced higher, {m} not traded.",
         col="7 d", link="report card", cells=("not traded", "measuring", "not yet"),
         mark="Bubblemaps listed this account on {d} among accounts they say were paid repeatedly by one source. "
              "Their finding, not our measurement.", post="Their post ↗",
@@ -50,16 +55,21 @@ TXT = {
         h="Svjedodžba: 1 sat, 1 dan i 7 dana nakon poziva",
         intro="{n} tokena koje je račun pozvao od {d1} do {d2}, jedan poziv po tokenu. Uspoređeno s cijenom kod "
               "poziva, prije troška trgovanja.",
+        intro1="{n} token koji je račun pozvao od {d1} do {d2}, jedan poziv po tokenu. Uspoređeno s cijenom kod "
+               "poziva, prije troška trgovanja.",
         r1="Nakon 1 sata: {a} skuplje, {b} jeftinije, {c} bez cijene.",
         r24="Nakon 1 dana: {a} skuplje, {b} jeftinije, {c} bez cijene.",
         r7="Nakon 7 dana: {a} skuplje, {b} jeftinije, {t} se nije trgovalo, {c} bez cijene.",
         under="Nije se trgovalo znači da dan prije sedmog dana tokenom gotovo nitko nije trgovao, pa ga se nije moglo "
               "prodati. Bez cijene znači da za taj trenutak nismo dobili cijenu.",
-        called="U tom je razdoblju račun pozvao {called} tokena. Ovdje ih je ubrojeno {n}. Ostali nemaju izmjerenu "
-               "cijenu ili su objavljeni nakon što se cijena već udvostručila.",
+        called="U tom je razdoblju račun pozvao {called} tokena.",
+        called1="U tom je razdoblju račun pozvao {called} token.",
+        counted="Ovdje ih je ubrojeno {n}.", counted1="Ovdje je ubrojen {n}.",
+        others="Ostali nemaju izmjerenu cijenu ili su objavljeni nakon što se cijena već udvostručila.",
         none="Još nema poziva starijeg od 7 dana s izmjerenom cijenom.",
         close="Mjerenja iz prošlosti, ne prognoza. Nije financijski savjet.",
         line="Tjedan dana nakon poziva: {k} od {n} tokena skuplje, {m} se nije trgovalo.", details="Detalji",
+        line1="Tjedan dana nakon poziva: {k} od {n} tokena skuplje, {m} se nije trgovalo.",   # "od 1 tokena": as it is
         col="7 d", link="svjedodžba", cells=("nije se trgovalo", "mjeri se", "još ne"),
         mark="Bubblemaps je {d} ovaj račun stavio na popis računa koje je, kako navode, isti izvor plaćao više puta. "
              "To je njihov nalaz, a ne naše mjerenje.", post="Njihova objava ↗",
@@ -173,18 +183,28 @@ def counts(clean, c7, now=None):
 
 
 def called(con, handle, clean, c7, now=None):
-    """Tokens the account called in the card's period, d1 to d2 (first calls above the site floor, whatever their
-    outcome): one per-handle read (ui/kolprati.first_calls). None when there is no card."""
+    """Tokens the account called in the card's printed period, d1 to d2 (first calls above the site floor, whatever
+    their outcome): one per-handle read (ui/kolprati.first_calls). None when there is no card.
+    first_calls reads whole days, so its window starts up to a day before d1: only calls from d1 to d2 are counted.
+    Calls we found afterwards through an outcome-selected source (a winner search: `biased`) are left out, as they
+    are left out of every number of the page: the card's sentence gives two reasons for "the others" (no measured
+    price, posted after the price had doubled) and neither is true of them."""
     k = counts(clean, c7, now)
     if not k:
         return None
     from ui import kolprati as KP
     end = int(k["d2"]) + 1                       # first_calls reads ts < end
     days = max(1, -(-(end - k["d1"]) // DAN))
-    return max(k["n"], len(KP.first_calls(con, handle, now=end + DAN, days=days)))
+    got = KP.first_calls(con, handle, now=end + DAN, days=days)
+    return max(k["n"], sum(1 for c in got if k["d1"] <= c["ts"] <= k["d2"] and not c.get("biased")))
 
 
 # ---------- HTML ------------------------------------------------------------------------------------------------------
+
+def _one(n, lang):
+    """True when the count takes the singular noun: 1 in English; 1, 21, 31 ... (not 11) in Croatian."""
+    return n == 1 if lang == "en" else (n % 10 == 1 and n % 100 != 11)
+
 
 def _day(ts):
     return time.strftime("%Y-%m-%d", time.gmtime(ts))   # the per-call table's own date form, in both languages
@@ -204,7 +224,8 @@ def card(clean, c7, called, lang, now=None, marked=False, app=False):
     if not k:
         return f"{head}{mut}{t['none']}</p>"
     n = k["n"]
-    out = [head, mut + t["intro"].format(n=n, d1=_day(k["d1"]), d2=_day(k["d2"])) + "</p>"]
+    out = [head, mut + t["intro1" if _one(n, lang) else "intro"].format(n=n, d1=_day(k["d1"]), d2=_day(k["d2"]))
+           + "</p>"]
     for key in ("r1", "r24"):
         a, b, c = k[key]
         out.append(p + t[key].format(a=a, b=b, c=c) + "</p>")
@@ -212,7 +233,12 @@ def card(clean, c7, called, lang, now=None, marked=False, app=False):
     out.append(p + t["r7"].format(a=a, b=b, t=q, c=c) + "</p>")
     out.append(mut + t["under"] + "</p>")
     if called is not None:
-        out.append(mut + t["called"].format(called=max(called, n), n=n) + "</p>")
+        m = max(called, n)
+        said = [t["called1" if _one(m, lang) else "called"].format(called=m),
+                t["counted1" if _one(n, lang) else "counted"].format(n=n)]
+        if m > n:                                # "the others" only when there are others
+            said.append(t["others"])
+        out.append(mut + " ".join(said) + "</p>")
     if marked:
         out.append(mut + t["mark_card"] + "</p>")
     out.append(mut + t["close"] + "</p>")
@@ -225,7 +251,7 @@ def line(clean, c7, lang, now=None):
     if not k:
         return ""
     t = TXT[lang]
-    return (f"<p class=mut>{t['line'].format(k=k['r7'][0], n=k['n'], m=k['r7'][2])} "
+    return (f"<p class=mut>{t['line1' if _one(k['n'], lang) else 'line'].format(k=k['r7'][0], n=k['n'], m=k['r7'][2])} "
             f"<a href=#card>{t['details']}</a></p>")
 
 
