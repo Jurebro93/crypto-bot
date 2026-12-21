@@ -29,7 +29,7 @@ process that ends and gives its memory back; this process only keeps the clock. 
   paket   run_paket.py gradi    once a day at 01:20 Zagreb: starter of the graduation data set's build; does nothing
                                 while PAKET_GRADI is off (the default); light, the build itself takes heavy lane a
   svjedodzba7 kol/tjedan.py job once a day at 02:30 Zagreb: what a token cost 7 days after an influencer's call, free
-                                GeckoTerminal only, at most SVJEDODZBA_7D_NOC (100) requests, ends by 05:30; light
+                                GeckoTerminal only, at most SVJEDODZBA_7D_NOC requests (default 0 = off), ends by 05:30; light
   tjedno  report/pregled.py job once a day at 04:30 Zagreb: the owner's weekly text, one closed week a night; light
 
 8.12. (revizija 7.12.): learn, learn6, exits (refit), shadow, masovno, postai, corr, tokenstatus and kolfill are no longer
@@ -474,7 +474,7 @@ VAL2 = [
     ("paket", daily_local, (["run_paket.py", "gradi"], 1, True, 20), "run_paket.py"),
     # The price 7 days after an influencer's call (kol/tjedan.py) into its own svjedodzba.db; kol.db is only read. Free
     # GeckoTerminal only (event_calendar/http.CG_NEVER refuses it the paid key), at most SVJEDODZBA_7D_NOC requests a
-    # night (default 100, 0 = off), gives way to kol/measure and ends by 05:30. Light: it waits on the network.
+    # night (default 0 = off), gives way to kol/measure and ends by 05:30. Light: it waits on the network.
     ("svjedodzba7", daily_local, (["kol/tjedan.py", "job"], 2, True, 30), "kol/tjedan.py"),
     # The owner's weekly text (report/pregled.py): our own databases read-only, no network, one small JSON a week, stops
     # by 05:45. Light until the first night's log line says how long it reads (else: the heavy lane).

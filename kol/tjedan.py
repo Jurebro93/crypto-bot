@@ -17,7 +17,7 @@ Rules:
   - free GeckoTerminal only: the job's name is in event_calendar/http.CG_NEVER, so no call can go to the paid key;
   - kol.db is opened read-only and never written; nothing is deleted anywhere;
   - 01-06 Zagreb only, ends by 05:30, gives way to kol/measure (waits while the host is reserved or cooling);
-  - at most SVJEDODZBA_7D_NOC GeckoTerminal requests a night (default 100; 0 = the job does nothing);
+  - at most SVJEDODZBA_7D_NOC GeckoTerminal requests a night (the owner's switch: default 0 = the job does nothing);
   - per-handle indexed reads, no whole-table sort, so it does not need the heavy lock;
   - a silent stored pool does not prove that the token was not traded (kol/measure resolves `tokens.pair` once):
     before 'bez_trgovanja' or 'bez_cijene' is written, the token's other pool is read with the same rule. Only a pool
@@ -44,7 +44,7 @@ DAN = 86400
 D7 = 7 * DAN
 COVER_S = 9 * DAN        # a call older than this must have a row before the account's card is shown
 LIMIT = 1000             # hourly candles in one answer (about 41 days)
-NOC_DEFAULT = 100        # GeckoTerminal requests a night
+NOC_DEFAULT = 0          # GeckoTerminal requests a night: off until the owner sets SVJEDODZBA_7D_NOC (planned: 100)
 MIN_VOL_DAN = 100.0      # $ traded in the day before the mark; under it the token counts as not traded. Internal,
 #                          never shown; to be checked against the first night's log ("ispod minimuma")
 TRIES = 3                # nights a call without candles is asked again

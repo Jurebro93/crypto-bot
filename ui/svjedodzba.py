@@ -26,6 +26,8 @@ D7 = 7 * DAN
 COVER_S = 9 * DAN                 # = kol/tjedan.COVER_S (the test checks they agree)
 LISTED_ON = (2026, 12, 15)        # the day Bubblemaps published the list (research.bubblemaps.SHEET)
 
+LINK = "style='color:var(--acc);font-weight:600'"   # a link inside a grey line looks like the page's other links
+
 TXT = {
     "en": dict(
         h="Report card: 1 hour, 1 day and 7 days after the call",
@@ -252,7 +254,7 @@ def line(clean, c7, lang, now=None):
         return ""
     t = TXT[lang]
     return (f"<p class=mut>{t['line1' if _one(k['n'], lang) else 'line'].format(k=k['r7'][0], n=k['n'], m=k['r7'][2])} "
-            f"<a href=#card>{t['details']}</a></p>")
+            f"<a href=#card {LINK}>{t['details']}</a></p>")
 
 
 def col7(c, c7, lang, now=None):
@@ -310,4 +312,4 @@ def mark(handle, lang, cls="mut"):
         return ""
     t = TXT[lang]
     return (f"<p class={cls}>{t['mark'].format(d=_date(lang))} "
-            f"<a href=\"{esc(got[1])}\" target=_blank rel=\"nofollow noopener\">{t['post']}</a></p>")
+            f"<a href=\"{esc(got[1])}\" {LINK} target=_blank rel=\"nofollow noopener\">{t['post']}</a></p>")

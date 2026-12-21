@@ -184,7 +184,8 @@ class Posao(unittest.TestCase):
         self.kol = os.path.join(self._tmp.name, "kol.db")
         self.s7 = os.path.join(self._tmp.name, "svjedodzba.db")
         self.con = kstore.connect(self.kol)
-        self._env = {k: os.environ.pop(k, None) for k in ("SVJEDODZBA_7D_NOC", "COINGECKO_API_KEY")}
+        self._env = {k: os.environ.pop(k, None) for k in ("SVJEDODZBA_7D_NOC", "COINGECKO_API_KEY", "KOL_DB")}
+        os.environ["SVJEDODZBA_7D_NOC"] = "100"                           # as the owner turns it on; shipped off
         self._gate = http.GATE_DIR
         http.GATE_DIR = os.path.join(self._tmp.name, "gate")
         self.asked, self.pools_asked, self.gecko_asked = [], [], []
@@ -292,6 +293,17 @@ class Posao(unittest.TestCase):
         # the same definition as every public number: the clean calls of the page, cut at 7 days + 1 hour
         clean = {x["token"] for x in KS.clean_calls(c, "ana", now=NOW) if x["ts"] < NOW - 7 * D - H}
         self.assertEqual(clean, {good, rep})
+
+    def test_shipped_off_the_job_asks_nothing(self):
+        t, _ = self.one()
+        self.candles["P" + t[:8]] = hourly(NOW - 30 * D, NOW)
+        for v in (None, "", "x"):                                        # nothing set, empty, not a number
+            os.environ.pop("SVJEDODZBA_7D_NOC", None)
+            if v is not None:
+                os.environ["SVJEDODZBA_7D_NOC"] = v
+            self.assertEqual(T.cap(), 0)
+            self.assertIsNone(self.run_job())
+        self.assertEqual((self.asked, self.pools_asked, os.path.exists(self.s7)), ([], [], False))
 
     def test_prvi_accounts_come_first_and_the_cap_holds(self):
         for i in range(5):
@@ -917,8 +929,9 @@ class Kartica(unittest.TestCase):
         self.assertEqual(S.col7(self.clean[1], moved, "hr", NOW), "<td class='n mut'>mjeri se</td>")
         line = S.line(self.clean, self.c7, "en", NOW)
         self.assertEqual(line, "<p class=mut>A week after the call: 2 of 6 tokens priced higher, 1 not traded. "
-                               "<a href=#card>Details</a></p>")
-        self.assertIn("Tjedan dana nakon poziva: 2 od 6 tokena skuplje, 1 se nije trgovalo. <a href=#card>Detalji</a>",
+                               "<a href=#card style='color:var(--acc);font-weight:600'>Details</a></p>")
+        self.assertIn("Tjedan dana nakon poziva: 2 od 6 tokena skuplje, 1 se nije trgovalo. "
+                      "<a href=#card style='color:var(--acc);font-weight:600'>Detalji</a>",
                       S.line(self.clean, self.c7, "hr", NOW))
 
     def test_one_token_reads_as_one_token_and_the_others_only_when_there_are_others(self):
@@ -1003,7 +1016,7 @@ class Kartica(unittest.TestCase):
             S.mark("CookerFlips", "en"),
             "<p class=mut>Bubblemaps listed this account on 15 Dec 2026 among accounts they say were paid repeatedly "
             "by one source. Their finding, not our measurement. <a href=\"https://x.com/bubblemaps/status/"
-            "2132883434989404544\" target=_blank rel=\"nofollow noopener\">Their post ↗</a></p>")
+            "2132883434989404544\" style='color:var(--acc);font-weight:600' target=_blank rel=\"nofollow noopener\">Their post ↗</a></p>")
         self.assertIn("Bubblemaps je 15.12.2026. ovaj račun stavio na popis računa koje je, kako navode, isti izvor "
                       "plaćao više puta. To je njihov nalaz, a ne naše mjerenje. <a ", S.mark("cookerflips", "hr"))
         notes = {str(e.get(k)) for e in shillers.entries() for k in ("note", "price") if e.get(k)}
@@ -1035,6 +1048,10 @@ class Kartica(unittest.TestCase):
 
     def test_missing_file_or_table_gives_empty_and_rows_are_read_back(self):
         import sqlite3
+        keep = mock.patch.dict(os.environ)                                # another module may have left KOL_DB set
+        keep.start()
+        self.addCleanup(keep.stop)
+        os.environ.pop("KOL_DB", None)
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(kstore, "DB", os.path.join(tmp, "kol.db")):
             self.assertEqual((S.seven("ana"), S.seven_by_token(tok("A"))), ({}, []))      # no file
             sqlite3.connect(os.path.join(tmp, "svjedodzba.db")).close()
@@ -1215,7 +1232,7 @@ class JavniProfil(_Stranice):
         self.assertIn("Nakon 7 dana: 3 skuplje, 3 jeftinije, 2 se nije trgovalo, 2 bez cijene.", hr)
         # the first-screen line: after the verdict block, before the chart, linking to the card
         line = ("<p class=mut>A week after the call: 3 of 10 tokens priced higher, 2 not traded. "
-                "<a href=#card>Details</a></p>")
+                "<a href=#card style='color:var(--acc);font-weight:600'>Details</a></p>")
         self.assertEqual(en.count(line), 1)
         self.assertLess(en.index("<div class=fp id=follow>"), en.index(line))
         self.assertLess(en.index(line), en.index("<details class=fp-more id=more>"))
