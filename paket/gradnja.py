@@ -71,6 +71,9 @@ RUG_RULE = ("In its first 6 hours the price fell 80% or more within 5 minutes an
 LICENCE = ("Licensed to the named customer for internal research and models. Do not publish or pass on the files. "
            "Credit: MemeSonar, memesonar.app. Prices and market caps: CoinGecko on-chain API (GeckoTerminal). "
            "Historical measurements, not financial advice.")
+# Where a token's first buyers come from, as the files name it (the tracker's own source keys stay inside): the two
+# kinds of read name different accounts as "the buyer", so the files never mix them without saying which is which.
+SOURCE_NAME = {"gecko": "trades", "trades": "trades_30m", "helius": "chain_history"}
 LOWER_BOUND = ("Earlier-record counts cover only tokens in this file. Before December 2026 the file holds a small part "
                "of all graduations, so these counts are lower bounds.")
 
@@ -510,9 +513,10 @@ rank                          1 = the first buyer, up to 10; distinct wallets in
 seconds_after_graduation      seconds from the pool's creation to that wallet's first buy
 buyer_id                      stable id of the wallet
 buyer_is_ordinary_key         1 = an ordinary key, 0 = a program-derived address
-source                        gecko / trades: the buyer is the signer of the transaction (trades of the CoinGecko
-                              on-chain API). helius: the buyer is the owner of the token account that received the
-                              tokens (Solana transaction history). On relayed or bundled buys the two can differ.
+source                        trades (the first trades of the pool) and trades_30m (every trade of its first 30
+                              minutes): the buyer is the signer of the transaction. chain_history (Solana transaction
+                              history): the buyer is the owner of the token account that received the tokens. On
+                              relayed or bundled buys the two can differ.
 buyer_earlier_first10_tokens  tokens in this file where the same wallet was among the first 10 buyers and whose first
                               7 days had ended before this token graduated
 buyer_earlier_2x_7d           of those, how many reached at least 2x their starting price at an hourly close in
@@ -590,7 +594,7 @@ def build(now=None, base=None, db=None, fb=None, log=print):
         since = lt2._since(rows)
         capture = lt2._capture(con)
         created = {r["pool"]: r["created_ts"] for r in rows}
-        fb_src = HK._fb_src(con, set(created))
+        fb_src = {p: SOURCE_NAME.get(k, "other") for p, k in HK._fb_src(con, set(created)).items()}
         fb_rows, by_wallet = {}, {}
         fb_to = None
         if fcon is not None:
