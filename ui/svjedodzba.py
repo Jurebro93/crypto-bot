@@ -173,14 +173,13 @@ def counts(clean, c7, now=None):
 
 
 def called(con, handle, clean, c7, now=None):
-    """Tokens the account called in the card's period (first calls above the site floor, whatever their outcome):
-    one per-handle read (ui/kolprati.first_calls). None when there is no card."""
-    now = now or time.time()
+    """Tokens the account called in the card's period, d1 to d2 (first calls above the site floor, whatever their
+    outcome): one per-handle read (ui/kolprati.first_calls). None when there is no card."""
     k = counts(clean, c7, now)
     if not k:
         return None
     from ui import kolprati as KP
-    end = int(now - D7) + 1                      # first_calls reads ts < end; the sample holds ts <= now - 7 d
+    end = int(k["d2"]) + 1                       # first_calls reads ts < end
     days = max(1, -(-(end - k["d1"]) // DAN))
     return max(k["n"], len(KP.first_calls(con, handle, now=end + DAN, days=days)))
 
