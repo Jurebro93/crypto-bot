@@ -66,7 +66,9 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
                    "stable": "stablecoins (DefiLlama)", "deribit": "options (Deribit)",
                    "binance": "Binance", "bybit": "Bybit", "fng": "Fear & Greed (alternative.me)",
                    "hl_kitovi": "whale positions (Hyperliquid)", "zidovi": "SOL order books",
-                   "cg_vol": "exchange volume (CoinGecko)", "korel": "what moves together"},
+                   "cg_vol": "exchange volume (CoinGecko)", "korel": "what moves together",
+                   "likv": "liquidation heat map (Binance)", "novac": "money supply (Federal Reserve, ECB)",
+                   "likv_test": "the liquidation map's history", "odbijanje": "bounces after a fall (BTC, ETH)"},
             "hr": {"okx": "OKX (funding, open interest, long/short)", "okx_liq": "likvidacije (OKX)",
                    "hyperliquid": "futuresi coina (Hyperliquid)", "coinbase": "Coinbase premija",
                    "cg_global": "dominacija Bitcoina (CoinGecko)", "okx_fhist": "povijest fundinga (OKX)",
@@ -75,7 +77,9 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
                    "deribit": "opcije (Deribit)", "binance": "Binance", "bybit": "Bybit",
                    "fng": "strah i pohlepa (alternative.me)", "hl_kitovi": "pozicije kitova (Hyperliquid)",
                    "zidovi": "knjige naloga za SOL", "cg_vol": "volumen burzi (CoinGecko)",
-                   "korel": "što se s čim poklapa"}}
+                   "korel": "što se s čim poklapa", "likv": "toplinska karta likvidacija (Binance)",
+                   "novac": "novčana masa (Federal Reserve, ECB)", "likv_test": "povijest karte likvidacija",
+                   "odbijanje": "odbijanja nakon pada (BTC, ETH)"}}
 
 T = {
     "en": dict(
@@ -97,9 +101,10 @@ T = {
               "(or buying) when the price moves against them.",
         edu_p="Short explainers for the ideas behind the numbers. Tap a topic to open it.",
         src="Sources: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, Kraken, DefiLlama, CoinGecko, "
-            "alternative.me and FRED (Federal Reserve Bank of St. Louis). Derivatives and order books are read every "
-            "hour, liquidations of Binance and Bybit live, whale positions every six hours, US markets, stablecoins, "
-            "options and exchange volume once a day.",
+            "alternative.me, FRED (Federal Reserve Bank of St. Louis), the Federal Reserve (H.6), the ECB and Bitstamp. "
+            "Derivatives, order books and the liquidation heat map are read every hour, liquidations of Binance and "
+            "Bybit live, whale positions every six hours, US markets, stablecoins, options, exchange volume and the "
+            "money supply once a day.",
         longs="Longs pay", shorts="Shorts pay", axis_l="← shorts pay", axis_r="longs pay →",
         ls_short="← short", ls_long="long →",
         open_more="Open",
@@ -111,6 +116,8 @@ T = {
         fx_surv="New tokens: of the tokens that left the curve in {m}, {p} are alive after 24 hours.",
         fx_surv_lp="New tokens: of the {lp} tokens that left the curve in {m}, {p} are alive after 24 hours.",
         fx_surv_a="How we count",
+        # 14.12. (credit): the one piece of "What moves together" that is CoinGecko's, named above its credit line
+        kor_cg="Volume on the big exchanges: the spot volume of Binance, Coinbase, OKX and Bybit per day.",
         tabs="Chart", tab_dex="Solana volume", tab_fund="Funding", tab_fng="Fear and greed", tab_surv="New tokens",
         long_dex="Solana DEX volume per day", long_fund="Bitcoin funding per day",
         long_fng="Fear and greed index per day", long_surv="New tokens alive after 24 hours, by month",
@@ -158,9 +165,10 @@ T = {
               "(ili kupnja) kad se cijena okrene protiv njih.",
         edu_p="Kratka objašnjenja pojmova iza brojki. Dodirni temu da je otvoriš.",
         src="Izvori: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, Kraken, DefiLlama, CoinGecko, "
-            "alternative.me i FRED (Federal Reserve Bank of St. Louis). Derivati i knjige naloga čitaju se svaki sat, "
-            "likvidacije Binancea i Bybita uživo, pozicije kitova svakih šest sati, američka tržišta, stablecoini, "
-            "opcije i volumen burzi jednom dnevno.",
+            "alternative.me, FRED (Federal Reserve Bank of St. Louis), Federal Reserve (H.6), ECB i Bitstamp. Derivati, "
+            "knjige naloga i toplinska karta likvidacija čitaju se svaki sat, likvidacije Binancea i Bybita uživo, "
+            "pozicije kitova svakih šest sati, američka tržišta, stablecoini, opcije, volumen burzi i novčana masa "
+            "jednom dnevno.",
         longs="Plaćaju longovi", shorts="Plaćaju shortovi", axis_l="← plaćaju shortovi", axis_r="plaćaju longovi →",
         ls_short="← short", ls_long="long →",
         open_more="Otvori",
@@ -171,6 +179,7 @@ T = {
         fx_surv="Novi tokeni: od tokena koji su u {m} izašli s krivulje, nakon 24 sata živo je {p}.",
         fx_surv_lp="Novi tokeni: od {lp} tokena koji su u {m} izašli s krivulje, nakon 24 sata živo je {p}.",
         fx_surv_a="Kako brojimo",
+        kor_cg="Volumen na velikim burzama: dnevni spot volumen Binancea, Coinbasea, OKX-a i Bybita.",
         tabs="Graf", tab_dex="Promet na Solani", tab_fund="Funding", tab_fng="Strah i pohlepa", tab_surv="Novi tokeni",
         long_dex="Promet na Solana DEX-ovima po danu", long_fund="Funding Bitcoina po danu",
         long_fng="Indeks straha i pohlepe po danu", long_surv="Novi tokeni živi nakon 24 sata, po mjesecu",
@@ -446,6 +455,7 @@ MONTH_LOC = {"en": ("January", "February", "March", "April", "May", "June", "Jul
                     "listopadu", "studenome", "prosincu")}
 
 CSS = """
+.kmh{font-size:16px;margin:16px 0 4px}
 .ms{--ms-long:#e0702e;--ms-short:#2a78d6;--ms-ink:var(--acc,#4f46e5);--ms-card:var(--bg,#fff);
 --ms-soft:var(--soft,#f6f7fb);font-variant-numeric:tabular-nums}
 .ms .asof{color:var(--mut);font-size:14px;margin:-6px 0 18px}
@@ -1045,13 +1055,38 @@ def draw(c, lang, keep=False):
 
 # ---------- page --------------------------------------------------------------------------------------------------------
 
-def card_html(c, lang):
+def cg_credit(lang):
+    """The "Data by CoinGecko API" line under a block whose numbers come through the CoinGecko API: the tracker's own
+    helper (ui/longtailpub.credit), '' when it cannot be read (a credit never takes the page down)."""
+    try:
+        from ui import longtailpub
+        return longtailpub.credit(lang)
+    except Exception as e:  # noqa: BLE001
+        print(f"makro situacija: credit: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
+def cg_cards(M, cs):
+    """Keys of the cards whose numbers come through the CoinGecko API today (14.12., credit): Bitcoin dominance always
+    (makrosit/collect.src_cg_global, /global); funding and open interest only while CoinGecko's /derivatives fallback
+    stands in for Binance or Bybit (makrosit/tumac: a late exchange and a fresh cg_deriv reading, as in _late)."""
+    st = M.get("status") or {}
+
+    def late(src):
+        return (st.get(src) or {}).get("stale", True)
+    out = {"dom"}
+    if not late("cg_deriv") and (late("binance") or late("bybit")):
+        out |= {"funding", "oi"}
+    return {k for k in out if k in cs}
+
+
+def card_html(c, lang, credit=False):
     t = T[lang]
     wide = " wide" if c["key"] in WIDE else ""
     sub = f"<span>{esc(c['sub'])}</span>" if c.get("sub") else ""
     keep = c["key"] in KEEP
     charts = "".join(draw(x, lang, keep) for x in c.get("charts") or [])
-    note = f"<p class=mnote>{esc(c['note'])}</p>" if c.get("note") else ""
+    note = (f"<p class=mnote>{esc(c['note'])}</p>" if c.get("note") else "") + (cg_credit(lang) if credit else "")
     return (f"<article class='msc{wide}' id={c['key']}><h3>{esc(c['title'])}</h3>"
             f"<div class=msv><b>{esc(c['value'])}</b>{sub}</div><p class=ml>{esc(c['line'])}</p>{charts}{note}"
             f"<details class=mx><summary><span>{t['explain']}</span><i class=chev aria-hidden=true></i></summary>"
@@ -1130,15 +1165,31 @@ def korel_html(lang, M):
             f"{esc(k['legend_neg'])}</span><span><i class=kgy></i>{esc(k['legend_grey'])}</span></div>")
     concl = "".join(f"<li>{esc(x)}</li>" for x in v["concl"])
     notes = "".join(f"<p class=mnote>{esc(x)}</p>" for x in v["notes"])
+    try:   # 17.12.: the money supply against Bitcoin and the influencers (makrosit/novac.py)
+        from ui import makro_likv
+        money = makro_likv.money_lines(lang, M, M.get("korel"))
+    except Exception as e:  # noqa: BLE001
+        print(f"makro situacija: novac: {type(e).__name__}: {e}"[:200], flush=True)
+        money = []
+    if money:
+        notes += (f"<h3 class=kmh>{esc(makro_likv.TX[lang]['money_h'])}</h3>"
+                  + "".join(f"<p class=mnote>{esc(x)}</p>" for x in money))
     charts = "".join(draw(c, lang) for c in v["charts"])
     links = "".join(f"<a href={h}>{esc(n)}</a>" for h, n in v["links"])
     fig = f"<figure class=ch>{grid}</figure>" if grid else ""
     exp = (f"<details class=mx><summary><span>{esc(k['explain'])}</span><i class=chev aria-hidden=true></i></summary>"
            f"<dl><dt>{esc(k['what'])}</dt><dd>{esc(k['what_txt'])}</dd><dt>{esc(k['warn'])}</dt>"
            f"<dd>{esc(k['warn_txt'])}</dd></dl></details>")
+    # 14.12. (credit): the big exchanges' spot volume is CoinGecko's (makrosit/collect.src_cg_vol): its row, its column
+    # and the volume index chart. The credit names that piece, since the rest of the section has other sources.
+    ex = (any(c.get("rho") is not None and (key.startswith("exvol|") or key.endswith("|exvol0")
+                                            or key.endswith("|tot0") or key.endswith("|tot_f3"))   # 17.12.
+              for key, c in v["cells"].items()) or any(c.get("lb") == k.get("lb_ex") for c in v["charts"]))
+    cred = cg_credit(lang) if ex else ""
+    cred = f"<p class=mnote>{esc(T[lang]['kor_cg'])}</p>{cred}" if cred else ""
     return (f"<h2 class=s id=g-kor>{esc(k['h2'])}</h2><p class=gp>{esc(k['intro'])}</p>"
             f"<section class='msc kor'>" + (f"<ul class=kcl>{concl}</ul>" if concl else "") + notes
-            + f"{fig}<div class=kch>{charts}</div>{exp}"
+            + f"{fig}<div class=kch>{charts}</div>{cred}{exp}"
             f"<p class=kln><b>{esc(k['links'])}:</b> <span class=chips>{links}</span></p></section>")
 
 
@@ -1428,6 +1479,13 @@ def now_tabs(lang, M, cs, mkt, sv):
     if fg:
         tabs.append({"key": "fng", "label": t["tab_fng"], "long": t["long_fng"], "note": t["n_fng"], "ymin": 0,
                      "ymax": 100, "series": [{"kind": "line", "name": t["s_fng"], "fmt": "int", "data": fg}]})
+    try:   # 17.12.: the US M2 and euro area M3 money supply (makrosit/novac.py), monthly
+        from ui import makro_likv
+        money = makro_likv.money_tabs(lang, M)
+    except Exception as e:  # noqa: BLE001 - a tab never takes the chart down
+        print(f"makro situacija: novac: {type(e).__name__}: {e}"[:200], flush=True)
+        money = []
+    tabs.extend(money)
     if sv:
         tabs.append({"key": "surv", "label": t["tab_surv"], "long": t["long_surv"], "ymin": 0,
                      "note": t["n_surv"] + (t["n_part"] if sv.get("partial") else ""),
@@ -1446,8 +1504,10 @@ def now_html(lang, M, cs, mkt, lt):
         v = ((mkt.get("ser") or {}).get("dex") or {}).get(mkt["day"])
         if isinstance(v, (int, float)):
             rows.append(t["fx_dex"].format(v=usd(v, lang), d=day_txt(mkt["day"], lang)))
+    fr = None
     if "funding" in cs:
-        rows.append(t["fx_fund"].format(v=cs["funding"]["value"], s=_first(cs["funding"]["line"])))
+        fr = t["fx_fund"].format(v=cs["funding"]["value"], s=_first(cs["funding"]["line"]))
+        rows.append(fr)
     if "ls" in cs:
         rows.append(t["fx_ls"].format(s=cs["ls"]["line"]))
     sv = survival(lt)
@@ -1458,8 +1518,10 @@ def now_html(lang, M, cs, mkt, lt):
     for r in rows:
         lab, _sep, rest = r.partition(": ")
         li = f"<b>{esc(lab)}</b>: {esc(rest)}"
-        if r is st:
-            li += f" <a href={SURV_PUB[lang]}>{esc(t['fx_surv_a'])} →</a>"
+        if r is st:   # 14.12. (credit): the tracker's number is measured on CoinGecko's on-chain data
+            li += f" <a href={SURV_PUB[lang]}>{esc(t['fx_surv_a'])} →</a>{cg_credit(lang)}"
+        elif r is fr and "funding" in cg_cards(M, cs):   # the funding card's number, with its credit while CoinGecko
+            li += cg_credit(lang)                          # stands in for an exchange (as on the card below)
         items.append(f"<li>{li}</li>")
     try:
         chart = graf.html(NOW_ID, None, {"tabs": now_tabs(lang, M, cs, mkt, sv), "tabs_label": t["tabs"]}, lang)
@@ -1496,8 +1558,19 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
     if late and makro:
         parts.append(f"<p class=ms-late>{esc(t['late'].format(s=', '.join(late)))}</p>")
     parts.append(now_html(lang, M, cs, mkt, lt))
+    try:   # 17.12.: the liquidation heat map (makrosit/likvkarta.py), right under the main chart
+        from ui import makro_likv
+        parts.append(makro_likv.likv_html(lang, M))
+    except Exception as e:  # noqa: BLE001 - the section never takes the page down
+        print(f"makro situacija: karta likvidacija: {type(e).__name__}: {e}"[:200], flush=True)
+    try:   # 18.12.: when BTC and ETH bounced after a fall (makrosit/odbijanje.py)
+        from ui import makro_odb
+        parts.append(makro_odb.odb_html(lang, M))
+    except Exception as e:  # noqa: BLE001 - the section never takes the page down
+        print(f"makro situacija: odbijanja: {type(e).__name__}: {e}"[:200], flush=True)
     # the Hyperliquid whale card stays in view right after the chart, drawn exactly as before (KEEP)
-    kept = "".join(card_html(cs[k], lang) for k in KEEP if k in cs)
+    cg = cg_cards(M, cs)
+    kept = "".join(card_html(cs[k], lang, k in cg) for k in KEEP if k in cs)
     if kept:
         parts.append(f"<div class='ms-g one'>{kept}</div>")
     more = []
@@ -1521,7 +1594,7 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
         if not here:
             continue
         more.append(f"<h2 class=s id=g-{g}>{esc(t[head])}</h2>" + (f"<p class=gp>{esc(t[intro])}</p>" if intro else "")
-                    + "<div class=ms-g>" + "".join(card_html(c, lang) for c in here) + "</div>")
+                    + "<div class=ms-g>" + "".join(card_html(c, lang, c["key"] in cg) for c in here) + "</div>")
     if kor:
         more.append(kor)
     more.append(f"<h2 class=s id=g-edu>{esc(t['g_edu'])}</h2><p class=gp>{esc(t['edu_p'])}</p>{edu_html(lang)}")

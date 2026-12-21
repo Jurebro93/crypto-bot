@@ -91,6 +91,45 @@ class Numbers(unittest.TestCase):
                for k, r in enumerate(rets)]
         return out + [{"token": tok(100 + k), "ts": NOW, "ret": None, "missed": True} for k in range(missed)]
 
+    def test_median_no_longer_decides(self):
+        # 16.12.: often a small loss, now and then a big win: median below zero, mean / interval / newer third above
+        s = K.stats(self.trs([-0.05, -0.05, 0.6] * 8))
+        self.assertLess(s["med"], 0)
+        self.assertGreater(s["mean_x1"], 0)
+        self.assertEqual(s["verdict"], "kopirljivo")
+        # one lucky trade cannot carry it: the mean without the best trade is below zero
+        s = K.stats(self.trs([-0.05] * 23 + [5.0]))
+        self.assertGreater(s["mean"], 0)
+        self.assertLess(s["mean_x1"], 0)
+        self.assertEqual(s["verdict"], "nije")
+
+    def test_estimate_from_his_fills(self):
+        trs = self.trs([0.1] * 10)
+        trs += [{"token": tok(200 + k), "ts": NOW - (20 - k) * D, "ret": None, "missed": True, "his": 0.3}
+                for k in range(20)]
+        trs += [{"token": tok(300 + k), "ts": NOW, "ret": None, "missed": True} for k in range(3)]   # no fills
+        s = K.stats(trs, sf=0.1)
+        self.assertEqual((s["n"], s["n_est"], s["n_missed"], s["n_sig"]), (30, 20, 3, 33))
+        self.assertAlmostEqual(s["mean_meas"], 0.1)
+        self.assertAlmostEqual(s["mean"], (10 * 0.1 + 20 * 0.2) / 30)
+        self.assertEqual(s["verdict"], "kopirljivo")
+        self.assertAlmostEqual(K.stats(trs)["mean"], (10 * 0.1 + 20 * (0.3 - K.EST_FALLBACK)) / 30)
+        self.assertAlmostEqual(K.stats(trs, sf=0.0)["mean"], (10 * 0.1 + 20 * (0.3 - K.RT_FLOOR)) / 30)   # floor
+        # in the plus only on the estimates: not copyable
+        bad = self.trs([-0.1] * 10) + trs[10:]
+        self.assertEqual(K.stats(bad, sf=0.1)["verdict"], "nije")
+        # too few measured copies: too little data, however good the estimates
+        few = self.trs([0.1] * 4) + trs[10:]
+        self.assertEqual(K.stats(few, sf=0.1)["verdict"], "malo")
+
+    def test_shortfall_and_his_gross(self):
+        self.assertEqual(K.shortfall([(5, 0.1)] * (K.EST_MIN_PAIRS - 1)), {})
+        self.assertAlmostEqual(K.shortfall([(5, 0.1)] * K.EST_MIN_PAIRS)[5], 0.1)
+        self.assertEqual(K.shortfall([(30, 0.0)] * K.EST_MIN_PAIRS), {30: K.RT_FLOOR})
+        self.assertAlmostEqual(K.his_gross({"px0": 1.0, "sell_px": 1.5, "sell_ts": 9}), 0.5)
+        self.assertIsNone(K.his_gross({"px0": 1.0, "sell_px": 1.5, "sell_ts": None}))
+        self.assertIsNone(K.his_gross({"px0": 1.0, "sell_px": 5000.0, "sell_ts": 9}))
+
     def test_verdicts(self):
         s = K.stats(self.trs([0.1, 0.2, 0.05, 0.15] * 6))
         self.assertEqual((s["verdict"], s["n"], s["n_sig"]), ("kopirljivo", 24, 24))
@@ -181,7 +220,11 @@ class Pass(unittest.TestCase):
         b = res[("novcanik", wal("bad"))]
         self.assertTrue(all(b[d]["verdict"] == "nije" for d in K.DELAYS))
         dk = res[("novcanik", wal("dark"))]
-        self.assertEqual((dk[5]["n_missed"], dk[5]["n_sig"], dk[5]["verdict"]), (24, 24, "malo"))
+        # 16.12.: no print to copy at, but his own fills are known: every copy is estimated from them (his +50 % minus
+        # the shortfall measured on "good" and "bad"), counted apart; without a single measured copy: too little data
+        self.assertEqual((dk[5]["n_missed"], dk[5]["n_est"], dk[5]["n_sig"], dk[5]["verdict"]), (0, 24, 24, "malo"))
+        self.assertIsNone(dk[5]["mean_meas"])
+        self.assertIn("5", meta["shortfall"])
         self.assertNotIn(("novcanik", MM), res)            # an unscored wallet is a price, not a source
         gi = res[("influencer", "good")]
         for d in K.DELAYS:

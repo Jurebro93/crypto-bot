@@ -212,6 +212,21 @@ def snapshot(now=None, path=None, market_path=None):
         kr = fresh("korel")
         if kr:
             M["korel"] = kr
+        if fresh("likv"):   # 17.12.: the liquidation heat map (makrosit/likvkarta.py), the maps themselves in kv
+            from makrosit import likvkarta
+            try:
+                M["likv"] = likvkarta.stored_map(con)
+            except sqlite3.Error:
+                pass
+        lt = C.latest(con, "likv_test")[1]   # nightly; its history never goes stale in a day
+        if lt:
+            M["likv_test"] = lt
+        nv = C.latest(con, "novac")[1]       # monthly numbers: the last good reading, whatever its age
+        if nv:
+            M["novac"] = nv
+        ob = C.latest(con, "odbijanje")[1]   # 18.12.: nightly, years of history: the last good run
+        if ob:
+            M["odb"] = ob
         sb = fresh("stable")
         if sb:
             M["stable"] = sb

@@ -1259,7 +1259,7 @@ class Hackathon(HkBase):
                                 f"first value about {H._date(NOW + 5 * 86400, 'en')}"))
         self.assertEqual(t[3], ("being filled", "rugged in their first 6 hours", "known for 2,085 of 2,100"))
         self.assertEqual(t[4], ("being filled", "from a wallet that graduated a token before",
-                                "known for 11,320 of 11,398"))
+                                "creator read for 11,320 of 11,398"))   # 14.12.: read, not "known" (see below)
         lead = hk_part(html, "answers", "numbers")
         self.assertNotIn("50%", lead)
         self.assertNotIn("30%", lead)
@@ -1458,13 +1458,25 @@ class HackathonJobs(HkBase):
     def test_solana_lines_only_when_the_data_is_there(self):
         en = hk_text(self.page("en"))
         sol = en[en.index("How Solana is used"):en.index("For the judges")]
+        # 14.12. (judge check): "known for 13,826 graduations" stood next to the tracker's "whose creator we know
+        # (n = 12,471)": the first is how many were read, the second the tracker's own count of known creators
+        self.block["creators"]["n_known"] = 10100
+        en = hk_text(self.page("en"))
+        sol = en[en.index("How Solana is used"):en.index("For the judges")]
         self.assertIn("The creator wallet of a pump.fun token is read from its bonding-curve account, 100 tokens per "
-                      "call. A wallet is checked to be an ordinary wallet before it is listed. The creator is known "
-                      "for 11,320 graduations so far.", sol)
+                      "call. A wallet is checked to be an ordinary wallet before it is listed. The creator was read "
+                      "for 11,320 graduations so far. A creator wallet is known for 10,100 of them.", sol)
+        self.assertNotIn("The creator is known for", sol)
         self.assertIn("pump.fun migrations per day are counted on Solana; for the sample days (12) every migration "
                       "was read (2,900) to check how many graduations we found.", sol)
         hr = hk_text(self.page("hr"))
-        self.assertIn("Kreator je dosad poznat za 11.320 bondanja.", hr)
+        self.assertIn("Kreator je dosad pročitan za 11.320 bondanja. Novčanik kreatora poznat je za 10.100 od njih.",
+                      hr)
+        for known in (None, 0, 11321, "x"):                           # no count, or one that cannot be right
+            self.block["creators"]["n_known"] = known
+            sol = hk_text(self.page("en"))
+            self.assertIn("The creator was read for 11,320 graduations so far. pump.fun migrations", sol)
+            self.assertNotIn("A creator wallet is known for", sol)
         self.assertIn("za uzorkovane dane (12) pročitana je svaka migracija (2.900)", hr)
         self.block["cohort"].update(chain_days=0, chain_n=0)          # no sample day read yet: the short sentence
         en = hk_text(self.page("en"))

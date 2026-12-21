@@ -43,7 +43,7 @@ def _svg(groups, names, w=640, h=300):
 
 NA = "\u2013"   # an empty cell: nothing observed at that age yet (never "100%" of nobody, never "Nonex")
 LAUNCHPADS = "pump.fun, letsbonk and bags"
-CREDIT = '<a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a>'
+CREDIT = '<a href="https://www.coingecko.com/en/api/">Data by CoinGecko API</a>'
 
 
 def _cell(c, n_old=None):

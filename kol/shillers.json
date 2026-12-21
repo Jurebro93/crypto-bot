@@ -1,5 +1,5 @@
 {
- "_comment": "Telegram kanali i X računi koje je Nicholas plaćao za shillanje (njegova tablica Shilleri_telegram.xlsx, 4.11.2026). Svi su označeni 'plaćeni shill': prate se kao i ostali KOL-ovi, ali ne ulaze u dobre KOL-ove, praćenje uživo ni copy trading dok ne dokažu rezultate (kol/shillers.py). price/note su iz njegove tablice.",
+ "_comment": "Telegram kanali i X računi koje je Nicholas plaćao za shillanje (njegova tablica Shilleri_telegram.xlsx, 4.11.2026). Svi su označeni 'plaćeni shill': prate se kao i ostali KOL-ovi, ali ne ulaze u dobre KOL-ove, praćenje uživo ni copy trading dok ne dokažu rezultate (kol/shillers.py). price/note su iz njegove tablice. Od 16.12.2026 (vlasnik) i 59 X računa iz tablice Bubblemapsa od 15.12.2026 (sheet 'Bubblemaps 15.12.2026': plaćeni iz jednog izvora prema njihovoj istrazi, price je njihov iznos); isto pravilo, prate se i ne promoviraju dok se ne dokažu.",
  "entries": [
   {
    "sheet": "Gem imfluencers",
@@ -762,6 +762,537 @@
    ],
    "price": "For 100$ + 1% supply we completely agree / 2 posts on twitter",
    "pay_wallet": "g5mBHk5TUr4FxFv5E1fZCyQejLdQh4xUj7S8QyZzm6x"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "trading_axe"
+   ],
+   "price": "275.000 $ ukupno (125.000 $ početno, 50.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "cupseyy"
+   ],
+   "price": "225.000 $ ukupno (75.000 $ početno, 50.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "cookerFlips"
+   ],
+   "price": "200.000 $ ukupno (30.000 $ početno, 30.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "zinceth"
+   ],
+   "price": "158.334 $ ukupno (75.000 $ početno, 41.667 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "HopiumPapi"
+   ],
+   "price": "150.000 $ ukupno (30.000 $ početno, 30.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "Dior100x"
+   ],
+   "price": "140.460 $ ukupno (50.000 $ početno, 30.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "octoseaa"
+   ],
+   "price": "120.000 $ ukupno (40.000 $ početno, 20.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "ilyunow"
+   ],
+   "price": "115.000 $ ukupno (25.000 $ početno, 30.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "thokani"
+   ],
+   "price": "110.673 $ ukupno (15.000 $ početno, 20.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "real_y22"
+   ],
+   "price": "110.000 $ ukupno (25.000 $ početno, 25.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "imsheepsol"
+   ],
+   "price": "104.850 $ ukupno (10.000 $ početno, 10.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "astaso1"
+   ],
+   "price": "100.000 $ ukupno (70.000 $ početno, 30.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "0xHeme"
+   ],
+   "price": "100.000 $ ukupno (25.000 $ početno, 25.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "Foreskinnnnn"
+   ],
+   "price": "95.000 $ ukupno (40.000 $ početno, 15.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "daumenxyz"
+   ],
+   "price": "90.000 $ ukupno (30.000 $ početno, 30.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "ieatjeets"
+   ],
+   "price": "85.003 $ ukupno (25.000 $ početno, 25.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "hdegroott"
+   ],
+   "price": "80.000 $ ukupno (20.000 $ početno, 20.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "pxblocito"
+   ],
+   "price": "80.000 $ ukupno (20.000 $ početno, 20.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "Chairman_DN"
+   ],
+   "price": "79.660 $ ukupno (20.000 $ početno, 15.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "kmoney"
+   ],
+   "price": "70.400 $ ukupno (10.000 $ početno, 20.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "CirrusNFT"
+   ],
+   "price": "70.000 $ ukupno (20.000 $ početno, 25.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "PUNISHEDJINGTAO"
+   ],
+   "price": "68.125 $ ukupno (15.000 $ početno, 15.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "sized_in"
+   ],
+   "price": "60.003 $ ukupno (20.000 $ početno, 20.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "ZoomerOracle"
+   ],
+   "price": "60.000 $ ukupno (15.000 $ početno, 15.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "JoeyMoose"
+   ],
+   "price": "58.800 $ ukupno (10.000 $ početno, 15.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "missoralways"
+   ],
+   "price": "55.000 $ ukupno (15.000 $ početno, 20.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "UniswapVillain"
+   ],
+   "price": "53.000 $ ukupno (5.000 $ početno, 12.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "CryptoDevinL"
+   ],
+   "price": "52.000 $ ukupno (25.000 $ početno, 25.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "Marcellxmarcell"
+   ],
+   "price": "50.000 $ ukupno (50.000 $ početno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "4pfcoyote"
+   ],
+   "price": "50.000 $ ukupno (20.000 $ početno, 10.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "SoloFNF"
+   ],
+   "price": "50.000 $ ukupno (10.000 $ početno, 10.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "shaams"
+   ],
+   "price": "49.000 $ ukupno (10.000 $ početno, 13.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "anglio"
+   ],
+   "price": "46.500 $ ukupno (1.500 $ početno, 15.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "shahh"
+   ],
+   "price": "45.000 $ ukupno (15.000 $ početno, 15.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "spunosounds"
+   ],
+   "price": "45.000 $ ukupno (15.000 $ početno, 10.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "barneytheboi"
+   ],
+   "price": "42.500 $ ukupno (12.500 $ početno, 10.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "jimbotrading"
+   ],
+   "price": "42.500 $ ukupno (12.500 $ početno, 10.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "ArcNikolas"
+   ],
+   "price": "40.000 $ ukupno (20.000 $ početno, 10.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "xet"
+   ],
+   "price": "40.000 $ ukupno (10.000 $ početno, 10.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "Pattyice"
+   ],
+   "price": "35.000 $ ukupno (5.000 $ početno, 10.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "slingoorio"
+   ],
+   "price": "32.500 $ ukupno (10.000 $ početno, 7.500 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "supercontraa"
+   ],
+   "price": "31.116 $ ukupno (7.500 $ početno, 5.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "Xscharo"
+   ],
+   "price": "30.000 $ ukupno (30.000 $ početno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "wenmoonsolana_"
+   ],
+   "price": "30.000 $ ukupno (10.000 $ početno, 10.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "Niczzy"
+   ],
+   "price": "30.000 $ ukupno (10.000 $ početno, 10.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "kaosxbt"
+   ],
+   "price": "28.000 $ ukupno (10.000 $ početno, 5.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "untaxxable"
+   ],
+   "price": "25.001 $ ukupno (10.000 $ početno, 5.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "cousincrypt0"
+   ],
+   "price": "25.000 $ ukupno (20.000 $ početno, 5.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "nyhrox"
+   ],
+   "price": "21.272 $ ukupno (5.000 $ početno, 5.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "Latuche95"
+   ],
+   "price": "21.000 $ ukupno (7.000 $ početno, 7.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "atom_xyz"
+   ],
+   "price": "20.000 $ ukupno (10.000 $ početno, 5.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "lbexplorer"
+   ],
+   "price": "20.000 $ ukupno (5.000 $ početno, 5.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "0GAntD"
+   ],
+   "price": "15.000 $ ukupno (15.000 $ početno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "ottabag"
+   ],
+   "price": "15.000 $ ukupno (5.000 $ početno, 5.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "Advyth"
+   ],
+   "price": "14.250 $ ukupno (1.750 $ početno, 2.500 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "Megga"
+   ],
+   "price": "12.000 $ ukupno (6.000 $ početno, 6.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "henn100x"
+   ],
+   "price": "12.000 $ ukupno (4.000 $ početno, 4.000 $ mjesečno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "alxcooks"
+   ],
+   "price": "5.000 $ ukupno (5.000 $ početno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
+  },
+  {
+   "sheet": "Bubblemaps 15.12.2026",
+   "tg": [],
+   "x": [
+    "qtdegen"
+   ],
+   "price": "5.000 $ ukupno (5.000 $ početno)",
+   "note": "Bubblemaps 15.12.2026: KOL-ovi koje opetovano plaća isti izvor, istraga u tijeku (x.com/bubblemaps/status/2132883434989404544); iznosi su iz njihove tablice"
   }
  ]
 }

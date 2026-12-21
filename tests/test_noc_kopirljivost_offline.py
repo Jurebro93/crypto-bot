@@ -128,7 +128,7 @@ class NocKopirljivost(Pass):
     def test_stale_cursor_starts_over(self):
         con = K.connect(self.out)
         K._kv(con, "rad", {"hi": NOW - K.RESUME_S - 10, "done": 999})
-        con.execute("INSERT INTO kp_rad VALUES ('novcanik', 'x', 5, 't', 1, 0.5, 0.03, 1, NULL)")
+        con.execute("INSERT INTO kp_rad VALUES ('novcanik', 'x', 5, 't', 1, 0.5, 0.03, 1, NULL, NULL)")
         con.commit()
         con.close()
         _res, meta = self._run(self.out)

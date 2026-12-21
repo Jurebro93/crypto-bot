@@ -28,8 +28,18 @@ The copier (pre-declared, the same for every source)
 Numbers per (source, delay): signals, missed, under 30k, priced n, median / mean net return, share in plus, the 90 %
 interval of the mean (kopija.boot_ci: the cluster bootstrap over token x day), the mean of the NEWER third of the
 priced trades. Verdict: "kopirljivo" = at least MIN_N priced, at most half missed, the interval's low end above zero,
-the median above zero and the newer third in the plus (it has to hold on later days too); "premalo podataka" below
-those counts; else "nije kopirljivo". Nothing here selects sources for trading and no real-money path reads it.
+the mean without the single best trade above zero (one lucky trade cannot carry it) and the newer third in the plus
+(it has to hold on later days too); "premalo podataka" below those counts; else "nije kopirljivo". Nothing here
+selects sources for trading and no real-money path reads it.
+16.12. (vlasnik, "Da" to: "popravim ta dva pravila"): (1) the median is no longer a condition: a wallet that often
+loses a little and now and then wins a lot had a median below zero with the mean, its interval and the newer third
+all above zero (27 such wallets at 5 s on 15.12.); the guard against one trade carrying the mean is the mean without
+the best trade. (2) A wallet copy we have no price for (65 % of the signals on 15.12.) is ESTIMATED when his own fills
+are known (wallets.db / insajderi.db positions: his first buy and first sale, SOL per token): his gross return to his
+first sale minus the SHORTFALL measured in the same pass on the trades priced both ways (median of his gross minus our
+net, per delay, at least EST_MIN_PAIRS pairs, else EST_FALLBACK; never under RT_FLOOR). Estimated copies are counted
+apart (n_est; the measured-only mean is mean_meas) and only what has no price and no fill of his stays "missed". A
+source needs MEAS_MIN+ measured copies ("premalo podataka" below) and must be in the plus on the measured ones alone.
 
 Heavy (every stored price of every source's tokens): run_wallets.py kopirljivost --night, 01-06 Zagreb, once a day,
 bounded by BUDGET_S; a cut pass is a fixed pseudo-random sample of tokens and says "djelomično".
@@ -52,6 +62,9 @@ ENTRY_TOL_S = 60            # the price point may be at most this much later tha
 YOUNG_S = 24 * H            # an unsold buy younger than this at the end of the data is not judged yet
 MIN_N = 20
 MAX_MISSED = 0.5
+EST_MIN_PAIRS = 10          # trades priced both ways (ours and his fills) needed to measure the shortfall of a delay
+EST_FALLBACK = 0.08         # shortfall without enough pairs: 15.12. replay entry -0.6, exit -4.0, cost -3.0 points
+MEAS_MIN = 5                # measured copies a source needs at least; the measured ones alone must be in the plus
 CALL_TP, CALL_SL, CALL_HOLD_S = 0.15, 0.20, 3600   # league/copy DATA_TP 15 %, DEFAULT_SL -20 %, DATA_HOLD_S
 EXIT_GAP_S = kopija.EXIT_GAP_S
 SIZE_SOL = kopija.SIZE_SOL
@@ -68,7 +81,7 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS kopirljivost (
     verdict TEXT, updated INTEGER, PRIMARY KEY (kind, source, delay));
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS kp_rad (kind TEXT, source TEXT, delay INTEGER, token TEXT, ts INTEGER, ret REAL, cost REAL,
-    lag REAL, flag TEXT);
+    lag REAL, flag TEXT, his REAL);
 CREATE INDEX IF NOT EXISTS kp_rad_src ON kp_rad (kind, source, delay);"""
 CHUNK_MINTS = int(os.environ.get("KOPIRLJIVOST_CHUNK", "3000"))   # tokens whose prints are in memory at once
 RESUME_S = 20 * 3600     # a pass stopped this recently is continued (the same night), else started over
@@ -85,9 +98,17 @@ def db_path():
     return os.path.join(os.path.dirname(os.path.abspath(wstore.DB)), "kopirljivost.db")
 
 
+MIGRATE = (("kp_rad", "his", "REAL"), ("kopirljivost", "n_est", "INTEGER"), ("kopirljivost", "mean_meas", "REAL"),
+           ("kopirljivost", "mean_x1", "REAL"))
+
+
 def connect(path=None):
     con = sqlite3.connect(path or db_path(), timeout=30)
     con.executescript(SCHEMA)
+    for table, col, typ in MIGRATE:   # 16.12.: the estimate's columns on an older file
+        if col not in {r[1] for r in con.execute(f"PRAGMA table_info({table})")}:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    con.commit()
     return con
 
 
@@ -260,12 +281,14 @@ def call_trade(mint, t0, delay, tok, sol_usd, hi, fee=None, size=SIZE_SOL, floor
 def wallet_trade(w, ep, delay, tok, sol_usd, hi, fee=None):
     """One wallet position as copied, the same shape as call_trade (kopija.copy_trade, his exit: rule "on")."""
     ep = _ep_of(ep)
+    his = his_gross(ep)
     t = kopija.copy_trade(w, ep, delay, "on", tok, sol_usd, fee, SIZE_SOL, RT_FLOOR, hi, gap=ENTRY_TOL_S)
     if t is None:
-        return {"token": ep["mint"], "ts": ep["t0"] + delay, "ret": None, "missed": True}
+        return {"token": ep["mint"], "ts": ep["t0"] + delay, "ret": None, "missed": True, "his": his}
     if t["open"] and hi - ep["t0"] < YOUNG_S:
         return {"token": ep["mint"], "ts": t["ts"], "ret": None, "young": True}
-    out = {"token": ep["mint"], "ts": t["ts"], "cost": t["cost"], "lag": t["lag"], "mc": t["mc"], "ret": None}
+    out = {"token": ep["mint"], "ts": t["ts"], "cost": t["cost"], "lag": t["lag"], "mc": t["mc"], "ret": None,
+           "his": his}
     if t["mc"] is not None and t["mc"] < MIN_MC:
         out["under"] = True
     elif t["ret"] is None:
@@ -275,30 +298,58 @@ def wallet_trade(w, ep, delay, tok, sol_usd, hi, fee=None):
     return out
 
 
+def his_gross(ep):
+    """His return from his first buy to his first sale (his fills, SOL per token), None when either is unknown, the
+    position is still open, or the pair is not a believable price (kopija.price_flag's spirit: x1000 / -99.9 %)."""
+    px0, px1 = ep.get("px0"), ep.get("sell_px")
+    if not ep.get("sell_ts") or not px0 or not px1 or px0 <= 0 or px1 <= 0:
+        return None
+    r = px1 / px0 - 1
+    return r if -0.999 < r < 1000 else None
+
+
+def shortfall(pairs):
+    """{delay: our shortfall behind his gross} from [(delay, his gross - our net)] of the trades priced both ways."""
+    by = {}
+    for d, x in pairs:
+        if x is not None:
+            by.setdefault(d, []).append(x)
+    return {d: max(RT_FLOOR, statistics.median(v)) for d, v in by.items() if len(v) >= EST_MIN_PAIRS}
+
+
 # ---------- the numbers ------------------------------------------------------------------------------------------------
 
-def stats(trs, min_n=MIN_N, b=B):
-    """One (source, delay): the counts, the numbers and the verdict (see the module text). Returns in fractions."""
+def stats(trs, min_n=MIN_N, b=B, sf=None):
+    """One (source, delay): the counts, the numbers and the verdict (see the module text). Returns in fractions.
+    sf: the shortfall of this delay measured in the pass (shortfall()); None = EST_FALLBACK."""
     young = sum(1 for t in trs if t.get("young"))
     under = sum(1 for t in trs if t.get("under"))
-    missed = sum(1 for t in trs if t.get("missed"))
-    ok = sorted((t for t in trs if t.get("ret") is not None), key=lambda t: t["ts"])
+    meas = [t for t in trs if t.get("ret") is not None]
+    gap = max(RT_FLOOR, sf if sf is not None else EST_FALLBACK)
+    est = [{"token": t["token"], "ts": t["ts"], "ret": t["his"] - gap, "est": True} for t in trs
+           if t.get("missed") and t.get("his") is not None]
+    missed = sum(1 for t in trs if t.get("missed")) - len(est)
+    ok = sorted(meas + est, key=lambda t: t["ts"])
     n_sig = len(trs) - young - under
     r = [t["ret"] for t in ok]
-    s = {"n_sig": n_sig, "n_missed": missed, "n_under": under, "n_open": young, "n": len(ok),
+    rm = [t["ret"] for t in meas]
+    s = {"n_sig": n_sig, "n_missed": missed, "n_under": under, "n_open": young, "n": len(ok), "n_est": len(est),
          "med": statistics.median(r) if r else None, "mean": statistics.fmean(r) if r else None,
+         "mean_meas": statistics.fmean(rm) if rm else None,
+         "mean_x1": (sum(r) - max(r)) / (len(r) - 1) if len(r) > 1 else None,
          "win": sum(1 for x in r if x > 0) / len(r) if r else None, "ci_lo": None, "ci_hi": None, "newer_mean": None,
-         "cost_med": statistics.median(t["cost"] for t in ok) if ok else None,
-         "lag_med": statistics.median(t["lag"] for t in ok) if ok else None}
+         "cost_med": statistics.median(t["cost"] for t in meas) if meas else None,
+         "lag_med": statistics.median(t["lag"] for t in meas) if meas else None}
     if len(ok) >= 3:
         new = r[len(r) - max(1, len(r) // 3):]
         s["newer_mean"] = statistics.fmean(new)
         ci = kopija.boot_ci(ok, b=b)
         if ci:
             s["ci_lo"], s["ci_hi"] = ci[0] / 100, ci[1] / 100
-    if len(ok) < min_n or (n_sig and missed / n_sig > MAX_MISSED):
+    if len(ok) < min_n or (n_sig and missed / n_sig > MAX_MISSED) or len(meas) < MEAS_MIN:
         s["verdict"] = "malo"
-    elif (s["ci_lo"] is not None and s["ci_lo"] > 0 and s["med"] > 0 and (s["newer_mean"] or 0) > 0):
+    elif (s["ci_lo"] is not None and s["ci_lo"] > 0 and (s["mean_x1"] or 0) > 0 and (s["newer_mean"] or 0) > 0
+          and (s["mean_meas"] or 0) > 0):
         s["verdict"] = "kopirljivo"
     else:
         s["verdict"] = "nije"
@@ -331,13 +382,14 @@ def _order_key(m):
 
 def _row(kind, src, d, t):
     flag = "y" if t.get("young") else "u" if t.get("under") else "m" if t.get("missed") else None
-    return (kind, src, d, t.get("token"), int(t.get("ts") or 0), t.get("ret"), t.get("cost"), t.get("lag"), flag)
+    return (kind, src, d, t.get("token"), int(t.get("ts") or 0), t.get("ret"), t.get("cost"), t.get("lag"), flag,
+            t.get("his"))
 
 
 def _trade_of(r):
     """A stored kp_rad row (without kind, source, delay) -> the trade dict stats() reads."""
-    token, ts, ret, cost, lag, flag = r
-    t = {"token": token, "ts": ts, "ret": ret, "cost": cost, "lag": lag}
+    token, ts, ret, cost, lag, flag = r[:6]
+    t = {"token": token, "ts": ts, "ret": ret, "cost": cost, "lag": lag, "his": r[6] if len(r) > 6 else None}
     if flag == "y":
         t["young"] = True
     elif flag == "u":
@@ -420,7 +472,8 @@ def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None, wo
         finally:
             pr.close()
         if work is not None:
-            work.executemany("INSERT INTO kp_rad VALUES (?,?,?,?,?,?,?,?,?)", rows)
+            work.executemany("INSERT INTO kp_rad (kind, source, delay, token, ts, ret, cost, lag, flag, his) "
+                             "VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
             _kv(work, "rad", {"hi": hi, "done": done, "last": order[done - 1] if done else None})
             work.commit()
         else:
@@ -431,19 +484,28 @@ def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None, wo
             break
     meta["tokens"] = done
     res = {}
+    # 16.12.: our shortfall behind his own fills, per delay, on the wallet copies priced both ways (the estimate)
+    if work is not None:
+        sf = shortfall(work.execute("SELECT delay, his - ret FROM kp_rad WHERE kind = 'novcanik' AND ret IS NOT NULL "
+                                    "AND his IS NOT NULL"))
+    else:
+        sf = shortfall((d, x[6] - x[2]) for (kind, _s), by in trades.items() if kind == "novcanik"
+                       for d, lst in by.items() for x in lst if x[2] is not None and len(x) > 6 and x[6] is not None)
+    meta["shortfall"] = {str(d): round(v, 4) for d, v in sf.items()}
     if work is not None:
         key, acc = None, []
-        for r in work.execute("SELECT kind, source, delay, token, ts, ret, cost, lag, flag FROM kp_rad "
+        for r in work.execute("SELECT kind, source, delay, token, ts, ret, cost, lag, flag, his FROM kp_rad "
                               "ORDER BY kind, source, delay"):
             if (r[0], r[1], r[2]) != key:
                 if key is not None:
-                    res.setdefault(key[:2], {})[key[2]] = stats([_trade_of(x) for x in acc])
+                    res.setdefault(key[:2], {})[key[2]] = stats([_trade_of(x) for x in acc], sf=sf.get(key[2]))
                 key, acc = (r[0], r[1], r[2]), []
             acc.append(r[3:])
         if key is not None:
-            res.setdefault(key[:2], {})[key[2]] = stats([_trade_of(x) for x in acc])
+            res.setdefault(key[:2], {})[key[2]] = stats([_trade_of(x) for x in acc], sf=sf.get(key[2]))
     else:
-        res = {k: {d: stats([_trade_of(x) for x in v.get(d, [])]) for d in DELAYS} for k, v in trades.items()}
+        res = {k: {d: stats([_trade_of(x) for x in v.get(d, [])], sf=sf.get(d)) for d in DELAYS}
+               for k, v in trades.items()}
     for k, v in res.items():
         for d in DELAYS:
             v.setdefault(d, stats([]))
@@ -476,10 +538,12 @@ def save(res, meta, path=None, con=None):
         now = meta["ts"]
         for (kind, src), by in res.items():
             for d, s in by.items():
-                con.execute("INSERT OR REPLACE INTO kopirljivost VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                con.execute("INSERT OR REPLACE INTO kopirljivost (kind, source, delay, n_sig, n_missed, n_under, "
+                            "n_open, n, med, mean, win, ci_lo, ci_hi, newer_mean, cost_med, lag_med, verdict, updated, "
+                            "n_est, mean_meas, mean_x1) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (kind, src, d, s["n_sig"], s["n_missed"], s["n_under"], s["n_open"], s["n"], s["med"],
                              s["mean"], s["win"], s["ci_lo"], s["ci_hi"], s["newer_mean"], s["cost_med"], s["lag_med"],
-                             s["verdict"], now))
+                             s["verdict"], now, s.get("n_est"), s.get("mean_meas"), s.get("mean_x1")))
         con.execute("INSERT OR REPLACE INTO kv VALUES ('zadnji', ?)", (json.dumps(meta),))
         if not meta.get("partial"):
             con.execute("INSERT OR REPLACE INTO kv VALUES ('zadnji_potpun', ?)", (json.dumps(now),))
@@ -560,6 +624,21 @@ def last_run(path=None):
         con.close()
 
 
+def copyable(delay=30, path=None, limit=None):
+    """Wallets "kopirljivo" at `delay` in the last stored pass, best low end of the interval first (16.12., vlasnik:
+    the demo copies them; kol/chainwatch follows them so their buys reach it). [] without the file."""
+    con = kopija._ro(path or db_path())
+    if con is None:
+        return []
+    try:
+        rows = kopija._q(con, "SELECT source FROM kopirljivost WHERE kind = 'novcanik' AND delay = ? AND verdict = "
+                              "'kopirljivo' ORDER BY ci_lo DESC, source" + (f" LIMIT {int(limit)}" if limit else ""),
+                         (delay,))
+        return [r[0] for r in rows]
+    finally:
+        con.close()
+
+
 def for_source(kind, source, path=None):
     """{delay: row dict} stored for one source, {} when none."""
     con = kopija._ro(path or db_path())
@@ -577,7 +656,8 @@ def for_source(kind, source, path=None):
 
 def box(kind, source, path=None):
     """The small "Kopirljivost" box for the wallet / influencer page (ui/redak Html), "" when nothing is stored.
-    Plain words: per delay the median after cost and the verdict; no formulas, weights or thresholds."""
+    Plain words: per delay the average after cost and the verdict; no formulas, weights or thresholds. 16.12.: the
+    average, not the median (the verdict no longer asks the median), and how many copies were estimated."""
     try:
         by = for_source(kind, source, path)
     except Exception:  # noqa: BLE001 - a page never breaks on this box
@@ -593,18 +673,19 @@ def box(kind, source, path=None):
         v = r["verdict"]
         n = r["n"] or 0
         reason = (f"{n} {'kopiranje' if n % 10 == 1 and n % 100 != 11 else 'kopiranja'} s cijenom"
+                  + (f" (od toga {r['n_est']} procijenjeno iz njegovih cijena)" if r.get("n_est") else "")
                   + (f", {r['n_missed']} bez cijene" if r.get("n_missed") else ""))
-        med = r.get("med")
+        avg = r.get("mean")
         items.append({"name": f"Kasnimo {DELAY_HR[d]}", "reason": reason,
-                      "value": rd.pct(med, 1, frac=True) if med is not None else "–",
-                      "value_tone": rd.tone(med) if med is not None else None,
+                      "value": rd.pct(avg, 1, frac=True) if avg is not None else "–",
+                      "value_tone": rd.tone(avg) if avg is not None else None,
                       "sub": VERDICT_HR.get(v, v),
                       "sub_tone": {"kopirljivo": "pos", "nije": "neg"}.get(v, "mut")})
     if not items:
         return ""
     word = headline({d: (by.get(d) or {}).get("verdict") for d in DELAYS})
     return (rd.section("Kopirljivost")
-            + rd.raw(f'<p class="ms-hint">{rd.h(word)}. Što bismo zaradili po tradeu (medijan) da ga kopiramo s '
+            + rd.raw(f'<p class="ms-hint">{rd.h(word)}. Što bismo u prosjeku zaradili po tradeu da ga kopiramo s '
                      "kašnjenjem, nakon stvarnog troška kupnje i prodaje.</p>")
             + rd.rows(items) + _fresh_line(by, path))
 

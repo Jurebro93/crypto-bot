@@ -7,13 +7,20 @@ Order of work, the cheap step first:
   a. the input must be base58 that decodes to 32 bytes, else "invalid" and no call of any kind;
   b. the tracker's database (read only): the token's graduation pool and its fate with the tracker's rule (0 calls);
   c. not in the database: one CoinGecko call for the token's pools and one for the graduation pool's hourly candles;
-  d. Solana: one getMultipleAccounts (mint, pool, pump.fun bonding-curve account) on the public RPC;
+  d. Solana: one getMultipleAccounts (mint, pool, pump.fun bonding-curve account) on the public RPC, sent once more
+     when the node does not answer in time;
   e. the cohort numbers from ui.longtailpub.summary() (no second pass over the database).
 
-Budget (module state, in memory only): one try per request, no sleep, 6 s CoinGecko / 4 s RPC timeout, 8 s per check;
+Budget (module state, in memory only): one try per CoinGecko request; the Solana read is one read, sent once more
+inside the same 4 s when the node does not answer in time; no sleep, 6 s CoinGecko / 4 s RPC timeout, 8 s per check;
 cache per confirmed mint 5 min (Solana part 60 s); 400 uncached checks per UTC day; 2 live checks at a time; 30 live
 checks per visitor per hour (a salted hash of the visitor, never stored or logged); breakers after 2 CoinGecko / 3 RPC
 failures in a row pause that source for 10 min; a bot never triggers a live call.
+A Solana read that was answered is kept per confirmed token for 10 min (at most 300 tokens, in memory): when a later
+check of the same token has no read of its own (the node did not answer, or no read was sent), that earlier read is
+shown with the time it was made, never as "now", and it decides nothing about the token's state. In the result:
+solana.read_ts (when it was read) and solana.reused = "recent" (the 60 s cache), "earlier" (kept read, no request
+sent now) or "no_answer" (kept read, the request sent now was not answered); neither key on a read made now.
 
 Never: SOLANA_RPC_URL (the real-money RPC), a signature, a trade, a wallet address in the result (the input when it is
 not a mint, authorities, holders), the API key in any output, a weight or formula in the text.
@@ -31,6 +38,7 @@ pacing read (same key). Only into a database that already exists, never created 
 count in memory and it is written a little later (no new storage).
 """
 import base64
+import collections
 import hashlib
 import importlib
 import json
@@ -55,9 +63,18 @@ RISKY_EXT = ("permanentDelegate", "transferFeeConfig", "transferHook", "defaultA
              "pausableConfig")
 CG_TIMEOUT_S = 6.0
 RPC_TIMEOUT_S = 4.0
+# 14.12. (judge check): the public node now and then does not answer in time (8 of 32 page loads, each lost after
+# the whole RPC_TIMEOUT_S). The first try gets RPC_TRY_S; when it times out, the same read is sent once more with
+# what is left of RPC_TIMEOUT_S, so the answer never takes longer than before.
+RPC_TRY_S = 2.5
+RPC_RETRY_MIN_S = 0.5   # no second try with less time than this left
 TOTAL_S = 8.0
 CACHE_S = 300
 RPC_CACHE_S = 60
+# 14.12. (judge check, second round): two tries still leave loads without an answer from the node. The Solana part of
+# the last answered read of a token is kept this long and shown, with its own time, when a later check has none.
+LAST_READ_S = 600
+LAST_READ_N = 300   # tokens whose last read is kept; the oldest read leaves first
 DAY_CAP = 400
 CONCURRENT = 2
 VISITOR_HOUR = 30
@@ -69,7 +86,7 @@ PATH_MAX = 200
 BOT_RE = re.compile(r"bot|crawl|spider|preview|fetch|facebookexternalhit|whatsapp", re.I)   # 8.12.: link previews of a
 # shared ?token= check link (Facebook, Instagram, WhatsApp) carry none of the five words
 ADDR_RE = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
-CREDIT = "Powered by CoinGecko API (https://www.coingecko.com/en/api/) · onchain reads: Solana mainnet public RPC"
+CREDIT = "Data by CoinGecko API (https://www.coingecko.com/en/api/) · onchain reads: Solana mainnet public RPC"
 STATES = ("graduated", "on_curve", "not_launchpad", "not_token", "invalid", "not_indexed", "unavailable", "busy")
 
 _lock = threading.Lock()
@@ -80,7 +97,7 @@ _st = {}
 
 def _fresh_state():
     return {"day": None, "n": {"checks": 0, "cg": 0, "rpc": 0, "cached": 0, "refused": 0}, "uncached": 0,
-            "cache": {}, "visitors": {},
+            "cache": {}, "visitors": {}, "last": collections.OrderedDict(),
             "brk": {"cg": {"fails": 0, "until": 0.0}, "rpc": {"fails": 0, "until": 0.0}}}
 
 
@@ -312,9 +329,10 @@ def _urlopen(req, timeout):
 class _Fail(Exception):
     """A failed outside call; `brk` says whether it counts toward the breaker (429, 5xx, timeout, no network)."""
 
-    def __init__(self, brk=True):
+    def __init__(self, brk=True, slow=False):
         super().__init__("unavailable")
         self.brk = brk
+        self.slow = slow   # 14.12.: no answer within the timeout (the one failure the Solana read tries again)
 
 
 def _read(fetch, req, timeout):
@@ -325,8 +343,9 @@ def _read(fetch, req, timeout):
         if e.code == 404:
             return {"data": []}
         raise _Fail(e.code == 429 or e.code >= 500) from None
-    except (urllib.error.URLError, TimeoutError, OSError):
-        raise _Fail(True) from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        slow = isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
+        raise _Fail(True, slow) from None
     except (ValueError, TypeError, AttributeError):
         raise _Fail(False) from None
 
@@ -539,11 +558,20 @@ def _live_cg(mint, fetch, deadline, now, calls):
 def _live_rpc(mint, pool, curve, fetch, deadline, calls):
     """{"is_mint", "slot", "token_program", "mint_auth", "freeze_auth", "risky_ext", "pool_program", "curve"}."""
     keys = [mint] + [k for k in (pool, curve) if k]
-    t = min(RPC_TIMEOUT_S, deadline - time.monotonic())
+    end = min(deadline, time.monotonic() + RPC_TIMEOUT_S)   # both tries end where the one read ended before
+    t = min(RPC_TRY_S, end - time.monotonic())
     if t < 0.3:
         raise _Fail(False)
+    params = [keys, {"encoding": "jsonParsed", "commitment": "confirmed"}]
     calls["rpc"] += 1
-    r = _rpc(fetch, "getMultipleAccounts", [keys, {"encoding": "jsonParsed", "commitment": "confirmed"}], t)
+    try:
+        r = _rpc(fetch, "getMultipleAccounts", params, t)
+    except _Fail as e:
+        t = end - time.monotonic()
+        if not e.slow or t < RPC_RETRY_MIN_S:
+            raise
+        calls["rpc"] += 1   # a second request went out: counted like the first
+        r = _rpc(fetch, "getMultipleAccounts", params, t)
     vals = r.get("value") or []
     if len(vals) != len(keys):
         raise _Fail(True)
@@ -1061,8 +1089,9 @@ def _cached(mint, now):
     with _lock:
         ent = dict(_st["cache"].get(mint) or {})
     cg = ent["cg"][1] if ent.get("cg") and now - ent["cg"][0] < CACHE_S else None
-    rpc = ent["rpc"][1] if ent.get("rpc") and now - ent["rpc"][0] < RPC_CACHE_S else None
-    return cg, rpc
+    rpc, read_ts = (ent["rpc"][1], ent["rpc"][0]) if ent.get("rpc") and now - ent["rpc"][0] < RPC_CACHE_S \
+        else (None, None)
+    return cg, rpc, read_ts
 
 
 def _store(mint, now, cg=None, rpc=None):
@@ -1077,6 +1106,25 @@ def _store(mint, now, cg=None, rpc=None):
             e["rpc"] = (now, rpc)
 
 
+def _keep_read(mint, now, sol):
+    """Remember the Solana part of a read the node answered, for a confirmed token only (what the result shows of it:
+    slot, curve, programs, authority flags; no address). At most LAST_READ_N tokens, the oldest read leaves first."""
+    with _lock:
+        d = _st["last"]
+        d.pop(mint, None)
+        d[mint] = (now, dict(sol))
+        while d and (len(d) > LAST_READ_N or not 0 <= now - next(iter(d.values()))[0] <= LAST_READ_S):
+            d.popitem(last=False)
+
+
+def _kept_read(mint, now):
+    """(time of the read, its Solana part) of the last answered read of this token, or None when there is none or
+    it is older than LAST_READ_S."""
+    with _lock:
+        e = _st["last"].get(mint)
+    return (e[0], dict(e[1])) if e and 0 <= now - e[0] <= LAST_READ_S else None
+
+
 def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
     from ui import longtailpub as LT
     if by_pool:   # our own links: the token comes only from the pools table, never from outside
@@ -1088,7 +1136,7 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
     else:
         mint = addr
     db = _db_token(con, mint) if con is not None else None
-    cg_part, rpc_part = _cached(mint, now)
+    cg_part, rpc_part, read_ts = _cached(mint, now)   # read_ts: when the Solana part of the cache was read
     top5 = None
     used_cache = rpc_part is not None or (db is None and cg_part is not None)
 
@@ -1178,6 +1226,10 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
         res["mint"] = mint
         res["solana"] = {k: rpc_part[k] for k in ("slot", "curve", "pool_program", "mint_auth", "freeze_auth",
                                                    "risky_ext", "token_program")}
+        if need_rpc:
+            _keep_read(mint, now, res["solana"])
+        else:   # the check's short memory (RPC_CACHE_S): not read in this answer, so it carries its own time
+            res["solana"].update(read_ts=int(read_ts), reused="recent")
         cv = rpc_part.get("curve")
         if db is None and res["state"] in (None, "not_indexed", "on_curve"):
             if cv == "open":
@@ -1190,6 +1242,15 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
         out = _reset_keep(res, now, res["state"])
         out["calls"]["cached"] = used_cache
         return out
+    if rpc_part is None:
+        # 14.12. (judge check, second round): no Solana read in this answer. The last answered read of this token,
+        # at most LAST_READ_S old, is shown with its own time. It comes after the state is settled: an earlier read
+        # never decides whether the token is on the curve or graduated. "no_answer": a request went out just now and
+        # the node did not answer it; "earlier": none was sent (reads paused, a limit, no time left).
+        kept = _kept_read(mint, now)
+        if kept:
+            res["solana"] = dict(kept[1], read_ts=int(kept[0]),
+                                 reused="no_answer" if res["calls"]["rpc"] else "earlier")
 
     if res["mint"]:   # cache only what is confirmed as a token (a pasted wallet never enters the cache)
         keep_cg = need_cg and cg_part is not None and cg_part["cand"] in ("graduated", "not_launchpad") \
@@ -1249,12 +1310,18 @@ T = {
         "cond": "Of {lp} graduations still alive at {age}, {parts}. Sample: {sample}.",
         "cond_part": "{p} were still alive at {to} (n = {n} still followed at {to})",
         "and": " and ",
-        "sim": "Graduations with a similar start ({lp}, {b} at graduation): {parts} (n = {n}; {sample}).",
+        # 14.12. (judge check): n is the size of the group; each share is counted from when we first saw each one
+        "sim": "Graduations with a similar start ({lp}, {b} at graduation): {parts} ({n} similar graduations, each "
+               "counted from when we first saw it; {sample}).",
         "sim24": "{p} were alive after a day",
         "sim168": "{p} after 7 days",
         "sample": "{lp} graduations tracked since {d}",
         "sample_nod": "{lp} graduations the tracker measured",
         "sol": "Read from Solana now (slot {slot}): {what}{auth}.",
+        # 14.12. (judge check, second round): a read that was not made in this answer says when it was made
+        "sol_at": "Read from Solana at {at} UTC (slot {slot}), {ago}: {what}{auth}.",
+        "sol_ago_s": "{n} s ago", "sol_ago_min": "{n} min ago",
+        "sol_no_answer": "The Solana node did not answer just now.",
         "sol_curve_complete": "the pump.fun bonding curve is complete",
         "sol_curve_open": "the token is still on the pump.fun bonding curve",
         "sol_curve_unknown": "the bonding-curve account could not be read",
@@ -1369,12 +1436,16 @@ T = {
         "cond": "Od bondanja s launchpada {lp} koja su bila živa u dobi od {age}, {parts}. Uzorak: {sample}.",
         "cond_part": "{p} ih je bilo živo i nakon {to} (n = {n} još praćenih u dobi od {to})",
         "and": " i ",
-        "sim": "Bondanja sa sličnim početkom ({lp}, {b} pri bondanju): {parts} (n = {n}; {sample}).",
+        "sim": "Bondanja sa sličnim početkom ({lp}, {b} pri bondanju): {parts} (sličnih bondanja: {n}, svako "
+               "brojeno od trenutka kad smo ga prvi put vidjeli; {sample}).",
         "sim24": "{p} ih je bilo živo nakon jednog dana",
         "sim168": "{p} nakon 7 dana",
         "sample": "bondanja s launchpada {lp} praćena od {d}",
         "sample_nod": "bondanja s launchpada {lp} koja je tracker izmjerio",
         "sol": "Pročitano sa Solane upravo sada (slot {slot}): {what}{auth}.",
+        "sol_at": "Pročitano sa Solane u {at} UTC (slot {slot}), {ago}: {what}{auth}.",
+        "sol_ago_s": "prije {n} s", "sol_ago_min": "prije {n} min",
+        "sol_no_answer": "Solana čvor upravo sada nije odgovorio.",
         "sol_curve_complete": "pump.fun bonding krivulja je završena",
         "sol_curve_open": "token je još na pump.fun bonding krivulji",
         "sol_curve_unknown": "račun bonding krivulje nije se mogao pročitati",
@@ -1516,7 +1587,9 @@ def headline(res, lang="en"):
             parts.append(t["not_sample"])
         return ", ".join(parts) + "."
     if st == "on_curve":
-        slot = (res.get("solana") or {}).get("slot")
+        sol = res.get("solana") or {}
+        # a read kept from an earlier check ("earlier", "no_answer") did not decide this state: its slot is not named
+        slot = sol.get("slot") if sol.get("reused") in (None, "recent") else None
         return t["on_curve"].format(slot=t["on_curve_slot"].format(slot=_num(slot, lang)) if slot else "")
     if st == "not_indexed":
         return t["not_indexed_grad"] if (res.get("solana") or {}).get("curve") == "complete" else t["not_indexed"]
@@ -1552,7 +1625,15 @@ def _sol_reason(res, lang):
     if s.get("risky_ext"):
         auth += t["risky"].format(ext=", ".join(s["risky_ext"]))
     risky = bool(s.get("mint_auth") or s.get("freeze_auth") or s.get("risky_ext"))
-    return t["sol"].format(slot=_num(s.get("slot"), lang), what=t["sol_join"].join(bits), auth=auth), risky
+    what = t["sol_join"].join(bits)
+    if s.get("reused"):   # a read of an earlier check: the time it was made and how long ago, never "now"
+        ts = s.get("read_ts") or 0
+        age = max(0, int((res.get("checked_ts") or ts) - ts))
+        ago = t["sol_ago_s"].format(n=age) if age < 60 else t["sol_ago_min"].format(n=age // 60)
+        text = t["sol_at"].format(at=time.strftime("%H:%M:%S", time.gmtime(ts)), slot=_num(s.get("slot"), lang),
+                                  ago=ago, what=what, auth=auth)
+        return text + (" " + t["sol_no_answer"] if s["reused"] == "no_answer" else ""), risky
+    return t["sol"].format(slot=_num(s.get("slot"), lang), what=what, auth=auth), risky
 
 
 def _about(v, lang):
@@ -1777,8 +1858,10 @@ def main(argv=None):
         print(f"calls: CoinGecko {c['cg']}, Solana RPC {c['rpc']}" + (", cache used" if c["cached"] else ""))
         print(CREDIT)
     if network_fail:
-        print("Could not reach CoinGecko or the Solana RPC from this machine. Check the network and try again.",
-              file=sys.stderr)
+        # 15.12.: the usual cause on a keyless run is the public API's limit (right after the sample load), not the
+        # network, so the line says both and what to do
+        print("Could not read live data: the public API asked to slow down, or CoinGecko or the Solana RPC could not "
+              "be reached from this machine. Wait a minute and run the same command again.", file=sys.stderr)
         return 2
     return 0
 

@@ -1,5 +1,45 @@
 [
  {
+  "datum": "2026-12-18",
+  "naslov": "Makro situacija: kad se cijena odbila nakon pada (BTC i ETH)",
+  "tekst": "Na stranici makro situacije je novi odjeljak za Bitcoin i Ethereum od 2021.: svaki dan kad je cijena bila 10 % ili više ispod vrha zadnjih 30 dana, je li prvo porasla 10 % ili pala za još toliko. Uz to piše jesu li funding, promet, strah i pohlepa, dubina pada i novčana masa tih dana išta najavili, uz provjeru na novijim godinama, te kako ti znakovi izgledaju danas. Prvi rezultat: nijedan znak nije prošao provjeru, pa se dno iz ovih brojki ne može pouzdano pogoditi. Sve je povijesno mjerenje, nije financijski savjet."
+ },
+ {
+  "datum": "2026-12-17",
+  "naslov": "Makro situacija: toplinska karta likvidacija, M2 i M3",
+  "tekst": "Na stranici makro situacije je nova toplinska karta likvidacija za BTC i SOL u tri razdoblja (24 sata, 7 dana i 30 dana): pokazuje na kojim cijenama bi se prisilno zatvorile pozicije s posuđenim novcem. Karta je procjena iz javnih podataka burze, uz nju su stvarne razine najvećih računa s Hyperliquida, a ispod piše kako je cijena u prošlosti išla prema većoj gomili likvidacija i je li ta razlika pouzdana. Glavni graf ima dvije nove kartice, novčanu masu M2 (SAD) i M3 (eurozona), a tablica veza sada uspoređuje i novčanu masu s Bitcoinom od 2015., ukupnu vrijednost kripto tržišta i gomile likvidacija s ostalim podacima. Sve je povijesno mjerenje, nije financijski savjet."
+ },
+ {
+  "datum": "2026-12-16",
+  "naslov": "Kopirljivost novčanika: prosjek umjesto medijana i procjena iz njegovih cijena",
+  "tekst": "Okvir Kopirljivost na stranici novčanika sada pokazuje što bismo u prosjeku zaradili po kopiji nakon troška. Novčanik koji često malo izgubi, a ponekad puno zaradi, više se ne odbacuje samo zbog medijana; jedan sretan trade i dalje ne može sam nositi ocjenu. Kopije za koje nemamo cijenu procjenjuju se iz njegovih vlastitih cijena kupnje i prodaje, umanjeno za izmjereni zaostatak kopije, i posebno se broje."
+ },
+ {
+  "datum": "2026-12-15",
+  "naslov": "Hackathon: jasnija poruka kad provjera tokena čeka javni API",
+  "tekst": "Kad se provjera tokena pokrene iz terminala odmah nakon učitavanja uzorka, javni API zna zatražiti kratku stanku. Poruka sada to i kaže i savjetuje da se ista naredba ponovi za minutu, a README to navodi u koraku 5."
+ },
+ {
+  "datum": "2026-12-14",
+  "naslov": "Stranice coina i makro situacija: izvor podataka i ispravne poveznice",
+  "tekst": "Na stranici coina ime influencera vodi na njegovu stranicu samo kad ona postoji, pa više nema poveznica koje završe greškom. Ispod grafa cijene piše odakle su dnevne svijeće, a uz graf, popis burzi i dijelove makro situacije koji dolaze s CoinGecka stoji oznaka „Data by CoinGecko API”. Odjeljak o bondanju naveden je u bloku „Više”. Na trackeru je objašnjeno zašto se broj živih nakon 7 dana malo razlikuje među dijelovima stranice, provjera tokena kad Solana čvor ne odgovori pokaže zadnje čitanje s vremenom kad je napravljeno, a stranica novčanika ima rečenicu o tome kako čitati novčanik koji je među prvim kupcima mnogih bondanja."
+ },
+ {
+  "datum": "2026-12-14",
+  "naslov": "Hackathon: jasnije stranice pred predaju",
+  "tekst": "Na stranici za suce demo video je sada gumb odmah ispod naslova, a uvod kaže da se preživljavanje nakon 30, 60 i 90 dana još skuplja (prva vrijednost oko 5. siječnja 2027.). Oznaka izvora „Data by CoinGecko API” stoji ispod svakog dijela trackera i stranica pobjednika koji prikazuje brojke. Provjera tokena čitanje sa Solane pokuša još jednom kad čvor ne odgovori na vrijeme. Svaki okvir s izmjerenim postocima u sebi ima „Not financial advice”, a nekoliko naslova i rečenica točnije kaže što brojke broje: kreatori, prvi kupci, živi nakon 7 dana i holderi."
+ },
+ {
+  "datum": "2026-12-14",
+  "naslov": "Hackathon ključ samo za hackathon projekt",
+  "tekst": "Makro stranica i istraživanje novčanika od 14.12. čitaju CoinGecko podatke našim vlastitim ključem, pa hackathon ključ koristi samo Graduation Survival Tracker. Stranica potrošnje poziva to sada i navodi."
+ },
+ {
+  "datum": "2026-12-14",
+  "naslov": "Hackathon: demo video, prezentacija i oznaka izvora podataka",
+  "tekst": "Na stranici za suce je poveznica na demo video (2:50), a prezentacija je u repozitoriju kao PDF. Uz podatke na trackeru, provjeri tokena i svim hackathon stranicama stoji oznaka izvora „Data by CoinGecko API”. Upute za pokretanje iz terminala imaju četiri slike sa stranice, a probno učitavanje bez ključa drži se ograničenja javnog API-ja i nastavlja gdje je stalo."
+ },
+ {
   "datum": "2026-12-11",
   "naslov": "Blog: tražilica i kategorija Sigurnost",
   "tekst": "Na vrhu bloga je tražilica: upiši riječ (npr. kvantno, rug pull, porez) i odmah vidiš članke koji odgovaraju. Nova kategorija Sigurnost skuplja članke o kvantno otpornim kriptovalutama, zatrovanim adresama i lažnim pozivima podrške."
