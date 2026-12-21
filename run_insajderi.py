@@ -5,9 +5,13 @@ one owner, can WE copy them at our constraints (bonded, MC >= 5M) and the "pamet
     python3 run_insajderi.py once [--credits N]    after a deploy (start.sh, ~10 min, ops.heavy): existing data first,
                                                    Helius at most 40 % of the day's cap
     python3 run_insajderi.py night [--credits N]   01-06 Zagreb (ops.heavy --night), at most once in 20 h
-    python3 run_insajderi.py incr [--credits N]    light: new events of the last 2 days, no Helius by default
+    python3 run_insajderi.py incr [--credits N]    light: new events of the last 2 days, Helius at most 10 % of the cap
     python3 run_insajderi.py report                the log lines and output/insajderi.md, output/pametni_novac.md
     python3 run_insajderi.py budget                the Helius day cap and what was spent today
+
+14.12. (val 2, helius-poslovi): with "helius_samo_noc" true in insajderi/config.json only the night pass reads the
+chain (the deep set's tokens first); once and incr then spend no Helius while the last night pass is younger than
+30 h, and fall back to the shares above when it is older. --credits N always reads.
 
 20.11. (2): once / night / incr run as child processes, "--stage a" (events, Helius), "--stage b" (the list, the copy
 tests), "--stage c" (trending, smart money, kol, the lines), so each starts fresh (see stages()); INSAJDERI_STAGES=0

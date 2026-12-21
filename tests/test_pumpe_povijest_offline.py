@@ -184,9 +184,10 @@ class Backfill(unittest.TestCase):
         d18 = calendar.timegm((2026, 11, 18, 3, 0, 0))
         d21 = calendar.timegm((2026, 11, 21, 0, 30, 0))
         self.assertEqual(store.helius_cap(c, d20), (250000, "punjenje povijesti do 20.11."))
-        self.assertEqual(store.helius_cap(c, d21)[0], 60000)   # 20.11.: the backfill ended a day after it began
-        self.assertEqual(store.helius_cap(c, d26)[0], 60000)
-        self.assertEqual(store.helius_cap(c, d18)[0], 60000)
+        # 14.12. (val 2, helius-poslovi): helius_day 60000 -> 16000 (today's measured need, night pass only)
+        self.assertEqual(store.helius_cap(c, d21)[0], 16000)   # 20.11.: the backfill ended a day after it began
+        self.assertEqual(store.helius_cap(c, d26)[0], 16000)
+        self.assertEqual(store.helius_cap(c, d18)[0], 16000)
         self.assertEqual((store.effective(c, d20)["pass_max_s"]["once"], store.effective(c, d20)["incr_share"]),
                          (1800, 0.2))
         self.assertEqual((store.effective(c, d26)["pass_max_s"]["once"], store.effective(c, d26)["incr_share"]),
