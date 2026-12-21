@@ -1,0 +1,351 @@
+"""prijekupnje step 1 (21.12.2026), offline: the numbers, the base table, the job and the owner's list.
+
+No look-ahead (buyers, base, creator; the base never includes the graduation day), one earlier token bought by three
+wallets counts once, service and off-curve addresses are not counted, silence (no pool, program-derived creator,
+unknown creator, no first-buyer rows, two pool rules, missing or locked files), no wallet in what is stored, the
+creator count gate (statement trace), the job imports nothing of ui.* and starts no thread, the pool query matches
+the Graduation card's.
+"""
+import io
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import unittest
+from contextlib import redirect_stdout
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+
+import run_prijekupnje as RP  # noqa: E402
+import test_prijekupnje_uzorak as U  # noqa: E402
+from longtail import lt2  # noqa: E402
+from prijekupnje import izracun, spremi  # noqa: E402
+
+DAY = 86400
+
+
+def _src(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def _run(fn, *a, **k):
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        fn(*a, **k)
+    return buf.getvalue()
+
+
+class Brojevi(U.World):
+    def za(self, mint=U.MINT, web=False, rates=None, baza=True):
+        lcon, fcon, pcon = self.cons(baza)
+        return izracun.za_mint(mint, lcon, fcon, pcon, izracun.stope() if rates is None else rates, web=web, now=U.NOW)
+
+    def test_creator_counts_only_earlier_graduations(self):
+        r = self.za()
+        cr = r["javno"]["cr"]
+        self.assertEqual((r["stanje"], r["pool"], r["grad_ts"]), ("ok", U.POOL, U.G))
+        self.assertEqual((cr["n"], cr["citano"], cr["old_24h"], cr["died_24h"], cr["old_7d"], cr["alive_7d"]),
+                         (3, 3, 3, 2, 3, 1))
+        self.assertEqual((cr["first_ts"], cr["last_ts"]), (U.G - 40 * DAY, U.G - 20 * DAY))   # nothing after G
+        self.assertEqual(cr["expected_died_24h"], 2)        # 3 tokens at the months' rate 0.5 = 1.5, a whole token
+        self.assertEqual(cr["read_ts"], U.G + 600)
+        self.assertNotIn("stands_out", cr)
+        self.assertNotIn("rugs", cr)
+        self.assertNotIn("items", cr)
+
+    def test_no_month_rates_no_expected_figure(self):
+        self.assertIsNone(self.za(rates={})["javno"]["cr"]["expected_died_24h"])
+        os.rename(os.path.join(self.tmp.name, lt2.CACHE_NAME), os.path.join(self.tmp.name, "x.json"))
+        try:
+            izracun._RATES.clear()
+            self.assertEqual(izracun.stope(), {})
+        finally:
+            os.rename(os.path.join(self.tmp.name, "x.json"), os.path.join(self.tmp.name, lt2.CACHE_NAME))
+
+    def test_rates_come_from_the_cache_file_and_never_from_the_summary(self):
+        with mock.patch.dict(sys.modules, {"ui.longtailpub": None}):     # importing it would fail
+            self.assertEqual(set(izracun.stope().values()), {0.5})
+        self.assertNotIn("summary", _src(izracun.__file__).split('"""', 2)[2])
+
+    def test_first_buyers_merged_once_and_no_look_ahead(self):
+        fb = self.za()["javno"]["fb"]
+        self.assertEqual(fb["k"], 10)                      # twelve rows; the service and the off-curve address are out
+        self.assertEqual(fb["span_s"], 11)                 # the last counted buyer is the row of second 11
+        self.assertEqual((fb["j"], fb["n_min"], fb["n_max"]), (3, 1, 2))
+        # RA was bought by three wallets and counts once; RC ended its week after the graduation; RS is the service's
+        self.assertEqual((fb["n_tok"], fb["n_dead"], fb["n_x2"]), (2, 1, 1))
+
+    def test_buyer_counters_equal_the_frozen_first10_rule(self):
+        """PLAN 2.1: one rule for an earlier record, longtail/check._first10 (fin_ts < created, another pool)."""
+        from longtail import check
+        res = {"pool": U.POOL, "created_ts": U.G}
+        con = sqlite3.connect(self.p["lt"])
+        self.addCleanup(con.close)
+        with mock.patch.dict(os.environ, {"LONGTAIL_SHOW_WALLETS": "1"}):
+            check._first10(res, con)
+        shown = [b for b in res["first10"]["buyers"] if b["wallet"]]     # the listable ones of the first 10 rows
+        self.assertEqual(len(shown), 8)
+        per = [b["prior"]["n"] for b in shown if b["prior"]["n"]]
+        fb = self.za()["javno"]["fb"]
+        # our 10 counted wallets are those 8 and the two next rows (ranks 10 and 11), which have no earlier token
+        self.assertEqual((len(per), min(per), max(per)), (fb["j"], fb["n_min"], fb["n_max"]))
+
+    def test_base_is_time_matched_and_never_includes_the_graduation_day(self):
+        fb = self.za()["javno"]["fb"]
+        n, dead, x2 = U.expected_base(U.G - 10 * DAY, U.G)
+        self.assertGreater(n, 50)
+        self.assertEqual(fb["base_n"], n)
+        self.assertEqual(fb["exp_dead"], round(2 * dead / n))
+        self.assertEqual(fb["exp_x2"], round(2 * x2 / n))
+        _l, _f, pcon = self.cons()
+        last = (U.G // DAY) * DAY - 1                      # the last second of the day before the graduation day
+        self.assertEqual(spremi.baza_za(pcon, U.G, U.G - 10 * DAY), spremi.baza_za(pcon, last + 1, U.G - 10 * DAY))
+        later = spremi.baza_za(pcon, U.G + DAY, U.G - 10 * DAY)
+        self.assertGreater(later[0], n)                    # the graduation day itself holds tokens: they are left out
+
+    def test_without_the_base_table_no_expected_figures(self):
+        fb = self.za(baza=False)["javno"]["fb"]
+        self.assertEqual((fb["n_tok"], fb["base_n"], fb["exp_dead"], fb["exp_x2"]), (2, None, None, None))
+
+    def test_base_is_rebuilt_only_when_the_file_changed(self):
+        pcon = spremi.connect()
+        self.addCleanup(pcon.close)
+        n = spremi.baza_osvjezi(pcon, self.p["fb"])
+        self.assertGreater(n, 30)
+        self.assertEqual(pcon.execute("SELECT COUNT(*), MAX(day) - MIN(day) + 1 FROM baza").fetchone(), (n, n))
+        self.assertEqual(spremi.baza_osvjezi(pcon, self.p["fb"]), 0)
+        os.utime(self.p["fb"], (1, 1))
+        self.assertEqual(spremi.baza_osvjezi(pcon, self.p["fb"]), n)
+        tot = pcon.execute("SELECT n, dead, x2 FROM baza ORDER BY day DESC LIMIT 1").fetchone()
+        self.assertEqual(tot[0], 300 + 4)                  # every measured token once (RA has three rec rows)
+
+    def test_silence(self):
+        self.assertIsNone(self.za(U.NIJE))                                  # no graduation pool: no answer
+        r = self.za(U.DRUGI)
+        self.assertEqual((r["stanje"], r["javno"]), ("drugi_pool", {"cr": None, "fb": None}))
+        r = self.za(U.PDA)
+        self.assertIsNone(r["javno"]["cr"])                                 # program-derived creator
+        self.assertEqual(r["javno"]["fb"]["k"], 3)
+        r = self.za(U.NEPOZNAT)
+        self.assertEqual((r["stanje"], r["javno"]), ("prazno", {"cr": None, "fb": None}))
+
+    def test_missing_files(self):
+        lcon, _f, _p = self.cons()
+        r = izracun.za_mint(U.MINT, lcon, None, None, {}, now=U.NOW)
+        self.assertIsNone(r["javno"]["fb"])
+        self.assertEqual(r["javno"]["cr"]["n"], 3)
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": os.path.join(self.tmp.name, "nema.db")}):
+            self.assertEqual(izracun.otvori(), (None, None))
+        self.assertIsNone(spremi.ro(os.path.join(self.tmp.name, "nema2.db")))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "nema2.db")))
+
+    def test_first_buyer_file_of_another_version_is_not_read(self):
+        con = sqlite3.connect(self.p["fb"])
+        con.execute("UPDATE meta SET value = '99' WHERE key = 'v'")
+        con.commit()
+        try:
+            lcon, fcon = izracun.otvori()
+            self.addCleanup(lcon.close)
+            self.assertIsNone(fcon)
+        finally:
+            con.execute("UPDATE meta SET value = ? WHERE key = 'v'", (str(izracun.HK.FB_V),))
+            con.commit()
+            con.close()
+
+    def test_creator_gate_by_statement_trace(self):
+        lcon, fcon, pcon = self.cons()
+        seen = []
+        lcon.set_trace_callback(seen.append)
+        walk = "SELECT DISTINCT token FROM creators WHERE creator=?"       # lt2._creator_pools, the start of the walk
+        r = izracun.za_mint(U.VELIK, lcon, fcon, pcon, {}, web=True, now=U.NOW)
+        self.assertTrue(r["kreator_prevelik"])
+        self.assertIsNone(r["javno"]["cr"])
+        self.assertTrue(any("COUNT(DISTINCT token)" in s for s in seen))
+        self.assertFalse(any(s.startswith("SELECT DISTINCT token FROM creators") for s in seen), seen)
+        del seen[:]
+        r = izracun.za_mint(U.VELIK, lcon, fcon, pcon, {}, now=U.NOW)       # the job's bound is higher
+        self.assertFalse(r["kreator_prevelik"])
+        self.assertTrue(any(s.startswith(walk.split("=")[0]) for s in seen))
+        del seen[:]
+        with mock.patch.object(izracun, "KREATOR_MAX_JOB", 50):
+            r = izracun.za_mint(U.VELIK, lcon, fcon, pcon, {}, now=U.NOW)
+        self.assertTrue(r["kreator_prevelik"])
+        self.assertFalse(any(s.startswith("SELECT DISTINCT token FROM creators") for s in seen))
+        self.assertFalse(any("early_trades" in s for s in seen))
+
+    def test_no_statement_reads_early_trades(self):
+        lcon, fcon, pcon = self.cons()
+        seen = []
+        for c in (lcon, fcon, pcon):
+            c.set_trace_callback(seen.append)
+        izracun.za_mint(U.MINT, lcon, fcon, pcon, {}, now=U.NOW)
+        self.assertTrue(seen)
+        self.assertFalse([s for s in seen if "early_trades" in s])
+        src = _src(izracun.__file__).split('"""', 2)[2]
+        self.assertNotIn("early_trades", src)
+
+    def test_web_budget_stops_the_read(self):
+        lcon, fcon, pcon = self.cons()
+        with mock.patch.object(izracun, "WEB_BUDZET_S", -1.0):
+            with self.assertRaises(izracun.Prekoracenje):
+                izracun.za_mint(U.MINT, lcon, fcon, pcon, {}, web=True, now=U.NOW)
+        r = izracun.za_mint(U.MINT, lcon, fcon, pcon, {}, web=True, now=U.NOW)    # the handler is gone afterwards
+        self.assertEqual(r["javno"]["cr"]["n"], 3)
+
+    def test_pool_query_matches_the_graduation_card(self):
+        from ui import tokenstranica as T
+        lcon, _f, _p = self.cons()
+        for mint in (U.MINT, U.DRUGI, U.PDA, U.NEPOZNAT, U.VELIK, U.NIJE):
+            T._GRAD.clear()
+            card = T._grad_row(mint)
+            self.assertEqual(izracun.pool_kartice(lcon, mint), card["pool"] if card else None, mint)
+        self.assertEqual(RP.FROZEN_D, T.SITEMAP_FROZEN_D)
+
+
+class Posao(U.World):
+    def test_pass_writes_rows_without_any_wallet(self):
+        out = _run(RP.prolaz, now=U.NOW, noc=False)
+        self.assertRegex(out, r"prijekupnje: redaka 5, s kreatorom 2, s kupcima 2, drugi_pool 1, kreator_prevelik 0, "
+                              r"najsporiji kreator \d+ ms, baza redaka \d+, bez poola 1, grešaka 0")
+        con = sqlite3.connect(self.p["pk"])
+        self.addCleanup(con.close)
+        rows = con.execute("SELECT mint, stanje, pool, grad_ts, javno, v FROM kartica ORDER BY mint").fetchall()
+        self.assertEqual({r[0]: r[1] for r in rows},
+                         {U.MINT: "ok", U.DRUGI: "drugi_pool", U.PDA: "ok", U.NEPOZNAT: "prazno", U.VELIK: "ok"})
+        self.assertEqual([c[1] for c in con.execute("PRAGMA table_info(kartica)")],
+                         ["mint", "ts", "stanje", "pool", "grad_ts", "javno", "v"])      # no private column
+        dump = "\n".join(str(x) for x in con.iterdump())
+        for w in U.ALL_WALLETS:
+            for piece in (w, w[:4], w[-4:]):
+                self.assertNotIn(piece, "\n".join(r[4] for r in rows), w)
+            self.assertNotIn(w, dump)
+        main = json.loads(next(r[4] for r in rows if r[0] == U.MINT))
+        self.assertEqual(main["fb"]["n_tok"], 2)
+        self.assertIsNotNone(main["fb"]["base_n"])          # the base was built in the same pass, before the tokens
+        self.assertFalse(re.search(r"[1-9A-HJ-NP-Za-km-z]{32,44}", "\n".join(r[4] for r in rows)))
+
+    def test_second_pass_computes_nothing_and_old_tokens_are_never_redone(self):
+        _run(RP.prolaz, now=U.NOW, noc=False)
+        self.assertIn("redaka 0,", _run(RP.prolaz, now=U.NOW + 3600, noc=False))
+        # a day later: only tokens younger than 14 days after graduation are due; 20 days later none is
+        self.assertIn("redaka 2,", _run(RP.prolaz, now=U.NOW + 25 * 3600, noc=False))      # the two youngest
+        self.assertIn("redaka 0,", _run(RP.prolaz, now=U.NOW + 20 * DAY, noc=False))
+        self.assertTrue(RP.na_redu({"v": izracun.V + 1, "ts": U.NOW, "grad_ts": 0}, U.NOW, izracun.V))
+
+    def test_caps(self):
+        self.assertIn("redaka 2,", _run(RP.prolaz, now=U.NOW, noc=False, max_minta=2))
+        self.assertIn("redaka 0,", _run(RP.prolaz, now=U.NOW, noc=False, budzet_s=-1))
+
+    def test_off_switch_night_and_missing_database_do_nothing(self):
+        with mock.patch.object(spremi, "config", return_value={"ukljuceno": False, "app": True, "plocica_prva": False}):
+            self.assertIn("isključeno", _run(RP.prolaz, now=U.NOW, noc=False))
+        self.assertIn("noćni prozor", _run(RP.prolaz, now=U.NOW, noc=True))
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": os.path.join(self.tmp.name, "nema.db")}):
+            self.assertIn("nema survival.db", _run(RP.prolaz, now=U.NOW, noc=False))
+        self.assertFalse(os.path.exists(self.p["pk"]))
+        from ops import heavy
+        with mock.patch.object(heavy, "NIGHT", "0-24"):
+            self.assertTrue(RP._noc())
+        with mock.patch.object(heavy, "NIGHT", ""):
+            self.assertFalse(RP._noc())                     # no window set: the job runs at any hour
+
+    def test_an_error_keeps_the_old_rows(self):
+        _run(RP.prolaz, now=U.NOW, noc=False)
+        con = sqlite3.connect(self.p["pk"])
+        self.addCleanup(con.close)
+        before = con.execute("SELECT * FROM kartica ORDER BY mint").fetchall()
+        with mock.patch.object(izracun, "za_mint", side_effect=sqlite3.OperationalError("database is locked")):
+            out = _run(RP.prolaz, now=U.NOW + 25 * 3600, noc=False)
+        self.assertIn("redaka 0,", out)
+        self.assertIn("grešaka 3", out)                    # the two tokens that were due and the one without a pool
+        self.assertEqual(con.execute("SELECT * FROM kartica ORDER BY mint").fetchall(), before)
+
+    def test_locked_survival_db_does_not_raise(self):
+        lock = sqlite3.connect(self.p["lt"], isolation_level=None)
+        self.addCleanup(lock.close)
+        lock.execute("PRAGMA journal_mode=DELETE")
+        lock.execute("BEGIN EXCLUSIVE")
+        try:
+            ro0 = izracun.ro
+            with mock.patch.object(izracun, "ro", lambda path, timeout=2.0: ro0(path, 0.2)):
+                out = _run(RP.prolaz, now=U.NOW, noc=False)
+        finally:
+            lock.execute("ROLLBACK")
+            lock.execute("PRAGMA journal_mode=WAL")
+        self.assertIn("prijekupnje: redaka 0,", out)
+
+    def test_config_file(self):
+        self.assertEqual(spremi.config(), {"ukljuceno": True, "app": True, "plocica_prva": False})
+        self.assertEqual(spremi.config(os.path.join(self.tmp.name, "nema.json")),
+                         {"ukljuceno": False, "app": False, "plocica_prva": False})
+        bad = os.path.join(self.tmp.name, "c.json")
+        with open(bad, "w") as f:
+            f.write('{"ukljuceno": 1, "app": "true", "plocica_prva": true}')
+        self.assertEqual(spremi.config(bad), {"ukljuceno": False, "app": False, "plocica_prva": True})
+
+    def test_the_job_imports_nothing_of_ui_and_starts_no_thread(self):
+        code = ("import sys, threading; sys.path.insert(0, %r); import run_prijekupnje as R; "
+                "R.prolaz(now=%d, noc=False); "
+                "print('UI', sorted(m for m in sys.modules if m == 'ui' or m.startswith('ui.'))); "
+                "print('NITI', threading.active_count())" % (ROOT, U.NOW))
+        envv = dict(os.environ, **U.env(self.p))
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=envv, timeout=120,
+                             cwd=self.tmp.name).stdout
+        self.assertIn("redaka 5,", out)
+        self.assertIn("UI []", out)
+        self.assertIn("NITI 1", out)
+        for f in ("izracun.py", "spremi.py", "__init__.py"):
+            src = _src(os.path.join(ROOT, "prijekupnje", f))
+            self.assertFalse(re.search(r"^\s*(from ui\b|import ui\b)", src, re.M), f)
+            self.assertNotIn("Thread(", src)
+
+    def test_popis_prints_the_list_and_writes_nothing(self):
+        lines = []
+        RP.popis(now=U.NOW, out=lines.append)
+        self.assertFalse(os.path.exists(self.p["pk"]))
+        self.assertEqual(lines[0].split("\t"), ["slug", "u_jezgri", "kreator", "kupci", "span_s", "umrlo", "ocekivano"])
+        by = {ln.split("\t")[0]: ln.split("\t") for ln in lines[1:-1]}
+        self.assertEqual(sorted(by), ["drugi", "glavni", "nepoznat", "pda", "velik"])
+        self.assertEqual(by["glavni"][1:5], ["?", "da", "da", "11"])
+        self.assertEqual(by["drugi"][-1], "drugi_pool")
+        self.assertEqual(by["nepoznat"][2:4], ["ne", "ne"])
+        self.assertIn("stranica 6, s poolom bondanja 5, s dijelom o kreatoru 2, s dijelom o prvim kupcima 2", lines[-1])
+        self.assertFalse(any(w in "\n".join(lines) for w in U.ALL_WALLETS))
+        # with the base built by the job the list also compares died with expected
+        _run(RP.prolaz, now=U.NOW, noc=False)
+        lines = []
+        RP.popis(now=U.NOW, out=lines.append)
+        g = next(ln.split("\t") for ln in lines if ln.startswith("glavni\t"))
+        self.assertEqual(g[5], "1")
+        self.assertRegex(g[6], r"^\d+$")
+        self.assertRegex(lines[-1], r"s usporedbom 2, od toga se umrli razlikuju od očekivanog [01]")
+
+    def test_popis_reads_the_stored_core(self):
+        con = sqlite3.connect(self.p["pub"])
+        con.executescript("CREATE TABLE IF NOT EXISTS seo_core (en TEXT PRIMARY KEY); "
+                          "CREATE TABLE IF NOT EXISTS seo_kv (k TEXT PRIMARY KEY, v TEXT);"
+                          "INSERT OR REPLACE INTO seo_core VALUES ('/coin/glavni'); "
+                          "INSERT OR REPLACE INTO seo_core VALUES ('/coin/pda');"
+                          "INSERT OR REPLACE INTO seo_kv VALUES ('jezgra', '[\"/coin/glavni\"]');")
+        con.commit()
+        con.close()
+        try:
+            lines = []
+            RP.popis(now=U.NOW, out=lines.append)
+            by = {ln.split("\t")[0]: ln.split("\t") for ln in lines[1:-1]}
+            self.assertEqual((by["glavni"][1], by["pda"][1]), ("da", "ne"))
+            self.assertIn("u jezgri (indeksirano) 1, od toga s barem jednim dijelom 1", lines[-1])
+        finally:
+            con = sqlite3.connect(self.p["pub"])
+            con.executescript("DROP TABLE seo_core; DROP TABLE seo_kv;")     # this test's own tables
+            con.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
