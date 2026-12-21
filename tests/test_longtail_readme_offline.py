@@ -179,6 +179,47 @@ class Lt2(unittest.TestCase):
         self.assertNotIn("day 7", what)
         self.assertIn("up to 90 days from day candles", what)
 
+    def test_long_ages_are_said_to_be_still_collected(self):
+        # 14.12. (clean-clone check): the README promised survival after 30, 60 and 90 days "each number with its
+        # likely range and its n" while the live pages say "being filled" (first value about 5 January 2027)
+        self.assertNotIn("(each number with its likely range and its n)", self.flat)
+        self.assertNotIn("and how similar tokens did after 30, 60 and 90 days.", self.flat)
+        self.assertIn("Survival after 30, 60 and 90 days from day candles is being collected", self.flat)
+        self.assertIn('the pages say "being filled" for these three ages', self.flat)
+        self.assertIn("once enough similar tokens are old enough", self.flat)
+        limits = re.sub(r"\s+", " ", self.judges[self.judges.index("\n## Limits\n"):])
+        self.assertIn("none of the three has a value yet", limits)
+
+    def test_the_endpoint_table_names_the_stored_reads(self):
+        """14.12. (judge check): the judges' page and the API usage page list the holder counts over time, the
+        trending list and the second candles; the README's endpoint table named none of them."""
+        part = self.part("## How Coingecko API is used", "## How Solana is used")
+        for row in ('| `/networks/solana/tokens/{token}/holders_chart` | holder counts over time: the holder-growth row '
+                    'among the conditions on "What to do now" |',
+                    '| `/networks/solana/trending_pools` (read from 2 to 8 December 2026) | the trending row among the '
+                    'conditions on "What to do now" |',
+                    '| `/networks/solana/pools/{pool}/ohlcv/second` (read until 8 December 2026) | second candles of '
+                    'the first 15 minutes: stored, not shown on any page |'):
+            self.assertIn(row, part)
+
+    def test_the_judge_path_says_what_to_expect(self):
+        # 14.12. (clean-clone check): what a judge sees in steps 2, 3 and 5 is said before it happens
+        from longtail import sample
+        flat = lambda a, b: re.sub(r"\s+", " ", self.judges[self.judges.index(a):self.judges.index(b)])  # noqa: E731
+        step2 = flat("**2. See the tracker pages", "**3. One live collection pass")
+        self.assertIn('the tiles at the top and the main chart say "being filled"', step2)
+        self.assertIn('"How complete each month is"', step2)
+        self.assertIn(f"one progress line for every {sample.PROGRESS_EVERY} pools read", step2)
+        self.assertIn("Ctrl+C stops the load with one line", step2)
+        step3 = flat("**3. One live collection pass", "**4. Static report")
+        self.assertIn('"too many requests"', step3)
+        self.assertIn("says so in one line and stops with exit code 1; wait a minute and run it again", step3)
+        step5 = self.judges[self.judges.index("**5. Check one token"):self.judges.index("**6. Reproduce the counts")]
+        runs = [ln for ln in step5.splitlines() if ln.startswith("python3 -m longtail.check ") and "<" not in ln]
+        self.assertEqual(len(runs), 1, runs)               # one line that runs as pasted, with no address in it
+        self.assertIn("longtail/sample_pools.tsv", runs[0])
+        self.assertIn("https://memesonar.app/coin/mihao#bondanje", self.judges)   # the section sits in a closed block
+
     def test_the_method_in_plain_words(self):
         method = re.sub(r"\s+", " ", self.part("## The method in plain words", "## How Coingecko API is used"))
         for must in ("**Dead.**", "at or below a tenth of the graduation price", "Dead is final",
@@ -261,6 +302,13 @@ class EnvExample(unittest.TestCase):
         self.assertIn("longtail_sample/", lines)
         self.assertIn("longtail_data/", lines)
         self.assertNotIn(".env.example", lines)
+
+    def test_gitignore_has_the_sample_list_step_2_downloads(self):
+        """14.12. (clean-clone run): after README step 2 `git status` showed the downloaded list as untracked."""
+        import run_longtail
+        lines = {ln.strip() for ln in _read(".gitignore").splitlines()}
+        self.assertIn(run_longtail.SAMPLE_LIST.replace(os.sep, "/"), lines)
+        self.assertIn("sample --fetch-list", _judges_part(_read("README.md")))   # the step that writes the file
 
 
 class KeyInstruction(unittest.TestCase):

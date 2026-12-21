@@ -8,6 +8,7 @@ missing source is said, never invented; every card has the "Explain" text (what 
 import time
 
 from makrosit import tumac as T
+from ui import makro_likv as ML
 from makrosit.tumac import TX, _card, _f, day_txt, pct, price, usd
 
 D = 86400
@@ -331,14 +332,14 @@ KOR = {
         "days both series have: orange when they rise together, blue when one rises as the other falls.",
         rows={"inf": "Influencers", "inf_w": "Influencers (accurate)", "fng": "Fear & Greed", "fund": "Funding",
               "oi": "Open interest", "stable": "Stablecoins", "dxy": "Dollar", "exvol": "Exchange volume",
-              "memevol": "Meme volume"},
+              "memevol": "Meme volume", "liq": ML.TX["en"]["lbl_liq"]},
         cols={"btc0": "BTC same day", "btc_p3": "BTC prior 3 d", "btc_f3": "BTC next 3 d", "sol_f3": "SOL next 3 d",
-              "exvol0": "Exch. volume", "memevol0": "Meme volume", "memevol_f3": "Meme vol. next 3 d"},
+              "exvol0": "Exch. volume", "memevol0": "Meme volume", "memevol_f3": "Meme vol. next 3 d", "tot0": ML.TX["en"]["col_tot0"], "tot_f3": ML.TX["en"]["col_tot3"]},
         when={"inf": "When the macro influencers are more bullish", "inf_w": "When the more accurate macro "
               "influencers are more bullish", "fng": "When Fear & Greed is higher", "fund": "When Bitcoin funding is "
               "higher", "oi": "When Bitcoin open interest grows", "stable": "When the stablecoin supply grows",
               "dxy": "When the dollar strengthens", "exvol": "When volume on the big exchanges rises",
-              "memevol": "When the meme platforms' volume rises"},
+              "memevol": "When the meme platforms' volume rises", "liq": ML.TX["en"]["when_liq"]},
         eff={"btc0": ("Bitcoin more often rises the same day", "Bitcoin more often falls the same day"),
              "btc_p3": ("Bitcoin has more often risen in the 3 days before (they follow the price)",
                         "Bitcoin has more often fallen in the 3 days before"),
@@ -351,7 +352,7 @@ KOR = {
              "memevol0": ("the meme platforms' volume more often rises too", "the meme platforms' volume more often "
                           "falls"),
              "memevol_f3": ("the meme platforms' volume more often rises in the next days",
-                            "the meme platforms' volume more often falls in the next days")},
+                            "the meme platforms' volume more often falls in the next days"), "tot0": ML.TX["en"]["eff_tot0"], "tot_f3": ML.TX["en"]["eff_tot3"]},
         sent="{w}, {e} ({n} days, {c}).", conf=("moderately reliable", "fairly reliable"),
         contra={-1: "After the days when the macro influencers were most bullish, Bitcoin more often did worse over "
                     "the next 3 days than on other days ({n} days, moderately reliable).",
@@ -374,7 +375,9 @@ KOR = {
                  "volume, and the price change of Bitcoin and Solana before and after. Two series are compared by the "
                  "order of their days (a rank correlation, from -1 to +1). A square is coloured only when the link "
                  "holds up when the days are resampled many times and has the same direction in the first and the "
-                 "second half of the period; everything else stays grey.",
+                 "second half of the period; everything else stays grey. Since 17 December also the estimated "
+                 "liquidation pools of Bitcoin (above against below the price, from the heat map above) and the total "
+                 "crypto market value (CoinGecko).",
         warn_txt="Two things moving together does not mean one causes the other: both can follow a third thing, and a "
                  "link that held in the past can stop at any time. This is a description of the past, not a trading "
                  "signal and not financial advice.",
@@ -386,15 +389,15 @@ KOR = {
         "koje imaju oba niza: narančasto kad rastu zajedno, plavo kad jedan raste dok drugi pada.",
         rows={"inf": "Influenceri", "inf_w": "Influenceri (točniji)", "fng": "Strah i pohlepa", "fund": "Funding",
               "oi": "Open interest", "stable": "Stablecoini", "dxy": "Dolar", "exvol": "Volumen burzi",
-              "memevol": "Meme volumen"},
+              "memevol": "Meme volumen", "liq": ML.TX["hr"]["lbl_liq"]},
         cols={"btc0": "BTC isti dan", "btc_p3": "BTC 3 d prije", "btc_f3": "BTC idućih 3 d",
               "sol_f3": "SOL idućih 3 d", "exvol0": "Volumen burzi", "memevol0": "Meme volumen",
-              "memevol_f3": "Meme vol. idućih 3 d"},
+              "memevol_f3": "Meme vol. idućih 3 d", "tot0": ML.TX["hr"]["col_tot0"], "tot_f3": ML.TX["hr"]["col_tot3"]},
         when={"inf": "Kad su makro influenceri optimističniji", "inf_w": "Kad su točniji makro influenceri "
               "optimističniji", "fng": "Kad je indeks straha i pohlepe viši", "fund": "Kad je funding na Bitcoinu "
               "viši", "oi": "Kad open interest na Bitcoinu raste", "stable": "Kad ponuda stablecoina raste",
               "dxy": "Kad dolar jača", "exvol": "Kad volumen na velikim burzama raste",
-              "memevol": "Kad volumen meme platformi raste"},
+              "memevol": "Kad volumen meme platformi raste", "liq": ML.TX["hr"]["when_liq"]},
         eff={"btc0": ("Bitcoin isti dan češće raste", "Bitcoin isti dan češće pada"),
              "btc_p3": ("Bitcoin je u 3 dana prije toga češće rastao (prate cijenu)",
                         "Bitcoin je u 3 dana prije toga češće padao"),
@@ -403,7 +406,7 @@ KOR = {
              "exvol0": ("volumen na velikim burzama češće raste", "volumen na velikim burzama češće pada"),
              "memevol0": ("volumen meme platformi češće raste", "volumen meme platformi češće pada"),
              "memevol_f3": ("volumen meme platformi idućih dana češće raste",
-                            "volumen meme platformi idućih dana češće pada")},
+                            "volumen meme platformi idućih dana češće pada"), "tot0": ML.TX["hr"]["eff_tot0"], "tot_f3": ML.TX["hr"]["eff_tot3"]},
         sent="{w}, {e} (na {n} dana, {c}).", conf=("umjereno pouzdano", "dosta pouzdano"),
         contra={-1: "Nakon dana kad su makro influenceri bili najoptimističniji, Bitcoin je u iduća 3 dana češće išao "
                     "slabije nego inače (na {n} dana, umjereno pouzdano).",
@@ -426,7 +429,8 @@ KOR = {
                  "volumena te promjena cijene Bitcoina i Solane prije i poslije. Dva niza uspoređujemo po poretku "
                  "njihovih dana (korelacija poretka, od -1 do +1). Kvadratić je obojan samo kad veza izdrži kad se "
                  "dani mnogo puta nasumično ponovno izvuku i kad ima isti smjer u prvoj i u drugoj polovici razdoblja; "
-                 "sve ostalo ostaje sivo.",
+                 "sve ostalo ostaje sivo. Od 17. prosinca i procijenjene gomile likvidacija na Bitcoinu (iznad prema "
+                 "ispod cijene, s toplinske karte gore) i ukupna vrijednost kripto tržišta (CoinGecko).",
         warn_txt="To što se dvije stvari kreću zajedno ne znači da jedna uzrokuje drugu: obje mogu pratiti nešto treće, "
                  "a veza koja je vrijedila u prošlosti može prestati u bilo kojem trenutku. Ovo je opis prošlosti, ne "
                  "signal za trgovanje i nije financijski savjet.",

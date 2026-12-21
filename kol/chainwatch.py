@@ -212,6 +212,11 @@ def wanted(con, cfg, wallet_db=None, now=None):
         proven = sorted(_dok.current(wallet_db))
     except Exception:  # noqa: BLE001
         proven = []
+    try:   # 16.12. (vlasnik: the demo copies the wallets wallets/kopirljivost calls copyable): after the proven ones,
+        from wallets import kopija_demo as _kd   # in the same share (cap // 2), best first; only seats, no new cap
+        proven += [w for w in _kd.kop_wallets() if w not in set(proven)]
+    except Exception:  # noqa: BLE001
+        pass
     try:   # 11.11. (Grok #85, wallets/hygiene.py): only removes, so applied directly
         from wallets import hygiene as _hyg
         kept, _out = _hyg.screen({"copy": copy, "signal": signal, "proven": proven}, "webhook", now=now,

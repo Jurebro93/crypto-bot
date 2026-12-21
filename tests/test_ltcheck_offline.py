@@ -515,6 +515,231 @@ class Live(Base):
         self.assertTrue(any("Solana read unavailable right now" in x for x in K.reasons(r, "en")))
         self.assertTrue(any("Čitanje sa Solane trenutno nije dostupno" in x for x in K.reasons(r, "hr")))
 
+    def test_a_solana_read_that_times_out_is_sent_once_more(self):
+        # 14.12. (judge check): the public node did not answer 8 of 32 page loads in time and the page said "Solana
+        # read unavailable right now"; one more try inside the same RPC_TIMEOUT_S
+        class Slow(Net):
+            def __init__(self, fails, err, **kw):
+                super().__init__(**kw)
+                self.fails, self.err = fails, err
+
+            def __call__(self, req, timeout):
+                if req.data is not None and len(self.rpc()) < self.fails:
+                    self.reqs.append({"url": req.full_url, "data": req.data, "timeout": timeout})
+                    raise self.err
+                return super().__call__(req, timeout)
+
+        acc = {MINT: mint_acc(), GRAD_POOL: POOL_ACC, PAIRS[MINT]: curve_acc(1)}
+        for err in (TimeoutError(), urllib.error.URLError(TimeoutError("timed out"))):
+            K.reset()
+            net = Slow(1, err, accounts=acc)
+            r = self.run_check(net)
+            self.assertEqual(len(net.rpc()), 2)                           # the same read, twice
+            self.assertEqual(net.rpc()[0]["data"], net.rpc()[1]["data"])
+            self.assertEqual(r["calls"]["rpc"], 2)                        # both requests are counted
+            self.assertEqual(r["solana"]["slot"], SLOT)
+            self.assertTrue(any(f"slot {SLOT:,}" in x for x in K.reasons(r, "en")))
+            self.assertLessEqual(net.rpc()[0]["timeout"], K.RPC_TRY_S)
+            # the second try ends where the one read ended before (this fake fails at once, so all of it is left)
+            self.assertLessEqual(net.rpc()[1]["timeout"], K.RPC_TIMEOUT_S)
+        self.assertLess(K.RPC_TRY_S + K.RPC_RETRY_MIN_S, K.RPC_TIMEOUT_S)   # a first try that times out leaves a second
+        K.reset()
+        net = Slow(5, TimeoutError(), accounts=acc)                       # the node stays silent: two tries, no more
+        r = self.run_check(net)
+        self.assertEqual((len(net.rpc()), r["calls"]["rpc"]), (2, 2))
+        self.assertEqual(r["solana"], {"error": "unavailable"})
+        self.assertTrue(any("Solana read unavailable right now" in x for x in K.reasons(r, "en")))
+        for err in (urllib.error.URLError("down"), http(429), http(500), OSError("refused")):
+            K.reset()                                                     # a refusal: one try, as before
+            net = Slow(5, err, accounts=acc)
+            r = self.run_check(net)
+            self.assertEqual((len(net.rpc()), r["calls"]["rpc"]), (1, 1), err)
+
+    # 14.12. (judge check, second round): the last answered read of a token is kept for when the node is silent
+
+    ACC = {MINT: None, GRAD_POOL: POOL_ACC, PAIRS[MINT]: curve_acc(1)}
+    T0 = CREATED + 600              # 2026-12-08 10:05:38 UTC, the time of the read that was answered
+    AT = "10:05:38"
+
+    def _answered(self):
+        acc = dict(self.ACC, **{MINT: mint_acc()})
+        r = self.run_check(Net(accounts=acc), now=self.T0)
+        self.assertEqual(r["solana"]["slot"], SLOT)
+        self.assertNotIn("reused", r["solana"])                           # read in this answer: "now" is true
+        self.assertNotIn("read_ts", r["solana"])
+        self.assertTrue(any(x.startswith(f"Read from Solana now (slot {SLOT:,})") for x in K.reasons(r, "en")))
+        return acc, r
+
+    def _sol(self, r, lang="en"):
+        start = ({"en": "Read from Solana", "hr": "Pročitano sa Solane"}[lang], K.T[lang]["sol_na"])
+        return next(x for x in K.reasons(r, lang) if x.startswith(start))
+
+    def test_a_read_with_no_answer_shows_the_last_read_with_its_time(self):
+        acc, first = self._answered()
+        what = "the pump.fun bonding curve is complete; the pool is an account of the PumpSwap program; mint and " \
+               "freeze authority revoked"
+        for err, sent in ((TimeoutError(), 2), (urllib.error.URLError("down"), 1), (http(429), 1)):
+            K._st["brk"]["rpc"].update(fails=0, until=0.0)                # this test is not about the breaker
+            net = Net(accounts=acc, rpc_err=err)
+            r = self.run_check(net, now=self.T0 + 240)                    # past the 60 s cache: a live read is sent
+            self.assertEqual((len(net.rpc()), r["calls"]["rpc"]), (sent, sent), err)
+            self.assertEqual(r["state"], "graduated")
+            want = dict(first["solana"], read_ts=self.T0, reused="no_answer")
+            self.assertEqual(r["solana"], want)                           # the earlier read, slot included
+            self.assertEqual(self._sol(r), f"Read from Solana at {self.AT} UTC (slot {SLOT:,}), 4 min ago: {what}. "
+                                           "The Solana node did not answer just now.")
+            self.assertEqual(self._sol(r, "hr"),
+                             f"Pročitano sa Solane u {self.AT} UTC (slot {SLOT:,}".replace(",", ".")
+                             + "), prije 4 min: pump.fun bonding krivulja je završena; pool je račun PumpSwap "
+                               "programa; ovlasti za izdavanje i zamrzavanje su ukinute. Solana čvor upravo sada "
+                               "nije odgovorio.")
+            for lang in ("en", "hr"):
+                text = " ".join(K.reasons(r, lang))
+                self.assertNotIn("Read from Solana now", text)
+                self.assertNotIn("upravo sada (slot", text)
+                self.assertNotIn("unavailable", text)
+
+    def test_the_kept_read_is_never_used_after_ten_minutes_or_for_another_token(self):
+        acc, _first = self._answered()
+        net = Net(accounts=acc, rpc_err=TimeoutError())
+        r = self.run_check(net, now=self.T0 + K.LAST_READ_S)              # exactly ten minutes old: still shown
+        self.assertEqual(r["solana"]["reused"], "no_answer")
+        self.assertIn("10 min ago", self._sol(r))
+        K._st["brk"]["rpc"].update(fails=0, until=0.0)
+        r = self.run_check(Net(accounts=acc, rpc_err=TimeoutError()), now=self.T0 + K.LAST_READ_S + 1)
+        self.assertEqual(r["state"], "graduated")
+        self.assertEqual(r["solana"], {"error": "unavailable"})           # as before: nothing invented
+        self.assertEqual(self._sol(r), "Solana read unavailable right now.")
+        self.assertEqual(K.LAST_READ_S, 600)
+        K.reset()                                                         # no earlier read at all
+        r = self.run_check(Net(accounts=acc, rpc_err=TimeoutError()), now=self.T0 + 240)
+        self.assertEqual(r["solana"], {"error": "unavailable"})
+        self.assertEqual(self._sol(r), "Solana read unavailable right now.")
+        self.assertEqual(self._sol(r, "hr"), "Čitanje sa Solane trenutno nije dostupno.")
+        K.reset()                                                         # a read of one token is not another's
+        self._answered()
+        other = "GWsSUHXdtMSrpbKFgs3uh2pWJZwDWCDQd5PTE5KMpump"
+        self.assertIsNone(K._kept_read(other, self.T0 + 1))
+        self.assertEqual(K._kept_read(MINT, self.T0 + 1)[0], self.T0)
+
+    def test_a_read_from_the_short_cache_says_its_time_not_now(self):
+        acc, first = self._answered()
+        net = Net(accounts=acc)
+        r = self.run_check(net, now=self.T0 + 40)                         # inside RPC_CACHE_S: no request at all
+        self.assertEqual(net.reqs, [])
+        self.assertEqual(r["solana"], dict(first["solana"], read_ts=self.T0, reused="recent"))
+        sol = self._sol(r)
+        self.assertTrue(sol.startswith(f"Read from Solana at {self.AT} UTC (slot {SLOT:,}), 40 s ago: "), sol)
+        self.assertNotIn("did not answer", sol)                           # none was sent, so none went unanswered
+        self.assertTrue(self._sol(r, "hr").startswith(f"Pročitano sa Solane u {self.AT} UTC (slot "))
+        self.assertIn("), prije 40 s: ", self._sol(r, "hr"))
+
+    def test_with_reads_paused_the_kept_read_is_shown_without_a_request(self):
+        acc, _first = self._answered()
+        for i in range(K.RPC_BREAK_N):                                    # the node refuses: the breaker opens
+            self.run_check(Net(accounts=acc, rpc_err=urllib.error.URLError("down")), now=self.T0 + 100 * (i + 1))
+        net = Net(accounts=acc)
+        r = self.run_check(net, now=self.T0 + 400)
+        self.assertEqual((net.rpc(), r["limited"], r["calls"]["rpc"]), ([], "paused", 0))
+        self.assertEqual((r["solana"]["reused"], r["solana"]["read_ts"]), ("earlier", self.T0))
+        sol = self._sol(r)
+        self.assertTrue(sol.startswith(f"Read from Solana at {self.AT} UTC (slot {SLOT:,}), 6 min ago: "), sol)
+        self.assertNotIn("did not answer", sol)                           # no request went out in this answer
+
+    def test_the_kept_read_never_decides_the_state(self):
+        pools = _fix("token_pools.json")
+        pools["data"] = [p for p in pools["data"] if p["relationships"]["dex"]["data"]["id"] == "pump-fun"]
+        open_acc = {MINT: mint_acc(), PAIRS[MINT]: curve_acc(0)}
+        r = self.run_check(Net(pools={"data": []}, accounts=open_acc), now=self.T0)
+        self.assertEqual(r["state"], "on_curve")                          # decided by the live read of the curve
+        self.assertIn(f"slot {SLOT:,}", K.headline(r, "en"))
+        # ten minutes later CoinGecko still has no pool and the node is silent: the read of before is shown with
+        # its time, but it no longer says where the token is, and the headline names no slot
+        net = Net(pools={"data": []}, accounts=open_acc, rpc_err=TimeoutError())
+        r = self.run_check(net, now=self.T0 + K.CACHE_S + 60)
+        self.assertEqual((len(net.cg()), len(net.rpc())), (1, 2))
+        self.assertEqual(r["state"], "not_indexed")
+        self.assertEqual(r["solana"]["reused"], "no_answer")
+        self.assertNotIn("slot", K.headline(r, "en"))
+        self.assertIn("6 min ago: the token is still on the pump.fun bonding curve", self._sol(r))
+        K._st["brk"]["rpc"].update(fails=0, until=0.0)
+        net = Net(pools=pools, accounts=open_acc, rpc_err=TimeoutError())  # CoinGecko lists its curve pool
+        r = self.run_check(net, now=self.T0 + K.CACHE_S + 120)
+        self.assertEqual((r["state"], r["solana"]["reused"]), ("on_curve", "no_answer"))
+        self.assertEqual(K.headline(r, "en"), "Still on the pump.fun bonding curve.")
+        # CoinGecko and the node both silent: unavailable as before, nothing of the kept read is shown
+        K._st["brk"]["rpc"].update(fails=0, until=0.0)
+        r = self.run_check(Net(cg_err=http(500), accounts=open_acc, rpc_err=TimeoutError()),
+                           now=self.T0 + K.CACHE_S + 180)
+        self.assertEqual((r["state"], r["mint"], r["solana"]), ("unavailable", None, {"error": "unavailable"}))
+
+    def test_the_kept_reads_are_bounded_hold_no_address_and_survive_threads(self):
+        self.assertLessEqual(K.LAST_READ_N, 500)
+        sol = {"slot": 1, "curve": "open", "pool_program": None, "mint_auth": False, "freeze_auth": False,
+               "risky_ext": [], "token_program": "token"}
+        mints = [PC.b58encode(__import__("hashlib").sha256(b"mint %d" % i).digest()) for i in range(K.LAST_READ_N + 40)]
+        for i, m in enumerate(mints):
+            K._keep_read(m, self.T0 + i * 0.001, sol)
+        self.assertEqual(len(K._st["last"]), K.LAST_READ_N)
+        self.assertIsNone(K._kept_read(mints[0], self.T0 + 1))            # the oldest read left first
+        self.assertEqual(K._kept_read(mints[-1], self.T0 + 1)[1], sol)
+        K._keep_read(mints[-1], self.T0 + K.LAST_READ_S + 5, sol)         # a write drops what is too old to be used
+        self.assertEqual(list(K._st["last"]), [mints[-1]])
+        got = K._kept_read(mints[-1], self.T0 + K.LAST_READ_S + 6)
+        got[1]["slot"] = 99                                               # a copy: the kept read cannot be changed
+        self.assertEqual(K._kept_read(mints[-1], self.T0 + K.LAST_READ_S + 6)[1]["slot"], 1)
+        K.reset()
+        self.assertEqual(len(K._st["last"]), 0)
+        # a wallet is never kept, and what is kept of a token holds no address
+        self.run_check(Net(pools={"data": []}, accounts={WALLET: WALLET_ACC}), text=WALLET, now=self.T0)
+        self.assertEqual(len(K._st["last"]), 0)
+        self.run_check(Net(accounts=dict(self.ACC, **{MINT: mint_acc(AUTH, AUTH)})), now=self.T0)
+        kept = K._st["last"][MINT][1]
+        self.assertEqual(set(kept), {"slot", "curve", "pool_program", "mint_auth", "freeze_auth", "risky_ext",
+                                     "token_program"})
+        self.assertNotIn(AUTH, repr(K._st["last"]))
+        self.assertFalse(K.ADDR_RE.search(json.dumps(kept)))
+        errs = []
+
+        def work(k):
+            try:
+                for i in range(300):
+                    m = mints[(k * 37 + i) % len(mints)]
+                    K._keep_read(m, self.T0 + i, sol)
+                    K._kept_read(m, self.T0 + i)
+            except Exception as e:  # noqa: BLE001
+                errs.append(e)
+        ths = [threading.Thread(target=work, args=(k,)) for k in range(8)]
+        for th in ths:
+            th.start()
+        for th in ths:
+            th.join(30)
+        self.assertEqual(errs, [])
+        self.assertLessEqual(len(K._st["last"]), K.LAST_READ_N)
+
+    def test_the_texts_no_longer_promise_a_single_request(self):
+        # a second request can leave on a timeout, so "one call" / "one try per request" were no longer true
+        from ui import hackathon as H
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            readme = " ".join(f.read().split())
+        self.assertNotIn("one to the public Solana RPC", readme)
+        self.assertIn("one read of the public Solana RPC, sent once more if the node does not answer in time", readme)
+        self.assertNotIn("with one read-only `getMultipleAccounts` call", readme)
+        doc = " ".join(K.__doc__.split())
+        self.assertNotIn("one try per request", doc)
+        self.assertIn("sent once more inside the same 4 s when the node does not answer in time", doc)
+        self.assertEqual(K.RPC_TIMEOUT_S, 4.0)
+        en, hr = H.T["en"]["sol_check"], H.T["hr"]["sol_check"]
+        self.assertNotIn("one read-only call", en)
+        self.assertNotIn("jedan poziv", hr)
+        self.assertIn("sent once more if the node does not answer in time", en)
+        self.assertIn("poslan još jednom ako čvor ne odgovori na vrijeme", hr)
+        self.assertEqual(K.LAST_READ_S, 600)                              # "10 minutes" in the three texts
+        for text in (en, readme, doc):
+            self.assertRegex(text, r"(past|last|for) 10 min")
+        self.assertIn("proteklih 10 minuta", hr)
+
     def test_cache(self):
         acc = {MINT: mint_acc(), GRAD_POOL: POOL_ACC, PAIRS[MINT]: curve_acc(1)}
         net = Net(accounts=acc)
@@ -647,6 +872,21 @@ class WithDb(Base):
             for bad in ("probab", "predict", "vjerojatn", "predviđ", "weight", "threshold", "10 %", "$500", "500 $"):
                 self.assertNotIn(bad, x.lower())
 
+    def test_the_similar_group_line_says_what_its_number_counts(self):
+        """14.12. (judge check): "15% were alive after a day, 2.4% after 7 days (n = 10,570 ...)" read as if both
+        shares were counted on 10,570 tokens; that number is the size of the group, and each graduation is counted
+        from when it was first seen (the tracker shows the number still followed at each age)."""
+        res = {"state": "graduated", "mint": "M", "launchpad": "pump.fun", "sample": {"first_ts": 1742428800},
+               "similar": {"n": 10570, "s24": 0.15, "s168": 0.024, "ripe24": True, "ripe168": True,
+                           "bucket": "<$50k"}}
+        en, hr = K.reasons(res, "en")[0], K.reasons(res, "hr")[0]
+        self.assertIn("15% were alive after a day, 2.4% after 7 days (10,570 similar graduations, each counted "
+                      "from when we first saw it; pump.fun graduations tracked since", en)
+        self.assertIn("(sličnih bondanja: 10.570, svako brojeno od trenutka kad smo ga prvi put vidjeli; bondanja "
+                      "s launchpada pump.fun praćena od", hr)
+        for x in (en, hr):
+            self.assertNotIn("n = 10", x)
+
     def test_first_buyers_only_from_database(self):
         sn = {p for (p,) in self.con.execute("SELECT pool FROM snipers WHERE n_trades > 0")}
         r0 = self._valid(lambda r: r["pool"] in sn)
@@ -754,7 +994,7 @@ class Text(Base):
         self.assertEqual((rc, rc2), (0, 0))
         text = out.getvalue() + err.getvalue()
         self.assertIn(K.CREDIT, text)
-        self.assertIn("Powered by CoinGecko API (https://www.coingecko.com/en/api/)", text)
+        self.assertIn("Data by CoinGecko API (https://www.coingecko.com/en/api/)", text)
         self.assertIn("Graduated from pump.fun", text)
         self.assertIn("calls: CoinGecko 2, Solana RPC 1", text)
         self.assertNotIn("secret-test", text)
@@ -768,7 +1008,9 @@ class Text(Base):
             rc_bad = K.main(["not-an-address"])
         self.assertEqual(rc, 2)
         self.assertEqual(rc_bad, 0)
-        self.assertIn("Could not reach", err.getvalue())
+        self.assertIn("Could not read live data", err.getvalue())
+        self.assertIn("asked to slow down", err.getvalue())     # 15.12.: the usual keyless cause is named
+        self.assertIn("Wait a minute and run the same command again.", err.getvalue())
 
 
 # ---------- the test folders and the tracker's background refresh ----------------------------------------------

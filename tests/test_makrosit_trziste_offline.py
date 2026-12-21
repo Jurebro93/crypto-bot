@@ -32,7 +32,10 @@ from market import store  # noqa: E402
 from tests import test_makrosit_offline as TM  # noqa: E402
 from tests.test_marketpub_offline import _kol, _market  # noqa: E402
 from ui import longtailpub, marketpub  # noqa: E402
+from ui import makro_likv  # noqa: E402
 from ui import makrosit as U  # noqa: E402
+
+MONEY = 2   # 17.12.: the M2 and M3 tabs (makrosit/novac.py), present whenever the money supply row is
 
 D = 86400
 FIX = os.path.join(TM.ROOT, "tests", "fixtures", "makro")
@@ -272,10 +275,12 @@ class Page(TM.Base):
             html = self.page(lang, d)
             t = U.T[lang]
             fig = html.split("id=g-now", 1)[1].split("<details class=ms-more", 1)[0]
-            self.assertEqual(fig.count('class="gf-r"'), 4)
+            self.assertEqual(fig.count('class="gf-r"'), 4 + MONEY)
             for k in ("tab_dex", "tab_fund", "tab_fng", "tab_surv"):
                 self.assertIn(f">{t[k]}</label>", fig)
-            self.assertEqual(html.count('class="gf-r"'), 4)                 # the only chart of ui/graf on the page
+            for k in ("tab_m2", "tab_m3"):                                  # 17.12.: the money supply tabs
+                self.assertIn(f">{makro_likv.TX[lang][k]}</label>", fig)
+            self.assertEqual(html.count('class="gf-r"'), 4 + MONEY)        # the only chart of ui/graf on the page
             # none of the static SVG charts without axes (line / cols / xcols / dual of ui/makrosit) is drawn
             self.assertNotIn("<div class=lc>", html)
             self.assertNotIn("class='lc dl'", html)
@@ -353,12 +358,12 @@ class Page(TM.Base):
             t = U.T[lang]
             for lt in (NONE, None):
                 html = self.page(lang, d, lt=lt)
-                self.assertEqual(html.count('class="gf-r"'), 3)
+                self.assertEqual(html.count('class="gf-r"'), 3 + MONEY)
                 self.assertNotIn(f">{t['tab_surv']}</label>", html)
                 self.assertNotIn(t["fx_surv"].split(":")[0] + "</b>", html)
                 self.assertNotIn(f">{t['fx_surv_a']} →</a>", html)
             html = self.page(lang, d, lt=None, mkt=None)                     # as before: funding, ls, F&G
-            self.assertEqual(html.count('class="gf-r"'), 2)
+            self.assertEqual(html.count('class="gf-r"'), 2 + MONEY)
             self.assertNotIn(f">{t['tab_dex']}</label>", html)
             self.assertNotIn("id=g-mkt>", html)
             self.assertIn(t["fx_fund"].split(":")[0], html)
@@ -386,14 +391,14 @@ class Page(TM.Base):
                 mock.patch.object(urllib.request, "urlopen", side_effect=AssertionError("network")):
             for lang in ("en", "hr"):
                 html = U.page(lang)
-                self.assertEqual(html.count('class="gf-r"'), 4)
+                self.assertEqual(html.count('class="gf-r"'), 4 + MONEY)
                 self.assertIn('<meta name=robots content="noindex,follow">', html)   # index_on() unchanged
         with mock.patch.object(T, "load", return_value=data), \
                 mock.patch.object(marketpub, "snapshot", side_effect=RuntimeError("x")), \
                 mock.patch.object(longtailpub, "summary", side_effect=RuntimeError("y")):
             html = U.page("en")
             self.assertIn("id=funding>", html)
-            self.assertEqual(html.count('class="gf-r"'), 2)
+            self.assertEqual(html.count('class="gf-r"'), 2 + MONEY)
 
     def test_empty_database_page(self):
         M = {"no_db": True, "status": {}, "now": TM.NOW}
