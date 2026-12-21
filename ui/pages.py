@@ -1464,6 +1464,16 @@ def buy_line(paused=None):
     return '<span class="adm-only">Kupnja: ručno na Autopilotu (pravi novac).</span>'
 
 
+def _upz_mjesto(mint, now):
+    """21.12. (upozorenja): the placeholder of the alert button (ui/upozorenja.mjesto); never breaks the page."""
+    try:
+        from ui import upozorenja as _upz
+        return _upz.mjesto(mint, now)
+    except Exception as e:  # noqa: BLE001
+        print(f"upozorenja: {type(e).__name__}: {e}"[:200])
+        return ""
+
+
 def token(mint, qs):
     from ui import redak as R
     try:   # 25.11. (pumptokeni/own.py): our own pump.fun launch is never shown as a token to follow or buy
@@ -1649,6 +1659,7 @@ def token(mint, qs):
         actions = ('<div class="tkp-btns"><button type="button" class="tkp-btn p adm-only" data-buy'
                    + (' aria-disabled="true"' if locked else "") + '>Kupi</button>'
                    f'<button type="button" class="tkp-btn s" data-copy="{esc(mint)}"><span class="tkp-cl">Kopiraj adresu</span></button></div>'
+                   + _upz_mjesto(mint, now) +   # 21.12. (upozorenja): the alert button's empty place; "" while off
                    f'<p class="tkp-links"><span>{buy_txt}</span><br>{_token_links(mint, url, dead)}</p>')
     chart = tokenchart.chart_html(mint, sym or "", now)
     if chart:

@@ -688,6 +688,11 @@ def loop(market, every=EVERY_S):
                 print(f"rekt: {type(e).__name__}: {e}", file=sys.stderr)
             from . import history
             history.maybe_snapshot(con, market)  # account values for the Natjecanje chart, every 15 min
+            try:   # 21.12. (upozorenja/): range events and the record line for the Alerts page. The LAST block of the
+                from upozorenja import tick as _upz_tick   # pass: local reads only, no network, at most 2 s, trades
+                _upz_tick(con)                              # nothing. Switch off (the default): one environment read
+            except Exception as e:  # noqa: BLE001 - never stops the loop
+                print(f"upozorenja: {type(e).__name__}: {e}", file=sys.stderr)
             con.close()
         except Exception as e:
             print(f"auto sell: {type(e).__name__}: {e}", file=sys.stderr)
