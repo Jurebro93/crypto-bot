@@ -1041,6 +1041,7 @@ def spojeno(path, qs=None, admin=False):
 
 
 MOC_TITLE = "Moć poziva na većim tokenima"   # always in full: "Moć poziva" alone is the 0-100 score of the glossary
+MOC_ROW = "Dan nakon objave"                 # the name of the one row under that title on a macro profile
 MOC_HINT = ("Koliko se veći token pomaknuo dan nakon objave računa, iznad uobičajenog kretanja tog tokena. Na popisu su "
             "samo računi s dovoljno izmjerenih objava, poredani po opreznijem kraju raspona, a ne po prosjeku. Račun koji "
             "piše o jednom tokenu ili objavljuje nakon pomaka također izgleda jak. Dio objava nalazimo pretragom koja "
@@ -1074,10 +1075,19 @@ def moc_fold(now=None, known=None, path=None):
         ok = lambda r: bool(str(r.get("handle") or "").lstrip("@")) and r.get("x24h") is not None   # noqa: E731
         low = lambda r: str(r["handle"]).lstrip("@").lower()   # noqa: E731
         top = [r for r in pr["top"] if ok(r)]
-        seen = {low(r) for r in top}
-        bottom = [r for r in pr["bottom"] if ok(r) and low(r) not in seen]
+        bottom = [r for r in pr["bottom"] if ok(r)]
         if not top and not bottom:
             return ""
+        # 21.12. (review): the job stores the first 20 and the last 5 of the ranking (no "weakest" up to 5 ranked), so
+        # the two overlap up to 25 ranked accounts. When "top" holds every weakest account it is the whole ranking,
+        # accounts with a negative move included: one list under a neutral heading. Else the weakest stay whole and
+        # the strongest list ends before them (each account once).
+        seen = {low(r) for r in top}
+        if top and all(low(r) in seen for r in bottom):
+            lists = (("Svi izmjereni računi", top),)
+        else:
+            seen = {low(r) for r in bottom}
+            lists = (("Najjači", [r for r in top if low(r) not in seen]), ("Najslabiji", bottom))
         known = known or {}
         makro = {}
         try:
@@ -1095,10 +1105,10 @@ def moc_fold(now=None, known=None, path=None):
                 return "/kol-makro/" + quote(makro[h])
             return None
         out = [f"<details class=kl-fold id=moc><summary>{esc(MOC_TITLE)}</summary>", str(R.hint(MOC_HINT))]
-        for title, rows in (("Najjači", top), ("Najslabiji", bottom)):
+        for title, rows in lists:
             if rows:
                 out.append(f"<div class=kl-sec><b>{esc(title)}</b></div>"
-                           + str(R.rows([moc_row(r, href(r)) for r in rows])))
+                           + str(R.rows([moc_row(r, href(r)) for r in rows], cls="kl-moc")))
         return "".join(out) + "</details>"
     except Exception as e:  # noqa: BLE001 - the ranking stands without this fold
         print(f"kol: moć poziva: {type(e).__name__}: {e}"[:200], flush=True)
@@ -1323,6 +1333,7 @@ font-size:17px;font-weight:600;padding:14px 16px;background:var(--soft);border-r
 font-size:17px;font-weight:600;padding:14px 16px;background:var(--soft);border-radius:14px}
 .kl-fold>summary::-webkit-details-marker{display:none}.kl-fold>summary::after{content:"+";color:var(--mut);font-weight:400}
 .kl-fold[open]>summary::after{content:"−"}.kl-fold .kl-sec{margin-top:16px}
+.kl-moc .ms-row .ms-t,.kl-moc .ms-row .ms-s{white-space:normal}
 .kl-links{font-size:15px;color:var(--mut);margin:14px 0 0}.kl-links a{color:var(--acc);text-decoration:none;font-weight:500}
 @container (min-width:820px){
  .kl-kr,.kl-th{grid-template-columns:28px minmax(0,1fr) 78px 112px 78px 60px 56px 104px 14px;column-gap:14px}
@@ -1538,17 +1549,27 @@ def _veza(con, k, handle, s):
         from ui import public
         if handle.lower() not in public.known_handles():
             return ""
-        src = sorted({VEZA_SRC[x] for x, in con.execute("SELECT DISTINCT source FROM kol_ids WHERE lower(twitter) = ?",
-                                                        (handle.lower(),)) if x in VEZA_SRC})
+        # 21.12. (review): the wallets are counted. A wallet has one row and one source, so two leaderboards are
+        # always two wallets, and the purchases (stats.bought) are of every wallet mapped to the handle: "one wallet"
+        # and "that wallet" only when that is what is stored
+        per = [(x, int(n)) for x, n in con.execute("SELECT source, COUNT(*) FROM kol_ids WHERE lower(twitter) = ? "
+                                                   "GROUP BY source", (handle.lower(),))]
+        src = sorted({VEZA_SRC[x] for x, _c in per if x in VEZA_SRC})
         if not src:
             return ""
+        listed, every = sum(n for x, n in per if x in VEZA_SRC), sum(n for _x, n in per)
         names = _n(", ".join(src))   # one element whatever the number of leaderboards: one dictionary entry each way
         out = (str(R.section("Moguća veza s novčanikom", sid="veza")) + "<p class=ms-hint>"
                + (f"Javna ljestvica trgovaca ({names}) vodi" if len(src) == 1 else
                   f"Javne ljestvice trgovaca ({names}) vode")
-               + " jedan novčanik pod imenom ovog računa. To je moguća veza, a ne dokaz da je novčanik njegov.</p>")
+               + (" jedan novčanik pod imenom ovog računa. To je moguća veza, a ne dokaz da je novčanik njegov.</p>"
+                  if listed == 1 else
+                  " više novčanika pod imenom ovog računa. To je moguća veza, a ne dokaz da su novčanici njegovi.</p>"))
         if s.get("bought"):
-            out += f"<p class=ms-hint>Taj je novčanik kupio {_n(int(s['bought']))} od tokena koje je račun zvao.</p>"
+            b = _n(int(s["bought"]))
+            out += ("<p class=ms-hint>" + (f"Taj je novčanik kupio {b}" if every == 1 else
+                                           f"Novčanici koji se vode pod tim imenom kupili su {b}")
+                    + " od tokena koje je račun zvao.</p>")
         return out
     except Exception as e:  # noqa: BLE001 - the profile stands without it
         print(f"kol: moguća veza: {type(e).__name__}: {e}"[:200], flush=True)

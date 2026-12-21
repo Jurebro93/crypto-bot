@@ -53,7 +53,8 @@ NEW_WORDS = ("Moć poziva na većim", "Najjači", "Najslabiji", "tokena: <", "> 
              "Prošli pozivi", "osjetno poraste", "osjetan rast", "veći pad", "većeg pada", "Prvi sat: što se",
              "po horizontu, sve izjave", "nedovoljno dokaza", "premalo izmjerenih epizoda",
              "Premalo izmjerenih epizoda", "dovoljno izmjerenih epizoda", "epizoda: premalo za presudu", "· ocjena",
-             "Moguća veza", "ljestvica trgovaca", "ljestvice trgovaca", "Taj je novčanik")
+             "Moguća veza", "ljestvica trgovaca", "ljestvice trgovaca", "Taj je novčanik", "pod tim imenom",
+             "Svi izmjereni računi", "Dan nakon objave", "izmjerenih ishoda", "Izmjerenih epizoda")
 # the tooltips of the small squares carry the token's symbol and the time ("FU00 · 11.12. 10:00 · veći pad"): one
 # segment per symbol, as before the rewording, so no fixed pair can cover them
 TOOLTIP = re.compile(r"^\S+ · .+ · (osjetan rast u \{\d+\} min|veći pad)$")
@@ -219,20 +220,21 @@ class CallPower(Kol):
         strong, weak = fold.split("<b>Najslabiji</b>")
         self.assertIn("<b>Najjači</b>", strong)
         rows = re.findall(r"<li>(.*?)</li>", fold)
-        self.assertEqual(len(rows), 4)                                        # @nitko is in the strongest: once
+        # 21.12. (review): an account stored in both lists is printed once, among the weakest (the weakest stay whole)
+        self.assertEqual(len(rows), 4)
         # a row links to the account's app profile in the spelling stored there, else to its macro profile, else nowhere
         self.assertIn('href="/kol/full"', rows[0])
         self.assertIn('href="/kol-makro/MakroTip"', rows[1])
-        self.assertNotIn("href", rows[2])
-        self.assertIn('href="/kol-makro/slab"', rows[3])
+        self.assertIn('href="/kol-makro/slab"', rows[2])
+        self.assertNotIn("href", rows[3])
         self.assertIn("@Slab", weak)
-        self.assertNotIn("@Nitko", weak)
-        self.assertNotIn("@nitko", weak)
+        self.assertIn("@nitko", weak)
+        self.assertNotIn("itko", strong)
         for bad in ("x.com", "twitter.com", "http", "/influencer", "/macro-influencer"):   # no link leaves the app
             self.assertNotIn(bad, fold, bad)
         t = text(fold)
         self.assertIn("@Full tokena: 11 · objava: 18 +2,1 % od −1,2 % do +3,4 %", t)
-        self.assertIn("@Nitko tokena: 2 · objava: 9 +0,4 %", t)
+        self.assertIn("@nitko tokena: 2 · objava: 9 +0,4 %", t)
         self.assertNotIn("+0,4 % od", t)                                      # no range without both ends
         self.assertIn("@Slab tokena: 3 · objava: 12 −5,0 % od −9,0 % do −1,0 %", t)
         self.assertIn("Ovo je mjerenje, a ne preporuka.", t)
@@ -241,6 +243,32 @@ class CallPower(Kol):
         # each number and handle of a row text is its own element: one dictionary entry whatever the signs are
         self.assertIn("od <span class=kl-n translate=no>−1,2 %</span> do <span class=kl-n translate=no>+3,4 %</span>", rows[0])
         self.assertIn("<span class=kl-n translate=no>@Full</span>", rows[0])
+
+    def test_fold_with_a_short_ranking_is_one_list_under_a_neutral_heading(self):
+        # 21.12. (review): veliki/moc.py stores top = the first 20 and bottom = the last 5 of the ranking, so with 6 to
+        # 20 ranked accounts every "weakest" is also in "top". The list then holds the whole ranking, accounts with a
+        # negative move included: it is not headed "Najjači", and the weakest do not vanish
+        ranked = [{"handle": f"acc{i}", "posts": 9, "tokens": 3, "x24h": (3 - i) / 100, "lo": (2 - i) / 100,
+                   "hi": (5 - i) / 100} for i in range(8)]
+        moc_store(self.modb, top=ranked[:20], bottom=ranked[-5:][::-1])
+        fold = ukol.moc_fold(NOW, {})
+        self.assertIn("<b>Svi izmjereni računi</b>", fold)
+        self.assertNotIn("Najjači", fold)
+        self.assertNotIn("Najslabiji", fold)
+        self.assertEqual(re.findall(r"@acc\d", text(fold)), [f"@acc{i}" for i in range(8)])     # each once, best first
+        self.assertIn("@acc7 tokena: 3 · objava: 9 −4,0 %", text(fold))
+        # 22 ranked: the overlap is partial; the weakest five stay whole and the strongest list ends before them
+        ranked = [{"handle": f"r{i:02d}", "posts": 9, "tokens": 3, "x24h": (10 - i) / 100, "lo": (9 - i) / 100,
+                   "hi": (12 - i) / 100} for i in range(22)]
+        moc_store(self.modb, top=ranked[:20], bottom=ranked[-5:][::-1])
+        fold = ukol.moc_fold(NOW, {})
+        strong, weak = fold.split("<b>Najslabiji</b>")
+        self.assertIn("<b>Najjači</b>", strong)
+        self.assertEqual(re.findall(r"@r\d\d", text(strong)), [f"@r{i:02d}" for i in range(17)])
+        self.assertEqual(re.findall(r"@r\d\d", text(weak)), [f"@r{i:02d}" for i in (21, 20, 19, 18, 17)])
+        # the sub-texts of these rows may wrap on a phone instead of being cut
+        self.assertIn("<ul class=\"ms-list kl-moc\">", fold)
+        self.assertIn(".kl-moc .ms-row .ms-t,.kl-moc .ms-row .ms-s{white-space:normal}", ukol.KL_CSS)
 
     def test_fold_is_absent_without_a_fresh_result_and_never_raises(self):
         self.assertIn("id=moc", ukol.moc_fold(NOW, {}))
@@ -252,8 +280,9 @@ class CallPower(Kol):
             self.assertNotIn("/kol-makro/", ukol.moc_fold(NOW, {}))
         moc_store(self.modb, top=MOC_TOP[:1], bottom=[])
         one = ukol.moc_fold(NOW, {})
-        self.assertIn("<b>Najjači</b>", one)
-        self.assertNotIn("Najslabiji", one)                                      # five or fewer ranked: no second list
+        self.assertIn("<b>Svi izmjereni računi</b>", one)                        # five or fewer ranked: the whole
+        self.assertNotIn("Najslabiji", one)                                      # ranking, one list
+        self.assertNotIn("Najjači", one)
         moc_store(self.modb, ts=NOW - 5 * D)
         self.assertEqual(ukol.moc_fold(NOW, {"full": "full"}), "")
         with mock.patch.dict(os.environ, {"MOC_DB": os.path.join(self.d, "nema.db")}):
@@ -343,12 +372,47 @@ class Profile(Kol):
         for bad in ("<table", "<a ", "href", "solscan", WALLET, WALLET[:6]):
             self.assertNotIn(bad, v, bad)
         self.assertNotIn(WALLET, body)                                           # nor anywhere else on the profile
-        # two leaderboards and a counted purchase
-        self.ids([(TK.tok("WALLET2"), "Full", "full", "fomo")], bought=4)
+        # one wallet and a counted purchase: "that wallet"
+        self.ids([], bought=4)
+        v = self.profile("full")
+        self.assertIn("a ne dokaz da je novčanik njegov. Taj je novčanik kupio 4 od tokena koje je račun zvao.",
+                      text(v[v.index('id="veza"'):]))
+        # 21.12. (review): two leaderboards are always two wallets (a wallet has one row and one source), and the count
+        # of bought tokens is over all of them: never "one wallet" and never "that wallet" then
+        self.ids([(TK.tok("WALLET2"), "Full", "full", "fomo")])
         v = self.profile("full")
         v = text(v[v.index('id="veza"'):])
-        self.assertIn("Javne ljestvice trgovaca (FOMO, KOLscan) vode jedan novčanik pod imenom ovog računa. To je moguća "
-                      "veza, a ne dokaz da je novčanik njegov. Taj je novčanik kupio 4 od tokena koje je račun zvao.", v)
+        self.assertIn("Javne ljestvice trgovaca (FOMO, KOLscan) vode više novčanika pod imenom ovog računa. To je moguća "
+                      "veza, a ne dokaz da su novčanici njegovi. Novčanici koji se vode pod tim imenom kupili su 4 od "
+                      "tokena koje je račun zvao.", v)
+        for bad in ("jedan novčanik", "Taj je novčanik"):
+            self.assertNotIn(bad, v, bad)
+        # one leaderboard that lists two wallets under the handle
+        con = sqlite3.connect(self.kdb)
+        con.execute("UPDATE kol_ids SET source = 'kolscan' WHERE source = 'fomo'")
+        con.commit()
+        con.close()
+        self._clear()
+        v = self.profile("full")
+        v = text(v[v.index('id="veza"'):])
+        self.assertIn("Javna ljestvica trgovaca (KOLscan) vodi više novčanika pod imenom ovog računa. To je moguća veza, "
+                      "a ne dokaz da su novčanici njegovi. Novčanici koji se vode pod tim imenom kupili su 4 od", v)
+        # a second wallet from a source we cannot name: the named leaderboard lists one, the purchases are of both
+        con = sqlite3.connect(self.kdb)
+        con.execute("UPDATE kol_ids SET source = 'rucno' WHERE wallet = ?", (TK.tok("WALLET2"),))
+        con.commit()
+        con.close()
+        self._clear()
+        v = self.profile("full")
+        v = text(v[v.index('id="veza"'):])
+        self.assertIn("(KOLscan) vodi jedan novčanik pod imenom ovog računa.", v)
+        self.assertNotIn("Taj je novčanik", v)
+        self.assertIn("Novčanici koji se vode pod tim imenom kupili su 4 od", v)
+        con = sqlite3.connect(self.kdb)
+        con.execute("UPDATE kol_ids SET source = 'fomo' WHERE wallet = ?", (TK.tok("WALLET2"),))
+        con.commit()
+        con.close()
+        self._clear()
         # never: a bot, a source we cannot name, an account without a public profile, a Telegram channel, a wallet page
         self.assertNotIn("Moguća veza", self.profile("botty"))
         self.assertNotIn("Moguća veza", self.profile("plain"))
@@ -378,13 +442,24 @@ class Profile(Kol):
         from ui import kolchart, kolsummary as ks, redak as R
         self.ids([(WALLET, "Full", "full", "kolscan"), (TK.tok("WALLET2"), "Full", "full", "fomo")], bought=4)
         pages = [self.board(), self.profile("full"), self.profile("plain"), self.profile("few")]
-        self.ids([], bought=0)
         con = sqlite3.connect(self.kdb)
         con.execute("DELETE FROM kol_ids WHERE source = 'fomo'")                  # the one-leaderboard sentence
         con.commit()
         con.close()
         self._clear()
         pages.append(self.profile("full"))
+        self.ids([(TK.tok("WALLET3"), "Full", "full", "kolscan")], bought=0)      # one leaderboard, two wallets
+        pages.append(self.profile("full"))
+        moc_store(self.modb, top=MOC_TOP + MOC_BOTTOM[:1], bottom=MOC_BOTTOM[:1])  # the whole ranking in one list
+        pages.append(self.board())
+        one, two, whole = pages[-3:]
+        del pages[-3:]
+        pages[4:4] = [one]
+        pages += [two, whole]
+        self.assertIn("A public trader leaderboard (<span class=kl-n translate=no>KOLscan</span>) lists several wallets "
+                      "under this account's name. That is a possible link, not proof that the wallets are theirs.",
+                      TK.english(two)[1])
+        self.assertIn("<b>All measured accounts</b>", TK.english(whole)[1])
         # the reworded sentences and labels, whatever the account's numbers are
         base = {"n1": 30, "hits1": 21, "n24": 30, "plus24": 2, "sentence": "x"}
         pages.append("".join(f"<p>{ks.verdict_counts({**base, **x})}</p>" for x in (
@@ -421,14 +496,17 @@ class Profile(Kol):
         for want in ("More<small>the first hour after a call, latest calls, who they call with</small>",
                      ">all calls</a>", ">who they call with</a>", ">how we measure</a>", "<span>Who they call with</span>",
                      "shared tokens: <span", "A clean measurement means:", "Possible link to a wallet",
-                     "Public trader leaderboards (<span class=kl-n translate=no>FOMO, KOLscan</span>) list a wallet",
-                     "That wallet bought <span class=kl-n translate=no>4</span> of the tokens the account called.",
+                     "Public trader leaderboards (<span class=kl-n translate=no>FOMO, KOLscan</span>) list several wallets "
+                     "under this account's name. That is a possible link, not proof that the wallets are theirs.",
+                     "The wallets listed under this name bought <span class=kl-n translate=no>4</span> of the tokens the "
+                     "account called.",
                      "a noticeable rise before a larger drop", "green: a noticeable rise or up · red: no",
                      "Calls on very small tokens do not count.", "<span class=adm-only> · score 40</span>"):
             self.assertIn(want, out, want)
         self.assertRegex(out, r"In the first hour \d+ of \d+ calls rise noticeably\.")
-        self.assertIn("A public trader leaderboard (<span class=kl-n translate=no>KOLscan</span>) lists a wallet",
-                      TK.english(pages[4])[1])
+        en = TK.english(pages[4])[1]
+        self.assertIn("A public trader leaderboard (<span class=kl-n translate=no>KOLscan</span>) lists a wallet", en)
+        self.assertIn("That wallet bought <span class=kl-n translate=no>4</span> of the tokens the account called.", en)
         # the dictionary file: one line as it is kept, and every pair that was there is there unchanged
         with open(os.path.join(ROOT, "ui", "i18n_en.json"), encoding="utf-8") as f:
             raw = f.read()
@@ -467,10 +545,19 @@ class Makro(TM.Base):
             self.assertNotIn(late, first, late)
         self.assertLess(more.index("Moć poziva na većim tokenima"), more.index("Po horizontu"))
         self.assertLess(more.index("Po horizontu"), more.index("Izjave · "))
-        row = re.search(r"<li>((?:(?!</li>).)*Moć poziva na većim tokenima.*?)</li>", more, flags=re.S).group(1)
+        # 21.12. (review): the title in full is a heading (it does not fit the name of a row on a phone); the row
+        # under it has a short name and may wrap
+        self.assertRegex(more, r'<h2 class="ms-h2[^"]*"><span>Moć poziva na većim tokenima</span></h2>'
+                               r'<ul class="ms-list kl-moc"><li>')
+        missing, en = TK.english(html)
+        self.assertEqual(ours(missing), [])
+        self.assertIn("<span>Call power on larger tokens</span></h2>", en)
+        self.assertIn('<div class="ms-t">A day after the post</div>', en)
+        row = re.search(r"<li>((?:(?!</li>).)*Dan nakon objave.*?)</li>", more, flags=re.S).group(1)
         self.assertNotIn("href", row)
-        self.assertEqual(text(row), "Moć poziva na većim tokenima tokena: 11 · objava: 18 +2,1 % od −1,2 % do +3,4 %")
+        self.assertEqual(text(row), "Dan nakon objave tokena: 11 · objava: 18 +2,1 % od −1,2 % do +3,4 %")
         self.assertNotIn("@", row)
+        self.assertIn(".kl-moc .ms-row .ms-t,.kl-moc .ms-row .ms-s{white-space:normal}", html)
         end = more.index("</details>" + ukol.VISE_JS)                    # the fold opens for a link to its inside
         self.assertGreater(more.index("Ocjene se osvježavaju"), end)     # the foot stays below the fold
         # without a stored row of this account the profile is the same, without the row
@@ -498,7 +585,10 @@ class Makro(TM.Base):
         self.assertIn("<span class='mi-b few'>nedovoljno dokaza</span>", tab)
         self.assertIn("su tri odvojene ocjene; račun s premalo izmjerenih epizoda nema ranga.", tab)
         self.assertIn("Premalo izmjerenih epizoda: bez ranga i bez presude, samo ono što su rekli.", tab)
-        self.assertIn("Izmjereno 3 epizoda: premalo za presudu. Dotad nema ranga; brojke ispod su samo informativne.", few)
+        # 21.12. (review): the count after a colon, so the sentence is right for 1, 3 or 7 episodes
+        self.assertIn("Izmjerenih epizoda: 3. Premalo za presudu. Dotad nema ranga; brojke ispod su samo informativne.",
+                      few)
+        self.assertNotIn("Izmjereno 3 epizoda", few)
         for bad in (f"treba {n}", f"ispod {n} ", f"Manje od {n} ", f"nema {n} izmjerenih", f"od {n} epizoda", "potrebnih"):
             self.assertNotIn(bad, tab, bad)
             self.assertNotIn(bad, few, bad)
@@ -506,6 +596,16 @@ class Makro(TM.Base):
         with mock.patch.object(web, "view", return_value={**v, "ranked": [], "few": v["ranked"] + v["few"]}):
             none = web._tab_html()                                        # nobody ranked yet
         self.assertIn("Još nijedan račun nema dovoljno izmjerenih epizoda; poredak se pojavi čim ih skupe.", none)
+        # 21.12. (review): the consensus hero does not print the minimum number of outcomes either
+        with mock.patch.object(web, "view", return_value={**v, "index": None}):
+            hero = web._tab_html()
+        self.assertIn("Indeks se računa kad najtočniji računi s dovoljno izmjerenih ishoda imaju stav o BTC-u; dotad "
+                      "svaki račun stoji sam za sebe.", hero)
+        self.assertNotIn("5+", hero)
+        missing, out = TK.english(hero)
+        self.assertEqual(ours(missing), [])
+        self.assertIn("The index is computed when the most accurate accounts with enough measured outcomes have a view "
+                      "on BTC; until then each account stands on its own.", out)
         self.assertNotIn(f"nema {n} izmjerenih", none)
         # English: the reworded texts and the new fold title are fixed pairs
         for i, html in enumerate((tab, few, none, self.prof("MacroMan"))):
@@ -521,7 +621,8 @@ class Makro(TM.Base):
         self.assertIn("No account has enough measured episodes yet; the ranking appears as soon as they collect them.",
                       TK.english(none)[1])
         _m, out = TK.english(few)
-        self.assertIn("3 episodes measured: too few for a verdict.", out)
+        self.assertIn("Measured episodes: 3. Too few for a verdict. No rank until then; the numbers below are for "
+                      "information only.", out)
         self.assertIn("More<small>by horizon, every statement</small>", out)
 
 

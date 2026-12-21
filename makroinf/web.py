@@ -387,8 +387,8 @@ def _index_hero(v, now=None):
     ix = v.get("index")
     lab = "Konsenzus najtočnijih o BTC-u"
     if not ix or not ix["n"]:
-        return R.hero("Još nema konsenzusa", "Indeks se računa kad najtočniji računi (5+ izmjerenih ishoda) imaju stav "
-                      "o BTC-u; dotad svaki račun stoji sam za sebe.", label=lab)
+        return R.hero("Još nema konsenzusa", "Indeks se računa kad najtočniji računi s dovoljno izmjerenih ishoda imaju "
+                      "stav o BTC-u; dotad svaki račun stoji sam za sebe.", label=lab)
     word, tone = LEAN_HR[ix["lean"]]
     from makroinf import index as mindex
     small = ix["n"] < mindex.INDEX_LOCKED["min_coverage"]
@@ -501,7 +501,7 @@ def _profile(handle, now=None):
     best_name = {"uvijek_bik": "uvijek bikovski", "nasumicno": "bacanje novčića", "trend_7d": "trend 7 dana"}
     best_k = max((k for k in base if base.get(k) is not None), key=lambda k: base[k], default=None)
     if me["few"]:
-        out.append(str(R.verdict("Nedovoljno dokaza", f"Izmjereno {me['n_epizoda']} epizoda: premalo za presudu. "
+        out.append(str(R.verdict("Nedovoljno dokaza", f"Izmjerenih epizoda: {me['n_epizoda']}. Premalo za presudu. "
                                  "Dotad nema ranga; brojke ispod su samo informativne.",
                                  label="Prediktivna kvaliteta", facts=f"{me['n_epizoda']} izmjerenih epizoda", kind="")))
     else:
@@ -539,7 +539,9 @@ def _profile(handle, now=None):
         from ui import kolprati as KP
         po = KP.power(h, now, wide=True)
         if po:
-            out.append(str(R.rows([kol.moc_row(po, name=kol.MOC_TITLE)])))
+            # 21.12. (review): the title in full as a heading and a short row name: as a row name it was cut off
+            # at every phone width
+            out.append(str(R.section(kol.MOC_TITLE)) + str(R.rows([kol.moc_row(po, name=kol.MOC_ROW)], cls="kl-moc")))
     except Exception as e_:  # noqa: BLE001 - the profile stands without this row
         print(f"makroinf: moć poziva {h}: {type(e_).__name__}: {e_}"[:200], flush=True)
     hz = me.get("po_horizontu") or {}
