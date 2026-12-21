@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from event_calendar import http  # noqa: E402
 from kol import store as kstore, tjedan as T  # noqa: E402
-from ui import kolstats as KS  # noqa: E402
+from ui import kolstats as KS, svjedodzba as S  # noqa: E402
 from veliki import store as vstore  # noqa: E402
 
 GT = "https://api.geckoterminal.com/api/v2/networks/solana/pools/P1/ohlcv/hour?aggregate=1&limit=1000"
@@ -537,6 +537,195 @@ class Posao(unittest.TestCase):
             self.assertNotIn(bad, text)
         self.assertIn("izmjereno 2", text)
         self.assertIn("kol_timeline 2", text)
+
+
+def cc(name, age, r1=0.1, r24=-0.2, **kw):
+    """A clean call as ui/kolstats.clean_calls returns it."""
+    return dict({"ts": NOW - age * D, "token": tok(name), "symbol": name, "url": None, "mcap0": 1e5, "r1h": r1,
+                 "r24h": r24, "max24": 0.3, "r6h": None, "vol_lift": None, "views": None, "deleted_ts": None}, **kw)
+
+
+def c7_of(clean, states):
+    """{token: (ts, r7d, stanje)} for calls by name: a number = 'ok', 'q' = not traded, 'x' = no price."""
+    by = {c["symbol"]: c for c in clean}
+    out = {}
+    for name, v in states.items():
+        c = by[name]
+        out[c["token"]] = ((c["ts"], None, "bez_trgovanja") if v == "q" else (c["ts"], None, "bez_cijene") if v == "x"
+                           else (c["ts"], v, "ok"))
+    return out
+
+
+WALLET = __import__("re").compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
+
+
+class Kartica(unittest.TestCase):
+    """Step 2: ui/svjedodzba.py. Pure functions over the clean calls and the 7-day rows."""
+
+    ENV = ("SVJEDODZBA_JAVNO", "SVJEDODZBA_OZNAKA", "SVJEDODZBA_OZNAKA_BEZ")
+
+    def setUp(self):
+        self._env = {k: os.environ.pop(k, None) for k in self.ENV}
+        self.clean = [cc("YOUNG", 3, r1=0.5, r24=0.5), cc("A", 8, r1=0.2, r24=0.1), cc("B", 10, r1=-0.1, r24=None),
+                      cc("C", 12, r1=None, r24=-0.5), cc("E", 15, r1=0.0, r24=0.3), cc("F", 20, r1=0.3, r24=0.3),
+                      cc("G", 30, r1=0.3, r24=-0.3)]
+        self.c7 = c7_of(self.clean, {"A": 0.5, "B": -0.2, "C": "q", "E": "x", "F": 0.0, "G": 2.0})
+
+    def tearDown(self):
+        for k, v in self._env.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+    def test_three_sentences_count_the_same_calls(self):
+        k = S.counts(self.clean, self.c7, NOW)
+        self.assertEqual(k["n"], 6)                                       # YOUNG is in no sentence
+        self.assertEqual(k["r1"], (3, 2, 1))                              # 0.0 is "lower" (not higher), None no price
+        self.assertEqual(k["r24"], (3, 2, 1))
+        self.assertEqual(k["r7"], (2, 2, 1, 1))
+        for key in ("r1", "r24", "r7"):
+            self.assertEqual(sum(k[key]), k["n"])
+        self.assertEqual((k["d1"], k["d2"]), (NOW - 30 * D, NOW - 8 * D))
+        for lang in ("en", "hr"):
+            html = S.card(self.clean, self.c7, 9, lang, NOW)
+            self.assertNotIn("%", html)
+            self.assertNotIn("<table", html)
+            self.assertNotIn("YOUNG", html)
+        en = S.card(self.clean, self.c7, 9, "en", NOW)
+        self.assertIn("<h2 class=s id=card>Report card: 1 hour, 1 day and 7 days after the call</h2>", en)
+        self.assertIn("6 tokens this account called from 2026-11-20 to 2026-12-12, one call per token. Compared with "
+                      "the price at the call, before trading cost.", en)
+        self.assertIn("After 1 hour: 3 higher, 2 lower, 1 without a price.", en)
+        self.assertIn("After 1 day: 3 higher, 2 lower, 1 without a price.", en)
+        self.assertIn("After 7 days: 2 higher, 2 lower, 1 not traded, 1 without a price.", en)
+        self.assertIn("In that period the account called 9 tokens. 6 are counted here.", en)
+        self.assertIn("Past measurements, not a forecast. Not financial advice.", en)
+        self.assertNotIn("The list does not say", en)
+        hr = S.card(self.clean, self.c7, 9, "hr", NOW, marked=True)
+        self.assertIn("Nakon 7 dana: 2 skuplje, 2 jeftinije, 1 se nije trgovalo, 1 bez cijene.", hr)
+        self.assertIn("Popis ne govori da je ijedan ovdje prikazani poziv bio plaćen.", hr)
+        self.assertIn("Mjerenja iz prošlosti, ne prognoza. Nije financijski savjet.", hr)
+
+    def test_seven_day_higher_equals_the_positive_cells_of_the_column(self):
+        k = S.counts(self.clean, self.c7, NOW)
+        cells = [S.col7(c, self.c7, "en", NOW) for c in self.clean if c["ts"] <= NOW - 7 * D]
+        self.assertEqual(sum(1 for x in cells if "class='n pos'" in x), k["r7"][0])
+        self.assertEqual(sum(1 for x in cells if "not traded" in x), k["r7"][2])
+        self.assertEqual(sum(1 for x in cells if ">–<" in x), k["r7"][3])
+        self.assertEqual(S.col7(self.clean[1], self.c7, "en", NOW), "<td class='n pos'>+50%</td>")
+        self.assertEqual(S.col7(self.clean[2], self.c7, "hr", NOW), "<td class='n neg'>-20%</td>")
+        self.assertEqual(S.col7(self.clean[3], self.c7, "hr", NOW), "<td class='n mut'>nije se trgovalo</td>")
+        self.assertEqual(S.col7(self.clean[0], self.c7, "en", NOW), "<td class='n mut'>not yet</td>")
+        self.assertEqual(S.col7(self.clean[0], self.c7, "hr", NOW), "<td class='n mut'>još ne</td>")
+        self.assertEqual(S.col7(self.clean[1], {}, "en", NOW), "<td class='n mut'>measuring</td>")
+        moved = {self.clean[1]["token"]: (self.clean[1]["ts"] + 60, 0.5, "ok")}    # the row measured another post
+        self.assertEqual(S.col7(self.clean[1], moved, "hr", NOW), "<td class='n mut'>mjeri se</td>")
+        line = S.line(self.clean, self.c7, "en", NOW)
+        self.assertEqual(line, "<p class=mut>A week after the call: 2 of 6 tokens priced higher, 1 not traded. "
+                               "<a href=#card>Details</a></p>")
+        self.assertIn("Tjedan dana nakon poziva: 2 od 6 tokena skuplje, 1 se nije trgovalo. <a href=#card>Detalji</a>",
+                      S.line(self.clean, self.c7, "hr", NOW))
+
+    def test_one_uncovered_old_call_means_no_card_and_no_line(self):
+        c7 = dict(self.c7)
+        del c7[tok("E")]                                                  # 15 days old, no row
+        self.assertFalse(S.covered(self.clean, c7, NOW))
+        self.assertIsNone(S.counts(self.clean, c7, NOW))
+        self.assertEqual(S.line(self.clean, c7, "en", NOW), "")
+        self.assertEqual(S.card(self.clean, c7, 9, "en", NOW),
+                         "<h2 class=s id=card>Report card: 1 hour, 1 day and 7 days after the call</h2>"
+                         "<p class=mut>No call older than 7 days with a measured price yet.</p>")
+        self.assertIn("Još nema poziva starijeg od 7 dana s izmjerenom cijenom.", S.card(self.clean, c7, 9, "hr", NOW))
+        c7 = dict(self.c7)
+        del c7[tok("A")]                                                  # 8 days old: the job still has a day
+        self.assertTrue(S.covered(self.clean, c7, NOW))
+        self.assertEqual(S.counts(self.clean, c7, NOW)["n"], 5)
+        c7[tok("G")] = (self.clean[-1]["ts"] - 5, 1.0, "ok")              # a row of another post does not cover
+        self.assertFalse(S.covered(self.clean, c7, NOW))
+        self.assertFalse(S.covered([cc("YOUNG", 3)], {}, NOW))            # nothing old enough: no card
+        self.assertEqual(S.COVER_S, T.COVER_S)
+
+    def test_two_calls_get_counts_and_no_percent(self):
+        clean = [cc("A", 10, r1=0.4, r24=0.2), cc("B", 11, r1=-0.4, r24=-0.2)]
+        html = S.card(clean, c7_of(clean, {"A": 1.5, "B": "q"}), 2, "en", NOW)
+        self.assertIn("After 7 days: 1 higher, 0 lower, 1 not traded, 0 without a price.", html)
+        self.assertIn("2 tokens this account called", html)
+        self.assertNotIn("%", html)
+
+    def test_listed_and_fact(self):
+        from kol import shillers
+        from research import bubblemaps
+        on = bubblemaps.listed()
+        self.assertIn("cookerflips", on)
+        self.assertEqual(S.listed("cookerflips"), ("2026-12-15", "https://x.com/bubblemaps/status/2132883434989404544"))
+        self.assertEqual(S.listed("CookerFlips"), S.listed("cookerflips"))
+        self.assertEqual(S.listed("@COOKERFLIPS"), S.listed("cookerflips"))
+        private = [h for e in shillers.entries() if e.get("sheet") != bubblemaps.SHEET for h in e.get("x", [])
+                   if h.lower() not in on]
+        self.assertTrue(private)                                          # the owner's own sheets
+        for h in private:
+            self.assertIsNone(S.listed(h))
+            self.assertEqual((S.fact(h, "en"), S.mark(h, "hr")), ("", ""))
+        self.assertIsNone(S.listed(""))
+        self.assertIsNone(S.listed("nobody_at_all_1"))
+        self.assertEqual(S.fact("CookerFlips", "en"), "Listed by Bubblemaps on 15 Dec 2026.")
+        self.assertEqual(S.fact("CookerFlips", "hr"), "Na popisu Bubblemapsa od 15.12.2026.")
+        self.assertEqual(
+            S.mark("CookerFlips", "en"),
+            "<p class=mut>Bubblemaps listed this account on 15 Dec 2026 among accounts they say were paid repeatedly "
+            "by one source. Their finding, not our measurement. <a href=\"https://x.com/bubblemaps/status/"
+            "2132883434989404544\" target=_blank rel=\"nofollow noopener\">Their post ↗</a></p>")
+        self.assertIn("Bubblemaps je 15.12.2026. ovaj račun stavio na popis računa koje je, kako navode, isti izvor "
+                      "plaćao više puta. To je njihov nalaz, a ne naše mjerenje. <a ", S.mark("cookerflips", "hr"))
+        notes = {str(e.get(k)) for e in shillers.entries() for k in ("note", "price") if e.get(k)}
+        for h in on:
+            for lang in ("en", "hr"):
+                out = S.mark(h, lang) + S.fact(h, lang)
+                self.assertNotIn("$", out)
+                self.assertFalse(WALLET.search(out))
+                self.assertFalse([n for n in notes if len(n) > 3 and n in out])
+                for word in ("scam", "shill", "prevar", "plaćeni shill"):
+                    self.assertNotIn(word, out.lower())
+        os.environ["SVJEDODZBA_OZNAKA_BEZ"] = "someone, @CookerFlips"
+        self.assertIsNone(S.listed("cookerflips"))
+        self.assertEqual((S.fact("cookerflips", "en"), S.mark("CookerFlips", "en")), ("", ""))
+        self.assertIsNotNone(S.listed("dior100x"))
+
+    def test_switch_values(self):
+        self.assertFalse(S.javno("GGMCRYPTO"))
+        self.assertEqual(S.oznaka(), "")
+        for v in ("1", "sve", "all", "*", ""):                            # there is no "all" value
+            os.environ["SVJEDODZBA_JAVNO"] = v
+            self.assertFalse(S.javno("GGMCRYPTO"))
+        os.environ["SVJEDODZBA_JAVNO"] = " ggmcrypto, @EarlyChad_ ,"
+        self.assertTrue(S.javno("GGMCRYPTO") and S.javno("earlychad_"))
+        self.assertFalse(S.javno("SOLORACLE8s") or S.javno(""))
+        for v, want in (("app", "app"), (" JAVNO ", "javno"), ("1", ""), ("da", ""), ("public", "")):
+            os.environ["SVJEDODZBA_OZNAKA"] = v
+            self.assertEqual(S.oznaka(), want)
+
+    def test_missing_file_or_table_gives_empty_and_rows_are_read_back(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(kstore, "DB", os.path.join(tmp, "kol.db")):
+            self.assertEqual((S.seven("ana"), S.seven_by_token(tok("A"))), ({}, []))      # no file
+            sqlite3.connect(os.path.join(tmp, "svjedodzba.db")).close()
+            self.assertEqual((S.seven("ana"), S.seven_by_token(tok("A"))), ({}, []))      # an empty file
+            con = sqlite3.connect(os.path.join(tmp, "svjedodzba.db"))
+            con.execute("CREATE TABLE other (x)")
+            con.commit()
+            self.assertEqual((S.seven("ana"), S.seven_by_token(tok("A"))), ({}, []))      # no table
+            con.close()
+            s7 = T.connect(os.path.join(tmp, "svjedodzba.db"))
+            s7.execute("INSERT INTO call7 (handle, token, ts, r7d, stanje) VALUES ('ana', ?, 5, 0.25, 'ok')", (tok("A"),))
+            s7.execute("INSERT INTO call7 (handle, token, ts, r7d, stanje) VALUES ('bruno', ?, 9, NULL, 'bez_cijene')",
+                       (tok("A"),))
+            s7.commit()
+            s7.close()
+            self.assertEqual(S.seven("ana"), {tok("A"): (5, 0.25, "ok")})
+            self.assertEqual(S.seven("nobody"), {})
+            self.assertEqual(S.seven_by_token(tok("A")), [("ana", 5, 0.25, "ok"), ("bruno", 9, None, "bez_cijene")])
+        self.assertEqual(S.card([], {}, None, "en", NOW).count("<p"), 1)
+        self.assertEqual(S.line([], {}, "hr", NOW), "")
 
 
 if __name__ == "__main__":
