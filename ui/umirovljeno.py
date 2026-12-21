@@ -31,9 +31,11 @@ PAGES = {
 
 
 # where a signed-in GET of a retired page leads (run_ui._do_get asks redirect() after the login). /radar is answered
-# earlier, by ui/maknuto.py, with the same target; it is listed so that the two stay in step
-GET = {"/radar": "/tokens", "/paper": "/pregled", "/kol-test": "/kol", "/learn": "/vodic", "/korelacije": "/trziste",
-       "/izlazi": "/pregled", "/izlazi/izvori": "/pregled"}
+# earlier, by ui/maknuto.py, with the same target; it is listed so that the two stay in step.
+# 21.12. (val 2): /trziste opens with the state card and keeps the analysis in a closed block, so /korelacije (whose
+# links promise the analysis) leads to the opened block, as the link under the token list does
+GET = {"/radar": "/tokens", "/paper": "/pregled", "/kol-test": "/kol", "/learn": "/vodic",
+       "/korelacije": "/trziste?d=90#trziste-tokeni", "/izlazi": "/pregled", "/izlazi/izvori": "/pregled"}
 
 
 def retired(path):
