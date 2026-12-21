@@ -800,15 +800,16 @@ SEC_JS = ("(function(){function o(){var h;try{h=decodeURIComponent(location.hash
 
 def sections(lang):
     """The merged pages as closed sections of the hub, in MERGE_ORDER, with their heading, CSS and the script that
-    opens the section a link names. "" while nothing is merged (not one byte: the hub is then as it always was)."""
+    opens the section a link names. "" while nothing is merged (not one byte: the hub is then as it always was).
+    21.12. (review): a merged page with no data, or whose builder failed, keeps its section with the "no data yet"
+    line, because its old address answers 301 to this anchor (moved())."""
     i = lang != "en"
     out = []
     for k in merged():
         b = part(k, lang)
-        if not b:
-            continue
+        b = _H2.sub(r"<h3 class=s>\1</h3>", b) if b else f"<p class=mut>{T[lang]['nodata']}</p>"
         out.append(f"<details class=mk-sec id={ANCHOR[k][i]}><summary><h2 class=s>{esc(NAV[lang][k][0])}</h2></summary>"
-                   + _H2.sub(r"<h3 class=s>\1</h3>", b) + "</details>")
+                   + b + "</details>")
     if not out:
         return ""
     return (f"<h2 class=s>{esc(T[lang]['sec_h'])}</h2>" + "".join(out)
@@ -1490,20 +1491,21 @@ def season(lang):
             (f.get("launchpad_growth_pct90"), "Launchpad growth week on week vs last 90 days" if en else "Rast launchpada tjedan na tjedan prema zadnjih 90 dana")]
     bars = "".join(f"<div class=cbr><span style='white-space:normal'>{lb}</span><i><em style='width:{100 * (v or 0):.0f}%;background:{C1}'></em></i>"
                    f"<b>{100 * v:.0f}</b></div>" for v, lb in comp if v is not None)
+    # 21.12. (spoji-trziste, review): the two links follow the switch (href()), never through a 301
     if en:
         body.append("<h2 class=s>How the index works</h2><p class=ans>Three numbers, each a rank from 0 to 100 against the last "
                     "90 days (100 = the highest of those 90 days). The index is their average. Today:</p>"
                     f"<div class=mc>{bars}</div><p class=ans>Unlike an altcoin season index, which compares large coins with "
                     "Bitcoin, this one looks only at where meme coins are born and traded on Solana: " +
-                    f"<a href={PAGES['launchpads'][0]}>launchpads</a> such as pump.fun and the whole "
-                    f"<a href={PAGES['dex'][0]}>Solana DEX market</a>. It uses full UTC days from DefiLlama, so it changes once a day.</p>")
+                    f"<a href={href('launchpads', lang)}>launchpads</a> such as pump.fun and the whole "
+                    f"<a href={href('dex', lang)}>Solana DEX market</a>. It uses full UTC days from DefiLlama, so it changes once a day.</p>")
     else:
         body.append("<h2 class=s>Kako indeks radi</h2><p class=ans>Tri broja, svaki je rang od 0 do 100 prema zadnjih 90 dana "
                     "(100 = najviše od tih 90 dana). Indeks je njihov prosjek. Danas:</p>"
                     f"<div class=mc>{bars}</div><p class=ans>Za razliku od indeksa altcoin sezone, koji uspoređuje velike coine s "
                     "Bitcoinom, ovaj gleda samo gdje se meme coini rađaju i trguju na Solani: " +
-                    f"<a href={PAGES['launchpads'][1]}>launchpade</a> poput pump.funa i cijelo "
-                    f"<a href={PAGES['dex'][1]}>Solana DEX tržište</a>. Koristi pune UTC dane s DefiLlame, pa se mijenja jednom dnevno.</p>")
+                    f"<a href={href('launchpads', lang)}>launchpade</a> poput pump.funa i cijelo "
+                    f"<a href={href('dex', lang)}>Solana DEX tržište</a>. Koristi pune UTC dane s DefiLlame, pa se mijenja jednom dnevno.</p>")
     body.append(_lockbox(lang))
     body.append(_embed("meme-season", lang))
     body.append(_more("season", lang))
@@ -1707,9 +1709,16 @@ _BY_PATH = {p: (k, "en" if i == 0 else "hr") for k, ps in PAGES.items() for i, p
 def moved(path):
     """14.12. (val 2, spoji-trziste): the 301 target of a market page that is merged into the hub ("/solana-market
     #launchpads"), else None. A path of another module costs one dict lookup; nothing moves while TRZISTE_SPOJI is
-    unset, and the hub and the season index never move."""
+    unset, and the hub and the season index never move.
+    21.12. (review): nothing moves while there is no market data either: the hub is then the "no data yet" page
+    without sections, so the old address keeps its own page (snapshot() is the cached one the hub reads)."""
     hit = _BY_PATH.get((path or "").rstrip("/") or path)
     if not hit or hit[0] not in merged():
+        return None
+    try:
+        if snapshot() is None:
+            return None
+    except Exception:  # noqa: BLE001 - no data to show a section from
         return None
     return href(*hit)
 

@@ -537,7 +537,14 @@ class Merged(Frozen):
             for lang in ("en", "hr"):
                 self.assertEqual(self.hub(lang)["body"].count("class=lkd"), 1)
 
-    def test_a_failing_page_leaves_the_hub_without_that_section(self):
+    def stub(self, key, lang):
+        """21.12. (review, round 1): the section of a merged page that has nothing to show: its name and the note."""
+        return (f"<details class=mk-sec id={M.ANCHOR[key][lang != 'en']}><summary><h2 class=s>{M.NAV[lang][key][0]}</h2>"
+                f"</summary><p class=mut>{M.T[lang]['nodata']}</p></details>")
+
+    def test_a_failing_page_keeps_its_anchor_with_a_note(self):
+        # 21.12. (review, round 1): was "leaves the hub without that section". The old address answers 301 to the
+        # section's anchor, so the anchor must exist: the section stays, closed, with the "no data yet" line.
         def boom(lang):
             raise RuntimeError("x" * 500)
         with switch(ALL4), mock.patch.dict(M.FNS, {"dex": boom}), mock.patch("builtins.print") as pr:
@@ -545,31 +552,70 @@ class Merged(Frozen):
                 i = lang != "en"
                 page = M.market(lang)
                 body = frame(page)["body"]
-                self.assertEqual(body.count("<details class=mk-sec"), 3)
-                self.assertNotIn(f"id={M.ANCHOR['dex'][i]}>", body)
+                self.assertEqual(body.count("<details class=mk-sec"), 4)
+                self.assertEqual(sec(body, M.ANCHOR["dex"][i]), self.stub("dex", lang))
                 self.assertIn(f"id={M.ANCHOR['calls'][i]}>", body)
+                self.assertNotIn("RuntimeError", body)
                 self.assertFalse(M._in_sec())                                     # the mode never stays on
+                for path in M.PAGES["dex"]:                                       # every 301 lands on an element
+                    self.assertIn(f"id={M.moved(path).split('#')[1]}>", frame(M.market("hr" if "/hr/" in path
+                                                                                       else "en"))["body"])
             line = pr.call_args_list[0][0][0]
             self.assertTrue(line.startswith("marketpub: odjeljak dex: RuntimeError: "), line)
             self.assertLessEqual(len(line), 200)
             public._cache.clear()
             code, raw, _ct = public.route("/solana-market")                      # and through the public router: 200
             self.assertEqual(code, 200)
-            self.assertEqual(frame(raw.decode())["body"].count("<details class=mk-sec"), 3)
+            self.assertEqual(frame(raw.decode())["body"].count("<details class=mk-sec"), 4)
         public._cache.clear()
 
-    def test_a_page_without_data_is_no_section(self):
+    def test_a_page_without_data_keeps_its_anchor_with_a_note(self):
+        # 21.12. (review, round 1): was "is no section" (see the test above)
         with switch(ALL4), mock.patch.dict(self.mkt, {"calls": None}):
+            for lang in ("en", "hr"):
+                body = self.hub(lang)["body"]
+                self.assertEqual(body.count("<details class=mk-sec"), 4)
+                self.assertEqual(sec(body, M.ANCHOR["calls"][lang != "en"]), self.stub("calls", lang))
+        with switch("calls"), mock.patch.dict(self.mkt, {"calls": None}):          # the only section: still there
+            self.assertEqual(M.part("calls", "en"), "")
             body = self.hub("en")["body"]
-            self.assertEqual(body.count("<details class=mk-sec"), 3)
-            self.assertNotIn("id=influencer-calls>", body)
-        with switch("calls"), mock.patch.dict(self.mkt, {"calls": None}):          # nothing left: not one byte
+            self.assertEqual(body.count("<details class=mk-sec"), 1)
+            self.assertIn(self.stub("calls", "en"), body)
+            self.assertEqual(body.count(M.SEC_JS), 1)
+        with switch(""), mock.patch.dict(self.mkt, {"calls": None}):               # switch unset: not one byte
             self.assertEqual(M.sections("en"), "")
-            got = M.market("en")
-            self.assertNotIn("mk-sec", got)
-            # the block is gone whole (heading, CSS, script); the chips still name the section the owner switched on
-            self.assertEqual(got.replace("href=/solana-market#influencer-calls>", "href=/crypto-influencer-calls>"),
-                             self.gold_hub("en"))
+            self.assertEqual(M.market("en"), self.gold_hub("en"))
+
+    def test_nothing_moves_while_the_hub_has_no_data(self):
+        # 21.12. (review, round 1): without market data the hub is the "no data yet" page and holds no section, so
+        # the old address keeps its own page instead of a 301 to an anchor that is not there
+        with switch(ALL4):
+            with mock.patch.object(M, "snapshot", lambda force=False: None):
+                self.assertNotIn("mk-sec", M.market("en"))
+                for path in ALL_PATHS:
+                    self.assertIsNone(M.moved(path), path)
+            with mock.patch.object(M, "snapshot", side_effect=RuntimeError("x")):
+                for path in ALL_PATHS:
+                    self.assertIsNone(M.moved(path), path)
+            for path in ALL_PATHS:                                                  # data back: the list of the brief
+                self.assertEqual(M.moved(path), TARGETS.get(path), path)
+
+    def test_season_index_links_follow_the_switch(self):
+        # 21.12. (review, round 1): the season index never moves, and none of its links may go through a 301
+        import re
+        for value in (STEP1, ALL4):
+            with switch(value):
+                for lang in ("en", "hr"):
+                    i = lang != "en"
+                    body = frame(M.season(lang))["body"]
+                    links = re.findall(r"""href=["']?([^"'\s>]+)""", body)
+                    self.assertTrue(links)
+                    for h in links:
+                        local = h[len(BASE_URL):] if h.startswith(BASE_URL) else h
+                        self.assertIsNone(M.moved(local.split("#")[0].split("?")[0]), (value, lang, h))
+                    for k in ("launchpads", "dex"):
+                        self.assertNotIn(f"href={M.PAGES[k][i]}>", body)
+                        self.assertIn(f"<a href={M.PAGES['market'][i]}#{M.ANCHOR[k][i]}>", body)
 
     def gold_hub(self, lang):
         with switch(""):
@@ -938,6 +984,22 @@ class AppRoles(unittest.TestCase):
                 return r.code, r.headers.get("Location")
         for path in TARGETS:
             self.assertNotEqual(ask(path)[0], 301, path)                       # the default: every address stays
+        # 21.12. (review, round 1): this class has no market data. The hub is then the "no data yet" page without
+        # sections, so no address moves there: each keeps its own page, switch or not.
+        self.addCleanup(M._cache.update, dict(M._cache))                       # the snapshot as this test found it
+        M.snapshot(force=True)
+        with switch(ALL4):
+            self.assertNotIn("mk-sec", M.market("en"))
+            for path in TARGETS:
+                self.assertEqual(ask(path), (200, None), path)
+        tmp = tempfile.mkdtemp()                                               # the market of tests/test_marketpub
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        TP._market(os.path.join(tmp, "market.db"))
+        with mock.patch.object(store, "DB", os.path.join(tmp, "market.db")):
+            self.assertIsNotNone(M.snapshot(force=True))
+            self._moves(ask)
+
+    def _moves(self, ask):
         with switch(STEP1):
             self.assertEqual(ask("/solana-launchpads"), (301, "/solana-market#launchpads"))
             self.assertEqual(ask("/solana-launchpads?utm_source=x&y=2"), (301, "/solana-market?utm_source=x&y=2#launchpads"))
