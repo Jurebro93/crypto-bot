@@ -1055,6 +1055,8 @@ def _store(con, st):
     con.executemany("INSERT INTO seo_tg (name, calls, ts) VALUES (?,?,?)",
                     [(n, c, int(time.time())) for n, c in st["tg"].values()])
     con.executemany("INSERT OR REPLACE INTO seo_kv (k, v) VALUES (?,?)", list(st["kv"].items()))
+    if "jezgra" not in st["kv"]:   # 21.12.: SEO_CORE_MAX=0 drops the stored core; left in the table it came back at
+        con.execute("DELETE FROM seo_kv WHERE k = 'jezgra'")   # the next read, so the setting never took effect
 
 
 def _drop_public_copies():

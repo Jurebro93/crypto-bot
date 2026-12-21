@@ -66,8 +66,8 @@
   novim podacima i linka na autoritativne izvore. Svaku promjenu indeksiranja (noindex, sitemap, robots, nova skupina
   javnih stranica) prije deploya opisati vlasniku: što se mijenja, koliko stranica, koji je rizik.
 - SEO, izmjena (21.12., vlasnik: „makni sve noindex oznake ... na javnom contentu”, „dodaj ih također sve u sitemap”):
-  sve javne stranice s dovoljno vlastitih podataka smiju u indeks i sitemap, bez stropa od oko 40 adresa. Izvan ostaju
-  aplikacija, hackathon klaster, Telegram kanali i stranice bez dovoljno podataka, dok vlasnik ne kaže drugačije.
+  otvoreni su svi članci bloga; ostale javne stranice čekaju njegov odgovor na nalaz istraživanja (rizik otvaranja
+  svega odjednom). Zatvoreni ostaju aplikacija, hackathon klaster i Telegram kanali.
 - Smjer 27.11. (vlasnik): MemeSonar prodaje izmjerene podatke (pretplata, API, B2B), ne tvrdi da ima profitabilan bot.
   Autopilot je potpuno ugašen i ne troši resurse; pravi novac samo ručno (vlasnik) ili njegovim prekidačem; demo,
   istraživač i knjiga sjene rade dalje radi učenja. OpenAI kritičar isključen. Helius ostaje na istom planu: novčanici
