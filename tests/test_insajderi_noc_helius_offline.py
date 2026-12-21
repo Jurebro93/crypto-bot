@@ -149,8 +149,26 @@ class SamoNoc(Base):
     def test_missing_key_gives_the_old_rule(self):
         b = self.budget("once", helius_samo_noc=True)
         self.assertEqual(b, int(CAP * 0.4))
+        (ln,) = [x for x in self.lines if "dnevni prolaz čita lanac" in x]      # 21.12. (review): no nonsense age
+        self.assertIn("noćni prolaz još nije zabilježen: dnevni prolaz čita lanac", ln)
+        self.assertNotIn(" h:", ln)
         self.assertGreater(self.last_run()[1], 0)                    # it read
         self.assertEqual(self.kol[-1][0], None)
+
+    def test_late_line_once_per_missed_night_and_day(self):       # 21.12. (review)
+        def n():
+            return len([x for x in self.lines if "dnevni prolaz čita lanac" in x])
+        self.kv("night_last", self.now - 31 * 3600)
+        for kind in ("incr", "once", "incr"):
+            self.go(kind, helius_samo_noc=True)
+        self.assertEqual(n(), 1)
+        self.now += 86400                                         # still missing the next day: said again, once
+        self.go("incr", helius_samo_noc=True)
+        self.go("incr", helius_samo_noc=True)
+        self.assertEqual(n(), 2)
+        self.kv("night_last", self.now - 40 * 3600)               # another night pass ran and is late again
+        self.go("incr", helius_samo_noc=True)
+        self.assertEqual(n(), 3)
 
     def test_credits_argument_still_reads(self):
         self.kv("night_last", self.now - 5 * 3600)
@@ -287,6 +305,39 @@ class DubokiPrvi(Base):
                 same = self._seen(DUBOKI)
         self.assertEqual(same, base)
         self.assertEqual(self.last_run()[2]["duboki"], 0)
+
+    def test_switch_off_keeps_the_old_order_with_a_deep_set(self):   # 21.12. (review): the way back is complete
+        def seen(duboki, **k):
+            got = []
+            real = chain.fetch_due
+
+            def spy(con, p, c, events, now, budget, **kk):
+                self.prvi.append(kk.get("prvi"))
+                with mock.patch.object(chain, "fetch_event", lambda con, p, c, e, *a, **x: got.append(e["token"]) or 0), \
+                        mock.patch.object(chain, "fetch_event_deep",
+                                          lambda con, p, c, e, *a, **x: got.append(e["token"]) or 0):
+                    return real(con, p, c, events, now, budget, **kk)
+            self.prvi = []
+            called = mock.Mock(side_effect=duboki)
+            with mock.patch.object(run, "_duboki", called), mock.patch.object(chain, "fetch_due", spy):
+                self.go("night", **k)
+            return got, called.call_count
+        self._tier_some()
+        with mock.patch.object(ev, "mark_tiers", lambda con, c: None):
+            base, _ = seen(lambda: set())
+            self.assertGreater(len(base), 2)
+            for k in ({}, {"helius_samo_noc": False}):
+                self.setUp()
+                self._tier_some()
+                got, calls = seen(lambda: {base[-1]}, **k)
+                self.assertEqual(got, base)
+                self.assertEqual(calls, 0)                        # the deep set is not even read
+                self.assertTrue(self.prvi)
+                self.assertFalse(any(self.prvi))                  # fetch_due gets an empty prvi
+            self.setUp()
+            self._tier_some()
+            got, calls = seen(lambda: {base[-1]}, helius_samo_noc=True)
+            self.assertLess(got.index(base[-1]), base.index(base[-1]))   # with the switch on it does move forward
 
     def test_duboki_reads_the_deep_set_and_never_raises(self):
         import kvaliteta

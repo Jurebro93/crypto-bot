@@ -283,9 +283,16 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
                 else:   # incr: a small share of the cap for the new calls
                     budget = min(left, int(cap * float(c["incr_share"])))
                 if samo_noc and kind != "night" and credits is None and not tiho:
-                    _log(log, f"noćni prolaz nije odrađen {(now - _noc_last(con)) / 3600:.0f} h: dnevni prolaz čita "
-                              f"lanac (do {budget:,} kr.)")
-                duboki = _duboki() if budget > 0 else set()
+                    # 21.12. (review): once per missed night and UTC day, and no age when no night pass was recorded
+                    zadnji = _noc_last(con)
+                    znak = f"{zadnji}:{store.day(now)}"
+                    if store.kv(con, "noc_kasni_javljeno") != znak:
+                        store.kv(con, "noc_kasni_javljeno", znak)
+                        koliko = f"nije odrađen {(now - zadnji) / 3600:.0f} h" if zadnji > 0 else "još nije zabilježen"
+                        _log(log, f"noćni prolaz {koliko}: dnevni prolaz čita lanac (do {budget:,} kr.)")
+                # 21.12. (review): the deep-set-first order is behind the same switch, so helius_samo_noc false
+                # gives back the read order as it was, also while a deep set exists
+                duboki = _duboki() if (samo_noc and budget > 0) else set()
                 n_p, s_p, n2, s2 = 0, 0, 0, 0
                 n_f, spent = (0, 0)
                 if budget > 0 and not clk.over():
