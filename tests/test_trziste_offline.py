@@ -185,33 +185,82 @@ class Run(unittest.TestCase):
         self.assertEqual(a["pravilo"], "Nedovoljno podataka.")
 
     def test_page_empty_and_synthetic(self):
+        # 14.12. (val 2, spoji-trziste): the analysis is U.analiza (it was U.page); U.page is the page "Tržište" with
+        # the market's state first and the analysis as its closed last block (U.blok)
         from ui import trziste as U
         with mock.patch.object(store, "DB", os.path.join(self.dir, "nema.db")):
-            t, body = U.page({}, now=F.NOW)
+            t, body = U.analiza({}, now=F.NOW)
         self.assertEqual(t, "Tržište i tokeni")
         self.assertIn("Još nema izračuna", body)
         self.run_once()
         with mock.patch.object(store, "DB", self.p["market"]), mock.patch.object(T, "paths", lambda: self.p):
             for d in ("30", "90", "180", "nešto"):
-                t, body = U.page({"d": d}, now=F.NOW)
+                t, body = U.analiza({"d": d}, now=F.NOW)
                 for s in ("Prate li tokeni tržište?", "Kad se događaju skokovi, a kad padovi?",
                           "Bi li mirovanje u strahu i kupnja kad BTC krene gore popravili rezultat?", "tz-fig",
                           "Izvor: alternative.me", "statistika, ne tvrdnja", "<details>"):
                     self.assertIn(s, body, (d, s))
                 self.assertNotIn("manipulacija dokazana", body)
                 self.assertNotIn("—", body)                                  # no em dashes
-            self.assertIn("korak: 4 sata", U.page({"d": "30"}, now=F.NOW)[1])
-            self.assertIn("korak: 1 dan", U.page({"d": "180"}, now=F.NOW)[1])
+            self.assertIn("korak: 4 sata", U.analiza({"d": "30"}, now=F.NOW)[1])
+            self.assertIn("korak: 1 dan", U.analiza({"d": "180"}, now=F.NOW)[1])
             tok = U.token_html("Tok03" + "x" * 38, now=F.NOW)
             self.assertIn("Tržište i ovaj token", tok)
             self.assertIn("cijena tokena", tok)
+            self.assertIn('<a href="/trziste?d=90#trziste-tokeni">Tržište i tokeni</a>', tok)   # opens the block
             self.assertEqual(U.token_html("nepoznat", now=F.NOW), "")
+
+    def test_block_and_new_page(self):
+        """14.12. (val 2, spoji-trziste): /trziste = the state card (or the note while nothing is stored), then the
+        friends' analysis as the closed LAST element (run_ui cuts it out by its class for lower roles)."""
+        from ui import makrosit, trziste as U
+        self.run_once()
+        opening = '<details class="tz-more pri-only r-pri" id="trziste-tokeni"'
+        with mock.patch.object(store, "DB", self.p["market"]), mock.patch.object(T, "paths", lambda: self.p):
+            closed = U.blok({}, now=F.NOW)
+            self.assertTrue(closed.startswith(opening + "><summary>Tržište i tokeni: prate li tokeni tržište</summary>"))
+            self.assertTrue(closed.endswith("</details>"))
+            self.assertNotIn("<h1", closed)                                    # the analysis's own title is dropped
+            self.assertEqual(closed.count("<details"), closed.count("</details>"))   # balanced: the strip needs it
+            self.assertEqual(U.blok(None, now=F.NOW), closed)
+            body = U.analiza({}, now=F.NOW)[1]
+            self.assertEqual(closed.split("</summary>", 1)[1][:-len("</details>")],
+                             body.replace("<h1>Tržište i tokeni</h1>", "", 1))   # nothing else of it changed
+            opened = U.blok({"d": "30"}, now=F.NOW)
+            self.assertTrue(opened.startswith(opening + " open><summary>"))
+            for r in U.RANGES:                                                 # a chosen range reopens the block
+                self.assertIn(f'<a href="/trziste?d={r}#trziste-tokeni"', opened)
+            self.assertIn('<a href="/trziste?d=30#trziste-tokeni" class=on>30 dana</a>', opened)
+            self.assertNotIn('href="/trziste?d=30"', opened)
+            with mock.patch.object(makrosit, "app_block", lambda: "<div class=ms>KARTICA</div>"):
+                t, page = U.page({}, now=F.NOW)
+                self.assertEqual(t, "Tržište")
+                self.assertEqual(page, "<h1>Tržište</h1><div class=ms>KARTICA</div>" + closed)
+                self.assertEqual(U.page({"d": "30"}, now=F.NOW)[1], "<h1>Tržište</h1><div class=ms>KARTICA</div>" + opened)
+            note = "<h1>Tržište</h1><div class=empty>Podaci o tržištu se još skupljaju.</div>"
+            with mock.patch.object(makrosit, "app_block", lambda: ""):
+                self.assertEqual(U.page({}, now=F.NOW)[1], note + closed)
+            with mock.patch.object(makrosit, "app_block", side_effect=RuntimeError("x")), \
+                    mock.patch("builtins.print") as log:
+                self.assertEqual(U.page({}, now=F.NOW)[1], note + closed)     # the card never takes the page down
+                self.assertEqual(log.call_count, 1)
+            with mock.patch.object(makrosit, "app_block", lambda: ""), \
+                    mock.patch.object(U, "analiza", side_effect=RuntimeError("x")), mock.patch("builtins.print") as log:
+                self.assertEqual(U.blok({}, now=F.NOW), "")                    # nor does the block
+                self.assertEqual(U.page({}, now=F.NOW), ("Tržište", note))
+                self.assertEqual(log.call_count, 2)
+        # the rule text with its percentages stays inside the block (15.16)
+        self.assertIn(T.RULE_HR[:40], closed)
+        self.assertEqual(page.count(T.RULE_HR[:40]), 1)
+        self.assertGreater(page.index(T.RULE_HR[:40]), page.index(opening))
 
     def test_route_menu_and_help(self):
         import run_ui
         from ui import glossary, html
         with mock.patch.object(store, "DB", os.path.join(self.dir, "nema.db")):
             t, body = run_ui.route("/trziste", {})
+        self.assertEqual(t, "Tržište")                 # 14.12. (val 2, spoji-trziste): it was "Tržište i tokeni"
+        self.assertTrue(body.startswith("<h1>Tržište</h1>"))
         self.assertIn("Tržište i tokeni", body)
         self.assertIn("/trziste", {p["href"] for _s, items in html.SECTIONS for p in items})
         self.assertIn("/trziste", html.INTRO)

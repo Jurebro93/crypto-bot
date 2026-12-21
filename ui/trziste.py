@@ -4,8 +4,11 @@ market/trziste.py (does a token follow the market, when do jumps and drops happe
 buying when BTC turns up have improved the existing trades). Read-only on market.db (and the daily candles of the one
 token on its page). Server-side HTML + SVG, no external JS: the bands are HTML blocks with CSS patterns (not stretched
 by the SVG's scaling), the lines are SVG with non-scaling strokes, every label is HTML so it stays readable on a phone.
+14.12. (val 2, spoji-trziste): /trziste is the page "Tržište": the market's state first (page), this analysis as its
+closed last block for friends and above (blok, analiza).
 """
 import datetime as dt
+import re
 import sqlite3
 
 from market import store, trziste as T
@@ -406,7 +409,9 @@ def _load(now):
     return con, res, days
 
 
-def page(qs, now=None):
+def analiza(qs, now=None):
+    """The friends' analysis "Tržište i tokeni" (the whole page until 14.12.; now the closed last block of the page,
+    see blok). 14.12. (val 2, spoji-trziste): renamed from page; its range links carry the block's anchor."""
     import time
     now = now or time.time()
     try:
@@ -428,7 +433,7 @@ def page(qs, now=None):
                 + f'<div class=card><b>Bi li mirovanje u strahu i kupnja kad BTC krene gore popravili rezultat?</b>'
                   f'{esc(ans["pravilo"])}</div></div>']
         seg = '<nav class=tz-seg aria-label="Raspon">' + "".join(
-            f'<a href="/trziste?d={r}"{" class=on" if r == n_days else ""}>{r} dana</a>' for r in RANGES) + "</nav>"
+            f'<a href="/trziste?d={r}#{ANCHOR}"{" class=on" if r == n_days else ""}>{r} dana</a>' for r in RANGES) + "</nav>"
         since = int(now) // D * D - n_days * D
         body.append("<h2>Vremenska crta</h2>" + seg + timeline(con, days, n_days, now, events=_events_per_day(res, since)))
         if res:
@@ -442,6 +447,39 @@ def page(qs, now=None):
     finally:
         if con is not None:
             con.close()
+
+
+# 14.12. (val 2, spoji-trziste): the page "Tržište" opens with the market's state (one card and one chart, the same
+# stored data the public macro page reads, ui/makrosit.app_block) and keeps the friends' analysis as its closed last
+# block. The block carries class pri-only: run_ui cuts it out of the copy a basic user gets (ui/admstrip, before the
+# translation), and admstrip drops everything up to the end of the document when an element is unbalanced, so the
+# block must stay the LAST element of the page body.
+ANCHOR = "trziste-tokeni"
+BLOK_NASLOV = "Tržište i tokeni: prate li tokeni tržište"
+PRAZNO = "Podaci o tržištu se još skupljaju."
+_H1 = re.compile(r"(?s)<h1>.*?</h1>")
+
+
+def blok(qs, now=None):
+    """The analysis as one closed block (open when a range was chosen: ?d=); "" when it cannot be built."""
+    try:
+        _t, h = analiza(qs, now)
+        return (f'<details class="tz-more pri-only r-pri" id="{ANCHOR}"{" open" if (qs or {}).get("d") else ""}>'
+                f"<summary>{esc(BLOK_NASLOV)}</summary>{_H1.sub('', h, count=1)}</details>")
+    except Exception as e:  # noqa: BLE001 - the block never takes the page down
+        print(f"trziste: blok: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
+def page(qs=None, now=None):
+    """/trziste: the state card and the chart "Market now" (or a note while nothing is stored), then the block."""
+    try:
+        from ui import makrosit
+        card = makrosit.app_block()
+    except Exception as e:  # noqa: BLE001 - the card never takes the page down
+        print(f"trziste: kartica: {type(e).__name__}: {e}"[:200], flush=True)
+        card = ""
+    return "Tržište", "<h1>Tržište</h1>" + (card or f"<div class=empty>{esc(PRAZNO)}</div>") + blok(qs, now)
 
 
 def _foot():
@@ -491,6 +529,6 @@ def token_html(mint, now=None):
               + (" " + T.WORDING if st["oznaka"] else ""))
         fig = timeline(con, days, 90, now, token=mint, events=ev, tok_closes=_token_closes(mint))
         return (CSS + '<section><h2>Tržište i ovaj token</h2>'
-                + f'<p>{esc(s1)} {esc(s2)}</p>{fig}<p class=mut><a href="/trziste">Tržište i tokeni</a></p></section>')
+                + f'<p>{esc(s1)} {esc(s2)}</p>{fig}<p class=mut><a href="/trziste?d=90#{ANCHOR}">Tržište i tokeni</a></p></section>')
     finally:
         con.close()
