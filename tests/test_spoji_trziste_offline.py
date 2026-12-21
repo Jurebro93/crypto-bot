@@ -64,9 +64,12 @@ GOLD_MARKET = {
     "calls:en": "33d6950501d92b25e08a66a8d8f9e14c46429a92c22cb07c3c03414192cef543",
     "calls:hr": "6b849e2367e211029c649578949a2f9ccae8e508d6f9b05bfc1529d588747f71",
 }
+# 21.12.: recorded again on an export of origin/main 680984e, where the macro page gained the liquidation heat map,
+# the money supply tabs, the bounces section and the CoinGecko credit lines (#285, #286 and the credit change). The
+# other three groups of digests are the same on b5c0169 and on 680984e.
 GOLD_MAKRO = {
-    "en": "3bcd8bce5595f1bae55ad5eed28319b7afec1f7fc51eed899115c8f83106f1ff",
-    "hr": "ce360c4f79676ca26f6d1cebbd71318fa3556f2f37507d46fee71b5509dda9d8",
+    "en": "bdb34bdd3149914b2070e68ce371c90cce47968af7c7425851b4e34be6486544",
+    "hr": "6fef1752722aa4d6d0ca990ea1dbc47c712e58c36f8470b9f4fc2024bba6d885",
 }
 GOLD_APP_MARKET = "196cb4abaf19965c77c7414b7f2b719e23ec8a287e35a6e6a789c1cb2ca2fef9"
 # the two iframe widgets (/embed/<name>, /hr/embed/<name>), recorded the same way from the b5c0169 tree
@@ -178,7 +181,8 @@ class Golden(Frozen, MakroData):
             html = U.body_html(lang, Mk, cs, sm, self.mkt, TT.LT2)
             self.assertIn("class=ms-sum", html)
             self.assertIn("id=kitovi>", html)
-            self.assertEqual(html.count('class="gf-r"'), 4)      # all four tabs of the one chart
+            # 21.12. (merge of main 680984e): main's chart gained the two money supply tabs (TT.MONEY)
+            self.assertEqual(html.count('class="gf-r"'), 4 + TT.MONEY)      # every tab of the one chart
             got[lang] = sha(html)
         self.assertEqual(got, GOLD_MAKRO, "\nnew digests:\n" + json.dumps(got, indent=4))
 
@@ -209,7 +213,7 @@ class AppBlock(Frozen, MakroData):
             self.assertEqual(part.count("<section class=ms-sum"), 1)
             self.assertIn(f"<h2>{t['today']}</h2>", part)
             self.assertIn(f"<h2 class=s>{t['now_h']}</h2>", part)
-            self.assertEqual(part.count('class="gf-r"'), 4)                       # the same four tabs as the page
+            self.assertEqual(part.count('class="gf-r"'), 4 + TT.MONEY)            # the same tabs as the page (21.12.)
             for k in ("fx_dex", "fx_fund", "fx_ls"):
                 self.assertIn(t[k].split(":")[0], part, k)
             self.assertTrue(part.rstrip().endswith(
@@ -273,7 +277,7 @@ class AppBlock(Frozen, MakroData):
             html = U.app_block()
         self.assertEqual(ld.call_count, 1)
         self.assertEqual(html, U.app_block(dict(data, mkt=self.mkt, lt=TT.LT2)))
-        self.assertEqual(html.count('class="gf-r"'), 8)
+        self.assertEqual(html.count('class="gf-r"'), 2 * (4 + TT.MONEY))   # 21.12.: with main's money supply tabs
 
     def test_the_apps_translation_leaves_the_block_alone(self):
         from ui import i18n
