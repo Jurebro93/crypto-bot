@@ -471,5 +471,171 @@ class Loop(unittest.TestCase):
         self.assertEqual(calls, [1000, 1301, 1602])                            # at most once in 5 minutes
 
 
+
+W = ["7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAs" + c for c in "ABCDEFGH"]     # wallets of the list
+
+
+def tok(i):
+    return "Tok" + "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ"[i] + "t" * 36 + "pump"
+
+
+def sig(con, wallet, token, seen, source="kopija", symbol=None, mcap=None, status="open", ret=None, day=None,
+        buy=None):
+    con.execute("INSERT INTO signal_mjera (source, kind, gid, wallet, token, symbol, their_buy_ts, seen_ts, entry_mcap, "
+                "status, ret_net_01, token_day) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (source, source, wallet, wallet, token, symbol, buy if buy is not None else seen - 20, seen, mcap,
+                 status, ret, day))
+
+
+class Wallets(unittest.TestCase):
+    """upozorenja/novcanici: the list of first buys and the record line."""
+
+    def setUp(self):
+        from league import mjera
+        from upozorenja import novcanici as UN
+        self.UN = UN
+        self.d = tempfile.mkdtemp()
+        self.old = lstore.DB
+        lstore.DB = os.path.join(self.d, "league.db")
+        self.con = lstore.connect(lstore.DB)
+        mjera.ensure(self.con)
+        self.con.commit()
+        UN._KES.clear()
+
+    def tearDown(self):
+        self.con.close()
+        lstore.DB = self.old
+        self.UN._KES.clear()
+
+    def read(self, now=NOW):
+        self.con.commit()
+        self.UN._KES.clear()
+        return self.UN.nedavne(now)
+
+    def test_a_pair_is_shown_once_grouped_by_token_newest_first(self):
+        sig(self.con, W[0], tok(0), NOW - 5 * H, symbol="AAA", mcap=3_000_000)
+        sig(self.con, W[1], tok(0), NOW - 4 * H, mcap=3_500_000)
+        sig(self.con, W[0], tok(0), NOW - 1 * H)                                # the same pair again inside the window
+        sig(self.con, W[2], tok(1), NOW - 2 * H, symbol=None)
+        d = self.read()
+        self.assertEqual([t["token"] for t in d["tokeni"]], [tok(1), tok(0)])   # the newest first buy first
+        t0 = d["tokeni"][1]
+        self.assertEqual(t0["kupnje"], [(W[0], NOW - 5 * H - 20), (W[1], NOW - 4 * H - 20)])   # each wallet once, by time
+        self.assertEqual((t0["simbol"], t0["mcap"]), ("AAA", 3_000_000))        # the market cap of the first buy we saw
+        self.assertEqual((d["tokeni"][0]["simbol"], d["tokeni"][0]["mcap"]), (None, None))
+        self.assertEqual((d["nije_prikazano"], d["djelomicno"]), (0, False))
+
+    def test_an_earlier_row_of_the_pair_hides_it(self):
+        sig(self.con, W[0], tok(0), NOW - 9 * D)                                # bought it before: not a first time
+        sig(self.con, W[0], tok(0), NOW - H)
+        sig(self.con, W[1], tok(0), NOW - 9 * D, source="bundle")               # another source's row is no earlier buy
+        sig(self.con, W[1], tok(0), NOW - 2 * H)
+        d = self.read()
+        self.assertEqual([t["kupnje"] for t in d["tokeni"]], [[(W[1], NOW - 2 * H - 20)]])
+
+    def test_other_sources_and_old_rows_are_never_shown(self):
+        for src in ("prije_pumpe", "prije_pumpe_kandidat", "bundle", "insajderi2"):
+            sig(self.con, W[0], tok(1), NOW - H, source=src)
+        sig(self.con, W[1], tok(2), NOW - 49 * H)                               # older than 48 hours
+        sig(self.con, W[2], tok(3), NOW - 47 * H)
+        d = self.read()
+        self.assertEqual([t["token"] for t in d["tokeni"]], [tok(3)])
+        self.assertEqual(self.read(NOW + 2 * H)["tokeni"], [])
+
+    def test_more_than_five_tokens_of_one_wallet(self):
+        for i in range(8):
+            sig(self.con, W[0], tok(i), NOW - (10 - i) * 600)
+        sig(self.con, W[1], tok(0), NOW - 300)
+        d = self.read()
+        mine = [t["token"] for t in d["tokeni"] if any(w == W[0] for w, _ in t["kupnje"])]
+        self.assertEqual(sorted(mine), sorted(tok(i) for i in (3, 4, 5, 6, 7)))  # its 5 newest
+        self.assertEqual((d["nije_prikazano"], d["djelomicno"]), (3, True))
+        self.assertIn(tok(0), [t["token"] for t in d["tokeni"]])                # another wallet's buy of a hidden token stays
+
+    def test_more_than_thirty_tokens(self):
+        for i in range(34):
+            sig(self.con, W[i % 8], tok(i), NOW - (40 - i) * 600)
+        d = self.read()
+        self.assertEqual(len(d["tokeni"]), 30)
+        self.assertEqual([t["token"] for t in d["tokeni"]][:2], [tok(33), tok(32)])
+        self.assertEqual((d["nije_prikazano"], d["djelomicno"]), (4, True))
+
+    def test_the_read_is_a_rowid_range_and_the_lookup_uses_the_key_index(self):
+        plan = " ".join(r[3] for r in self.con.execute("EXPLAIN QUERY PLAN " + self.UN.SQL_NEDAVNE, (5000, 0)))
+        self.assertIn("USING INTEGER PRIMARY KEY (rowid>?)", plan)
+        self.assertNotIn("SCAN signal_mjera", plan.replace("SCAN signal_mjera USING", ""))
+        self.assertNotIn("signal_mjera_key", plan.split("SCALAR")[0])
+        plan = " ".join(r[3] for r in self.con.execute("EXPLAIN QUERY PLAN " + self.UN.SQL_RANIJE, ("w", "t", 1, 1)))
+        self.assertIn("INDEX signal_mjera_key (source=? AND gid=? AND token=? AND seen_ts<?)", plan)
+
+    def test_a_window_that_does_not_reach_48_hours_is_partial(self):
+        with mock.patch.object(self.UN, "ID_PROZOR", 10):
+            for i in range(30):
+                sig(self.con, W[i % 8], tok(i), NOW - (30 - i) * 60)
+            d = self.read()
+            self.assertEqual(len(d["tokeni"]), 10)                              # only the newest ids were read
+            self.assertEqual((d["nije_prikazano"], d["djelomicno"]), (0, True))
+        self.con.execute("DELETE FROM signal_mjera")                            # the test's own temporary database
+        with mock.patch.object(self.UN, "ID_PROZOR", 10):
+            sig(self.con, W[0], tok(0), NOW - 60 * H)
+            for i in range(1, 12):
+                sig(self.con, W[1], tok(i), NOW - 50 * H, source="bundle")
+            sig(self.con, W[2], tok(2), NOW - H)
+            self.assertEqual(self.read()["djelomicno"], False)                  # the window reaches past 48 hours
+
+    def test_read_is_cached_and_read_only(self):
+        sig(self.con, W[0], tok(0), NOW - H)
+        self.con.commit()
+        a = self.UN.nedavne(NOW)
+        sig(self.con, W[1], tok(1), NOW - H)
+        self.con.commit()
+        self.assertIs(self.UN.nedavne(NOW), a)
+        with mock.patch.object(lstore, "connect", side_effect=AssertionError("a writing connection")):
+            self.assertEqual(len(self.read()["tokeni"]), 2)
+        self.assertEqual(self.UN.nedavne(NOW, path=os.path.join(self.d, "nema.db")), self.UN._prazno())
+
+    def fill(self, token_days, start=None):
+        start = self.UN.OD_TS + 3600 if start is None else start
+        for i in range(token_days):
+            day = time.strftime("%Y-%m-%d", time.gmtime(start + (i % 4) * D))
+            sig(self.con, W[i % 8], tok(i % 40 + (i // 40)), start + (i % 4) * D + i, status="closed",
+                ret=0.05 if i % 3 == 0 else -0.04, day=day)
+
+    def test_record_line_counts(self):
+        od = self.UN.OD_TS
+        self.assertEqual(time.strftime("%Y-%m-%d %H:%M", time.gmtime(od)), "2026-12-16 00:00")
+        self.fill(19)
+        day = time.strftime("%Y-%m-%d", time.gmtime(od + 3600))
+        sig(self.con, W[7], tok(0), od + 7200, status="closed", ret=0.5, day=day)        # tok(0) again that day: no new token-day
+        sig(self.con, W[6], tok(0), od + 7300, status="closed", ret=None, day=day)       # closed without a result: not measured
+        sig(self.con, W[5], tok(45), od + 7400, status="miss")
+        sig(self.con, W[5], tok(46), od + 7500, status="miss")
+        sig(self.con, W[4], tok(47), od + 9 * D, status="open")
+        sig(self.con, W[3], tok(44), od - 60, status="closed", ret=0.9, day="2026-12-15")   # before 16 Dec: left out
+        sig(self.con, W[3], tok(43), od + 60, source="bundle", status="closed", ret=0.9, day=day)
+        u = self.UN.ucinak(self.con, NOW)
+        self.con.commit()
+        self.assertEqual({k: u[k] for k in ("vidjeno", "izmjereno", "plus", "bez", "otvoreno", "token_dana")},
+                         {"vidjeno": 24, "izmjereno": 20, "plus": 8, "bez": 2, "otvoreno": 2, "token_dana": 19})
+        self.assertEqual((u["od_ts"], u["do_ts"]), (od + 3600, od + 9 * D))
+        self.assertEqual(self.UN.ucinak_citaj(self.con), u)
+        self.assertLess(u["token_dana"], self.UN.MIN_TOKEN_DANA)
+        sig(self.con, W[2], tok(42), od + 5 * D, status="closed", ret=-0.2, day="2026-12-21")
+        self.assertEqual(self.UN.ucinak(self.con, NOW)["token_dana"], 20)
+
+    def test_tick_stores_the_record_once_an_hour(self):
+        for k in upozorenja._ZADNJE:
+            upozorenja._ZADNJE[k] = 0.0
+        self.fill(5)
+        self.con.commit()
+        with Mode("1"):
+            out = upozorenja.tick(self.con, NOW)
+            self.assertEqual(out["ucinak"]["vidjeno"], 5)
+            sig(self.con, W[0], tok(30), self.UN.OD_TS + 99, status="miss")
+            self.con.commit()
+            self.assertNotIn("ucinak", upozorenja.tick(self.con, NOW + 60) or {})
+        self.assertEqual(self.UN.ucinak_citaj(self.con)["vidjeno"], 5)
+
+
 if __name__ == "__main__":
     unittest.main()

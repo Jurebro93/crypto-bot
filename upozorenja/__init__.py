@@ -20,7 +20,7 @@ RASPON_S = 300          # the range evaluator: at most once in 5 minutes
 UCINAK_S = 3600         # the record line: once an hour
 PONOVI_S = 60           # a step that failed or was cut is tried again after a minute
 _KORAK = 2000           # SQLite instructions between two looks at the clock
-KORACI = (("raspon", RASPON_S),)
+KORACI = (("raspon", RASPON_S), ("ucinak", UCINAK_S))
 _ZADNJE = {"raspon": 0.0, "ucinak": 0.0}
 
 
@@ -44,8 +44,11 @@ def smije(user):
 
 
 def _korak(ime, con, now, rok):
-    from upozorenja import raspon
-    return raspon.tick_raspon(con, now, rok=rok)
+    if ime == "raspon":
+        from upozorenja import raspon
+        return raspon.tick_raspon(con, now, rok=rok)
+    from upozorenja import novcanici
+    return novcanici.ucinak(con, now)
 
 
 def tick(con, now=None):

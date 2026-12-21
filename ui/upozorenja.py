@@ -147,6 +147,25 @@ P = {
         "iznad": "Cijena tokena {sim} bila je iznad vrha raspona i vratila se u njega ({kad}). Raspon: od {lo} do {hi}.",
         "ne_povratci": "Kako su dosad završavali rasponi (ne povratci):",
         "staro": "Podaci o rasponu ovog tokena su stari, zadnji izračun {kad}.",
+        "h2b": "Kupnje novčanika s našeg popisa",
+        "b_sto": "Na popisu su novčanici koje pratimo i koji su u našem mjerenju prošlih kupnji prošli provjeru. "
+                 "To je odabir unatrag: ne znači da će tako biti i dalje.",
+        "b1": "{sim}: 1 novčanik s popisa kupio ga je prvi put, {kad}.",
+        "bn_1": "{sim}: {n} novčanik s popisa kupio ga je prvi put, od {kad1} do {kad2}.",
+        "bn_2": "{sim}: {n} novčanika s popisa kupila su ga prvi put, od {kad1} do {kad2}.",
+        "bn": "{sim}: {n} novčanika s popisa kupilo ga je prvi put, od {kad1} do {kad2}.",
+        "b_mc": "Tržišna vrijednost kad smo vidjeli kupnju: {mc}.",
+        "b_mc0": "Tržišnu vrijednost nismo izmjerili.",
+        "b_prazno": "U zadnjih 48 sati nismo vidjeli nijednu prvu kupnju novčanika s popisa.",
+        "b_dio": "Danas prikazujemo samo dio kupnji: još {x} nije prikazano.",
+        "b_dio0": "Danas prikazujemo samo dio kupnji iz zadnjih 48 sati.",
+        "b_tko": "Novčanici",
+        "u_da": "Što je bilo nakon takvih kupnji, od {od} do {do}: vidjeli smo ih {s}. Za {m} smo izmjerili ishod nakon "
+                "troška trgovanja: {k} u plusu, {l} u minusu. Za {x} nismo mogli izmjeriti (bez cijene ili likvidnosti).",
+        "u_ne": "Još nemamo dovoljno izmjerenih kupnji da pokažemo što je bilo nakon njih.",
+        "c1": "„Prvi put” znači prvi put otkako mjerimo kupnje tog novčanika.",
+        "c2": "Ne vidimo svaku kupnju: neki novčanici s popisa nisu stalno praćeni.",
+        "c3": "Broj u plusu ne govori koliko je tko zaradio ili izgubio.",
         "citati": "Kako čitati",
         "c4": "Cijenu gledamo jednom na sat, pa upozorenje može kasniti do sat vremena i kratke izlete ne vidimo.",
         "c5": "Brojimo samo završene raspone tokena koje smo tada pratili: {n} raspona na {t} tokena, od {od}. "
@@ -167,6 +186,23 @@ P = {
                  "Range: from {lo} to {hi}.",
         "ne_povratci": "How ranges ended so far (not returns):",
         "staro": "The range data of this token is old, last computed {kad}.",
+        "h2b": "Buys by wallets from our list",
+        "b_sto": "The list holds wallets we track that passed our check of their past buys. It is a look back: it does "
+                 "not mean it will stay so.",
+        "b1": "{sim}: 1 wallet from the list bought it for the first time, {kad}.",
+        "bn": "{sim}: {n} wallets from the list bought it for the first time, from {kad1} to {kad2}.",
+        "b_mc": "Market cap when we saw the buy: {mc}.",
+        "b_mc0": "We did not measure the market cap.",
+        "b_prazno": "In the last 48 hours we saw no first buy by a wallet from the list.",
+        "b_dio": "Today we show only a part of the buys: {x} more are not shown.",
+        "b_dio0": "Today we show only a part of the buys of the last 48 hours.",
+        "b_tko": "Wallets",
+        "u_da": "What happened after such buys, from {od} to {do}: we saw {s}. For {m} we measured the result after "
+                "trading cost: {k} in profit, {l} at a loss. {x} could not be measured (no price or liquidity).",
+        "u_ne": "We do not have enough measured buys yet to show what happened after them.",
+        "c1": "“First time” means the first time since we started measuring that wallet's buys.",
+        "c2": "We do not see every buy: some wallets on the list are not tracked all the time.",
+        "c3": "The number in profit does not say how much anyone made or lost.",
         "citati": "How to read this",
         "c4": "We look at the price once an hour, so an alert can be up to an hour late and we do not see short moves.",
         "c5": "We count only ended ranges of tokens we tracked at the time: {n} ranges on {t} tokens, since {od}. "
@@ -183,7 +219,7 @@ CSS = """<style>
 .upz p{margin:6px 0 0;font-size:15px;line-height:1.45;overflow-wrap:anywhere}.upz .mut{color:var(--mut)}
 .upz .upz-e{margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
 .upz .upz-e p:first-child{margin-top:0}.upz .upz-n{display:none;margin-left:6px;font-size:12px;font-weight:600;color:#fff;
-background:var(--acc);border-radius:999px;padding:1px 7px}.upz .upz-e.je-novo .upz-n{display:inline-block}
+background:var(--acc);border-radius:999px;padding:1px 7px}.upz .je-novo .upz-n{display:inline-block}
 .upz ul{margin:10px 0 0;padding-left:20px;font-size:15px;line-height:1.5}.upz li{margin:4px 0}
 .upz details{margin:6px 0 0;font-size:15px}.upz summary{cursor:pointer;color:var(--acc);min-height:32px}
 .upz .upz-w{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
@@ -267,9 +303,62 @@ def _a(con, user, j, now):
     return "".join(out), len(moji)
 
 
+def _mc(x, j):
+    """A market cap for a sentence: $12.3M / 12,3 M $."""
+    for lim, sl in ((1e9, "B"), (1e6, "M"), (1e3, "k")):
+        if x >= lim:
+            v = f"{x / lim:.1f}"
+            return f"${v}{sl}" if j == "en" else f"{v.replace('.', ',')} {sl} $"
+    return f"${x:.0f}" if j == "en" else f"{x:.0f} $"
+
+
+def _ucinak_html(u, j):
+    """The record line of the wallet list: numbers only from enough token-days, else that we have none yet."""
+    from raspon import recenice
+    from upozorenja import novcanici
+    t = P[j]
+    if not u or (u.get("token_dana") or 0) < novcanici.MIN_TOKEN_DANA or not u.get("od_ts") or not u.get("do_ts"):
+        return f'<p class=mut>{esc(t["u_ne"])}</p>'
+    od, do = recenice.datum(u["od_ts"], j), recenice.datum(u["do_ts"], j)
+    return "<p class=mut>" + esc(t["u_da"].format(od=od, do=do, s=u["vidjeno"], m=u["izmjereno"], k=u["plus"],
+                                                  l=u["izmjereno"] - u["plus"], x=u["bez"])) + "</p>"
+
+
 def _b(con, j, now):
-    """Section B: buys by wallets from our list."""
-    return ""
+    """Section B: first buys by wallets from our list in the last 48 hours, then the measured record of such buys
+    (shown also when it is poor). Addresses are shortened and lead to the app's wallet page."""
+    from raspon import recenice
+    from ui.html import short
+    from upozorenja import novcanici
+    t = P[j]
+    d = novcanici.nedavne(now)
+    out = [f'<h2 class=ms-h2 id=novcanici>{esc(t["h2b"])}</h2><p class=ms-hint>{esc(t["b_sto"])}</p>']
+    if not d["tokeni"]:
+        out.append(f'<p>{esc(t["b_prazno"])}</p>')
+    for tok in d["tokeni"]:
+        ks = tok["kupnje"]
+        sim = tok["simbol"] or short(tok["token"])
+        n = len(ks)
+        if n == 1:
+            red = t["b1"].format(sim="\0", kad=_kad(ks[0][1], j))
+        else:
+            kljuc = "bn"
+            if j == "hr":
+                kljuc = "bn_1" if recenice._jedan(n) else "bn_2" if recenice._par(n) else "bn"
+            red = t[kljuc].format(sim="\0", n=n, kad1=_kad(ks[0][1], j), kad2=_kad(ks[-1][1], j))
+        red = esc(red).replace("\0", f'<a href="/token/{esc(tok["token"])}">{esc(sim)}</a>')
+        mc = t["b_mc"].format(mc=_mc(tok["mcap"], j)) if tok["mcap"] else t["b_mc0"]
+        tko = "".join(f'<div class=upz-w><a href="/wallet/{esc(w)}"><code>{esc(short(w))}</code></a>'
+                      f'<span class=mut>{esc(_kad(ts, j))}</span></div>' for w, ts in ks)
+        out.append(f'<div class=upz-t data-ts={max(k[1] for k in ks)}><p>{red}<span class=upz-n>{esc(t["novo"])}</span></p>'
+                   f'<p class=mut>{esc(mc)}</p>'
+                   f'<details><summary>{esc(t["b_tko"])} ({n})</summary>{tko}</details></div>')
+    if d["nije_prikazano"]:
+        out.append(f'<p class=mut>{esc(t["b_dio"].format(x=d["nije_prikazano"]))}</p>')
+    elif d["djelomicno"]:
+        out.append(f'<p class=mut>{esc(t["b_dio0"])}</p>')
+    out.append(_ucinak_html(novcanici.ucinak_citaj(con), j))
+    return "".join(out)
 
 
 def _citati(j, b):

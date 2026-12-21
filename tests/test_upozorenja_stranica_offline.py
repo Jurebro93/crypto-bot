@@ -204,7 +204,8 @@ def boom(keys):
 def text(html):
     """What a reader sees: no styles, scripts or tags."""
     html = re.sub(r"<(style|script)\b.*?</\1>", " ", html, flags=re.S)
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    import html as _html
+    return _html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)))
 
 
 def R(mint, sym, lo, hi, px, od=NOW - 6 * D, t=NOW, **kw):
@@ -466,6 +467,156 @@ class Page(RSP.Base):
         self.assertEqual(UI.I18N, {"Upozorenja": "Alerts", "Upozorenja · MemeSonar": "Alerts · MemeSonar"})
         from ui import html as H
         self.assertEqual(H.logo(30)[1], "MemeSonar")
+
+
+
+W = ["7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAs" + c for c in "ABCDEFGH"]
+T1 = "Tok1" + "t" * 36 + "pump"
+T2 = "Tok2" + "t" * 36 + "pump"
+BASE58 = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
+
+
+class WalletSection(Page):
+    """Section B and the record line (league.db signal_mjera, source kopija)."""
+
+    def setUp(self):
+        super().setUp()
+        from league import mjera
+        from upozorenja import novcanici
+        self.UN = novcanici
+        con = self.lstore.connect(self.ldb)
+        mjera.ensure(con)
+        US.ensure(con)
+        con.commit()
+        con.close()
+        novcanici._KES.clear()
+
+    def tearDown(self):
+        self.UN._KES.clear()
+        super().tearDown()
+
+    test_page_without_any_database = None       # the parent's case: this class starts with a league.db
+
+    def sig(self, wallet, token, seen, symbol=None, mcap=None, source="kopija"):
+        con = self.lstore.connect(self.ldb)
+        con.execute("INSERT INTO signal_mjera (source, kind, gid, wallet, token, symbol, their_buy_ts, seen_ts, entry_mcap, "
+                    "status) VALUES (?,?,?,?,?,?,?,?,?,'open')", (source, source, wallet, wallet, token, symbol, seen, seen, mcap))
+        con.commit()
+        con.close()
+        self.UN._KES.clear()
+
+    def record(self, **u):
+        con = self.lstore.connect(self.ldb)
+        US.kv_put(con, self.UN.UCINAK_K, u)
+        con.commit()
+        con.close()
+
+    def both(self, user="Ana", now=NOW):
+        self.UN._KES.clear()
+        pg = {}
+        orig = UI.page
+
+        def page(u, n=None):
+            self.UN._KES.clear()
+            return orig(u, n)
+        with mock.patch.object(UI, "page", page):
+            pg = super().both(user, now)
+        for j, html in pg.items():                                             # no full address in what a reader sees
+            self.assertEqual(BASE58.findall(text(html)), [], j)
+        return pg
+
+    def test_empty_list_comes_first_without_a_followed_token(self):
+        pg = self.both()
+        hr, en = text(pg["hr"]), text(pg["en"])
+        self.assertIn("Kupnje novčanika s našeg popisa", hr)
+        self.assertIn("Na popisu su novčanici koje pratimo i koji su u našem mjerenju prošlih kupnji prošli provjeru. To je "
+                      "odabir unatrag: ne znači da će tako biti i dalje.", hr)
+        self.assertIn("U zadnjih 48 sati nismo vidjeli nijednu prvu kupnju novčanika s popisa.", hr)
+        self.assertIn("Još nemamo dovoljno izmjerenih kupnji da pokažemo što je bilo nakon njih.", hr)
+        self.assertIn("Buys by wallets from our list", en)
+        self.assertIn("The list holds wallets we track that passed our check of their past buys. It is a look back: it does "
+                      "not mean it will stay so.", en)
+        self.assertIn("In the last 48 hours we saw no first buy by a wallet from the list.", en)
+        self.assertIn("We do not have enough measured buys yet to show what happened after them.", en)
+        self.assertLess(hr.index("Kupnje novčanika s našeg popisa"), hr.index("Još nemaš nijedno upozorenje"))
+        for a, b in (("„Prvi put” znači prvi put otkako mjerimo kupnje tog novčanika.",
+                      "“First time” means the first time since we started measuring that wallet's buys."),
+                     ("Ne vidimo svaku kupnju: neki novčanici s popisa nisu stalno praćeni.",
+                      "We do not see every buy: some wallets on the list are not tracked all the time."),
+                     ("Broj u plusu ne govori koliko je tko zaradio ili izgubio.",
+                      "The number in profit does not say how much anyone made or lost.")):
+            self.assertIn(a, hr)
+            self.assertIn(b, en)
+        # with a followed token the tokens come first
+        self.follow(A)
+        hr = text(self.both()["hr"])
+        self.assertLess(hr.index("Tokeni za koje želiš upozorenje"), hr.index("Kupnje novčanika s našeg popisa"))
+
+    def test_one_wallet_with_and_without_market_cap(self):
+        t1, t2 = NOW - 3 * H, NOW - 2 * H
+        self.sig(W[0], T1, t1, symbol="ONE", mcap=12_340_000)
+        self.sig(W[1], T2, t2)
+        pg = self.both()
+        hr, en = text(pg["hr"]), text(pg["en"])
+        self.assertIn(f"ONE : 1 novčanik s popisa kupio ga je prvi put, {UI._kad(t1, 'hr')}.".replace("ONE :", "ONE:"),
+                      hr.replace("ONE :", "ONE:"))
+        self.assertIn("Tržišna vrijednost kad smo vidjeli kupnju: 12,3 M $.", hr)
+        self.assertIn("Tržišnu vrijednost nismo izmjerili.", hr)
+        self.assertIn(f": 1 wallet from the list bought it for the first time, {UI._kad(t1, 'en')}.", en)
+        self.assertIn("Market cap when we saw the buy: $12.3M.", en)
+        self.assertIn("We did not measure the market cap.", en)
+        self.assertIn(f'<a href="/token/{T1}">ONE</a>', pg["hr"])
+        self.assertIn(f'<a href="/token/{T2}">Tok2…pump</a>', pg["hr"])         # no symbol: the shortened token address
+        self.assertIn(f'<a href="/wallet/{W[0]}"><code>{W[0][:4]}…{W[0][-4:]}</code></a>', pg["hr"])
+        self.assertNotIn(" SOL", hr)
+        self.assertNotIn("Danas prikazujemo samo dio", hr)
+
+    def test_several_wallets_and_croatian_plurals(self):
+        for n, word in ((2, "2 novčanika s popisa kupila su ga prvi put"), (5, "5 novčanika s popisa kupilo ga je prvi put")):
+            con = self.lstore.connect(self.ldb)
+            con.execute("DELETE FROM signal_mjera")                             # the test's own temporary database
+            con.commit()
+            con.close()
+            for i in range(n):
+                self.sig(W[i], T1, NOW - (10 - i) * 600, symbol="MANY", mcap=2_000_000 + i)
+            pg = self.both()
+            hr, en = text(pg["hr"]), text(pg["en"])
+            k1, k2 = NOW - 10 * 600, NOW - (10 - n + 1) * 600
+            self.assertIn(f": {word}, od {UI._kad(k1, 'hr')} do {UI._kad(k2, 'hr')}.", hr)
+            self.assertIn(f": {n} wallets from the list bought it for the first time, from {UI._kad(k1, 'en')} to "
+                          f"{UI._kad(k2, 'en')}.", en)
+            self.assertEqual(pg["hr"].count("<div class=upz-w>"), n)
+            self.assertIn(f"Novčanici ({n})", hr)
+            self.assertIn("Tržišna vrijednost kad smo vidjeli kupnju: 2,0 M $.", hr)
+
+    def test_partial(self):
+        toks = ["Tk" + c + "t" * 37 + "pump" for c in "abcdefgh"]
+        for i, t in enumerate(toks):
+            self.sig(W[0], t, NOW - (20 - i) * 600, symbol=f"P{i}")
+        pg = self.both()
+        self.assertIn("Danas prikazujemo samo dio kupnji: još 3 nije prikazano.", text(pg["hr"]))
+        self.assertIn("Today we show only a part of the buys: 3 more are not shown.", text(pg["en"]))
+        with mock.patch.object(self.UN, "ID_PROZOR", 4):
+            pg = self.both()
+        self.assertIn("Danas prikazujemo samo dio kupnji iz zadnjih 48 sati.", text(pg["hr"]))
+        self.assertIn("Today we show only a part of the buys of the last 48 hours.", text(pg["en"]))
+
+    def test_record_line_only_from_twenty_token_days_also_when_poor(self):
+        od, do = self.UN.OD_TS + 3600, self.UN.OD_TS + 5 * D
+        u = dict(ts=NOW, vidjeno=140, izmjereno=90, plus=21, bez=38, otvoreno=12, od_ts=od, do_ts=do)
+        self.record(token_dana=19, **u)
+        pg = self.both()
+        self.assertIn("Još nemamo dovoljno izmjerenih kupnji da pokažemo što je bilo nakon njih.", text(pg["hr"]))
+        self.assertNotIn("u plusu,", text(pg["hr"]))
+        self.record(token_dana=20, **u)
+        pg = self.both()
+        self.assertIn("Što je bilo nakon takvih kupnji, od 16.12. do 21.12.: vidjeli smo ih 140. Za 90 smo izmjerili ishod "
+                      "nakon troška trgovanja: 21 u plusu, 69 u minusu. Za 38 nismo mogli izmjeriti (bez cijene ili "
+                      "likvidnosti).", text(pg["hr"]))
+        self.assertIn("What happened after such buys, from 16 Dec to 21 Dec: we saw 140. For 90 we measured the result "
+                      "after trading cost: 21 in profit, 69 at a loss. 38 could not be measured (no price or liquidity).",
+                      text(pg["en"]))
+        self.assertNotIn("%", text(pg["hr"]).split("Što je bilo nakon")[1].split("Kako čitati")[0])
 
 
 if __name__ == "__main__":
