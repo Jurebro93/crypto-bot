@@ -128,7 +128,8 @@ SKIP_ENV = {x.strip() for x in os.environ.get("ARHIVA_SKIP", "").split(",") if x
 # run on them; the owner (or a later decision) releases them by removing them here. ARHIVA_SKIP adds more.
 RESEARCH_KEEP = {"wallets.wallet_trades", "kol.calls", "kol.snaps", "kol.insiders", "tg.posts", "early.precall_trades",
                  "early.group_buys", "early.early_buyers", "hype.chain_trades", "hype.live_trades",
-                 "hype.chain_transfers", "events.call_outcomes", "kol.call_outcomes"}
+                 "hype.chain_transfers", "events.call_outcomes", "kol.call_outcomes",
+                 "hype.chain_trades_dugo"}   # 14.12. (val 2): the long copy the token page reads stays in hype.db
 SKIP_ENV = SKIP_ENV | RESEARCH_KEEP
 # last known MC per mint: (db, table, key, ts, mc)
 MC_SOURCES = (("hype", "hype_signals", "token", "ts", "mcap"), ("hype", "hype_snapshots", "token", "ts", "mcap"),

@@ -149,13 +149,16 @@ def own_wallets(n_copy, n_signal, min_copy=35, wallet_db=None):
     return copy, signal
 
 
-def wanted(con, cfg, wallet_db=None, now=None):
+def wanted(con, cfg, wallet_db=None, now=None, _stari=False, _tiho=False, _proba=False):
     """Wallets to follow (at most chain.max_wallets): public KOL leaderboards (kol_ids, by rank; FOMO traders last),
     then our own best copyable wallets, then our tier-S signal wallets (chain.share, chain.min_copy). Slots a group
     cannot fill go to the others, so an empty registry still means the full leaderboard list as before.
     11.11. (Grok #85): our own groups (copy, tier S signal, proven twice) pass wallets/hygiene.screen first: idle
     24 h+, bot / sniper / bundler labels and bot-like stats leave them (only removes; the freed slots go to the
-    others). now: the time the idle rule is measured at (default: now)."""
+    others). now: the time the idle rule is measured at (default: now).
+    14.12. (val 2, helius-webhook): behind chain.dubina.primijeni (OFF by default) kol/vezani.odabir picks at most
+    chain.dubina.mjesta of this very list, the wallets tied to a deep-set token first. Private arguments: _stari = the
+    old rule only (odabir's own calls), _tiho = no hygiene line, _proba = the night's trial (nothing is applied)."""
     cap = cfg["max_wallets"]
     try:   # 1.12.: the monthly brake (usage/heliuskocnica): seats above the base only while the month's pace allows
         from usage import heliuskocnica
@@ -163,6 +166,17 @@ def wanted(con, cfg, wallet_db=None, now=None):
             cap = min(cap, heliuskocnica.BASE_WALLETS)
     except Exception:  # noqa: BLE001
         pass
+    if not _stari:   # with the switch off odabir returns None before it reads anything: the list below, as always
+        try:
+            from kol import vezani
+            ws = vezani.odabir(lambda n, tiho=False: wanted(con, dict(cfg, max_wallets=n), wallet_db, now, _stari=True,
+                                                            _tiho=tiho), con, cfg, cap, now, wallet_db=wallet_db,
+                               proba=_proba)
+            if ws is not None or _proba:
+                return ws or []
+        except Exception:  # noqa: BLE001 - any doubt = the old list
+            if _proba:
+                return []
     share = dict(SHARE, **(cfg.get("share") or {}))
     ids = [w for w, in con.execute("""SELECT wallet FROM kol_ids ORDER BY (source = 'fomo'), COALESCE(rank, 999),
                                       COALESCE(pnl, 0) DESC""")]
@@ -220,7 +234,8 @@ def wanted(con, cfg, wallet_db=None, now=None):
     try:   # 11.11. (Grok #85, wallets/hygiene.py): only removes, so applied directly
         from wallets import hygiene as _hyg
         kept, _out = _hyg.screen({"copy": copy, "signal": signal, "proven": proven}, "webhook", now=now,
-                                 wallet_db=wallet_db, log=lambda m: print(f"chain: {m}", flush=True))
+                                 wallet_db=wallet_db,
+                                 log=None if _tiho else (lambda m: print(f"chain: {m}", flush=True)))
         copy, signal, proven = kept["copy"], kept["signal"], kept["proven"]
     except Exception as e:  # noqa: BLE001 - the webhook list never breaks on the screen
         print(f"chain: higijena: {type(e).__name__}: {e}", flush=True)
@@ -332,7 +347,15 @@ def sol_received(tx, w):
 def parse(events, wallets=None):
     """Enhanced webhook payload -> [(sig, wallet, mint, side, ts, sol)]: what the signing wallet got (buy) or gave
     (sell) other than SOL/stables; SOL amount from its native and wSOL transfers (buy: SOL out; sell: SOL in, a
-    positive number like a buy's, split evenly when one transaction sells several tokens)."""
+    positive number like a buy's, split evenly when one transaction sells several tokens).
+    14.12. (val 2, helius-webhook): six fields as always; every caller and hook keeps this shape (_parse has seven)."""
+    return [r[:6] for r in _parse(events, wallets)]
+
+
+def _parse(events, wallets=None):
+    """parse() plus a seventh field, the token amount in token units as Helius sends them (tokenAmount, already
+    decimal-adjusted): a buy = what the wallet got of the token, net of what it gave of the same token in that
+    transaction; a sell = what it gave. Attribution (fee payer) and the SOL booking are parse()'s, unchanged."""
     out = []
     for tx in events if isinstance(events, list) else [events]:
         w, sig, ts = tx.get("feePayer"), tx.get("signature"), tx.get("timestamp")
@@ -353,7 +376,7 @@ def parse(events, wallets=None):
         sol += sum(float(n.get("amount") or 0) / 1e9 for n in tx.get("nativeTransfers") or []
                    if n.get("fromUserAccount") == w) if not sol else 0
         for mint in got:
-            out.append((sig, w, mint, "buy", ts, round(sol, 4)))
+            out.append((sig, w, mint, "buy", ts, round(sol, 4), got[mint] - gave.get(mint, 0.0)))
         # 10.11. (Grok MCP audit 9): sells were always written with sol None (only the SOL the wallet SPENT was
         # summed), so get_wallet_history and the Autopilot's wallet returns had no sale amount. Now the SOL it got;
         # a token-for-token swap (it also got a token here) keeps None: no SOL price for that sale.
@@ -363,7 +386,7 @@ def parse(events, wallets=None):
         except (TypeError, ValueError, AttributeError):
             rec = None
         for mint in sells:
-            out.append((sig, w, mint, "sell", ts, round(rec / len(sells), 4) if rec else None))
+            out.append((sig, w, mint, "sell", ts, round(rec / len(sells), 4) if rec else None, gave[mint]))
     return out
 
 
@@ -477,6 +500,67 @@ def _create(con):
     con.execute("CREATE INDEX IF NOT EXISTS chain_trades_ts ON chain_trades (ts)")   # 9.11.: the live callers box reads by time
 
 
+# 14.12. (val 2, helius-webhook, step 1): ONE writer of chain_trades that names its columns. The table may get a
+# seventh column (token_amount, added only at night by kol/vezani.noc behind chain.dubina.kolicina); a positional
+# six-value insert cannot write to such a table, a named one can. This must outlive any revert once the column exists.
+_KOL = set()   # hype.db paths where this process has seen the token_amount column
+STUPCI = "sig, wallet, mint, side, ts, sol"
+UPIS6 = f"INSERT OR IGNORE INTO chain_trades ({STUPCI}) VALUES (?,?,?,?,?,?)"
+UPIS7 = (f"INSERT INTO chain_trades ({STUPCI}, token_amount) VALUES (?,?,?,?,?,?,?) "
+         "ON CONFLICT (sig, mint) DO UPDATE SET token_amount = excluded.token_amount "
+         "WHERE chain_trades.token_amount IS NULL AND excluded.token_amount IS NOT NULL")
+
+
+def ima_kolicinu(con, path=None):
+    """True when chain_trades of this connection has the token_amount column (remembered per path once seen)."""
+    if path is not None and path in _KOL:
+        return True
+    has = any(r[1] == "token_amount" for r in con.execute("PRAGMA table_info(chain_trades)"))
+    if has and path is not None:
+        _KOL.add(path)
+    return has
+
+
+def dodaj_kolicinu(con, log=None):
+    """Add chain_trades.token_amount (additive, old rows keep NULL) and its partial index. True when this call added
+    the column. Only kol/vezani.noc calls it (at night, never in the webhook thread). "duplicate column" (another
+    process was first) is swallowed, any other OperationalError is raised."""
+    added = False
+    if not ima_kolicinu(con):
+        try:
+            con.execute("ALTER TABLE chain_trades ADD COLUMN token_amount REAL")
+            added = True
+        except sqlite3.OperationalError as e:
+            if "duplicate column" not in str(e).lower():
+                raise
+    try:   # wallets/potoken asks for the first row with an amount: without this it walks every older NULL row
+        con.execute("CREATE INDEX IF NOT EXISTS chain_trades_kol ON chain_trades (ts) WHERE token_amount IS NOT NULL")
+    except sqlite3.Error as e:
+        if log:
+            log(f"dugo: indeks količine nije napravljen ({e}), sve ostalo radi")
+    return added
+
+
+def upisi(con, rows, path=None):
+    """Write swap rows of six (sig, wallet, mint, side, ts, sol) or seven (+ token amount) fields. With the column:
+    an upsert that keeps the first writer's wallet / side / SOL and only fills a missing amount (the rowid stays);
+    without it: the six named fields, first writer wins (as before). No commit."""
+    rows = [tuple(r) for r in rows]
+    if not rows:
+        return
+    if ima_kolicinu(con, path):
+        try:
+            con.executemany(UPIS7, [(r + (None,))[:7] for r in rows])
+            return
+        except sqlite3.OperationalError as e:
+            # a remembered path whose file was replaced by an older copy: forget it and write six fields; anything
+            # else (a locked file) goes to the caller as before, so the spool still catches it
+            if "token_amount" not in str(e):
+                raise
+            _KOL.discard(path)
+    con.executemany(UPIS6, [r[:6] for r in rows])
+
+
 def ensure_tables(hype_db=None):
     """Create chain_trades/chain_transfers once per process (the early return for payloads without swaps skipped it,
     so a fresh install had no tables until the first real swap). A locked hype.db is not waited for."""
@@ -496,7 +580,8 @@ def ensure_tables(hype_db=None):
 def ingest(payload, hype_db=None, _spool=True, timeout=None):
     """Called by the dashboard for each POST to /hook/chain. 9.11. (audit P21): on 'database is locked' the payload
     goes to the spool and the count comes back, so the dashboard answers 200 and the event is written later."""
-    rows = parse(payload)
+    rows7 = _parse(payload)   # 14.12. (val 2): the seventh field (token amount) goes only to the table
+    rows = [r[:6] for r in rows7]   # every hook below keeps getting six fields
     transfers = parse_transfers(payload)
     try:   # 16.11. (wallets/kopija_demo.py): each swap's SOL per token, in memory, for the demo copy's "his price"
         from wallets import kopija_demo as _kd
@@ -509,7 +594,7 @@ def ingest(payload, hype_db=None, _spool=True, timeout=None):
     try:
         con = sqlite3.connect(hype_db or HYPE_DB, timeout=timeout or (60 if not _spool else 10))
         _create(con)
-        con.executemany("INSERT OR IGNORE INTO chain_trades VALUES (?,?,?,?,?,?)", rows)
+        upisi(con, rows7, hype_db or HYPE_DB)
         con.executemany("INSERT OR IGNORE INTO chain_transfers VALUES (?,?,?,?,?,?)", transfers)
         now = time.time()
         if now - _PRUNED["ts"] >= PRUNE_EVERY_S:
