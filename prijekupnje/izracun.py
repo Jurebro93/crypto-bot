@@ -15,6 +15,7 @@ hkanaliza.fb_path, FB_V); nothing of ui.* is imported and LT.summary() is never 
 full recompute). No statement here reads `early_trades`.
 """
 import os
+import re
 import sqlite3
 import time
 
@@ -32,6 +33,14 @@ BAZA_MIN = 200             # ... and the base this many tokens
 WEB_BUDZET_S = 1.5         # a page view stops reading after this long (the tile is then absent)
 
 OK, DRUGI_POOL, PRAZNO = "ok", "drugi_pool", "prazno"
+
+
+_MINT = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
+
+
+def re_mint(mint):
+    """True for a string shaped like a Solana address (what may go into a link)."""
+    return isinstance(mint, str) and bool(_MINT.fullmatch(mint))
 
 
 class Prekoracenje(Exception):
