@@ -1673,6 +1673,23 @@ def profile(con, k, handle, now=None):
             'objave, prije troška. Pozivi na vrlo male tokene se ne broje. <a class=ms-acc href="/pojmovnik">Pojmovnik</a></p>')
     old = (f'<div class=kl-g2>{left}{right}</div>{recent}' + R.section("Više o njemu") + more
            + f"<div class=adm-only>{R.rows(arch)}</div>" + foot)
+    # 21.12. (značajke, svjedodzba): the report card (1 hour, 1 day and 7 days after the call, counts only) behind
+    # "Više" for an account whose calls are all measured, and, only when the owner sets SVJEDODZBA_OZNAKA, the dated
+    # "listed by Bubblemaps" fact under the header. Without svjedodzba.db and the switch the page is as it was.
+    sv_card = sv_mark = ""
+    try:
+        from ui import svjedodzba as _sv
+        if _sv.oznaka():
+            sv_mark = _sv.mark(handle, "hr", cls="ms-hint")
+        sv_c7 = _sv.seven(handle) if fol else {}
+        if sv_c7:
+            from ui import kolstats as _ks
+            sv_clean = _ks.clean_calls(con, handle, now)
+            if _sv.covered(sv_clean, sv_c7, now):
+                sv_card = _sv.card(sv_clean, sv_c7, _sv.called(con, handle, sv_clean, sv_c7, now), "hr", now,
+                                   marked=bool(sv_mark), app=True)
+    except Exception:  # noqa: BLE001 - the page never breaks on this block
+        sv_card = sv_mark = ""
     if fol:
         first, chart, numbers, days = fol
         two = f"<div class=kl-g2><div>{first}</div><div>{chart}</div></div>" if chart else first
@@ -1685,9 +1702,9 @@ def profile(con, k, handle, now=None):
         links = ([(f"/kol/{q}/pozivi", ml[0])] + ([("#zajedno", ml[1])] if zajedno else []) + [("#kako", ml[2])])
         nav = ("<p class=kl-links>" + " · ".join(f'<a href="{esc(h)}">{esc(x)}</a>' for h, x in links) + "</p>")
         old = (two + "<details class=kl-vise id=ostalo><summary><span>Više<small>prvi sat nakon poziva, zadnji pozivi, "
-               f"s kim zove</small></span></summary>{nav}{numbers}{zajedno}{kako}{_veza(con, k, handle, s)}{old}</details>"
+               f"s kim zove</small></span></summary>{nav}{sv_card}{numbers}{zajedno}{kako}{_veza(con, k, handle, s)}{old}</details>"
                + VISE_JS)
-    body = f'<div class="ms-page ms-wide kl"><style>{KL_CSS}{kolchart.CSS}</style>{head}{warn}{old}</div>'
+    body = f'<div class="ms-page ms-wide kl"><style>{KL_CSS}{kolchart.CSS}</style>{head}{warn}{sv_mark}{old}</div>'
     return kname(handle), _calm(body)
 
 
