@@ -477,6 +477,67 @@ def _create(con):
     con.execute("CREATE INDEX IF NOT EXISTS chain_trades_ts ON chain_trades (ts)")   # 9.11.: the live callers box reads by time
 
 
+# 14.12. (val 2, helius-webhook, step 1): ONE writer of chain_trades that names its columns. The table may get a
+# seventh column (token_amount, added only at night by kol/vezani.noc behind chain.dubina.kolicina); a positional
+# six-value insert cannot write to such a table, a named one can. This must outlive any revert once the column exists.
+_KOL = set()   # hype.db paths where this process has seen the token_amount column
+STUPCI = "sig, wallet, mint, side, ts, sol"
+UPIS6 = f"INSERT OR IGNORE INTO chain_trades ({STUPCI}) VALUES (?,?,?,?,?,?)"
+UPIS7 = (f"INSERT INTO chain_trades ({STUPCI}, token_amount) VALUES (?,?,?,?,?,?,?) "
+         "ON CONFLICT (sig, mint) DO UPDATE SET token_amount = excluded.token_amount "
+         "WHERE chain_trades.token_amount IS NULL AND excluded.token_amount IS NOT NULL")
+
+
+def ima_kolicinu(con, path=None):
+    """True when chain_trades of this connection has the token_amount column (remembered per path once seen)."""
+    if path is not None and path in _KOL:
+        return True
+    has = any(r[1] == "token_amount" for r in con.execute("PRAGMA table_info(chain_trades)"))
+    if has and path is not None:
+        _KOL.add(path)
+    return has
+
+
+def dodaj_kolicinu(con, log=None):
+    """Add chain_trades.token_amount (additive, old rows keep NULL) and its partial index. True when this call added
+    the column. Only kol/vezani.noc calls it (at night, never in the webhook thread). "duplicate column" (another
+    process was first) is swallowed, any other OperationalError is raised."""
+    added = False
+    if not ima_kolicinu(con):
+        try:
+            con.execute("ALTER TABLE chain_trades ADD COLUMN token_amount REAL")
+            added = True
+        except sqlite3.OperationalError as e:
+            if "duplicate column" not in str(e).lower():
+                raise
+    try:   # wallets/potoken asks for the first row with an amount: without this it walks every older NULL row
+        con.execute("CREATE INDEX IF NOT EXISTS chain_trades_kol ON chain_trades (ts) WHERE token_amount IS NOT NULL")
+    except sqlite3.Error as e:
+        if log:
+            log(f"dugo: indeks količine nije napravljen ({e}), sve ostalo radi")
+    return added
+
+
+def upisi(con, rows, path=None):
+    """Write swap rows of six (sig, wallet, mint, side, ts, sol) or seven (+ token amount) fields. With the column:
+    an upsert that keeps the first writer's wallet / side / SOL and only fills a missing amount (the rowid stays);
+    without it: the six named fields, first writer wins (as before). No commit."""
+    rows = [tuple(r) for r in rows]
+    if not rows:
+        return
+    if ima_kolicinu(con, path):
+        try:
+            con.executemany(UPIS7, [(r + (None,))[:7] for r in rows])
+            return
+        except sqlite3.OperationalError as e:
+            # a remembered path whose file was replaced by an older copy: forget it and write six fields; anything
+            # else (a locked file) goes to the caller as before, so the spool still catches it
+            if "token_amount" not in str(e):
+                raise
+            _KOL.discard(path)
+    con.executemany(UPIS6, [r[:6] for r in rows])
+
+
 def ensure_tables(hype_db=None):
     """Create chain_trades/chain_transfers once per process (the early return for payloads without swaps skipped it,
     so a fresh install had no tables until the first real swap). A locked hype.db is not waited for."""
@@ -509,7 +570,7 @@ def ingest(payload, hype_db=None, _spool=True, timeout=None):
     try:
         con = sqlite3.connect(hype_db or HYPE_DB, timeout=timeout or (60 if not _spool else 10))
         _create(con)
-        con.executemany("INSERT OR IGNORE INTO chain_trades VALUES (?,?,?,?,?,?)", rows)
+        upisi(con, rows, hype_db or HYPE_DB)
         con.executemany("INSERT OR IGNORE INTO chain_transfers VALUES (?,?,?,?,?,?)", transfers)
         now = time.time()
         if now - _PRUNED["ts"] >= PRUNE_EVERY_S:
