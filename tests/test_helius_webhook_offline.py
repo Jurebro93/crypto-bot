@@ -67,10 +67,13 @@ class Base(unittest.TestCase):
         from wallets import kopija_demo
         from insajderi import live as i2
         from kol import precall
-        self.insajderi = []
+        from league import copy as league_copy
+        self.insajderi, self.kopija = [], []
+        # 21.12.: league.copy.wake writes the tracked file .copy_wake; no test here may touch the repository
         for target, name, val in ((chainwatch._PRUNED, None, None), (league_store, "DB", self.p["league"]),
+                                  (league_copy, "wake", lambda *a, **k: None),
                                   (heliuskocnica, "state", lambda *a, **k: "ok"),
-                                  (kopija_demo, "kop_wallets", lambda *a, **k: []),
+                                  (kopija_demo, "kop_wallets", lambda *a, **k: list(self.kopija)),
                                   (i2, "webhook_wallets", lambda *a, **k: list(self.insajderi)),
                                   (precall, "webhook_wallets", lambda *a, **k: []),
                                   (vezani, "_skup", lambda svi=False: [r for r in SKUP if svi or r["status"] == "u_skupu"]),
@@ -266,6 +269,19 @@ class Night(Base):
         self.assertIsNone(self.h.execute("SELECT 1 FROM sqlite_master WHERE name='chain_trades_dugo'").fetchone())
         self.assertNotIn("token_amount", cols(self.h))   # kolicina ships off
         self.assertIsNone(self.con.execute("SELECT 1 FROM sqlite_master WHERE name='wh_veza'").fetchone())
+
+    def test_one_empty_read_after_a_good_step_is_tried_again_in_the_same_night(self):
+        """21.12. (1-HW-B3): the ties must not grow older than veze_max_h because of one unreadable read."""
+        self.h.execute("INSERT INTO chain_trades VALUES (?,?,?,?,?,?)", ("s1", W(1), MA, "buy", NOW - D, 0.1))
+        self.h.commit()
+        self.assertEqual(self.noc()["status"], "ok")
+        with mock.patch.object(vezani, "_skup", lambda svi=False: []):
+            self.assertEqual(self.noc(now=NOW + D)["status"], "nema_skupa")
+            self.assertEqual(self.noc(now=NOW + D + 1200)["status"], "nije_na_redu")   # not every round
+        self.assertEqual(self.kv("wh_dugo")["ts"], NOW)
+        self.assertEqual(self.noc(now=NOW + D + 3600)["status"], "ok")
+        self.assertEqual(self.kv("wh_dugo")["ts"], NOW + D + 3600)
+        self.assertNotIn("pokusaj", self.kv("wh_dugo"))
 
     def test_defaults_ship_both_switches_off(self):
         with open(os.path.join(ROOT, "kol", "config.json")) as f:
@@ -520,8 +536,61 @@ class Seats(Base):
         r = self.noc(log=lines.append)                                            # a set, but nobody traded it
         self.assertEqual(r["status"], "ok")
         self.assertIsNone(r["proba"])
-        self.assertIn("bez promjene", lines[-1])
+        self.assertIn("noćas nema zapisa probe", lines[-1])
+        self.assertNotIn("nema veza", lines[-1])                                  # the cause is not claimed (a busy file too)
         self.assertIsNone(self.kv("wh_mjesta"))
+
+    def test_a_skipped_write_leaves_no_open_transaction(self):
+        """21.12. (0-HW-R1): kol.db busy = the write is skipped at once, and the caller's connection is left clean."""
+        for mode in ("delete", "wal"):
+            path = os.path.join(self.tmp, f"busy_{mode}.db")
+            a = sqlite3.connect(path, timeout=0.2)
+            a.execute(f"PRAGMA journal_mode={mode}")
+            a.execute("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT)")
+            a.commit()
+            b = sqlite3.connect(path, timeout=30)
+            a.execute("BEGIN IMMEDIATE")
+            a.execute("INSERT INTO kv VALUES ('x', '1')")
+            t0 = time.time()
+            vezani._zapamti(b, NOW, [W(1), W(2)], [W(1)], {"obavezni": 0, "vezani": 1, "popuna": 0}, {}, True, quiet)
+            self.assertLess(time.time() - t0, 5)                                  # never waits
+            self.assertFalse(b.in_transaction, mode)
+            a.commit()                                                            # the other writer is not held
+            b.execute("INSERT INTO kv VALUES ('y', '2')")                         # and the next write works
+            b.commit()
+            self.assertEqual(vezani._kv(b, "wh_mjesta"), {})
+            # a transaction the caller had open before is the caller's: it is not rolled back here
+            a.execute("BEGIN IMMEDIATE")
+            a.execute("INSERT INTO kv VALUES ('z', '3')")
+            a.commit()
+            b.execute("INSERT INTO kv VALUES ('mine', '1')")
+            b.commit()
+            self.assertEqual(b.execute("SELECT COUNT(*) FROM kv WHERE key = 'mine'").fetchone()[0], 1)
+            a.close()
+            b.close()
+
+    def test_the_trial_line_does_not_blame_the_ties_when_the_write_was_skipped(self):
+        self.h.executemany("INSERT INTO chain_trades VALUES (?,?,?,?,?,?)",
+                           [(f"s{i}", W(i), MA, "buy", NOW - D, 0.1) for i in (8, 9)])
+        self.h.commit()
+        lines = []
+        with mock.patch.object(vezani, "_zapamti", lambda *a, **k: None):         # as when kol.db is busy
+            r = self.noc(log=lines.append)
+        self.assertIsNone(r["proba"])
+        self.assertIn("zapis nije uspio", lines[-1])
+        self.assertNotIn("nema veza", lines[-1])
+
+    def test_a_wallet_on_both_demo_lists_counts_as_demo_insajderi(self):
+        """21.12. (1-HW-B4): the groups of the brief keep their order; "demo kopija" only splits "ostali"."""
+        self.insajderi, self.kopija = [W(20), W(21)], [W(21), W(22)]
+        self.assertEqual(vezani.SKUPINE, ("liga", "dokazani", "demo insajderi", "insider_copy", "zamjene",
+                                          "KOL ljestvice", "demo kopija", "ostali"))
+        izv = vezani._izvori(self.con, self.cfg, None)
+        sk = vezani._skupine([W(20), W(21), W(22), W(0), "X"], {W(20)}, izv)
+        self.assertEqual(sk["demo insajderi"], [2, 1])
+        self.assertEqual(sk["demo kopija"], [1, 1])
+        self.assertEqual(sk["KOL ljestvice"], [1, 1])
+        self.assertEqual(sk["ostali"], [1, 1])
 
     def test_a_failing_trial_is_not_fatal(self):
         lines = []
@@ -585,6 +654,42 @@ class Rotation(Base):
         self.applied(True)
         self.assertEqual(rotacija.useful(self.p, self.cur, NOW - 14 * D), {})
         self.assertEqual(self.rotate()["van"], 10)
+
+    def test_stale_ties_do_not_count_in_the_rotation(self):
+        """21.12. (0-HW-R2): the night step stopped, the list is back on the old rule (veze() None): so is the rotation."""
+        self.applied(False)
+        c = vezani.config(None)
+        self.assertEqual(vezani.korisni(self.p, self.cur, NOW - 14 * D, now=NOW + 47 * 3600),
+                         {W(3): "trgovao tokenom dubokog skupa"})
+        self.assertIsNotNone(vezani.veze(self.con, c, NOW + 47 * 3600))
+        self.assertEqual(vezani.korisni(self.p, self.cur, NOW - 14 * D, now=NOW + 49 * 3600), {})
+        self.assertIsNone(vezani.veze(self.con, c, NOW + 49 * 3600))
+        with mock.patch.object(vezani.time, "time", lambda: NOW + 3 * D):
+            self.assertEqual(rotacija.useful(self.p, self.cur, NOW - 14 * D), {})
+
+    def test_switching_the_rule_off_ends_the_applied_state_at_the_next_night(self):
+        """21.12. (0-HW-R2, 1-HW-B2): primijeni back to false, and no trial writes a record (here: no max_wallets, as
+        when the pool is not larger than the seats): the stored record becomes a trial again, contents kept."""
+        self.applied(False)
+        rec = self.kv("wh_mjesta")
+        self.assertEqual(self.noc(now=NOW + D, cfg={"dubina": {"primijeni": True}})["status"], "ok")
+        self.assertEqual(self.kv("wh_mjesta"), rec)                               # applied: untouched
+        self.assertEqual(self.noc(now=NOW + 2 * D, cfg={"dubina": {}})["status"], "ok")
+        self.assertEqual(self.kv("wh_mjesta"), dict(rec, proba=True))
+        self.assertEqual(rotacija.useful(self.p, self.cur, NOW - 14 * D), {})
+        self.assertIn("(proba)", rotacija.report_line(rotacija.report(self.p["kol"], None, NOW + 2 * D + 60)))
+
+    def test_switching_the_module_off_ends_the_applied_state_too(self):
+        self.applied(False)
+        rec = self.kv("wh_mjesta")
+        self.assertEqual(self.noc(now=NOW + D, cfg={"dubina": {"on": False}}), {"status": "iskljuceno"})
+        self.assertEqual(self.kv("wh_mjesta"), dict(rec, proba=True))
+        self.assertEqual(self.kv("wh_dugo")["ts"], NOW)                           # nothing else ran
+        self.assertEqual(rotacija.useful(self.p, self.cur, NOW - 14 * D), {})
+        line = rotacija.report_line(rotacija.report(self.p["kol"], None, NOW + 9 * D))
+        self.assertNotIn("zastarjele", line)
+        self.assertEqual(self.noc(now=NOW + 2 * D, cfg={"dubina": {"on": False}}), {"status": "iskljuceno"})
+        self.assertEqual(self.kv("wh_mjesta"), dict(rec, proba=True))             # a trial record is left alone
 
     def test_without_a_night_step_the_rotation_judges_as_before(self):
         self.assertEqual(rotacija.useful(self.p, self.cur, NOW - 14 * D), {})
