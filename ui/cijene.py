@@ -241,7 +241,8 @@ def owner_page(qs=None):
         "postoji: nitko nije ništa platio, a nikome se ništa ne šalje automatski.</p>"
         f"<p>{summary} · B2B upita: <b>{len(b2b)}</b></p>"
         "<p><a href='/prijave.csv?t=cekanje'>Izvoz prijava (CSV)</a> · <a href='/prijave.csv?t=b2b'>Izvoz B2B upita "
-        "(CSV)</a></p></div>"
+        "(CSV)</a></p>"
+        "<p><a href='/prijave/skup'>Skup podataka o bondanju: stanje i preuzimanje</a></p></div>"   # 21.12. (paket)
         "<h2>Rani pristup i tjedni izvještaj</h2><div class=card><table><tr><th>Vrijeme</th><th>Paket</th><th>E-mail</th>"
         f"<th>Ime</th><th>Jezik</th><th>Izvor</th></tr>{trs or '<tr><td colspan=6>Još nema prijava.</td></tr>'}</table></div>"
         "<h2>B2B upiti</h2><div class=card><table><tr><th>Vrijeme</th><th>Tvrtka</th><th>E-mail</th><th>Zanima ih</th>"
@@ -650,6 +651,20 @@ border-radius:14px;padding:14px 16px;font:inherit;font-size:16px;min-height:110p
 </style>"""
 
 
+LICENCE_CARD = 3   # the "Data licence" / "Licenca podataka" card in T[lang]["b2b"] (a test keeps the position)
+
+
+def _paket(fn, *args):
+    """A helper of ui/paketstr (the graduation data set); None when it has nothing to add or cannot be read, so the
+    prices page never depends on it."""
+    try:
+        from ui import paketstr
+        return getattr(paketstr, fn)(*args)
+    except Exception as e:  # noqa: BLE001 - one block never costs the page
+        print(f"cijene: skup podataka: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
+
+
 def page(lang, qs=None, form=None, err="", which=None, data=None):
     """(html) of the prices page. which: 'cekanje' or 'b2b' (the form an error belongs to); data: naslovnica.proof()
     numbers (default: the ones counted in the background)."""
@@ -684,7 +699,9 @@ def page(lang, qs=None, form=None, err="", which=None, data=None):
     b_err = err if which == "b2b" else ""
     bf = form if which == "b2b" else {}
     b_msg = f"<div class=ok role=status>{t['b_ok']}</div>" if b_ok else (f"<div class=err role=alert>{esc(b_err)}</div>" if b_err else "")
-    interest = bf.get("interest") or "api_starter"
+    # 21.12. (paket): the data set's description links here with ?interest=licenca; honoured only while that
+    # description is on and built (ui/paketstr), so with its switch off the page is byte for byte as before
+    interest = bf.get("interest") or _paket("pricing_interest", qs, NEEDS) or "api_starter"
     iopts = "".join(f"<option value={k}{' selected' if k == interest else ''}>{esc(v[lang == 'en'])}</option>"
                     for k, v in NEEDS.items())
     b2b_form = (f"<form class=rq method=post action=/b2b-upit id=b2b-forma>{b_msg}<input type=hidden name=lang value={lang}>"
@@ -698,7 +715,9 @@ def page(lang, qs=None, form=None, err="", which=None, data=None):
                 f"<label class=ck><input type=checkbox name=consent value=1 required><span>{t['b_consent']}</span></label>"
                 "<div class=hp aria-hidden=true><label>Web<input name=web tabindex=-1 autocomplete=off></label></div>"
                 f"<button class='btn p' type=submit>{t['b_btn']}</button></form>")
-    b2b = "".join(f"<div><b>{esc(n)}</b><em>{esc(p)}</em><span>{esc(d)}</span></div>" for n, p, d in t["b2b"])
+    more = _paket("pricing_line", lang) or ""   # 21.12. (paket): one link line in the "Data licence" card, '' when off
+    b2b = "".join(f"<div><b>{esc(n)}</b><em>{esc(p)}</em><span>{esc(d)}</span>{more if i == LICENCE_CARD else ''}</div>"
+                  for i, (n, p, d) in enumerate(t["b2b"]))
     faq = "".join(f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>" for q, a in t["faq"])
     x = X[lang]
     seg = (f"<div class=cj-seg role=radiogroup aria-label=\"{esc(x['bill_l'])}\">"
