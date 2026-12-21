@@ -10,8 +10,9 @@ one owner, can WE copy them at our constraints (bonded, MC >= 5M) and the "pamet
     python3 run_insajderi.py budget                the Helius day cap and what was spent today
 
 14.12. (val 2, helius-poslovi): with "helius_samo_noc" true in insajderi/config.json only the night pass reads the
-chain (the deep set's tokens first); once and incr then spend no Helius while the last night pass is younger than
-30 h, and fall back to the shares above when it is older. --credits N always reads.
+chain; once and incr then spend no Helius while the last night pass is younger than 30 h, and fall back to the shares
+above when it is older. --credits N always reads. 21.12.: the deep set's tokens are read first only with
+"helius_duboki_prvi" true (shipped false).
 
 20.11. (2): once / night / incr run as child processes, "--stage a" (events, Helius), "--stage b" (the list, the copy
 tests), "--stage c" (trending, smart money, kol, the lines), so each starts fresh (see stages()); INSAJDERI_STAGES=0

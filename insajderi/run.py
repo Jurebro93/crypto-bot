@@ -8,7 +8,8 @@
   report  the reports and the log line only
 
 14.12. (val 2, helius-poslovi): with the config switch helius_samo_noc only the night pass reads the chain (once and
-incr spend 0 Helius while a night pass is recent, _tiho); the deep set's tokens are read first (_duboki).
+incr spend 0 Helius while a night pass is recent, _tiho). 21.12.: the deep set's tokens are read first (_duboki)
+only with the switch helius_duboki_prvi (shipped false).
 
 once / night / incr end with the pass of the influencers' probably linked wallets (insajderi/kolwallets.run_pass: its
 own small share of the Helius day cap, a time bound, one log line "insajderi kol: ...").
@@ -54,7 +55,8 @@ def _kocnica(now, usage_db):
 
 def _duboki():
     """14.12. (val 2, helius-poslovi): the mints of the deep set (kvaliteta/dubina), read first by Helius. An empty
-    set on any failure or before the first weekly decision: the order is then exactly the one before."""
+    set on any failure or before the first weekly decision: the order is then exactly the one before. 21.12.: called
+    only when the config switch helius_duboki_prvi is true."""
     try:
         from kvaliteta import dubina
         return set(dubina.mintovi())
@@ -290,9 +292,9 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
                         store.kv(con, "noc_kasni_javljeno", znak)
                         koliko = f"nije odrađen {(now - zadnji) / 3600:.0f} h" if zadnji > 0 else "još nije zabilježen"
                         _log(log, f"noćni prolaz {koliko}: dnevni prolaz čita lanac (do {budget:,} kr.)")
-                # 21.12. (review): the deep-set-first order is behind the same switch, so helius_samo_noc false
-                # gives back the read order as it was, also while a deep set exists
-                duboki = _duboki() if (samo_noc and budget > 0) else set()
+                # 21.12. (integrator, finding 0-R1): the deep-set-first order has its own switch, helius_duboki_prvi,
+                # shipped false: without a JSON true the deep set is not read and the order is the one before
+                duboki = _duboki() if (c.get("helius_duboki_prvi") is True and budget > 0) else set()
                 n_p, s_p, n2, s2 = 0, 0, 0, 0
                 n_f, spent = (0, 0)
                 if budget > 0 and not clk.over():

@@ -265,7 +265,7 @@ class DubokiPrvi(Base):
                                       lambda con, p, c, e, *a, **kk: box.append(e["token"]) or 0):
                 return real(con, p, c, events, now, budget, **k)
         with mock.patch.object(run, "_duboki", duboki), mock.patch.object(chain, "fetch_due", spy):
-            self.go("night", helius_samo_noc=True)
+            self.go("night", helius_samo_noc=True, helius_duboki_prvi=True)
         return seen
 
     def _tier_some(self):
@@ -326,7 +326,12 @@ class DubokiPrvi(Base):
         with mock.patch.object(ev, "mark_tiers", lambda con, c: None):
             base, _ = seen(lambda: set())
             self.assertGreater(len(base), 2)
-            for k in ({}, {"helius_samo_noc": False}):
+            # 21.12. (finding 0-R1): the order has its own switch; the night-only switch alone (as shipped) and
+            # anything but a JSON true keep the old order
+            for k in ({}, {"helius_samo_noc": False}, {"helius_samo_noc": True},
+                      {"helius_samo_noc": True, "helius_duboki_prvi": False},
+                      {"helius_samo_noc": True, "helius_duboki_prvi": 1},
+                      {"helius_samo_noc": True, "helius_duboki_prvi": "da"}):
                 self.setUp()
                 self._tier_some()
                 got, calls = seen(lambda: {base[-1]}, **k)
@@ -336,8 +341,12 @@ class DubokiPrvi(Base):
                 self.assertFalse(any(self.prvi))                  # fetch_due gets an empty prvi
             self.setUp()
             self._tier_some()
-            got, calls = seen(lambda: {base[-1]}, helius_samo_noc=True)
-            self.assertLess(got.index(base[-1]), base.index(base[-1]))   # with the switch on it does move forward
+            for k in ({"helius_samo_noc": True, "helius_duboki_prvi": True}, {"helius_duboki_prvi": True}):
+                self.setUp()
+                self._tier_some()
+                got, calls = seen(lambda: {base[-1]}, **k)
+                self.assertEqual(calls, 1)
+                self.assertLess(got.index(base[-1]), base.index(base[-1]))   # with its switch on it does move forward
 
     def test_duboki_reads_the_deep_set_and_never_raises(self):
         import kvaliteta
@@ -350,12 +359,123 @@ class DubokiPrvi(Base):
             self.assertEqual(DUBOKI(), set())
 
 
+class OdlucenSkup(Base):
+    """21.12. (finding 0-R1): a DECIDED deep set in a real dubina.db. With the switch as shipped the night pass makes
+    the same Helius requests in the same order as without any deep set (the code path of origin/main: fetch_due sorts
+    by order_key alone); with helius_duboki_prvi true the deep set's tokens are read first."""
+
+    def setUp(self):
+        super().setUp()
+        from kvaliteta import dubina
+        self.dubina = dubina
+        self.ddb = os.path.join(self.tmp.name, "dubina.db")
+        e = mock.patch.dict(os.environ, {"DUBINA_DB": self.ddb})
+        e.start()
+        self.addCleanup(e.stop)
+        self.addCleanup(dubina._CACHE.clear)
+        dubina._CACHE.clear()
+        with open(os.path.join(ROOT, "insajderi", "config.json"), encoding="utf-8") as f:
+            raw = json.load(f)
+        self.shipped = {k: raw[k] for k in ("helius_samo_noc", "helius_duboki_prvi")}
+
+    def decide(self, mints):
+        con = self.dubina.connect(self.ddb)
+        for m in mints:
+            con.execute("INSERT INTO skup (mint, simbol, ime, status, kod, vol24, odluka_ts) VALUES (?,?,?,?,?,?,?)",
+                        (m, "S", "I", self.dubina.U_SKUPU, "ok", 1e6, self.now - 3600))
+        con.execute("INSERT OR REPLACE INTO kv VALUES ('odluka_ts', ?)", (str(self.now - 3600),))
+        con.commit()
+        con.close()
+        self.dubina._CACHE.clear()
+        self.assertEqual(self.dubina.mintovi(), frozenset(mints))
+
+    def night(self, **k):
+        """One night pass over the fake chain: (the chain addresses requested in order, the events read in order as
+        (pump or rest, token), fetch_due's prvi arguments, how often the deep set was read, credits booked)."""
+        self._tier()
+        events, prvi = [], []
+        real = chain.fetch_due
+        real_e, real_d = chain.fetch_event, chain.fetch_event_deep
+
+        def spy(con, p, c, evs, now, budget, **kk):
+            prvi.append(kk.get("prvi"))
+            # the order origin/main reads in: the due events by order_key alone
+            self.main_order.append([e["token"] for e in sorted(chain.due_events(con, evs, now), key=chain.order_key)])
+            return real(con, p, c, evs, now, budget, **kk)
+
+        def one(f):
+            def g(con, p, c, e, *a, **kk):
+                events.append(("pumpa" if e.get("tier") else "poziv", e["token"]))
+                return f(con, p, c, e, *a, **kk)
+            return g
+        self.main_order = []
+        n0 = len(self.ch.calls)
+        read = mock.Mock(side_effect=DUBOKI)
+        with mock.patch.object(run, "_duboki", read), mock.patch.object(chain, "fetch_due", spy), \
+                mock.patch.object(chain, "fetch_event", one(real_e)), \
+                mock.patch.object(chain, "fetch_event_deep", one(real_d)), \
+                mock.patch.object(ev, "mark_tiers", lambda con, c: None):
+            self.go("night", pump_fetch_workers=1, helius_day=10 ** 6, **k)
+        return list(self.ch.calls[n0:]), events, prvi, read.call_count, self.last_run()[1]
+
+    def _tier(self):
+        self.go("once", credits=0)
+        con = store.connect(self.p["insajderi_db"])
+        con.execute("UPDATE i2_events SET tier = 'pumpa2' WHERE token IN (?,?,?)", TOK[:3])
+        con.commit()
+        con.close()
+
+    def test_shipped_switch_reads_exactly_as_without_a_deep_set(self):
+        self.assertIs(self.shipped["helius_duboki_prvi"], False)
+        base = self.night(**self.shipped)                         # no dubina.db at all
+        self.assertFalse(os.path.exists(self.ddb))
+        calls0, events0, _prvi, _n, spent0 = base
+        self.assertGreater(len(calls0), 4)
+        pumps = [t for k, t in events0 if k == "pumpa"]
+        rest = [t for k, t in events0 if k == "poziv"]
+        self.assertGreater(len(set(pumps)), 1)
+        self.assertGreater(len(set(rest)), 1)
+        self.assertEqual([pumps, rest], self.main_order)          # and that is origin/main's order
+        last = {pumps[-1], rest[-1]}                              # the tokens read last become the deep set
+        self.assertFalse(last & {pumps[0], rest[0]})
+        self.setUp()
+        self.decide(sorted(last))
+        calls, events, prvi, n_read, spent = self.night(**self.shipped)
+        self.assertEqual(calls, calls0)                           # the same requests in the same order
+        self.assertEqual(events, events0)
+        self.assertEqual(spent, spent0)
+        self.assertEqual(n_read, 0)                               # dubina.db is not even opened
+        self.assertTrue(prvi)
+        self.assertFalse(any(prvi))
+        self.assertEqual(self.last_run()[2]["duboki"], 0)
+        self.assertEqual([pumps, rest], self.main_order)
+
+    def test_switch_on_reads_the_decided_set_first(self):
+        _c, events0, _p, _n, _s = self.night(**self.shipped)
+        pumps = [t for k, t in events0 if k == "pumpa"]
+        rest = [t for k, t in events0 if k == "poziv"]
+        last = {pumps[-1], rest[-1]}
+        self.setUp()
+        self.decide(sorted(last))
+        calls, events, prvi, n_read, _s = self.night(helius_samo_noc=True, helius_duboki_prvi=True)
+        self.assertEqual(n_read, 1)
+        self.assertEqual(prvi, [last, last])
+        self.assertEqual([t for k, t in events if k == "pumpa"][0], pumps[-1])
+        self.assertEqual([t for k, t in events if k == "poziv"][0], rest[-1])
+        self.assertEqual(sorted(events), sorted(events0))         # the same events, only the order differs
+        self.assertEqual(self.last_run()[2]["duboki"], 2)
+        self.assertIn("duboki skup prvi: 2 tokena", [x for x in self.lines if "po razredu" in x][-1])
+
+
 class Konfiguracija(unittest.TestCase):
     def test_file_parses_and_keeps_values(self):
         with open(os.path.join(ROOT, "insajderi", "config.json"), encoding="utf-8") as f:
             raw = json.load(f)
         self.assertEqual(raw["helius_day"], 16000)
         self.assertIs(raw["helius_samo_noc"], True)
+        self.assertIs(raw["helius_duboki_prvi"], False)          # 21.12.: ships off; only the owner turns it on
+        self.assertIn("helius_duboki_prvi", raw["_note_2112"])
+        self.assertNotIn("helius_duboki_prvi", store.DEFAULT)
         self.assertIn("helius_day 60000", raw["_note_1412"])
         self.assertIn("helius_samo_noc false", raw["_note_1412"])
         self.assertEqual((raw["demo_max_open"], raw["demo_per_day"], raw["kol_helius_share"], raw["max_webhook"]),
