@@ -28,8 +28,18 @@ RASPON_COLS = ("id", "mint", "simbol", "vrsta", "strana", "ts", "cijena", "cijen
                "tok_dolje", "tok_gore", "tok_izblijedio", "svi_n", "svi_dolje")
 
 
+def has(con, table):
+    try:
+        return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone() is not None
+    except sqlite3.Error:
+        return False
+
+
 def ensure(con):
-    con.executescript(SCHEMA)
+    """Create what is missing. No statement at all once the tables are there (executescript would commit the
+    caller's open savepoint)."""
+    if not has(con, "upoz_kv"):
+        con.executescript(SCHEMA)
 
 
 def db_path():
@@ -46,13 +56,6 @@ def ro(path=None):
         return sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
     except sqlite3.Error:
         return None
-
-
-def has(con, table):
-    try:
-        return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone() is not None
-    except sqlite3.Error:
-        return False
 
 
 def kv_get(con, k, default=None):

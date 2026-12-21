@@ -216,5 +216,260 @@ class Follow(RSP.Base):
         self.assertIn("_upz_mjesto(mint, now)", rest.split("chart = tokenchart", 1)[0])
 
 
+
+def R(mint, sym, lo, hi, px, od=NOW - 6 * D, t=NOW, **kw):
+    """A live range row with the price px, computed at t - 600 with a price of t - 300."""
+    kw = {"izracun_ts": t - 600, "cijena_ts": t - 300, **kw}
+    return RSP.live(mint, sym, lo, hi, (px - lo) / (hi - lo), od=od, cijena=px, **kw)
+
+
+class Ranges(RSP.Base):
+    """upozorenja/raspon.tick_raspon on the fixtures of the range pages."""
+
+    def setUp(self):
+        super().setUp()
+        from upozorenja import raspon as UR
+        self.UR = UR
+        self.con = lstore.connect(lstore.DB)
+        self.logs = []
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.012, zavrseno=3, dolje=1, gore=1, izblijedio=1)])
+
+    def tearDown(self):
+        self.con.close()
+        super().tearDown()
+
+    def set(self, rows):
+        self.rebuild(rows, [])
+
+    def tick(self, now=NOW):
+        n = self.UR.tick_raspon(self.con, now, log=lambda *a, **k: self.logs.append(a[0]))
+        self.con.commit()
+        return n
+
+    def events(self):
+        return [tuple(r) for r in self.con.execute("SELECT mint, vrsta, strana, ts FROM upoz_raspon ORDER BY id")]
+
+    def test_first_pass_is_silent_then_a_first_range_is_new(self):
+        self.assertEqual(self.tick(), 0)
+        self.assertEqual(self.events(), [])
+        self.assertEqual([tuple(r) for r in self.con.execute("SELECT mint, unutra, od_ts FROM upoz_stanje")],
+                         [(A, 1, NOW - 6 * D)])
+        self.assertIn("prvi prolaz", self.logs[0])
+        self.assertEqual(self.tick(NOW + 300), 0)                             # nothing changed: nothing said
+        # a token that gets its FIRST range after the switch went on is an event (not skipped like the first pass)
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.012), R(P, "PENG", 0.025, 0.033, 0.03, od=NOW)])
+        self.assertEqual(self.tick(NOW + 600), 1)
+        self.assertEqual(self.events(), [(P, "novi", None, NOW + 600)])
+        self.assertEqual(self.tick(NOW + 900), 0)                             # the same pass again: still one
+        self.assertEqual(len(self.events()), 1)
+
+    def test_a_new_od_ts_is_one_event(self):
+        self.tick()
+        self.set([R(A, "MIDA", 0.011, 0.015, 0.012, od=NOW - H)])
+        self.assertEqual(self.tick(NOW + 300), 1)
+        self.assertEqual(self.tick(NOW + 600), 0)
+        self.assertEqual(self.events(), [(A, "novi", None, NOW + 300)])
+        r = self.con.execute("SELECT lo, hi, od_ts, cijena FROM upoz_raspon").fetchone()
+        self.assertEqual(tuple(r), (0.011, 0.015, NOW - H, 0.012))
+        # another new range inside 6 hours: remembered, no second alert of the same kind; after 6 hours it is one
+        self.set([R(A, "MIDA", 0.012, 0.016, 0.013, od=NOW)])
+        self.assertEqual(self.tick(NOW + H), 0)
+        self.set([R(A, "MIDA", 0.013, 0.017, 0.014, od=NOW + 7 * H, t=NOW + 8 * H)])
+        self.assertEqual(self.tick(NOW + 8 * H), 1)
+        self.assertEqual([e[3] for e in self.events()], [NOW + 300, NOW + 8 * H])
+
+    def test_below_then_inside_is_a_return_from_below(self):
+        self.tick()
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.0095)])                        # clearly under the low
+        self.assertEqual(self.tick(NOW + 300), 0)
+        self.assertEqual(self.con.execute("SELECT unutra FROM upoz_stanje").fetchone()[0], 0)
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.0099)])                        # under the low still, inside the margin
+        self.assertEqual(self.tick(NOW + 600), 0)
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.0105)])
+        self.assertEqual(self.tick(NOW + 900), 1)
+        self.assertEqual(self.events(), [(A, "povratak", "ispod", NOW + 900)])
+        self.assertEqual(self.tick(NOW + 1200), 0)
+
+    def test_above_then_inside_is_a_return_from_above(self):
+        self.tick()
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.0145)])
+        self.tick(NOW + 300)
+        self.assertEqual(self.con.execute("SELECT unutra FROM upoz_stanje").fetchone()[0], -1)
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.0139)])
+        self.assertEqual(self.tick(NOW + 600), 1)
+        self.assertEqual(self.events(), [(A, "povratak", "iznad", NOW + 600)])
+
+    def test_a_price_on_the_edge_makes_no_event(self):
+        self.tick()
+        for i, px in enumerate((0.00999, 0.01001, 0.00996, 0.01002, 0.00992, 0.0101), 1):   # around the low, inside the margin
+            self.set([R(A, "MIDA", 0.010, 0.014, px)])
+            self.assertEqual(self.tick(NOW + 300 * i), 0, px)
+        self.assertEqual(self.events(), [])
+        # two real returns inside 6 hours: one alert
+        for i, px in enumerate((0.009, 0.011, 0.009, 0.011), 10):
+            self.set([R(A, "MIDA", 0.010, 0.014, px)])
+            self.tick(NOW + 300 * i)
+        self.assertEqual(self.events(), [(A, "povratak", "ispod", NOW + 3300)])
+
+    def test_a_stale_row_makes_no_event_and_changes_nothing(self):
+        self.tick()
+        before = [tuple(r) for r in self.con.execute("SELECT * FROM upoz_stanje")]
+        for kw in ({"cijena_ts": NOW - 7 * H}, {"izracun_ts": NOW - 7 * H}, {"cijena_ts": None}):
+            self.set([R(A, "MIDA", 0.011, 0.015, 0.009, od=NOW - H, **kw)])   # a new range AND outside: would be an event
+            self.assertEqual(self.tick(NOW + 300), 0, kw)
+            self.assertEqual([tuple(r) for r in self.con.execute("SELECT * FROM upoz_stanje")], before, kw)
+        self.assertEqual(self.events(), [])
+
+    def test_counts_are_stored_as_they_were(self):
+        self.tick()
+        self.set([R(A, "MIDA", 0.011, 0.015, 0.012, od=NOW - H, zavrseno=3, dolje=1, gore=1, izblijedio=1)])
+        self.tick(NOW + 300)
+        want = (3, 1, 1, 1, 40, 14, 0.012, NOW - 300)
+        q = "SELECT tok_n, tok_dolje, tok_gore, tok_izblijedio, svi_n, svi_dolje, cijena, cijena_ts FROM upoz_raspon"
+        self.assertEqual(tuple(self.con.execute(q).fetchone()), want)
+        self.set([R(A, "MIDA", 0.011, 0.015, 0.013, od=NOW - H, zavrseno=9, dolje=7, gore=1, izblijedio=1)])
+        self.tick(NOW + 600)
+        self.assertEqual([tuple(r) for r in self.con.execute(q)], [want])       # the old row is not rewritten
+
+    def test_zonewatch_knob_changes_nothing(self):
+        import inspect
+        src = inspect.getsource(self.UR)
+        self.assertNotIn("zonewatch", src)
+        self.assertNotIn("environ", src)
+
+        def run(env):
+            US.ensure(self.con)
+            for t in ("upoz_raspon", "upoz_stanje", "upoz_kv"):
+                self.con.execute(f"DELETE FROM {t}")       # the test's own temporary database
+            self.con.commit()
+            with mock.patch.dict(os.environ, env):
+                self.set([R(A, "MIDA", 0.010, 0.014, 0.012)])
+                self.tick()
+                for i, px in enumerate((0.0097, 0.0101, 0.0145, 0.0139), 1):
+                    self.set([R(A, "MIDA", 0.010, 0.014, px, t=NOW + 7 * H * i)])
+                    self.tick(NOW + 7 * H * i)
+            return self.events()
+        self.assertEqual(run({}), run({"ZONEWATCH_HYST": "0.5"}))
+        self.assertEqual(len(self.events()), 2)
+
+    def test_without_the_range_database(self):
+        os.remove(self.rdb)
+        self.assertEqual(self.tick(), 0)
+        self.assertEqual(tables(lstore.DB), [])
+
+
+class Stop(BaseException):
+    pass
+
+
+class Loop(unittest.TestCase):
+    """league/auto.loop with every block stubbed: the alerts block is last and never stops a pass."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.old = lstore.DB
+        lstore.DB = os.path.join(self.d, "league.db")
+        for k in upozorenja._ZADNJE:
+            upozorenja._ZADNJE[k] = 0.0
+
+    def tearDown(self):
+        lstore.DB = self.old
+
+    def run_loop(self, passes, **extra):
+        from league import auto
+        seen = {"copy": 0, "kopija": 0, "sell": 0, "snap": 0, "closed": 0}
+
+        def count(k, ret):
+            def f(*a, **kw):
+                seen[k] += 1
+                return ret
+            return f
+
+        def nap(_every):
+            seen["closed"] += 1
+            if seen["closed"] >= passes:
+                raise Stop()
+        names = ["fast.paper.run_once", "konsenzus.live.run_once", "insajderi.live.run_once", "insajderi.pp_live.run_once",
+                 "ui.autopilot.maybe_sync", "league.simianx_feed.run_once", "league.dca.run_once",
+                 "rangedca.trade.run_once", "momentum.trade.run_once", "proposals.paper.run_once",
+                 "league.rekt.maybe_check"]
+        ps = [mock.patch(n, return_value=[]) for n in names]
+        ps += [mock.patch("league.copy.run_once", count("copy", [])),
+               mock.patch("wallets.kopija_demo.run_once", count("kopija", [])),
+               mock.patch("league.auto.run_once", count("sell", [])),
+               mock.patch("league.history.maybe_snapshot", count("snap", 0)),
+               mock.patch("league.mjera.tick", return_value=None),
+               mock.patch("trade.capgate.start_line"), mock.patch("trade.capgate.day_tick"),
+               mock.patch("league.auto._nap", nap)]
+        ps += [mock.patch(k, v) for k, v in extra.items()]
+        import contextlib
+        with contextlib.ExitStack() as st:
+            for p in ps:
+                st.enter_context(p)
+            with self.assertRaises(Stop):
+                auto.loop(lambda *a, **k: {})
+        return seen
+
+    def test_block_is_the_last_one_before_close(self):
+        import inspect
+        from league import auto
+        src = inspect.getsource(auto.loop)
+        a, b, c = src.index("history.maybe_snapshot(con, market)"), src.index("_upz_tick(con)"), src.index("con.close()")
+        self.assertTrue(a < b < c)
+        for name in ("kopija_demo.run_once", "run_once(con, market)", "dca.run_once", "copy.run_once"):
+            self.assertLess(src.index(name), b, name)
+
+    def test_loop_goes_on_when_tick_raises(self):
+        with Mode("1"):
+            seen = self.run_loop(3, **{"upozorenja.tick": mock.Mock(side_effect=RuntimeError("pad"))})
+        self.assertEqual(seen, {"copy": 3, "kopija": 3, "sell": 3, "snap": 3, "closed": 3})
+
+    def test_off_is_one_read_and_no_table(self):
+        with Mode(None):
+            seen = self.run_loop(2)
+        self.assertEqual(seen["snap"], 2)
+        self.assertEqual(tables(lstore.DB), [])
+
+    def test_a_slow_step_is_cut_by_the_budget(self):
+        def slow(con, now, rok=None, log=print):
+            con.execute("INSERT INTO upoz_kv (k, v) VALUES ('pola', '1')")      # half-written work of the cut step
+            con.execute("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 4000000000) "
+                        "SELECT COUNT(*) FROM c").fetchone()
+        t0 = time.monotonic()
+        with Mode("1"), mock.patch.object(upozorenja, "BUDZET_S", 0.3), \
+                mock.patch("upozorenja.raspon.tick_raspon", slow):
+            seen = self.run_loop(2)
+        self.assertLess(time.monotonic() - t0, 5.0)
+        self.assertEqual(seen, {"copy": 2, "kopija": 2, "sell": 2, "snap": 2, "closed": 2})
+        con = sqlite3.connect(lstore.DB)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM upoz_kv").fetchone()[0], 0)   # rolled back, nothing half-written
+        con.close()
+
+    def test_tick_never_commits_an_open_transaction_of_another_block(self):
+        con = lstore.connect(lstore.DB)
+        con.execute("CREATE TABLE t (x)")
+        con.commit()
+        con.execute("INSERT INTO t VALUES (1)")
+        self.assertTrue(con.in_transaction)
+        with Mode("1"):
+            self.assertIsNone(upozorenja.tick(con, NOW))
+        self.assertTrue(con.in_transaction)
+        con.rollback()
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM t").fetchone()[0], 0)
+        con.close()
+        self.assertEqual(tables(lstore.DB), [])
+
+    def test_gates(self):
+        calls = []
+        with Mode("1"), mock.patch("upozorenja.raspon.tick_raspon", lambda con, now, rok=None: calls.append(now) or 0), \
+                mock.patch("upozorenja.time.monotonic", side_effect=lambda: clock[0]):
+            con = lstore.connect(lstore.DB)
+            for t in (1000.0, 1100.0, 1299.0, 1301.0, 1400.0, 1602.0):
+                clock = [t]
+                upozorenja.tick(con, int(t))
+            con.close()
+        self.assertEqual(calls, [1000, 1301, 1602])                            # at most once in 5 minutes
+
+
 if __name__ == "__main__":
     unittest.main()

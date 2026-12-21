@@ -20,6 +20,7 @@ RASPON_S = 300          # the range evaluator: at most once in 5 minutes
 UCINAK_S = 3600         # the record line: once an hour
 PONOVI_S = 60           # a step that failed or was cut is tried again after a minute
 _KORAK = 2000           # SQLite instructions between two looks at the clock
+KORACI = (("raspon", RASPON_S),)
 _ZADNJE = {"raspon": 0.0, "ucinak": 0.0}
 
 
@@ -42,17 +43,53 @@ def smije(user):
     return False
 
 
+def _korak(ime, con, now, rok):
+    from upozorenja import raspon
+    return raspon.tick_raspon(con, now, rok=rok)
+
+
 def tick(con, now=None):
-    """One pass: nothing while the switch is off; else the tables exist. Never raises."""
+    """One pass. Returns what ran ({"raspon": n events, "ucinak": True}) or None when off / skipped. The budget is
+    kept two ways: each step starts only while there is time left, and a query that runs past the deadline is
+    interrupted (SQLite progress handler); an interrupted step is rolled back to its savepoint and tried again
+    in a later pass. A transaction another block left open is never committed from here: the pass is skipped."""
     if nacin() == "off":
         return None
     try:
         if con.in_transaction:
             return None
+        mono = time.monotonic()
+        rok = mono + BUDZET_S
+        now = int(time.time() if now is None else now)
+        out = {}
         from upozorenja import store
         store.ensure(con)
         con.commit()
-        return {}
+        con.set_progress_handler(lambda: 1 if time.monotonic() > rok else 0, _KORAK)
+        try:
+            for ime, svakih in KORACI:
+                if _ZADNJE[ime] and mono - _ZADNJE[ime] < svakih:
+                    continue
+                if time.monotonic() >= rok:
+                    break
+                con.execute("SAVEPOINT upoz")
+                try:
+                    out[ime] = _korak(ime, con, now, rok)
+                    con.execute("RELEASE upoz")
+                    con.commit()
+                    _ZADNJE[ime] = mono
+                except Exception:   # an error or the budget: nothing half-written stays; again in a minute
+                    try:
+                        con.execute("ROLLBACK TO upoz")
+                        con.execute("RELEASE upoz")
+                        con.commit()
+                    except Exception:  # noqa: BLE001 - the savepoint is gone: only this step's own writes are open
+                        con.rollback()
+                    _ZADNJE[ime] = mono - svakih + PONOVI_S
+                    raise
+        finally:
+            con.set_progress_handler(None, 0)
+        return out
     except Exception as e:  # noqa: BLE001 - never into the loop
         print(f"upozorenja: {type(e).__name__}: {e}"[:200], file=sys.stderr)
         return None
