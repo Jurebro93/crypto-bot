@@ -218,6 +218,36 @@ class Core(unittest.TestCase):
             self.assertNotIn(p, hubs, p)
         print(f"\n  jezgra na fixtureu: {dict(sorted(by.items()))}, sitemap {len(public.sitemap().split('<url>')) - 1}")
 
+    def test_open_switch_lets_the_glossary_and_methodology_in(self):
+        """21.12. (vlasnik): SEO_OTVORENO=1 opens them (page and sitemap); Telegram stays out; off = as before."""
+        from ui import glossary_public as GP
+        before = seoindex.state()["set"]
+        term = f"/glossary/{GP.ENTRIES[0]['en']}"
+        opened = ("/glossary", "/hr/rjecnik", term, f"/hr/rjecnik/{GP.ENTRIES[0]['hr']}", "/methodology", "/hr/metodologija")
+        for v in ("", "0", "da"):
+            with mock.patch.dict(os.environ, {"SEO_OTVORENO": v}):
+                self.assertFalse(seoindex.open_all())
+        try:
+            with mock.patch.dict(os.environ, {"SEO_OTVORENO": "1"}):
+                fresh()
+                xml = html("/sitemap.xml")[1]
+                for p in opened:
+                    self.assertNotIn(p, before)
+                    self.assertTrue(seoindex.indexable(p), p)
+                    self.assertIn(f"<loc>{BASE}{p}</loc>", xml)
+                    if "method" in p or "metodologija" in p:   # served by run_ui._new_public through the same policy
+                        from ui import metodologija
+                        h = public.policy(p, metodologija.page("hr" if p.startswith("/hr/") else "en"))
+                    else:
+                        code, h = html(p)
+                        self.assertEqual(code, 200)
+                    self.assertNotIn("noindex", head(h), p)
+                self.assertFalse(seoindex.indexable("/telegram-channels"))
+                self.assertTrue(before <= seoindex.state()["set"])
+        finally:
+            fresh()
+        self.assertEqual(seoindex.state()["set"], before)
+
     def test_noindex_outside_the_core(self):
         for path in ("/how-to-buy/c1", "/hr/kako-kupiti/c1", "/rug-check/c2", "/hr/provjera/c2",
                      "/coin/c1/price-prediction", "/hr/coin/c1/prognoza", "/coin/c3", "/hr/coin/c3", "/coin/c58",
