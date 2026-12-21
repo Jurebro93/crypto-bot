@@ -96,7 +96,8 @@ class Base(unittest.TestCase):
     def noc(self, now=NOW, cfg=None, log=quiet, **kw):
         return vezani.noc(self.con, cfg if cfg is not None else self.cfg, now, self.p, log, **kw)
 
-    cfg = {"max_wallets": 12, "resync_h": 24, "dubina": {"mjesta": 6}}
+    # 21.12.: the long copy has its own switch (off by default, class Copy); the tests of the copy turn it on
+    cfg = {"max_wallets": 12, "resync_h": 24, "dubina": {"mjesta": 6, "kopija": True}}
 
 
 # ---------- the parser (step 2) ----------------------------------------------------------------------------------
@@ -315,7 +316,7 @@ class Night(Base):
         self.h.execute("INSERT INTO chain_trades VALUES (?,?,?,?,?,?)", ("l1", W(1), MA, "sell", NOW - 3600, None))
         self.h.commit()
         self.noc()
-        cfg = dict(self.cfg, dubina={"mjesta": 6, "kolicina": True})
+        cfg = dict(self.cfg, dubina={"mjesta": 6, "kopija": True, "kolicina": True})
         lines = []
         r = self.noc(now=NOW + D, cfg=cfg, log=lines.append)
         self.assertEqual(r["novih"], 0)
@@ -355,6 +356,69 @@ class Night(Base):
         with open(os.path.join(ROOT, "kol", "vezani.py")) as f:
             src = f.read()
         self.assertIsNone(re.search(r"\b(DELETE|DROP)\b", src))
+
+
+class Copy(Base):
+    """21.12. (1-HW-B1): wallets/potoken and the chart markers read chain_trades_dugo as soon as it exists, so the long
+    copy is a user-visible change and has its own switch, off by default."""
+    off = {"max_wallets": 12, "resync_h": 24, "dubina": {"mjesta": 6}}
+    on = {"max_wallets": 12, "resync_h": 24, "dubina": {"mjesta": 6, "kopija": True}}
+
+    def page(self, now):
+        from wallets import potoken
+        r = potoken._izracun(MA, now, 0, dict(potoken.putovi(), hype=self.p["hype"])) or {}
+        return r.get("dugo"), r.get("pocetak")
+
+    def days(self, cfg, n=10):
+        """14 days in the live table, then n days: a new swap, the daily prune to 14 days, the night step."""
+        self.h.executemany("INSERT INTO chain_trades VALUES (?,?,?,?,?,?)",
+                           [(f"s{i}", W(i), MA, "buy", NOW - i * D - 100, 1.0) for i in range(14)])
+        self.h.commit()
+        self.noc(cfg=cfg)
+        for d in range(1, n + 1):
+            self.h.execute("INSERT INTO chain_trades VALUES (?,?,?,?,?,?)",
+                           (f"n{d}", W(50 + d), MA, "buy", NOW + d * D - 100, 1.0))
+            self.h.execute("DELETE FROM chain_trades WHERE ts < ?", (NOW + d * D - 14 * D,))   # ops/prune, the test's own
+            self.h.commit()
+            self.assertEqual(self.noc(now=NOW + d * D, cfg=cfg)["status"], "ok")
+
+    def test_by_default_the_coin_page_reads_what_it_reads_today(self):
+        self.assertFalse(vezani.DEFAULT["kopija"])
+        shema = self.h.execute("SELECT name FROM sqlite_master ORDER BY name").fetchall()
+        lines = []
+        self.assertEqual(self.noc(cfg=self.off, log=lines.append, now=NOW - D)["novih"], 0)
+        self.assertTrue(lines[0].startswith("dugo: duga kopija je isključena, ništa se ne kopira; veze"))
+        self.days(self.off)
+        self.assertEqual(self.h.execute("SELECT name FROM sqlite_master ORDER BY name").fetchall(), shema)
+        dugo, pocetak = self.page(NOW + 10 * D)
+        self.assertEqual((dugo["novcanika"], dugo["od_ts"], pocetak), (14, NOW - 3 * D - 100, NOW - 3 * D - 100))
+        # the ties and the trial are still made, from the live table
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM wh_veza WHERE updated = ?", (NOW + 10 * D,)).fetchone()[0], 14)
+        st = self.kv("wh_dugo")
+        self.assertEqual((st["ts"], st["do"], st["mintovi"], st["redaka"], st["kopija"]), (NOW + 10 * D, 0, [], 0, False))
+
+    def test_with_the_switch_the_long_copy_deepens_the_page(self):
+        self.days(self.on)
+        dugo, pocetak = self.page(NOW + 10 * D)
+        self.assertEqual((dugo["novcanika"], dugo["od_ts"]), (24, NOW - 13 * D - 100))
+        self.assertTrue(self.kv("wh_dugo")["kopija"])
+
+    def test_turned_on_later_the_first_copy_starts_at_the_live_tables_first_row(self):
+        self.days(self.off, n=3)
+        r = self.noc(now=NOW + 4 * D, cfg=self.on)
+        self.assertEqual(r["novih"], self.h.execute("SELECT COUNT(*) FROM chain_trades").fetchone()[0])
+        self.assertEqual(self.kv("wh_dugo")["mintovi"], sorted([MA, MB]))
+
+    def test_off_and_on_again_nothing_is_removed_and_the_gap_is_copied(self):
+        self.days(self.on, n=2)
+        n = self.h.execute("SELECT COUNT(*) FROM chain_trades_dugo").fetchone()[0]
+        for d in (3, 4, 5, 6):
+            self.h.execute("INSERT INTO chain_trades VALUES (?,?,?,?,?,?)", (f"g{d}", W(70 + d), MA, "buy", NOW + d * D - 100, 1.0))
+            self.h.commit()
+            self.assertEqual(self.noc(now=NOW + d * D, cfg=self.off)["novih"], 0)
+        self.assertEqual(self.h.execute("SELECT COUNT(*) FROM chain_trades_dugo").fetchone()[0], n)
+        self.assertEqual((self.kv("wh_dugo")["do"], self.kv("wh_dugo")["redaka"]), (NOW + 2 * D, n))
+        self.assertEqual(self.noc(now=NOW + 7 * D, cfg=self.on)["novih"], 4)
 
 
 # ---------- the seats (step 4, 15.1, 15.2, 15.4, 15.5, 15.7) -------------------------------------------------------
@@ -530,6 +594,24 @@ class Seats(Base):
         self.assertEqual(rep["mjesta"]["proba"], True)
         self.assertIn("; mjesta po dubokom skupu (proba): obavezni 0, vezani 3, popuna 3, bez mjesta 6; duga kopija 3 redaka",
                       rotacija.report_line(rep))
+
+    def test_the_trial_is_the_same_without_the_long_copy(self):
+        """21.12. (1-HW-B1): the shipped defaults (no long copy) still give the first night's trial its ties."""
+        self.h.executemany("INSERT INTO chain_trades VALUES (?,?,?,?,?,?)",
+                           [(f"s{i}", W(i), MA, "buy", NOW - D, 0.1) for i in (8, 9, 3)])
+        self.h.commit()
+        self.noc()
+        s_kopijom = self.kv("wh_mjesta")
+        self.con.execute("DELETE FROM kv WHERE key IN ('wh_mjesta', 'wh_dugo')")   # the test's own reset
+        self.con.execute("DELETE FROM wh_veza")
+        self.h.execute("DROP TABLE chain_trades_dugo")
+        self.h.commit()
+        self.noc(cfg=dict(self.cfg, dubina={"mjesta": 6}))
+        rec = self.kv("wh_mjesta")
+        self.assertTrue(rec["proba"])
+        self.assertEqual(rec["n"]["vezani"], 3)
+        self.assertEqual({k: v for k, v in rec.items() if k != "ts"}, {k: v for k, v in s_kopijom.items() if k != "ts"})
+        self.assertIsNone(self.h.execute("SELECT 1 FROM sqlite_master WHERE name='chain_trades_dugo'").fetchone())
 
     def test_the_trial_says_so_when_there_is_nothing_to_try(self):
         lines = []
@@ -714,6 +796,9 @@ class Rotation(Base):
         self.assertNotIn("dubok", base)
         self.noc(cfg={"dubina": {}})
         line = rotacija.report_line(rotacija.report(self.p["kol"], None, NOW + 3600))
+        self.assertEqual(line, base + "; duga kopija isključena")                 # the copy switch ships off
+        self.noc(cfg={"dubina": {"kopija": True}}, force=True)
+        line = rotacija.report_line(rotacija.report(self.p["kol"], None, NOW + 3600))
         self.assertEqual(line, base + "; duga kopija 1 redaka")                   # a night step, no seats record yet
         self.con.execute("INSERT OR REPLACE INTO kv VALUES ('wh_mjesta', ?)",
                          (json.dumps({"ts": NOW, "proba": False, "mjesta": 6, "n": {}, "wallets": []}),))
@@ -740,7 +825,7 @@ class Rotation(Base):
     def test_night_runs_the_step_first(self):
         with mock.patch.object(rotacija, "paths", lambda over=None: self.p), \
                 mock.patch.object(rotacija, "transfers_batch", lambda *a, **k: {"status": "ok"}):
-            out = rotacija.night(self.con, self.rcfg, NOW, log=quiet)
+            out = rotacija.night(self.con, dict(self.rcfg, dubina={"kopija": True}), NOW, log=quiet)
         self.assertEqual(list(out)[0], "dugo")
         self.assertEqual(out["dugo"]["status"], "ok")
         self.assertEqual(self.h.execute("SELECT COUNT(*) FROM chain_trades_dugo").fetchone()[0], 1)

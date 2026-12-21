@@ -8,16 +8,24 @@ Switches (kol/config.json chain.dubina; a missing block = DEFAULT):
   kolicina   false (ships OFF): the night step never adds the token_amount column. true: the next night step adds it
              (hype.db chain_trades, additive) and from then every swap keeps its token amount. After that, code with a
              positional six-value insert can no longer write the table (kol/chainwatch.upisi must stay).
+  kopija     false (ships OFF; 21.12., 1-HW-B1): the night step neither creates nor fills chain_trades_dugo, so the
+             public coin page (wallets/potoken and the chart markers read that table as soon as it exists) shows
+             exactly what it shows today; the ties are then read from the live table (at most its KEEP_DAYS, so a
+             tie lasts 14 days instead of veza_d). true: step 2 below runs; a token's first copy starts at the live
+             table's first row, so about two weeks later the page's 30-day wallet count starts covering more than
+             14 days (a user-visible change: turn it on together with the news entry). Turned off again: the table
+             stays as it is (nothing is removed) and the next turn-on copies the gap the live table still holds.
   primijeni  false (ships OFF): kol/chainwatch.wanted returns exactly the list it returned before and reads nothing
              here; the night step only RECORDS what the seat list would be (a trial, kv wh_mjesta proba true, one log
              line with counts). true: the seat rule is applied.
 
   noc()      the night step (kol/rotacija.night, run_kol cmd_rotacija, 01-06; no paid call, once per kopija_gap_h):
              1. the column, when `kolicina`;
-             2. chain_trades -> chain_trades_dugo for every token that is or was in the deep set (the live table keeps
+             2. (only with `kopija`) chain_trades -> chain_trades_dugo for every token that is or was in the deep set (the live table keeps
                 KEEP_DAYS; wallets/potoken reads both): day by day, the last kopija_dana days again (a late amount),
                 a token new in the set from the live table's first row;
-             3. kol.db wh_veza: the tie of a wallet to a CURRENT member it traded in the last veza_d days;
+             3. kol.db wh_veza: the tie of a wallet to a CURRENT member it traded in the last veza_d days (read
+                from the long copy, without `kopija` from the live table);
              4. the trial list while `primijeni` is off.
              The deep set is read here only, once a night; the day reads the night's ties (kol.db), never dubina.db.
   odabir()   kol/chainwatch.wanted: None = switched off / no ties / ties older than veze_max_h / any doubt: the caller
@@ -37,7 +45,7 @@ import sqlite3
 import time
 
 D = 86400
-DEFAULT = {"on": True, "kolicina": False, "primijeni": False, "mjesta": 300, "veza_d": 30, "veze_max_h": 48,
+DEFAULT = {"on": True, "kolicina": False, "kopija": False, "primijeni": False, "mjesta": 300, "veza_d": 30, "veze_max_h": 48,
            "kopija_dana": 2, "kopija_gap_h": 20, "samo_vezani": False}
 RAZLOG = "bez veze s tokenom dubokog skupa"
 STUPCI = "sig, wallet, mint, side, ts, sol, token_amount"
@@ -113,13 +121,16 @@ def kopiraj(h, c, now, mints, st):
     return h.execute("SELECT COUNT(*) FROM chain_trades_dugo").fetchone()[0] - before, before
 
 
-def povezi(con, h, c, now, clanovi):
+def povezi(con, h, c, now, clanovi, tablica="chain_trades_dugo"):
     """Step 3 of noc(): wh_veza for the wallets that traded a current member in the last veza_d days (the wallet's
-    latest member token). hype.db only. -> how many wallets."""
+    latest member token). hype.db only; `tablica` is the long copy, or the live table while `kopija` is off.
+    -> how many wallets."""
+    if tablica not in ("chain_trades_dugo", "chain_trades"):
+        raise ValueError(tablica)
     con.executescript(VEZA)
     best = {}
     for part in _chunks(sorted(clanovi)):
-        for w, m, ts, n in h.execute("SELECT wallet, mint, MAX(ts), COUNT(*) FROM chain_trades_dugo WHERE mint IN "
+        for w, m, ts, n in h.execute(f"SELECT wallet, mint, MAX(ts), COUNT(*) FROM {tablica} WHERE mint IN "
                                      f"({','.join('?' * len(part))}) AND ts >= ? GROUP BY wallet, mint",
                                      (*part, int(now) - int(c["veza_d"]) * D)):
             if w and (w not in best or ts > best[w][1]):
@@ -182,16 +193,27 @@ def noc(con, cfg=None, now=None, p=None, log=print, force=False):
             con.commit()
             log("dugo: dubokog skupa još nema, ništa se ne kopira i webhook ostaje po dosadašnjem pravilu")
             return {"status": "nema_skupa"}
-        novih, prije = kopiraj(h, c, now, mints, st)
-        veza = povezi(con, h, c, now, clanovi)
+        kop = bool(c.get("kopija"))
+        if kop:
+            novih, prije = kopiraj(h, c, now, mints, st)
+        else:   # 21.12. (1-HW-B1): no long table is created or filled, so no page that reads it changes
+            novih, prije = 0, int(st.get("redaka") or 0)
+        veza = povezi(con, h, c, now, clanovi, "chain_trades_dugo" if kop else "chain_trades")
     finally:
         h.close()
+    # without the copy `do` and `mintovi` stay as the last copy left them: the first night with `kopija` then takes
+    # every token from the live table's first row (a new one) or from the last copied day (a known one)
     con.execute("INSERT OR REPLACE INTO kv VALUES ('wh_dugo', ?)",
-                (json.dumps({"ts": now, "do": now, "mintovi": mints, "clanova": len(clanovi), "redaka": prije + novih,
-                             "veza": veza}),))
+                (json.dumps({"ts": now, "do": now if kop else int(st.get("do") or 0),
+                             "mintovi": mints if kop else list(st.get("mintovi") or []), "clanova": len(clanovi),
+                             "redaka": prije + novih, "veza": veza, "kopija": kop}),))
     con.commit()
-    log(f"dugo: +{novih} redaka (ukupno {prije + novih}, {len(mints)} tokena); veze s dubokim skupom: {veza} novčanika "
-        "(trgovali tokenom skupa)")
+    if kop:
+        log(f"dugo: +{novih} redaka (ukupno {prije + novih}, {len(mints)} tokena); veze s dubokim skupom: {veza} "
+            "novčanika (trgovali tokenom skupa)")
+    else:
+        log(f"dugo: duga kopija je isključena, ništa se ne kopira; veze s dubokim skupom iz žive tablice: {veza} "
+            "novčanika (trgovali tokenom skupa)")
     out = {"status": "ok", "novih": novih, "ukupno": prije + novih, "veza": veza}
     if not c.get("primijeni"):   # the trial: what the seat list would be; recorded, never applied, never fatal
         try:
@@ -438,7 +460,7 @@ def izvjestaj(con, now, cfg=None):
         return {"zastarjelo": True}
     if staro:
         return {}
-    out = {"redaka": int(d.get("redaka") or 0)}
+    out = {"redaka": int(d.get("redaka") or 0), "kopija": bool(d.get("kopija", True))}
     if m:
         out.update(proba=bool(m.get("proba")), n=m.get("n") or {}, bez=len(m.get("wallets") or []),
                    skupine=m.get("skupine") or {})
@@ -455,4 +477,6 @@ def izvjestaj_linija(m):
         n = m["n"]
         s += (f"; mjesta po dubokom skupu{' (proba)' if m.get('proba') else ''}: obavezni {n.get('obavezni', 0)}, vezani "
               f"{n.get('vezani', 0)}, popuna {n.get('popuna', 0)}, bez mjesta {m.get('bez', 0)}")
+    if not m.get("kopija", True):   # 21.12.: the copy switch is off, the long table is not filled
+        return s + "; duga kopija isključena"
     return s + f"; duga kopija {m.get('redaka', 0)} redaka"

@@ -113,6 +113,7 @@
   "dubina": {
    "on": true,
    "kolicina": false,
+   "kopija": false,
    "primijeni": false,
    "mjesta": 300,
    "veza_d": 30,
@@ -121,7 +122,7 @@
    "kopija_gap_h": 20,
    "samo_vezani": false
   },
-  "_dubina_1412": "14.12. (val 2, prijedlog 8): noću se swapovi tokena dubokog skupa kopiraju u dugu tablicu i računa se veza novčanika s tim tokenima. kolicina (isključeno): tek kad se uključi, noćni korak dodaje stupac količine tokena. primijeni (isključeno): tek kad se uključi, webhook prati mjesta novčanika (vezani prvi); dotad se popis samo probno izračuna i zapiše. max_wallets ostaje bazen i dosadašnje pravilo.",
+  "_dubina_1412": "14.12. (val 2, prijedlog 8): noću se računa veza novčanika s tokenima dubokog skupa. kopija (isključeno, 21.12.): tek kad se uključi, swapovi tih tokena noću se kopiraju u dugu tablicu, pa stranica coina oko dva tjedna kasnije počne prikazivati više od 14 dana (vidljivo korisniku: uključiti zajedno s unosom u novosti); dotad se veza računa iz žive tablice. kolicina (isključeno): tek kad se uključi, noćni korak dodaje stupac količine tokena. primijeni (isključeno): tek kad se uključi, webhook prati mjesta novčanika (vezani prvi); dotad se popis samo probno izračuna i zapiše. max_wallets ostaje bazen i dosadašnje pravilo.",
   "max_wallets": 450,
   "_max_wallets_0112": "1.12. vlasnik (helius da): 300 -> 450 (novi mjesec, 10M kredita; usage/heliuskocnica vraća na 300 kad se mjesečni tempo približi 95 %)",
   "_max_wallets_1911": "19.11. vlasnik: dok je pravi novac isključen, što više demo tradeova s praćenjem novčanika: 100 -> 300 novčanika (Helius webhook ~1 kredit po događaju); insajderi 0.2 -> 0.45 (grupe koje kupuju prije pumpe, bundle, kandidati, stari insajderi: insajderi/live.webhook_wallets), javne KOL ljestvice 0.4 -> 0.2",
