@@ -115,8 +115,10 @@ DB_FILES = {"hype": ("HYPE_DB", "hype.db"), "wallets": ("WALLET_DB", "wallets.db
 
 # (label in the log, database, query) - wallets whose live_trades rows are never deleted
 CHAIN_HOOK = "SELECT value FROM kv WHERE key = 'chain_hook'"
+WH_MJESTA = "SELECT value FROM kv WHERE key = 'wh_mjesta'"   # 14.12. (val 2): followed wallets without a webhook seat
 KEEP_WALLET_SOURCES = (
     ("praćeni (Helius webhook)", "kol", CHAIN_HOOK),
+    ("bez mjesta u webhooku", "kol", WH_MJESTA),
     ("praćeni (natjecanje, Autopilot)", "league", "SELECT DISTINCT target FROM follows WHERE kind = 'wallet'"),
     ("ocijenjeni", "wallets", "SELECT wallet FROM wallets WHERE scored_at IS NOT NULL "
                               "AND COALESCE(labels, '') NOT LIKE '%izbačen%'"),
@@ -310,7 +312,7 @@ def keep_wallets(p):
             con.close()
         got = set()
         for (v,) in rows:
-            if sql == CHAIN_HOOK:
+            if sql in (CHAIN_HOOK, WH_MJESTA):
                 try:
                     got |= {w for w in (json.loads(v or "{}").get("wallets") or []) if w}
                 except (ValueError, AttributeError):

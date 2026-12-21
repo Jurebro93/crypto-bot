@@ -186,6 +186,11 @@ def useful(p, wallets, since, min_copy=35):
                (int(since),)), "rani kupac pumpe (groupdisc)")
     mark(_q_in(p.get("kol"), "SELECT wallet FROM insiders WHERE bought_ts >= ? AND bought_ts < call_ts AND wallet IN ({in})",
                ws, (int(since),)), "kupio prije KOL poziva")
+    # 14.12. (val 2, helius-webhook): only while the seat rule is applied (chain.dubina.primijeni) a tie to a deep-set
+    # token counts as a useful buy; {} otherwise. An unreadable kol.db stays a SourceError (no rotation that week).
+    from kol import vezani
+    for w, why in vezani.korisni(p, ws, since).items():
+        out.setdefault(w, why)
     mark([(w,) for w in copyable(p, min_copy)], "kopirljiv u profitu (rang)")
     mark([(w,) for w in confirmed(p)], "u potvrđenoj grupi / osobi")
     return out
@@ -641,6 +646,12 @@ def night(con, cfg=None, now=None, log=print):
     """The night step (run_kol.py cmd_rotacija): returns, the weekly rotation when due, the day's transfer batch."""
     out = {}
     p = paths()
+    try:   # 14.12. (val 2, helius-webhook): the long copy, the ties and the trial list first; never stops the rest
+        from kol import vezani
+        out["dugo"] = vezani.noc(con, cfg, now, p, log)
+    except Exception as e:  # noqa: BLE001
+        out["dugo"] = {"status": "greska", "greska": str(e)}
+        log(f"dugo: nije uspjelo, sve ostaje kao jučer: {e}")
     for k, fn in (("povratak", lambda: returns(con, cfg, now, p, log)), ("rotacija", lambda: rotate(con, cfg, now, p, log)),
                   ("transferi", lambda: transfers_batch(con, cfg, now, p, log=log))):
         try:
@@ -691,6 +702,11 @@ def report(kol_db=None, usage_db=None, now=None, cfg=None):
         except sqlite3.Error:
             return {}
         n_set = len(current_set(con))
+        try:   # 14.12. (val 2, helius-webhook): the seats by the deep set (a trial while it is not applied)
+            from kol import vezani
+            mjesta = vezani.izvjestaj(con, now, cfg)
+        except Exception:  # noqa: BLE001
+            mjesta = {}
     finally:
         con.close()
     _c, t = config(cfg)
@@ -703,6 +719,8 @@ def report(kol_db=None, usage_db=None, now=None, cfg=None):
     est = webhook_estimate(usage_db, n_set, batch_day=int(t["credits_day"]), now=now)
     if est:
         out["procjena"] = est
+    if mjesta:
+        out["mjesta"] = mjesta
     return out
 
 
@@ -720,4 +738,10 @@ def report_line(r):
     if e:
         s += (f"; webhook {e['dogadaja_dan']:,} dog./dan = {e['po_novcaniku']} po novčaniku, u 92k/dan stane ~{e['stane']} "
               f"novčanika (procjena, {e['dana']} d)").replace(",", ".")
+    if r.get("mjesta"):
+        try:
+            from kol import vezani
+            s += vezani.izvjestaj_linija(r["mjesta"])
+        except Exception:  # noqa: BLE001
+            pass
     return s

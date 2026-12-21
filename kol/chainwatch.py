@@ -149,13 +149,16 @@ def own_wallets(n_copy, n_signal, min_copy=35, wallet_db=None):
     return copy, signal
 
 
-def wanted(con, cfg, wallet_db=None, now=None):
+def wanted(con, cfg, wallet_db=None, now=None, _stari=False, _tiho=False, _proba=False):
     """Wallets to follow (at most chain.max_wallets): public KOL leaderboards (kol_ids, by rank; FOMO traders last),
     then our own best copyable wallets, then our tier-S signal wallets (chain.share, chain.min_copy). Slots a group
     cannot fill go to the others, so an empty registry still means the full leaderboard list as before.
     11.11. (Grok #85): our own groups (copy, tier S signal, proven twice) pass wallets/hygiene.screen first: idle
     24 h+, bot / sniper / bundler labels and bot-like stats leave them (only removes; the freed slots go to the
-    others). now: the time the idle rule is measured at (default: now)."""
+    others). now: the time the idle rule is measured at (default: now).
+    14.12. (val 2, helius-webhook): behind chain.dubina.primijeni (OFF by default) kol/vezani.odabir picks at most
+    chain.dubina.mjesta of this very list, the wallets tied to a deep-set token first. Private arguments: _stari = the
+    old rule only (odabir's own calls), _tiho = no hygiene line, _proba = the night's trial (nothing is applied)."""
     cap = cfg["max_wallets"]
     try:   # 1.12.: the monthly brake (usage/heliuskocnica): seats above the base only while the month's pace allows
         from usage import heliuskocnica
@@ -163,6 +166,17 @@ def wanted(con, cfg, wallet_db=None, now=None):
             cap = min(cap, heliuskocnica.BASE_WALLETS)
     except Exception:  # noqa: BLE001
         pass
+    if not _stari:   # with the switch off odabir returns None before it reads anything: the list below, as always
+        try:
+            from kol import vezani
+            ws = vezani.odabir(lambda n, tiho=False: wanted(con, dict(cfg, max_wallets=n), wallet_db, now, _stari=True,
+                                                            _tiho=tiho), con, cfg, cap, now, wallet_db=wallet_db,
+                               proba=_proba)
+            if ws is not None or _proba:
+                return ws or []
+        except Exception:  # noqa: BLE001 - any doubt = the old list
+            if _proba:
+                return []
     share = dict(SHARE, **(cfg.get("share") or {}))
     ids = [w for w, in con.execute("""SELECT wallet FROM kol_ids ORDER BY (source = 'fomo'), COALESCE(rank, 999),
                                       COALESCE(pnl, 0) DESC""")]
@@ -220,7 +234,8 @@ def wanted(con, cfg, wallet_db=None, now=None):
     try:   # 11.11. (Grok #85, wallets/hygiene.py): only removes, so applied directly
         from wallets import hygiene as _hyg
         kept, _out = _hyg.screen({"copy": copy, "signal": signal, "proven": proven}, "webhook", now=now,
-                                 wallet_db=wallet_db, log=lambda m: print(f"chain: {m}", flush=True))
+                                 wallet_db=wallet_db,
+                                 log=None if _tiho else (lambda m: print(f"chain: {m}", flush=True)))
         copy, signal, proven = kept["copy"], kept["signal"], kept["proven"]
     except Exception as e:  # noqa: BLE001 - the webhook list never breaks on the screen
         print(f"chain: higijena: {type(e).__name__}: {e}", flush=True)
@@ -332,7 +347,15 @@ def sol_received(tx, w):
 def parse(events, wallets=None):
     """Enhanced webhook payload -> [(sig, wallet, mint, side, ts, sol)]: what the signing wallet got (buy) or gave
     (sell) other than SOL/stables; SOL amount from its native and wSOL transfers (buy: SOL out; sell: SOL in, a
-    positive number like a buy's, split evenly when one transaction sells several tokens)."""
+    positive number like a buy's, split evenly when one transaction sells several tokens).
+    14.12. (val 2, helius-webhook): six fields as always; every caller and hook keeps this shape (_parse has seven)."""
+    return [r[:6] for r in _parse(events, wallets)]
+
+
+def _parse(events, wallets=None):
+    """parse() plus a seventh field, the token amount in token units as Helius sends them (tokenAmount, already
+    decimal-adjusted): a buy = what the wallet got of the token, net of what it gave of the same token in that
+    transaction; a sell = what it gave. Attribution (fee payer) and the SOL booking are parse()'s, unchanged."""
     out = []
     for tx in events if isinstance(events, list) else [events]:
         w, sig, ts = tx.get("feePayer"), tx.get("signature"), tx.get("timestamp")
@@ -353,7 +376,7 @@ def parse(events, wallets=None):
         sol += sum(float(n.get("amount") or 0) / 1e9 for n in tx.get("nativeTransfers") or []
                    if n.get("fromUserAccount") == w) if not sol else 0
         for mint in got:
-            out.append((sig, w, mint, "buy", ts, round(sol, 4)))
+            out.append((sig, w, mint, "buy", ts, round(sol, 4), got[mint] - gave.get(mint, 0.0)))
         # 10.11. (Grok MCP audit 9): sells were always written with sol None (only the SOL the wallet SPENT was
         # summed), so get_wallet_history and the Autopilot's wallet returns had no sale amount. Now the SOL it got;
         # a token-for-token swap (it also got a token here) keeps None: no SOL price for that sale.
@@ -363,7 +386,7 @@ def parse(events, wallets=None):
         except (TypeError, ValueError, AttributeError):
             rec = None
         for mint in sells:
-            out.append((sig, w, mint, "sell", ts, round(rec / len(sells), 4) if rec else None))
+            out.append((sig, w, mint, "sell", ts, round(rec / len(sells), 4) if rec else None, gave[mint]))
     return out
 
 
@@ -557,7 +580,8 @@ def ensure_tables(hype_db=None):
 def ingest(payload, hype_db=None, _spool=True, timeout=None):
     """Called by the dashboard for each POST to /hook/chain. 9.11. (audit P21): on 'database is locked' the payload
     goes to the spool and the count comes back, so the dashboard answers 200 and the event is written later."""
-    rows = parse(payload)
+    rows7 = _parse(payload)   # 14.12. (val 2): the seventh field (token amount) goes only to the table
+    rows = [r[:6] for r in rows7]   # every hook below keeps getting six fields
     transfers = parse_transfers(payload)
     try:   # 16.11. (wallets/kopija_demo.py): each swap's SOL per token, in memory, for the demo copy's "his price"
         from wallets import kopija_demo as _kd
@@ -570,7 +594,7 @@ def ingest(payload, hype_db=None, _spool=True, timeout=None):
     try:
         con = sqlite3.connect(hype_db or HYPE_DB, timeout=timeout or (60 if not _spool else 10))
         _create(con)
-        upisi(con, rows, hype_db or HYPE_DB)
+        upisi(con, rows7, hype_db or HYPE_DB)
         con.executemany("INSERT OR IGNORE INTO chain_transfers VALUES (?,?,?,?,?,?)", transfers)
         now = time.time()
         if now - _PRUNED["ts"] >= PRUNE_EVERY_S:
