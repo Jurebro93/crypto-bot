@@ -225,21 +225,44 @@ def fade(handle, now=None, days=None, path=None, firsts=None):
             "back": sum(1 for r in v if r["r60"] < 0)}
 
 
-def power(handle, now=None, path=None):
-    """Call power on larger tokens: the account's row of the stored result of veliki/moc.py (computed every 3 h; read
-    only, nothing is computed here): {"x24h", "posts", "tokens", "lo", "hi"}. None when the result is missing, empty,
-    older than MOC_STALE_S or does not carry the account (it keeps the strongest and the weakest accounts only)."""
+def power_rows(now=None, path=None, wide=True):
+    """14.12. (val 2, spoji-influenceri): the stored result of veliki/moc.py as the pages read it (computed every 3 h;
+    read only, nothing is computed or fetched here): {"ts", "n", "top", "bottom", "rows"}. ts = when it was stored,
+    n = how many accounts it ranked, top / bottom = the stored strongest (best first) and weakest (weakest first)
+    accounts, rows = the accounts power() looks an account up in: every ranked account when the result carries them
+    under "svi" and wide is set (no job stores that key today, so the two are the same), else top + bottom, each
+    account once. Empty ({"ts": None, "n": 0, ...}) when the result is missing, unreadable or older than MOC_STALE_S.
+    Never raises."""
+    out = {"ts": None, "n": 0, "top": [], "bottom": [], "rows": []}
     try:
         from veliki import moc
         res = moc.latest(path) or {}
     except Exception as e:  # noqa: BLE001
         print(f"kolprati: moć poziva: {type(e).__name__}: {e}"[:200], flush=True)
-        return None
+        return out
     try:
         if not res.get("ts") or (now or time.time()) - float(res["ts"]) > MOC_STALE_S:
-            return None
-        for r in list(res.get("top") or []) + list(res.get("bottom") or []):
-            if str(r.get("handle") or "").lstrip("@").lower() == handle.lower() and r.get("x24h") is not None:
+            return out
+        part = lambda key: [r for r in (res.get(key) or []) if isinstance(r, dict)]   # noqa: E731
+        top, bottom = part("top"), part("bottom")
+        rows, seen = [], set()
+        for r in ((part("svi") if wide else []) or top + bottom):
+            h = str(r.get("handle") or "").lstrip("@").lower()
+            if h and h not in seen and r.get("x24h") is not None:
+                seen.add(h)
+                rows.append(r)
+        return {"ts": float(res["ts"]), "n": int(res.get("ranked_n") or 0), "top": top, "bottom": bottom, "rows": rows}
+    except (TypeError, ValueError, AttributeError):
+        return out
+
+
+def power(handle, now=None, path=None, wide=False):
+    """Call power on larger tokens: the account's row of the stored result of veliki/moc.py (power_rows): {"x24h",
+    "posts", "tokens", "lo", "hi"}. None when the result is missing, empty, older than MOC_STALE_S or does not carry
+    the account (it keeps the strongest and the weakest accounts only; wide: see power_rows)."""
+    try:
+        for r in power_rows(now, path, wide)["rows"]:
+            if str(r.get("handle") or "").lstrip("@").lower() == handle.lower():
                 return {"x24h": float(r["x24h"]), "posts": int(r.get("posts") or 0), "tokens": int(r.get("tokens") or 0),
                         "lo": r.get("lo"), "hi": r.get("hi")}
     except (TypeError, ValueError, AttributeError):
@@ -247,7 +270,7 @@ def power(handle, now=None, path=None):
     return None
 
 
-def detail(con, handle, now=None, days=None, minute_path=None, moc_path=None):
+def detail(con, handle, now=None, days=None, minute_path=None, moc_path=None, wide=False):
     """Everything the first screen and "Brojke" say about one X account: {"days", "called", "s" (summary of its
     measured calls), "late", "fade", "deleted", "power"}; each of the last four is None without its data."""
     _KS, N = _mods()
@@ -264,7 +287,7 @@ def detail(con, handle, now=None, days=None, minute_path=None, moc_path=None):
                 "losers": sum(1 for c in gone_known if c["r24h"] < 0)} if chk else None)
     return {"days": days or N.KOL_DAYS, "called": len(fc), "s": s, "late": late,
             "fade": fade(handle, now, days, minute_path, firsts={c["token"]: c["ts"] for c in fc}),
-            "deleted": deleted, "power": power(handle, now, moc_path)}
+            "deleted": deleted, "power": power(handle, now, moc_path, wide)}
 
 
 API_VERDICT = {"isplatilo_se": "paid_to_follow", "jedan_token": "one_token_carries_the_plus",

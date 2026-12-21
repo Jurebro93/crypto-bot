@@ -103,10 +103,15 @@ class Roles(unittest.TestCase):
                       # 27.11.: these opened by URL for a basic user although the menu hides them
                       # 8.12. (USKLADI-IZBORNIK): /market (Launchpadi, one of the home page's four data sets) opens
                       # for the basic role now; checked to answer 200 below
-                      "/strategije", "/trziste", "/dugorocno", "/ekipe"):   # 19.11.: /whatsapp is gone (303 to Pregled, ui/maknuto)
+                      "/strategije", "/trziste", "/dugorocno"):   # 19.11.: /whatsapp is gone (303 to Pregled, ui/maknuto)
                 code, _, body = call(p, cookie=novi)
                 self.assertEqual(code, 403, p)
                 self.assertIn("Ovo nije za tvoj račun", body)
+            # 14.12. (val 2, spoji-influenceri): /ekipe (rules and thresholds) is the admin's archive; the basic and
+            # the friend role land on the ranking (303 with its own fragment), the admin keeps the page
+            for who in (novi, ivan):
+                code, hdr, body = call("/ekipe", cookie=who)
+                self.assertEqual((code, hdr["Location"], body), (303, "/kol#ljestvica", ""))
             self.assertNotEqual(call("/market", cookie=novi)[0], 403)   # 8.12.: Launchpadi, open to the basic role
             # 8.12. (IZBORNIK, revizija, prijedlog 7): the retired /learn sends every signed-in role to Vodič (303) and
             # shows nothing of the old page (27.11. it answered 403 to non-admins); the admin's archive is ?arhiva=1

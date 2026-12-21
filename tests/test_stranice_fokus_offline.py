@@ -329,7 +329,7 @@ class Calls(Base):
         # 8.12. (revizija, USKLADI-ODGOVORI, vlasnik: "Odobravam sve prijedloge"): /kol opens on Ljestvica under the
         # home page's after-cost number; the macro sentence moved from above the tabs into the Makro pane (2nd tab)
         from ui import kol
-        self.assertEqual(kol.TABS[1][0], "#makro")
+        self.assertEqual([t[0] for t in kol.TABS], ["#ljestvica", "#makro"])   # 14.12. (val 2): two views only
         self.assertEqual(kol.DEFAULT_TAB, "ljestvica")
         self.assertIn('href="#ljestvica" class="on"', str(kol._tabs()))
         v = {"index": {"v": 0.42, "n": 6, "lean": "bull", "day": 0}, "ts": self.now - 3600}

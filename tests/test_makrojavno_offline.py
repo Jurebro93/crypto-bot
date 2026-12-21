@@ -288,8 +288,11 @@ class App(Base):
         self.assertIn('<a href="#ljestvica" class="on" aria-current="page">Ljestvica</a>', html)
         self.assertIn('<a href="#makro">Makro</a>', html)
         self.assertIn('id=makro', html)
-        for long_, short in (("Za kopiranje", "Kopiranje"), ("Upravo zvali", "Pozivi")):
-            self.assertIn(f"<span class=tl>{long_}</span><span class=ts>{short}</span>", html)
+        # 14.12. (val 2, spoji-influenceri): two views only (Ljestvica | Makro); "Upravo zvali" is a fold under the
+        # ranking, "Za kopiranje" the admin's archive
+        self.assertNotIn("<span class=tl>", html)
+        self.assertEqual(re.findall(r"data-pane=(\w+) id=", html), ["ljestvica", "makro"])
+        self.assertIn("<details class=kl-fold id=pozivi><summary>Upravo zvali</summary>", html)
         self.assertIn("hs==='makro'", html)
         tab = web.tab_html()
         self.assertIn("Konsenzus najtočnijih o BTC-u", tab)
@@ -362,7 +365,12 @@ class App(Base):
         self.assertIn("Prediktivna kvaliteta", page)
         self.assertIn("/status/301", page)                                           # fresh for members
         self.assertEqual(call("/kol-makro/Nobody", cookie=ivan)[0], 404)
-        self.assertEqual(call("/kol-makro", cookie=ivan)[0], 200)
+        # 14.12. (val 2, spoji-influenceri): /kol-makro is the Makro view of /kol; the list's next pages stay pages
+        code, hdr, _ = call("/kol-makro", cookie=ivan)
+        self.assertEqual((code, hdr["Location"]), (303, "/kol#makro"))
+        self.assertEqual(call("/kol-makro?str=1", cookie=ivan)[1]["Location"], "/kol#makro")
+        self.assertEqual(call("/kol-makro?str=2", cookie=ivan)[0], 200)
+        self.assertEqual(call("/kol-makro/biblioteka", cookie=ivan)[0], 200)
         self.assertEqual(call("/macro-influencers")[0], 404)                         # switch off
         self.live()
         code, hdr, hub = call("/macro-influencers")
