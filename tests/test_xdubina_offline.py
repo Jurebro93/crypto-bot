@@ -665,13 +665,16 @@ class Prekidaci(unittest.TestCase):
 
 
 class MocRed(unittest.TestCase):
-    def test_deep_set_tokens_are_searched_first(self):
+    """The order of the paid token search (veliki/moc.py). 21.12. (finding 0-R1): deep-set tokens go first only with
+    the switch dubina_x.moc_duboki_prvi; as shipped (false) the search is the one of origin/main, deep set or not."""
+
+    def test_deep_set_tokens_are_searched_first_only_with_the_switch(self):
         from veliki import moc, replay
         toks = [{"mint": m, "symbol": m} for m in ("A", "B", "C", "D")]
         got = []
 
         def sweep(con, tokens, symmap, now, **kw):
-            got.append([t["mint"] for t in tokens])
+            got.append(tokens if tokens is toks else [t["mint"] for t in tokens])
             return {}
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -681,18 +684,142 @@ class MocRed(unittest.TestCase):
         def symbols(ts):
             symbols_arg.append([t["mint"] for t in ts])
             return real_symbols(ts)
+
+        def run():
+            moc.run(now=NOW, log=lambda s: None, path=os.path.join(tmp.name, "moc.db"), get=lambda q, c: {})
         with mock.patch("veliki.midcap.ro", return_value=mock.Mock()), \
                 mock.patch.object(replay, "tokens", return_value=(toks, [], [])), \
                 mock.patch.object(moc, "sweep", side_effect=sweep), mock.patch.object(moc, "symbols", side_effect=symbols), \
                 mock.patch.object(moc, "free_posts", return_value=[]):
-            with mock.patch("kvaliteta.dubina.mintovi", return_value=frozenset({"C", "D"})):
-                moc.run(now=NOW, log=lambda s: None, path=os.path.join(tmp.name, "moc.db"), get=lambda q, c: {})
-            with mock.patch("kvaliteta.dubina.mintovi", return_value=frozenset()):
-                moc.run(now=NOW, log=lambda s: None, path=os.path.join(tmp.name, "moc.db"), get=lambda q, c: {})
-            with mock.patch("kvaliteta.dubina.mintovi", side_effect=RuntimeError("nema")):
-                moc.run(now=NOW, log=lambda s: None, path=os.path.join(tmp.name, "moc.db"), get=lambda q, c: {})
-        self.assertEqual(got, [["C", "D", "A", "B"], ["A", "B", "C", "D"], ["A", "B", "C", "D"]])
-        self.assertEqual(symbols_arg, [["A", "B", "C", "D"]] * 3)          # everything but the sweep keeps today's order
+            with mock.patch.object(moc, "duboki_prvi", return_value=True):
+                with mock.patch("kvaliteta.dubina.mintovi", return_value=frozenset({"C", "D"})):
+                    run()
+                with mock.patch("kvaliteta.dubina.mintovi", return_value=frozenset()):
+                    run()
+                with mock.patch("kvaliteta.dubina.mintovi", side_effect=RuntimeError("nema")):
+                    run()
+            with mock.patch.object(moc, "duboki_prvi", return_value=False), \
+                    mock.patch("kvaliteta.dubina.mintovi", return_value=frozenset({"C", "D"})) as m:
+                run()
+                self.assertEqual(m.call_count, 0)                           # switch off: the deep set is not read
+        self.assertEqual(got[:2], [["C", "D", "A", "B"], ["A", "B", "C", "D"]])
+        self.assertIs(got[2], toks)
+        self.assertIs(got[3], toks)                                         # the very list origin/main passes
+        self.assertEqual(symbols_arg, [["A", "B", "C", "D"]] * 4)           # everything but the sweep keeps today's order
+
+    def test_the_switch_reads_only_a_json_true(self):
+        from veliki import moc
+        self.assertIs(KONFIG()["dubina_x"]["moc_duboki_prvi"], False)       # ships off; only the owner turns it on
+        self.assertIs(dubina_x.DEFAULT["moc_duboki_prvi"], False)
+        self.assertIs(moc.duboki_prvi(), False)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        p = os.path.join(tmp.name, "config.json")
+        self.assertIs(moc.duboki_prvi(os.path.join(tmp.name, "nema.json")), False)
+        for raw, want in (('{"dubina_x": {"moc_duboki_prvi": true}}', True), ('{"dubina_x": {"moc_duboki_prvi": 1}}', False),
+                          ('{"dubina_x": {"moc_duboki_prvi": "da"}}', False), ('{"dubina_x": {}}', False), ("{}", False),
+                          ('{"dubina_x": null}', False), ("[]", False), ("{pokvareno", False),
+                          ('{"moc_duboki_prvi": true}', False)):
+            with open(p, "w") as f:
+                f.write(raw)
+            self.assertIs(moc.duboki_prvi(p), want, raw)
+
+
+class MocOdlucenSkup(unittest.TestCase):
+    """21.12. (finding 0-R1): a DECIDED deep set in a real dubina.db, a real midcap.db and the real paid sweep with a
+    fake `get`. As shipped the searches, their order, the money booked and what is stored are those of a run with no
+    deep set (origin/main's code path: sweep gets replay.tokens in its own order); with the switch on the deep set's
+    tokens are searched first."""
+
+    def setUp(self):
+        import tests.test_veliki_replay_offline as rp
+        from kvaliteta import dubina
+        self.rp, self.dubina = rp, dubina
+        self.addCleanup(dubina._CACHE.clear)
+        for p in (mock.patch("usage.meter.record"), mock.patch("usage.xbudzet.room", return_value=True),
+                  mock.patch("usage.xbudzet.book", return_value=None)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def world(self, deep=None):
+        from veliki import moc
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        mpath, path, ddb = (os.path.join(tmp.name, n) for n in ("midcap.db", "moc.db", "dubina.db"))
+        self.rp.make_db(mpath, n_tok=6, days=20)
+        env = mock.patch.dict(os.environ, {"DUBINA_DB": ddb})
+        env.start()
+        self.addCleanup(env.stop)
+        self.dubina._CACHE.clear()
+        if deep:
+            con = self.dubina.connect(ddb)
+            for m in deep:
+                con.execute("INSERT INTO skup (mint, simbol, ime, status, kod, vol24, odluka_ts) VALUES (?,?,?,?,?,?,?)",
+                            (m, "S", "I", self.dubina.U_SKUPU, "ok", 1e6, self.rp.NOW - 3600))
+            con.execute("INSERT OR REPLACE INTO kv VALUES ('odluka_ts', ?)", (str(self.rp.NOW - 3600),))
+            con.commit()
+            con.close()
+            self.assertEqual(self.dubina.mintovi(), frozenset(deep))        # the set is decided and readable
+        queries = []
+
+        def get(q, cursor):
+            queries.append(q)
+            return {"tweets": [{"id": "p" + q[:14], "createdAt": self.rp.NOW - 2 * DAY, "text": "looks ready",
+                                "likeCount": 80, "viewCount": 1, "author": {"userName": "whale", "followers": 7}}],
+                    "has_next_page": False}
+
+        def run(on=None):
+            ps = [] if on is None else [mock.patch.object(moc, "duboki_prvi", return_value=on)]
+            for x in ps:
+                x.start()
+            try:
+                res = moc.run(self.rp.NOW, lambda s: None, path, mpath, os.path.join(tmp.name, "nema.db"), get=get)
+            finally:
+                for x in ps:
+                    x.stop()
+            con = sqlite3.connect(path)
+            stored = con.execute("SELECT id, handle, ts, token FROM posts ORDER BY rowid").fetchall()
+            kv = con.execute("SELECT key FROM kv WHERE key LIKE 's:%' ORDER BY rowid").fetchall()
+            con.close()
+            return queries, res.get("sweep"), stored, kv
+        return run
+
+    def main_order(self):
+        """The mints in the order origin/main hands them to the sweep: replay.tokens as it returns them."""
+        from veliki import midcap, replay
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        mpath = os.path.join(tmp.name, "midcap.db")
+        self.rp.make_db(mpath, n_tok=6, days=20)
+        con = midcap.ro(mpath)
+        try:
+            return [t["mint"] for t in replay.tokens(con, min_days=1)[0]]
+        finally:
+            con.close()
+
+    def test_shipped_switch_searches_exactly_as_without_a_deep_set(self):
+        order = self.main_order()
+        self.assertEqual(len(order), 6)
+        base = self.world()()                                               # no dubina.db, the shipped config file
+        self.assertEqual(len(base[0]), 6)
+        self.assertEqual([next(m for m in order if m in q) for q in base[0]], order)   # origin/main's order
+        deep = order[-2:]                                                   # the two searched last become the deep set
+        run = self.world(deep)                                              # decided set, the shipped config file
+        with mock.patch("kvaliteta.dubina.mintovi", wraps=self.dubina.mintovi) as citanje:
+            got = run()
+        self.assertEqual(citanje.call_count, 0)                             # dubina.db is not even opened
+        self.assertEqual(got, base)                # same queries in the same order, same spend, same rows stored
+        self.assertEqual(self.world(deep)(on=False), base)
+
+    def test_switch_on_searches_the_decided_set_first(self):
+        order = self.main_order()
+        deep = order[-2:]
+        base = self.world()()
+        got = self.world(deep)(on=True)
+        self.assertEqual([next(m for m in order if m in q) for q in got[0]], deep + order[:-2])
+        self.assertEqual(sorted(got[0]), sorted(base[0]))                   # the same searches, only the order differs
+        self.assertEqual(got[1], base[1])                                   # same count, same money
+        self.assertEqual(self.world()(on=True), base)                       # switch on, no deep set: as before
 
 
 if __name__ == "__main__":

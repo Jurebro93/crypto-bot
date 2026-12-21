@@ -65,6 +65,18 @@ def db_path(path=None):
     return os.path.join(os.path.dirname(os.path.abspath(midcap.db_path())), "moc.db")
 
 
+def duboki_prvi(path=None):
+    """21.12. (val 2, x-dubina; integrator, finding 0-R1): the switch kol/config.json dubina_x.moc_duboki_prvi. Only a
+    JSON true makes run() search the deep set's tokens first; false, a missing key or an unreadable file = the order
+    as before and the deep set is not read at all. Never raises."""
+    try:
+        path = path or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kol", "config.json")
+        with open(path, encoding="utf-8") as f:
+            return (json.load(f).get("dubina_x") or {}).get("moc_duboki_prvi") is True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def connect(path=None):
     con = sqlite3.connect(db_path(path), timeout=30)
     con.executescript(SCHEMA)
@@ -383,12 +395,14 @@ def run(now=None, log=print, path=None, mpath=None, xpath=None, get=None, paid=T
         try:
             toks, _short, _gone = replay.tokens(mcon, min_days=1)
             symmap, names = symbols(toks)
-            try:   # 14.12. (val 2, x-dubina): deep-set tokens are searched first (same cap, same cadence, order only)
-                from kvaliteta import dubina
-                deep = dubina.mintovi()
-            except Exception:  # noqa: BLE001 - no deep set: today's order
-                deep = frozenset()
-            red = sorted(toks, key=lambda t: t["mint"] not in deep)   # stable: volume order kept inside both groups
+            red = toks
+            if paid and duboki_prvi():   # 14.12. (val 2, x-dubina): deep-set tokens are searched first (same cap,
+                try:                     # same cadence, order only); 21.12.: only behind its switch, shipped false
+                    from kvaliteta import dubina
+                    deep = dubina.mintovi()
+                    red = sorted(toks, key=lambda t: t["mint"] not in deep)   # stable: volume order kept in both groups
+                except Exception:  # noqa: BLE001 - no deep set: today's order
+                    red = toks
             sw = sweep(con, red, symmap, now, get=get, log=log) if paid else {}
             bought = [{"id": i, "handle": h, "ts": ts, "text": tx, "likes": lk, "views": vw, "followers": fo}
                       for i, h, ts, tx, lk, vw, fo in con.execute(

@@ -244,7 +244,9 @@
   "najmanje": 100,
   "cilj": 120,
   "najvise": 150,
-  "promasaja": 2
+  "promasaja": 2,
+  "moc_duboki_prvi": false,
+  "_moc_duboki_prvi_2112": "21.12. (val 2): true = tjedna pretraga X-a po tokenima (moć poziva) prvo traži tokene dubokog skupa (isti strop, mijenja se samo redoslijed); false = redoslijed kao prije dubokog skupa. Uključuje vlasnik."
  },
  "timeline_twapi": {
   "every_min": 120,

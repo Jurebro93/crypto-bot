@@ -24,7 +24,8 @@ import time
 PREFIX = "dubina X: "
 TZ = "Europe/Zagreb"
 DEFAULT = {"ukljuceno": True, "primijeni_od": "2026-12-23", "dani": 30, "min_token_dana": 3, "min_tokena": 2,
-           "najmanje": 100, "cilj": 120, "najvise": 150, "promasaja": 2}
+           "najmanje": 100, "cilj": 120, "najvise": 150, "promasaja": 2,
+           "moc_duboki_prvi": False}   # 21.12.: read by veliki/moc.duboki_prvi (the token search order), not here
 U_DUBINI, TJEDNO = "u_dubini", "tjedno"
 PRATI, PRVI_POZIVI, DUBOKI_TOKENI, JEZGRA = "prati", "prvi_pozivi", "duboki_tokeni", "jezgra"   # kod: why in
 ISPOD_PRAGA, BOT = "ispod_praga", "bot"                                                          # kod: why out
