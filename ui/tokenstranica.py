@@ -754,6 +754,32 @@ def graduation_html(mint, lang):
               f"</p>{LT.credit(lang)}</div>")
 
 
+# ---------- "How this token started" (ui/provjeraui, 21.12., feature provjera) ------------------------------------------
+
+def pocetak_html(mint, lang):
+    """The block "How this token started" for a public coin page, placed right after the Graduation card. "" while
+    the owner's switch PROVJERA_JAVNO is off (the page is then byte for byte as before), without a stored row or on
+    any failure."""
+    try:
+        from ui import provjeraui
+        return provjeraui.javno_html(mint, lang) if provjeraui.javno_on() else ""
+    except Exception as e:  # noqa: BLE001 - the page never breaks over this block
+        print(f"provjera {str(mint)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
+def pocetak_plocica(mint, lang):
+    """(tile when it goes first, tile when it goes last) for plocice_html: one of the two is "", both are with the
+    switch off or when the page has no block. Last by default, first with config "plocica_prva"."""
+    try:
+        from ui import provjeraui
+        tile = provjeraui.plocica(mint, lang) if provjeraui.javno_on() else ""
+        return (tile, "") if tile and provjeraui.prva() else ("", tile)
+    except Exception as e:  # noqa: BLE001
+        print(f"provjera {str(mint)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+        return "", ""
+
+
 # ---------- the whole public page (midcaps without a top 100 page) ------------------------------------------------------
 
 def _similar(p, lang):
@@ -804,7 +830,8 @@ TK = {
         rsp_h="Range", safe_h="Safety", safe_k="{ok} of {n} checks pass", safe_fail="Fails on: {x}.",
         safe_warn="Needs a look: {x}.", safe_ok="Every check passes.", safe_more="Every check with its value",
         more="More", parts={"sum": "summary", "safety": "every safety check", "stats": "statistics",
-                            "grad": "graduation", "calls": "influencer calls", "holders": "holders",
+                            "grad": "graduation", "pocetak": "how it started", "calls": "influencer calls",
+                            "holders": "holders",
                             "faq": "questions", "src": "data sources"}),
     "hr": dict(
         up="U zadnjih {n} dana cijena je porasla {p}.", dn="U zadnjih {n} dana cijena je pala {p}.",
@@ -815,7 +842,8 @@ TK = {
         rsp_h="Raspon", safe_h="Sigurnost", safe_k="{ok} od {n} provjera prolazi", safe_fail="Pada na: {x}.",
         safe_warn="Treba pogledati: {x}.", safe_ok="Sve provjere prolaze.", safe_more="Svaka provjera s vrijednošću",
         more="Više", parts={"sum": "sažetak", "safety": "sve sigurnosne provjere", "stats": "statistika",
-                            "grad": "bondanje", "calls": "pozivi influencera", "holders": "holderi",
+                            "grad": "bondanje", "pocetak": "početak tokena", "calls": "pozivi influencera",
+                            "holders": "holderi",
                             "faq": "pitanja", "src": "izvori podataka"}),
 }
 CALLS_MIN = 5          # a calls reason needs this many measured calls (never a share of a handful)
@@ -1191,21 +1219,24 @@ def page(slug, lang):
     verdict, reasons = presuda(lang, rsp, {"30d": promjena(px, 30), "7d": promjena(px, 7)}, cs, checks, flag, d.get("m"))
     stats = stats_html(d, lang, frozen)
     grad = graduation_html(mint, lang)
+    poc = pocetak_html(mint, lang)       # 21.12. (provjera): "" while the owner's switch is off
+    poc_t = pocetak_plocica(mint, lang) if poc else ("", "")
     more = vise_html(lang, (f"<p class=rq-sum>{summary}</p>" if summary else "")
-                     + (f"<div id=rug>{rug}</div>" if rug else "") + grad + stats
+                     + (f"<div id=rug>{rug}</div>" if rug else "") + grad + poc + stats
                      + ("" if frozen else interpret_html(d, lang) + opinion_html(op, d, lang))
                      + f"{calls_html(d, lang)}{scat}{inf_chips}{holders_html(d, lang)}{insiders_html(d, lang)}"
                      f"{lock_html(d, lang)}{feedback_public(mint, lang)}{_addr(mint, lang)}{faq_html}"
                      f"<p class=mut style='font-size:13px;margin-top:24px'>"
                      f"{t['upd'].format(d=time.strftime('%Y-%m-%d %H:%M', time.gmtime(p.get('updated') or d.get('ts') or 0)))}</p>",
                      (("sum",) if summary else ()) + (("safety",) if rug else ()) + (("grad",) if grad else ())
-                     + (("stats",) if stats else ()) + ("calls", "holders", "faq", "src"))
+                     + (("pocetak",) if poc else ()) + (("stats",) if stats else ()) + ("calls", "holders", "faq", "src"))
     body = (f"<style>{CSS}{TK_CSS}</style><section class=ph1><div class=crumb><a href={t['lb']}>{t['back']}</a></div>"
             f"<h1>{t['h1'].format(name=name, sym=sym) if name_raw.lower().lstrip('$') != sym_raw.lower().lstrip('$') else sym} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['sub']}</span></h1>"
             f"<p class=lead>{lead}</p>{B.updated(upd, lang)}</section>{note}"
             f"<div class=cards>{cards}</div>{pad_note(nw, hi, lang)}{presuda_html(verdict, reasons)}{ichart}"
-            + plocice_html(rsp.get("tile"), novcanici_html(mint, lang, sym=sym_raw), sigurnost_html(checks, lang, flag))
+            + plocice_html(poc_t[0], rsp.get("tile"), novcanici_html(mint, lang, sym=sym_raw),
+                           sigurnost_html(checks, lang, flag), poc_t[1])
             + more + f"{_similar(p, lang)}{B.next_links(lang, rug_link)}" + B.assets() + _graf_assets(ichart) + TK_JS)
     same = name_raw.lower().lstrip("$") == sym_raw.lower().lstrip("$")
     desc = t["desc_fdv" if fdv_only else "desc"].format(
@@ -1700,6 +1731,7 @@ def coin_extra(r, lang, p=None):
     d = dict(d, now=live_now(r, d.get("now")), holders=ho)
     frozen = None if p.get("active") else (p.get("out_ts") or p.get("updated") or d.get("ts"))
     return (f"<style>{CSS}</style>{stats_html(d, lang, frozen)}{graduation_html(r['mint'], lang)}"
+            + pocetak_html(r["mint"], lang)      # 21.12. (provjera): "" while the owner's switch is off
             + ("" if frozen else interpret_html(d, lang) + opinion_html(op, d, lang))
             + f"{holders_html(d, lang, top=True)}{insiders_html(d, lang)}{feedback_public(r['mint'], lang)}")
 

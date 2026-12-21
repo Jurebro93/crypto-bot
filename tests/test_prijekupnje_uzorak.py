@@ -163,6 +163,22 @@ def build(folder, now=NOW, glavni=None, stranice=True):
     return p
 
 
+def add_token(p, mint, name, created=G - DAY):
+    """One more graduation in a built world: the same creator wallet and the same ten first buyers as the token
+    under test. Returns its pool."""
+    pool = addr("pool-" + name)
+    con = sqlite3.connect(p["lt"])
+    add_pool(con, mint, pool, created, name=name)
+    con.execute("INSERT INTO creators VALUES (?,?,?,?,?)", (mint, "curve", CREATOR, 0, created + 600))
+    con.commit()
+    con.close()
+    f = sqlite3.connect(p["fb"])
+    f.executemany("INSERT INTO fb VALUES (?,?,?,?)", [(pool, i, w, created + i) for i, w in enumerate(W)])
+    f.commit()
+    f.close()
+    return pool
+
+
 def env(p):
     return {"LONGTAIL_DB": p["lt"], "PRIJEKUPNJE_DB": p["pk"], "PUBLIC_DB": p["pub"], "TOKENSTRANICE_DB": p["ts"],
             "HEAVY_NIGHT": ""}

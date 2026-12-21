@@ -2080,8 +2080,12 @@ def coin_page(slug, lang):
             f"{scat}{calls}{inf_chips}{extra}{addr}{faq_html}{_seo_extra(lambda S: S.more(r, lang, 'coin'))}")
     # 14.12.: the summary names the Graduation section when the page has one (the README sends judges to #bondanje)
     grad = ("grad",) if "id=bondanje" in (extra or "") else ()
+    # 21.12. (provjera): "How this token started" is in `extra` only with the owner's switch on (and a snapshot);
+    # its tile and its name in the summary follow the block, never without it
+    poc = ("pocetak",) if "id=pocetak>" in (extra or "") else ()
+    poc_t = _tp(lambda T: T.pocetak_plocica(r["mint"], lang), ("", "")) if poc else ("", "")
     more = _tp(lambda T: T.vise_html(lang, rest, (("sum",) if summary2 else ()) + ("safety", "calls")
-                                     + ((("stats",) + grad + ("holders",)) if extra else ()) + ("faq",)), rest)
+                                     + ((("stats",) + grad + poc + ("holders",)) if extra else ()) + ("faq",)), rest)
     body = (f"<section class=ph1><div class=crumb><a href={t['lb_path']}>{t['back']}</a></div>"
             f"<h1>{_icon(r['icon'], sym, r.get('mint'), 44)}{t['p_h1'].format(name=name, sym=sym)} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['p_sub']}</span></h1>"
@@ -2089,8 +2093,8 @@ def coin_page(slug, lang):
             + _tp(lambda T: T.frozen_note(snap, lang))
             + f"<div class=cards>{cards}</div>{zv.get('note') or ''}"
             + _tp(lambda T: f"<style>{T.TK_CSS}</style>" + T.presuda_html(verdict, reasons)) + charts
-            + _tp(lambda T: T.plocice_html(rsp.get("tile"), T.novcanici_html(r["mint"], lang, sym=r["symbol"]),
-                                           T.sigurnost_html(checks, lang)))
+            + _tp(lambda T: T.plocice_html(poc_t[0], rsp.get("tile"), T.novcanici_html(r["mint"], lang, sym=r["symbol"]),
+                                           T.sigurnost_html(checks, lang), poc_t[1]))
             + more
             + (f"<h2 class=s>{t['similar']}</h2><div class=chips>{sim}</div>" if sim else "")
             + B.next_links(lang, rug_link) + B.assets() + _tp(lambda T: T._graf_assets(charts)) + _tp(lambda T: T.TK_JS))
