@@ -16,10 +16,12 @@ import time
 from ui import i18n
 from ui.html import esc
 
-# The only segment of this feature that needs the dictionary (ui/i18n_en.json): the name of the menu row under Račun.
-# Everything else is written in both languages below and marked translate=no; the browser title is built from the
-# page's own name (the h1 is a translate=no name, so the title is looked up as "{0} · <site>", which exists).
-I18N = {"Upozorenja": "Alerts"}
+# The only segments of this feature that need the dictionary (ui/i18n_en.json): the name of the menu row under Račun,
+# bare and as the row's own segment (the row carries an inline span, so its key is "Upozorenja<1/>", as
+# "Postavke<1/>" beside "Postavke"). Everything else is written in both languages below and marked translate=no; the
+# browser title is built from the page's own name (the h1 is a translate=no name, so the title is looked up as
+# "{0} · <site>", which exists).
+I18N = {"Upozorenja": "Alerts", "Upozorenja<1/>": "Alerts<1/>"}
 MINT = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
 PATH = "/upozorenja"
 GUMB = "/upozorenja/gumb"
@@ -143,6 +145,7 @@ P = {
         "a_prazno": "Još nemaš nijedno upozorenje za raspon. Otvori token i dodirni „Javi mi za raspon”.",
         "a_link": "Tokeni koji su sada u rasponu",
         "novi": "{sim} ima novi raspon: od {lo} do {hi}. Traje od {od}.",
+        "novi_bio": "{sim} je {kad} dobio raspon od {lo} do {hi}.",
         "ispod": "Cijena tokena {sim} bila je ispod dna raspona i vratila se u njega ({kad}). Raspon: od {lo} do {hi}.",
         "iznad": "Cijena tokena {sim} bila je iznad vrha raspona i vratila se u njega ({kad}). Raspon: od {lo} do {hi}.",
         "ne_povratci": "Kako su dosad završavali rasponi (ne povratci):",
@@ -154,21 +157,29 @@ P = {
         "bn_1": "{sim}: {n} novčanik s popisa kupio ga je prvi put, od {kad1} do {kad2}.",
         "bn_2": "{sim}: {n} novčanika s popisa kupila su ga prvi put, od {kad1} do {kad2}.",
         "bn": "{sim}: {n} novčanika s popisa kupilo ga je prvi put, od {kad1} do {kad2}.",
+        "bs_1": "{sim}: {n} novčanik s popisa kupio ga je prvi put, {kad}.",
+        "bs_2": "{sim}: {n} novčanika s popisa kupila su ga prvi put, {kad}.",
+        "bs": "{sim}: {n} novčanika s popisa kupilo ga je prvi put, {kad}.",
         "b_mc": "Tržišna vrijednost kad smo vidjeli kupnju: {mc}.",
         "b_mc0": "Tržišnu vrijednost nismo izmjerili.",
         "b_prazno": "U zadnjih 48 sati nismo vidjeli nijednu prvu kupnju novčanika s popisa.",
+        "b_dio_1": "Danas prikazujemo samo dio kupnji: još {x} nije prikazana.",
+        "b_dio_2": "Danas prikazujemo samo dio kupnji: još {x} nisu prikazane.",
         "b_dio": "Danas prikazujemo samo dio kupnji: još {x} nije prikazano.",
         "b_dio0": "Danas prikazujemo samo dio kupnji iz zadnjih 48 sati.",
         "b_tko": "Novčanici",
         "u_da": "Što je bilo nakon takvih kupnji, od {od} do {do}: vidjeli smo ih {s}. Za {m} smo izmjerili ishod nakon "
                 "troška trgovanja: {k} u plusu, {l} u minusu. Za {x} nismo mogli izmjeriti (bez cijene ili likvidnosti).",
+        "u_nestalo": "Za {y} je cijena nestala nakon kupnje; njih ne brojimo ni u plus ni u minus.",
+        "u_td": "Kad isti token isti dan brojimo jednom: {tk} u plusu, {tl} u minusu.",
         "u_ne": "Još nemamo dovoljno izmjerenih kupnji da pokažemo što je bilo nakon njih.",
         "c1": "„Prvi put” znači prvi put otkako mjerimo kupnje tog novčanika.",
         "c2": "Ne vidimo svaku kupnju: neki novčanici s popisa nisu stalno praćeni.",
         "c3": "Broj u plusu ne govori koliko je tko zaradio ili izgubio.",
+        "c3b": "Svaku kupnju brojimo zasebno, i kad isti novčanik isti token kupi ponovno nakon više od jednog dana.",
         "citati": "Kako čitati",
         "c4": "Cijenu gledamo jednom na sat, pa upozorenje može kasniti do sat vremena i kratke izlete ne vidimo.",
-        "c5": "Brojimo samo završene raspone tokena koje smo tada pratili: {n} raspona na {t} tokena, od {od}. "
+        "c5": "Brojimo samo završene raspone tokena koje smo tada pratili: {n} {raspona} na {t} {tokena}, od {od}. "
               "Jedan token može imati više raspona.",
         "nfa": "Ovo su izmjerene činjenice, ne preporuka. Nije financijski savjet.",
         "novo": "novo",
@@ -180,6 +191,7 @@ P = {
         "a_prazno": "You have no range alert yet. Open a token and tap “Alert me on its range”.",
         "a_link": "Tokens in a range now",
         "novi": "{sim} has a new range: from {lo} to {hi}. Running since {od}.",
+        "novi_bio": "{sim} got a range from {lo} to {hi} on {kad}.",
         "ispod": "The price of {sim} was below the low of its range and came back into it ({kad}). "
                  "Range: from {lo} to {hi}.",
         "iznad": "The price of {sim} was above the high of its range and came back into it ({kad}). "
@@ -191,21 +203,26 @@ P = {
                  "not mean it will stay so.",
         "b1": "{sim}: 1 wallet from the list bought it for the first time, {kad}.",
         "bn": "{sim}: {n} wallets from the list bought it for the first time, from {kad1} to {kad2}.",
+        "bs": "{sim}: {n} wallets from the list bought it for the first time, {kad}.",
         "b_mc": "Market cap when we saw the buy: {mc}.",
         "b_mc0": "We did not measure the market cap.",
         "b_prazno": "In the last 48 hours we saw no first buy by a wallet from the list.",
+        "b_dio_1": "Today we show only a part of the buys: {x} more is not shown.",
         "b_dio": "Today we show only a part of the buys: {x} more are not shown.",
         "b_dio0": "Today we show only a part of the buys of the last 48 hours.",
         "b_tko": "Wallets",
         "u_da": "What happened after such buys, from {od} to {do}: we saw {s}. For {m} we measured the result after "
                 "trading cost: {k} in profit, {l} at a loss. {x} could not be measured (no price or liquidity).",
+        "u_nestalo": "For {y} the price disappeared after the buy; they are in neither count.",
+        "u_td": "Counting the same token on the same day once: {tk} in profit, {tl} at a loss.",
         "u_ne": "We do not have enough measured buys yet to show what happened after them.",
         "c1": "“First time” means the first time since we started measuring that wallet's buys.",
         "c2": "We do not see every buy: some wallets on the list are not tracked all the time.",
         "c3": "The number in profit does not say how much anyone made or lost.",
+        "c3b": "Every buy counts separately, also when the same wallet buys the same token again after more than a day.",
         "citati": "How to read this",
         "c4": "We look at the price once an hour, so an alert can be up to an hour late and we do not see short moves.",
-        "c5": "We count only ended ranges of tokens we tracked at the time: {n} ranges on {t} tokens, since {od}. "
+        "c5": "We count only ended ranges of tokens we tracked at the time: {n} {raspona} on {t} {tokena}, since {od}. "
               "One token can have several ranges.",
         "nfa": "These are measured facts, not a recommendation. Not financial advice.",
         "novo": "new",
@@ -259,16 +276,22 @@ def _sim(simbol, mint):
     return simbol or short(mint)
 
 
-def _dogadaj(e, j, uzorak_min):
-    """One stored range event as HTML: the sentence, then how ranges ended, from the counts stored WITH the event."""
+def _dogadaj(e, j, uzorak_min, sada_od=None):
+    """One stored range event as HTML: the sentence, then how ranges ended, from the counts stored WITH the event.
+    A return is dated by the price that was measured inside the range (cijena_ts), not by the evaluator's clock.
+    A "new range" speaks in the present only while that range is the token's live one (sada_od); otherwise it is
+    a dated fact in the past."""
     from raspon import recenice
     t = P[j]
     sim = _sim(e["simbol"], e["mint"])
     lo, hi = recenice.cijena(e["lo"], j), recenice.cijena(e["hi"], j)
     if e["vrsta"] == "povratak":
-        prva = t["iznad" if e["strana"] == "iznad" else "ispod"].format(sim=sim, kad=_kad(e["ts"], j), lo=lo, hi=hi)
-    else:
+        prva = t["iznad" if e["strana"] == "iznad" else "ispod"].format(sim=sim, kad=_kad(e.get("cijena_ts") or e["ts"], j),
+                                                                         lo=lo, hi=hi)
+    elif sada_od is not None and sada_od == e["od_ts"]:
         prva = t["novi"].format(sim=sim, lo=lo, hi=hi, od=_kad(e["od_ts"], j))
+    else:
+        prva = t["novi_bio"].format(sim=sim, lo=lo, hi=hi, kad=_kad(e["ts"], j))
     tok = {"povijest": {"zavrseno": e["tok_n"], "dolje": e["tok_dolje"], "gore": e["tok_gore"],
                         "izblijedio": e["tok_izblijedio"]}}
     druga = recenice.druga(tok, {"zavrseno": e["svi_n"], "dolje": e["svi_dolje"]}, j, uzorak_min)
@@ -295,7 +318,7 @@ def _a(con, user, j, now):
             sada = t["staro"].format(kad=_kad(r["izracun_ts"], j)) if r.get("izracun_ts") else ""
         else:
             sada = ((r or {}).get("recenice") or {}).get(j, [""])[0]
-        ev = "".join(_dogadaj(e, j, uzorak_min) for e in store.dogadaji(con, mint, 5))
+        ev = "".join(_dogadaj(e, j, uzorak_min, (r or {}).get("od_ts")) for e in store.dogadaji(con, mint, 5))
         out.append(f'<div class=upz-t><div class=upz-h><a href="/token/{esc(mint)}">{esc(_sim((r or {}).get("simbol") or simbol, mint))}</a>'
                    f'<form method=post action="{POSTS[1]}"><input type=hidden name=m value="{esc(mint)}">'
                    f'<button type=submit>{esc(T[j]["gumb_off"])}</button></form></div>'
@@ -313,15 +336,25 @@ def _mc(x, j):
 
 
 def _ucinak_html(u, j):
-    """The record line of the wallet list: numbers only from enough token-days, else that we have none yet."""
+    """The record line of the wallet list: numbers only from enough token-days, else that we have none yet.
+    A stored value of another shape (an older version, a hand edit) reads as "none yet", never as an error."""
     from raspon import recenice
     from upozorenja import novcanici
     t = P[j]
-    if not u or (u.get("token_dana") or 0) < novcanici.MIN_TOKEN_DANA or not u.get("od_ts") or not u.get("do_ts"):
+    try:
+        if (u.get("token_dana") or 0) < novcanici.MIN_TOKEN_DANA or not u.get("od_ts") or not u.get("do_ts"):
+            raise ValueError("not enough yet")
+        od, do = recenice.datum(u["od_ts"], j), recenice.datum(u["do_ts"], j)
+        s, m, k, x = (int(u[key]) for key in ("vidjeno", "izmjereno", "plus", "bez"))
+        y, td, tk = int(u.get("nestalo") or 0), int(u["token_dana"]), u.get("td_plus")
+        red = t["u_da"].format(od=od, do=do, s=s, m=m, k=k, l=m - k, x=x)
+        if y > 0:           # entered, then the price was gone: in neither count, and said so
+            red += " " + t["u_nestalo"].format(y=y)
+        if tk is not None:  # many wallets on one token on one day are one token-day
+            red += " " + t["u_td"].format(tk=int(tk), tl=td - int(tk))
+    except (AttributeError, KeyError, TypeError, ValueError):
         return f'<p class=mut>{esc(t["u_ne"])}</p>'
-    od, do = recenice.datum(u["od_ts"], j), recenice.datum(u["do_ts"], j)
-    return "<p class=mut>" + esc(t["u_da"].format(od=od, do=do, s=u["vidjeno"], m=u["izmjereno"], k=u["plus"],
-                                                  l=u["izmjereno"] - u["plus"], x=u["bez"])) + "</p>"
+    return "<p class=mut>" + esc(red) + "</p>"
 
 
 def _b(con, j, now):
@@ -345,7 +378,11 @@ def _b(con, j, now):
             kljuc = "bn"
             if j == "hr":
                 kljuc = "bn_1" if recenice._jedan(n) else "bn_2" if recenice._par(n) else "bn"
-            red = t[kljuc].format(sim="\0", n=n, kad1=_kad(ks[0][1], j), kad2=_kad(ks[-1][1], j))
+            kad1, kad2 = _kad(ks[0][1], j), _kad(ks[-1][1], j)
+            if kad1 == kad2:    # bought in the same minute (the usual case for this list): one time, not "from x to x"
+                red = t[kljuc.replace("bn", "bs")].format(sim="\0", n=n, kad=kad1)
+            else:
+                red = t[kljuc].format(sim="\0", n=n, kad1=kad1, kad2=kad2)
         red = esc(red).replace("\0", f'<a href="/token/{esc(tok["token"])}">{esc(sim)}</a>')
         mc = t["b_mc"].format(mc=_mc(tok["mcap"], j)) if tok["mcap"] else t["b_mc0"]
         tko = "".join(f'<div class=upz-w><a href="/wallet/{esc(w)}"><code>{esc(short(w))}</code></a>'
@@ -353,8 +390,14 @@ def _b(con, j, now):
         out.append(f'<div class=upz-t data-ts={max(k[1] for k in ks)}><p>{red}<span class=upz-n>{esc(t["novo"])}</span></p>'
                    f'<p class=mut>{esc(mc)}</p>'
                    f'<details><summary>{esc(t["b_tko"])} ({n})</summary>{tko}</details></div>')
-    if d["nije_prikazano"]:
-        out.append(f'<p class=mut>{esc(t["b_dio"].format(x=d["nije_prikazano"]))}</p>')
+    x = d["nije_prikazano"]
+    if x and not d.get("neprovjereno"):
+        kljuc = "b_dio"
+        if j == "hr":
+            kljuc = "b_dio_1" if recenice._jedan(x) else "b_dio_2" if recenice._par(x) else "b_dio"
+        elif x == 1:
+            kljuc = "b_dio_1"
+        out.append(f'<p class=mut>{esc(t[kljuc].format(x=x))}</p>')
     elif d["djelomicno"]:
         out.append(f'<p class=mut>{esc(t["b_dio0"])}</p>')
     out.append(_ucinak_html(novcanici.ucinak_citaj(con), j))
@@ -364,10 +407,15 @@ def _b(con, j, now):
 def _citati(j, b):
     from raspon import citaj, recenice
     t = P[j]
-    li = [t[k] for k in ("c1", "c2", "c3") if b and k in t] + [t["c4"]]
+    li = [t[k] for k in ("c1", "c2", "c3", "c3b") if b and k in t] + [t["c4"]]
     u = _kes(("ucinak",), citaj.ucinak) or {}
     if u.get("zavrseno") and u.get("tokena_s_rasponom") and u.get("od_ts"):
-        li.append(t["c5"].format(n=u["zavrseno"], t=u["tokena_s_rasponom"],
+        n, tn = u["zavrseno"], u["tokena_s_rasponom"]
+        if j == "hr":
+            raspona, tokena = "raspon" if recenice._jedan(n) else "raspona", "tokenu" if recenice._jedan(tn) else "tokena"
+        else:
+            raspona, tokena = "range" if n == 1 else "ranges", "token" if tn == 1 else "tokens"
+        li.append(t["c5"].format(n=n, t=tn, raspona=raspona, tokena=tokena,
                                  od=recenice.datum(u["od_ts"], j)).replace(".. ", ". "))
     return f'<h2 class=ms-h2>{esc(t["citati"])}</h2><ul>' + "".join(f"<li>{esc(x)}</li>" for x in li) + "</ul>"
 

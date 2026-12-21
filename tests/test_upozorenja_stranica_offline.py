@@ -368,12 +368,14 @@ class Page(RSP.Base):
         self.assertEqual(self.tick(NOW + 3900), 2)
         pg = self.both(now=NOW + 4000)
         hr, en = text(pg["hr"]), text(pg["en"])
-        kad = UI._kad(NOW + 3900, "hr")
+        # dated by the price we measured inside the range (5 minutes before the evaluator looked), not by its clock
+        self.assertNotIn(UI._kad(NOW + 3900, "hr"), hr)
+        kad = UI._kad(NOW + 3900 - 300, "hr")
         self.assertIn(f"Cijena tokena MIDA bila je ispod dna raspona i vratila se u njega ({kad}). "
                       "Raspon: od $0,01 do $0,014.", hr)
         self.assertIn(f"Cijena tokena PENG bila je iznad vrha raspona i vratila se u njega ({kad}). "
                       "Raspon: od $0,025 do $0,033.", hr)
-        kad = UI._kad(NOW + 3900, "en")
+        kad = UI._kad(NOW + 3900 - 300, "en")
         self.assertIn(f"The price of MIDA was below the low of its range and came back into it ({kad}). "
                       "Range: from $0.01 to $0.014.", en)
         self.assertIn(f"The price of PENG was above the high of its range and came back into it ({kad}). "
@@ -382,6 +384,27 @@ class Page(RSP.Base):
                       "kod svih praćenih tokena padom ispod dna završilo je 35 % raspona (14 od 40).", hr)
         self.assertIn("How ranges ended so far (not returns): We have not seen any range of this token end yet; across "
                       "all tracked tokens 35% of ranges ended with a drop below the low (14 of 40).", en)
+
+    def test_a_new_range_alert_of_a_range_that_ended_is_a_dated_fact(self):
+        self.follow(A)
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.012)])
+        self.tick(NOW)
+        od1, t1 = NOW + H, NOW + 2 * H
+        self.set([R(A, "MIDA", 0.011, 0.015, 0.012, od=od1, t=t1)])
+        self.assertEqual(self.tick(t1), 1)
+        pg = self.both(now=t1 + 60)                                            # that range is the live one: present tense
+        self.assertIn(f"MIDA ima novi raspon: od $0,011 do $0,015. Traje od {UI._kad(od1, 'hr')}.", text(pg["hr"]))
+        t2 = NOW + 9 * H
+        self.set([R(A, "MIDA", 0.020, 0.028, 0.024, od=NOW + 8 * H, t=t2)])
+        self.assertEqual(self.tick(t2), 1)
+        pg = self.both(now=t2 + 60)
+        hr, en = text(pg["hr"]), text(pg["en"])
+        self.assertIn(f"MIDA ima novi raspon: od $0,02 do $0,028. Traje od {UI._kad(NOW + 8 * H, 'hr')}.", hr)
+        self.assertNotIn("MIDA ima novi raspon: od $0,011", hr)                # the ended one is no longer "new" or "running"
+        self.assertIn(f"MIDA je {UI._kad(t1, 'hr')} dobio raspon od $0,011 do $0,015.", hr)
+        self.assertNotIn("MIDA has a new range: from $0.011", en)
+        self.assertIn(f"MIDA got a range from $0.011 to $0.015 on {UI._kad(t1, 'en')}.", en)
+        self.assertEqual(hr.count("Traje od"), 1)
 
     def test_at_most_five_alerts_a_token_newest_first(self):
         self.follow(A)
@@ -431,10 +454,25 @@ class Page(RSP.Base):
         con.close()
         UI._KES.clear()
         pg = self.both()
-        self.assertIn("Brojimo samo završene raspone tokena koje smo tada pratili: 277 raspona na 131 tokena, od 8.12. "
+        self.assertIn("Brojimo samo završene raspone tokena koje smo tada pratili: 277 raspona na 131 tokenu, od 8.12. "
                       "Jedan token može imati više raspona.", text(pg["hr"]))
         self.assertIn("We count only ended ranges of tokens we tracked at the time: 277 ranges on 131 tokens, since "
                       "8 Dec. One token can have several ranges.", text(pg["en"]))
+        for n, t, hr, en in ((1, 1, "1 raspon na 1 tokenu", "1 range on 1 token,"),
+                             (21, 2, "21 raspon na 2 tokena", "21 ranges on 2 tokens,"),
+                             (101, 21, "101 raspon na 21 tokenu", "101 ranges on 21 tokens,"),
+                             (11, 11, "11 raspona na 11 tokena", "11 ranges on 11 tokens,"),
+                             (40, 12, "40 raspona na 12 tokena", "40 ranges on 12 tokens,")):
+            con = sqlite3.connect(self.rdb)
+            con.execute("INSERT OR REPLACE INTO kv (k, v) VALUES ('ucinak', ?)",
+                        (json.dumps({"ts": NOW, "zavrseno": n, "dolje": 0, "tokena": 400, "tokena_s_rasponom": t,
+                                     "od_ts": 1796688000}),))
+            con.commit()
+            con.close()
+            UI._KES.clear()
+            pg = self.both()
+            self.assertIn(f"pratili: {hr}, od 8.12.", text(pg["hr"]))
+            self.assertIn(f"at the time: {en} since", text(pg["en"]))
 
     def test_get_writes_nothing(self):
         self.follow(A)
@@ -471,7 +509,8 @@ class Page(RSP.Base):
         miss0, _ = RSP.walk_en(base)
         self.assertEqual(sorted(set(miss) - set(miss0)), [])
         self.assertIn("<title>Alerts · MemeSonar</title>", out)
-        self.assertEqual(UI.I18N, {"Upozorenja": "Alerts"})                    # the menu row, the one pair
+        # the menu row: its name, and the row's own segment (the row carries an inline span)
+        self.assertEqual(UI.I18N, {"Upozorenja": "Alerts", "Upozorenja<1/>": "Alerts<1/>"})
 
 
 W = ["7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAs" + c for c in "ABCDEFGH"]
@@ -593,13 +632,53 @@ class WalletSection(Page):
             self.assertIn(f"Novčanici ({n})", hr)
             self.assertIn("Tržišna vrijednost kad smo vidjeli kupnju: 2,0 M $.", hr)
 
+    def test_wallets_that_bought_in_the_same_minute(self):
+        t = NOW - 2 * H - (NOW - 2 * H) % 60
+        for n, hr in ((2, "2 novčanika s popisa kupila su ga prvi put"), (5, "5 novčanika s popisa kupilo ga je prvi put")):
+            con = self.lstore.connect(self.ldb)
+            con.execute("DELETE FROM signal_mjera")                             # the test's own temporary database
+            con.commit()
+            con.close()
+            for i in range(n):
+                self.sig(W[i], T1, t + i * 7, symbol="SAME")
+            pg = self.both()
+            self.assertIn(f": {hr}, {UI._kad(t, 'hr')}.", text(pg["hr"]))
+            self.assertIn(f": {n} wallets from the list bought it for the first time, {UI._kad(t, 'en')}.", text(pg["en"]))
+            self.assertNotIn(" do " + UI._kad(t, "hr"), text(pg["hr"]))
+            self.assertNotIn(" to " + UI._kad(t, "en"), text(pg["en"]))
+
     def test_partial(self):
         toks = ["Tk" + c + "t" * 37 + "pump" for c in "abcdefgh"]
         for i, t in enumerate(toks):
             self.sig(W[0], t, NOW - (20 - i) * 600, symbol=f"P{i}")
         pg = self.both()
-        self.assertIn("Danas prikazujemo samo dio kupnji: još 3 nije prikazano.", text(pg["hr"]))
+        self.assertIn("Danas prikazujemo samo dio kupnji: još 3 nisu prikazane.", text(pg["hr"]))
         self.assertIn("Today we show only a part of the buys: 3 more are not shown.", text(pg["en"]))
+        for x, hr, en in ((1, "još 1 nije prikazana.", "1 more is not shown."),
+                          (5, "još 5 nije prikazano.", "5 more are not shown."),
+                          (21, "još 21 nije prikazana.", "21 more are not shown."),
+                          (12, "još 12 nije prikazano.", "12 more are not shown.")):
+            with mock.patch.object(self.UN, "nedavne", return_value={"tokeni": [], "nije_prikazano": x,
+                                                                     "djelomicno": True, "neprovjereno": False}):
+                pg = self.both()
+            self.assertIn("Danas prikazujemo samo dio kupnji: " + hr, text(pg["hr"]))
+            self.assertIn("Today we show only a part of the buys: " + en, text(pg["en"]))
+        # pairs nobody checked (beyond the lookup cap): "a part", without a number that would count repeats
+        con = self.lstore.connect(self.ldb)
+        con.execute("DELETE FROM signal_mjera")                                 # the test's own temporary database
+        con.commit()
+        con.close()
+        for i, t in enumerate(toks):
+            self.sig(W[i], t, NOW - 5 * D)
+            self.sig(W[i], t, NOW - 2 * H + i)
+        self.sig(W[0], T1, NOW - H, symbol="NEW")
+        with mock.patch.object(self.UN, "MAX_PAROVA", 5):
+            pg = self.both()
+        self.assertIn("NEW", text(pg["hr"]))
+        self.assertNotIn("Danas prikazujemo samo dio kupnji: još", text(pg["hr"]))
+        self.assertIn("Danas prikazujemo samo dio kupnji iz zadnjih 48 sati.", text(pg["hr"]))
+        self.assertNotIn("more are not shown", text(pg["en"]))
+        self.assertIn("Today we show only a part of the buys of the last 48 hours.", text(pg["en"]))
         with mock.patch.object(self.UN, "ID_PROZOR", 4):
             pg = self.both()
         self.assertIn("Danas prikazujemo samo dio kupnji iz zadnjih 48 sati.", text(pg["hr"]))
@@ -622,8 +701,58 @@ class WalletSection(Page):
                       text(pg["en"]))
         self.assertNotIn("%", text(pg["hr"]).split("Što je bilo nakon")[1].split("Kako čitati")[0])
 
+    def test_record_line_says_dead_tokens_and_token_days_apart(self):
+        od, do = self.UN.OD_TS + 3600, self.UN.OD_TS + 5 * D
+        self.record(ts=NOW, vidjeno=160, izmjereno=120, plus=101, bez=0, nestalo=40, otvoreno=0, token_dana=21,
+                    td_plus=2, od_ts=od, do_ts=do)
+        pg = self.both()
+        self.assertIn("Za 120 smo izmjerili ishod nakon troška trgovanja: 101 u plusu, 19 u minusu. Za 0 nismo mogli "
+                      "izmjeriti (bez cijene ili likvidnosti). Za 40 je cijena nestala nakon kupnje; njih ne brojimo ni u "
+                      "plus ni u minus. Kad isti token isti dan brojimo jednom: 2 u plusu, 19 u minusu.", text(pg["hr"]))
+        self.assertIn("101 in profit, 19 at a loss. 0 could not be measured (no price or liquidity). For 40 the price "
+                      "disappeared after the buy; they are in neither count. Counting the same token on the same day "
+                      "once: 2 in profit, 19 at a loss.", text(pg["en"]))
+        self.assertIn("Svaku kupnju brojimo zasebno, i kad isti novčanik isti token kupi ponovno nakon više od jednog "
+                      "dana.", text(pg["hr"]))
+        self.assertIn("Every buy counts separately, also when the same wallet buys the same token again after more than "
+                      "a day.", text(pg["en"]))
+        self.assertNotIn("%", text(pg["hr"]).split("Što je bilo nakon")[1].split("Kako čitati")[0])
+
+    def test_a_stored_record_of_another_shape_never_breaks_the_page(self):
+        od, do = self.UN.OD_TS + 3600, self.UN.OD_TS + 5 * D
+        for bad in ("x", [1, 2], {"token_dana": "many", "od_ts": od, "do_ts": do, "vidjeno": 1, "izmjereno": 1, "plus": 1,
+                                  "bez": 0},
+                    {"token_dana": 30, "od_ts": 1, "do_ts": 2},
+                    {"token_dana": 30, "od_ts": od, "do_ts": do, "vidjeno": 9, "izmjereno": None, "plus": 1, "bez": 0}):
+            con = self.lstore.connect(self.ldb)
+            US.kv_put(con, self.UN.UCINAK_K, bad)
+            con.commit()
+            con.close()
+            pg = self.both()
+            self.assertIn("Još nemamo dovoljno izmjerenih kupnji da pokažemo što je bilo nakon njih.", text(pg["hr"]), bad)
+            self.assertIn("We do not have enough measured buys yet", text(pg["en"]), bad)
+            self.assertIn("Nije financijski savjet.", text(pg["hr"]))
 
 
+
+EN_PROBE = """
+import json, sys
+sys.path.insert(0, %r)
+from ui import html as H, i18n, racun, upozorenja as UI
+st, _ = i18n._load()
+before = dict(st)
+st.update(UI.I18N)                      # the lane's pairs, added the way the integrator will add them
+i18n.LANG.set("en")
+calls = []
+def call(keys):
+    calls.append(list(keys))
+    raise RuntimeError("AI call")
+t, body = racun.page()
+out = i18n.translate(H.page(t, body, "/racun"), call=call)
+i = out.find('href="/upozorenja"')
+print(json.dumps({"row": out[i:i + 200], "missing": i18n.last_missing(), "calls": calls,
+                  "new": sorted(k for k in UI.I18N if k not in before)}))
+"""
 MENU_PROBE = """
 import json, sys
 sys.path.insert(0, %r)
@@ -650,6 +779,7 @@ class Menu(unittest.TestCase):
             r = subprocess.run([sys.executable, "-c", MENU_PROBE % root], env=env, capture_output=True, text=True, cwd=root)
             assert r.returncode == 0, r.stderr[-2000:]
             cls.out[mode] = json.loads(r.stdout)
+        cls.root = root
 
     def test_unset_and_admin_leave_the_menu_as_it_was(self):
         off = self.out[None]
@@ -672,6 +802,21 @@ class Menu(unittest.TestCase):
         self.assertEqual(on["str"], off["str"])                                # no card in the search list
         self.assertEqual(on["pages"], off["pages"])
         self.assertEqual(on["bar"], off["bar"])
+
+    def test_the_row_is_english_for_an_english_reader_with_the_lanes_pairs(self):
+        import subprocess
+        env = dict(os.environ, UPOZORENJA="1")
+        r = subprocess.run([sys.executable, "-B", "-c", EN_PROBE % self.root], env=env, capture_output=True, text=True,
+                           cwd=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        d = json.loads(r.stdout)
+        self.assertIn(">Alerts<", d["row"])
+        self.assertNotIn(">Upozorenja<", d["row"])
+        self.assertEqual(d["calls"], [])
+        with open(os.path.join(self.root, "ui", "i18n_en.json"), encoding="utf-8") as f:
+            have = json.load(f)
+        for k, v in UI.I18N.items():                                           # no clash with an existing entry
+            self.assertIn(have.get(k, v), (v,))
 
     def test_no_network_ai_or_sending_in_the_package(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
