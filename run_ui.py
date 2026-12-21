@@ -967,6 +967,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api":   # 27.11.: docs of the public API, every logged-in user, noindex like every app page
             from ui import javniapistr
             return self._send(200, page(*javniapistr.docs_page(), path).encode("utf-8"))
+        if path == "/tjedni-pregled":
+            # 21.12. (tjedno, ui/pregledstr.py): the weekly text for Substack. The OWNER only, checked here before
+            # anything is read; never cached. The page reads one small file; nothing is sent or posted from here
+            from trade import settings as tsettings
+            if not tsettings.is_owner(self.user):
+                body = ("<h1>🔒 Ovo nije za tvoj račun</h1><div class=card><p>Ovu stranicu vidi samo vlasnik.</p>"
+                        "<p><a href=/>← Na početnu</a></p></div>")
+                return self._send(403, page("Nemaš pristup", body, path).encode("utf-8"))
+            try:
+                from ui import pregledstr
+                html = page(*pregledstr.page(qs), path)
+            except Exception:
+                html = page("Greška", _error_html(), path)
+            return self._send(200, html.encode("utf-8"))
         if path in ("/prijave", "/prijave.csv"):
             # 28.11. (ui/cijene.py): early-access sign-ups and B2B enquiries. The OWNER only, checked here before
             # anything is read; never cached

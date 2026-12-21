@@ -678,5 +678,234 @@ class Job(Base):
             self.assertNotIn(word, src)
 
 
+# ---------- step 2: the owner's page and its route -----------------------------------------------------------------------
+
+def sample(start=S1, tries=1, **blocks):
+    """A stored week as build() writes it, with every block filled (hostile strings come through `blocks`)."""
+    d = P._blank(start, start + WEEK)
+    d["blocks"]["grad"] = {"done": True, "ok": True, "why": [{"code": "rupa", "h": 3}], "n": 1900, "live": 1700,
+                           "p24": 0.18, "n24": 1700, "gap_h": 3, "down": False}
+    d["blocks"]["prev"] = {"done": True, "ok": True, "why": [], "e1": start - WEEK, "e2": start, "p7": 0.026, "n7": 1650}
+    d["blocks"]["rug"] = {"done": True, "ok": True, "why": [{"code": "rug_preskocen", "c": 1}], "m": 1600, "k": 1100,
+                          "skipped": 1, "worst": {"name": "Moon Cat", "created_ts": start + 10 * H, "x": 250000.0,
+                                                  "min": 12, "p": 0.97}}
+    d["blocks"]["kol"] = {"done": True, "ok": True, "why": [], "n": 640, "t": 500, "a": 56, "up": 0.17, "loss": 0.23,
+                          "K": 2270, "N": 2740, "worst": {"h": "Misser_1", "n": 14, "k": 14}}
+    d["blocks"].update(blocks)
+    d.update(built=NOW, tries=tries, owner_only={"token": MINT})
+    return d
+
+
+class Page(Base):
+    def put(self, d, name=None):
+        os.makedirs(P.folder(), exist_ok=True)
+        with open(os.path.join(P.folder(), (name or d["monday"]) + ".json"), "w", encoding="utf-8") as f:
+            json.dump(d, f)
+
+    def test_empty_folder(self):
+        from ui import pregledstr as PS
+        title, body = PS.page({})
+        self.assertEqual(title, "Tjedni pregled")
+        self.assertIn("Još nema nijednog tjednog pregleda", body)
+        self.assertNotIn("<textarea", body)
+        self.assertFalse(os.path.exists(P.folder()))                   # a page view creates nothing
+
+    def test_markup_defaults_and_parameters(self):
+        from ui import pregledstr as PS
+        for i in range(6):
+            self.put(sample(S0 + i * WEEK))
+        newest = P.monday(S0 + 5 * WEEK)
+        _t, body = PS.page({})
+        order = ["<h1>Tjedni pregled za Substack</h1>", f"tjedan={newest}", ">EN</a>", "S imenima", "id=tp-naslov",
+                 "Kopiraj naslov", "<textarea id=tp-tekst", "Kopiraj tekst", "Pogledaj token prije objave",
+                 "Što nije ušlo i zašto", "Ovaj tekst nitko ne objavljuje umjesto tebe. Pročitaj ga, zalijepi u "
+                 "Substack i objavi sam.", "document.execCommand('copy')", "navigator.clipboard"]
+        at = [body.index(x) for x in order]
+        self.assertEqual(at, sorted(at))
+        self.assertEqual(len(set(re.findall(r"tjedan=(\d{4}-\d\d-\d\d)&amp;lang=en&amp;imena=0\"(?: class=on)?>\d", body))), 4)
+        self.assertNotIn(P.monday(S0), body)                           # only the last four weeks are linked
+        self.assertIn('value="MemeSonar weekly: 11 Jan 2027 to 17 Jan 2027"', body)   # English, the newest week
+        self.assertIn("One account missed clearly more than the rest.", body)          # names off
+        self.assertNotIn("Misser_1", body)
+        self.assertNotIn("Moon Cat", body)
+        self.assertIn(f'href="/token/{MINT}"', body)
+        self.assertEqual(body.count(MINT), 1)
+        self.assertIn("Skupljanje: 3 sati tog tjedna prošlo je bez ijednog novog tokena.", body)
+        self.assertIn("Rug: preskočeno kandidata: 1. Cijena prije pada nije potvrđena.", body)
+        for css in ("height:60vh", "font-size:16px", "min-height:44px", "width:100%", "flex-wrap:wrap"):
+            self.assertIn(css, body)
+        _t, hr = PS.page({"tjedan": "2026-12-14", "lang": "hr", "imena": "1"})
+        self.assertIn('value="MemeSonar tjedno: 14.12.2026. do 20.12.2026."', hr)
+        self.assertIn("@Misser_1", hr)
+        self.assertIn("Najveći: Moon Cat, bondao", hr)
+        self.assertIn("tjedan=2026-12-14&amp;lang=hr&amp;imena=0", hr)
+        # anything outside the fixed sets falls back to the defaults; a path is never built from the query
+        for qs in ({"tjedan": "../x"}, {"tjedan": "2026-11-30"}, {"tjedan": "2031-01-06"}, {"tjedan": "2026-12-14x"},
+                   {"lang": "de"}, {"imena": "yes"}, {"lang": ["hr"], "imena": ["1"], "tjedan": "../../etc/passwd"},
+                   {"tjedan": '"><script>'}):
+            with mock.patch.object(P, "load", wraps=P.load) as ld:
+                _t, got = PS.page(qs)
+            self.assertEqual(ld.call_args[0][0], os.path.join(P.folder(), newest + ".json"), qs)
+            if "lang" not in qs or qs["lang"] == "de":
+                self.assertEqual(got, body, qs)
+            self.assertNotIn("<script>'", got)
+            self.assertNotIn("passwd", got)
+
+    def test_no_rug_no_link_and_everything_in(self):
+        from ui import pregledstr as PS
+        d = sample()
+        d["blocks"]["rug"].update(worst=None, why=[])
+        d["blocks"]["grad"]["why"] = []
+        self.put(d)
+        _t, body = PS.page({})
+        self.assertNotIn("/token/", body)
+        self.assertNotIn(MINT, body)
+        self.assertIn("Sve je ušlo.", body)
+
+    def test_hostile_text_in_the_file_is_escaped(self):
+        from ui import pregledstr as PS
+        bad = '</textarea><script>alert(1)</script>"><img src=x onerror=1>'
+        d = sample()
+        d["blocks"]["rug"]["worst"]["name"] = bad
+        d["blocks"]["kol"]["worst"]["h"] = bad
+        d["blocks"]["grad"]["why"] = [{"code": "rupa", "h": bad}, {"code": bad}, bad]
+        d["blocks"]["rug"]["why"] = [{"code": "rug_preskocen", "c": bad}]
+        d["owner_only"] = {"token": bad}
+        self.put(d)
+        for qs in ({}, {"imena": "1"}, {"imena": "1", "lang": "hr"}):
+            _t, body = PS.page(qs)
+            self.assertNotIn("<img", body)
+            self.assertNotIn("alert(1)</script>", body)
+            self.assertEqual(body.count("</textarea>"), 1)
+            self.assertEqual(body.count("<script>"), 1)
+            self.assertNotIn("/token/", body)
+        self.assertIn("&lt;/textarea&gt;", PS.page({"imena": "1"})[1])
+        self.assertIn("One account missed clearly more than the rest.", PS.page({"imena": "1"})[1])   # not a handle
+        # a file that is not ours, or broken numbers, never breaks the page
+        with open(os.path.join(P.folder(), "2026-12-21.json"), "w", encoding="utf-8") as f:
+            f.write("{not json")
+        self.assertIn("ne može se pročitati", PS.page({})[1])
+        d = sample(S1 + WEEK)
+        d["blocks"]["kol"]["up"] = "x"
+        self.put(d)
+        self.assertIn("ne može se pročitati", PS.page({})[1])
+
+    def test_missing_lines(self):
+        from ui import pregledstr as PS
+        d = P._blank(S1, E1)
+        d["blocks"]["grad"] = {"done": False, "ok": True, "n": 5,
+                               "why": [{"code": "nedovrseno", "x": 25, "n": 30, "h": 24}]}
+        d["blocks"]["prev"] = {"done": True, "ok": False, "why": [{"code": "prvi_tjedan"}]}
+        d["blocks"]["rug"] = {"done": False, "ok": False, "why": [{"code": "stop"}]}
+        d["blocks"]["kol"] = {"done": False, "ok": False, "why": [{"code": "nema_baze", "what": "kol"}]}
+        got = PS.missing(d)
+        self.assertEqual(got[0], "Preživljavanje nakon jednog dana: očitanja još nisu stigla dovoljno daleko za 25 od "
+                                 "30 tokena.")
+        self.assertEqual(len(got), 5)
+        self.assertIn("pokušat će se ponovno sljedeće noći", got[-1])
+        d.update(final=True, tries=3)
+        self.assertIn("zaključen", PS.missing(d)[-1])
+        for line in got + PS.missing(d):                               # no internal constant is shown as a rule
+            self.assertNotIn("0,9", line)
+            self.assertNotIn("90 %", line)
+        codes = {"nema_baze", "greska", "stop", "nema_tokena", "nema_tokena_prije", "premalo", "nedovrseno", "rupa",
+                 "prvi_tjedan", "rug_nema_ocitanja", "rug_preskocen", "kol_nema"}
+        with open(P.__file__, encoding="utf-8") as f:
+            src = f.read()
+        used = set(re.findall(r'"code": "(\w+)"', src)) | set(re.findall(r'_failed\("(\w+)"', src))
+        self.assertEqual(used, codes)
+        for c in codes:
+            self.assertTrue(PS._why(c, {}), c)
+
+
+class Route(unittest.TestCase):
+    """Through run_ui: only the owner gets the page; everyone else is refused before anything is read."""
+
+    def setUp(self):
+        import importlib
+        import threading
+        import urllib.request
+        from league import profiles, roles
+        from league import store as lstore
+        from trade import settings
+        self.d = tempfile.mkdtemp()
+        self.mods = (lstore, settings, roles)
+        self.old = (lstore.DB, settings.DB, dict(os.environ))
+        lstore.DB, settings.DB = os.path.join(self.d, "league.db"), os.path.join(self.d, "trade.db")
+        os.environ.update(DATA_DIR=self.d, UI_USERS="Ivan,Jure", UI_PASS_IVAN="ivanpw", UI_PASS_JURE="jurepw",
+                          TRADE_OWNER="Jure", KOL_DB=os.path.join(self.d, "kol.db"))
+        for k in ("UI_ADMINS", "SITE_URL", "APP_URL", "UI_PASSWORD", "MCP_API_KEY"):
+            os.environ.pop(k, None)
+        profiles.reset_cache()
+        roles.reset_cache()
+        import run_ui
+        importlib.reload(run_ui)
+        self.ui = run_ui
+        self.srv = run_ui.ThreadingHTTPServer(("127.0.0.1", 0), run_ui.Handler)
+        self.srv.verbose = False
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a):
+                return None
+        self.opener = urllib.request.build_opener(NoRedirect)
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        lstore, settings, roles = self.mods
+        lstore.DB, settings.DB = self.old[0], self.old[1]
+        os.environ.clear()
+        os.environ.update(self.old[2])
+        roles.reset_cache()
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def call(self, path, data=None, cookie=""):
+        import urllib.error
+        import urllib.parse
+        import urllib.request
+        h = {"Cookie": cookie} if cookie else {}
+        if data is not None:
+            h["Origin"] = self.base
+            data = {**data, "_csrf": self.ui.csrf_token(cookie.split("=", 1)[1] if cookie else "")}
+        req = urllib.request.Request(self.base + path, headers=h,
+                                     data=urllib.parse.urlencode(data).encode() if data is not None else None)
+        try:
+            r = self.opener.open(req)
+        except urllib.error.HTTPError as e:
+            r = e
+        return r.code, r.headers, r.read().decode("utf-8", "replace")
+
+    def login(self, name, pw):
+        code, hdr, _ = self.call("/prijava", {"name": name, "pw": pw, "next": "/"})
+        self.assertEqual(code, 303)
+        return hdr["Set-Cookie"].split(";")[0]
+
+    def test_owner_only_and_nothing_read_for_anyone_else(self):
+        from ui import pregledstr as PS
+        os.makedirs(P.folder(), exist_ok=True)
+        with open(os.path.join(P.folder(), "2026-12-14.json"), "w", encoding="utf-8") as f:
+            json.dump(sample(), f)
+        jure, ivan = self.login("Jure", "jurepw"), self.login("Ivan", "ivanpw")
+        with mock.patch.object(PS, "page", side_effect=AssertionError("built")), \
+                mock.patch.object(P, "listing", side_effect=AssertionError("listed")), \
+                mock.patch.object(P, "load", side_effect=AssertionError("read")):
+            code, _h, body = self.call("/tjedni-pregled?tjedan=2026-12-14", cookie=ivan)
+            self.assertEqual(code, 403)
+            self.assertNotIn("MemeSonar weekly", body)
+            self.assertNotIn(MINT, body)
+            self.assertIn(self.call("/tjedni-pregled")[0], (302, 303, 401))            # logged out
+        code, hdr, body = self.call("/tjedni-pregled", cookie=jure)
+        self.assertEqual(code, 200)
+        self.assertIn("MemeSonar weekly: 14 Dec 2026 to 20 Dec 2026", body)
+        self.assertIn("Kopiraj tekst", body)
+        self.assertIn("noindex", (hdr.get("X-Robots-Tag") or "") + body)
+        code, _h, body = self.call("/tjedni-pregled?lang=hr&imena=1", cookie=jure)
+        self.assertIn("@Misser_1", body)
+        self.assertNotIn("/tjedni-pregled", self.call("/sitemap.xml")[2])
+        self.assertNotIn("tjedni-pregled", self.call("/robots.txt")[2])
+
+
 if __name__ == "__main__":
     unittest.main()
