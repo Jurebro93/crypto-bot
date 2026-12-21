@@ -1076,6 +1076,9 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:  # noqa: BLE001
                     _error_html()   # the traceback to the log under a reference; the tab says "try again"
                     return self._send(500, b"")
+                if AUTH and self.role != "admin":   # 21.12.: the mood rule (thresholds, weighting) only for an admin
+                    from ui import admstrip
+                    frag = admstrip.strip(frag)
                 return self._send(200, frag.encode("utf-8"))
         if path == "/tokenstranica/povratne":   # 15.11.: comments and votes of a token page, for this player
             from ui import tokenstranica

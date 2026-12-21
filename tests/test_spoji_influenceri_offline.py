@@ -725,6 +725,12 @@ class Http(unittest.TestCase):
             code, hdr, _ = call(path, cookie=jure)
             self.assertNotEqual(code, 303, path)
             self.assertIsNone(hdr.get("Location"), path)
+        # 21.12.: the fragment the Makro view fetches is cut for everyone but an admin (the mood rule is adm-only)
+        from makroinf import web as miweb
+        with mock.patch.object(miweb, "tab_html", lambda *a, **k: "<p>stav</p><p class='mi-rule adm-only'>PRAVILO</p>"):
+            for who in (ivan, mara):
+                self.assertEqual(call("/kol-makro/lista", cookie=who)[::2], (200, "<p>stav</p>"))
+            self.assertIn("PRAVILO", call("/kol-makro/lista", cookie=jure)[2])
 
 
 class Untouched(unittest.TestCase):

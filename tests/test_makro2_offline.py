@@ -585,6 +585,15 @@ class Views(Base):
         for s in ("Raspoloženje makro influencera", "Iz čega je izvučeno", "Teme dana", "Promjene stava",
                   "Po imovini", "Ponderirano točnošću", "Biblioteka", "55\u00a0/\u00a045 je neizvjesno"):
             self.assertIn(s, tab)
+        # 21.12. (val 2): the rule with its thresholds and the weighting is cut from every non-admin copy (ui/admstrip)
+        from ui import admstrip
+        self.assertEqual(tab.count("<p class='mi-rule adm-only'>Pravilo: "), 1)
+        cut = admstrip.strip(tab)
+        for s in ("Pravilo:", "je neizvjesno", "Ponderirano:", "jedan i pol", "adm-only"):
+            self.assertNotIn(s, cut, s)
+        for s in ("Raspoloženje makro influencera", "Iz čega je izvučeno", "Teme dana", "Promjene stava", "Po imovini",
+                  "Ponderirano točnošću", "Biblioteka", "href='/kol-makro/acct0'"):
+            self.assertIn(s, cut, s)                                     # the result and the evidence stay
         self.assertIn("<table class='mi-t nocols'>", tab)                # tidy tables, not the app's card switch
         self.assertIn("href='/kol-makro/acct0'", tab)
         self.assertRegex(tab, r"href='https://x\.com/acct\d+/status/\d+'")
