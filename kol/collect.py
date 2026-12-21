@@ -414,14 +414,24 @@ def skip_dead(con, handles, last, now, dcfg, owner=None):
     return kept, st
 
 
-def timeline_handles(con, cfg, now=None, stats=None):
+def timeline_handles(con, cfg, now=None, stats=None, dubina=False):
     """Accounts for the next timeline round: the live watchlist, then the core (best by the LOWER end of the score
     range, so a lucky newcomer does not push out a proven KOL), read every round; then the rest of the slots rotate
     through candidates not looked at in timeline.refresh_d days: who called a winner (2x in 24 h) early (not after
     it had already doubled) first, then who was first on a token. Every
-    author we ever saw gets a turn, so new KOLs are scored on all their calls, not only where we first saw them."""
+    author we ever saw gets a turn, so new KOLs are scored on all their calls, not only where we first saw them.
+    14.12. (val 2, x-dubina): with dubina=True (only timeline_twapi passes it) and a weekly decision in force
+    (kol/dubina_x.u_dubini; None before its date, so nothing below changes), the core is the depth set instead of
+    the best by score, and every other account is due once in timeline.tjedno_d days."""
     now = now or int(time.time())
     t = cfg["timeline"]
+    deep = None
+    if dubina:
+        try:
+            from kol import dubina_x
+            deep = dubina_x.u_dubini(con, cfg, now)
+        except Exception:  # noqa: BLE001 - no list: today's behaviour
+            deep = None
     last = {k[3:]: v for k, v in con.execute("SELECT target, last_ts FROM searches WHERE target LIKE 'tl:%'")}
     watch = [r[0] for r in con.execute("SELECT handle FROM watch ORDER BY score DESC")]
     rows = con.execute("""
@@ -439,11 +449,23 @@ def timeline_handles(con, cfg, now=None, stats=None):
     scored = sorted((r for r in rows if r[1] is not None and r[0] not in watch and r[0] not in rug),
                     key=lambda r: -_lower(r[2], r[1]))
     core = [r[0] for r in scored[:max(0, core_n - len(watch))]]
+    bots = {r[0] for r in con.execute("SELECT handle FROM kols WHERE COALESCE(bot, 0) = 1")}
     taken = set(watch) | set(core)
+    if deep is not None:   # 14.12. (val 2, x-dubina): the depth set is the core (compared in lowercase), no score core
+        try:
+            watch_l, bots_l = {w.lower() for w in watch if w}, {h.lower() for h in bots if h}
+            deep_core = [h for h in deep if h and h.lower() not in watch_l and h.lower() not in bots_l]
+            taken_l = watch_l | {h.lower() for h in deep_core}
+            deep_taken = set(watch) | set(deep_core) | {r[0] for r in rows if r[0].lower() in taken_l}
+            core, taken = deep_core, deep_taken
+        except Exception:  # noqa: BLE001 - a row this branch cannot read: today's list, not an empty round
+            deep = None
     # 9.11. (Jure: API calls only where a winner can be): an account with fewer than min_measured measured calls
     # after its first read is read every low_refresh_d days, not every round; half the 300 accounts a round had
     # under 5 measured calls and the round spent 20-30 min on them
     def refresh_d(r):
+        if deep is not None:   # outside depth everybody is checked weekly, ruggers included
+            return t.get("tjedno_d", 7)
         if r[0] in rug:
             return t.get("rug_refresh_d", 3)
         try:
@@ -459,7 +481,6 @@ def timeline_handles(con, cfg, now=None, stats=None):
     cand = [h for h in discover.graph_candidates(con, cfg) if h not in taken and h not in last]
     # well-known influencers from public lists (kol/stars_list.json): a fixed share of every round, least recently
     # read first, so a few hundred of them are sampled all day without pushing out the proven core
-    bots = {r[0] for r in con.execute("SELECT handle FROM kols WHERE COALESCE(bot, 0) = 1")}
     graph = cand[:t.get("graph_slots", 40)]
     # stars never take more than half of what is left after the core and graph candidates, so the rotation of
     # everyone else ("due") keeps its turn even with a few hundred listed stars
@@ -467,6 +488,9 @@ def timeline_handles(con, cfg, now=None, stats=None):
     # paid shillers from Nicholas's list (kol/shillers.json) share the same slots: read, measured, never promoted
     from kol import shillers
     pool = list(dict.fromkeys(discover.list_stars() + shillers.x_handles()))
+    if deep is not None:   # listed stars too: only those not read in tjedno_d days, and never a depth account twice
+        wk = t.get("tjedno_d", 7) * 86400
+        pool = [h for h in pool if h and h.lower() not in taken_l and now - (last.get(h) or 0) >= wk]
     stars = sorted((h for h in pool if h not in taken and h not in bots and h not in cand),
                    key=lambda h: last.get(h) or 0)[:min(t.get("stars_slots", 20), room // 2)]
     rest = [h for h in due if h not in stars][:max(0, room - len(stars))]
@@ -476,6 +500,9 @@ def timeline_handles(con, cfg, now=None, stats=None):
         out, st = skip_dead(con, out, last, now, t["mrtvi"])
         if stats is not None:
             stats.update(st)
+    if deep is not None and stats is not None:
+        stats["dubina_set"] = frozenset(taken_l)
+        stats["tjedno"] = sum(1 for h in out if h and h.lower() not in taken_l)
     return out
 
 
@@ -532,14 +559,19 @@ def timeline_twapi(con, cfg, get=None, now=None):
     if last and now - last[0] < t.get("every_min", 30) * 60:
         return 0
     dead = {}
-    handles = timeline_handles(con, dict(cfg, timeline=t), now, stats=dead)
+    # 14.12. (val 2, x-dubina): dubina=True; the depth list applies only from its date (kol/dubina_x.u_dubini)
+    handles = timeline_handles(con, dict(cfg, timeline=t), now, stats=dead, dubina=True)
     if not handles:
         return 0
+    deep_set = dead.get("dubina_set")   # None = the depth list is not in force: everything below is as before
     if dead:   # 11.11. (Jure, preporuka 4): who is read this round and who waits (skip_dead)
-        print(f"kol twitterapi: popis {len(handles)} računa: aktivnih {dead['aktivni']}, novih {dead['novi']}, "
-              f"vlasnikovih {dead['vlasnikovi']}, bez poziva {(t.get('mrtvi') or {}).get('dani', 14)} d: "
-              f"{dead['mrtvi_citani']} na redu (svakih {(t.get('mrtvi') or {}).get('svakih_h', 6)} h), "
-              f"{dead['mrtvi_preskoceni']} preskočeno", flush=True)
+        print(f"kol twitterapi: popis {len(handles)} računa: aktivnih {dead.get('aktivni', 0)}, novih "
+              f"{dead.get('novi', 0)}, vlasnikovih {dead.get('vlasnikovi', 0)}, bez poziva "
+              f"{(t.get('mrtvi') or {}).get('dani', 14)} d: "
+              f"{dead.get('mrtvi_citani', 0)} na redu (svakih {(t.get('mrtvi') or {}).get('svakih_h', 6)} h), "
+              f"{dead.get('mrtvi_preskoceni', 0)} preskočeno"
+              + (f", u dubini {len(handles) - dead.get('tjedno', 0)}, tjedna provjera {dead.get('tjedno', 0)}"
+                 if deep_set is not None else ""), flush=True)
     # accounts a budget-cut round did not reach go first next round, each from its own last read (not just since
     # the last round), so nobody is skipped for good and no posts fall in the gap
     try:
@@ -549,10 +581,24 @@ def timeline_twapi(con, cfg, get=None, now=None):
     pset = set(handles)
     first = [h for h in pending if h in pset]
     handles = first + [h for h in handles if h not in set(first)]
+    if deep_set is not None:   # 14.12. (val 2, x-dubina): with the ceiling binding, depth accounts are never behind the
+        # weekly backlog: pending depth, the other depth, pending weekly, the rest (a stable sort)
+        handles = sorted(handles, key=lambda h: not (h and h.lower() in deep_set))
     read = {k[3:]: v for k, v in con.execute("SELECT target, last_ts FROM searches WHERE target LIKE 'tl:%'")}
     round_since = last[0] if last else now - 6 * 3600
     per, n = t.get("per_query", 10), 0
     budget = paced_budget(cfg, now)
+    try:
+        from kol import dubina_x
+        capped = deep_set is not None or dubina_x.na_snazi(cfg, now)
+    except Exception:  # noqa: BLE001
+        capped = deep_set is not None
+    if capped:   # 14.12. (val 2, x-dubina): from the list's date, switch on, the job (timeline + weekly check) is held
+        # at the measured mean of 7.-13.12., also in a round that could not read the list and runs with today's
+        # list; raising the key is a spending decision of the owner
+        day_cap = float(t.get("dubina_dan_usd", 0.75))
+        frac = (int(now) % 86400) / 86400
+        budget = min(budget, day_cap, day_cap * frac + t.get("burst_usd", 0.03))
     cap = t.get("max_query_chars", 300)  # longer queries come back 400 Bad Request
     chunks, cur = [], []
     for h in handles:
@@ -578,9 +624,11 @@ def timeline_twapi(con, cfg, get=None, now=None):
             break
         since = max(now - 6 * 3600, min(read.get(h) or round_since for h in chunk)) - 300
         before = twapi.spent(con, now)
+        # a query made only of accounts outside depth is the weekly check: its own job name in the X budget line
+        job = "timeline" if deep_set is None or any(h.lower() in deep_set for h in chunk) else "tjedno"
         try:
             items = twapi.search(con, " OR ".join(f"from:{h}" for h in chunk), since, before + budget - tl_spent,
-                                 get=get, now=now, cat="otkrivanje", job="timeline")
+                                 get=get, now=now, cat="otkrivanje", job=job)
         except Exception as e:  # noqa: BLE001 - one bad query must not stop the round
             body = ""
             try:
