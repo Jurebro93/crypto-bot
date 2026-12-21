@@ -38,5 +38,6 @@
   "cobuy_min": 10,
   "follow_min_clusters": 2,
   "follow_size_sol": 0.1,
+  "popis": {"ukljuceno": false, "objavi": false, "svakih_d": 7, "kredita_noc": 12000, "kredita_tjedan": 24000, "stranica_token_max": 300, "rps": 2, "slaganje_x": 1.5, "slaganje_x_ostalo": 5.0, "_note_1412": "14.12. (val 2, revizija 8.12., prijedlog 8): tjedno brojanje svih holdera za tokene dubokog skupa (holderi/popis.py), samo noću. Oba prekidača su isključena: ukljuceno pali samo brojanje (mjeri se i upisuje u knjigu, stranice se ne mijenjaju), objavi tek nakon toga stavlja naš broj na stranice. Pali vlasnik, svaki posebno."},
   "_note_1511": "15.11. vlasnik: 'Možeš trošiti više Helius kredita ... i za ove nove tokene i volete koji ih drže, isto njih prati; uzet ću novi subscription 10 miliona' -> strop 60k/dan, profitabilni holderi svih midcapova (150), njihove kupnje svakih 6 h, praćenje prijenosa top 150"
 }

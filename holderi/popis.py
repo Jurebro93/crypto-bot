@@ -1,0 +1,513 @@
+"""Weekly holder count of the deep set (14.12., val 2, helius-poslovi; revizija 8.12., prijedlog 8: „Holderi dobivaju
+tjedno brojanje svih holdera").
+
+For every member of the deep set (kvaliteta/dubina) that has a stored record (zapis), once a week and only inside the
+night window, all token accounts with a balance are paged through Helius DAS getTokenAccounts (10 credits a page of
+1,000) and the distinct owners of each page are counted (the rule of hype/pulse.holder_count). Only the NUMBER is
+kept: no owner is stored, written or logged.
+
+    prolaz()            the job (run_holderi.py popis; the scheduler calls it every 20 minutes in the night window)
+    objavi_iz_knjige()  copies finished counts of the ledger into zapis.db `census` (no network), only with "objavi"
+    stanje()            prints the ledger (run_holderi.py popis-stanje; no network)
+
+Switches, holderi/config.json "popis" (only a JSON true turns one on; both ship OFF):
+    "ukljuceno"   the count itself. Off: no Helius call, nothing is written.
+    "objavi"      publication. Off: the census table stays empty, so every page, the API and the app answer exactly
+                  as before; the count is only measured and booked in the ledger.
+
+Hard caps (a config value can only lower them): NOC_MAX credits a night, TJEDAN_MAX in 7 days, STRANICA_MAX pages a
+token, RPS_MAX requests a second; the month's Helius brake (usage/heliuskocnica) halves or stops them; the night's
+Helius use of ALL jobs (usage/heliusnoc, 250,000) is checked before every token and an unreadable usage.db means no
+spend. A count cut by the window or a cap is never published.
+
+Ledger (holderi.db, created here): popis (mint, ts, n, stranica, kredita, stanje, napomena), one row per attempt:
+    gotov      complete and inside the agreement band of the record's number
+    sumnjivo   complete but outside the band (never published; repeated after a week)
+    prekinut   cut by the window or a cap (repeated the next night)
+    greska     the API failed twice (repeated the next night)
+
+This file is a module only: it is never started by its path (holderi/signal.py would shadow the standard library's
+signal for a script started inside holderi/).
+"""
+import json
+import os
+import sqlite3
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CFG = os.path.join(HERE, "config.json")
+PREFIX = "popis holdera: "
+SKRIPTA = "popis holdera"   # the name of these credits in the usage meter
+
+NOC_MAX = 12_000
+TJEDAN_MAX = 36_000
+STRANICA_MAX = 1_200
+RPS_MAX = 2
+STRANICA = 1000        # entries a page
+KREDITA_STR = 10       # credits a page (usage/meter.DAS_METHODS)
+TJEDAN_S = 7 * 86400
+PONOVI_S = 20 * 3600   # a token with a row of any state newer than this is not due
+OBJAVA_MAX_S = 7 * 86400
+ZADANO = {"ukljuceno": False, "objavi": False, "svakih_d": 7, "kredita_noc": 12000, "kredita_tjedan": 24000,
+          "stranica_token_max": 300, "rps": 2, "slaganje_x": 1.5, "slaganje_x_ostalo": 5.0}
+GOTOV, SUMNJIVO, PREKINUT, GRESKA = "gotov", "sumnjivo", "prekinut", "greska"
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS popis (mint TEXT NOT NULL, ts INTEGER NOT NULL, n INTEGER, stranica INTEGER,
+    kredita INTEGER, stanje TEXT, napomena TEXT, PRIMARY KEY (mint, ts));
+"""
+
+
+# ---------- config and paths -------------------------------------------------------------------------------------------
+
+def _broj(x, zadano, najvise=None):
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        v = float(zadano)
+    if isinstance(x, bool) or v != v or v < 0:
+        v = float(zadano)
+    return v if najvise is None else min(v, float(najvise))
+
+
+def config(path=None):
+    """The "popis" block of holderi/config.json over ZADANO, every cap cut to its code ceiling. A file that cannot be
+    read or a missing block: everything off."""
+    c = dict(ZADANO)
+    try:
+        with open(path or CFG, encoding="utf-8") as f:
+            raw = json.load(f).get("popis")
+        if isinstance(raw, dict):
+            c.update(raw)
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {"ukljuceno": c.get("ukljuceno") is True, "objavi": c.get("objavi") is True,
+            "svakih_d": max(1.0, _broj(c.get("svakih_d"), ZADANO["svakih_d"])),
+            "kredita_noc": int(_broj(c.get("kredita_noc"), ZADANO["kredita_noc"], NOC_MAX)),
+            "kredita_tjedan": int(_broj(c.get("kredita_tjedan"), ZADANO["kredita_tjedan"], TJEDAN_MAX)),
+            "stranica_token_max": int(_broj(c.get("stranica_token_max"), ZADANO["stranica_token_max"], STRANICA_MAX)),
+            "rps": max(0.1, _broj(c.get("rps"), ZADANO["rps"], RPS_MAX)),
+            "slaganje_x": max(1.0, _broj(c.get("slaganje_x"), ZADANO["slaganje_x"])),
+            "slaganje_x_ostalo": max(1.0, _broj(c.get("slaganje_x_ostalo"), ZADANO["slaganje_x_ostalo"]))}
+
+
+def putovi(paths=None):
+    """{"holderi_db", "zapis_db", "usage_db", "config", "lock"}; `paths` overrides (tests: temporary files only)."""
+    p = dict(paths or {})
+    if not p.get("holderi_db"):
+        from holderi import store
+        p["holderi_db"] = store.db_path()
+    if not p.get("zapis_db"):
+        from zapis import pisi
+        p["zapis_db"] = pisi.db_path()
+    if not p.get("usage_db"):
+        from usage import meter
+        p["usage_db"] = meter.DB
+    p.setdefault("config", CFG)
+    if not p.get("lock"):
+        p["lock"] = p["holderi_db"] + ".popis.lock"
+    return p
+
+
+# ---------- the seams the tests patch ----------------------------------------------------------------------------------
+
+def _skup():
+    """The members of the deep set, [{"mint", "symbol", ...}]; [] on any failure or before the first weekly decision."""
+    try:
+        from kvaliteta import dubina
+        return [r for r in dubina.skup() if r.get("mint")]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _ima_kljuc():
+    try:
+        from wallets import rpc
+        return bool(rpc.has_key())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _zadani_post(rps):
+    from wallets import rpc
+    rpc.LIMIT.set_rps(rps)   # one pace for this process (the pattern of insajderi/run.py)
+    return rpc.post
+
+
+def _flush():
+    try:
+        from usage import meter
+        meter.flush()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _kocnica(now, usage_db):
+    """1.0 / 0.5 / 0.0 of the month's Helius brake; 1.0 without a reading (the night guard below then decides: an
+    unreadable usage.db means no spend). Never creates a file."""
+    try:
+        if not os.path.isfile(usage_db):
+            return 1.0
+        from usage import heliuskocnica
+        return float(heliuskocnica.factor(now, usage_db))
+    except Exception:  # noqa: BLE001
+        return 1.0
+
+
+def _zapis(mint, path):
+    """The stored record of one token or None (no page shows a token without one)."""
+    try:
+        from zapis import citaj
+        return citaj.za_token(mint, path=path)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _zapis_con(path):
+    from zapis import pisi
+    return pisi.connect(path)
+
+
+# ---------- the ledger -------------------------------------------------------------------------------------------------
+
+def knjiga(path):
+    """A connection to holderi.db with the ledger table (30 s timeout; the caller closes it)."""
+    from holderi import store
+    con = store.connect(path)
+    con.executescript(SCHEMA)
+    return con
+
+
+def _knjiga_ro(path):
+    if not path or not os.path.isfile(path) or not os.path.getsize(path):
+        return None
+    con = None
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        con.execute("SELECT 1 FROM popis LIMIT 1")
+        return con
+    except sqlite3.Error:
+        if con is not None:
+            con.close()
+        return None
+
+
+def _zbroj(con, od):
+    return int(con.execute("SELECT COALESCE(SUM(kredita), 0) FROM popis WHERE ts >= ?", (int(od),)).fetchone()[0] or 0)
+
+
+def _upisi(path, mint, ts, n, stranica, kredita, stanje, napomena):
+    """One attempt into the ledger, in its own short transaction on its own connection. Raises when it cannot."""
+    con = knjiga(path)
+    try:
+        ts = int(ts)
+        while con.execute("SELECT 1 FROM popis WHERE mint = ? AND ts = ?", (mint, ts)).fetchone():
+            ts += 1   # the key is (mint, ts): an earlier row is never replaced
+        con.execute("INSERT INTO popis VALUES (?,?,?,?,?,?,?)",
+                    (mint, ts, n, int(stranica), int(kredita), stanje, napomena))
+        con.commit()
+    finally:
+        con.close()
+
+
+def _dospio(con, mint, now, svakih_d):
+    """Due: no gotov / sumnjivo row newer than svakih_d days minus 12 h AND no row of any state newer than 20 h."""
+    tjedan = now - (svakih_d * 86400 - 43200)
+    r = con.execute("SELECT 1 FROM popis WHERE mint = ? AND ((stanje IN (?, ?) AND ts > ?) OR ts > ?) LIMIT 1",
+                    (mint, GOTOV, SUMNJIVO, int(tjedan), int(now - PONOVI_S))).fetchone()
+    return r is None
+
+
+# ---------- one count --------------------------------------------------------------------------------------------------
+
+def _pitaj(post, params, spavaj):
+    """(result dict or None, answers received). One retry 5 s after an error answer or an exception."""
+    odgovora = 0
+    for pokusaj in (0, 1):
+        try:
+            a = post("getTokenAccounts", params)
+        except Exception:  # noqa: BLE001 - the text of a network error may carry the URL: never logged
+            a = None
+        if isinstance(a, dict):
+            odgovora += 1
+            res = a.get("result")
+            if "error" not in a and isinstance(res, dict):
+                return res, odgovora
+        if pokusaj == 0:
+            spavaj(5)
+    return None, odgovora
+
+
+def broji(mint, post, sat, max_stranica, max_kredita, spavaj=None):
+    """Count the holders of one token. -> {"n", "stranica", "kredita", "kraj"}; kraj: "kraj" (the count is complete),
+    "prozor" (the night window closed), "strop" (page or credit cap), "greska". Every answered request is booked
+    (10 credits), also a failed one. The page is dropped right after it is counted."""
+    from usage import heliusnoc
+    spavaj = spavaj or time.sleep
+    n, stranica, kredita = 0, 0, 0
+    kursor, nacin = None, None   # nacin: "kursor" or "stranica", decided by the first answer
+    while True:
+        if not heliusnoc.je_noc(sat()):
+            return {"n": n, "stranica": stranica, "kredita": kredita, "kraj": "prozor"}
+        if stranica >= max_stranica or kredita + KREDITA_STR > max_kredita:
+            return {"n": n, "stranica": stranica, "kredita": kredita, "kraj": "strop"}
+        params = {"mint": mint, "limit": STRANICA, "options": {"showZeroBalance": False}}
+        if nacin == "kursor":
+            params["cursor"] = kursor
+        elif nacin == "stranica":
+            params["page"] = stranica + 1
+        res, odgovora = _pitaj(post, params, spavaj)
+        kredita += odgovora * KREDITA_STR
+        if res is None:
+            return {"n": n, "stranica": stranica, "kredita": kredita, "kraj": "greska"}
+        racuni = res.get("token_accounts") or []
+        n += len({a.get("owner") for a in racuni if isinstance(a, dict) and a.get("owner")})
+        stranica += 1
+        dalje = res.get("cursor")
+        dug = len(racuni)
+        del racuni, res
+        if nacin is None:
+            nacin = "kursor" if dalje else "stranica"
+        if nacin == "kursor":
+            if not dug or not dalje:   # a short page is NOT the end in this mode
+                return {"n": n, "stranica": stranica, "kredita": kredita, "kraj": "kraj"}
+            kursor = dalje
+        elif dug < STRANICA:
+            return {"n": n, "stranica": stranica, "kredita": kredita, "kraj": "kraj"}
+
+
+def _slaze_se(n, r, src, cfg):
+    """The sanity band by the source of the record's number (counts of different sources count different things)."""
+    if n <= 0:
+        return False
+    if not r:
+        return True
+    x = cfg["slaganje_x"] if src in ("jup", "census") else cfg["slaganje_x_ostalo"]
+    return r / x <= n <= r * x
+
+
+# ---------- publication ------------------------------------------------------------------------------------------------
+
+def objavi_iz_knjige(now=None, paths=None, log=print, skup=None):
+    """For every current member of the deep set: its newest `gotov` count not older than 7 days goes into zapis.db
+    `census` when the census row is missing or older. No network. -> rows written (a locked zapis.db: one line, 0;
+    the next run tries again)."""
+    now = int(now or time.time())
+    p = putovi(paths)
+    clanovi = _skup() if skup is None else skup
+    kon = _knjiga_ro(p["holderi_db"])
+    if kon is None or not clanovi:
+        return 0
+    try:
+        novi = []
+        for c in clanovi:
+            r = kon.execute("SELECT n, ts FROM popis WHERE mint = ? AND stanje = ? AND ts >= ? AND n > 0 "
+                            "ORDER BY ts DESC LIMIT 1", (c["mint"], GOTOV, now - OBJAVA_MAX_S)).fetchone()
+            if r:
+                novi.append((c["mint"], int(r[0]), int(r[1])))
+    finally:
+        kon.close()
+    if not novi:
+        return 0
+    pisano = 0
+    try:
+        zc = _zapis_con(p["zapis_db"])
+        try:
+            for mint, n, ts in novi:
+                stari = zc.execute("SELECT ts FROM census WHERE chain = 'solana' AND mint = ?", (mint,)).fetchone()
+                if stari is None or int(stari[0] or 0) < ts:
+                    zc.execute("INSERT OR REPLACE INTO census (chain, mint, n, ts) VALUES ('solana', ?, ?, ?)",
+                               (mint, n, ts))
+                    pisano += 1
+            zc.commit()
+        finally:
+            zc.close()
+    except sqlite3.Error as e:
+        log(PREFIX + f"objava nije upisana ({type(e).__name__}), sljedeći prolaz pokušava ponovno")
+        return 0
+    if pisano:
+        log(PREFIX + f"objavljeno {pisano} brojanja u zapis tokena")
+    return pisano
+
+
+# ---------- the job ----------------------------------------------------------------------------------------------------
+
+def _ime(c):
+    return str(c.get("symbol") or c.get("name") or "?")
+
+
+def prolaz(now=None, log=print, post=None, paths=None, sat=None, spavaj=None):
+    """One run. Returns 0, or 1 when a paid count could not be booked (the run stops: no further paid call without a
+    booked row). `now` / `sat`: an epoch number / a function returning one (tests); `post`: wallets.rpc.post."""
+    from usage import heliusnoc, meter
+    if sat is None:
+        if now is None:
+            sat = time.time
+        else:
+            t0, n0 = time.time(), float(now)
+            sat = (lambda: n0 + (time.time() - t0))
+    now = int(sat())
+    p = putovi(paths)
+    cfg = config(p["config"])
+    if not cfg["ukljuceno"] and not cfg["objavi"]:
+        log(PREFIX + "isključeno")
+        return 0
+    try:
+        import fcntl
+        os.makedirs(os.path.dirname(os.path.abspath(p["lock"])), exist_ok=True)
+        brava = open(p["lock"], "w")
+        try:
+            fcntl.flock(brava, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            brava.close()
+            log(PREFIX + "drugi prolaz još radi, preskačem")
+            return 0
+    except (ImportError, OSError):
+        log(PREFIX + "brava nije dostupna, preskačem")
+        return 0
+    try:
+        return _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter)
+    finally:
+        brava.close()
+
+
+def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
+    clanovi = _skup()
+    if not clanovi:
+        log(PREFIX + "nema dubokog skupa")
+        return 0
+    if cfg["objavi"]:
+        objavi_iz_knjige(now, p, log, clanovi)
+    if not cfg["ukljuceno"]:
+        log(PREFIX + "brojanje isključeno")
+        return 0
+    if not heliusnoc.je_noc(now):
+        log(PREFIX + "izvan noćnog prozora")
+        return 0
+    if post is None and not _ima_kljuc():
+        log(PREFIX + "nema Helius ključa")
+        return 0
+    od = heliusnoc.noc_od(now)
+    do = heliusnoc.noc_do(now)
+    f = _kocnica(now, p["usage_db"])
+    strop_noc, strop_tj = int(cfg["kredita_noc"] * f), int(cfg["kredita_tjedan"] * f)
+    max_str = cfg["stranica_token_max"]
+    kon = knjiga(p["holderi_db"])
+    try:
+        noc0 = _zbroj(kon, od) if od is not None else 0
+        tj0 = _zbroj(kon, now - TJEDAN_S)
+        red, ceka_velik, bez_zapisa = [], 0, 0
+        for c in clanovi:
+            if not _dospio(kon, c["mint"], now, cfg["svakih_d"]):
+                continue
+            z = _zapis(c["mint"], p["zapis_db"])
+            if z is None:
+                bez_zapisa += 1
+                continue
+            try:
+                r = int(z.get("holders") or 0)
+            except (TypeError, ValueError):
+                r = 0
+            e = r // STRANICA + 2 if r > 0 else max_str   # no number: reserve the page cap
+            if e > max_str:
+                ceka_velik += 1
+                log(PREFIX + f"{_ime(c)}: oko {e} stranica je iznad stropa po tokenu ({max_str}), ne brojim")
+                continue
+            red.append((e, _ime(c), c["mint"], r, str(z.get("holders_src") or "")))
+    finally:
+        kon.close()
+    red.sort(key=lambda x: (x[0], x[1], x[2]))
+    noc, tj, prebrojano, izlaz, stao = noc0, tj0, 0, 0, None
+    if od is None or do is None:
+        stao = "noćni prozor nije određen"
+    elif f <= 0:
+        stao = "mjesečna Helius kočnica"
+    elif red and post is None:
+        post = _zadani_post(cfg["rps"])
+    i = 0
+    while stao is None and i < len(red):
+        e, ime, mint, r, src = red[i]
+        t = sat()
+        trazi = e * KREDITA_STR
+        _flush()
+        ost = heliusnoc.ostalo(t, p["usage_db"])
+        if trazi > strop_noc - noc:
+            stao = "noćni strop brojanja"
+        elif trazi > strop_tj - tj:
+            stao = "tjedni strop brojanja"
+        elif ost is None:
+            stao = "potrošnja noći nije čitljiva"
+        elif ost < trazi:
+            stao = "noćni strop svih Helius poslova"
+        elif not heliusnoc.je_noc(t):
+            stao = "noćni prozor se zatvorio"
+        elif do - t < e / cfg["rps"] * 1.5:
+            stao = "premalo vremena do kraja prozora"
+        if stao:
+            break
+        with meter.as_script(SKRIPTA):
+            b = broji(mint, post, sat, max_str, min(strop_noc - noc, strop_tj - tj, ost), spavaj)
+        opis = f"zapis {r} ({src or '-'})" if r else "zapis bez broja"
+        if b["kraj"] == "kraj":
+            stanje_ = GOTOV if _slaze_se(b["n"], r, src, cfg) else SUMNJIVO
+        elif b["kraj"] == "greska":
+            stanje_ = GRESKA
+        else:
+            stanje_ = PREKINUT
+            opis += "; prekid: " + ("prozor" if b["kraj"] == "prozor" else "strop")
+        try:
+            _upisi(p["holderi_db"], mint, sat(), b["n"], b["stranica"], b["kredita"], stanje_, opis)
+        except Exception as ex:  # noqa: BLE001
+            log(PREFIX + f"{ime}: brojanje nije upisano u knjigu ({type(ex).__name__}), stajem")
+            izlaz, stao = 1, "knjiga nije dostupna"
+            noc, tj = noc + b["kredita"], tj + b["kredita"]
+            break
+        noc, tj = noc + b["kredita"], tj + b["kredita"]
+        prebrojano += stanje_ == GOTOV
+        log(PREFIX + f"{ime}: {stanje_}, {b['n']:,} holdera, {b['stranica']} str., {b['kredita']:,} kr. ({opis})")
+        i += 1
+    if cfg["objavi"] and prebrojano:
+        objavi_iz_knjige(int(sat()), p, log, clanovi)
+    _flush()
+    svi = heliusnoc.potroseno(sat(), p["usage_db"])
+    ceka = len(red) - i + ceka_velik
+    log(PREFIX + f"noćas {noc:,}/{strop_noc:,} kr., 7 dana {tj:,}/{strop_tj:,} kr.; svi Helius poslovi noćas "
+                 f"{'?' if svi is None else format(svi, ',')}/{heliusnoc.STROP_NOC:,}; prebrojano {prebrojano}, "
+                 f"čeka {ceka}" + (f", bez zapisa {bez_zapisa}" if bez_zapisa else "")
+        + (f"; stao: {stao}" if stao and (i < len(red) or izlaz) else ""))
+    return izlaz
+
+
+# ---------- the ledger for a person ------------------------------------------------------------------------------------
+
+def stanje(now=None, paths=None, log=print):
+    """Prints the newest attempt per token (symbol, our count, the record's count and source, the ratio, state, pages,
+    credits, time) and the sums of tonight and of 7 days. No network, nothing is written."""
+    from usage import heliusnoc
+    now = int(now or time.time())
+    p = putovi(paths)
+    cfg = config(p["config"])
+    log(PREFIX + f"brojanje {'uključeno' if cfg['ukljuceno'] else 'isključeno'}, objava "
+                 f"{'uključena' if cfg['objavi'] else 'isključena'}")
+    kon = _knjiga_ro(p["holderi_db"])
+    if kon is None:
+        log(PREFIX + "knjiga je prazna")
+        return 0
+    try:
+        imena = {c["mint"]: _ime(c) for c in _skup()}
+        rows = kon.execute("SELECT p.mint, p.ts, p.n, p.stranica, p.kredita, p.stanje FROM popis p JOIN "
+                           "(SELECT mint, MAX(ts) AS ts FROM popis GROUP BY mint) z ON z.mint = p.mint AND z.ts = p.ts "
+                           "ORDER BY p.ts DESC").fetchall()
+        for mint, ts, n, stranica, kredita, st in rows:
+            z = _zapis(mint, p["zapis_db"]) or {}
+            r, src = z.get("holders"), z.get("holders_src") or "-"
+            ime = imena.get(mint) or z.get("symbol") or (mint[:6] + "…")
+            omjer = f"{n / r:.2f}x" if n and r else "-"
+            log(f"  {ime}: naše {n if n is not None else '-'}, zapis {r if r is not None else '-'} ({src}), omjer "
+                f"{omjer}, {st}, {stranica} str., {kredita} kr., {time.strftime('%d.%m. %H:%M', time.gmtime(ts))} UTC")
+        od = heliusnoc.noc_od(now)
+        log(PREFIX + f"noćas {_zbroj(kon, od) if od is not None else 0:,} kr., 7 dana "
+                     f"{_zbroj(kon, now - TJEDAN_S):,} kr., pokušaja ukupno "
+                     f"{kon.execute('SELECT COUNT(*) FROM popis').fetchone()[0]}")
+    finally:
+        kon.close()
+    return 0
