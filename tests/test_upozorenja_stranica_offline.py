@@ -9,8 +9,11 @@ per value of the switch; the texts of the page in both languages.
 Offline: temporary databases, a local server on a free port, no network."""
 import hashlib
 import importlib
+import json
 import os
+import re
 import shutil
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -18,6 +21,7 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -26,6 +30,8 @@ import test_raspon_stranice_offline as RSP  # noqa: E402
 import run_ui  # noqa: E402
 from league import roles  # noqa: E402
 from trade import settings  # noqa: E402
+from ui import i18n, upozorenja as UI  # noqa: E402
+from upozorenja import raspon as UR, store as US  # noqa: E402
 
 D, H, NOW = RSP.D, 3600, RSP.NOW
 A, P, F = RSP.A, RSP.P, RSP.F
@@ -148,7 +154,7 @@ class Http(unittest.TestCase):
             self.assertEqual(self.post("/upozorenja/ukljuci", name, {"m": A})[0], 404, name)
         code, _loc, body = self.get("/upozorenja", "Jure")
         self.assertEqual(code, 200)
-        self.assertIn("<h1>Upozorenja</h1>", body)
+        self.assertIn("<h1 class=ms-h1>Upozorenja</h1>", body)
         self.assertIn("Javi mi za raspon", self.get(f"/upozorenja/gumb?m={A}", "Jure")[2])
         code, _loc, body = self.post("/upozorenja/ukljuci", "Jure", {"m": A})
         self.assertEqual(code, 200)
@@ -188,6 +194,278 @@ class Http(unittest.TestCase):
             self.assertEqual(self.get("/prijave", "Jure")[0], 200, mode)
             self.assertEqual(self.get("/prijave", "Ana")[0], 403, mode)
             self.assertEqual(self.get("/racun", "Ana")[0], 200, mode)
+
+
+
+def boom(keys):
+    raise AssertionError(f"translation call: {keys}")
+
+
+def text(html):
+    """What a reader sees: no styles, scripts or tags."""
+    html = re.sub(r"<(style|script)\b.*?</\1>", " ", html, flags=re.S)
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+
+
+def R(mint, sym, lo, hi, px, od=NOW - 6 * D, t=NOW, **kw):
+    kw = {"izracun_ts": t - 600, "cijena_ts": t - 300, **kw}
+    return RSP.live(mint, sym, lo, hi, (px - lo) / (hi - lo), od=od, cijena=px, **kw)
+
+
+def param_words():
+    """Names and telling values of the internal parameters: none may be in a text of the page."""
+    from raspon import jezgra
+    from wallets import dokazani, kopirljivost, rang
+    words = {k for k in jezgra.parametri() if "_" in k}
+    for mod in (dokazani, rang, kopirljivost, UR):
+        words |= {k for k in vars(mod) if k.isupper() and "_" in k and len(k) > 5}
+    words |= {"_IZVAN", "RAZMAK_S", "threshold", "parametar", "parameter", "potvrda", "demo", "kopija", "kašnjenje",
+              "prag ", "ponder", "weight"}
+    return sorted(words)
+
+
+class Page(RSP.Base):
+    """ui/upozorenja.page on the fixtures of the range pages (A = MIDA and P = PENG in a range)."""
+
+    def setUp(self):
+        super().setUp()
+        from league import store as lstore
+        self.ldb = lstore.DB
+        self.lstore = lstore
+        self.old_mode = os.environ.get("UPOZORENJA")
+        os.environ["UPOZORENJA"] = "1"
+        UI._KES.clear()
+
+    def tearDown(self):
+        if self.old_mode is None:
+            os.environ.pop("UPOZORENJA", None)
+        else:
+            os.environ["UPOZORENJA"] = self.old_mode
+        UI._KES.clear()
+        super().tearDown()
+
+    def set(self, rows, **kw):
+        self.rebuild(rows, [], **kw)
+        UI._KES.clear()
+
+    def tick(self, now):
+        con = self.lstore.connect(self.ldb)
+        n = UR.tick_raspon(con, now, log=lambda *a, **k: None)
+        con.commit()
+        con.close()
+        return n
+
+    def both(self, user="Ana", now=NOW):
+        """{"hr": body, "en": body}; the English one must need no translation call."""
+        out = {"hr": UI.page(user, now)[1]}
+        tok = i18n.LANG.set("en")
+        try:
+            UI._KES.clear()
+            en = UI.page(user, now)[1]
+            self.assertEqual(i18n.translate(en, call=boom), en)
+            self.assertEqual(i18n.last_missing(), 0)
+            missing, _ = RSP.walk_en(en)
+            self.assertEqual(missing, [])
+        finally:
+            i18n.LANG.reset(tok)
+            UI._KES.clear()
+        out["en"] = en
+        self.check_texts(out)
+        return out
+
+    def check_texts(self, pg):
+        for j, html in pg.items():
+            t = text(html)
+            self.assertTrue(html.count("translate=no") >= 1 and f'<div class="ms-page upz" translate=no lang={j}>' in html)
+            self.assertNotIn("\u2014", html, j)                                  # no em dash
+            self.assertNotIn("\u2013", t, j)
+            for w in param_words():
+                self.assertNotIn(w.lower(), t.lower(), (j, w))
+            for v in ("6 h", "6 sati", "6 hours", "5 min", "citanje", "uzorak"):
+                self.assertNotIn(v, t, (j, v))
+            self.assertNotRegex(t, r"(?<![\d,.])1 ?%", j)                           # the module own margin
+            self.assertNotRegex(t, r"\b(Kupi|kupite|Buy|buy now|preporučujemo|we recommend)\b", j)
+        self.assertIn("Ovo su izmjerene činjenice, ne preporuka. Nije financijski savjet.", pg["hr"])
+        self.assertIn("These are measured facts, not a recommendation. Not financial advice.", pg["en"])
+        self.assertNotIn('"', text(pg["hr"]))                                   # Croatian quotes are „…”
+        self.assertNotIn("“", text(pg["hr"]))
+
+    def follow(self, mint, user="Ana", now=NOW):
+        self.assertEqual(UI.post("/upozorenja/ukljuci", {"m": mint}, user, now)[0], True)
+
+    def test_empty_state(self):
+        pg = self.both()
+        hr, en = text(pg["hr"]), text(pg["en"])
+        self.assertIn("Ovdje vidiš kad se tokenu za koji si uključio upozorenje cijena vrati u raspon i kad novčanik koji "
+                      "je prije dobro birao kupi novi token.", hr)
+        self.assertIn("Još nemaš nijedno upozorenje za raspon. Otvori token i dodirni „Javi mi za raspon”.", hr)
+        self.assertIn('<a href="/tokens?v=raspon">Tokeni koji su sada u rasponu</a>', pg["hr"])
+        self.assertIn("You have no range alert yet. Open a token and tap “Alert me on its range”.", en)
+        self.assertIn('<a href="/tokens?v=raspon">Tokens in a range now</a>', pg["en"])
+        self.assertNotIn("Tokeni za koje želiš upozorenje", hr)
+        self.assertIn("Kako čitati", hr)
+        self.assertIn("Cijenu gledamo jednom na sat, pa upozorenje može kasniti do sat vremena i kratke izlete ne vidimo.", hr)
+        self.assertIn("We look at the price once an hour, so an alert can be up to an hour late and we do not see short "
+                      "moves.", en)
+
+    def test_one_token_without_alerts_and_the_now_sentence(self):
+        self.follow(A)
+        pg = self.both()
+        hr, en = text(pg["hr"]), text(pg["en"])
+        self.assertIn("Tokeni za koje želiš upozorenje", hr)
+        self.assertIn("Tokens you get alerts for", en)
+        self.assertIn(f'<a href="/token/{A}">MIDA</a>', pg["hr"])
+        self.assertIn("Raspon od $0,01 do $0,014 traje 6 dana; cijena je sada oko sredine, na 35 % visine raspona.", hr)
+        self.assertIn("The range from $0.01 to $0.014 has lasted 6 days; the price is now around the middle, 35% of the "
+                      "way from the low to the high.", en)
+        self.assertIn(f'<form method=post action="/upozorenja/iskljuci"><input type=hidden name=m value="{A}">'
+                      "<button type=submit>Ne javljaj više</button></form>", pg["hr"])
+        self.assertIn("<button type=submit>Stop alerts</button>", pg["en"])
+        self.assertNotIn("upz-e", pg["hr"].split("</style>", 1)[1])            # no alert yet
+        self.assertNotIn("Još nemaš nijedno", hr)
+        # another user sees none of it
+        other = UI.page("Iva", NOW)[1]
+        self.assertNotIn("MIDA", other)
+        self.assertIn("Još nemaš nijedno upozorenje za raspon.", other)
+
+    def test_new_range_alert_with_the_record_stored_then(self):
+        self.follow(A)
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.012, zavrseno=3, dolje=1, gore=1, izblijedio=1)])
+        self.tick(NOW)
+        od = NOW - 2 * H
+        self.set([R(A, "MIDA", 0.011, 0.015, 0.012, od=od, zavrseno=3, dolje=1, gore=1, izblijedio=1)])
+        self.assertEqual(self.tick(NOW + 300), 1)
+        # the record changes later: the old alert still says what was known then
+        self.set([R(A, "MIDA", 0.011, 0.015, 0.012, od=od, zavrseno=9, dolje=8, gore=1, izblijedio=0)])
+        pg = self.both(now=NOW + 600)
+        hr, en = text(pg["hr"]), text(pg["en"])
+        self.assertIn(f"MIDA ima novi raspon: od $0,011 do $0,015. Traje od {UI._kad(od, 'hr')}.", hr)
+        self.assertIn(f"MIDA has a new range: from $0.011 to $0.015. Running since {UI._kad(od, 'en')}.", en)
+        self.assertRegex(UI._kad(od, "en"), r"^\d{1,2} [A-Z][a-z]{2} \d\d:\d\d UTC$")
+        self.assertIn("Ovaj token je prije imao 3 raspona: 1 je završio padom ispod dna, 1 probojem iznad vrha, 1 bez "
+                      "proboja; kod svih praćenih tokena padom ispod dna završilo je 35 % raspona (14 od 40).", hr)
+        self.assertIn("This token has had 3 earlier ranges: 1 ended with a drop below the low, 1 with a break above the "
+                      "high, 1 without a break; across all tracked tokens 35% of ranges ended with a drop below the low "
+                      "(14 of 40).", en)
+        self.assertNotIn("9 raspona", hr)
+        self.assertNotIn("Kako su dosad završavali", hr)                        # only under a return
+        self.assertIn(f"data-ts={NOW + 300}", pg["hr"])
+        # the token's own part of the record carries no percent while it has few ended ranges
+        own = re.search(r"Ovaj token je prije imao[^;.]*", hr).group(0)
+        self.assertNotIn("%", own)
+
+    def test_return_alerts_both_sides(self):
+        self.follow(A)
+        self.follow(P)
+        rows = lambda a, p, t: [R(A, "MIDA", 0.010, 0.014, a, t=t), R(P, "PENG", 0.025, 0.033, p, t=t)]  # noqa: E731
+        self.set(rows(0.012, 0.030, NOW))
+        self.tick(NOW)
+        self.set(rows(0.009, 0.035, NOW + 300))
+        self.assertEqual(self.tick(NOW + 300), 0)
+        self.set(rows(0.011, 0.031, NOW + 3900))
+        self.assertEqual(self.tick(NOW + 3900), 2)
+        pg = self.both(now=NOW + 4000)
+        hr, en = text(pg["hr"]), text(pg["en"])
+        kad = UI._kad(NOW + 3900, "hr")
+        self.assertIn(f"Cijena tokena MIDA bila je ispod dna raspona i vratila se u njega ({kad}). "
+                      "Raspon: od $0,01 do $0,014.", hr)
+        self.assertIn(f"Cijena tokena PENG bila je iznad vrha raspona i vratila se u njega ({kad}). "
+                      "Raspon: od $0,025 do $0,033.", hr)
+        kad = UI._kad(NOW + 3900, "en")
+        self.assertIn(f"The price of MIDA was below the low of its range and came back into it ({kad}). "
+                      "Range: from $0.01 to $0.014.", en)
+        self.assertIn(f"The price of PENG was above the high of its range and came back into it ({kad}). "
+                      "Range: from $0.025 to $0.033.", en)
+        self.assertIn("Kako su dosad završavali rasponi (ne povratci): Ovom tokenu još nismo vidjeli kraj nijednog raspona; "
+                      "kod svih praćenih tokena padom ispod dna završilo je 35 % raspona (14 od 40).", hr)
+        self.assertIn("How ranges ended so far (not returns): We have not seen any range of this token end yet; across "
+                      "all tracked tokens 35% of ranges ended with a drop below the low (14 of 40).", en)
+
+    def test_at_most_five_alerts_a_token_newest_first(self):
+        self.follow(A)
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.012)])
+        self.tick(NOW)
+        for i in range(1, 8):
+            t = NOW + i * 7 * H
+            self.set([R(A, "MIDA", 0.010 + i / 1000, 0.014 + i / 1000, 0.012 + i / 1000, od=t - H, t=t)])
+            self.assertEqual(self.tick(t), 1)
+        html = UI.page("Ana", NOW + 50 * H)[1]
+        ts = [int(x) for x in re.findall(r"data-ts=(\d+)", html)]
+        self.assertEqual(ts, [NOW + i * 7 * H for i in (7, 6, 5, 4, 3)])
+        self.assertNotIn("?t=", html)
+
+    def test_stale_token(self):
+        self.follow(A)
+        self.set([R(A, "MIDA", 0.010, 0.014, 0.012, t=NOW - 9 * H)])
+        pg = self.both()
+        kad = NOW - 9 * H - 600
+        self.assertIn(f"Podaci o rasponu ovog tokena su stari, zadnji izračun {UI._kad(kad, 'hr')}.", text(pg["hr"]))
+        self.assertIn(f"The range data of this token is old, last computed {UI._kad(kad, 'en')}.", text(pg["en"]))
+        self.assertNotIn("cijena je sada", text(pg["hr"]))
+
+    def test_twenty_tokens_and_the_cap_sentence_of_the_button(self):
+        mints = ["Cap" + "abcdefghijkmnopqrstuv"[i] + "c" * 36 + "pump" for i in range(21)]
+        self.set(RSP.default_rows() + [RSP.stanje(m, f"CAP{i}", "nema") for i, m in enumerate(mints)])
+        for i, m in enumerate(mints[:20]):
+            self.follow(m, now=NOW + i)
+        pg = self.both()
+        self.assertEqual(pg["hr"].count("<div class=upz-t>"), 20)
+        self.assertIn("Sada nije u rasponu i dosad mu nismo izmjerili nijedan.", text(pg["hr"]))
+        tok = i18n.LANG.set("en")
+        try:
+            en = UI.gumb("Ana", mints[20], "max")
+            self.assertIn("You have alerts on 20 tokens. That is the most. Turn one off to add another.", en)
+            self.assertEqual(i18n.translate(en, call=boom), en)
+            self.assertEqual(i18n.last_missing(), 0)
+        finally:
+            i18n.LANG.reset(tok)
+
+    def test_how_to_read_counts_the_ended_ranges(self):
+        con = sqlite3.connect(self.rdb)
+        con.execute("INSERT OR REPLACE INTO kv (k, v) VALUES ('ucinak', ?)",
+                    (json.dumps({"ts": NOW, "zavrseno": 277, "dolje": 212, "tokena": 400, "tokena_s_rasponom": 131,
+                                 "od_ts": 1796688000}),))
+        con.commit()
+        con.close()
+        UI._KES.clear()
+        pg = self.both()
+        self.assertIn("Brojimo samo završene raspone tokena koje smo tada pratili: 277 raspona na 131 tokena, od 8.12. "
+                      "Jedan token može imati više raspona.", text(pg["hr"]))
+        self.assertIn("We count only ended ranges of tokens we tracked at the time: 277 ranges on 131 tokens, since "
+                      "8 Dec. One token can have several ranges.", text(pg["en"]))
+
+    def test_get_writes_nothing(self):
+        self.follow(A)
+        self.tick(NOW)
+        before = sha(self.ldb)
+        mtime = os.stat(self.ldb).st_mtime_ns
+        with mock.patch.object(self.lstore, "connect", side_effect=AssertionError("a writing connection on GET")):
+            for user in ("Ana", "Iva", None):
+                UI.page(user, NOW)
+                UI.gumb(user, A)
+        self.assertEqual(sha(self.ldb), before)
+        self.assertEqual(os.stat(self.ldb).st_mtime_ns, mtime)
+        self.assertEqual([n for n in os.listdir(os.path.dirname(self.ldb)) if n.startswith("league.db-")], [])
+
+    def test_page_without_any_database(self):
+        os.remove(self.rdb)
+        UI._KES.clear()
+        html = UI.page("Ana", NOW)[1]
+        self.assertIn("Još nemaš nijedno upozorenje za raspon.", html)
+        self.assertFalse(os.path.exists(self.ldb) and os.path.getsize(self.ldb))
+
+    def test_whole_page_in_english_misses_only_the_title_pair(self):
+        self.follow(A)
+        whole = run_ui.page(*UI.page("Ana", NOW), "/upozorenja")
+        base = run_ui.page("Račun", "<p>x</p>", "/racun")
+        miss, _ = RSP.walk_en(whole)
+        miss0, _ = RSP.walk_en(base)
+        # the body adds no segment; what the page's name needs is the pair list the module states (UI.I18N), which
+        # the integrator writes into ui/i18n_en.json
+        self.assertLessEqual(set(miss) - set(miss0), set(UI.I18N))
+        self.assertEqual(UI.I18N, {"Upozorenja": "Alerts", "Upozorenja · MemeSonar": "Alerts · MemeSonar"})
+        from ui import html as H
+        self.assertEqual(H.logo(30)[1], "MemeSonar")
 
 
 if __name__ == "__main__":

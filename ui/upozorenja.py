@@ -16,6 +16,10 @@ import time
 from ui import i18n
 from ui.html import esc
 
+# The only two segments of this feature that go through the dictionary (ui/i18n_en.json): the name in the menu row
+# and the browser title of the page ("<name> · <site>", as "Postavke · MemeSonar"). Everything else is written in
+# both languages below and marked translate=no.
+I18N = {"Upozorenja": "Alerts", "Upozorenja · MemeSonar": "Alerts · MemeSonar"}
 MINT = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
 PATH = "/upozorenja"
 GUMB = "/upozorenja/gumb"
@@ -129,7 +133,172 @@ def post(path, form, user, now=None):
         con.close()
 
 
+# ---------- the page ---------------------------------------------------------------------------------------------------
+
+P = {
+    "hr": {
+        "uvod": "Ovdje vidiš kad se tokenu za koji si uključio upozorenje cijena vrati u raspon i kad novčanik koji je "
+                "prije dobro birao kupi novi token.",
+        "h2a": "Tokeni za koje želiš upozorenje",
+        "a_prazno": "Još nemaš nijedno upozorenje za raspon. Otvori token i dodirni „Javi mi za raspon”.",
+        "a_link": "Tokeni koji su sada u rasponu",
+        "novi": "{sim} ima novi raspon: od {lo} do {hi}. Traje od {od}.",
+        "ispod": "Cijena tokena {sim} bila je ispod dna raspona i vratila se u njega ({kad}). Raspon: od {lo} do {hi}.",
+        "iznad": "Cijena tokena {sim} bila je iznad vrha raspona i vratila se u njega ({kad}). Raspon: od {lo} do {hi}.",
+        "ne_povratci": "Kako su dosad završavali rasponi (ne povratci):",
+        "staro": "Podaci o rasponu ovog tokena su stari, zadnji izračun {kad}.",
+        "citati": "Kako čitati",
+        "c4": "Cijenu gledamo jednom na sat, pa upozorenje može kasniti do sat vremena i kratke izlete ne vidimo.",
+        "c5": "Brojimo samo završene raspone tokena koje smo tada pratili: {n} raspona na {t} tokena, od {od}. "
+              "Jedan token može imati više raspona.",
+        "nfa": "Ovo su izmjerene činjenice, ne preporuka. Nije financijski savjet.",
+        "novo": "novo",
+    },
+    "en": {
+        "uvod": "Here you see when a token you turned alerts on for comes back into its range and when a wallet that "
+                "picked well before buys a new token.",
+        "h2a": "Tokens you get alerts for",
+        "a_prazno": "You have no range alert yet. Open a token and tap “Alert me on its range”.",
+        "a_link": "Tokens in a range now",
+        "novi": "{sim} has a new range: from {lo} to {hi}. Running since {od}.",
+        "ispod": "The price of {sim} was below the low of its range and came back into it ({kad}). "
+                 "Range: from {lo} to {hi}.",
+        "iznad": "The price of {sim} was above the high of its range and came back into it ({kad}). "
+                 "Range: from {lo} to {hi}.",
+        "ne_povratci": "How ranges ended so far (not returns):",
+        "staro": "The range data of this token is old, last computed {kad}.",
+        "citati": "How to read this",
+        "c4": "We look at the price once an hour, so an alert can be up to an hour late and we do not see short moves.",
+        "c5": "We count only ended ranges of tokens we tracked at the time: {n} ranges on {t} tokens, since {od}. "
+              "One token can have several ranges.",
+        "nfa": "These are measured facts, not a recommendation. Not financial advice.",
+        "novo": "new",
+    },
+}
+CSS = """<style>
+.upz{max-width:640px}.upz .upz-t{border-bottom:1px solid var(--line);padding:14px 0}
+.upz .upz-h{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px}
+.upz .upz-h a{font-size:19px;font-weight:700;color:var(--fg);text-decoration:none;overflow-wrap:anywhere}
+.upz .upz-h button{all:unset;box-sizing:border-box;cursor:pointer;font-size:14px;color:var(--acc);padding:10px 0 10px 12px;white-space:nowrap}
+.upz p{margin:6px 0 0;font-size:15px;line-height:1.45;overflow-wrap:anywhere}.upz .mut{color:var(--mut)}
+.upz .upz-e{margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.upz .upz-e p:first-child{margin-top:0}.upz .upz-n{display:none;margin-left:6px;font-size:12px;font-weight:600;color:#fff;
+background:var(--acc);border-radius:999px;padding:1px 7px}.upz .upz-e.je-novo .upz-n{display:inline-block}
+.upz ul{margin:10px 0 0;padding-left:20px;font-size:15px;line-height:1.5}.upz li{margin:4px 0}
+.upz details{margin:6px 0 0;font-size:15px}.upz summary{cursor:pointer;color:var(--acc);min-height:32px}
+.upz .upz-w{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+</style>"""
+# "new" since the reader's last visit: a time kept in this browser only; the page works without it
+NOVO_JS = """<script>(function(){try{var k='upz_vidio',s=window.localStorage,z=parseInt(s.getItem(k)||'0',10),
+e=document.querySelectorAll('.upz [data-ts]');for(var i=0;i<e.length;i++){if(z&&parseInt(e[i].getAttribute('data-ts'),10)>z)
+e[i].classList.add('je-novo')}s.setItem(k,String(Math.floor(Date.now()/1000)))}catch(x){}})();</script>"""
+_KES = {}       # small in-process cache, 60 s: the "now" row of a token and the all-token record
+KES_S = 60
+
+
+def _kes(key, fn):
+    t = time.monotonic()
+    hit = _KES.get(key)
+    if hit and t - hit[0] < KES_S:
+        return hit[1]
+    if len(_KES) > 400:
+        _KES.clear()
+    try:
+        v = fn()
+    except Exception:  # noqa: BLE001 - a missing reading is shown as missing
+        v = None
+    _KES[key] = (t, v)
+    return v
+
+
+def _kad(ts, j):
+    """The time of an event, UTC (as the range block of the token page writes it)."""
+    from raspon import recenice
+    t = time.gmtime(ts)
+    return f"{recenice.datum(ts, j)} {t.tm_hour:02d}:{t.tm_min:02d} UTC"
+
+
+def _sim(simbol, mint):
+    from ui.html import short
+    return simbol or short(mint)
+
+
+def _dogadaj(e, j, uzorak_min):
+    """One stored range event as HTML: the sentence, then how ranges ended, from the counts stored WITH the event."""
+    from raspon import recenice
+    t = P[j]
+    sim = _sim(e["simbol"], e["mint"])
+    lo, hi = recenice.cijena(e["lo"], j), recenice.cijena(e["hi"], j)
+    if e["vrsta"] == "povratak":
+        prva = t["iznad" if e["strana"] == "iznad" else "ispod"].format(sim=sim, kad=_kad(e["ts"], j), lo=lo, hi=hi)
+    else:
+        prva = t["novi"].format(sim=sim, lo=lo, hi=hi, od=_kad(e["od_ts"], j))
+    tok = {"povijest": {"zavrseno": e["tok_n"], "dolje": e["tok_dolje"], "gore": e["tok_gore"],
+                        "izblijedio": e["tok_izblijedio"]}}
+    druga = recenice.druga(tok, {"zavrseno": e["svi_n"], "dolje": e["svi_dolje"]}, j, uzorak_min)
+    if e["vrsta"] == "povratak":
+        druga = t["ne_povratci"] + " " + druga
+    return (f'<div class=upz-e data-ts={int(e["ts"])}><p>{esc(prva)}<span class=upz-n>{esc(t["novo"])}</span></p>'
+            f'<p class=mut>{esc(druga)}</p></div>')
+
+
+def _a(con, user, j, now):
+    """Section A: (html, number of active tokens)."""
+    from raspon import citaj, jezgra
+    from upozorenja import store
+    t = P[j]
+    moji = store.prati(con, user) if con is not None else []
+    if not moji:
+        return (f'<p class=ms-hint>{esc(t["a_prazno"])}</p>'
+                f'<p><a href="/tokens?v=raspon">{esc(t["a_link"])}</a></p>'), 0
+    uzorak_min = int(jezgra.parametri().get("uzorak_min", 5))
+    out = [f'<h2 class=ms-h2 id=tokeni>{esc(t["h2a"])}</h2>']
+    for mint, simbol, _ts in moji[:store.MAX_PRATI]:
+        r = _kes(("tok", mint), lambda m=mint: citaj.za_token(m, now))
+        if r and r.get("status") == "zastarjelo":
+            sada = t["staro"].format(kad=_kad(r["izracun_ts"], j)) if r.get("izracun_ts") else ""
+        else:
+            sada = ((r or {}).get("recenice") or {}).get(j, [""])[0]
+        ev = "".join(_dogadaj(e, j, uzorak_min) for e in store.dogadaji(con, mint, 5))
+        out.append(f'<div class=upz-t><div class=upz-h><a href="/token/{esc(mint)}">{esc(_sim((r or {}).get("simbol") or simbol, mint))}</a>'
+                   f'<form method=post action="{POSTS[1]}"><input type=hidden name=m value="{esc(mint)}">'
+                   f'<button type=submit>{esc(T[j]["gumb_off"])}</button></form></div>'
+                   + (f"<p>{esc(sada)}</p>" if sada else "") + ev + "</div>")
+    return "".join(out), len(moji)
+
+
+def _b(con, j, now):
+    """Section B: buys by wallets from our list."""
+    return ""
+
+
+def _citati(j, b):
+    from raspon import citaj, recenice
+    t = P[j]
+    li = [t[k] for k in ("c1", "c2", "c3") if b and k in t] + [t["c4"]]
+    u = _kes(("ucinak",), citaj.ucinak) or {}
+    if u.get("zavrseno") and u.get("tokena_s_rasponom") and u.get("od_ts"):
+        li.append(t["c5"].format(n=u["zavrseno"], t=u["tokena_s_rasponom"],
+                                 od=recenice.datum(u["od_ts"], j)).replace(".. ", ". "))
+    return f'<h2 class=ms-h2>{esc(t["citati"])}</h2><ul>' + "".join(f"<li>{esc(x)}</li>" for x in li) + "</ul>"
+
+
 def page(user, now=None):
-    """(title, body) of the alerts page for one user."""
+    """(title, body) of the alerts page for one user. Read-only: league.db is opened with mode=ro, a GET writes
+    nothing. The body is in the reader's language and marked translate=no; only the title goes through the
+    dictionary (one pair)."""
+    from upozorenja import store
+    now = int(time.time() if now is None else now)
     j = _j()
-    return "Upozorenja", f"<div translate=no lang={j}><h1>{esc(T[j]['naslov'])}</h1></div>"
+    t = P[j]
+    con = store.ro()
+    try:
+        a, n = _a(con, user, j, now)
+        b = _b(con, j, now)
+    finally:
+        if con is not None:
+            con.close()
+    body = (CSS + f'<div class="ms-page upz" translate=no lang={j}><div class=ms-top><h1 class=ms-h1>{esc(T[j]["naslov"])}</h1></div>'
+            f'<p class=ms-hint>{esc(t["uvod"])}</p>' + (a + b if n else b + a) + _citati(j, bool(b))
+            + f'<p class=ms-hint>{esc(t["nfa"])}</p></div>' + NOVO_JS)
+    return "Upozorenja", body
