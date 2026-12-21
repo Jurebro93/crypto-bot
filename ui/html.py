@@ -198,6 +198,7 @@ VLASNIK = [
     _p("/tocnost", "🎯", "Točnost ocjena", "Izmjerena točnost svake ocjene na stranici.", "točnost tocnost ocjene mjerenje"),
     _p("/prijave", "📝", "Prijave i B2B upiti", "Upisi za rani pristup i B2B upiti.", "prijave rani pristup lista čekanja b2b upiti"),
     _p("/api-kljucevi", "🔑", "API ključevi", "Ključevi javnog API-ja po korisniku.", "api ključevi kljucevi javni api"),
+    _p("/tjedni-pregled", "🗞", "Tjedni pregled", "Tjedni tekst s brojkama za Substack.", "tjedni pregled substack tekst brojke"),
 ]
 # detail pages light up the menu item they belong to
 NAV_PREFIX = {"/bnb/": "/tokens", "/postavke": "/postavke", "/osobe": "/wallets", "/token/": "/tokens", "/tokens/": "/tokens", "/dugorocno": "/tokens", "/wallet/": "/wallets", "/outputs/": "/outputs", "/kol/": "/kol",
