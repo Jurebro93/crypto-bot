@@ -77,11 +77,15 @@ def ro(path=None):
 # ---------- kartica -----------------------------------------------------------------------------------------------------
 
 def upisi(con, mint, res, now=None):
-    """Store one answer of izracun.za_mint (the caller commits). Only the public part is kept."""
+    """Store one answer of izracun.za_mint (the caller commits). Only the public part is kept, and beside it
+    under "izv" which sources were there when it was computed (five booleans; the job reads them, no page does)."""
     from prijekupnje import izracun
+    javno = dict(res["javno"])
+    if res.get("izv") is not None:
+        javno["izv"] = res["izv"]
     con.execute("INSERT OR REPLACE INTO kartica (mint, ts, stanje, pool, grad_ts, javno, v) VALUES (?,?,?,?,?,?,?)",
                 (mint, int(time.time() if now is None else now), res["stanje"], res["pool"], res["grad_ts"],
-                 json.dumps(res["javno"], separators=(",", ":")), izracun.V))
+                 json.dumps(javno, separators=(",", ":")), izracun.V))
 
 
 def _red(r):

@@ -299,6 +299,77 @@ class Posao(U.World):
         self.assertIn("redaka 0,", _run(RP.prolaz, now=U.NOW + 20 * DAY, noc=False))
         self.assertTrue(RP.na_redu({"v": izracun.V + 1, "ts": U.NOW, "grad_ts": 0}, U.NOW, izracun.V))
 
+    def _svoj_svijet(self):
+        """A world of this test alone (it changes the source files), the environment pointing at it."""
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        p = U.build(tmp.name)
+        for patch in (mock.patch.dict(os.environ, U.env(p)), mock.patch.object(lt2, "NOT_SHOWN_FILE", p["ns"])):
+            patch.start()
+            self.addCleanup(patch.stop)
+        izracun._RATES.clear()
+        return p, tmp.name
+
+    def _red(self, p, mint):
+        con = sqlite3.connect(p["pk"])
+        try:
+            r = con.execute("SELECT stanje, javno, ts FROM kartica WHERE mint = ?", (mint,)).fetchone()
+        finally:
+            con.close()
+        return r[0], json.loads(r[1]), r[2]
+
+    def test_old_token_is_redone_once_when_its_missing_rows_arrive(self):
+        # 21.12. (review 1-PON-3): creator and first-buyer rows of an old pool still arrive later (night backlog);
+        # a row computed without them is redone when they are there, also past 14 days, and then left alone
+        p, _d = self._svoj_svijet()
+        con = sqlite3.connect(p["lt"])
+        con.execute("DELETE FROM creators WHERE token = ?", (U.VELIK,))       # this test's own fixture file
+        con.commit()
+        t1, t2 = U.G + 20 * DAY, U.G + 50 * DAY
+        _run(RP.prolaz, now=t1, noc=False)
+        self.assertEqual(self._red(p, U.VELIK)[0], "prazno")
+        self.assertIn("redaka 0,", _run(RP.prolaz, now=t1 + 2 * DAY, noc=False))      # nothing arrived: nothing redone
+        con.execute("INSERT INTO creators VALUES (?,?,?,?,?)", (U.VELIK, "curve", U.CREATOR2, 0, t1 + DAY))
+        con.commit()
+        con.close()
+        f = sqlite3.connect(p["fb"])
+        f.executemany("INSERT INTO fb VALUES (?,?,?,?)",
+                      [(U.addr("pool-velik"), i, w, U.G - 5 * DAY + i) for i, w in enumerate(U.W[:4])])
+        f.commit()
+        f.close()
+        self.assertIn("redaka 1,", _run(RP.prolaz, now=t2, noc=False))
+        stanje, javno, ts = self._red(p, U.VELIK)
+        self.assertEqual((stanje, ts, javno["fb"]["k"]), ("ok", t2, 4))
+        self.assertIsNotNone(javno["cr"])
+        self.assertIn("redaka 0,", _run(RP.prolaz, now=t2 + 2 * DAY, noc=False))      # complete now: never again
+
+    def test_old_token_is_redone_once_when_the_rates_or_the_buyer_file_appear(self):
+        # 21.12. (review 0-P7): what was missing at the one moment an old token is computed must not stay missing
+        p, d = self._svoj_svijet()
+        os.rename(os.path.join(d, lt2.CACHE_NAME), os.path.join(d, "x.json"))
+        os.rename(p["fb"], p["fb"] + ".x")
+        t1 = U.G + 20 * DAY
+        out = _run(RP.prolaz, now=t1, noc=False)
+        self.assertIn("stope ne, datoteka kupaca ne", out)
+        stanje, javno, _ts = self._red(p, U.MINT)
+        self.assertEqual((stanje, javno["cr"]["expected_died_24h"], javno["fb"]), ("ok", None, None))
+        self.assertIn("redaka 0,", _run(RP.prolaz, now=t1 + 2 * DAY, noc=False))
+        os.rename(os.path.join(d, "x.json"), os.path.join(d, lt2.CACHE_NAME))
+        os.rename(p["fb"] + ".x", p["fb"])
+        izracun._RATES.clear()
+        out = _run(RP.prolaz, now=t1 + 4 * DAY, noc=False)
+        self.assertIn("stope da, datoteka kupaca da", out)
+        self.assertNotIn("redaka 0,", out)
+        stanje, javno, _ts = self._red(p, U.MINT)
+        self.assertEqual(javno["cr"]["expected_died_24h"], 2)
+        self.assertEqual(javno["fb"]["k"], 10)
+        self.assertIsNotNone(javno["fb"]["base_n"])
+        self.assertIn("redaka 0,", _run(RP.prolaz, now=t1 + 6 * DAY, noc=False))
+        self.assertNotIn("izv", json.dumps(javno["cr"]) + json.dumps(javno["fb"]))
+        for w in U.ALL_WALLETS:
+            self.assertNotIn(w, json.dumps(javno))
+
     def test_caps(self):
         self.assertIn("redaka 2,", _run(RP.prolaz, now=U.NOW, noc=False, max_minta=2))
         self.assertIn("redaka 0,", _run(RP.prolaz, now=U.NOW, noc=False, budzet_s=-1))

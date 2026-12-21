@@ -189,6 +189,22 @@ def _kupci(fcon, pool, grad_ts, baza):
     return out
 
 
+def izvori(mint, pool, lcon, fcon, pcon, rates):
+    """Which sources were there for this token at this moment (21.12., review): {"stope", "datoteka", "baza",
+    "kreator", "kupci"}, all bool. Stored with the answer; the job reads it again later and redoes an old token
+    once when something that was missing has arrived (run_prijekupnje.dopuna). The same function on both sides,
+    so a redone row never asks to be redone for the same reason. Keyed reads only."""
+    def ima(con, sql, args=()):
+        try:
+            return con is not None and con.execute(sql, args).fetchone() is not None
+        except sqlite3.Error:
+            return False
+    return {"stope": bool(rates), "datoteka": fcon is not None,
+            "baza": ima(pcon, "SELECT 1 FROM baza LIMIT 1"),
+            "kreator": bool(lt2._creator_of(lcon, mint)[0]),
+            "kupci": ima(fcon, "SELECT 1 FROM fb WHERE pool = ? LIMIT 1", (pool,))}
+
+
 def _budzet(cons, sekundi):
     """Stop every read on these connections once `sekundi` have passed in total (SQLite progress handler)."""
     kraj = time.monotonic() + sekundi
@@ -205,7 +221,8 @@ def za_mint(mint, lcon, fcon, pcon, rates, web=False, now=None):
     """The answer for one token, or None when the tracker has no graduation pool for it.
 
     {"stanje": 'ok' | 'drugi_pool' | 'prazno', "pool", "grad_ts", "javno": {"cr": {...} | None, "fb": {...} | None},
-     "kreator_prevelik": bool, "kreator_ms": int}. `javno` is all a page may print; it holds no address.
+     "kreator_prevelik": bool, "kreator_ms": int, "izv": izvori(...)}. `javno` is all a page may print; it holds
+    no address.
     lcon / fcon / pcon: survival.db, hkfirstbuyers.db, prijekupnje.db (read-only is enough); fcon and pcon may be None.
     web=True (a page view): the lower creator bound and a total read budget of WEB_BUDZET_S; when it runs out
     Prekoracenje is raised and the caller shows nothing. Nothing is written here."""
@@ -233,6 +250,7 @@ def za_mint(mint, lcon, fcon, pcon, rates, web=False, now=None):
             fb = _kupci(fcon, pool, grad_ts,
                         (lambda g, t0: spremi.baza_za(pcon, g, t0)) if pcon is not None else None)
         out["javno"] = {"cr": cr, "fb": fb}
+        out["izv"] = izvori(mint, pool, lcon, fcon, pcon, rates)
         if cr is None and fb is None:
             out["stanje"] = PRAZNO
         if kraj is not None and time.monotonic() > kraj:

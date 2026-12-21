@@ -12,8 +12,9 @@
                                          sees the list before the public switch. Writes nothing.
 
 A token page gets a row only when the tracker has a graduation pool for it. A row is computed when it is missing or
-of another version, and again once a day while the token is younger than MLAD_D days after graduation; never later
-(the earlier tokens of its creator and first buyers are fixed at graduation; only their known outcomes move).
+of another version, and again once a day while the token is younger than MLAD_D days after graduation; later only
+once more when a source that was missing at that moment has arrived (see dopuna): the earlier tokens of its creator
+and first buyers are fixed at graduation; only their known outcomes move.
 Any error keeps the old rows.
 """
 import os
@@ -86,6 +87,21 @@ def na_redu(old, now, v):
     return now - (old.get("ts") or 0) >= PONOVI_S and now - grad < MLAD_D * 86400
 
 
+def dopuna(old, now, sada):
+    """21.12. (review): is an OLD token's row due once more because a source that was missing when it was computed
+    is there now? (The tracker's cache of month rates, the first-buyer file, the base, the token's creator row,
+    its first-buyer rows: the night read still brings rows of old pools.) At most once every PONOVI_S per token;
+    a row without the record of its sources is left alone. sada: () -> izracun.izvori(...) of this moment, asked
+    only when something was missing."""
+    if old is None or now - (old.get("ts") or 0) < PONOVI_S:
+        return False
+    bilo = (old.get("javno") or {}).get("izv")
+    if not isinstance(bilo, dict) or all(bilo.values()):
+        return False
+    ima = sada()
+    return any(ima.get(k) and not v for k, v in bilo.items())
+
+
 def _noc():
     """True inside the heavy jobs' night window (01-06 Zagreb), when one is set: this job never runs beside them."""
     try:
@@ -114,7 +130,7 @@ def prolaz(now=None, max_minta=MAX_MINTA, budzet_s=BUDZET_S, noc=None, rucno=Fal
         return 0
     pcon = None
     st = {"redaka": 0, "kreator": 0, "kupci": 0, "drugi_pool": 0, "kreator_prevelik": 0, "max_ms": 0, "baza": 0,
-          "greske": 0, "bez_poola": 0}
+          "greske": 0, "bez_poola": 0, "stope": False, "datoteka": fcon is not None}
     try:
         pcon = spremi.connect()
         if fcon is not None:
@@ -124,11 +140,14 @@ def prolaz(now=None, max_minta=MAX_MINTA, budzet_s=BUDZET_S, noc=None, rucno=Fal
                 st["greske"] += 1
                 _log(f"baza nije osvježena: {type(e).__name__}: {e}"[:200])
         rates = izracun.stope()
+        st["stope"] = bool(rates)
         for mint, _slug, _en in stranice(now):
             if st["redaka"] >= max_minta or time.monotonic() - t0 > budzet_s:
                 break
             try:
-                if not na_redu(spremi.red(pcon, mint), now, izracun.V):
+                old = spremi.red(pcon, mint)
+                if not na_redu(old, now, izracun.V) and not dopuna(old, now, lambda: izracun.izvori(
+                        mint, old.get("pool"), lcon, fcon, pcon, rates)):
                     continue
                 res = izracun.za_mint(mint, lcon, fcon, pcon, rates, now=now)
                 if res is None:               # not a tracked graduation: no row, the page stays silent
@@ -156,7 +175,7 @@ def prolaz(now=None, max_minta=MAX_MINTA, budzet_s=BUDZET_S, noc=None, rucno=Fal
     _log(f"redaka {st['redaka']}, s kreatorom {st['kreator']}, s kupcima {st['kupci']}, drugi_pool "
          f"{st['drugi_pool']}, kreator_prevelik {st['kreator_prevelik']}, najsporiji kreator {st['max_ms']} ms, "
          f"baza redaka {st['baza']}, bez poola {st['bez_poola']}, grešaka {st['greske']}, "
-         f"{time.monotonic() - t0:.1f} s")
+         f"stope {_dn(st['stope'])}, datoteka kupaca {_dn(st['datoteka'])}, {time.monotonic() - t0:.1f} s")
     return 0
 
 
