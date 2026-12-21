@@ -63,6 +63,10 @@ def _why(code, w):
     """One Croatian sentence for a stored reason; numbers only, never a name."""
     n, x, h, c = _int(w.get("n")), _int(w.get("x")), _int(w.get("h")), _int(w.get("c"))
     what = "nakon sedam dana" if h == 168 else "nakon jednog dana"
+    # 21.12. (review 0-T-D5): the sentence follows the count (1 sat, 2 sata, 5 sati); each form is one i18n entry
+    rupa = P._pl(h, "hr", (f"{h} sat tog tjedna prošao je", f"{h} sata tog tjedna prošla su",
+                           f"{h} sati tog tjedna prošlo je"))
+    presk = P._pl(c, "hr", (f"{c} kandidat preskočen", f"{c} kandidata preskočena", f"{c} kandidata preskočeno"))
     return {
         "nema_baze": ("Pozivi influencera: baza poziva nije dostupna." if w.get("what") == "kol"
                       else "Bondanja i rug: baza bondanih tokena nije dostupna."),
@@ -72,11 +76,12 @@ def _why(code, w):
         "nema_tokena_prije": "Tjedan prije: nije skupljen nijedan bondani token.",
         "premalo": f"Preživljavanje {what}: premalo tokena za pošten broj (n = {n}).",
         "nedovrseno": f"Preživljavanje {what}: očitanja još nisu stigla dovoljno daleko za {x} od {n} tokena.",
-        "rupa": f"Skupljanje: {h} sati tog tjedna prošlo je bez ijednog novog tokena.",
+        "rupa": f"Skupljanje: {rupa} bez ijednog novog tokena.",
         "prvi_tjedan": "Tjedan prije: pouzdano mjerimo tek od 7.12.2026., pa ovaj pregled nema broj za sedam dana.",
         "rug_nema_ocitanja": "Rug: za tokene tog tjedna nema minutnih očitanja.",
-        "rug_preskocen": f"Rug: {c} kandidata preskočeno jer cijena prije pada nije potvrđena.",
+        "rug_preskocen": f"Rug: {presk} jer cijena prije pada nije potvrđena.",
         "kol_nema": "Pozivi influencera: taj tjedan nema izmjerenih prvih poziva.",
+        "kol_malo": f"Pozivi influencera: taj tjedan je premalo izmjerenih prvih poziva za pošten postotak (n = {n}).",
     }.get(code)
 
 
@@ -125,6 +130,7 @@ def page(qs=None):
         return "Tjedni pregled", "".join(body) + note
     try:
         title, text = P.title(d, lang), P.text(d, lang, names)
+        why = missing(d)       # 21.12. (review 1-TJ-B5): a reason of the wrong shape gives the card, not an error page
     except Exception:  # noqa: BLE001
         body.append("<div class=card><p>Datoteka ovog tjedna ne može se pročitati.</p></div>")
         return "Tjedni pregled", "".join(body) + note
@@ -139,7 +145,6 @@ def page(qs=None):
     worst = (d["blocks"].get("rug") or {}).get("worst") if isinstance(d["blocks"].get("rug"), dict) else None
     if worst and isinstance(mint, str) and _MINT.match(mint):
         body.append(f'<p><a href="/token/{esc(mint)}">Pogledaj token prije objave</a></p>')
-    why = missing(d)
     body.append("<h2>Što nije ušlo i zašto</h2><div class=card>"
                 + ("<ul class=tp-why>" + "".join(f"<li>{esc(x)}</li>" for x in why) + "</ul>" if why
                    else "<p>Sve je ušlo.</p>") + "</div>")

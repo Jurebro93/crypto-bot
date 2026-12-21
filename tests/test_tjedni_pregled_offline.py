@@ -239,6 +239,21 @@ class Grad(Base):
         con.close()
         self.assertEqual((g["gap_h"], g["down"]), (0, False))
 
+    def test_hour_with_only_another_launchpad_is_not_a_gap(self):
+        """21.12. (review 0-T-D6): the collector wrote pools in every hour; the first 13 hours hold letsbonk only."""
+        for i in range(168):
+            self.alive(f"b{i:03d}", S1 + i * H + 30, lp="letsbonk", hours=2)
+            if i >= 13:
+                self.alive(f"p{i:03d}", S1 + i * H + 60, hours=2)
+        con = self.sro()
+        g, _rows = P.grad(con, S1, E1, NOW)
+        con.close()
+        self.assertEqual((g["n"], g["gap_h"], g["down"]), (155, 0, False))
+        self.assertNotIn("rupa", [w["code"] for w in g["why"]])
+        d = P._blank(S1, E1)
+        d["blocks"]["grad"] = g
+        self.assertNotIn(P.T["en"]["grad_down"], P.text(d, "en"))
+
     def test_seven_day_line_only_for_an_earlier_week_from_7_dec(self):
         self.week(start=S0, tag="p", hours=175)
         self.week(start=S1)
@@ -329,7 +344,72 @@ class Rug(Base):
         self.assertIsNone(P.clean_name("Total Scam Coin / SOL"))      # a label word: the sentence without a name
         self.assertIsNone(P.clean_name("@only / SOL"))
         self.assertIsNone(P.clean_name(None))
-        self.assertEqual(P.clean_name("A" * 90 + " / SOL"), "A" * 40)
+        self.assertEqual(P.clean_name("Ab " * 30 + " / SOL"), ("Ab " * 14)[:40])
+        self.assertEqual(len(P.clean_name("Moon " * 30 + " / SOL")), 39)
+
+    def test_name_that_is_an_address_or_a_link_is_no_name(self):
+        """21.12. (review 0-T-D2): an address, a link on any domain, hidden or look-alike characters."""
+        for bad in (MINT + " / SOL", "send SOL to 9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM now / SOL",
+                    "0x" + "ab" * 20 + " / SOL", "bit.ly/freemoney join t.co/abc / SOL",
+                    "\uff41\uff42\uff43\uff0e\uff43\uff4f\uff4d / SOL", "A" * 90 + " / SOL",
+                    "7xKX\u200btg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU / SOL", "pay me at cat.finance / SOL"):
+            self.assertIsNone(P.clean_name(bad), bad)
+        self.assertEqual(P.clean_name("\u202eevil\u200b\u2066 x / SOL"), "evil x")
+        self.assertEqual(P.clean_name("Moon/Cat v2.0 / SOL"), "Moon Cat v2.0")
+        self.assertEqual(P.clean_name("\uff2d\uff4f\uff4f\uff4e Cat / SOL"), "Moon Cat")
+        # a token named after its own mint: the stored file holds the address once, under owner_only, and no name
+        self.week()
+        self.dead("addr", S1 + 10 * H, at=0, name=MINT + " / SOL", token=MINT)
+        self.crash("addr", pre=4.0, bottom=0.01)
+        self.dead("addr2", S1 + 11 * H, at=0, name="send to 9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM / SOL")
+        self.crash("addr2", pre=3.0, bottom=0.01)
+        self.s.commit()
+        self.kro().close()
+        d = P.build((S1, E1), NOW)
+        with open(P.file_of(S1), encoding="utf-8") as f:
+            raw = f.read()
+        self.assertEqual(B58.findall(raw), [MINT])
+        self.assertEqual(raw.count(MINT), 1)
+        self.assertIsNone(d["blocks"]["rug"]["worst"]["name"])
+        for lang in ("en", "hr"):
+            t = P.text(d, lang, names=True)
+            self.assertEqual(B58.findall(t), [])
+            self.assertIn(P.T[lang]["rug_plain"][:12], t)
+
+    def test_locked_crash_read_is_an_error_not_a_skipped_candidate(self):
+        """21.12. (review 1-TJ-B3): a failed read of the biggest rug must not make a smaller one "the biggest"."""
+        import sqlite3
+
+        class Con:
+            def __init__(self, con, msg):
+                self.con, self.msg = con, msg
+
+            def execute(self, sql, *a):
+                if "pre_x, bottom_x FROM crash" in sql:
+                    raise sqlite3.OperationalError(self.msg)
+                return self.con.execute(sql, *a)
+
+            def close(self):
+                self.con.close()
+
+        self.rugs()
+        con = self.sro()
+        _g, rows = P.grad(con, S1, E1, NOW)
+        with self.assertRaises(sqlite3.OperationalError):
+            P.rug(Con(con, "database is locked"), rows, NOW)
+        r, _token = P.rug(Con(con, "no such table: crash"), rows, NOW)   # a table that is not there yet: no row
+        self.assertEqual((r["worst"], r["skipped"]), (None, 3))
+        con.close()
+        self.kro().close()
+        ro = P._ro
+        with mock.patch.object(P, "_ro", side_effect=lambda p: Con(ro(p), "database is locked") if p == self.sdb else ro(p)):
+            d = P.build((S1, E1), NOW)
+        self.assertEqual(d["blocks"]["rug"], {"done": False, "ok": False,
+                                              "why": [{"code": "greska", "what": "OperationalError"}]})
+        self.assertTrue(d["blocks"]["grad"]["done"])
+        self.assertEqual(d["owner_only"], {})
+        d = P.build((S1, E1), NOW + DAY)                               # the next night reads it
+        self.assertEqual((d["blocks"]["rug"]["worst"]["name"], d["blocks"]["rug"]["skipped"]), ("rb", 1))
 
 
 # ---------- step 1b: influencer calls ------------------------------------------------------------------------------------
@@ -365,9 +445,54 @@ class Kol(Base):
         self.call("one", "BBB", S1 + 2 * DAY, r24=-0.95)
         self.call("one", "CCC", S1 + 2 * DAY + 5, r24=0.04)
         self.call("one", "DDD", S1 + 3 * DAY, r24=N.LOSS_X)
+        for i in range(8):                                             # to the minimum for a percentage, and above
+            self.call("one", f"E{i}", S1 + 4 * DAY + i, r24=-0.5)
         k = self.run_kol()
-        self.assertEqual((k["n"], k["up"], k["loss"]), (4, 0.25, 0.5))
-        self.assertEqual((k["K"], k["N"]), (3, 4))
+        self.assertEqual((k["n"], k["up"], k["loss"]), (12, 1 / 12, 2 / 12))
+        self.assertEqual((k["K"], k["N"]), (11, 12))
+
+    def test_week_with_a_handful_of_calls_gets_no_percentage(self):
+        """21.12. (review 0-T-D3): 1 or 3 calls in the week print no share; the card says why."""
+        from ui import pregledstr as PS
+        for n in (1, 3, KS.MIN_CLEAN - 1):
+            self.k.execute("DELETE FROM calls")
+            for i in range(n):
+                self.call("one", f"A{i}", S1 + DAY + i, r24=0.5)
+            for i in range(30):                                        # plenty in the 30 days before the week
+                self.call("old", f"O{i}", S1 - DAY - i, r24=0.5)
+            k = self.run_kol()
+            self.assertEqual((k["ok"], k["done"], k["n"], k["up"], k["loss"], k["worst"]), (False, True, n, None, None, None))
+            self.assertEqual(k["why"], [{"code": "kol_malo", "n": n}])
+            d = P._blank(S1, E1)
+            d["blocks"]["kol"] = k
+            for lang in ("en", "hr"):
+                t = P.text(d, lang, names=True)
+                self.assertNotIn("%", t.replace("3%", "").replace("3 %", ""))
+                self.assertNotIn(P.T[lang]["kol_h"], t)
+            self.assertIn(f"Pozivi influencera: taj tjedan je premalo izmjerenih prvih poziva za pošten postotak (n = {n}).",
+                          PS.missing(d))
+        self.call("one", "Z", S1 + 2 * DAY, r24=0.5)                   # the minimum is reached
+        k = self.run_kol()
+        self.assertEqual((k["ok"], k["n"], k["up"]), (True, KS.MIN_CLEAN, 1.0))
+
+    def test_equal_accounts_are_not_named_by_luck(self):
+        """21.12. (review 0-T-D1): 56 accounts with 10 to 33 calls and the SAME true rate. A name must be rare (at
+        most 5 weeks in 100), whatever the rate. The rows go through kol() itself; only the read is replaced."""
+        import random
+        for p_up, seed in ((0.17, 1), (0.30, 2), (0.50, 3)):
+            rnd, named, runs = random.Random(seed), 0, 300
+            for _ in range(runs):
+                rows = []
+                for a in range(56):
+                    n = rnd.randint(10, 33)
+                    for i in range(n):
+                        ts = S1 + DAY + i if i < 3 else S1 - DAY - i
+                        rows.append((f"acc{a:02d}", f"T{a}_{i}", ts, 0.5 if rnd.random() < p_up else -0.3, "S"))
+                with mock.patch.object(N, "_clean", return_value=rows):
+                    k = P.kol(None, S1, E1, NOW)
+                self.assertEqual((k["ok"], k["a"]), (True, 56))
+                named += k["worst"] is not None
+            self.assertLessEqual(named, runs * 0.05, (p_up, named))
 
     def test_same_rate_everywhere_names_nobody(self):
         self.crowd()
@@ -461,7 +586,7 @@ class Build(Base):
                   "were not up a day later, after the same 3% trading cost. All accounts together: 132 of 252.",
                   "Not financial advice.", "How we measure: memesonar.app/graduation-survival"):
             self.assertIn(s, en)
-        for s in ("Pratili smo 31 pump.fun tokena koji su bondali u tjednu od 14.12.2026. do 20.12.2026.",
+        for s in ("Pratili smo 31 pump.fun token koji je bondao u tjednu od 14.12.2026. do 20.12.2026. Naš popis",
                   "Dan kasnije još je živjelo 65 % od 31 tokena",
                   "nakon sedam dana živjelo je 67 % od 30.",
                   "Najveći: Moon Cat, bondao 14.12.2026. u 10:00 UTC. Vrijedio je oko 250.000 $ tik prije pada, 12 "
@@ -515,6 +640,69 @@ class Build(Base):
         self.assertEqual((P._num(5473, "en"), P._num(5473, "hr")), ("5,473", "5.473"))
         self.assertEqual((P._about(1234567, "en"), P._about(86400, "hr"), P._about(42, "en")),
                          ("1,200,000", "86.000", "42"))
+
+    def test_no_double_full_stop_in_any_text(self):
+        """21.12. (reviews 0-T-D4, 1-TJ-B2): the Croatian date ends with a full stop, the sentence must not add one."""
+        self.full()
+        d = P.build((S1, E1), NOW)
+        for src in (d, sample()):
+            for lang in ("en", "hr"):
+                for names in (False, True):
+                    self.assertNotIn("..", P.text(src, lang, names))
+                self.assertNotIn("..", P.title(src, lang))
+        self.assertIn("u tjednu od 14.12.2026. do 20.12.2026. Naš popis", P.text(d, "hr"))
+
+    def test_words_follow_the_count(self):
+        """21.12. (review 0-T-D5): 1, 2-4 and 5+ in Croatian (11-14 as 5+, 21 as 1, 22 as 2), 1 and more in English."""
+        got = {n: P._pl(n, "hr", ("a", "b", "c")) for n in (0, 1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111, 112, 1234)}
+        self.assertEqual("".join(got.values()), "cabbcccc" + "abc" + "accb")
+        self.assertEqual([P._pl(n, "en", ("a", "b", "c")) for n in (0, 1, 2, 11, 21)], ["c", "a", "c", "c", "c"])
+        self.assertEqual({k: len(v) for k, v in P.W["en"].items()}, {k: 3 for k in P.W["hr"]})
+
+        def text(lang, n=1900, k=1100, m=12, calls=640, toks=500, accs=56, wn=14, wk=14, K=2270, N=2740, worst=True):
+            d = sample()
+            d["blocks"]["grad"]["n"] = n
+            d["blocks"]["rug"]["k"] = k
+            d["blocks"]["rug"]["worst"]["min"] = m
+            d["blocks"]["kol"].update(n=calls, t=toks, a=accs, K=K, N=N,
+                                      worst={"h": "Misser_1", "n": wn, "k": wk} if worst else None)
+            return P.text(d, lang, names=True)
+        hr = {n: text("hr", n=n, k=n, m=n, calls=n, toks=n, wn=n, wk=n) for n in (1, 2, 5, 11, 21, 22)}
+        for n, tok, fell, mins, calls, toks, ncalls, were in (
+                (1, "token koji je bondao", "se srušio u prvih šest sati i nije se oporavio", "minutu", "prvi poziv",
+                 "tokenu", "prvog poziva", "nije bio"),
+                (2, "tokena koja su bondala", "su se srušila u prvih šest sati i nisu se oporavila", "minute",
+                 "prva poziva", "tokena", "prva poziva", "nisu bila"),
+                (5, "tokena koji su bondali", "se srušilo u prvih šest sati i nije se oporavilo", "minuta",
+                 "prvih poziva", "tokena", "prvih poziva", "nije bilo"),
+                (11, "tokena koji su bondali", "se srušilo u prvih šest sati i nije se oporavilo", "minuta",
+                 "prvih poziva", "tokena", "prvih poziva", "nije bilo"),
+                (21, "token koji je bondao", "se srušio u prvih šest sati i nije se oporavio", "minutu", "prvi poziv",
+                 "tokenu", "prvog poziva", "nije bio"),
+                (22, "tokena koja su bondala", "su se srušila u prvih šest sati i nisu se oporavila", "minute",
+                 "prva poziva", "tokena", "prva poziva", "nisu bila")):
+            for s in (f"Pratili smo {n} pump.fun {tok} u tjednu od", f", {n} {fell} unutar tih šest sati.",
+                      f"tik prije pada, {n} {mins} nakon bondanja", f"Izmjerili smo {n} {calls} (prvi put",
+                      f" na {n} {toks} s 56 X računa.", f"od {n} {ncalls} tog računa, {n} dan kasnije {were} u plusu"):
+                self.assertIn(s, hr[n], (n, s))
+        self.assertIn("Izmjerili smo 1.234 prva poziva", text("hr", calls=1234))
+        self.assertIn("Svi računi zajedno: 1 od 21 prvog poziva dan kasnije nije bio u plusu.",
+                      text("hr", K=1, N=21, worst=False))
+        self.assertIn("Svi računi zajedno: 3 od 12 prvih poziva dan kasnije nisu bila u plusu.",
+                      text("hr", K=3, N=12, worst=False))
+        en = text("en", n=1, k=1, m=1, calls=1, toks=1, accs=1, wn=1, wk=1)
+        for s in ("We tracked 1 pump.fun token that graduated", "1 of the 1,600 tokens we could check crashed in their first six hours and did",
+                  "the fall, 1 minute after graduation", "We measured 1 first call (the first time",
+                  " on 1 token from 1 X account that week.", "1 of its 1 first call was not up a day later"):
+            self.assertIn(s, en)
+        self.assertIn("All accounts together: 1 of 12 first calls was not up a day later.",
+                      text("en", K=1, N=12, worst=False))
+        for n in (2, 11, 21):
+            en = text("en", n=n, k=n, m=n, calls=n, toks=n, accs=n, wn=n, wk=n)
+            for s in (f"We tracked {n} pump.fun tokens that", "crashed in their first six hours and did not recover within",
+                      f"{n} minutes after", f"We measured {n} first calls (", f"on {n} tokens from {n} X accounts that",
+                      f"{n} of its {n} first calls were not up"):
+                self.assertIn(s, en)
 
     def test_collection_down_sentence(self):
         for i in range(30):
@@ -597,6 +785,36 @@ class Build(Base):
         with mock.patch.object(P, "listing", side_effect=OSError("x")):
             self.assertFalse(P.fresh(NOW + 2 * H))
 
+    def test_week_closed_with_nothing_measured_is_not_ready(self):
+        """21.12. (review 1-TJ-B4): no database on three nights makes the file final, but there is nothing to read."""
+        from report import dnevni
+        for i in range(3):
+            d = P.build((S1, E1), NOW + i)
+        self.assertTrue(d["final"] and P.complete(d))
+        self.assertFalse(P.fresh(NOW + H))
+        self.assertNotIn("Tjedni pregled je spreman (vidi ga samo vlasnik): /tjedni-pregled", dnevni.ukratko({}, None, NOW + H))
+
+    def test_file_of_the_wrong_shape_is_rebuilt(self):
+        """21.12. (review 1-TJ-B5): valid JSON whose block is not an object must not stop the night job."""
+        self.week(start=S0, tag="p")
+        self.s.commit()
+        self.crowd(start=S0)
+        self.k.commit()
+        os.makedirs(P.folder(), exist_ok=True)
+        for bad in (5, [1], "x", None):
+            d = P._blank(S0, S1)
+            d["blocks"]["grad"] = bad
+            with open(P.file_of(S0), "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            self.assertIsNone(P.load(P.file_of(S0)), bad)
+            self.assertEqual(P.todo(NOW)[0], (S0, S1))
+            self.assertFalse(P.fresh(NOW))
+            out = []
+            self.assertEqual(P.job(now=NOW, clock=lambda: NOW, out=out.append), 0)
+            self.assertIn("week 2026-12-07", out[0])
+            self.assertIn("blocks done 4/4", out[0])
+            self.assertTrue(P.complete(P.load(P.file_of(S0))))
+
 
 class Job(Base):
     def test_outside_the_night_nothing_is_read(self):
@@ -652,6 +870,32 @@ class Job(Base):
         d = P.build((S1, E1), NOW, stop=stop)
         self.assertFalse(d["blocks"]["grad"]["done"])
         self.assertEqual(d["blocks"]["grad"]["why"], [{"code": "stop"}])
+
+    def test_night_that_ends_in_the_survival_reads_still_has_the_calls(self):
+        """21.12. (review 0-T-D7): the stop comes at the first pool, on every night; the calls block is done on the
+        first one, so the final file is not empty."""
+        self.week()
+        self.s.commit()
+        self.crowd()
+        self.k.commit()
+        inside = []
+        rows = P.week_rows
+
+        def slow(*a, **kw):
+            inside.append(1)
+            return rows(*a, **kw)
+        with mock.patch.object(P, "week_rows", side_effect=slow):
+            d = P.build((S1, E1), NOW, stop=lambda: bool(inside))
+        self.assertTrue(d["blocks"]["kol"]["done"] and d["blocks"]["kol"]["ok"])
+        for b in ("grad", "rug", "prev"):
+            self.assertEqual((d["blocks"][b]["done"], d["blocks"][b]["why"]), (False, [{"code": "stop"}]), b)
+        with mock.patch.object(P, "kol", side_effect=AssertionError("read again")), \
+                mock.patch.object(P, "week_rows", side_effect=slow):
+            for i in (1, 2):
+                d = P.build((S1, E1), NOW + i * DAY, stop=lambda: bool(inside))
+        self.assertTrue(d["final"])
+        self.assertIn("Influencer calls", P.text(d, "en"))
+        self.assertTrue(P.fresh(NOW + 2 * DAY + H))
 
     def test_bad_arguments(self):
         out = []
@@ -730,8 +974,8 @@ class Page(Base):
         self.assertNotIn("Moon Cat", body)
         self.assertIn(f'href="/token/{MINT}"', body)
         self.assertEqual(body.count(MINT), 1)
-        self.assertIn("Skupljanje: 3 sati tog tjedna prošlo je bez ijednog novog tokena.", body)
-        self.assertIn("Rug: 1 kandidata preskočeno jer cijena prije pada nije potvrđena.", body)
+        self.assertIn("Skupljanje: 3 sata tog tjedna prošla su bez ijednog novog tokena.", body)
+        self.assertIn("Rug: 1 kandidat preskočen jer cijena prije pada nije potvrđena.", body)
         for css in ("height:60vh", "font-size:16px", "min-height:44px", "width:100%", "flex-wrap:wrap"):
             self.assertIn(css, body)
         _t, hr = PS.page({"tjedan": "2026-12-14", "lang": "hr", "imena": "1"})
@@ -809,13 +1053,40 @@ class Page(Base):
             self.assertNotIn("0,9", line)
             self.assertNotIn("90 %", line)
         codes = {"nema_baze", "greska", "stop", "nema_tokena", "nema_tokena_prije", "premalo", "nedovrseno", "rupa",
-                 "prvi_tjedan", "rug_nema_ocitanja", "rug_preskocen", "kol_nema"}
+                 "prvi_tjedan", "rug_nema_ocitanja", "rug_preskocen", "kol_nema", "kol_malo"}
         with open(P.__file__, encoding="utf-8") as f:
             src = f.read()
         used = set(re.findall(r'"code": "(\w+)"', src)) | set(re.findall(r'_failed\("(\w+)"', src))
         self.assertEqual(used, codes)
         for c in codes:
             self.assertTrue(PS._why(c, {}), c)
+        # 21.12. (review 0-T-D5): the reason follows its count
+        for n, hours, skipped in ((1, "1 sat tog tjedna prošao je", "1 kandidat preskočen jer"),
+                                  (2, "2 sata tog tjedna prošla su", "2 kandidata preskočena jer"),
+                                  (5, "5 sati tog tjedna prošlo je", "5 kandidata preskočeno jer"),
+                                  (11, "11 sati tog tjedna prošlo je", "11 kandidata preskočeno jer"),
+                                  (21, "21 sat tog tjedna prošao je", "21 kandidat preskočen jer"),
+                                  (22, "22 sata tog tjedna prošla su", "22 kandidata preskočena jer")):
+            self.assertEqual(PS._why("rupa", {"h": n}), f"Skupljanje: {hours} bez ijednog novog tokena.")
+            self.assertEqual(PS._why("rug_preskocen", {"c": n}), f"Rug: {skipped} cijena prije pada nije potvrđena.")
+
+    def test_reason_of_the_wrong_shape_gives_the_card_not_an_error(self):
+        """21.12. (review 1-TJ-B5): a hand-edited file must not turn the owner's page into the error page."""
+        from ui import pregledstr as PS
+        for bad in (-5, 1e30, float("nan"), True, {"code": "rupa"}):
+            d = sample()
+            d["blocks"]["rug"]["why"] = bad
+            self.put(d)
+            _t, body = PS.page({})                                     # must not raise
+            self.assertIn("Tjedni pregled za Substack", body)
+            if not isinstance(bad, dict):
+                self.assertIn("Datoteka ovog tjedna ne može se pročitati.", body)
+                self.assertNotIn("<textarea", body)
+        for bad in (5, [1]):
+            d = sample()
+            d["blocks"]["grad"] = bad
+            self.put(d)
+            self.assertIn("Datoteka ovog tjedna ne može se pročitati.", PS.page({})[1])
 
 
 class Route(unittest.TestCase):
@@ -973,14 +1244,18 @@ class MenuAndEnglish(Page):
         from ui import html as UH
         from ui import pregledstr as PS
         pages = [PS.page({})[1]]                                       # no file yet
-        self.put(sample())
+        first = sample()
+        first["blocks"]["grad"]["why"] = [{"code": "rupa", "h": 5}]
+        first["blocks"]["rug"]["why"] = [{"code": "rug_preskocen", "c": 5}]
+        self.put(first)
         pages += [PS.page({})[1], PS.page({"lang": "hr", "imena": "1"})[1]]
         d = sample(S1 + WEEK)
         codes = ("nema_baze", "greska", "stop", "nema_tokena", "nema_tokena_prije", "premalo", "nedovrseno", "rupa",
                  "prvi_tjedan", "rug_nema_ocitanja", "rug_preskocen", "kol_nema")
-        d["blocks"]["grad"]["why"] = ([{"code": c, "n": 12, "x": 5, "h": 24, "c": 2} for c in codes]
+        d["blocks"]["grad"]["why"] = ([{"code": c, "n": 12, "x": 5, "h": 25, "c": 5} for c in codes]
                                       + [{"code": c, "n": 12, "x": 5, "h": 168, "what": "kol"} for c in codes])
         d["blocks"]["kol"]["done"] = False
+        d["blocks"]["rug"]["why"] = [{"code": "rug_preskocen", "c": 5}]
         self.put(d)
         pages.append(PS.page({})[1])                                   # every reason, week not finished
         d["final"] = True
@@ -1003,6 +1278,24 @@ class MenuAndEnglish(Page):
         self.assertIn("Past measurements, not a forecast. Not financial advice.", en)
         hr_text = self.walk(pages[2])[1]
         self.assertIn("Nije financijski savjet.", hr_text)                         # a Croatian draft stays Croatian
+
+    def test_english_walk_of_the_counted_reasons(self):
+        """21.12. (reviews 0-T-D3, 0-T-D5): the reasons added in the fix round (few calls; 1 and 2-4 hours or
+        candidates). Their English entries are delivered as a fragment for the integrator (this lane does not edit
+        ui/i18n_en.json), so the walk runs once the first of them is in the dictionary and then needs all of them."""
+        from ui import i18n
+        from ui import pregledstr as PS
+        i18n._load()
+        if i18n.lookup("{0} sat tog tjedna prošao je bez ijednog novog tokena.") is None:
+            self.skipTest("the fix-round entries are not in ui/i18n_en.json yet (integrator)")
+        d = sample()
+        d["blocks"]["grad"]["why"] = [{"code": "rupa", "h": h} for h in (1, 2, 5)]
+        d["blocks"]["rug"]["why"] = [{"code": "rug_preskocen", "c": c} for c in (1, 2, 5)]
+        d["blocks"]["kol"]["why"] = [{"code": "kol_malo", "n": 3}]
+        self.put(d)
+        missing, out = self.walk(PS.page({})[1])
+        self.assertEqual(missing, [])
+        self.assertIn("Hours of that week that passed without a single new token: 1.", out)
 
 
 if __name__ == "__main__":

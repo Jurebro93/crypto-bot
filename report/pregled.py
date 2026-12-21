@@ -34,6 +34,8 @@ import re
 import sqlite3
 import sys
 import time
+import unicodedata
+from statistics import NormalDist
 
 if __name__ == "__main__":   # run as a file: the repo root on the path, not report/ (header of kol/backfill_calls.py)
     _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -50,7 +52,7 @@ V = 1
 
 # Internal constants: they decide what is shown and are never printed anywhere (brief 15.4).
 SETTLED_MIN = 0.9             # share of the old-enough tokens whose state at the checkpoint must be read
-GAP_H = 12                    # hours of the week without one new tracked token before the text says so
+GAP_H = 12                    # hours of the week without one new pool before the text says so
 SANE_X = 20                   # a "price before the fall" above this multiple of the hourly peak is not confirmed
 MAX_TRIES = 3                 # nights a week is retried before its file is final
 STOP_HM = (5, 45)             # the night job starts no new read after this Zagreb time
@@ -60,6 +62,9 @@ BLOCKS = ("grad", "prev", "rug", "kol")
 _MONDAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _HANDLE = re.compile(r"^[A-Za-z0-9_]{1,15}$")
 _NAME_BAD = re.compile(r"[<>&\"'`\\{}\x00-\x1f\x7f]")
+# 21.12. (review 0-T-D2): a name that is, or carries, an address or a link is not a name. Checked before the cut.
+_NAME_ADDR = re.compile(r"[1-9A-HJ-NP-Za-km-z]{25,}|0x[0-9a-fA-F]{16,}|\w\.\w{2,}")
+ALPHA = 0.025                 # "missed most": the chance, over ALL accounts tested that week, of naming one by luck
 
 
 class _Stop(Exception):
@@ -121,6 +126,8 @@ def load(path):
         return None
     if not isinstance(d, dict) or not isinstance(d.get("blocks"), dict) or d.get("v") != V:
         return None
+    if not all(isinstance(x, dict) for x in d["blocks"].values()):   # 21.12. (review 1-TJ-B5): reads as missing
+        return None
     return d
 
 
@@ -146,12 +153,13 @@ def todo(now):
 
 
 def fresh(now, within=DAY):
-    """True when a weekly file was completed in the last `within` seconds (the morning report's one line). Any error
-    reads as no."""
+    """True when a weekly file was completed in the last `within` seconds AND holds at least one measured block (the
+    morning report's one line; a week closed with nothing measured is not "ready"). Any error reads as no."""
     try:
         for day in listing()[:4]:
             d = load(os.path.join(folder(), day + ".json"))
-            if d and complete(d) and 0 <= now - (d.get("built") or 0) < within:
+            if (d and complete(d) and 0 <= now - (d.get("built") or 0) < within
+                    and any((d["blocks"].get(b) or {}).get("ok") for b in BLOCKS)):
                 return True
     except Exception:  # noqa: BLE001
         return False
@@ -236,14 +244,19 @@ def _share(rows, now, cp):
     return c["s"], old, None, False
 
 
-def _gap_hours(rows, start, end):
-    seen = {int((r["created_ts"] - start) // H) for r in rows}
+def _gap_hours(con, start, end, now):
+    """Hours of the week in which the collector wrote no new pool of ANY launchpad (21.12., review 0-T-D6: an hour
+    with only letsbonk pools is not a gap). One read on the index pools_created. Pools younger than a day are left
+    out, as everywhere here (the job never meets one)."""
+    seen = {r[0] for r in con.execute(
+        "SELECT DISTINCT CAST((created_ts - ?) / 3600 AS INTEGER) FROM pools WHERE created_ts >= ? AND created_ts < ? "
+        "AND created_ts <= ?", (int(start), int(start), int(end), int(now) - DAY)).fetchall()}
     return sum(1 for h in range(int((end - start) // H)) if h not in seen)
 
 
 def grad(con, start, end, now, stop=None, count=None, rows=None):
     """(block, rows) of one week: n tracked, n seen live, the share alive a day later with its n, the hours without a
-    new token. block["done"] is False only when a later night could still change it."""
+    new pool. block["done"] is False only when a later night could still change it."""
     rows = week_rows(con, start, end, now, stop, count) if rows is None else rows
     out = {"done": True, "ok": bool(rows), "why": [], "n": len(rows), "live": 0, "p24": None, "n24": None,
            "gap_h": 0, "down": False}
@@ -258,7 +271,7 @@ def grad(con, start, end, now, stop=None, count=None, rows=None):
     else:
         out["why"].append(why)
         out["done"] = not retry
-    gap = _gap_hours(rows, start, end)
+    gap = _gap_hours(con, start, end, now)
     if gap:
         out["gap_h"], out["down"] = gap, gap >= GAP_H
         out["why"].append({"code": "rupa", "h": gap})
@@ -289,24 +302,34 @@ def prev(con, start, now, stop=None, count=None):
 # ---------- worst rug ----------------------------------------------------------------------------------------------
 
 def clean_name(name):
-    """A token name as it may stand in the text: the part before ' / ', links and @handles removed and label words
-    refused by the tracker's own lt2.safe_name, then markup characters dropped and the rest cut to NAME_MAX. None
-    when nothing is left: the text then uses the sentence without a name."""
+    """A token name as it may stand in the text: look-alike characters folded (NFKC) and invisible ones dropped, the
+    part before ' / ', links and @handles removed and label words refused by the tracker's own lt2.safe_name, markup
+    characters and slashes dropped. None when nothing is left, or when what is left is or carries an address or
+    something shaped like a link (21.12., review 0-T-D2): the text then uses the sentence without a name. The rest is
+    cut to NAME_MAX."""
     from longtail import lt2
     if not isinstance(name, str):
         return None
-    s = lt2.safe_name(_NAME_BAD.sub(" ", name.split(" / ")[0]))
-    if not s:
+    s = unicodedata.normalize("NFKC", name)
+    s = "".join(" " if unicodedata.category(c) in ("Cc", "Zl", "Zp") else c for c in s
+                if unicodedata.category(c) not in ("Cf", "Co", "Cs", "Cn"))
+    s = lt2.safe_name(_NAME_BAD.sub(" ", s.split(" / ")[0]))
+    if not s or _NAME_ADDR.search(s):
         return None
-    s = " ".join(s.split())[:NAME_MAX].strip()
+    s = " ".join(s.replace("/", " ").split())[:NAME_MAX].strip()
     return s or None
 
 
 def _fall(con, pool):
-    """The fall from the level before the crash to the bottom (0..1), or None when the crash row cannot say."""
+    """The fall from the level before the crash to the bottom (0..1), or None when the crash row cannot say. Only a
+    table or column that is not there reads as no row; any other error (above all "database is locked") is raised, so
+    the block is retried instead of storing a smaller rug as the biggest (21.12., review 1-TJ-B3)."""
+    from longtail import lt2
     try:
         r = con.execute("SELECT pre_x, bottom_x FROM crash WHERE pool=?", (pool,)).fetchall()
-    except sqlite3.Error:
+    except sqlite3.Error as e:
+        if not lt2._missing(e):
+            raise
         return None
     if not r:
         return None
@@ -354,7 +377,10 @@ def kol(con, start, end, now):
     """The calls block: ONE read of the clean measured first calls of the 30 days to the week's end (the home page's
     own query, ui/naslovnica._clean), the rest in Python. Week totals from the rows inside the week. "Missed most" on
     the 30 days: an account with enough measured calls in them and at least one in the week is named only when the
-    top of its honest range of calls up is below the share up of all accounts together; nobody passes = nobody."""
+    top of its honest range of calls up is below the share up of all accounts together; nobody passes = nobody.
+    21.12. (review 0-T-D1): the range is widened for the number of accounts tested, so that with accounts that are
+    all alike a name appears in at most a few weeks of a hundred, not in forty. A week with fewer calls than the
+    account minimum gets no percentages and no block in the text (review 0-T-D3)."""
     from ui import kolprati as KP
     from ui import kolstats as KS
     from ui import naslovnica as N
@@ -373,20 +399,27 @@ def kol(con, start, end, now):
         out["ok"] = False
         out["why"].append({"code": "kol_nema"})
         return out
+    if len(wk) < KS.MIN_CLEAN:
+        out["ok"] = False
+        out["why"].append({"code": "kol_malo", "n": len(wk)})
+        return out
     out["up"] = sum(1 for _h, _t, r in wk if (1.0 + r) * keep > 1.0) / len(wk)
     out["loss"] = sum(1 for _h, _t, r in wk if r <= N.LOSS_X) / len(wk)
     plus30 = sum(1 for v in by.values() for _ts, _tok, _sym, r in v if (1.0 + r) * keep > 1.0)
     out["N"], out["K"] = n30, n30 - plus30
     share_all = plus30 / n30
     in_week = {h for h, _t, _r in wk}
+    cand = [h for h, calls in by.items() if h in in_week and len(calls) >= KS.MIN_CLEAN]
+    z = NormalDist().inv_cdf(1.0 - ALPHA / len(cand)) if cand else None
     best = None
-    for h, calls in by.items():
-        if h not in in_week or len(calls) < KS.MIN_CLEAN or not isinstance(h, str) or not _HANDLE.match(h):
+    for h in cand:
+        if not isinstance(h, str) or not _HANDLE.match(h):
             continue
-        s = KP.summary(calls)
-        if s["hi"] is None or not s["hi"] < share_all:
+        s = KP.summary(by[h])
+        hi = KP.wilson(s["plus"], s["n"], z)[1]
+        if hi is None or not hi < share_all:
             continue
-        key = (s["hi"], s["share"], h.lower(), h)
+        key = (hi, s["share"], h.lower(), h)
         if best is None or key < best[0]:
             best = (key, {"h": h, "n": s["n"], "k": s["minus"]})
     out["worst"] = best[1] if best else None
@@ -431,14 +464,29 @@ def build(wk, now, force=False, stop=None, stats=None):
     def closing():
         return bool(stop is not None and stop())
 
+    # 21.12. (review 0-T-D7): the calls block first. It is one read of another database, so a slow survival.db that
+    # uses up the night can no longer leave the week without it.
+    if "kol" in need:
+        if closing():
+            halted = True
+        else:
+            kcon = None
+            try:
+                kcon = _ro(kol_db())
+                b["kol"] = _failed("nema_baze", what="kol") if kcon is None else kol(kcon, start, end, now)
+            except Exception as e:  # noqa: BLE001
+                b["kol"] = _failed("greska", what=type(e).__name__)
+            finally:
+                if kcon is not None:
+                    kcon.close()
     scon = None
-    if any(x in need for x in ("grad", "prev", "rug")):
+    if not halted and any(x in need for x in ("grad", "prev", "rug")):
         try:
             scon = _ro(survival_db())
         except Exception:  # noqa: BLE001
             scon = None
     try:
-        if "grad" in need or "rug" in need:
+        if ("grad" in need or "rug" in need) and not halted:
             if scon is None:
                 for x in ("grad", "rug"):
                     if x in need:
@@ -476,19 +524,6 @@ def build(wk, now, force=False, stop=None, stats=None):
     finally:
         if scon is not None:
             scon.close()
-    if "kol" in need and not halted:
-        if closing():
-            halted = True
-        else:
-            kcon = None
-            try:
-                kcon = _ro(kol_db())
-                b["kol"] = _failed("nema_baze", what="kol") if kcon is None else kol(kcon, start, end, now)
-            except Exception as e:  # noqa: BLE001
-                b["kol"] = _failed("greska", what=type(e).__name__)
-            finally:
-                if kcon is not None:
-                    kcon.close()
     if halted:
         for x in need:
             if not (b.get(x) or {}).get("done") and not (b.get(x) or {}).get("why"):
@@ -518,7 +553,7 @@ T = {
         "intro": "Numbers we measured for the week of {d1} to {d2} (UTC). Each one says how many tokens or calls it "
                  "covers. Past measurements, not a forecast. Not financial advice.",
         "grad_h": "After graduation",
-        "grad_n": "We tracked {n} pump.fun tokens that graduated (left pump.fun's launch curve and started trading "
+        "grad_n": "We tracked {n} pump.fun {tok} that graduated (left pump.fun's launch curve and started trading "
                   "freely) between {d1} and {d2}. Our list misses many graduations, and we cannot say the missing "
                   "ones behave the same.",
         "grad_down": "Our collection was down for part of that week.",
@@ -526,24 +561,24 @@ T = {
         "grad_7": "From the week before ({e1} to {e2}), {p7} of {n7} tokens were still alive after seven days.",
         "grad_alive": "Alive means the token still trades and has not lost almost all of its price.",
         "rug_h": "Worst rug of the week",
-        "rug_n": "{k} of the {m} tokens we could check crashed in their first six hours and did not recover within "
+        "rug_n": "{k} of the {m} tokens we could check {fell} and did not recover within "
                  "those six hours.",
         "rug_named": "The biggest: {name}, graduated {date} at {hh}:00 UTC. It was worth about ${x} just before the "
-                     "fall, {min} minutes after graduation, and then lost {p} of its price.",
-        "rug_plain": "The biggest was worth about ${x} just before the fall, {min} minutes after graduation, and then "
+                     "fall, {min} {mins} after graduation, and then lost {p} of its price.",
+        "rug_plain": "The biggest was worth about ${x} just before the fall, {min} {mins} after graduation, and then "
                      "lost {p} of its price.",
         "rug_none": "We found no such crash among the tokens we could check that week.",
         "kol_h": "Influencer calls",
-        "kol_n": "We measured {n} first calls (the first time an account posts a token) on {t} tokens from {a} X "
-                 "accounts that week. {up} were up one day after the post, after a 3% trading cost. {loss} were on a "
+        "kol_n": "We measured {n} {calls} (the first time an account posts a token) on {t} {toks} from {a} {accs} "
+                 "that week. {up} were up one day after the post, after a 3% trading cost. {loss} were on a "
                  "token that fell 90% or more. Prices are the last traded price.",
-        "kol_named": "The account that missed most: @{h}. In the 30 days to {d2}, {k} of its {n} first calls were not "
+        "kol_named": "The account that missed most: @{h}. In the 30 days to {d2}, {k} of its {n} {ncalls} {were} not "
                      "up a day later, after the same 3% trading cost. All accounts together: {K} of {N}.",
-        "kol_plain": "One account missed clearly more than the rest. In the 30 days to {d2}, {k} of its {n} first "
-                     "calls were not up a day later, after the same 3% trading cost. All accounts together: {K} of "
+        "kol_plain": "One account missed clearly more than the rest. In the 30 days to {d2}, {k} of its {n} {ncalls} "
+                     "{were} not up a day later, after the same 3% trading cost. All accounts together: {K} of "
                      "{N}.",
-        "kol_none": "No account stood out from the average that week. All accounts together: {K} of {N} first calls "
-                    "were not up a day later.",
+        "kol_none": "No account stood out from the average that week. All accounts together: {K} of {N} {ncalls} "
+                    "{were} not up a day later.",
         "foot": "How we measure: memesonar.app/graduation-survival and memesonar.app/influencers.",
         "over": "more than {p}",
     },
@@ -552,39 +587,83 @@ T = {
         "intro": "Brojke koje smo izmjerili za tjedan od {d1} do {d2} (UTC). Uz svaku piše na koliko se tokena ili "
                  "poziva odnosi. To su mjerenja prošlosti, ne prognoza. Nije financijski savjet.",
         "grad_h": "Nakon bondanja",
-        "grad_n": "Pratili smo {n} pump.fun tokena koji su bondali u tjednu od {d1} do {d2}. Naš popis propusti mnogo "
+        "grad_n": "Pratili smo {n} pump.fun {tok} u tjednu od {d1} do {d2}. Naš popis propusti mnogo "
                   "bondanja i ne možemo reći da se propušteni tokeni ponašaju isto.",
         "grad_down": "Naše skupljanje dio tog tjedna nije radilo.",
         "grad_24": "Dan kasnije još je živjelo {p24} od {n24} tokena (samo tokeni koje smo vidjeli od prvog sata).",
         "grad_7": "Od tokena iz tjedna prije ({e1} do {e2}) nakon sedam dana živjelo je {p7} od {n7}.",
         "grad_alive": "Živ znači da se tokenom još trguje i da nije izgubio gotovo svu cijenu.",
         "rug_h": "Najgori rug tjedna",
-        "rug_n": "Od {m} tokena koje smo mogli provjeriti, {k} se srušilo u prvih šest sati i nije se oporavilo unutar "
+        "rug_n": "Od {m} tokena koje smo mogli provjeriti, {k} {fell} unutar "
                  "tih šest sati.",
-        "rug_named": "Najveći: {name}, bondao {date} u {hh}:00 UTC. Vrijedio je oko {x} $ tik prije pada, {min} minuta "
-                     "nakon bondanja, a zatim je izgubio {p} cijene.",
-        "rug_plain": "Najveći je vrijedio oko {x} $ tik prije pada, {min} minuta nakon bondanja, a zatim je izgubio "
+        "rug_named": "Najveći: {name}, bondao {date} u {hh}:00 UTC. Vrijedio je oko {x} $ tik prije pada, {min} "
+                     "{mins} nakon bondanja, a zatim je izgubio {p} cijene.",
+        "rug_plain": "Najveći je vrijedio oko {x} $ tik prije pada, {min} {mins} nakon bondanja, a zatim je izgubio "
                      "{p} cijene.",
         "rug_none": "Među provjerenim tokenima taj tjedan nismo našli takav pad.",
         "kol_h": "Pozivi influencera",
-        "kol_n": "Izmjerili smo {n} prvih poziva (prvi put kad račun objavi token) na {t} tokena s {a} X računa. Dan "
+        "kol_n": "Izmjerili smo {n} {calls} (prvi put kad račun objavi token) na {t} {toks} s {a} {accs}. Dan "
                  "nakon objave u plusu je bilo {up}, nakon troška trgovanja od 3 %. Na tokenu koji je pao 90 % ili "
                  "više bilo je {loss}. Cijene su zadnja cijena po kojoj se trgovalo.",
-        "kol_named": "Račun koji je najviše promašio: @{h}. U 30 dana do {d2}, od {n} prvih poziva tog računa, {k} dan "
-                     "kasnije nije bilo u plusu nakon istog troška od 3 %. Svi računi zajedno: {K} od {N}.",
-        "kol_plain": "Jedan račun promašio je jasno više od ostalih. U 30 dana do {d2}, od {n} prvih poziva tog "
-                     "računa, {k} dan kasnije nije bilo u plusu nakon istog troška od 3 %. Svi računi zajedno: {K} od "
+        "kol_named": "Račun koji je najviše promašio: @{h}. U 30 dana do {d2}, od {n} {ncalls} tog računa, {k} dan "
+                     "kasnije {were} u plusu nakon istog troška od 3 %. Svi računi zajedno: {K} od {N}.",
+        "kol_plain": "Jedan račun promašio je jasno više od ostalih. U 30 dana do {d2}, od {n} {ncalls} tog "
+                     "računa, {k} dan kasnije {were} u plusu nakon istog troška od 3 %. Svi računi zajedno: {K} od "
                      "{N}.",
-        "kol_none": "Nijedan račun taj tjedan nije odskočio od prosjeka. Svi računi zajedno: {K} od {N} prvih poziva "
-                    "dan kasnije nije bilo u plusu.",
+        "kol_none": "Nijedan račun taj tjedan nije odskočio od prosjeka. Svi računi zajedno: {K} od {N} {ncalls} "
+                    "dan kasnije {were} u plusu.",
         "foot": "Kako mjerimo: memesonar.app/graduation-survival i memesonar.app/influencers.",
         "over": "više od {p}",
     },
 }
 
 
+# 21.12. (review 0-T-D5): words that follow a count, (one, few, many). Croatian: one for 1, 21, 31 ... (not 11), few
+# for 2-4, 22-24 ... (not 12-14), many for the rest; English: one for 1, many for the rest.
+W = {
+    "en": {
+        "tok": ("token", "tokens", "tokens"),
+        "fell": ("crashed in their first six hours",) * 3,
+        "mins": ("minute", "minutes", "minutes"),
+        "calls": ("first call", "first calls", "first calls"),
+        "toks": ("token", "tokens", "tokens"),
+        "accs": ("X account", "X accounts", "X accounts"),
+        "ncalls": ("first call", "first calls", "first calls"),
+        "were": ("was", "were", "were"),
+    },
+    "hr": {
+        "tok": ("token koji je bondao", "tokena koja su bondala", "tokena koji su bondali"),
+        "fell": ("se srušio u prvih šest sati i nije se oporavio",
+                 "su se srušila u prvih šest sati i nisu se oporavila",
+                 "se srušilo u prvih šest sati i nije se oporavilo"),
+        "mins": ("minutu", "minute", "minuta"),
+        "calls": ("prvi poziv", "prva poziva", "prvih poziva"),
+        "toks": ("tokenu", "tokena", "tokena"),
+        "accs": ("X računa", "X računa", "X računa"),
+        "ncalls": ("prvog poziva", "prva poziva", "prvih poziva"),
+        "were": ("nije bio", "nisu bila", "nije bilo"),
+    },
+}
+
+
 def _lang(lang):
     return "hr" if lang == "hr" else "en"
+
+
+def _pl(n, lang, forms):
+    """The form of (one, few, many) that follows the count n."""
+    n = abs(int(round(n)))
+    if lang != "hr":
+        return forms[0] if n == 1 else forms[2]
+    if n % 10 == 1 and n % 100 != 11:
+        return forms[0]
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return forms[1]
+    return forms[2]
+
+
+def _w(key, n, lang):
+    return _pl(n, lang, W[lang][key])
 
 
 def _num(x, lang):
@@ -630,7 +709,8 @@ def _grad_lines(d, t, lang, d1, d2):
     g, p = d["blocks"].get("grad") or {}, d["blocks"].get("prev") or {}
     if not g.get("ok") or not g.get("n"):
         return []
-    out = [t["grad_n"].format(n=_num(g["n"], lang), d1=d1, d2=d2)]
+    # the sentence puts its own full stop after the last day; a Croatian date already ends with one (review 0-T-D4)
+    out = [t["grad_n"].format(n=_num(g["n"], lang), tok=_w("tok", g["n"], lang), d1=d1, d2=d2.rstrip("."))]
     if g.get("down"):
         out.append(t["grad_down"])
     shown = False
@@ -652,7 +732,7 @@ def _rug_lines(d, t, lang, names):
         return []
     if not r.get("k"):
         return [t["rug_none"]]
-    out = [t["rug_n"].format(k=_num(r["k"], lang), m=_num(r["m"], lang))]
+    out = [t["rug_n"].format(k=_num(r["k"], lang), m=_num(r["m"], lang), fell=_w("fell", r["k"], lang))]
     w = r.get("worst")
     if w:
         p = _pct(min(w["p"], 0.99), lang)
@@ -661,23 +741,27 @@ def _rug_lines(d, t, lang, names):
         c = time.gmtime(int(w["created_ts"]))
         key = "rug_named" if names and w.get("name") else "rug_plain"
         out.append(t[key].format(name=w.get("name"), date=_date(w["created_ts"], lang), hh=f"{c.tm_hour:02d}",
-                                 x=_about(w["x"], lang), min=_num(w["min"], lang), p=p))
+                                 x=_about(w["x"], lang), min=_num(w["min"], lang),
+                                 mins=_w("mins", w["min"], lang), p=p))
     return out
 
 
 def _kol_lines(d, t, lang, names, d2):
     k = d["blocks"].get("kol") or {}
-    if not k.get("ok") or not k.get("n") or not k.get("N"):
+    if not k.get("ok") or not k.get("n") or not k.get("N") or k.get("up") is None or k.get("loss") is None:
         return []
-    out = [t["kol_n"].format(n=_num(k["n"], lang), t=_num(k["t"], lang), a=_num(k["a"], lang),
+    out = [t["kol_n"].format(n=_num(k["n"], lang), calls=_w("calls", k["n"], lang), t=_num(k["t"], lang),
+                             toks=_w("toks", k["t"], lang), a=_num(k["a"], lang), accs=_w("accs", k["a"], lang),
                              up=_pct(k["up"], lang), loss=_pct(k["loss"], lang))]
     w = k.get("worst")
     allk, alln = _num(k["K"], lang), _num(k["N"], lang)
     if w:
         key = "kol_named" if names and _HANDLE.match(str(w.get("h") or "")) else "kol_plain"
-        out.append(t[key].format(h=w.get("h"), d2=d2, k=_num(w["k"], lang), n=_num(w["n"], lang), K=allk, N=alln))
+        out.append(t[key].format(h=w.get("h"), d2=d2, k=_num(w["k"], lang), n=_num(w["n"], lang),
+                                 ncalls=_w("ncalls", w["n"], lang), were=_w("were", w["k"], lang), K=allk, N=alln))
     else:
-        out.append(t["kol_none"].format(K=allk, N=alln))
+        out.append(t["kol_none"].format(K=allk, N=alln, ncalls=_w("ncalls", k["N"], lang),
+                                        were=_w("were", k["K"], lang)))
     return out
 
 
