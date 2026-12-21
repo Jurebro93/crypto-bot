@@ -27,6 +27,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -259,10 +260,74 @@ class PopisLoop(unittest.TestCase):
         self.assertEqual(runs, [("popis", POPIS_ARGS, True)])                        # one start, light
         self.assertEqual(sleeps, [delay, 3600.0])                                    # the next one an hour later
 
-    def test_5b_at_most_five_starts_fit_into_the_window(self):
-        window_min = 5 * 60
+    def night(self, start, hours=12, lasts_s=0.0, restart=None):
+        """The real loop with the real night check on a fake clock that only sleeps move: the Zagreb times of the
+        starts between `start` (UTC, the scheduler's start) and `hours` later. `restart`: a UTC time at which the
+        scheduler is started again (a deploy or a crash inside the window)."""
+        z = ZoneInfo(heavy.NIGHT_TZ)
+        starts = []
+        real = heavy.night_now
+
+        class Stop(Exception):
+            pass
+
+        def one(begin, end):
+            clock = [begin]
+
+            def sleep(s):
+                clock[0] += dt.timedelta(seconds=s)
+                if clock[0] >= end:
+                    raise Stop
+
+            def run(name, args, light=False):
+                starts.append(clock[0].astimezone(z).strftime("%H:%M%z"))
+                clock[0] += dt.timedelta(seconds=lasts_s)
+                return 0
+
+            with mock.patch.object(run_sched, "run", side_effect=run), \
+                    mock.patch.object(run_sched.time, "sleep", side_effect=sleep), \
+                    mock.patch.object(heavy, "NIGHT", "1-6"), \
+                    mock.patch.object(heavy, "night_now", side_effect=lambda now=None: real(clock[0])):
+                with self.assertRaises(Stop):
+                    run_sched.every("popis", *run_sched.VAL2[1][2])
+
+        end = start + dt.timedelta(hours=hours)
+        if restart is None:
+            one(start, end)
+        else:
+            one(start, restart)
+            one(restart, end)
+        return starts
+
+    def test_5b_starts_of_a_night_on_a_fake_clock(self):
+        """21.12. (review): the scheduler itself does not cap the starts of a night. A normal night has 5, the night
+        the clocks go back 6, every restart inside the window adds one; the job's own caps bound the spend."""
         self.assertEqual(run_sched.VAL2[1][2][1], 60.0)
-        self.assertEqual(int(window_min // run_sched.VAL2[1][2][1]), 5)
+        winter = self.night(utc(2026, 12, 21, 20, 0))                                # 21:00 Zagreb
+        self.assertEqual(winter, ["01:03+0100", "02:03+0100", "03:03+0100", "04:03+0100", "05:03+0100"])
+        summer = self.night(utc(2027, 7, 1, 20, 0))                                  # 22:00 Zagreb
+        self.assertEqual(summer, ["01:03+0200", "02:03+0200", "03:03+0200", "04:03+0200", "05:03+0200"])
+        back = self.night(utc(2027, 10, 30, 20, 0))                                  # 31.10.2027: 02:00-03:00 twice
+        self.assertEqual(back, ["01:03+0200", "02:03+0200", "02:03+0100", "03:03+0100", "04:03+0100", "05:03+0100"])
+        forward = self.night(utc(2027, 3, 27, 20, 0))                                # 28.3.2027: no 02:00-03:00
+        self.assertEqual(forward, ["01:03+0100", "03:03+0200", "04:03+0200", "05:03+0200"])
+        for starts in (winter, summer, back, forward):
+            self.assertTrue(all("01:00" <= s[:5] < "06:00" for s in starts), starts)   # none before 01, none from 06
+
+    def test_5b_the_edges_of_the_window(self):
+        self.assertEqual(self.night(utc(2026, 12, 21, 23, 57), 8),                   # the first look at 01:00:00
+                         ["01:00+0100", "02:00+0100", "03:00+0100", "04:00+0100", "05:00+0100"])
+        last = utc(2026, 12, 22, 4, 56) + dt.timedelta(seconds=59)                   # the first look at 05:59:59
+        self.assertEqual(self.night(last, 4), ["05:59+0100"])
+        self.assertEqual(self.night(utc(2026, 12, 22, 4, 57), 4), [])                # the first look at 06:00:00
+        self.assertEqual(self.night(utc(2026, 12, 21, 20, 0), lasts_s=3000),         # a run of 50 minutes
+                         ["01:03+0100", "02:53+0100", "04:43+0100"])
+
+    def test_5b_a_restart_inside_the_window_adds_one_start(self):
+        """`every` keeps no state (brief 15.1): a scheduler started again at 03:10 starts the count at 03:13 whatever
+        ran at 03:03. Bounded by the job's caps, not by the schedule."""
+        starts = self.night(utc(2026, 12, 21, 20, 0), restart=utc(2026, 12, 22, 2, 10))
+        self.assertEqual(starts, ["01:03+0100", "02:03+0100", "03:03+0100", "03:13+0100", "04:13+0100", "05:13+0100"])
 
     def test_5c_the_real_night_check_reads_the_zagreb_window(self):
         with mock.patch.object(heavy, "NIGHT", "1-6"):
@@ -291,8 +356,16 @@ class Gate(unittest.TestCase):
         self.assertTrue(run_sched.popis_off(cmd, path=self.write({"popis": {"ukljuceno": False}})))
         on = {"popis": {"ukljuceno": True, "objavi": False}}
         self.assertFalse(run_sched.popis_off(cmd, path=self.write(on)))
-        for cfg in ({}, {"every_s": 600}, {"popis": {}}, {"popis": {"objavi": True}},        # the key is missing
-                    {"popis": {"ukljuceno": 1}}, {"popis": {"ukljuceno": "da"}}, {"popis": {"ukljuceno": "true"}},
+        # 21.12. (review): the job also has work with the count off and publication on (holderi/popis.py copies the
+        # finished counts of its ledger to the page table, no network), so that state starts the process too
+        for cfg in ({"popis": {"objavi": True}}, {"popis": {"ukljuceno": False, "objavi": True}},
+                    {"popis": {"ukljuceno": True, "objavi": True}}, {"popis": {"ukljuceno": 1, "objavi": True}}):
+            self.assertIs(run_sched.popis_off(cmd, path=self.write(cfg)), False, cfg)
+        for cfg in ({}, {"every_s": 600}, {"popis": {}}, {"popis": {"objavi": False}},       # the key is missing
+                    {"popis": {"ukljuceno": False, "objavi": False}}, {"popis": {"objavi": 1}},
+                    {"popis": {"objavi": "da"}}, {"popis": {"objavi": "true"}}, {"popis": {"objavi": None}},
+                    {"objavi": True}, {"popis": {"ukljuceno": 1}}, {"popis": {"ukljuceno": "da"}},
+                    {"popis": {"ukljuceno": "true"}},
                     {"popis": {"ukljuceno": None}}, {"popis": None}, {"popis": []}, {"popis": "x"}, {"popis": 5},
                     {"popis": True}, [], [{"popis": {"ukljuceno": True}}], None, 5, "x"):
             self.assertIs(run_sched.popis_off(cmd, path=self.write(cfg)), True, cfg)         # off, and never raises
@@ -359,7 +432,8 @@ class RunGate(unittest.TestCase):
         return self.cfg
 
     def test_7_switch_off_no_process(self):
-        for text in ('{"popis": {"ukljuceno": false}}', '{"every_s": 600}', '{"popis": {"ukljuceno": 1}}', '[]'):
+        for text in ('{"popis": {"ukljuceno": false}}', '{"every_s": 600}', '{"popis": {"ukljuceno": 1}}', '[]',
+                     '{"popis": {"ukljuceno": false, "objavi": false}}', '{"popis": {"objavi": 1}}'):
             code, light, hvy, _ = self.spawned(POPIS_ARGS, self.write(text))
             self.assertEqual((code, light, hvy), (0, 0, 0), text)                    # nothing starts
 
@@ -372,6 +446,15 @@ class RunGate(unittest.TestCase):
         code, light, hvy, (_, err) = self.spawned(POPIS_ARGS, self.cfg, rc=3)        # a failed run says so, as any job
         self.assertEqual((code, light, hvy), (3, 1, 0))
         self.assertEqual(err, "popis: izlaz 3\n")
+
+    def test_7_publication_alone_starts_the_process(self):
+        """21.12. (review): count off, publication on: the job publishes what its ledger holds (no Helius call), so
+        the scheduler must start it."""
+        cfg = self.write('{"popis": {"ukljuceno": false, "objavi": true}}')
+        code, light, hvy, (call, err) = self.spawned(POPIS_ARGS, cfg)
+        self.assertEqual((code, light, hvy), (0, 1, 0))
+        self.assertEqual(call.args[0], popis_cmd())
+        self.assertEqual(err, "")
 
     def test_7_unreadable_config_starts_the_process_as_before(self):
         missing = os.path.join(self.tmp.name, "nema", "config.json")
@@ -450,7 +533,9 @@ class Contract(unittest.TestCase):
         cfg = json.loads(_read("holderi/config.json"))
         self.assertIsInstance(cfg.get("popis"), dict)
         self.assertIsInstance(cfg["popis"].get("ukljuceno"), bool)       # a JSON true or false; which is the owner's
+        self.assertIsInstance(cfg["popis"].get("objavi"), bool)          # the second switch the gate reads (21.12.)
         self.assertIn("ukljuceno", _read(POPIS_FILE))
+        self.assertIn("objavi", _read(POPIS_FILE))
         self.assertIn('"popis"', _read("run_holderi.py"))                # the runner knows the word the entry passes
         self.assertEqual([j[0] for j in run_sched.JOBS if j[2][0] == POPIS_ARGS], ["popis"])
 

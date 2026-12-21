@@ -32,8 +32,8 @@ scheduled (retired microcap jobs, off with the owner's focus switch since 15.11.
 four kriticar* jobs start a process only while the owner's switch openai_kritika is on (kriticar_off).
 
 14.12. (val 2, raspored): dubina and popis are scheduled only when their file is in the tree (VAL2, val2_jobs): without
-the file there is no thread and no process. popis starts no process while its switch in holderi/config.json is off
-(popis_off).
+the file there is no thread and no process. popis starts no process while both its switches in holderi/config.json (the
+count, publication) are off (popis_off).
 """
 import datetime as dt
 import json
@@ -63,18 +63,22 @@ POPIS_CFG = os.path.join(ROOT, "holderi", "config.json")
 
 
 def popis_off(cmd, path=None):
-    """14.12. (val 2, raspored): True when cmd is the weekly holder count (run_holderi.py popis) and its switch
-    holderi/config.json "popis"."ukljuceno" is not a JSON true (the job's own rule: only true turns it on). With the
-    switch off no process is started, so the loop never only starts and exits (prijedlog 2, the same idea as
-    kriticar_off). The file is read at every scheduled start (at most 5 small reads a night); the switch and its
-    default are not changed here. A file that cannot be read raises: run() keeps the old behaviour and the job
-    decides."""
+    """14.12. (val 2, raspored): True when cmd is the weekly holder count (run_holderi.py popis) and neither of its
+    switches in holderi/config.json, "popis"."ukljuceno" (the count) and "popis"."objavi" (publication), is a JSON
+    true (the job's own rule: only true turns one on). With both off no process is started, so the loop never only
+    starts and exits (prijedlog 2, the same idea as kriticar_off). 21.12. (review): "objavi" counts too, because with
+    the count off and publication on the job still copies the finished counts of its ledger to the page table (no
+    network, no Helius call); read "ukljuceno" alone and those counts would never reach the page. The file is read at
+    every scheduled start (one small read; normally 5 starts a night, 6 on the night the clocks go back, one more
+    after each scheduler restart inside the window: `every` keeps no state, and the job's own night and weekly caps
+    bound the spend, not this schedule). The switches and their defaults are not changed here. A file that cannot be
+    read raises: run() keeps the old behaviour and the job decides."""
     if len(cmd) < 3 or os.path.basename(str(cmd[1])) != "run_holderi.py" or cmd[2] != "popis":
         return False
     with open(path or POPIS_CFG, encoding="utf-8") as f:
         cfg = json.load(f)
     p = cfg.get("popis") if isinstance(cfg, dict) else None
-    return not (isinstance(p, dict) and p.get("ukljuceno") is True)
+    return not (isinstance(p, dict) and (p.get("ukljuceno") is True or p.get("objavi") is True))
 
 
 def run(name, args, light=False):
@@ -97,7 +101,7 @@ def run(name, args, light=False):
             return 0
     except Exception:  # noqa: BLE001 - unreadable: the old behaviour (the critic's own check decides)
         pass
-    try:   # 14.12. (val 2, raspored): the weekly holder count does not start while its switch is off
+    try:   # 14.12. (val 2, raspored): the weekly holder count does not start while both its switches are off
         if popis_off(cmd):
             return 0
     except Exception:  # noqa: BLE001 - unreadable: the old behaviour (the job's own check decides)
@@ -450,7 +454,8 @@ VAL2 = [
     # the weekly holder count of the deep set (holderi/popis.py), started through run_holderi.py: a path inside
     # holderi/ would put holderi/signal.py in front of the standard library. Every 60 min inside 01-06 Zagreb; the job
     # checks the night, its switch, its caps and what is due itself, and a run with nothing due ends at once. Light:
-    # it waits on the network and has its own lock file. While its switch is off run() starts no process (popis_off).
+    # it waits on the network and has its own lock file. While its switches are off run() starts no process (popis_off).
+    # Normally 5 starts a night; 6 when the clocks go back, one more after a restart inside the window (no state).
     ("popis", every, (["run_holderi.py", "popis"], 60.0, True, True), "holderi/popis.py"),
 ]
 
