@@ -180,7 +180,7 @@ class Scheduler(unittest.TestCase):
     def test_nine_retired_jobs_are_not_scheduled_and_the_rest_is(self):
         names = [j[0] for j in run_sched.JOBS]
         self.assertEqual([n for n in RETIRED_JOBS if n in names], [])
-        # 14.12. (val 2, raspored): the wave-2 jobs follow the 21 old ones, each only when its code is in the tree
+        # 14.12. (val 2, raspored): the wave-2 jobs follow the old ones, each only when its code is in the tree
         self.assertEqual(names, STILL_JOBS + [j[0] for j in run_sched.val2_jobs()])
         self.assertEqual(sorted(run_sched.RETIRED), sorted(RETIRED_JOBS))
         from ops import fokus

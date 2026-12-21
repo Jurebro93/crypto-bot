@@ -3,7 +3,7 @@
   - run_sched.VAL2 holds exactly dubina (kvaliteta/dubina.py prolaz, once a day at 00:40 Zagreb) and popis
     (run_holderi.py popis, every 60 min inside 01-06 Zagreb), both light; an entry is scheduled only when its file is
     in the tree (val2_jobs), so a lane that is not merged leaves no thread and no process;
-  - the 21 jobs that ran before are the first 21 entries, in the same order, untouched; an error in the new entries
+  - the jobs that ran before are the first entries, in the same order, untouched; an error in the new entries
     leaves them as they were;
   - dubina is always due before the night window opens, in winter and in summer time;
   - popis starts no process while its switch (holderi/config.json "popis"."ukljuceno") is not a JSON true; a config
@@ -35,10 +35,12 @@ import run_sched  # noqa: E402
 from ops import cpuguard, heavy  # noqa: E402
 
 UTC = dt.timezone.utc
-# the schedule as it was on origin/main b5c0169 (the names and their order must not change)
+# the schedule as it is on origin/main (the names and their order must not change). 21.12.: main 680984e has two more
+# jobs than b5c0169 had (nalazi 15.12., bubblemaps 16.12.), so the old jobs are 23 and the wave-2 ones follow them
 OLD = ["exits_rb", "market", "usage", "makrosit", "makrosit_ws", "trziste", "zapis", "raspon", "web", "events",
        "evreport", "trosak", "kriticar", "kriticar_dan", "kriticar_dubinski", "kriticar_trziste", "tocnost",
-       "tokenstranice", "osobe", "hkanaliza", "helius"]
+       "tokenstranice", "osobe", "hkanaliza", "helius", "nalazi", "bubblemaps"]
+N_OLD = len(OLD)
 DUBINA_FILE, POPIS_FILE = "kvaliteta/dubina.py", "holderi/popis.py"
 POPIS_ARGS = ["run_holderi.py", "popis"]
 
@@ -99,8 +101,8 @@ class Entries(unittest.TestCase):
 
     def test_3_the_old_jobs_come_first_unchanged_and_the_new_ones_follow(self):
         names = [j[0] for j in run_sched.JOBS]
-        self.assertEqual(names[:21], OLD)
-        self.assertEqual(run_sched.JOBS[21:], run_sched.val2_jobs())
+        self.assertEqual(names[:N_OLD], OLD)
+        self.assertEqual(run_sched.JOBS[N_OLD:], run_sched.val2_jobs())
         self.assertEqual(len(names), len(set(names)))                                # no name twice
         for job in run_sched.JOBS:
             self.assertEqual(len(job), 3, job[0])                                    # main() unpacks three names
@@ -113,18 +115,18 @@ class Entries(unittest.TestCase):
         self.assertIn("\n  popis   run_holderi.py popis  every 60 min inside 01-06 Zagreb", doc)
         self.assertIn("popis_off", doc)
 
-    def test_3b_with_both_files_the_schedule_has_23_jobs(self):
-        """The merged tree, tried on a copy of the scheduler next to two empty job files: 21 old jobs, then the two."""
+    def test_3b_with_both_files_the_schedule_has_two_more_jobs(self):
+        """The merged tree, tried on a copy of the scheduler next to two empty job files: the old jobs, then the two."""
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copy(os.path.join(ROOT, "run_sched.py"), os.path.join(tmp, "run_sched.py"))
-            code = "import run_sched; print(len(run_sched.JOBS), [j[0] for j in run_sched.JOBS][21:])"
+            code = "import run_sched; print(len(run_sched.JOBS), [j[0] for j in run_sched.JOBS][%d:])" % N_OLD
             env = {k: v for k, v in os.environ.items() if k != "DATA_DIR"}
             r = subprocess.run([sys.executable, "-c", code], cwd=tmp, capture_output=True, text=True, env=env)
-            self.assertEqual((r.returncode, r.stdout.strip(), r.stderr), (0, "21 []", ""))
+            self.assertEqual((r.returncode, r.stdout.strip(), r.stderr), (0, f"{N_OLD} []", ""))
             touch(tmp, DUBINA_FILE)
             touch(tmp, POPIS_FILE)
             r = subprocess.run([sys.executable, "-c", code], cwd=tmp, capture_output=True, text=True, env=env)
-            self.assertEqual((r.returncode, r.stdout.strip(), r.stderr), (0, "23 ['dubina', 'popis']", ""))
+            self.assertEqual((r.returncode, r.stdout.strip(), r.stderr), (0, f"{N_OLD + 2} ['dubina', 'popis']", ""))
 
     def test_12_the_scheduler_imports_cleanly(self):
         r = subprocess.run([sys.executable, "-c", "import run_sched"], cwd=ROOT, capture_output=True, text=True)
@@ -144,7 +146,7 @@ class Entries(unittest.TestCase):
                 "print([j[0] for j in run_sched.JOBS])\n")
         r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout.strip(), str(OLD))                                 # the 21 jobs, nothing lost
+        self.assertEqual(r.stdout.strip(), str(OLD))                                 # the old jobs, nothing lost
         self.assertEqual(r.stderr.strip(), "val2: OSError: proba")                   # one line says why
 
 
@@ -321,7 +323,7 @@ class Gate(unittest.TestCase):
                 mock.patch("builtins.open", side_effect=AssertionError("the gate opened a file")):
             for cmd in others:
                 self.assertIs(run_sched.popis_off(cmd), False, cmd)
-            for job in run_sched.JOBS[:21]:                      # none of the 21 old jobs ever reaches the file
+            for job in run_sched.JOBS[:N_OLD]:                      # none of the old jobs ever reaches the file
                 args = job[2][0]
                 self.assertIs(run_sched.popis_off(at(*args)), False, job[0])
 
