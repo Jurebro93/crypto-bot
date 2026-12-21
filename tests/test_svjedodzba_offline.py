@@ -766,7 +766,8 @@ def fill7(path, con, handle, skip=()):
 
 
 class _Stranice(unittest.TestCase):
-    ENV = ("SVJEDODZBA_JAVNO", "SVJEDODZBA_OZNAKA", "SVJEDODZBA_OZNAKA_BEZ", "KOL_DB", "RENDER_EXTERNAL_URL")
+    ENV = ("SVJEDODZBA_JAVNO", "SVJEDODZBA_OZNAKA", "SVJEDODZBA_OZNAKA_BEZ", "KOL_DB", "RENDER_EXTERNAL_URL",
+           "MINUTE_DB", "MOC_DB")
 
     def setUp(self):
         from ui import javniteret, kolsummary, public
@@ -777,6 +778,10 @@ class _Stranice(unittest.TestCase):
         self._env = {k: os.environ.pop(k, None) for k in self.ENV}
         os.environ["KOL_DB"] = self.kol
         os.environ["RENDER_EXTERNAL_URL"] = "https://example.com"
+        os.environ["MINUTE_DB"] = os.path.join(self._tmp.name, "minute.db")
+        os.environ["MOC_DB"] = os.path.join(self._tmp.name, "moc.db")
+        self._kdb = mock.patch.object(kstore, "DB", self.kol)
+        self._kdb.start()
         self.con = site_db(self.kol)
         self._clock = mock.patch.object(time, "time", lambda: float(NOW))    # frozen clock
         self._clock.start()
@@ -786,6 +791,7 @@ class _Stranice(unittest.TestCase):
 
     def tearDown(self):
         self._clock.stop()
+        self._kdb.stop()
         self.con.close()
         for k, v in self._env.items():
             os.environ.pop(k, None)
@@ -965,6 +971,130 @@ class JavniProfil(_Stranice):
         os.environ["SVJEDODZBA_JAVNO"] = "ana"
         with mock.patch.object(S, "card", side_effect=RuntimeError("x")):
             self.assertEqual(self.page("ana"), before)
+
+
+def english(html):
+    """(segments ui/i18n_en.json does not have, the English page): an English walk with the automatic translation
+    switched off, so a segment that would need a paid AI call in production shows up as missing
+    (tests/test_kolprati_offline.english)."""
+    from ui import i18n
+    missing = []
+    i18n._load()
+    tok_ = i18n.LANG.set("en")
+    try:
+        with mock.patch.object(i18n, "_auto", {}), \
+                mock.patch.object(i18n, "_queue", lambda k, label=False: missing.append(k)):
+            names = i18n._NAMES.set(i18n._names_rx(html))
+            out = i18n._walk(html)
+            i18n._NAMES.reset(names)
+    finally:
+        i18n.LANG.reset(tok_)
+    return missing, out
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class AppProfil(_Stranice):
+    """Step 4: ui/kol.profile(). The card for a covered account (no switch), the mark only when switched on."""
+
+    def page(self, handle):
+        from ui import kol as ukol
+        self._forget()
+        with mock.patch("ui.kol.ap_follows", return_value={}):
+            return ukol.kol_page(handle, {})[1]
+
+    def test_without_the_file_and_the_switch_the_app_profile_is_as_it_was(self):
+        before = {h: self.page(h) for h in ("ana", "CookerFlips")}
+        for html in before.values():
+            self.assertNotIn("Svjedodžba", html)
+            self.assertNotIn("Bubblemaps", html)
+        fill7(self.s7, self.con, "ana", skip=(tok("AN10"),))                 # rows, but one old call is not measured
+        self.assertEqual({h: self.page(h) for h in before}, before)          # not covered: no card, nothing else
+        os.environ["SVJEDODZBA_JAVNO"] = "ana,CookerFlips"                   # the public switch is not the app's
+        self.assertEqual({h: self.page(h) for h in before}, before)
+
+    def test_card_for_a_covered_account_inside_vise_before_the_numbers(self):
+        before = self.page("ana")
+        fill7(self.s7, self.con, "ana")
+        html = self.page("ana")
+        head = '<h2 class="ms-h2 nosec"><span>Svjedodžba: 1 sat, 1 dan i 7 dana nakon poziva</span></h2>'
+        self.assertEqual(html.count(head), 1)
+        card = html[html.index(head):html.index("Mjerenja iz prošlosti, ne prognoza. Nije financijski savjet.</p>") + 64]
+        self.assertEqual(html.replace(card, ""), before)                     # one block, nothing else moved
+        fold = html.index("<details class=kl-vise id=ostalo>")
+        self.assertLess(fold, html.index(head))
+        self.assertLess(html.index("</summary>", fold), html.index(head))
+        self.assertIn("<p class=ms-hint>10 tokena koje je račun pozvao od 2026-11-25 do 2026-12-13, jedan poziv po "
+                      "tokenu. Uspoređeno s cijenom kod poziva, prije troška trgovanja.</p>"
+                      "<p>Nakon 1 sata: 7 skuplje, 3 jeftinije, 0 bez cijene.</p>"
+                      "<p>Nakon 1 dana: 4 skuplje, 5 jeftinije, 1 bez cijene.</p>"
+                      "<p>Nakon 7 dana: 3 skuplje, 3 jeftinije, 2 se nije trgovalo, 2 bez cijene.</p>", card)
+        self.assertIn("U tom je razdoblju račun pozvao 11 tokena. Ovdje ih je ubrojeno 10.", card)
+        self.assertNotIn("%", card)
+        self.assertNotIn("adm-only", card)                                   # every role that opens the page sees it
+        self.assertNotIn("Popis ne govori", card)
+        self.assertFalse(WALLET.search(card))
+
+    def test_no_fold_no_card(self):
+        from ui import kolprati as KP
+        fill7(self.s7, self.con, "ana")
+        self.assertIn("Svjedodžba", self.page("ana"))
+        with mock.patch.object(KP, "detail", side_effect=RuntimeError("x")):   # the branch without the first screen
+            html = self.page("ana")
+        self.assertNotIn("kl-vise id=ostalo", html)
+        self.assertNotIn("Svjedodžba", html)
+
+    def test_mark_for_app_and_javno_absent_when_unset(self):
+        before = self.page("CookerFlips")
+        mark = S.mark("CookerFlips", "hr", cls="ms-hint")
+        self.assertTrue(mark.startswith("<p class=ms-hint>Bubblemaps je 15.12.2026. ovaj račun stavio na popis"))
+        for v in ("app", "javno"):
+            os.environ["SVJEDODZBA_OZNAKA"] = v
+            html = self.page("CookerFlips")
+            self.assertEqual(html.replace(mark, ""), before, v)
+            self.assertLess(html.index("kl-dh"), html.index(mark))           # under the header, above everything else
+            self.assertLess(html.index(mark), html.index("id=pracenje"))
+            self.assertEqual(self.page("ana").count("Bubblemaps"), 0)        # never on an unlisted account
+        for v in ("", "1", "da"):
+            os.environ["SVJEDODZBA_OZNAKA"] = v
+            self.assertEqual(self.page("CookerFlips"), before, v)
+        os.environ["SVJEDODZBA_OZNAKA"] = "app"
+        os.environ["SVJEDODZBA_OZNAKA_BEZ"] = "CookerFlips"
+        self.assertEqual(self.page("CookerFlips"), before)
+        del os.environ["SVJEDODZBA_OZNAKA_BEZ"]
+        fill7(self.s7, self.con, "CookerFlips")
+        html = self.page("CookerFlips")
+        self.assertIn("<p class=ms-hint>Popis ne govori da je ijedan ovdje prikazani poziv bio plaćen.</p>", html)
+        for word in ("plaćeni shill", "prevarant", "scam"):                  # the fact and its source, no label
+            self.assertNotIn(word, html[html.index("kl-dh"):html.index("id=pracenje")])
+
+    def test_every_app_sentence_has_its_english_pair(self):
+        import json
+        with open(os.path.join(ROOT, "ui", "i18n_en.json"), encoding="utf-8") as f:
+            raw = f.read()
+        self.assertEqual(raw, json.dumps(json.loads(raw), ensure_ascii=False) + "\n")   # still one line
+        base = {h: set(english(self.page(h))[0]) for h in ("ana", "CookerFlips")}
+        fill7(self.s7, self.con, "ana")
+        fill7(self.s7, self.con, "CookerFlips")
+        os.environ["SVJEDODZBA_OZNAKA"] = "app"
+        for h in ("ana", "CookerFlips"):
+            missing, out = english(self.page(h))
+            self.assertEqual(sorted(set(missing) - base[h]), [], h)          # nothing new would need a paid call
+        self.assertIn("Report card: 1 hour, 1 day and 7 days after the call", out)
+        self.assertIn("4 tokens this account called from 2026-12-07 to 2026-12-10, one call per token. Compared with "
+                      "the price at the call, before trading cost.", out)
+        self.assertIn("After 1 hour: 4 higher, 0 lower, 0 without a price.", out)
+        self.assertIn("After 7 days: 1 higher, 1 lower, 1 not traded, 1 without a price.", out)
+        self.assertIn("Not traded means almost nobody traded the token in the day before the 7-day mark", out)
+        self.assertIn("In that period the account called 4 tokens. 4 are counted here.", out)
+        self.assertIn("Past measurements, not a forecast. Not financial advice.", out)
+        self.assertIn("Bubblemaps listed this account on 15 Dec 2026 among accounts they say were paid repeatedly by "
+                      "one source. Their finding, not our measurement.", out)
+        self.assertIn(">Their post ↗</a>", out)
+        self.assertIn("The list does not say that any single call shown here was paid.", out)
+        for hr in ("Svjedodžba", "skuplje", "Njihova objava", "Popis ne govori"):
+            self.assertNotIn(hr, out)
 
 
 if __name__ == "__main__":
