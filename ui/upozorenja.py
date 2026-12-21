@@ -139,8 +139,8 @@ def post(path, form, user, now=None):
 
 P = {
     "hr": {
-        "uvod": "Ovdje vidiš kad se tokenu za koji si uključio upozorenje cijena vrati u raspon i kad novčanik koji je "
-                "prije dobro birao kupi novi token.",
+        "uvod": "Ovdje vidiš kad se tokenu za koji si uključio upozorenje cijena vrati u raspon ili taj token dobije "
+                "novi raspon te kad novčanik s našeg popisa prvi put kupi neki token.",
         "h2a": "Tokeni za koje želiš upozorenje",
         "a_prazno": "Još nemaš nijedno upozorenje za raspon. Otvori token i dodirni „Javi mi za raspon”.",
         "a_link": "Tokeni koji su sada u rasponu",
@@ -171,6 +171,7 @@ P = {
         "u_da": "Što je bilo nakon takvih kupnji, od {od} do {do}: vidjeli smo ih {s}. Za {m} smo izmjerili ishod nakon "
                 "troška trgovanja: {k} u plusu, {l} u minusu. Za {x} nismo mogli izmjeriti (bez cijene ili likvidnosti).",
         "u_nestalo": "Za {y} je cijena nestala nakon kupnje; njih ne brojimo ni u plus ni u minus.",
+        "u_otv": "Za {o} još čekamo ishod.",
         "u_td": "Kad isti token isti dan brojimo jednom: {tk} u plusu, {tl} u minusu.",
         "u_ne": "Još nemamo dovoljno izmjerenih kupnji da pokažemo što je bilo nakon njih.",
         "c1": "„Prvi put” znači prvi put otkako mjerimo kupnje tog novčanika.",
@@ -185,8 +186,8 @@ P = {
         "novo": "novo",
     },
     "en": {
-        "uvod": "Here you see when a token you turned alerts on for comes back into its range and when a wallet that "
-                "picked well before buys a new token.",
+        "uvod": "Here you see when a token you turned alerts on for comes back into its range or gets a new range, and "
+                "when a wallet from our list buys a token for the first time.",
         "h2a": "Tokens you get alerts for",
         "a_prazno": "You have no range alert yet. Open a token and tap “Alert me on its range”.",
         "a_link": "Tokens in a range now",
@@ -214,6 +215,7 @@ P = {
         "u_da": "What happened after such buys, from {od} to {do}: we saw {s}. For {m} we measured the result after "
                 "trading cost: {k} in profit, {l} at a loss. {x} could not be measured (no price or liquidity).",
         "u_nestalo": "For {y} the price disappeared after the buy; they are in neither count.",
+        "u_otv": "For {o} we are still waiting for the result.",
         "u_td": "Counting the same token on the same day once: {tk} in profit, {tl} at a loss.",
         "u_ne": "We do not have enough measured buys yet to show what happened after them.",
         "c1": "“First time” means the first time since we started measuring that wallet's buys.",
@@ -309,7 +311,7 @@ def _a(con, user, j, now):
     moji = store.prati(con, user) if con is not None else []
     if not moji:
         return (f'<p class=ms-hint>{esc(t["a_prazno"])}</p>'
-                f'<p><a href="/tokens?v=raspon">{esc(t["a_link"])}</a></p>'), 0
+                f'<p><a href="/tokens?t=raspon">{esc(t["a_link"])}</a></p>'), 0
     uzorak_min = int(jezgra.parametri().get("uzorak_min", 5))
     out = [f'<h2 class=ms-h2 id=tokeni>{esc(t["h2a"])}</h2>']
     for mint, simbol, _ts in moji[:store.MAX_PRATI]:
@@ -346,10 +348,13 @@ def _ucinak_html(u, j):
             raise ValueError("not enough yet")
         od, do = recenice.datum(u["od_ts"], j), recenice.datum(u["do_ts"], j)
         s, m, k, x = (int(u[key]) for key in ("vidjeno", "izmjereno", "plus", "bez"))
+        o = int(u.get("otvoreno") or 0)
         y, td, tk = int(u.get("nestalo") or 0), int(u["token_dana"]), u.get("td_plus")
         red = t["u_da"].format(od=od, do=do, s=s, m=m, k=k, l=m - k, x=x)
         if y > 0:           # entered, then the price was gone: in neither count, and said so
             red += " " + t["u_nestalo"].format(y=y)
+        if o > 0:           # not old enough yet: said, so the counts add up
+            red += " " + t["u_otv"].format(o=o)
         if tk is not None:  # many wallets on one token on one day are one token-day
             red += " " + t["u_td"].format(tk=int(tk), tl=td - int(tk))
     except (AttributeError, KeyError, TypeError, ValueError):

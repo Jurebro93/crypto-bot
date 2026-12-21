@@ -160,8 +160,11 @@ class Owner(Server):
         self.assertIn("href='/prijave/skup/pregled?lang=hr'", text)
         self.assertIn(S.num(self.state["counts"]["all"], "hr"), text)
         self.assertIsNone(ADDRESS.search(visible(text)))
+        self.assertIn("radi tek kad se opis uključi", text)
         with self.javno(True):
-            self.assertIn("Javni opis je <b>uključen</b>", self.get("/prijave/skup", "Jure")[2].decode("utf-8"))
+            on = self.get("/prijave/skup", "Jure")[2].decode("utf-8")
+            self.assertIn("Javni opis je <b>uključen</b>", on)
+            self.assertNotIn("radi tek kad se opis uključi", on)
         link = self.get("/prijave", "Jure")[2].decode("utf-8")
         self.assertIn("<a href='/prijave/skup'>Skup podataka o bondanju: stanje i preuzimanje</a>", link)
 

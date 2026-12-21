@@ -430,9 +430,9 @@ def owner_page(st=None, on=None):
                                  f"(01–06), prvi put prve noći nakon što se izrada uključi.</p>{back}</div>")
     c = st["counts"]
     rows = "".join(
-        f"<tr><td><a href='{OWNER}/{n}'>{n}</a></td>"
+        f"<tr><td class=pk-n><a href='{OWNER}/{n}'>{n}</a></td>"
         f"<td>{num(st['files'][n]['rows'], 'hr') if st['files'][n].get('rows') is not None else '–'}</td>"
-        f"<td>{_size(st['files'][n]['bytes'])}</td><td><code>{st['files'][n]['sha256'][:16]}</code></td></tr>"
+        f"<td>{_size(st['files'][n]['bytes'])}</td><td class=pk-z><code>{st['files'][n]['sha256'][:16]}</code></td></tr>"
         for n in G.FILES if n in st["files"])
     ended = (f"<p>Skupljanje je stalo: zadnje bondanje u zapisu je od {day_text(st['data_to'], 'hr')}</p>"
              if st.get("collection_ended") else "")
@@ -447,16 +447,19 @@ def owner_page(st=None, on=None):
         f"poznati prvi kupci: <b>{num(c['first_buyers_known'], 'hr')}</b></p>"
         "<p><b>Ne šalji kupcu dok ne potvrdimo uvjete CoinGecka.</b> Datoteke vidiš i preuzimaš samo ti; kupac ih ne "
         "može preuzeti sam. Novčanici su u datotekama stalne oznake, ne adrese.</p></div>"
+        "<style>.pk-n,.pk-n a{white-space:nowrap}@media(max-width:600px){.pk-z{display:none}}</style>"
         "<h2>Datoteke</h2><div class=card><table><tr><th>Datoteka</th><th>Redova</th><th>Veličina</th>"
-        f"<th>Kontrolni zbroj (početak)</th></tr>{rows}</table>"
+        f"<th class=pk-z>Kontrolni zbroj (početak)</th></tr>{rows}</table>"
         f"<p class=mut>Oznaka ključa za oznake novčanika: {esc(st.get('ids') or '–')}. Dvije verzije s istom oznakom mogu se spajati "
         "po oznakama novčanika.</p></div>"
         "<h2>Javni opis</h2><div class=card>"
         f"<p>Javni opis je <b>{'uključen' if on else 'isključen'}</b>."
         f"{'' if on else ' Dok je isključen, javne adrese odgovaraju kao i prije.'}</p>"
         f"<p><a href='{PREVIEW}?lang=hr'>Pregled opisa (hrvatski)</a> · <a href='{PREVIEW}?lang=en'>Pregled opisa "
-        "(engleski)</a></p><p class=mut>Pregled je ista stranica koju bi vidio posjetitelj. Poveznica na uzorak u "
-        f"pregledu radi tek kad se opis uključi; uzorak je gore u popisu datoteka.</p></div>"
+        "(engleski)</a></p><p class=mut>Pregled je ista stranica koju bi vidio posjetitelj."
+        + ("" if on else " Poveznica na uzorak u pregledu radi tek kad se opis uključi; uzorak je gore u popisu "
+                         "datoteka.")
+        + "</p></div>"
         f"<p class=mut>Izrada: {esc(str(b.get('seconds', '–')).replace('.', ','))} s, najviše "
         f"{esc(str(b.get('peak_mb', '–')))} MB memorije.</p>{back}")
     return "Skup podataka", body_

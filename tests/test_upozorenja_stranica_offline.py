@@ -298,12 +298,18 @@ class Page(RSP.Base):
     def test_empty_state(self):
         pg = self.both()
         hr, en = text(pg["hr"]), text(pg["en"])
-        self.assertIn("Ovdje vidiš kad se tokenu za koji si uključio upozorenje cijena vrati u raspon i kad novčanik koji "
-                      "je prije dobro birao kupi novi token.", hr)
+        self.assertIn("Ovdje vidiš kad se tokenu za koji si uključio upozorenje cijena vrati u raspon ili taj "
+                      "token dobije novi raspon te kad novčanik s našeg popisa prvi put kupi neki token.", hr)
+        self.assertIn("comes back into its range or gets a new range, and when a wallet from our list buys a token for "
+                      "the first time.", en)
+        for old in ("dobro birao", "picked well"):                                # the record below can be poor
+            self.assertNotIn(old, hr + en)
+        from ui import tokens
+        self.assertIsNone(tokens.redirect_for("/tokens", {"t": "raspon"}))          # the link is served, not dropped
         self.assertIn("Još nemaš nijedno upozorenje za raspon. Otvori token i dodirni „Javi mi za raspon”.", hr)
-        self.assertIn('<a href="/tokens?v=raspon">Tokeni koji su sada u rasponu</a>', pg["hr"])
+        self.assertIn('<a href="/tokens?t=raspon">Tokeni koji su sada u rasponu</a>', pg["hr"])
         self.assertIn("You have no range alert yet. Open a token and tap “Alert me on its range”.", en)
-        self.assertIn('<a href="/tokens?v=raspon">Tokens in a range now</a>', pg["en"])
+        self.assertIn('<a href="/tokens?t=raspon">Tokens in a range now</a>', pg["en"])
         self.assertNotIn("Tokeni za koje želiš upozorenje", hr)
         self.assertIn("Kako čitati", hr)
         self.assertIn("Cijenu gledamo jednom na sat, pa upozorenje može kasniti do sat vremena i kratke izlete ne vidimo.", hr)
@@ -695,9 +701,10 @@ class WalletSection(Page):
         pg = self.both()
         self.assertIn("Što je bilo nakon takvih kupnji, od 16.12. do 21.12.: vidjeli smo ih 140. Za 90 smo izmjerili ishod "
                       "nakon troška trgovanja: 21 u plusu, 69 u minusu. Za 38 nismo mogli izmjeriti (bez cijene ili "
-                      "likvidnosti).", text(pg["hr"]))
+                      "likvidnosti). Za 12 još čekamo ishod.", text(pg["hr"]))
         self.assertIn("What happened after such buys, from 16 Dec to 21 Dec: we saw 140. For 90 we measured the result "
-                      "after trading cost: 21 in profit, 69 at a loss. 38 could not be measured (no price or liquidity).",
+                      "after trading cost: 21 in profit, 69 at a loss. 38 could not be measured (no price or liquidity). "
+                      "For 12 we are still waiting for the result.",
                       text(pg["en"]))
         self.assertNotIn("%", text(pg["hr"]).split("Što je bilo nakon")[1].split("Kako čitati")[0])
 
@@ -709,6 +716,7 @@ class WalletSection(Page):
         self.assertIn("Za 120 smo izmjerili ishod nakon troška trgovanja: 101 u plusu, 19 u minusu. Za 0 nismo mogli "
                       "izmjeriti (bez cijene ili likvidnosti). Za 40 je cijena nestala nakon kupnje; njih ne brojimo ni u "
                       "plus ni u minus. Kad isti token isti dan brojimo jednom: 2 u plusu, 19 u minusu.", text(pg["hr"]))
+        self.assertNotIn("još čekamo", text(pg["hr"]))                             # nothing open: not said
         self.assertIn("101 in profit, 19 at a loss. 0 could not be measured (no price or liquidity). For 40 the price "
                       "disappeared after the buy; they are in neither count. Counting the same token on the same day "
                       "once: 2 in profit, 19 at a loss.", text(pg["en"]))
