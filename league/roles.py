@@ -52,6 +52,7 @@ PAGES = {
     "/ekipe": "prijatelj", "/izlazi": "prijatelj", "/korelacije": "prijatelj",
     "/api-kljucevi": "admin",    # 27.11.: and of the admins only the OWNER (run_ui.py): public API keys
     "/prijave": "admin", "/prijave.csv": "admin",   # 28.11.: and of the admins only the OWNER (run_ui.py): sign-ups
+    "/tjedni-pregled": "admin",  # 21.12. (tjedno): and of the admins only the OWNER (run_ui.py): the weekly text
 }   # 19.11.: /whatsapp removed (the page is gone; ui/maknuto redirects it)
 # forms (path prefix) and the lowest role that may send them; anything not listed needs only a login
 POSTS = (

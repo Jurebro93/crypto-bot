@@ -932,5 +932,78 @@ class ReportLine(Base):
             self.assertEqual(dnevni.ukratko({}, None, NOW + 4 * H), base)
 
 
+# ---------- last: menu, role and English ----------------------------------------------------------------------------------
+
+class MenuAndEnglish(Page):
+    """The owner's menu row, the role table, and an English walk of every state of the page with only the static
+    dictionary ui/i18n_en.json: a segment it would queue for the paid machine translation fails the test."""
+
+    def walk(self, html):
+        from ui import i18n
+        missing = []
+        i18n._load()
+        tok = i18n.LANG.set("en")
+        try:
+            with mock.patch.object(i18n, "_auto", {}), \
+                    mock.patch.object(i18n, "_queue", lambda k, label=False: missing.append(k)):
+                names = i18n._NAMES.set(i18n._names_rx(html))
+                try:
+                    out = i18n._walk(html)
+                finally:
+                    i18n._NAMES.reset(names)
+        finally:
+            i18n.LANG.reset(tok)
+        return missing, out
+
+    def test_menu_row_and_role(self):
+        from league import roles
+        from ui import html as UH
+        row = [p for p in UH.VLASNIK if p["href"] == "/tjedni-pregled"]
+        self.assertEqual(len(row), 1)
+        self.assertEqual(UH.VLASNIK[-1]["href"], "/tjedni-pregled")
+        self.assertEqual((row[0]["name"], row[0]["desc"]), ("Tjedni pregled", "Tjedni tekst s brojkama za Substack."))
+        for r in ("osnovni", "prijatelj"):
+            self.assertEqual(roles.deny_get("/tjedni-pregled", r), "admin")
+        self.assertIsNone(roles.deny_get("/tjedni-pregled", "admin"))
+        self.assertNotIn("/tjedni-pregled", UH._pages_json())          # not in the search list every user gets
+        self.assertIn("/tjedni-pregled", [p["href"] for p in UH.pages_extra("admin", owner=True)])
+        self.assertNotIn("/tjedni-pregled", [p["href"] for p in UH.pages_extra("admin", owner=False)])
+
+    def test_english_walk_has_no_missing_segment(self):
+        from ui import html as UH
+        from ui import pregledstr as PS
+        pages = [PS.page({})[1]]                                       # no file yet
+        self.put(sample())
+        pages += [PS.page({})[1], PS.page({"lang": "hr", "imena": "1"})[1]]
+        d = sample(S1 + WEEK)
+        codes = ("nema_baze", "greska", "stop", "nema_tokena", "nema_tokena_prije", "premalo", "nedovrseno", "rupa",
+                 "prvi_tjedan", "rug_nema_ocitanja", "rug_preskocen", "kol_nema")
+        d["blocks"]["grad"]["why"] = ([{"code": c, "n": 12, "x": 5, "h": 24, "c": 2} for c in codes]
+                                      + [{"code": c, "n": 12, "x": 5, "h": 168, "what": "kol"} for c in codes])
+        d["blocks"]["kol"]["done"] = False
+        self.put(d)
+        pages.append(PS.page({})[1])                                   # every reason, week not finished
+        d["final"] = True
+        d["blocks"]["rug"].update(worst=None, why=[])
+        d["blocks"]["grad"]["why"] = []
+        self.put(d)
+        pages.append(PS.page({})[1])                                   # closed after three nights
+        with open(os.path.join(P.folder(), "2027-01-04.json"), "w", encoding="utf-8") as f:
+            f.write("{x")
+        pages.append(PS.page({})[1])                                   # a file that cannot be read
+        pages.append(UH.page(*PS.page({"tjedan": "2026-12-14"}), "/tjedni-pregled"))
+        for i, html in enumerate(pages):
+            missing, out = self.walk(html)
+            self.assertEqual(missing, [], i)
+        en = self.walk(pages[1])[1]
+        for s in ("Weekly review for Substack", "Copy title", "Copy text", "With names", "What was left out and why",
+                  "Look at the token before you publish", "Nobody publishes this text for you."):
+            self.assertIn(s, en)
+        self.assertIn("MemeSonar weekly: 14 Dec 2026 to 20 Dec 2026", en)          # the text itself is left alone
+        self.assertIn("Past measurements, not a forecast. Not financial advice.", en)
+        hr_text = self.walk(pages[2])[1]
+        self.assertIn("Nije financijski savjet.", hr_text)                         # a Croatian draft stays Croatian
+
+
 if __name__ == "__main__":
     unittest.main()
