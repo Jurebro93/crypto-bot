@@ -735,6 +735,8 @@ class TestSecondReview(unittest.TestCase):
         box = K._wait_box(recs, 10 ** 10, 30)
         text = " ".join(box["lines"])
         self.assertNotIn("Waiting costs the early move", text)
+        # 14.12. (judge check): the title says what the box measures ("waiting" read as advice)
+        self.assertEqual(box["title"], "In the past: how later entries fared")
         self.assertIn("0.50x", text)
         self.assertIn("n = 40", text)
 

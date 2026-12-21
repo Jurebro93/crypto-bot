@@ -1,6 +1,6 @@
 """HK-KARTICA (8.12.2026, Long Tail hackathon H4, H6, A3, H15 default, H3 rest), offline.
 
-1. The source credit "Powered by CoinGecko API" with its link sits next to the data: under the headline tiles, under
+1. The source credit "Data by CoinGecko API" with its link sits next to the data: under the headline tiles, under
    the survival curve, under "Latest graduations" (EN and HR), in the head of the judges' card and on the token page's
    "Graduation" card; never on a page that shows no data.
 2. The judges' card (/graduation-survival/api-usage) says what is true since 8 Dec: the reads lane F's switches stop
@@ -28,7 +28,7 @@ from ui import longtailpub as L  # noqa: E402
 from test_longtailui_offline import INTERNAL, NOW, _text, build_db  # noqa: E402
 
 CG = 'href="https://www.coingecko.com/en/api/"'
-CREDIT = "Powered by CoinGecko API"
+CREDIT = "Data by CoinGecko API"
 ALL_OFF = {"collect": {n: False for n in paused.SWITCHES}}
 ALL_ON = {"collect": {n: True for n in paused.SWITCHES}}
 PAUSED_EPS = ("/ohlcv/second", "holders_chart", "trending_pools", "top_traders")

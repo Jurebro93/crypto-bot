@@ -33,15 +33,24 @@ Sources (all free, keyless; every one independent: one failing source never stop
                  max pain of the nearest weekly and monthly expiry of BTC and ETH (one book summary per currency: 3
                  requests)
     cg_vol       CoinGecko /exchanges/<id>/volume_chart?days=90 for Binance, Coinbase, OKX, Bybit spot (4 calls)
+    novac        17.12.: US M2 (Federal Reserve H.6), euro area M3 (ECB), Bitcoin monthly closes (Bitstamp) and the
+                 lag test (makrosit/novac.py; 8 requests, a weekly try of CoinGecko's total market value chart)
+    likv_test    17.12.: the liquidation map's history test (makrosit/likvkarta.py; local data only)
+    odbijanje    18.12.: when BTC and ETH bounced after a fall, since 2021 (makrosit/odbijanje.py: Binance daily
+                 candles and funding, alternative.me; the first run reads about 145 small archive files)
     korel        the correlations (makrosit/korelacije.py): local data only, ~10 s of CPU, stored as one row
+  hourly         likv: 17.12. the liquidation heat map (makrosit/likvkarta.py): Binance open interest, account ratio
+                 and candles of BTC and SOL (6 fapi requests) plus up to 120 files of Binance's public archive until
+                 the year is in; the maps go to kv "likv_karta"
   live           Binance and Bybit liquidations over their websockets: a separate long-running job (run_makro.py ws,
                  makrosit/wsliq.py), hourly sums only
 Fear & Greed and BTC prices are already in market.db (run_market.py): read there, never fetched again here.
 
 Every call: timeout TIMEOUT (10 s), no retry (the next hourly pass is the retry), a generic User-Agent. CoinGecko:
-the hackathon key (LONGTAIL_CG_KEY) while the month's use read by longtail is under its STOP_AT, its calls counted in
-longtail's calls table as job "makro"; else event_calendar/http.cg_get_json under the job "makro" (the bot's own key and
-its day budget, or the public API). The key is never logged. A page view never calls any of this (ui/makrosit reads
+event_calendar/http.cg_get_json under the job "makro" (the bot's own key and its day budget, or the public API). Until
+14.12. the hackathon key (LONGTAIL_CG_KEY) was used instead while its month's use was under longtail's STOP_AT, counted
+in longtail's calls table as job "makro"; that route now needs MAKRO_HACKATHON_KEY=1 (the key is for the hackathon
+project only). The key is never logged. A page view never calls any of this (ui/makrosit reads
 the stored rows only).
 """
 import ast
@@ -165,6 +174,10 @@ def _ms(t):
 def _longtail_ok():
     """(True, key) when the hackathon key may be used: set, a paid key, and longtail's last /key reading under its
     STOP_AT (an unreadable reading: allowed only when longtail has never read it either)."""
+    # 14.12. (owner: "Može"): the hackathon key's terms keep it to the hackathon project, so the market page reads with
+    # the bot's own key and budget (the route below); MAKRO_HACKATHON_KEY=1 is the old behaviour.
+    if os.environ.get("MAKRO_HACKATHON_KEY") != "1":
+        return False, ""
     key = (os.environ.get("LONGTAIL_CG_KEY") or "").strip()
     if not key or os.environ.get("COINGECKO_DEMO") == "1":
         return False, ""
@@ -205,6 +218,21 @@ def _longtail_count():
 
 
 CG_CALLS = {"n": 0}
+
+
+def _likv():
+    from makrosit import likvkarta
+    return likvkarta
+
+
+def _novac():
+    from makrosit import novac
+    return novac
+
+
+def _odb():
+    from makrosit import odbijanje
+    return odbijanje
 
 
 def cg(path):
@@ -966,6 +994,10 @@ SOURCES = {
     "hl_kitovi": (KITOVI_EVERY_H * H, False, src_hl_kitovi, True),   # whales on Hyperliquid (makrosit/kitovi.py)
     "zidovi": (H, False, src_zidovi, False),            # SOL order-book walls (makrosit/zidovi.py)
     "cg_vol": (D, True, src_cg_vol, False),             # big exchanges' spot volume (CoinGecko, 4 calls a day)
+    "likv": (H, False, lambda now, con: _likv().src_likv(now, con), True),         # liquidation map (17.12.)
+    "novac": (D, True, lambda now, con: _novac().src_novac(now, con), True),       # M2 / M3 / BTC months (17.12.)
+    "likv_test": (D, True, lambda now, con: _likv().src_likv_test(now, con), True),  # the map's history test
+    "odbijanje": (D, True, lambda now, con: _odb().src_odbijanje(now, con), True),  # BTC / ETH bounces (18.12.)
     "korel": (D, True, src_korel, True),                # correlations, nightly (makrosit/korelacije.py), last
     "povijest": (None, False, src_povijest, False),   # one-off backfill (due(): once, a failure retried later)
 }
