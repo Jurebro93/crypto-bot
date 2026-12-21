@@ -55,6 +55,7 @@ class AppBase(RB.Base):
         self.addCleanup(on.stop)
         for c in (PU._APP, spremi._C, izracun._RATES, T._GRAD):
             c.clear()
+            self.addCleanup(c.clear)             # a row left behind shows up in another module's page
 
     def render(self, mint=A, isporuceno=False, **cfg):
         """isporuceno: with prijekupnje/config.json as it ships, instead of the switches of CFG."""

@@ -273,7 +273,7 @@ def plocica(mint, lang):
         if not lines:
             return ""
         t = T[lang]
-        return (f"<section class=tkv-p id={ID}-p><h2 class=s>{t['h']}</h2>" + "".join(f"<p>{x}</p>" for x in lines)
+        return (f"<section class=tkv-p id={ID}-p><h2 data-sec=\"\" class=s>{t['h']}</h2>" + "".join(f"<p>{x}</p>" for x in lines)
                 + f"<p class=tkv-l><a href=#{ID}>{t['tile_more']}</a></p></section>")
     except Exception as e:  # noqa: BLE001
         print(f"provjera {str(mint)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)

@@ -106,6 +106,7 @@ class Starts(unittest.TestCase):
 class Defaults(unittest.TestCase):
     def test_every_switch_is_off_when_nothing_is_set(self):
         import upozorenja
+        from kol import tjedan
         from paket import gradnja
         from ui import paketstr, provjeraui, svjedodzba
         with mock.patch.dict(os.environ):
@@ -119,6 +120,7 @@ class Defaults(unittest.TestCase):
             self.assertFalse(provjeraui.prva())
             self.assertFalse(svjedodzba.oznaka())
             self.assertFalse(svjedodzba.javno("GGMCRYPTO"))
+            self.assertEqual(tjedan.cap(), 0)                 # the night job: no rows, so no card in the app either
             for v in ("0", "true", "on", "da"):
                 os.environ.update(PAKET_GRADI=v, PAKET_JAVNO=v, PROVJERA_JAVNO=v, UPOZORENJA=v)
                 self.assertEqual((upozorenja.nacin(), gradnja.gradi_on(), paketstr.javno_on(), provjeraui.javno_on()),
@@ -170,6 +172,42 @@ class SameCalls(unittest.TestCase):
                     card = {(c["token"], c["ts"]) for c in kolstats.clean_calls(con, h, S.NOW) if c["r24h"] is not None}
                     self.assertEqual(card, {(t, ts) for who, t, ts in week if who == h})
                     self.assertEqual(len(card), n, h)
+            finally:
+                con.close()
+
+    def test_the_chart_gives_a_result_only_for_calls_the_card_counts(self):
+        """PLAN 5.6 for the coin page: a marker's result (snapshot of tokenstranice/podaci, ui/tokenstranica) stands on
+        exactly the calls of ui/kolstats.clean_calls that have both results."""
+        from tests import test_svjedodzba_offline as S
+        from tokenstranice import podaci
+        from ui import kolstats, tokenstranica
+        with tempfile.TemporaryDirectory() as tmp:
+            con = S.kstore.connect(os.path.join(tmp, "kol.db"))
+            try:
+                S.call(con, 1, S.tok("A"), "Ana", S.NOW - 5 * S.D)
+                S.call(con, 2, S.tok("B"), "Ana", S.NOW - 5 * S.D, mcap=12000)         # under the floor
+                S.call(con, 3, S.tok("C"), "Ana", S.NOW - 6 * S.D, pre=1.5)            # first call after a doubling
+                S.call(con, 4, S.tok("C"), "Ana", S.NOW - 4 * S.D)                      # ... so the second does not count
+                S.call(con, 5, S.tok("E"), "Ana", S.NOW - 6 * S.D)
+                con.execute("UPDATE calls SET source = 'kol_win' WHERE token = ?", (S.tok("E"),))
+                S.call(con, 6, S.tok("E"), "Ana", S.NOW - 4 * S.D)                      # first one from a winner search
+                S.call(con, 7, S.tok("F"), "Ana", S.NOW - 6 * S.D)
+                con.execute("UPDATE calls SET bad = 'x' WHERE token = ?", (S.tok("F"),))
+                S.call(con, 8, S.tok("F"), "Ana", S.NOW - 4 * S.D)                      # a bad row is no call at all
+                con.commit()
+                ctx = mock.Mock()
+                ctx.con.return_value, ctx.bots.return_value = con, set()
+                card = {(c["token"], c["ts"]) for c in kolstats.clean_calls(con, "Ana", S.NOW)}
+                chart, marks = set(), 0
+                for t in map(S.tok, "ABCEF"):
+                    got = podaci.calls_of(ctx, t, S.NOW, 86400)["list"]
+                    for ts, _k, _n, lab in tokenstranica.oznake_poziva(got, S.NOW, 86400, rezultat=True):
+                        marks += 1
+                        if ": 1 h " in lab:
+                            chart.add((t, ts))
+                self.assertEqual(marks, 5)                                             # every marker stays
+                self.assertEqual(chart, card)
+                self.assertEqual({t for t, _ts in chart}, {S.tok("A"), S.tok("F")})
             finally:
                 con.close()
 

@@ -30,7 +30,7 @@ from ui import coins, provjeraui as PU, public, tokenstranica as T  # noqa: E402
 A, G, P, V = RB.A, RB.G, RB.P, RB.TT.V
 PATHS = ("/coin/mida", "/hr/coin/mida", "/coin/peng", "/hr/coin/peng")
 B58 = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
-REZ = re.compile(r": 1 h (?:[+−]\d+|0) %, 24 h (?:[+−]\d+|0) %")
+REZ = re.compile(r": 1 h (?:[+−]\d+|0) ?%, 24 h (?:[+−]\d+|0) ?%")
 CFG = {"ukljuceno": True, "app": True, "plocica_prva": False}
 
 
@@ -56,6 +56,7 @@ class JavnoBase(RB.Base):
         keep.start()
         self.addCleanup(keep.stop)
         super().setUp()
+        self.addCleanup(self.clear)              # a graduation row left in T._GRAD shows up in another module's page
         self.p = U.build(self.d, glavni=A, stranice=False)
         self.pool_p = U.add_token(self.p, P, "peng")
         os.environ.update({"LONGTAIL_DB": self.p["lt"], "PRIJEKUPNJE_DB": self.p["pk"], "PUBLIC_DB": coins.DB})
@@ -142,6 +143,8 @@ class Upaljeno(JavnoBase):
             off, on = self.get(path), self.get(path, on=True)
             b, t = blok(on), plocica(on)
             self.assertTrue(b and t, path)
+            self.assertIn('<h2 data-sec="" class=s>', t)                        # one entry in the section menu, not two
+            self.assertNotIn("data-sec", b)
             self.assertEqual(on.count("id=pocetak>"), 1)
             self.assertIn(names[lang], summary(on))
             self.assertEqual(on.replace(b, "").replace(t, "").replace(names[lang], ""), off, path)
@@ -180,12 +183,16 @@ class Upaljeno(JavnoBase):
             off, on = self.get(path), self.get(path, on=True, oznake=True)
             note = '<p class="gf-note">%s</p>' % PU.T[lang]["note_calls"]
             self.assertNotIn("1 h +", off)
-            self.assertIn("@goodcaller: 1 h +12 %, 24 h +30 %", on)
-            self.assertIn("Telegram: alphachan", on)                 # 42 characters with the result: the name alone
-            self.assertNotIn("alphachan: 1 h", on)
+            # the percent as the page's language writes it; without the space the second label is 40 characters and
+            # fits, with it 42 and the name stands alone
+            res = {"en": ("@goodcaller: 1 h +12%, 24 h +30%", "Telegram: alphachan: 1 h −10%, 24 h −20%"),
+                   "hr": ("@goodcaller: 1 h +12 %, 24 h +30 %", "Telegram: alphachan")}[lang]
+            for lab in res:
+                self.assertIn(lab, on)
+            self.assertEqual("alphachan: 1 h" in on, lang == "en")
             self.assertEqual(on.count(note), 1)
             self.assertNotIn("freshcaller", on)                      # an hour old: not public at all
-            back = on.replace(note, "").replace("@goodcaller: 1 h +12 %, 24 h +30 %", "@goodcaller")
+            back = on.replace(note, "").replace(res[0], "@goodcaller").replace(res[1], "Telegram: alphachan")
             self.assertEqual(back, self.get(path, on=True), path)    # the rest is the block, the tile, the name
         con = spremi.connect()
         con.execute("UPDATE kartica SET stanje = 'drugi_pool' WHERE mint = ?", (A,))

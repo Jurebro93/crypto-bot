@@ -26,7 +26,7 @@ D, NOW = 86400, 1_797_768_000
 
 def call(who, age_d, r1h=0.04, r24h=-0.06, clean=1, kind="x", **kw):
     return dict({"kind": kind, "who": who, "ts": NOW - int(age_d * D), "r1h": r1h, "r24h": r24h, "max24": 0.2,
-                 "clean": clean}, **kw)
+                 "clean": clean, "prvi": 1, "mcap0": 50000}, **kw)
 
 
 def labels(calls, rezultat=True, delay=D):
@@ -62,6 +62,22 @@ class Oznake(unittest.TestCase):
         fallback = {"ts": NOW - 3 * D, "who": "a", "kind": "x", "r1h": 0.5, "r24h": 0.5}   # as ui/public builds them
         self.assertEqual(labels([fallback]), ["@a"])
         self.assertEqual(labels([call("a", 3, clean=0)], delay=0), [])            # not clean: no marker, as before
+
+    def test_result_only_for_the_calls_the_influencer_card_counts(self):
+        self.assertEqual(labels([call("a", 3, mcap0=29999)]), ["@a"])             # under the market cap floor
+        self.assertEqual(labels([call("a", 3, mcap0=30000)]), ["@a: 1 h +4 %, 24 h −6 %"])
+        self.assertEqual(labels([call("a", 3, mcap0=None)]), ["@a: 1 h +4 %, 24 h −6 %"])     # not known: counted
+        self.assertEqual(labels([call("a", 3, prvi=0)]), ["@a"])                  # not the account's first call
+        old = call("a", 3)
+        del old["prvi"]                                                          # a snapshot from before the field
+        self.assertEqual(labels([old]), ["@a"])
+
+    def test_percent_is_written_as_the_page_language_writes_it(self):
+        def lab(lang, **kw):
+            return T.oznake_poziva([call("a", 3, **kw)], NOW, D, rezultat=True, lang=lang)[0][3]
+        self.assertEqual(lab("en"), "@a: 1 h +4%, 24 h −6%")
+        self.assertEqual(lab("en", r1h=0), "@a: 1 h 0%, 24 h −6%")
+        self.assertEqual(lab("hr"), "@a: 1 h +4 %, 24 h −6 %")
 
     def test_label_never_longer_than_40(self):
         self.assertEqual(T.OZNAKA_MAX, graf.LABEL_MAX)

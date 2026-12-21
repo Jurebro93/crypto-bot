@@ -1988,7 +1988,7 @@ def coin_page(slug, lang):
     # the fallback rows (no snapshot, not filtered) never do. Only on a page that gets the block "How this token
     # started" (`extra` below, the same two conditions), so the switch changes exactly the pages of the owner's list
     rez = bool(_tp(lambda T: bool(snap and snap.get("data")) and T.pocetak_html(r["mint"], lang), False))
-    marks = sorted(_tp(lambda T: T.oznake_poziva(mk_calls, now_ts, PUBLIC_DELAY_S, rezultat=rez), [])
+    marks = sorted(_tp(lambda T: T.oznake_poziva(mk_calls, now_ts, PUBLIC_DELAY_S, rezultat=rez, lang=lang), [])
                    + _tp(lambda T: T.oznake_kupnji(r["mint"], delay_s=PUBLIC_DELAY_S), []), key=lambda x: x[0])
     # 14.12. (credit): the closes are stored GeckoTerminal daily candles when they are the snapshot's and it carries
     # daily volume (only the candle tables bring volume) or our dugo.db candles; the list's own price snapshots are not

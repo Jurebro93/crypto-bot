@@ -1052,19 +1052,21 @@ def vise_app_html(body, opened=False):
 OZNAKA_MAX = 40        # ui/graf.LABEL_MAX: a longer marker label would be cut in the middle of a number
 
 
-def _pomak(x):
-    """A measured price change as the marker prints it: "+4 %", "−6 %", "0 %"."""
-    v = int(round(x * 100))
-    return "0 %" if v == 0 else f"{v:+d} %".replace("-", "−")
+def _pomak(x, lang="hr"):
+    """A measured price change as the marker prints it: "+4 %", "−6 %", "0 %"; in English without the space."""
+    v, p = int(round(x * 100)), "%" if lang == "en" else " %"
+    return "0" + p if v == 0 else f"{v:+d}{p}".replace("-", "−")
 
 
-def oznake_poziva(calls, now=None, delay_s=0, rezultat=False):
+def oznake_poziva(calls, now=None, delay_s=0, rezultat=False, lang="hr"):
     """Chart markers for the first clean call of each account: [(ts, "call", 1, "@handle" | "Telegram: name")],
     oldest first. now / delay_s: a public page never marks a call younger than delay_s.
     21.12. (provjera): rezultat=True adds what happened after the post to the label of a call that is marked clean,
     is older than 24 hours and has both values measured: "@handle: 1 h +4 %, 24 h −6 %". A label longer than
     OZNAKA_MAX keeps the handle alone. Rows without a clean mark (the unfiltered fallback rows of a page without a
-    snapshot) never carry a result."""
+    snapshot) never carry a result. The result is given only for the calls the influencer's card counts
+    (ui/kolstats.CLEAN): the account's first call on the token (`prvi` of the snapshot) at or over the market cap floor."""
+    from ui.kolstats import FLOOR
     P = _P()
     cut = (now - delay_s) if now is not None and delay_s else None
     zrelo = (time.time() if now is None else now) - 86400
@@ -1078,9 +1080,10 @@ def oznake_poziva(calls, now=None, delay_s=0, rezultat=False):
             continue
         seen.add(key)
         lab = ("@" if c.get("kind") == "x" else "Telegram: ") + who
-        if rezultat and c.get("clean") and c["ts"] <= zrelo and c.get("r1h") is not None and c.get("r24h") is not None:
+        broji = c.get("clean") and c.get("prvi") and (c.get("mcap0") is None or c["mcap0"] >= FLOOR)
+        if rezultat and broji and c["ts"] <= zrelo and c.get("r1h") is not None and c.get("r24h") is not None:
             try:
-                dugo = f"{lab}: 1 h {_pomak(c['r1h'])}, 24 h {_pomak(c['r24h'])}"
+                dugo = f"{lab}: 1 h {_pomak(c['r1h'], lang)}, 24 h {_pomak(c['r24h'], lang)}"
                 lab = dugo if len(dugo) <= OZNAKA_MAX else lab
             except (TypeError, ValueError, OverflowError):
                 pass
@@ -1195,7 +1198,7 @@ def page(slug, lang):
     # the block, so the switch changes exactly the pages of the owner's list (run_prijekupnje.py popis)
     poc = pocetak_html(mint, lang)
     rez = bool(poc)
-    marks = sorted(oznake_poziva(clist, time.time(), podaci.PUBLIC_DELAY_S, rezultat=rez)
+    marks = sorted(oznake_poziva(clist, time.time(), podaci.PUBLIC_DELAY_S, rezultat=rez, lang=lang)
                    + oznake_kupnji(mint, delay_s=podaci.PUBLIC_DELAY_S), key=lambda x: x[0])
     # 14.12. (credit): a snapshot that carries daily volume holds GeckoTerminal daily candles (tokenstranice/podaci.
     # daily_raw: only the candle tables bring volume; a day without a candle is our own snapshot of the list price)
