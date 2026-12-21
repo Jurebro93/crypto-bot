@@ -12,6 +12,8 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -42,6 +44,12 @@ def call(con, tid, token, handle, ts, p0=1.0, r1=0.1, r24=-0.2, mx=0.3, pre=0.0,
 def pair(con, token, pool="auto"):
     con.execute("INSERT OR REPLACE INTO tokens (token, pair) VALUES (?, ?)",
                 (token, ("P" + token[:8]) if pool == "auto" else pool))
+
+
+def dexpair(token, pool, usd, chain="solana"):
+    """A DexScreener pair in which `token` is the base token (the side GeckoTerminal's candles price)."""
+    return {"chainId": chain, "pairAddress": pool, "baseToken": {"address": token},
+            "quoteToken": {"address": "So11111111111111111111111111111111111111112"}, "liquidity": {"usd": usd}}
 
 
 def hourly(first, last, close=2.0, vol=500.0):
@@ -181,8 +189,8 @@ class Posao(unittest.TestCase):
         http.GATE_DIR = os.path.join(self._tmp.name, "gate")
         self.asked, self.pools_asked, self.gecko_asked = [], [], []
         self.candles = {}          # pool -> candles | None | callable(before)
-        self.dex = {}              # token -> [pair dicts]
-        self.gecko = {}            # token -> address
+        self.dex = {}              # token -> [pair dicts] | an exception (DexScreener down)
+        self.gecko = {}            # token -> address | None (GeckoTerminal gave no answer)
         self._fetch = dict(vstore.FETCH)
 
         def gt(pool, tf, agg, before, limit):
@@ -196,13 +204,22 @@ class Posao(unittest.TestCase):
 
         def pairs(chain, token):
             self.pools_asked.append(token)
-            return self.dex.get(token, [])
+            got = self.dex.get(token, [])
+            if isinstance(got, Exception):
+                raise got
+            return got
 
-        def gpool(token):
+        def gpools(token):
             self.gecko_asked.append(token)
-            return {"address": self.gecko[token]} if token in self.gecko else None
-        self._ps = [mock.patch.object(client, "token_pairs", pairs), mock.patch.object(measure, "gecko_pool", gpool),
-                    mock.patch.object(kstore, "DB", self.kol)]
+            if token not in self.gecko:
+                return []
+            return None if self.gecko[token] is None else [(self.gecko[token], 0.0)]
+
+        def old_reader(token):
+            raise AssertionError("kol.measure.gecko_pool cannot tell busy from unknown: the job reads the list itself")
+        self.gecko_pools = T.gecko_pools                                  # the real reader, for its own test
+        self._ps = [mock.patch.object(client, "token_pairs", pairs), mock.patch.object(T, "gecko_pools", gpools),
+                    mock.patch.object(measure, "gecko_pool", old_reader), mock.patch.object(kstore, "DB", self.kol)]
         for p in self._ps:
             p.start()
         self.slept = []
@@ -354,9 +371,7 @@ class Posao(unittest.TestCase):
         t, ts = self.one(p0=1.0)
         mark = ts + 7 * D
         self.candles["P" + t[:8]] = hourly(mark - 20 * D, mark - 3 * D)
-        self.dex[t] = [{"pairAddress": "P" + t[:8], "liquidity": {"usd": 9e6}},
-                       {"pairAddress": "SMALL", "liquidity": {"usd": 10}},
-                       {"pairAddress": "DEEP", "liquidity": {"usd": 5000}}]
+        self.dex[t] = [dexpair(t, "P" + t[:8], 9e6), dexpair(t, "SMALL", 10), dexpair(t, "DEEP", 5000)]
         self.candles["DEEP"] = hourly(mark - 5 * D, mark + D, close=1.25)
         noc = self.run_job()
         ts_, r, st, pool, tries, dalje = self.rows()[("ana", t)]
@@ -469,6 +484,245 @@ class Posao(unittest.TestCase):
                          ["kol.db", "svjedodzba.db"])
         self.con = kstore.connect(self.kol)
         self.assertEqual(list(self.con.execute("SELECT * FROM calls ORDER BY tweet_id")), dump)
+
+    # -- review round 1 ------------------------------------------------------------------------------------------------
+    def direct(self, answers):
+        """The job's own GeckoTerminal candle requests, without the candle stub: answers = {pool: candles | an HTTP
+        status | an exception}. Requests are noted in self.asked in the stub's form."""
+        from kol import measure
+        vstore.FETCH.pop("gt", None)
+
+        def fetch(req, timeout, retries=None):
+            url = req.full_url
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+            pool = url.split("/pools/")[1].split("/")[0]
+            before, limit = int(q["before_timestamp"]), int(q["limit"])
+            self.asked.append((pool, "hour", int(q["aggregate"]), before, limit))
+            self.sent.append((url, dict(req.header_items())))
+            got = answers.get(pool, [])
+            if isinstance(got, int):
+                raise urllib.error.HTTPError(url, got, "x", {}, None)
+            if isinstance(got, Exception):
+                raise got
+            rows = [list(c) for c in got if c[0] < before][-limit:]
+            return {"data": {"attributes": {"ohlcv_list": rows[::-1]}}}   # GeckoTerminal answers newest first
+        self.sent = []
+        for p in (mock.patch.object(http, "_fetch", fetch), mock.patch.object(measure, "_GT", mock.Mock()),
+                  mock.patch.object(http, "CACHE_DIR", os.path.join(self._tmp.name, "cache"))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_a_pool_geckoterminal_does_not_know_is_no_price_not_busy(self):
+        gone = [self.one("GGMCRYPTO", f"GONE{i}", age=10 + i)[0] for i in range(3)]    # first in the night's order
+        good = [self.one("GGMCRYPTO", f"GOOD{i}", age=20 + i)[0] for i in range(4)]
+        other = [self.one("EarlyChad_", f"EC{i}", age=10 + i)[0] for i in range(3)]
+        answers = {"P" + t[:8]: 404 for t in gone}
+        answers.update({"P" + t[:8]: hourly(NOW - 40 * D, NOW) for t in good + other})
+        self.direct(answers)
+        noc = self.run_job()
+        rows = self.rows()
+        self.assertEqual([p for p, *_ in self.asked][:3], ["P" + t[:8] for t in gone])
+        for t in gone:                                                    # "no candles", asked again in 3 days
+            self.assertEqual(rows[("GGMCRYPTO", t)][2:], ("bez_cijene", "P" + t[:8], 1, NOW + 3 * D))
+        self.assertEqual(sorted(k for k, v in rows.items() if v[2] == "ok"),
+                         sorted([("GGMCRYPTO", t) for t in good] + [("EarlyChad_", t) for t in other]))
+        self.assertEqual((noc.none, noc.why), (0, ""))
+        self.assertEqual((len(self.asked), noc.req), (10, 13))            # 10 candle requests + 3 pool lookups
+        self.assertEqual(self.gecko_asked, gone)                          # the other pool was looked for before the state
+        for url, headers in self.sent:                                    # the keyless host, the helper's own request
+            self.assertTrue(url.startswith("https://api.geckoterminal.com/api/v2/networks/solana/pools/P"))
+            self.assertIn("/ohlcv/hour?aggregate=1&before_timestamp=", url)
+            self.assertTrue(url.endswith("&limit=1000&currency=usd"))
+            self.assertFalse([k for k in headers if "cg-" in k.lower()])
+        n = len(self.asked)
+        self.run_job()                                                    # nothing is due before the 3 days are over
+        self.assertEqual(len(self.asked), n)
+
+    def test_only_a_refusal_or_no_answer_counts_as_busy(self):
+        ts = [self.one("ana", f"S{i}", age=10 + i)[0] for i in range(6)]
+        codes = (400, 422, 429, 503, OSError("timed out"), 403)
+        self.direct({"P" + t[:8]: c for t, c in zip(ts, codes)})
+        noc = self.run_job()
+        rows = self.rows()
+        self.assertEqual(sorted(rows), sorted(("ana", t) for t in ts[:2]))   # 400 and 422: the pool has no candles
+        self.assertEqual({v[2] for v in rows.values()}, {"bez_cijene"})
+        self.assertEqual(len(self.asked), 5)                              # 429, 503, time-out: busy, the third ends it
+        self.assertEqual(noc.none, 3)
+        self.assertIn("zauzet", noc.why)
+        held = mock.patch.object(http, "reserved_by_other", lambda url: 100.0)
+        with held:                                                        # another job's reservation inside get_json
+            self.assertIsNone(T.ohlcv("PX", NOW))
+
+    def test_tokens_that_got_no_answer_go_last_the_next_night(self):
+        busy = [self.one("ana", f"BZ{i}", age=10 + i)[0] for i in range(3)]
+        good = [self.one("ana", f"OK{i}", age=20 + i)[0] for i in range(2)]
+        for t in busy:
+            self.candles["P" + t[:8]] = None
+        for t in good:
+            self.candles["P" + t[:8]] = hourly(NOW - 40 * D, NOW)
+        self.run_job()
+        self.assertEqual(([p for p, *_ in self.asked], self.rows()), (["P" + t[:8] for t in busy], {}))
+        del self.asked[:]
+        noc = self.run_job(NOW + D)                                       # the same three no longer lead the night
+        self.assertEqual([p for p, *_ in self.asked][:2], ["P" + t[:8] for t in good])
+        self.assertEqual(sorted(self.rows()), sorted(("ana", t) for t in good))
+        self.assertEqual(len(self.asked), 5)
+        self.assertIn("zauzet", noc.why)
+        for t in busy:                                                    # an answer clears the mark
+            self.candles["P" + t[:8]] = hourly(NOW - 40 * D, NOW + 2 * D)
+        self.run_job(NOW + 2 * D)
+        self.assertEqual(len(self.rows()), 5)
+        import sqlite3
+        con = sqlite3.connect(self.s7)
+        self.addCleanup(con.close)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM zauzeto").fetchone()[0], 0)
+        os.environ["SVJEDODZBA_7D_NOC"] = "1"                             # the cap ending a night is not "no answer"
+        for i in range(2):
+            t, _ = self.one("ana", f"CAP{i}", age=10 + i)
+            self.candles["P" + t[:8]] = hourly(NOW - 40 * D, NOW + 3 * D)
+        self.run_job(NOW + 2 * D)
+        self.assertEqual((len(self.rows()), con.execute("SELECT COUNT(*) FROM zauzeto").fetchone()[0]), (6, 0))
+
+    def test_a_pool_where_the_token_is_the_quote_is_never_read(self):
+        t, ts = self.one(p0=0.001)
+        mark = ts + 7 * D
+        self.candles["P" + t[:8]] = hourly(mark - 20 * D, mark - 3 * D)   # the stored pool went silent
+        quote = dexpair(tok("OTHER"), "QUOTEPOOL", 9e6)
+        quote["quoteToken"] = {"address": t}                              # the called token is the QUOTE here
+        self.dex[t] = [quote, dexpair(t, "BSC", 8e6, chain="bsc")]
+        self.candles["QUOTEPOOL"] = self.candles["BSC"] = hourly(mark - 5 * D, mark + D, close=150.0)
+        noc = self.run_job()
+        self.assertEqual(self.rows()[("ana", t)], (ts, None, "bez_trgovanja", "P" + t[:8], 0, None))
+        self.assertEqual([p for p, *_ in self.asked], ["P" + t[:8]])      # another coin's price is never asked for
+        self.assertEqual((noc.n["ok"], noc.second_ok), (0, 0))
+        self.dex[t] = [quote, dexpair(t, "DEEP", 50)]                     # a base-side pool, even a shallow one, is read
+        self.candles["DEEP"] = hourly(mark - 5 * D, mark + D, close=0.002)
+        u, _ = self.one("ana", "BBB", p0=0.001)
+        self.dex[u] = [dexpair(u, "P" + u[:8], 9e6), dict(quote, pairAddress="Q2"), dexpair(u, "DEEP2", 50)]
+        self.candles["P" + u[:8]] = hourly(mark - 20 * D, mark - 3 * D)
+        self.candles["DEEP2"] = hourly(mark - 5 * D, mark + D, close=0.002)
+        self.run_job()
+        self.assertEqual(self.rows()[("ana", u)][2:4], ("ok", "DEEP2"))
+        self.assertAlmostEqual(self.rows()[("ana", u)][1], 1.0)
+
+    def test_geckoterminal_pool_list_keeps_base_side_pools_and_tells_no_answer_from_none(self):
+        from kol import measure
+        t = tok("GEK")
+
+        def item(addr, base, usd):
+            return {"attributes": {"address": addr, "reserve_in_usd": str(usd)},
+                    "relationships": {"base_token": {"data": {"id": "solana_" + base, "type": "token"}},
+                                      "quote_token": {"data": {"id": "solana_" + tok("SOL"), "type": "token"}}}}
+        seen = []
+
+        def answer(got):
+            def get_json(url, params=None, **kw):
+                seen.append((url, kw.get("retries")))
+                if isinstance(got, Exception):
+                    raise got
+                return got
+            return mock.patch.object(http, "get_json", get_json)
+        err = lambda code: urllib.error.HTTPError("u", code, "x", {}, None)  # noqa: E731
+        with mock.patch.object(measure, "_GT", mock.Mock()):
+            with answer({"data": [item("Q", tok("OTHER"), 9e6), item("B1", t, 50), item("B2", t, 700),
+                                  {"attributes": {"address": "NOREL", "reserve_in_usd": "1"}}]}):
+                self.assertEqual(self.gecko_pools(t), [("B1", 50.0), ("B2", 700.0)])   # never the quote-side pool
+            self.assertEqual(seen, [(f"https://api.geckoterminal.com/api/v2/networks/solana/tokens/{t}/pools", 0)])
+            for got, want in (({"data": []}, []), ({}, []), (err(404), []), (None, None), (err(429), None),
+                              (err(503), None), (OSError("timed out"), None)):
+                with answer(got):
+                    self.assertEqual(self.gecko_pools(t), want, got)
+
+    def test_a_failed_pool_lookup_writes_nothing_and_is_asked_again(self):
+        t, ts = self.one(p0=1.0)
+        mark = ts + 7 * D
+        self.candles["P" + t[:8]] = hourly(mark - 20 * D, mark - 3 * D)   # silent at the mark
+        self.dex[t] = OSError("DexScreener down")
+        self.gecko[t] = None                                              # and GeckoTerminal's list gave no answer
+        noc = self.run_job()
+        self.assertEqual(self.rows(), {})                                 # no pool was checked: nothing is final
+        self.assertEqual((noc.n["ponovi"], noc.n["bez_trgovanja"], noc.lookup_fail, noc.none), (1, 0, 1, 1))
+        self.assertIn("drugi pool nije provjeren (bez odgovora) za 1 token", "".join(self.logs))
+        self.dex[t] = [dexpair(t, "P" + t[:8], 9e6), dexpair(t, "DEEP", 5000)]
+        self.candles["DEEP"] = hourly(mark - 5 * D, mark + D, close=1.25)
+        self.run_job(NOW + D)
+        self.assertEqual(self.rows()[("ana", t)][2:4], ("ok", "DEEP"))
+        self.assertAlmostEqual(self.rows()[("ana", t)][1], 0.25)
+        u, uts = self.one("ana", "BBB", p0=1.0)                           # DexScreener down, GeckoTerminal ANSWERS: no pool
+        self.candles["P" + u[:8]] = hourly(mark - 20 * D, mark - 3 * D)
+        self.dex[u] = OSError("DexScreener down")
+        self.run_job(NOW + D)
+        self.assertEqual(self.rows()[("ana", u)], (uts, None, "bez_trgovanja", "P" + u[:8], 0, None))
+
+    def test_the_file_lies_beside_the_real_kol_db_behind_a_link(self):
+        data, repo = os.path.join(self._tmp.name, "var_data"), os.path.join(self._tmp.name, "repo")
+        os.makedirs(data)
+        os.makedirs(repo)
+        open(os.path.join(data, "kol.db"), "w").close()
+        link = os.path.join(repo, "kol.db")
+        os.symlink(os.path.join(data, "kol.db"), link)                    # as start.sh links it into the repository
+        want = os.path.join(os.path.realpath(data), "svjedodzba.db")
+        with mock.patch.object(kstore, "DB", link):
+            self.assertEqual(T.db_path(), want)
+            T.connect().close()
+        self.assertEqual((os.listdir(repo), sorted(os.listdir(data))), (["kol.db"], ["kol.db", "svjedodzba.db"]))
+        with mock.patch.dict(os.environ, {"KOL_DB": link}):
+            self.assertEqual(T.db_path(), want)
+            page = S._db()                                                # the pages read the same file
+            self.addCleanup(page.close)
+            self.assertEqual(os.path.realpath(page.execute("PRAGMA database_list").fetchone()[2]), want)
+
+    def test_other_callers_of_a_listed_token_are_read_by_that_token_only(self):
+        t, ts = self.one("GGMCRYPTO", "POP", age=12)
+        for i in range(6):
+            call(self.con, f"o{i}", t, f"drugi{i}", ts + (i + 1) * H, p0=2.0 + i)
+            call(self.con, f"o{i}r", t, f"drugi{i}", ts + D)             # a repeat: not the first call
+            for j in range(5):
+                self.one(f"drugi{i}", f"D{i}{j}", age=13 + j)
+        call(self.con, "late", t, "kasni", ts + H, pre=1.5)               # not a clean call
+        call(self.con, "bot", t, "botko", ts + H)
+        self.con.execute("INSERT INTO kols (handle, bot) VALUES ('botko', 1)")
+        call(self.con, "tg", t, "tg:kanal", ts + H)
+        self.con.commit()
+        s7, ro, read = T.connect(self.s7), T.kol_ro(self.kol), []
+        self.addCleanup(s7.close)
+        self.addCleanup(ro.close)
+        s7.execute("INSERT INTO call7 (handle, token, ts, r7d, stanje) VALUES ('drugi5', ?, ?, 0.1, 'ok')",
+                   (t, ts + 6 * H))                                       # already measured: not due
+        real = T.clean_old
+        with mock.patch.object(T, "clean_old", lambda con, h, end: (read.append(h), real(con, h, end))[1]):
+            work, st = T.worklist(ro, s7, NOW, 1)
+        self.assertEqual(list(work), [t])
+        self.assertEqual(sorted(c["handle"] for c in work[t]), ["GGMCRYPTO"] + [f"drugi{i}" for i in range(5)])
+        self.assertEqual(read, ["drugi5", "GGMCRYPTO"])                   # order(): accounts with rows, then the list;
+        #                                                                   no other caller's whole list was read or kept
+        self.assertEqual((st["read"], st["extra"]), (1, 5))
+        for c in work[t]:
+            self.assertEqual(c["token"], t)
+            same = [x for x in real(ro, c["handle"], NOW - 7 * D - H) if x["token"] == t]
+            self.assertEqual([(x["ts"], x["p0"], x["r24h"], x["source"]) for x in same],
+                             [(c["ts"], c["p0"], c["r24h"], c["source"])])   # the same clean first call as the full read
+            self.assertEqual(c["tries"], 0)
+        self.candles["P" + t[:8]] = hourly(NOW - 40 * D, NOW, close=4.0)
+        os.environ["SVJEDODZBA_7D_NOC"] = "1"
+        s7.commit()
+        noc = self.run_job()
+        self.assertEqual((noc.req, noc.n["ok"]), (1, 6))                  # one request served all six
+        self.assertAlmostEqual(self.rows()[("drugi0", t)][1], 1.0)        # 4.0 / 2.0 - 1
+
+    def test_a_call_without_a_call_price_is_measured_once_it_has_one(self):
+        t, ts = self.one(p0=None)
+        self.candles["P" + t[:8]] = hourly(NOW - 30 * D, NOW, close=2.0)
+        self.run_job()
+        self.assertEqual(self.rows()[("ana", t)][:3], (ts, None, "bez_cijene"))   # a row, so the account can be covered
+        self.run_job()
+        self.run_job(NOW + 3 * D)
+        self.run_job(NOW + 30 * D)
+        self.assertEqual(self.asked, [])                                  # no request while the call has no price
+        self.con.execute("UPDATE calls SET p0 = 1.0 WHERE token = ?", (t,))
+        self.run_job(NOW + 30 * D)
+        self.assertEqual(self.rows()[("ana", t)][:3], (ts, 1.0, "ok"))
+        self.assertEqual(len(self.asked), 1)
 
     # -- the window and the neighbours ---------------------------------------------------------------------------------
     def test_outside_the_night_nothing_is_requested(self):

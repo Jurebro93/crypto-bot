@@ -10,6 +10,8 @@ calls every public number counts (ui/kolstats.CLEAN, one call per account and to
     stanje  'ok'            r7d = hourly close at the 7-day mark / price at the call - 1;
             'bez_trgovanja' almost nobody traded the token in the day before the mark (no price to sell at);
             'bez_cijene'    no candles for that moment (asked again up to 3 times, 3 days apart).
+  zauzeto(token, ts)        the job's own note: tokens that got no answer on their last night; they go last in a
+                            later night's list, so the same few can never hold up everybody else. No page reads it.
 
 Rules:
   - free GeckoTerminal only: the job's name is in event_calendar/http.CG_NEVER, so no call can go to the paid key;
@@ -18,7 +20,11 @@ Rules:
   - at most SVJEDODZBA_7D_NOC GeckoTerminal requests a night (default 100; 0 = the job does nothing);
   - per-handle indexed reads, no whole-table sort, so it does not need the heavy lock;
   - a silent stored pool does not prove that the token was not traded (kol/measure resolves `tokens.pair` once):
-    before 'bez_trgovanja' or 'bez_cijene' is written, the token's other pool is read with the same rule.
+    before 'bez_trgovanja' or 'bez_cijene' is written, the token's other pool is read with the same rule. Only a pool
+    in which the called token is the BASE token counts (candles price the base token), and only an ANSWER counts:
+    when the pool lookup itself got no answer, nothing is written that night;
+  - "busy" is a refusal or no answer (another job's reservation, HTTP 429, 5xx, a time-out). A pool GeckoTerminal does
+    not know (HTTP 404) is an answer: no candles.
 
     python kol/tjedan.py job      # the night pass
     python kol/tjedan.py popis    # per account: clean calls older than 9 days, rows, covered yes/no
@@ -27,6 +33,7 @@ import os
 import sqlite3
 import sys
 import time
+import urllib.error
 
 if __name__ == "__main__":   # run as a file: the repo root on the path, not kol/
     _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -43,6 +50,7 @@ MIN_VOL_DAN = 100.0      # $ traded in the day before the mark; under it the tok
 TRIES = 3                # nights a call without candles is asked again
 DALJE_S = 3 * DAN        # ... this far apart
 NONE_STOP = 3            # busy answers in a row that end the night
+NO_DATA = (400, 404, 422)  # HTTP answers of GeckoTerminal that mean "I do not have this", not "ask later"
 WAIT_S = 30              # sleep while kol/measure holds the host
 JOB = "svjedodzba"       # event_calendar/http.CG_NEVER: never the paid key
 # the 8 accounts whose profiles are in the sitemap: measured first, so their cards are complete first
@@ -53,14 +61,16 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS call7 (handle TEXT, token TEXT, ts INTEGER, r7d REAL, stanje TEXT, pool TEXT,
     tries INTEGER DEFAULT 0, dalje_ts INTEGER, PRIMARY KEY (handle, token));
 CREATE INDEX IF NOT EXISTS call7_token ON call7 (token);
+CREATE TABLE IF NOT EXISTS zauzeto (token TEXT PRIMARY KEY, ts INTEGER);
 """
 
 
 def db_path():
-    """svjedodzba.db in the directory of kol.db (the persistent disk in production). The place is read at call time,
-    as ui/public._kol_db does, so a page and the job always mean the same directory."""
+    """svjedodzba.db in the directory of the kol.db FILE (the persistent disk in production). start.sh links
+    <repo>/kol.db to $DATA_DIR/kol.db, so the link is followed: the repository directory is emptied by every deploy.
+    The place is read at call time, so a page and the job always mean the same directory."""
     from kol import store
-    return os.path.join(os.path.dirname(os.path.abspath(os.environ.get("KOL_DB") or store.DB)), "svjedodzba.db")
+    return os.path.join(os.path.dirname(os.path.realpath(os.environ.get("KOL_DB") or store.DB)), "svjedodzba.db")
 
 
 def connect(path=None):
@@ -112,6 +122,66 @@ def _fills_24h(candles, ts):
     return any(c[0] >= ts and c[0] + H <= ts + DAN for c in candles or ())
 
 
+# ---------- GeckoTerminal: an answer, "I do not have this", or no answer ----------------------------------------------
+
+def _gecko(url, params, ttl):
+    """The JSON of one free GeckoTerminal request (kol/measure's pace, no retry). {} when GeckoTerminal says it does
+    not have the thing (HTTP 404, 400, 422: an answer). None when there was NO answer: another job's reservation, a
+    429, a 5xx, a block, a time-out."""
+    from event_calendar import http
+    try:
+        from kol import measure
+        measure._GT.wait()
+    except Exception:  # noqa: BLE001 - the pacing helper is an optimisation; http paces the host anyway
+        pass
+    try:
+        d = http.get_json(url, params, ttl=ttl, headers={"Accept": "application/json"}, retries=0)
+    except urllib.error.HTTPError as e:
+        return {} if e.code in NO_DATA else None
+    except Exception:  # noqa: BLE001 - time-out, connection, a broken body: no answer
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def ohlcv(pool, before, limit=LIMIT):
+    """Hourly candles [(start, o, h, l, c, v)] before `before`, oldest first: the request of veliki.store.gt_ohlcv
+    (same URL and parameters, so the cache is shared), but the cases are told apart: [] = GeckoTerminal has no candles
+    (also a pool it does not know), None = busy. gt_ohlcv reads both as None."""
+    from veliki import store
+    if "gt" in store.FETCH:                      # the tests' stub, as in gt_ohlcv
+        return store.FETCH["gt"](pool, "hour", 1, int(before), int(limit))
+    d = _gecko(f"{store.GECKO}/pools/{pool}/ohlcv/hour",
+               {"aggregate": 1, "before_timestamp": int(before), "limit": int(limit), "currency": "usd"}, 600)
+    if d is None:
+        return None
+    try:
+        rows = ((d.get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []
+        return sorted((int(r[0]), *map(float, r[1:6])) for r in rows)
+    except (TypeError, ValueError, AttributeError, IndexError):
+        return None
+
+
+def gecko_pools(token):
+    """[(pool, liquidity $)] of the token's pools on GeckoTerminal in which the token is the BASE token ([] = it
+    answered and has none, also for a token it does not know), or None when there was no answer. The list also holds
+    pools where the token is the quote; their candles are another coin's price and are never read.
+    kol.measure.gecko_pool is not used: it returns None for busy and for unknown alike and does not check the side."""
+    from kol import measure
+    d = _gecko(f"{measure.GECKO}/tokens/{token}/pools", {}, 3600)
+    if d is None:
+        return None
+    out = []
+    for p in d.get("data") or []:
+        try:
+            a = p.get("attributes") or {}
+            base = (((p.get("relationships") or {}).get("base_token") or {}).get("data") or {}).get("id") or ""
+            if a.get("address") and base == "solana_" + token:
+                out.append((a["address"], float(a.get("reserve_in_usd") or 0)))
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
 # ---------- the work list ---------------------------------------------------------------------------------------------
 
 def x_handles(con, end):
@@ -134,6 +204,19 @@ def clean_old(con, handle, end):
     return [dict(zip(("token", "ts", "p0", "r24h", "source"), r)) for r in rows]
 
 
+def clean_of_token(con, token, end):
+    """Every account's clean first call of ONE token with ts < end, as rows (handle, ts, p0, r24h, source): the same
+    definition as clean_old (ui/kolstats.source + CLEAN), read through the calls_token index. Only this token's rows
+    are read and nothing is kept, so a popular token never pulls its callers' whole lists into memory."""
+    from ui import kolstats as KS
+    src, tail = KS.source(("c.p0", "c.r24h")), "c.ts < ?) calls"
+    if not src.endswith(tail):
+        raise RuntimeError("ui/kolstats.source changed its form")
+    src = src[:-len(tail)] + "c.ts < ? AND c.token = ?) calls"
+    return con.execute(f"SELECT handle, ts, p0, r24h, source FROM {src} WHERE {KS.CLEAN} ORDER BY ts, handle",
+                       (int(end), token))
+
+
 def rows_of(s7, handle):
     return {t: (ts, stanje, tries or 0, dalje) for t, ts, stanje, tries, dalje in s7.execute(
         "SELECT token, ts, stanje, tries, dalje_ts FROM call7 WHERE handle = ?", (handle,))}
@@ -141,10 +224,15 @@ def rows_of(s7, handle):
 
 def is_due(call, row, now):
     """A call is due when it has no row, when its row measured another post (the first call changed), or when the
-    row is 'bez_cijene' with tries left and its wait over."""
+    row is 'bez_cijene' with tries left and its wait over. A 'bez_cijene' row with no try and no wait was written for
+    a call that had no call price (nothing was asked): it is due once the call has a price."""
     if row is None or row[0] != call["ts"]:
         return True
-    return row[1] == "bez_cijene" and row[2] < TRIES and (row[3] or 0) <= now
+    if row[1] != "bez_cijene":
+        return False
+    if not row[2] and row[3] is None:
+        return bool(call.get("p0"))
+    return row[2] < TRIES and (row[3] or 0) <= now
 
 
 def is_covered(calls, rows, now):
@@ -173,11 +261,13 @@ def order(con, s7, now):
 def worklist(con, s7, now, max_tokens):
     """({token: [call, ...]} in the night's order, stats): the due calls of the first accounts in order() until
     `max_tokens` tokens are listed, plus the due calls of every other X account on those same tokens, so one request
-    serves every account that called the token. A call dict: handle, token, ts, p0, r24h, source, tries."""
+    serves every account that called the token. A call dict: handle, token, ts, p0, r24h, source, tries.
+    Whole lists are read only for the accounts of the first loop (stats "read"); the other callers of a listed token
+    are read by that token alone (clean_of_token; stats "extra" = their calls)."""
     end = now - D7 - H
     hs = order(con, s7, now)
     known = set(hs)
-    work, read, left = {}, {}, 0
+    work, read, left, extra = {}, {}, set(), 0
 
     def due_of(h):
         if h not in read:
@@ -200,17 +290,30 @@ def worklist(con, s7, now, max_tokens):
             elif len(work) < max_tokens:
                 work[c["token"]] = [c]
             else:
-                left += 1
-    for token, calls in work.items():   # other callers of the listed tokens (calls_token index, a few rows each)
+                left.add((h, c["token"]))
+    for token, calls in work.items():   # other callers of the listed tokens: this token's rows only, nothing kept
         mine = {c["handle"] for c in calls}
-        for (h,) in con.execute("SELECT DISTINCT handle FROM calls WHERE token = ? AND ts < ?", (token, int(end))):
-            if h in known and h not in mine and h not in read:
-                calls += [c for c in due_of(h) if c["token"] == token]
+        rows = {h: r for h, *r in s7.execute("SELECT handle, ts, stanje, tries, dalje_ts FROM call7 WHERE token = ?",
+                                             (token,))}
+        for h, ts, p0, r24h, source in clean_of_token(con, token, end):
+            if h not in known or h in mine:
+                continue
+            row = rows.get(h)
+            row = (row[0], row[1], row[2] or 0, row[3]) if row else None
+            c = {"token": token, "ts": ts, "p0": p0, "r24h": r24h, "source": source, "handle": h}
+            if is_due(c, row, now):
+                c["tries"] = row[2] if row is not None and row[0] == ts else 0
+                calls.append(c)
                 mine.add(h)
-    return work, {"accounts": len(hs), "read": len(read), "left": left}
+                left.discard((h, token))
+                extra += 1
+    return work, {"accounts": len(hs), "read": len(read), "left": len(left), "extra": extra}
 
 
 # ---------- the night pass --------------------------------------------------------------------------------------------
+
+NO_ANSWER = object()     # other_pool: the lookup itself got no answer
+
 
 class _Stop(Exception):
     """The night is over for this run (cap, window, deadline, too many busy answers)."""
@@ -225,7 +328,7 @@ class Noc:
         self.cap = cap()
         self.req = self.none = self.none_row = self.dex = 0
         self.n = {"ok": 0, "bez_trgovanja": 0, "bez_cijene": 0, "ponovi": 0}
-        self.second = self.second_ok = self.low_vol = self.fill24 = 0
+        self.second = self.second_ok = self.low_vol = self.fill24 = self.lookup_fail = 0
         self.by_source = {}
         self.deadline = None
         self.why = ""
@@ -251,12 +354,8 @@ class Noc:
                 return
             self.sleep(WAIT_S)   # kol/measure keeps priority
 
-    def candles(self, pool, before):
-        """Hourly candles before `before`, or _Stop. None (busy) is counted; the third in a row ends the night."""
-        from veliki import store
-        self._may()
-        self.req += 1
-        got = store.gt_ohlcv(pool, "hour", 1, int(before), LIMIT)
+    def _answered(self, got):
+        """Count one GeckoTerminal request's outcome: None (no answer) is busy, the third in a row ends the night."""
         if got is None:
             self.none += 1
             self.none_row += 1
@@ -267,9 +366,18 @@ class Noc:
         self.none_row = 0
         return got
 
+    def candles(self, pool, before):
+        """Hourly candles before `before`, or _Stop. [] = GeckoTerminal has none (also a pool it does not know: an
+        answer). None (busy) is counted; the third in a row ends the night."""
+        self._may()
+        self.req += 1
+        return self._answered(ohlcv(pool, before))
+
     def other_pool(self, token, stored):
-        """The token's most liquid pool other than the stored one, or None: every pool from DexScreener (free, one
-        request per token), GeckoTerminal's own list only when DexScreener knows nothing (one counted request)."""
+        """The token's most liquid pool other than the stored one in which the token is the BASE token; None when the
+        lookup ANSWERED and there is none; NO_ANSWER when it did not answer (nothing may be concluded tonight).
+        Every pool from DexScreener (free, one request per token); GeckoTerminal's own list only when DexScreener
+        knows nothing or is down (one counted request)."""
         pairs = []
         try:
             from dexscreener import client
@@ -277,23 +385,33 @@ class Noc:
             pairs = client.token_pairs("solana", token) or []
         except Exception:  # noqa: BLE001 - DexScreener down: GeckoTerminal's list below
             pairs = []
-        best, liq = None, -1.0
-        for p in pairs:
-            addr = (p or {}).get("pairAddress")
+        if pairs:
+            found = []
+            for p in pairs:
+                p = p if isinstance(p, dict) else {}
+                if (p.get("chainId") or "solana") != "solana" or (p.get("baseToken") or {}).get("address") != token:
+                    continue                     # the token is the quote there: the candles price another coin
+                try:
+                    usd = float((p.get("liquidity") or {}).get("usd") or 0)
+                except (TypeError, ValueError):
+                    usd = 0.0
+                found.append((p.get("pairAddress"), usd))
+        else:
+            self._may()
+            self.req += 1
             try:
-                usd = float(((p or {}).get("liquidity") or {}).get("usd") or 0)
-            except (TypeError, ValueError):
-                usd = 0.0
+                found = self._answered(gecko_pools(token))
+            except _Stop:
+                self.lookup_fail += 1
+                raise
+            if found is None:
+                self.lookup_fail += 1
+                return NO_ANSWER
+        best, liq = None, -1.0
+        for addr, usd in found:
             if addr and addr != stored and usd > liq:
                 best, liq = addr, usd
-        if pairs:
-            return best
-        from kol import measure
-        self._may()
-        self.req += 1
-        got = measure.gecko_pool(token)
-        addr = (got or {}).get("address")
-        return addr if addr and addr != stored else None
+        return best
 
     def measure_pool(self, pool, calls):
         """{handle: (stanje, r7d)} of `calls` (one token) on one pool, or None when GeckoTerminal was busy. One request
@@ -319,21 +437,34 @@ class Noc:
             out[c["handle"]] = (st, r)
         return out
 
+    def _busy(self, token, yes):
+        """Note (or clear) that this token got no answer tonight: run() asks such tokens last the next night."""
+        if yes:
+            self.s7.execute("INSERT OR REPLACE INTO zauzeto (token, ts) VALUES (?, ?)", (token, self.now))
+        else:
+            self.s7.execute("DELETE FROM zauzeto WHERE token = ?", (token,))
+        self.s7.commit()
+
     # -- one token -----------------------------------------------------------------------------------------------------
     def token(self, token, calls):
         """Measure every due call of one token and write its rows; commit per token."""
         self._stopped = False
         row = self.con.execute("SELECT pair FROM tokens WHERE token = ?", (token,)).fetchone()
         stored = (row[0] if row else None) or None
-        nop = [c for c in calls if not c["p0"]]   # a clean call without a call price can never be measured
-        calls = [c for c in calls if c["p0"]]
-        res, pool_of = {}, {}
+        nop = [c for c in calls if not c["p0"]]   # a clean call without a call price: a row without a request, so the
+        calls = [c for c in calls if c["p0"]]     # account can be covered; due again once the call has a price (is_due)
+        res, pool_of, none0 = {}, {}, self.none
         for c in nop:
             res[c["handle"]] = ("bez_cijene", None)
-            c["tries"] = TRIES - 1
         if stored and calls:
-            first = self.measure_pool(stored, calls)
+            try:
+                first = self.measure_pool(stored, calls)
+            except _Stop:
+                if self.none > none0:            # ended by a busy answer (not by the cap or the clock)
+                    self._busy(token, True)
+                raise
             if first is None:
+                self._busy(token, True)
                 return   # busy: nothing of this token is written tonight, no try counted
             res.update(first)
         else:
@@ -345,15 +476,16 @@ class Noc:
                 if self._stopped:
                     raise _Stop
                 other = self.other_pool(token, stored)
-                if other:
+                if other and other is not NO_ANSWER:
                     self.second += len(weak)
                     second = self.measure_pool(other, weak)
             except _Stop:
                 self._stopped, other, second = True, True, None
             for c in weak:
                 if not other:
-                    continue                       # no other pool: the stored pool's state stands
-                st, r = second[c["handle"]] if second else ("ponovi", None)   # busy or stopped: not tonight
+                    continue                       # the lookup answered, no other pool: the stored pool's state stands
+                # no answer from the lookup, busy or stopped: the other pool was not checked, so not tonight
+                st, r = second[c["handle"]] if second else ("ponovi", None)
                 if st == "ok":
                     self.second_ok += 1
                 if st in ("ok", "ponovi") or (st == "bez_trgovanja" and res[c["handle"]][0] == "bez_cijene"):
@@ -367,14 +499,19 @@ class Noc:
             self.by_source[c["source"] or "-"] = self.by_source.get(c["source"] or "-", 0) + 1
             self.fill24 += 1 if c.get("_fill") else 0
             self.low_vol += 1 if st == "bez_trgovanja" and c.get("_low") else 0
-            tries = c["tries"] + 1 if st == "bez_cijene" else 0
+            asked = st == "bez_cijene" and bool(c["p0"])      # without a call price nothing was asked: no try, no wait
+            tries = c["tries"] + 1 if asked else 0
             self.s7.execute("""INSERT INTO call7 (handle, token, ts, r7d, stanje, pool, tries, dalje_ts)
                                VALUES (?,?,?,?,?,?,?,?)
                                ON CONFLICT(handle, token) DO UPDATE SET ts = excluded.ts, r7d = excluded.r7d,
                                    stanje = excluded.stanje, pool = excluded.pool, tries = excluded.tries,
                                    dalje_ts = excluded.dalje_ts""",
                             (c["handle"], token, int(c["ts"]), r, st, pool_of.get(c["handle"], stored), tries,
-                             self.now + DALJE_S if st == "bez_cijene" else None))
+                             self.now + DALJE_S if asked else None))
+        if self.none > none0:                    # a request of this token got no answer: last on a later night
+            self._busy(token, True)
+        elif not any(st == "ponovi" for st, _r in res.values()):
+            self._busy(token, False)
         self.s7.commit()
         if self._stopped:
             raise _Stop
@@ -384,8 +521,11 @@ class Noc:
         self.stats = stats
         self.tokens = len(work)
         done = 0
+        # tokens that got no answer on an earlier night go last (oldest note first), so the same few never lead
+        waited = dict(self.s7.execute("SELECT token, ts FROM zauzeto WHERE ts < ?", (self.now,)))
         try:
-            for token, calls in work.items():
+            for token in sorted(work, key=lambda t: (t in waited, waited.get(t, 0))):
+                calls = work[token]
                 self.token(token, calls)
                 done += 1
         except _Stop:
@@ -441,7 +581,7 @@ def job(now=None, log=print, sleep=time.sleep, clock=time.time, kol_path=None, p
 def _log(noc, log, secs):
     """One block for the morning read: no key names, no addresses."""
     from event_calendar import http
-    st = getattr(noc, "stats", {"accounts": 0, "read": 0, "left": 0})
+    st = dict({"accounts": 0, "read": 0, "left": 0, "extra": 0}, **getattr(noc, "stats", {}))
     try:
         e429 = sum((http.cg_status().get("e429") or {}).values())
     except Exception:  # noqa: BLE001
@@ -457,9 +597,11 @@ def _log(noc, log, secs):
         f"upisano poziva: izmjereno {noc.n['ok']}, nije se trgovalo {noc.n['bez_trgovanja']}, "
         f"bez cijene {noc.n['bez_cijene']}, odgođeno {noc.n['ponovi']}",
         f"drugi pool tražen za {noc.second} poziva, od toga izmjereno {noc.second_ok}",
+        f"drugi pool nije provjeren (bez odgovora) za {noc.lookup_fail} tokena",
         f"ispod minimuma prometa {noc.low_vol}",
         f"rupa nakon 1 dana koje bi iste svijeće popunile {noc.fill24} (samo broj, ništa se ne upisuje)",
-        f"računa {st['accounts']}, pročitano {st['read']}, u njima još čeka poziva {st['left']}",
+        f"računa {st['accounts']}, pročitano {st['read']}, u njima još čeka poziva {st['left']}, "
+        f"poziva drugih računa na istim tokenima {st['extra']}",
         f"po izvoru: {src}",
         f"ukupno redaka: {', '.join(f'{k} {v}' for k, v in rows) or '0'}",
         f"trajanje {secs:.0f} s" + (f", stao: {noc.why}" if noc.why else ""),
