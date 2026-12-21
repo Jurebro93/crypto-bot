@@ -248,6 +248,18 @@ class Core(unittest.TestCase):
             fresh()
         self.assertEqual(seoindex.state()["set"], before)
 
+    def test_the_stored_core_goes_when_the_size_limit_is_off(self):
+        """21.12.: SEO_CORE_MAX=0 after a limited core: the stored list must not come back from the database."""
+        try:
+            with mock.patch.dict(os.environ, {"SEO_CORE_MAX": "10"}):
+                fresh()
+                small = seoindex.state()["set"]
+            fresh()                       # back to 0
+            seoindex.reset()              # what another read of the database sees
+            self.assertGreater(len(seoindex.state()["set"]), len(small))
+        finally:
+            fresh()
+
     def test_noindex_outside_the_core(self):
         for path in ("/how-to-buy/c1", "/hr/kako-kupiti/c1", "/rug-check/c2", "/hr/provjera/c2",
                      "/coin/c1/price-prediction", "/hr/coin/c1/prognoza", "/coin/c3", "/hr/coin/c3", "/coin/c58",
