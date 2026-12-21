@@ -4,7 +4,8 @@ Switch off: /coin/<slug> and /hr/coin/<slug> of both templates (the midcap page 
 without a snapshot), the sitemap and robots.txt are byte for byte what they are without the feature. Switch on: the
 page differs only by the block inside "More", the tile and one name in the "More" summary; nothing of that holds a
 wallet, a pool address or a link to the token check; a page without a snapshot is identical on and off; the summary
-names the block only when it is there and the tile never comes without the block.
+names the block only when it is there and the tile never comes without the block. (The same switch also puts call
+results on the chart markers: tests/test_prijekupnje_oznake_offline.py; here they are taken out before comparing.)
 Fixture: the pages of tests/test_raspon_stranice_offline.py, the world of tests/test_prijekupnje_uzorak.py.
 """
 import io
@@ -29,6 +30,7 @@ from ui import coins, provjeraui as PU, public, tokenstranica as T  # noqa: E402
 A, G, P, V = RB.A, RB.G, RB.P, RB.TT.V
 PATHS = ("/coin/mida", "/hr/coin/mida", "/coin/peng", "/hr/coin/peng")
 B58 = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
+REZ = re.compile(r": 1 h (?:[+−]\d+|0) %, 24 h (?:[+−]\d+|0) %")
 CFG = {"ukljuceno": True, "app": True, "plocica_prva": False}
 
 
@@ -78,13 +80,20 @@ class JavnoBase(RB.Base):
         self.clear()
         return out.getvalue()
 
-    def get(self, path, on=False):
+    def get(self, path, on=False, oznake=False):
+        """The page. oznake=False: without what the same switch adds to the chart (the results next to the call
+        markers and their note sentence, tests/test_prijekupnje_oznake_offline.py), so this file sees the block,
+        the tile and the summary alone."""
         self.clear()
         with mock.patch.dict(os.environ, {PU.SWITCH: "1"} if on else {}):
             if not on:
                 os.environ.pop(PU.SWITCH, None)
             code, html = self.html(path)
         self.assertEqual(code, 200, path)
+        if on and not oznake:
+            for lang in ("en", "hr"):
+                html = html.replace('<p class="gf-note">%s</p>' % PU.T[lang]["note_calls"], "")
+            html = REZ.sub("", html)
         return html
 
     def without_feature(self, path):

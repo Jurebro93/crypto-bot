@@ -1049,11 +1049,25 @@ def vise_app_html(body, opened=False):
             f"</summary>{body}</details>")
 
 
-def oznake_poziva(calls, now=None, delay_s=0):
+OZNAKA_MAX = 40        # ui/graf.LABEL_MAX: a longer marker label would be cut in the middle of a number
+
+
+def _pomak(x):
+    """A measured price change as the marker prints it: "+4 %", "−6 %", "0 %"."""
+    v = int(round(x * 100))
+    return "0 %" if v == 0 else f"{v:+d} %".replace("-", "−")
+
+
+def oznake_poziva(calls, now=None, delay_s=0, rezultat=False):
     """Chart markers for the first clean call of each account: [(ts, "call", 1, "@handle" | "Telegram: name")],
-    oldest first. now / delay_s: a public page never marks a call younger than delay_s."""
+    oldest first. now / delay_s: a public page never marks a call younger than delay_s.
+    21.12. (provjera): rezultat=True adds what happened after the post to the label of a call that is marked clean,
+    is older than 24 hours and has both values measured: "@handle: 1 h +4 %, 24 h −6 %". A label longer than
+    OZNAKA_MAX keeps the handle alone. Rows without a clean mark (the unfiltered fallback rows of a page without a
+    snapshot) never carry a result."""
     P = _P()
     cut = (now - delay_s) if now is not None and delay_s else None
+    zrelo = (time.time() if now is None else now) - 86400
     seen, out = set(), []
     for c in sorted((c for c in calls or () if c and c.get("ts")), key=lambda c: c["ts"]):
         who = (c.get("who") or "").strip()
@@ -1063,8 +1077,35 @@ def oznake_poziva(calls, now=None, delay_s=0):
         if key in seen:
             continue
         seen.add(key)
-        out.append((int(c["ts"]), "call", 1, ("@" if c.get("kind") == "x" else "Telegram: ") + who))
+        lab = ("@" if c.get("kind") == "x" else "Telegram: ") + who
+        if rezultat and c.get("clean") and c["ts"] <= zrelo and c.get("r1h") is not None and c.get("r24h") is not None:
+            try:
+                dugo = f"{lab}: 1 h {_pomak(c['r1h'])}, 24 h {_pomak(c['r24h'])}"
+                lab = dugo if len(dugo) <= OZNAKA_MAX else lab
+            except (TypeError, ValueError, OverflowError):
+                pass
+        out.append((int(c["ts"]), "call", 1, lab))
     return out
+
+
+def nota_poziva(marks, lang):
+    """The chart note sentence for call results (ui/provjeraui): only when a marker carries one, else ""."""
+    if not any(m[1] == "call" and ": 1 h " in (m[3] or "") for m in marks or ()):
+        return ""
+    try:
+        from ui import provjeraui
+        return provjeraui.nota_poziva(lang)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def rezultat_on():
+    """Call results on the markers follow the owner's switch of "How this token started" (PROVJERA_JAVNO)."""
+    try:
+        from ui import provjeraui
+        return provjeraui.javno_on()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def oznake_kupnji(mint, now=None, delay_s=0, dana=180, korak=86400, paths=None):
@@ -1159,12 +1200,14 @@ def page(slug, lang):
     px = [tuple(x) for x in hist.get("px") or []]
     clist = [c for c in (d.get("calls") or {}).get("list") or [] if c.get("who") and not P.BAD.search(c["who"])]
     rsp = raspon_info(mint, lang)
-    marks = sorted(oznake_poziva(clist, time.time(), podaci.PUBLIC_DELAY_S)
+    rez = rezultat_on()      # 21.12. (provjera): call results on the markers, only with the owner's switch on
+    marks = sorted(oznake_poziva(clist, time.time(), podaci.PUBLIC_DELAY_S, rezultat=rez)
                    + oznake_kupnji(mint, delay_s=podaci.PUBLIC_DELAY_S), key=lambda x: x[0])
     # 14.12. (credit): a snapshot that carries daily volume holds GeckoTerminal daily candles (tokenstranice/podaci.
     # daily_raw: only the candle tables bring volume; a day without a candle is our own snapshot of the list price)
     ichart = B.chart("t", sym_raw, {"px": px, "vol": [tuple(x) for x in hist.get("vol") or []],
-                                    "band": rsp.get("band"), "marks": marks, "gt": bool(hist.get("vol"))}, lang)
+                                    "band": rsp.get("band"), "marks": marks, "gt": bool(hist.get("vol")),
+                                    "note_calls": nota_poziva(marks, lang) if rez else ""}, lang)
     ho = d.get("holders") or {}
     rc = ho.get("rc") or {}
     a = {}

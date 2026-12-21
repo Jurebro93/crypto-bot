@@ -1952,14 +1952,18 @@ def coin_page(slug, lang):
     mk_calls = sd_calls if snap else [{"ts": c["ts"], "who": (c["handle"] or "")[3:] if (c["handle"] or "").startswith("tg:")
                                        else c["handle"], "kind": "tg" if (c["handle"] or "").startswith("tg:") else "x"}
                                       for c in o["calls"] if c.get("handle")]
-    marks = sorted(_tp(lambda T: T.oznake_poziva(mk_calls, now_ts, PUBLIC_DELAY_S), [])
+    # 21.12. (provjera): with the owner's switch on, the snapshot's clean calls carry what happened after the post;
+    # the fallback rows (no snapshot, not filtered) never do
+    rez = bool(snap) and _tp(lambda T: T.rezultat_on(), False)
+    marks = sorted(_tp(lambda T: T.oznake_poziva(mk_calls, now_ts, PUBLIC_DELAY_S, rezultat=rez), [])
                    + _tp(lambda T: T.oznake_kupnji(r["mint"], delay_s=PUBLIC_DELAY_S), []), key=lambda x: x[0])
     # 14.12. (credit): the closes are stored GeckoTerminal daily candles when they are the snapshot's and it carries
     # daily volume (only the candle tables bring volume) or our dugo.db candles; the list's own price snapshots are not
     gt = (pxs is spx and bool((sd.get("hist") or {}).get("vol"))) or (pxs is own and bool(own))
     ichart = B.chart("c", _sym(r["symbol"], r["mint"]),
                      {"px": pxs, "vol": [tuple(x) for x in (sd.get("hist") or {}).get("vol") or []] if pxs is spx else [],
-                      "band": rsp.get("band"), "marks": marks, "gt": gt}, lang)
+                      "band": rsp.get("band"), "marks": marks, "gt": gt,
+                      "note_calls": _tp(lambda T: T.nota_poziva(marks, lang)) if rez else ""}, lang)
     charts = ichart
     # 7.12. (audit coin-7): ONE answer per authority for the rug check, this table, the FAQ and the risk line: Jupiter's
     # live flag and the snapshot's RugCheck reading together; when they disagree the page says so and counts no pass
