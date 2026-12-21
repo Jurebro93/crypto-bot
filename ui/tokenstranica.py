@@ -1099,15 +1099,6 @@ def nota_poziva(marks, lang):
         return ""
 
 
-def rezultat_on():
-    """Call results on the markers follow the owner's switch of "How this token started" (PROVJERA_JAVNO)."""
-    try:
-        from ui import provjeraui
-        return provjeraui.javno_on()
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def oznake_kupnji(mint, now=None, delay_s=0, dana=180, korak=86400, paths=None):
     """Chart markers for the wallets we track: [(start of the day / hour, "buy", number of wallets that bought, "")],
     oldest first, from the trade tables wallets/potoken reads (read-only, the same rows as the Wallets block), ending
@@ -1200,7 +1191,10 @@ def page(slug, lang):
     px = [tuple(x) for x in hist.get("px") or []]
     clist = [c for c in (d.get("calls") or {}).get("list") or [] if c.get("who") and not P.BAD.search(c["who"])]
     rsp = raspon_info(mint, lang)
-    rez = rezultat_on()      # 21.12. (provjera): call results on the markers, only with the owner's switch on
+    # 21.12. (provjera): "" while the owner's switch is off. Call results on the markers only on a page that has
+    # the block, so the switch changes exactly the pages of the owner's list (run_prijekupnje.py popis)
+    poc = pocetak_html(mint, lang)
+    rez = bool(poc)
     marks = sorted(oznake_poziva(clist, time.time(), podaci.PUBLIC_DELAY_S, rezultat=rez)
                    + oznake_kupnji(mint, delay_s=podaci.PUBLIC_DELAY_S), key=lambda x: x[0])
     # 14.12. (credit): a snapshot that carries daily volume holds GeckoTerminal daily candles (tokenstranice/podaci.
@@ -1262,7 +1256,6 @@ def page(slug, lang):
     verdict, reasons = presuda(lang, rsp, {"30d": promjena(px, 30), "7d": promjena(px, 7)}, cs, checks, flag, d.get("m"))
     stats = stats_html(d, lang, frozen)
     grad = graduation_html(mint, lang)
-    poc = pocetak_html(mint, lang)       # 21.12. (provjera): "" while the owner's switch is off
     poc_t = pocetak_plocica(mint, lang) if poc else ("", "")
     more = vise_html(lang, (f"<p class=rq-sum>{summary}</p>" if summary else "")
                      + (f"<div id=rug>{rug}</div>" if rug else "") + grad + poc + stats

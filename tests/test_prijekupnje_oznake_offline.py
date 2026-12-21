@@ -3,7 +3,9 @@
 A result only for a call marked clean, older than 24 hours, with both values measured; a label is never longer than
 40 characters (else the handle alone); three first calls in one candle give a readout cell of at most 130
 characters; the unfiltered fallback rows never carry a result; with the switch off the markers, the chart and the
-pages are what they were; with it on the chart gets one more note sentence, only when a marker carries a result.
+pages are what they were; with it on the chart gets one more note sentence, only when a marker carries a result,
+and only on a page that has the block "How this token started" (the page test with the block is in
+tests/test_prijekupnje_javno_offline.py).
 """
 import html as H
 import os
@@ -116,7 +118,7 @@ class Oznake(unittest.TestCase):
 
 
 class Stranice(RB.Base):
-    """Both coin page templates: results on the markers only with the switch on, only from the snapshot's calls."""
+    """Both coin page templates, pages without the block: no result on a marker, switch on or off."""
 
     def setUp(self):
         keep = mock.patch.dict(os.environ)
@@ -132,19 +134,15 @@ class Stranice(RB.Base):
         with mock.patch.dict(os.environ, {PU.SWITCH: "1"} if on else {}):
             return self.html(path)[1]
 
-    def test_midcap_page(self):
-        for path, lang in (("/coin/mida", "en"), ("/hr/coin/mida", "hr")):
+    def test_page_without_the_block_is_identical_on_and_off(self):
+        # 21.12. (review 1-PON-1): the results follow the block "How this token started", not the switch alone, so
+        # the switch changes only the pages of the owner's list. This page has clean measured calls and a snapshot
+        # but is no tracked graduation (no block). With the block: tests/test_prijekupnje_javno_offline.py.
+        for path in ("/coin/mida", "/hr/coin/mida"):
             off, on = self.get(path, False), self.get(path, True)
-            note = '<p class="gf-note">%s</p>' % PU.T[lang]["note_calls"]
-            self.assertNotIn("1 h +", off)
-            self.assertNotIn(note, off)
-            self.assertIn("@goodcaller: 1 h +12 %, 24 h +30 %", on)                # the fixture's clean call, 3 days old
-            self.assertIn("Telegram: alphachan", on)                               # 42 characters with the result:
-            self.assertNotIn("alphachan: 1 h", on)                                 # the name alone
-            self.assertEqual(on.count(note), 1)
-            self.assertNotIn("freshcaller", on)                                    # an hour old: not public at all
-            back = on.replace(note, "").replace("@goodcaller: 1 h +12 %, 24 h +30 %", "@goodcaller")
-            self.assertEqual(back, off, path)                                      # nothing else changed
+            self.assertIn("@goodcaller", off)
+            self.assertNotIn("1 h +", on)
+            self.assertEqual(on, off, path)
 
     def test_top_100_page_without_a_snapshot_never_shows_a_result(self):
         import sqlite3

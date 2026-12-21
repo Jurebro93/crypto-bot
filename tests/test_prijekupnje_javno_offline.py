@@ -170,6 +170,29 @@ class Upaljeno(JavnoBase):
         self.assertIn("<a href=#pocetak>What we measured →</a>", plocica(en))
         self.assertIn("d.open=true", en)                                        # the tile's link opens "More"
 
+    def test_call_results_on_the_markers_come_with_the_block_and_never_without_it(self):
+        # 21.12. (review 1-PON-1): the midcap page's clean call (3 days old) carries its result only on a page that
+        # has the block; the same page without a stored row, or with a silent one, is identical on and off
+        for path, lang in (("/coin/mida", "en"), ("/hr/coin/mida", "hr")):
+            self.assertEqual(self.get(path, on=True, oznake=True), self.get(path), path)     # no row yet
+        self.job()
+        for path, lang in (("/coin/mida", "en"), ("/hr/coin/mida", "hr")):
+            off, on = self.get(path), self.get(path, on=True, oznake=True)
+            note = '<p class="gf-note">%s</p>' % PU.T[lang]["note_calls"]
+            self.assertNotIn("1 h +", off)
+            self.assertIn("@goodcaller: 1 h +12 %, 24 h +30 %", on)
+            self.assertIn("Telegram: alphachan", on)                 # 42 characters with the result: the name alone
+            self.assertNotIn("alphachan: 1 h", on)
+            self.assertEqual(on.count(note), 1)
+            self.assertNotIn("freshcaller", on)                      # an hour old: not public at all
+            back = on.replace(note, "").replace("@goodcaller: 1 h +12 %, 24 h +30 %", "@goodcaller")
+            self.assertEqual(back, self.get(path, on=True), path)    # the rest is the block, the tile, the name
+        con = spremi.connect()
+        con.execute("UPDATE kartica SET stanje = 'drugi_pool' WHERE mint = ?", (A,))
+        con.commit()
+        con.close()
+        self.assertEqual(self.get("/coin/mida", on=True, oznake=True), self.get("/coin/mida"))
+
     def test_tile_first_with_the_config_key(self):
         self.job()
         self.cfg["plocica_prva"] = True

@@ -1953,8 +1953,9 @@ def coin_page(slug, lang):
                                        else c["handle"], "kind": "tg" if (c["handle"] or "").startswith("tg:") else "x"}
                                       for c in o["calls"] if c.get("handle")]
     # 21.12. (provjera): with the owner's switch on, the snapshot's clean calls carry what happened after the post;
-    # the fallback rows (no snapshot, not filtered) never do
-    rez = bool(snap) and _tp(lambda T: T.rezultat_on(), False)
+    # the fallback rows (no snapshot, not filtered) never do. Only on a page that gets the block "How this token
+    # started" (`extra` below, the same two conditions), so the switch changes exactly the pages of the owner's list
+    rez = bool(_tp(lambda T: bool(snap and snap.get("data")) and T.pocetak_html(r["mint"], lang), False))
     marks = sorted(_tp(lambda T: T.oznake_poziva(mk_calls, now_ts, PUBLIC_DELAY_S, rezultat=rez), [])
                    + _tp(lambda T: T.oznake_kupnji(r["mint"], delay_s=PUBLIC_DELAY_S), []), key=lambda x: x[0])
     # 14.12. (credit): the closes are stored GeckoTerminal daily candles when they are the snapshot's and it carries
