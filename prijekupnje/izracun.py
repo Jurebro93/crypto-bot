@@ -160,8 +160,12 @@ def _kupci(fcon, pool, grad_ts, baza):
     ws = [(w, int(ts)) for w, ts in rows if w and ts is not None and w not in hidden and lt2._on_curve(w)]
     if not ws:
         return None
-    out = {"k": len(ws), "span_s": max(0, max(ts for _w, ts in ws) - int(grad_ts)), "j": 0, "n_min": None,
-           "n_max": None, "n_tok": 0, "n_x2": 0, "n_dead": 0, "base_n": None, "exp_dead": None, "exp_x2": None}
+    # 21.12. (review): span_s is None when every counted buyer was recorded BEFORE the pool's creation time: our
+    # two clocks disagree there, and the page then prints no timing at all (0 stays a measured "same second")
+    span = max(ts for _w, ts in ws) - int(grad_ts)
+    out = {"k": len(ws), "span_s": span if span >= 0 else None, "j": 0, "n_min": None,
+           "n_max": None, "n_tok": 0, "n_x2": 0, "n_dead": 0, "base_n": None, "exp_dead": None, "exp_x2": None,
+           "t0": None}     # t0: the earliest first-week end among the buyers' earlier tokens (start of the period)
     per = []
     for w, _ts in ws:      # the frozen rule of longtail/check._first10: finished before this graduation, another pool
         n = fcon.execute("SELECT COUNT(*) FROM rec WHERE wallet = ? AND fin_ts < ? AND pool != ?",
@@ -176,7 +180,8 @@ def _kupci(fcon, pool, grad_ts, baza):
         "SELECT COUNT(*), SUM(x2), SUM(dead), MIN(f) FROM (SELECT pool, MAX(x2) x2, MAX(dead) dead, MIN(fin_ts) f "
         f"FROM rec WHERE wallet IN ({marks}) AND fin_ts < ? AND pool != ? GROUP BY pool)",
         [w for w, _ts in ws] + [grad_ts, pool]).fetchone()
-    out.update(n_tok=int(n_tok or 0), n_x2=int(n_x2 or 0), n_dead=int(n_dead or 0))
+    out.update(n_tok=int(n_tok or 0), n_x2=int(n_x2 or 0), n_dead=int(n_dead or 0),
+               t0=None if t0 is None else int(t0))
     b = baza(grad_ts, t0) if baza is not None and t0 is not None else None
     if b and b[0] > 0 and out["n_tok"]:
         out.update(base_n=int(b[0]), exp_dead=int(round(out["n_tok"] * b[1] / b[0])),

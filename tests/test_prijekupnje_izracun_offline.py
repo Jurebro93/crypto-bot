@@ -106,9 +106,30 @@ class Brojevi(U.World):
         fb = self.za()["javno"]["fb"]
         self.assertEqual(fb["k"], 10)                      # twelve rows; the service and the off-curve address are out
         self.assertEqual(fb["span_s"], 11)                 # the last counted buyer is the row of second 11
+        self.assertEqual(fb["t0"], U.G - 10 * DAY)         # the start of the period the page names (RA's week end)
         self.assertEqual((fb["j"], fb["n_min"], fb["n_max"]), (3, 1, 2))
         # RA was bought by three wallets and counts once; RC ended its week after the graduation; RS is the service's
         self.assertEqual((fb["n_tok"], fb["n_dead"], fb["n_x2"]), (2, 1, 1))
+
+    def test_buyers_recorded_before_the_pool_time_give_no_timing(self):
+        # 21.12. (review 0-P6): a negative difference means our two clocks disagree, not that the buys were at once
+        import shutil
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        fbp = os.path.join(tmp.name, "fb.db")
+        shutil.copy(self.p["fb"], fbp)
+        f = sqlite3.connect(fbp)
+        self.addCleanup(f.close)
+        f.execute("UPDATE fb SET ts = ts - 300 WHERE pool = ?", (U.POOL,))
+        f.commit()
+        lcon, _f, pcon = self.cons()
+        fb = izracun.za_mint(U.MINT, lcon, f, pcon, {}, now=U.NOW)["javno"]["fb"]
+        self.assertEqual(fb["k"], 10)
+        self.assertIsNone(fb["span_s"])
+        f.execute("UPDATE fb SET ts = ? WHERE pool = ?", (U.G, U.POOL))      # truly the same second: a real 0
+        f.commit()
+        self.assertEqual(izracun.za_mint(U.MINT, lcon, f, pcon, {}, now=U.NOW)["javno"]["fb"]["span_s"], 0)
 
     def test_buyer_counters_equal_the_frozen_first10_rule(self):
         """PLAN 2.1: one rule for an earlier record, longtail/check._first10 (fin_ts < created, another pool)."""

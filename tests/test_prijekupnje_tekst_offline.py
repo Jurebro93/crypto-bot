@@ -38,9 +38,9 @@ def cr(n, old=None, died=0, exp=0, old7=None, alive7=0, citano=None, read=U.G):
             "first_ts": TS[0] if n else None, "last_ts": (TS[1] if n > 1 else TS[0]) if n else None, "read_ts": read}
 
 
-def fb(k=10, s=3, j=0, a=None, b=None, n=0, dead=0, x2=0, base=None, ed=None, ex=None):
+def fb(k=10, s=3, j=0, a=None, b=None, n=0, dead=0, x2=0, base=None, ed=None, ex=None, t0=None):
     return {"k": k, "span_s": s, "j": j, "n_min": a, "n_max": b, "n_tok": n, "n_x2": x2, "n_dead": dead,
-            "base_n": base, "exp_dead": ed, "exp_x2": ex}
+            "base_n": base, "exp_dead": ed, "exp_x2": ex, "t0": t0}
 
 
 class Tekstovi(unittest.TestCase):
@@ -62,7 +62,7 @@ class Tekstovi(unittest.TestCase):
                 continue
             javno = {"cr": cr(n, died=n // 2, exp=n // 2, alive7=n // 3, citano=max(0, n - 1)),
                      "fb": fb(k=k, j=j, a=1 if j else None, b=n + 1 if j else None, n=n, dead=n // 2, x2=n // 4,
-                              base=5000, ed=n // 2, ex=n // 5)}
+                              base=5000, ed=n // 2, ex=n // 5, t0=TS[0] if j else None)}
             for html in (PU.blok_html(javno, U.NOW, lang), " ".join(PU.plocica_recenice(javno, lang)),
                          PU._app_jezik(javno, U.NOW, U.MINT, lang)):
                 tx = text(html)
@@ -107,9 +107,13 @@ class Tekstovi(unittest.TestCase):
         self.assertNotIn("Died", text(PU.blok_html(small_base, U.NOW, "en")))
         ok = {"cr": None, "fb": fb(j=2, a=3, b=9, n=30, dead=25, x2=2, base=1234, ed=24, ex=1)}
         self.assertIn("Died in their first week: 25. At least doubled in price during that week: 2. At the rate of all "
-                      "1,234 tokens we measured in the same period it would be about 24 and about 1.",
+                      "tokens we measured in the same period (1,234 of them) it would be about 24 and about 1.",
                       text(PU.blok_html(ok, U.NOW, "en")))
-        self.assertIn("Po stopi svih 1.234 tokena", text(PU.blok_html(ok, U.NOW, "hr")))
+        # 21.12. (review 0-P8): a label form, so the Croatian noun needs no agreement with the number (581, 1.001)
+        for base, shown in ((1234, "1.234"), (581, "581"), (1001, "1.001")):
+            hr = text(PU.blok_html({"cr": None, "fb": dict(ok["fb"], base_n=base)}, U.NOW, "hr"))
+            self.assertIn(f"Po stopi svih tokena izmjerenih u istom razdoblju (njih {shown}) bilo bi oko 24 i oko 1.", hr)
+            self.assertNotIn(f"{shown} tokena", hr)
         # the internal minimum itself is never printed as a rule
         src = " ".join(PU.T["en"].values()) + " ".join(PU.T["hr"].values())
         self.assertFalse(re.search(r"\b(%d|%d)\b" % (izracun.MIN_USPOREDBA, izracun.BAZA_MIN), src))
@@ -125,6 +129,13 @@ class Tekstovi(unittest.TestCase):
             self.assertEqual(PU.kupci_recenice(fb(s=s), "hr")[0][0], "Prvi kupci koje smo brojili: 10. " + hr)
         self.assertEqual(PU.kupci_recenice(fb(s=3601), "en")[0][0], "First buyers we counted: 10.")
         self.assertEqual(PU.kupci_recenice(fb(s=3601), "hr")[0][0], "Prvi kupci koje smo brojili: 10.")
+        # 21.12. (review 0-P6): no measured time (our two clocks disagree): the count alone, never "the same second"
+        self.assertEqual(PU.kupci_recenice(fb(s=None), "en")[0][0], "First buyers we counted: 10.")
+        self.assertEqual(PU.kupci_recenice(fb(s=None), "hr")[0][0], "Prvi kupci koje smo brojili: 10.")
+        # 21.12. (review 0-P8): one counted buyer is never "all"
+        for s in (0, 5, 90):
+            self.assertEqual(PU.kupci_recenice(fb(k=1, s=s), "en")[0][0], "First buyers we counted: 1.")
+            self.assertEqual(PU.kupci_recenice(fb(k=1, s=s), "hr")[0][0], "Prvi kupci koje smo brojili: 1.")
 
     def test_buyer_showing_rules(self):
         self.assertEqual(PU.kupci_recenice(None, "en"), ([], ""))
@@ -137,6 +148,14 @@ class Tekstovi(unittest.TestCase):
         rng = PU.kupci_recenice(fb(j=3, a=1, b=9506, n=9600), "hr")[0][1]
         self.assertEqual(rng, "I ranije među prvim kupcima u našim podacima: 3 od 10. Raniji tokeni po novčaniku: od 1 "
                               "do 9.506. Ukupno različitih ranijih tokena: 9.600.")
+        # 21.12. (review 0-P8): the part names its period once, when the row carries the start of it
+        self.assertEqual(PU.kupci_recenice(fb(j=3, a=4, b=4, n=4, t0=TS[0]), "en")[0][1],
+                         "Also among the first buyers of earlier tokens in our data: 3 of 10. Earlier tokens per "
+                         "wallet: 4. Different earlier tokens in total: 4 (period: 31 Oct 2026 to this token's "
+                         "graduation).")
+        self.assertEqual(PU.kupci_recenice(fb(j=3, a=4, b=4, n=4, t0=TS[0]), "hr")[0][1],
+                         "I ranije među prvim kupcima u našim podacima: 3 od 10. Raniji tokeni po novčaniku: 4. "
+                         "Ukupno različitih ranijih tokena: 4 (razdoblje: od 31. 10. 2026. do bondanja ovog tokena).")
 
     def test_tile_rules(self):
         self.assertEqual(PU.plocica_recenice({"cr": cr(0), "fb": fb(j=0)}, "en"), [])          # nothing to say: no tile
@@ -170,6 +189,13 @@ class Tekstovi(unittest.TestCase):
         self.assertEqual(PU.METHOD, LT.PUB)
         self.assertEqual(PU.CHECK, ltcheck.PATHS)
         self.assertLessEqual(len(PU.T["en"]["note_calls"]), 180)
+        # 21.12. (review 0-P5): the snapshot keeps the newest calls only, so not "the first call"; and before cost
+        for lang, words in (("en", ("earliest call of each account shown here", "before trading costs")),
+                            ("hr", ("najraniji ovdje prikazani poziv", "prije troškova trgovanja"))):
+            for w in words:
+                self.assertIn(w, PU.T[lang]["note_calls"])
+            self.assertNotIn("first measured call", PU.T[lang]["note_calls"])
+            self.assertNotIn("prvi izmjereni poziv", PU.T[lang]["note_calls"])
         self.assertEqual(PU.nota_poziva("hr"), PU.T["hr"]["note_calls"])
 
 
@@ -209,7 +235,8 @@ class IzReda(U.World):
             self.assertIn("Earlier graduations from the creator wallet in our data: 3 (31 Oct 2026 to 20 Nov 2026).", en)
             self.assertIn("First buyers we counted: 10. All bought within 11 s of graduation.", en)
             self.assertIn("Also among the first buyers of earlier tokens in our data: 3 of 10. Earlier tokens per "
-                          "wallet: from 1 to 2. Different earlier tokens in total: 2.", en)
+                          "wallet: from 1 to 2. Different earlier tokens in total: 2 (period: 30 Nov 2026 to this token's "
+                          "graduation).", en)
             self.assertNotIn("Died", en)                      # three earlier tokens: no comparison
             self.assertIn("Graduation data as of 20 Dec 2026.", en)
             # states other than ok and tokens without a row are silent

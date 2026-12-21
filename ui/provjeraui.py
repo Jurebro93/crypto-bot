@@ -52,10 +52,11 @@ T = {
         fb_time0=" All bought in the same second as graduation.",
         fb_time_m=" All bought within {m} min of graduation.",
         fb_rec="Also among the first buyers of earlier tokens in our data: {j} of {k}. Earlier tokens per wallet: "
-               "{ab}. Different earlier tokens in total: {n}.",
+               "{ab}. Different earlier tokens in total: {n}{od}.",
         fb_ab="from {a} to {b}",
+        fb_od=" (period: {d1} to this token's graduation)",
         fb_out="Died in their first week: {d}. At least doubled in price during that week: {x}. At the rate of all "
-               "{N} tokens we measured in the same period it would be about {De} and about {Xe}.",
+               "tokens we measured in the same period ({N} of them) it would be about {De} and about {Xe}.",
         fb_none="None of them appears among the first buyers of earlier tokens in our data. We did not read the first "
                 "buyers of every token.",
         fb_note="These are the first buyers after graduation, not long-term holders; service addresses are left out. "
@@ -67,8 +68,8 @@ T = {
         tile_fb="First buyers seen before among first buyers: {j} of {k}",
         tile_more="What we measured →",
         part="how it started",
-        note_calls="Next to the first measured call of each account: how much the price changed 1 hour and 24 hours "
-                   "after the post. It shows what happened after the post, not why.",
+        note_calls="Next to the earliest call of each account shown here: how much the price changed 1 hour and 24 "
+                   "hours after the post, before trading costs. What happened after it, not why.",
         link="See the wallets in the token check →"),
     "hr": dict(
         h="Kako je token počeo",
@@ -91,10 +92,11 @@ T = {
         fb_time0=" Svi su kupili u istoj sekundi kad je token bondao.",
         fb_time_m=" Svi su kupili unutar {m} min od bondanja.",
         fb_rec="I ranije među prvim kupcima u našim podacima: {j} od {k}. Raniji tokeni po novčaniku: {ab}. Ukupno "
-               "različitih ranijih tokena: {n}.",
+               "različitih ranijih tokena: {n}{od}.",
         fb_ab="od {a} do {b}",
-        fb_out="Umrlo u prvom tjednu: {d}. Barem se udvostručilo u tom tjednu: {x}. Po stopi svih {N} tokena "
-               "izmjerenih u istom razdoblju bilo bi oko {De} i oko {Xe}.",
+        fb_od=" (razdoblje: od {d1} do bondanja ovog tokena)",
+        fb_out="Umrlo u prvom tjednu: {d}. Barem se udvostručilo u tom tjednu: {x}. Po stopi svih tokena "
+               "izmjerenih u istom razdoblju (njih {N}) bilo bi oko {De} i oko {Xe}.",
         fb_none="Nijedan od njih nije među prvim kupcima ranijih tokena u našim podacima. Nismo očitali prve kupce "
                 "svakog tokena.",
         fb_note="To su prvi kupci nakon bondanja, ne dugoročni holderi; servisne adrese su izostavljene. Brojevi "
@@ -106,8 +108,8 @@ T = {
         tile_fb="Prvi kupci koje smo već vidjeli među prvim kupcima: {j} od {k}",
         tile_more="Što smo izmjerili →",
         part="početak tokena",
-        note_calls="Uz prvi izmjereni poziv svakog računa: koliko se cijena promijenila 1 sat i 24 sata nakon "
-                   "objave. Pokazuje što se dogodilo nakon objave, ne zašto.",
+        note_calls="Uz najraniji ovdje prikazani poziv svakog računa: koliko se cijena promijenila 1 sat i 24 sata "
+                   "nakon objave, prije troškova trgovanja. Što se dogodilo nakon objave, ne zašto.",
         link="Pogledaj novčanike u provjeri tokena →"),
 }
 
@@ -177,9 +179,13 @@ def kupci_recenice(fb, lang, nula=True):
     if not fb or not fb.get("k"):
         return [], ""
     t = T[lang]
-    k, s = int(fb["k"]), int(fb.get("span_s") or 0)
+    k, s = int(fb["k"]), fb.get("span_s")
     first = t["fb_k"].format(k=_n(k, lang))
-    if s <= 0:
+    # 21.12. (review): no timing sentence without a measured time (None: the buys are recorded before the pool's
+    # own time) and none for a single counted buyer (one buyer is not "all")
+    if s is None or k < 2:
+        pass
+    elif s <= 0:
         first += t["fb_time0"]
     elif s < 60:
         first += t["fb_time"].format(s=s)
@@ -190,7 +196,8 @@ def kupci_recenice(fb, lang, nula=True):
     if j >= 1:
         a, b = fb.get("n_min") or 0, fb.get("n_max") or 0
         ab = _n(a, lang) if a == b else t["fb_ab"].format(a=_n(a, lang), b=_n(b, lang))
-        out.append(t["fb_rec"].format(j=_n(j, lang), k=_n(k, lang), ab=ab, n=_n(fb.get("n_tok") or 0, lang)))
+        od = t["fb_od"].format(d1=_d(fb["t0"], lang)) if fb.get("t0") else ""    # the part's period, named once
+        out.append(t["fb_rec"].format(j=_n(j, lang), k=_n(k, lang), ab=ab, n=_n(fb.get("n_tok") or 0, lang), od=od))
         if _usporedba_fb(fb):
             out.append(t["fb_out"].format(d=_n(fb["n_dead"], lang), x=_n(fb["n_x2"], lang), N=_n(fb["base_n"], lang),
                                           De=_n(fb["exp_dead"], lang), Xe=_n(fb["exp_x2"], lang)))
