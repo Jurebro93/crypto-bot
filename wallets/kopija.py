@@ -713,7 +713,11 @@ def boot_ci(trs, b=B, seed=7, q=0.05):
         s = g.setdefault((x["token"], x["ts"] // D), [0.0, 0])
         s[0] += x["ret"]
         s[1] += 1
-    groups = list(g.values())
+    return boot_groups(list(g.values()), b, seed, q)
+
+
+def boot_groups(groups, b=B, seed=7, q=0.05):
+    """boot_ci's interval from the clusters themselves, [(sum of returns, trades)]; None under 3 clusters."""
     if len(groups) < 3:
         return None
     rnd = random.Random(seed)

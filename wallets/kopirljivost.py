@@ -147,16 +147,25 @@ def _ep_of(t):
 def wallet_signals(p, lo, hi):
     """{wallet: [position]} of every tracked wallet inside [lo, hi] (see the module text). A position is the compact
     tuple of _slim() (mint, t0, px0, sell_ts, sell_px, ret); _ep_of() gives the dict."""
-    out = {}
+    return dict(iter_wallet_signals(p, lo, hi))
+
+
+def iter_wallet_signals(p, lo, hi, have=()):
+    """wallet_signals() one wallet at a time (22.12.: wallets/cekanje.py keeps none of them in memory). have: wallets
+    whose positions the caller already holds; they are not read again."""
+    out = set(have)
     con = kopija._ro(p.get("wallets"))
     if con is not None:
         try:
             scored = [r[0] for r in kopija._q(con, "SELECT wallet FROM wallets WHERE scored_at IS NOT NULL")]
             for w in scored:
+                if w in out:
+                    continue
                 tr = kopija.trades_of(con, w, lo - 30 * D, hi + 1)
                 eps = [e for e in kopija.episodes(tr) if lo <= e["t0"] <= hi and e["sol0"] >= kopija.MIN_SOL]
                 if eps:
-                    out[w] = _slim(eps)
+                    out.add(w)
+                    yield w, _slim(eps)
         finally:
             con.close()
     con = kopija._ro(p.get("hype"))
@@ -172,7 +181,8 @@ def wallet_signals(p, lo, hi):
             for w, rows in by.items():
                 eps = simple_episodes(rows)
                 if eps:
-                    out[w] = _slim(eps)
+                    out.add(w)
+                    yield w, _slim(eps)
         finally:
             con.close()
     con = kopija._ro(p.get("insajderi"))
@@ -187,10 +197,10 @@ def wallet_signals(p, lo, hi):
                        "sol": (sol or 0) * (-1 if side == "buy" else 1)} for ts, m, side, sol, tok in rows]
                 eps = [e for e in kopija.episodes(tr) if lo <= e["t0"] <= hi and e["sol0"] >= kopija.MIN_SOL]
                 if eps:
-                    out[w] = _slim(eps)
+                    out.add(w)
+                    yield w, _slim(eps)
         finally:
             con.close()
-    return out
 
 
 def call_signals(p, lo, hi):
@@ -213,16 +223,16 @@ def call_signals(p, lo, hi):
 
 # ---------- one copied call --------------------------------------------------------------------------------------------
 
-def simulate_call(t0, delay, ser, hi, tp=CALL_TP, sl=CALL_SL, hold=CALL_HOLD_S, tol=ENTRY_TOL_S):
+def simulate_call(t0, delay, ser, hi, tp=CALL_TP, sl=CALL_SL, hold=CALL_HOLD_S, tol=ENTRY_TOL_S, e_px=None):
     """The copier of one call on one series, before cost: None = no price near our entry; else {"ts", "e_px", "x_px"
     (None = no exit price), "why" ("tp" / "stop" / "vrijeme"), "lag", "_i", "_j"}; "young" when the hour is not over
-    by the end of the data."""
+    by the end of the data. e_px: our entry price when it is not the point's own (wallets/cekanje.py)."""
     et = t0 + delay
     i = ser.first_from(et, tol)
     if i is None:
         return None
     ts, px = ser.ts, ser.px
-    e = px[i]
+    e = px[i] if e_px is None else e_px
     out = {"ts": et, "e_px": e, "lag": ts[i] - t0, "x_px": None, "why": None, "_i": i, "_j": None, "young": False,
            "src": ser.src[i]}
     end = et + hold
