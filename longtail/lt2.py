@@ -421,9 +421,10 @@ def _one(con, row, sz):
     return _row(row, s, (o[-1][5], o[-1][1]) if o else None, cr[0] if cr else None, who, ch[0][0] if ch else None, lf)
 
 
-def fate_one(con, pool, silent_zero=None):
+def fate_one(con, pool, silent_zero=None, prior=True):
     """The row fates() gives for this pool, read with per-pool queries (the token check runs it on a request). None
-    when the pool is unknown or is not the graduation of its token in the sample."""
+    when the pool is unknown or is not the graduation of its token in the sample. prior=False leaves the count of the
+    creator's earlier graduations out (None): it walks every token of that wallet, and the app's tile prints none."""
     sz = A.SILENT_ZERO if silent_zero is None else bool(silent_zero)
     row = _pool_row(con, pool)
     if row is None:
@@ -435,7 +436,7 @@ def fate_one(con, pool, silent_zero=None):
         best = _token_pool(con, row["token"])
         if best is None or best["pool"] != pool:
             return None
-    if out["creator"]:
+    if prior and out["creator"]:
         mine = row["created_ts"] or 0
         out["prior"] = sum(1 for r in _creator_pools(con, out["creator"]) if (r["created_ts"] or 0) < mine)
     return out

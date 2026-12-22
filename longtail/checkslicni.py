@@ -106,7 +106,7 @@ def _at_7_days(row, ev, last, peak):
             "peak_x": round(peak or 1.0, 2), "pool": row["pool"]}
 
 
-def _outcome(con, row):
+def _outcome(con, row, prior=True):
     """{name, created_ts, dead_after_h, alive_7d, peak_x, pool} of one pool with the tracker's rule, or None
     (pool_fates would leave the pool out, or its outcome at 7 days is not known).
 
@@ -118,7 +118,7 @@ def _outcome(con, row):
     one = _fate_one()
     if one is not None:
         try:
-            r = one(con, pool)
+            r = one(con, pool) if prior else one(con, pool, prior=False)
         except Exception:  # noqa: BLE001 - a failing lt2 read falls back to today's rule
             r = False
         if r is None:
@@ -147,10 +147,11 @@ def _outcome(con, row):
     return _at_7_days(row, ev, last, peak)
 
 
-def similar_examples(con, launchpad, fdv0, exclude_token, now, k=K):
+def similar_examples(con, launchpad, fdv0, exclude_token, now, k=K, prior=True):
     """[{name, created_ts, dead_after_h|None, alive_7d, peak_x, pool}]: at most k earlier graduations of `launchpad`
     with the closest starting value to `fdv0`, created more than 7 days before `now`, never of `exclude_token`, each
-    with a known outcome, closest first. At most k + 3 SQL statements; [] without a database or on any error."""
+    with a known outcome, closest first. At most k + 3 SQL statements; [] without a database or on any error.
+    prior=False: the same examples without counting their creators' other tokens (never printed)."""
     try:
         fdv0 = float(fdv0)
         k = int(k)
@@ -162,7 +163,7 @@ def similar_examples(con, launchpad, fdv0, exclude_token, now, k=K):
         cands = _candidates(con, launchpad, fdv0, exclude_token, float(now))
         out = []
         for r in cands[:k + SPARE_READS]:
-            o = _outcome(con, r)
+            o = _outcome(con, r, prior)
             if o:
                 out.append(o)
                 if len(out) >= k:

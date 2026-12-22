@@ -396,20 +396,20 @@ def pool_fate(con, pool):
     return _public_row(r) if r else None
 
 
-def _pool_fate_full(con, pool):
+def _pool_fate_full(con, pool, prior=True):
     """The tracker's row of one pool, or None when the tracker leaves it out. first_per_token is the caller's job
     (check() takes the earliest such pool).
 
     LT2 (one rule in one place): when longtail.lt2.fate_one is there, its row is the answer (the same rule as the
     tracker's pages: silent pools, day candles after 7 days, rug, creator), and the hourly path below is kept only for
     the small chart (the chart stays at 7 days). lt2 leaving the pool out leaves it out here too. Without lt2, or when
-    it raises, today's rule (_pool_fate_today)."""
+    it raises, today's rule (_pool_fate_today). prior=False: without the creator's count (lt2.fate_one)."""
     out = _pool_fate_today(con, pool)
     one = _lt2_fn("fate_one")
     if one is None:
         return out
     try:
-        row = one(con, pool)
+        row = one(con, pool) if prior else one(con, pool, prior=False)
     except Exception:  # noqa: BLE001 - a failing lt2 step falls back to today's rule, the check goes on
         return out
     if not isinstance(row, dict):
@@ -473,12 +473,12 @@ def _public_row(r):
     return {k: v for k, v in r.items() if not k.startswith("_")}
 
 
-def _db_token(con, mint):
+def _db_token(con, mint, prior=True):
     """The token's graduation in the database (earliest pool that pool_fates keeps), or None."""
     from ui import longtailpub as LT
     best = None
     for r in LT._q(con, "SELECT pool FROM pools WHERE token=?", mint):
-        f = _pool_fate_full(con, r[0])
+        f = _pool_fate_full(con, r[0], prior)
         if f and (best is None or (f["created_ts"] or 0) < (best["created_ts"] or 0)):
             best = f
     return best

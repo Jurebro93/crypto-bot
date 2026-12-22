@@ -15,6 +15,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -32,7 +33,9 @@ from ui import bondanjeui as B, i18n, longtailpub as LT, market, provjeraui as P
 
 H, DAY, NOW = U.H, U.DAY, U.NOW
 ZIV, MRTAV, PAD, STAR, TJEDAN, PREKID = (U.addr("b-" + x) for x in ("ziv", "mrtav", "pad", "star", "tjedan", "prekid"))
-WHO = U.wallet("b-kreator")
+VRACEN, PAD_VRACEN, DAN30, TIHI, BEZ_CIJENE, VELIKAN = (
+    U.addr("b-" + x) for x in ("vracen", "pad-vracen", "dan30", "tihi", "bez-cijene", "velikan"))
+WHO, SERIJSKI = U.wallet("b-kreator"), U.wallet("b-serijski")
 ADDR = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
 
 
@@ -79,16 +82,38 @@ class Baza(unittest.TestCase):
                         "launchpad) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                         (U.addr("p-" + name), mint, name, "pumpswap", created, created + 60, 6e-5, 60000.0, 12000, 6e-5,
                          "pump.fun"))
-            for a, x in readings:
+            for a, x, *vol in readings:          # x None: a reading without a price
                 con.execute("INSERT INTO obs (pool, ts, age_h, price, fdv, liq, vol_h24) VALUES (?,?,?,?,?,?,?)",
-                            (U.addr("p-" + name), created + int(a * H), a, 6e-5 * x, 60000.0 * x, 9000, 50000))
+                            (U.addr("p-" + name), created + int(a * H), a, x and 6e-5 * x, x and 60000.0 * x, 9000,
+                             vol[0] if vol else 50000))
         mladi(ZIV, "ziv", 30, [(1, 1.2), (12, 1.5), (29, 0.85)])
         mladi(STAR, "star", 100, [(1, 1.2), (40, 1.1)])
         mladi(MRTAV, "mrtav", 30, [(1, 1.0), (3, 0.05), (29, 0.04)])
         mladi(PAD, "pad", 30, [(1, 0.05), (29, 0.04)])
         mladi(PREKID, "prekid", 20 * 24, [(1, 1.0), (60, 1.1)])
-        con.execute("INSERT INTO crash (pool, n_min, crash, crash_min, pre_x) VALUES (?,?,?,?,?)",
-                    (U.addr("p-pad"), 300, 1, 14, 1.4))
+        povratak = [(1, 1.0), (3, 0.05), (20, 3.0), (29.5, 45.0, 9e6)]
+        mladi(VRACEN, "vracen", 30, povratak)
+        mladi(PAD_VRACEN, "pad-vracen", 30, povratak)
+        mladi(BEZ_CIJENE, "bez-cijene", 30, [(2, 1.5), (29.5, None)])
+        for n in ("pad", "pad-vracen"):
+            con.execute("INSERT INTO crash (pool, n_min, crash, crash_min, pre_x) VALUES (?,?,?,?,?)",
+                        (U.addr("p-" + n), 300, 1, 14, 1.4))
+        # died on its 2nd day by the hourly candles; the last full day candle before the read shows it trading
+        U.add_pool(con, DAN30, U.addr("p-dan30"), NOW - 30 * DAY, 30, name="dan30")
+        read = NOW - H
+        con.execute("INSERT INTO life (pool, read_ts, status) VALUES (?,?,'ok')", (U.addr("p-dan30"), read))
+        con.execute("INSERT INTO daily (pool, ts, c, v) VALUES (?,?,?,?)",
+                    (U.addr("p-dan30"), read // DAY * DAY - DAY, 6e-5 * 2, 8000))
+        # a pool that went silent: candles for 60 hours, the week was read, later live readings show it dead
+        mladi(TIHI, "tihi", 20 * 24, [(120, 0.02, 0), (167, 0.01, 0)])
+        t0 = NOW - 20 * DAY
+        con.executemany("INSERT INTO candles VALUES (?,?,?,?,?,?,?)",
+                        [(U.addr("p-tihi"), t0 + i * H, *[6e-5] * 4, 3000) for i in range(60)]
+                        + [(U.addr("p-tihi"), -1, *[None] * 5)])
+        # a creator with 40 tokens
+        mladi(VELIKAN, "velikan", 30, [(1, 1.2), (29, 1.1)])
+        con.executemany("INSERT INTO creators VALUES (?,?,?,?,?)",
+                        [(m, "curve", SERIJSKI, 0, NOW - DAY) for m in [VELIKAN] + [U.addr(f"ser{i}") for i in range(40)]])
         U.add_pool(con, TJEDAN, U.addr("p-tjedan"), NOW - 20 * DAY, name="tjedan")
         for i in range(4):                       # finished before ZIV graduated
             U.add_pool(con, U.addr(f"s{i}"), U.addr(f"ps{i}"), NOW - (40 + i) * DAY, 5 if i else None, name=f"Raniji {i}")
@@ -131,7 +156,7 @@ class Plocica(Baza):
         for lang, path in (("hr", "/hr/provjera-bondanja"), ("en", "/graduation-survival/check")):
             self.assertIn(f'<a href="{path}?token={ZIV}">', html, lang)
         self.assertNotIn(WHO, html)
-        known = {ZIV, U.addr("p-tjedan")} | {U.addr(f"ps{i}") for i in range(4)}
+        known = {ZIV, U.addr("p-tjedan"), U.addr("p-dan30")} | {U.addr(f"ps{i}") for i in range(4)}
         self.assertEqual(set(ADDR.findall(html)) - known, set())          # the token and the examples' pool links only
         for w in ("ruga", "kupi ", "siguran", "10%", "$500", "uđi", "izbjeg"):
             self.assertNotIn(w, tekst(html).lower())
@@ -153,6 +178,64 @@ class Plocica(Baza):
         self.assertIn("Naglo se srušio 14 min nakon bondanja.", hr)
         self.assertIn("It crashed suddenly 14 min after bonding.", en)
         self.assertNotIn("Prestao se trgovati 1", hr)
+
+    def test_a_token_that_came_back_is_not_told_as_stopped(self):
+        hr, en = self.par(VRACEN)
+        self.assertIn("Gotovo se prestao trgovati 3,0 h nakon bondanja, a kasnije se opet trgovao: zadnje mjerenje "
+                      "20. 12. 2026., 45× cijene pri bondanju.", hr)
+        self.assertIn("Trading had almost stopped 3.0 h after bonding, but it traded again later: last measured "
+                      "20 Dec 2026, at 45x its price at bonding.", en)
+        self.assertNotIn("Trading stopped", en)
+        hr, en = self.par(PAD_VRACEN)
+        self.assertIn("Naglo se srušio 14 min nakon bondanja. Kasnije se opet trgovao: zadnje mjerenje 20. 12. 2026., 45×",
+                      hr)
+        self.assertIn("It crashed suddenly 14 min after bonding. It traded again later: last measured 20 Dec 2026", en)
+        hr, _en = self.par(DAN30)                                             # known from the day candles only
+        self.assertIn("a kasnije se opet trgovao: zadnje mjerenje 20. 12. 2026., 2× cijene", hr)
+        with mock.patch.object(C, "PEAK_ODD_X", 10):                          # a price that cannot be: the date alone
+            self.assertIn("opet trgovao: zadnje mjerenje 20. 12. 2026. Slični", self.par(VRACEN)[0])
+
+    def test_the_live_pair_of_the_page_shows_a_later_comeback(self):
+        def par(**kw):
+            return {"priceUsd": "0.012", "fdv": 12e6, "volume": {"h24": 900000}, **kw}
+        B._MEM.clear()
+        stao = B.plocica(MRTAV, NOW)
+        with mock.patch.object(B, "_citaj", side_effect=AssertionError):      # the kept answer serves both
+            ziv = B.plocica(MRTAV, NOW, pair=par())
+            for p in (None, {}, par(volume={}), par(volume={"h24": 3}), par(priceUsd="0.000001"), par(fdv=5),
+                      par(priceUsd="x"), par(priceUsd=None)):
+                self.assertEqual(B.plocica(MRTAV, NOW, pair=p), stao, p)
+        hr, en = (tekst(x) for x in jezici(ziv))
+        self.assertIn("Gotovo se prestao trgovati 3,0 h nakon bondanja, a danas se opet trguje.", hr)
+        self.assertIn("Trading had almost stopped 3.0 h after bonding, but it is trading again today.", en)
+        ziv = tekst(B.plocica(PAD, NOW, pair=par()))
+        self.assertIn("Naglo se srušio 14 min nakon bondanja. Danas se opet trguje.", ziv)
+        self.assertIn("It crashed suddenly 14 min after bonding. It is trading again today.", ziv)
+        self.assertEqual(B.plocica(ZIV, NOW, pair=par()), B.plocica(ZIV, NOW))
+
+    def test_the_date_is_of_the_last_reading_that_shows_trading(self):
+        hr, en = self.par(TIHI)                                               # bonded 30 Nov 12:00, silent after 60 h
+        self.assertIn("Trgovanje smo zadnji put vidjeli 3. 12. 2026., a na zadnjem mjerenju 7. 12. 2026. više se gotovo "
+                      "nije trgovao.", hr)
+        self.assertIn("We last saw it trading on 3 Dec 2026; at the last reading, 7 Dec 2026, there was almost no trading "
+                      "left.", en)
+        self.assertNotIn("tada se još trgovao", hr)
+        con = sqlite3.connect(self.db)
+        obs = con.execute("SELECT * FROM obs WHERE pool = ?", (U.addr("p-tihi"),)).fetchall()
+        con.execute("UPDATE obs SET price = NULL, fdv = NULL, vol_h24 = NULL WHERE pool = ?", (U.addr("p-tihi"),))
+        con.commit()
+        try:                                                                  # readings that say nothing: the candles' day
+            self.assertIn("Last measured 3 Dec 2026: it was still trading then.", self.par(TIHI)[1])
+        finally:
+            con.executemany(f"INSERT OR REPLACE INTO obs VALUES ({','.join('?' * len(obs[0]))})", obs)
+            con.commit()
+            con.close()
+
+    def test_now_needs_a_fresh_price(self):
+        hr, en = self.par(BEZ_CIJENE)
+        self.assertIn("Bondao na pump.fun prije 30,0 h. Još se trguje.", hr)
+        self.assertIn("Still trading.", en)
+        self.assertNotIn("1.5x", en)
 
     def test_a_stale_reading_has_its_date_and_never_now(self):
         for mint, d_hr, d_en in ((STAR, "18. 12. 2026.", "18 Dec 2026"), (PREKID, "3. 12. 2026.", "3 Dec 2026")):
@@ -212,6 +295,61 @@ class Plocica(Baza):
         with mock.patch.object(B, "_citaj", side_effect=AssertionError):
             self.assertEqual(B.plocica(ZIV, NOW), full)
 
+    def test_the_creators_other_tokens_are_not_counted(self):
+        from longtail import lt2
+        pool = U.addr("p-velikan")
+        con = LT._ro()
+        self.addCleanup(con.close)
+        full = lt2.fate_one(con, pool)
+        self.assertEqual(full["prior"], 0)
+        self.assertEqual(lt2.fate_one(con, pool, prior=False), {**full, "prior": None})
+        with mock.patch.object(lt2, "_creator_pools", side_effect=AssertionError("walk")) as m:
+            self.assertIn("1,1× cijene", self.par(VELIKAN)[0])
+            self.assertIn("Slični raniji tokeni", self.par(ZIV)[0])
+        m.assert_not_called()
+
+    def test_a_cut_answer_is_kept_only_a_minute(self):
+        def rok(mint):
+            return B._MEM[(LT.db_path(), mint)][0] - time.monotonic()
+        with mock.patch.object(B, "BUDZET_S", -1.0), redirect_stdout(io.StringIO()):
+            self.assertEqual(B.plocica(ZIV, NOW), "")
+        self.assertLessEqual(rok(ZIV), B.TTL_KRATKO_S)
+        B._MEM.clear()
+
+        def sporo(*a, **k):
+            time.sleep(0.3)
+            return []
+        with mock.patch.object(B, "BUDZET_S", 0.25), mock.patch.object(checkslicni, "similar_examples", side_effect=sporo):
+            self.assertIn("Još se trguje", B.plocica(ZIV, NOW))                # the tile stays, the examples come later
+        self.assertLessEqual(rok(ZIV), B.TTL_KRATKO_S)
+        B._MEM.clear()
+        B.plocica(ZIV, NOW)
+        self.assertGreater(rok(ZIV), B.TTL_KRATKO_S)
+
+    def test_a_locked_store_does_not_hold_the_page(self):
+        db = os.path.join(self.tmp.name, "zakljucana.db")
+        src, dst = sqlite3.connect(self.db), sqlite3.connect(db)
+        src.backup(dst)
+        dst.execute("PRAGMA journal_mode=DELETE")
+        src.close()
+        dst.isolation_level = None
+        self.addCleanup(dst.close)
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": db}), \
+                mock.patch.object(LT, "summary", side_effect=AssertionError("waits for the store")), \
+                mock.patch.dict(LT._mem, {"data": self.data, "db": db}):
+            dst.execute("BEGIN EXCLUSIVE")
+            t = time.monotonic()
+            self.assertEqual(B.plocica(ZIV, NOW), "")
+            self.assertIn("nakon dana ih se trguje 18", B.trziste_html(NOW))   # from the copy in memory
+            self.assertLess(time.monotonic() - t, 2.0)                         # it was 10 s for each of the two
+            self.assertLessEqual(B._MEM[(db, ZIV)][0] - time.monotonic(), B.TTL_KRATKO_S)
+            LT._mem["db"] = "druga.db"                                         # another store's copy is not ours
+            self.assertEqual(B.trziste_html(NOW), "")
+            dst.execute("ROLLBACK")
+        B._MEM.clear()
+        with mock.patch.dict(os.environ, {"LONGTAIL_DB": db}):
+            self.assertIn("Još se trguje", B.plocica(ZIV, NOW))
+
     def test_nothing_is_written_and_no_translation_is_asked(self):
         before = sorted(os.listdir(self.tmp.name))
         html = B.plocica(ZIV, NOW) + B.napomena() + B.trziste_html(NOW)
@@ -270,6 +408,14 @@ class Trziste(Baza):
             self.assertEqual(B.trziste_html(NOW), "")
         self.data = podaci(last=NOW - 12 * DAY)                              # collection stopped: its own day, not today
         self.assertIn("Podaci do 8. 12. 2026.", tekst(B.trziste_html(NOW)))
+
+    def test_the_date_is_of_the_block_the_numbers_come_from(self):
+        self.data["lt2"]["window"]["last_ts"] = NOW - 12 * DAY                # an older block kept next to fresh totals
+        self.assertIn("Podaci do 8. 12. 2026.", tekst(B.trziste_html(NOW)))
+        self.data["lt2"]["window"]["last_ts"] = NOW - 40 * DAY
+        self.assertEqual(B.trziste_html(NOW), "")
+        self.data["lt2"]["window"] = {}                                       # no date of its own: the totals' day
+        self.assertIn("Podaci do 20. 12. 2026.", tekst(B.trziste_html(NOW)))
 
 
 class Launchpadi(UI.Launchpadi):
@@ -344,6 +490,8 @@ class Stranica(PA.AppBase):
         self.assertIn("We only measured what happened after it bonded.", html)
         self.assertIn("Prestao se trgovati 3,5 h nakon bondanja.", html)
         self.assertNotIn(">Kupi<", html)
+        pair.update(priceUsd="0.00002", marketCap=20000, fdv=20000, volume={"h24": 5000})
+        self.assertIn("Gotovo se prestao trgovati 3,5 h nakon bondanja, a danas se opet trguje.", pages.token(mint, {})[1])
         B._MEM.clear()
         with mock.patch.object(B, "BONDANJE_APP", False):
             self.assertNotIn("Mjerili smo samo", pages.token(mint, {})[1])
@@ -385,6 +533,19 @@ class Novcanik(U.World):
         with mock.patch.object(izracun, "WEB_BUDZET_S", -1.0), mock.patch.object(izracun, "BAZA_MIN", 50), \
                 redirect_stdout(io.StringIO()):
             self.redak(w)                                                    # never raises
+
+    def test_tokens_newer_than_the_base_are_not_counted(self):
+        w, x = U.wallet("novcanik-b"), U.wallet("novcanik-c")
+        stari = [(U.G - d * DAY, U.addr(f"st{d}"), 0, 1) for d in (20, 12, 6)]
+        self.add(w, stari)
+        self.cons()                                                          # the base is built here
+        novi = [(U.G + d * DAY, U.addr(f"no{d}"), 1, 0) for d in (8, 9, 10)]
+        self.add(w, novi)
+        self.add(x, novi)
+        with mock.patch.object(izracun, "BAZA_MIN", 50):
+            r = izracun.novcanik(w)
+            self.assertEqual((r["n"], r["x2"], r["dead"], r["d2"]), (3, 0, 3, stari[2][0] - 7 * DAY))
+            self.assertIsNone(izracun.novcanik(x))                           # nothing of it is in the base yet
 
     def test_service_program_and_rare_wallets_have_no_row(self):
         self.cons()

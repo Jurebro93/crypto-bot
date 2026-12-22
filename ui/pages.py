@@ -1587,7 +1587,7 @@ def token(mint, qs):
 
     try:   # 22.12.: what happened after bonding (ui/bondanjeui), for every graduation the tracker measured
         from ui import bondanjeui as _bu
-        _bond = _bu.plocica(mint)
+        _bond = _bu.plocica(mint, pair=pair)
         _bond_nap = _bu.napomena() if _bond and small_untracked else ""
     except Exception as e:  # noqa: BLE001 - the page never breaks over this tile
         print(f"bondanje: {type(e).__name__}: {e}"[:200])

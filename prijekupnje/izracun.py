@@ -194,7 +194,8 @@ def novcanik(wallet):
     """{"n", "x2", "dead", "d1", "d2", "base_n", "base_x2", "base_dead"} of one wallet (22.12., the app's wallet page):
     in how many tokens whose first week is over it was among the first buyers after graduation, what those tokens did
     in that week, and the same counts of ALL tokens measured in the same period. d1 / d2: the first and the last
-    graduation. None without a base, for a service or program address and under NOVCANIK_MIN tokens. Opens and closes
+    graduation. The file is read live and the base is rebuilt by the job, so a token whose week ended after the base's
+    last day is not counted: both sides hold the same period. None without a base, for a service or program address and under NOVCANIK_MIN tokens. Opens and closes
     its own read-only connections; stops after WEB_BUDZET_S (Prekoracenje)."""
     from prijekupnje import spremi
     if not re_mint(wallet) or wallet in lt2.not_shown() or not lt2._on_curve(wallet):
@@ -206,8 +207,12 @@ def novcanik(wallet):
         if fcon is None or pcon is None:
             return None
         _budzet(cons, WEB_BUDZET_S)
+        kraj = spremi.zadnji_dan(pcon)
+        if kraj is None:
+            return None
         n, x2, dead, t0, t1 = fcon.execute("SELECT COUNT(DISTINCT pool), SUM(x2), SUM(dead), MIN(fin_ts), MAX(fin_ts) "
-                                           "FROM rec WHERE wallet = ?", (wallet,)).fetchone()
+                                           "FROM rec WHERE wallet = ? AND fin_ts < ?",
+                                           (wallet, (kraj + 1) * DAY)).fetchone()
         if not n or n < NOVCANIK_MIN:
             return None
         b = spremi.baza_za(pcon, t1 + DAY, t0)       # up to and including the day the last of its tokens' weeks ended

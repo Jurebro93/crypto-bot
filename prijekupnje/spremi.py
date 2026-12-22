@@ -171,6 +171,15 @@ def baza_osvjezi(con, fb_path, force=False):
     return len(rows)
 
 
+def zadnji_dan(pcon):
+    """The last UTC day the base covers, or None without the table or without a row."""
+    try:
+        r = pcon.execute("SELECT MAX(day) FROM baza").fetchone()
+    except sqlite3.Error:
+        return None
+    return None if not r or r[0] is None else int(r[0])
+
+
 def _kum(pcon, day):
     """Cumulative (n, dead, x2) up to and including this UTC day: the row of the day, or of the last day before it."""
     r = pcon.execute("SELECT n, dead, x2 FROM baza WHERE day <= ? ORDER BY day DESC LIMIT 1", (int(day),)).fetchone()
