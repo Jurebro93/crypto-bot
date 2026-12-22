@@ -410,7 +410,7 @@ def _row_kind_ok(src, usd):
     a Helius read, or a Helius read stopped at its page cap and then a complete CoinGecko read), and mixing the two
     could hold one buyer twice under two addresses and push out the real 10th. src 'helius': Helius rows only;
     'gecko': CoinGecko rows only; 'trades' (or unknown): every row (no Helius read was ever stored for such a pool)."""
-    if src == "helius":
+    if src in ("helius", "chain"):   # 22.12.: 'chain' = the same reading through the public node (longtail/prvi.py)
         return usd is None
     if src == "gecko":
         return usd is not None
@@ -2307,7 +2307,8 @@ def _social(recs_by, fates, ctx, winners, split_ts=None, nd=NEWEST_DAYS):
 # 10.12. (Helius plan): where the first buyers of a graduation come from, in the inventory's words
 FB_SOURCE_INV = (("trades", "coingecko", "first buyers from every stored trade of the first 30 minutes"),
                  ("gecko", "coingecko", "first buyers from CoinGecko's trades read back to the graduation"),
-                 ("helius", "solana", "first buyers from Solana's transaction history, read from the bonding moment"))
+                 ("helius", "solana", "first buyers from Solana's transaction history, read from the bonding moment"),
+                 ("chain", "solana", "first buyers from Solana itself (a public node), read within hours of bonding"))
 
 
 def _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info, first_buyers, recs_tool, bond,

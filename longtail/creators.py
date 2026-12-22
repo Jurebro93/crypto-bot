@@ -199,18 +199,21 @@ _GT_DUE = (f"FROM pools p WHERE {GT_GRAD} AND p.created_ts <= ? AND NOT EXISTS (
            "c.token = p.token AND c.src = 'gt')")
 
 
-def gt_due(con, now=None, limit=40):
+def gt_due(con, now=None, limit=40, no_person=False):
     """Graduation tokens at least 10 minutes old without a 'gt' row, in the order of the GT pass: pump.fun tokens
     whose curve gave no person (the curve creator is a PDA or '', or the mint has no pump.fun suffix, so it has no
     curve to read), then letsbonk, then bags, then the rest; newest first inside each group. A token whose last read
-    failed less than GT_WAIT_S ago is left out."""
+    failed less than GT_WAIT_S ago is left out. no_person: only the first group, whose curve was read and gave no
+    person (the own key's small budget, longtail/vlastiti.py)."""
     now = time.time() if now is None else now
+    only = ("AND EXISTS (SELECT 1 FROM creators v WHERE v.token = p.token AND v.src = 'curve' AND (v.pda = 1 OR "
+            "v.creator = '')) " if no_person else "")
     wait = {t for t, (_n, until) in _GT_FAILS.items() if until > now}
     rows = con.execute(
         "SELECT p.token, MAX(p.created_ts) AS c, MIN(CASE WHEN p.launchpad = 'pump.fun' AND (p.token NOT LIKE '%pump' "
         "OR EXISTS (SELECT 1 FROM creators v WHERE v.token = p.token AND v.src = 'curve' AND (v.pda = 1 OR "
         "v.creator = ''))) THEN 0 WHEN p.launchpad = 'letsbonk' THEN 1 WHEN p.launchpad = 'bags' THEN 2 ELSE 3 END) "
-        f"AS g {_GT_DUE} GROUP BY p.token ORDER BY g, c DESC, p.token LIMIT ?",
+        f"AS g {_GT_DUE} {only}GROUP BY p.token ORDER BY g, c DESC, p.token LIMIT ?",
         (int(now - MIN_AGE_S), int(limit) + len(wait))).fetchall()
     return [r[0] for r in rows if r[0] not in wait][:int(limit)]
 
@@ -243,7 +246,7 @@ def _gt_failed(token, now):
     return False
 
 
-def gt_step(con, gk, now=None, max_calls=40, log=print):
+def gt_step(con, gk, now=None, max_calls=40, log=print, no_person=False):
     """Up to max_calls CoinGecko calls of the GT pass (1 a token; a retry after 429 or a server error counts too, as
     in the other lt2 steps). Returns {"calls": made, "more": tokens still due, "stopped": the pass is stopped}.
     Answers already read are kept when a later call fails. A 400 / 422 (CoinGecko does not take that address) gives
@@ -260,7 +263,7 @@ def gt_step(con, gk, now=None, max_calls=40, log=print):
         return gk.calls - start
     try:
         while used() < max_calls:
-            tokens = gt_due(con, now, max_calls - used())
+            tokens = gt_due(con, now, max_calls - used(), no_person)
             if not tokens:
                 break
             for t in tokens:
@@ -289,7 +292,7 @@ def gt_step(con, gk, now=None, max_calls=40, log=print):
     finally:
         if rows:
             _store(con, rows)
-    return {"calls": used(), "more": bool(gt_due(con, now, 1)), "stopped": False}
+    return {"calls": used(), "more": bool(gt_due(con, now, 1, no_person)), "stopped": False}
 
 
 def pending(con, now=None):

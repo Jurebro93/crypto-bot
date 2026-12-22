@@ -509,7 +509,7 @@ low keep report python3 run_report.py loop
 # collection (longtail/jobs.py): graduation survival of pump.fun / letsbonk / bags, deep reads of each graduation,
 # history 01-06 CET, and MemeSonar wallet data labelled cg_hackathon (insajderi.db i2_src, i2_cg_pnl). Only with its
 # own key LONGTAIL_CG_KEY (never the bot's COINGECKO_API_KEY); stops itself at LONGTAIL_STOP_AT (450k) calls a month.
-if [ -n "${LONGTAIL_CG_KEY:-}" ]; then low keep longtail python3 run_longtail.py jobs; fi
+if [ -n "${LONGTAIL_CG_KEY:-}${COINGECKO_API_KEY:-}" ]; then low keep longtail python3 run_longtail.py jobs; fi
 # 15.11. (vlasnik: "OpenAI kao kritičar", critic/live.py): the watcher of real-money fills; every 5 s one indexed read of
 # trade.db orders, 20 s after the newest live buy / sell one short child comments it (OpenAI, advice only, never trades).
 # Owner switch openai_kritika off or no OPENAI_API_KEY: it looks again once a minute. The re-checks, the daily review

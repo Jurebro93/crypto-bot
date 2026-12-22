@@ -35,13 +35,15 @@ def _p0(con, pool):
     return (r["price0"], r["created_ts"]) if r else (None, None)
 
 
-def early(con, gk, pool, dead_x=0.10, src="live", write_early=True):
+def early(con, gk, pool, dead_x=0.10, src="live", write_early=True, rows=None):
     """Minute candles of the first 6 h (1 call): the `early` row and, from the same candles, the rug flag in `crash`
     (longtail/crash.py; no call of its own). src: 'live' for the read that also fills `early`, 'reread' for
     crash_step. write_early=False (crash_step): only `crash` is written, the stored `early` row is not touched.
+    rows: the candles when the caller has read them already (longtail/vlastiti.py; no call then).
     Returns the number of minute candles."""
     p0, created = _p0(con, pool)
-    rows = G.ohlcv(gk, pool, "minute", 1, limit=361, before=created + 6 * 3600 + 60)
+    if rows is None:
+        rows = G.ohlcv(gk, pool, "minute", 1, limit=361, before=created + 6 * 3600 + 60)
     rows = [r for r in rows if r[0] >= created - 60]
     _crash_row(con, pool, rows, created, p0, src)
     if not rows:

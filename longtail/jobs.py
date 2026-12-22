@@ -67,7 +67,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from longtail import collect, deep, store
+from longtail import collect, deep, kljuc, store
 from longtail import gecko as G
 from longtail import paused as P
 from longtail import wallets
@@ -493,7 +493,7 @@ def wallet_client(gk):
     key = (os.environ.get("COINGECKO_API_KEY") or "").strip()
     if not key or os.environ.get("COINGECKO_DEMO") == "1" or os.environ.get("LONGTAIL_WALLET_OWN_KEY", "1") == "0":
         return gk
-    if key == getattr(gk, "key", None):
+    if key == getattr(gk, "key", None) or getattr(gk, "own", ""):
         return gk
     if _OWN.get("key") != key:
         _OWN.update(key=key, gk=G.Gecko(key=key, demo=False))
@@ -871,6 +871,35 @@ def _sellers_once(gk, log, con, now):
 
 # ---------- the loop -------------------------------------------------------------------------------------------------
 
+def run_own(con, gk, lt2, icon, log=print, passes=None):
+    """22.12.: the loop on MemeSonar's own key (longtail/vlastiti.py). There is no way back to the old key, so this
+    loop replaces the other one for the rest of the process; after a restart the first pass of run() comes here.
+    passes: stop after so many (tests)."""
+    from longtail import vlastiti
+    own, locked, n = None, 0, 0
+    while passes is None or n < passes:
+        n += 1
+        pause = 5
+        try:
+            if own is None:
+                own = vlastiti.Own(con, gk, None, lt2, icon, log)
+            pause = own.step()
+        except Exception as e:  # noqa: BLE001  a bad answer or a locked file must not stop the collection
+            log("own key error:", repr(e)[:300])
+        try:
+            con.commit()
+            locked = 0
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e):
+                raise
+            locked += 1
+            if locked == 1:
+                log(f"commit: {e}; the open transaction is kept and a later pass commits it")
+        if passes is None:
+            time.sleep(pause)
+    return own
+
+
 def run(gk, rpc, log=print):
     try:
         os.nice(10)   # a background job: the web app and the money path go first (ops/cpuguard may also pause us)
@@ -905,6 +934,16 @@ def run(gk, rpc, log=print):
     while True:
         now = time.time()
         pause = 5
+        # 22.12.: which key it is may change under a running collector (the date, or CoinGecko refuses the old one)
+        kind, _key, why = kljuc.pick(now)
+        if kind == kljuc.OWN:
+            con.commit()
+            return run_own(con, gk, lt2, icon, log)
+        if kind == kljuc.NONE and why != "missing":
+            if due("no_key", 3600):
+                log("key: the hackathon key is over and there is no own key: nothing is read (never the free API)")
+            time.sleep(60)
+            continue
         try:
             b.check()
             if b.stopped():
@@ -939,6 +978,9 @@ def run(gk, rpc, log=print):
             if due("pace_log", 3600):
                 log("pace: target {target}, spent {spent}, not made on purpose {paused}, hist {hist}, "
                     "deep_hist {deep_hist}, wallet {wallet}, lt2 {lt2} left now".format(**plan))
+                if kljuc._own():     # 22.12.: what the own key would allow today, seen before the change
+                    from event_calendar import http as cghttp
+                    log(cghttp.cg_tracker_line(now))
             try:   # Graduation Survival 2: before history and before deep_hist / wallets; its failure is its own
                 if lt2.turn(now, plan["lt2"]):
                     pause = 1
