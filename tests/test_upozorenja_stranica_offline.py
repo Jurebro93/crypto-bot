@@ -156,10 +156,10 @@ class Http(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("<h1 class=ms-h1 translate=no>Upozorenja</h1>", body)
         self.assertIn("<title>Upozorenja · MemeSonar</title>", body)
-        self.assertIn("Javi mi za raspon", self.get(f"/upozorenja/gumb?m={A}", "Jure")[2])
+        self.assertIn("Javi mi za ovaj token", self.get(f"/upozorenja/gumb?m={A}", "Jure")[2])
         code, _loc, body = self.post("/upozorenja/ukljuci", "Jure", {"m": A})
         self.assertEqual(code, 200)
-        self.assertIn("Javljamo ti za raspon", body)
+        self.assertIn("Javljamo ti za ovaj token", body)
         self.assertEqual(self.rows(), [("Jure", A, 1)])
         self.assertEqual(self.post("/upozorenja/iskljuci", "Jure", {"m": A})[0], 200)
         self.assertEqual(self.rows(), [("Jure", A, 0)])
@@ -172,11 +172,11 @@ class Http(unittest.TestCase):
         self.assertNotIn(("Ana", A, 1), self.rows() if self.upoz_tables() else [])
         code, _loc, body = self.post("/upozorenja/ukljuci", "Ana", {"m": A})
         self.assertEqual(code, 200)
-        self.assertIn("Javljamo ti za raspon", body)
+        self.assertIn("Javljamo ti za ovaj token", body)
         self.assertIn(("Ana", A, 1), self.rows())
-        self.assertIn("Javljamo ti za raspon", self.get(f"/upozorenja/gumb?m={A}", "Ana")[2])
-        self.assertIn("Javi mi za raspon", self.get(f"/upozorenja/gumb?m={A}", "Marko")[2])          # not Ana's state
-        self.assertIn("Range alerts are on", self.get(f"/upozorenja/gumb?m={A}", "Ana", lang="en")[2])
+        self.assertIn("Javljamo ti za ovaj token", self.get(f"/upozorenja/gumb?m={A}", "Ana")[2])
+        self.assertIn("Javi mi za ovaj token", self.get(f"/upozorenja/gumb?m={A}", "Marko")[2])          # not Ana's state
+        self.assertIn("Alerts for this token are on", self.get(f"/upozorenja/gumb?m={A}", "Ana", lang="en")[2])
         self.assertEqual(self.get(f"/upozorenja/gumb?m={F}", "Ana"), (200, None, ""))                # no range row
         self.assertEqual(self.post("/upozorenja/ukljuci", "Ana", {"m": F}), (200, None, ""))         # refused, nothing shown
         self.assertNotIn(("Ana", F, 1), self.rows())
@@ -299,21 +299,22 @@ class Page(RSP.Base):
         pg = self.both()
         hr, en = text(pg["hr"]), text(pg["en"])
         self.assertIn("Ovdje vidiš kad se tokenu za koji si uključio upozorenje cijena vrati u raspon ili taj "
-                      "token dobije novi raspon te kad novčanik s našeg popisa prvi put kupi neki token.", hr)
-        self.assertIn("comes back into its range or gets a new range, and when a wallet from our list buys a token for "
-                      "the first time.", en)
+                      "token dobije novi raspon, kad mu likvidnost naglo padne te kad novčanik s našeg popisa "
+                      "prvi put kupi neki token.", hr)
+        self.assertIn("comes back into its range or gets a new range, when its liquidity suddenly falls, and when "
+                      "a wallet from our list buys a token for the first time.", en)
         for old in ("dobro birao", "picked well"):                                # the record below can be poor
             self.assertNotIn(old, hr + en)
         from ui import tokens
         self.assertIsNone(tokens.redirect_for("/tokens", {"t": "raspon"}))          # the link is served, not dropped
-        self.assertIn("Još nemaš nijedno upozorenje za raspon. Otvori token i dodirni „Javi mi za raspon”.", hr)
+        self.assertIn("Još nemaš nijedno upozorenje. Otvori token i dodirni „Javi mi za ovaj token”.", hr)
         self.assertIn('<a href="/tokens?t=raspon">Tokeni koji su sada u rasponu</a>', pg["hr"])
-        self.assertIn("You have no range alert yet. Open a token and tap “Alert me on its range”.", en)
+        self.assertIn("You have no alert yet. Open a token and tap “Alert me on this token”.", en)
         self.assertIn('<a href="/tokens?t=raspon">Tokens in a range now</a>', pg["en"])
         self.assertNotIn("Tokeni za koje želiš upozorenje", hr)
         self.assertIn("Kako čitati", hr)
-        self.assertIn("Cijenu gledamo jednom na sat, pa upozorenje može kasniti do sat vremena i kratke izlete ne vidimo.", hr)
-        self.assertIn("We look at the price once an hour, so an alert can be up to an hour late and we do not see short "
+        self.assertIn("Za raspon cijenu gledamo jednom na sat, pa to upozorenje može kasniti do sat vremena i kratke izlete ne vidimo.", hr)
+        self.assertIn("For ranges we look at the price once an hour, so that alert can be up to an hour late and we do not see short "
                       "moves.", en)
 
     def test_one_token_without_alerts_and_the_now_sentence(self):
@@ -334,7 +335,7 @@ class Page(RSP.Base):
         # another user sees none of it
         other = UI.page("Iva", NOW)[1]
         self.assertNotIn("MIDA", other)
-        self.assertIn("Još nemaš nijedno upozorenje za raspon.", other)
+        self.assertIn("Još nemaš nijedno upozorenje.", other)
 
     def test_new_range_alert_with_the_record_stored_then(self):
         self.follow(A)
@@ -425,6 +426,92 @@ class Page(RSP.Base):
         self.assertEqual(ts, [NOW + i * 7 * H for i in (7, 6, 5, 4, 3)])
         self.assertNotIn("?t=", html)
 
+    def fall(self, mint, pad_ts, razlog="nepoznato", n=None, pool="PoolA", sim="MIDA", **kw):
+        r = dict(ts=pad_ts + 900, liq_prije=420_000, liq_sada=130_000, cijena_prije=0.012, cijena_sada=0.009, ostalo=0.36)
+        r.update(kw)
+        con = self.lstore.connect(self.ldb)
+        US.ensure(con)
+        con.execute("INSERT INTO upoz_likv (mint, simbol, ts, pad_ts, prije_ts, svi_omjer, pool, liq_prije, liq_sada, cijena_prije, "
+                    "cijena_sada, ostalo, razlog, razlog_n) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (mint, sim, r["ts"], pad_ts, pad_ts - 90, r.get("svi_omjer"), pool, r["liq_prije"], r["liq_sada"], r["cijena_prije"],
+                     r["cijena_sada"], r["ostalo"], razlog, n))
+        con.commit()
+        con.close()
+
+    def test_liquidity_fall_fact_since_when_and_one_reason(self):
+        self.follow(A)
+        cases = (("nepoznato", None, "Razlog ne znamo.", "We do not know the reason."),
+                 ("cijena", None, "U isto vrijeme pala je i cijena, za 25 %, ali likvidnost je pala više nego što to "
+                  "objašnjava cijena.", "the price fell too, by 25%, but liquidity fell more than the price explains."),
+                 ("cijena_mozda", None, "za 25 %. Ne možemo razlučiti koliko je novca povučeno iz poola, a koliko je "
+                  "likvidnost pala zbog cijene.", "by 25%. We cannot tell how much money was taken out of the pool"),
+                 ("novcanici", 3, "U isto vrijeme prodala su ga 3 novčanika koja pratimo.",
+                  "At the same time 3 wallets we track sold it."),
+                 ("novcanici", 5, "U isto vrijeme prodalo ga je 5 novčanika koje pratimo.", "5 wallets we track sold it."),
+                 ("novcanici", 21, "U isto vrijeme prodao ga je 21 novčanik koji pratimo.", "21 wallets we track sold it."))
+        for i, (razlog, n, hr, en) in enumerate(cases):
+            con = self.lstore.connect(self.ldb)
+            US.ensure(con)
+            con.execute("DELETE FROM upoz_likv")
+            con.commit()
+            con.close()
+            self.fall(A, NOW + H, razlog, n)
+            pg = self.both(now=NOW + 2 * H)
+            self.assertIn(hr, text(pg["hr"]))
+            self.assertIn(en, text(pg["en"]))
+            self.assertIn("naglo je pala: s 420,0 k $ na 130,0 k $ (", text(pg["hr"]))
+            self.assertIn("suddenly fell: from $420.0k to $130.0k (", text(pg["en"]))
+            self.assertIn("Token pratiš od ", text(pg["hr"]))
+            self.assertIn("You have followed this token since ", text(pg["en"]))
+            for v in ("PoolA", "0.36", "0,36", "60 %", "65 %", "60%", "65%"):
+                self.assertNotIn(v, pg["hr"] + pg["en"], v)
+
+    def test_liquidity_fall_before_the_follow_or_of_another_token_is_not_shown(self):
+        self.follow(A)
+        self.fall(A, NOW - H)
+        self.fall(P, NOW + H)
+        self.assertNotIn("naglo je pala", text(self.both()["hr"]))
+        self.follow(P, user="Iva", now=NOW + 5)
+        self.assertNotIn("naglo je pala", text(self.both()["hr"]))
+        self.assertIn("naglo je pala", text(self.both(user="Iva")["hr"]))
+
+    def test_liquidity_fall_says_when_we_read_another_pool_now(self):
+        self.follow(A)
+        self.fall(A, NOW + H)
+        for pool, want in (("PoolA", False), (None, False), ("PoolB", True)):
+            with mock.patch("upozorenja.likvidnost.pool_sada", return_value=pool):
+                pg = self.both()
+            self.assertEqual("možda samo preseljena" in text(pg["hr"]), want, pool)
+            self.assertEqual("may only have moved" in text(pg["en"]), want, pool)
+
+    def test_liquidity_fall_mentions_other_pools_and_a_crash_to_nothing(self):
+        self.follow(A)
+        for omjer, want in ((None, False), (1.02, False), (2.2, True)):
+            con = self.lstore.connect(self.ldb)
+            US.ensure(con)
+            con.execute("DELETE FROM upoz_likv")
+            con.commit()
+            con.close()
+            self.fall(A, NOW + H, "cijena_mozda", svi_omjer=omjer, cijena_sada=0.0000012)
+            pg = self.both()
+            self.assertEqual("pa dio može biti u drugim poolovima" in text(pg["hr"]), want, omjer)
+            self.assertEqual("a part may be in other pools" in text(pg["en"]), want, omjer)
+            self.assertIn("pala je i cijena, za više od 99 %.", text(pg["hr"]))
+            self.assertIn("fell too, by more than 99%.", text(pg["en"]))
+
+    def test_a_token_whose_liquidity_we_do_not_watch_says_so(self):
+        self.follow(A)
+        for got, want in ((set(), 0), ({A}, 1), (None, 0)):                       # None: the read failed
+            with mock.patch("upozorenja.likvidnost.nepraceni", return_value=got):
+                pg = self.both()
+            self.assertEqual(text(pg["hr"]).count("Pad likvidnosti ovog tokena sada ne javljamo"), want)
+            self.assertEqual(text(pg["en"]).count("We do not report liquidity falls of this token now"), want)
+
+    def test_a_broken_liquidity_read_never_breaks_the_page(self):
+        self.follow(A)
+        self.fall(A, NOW + H, liq_prije=None)
+        self.assertIn("Tokeni za koje želiš upozorenje", text(self.both()["hr"]))
+
     def test_stale_token(self):
         self.follow(A)
         self.set([R(A, "MIDA", 0.010, 0.014, 0.012, t=NOW - 9 * H)])
@@ -497,7 +584,7 @@ class Page(RSP.Base):
         os.remove(self.rdb)
         UI._KES.clear()
         html = UI.page("Ana", NOW)[1]
-        self.assertIn("Još nemaš nijedno upozorenje za raspon.", html)
+        self.assertIn("Još nemaš nijedno upozorenje.", html)
         self.assertFalse(os.path.exists(self.ldb) and os.path.getsize(self.ldb))
 
     def test_whole_page_in_english_needs_no_new_segment(self):
