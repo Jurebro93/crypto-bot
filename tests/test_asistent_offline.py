@@ -3,6 +3,7 @@
 import ast
 import contextlib
 import glob
+import hashlib
 import http.client
 import importlib
 import io
@@ -23,6 +24,7 @@ from league import members, profiles, roles, store  # noqa: E402
 from ui import asistent as asi, landing  # noqa: E402
 
 KEY = "k" * 20 + "0123456789abcdefghij"
+SHA = hashlib.sha256(KEY.encode()).hexdigest()
 MINT = "So11111111111111111111111111111111111111112"
 OLD_DB = store.DB
 
@@ -56,7 +58,7 @@ class Asistent(unittest.TestCase):
                   "REPORT_EMAIL_TO", "TELEGRAM_BOT_TOKEN"):
             os.environ.pop(k, None)
         d = tempfile.mkdtemp()
-        os.environ.update(DATA_DIR=d, UI_USERS="Ivan,Jure", UI_PASS_JURE="jurepw", UI_PASSWORD="shared", ASISTENT_KEY=KEY)
+        os.environ.update(DATA_DIR=d, UI_USERS="Ivan,Jure", UI_PASS_JURE="jurepw", UI_PASSWORD="shared", ASISTENT_KEY_SHA256=SHA)
         store.DB = os.path.join(d, "league.db")
         self.addCleanup(setattr, store, "DB", OLD_DB)
         asi._FAILS.clear()
@@ -194,17 +196,27 @@ class Asistent(unittest.TestCase):
         router.assert_not_called()
 
     def test_off_short_and_wrong(self):
-        os.environ["ASISTENT_KEY"] = KEY[:31]
-        self.assertEqual(self.call("/zahtjevi", key=KEY[:31])[0], 401)      # the login page, as without the feature
-        self.assertIn("Ne radi", asi.html())
-        os.environ.pop("ASISTENT_KEY")
-        self.assertEqual(self.call("/zahtjevi")[0], 401)
+        for bad in (KEY, SHA[:63], SHA + "0", "g" * 64):                    # the key itself or no real hash: does not exist
+            os.environ["ASISTENT_KEY_SHA256"] = bad
+            code, _, body = self.call("/zahtjevi")
+            self.assertEqual((code, "<form" in body), (401, True), bad)     # the login page, as without the feature
+            self.assertIn("Ne radi", asi.html())
+        os.environ.pop("ASISTENT_KEY_SHA256")
+        os.environ["ASISTENT_KEY"] = KEY                                    # never read
+        self.assertIn("<form", self.call("/zahtjevi")[2])
         self.assertEqual((asi.html(), self.log(), asi._FAILS), ("", [], []))
-        os.environ["ASISTENT_KEY"] = KEY
+        os.environ["ASISTENT_KEY_SHA256"] = hashlib.sha256(KEY[:31].encode()).hexdigest()
+        self.assertEqual(self.call("/zahtjevi", key=KEY[:31])[0], 401)      # its hash fits, but it is too short
+        asi._FAILS.clear()
+        os.environ["ASISTENT_KEY_SHA256"] = SHA.upper()
+        self.assertEqual(self.call("/zahtjevi", key=SHA)[0], 401)           # the hash is not the key
+        self.assertEqual(self.call("/zahtjevi")[0], 200)
+        asi._FAILS.clear()
+        n = len(self.log())
         self.assertEqual(self.call(f"/zahtjevi?key={KEY}&ASISTENT_KEY={KEY}", key=None)[0], 401)
         self.assertEqual(self.call("/zahtjevi", key=None, Cookie=f"cb_s={KEY}; ASISTENT_KEY={KEY}")[0], 401)
         code, h, _ = self.call("/zahtjevi", key="x" * 40)
-        self.assertEqual((code, h["Set-Cookie"], self.log()), (401, None, []))
+        self.assertEqual((code, h["Set-Cookie"], len(self.log())), (401, None, n))
         self.assertNotIn("x" * 40, self.out.getvalue())
 
     def test_wrong_keys_are_limited_without_touching_the_owner(self):
@@ -251,7 +263,7 @@ class Asistent(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("/hook/x?key=***", body)
         self.assertNotIn("hook-key-0123456789", body)
-        self.assertEqual(asi.redact(f"a {KEY} b".encode()), b"a *** b")
+        self.assertEqual(asi.redact(f"a {SHA} b".encode()), b"a *** b")
 
     def test_log_is_bounded(self):
         with mock.patch.object(asi, "LOG_MAX", 5):

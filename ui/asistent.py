@@ -1,19 +1,21 @@
 """The owner's assistant in the app (22.12., owner: "zelim da imas pristup tom backendu i da mozes vidjeti sve kao kad
-si prijavljen ... da mi mozes pomagati i asistirati"): `Authorization: Bearer <ASISTENT_KEY>` on the app host.
+si prijavljen ... da mi mozes pomagati i asistirati"): `Authorization: Bearer <key>` on the app host.
 
-ASISTENT_KEY unset = the feature does not exist. A key shorter than MIN_KEY never works. The key counts only in that
+The server never holds the key: the env ASISTENT_KEY_SHA256 is the SHA-256 of it (64 hex characters; missing or
+anything else = the feature does not exist). A key shorter than MIN_KEY never works. The key counts only in that
 header: never in an address or a cookie, and no answer to it sets a cookie. The public host ignores it.
 
 What it may do is one closed list, everything else is a 403 (a route added later is refused until somebody adds it):
   GET    GET_OK (what an admin sees) and OWNER_OK (the owner's read-only pages without keys, files or money)
   POST   POST_OK: invite / reject one access request, make one single-use invite. Not money, trades, wallets, switches,
          roles, passwords, deletion, launches, chat or settings
-run_ui.Handler calls gate() before any routing. The browser's form check (CSRF) is not touched: an allowed POST never
+run_ui.Handler._asistent_gate runs before any routing. The browser's form check (CSRF) is not touched: an allowed POST never
 goes through run_ui._do_post, it calls ui/landing.admin_post directly, and a browser cannot send this header by itself.
 
 Every use is a row in league.db `asistent_log` (time, method, path without the query, status; the last LOG_MAX), shown
 to admins on /korisnici. Failed keys are limited per address and in total; that limit is only about this header, so it
 never touches the owner's login. redact() takes keys out of every page (the webhook address on /usage holds one)."""
+import hashlib
 import hmac
 import os
 import re
@@ -22,6 +24,7 @@ import threading
 import time
 
 IME = "asistent"
+ENV = "ASISTENT_KEY_SHA256"
 MIN_KEY = 32
 WINDOW_S = 600
 IP_MAX, ALL_MAX = 10, 100
@@ -53,10 +56,10 @@ _LOCK = threading.Lock()
 _FAILS = []   # (ts, ip) of the last WINDOW_S; never longer than ALL_MAX
 
 
-def key():
-    """The configured key, or None while there is none that may work."""
-    k = (os.environ.get("ASISTENT_KEY") or "").strip()
-    return k if len(k) >= MIN_KEY else None
+def otisak():
+    """The configured SHA-256 of the key, or None while there is no valid one (the feature then does not exist)."""
+    h = (os.environ.get(ENV) or "").strip().lower()
+    return h if re.fullmatch(r"[0-9a-f]{64}", h) else None
 
 
 def get_ok(path):
@@ -68,9 +71,9 @@ def post_ok(path):
 
 
 def applies(header, path, host, app_host, site_host):
-    """True when this request is one for the assistant's gate: a key is configured, the header is a Bearer one, the
+    """True when this request is one for the assistant's gate: the key's hash is configured, the header is a Bearer one, the
     host is the app's and the address has no key of its own."""
-    if not key() or not (header or "").startswith("Bearer "):
+    if not otisak() or not (header or "").startswith("Bearer "):
         return False
     if app_host and host != app_host:   # with its own app host, only there; the public site ignores the header
         return False
@@ -85,7 +88,8 @@ def check(header, ip, now=None):
         if len(_FAILS) >= ALL_MAX or sum(f[1] == ip for f in _FAILS) >= IP_MAX:
             return "previse"
         got = header[len("Bearer "):].strip()
-        if hmac.compare_digest(got.encode("utf-8", "surrogatepass"), key().encode("utf-8", "surrogatepass")):
+        same = hmac.compare_digest(hashlib.sha256(got.encode("utf-8", "surrogatepass")).hexdigest(), otisak() or "")
+        if same and len(got) >= MIN_KEY:
             return "ok"
         _FAILS.append((now, ip))
         n = len(_FAILS)
@@ -148,16 +152,16 @@ def zadnje(n=20):
 def html():
     """The admin's block on /korisnici; "" while the feature is not there and was never used."""
     from ui.html import ago, esc
-    raw, rows = (os.environ.get("ASISTENT_KEY") or "").strip(), zadnje()
+    raw, rows = (os.environ.get(ENV) or "").strip(), zadnje()
     if not raw and not rows:
         return ""
-    state = ("Uključen je." if key() else f"Ne radi: ključ je kraći od {MIN_KEY} znaka." if raw else "Isključen je.")
+    state = ("Uključen je." if otisak() else "Ne radi: upisani otisak ključa nije ispravan." if raw else "Isključen je.")
     body = "".join(f"<tr><td>{esc(ago(ts)[0])}</td><td>{esc(m)}</td><td>{esc(p)}</td><td>{esc(s or '–')}</td></tr>"
                    for ts, m, p, s in rows)
     return ("<h2 id=asistent>Pristup za Claude (asistent)</h2><div class=card>"
             f"<p><b>{state}</b> Gleda stranice kao administrator, a mijenjati smije samo zahtjeve za pristup (pozovi, "
             "odbij) i napraviti jednokratnu pozivnicu. Novac, novčanike, prekidače, uloge i lozinke ne može dirati.</p>"
-            "<p>Isključuje se tako da na Renderu obrišeš ključ ASISTENT_KEY.</p>"
+            f"<p>Isključuje se tako da na Renderu obrišeš {ENV}.</p>"
             + (f"<details><summary>Zadnje upotrebe ({len(rows)})</summary><table><tr><th>Kada</th><th>Vrsta</th>"
                f"<th>Stranica</th><th>Odgovor</th></tr>{body}</table></details>" if rows else "<p class=mut>Još nije korišten.</p>")
             + "</div>")
