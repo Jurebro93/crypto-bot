@@ -532,8 +532,11 @@ def wallet_step(con, icon, gk, now=None, max_calls=BATCH, out=None):
             evs = wallets.due_events(icon, limit=2)
         except sqlite3.Error:   # no i2_events table (a wallet DB without MemeSonar's event pass)
             evs = []
-        for ev in evs:
-            wallets.event_trades(icon, gk, ev["eid"], ev["token"], ev["t0"])
+        for ev in evs:      # on the own key a step ends at max_calls; the event goes on from its next page later
+            left = max_calls - (gk.calls - start + noted) if getattr(gk, "own", "") else None
+            if left is not None and left <= 0:
+                break
+            wallets.event_trades(icon, gk, ev["eid"], ev["token"], ev["t0"], max_calls=left)
     if pnl_on and now - float(wallets.kv(icon, "agg_ts", 0)) > 6 * 3600:
         wallets.aggregate(icon, now)
     return gk.calls - start

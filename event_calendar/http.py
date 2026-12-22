@@ -114,6 +114,7 @@ CG_NEVER = ("svjedodzba",)
 #   * a refused tracker call is not made at all: never the free GeckoTerminal (cg_take_strict).
 CG_TRACKER = "bondanja"
 CG_TRACKER_DAY = 1000
+CG_STRICT_DAY = {"valovi": 100}   # readers by cg_take_strict with a hard day of their own (longtail/vlastiti.WALLET_DAY)
 _CG_JOB = [None]
 _CG_LOCAL = threading.local()   # 14.11.: one thread's job inside a process that serves others (cg_job_as)
 
@@ -527,6 +528,8 @@ def cg_take_strict(job, now=None):
         if job == CG_TRACKER:
             st["hold"] = 1
             ok, why = cg_tracker_allow(st, now, cap)
+        elif st["jobs"].get(job, 0) >= CG_STRICT_DAY.get(job, cap):     # counted request by request, retries too
+            ok, why = False, "dnevni dio posla"
         else:
             ok, why = cg_allow(st, job, now, cap)
         if ok:
@@ -534,6 +537,14 @@ def cg_take_strict(job, now=None):
             st["jobs"][job] = st["jobs"].get(job, 0) + 1
         return ok, why
     return _cg_update(take, now) or (False, "brojač se ne može zapisati")
+
+
+def cg_tracker_hold(now=None):
+    """The tracker is running today: the other jobs leave its part of each hour alone from now on. Said before its first
+    call is allowed, otherwise a full first hour would refuse that call and the part would never be kept."""
+    now = now or _now()
+    if not _cg_read(now).get("hold"):
+        _cg_update(lambda st: st.update(hold=1), now)
 
 
 def cg_tracker_part(st, cap):

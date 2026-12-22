@@ -110,11 +110,11 @@ def poll(con, n, now, log=print):
 
 
 def _sol(tx, pool):
-    """SOL the migration put into the pool (its WSOL account after the transaction)."""
+    """SOL the migration put into the pool (its WSOL account after the transaction); None when it is not listed."""
     for b in (tx.get("meta") or {}).get("postTokenBalances") or []:
         if isinstance(b, dict) and b.get("owner") == pool and b.get("mint") == collect.WSOL:
             return K._amount(b) / 1e9
-    return 0.0
+    return None
 
 
 def read(con, n, now, log=print):

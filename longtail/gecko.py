@@ -281,20 +281,21 @@ def ohlcv(gecko, pool, tf="minute", aggregate=1, limit=1000, before=None):
     return sorted((data.get("attributes") or {}).get("ohlcv_list") or [])
 
 
+def trades_page(gecko, path, cursor=None, period="1d", min_usd=None):
+    """One page (one call) of trades newest first: (rows, the next page's cursor or None)."""
+    d = gecko.get(path, trading_period=period, per_page=300, cursor=cursor, trade_volume_in_usd_greater_than=min_usd)
+    return [r.get("attributes") or {} for r in d.get("data") or []], (d.get("meta") or {}).get("next_cursor")
+
+
 def trades(gecko, path, until_ts=None, max_pages=10, period="1d", min_usd=None):
     """Trades newest first, paged with the cursor, until a trade older than until_ts or max_pages.
     path: '/networks/solana/pools/<pool>/trades' or '/networks/solana/tokens/<mint>/trades'.
     Returns (rows, complete) where complete means the window back to until_ts was reached (or history ended)."""
     out, cursor = [], None
     for _ in range(max_pages):
-        d = gecko.get(path, trading_period=period, per_page=300, cursor=cursor,
-                      trade_volume_in_usd_greater_than=min_usd)
-        rows = d.get("data") or []
-        for r in rows:
-            a = r.get("attributes") or {}
-            out.append(a)
-        cursor = (d.get("meta") or {}).get("next_cursor")
-        oldest = rows[-1]["attributes"].get("block_timestamp") if rows else None
+        rows, cursor = trades_page(gecko, path, cursor, period, min_usd)
+        out += rows
+        oldest = rows[-1].get("block_timestamp") if rows else None
         if not rows or not cursor:
             return out, True
         if until_ts and oldest and _iso(oldest) < until_ts:

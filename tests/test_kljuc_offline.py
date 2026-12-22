@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import sqlite3
 import sys
 import tempfile
 import time
@@ -19,7 +20,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from event_calendar import http as H  # noqa: E402
 from longtail import check, collect, creators, gecko as G, jobs, kljuc, kohorta as K, lanac, life, lt2  # noqa: E402
-from longtail import prvi, store, vlastiti as V  # noqa: E402
+from longtail import prvi, store, vlastiti as V, wallets  # noqa: E402
 
 HACK_KEY, OWN_KEY = "hack-test-key", "own-test-key"
 CUT = int(datetime(2026, 12, 31, 23, tzinfo=timezone.utc).timestamp())
@@ -323,6 +324,30 @@ class Budget(Base):
             self.con.execute("INSERT OR REPLACE INTO own_calls VALUES ('2027-01-05', 'minute', ?)", (n,))
             self.assertEqual((o.room("life", self.t), o.room("read", self.t)), (ok, True))
 
+    def test_the_trackers_part_waits_for_it_from_the_first_minute(self):
+        """Very busy live jobs the day before and hungry other jobs that come first in every hour."""
+        os.environ["CG_DAILY_CALLS"] = "3000"
+        self.prev = {"day": "x", "n": 3000, "prio": 2700}
+        t0 = self.t = utc(2027, 1, 5)
+        o = self.own()
+        self.day()
+        live = 0
+        for m in range(0, 1440, 5):
+            self.t = t0 + m * 60
+            while live < 2700 * (m + 1) / 1440 and H._cg_take(job="veliki"):
+                live += 1
+            while H._cg_take(job="midcap"):
+                pass
+            for _ in range(5):
+                if o.room("read", self.t):
+                    H.cg_take_strict("bondanja")
+        self.assertGreater(self.used(), 200)
+
+    def test_a_december_day_says_its_real_part(self):
+        os.environ["CG_DAILY_CALLS"] = "1400"           # the month nearly used: a third of a small day, not 1,000
+        self.own()
+        self.assertIn("at most 466 requests today", " ".join(self.said))
+
 
 class Pages(Base):
     """The two plans on the public pages and in the owner's cost table: never one sum."""
@@ -360,6 +385,29 @@ class Pages(Base):
         self.fill()
         r = troskovi.hackathon(utc(2027, 1, 3), self.tmp.name + "/s.db")
         self.assertEqual(r, {"dani": {"2026-12-30": 9000, "2026-12-31": 7970}, "mjesec_racun": None})
+
+    def test_the_texts_of_the_first_plan_end_with_it(self):
+        from ui import longtailpub as L
+        gone = ("we check it by reading the list again", "to provjeravamo tako", "is served first and never waits",
+                "loaded at night.</p>", "Always served first", "is being measured", "još mjerimo")
+        x = {"capture": {"alive7_still_listed": 1, "dead7_still_listed": 1, "alive7": 1, "dead7": 1}}
+
+        def texts():
+            with mock.patch.object(L, "db_path", lambda: self.tmp.name + "/s.db"):
+                return [L.api_page()] + [str(L._method2(g, {}, x, None)) for g in ("en", "hr")]
+        o = self.fill()
+        api, en, hr = texts()
+        for g in gone:
+            self.assertNotIn(g, api + en + hr)
+        self.assertIn("Until 1 Jan 2027 the live collector", api)
+        self.assertIn("behind MemeSonar's live pages", api)
+        self.assertRegex(en, r"until 1 Jan 2027 we checked it by reading the list again")
+        self.assertIn("smo to provjeravali tako", hr)
+        o.con.execute("DELETE FROM kv WHERE key='own:since'")         # before the change: as today
+        o.con.commit()
+        api, en, hr = texts()
+        for t, g in ((en, gone[0]), (hr, gone[1]), (api, gone[2]), (api, gone[4]), (en, gone[5]), (hr, gone[6])):
+            self.assertIn(g, t)
 
 
 class Collect(Base):
@@ -523,7 +571,9 @@ class Collect(Base):
         self.assertEqual(self.used(), len(self.cg.log))
         self.assertEqual(self.q("SELECT COUNT(*) FROM pools")[0][0], 800 - sum(
             1 for i in range(800) if t0 + i * 100 >= self.t - 60))
-        self.assertLess(self.q("SELECT COUNT(*) FROM pools WHERE price0 IS NULL")[0][0], 40)   # late ones, not lost
+        # the late ones, and the quarter first seen under a graduation's range, wait for their minutes: none is lost
+        self.run_for(o, 2 * 86400, 300)
+        self.assertEqual(self.q("SELECT COUNT(*) FROM pools WHERE price0 IS NULL")[0][0], 0)
 
     def test_first_buyers_from_the_node(self):
         o = self.own()
@@ -555,6 +605,144 @@ class Collect(Base):
         with mock.patch.object(K, "rpc", lambda: self.node), mock.patch.object(jobs.Lt2, "sellers", lambda *a: False):
             own = jobs.run_own(con, g, jobs.Lt2(con, g, jobs.Budget(con, g), print), None, lambda *a: None, passes=3)
         self.assertEqual((type(own).__name__, store.kv_get(con, "own:why")), ("Own", "date"))
+
+    def test_a_price_without_its_liquidity_yet_is_a_graduation(self):
+        o, t0, real = self.own(), self.t, self.cg.pool
+
+        def pool(p):
+            d = real(p)
+            if self.t < t0 + 97:
+                d["attributes"]["reserve_in_usd"] = None if p == "P1" else "0.0"
+            return d
+        self.cg.pool = pool
+        self.node.add("s1", t0 + 20, "P1")
+        self.node.add("s2", t0 + 21, "P2")
+        self.run_for(o, 180)
+        self.assertEqual([tuple(r) for r in self.q("SELECT pool, state FROM own_new ORDER BY pool")],
+                         [("P1", "in"), ("P2", "in")])
+        self.assertEqual([tuple(r) for r in self.q("SELECT price0, fdv0 FROM pools")], [(3e-5, 3e4)] * 2)
+
+    def test_a_pool_drained_before_its_first_reading_counts_as_a_death(self):
+        o, t0 = self.own(), self.t // 60 * 60 + 60
+        self.t = t0
+        self.node.add("s", t0 + 20, "D1")
+        self.cg.liq["D1"], self.cg.price["D1"] = 40, 1e-7
+        self.run_for(o, 180)
+        self.assertEqual([tuple(r) for r in self.q("SELECT price0, fdv0 FROM pools")], [(None, None)])
+
+        def candles(gk, pool, tf, agg, limit=0, before=None):      # its first minute opened at the graduation price
+            return [[t0, 3e-5, 3e-5, 1e-7, 1e-7, 9000.0]] + [[t0 + i * 60, 1e-7, 1e-7, 1e-7, 1e-7, 1.0] for i in range(1, 60)]
+        with mock.patch.object(G, "ohlcv", candles):
+            self.run_for(o, 7 * 3600)
+        self.assertEqual(tuple(self.q("SELECT price0, fdv0 FROM pools")[0]), (3e-5, 3e-5 * 1e9))
+        f = lt2.fates(self.con)
+        self.assertEqual([x["pool"] for x in f], ["D1"])
+        self.assertLessEqual(f[0]["event"], 1)
+
+    def test_a_dust_migration_costs_no_request(self):
+        o = self.own()
+        self.node.add("s", self.t + 20, "X1")
+        with mock.patch.object(lanac, "_sol", lambda tx, pool: 0.6):
+            self.run_for(o, 600)
+        self.assertEqual(self.q("SELECT state FROM own_new")[0][0], "small")
+        self.assertEqual((self.cg.log, self.q("SELECT COUNT(*) FROM pools")[0][0]), ([], 0))
+
+    def test_an_unknown_amount_of_sol_waits_for_the_liquidity(self):
+        o = self.own()
+        self.node.add("s", self.t + 20, "U1")
+        self.cg.liq["U1"] = ""
+        with mock.patch.object(lanac, "_sol", lambda tx, pool: None):
+            self.run_for(o, 180)
+        self.assertEqual(self.q("SELECT state FROM own_new")[0][0], "wait")
+        self.cg.liq["U1"] = 12000
+        self.run_for(o, 900)
+        self.assertEqual(self.q("SELECT COUNT(*) FROM pools")[0][0], 1)
+
+
+class Wallets(Base):
+    """The trades around midcap pumps on the shared day: pages paid for are never thrown away."""
+
+    def setUp(self):
+        super().setUp()
+        os.environ["CG_DAILY_CALLS"] = "3000"
+        self.t = utc(2027, 1, 6)
+        self.o = self.own()
+        self.icon = sqlite3.connect(":memory:")
+        self.icon.row_factory = sqlite3.Row
+        self.addCleanup(self.icon.close)
+        self.icon.executescript(
+            "CREATE TABLE i2_trades (mint TEXT, wallet TEXT, sig TEXT, ts INTEGER, slot INTEGER, side TEXT, sol REAL, "
+            "tokens REAL, payer TEXT, tacct TEXT, PRIMARY KEY (sig, wallet, mint));"
+            "CREATE TABLE i2_fetch (key TEXT PRIMARY KEY, ts INTEGER, credits INTEGER, n_tx INTEGER, complete INTEGER);"
+            "CREATE TABLE i2_events (eid TEXT PRIMARY KEY, kind TEXT, token TEXT, t0 INTEGER, tier TEXT);")
+        wallets.ensure(self.icon)
+        self.o.icon, self.asked, self.pages, self.bad = self.icon, [], 25, None
+        self.o.wgk = G.Gecko(key=OWN_KEY, demo=False, own=V.WALLET_JOB, opener=self.opener)
+        p = mock.patch.object(wallets, "candidates", lambda *a, **k: [])
+        p.start()
+        self.addCleanup(p.stop)
+
+    def opener(self, req, timeout=None):
+        url = req.full_url
+        if "/trades" not in url:
+            self.asked.append("pool")
+            return io.BytesIO(b'{"data": [{"attributes": {"address": "PX"}}]}')
+        m = re.search(r"cursor=(\d+)", url)
+        i = int(m.group(1)) if m else 0
+        self.asked.append(i)
+        if self.bad and self.bad[0] == i:
+            raise urllib.error.HTTPError(url, self.bad[1], "no", {}, io.BytesIO(b"{}"))
+        ts = datetime.fromtimestamp(self.t - 60, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        a = {"block_timestamp": ts, "kind": "buy", "tx_hash": f"S{i}", "tx_from_address": f"W{i}",
+             "from_token_address": collect.WSOL, "from_token_amount": "0.5", "to_token_amount": "1000", "volume_in_usd": "36"}
+        return io.BytesIO(json.dumps({"data": [{"attributes": a}], "meta": {
+            "next_cursor": str(i + 1) if i + 1 < self.pages else None}}).encode())
+
+    def event(self, eid, ago=3600):
+        self.icon.execute("INSERT INTO i2_events VALUES (?, 'jump', ?, ?, 'pumpa2')", (eid, "T" + eid, self.t - ago))
+
+    def spend(self, slots, hours):
+        """`slots` free slots an hour, a pass every five minutes."""
+        def allow(st, job, now, cap=None, night=None):
+            return st["jobs"].get(job, 0) < slots * ((now - self.t0) // 3600 + 1), "satni dio potrošen"
+        self.t0 = self.t
+        with mock.patch.object(H, "cg_allow", allow):
+            for _ in range(int(hours * 12)):
+                self.o._try("wallets", self.t, self.o.wallets)
+                self.t += 300
+
+    def test_a_refusal_in_the_middle_keeps_the_pages_and_goes_on(self):
+        self.event("a")
+        self.spend(12, 1)
+        self.assertEqual(self.icon.execute("SELECT COUNT(*) FROM i2_trades").fetchone()[0], 11)
+        self.assertEqual(self.icon.execute("SELECT COUNT(*) FROM i2_fetch").fetchone()[0], 0)
+        self.event("b", ago=60)                     # a newer pump does not push the started one aside
+        self.spend(30, 1)                           # 18 more: the rest of a, then b
+        self.assertEqual(self.asked[:26], ["pool"] + list(range(25)))         # each page once
+        self.assertEqual(tuple(self.icon.execute("SELECT key, n_tx FROM i2_fetch").fetchone()), ("cg:a", 25))
+        self.assertEqual(self.icon.execute("SELECT COUNT(*) FROM i2_src WHERE mint='Ta'").fetchone()[0], 25)
+
+    def test_never_more_than_its_day(self):
+        for i in range(20):
+            self.event(f"e{i}", ago=3600 + i)
+        self.pages = 7
+        self.spend(1000, 20)
+        self.assertEqual(len(self.asked), V.WALLET_DAY)
+        self.assertEqual(H._cg_read()["jobs"], {V.WALLET_JOB: V.WALLET_DAY})
+        self.assertEqual(self.icon.execute("SELECT COUNT(*) FROM i2_fetch").fetchone()[0], 12)     # 8 calls each
+
+    def test_a_page_that_never_answers_ends_that_event(self):
+        self.event("a")
+        self.pages, self.bad = 9, (3, 400)
+        self.spend(1000, 3)
+        self.assertEqual([tuple(r) for r in self.icon.execute("SELECT key, n_tx, complete FROM i2_fetch")], [("cg:a", 3, 0)])
+        self.assertEqual(self.icon.execute("SELECT COUNT(*) FROM i2_cg_kv").fetchone()[0], 0)
+
+    def test_a_refused_key_ends_no_event(self):
+        self.event("a")
+        self.bad = (0, 401)
+        self.spend(1000, 3)
+        self.assertEqual(self.icon.execute("SELECT COUNT(*) FROM i2_fetch").fetchone()[0], 0)
 
 
 if __name__ == "__main__":

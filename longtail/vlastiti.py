@@ -27,6 +27,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from event_calendar.http import CG_STRICT_DAY
 from longtail import analyze as A
 from longtail import collect, creators, deep, kljuc, lanac, life, prvi, store
 from longtail import gecko as G
@@ -38,6 +39,7 @@ H = 3600
 READ_EVERY_S = 60            # one request a minute at most for first prices and re-reads
 READS_DAY = 450              # graduations expected a day until the first own day has been counted (measured 22.12.)
 LATE_S = 180                 # a first reading later than this is not the graduation price; the minute candles give it
+MIN_SOL = 20                 # SOL a real graduation puts into its pool (22.12.: 67-70; the rest of the list 0-3.4)
 CADENCE = ((1, 5 * 60), (6, 10 * 60), (24, H), (168, 3 * H))    # re-reads by age (hours) while the token is alive
 LAST_H = 168.1               # the last re-read: just past the week
 SHARE = 0.6                  # part of the graduations whose hourly path is read (longtail/config.json "own_key")
@@ -46,7 +48,8 @@ MINUTE_AGE_S = 6 * H + 600
 HOURLY_AGE_S = 169 * H
 NEW_TRIES = 60               # about a day of asking for a pool CoinGecko does not know yet
 ERR_TRIES, ERR_WAIT_S = 3, H
-WALLET_JOB, WALLET_DAY = "valovi", 100    # the trades around midcap pumps (jobs.wallet_step), now counted as well
+WALLET_JOB = "valovi"        # the trades around midcap pumps (jobs.wallet_step), now counted as well
+WALLET_DAY = CG_STRICT_DAY[WALLET_JOB]
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS own_calls (day TEXT, kind TEXT, n INTEGER, PRIMARY KEY (day, kind));
@@ -103,8 +106,9 @@ class Own:
         if store.kv_get(con, "own:since") is None:
             store.kv_set(con, "own:since", int(now))
             store.kv_set(con, "own:why", kljuc.pick(now)[2])
-            log(f"key: the tracker reads with MemeSonar's own key from now on ({kljuc.pick(now)[2]}); at most about "
-                "1,000 requests a day, new graduations from Solana")
+            from event_calendar import http as HT
+            log(f"key: the tracker reads with MemeSonar's own key from now on ({kljuc.pick(now)[2]}); at most "
+                f"{HT.cg_tracker_cap(HT.cg_cap(now))} requests today, new graduations from Solana")
         self.since = int(store.kv_get(con, "own:since"))
         lanac.start(con, now)
         self._seed(now)
@@ -137,6 +141,7 @@ class Own:
         as a failed read of a token. The reads that can wait get only what the first prices will not need, spread
         over the day; the first prices cannot be made later."""
         from event_calendar import http as HT
+        HT.cg_tracker_hold(now)
         st, cap = HT._cg_read(now), HT.cg_cap(now)
         if kind != "read":
             if self.used(kind, now) >= DAY_MAX[kind]:
@@ -186,6 +191,7 @@ class Own:
         """One request for up to 30 pools: the new graduations first, then the re-reads most overdue. Only when a new
         one waits, or when the re-reads alone fill a request or have waited twice their time."""
         con = self.con
+        con.execute("UPDATE own_new SET state='small' WHERE state='wait' AND sol < ?", (MIN_SOL,))    # dust: no request
         new = con.execute("SELECT * FROM own_new WHERE state='wait' AND next_ts <= ? ORDER BY created_ts DESC LIMIT 30",
                           (int(now),)).fetchall()
         rows = con.execute("SELECT * FROM own_state WHERE next_ts <= ?", (int(now),)).fetchall()
@@ -209,19 +215,24 @@ class Own:
         return True
 
     def _first(self, r, s, now):
-        """The first reading of a new graduation: the same test and the same row as collect.discover."""
-        con, late = self.con, now - r["created_ts"] > LATE_S
-        if s is None or not s["price"]:   # CoinGecko does not know the pool or its price yet: a minute, then ten, then every half hour
+        """The first reading of a new graduation. That it is one is known from Solana (its pool account, and the SOL the
+        migration put in), never from what CoinGecko shows today: the liquidity is often missing in the first minute,
+        and a pool drained before this reading must be counted, not dropped by its result. A price outside a
+        graduation's range, or read late, is not its graduation price: the minute candles give that one ('late').
+        (22.12., 30 pools: opened at $22-66k, 4 of them were under $20k a minute later.)"""
+        con, sol = self.con, r["sol"]
+        # not known yet: the pool, its price, or (when the SOL is not known either) its liquidity: half a minute, then
+        # ten, then every half hour
+        if s is None or not s["price"] or (sol is None and s["liq"] is None):
             t = r["tries"] + 1
             con.execute("UPDATE own_new SET tries=?, next_ts=?, state=? WHERE pool=?",
                         (t, int(now + (30 if t <= 8 else 600 if t <= 20 else 1800)),
                          "unknown" if t >= NEW_TRIES else "wait", r["pool"]))
             return
-        # a late reading may find the pool already drained: then the SOL the migration put in decides, not today's
-        ok = collect.is_graduation(s, check_liq=not late) and (not late or (r["sol"] or 0) >= 20)
-        if not ok:
+        if not collect.is_graduation(s, check_liq=sol is None):
             con.execute("UPDATE own_new SET state='small' WHERE pool=?", (r["pool"],))
             return
+        late = now - r["created_ts"] > LATE_S or not s["fdv"] or not A.is_grad(s["fdv"])
         p0, f0 = (None, None) if late else (s["price"], s["fdv"])
         con.execute("INSERT OR IGNORE INTO pools (pool, token, name, dex, created_ts, first_seen_ts, price0, fdv0, liq0, "
                     "peak, launchpad) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
@@ -229,8 +240,7 @@ class Own:
                      None if late else s["liq"], s["price"], collect.launchpad_of(s)))
         collect._obs(con, s, now, r["created_ts"])
         con.execute("UPDATE own_new SET state=? WHERE pool=?", ("late" if late else "in", r["pool"]))
-        if late or A.is_grad(f0):
-            self._track(r["pool"], r["created_ts"], p0, f0, now)
+        self._track(r["pool"], r["created_ts"], p0, f0, now)
 
     def _again(self, r, s, now):
         con, pool, age = self.con, r["pool"], (now - r["created_ts"]) / H
@@ -260,12 +270,15 @@ class Own:
                       key=lambda r: rank(r["pool"]))
 
     def minute_due(self, now):
-        return self._ready(self.con.execute(
+        """The ones without a graduation price first: without it they are in no number at all, and most of them are
+        tokens that fell at once. Then the rest, by the hash."""
+        return sorted(self._ready(self.con.execute(
             "SELECT pool, created_ts, price0 FROM pools p WHERE created_ts <= ? AND created_ts >= ? AND NOT EXISTS "
             "(SELECT 1 FROM early e WHERE e.pool = p.pool) AND ((fdv0 >= 20000 AND fdv0 <= 500000 AND "
             "first_seen_ts - created_ts < 3600) OR EXISTS (SELECT 1 FROM own_new n WHERE n.pool = p.pool AND "
             "n.state = 'late' AND COALESCE(p.fdv0, 20000) BETWEEN 20000 AND 500000))",
-            (int(now - MINUTE_AGE_S), int(now - 14 * 86400))).fetchall(), "minute", now)
+            (int(now - MINUTE_AGE_S), int(now - 14 * 86400))).fetchall(), "minute", now),
+            key=lambda r: r["price0"] is not None)
 
     def minute(self, now, limit=5):
         """The first 6 hours in minutes; a late graduation also gets its graduation price from them."""
@@ -286,6 +299,9 @@ class Own:
             n += 1
             if r["price0"] is None and rows:
                 p0 = next((x[4] for x in rows if x[0] >= created and x[4]), None)   # the close of its first full minute
+                if not p0 or not A.is_grad(p0 * 1e9):       # it moved out of the range at once: the price it opened at
+                    o0 = next((x[1] for x in rows if x[0] > created - 60 and x[1]), None)
+                    p0 = o0 if o0 and A.is_grad(o0 * 1e9) else p0
                 if p0:
                     self.con.execute("UPDATE pools SET price0=?, fdv0=? WHERE pool=?", (p0, p0 * 1e9, pool))
                     if A.is_grad(p0 * 1e9):
@@ -349,7 +365,8 @@ class Own:
 
     def wallets(self, now):
         """The trades around midcap pumps for the wallet research (insajderi.db), as before on the own key but now
-        taken from the shared day budget like any other job, and at most WALLET_DAY a day."""
+        taken from the shared day budget like any other job, and at most WALLET_DAY a day (every request is checked:
+        cg_take_strict). A refusal in the middle of an event keeps the pages read (wallets.event_trades)."""
         if self.icon is None:
             return 0
         from event_calendar import http as HT

@@ -945,10 +945,13 @@ OWN_NOTE = {
     "en": "Since {d} the tracker runs on a smaller data plan. Every new pump.fun graduation is still counted, the dead "
           "ones too. New letsbonk and bags graduations are no longer added. The price after 1, 3 and 7 days is read "
           "for a random part of the new graduations, and the comparison by the first 30 minutes of trading stays with "
-          "the graduations before that date.",
+          "the graduations before that date. A token that fell before our first look now counts from the price it "
+          "opened at (before, it was left out), so the first hours can look a little worse than in older months.",
     "hr": "Od {d} praćenje radi na manjem paketu podataka. Svako novo pump.fun bondanje i dalje se broji, i ona mrtva. "
           "Nova letsbonk i bags bondanja više se ne dodaju. Cijena nakon 1, 3 i 7 dana čita se za slučajni dio novih "
-          "bondanja, a usporedba po prvih 30 minuta trgovanja ostaje na bondanjima prije tog datuma.",
+          "bondanja, a usporedba po prvih 30 minuta trgovanja ostaje na bondanjima prije tog datuma. Token koji je pao "
+          "prije našeg prvog pogleda sada se broji od cijene na kojoj je otvoren (prije je bio izostavljen), pa prvi "
+          "sati mogu izgledati malo lošije nego u starijim mjesecima.",
 }
 
 T = {
@@ -1274,13 +1277,15 @@ T2 = {
         m_count=("How we count", "Each graduation counts from the moment we first saw it. Since {d} we see "
                  "graduations within minutes; older ones we found days or weeks later, and they count only from that "
                  "day. A token that was already dead when we found it is left out, so it cannot make the numbers look "
-                 "better. This assumes that a graduation that is still trading stays in CoinGecko's list; we check it "
-                 "by reading the list again a week later."),
+                 "better.{chk}"),
         m_count0=("How we count", "Each graduation counts from the moment we first saw it. New graduations we see "
                   "within minutes; older ones we found days or weeks later, and they count only from that day. A token "
-                  "that was already dead when we found it is left out, so it cannot make the numbers look better. This "
-                  "assumes that a graduation that is still trading stays in CoinGecko's list; we check it by reading "
-                  "the list again a week later."),
+                  "that was already dead when we found it is left out, so it cannot make the numbers look better.{chk}"),
+        m_check=" This assumes that a graduation that is still trading stays in CoinGecko's list; we check it by reading "
+                "the list again a week later.",
+        m_check_end=" For graduations before {e} this assumes that one that is still trading stays in CoinGecko's list; "
+                    "until {e} we checked it by reading the list again a week later. Since then new graduations come "
+                    "from Solana's own record.",
         m_capture=" Of our graduations still trading at 7 days, {x} ({k} of {n}) were still in the list when we read "
                   "it again a week after graduation; of those already dead, {y} ({k2} of {n2}).",
         m_capture_wait=" Whether they stay in the list is being measured: the first value comes when enough of our "
@@ -1453,14 +1458,15 @@ T2 = {
                 "nema volumena. Nakon prvog tjedna provjeravamo jednom dnevno, do 90 dana."),
         m_count=("Kako brojimo", "Svako bondanje broji se od trenutka kad smo ga prvi put vidjeli. Od {d} bondanja "
                  "vidimo unutar nekoliko minuta; starija smo našli danima ili tjednima kasnije i broje se tek od tog "
-                 "dana. Token koji je već bio mrtav kad smo ga našli izostavlja se, pa ne može uljepšati brojke. "
-                 "Pretpostavka je da bondanje kojim se još trguje ostaje na CoinGeckovu popisu; to provjeravamo tako "
-                 "da popis ponovno pročitamo tjedan dana kasnije."),
+                 "dana. Token koji je već bio mrtav kad smo ga našli izostavlja se, pa ne može uljepšati brojke.{chk}"),
         m_count0=("Kako brojimo", "Svako bondanje broji se od trenutka kad smo ga prvi put vidjeli. Nova bondanja "
                   "vidimo unutar nekoliko minuta; starija smo našli danima ili tjednima kasnije i broje se tek od tog "
-                  "dana. Token koji je već bio mrtav kad smo ga našli izostavlja se, pa ne može uljepšati brojke. "
-                  "Pretpostavka je da bondanje kojim se još trguje ostaje na CoinGeckovu popisu; to provjeravamo tako "
-                  "da popis ponovno pročitamo tjedan dana kasnije."),
+                  "dana. Token koji je već bio mrtav kad smo ga našli izostavlja se, pa ne može uljepšati brojke.{chk}"),
+        m_check=" Pretpostavka je da bondanje kojim se još trguje ostaje na CoinGeckovu popisu; to provjeravamo tako "
+                "da popis ponovno pročitamo tjedan dana kasnije.",
+        m_check_end=" Za bondanja prije {e} pretpostavka je da bondanje kojim se još trguje ostaje na CoinGeckovu "
+                    "popisu; do {e} smo to provjeravali tako da smo popis ponovno pročitali tjedan dana kasnije. Otad "
+                    "nova bondanja dolaze iz zapisa same Solane.",
         m_capture=" Od naših bondanja kojima se nakon 7 dana još trgovalo, {x} ({k} od {n}) još je bilo na popisu "
                   "kad smo ga ponovno pročitali tjedan dana nakon bondanja; od onih već mrtvih, {y} ({k2} od {n2}).",
         m_capture_wait=" Ostaju li na popisu, još mjerimo: prva vrijednost stiže kad dovoljno naših bondanja bude "
@@ -2670,7 +2676,9 @@ def _method2(lang, d, x, ck):
     t, co = T2[lang], x.get("cohort") or {}
     items = [t["m_grad"], t["m_dead"]]
     h, s = t["m_count"] if co.get("since_ts") else t["m_count0"]
-    s = s.format(d=_date(co["since_ts"], lang)) if co.get("since_ts") else s
+    own = own_since()       # 22.12.: the list is not read again on the own plan: said with its end date
+    chk = t["m_check_end"].format(e=_date(own + H_ZG, lang)) if own else t["m_check"]
+    s = s.format(d=_date(co["since_ts"], lang) if co.get("since_ts") else "", chk=chk)
     cap = x.get("capture")
     if isinstance(cap, dict) and cap.get("alive7_still_listed") is not None and cap.get("dead7_still_listed") is not None:
         # 9.12. (review N8, BR-1): each share with its n, and only from a group of at least MIN_GROUP graduations
@@ -2679,7 +2687,7 @@ def _method2(lang, d, x, ck):
             s += t["m_capture"].format(x=_pct(cap["alive7_still_listed"], lang), y=_pct(cap["dead7_still_listed"], lang),
                                        k=_num(cap.get("alive7_found") or 0, lang), n=_num(n, lang),
                                        k2=_num(cap.get("dead7_found") or 0, lang), n2=_num(n2, lang))
-        else:
+        elif not own:
             s += t["m_capture_wait"]
     items.append((h, s))
     h, s = t["m_found"]
@@ -2939,7 +2947,7 @@ JOBS = {
               ("/onchain/networks/solana/tokens/{token}/holders_chart", "holders"),
               ("/onchain/networks/solana/trending_pools", "trending")],
              "Finding every pump.fun, letsbonk and bags graduation, its price and volume path to day 7 (the survival "
-             "curve), {reads}. Always served first.",
+             "curve), {reads}.{first}",
              [("sniper reads of the first 30 minutes", None), ("minute candles", None), ("second candles", "seconds"),
               ("holder counts", "holders"), ("trending", "trending")]),
     "hist": ("History (night window)",
@@ -3032,7 +3040,8 @@ def _job(j, off, day):
             cur.append((ep, NOTE_STORED.get(sw, "")))
         else:
             cur.append((ep, ""))
-    return cur + old, why.replace("{reads}", _reads(reads, off, day))
+    first = "" if own_since() else " Always served first."      # only on the first plan
+    return cur + old, why.replace("{reads}", _reads(reads, off, day)).replace("{first}", first)
 
 
 def job_text(j, off=None, day=None):
@@ -3134,7 +3143,16 @@ def api_page(lang="en"):
             "and CoinGecko gives their prices: 30 pools in one call, minute candles of the first 6 hours, the hourly "
             "week for a random part, day candles for the ones that live on. Creators and first buyers come from Solana. "
             "Stopped on that day: older history, the coverage check, holder counts, the full trades of the first 30 "
-            "minutes, and new letsbonk and bags graduations. The list below describes the reads of the whole period.</p>")
+            "minutes, and new letsbonk and bags graduations.</p>")
+        pace = ("The live collector, which finds the new graduations, is served first and never waits. The other jobs "
+                "share the rest, spread over the days, with the history of past graduations loaded at night.")
+        before = ""
+        if own:     # the first plan's rule in the past tense, then the rule of the own plan (event_calendar/http)
+            pace = (f"Until {date} the live collector, which finds the new graduations, was served first and never "
+                    "waited, and the other jobs shared the rest, with the history of past graduations loaded at night. "
+                    "Since then the tracker stands behind MemeSonar's live pages: it takes only what they leave, and "
+                    "the first price of a new graduation comes before its other reads.")
+            before = f"<p class=lt-note>The jobs as they ran on the first plan, until {date}.</p>"
         # 8.12. (H4): the source credit in the card's head; (H6, A3): no "paced to use the credit up to ...", the
         # pacing in two plain sentences without its rule, a sentence on why days now end under the target line
         body = (head + credit("en") + f"<div class=lt-hl>{tiles}</div><p class=lt-of>"
@@ -3144,10 +3162,8 @@ def api_page(lang="en"):
                                               "border-radius:0;height:0;width:14px;margin-bottom:3px'></i>daily target"
                                               "</span>" if tg else "") + f"</div></div>{below}"
                 f"<p class=lt-note>By month: {months}.</p>{change}"
-                "<h2 id=pace class=s>How the credit is paced</h2><p class=lt-note>The live collector, which finds the "
-                "new graduations, is served first and never waits. The other jobs share the rest, spread over the "
-                "days, with the history of past graduations loaded at night.</p>"
-                f"<h2 id=jobs class=s>What each job asked for and why</h2><div class=lt-m>{''.join(jobs)}</div>"
+                f"<h2 id=pace class=s>How the credit is paced</h2><p class=lt-note>{pace}</p>"
+                f"<h2 id=jobs class=s>What each job asked for and why</h2>{before}<div class=lt-m>{''.join(jobs)}</div>"
                 f"<h2 id=table class=s>Daily table</h2><div class=tw><table class=lt><tr><th>Day (UTC)</th>"
                 + "".join(f"<th class=n>{esc(job_name(j).split(' (')[0])}</th>" for j in cols)
                 + f"<th class=n>Total</th><th class=n>Target</th></tr>{trs}</table></div>")

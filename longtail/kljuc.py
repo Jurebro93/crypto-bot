@@ -10,6 +10,8 @@ The change needs nobody. It happens at the first of these, for every process on 
   missing   LONGTAIL_CG_KEY is not set (deleted by the owner) while the own key is
   refused   CoinGecko refused the hackathon key itself (401 / 403 on a request and on /key too): noted in a small file
             next to the tracker's database, with a fingerprint of the refused key and never the key, so a new key works
+Leave LONGTAIL_CG_KEY in place until the date and delete it after: in December the own key's month is nearly used, the
+tracker's part is a third of a small day (22.12.: about 460 calls, not 1,000) and many graduations would be read late.
 There is no way back by itself, and after the date the old key is never sent anywhere.
 
 LONGTAIL_USE_MAIN_KEY=1 chooses the own key at once (as before 22.12., now inside its budget). Without any key the
