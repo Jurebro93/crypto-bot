@@ -1,11 +1,13 @@
 """Upozorenja (alerts in the app; 21.12.2026., vlasnik: "Može sve"): a token the user asked an alert for gets a new
-range or comes back into it, and a wallet from our list buys a token for the first time. App only, nothing public.
+range or comes back into it or its liquidity falls suddenly (22.12.), and a wallet from our list buys a token for the
+first time. App only, nothing public.
 
     nacin()        the ONE switch, environment value UPOZORENJA: unset or anything else = "off", "admin" = only the
                    owner sees it, "1" = every logged-in user
     smije(user)    may this login see the page, the button and send the two forms
     tick(con)      called at the end of each pass of league/auto.loop (league.db's writer): the range evaluator
-                   (upozorenja/raspon.py, at most once in 5 minutes) and the record line of the wallet list
+                   (upozorenja/raspon.py, at most once in 5 minutes), the liquidity evaluator
+                   (upozorenja/likvidnost.py, the same) and the record line of the wallet list
                    (upozorenja/novcanici.py, once an hour), under a wall-clock budget; never raises
 
 Off: tick returns at once and creates no table; the pages answer as if the feature did not exist (run_ui.py).
@@ -18,12 +20,13 @@ import time
 
 BUDZET_S = 2.0          # wall clock a pass may spend here; what does not fit waits for the next pass
 RASPON_S = 300          # the range evaluator: at most once in 5 minutes
+LIKVIDNOST_S = 300      # the liquidity of the followed tokens: the same
 UCINAK_S = 3600         # the record line: once an hour
 PONOVI_S = 60           # a step that failed or found the database busy is tried again after a minute; a step the
                         # budget cut waits its whole period (trying a too slow read every minute helps nobody)
 _KORAK = 2000           # SQLite instructions between two looks at the clock
-KORACI = (("raspon", RASPON_S), ("ucinak", UCINAK_S))
-_ZADNJE = {"raspon": 0.0, "ucinak": 0.0}
+KORACI = (("raspon", RASPON_S), ("likvidnost", LIKVIDNOST_S), ("ucinak", UCINAK_S))
+_ZADNJE = {"raspon": 0.0, "likvidnost": 0.0, "ucinak": 0.0}
 
 
 def nacin():
@@ -45,7 +48,19 @@ def smije(user):
     return False
 
 
-def _korak(ime, con, now, rok):
+def _bez_brave(ime, con, now, rok):
+    """What a step reads before it asks for the write lock: None = the step does everything under the lock; [] =
+    nothing to write, so league.db is never locked for it (the usual pass of the liquidity step)."""
+    if ime != "likvidnost":
+        return None
+    from upozorenja import likvidnost
+    return likvidnost.pripremi(con, now, rok=rok)
+
+
+def _korak(ime, con, now, rok, priprema=None):
+    if ime == "likvidnost":
+        from upozorenja import likvidnost
+        return likvidnost.upisi(con, priprema)
     if ime == "raspon":
         from upozorenja import raspon
         return raspon.tick_raspon(con, now, rok=rok)
@@ -54,8 +69,8 @@ def _korak(ime, con, now, rok):
 
 
 def tick(con, now=None):
-    """One pass. Returns what ran ({"raspon": n events, "ucinak": True}) or None when off / skipped. The budget is
-    kept two ways: each step starts only while there is time left, and a query that runs past the deadline is
+    """One pass. Returns what ran ({"raspon": n events, "likvidnost": n events, "ucinak": the record}) or None when
+    off / skipped. The budget is kept two ways: each step starts only while there is time left, and a query that runs past the deadline is
     interrupted (SQLite progress handler); an interrupted step is rolled back and tried again in a later pass.
     Each step takes the write lock FIRST (BEGIN IMMEDIATE): league.db is in rollback-journal mode, where a read
     that later wants to write fails at once when someone else holds the lock, while a write lock asked for at
@@ -84,14 +99,22 @@ def tick(con, now=None):
                 if time.monotonic() >= rok:
                     break
                 try:
+                    priprema = _bez_brave(ime, con, now, rok)
+                    if priprema == []:
+                        out[ime], _ZADNJE[ime] = 0, mono
+                        continue
                     con.execute("BEGIN IMMEDIATE")
                 except sqlite3.OperationalError as e:
                     if "locked" not in str(e) and "busy" not in str(e):
+                        _ZADNJE[ime] = mono if time.monotonic() > rok else mono - svakih + PONOVI_S
                         raise
                     _ZADNJE[ime] = mono - svakih + PONOVI_S     # someone else is writing: again in a minute, no line
                     continue
+                except Exception:
+                    _ZADNJE[ime] = mono - svakih + PONOVI_S
+                    raise
                 try:
-                    out[ime] = _korak(ime, con, now, rok)
+                    out[ime] = _korak(ime, con, now, rok, priprema)
                     con.commit()
                     _ZADNJE[ime] = mono
                 except Exception:   # an error or the budget: nothing half-written stays

@@ -30,18 +30,20 @@ POSTS = ("/upozorenja/ukljuci", "/upozorenja/iskljuci")
 T = {
     "hr": {
         "naslov": "Upozorenja",
-        "gumb": "Javi mi za raspon",
-        "gumb_on": "Javljamo ti za raspon",
+        "gumb": "Javi mi za ovaj token",
+        "gumb_on": "Javljamo ti za ovaj token",
         "gumb_off": "Ne javljaj više",
-        "pod_gumbom": "Na stranici <a href=\"/upozorenja\">Upozorenja</a> vidjet ćeš kad dobije novi raspon ili se vrati u njega.",
+        "pod_gumbom": "Na stranici <a href=\"/upozorenja\">Upozorenja</a> vidjet ćeš kad dobije novi raspon ili se "
+                     "vrati u njega i kad mu likvidnost naglo padne.",
         "max": "Imaš upozorenja za 20 tokena. To je najviše. Isključi jedno da dodaš novo.",
     },
     "en": {
         "naslov": "Alerts",
-        "gumb": "Alert me on its range",
-        "gumb_on": "Range alerts are on",
+        "gumb": "Alert me on this token",
+        "gumb_on": "Alerts for this token are on",
         "gumb_off": "Stop alerts",
-        "pod_gumbom": "On the <a href=\"/upozorenja\">Alerts</a> page you will see when it gets a new range or comes back into it.",
+        "pod_gumbom": "On the <a href=\"/upozorenja\">Alerts</a> page you will see when it gets a new range "
+                     "or comes back into it and when its liquidity suddenly falls.",
         "max": "You have alerts on 20 tokens. That is the most. Turn one off to add another.",
     },
 }
@@ -140,9 +142,9 @@ def post(path, form, user, now=None):
 P = {
     "hr": {
         "uvod": "Ovdje vidiš kad se tokenu za koji si uključio upozorenje cijena vrati u raspon ili taj token dobije "
-                "novi raspon te kad novčanik s našeg popisa prvi put kupi neki token.",
+                "novi raspon, kad mu likvidnost naglo padne te kad novčanik s našeg popisa prvi put kupi neki token.",
         "h2a": "Tokeni za koje želiš upozorenje",
-        "a_prazno": "Još nemaš nijedno upozorenje za raspon. Otvori token i dodirni „Javi mi za raspon”.",
+        "a_prazno": "Još nemaš nijedno upozorenje. Otvori token i dodirni „Javi mi za ovaj token”.",
         "a_link": "Tokeni koji su sada u rasponu",
         "novi": "{sim} ima novi raspon: od {lo} do {hi}. Traje od {od}.",
         "novi_bio": "{sim} je {kad} dobio raspon od {lo} do {hi}.",
@@ -150,6 +152,18 @@ P = {
         "iznad": "Cijena tokena {sim} bila je iznad vrha raspona i vratila se u njega ({kad}). Raspon: od {lo} do {hi}.",
         "ne_povratci": "Kako su dosad završavali rasponi (ne povratci):",
         "staro": "Podaci o rasponu ovog tokena su stari, zadnji izračun {kad}.",
+        "l1": "Likvidnost u poolu tokena {sim} koji čitamo naglo je pala: s {prije} na {sada} ({kad}).",
+        "l_od": "Token pratiš od {od}.",
+        "l_nov_1": "U isto vrijeme prodao ga je {n} novčanik koji pratimo.",
+        "l_nov_2": "U isto vrijeme prodala su ga {n} novčanika koja pratimo.",
+        "l_nov": "U isto vrijeme prodalo ga je {n} novčanika koje pratimo.",
+        "l_cij": "U isto vrijeme pala je i cijena, za {x} %, ali likvidnost je pala više nego što to objašnjava cijena.",
+        "l_ne": "Razlog ne znamo.",
+        "l_pool": "Sada čitamo drugi pool ovog tokena, pa je likvidnost možda samo preseljena.",
+        "c6": "Likvidnost je novac u poolu iz kojeg se token kupuje i u koji se prodaje. Pad javljamo tek kad ga potvrdi "
+              "više mjerenja zaredom i kad ga ne objašnjava sama cijena, najviše jednom dnevno po tokenu.",
+        "c7": "Čitamo jedan pool po tokenu. Kad je to samo manji pool ili kad prijeđemo na drugi, ne javljamo, pa "
+              "neki pad možemo i propustiti.",
         "h2b": "Kupnje novčanika s našeg popisa",
         "b_sto": "Na popisu su novčanici koje pratimo i koji su u našem mjerenju prošlih kupnji prošli provjeru. "
                  "To je odabir unatrag: ne znači da će tako biti i dalje.",
@@ -179,17 +193,17 @@ P = {
         "c3": "Broj u plusu ne govori koliko je tko zaradio ili izgubio.",
         "c3b": "Svaku kupnju brojimo zasebno, i kad isti novčanik isti token kupi ponovno nakon više od jednog dana.",
         "citati": "Kako čitati",
-        "c4": "Cijenu gledamo jednom na sat, pa upozorenje može kasniti do sat vremena i kratke izlete ne vidimo.",
+        "c4": "Za raspon cijenu gledamo jednom na sat, pa to upozorenje može kasniti do sat vremena i kratke izlete ne vidimo.",
         "c5": "Brojimo samo završene raspone tokena koje smo tada pratili: {n} {raspona} na {t} {tokena}, od {od}. "
               "Jedan token može imati više raspona.",
         "nfa": "Ovo su izmjerene činjenice, ne preporuka. Nije financijski savjet.",
         "novo": "novo",
     },
     "en": {
-        "uvod": "Here you see when a token you turned alerts on for comes back into its range or gets a new range, and "
-                "when a wallet from our list buys a token for the first time.",
+        "uvod": "Here you see when a token you turned alerts on for comes back into its range or gets a new range, "
+                "when its liquidity suddenly falls, and when a wallet from our list buys a token for the first time.",
         "h2a": "Tokens you get alerts for",
-        "a_prazno": "You have no range alert yet. Open a token and tap “Alert me on its range”.",
+        "a_prazno": "You have no alert yet. Open a token and tap “Alert me on this token”.",
         "a_link": "Tokens in a range now",
         "novi": "{sim} has a new range: from {lo} to {hi}. Running since {od}.",
         "novi_bio": "{sim} got a range from {lo} to {hi} on {kad}.",
@@ -199,6 +213,16 @@ P = {
                  "Range: from {lo} to {hi}.",
         "ne_povratci": "How ranges ended so far (not returns):",
         "staro": "The range data of this token is old, last computed {kad}.",
+        "l1": "Liquidity in the pool of {sim} that we read suddenly fell: from {prije} to {sada} ({kad}).",
+        "l_od": "You have followed this token since {od}.",
+        "l_nov": "At the same time {n} wallets we track sold it.",
+        "l_cij": "At the same time the price fell too, by {x}%, but liquidity fell more than the price explains.",
+        "l_ne": "We do not know the reason.",
+        "l_pool": "We now read another pool of this token, so the liquidity may only have moved.",
+        "c6": "Liquidity is the money in the pool the token is bought from and sold into. We report a fall only when "
+              "several readings in a row confirm it and the price alone does not explain it, at most once a day per token.",
+        "c7": "We read one pool per token. When it is only a smaller pool, or when we move to another one, we send no "
+              "alert, so we can miss some falls.",
         "h2b": "Buys by wallets from our list",
         "b_sto": "The list holds wallets we track that passed our check of their past buys. It is a look back: it does "
                  "not mean it will stay so.",
@@ -223,7 +247,7 @@ P = {
         "c3": "The number in profit does not say how much anyone made or lost.",
         "c3b": "Every buy counts separately, also when the same wallet buys the same token again after more than a day.",
         "citati": "How to read this",
-        "c4": "We look at the price once an hour, so an alert can be up to an hour late and we do not see short moves.",
+        "c4": "For ranges we look at the price once an hour, so that alert can be up to an hour late and we do not see short moves.",
         "c5": "We count only ended ranges of tokens we tracked at the time: {n} {raspona} on {t} {tokena}, since {od}. "
               "One token can have several ranges.",
         "nfa": "These are measured facts, not a recommendation. Not financial advice.",
@@ -303,6 +327,42 @@ def _dogadaj(e, j, uzorak_min, sada_od=None):
             f'<p class=mut>{esc(druga)}</p></div>')
 
 
+def _pad(e, j, od_ts):
+    """One confirmed fall of liquidity as HTML: the fact and its time, since when this user follows the token, then
+    one reason (what happened at the same time) or that we do not know it."""
+    from raspon import recenice
+    from upozorenja import likvidnost
+    t = P[j]
+    prva = t["l1"].format(sim=_sim(e["simbol"], e["mint"]), prije=_mc(e["liq_prije"], j), sada=_mc(e["liq_sada"], j),
+                          kad=_kad(e["pad_ts"], j))
+    if e["razlog"] == "novcanici" and e["razlog_n"]:
+        n = int(e["razlog_n"])
+        kljuc = "l_nov"
+        if j == "hr":
+            kljuc = "l_nov_1" if recenice._jedan(n) else "l_nov_2" if recenice._par(n) else "l_nov"
+        zasto = t[kljuc].format(n=n)
+    elif e["razlog"] == "cijena" and e["cijena_prije"]:
+        zasto = t["l_cij"].format(x=round(100 * (1 - e["cijena_sada"] / e["cijena_prije"])))
+    else:
+        zasto = t["l_ne"]
+    druga = t["l_od"].format(od=_kad(od_ts, j)) + " " + zasto
+    sada = _kes(("pool", e["mint"]), lambda: likvidnost.pool_sada(e["mint"]))
+    if sada and sada != e["pool"]:
+        druga += " " + t["l_pool"]
+    return (f'<div class=upz-e data-ts={int(e["ts"])}><p>{esc(prva)}<span class=upz-n>{esc(t["novo"])}</span></p>'
+            f'<p class=mut>{esc(druga)}</p></div>')
+
+
+def _padovi(con, mint, od_ts, j):
+    """[(ts, html)] of the falls this user should see; [] on any error (the page never depends on them)."""
+    from upozorenja import store
+    try:
+        return [(e["ts"], _pad(e, j, od_ts)) for e in store.padovi(con, mint, od_ts)]
+    except Exception as e:  # noqa: BLE001
+        print(f"upozorenja: likvidnost: {type(e).__name__}: {e}"[:200])
+        return []
+
+
 def _a(con, user, j, now):
     """Section A: (html, number of active tokens)."""
     from raspon import citaj, jezgra
@@ -314,13 +374,14 @@ def _a(con, user, j, now):
                 f'<p><a href="/tokens?t=raspon">{esc(t["a_link"])}</a></p>'), 0
     uzorak_min = int(jezgra.parametri().get("uzorak_min", 5))
     out = [f'<h2 class=ms-h2 id=tokeni>{esc(t["h2a"])}</h2>']
-    for mint, simbol, _ts in moji[:store.MAX_PRATI]:
+    for mint, simbol, od_ts in moji[:store.MAX_PRATI]:
         r = _kes(("tok", mint), lambda m=mint: citaj.za_token(m, now))
         if r and r.get("status") == "zastarjelo":
             sada = t["staro"].format(kad=_kad(r["izracun_ts"], j)) if r.get("izracun_ts") else ""
         else:
             sada = ((r or {}).get("recenice") or {}).get(j, [""])[0]
-        ev = "".join(_dogadaj(e, j, uzorak_min, (r or {}).get("od_ts")) for e in store.dogadaji(con, mint, 5))
+        ev = [(e["ts"], _dogadaj(e, j, uzorak_min, (r or {}).get("od_ts"))) for e in store.dogadaji(con, mint, 5)]
+        ev = "".join(h for _t, h in sorted(ev + _padovi(con, mint, od_ts, j), key=lambda x: -x[0]))   # newest first
         out.append(f'<div class=upz-t><div class=upz-h><a href="/token/{esc(mint)}">{esc(_sim((r or {}).get("simbol") or simbol, mint))}</a>'
                    f'<form method=post action="{POSTS[1]}"><input type=hidden name=m value="{esc(mint)}">'
                    f'<button type=submit>{esc(T[j]["gumb_off"])}</button></form></div>'
@@ -412,7 +473,7 @@ def _b(con, j, now):
 def _citati(j, b):
     from raspon import citaj, recenice
     t = P[j]
-    li = [t[k] for k in ("c1", "c2", "c3", "c3b") if b and k in t] + [t["c4"]]
+    li = [t[k] for k in ("c1", "c2", "c3", "c3b") if b and k in t] + [t["c4"], t["c6"], t["c7"]]
     u = _kes(("ucinak",), citaj.ucinak) or {}
     if u.get("zavrseno") and u.get("tokena_s_rasponom") and u.get("od_ts"):
         n, tn = u["zavrseno"], u["tokena_s_rasponom"]

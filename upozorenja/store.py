@@ -1,10 +1,12 @@
-"""Upozorenja: the four small tables in league.db (created only while the switch is not off; nothing is ever deleted).
+"""Upozorenja: the five small tables in league.db (created only while the switch is not off; nothing is ever deleted).
 
     upoz_prati    who asked an alert for which token; turning it off keeps the row (active=0, stopped=<ts>)
     upoz_raspon   one row per range event, for every token in a range (not only followed ones), with what was known
                   at that moment: bounds, price and its time, the token's own counts and the all-token counts.
                   Rows are never updated.
     upoz_stanje   the evaluator's memory per token: inside or outside, which range (od_ts), when last seen
+    upoz_likv     one row per confirmed sudden fall of a followed token's liquidity (upozorenja/likvidnost.py), with
+                  the readings before and after, the price before and after and the one reason. Never updated.
     upoz_kv       raspon_sjeme (the silent first pass is done), kupnje_ucinak (the record line of the wallet list)
 
 Writers: league/auto.loop through upozorenja.tick, and the two forms (run_ui.py). The page reads through ro().
@@ -23,9 +25,14 @@ CREATE TABLE IF NOT EXISTS upoz_raspon (id INTEGER PRIMARY KEY, mint TEXT, simbo
 CREATE INDEX IF NOT EXISTS upoz_raspon_mint ON upoz_raspon (mint, ts);
 CREATE TABLE IF NOT EXISTS upoz_stanje (mint TEXT PRIMARY KEY, unutra INTEGER, od_ts INTEGER, zadnji_ts INTEGER);
 CREATE TABLE IF NOT EXISTS upoz_kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS upoz_likv (id INTEGER PRIMARY KEY, mint TEXT, simbol TEXT, ts INTEGER, pad_ts INTEGER,
+    pool TEXT, liq_prije REAL, liq_sada REAL, cijena_prije REAL, cijena_sada REAL, ostalo REAL, razlog TEXT,
+    razlog_n INTEGER, UNIQUE (mint, ts));
 """
 RASPON_COLS = ("id", "mint", "simbol", "vrsta", "strana", "ts", "cijena", "cijena_ts", "lo", "hi", "od_ts", "tok_n",
                "tok_dolje", "tok_gore", "tok_izblijedio", "svi_n", "svi_dolje")
+LIKV_COLS = ("id", "mint", "simbol", "ts", "pad_ts", "pool", "liq_prije", "liq_sada", "cijena_prije", "cijena_sada",
+             "ostalo", "razlog", "razlog_n")
 
 
 def has(con, table):
@@ -37,8 +44,8 @@ def has(con, table):
 
 def ensure(con):
     """Create what is missing. No statement at all once the tables are there (executescript would commit the
-    caller's open savepoint)."""
-    if not has(con, "upoz_kv"):
+    caller's open savepoint). The table asked about is the NEWEST one: a database from before 22.12. has the others."""
+    if not has(con, "upoz_likv"):
         con.executescript(SCHEMA)
 
 
@@ -111,3 +118,13 @@ def dogadaji(con, mint, limit=5):
     cur = con.execute(f"SELECT {', '.join(RASPON_COLS)} FROM upoz_raspon WHERE mint=? ORDER BY ts DESC, id DESC LIMIT ?",
                       (mint, int(limit)))
     return [dict(zip(RASPON_COLS, r)) for r in cur.fetchall()]
+
+
+def padovi(con, mint, od_ts, limit=3):
+    """The newest liquidity falls of one token that happened after od_ts (when this user began to follow it), newest
+    first, as dicts. [] while the table is not there yet."""
+    if not has(con, "upoz_likv"):
+        return []
+    cur = con.execute(f"SELECT {', '.join(LIKV_COLS)} FROM upoz_likv WHERE mint=? AND pad_ts>? ORDER BY ts DESC LIMIT ?",
+                      (mint, int(od_ts or 0), int(limit)))
+    return [dict(zip(LIKV_COLS, r)) for r in cur.fetchall()]
