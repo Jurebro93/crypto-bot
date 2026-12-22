@@ -16,8 +16,9 @@ and gives the method in plain words and, when longtail.lt2 offers them, the two 
 and the read-only counts command.
 Indexing: noindex, nofollow (meta and X-Robots-Tag from run_ui; 9.12.: the whole cluster follows nothing), not in the
 sitemap, robots.txt untouched. Menu (9.12., HK-STRANICE): "Hackathon (judges)" is the first group of the site menu
-(nav_group, nav_items: this page and the tracker); MENU below (or the setting HACKATHON_MENU=0) takes it out after the
-results on 22.12.
+(nav_group, nav_items: this page and the tracker) while MENU below is on.
+22.12.: MENU is off and run_ui sends every address of the cluster to the tracker (hackathon_redirect), so nothing here
+is served any more; the files go in a later clean-up.
 Cluster (9.12., HK-STRANICE): the bar of ui/hkbar on top; the main finding with the yellow boxes and three winners come
 from the analysis cache through ui/hkpages (its subpages: what to do now, winners, wallets, CoinGecko API); the token
 check form is block 2; the two key charts of the tracker stay (the other two are on the tracker).
@@ -37,7 +38,7 @@ import time
 from ui.html import esc
 
 PATHS = {"en": "/hackathon", "hr": "/hr/hackathon"}
-MENU = True   # 22.12. (results day): set to False (or HACKATHON_MENU=0 in the settings) to take the menu item out
+MENU = False   # 22.12. (owner: "makni stranicu za suce"): no menu group, footer link or home banner; run_ui redirects
 TRACKER = {"en": "/graduation-survival", "hr": "/hr/prezivljavanje-nakon-bondanja"}
 API_CARD = "/graduation-survival/api-usage"
 CG_PAGE = {"en": "/hackathon/coingecko", "hr": "/hr/hackathon/coingecko"}   # 9.12. (HK-STRANICE)

@@ -398,15 +398,9 @@ def _first10(res, lang):
             rows.append(f"<tr><td>{who}</td><td class=num>{esc(r['after'])}</td><td class=num>{esc(r['n'])}</td>"
                         f"<td class=num>{esc(r['x2'])}</td><td class=num>{esc(r['dead'])}</td></tr>")
         th = "".join(f"<th{' class=num' if i else ''}>{esc(h)}</th>" for i, h in enumerate(c["th"]))
-        link = ""
-        try:
-            from ui import hkpages
-            link = (f" <a href=\"{hkpages.path_of('what', lang)}#tested\">{esc(t['fb_link'])} →</a>")
-        except Exception:  # noqa: BLE001 - the block stands without the link
-            link = ""
         return (f"<div class='ltc-cb ltc-fb'><h2>{esc(c['h'])}</h2><p>{esc(c['lead'])}</p>"
                 f"<div class=ltc-scroll><table><thead><tr>{th}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
-                f"<p>{esc(c['sum'])}</p><p class=ltc-t>{esc(' '.join(x for x in (c['src'], c['note']) if x))}{link}</p>"
+                f"<p>{esc(c['sum'])}</p><p class=ltc-t>{esc(' '.join(x for x in (c['src'], c['note']) if x))}</p>"
                 "</div>")
     except Exception:  # noqa: BLE001 - the result stands without the block
         return ""
@@ -635,20 +629,11 @@ def _result(res, lang, path, con=None):
     return "".join(parts)
 
 
-def _hk_bar(lang):
-    """9.12. (HK-STRANICE): the Hackathon cluster bar on top of the check ("" when ui/hkbar is missing or broken)."""
-    try:
-        from ui import hkbar
-        return hkbar.bar(lang, "check")
-    except Exception:  # noqa: BLE001 - the check never breaks because of the bar
-        return ""
-
-
 def _page(lang, body, name=""):
     from ui import longtailpub as LT
     from ui import public as P
     t = T[lang]
-    head = (f"{CSS}{_hk_bar(lang)}<section class=ph1><div class=crumb><a href={LT.PUB[lang]}>{esc(t['crumb'])}</a> / "
+    head = (f"{CSS}<section class=ph1><div class=crumb><a href={LT.PUB[lang]}>{esc(t['crumb'])}</a> / "
             f"{esc(t['h1'])}</div><h1>{esc(t['h1'])}</h1><p class=lead>{esc(t['lead'])}</p></section>")
     foot = (f"<p class=ltc-cr><a href=\"{CG_API}\" rel=\"nofollow noopener\" target=_blank>{esc(t['credit'])}</a> · "
             f"{esc(t['onchain'])}</p><p class=ltc-cr>{esc(t['nfa'])}</p><p class=lt-cta><a href={LT.PUB[lang]}>{esc(t['back'])} →</a></p>")

@@ -341,13 +341,14 @@ class Empty(unittest.TestCase):
             self.assertIn("No API calls recorded yet", L.api_page("en"))
         self.assertFalse(os.path.exists(os.path.dirname(p)))   # read-only: nothing created
 
-    def test_footer_links_to_the_hackathon_page(self):
-        """8.12. (Hackathon page item 5): the tracker page links to the judges' page in its own language."""
+    def test_no_link_to_the_removed_hackathon_page(self):
+        """22.12.: the judges' page is gone; the crumb names the tracker itself."""
         p = os.path.join(self.tmp.name, "nema", "survival.db")
         with mock.patch.dict(os.environ, {"LONGTAIL_DB": p}):
-            self.assertIn("<a href=/hackathon>Hackathon →</a>", L.survival_page("en"))
-            self.assertIn("<a href=/hr/hackathon>Hackathon →</a>", L.survival_page("hr"))
-            self.assertNotIn("Hackathon →", L.api_page("en"))   # the footer link is on the tracker page only
+            for html in (L.survival_page("en"), L.survival_page("hr"), L.api_page("en")):
+                self.assertNotIn("hackathon", html.lower())
+            self.assertIn("</a> / Graduation survival</div>", L.survival_page("en"))
+            self.assertIn("</a> / Preživljavanje nakon bondanja</div>", L.survival_page("hr"))
 
     def test_paused_sources_say_until_8_december(self):
         """8.12. (rev-f lane D): second candles, holders, trending and wallet research stopped on 8.12.;
@@ -418,13 +419,7 @@ class Indexing(unittest.TestCase):
         from ui import sitenav
         self.assertIn("/graduation-survival", sitenav.nav("en"))
         self.assertIn("/hr/prezivljavanje-nakon-bondanja", sitenav.nav("hr"))
-        # 9.12. (HK-STRANICE): on a phone, the menu's first group opens the judges' page, whose bar links the tracker
-        from ui import hackathon, hkbar
-        if hackathon.menu_on():
-            self.assertIn("/hr/hackathon", sitenav.mobile("hr"))
-            self.assertIn("/hr/prezivljavanje-nakon-bondanja", hkbar.bar("hr"))
-        else:
-            self.assertIn("/hr/prezivljavanje-nakon-bondanja", sitenav.mobile("hr"))
+        self.assertIn("/hr/prezivljavanje-nakon-bondanja", sitenav.mobile("hr"))
         from ui import tokens
         _t, body = tokens.page({}, now=NOW, d={"tokens": [], "pumps": []})
         self.assertIn("/hr/prezivljavanje-nakon-bondanja", body)
