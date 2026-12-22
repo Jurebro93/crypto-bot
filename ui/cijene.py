@@ -136,11 +136,11 @@ def submit(form, ip="", now=None):
                 return False, "rate"
             if (con.execute("SELECT COUNT(*) FROM rani_pristup WHERE status='novi'").fetchone()[0] or 0) >= MAX_ROWS:
                 return False, "full"
-            cur = con.execute("INSERT OR IGNORE INTO rani_pristup (ts, plan, name, email, lang, consent_ts, src, ip_hash) "
-                              "VALUES (?,?,?,?,?,?,?,?)", (int(now), plan, _clean(form.get("name"), 60), email.lower(),
-                                                          lang, int(now), _clean(form.get("src"), 40), h))
-            if cur.rowcount:   # 22.12.: the owner's notice, sent by its own thread (a repeat is no news)
-                obavijesti.dodaj(con, "cekanje", cur.lastrowid, now)
+            # 22.12.: stored with the owner's notice, which its own thread sends (a repeat is no news)
+            cur = obavijesti.spremi(
+                con, "INSERT OR IGNORE INTO rani_pristup (ts, plan, name, email, lang, consent_ts, src, ip_hash) "
+                "VALUES (?,?,?,?,?,?,?,?)", (int(now), plan, _clean(form.get("name"), 60), email.lower(), lang, int(now),
+                                             _clean(form.get("src"), 40), h), "cekanje", now)
             con.commit()
             _hit(h, now)
         finally:

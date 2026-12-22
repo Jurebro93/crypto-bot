@@ -169,6 +169,87 @@ class Red(Baza):
             self.pas()
         self.assertEqual((self.mails, self.ceka()), ([], 1))
 
+    def test_a_full_disk_never_loses_the_visitor(self):
+        """The queue's row needs a new page and there is none: SQLite rolls the visitor's row back with it."""
+        real = ob.dodaj
+
+        def pun(con, *a):
+            con.execute(f"PRAGMA max_page_count={con.execute('PRAGMA page_count').fetchone()[0]}")
+            for _ in range(5000):
+                if not real(con, *a):
+                    self.assertFalse(con.in_transaction)           # the case this test is about
+                    return False
+            self.fail("the database never got full")
+        form = {"plan": "pro", "email": "iva@example.com", "name": "Iva", "consent": "1"}
+        out = io.StringIO()
+        with mock.patch.object(ob, "dodaj", pun), contextlib.redirect_stdout(out):
+            self.assertEqual(landing.submit({"name": "Ana Horvat", "contact": "ana@example.com"}, "1.1.1.1"), (True, None))
+            self.assertEqual(cijene.submit(form, "2.2.2.2"), (True, None))
+        self.assertEqual((landing.pending_count(), [r["email"] for r in cijene.rows("rani_pristup")]), (1, ["iva@example.com"]))
+        self.assertEqual(self.ceka(), 0)
+        self.assertNotIn("Horvat", out.getvalue())
+
+        def nema(con, *_a):                                        # not even the visitor's row fits the second time
+            con.rollback()
+            con.execute("PRAGMA query_only=1")
+            return False
+        with mock.patch.object(ob, "dodaj", nema), contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(landing.submit({"name": "Eva", "contact": "eva@example.com"}, "1.1.1.2")[0])
+            self.assertEqual(cijene.submit({**form, "email": "eva@example.com"}, "2.2.2.3"), (False, "db"))
+
+    def test_a_sent_notice_is_not_repeated_when_its_mark_cannot_be_saved(self):
+        import sqlite3
+        os.environ.update(MAIL)
+        self.zahtjev()
+        real, calls = ob._zapisi, []
+
+        def zapisi(con, k, st):
+            calls.append(1)
+            if len(calls) == 2:                                    # the one after sending
+                raise sqlite3.OperationalError("database is locked")
+            real(con, k, st)
+        with mock.patch.object(ob, "_zapisi", zapisi):
+            self.pas()
+            self.assertEqual((len(self.mails), self.ceka()), (1, 1))
+            self.assertEqual(self.pas(T0 + 60), 0)                 # a pause first
+            self.assertEqual(self.ceka(), 1)
+            for m in range(6, 40):
+                self.pas(T0 + m * 60)
+        self.assertEqual((len(self.mails), self.ceka(), ob._POSLANO), (1, 0, set()))
+        self.zahtjev(1)
+        self.pas(T0 + 4000)
+        self.assertEqual(len(self.mails), 2)
+
+    def test_answered_requests_are_no_news(self):
+        for i in range(5):
+            self.zahtjev(i)
+        with contextlib.redirect_stdout(io.StringIO()):
+            for path in ("/zahtjevi/1/pozovi", "/zahtjevi/2/odbij"):
+                landing.admin_post(path, "Jure", admin=True)
+        os.environ.update(MAIL)
+        self.pas()
+        self.assertIn("novih prijava: 3", self.mails[0][0])
+        self.assertIn("Zahtjeva koji čekaju odgovor: 3.", self.mails[0][2])
+        self.assertNotIn("ana1@example.com", self.mails[0][2])
+        self.assertEqual(self.ceka(), 0)
+
+    def test_nothing_a_stranger_typed_is_clickable(self):
+        for s in ("t.me/scam_bot", "bit.ly/x1", "evil.app/claim", "zlo.me", "phantom.finance", "discord.gg/abc", "evil.hr",
+                  "evil.dev", "a.b.co.uk/x", "пример.рф", "evil。app", "evil．app", "t.\u200bme/x", "https://zlo.app/a",
+                  "tg://resolve?domain=x", "www.zlo.app", "@scam_bot", "10.20.30.40/x", "x@evil.hr"):
+            got = ob._bez_linkova(f"vidi {s} odmah", 300)
+            self.assertNotRegex(got, r"[^\W_][.。．](?=[^\W\d_])|\d\.\d+\.|://|@\w", s)
+            self.assertTrue(got.startswith("vidi ") and got.endswith(" odmah"), got)
+        for s in ("J. Novak", "daje 1.5 SOL, mcap 2.000.000", "22.12.2026."):
+            self.assertEqual(ob._bez_linkova(s, 300), s)
+        self.assertEqual(ob._kontakt("ana.k+1@example.com"), "ana.k+1@example.com")
+        self.assertNotIn("://", ob._kontakt("https://zlo.app/a@b.hr"))
+        os.environ.update(MAIL)
+        self.zahtjev(interest="t.me/scam_bot daje 5 SOL")
+        self.pas()
+        self.assertNotIn("t.me/", self.mails[0][1] + self.mails[0][2])
+        self.assertIn("izgleda kao robot: u tekstu je poveznica", self.mails[0][2])
+
     def test_no_thread_starts_by_itself(self):
         self.zahtjev()
         self.assertNotIn("obavijesti", [t.name for t in threading.enumerate()])
@@ -189,6 +270,28 @@ class Robot(Baza):
         self.assertIn("4 zahtjeva u istoj minuti", many[0])
         same = robot.procijeni([{**r, "id": i, "ts": T0 + i * 3600} for i in range(3)])
         self.assertIn("3 zahtjeva s iste adrese u jednom danu", same[0])
+
+    def test_a_token_address_is_no_sign_of_a_robot(self):
+        r = {"name": "Marko Horvat", "contact": "m@gmail.com"}
+        for a in ("7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+                  "0xBB4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"):
+            self.assertEqual(robot.razlozi({**r, "interest": f"Zanima me {a}, BONK"}), [], a)
+        self.assertTrue(robot.razlozi({**r, "interest": "TmUzcBSEgdnPAuODwq"}))
+
+    def test_many_in_a_minute_alone_is_not_a_robot(self):
+        for i in range(robot.MINUTE_MANY + 30):
+            self.zahtjev(i, name="qXzRtPlmWv")
+        self.zahtjev(99, name="Petra Kovačić", contact="petra@gmail.com", interest="novčanici")
+        s = "Izgleda stvarno: 0, nije sigurno: 1, izgleda kao robot: 34."
+        self.assertIn(s, landing.cekanje_recenica())
+        body = landing.admin_page({}, "Jure")[1]
+        self.assertIn("<span class='b'>nije sigurno</span>", body)
+        os.environ.update(MAIL)
+        self.pas()
+        lines = self.mails[0][2].splitlines()
+        self.assertIn(s, lines[1])
+        self.assertIn("Petra Kovačić", lines[2])                   # above the clear robots, never behind "i još N"
+        self.assertIn("nije sigurno: 35 zahtjeva u istoj minuti", lines[2])
 
     def test_page(self):
         self.zahtjev(0, name="Marko Horvat")

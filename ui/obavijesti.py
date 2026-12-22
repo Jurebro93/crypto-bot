@@ -9,7 +9,9 @@ mail setup loses nothing: what waited goes out as ONE summary once a channel is 
               who subscribed to the morning report; Telegram with TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID
   flood       up to GROUP_FROM - 1 waiting lines go one by one, more go as one grouped message; at most CAP_HOUR
               messages an hour on each channel, whatever a bot does to the form
-  failure     back-off per channel (1 min, doubled up to 6 h); nothing is dropped
+  failure     back-off per channel (1 min, doubled up to 6 h); a sent line whose mark could not be saved is remembered in
+              this process and never sent again by it (a kill exactly between the two repeats it once)
+  full disk   the form is worth more than the notice: spremi() keeps the form also when only the notice does not fit
 The queue holds only what kind and which row: the name and contact are read from their own table when sending. Log lines
 carry counts and error types only."""
 import html as _html
@@ -29,6 +31,7 @@ CAP_HOUR = 6
 GROUP_FROM = 3
 SHOW_MAX = 30
 BACKOFF_MAX = 6 * 3600
+PAUZA_S = 300
 KEEP_S = 90 * 86400
 VRSTE = {"zahtjev": "zahtjev za pristup", "cekanje": "prijava na listu čekanja", "registracija": "nova registracija"}
 SCHEMA = """
@@ -40,6 +43,8 @@ CREATE TABLE IF NOT EXISTS obavijesti_stanje (kanal TEXT PRIMARY KEY, v TEXT);
 _WAKE = threading.Event()
 _LOCK = threading.Lock()
 _started = [False]
+_POSLANO = set()   # (database, channel, line) sent, but the mark is not saved yet
+_PAUZA = {}        # (database, channel) -> no new try before this time; for when the database itself cannot keep it
 
 
 def connect():
@@ -51,9 +56,19 @@ def connect():
 
 # ---------- the queue --------------------------------------------------------------------------------------------------
 
+def spremi(con, sql, args, kind, now=None):
+    """The visitor's own INSERT and its line in the queue, in one transaction (the caller commits). -> cursor. On a full
+    disk SQLite rolls the WHOLE transaction back when the queue's row does not fit, the visitor's row with it: that one is
+    then written again without a notice, and if even that fails the caller gets the sqlite3 error."""
+    cur = con.execute(sql, args)
+    if cur.rowcount and not dodaj(con, kind, cur.lastrowid, now) and not con.in_transaction:
+        cur = con.execute(sql, args)
+    return cur
+
+
 def dodaj(con, kind, ref, now=None):
-    """One line in the queue inside the caller's transaction (the caller commits). Never raises: a form must be stored
-    even when the notice cannot be. The tables must exist (pripremi) before the caller's own INSERT."""
+    """One line in the queue inside the caller's transaction (the caller commits). Never raises; False = no line, and the
+    transaction may be gone with everything in it (spremi). The tables must exist (pripremi) before."""
     try:
         con.execute("INSERT INTO obavijesti (ts, kind, ref) VALUES (?,?,?)", (int(now or time.time()), kind, str(ref)))
         _WAKE.set()
@@ -115,17 +130,34 @@ def red(s, n=200):
     return re.sub(r"[\s\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e]+", " ", str(s or "")).strip()[:n]
 
 
+_LINK = re.compile(r"(?i)\b[a-z][a-z0-9+.\-]*://\S*|\bwww\.\S+")
+_TOCKA = re.compile(r"(?<=[^\W_])[.\u3002\uff0e\uff61](?=[^\W\d_])")   # word.word; not 1.5 SOL, not "J. Novak"
+_IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+_EMAIL = re.compile(r"[\w.+%\-]{1,64}@[\w.\-]{1,190}\.[A-Za-z]{2,24}")
+
+
 def _bez_linkova(s, n):
-    """Text a stranger typed, without anything the mail program would turn into a link."""
-    return robot.LINK.sub("[poveznica]", red(s, 1000))[:n]
+    """Text a stranger typed, with nothing a mail program or Telegram makes clickable: a full address is taken out, the
+    dot of any word.word (t.me/x, evil.app, whatever the ending) and of an IP is written [.], @name becomes @ name."""
+    s = _TOCKA.sub("[.]", _LINK.sub("[poveznica]", red(s, 1000)))
+    s = _IP.sub(lambda m: m[0].replace(".", "[.]"), s)
+    return re.sub(r"@(?=\w)", "@ ", s)[:n]
+
+
+def _kontakt(s):
+    """The address the owner answers to, as it is; anything that is more than a plain e-mail (the form lets
+    https://x.app/a@b.hr through) as every other text of a stranger."""
+    s = red(s, 120)
+    return s if _EMAIL.fullmatch(s) else _bez_linkova(s, 120)
 
 
 def _stavka(con, row, bot):
-    """{kind, ime, kontakt, zanima, ts, razlozi} of one queued line, None when its row is gone."""
+    """{kind, ime, kontakt, zanima, ts, razlozi} of one queued line, None when its row is gone or the owner has already
+    answered that request (waiting-list rows have no such answer)."""
     try:
         if row["kind"] == "zahtjev":
             r = con.execute("SELECT * FROM access_requests WHERE id=?", (row["ref"],)).fetchone()
-            if not r:
+            if not r or r["status"] != "novi":
                 return None
             from ui.landing import EXP
             z = " · ".join(x for x in (EXP.get(r["experience"], ""), r["interest"]) if x)
@@ -178,7 +210,7 @@ def adresa():
 
 
 def _opis(x):
-    return [("Ime", _bez_linkova(x["ime"], 60)), ("Kontakt", red(x["kontakt"], 120)),
+    return [("Ime", _bez_linkova(x["ime"], 60)), ("Kontakt", _kontakt(x["kontakt"])),
             ("Zanima ga", _bez_linkova(x["zanima"], 300) or "nije napisao"), ("Kada", _kada(x["ts"])),
             ("Procjena", robot.recenica(x["razlozi"]))]
 
@@ -200,14 +232,14 @@ def sastavi(items):
         body = "".join(f"<p><b>{e(k)}:</b> {e(v)}</p>" for k, v in _opis(x))
         text = "\n".join(f"{k}: {v}" for k, v in _opis(x))
     else:
-        items = sorted(items, key=lambda x: (bool(x["razlozi"]), -(x["ts"] or 0)))   # the real-looking ones first
+        items = sorted(items, key=lambda x: (robot.ocjena(x["razlozi"]), -(x["ts"] or 0)))   # the real-looking ones first
         real = sum(not x["razlozi"] for x in items)
         n = {k: sum(x["kind"] == k for x in items) for k in VRSTE}
         subject = f"MemeSonar: novih prijava: {len(items)}, stvarnih po izgledu: {real}"
         head = f"Novih prijava: {len(items)}"
         parts = ", ".join(f"{name}: {n[k]}" for k, name in VRSTE.items() if n[k])
-        intro = f"{parts}. Izgleda stvarno: {real}, izgleda kao robot: {len(items) - real}."
-        rows = [f"{_bez_linkova(x['ime'], 60)}, {red(x['kontakt'], 120)}, {VRSTE[x['kind']]}, {_kada(x['ts'])}, "
+        intro = f"{parts}. {robot.zbroj(robot.ocjena(x['razlozi']) for x in items)}."
+        rows = [f"{_bez_linkova(x['ime'], 60)}, {_kontakt(x['kontakt'])}, {VRSTE[x['kind']]}, {_kada(x['ts'])}, "
                 + (f"zanima ga: {_bez_linkova(x['zanima'], 120)}, " if x["zanima"] else "")
                 + robot.recenica(x["razlozi"]) for x in items[:SHOW_MAX]]
         more = f"i još {len(items) - SHOW_MAX}" if len(items) > SHOW_MAX else ""
@@ -242,10 +274,17 @@ def _zapisi(con, k, st):
 def _kanal(con, k, now, log):
     """Send what waits on one channel. -> messages sent."""
     col = {"mail": "mail_ts", "tg": "tg_ts"}[k]
+    db = con.execute("PRAGMA database_list").fetchone()[2]
     st = _stanje(con, k)
-    if now < st.get("cekaj", 0):
+    if now < max(st.get("cekaj", 0), _PAUZA.get((db, k), 0)):
         return 0
     rows = con.execute(f"SELECT * FROM obavijesti WHERE done_ts IS NULL AND {col} IS NULL ORDER BY id").fetchall()
+    vec = [r["id"] for r in rows if (db, k, r["id"]) in _POSLANO]
+    if vec:   # sent before, only the mark was not saved: saved now or this pass ends here, never sent again
+        con.executemany(f"UPDATE obavijesti SET {col}=? WHERE id=?", [(int(now), i) for i in vec])
+        con.commit()
+        _POSLANO.difference_update((db, k, i) for i in vec)
+        rows = [r for r in rows if r["id"] not in vec]
     if not rows:
         return 0
     bot = _ocjene(con)
@@ -274,10 +313,19 @@ def _kanal(con, k, now, log):
             log(f"obavijesti: {k} nije poslano ({type(e).__name__}), pokušaj {fails}, čeka {len(have)}")
             return sent
         st = {"poslano": st["poslano"], "neuspjeh": 0, "cekaj": 0}
-        con.executemany(f"UPDATE obavijesti SET {col}=? WHERE id=?", [(int(now), i) for i, _x in g])
-        _zapisi(con, k, st)
         sent += 1
         log(f"obavijesti: {k} poslano, prijava u poruci: {len(g)}")
+        ids = {(db, k, i) for i, _x in g}
+        _POSLANO.update(ids)
+        try:
+            con.executemany(f"UPDATE obavijesti SET {col}=? WHERE id=?", [(int(now), i) for i, _x in g])
+            _zapisi(con, k, st)
+        except sqlite3.Error as e:
+            con.rollback()
+            _PAUZA[(db, k)] = now + PAUZA_S
+            log(f"obavijesti: {k} je poslan, ali oznaka nije spremljena ({type(e).__name__}); ne šalje se ponovno")
+            return sent
+        _POSLANO.difference_update(ids)
     return sent
 
 

@@ -27,6 +27,10 @@ KEY = "k" * 20 + "0123456789abcdefghij"
 SHA = hashlib.sha256(KEY.encode()).hexdigest()
 MINT = "So11111111111111111111111111111111111111112"
 OLD_DB = store.DB
+PAGES = ["/" + p for p in ("tokens wallets kol market trziste racun vodic novo pojmovnik trazi telegram-kanali ekipe "
+                           "strategije provjera-ruga dugorocno osobe bnb bnb/tokeni usage analitika criteria izvjestaj "
+                           "outputs zahtjevi korisnici api api/izbornik api/trazi api/pojam kol-makro vise/sustav "
+                           "stanje tocnost novcanici-admin tjedni-pregled prijave").split()]
 
 
 def walk_paths(tree, names=None):
@@ -167,14 +171,10 @@ class Asistent(unittest.TestCase):
     def test_every_open_page_answers_and_starts_nothing(self):
         import subprocess
         from ui import jobs
-        pages = ["/" + p for p in ("tokens wallets kol market trziste racun vodic novo pojmovnik trazi telegram-kanali ekipe "
-                                   "strategije provjera-ruga dugorocno osobe bnb bnb/tokeni usage analitika criteria izvjestaj "
-                                   "outputs zahtjevi korisnici api api/izbornik api/trazi api/pojam kol-makro vise/sustav "
-                                   "stanje tocnost novcanici-admin tjedni-pregled prijave").split()]
         with mock.patch.object(jobs, "start", side_effect=AssertionError("job")), \
                 mock.patch.object(self.ui, "build_in_child", side_effect=lambda p: (200, b"<html>x</html>")), \
                 mock.patch.object(subprocess, "Popen", side_effect=AssertionError("process")):
-            for p in pages:
+            for p in PAGES:
                 code, h, body = self.call(p)
                 self.assertIn(code, (200, 301, 302, 303, 503), p)   # 503: a heavy page still being built
                 self.assertIsNone(h["Set-Cookie"], p)
@@ -222,11 +222,13 @@ class Asistent(unittest.TestCase):
     def test_wrong_keys_are_limited_without_touching_the_owner(self):
         for _ in range(asi.IP_MAX):
             self.assertEqual(self.call("/zahtjevi", key="x" * 40)[0], 401)
-        self.assertEqual(self.call("/zahtjevi")[0], 429)                    # this address, even with the right key
-        self.assertEqual(self.call("/zahtjevi", X_Forwarded_For="7.7.7.7")[0], 200)
+        self.assertEqual(self.call("/zahtjevi", key="x" * 40)[0], 429)      # this address
+        self.assertEqual(self.call("/zahtjevi", key="x" * 40, X_Forwarded_For="7.7.7.7")[0], 401)
         for i in range(asi.ALL_MAX):
             asi.check("Bearer x", f"8.8.8.{i}")
-        self.assertEqual(self.call("/zahtjevi", X_Forwarded_For="7.7.7.8")[0], 429)
+        self.assertEqual(self.call("/zahtjevi", key="x" * 40, X_Forwarded_For="7.7.7.8")[0], 429)   # everybody's wrong keys
+        for ip in ("127.0.0.1", "7.7.7.8"):
+            self.assertEqual(self.call("/zahtjevi", X_Forwarded_For=ip)[0], 200)   # nobody can lock the right key out
         self.assertLessEqual(len(asi._FAILS), asi.ALL_MAX)
         code, h, _ = self.call("/prijava", "POST", key=None, body="name=Jure&pw=jurepw",
                                Content_Type="application/x-www-form-urlencoded")
@@ -259,6 +261,12 @@ class Asistent(unittest.TestCase):
             for host in ("site.example.com", "x.onrender.com"):
                 code, h, _ = self.call("/zahtjevi", Host=host)
                 self.assertEqual((code, h["Location"]), (301, "https://app.example.com/zahtjevi"))
+        with mock.patch.multiple(self.ui, SITE_URL="https://site.example.com", APP_URL=""):   # one host for both: not there
+            for host in ("site.example.com", "www.site.example.com", "Site.Example.com:443", "site.example.com."):
+                code, _, body = self.call("/zahtjevi", Host=host)
+                self.assertNotIn("Zahtjevi za pristup", body, host)
+                self.assertNotEqual(code, 200, host)
+            self.assertEqual((asi.zadnje(500, promjene=True), asi._FAILS), ([], []))
         n = len(self.log())
         self.assertEqual(self.call("/api/mcp/x", key="wrong")[0], 404)      # its own answer, as before
         for p in ("/api/mcp/trade", "/mcp", "/hook/kol", "/hook/x", "/hook/chain"):   # and the right key opens none of them
@@ -271,13 +279,61 @@ class Asistent(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("/hook/x?key=***", body)
         self.assertNotIn("hook-key-0123456789", body)
-        self.assertEqual(asi.redact(f"a {SHA} b".encode()), b"a *** b")
+        self.assertEqual(asi.redact(b'"/hook/x?key=ab+c/d==" &amp;token=t1&amp;q=x'), b'"/hook/x?key=***" &amp;token=***&amp;q=x')
 
-    def test_log_is_bounded(self):
+    def test_a_page_never_answers_a_guess(self):
+        """Text the caller typed or somebody stored looks the same whether it is a password of the server or not."""
+        os.environ.update(UI_PASS_JURE="correct-horse-9", UI_PASSWORD="shared-pw-77", UI_TEST_PASSWORD="gledam-1234",
+                          SMTP_PASSWORD="posta-tajna-5", KOL_HOOK_KEY="hook-key-0123456789")
+        right = ("correct-horse-9", "shared-pw-77", "gledam-1234", "posta-tajna-5", "hook-key-0123456789", SHA)
+        for path in ("/trazi?q=", "/zahtjevi?ok="):
+            for pw in right:
+                wrong = pw[:-1] + ("8" if pw[-1] != "8" else "1")
+                a, b = (self.call(path + g) for g in (pw, wrong))
+                self.assertEqual((a[0], b[0]), (200, 200))
+                self.assertIn(wrong, b[2])
+                self.assertEqual(a[2].count(pw), b[2].count(wrong), path)
+        landing.submit({"name": "correct-horse-9", "contact": "a@example.com"}, "9.9.9.9")
+        self.assertIn("correct-horse-9", self.call("/zahtjevi")[2])
+
+    def test_no_open_page_prints_a_key(self):
+        """Masking by value is gone, so every open page is read with a marked value behind every key's name."""
+        import urllib.request
+        names = set()
+        for f in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True):
+            if os.sep + "tests" + os.sep not in f:
+                with open(f, encoding="utf-8") as h:
+                    names |= set(re.findall(r"environ(?:\.get\(|\[)\s*[\"']([A-Z0-9_]+)[\"']", h.read()))
+        names = {n for n in names if re.search(r"KEY|SECRET|TOKEN|PASS|DSN|PRIVATE|RPC", n)} - {"ASISTENT_KEY_SHA256", "SENTRY_DSN"}
+        self.assertGreater(len(names), 10)
+        os.environ.update({n: f"https://x.invalid/tajna-{n}" if "RPC" in n else f"tajna-{n}" for n in names},
+                          RENDER_EXTERNAL_URL="https://site.example.com")
+        with mock.patch.object(urllib.request, "urlopen", side_effect=OSError("offline")), \
+                mock.patch.object(self.ui, "build_in_child", side_effect=lambda p: self.ui.build(p, {})):
+            for p in PAGES:
+                for _ in range(100):                                # 503: a heavy page still being built
+                    code, _, body = self.call(p)
+                    self.assertNotIn("tajna-", body, p)
+                    if code != 503:
+                        break
+                    time.sleep(.05)
+                self.assertNotEqual(code, 503, p)
+
+    def test_reads_and_empty_posts_never_push_a_change_out(self):
         with mock.patch.object(asi, "LOG_MAX", 5):
+            self.assertEqual(self.call("/zahtjevi/pozivnica/jednokratni", "POST")[0], 303)
+            for i in range(9):
+                self.call("/nema-toga")
+                self.call("/nema-toga", "POST")
+                self.call(f"/zahtjevi/{900 + i}/odbij", "POST")     # allowed, but there is no such request
+            self.log()
+            self.assertEqual([r[1:] for r in asi.zadnje(99, promjene=True)], [("POST", "/zahtjevi/pozivnica/jednokratni", 303)])
+            self.assertIn(len(asi.zadnje(99, promjene=False)), (5, 6))   # +1 until the next use cuts it
             for _ in range(9):
-                asi.status(asi.zapisi("GET", "/x"), 200)
-        self.assertEqual(len(self.log()), 5)
+                asi.zapisi("POST", "/zahtjevi/1/odbij", promjena=True)   # the outcome was never written down
+            self.assertEqual(len(asi.zadnje(99, promjene=True)), 6)
+        html = asi.html()
+        self.assertLess(html.index("Zadnje promjene (6)"), html.index("Zadnje upotrebe ("))
 
 
 if __name__ == "__main__":

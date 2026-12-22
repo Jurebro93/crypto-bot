@@ -701,8 +701,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._asistent_kraj(429 if got == "previse" else 401, "previše pokušaja" if got == "previse" else "krivi ključ")
         self.who, self.role = asi.IME, "admin"
         post = self.command == "POST"
-        rid = asi.zapisi(self.command, path)
-        self._asistent_status = None
+        rid = asi.zapisi(self.command, path, promjena=post and asi.post_ok(raw))
+        self._asistent_status, promjena = None, False
         try:
             if self.command not in ("GET", "HEAD", "POST") or not (asi.post_ok(raw) if post else asi.get_ok(path)):
                 return self._asistent_kraj(403, "asistent ovo ne smije")
@@ -713,10 +713,13 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 from ui import landing
                 self._read_body(10_000)
-                self._redirect(landing.admin_post(raw, asi.IME, {}, admin=True))
+                promjena = True   # also when it breaks half way: the record then stays among the changes
+                loc = landing.admin_post(raw, asi.IME, {}, admin=True)
+                promjena = "?ok=" in loc   # without it nothing was changed (unknown or already handled request)
+                self._redirect(loc)
             return True
         finally:
-            asi.status(rid, self._asistent_status)
+            asi.status(rid, self._asistent_status, promjena)
 
     def _asistent_kraj(self, code, text):
         if self.command == "POST":   # taken off the wire only so that the answer is not lost when the connection closes

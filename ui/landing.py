@@ -939,18 +939,18 @@ def submit(form, ip=""):
             dup = con.execute("SELECT id FROM access_requests WHERE contact=? AND status='novi'", (contact,)).fetchone()
             if dup:
                 return True, None
-            cur = con.execute("INSERT INTO access_requests (ts, name, contact, experience, interest, source, ip) "
-                              "VALUES (?,?,?,?,?,?,?)",
-                              (int(now), name, contact, (form.get("experience") or "")[:20],
-                               (form.get("interest") or "").strip()[:600], (form.get("src") or "")[:40], ip[:64]))
-            obavijesti.dodaj(con, "zahtjev", cur.lastrowid, now)   # 22.12.: the owner's notice, sent by its own thread
+            cur = obavijesti.spremi(   # 22.12.: stored with the owner's notice, which its own thread sends
+                con, "INSERT INTO access_requests (ts, name, contact, experience, interest, source, ip) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (int(now), name, contact, (form.get("experience") or "")[:20], (form.get("interest") or "").strip()[:600],
+                 (form.get("src") or "")[:40], ip[:64]), "zahtjev", now)
             con.commit()
         finally:
             con.close()
     except sqlite3.OperationalError as e:
         print(f"zahtjev za pristup nije spremljen: {e}", flush=True)
         return False, "Zahtjev trenutno nije moguće spremiti. Pokušaj ponovno za par minuta."
-    print(f"pristup: zahtjev za pristup od {name}", flush=True)
+    print(f"pristup: novi zahtjev za pristup #{cur.lastrowid}", flush=True)   # never the name (22.12.)
     return True, None
 
 
@@ -966,7 +966,7 @@ def pending_count():
 
 
 def cekanje(con=None):
-    """22.12.: {"n", "stvarno", "najstariji", "ocjene": {id: [reasons]}} of the requests that wait for an answer
+    """22.12.: {"n", "zbroj", "najstariji", "ocjene": {id: [reasons]}} of the requests that wait for an answer
     (ui/robot: a hint from the stored fields). Every stored request counts for "many at once", also a handled one."""
     from ui import robot
     own = con is None
@@ -978,7 +978,7 @@ def cekanje(con=None):
             con.close()
     oc = robot.procijeni([r for r in rows if r["source"] != "ručno"])   # a hand-made invite is not a form
     novi = [r for r in rows if r["status"] == "novi"]
-    return {"n": len(novi), "stvarno": sum(not oc.get(r["id"]) for r in novi),
+    return {"n": len(novi), "zbroj": robot.zbroj(robot.ocjena(oc.get(r["id"])) for r in novi),
             "najstariji": min((r["ts"] for r in novi if r["ts"]), default=None), "ocjene": oc}
 
 
@@ -992,8 +992,7 @@ def cekanje_recenica(c=None):
         return "Trenutno nitko ne čeka odgovor."
     dana = int((time.time() - c["najstariji"]) // 86400) if c["najstariji"] else 0
     old = f"{dana} {'dan' if dana % 10 == 1 and dana % 100 != 11 else 'dana'}" if dana else "manje od jednog dana"
-    return (f"Zahtjeva koji čekaju odgovor: {c['n']}. Izgleda stvarno: {c['stvarno']}, izgleda kao robot: "
-            f"{c['n'] - c['stvarno']}. Najstariji čeka {old}.")
+    return f"Zahtjeva koji čekaju odgovor: {c['n']}. {c['zbroj']}. Najstariji čeka {old}."
 
 
 EXP = {"pocetnik": "tek počinje", "povremeno": "povremeno", "aktivno": "aktivno, memecoini", "profi": "svaki dan"}
@@ -1123,7 +1122,7 @@ def admin_page(qs, user, admin=False):
     b = ["<h1>Pozivnice i zahtjevi</h1>"]
     if qs.get("ok"):
         b.append(f"<div class=card style='border-color:var(--good)'>✅ {esc(qs['ok'])}</div>")
-    from ui import obavijesti
+    from ui import obavijesti, robot
     novi = cek["n"]
     b.append(f"<p class=lead id=ceka><b>{esc(cekanje_recenica(cek))}</b></p>" + obavijesti.stanje_html())
     if novi:
@@ -1167,7 +1166,8 @@ def admin_page(qs, user, admin=False):
             act = f"<span class=mut>{esc(r['handled_by'] or '')}</span>"
         why = cek["ocjene"].get(r["id"])
         look = ("<span class=mut>–</span>" if why is None else "<span class='b good'>izgleda stvarno</span>" if not why else
-                f"<span class='b warn'>izgleda kao robot</span><br><span class=mut style='white-space:normal;"
+                f"<span class='b{'' if robot.ocjena(why) == robot.NESIGURNO else ' warn'}'>{robot.OZNAKA[robot.ocjena(why)]}"
+                f"</span><br><span class=mut style='white-space:normal;"
                 f"font-size:12px'>{esc(', '.join(why))}</span>")
         out.append([ago(r["ts"]), f"<b>{esc(r['name'])}</b> <span class=mut>#{r['id']}</span>", look, esc(r["contact"]), esc(EXP.get(r["experience"], "–")),
                     f"<span style='white-space:normal'>{esc(r['interest'] or '')}</span>",
@@ -1227,14 +1227,14 @@ def admin_post(path, user, form=None, admin=False):
             members.connect().close()
             tok = members.single(con, user)
             now = int(time.time())
-            con.execute("INSERT INTO access_requests (ts, name, contact, source, status, handled_by, handled_ts, invite) "
-                        "VALUES (?,?,?,?,?,?,?,?)",
+            cur = con.execute("INSERT INTO access_requests (ts, name, contact, source, status, handled_by, handled_ts, "
+                              "invite) VALUES (?,?,?,?,?,?,?,?)",
                               (now, name, (form or {}).get("contact", "").strip()[:120], "ručno", "pozvan", user, now,
                                tok))
             con.commit()
         finally:
             con.close()
-        print(f"pristup: {user} ručna pozivnica za {name}", flush=True)
+        print(f"pristup: {user} ručna pozivnica, zahtjev #{cur.lastrowid}", flush=True)
         return f"/zahtjevi?ok={quote(f'Pozivnica za {name} je spremna: pošalji je ispod.')}#pozivnice"
     m = re.fullmatch(r"/zahtjevi/(\d+)/(pozovi|odbij)", path)
     if not m:
