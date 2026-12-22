@@ -1,0 +1,475 @@
+"""22.12.2026, offline: the three checks on the app's token page (ui/tokenprovjere, topcheck/promet, topcheck/jupred).
+
+  - traffic: flagged, real and silent cases by the rules of topcheck/safety; a crash is never told as circular volume;
+    another check's warning is never contradicted; one row a token a day, bounded, the price a day later;
+  - round trip: what is sent to Jupiter, cache, one at a time, the hour's caps, 429 and its back-off, the queue shared
+    with run_top.py across processes, no route, impossible answers, no transaction anywhere;
+  - namesake: after the page, never in it; a second visitor waits for the running look-up; failures are silent;
+  - the page and the two endpoints: both languages, no limits in the text, login, Origin and form token.
+
+    python3 -m unittest tests.test_tokenprovjere_offline
+"""
+import email.message
+import importlib
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+
+from event_calendar import http  # noqa: E402
+from league import namesake  # noqa: E402
+from topcheck import jupred as J, promet as P, safety, store  # noqa: E402
+from ui import i18n, tokenprovjere as TP  # noqa: E402
+
+MINT = "Q9CzZ4iT5XTkrMq18opv2WB1PFEmtu7yJZ1Sr4sTpump"
+VELIKI = "GtDZKAqvMZMnti46ZewMiXCa4oXF4bZxwQPoKzXPFxZn"
+NOW = 1_797_000_000
+LIMITI = re.compile(r"granic|limit|threshold|wash|/100", re.I)
+
+
+def par(liq=60_000, h1=(120, 100, 9_000.0), h24=(1500, 1400, 120_000.0), chg=None, mint=MINT, cijena="0.0004", mcap=400_000):
+    return {"baseToken": {"address": mint, "symbol": "FROG", "name": "Giga Frog"}, "chainId": "solana",
+            "priceUsd": cijena, "marketCap": mcap, "liquidity": {"usd": liq} if liq is not None else None,
+            "txns": {"h1": {"buys": h1[0], "sells": h1[1]}, "h24": {"buys": h24[0], "sells": h24[1]}},
+            "volume": {"h1": h1[2], "h24": h24[2]}, "priceChange": chg or {"h1": 3, "h6": 5, "h24": 10}}
+
+
+class Promet(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.db = os.path.join(self.d, "topcheck.db")
+        store.connect(self.db).close()
+
+    def tearDown(self):
+        shutil.rmtree(self.d)
+
+    def test_the_same_rules_as_the_safety_check(self):
+        for p in (par(), par(h1=(100, 90, 1.6e6)), par(h24=(9, 9, 13e6)), par(h1=(200, 200, 9e3), h24=(2000, 2000, 1e5)),
+                  par(h1=(400, 300, 2_000.0)), par(h1=(0, 0, 0.0)), None):
+            st, _k, text = safety.pair_volume(p)
+            self.assertEqual(safety.volume_check(p), (st, text))
+
+    def test_verdicts(self):
+        for p, ocjena, vrsta in (
+                (par(), "stvaran", ""),
+                (par(h1=(100, 90, 1.8e6)), "vrti", "sat"),
+                (par(h24=(900, 900, 15e6)), "vrti", "dan"),
+                (par(h1=(200, 200, 9e3), h24=(2000, 2000, 1e5)), "vrti", "par"),
+                (par(h1=(400, 300, 2_000.0)), "vrti", "sitno"),
+                (par(h1=(3, 2, 90.0)), "nejasno", ""),                      # too few trades to call it real
+                (par(liq=None), "nejasno", ""),                             # still on its curve: nothing to compare with
+                (par(h1=(0, 0, 0.0), h24=(0, 0, 0.0)), "nejasno", "")):
+            o = P.ocijeni(p)
+            self.assertEqual((o["ocjena"], o["vrsta"]), (ocjena, vrsta))
+        self.assertIsNone(P.ocijeni(None))
+
+    def test_a_crash_is_not_circular_volume(self):
+        for ch in ({"h24": -99.5}, {"h1": 16, "h6": -99.9}, {"h1": -71}):
+            self.assertEqual(P.ocijeni(par(liq=1_200, h24=(900, 700, 587_000.0), h1=(1, 1, 5.0), chg=ch))["ocjena"], "nejasno")
+        self.assertEqual(P.ocijeni(par(h1=(400, 300, 2_000.0), chg={"h24": -80}))["ocjena"], "vrti")   # tiny trades stay
+
+    def test_never_contradicts_another_check(self):
+        top = {"safety": {"checks": {"volumen": ["warn", "x"]}}}
+        self.assertEqual(P.ocijeni(par(), top)["ocjena"], "nejasno")
+        self.assertEqual(P.ocijeni(par(), None, 50)["ocjena"], "nejasno")
+        self.assertEqual(P.ocijeni(par(), {"safety": {"checks": {"volumen": ["ok", "x"]}}}, 5)["ocjena"], "stvaran")
+
+    def rows(self):
+        con = sqlite3.connect(self.db)
+        try:
+            return con.execute("SELECT token, ocjena, cijena, ts24, cijena24 FROM promet_ocjena ORDER BY ts").fetchall()
+        finally:
+            con.close()
+
+    def test_one_row_a_day_and_bounded(self):
+        o = P.ocijeni(par())
+        self.assertTrue(P.zapisi(MINT, par(), o, NOW, self.db))
+        self.assertFalse(P.zapisi(MINT, par(), {**o, "ocjena": "vrti"}, NOW + 60, self.db))    # the first one stays
+        self.assertFalse(P.zapisi(VELIKI, par(cijena=None), o, NOW, self.db))                 # no price, no measurement
+        self.assertEqual([r[:3] for r in self.rows()], [(MINT, "stvaran", 0.0004)])
+        with mock.patch.object(P, "KEEP_N", 3):
+            for i in range(1, 6):
+                P.zapisi(MINT, par(), o, NOW + i * 86400, self.db)
+        self.assertEqual(len(self.rows()), 3)
+        P.zapisi(MINT, par(), o, NOW + 200 * 86400, self.db)
+        self.assertEqual(len(self.rows()), 1)
+
+    def test_never_creates_the_database(self):
+        p = os.path.join(self.d, "nema.db")
+        self.assertFalse(P.zapisi(MINT, par(), P.ocijeni(par()), NOW, p))
+        self.assertEqual((P.popuni(NOW, p), P.usporedi(p), os.path.exists(p)), (0, {}, False))
+
+    def test_the_price_a_day_later(self):
+        P.zapisi(MINT, par(), {"ocjena": "vrti", "vrsta": "sat"}, NOW, self.db)
+        P.zapisi(VELIKI, par(), {"ocjena": "stvaran", "vrsta": ""}, NOW, self.db)
+        zvano = []
+
+        def dohvat(_c, adrese):
+            zvano.append(adrese)
+            return [par(mint=VELIKI, cijena="0.0006")]
+        self.assertEqual(P.popuni(NOW + 23 * 3600, self.db, dohvat), 0)                  # not due yet
+        self.assertEqual(P.popuni(NOW + 31 * 3600, self.db, dohvat), 0)                  # too late: never a wrong hour
+        self.assertEqual(zvano, [])
+        self.assertEqual(P.popuni(NOW + 25 * 3600, self.db, lambda *_a: []), 0)          # an empty answer kills nobody
+        self.assertEqual(P.popuni(NOW + 25 * 3600, self.db, dohvat), 2)
+        self.assertEqual(P.popuni(NOW + 25 * 3600, self.db, dohvat), 0)
+        self.assertEqual(len(zvano), 1)
+        u = P.usporedi(self.db)
+        self.assertEqual((u["vrti"]["nestalo"], u["vrti"]["pola"]), (1, 1.0))
+        self.assertAlmostEqual(u["stvaran"]["medijan"], 0.5)
+
+    def test_page_view_writes_in_the_background_once(self):
+        with mock.patch.object(store, "DB", self.db), mock.patch.object(P, "_VIDEN", {}), \
+                mock.patch.object(P, "_ZADNJE", [NOW + 0.0]):
+            t = P.zabiljezi(MINT, par(), P.ocijeni(par()), NOW)
+            t.join(5)
+            self.assertIsNone(P.zabiljezi(MINT, par(), P.ocijeni(par()), NOW + 5))
+        self.assertEqual(len(self.rows()), 1)
+
+    def test_text(self):
+        with mock.patch.object(P, "zabiljezi"):
+            for p, hr, en in ((par(), "Promet izgleda stvaran.", "The trading looks real."),
+                              (par(h1=(100, 90, 1.8e6)), "Promet se vrti u krug.", "The volume goes round"),
+                              (par(h1=(400, 300, 2_000.0)), "Promet izgleda umjetno.", "The trading looks artificial.")):
+                h = TP.promet_html(MINT, p)
+                for x in (hr, en, "ne vidimo tko trguje", "do not see who is trading"):
+                    self.assertIn(x, h)
+                self.assertIsNone(LIMITI.search(h))
+            self.assertIn(">Promet se vrti u krug.</b> U zadnjem satu protrgovano je oko 30 puta", TP.promet_html(MINT, par(h1=(100, 90, 1.8e6))))
+            self.assertEqual(TP.promet_html(MINT, par(h1=(1, 1, 5.0))), "")
+            self.assertEqual(TP.promet_html(MINT, None), "")
+        with mock.patch.object(P, "ocijeni", side_effect=RuntimeError("x")), mock.patch("builtins.print"):
+            self.assertEqual(TP.promet_html(MINT, par()), "")
+
+
+class Jupiter:
+    """A stand-in for event_calendar.http.get_json: a pool that takes 10 % on each side."""
+
+    def __init__(self, *greske, udio=0.9):
+        self.greske, self.udio, self.urls = list(greske), udio, []
+
+    def __call__(self, url, **kw):
+        self.urls.append(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)))
+        g = self.greske.pop(0) if self.greske else None
+        if isinstance(g, int):
+            raise urllib.error.HTTPError(url, g, "x", email.message.Message(), None)
+        if isinstance(g, Exception):
+            raise g
+        if g is not None:
+            return g
+        return {"outAmount": str(int(int(self.urls[-1]["amount"]) * self.udio))}
+
+
+class Natrag(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        J._MEM.clear()
+        J._PO.clear()
+        self.spava = []
+        for p in (mock.patch.object(http, "GATE_DIR", self.d), mock.patch.object(J.time, "sleep", self.spava.append),
+                  mock.patch("builtins.print")):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(shutil.rmtree, self.d)
+        self.addCleanup(J._MEM.clear)
+        self.addCleanup(J._PO.clear)
+
+    def pitaj(self, jup, *a, **kw):
+        with mock.patch.object(http, "get_json", jup):
+            return J.natrag(*a, **kw)
+
+    def test_round_trip_in_dollars(self):
+        jup = Jupiter()
+        r = self.pitaj(jup, MINT, 500, "Ana")
+        self.assertEqual((r["stanje"], round(r["natrag"])), ("ok", 405))
+        self.assertEqual([(u["inputMint"], u["outputMint"], u["amount"]) for u in jup.urls],
+                         [(J.USDC, MINT, "500000000"), (MINT, J.USDC, "450000000")])
+        self.pitaj(jup, MINT, 500, "Marko")
+        self.assertEqual(len(jup.urls), 2)                      # the minute's cache
+        self.pitaj(jup, MINT, 500, "Ana", now=time.time() + 61)
+        self.assertEqual(len(jup.urls), 4)
+
+    def test_bad_input_makes_no_call(self):
+        jup = Jupiter()
+        for m, i in ((MINT, 250), (MINT, 0), ("0x" + "a" * 40, 100), ("", 100), (None, 100), (J.WSOL, 100), (J.USDC, 100),
+                     (MINT + "&x=1", 100)):
+            self.assertEqual(self.pitaj(jup, m, i)["stanje"], "neispravno")
+        self.assertEqual(jup.urls, [])
+
+    def test_answers_that_are_no_number(self):
+        for greske, stanje in (([400], "nema_kupnje"), ([None, 400], "nema_prodaje"), ([{"outAmount": "0"}], "nema_kupnje"),
+                               ([TimeoutError()], "greska"), ([None, 500], "greska"), ([[]], "greska"),
+                               ([None, {"outAmount": "900000000"}], "greska")):     # more back than paid
+            J._MEM.clear()
+            self.assertEqual(self.pitaj(Jupiter(*greske), MINT, 500)["stanje"], stanje, greske)
+            with open(os.path.join(self.d, "jupiter-ponude"), "w"):
+                pass
+        self.assertNotIn((MINT, 500), J._MEM)                   # a failure is not kept
+
+    def test_429_stops_the_visitors_longer_each_time(self):
+        jup = Jupiter(429)
+        self.assertEqual(self.pitaj(jup, MINT, 100)["stanje"], "zauzet")
+        self.assertEqual(self.pitaj(jup, MINT, 100)["stanje"], "zauzet")
+        self.assertEqual(len(jup.urls), 1)                      # the second one did not ask
+        t = time.time()
+        for sek in (120, 240, 480, 900, 900):
+            J.odbijen(t)
+            t += sek - 1
+            self.assertIsNone(J.mjesto(1, 6, t))
+            t += 2
+            self.assertIsNotNone(J.mjesto(1, 6, t))
+        J.proslo()
+        J.odbijen(t)
+        self.assertIsNotNone(J.mjesto(1, 6, t + 61))            # after an answer it starts from a minute again
+
+    def test_the_queue(self):
+        self.assertEqual(J.mjesto(2, 6, NOW), 0.0)
+        self.assertEqual(J.mjesto(1, None, NOW), 6.0)           # run_top waits for its turn ...
+        self.assertIsNone(J.mjesto(2, 6, NOW))                  # ... and a visitor does not queue up behind it
+        self.assertEqual(J.mjesto(1, None, NOW), 9.0)           # nor did he take a place
+        J.odbijen(NOW)
+        self.assertEqual(J.mjesto(1, None, NOW + 20), 0.0)      # a pause is for visitors only
+        self.assertEqual(J.mjesto(1, None, NOW - 9000), 0.0)    # a clock that jumped does not stop the safety test
+
+    def test_another_process_sees_the_same_queue(self):
+        self.assertEqual(J.mjesto(2, 6, NOW), 0.0)
+        out = subprocess.run([sys.executable, "-c", f"from topcheck import jupred as J; print(J.mjesto(1, None, {NOW}))"],
+                             cwd=ROOT, env={**os.environ, "HTTP_GATE_DIR": self.d}, capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.stdout.strip(), "6.0", out.stderr)
+
+    def test_run_top_uses_the_queue(self):
+        import run_top
+        J.mjesto(2, 6)
+        with mock.patch.object(http, "get_json", Jupiter()), mock.patch.object(run_top, "_LAST_JUP", [0.0]):
+            run_top._jup({"inputMint": "a", "outputMint": "b", "amount": 5})
+        self.assertTrue(4 < self.spava[-1] <= 6)
+        with mock.patch.object(http, "get_json", Jupiter(429)), self.assertRaises(run_top.JupiterBusy):
+            run_top._jup({"inputMint": "a", "outputMint": "b", "amount": 5})
+        self.assertEqual(self.pitaj(Jupiter(), MINT, 100)["stanje"], "zauzet")
+
+    def test_no_queue_file_no_visitor_call(self):
+        jup = Jupiter()
+        with mock.patch.object(http, "GATE_DIR", os.path.join(self.d, "x\0")), mock.patch.object(J, "_stanje", side_effect=OSError):
+            self.assertEqual(self.pitaj(jup, MINT, 100)["stanje"], "greska")
+            import run_top
+            with mock.patch.object(http, "get_json", jup):
+                self.assertIn("outAmount", run_top._jup({"inputMint": "a", "outputMint": "b", "amount": 5}))
+        self.assertEqual(len(jup.urls), 1)
+
+    def test_hour_caps(self):
+        jup, t = Jupiter(), time.time()
+        with mock.patch.object(J, "mjesto", return_value=0.0):
+            for i in range(J.KORISNIK_H):
+                self.assertEqual(self.pitaj(jup, MINT, 100, "Ana", now=t + i * 61)["stanje"], "ok")
+            t1 = t + J.KORISNIK_H * 61
+            self.assertEqual(self.pitaj(jup, MINT, 100, "Ana", now=t1)["stanje"], "previse")
+            self.assertEqual(self.pitaj(jup, MINT, 100, "Marko", now=t1)["stanje"], "ok")
+            self.assertEqual(self.pitaj(jup, MINT, 100, "Ana", now=t + 3700)["stanje"], "ok")
+            J._PO.clear()
+            with mock.patch.object(J, "UKUPNO_H", 1):
+                J._MEM.clear()
+                self.assertEqual(self.pitaj(jup, MINT, 100, "Ana", now=t1)["stanje"], "ok")
+                self.assertEqual(self.pitaj(jup, MINT, 500, "Marko", now=t1)["stanje"], "previse")
+
+    def test_a_refusal_without_a_call_costs_nothing(self):
+        with mock.patch.object(J, "mjesto", return_value=None):
+            self.assertEqual(self.pitaj(Jupiter(), MINT, 100, "Ana")["stanje"], "zauzet")
+        self.assertEqual([len(q) for q in J._PO.values()], [0, 0])
+
+    def test_one_at_a_time(self):
+        with J._JEDAN:
+            self.assertEqual(self.pitaj(Jupiter(), MINT, 100)["stanje"], "ceka")
+        self.assertEqual(self.pitaj(Jupiter(), MINT, 100)["stanje"], "ok")
+
+    def test_quotes_only(self):
+        for ime in ("topcheck/jupred.py", "ui/tokenprovjere.py"):
+            with open(os.path.join(ROOT, ime), encoding="utf-8") as f:
+                src = f.read()
+            self.assertIsNone(re.search(r"^\s*(from|import) trade|PRIVATE_KEY|/swap/v1/swap|JUP_API_KEY", src, re.M))
+
+    def test_text(self):
+        with mock.patch.object(http, "get_json", Jupiter()):
+            hr = TP.natrag({"m": MINT, "i": "500"}, "Ana")
+            tok = i18n.LANG.set("en")
+            try:
+                en = TP.natrag({"m": MINT, "i": "500"}, "Ana")
+                krivo = TP.natrag({"m": MINT, "i": "5e9"}, "Ana")
+            finally:
+                i18n.LANG.reset(tok)
+        for x in ("Ako sad kupiš za 500\u00a0$ i prodaš po sadašnjoj cijeni, vrati ti se oko 405\u00a0$.", "Oko 95\u00a0$ ode",
+                  "Nije uračunato: mrežna naknada", "nije prognoza ni financijski savjet"):
+            self.assertIn(x, hr)
+        for x in ("you get about $405 back", "Not included", "not a forecast or financial advice"):
+            self.assertIn(x, en)
+        self.assertIn("We cannot calculate", krivo)
+        with mock.patch.object(J, "natrag", return_value={"stanje": "zauzet"}):
+            self.assertIn("Jupiter je zauzet, probaj za minutu.", TP.natrag({}, None))
+        with mock.patch.object(J, "natrag", side_effect=RuntimeError):
+            self.assertIn("probaj kasnije", TP.natrag({}, None))
+        self.assertEqual(set(TP.T["hr"]), set(TP.T["en"]))
+
+    def test_no_button_without_a_market_or_off_solana(self):
+        self.assertEqual(TP.natrag_mjesto(MINT, par()).count("<button"), 3)
+        self.assertEqual(TP.natrag_mjesto(MINT, None), "")
+        self.assertEqual(TP.natrag_mjesto("0x" + "a" * 40, par()), "")
+
+
+class Dvojnik(unittest.TestCase):
+    def setUp(self):
+        for d in (TP._IMA, TP._TRAZI, namesake._CACHE):
+            d.clear()
+            self.addCleanup(d.clear)
+        self.trazi = mock.Mock(return_value=[{**par(mint=VELIKI, liq=900_000, mcap=30e6), "url": "u"}])
+        for p in (mock.patch.object(namesake, "_pairs", self.trazi), mock.patch("builtins.print"),
+                  mock.patch("ui.evidence.live_pair", return_value=par())):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_the_line(self):
+        h = TP.dvojnik(MINT)
+        for x in ("Postoji puno veći token istog imena: provjeri adresu.", "Giga Frog (FROG) vrijedi oko 30,0M\u00a0$",
+                  "a ovaj oko 400k\u00a0$", f'href="/token/{VELIKI}"'):
+            self.assertIn(x, h)
+        TP.dvojnik(MINT)
+        self.assertEqual(self.trazi.call_count, 1)
+        tok = i18n.LANG.set("en")
+        try:
+            self.assertIn("much bigger token with the same name", TP.dvojnik(MINT))
+        finally:
+            i18n.LANG.reset(tok)
+
+    def test_names_are_escaped(self):
+        self.trazi.return_value[0]["baseToken"]["name"] = "<img src=x>"
+        self.assertNotIn("<img", TP.dvojnik(MINT))
+
+    def test_nothing_to_say(self):
+        self.trazi.return_value = []
+        self.assertEqual(TP.dvojnik(MINT), "")
+        TP.dvojnik(MINT)
+        self.assertEqual(self.trazi.call_count, 1)              # "none" is remembered too
+        self.assertEqual(TP.dvojnik("0x1"), "")
+
+    def test_a_failure_rests_a_minute_then_tries_again(self):
+        self.trazi.side_effect = OSError("down")
+        self.assertEqual((TP.dvojnik(MINT), TP.dvojnik(MINT), self.trazi.call_count), ("", "", 1))
+        self.trazi.side_effect = None
+        TP._TRAZI[MINT] = (time.monotonic() - 61, TP._TRAZI[MINT][1])
+        self.assertIn("provjeri adresu", TP.dvojnik(MINT))
+
+    def test_a_slow_search_never_holds_the_request_and_is_shared(self):
+        pusti, par_ = threading.Event(), self.trazi.return_value
+        self.trazi.side_effect = lambda _s: (pusti.wait(10), par_)[1]
+        with mock.patch.object(TP, "IME_ROK_S", 0.05):
+            self.assertEqual(TP.dvojnik(MINT), "")
+        out = []
+        t = threading.Thread(target=lambda: out.append(TP.dvojnik(MINT)))
+        t.start()
+        time.sleep(0.05)
+        pusti.set()
+        t.join(5)
+        self.assertIn("provjeri adresu", out[0])                # the second visitor waited for the same look-up
+        self.assertEqual(self.trazi.call_count, 1)
+
+    def test_place_only_where_a_mix_up_is_possible(self):
+        self.assertIn("/token-provjera/ime?m=" + MINT, TP.dvojnik_mjesto(MINT, "FROG", 400_000))
+        for a in ((MINT, "FROG", 5e6), (MINT, "", 4e5), (MINT, "FROG", None), ("0x1", "FROG", 4e5)):
+            self.assertEqual(TP.dvojnik_mjesto(*a), "")
+
+
+class Stranica(unittest.TestCase):
+    def test_inside_the_blocks_of_the_page(self):
+        import test_tokeni_offline as TT
+        klasa = next(v for v in vars(TT).values() if isinstance(v, type) and hasattr(v, "_render"))
+        with mock.patch.object(P, "zabiljezi"), mock.patch.object(namesake, "_pairs", side_effect=AssertionError("mreža")), \
+                mock.patch.object(J, "_ponuda", side_effect=AssertionError("mreža")):
+            _t, h = klasa._render(klasa())
+        mk = h[h.index('<section class="tkp-mk">'):h.index("<div class=tkv-t>")]
+        self.assertIn("id=tkx-natrag", mk)
+        self.assertLess(h.index("id=tkx-ime"), h.index('<section class="tkp-mk">'))
+        self.assertEqual(h.count("tkx-ime')"), 1)
+        with mock.patch.object(TP, "_par", side_effect=RuntimeError), mock.patch("builtins.print"), \
+                mock.patch.object(P, "zabiljezi"):
+            self.assertIn(">Provjera ruga<", klasa._render(klasa())[1])
+
+
+class Http(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import run_ui
+        from league import roles, store as lstore
+        cls.run_ui, cls.roles, cls.lstore = run_ui, roles, lstore
+        cls.env, cls.db = dict(os.environ), lstore.DB
+        cls.tmp = tempfile.mkdtemp()
+        lstore.DB = os.path.join(cls.tmp, "league.db")
+        os.environ.update(DATA_DIR=cls.tmp, UI_USERS="Ana", UI_PASS_ANA="anapw", UI_SNAP_DIR=os.path.join(cls.tmp, "snap"))
+        roles.reset_cache()
+        importlib.reload(run_ui)
+        cls.srv = run_ui.ThreadingHTTPServer(("127.0.0.1", 0), run_ui.Handler)
+        cls.srv.verbose = False
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.srv.server_address[1]}"
+        r = cls.zovi("/prijava", {"name": "Ana", "pw": "anapw", "next": "/"}, {"Origin": cls.base})
+        cls.kol = r[1]["Set-Cookie"].split(";")[0]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+        cls.lstore.DB = cls.db
+        os.environ.clear()
+        os.environ.update(cls.env)
+        cls.roles.reset_cache()
+        importlib.reload(cls.run_ui)
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    @classmethod
+    def zovi(cls, path, form=None, hdr=None):
+        class Ne(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a):
+                return None
+        req = urllib.request.Request(cls.base + path, headers=hdr or {},
+                                     data=urllib.parse.urlencode(form).encode() if form is not None else None)
+        try:
+            r = urllib.request.build_opener(Ne).open(req, timeout=60)
+        except urllib.error.HTTPError as e:
+            r = e
+        return r.status, r.headers, r.read().decode("utf-8", "replace")
+
+    def test_round_trip_needs_login_origin_and_token(self):
+        tok = self.run_ui.csrf_token(self.kol.split("=", 1)[1])
+        puno = {"m": MINT, "i": "500", "ajax": "1", "_csrf": tok}
+        with mock.patch.object(J, "natrag", return_value={"stanje": "ok", "iznos": 500, "natrag": 369.0, "ts": NOW}) as n:
+            self.assertNotIn("369", self.zovi(TP.NATRAG, puno, {"Origin": self.base})[2])
+            self.assertEqual(self.zovi(TP.NATRAG, puno, {"Cookie": self.kol})[0], 403)
+            self.assertEqual(self.zovi(TP.NATRAG, puno, {"Cookie": self.kol, "Origin": "https://evil.example"})[0], 403)
+            self.assertEqual(self.zovi(TP.NATRAG, {**puno, "_csrf": "x"}, {"Cookie": self.kol, "Origin": self.base})[0], 403)
+            n.assert_not_called()
+            kod, _h, body = self.zovi(TP.NATRAG, puno, {"Cookie": self.kol, "Origin": self.base})
+            self.assertEqual((kod, "369" in body, "<html" in body), (200, True, False))
+            n.assert_called_once_with(MINT, 500, "Ana")
+            del puno["ajax"]                                       # without scripts: a page with the answer
+            kod, _h, body = self.zovi(TP.NATRAG, puno, {"Cookie": self.kol, "Origin": self.base})
+            self.assertEqual((kod, "369" in body, "<html" in body), (200, True, True))
+
+    def test_namesake_needs_login(self):
+        with mock.patch.object(TP, "dvojnik", return_value="<p>RED</p>"):
+            self.assertNotIn("RED", self.zovi(f"{TP.IME}?m={MINT}")[2])
+            self.assertEqual(self.zovi(f"{TP.IME}?m={MINT}", None, {"Cookie": self.kol})[::2], (200, "<p>RED</p>"))
+
+
+if __name__ == "__main__":
+    unittest.main()

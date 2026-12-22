@@ -1183,6 +1183,9 @@ class Handler(BaseHTTPRequestHandler):
             from ui import tokenstranica
             frag = tokenstranica.fb_fragment(self.user, qs.get("m", ""), qs.get("e", ""))
             return self._send(200, i18n.translate(frag).encode("utf-8"), translated=True)
+        if path == "/token-provjera/ime":   # 22.12. (ui/tokenprovjere): the namesake line of a token page, looked up
+            from ui import tokenprovjere    # after the page has opened; "" when there is nothing to say
+            return self._send(200, tokenprovjere.dvojnik(qs.get("m", "")).encode("utf-8"), translated=True)
         if path == "/upozorenja/gumb":   # 21.12. (upozorenja): the alert button of a token page, for this player;
             import upozorenja as upz   # empty while the switch is off or the page is not for this login
             from ui import upozorenja as upzui
@@ -1625,6 +1628,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._tokenstranica_post(path)
         if path in ("/upozorenja/ukljuci", "/upozorenja/iskljuci"):   # 21.12. (upozorenja): no cached page changes
             return self._upozorenja_post(path)
+        if path == "/token-provjera/natrag":   # 22.12. (ui/tokenprovjere): quotes only, no cached page changes
+            return self._natrag_post(path)
         pagecache.clear()   # a run or a trade changes what the pages show
         origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
         same_site = not origin or urlsplit(origin).netloc == self.headers.get("Host")
@@ -2152,6 +2157,26 @@ class Handler(BaseHTTPRequestHandler):
                                   + "#povratne")
         frag = tokenstranica.fb_fragment(self.user, mint, "" if ok else code)
         return self._send(200, i18n.translate(frag).encode("utf-8"), translated=True)
+
+    def _natrag_post(self, path):
+        """"Koliko dobijem natrag?" of a token page (ui/tokenprovjere.natrag): two free price quotes, never a
+        transaction. Logged-in only, a same-site Origin and the form token, like the token page's forms, so no other
+        site can use up a visitor's quotes. ajax=1: the answer alone; else a small page with it."""
+        from ui import tokenprovjere
+        form = dict(parse_qsl(self._read_body(2_000).decode("utf-8", "replace")))
+        origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
+        same_site = urlsplit(origin).netloc == self.headers.get("Host") if origin else not AUTH
+        want = csrf_token(self._session_value())
+        token_ok = not AUTH or bool(want) and hmac.compare_digest(form.get("_csrf", "").encode(), want.encode())
+        if not same_site or not token_ok:
+            print(f"csrf: odbijeno {self.who or '-'} POST {path} (origin={'da' if origin else 'prazan'})", flush=True)
+            self.send_response(403)
+            self.end_headers()
+            return
+        frag = tokenprovjere.natrag(form, self.who)
+        if form.get("ajax") != "1":
+            frag = page("Token", tokenprovjere.CSS + f"<div class=tkx>{frag}</div>", "/tokens")
+        return self._send(200, frag.encode("utf-8"), translated=True)
 
     def _upozorenja_post(self, path):
         """The two forms of the alerts (ui/upozorenja.post): 404 while the switch is off or the page is not for this
