@@ -597,7 +597,8 @@ class Loop(Base):
 
     def test_one_pass_requests_only_what_pages_read(self):
         d = tempfile.mkdtemp()
-        env = {"LONGTAIL_DIR": os.path.join(d, "lt"), "INSAJDERI_DB": os.path.join(d, "insajderi.db"), "DATA_DIR": d}
+        env = {"LONGTAIL_DIR": os.path.join(d, "lt"), "INSAJDERI_DB": os.path.join(d, "insajderi.db"), "DATA_DIR": d,
+               "LONGTAIL_OWN_FROM": "never"}
         n = int(time.time())
         gk = API({"L1": n - 40 * 60, "H1": n - 10 * 86400}, {"L1": [trade("t1", "W1", n - 40 * 60 + 10)]})
         logs = []

@@ -104,6 +104,9 @@ def count(con, table, where="1=1"):
 
 class Base(unittest.TestCase):
     def setUp(self):
+        env = mock.patch.dict(os.environ, {"LONGTAIL_OWN_FROM": "never"})    # the loop of the first key
+        env.start()
+        self.addCleanup(env.stop)
         paused.use(LT2_ON)
         self.addCleanup(paused.use, None)
         getattr(deep, "_CRASH_ERR", {}).clear()

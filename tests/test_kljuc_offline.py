@@ -53,7 +53,7 @@ class Cg:
         if "/ohlcv/" in path:
             before = int(re.search(r"before_timestamp=(\d+)", path).group(1)) if "before_timestamp" in path else self.clock()
             step = 60 if "/minute" in path else 3600 if "/hour" in path else 86400
-            n = 361 if step == 60 else 170 if step == 3600 else 9
+            n = 361 if step == 60 else 171 if step == 3600 else 9
             top = int(before) // step * step
             rows = [[top - i * step, 3e-5, 3e-5, 3e-5, 3e-5, 900.0] for i in range(1, n)]
             return io.BytesIO(json.dumps({"data": {"attributes": {"ohlcv_list": rows}}}).encode())
