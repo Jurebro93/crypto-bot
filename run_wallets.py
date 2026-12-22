@@ -12,6 +12,8 @@
     python3 run_wallets.py credits                 # Helius credits used by this module this month
     python3 run_wallets.py kopirljivost            # every wallet's / influencer's copyability at 5 / 30 / 120 s after the
                                                    # real cost (wallets/kopirljivost.py; --night: 01-06 Zagreb, once a day)
+    python3 run_wallets.py cekanje                 # does waiting for a price below his entry pay (wallets/cekanje.py): the
+                                                   # last result; --force: a pass now (at night); --job: the scheduler's nightly look
     python3 run_wallets.py kopija                  # what WE would have earned copying the proven wallets (wallets/kopija.py:
                                                    # walk-forward on the stored trades and prices, no network); --ako-nema:
                                                    # only when no result exists; --night: 01-06 Zagreb, once a day
@@ -414,6 +416,22 @@ def cmd_kopirljivost(a):
     kopirljivost.run(now=now, log=lambda m: print(m, flush=True))
 
 
+def cmd_cekanje(a):
+    """22.12. (vlasnik: "da, napravi mjerenje"): does waiting for a price below his entry beat buying at once
+    (wallets/cekanje.py); databases only, no API call, nothing trades on it. Without a flag: the last result's lines."""
+    from wallets import cekanje
+    log = lambda m: print(m, flush=True)   # noqa: E731
+    if not (a.job or a.force):
+        for x in cekanje.last_lines() or [cekanje.PREFIX + "još nema rezultata"]:
+            log(x)
+        return
+    try:
+        os.nice(max(0, 10 - os.nice(0)))
+    except OSError:
+        pass
+    (cekanje.job if a.job else cekanje.force)(log=log)
+
+
 def refresh_targets(con, limit):
     """The wallets worth keeping fresh for the copy measurement: the proven-twice list, then the copy ranking's proven
     and copyable wallets, best first, at most `limit`."""
@@ -544,6 +562,9 @@ def main(argv=None):
     kp.add_argument("--ako-nema", action="store_true", help="samo kad još nema spremljenog rezultata")
     kp.add_argument("--night", action="store_true", help="samo 01-06 po Zagrebu, jednom dnevno")
     kp.add_argument("--force", action="store_true")
+    ck = sub.add_parser("cekanje")
+    ck.add_argument("--job", action="store_true", help="pogled rasporeda: samo 01-06 po Zagrebu i samo kad je na redu")
+    ck.add_argument("--force", action="store_true", help="prolaz odmah, ručno (samo 01:00-05:45 po Zagrebu)")
     pv = sub.add_parser("povijest")
     pv.add_argument("--kind", choices=("day", "night"), default="day",
                     help="day: kratki prolaz (pass_max_s day, dan_udio dnevnog stropa); night: veliki prolaz")
@@ -552,7 +573,8 @@ def main(argv=None):
     a = p.parse_args(argv)
     {"harvest": cmd_harvest, "score": cmd_score, "top": cmd_top, "copy": cmd_copy, "wallet": cmd_wallet,
      "history": cmd_history, "label": cmd_label, "credits": cmd_credits, "dokazani": cmd_dokazani,
-     "rang": cmd_rang, "kopija": cmd_kopija, "kopirljivost": cmd_kopirljivost, "osvjezi": cmd_osvjezi, "povijest": cmd_povijest}[a.cmd](a)
+     "rang": cmd_rang, "kopija": cmd_kopija, "kopirljivost": cmd_kopirljivost, "cekanje": cmd_cekanje,
+     "osvjezi": cmd_osvjezi, "povijest": cmd_povijest}[a.cmd](a)
 
 
 if __name__ == "__main__":

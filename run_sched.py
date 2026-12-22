@@ -31,6 +31,8 @@ process that ends and gives its memory back; this process only keeps the clock. 
   svjedodzba7 kol/tjedan.py job once a day at 02:30 Zagreb: what a token cost 7 days after an influencer's call, free
                                 GeckoTerminal only, at most SVJEDODZBA_7D_NOC requests (default 0 = off), ends by 05:30; light
   tjedno  report/pregled.py job once a day at 04:30 Zagreb: the owner's weekly text, one closed week a night; light
+  cekanje run_wallets.py cekanje --job  every 60 min inside 01-06 Zagreb a look: does waiting for a dip below his entry
+                                pay (wallets/cekanje.py); nightly until complete, then weekly; takes heavy lane a itself
 
 8.12. (revizija 7.12.): learn, learn6, exits (refit), shadow, masovno, postai, corr, tokenstatus and kolfill are no longer
 scheduled (retired microcap jobs, off with the owner's focus switch since 15.11.; RETIRED keeps their commands). The
@@ -479,6 +481,11 @@ VAL2 = [
     # The owner's weekly text (report/pregled.py): our own databases read-only, no network, one small JSON a week, stops
     # by 05:45. Light until the first night's log line says how long it reads (else: the heavy lane).
     ("tjedno", daily_local, (["report/pregled.py", "job"], 4, True, 30), "report/pregled.py"),
+    # 22.12. (vlasnik: "da, napravi mjerenje"; wallets/cekanje.py): does waiting for a price below his entry beat buying
+    # at once. An hourly look inside 01-06 Zagreb that ends at once when nothing is due (nightly until one pass is
+    # complete, then weekly). Light here: the job itself takes heavy lane a, at most 15 min a start, and stops by 05:45.
+    # `every`, not daily_local: a restart by day must not count as the night's run.
+    ("cekanje", every, (["run_wallets.py", "cekanje", "--job"], 60.0, True, True), "wallets/cekanje.py"),
 ]
 
 
