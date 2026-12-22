@@ -240,6 +240,14 @@ class Asistent(unittest.TestCase):
         self.assertEqual(self.call("/zahtjevi/1/pozovi", "POST", key=None, body="", Cookie=cookie)[0], 403)
         self.assertEqual(landing.pending_count(), 1)
 
+    def test_the_owners_pages_stay_closed_for_other_admins(self):
+        roles.set_role("Ivan", "admin", "Jure")
+        with mock.patch.object(self.ui, "PLAYERS", {**self.ui.PLAYERS, "ivan": ("Ivan", "ivanpw")}):
+            ivan, jure = (f"cb_s={self.ui.make_cookie(n)}" for n in ("Ivan", "Jure"))
+            for p in asi.OWNER_OK:
+                self.assertEqual(self.call(p, key=None, Cookie=ivan)[0], 403, p)
+                self.assertEqual(self.call(p, key=None, Cookie=jure)[0], 200, p)
+
     def test_cookie_next_to_the_key_gives_nothing(self):
         cookie = f"cb_s={self.ui.make_cookie('Jure')}"
         self.assertEqual(self.call("/pravi-trade", Cookie=cookie)[0], 403)

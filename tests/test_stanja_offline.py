@@ -226,7 +226,9 @@ class Page(unittest.TestCase):
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "run_ui.py"), encoding="utf-8") as f:
             src = f.read()
         i = src.index('if path == "/stanje":')
-        self.assertIn("tsettings.is_owner(self.user)", src[i:i + 900])     # the server refuses everybody but the owner
+        self.assertIn("if not self._vlasnik(path):", src[i:i + 900])
+        j = src.index("def _vlasnik(self, path):")
+        self.assertIn("tsettings.is_owner(self.user)", src[j:j + 500])     # the server refuses everybody but the owner
         self.assertIn("403", src[i:i + 900])
         tools = {t["name"]: t for t in mcpapi.TOOLS}
         self.assertTrue(tools["get_system_state"]["annotations"]["readOnlyHint"])

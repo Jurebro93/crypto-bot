@@ -686,6 +686,8 @@ class Handler(BaseHTTPRequestHandler):
         on ui/asistent's lists is ever reached with the key."""
         self.asistent = False
         from ui import asistent as asi
+        if not asi.otisak():   # not configured: the feature does not exist
+            return False
         head = self.headers.get("Authorization")
         raw = urlsplit(self.path).path
         path = unquote(raw)
