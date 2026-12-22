@@ -406,6 +406,10 @@ class Stranica(unittest.TestCase):
             self.assertIn(">Provjera ruga<", klasa._render(klasa())[1])
 
 
+    def test_script_has_nothing_the_translator_reads_as_a_tag(self):
+        self.assertIsNone(re.search(r"<[a-zA-Z]", TP.JS[len("<script>"):-len("</script>")]))
+
+
 class Http(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

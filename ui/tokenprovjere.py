@@ -282,14 +282,15 @@ def natrag(form, user=None):
     return f'<div lang={j} translate=no>{"".join(red)}</div>'
 
 
-# the loader of the namesake line and the answer of the three buttons, in place (as ui/upozorenja.GUMB_JS)
+# the loader of the namesake line and the answer of the three buttons, in place (as ui/upozorenja.GUMB_JS). No "<"
+# followed by a letter in here: the page translator (ui/i18n) would read it as a tag and leave the menu untranslated
 JS = """<script>(function(){if(!window.fetch)return;var n=document.getElementById('tkx-ime');
 if(n)fetch(n.getAttribute('data-src'),{credentials:'same-origin'}).then(function(r){return r.ok?r.text():''}).then(function(h){if(h){n.innerHTML=h;n.hidden=false}}).catch(function(){});
 var b=document.getElementById('tkx-natrag');if(!b||!window.URLSearchParams)return;
-var o=b.querySelector('.o'),g=b.querySelectorAll('button'),en=document.documentElement.lang==='en';
-function off(v){for(var i=0;i<g.length;i++)g[i].disabled=v}
-for(var i=0;i<g.length;i++)g[i].addEventListener('click',function(e){e.preventDefault();var f=b.querySelector('form'),fd=new FormData(f);
+var o=b.querySelector('.o'),g=[].slice.call(b.querySelectorAll('button')),en=document.documentElement.lang==='en';
+function off(v){g.forEach(function(x){x.disabled=v})}
+g.forEach(function(x){x.addEventListener('click',function(e){e.preventDefault();var f=b.querySelector('form'),fd=new FormData(f);
 fd.set('i',this.value);fd.append('ajax','1');var m=/(^|; )cb_csrf=(\\w+)/.exec(document.cookie);if(m&&!fd.has('_csrf'))fd.append('_csrf',m[2]);
 off(true);o.textContent=b.getAttribute(en?'data-en':'data-hr');
-fetch(f.getAttribute('action'),{method:'POST',body:new URLSearchParams(fd),credentials:'same-origin'}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(h){o.innerHTML=h}).catch(function(){o.textContent=b.getAttribute(en?'data-xen':'data-xhr')}).then(function(){off(false)})});
+fetch(f.getAttribute('action'),{method:'POST',body:new URLSearchParams(fd),credentials:'same-origin'}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(h){o.innerHTML=h}).catch(function(){o.textContent=b.getAttribute(en?'data-xen':'data-xhr')}).then(function(){off(false)})})});
 })();</script>"""
