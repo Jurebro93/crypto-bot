@@ -2454,6 +2454,8 @@ def main(argv=None):
     # heaviest pages rendered in the background right away and every 5 min, so a visit never waits for them
     from ui import landing
     landing.start()   # live numbers of the public page, counted in the background
+    from ui import obavijesti
+    obavijesti.start()   # 22.12.: notices for the owner (requests, waiting list, registrations) from their queue
     try:
         from ui import marketpub
         marketpub.warm()   # public market pages: numbers ready before the first visitor

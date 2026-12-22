@@ -126,9 +126,11 @@ def submit(form, ip="", now=None):
     if form.get("consent") != "1":
         return False, "consent"
     lang = "en" if form.get("lang") == "en" else "hr"
+    from ui import obavijesti
     try:
         con = connect()
         try:
+            obavijesti.pripremi(con)
             h = ip_hash(con, ip)
             if _limited(con, h, now):
                 return False, "rate"
@@ -137,6 +139,8 @@ def submit(form, ip="", now=None):
             cur = con.execute("INSERT OR IGNORE INTO rani_pristup (ts, plan, name, email, lang, consent_ts, src, ip_hash) "
                               "VALUES (?,?,?,?,?,?,?,?)", (int(now), plan, _clean(form.get("name"), 60), email.lower(),
                                                           lang, int(now), _clean(form.get("src"), 40), h))
+            if cur.rowcount:   # 22.12.: the owner's notice, sent by its own thread (a repeat is no news)
+                obavijesti.dodaj(con, "cekanje", cur.lastrowid, now)
             con.commit()
             _hit(h, now)
         finally:
