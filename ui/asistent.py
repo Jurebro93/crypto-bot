@@ -1,0 +1,186 @@
+"""The owner's assistant in the app (22.12., owner: "zelim da imas pristup tom backendu i da mozes vidjeti sve kao kad
+si prijavljen ... da mi mozes pomagati i asistirati"): `Authorization: Bearer <ASISTENT_KEY>` on the app host.
+
+ASISTENT_KEY unset = the feature does not exist. A key shorter than MIN_KEY never works. The key counts only in that
+header: never in an address or a cookie, and no answer to it sets a cookie. The public host ignores it.
+
+What it may do is one closed list, everything else is a 403 (a route added later is refused until somebody adds it):
+  GET    GET_OK (what an admin sees) and OWNER_OK (the owner's read-only pages without keys, files or money)
+  POST   POST_OK: invite / reject one access request, make one single-use invite. Not money, trades, wallets, switches,
+         roles, passwords, deletion, launches, chat or settings
+run_ui.Handler calls gate() before any routing. The browser's form check (CSRF) is not touched: an allowed POST never
+goes through run_ui._do_post, it calls ui/landing.admin_post directly, and a browser cannot send this header by itself.
+
+Every use is a row in league.db `asistent_log` (time, method, path without the query, status; the last LOG_MAX), shown
+to admins on /korisnici. Failed keys are limited per address and in total; that limit is only about this header, so it
+never touches the owner's login. redact() takes keys out of every page (the webhook address on /usage holds one)."""
+import hmac
+import os
+import re
+import sqlite3
+import threading
+import time
+
+IME = "asistent"
+MIN_KEY = 32
+WINDOW_S = 600
+IP_MAX, ALL_MAX = 10, 100
+LOG_MAX = 500
+# these have their own keys in the same header: they answer as before and this key is never even compared there
+OTHER_KEYS = ("/api/v1/", "/api/mcp/", "/hook/")
+OTHER_EXACT = ("/mcp",)
+
+_ADDR = r"[1-9A-HJ-NP-Za-km-z]{32,44}"
+GET_OK = tuple(re.compile(p) for p in (
+    r"/(pregled|tokens|wallets|kol|market|trziste|racun|vodic|novo|pojmovnik|trazi)?",
+    rf"/token/{_ADDR}", rf"/wallet/{_ADDR}",
+    r"/kol/[A-Za-z0-9_.\-]{1,64}", r"/kol-makro(/[A-Za-z0-9_]{1,64})?",
+    r"/(telegram-kanali|ekipe|strategije|provjera-ruga|dugorocno|osobe)", r"/osobe/[A-Za-z0-9_\-]{1,80}",
+    r"/bnb(/tokeni|/token/0x[0-9a-fA-F]{40})?",
+    r"/(usage|analitika|criteria|learn|korelacije|izlazi|izlazi/izvori|paper|kol-test|vise/sustav)",
+    r"/izvjestaj(/raw/\d{4}-\d{2}-\d{2})?", r"/outputs(/[A-Za-z0-9_\-./]{1,200}\.md)?",
+    r"/(zahtjevi|korisnici)", r"/api",
+    r"/api/(izbornik|trazi|pojam|paper)", rf"/api/evidence/{_ADDR}",
+))
+OWNER_OK = ("/stanje", "/tocnost", "/novcanici-admin", "/tjedni-pregled", "/prijave")
+POST_OK = tuple(re.compile(p) for p in (
+    r"/zahtjevi/[0-9]{1,12}/(pozovi|odbij)", r"/zahtjevi/pozivnica/jednokratni",
+))
+
+SCHEMA = """CREATE TABLE IF NOT EXISTS asistent_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, method TEXT,
+    path TEXT, status INTEGER);"""
+_LOCK = threading.Lock()
+_FAILS = []   # (ts, ip) of the last WINDOW_S; never longer than ALL_MAX
+
+
+def key():
+    """The configured key, or None while there is none that may work."""
+    k = (os.environ.get("ASISTENT_KEY") or "").strip()
+    return k if len(k) >= MIN_KEY else None
+
+
+def get_ok(path):
+    return path in OWNER_OK or any(p.fullmatch(path) for p in GET_OK) and ".." not in path
+
+
+def post_ok(path):
+    return any(p.fullmatch(path) for p in POST_OK)
+
+
+def applies(header, path, host, app_host, site_host):
+    """True when this request is one for the assistant's gate: a key is configured, the header is a Bearer one, the
+    host is the app's and the address has no key of its own."""
+    if not key() or not (header or "").startswith("Bearer "):
+        return False
+    if app_host and host != app_host:   # with its own app host, only there; the public site ignores the header
+        return False
+    return not (path in OTHER_EXACT or path.startswith(OTHER_KEYS))
+
+
+def check(header, ip, now=None):
+    """'ok', 'krivo' or 'previse' (too many failed keys from this address or in total: nothing is compared then)."""
+    now = now or time.time()
+    with _LOCK:
+        _FAILS[:] = [f for f in _FAILS if now - f[0] < WINDOW_S]
+        if len(_FAILS) >= ALL_MAX or sum(f[1] == ip for f in _FAILS) >= IP_MAX:
+            return "previse"
+        got = header[len("Bearer "):].strip()
+        if hmac.compare_digest(got.encode("utf-8", "surrogatepass"), key().encode("utf-8", "surrogatepass")):
+            return "ok"
+        _FAILS.append((now, ip))
+        n = len(_FAILS)
+    print(f"asistent: krivi ključ, pokušaja u 10 min: {n}", flush=True)
+    return "krivo"
+
+
+# ---------- the record of every use ----------------------------------------------------------------------------------
+
+def _con():
+    from league import store
+    con = sqlite3.connect(store.DB, timeout=5)
+    con.execute(SCHEMA)
+    return con
+
+
+def zapisi(method, path, now=None):
+    """Write the use down before it happens. -> row id, or None when it could not be written (a POST is then refused)."""
+    try:
+        con = _con()
+        try:
+            cur = con.execute("INSERT INTO asistent_log (ts, method, path) VALUES (?,?,?)",
+                              (int(now or time.time()), method[:8], path[:200]))
+            con.execute("DELETE FROM asistent_log WHERE id <= ?", (cur.lastrowid - LOG_MAX,))
+            con.commit()
+            return cur.lastrowid
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        print(f"asistent: upotreba nije zapisana ({type(e).__name__})", flush=True)
+        return None
+
+
+def status(rid, code):
+    if rid is None:
+        return
+    try:
+        con = _con()
+        try:
+            con.execute("UPDATE asistent_log SET status=? WHERE id=?", (code, rid))
+            con.commit()
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        print(f"asistent: ishod nije zapisan ({type(e).__name__})", flush=True)
+
+
+def zadnje(n=20):
+    from league import store
+    try:
+        con = sqlite3.connect(f"file:{store.DB}?mode=ro", uri=True, timeout=5)
+        try:
+            return con.execute("SELECT ts, method, path, status FROM asistent_log ORDER BY id DESC LIMIT ?", (n,)).fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return []
+
+
+def html():
+    """The admin's block on /korisnici; "" while the feature is not there and was never used."""
+    from ui.html import ago, esc
+    raw, rows = (os.environ.get("ASISTENT_KEY") or "").strip(), zadnje()
+    if not raw and not rows:
+        return ""
+    state = ("Uključen je." if key() else f"Ne radi: ključ je kraći od {MIN_KEY} znaka." if raw else "Isključen je.")
+    body = "".join(f"<tr><td>{esc(ago(ts)[0])}</td><td>{esc(m)}</td><td>{esc(p)}</td><td>{esc(s or '–')}</td></tr>"
+                   for ts, m, p, s in rows)
+    return ("<h2 id=asistent>Pristup za Claude (asistent)</h2><div class=card>"
+            f"<p><b>{state}</b> Gleda stranice kao administrator, a mijenjati smije samo zahtjeve za pristup (pozovi, "
+            "odbij) i napraviti jednokratnu pozivnicu. Novac, novčanike, prekidače, uloge i lozinke ne može dirati.</p>"
+            "<p>Isključuje se tako da na Renderu obrišeš ključ ASISTENT_KEY.</p>"
+            + (f"<details><summary>Zadnje upotrebe ({len(rows)})</summary><table><tr><th>Kada</th><th>Vrsta</th>"
+               f"<th>Stranica</th><th>Odgovor</th></tr>{body}</table></details>" if rows else "<p class=mut>Još nije korišten.</p>")
+            + "</div>")
+
+
+# ---------- keys never leave in a page --------------------------------------------------------------------------------
+
+_SECRET_NAME = re.compile(r"(?i)key|secret|token|pass|dsn|private|webhook|rpc|credential|service_account")
+_IN_URL = re.compile(r"(?i)([?&;](?:key|api[-_]?key|access_token|secret|password)=)[A-Za-z0-9._~%+/\-]{8,}")
+
+
+def redact(body):
+    """The page's bytes without the value of any key this server holds (env, the webhooks' keys) and without a key in
+    an address."""
+    from html import escape
+    vals = {v.strip() for k, v in os.environ.items() if _SECRET_NAME.search(k) and len(v.strip()) >= 8}
+    try:
+        from kol import store as kstore
+        vals |= {kstore.hook_key(), kstore.chain_key()}
+    except Exception:  # noqa: BLE001 - without the hook's key file there is nothing of it to hide
+        pass
+    text = body.decode("utf-8", "replace")
+    for v in sorted((v for v in vals if v), key=len, reverse=True):
+        for form in {v, escape(v)}:
+            text = text.replace(form, "***")
+    return _IN_URL.sub(r"\1***", text).encode("utf-8")
