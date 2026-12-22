@@ -333,6 +333,7 @@ class TokenCheck(unittest.TestCase):
         self.assertIn("<table>", html)
         self.assertIn(C.T["hr"]["fb_h"], hr)
         self.assertEqual(html.count("<tr>"), len(want) + 1)
+        self.assertNotIn("hackathon", (html + hr).lower())   # 22.12.: no link to the removed rules page
         for word in ("scam", "rug", "bot", "sniper"):
             self.assertNotIn(word, html.lower().replace("solscan", ""))
         lines = C.first10_lines(r, "en")

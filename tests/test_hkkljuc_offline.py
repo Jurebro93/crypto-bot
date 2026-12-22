@@ -67,7 +67,7 @@ class Keys(unittest.TestCase):
     def test_the_usage_page_says_since_when(self):
         from ui import longtailpub as L
         name, note = L.GROUPS["research"]
-        self.assertIn("not part of this entry", name)
+        self.assertIn("not part of this tracker", name)
         self.assertIn("until 14 December 2026", note)
         self.assertIn("own key", note)
 

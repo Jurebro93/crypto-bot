@@ -1405,7 +1405,6 @@ T = {
         "fb_norec": "Earlier records are added with the next analysis run.",
         "fb_note": "Facts from our data with explorer links. No wallet is labelled, and a past record says nothing "
                    "certain about this token.",
-        "fb_link": "What these records showed as a condition in the past",
         "fb_s": "+{n} s", "fb_min": "+{n} min", "fb_hr": "+{n} h",
     },
     "hr": {
@@ -1524,7 +1523,6 @@ T = {
         "fb_norec": "Ranija povijest dodaje se sa sljedećim izračunom analize.",
         "fb_note": "Činjenice iz naših podataka s poveznicama na explorer. Nijedan novčanik nije označen, a prošla "
                    "povijest ne govori ništa sigurno o ovom tokenu.",
-        "fb_link": "Što su te povijesti pokazale kao uvjet u prošlosti",
         "fb_s": "+{n} s", "fb_min": "+{n} min", "fb_hr": "+{n} h",
     },
 }

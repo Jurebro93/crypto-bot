@@ -454,7 +454,7 @@ def nodes(html):
 
 def main(html, lang):
     """The page between its head section and the footer of the site (no navigation, no site footer)."""
-    return html[html.index("<section class=ph1>"):html.index(L.T[lang]["hack"])]
+    return html[html.index("<section class=ph1>"):html.index(L.T[lang]["disc"])]
 
 
 def fig(html, key):
@@ -1197,7 +1197,7 @@ class Page(unittest.TestCase):
             hr = self.page("hr")
         self.assertIn("Cijene i tržišne kapitalizacije iza JSON-a i CSV-a: CoinGecko on-chain API (GeckoTerminal).", hr)
         foot = self.page("en")[html.index("<h2 id=method"):]
-        for link in ("<a href=/graduation-survival/check>Check a bonded token →</a>", "<a href=/hackathon>Hackathon →</a>",
+        for link in ("<a href=/graduation-survival/check>Check a bonded token →</a>",
                      f"<a href={L.API['en']}>"):
             self.assertIn(link, foot)
         blk = self.block()
