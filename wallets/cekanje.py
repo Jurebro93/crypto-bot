@@ -18,7 +18,8 @@ Arms      A   buy now: the first point at or after signal + 30 s, at most 60 s l
           W = 6 h (1 h, 24 h beside it), d = 0 % (3 %, 10 % beside it); only 6 h / 0 % decides
 Fill      a touch counts when the NEXT stored point is also at or under the level (no one-print wick) and so is the
           first point 30 s or more after the touch (our delay). Price = the level itself: the touching print is at or
-          under it and we never fill better than the level. "stvarna": the same at the print 30 s later, a side number
+          under it and we never fill better than the level. A touch (confirmed the same way) on arm A's own print:
+          there is nothing to wait for, so the buy IS arm A's, at its price (settled 22.12., before any result). "stvarna": the same at the print 30 s later, a side number
 Unknown   a hole of more than COVER_S without a stored price that starts before the fill or before the end of W: "ne zna
           se", counted apart, never "did not come back". The per-signal number and the paired difference use only the
           signals seen over the whole of W, bought or not: else a dip seen before a hole would count and a run-away not
@@ -39,7 +40,8 @@ Newer     the last 40 % of the days with measured signals. Verdict of an arm ("r
           The same day, the other way round, also before any result: the seen signals leave out every token that went
           quiet within W, even one bought and sold with a known result. So "ne radi" because of the difference needs both
           readings not above zero, and at least 100 signals in the seen one; else "premalo podataka"
-          Already under his entry at 30 s: B still pays his price, as declared; the log says when that may be the whole loss
+          An exit without a price is booked as a total loss only against "radi". "ne radi" because of the difference also
+          needs the signals with a known outcome (nothing assumed) not above zero
 Copyable  sources whose arm A trades CLOSED before the newer part give kopirljivost.stats "kopirljivo"; shown beside
 
 cekanje.db (CEKANJE_DB, else DATA_DIR): signali (one row a signal), ulazi (one row a fill), izvori, tokeni, kv. A measured
@@ -83,7 +85,6 @@ CONFIRM_GAP_S = kopija.EXIT_GAP_S   # the confirming print at most this much aft
 USD_AGE_S = 900                  # the range is in USD: the USD price at a touch may be this old (one 15-min candle)
 HOLD_COMMON_S = 24 * H
 MIN_BOUGHT, MIN_DAYS, MIN_TOKENS = 100, 20, 30
-BELOW_SHARE = 0.2                # from this share of buys already under his entry the reader is told; decides nothing
 BUDGET_S = int(os.environ.get("CEKANJE_BUDGET_S", "900"))   # of heavy lane a, the report included
 REPORT_S = 120                   # of it kept for the report
 MEM_MB = float(os.environ.get("CEKANJE_MEM_MB", "500"))
@@ -168,9 +169,9 @@ def covered(ser, i0, start, w):
     return pts[next(k for k, g in enumerate(gaps) if g > COVER_S)] - start
 
 
-def touches(ser, i0, start, w, level):
+def touches(ser, i0, start, w, level, now=None):
     """Yields (k, m): print k touched the level, the next print and the first one at least DELAY later (m, our fill)
-    are still at or under it. k at most w after `start`."""
+    are still at or under it. k at most w after `start`. now: arm A's print; a touch on it is arm A's own buy, (now, now)."""
     ts, px = ser.ts, ser.px
     i1 = bisect.bisect_right(ts, start + w)
     lim = level * (1 + 1e-9)
@@ -180,7 +181,7 @@ def touches(ser, i0, start, w, level):
         if px[k] <= lim and k + 1 < len(ts) and px[k + 1] <= lim:
             m = bisect.bisect_left(ts, ts[k] + DELAY)
             if m < len(ts) and ts[m] - ts[k] - DELAY <= CONFIRM_GAP_S and px[m] <= lim:
-                yield k, m
+                yield k, now if k == now else m
 
 
 def range_known(eps, t0):
@@ -205,12 +206,12 @@ def usd_at(ser, usd, tok, k):
     return u.px[j] if j >= 0 and ser.ts[k] - u.ts[j] <= USD_AGE_S else None
 
 
-def range_fill(ser, usd, tok, i0, start, w, level, rng, dead):
+def range_fill(ser, usd, tok, i0, start, w, level, rng, dead, now=None):
     """((k, m) or None, unknown): the first touch with the price in the lower third of the range. dead: the index in
     `rng` of the moment after which the range is over. unknown: how long after `start` a touch whose USD price we do not
     have came first, else None (a wait that ends before it is still known)."""
     lo, hi = rng[2], rng[3]
-    for k, m in touches(ser, i0, start, w, level):
+    for k, m in touches(ser, i0, start, w, level, now):
         if rng[dead] is not None and ser.ts[k] >= rng[dead]:
             break
         u = usd_at(ser, usd, tok, k)
@@ -322,6 +323,7 @@ def _measure(T, kind, call, t0, px0, sell_ts):
     a, out_ts, is_open = _exits(T, ser, kind, sol_usd, call, sell_ts, start, TOL_S, i, e, rt, liq, supply)
     known, later = range_known(T.eps, t0), range_later(T.eps, t0)
     i0 = max(i, bisect.bisect_left(ser.ts, known_ts))
+    now = i if i0 == i else None                  # his entry is known when arm A buys
     kraj = covered(ser, i0, start, max(WAITS))
     row = {"st": S_OK, "usd": int(usd), "mc": mc, "trosak": rt, "lag": ser.ts[i] - t0, "e": e, "ag": a[0], "af": a[1],
            "az": a[2], "out_ts": out_ts, "kraj": kraj, "c_ok": int(known is not None), "r_ok": int(later is not None),
@@ -329,17 +331,17 @@ def _measure(T, kind, call, t0, px0, sell_ts):
     fills = []
     for n, d in enumerate(DROPS):
         level = level0 * (1 - d)
-        got = {"B": next(touches(ser, i0, start, kraj, level), None)}
+        got = {"B": next(touches(ser, i0, start, kraj, level, now), None)}
         if known:
-            got["C"], row[f"nep{n}"] = range_fill(ser, usd, T.tok, i0, start, kraj, level, known, 5)
+            got["C"], row[f"nep{n}"] = range_fill(ser, usd, T.tok, i0, start, kraj, level, known, 5, now)
         if later and n == 0:
-            got["R"], row["nepr"] = range_fill(ser, usd, T.tok, i0, start, kraj, level, later, 1)
+            got["R"], row["nepr"] = range_fill(ser, usd, T.tok, i0, start, kraj, level, later, 1, now)
         done = {}
         for krak, km in got.items():
             if km is None:
                 continue
             if km not in done:
-                done[km] = _fill(T, ser, kind, sol_usd, call, sell_ts, km[1], level)
+                done[km] = (ser.ts[i], *a, a[0], F_NOEXIT if a[0] is None else 0, e, rt, e) if km[1] == i else _fill(T, ser, kind, sol_usd, call, sell_ts, km[1], level)
             fills.append((krak, n, ser.ts[km[0]] - start, *done[km]))
     return row, fills
 
@@ -469,9 +471,10 @@ def _again(con, T, key, usd, lag, e, rt, sell_ts):
                 (ag, s["out_ts"], int(not s["open"]), *key))
     for krak, pad, ts, level, cost_, px in con.execute("SELECT krak, pad, ts, e, trosak, px FROM ulazi WHERE tid=? AND t0=? AND "
                                                        f"sid=? AND fl != {F_UNDER}", key).fetchall():
-        g = net(ts, ts, level, level, cost_)[0]
+        asked = t0 + DELAY if ts == t0 + lag else ts        # arm A's own buy
+        g = net(ts, asked, level, level, cost_)[0]
         con.execute("UPDATE ulazi SET g=?, stv=?, fl=? WHERE tid=? AND t0=? AND sid=? AND krak=? AND pad=?",
-                    (g, net(ts, ts, px, level, cost_)[0], F_NOEXIT if g is None else 0, *key, krak, pad))
+                    (g, net(ts, asked, px, level, cost_)[0], F_NOEXIT if g is None else 0, *key, krak, pad))
 
 
 def _signal(con, T, key, call, px0, sell_ts):
@@ -609,8 +612,8 @@ class Cell:
     def __init__(self):
         self.x = array.array("d")
         # by token x day: the bought, the paired difference, both in the strict reading, the difference at the market
-        # price; by token: the bought
-        self.mean, self.diff, self.mean_s, self.diff_s, self.diff_r, self.tok = (Mean() for _ in range(6))
+        # price, the difference over every signal with a known outcome; by token: the bought
+        self.mean, self.diff, self.mean_s, self.diff_s, self.diff_r, self.diff_k, self.tok = (Mean() for _ in range(7))
         self.days = set()
         self.c = {k: 0 for k in ("signala", "nije_dosao", "ne_zna_se", "ispod_30k", "bez_izlaza", "otvoreno", "prodao_prije",
                                  "vec_ispod")}
@@ -635,6 +638,7 @@ class Cell:
             "bez_najboljeg_tokena_pct": _pct((s - t.s[k]) / (n - t.n[k])) if len(t.s) > 1 else None,
             "int90_po_tokenu_pct": t.out(boot)["int90_pct"],
             "strogo": self.mean_s.out(boot), "razlika_strogo": self.diff_s.out(boot),
+            "razlika_poznato": self.diff_k.out(boot),
             "stvarna_pct": avg(self.real), "razlika_stvarna": self.diff_r.out(boot),
             "odmah_na_istima_pct": avg(self.a_same), "odmah_kad_nije_dosao_pct": avg(self.a_no),
             "odmah_kad_se_ne_zna_pct": avg(self.a_unk), "razlika": self.diff.out(boot)}
@@ -646,14 +650,8 @@ def _plus(m):
 
 def _price_note(c):
     """How much of a lost difference is only the declared fill price (his entry, never the market's lower one)."""
-    m, n = c["razlika_stvarna"], c["vec_ispod"]
-    if _plus(c["razlika"]):
-        return []
-    if _plus(m):
+    if not _plus(c["razlika"]) and _plus(c["razlika_stvarna"]):
         return ["po njegovoj cijeni lošije, po zabilježenoj tržišnoj (blaža mjera, ne odlučuje) bolje od kupnje odmah"]
-    if n >= BELOW_SHARE * c["kupljeno"] and m["int90_pct"] and m["int90_pct"][1] >= 0:
-        return [f"{n} od {c['kupljeno']} kupnji već je nakon 30 s bilo ispod njegove cijene, a računa im se njegova, viša; po "
-                "tržišnoj cijeni razlika prema kupnji odmah nije dokazano lošija"]
     return []
 
 
@@ -666,9 +664,10 @@ def judge(c):
     if (c["bez_najboljeg_tokena_pct"] or 0) <= 0:
         return NE, ["zaradu nosi jedan token"]
     # the difference: signals seen over the whole wait, and every signal (unseen = not bought). The first loses the
-    # tokens that went quiet, the second hides the unseen run-aways: only what both say counts
+    # tokens that went quiet, the second hides the unseen run-aways: only what both say counts. The second also books
+    # an exit without a price as a total loss: a guess must not prove a loss, so the known outcomes have to agree
     seen, every = _plus(c["razlika"]), _plus(c["razlika_strogo"])
-    if seen != every or (seen and not _plus(c["strogo"])):
+    if seen != every or not _plus(c["strogo"] if seen else c["razlika_poznato"]) == seen:
         return MALO, ["ishod ovisi o kupnjama i signalima kojima nemamo cijenu"]
     if c["razlika"]["n"] < MIN_BOUGHT:
         return MALO, ["premalo signala s cijenama kroz cijelo čekanje za usporedbu s kupnjom odmah"]
@@ -781,6 +780,8 @@ def _arm(con, args, krak, pad, split, good):
                         continue
                     if strict is not None:
                         c.diff_s.add(key, strict - a)
+                    if x is not None:
+                        c.diff_k.add(key, x - a)
                     if x is not None and seen:
                         c.diff.add(key, x - a)
                         c.sig[0] += x
@@ -906,7 +907,7 @@ def lines(res):
                 f"cijena čekanja: {b['nije_dosao']} puta cijena nije došla; kupnja odmah bi tu donijela "
                 f"{_hr(b['odmah_kad_nije_dosao_pct'])}",
                 f"čekanje prema kupnji odmah: {_hr(b['razlika']['prosjek_pct'])} po signalu, {_int(b['razlika']['int90_pct'])}, na "
-                f"{of(b)}; na {b['razlika_strogo']['n']} signala, bez cijene = nije kupljeno: "
+                f"{of(b)}; na {b['razlika_strogo']['n']} signala, rupa = nije kupljeno, izlaz bez cijene = gubitak: "
                 f"{_hr(b['razlika_strogo']['prosjek_pct'])}, {_int(b['razlika_strogo']['int90_pct'])} "
                 f"(novčanici {_hr(get(MAIN['B'], 'novcanici')['razlika']['prosjek_pct'])}, influenceri "
                 f"{_hr(get(MAIN['B'], 'influenceri')['razlika']['prosjek_pct'])}); uz isti izlaz za sve, do 24 h: "

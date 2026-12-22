@@ -162,7 +162,7 @@ class Verdict(unittest.TestCase):
     def cell(self, **k):
         up = {"int90_pct": [0.1, 2], "n": 100}
         c = {"kupljeno": 100, "dana": 20, "tokena": 30, "int90_pct": [0.1, 5], "bez_najboljeg_pct": 1.0, "razlika": up,
-             "bez_najboljeg_tokena_pct": 1.0, "int90_po_tokenu_pct": [0.1, 5], "strogo": up, "razlika_strogo": up,
+             "bez_najboljeg_tokena_pct": 1.0, "int90_po_tokenu_pct": [0.1, 5], "strogo": up, "razlika_strogo": up, "razlika_poznato": up,
              "razlika_stvarna": up, "vec_ispod": 0}
         return {**c, **k}
 
@@ -181,22 +181,15 @@ class Verdict(unittest.TestCase):
     def test_the_difference_needs_both_readings(self):
         down = {"int90_pct": [-3.5, -3.0], "n": 100}
         few = {"int90_pct": [0.1, 2], "n": 99}
-        self.assertEqual(C.judge(self.cell(razlika=down, razlika_strogo=down, razlika_stvarna=down)), ("ne radi", []))
+        self.assertEqual(C.judge(self.cell(razlika=down, razlika_strogo=down, razlika_poznato=down, razlika_stvarna=down)),
+                         ("ne radi", []))
         for k in ({"razlika": down}, {"razlika_strogo": down}, {"razlika": few}, {"razlika": {**down, "n": 99}},
-                  {"razlika": {**down, "n": 99}, "razlika_strogo": down, "razlika_stvarna": down}):
+                  {"razlika": down, "razlika_strogo": down},          # only the assumed total losses say so
+                  {"razlika": {**down, "n": 99}, "razlika_strogo": down, "razlika_poznato": down, "razlika_stvarna": down}):
             v, why = C.judge(self.cell(**k))
             self.assertEqual((v, len(why)), ("premalo podataka", 1), k)
         # what the missing prices cannot change stays "ne radi"
         self.assertEqual(C.judge(self.cell(razlika=down, int90_pct=[-2, -1]))[0], "ne radi")
-
-    def test_the_note_on_buys_already_below(self):
-        down, same = {"int90_pct": [-17, -16], "n": 100}, {"int90_pct": [-0.2, 0.1], "n": 100}
-        c = {"int90_pct": [-9, -7], "razlika": down, "razlika_strogo": down, "razlika_stvarna": same}
-        self.assertEqual(C.judge(self.cell(**c, vec_ispod=19)), ("ne radi", []))
-        v, why = C.judge(self.cell(**c, vec_ispod=20))
-        self.assertEqual((v, len(why)), ("ne radi", 1))
-        self.assertIn("20 od 100", why[0])
-        self.assertEqual(C.judge(self.cell(**{**c, "razlika_stvarna": down}, vec_ispod=100)), ("ne radi", []))
 
     def test_the_two_intervals_agree(self):
         s = [((k * 37) % 11 - 4) / 50 for k in range(400)]
@@ -520,14 +513,30 @@ class Traps(unittest.TestCase):
         self.assertEqual(res["presuda"]["B"], "premalo podataka")
 
     def test_already_below_his_entry(self):
+        """Nothing to wait for: the same buy as arm A, at the same price, so the difference is exactly zero."""
         res, b, logs = self.world(lambda rnd, k: (self.noisy(rnd, (35, 4 * H, 0.85), (4 * H, 31 * H, 0.95)), 5 * H))
         self.assertEqual(b["vec_ispod"], b["kupljeno"])
-        self.assertLess(b["razlika"]["prosjek_pct"], -10)               # the declared price: his, not the market's
-        self.assertAlmostEqual(b["razlika_stvarna"]["prosjek_pct"], 0, delta=0.5)
+        self.assertEqual((b["razlika"]["prosjek_pct"], b["razlika_stvarna"]["prosjek_pct"]), (0, 0))
+        self.assertGreater(b["prosjek_pct"], 5)
         self.assertTrue(any("već ispod njegove cijene" in x for x in logs))
-        self.assertEqual(res["presuda"]["B"], "ne radi")                # the declared rule decides, but the reader is told
-        self.assertIn(f"{b['vec_ispod']} od {b['kupljeno']} kupnji", res["napomene"]["B"][0])
-        self.assertIn(res["napomene"]["B"][0], logs[0])
+        self.assertEqual(res["presuda"]["B"], "ne radi")                # waiting adds nothing
+
+    def test_missing_exits_do_not_prove_a_loss(self):
+        """The gate's world: he sells early in 1 token of 10; the only change is that the prints around our exit are gone."""
+        for hole in (False, True):
+            def gen(rnd, k):
+                if k % 10 == 0:
+                    p = self.noisy(rnd, (5, 3000, 1.05), (3000, 9000, 0.97), (9000, 3 * H, 1.2), step=60)
+                    return [x for x in p if not (hole and 3100 < x[0] < 8000)], 1500
+                if k % 10 < 8:
+                    return self.noisy(rnd, (5, 900, 1.05), (900, H, 0.97), (H, 3 * H, 1.2), step=60), 2 * H
+                return self.noisy(rnd, (5, 900, 1.05), (900, 31 * H, 1.12), step=60), 2 * H
+            res, b, _ = self.world(gen, per=12)
+            self.assertEqual(b["bez_izlaza"] > 0, hole)
+            self.assertLess(b["razlika"]["int90_pct"][1], 0)
+            self.assertEqual(b["razlika_strogo"]["prosjek_pct"] < 0, hole)
+            self.assertGreater(b["razlika_poznato"]["int90_pct"][0], 0)
+            self.assertEqual(res["presuda"]["B"], "premalo podataka")
 
     def test_noise_does_not_fill_the_common_target(self):
         _res, b, _ = self.world(lambda rnd, k: ([(t, math.exp(rnd.gauss(0, 0.06))) for t in range(35, 31 * H, 120)], 5 * H),
