@@ -385,7 +385,7 @@ class Live(Base):
             self.assertEqual(net.rpc()[0]["url"], "https://my-check-rpc.invalid")
 
     def test_key_host_and_header_from_gecko_never_in_result(self):
-        with mock.patch.dict(os.environ, {"LONGTAIL_CG_KEY": "secret-test"}):
+        with mock.patch.dict(os.environ, {"LONGTAIL_OWN_FROM": "never", "LONGTAIL_CG_KEY": "secret-test"}):
             net = Net(accounts={MINT: mint_acc()})
             r = self.run_check(net)
         self.assertTrue(net.cg()[0]["url"].startswith("https://pro-api.coingecko.com/api/v3/onchain"))
@@ -986,7 +986,7 @@ class Text(Base):
     def test_cli_prints_credit_and_never_the_key(self):
         net = Net(accounts={MINT: mint_acc(), GRAD_POOL: POOL_ACC, PAIRS[MINT]: curve_acc(1)})
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.dict(os.environ, {"LONGTAIL_CG_KEY": "secret-test"}), \
+        with mock.patch.dict(os.environ, {"LONGTAIL_OWN_FROM": "never", "LONGTAIL_CG_KEY": "secret-test"}), \
                 mock.patch.object(K, "_urlopen", net), mock.patch.object(time, "time", return_value=CREATED + 840), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = K.main([MINT])

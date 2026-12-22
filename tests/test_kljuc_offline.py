@@ -324,6 +324,44 @@ class Budget(Base):
             self.assertEqual((o.room("life", self.t), o.room("read", self.t)), (ok, True))
 
 
+class Pages(Base):
+    """The two plans on the public pages and in the owner's cost table: never one sum."""
+
+    def fill(self):
+        o = self.own()
+        self.con.execute("INSERT OR REPLACE INTO kv VALUES ('own:since', ?)", (str(CUT),))
+        self.con.executemany("INSERT INTO calls VALUES (?,?,?)", [("2026-12-30", "live", 9000), ("2026-12-31", "live", 8000),
+                                                                  ("2027-01-01", "live", 700), ("2027-01-02", "life", 50)])
+        self.con.execute("INSERT INTO own_calls VALUES ('2026-12-31', 'read', 30)")
+        self.con.execute("INSERT INTO own_calls VALUES ('2027-01-01', 'read', 700)")
+        self.con.execute("INSERT INTO kv VALUES ('key_usage', ?)", (json.dumps(
+            {"plan": "Analyst", "monthly_call_credit": 500000, "current_total_monthly_calls": 400000,
+             "current_remaining_monthly_calls": 100000}),))
+        self.con.commit()
+        return o
+
+    def test_the_usage_page_keeps_the_plans_apart(self):
+        from ui import longtailpub as L
+        self.fill()
+        with mock.patch.object(L, "db_path", lambda: self.tmp.name + "/s.db"):
+            u, html = L.usage(), L.api_page()
+            note = L.own_note("en"), L.own_note("hr")
+        self.assertEqual(u["plans"], ({"2026-12": 16970}, {"2026-12": 30, "2027-01": 750}))
+        self.assertIn("16,970", html)
+        self.assertIn("780", html)
+        self.assertIn("1 Jan 2027", html)
+        self.assertNotRegex(html, r"used this month|remaining this month|LONGTAIL_|COINGECKO_|hackathon|OWN_FROM")
+        self.assertIn("1 Jan 2027", note[0])
+        self.assertIn("manjem paketu", note[1])
+        self.assertNotRegex(" ".join(note), r"(?i)siguran|kupi|prodaj")
+
+    def test_the_cost_table_counts_the_own_calls_once(self):
+        from usage import troskovi
+        self.fill()
+        r = troskovi.hackathon(utc(2027, 1, 3), self.tmp.name + "/s.db")
+        self.assertEqual(r, {"dani": {"2026-12-30": 9000, "2026-12-31": 7970}, "mjesec_racun": None})
+
+
 class Collect(Base):
     """The collection itself: every graduation, first prices, re-reads, candles, gaps."""
 

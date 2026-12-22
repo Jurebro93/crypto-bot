@@ -8,7 +8,8 @@ from longtail import gecko as G
 from longtail import jobs
 from makrosit import collect as C
 
-ENV = ("LONGTAIL_CG_KEY", "COINGECKO_API_KEY", "COINGECKO_DEMO", "MAKRO_HACKATHON_KEY", "LONGTAIL_WALLET_OWN_KEY")
+ENV = ("LONGTAIL_CG_KEY", "COINGECKO_API_KEY", "COINGECKO_DEMO", "MAKRO_HACKATHON_KEY", "LONGTAIL_WALLET_OWN_KEY",
+       "LONGTAIL_OWN_FROM")
 
 
 class Keys(unittest.TestCase):
@@ -24,7 +25,7 @@ class Keys(unittest.TestCase):
         jobs._OWN.clear()
 
     def test_market_page_does_not_use_the_hackathon_key(self):
-        os.environ["LONGTAIL_CG_KEY"] = "hack-key-for-tests"
+        os.environ.update(LONGTAIL_CG_KEY="hack-key-for-tests", LONGTAIL_OWN_FROM="never")
         self.assertEqual(C._longtail_ok(), (False, ""))
         with mock.patch.object(C, "_longtail_count") as counted, mock.patch.object(C, "_json") as direct, \
                 mock.patch("event_calendar.http.cg_get_json", return_value={"data": {}}) as own:
@@ -34,7 +35,8 @@ class Keys(unittest.TestCase):
         self.assertEqual(own.call_count, 1)  # the bot's own route and budget
 
     def test_market_page_old_route_needs_its_setting(self):
-        os.environ.update(LONGTAIL_CG_KEY="hack-key-for-tests", MAKRO_HACKATHON_KEY="1", LONGTAIL_DIR="/nonexistent-longtail-dir")
+        os.environ.update(LONGTAIL_CG_KEY="hack-key-for-tests", LONGTAIL_OWN_FROM="never", MAKRO_HACKATHON_KEY="1",
+                          LONGTAIL_DIR="/nonexistent-longtail-dir")
         try:
             ok, key = C._longtail_ok()
         finally:
@@ -57,7 +59,8 @@ class Keys(unittest.TestCase):
         os.environ["COINGECKO_API_KEY"] = "own-key-for-tests"
         os.environ["LONGTAIL_WALLET_OWN_KEY"] = "0"
         self.assertIs(jobs.wallet_client(hack), hack)                      # switched back
-        os.environ.pop("LONGTAIL_WALLET_OWN_KEY")
+        os.environ.pop("LONGTAIL_WALLET_OWN_KEY",
+       "LONGTAIL_OWN_FROM")
         os.environ["COINGECKO_DEMO"] = "1"
         self.assertIs(jobs.wallet_client(hack), hack)                      # a demo key cannot read the paid host
         os.environ.pop("COINGECKO_DEMO")

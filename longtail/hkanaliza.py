@@ -2307,8 +2307,7 @@ def _social(recs_by, fates, ctx, winners, split_ts=None, nd=NEWEST_DAYS):
 # 10.12. (Helius plan): where the first buyers of a graduation come from, in the inventory's words
 FB_SOURCE_INV = (("trades", "coingecko", "first buyers from every stored trade of the first 30 minutes"),
                  ("gecko", "coingecko", "first buyers from CoinGecko's trades read back to the graduation"),
-                 ("helius", "solana", "first buyers from Solana's transaction history, read from the bonding moment"),
-                 ("chain", "solana", "first buyers from Solana itself (a public node), read within hours of bonding"))
+                 ("helius", "solana", "first buyers from Solana's transaction history, read from the bonding moment"))
 
 
 def _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info, first_buyers, recs_tool, bond,
@@ -2336,7 +2335,8 @@ def _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info
                 "rows": len(first_buyers), "from_ts": min(fts) if fts else None, "to_ts": max(fts) if fts else None})
     fb_src = fb_src or {}
     for key, src, what in FB_SOURCE_INV:
-        ps = [p for p in first_buyers if fb_src.get(p) == key and p in fates]
+        # 22.12.: 'chain' is the same history through the public node: one row with 'helius'
+        ps = [p for p in first_buyers if fb_src.get(p) in ((key, "chain") if key == "helius" else (key,)) and p in fates]
         if ps:
             ts = [fates[p]["created_ts"] for p in ps]
             inv.append({"source": src, "what": what, "rows": len(ps), "from_ts": min(ts), "to_ts": max(ts)})

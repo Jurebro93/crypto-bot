@@ -611,7 +611,7 @@ class Cli(Base):
         with mock.patch("urllib.request.urlopen", srv), \
                 mock.patch.object(run_longtail, "Gecko", side_effect=self._gecko(made)), \
                 mock.patch.object(run_longtail, "Rpc", side_effect=AssertionError("no rpc")), \
-                mock.patch.dict(os.environ, {"LONGTAIL_CG_KEY": "CG-secret"}), redirect_stdout(out):
+                mock.patch.dict(os.environ, {"LONGTAIL_OWN_FROM": "never", "LONGTAIL_CG_KEY": "CG-secret"}), redirect_stdout(out):
             rc = run_longtail.main(["sample", "--fetch-list", "--list-url", LIST_URL, "--list", "l.tsv",
                                     "--dir", "smp"])
         self.assertEqual(rc, 0, out.getvalue())

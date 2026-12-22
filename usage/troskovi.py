@@ -238,7 +238,10 @@ def _longtail_path():
 
 
 def hackathon(now, path=None):
-    """{"dani": {day: calls}, "mjesec_racun": used this month by /key or None}; None without the database."""
+    """{"dani": {day: calls}, "mjesec_racun": used this month by /key or None}; None without the database.
+    22.12.: from kv own:since on (longtail/vlastiti.py) the tracker's calls are made with our own key and are already in
+    the CoinGecko row (the shared day file), so here they are left out, and the old key's last reading counts only in
+    its own month."""
     con = _ro(path or _longtail_path())
     if con is None:
         return None
@@ -248,12 +251,23 @@ def hackathon(now, path=None):
                 "SELECT day, SUM(n) FROM calls WHERE day >= ? GROUP BY day", (_day(now - 40 * DAY),))}
         except sqlite3.Error:
             dani = {}
-        acc = None
+        acc, since = None, None
+        try:
+            r = con.execute("SELECT value FROM kv WHERE key = 'own:since'").fetchone()
+            since = float(r[0]) if r else None
+            if since:
+                d0 = _day(since)
+                r = con.execute("SELECT SUM(n) FROM own_calls WHERE day = ?", (d0,)).fetchone()
+                dani = {d: n - (min(n, r[0] or 0) if d == d0 else 0) for d, n in dani.items() if d <= d0}
+        except (sqlite3.Error, ValueError, TypeError):
+            pass
         try:
             r = con.execute("SELECT value FROM kv WHERE key = 'key_usage'").fetchone()
             k = ast.literal_eval(r[0]) if r and r[0] and r[0].startswith("{") else {}
             if k.get("current_total_monthly_calls") is not None:
                 acc = int(k["current_total_monthly_calls"])
+            if since and _day(since)[:7] != _day(now)[:7]:
+                acc = None
         except (sqlite3.Error, ValueError, SyntaxError, TypeError):
             acc = None
         return {"dani": dani, "mjesec_racun": acc}

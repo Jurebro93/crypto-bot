@@ -507,8 +507,9 @@ low keep sched python3 run_sched.py
 low keep report python3 run_report.py loop
 # 1.12. (vlasnik: CoinGecko x Superteam hackathon, "iskoristi ključ do kraja", plan A + B + C): the hackathon
 # collection (longtail/jobs.py): graduation survival of pump.fun / letsbonk / bags, deep reads of each graduation,
-# history 01-06 CET, and MemeSonar wallet data labelled cg_hackathon (insajderi.db i2_src, i2_cg_pnl). Only with its
-# own key LONGTAIL_CG_KEY (never the bot's COINGECKO_API_KEY); stops itself at LONGTAIL_STOP_AT (450k) calls a month.
+# history 01-06 CET, and MemeSonar wallet data labelled cg_hackathon (insajderi.db i2_src, i2_cg_pnl). Only with a
+# CoinGecko key: LONGTAIL_CG_KEY to 31.12.2026 (stops itself at LONGTAIL_STOP_AT calls a month), then, or when that key is
+# gone or refused, COINGECKO_API_KEY with at most ~1000 calls a day of the shared budget (22.12., longtail/kljuc.py).
 if [ -n "${LONGTAIL_CG_KEY:-}${COINGECKO_API_KEY:-}" ]; then low keep longtail python3 run_longtail.py jobs; fi
 # 15.11. (vlasnik: "OpenAI kao kritičar", critic/live.py): the watcher of real-money fills; every 5 s one indexed read of
 # trade.db orders, 20 s after the newest live buy / sell one short child comments it (OpenAI, advice only, never trades).
