@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-22",
+  "naslov": "Tri nove provjere na stranici tokena",
+  "tekst": "U aplikaciji na stranici tokena sada piše postoji li puno veći token istog imena, da provjeriš imaš li pravu adresu. Kad se to iz podataka vidi, piše i izgleda li promet stvarno ili umjetno; gledamo samo jedan pool i ne vidimo tko trguje. Za tokene na Solani možeš odabrati 100, 500 ili 1.000 $ i vidjeti koliko bi ti se otprilike vratilo da sad kupiš i prodaš po sadašnjoj cijeni. To je ponuda u tom trenutku, bez mrežne naknade i naknade novčanika, nije financijski savjet.",
+  "naslov_en": "Three new checks on the token page",
+  "tekst_en": "In the app, a token's page now says when there is a much bigger token with the same name, so you can check that you have the right address. When the data shows it, the page also says whether the trading looks real or artificial; we look at one pool only and do not see who is trading. For tokens on Solana you can pick $100, $500 or $1,000 and see about how much would come back if you bought now and sold at the current price. It is a quote at that moment, without the network fee and your wallet's fee, not financial advice."
+ },
+ {
+  "datum": "2026-12-22",
   "naslov": "Što se dogodi nakon bondanja, sada u aplikaciji",
   "tekst": "Na stranici tokena koji je bondao sada piše kako je prošao nakon toga, koliko je tokena koji su izdržali jednako dugo preživjelo tjedan dana i kako je token počeo, kad za to imamo mjerenje. Na stranici Launchpadi je kratak pregled svih bondanja, a na stranici novčanika kako su prošli tokeni kojima je bio među prvim kupcima. Stranica za suce hackathona je maknuta, a stare poveznice vode na tracker. Sve je povijesno mjerenje, nije financijski savjet.",
   "naslov_en": "What happens after bonding, now in the app",
