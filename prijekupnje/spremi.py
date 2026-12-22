@@ -10,7 +10,8 @@ run_prijekupnje.py), read-only for the pages.
              doubled. One row per day without gaps, so the base of any period is two keyed reads.
     meta     the first-buyer file the base was built from (mtime, size)
 
-Switches, prijekupnje/config.json (only a JSON true turns one on; an unreadable file = all off):
+Switches, prijekupnje/config.json (only a JSON true turns one on; an unreadable file = all off; since 22.12. the
+first two ship on):
     "ukljuceno"     the job            "app"  the tile on the app token page
     "plocica_prva"  the tile first instead of last (app and public)
 """
@@ -168,6 +169,15 @@ def baza_osvjezi(con, fb_path, force=False):
         con.executemany("INSERT OR REPLACE INTO baza (day, n, dead, x2) VALUES (?,?,?,?)", rows)
         con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('fb', ?)", (sig,))
     return len(rows)
+
+
+def zadnji_dan(pcon):
+    """The last UTC day the base covers, or None without the table or without a row."""
+    try:
+        r = pcon.execute("SELECT MAX(day) FROM baza").fetchone()
+    except sqlite3.Error:
+        return None
+    return None if not r or r[0] is None else int(r[0])
 
 
 def _kum(pcon, day):

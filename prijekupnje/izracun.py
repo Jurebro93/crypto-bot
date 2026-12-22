@@ -30,6 +30,7 @@ KREATOR_MAX_JOB = 2000     # above this the job does not either
 CITAJ_MAX = 500            # lt2.HIST_MAX: creator_history reads the newest 500 graduations of a wallet
 MIN_USPOREDBA = 5          # a comparison line needs this many earlier tokens
 BAZA_MIN = 200             # ... and the base this many tokens
+NOVCANIK_MIN = 3           # fewer tokens of one wallet say nothing on its page
 WEB_BUDZET_S = 1.5         # a page view stops reading after this long (the tile is then absent)
 
 OK, DRUGI_POOL, PRAZNO = "ok", "drugi_pool", "prazno"
@@ -187,6 +188,46 @@ def _kupci(fcon, pool, grad_ts, baza):
         out.update(base_n=int(b[0]), exp_dead=int(round(out["n_tok"] * b[1] / b[0])),
                    exp_x2=int(round(out["n_tok"] * b[2] / b[0])))
     return out
+
+
+def novcanik(wallet):
+    """{"n", "x2", "dead", "d1", "d2", "base_n", "base_x2", "base_dead"} of one wallet (22.12., the app's wallet page):
+    in how many tokens whose first week is over it was among the first buyers after graduation, what those tokens did
+    in that week, and the same counts of ALL tokens measured in the same period. d1 / d2: the first and the last
+    graduation. The file is read live and the base is rebuilt by the job, so a token whose week ended after the base's
+    last day is not counted: both sides hold the same period. None without a base, for a service or program address and under NOVCANIK_MIN tokens. Opens and closes
+    its own read-only connections; stops after WEB_BUDZET_S (Prekoracenje)."""
+    from prijekupnje import spremi
+    if not re_mint(wallet) or wallet in lt2.not_shown() or not lt2._on_curve(wallet):
+        return None
+    lcon, fcon = otvori()
+    pcon = spremi.ro()
+    cons = (lcon, fcon, pcon)
+    try:
+        if fcon is None or pcon is None:
+            return None
+        _budzet(cons, WEB_BUDZET_S)
+        kraj = spremi.zadnji_dan(pcon)
+        if kraj is None:
+            return None
+        n, x2, dead, t0, t1 = fcon.execute("SELECT COUNT(DISTINCT pool), SUM(x2), SUM(dead), MIN(fin_ts), MAX(fin_ts) "
+                                           "FROM rec WHERE wallet = ? AND fin_ts < ?",
+                                           (wallet, (kraj + 1) * DAY)).fetchone()
+        if not n or n < NOVCANIK_MIN:
+            return None
+        b = spremi.baza_za(pcon, t1 + DAY, t0)       # up to and including the day the last of its tokens' weeks ended
+        if not b or b[0] < BAZA_MIN:
+            return None
+        return {"n": int(n), "x2": int(x2 or 0), "dead": int(dead or 0), "d1": int(t0) - HK.WEEK, "d2": int(t1) - HK.WEEK,
+                "base_n": int(b[0]), "base_dead": int(b[1]), "base_x2": int(b[2])}
+    except sqlite3.OperationalError as e:
+        if "interrupt" in str(e).lower():
+            raise Prekoracenje() from None
+        raise
+    finally:
+        for c in cons:
+            if c is not None:
+                c.close()
 
 
 def izvori(mint, pool, lcon, fcon, pcon, rates):

@@ -1,7 +1,7 @@
 """21.12. (značajke), offline: the five features merged together, as shipped.
 
   - the scheduler gets exactly three new entries after dubina and popis (paket, svjedodzba7, tjedno), each light, each
-    only with its file in the tree (22.12.: cekanje follows them, tests/test_cekanje_offline); prijekupnje is NOT scheduled (it waits for a timed hand run on the server);
+    only with its file in the tree (22.12.: cekanje follows them, tests/test_cekanje_offline); prijekupnje after it, every 6 h);
   - at shipped defaults every start ends with exit 0: by day nothing is read or written, by night paket writes nothing;
     a missing database is not an error;
   - every feature switch is off when nothing is set, and only the exact values turn one on;
@@ -42,12 +42,13 @@ def clean_env(**more):
 
 class Schedule(unittest.TestCase):
     def test_exactly_three_new_entries_follow_the_wave_two_jobs(self):
-        self.assertEqual([e[0] for e in run_sched.VAL2], ["dubina", "popis"] + [n for n, *_ in NEW] + ["cekanje"])
+        self.assertEqual([e[0] for e in run_sched.VAL2], ["dubina", "popis"] + [n for n, *_ in NEW]
+                         + ["cekanje", "prijekupnje"])
         for (name, args, need), got in zip(NEW, run_sched.VAL2[2:]):
             self.assertEqual(got, (name, run_sched.daily_local, args, need))
             self.assertIs(got[2][2], True)                                 # light: never holds a heavy lane itself
         names = [j[0] for j in run_sched.JOBS]
-        self.assertEqual(names[-6:], ["dubina", "popis", "paket", "svjedodzba7", "tjedno", "cekanje"])
+        self.assertEqual(names[-7:], ["dubina", "popis", "paket", "svjedodzba7", "tjedno", "cekanje", "prijekupnje"])
         self.assertEqual(len(names), len(set(names)))
 
     def test_an_entry_needs_its_file(self):
@@ -59,12 +60,18 @@ class Schedule(unittest.TestCase):
                 open(p, "w").close()
             self.assertEqual([j[0] for j in run_sched.val2_jobs(root=tmp)], [n for n, *_ in NEW])
 
-    def test_the_token_start_job_waits_for_its_hand_run(self):
-        self.assertTrue(os.path.exists(os.path.join(ROOT, "run_prijekupnje.py")))
-        self.assertNotIn("prijekupnje", [j[0] for j in run_sched.JOBS])
-        self.assertFalse(any("run_prijekupnje.py" in j[2][0] for j in run_sched.JOBS))
+    def test_the_token_start_job_is_last_and_switched_on(self):
+        self.assertEqual(run_sched.VAL2[-1], ("prijekupnje", run_sched.every,
+                                              (["run_prijekupnje.py", "prolaz"], 360.0, True), "run_prijekupnje.py"))
+        self.assertIn("\n  prijekupnje run_prijekupnje.py prolaz  every 6 h", run_sched.__doc__)
+        self.assertNotIn("is not scheduled yet", run_sched.__doc__)
         with open(os.path.join(ROOT, "prijekupnje", "config.json"), encoding="utf-8") as f:
-            self.assertEqual(json.load(f), {"ukljuceno": False, "app": False, "plocica_prva": False})
+            self.assertEqual(json.load(f), {"ukljuceno": True, "app": True, "plocica_prva": False})
+        r, left = Starts.start(self, ["run_prijekupnje.py", "prolaz"], False)      # no database: ends well, writes none
+        self.assertEqual((r.returncode, r.stderr, left), (0, "", []))
+        r, left = Starts.start(self, ["run_prijekupnje.py", "prolaz"], True)
+        self.assertEqual((r.returncode, left), (0, []))
+        self.assertIn("noćni prozor", r.stdout)
 
     def test_no_gate_skips_them_and_the_process_list_knows_them(self):
         with mock.patch.dict(os.environ, {"FOKUS_MIDCAP_FORCE": "1"}):

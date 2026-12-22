@@ -284,6 +284,7 @@ def page(qs, now=None):
         cols = ["Platforma", (last, "n"), ("7 dana", "n"), ("Promjena 7d", "n"), ("Udio", "n"), "30 dana"]
         body.append("<h2>Po launchpadu</h2>" + table(cols, _platforms(con, "launchpad", day, a["v7"]))
                     + f"<p class=mut>{esc(TABLE_HINT)}</p>")
+        body.append(_nakon_bondanja(now))
         body.append("<h2>Trend (indeks, prvi dan = 100)</h2>" + tdesc(
             "Volumen launchpada i cijelog Solana DEX-a kao zbroj zadnjih 7 dana, i cijena SOL, sve preračunato da prvi dan bude 100, "
             "pa se vidi tko raste brže. Prijeđi mišem preko dana za prave brojeve.") + _chart(con, day))
@@ -294,6 +295,16 @@ def page(qs, now=None):
         return TITLE, "".join(body)
     finally:
         con.close()
+
+
+def _nakon_bondanja(now):
+    """22.12.: what happens to tokens after bonding, from the graduation tracker (ui/bondanjeui); "" without its data."""
+    try:
+        from ui import bondanjeui
+        return bondanjeui.trziste_html(now)
+    except Exception as e:  # noqa: BLE001 - the page never breaks over this section
+        print(f"bondanje: {type(e).__name__}: {e}"[:200])
+        return ""
 
 
 def _more(con, day, cols, now):

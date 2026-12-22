@@ -527,7 +527,8 @@ DUGO_LINK = ('<p class="ms-hint r-pri" style="margin-top:14px"><a class="ms-acc"
 TRZISTE_LINK = ('<p class="ms-hint r-pri"><a class="ms-acc" href="/trziste?d=90#trziste-tokeni">Tržište i tokeni</a>: prate li tokeni BTC, i kad se '
                 'događaju skokovi i padovi.</p>')
 
-LONGTAIL_LINK = ('<p class="ms-hint r-pri"><a class="ms-acc" href="/hr/prezivljavanje-nakon-bondanja">Preživljavanje nakon '
+# 22.12.: for every role (the page it opens is public)
+LONGTAIL_LINK = ('<p class="ms-hint"><a class="ms-acc" href="/hr/prezivljavanje-nakon-bondanja">Preživljavanje nakon '
                  'bondanja</a>: koliko pump.fun, letsbonk i bags tokena živi 1 h, 24 h i 7 dana nakon bondanja.</p>')
 
 

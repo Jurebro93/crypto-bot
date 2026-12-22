@@ -49,7 +49,7 @@ class AppBase(RB.Base):
         self.addCleanup(ns.stop)
         os.environ.pop("SITE_URL", None)
         os.environ.pop(PU.SWITCH, None)
-        # the tile is tested with its switch on; the file ships with it off (render(isporuceno=True))
+        # the tile is tested with its switch on; the file ships with it on (render(isporuceno=True))
         on = mock.patch.object(spremi, "config", return_value=dict(CFG))
         on.start()
         self.addCleanup(on.stop)
@@ -137,9 +137,9 @@ class Plocica(AppBase):
         self.assertNotIn("pocetak", base)
         self.assertNotIn("pkp-", base)
         self.assertEqual(self.render(app=False), base)
-        # 21.12. (review): as shipped (the config file itself, no switch set) the app page has no tile either
-        self.assertFalse(REAL_CONFIG()["app"])
-        self.assertEqual(self.render(isporuceno=True), base)
+        # 22.12.: as shipped (the config file itself) the app page has the tile
+        self.assertTrue(REAL_CONFIG()["app"])
+        self.assertEqual(self.render(isporuceno=True), with_tile)
         PU._APP.clear()
         buf = io.StringIO()
         with mock.patch.object(izracun, "WEB_BUDZET_S", -1.0), redirect_stdout(buf):

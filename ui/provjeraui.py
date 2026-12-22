@@ -10,6 +10,7 @@ the creator wallet's earlier graduations and the earlier record of the first buy
     plocica(mint, lang)      the public tile, with a link to the block ("" when off, without data or without a line)
     app_html(mint)           the tile of the app's token page, both languages (translate=no pairs: no translation
                              call), with one link to the token check; "" with config "app" false or without data
+    novcanik_redak(wallet)   the row "among the first buyers after bonding" of the app's wallet page (both languages)
     nota_poziva(lang)        the chart note sentence for call results on the markers
 
 Rules (PRAVILA of the feature): counts and dates only, never a wallet address (not shortened either), no threshold,
@@ -70,7 +71,11 @@ T = {
         part="how it started",
         note_calls="Next to the earliest call of each account shown here: how much the price changed 1 hour and 24 "
                    "hours after the post, before trading costs. What happened after it, not why.",
-        link="See the wallets in the token check →"),
+        link="See the wallets in the token check →",
+        nov_h="Among the first buyers after bonding",
+        nov="in {n} tokens ({d1} to {d2}): in their first week {x} at least doubled and {d} died. Of all tokens we "
+            "measured in that period (n = {N}) {bx} of 100 doubled and {bd} of 100 died. These are token outcomes, not "
+            "the wallet's profit. Past measurement, not financial advice."),
     "hr": dict(
         h="Kako je token počeo",
         sub="Što smo izmjerili o početku ovog tokena. Bondanje je trenutak kad token napusti launchpad i počne se "
@@ -110,7 +115,11 @@ T = {
         part="početak tokena",
         note_calls="Uz najraniji ovdje prikazani poziv svakog računa: koliko se cijena promijenila 1 sat i 24 sata "
                    "nakon objave, prije troškova trgovanja. Što se dogodilo nakon objave, ne zašto.",
-        link="Pogledaj novčanike u provjeri tokena →"),
+        link="Pogledaj novčanike u provjeri tokena →",
+        nov_h="Među prvim kupcima nakon bondanja",
+        nov="u {n} tokena (od {d1} do {d2}): u prvom tjednu {x} ih se barem udvostručilo, a {d} ih je umrlo. Od svih "
+            "tokena izmjerenih u tom razdoblju (n = {N}) udvostručilo se {bx} od 100, a umrlo {bd} od 100. To su ishodi "
+            "tokena, ne zarada novčanika. Povijesno mjerenje, nije financijski savjet."),
 }
 
 
@@ -365,3 +374,35 @@ def app_html(mint):
     except Exception as e:  # noqa: BLE001 - the page never breaks over this tile
         print(f"provjera {str(mint)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
         return ""
+
+
+# ---------- the app's wallet page --------------------------------------------------------------------------------------------
+
+NOV_CSS = ("<style>.pkw-en{display:none}html[lang=en] .pkw-en{display:inline}html[lang=en] .pkw-hr{display:none}"
+           "</style>")
+
+
+def novcanik_redak(wallet):
+    """[one row for ui/redak.rows] or [] (izracun.novcanik says when there is nothing to say). Never raises."""
+    try:
+        r = izracun.novcanik(wallet)
+        if not r:
+            return []
+        from ui import redak as rd
+        LT, kratko = _LT(), {}
+        for j in ("hr", "en"):
+            kratko[j] = T[j]["nov"].format(
+                n=_n(r["n"], j), d1=_d(r["d1"], j), d2=_d(r["d2"], j), x=_n(r["x2"], j), d=_n(r["dead"], j),
+                N=_n(r["base_n"], j), bx=LT._of100(r["base_x2"] / r["base_n"], j),
+                bd=LT._of100(r["base_dead"] / r["base_n"], j))
+
+        def par(hr, en):
+            return (f"<span class=pkw-hr lang=hr translate=no>{hr}</span>"
+                    f"<span class=pkw-en lang=en translate=no>{en}</span>")
+        return [{"name": rd.raw(NOV_CSS + par(T["hr"]["nov_h"], T["en"]["nov_h"])),
+                 "reason": rd.raw(par(kratko["hr"], kratko["en"])), "value": rd.num(r["n"])}]
+    except izracun.Prekoracenje:
+        print(f"provjera {str(wallet)[:6]}: čitanje predugo, redak izostavljen", flush=True)
+    except Exception as e:  # noqa: BLE001 - the page never breaks over this row
+        print(f"provjera {str(wallet)[:6]}: {type(e).__name__}: {e}"[:200], flush=True)
+    return []

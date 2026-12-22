@@ -1,7 +1,8 @@
 """The judges' page /hackathon and /hr/hackathon (ui/hackathon.py, 8.12.2026): 200 with no store, an empty store and a
 small synthetic one; noindex (meta + header); not in the sitemap; the two exact headings; no cost, key, setting name,
 wallet address or threshold on the page; the README password flow (no setting -> no form, wrong -> no README and no
-echo, right -> README and no-store, attempt limit); the Markdown renderer escapes; the menu item and its switch."""
+echo, right -> README and no-store, attempt limit); the Markdown renderer escapes; the menu item and its switch.
+22.12.: the page is no longer served (tests/test_hackathon_maknut_offline.py); the module is tested until it is deleted."""
 import http.client
 import os
 import re
@@ -401,19 +402,19 @@ class Menu(unittest.TestCase):
 
     def test_group_first_with_the_tracker_in_both_languages(self):
         # 9.12. (HK-STRANICE): "Hackathon (judges)" is the first group; the tracker moved into it from Market
-        for lang in ("en", "hr"):
-            hrefs = self._hrefs(lang)
-            self.assertEqual(hrefs.index(H.PATHS[lang]), 0)
-            self.assertEqual(hrefs.index(H.TRACKER[lang]), 1)
-        from ui import sitenav
-        self.assertIn(">Hackathon<span class=hkj> (judges)</span>", sitenav.nav("en"))
-        self.assertIn("/hr/hackathon", sitenav.mobile("hr"))
+        with mock.patch.object(H, "MENU", True):
+            for lang in ("en", "hr"):
+                hrefs = self._hrefs(lang)
+                self.assertEqual(hrefs.index(H.PATHS[lang]), 0)
+                self.assertEqual(hrefs.index(H.TRACKER[lang]), 1)
 
-    def test_switch_removes_it(self):
-        with mock.patch.object(H, "MENU", False):
+    def test_off_since_22_december(self):
+        self.assertFalse(H.MENU)
+        self.assertNotIn("/hackathon", self._hrefs("en"))
+        self.assertNotIn("/hr/hackathon", self._hrefs("hr"))
+        with mock.patch.dict(os.environ, {"HACKATHON_MENU": "1"}):          # the old setting does not bring it back
             self.assertNotIn("/hackathon", self._hrefs("en"))
-            self.assertNotIn("/hr/hackathon", self._hrefs("hr"))
-        with mock.patch.dict(os.environ, {"HACKATHON_MENU": "0"}):
+        with mock.patch.object(H, "MENU", True), mock.patch.dict(os.environ, {"HACKATHON_MENU": "0"}):
             self.assertNotIn("/hackathon", self._hrefs("en"))
 
     def test_not_in_sitemap_or_robots(self):
@@ -426,7 +427,7 @@ class Menu(unittest.TestCase):
 
 
 class Server(Base):
-    """Through run_ui: status, X-Robots-Tag, no-store on the README answer, HEAD, the public path rule."""
+    """Through run_ui: the tracker's own routes (the cluster's: tests/test_hackathon_maknut_offline.py)."""
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -453,29 +454,6 @@ class Server(Base):
         data = r.read()
         c.close()
         return r.status, dict(r.getheaders()), data.decode("utf-8", "replace")
-
-    def test_get_both_routes(self):
-        for path in ("/hackathon", "/hr/hackathon"):
-            st, hd, html = self._req("GET", path)
-            self.assertEqual(st, 200, path)
-            self.assertEqual(hd.get("X-Robots-Tag"), "noindex, nofollow")   # 9.12. (HK-STRANICE)
-            self.assertIn('<meta name=robots content="noindex,nofollow">', html)
-            self.assertTrue(self.run_ui.PUBLIC_PATH.match(path))
-            st, hd, body = self._req("HEAD", path)
-            self.assertEqual((st, body), (200, ""))
-
-    def test_post_wrong_and_right(self):
-        with mock.patch.dict(os.environ, {"HACKATHON_README_PASS": FAKE_PASS}):
-            st, hd, html = self._req("POST", "/hackathon", "p=wrong-value-5521")
-            self.assertEqual(st, 200)
-            self.assertNotIn("5521", html)
-            self.assertIn("That password is not right.", html)
-            st, hd, html = self._req("POST", "/hr/hackathon", "p=" + FAKE_PASS)
-            self.assertEqual(st, 200)
-            self.assertEqual(hd.get("Cache-Control"), "no-store")
-            self.assertEqual(hd.get("X-Robots-Tag"), "noindex, nofollow")
-            self.assertIn("class=hk-md", html)
-            self.assertNotIn("Set-Cookie", hd)
 
     def test_tracker_routes_unchanged(self):
         for path in ("/graduation-survival", "/hr/prezivljavanje-nakon-bondanja", "/graduation-survival/api-usage"):

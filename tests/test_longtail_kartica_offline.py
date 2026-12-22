@@ -278,7 +278,7 @@ class Card(unittest.TestCase):
         html = L.api_page("en")
         txt = _text(html)
         names = [n for n, _h in _jobs(html)]
-        group = [h for n, h in _jobs(html) if n.startswith("Other MemeSonar research (not part of this entry):")]
+        group = [h for n, h in _jobs(html) if n.startswith("Other MemeSonar research (not part of this tracker):")]
         self.assertEqual(len(group), 1, names)
         self.assertFalse([n for n in names if n.startswith(("Wallet research", "Market page"))], names)
         g = _text(group[0])
@@ -288,7 +288,7 @@ class Card(unittest.TestCase):
         self.assertIn("same key", g)
         self.assertIn("shown on these pages", g)
         leg = html.split("<h2 id=daily", 1)[1].split("</div></div>", 1)[0]
-        self.assertIn("Other MemeSonar research (not part of this entry)", _text(leg))
+        self.assertIn("Other MemeSonar research (not part of this tracker)", _text(leg))
         self.assertNotIn("Wallet research", leg)
         self.assertNotIn("Market page", leg)
         table = html.split("<h2 id=table", 1)[1]
@@ -306,7 +306,7 @@ class Card(unittest.TestCase):
         self.assertEqual(u["total"], sum(self.raw.values()))
         self.assertEqual(sum(sum(d.values()) for _day, d in u["days"]), sum(self.raw.values()))
         pct = L._pct(research / u["total"], "en")
-        self.assertIn(f"Other MemeSonar research (not part of this entry): {L._num(research, 'en')} calls ({pct})",
+        self.assertIn(f"Other MemeSonar research (not part of this tracker): {L._num(research, 'en')} calls ({pct})",
                       names)
         svg = html.split("<h2 id=daily", 1)[1].split("</svg>", 1)[0]
         self.assertNotRegex(svg, r"· (?:wallet|makro):")

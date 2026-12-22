@@ -171,7 +171,7 @@ class TrackerEntry(unittest.TestCase):
         self.assertNotIn("class=lt-ckl", html)
         self.assertNotIn("/graduation-survival/check", html)
         self.assertNotIn("/hr/provjera-bondanja", html)
-        self.assertIn("Hackathon →", html)                              # the rest of the footer stays
+        self.assertIn(f"<a href={L.API['en']}>", html)                  # the rest of the footer stays
         self.assertIn("<svg", html)
 
     def test_without_the_check_module_the_page_renders_as_before(self):

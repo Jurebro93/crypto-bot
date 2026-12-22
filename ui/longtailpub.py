@@ -51,7 +51,7 @@ JOB_COLOR.update({"lt2": "#0f4a96", **{j: "#0f4a96" for j in LT2_JOBS}})
 # chart and one column in the table; their counts are summed, so every total stays the same. With GROUP empty the card
 # shows them as separate entries again (the owner's merge question H15).
 GROUP = {"wallet": "research", "makro": "research"}
-GROUPS = {"research": ("Other MemeSonar research (not part of this entry)",
+GROUPS = {"research": ("Other MemeSonar research (not part of this tracker)",
                        "Both used the same key until 14 December 2026 and read with MemeSonar's own key since; "
                        "nothing of either is shown on these pages.")}
 # The track's attribution rule (CoinGecko attribution guide): the credit with this link, next to the data it credits.
@@ -898,7 +898,7 @@ T = {
         title="Graduation survival: pump.fun, letsbonk and bags tokens after bonding",
         desc="How many Solana launchpad tokens are still alive 1 hour, 6 hours, 1 day, 3 days and 7 days after they "
              "graduate from the bonding curve, measured on every graduation.",
-        crumb="Tools", h1="What happens to tokens after they graduate?",
+        crumb="Tools", crumb_here="Graduation survival", h1="What happens to tokens after they graduate?",
         lead="Every pump.fun, letsbonk and bags graduation we can see, followed from the minute it leaves the bonding "
              "curve. Is it still alive after 1 hour, 6 hours, a day, 3 days and a week?",
         hl_alive24="alive after 24 h", hl_alive7="alive after 7 days", hl_half="half are dead after",
@@ -938,7 +938,6 @@ T = {
         api_link="Where the CoinGecko API credits went", disc="Data, not financial advice.",
         empty="Data is being collected. The first graduations appear here as soon as the tracker has followed them.",
         computing="The numbers are being computed. Reload the page in a minute.",
-        hack="Built for the CoinGecko x Superteam Long Tail hackathon.",
         credit="Data by CoinGecko API",
         # 8.12. (HK-UZORAK, H18): the fourth tile was "CoinGecko API calls used", a number for the judges, not for a
         # trader; the call count stays on the judges' card, linked under the tiles
@@ -975,7 +974,7 @@ T = {
         title="Preživljavanje nakon bondanja: pump.fun, letsbonk i bags tokeni",
         desc="Koliko Solana launchpad tokena je još živo 1 sat, 6 sati, 1 dan, 3 dana i 7 dana nakon što izađu s "
              "bonding krivulje, izmjereno na svakom bondanju.",
-        crumb="Alati", h1="Što se dogodi s tokenima nakon bondanja?",
+        crumb="Alati", crumb_here="Preživljavanje nakon bondanja", h1="Što se dogodi s tokenima nakon bondanja?",
         lead="Svako pump.fun, letsbonk i bags bondanje koje vidimo, praćeno od minute kad token napusti bonding "
              "krivulju. Je li još živ nakon 1 sata, 6 sati, dana, 3 dana i tjedna?",
         hl_alive24="živo nakon 24 h", hl_alive7="živo nakon 7 dana", hl_half="pola je mrtvo nakon",
@@ -1015,7 +1014,6 @@ T = {
         api_link="Na što su potrošeni CoinGecko API krediti", disc="Podaci, ne financijski savjet.",
         empty="Podaci se skupljaju. Prva bondanja pojavit će se ovdje čim ih tracker isprati.",
         computing="Brojke se računaju. Osvježi stranicu za minutu.",
-        hack="Napravljeno za CoinGecko x Superteam Long Tail hackathon.",
         credit="Data by CoinGecko API",   # the brand phrase stays in English (attribution guide)
         tot=("praćenih bondanja", "launchpada", "obuhvaćenih mjeseci", "razdoblje podataka"),
         tot_of="{a} – {b} · {m} s minutnim svijećama prvih 6 h · {s} s pročitanim tradeovima prvih 30 min",
@@ -2770,15 +2768,6 @@ def _latest_html(d, lang, now, ck, x=None, limit=25, links=True, head=True):
             f"{t['live_p'].format(t=upd)}</p>{table}{credit(lang)}")
 
 
-def _hk_bar(lang):
-    """9.12. (HK-STRANICE): the Hackathon cluster bar on top of the tracker ("" when ui/hkbar is missing or broken)."""
-    try:
-        from ui import hkbar
-        return hkbar.bar(lang, "numbers")
-    except Exception:  # noqa: BLE001 - the tracker never breaks because of the bar
-        return ""
-
-
 def survival_page(lang, now=None):
     from ui import public as P
     lang = "en" if lang == "en" else "hr"
@@ -2786,7 +2775,7 @@ def survival_page(lang, now=None):
     now = now or time.time()
     d, state = summary()
     tools = "/best-crypto-tools" if lang == "en" else "/hr/najbolji-kripto-alati"
-    # 8.12. (HK-PLUS-ULAZI): the token check page is reached from here (and from /hackathon): a form under the title,
+    # 8.12. (HK-PLUS-ULAZI): the token check page is reached from here: a form under the title,
     # a "check" link in every "Latest graduations" row and the footer link. ui/ltcheck is imported only here; when it
     # is missing or broken the tracker renders as before, without the form and the links.
     try:
@@ -2803,13 +2792,12 @@ def survival_page(lang, now=None):
     # stay, with one line saying what is being collected. Never "computing" because of the new block.
     x = _x(d) if d else None
     lead = (_safe(_lead2, d, x, lang) if x is not None else "") or t["lead"]
-    head = (f"{CSS}{_hk_bar(lang)}<section class=ph1><div class=crumb><a href={tools}>{t['crumb']}</a> / Long Tail</div>"
+    head = (f"{CSS}<section class=ph1><div class=crumb><a href={tools}>{t['crumb']}</a> / {t['crumb_here']}</div>"
             f"<h1>{t['h1']}</h1><p class=lead>{esc(lead)}</p>{form}</section>")
     check = "Check a bonded token" if lang == "en" else "Provjeri bondani token"
     foot = ((f"<p class=lt-cta><a href={ck}>{check} →</a></p>" if ck else "")
-            + f"<p class=lt-cta><a href={'/hackathon' if lang == 'en' else '/hr/hackathon'}>Hackathon →</a></p>"   # 8.12.
-            f"<p class=lt-cta><a href={API['en']}>{t['api_link']} →</a></p>"
-            f"<p class=lt-disc>{t['disc']}</p><p class=lt-note>{t['hack']}</p>")
+            + f"<p class=lt-cta><a href={API['en']}>{t['api_link']} →</a></p>"
+            f"<p class=lt-disc>{t['disc']}</p>")
     if not d:
         msg = t["computing"] if state == "computing" else t["empty"]
         body = head + f"<div class=lt-fig><p style='margin:6px'>{esc(msg)}</p></div>" + _method(lang, None) + foot

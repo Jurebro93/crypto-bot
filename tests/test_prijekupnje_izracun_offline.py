@@ -377,10 +377,12 @@ class Posao(U.World):
     def test_off_switch_night_and_missing_database_do_nothing(self):
         with mock.patch.object(spremi, "config", return_value={"ukljuceno": False, "app": True, "plocica_prva": False}):
             self.assertIn("isključeno", _run(RP.prolaz, now=U.NOW, noc=False))
-        # as shipped (the config file itself) the job does nothing; the hand run of the gate ignores only that switch
-        with mock.patch.object(spremi, "config", REAL_CONFIG), mock.patch.object(RP, "_noc", return_value=False):
-            self.assertIn("isključeno", _run(RP.prolaz, now=U.NOW, noc=False))
-            self.assertIn("isključeno", _run(RP.main, ["prolaz"]))
+            with mock.patch.object(RP, "_noc", return_value=False):
+                self.assertIn("isključeno", _run(RP.main, ["prolaz"]))
+            self.assertFalse(os.path.exists(self.p["pk"]))
+        # the hand run ignores only that switch
+        with mock.patch.object(spremi, "config", return_value={"ukljuceno": False, "app": True, "plocica_prva": False}), \
+                mock.patch.object(RP, "_noc", return_value=False):
             self.assertFalse(os.path.exists(self.p["pk"]))
             self.assertIn("noćni prozor", _run(RP.prolaz, now=U.NOW, noc=True, rucno=True))
             self.assertRegex(_run(RP.main, ["prolaz", "--rucno"]), r"redaka \d+, s kreatorom")
@@ -420,8 +422,8 @@ class Posao(U.World):
         self.assertIn("prijekupnje: redaka 0,", out)
 
     def test_config_file(self):
-        # 21.12. (review): every switch ships off; the owner or the integrator turns each on
-        self.assertEqual(REAL_CONFIG(), {"ukljuceno": False, "app": False, "plocica_prva": False})
+        # 22.12.: the job and the app tile ship on; the public block has its own switch (PROVJERA_JAVNO), off
+        self.assertEqual(REAL_CONFIG(), {"ukljuceno": True, "app": True, "plocica_prva": False})
         self.assertEqual(spremi.config(os.path.join(self.tmp.name, "nema.json")),
                          {"ukljuceno": False, "app": False, "plocica_prva": False})
         bad = os.path.join(self.tmp.name, "c.json")

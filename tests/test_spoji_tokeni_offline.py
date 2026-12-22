@@ -46,7 +46,7 @@ CHIPS = [("/tokens?t=raspon", "U rasponu sada"), ("/tokens?t=najveci", "Najveći
          ("/bnb/tokeni", "BNB")]
 OPTION_A = ("/tokens", "/kol", "/trziste", "/vodic", "/racun")      # the approved five (ui/html.py, comment over PET)
 # the public graduation survival link as /tokens prints it on origin/main b5c0169 (hackathon cluster: frozen)
-LONGTAIL = ('<p class="ms-hint r-pri"><a class="ms-acc" href="/hr/prezivljavanje-nakon-bondanja">Preživljavanje nakon '
+LONGTAIL = ('<p class="ms-hint"><a class="ms-acc" href="/hr/prezivljavanje-nakon-bondanja">Preživljavanje nakon '
             'bondanja</a>: koliko pump.fun, letsbonk i bags tokena živi 1 h, 24 h i 7 dana nakon bondanja.</p>')
 # the 12 segments this package adds, as ui/i18n cuts them from the finished HTML, with their English
 NEW_KEYS = {

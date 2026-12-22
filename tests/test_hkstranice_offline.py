@@ -7,13 +7,11 @@ coin page); a token name with </script> or quotes cannot break a page; the clust
 tracker and the token check; the menu starts with the Hackathon group and the home page has its banner while the
 switch is on. The fixture is made up: symbols like SAMPLE1, addresses that are base58 but belong to nobody."""
 import html as html_lib
-import http.client
 import json
 import os
 import re
 import sys
 import tempfile
-import threading
 import unittest
 from unittest import mock
 
@@ -593,17 +591,15 @@ class Elsewhere(unittest.TestCase):
         self.env.stop()
         self.tmp.cleanup()
 
-    def test_bar_on_tracker_and_check(self):
+    def test_no_bar_on_tracker_and_check(self):
+        # 22.12. (owner: the judges' page goes): both tools stand alone again
         from ui import longtailpub, ltcheck
         longtailpub.drop_cache()
         for lang in ("en", "hr"):
-            tr = longtailpub.survival_page(lang)
-            self.assertIn("<nav class=hkbar", tr)
-            self.assertIn(f'href="{H.TRACKER[lang]}" aria-current=page', tr)
             code, body = ltcheck.handle("GET", ltcheck.PATHS[lang], {}, None, "127.0.0.1", "UA", lang)
-            html = body.decode()
             self.assertEqual(code, 200)
-            self.assertIn(f'href="{ltcheck.PATHS[lang]}" aria-current=page', html)
+            for html in (longtailpub.survival_page(lang), body.decode()):
+                self.assertNotIn("hkbar", html)
 
     def test_check_page_says_not_financial_advice(self):
         """9.12. (second review): the check shows how similar graduations fared (percentages); owner, 9.12.: on the
@@ -614,52 +610,22 @@ class Elsewhere(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertIn(want, text(body.decode()))
 
-    def test_menu_starts_with_the_hackathon_group(self):
-        from ui import sitenav
+    def test_menu_and_home_page_without_the_cluster(self):
+        # 22.12.: no group, footer link, tablet rule or banner; the tracker is back in Market and in the footer
+        from ui import landing, sitenav
+        self.assertNotIn("hkdd", sitenav.CSS)
+        self.assertNotIn("hkj", sitenav.CSS)
         for lang in ("en", "hr"):
-            m = sitenav.menu(lang)
-            self.assertEqual(m[0][0], "hackathon")
-            self.assertEqual(m[0][2], H.PATHS[lang])
-            flat = [h for _k, _l, _h, _d, rows in m for h, _n, _x in rows]
-            self.assertEqual(len(flat), len(set(flat)))              # the tracker and Hackathon only once
-            self.assertIn(H.TRACKER[lang], [h for h, _n, _x in m[0][4]])
-            foot = re.findall(r"href=([^ >]+)", sitenav.footer(lang))
-            self.assertEqual(foot[0], H.PATHS[lang])
-            self.assertEqual(len(foot), 7)
-            self.assertNotIn(H.TRACKER[lang], foot)
-            self.assertTrue(sitenav.mobile(lang).index(H.PATHS[lang]) < sitenav.mobile(lang).index("/blog"))
-        with mock.patch.object(H, "MENU", False):
-            for lang in ("en", "hr"):
-                self.assertNotEqual(sitenav.menu(lang)[0][0], "hackathon")
-                self.assertNotIn(H.PATHS[lang], sitenav.footer(lang) + sitenav.mobile(lang))
-
-    def test_tablet_top_bar_switches_to_the_phone_menu_while_the_group_is_on(self):
-        """9.12. (second review): with the fifth group the desktop bar needs about 860 px; from 761 to about 860 px
-        (iPad portrait) its labels wrapped and Pricing was pushed off the screen (measured in headless Chrome). While
-        the Hackathon group is there, the phone menu (☰) is used up to 960 px."""
-        from ui import sitenav
-        for lang in ("en", "hr"):
-            self.assertEqual(sitenav.nav(lang).count("'dd hm hkdd'"), 1)
-        css = sitenav.CSS.replace("\n", "")
-        m = re.search(r"@media\(max-width:(\d+)px\)\{([^@]*?\.hkdd[^@]*)\}", css)
-        self.assertTrue(m, "no rule for the bar with the Hackathon group")
-        self.assertGreaterEqual(int(m.group(1)), 900)
-        self.assertIn(".mnav{display:block}", m.group(2))
-        self.assertIn(".hm{display:none}", m.group(2))
-        with mock.patch.object(H, "MENU", False):
-            for lang in ("en", "hr"):
-                self.assertNotIn("hkdd", sitenav.nav(lang))
-
-    def test_home_banner_only_while_the_menu_is_on_and_no_address(self):
-        from ui import landing
-        for lang, want in (("en", "Long Tail hackathon: for judges →"), ("hr", "Long Tail hackathon: za suce →")):
+            m = {k: [h for h, _n, _x in rows] for k, _l, _h, _d, rows in sitenav.menu(lang)}
+            self.assertNotIn("hackathon", m)
+            self.assertIn(H.TRACKER[lang], m["market"])
+            self.assertIn(H.TRACKER[lang], sitenav.footer(lang))
+            self.assertNotIn("hkdd", sitenav.nav(lang))
             html = landing.page_html({}, lang=lang)
-            self.assertIn(want, html)
-            self.assertIn(f"href={H.PATHS[lang]} ", html)
+            self.assertNotIn("ns-hk", html)
+            self.assertNotIn(H.PATHS[lang], html)
             for a in (W1, W2, W3, CR, T1, P1):
                 self.assertNotIn(a, html)
-            with mock.patch.object(H, "MENU", False):
-                self.assertNotIn("ns-hk", landing.page_html({}, lang=lang))
 
     def test_no_cluster_address_on_a_coin_page(self):
         from ui import public
@@ -670,82 +636,7 @@ class Elsewhere(unittest.TestCase):
                 self.assertNotIn(a, html, path)
 
 
-class Server(unittest.TestCase):
-    """Through run_ui: status, X-Robots-Tag noindex, nofollow, the JSON route and the public path rule."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
-        cls.env = mock.patch.dict(os.environ, {"LONGTAIL_DIR": os.path.join(cls.tmp.name, "lt"),
-                                               "LONGTAIL_DB": os.path.join(cls.tmp.name, "lt", "survival.db")})
-        cls.env.start()
-        os.environ.setdefault("DB_DIR", cls.tmp.name)
-        import run_ui
-        cls.run_ui = run_ui
-        cls.srv = run_ui.ThreadingHTTPServer(("127.0.0.1", 0), run_ui.Handler)
-        cls.srv.verbose = False
-        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.srv.shutdown()
-        cls.env.stop()
-        cls.tmp.cleanup()
-
-    def _get(self, path, method="GET"):
-        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=60)
-        c.request(method, path)
-        r = c.getresponse()
-        data = r.read()
-        c.close()
-        return r.status, dict(r.getheaders()), data.decode("utf-8", "replace")
-
-    def test_routes_headers_and_json(self):
-        with mock.patch.object(K, "load", return_value=fixture()):
-            for path in ["/hackathon", "/hr/hackathon"] + [K.SUB[k][i] for k in K.SUB for i in (0, 1)] + \
-                    ["/hackathon/winners/sample1", "/hr/hackathon/pobjednici/sample1"]:
-                st, hd, html = self._get(path)
-                self.assertEqual(st, 200, path)
-                self.assertEqual(hd.get("X-Robots-Tag"), "noindex, nofollow", path)
-                self.assertIn('content="noindex,nofollow"', html, path)
-                self.assertTrue(self.run_ui.PUBLIC_PATH.match(path), path)
-                st, _hd, body = self._get(path, "HEAD")
-                self.assertEqual((st, body), (200, ""), path)
-            st, hd, body = self._get("/hackathon/winners/nope")
-            self.assertEqual((st, hd.get("X-Robots-Tag")), (404, "noindex, nofollow"))
-        st, hd, body = self._get(K.JSON_PATH)
-        self.assertEqual(st, 404)
-        self.assertTrue(hd.get("Content-Type", "").startswith("application/json"))
-        self.assertEqual(hd.get("X-Robots-Tag"), "noindex, nofollow")
-        self.assertIn("error", json.loads(body))
-        d = fixture()
-        d["rules"][1]["rate"] = None
-        with mock.patch.object(K, "load", return_value=d):
-            K._memo.update(json=None)
-            st, hd, body = self._get(K.JSON_PATH)
-            self.assertEqual(st, 200)
-            self.assertEqual(json.loads(body)["tried"], 48)
-            self.assertEqual(hd.get("X-Robots-Tag"), "noindex, nofollow")
-
-    def test_a_broken_cluster_module_costs_only_its_own_pages(self):
-        """9.12. (review): run_ui imports ui/hkpages only for the cluster's own paths."""
-        import ui
-        saved = getattr(ui, "hkpages", None)
-        try:
-            if saved is not None:
-                del ui.hkpages
-            with mock.patch.dict(sys.modules, {"ui.hkpages": None}):   # every import of it fails
-                st, _hd, _b = self._get("/graduation-survival/sample.tsv")
-                self.assertIn(st, (200, 404, 503))                       # answered, not a dropped connection
-                st, hd, _b = self._get("/hackathon/what-to-do")
-                self.assertEqual((st, hd.get("X-Robots-Tag")), (404, "noindex, nofollow"))
-                st, hd, html = self._get("/hackathon")
-                self.assertEqual(st, 200)
-                self.assertIn('content="noindex,nofollow"', html)
-        finally:
-            if saved is not None:
-                ui.hkpages = saved
-
+class Sitemap(unittest.TestCase):
     def test_not_in_sitemap(self):
         from ui import public
         public.drop_caches()

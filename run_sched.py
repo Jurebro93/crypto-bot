@@ -33,6 +33,8 @@ process that ends and gives its memory back; this process only keeps the clock. 
   tjedno  report/pregled.py job once a day at 04:30 Zagreb: the owner's weekly text, one closed week a night; light
   cekanje run_wallets.py cekanje --job  every 60 min inside 01-06 Zagreb a look: does waiting for a dip below his entry
                                 pay (wallets/cekanje.py); nightly until complete, then weekly; takes heavy lane a itself
+  prijekupnje run_prijekupnje.py prolaz  every 6 h: "How this token started" of the coin pages from our own databases
+                                (prijekupnje/, its own switch, at most 40 tokens and about 60 s a pass, never 01-06); light
 
 8.12. (revizija 7.12.): learn, learn6, exits (refit), shadow, masovno, postai, corr, tokenstatus and kolfill are no longer
 scheduled (retired microcap jobs, off with the owner's focus switch since 15.11.; RETIRED keeps their commands). The
@@ -42,8 +44,8 @@ four kriticar* jobs start a process only while the owner's switch openai_kritika
 the file there is no thread and no process. popis starts no process while both its switches in holderi/config.json (the
 count, publication) are off (popis_off).
 
-21.12. (značajke): paket, svjedodzba7 and tjedno follow the same rule. prijekupnje (run_prijekupnje.py prolaz, every 6 h)
-is not scheduled yet: it waits for a timed hand run on the server, and its switch in prijekupnje/config.json is off.
+21.12. (značajke): paket, svjedodzba7 and tjedno follow the same rule. 22.12.: so does prijekupnje, last in the list. Its
+first pass on the server is its timed run: over 60 s in its log line means "ukljuceno": false in prijekupnje/config.json.
 """
 import datetime as dt
 import json
@@ -486,6 +488,10 @@ VAL2 = [
     # complete, then weekly). Light here: the job itself takes heavy lane a, at most 15 min a start, and stops by 05:45.
     # `every`, not daily_local: a restart by day must not count as the night's run.
     ("cekanje", every, (["run_wallets.py", "cekanje", "--job"], 60.0, True, True), "wallets/cekanje.py"),
+    # 22.12. (vlasnik: "ukomponiraj korisne podatke u samu aplikaciju"; run_prijekupnje.py): the stored answers of "How
+    # this token started". Our own databases, no network; the pass ends itself at 40 tokens or 60 s, and at once inside
+    # 01-06 Zagreb or with "ukljuceno" false in prijekupnje/config.json. The app computes a missing answer on view.
+    ("prijekupnje", every, (["run_prijekupnje.py", "prolaz"], 360.0, True), "run_prijekupnje.py"),
 ]
 
 
