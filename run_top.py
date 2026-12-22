@@ -22,7 +22,7 @@ import sys
 import time
 import urllib.parse
 
-from topcheck import safety, state, store
+from topcheck import jupred, safety, state, store
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUG_DB = os.environ.get("RUG_DB", os.path.join(HERE, "rug.db"))
@@ -31,7 +31,7 @@ RC_EVERY_MIN = float(os.environ.get("TOP_RC_EVERY_MIN", "30"))
 RC_PER_PASS = int(os.environ.get("TOP_RC_PER_PASS", "8"))   # RugCheck answered 400 to bursts from the server
 SELL_EVERY_MIN = float(os.environ.get("TOP_SELL_EVERY_MIN", "30"))
 SELL_PER_PASS = int(os.environ.get("TOP_SELL_PER_PASS", "5"))   # lite-api.jup.ag allows only a few quotes a minute
-JUP_GAP_S = 3.0
+JUP_GAP_S = jupred.GAP_S     # 22.12.: one queue with the token page's round trips (topcheck/jupred.py)
 FULL_EVERY_H = float(os.environ.get("TOP_FULL_EVERY_H", "12"))
 FULL_PER_DAY = int(os.environ.get("TOP_FULL_PER_DAY", "30"))
 SELL_USD = 25.0
@@ -96,6 +96,10 @@ _LAST_JUP = [0.0]
 def _jup(params):
     from event_calendar import http
     wait = JUP_GAP_S - (time.time() - _LAST_JUP[0])
+    try:   # 22.12.: the turn in the queue shared with the token page; without its file this process still paces itself
+        wait = jupred.mjesto()
+    except OSError:
+        pass
     if wait > 0:
         time.sleep(wait)
     _LAST_JUP[0] = time.time()
@@ -105,6 +109,10 @@ def _jup(params):
     except Exception as e:
         msg = str(e)
         if "429" in msg:
+            try:
+                jupred.odbijen()   # the visitors' round trips stand back first
+            except OSError:
+                pass
             raise JupiterBusy() from e
         if "400" in msg or "COULD_NOT_FIND" in msg or "NOT_TRADABLE" in msg:
             return {"error": msg[:80]}
