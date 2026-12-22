@@ -92,11 +92,13 @@ From that date, or earlier when the key above is removed or CoinGecko refuses it
 own, five times smaller plan (`longtail/kljuc.py` chooses, `longtail/vlastiti.py` collects):
 
 * at most about 1,000 calls a day (a third of the day's budget when that is less, as at the end of a month: so the
-  first key stays in place until its last day), taken one by one from the day budget all MemeSonar jobs share; no room means the read
-  waits, it never moves to the public API;
+  first key stays in place until its last day), taken one by one from the day budget all MemeSonar jobs share: the
+  live jobs first, then the tracker, then all other jobs, and what one of them does not use goes to the next the same
+  day. No room means the read waits, it never moves to the public API;
 * every pump.fun graduation is listed from Solana (`longtail/lanac.py`), dead ones included, and a gap after a restart is
   read back;
-* prices come 30 pools a call, less often as a token gets older; minute candles of the first 6 hours for each; the hourly
+* prices come 30 pools a call, less often as a token gets older; minute candles of the first 6 hours for as many
+  as fit in the day (those without a graduation price first, then by the hash); the hourly
   7-day path for a random part (a hash of the pool address, never the result); day candles after the first week;
 * a graduation is decided by what the migration put into the pool, never by today's liquidity; one that fell before its
   first reading gets its graduation price from the minute candles;

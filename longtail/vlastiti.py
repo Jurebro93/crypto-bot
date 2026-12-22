@@ -12,7 +12,8 @@ What is free (Solana's public node):
 What costs a CoinGecko request, in the order of importance ("kind" in own_calls):
   read      once a minute, only when a new graduation waits: its first price, and in the same request (30 pools) the
             re-reads that are due. A request is needed for the new one anyway, so the re-reads cost nothing.
-  minute    the first 6 hours in minutes, 1 a graduation: the sudden crash, and the first price of a late one
+  minute    the first 6 hours in minutes, 1 a graduation (DAY_MAX: not every one on a busy day): the sudden crash, and
+            the first price of a late one (those come first, so rugs are a little over-represented on such a day)
   life      day candles of graduations that outlived their week
   hourly    the 7-day hourly path, for a random part of all graduations (sampled(): a hash of the pool address, so
             nobody's result decides who is in). The survival curve does not need it: it uses the readings.
@@ -141,15 +142,14 @@ class Own:
         as a failed read of a token. The reads that can wait get only what the first prices will not need, spread
         over the day; the first prices cannot be made later."""
         from event_calendar import http as HT
-        HT.cg_tracker_hold(now)
-        st, cap = HT._cg_read(now), HT.cg_cap(now)
+        st, cap, ok = HT.cg_tracker_room(now)
         if kind != "read":
             if self.used(kind, now) >= DAY_MAX[kind]:
                 return False
-            rest = max(0.1 * HT.cg_tracker_cap(cap), HT.cg_tracker_part(st, cap) - self.expected(now))
+            rest = max(0.1 * HT.cg_tracker_cap(cap), HT.cg_tracker_part(st, cap, now) - self.expected(now))
             if sum(self.used(k, now) for k in DAY_MAX) >= HT.allowance(rest, now):
                 return False
-        return HT.cg_tracker_allow(st, now, cap)[0]
+        return ok
 
     def _as(self, kind, job):
         self.kind, self.job = kind, job

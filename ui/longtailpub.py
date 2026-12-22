@@ -946,12 +946,15 @@ OWN_NOTE = {
           "ones too. New letsbonk and bags graduations are no longer added. The price after 1, 3 and 7 days is read "
           "for a random part of the new graduations, and the comparison by the first 30 minutes of trading stays with "
           "the graduations before that date. A token that fell before our first look now counts from the price it "
-          "opened at (before, it was left out), so the first hours can look a little worse than in older months.",
+          "opened at (before, it was left out), so the first hours can look a little worse than in older months. On "
+          "busy days the first 6 hours are not read minute by minute for every graduation. The ones without an opening "
+          "price are read first, so the share of early rugs can come out a little too high.",
     "hr": "Od {d} praćenje radi na manjem paketu podataka. Svako novo pump.fun bondanje i dalje se broji, i ona mrtva. "
           "Nova letsbonk i bags bondanja više se ne dodaju. Cijena nakon 1, 3 i 7 dana čita se za slučajni dio novih "
           "bondanja, a usporedba po prvih 30 minuta trgovanja ostaje na bondanjima prije tog datuma. Token koji je pao "
           "prije našeg prvog pogleda sada se broji od cijene na kojoj je otvoren (prije je bio izostavljen), pa prvi "
-          "sati mogu izgledati malo lošije nego u starijim mjesecima.",
+          "sati mogu izgledati malo lošije nego u starijim mjesecima. Kad je bondanja puno, prvih 6 sati ne čita se "
+          "u minutama za svako. Prvo se čitaju ona bez početne cijene, pa udio ranih rugova može ispasti malo previsok.",
 }
 
 T = {
@@ -3140,19 +3143,22 @@ def api_page(lang="en"):
             f"<h2 id=own class=s>Since {date}: MemeSonar's own plan</h2><p class=lt-note>The first plan ended, and the "
             "collection moved to the CoinGecko plan MemeSonar pays for and shares with its other pages. It now makes at "
             "most about 1,000 calls a day. New pump.fun graduations are listed from Solana itself, every one of them, "
-            "and CoinGecko gives their prices: 30 pools in one call, minute candles of the first 6 hours, the hourly "
-            "week for a random part, day candles for the ones that live on. Creators and first buyers come from Solana. "
+            "and CoinGecko gives their prices: 30 pools in one call, minute candles of the first 6 hours for as many as fit in the day, the hourly "
+            "week for a random part, day candles for the ones that live on. First buyers and creators come from Solana; "
+            "CoinGecko is asked for a creator only where the launchpad's own record names no person. "
             "Stopped on that day: older history, the coverage check, holder counts, the full trades of the first 30 "
-            "minutes, and new letsbonk and bags graduations.</p>")
+            "minutes, and new letsbonk and bags graduations. The wallet research goes on in a small part of its own, at "
+            "most 100 calls a day, counted with MemeSonar's other jobs and not here.</p>")
         pace = ("The live collector, which finds the new graduations, is served first and never waits. The other jobs "
                 "share the rest, spread over the days, with the history of past graduations loaded at night.")
         before = ""
         if own:     # the first plan's rule in the past tense, then the rule of the own plan (event_calendar/http)
             pace = (f"Until {date} the live collector, which finds the new graduations, was served first and never "
                     "waited, and the other jobs shared the rest, with the history of past graduations loaded at night. "
-                    "Since then the tracker stands behind MemeSonar's live pages: it takes only what they leave, and "
+                    "Since then the tracker stands behind MemeSonar's live jobs: it takes only what they leave, and "
                     "the first price of a new graduation comes before its other reads.")
-            before = f"<p class=lt-note>The jobs as they ran on the first plan, until {date}.</p>"
+            before = (f"<p class=lt-note>The jobs as they ran on the first plan, until {date}. The counts take in the "
+                      "tracker's calls since then too.</p>")
         # 8.12. (H4): the source credit in the card's head; (H6, A3): no "paced to use the credit up to ...", the
         # pacing in two plain sentences without its rule, a sentence on why days now end under the target line
         body = (head + credit("en") + f"<div class=lt-hl>{tiles}</div><p class=lt-of>"

@@ -256,39 +256,22 @@ class Budget(Base):
         os.environ.update(CG_DAILY_CALLS="6000", CG_TRACKER_DAY="5000")     # the env cannot raise it
         self.assertEqual(H.cg_tracker_cap(H.cg_cap()), 1000)
 
-    def test_live_jobs_keep_what_they_used_the_day_before(self):
-        os.environ["CG_DAILY_CALLS"] = "3000"
-        self.prev = {"day": "x", "n": 3000, "prio": 2400}
-        self.t = utc(2027, 1, 5, 11, 30)            # half a day: 1500 for all, 1200 of them wait for the live jobs
-        self.day(veliki=600)
-        got = 0
-        while H.cg_take_strict("bondanja")[0]:
-            got += 1
-        self.assertLessEqual(got, 300)
-        self.assertGreater(got, 200)
-        live = 0
-        while H._cg_take(job="veliki"):
-            live += 1
-        self.assertGreaterEqual(600 + live, 1200)
-        self.assertLessEqual(H._cg_read()["n"], 1500)
-
     def test_the_others_leave_the_trackers_part_only_while_it_runs(self):
         os.environ["CG_DAILY_CALLS"] = "2400"
         self.t = utc(2027, 1, 5, 11, 30)
 
-        def midcap():
+        def midcap(**state):
             self.day()
-            if self.running:
-                H.cg_take_strict("bondanja")
+            H._cg_update(lambda st: st.update(state))
             n = 0
             while H._cg_take(job="midcap"):
                 n += 1
             return n
-        self.running = False
-        alone = midcap()
-        self.running = True
-        self.assertAlmostEqual(alone - midcap(), 400, delta=2)      # 800 a day, half of it by noon
+        self.assertEqual(midcap(), 1150)                            # as on origin/main: half an hour's share is left
+        self.assertAlmostEqual(midcap(hold=self.t), 1150 - 67, delta=1)       # two hours of its 800 wait for a quiet one
+        self.assertAlmostEqual(midcap(hold=self.t, late=self.t - 60), 1150 - 434, delta=1)   # all, when it was refused
         self.assertTrue(H.cg_take_strict("bondanja")[0])            # and the tracker still gets its calls
+        self.assertEqual(midcap(hold=self.t - 3 * 3600), 1150)      # it stopped: nothing waits for it
 
     def test_the_month_stops_it(self):
         self.t = utc(2027, 1, 20, 12)
@@ -342,11 +325,218 @@ class Budget(Base):
                 if o.room("read", self.t):
                     H.cg_take_strict("bondanja")
         self.assertGreater(self.used(), 200)
+        self.assertGreaterEqual(live, 2690)             # and the live jobs lose nothing to either
 
     def test_a_december_day_says_its_real_part(self):
         os.environ["CG_DAILY_CALLS"] = "1400"           # the month nearly used: a third of a small day, not 1,000
         self.own()
         self.assertIn("at most 466 requests today", " ".join(self.said))
+
+
+def main_allow(st, job, now, cap):
+    """cg_allow as it is on origin/main (ae4210b), copied: nothing may change while the tracker does not run."""
+    n = st["n"]
+    if job in H.CG_NEVER:
+        return False, "samo besplatni GeckoTerminal"
+    if n >= cap:
+        return False, "dnevni strop"
+    if job == "masovno":
+        if not H.zagreb_night(now):
+            return False, "masovno danju ide na besplatni GeckoTerminal"
+        if st["jobs"].get("masovno", 0) >= 1000:
+            return False, "masovno: noćni strop ključa"
+    limit = H.allowance(cap, now)
+    if job in H.CG_BACKFILL:
+        limit -= cap / 24
+    elif job not in H.CG_PRIORITY:
+        limit -= cap / 24 * 0.5
+    return (False, "satni dio potrošen") if n >= limit else (True, "")
+
+
+def even(a_day):
+    return lambda m: a_day * m / 1440
+
+
+def hourly_burst(a_day, at=0):
+    """The whole hour's calls in five minutes, from minute `at` of the hour on."""
+    return lambda m: a_day / 24 * (m // 60 + min(1, max(0, m % 60 - at) / 5))
+
+
+class Sharing(unittest.TestCase):
+    """Who gets the day: 1 the live jobs, 2 the tracker up to its part, 3 the others, who always ask and ask first."""
+    D0 = utc(2027, 1, 5)
+
+    def setUp(self):
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        for k in ENV + ("CG_BACKFILL_RESERVE",):
+            os.environ.pop(k, None)
+
+    def play(self, live, cap=3100, prev=None, tracker=lambda m: 9999, runs=True, order="otl", others=lambda m: 9999):
+        """One day by the minute. live(m): calls the live jobs have wanted by minute m. Returns the calls made; "lost" =
+        live calls refused."""
+        st = H._cg_blank("x")
+        st.update(hold=self.D0 - 60 if runs else 0, prev={} if prev is None else {"day": "w", "n": 1, "prio": prev})
+        out = {"live": 0, "tracker": 0, "others": 0, "lost": 0, "by_hour": []}
+        job = {"l": ("live", "veliki"), "t": ("tracker", "bondanja"), "o": ("others", "midcap")}
+
+        def take(who, now):
+            name, j = job[who]
+            ok = (H._tracker_asks(st, now, cap) if who == "t" else H.cg_allow(st, j, now, cap))[0]
+            if ok:
+                st["n"] += 1
+                st["jobs"][j] = st["jobs"].get(j, 0) + 1
+                out[name] += 1
+            return ok
+        asked = 0
+        for m in range(1440):
+            now = self.D0 + m * 60 + 30
+            for who in order:
+                if who == "l":
+                    while asked < int(live(m + 1) + 1e-6):
+                        asked += 1
+                        out["lost"] += not take("l", now)
+                    continue
+                k = (tracker if who == "t" else others)(m) if who == "o" or runs else 0
+                while k > 0 and take(who, now):
+                    k -= 1
+            if m % 60 == 59:
+                out["by_hour"].append((out["live"], out["tracker"], out["others"]))
+        self.assertLessEqual(st["n"], cap)
+        return out
+
+    def test_yesterday_decides_nothing(self):
+        """The four cases of the final check (before: the tracker got 412, 255, 1,000 and the live jobs 1,192)."""
+        for today, others in ((864, 1100), (1440, 550)):
+            seen = set()
+            for prev in (None, 0, 864, 1500, 2200, 3100):
+                for order in ("otl", "tol", "lot"):
+                    r = self.play(even(today), prev=prev, order=order)
+                    self.assertEqual((r["live"], r["lost"], r["tracker"]), (today, 0, 1000), (today, prev, order))
+                    self.assertGreater(r["others"], others)         # the rest of the day is theirs, almost all of it
+                    seen.add((order, r["others"]))
+            self.assertEqual(len(seen), 3)                          # one result an order, whatever yesterday was
+
+    def test_live_calls_in_bursts(self):
+        for a_day in (864, 1440, 1500):
+            for at in (0, 30, 54):
+                r = self.play(hourly_burst(a_day, at))
+                self.assertEqual((r["lost"], r["tracker"]), (0, 1000), (a_day, at))
+
+    def test_a_very_busy_live_day_comes_first(self):
+        r = self.play(even(2200))
+        self.assertEqual(r["lost"], 0)
+        self.assertGreater(r["tracker"], 800)       # 900 are left, less what always stays for a live job at the end
+        r = self.play(even(3090))
+        self.assertLess(r["lost"], 45)              # the whole budget: one or two calls an hour (on origin/main: half of it)
+
+    def test_room_the_live_jobs_leave_flows_back_the_same_day(self):
+        r = self.play(lambda m: min(600, m * 100 / 60), prev=2700)      # busy until six, then silent
+        self.assertEqual((r["lost"], r["tracker"]), (0, 1000))
+        self.assertGreater(r["others"], 1400)
+        half = r["by_hour"][11][2]
+        self.assertGreater(half, 300)                                   # not only at the end of the day
+
+    def test_room_the_tracker_leaves_flows_back_the_same_day(self):
+        for asks in (0, 5, 20):         # calls an hour
+            r = self.play(even(864), tracker=lambda m: int(m % 60 < asks))
+            self.assertAlmostEqual(r["tracker"], 24 * asks, delta=1)
+            self.assertGreaterEqual(sum(r[k] for k in ("live", "tracker", "others")), 3100 - 65 - 84)
+        self.assertEqual(self.play(even(864), runs=False)["others"], 2208)      # as on origin/main
+
+    def test_a_refused_tracker_catches_up(self):
+        """Six hours in which the live jobs take everything, then an ordinary day."""
+        r = self.play(lambda m: min(m, 360) * 129 / 60 + max(0, m - 360) * 36 / 60)
+        self.assertLess(r["by_hour"][5][1], 20)
+        self.assertEqual(r["tracker"], 1000)
+        self.assertLess(r["lost"], 15)
+
+    def test_the_lines_lie_inside_each_other(self):
+        """For any state of the day: the others are never answered where the tracker below its line is refused, nor the
+        tracker where a live job is; and a live job is answered exactly as on origin/main."""
+        import random
+        rnd = random.Random(7)
+        for _ in range(20000):
+            cap = rnd.choice((0, 300, 1400, 3100, 6000))
+            now = self.D0 + rnd.randrange(86400)
+            top = H.allowance(cap, now)
+            t = rnd.randrange(1200)
+            st = {"n": max(0, int(top - rnd.uniform(-20, cap / 8 + 5))), "jobs": {"bondanja": t}, "hold": now - 60,
+                  "late": rnd.choice((0, now - 60))}
+            live, tr, oth = (H.cg_allow(st, j, now, cap)[0] for j in ("veliki", "bondanja", "midcap"))
+            self.assertEqual(live, main_allow(st, "veliki", now, cap)[0])
+            own = H.cg_tracker_cap(cap)
+            if oth:
+                self.assertTrue(tr or t >= H._tracker_line(own, now), (st, cap))
+                self.assertTrue(main_allow(st, "midcap", now, cap)[0])
+            if tr:
+                self.assertTrue(live and main_allow(st, "midcap", now, cap)[0])
+
+    def test_without_the_tracker_every_answer_is_the_old_one(self):
+        for job in H.CG_PRIORITY + H.CG_BACKFILL + H.CG_NEVER + ("midcap", "bnb", "kol", "dugo", "graf", "valovi", "python"):
+            for hour in range(24):
+                for minute in (0, 29, 59):
+                    now = self.D0 + hour * 3600 + minute * 60
+                    for cap in (0, 100, 3100):
+                        for n in sorted({0, cap, *(int(cap * h / 48) + d for h in range(0, 49, 3) for d in (-1, 0, 1))}):
+                            for hold in (0, now - H.TRACKER_SIGN_S):
+                                st = {"n": n, "jobs": {"masovno": n}, "hold": hold, "late": hold}
+                                self.assertEqual(H.cg_allow(st, job, now, cap), main_allow(st, job, now, cap))
+
+
+class Month(Base):
+    """The change and the whole of January through the real day file and the real /key arithmetic, all jobs asking."""
+    LIVE = (("veliki", .5), ("minute", .3), ("scan", .15), ("momentum", .05))
+    OTHERS = ("midcap", "bnb", "kol", "dugo", "makro", "holderi", "velikipovijest")
+
+    def test_the_change_a_week_and_the_month(self):
+        import random
+        rnd, spent, rows = random.Random(3), {12: 91000, 1: 0}, []
+        os.environ["LONGTAIL_CG_KEY"] = HACK_KEY
+        self.t = utc(2026, 12, 30)
+        while self.t < utc(2027, 2, 1):
+            d0, month = self.t, time.gmtime(self.t).tm_mon
+            week = d0 < utc(2027, 1, 8)
+            want = rnd.choice((864, 1440, 1500, 2200))
+            asked, lost, made = 0, 0, {}
+            for m in range(0, 1440, 10 if week else 30):
+                self.t = now = d0 + m * 60 + 20
+                part = m + (10 if week else 30)
+                if m % 360 == 0:            # /key every six hours, as CoinGecko would answer
+                    n0 = H._cg_read()["n"]
+                    H._cg_account_save({"ts": now, "tried": now, "credit": 100000, "used": spent[month] + n0,
+                                        "remaining": 100000 - spent[month] - n0, "day": H._day(now), "n_at": n0})
+                for job in rnd.sample(self.OTHERS, len(self.OTHERS)):
+                    for _ in range(rnd.randrange(30, 90)):
+                        if not H._cg_take(job=job):
+                            break
+                for _ in range(2):
+                    H.cg_take_strict("valovi")
+                if kljuc.is_own(now):       # the collector: asks for room, then takes
+                    for _ in range(24 if week else 60):
+                        if not (H.cg_tracker_room(now)[2] and H.cg_take_strict("bondanja")[0]):
+                            break
+                while asked < want * part / 1440:
+                    asked += 1
+                    lost += not H._cg_take(job=rnd.choices([j for j, _ in self.LIVE], [w for _, w in self.LIVE])[0])
+            st, cap = H._cg_read(), H.cg_cap()
+            made = st["jobs"]
+            spent[month] += st["n"]
+            rows.append((time.strftime("%d.%m.", time.gmtime(d0)), cap, want, lost, made.get("bondanja", 0),
+                         st["n"] - H._prio_n(st) - made.get("bondanja", 0), st["n"]))
+            self.assertLessEqual(st["n"], cap)
+            self.assertLessEqual(made.get("valovi", 0), 100)
+            self.t = d0 + 86400
+        if os.environ.get("KLJUC_TABLE"):
+            print("\nday, budget, live wanted, live refused, tracker, others, all", *rows, sep="\n")
+        self.assertEqual(rows[0][4], 0)                             # 30 December: the old key, nothing of ours
+        for day, cap, want, lost, tr, others, _n in rows[2:]:
+            self.assertEqual(lost, 0, day)
+            self.assertGreaterEqual(tr, min(1000, cap - want - cap / 48 - 12) - 1, day)
+            self.assertGreaterEqual(others, min(300, cap - want - 1000), day)       # 2,200 and 1,000 fill the day
+        self.assertLessEqual(spent[1], 95000)                       # and the five per cent reserve is still there
+        self.assertLessEqual(spent[12], 95000)
 
 
 class Pages(Base):
@@ -400,7 +590,7 @@ class Pages(Base):
         for g in gone:
             self.assertNotIn(g, api + en + hr)
         self.assertIn("Until 1 Jan 2027 the live collector", api)
-        self.assertIn("behind MemeSonar's live pages", api)
+        self.assertIn("behind MemeSonar's live jobs", api)
         self.assertRegex(en, r"until 1 Jan 2027 we checked it by reading the list again")
         self.assertIn("smo to provjeravali tako", hr)
         o.con.execute("DELETE FROM kv WHERE key='own:since'")         # before the change: as today
