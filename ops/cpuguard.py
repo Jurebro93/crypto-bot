@@ -187,6 +187,9 @@ PROCESSES = (
      "besplatni GeckoTerminal"),
     ("tjedno", "pregled.py", ("job", "now"), JOBS, "tjedni tekst za vlasnika iz naših baza, noću, bez mreže"),
     ("paket", "run_paket.py", (), JOBS, "skup podataka o bondanju: noćna izrada datoteka, bez mreže"),
+    # 22.12.: every 6 h from the scheduler, reads our own databases (no network), about 60 s at most; nobody waits for it
+    ("prijekupnje", "run_prijekupnje.py", (), JOBS, "kako je token počeo: odgovori za stranice tokena iz naših baza, "
+     "bez mreže"),
     ("wallets", "run_wallets.py", (), JOBS, "registar walleta: skupljanje, ocjenjivanje, popisi"),
     # 10.11. (Grok MCP audit 9): night only, at most 200 getTransaction calls a night; waits on the network, not the CPU
     ("solfill", "-m wallets.solfill", (), JOBS, "noću upisuje iznose prodaja praćenih walleta iz transakcija (Helius)"),

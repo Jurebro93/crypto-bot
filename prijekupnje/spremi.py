@@ -10,7 +10,8 @@ run_prijekupnje.py), read-only for the pages.
              doubled. One row per day without gaps, so the base of any period is two keyed reads.
     meta     the first-buyer file the base was built from (mtime, size)
 
-Switches, prijekupnje/config.json (only a JSON true turns one on; an unreadable file = all off):
+Switches, prijekupnje/config.json (only a JSON true turns one on; an unreadable file = all off; since 22.12. the
+first two ship on):
     "ukljuceno"     the job            "app"  the tile on the app token page
     "plocica_prva"  the tile first instead of last (app and public)
 """
