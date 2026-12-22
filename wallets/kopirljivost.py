@@ -45,6 +45,7 @@ Heavy (every stored price of every source's tokens): run_wallets.py kopirljivost
 bounded by BUDGET_S; a cut pass is a fixed pseudo-random sample of tokens and says "djelomično".
 """
 import bisect
+import itertools
 import json
 import os
 import sqlite3
@@ -171,18 +172,19 @@ def iter_wallet_signals(p, lo, hi, have=()):
     con = kopija._ro(p.get("hype"))
     if con is not None:
         try:
-            by = {}
-            for w, ts, m, side, sol in kopija._q(
-                    con, "SELECT wallet, ts, mint, side, sol FROM chain_trades WHERE ts BETWEEN ? AND ? ORDER BY ts",
-                    (lo, hi)):
-                if w in out or (side == "buy" and (sol or 0) < kopija.MIN_SOL):
+            # 22.12.: sorted by SQLite (on disk, not in memory: 1 M rows took 400 MB as a list), one wallet's rows at a time
+            rows = con.execute("SELECT wallet, ts, mint, side, sol FROM chain_trades WHERE ts BETWEEN ? AND ? ORDER BY "
+                               "wallet, ts", (lo, hi))
+            for w, part in itertools.groupby(rows, key=lambda r: r[0]):
+                if w in out:
                     continue
-                by.setdefault(w, []).append((ts, m, side))
-            for w, rows in by.items():
-                eps = simple_episodes(rows)
+                eps = simple_episodes((ts, m, side) for _w, ts, m, side, sol in part
+                                      if side != "buy" or (sol or 0) >= kopija.MIN_SOL)
                 if eps:
                     out.add(w)
                     yield w, _slim(eps)
+        except sqlite3.Error:
+            pass
         finally:
             con.close()
     con = kopija._ro(p.get("insajderi"))
@@ -223,10 +225,11 @@ def call_signals(p, lo, hi):
 
 # ---------- one copied call --------------------------------------------------------------------------------------------
 
-def simulate_call(t0, delay, ser, hi, tp=CALL_TP, sl=CALL_SL, hold=CALL_HOLD_S, tol=ENTRY_TOL_S, e_px=None):
+def simulate_call(t0, delay, ser, hi, tp=CALL_TP, sl=CALL_SL, hold=CALL_HOLD_S, tol=ENTRY_TOL_S, e_px=None, confirm=False):
     """The copier of one call on one series, before cost: None = no price near our entry; else {"ts", "e_px", "x_px"
     (None = no exit price), "why" ("tp" / "stop" / "vrijeme"), "lag", "_i", "_j"}; "young" when the hour is not over
-    by the end of the data. e_px: our entry price when it is not the point's own (wallets/cekanje.py)."""
+    by the end of the data. e_px: our entry price when it is not the point's own; confirm: the
+    target counts only when the next print holds it too (both: wallets/cekanje.py)."""
     et = t0 + delay
     i = ser.first_from(et, tol)
     if i is None:
@@ -245,7 +248,7 @@ def simulate_call(t0, delay, ser, hi, tp=CALL_TP, sl=CALL_SL, hold=CALL_HOLD_S, 
         if px[j] <= e * (1 - sl):
             out.update(x_px=px[j], why="stop", _j=j)
             return out
-        if px[j] >= e * (1 + tp):
+        if px[j] >= e * (1 + tp) and (not confirm or (j + 1 < len(ts) and px[j + 1] >= e * (1 + tp))):
             out.update(x_px=e * (1 + tp), why="tp", _j=j)
             return out
     j = ser.first_from(end, EXIT_GAP_S)

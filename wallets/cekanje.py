@@ -19,10 +19,13 @@ Arms      A   buy now: the first point at or after signal + 30 s, at most 60 s l
 Fill      a touch counts when the NEXT stored point is also at or under the level (no one-print wick) and so is the
           first point 30 s or more after the touch (our delay). Price = the level itself: the touching print is at or
           under it and we never fill better than the level. "stvarna": the same at the print 30 s later, a side number
-Unknown   a hole of more than COVER_S without a stored price before the fill or before the end of W: "ne zna se",
-          counted apart, never "did not come back"
+Unknown   a hole of more than COVER_S without a stored price that starts before the fill or before the end of W: "ne zna
+          se", counted apart, never "did not come back". The per-signal number and the paired difference use only the
+          signals seen over the whole of W, bought or not: else a dip seen before a hole would count and a run-away not
 Exits     glavni: a wallet's first sale + 30 s (sold already before our fill: out 30 s after it), a call's fixed exit
-          fiksni: +15 % / -20 % / 1 h;  zajednicki: +15 % / -20 % / 24 h, the same for every arm and source
+          fiksni: +15 % / -20 % / 1 h (kopirljivost's own, a target reached by one print counts);  zajednicki: +15 % /
+          -20 % / 24 h, the same for every arm and source, the target only when the next print holds it too
+          he never sold: marked at the last print, "otvoreno"; that print more than COVER_S old = the exit has no price
 Cost      trade/cost.round_trip as in kopirljivost, never under 3 %; an exit never takes out more than half the pool
 30k       known to be under 30k $ at arm A's entry: out of every arm, counted; at a later arm's fill: out of that arm
 Counting  per signal: every wallet's buy counts, the interval's clusters (token x UTC day) hold duplicates together
@@ -30,6 +33,9 @@ Newer     the last 40 % of the days with measured signals. Verdict of an arm ("r
           on all sources together, on the newer part only: 100 bought, 20 days, 30 tokens, the 90 % interval of the
           mean above zero, the mean without the best trade above zero, and the paired difference to A over the arm's
           measured signals (not bought = 0) with its interval above zero
+          Made stricter on 22.12., still before any result: the mean without the best TOKEN above zero as well (one
+          token many wallets buy for weeks is not a rule), and "radi" must survive the strict reading (an exit without a
+          price = a total loss, a signal with a hole = not bought), else what we could not see decides: "premalo podataka"
 Copyable  sources whose arm A trades CLOSED before the newer part give kopirljivost.stats "kopirljivo"; shown beside
 
 cekanje.db (CEKANJE_DB, else DATA_DIR): signali (one row a signal), ulazi (one row a fill), izvori, tokeni, kv. A measured
@@ -38,11 +44,13 @@ add up. cekanje.json next to it holds the full result (no addresses).
 
     python3 run_wallets.py cekanje           the last result's lines
     python3 run_wallets.py cekanje --job     run_sched.py's nightly look: 01-06 Zagreb, heavy lock, when due
-    python3 run_wallets.py cekanje --force   a pass now, by hand (takes the heavy lock)
+    python3 run_wallets.py cekanje --force   a pass now, by hand (01-05:45 Zagreb only, takes the heavy lock)
 
 A pass is cut by BUDGET_S, by 05:45 or by MEM_MB; the tokens go in a fixed pseudo-random order, so a cut pass reports
 the tokens done as a fair sample ("djelomično") and the next night goes on from there on the same window. Nightly until
-one pass is complete, then weekly.
+one pass is complete, then weekly. Every complete pass is one more look at the same question: the log counts them.
+A source database that is configured but cannot be read: nothing is measured that night (else its signals would be
+stored for good as "no range known").
 """
 import array
 import bisect
@@ -71,12 +79,15 @@ CONFIRM_GAP_S = kopija.EXIT_GAP_S   # the confirming print at most this much aft
 USD_AGE_S = 900                  # the range is in USD: the USD price at a touch may be this old (one 15-min candle)
 HOLD_COMMON_S = 24 * H
 MIN_BOUGHT, MIN_DAYS, MIN_TOKENS = 100, 20, 30
-BUDGET_S = int(os.environ.get("CEKANJE_BUDGET_S", "2400"))
+BUDGET_S = int(os.environ.get("CEKANJE_BUDGET_S", "900"))   # of heavy lane a, the report included
+REPORT_S = 120                   # of it kept for the report
 MEM_MB = float(os.environ.get("CEKANJE_MEM_MB", "500"))
-CHUNK = int(os.environ.get("CEKANJE_CHUNK", "1500"))   # tokens whose swap prints are in memory at once
+CHUNK = int(os.environ.get("CEKANJE_CHUNK", "3000"))   # tokens whose swap prints are in memory at once
+CHUNK_MIN = 50                   # a chunk that does not fit in MEM_MB is halved down to this
 RESUME_S = 6 * D                 # an unfinished pass older than this starts over on a fresh window
 WEEK_S = int(6.5 * D)
-TRIES = 3                        # starts a night (a pass killed by the watchdog is tried again)
+TRIES = 2                        # starts a night (one killed by the watchdog is tried again): at most 2 x BUDGET_S of the lane
+STOP = (5, 45)                   # Zagreb: every pass ends by then
 B_BOOT = 500
 EXITS = ("glavni", "fiksni", "zajednicki")
 RADI, NE, MALO = "radi", "ne radi", "premalo podataka"
@@ -90,13 +101,15 @@ CREATE TABLE IF NOT EXISTS tokeni (tid INTEGER PRIMARY KEY, mint TEXT UNIQUE, re
 CREATE INDEX IF NOT EXISTS tokeni_red ON tokeni (red, mint);
 CREATE TABLE IF NOT EXISTS signali (tid INTEGER, t0 INTEGER, sid INTEGER, px0 REAL, sell_ts INTEGER, sell_px REAL,
     van INTEGER DEFAULT 0, kon INTEGER DEFAULT 0, st INTEGER DEFAULT 0, usd INTEGER, mc REAL, trosak REAL, lag INTEGER,
-    ag REAL, af REAL, az REAL, out_ts INTEGER, kraj INTEGER, c_ok INTEGER, r_ok INTEGER, c_nep INTEGER,
+    e REAL, ag REAL, af REAL, az REAL, out_ts INTEGER, kraj INTEGER, c_ok INTEGER, r_ok INTEGER,
+    nep0 INTEGER, nep1 INTEGER, nep2 INTEGER, nepr INTEGER,
     PRIMARY KEY (tid, t0, sid)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS signali_izvor ON signali (sid, t0);
 CREATE TABLE IF NOT EXISTS ulazi (tid INTEGER, t0 INTEGER, sid INTEGER, krak TEXT, pad INTEGER, lag INTEGER, ts INTEGER,
-    g REAL, f REAL, z REAL, stv REAL, fl INTEGER, PRIMARY KEY (tid, t0, sid, krak, pad)) WITHOUT ROWID;
+    g REAL, f REAL, z REAL, stv REAL, fl INTEGER, e REAL, trosak REAL, px REAL, PRIMARY KEY (tid, t0, sid, krak, pad)) WITHOUT ROWID;
 """
-RESULT = ("st", "usd", "mc", "trosak", "lag", "ag", "af", "az", "out_ts", "kraj", "c_ok", "r_ok", "c_nep", "kon")
+RESULT = ("st", "usd", "mc", "trosak", "lag", "e", "ag", "af", "az", "out_ts", "kraj", "c_ok", "r_ok", "nep0", "nep1", "nep2",
+          "nepr", "kon")
 
 
 def db_path():
@@ -120,11 +133,8 @@ def connect(path=None):
 def paths(p=None):
     out = kopija.paths(p)
     if "raspon" not in out:
-        try:
-            from raspon import store
-            out["raspon"] = store.db_path()
-        except Exception:  # noqa: BLE001 - no range database: arms C and D have no signal
-            out["raspon"] = None
+        from raspon import store
+        out["raspon"] = store.db_path()
     return out
 
 
@@ -192,17 +202,18 @@ def usd_at(ser, usd, tok, k):
 
 def range_fill(ser, usd, tok, i0, start, w, level, rng, dead):
     """((k, m) or None, unknown): the first touch with the price in the lower third of the range. dead: the index in
-    `rng` of the moment after which the range is over. unknown: a touch whose USD price we do not have came first."""
+    `rng` of the moment after which the range is over. unknown: how long after `start` a touch whose USD price we do not
+    have came first, else None (a wait that ends before it is still known)."""
     lo, hi = rng[2], rng[3]
     for k, m in touches(ser, i0, start, w, level):
         if rng[dead] is not None and ser.ts[k] >= rng[dead]:
             break
         u = usd_at(ser, usd, tok, k)
         if u is None:
-            return None, True
+            return None, ser.ts[k] - start
         if lo <= u <= lo + (hi - lo) / 3:
-            return (k, m), False
-    return None, False
+            return (k, m), None
+    return None, None
 
 
 class Token:
@@ -234,17 +245,32 @@ def _net(T, ser, kind, sol_usd, e_px, s, rt, liq, supply):
     return gross - rt
 
 
+def his_sale(ser, hi, ts_in, sell_ts):
+    """kopija.simulate's rule "on" for a buy filled at `ts_in` whose own print need not be in the series any more: his
+    first sale + DELAY (sold already: DELAY after our fill). Not sold by `hi`: the last print, when it is fresh."""
+    if sell_ts is not None:
+        sell_ts = max(sell_ts, ts_in) if sell_ts + DELAY <= ts_in else sell_ts
+    is_open = sell_ts is None or sell_ts + DELAY > hi
+    out = hi if is_open else sell_ts + DELAY
+    if is_open:
+        j = bisect.bisect_right(ser.ts, hi) - 1
+        j = j if j >= 0 and hi - ser.ts[j] <= COVER_S else None   # an old last print: nobody could sell at it
+    else:
+        j = ser.first_from(out, K.EXIT_GAP_S)
+    if j is not None and ser.ts[j] <= ts_in:
+        j = None
+    return {"_j": j, "x_px": None if j is None else ser.px[j], "out_ts": out, "open": is_open}
+
+
 def _exits(T, ser, kind, sol_usd, call, sell_ts, et, gap, i, e_px, rt, liq, supply):
     """([glavni, fiksni, zajednicki] net returns, out_ts of the main exit, still open) of an entry at e_px on print i,
     ordered at et."""
     fast = K.simulate_call(et - DELAY, DELAY, ser, T.hi, tol=gap, e_px=e_px)
-    day = K.simulate_call(et - DELAY, DELAY, ser, T.hi, hold=HOLD_COMMON_S, tol=gap, e_px=e_px)
+    day = K.simulate_call(et - DELAY, DELAY, ser, T.hi, hold=HOLD_COMMON_S, tol=gap, e_px=e_px, confirm=True)
     f, z = (_net(T, ser, kind, sol_usd, e_px, s, rt, liq, supply) for s in (fast, day))
     if call:
         return [f, f, z], (ser.ts[fast["_j"]] if fast["_j"] is not None else et + K.CALL_HOLD_S), False
-    if sell_ts is not None and sell_ts + DELAY <= ser.ts[i]:   # he is out already: so are we, at once
-        sell_ts = ser.ts[i]
-    s = kopija.simulate({"t0": et - DELAY, "sell_ts": sell_ts}, DELAY, "on", ser, T.hi, gap)
+    s = his_sale(ser, T.hi, ser.ts[i], sell_ts)
     return [_net(T, ser, kind, sol_usd, e_px, s, rt, liq, supply), f, z], s["out_ts"], s["open"]
 
 
@@ -263,7 +289,7 @@ def measure(T, call, t0, px0, sell_ts):
         r = _measure(T, kind, call, t0, px0, sell_ts)
         if r is None:
             continue
-        known = r[0]["st"] == S_UNDER or r[0]["kraj"] >= WAITS[0] - COVER_S or any(
+        known = r[0]["st"] == S_UNDER or r[0]["kraj"] >= WAITS[0] or any(
             u[0] == "B" and u[1] == 0 and u[2] <= WAITS[0] for u in r[1])
         if best is None or (known and r[0]["st"] == S_OK):
             best = r
@@ -292,19 +318,17 @@ def _measure(T, kind, call, t0, px0, sell_ts):
     known, later = range_known(T.eps, t0), range_later(T.eps, t0)
     i0 = max(i, bisect.bisect_left(ser.ts, known_ts))
     kraj = covered(ser, i0, start, max(WAITS))
-    row = {"st": S_OK, "usd": int(usd), "mc": mc, "trosak": rt, "lag": ser.ts[i] - t0, "ag": a[0], "af": a[1], "az": a[2],
-           "out_ts": out_ts, "kraj": kraj, "c_ok": int(known is not None), "r_ok": int(later is not None), "c_nep": 0,
+    row = {"st": S_OK, "usd": int(usd), "mc": mc, "trosak": rt, "lag": ser.ts[i] - t0, "e": e, "ag": a[0], "af": a[1],
+           "az": a[2], "out_ts": out_ts, "kraj": kraj, "c_ok": int(known is not None), "r_ok": int(later is not None),
            "kon": int(not is_open)}
     fills = []
     for n, d in enumerate(DROPS):
         level = level0 * (1 - d)
         got = {"B": next(touches(ser, i0, start, kraj, level), None)}
         if known:
-            got["C"], lost = range_fill(ser, usd, T.tok, i0, start, kraj, level, known, 5)
-            row["c_nep"] |= int(lost) << n
+            got["C"], row[f"nep{n}"] = range_fill(ser, usd, T.tok, i0, start, kraj, level, known, 5)
         if later and n == 0:
-            got["R"], lost = range_fill(ser, usd, T.tok, i0, start, kraj, level, later, 1)
-            row["c_nep"] |= int(lost) << 3
+            got["R"], row["nepr"] = range_fill(ser, usd, T.tok, i0, start, kraj, level, later, 1)
         done = {}
         for krak, km in got.items():
             if km is None:
@@ -316,14 +340,15 @@ def _measure(T, kind, call, t0, px0, sell_ts):
 
 
 def _fill(T, ser, kind, sol_usd, call, sell_ts, m, level):
-    """(ts, glavni, fiksni, zajednicki, "stvarna" glavni, flag) of a buy at `level` on print m."""
-    ts = ser.ts[m]
+    """(ts, glavni, fiksni, zajednicki, "stvarna" glavni, flag, level, cost, the print's own price) of a buy at `level`
+    on print m."""
+    ts, px = ser.ts[m], ser.px[m]
     rt, mc, liq, supply = _entry(T, kind, level, ts, sol_usd)
     if mc is not None and mc < K.MIN_MC:
-        return ts, None, None, None, None, F_UNDER
+        return ts, None, None, None, None, F_UNDER, level, rt, px
     x = _exits(T, ser, kind, sol_usd, call, sell_ts, ts, 0, m, level, rt, liq, supply)[0]
-    real = _exits(T, ser, kind, sol_usd, call, sell_ts, ts, 0, m, ser.px[m], rt, liq, supply)[0][0]
-    return ts, x[0], x[1], x[2], real, F_NOEXIT if x[0] is None else 0
+    real = _exits(T, ser, kind, sol_usd, call, sell_ts, ts, 0, m, px, rt, liq, supply)[0][0]
+    return ts, x[0], x[1], x[2], real, F_NOEXIT if x[0] is None else 0, level, rt, px
 
 
 # ---------- the pass --------------------------------------------------------------------------------------------------------
@@ -335,21 +360,33 @@ def _source(con, vrsta, name):
 
 def _put_signals(con, vrsta, name, sigs, lo, hi):
     """One source's signals [(mint, t0, px0, sell_ts, sell_px)] into signali. A stored one it no longer has gets
-    van=1 (his older trades arrived, so it was not a first buy); a changed first sale is measured again."""
+    van=1 (his older trades arrived, so it was not a first buy); a changed first sale is measured again. A stored one
+    from before his oldest trade we still have (the webhook table keeps 14 days) stays, and a "first buy" while he still
+    held that one is only an addition to it: it is not a signal, and its sale is the stored one's."""
     sid = _source(con, vrsta, name)
     have = {(t, a): (s, v) for t, a, s, v in con.execute(
         "SELECT tid, t0, sell_ts, van FROM signali WHERE sid=? AND t0 BETWEEN ? AND ?", (sid, lo, hi))}
+    first = min((s[1] for s in sigs), default=hi)     # before it his trades may simply be gone (retention): kept
+    held = {}
+    for t, a, s in con.execute("SELECT tid, t0, sell_ts FROM signali WHERE sid=? AND t0 < ? AND van=0 AND (sell_ts IS NULL OR "
+                               "sell_ts > ?) ORDER BY t0", (sid, first, first)):
+        held[t] = (a, s)
     for mint, t0, px0, sell_ts, sell_px in sigs:
         con.execute("INSERT OR IGNORE INTO tokeni (mint, red) VALUES (?,?)", (mint, zlib.crc32(mint.encode())))
         tid = con.execute("SELECT tid FROM tokeni WHERE mint=?", (mint,)).fetchone()[0]
         old = have.pop((tid, t0), None)
-        if old is None:
+        was = held.get(tid)
+        if old is None and was and (was[1] is None or was[1] > t0):
+            if sell_ts is not None and was[1] is None:
+                con.execute("UPDATE signali SET sell_ts=?, sell_px=?, kon=0 WHERE tid=? AND t0=? AND sid=?",
+                            (sell_ts, sell_px, tid, was[0], sid))
+                held[tid] = (was[0], sell_ts)
+        elif old is None:
             con.execute("INSERT OR IGNORE INTO signali (tid, t0, sid, px0, sell_ts, sell_px) VALUES (?,?,?,?,?,?)",
                         (tid, t0, sid, px0, sell_ts, sell_px))
         elif old != (sell_ts, 0):
             con.execute("UPDATE signali SET px0=?, sell_ts=?, sell_px=?, van=0, kon=0 WHERE tid=? AND t0=? AND sid=?",
                         (px0, sell_ts, sell_px, tid, t0, sid))
-    first = min((s[1] for s in sigs), default=hi)     # before it his trades may simply be gone (retention): kept
     con.executemany("UPDATE signali SET van=1 WHERE tid=? AND t0=? AND sid=?",
                     [(t, a, sid) for t, a in have if a >= first])
     con.execute("UPDATE izvori SET prolaz=? WHERE sid=?", (hi, sid))
@@ -372,28 +409,86 @@ def _collect(con, p, lo, hi, stop):
     return True
 
 
-def _episodes(rcon, mint):
-    return kopija._q(rcon, "SELECT e.od_ts, e.do_ts, e.lo, e.hi, e.upisano_ts, e.zatvoreno_ts FROM epizode e JOIN tokeni t "
-                           "ON t.tid = e.tid WHERE t.mint = ? AND e.hi > e.lo AND e.lo > 0", (mint,))
+EPIZODE = ("SELECT e.od_ts, e.do_ts, e.lo, e.hi, e.upisano_ts, e.zatvoreno_ts FROM epizode e JOIN tokeni t ON t.tid = e.tid "
+           "WHERE t.mint = ? AND e.hi > e.lo AND e.lo > 0")
+# what the pass reads of each source; the last value: the server may lack that file or table (a source never set up)
+SOURCES = (("wallets", "trgovine novčanika", ("SELECT wallet, scored_at FROM wallets LIMIT 1",
+                                              "SELECT wallet, sig, ts, mint, tokens, sol, kind FROM wallet_trades LIMIT 1"), False),
+           ("raspon", "rasponi", (EPIZODE.replace("?", "''"),), False),
+           ("kol", "pozivi", ("SELECT handle, token, ts, kind FROM calls LIMIT 1",), False),
+           ("midcap", "cijene midcapova", ("SELECT id, mint, mcap FROM tokens LIMIT 1", "SELECT id, ts, px, liq, mc FROM snap LIMIT 1",
+                                           "SELECT token, ts, o, c FROM c15 LIMIT 1"), False),
+           ("hype", "javljene trgovine", ("SELECT wallet, ts, mint, side, sol FROM chain_trades LIMIT 1",), True),
+           ("insajderi", "insajderi", ("SELECT wallet FROM i2_smart LIMIT 1",), True))
+
+
+def unreadable(p):
+    """The first configured source the pass could not read, in words; None when all can be read. kopija._q turns every
+    database error into "no rows", which here would be stored for good."""
+    for key, name, sqls, optional in SOURCES:
+        path = p.get(key)
+        if not path or (optional and not (os.path.exists(path) and os.path.getsize(path))):
+            continue
+        con = kopija._ro(path)
+        if con is None:
+            return name
+        try:
+            for q in sqls:
+                con.execute(q).fetchall()
+        except sqlite3.Error as e:
+            if not (optional and "no such table" in str(e)):
+                return name
+        finally:
+            con.close()
+    return None
 
 
 def _store(con, key, row, fills):
-    """A new measurement replaces the old one, unless it lost the prices the old one still had."""
-    if row["st"] == S_MISSED:
-        old = con.execute("SELECT st FROM signali WHERE tid=? AND t0=? AND sid=?", key).fetchone()
-        if old and old[0] in (S_OK, S_UNDER):
-            return
     con.execute(f"UPDATE signali SET {', '.join(c + '=?' for c in RESULT)} WHERE tid=? AND t0=? AND sid=?",
                 (*(row.get(c) for c in RESULT), *key))
     con.execute("DELETE FROM ulazi WHERE tid=? AND t0=? AND sid=?", key)
-    con.executemany("INSERT INTO ulazi VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [(*key, *f) for f in fills])
+    con.executemany(f"INSERT INTO ulazi VALUES ({','.join('?' * 15)})", [(*key, *f) for f in fills])
+
+
+def _again(con, T, key, usd, lag, e, rt, sell_ts):
+    """An already measured signal he had not sold: the entries stay as measured, only his exit is read again."""
+    kind, t0 = "usd" if usd else "sol", key[1]
+    ser, sol_usd = T.tok[kind], T.sol_usd(t0 + DELAY)
+
+    def net(ts_in, asked, price, level, cost_):
+        s = his_sale(ser, T.hi, ts_in, sell_ts)
+        _rt, _mc, liq, supply = _entry(T, kind, level, asked, sol_usd)
+        return _net(T, ser, kind, sol_usd, price, s, cost_, liq, supply), s
+    ag, s = net(t0 + lag, t0 + DELAY, e, e, rt)
+    con.execute("UPDATE signali SET ag=?, out_ts=?, kon=? WHERE tid=? AND t0=? AND sid=?",
+                (ag, s["out_ts"], int(not s["open"]), *key))
+    for krak, pad, ts, level, cost_, px in con.execute("SELECT krak, pad, ts, e, trosak, px FROM ulazi WHERE tid=? AND t0=? AND "
+                                                       f"sid=? AND fl != {F_UNDER}", key).fetchall():
+        g = net(ts, ts, level, level, cost_)[0]
+        con.execute("UPDATE ulazi SET g=?, stv=?, fl=? WHERE tid=? AND t0=? AND sid=? AND krak=? AND pad=?",
+                    (g, net(ts, ts, px, level, cost_)[0], F_NOEXIT if g is None else 0, *key, krak, pad))
+
+
+def _signal(con, T, key, call, px0, sell_ts):
+    """Measures one signal into the database. The dense prices are deleted after 3-14 days, so an entry once measured
+    is replaced only by one that sees further; otherwise only the exit is new."""
+    st, kraj, usd, lag, e, rt = con.execute("SELECT st, kraj, usd, lag, e, trosak FROM signali WHERE tid=? AND t0=? AND sid=?",
+                                            key).fetchone()
+    if st == S_UNDER:
+        con.execute("UPDATE signali SET kon=1 WHERE tid=? AND t0=? AND sid=?", key)
+        return
+    row, fills = measure(T, call, key[1], px0, sell_ts) if st != S_OK or kraj < max(WAITS) else ({"st": S_MISSED}, [])
+    if st == S_OK and not (row["st"] == S_OK and row["kraj"] > kraj):
+        _again(con, T, key, usd, lag, e, rt, sell_ts)
+    else:
+        _store(con, key, row, fills)
 
 
 NEXT_SQL = ("SELECT tid, mint, red FROM tokeni t WHERE (red, mint) > (?, ?) AND EXISTS (SELECT 1 FROM signali s WHERE "
             "s.tid = t.tid AND s.t0 BETWEEN ? AND ? AND s.kon = 0 AND s.van = 0) ORDER BY red, mint LIMIT ?")
 
 
-def _price(con, p, cur, stop, fee, log):
+def _price(con, p, cur, stop, cut, fee, log):
     """Measures the tokens after the cursor; True when none is left. The cursor moves with every stored chunk part."""
     from ops import mem
     from wallets import rang
@@ -403,10 +498,11 @@ def _price(con, p, cur, stop, fee, log):
     try:
         while True:
             last = cur.get("last") or [-1, ""]
-            chunk = con.execute(NEXT_SQL, (*last, lo, hi, CHUNK)).fetchall()
+            chunk = con.execute(NEXT_SQL, (*last, lo, hi, cur.get("komad") or CHUNK)).fetchall()
             if not chunk:
                 return True
-            pr = kopija.Prices(p, lo - 60, hi)
+            pr, n0 = kopija.Prices(p, lo - 60, hi), cur.get("done", 0)
+            over = False
             try:
                 wcon = kopija._ro(p.get("wallets"))
                 if wcon is not None:
@@ -416,14 +512,20 @@ def _price(con, p, cur, stop, fee, log):
                         wcon.close()
                 for tid, mint, red in chunk:
                     if stop():
-                        return False
+                        over = True
+                        break
                     try:
-                        T = Token(mint, pr.token(mint), _episodes(rcon, mint), hi, lambda t: rang.sol_at(sols, t), fee)
+                        eps = rcon.execute(EPIZODE, (mint,)).fetchall() if rcon is not None else []
+                    except sqlite3.Error:            # never "no range known" for good: the pass goes on another night
+                        cut["zasto"], over = "rasponi se ne čitaju", True
+                        break
+                    try:
+                        T = Token(mint, pr.token(mint), eps, hi, lambda t: rang.sol_at(sols, t), fee)
                         for t0, sid, px0, sell_ts, vrsta in con.execute(
                                 "SELECT s.t0, s.sid, s.px0, s.sell_ts, i.vrsta FROM signali s JOIN izvori i ON i.sid = "
                                 "s.sid WHERE s.tid=? AND s.t0 BETWEEN ? AND ? AND s.kon=0 AND s.van=0",
                                 (tid, lo, hi)).fetchall():
-                            _store(con, (tid, t0, sid), *measure(T, vrsta == 1, t0, px0, sell_ts))
+                            _signal(con, T, (tid, t0, sid), vrsta == 1, px0, sell_ts)
                     except MemoryError:
                         raise
                     except Exception as e:  # noqa: BLE001 - one token's bad rows never stop the pass
@@ -440,6 +542,14 @@ def _price(con, p, cur, stop, fee, log):
                 con.commit()
             del pr
             mem.trim()
+            if over:
+                if cut["zasto"] != "memorija" or cur.get("done", 0) > n0 or len(chunk) <= CHUNK_MIN:
+                    return False
+                cur["komad"] = max(CHUNK_MIN, len(chunk) // 2)   # these tokens' prints do not fit: fewer at once
+                K._kv(con, "rad", cur)
+                con.commit()
+                if stop():
+                    return False
     finally:
         if rcon is not None:
             rcon.close()
@@ -492,40 +602,55 @@ class Cell:
     """One arm, wait, drop, exit and group of sources."""
 
     def __init__(self):
-        self.x, self.mean, self.diff = array.array("d"), Mean(), Mean()
-        self.days, self.tokens, self.last_tok = set(), 0, None
-        self.c = {k: 0 for k in ("signala", "nije_dosao", "ne_zna_se", "ispod_30k", "bez_izlaza", "prodao_prije")}
-        self.a_no, self.a_unk, self.a_same = [0.0, 0], [0.0, 0], [0.0, 0]
+        self.x = array.array("d")
+        # by token x day: the bought, the paired difference, both in the strict reading, the difference at the market
+        # price; by token: the bought
+        self.mean, self.diff, self.mean_s, self.diff_s, self.diff_r, self.tok = (Mean() for _ in range(6))
+        self.days = set()
+        self.c = {k: 0 for k in ("signala", "nije_dosao", "ne_zna_se", "ispod_30k", "bez_izlaza", "otvoreno", "prodao_prije",
+                                 "vec_ispod")}
+        self.a_no, self.a_unk, self.a_same, self.sig, self.real = ([0.0, 0] for _ in range(5))
 
     def buy(self, tid, day, x):
         self.x.append(x)
         self.mean.add((tid, day), x)
+        self.mean_s.add((tid, day), x)
+        self.tok.add(tid, x)
         self.days.add(day)
-        if tid != self.last_tok:
-            self.last_tok = tid
-            self.tokens += 1
 
     def out(self, boot=False):
-        n, s = len(self.x), sum(self.x)
-        ps = n + self.c["nije_dosao"] + self.c["prodao_prije"]
+        n, s, t = len(self.x), sum(self.x), self.tok
         avg = lambda a: _pct(a[0] / a[1]) if a[1] else None   # noqa: E731
-        return {**self.c, "kupljeno": n, "dana": len(self.days), "tokena": self.tokens, **{
-            k: v for k, v in self.mean.out(boot).items() if k != "n"},
-            "po_signalu_pct": _pct(s / ps) if ps else None, "medijan_pct": _pct(statistics.median(self.x)) if n else None,
+        k = max(range(len(t.s)), key=lambda j: t.s[j], default=None)
+        return {**self.c, "kupljeno": n, "dana": len(self.days), "tokena": len(t.s), **{
+            k_: v for k_, v in self.mean.out(boot).items() if k_ != "n"},
+            "po_signalu_pct": avg(self.sig), "medijan_pct": _pct(statistics.median(self.x)) if n else None,
             "u_plusu": round(sum(1 for v in self.x if v > 0) / n, 3) if n else None,
             "bez_najboljeg_pct": _pct((s - max(self.x)) / (n - 1)) if n > 1 else None,
-            # the buys whose exit has no price (often a dead token) counted as a total loss: the darkest reading
-            "bez_izlaza_kao_nula_pct": _pct((s - self.c["bez_izlaza"]) / (n + self.c["bez_izlaza"])) if n else None,
+            "bez_najboljeg_tokena_pct": _pct((s - t.s[k]) / (n - t.n[k])) if len(t.s) > 1 else None,
+            "int90_po_tokenu_pct": t.out(boot)["int90_pct"],
+            "strogo": self.mean_s.out(boot), "razlika_strogo": self.diff_s.out(boot),
+            "stvarna_pct": avg(self.real), "razlika_stvarna": self.diff_r.out(boot),
             "odmah_na_istima_pct": avg(self.a_same), "odmah_kad_nije_dosao_pct": avg(self.a_no),
             "odmah_kad_se_ne_zna_pct": avg(self.a_unk), "razlika": self.diff.out(boot)}
 
 
-def verdict(c):
-    """The pre-declared verdict of one cell's out() on the newer part."""
+def _plus(m):
+    return bool(m["int90_pct"]) and m["int90_pct"][0] > 0
+
+
+def judge(c):
+    """(the verdict of one cell's out() on the newer part, [what the reader must know about it])."""
     if c["kupljeno"] < MIN_BOUGHT or c["dana"] < MIN_DAYS or c["tokena"] < MIN_TOKENS:
-        return MALO
-    ci, di = c["int90_pct"], c["razlika"]["int90_pct"]
-    return RADI if ci and di and ci[0] > 0 and (c["bez_najboljeg_pct"] or 0) > 0 and di[0] > 0 else NE
+        return MALO, []
+    if not (_plus(c) and (c["bez_najboljeg_pct"] or 0) > 0 and _plus(c["razlika"])):
+        return NE, (["po njegovoj cijeni lošije, po zabilježenoj tržišnoj (blaža mjera, ne odlučuje) bolje od kupnje odmah"]
+                    if not _plus(c["razlika"]) and _plus(c["razlika_stvarna"]) else [])
+    if (c["bez_najboljeg_tokena_pct"] or 0) <= 0:
+        return NE, ["zaradu nosi jedan token"]
+    if not (_plus(c["strogo"]) and _plus(c["razlika_strogo"])):
+        return MALO, ["ishod ovisi o kupnjama i signalima kojima nemamo cijenu"]
+    return RADI, [] if (c["int90_po_tokenu_pct"] or [0])[0] > 0 else ["malo različitih tokena, sigurnost po tokenu nije iznad nule"]
 
 
 WHERE = ("s.van = 0 AND s.st > 0 AND s.t0 BETWEEN :lo AND :hi AND (:red IS NULL OR (SELECT (t.red, t.mint) <= (:red, :mint) "
@@ -565,8 +690,8 @@ def _copyable(con, args, split):
 
 
 GROUPS = ("sve", "novcanici", "influenceri", "kopirljivi")
-ARM_SQL = ("SELECT s.tid, s.t0, s.sid, i.vrsta, s.kraj, s.ag, s.af, s.az, s.c_ok, s.r_ok, s.c_nep, s.sell_ts, u.lag, u.ts, "
-           "u.g, u.f, u.z, u.stv, u.fl FROM signali s CROSS JOIN izvori i ON i.sid = s.sid LEFT JOIN ulazi u ON u.tid = "
+ARM_SQL = ("SELECT s.tid, s.t0, s.sid, i.vrsta, s.kraj, s.ag, s.af, s.az, s.c_ok, s.r_ok, s.{nep}, s.sell_ts, u.lag, u.ts, "
+           "u.g, u.f, u.z, u.stv, u.fl, u.trosak, s.kon, s.lag FROM signali s CROSS JOIN izvori i ON i.sid = s.sid LEFT JOIN ulazi u ON u.tid = "
            f"s.tid AND u.t0 = s.t0 AND u.sid = s.sid AND u.krak = :krak AND u.pad = :pad WHERE {WHERE} AND s.st = {S_OK} "
            "ORDER BY s.tid, s.t0, s.sid")
 
@@ -579,22 +704,22 @@ def _groups(vrsta, sid, good):
     return ("sve", GROUPS[1 + vrsta]) + (("kopirljivi",) if sid in good else ())
 
 
-def _arm(con, args, krak, pad, split, good, exits_main=True):
+def _arm(con, args, krak, pad, split, good):
     """{(part, cell name, group): Cell} of one arm and drop, every wait; one stream over the signals."""
     base = {"D": "C", "B_drzi": "B"}.get(krak, krak)
     need = {"C": 8, "R": 9}.get(base)
-    bit = 8 if base == "R" else 1 << pad
-    cells, real = {}, {}
-    combos = [(w, ex) for w in WAITS for ex in range(3) if ex == 0 or (exits_main and pad == 0 and w == WAITS[0])]
-    for r in con.execute(ARM_SQL, {**args, "krak": base, "pad": pad}):
-        tid, t0, sid, vrsta, kraj, lag, fl = r[0], r[1], r[2], r[3], r[4], r[12], r[18]
+    cells = {}
+    combos = [(w, ex) for w in WAITS for ex in range(3) if ex == 0 or (pad == 0 and w == WAITS[0])]
+    for r in con.execute(ARM_SQL.replace("{nep}", "nepr" if base == "R" else f"nep{pad}"), {**args, "krak": base, "pad": pad}):
+        tid, t0, sid, vrsta, kraj, nep, lag, fl = r[0], r[1], r[2], r[3], r[4], r[10], r[12], r[18]
         if (need and not r[need]) or (krak in ("D", "B_drzi") and vrsta == 1):
             continue
         day = t0 // D
+        key = (tid, day)
         parts = ("sve", "novije") if t0 >= split else ("sve",)
         sold = krak in ("D", "B_drzi") and r[11] is not None and lag is not None and r[11] <= r[13]
         for w, ex in combos:
-            a, x = r[5 + ex], None
+            a, x, seen = r[5 + ex], None, kraj >= w        # seen: the prices are known over the whole wait
             if lag is not None and lag <= w:
                 if sold:
                     what, x = "prodao_prije", 0.0
@@ -603,46 +728,57 @@ def _arm(con, args, krak, pad, split, good, exits_main=True):
                 else:
                     x = r[14 + ex]
                     what = "bez_izlaza" if x is None else None
-            elif lag is None and base in ("C", "R") and r[10] & bit:
+            elif lag is None and base in ("C", "R") and nep is not None and nep <= w:
                 what = "ne_zna_se"
-            elif kraj >= w - COVER_S:
+            elif seen:
                 what, x = "nije_dosao", 0.0
             else:
                 what = "ne_zna_se"
+            strict = 0.0 if what == "ne_zna_se" else -1 - r[19] if what == "bez_izlaza" else x
             for part in parts:
                 for g in _groups(vrsta, sid, good):
                     if g == "kopirljivi" and part != "novije":
                         continue                  # chosen on the older part: only the newer one is a test
-                    key = (part, _name(krak, w, pad, ex), g)
-                    c = cells.get(key) or cells.setdefault(key, Cell())
+                    c = cells.get((part, w, ex, g)) or cells.setdefault((part, w, ex, g), Cell())
                     c.c["signala"] += 1
                     if what is None:
                         c.buy(tid, day, x)
+                        c.c["vec_ispod"] += lag == r[21] - DELAY      # under his entry already when arm A buys
+                        if ex == 0 and r[17] is not None:
+                            c.real[0] += r[17]
+                            c.real[1] += 1
                     else:
                         c.c[what] += 1
+                    if what == "bez_izlaza":
+                        c.mean_s.add(key, strict)
+                    if ex == 0 and r[20] == 0 and what in (None, "bez_izlaza"):
+                        c.c["otvoreno"] += 1
+                    if x is not None and seen:
+                        c.sig[0] += x
+                        c.sig[1] += 1
                     if a is None:
                         continue
-                    if x is not None:
-                        c.diff.add((tid, day), x - a)
+                    if strict is not None:
+                        c.diff_s.add(key, strict - a)
+                    if x is not None and seen:
+                        c.diff.add(key, x - a)
                         c.a_same[0] += a
                         c.a_same[1] += 1
+                        if ex == 0 and (what or r[17] is not None):
+                            c.diff_r.add(key, (x if what else r[17]) - a)
                     side = c.a_no if what == "nije_dosao" else c.a_unk if what == "ne_zna_se" else None
                     if side is not None:
                         side[0] += a
                         side[1] += 1
-                    if what is None and ex == 0 and r[17] is not None and g == "sve":
-                        q = real.setdefault(key, [0.0, 0])
-                        q[0] += r[17]
-                        q[1] += 1
-    return cells, real
+    return {(part, _name(krak, w, pad, ex), g): c for (part, w, ex, g), c in cells.items()}
 
 
 def _now_arm(con, args, split, good):
     """Arm A over every priced signal: the same shape as _arm's cells."""
     cells = {}
-    for tid, t0, sid, vrsta, *rets in con.execute(
-            f"SELECT s.tid, s.t0, s.sid, i.vrsta, s.ag, s.af, s.az FROM signali s CROSS JOIN izvori i ON i.sid = s.sid WHERE "
-            f"{WHERE} AND s.st = {S_OK} ORDER BY s.tid, s.t0, s.sid", args):
+    for tid, t0, sid, vrsta, kon, rt, *rets in con.execute(
+            f"SELECT s.tid, s.t0, s.sid, i.vrsta, s.kon, s.trosak, s.ag, s.af, s.az FROM signali s CROSS JOIN izvori i ON i.sid = "
+            f"s.sid WHERE {WHERE} AND s.st = {S_OK} ORDER BY s.tid, s.t0, s.sid", args):
         for part in (("sve", "novije") if t0 >= split else ("sve",)):
             for g in _groups(vrsta, sid, good):
                 if g == "kopirljivi" and part != "novije":
@@ -651,8 +787,10 @@ def _now_arm(con, args, split, good):
                     key = (part, f"A | {EXITS[ex]}", g)
                     c = cells.get(key) or cells.setdefault(key, Cell())
                     c.c["signala"] += 1
+                    c.c["otvoreno"] += ex == 0 and kon == 0
                     if x is None:
                         c.c["bez_izlaza"] += 1
+                        c.mean_s.add((tid, t0 // D), -1 - rt)
                     else:
                         c.buy(tid, t0 // D, x)
     return cells
@@ -678,7 +816,7 @@ def report(con, cur, partial):
            "dana_starije": len(old), "dana_novije": len(new), "rez_ts": split, "signali": cnt,
            "novcanika": sources.get(0, 0), "influencera": sources.get(1, 0),
            "trazi_se": {"kupljeno": MIN_BOUGHT, "dana": MIN_DAYS, "tokena": MIN_TOKENS},
-           "glavno": dict(MAIN), "celije": {"sve": {}, "novije": {}}, "stvarna_cijena_pct": {}}
+           "glavno": dict(MAIN), "celije": {"sve": {}, "novije": {}}, "napomene": {}}
     if split is None:
         res["presuda"] = {k: MALO for k in MAIN}
         res["presuda_kopirljivi"] = dict(res["presuda"])
@@ -693,14 +831,13 @@ def report(con, cur, partial):
     put(_now_arm(con, args, split, good))
     for krak in ("B", "C", "D", "B_drzi", "R"):
         for pad in range(1 if krak in ("B_drzi", "R") else len(DROPS)):
-            cells, real = _arm(con, args, krak, pad, split, good)
-            put(cells)
-            for (part, name, _g), (s, n) in real.items():
-                if name in MAIN.values():
-                    res["stvarna_cijena_pct"].setdefault(name, {})[part] = _pct(s / n)
+            put(_arm(con, args, krak, pad, split, good))
     empty = Cell().out()
     for key, g in (("presuda", "sve"), ("presuda_kopirljivi", "kopirljivi")):
-        res[key] = {k: verdict((res["celije"]["novije"].get(n) or {}).get(g, empty)) for k, n in MAIN.items()}
+        got = {k: judge((res["celije"]["novije"].get(n) or {}).get(g, empty)) for k, n in MAIN.items()}
+        res[key] = {k: v for k, (v, _why) in got.items()}
+        if g == "sve":
+            res["napomene"] = {k: why for k, (_v, why) in got.items() if why}
     return res
 
 
@@ -720,38 +857,50 @@ def lines(res):
     v, sig = res["presuda"], res["signali"]
     tot = {k: sum(x.get(k, 0) for x in sig.values()) for k in ("s_cijenom", "bez_cijene", "ispod_30k")}
     a, b, c, dd = get("A | glavni"), get(MAIN["B"]), get(MAIN["C"]), get(MAIN["D"])
+    same = get(_name("B", WAITS[0], 0, 2))
     day = time.strftime("%d.%m.", time.gmtime(res["rez_ts"])) if res.get("rez_ts") else "?"
+    names = {"B": "čekanje", "C": "uz raspon", "D": "dok on drži"}
+    why = "".join(f"; {names[k]}: {', '.join(x)}" for k, x in (res.get("napomene") or {}).items())
     out = [f"PRESUDA{' (djelomično, uzorak tokena)' if res['djelomicno'] else ''}: čekati cijenu ispod njegove: "
-           f"{v['B'].upper()}; čekati i donji dio raspona: {v['C'].upper()}; i da on još nije prodao: {v['D'].upper()}",
+           f"{v['B'].upper()}; čekati i donji dio raspona: {v['C'].upper()}; i da on još nije prodao: {v['D'].upper()}"
+           f"{why}",
            f"signala {sum(tot.values())} ({res['novcanika']} novčanika, {res['influencera']} influencera, {res['dana']} dana); bez "
            f"cijene {tot['bez_cijene']}, ispod 30 tisuća $ {tot['ispod_30k']}, mjereno {tot['s_cijenom']}"]
     if res.get("rez_ts"):
         def arm(name, x):
             return (f"{name}: od {x['signala']} signala kupljeno {x['kupljeno'] + x['bez_izlaza']} (izlaz bez cijene "
-                    f"{x['bez_izlaza']}), po kupnji {_hr(x['prosjek_pct'])} (medijan "
-                    f"{_hr(x['medijan_pct'])}, {_int(x['int90_pct'])}), po signalu {_hr(x['po_signalu_pct'])}; na istim signalima "
+                    f"{x['bez_izlaza']}, još otvoreno {x['otvoreno']}), po kupnji {_hr(x['prosjek_pct'])} (medijan "
+                    f"{_hr(x['medijan_pct'])}, {_int(x['int90_pct'])}), uz izlaze bez cijene kao potpuni gubitak "
+                    f"{_hr(x['strogo']['prosjek_pct'])}; po signalu {_hr(x['po_signalu_pct'])}, na istim signalima "
                     f"kupnja odmah {_hr(x['odmah_na_istima_pct'])}")
         out += [f"dalje samo noviji dio (od {day}); kupi odmah: {a['kupljeno'] + a['bez_izlaza']} kupnji (izlaz "
-                f"bez cijene {a['bez_izlaza']}), prosjek {_hr(a['prosjek_pct'])}, medijan "
+                f"bez cijene {a['bez_izlaza']}, još otvoreno {a['otvoreno']}), prosjek {_hr(a['prosjek_pct'])}, medijan "
                 f"{_hr(a['medijan_pct'])}, u plusu {round(100 * (a['u_plusu'] or 0))} %, {_int(a['int90_pct'])}",
                 arm("čekaj do 6 h", b),
                 f"cijena čekanja: {b['nije_dosao']} puta cijena nije došla; kupnja odmah bi tu donijela "
                 f"{_hr(b['odmah_kad_nije_dosao_pct'])}",
-                f"čekanje prema kupnji odmah: {_hr(b['razlika']['prosjek_pct'])} po signalu, {_int(b['razlika']['int90_pct'])}",
+                f"čekanje prema kupnji odmah: {_hr(b['razlika']['prosjek_pct'])} po signalu, {_int(b['razlika']['int90_pct'])} "
+                f"(novčanici {_hr(get(MAIN['B'], 'novcanici')['razlika']['prosjek_pct'])}, influenceri "
+                f"{_hr(get(MAIN['B'], 'influenceri')['razlika']['prosjek_pct'])}); uz isti izlaz za sve, do 24 h: "
+                f"{_hr(same['razlika']['prosjek_pct'])}, {_int(same['razlika']['int90_pct'])}",
                 arm("čekaj uz raspon", c),
                 f"uz raspon i dok on drži: kupljeno {dd['kupljeno']}, po kupnji {_hr(dd['prosjek_pct'])}, prodao prije nas "
                 f"{dd['prodao_prije']} puta",
                 "ostala čekanja, po kupnji: " + ", ".join(
                     f"{w // H} h {_hr(get(_name('B', w, 0, 0))['prosjek_pct'])}" for w in WAITS[1:]) + "; pad još "
                 + ", ".join(f"{DROPS[n] * 100:.0f} % {_hr(get(_name('B', WAITS[0], n, 0))['prosjek_pct'])}" for n in (1, 2)) +
-                "; da kupimo po cijeni na tržištu 30 s nakon pada umjesto po njegovoj "
-                f"{_hr((res['stvarna_cijena_pct'].get(MAIN['B']) or {}).get('novije'))}",
+                f"; po cijeni na tržištu 30 s nakon pada umjesto po njegovoj {_hr(b['stvarna_pct'])}, prema kupnji odmah "
+                f"{_hr(b['razlika_stvarna']['prosjek_pct'])}, {_int(b['razlika_stvarna']['int90_pct'])}; već ispod njegove cijene "
+                f"nakon 30 s: {b['vec_ispod']} kupnji",
                 f"samo izvori koji su prije bili kopirljivi ({res['kopirljivih_prije_reza']}): odmah "
                 f"{_hr(get('A | glavni', 'kopirljivi')['prosjek_pct'])}, čekaj {_hr(get(MAIN['B'], 'kopirljivi')['prosjek_pct'])} "
                 f"({get(MAIN['B'], 'kopirljivi')['kupljeno']} kupnji): {res['presuda_kopirljivi']['B']}",
-                f"nije se moglo izmjeriti (rupa u cijenama): 1 h {get(_name('B', H, 0, 0))['ne_zna_se']}, 6 h {b['ne_zna_se']}, "
+                f"nije se moglo izmjeriti (rupa u cijenama): 1 h {get(_name('B', H, 0, 0))['ne_zna_se']}, 6 h {b['ne_zna_se']} (kupnja "
+                f"odmah bi tu donijela {_hr(b['odmah_kad_se_ne_zna_pct'])}), "
                 f"24 h {get(_name('B', 24 * H, 0, 0))['ne_zna_se']} signala; uz raspon 6 h {c['ne_zna_se']}"]
-    out.append(f"tokena u prolazu {res['tokena_u_prolazu']}, preskočeno zbog greške {res['greske']}, "
+    before = res.get("ranije") or []
+    out.append((f"{len(before) + 1}. potpuni pregled istog pitanja (čekanje ranije: {', '.join(before[-4:]) or 'ništa'}); "
+                if not res["djelomicno"] else "") + f"tokena u prolazu {res['tokena_u_prolazu']}, preskočeno zbog greške {res['greske']}, "
                f"{res.get('sekundi', 0):.0f} s, memorija {res.get('memorija_mb') or 0} MB; ništa ne trguje po ovome")
     return [PREFIX + x for x in out]
 
@@ -767,17 +916,23 @@ def _peak_mb():
 
 
 def compute(con, p, now, deadline=None, fee=None, log=print):
-    """One pass (or the rest of one) into `con` and its result; see the module text."""
+    """One pass (or the rest of one) into `con` and its result; see the module text. {}: a source cannot be read;
+    only "prekid": cut before the first token."""
     from ops import mem
     t_start = time.time()
     cut = {}
 
     def stop():
+        cut.clear()
         if deadline and time.time() > deadline:
             cut["zasto"] = "vrijeme"
         elif (mem.rss_mb() or 0) > MEM_MB:
             cut["zasto"] = "memorija"
         return bool(cut)
+    bad = unreadable(p)
+    if bad:
+        log(PREFIX + f"izvor se ne može pročitati ({bad}), ništa nije mjereno, pokušava se opet")
+        return {}
     cur = K._kv(con, "rad")
     if not (isinstance(cur, dict) and cur.get("v") == VERSION and 0 <= now - cur["hi"] < RESUME_S):
         cur = {"v": VERSION, "hi": int(now), "lo": int(now) - MAX_DAYS * D, "last": None, "done": 0, "signali": False}
@@ -787,12 +942,14 @@ def compute(con, p, now, deadline=None, fee=None, log=print):
         cur["signali"] = _collect(con, p, cur["lo"], cur["hi"], stop)
         K._kv(con, "rad", cur)
         con.commit()
-    whole = cur["signali"] and _price(con, p, cur, stop, fee, log)
+        mem.trim()
+    whole = cur["signali"] and _price(con, p, cur, stop, cut, fee, log)
     if not whole and not cur.get("last"):
         log(PREFIX + f"prekinuto prije prvog tokena ({cut.get('zasto')}), nastavak sljedeće noći")
-        return None
+        return {"prekid": cut.get("zasto")}
     res = report(con, cur, not whole)
     res.update(prekid=cut.get("zasto"), sekundi=round(time.time() - t_start, 1), memorija_mb=_peak_mb())
+    res["ranije"] = [x["presuda"]["B"] for x in K._kv(con, "povijest") or []]
     res["redovi"] = lines(res)
     return res
 
@@ -807,20 +964,26 @@ def save(con, res, path=None):
     if not res["djelomicno"]:
         if res["dana"]:                            # nothing measured (a database that could not be read): not a result
             K._kv(con, "zadnji_potpun", res["ts"])
+            K._kv(con, "povijest", (K._kv(con, "povijest") or []) + [{"ts": res["ts"], "presuda": res["presuda"]}])
+        # this file's own rows without a measurement, now older than any window: nothing reads them again
+        con.execute(f"DELETE FROM signali WHERE t0 < ? AND st IN (0, {S_MISSED})", (res["ts"] - MAX_DAYS * D,))
         con.execute("DELETE FROM kv WHERE key='rad'")
     con.commit()
 
 
 def run(now=None, log=print, p=None, path=None, budget_s=None, until=None, fee=None):
-    """One bounded pass; never raises. The result, or {} when it failed (the cursor keeps what was measured)."""
+    """One bounded pass; never raises. The result, only {"prekid": why} when cut before the first
+    token, {} when it failed (the cursor keeps what was measured)."""
     now, con = int(now or time.time()), None
     budget_s = BUDGET_S if budget_s is None else budget_s
-    ends = [x for x in (time.time() + budget_s if budget_s else None, until) if x]
+    end = min([x for x in (time.time() + budget_s if budget_s else None, until) if x], default=None)
+    if end:
+        end -= min(REPORT_S, max(0, end - time.time()) / 4)      # the report is made under the same lock
     try:
         con = connect(path)
-        res = compute(con, paths(p), now, min(ends) if ends else None, fee, log)
-        if res is None:
-            return {}
+        res = compute(con, paths(p), now, end, fee, log)
+        if "redovi" not in res:
+            return res
         save(con, res, path)
         for x in res["redovi"]:
             log(x)
@@ -874,33 +1037,47 @@ def _night(now, path, done):
         con.close()
 
 
+def _at(now, h, m):
+    return _zagreb(now).replace(hour=h, minute=m, second=0, microsecond=0).timestamp()
+
+
+def night(now):
+    from ops import heavy
+    return 1 <= _zagreb(now).hour < 6 and heavy.night_now(_zagreb(now)) and now < _at(now, *STOP)
+
+
 def job(log=print, path=None, p=None, clock=time.time):
     """run_sched.py's look, every hour of 01-06 Zagreb: ends at once when nothing is due. Waits for the heavy lane like
-    everyone until 03:30, then with its priority ticket until 05:15 (the first night must not pass in the queue), and
-    stops by 05:45. Never raises."""
+    everyone, never ahead of the others, until 05:15, and stops by 05:45. Never raises."""
     from ops import heavy
     try:
         now = clock()
-        if not (1 <= _zagreb(now).hour < 6 and heavy.night_now(_zagreb(now))) or not due(now, path):
+        left = _at(now, 5, 15) - now
+        if not night(now) or left <= 0 or not due(now, path):
             return 0
-        at = lambda h, m: _zagreb(now).replace(hour=h, minute=m, second=0, microsecond=0).timestamp()   # noqa: E731
-        for limit, prio in ((at(3, 30), False), (at(5, 15), True)):
-            left = limit - clock()
-            if left <= 0:
-                continue
-            with heavy.slot(wait=left, priority=prio, label="run_wallets.py cekanje") as got:
-                if not got:
-                    continue
-                if not heavy.night_now(_zagreb(clock())):
-                    return 0
+        with heavy.slot(wait=left, label="run_wallets.py cekanje") as got:
+            if not got:
+                log(PREFIX + "noćas nije došlo na red, pokušava se sljedeće noći")
+            elif night(clock()) and due(clock(), path):      # a pass by hand may have ended while this one queued
                 _night(now, path, False)
-                if run(now=clock(), log=log, p=p, path=path, until=at(5, 45)):
+                if run(now=clock(), log=log, p=p, path=path, until=_at(now, *STOP)):
                     _night(now, path, True)
-                return 0
-        log(PREFIX + "noćas nije došlo na red, pokušava se sljedeće noći")
     except Exception as e:  # noqa: BLE001 - the scheduler's thread goes on
         log(PREFIX + f"posao nije uspio ({type(e).__name__}: {e})"[:300])
     return 0
+
+
+def force(log=print, path=None, p=None, clock=time.time):
+    """A pass by hand, due or not: the same night window, lock and end as the job."""
+    from ops import heavy
+    if not night(clock()):
+        log(PREFIX + "težak posao, pokreće se samo između 01:00 i 05:45")
+        return {}
+    with heavy.slot(wait=600, label="run_wallets.py cekanje --force") as got:
+        if got and night(clock()):
+            return run(now=clock(), log=log, p=p, path=path, until=_at(clock(), *STOP))
+        log(PREFIX + "drugi teški posao drži bravu, pokušaj kasnije")
+    return {}
 
 
 def last_lines(path=None):

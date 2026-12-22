@@ -16,7 +16,9 @@ import contextlib
 import datetime as dt
 import hashlib
 import json
+import math
 import os
+import random
 import sqlite3
 import sys
 import tempfile
@@ -120,7 +122,7 @@ class OneSignal(unittest.TestCase):
         self.assertNotIn(("C", 0), one(pts, sell=5 * H, eps=[(T0 - D, None, 0.5, 1.1, T0 - D, None)], usd=pts)[1])
         # no USD price at the touch: unknown, not "did not come"
         row, f = one(pts, sell=5 * H, eps=[known])
-        self.assertEqual((row["c_nep"] & 1, ("C", 0) in f), (1, False))
+        self.assertEqual((row["nep0"], ("C", 0) in f), (H - 30, False))
 
     def test_missing_prices(self):
         self.assertEqual(one([])[0]["st"], C.S_MISSED)
@@ -158,17 +160,23 @@ class OneSignal(unittest.TestCase):
 
 class Verdict(unittest.TestCase):
     def cell(self, **k):
-        c = {"kupljeno": 100, "dana": 20, "tokena": 30, "int90_pct": [0.1, 5], "bez_najboljeg_pct": 1.0,
-             "razlika": {"int90_pct": [0.1, 2]}}
+        up = {"int90_pct": [0.1, 2]}
+        c = {"kupljeno": 100, "dana": 20, "tokena": 30, "int90_pct": [0.1, 5], "bez_najboljeg_pct": 1.0, "razlika": up,
+             "bez_najboljeg_tokena_pct": 1.0, "int90_po_tokenu_pct": [0.1, 5], "strogo": up, "razlika_strogo": up,
+             "razlika_stvarna": up}
         return {**c, **k}
 
     def test_every_condition(self):
-        self.assertEqual(C.verdict(self.cell()), "radi")
+        self.assertEqual(C.judge(self.cell()), ("radi", []))
         for k in ({"kupljeno": 99}, {"dana": 19}, {"tokena": 29}):
-            self.assertEqual(C.verdict(self.cell(**k)), "premalo podataka")
+            self.assertEqual(C.judge(self.cell(**k)), ("premalo podataka", []))
         for k in ({"int90_pct": [-0.1, 5]}, {"bez_najboljeg_pct": -1.0}, {"razlika": {"int90_pct": [-0.1, 2]}},
-                  {"int90_pct": None}):
-            self.assertEqual(C.verdict(self.cell(**k)), "ne radi")
+                  {"int90_pct": None}, {"bez_najboljeg_tokena_pct": -1.0}, {"bez_najboljeg_tokena_pct": None}):
+            self.assertEqual(C.judge(self.cell(**k))[0], "ne radi")
+        for k in ("strogo", "razlika_strogo"):                      # good only as long as we look away from the unknown
+            v, why = C.judge(self.cell(**{k: {"int90_pct": [-0.1, 5]}}))
+            self.assertEqual((v, len(why)), ("premalo podataka", 1))
+        self.assertEqual(len(C.judge(self.cell(int90_po_tokenu_pct=[-1, 5]))[1]), 1)
 
     def test_the_two_intervals_agree(self):
         s = [((k * 37) % 11 - 4) / 50 for k in range(400)]
@@ -256,7 +264,7 @@ class Pass(unittest.TestCase):
         self.go()
         con = sqlite3.connect(self.out)
         args = {"lo": 0, "hi": NOW, "red": None, "mint": None}
-        cells, _ = C._arm(con, args, "B", 0, NOW, set())
+        cells = C._arm(con, args, "B", 0, NOW, set())
         con.close()
         c = cells["sve", C.MAIN["B"], "sve"]
         self.assertEqual((len(c.x), len(c.mean.s), set(c.mean.n)), (240, 120, {2}))
@@ -311,6 +319,83 @@ class Pass(unittest.TestCase):
         self.assertLessEqual(len(logs), 12)
         self.assertTrue(C.due(NOW + D, self.out))               # not a week of silence: the next night again
 
+    def test_an_unreadable_source_measures_nothing(self):
+        bad = os.path.join(self.tmp.name, "junk.db")
+        with open(bad, "w", encoding="utf-8") as f:
+            f.write("not a database " * 100)
+        old = os.path.join(self.tmp.name, "old.db")
+        con = sqlite3.connect(old)
+        con.execute("CREATE TABLE epizode (tid, od_ts, do_ts, lo, hi)")
+        con.commit()
+        con.close()
+        good = dict(self.p)
+        for key, x in (("raspon", bad), ("raspon", old), ("raspon", os.path.join(self.tmp.name, "none.db")), ("wallets", bad),
+                       ("hype", bad)):
+            self.p = dict(good, **{key: x})
+            res, logs = self.go()
+            self.assertEqual((res, len(logs)), ({}, 1), (key, x))
+        con = sqlite3.connect(self.out)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM signali").fetchone(), (0,))
+        con.close()
+        self.assertTrue(C.due(NOW + D, self.out))
+        self.p = dict(good, hype=os.path.join(self.tmp.name, "never.db"))        # a source that was never set up
+        self.assertEqual(self.go()[0]["signali"]["novcanici"]["s_cijenom"], 300)
+
+    def test_ranges_lost_in_the_middle_end_the_pass(self):
+        with mock.patch.object(C, "unreadable", return_value=None):
+            con = sqlite3.connect(self.rdb)
+            con.execute("DROP TABLE epizode")
+            con.commit()
+            con.close()
+            res, _ = self.go()
+        self.assertEqual(res, {"prekid": "rasponi se ne čitaju"})
+        con = sqlite3.connect(self.out)
+        self.assertEqual(con.execute("SELECT SUM(kon) FROM signali").fetchone(), (0,))
+        con.close()
+
+    def test_a_chunk_too_big_for_the_memory_is_halved(self):
+        load, big = kopija.Prices.load_prints, {"n": 0}
+
+        def spy(pr, con, mints, deadline=None):
+            big["n"] = len(mints)
+            return load(pr, con, mints, deadline)
+        with mock.patch.object(kopija.Prices, "load_prints", spy), mock.patch("ops.mem.trim", lambda: big.update(n=0)), \
+                mock.patch("ops.mem.rss_mb", lambda: 9999 if big["n"] > 60 else 1):
+            res, _ = self.go()
+        self.assertFalse(res["djelomicno"])                     # 150 tokens at once did not fit; 75, then 50 did
+        self.assertEqual(res["signali"]["novcanici"]["s_cijenom"], 300)
+
+    def test_looks_are_counted_and_scratch_rows_leave(self):
+        self.go()
+        con = sqlite3.connect(self.out)
+        con.execute("INSERT INTO signali (tid, t0, sid, st) VALUES (1, ?, 1, 2), (1, ?, 1, 1)", (NOW - 70 * D, NOW - 71 * D))
+        con.commit()
+        con.close()
+        _res, logs = self.go(now=NOW + 7 * D)
+        self.assertIn("2. potpuni pregled", logs[-1])
+        self.assertIn("premalo podataka", logs[-1])
+        con = sqlite3.connect(self.out)
+        self.assertEqual(con.execute("SELECT st FROM signali WHERE t0 < ?", (NOW - 65 * D,)).fetchall(), [(1,)])   # measured: kept
+        con.close()
+
+    def test_webhook_trades_one_wallet_at_a_time(self):
+        hype = os.path.join(self.tmp.name, "hype.db")
+        con = sqlite3.connect(hype)
+        con.execute("CREATE TABLE chain_trades (sig TEXT, wallet TEXT, mint TEXT, side TEXT, ts INTEGER, sol REAL)")
+        n = 60_000
+        con.executemany("INSERT INTO chain_trades VALUES (?,?,?,?,?,?)", (
+            (f"g{k}", wal(f"h{k % 500}q"), tok(k % 7 + 1), "buy" if k % 2 else "sell", NOW - 10 * D + k, 1.0) for k in range(n)))
+        con.commit()
+        con.close()
+        import tracemalloc
+        p = dict(NOPATHS, hype=hype)
+        tracemalloc.start()
+        got = sum(len(e) for _w, e in K.iter_wallet_signals(p, NOW - 20 * D, NOW))
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        self.assertGreater(got, 100)
+        self.assertLess(peak, 3e6)                              # the whole table as a list: over 10 MB
+
     def test_first_call_ever(self):
         kdb = os.path.join(self.tmp.name, "kol.db")
         con = sqlite3.connect(kdb)
@@ -325,6 +410,191 @@ class Pass(unittest.TestCase):
         con = sqlite3.connect(self.out)
         self.assertEqual(con.execute("SELECT t.mint FROM signali s JOIN tokeni t USING (tid)").fetchall(), [(tok(2),)])
         con.close()
+
+
+class Traps(unittest.TestCase):
+    """The review's synthetic worlds: each looked like a win (or a loss) only because of how something was counted."""
+
+    def world(self, gen, days=30, per=8, **limits):
+        """gen(rnd, k) -> (prints [(s, price)], his sale s or None); he always buys at 1.0. The result's main cells."""
+        rnd = random.Random(5)
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "wallets.db")
+            con = wstore.connect(db)
+            con.execute("INSERT INTO wallets (wallet, first_seen, last_seen, scored_at) VALUES (?,?,?,?)",
+                        (wal("prvi"), NOW - 60 * D, NOW, NOW - D))
+            rows, k = [], 0
+            for day in range(days):
+                for j in range(per):
+                    k += 1
+                    t0 = NOW - (days + 3 - day) * D + H + j * 600
+                    pts, sell = gen(rnd, k)
+                    rows.append((wal("prvi"), f"b{k}", t0, tok(k), 1e6, -1e6, "buy"))
+                    if sell:
+                        px = next(p for t, p in pts if t >= sell)
+                        rows.append((wal("prvi"), f"s{k}", t0 + sell, tok(k), -1e6, 1e6 * px, "sell"))
+                    rows += [(MM, f"m{k}-{i}", t0 + t, tok(k), 1e5, -1e5 * p, "buy") for i, (t, p) in enumerate(pts)]
+            con.executemany("INSERT INTO wallet_trades VALUES (?,?,?,?,?,?,?)", rows)
+            con.commit()
+            con.close()
+            logs = []
+            with mock.patch.multiple(C, **{"MIN_DAYS": 10, "MIN_BOUGHT": 20, **limits}):
+                res = C.run(now=NOW, log=logs.append, p=dict(NOPATHS, wallets=db), path=os.path.join(d, "c.db"), budget_s=0,
+                            fee=0.0)
+        self.assertLessEqual(len(logs), 12)
+        self.assertNotIn("nema %", "\n".join(logs))
+        return res, res["celije"]["novije"][C.MAIN["B"]]["sve"], logs
+
+    @staticmethod
+    def noisy(rnd, *parts, step=120):
+        return [(t, p * (1 + rnd.gauss(0, 0.01))) for a, b, p in parts for t in range(a, b, step)]
+
+    def test_run_aways_hidden_by_a_hole(self):
+        def gen(rnd, k):
+            if k % 2:
+                return self.noisy(rnd, (35, 600, 1.03), (605, H, 0.97), (H, 31 * H, 1.12)), 5 * H
+            return [x for x in self.noisy(rnd, (35, 600, 1.03), (605, 31 * H, 1.5)) if not H < x[0] < H + 2700], 5 * H
+        res, b, logs = self.world(gen)
+        self.assertGreater(b["razlika"]["prosjek_pct"], 0)              # on what we saw, waiting wins ...
+        self.assertLess(b["razlika_strogo"]["prosjek_pct"], -10)        # ... only because the run-aways were not seen
+        self.assertEqual(res["presuda"]["B"], "premalo podataka")
+        self.assertIn("B", res["napomene"])
+        self.assertTrue(any("odmah bi tu donijela +4" in x for x in logs), logs)
+
+    def test_a_dip_before_a_hole_is_not_counted_alone(self):
+        pts = path((30, H, 1.3), (H, 2 * H, 0.95), (4 * H, 3 * D, 1.2))  # bought at 1 h, a hole from 2 h on
+        c = Cells.of(one(pts, sell=20 * H))["sve", C.MAIN["B"], "sve"]
+        self.assertEqual((c["kupljeno"], c["razlika"]["n"], c["po_signalu_pct"]), (1, 0, None))
+
+    def test_tokens_dead_after_the_dip(self):
+        def gen(rnd, k):
+            if k % 10 < 3:
+                return self.noisy(rnd, (35, 600, 1.03), (605, H, 0.97), (H, 31 * H, 1.2)), 5 * H
+            return self.noisy(rnd, (35, 600, 1.03)) + [(605, 0.97), (625, 0.96), (640, 0.95)], None
+        res, b, _ = self.world(gen)
+        self.assertGreater(b["prosjek_pct"], 10)
+        self.assertLess(b["strogo"]["prosjek_pct"], -50)
+        self.assertNotEqual(res["presuda"]["B"], "radi")
+
+    def test_an_old_last_print_is_no_exit(self):
+        res, b, _ = self.world(lambda rnd, k: (self.noisy(rnd, (35, 600, 1.03), (605, H, 0.97), (H, 3 * H, 1.4)), None))
+        self.assertEqual((b["kupljeno"], b["bez_izlaza"] > 50, b["otvoreno"]), (0, True, b["bez_izlaza"]))
+        self.assertEqual(res["presuda"]["B"], "premalo podataka")
+
+    def test_already_below_his_entry(self):
+        res, b, logs = self.world(lambda rnd, k: (self.noisy(rnd, (35, 4 * H, 0.85), (4 * H, 31 * H, 0.95)), 5 * H))
+        self.assertEqual(b["vec_ispod"], b["kupljeno"])
+        self.assertLess(b["razlika"]["prosjek_pct"], -10)               # the declared price: his, not the market's
+        self.assertAlmostEqual(b["razlika_stvarna"]["prosjek_pct"], 0, delta=0.5)
+        self.assertTrue(any("već ispod njegove cijene" in x for x in logs))
+
+    def test_noise_does_not_fill_the_common_target(self):
+        _res, b, _ = self.world(lambda rnd, k: ([(t, math.exp(rnd.gauss(0, 0.06))) for t in range(35, 31 * H, 120)], 5 * H),
+                                days=20, per=6)
+        one_print = _res["celije"]["novije"][C._name("B", 6 * H, 0, 1)]["sve"]
+        z = _res["celije"]["novije"][C._name("B", 6 * H, 0, 2)]["sve"]
+        self.assertLess(z["prosjek_pct"], 2)                            # the truth is about -3 %; single prints gave +11 %
+        self.assertIsNotNone(one_print["prosjek_pct"])
+
+    def test_one_token_does_not_carry_the_verdict(self):
+        rnd = random.Random(1)
+        rows = []
+        for d in range(56):
+            for j in range(4):
+                x = rnd.gauss(-0.03, 0.15)
+                rows.append((1000 + d * 4 + j, NOW - (60 - d) * D + j * 60, 1, x - 0.01, x))
+            for w in range(10):
+                x = rnd.gauss(0.12, 0.10)
+                rows.append((1, NOW - (60 - d) * D + w, 2 + w, x - 0.03, x))
+        con = C.connect(":memory:")
+        con.executemany("INSERT INTO izvori VALUES (?,0,?,1)", [(n, str(n)) for n in range(1, 12)])
+        con.executemany("INSERT OR IGNORE INTO tokeni VALUES (?,?,?)", [(x[0], f"m{x[0]}", x[0]) for x in rows])
+        con.executemany("INSERT INTO signali (tid, t0, sid, px0, st, ag, af, az, kraj, c_ok, r_ok, trosak, lag, out_ts, kon) VALUES "
+                        "(?,?,?,1,1,?,?,?,86400,0,0,.03,30,?,1)", [(t, a, w, y, y, y, a + H) for t, a, w, y, _x in rows])
+        con.executemany("INSERT INTO ulazi (tid, t0, sid, krak, pad, lag, ts, g, f, z, stv, fl) VALUES (?,?,?,'B',0,60,?,?,?,?,?,0)",
+                        [(t, a, w, a + 90, x, x, x, x) for t, a, w, _y, x in rows])
+        res = C.report(con, {"lo": 0, "hi": NOW, "last": None}, False)
+        b = res["celije"]["novije"][C.MAIN["B"]]["sve"]
+        self.assertGreater(b["int90_pct"][0], 0)
+        self.assertLess(b["bez_najboljeg_tokena_pct"], 0)
+        self.assertEqual((res["presuda"]["B"], res["napomene"]["B"]), ("ne radi", ["zaradu nosi jedan token"]))
+
+
+class Cells:
+    """One measured signal through the database into the report's cells."""
+
+    @staticmethod
+    def of(measured, krak="B"):
+        row, fills = measured
+        con = C.connect(":memory:")
+        C._put_signals(con, 0, "x", [(tok(1), T0, 1.0, T0 + 20 * H, 1.0)], 0, T0 + 9 * D)
+        back = [(k, n, *f.values()) for (k, n), f in fills.items()]
+        C._store(con, (1, T0, 1), row, [(*f, 1.0, 0.03, 1.0) for f in back])
+        got = C._arm(con, {"lo": 0, "hi": T0 + 9 * D, "red": None, "mint": None}, krak, 0, 0, set())
+        return {k: c.out() for k, c in got.items()}
+
+
+class Kept(unittest.TestCase):
+    """What the weekly passes keep and what they may change."""
+
+    def unknown(self, measured, krak="B"):
+        c = Cells.of(measured, krak)
+        return {w // H: (c["sve", C._name(krak, w, 0, 0), "sve"]["nije_dosao"], c["sve", C._name(krak, w, 0, 0), "sve"]["ne_zna_se"])
+                for w in C.WAITS}
+
+    def test_a_late_unknown_touch_leaves_the_short_waits_known(self):
+        rng = [(T0 - D, None, 0.9, 2.0, T0 - D, None)]
+        m = one(path((30, 10 * H, 1.3), (10 * H, 3 * D, 0.95)), sell=20 * H, eps=rng, usd=path((0, 9 * H, 1.3)))
+        self.assertEqual(self.unknown(m, "C"), {6: (1, 0), 1: (1, 0), 24: (0, 1)})
+
+    def test_the_end_of_the_wait_must_be_seen_too(self):
+        self.assertEqual(self.unknown(one(path((30, 31 * 60, 1.3), (4 * H, 3 * D, 0.9)), sell=20 * H)),
+                         {6: (0, 1), 1: (0, 1), 24: (0, 1)})
+        self.assertEqual(self.unknown(one(path((30, int(5.6 * H), 1.3), (9 * H, 3 * D, 0.9)), sell=20 * H)),
+                         {6: (0, 1), 1: (1, 0), 24: (0, 1)})
+
+    def test_an_addition_after_retention_is_not_a_new_signal(self):
+        con = C.connect(":memory:")
+        q = lambda: con.execute("SELECT t0 - ?, sell_ts - ?, van, kon FROM signali ORDER BY t0", (T0, T0)).fetchall()   # noqa: E731
+        C._put_signals(con, 0, "h", [(tok(1), T0, None, None, None)], 0, T0 + 3 * D)
+        con.execute("UPDATE signali SET kon = 1")
+        C._put_signals(con, 0, "h", [(tok(1), T0 + 5 * D, None, None, None)], 0, T0 + 19 * D)    # the buy itself is deleted
+        self.assertEqual(q(), [(0, None, 0, 1)])
+        C._put_signals(con, 0, "h", [(tok(1), T0 + 5 * D, None, T0 + 6 * D, None)], 0, T0 + 20 * D)
+        self.assertEqual(q(), [(0, 6 * D, 0, 0)])                                                # his sale closes it
+        C._put_signals(con, 0, "h", [(tok(1), T0 + 5 * D, None, T0 + 6 * D, None), (tok(1), T0 + 8 * D, None, None, None)], 0,
+                       T0 + 21 * D)
+        self.assertEqual([x[0] for x in q()], [0, 8 * D])                                        # a real new position
+
+    def pass_on(self, con, points, hi, sell=None):
+        t = C.Token(tok(1), {"sol": ser([]), "usd": ser(points), "liq": [], "supply": None}, (), hi, lambda _t: 100.0, 0.0)
+        C._signal(con, t, (1, T0, 1), False, 1.0, sell)
+        return (con.execute("SELECT st, kraj, ag, kon FROM signali").fetchone(),
+                con.execute("SELECT krak, pad, lag, g, stv FROM ulazi ORDER BY pad").fetchall())
+
+    def test_thinner_prices_change_only_the_exit(self):
+        con = C.connect(":memory:")
+        C._put_signals(con, 0, "h", [(tok(1), T0, 1.0, None, None)], 0, T0 + 3 * D)
+        full = path((0, H, 1.0), (H, 2 * H, 1.2), (2 * H, 3 * D, 0.9), step=90)
+        a, fills = self.pass_on(con, full, T0 + 3 * D)
+        self.assertEqual((a[:2], a[3], len(fills)), ((1, 86400), 0, 3))
+        thin = [(40 + t, 1.2) for t in range(0, 10 * D, 900) if not 1800 < t < 3 * H]
+        b, again = self.pass_on(con, thin, T0 + 10 * D)
+        self.assertEqual((b[:2], [x[:3] for x in again]), (a[:2], [x[:3] for x in fills]))
+        self.assertAlmostEqual(again[0][3], 1.2 - 1 - 0.03)              # still his holding, at the new last price
+        c, _ = self.pass_on(con, [], T0 + 11 * D)
+        self.assertEqual((c[:2], c[2]), (a[:2], None))                   # nothing trades any more: no exit price
+
+    def test_a_later_exit_equals_a_full_measurement(self):
+        pts = path((0, H, 1.1), (H, 2 * H, 0.95), (2 * H, 3 * D, 1.4), (3 * D, 6 * D, 0.7), step=45)
+        for sell in (T0 + 900, T0 + H + 40, T0 + 4 * D, None):
+            got = []
+            for first in (None, sell):
+                con = C.connect(":memory:")
+                C._put_signals(con, 0, "h", [(tok(1), T0, 1.0, None, None)], 0, T0 + 3 * D)
+                self.pass_on(con, pts, T0 + 3 * D if first is None else T0 + 6 * D, first)
+                got.append(self.pass_on(con, pts, T0 + 6 * D, sell))
+            self.assertEqual(got[0], got[1])
 
 
 def zg(day, hh, mm=0):
@@ -372,16 +642,42 @@ class Schedule(unittest.TestCase):
         con.close()
         self.assertEqual([self.look(zg(d, 1, 5)) for d in range(25, 32)], [0, 0, 0, 0, 0, 0, 1])   # then weekly
 
-    def test_waits_like_everyone_then_with_the_ticket(self):
-        self.assertEqual(self.look(zg(23, 1), got=(False, True)), 1)
-        self.assertEqual(self.slots, [(9000, False), (15300, True)])
+    def test_waits_like_everyone_and_never_jumps_the_queue(self):
+        self.assertEqual(self.look(zg(23, 1), got=(False, True)), 0)
+        self.assertEqual(self.slots, [(15300, False)])                   # one place in the queue, no priority ticket
+        self.assertEqual(self.look(zg(23, 2)), 1)
         self.slots.clear()
         self.assertEqual(self.look(zg(24, 5, 30)), 0)                    # too late tonight
         self.assertEqual(self.slots, [])
 
-    def test_a_failing_pass_stops_after_three_starts(self):
-        self.assertEqual([self.look(zg(23, h, 5), fail=True) for h in (1, 2, 3, 4)], [1, 1, 1, 0])
+    def test_a_failing_pass_stops_after_two_starts(self):
+        self.assertEqual([self.look(zg(23, h, 5), fail=True) for h in (1, 2, 3, 4)], [1, 1, 0, 0])
         self.assertEqual(self.look(zg(24, 1, 5)), 1)
+        self.assertLessEqual(C.TRIES * C.BUDGET_S, 1800)                 # the lane's worst night
+
+    def test_a_pass_finished_while_it_queued_is_not_repeated(self):
+        @contextlib.contextmanager
+        def slot(wait=None, priority=False, label=None, lane="a"):
+            con = C.connect(self.db)
+            K._kv(con, "zadnji_potpun", int(zg(23, 1, 20)))
+            con.commit()
+            con.close()
+            yield True
+        with mock.patch.object(heavy, "slot", slot), mock.patch.object(C, "run") as run:
+            C.job(log=self.logs.append, path=self.db, clock=lambda: zg(23, 2))
+        self.assertEqual(run.call_count, 0)
+
+    def test_force_keeps_the_night_window(self):
+        for t, n in ((zg(23, 14), 0), (zg(23, 5, 50), 0), (zg(23, 0, 30), 0), (zg(23, 2), 1)):
+            @contextlib.contextmanager
+            def slot(wait=None, priority=False, label=None, lane="a"):
+                self.assertFalse(priority)
+                yield True
+            with mock.patch.object(heavy, "slot", slot), mock.patch.object(C, "run") as run:
+                C.force(log=self.logs.append, path=self.db, clock=lambda: t)
+            self.assertEqual(run.call_count, n)
+            if n:
+                self.assertEqual(run.call_args.kwargs["until"], zg(23, 5, 45))
 
     def test_a_job_never_raises(self):
         with mock.patch.object(C, "due", side_effect=OSError("disk")):
@@ -397,12 +693,15 @@ class Schedule(unittest.TestCase):
         self.assertIn("wallets", got)
 
     def test_the_commands(self):
-        with mock.patch.object(C, "job") as j, mock.patch.object(C, "run") as r, mock.patch("os.nice", return_value=10), \
+        with mock.patch.object(C, "job") as j, mock.patch.object(C, "force") as r, mock.patch("os.nice", return_value=10), \
                 mock.patch.dict(os.environ, {"CEKANJE_DB": self.db}), mock.patch("builtins.print") as pr:
             run_wallets.main(["cekanje", "--job"])
             self.assertEqual((j.call_count, r.call_count), (1, 0))
             run_wallets.main(["cekanje"])
             self.assertEqual((j.call_count, r.call_count), (1, 0))       # only shows the last result
+            run_wallets.main(["cekanje", "--force"])
+            self.assertEqual((j.call_count, r.call_count), (1, 1))
+            run_wallets.main(["cekanje"])
             self.assertIn("još nema rezultata", pr.call_args[0][0])
 
 

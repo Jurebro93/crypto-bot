@@ -13,7 +13,7 @@
     python3 run_wallets.py kopirljivost            # every wallet's / influencer's copyability at 5 / 30 / 120 s after the
                                                    # real cost (wallets/kopirljivost.py; --night: 01-06 Zagreb, once a day)
     python3 run_wallets.py cekanje                 # does waiting for a price below his entry pay (wallets/cekanje.py): the
-                                                   # last result; --force: a pass now; --job: the scheduler's nightly look
+                                                   # last result; --force: a pass now (at night); --job: the scheduler's nightly look
     python3 run_wallets.py kopija                  # what WE would have earned copying the proven wallets (wallets/kopija.py:
                                                    # walk-forward on the stored trades and prices, no network); --ako-nema:
                                                    # only when no result exists; --night: 01-06 Zagreb, once a day
@@ -429,15 +429,7 @@ def cmd_cekanje(a):
         os.nice(max(0, 10 - os.nice(0)))
     except OSError:
         pass
-    if a.job:
-        cekanje.job(log=log)
-        return
-    from ops import heavy
-    with heavy.slot(wait=600, label="run_wallets.py cekanje --force") as got:
-        if got:
-            cekanje.run(log=log)
-        else:
-            log(cekanje.PREFIX + "drugi teški posao drži bravu, pokušaj kasnije")
+    (cekanje.job if a.job else cekanje.force)(log=log)
 
 
 def refresh_targets(con, limit):
@@ -572,7 +564,7 @@ def main(argv=None):
     kp.add_argument("--force", action="store_true")
     ck = sub.add_parser("cekanje")
     ck.add_argument("--job", action="store_true", help="pogled rasporeda: samo 01-06 po Zagrebu i samo kad je na redu")
-    ck.add_argument("--force", action="store_true", help="prolaz odmah, ručno")
+    ck.add_argument("--force", action="store_true", help="prolaz odmah, ručno (samo 01:00-05:45 po Zagrebu)")
     pv = sub.add_parser("povijest")
     pv.add_argument("--kind", choices=("day", "night"), default="day",
                     help="day: kratki prolaz (pass_max_s day, dan_udio dnevnog stropa); night: veliki prolaz")

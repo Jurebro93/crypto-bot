@@ -483,7 +483,7 @@ VAL2 = [
     ("tjedno", daily_local, (["report/pregled.py", "job"], 4, True, 30), "report/pregled.py"),
     # 22.12. (vlasnik: "da, napravi mjerenje"; wallets/cekanje.py): does waiting for a price below his entry beat buying
     # at once. An hourly look inside 01-06 Zagreb that ends at once when nothing is due (nightly until one pass is
-    # complete, then weekly). Light here: the job itself takes heavy lane a, at most 40 min, and stops by 05:45.
+    # complete, then weekly). Light here: the job itself takes heavy lane a, at most 15 min a start, and stops by 05:45.
     # `every`, not daily_local: a restart by day must not count as the night's run.
     ("cekanje", every, (["run_wallets.py", "cekanje", "--job"], 60.0, True, True), "wallets/cekanje.py"),
 ]
