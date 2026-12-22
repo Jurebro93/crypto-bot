@@ -93,6 +93,13 @@ class JupiterBusy(Exception):
 _LAST_JUP = [0.0]
 
 
+def _jup_red(fn):
+    try:
+        fn()
+    except OSError:      # without the queue's file this process still paces itself
+        pass
+
+
 def _jup(params):
     from event_calendar import http
     wait = JUP_GAP_S - (time.time() - _LAST_JUP[0])
@@ -105,16 +112,16 @@ def _jup(params):
     _LAST_JUP[0] = time.time()
     url = "https://lite-api.jup.ag/swap/v1/quote?" + urllib.parse.urlencode({**params, "slippageBps": 2000})
     try:
-        return http.get_json(url, ttl=0, timeout=15, retries=0)
+        d = http.get_json(url, ttl=0, timeout=15, retries=0)
+        _jup_red(jupred.proslo)        # an answer ends the row of refusals
+        return d
     except Exception as e:
         msg = str(e)
         if "429" in msg:
-            try:
-                jupred.odbijen()   # the visitors' round trips stand back first
-            except OSError:
-                pass
+            _jup_red(jupred.odbijen)   # the visitors' round trips stand back first
             raise JupiterBusy() from e
         if "400" in msg or "COULD_NOT_FIND" in msg or "NOT_TRADABLE" in msg:
+            _jup_red(jupred.proslo)
             return {"error": msg[:80]}
         log(f"Jupiter: {type(e).__name__}: {e}")
         return None

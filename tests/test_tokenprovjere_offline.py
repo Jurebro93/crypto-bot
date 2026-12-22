@@ -236,6 +236,67 @@ class Natrag(unittest.TestCase):
         J.odbijen(t)
         self.assertIsNotNone(J.mjesto(1, 6, t + 61))            # after an answer it starts from a minute again
 
+    def pauza(self, t):
+        return round(J._stanje(lambda st: (st, st))[1] - t)
+
+    def test_refusals_days_apart_are_not_in_a_row(self):
+        for i in range(4):
+            J.odbijen(NOW + i * 86400)
+            self.assertEqual(self.pauza(NOW + i * 86400), 60)
+        J.odbijen(NOW + 3 * 86400 + 61)                         # right after the pause: still the same row
+        self.assertEqual(self.pauza(NOW + 3 * 86400 + 61), 120)
+
+    def test_an_answer_to_run_top_ends_the_row(self):
+        import run_top
+        zovi = lambda: run_top._jup({"inputMint": "a", "outputMint": "b", "amount": 5})  # noqa: E731
+        for odgovor in ((), (400,)):                            # "no route" is an answer too
+            J.odbijen()
+            J.odbijen()
+            with mock.patch.object(http, "get_json", Jupiter(*odgovor)):
+                zovi()
+            self.assertEqual(J._stanje(lambda st: (st, st))[2], 0)
+        J.odbijen()
+        with mock.patch.object(http, "get_json", Jupiter(500)):
+            self.assertIsNone(zovi())
+        self.assertEqual(J._stanje(lambda st: (st, st))[2], 1)  # a broken server is not an answer
+
+    def test_never_more_back_than_paid(self):
+        for udio, stanje, natrag in ((1.0, "ok", 500), (1.003, "ok", 500), (1.04, "greska", None), (1.2, "greska", None)):
+            J._MEM.clear()
+            jup = Jupiter({"outAmount": "7"}, {"outAmount": str(int(500e6 * udio))})
+            with mock.patch.object(J, "mjesto", return_value=0.0):
+                r = self.pitaj(jup, MINT, 500)
+            self.assertEqual((r["stanje"], r.get("natrag")), (stanje, natrag), udio)
+
+    def test_a_trickling_answer_is_given_up(self):
+        pusti, urls = threading.Event(), []
+        self.addCleanup(pusti.set)
+        self.addCleanup(J._VISI.clear)
+
+        def kaplje(url, **_kw):
+            urls.append(url)
+            pusti.wait(20)
+            return {"outAmount": "5"}
+        t0 = time.monotonic()
+        with mock.patch.object(J, "UKUPNO_S", 0.1), mock.patch.object(J, "mjesto", return_value=0.0):
+            self.assertEqual(self.pitaj(kaplje, MINT, 100)["stanje"], "greska")
+            self.assertFalse(J._JEDAN.locked())
+            self.assertEqual(self.pitaj(Jupiter(), VELIKI, 100)["stanje"], "ok")      # the next visitor is served
+            self.assertEqual(self.pitaj(kaplje, MINT, 100)["stanje"], "greska")
+            self.assertEqual(self.pitaj(kaplje, MINT, 100)["stanje"], "zauzet")       # hanging calls do not pile up
+            self.assertLess(time.monotonic() - t0, 5)
+            self.assertEqual(len(urls), 2)
+            visi = list(J._VISI)
+            pusti.set()
+            for t in visi:
+                t.join(5)
+            self.assertEqual((len(urls), (MINT, 100) in J._MEM), (2, False))          # no late sale quote, nothing kept
+            self.assertEqual(self.pitaj(Jupiter(), MINT, 100)["stanje"], "ok")
+
+    def test_the_script_gives_up_later_than_the_server(self):
+        ms = int(re.search(r"c\.abort\(\)},(\d+)\)", TP.JS)[1])
+        self.assertGreater(ms / 1000, J.CEKAJ_S + J.UKUPNO_S)
+
     def test_the_queue(self):
         self.assertEqual(J.mjesto(2, 6, NOW), 0.0)
         self.assertEqual(J.mjesto(1, None, NOW), 6.0)           # run_top waits for its turn ...
@@ -330,12 +391,13 @@ class Natrag(unittest.TestCase):
 
 class Dvojnik(unittest.TestCase):
     def setUp(self):
-        for d in (TP._IMA, TP._TRAZI, namesake._CACHE):
+        for d in (TP._TRAZI, namesake._CACHE):
             d.clear()
             self.addCleanup(d.clear)
         self.trazi = mock.Mock(return_value=[{**par(mint=VELIKI, liq=900_000, mcap=30e6), "url": "u"}])
+        self.sad = {MINT: par(), VELIKI: self.trazi.return_value[0]}      # what DexScreener says now
         for p in (mock.patch.object(namesake, "_pairs", self.trazi), mock.patch("builtins.print"),
-                  mock.patch("ui.evidence.live_pair", return_value=par())):
+                  mock.patch("ui.evidence.live_pair", side_effect=lambda m: self.sad.get(m))):
             p.start()
             self.addCleanup(p.stop)
 
@@ -352,6 +414,40 @@ class Dvojnik(unittest.TestCase):
         finally:
             i18n.LANG.reset(tok)
 
+    def test_the_value_of_now_not_of_the_search(self):
+        self.sad[MINT] = par(mcap=30_000)
+        self.sad[VELIKI] = par(mint=VELIKI, liq=900_000, mcap=3e6)
+        self.trazi.return_value = [self.sad[VELIKI]]
+        self.assertIn("vrijedi oko 3,0M\u00a0$, a ovaj oko 30k\u00a0$", TP.dvojnik(MINT))
+        for mcap, ima in ((60_000, "a ovaj oko 60k\u00a0$"), (900_000, ""), (2e6, ""), (40_000, "a ovaj oko 40k\u00a0$")):
+            self.sad[MINT] = par(mcap=mcap)
+            h = TP.dvojnik(MINT)
+            self.assertTrue(ima in h if ima else h == "", (mcap, h))
+        self.sad[VELIKI] = par(mint=VELIKI, liq=900_000, mcap=5e6)
+        self.assertIn("vrijedi oko 5,0M\u00a0$", TP.dvojnik(MINT))
+        self.sad[VELIKI] = par(mint=VELIKI, liq=900, mcap=5e6)                 # its pool was emptied meanwhile
+        self.assertEqual(TP.dvojnik(MINT), "")
+        self.sad[VELIKI] = None                                                # no fresh answer: the search still counts
+        self.assertIn("vrijedi oko 3,0M\u00a0$", TP.dvojnik(MINT))
+        self.assertEqual(self.trazi.call_count, 1)
+
+    def test_a_token_that_fell_gets_the_line(self):
+        self.sad[MINT] = par(mcap=900_000)
+        self.sad[VELIKI] = par(mint=VELIKI, liq=900_000, mcap=3e6)
+        self.trazi.return_value = [self.sad[VELIKI]]
+        self.assertEqual(TP.dvojnik(MINT), "")
+        self.sad[MINT] = par(mcap=30_000)
+        self.assertIn("a ovaj oko 30k\u00a0$", TP.dvojnik(MINT))
+        self.assertEqual(self.trazi.call_count, 1)
+
+    def test_a_remembered_search_needs_no_free_place(self):
+        TP.dvojnik(MINT)
+        with mock.patch.object(TP, "_RADI", threading.BoundedSemaphore(1)) as s:
+            s.acquire()
+            self.assertIn("provjeri adresu", TP.dvojnik(MINT))
+            namesake._CACHE.clear()
+            self.assertEqual(TP.dvojnik(MINT), "")
+
     def test_names_are_escaped(self):
         self.trazi.return_value[0]["baseToken"]["name"] = "<img src=x>"
         self.assertNotIn("<img", TP.dvojnik(MINT))
@@ -367,7 +463,7 @@ class Dvojnik(unittest.TestCase):
         self.trazi.side_effect = OSError("down")
         self.assertEqual((TP.dvojnik(MINT), TP.dvojnik(MINT), self.trazi.call_count), ("", "", 1))
         self.trazi.side_effect = None
-        TP._TRAZI[MINT] = (time.monotonic() - 61, TP._TRAZI[MINT][1])
+        TP._TRAZI[MINT] = (time.monotonic() - 61, *TP._TRAZI[MINT][1:])
         self.assertIn("provjeri adresu", TP.dvojnik(MINT))
 
     def test_a_slow_search_never_holds_the_request_and_is_shared(self):

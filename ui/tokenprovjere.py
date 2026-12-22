@@ -141,63 +141,64 @@ def dvojnik_mjesto(mint, sym, mcap):
         return ""
 
 
-_TRAZI = {}                       # mint -> (monotonic start, thread) of its last look-up; it rests IME_ODMOR_S
+_TRAZI = {}                       # mint -> (monotonic start, thread, out) of its last look-up
 _TRAZI_L = threading.Lock()
-_RADI = threading.BoundedSemaphore(3)
+_RADI = threading.BoundedSemaphore(3)      # searches at once; a remembered search needs no place
 
 
-def _nadji(mint, out):
+def _mc(pair):
+    return (pair or {}).get("marketCap") or (pair or {}).get("fdv")
+
+
+def _nadji(mint, out, mjesto):
+    """out gets one item when every source answered: (hit, sym, mcap), or None for "nothing to say"."""
     try:
         from league import namesake
         from ui import evidence
         pair = evidence.live_pair(mint)      # the page has just read it (60 s cache)
-        sym = ((pair or {}).get("baseToken") or {}).get("symbol")
-        mcap = (pair or {}).get("marketCap") or (pair or {}).get("fdv")
-        hit = namesake.check(mint, sym, mcap) if sym and mcap else None
-        if hit:
-            out.append((hit, sym, mcap))
+        sym, mcap = ((pair or {}).get("baseToken") or {}).get("symbol"), _mc(pair)
+        if not sym or not mcap:
+            return
+        hit = namesake.check(mint, sym, mcap)
+        if hit:      # the search may be 6 h old: the bigger one's value is read again too, when it can be
+            veliki = evidence.live_pair(hit["token"])
+            if _mc(veliki):
+                big = _mc(veliki)
+                ok = namesake.valid(big, (veliki.get("liquidity") or {}).get("usd")) and big >= namesake.RATIO * mcap
+                hit = {**hit, "mcap": big} if ok else None
+        if hit or mcap >= namesake.SMALL or namesake.known(mint):   # known: only when the search really answered
+            out.append((hit, sym, mcap) if hit else None)
     except Exception as e:  # noqa: BLE001
         _log("ime", e)
     finally:
-        _RADI.release()
-
-
-_IMA = {}                         # mint -> (monotonic time, (hit, sym, mcap) or None) of a finished look-up
+        if mjesto:
+            _RADI.release()
 
 
 def dvojnik(mint):
-    """The line in the reader's language, or "": no such token, no answer in time, or a broken source. A finished
-    look-up is remembered for namesake.TTL (6 h); one that failed looks the same as "none" and rests only a minute."""
+    """The line in the reader's language, or "": no such token, no answer in time, or a broken source. Only the search
+    is remembered for namesake.TTL (6 h); both market values are read for every request (60 s cache), so the line comes
+    and goes with them. A look-up that failed rests a minute."""
     from league import namesake
     if not MINT.fullmatch(mint or ""):
         return ""
     now = time.monotonic()
-    hit = _IMA.get(mint)
-    if hit and now - hit[0] < namesake.TTL:
-        return _ime_html(*hit[1]) if hit[1] else ""
-
-    def posao():
-        out = []
-        _nadji(mint, out)
-        if out or mint in namesake._CACHE:       # namesake keeps an answer only when the search really answered
-            if len(_IMA) > 2000:
-                _IMA.clear()
-            _IMA[mint] = (time.monotonic(), out[0] if out else None)
     with _TRAZI_L:
         zadnji = _TRAZI.get(mint)
-        if zadnji and now - zadnji[0] < IME_ODMOR_S:
-            t = zadnji[1]                        # a second visitor waits for the look-up that is already running
-        elif not _RADI.acquire(blocking=False):
-            return ""
+        if zadnji and (zadnji[1].is_alive() or (not zadnji[2] and now - zadnji[0] < IME_ODMOR_S)):
+            _od, t, out = zadnji                 # a second visitor waits for the look-up that is already running
         else:
+            mjesto = not namesake.known(mint)
+            if mjesto and not _RADI.acquire(blocking=False):
+                return ""
             if len(_TRAZI) > 2000:
                 _TRAZI.clear()
-            t = threading.Thread(target=posao, daemon=True)
-            _TRAZI[mint] = (now, t)
+            out = []
+            t = threading.Thread(target=_nadji, args=(mint, out, mjesto), daemon=True)
+            _TRAZI[mint] = (now, t, out)
             t.start()
     t.join(IME_ROK_S)
-    hit = _IMA.get(mint)
-    return _ime_html(*hit[1]) if hit and hit[1] else ""
+    return _ime_html(*out[0]) if out and out[0] else ""
 
 
 def _ime_html(hit, sym, mcap):
@@ -292,5 +293,6 @@ function off(v){g.forEach(function(x){x.disabled=v})}
 g.forEach(function(x){x.addEventListener('click',function(e){e.preventDefault();var f=b.querySelector('form'),fd=new FormData(f);
 fd.set('i',this.value);fd.append('ajax','1');var m=/(^|; )cb_csrf=(\\w+)/.exec(document.cookie);if(m&&!fd.has('_csrf'))fd.append('_csrf',m[2]);
 off(true);o.textContent=b.getAttribute(en?'data-en':'data-hr');
-fetch(f.getAttribute('action'),{method:'POST',body:new URLSearchParams(fd),credentials:'same-origin'}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(h){o.innerHTML=h}).catch(function(){o.textContent=b.getAttribute(en?'data-xen':'data-xhr')}).then(function(){off(false)})})});
+var c=window.AbortController?new AbortController():null,rok=setTimeout(function(){if(c)c.abort()},25000);
+fetch(f.getAttribute('action'),{method:'POST',body:new URLSearchParams(fd),credentials:'same-origin',signal:c?c.signal:undefined}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(h){o.innerHTML=h}).catch(function(){o.textContent=b.getAttribute(en?'data-xen':'data-xhr')}).then(function(){clearTimeout(rok);off(false)})})});
 })();</script>"""

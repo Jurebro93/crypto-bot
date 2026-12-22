@@ -5,8 +5,9 @@ visitor taps "Koliko dobijem natrag?". The free limit is per IP, so both take th
 gate folder (event_calendar/http.GATE_DIR), whichever process they run in:
   * every quote moves the next free moment by GAP_S;
   * run_top always waits for its turn and gets it; a visitor who would wait over CEKAJ_S gets "busy" and takes no place;
-  * a 429, whoever drew it, stops only the visitors: 1 min, then 2, 4 ... up to 15 min while the refusals go on. So
-    after a refusal the limit that is left belongs to the safety test.
+  * a 429, whoever drew it, stops only the visitors: 1 min, then 2, 4 ... up to 15 min while the refusals go on (an
+    answer to either side, or a quiet quarter of an hour after the pause, ends the row). So after a refusal the limit
+    that is left belongs to the safety test.
 
 natrag() only asks for prices. Nothing here can build, sign or send a transaction, and it never touches trade/.
 
@@ -24,8 +25,12 @@ from collections import deque
 
 GAP_S = 3.0               # seconds between two quotes, all processes together
 CEKAJ_S = 6.0             # a visitor waits at most this long for a turn
-ROK_S = 5.0               # one quote of a visitor
+ROK_S = 5.0               # one network read of a visitor's quote
+UKUPNO_S = 12.0           # both quotes together: an answer that trickles in is given up
+VISI_N = 2                # given-up calls that may still hang; at that many no new one starts
+VISAK = 1.005             # a hair more back than paid is two pools a moment apart; more is a dead price
 PAUZA_S, PAUZA_MAX_S = 60, 900
+NIZ_S = 900               # this long after a pause ended, the next refusal is a first one again
 IZNOSI = (100, 500, 1000)
 TTL_S = 60
 KORISNIK_H, UKUPNO_H = 20, 60          # round trips an hour: one user, all users
@@ -82,7 +87,7 @@ def odbijen(now=None):
     now = time.time() if now is None else now
 
     def f(st):
-        niz = min(st[2] + 1, 10)
+        niz = min(st[2] + 1, 10) if now - st[1] < NIZ_S else 1
         return [st[0], max(st[1], now + min(PAUZA_MAX_S, PAUZA_S * 2 ** (niz - 1))), niz], None
     return _stanje(f)
 
@@ -116,6 +121,7 @@ def _ponuda(ulaz, izlaz, iznos):
 
 
 _JEDAN = threading.Lock()        # one round trip at a time in this process
+_VISI = []                       # threads of given-up round trips (touched only under _JEDAN)
 _BRAVA = threading.Lock()
 _MEM = {}                        # (mint, dollars) -> answer
 _PO = {}                         # user -> deque of the moments of his round trips; None = everybody's
@@ -145,9 +151,38 @@ def _vrati(user):
                 _PO[k].pop()
 
 
+def _krug(mint, iznos, r, kraj):
+    """The two quotes, written into r. kraj set: nobody waits any more, so no second call and nothing is remembered."""
+    try:
+        kup = _ponuda(USDC, mint, iznos * 10 ** 6)
+        if kup is None or kraj.is_set():
+            return
+        if kup <= 0:
+            stanje = {"stanje": "nema_kupnje"}
+        else:
+            pro = _ponuda(mint, USDC, kup)
+            if pro is None or kraj.is_set():
+                return
+            x = pro / 1e6
+            if x > iznos * VISAK:          # one of the two pools quotes a dead price
+                return
+            # never told as more than was paid: it would read like a sure profit
+            stanje = {"stanje": "ok", "natrag": min(x, float(iznos))} if pro > 0 else {"stanje": "nema_prodaje"}
+        proslo()
+        r.update(stanje)
+    except Zauzeto:
+        r["stanje"] = "zauzet"
+        try:
+            odbijen()
+        except OSError:
+            pass
+    except Exception as e:  # noqa: BLE001 - r stays "greska"
+        print(f"jupiter krug: {type(e).__name__}: {e}"[:200], flush=True)
+
+
 def natrag(mint, iznos, user=None, now=None):
     """{"stanje", "iznos", "natrag", "ts"} of buying the token for `iznos` dollars and selling it. stanje: "ok";
-    "nema_kupnje" / "nema_prodaje" (no route); "zauzet" (Jupiter refused, or the queue is long); "ceka" (another round
+    "nema_kupnje" / "nema_prodaje" (no route); "zauzet" (Jupiter refused or hangs, or the queue is long); "ceka" (another round
     trip is being read); "previse" (the hour's share is used); "greska" (no answer, or an answer that cannot be
     true); "neispravno" (not a Solana token address or not one of IZNOSI)."""
     now = time.time() if now is None else now
@@ -165,6 +200,9 @@ def natrag(mint, iznos, user=None, now=None):
     try:
         if spremljeno():
             return spremljeno()
+        _VISI[:] = [t for t in _VISI if t.is_alive()]
+        if len(_VISI) >= VISI_N:
+            return {**r, "stanje": "zauzet"}
         if not _smije(user, now):
             return {**r, "stanje": "previse"}
         cekaj = mjesto(2, CEKAJ_S)
@@ -173,27 +211,20 @@ def natrag(mint, iznos, user=None, now=None):
             return {**r, "stanje": "zauzet"}
         if cekaj:
             time.sleep(cekaj)
-        kup = _ponuda(USDC, mint, iznos * 10 ** 6)
-        if kup is None:
+        odg, kraj = dict(r), threading.Event()
+        t = threading.Thread(target=_krug, args=(mint, iznos, odg, kraj), daemon=True)
+        t.start()
+        t.join(UKUPNO_S)
+        if t.is_alive():                   # ROK_S is per read, so a trickling answer has no end of its own
+            kraj.set()
+            _VISI.append(t)
+            print("jupiter krug: odustao, odgovor kasni", flush=True)
             return r
-        if kup <= 0:
-            r["stanje"] = "nema_kupnje"
-        else:
-            pro = _ponuda(mint, USDC, kup)
-            if pro is None:
-                return r
-            x = pro / 1e6
-            if x > iznos * 1.05:          # more back than paid: one of the two pools quotes a dead price
-                return r
-            r.update({"stanje": "ok", "natrag": x} if pro > 0 else {"stanje": "nema_prodaje"})
-        proslo()
-        if len(_MEM) > 500:
-            _MEM.clear()
-        _MEM[(mint, iznos)] = r
-        return r
-    except Zauzeto:
-        odbijen()
-        return {**r, "stanje": "zauzet"}
+        if odg["stanje"] in ("ok", "nema_kupnje", "nema_prodaje"):
+            if len(_MEM) > 500:
+                _MEM.clear()
+            _MEM[(mint, iznos)] = odg
+        return odg
     except OSError as e:                   # the queue file cannot be used: no turn, so no call
         print(f"jupiter red: {type(e).__name__}: {e}"[:200], flush=True)
         return r
