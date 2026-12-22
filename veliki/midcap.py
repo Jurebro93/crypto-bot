@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS tokens (mint TEXT PRIMARY KEY, id INTEGER UNIQUE, sym
 CREATE TABLE IF NOT EXISTS snap (id INTEGER, ts INTEGER, px REAL, mc INTEGER, liq INTEGER, v5 INTEGER, v1h INTEGER,
     v6 INTEGER, v24 INTEGER, b5 INTEGER, s5 INTEGER, b1h INTEGER, s1h INTEGER, b24 INTEGER, s24 INTEGER, c5 REAL,
     c1h REAL, c6 REAL, c24 REAL, PRIMARY KEY (id, ts)) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS snap_pool (id INTEGER, ts INTEGER, pool TEXT, PRIMARY KEY (id, ts)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS snap_pool (id INTEGER, ts INTEGER, pool TEXT, vrsta TEXT, PRIMARY KEY (id, ts)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS safety (mint TEXT, ts INTEGER, top10 REAL, holders INTEGER, lp_locked REAL, insiders REAL,
     dev_pct REAL, mint_auth INTEGER, freeze_auth INTEGER, danger TEXT, PRIMARY KEY (mint, ts));
 CREATE TABLE IF NOT EXISTS fill_ts (mint TEXT, tbl TEXT, ts INTEGER, PRIMARY KEY (mint, tbl));
@@ -89,7 +89,8 @@ OVER = "izvan prvih data_max_tokens"
 # 22.12. (upozorenja/likvidnost.py): snap_pool says WHICH pool the snap rows were read from, one row per CHANGE of pool
 # (a snap row belongs to the newest snap_pool row at or before it). The batch call returns one pool per token, not always
 # the same one, and tokens.pool is not refreshed while a token waits out its grace, so the liquidity of two snap rows
-# can be compared only through this table.
+# can be compared only through this table. vrsta = the pool's DEX and DexScreener's label ("raydium:CLMM", "pumpswap"):
+# what a price move alone does to a pool's dollars depends on it.
 FETCH = {}   # tests: "dex_tokens" (mints) -> pairs, "discover" () -> {mint: {src: rank}}, "rugcheck" (mint) -> report,
 _MEM = {"ts": 0.0, "rows": []}
 
@@ -240,13 +241,20 @@ def snap_row(tid, now, deep, g):
             s24, _r(pc.get("m5")), _r(pc.get("h1")), _r(pc.get("h6")), _r(pc.get("h24")))
 
 
+def pool_vrsta(pair):
+    """"dex" or "dex:label,label" of a DexScreener pair; "" when the DEX is not named."""
+    dex, lab = (pair.get("dexId") or "").lower(), pair.get("labels")
+    lab = ",".join(str(x) for x in lab) if isinstance(lab, (list, tuple)) else ""
+    return dex + ":" + lab if dex and lab else dex
+
+
 def pool_rows(con, now, pools, log=print):
-    """Write snap_pool for the pools of this pass ({token id: pool address}), only where the pool changed. An error
-    here never costs the pass its snapshots."""
+    """Write snap_pool for the pools of this pass ({token id: (pool address, vrsta)}), only where one of them changed.
+    An error here never costs the pass its snapshots."""
     try:
-        last = {i: p for i, p, _t in con.execute("SELECT id, pool, MAX(ts) FROM snap_pool GROUP BY id")}
-        con.executemany("INSERT OR REPLACE INTO snap_pool VALUES (?,?,?)",
-                        [(i, int(now), p or "") for i, p in pools.items() if last.get(i) != (p or "")])
+        last = {i: (p, v) for i, p, v, _t in con.execute("SELECT id, pool, vrsta, MAX(ts) FROM snap_pool GROUP BY id")}
+        con.executemany("INSERT OR REPLACE INTO snap_pool (id, ts, pool, vrsta) VALUES (?,?,?,?)",
+                        [(i, int(now), *pv) for i, pv in pools.items() if last.get(i) != pv])
     except sqlite3.Error as e:
         log(PREFIX + f"pool snimke nije zapisan ({type(e).__name__})")
 
@@ -380,7 +388,7 @@ def snapshot(con, c, now, cand=None, log=print):
 
     def snap_put(tid, deep, g):
         rows.append(snap_row(tid, now, deep, g))
-        pools[tid] = deep.get("pairAddress")
+        pools[tid] = (deep.get("pairAddress") or "", pool_vrsta(deep))
 
     def gate_put(m, g, kod, chk=None):
         """The gate's row of a token: written only when there is something to record or to clear."""

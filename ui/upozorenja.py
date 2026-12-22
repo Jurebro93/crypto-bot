@@ -158,12 +158,20 @@ P = {
         "l_nov_2": "U isto vrijeme prodala su ga {n} novčanika koja pratimo.",
         "l_nov": "U isto vrijeme prodalo ga je {n} novčanika koje pratimo.",
         "l_cij": "U isto vrijeme pala je i cijena, za {x} %, ali likvidnost je pala više nego što to objašnjava cijena.",
+        "l_moz": "U isto vrijeme pala je i cijena, za {x} %. Ne možemo razlučiti koliko je novca povučeno iz poola, a "
+                 "koliko je likvidnost pala zbog cijene.",
         "l_ne": "Razlog ne znamo.",
+        "l_svi": "Prema drugom izvoru token ukupno ima više likvidnosti nego ovaj pool, pa dio može biti u drugim poolovima.",
+        "l_manji": "Pad likvidnosti ovog tokena sada ne javljamo: prema drugom izvoru, pool koji čitamo drži samo manji "
+                   "dio njegove likvidnosti.",
+        "vise": "više od 99",
         "l_pool": "Sada čitamo drugi pool ovog tokena, pa je likvidnost možda samo preseljena.",
         "c6": "Likvidnost je novac u poolu iz kojeg se token kupuje i u koji se prodaje. Pad javljamo tek kad ga potvrdi "
-              "više mjerenja zaredom i kad ga ne objašnjava sama cijena, najviše jednom dnevno po tokenu.",
-        "c7": "Čitamo jedan pool po tokenu. Kad je to samo manji pool ili kad prijeđemo na drugi, ne javljamo, pa "
-              "neki pad možemo i propustiti.",
+              "više mjerenja zaredom i kad ga ne objašnjava sama cijena ili je pool ostao gotovo prazan, najviše "
+              "jednom dnevno po tokenu.",
+        "c7": "Neki pad možemo i propustiti. Čitamo jedan pool po tokenu: kad je to samo manji pool, to piše uz token, "
+              "a kad prijeđemo na drugi pool ili nam mjerenja nedostaju, ne javljamo. U nekim poolovima povlačenje "
+              "novca ne možemo razlikovati od velikog pada cijene.",
         "h2b": "Kupnje novčanika s našeg popisa",
         "b_sto": "Na popisu su novčanici koje pratimo i koji su u našem mjerenju prošlih kupnji prošli provjeru. "
                  "To je odabir unatrag: ne znači da će tako biti i dalje.",
@@ -217,12 +225,20 @@ P = {
         "l_od": "You have followed this token since {od}.",
         "l_nov": "At the same time {n} wallets we track sold it.",
         "l_cij": "At the same time the price fell too, by {x}%, but liquidity fell more than the price explains.",
+        "l_moz": "At the same time the price fell too, by {x}%. We cannot tell how much money was taken out of the pool "
+                 "and how much liquidity fell because of the price.",
         "l_ne": "We do not know the reason.",
+        "l_svi": "Another source shows more liquidity for the whole token than for this pool, so a part may be in other pools.",
+        "l_manji": "We do not report liquidity falls of this token now: by another source, the pool we read holds only a "
+                   "small part of its liquidity.",
+        "vise": "more than 99",
         "l_pool": "We now read another pool of this token, so the liquidity may only have moved.",
         "c6": "Liquidity is the money in the pool the token is bought from and sold into. We report a fall only when "
-              "several readings in a row confirm it and the price alone does not explain it, at most once a day per token.",
-        "c7": "We read one pool per token. When it is only a smaller pool, or when we move to another one, we send no "
-              "alert, so we can miss some falls.",
+              "several readings in a row confirm it and the price alone does not explain it or the pool is left almost "
+              "empty, at most once a day per token.",
+        "c7": "We can miss some falls. We read one pool per token: when it is only a smaller pool, the token says so, and "
+              "when we move to another pool or our readings are missing, we send no alert. In some pools we cannot tell "
+              "money taken out from a large price fall.",
         "h2b": "Buys by wallets from our list",
         "b_sto": "The list holds wallets we track that passed our check of their past buys. It is a look back: it does "
                  "not mean it will stay so.",
@@ -341,11 +357,14 @@ def _pad(e, j, od_ts):
         if j == "hr":
             kljuc = "l_nov_1" if recenice._jedan(n) else "l_nov_2" if recenice._par(n) else "l_nov"
         zasto = t[kljuc].format(n=n)
-    elif e["razlog"] == "cijena" and e["cijena_prije"]:
-        zasto = t["l_cij"].format(x=round(100 * (1 - e["cijena_sada"] / e["cijena_prije"])))
+    elif e["razlog"] in ("cijena", "cijena_mozda") and e["cijena_prije"]:
+        x = 100 * (1 - e["cijena_sada"] / e["cijena_prije"])
+        zasto = t["l_cij" if e["razlog"] == "cijena" else "l_moz"].format(x=t["vise"] if x > 99 else round(x))
     else:
         zasto = t["l_ne"]
     druga = t["l_od"].format(od=_kad(od_ts, j)) + " " + zasto
+    if (e["svi_omjer"] or 0) >= likvidnost.DRUGI:
+        druga += " " + t["l_svi"]
     sada = _kes(("pool", e["mint"]), lambda: likvidnost.pool_sada(e["mint"]))
     if sada and sada != e["pool"]:
         druga += " " + t["l_pool"]
@@ -366,7 +385,7 @@ def _padovi(con, mint, od_ts, j):
 def _a(con, user, j, now):
     """Section A: (html, number of active tokens)."""
     from raspon import citaj, jezgra
-    from upozorenja import store
+    from upozorenja import likvidnost, store
     t = P[j]
     moji = store.prati(con, user) if con is not None else []
     if not moji:
@@ -374,6 +393,8 @@ def _a(con, user, j, now):
                 f'<p><a href="/tokens?t=raspon">{esc(t["a_link"])}</a></p>'), 0
     uzorak_min = int(jezgra.parametri().get("uzorak_min", 5))
     out = [f'<h2 class=ms-h2 id=tokeni>{esc(t["h2a"])}</h2>']
+    mints = tuple(m[0] for m in moji[:store.MAX_PRATI])
+    manji = _kes(("manji", mints), lambda: likvidnost.nepraceni(mints, now)) or ()
     for mint, simbol, od_ts in moji[:store.MAX_PRATI]:
         r = _kes(("tok", mint), lambda m=mint: citaj.za_token(m, now))
         if r and r.get("status") == "zastarjelo":
@@ -385,7 +406,8 @@ def _a(con, user, j, now):
         out.append(f'<div class=upz-t><div class=upz-h><a href="/token/{esc(mint)}">{esc(_sim((r or {}).get("simbol") or simbol, mint))}</a>'
                    f'<form method=post action="{POSTS[1]}"><input type=hidden name=m value="{esc(mint)}">'
                    f'<button type=submit>{esc(T[j]["gumb_off"])}</button></form></div>'
-                   + (f"<p>{esc(sada)}</p>" if sada else "") + ev + "</div>")
+                   + (f"<p>{esc(sada)}</p>" if sada else "")
+                   + (f'<p class=mut>{esc(t["l_manji"])}</p>' if mint in manji else "") + ev + "</div>")
     return "".join(out), len(moji)
 
 

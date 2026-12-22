@@ -431,9 +431,9 @@ class Page(RSP.Base):
         r.update(kw)
         con = self.lstore.connect(self.ldb)
         US.ensure(con)
-        con.execute("INSERT INTO upoz_likv (mint, simbol, ts, pad_ts, pool, liq_prije, liq_sada, cijena_prije, "
-                    "cijena_sada, ostalo, razlog, razlog_n) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (mint, sim, r["ts"], pad_ts, pool, r["liq_prije"], r["liq_sada"], r["cijena_prije"],
+        con.execute("INSERT INTO upoz_likv (mint, simbol, ts, pad_ts, prije_ts, svi_omjer, pool, liq_prije, liq_sada, cijena_prije, "
+                    "cijena_sada, ostalo, razlog, razlog_n) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (mint, sim, r["ts"], pad_ts, pad_ts - 90, r.get("svi_omjer"), pool, r["liq_prije"], r["liq_sada"], r["cijena_prije"],
                      r["cijena_sada"], r["ostalo"], razlog, n))
         con.commit()
         con.close()
@@ -443,6 +443,8 @@ class Page(RSP.Base):
         cases = (("nepoznato", None, "Razlog ne znamo.", "We do not know the reason."),
                  ("cijena", None, "U isto vrijeme pala je i cijena, za 25 %, ali likvidnost je pala više nego što to "
                   "objašnjava cijena.", "the price fell too, by 25%, but liquidity fell more than the price explains."),
+                 ("cijena_mozda", None, "za 25 %. Ne možemo razlučiti koliko je novca povučeno iz poola, a koliko je "
+                  "likvidnost pala zbog cijene.", "by 25%. We cannot tell how much money was taken out of the pool"),
                  ("novcanici", 3, "U isto vrijeme prodala su ga 3 novčanika koja pratimo.",
                   "At the same time 3 wallets we track sold it."),
                  ("novcanici", 5, "U isto vrijeme prodalo ga je 5 novčanika koje pratimo.", "5 wallets we track sold it."),
@@ -481,6 +483,29 @@ class Page(RSP.Base):
                 pg = self.both()
             self.assertEqual("možda samo preseljena" in text(pg["hr"]), want, pool)
             self.assertEqual("may only have moved" in text(pg["en"]), want, pool)
+
+    def test_liquidity_fall_mentions_other_pools_and_a_crash_to_nothing(self):
+        self.follow(A)
+        for omjer, want in ((None, False), (1.02, False), (2.2, True)):
+            con = self.lstore.connect(self.ldb)
+            US.ensure(con)
+            con.execute("DELETE FROM upoz_likv")
+            con.commit()
+            con.close()
+            self.fall(A, NOW + H, "cijena_mozda", svi_omjer=omjer, cijena_sada=0.0000012)
+            pg = self.both()
+            self.assertEqual("pa dio može biti u drugim poolovima" in text(pg["hr"]), want, omjer)
+            self.assertEqual("a part may be in other pools" in text(pg["en"]), want, omjer)
+            self.assertIn("pala je i cijena, za više od 99 %.", text(pg["hr"]))
+            self.assertIn("fell too, by more than 99%.", text(pg["en"]))
+
+    def test_a_token_whose_liquidity_we_do_not_watch_says_so(self):
+        self.follow(A)
+        for got, want in ((set(), 0), ({A}, 1), (None, 0)):                       # None: the read failed
+            with mock.patch("upozorenja.likvidnost.nepraceni", return_value=got):
+                pg = self.both()
+            self.assertEqual(text(pg["hr"]).count("Pad likvidnosti ovog tokena sada ne javljamo"), want)
+            self.assertEqual(text(pg["en"]).count("We do not report liquidity falls of this token now"), want)
 
     def test_a_broken_liquidity_read_never_breaks_the_page(self):
         self.follow(A)

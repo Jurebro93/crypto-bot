@@ -55,7 +55,11 @@ class Rule(unittest.TestCase):
         for p in (0.9, 0.6, 0.4, 0.2, 0.05, 0.01):
             for a in (0.5, 0.75, 1.0):                  # constant product ... the safe bound of a concentrated pool
                 fn = lambda m, p=p, a=a: (p, sum_(p, 1, a)) if m <= 30 else (1.0, 400_000)
-                self.assertIsNone(L.ocijeni(niz(fn), NOW, kp=False), (p, a))
+                d = L.ocijeni(niz(fn), NOW, kp=False)
+                if p ** a > L.PRAZNO:
+                    self.assertIsNone(d, (p, a))
+                else:                                   # almost empty: reported, and marked as "cannot be told apart"
+                    self.assertTrue(d["prazno"], (p, a))
             fn = lambda m, p=p: (p, sum_(p)) if m <= 30 else (1.0, 400_000)
             self.assertIsNone(L.ocijeni(niz(fn), NOW, kp=True), p)
 
@@ -76,6 +80,27 @@ class Rule(unittest.TestCase):
         self.assertAlmostEqual(d["cijena_sada"] / d["cijena_prije"], 0.6)
         # the same readings in a pool whose kind we do not know: the price could explain more of it, so no alert
         self.assertIsNone(L.ocijeni(niz(fn), NOW, kp=False))
+
+    def test_a_withdrawal_with_a_price_crash(self):
+        """The usual rug. The price alone explains it only while we do not know the kind of the pool."""
+        for left, p, safe in ((0.1, 0.02, True), (0.01, 0.0001, True), (0.3, 0.2, False), (0.4, 0.3, False), (0.5, 0.5, False)):
+            rows = niz(lambda m: (p, sum_(p, left)) if m <= 20 else (1.0, 400_000))
+            d = L.ocijeni(rows, NOW, kp=True)
+            self.assertFalse(d["prazno"])
+            self.assertAlmostEqual(d["ostalo"], left, places=3)
+            d = L.ocijeni(rows, NOW, kp=False)
+            self.assertEqual(bool(d and d["prazno"]), safe, (left, p))
+
+    def test_the_time_of_the_fall_must_be_known(self):
+        rows = niz(lambda m: (1.0, 100_000 if m <= 106 else 400_000), sati=4)
+        self.assertIsNone(L.ocijeni([r for r in rows if not 11 * MIN < NOW - r[0] < 106 * MIN], NOW))    # no readings
+        back = lambda m: (1.0, 400_000) if m >= 150 else (1.0, 90_000, "P2") if m > 12 else (1.0, 150_000)
+        self.assertIsNone(L.ocijeni(niz(back, sati=5), NOW))                     # another pool was read meanwhile
+        slide = lambda m: (1.0, 400_000 * (1 - 0.5 * min(1, max(0, 180 - m) / 168)), "P2" if 12 < m < 110 else "P1")
+        self.assertIsNone(L.ocijeni(niz(slide, sati=5), NOW))
+        rows = niz(lambda m: (1.0, 100_000 if m <= 20 else 400_000))
+        d = L.ocijeni([r for r in rows if not 20 * MIN < NOW - r[0] < 35 * MIN], NOW)                    # a short gap
+        self.assertTrue(14 * MIN < d["pad_ts"] - d["prije_ts"] <= L.RUPA_S)
 
     def test_a_price_rise_is_not_held_against_the_pool(self):
         self.assertIsNone(L.ocijeni(niz(lambda m: (6.0 if m <= 30 else 1.0, 400_000)), NOW, kp=True))
@@ -148,15 +173,15 @@ class Step(unittest.TestCase):
         US.ukljuci(self.con, user, mint, "X", ts)
         self.con.commit()
 
-    def token(self, mint, tid, rows, dex="raydium", pool="P1", now_pool=None):
+    def token(self, mint, tid, rows, vrsta="raydium", pool="P1"):
         con = midcap.connect(self.mid)
-        con.execute("INSERT OR REPLACE INTO tokens (mint, id, symbol, pool, dex, member) VALUES (?,?,?,?,?,1)",
-                    (mint, tid, "S%d" % tid, now_pool or pool, dex))
+        con.execute("INSERT OR REPLACE INTO tokens (mint, id, symbol, pool, member) VALUES (?,?,?,?,1)",
+                    (mint, tid, "S%d" % tid, pool))
         con.executemany("INSERT OR REPLACE INTO snap (id, ts, px, liq) VALUES (?,?,?,?)", [(tid, t, p, q) for t, p, q, _ in rows])
         last = None
         for t, _p, _q, pl in rows:
             if pl != last:
-                con.execute("INSERT OR REPLACE INTO snap_pool VALUES (?,?,?)", (tid, t, pl or ""))
+                con.execute("INSERT OR REPLACE INTO snap_pool VALUES (?,?,?,?)", (tid, t, pl or "", vrsta))
                 last = pl
         con.commit()
         con.close()
@@ -203,11 +228,28 @@ class Step(unittest.TestCase):
 
     def test_the_kind_of_pool_is_used_only_when_we_know_it(self):
         both = niz(lambda m: (0.6, sum_(0.6, 0.6)) if m <= 30 else (1.0, 400_000))
-        for tid, (dex, now_pool, want) in enumerate((("pumpswap", None, 1), ("raydium", None, 0), ("pumpswap", "P9", 0)), 1):
+        kinds = (("pumpswap", 1), ("raydium", 1), ("raydium:CPMM", 1), ("raydium:CLMM", 0), ("meteora:DLMM", 0),
+                 ("meteora:DYN2", 0), ("orca:wp", 0), ("", 0))
+        for tid, (vrsta, want) in enumerate(kinds, 1):
             m = f"Kind{tid}" + "k" * 35 + "pump"
             self.follow(m, NOW - 5 * H)
-            self.token(m, tid, both, dex=dex, now_pool=now_pool)
-            self.assertEqual(self.tick(), want, (dex, now_pool))
+            self.token(m, tid, both, vrsta=vrsta)
+            self.assertEqual(self.tick(), want, vrsta)
+        # the same pool seen once with another label: we are not sure, so the safe bound
+        m = "Kind9" + "k" * 35 + "pump"
+        self.follow(m, NOW - 5 * H)
+        self.token(m, 9, both, vrsta="raydium")
+        con = midcap.connect(self.mid)
+        con.execute("INSERT INTO snap_pool VALUES (9,?,'P1','raydium:CLMM')", (NOW - 7000,))
+        con.commit()
+        con.close()
+        self.assertEqual(self.tick(), 0)
+
+    def test_an_almost_empty_pool_of_an_unknown_kind_says_so(self):
+        self.follow(A, NOW - 5 * H)
+        self.token(A, 1, niz(lambda m: (0.02, sum_(0.02, 0.1)) if m <= 20 else (1.0, 400_000)), vrsta="meteora:DYN2")
+        self.assertEqual(self.tick(), 1)
+        self.assertEqual(self.events()[0]["razlog"], "cijena_mozda")
 
     def trades(self, rows):
         hc = sqlite3.connect(self.hype)
@@ -239,16 +281,104 @@ class Step(unittest.TestCase):
             e, = self.events()
             self.assertEqual((e["razlog"], e["razlog_n"]), want, i)
 
-    def test_a_smaller_pool_of_the_token_is_no_alert(self):
+    def zapis(self, liq=None, kind="all", ts=NOW - 2 * H, staro=()):
+        rec = {A: {"now": {"liq": liq, "liq_kind": kind, "liq_ts": ts, "staro": list(staro)}}} if liq else {}
+        return mock.patch("tokenstranice.podaci.zapisi_of", return_value=rec)
+
+    def test_only_a_clearly_small_pool_is_skipped(self):
+        """The other source is often larger for the token's main (or only) pool: "larger" alone silences nothing."""
         self.follow(A, NOW - 5 * H)
         self.token(A, 1, niz(self.FALL))
-        for now_part, want in (({"liq": 900_000, "liq_kind": "all"}, 0),
-                               ({"liq": 900_000, "liq_kind": "all", "staro": ["liq"]}, 1),
-                               ({"liq": 200_000, "liq_kind": "all"}, 1), ({"liq": 900_000, "liq_kind": "pool"}, 1), (None, 1)):
+        for kw, want, omjer in ((dict(liq=410_000), 1, 1.02), (dict(liq=900_000), 1, 2.25), (dict(liq=2_000_000), 0, None),
+                                (dict(liq=2_000_000, staro=["liq"]), 1, None), (dict(liq=200_000), 1, 0.5),
+                                (dict(liq=2_000_000, kind="pool"), 1, None), ({}, 1, None)):
             self.con.execute("DELETE FROM upoz_likv")
             self.con.commit()
-            with mock.patch("tokenstranice.podaci.zapis_of", return_value=now_part and {"now": now_part}):
-                self.assertEqual(self.tick(), want, now_part)
+            with self.zapis(**kw):
+                self.assertEqual(self.tick(), want, kw)
+                self.assertEqual(L.nepraceni((A, B), NOW), set() if want else {A}, kw)
+            if want:
+                self.assertEqual(self.events()[0]["svi_omjer"], omjer, kw)
+
+    def test_a_figure_from_before_a_fall_does_not_make_the_pool_small(self):
+        self.follow(A, NOW - 5 * H)
+        self.token(A, 1, niz(lambda m: (1.0, 20_000 if m <= 20 else 100_000 if m <= 240 else 400_000), sati=8))
+        with self.zapis(liq=410_000, ts=NOW - 6 * H):                            # 20x the level now, 1x the level then
+            self.assertEqual(L.nepraceni((A,), NOW), set())
+            self.assertEqual(self.tick(), 1)
+
+    def test_skipped_followed_tokens_are_logged_once(self):
+        self.follow(A, NOW - 5 * H)
+        self.token(A, 1, niz(self.FALL))
+        lines = []
+        with mock.patch.dict(L._LOG, {"manji": 0}), self.zapis(liq=2_000_000):
+            for _ in range(2):
+                self.assertEqual(L.pripremi(self.con, NOW, log=lambda x, **k: lines.append(x)), ([], True))
+        self.assertEqual(len(lines), 1)
+        self.assertIn("1 od 1 praćenih tokena preskačemo", lines[0])
+
+    def test_a_new_follower_is_not_bound_by_somebody_elses_alert(self):
+        self.follow(A, NOW - 5 * H)
+        self.token(A, 1, niz(self.FALL))
+        self.assertEqual(self.tick(), 1)
+        self.follow(A, NOW + H, "Iva")
+        self.token(A, 1, niz(lambda m: (1.0, 100_000), now=NOW + H))
+        self.assertEqual(self.tick(NOW + H), 0)                                  # Iva never gets the fall before her
+        t = NOW + 8 * H
+        self.token(A, 1, niz(lambda m: (1.0, 20_000 if m <= 20 else 100_000), now=t))
+        self.assertEqual([self.tick(t), self.tick(t + 5 * MIN)], [1, 0])
+        self.assertEqual([e["ts"] for e in US.padovi(self.con, A, NOW + H)], [t])
+        self.assertEqual([e["ts"] for e in US.padovi(self.con, A, NOW - 5 * H)], [NOW])   # Ana: one in 24 hours
+        t = NOW + 25 * H                                                         # and Iva's did not use up Ana's day
+        self.token(A, 1, niz(lambda m: (1.0, 5_000 if m <= 20 else 20_000), now=t))
+        self.assertEqual(self.tick(t), 1)
+        self.assertEqual([e["ts"] for e in US.padovi(self.con, A, NOW - 5 * H)], [t, NOW])
+        self.assertEqual([e["ts"] for e in US.padovi(self.con, A, NOW + H)], [NOW + 8 * H])
+
+    def test_off_and_on_again_sees_the_next_fall_but_not_the_old_one(self):
+        self.follow(A, NOW - 5 * H)
+        self.token(A, 1, niz(self.FALL))
+        self.assertEqual(self.tick(), 1)
+        US.iskljuci(self.con, "Ana", A, NOW + 10 * MIN)
+        self.follow(A, NOW + 11 * MIN)
+        self.token(A, 1, niz(lambda m: (1.0, 100_000 if m <= 35 else 400_000), now=NOW + 15 * MIN))
+        self.assertEqual(self.tick(NOW + 15 * MIN), 0)
+        # two hours later most of the 3 hours before are still from the first fall: only newer readings count
+        t = NOW + 2 * H
+        self.token(A, 1, niz(lambda m: (1.0, 20_000 if m <= 20 else 100_000 if m <= 140 else 400_000), now=t))
+        self.assertEqual(self.tick(t), 1)
+        self.assertEqual([(e["ts"], e["liq_prije"]) for e in US.padovi(self.con, A, NOW + 11 * MIN)], [(t, 100_000)])
+
+    def test_a_follow_between_the_last_normal_and_the_first_low_reading(self):
+        rows = [r for r in niz(self.FALL) if not 20 * MIN < NOW - r[0] < 35 * MIN]
+        self.token(A, 1, rows)
+        self.follow(A, NOW - 25 * MIN)                                           # it may have fallen before this
+        self.assertEqual(self.tick(), 0)
+        self.follow(A, NOW - 40 * MIN, "Iva")
+        self.assertEqual(self.tick(), 1)
+        self.assertEqual(US.padovi(self.con, A, NOW - 25 * MIN), [])
+        self.assertEqual(len(US.padovi(self.con, A, NOW - 40 * MIN)), 1)
+
+    def test_a_pass_the_range_step_used_up_is_tried_again_in_a_minute(self):
+        self.follow(A, NOW - 5 * H)
+        self.token(A, 1, niz(self.FALL))
+        self.reset()
+        real, plus, ranges = time.monotonic, [1000.0], []
+
+        def slow(con, now, rok=None):
+            ranges.append(now)
+            plus[0] += 1.7
+            return 0
+        out = io.StringIO()
+        with mock.patch.object(time, "monotonic", lambda: real() + plus[0]), contextlib.redirect_stdout(out), \
+                mock.patch("upozorenja.raspon.tick_raspon", slow):
+            self.assertEqual(upozorenja.tick(self.con, NOW)["likvidnost"], 0)
+            self.assertIn("nije bilo vremena", out.getvalue())
+            plus[0] += 30
+            self.assertNotIn("likvidnost", upozorenja.tick(self.con, NOW + 30))
+            plus[0] += 31
+            self.assertEqual(upozorenja.tick(self.con, NOW + 60), {"likvidnost": 1})
+        self.assertEqual(ranges, [NOW])
 
     def test_no_write_lock_when_there_is_nothing_to_write(self):
         self.follow(A, NOW - 5 * H)
@@ -262,7 +392,7 @@ class Step(unittest.TestCase):
             other.rollback()
             other.close()
             seen = []
-            with mock.patch.object(L, "pripremi", side_effect=lambda con, now, rok=None: seen.append(con.in_transaction) or []):
+            with mock.patch.object(L, "pripremi", side_effect=lambda con, now, rok=None: seen.append(con.in_transaction) or ([], True)):
                 self.tick()
             self.assertEqual(seen, [False])
 
@@ -294,9 +424,10 @@ class Step(unittest.TestCase):
             self.token(m, tid, niz(self.FALL))
         clock = iter([0.0, 10.0])
         with mock.patch.object(L.time, "monotonic", side_effect=lambda: next(clock)):
-            first = L.pripremi(self.con, NOW, rok=5.0)
-        self.assertEqual([r[0] for r in first], [A])
-        self.assertEqual([r[0] for r in L.pripremi(self.con, NOW)], [B, A])
+            first, whole = L.pripremi(self.con, NOW, rok=5.0)
+        self.assertEqual(([r[0] for r in first], whole), ([A], False))
+        second, whole = L.pripremi(self.con, NOW)
+        self.assertEqual(([r[0] for r in second], whole), ([B, A], True))
 
     def test_cost_of_a_pass(self):
         """20 followed tokens in a table of 14 days of snapshots: far inside the budget of the pass."""
@@ -305,13 +436,13 @@ class Step(unittest.TestCase):
             m = f"Many{tid:02d}" + "m" * 34 + "pump"
             self.follow(m, NOW - 5 * H, f"u{tid % 3}")
             con.execute("INSERT INTO tokens (mint, id, symbol, member) VALUES (?,?,?,1)", (m, tid, "M"))
-            con.execute("INSERT INTO snap_pool VALUES (?,?,?)", (tid, NOW - 14 * 86400, "P1"))
+            con.execute("INSERT INTO snap_pool VALUES (?,?,'P1','raydium')", (tid, NOW - 14 * 86400))
             con.executemany("INSERT INTO snap (id, ts, px, liq) VALUES (?,?,1,400000)",
                             ((tid, NOW - k * 90) for k in range(14 * 960)))
         con.commit()
         con.close()
         t0 = time.monotonic()
-        self.assertEqual(L.pripremi(self.con, NOW), [])
+        self.assertEqual(L.pripremi(self.con, NOW), ([], True))
         self.assertLess(time.monotonic() - t0, 1.0)
 
 
@@ -355,6 +486,13 @@ class Collector(unittest.TestCase):
         self.assertEqual(self.pools()[-1], (360, "P3"))
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM snap").fetchone()[0], 5)
 
+    def test_the_kind_of_the_pool_is_stored(self):
+        for lab, want in ((None, "raydium"), ([], "raydium"), (["CPMM"], "raydium:CPMM"), (["CLMM"], "raydium:CLMM")):
+            self.assertEqual(midcap.pool_vrsta(dict(pair(A, "P1", 1), labels=lab)), want)
+        self.assertEqual(midcap.pool_vrsta({}), "")
+        self.snap(NOW, dict(pair(A, "P1", 400_000), labels=["CLMM"]), cand={A: {"dex": 1}})
+        self.assertEqual(self.con.execute("SELECT pool, vrsta FROM snap_pool").fetchall()[0][:], ("P1", "raydium:CLMM"))
+
     def test_a_failing_pool_table_never_costs_the_snapshots(self):
         self.con.execute("DROP TABLE snap_pool")
         self.assertEqual(self.snap(NOW, pair(A, "P1", 400_000), cand={A: {"dex": 1}})["snaps"], 1)
@@ -362,9 +500,9 @@ class Collector(unittest.TestCase):
 
     def test_prune_keeps_the_pool_of_every_row_that_is_left(self):
         d = 86400
-        self.con.executemany("INSERT INTO snap_pool VALUES (1,?,?)",
+        self.con.executemany("INSERT INTO snap_pool VALUES (1,?,?,'')",
                              [(NOW - 40 * d, "P1"), (NOW - 20 * d, "P2"), (NOW - 3 * d, "P3")])
-        self.con.execute("INSERT INTO snap_pool VALUES (2,?,'Q1')", (NOW - 60 * d,))
+        self.con.execute("INSERT INTO snap_pool VALUES (2,?,'Q1','')", (NOW - 60 * d,))
         midcap.prune(self.con, self.c, NOW)
         self.assertEqual([r[0] for r in self.con.execute("SELECT pool FROM snap_pool ORDER BY id, ts")], ["P2", "P3", "Q1"])
 

@@ -23,7 +23,9 @@ RASPON_S = 300          # the range evaluator: at most once in 5 minutes
 LIKVIDNOST_S = 300      # the liquidity of the followed tokens: the same
 UCINAK_S = 3600         # the record line: once an hour
 PONOVI_S = 60           # a step that failed or found the database busy is tried again after a minute; a step the
-                        # budget cut waits its whole period (trying a too slow read every minute helps nobody)
+                        # budget cut waits its whole period (trying a too slow read every minute helps nobody), except
+                        # the liquidity step: it goes on where it stopped, and the range step before it, which may have
+                        # used the time, is not due again in a minute
 _KORAK = 2000           # SQLite instructions between two looks at the clock
 KORACI = (("raspon", RASPON_S), ("likvidnost", LIKVIDNOST_S), ("ucinak", UCINAK_S))
 _ZADNJE = {"raspon": 0.0, "likvidnost": 0.0, "ucinak": 0.0}
@@ -49,12 +51,21 @@ def smije(user):
 
 
 def _bez_brave(ime, con, now, rok):
-    """What a step reads before it asks for the write lock: None = the step does everything under the lock; [] =
-    nothing to write, so league.db is never locked for it (the usual pass of the liquidity step)."""
+    """What a step reads before it asks for the write lock -> (rows, did it look at everything). rows None = the step
+    does everything under the lock; [] = nothing to write, so league.db is never locked for it (the usual pass of the
+    liquidity step)."""
     if ime != "likvidnost":
-        return None
+        return None, True
     from upozorenja import likvidnost
     return likvidnost.pripremi(con, now, rok=rok)
+
+
+def _prekinut(ime, mono, svakih):
+    """When a step that ran out of time counts as last done (PONOVI_S says why)."""
+    if ime != "likvidnost":
+        return mono
+    print("upozorenja: likvidnost: nije bilo vremena za sve tokene, nastavak za minutu", flush=True)
+    return mono - svakih + PONOVI_S
 
 
 def _korak(ime, con, now, rok, priprema=None):
@@ -99,14 +110,14 @@ def tick(con, now=None):
                 if time.monotonic() >= rok:
                     break
                 try:
-                    priprema = _bez_brave(ime, con, now, rok)
+                    priprema, cijelo = _bez_brave(ime, con, now, rok)
                     if priprema == []:
-                        out[ime], _ZADNJE[ime] = 0, mono
+                        out[ime], _ZADNJE[ime] = 0, mono if cijelo else _prekinut(ime, mono, svakih)
                         continue
                     con.execute("BEGIN IMMEDIATE")
                 except sqlite3.OperationalError as e:
                     if "locked" not in str(e) and "busy" not in str(e):
-                        _ZADNJE[ime] = mono if time.monotonic() > rok else mono - svakih + PONOVI_S
+                        _ZADNJE[ime] = _prekinut(ime, mono, svakih) if time.monotonic() > rok else mono - svakih + PONOVI_S
                         raise
                     _ZADNJE[ime] = mono - svakih + PONOVI_S     # someone else is writing: again in a minute, no line
                     continue
@@ -116,11 +127,11 @@ def tick(con, now=None):
                 try:
                     out[ime] = _korak(ime, con, now, rok, priprema)
                     con.commit()
-                    _ZADNJE[ime] = mono
+                    _ZADNJE[ime] = mono if cijelo else _prekinut(ime, mono, svakih)
                 except Exception:   # an error or the budget: nothing half-written stays
                     con.rollback()
                     cut = time.monotonic() > rok
-                    _ZADNJE[ime] = mono if cut else mono - svakih + PONOVI_S
+                    _ZADNJE[ime] = _prekinut(ime, mono, svakih) if cut else mono - svakih + PONOVI_S
                     raise
         finally:
             con.set_progress_handler(None, 0)
