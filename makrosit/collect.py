@@ -178,7 +178,8 @@ def _longtail_ok():
     # the bot's own key and budget (the route below); MAKRO_HACKATHON_KEY=1 is the old behaviour.
     if os.environ.get("MAKRO_HACKATHON_KEY") != "1":
         return False, ""
-    key = (os.environ.get("LONGTAIL_CG_KEY") or "").strip()
+    from longtail import kljuc
+    key = kljuc.hackathon_key()      # 22.12.: "" from the day that key ends, or once CoinGecko refused it
     if not key or os.environ.get("COINGECKO_DEMO") == "1":
         return False, ""
     try:

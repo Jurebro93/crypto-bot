@@ -353,6 +353,11 @@ def _read(fetch, req, timeout):
 def _cg(fetch, path, params, timeout):
     from longtail import gecko as G
     g = G.Gecko()   # host and header from the environment; no call is made here
+    if g.own:       # 22.12.: MemeSonar's own key: only inside its shared day budget, else the public API as without a key
+        from event_calendar import http as H
+        if not H.cg_take_strict("provjera")[0]:
+            H._cg_free("provjera")
+            g = G.Gecko(key="", demo=False)
     url = g.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
     headers = {"accept": "application/json", "user-agent": G.UA}
     if g.header:
@@ -1400,6 +1405,7 @@ T = {
         "fb_src_trades": "Read from every trade of the first 30 minutes (CoinGecko).",
         "fb_src_gecko": "Read from the pool's trades back to the graduation (CoinGecko).",
         "fb_src_helius": "Read from Solana's transaction history from the moment the pool opened.",
+        "fb_src_chain": "Read from Solana's transaction history from the moment the pool opened.",
         "fb_none": "The first buyers of this graduation are not in our data yet.",
         "fb_empty": "The read of this graduation's first trades found no buys.",
         "fb_norec": "Earlier records are added with the next analysis run.",
@@ -1518,6 +1524,7 @@ T = {
         "fb_src_trades": "Pročitano iz svih tradeova prvih 30 minuta (CoinGecko).",
         "fb_src_gecko": "Pročitano iz tradeova poola unatrag do bondanja (CoinGecko).",
         "fb_src_helius": "Pročitano iz povijesti transakcija na Solani od otvaranja poola.",
+        "fb_src_chain": "Pročitano iz povijesti transakcija na Solani od otvaranja poola.",
         "fb_none": "Prvi kupci ovog bondanja još nisu u našim podacima.",
         "fb_empty": "Čitanje prvih tradeova ovog bondanja nije našlo nijednu kupnju.",
         "fb_norec": "Ranija povijest dodaje se sa sljedećim izračunom analize.",
