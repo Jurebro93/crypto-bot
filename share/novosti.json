@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-22",
+  "naslov": "Što se dogodi nakon bondanja, sada u aplikaciji",
+  "tekst": "Na stranici tokena koji je bondao sada piše kako je prošao nakon toga, koliko je tokena koji su izdržali jednako dugo preživjelo tjedan dana i kako je token počeo, kad za to imamo mjerenje. Na stranici Launchpadi je kratak pregled svih bondanja, a na stranici novčanika kako su prošli tokeni kojima je bio među prvim kupcima. Stranica za suce hackathona je maknuta, a stare poveznice vode na tracker. Sve je povijesno mjerenje, nije financijski savjet.",
+  "naslov_en": "What happens after bonding, now in the app",
+  "tekst_en": "The page of a token that bonded now says how it did afterwards, how many tokens that lasted as long were still trading after a week, and how it started, when we have measured it. The Launchpads page has a short overview of all graduations, and a wallet's page shows how the tokens it bought among the first turned out. The hackathon judges' page is gone and its old links lead to the tracker. Past measurements, not financial advice."
+ },
+ {
+  "datum": "2026-12-22",
   "naslov": "Broj holdera iz vlastitog brojanja",
   "tekst": "Za coine koje najdublje pratimo broj holdera sada sami brojimo na blockchainu, jednom tjedno. Uz broj na stranici coina piše da je iz našeg brojanja."
  },
