@@ -36,6 +36,10 @@ Newer     the last 40 % of the days with measured signals. Verdict of an arm ("r
           Made stricter on 22.12., still before any result: the mean without the best TOKEN above zero as well (one
           token many wallets buy for weeks is not a rule), and "radi" must survive the strict reading (an exit without a
           price = a total loss, a signal with a hole = not bought), else what we could not see decides: "premalo podataka"
+          The same day, the other way round, also before any result: the seen signals leave out every token that went
+          quiet within W, even one bought and sold with a known result. So "ne radi" because of the difference needs both
+          readings not above zero, and at least 100 signals in the seen one; else "premalo podataka"
+          Already under his entry at 30 s: B still pays his price, as declared; the log says when that may be the whole loss
 Copyable  sources whose arm A trades CLOSED before the newer part give kopirljivost.stats "kopirljivo"; shown beside
 
 cekanje.db (CEKANJE_DB, else DATA_DIR): signali (one row a signal), ulazi (one row a fill), izvori, tokeni, kv. A measured
@@ -79,6 +83,7 @@ CONFIRM_GAP_S = kopija.EXIT_GAP_S   # the confirming print at most this much aft
 USD_AGE_S = 900                  # the range is in USD: the USD price at a touch may be this old (one 15-min candle)
 HOLD_COMMON_S = 24 * H
 MIN_BOUGHT, MIN_DAYS, MIN_TOKENS = 100, 20, 30
+BELOW_SHARE = 0.2                # from this share of buys already under his entry the reader is told; decides nothing
 BUDGET_S = int(os.environ.get("CEKANJE_BUDGET_S", "900"))   # of heavy lane a, the report included
 REPORT_S = 120                   # of it kept for the report
 MEM_MB = float(os.environ.get("CEKANJE_MEM_MB", "500"))
@@ -639,17 +644,36 @@ def _plus(m):
     return bool(m["int90_pct"]) and m["int90_pct"][0] > 0
 
 
+def _price_note(c):
+    """How much of a lost difference is only the declared fill price (his entry, never the market's lower one)."""
+    m, n = c["razlika_stvarna"], c["vec_ispod"]
+    if _plus(c["razlika"]):
+        return []
+    if _plus(m):
+        return ["po njegovoj cijeni lošije, po zabilježenoj tržišnoj (blaža mjera, ne odlučuje) bolje od kupnje odmah"]
+    if n >= BELOW_SHARE * c["kupljeno"] and m["int90_pct"] and m["int90_pct"][1] >= 0:
+        return [f"{n} od {c['kupljeno']} kupnji već je nakon 30 s bilo ispod njegove cijene, a računa im se njegova, viša; po "
+                "tržišnoj cijeni razlika prema kupnji odmah nije dokazano lošija"]
+    return []
+
+
 def judge(c):
     """(the verdict of one cell's out() on the newer part, [what the reader must know about it])."""
     if c["kupljeno"] < MIN_BOUGHT or c["dana"] < MIN_DAYS or c["tokena"] < MIN_TOKENS:
         return MALO, []
-    if not (_plus(c) and (c["bez_najboljeg_pct"] or 0) > 0 and _plus(c["razlika"])):
-        return NE, (["po njegovoj cijeni lošije, po zabilježenoj tržišnoj (blaža mjera, ne odlučuje) bolje od kupnje odmah"]
-                    if not _plus(c["razlika"]) and _plus(c["razlika_stvarna"]) else [])
+    if not (_plus(c) and (c["bez_najboljeg_pct"] or 0) > 0):
+        return NE, _price_note(c)
     if (c["bez_najboljeg_tokena_pct"] or 0) <= 0:
         return NE, ["zaradu nosi jedan token"]
-    if not (_plus(c["strogo"]) and _plus(c["razlika_strogo"])):
+    # the difference: signals seen over the whole wait, and every signal (unseen = not bought). The first loses the
+    # tokens that went quiet, the second hides the unseen run-aways: only what both say counts
+    seen, every = _plus(c["razlika"]), _plus(c["razlika_strogo"])
+    if seen != every or (seen and not _plus(c["strogo"])):
         return MALO, ["ishod ovisi o kupnjama i signalima kojima nemamo cijenu"]
+    if c["razlika"]["n"] < MIN_BOUGHT:
+        return MALO, ["premalo signala s cijenama kroz cijelo čekanje za usporedbu s kupnjom odmah"]
+    if not seen:
+        return NE, _price_note(c)
     return RADI, [] if (c["int90_po_tokenu_pct"] or [0])[0] > 0 else ["malo različitih tokena, sigurnost po tokenu nije iznad nule"]
 
 
@@ -753,15 +777,14 @@ def _arm(con, args, krak, pad, split, good):
                         c.mean_s.add(key, strict)
                     if ex == 0 and r[20] == 0 and what in (None, "bez_izlaza"):
                         c.c["otvoreno"] += 1
-                    if x is not None and seen:
-                        c.sig[0] += x
-                        c.sig[1] += 1
                     if a is None:
                         continue
                     if strict is not None:
                         c.diff_s.add(key, strict - a)
                     if x is not None and seen:
                         c.diff.add(key, x - a)
+                        c.sig[0] += x
+                        c.sig[1] += 1
                         c.a_same[0] += a
                         c.a_same[1] += 1
                         if ex == 0 and (what or r[17] is not None):
@@ -867,19 +890,24 @@ def lines(res):
            f"signala {sum(tot.values())} ({res['novcanika']} novčanika, {res['influencera']} influencera, {res['dana']} dana); bez "
            f"cijene {tot['bez_cijene']}, ispod 30 tisuća $ {tot['ispod_30k']}, mjereno {tot['s_cijenom']}"]
     if res.get("rez_ts"):
+        def of(x):
+            return f"{x['razlika']['n']} od {x['signala']} signala"
+
         def arm(name, x):
             return (f"{name}: od {x['signala']} signala kupljeno {x['kupljeno'] + x['bez_izlaza']} (izlaz bez cijene "
                     f"{x['bez_izlaza']}, još otvoreno {x['otvoreno']}), po kupnji {_hr(x['prosjek_pct'])} (medijan "
                     f"{_hr(x['medijan_pct'])}, {_int(x['int90_pct'])}), uz izlaze bez cijene kao potpuni gubitak "
-                    f"{_hr(x['strogo']['prosjek_pct'])}; po signalu {_hr(x['po_signalu_pct'])}, na istim signalima "
-                    f"kupnja odmah {_hr(x['odmah_na_istima_pct'])}")
+                    f"{_hr(x['strogo']['prosjek_pct'])}; po signalu {_hr(x['po_signalu_pct'])} (samo {of(x)}, s "
+                    f"cijenama kroz cijelo čekanje), na istima kupnja odmah {_hr(x['odmah_na_istima_pct'])}")
         out += [f"dalje samo noviji dio (od {day}); kupi odmah: {a['kupljeno'] + a['bez_izlaza']} kupnji (izlaz "
                 f"bez cijene {a['bez_izlaza']}, još otvoreno {a['otvoreno']}), prosjek {_hr(a['prosjek_pct'])}, medijan "
                 f"{_hr(a['medijan_pct'])}, u plusu {round(100 * (a['u_plusu'] or 0))} %, {_int(a['int90_pct'])}",
                 arm("čekaj do 6 h", b),
                 f"cijena čekanja: {b['nije_dosao']} puta cijena nije došla; kupnja odmah bi tu donijela "
                 f"{_hr(b['odmah_kad_nije_dosao_pct'])}",
-                f"čekanje prema kupnji odmah: {_hr(b['razlika']['prosjek_pct'])} po signalu, {_int(b['razlika']['int90_pct'])} "
+                f"čekanje prema kupnji odmah: {_hr(b['razlika']['prosjek_pct'])} po signalu, {_int(b['razlika']['int90_pct'])}, na "
+                f"{of(b)}; na {b['razlika_strogo']['n']} signala, bez cijene = nije kupljeno: "
+                f"{_hr(b['razlika_strogo']['prosjek_pct'])}, {_int(b['razlika_strogo']['int90_pct'])} "
                 f"(novčanici {_hr(get(MAIN['B'], 'novcanici')['razlika']['prosjek_pct'])}, influenceri "
                 f"{_hr(get(MAIN['B'], 'influenceri')['razlika']['prosjek_pct'])}); uz isti izlaz za sve, do 24 h: "
                 f"{_hr(same['razlika']['prosjek_pct'])}, {_int(same['razlika']['int90_pct'])}",

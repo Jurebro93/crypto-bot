@@ -160,23 +160,43 @@ class OneSignal(unittest.TestCase):
 
 class Verdict(unittest.TestCase):
     def cell(self, **k):
-        up = {"int90_pct": [0.1, 2]}
+        up = {"int90_pct": [0.1, 2], "n": 100}
         c = {"kupljeno": 100, "dana": 20, "tokena": 30, "int90_pct": [0.1, 5], "bez_najboljeg_pct": 1.0, "razlika": up,
              "bez_najboljeg_tokena_pct": 1.0, "int90_po_tokenu_pct": [0.1, 5], "strogo": up, "razlika_strogo": up,
-             "razlika_stvarna": up}
+             "razlika_stvarna": up, "vec_ispod": 0}
         return {**c, **k}
 
     def test_every_condition(self):
         self.assertEqual(C.judge(self.cell()), ("radi", []))
         for k in ({"kupljeno": 99}, {"dana": 19}, {"tokena": 29}):
             self.assertEqual(C.judge(self.cell(**k)), ("premalo podataka", []))
-        for k in ({"int90_pct": [-0.1, 5]}, {"bez_najboljeg_pct": -1.0}, {"razlika": {"int90_pct": [-0.1, 2]}},
-                  {"int90_pct": None}, {"bez_najboljeg_tokena_pct": -1.0}, {"bez_najboljeg_tokena_pct": None}):
+        for k in ({"int90_pct": [-0.1, 5]}, {"bez_najboljeg_pct": -1.0}, {"int90_pct": None},
+                  {"bez_najboljeg_tokena_pct": -1.0}, {"bez_najboljeg_tokena_pct": None}):
             self.assertEqual(C.judge(self.cell(**k))[0], "ne radi")
         for k in ("strogo", "razlika_strogo"):                      # good only as long as we look away from the unknown
             v, why = C.judge(self.cell(**{k: {"int90_pct": [-0.1, 5]}}))
             self.assertEqual((v, len(why)), ("premalo podataka", 1))
         self.assertEqual(len(C.judge(self.cell(int90_po_tokenu_pct=[-1, 5]))[1]), 1)
+
+    def test_the_difference_needs_both_readings(self):
+        down = {"int90_pct": [-3.5, -3.0], "n": 100}
+        few = {"int90_pct": [0.1, 2], "n": 99}
+        self.assertEqual(C.judge(self.cell(razlika=down, razlika_strogo=down, razlika_stvarna=down)), ("ne radi", []))
+        for k in ({"razlika": down}, {"razlika_strogo": down}, {"razlika": few}, {"razlika": {**down, "n": 99}},
+                  {"razlika": {**down, "n": 99}, "razlika_strogo": down, "razlika_stvarna": down}):
+            v, why = C.judge(self.cell(**k))
+            self.assertEqual((v, len(why)), ("premalo podataka", 1), k)
+        # what the missing prices cannot change stays "ne radi"
+        self.assertEqual(C.judge(self.cell(razlika=down, int90_pct=[-2, -1]))[0], "ne radi")
+
+    def test_the_note_on_buys_already_below(self):
+        down, same = {"int90_pct": [-17, -16], "n": 100}, {"int90_pct": [-0.2, 0.1], "n": 100}
+        c = {"int90_pct": [-9, -7], "razlika": down, "razlika_strogo": down, "razlika_stvarna": same}
+        self.assertEqual(C.judge(self.cell(**c, vec_ispod=19)), ("ne radi", []))
+        v, why = C.judge(self.cell(**c, vec_ispod=20))
+        self.assertEqual((v, len(why)), ("ne radi", 1))
+        self.assertIn("20 od 100", why[0])
+        self.assertEqual(C.judge(self.cell(**{**c, "razlika_stvarna": down}, vec_ispod=100)), ("ne radi", []))
 
     def test_the_two_intervals_agree(self):
         s = [((k * 37) % 11 - 4) / 50 for k in range(400)]
@@ -461,6 +481,24 @@ class Traps(unittest.TestCase):
         self.assertIn("B", res["napomene"])
         self.assertTrue(any("odmah bi tu donijela +4" in x for x in logs), logs)
 
+    def test_quiet_after_his_sale_is_not_a_loss(self):
+        """4 of 5 dip, pay and go quiet after his sale, every outcome known; only the run-aways trade for all 6 h."""
+        def gen(rnd, k):
+            if k % 5:
+                return self.noisy(rnd, (35, 900, 1.05), (905, H, 0.97), (H, 3 * H, 1.2)), 2 * H
+            return self.noisy(rnd, (35, 900, 1.05), (905, 31 * H, 1.12)), 2 * H
+        for least in (20, 100):                                         # enough pairs that disagree; too few pairs
+            res, b, logs = self.world(gen, per=12, MIN_BOUGHT=least)
+            self.assertEqual((b["ne_zna_se"], b["bez_izlaza"]), (0, 0))
+            self.assertGreater(b["int90_pct"][0], 10)
+            self.assertGreater(b["razlika_strogo"]["int90_pct"][0], 0)
+            self.assertLess(b["razlika"]["int90_pct"][1], 0)
+            self.assertTrue(20 <= b["razlika"]["n"] < 40 < 100 < b["kupljeno"])
+            self.assertEqual(res["presuda"]["B"], "premalo podataka")
+            self.assertEqual(len(res["napomene"]["B"]), 1)
+            of = f"{b['razlika']['n']} od {b['signala']} signala"
+            self.assertEqual(sum(of in x for x in logs if "po signalu" in x), 2, logs)   # the arm's line and the difference
+
     def test_a_dip_before_a_hole_is_not_counted_alone(self):
         pts = path((30, H, 1.3), (H, 2 * H, 0.95), (4 * H, 3 * D, 1.2))  # bought at 1 h, a hole from 2 h on
         c = Cells.of(one(pts, sell=20 * H))["sve", C.MAIN["B"], "sve"]
@@ -487,6 +525,9 @@ class Traps(unittest.TestCase):
         self.assertLess(b["razlika"]["prosjek_pct"], -10)               # the declared price: his, not the market's
         self.assertAlmostEqual(b["razlika_stvarna"]["prosjek_pct"], 0, delta=0.5)
         self.assertTrue(any("već ispod njegove cijene" in x for x in logs))
+        self.assertEqual(res["presuda"]["B"], "ne radi")                # the declared rule decides, but the reader is told
+        self.assertIn(f"{b['vec_ispod']} od {b['kupljeno']} kupnji", res["napomene"]["B"][0])
+        self.assertIn(res["napomene"]["B"][0], logs[0])
 
     def test_noise_does_not_fill_the_common_target(self):
         _res, b, _ = self.world(lambda rnd, k: ([(t, math.exp(rnd.gauss(0, 0.06))) for t in range(35, 31 * H, 120)], 5 * H),
