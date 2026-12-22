@@ -295,7 +295,8 @@ class Isolation(unittest.TestCase):
         pat = re.compile(r"from\s+longtail\s+import\s+[^\n]*\bcheck\b|from\s+longtail\.check\s+import|"
                          r"import\s+longtail\.check\b|[\"']longtail\.check[\"']")
         users = [p for p, txt in self._sources() if p != os.path.join("longtail", "check.py") and pat.search(txt)]
-        self.assertEqual(sorted(users), sorted([os.path.join("ui", "ltcheck.py"),
+        # 22.12.: the app's tile "Bondanje" (ui/bondanjeui) shows the check's own database answer, never its network part
+        self.assertEqual(sorted(users), sorted([os.path.join("ui", "ltcheck.py"), os.path.join("ui", "bondanjeui.py"),
                                                 os.path.join("longtail", "checkslicni.py"),
                                                 os.path.join("longtail", "kohorta.py")]))
 
