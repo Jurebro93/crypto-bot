@@ -15,7 +15,7 @@ MAX_SANE = 20e9        # above this DexScreener's number is a fake pool (USELESS
 MIN_LIQ = 100_000      # a real big token has real liquidity; a fake pool reports a huge FDV with none
 SMALL = 1_000_000      # only a buy this small can be a mix-up: a $126M token is not "a copy" of anything
 TTL = 6 * 3600
-_CACHE = {}          # token -> (ts, result or None)
+_CACHE = {}          # token -> (ts, the biggest valid namesake of any size ratio, or None)
 
 
 def _pairs(symbol):
@@ -24,9 +24,26 @@ def _pairs(symbol):
 
 
 def check(token, symbol, mcap, pairs=None):
-    """None, or {"token","name","mcap","url"} of the biggest Solana token with the same ticker that dwarfs this one."""
+    """None, or {"token","name","mcap","url"} of the biggest Solana token with the same ticker that dwarfs this one.
+    22.12.: only the search is remembered for TTL; the size is compared with the mcap of this very call."""
     if not symbol or not mcap or mcap <= 0 or mcap >= SMALL:
         return None
+    best = _biggest(token, symbol, pairs)
+    return best if best and best["mcap"] >= RATIO * mcap else None
+
+
+def known(token):
+    """Is there a remembered search, so that check() makes no call."""
+    hit = _CACHE.get(token)
+    return bool(hit and time.time() - hit[0] < TTL)
+
+
+def valid(mcap, liq):
+    """A real big token: not small, not a dead pair with an absurd number."""
+    return MIN_BIG <= (mcap or 0) <= MAX_SANE and (liq or 0) >= MIN_LIQ
+
+
+def _biggest(token, symbol, pairs):
     now = time.time()
     hit = _CACHE.get(token)
     if hit and now - hit[0] < TTL and pairs is None:
@@ -44,7 +61,7 @@ def check(token, symbol, mcap, pairs=None):
             continue
         mc = p.get("marketCap") or p.get("fdv") or 0
         liq = (p.get("liquidity") or {}).get("usd") or 0
-        if MIN_BIG <= mc <= MAX_SANE and liq >= MIN_LIQ and mc >= RATIO * mcap and (best is None or mc > best["mcap"]):
+        if valid(mc, liq) and (best is None or mc > best["mcap"]):
             best = {"token": bt["address"], "name": bt.get("name") or symbol, "mcap": mc, "url": p.get("url") or ""}
     _CACHE[token] = (now, best)
     return best

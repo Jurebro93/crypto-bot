@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS tokens (mint TEXT PRIMARY KEY, id INTEGER UNIQUE, sym
 CREATE TABLE IF NOT EXISTS snap (id INTEGER, ts INTEGER, px REAL, mc INTEGER, liq INTEGER, v5 INTEGER, v1h INTEGER,
     v6 INTEGER, v24 INTEGER, b5 INTEGER, s5 INTEGER, b1h INTEGER, s1h INTEGER, b24 INTEGER, s24 INTEGER, c5 REAL,
     c1h REAL, c6 REAL, c24 REAL, PRIMARY KEY (id, ts)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS snap_pool (id INTEGER, ts INTEGER, pool TEXT, vrsta TEXT, PRIMARY KEY (id, ts)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS safety (mint TEXT, ts INTEGER, top10 REAL, holders INTEGER, lp_locked REAL, insiders REAL,
     dev_pct REAL, mint_auth INTEGER, freeze_auth INTEGER, danger TEXT, PRIMARY KEY (mint, ts));
 CREATE TABLE IF NOT EXISTS fill_ts (mint TEXT, tbl TEXT, ts INTEGER, PRIMARY KEY (mint, tbl));
@@ -85,6 +86,11 @@ DEFAULTS = {"every_s": 90, "discover_every_s": 900, "leave_after_h": 24, "gt_day
             "c1d_every_h": 24, "safety_every_h": 24, "safety_pass": 4, "x_pass": 2, "x_every_min": 120,
             "snap_keep_days": 14, "prio_top": 10, "vrata_leave_h": 6, "vrata_every_s": 1800, "vrata_pass": 300}
 OVER = "izvan prvih data_max_tokens"
+# 22.12. (upozorenja/likvidnost.py): snap_pool says WHICH pool the snap rows were read from, one row per CHANGE of pool
+# (a snap row belongs to the newest snap_pool row at or before it). The batch call returns one pool per token, not always
+# the same one, and tokens.pool is not refreshed while a token waits out its grace, so the liquidity of two snap rows
+# can be compared only through this table. vrsta = the pool's DEX and DexScreener's label ("raydium:CLMM", "pumpswap"):
+# what a price move alone does to a pool's dollars depends on it.
 FETCH = {}   # tests: "dex_tokens" (mints) -> pairs, "discover" () -> {mint: {src: rank}}, "rugcheck" (mint) -> report,
 _MEM = {"ts": 0.0, "rows": []}
 
@@ -235,6 +241,24 @@ def snap_row(tid, now, deep, g):
             s24, _r(pc.get("m5")), _r(pc.get("h1")), _r(pc.get("h6")), _r(pc.get("h24")))
 
 
+def pool_vrsta(pair):
+    """"dex" or "dex:label,label" of a DexScreener pair; "" when the DEX is not named."""
+    dex, lab = (pair.get("dexId") or "").lower(), pair.get("labels")
+    lab = ",".join(str(x) for x in lab) if isinstance(lab, (list, tuple)) else ""
+    return dex + ":" + lab if dex and lab else dex
+
+
+def pool_rows(con, now, pools, log=print):
+    """Write snap_pool for the pools of this pass ({token id: (pool address, vrsta)}), only where one of them changed.
+    An error here never costs the pass its snapshots."""
+    try:
+        last = {i: (p, v) for i, p, v, _t in con.execute("SELECT id, pool, vrsta, MAX(ts) FROM snap_pool GROUP BY id")}
+        con.executemany("INSERT OR REPLACE INTO snap_pool (id, ts, pool, vrsta) VALUES (?,?,?,?)",
+                        [(i, int(now), *pv) for i, pv in pools.items() if last.get(i) != pv])
+    except sqlite3.Error as e:
+        log(PREFIX + f"pool snimke nije zapisan ({type(e).__name__})")
+
+
 def _archived():
     try:
         from rugfilter import archive
@@ -360,7 +384,11 @@ def snapshot(con, c, now, cand=None, log=print):
     cap = int(c["max_tokens"])
     keep, over = ok_rows[:cap], ok_rows[cap:]
     joined = left = snaps = 0
-    rows = []
+    rows, pools = [], {}
+
+    def snap_put(tid, deep, g):
+        rows.append(snap_row(tid, now, deep, g))
+        pools[tid] = (deep.get("pairAddress") or "", pool_vrsta(deep))
 
     def gate_put(m, g, kod, chk=None):
         """The gate's row of a token: written only when there is something to record or to clear."""
@@ -388,7 +416,7 @@ def snapshot(con, c, now, cand=None, log=print):
                     "out_since=NULL, src=?, trend=?, member=1, why=NULL WHERE mint=?",
                     _numbers(m, g) + (int(now), json.dumps(src), _trend_rank(src), m))
         gate_put(m, g, kod)
-        rows.append(snap_row(tid, now, deep, g))
+        snap_put(tid, deep, g)
     leave_s = float(c["leave_after_h"]) * 3600
     for m, g, why in out_rows + [(m, g, OVER) for m, g, _w in over]:
         old = have.get(m)
@@ -411,7 +439,7 @@ def snapshot(con, c, now, cand=None, log=print):
         else:
             con.execute("UPDATE tokens SET out_since=?, why=? WHERE mint=?", (since, why, m))
             if g and (g.get("deep") or {}).get("priceUsd"):   # still a member inside its grace: measured on
-                rows.append(snap_row(old[0], now, g["deep"], g))
+                snap_put(old[0], g["deep"], g)
     gate_leave_s = float(c.get("vrata_leave_h", 6)) * 3600
     gate_out = 0
     for m, g, kod in gate_rows:
@@ -439,12 +467,13 @@ def snapshot(con, c, now, cand=None, log=print):
                 left += 1
                 gate_out += 1
             else:
-                rows.append(snap_row(old[0], now, g.get("deep") or {}, g))
+                snap_put(old[0], g.get("deep") or {}, g)
         else:   # known and out (re-checked, or rediscovered): it stays out, the reason and the numbers are fresh
             con.execute("UPDATE tokens SET mcap=?, liq=?, vol24=?, out_since=COALESCE(out_since, ?), why=? WHERE mint=?",
                         (num[3], num[4], num[5], int(now), why, m))
             gate_put(m, g, kod, chk=int(now))
     con.executemany("INSERT OR REPLACE INTO snap VALUES (" + ",".join("?" * 19) + ")", rows)
+    pool_rows(con, now, pools, log)
     snaps = len(rows)
     con.commit()
     _MEM["ts"] = 0.0
@@ -609,7 +638,11 @@ def prune(con, c, now):
     """Snap rows older than snap_keep_days, the candles as veliki/store keeps them; once an hour."""
     if now - int(kv_get(con, "prune_ts", 0) or 0) < 3600:
         return 0
-    n = con.execute("DELETE FROM snap WHERE ts < ?", (int(now - float(c["snap_keep_days"]) * 86400),)).rowcount
+    cut = int(now - float(c["snap_keep_days"]) * 86400)
+    n = con.execute("DELETE FROM snap WHERE ts < ?", (cut,)).rowcount
+    # a pool row goes only when a newer one already covers every snap row that is left
+    con.execute("DELETE FROM snap_pool WHERE EXISTS (SELECT 1 FROM snap_pool x WHERE x.id=snap_pool.id AND "
+                "x.ts > snap_pool.ts AND x.ts <= ?)", (cut,))
     store.prune(con, now)
     # 8.12.: a token the quality gate moved out of tracking keeps its candles (it returns by itself; nothing collected
     # is deleted because of the gate): only tokens that left for the older hard reasons are cleared

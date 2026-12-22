@@ -95,7 +95,7 @@ class Follow(RSP.Base):
             con = self.con()
             self.assertIsNotNone(upozorenja.tick(con, NOW))
             con.close()
-        self.assertEqual(tables(self.ldb), ["upoz_kv", "upoz_prati", "upoz_raspon", "upoz_raspon_mint", "upoz_stanje"])
+        self.assertEqual(tables(self.ldb), ["upoz_kv", "upoz_likv", "upoz_prati", "upoz_raspon", "upoz_raspon_mint", "upoz_stanje"])
 
     def test_on_off_on_keeps_one_row(self):
         with Mode("1"):
@@ -154,10 +154,10 @@ class Follow(RSP.Base):
             self.assertFalse(US.prati_li(con, "Iva", A))
             self.assertFalse(US.prati_li(con, None, A))
             con.close()
-            self.assertIn("Javljamo ti za raspon", UI.gumb("Ana", A))
+            self.assertIn("Javljamo ti za ovaj token", UI.gumb("Ana", A))
             self.assertIn("Ne javljaj više", UI.gumb("Ana", A))
             iva = UI.gumb("Iva", A)
-            self.assertIn("Javi mi za raspon", iva)
+            self.assertIn("Javi mi za ovaj token", iva)
             self.assertNotIn("Javljamo ti", iva)
             self.assertNotIn("Ana", iva)
             self.assertEqual(UI.gumb(None, A), "")
@@ -169,14 +169,14 @@ class Follow(RSP.Base):
             hr = UI.gumb("Ana", A)
             self.assertTrue(hr.startswith("<div translate=no lang=hr"))
             self.assertIn("Na stranici <a href=\"/upozorenja\">Upozorenja</a> vidjet ćeš kad dobije novi raspon ili se "
-                          "vrati u njega.", hr)
+                          "vrati u njega i kad mu likvidnost naglo padne.", hr)
             tok = i18n.LANG.set("en")
             try:
                 en = UI.gumb("Ana", A)
                 self.assertTrue(en.startswith("<div translate=no lang=en"))
-                self.assertIn("Alert me on its range", en)
+                self.assertIn("Alert me on this token", en)
                 self.assertIn("On the <a href=\"/upozorenja\">Alerts</a> page you will see when it gets a new range or "
-                              "comes back into it.", en)
+                              "comes back into it and when its liquidity suddenly falls.", en)
 
                 def boom(keys):
                     raise AssertionError(f"translation call: {keys}")
@@ -487,7 +487,7 @@ class Loop(unittest.TestCase):
         seen = []
         with Mode("1"), mock.patch("upozorenja.raspon.tick_raspon",
                                    lambda c, now, rok=None: seen.append(c.execute("PRAGMA busy_timeout").fetchone()[0]) or 0):
-            self.assertEqual(upozorenja.tick(con, NOW), {"raspon": 0, "ucinak": None})
+            self.assertEqual(upozorenja.tick(con, NOW), {"raspon": 0, "likvidnost": 0, "ucinak": None})
             self.assertEqual(upozorenja.tick(con, NOW + 5), {})                # nothing due: nothing touched
         self.assertEqual(seen, [2000])
         self.assertEqual(con.execute("PRAGMA busy_timeout").fetchone()[0], 30000)

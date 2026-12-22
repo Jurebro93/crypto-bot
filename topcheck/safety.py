@@ -148,6 +148,30 @@ def _window(pair, key):
     return int(tx.get("buys") or 0), int(tx.get("sells") or 0), _num(((pair or {}).get("volume") or {}).get(key)) or 0.0
 
 
+def pair_volume(pair):
+    """(status, kind, text): the part of volume_check that reads only the DexScreener pair. 22.12. (ui/tokenprovjere):
+    kind names the rule that spoke, so a page can say it in its own words without the limits: "sat" / "dan" (volume of
+    the hour / the day far over the liquidity), "par" (buys and sells almost equal), "sitno" (a flood of tiny
+    transactions), "" for ok or no data."""
+    liq = _num(((pair or {}).get("liquidity") or {}).get("usd")) or 0.0
+    b1, s1, v1 = _window(pair, "h1")
+    b24, s24, v24 = _window(pair, "h24")
+    if liq > 0 and v1 / liq > TURNOVER_H1:
+        return "warn", "sat", f"volumen se vrti: promet sata {v1 / liq:.0f}× likvidnosti (granica {TURNOVER_H1:g}×)"
+    if liq > 0 and v24 / liq > TURNOVER_H24:
+        return "warn", "dan", f"volumen se vrti: promet dana {v24 / liq:.0f}× likvidnosti (granica {TURNOVER_H24:g}×)"
+    n1, n24 = b1 + s1, b24 + s24
+    if n1 >= SYM_MIN_TX_H1 and n24 >= SYM_MIN_TX_H24 and abs(b1 - s1) / n1 <= SYM_MAX and abs(b24 - s24) / n24 <= SYM_MAX:
+        return "warn", "par", (f"volumen botovski: kupnje i prodaje gotovo jednake ({b1}/{s1} u satu, {b24}/{s24} u 24 h), "
+                               "tipično za botove koji kupuju i odmah prodaju")
+    if n1 >= MICRO_MIN_TX and v1 / n1 < MICRO_USD:
+        return "warn", "sitno", (f"volumen botovski: {n1} transakcija u satu, prosječno ${v1 / n1:.2f} po transakciji "
+                                 f"(granica ${MICRO_USD:g})")
+    if pair and (n1 or v1):
+        return "ok", "", f"volumen bez znakova botova u paru ({n1} transakcija u satu)"
+    return None, "", "volumen: nema podatka o tradeovima"
+
+
 def volume_check(pair=None, trades=None, full_wash=None):
     """(status, text) of the bot / wash volume check, status 'fail' | 'warn' | 'ok' | None (no data: not checked).
     pair: the DexScreener pair; trades: [{side, wallet, amount, ts}] of the last hour (PumpPortal); full_wash: the rug
@@ -174,25 +198,12 @@ def volume_check(pair=None, trades=None, full_wash=None):
     if vq and vq["trades_per_wallet"] > MAX_TRADES_PER_TRADER:
         return "warn", (f"volumen botovski: {vq['trades_per_wallet']:.0f} tradeova po novčaniku u satu "
                         f"(granica {MAX_TRADES_PER_TRADER:g})")
-    liq = _num(((pair or {}).get("liquidity") or {}).get("usd")) or 0.0
-    b1, s1, v1 = _window(pair, "h1")
-    b24, s24, v24 = _window(pair, "h24")
-    if liq > 0 and v1 / liq > TURNOVER_H1:
-        return "warn", f"volumen se vrti: promet sata {v1 / liq:.0f}× likvidnosti (granica {TURNOVER_H1:g}×)"
-    if liq > 0 and v24 / liq > TURNOVER_H24:
-        return "warn", f"volumen se vrti: promet dana {v24 / liq:.0f}× likvidnosti (granica {TURNOVER_H24:g}×)"
-    n1, n24 = b1 + s1, b24 + s24
-    if n1 >= SYM_MIN_TX_H1 and n24 >= SYM_MIN_TX_H24 and abs(b1 - s1) / n1 <= SYM_MAX and abs(b24 - s24) / n24 <= SYM_MAX:
-        return "warn", (f"volumen botovski: kupnje i prodaje gotovo jednake ({b1}/{s1} u satu, {b24}/{s24} u 24 h), "
-                        "tipično za botove koji kupuju i odmah prodaju")
-    if n1 >= MICRO_MIN_TX and v1 / n1 < MICRO_USD:
-        return "warn", (f"volumen botovski: {n1} transakcija u satu, prosječno ${v1 / n1:.2f} po transakciji "
-                        f"(granica ${MICRO_USD:g})")
+    st, _kind, text = pair_volume(pair)
+    if st == "warn":
+        return st, text
     if vq:
         return "ok", f"volumen izgleda organski ({vq['wallets']} novčanika na {vq['trades']} tradeova u satu)"
-    if pair and (n1 or v1):
-        return "ok", f"volumen bez znakova botova u paru ({n1} transakcija u satu)"
-    return None, "volumen: nema podatka o tradeovima"
+    return st, text
 
 
 def _big(pair):

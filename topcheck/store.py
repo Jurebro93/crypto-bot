@@ -1,4 +1,5 @@
-"""topcheck.db: the fresh check of every recommended token. One writer (run_top.py); the dashboard reads it."""
+"""topcheck.db: the fresh check of every recommended token. One writer (run_top.py); the dashboard reads it. Only the small
+table promet_ocjena is written by the dashboard (topcheck/promet.py, 22.12.: short lock, its own rows)."""
 import json
 import os
 import sqlite3
