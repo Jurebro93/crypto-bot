@@ -72,6 +72,23 @@ def old_public_redirect(path):
         return None
 
 
+# 22.12. (owner: the judges' page goes, its useful data moves into the app): every address of the old cluster leads to
+# the tracker, the API usage page to its own page (English only, so the Croatian address opens the tracker's method).
+HACKATHON_TO = {"en": "/graduation-survival", "hr": "/hr/prezivljavanje-nakon-bondanja"}
+HACKATHON_API = {"en": "/graduation-survival/api-usage", "hr": HACKATHON_TO["hr"] + "#method"}
+HACKATHON_GONE = "/hackathon/analysis.json"   # 410: no other file has its shape, so a redirect would feed wrong data
+
+
+def hackathon_redirect(path):
+    """Where an address of the removed judges' cluster leads (302 for now, an easy way back), else None.
+    HACKATHON_GONE is not a redirect: do_GET answers it before this one."""
+    bare = path.rstrip("/")
+    lang, base = ("hr", "/hr/hackathon") if bare.startswith("/hr/") else ("en", "/hackathon")
+    if bare != base and not bare.startswith(base + "/"):
+        return None
+    return HACKATHON_API[lang] if bare == base + "/coingecko" else HACKATHON_TO[lang]
+
+
 def _with_query(to, query):
     """A redirect target with the request's query kept: before the #fragment when the target has one."""
     if not query:
@@ -772,6 +789,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return None
+        if path.rstrip("/") == HACKATHON_GONE:   # 22.12.: the judges' cluster is gone, on every host
+            self._robots = "noindex, nofollow"
+            return self._send(410, b'{"error":"gone"}', "application/json")
+        to = hackathon_redirect(path)
+        if to:
+            return self._redirect(_with_query(to, u.query), code=302)
         to = old_public_redirect(path) or slash_redirect(path)   # 23.11. (SEO): "/influencers/" was the 401 login page
         if to:
             return self._redirect(_with_query(to, u.query), code=301)
@@ -806,10 +829,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, register.page_html(qs).encode("utf-8"))
         if path in NEW_PUBLIC or path in NEW_ALIASES:   # 28.11.: prices, the free check, the methodology
             return self._new_public(path, qs)
-        if path in ("/hackathon", "/hr/hackathon") or path.startswith(("/hackathon/", "/hr/hackathon/")):
-            # 8.12. (ui/hackathon) + 9.12. (ui/hkpages): the judges' cluster, noindex, nofollow (ui/hkpages.is_path; not
-            # imported here, so a broken cluster module never costs another page)
-            return self._hackathon(path)
         if path == "/graduation-survival/sample.tsv":   # 8.12. (HK-LISTA): the judges' sample list, plain text
             return self._longtail_sample()
         if path in ("/graduation-survival/data.json", "/graduation-survival/survival.csv"):   # 9.12. (LT2): public data
@@ -1569,8 +1588,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._request_post()
         if u.path in ("/cekanje", "/b2b-upit") or u.path in CHECK_PATHS:   # 28.11.: public forms, every host
             return self._new_public_post(u.path)
-        if u.path in ("/hackathon", "/hr/hackathon"):   # 8.12.: the README form of the judges' page, every host
-            return self._hackathon(u.path, post=True)
+        to = hackathon_redirect(u.path)
+        if to:   # 22.12.: the README form of the removed judges' page; the typed password is dropped, never looked at
+            try:   # taken off the wire only so that the answer is not lost when the connection closes
+                self.rfile.read(max(0, min(int(self.headers.get("Content-Length") or 0), 4000)))
+            except (ValueError, OSError):
+                pass
+            return self._redirect(to, code=303)
         from ui import ltcheck
         if ltcheck.is_path(u.path):   # 8.12. (Long Tail plus): the check form posts to its own page, every host
             try:   # like longtail/serve.py: "abc" must not drop the connection, "-1" must not read until the client hangs up
@@ -1920,32 +1944,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _client_ip(self):
         return (self.headers.get("X-Forwarded-For") or self.client_address[0] or "").split(",")[0].strip()
-
-    def _hackathon(self, path, post=False):
-        """8.12. (ui/hackathon): GET the judges' page; POST its README form (shown only in this answer, never cached).
-        The typed password is not logged."""
-        from ui import hackathon
-        # 9.12. (HK-STRANICE): every page of the cluster is noindex, nofollow (meta and header), not in the sitemap
-        self._public, self._index, self._robots = True, False, "noindex, nofollow"
-        lang = "hr" if path.startswith("/hr/") else "en"
-        sub = None
-        if not post:   # the subpages and /hackathon/analysis.json; None: the overview
-            try:
-                from ui import hkpages
-                sub = hkpages.route(path)
-            except Exception as e:  # noqa: BLE001 - the overview stands without the cluster module, a subpage is a 404
-                print(f"hackathon: hkpages: {type(e).__name__}: {e}"[:200], flush=True)
-                if path not in ("/hackathon", "/hr/hackathon"):
-                    sub = (404, b"<!doctype html><meta charset=utf-8><meta name=robots content=\"noindex,nofollow\">"
-                                b"<p>Not found.</p>", "text/html")
-        if sub is not None:
-            code, body, ctype = sub
-            return self._send(code, body, ctype, cache_control="public, max-age=300" if code == 200 else None)
-        if not post:
-            return self._send(200, hackathon.page(lang).encode("utf-8"))
-        form = dict(parse_qsl(self._read_body(4000).decode("utf-8", "replace")))
-        html, _opened = hackathon.post(lang, form.get("p", ""), self._client_ip())
-        return self._send(200, html.encode("utf-8"), cache_control="no-store")
 
     def _longtail_sample(self):
         """8.12. (HK-LISTA, ui/longtailpub.sample_tsv): one past UTC day of graduations as the judges' list, read only.
