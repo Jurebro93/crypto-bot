@@ -1063,6 +1063,11 @@ def _wallet_sub(v, addr, w, sm):
             e = s["early_in_winners"]
             extra.append({"name": "Rano u pobjednicima", "reason": "kupio među prvima tokene koji su kasnije narasli",
                           "value": rd.num(e)})
+        try:   # 22.12.: the outcomes of the tokens it bought right after bonding (ui/provjeraui); nothing without data
+            from ui import provjeraui
+            extra += provjeraui.novcanik_redak(addr)
+        except Exception as e_:  # noqa: BLE001 - the page never breaks over this row
+            print(f"provjera: {type(e_).__name__}: {e_}"[:200])
         if w["labels"]:
             extra.append({"name": "Oznake", "reason": "oznake s popisa loših nikad ne idu na copy listu",
                           "value": ", ".join(labels.wallet_label(x) for x in w["labels"]), "value_tone": "warn"})
@@ -1580,6 +1585,14 @@ def token(mint, qs):
     except Exception:  # noqa: BLE001
         why = []
 
+    try:   # 22.12.: what happened after bonding (ui/bondanjeui), for every graduation the tracker measured
+        from ui import bondanjeui as _bu
+        _bond = _bu.plocica(mint)
+        _bond_nap = _bu.napomena() if _bond and small_untracked else ""
+    except Exception as e:  # noqa: BLE001 - the page never breaks over this tile
+        print(f"bondanje: {type(e).__name__}: {e}"[:200])
+        _bond = _bond_nap = ""
+
     b = [TOKEN_CSS, tokenchart.CSS, f"<style>{SHEET_CSS}{quickbuy.SHEET_CSS}</style>", '<div class="ms-page ms-wide tkp">']
     if qs.get("err"):
         b.append(f'<p class="tkp-msg neg">Nije prošlo, ništa nije spremljeno: {esc(qs["err"])}</p>')
@@ -1642,7 +1655,7 @@ def token(mint, qs):
     elif small_untracked:
         panel = ('<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">Ne pratimo</div><div class="ms-name">'
                  'Nije u analizi</div><p>Ovaj token ne pratimo: vrijedi ispod 30.000 $ (pratimo tokene od 2 M $ naviše). '
-                 'Ispod su samo podaci s tržišta i poveznice.</p></div>')
+                 f'Ispod su samo podaci s tržišta i poveznice.</p>{_bond_nap}</div>')
     else:
         panel = (f'<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">Bez analize</div><div class="ms-name">'
                  f'{"Na popisu " + esc(dlist) if dlist else "Nije u analizi"}</div><p>'
@@ -1686,9 +1699,9 @@ def token(mint, qs):
     except Exception as e:  # noqa: BLE001 - the page never breaks over this tile
         print(f"provjera: {type(e).__name__}: {e}"[:200])
         _poc = ("", "")
-    b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(_poc[0],
+    b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(_bond if _poc[0] else "", _poc[0],
         rsp, "<section>" + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now) + "</section>",
-        _poc[1]))
+        "" if _poc[0] else _bond, _poc[1]))
 
     # how it got its grade: the full reading, the seven layers, live pulse (all one tap away)
     opened = qs.get("sve") == "1"
@@ -1731,7 +1744,7 @@ def token(mint, qs):
         print(f"trziste: {type(e).__name__}: {e}"[:200])
     b.append(_tsr.vise_app_html("".join(vise), opened))
     try:   # 15.11.: the token page's sections, fresh (tokenstranice/, ui/tokenstranica.py) + link to the public page
-        b.append(_tsr.private_html(mint, qs, tview))
+        b.append(_tsr.private_html(mint, qs, tview, bondanje=not _bond))
     except Exception as e:  # noqa: BLE001 - the token page stays up without them
         print(f"tokenstranica: {type(e).__name__}: {e}"[:200])
     b.append(("" if small_untracked else quickbuy.buy_sheet(mint, sym, locked)) + "</div>" + TOKEN_JS + _tsr.TK_JS)

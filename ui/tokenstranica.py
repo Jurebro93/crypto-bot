@@ -1965,10 +1965,11 @@ def app_view(mint, pair=None):
         return {"pd": pd, "nw": None, "hi": None}
 
 
-def private_html(mint, qs=None, view=None):
+def private_html(mint, qs=None, view=None, bondanje=True):
     """The token page's sections inside the app (fresh: delay 0), '' for a mint without data. Never raises.
     view: app_view(mint, pair) when the page already read it (its numbers are then the ones printed here too, and
-    the token's data is not read a second time)."""
+    the token's data is not read a second time).
+    bondanje: False when the page already printed the tile "Bondanje" (ui/bondanjeui): the card is then left out."""
     from tokenstranice import povratne
     pd = view["pd"] if view is not None else private_data(mint)
     if pd is None:
@@ -1989,7 +1990,8 @@ def private_html(mint, qs=None, view=None):
         head.append(f"<p class=mut>{txt}</p>" if txt else "")
     # 9.12. (proposal 6): no static charts without axes here either; the page's chart is the one on top
     body = (stats_html(d, "hr").replace("<h2 class=s>", "<h2>")
-            + graduation_html(mint, "hr").replace("<h2 class=s id=bondanje>", "<h2 id=bondanje>") + _private_fresh(d)
+            + (graduation_html(mint, "hr").replace("<h2 class=s id=bondanje>", "<h2 id=bondanje>") if bondanje else "")
+            + _private_fresh(d)
             + interpret_html(d, "hr", private=True).replace("<h2 class=s>", "<h2>")
             + opinion_html(op, {**d, "enough": bool(p.get("enough"))}, "hr", private=True).replace("<h2 class=s>", "<h2>")
             + "<h2>Tko ga je zvao (svi pozivi, i svježi)</h2>" + calls_html(d, "hr", private=True, with_head=False)
