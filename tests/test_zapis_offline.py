@@ -291,9 +291,12 @@ class NobodyTrades(unittest.TestCase):
     # who may mention the record at all: the reader, the display modules that call it, the schedule entry
     # prijedlog 8 (8.12., the token pages' wallet block): wallets/potoken asks podaci.zapis_of for the price that values
     # the net flow; only ui/tokenstranica imports it (display only)
+    # 22.12. (alerts): upozorenja/likvidnost asks whether the pool we read is only a smaller pool of the token (then no
+    # alert); it writes alert rows for a page and decides no trade and no demo entry
     MENTIONS = ["bnb/pogled.py", "holderi/popis.py", "run_sched.py", "tokenstranice/podaci.py", "ui/coins.py",
                 "ui/coinseo.py", "ui/dugo.py", "ui/javniapi.py", "ui/midcaplist.py", "ui/pages.py",
-                "ui/pregledsvjeze.py", "ui/public.py", "ui/tokenstranica.py", "wallets/potoken.py"]
+                "ui/pregledsvjeze.py", "ui/public.py", "ui/tokenstranica.py", "upozorenja/likvidnost.py",
+                "wallets/potoken.py"]
     # the trading and demo sites of the inventory (prijedlog 10): they keep their own readings
     LEFT = ["league/copy.py", "run_paper.py", "trade/mjerenje.py", "fast/checks.py", "rangedca/data.py",
             "kol/measure.py", "kol/snap.py", "ui/real.py", "veliki/live.py", "trade/equity.py", "veliki/sjena.py"]
