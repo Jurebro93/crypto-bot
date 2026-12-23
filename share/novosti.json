@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-23",
+  "naslov": "Aplikacija na engleskom",
+  "tekst": "Tokeni, novčanici, influenceri, tržište i pojmovnik u aplikaciji sada su gotovo u cijelosti prevedeni na engleski.",
+  "naslov_en": "The app in English",
+  "tekst_en": "Tokens, wallets, influencers, the market page and the glossary in the app are now almost fully in English."
+ },
+ {
+  "datum": "2026-12-23",
   "naslov": "Praćenje bondanja od siječnja",
   "tekst": "Od siječnja tracker bondanja dodaje samo nova bondanja s pump.funa; dosadašnji podaci ostaju. Stranica za registraciju sada je i na engleskom.",
   "naslov_en": "Graduation tracking from January",
