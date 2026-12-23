@@ -12,7 +12,8 @@ AI, nothing paid. Network: ONE request an hour (Binance spot 1 h candles with th
 A source that is missing or late becomes None and the card says so; nothing is filled in.
 
 build() is pure (tests): the numbers and the verdict's name, no words. The words are in ui/btcminuta.py. The past
-("what came next") comes from the committed btc_povijest.json (makrosit/btcpovijest.py, the same find_events).
+("what came next") comes from the committed btc_povijest.json (makrosit/btcpovijest.py, the same find_events), and by the
+kind of move from btc_vrste.json (makrosit/btcvrste.py): past() and scale(), also pure.
 
 ANALYSIS ONLY: nothing that trades reads this.
 """
@@ -39,6 +40,8 @@ HIST_MIN = 20          # fewer cases than this are never turned into a share
 KLINES = 1000
 
 _HIST = {"v": None}
+VRSTE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "btc_vrste.json")
+_VRSTE = {"v": None}
 
 
 def history():
@@ -49,6 +52,52 @@ def history():
         except (OSError, ValueError):
             _HIST["v"] = {}
     return _HIST["v"]
+
+
+def vrste():
+    if _VRSTE["v"] is None:
+        try:
+            with open(VRSTE) as f:
+                _VRSTE["v"] = json.load(f)
+        except (OSError, ValueError):
+            _VRSTE["v"] = {}
+    return _VRSTE["v"]
+
+
+def past(d, v=None):
+    """The past of moves of the SAME kind, or None on a calm day / without the file:
+    {"kind", "base", "n", "up24", "up7", "alt24", "alt7", "few", "with": [k, n], "differs", "from"}.
+    base: "big" = sudden moves of this kind, "wide" = the smaller ones counted too, "all" = every sudden move, because
+    this kind has under HIST_MIN cases ("few": how many). kind None: no past of this kind can be told (forced closings
+    were not recorded, so "squeeze" is compared with moves in which bets were being closed; mixed because of them has
+    no past at all)."""
+    mv = d.get("mv")
+    v = vrste() if v is None else v
+    x = v.get("up" if mv["sign"] > 0 else "down") if mv else None
+    if not x:
+        return None
+    k, om = d["kind"], (d.get("oi") or {}).get("move")
+    if k == "squeeze" or (k == "unclear" and om is not None and om <= -OI_UP):
+        k = "closing"
+    elif k == "nodata" or (k == "mixed" and (om is None or om < OI_UP)):
+        k = None
+    out = {"kind": k, "few": None, "with": x["with"], "differs": x["differs"], "from": v["from"][:4]}
+    for base in ("big", "wide") if k else ():
+        if x[base][k]["n"] >= HIST_MIN:
+            return {**out, "base": base, **x[base][k]}
+    return {**out, "base": "all", "few": x["wide"][k]["n"] if k else None, **x["big"]["all"]}
+
+
+def scale(d):
+    """(step, word) for the picture "leverage ... spot": step 1 (leverage) to 5 (spot), None when it cannot be told; word:
+    the verdict's name, on a calm day what carried its 24 hours ("spot_up", "spot_dn", "lev", "both", "none")."""
+    if d["kind"] != "calm":
+        return {"leverage": 1, "squeeze": 2, "mixed": 3, "spot": 5}.get(d["kind"]), d["kind"]
+    s, oi = d["spot"], d.get("oi")
+    lev = bool(oi and oi["now"] >= OI_UP)
+    if s["size"] == "none":
+        return (2, "lev") if lev else (None, "none")
+    return (3, "both") if lev else (5 if s["size"] == "strong" else 4, "spot_up" if s["btc"] > 0 else "spot_dn")
 
 
 def parse_klines(rows):
@@ -271,7 +320,7 @@ def build(K, now, oi=None, liq=None, fund=None, prem=None, ma200=None):
         out["prem"] = "up" if d >= PREM_DIFF else "down" if d <= -PREM_DIFF else "same"
     out["liq"] = lq = _judge_liq(_liq(liq or {}, t0, t1), sign)
     if not mv:
-        out.update(kind="calm", mv=None, kept=None, hist=None, why=None)
+        out.update(kind="calm", mv=None, kept=None, hist=None, why=None, past=None)
         return out
     e = mv["e"]
     ext = K[e][2] if sign > 0 else K[e][3]
@@ -282,6 +331,7 @@ def build(K, now, oi=None, liq=None, fund=None, prem=None, ma200=None):
     if w < len(K) - 1 and share * sign >= SPOT_WEAK:
         out["kept"] = 1 + _flow(K[w + 1:])[0] / net
     out["hist"], out["why"] = _hist(mv, K, now, price)
+    out["past"] = past(out)
     return out
 
 
