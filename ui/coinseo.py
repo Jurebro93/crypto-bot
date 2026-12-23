@@ -274,14 +274,15 @@ def _names(r):
     return esc(name), esc(sym)
 
 
-def more(r, lang, skip=""):
-    """Chip row linking every page about this coin (used on all of them and on the coin page)."""
+def more(r, lang, skip=()):
+    """Chip row linking every page about this coin (used on all of them and on the coin page). skip: a key or several."""
+    skip = (skip,) if isinstance(skip, str) else skip
     t = T[lang]
     _, sym = _names(r)
     s = r["slug"]
     items = [("coin", t["coin"], t["m_coin"]), ("pp", t["pp"], t["m_pp"]), ("buy", t["buy"], t["m_buy"]),
              ("rug", t["rug"], t["m_rug"])]
-    chips = "".join(f"<a href={u.format(s=s)}>{lab.format(sym=sym)}</a>" for k, u, lab in items if k != skip)
+    chips = "".join(f"<a href={u.format(s=s)}>{lab.format(sym=sym)}</a>" for k, u, lab in items if k not in skip)
     chips += f"<a href={t['exch']}>{t['m_exch']}</a>"
     return f"<h2 class=s>{t['more_h'].format(sym=sym)}</h2><div class=chips>{chips}</div>"
 

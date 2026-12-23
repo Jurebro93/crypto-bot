@@ -56,9 +56,7 @@ NEW_KEYS = {
         "Younger tokens that passed our check. The ones whose trading keeps going come first.",
     "Prošao je našu provjeru.": "It passed our check.",
     "star {0} d": "{0} d old",
-    "Tek pokrenuti tokeni kojima promet traje češće su živi i nakon {0} dana, ali većina novih tokena ipak padne. "
-    "Ovo nije financijski savjet.": "Freshly launched tokens whose trading keeps going are more often still alive after "
-                                    "{0} days, but most new tokens still fall. This is not financial advice.",
+    "Većina novih tokena ipak padne. Ovo nije financijski savjet.": "Most new tokens still fall. This is not financial advice.",
     "Provjera novih tokena još traje.": "The check of new tokens is still running.",
     "<1/>: tokeni koji su naglo skočili u zadnjih {0} dana.": "<1/>: tokens that jumped sharply in the last {0} days.",
     "BNB Chain novčanici": "BNB Chain wallets",
@@ -1010,7 +1008,7 @@ class Words(unittest.TestCase):
             self.assertNotIn("—", s)                                          # no em dash in user-visible text
         # the only number in a new sentence is the window of the jumps list, which the page already printed
         nums = [s for s in new if re.search(r"\d", s) and not s.startswith("star ")]
-        self.assertEqual(nums, [next(s for s in new if s.startswith("Tek pokrenuti")), f"Skočili nedavno: tokeni koji su naglo skočili u zadnjih {midcaplist.PUMP_LIST_DAYS} dana."])
+        self.assertEqual(nums, [f"Skočili nedavno: tokeni koji su naglo skočili u zadnjih {midcaplist.PUMP_LIST_DAYS} dana."])
 
     def test_switch_name_is_in_no_page(self):
         st = mock.patch.object(podaci, "raspon_svjez", return_value=True)

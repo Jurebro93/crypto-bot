@@ -333,6 +333,12 @@ class PublicPage(Base):
             self.assertIn(want, html, path)
             self.assertNotIn(want, before, path)
             self.assertNotIn("id=presuda", html, path)
+            # nothing beside the notice says that all is well; the single checks stay, with what they do not see
+            for x in ("checks pass", "Every check passes", "safety check passes", "provjera prolazi", "Sve provjere prolaze",
+                      "sigurnosna provjera prolazi", "a rug pull?", "Is PENG safe", "How to buy PENG", "Is MIDA safe", "class=rq-ring", "id=raspon"):
+                self.assertNotIn(x, html, path)
+            self.assertIn("class=rq-chk", html, path)
+            self.assertIn("ne tko trguje tokenom" if path.startswith("/hr") else "not at who trades the token", html, path)
             self.assertLess(html.index(want), html.index("<div class=cards>"), path)
             self.assertEqual("noindex" in html, "noindex" in before, path)
 

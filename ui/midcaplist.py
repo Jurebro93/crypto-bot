@@ -101,11 +101,12 @@ def gate(con):
 
 
 def zdravlje_stanje(con):
-    """(has the health rule run, {mint: its row}) of kvaliteta/zdravlje.py (23.12.: no staged or unchecked token on a
-    list). (False, {}) before its first pass: the lists are then as they were."""
+    """(does the health rule hide unchecked tokens yet, {mint: its row}) of kvaliteta/zdravlje.py for the members
+    (23.12.: no staged or unchecked token on a list). Before its first pass (False, {}): the lists are as they were;
+    until both sources were read (False, rows): only the unhealthy ones go."""
     try:
         from kvaliteta import zdravlje
-        return (True, zdravlje.redovi(con)) if zdravlje.radi(con) else (False, {})
+        return zdravlje.radi(con), zdravlje.redovi(con, clanovi=True)
     except Exception:  # noqa: BLE001
         return False, {}
 
@@ -130,8 +131,8 @@ def _members(con, g=None, zd=(False, {}), skriveni=None, now=None):
         if kod:
             continue
         z = zd[1].get(mint)
-        born = min((x for x in (rod.get(mint), (z or {}).get("rodjen")) if x), default=None)
-        zk = Z.kod_za(z, born, now) if zd[0] else None
+        born = Z.rodjenje((z or {}).get("grad"), rod.get(mint), (z or {}).get("rodjen"))
+        zk = Z.kod_za(z, born, now, puno=zd[0])
         if zk:
             if skriveni is not None:
                 skriveni.append({"mint": mint, "kod": zk, "mcap": mc, "created_ts": born})
@@ -254,6 +255,10 @@ def load(now=None, p=None):
     if zd[0]:   # 23.12.: only tokens we follow now and that pass every check; a jump of any other says nothing we checked
         clan = {t["mint"] for t in toks}
         pl = [x for x in pl if x["token"] in clan]
+    elif zd[1] and pl:   # not every token was read yet: only what was found unhealthy goes
+        from kvaliteta import zdravlje as Z
+        lose = Z.nezdravi([x["token"] for x in pl], p.get("midcap"))
+        pl = [x for x in pl if x["token"] not in lose]
     by_mint = {}
     for x in pl:
         by_mint.setdefault(x["token"], x)
@@ -342,13 +347,14 @@ def mcap_now(mints, now=None, p=None):
 
 def split_calls(items, key, now=None, mc=None, p=None):
     """(shown, hidden) of call items: shown = market cap now known and >= RULE_MCAP, tracked midcaps (>= TIER_LO) first,
-    otherwise in the given order; hidden = the rest (under 30k now, dead, unknown, or found staged), in the given order. key(item) ->
+    otherwise in the given order; hidden = the rest (under 30k now, dead, unknown, or kept off every list by
+    kvaliteta/zdravlje.skriveni: the quality gate, staged trading, not checked yet), in the given order. key(item) ->
     mint. Display only: the callers' statistics are computed elsewhere and never from this."""
     items = list(items or [])
     mc = mc if mc is not None else mcap_now([key(x) for x in items], now, p)
     shown, hidden = [], []
     from kvaliteta import zdravlje
-    lose = zdravlje.nezdravi([key(x) for x in items], (p or paths()).get("midcap"))   # 23.12.: looks staged now
+    lose = zdravlje.skriveni([key(x) for x in items], (p or paths()).get("midcap"), now)   # 23.12.
     for i, x in enumerate(items):
         v = mc.get(key(x))
         (shown if v and v[0] >= RULE_MCAP and key(x) not in lose else hidden).append((i, x))
@@ -357,8 +363,9 @@ def split_calls(items, key, now=None, mc=None, p=None):
 
 
 def hidden_line(n):
-    """"još N poziva na tokene koji danas vrijede ispod 30.000 $ ili nisu prošli provjeru" (unknown and dead count with them)."""
-    return f"još {n} {'poziv' if n % 10 == 1 and n % 100 != 11 else 'poziva'} na tokene koji danas vrijede ispod 30.000 $ ili nisu prošli provjeru"
+    """The folded line under a call list (unknown and dead count with them)."""
+    return (f"još {n} {'poziv' if n % 10 == 1 and n % 100 != 11 else 'poziva'} na tokene koji danas vrijede ispod "
+            "30.000 $, nisu prošli provjeru ili još nisu provjereni")
 
 
 def info(mint, p=None):

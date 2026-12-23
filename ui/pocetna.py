@@ -1128,7 +1128,8 @@ def jumped_html(now=None, d=None, n=5):
     d = d if d is not None else midcaplist.load(now)
     pl = (d.get("pumps") or [])[:n]
     if not pl:
-        return R.hint("Nijedan praćeni midcap nije skočio u zadnjih 30 dana." if d.get("tokens") else
+        return R.hint("Nijedan token koji je prošao provjeru nije skočio u zadnjih 30 dana." if d.get("pumps_skriveno") else
+                      "Nijedan praćeni midcap nije skočio u zadnjih 30 dana." if d.get("tokens") else
                       "Popis midcap tokena još se puni.")
     return (f'{tokens.MC_CSS}<div class="mc-list">' + "".join(tokens.mid_row(p, pump=p) for p in pl) + "</div>"
             + R.raw('<p class=ms-hint><a class=ms-acc href="/tokens?t=skok">Svi skokovi</a></p>'))

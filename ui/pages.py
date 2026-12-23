@@ -1482,16 +1482,21 @@ def _upz_mjesto(mint, now):
 ZDR_T = {"hr": ("Oprez", "Trgovanje izgleda namješteno", "Nije prošao provjeru",
                 "Zato ga ne prikazujemo na popisima. Ovo je ono što smo vidjeli, a ne presuda o tokenu.",
                 "Još nije provjeren", "Prvo gledamo tko trguje tokenom i tko ga drži. Dok to ne vidimo, nije ni na "
-                "jednom našem popisu."),
+                 "jednom našem popisu.", "Još nije prošao provjeru", "Zasad ga ne prikazujemo na popisima. Ovo je ono što "
+                 "smo vidjeli, a ne presuda o tokenu.", "Pratimo", "Trenutno nije na popisima",
+                 "Pratimo ga dalje i vraća se sam kad se to promijeni."),
          "en": ("Caution", "The trading looks staged", "It did not pass our check",
                 "That is why it is not on our lists. This is what we saw, not a verdict on the token.",
                 "Not checked yet", "First we look at who trades the token and who holds it. Until we see that, it is on "
-                "none of our lists.")}
+                 "none of our lists.", "It has not passed our check yet", "For now it is not on our lists. This is what we "
+                 "saw, not a verdict on the token.", "Tracked", "Not on the lists right now",
+                 "We keep following it, and it returns by itself when that changes.")}
 
 
-def zdravlje_panel(z):
+def zdravlje_panel(z, prvo=""):
     """23.12. (vlasnik: only checked, healthy tokens): the first panel of a token the health rule found unhealthy, or has
-    not checked yet: what we saw, in words, in both languages (CSS shows one). "" for any other token."""
+    not checked yet: what we saw, in words, in both languages (CSS shows one). "" for any other token. prvo: a stronger
+    warning (a rug, a failed safety check) that stays the first line of the panel."""
     from kvaliteta import zdravlje as Z
     if not z or z.get("ishod") not in (Z.NEZDRAV, Z.NEPROVJEREN):
         return ""
@@ -1502,11 +1507,22 @@ def zdravlje_panel(z):
             r = (f'<div class="ms-lbl">{R_dot("bad")}{t[0]}</div><div class="ms-name">'
                  f'{t[1] if z.get("kod") == Z.NAMJESTENO else t[2]}</div><ul class="tkp-zd">'
                  + "".join(f"<li>{esc(x)}</li>" for x in Z.recenice(z, j)) + f"</ul><p>{t[3]}</p>")
+        elif z.get("znakovi"):   # one fact that is not enough to call it unhealthy, and too much to show it
+            r = (f'<div class="ms-lbl">{R_dot("warn")}{t[0]}</div><div class="ms-name">{t[6]}</div><ul class="tkp-zd">'
+                 + "".join(f"<li>{esc(x)}</li>" for x in Z.recenice(z, j)) + f"</ul><p>{t[7]}</p>")
         else:
             r = f'<div class="ms-lbl">{R_dot("warn")}{t[0]}</div><div class="ms-name">{t[4]}</div><p>{t[5]}</p>'
         out.append(f"<div class=tkx-{j} lang={j} translate=no>{r}</div>")
     return ('<style>.tkp-zd{margin:8px 0 0;padding-left:20px;font-size:17px;line-height:1.45}.tkp-zd li{margin:4px 0}'
-            '</style><div class="ms-panel ms-verdict tkp-v" role=note id=tkp-oprez>' + "".join(out) + "</div>")
+            '</style><div class="ms-panel ms-verdict tkp-v" role=note id=tkp-oprez>'
+            + (f'<p class="tkp-rug"><b>{esc(prvo)}</b></p>' if prvo else "") + "".join(out) + "</div>")
+
+
+def vrata_panel(st):
+    """A member the quality gate keeps off the lists: the reason in words, in both languages, never "on our list"."""
+    return ('<div class="ms-panel ms-verdict tkp-v" id=tkp-vrata>' + "".join(
+        f'<div class=tkx-{j} lang={j} translate=no><div class="ms-lbl">{ZDR_T[j][8]}</div><div class="ms-name">{ZDR_T[j][9]}'
+        f'</div><p>{esc(st[j])} {ZDR_T[j][10]}</p></div>' for j in ("hr", "en")) + "</div>")
 
 
 def R_dot(kind):
@@ -1667,6 +1683,11 @@ def token(mint, qs):
              f'<div class="tkp-s">{sub}</div></div>{right}</div>')
 
     # verdict panel, buttons, outside sites
+    vst, vrata_kod = {}, None
+    if tracked and not analysed:   # 24.12.: a member the quality gate hides is on no list, so the page must not say it is
+        from kvaliteta import vrata as _vr
+        vst = _vr.stanje(mint)
+        vrata_kod = vst["kod"] if vst["kod"] in _vr.KODOVI else None
     if analysed:
         word, kind = narrative.token_verdict(conf, mcap_now, rug["verdict"] if rug else None, locked,
                                              (top or {}).get("verdict"), h1, zone_x)
@@ -1682,6 +1703,8 @@ def token(mint, qs):
                + _toc.line("sansa", confidence.level(sn)[0], "Šansa za skok"))
         panel = (f'<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">{lbl}</div>{acc}<div class="ms-name">{esc(word)}</div>'
                  f'<p>{esc(sentence)}</p><div class="tkp-go"><b>Za:</b> {zt} <b>Protiv:</b> {pt}</div></div>')
+    elif tracked and vrata_kod:
+        panel = vrata_panel(vst)
     elif tracked:
         panel = ('<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">Pratimo</div><div class="ms-name">'
                  'Na popisu midcap tokena</div><p>Pratimo ga na popisu midcap tokena (od 2 M $): vrijednost, skokovi i '
@@ -1701,13 +1724,18 @@ def token(mint, qs):
     try:   # 23.12.: a token that looks staged opens with what we saw, and nothing here invites to buy it
         from kvaliteta import zdravlje as _zdr
         zdr = _zdr.stanje(mint)
-        zpanel = zdravlje_panel(zdr)
+        prvo = ""
+        if zdr and zdr["ishod"] == _zdr.NEZDRAV and why_bad:   # a rug or a failed safety check stays the first thing said
+            prvo = why_bad.rstrip(".") + "."
+            if locked and "zaključana" not in why_bad:
+                prvo += f" Kupnja je zaključana: {locked}."
+        zpanel = zdravlje_panel(zdr, prvo)
         nezdrav = bool(zpanel) and zdr["ishod"] == _zdr.NEZDRAV
     except Exception as e:  # noqa: BLE001 - the page then stays as it was
         print(f"zdravlje: {type(e).__name__}: {e}"[:200])
         zpanel, nezdrav = "", False
     if zpanel:
-        panel = zpanel if nezdrav or not analysed else zpanel + panel
+        panel = zpanel if nezdrav or not analysed else panel + zpanel if why_bad else zpanel + panel
     buy_txt = (f"Kupnja je zaključana: {locked}." if locked else buy_line())
     if small_untracked or nezdrav:
         actions = ('<div class="tkp-btns">'
@@ -1794,7 +1822,7 @@ def token(mint, qs):
         vise.append(_tz.token_html(mint))
     except Exception as e:  # noqa: BLE001 - the token page stays up without it
         print(f"trziste: {type(e).__name__}: {e}"[:200])
-    b.append(_tsr.vise_app_html("".join(vise), opened))
+    b.append(_tsr.vise_app_html("".join(vise), opened, ocjena=not nezdrav))
     try:   # 15.11.: the token page's sections, fresh (tokenstranice/, ui/tokenstranica.py) + link to the public page
         b.append(_tsr.private_html(mint, qs, tview, bondanje=not _bond, oprez=nezdrav))
     except Exception as e:  # noqa: BLE001 - the token page stays up without them

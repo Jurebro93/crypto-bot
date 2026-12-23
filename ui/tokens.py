@@ -583,7 +583,8 @@ def answer(d, now=None):
     s = (f"Pratimo {R.num(n)} {plural(n, 'token', 'tokena', 'tokena')}: {R.num(n15)} vrijedi 15 M $ ili više, "
          f"{R.num(n2)} između 2 i 15 M $.")
     if k == 0:
-        s += " U zadnjih 7 dana nijedan nije skočio."
+        s += (" U zadnjih 7 dana nije skočio nijedan token koji je prošao provjeru." if d.get("pumps_skriveno") else
+              " U zadnjih 7 dana nijedan nije skočio.")
     elif k == 1:
         s += " U zadnjih 7 dana skočio je jedan."
     else:
@@ -893,7 +894,8 @@ def _rodjen(toks, now=None):
             if z.get("created_floor"):
                 continue
             zts = _coin_ts(z.get("created"))
-            if zts and 0 < zts <= now and (ts is None or zts < ts):
+            grad = (t.get("zdravlje") or {}).get("grad")   # 24.12.: the day it left the bonding curve wins (zdravlje.rodjenje)
+            if zts and 0 < zts <= now and (ts is None or zts < ts) and not grad:
                 ts = zts
         if ts:
             out[mint] = ts
@@ -924,15 +926,15 @@ def novi_popis(d, now=None, promet=None):
 
 
 def skriveno_html(sk):
-    """"N tokena skriveno jer izgledaju namješteno ili još nisu provjereni.", opening the reasons by kind (counts
+    """"N tokena skriveno jer nisu prošli provjeru ili još nisu provjereni.", opening the reasons by kind (counts
     only, no names). sk: the hidden tokens of midcaplist.load(); "" when there are none."""
     from kvaliteta import zdravlje as Z
     n = len(sk or ())
     if not n:
         return ""
     po = {k: sum(1 for x in sk if x["kod"] == k) for k in Z.KODOVI}
-    recenica = (f"{n} token skriven jer izgleda namješteno ili još nije provjeren." if n % 10 == 1 and n % 100 != 11 else
-                f"{n} {plural(n, '', 'tokena skrivena', 'tokena skriveno')} jer izgledaju namješteno ili još nisu provjereni.")
+    recenica = (f"{n} token skriven jer nije prošao provjeru ili još nije provjeren." if n % 10 == 1 and n % 100 != 11 else
+                f"{n} {plural(n, '', 'tokena skrivena', 'tokena skriveno')} jer nisu prošli provjeru ili još nisu provjereni.")
     li = "".join(f"<li><span>{esc(Z.razlog(k))}</span> <b>{v}</b></li>" for k, v in po.items() if v)
     return (f'<details class="mc-skr"><summary>{esc(recenica)}</summary><ul>{li}</ul>'
             '<p>Vraćaju se sami kad prođu provjeru.</p></details>')
@@ -977,7 +979,8 @@ def page(qs, now=None, d=None, raspon=None):
         if sk:   # 23.12.: said once, so the list does not look complete
             after = ('<p class="ms-hint">Ovdje su samo tokeni koje sada pratimo i koji su prošli provjeru. '
                      f'Skokova drugih tokena, koje ne prikazujemo: {R.num(sk)}.</p>')
-        empty = (f"U zadnjih {midcaplist.PUMP_LIST_DAYS} dana nijedan praćeni token nije skočio."
+        empty = (f"Nijedan token koji je prošao provjeru nije skočio u zadnjih {midcaplist.PUMP_LIST_DAYS} dana." if sk else
+                 f"U zadnjih {midcaplist.PUMP_LIST_DAYS} dana nijedan praćeni token nije skočio."
                  if toks else "Još nema skokova: prvo se mora napuniti popis tokena.")
     elif tab == "novi":
         from kvaliteta import zdravlje as Z
@@ -985,13 +988,15 @@ def page(qs, now=None, d=None, raspon=None):
                  for x, rod, zasto in novi_popis(d, now)]
         if items:
             lead = ('<p class="mc-lead">Mlađi tokeni koji su prošli našu provjeru. Prvi su oni kojima promet traje.</p>'
-                    '<p class="ms-sub">Tek pokrenuti tokeni kojima promet traje češće su živi i nakon 7 dana, ali većina '
-                    'novih tokena ipak padne. Ovo nije financijski savjet.</p>')
+                    '<p class="ms-sub">Većina novih tokena ipak padne. Ovo nije financijski savjet.</p>')
         head = head5.format("Token")
-        empty = ("Danas nema novih tokena koji su prošli provjeru." if d.get("provjera") else
-                 "Provjera novih tokena još traje." if toks else answer(d, now))
-        after = skriveno_html([x for x in d.get("skriveni") or () if (x.get("mcap") or 0) >= midcaplist.TIER_LO
-                               and (not x.get("created_ts") or Z.mlad(x["created_ts"], now))])
+        sk = [x for x in d.get("skriveni") or () if (x.get("mcap") or 0) >= midcaplist.TIER_LO
+              and (not x.get("created_ts") or Z.mlad(x["created_ts"], now))]
+        # "none passed" is a result: said only when every young token has a verdict
+        ceka = not d.get("provjera") or any(x["kod"] == Z.NEPROVJERENO for x in sk)
+        empty = (answer(d, now) if not toks and not sk else "Provjera novih tokena još traje." if ceka else
+                 "Danas nema novih tokena koji su prošli provjeru.")
+        after = skriveno_html(sk)
     else:   # "najveci": what the two old size tabs showed, as one list
         sel = sorted((x for x in toks if x.get("tier") in ("15", "2")), key=lambda x: -(x.get("mcap") or 0))
         items = [mid_row(x) for x in sel]

@@ -1,10 +1,10 @@
 [
  {
   "datum": "2026-12-24",
-  "naslov": "Na popisima su samo provjereni tokeni",
-  "tekst": "Neki novi tokeni izgledaju kao da ih trguje puno ljudi, a zapravo to radi nekoliko povezanih novčanika. Zato sada za svaki mlađi token prvo pogledamo tko ga kupuje i tko ga drži. Tokene kod kojih trgovanje izgleda namješteno i one koje još nismo provjerili više ne prikazujemo na popisima. Popis Novi pokazuje samo provjerene tokene, uz svaki piše kratak razlog, a na dnu koliko ih je skriveno i zašto. Ako otvoriš stranicu skrivenog tokena, na vrhu piše što smo vidjeli. Provjera ne znači da će token rasti: većina novih tokena ipak padne. Nije financijski savjet.",
-  "naslov_en": "Only checked tokens are on the lists",
-  "tekst_en": "Some new tokens look as if many people trade them, while a few connected wallets do it all. So for every younger token we now first look at who buys it and who holds it. Tokens whose trading looks staged, and those we have not checked yet, are no longer shown on the lists. The New list shows only checked tokens, each with a short reason, and at the bottom how many are hidden and why. If you open the page of a hidden token, the top says what we saw. Passing the check does not mean a token will rise: most new tokens still fall. Not financial advice."
+  "naslov": "Mlađi Solana tokeni na našim popisima prvo prolaze provjeru",
+  "tekst": "Kod nekih novih tokena mnogo velikih novčanika drži gotovo jednak iznos, a običnih kupaca gotovo nema. Takvo trgovanje izgleda namješteno. Zato za mlađe Solana tokene prvo gledamo tko ih kupuje i tko ih drži. One koji ne prođu i one koje još nismo provjerili ne prikazujemo na popisima Novi, Najveći, U rasponu i Skočili ni na Pregledu. Na popisu Novi uz svaki token piše kratak razlog, a na dnu koliko ih je skriveno i zašto. Na stranici tokena koji nije prošao na vrhu piše što smo vidjeli. Za starije tokene, BNB i stranicu Tržište ova provjera ne vrijedi. Prolaz ne znači da će token rasti: većina novih tokena ipak padne. Nije financijski savjet.",
+  "naslov_en": "Younger Solana tokens are checked before they reach our lists",
+  "tekst_en": "With some new tokens, many of the largest wallets hold almost the same amount and there are almost no ordinary buyers. Trading like that looks staged. So for younger Solana tokens we first look at who buys them and who holds them. Those that do not pass, and those we have not checked yet, are not shown on the New, Biggest, In range and Jumped lists or on the Overview. On the New list each token has a short reason, and the bottom says how many are hidden and why. The page of a token that did not pass says at the top what we saw. This check does not cover older tokens, BNB or the Market page. Passing does not mean a token will rise: most new tokens still fall. Not financial advice."
  },
  {
   "datum": "2026-12-23",
