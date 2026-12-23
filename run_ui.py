@@ -769,6 +769,8 @@ class Handler(BaseHTTPRequestHandler):
             k, _, v = part.strip().partition("=")
             if k == i18n.COOKIE and v in ("hr", "en"):
                 self.lang = v
+        if self.asistent:   # 23.12.: no cookie next to the key; this header reads the app as an English user does
+            self.lang = "en" if self.headers.get("X-Memesonar-Jezik") == "en" else "hr"
         i18n.LANG.set(self.lang)
 
     def do_GET(self):
@@ -2006,12 +2008,19 @@ class Handler(BaseHTTPRequestHandler):
         from ui import register
         n = int(self.headers.get("Content-Length") or 0)
         form = dict(parse_qsl(self.rfile.read(min(n, 10_000)).decode("utf-8", "replace")))
+        self._set_lang()   # 23.12.: an invited person who came in English (/jezik?l=en) reads the reason in English too
         name, err = register.post(form, list(PLAYERS_NAMES()) + [VIEWER])
         if err:
             time.sleep(1)   # slows down guessing invite links
             return self._send(400, register.page_html({"k": form.get("k", ""), "name": form.get("name", ""),
                                                           "email": form.get("email", "")}, err)
                               .encode("utf-8"))
+        if self.lang == "en":   # and keeps it on every device
+            try:
+                from league import profiles
+                profiles.set_lang(name, "en")
+            except Exception:  # noqa: BLE001  the cookie still holds
+                pass
         pagecache.clear()
         _note_visit(name, "/registracija")   # 19.11.: registering is a visit
         secure = _secure_flag(self.headers)
