@@ -521,10 +521,51 @@ def _local(p):
     return k, v, (lambda t: _TAGTOK.sub(lambda m: re.sub(r"\d+", lambda d: to_old[d.group(0)], m.group(0)), t))
 
 
+def _dot_parts(raw):
+    """raw cut at " · " where no placeholder pair is open: "LAURA · osjetan rast u 2 min" has a name and a phrase."""
+    out, cur, depth = [], "", 0
+    for part in _TAGTOK.split(raw):
+        if _TAGTOK.fullmatch(part):
+            depth += 1 if re.fullmatch(r"<\d+>", part) else -1 if part.startswith("</") else 0
+            cur += part
+        elif depth:
+            cur += part
+        else:
+            first, *more = re.split(r"\s+·\s+", part)
+            cur += first
+            for p in more:
+                out.append(cur)
+                cur = p
+    out.append(cur)
+    return [p.strip() for p in out] if all(p.strip() for p in out) else [raw]
+
+
+def _by_dots(parts):
+    """23.12.: a line of facts joined by " · ", each part looked up on its own, so one entry serves every token, wallet
+    and account. A lone word nobody translated is a name and stays; any other missing part is queued -> None."""
+    done, missing = [], False
+    for p in parts:
+        k, v, back = _local(p)
+        if v is not None:
+            done.append(back(v))
+        elif not k or " " not in _PH.sub("", p).strip():
+            done.append(p)
+        else:
+            m = re.match(r"(?:<\d+/>[.!?]\s+)+", p)     # "<1/>. Source: <2/>.": the element ends the sentence before
+            v2, back2 = _local(p[m.end():])[1:] if m else (None, None)
+            whole = m.group(0) + back2(v2) if v2 is not None else _by_sentences(p, k)
+            missing = missing or whole is None
+            done.append(whole)
+    return None if missing else " · ".join(done)
+
+
 def _by_sentences(raw, key):
     """The translation of `raw` put together from its sentences (each looked up on its own, placeholders renumbered
     from 1 so the same sentence matches on every page), or None: then the missing sentences are queued (or raw as a
     whole when it does not split)."""
+    dots = _dot_parts(raw.strip())
+    if len(dots) > 1:
+        return _by_dots(dots)
     pieces = _pieces(raw.strip())
     if len(pieces) == 1:
         _queue(key)

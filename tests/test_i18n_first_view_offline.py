@@ -60,6 +60,21 @@ class Sentences(Base):
         self.assertIn("<p>The first sentence is here. The second sentence 5 times.</p>", out)
         self.assertEqual(i18n.last_missing(), 0)
 
+    def test_line_of_facts_part_by_part(self):
+        i18n._static.update({"pumpa u {0} min": "pump in {0} min", "<1>pumpa u {0} min</1>": "<1>pump in {0} min</1>",
+                              "Izvor za cijene: <1/>.": "Source for prices: <1/>."})
+        self.assertEqual(i18n.translate("<p>LAURA · pumpa u 5 min</p>"), "<p>LAURA · pump in 5 min</p>")
+        self.assertEqual(i18n.translate("<p>pumpa u 5 min · <b>pumpa u 7 min</b></p>"),
+                         "<p>pump in 5 min · <b>pump in 7 min</b></p>")
+        out = i18n.translate('<p><a href="/a">A</a> · <a href="/b">B</a>. Izvor za cijene: <a href="/c">C</a>.</p>')
+        self.assertEqual(out, '<p><a href="/a">A</a> · <a href="/b">B</a>. Source for prices: <a href="/c">C</a>.</p>')
+
+    def test_line_with_an_unknown_part_stays_whole_and_queues_that_part(self):
+        i18n._static["pumpa u {0} min"] = "pump in {0} min"
+        page = "<p>pumpa u 5 min · nešto posve novo</p>"
+        self.assertEqual(i18n.translate(page), page)
+        self.assertEqual(list(i18n._pending), ["nešto posve novo"])
+
     def test_only_the_missing_sentence_is_queued(self):
         i18n.translate("<p>Prva rečenica je ovdje. Treća rečenica je nova.</p>")
         self.assertEqual(list(i18n._pending), ["Treća rečenica je nova."])

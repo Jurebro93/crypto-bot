@@ -66,10 +66,8 @@ MAIN_MISSING = {
                "<1/>: koliko pump.fun, letsbonk i bags tokena živi {0} h, {1} h i {2} dana nakon bondanja."},
     "bnb": {"<1></1>Solana"},
     "pod": set(),
-    "hint": {"Kopirljiv:", "Sve brojke u tablici", "Zarada je njegova, na lancu, ne naša kopija. <1/> · <2/>",
+    "hint": {"Kopirljiv:", "Sve brojke u tablici",
              "drži {0}+ min, do {1} tradeova dnevno, nije bot ni sniper.",
-             "ne trguje prebrzo ni prečesto, nije bot ni sniper.",
-             "u plusu na starijim tradeovima i opet na novijima koje odabir nije vidio.",
              "u plusu na {0}+ zatvorenih prije reza od {1} dana (pola ili više u plusu) i opet u plusu poslije njega."},
 }
 
