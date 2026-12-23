@@ -44,6 +44,8 @@ Sources (all free, keyless; every one independent: one failing source never stop
                  the year is in; the maps go to kv "likv_karta"
   hourly         btcminuta: 23.12. "Bitcoin in a minute" (makrosit/btcminuta.py): what carried BTC's last move; one
                  request (Binance spot 1 h candles) plus one a day (daily candles); the rest is already stored
+  hourly         zakljucak: 23.12. one conclusion from all of the above (makrosit/zakljucak.py): local data and at most 10
+                 calls of a cheap AI model a day (own cap), a new text every 6 h or when BTC's last move changed its kind
   live           Binance and Bybit liquidations over their websockets: a separate long-running job (run_makro.py ws,
                  makrosit/wsliq.py), hourly sums only
 Fear & Greed and BTC prices are already in market.db (run_market.py): read there, never fetched again here.
@@ -231,6 +233,11 @@ def _likv():
 def _btcm():
     from makrosit import btcminuta
     return btcminuta
+
+
+def _zaklj():
+    from makrosit import zakljucak
+    return zakljucak
 
 
 def _novac():
@@ -1005,6 +1012,7 @@ SOURCES = {
     "likv": (H, False, lambda now, con: _likv().src_likv(now, con), True),         # liquidation map (17.12.)
     "btcminuta": (H, False, lambda now, con: _btcm().src_btcminuta(now, con), True),   # BTC's day in one report (23.12.)
     "novac": (D, True, lambda now, con: _novac().src_novac(now, con), True),       # M2 / M3 / BTC months (17.12.)
+    "zakljucak": (H, False, lambda now, con: _zaklj().src_zakljucak(now, con), True),   # up or down, and why (23.12.)
     "likv_test": (D, True, lambda now, con: _likv().src_likv_test(now, con), True),  # the map's history test
     "odbijanje": (D, True, lambda now, con: _odb().src_odbijanje(now, con), True),  # BTC / ETH bounces (18.12.)
     "korel": (D, True, src_korel, True),                # correlations, nightly (makrosit/korelacije.py), last

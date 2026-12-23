@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-23",
+  "naslov": "Spot ili leverage i kamo bi tržište moglo",
+  "tekst": "Na vrhu početnog ekrana sada odmah piše je li Bitcoin pokrenula prava kupnja (spot) ili posuđeni novac (leverage), uz jednostavnu sliku. Prebrojili smo i što je u prošlosti dolazilo poslije: dosad se nije pokazalo da vrsta pokreta mijenja nastavak, a veliki coini gotovo uvijek idu zajedno s Bitcoinom. Ispod toga AI iz svih podataka ukratko kaže bi li tržište moglo gore ili dolje i zašto. Mjerimo koliko često pogađa. Nije financijski savjet.",
+  "naslov_en": "Spot or leverage, and where the market could go",
+  "tekst_en": "The top of the home screen now says at once whether Bitcoin was moved by real buying (spot) or borrowed money (leverage), with a simple picture. We also counted what came next in the past: so far the kind of move has not been shown to change it, and the big coins almost always move together with Bitcoin. Below that, AI sums up all the data in a few words: could the market go up or down, and why. We measure how often it is right. Not financial advice."
+ },
+ {
+  "datum": "2026-12-23",
   "naslov": "Kupnje i prodaje oko pumpi čitamo izravno sa Solane",
   "tekst": "Tko je kupio prije pumpe i prodao u nju sada se čita iz samih transakcija na Solani. Pumpe koje noćna analiza ne stigne pročitati dovršavaju se tijekom dana.",
   "naslov_en": "Trades around pumps now come straight from Solana",

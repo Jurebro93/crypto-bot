@@ -1247,9 +1247,11 @@ def trio(now=None, p=None):
 
 
 def btc_blok(now=None):
-    """23.12. (vlasnik: "ovakav mini report želim vidjeti kada se prijavim u app"): the first card, for every role."""
-    from ui import btcminuta
-    return btcminuta.app_html(now=now)
+    """23.12. (vlasnik: "ovakav mini report želim vidjeti kada se prijavim u app"): the first card, for every role; in it,
+    right under "spot or leverage?", the conclusion from all the data (ui/zakljucak.py, "želim da AI iz svih podataka koje
+    imamo na početnom ekranu donese nekakav zaključak"), so a phone shows both without scrolling. Only in the app."""
+    from ui import btcminuta, zakljucak
+    return btcminuta.app_html(now=now, after=_safe("zaključak", lambda: zakljucak.parts(now=now)))
 
 
 def page(qs=None, now=None):
@@ -1264,7 +1266,7 @@ def page(qs=None, now=None):
     Launchpadi), each one tap; the fresh blocks follow at once.
     9.12. (POCETNA, vlasnik: "Moze oboje napravi odmah"): under the four links the home page's three blocks (trio():
     in a range now, the fresh influencer calls, the market today), then the remaining fresh blocks and the rest.
-    23.12.: the first card is "Bitcoin u minuti" (btc_blok); only the one-line notice of open real money stays above."""
+    23.12.: the first card is "Bitcoin u minuti" (btc_blok) with the conclusion from all the data in it; only the one-line notice of open real money stays above."""
     from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R
     now = now or time.time()
     t = now

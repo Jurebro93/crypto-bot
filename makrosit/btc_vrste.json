@@ -1,0 +1,257 @@
+{
+ "made": "2026-12-22",
+ "from": "2020-09-01",
+ "coins": 16,
+ "source": "Binance: spot 1 h candles and open interest of the BTCUSDT perpetual",
+ "definition": "big = the events of btcpovijest.py, wide = the same with 3 %; the kind by the live card's rules on what was known in the hour the move became known (btcminuta._verdict without liquidations; closing = unclear and open interest down 2 % or more), over the live card's window, or over the event's own 3 hours where the card would still have told another move (own_hours: in how many); up24 / up7: BTC higher that long after the event's hour, alt24 / alt7: the basket of big coins",
+ "up": {
+  "with": [
+   50,
+   51
+  ],
+  "differs": false,
+  "own_hours": {
+   "big": 18,
+   "wide": 78
+  },
+  "big": {
+   "all": {
+    "n": 51,
+    "up24": 28,
+    "up7": 31,
+    "alt24": 32,
+    "alt7": 33
+   },
+   "spot": {
+    "n": 7,
+    "up24": 5,
+    "up7": 5,
+    "alt24": 4,
+    "alt7": 4
+   },
+   "mixed": {
+    "n": 5,
+    "up24": 4,
+    "up7": 4,
+    "alt24": 5,
+    "alt7": 4
+   },
+   "leverage": {
+    "n": 15,
+    "up24": 6,
+    "up7": 7,
+    "alt24": 8,
+    "alt7": 7
+   },
+   "closing": {
+    "n": 16,
+    "up24": 10,
+    "up7": 11,
+    "alt24": 10,
+    "alt7": 11
+   },
+   "unclear": {
+    "n": 8,
+    "up24": 3,
+    "up7": 4,
+    "alt24": 5,
+    "alt7": 7
+   }
+  },
+  "wide": {
+   "all": {
+    "n": 190,
+    "up24": 105,
+    "up7": 107,
+    "alt24": 103,
+    "alt7": 105
+   },
+   "spot": {
+    "n": 21,
+    "up24": 14,
+    "up7": 12,
+    "alt24": 10,
+    "alt7": 11
+   },
+   "mixed": {
+    "n": 22,
+    "up24": 10,
+    "up7": 13,
+    "alt24": 9,
+    "alt7": 10
+   },
+   "leverage": {
+    "n": 38,
+    "up24": 21,
+    "up7": 24,
+    "alt24": 21,
+    "alt7": 24
+   },
+   "closing": {
+    "n": 46,
+    "up24": 25,
+    "up7": 27,
+    "alt24": 27,
+    "alt7": 27
+   },
+   "unclear": {
+    "n": 63,
+    "up24": 35,
+    "up7": 31,
+    "alt24": 36,
+    "alt7": 33
+   }
+  }
+ },
+ "down": {
+  "with": [
+   50,
+   50
+  ],
+  "differs": false,
+  "own_hours": {
+   "big": 10,
+   "wide": 59
+  },
+  "big": {
+   "all": {
+    "n": 50,
+    "up24": 32,
+    "up7": 28,
+    "alt24": 34,
+    "alt7": 30
+   },
+   "spot": {
+    "n": 17,
+    "up24": 12,
+    "up7": 9,
+    "alt24": 12,
+    "alt7": 10
+   },
+   "mixed": {
+    "n": 1,
+    "up24": 0,
+    "up7": 0,
+    "alt24": 0,
+    "alt7": 0
+   },
+   "leverage": {
+    "n": 11,
+    "up24": 7,
+    "up7": 4,
+    "alt24": 8,
+    "alt7": 7
+   },
+   "closing": {
+    "n": 16,
+    "up24": 11,
+    "up7": 11,
+    "alt24": 11,
+    "alt7": 9
+   },
+   "unclear": {
+    "n": 5,
+    "up24": 2,
+    "up7": 4,
+    "alt24": 3,
+    "alt7": 4
+   }
+  },
+  "wide": {
+   "all": {
+    "n": 180,
+    "up24": 100,
+    "up7": 99,
+    "alt24": 113,
+    "alt7": 106
+   },
+   "spot": {
+    "n": 55,
+    "up24": 32,
+    "up7": 32,
+    "alt24": 34,
+    "alt7": 31
+   },
+   "mixed": {
+    "n": 11,
+    "up24": 3,
+    "up7": 4,
+    "alt24": 5,
+    "alt7": 6
+   },
+   "leverage": {
+    "n": 26,
+    "up24": 13,
+    "up7": 13,
+    "alt24": 15,
+    "alt7": 17
+   },
+   "closing": {
+    "n": 40,
+    "up24": 23,
+    "up7": 24,
+    "alt24": 23,
+    "alt7": 22
+   },
+   "unclear": {
+    "n": 48,
+    "up24": 29,
+    "up7": 26,
+    "alt24": 36,
+    "alt7": 30
+   }
+  }
+ },
+ "day": {
+  "spot_same": [
+   0.428,
+   0.387,
+   0.469
+  ],
+  "spot_next": [
+   0.031,
+   -0.003,
+   0.065
+  ],
+  "oi_same": [
+   0.189,
+   0.123,
+   0.256
+  ],
+  "oi_next": [
+   -0.043,
+   -0.09,
+   0.006
+  ],
+  "fund_same": [
+   0.077,
+   0.011,
+   0.144
+  ],
+  "fund_next": [
+   -0.001,
+   -0.072,
+   0.068
+  ],
+  "perp_same": [
+   0.589,
+   0.548,
+   0.632
+  ],
+  "perp_next": [
+   0.045,
+   0.008,
+   0.089
+  ],
+  "alts_same": [
+   0.802,
+   0.771,
+   0.829
+  ],
+  "alts_next": [
+   -0.038,
+   -0.096,
+   0.018
+  ]
+ }
+}
