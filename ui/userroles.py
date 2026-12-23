@@ -104,6 +104,8 @@ def page(qs, who, env_names, viewer):
                     f"<b>{esc(ago((seen.get(name.lower()) or {}).get('last_ts')))}</b></span></div>{ctl}</div>")
     b.append(f"<h2>Svi korisnici ({len(rows)})</h2>" + "".join(rows))
     b.append(_removed_block(izbaceni.rows()))
+    from ui import asistent
+    b.append(asistent.html())   # 22.12.: the assistant's access and its last uses; "" while there is none
     return "Korisnici i uloge", "".join(b)
 
 
