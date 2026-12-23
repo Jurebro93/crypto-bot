@@ -3,7 +3,7 @@
  "from": "2020-09-01",
  "coins": 16,
  "source": "Binance: spot 1 h candles and open interest of the BTCUSDT perpetual",
- "definition": "big = the events of btcpovijest.py, wide = the same with 3 %; the kind from the event's own 3 hours (btcminuta._verdict without liquidations; closing = unclear and open interest down 2 % or more); up24 / up7: BTC higher that long after the event's hour, alt24 / alt7: the basket of big coins",
+ "definition": "big = the events of btcpovijest.py, wide = the same with 3 %; the kind as the live card tells it in the hour the move became known (btcminuta._verdict without liquidations; closing = unclear and open interest down 2 % or more); up24 / up7: BTC higher that long after the event's hour, alt24 / alt7: the basket of big coins",
  "up": {
   "with": [
    50,
@@ -19,39 +19,39 @@
     "alt7": 33
    },
    "spot": {
-    "n": 9,
-    "up24": 6,
-    "up7": 6,
-    "alt24": 5,
-    "alt7": 5
-   },
-   "mixed": {
-    "n": 5,
-    "up24": 2,
-    "up7": 4,
+    "n": 7,
+    "up24": 5,
+    "up7": 5,
     "alt24": 4,
     "alt7": 4
    },
-   "leverage": {
-    "n": 10,
-    "up24": 6,
+   "mixed": {
+    "n": 5,
+    "up24": 4,
     "up7": 4,
-    "alt24": 7,
-    "alt7": 6
+    "alt24": 5,
+    "alt7": 4
    },
-   "closing": {
+   "leverage": {
     "n": 15,
-    "up24": 8,
-    "up7": 10,
-    "alt24": 7,
-    "alt7": 10
-   },
-   "unclear": {
-    "n": 12,
     "up24": 6,
     "up7": 7,
-    "alt24": 9,
-    "alt7": 8
+    "alt24": 8,
+    "alt7": 7
+   },
+   "closing": {
+    "n": 16,
+    "up24": 10,
+    "up7": 11,
+    "alt24": 10,
+    "alt7": 11
+   },
+   "unclear": {
+    "n": 8,
+    "up24": 3,
+    "up7": 4,
+    "alt24": 5,
+    "alt7": 7
    }
   },
   "wide": {
@@ -63,39 +63,39 @@
     "alt7": 105
    },
    "spot": {
-    "n": 27,
-    "up24": 18,
-    "up7": 15,
-    "alt24": 11,
-    "alt7": 12
+    "n": 21,
+    "up24": 14,
+    "up7": 12,
+    "alt24": 10,
+    "alt7": 11
    },
    "mixed": {
-    "n": 23,
+    "n": 22,
     "up24": 10,
-    "up7": 16,
-    "alt24": 8,
-    "alt7": 14
+    "up7": 13,
+    "alt24": 9,
+    "alt7": 10
    },
    "leverage": {
-    "n": 32,
-    "up24": 17,
-    "up7": 21,
-    "alt24": 18,
-    "alt7": 20
+    "n": 38,
+    "up24": 21,
+    "up7": 24,
+    "alt24": 21,
+    "alt7": 24
    },
    "closing": {
-    "n": 47,
-    "up24": 26,
-    "up7": 25,
-    "alt24": 29,
+    "n": 46,
+    "up24": 25,
+    "up7": 27,
+    "alt24": 27,
     "alt7": 27
    },
    "unclear": {
-    "n": 61,
-    "up24": 34,
-    "up7": 30,
-    "alt24": 37,
-    "alt7": 32
+    "n": 63,
+    "up24": 35,
+    "up7": 31,
+    "alt24": 36,
+    "alt7": 33
    }
   }
  },
@@ -114,39 +114,39 @@
     "alt7": 30
    },
    "spot": {
+    "n": 17,
+    "up24": 12,
+    "up7": 9,
+    "alt24": 12,
+    "alt7": 10
+   },
+   "mixed": {
+    "n": 1,
+    "up24": 0,
+    "up7": 0,
+    "alt24": 0,
+    "alt7": 0
+   },
+   "leverage": {
+    "n": 11,
+    "up24": 7,
+    "up7": 4,
+    "alt24": 8,
+    "alt7": 7
+   },
+   "closing": {
     "n": 16,
     "up24": 11,
-    "up7": 8,
+    "up7": 11,
     "alt24": 11,
     "alt7": 9
    },
-   "mixed": {
-    "n": 3,
-    "up24": 1,
-    "up7": 0,
-    "alt24": 1,
-    "alt7": 1
-   },
-   "leverage": {
-    "n": 8,
-    "up24": 5,
-    "up7": 4,
-    "alt24": 6,
-    "alt7": 6
-   },
-   "closing": {
-    "n": 17,
-    "up24": 13,
-    "up7": 12,
-    "alt24": 12,
-    "alt7": 9
-   },
    "unclear": {
-    "n": 6,
+    "n": 5,
     "up24": 2,
     "up7": 4,
-    "alt24": 4,
-    "alt7": 5
+    "alt24": 3,
+    "alt7": 4
    }
   },
   "wide": {
@@ -158,39 +158,39 @@
     "alt7": 106
    },
    "spot": {
-    "n": 62,
-    "up24": 33,
-    "up7": 36,
-    "alt24": 39,
-    "alt7": 34
+    "n": 55,
+    "up24": 32,
+    "up7": 32,
+    "alt24": 34,
+    "alt7": 31
    },
    "mixed": {
-    "n": 14,
-    "up24": 5,
-    "up7": 7,
-    "alt24": 8,
-    "alt7": 10
+    "n": 11,
+    "up24": 3,
+    "up7": 4,
+    "alt24": 5,
+    "alt7": 6
    },
    "leverage": {
-    "n": 21,
-    "up24": 11,
-    "up7": 11,
-    "alt24": 12,
-    "alt7": 14
+    "n": 26,
+    "up24": 13,
+    "up7": 13,
+    "alt24": 15,
+    "alt7": 17
    },
    "closing": {
-    "n": 39,
-    "up24": 24,
+    "n": 40,
+    "up24": 23,
     "up7": 24,
     "alt24": 23,
-    "alt7": 24
+    "alt7": 22
    },
    "unclear": {
-    "n": 44,
-    "up24": 27,
-    "up7": 21,
-    "alt24": 31,
-    "alt7": 24
+    "n": 48,
+    "up24": 29,
+    "up7": 26,
+    "alt24": 36,
+    "alt7": 30
    }
   }
  },

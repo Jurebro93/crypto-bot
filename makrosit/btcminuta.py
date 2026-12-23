@@ -29,6 +29,7 @@ SWING_H = 12           # a move without the sudden 3 h start: at most this long 
 MOVE_MIN = 0.03        # below this the day is calm
 SPOT_STRONG, SPOT_WEAK = 0.10, 0.04      # net taker buying as a share of the volume
 KEPT_OK, KEPT_LOW = 0.7, 0.3
+GONE = 0.15            # no more than this left of the move: it is almost gone
 PAST = -0.25           # a move given back by this much more than itself: the later one is the news
 OI_UP, OI_HOT = 0.02, 0.05
 FUND_HOT, FUND_NEG = 0.0003, -0.0001     # per 8 h
@@ -90,14 +91,18 @@ def past(d, v=None):
 
 def scale(d):
     """(step, word) for the picture "leverage ... spot": step 1 (leverage) to 5 (spot), None when it cannot be told; word:
-    the verdict's name, on a calm day what carried its 24 hours ("spot_up", "spot_dn", "lev", "both", "none")."""
+    the verdict's name, on a calm day what carried its 24 hours ("spot_up", "spot_dn", either
+    with "_big" when it is strong, "lev", "both", "none")."""
     if d["kind"] != "calm":
         return {"leverage": 1, "squeeze": 2, "mixed": 3, "spot": 5}.get(d["kind"]), d["kind"]
     s, oi = d["spot"], d.get("oi")
     lev = bool(oi and oi["now"] >= OI_UP)
     if s["size"] == "none":
         return (2, "lev") if lev else (None, "none")
-    return (3, "both") if lev else (5 if s["size"] == "strong" else 4, "spot_up" if s["btc"] > 0 else "spot_dn")
+    if lev:
+        return 3, "both"
+    w = "spot_up" if s["btc"] > 0 else "spot_dn"
+    return (5, w + "_big") if s["size"] == "strong" else (4, w)
 
 
 def parse_klines(rows):

@@ -235,7 +235,8 @@ def snapshot(now=None, path=None, market_path=None):
             M["fred"] = {k: v for k, v in fr.items() if not k.startswith("_")}
             if fr.get("_dolar"):   # 6.12.: the dollar from the ECB EUR/USD rate (a proxy), labelled as such
                 M["fred_dolar"] = fr["_dolar"]
-        M["updated"] = max((v["ok_ts"] for v in st.values() if v.get("ok_ts") and not v.get("stale")), default=None)
+        M["updated"] = max((v["ok_ts"] for k, v in st.items() if k != "zakljucak" and v.get("ok_ts") and not v.get("stale")),
+                           default=None)   # zakljucak reads no market source, its row is no news
     finally:
         con.close()
     if M["fng"] and now - M["fng"][-1][0] > 2 * D + 6 * H:   # Fear & Greed is daily: older than 2 days = stale

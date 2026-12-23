@@ -209,15 +209,15 @@ def body(model, instructions, user_text, schema, name, max_output_tokens, effort
     return b
 
 
-def send(b, timeout=TIMEOUT_S):
+def send(b, timeout=TIMEOUT_S, retries=1):
     """request() with one adjustment: a model that refuses the reasoning parameter (HTTP 400 naming it) is asked
     again without it, at once (a 400 is not billed)."""
     try:
-        return request(b, timeout=timeout)
+        return request(b, timeout=timeout, retries=retries)
     except ApiError as e:
         if e.status == 400 and "reasoning" in str(e).lower() and "reasoning" in b:
             b = {k: v for k, v in b.items() if k != "reasoning"}
-            return request(b, timeout=timeout)
+            return request(b, timeout=timeout, retries=retries)
         raise
 
 
@@ -227,10 +227,12 @@ def function_calls(resp):
             for it in (resp or {}).get("output") or [] if isinstance(it, dict) and it.get("type") == "function_call"]
 
 
-def call_json(model, instructions, user_text, schema, name, max_output_tokens=4000, effort="low", timeout=TIMEOUT_S):
+def call_json(model, instructions, user_text, schema, name, max_output_tokens=4000, effort="low", timeout=TIMEOUT_S,
+              retries=1):
     """One Structured Outputs call -> {"data": parsed JSON, "usage", "model", "cost_usd"}. Raises ApiError; an
     answer that came but is not usable (incomplete, refused, not JSON) carries its usage, so its cost is still booked."""
-    resp = send(body(model, instructions, user_text, schema, name, max_output_tokens, effort), timeout=timeout)
+    resp = send(body(model, instructions, user_text, schema, name, max_output_tokens, effort), timeout=timeout,
+                retries=retries)
     return parse_json(resp, model)
 
 

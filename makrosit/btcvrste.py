@@ -12,9 +12,10 @@ from finished hours and open interest readings up to that moment only. Two thing
   closing       a name of this file: _verdict said "unclear" AND open interest fell by OI_UP or more during the move, so
                 bets were being closed. The nearest honest stand-in for a squeeze; it does NOT show that they were forced
 Kinds: spot, mixed (strong spot flow and new bets), leverage (new bets, no strong spot flow), closing, unclear, nodata.
-The card's counts (compact) take the event's OWN three hours as the window (own=False): an independent replica
-(23.12.) with its own code and downloads gives the same kind for every event then (52 + 50 of 5 %, 192 + 180 of 3 %).
-With the live card's window the counts by kind shift by a few cases; the answer is the same, and study() keeps both.
+The card's counts (compact) use the live card's own window at the hour the move became known. The kind depends on the
+window: from the event's OWN three hours only (own=False, checked by an independent replica on 23.12.) 39 of 51 jumps and
+42 of 50 falls of 5 % (163 of 190 and 154 of 180 of 3 %) get the same kind, and 12 hours later, as the live window grows,
+27, 31, 115 and 116. So the card says when the past was sorted. No window shows the kinds to differ in what came next.
 Sources (Binance, keyless): spot 1 h candles with the takers' buying, the archive's 5-minute open interest (BTC, from
 September 2020; the reading on the hour, as the live store keeps it), funding, perpetual 1 h candles.
 """
@@ -494,14 +495,13 @@ def study(d, now):
     return full
 
 
-BIG, WIDE = "D primary, kind from the event's own 3 hours", "A2 3 % in 3 h, kind from the event's own 3 hours"
+WIDE = "A 3 % in 3 h, 72 h apart"
 
 
 def differs(full, k):
     """Do the kinds differ in what came next (up after 24 h or 7 days)? Only when both samples say so after Bonferroni
     for the four questions asked (two directions x two horizons)."""
-    v = full["variants"]
-    return any(all((v[n][k]["p"].get(f) or 1) < 0.05 / 4 for n in (BIG, WIDE)) for f in ("up24", "up7"))
+    return any(all((t[k]["p"].get(f) or 1) < 0.05 / 4 for t in (full["primary"], full["variants"][WIDE])) for f in ("up24", "up7"))
 
 
 def compact(full, rows):
@@ -514,11 +514,11 @@ def compact(full, rows):
         return {"n": x["n"], "up24": x["up24"], "up7": x["up7"], "alt24": x["alt_up24"][0], "alt7": x["alt_up7"][0]}
     out = {"made": day(rows[-1][0]), "from": day(OI_FROM), "coins": len(ALTS),
            "source": "Binance: spot 1 h candles and open interest of the BTCUSDT perpetual",
-           "definition": "big = the events of btcpovijest.py, wide = the same with 3 %; the kind from the event's own 3 hours "
-                         "(btcminuta._verdict without liquidations; closing = unclear and open interest down 2 % or more); "
+           "definition": "big = the events of btcpovijest.py, wide = the same with 3 %; the kind as the live card tells it in "
+                         "the hour the move became known (btcminuta._verdict without liquidations; closing = unclear and open interest down 2 % or more); "
                          "up24 / up7: BTC higher that long after the event's hour, alt24 / alt7: the basket of big coins"}
     for k in ("up", "down"):
-        big, wide = full["variants"][BIG][k], full["variants"][WIDE][k]
+        big, wide = full["primary"][k], full["variants"][WIDE][k]
         out[k] = {"with": big["all"]["alt_with"], "differs": differs(full, k),
                   **{nm: {"all": g(t["all"]), **{x: g(t["kinds"][x]) for x in KINDS}} for nm, t in (("big", big), ("wide", wide))}}
     out["day"] = {k: e["r"] for k, e in full["corr"]["day"].items()}

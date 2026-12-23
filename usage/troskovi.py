@@ -190,11 +190,12 @@ def _x_caps():
 
 def _openai_day_cap():
     """Sum of the OpenAI day caps that run: macro influencers (makroinf day_openai_usd, its topics inside it), the token
-    pages' opinions, the council member. The critic is off (27.11.) and has its own switch."""
+    pages' opinions, the council member, the home screen's conclusion (23.12.). The critic is off (27.11.) and has its own switch."""
     total, have = 0.0, False
     for fn in (lambda: __import__("makroinf.store", fromlist=["x"]).config().get("day_openai_usd"),
                lambda: __import__("tokenstranice.misljenje", fromlist=["x"]).DAY_USD,
-               lambda: __import__("vijece.store", fromlist=["x"]).strop("openai")):
+               lambda: __import__("vijece.store", fromlist=["x"]).strop("openai"),
+               lambda: __import__("makrosit.zakljucak", fromlist=["x"]).day_usd()):
         try:
             v = fn()
             if v is not None:
@@ -430,7 +431,7 @@ def _tablica(now, path, sol_usd, rows, lt, citanje):
             r["usd_vrsta"] = "izmjereno"
             if dcap:
                 hit = sum(1 for d in week if (units(d, key) or (0, 0))[0] >= 0.95 * dcap)
-                r["strop"] = f"{_usd(dcap)} $/dan" + (" (makro, stranice tokena, vijeće)" if key == "openai" else " (vijeće)")
+                r["strop"] = f"{_usd(dcap)} $/dan" + (" (makro, stranice tokena, vijeće, zaključak)" if key == "openai" else " (vijeće)")
                 r["dosezanje_txt"] = f"dnevni strop dosegnut {hit} od {len(week)} dana" if r["tjedan"] is not None else NM
             else:
                 r["strop"] = NM
