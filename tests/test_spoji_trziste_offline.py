@@ -910,6 +910,27 @@ class AppRoles(unittest.TestCase):
                 self.assert_whole(body, (name, "en", path), opened="d=" in path)
                 self.assertIn("<summary>Market and tokens: do tokens follow the market</summary>", body)   # static pair
 
+    def test_a_role_copy_does_not_wait_for_somebody_elses_heavy_build(self):
+        """23.12.: /pregled hung 110 s although it was ready: the copy for the role queued behind the one build slot."""
+        import threading
+        import time
+        pc = self.run_ui.pagecache
+        pc.clear()
+        self.assertEqual(self.get("/trziste", "Jure")[0], 200)     # the page itself is built and kept
+        self.assertTrue(pc._build_slots.acquire(timeout=30))       # another page is being built now
+        late = threading.Timer(20, pc._build_slots.release)
+        late.start()
+        t0 = time.time()
+        try:
+            for name in ("Ana", "Ivan", "Marko"):
+                for lang in ("hr", "en"):
+                    self.assertEqual(self.get("/trziste", name, lang)[0], 200, (name, lang))
+            self.assertTrue(late.is_alive(), f"waited for the slot: {time.time() - t0:.0f} s")
+        finally:
+            if late.is_alive():
+                late.cancel()
+                pc._build_slots.release()
+
     def test_the_basic_english_view_sends_nothing_to_the_translator(self):
         """15.10, 15.11 and test 9 of section 11: the block is cut out BEFORE the translation and every new Croatian
         segment of the page is a checked-in pair, so the basic role's English view queues nothing at all."""

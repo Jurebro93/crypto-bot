@@ -73,11 +73,12 @@ class Sentences(Base):
         i18n._static.update({"skok od +{0}% na ${1}B": "jump of +{0}% to ${1}B"})
         self.assertEqual(i18n.translate("<p>skok od +1,5 % na 2,6B $</p>"), "<p>jump of +1.5% to $2.6B</p>")
 
-    def test_line_with_an_unknown_part_stays_whole_and_queues_that_part(self):
+    def test_line_with_an_unknown_part_keeps_and_queues_only_that_part(self):
         i18n._static["pumpa u {0} min"] = "pump in {0} min"
         page = "<p>pumpa u 5 min · nešto posve novo</p>"
-        self.assertEqual(i18n.translate(page), page)
+        self.assertEqual(i18n.translate(page), "<p>pump in 5 min · nešto posve novo</p>")
         self.assertEqual(list(i18n._pending), ["nešto posve novo"])
+        self.assertEqual(i18n.translate("<p>posve nova stvar · nešto posve novo</p>"), "<p>posve nova stvar · nešto posve novo</p>")
 
     def test_only_the_missing_sentence_is_queued(self):
         i18n.translate("<p>Prva rečenica je ovdje. Treća rečenica je nova.</p>")

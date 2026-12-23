@@ -1424,13 +1424,15 @@ class Handler(BaseHTTPRequestHandler):
             code, raw, gz = pagecache.get(key, lambda c=code, r=raw, g=gz: _no_pri(c, r, g), light=True)
         if self.lang != "hr" and code == 200:   # English = the (pre-rendered) Croatian page translated, as fast as it
             code, raw, gz = pagecache.get(key + (self.lang,), lambda r=raw, g=gz: english(r, g, self.lang), light=True)
+        # 23.12.: these copies are text edits of a finished page (light): behind the one build slot a visitor waited up to
+        # 150 s for somebody else's heavy page although the page itself was ready
         if AUTH and self.role != "admin":   # non-admins get a copy without the adm-only parts (audit 4.11. §4.2)
-            code, raw, gz = pagecache.get(key + (self.lang, "noadm"), lambda c=code, r=raw, g=gz: _no_admin(c, r, g))
+            code, raw, gz = pagecache.get(key + (self.lang, "noadm"), lambda c=code, r=raw, g=gz: _no_admin(c, r, g), light=True)
         elif AUTH and not _owner(self.user):   # 25.11.: an admin who is not the owner: without the own-only parts
-            code, raw, gz = pagecache.get(key + (self.lang, "noown"), lambda c=code, r=raw, g=gz: _no_owner(c, r, g))
+            code, raw, gz = pagecache.get(key + (self.lang, "noown"), lambda c=code, r=raw, g=gz: _no_owner(c, r, g), light=True)
         if AUTH and path == "/pregled" and self.role != "osnovni":   # 1.12.: the plans line only for the free role
             code, raw, gz = pagecache.get(key + (self.lang, self.role, "nofree"),
-                                          lambda c=code, r=raw, g=gz: _no_free(c, r, g))
+                                          lambda c=code, r=raw, g=gz: _no_free(c, r, g), light=True)
         self._send(code, raw, gz=gz, translated=True)
 
     EXPORTABLE = ("kol.db", "strat.db", "shadow.db", "paper.db", "hype.db", "league.db", "wallets.db", "tg.db", "market.db",
