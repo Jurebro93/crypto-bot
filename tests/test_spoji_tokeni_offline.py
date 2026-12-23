@@ -48,13 +48,18 @@ OPTION_A = ("/tokens", "/kol", "/trziste", "/vodic", "/racun")      # the approv
 # the public graduation survival link as /tokens prints it on origin/main b5c0169 (hackathon cluster: frozen)
 LONGTAIL = ('<p class="ms-hint"><a class="ms-acc" href="/hr/prezivljavanje-nakon-bondanja">Preživljavanje nakon '
             'bondanja</a>: koliko pump.fun, letsbonk i bags tokena živi 1 h, 24 h i 7 dana nakon bondanja.</p>')
-# the 12 segments this package adds, as ui/i18n cuts them from the finished HTML, with their English
+# the segments this package adds, as ui/i18n cuts them from the finished HTML, with their English
 NEW_KEYS = {
     "Najveći": "Biggest", "Novi": "New", "BNB": "BNB",
-    "Najmlađi tokeni koje pratimo, prvo najnoviji.": "The youngest tokens we track, newest first.",
-    "Starost brojimo od najstarijeg datuma koji imamo za token.": "Age is counted from the oldest date we hold for the token.",
-    "star {0} h": "{0} h old", "star {0} d": "{0} d old", "star {0} mj.": "{0} mo old", "star {0} g.": "{0} y old",
-    "Za praćene tokene još nemamo datum nastanka.": "We do not have a creation date for the tracked tokens yet.",
+    # 23.12.: the view shows only checked, healthy, younger tokens (kvaliteta/zdravlje.py)
+    "Mlađi tokeni koji su prošli našu provjeru. Prvi su oni kojima promet traje.":
+        "Younger tokens that passed our check. The ones whose trading keeps going come first.",
+    "Prošao je našu provjeru.": "It passed our check.",
+    "star {0} d": "{0} d old",
+    "Tek pokrenuti tokeni kojima promet traje češće su živi i nakon {0} dana, ali većina novih tokena ipak padne. "
+    "Ovo nije financijski savjet.": "Freshly launched tokens whose trading keeps going are more often still alive after "
+                                    "{0} days, but most new tokens still fall. This is not financial advice.",
+    "Provjera novih tokena još traje.": "The check of new tokens is still running.",
     "<1/>: tokeni koji su naglo skočili u zadnjih {0} dana.": "<1/>: tokens that jumped sharply in the last {0} days.",
     "BNB Chain novčanici": "BNB Chain wallets",
 }
@@ -76,6 +81,11 @@ def tok(mint, sym, mcap, **kw):
          "c24": 2.0, "tier": midcaplist.tier(mcap), "pump": None, "fdv_only": False, "created_ts": None}
     t.update(kw)
     return t
+
+
+def zdravi(toks):
+    """The tokens as the health rule leaves them when it found them healthy."""
+    return [dict(t, zdravlje={"ishod": "zdrav", "jup_ts": NOW, "znakovi": []}) for t in toks]
 
 
 def data(toks, pumps=()):
@@ -323,15 +333,27 @@ class FromDatabase(unittest.TestCase):
         self.assertEqual((d["n15"], d["n2"]), (1, 1))
         with no_coins():
             h = tokens.page({"t": "novi"}, now=NOW, d=d)[1]
-        self.assertIn("Za praćene tokene još nemamo datum nastanka.", h)
+        self.assertIn("Provjera novih tokena još traje.", h)
         self.assertIn("/token/STARI", tokens.page({"t": "najveci"}, now=NOW, d=d)[1])
 
     def test_novi_from_the_database(self):
         midcap_db(self.mdb, [("BIG", 1, "BIGG", 20e6, 4e5, 1e6, NOW - 400 * D, 1), ("MID", 2, "MIDD", 5e6, 2e5, 5e5, NOW - 3 * D, 1),
-                             ("NODATE", 3, "NODT", 6e6, 2e5, 5e5, None, 1), ("LOW", 4, "LOWW", 1e6, 1e5, 1e5, NOW - D, 1)])
+                             ("NODATE", 3, "NODT", 6e6, 2e5, 5e5, None, 1), ("LOW", 4, "LOWW", 1e6, 1e5, 1e5, NOW - D, 1),
+                             ("LOS", 5, "LOSS", 7e6, 2e5, 5e5, NOW - 2 * D, 1), ("SVJEZ", 6, "SVJZ", 7e6, 2e5, 5e5, NOW - D, 1)])
+        from kvaliteta import zdravlje
+        con = sqlite3.connect(self.mdb)
+        con.executescript(zdravlje.SCHEMA + "INSERT INTO zdravlje_kv VALUES ('prvi', 1);")
+        con.executemany("INSERT INTO zdravlje (mint, ishod, kod, znakovi, rodjen, jup_ts) VALUES (?,?,?,'[]',?,?)",
+                        [("MID", "zdrav", None, NOW - 3 * D, NOW), ("LOS", "nezdrav", "namjesteno", NOW - 2 * D, NOW)])
+        con.commit()
+        con.close()
         with no_coins():
             h = tokens.page({"t": "novi"}, now=NOW, d=self.load())[1]
-        self.assertEqual(re.findall(r'<a class="mc-r mc-5" href="/token/([^"]+)"', h), ["MID", "BIG"])   # youngest first
+        self.assertEqual(re.findall(r'<a class="mc-r mc-5 mc-nov" href="/token/([^"]+)"', h), ["MID"])   # young, checked, healthy
+        self.assertIn("3 tokena skrivena", h)                               # staged, not checked, of unknown age
+        with no_coins():
+            h = tokens.page({"t": "najveci"}, now=NOW, d=self.load())[1]
+        self.assertEqual(re.findall(r'<a class="mc-r mc-5" href="/token/([^"]+)"', h), ["BIG", "MID"])
 
 
 # ---------- 3b. "Najveći": the empty states and the way to "Skočili nedavno" ---------------------------------------------
@@ -368,7 +390,7 @@ class Novi(unittest.TestCase):
     def rows(self, h):
         """[(mint, the line under the name)] of the list."""
         return [(m.group(1), re.sub(r"<[^>]+>", "", m.group(2)))
-                for m in re.finditer(r'<a class="mc-r mc-5" href="/token/([^"]+)".*?<span class="mc-w">(.*?)</span><span class="mc-m"', h)]
+                for m in re.finditer(r'<a class="mc-r mc-5 mc-nov" href="/token/([^"]+)".*?<span class="mc-w">(.*?)</span><span class="mc-m"', h)]
 
     def test_age_words(self):
         for age, want in ((20 * 60, "star 1 h"), (5 * 3600, "star 5 h"), (47.9 * 3600, "star 47 h"), (2 * D, "star 2 d"),
@@ -376,35 +398,32 @@ class Novi(unittest.TestCase):
                           (2000 * D, "star 5 g."), (-50, "star 1 h")):
             self.assertEqual(tokens._starost(NOW - age, NOW), want, age)
 
-    def test_youngest_first_with_the_age_under_the_name(self):
-        toks = [tok("OLD", "OLDD", 30e6, created_ts=NOW - 900 * D), tok("DAY", "DAYY", 4e6, created_ts=NOW - 5 * 3600),
-                tok("NODATE", "NODT", 9e6), tok("MON", "MONN", 16e6, created_ts=NOW - 200 * D),
-                tok("WEEK", "WEEK", 3e6, created_ts=NOW - 12 * D), tok("TINY", "TINY", 1e6, created_ts=NOW - 3600)]
+    def test_checked_young_ones_with_the_age_and_a_reason_under_the_name(self):
+        toks = zdravi([tok("OLD", "OLDD", 30e6, created_ts=NOW - 900 * D), tok("DAY", "DAYY", 4e6, created_ts=NOW - 9 * D),
+                       tok("NODATE", "NODT", 9e6), tok("MON", "MONN", 16e6, created_ts=NOW - 200 * D),
+                       tok("WEEK", "WEEK", 3e6, created_ts=NOW - 12 * D, vol24=2_500_000),
+                       tok("TINY", "TINY", 1e6, created_ts=NOW - 3600)]) + [tok("NOCHK", "NOCH", 5e6, created_ts=NOW - D)]
         with no_coins():
             h = page({"t": "novi"}, d=data(toks))
         got = self.rows(h)
-        self.assertEqual([m for m, _ in got], ["DAY", "WEEK", "MON", "OLD"])     # no date, or under 2 M $: not here
-        self.assertEqual([s.split(" · ")[0] for _, s in got], ["star 5 h", "star 12 d", "star 6 mj.", "star 2 g."])
-        self.assertIn(f"star 12 d · likv. 400k{NB}$ · vol. 1,9M{NB}$", got[1][1])     # the age first, then the row's own
+        self.assertEqual([m for m, _ in got], ["WEEK", "DAY"])   # by trading; no old, dateless, small or unchecked one
+        self.assertEqual([s for _, s in got], ["star 12 d · Prošao je našu provjeru.", "star 9 d · Prošao je našu provjeru."])
         self.assertEqual(lit(seg(h)), [("/tokens?t=novi", True)])
-        lead = ('<p class="mc-lead">Najmlađi tokeni koje pratimo, prvo najnoviji.</p>'
-                '<p class="ms-sub">Starost brojimo od najstarijeg datuma koji imamo za token.</p>')
-        self.assertIn(lead, h)
-        self.assertLess(h.index(lead), h.index('class="mc-head mc-5"'))
+        self.assertLess(h.index("Mlađi tokeni koji su prošli našu provjeru."), h.index('class="mc-head mc-5"'))
         self.assertNotIn("tokeni koji su naglo skočili", h)
 
     def test_at_most_25_rows(self):
-        toks = [tok(f"M{i:02d}", f"S{i:02d}", 3e6 + i, created_ts=NOW - (i + 1) * D) for i in range(40)]
+        toks = zdravi([tok(f"M{i:02d}", f"S{i:02d}", 3e6, vol24=1e6 - i, created_ts=NOW - (i + 1) * D) for i in range(40)])
         with no_coins():
             got = self.rows(page({"t": "novi"}, d=data(toks)))
         self.assertEqual(tokens.NOVI_N, 25)
         self.assertEqual([m for m, _ in got], [f"M{i:02d}" for i in range(25)])
 
-    def test_empty_text_when_no_token_has_a_date(self):
+    def test_empty_text_while_nothing_is_checked(self):
         with no_coins():
-            h = page({"t": "novi"})                                          # DATA: no token has a date
-            self.assertIn('<div class="mc-empty">Za praćene tokene još nemamo datum nastanka.</div>', h)
-            self.assertNotIn("Najmlađi tokeni koje pratimo", h)
+            h = page({"t": "novi"})
+            self.assertIn('<div class="mc-empty">Provjera novih tokena još traje.</div>', h)
+            self.assertNotIn("Mlađi tokeni koji su prošli", h)
             self.assertNotIn('class="mc-list"', h)
             with mock.patch("ops.fokus.on", return_value=True):
                 self.assertIn(tokens.EMPTY_ON, page({"t": "novi"}, d=data([])))
@@ -421,13 +440,13 @@ class Novi(unittest.TestCase):
                 {"mint": "BADREC", "created": "yesterday", "created_floor": 0},               # unreadable: midcap's own
                 {"mint": "ELSE", "created": iso(NOW - D), "created_floor": 0}]
         with mock.patch("ui.coins.top", return_value=recs) as top:
-            h = page({"t": "novi"}, d=data(toks))
+            h = page({"t": "novi"}, d=data(zdravi(toks)))
         self.assertEqual(top.call_count, 1)                                   # the records are read once
         got = dict(self.rows(h))
-        self.assertEqual(list(got), ["FRESH", "BADREC", "COIN", "POOL", "YOUNG"])
+        self.assertEqual(sorted(got), ["BADREC", "COIN", "FRESH"])        # POOL and YOUNG: older than the view
         self.assertNotIn("star 3 d", h)
-        self.assertTrue(got["POOL"].startswith("star 13 mj."), got["POOL"])   # the 400 days, not the 3
-        self.assertTrue(got["YOUNG"].startswith("star 13 mj."), got["YOUNG"])
+        for m in ("POOL", "YOUNG"):                                           # the 400 days, not the 3 or the 30
+            self.assertNotIn(f"/token/{m}", h)
         self.assertTrue(got["COIN"].startswith("star 50 d"), got["COIN"])
         self.assertNotIn("/token/FLOOR", h)                                   # no exact age from a floored date
         self.assertEqual(tokens._coin_ts("2026-01-02T03:04:05.123Z"), calendar.timegm((2026, 1, 2, 3, 4, 5)))
@@ -440,17 +459,17 @@ class Novi(unittest.TestCase):
                 tok("RECOK", "RECK", 6e6, created_ts=NOW + 5000), tok("RECBAD", "RECB", 7e6, created_ts=NOW - 3 * D),
                 tok("ONLYREC", "ONLY", 8e6)]
         with no_coins():
-            h = page({"t": "novi"}, d=data(toks[:2]))
+            h = page({"t": "novi"}, d=data(zdravi(toks[:2])))
         self.assertEqual(self.rows(h)[0][0], "REAL")
         self.assertEqual([m for m, _ in self.rows(h)], ["REAL"])
         self.assertNotIn("star 1 h", h)
-        self.assertIn("/token/AHEAD", page({"t": "najveci"}, d=data(toks[:2])))   # still on "Najveći"
+        self.assertIn("/token/AHEAD", page({"t": "najveci"}, d=data(zdravi(toks[:2]))))   # still on "Najveći"
         recs = [{"mint": "RECOK", "created": iso(NOW - 50 * D), "created_floor": 0},     # the record's date is usable
                 {"mint": "RECBAD", "created": iso(NOW + 9 * D), "created_floor": 0},     # the record is ahead: our own
                 {"mint": "ONLYREC", "created": iso(NOW + 9 * D), "created_floor": 0}]    # the only date is ahead: out
         with mock.patch("ui.coins.top", return_value=recs):
-            got = dict(self.rows(page({"t": "novi"}, d=data(toks))))
-        self.assertEqual(list(got), ["RECBAD", "REAL", "RECOK"])
+            got = dict(self.rows(page({"t": "novi"}, d=data(zdravi(toks)))))
+        self.assertEqual(sorted(got), ["REAL", "RECBAD", "RECOK"])
         self.assertTrue(got["RECBAD"].startswith("star 3 d"), got["RECBAD"])
         self.assertTrue(got["RECOK"].startswith("star 50 d"), got["RECOK"])
         self.assertEqual(tokens._rodjen([{"mint": "A", "created_ts": NOW}], NOW), {"A": NOW})   # exactly now: kept
@@ -458,13 +477,13 @@ class Novi(unittest.TestCase):
     def test_records_unreadable_or_empty_leave_the_view_on_its_own_dates(self):
         toks = [tok("POOL", "POOL", 30e6, created_ts=NOW - 3 * D), tok("FRESH", "FRSH", 5e6, created_ts=NOW - 10 * D)]
         with no_coins():
-            want = page({"t": "novi"}, d=data(toks))
-        self.assertEqual([m for m, _ in self.rows(want)], ["POOL", "FRESH"])
+            want = page({"t": "novi"}, d=data(zdravi(toks)))
+        self.assertEqual([m for m, _ in self.rows(want)], ["FRESH", "POOL"])
         for bad in (RuntimeError("public.db is locked"), sqlite3.OperationalError("no such table")):
             with mock.patch("ui.coins.top", side_effect=bad):
-                self.assertEqual(page({"t": "novi"}, d=data(toks)), want)
+                self.assertEqual(page({"t": "novi"}, d=data(zdravi(toks))), want)
         with mock.patch("ui.coins.top", return_value=None):
-            self.assertEqual(page({"t": "novi"}, d=data(toks)), want)
+            self.assertEqual(page({"t": "novi"}, d=data(zdravi(toks))), want)
         with mock.patch("ui.coins.top", side_effect=AssertionError("nothing to date: not read")):
             page({"t": "novi"}, d=data([]))
             page({"t": "novi"}, d=data([tok(SMALL, "SMLL", 1e6, created_ts=NOW - D)]))
@@ -765,8 +784,9 @@ class English(unittest.TestCase):
         build_db(self.db)
 
     def token_pages(self):
-        ages = (5 * 3600, 12 * D, 200 * D, 900 * D)
+        ages = (5 * 3600, 12 * D, 20 * D, 900 * D)
         dated = [tok(c * 40, c * 3, 30e6 - i * 7e6, created_ts=NOW - a) for i, (c, a) in enumerate(zip("PQRS", ages))]
+        dated = zdravi(dated)
         with no_coins():
             return {"raspon": page({"t": "raspon"}, raspon=[rrow(BIG, "BIGG"), rrow(MID, "MIDD", 0.7)]),
                     "raspon, nobody": page({"t": "raspon"}), "raspon, stale": page({"t": "raspon"}, raspon=None),
@@ -775,14 +795,14 @@ class English(unittest.TestCase):
                     "najveci, empty": page({"t": "najveci"}, d=data([tok(SMALL, "SMLL", 1e6)])),
                     "novi, empty": page({"t": "novi"}), "skok, empty": page({"t": "skok"}, d=data(TOKS))}
 
-    def test_dictionary_has_the_12_new_segments_on_one_line(self):
+    def test_dictionary_has_the_new_segments_on_one_line(self):
         path = os.path.join(ROOT, "ui", "i18n_en.json")
         with open(path, encoding="utf-8") as f:
             raw = f.read()
         d = json.loads(raw)
         self.assertEqual(raw, json.dumps(d, ensure_ascii=False) + "\n")       # one line, written as the file is written
         self.assertEqual(raw.count("\n"), 1)
-        self.assertEqual(len(NEW_KEYS), 12)
+        self.assertEqual(len(NEW_KEYS), 10)
         for k, v in NEW_KEYS.items():
             self.assertEqual(d.get(k), v, k)
 
@@ -793,12 +813,13 @@ class English(unittest.TestCase):
         for h in srcs:
             missing, out = walk(h)
             self.assertFalse(set(missing) & set(NEW_KEYS), set(missing) & set(NEW_KEYS))
-        # each of the 12 keys is really a segment of these pages: taken out of the dictionary, the walk asks for it
+        # each of the keys is really a segment of these pages: taken out of the dictionary, the walk asks for it
         static = dict(i18n._static)
         with mock.patch.object(i18n, "_static", {k: v for k, v in static.items() if k not in NEW_KEYS}):
             for h in srcs:
                 seen |= set(walk(h)[0]) & set(NEW_KEYS)
-        self.assertEqual(seen, set(NEW_KEYS))
+        # (a paragraph of several sentences is asked for sentence by sentence when it is not there as a whole)
+        self.assertEqual({k for k in NEW_KEYS if k not in seen and ". " not in k}, set())
 
     def test_nothing_is_missing_that_was_not_missing_on_main(self):
         for name, h in self.token_pages().items():
@@ -809,10 +830,9 @@ class English(unittest.TestCase):
                 self.assertNotIn(hr, seg(out), name)
             self.assertEqual([n for _h, n in links(seg(out))], ["In a range now", "Biggest", "New", "BNB"], name)
         en = {k: walk(v)[1] for k, v in self.token_pages().items()}
-        for s in ("The youngest tokens we track, newest first.", "Age is counted from the oldest date we hold for the token.",
-                  "5 h old", "12 d old", "6 mo old", "2 y old"):
+        for s in ("Younger tokens that passed our check. The ones whose trading keeps going come first.", "5 h old", "12 d old"):
             self.assertIn(s, en["novi"], s)
-        self.assertIn("We do not have a creation date for the tracked tokens yet.", en["novi, empty"])
+        self.assertIn("The check of new tokens is still running.", en["novi, empty"])
         self.assertIn('<a class="ms-acc" href="/tokens?t=skok">Jumped recently</a>: tokens that jumped sharply in the last '
                       f"{midcaplist.PUMP_LIST_DAYS} days.", en["najveci"])
         self.assertIn("No tracked token is worth $2M or more right now.", en["najveci, empty"])
@@ -970,8 +990,9 @@ class PublicHub(unittest.TestCase):
 
 class Words(unittest.TestCase):
     def test_new_app_text_has_no_weight_threshold_or_formula(self):
-        ages = (5 * 3600, 12 * D, 200 * D, 900 * D)
+        ages = (5 * 3600, 12 * D, 20 * D, 900 * D)
         dated = [tok(c * 40, c * 3, 30e6 - i * 7e6, created_ts=NOW - a) for i, (c, a) in enumerate(zip("PQRS", ages))]
+        dated = zdravi(dated)
         with no_coins():
             novi, prazno = page({"t": "novi"}, d=data(dated)), page({"t": "novi"})
         naj = page({"t": "najveci"})
@@ -981,7 +1002,7 @@ class Words(unittest.TestCase):
         new += re.findall(r'<div class="mc-empty">(.*?)</div>', prazno)
         new += [re.sub(r"<[^>]+>", "", re.search(r'<p class="ms-hint"><a class="ms-acc" href="/tokens\?t=skok">.*?</p>', naj).group(0))]
         new += ["BNB Chain novčanici"]
-        self.assertEqual(len(new), 4 + 2 + 4 + 1 + 1 + 1)
+        self.assertEqual(len(new), 4 + 2 + 3 + 1 + 1 + 1)
         for s in new:
             self.assertIsNone(RECIPE.search(s), s)
             self.assertIsNone(INTERNAL.search(s), s)
@@ -989,7 +1010,7 @@ class Words(unittest.TestCase):
             self.assertNotIn("—", s)                                          # no em dash in user-visible text
         # the only number in a new sentence is the window of the jumps list, which the page already printed
         nums = [s for s in new if re.search(r"\d", s) and not s.startswith("star ")]
-        self.assertEqual(nums, [f"Skočili nedavno: tokeni koji su naglo skočili u zadnjih {midcaplist.PUMP_LIST_DAYS} dana."])
+        self.assertEqual(nums, [next(s for s in new if s.startswith("Tek pokrenuti")), f"Skočili nedavno: tokeni koji su naglo skočili u zadnjih {midcaplist.PUMP_LIST_DAYS} dana."])
 
     def test_switch_name_is_in_no_page(self):
         st = mock.patch.object(podaci, "raspon_svjez", return_value=True)

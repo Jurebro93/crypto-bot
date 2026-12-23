@@ -210,9 +210,10 @@ class Follow(RSP.Base):
         import inspect
         from ui import pages
         src = inspect.getsource(pages.token)
-        self.assertEqual(src.count("_upz_mjesto("), 1)
-        small, rest = src.split("if small_untracked:\n        actions =", 1)[1].split("    else:\n        actions =", 1)
-        self.assertNotIn("_upz_mjesto", small)
+        # (23.12.: and in the first one for a token that looks staged: its holder keeps the liquidity warning)
+        self.assertEqual(src.count("_upz_mjesto("), 2)
+        small, rest = src.split("if small_untracked or nezdrav:\n        actions =", 1)[1].split("    else:\n        actions =", 1)
+        self.assertIn('_upz_mjesto(mint, now) if nezdrav else ""', small)
         self.assertIn("_upz_mjesto(mint, now)", rest.split("chart = tokenchart", 1)[0])
 
 
