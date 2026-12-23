@@ -1479,6 +1479,41 @@ def _upz_mjesto(mint, now):
         return ""
 
 
+ZDR_T = {"hr": ("Oprez", "Trgovanje izgleda namješteno", "Nije prošao provjeru",
+                "Zato ga ne prikazujemo na popisima. Ovo je ono što smo vidjeli, a ne presuda o tokenu.",
+                "Još nije provjeren", "Prvo gledamo tko trguje tokenom i tko ga drži. Dok to ne vidimo, nije ni na "
+                "jednom našem popisu."),
+         "en": ("Caution", "The trading looks staged", "It did not pass our check",
+                "That is why it is not on our lists. This is what we saw, not a verdict on the token.",
+                "Not checked yet", "First we look at who trades the token and who holds it. Until we see that, it is on "
+                "none of our lists.")}
+
+
+def zdravlje_panel(z):
+    """23.12. (vlasnik: only checked, healthy tokens): the first panel of a token the health rule found unhealthy, or has
+    not checked yet: what we saw, in words, in both languages (CSS shows one). "" for any other token."""
+    from kvaliteta import zdravlje as Z
+    if not z or z.get("ishod") not in (Z.NEZDRAV, Z.NEPROVJEREN):
+        return ""
+    lose, out = z["ishod"] == Z.NEZDRAV, []
+    for j in ("hr", "en"):
+        t = ZDR_T[j]
+        if lose:
+            r = (f'<div class="ms-lbl">{R_dot("bad")}{t[0]}</div><div class="ms-name">'
+                 f'{t[1] if z.get("kod") == Z.NAMJESTENO else t[2]}</div><ul class="tkp-zd">'
+                 + "".join(f"<li>{esc(x)}</li>" for x in Z.recenice(z, j)) + f"</ul><p>{t[3]}</p>")
+        else:
+            r = f'<div class="ms-lbl">{R_dot("warn")}{t[0]}</div><div class="ms-name">{t[4]}</div><p>{t[5]}</p>'
+        out.append(f"<div class=tkx-{j} lang={j} translate=no>{r}</div>")
+    return ('<style>.tkp-zd{margin:8px 0 0;padding-left:20px;font-size:17px;line-height:1.45}.tkp-zd li{margin:4px 0}'
+            '</style><div class="ms-panel ms-verdict tkp-v" role=note id=tkp-oprez>' + "".join(out) + "</div>")
+
+
+def R_dot(kind):
+    from ui import redak as R
+    return R.dot(kind)
+
+
 def token(mint, qs):
     from ui import redak as R
     try:   # 25.11. (pumptokeni/own.py): our own pump.fun launch is never shown as a token to follow or buy
@@ -1663,10 +1698,21 @@ def token(mint, qs):
                     "Ovaj token nije ni u jednoj analizi. Tržište i vanjske stranice su ispod.") + "</p></div>")
     if rec_note:
         panel += R.hint(rec_note)
+    try:   # 23.12.: a token that looks staged opens with what we saw, and nothing here invites to buy it
+        from kvaliteta import zdravlje as _zdr
+        zdr = _zdr.stanje(mint)
+        zpanel = zdravlje_panel(zdr)
+        nezdrav = bool(zpanel) and zdr["ishod"] == _zdr.NEZDRAV
+    except Exception as e:  # noqa: BLE001 - the page then stays as it was
+        print(f"zdravlje: {type(e).__name__}: {e}"[:200])
+        zpanel, nezdrav = "", False
+    if zpanel:
+        panel = zpanel if nezdrav or not analysed else zpanel + panel
     buy_txt = (f"Kupnja je zaključana: {locked}." if locked else buy_line())
-    if small_untracked:
+    if small_untracked or nezdrav:
         actions = ('<div class="tkp-btns">'
                    f'<button type="button" class="tkp-btn s" data-copy="{esc(mint)}"><span class="tkp-cl">Kopiraj adresu</span></button></div>'
+                   + (_upz_mjesto(mint, now) if nezdrav else "") +   # who already holds it keeps the liquidity warning
                    f'<p class="tkp-links">{_token_links(mint, url, dead)}</p>')
     else:
         actions = ('<div class="tkp-btns"><button type="button" class="tkp-btn p adm-only" data-buy'
@@ -1691,9 +1737,9 @@ def token(mint, qs):
     pl = data.token_pulse(mint)
     b.append('<section class="tkp-mk">' + _market_html(pair, st, top, rug, det, pl, url, tview)
              # 22.12. (ui/tokenprovjere): does the trading look real, and what a round trip gives back (on a tap)
-             + _tpv.promet_html(mint, pair, top, rug, now) + _tpv.natrag_mjesto(mint, pair) + "</section>")
+             + _tpv.promet_html(mint, pair, top, rug, now) + ("" if nezdrav else _tpv.natrag_mjesto(mint, pair)) + "</section>")
     try:   # 8.12. (prijedlog 5): the ONE range (raspon/); both languages, no translation call
-        rsp = _tsr.raspon_html(mint, "hr", app=True, now=now)
+        rsp = "" if nezdrav else _tsr.raspon_html(mint, "hr", app=True, now=now)
     except Exception as e:  # noqa: BLE001 - the page never breaks over the range
         print(f"raspon: {type(e).__name__}: {e}"[:200])
         rsp = ""
@@ -1710,9 +1756,10 @@ def token(mint, qs):
 
     # how it got its grade: the full reading, the seven layers, live pulse (all one tap away)
     opened = qs.get("sve") == "1"
-    vise = ["<section>" + _callers_html(mint, mcap_now, now) + "</section>", R.section("Kako je dobio ocjenu")]
+    vise = ["<section>" + _callers_html(mint, mcap_now, now) + "</section>",
+            "" if nezdrav else R.section("Kako je dobio ocjenu")]
     full = []
-    if analysed:
+    if analysed and not nezdrav:
         try:
             head_, paras = narrative.interpret(mint, tview)
         except Exception as e:  # noqa: BLE001 - never break the page over the summary
@@ -1740,7 +1787,7 @@ def token(mint, qs):
                            or ("kupci i prodavači u zadnjih 15 min" if live_html else "nema očitanja u zadnja 24 h"))
                 + f'<div class="tkp-in">{live_html}{_pulse_table(pl)}</div></details>')
     vise.append('<div class="ms-list">' + "".join(full) + "</div>")
-    vise.append(R.hint("Pouzdanost: koliko se neovisni izvori slažu. Šansa za skok: koliko je sličnih tokena nastavilo rasti.")
+    vise.append("" if nezdrav else R.hint("Pouzdanost: koliko se neovisni izvori slažu. Šansa za skok: koliko je sličnih tokena nastavilo rasti.")
                 .replace("</p>", ' <a class="ms-acc" href="/pojmovnik#confidence" style="text-decoration:none">Pojmovnik</a></p>'))
     try:   # 20.11. (market/trziste.py): does this token follow the market; a compact timeline with its own jumps / drops
         from ui import trziste as _tz
@@ -1749,10 +1796,10 @@ def token(mint, qs):
         print(f"trziste: {type(e).__name__}: {e}"[:200])
     b.append(_tsr.vise_app_html("".join(vise), opened))
     try:   # 15.11.: the token page's sections, fresh (tokenstranice/, ui/tokenstranica.py) + link to the public page
-        b.append(_tsr.private_html(mint, qs, tview, bondanje=not _bond))
+        b.append(_tsr.private_html(mint, qs, tview, bondanje=not _bond, oprez=nezdrav))
     except Exception as e:  # noqa: BLE001 - the token page stays up without them
         print(f"tokenstranica: {type(e).__name__}: {e}"[:200])
-    b.append(("" if small_untracked else quickbuy.buy_sheet(mint, sym, locked)) + "</div>" + TOKEN_JS + _tsr.TK_JS + _tpv.JS)
+    b.append(("" if small_untracked or nezdrav else quickbuy.buy_sheet(mint, sym, locked)) + "</div>" + TOKEN_JS + _tsr.TK_JS + _tpv.JS)
     # a detail page of about three screens: no row of section chips on top (ui/secnav builds one from 3+ <h2>)
     return sym or short(mint), "".join(b).replace("<h2", '<h2 data-sec=""')
 

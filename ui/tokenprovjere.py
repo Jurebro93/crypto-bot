@@ -222,6 +222,10 @@ def promet_html(mint, pair, top=None, rug=None, now=None):
             return ""
         o = promet.ocijeni(pair, top, ((rug or {}).get("data") or {}).get("wash_score"))
         promet.zabiljezi(mint, pair, o, now)
+        if o and o["ocjena"] == "stvaran":   # 23.12.: one pool does not show who trades; the health rule does
+            from kvaliteta import zdravlje
+            if not zdravlje.smije_stvaran(mint, pair.get("pairCreatedAt"), now):
+                return ""
         if not o or o["ocjena"] == "nejasno":
             return ""
 

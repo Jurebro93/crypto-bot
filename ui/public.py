@@ -1055,6 +1055,8 @@ def core_links(section, lang, skip=()):
     try:
         from ui import seoindex
         paths = [p for p in seoindex.section_paths(section, lang) if p not in skip]
+        if section == "coin":   # 23.12.: a token that looks staged is not offered here; its page and index state stay
+            paths = _bez_nezdravih(paths)
     except Exception as e:  # noqa: BLE001
         print(f"seo: poveznice jezgre: {type(e).__name__}: {e}"[:200], flush=True)
         return ""
@@ -1063,6 +1065,20 @@ def core_links(section, lang, skip=()):
     chips = "".join(f"<a href=\"{esc(p)}\">{esc(('@' if section != 'coin' else '') + p.rsplit('/', 1)[1])}</a>"
                     for p in paths)
     return f"<h2 class=s>{CORE_LINKS_H[section][lang]}</h2><div class=chips>{chips}</div>"
+
+
+def _bez_nezdravih(paths):
+    """The coin pages without the tokens the health rule found unhealthy; on any error the list as it is."""
+    try:
+        from kvaliteta import zdravlje
+        from tokenstranice import store as TS
+        po = {s: m for m, s in TS.slugs_by_mint().items()}
+        mints = {p: po.get(p.rsplit("/", 1)[1]) for p in paths}
+        lose = zdravlje.javno_skriveni([m for m in mints.values() if m])
+        return [p for p in paths if mints[p] not in lose]
+    except Exception as e:  # noqa: BLE001
+        print(f"zdravlje: poveznice: {type(e).__name__}: {e}"[:200], flush=True)
+        return paths
 
 
 def nav_links(lang):
@@ -2110,6 +2126,9 @@ def coin_page(slug, lang):
     # the trend is measured on the chart's own closes, as its 30 d tab measures it (9.12. review: one number per screen)
     chg = {"30d": _tp(lambda T: T.promjena(pxs, 30, now_ts), None), "7d": _tp(lambda T: T.promjena(pxs, 7, now_ts), None)}
     verdict, reasons = _tp(lambda T: T.presuda(lang, rsp, chg, cst, checks, None, sd.get("m")), ("", []))
+    znote = _tp(lambda T: T.zdravlje_nota(r["mint"], lang))   # 23.12.: what we saw; no verdict line beside it
+    if znote:
+        znote, verdict, reasons = f"<style>{_tp(lambda T: T.CSS)}</style>" + znote, "", []
     extra = _tp(lambda T: T.coin_extra(r, lang, snap))
     rest = ((f"<p class=rq-sum>{summary2}</p>" if summary2 else "") + f"<div class=cards>{hold_card}</div>"
             + (f"<div id=rug>{rug}</div>" if rug else "") + lock
@@ -2127,7 +2146,7 @@ def coin_page(slug, lang):
             f"<h1>{_icon(r['icon'], sym, r.get('mint'), 44)}{t['p_h1'].format(name=name, sym=sym)} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['p_sub']}</span></h1>"
             f"<p class=lead>{summary}</p>{B.updated(upd, lang)}</section>"
-            + _tp(lambda T: T.frozen_note(snap, lang))
+            + _tp(lambda T: T.frozen_note(snap, lang)) + znote
             + f"<div class=cards>{cards}</div>{zv.get('note') or ''}"
             + _tp(lambda T: f"<style>{T.TK_CSS}</style>" + T.presuda_html(verdict, reasons)) + charts
             + _tp(lambda T: T.plocice_html(poc_t[0], rsp.get("tile"), T.novcanici_html(r["mint"], lang, sym=r["symbol"]),
