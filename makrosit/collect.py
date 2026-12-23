@@ -42,6 +42,8 @@ Sources (all free, keyless; every one independent: one failing source never stop
   hourly         likv: 17.12. the liquidation heat map (makrosit/likvkarta.py): Binance open interest, account ratio
                  and candles of BTC and SOL (6 fapi requests) plus up to 120 files of Binance's public archive until
                  the year is in; the maps go to kv "likv_karta"
+  hourly         btcminuta: 23.12. "Bitcoin in a minute" (makrosit/btcminuta.py): what carried BTC's last move; one
+                 request (Binance spot 1 h candles) plus one a day (daily candles); the rest is already stored
   live           Binance and Bybit liquidations over their websockets: a separate long-running job (run_makro.py ws,
                  makrosit/wsliq.py), hourly sums only
 Fear & Greed and BTC prices are already in market.db (run_market.py): read there, never fetched again here.
@@ -224,6 +226,11 @@ CG_CALLS = {"n": 0}
 def _likv():
     from makrosit import likvkarta
     return likvkarta
+
+
+def _btcm():
+    from makrosit import btcminuta
+    return btcminuta
 
 
 def _novac():
@@ -996,6 +1003,7 @@ SOURCES = {
     "zidovi": (H, False, src_zidovi, False),            # SOL order-book walls (makrosit/zidovi.py)
     "cg_vol": (D, True, src_cg_vol, False),             # big exchanges' spot volume (CoinGecko, 4 calls a day)
     "likv": (H, False, lambda now, con: _likv().src_likv(now, con), True),         # liquidation map (17.12.)
+    "btcminuta": (H, False, lambda now, con: _btcm().src_btcminuta(now, con), True),   # BTC's day in one report (23.12.)
     "novac": (D, True, lambda now, con: _novac().src_novac(now, con), True),       # M2 / M3 / BTC months (17.12.)
     "likv_test": (D, True, lambda now, con: _likv().src_likv_test(now, con), True),  # the map's history test
     "odbijanje": (D, True, lambda now, con: _odb().src_odbijanje(now, con), True),  # BTC / ETH bounces (18.12.)

@@ -8,6 +8,13 @@
  },
  {
   "datum": "2026-12-23",
+  "naslov": "Bitcoin u minuti",
+  "tekst": "Prva kartica nakon prijave sada jednostavno objašnjava što je pokrenulo zadnji veći pokret Bitcoina: prava kupnja, oklade s posuđenim novcem ili prisilne kupnje. Uz to piše što se događalo nakon sličnih pokreta u prošlosti i na koliko slučajeva. Isto je i na stranici Makro situacija. Nije financijski savjet.",
+  "naslov_en": "Bitcoin in a minute",
+  "tekst_en": "The first card after you sign in now explains in plain words what drove Bitcoin's last big move: real buying, bets with borrowed money or forced buying. It also says what happened after similar moves in the past and in how many cases. The same card is on the Macro situation page. Not financial advice."
+ },
+ {
+  "datum": "2026-12-23",
   "naslov": "Praćenje bondanja od siječnja",
   "tekst": "Od siječnja tracker bondanja dodaje samo nova bondanja s pump.funa; dosadašnji podaci ostaju. Stranica za registraciju sada je i na engleskom.",
   "naslov_en": "Graduation tracking from January",

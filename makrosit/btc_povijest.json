@@ -1,0 +1,470 @@
+{
+ "made": "2026-12-23",
+ "from": "2018-01-01",
+ "source": "Binance spot BTCUSDT, 1 h candles",
+ "definition": "close >= 5 % away from the open 2 h earlier (3 h), first in 72 h; counted from the end of that hour; seen again after `age` finished hours; see makrosit/btcpovijest.py",
+ "usual": {
+  "up24": 0.5162,
+  "up7": 0.5174,
+  "n": 78557
+ },
+ "up": {
+  "events": 106,
+  "ages": {
+   "0": {
+    "n": 105,
+    "up24": 64,
+    "up7": 62,
+    "thirds": [
+     {
+      "n": 0,
+      "ext": 0,
+      "start": 0,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 10,
+      "ext": 8,
+      "start": 2,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 95,
+      "ext": 88,
+      "start": 6,
+      "none": 1,
+      "both": 0
+     }
+    ]
+   },
+   "3": {
+    "n": 105,
+    "up24": 53,
+    "up7": 63,
+    "thirds": [
+     {
+      "n": 6,
+      "ext": 0,
+      "start": 6,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 15,
+      "ext": 9,
+      "start": 5,
+      "none": 1,
+      "both": 0
+     },
+     {
+      "n": 84,
+      "ext": 74,
+      "start": 8,
+      "none": 1,
+      "both": 1
+     }
+    ]
+   },
+   "6": {
+    "n": 105,
+    "up24": 54,
+    "up7": 61,
+    "thirds": [
+     {
+      "n": 7,
+      "ext": 2,
+      "start": 5,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 25,
+      "ext": 13,
+      "start": 10,
+      "none": 2,
+      "both": 0
+     },
+     {
+      "n": 69,
+      "ext": 62,
+      "start": 6,
+      "none": 1,
+      "both": 0
+     }
+    ]
+   },
+   "9": {
+    "n": 105,
+    "up24": 60,
+    "up7": 63,
+    "thirds": [
+     {
+      "n": 6,
+      "ext": 3,
+      "start": 3,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 34,
+      "ext": 19,
+      "start": 14,
+      "none": 1,
+      "both": 0
+     },
+     {
+      "n": 61,
+      "ext": 54,
+      "start": 5,
+      "none": 2,
+      "both": 0
+     }
+    ]
+   },
+   "12": {
+    "n": 105,
+    "up24": 52,
+    "up7": 62,
+    "thirds": [
+     {
+      "n": 8,
+      "ext": 1,
+      "start": 7,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 33,
+      "ext": 17,
+      "start": 15,
+      "none": 1,
+      "both": 0
+     },
+     {
+      "n": 61,
+      "ext": 53,
+      "start": 5,
+      "none": 3,
+      "both": 0
+     }
+    ]
+   },
+   "18": {
+    "n": 105,
+    "up24": 58,
+    "up7": 63,
+    "thirds": [
+     {
+      "n": 8,
+      "ext": 2,
+      "start": 5,
+      "none": 1,
+      "both": 0
+     },
+     {
+      "n": 30,
+      "ext": 19,
+      "start": 9,
+      "none": 2,
+      "both": 0
+     },
+     {
+      "n": 57,
+      "ext": 46,
+      "start": 10,
+      "none": 1,
+      "both": 0
+     }
+    ]
+   },
+   "24": {
+    "n": 105,
+    "up24": 61,
+    "up7": 67,
+    "thirds": [
+     {
+      "n": 9,
+      "ext": 1,
+      "start": 8,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 31,
+      "ext": 20,
+      "start": 9,
+      "none": 2,
+      "both": 0
+     },
+     {
+      "n": 53,
+      "ext": 45,
+      "start": 6,
+      "none": 2,
+      "both": 0
+     }
+    ]
+   },
+   "36": {
+    "n": 105,
+    "up24": 56,
+    "up7": 61,
+    "thirds": [
+     {
+      "n": 12,
+      "ext": 2,
+      "start": 9,
+      "none": 1,
+      "both": 0
+     },
+     {
+      "n": 35,
+      "ext": 21,
+      "start": 13,
+      "none": 1,
+      "both": 0
+     },
+     {
+      "n": 45,
+      "ext": 38,
+      "start": 5,
+      "none": 2,
+      "both": 0
+     }
+    ]
+   }
+  }
+ },
+ "down": {
+  "events": 98,
+  "ages": {
+   "0": {
+    "n": 98,
+    "up24": 53,
+    "up7": 52,
+    "thirds": [
+     {
+      "n": 0,
+      "ext": 0,
+      "start": 0,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 13,
+      "ext": 7,
+      "start": 4,
+      "none": 2,
+      "both": 0
+     },
+     {
+      "n": 85,
+      "ext": 79,
+      "start": 6,
+      "none": 0,
+      "both": 0
+     }
+    ]
+   },
+   "3": {
+    "n": 98,
+    "up24": 55,
+    "up7": 50,
+    "thirds": [
+     {
+      "n": 7,
+      "ext": 2,
+      "start": 5,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 36,
+      "ext": 20,
+      "start": 12,
+      "none": 4,
+      "both": 0
+     },
+     {
+      "n": 54,
+      "ext": 45,
+      "start": 8,
+      "none": 1,
+      "both": 0
+     }
+    ]
+   },
+   "6": {
+    "n": 98,
+    "up24": 58,
+    "up7": 53,
+    "thirds": [
+     {
+      "n": 4,
+      "ext": 1,
+      "start": 3,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 40,
+      "ext": 18,
+      "start": 18,
+      "none": 4,
+      "both": 0
+     },
+     {
+      "n": 53,
+      "ext": 44,
+      "start": 8,
+      "none": 1,
+      "both": 0
+     }
+    ]
+   },
+   "9": {
+    "n": 98,
+    "up24": 58,
+    "up7": 52,
+    "thirds": [
+     {
+      "n": 9,
+      "ext": 4,
+      "start": 5,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 33,
+      "ext": 14,
+      "start": 15,
+      "none": 4,
+      "both": 0
+     },
+     {
+      "n": 53,
+      "ext": 40,
+      "start": 12,
+      "none": 1,
+      "both": 0
+     }
+    ]
+   },
+   "12": {
+    "n": 98,
+    "up24": 57,
+    "up7": 51,
+    "thirds": [
+     {
+      "n": 8,
+      "ext": 3,
+      "start": 5,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 40,
+      "ext": 18,
+      "start": 18,
+      "none": 4,
+      "both": 0
+     },
+     {
+      "n": 45,
+      "ext": 34,
+      "start": 10,
+      "none": 1,
+      "both": 0
+     }
+    ]
+   },
+   "18": {
+    "n": 98,
+    "up24": 62,
+    "up7": 49,
+    "thirds": [
+     {
+      "n": 9,
+      "ext": 2,
+      "start": 7,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 32,
+      "ext": 12,
+      "start": 17,
+      "none": 3,
+      "both": 0
+     },
+     {
+      "n": 49,
+      "ext": 32,
+      "start": 13,
+      "none": 4,
+      "both": 0
+     }
+    ]
+   },
+   "24": {
+    "n": 98,
+    "up24": 52,
+    "up7": 53,
+    "thirds": [
+     {
+      "n": 16,
+      "ext": 5,
+      "start": 11,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 36,
+      "ext": 14,
+      "start": 16,
+      "none": 6,
+      "both": 0
+     },
+     {
+      "n": 35,
+      "ext": 28,
+      "start": 6,
+      "none": 1,
+      "both": 0
+     }
+    ]
+   },
+   "36": {
+    "n": 98,
+    "up24": 44,
+    "up7": 50,
+    "thirds": [
+     {
+      "n": 19,
+      "ext": 4,
+      "start": 15,
+      "none": 0,
+      "both": 0
+     },
+     {
+      "n": 36,
+      "ext": 18,
+      "start": 13,
+      "none": 5,
+      "both": 0
+     },
+     {
+      "n": 31,
+      "ext": 23,
+      "start": 5,
+      "none": 3,
+      "both": 0
+     }
+    ]
+   }
+  }
+ },
+ "day_range": 0.0391
+}
