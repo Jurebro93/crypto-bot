@@ -688,7 +688,7 @@ class Handler(BaseHTTPRequestHandler):
         from ui import asistent as asi
         if not asi.otisak():   # not configured: the feature does not exist
             return False
-        head = self.headers.get("Authorization")
+        head = asi.zaglavlje(self.headers)
         raw = urlsplit(self.path).path
         path = unquote(raw)
         if not asi.applies(head, path, _host(self.headers.get("Host")), _host(APP_URL), _host(SITE_URL)):

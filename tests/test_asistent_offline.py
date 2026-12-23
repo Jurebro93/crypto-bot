@@ -219,6 +219,18 @@ class Asistent(unittest.TestCase):
         self.assertEqual((code, h["Set-Cookie"], len(self.log())), (401, None, n))
         self.assertNotIn("x" * 40, self.out.getvalue())
 
+    def test_the_key_in_its_own_header(self):
+        """23.12.: a proxy may write its own Authorization over ours; the key's own header then decides alone."""
+        for other in (None, "x" * 40):
+            self.assertEqual(self.call("/zahtjevi", key=other, X_Memesonar_Asistent=KEY)[0], 200)
+        self.assertEqual(asi._FAILS, [])
+        self.assertEqual(self.call("/pravi-trade", key=None, X_Memesonar_Asistent=KEY)[0], 403)
+        self.assertEqual(self.call("/zahtjevi", X_Memesonar_Asistent="x" * 40)[0], 401)   # no second try with the other header
+        self.assertEqual(len(asi._FAILS), 1)
+        self.assertNotIn("Zahtjevi za pristup", self.call("/zahtjevi", X_Memesonar_Asistent=" ", key=None)[2])
+        with mock.patch.multiple(self.ui, SITE_URL="https://site.example.com", APP_URL="https://app.example.com"):
+            self.assertEqual(self.call("/zahtjevi", key=None, X_Memesonar_Asistent=KEY, Host="site.example.com")[0], 301)
+
     def test_wrong_keys_are_limited_without_touching_the_owner(self):
         for _ in range(asi.IP_MAX):
             self.assertEqual(self.call("/zahtjevi", key="x" * 40)[0], 401)
