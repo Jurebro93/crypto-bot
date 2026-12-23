@@ -16,7 +16,8 @@ more than CHEAP_AT of the day's budget is used, and whenever the strong model's 
 Prices (USD per 1M tokens: input, cached input, output), standard tier, checked 15.11.2026. From the official model pages
 (developers.openai.com/api/docs/models/<model>, seen through search; the pricing page itself was not reachable from the
 build sandbox): gpt-5-mini 0.25 / 0.025 / 2.00, gpt-5.4 2.50 / 0.25 / 15.00, gpt-5.4-mini 0.75 / 0.075 / 4.50,
-gpt-5.4-nano 0.20 / 0.02 / 1.25, gpt-5.5 5 / 0.50 / 30. gpt-6-astra 10 / 1.00 / 50 is the figure most third-party price
+gpt-5.4-nano 0.20 / 0.02 / 1.25, gpt-5.5 5 / 0.50 / 30. 23.12. (OpenAI's pricing and model pages): gpt-6-luna
+0.10 / 0.01 / 0.50, gpt-6.1-terra 1.00 / 0.05 / 5.00, gpt-5.6-luna 0.20 / 0.02 / 1.20. gpt-6-astra 10 / 1.00 / 50 is the figure most third-party price
 trackers give (eesel.ai, getdeploying, typingmind; one lists the batch rate 5 / 25): NOT verified on openai.com; correct
 it with OPENAI_PRICES when the invoice says otherwise. Reasoning tokens are billed as output. A model not in PRICES is
 priced UNKNOWN_PRICE (the most expensive tier, gpt-5.4-pro's), so the budget stops early instead of late;
@@ -47,6 +48,9 @@ MODEL_CHEAP = os.environ.get("OPENAI_MODEL_CHEAP") or "gpt-5.4-mini"
 CHEAP_AT = 0.70   # share of OPENAI_DAY_USD after which re-checks and live comments use MODEL_CHEAP
 
 PRICES = {   # USD per 1M tokens: (input, cached input, output); a dated snapshot ("gpt-5-mini-2025-08-07") by prefix
+    "gpt-6.1-terra": (1.00, 0.05, 5.00),
+    "gpt-6-luna": (0.10, 0.01, 0.50),
+    "gpt-5.6-luna": (0.20, 0.02, 1.20),
     "gpt-6-astra": (10.00, 1.00, 50.00),
     "gpt-5.5": (5.00, 0.50, 30.00),
     "gpt-5.4": (2.50, 0.25, 15.00),
