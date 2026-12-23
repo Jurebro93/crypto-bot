@@ -401,7 +401,7 @@ class Words(Base):
             self.assertEqual(missing, [], s)
         # the hint: only its first words changed; its other sentences are the ones the app had (not in this package)
         missing, _ = RT.walk_en(str(pages._wallets_hint()))
-        self.assertTrue(missing)                                               # (the old sentences: the app's cache)
+        self.assertEqual(missing, [])                                          # 23.12.: the old sentences are in the dictionary too
         self.assertFalse([k for k in missing if "novijima:" in k or "plusu i na" in k.lower()], missing)
 
 

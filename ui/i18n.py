@@ -555,21 +555,22 @@ def _dot_parts(raw):
 
 def _by_dots(parts):
     """23.12.: a line of facts joined by " · ", each part looked up on its own, so one entry serves every token, wallet
-    and account. A lone word nobody translated is a name and stays; any other missing part is queued -> None."""
-    done, missing = [], False
+    and account. A missing part is queued and stays as it is: the other facts of the line are English all the same.
+    None when no part has a translation."""
+    done, hit = [], False
     for p in parts:
         k, v, back = _local(p)
         if v is not None:
-            done.append(back(v))
+            new = back(v)
         elif not k or " " not in _PH.sub("", p).strip():
-            done.append(p)
+            new = None                                    # a number, or a lone word nobody translated: a name
         else:
             m = re.match(r"(?:<\d+/>[.!?]\s+)+", p)     # "<1/>. Source: <2/>.": the element ends the sentence before
             v2, back2 = _local(p[m.end():])[1:] if m else (None, None)
-            whole = m.group(0) + back2(v2) if v2 is not None else _by_sentences(p, k)
-            missing = missing or whole is None
-            done.append(whole)
-    return None if missing else " · ".join(done)
+            new = m.group(0) + back2(v2) if v2 is not None else _by_sentences(p, k)
+        hit = hit or new is not None
+        done.append(p if new is None else new)
+    return " · ".join(done) if hit else None
 
 
 def _by_sentences(raw, key):

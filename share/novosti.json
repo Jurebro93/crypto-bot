@@ -2,9 +2,9 @@
  {
   "datum": "2026-12-23",
   "naslov": "Aplikacija na engleskom",
-  "tekst": "Tokeni, novčanici, influenceri, tržište i pojmovnik u aplikaciji sada su gotovo u cijelosti prevedeni na engleski.",
+  "tekst": "Tokeni, novčanici, influenceri, tržište i pojmovnik u aplikaciji sada su gotovo u cijelosti prevedeni na engleski. Stranice se brže otvaraju i kad je poslužitelj zauzet.",
   "naslov_en": "The app in English",
-  "tekst_en": "Tokens, wallets, influencers, the market page and the glossary in the app are now almost fully in English."
+  "tekst_en": "Tokens, wallets, influencers, the market page and the glossary in the app are now almost fully in English. Pages also open faster while the server is busy."
  },
  {
   "datum": "2026-12-23",

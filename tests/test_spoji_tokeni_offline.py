@@ -66,7 +66,7 @@ MAIN_MISSING = {
                "<1/>: koliko pump.fun, letsbonk i bags tokena živi {0} h, {1} h i {2} dana nakon bondanja."},
     "bnb": {"<1></1>Solana"},
     "pod": set(),
-    "hint": {"Kopirljiv:"},
+    "hint": set(),
 }
 
 
