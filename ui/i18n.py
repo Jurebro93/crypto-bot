@@ -138,7 +138,7 @@ def _template(text, names=None):
     return key, nums
 
 
-def _find(text):
+def _find1(text):
     """(key, values, translation or None): the plain key first (numbers and addresses as {n}), then, when this page
     has names, the key with the names as {n} too. A miss returns the most general key (the one worth queueing)."""
     key, nums = _template(text)
@@ -148,6 +148,19 @@ def _find(text):
         k2, n2 = _template(text, names)
         if k2 and k2 != key:
             key, nums, v = k2, n2, lookup(k2)
+    return key, nums, v
+
+
+def _find(text):
+    """_find1, and on a miss once more with the numbers written the English way ("+91 %" -> "+91%", "1,6B $" ->
+    "$1.6B"): an entry made from an English page serves the Croatian original too (23.12.)."""
+    key, nums, v = _find1(text)
+    if v is None and key:
+        en = _figures_text(text)
+        if en != text:
+            k2, n2, v2 = _find1(en)
+            if v2 is not None:
+                return k2, n2, v2
     return key, nums, v
 
 
