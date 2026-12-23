@@ -501,17 +501,32 @@ class Pass(Base):
             self.assertEqual(self.tick(NOW + h * H), {"zakljucak": "ok"})
         self.assertEqual([r[0] for r in self.rows()], [NOW, NOW + 6 * H])
         self.tick(NOW + 7 * H, CASES["leverage"]())                    # the kind changed
-        self.assertEqual(self.rows()[-1][::2], (NOW + 7 * H, "leverage:1"))
+        self.assertEqual(self.rows()[-1][::2], (NOW + 7 * H, "leverage:1|below"))
         self.tick(NOW + 8 * H, rep(candles(-1, .5), oi=oi(.05)))       # the direction changed
         self.assertEqual(len(self.rows()), 4)
         self.tick(NOW + 9 * H, rep(candles(-1, .5), oi=oi(.05)))
         self.assertEqual(len(self.rows()), 4)
 
     def test_key_follows_what_the_card_says(self):
-        d = CASES["spot"]()
+        d = {**CASES["spot"](), "ma200": None}
         gone = {**d, "mv": {**d["mv"], "kept": .05}}
         self.assertEqual((Z.key_of(d), Z.key_of(gone)), ("spot:1", "spot:1:gone"))
-        self.assertEqual({Z.key_of(rep(candles(0, b))) for b in (.53, .47, .5)}, {"calm:spot_up", "calm:spot_dn", "calm:none"})
+        self.assertEqual({Z.key_of({**rep(candles(0, b)), "ma200": None}) for b in (.53, .47, .5)}, {"calm:spot_up", "calm:spot_dn", "calm:none"})
+
+    def test_a_change_that_rounds_to_zero_is_called_the_same(self):
+        f = {x["id"]: x for x in Z.facts({**snap(), "dom": {"mcap_chg24": .01}}, CASES["spot"](), HOME)}
+        self.assertIn("otprilike jednako", f["market"]["hr"])
+        self.assertIn("about the same", f["market"]["en"])
+
+    def test_crossing_the_200_day_average_rewrites_it(self):
+        d = CASES["spot"]()
+        below, above = {**d, "ma200": d["price"] * 1.01}, {**d, "ma200": d["price"] * .99}
+        self.assertEqual((Z.key_of(below), Z.key_of(above)), ("spot:1|below", "spot:1|above"))
+        self.tick(NOW, below)
+        self.tick(NOW + H, below)
+        self.assertEqual(len(self.rows()), 1)
+        self.tick(NOW + 2 * H, above)
+        self.assertEqual([k for _t, _s, k in self.rows()], ["spot:1|below", "spot:1|above"])
 
     def test_a_broken_connection_still_leaves_a_text(self):
         def broke(model):

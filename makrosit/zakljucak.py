@@ -173,16 +173,22 @@ def facts(M, d, x=None):
     if c is not None:
         c = c / 100          # the source gives percent
         a = p(abs(c))
-        add("market", "cg_global", None, f"Cijelo kripto tržište vrijedi {a['hr']} {'više' if c > 0 else 'manje'} nego dan prije.",
-            f"The whole crypto market is worth {a['en']} {'more' if c > 0 else 'less'} than a day earlier.")
+        if round(abs(c) * 100, 1) == 0:
+            add("market", "cg_global", None, "Cijelo kripto tržište vrijedi otprilike jednako kao dan prije.", "The whole crypto market is worth about the same as a day earlier.")
+        else:
+            add("market", "cg_global", None, f"Cijelo kripto tržište vrijedi {a['hr']} {'više' if c > 0 else 'manje'} nego dan prije.",
+                f"The whole crypto market is worth {a['en']} {'more' if c > 0 else 'less'} than a day earlier.")
     tot = (M.get("stable") or {}).get("total") or []
     c = chg_over(tot, 30) if tot else None
     if c is not None:
         a = p(abs(c))
         rd = 1 if c >= .01 else -1 if c <= -.005 else None
-        add("stable", "stable", rd, f"Digitalnih dolara na kripto tržištu je {a['hr']} {'više' if c > 0 else 'manje'} nego prije 30 dana. Njima se kupuju coini.",
-            f"There are {a['en']} {'more' if c > 0 else 'fewer'} digital dollars in crypto than 30 days ago. Coins are bought with them.",
-            "u kripto dolazi novi novac" if c > 0 else "novac odlazi iz kripta", "new money is coming into crypto" if c > 0 else "money is leaving crypto")
+        if round(abs(c) * 100, 1) == 0:
+            add("stable", "stable", None, "Digitalnih dolara na kripto tržištu je otprilike jednako kao prije 30 dana.", "There are about as many digital dollars in crypto as 30 days ago.")
+        else:
+            add("stable", "stable", rd, f"Digitalnih dolara na kripto tržištu je {a['hr']} {'više' if c > 0 else 'manje'} nego prije 30 dana. Njima se kupuju coini.",
+                f"There are {a['en']} {'more' if c > 0 else 'fewer'} digital dollars in crypto than 30 days ago. Coins are bought with them.",
+                "u kripto dolazi novi novac" if c > 0 else "novac odlazi iz kripta", "new money is coming into crypto" if c > 0 else "money is leaving crypto")
     try:
         from makrosit import novac
         m2 = (novac.view(M.get("novac")) or {}).get("m2") or {}
@@ -442,10 +448,11 @@ def score(con):
 
 def key_of(d):
     """What must be the same for the last conclusion to stand: the kind, the direction and whether the move is still there;
-    on a calm day what carried it."""
+    on a calm day what carried it. Also the side of the 200-day average, which the card under the conclusion shows live."""
     from makrosit import btcminuta as B
     mv = d.get("mv")
-    return f"{d['kind']}:{mv['sign']}{':gone' if mv['kept'] <= B.GONE else ''}" if mv else f"calm:{B.scale(d)[1]}"
+    k = f"{d['kind']}:{mv['sign']}{':gone' if mv['kept'] <= B.GONE else ''}" if mv else f"calm:{B.scale(d)[1]}"
+    return k + (("|above" if d["price"] >= d["ma200"] else "|below") if d.get("ma200") else "")
 
 
 def _path(con):
