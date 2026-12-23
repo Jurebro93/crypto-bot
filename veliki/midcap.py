@@ -575,6 +575,7 @@ def safety(con, c, now, log=print):
         except Exception:  # noqa: BLE001 - RugCheck busy: the next pass
             rc = sm = None
         provjera.zapisi_rc(con, m, rc, now)
+        con.commit()   # no write lock while the next report is waited for (minutes, when RugCheck is down)
         if not sm:
             continue
         if not clan:   # a token only named by a list: the rule's facts are stored, the members' table stays theirs

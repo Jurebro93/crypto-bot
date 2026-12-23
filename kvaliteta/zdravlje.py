@@ -5,33 +5,41 @@ WHO trades and WHO holds.
 
     p = presudi(facts, now)        # facts: iz_jupitera(token) joined with iz_rugchecka(report)
     p.ishod                        # ZDRAV | NEZDRAV | NEPROVJEREN
-    p.kod                          # None | "namjesteno" | "bez_kupaca" | "u_rukama" | "neprovjereno"
+    p.kod                          # None | one of KODOVI
     p.znakovi                      # the facts seen, for the words of the token page (recenice())
 
-A young token looks unhealthy when at least one of these is true (measured 23.12. on 646 tokens: caught 26 of 26
-staged ones, wrongly hid 3 of 117 healthy ones; one evening, so nothing here says how prices move later):
-  bez_kupaca   Jupiter counts almost none of its buying as ordinary buyers' (organic score zero AND organic share of the
-               buys under PRAG["organski_udio"]; the share alone is not enough: GOAT, BOME and MEW are that low too)
-  jednaki      most of the largest wallets hold almost the same amount (RugCheck's top holders, pools removed), or
-               RugCheck itself reports "High holder correlation"
+A young token looks unhealthy when at least one of these is true:
+  jednaki      most of the largest wallets hold almost the same amount (RugCheck's top holders, pools removed)
+  bez_kupaca   Jupiter counts almost none of its buying as ordinary buyers' (organic share of the buys under
+               PRAG["organski_udio"] AND a low organic score; the share alone is not enough: GOAT, BOME and MEW are
+               that low too)
+  povezani     RugCheck itself reports "High holder correlation", on a report that lists enough holders (for dead tokens
+               it says so of two or three wallets, which means nothing)
   u_rukama     a few wallets hold nearly everything (the first hours of a staged launch, before the supply is spread)
-"namjesteno" is said only with the equal wallets, or with bez_kupaca and one more fact; otherwise the code names just
-the fact. No word here says "scam": we say what we saw.
+  malo_trgovaca AND po_vlasniku   a few wallets make a large number of the trades, and the value is huge for so few
+               holders. These two do not depend on Jupiter's organic fields or on equal balances, the two facts that are
+               cheap to disguise. Only ONE of them: not healthy either, the token waits (NEPROVJEREN with that reason)
+"namjesteno" is said with the equal wallets, or when bez_kupaca / malo_trgovaca comes with another fact; otherwise the
+code names just the fact. No word here says "scam": we say what we saw.
+Measured 23.12. on 646 tokens of one evening (249 of them young): it takes 26 of 26 staged ones and wrongly 4 of 117
+healthy ones (PRECIOUS, popferret, SPY, ANTx; the two waiting facts add none). Nothing here says how prices move later.
 
 Not checked yet: one of the two sources has not answered, its facts are too old, or the token is too young for either to
 mean anything. Such a token is never called healthy.
 
 Only tokens younger than PRAG["mlad_d"] are judged: older coins with thin trading look the same to Jupiter (Ban, swarms,
-WOLF ...), so for them the quality gate alone decides, as before. A token once found unhealthy stays judged however old
-it gets.
+WOLF ...), so for them the quality gate alone decides, as before. The age counts from the day the token left the bonding
+curve when Jupiter gives it (rodjenje()): one created long ago and bonded last month has traded in the open for a month.
+A token once found unhealthy stays judged however old it gets.
 
 korak() adds the hysteresis: a healthy token leaves only after several bad readings in a row (a staged one with equal
 wallets at once), an unhealthy one returns only after hours of good ones.
 
 Thresholds live HERE and nowhere else and never appear in a text a user reads. Nothing in this file uses the network:
 veliki/provjera.py (the midcap collector's pass, the single writer) fills the table `zdravlje` of midcap.db; the readers
-below open it read-only. While the rule has never run (no table, no first pass) every reader answers "nothing hidden",
-so the lists are as they were. Hiding only: collecting, the demo, the shadow book, the sitemap and the robots tags do
+below open it read-only. Until BOTH sources have really been read for most of the young members (radi()), only tokens
+already found unhealthy are hidden and the unchecked ones stay, so an outage at the first start empties no list. Hiding
+only: collecting, the demo, the shadow book, the sitemap and the robots tags do
 not read this file.
 """
 import collections
@@ -42,15 +50,18 @@ import time
 PRAG = {
     "mlad_d": 60.0,            # older tokens are not judged by this rule
     "min_h": 6.0,              # younger than this: neither source has seen enough
-    "organski_udio": 0.001,    # organic share of the 24 h buys (with a zero score); flat from 0.0001 to 0.001, worse above
+    "organski_udio": 0.001,    # organic share of the 24 h buys (with a low score); flat from 0.0001 to 0.001, worse above
+    "organska_ocjena": 35.0,   # the score up to which that share counts; flat from 0 to 50 in the sample
     "jednaki_n": 12,           # that many of the top holders within jednaki_tol of each other
     "jednaki_tol": 0.02,
     "u_rukama_pct": 80.0,      # the ten largest wallets hold this share of the supply
-    "po_vlasniku": 5000.0,     # supporting fact only: market value per holder
-    "malo_trg_n": 15,          # supporting fact only: this few traders in the hour ...
+    "povezani_min": 10,        # RugCheck's correlation flag counts only when it lists at least this many holders
+    "po_vlasniku": 5000.0,     # market value per holder
+    "malo_trg_n": 15,          # this few traders in the hour ...
     "malo_trg_tx": 200,        # ... behind this many trades
     "jup_max_h": 48.0,         # Jupiter's facts older than this no longer count
     "rc_max_d": 7.0,           # RugCheck's facts older than this no longer count
+    "prvi_udio": 0.7,          # the rule starts hiding unchecked tokens once this share of the young members was read
     "lose_n": 3,               # a healthy token is hidden after this many bad readings in a row
     "dobro_h": 6.0,            # an unhealthy one returns after this many hours of good ones
     "postojan_usd": 5000.0,    # "steady trading": at least this much traded in each of the last three hours
@@ -60,12 +71,15 @@ D, H = 86400, 3600
 
 ZDRAV, NEZDRAV, NEPROVJEREN = "zdrav", "nezdrav", "neprovjeren"
 NAMJESTENO, BEZ_KUPACA, U_RUKAMA, NEPROVJERENO = "namjesteno", "bez_kupaca", "u_rukama", "neprovjereno"
-KODOVI = (NAMJESTENO, BEZ_KUPACA, U_RUKAMA, NEPROVJERENO)
-LOSI = frozenset((NAMJESTENO, BEZ_KUPACA, U_RUKAMA))
+POVEZANI, MALO_TRG, PO_VLASNIKU = "povezani", "malo_trgovaca", "po_vlasniku"
+KODOVI = (NAMJESTENO, BEZ_KUPACA, POVEZANI, U_RUKAMA, MALO_TRG, PO_VLASNIKU, NEPROVJERENO)
 # the reason in words (hr, en); no numbers, no thresholds
 RAZLOG = {
     NAMJESTENO: ("Trgovanje izgleda namješteno.", "The trading looks staged."),
     BEZ_KUPACA: ("Gotovo da nema kupnji običnih kupaca.", "There is almost no buying by ordinary buyers."),
+    POVEZANI: ("Najveći vlasnici izgledaju povezano.", "The largest holders look connected."),
+    MALO_TRG: ("Velik broj tradeova radi samo nekoliko novčanika.", "Only a few wallets make a large number of the trades."),
+    PO_VLASNIKU: ("Vrijednost je neobično velika za tako malo vlasnika.", "The value is unusually large for so few holders."),
     U_RUKAMA: ("Gotovo sve tokene drži nekoliko novčanika.", "A few wallets hold almost all of the tokens."),
     NEPROVJERENO: ("Token još nije provjeren.", "The token has not been checked yet."),
 }
@@ -74,11 +88,10 @@ ZNAK = collections.OrderedDict((
     ("jednaki", ("Mnogo velikih novčanika drži gotovo jednak iznos.",
                  "Many of the largest wallets hold almost the same amount.")),
     ("bez_kupaca", RAZLOG[BEZ_KUPACA]),
+    ("malo_trgovaca", RAZLOG[MALO_TRG]),
+    ("povezani", RAZLOG[POVEZANI]),
     ("u_rukama", RAZLOG[U_RUKAMA]),
-    ("malo_trgovaca", ("Velik broj tradeova radi samo nekoliko novčanika.",
-                       "Only a few wallets make a large number of the trades.")),
-    ("po_vlasniku", ("Vrijednost je neobično velika za tako malo vlasnika.",
-                     "The value is unusually large for so few holders.")),
+    ("po_vlasniku", RAZLOG[PO_VLASNIKU]),
 ))
 # the one reason a checked, healthy token carries on the list "Novi" (the first that is true)
 ZASTO = {
@@ -127,13 +140,19 @@ def iz_jupitera(t, polja=True):
     if not polja or not isinstance(s24, dict) or t.get("organicScore") is None:
         return None
     kup = _f(s24.get("buyVolume")) or 0.0
-    rod = [x for x in (_iso(t.get("createdAt")), _iso((t.get("firstPool") or {}).get("createdAt"))) if x]
+    grad = _iso(t.get("graduatedAt"))
     return {"ocjena": _f(t.get("organicScore")), "udio": (_f(s24.get("buyOrganicVolume")) or 0.0) / kup if kup > 0 else None,
             "vol24": kup + (_f(s24.get("sellVolume")) or 0.0), "trg24": s24.get("numTraders"),
             "trg1": s1.get("numTraders"), "tx1": (s1.get("numBuys") or 0) + (s1.get("numSells") or 0),
             "vlasnici": t.get("holderCount"), "vrh": _f((t.get("audit") or {}).get("topHoldersPercentage")),
             "mcap": _f(t.get("mcap")) or _f(t.get("fdv")), "liq": _f(t.get("liquidity")),
-            "cijena": _f(t.get("usdPrice")), "rodjen": min(rod) if rod else None}
+            "cijena": _f(t.get("usdPrice")), "grad": grad,
+            "rodjen": rodjenje(grad, _iso(t.get("createdAt")), _iso((t.get("firstPool") or {}).get("createdAt")))}
+
+
+def rodjenje(grad, *datumi):
+    """When a token's age starts: the day it left the bonding curve when known, else the oldest date we hold."""
+    return grad or min((x for x in datumi if x), default=None)
 
 
 def najvise_jednakih(iznosi, tol=None):
@@ -149,14 +168,14 @@ def najvise_jednakih(iznosi, tol=None):
 
 
 def iz_rugchecka(rc):
-    """{"jednaki": n, "korelacija": bool} of a full RugCheck report; None for a missing or half-made one. No address is
-    kept."""
+    """{"jednaki": n, "drzi_n": wallets listed without the pools, "korelacija": bool} of a full RugCheck report; None for
+    a missing or half-made one. No address is kept."""
     if not isinstance(rc, dict) or not rc.get("topHolders") or not rc.get("markets"):
         return None
     pool = {a for a, v in (rc.get("knownAccounts") or {}).items() if (v or {}).get("type") != "CREATOR"}
     pool |= {m.get("pubkey") for m in rc.get("markets") or ()}
     iz = [_f(h.get("uiAmount")) for h in rc["topHolders"] if h.get("owner") not in pool and h.get("address") not in pool]
-    return {"jednaki": najvise_jednakih(iz),
+    return {"jednaki": najvise_jednakih(iz), "drzi_n": sum(1 for x in iz if x and x > 0),
             "korelacija": any((r.get("name") or "").lower() == "high holder correlation" for r in rc.get("risks") or ())}
 
 
@@ -178,21 +197,26 @@ def presudi(c, now=None, uvijek=False):
     jup = bool(c.get("jup_ts")) and now - c["jup_ts"] <= PRAG["jup_max_h"] * H and c.get("ocjena") is not None
     rc = bool(c.get("rc_ts")) and now - c["rc_ts"] <= PRAG["rc_max_d"] * D and c.get("jednaki") is not None
     zn = []
-    if rc and (c["jednaki"] >= PRAG["jednaki_n"] or c.get("korelacija")):
+    if rc and c["jednaki"] >= PRAG["jednaki_n"]:
         zn.append("jednaki")
+    if rc and c.get("korelacija") and (c.get("drzi_n") or 0) >= PRAG["povezani_min"]:
+        zn.append("povezani")
     if jup:
-        if c["ocjena"] == 0 and c.get("udio") is not None and c["udio"] < PRAG["organski_udio"]:
+        if c["ocjena"] <= PRAG["organska_ocjena"] and c.get("udio") is not None and c["udio"] < PRAG["organski_udio"]:
             zn.append("bez_kupaca")
         if (c.get("vrh") or 0) >= PRAG["u_rukama_pct"]:
             zn.append("u_rukama")
-    if zn:
-        if jup and (c.get("tx1") or 0) >= PRAG["malo_trg_tx"] and (c.get("trg1") or 0) <= PRAG["malo_trg_n"]:
+        if (c.get("tx1") or 0) >= PRAG["malo_trg_tx"] and (c.get("trg1") or 0) <= PRAG["malo_trg_n"]:
             zn.append("malo_trgovaca")
-        if jup and c.get("vlasnici") and (c.get("mcap") or 0) / c["vlasnici"] >= PRAG["po_vlasniku"]:
+        if c.get("vlasnici") and (c.get("mcap") or 0) / c["vlasnici"] >= PRAG["po_vlasniku"]:
             zn.append("po_vlasniku")
-        kod = (NAMJESTENO if "jednaki" in zn or ("bez_kupaca" in zn and len(zn) > 1) else
-               BEZ_KUPACA if "bez_kupaca" in zn else U_RUKAMA)
-        return Presuda(NEZDRAV, kod, tuple(k for k in ZNAK if k in zn))
+    zn = tuple(k for k in ZNAK if k in zn)
+    if len(zn) == 1 and zn[0] in (MALO_TRG, PO_VLASNIKU):   # one of the two alone: not called unhealthy, never healthy
+        return Presuda(NEPROVJEREN, zn[0], zn)
+    if zn:
+        kod = (NAMJESTENO if "jednaki" in zn or (len(zn) > 1 and ("bez_kupaca" in zn or "malo_trgovaca" in zn)) else
+               next(k for k in (BEZ_KUPACA, POVEZANI, U_RUKAMA) if k in zn))
+        return Presuda(NEZDRAV, kod, zn)
     if not jup or not rc or (rod and now - rod < PRAG["min_h"] * H):
         return Presuda(NEPROVJEREN, NEPROVJERENO, ())
     return Presuda(ZDRAV, None, ())
@@ -204,24 +228,26 @@ def korak(prije, c, now=None, novo=True):
     now = int(now or time.time())
     prije = prije or {}
     bio, od = prije.get("ishod"), prije.get("od") or now
+    # off the lists for something we SAW (unhealthy, or waiting with one fact): the same way back for both
+    losbio = bio == NEZDRAV or bio == NEPROVJEREN and bool(prije.get("znakovi"))
     p = presudi(c, now, uvijek=bio == NEZDRAV)
 
     def st(ishod, kod, zn, od, lose=0, dobro=None):
         return {"ishod": ishod, "kod": kod, "znakovi": list(zn), "od": od, "lose_n": lose, "dobro_od": dobro}
+    if p.znakovi and bio == ZDRAV and "jednaki" not in p.znakovi:
+        n = int(prije.get("lose_n") or 0) + (1 if novo else 0)
+        if n < PRAG["lose_n"]:
+            return st(ZDRAV, None, (), od, n)
     if p.ishod == NEZDRAV:
-        if bio == ZDRAV and "jednaki" not in p.znakovi:
-            n = int(prije.get("lose_n") or 0) + (1 if novo else 0)
-            if n < PRAG["lose_n"]:
-                return st(ZDRAV, None, (), od, n)
         return st(NEZDRAV, p.kod, p.znakovi, od if bio == NEZDRAV else now)
-    if bio == NEZDRAV:
+    if losbio and not (bio == NEPROVJEREN and p.znakovi):
         dobro = prije.get("dobro_od")
         if p.ishod == ZDRAV:
             dobro = dobro or now
             if now - dobro >= PRAG["dobro_h"] * H:
                 return st(ZDRAV, None, (), now)
         # not checked now (a source is down, old facts): what we last saw stays
-        return st(NEZDRAV, prije.get("kod"), prije.get("znakovi") or (), od, 0, dobro if p.ishod == ZDRAV else None)
+        return st(bio, prije.get("kod"), prije.get("znakovi") or (), od, 0, dobro if p.ishod == ZDRAV else None)
     return st(p.ishod, p.kod, p.znakovi, od if bio == p.ishod else now, 0)
 
 
@@ -252,7 +278,8 @@ def zasto(z, sati, rodjen, now=None):
 
 
 def postojan(sati):
-    """Steady trading: the one fact with a measured link to staying alive (not to growth)."""
+    """Steady trading: the one fact with a measured link to staying alive (not to growth), measured on tokens in their
+    first two days, so for the older ones on the list it is an order and never a promise."""
     return bool(sati) and len(sati) >= 3 and all(x is not None and x >= PRAG["postojan_usd"] for x in sati[:3])
 
 
@@ -275,12 +302,15 @@ def _js(x, d):
         return d
 
 
-def redovi(con, mints=None):
-    """{mint: row as a dict, the facts (cinj) merged in} of the store; {} without it. Never raises."""
+def redovi(con, mints=None, clanovi=False):
+    """{mint: row as a dict, the facts (cinj) merged in} of the store; {} without it. clanovi: only the tokens the
+    collector follows now (what a list needs). Never raises."""
     out = {}
     try:
         sql = f"SELECT {', '.join(STUPCI)} FROM zdravlje"
-        if mints is None:
+        if clanovi:
+            rows = con.execute(sql + " WHERE mint IN (SELECT mint FROM tokens WHERE member=1)").fetchall()
+        elif mints is None:
             rows = con.execute(sql).fetchall()
         else:
             ms, rows = [m for m in dict.fromkeys(mints) if m], []
@@ -298,16 +328,30 @@ def redovi(con, mints=None):
 
 
 def radi(con):
-    """True once the rule has finished a pass in this database (until then nothing is hidden because of it)."""
+    """True once both sources have been read for most of the young members (oznaci_prvi()). Until then only the tokens
+    already found unhealthy are hidden."""
     try:
         return con.execute("SELECT 1 FROM zdravlje_kv WHERE k='prvi'").fetchone() is not None
     except sqlite3.Error:
         return False
 
 
-def kod_za(z, rodjen, now=None, clan=True):
+def oznaci_prvi(con, now):
+    """Called by the writer after a Jupiter round and after each RugCheck report: from the first moment both have
+    answered for PRAG["prvi_udio"] of the young members, the unchecked ones are hidden too. Never taken back."""
+    if radi(con) or not con.execute("SELECT 1 FROM zdravlje_kv WHERE k='jupiter'").fetchone():
+        return
+    mladi = [z for z in redovi(con, clanovi=True).values() if mlad(z.get("rodjen"), now)]
+    if sum(1 for z in mladi if z["ishod"] == NEZDRAV or z.get("jup_ts") and z.get("rc_ts")) >= PRAG["prvi_udio"] * len(mladi):
+        con.execute("INSERT OR REPLACE INTO zdravlje_kv VALUES ('prvi', ?)", (int(now),))
+
+
+def kod_za(z, rodjen, now=None, clan=True, puno=True):
     """The code that keeps a token off the lists, None when it may be shown. z: its row or None. A member without a row
-    is "not checked" while it is young; any other token without a row was never looked at."""
+    is "not checked" while it is young; any other token without a row was never looked at. puno: radi(); before it only
+    an unhealthy token has a code."""
+    if not puno:
+        return z["kod"] if z and z["ishod"] == NEZDRAV else None
     if z:
         if z["ishod"] == ZDRAV:
             return None
@@ -329,7 +373,8 @@ def stanje(mint, path=None):
     if con is None:
         return None
     try:
-        return redovi(con, [mint]).get(mint) if radi(con) else None
+        z = redovi(con, [mint]).get(mint)
+        return z if z and (z["ishod"] == NEZDRAV or radi(con)) else None
     finally:
         con.close()
 
@@ -341,9 +386,9 @@ def smije_stvaran(mint, pool_ms=None, now=None, path=None):
     if con is None:
         return True
     try:
-        if not radi(con):
-            return True
         z = redovi(con, [mint]).get(mint)
+        if not radi(con):
+            return not z or z["ishod"] != NEZDRAV
         if z:
             return z["ishod"] == ZDRAV
         return bool(pool_ms) and not mlad(float(pool_ms) / 1000, now or time.time())
@@ -357,7 +402,7 @@ def nezdravi(mints, path=None):
     if con is None:
         return set()
     try:
-        return {m for m, z in redovi(con, mints).items() if z["ishod"] == NEZDRAV} if radi(con) else set()
+        return {m for m, z in redovi(con, mints).items() if z["ishod"] == NEZDRAV}
     finally:
         con.close()
 
@@ -365,16 +410,16 @@ def nezdravi(mints, path=None):
 def skriveni(mints, path=None, now=None):
     """{mint: code} of the tokens among these that no list may show: they fail the quality gate, look unhealthy, or
     were not checked yet. The one question for the lists that also hold tokens the collector does not follow (calls,
-    wallet buys, similar tokens). {} while the rule has never run. Never raises."""
+    wallet buys, similar tokens). Before radi() only the unhealthy ones. Never raises."""
     ms = [m for m in dict.fromkeys(mints or ()) if m]
     con = _ro(path) if ms else None
     if con is None:
         return {}
     now, out = now or time.time(), {}
     try:
-        if not radi(con):
-            return {}
         zs = redovi(con, ms)
+        if not radi(con):
+            return {m: z["kod"] for m, z in zs.items() if z["ishod"] == NEZDRAV}
         clan = {}
         for i in range(0, len(ms), 500):
             part = ms[i:i + 500]

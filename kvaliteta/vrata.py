@@ -374,9 +374,8 @@ def stanje(mint, path=None):
         zdr = None
         if r and r[0] and r[3] not in KODOVI:   # 23.12.: passes this gate; does it look healthy (kvaliteta/zdravlje.py)
             from kvaliteta import zdravlje
-            if zdravlje.radi(con):
-                rod = con.execute("SELECT created_ts FROM tokens WHERE mint=?", (mint,)).fetchone()[0]
-                zdr = zdravlje.kod_za(zdravlje.redovi(con, [mint]).get(mint), rod)
+            rod = con.execute("SELECT created_ts FROM tokens WHERE mint=?", (mint,)).fetchone()[0]
+            zdr = zdravlje.kod_za(zdravlje.redovi(con, [mint]).get(mint), rod, puno=zdravlje.radi(con))
     except sqlite3.Error:
         r = None
     finally:
