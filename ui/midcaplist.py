@@ -100,9 +100,21 @@ def gate(con):
     return {m: (k, f) for m, k, f in _q(con, "SELECT mint, kod, fdv_only FROM vrata")}
 
 
-def _members(con, g=None):
+def zdravlje_stanje(con):
+    """(has the health rule run, {mint: its row}) of kvaliteta/zdravlje.py (23.12.: no staged or unchecked token on a
+    list). (False, {}) before its first pass: the lists are then as they were."""
+    try:
+        from kvaliteta import zdravlje
+        return (True, zdravlje.redovi(con)) if zdravlje.radi(con) else (False, {})
+    except Exception:  # noqa: BLE001
+        return False, {}
+
+
+def _members(con, g=None, zd=(False, {}), skriveni=None, now=None):
     """The members the lists show: without the tokens the quality gate hides (no trading, a pool too thin for the
-    value, not a meme coin). g: gate(con), read once by the caller."""
+    value, not a meme coin). g: gate(con), read once by the caller. zd: zdravlje_stanje(con); a token it keeps off goes
+    into skriveni ({"mint", "kod", "mcap", "created_ts"}) instead."""
+    from kvaliteta import zdravlje as Z
     g = gate(con) if g is None else g
     rows = _q(con, "SELECT mint, id, symbol, mcap, liq, vol24, last_ts, src FROM tokens WHERE member = 1")
     if not rows:   # an older midcap.db without src
@@ -117,6 +129,13 @@ def _members(con, g=None):
         kod, fdv = g.get(mint) or (None, 0)
         if kod:
             continue
+        z = zd[1].get(mint)
+        born = min((x for x in (rod.get(mint), (z or {}).get("rodjen")) if x), default=None)
+        zk = Z.kod_za(z, born, now) if zd[0] else None
+        if zk:
+            if skriveni is not None:
+                skriveni.append({"mint": mint, "kod": zk, "mcap": mc, "created_ts": born})
+            continue
         ch = c1h = sts = None
         if tid is not None:
             r = _q(con, "SELECT c24, mc, liq, ts, c1h FROM snap WHERE id = ? ORDER BY ts DESC LIMIT 1", (tid,))
@@ -126,7 +145,7 @@ def _members(con, g=None):
                 liq = r[0][2] if r[0][2] is not None and (r[0][3] or 0) >= (last or 0) else liq
         # 1.12. (Pregled "Tokeni koji se sada miču"): the 1 h change, the snap's time and the discovery sources too
         out.append({"mint": mint, "symbol": sym, "mcap": mc, "liq": liq, "vol24": v24, "last_ts": last, "c24": ch,
-                    "c1h": c1h, "snap_ts": sts, "src": src, "fdv_only": bool(fdv), "created_ts": rod.get(mint)})
+                    "c1h": c1h, "snap_ts": sts, "src": src, "fdv_only": bool(fdv), "created_ts": born, "zdravlje": z})
     return out
 
 
@@ -215,11 +234,12 @@ def load(now=None, p=None):
     now = now or time.time()
     p = p or paths()
     con = _ro(p.get("midcap"))
-    toks, g, n_mem = [], {}, 0
+    toks, g, n_mem, zd, skriveni = [], {}, 0, (False, {}), []
     if con is not None:
         try:
             g = gate(con)
-            toks = _members(con, g)
+            zd = zdravlje_stanje(con)
+            toks = _members(con, g, zd, skriveni, now)
             n_mem = (_q(con, "SELECT COUNT(*) FROM tokens WHERE member = 1") or [(0,)])[0][0]
         finally:
             con.close()
@@ -230,6 +250,10 @@ def load(now=None, p=None):
         t["tier"] = tier(t["mcap"])
     # a jump of a token the gate hides today is not listed either (the row would lead to a token that does not trade)
     pl = [x for x in pumps(p.get("insajderi"), now) if not (g.get(x["token"]) or (None,))[0]]
+    sve = len(pl)
+    if zd[0]:   # 23.12.: only tokens we follow now and that pass every check; a jump of any other says nothing we checked
+        clan = {t["mint"] for t in toks}
+        pl = [x for x in pl if x["token"] in clan]
     by_mint = {}
     for x in pl:
         by_mint.setdefault(x["token"], x)
@@ -248,9 +272,35 @@ def load(now=None, p=None):
             x["symbol"] = m["symbol"]
     upd = max((t["last_ts"] or 0 for t in toks), default=0) or None
     return {"ok": con is not None, "tokens": toks, "pumps": pl, "by_mint": by_mint, "updated": upd,
-            "hidden": max(0, n_mem - len(toks)),
+            "hidden": max(0, n_mem - len(toks)), "provjera": zd[0], "skriveni": skriveni, "pumps_skriveno": sve - len(pl),
             "n15": sum(1 for t in toks if t["tier"] == "15"), "n2": sum(1 for t in toks if t["tier"] == "2"),
             "pumped7": len({x["token"] for x in pl if x["t0"] >= now - PUMP_DAYS * 86400 and x["token"] in sym})}
+
+
+def promet(mints, now=None, p=None):
+    """{mint: {"sati": [volume of the last hour, of the hour before it, of the one before that], "v6": last 6 h}} from
+    the collector's snapshots (a missing hour is None): the order and the one reason of the view "Novi"."""
+    now = int(now or time.time())
+    con = _ro((p or paths()).get("midcap"))
+    out = {}
+    if con is None:
+        return out
+    try:
+        for m in mints:
+            r = _q(con, "SELECT id FROM tokens WHERE mint = ?", (m,))
+            if not r or r[0][0] is None:
+                continue
+            sati, v6 = [], None
+            for k in range(3):
+                t = now - k * 3600
+                x = _q(con, "SELECT v1h, v6 FROM snap WHERE id = ? AND ts <= ? AND ts > ? ORDER BY ts DESC LIMIT 1",
+                       (r[0][0], t, t - 1800))
+                sati.append(x[0][0] if x else None)
+                v6 = x[0][1] if x and not k else v6
+            out[m] = {"sati": sati, "v6": v6}
+    finally:
+        con.close()
+    return out
 
 
 # ---------- the market cap now of any token (the influencer call filter) ---------------------------------------------
@@ -292,21 +342,23 @@ def mcap_now(mints, now=None, p=None):
 
 def split_calls(items, key, now=None, mc=None, p=None):
     """(shown, hidden) of call items: shown = market cap now known and >= RULE_MCAP, tracked midcaps (>= TIER_LO) first,
-    otherwise in the given order; hidden = the rest (under 30k now, dead or unknown), in the given order. key(item) ->
+    otherwise in the given order; hidden = the rest (under 30k now, dead, unknown, or found staged), in the given order. key(item) ->
     mint. Display only: the callers' statistics are computed elsewhere and never from this."""
     items = list(items or [])
     mc = mc if mc is not None else mcap_now([key(x) for x in items], now, p)
     shown, hidden = [], []
+    from kvaliteta import zdravlje
+    lose = zdravlje.nezdravi([key(x) for x in items], (p or paths()).get("midcap"))   # 23.12.: looks staged now
     for i, x in enumerate(items):
         v = mc.get(key(x))
-        (shown if v and v[0] >= RULE_MCAP else hidden).append((i, x))
+        (shown if v and v[0] >= RULE_MCAP and key(x) not in lose else hidden).append((i, x))
     shown.sort(key=lambda ix: (0 if (mc[key(ix[1])][1] and mc[key(ix[1])][0] >= TIER_LO) else 1, ix[0]))
     return [x for _i, x in shown], [x for _i, x in hidden]
 
 
 def hidden_line(n):
-    """"još N poziva na tokene koji danas vrijede ispod 30.000 $" (unknown and dead count with them)."""
-    return f"još {n} {'poziv' if n % 10 == 1 and n % 100 != 11 else 'poziva'} na tokene koji danas vrijede ispod 30.000 $"
+    """"još N poziva na tokene koji danas vrijede ispod 30.000 $ ili nisu prošli provjeru" (unknown and dead count with them)."""
+    return f"još {n} {'poziv' if n % 10 == 1 and n % 100 != 11 else 'poziva'} na tokene koji danas vrijede ispod 30.000 $ ili nisu prošli provjeru"
 
 
 def info(mint, p=None):

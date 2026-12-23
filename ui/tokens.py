@@ -636,8 +636,8 @@ def mid_row(t, pump=None, show_date=False, note=None):
     if not sub:
         sub = [x for x in (f"likv. {R.usd(lq)}" if lq is not None else "",
                            f"vol. {R.usd(vol)}" if vol is not None else "") if x]
-    if note:
-        sub = [note] + sub
+    if note:   # 23.12.: a tuple is the whole line (the view "Novi": the age and the one reason)
+        sub = list(note) if isinstance(note, tuple) else [note] + sub
     mcs = (R.usd(mc) + (" FDV" if t.get("fdv_only") else "")) if mc else \
         ("vrh " + R.usd(pump["peak_mc"])) if (pump or {}).get("peak_mc") else R.DASH
     fdv_t = f' title="{esc(FDV_TITLE)}"' if mc and t.get("fdv_only") else ""
@@ -690,6 +690,9 @@ MC_CSS = """<style>
  .mc-r.mc-5 .ms-chev{grid-column:6}
  .mc-head .d{display:block;text-align:right}.mc-head .p{display:none}
 }
+.mc-nov .mc-w{white-space:normal}
+.mc-skr{margin:14px 0 0;font-size:15px;color:var(--mut)}.mc-skr summary{cursor:pointer;line-height:1.4}
+.mc-skr ul{margin:8px 0 0;padding-left:20px;line-height:1.5}.mc-skr p{margin:8px 0 0}
 #mc-root .ms-seg a{white-space:normal;line-height:1.2;padding:7px 3px;display:flex;align-items:center;justify-content:center}
 @media(max-width:520px){#mc-root .ms-seg a{font-size:14px}}
 #mc-root .ms-seg+.ms-seg{margin-top:8px}
@@ -897,6 +900,44 @@ def _rodjen(toks, now=None):
     return out
 
 
+def novi_popis(d, now=None, promet=None):
+    """[(token, birth, key of zdravlje.ZASTO)] of the view "Novi" (23.12., vlasnik: only checked, healthy tokens): the
+    young tokens the health rule read and found healthy. Order: tokens whose trading keeps going first (the one fact
+    with a measured link to staying alive), then by the volume of the last six hours; never by price rise or by
+    newest. promet: test seam ({mint: {"sati", "v6"}})."""
+    from kvaliteta import zdravlje as Z
+    from ui import midcaplist
+    now = now or time.time()
+    mid = [x for x in d.get("tokens") or [] if x.get("tier") in ("15", "2")
+           and (x.get("zdravlje") or {}).get("ishod") == Z.ZDRAV and x["zdravlje"].get("jup_ts")]
+    rod = _rodjen(mid, now)
+    mid = [x for x in mid if x.get("mint") in rod and Z.mlad(rod[x["mint"]], now)]
+    if promet is None:
+        promet = midcaplist.promet([x["mint"] for x in mid], now) if mid else {}
+
+    def red(x):
+        m = promet.get(x["mint"]) or {}
+        v6 = m.get("v6")
+        return (not Z.postojan(m.get("sati")), -(v6 if v6 is not None else (x.get("vol24") or 0) / 4), x["mint"])
+    return [(x, rod[x["mint"]], Z.zasto(x["zdravlje"], (promet.get(x["mint"]) or {}).get("sati"), rod[x["mint"]], now))
+            for x in sorted(mid, key=red)[:NOVI_N]]
+
+
+def skriveno_html(sk):
+    """"N tokena skriveno jer izgledaju namješteno ili još nisu provjereni.", opening the reasons by kind (counts
+    only, no names). sk: the hidden tokens of midcaplist.load(); "" when there are none."""
+    from kvaliteta import zdravlje as Z
+    n = len(sk or ())
+    if not n:
+        return ""
+    po = {k: sum(1 for x in sk if x["kod"] == k) for k in Z.KODOVI}
+    recenica = (f"{n} token skriven jer izgleda namješteno ili još nije provjeren." if n % 10 == 1 and n % 100 != 11 else
+                f"{n} {plural(n, '', 'tokena skrivena', 'tokena skriveno')} jer izgledaju namješteno ili još nisu provjereni.")
+    li = "".join(f"<li><span>{esc(Z.razlog(k))}</span> <b>{v}</b></li>" for k, v in po.items() if v)
+    return (f'<details class="mc-skr"><summary>{esc(recenica)}</summary><ul>{li}</ul>'
+            '<p>Vraćaju se sami kad prođu provjeru.</p></details>')
+
+
 def page(qs, now=None, d=None, raspon=None):
     """/tokens: ONE list with four filters (14.12., val 2: U rasponu sada · Najveći · Novi · BNB) of the midcap tokens
     the tool follows now, and the recent pumps (?t=skok, no chip). Without ?t= it opens on the range list while that
@@ -932,24 +973,32 @@ def page(qs, now=None, d=None, raspon=None):
         items = [mid_row(p, pump=p) for p in d.get("pumps") or []]
         lead = '<h2 class=ms-h2><span>Skočili nedavno</span></h2>'
         head = head5.format("Token · skok · skupine")
+        sk = d.get("pumps_skriveno") or 0
+        if sk:   # 23.12.: said once, so the list does not look complete
+            after = ('<p class="ms-hint">Ovdje su samo tokeni koje sada pratimo i koji su prošli provjeru. '
+                     f'Skokova drugih tokena, koje ne prikazujemo: {R.num(sk)}.</p>')
         empty = (f"U zadnjih {midcaplist.PUMP_LIST_DAYS} dana nijedan praćeni token nije skočio."
                  if toks else "Još nema skokova: prvo se mora napuniti popis tokena.")
     elif tab == "novi":
-        mid = [x for x in toks if x.get("tier") in ("15", "2")]
-        rod = _rodjen(mid, now)
-        sel = sorted((x for x in mid if x.get("mint") in rod), key=lambda x: -rod[x["mint"]])[:NOVI_N]
-        items = [mid_row(x, note=_starost(rod[x["mint"]], now)) for x in sel]
+        from kvaliteta import zdravlje as Z
+        items = [mid_row(x, note=(_starost(rod, now), Z.ZASTO[zasto][0])).replace('class="mc-r mc-5', 'class="mc-r mc-5 mc-nov', 1)
+                 for x, rod, zasto in novi_popis(d, now)]
         if items:
-            lead = ('<p class="mc-lead">Najmlađi tokeni koje pratimo, prvo najnoviji.</p>'
-                    '<p class="ms-sub">Starost brojimo od najstarijeg datuma koji imamo za token.</p>')
+            lead = ('<p class="mc-lead">Mlađi tokeni koji su prošli našu provjeru. Prvi su oni kojima promet traje.</p>'
+                    '<p class="ms-sub">Tek pokrenuti tokeni kojima promet traje češće su živi i nakon 7 dana, ali većina '
+                    'novih tokena ipak padne. Ovo nije financijski savjet.</p>')
         head = head5.format("Token")
-        empty = "Za praćene tokene još nemamo datum nastanka." if toks else answer(d, now)
+        empty = ("Danas nema novih tokena koji su prošli provjeru." if d.get("provjera") else
+                 "Provjera novih tokena još traje." if toks else answer(d, now))
+        after = skriveno_html([x for x in d.get("skriveni") or () if (x.get("mcap") or 0) >= midcaplist.TIER_LO
+                               and (not x.get("created_ts") or Z.mlad(x["created_ts"], now))])
     else:   # "najveci": what the two old size tabs showed, as one list
         sel = sorted((x for x in toks if x.get("tier") in ("15", "2")), key=lambda x: -(x.get("mcap") or 0))
         items = [mid_row(x) for x in sel]
         head = head5.format("Token")
         empty = "Trenutno nijedan praćeni token ne vrijedi 2 M $ ili više." if toks else answer(d, now)
-        after = ('<p class="ms-hint"><a class="ms-acc" href="/tokens?t=skok">Skočili nedavno</a>: tokeni koji su naglo '
+        after = skriveno_html([x for x in d.get("skriveni") or () if (x.get("mcap") or 0) >= midcaplist.TIER_LO])
+        after += ('<p class="ms-hint"><a class="ms-acc" href="/tokens?t=skok">Skočili nedavno</a>: tokeni koji su naglo '
                  f'skočili u zadnjih {midcaplist.PUMP_LIST_DAYS} dana.</p>')
     if tab == "raspon":
         pass

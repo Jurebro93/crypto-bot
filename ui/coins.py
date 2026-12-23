@@ -236,6 +236,11 @@ def refresh():
         vrata.spremi_klase(data)   # the response we already hold: no extra call; the list never waits on it
     except Exception as e:  # noqa: BLE001
         print(f"javni tokeni: klase tokena nisu spremljene: {type(e).__name__}: {e}"[:200], flush=True)
+    try:   # 23.12.: which young tokens of the same response look staged (kvaliteta/zdravlje.py): no extra call
+        from kvaliteta import zdravlje
+        zdravlje.spremi_javno(data)
+    except Exception as e:  # noqa: BLE001
+        print(f"javni tokeni: zdravlje nije spremljeno: {type(e).__name__}: {e}"[:200], flush=True)
     del data
     if len(picked) < 10:
         raise RuntimeError(f"premalo tokena ({len(picked)})")
@@ -313,6 +318,11 @@ def shown():
                                                  "mcap": r.get("mcap"), "fdv": r.get("fdv"), "liq": r.get("liq"),
                                                  "vol24": r.get("vol24")},
                                                 klasa=klase.get(r["mint"]), strogo=False).ok]
+        # 23.12.: and without the ones that look staged. The stored rows and ranks stay, so the coin's own page, its
+        # index state and the sitemap (ui/seoindex reads top()) do not change
+        from kvaliteta import zdravlje
+        lose = zdravlje.javno_skriveni([r["mint"] for r in out])
+        out = [r for r in out if r["mint"] not in lose]
     except Exception:  # noqa: BLE001 - the gate unreadable: the stored list as it is
         out = rows
     for i, r in enumerate(out, 1):
