@@ -1,9 +1,10 @@
 """The owner's assistant in the app (22.12., owner: "zelim da imas pristup tom backendu i da mozes vidjeti sve kao kad
-si prijavljen ... da mi mozes pomagati i asistirati"): `Authorization: Bearer <key>` on the app host.
+si prijavljen ... da mi mozes pomagati i asistirati"): `Authorization: Bearer <key>`, or `X-Memesonar-Asistent: <key>`, on
+the app host.
 
 The server never holds the key: the env ASISTENT_KEY_SHA256 is the SHA-256 of it (64 hex characters; missing or
-anything else = the feature does not exist). A key shorter than MIN_KEY never works. The key counts only in that
-header: never in an address or a cookie, and no answer to it sets a cookie. The public host ignores it, also when it is
+anything else = the feature does not exist). A key shorter than MIN_KEY never works. The key counts only in those
+headers: never in an address or a cookie, and no answer to it sets a cookie. The public host ignores it, also when it is
 the only host configured (SITE_URL without APP_URL).
 
 What it may do is one closed list, everything else is a 403 (a route added later is refused until somebody adds it):
@@ -28,6 +29,7 @@ import time
 IME = "asistent"
 ENV = "ASISTENT_KEY_SHA256"
 MIN_KEY = 32
+HEADER = "X-Memesonar-Asistent"   # the key alone, without "Bearer"
 WINDOW_S = 600
 IP_MAX, ALL_MAX = 10, 100
 LOG_MAX = 500
@@ -71,6 +73,13 @@ def get_ok(path):
 
 def post_ok(path):
     return any(p.fullmatch(path) for p in POST_OK)
+
+
+def zaglavlje(headers):
+    """The key as "Bearer <key>": from its own header when that is sent, otherwise from Authorization. 23.12.: a proxy in
+    front of the assistant writes its own Authorization over ours, so the key needs a header nobody else fills."""
+    own = (headers.get(HEADER) or "").strip()
+    return "Bearer " + own if own else headers.get("Authorization")
 
 
 def applies(header, path, host, app_host, site_host):
