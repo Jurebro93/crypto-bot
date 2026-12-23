@@ -927,7 +927,7 @@ class AppRoles(unittest.TestCase):
         # the seam does record: a friend's English view holds the analysis, as before this package
         self.run_ui.pagecache.clear()
         self.assertEqual(self.get("/trziste", "Ivan", "en")[0], 200)
-        self.assertTrue(any(k.startswith(self.rule()) for k in self.queued), self.queued[:5])
+        self.assertTrue(self.queued)      # 23.12.: the colour rule itself is translated now; other segments still are not
         for k in ("Tržište · MemeSonar", "Tržište i tokeni: prate li tokeni tržište", "Podaci o tržištu se još skupljaju."):
             self.assertNotIn(k, self.queued)
 

@@ -69,6 +69,10 @@ class Sentences(Base):
         out = i18n.translate('<p><a href="/a">A</a> · <a href="/b">B</a>. Izvor za cijene: <a href="/c">C</a>.</p>')
         self.assertEqual(out, '<p><a href="/a">A</a> · <a href="/b">B</a>. Source for prices: <a href="/c">C</a>.</p>')
 
+    def test_entry_with_english_numbers_serves_the_croatian_text(self):
+        i18n._static.update({"skok od +{0}% na ${1}B": "jump of +{0}% to ${1}B"})
+        self.assertEqual(i18n.translate("<p>skok od +1,5 % na 2,6B $</p>"), "<p>jump of +1.5% to $2.6B</p>")
+
     def test_line_with_an_unknown_part_stays_whole_and_queues_that_part(self):
         i18n._static["pumpa u {0} min"] = "pump in {0} min"
         page = "<p>pumpa u 5 min · nešto posve novo</p>"
