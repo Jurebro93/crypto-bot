@@ -2,6 +2,7 @@
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -45,6 +46,13 @@ class Namesake(unittest.TestCase):
         self.assertIsNone(namesake.check(SMALL, "USELESS", 60_000, pairs=[_pair(fake, "USELESS", 120_984e6, liq=800)]))
         self.assertIsNone(namesake.check(SMALL, "USELESS", 60_000, pairs=[_pair(fake, "USELESS", 120_984e6, liq=5e6)]))
         self.assertIsNotNone(namesake.check(SMALL, "USELESS", 60_000, pairs=[_pair(real, "USELESS", 126.77e6)]))
+
+    def test_the_search_is_remembered_the_size_is_not(self):
+        n = []
+        with mock.patch.object(namesake, "_pairs", lambda s: n.append(s) or [_pair(BIG, "ARIA", 3e6)]):
+            for mcap, ima in ((900_000, False), (30_000, True), (900_000, False), (2e6, False)):
+                self.assertEqual(bool(namesake.check(SMALL, "ARIA", mcap)), ima, mcap)
+        self.assertEqual(len(n), 1)
 
     def test_network_error_is_quiet(self):
         namesake._pairs = lambda s: (_ for _ in ()).throw(RuntimeError("down"))

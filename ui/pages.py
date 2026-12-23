@@ -1674,6 +1674,9 @@ def token(mint, qs):
                    f'<button type="button" class="tkp-btn s" data-copy="{esc(mint)}"><span class="tkp-cl">Kopiraj adresu</span></button></div>'
                    + _upz_mjesto(mint, now) +   # 21.12. (upozorenja): the alert button's empty place; "" while off
                    f'<p class="tkp-links"><span>{buy_txt}</span><br>{_token_links(mint, url, dead)}</p>')
+    from ui import tokenprovjere as _tpv   # 22.12.: the namesake line, filled in after the page has opened
+    actions += _tpv.CSS + _tpv.dvojnik_mjesto(mint, ((pair or {}).get("baseToken") or {}).get("symbol"),
+                                              (pair or {}).get("marketCap") or (pair or {}).get("fdv"))
     chart = tokenchart.chart_html(mint, sym or "", now)
     if chart:
         b.append(f'<div class="tkp-g2 a"><div>{chart}</div><div>{panel}{actions}</div></div>')
@@ -1686,7 +1689,9 @@ def token(mint, qs):
     # blocks (the token page's fresh sections, the buy sheet) stay below it, as they were.
     from ui import tokenstranica as _tsr
     pl = data.token_pulse(mint)
-    b.append('<section class="tkp-mk">' + _market_html(pair, st, top, rug, det, pl, url, tview) + "</section>")
+    b.append('<section class="tkp-mk">' + _market_html(pair, st, top, rug, det, pl, url, tview)
+             # 22.12. (ui/tokenprovjere): does the trading look real, and what a round trip gives back (on a tap)
+             + _tpv.promet_html(mint, pair, top, rug, now) + _tpv.natrag_mjesto(mint, pair) + "</section>")
     try:   # 8.12. (prijedlog 5): the ONE range (raspon/); both languages, no translation call
         rsp = _tsr.raspon_html(mint, "hr", app=True, now=now)
     except Exception as e:  # noqa: BLE001 - the page never breaks over the range
@@ -1747,7 +1752,7 @@ def token(mint, qs):
         b.append(_tsr.private_html(mint, qs, tview, bondanje=not _bond))
     except Exception as e:  # noqa: BLE001 - the token page stays up without them
         print(f"tokenstranica: {type(e).__name__}: {e}"[:200])
-    b.append(("" if small_untracked else quickbuy.buy_sheet(mint, sym, locked)) + "</div>" + TOKEN_JS + _tsr.TK_JS)
+    b.append(("" if small_untracked else quickbuy.buy_sheet(mint, sym, locked)) + "</div>" + TOKEN_JS + _tsr.TK_JS + _tpv.JS)
     # a detail page of about three screens: no row of section chips on top (ui/secnav builds one from 3+ <h2>)
     return sym or short(mint), "".join(b).replace("<h2", '<h2 data-sec=""')
 
