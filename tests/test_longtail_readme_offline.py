@@ -291,6 +291,7 @@ class EnvExample(unittest.TestCase):
             m = re.fullmatch(r"([A-Z][A-Z0-9_]*)=", line)
             self.assertIsNotNone(m, f"not NAME= with an empty value: {line!r}")
             names.append(m.group(1))
+        names = [n for n in names if n != "ASISTENT_KEY_SHA256"]   # 22.12.: the app's own (ui/asistent), not the tracker's
         self.assertEqual(set(names), ALLOWED_ENV)
         self.assertEqual(set(), set(names) - read, "a name the tracker does not read")
         self.assertNotIn("COINGECKO_API_KEY", _read(".env.example"))

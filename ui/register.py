@@ -94,8 +94,18 @@ def post(form, taken):
     try:
         profiles._set(name, email=email)
     except Exception as e:  # noqa: BLE001
-        print(f"natjecanje: e-mail za {name} nije spremljen: {e}", flush=True)
-    print(f"natjecanje: {name} registracija -> novi igrač", flush=True)
+        print(f"natjecanje: e-mail novog igrača nije spremljen ({type(e).__name__})", flush=True)
+    print("natjecanje: registracija -> novi igrač", flush=True)   # never the name (22.12.)
+    try:   # 22.12.: the owner's notice, sent by its own thread; the account is made whatever happens here
+        from ui import obavijesti
+        con = obavijesti.connect()
+        try:
+            obavijesti.dodaj(con, "registracija", name)
+            con.commit()
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        print(f"obavijesti: red nije zapisan ({type(e).__name__})", flush=True)
     try:
         from ui import league
         league._API["ts"] = 0

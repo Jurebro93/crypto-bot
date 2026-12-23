@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS invites (token TEXT PRIMARY KEY, kind TEXT, created I
 """
 ITER = 120_000
 NAME = re.compile(r"[A-Za-zČčĆćĐđŠšŽž0-9_\-]{2,20}")
-RESERVED = {"bot", "admin", "svi", "gost"}
+RESERVED = {"bot", "admin", "svi", "gost", "asistent"}   # 22.12.: asistent = ui/asistent.py, never a player
 # 18.11. (audit, sigurnost): the names of the accounts the TOOL itself trades with. A player registered under one of
 # them would log in as that account: "pravi-trade" is the account whose league.db trades run_trade.py mirrors with REAL
 # swaps, the autopilot-* accounts are the demo accounts every proof and report reads. Nobody registers or logs in as

@@ -678,6 +678,89 @@ class Handler(BaseHTTPRequestHandler):
     user = os.environ.get("UI_LOCAL_USER") if not AUTH else None   # local run without passwords: play as this name
     who = user
     role = "admin" if not AUTH else "osnovni"   # league/roles.py; set again by _authorized on every request
+    asistent = False   # 22.12. (ui/asistent.py): True only while a request with the assistant's valid key is answered
+
+    def _asistent_gate(self):
+        """22.12.: True when the request carried the assistant's header and is answered here; a page it may read goes on
+        to _do_get (self.asistent set, nobody logged in, admin's view). Runs before any routing, so nothing that is not
+        on ui/asistent's lists is ever reached with the key."""
+        self.asistent = False
+        from ui import asistent as asi
+        if not asi.otisak():   # not configured: the feature does not exist
+            return False
+        head = asi.zaglavlje(self.headers)
+        raw = urlsplit(self.path).path
+        path = unquote(raw)
+        if not asi.applies(head, path, _host(self.headers.get("Host")), _host(APP_URL), _host(SITE_URL)):
+            return False
+        self._public, self._index, self._robots, self.lang = False, False, None, "hr"
+        self.asistent = True   # from here on: no cookie leaves, no-store, noindex (send_header, end_headers)
+        self.user, self.who, self.role = None, None, "osnovni"
+        got = asi.check(head, self._client_ip())
+        if got != "ok":
+            return self._asistent_kraj(429 if got == "previse" else 401, "previše pokušaja" if got == "previse" else "krivi ključ")
+        self.who, self.role = asi.IME, "admin"
+        post = self.command == "POST"
+        rid = asi.zapisi(self.command, path, promjena=post and asi.post_ok(raw))
+        self._asistent_status, promjena = None, False
+        try:
+            if self.command not in ("GET", "HEAD", "POST") or not (asi.post_ok(raw) if post else asi.get_ok(path)):
+                return self._asistent_kraj(403, "asistent ovo ne smije")
+            if not post:
+                self._do_get()
+            elif rid is None:   # a change that cannot be written down does not happen
+                return self._asistent_kraj(503, "zapis nije moguć, ništa nije promijenjeno")
+            else:
+                from ui import landing
+                self._read_body(10_000)
+                promjena = True   # also when it breaks half way: the record then stays among the changes
+                loc = landing.admin_post(raw, asi.IME, {}, admin=True)
+                promjena = "?ok=" in loc   # without it nothing was changed (unknown or already handled request)
+                self._redirect(loc)
+            return True
+        finally:
+            asi.status(rid, self._asistent_status, promjena)
+
+    def _asistent_kraj(self, code, text):
+        if self.command == "POST":   # taken off the wire only so that the answer is not lost when the connection closes
+            try:
+                self.rfile.read(max(0, min(int(self.headers.get("Content-Length") or 0), 100_000)))
+            except (ValueError, OSError):
+                pass
+        body = json.dumps({"error": text}, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return True
+
+    def send_response(self, code, message=None):
+        self._asistent_status = code
+        super().send_response(code, message)
+
+    def send_header(self, keyword, value):
+        """An answer to the assistant's key never sets a cookie; its cache and robots headers are end_headers' own."""
+        if self.asistent and keyword.lower() in ("set-cookie", "cache-control", "x-robots-tag"):
+            return
+        super().send_header(keyword, value)
+
+    def end_headers(self):
+        if self.asistent:
+            super().send_header("Cache-Control", "no-store")
+            super().send_header("X-Robots-Tag", "noindex, nofollow")
+        super().end_headers()
+
+    def _vlasnik(self, path):
+        """The name the owner's own page is built for: the owner's, for himself and for the assistant on the read-only
+        pages of ui/asistent.OWNER_OK; None for everybody else."""
+        from trade import settings as tsettings
+        if tsettings.is_owner(self.user):
+            return self.user
+        if self.asistent:
+            from ui import asistent as asi
+            return tsettings.owner() if path in asi.OWNER_OK else None
+        return None
 
     def _set_lang(self):
         """cb_lang cookie -> self.lang and the i18n context of this request."""
@@ -692,6 +775,8 @@ class Handler(BaseHTTPRequestHandler):
         # 20.11. (2): a request whose handling raises this process by 150+ MB is named in the log (ops/mem.watch)
         from ops import mem
         with mem.watch(urlsplit(self.path).path):
+            if self._asistent_gate():
+                return None
             return self._do_get()
 
     def do_HEAD(self):
@@ -724,6 +809,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         from ops import mem
         with mem.watch("POST " + urlsplit(self.path).path):
+            if self._asistent_gate():
+                return None
             return self._do_post()
 
     def _do_get(self):
@@ -945,7 +1032,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/zahtjevi":
             from ui import landing
             try:
-                html = page(*landing.admin_page(qs, self.user), path)
+                html = page(*landing.admin_page(qs, self.user, admin=self.asistent), path)
             except Exception:
                 html = page("Greška", _error_html(), path)
             return self._send(200, html.encode("utf-8"))
@@ -967,14 +1054,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/tocnost":
             # 27.11. (vlasnik: "Every score shown on the site gets its own measured accuracy"; ui/tocnost.py): the whole
             # table, the OWNER only, checked here on the server before anything is read; never cached, never public
-            from trade import settings as tsettings
             from ui import tocnost as _toc
-            if not tsettings.is_owner(self.user):
+            if not self._vlasnik(path):
                 body = ("<h1>🔒 Ovo nije za tvoj račun</h1><div class=card><p>Ovu stranicu vidi samo vlasnik.</p>"
                         "<p><a href=/>← Na početnu</a></p></div>")
                 return self._send(403, page("Nemaš pristup", body, path).encode("utf-8"))
             try:
-                html = page(*_toc.page(qs, self.user), path)
+                html = page(*_toc.page(qs, self._vlasnik(path)), path)
             except Exception:
                 html = page("Greška", _error_html(), path)
             return self._send(200, html.encode("utf-8"))
@@ -997,16 +1083,16 @@ class Handler(BaseHTTPRequestHandler):
             # 19.11. (vlasnik: "the admin must have a dashboard with more data about the wallets than an ordinary
             # user"; ui/novadmin.py): the OWNER only, checked here on the server like /kol-insajderi and /stanje, before
             # anything is read; the rendered page is kept by pagecache under its own key (read-only reads, no network)
-            from trade import settings as tsettings
             from ui import novadmin
-            if not tsettings.is_owner(self.user):
+            vlasnik = self._vlasnik(path)
+            if not vlasnik:
                 body = ("<h1>🔒 Ovo nije za tvoj račun</h1><div class=card><p>Ovu stranicu vidi samo vlasnik.</p>"
                         "<p><a href=/wallets>← Na novčanike</a></p></div>")
                 return self._send(403, page("Nemaš pristup", body, path).encode("utf-8"))
 
             def build_admin(q=qs, lang=self.lang):
                 try:
-                    html = page(*novadmin.page(q, self.user), path)
+                    html = page(*novadmin.page(q, vlasnik), path)
                 except Exception:
                     return 500, page("Greška", _error_html(), path).encode("utf-8")
                 if lang == "en":
@@ -1020,8 +1106,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/tjedni-pregled":
             # 21.12. (tjedno, ui/pregledstr.py): the weekly text for Substack. The OWNER only, checked here before
             # anything is read; never cached. The page reads one small file; nothing is sent or posted from here
-            from trade import settings as tsettings
-            if not tsettings.is_owner(self.user):
+            if not self._vlasnik(path):
                 body = ("<h1>🔒 Ovo nije za tvoj račun</h1><div class=card><p>Ovu stranicu vidi samo vlasnik.</p>"
                         "<p><a href=/>← Na početnu</a></p></div>")
                 return self._send(403, page("Nemaš pristup", body, path).encode("utf-8"))
@@ -1034,9 +1119,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/prijave", "/prijave.csv"):
             # 28.11. (ui/cijene.py): early-access sign-ups and B2B enquiries. The OWNER only, checked here before
             # anything is read; never cached
-            from trade import settings as tsettings
             from ui import cijene
-            if not tsettings.is_owner(self.user):
+            if not self._vlasnik(path):
                 body = ("<h1>🔒 Ovo nije za tvoj račun</h1><div class=card><p>Ovu stranicu vidi samo vlasnik.</p>"
                         "<p><a href=/>← Na početnu</a></p></div>")
                 return self._send(403, page("Nemaš pristup", body, path).encode("utf-8"))
@@ -1148,14 +1232,13 @@ class Handler(BaseHTTPRequestHandler):
             # 17.11. (vlasnik: "Find all of the implicit state machines in my app", stanja/): what is switched on, who
             # set it and since when + the dictionary of every status word. The OWNER only (the switches of the real
             # account), checked here on the server; built per request from a few small read-only reads, never cached.
-            from trade import settings as tsettings
             from ui import stanje
-            if not tsettings.is_owner(self.user):
+            if not self._vlasnik(path):
                 body = ("<h1>🔒 Ovo nije za tvoj račun</h1><div class=card><p>Ovu stranicu vidi samo vlasnik.</p>"
                         "<p><a href=/>← Na početnu</a></p></div>")
                 return self._send(403, page("Nemaš pristup", body, path).encode("utf-8"))
             try:
-                html = page(*stanje.page(qs, self.user), path)
+                html = page(*stanje.page(qs, self._vlasnik(path)), path)
             except Exception:
                 html = page("Greška", _error_html(), path)
             return self._send(200, html.encode("utf-8"))
@@ -1473,6 +1556,9 @@ class Handler(BaseHTTPRequestHandler):
             # a whole page may wait a few seconds for new text (13.11.); the 1-s fragments and pop-ups never wait
             html = body.decode("utf-8")
             body = i18n.translate(html, wait=i18n.SYNC_S if html[:15].lower().startswith("<!doctype") else 0).encode("utf-8")
+        if self.asistent and ctype.startswith(("text/", "application/json")):   # no key of the server in any page it reads
+            from ui import asistent as asi
+            body, gz = asi.redact(body if body is not None else gzip.decompress(gz)), None
         accepts = "gzip" in (self.headers.get("Accept-Encoding") or "")
         if body is None:            # cached page: only the gzipped copy is kept
             zipped = accepts
@@ -2341,6 +2427,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _authorized(self):
         """A player's own name + password sets self.user; the shared UI_PASSWORD (any name) lets in without one."""
+        if self.asistent:   # set by _asistent_gate for this request; a cookie sent next to the key is not looked at
+            return True
         self.user = self.who = None
         self.role = "osnovni"
         for part in (self.headers.get("Cookie") or "").split(";"):
@@ -2479,6 +2567,8 @@ def main(argv=None):
     # heaviest pages rendered in the background right away and every 5 min, so a visit never waits for them
     from ui import landing
     landing.start()   # live numbers of the public page, counted in the background
+    from ui import obavijesti
+    obavijesti.start()   # 22.12.: notices for the owner (requests, waiting list, registrations) from their queue
     try:
         from ui import marketpub
         marketpub.warm()   # public market pages: numbers ready before the first visitor

@@ -929,25 +929,28 @@ def submit(form, ip=""):
     if len(hits) >= PER_IP_HOUR:
         return False, "Previše zahtjeva s ove adrese. Pokušaj ponovno za sat vremena."
     _IPS[ip] = hits + [now]
+    from ui import obavijesti
     try:
         con = _con()
         try:
+            obavijesti.pripremi(con)
             if (con.execute("SELECT COUNT(*) FROM access_requests WHERE status='novi'").fetchone()[0] or 0) >= MAX_PENDING:
                 return False, "Lista čekanja je trenutno puna. Pokušaj ponovno za par dana."
             dup = con.execute("SELECT id FROM access_requests WHERE contact=? AND status='novi'", (contact,)).fetchone()
             if dup:
                 return True, None
-            con.execute("INSERT INTO access_requests (ts, name, contact, experience, interest, source, ip) "
-                        "VALUES (?,?,?,?,?,?,?)",
-                        (int(now), name, contact, (form.get("experience") or "")[:20],
-                         (form.get("interest") or "").strip()[:600], (form.get("src") or "")[:40], ip[:64]))
+            cur = obavijesti.spremi(   # 22.12.: stored with the owner's notice, which its own thread sends
+                con, "INSERT INTO access_requests (ts, name, contact, experience, interest, source, ip) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (int(now), name, contact, (form.get("experience") or "")[:20], (form.get("interest") or "").strip()[:600],
+                 (form.get("src") or "")[:40], ip[:64]), "zahtjev", now)
             con.commit()
         finally:
             con.close()
     except sqlite3.OperationalError as e:
         print(f"zahtjev za pristup nije spremljen: {e}", flush=True)
         return False, "Zahtjev trenutno nije moguće spremiti. Pokušaj ponovno za par minuta."
-    print(f"pristup: zahtjev za pristup od {name}", flush=True)
+    print(f"pristup: novi zahtjev za pristup #{cur.lastrowid}", flush=True)   # never the name (22.12.)
     return True, None
 
 
@@ -960,6 +963,36 @@ def pending_count():
             con.close()
     except sqlite3.Error:
         return 0
+
+
+def cekanje(con=None):
+    """22.12.: {"n", "zbroj", "najstariji", "ocjene": {id: [reasons]}} of the requests that wait for an answer
+    (ui/robot: a hint from the stored fields). Every stored request counts for "many at once", also a handled one."""
+    from ui import robot
+    own = con is None
+    con = con or _con()
+    try:
+        rows = [dict(r) for r in con.execute("SELECT id, ts, name, contact, interest, ip, source, status FROM access_requests")]
+    finally:
+        if own:
+            con.close()
+    oc = robot.procijeni([r for r in rows if r["source"] != "ručno"])   # a hand-made invite is not a form
+    novi = [r for r in rows if r["status"] == "novi"]
+    return {"n": len(novi), "zbroj": robot.zbroj(robot.ocjena(oc.get(r["id"])) for r in novi),
+            "najstariji": min((r["ts"] for r in novi if r["ts"]), default=None), "ocjene": oc}
+
+
+def cekanje_recenica(c=None):
+    """The one plain line: how many wait, how many look real, how long the oldest waits."""
+    try:
+        c = c or cekanje()
+    except sqlite3.Error:
+        return ""
+    if not c["n"]:
+        return "Trenutno nitko ne čeka odgovor."
+    dana = int((time.time() - c["najstariji"]) // 86400) if c["najstariji"] else 0
+    old = f"{dana} {'dan' if dana % 10 == 1 and dana % 100 != 11 else 'dana'}" if dana else "manje od jednog dana"
+    return f"Zahtjeva koji čekaju odgovor: {c['n']}. {c['zbroj']}. Najstariji čeka {old}."
 
 
 EXP = {"pocetnik": "tek počinje", "povremeno": "povremeno", "aktivno": "aktivno, memecoini", "profi": "svaki dan"}
@@ -1066,11 +1099,12 @@ def _invites_html(con, user):
             + "<script>if(navigator.share)document.querySelectorAll('.sh.ns').forEach(function(b){b.hidden=false})</script>")
 
 
-def admin_page(qs, user):
-    """/zahtjevi: who asked for access, with one-click single-use invites."""
+def admin_page(qs, user, admin=False):
+    """/zahtjevi: who asked for access, with one-click single-use invites. admin=True: the caller already knows it is
+    an admin's view (the assistant, ui/asistent, has no player name)."""
     from ui import register
     title = "Pozivnice i zahtjevi"
-    if not register.can_invite(user):
+    if not admin and not register.can_invite(user):
         return title, ("<h1>Zahtjevi za pristup</h1><div class=card>Ovu stranicu vidi samo administrator. "
                        "<a href=/prijava>Prijavi se svojim imenom</a>.</div>")
     try:
@@ -1078,6 +1112,7 @@ def admin_page(qs, user):
         try:
             rows = [dict(r) for r in con.execute(
                 "SELECT * FROM access_requests ORDER BY (status='novi') DESC, ts DESC LIMIT 300")]
+            cek = cekanje(con)
             joined = {r[0]: r[1] for r in con.execute("SELECT invite, name FROM members WHERE invite IS NOT NULL")} \
                 if con.execute("SELECT 1 FROM sqlite_master WHERE name='members'").fetchone() else {}
         finally:
@@ -1087,11 +1122,14 @@ def admin_page(qs, user):
     b = ["<h1>Pozivnice i zahtjevi</h1>"]
     if qs.get("ok"):
         b.append(f"<div class=card style='border-color:var(--good)'>✅ {esc(qs['ok'])}</div>")
-    novi = sum(1 for r in rows if r["status"] == "novi")
+    from ui import obavijesti, robot
+    novi = cek["n"]
+    b.append(f"<p class=lead id=ceka><b>{esc(cekanje_recenica(cek))}</b></p>" + obavijesti.stanje_html())
     if novi:
         b.append(f"<p class=lead>Ljudi koji su na <a href=/dobrodosli target=_blank>naslovnoj stranici</a> kliknuli "
-                 f"„Zatraži pristup”. <b>{novi}</b> čeka odgovor. Klikni <b>✉️ Pozovi</b> u stupcu Akcija i alat napravi "
-                 "jednokratni link za tu osobu, pa ga pošalješ na WhatsApp, e-mail ili Telegram jednim klikom.</p>")
+                 f"„Zatraži pristup”. <b>✉️ Pozovi</b> samo napravi jednokratni link: osoba ga <b>ne dobiva sama</b>, moraš joj "
+                 "ga poslati (WhatsApp, e-mail ili Telegram, gumbi su u odjeljku Pozivnice). Oznaka #broj je redni broj "
+                 "zahtjeva od početka, a ne koliko ljudi čeka.</p>")
     else:
         # 2.11.: with nothing pending the old text still said "click Invite" and no such button was anywhere
         b.append("<p class=lead>Ljudi koji su na <a href=/dobrodosli target=_blank>naslovnoj stranici</a> kliknuli "
@@ -1126,7 +1164,12 @@ def admin_page(qs, user):
                 act = "<a href=#pozivnice>📨 Pošalji pozivnicu ↑</a>"
         else:
             act = f"<span class=mut>{esc(r['handled_by'] or '')}</span>"
-        out.append([ago(r["ts"]), f"<b>{esc(r['name'])}</b>", esc(r["contact"]), esc(EXP.get(r["experience"], "–")),
+        why = cek["ocjene"].get(r["id"])
+        look = ("<span class=mut>–</span>" if why is None else "<span class='b good'>izgleda stvarno</span>" if not why else
+                f"<span class='b{'' if robot.ocjena(why) == robot.NESIGURNO else ' warn'}'>{robot.OZNAKA[robot.ocjena(why)]}"
+                f"</span><br><span class=mut style='white-space:normal;"
+                f"font-size:12px'>{esc(', '.join(why))}</span>")
+        out.append([ago(r["ts"]), f"<b>{esc(r['name'])}</b> <span class=mut>#{r['id']}</span>", look, esc(r["contact"]), esc(EXP.get(r["experience"], "–")),
                     f"<span style='white-space:normal'>{esc(r['interest'] or '')}</span>",
                     f"<span class='b {kind}'>{esc(lab)}</span>", act])
     try:
@@ -1138,7 +1181,8 @@ def admin_page(qs, user):
     except sqlite3.Error:
         pass
     b.append("<h2 style='margin:18px 0 4px'>Zahtjevi za pristup</h2>")
-    b.append(table(["Kada", "Ime", "Kontakt", "Iskustvo", "Zanima ga", "Status", "Akcija"], out, tid="zahtjevi",
+    b.append("<p class=mut>Robot ili čovjek je samo procjena iz upisanih podataka: odluči sam.</p>")
+    b.append(table(["Kada", "Ime", "Robot?", "Kontakt", "Iskustvo", "Zanima ga", "Status", "Akcija"], out, tid="zahtjevi",
                    empty="Još nema zahtjeva. Pošalji link naslovne stranice ljudima koje želiš privući."))
     if not os.environ.get("RENDER_EXTERNAL_URL"):
         b.append("<script>document.querySelectorAll('input[data-inv]').forEach(function(i){"
@@ -1146,10 +1190,10 @@ def admin_page(qs, user):
     return title, "".join(b)
 
 
-def admin_post(path, user, form=None):
+def admin_post(path, user, form=None, admin=False):
     from league import members
     from ui import register
-    if not register.can_invite(user):
+    if not admin and not register.can_invite(user):
         return "/zahtjevi"
     if path.startswith("/zahtjevi/pozivnica/"):
         con = _con()
@@ -1183,14 +1227,14 @@ def admin_post(path, user, form=None):
             members.connect().close()
             tok = members.single(con, user)
             now = int(time.time())
-            con.execute("INSERT INTO access_requests (ts, name, contact, source, status, handled_by, handled_ts, invite) "
-                        "VALUES (?,?,?,?,?,?,?,?)",
+            cur = con.execute("INSERT INTO access_requests (ts, name, contact, source, status, handled_by, handled_ts, "
+                              "invite) VALUES (?,?,?,?,?,?,?,?)",
                               (now, name, (form or {}).get("contact", "").strip()[:120], "ručno", "pozvan", user, now,
                                tok))
             con.commit()
         finally:
             con.close()
-        print(f"pristup: {user} ručna pozivnica za {name}", flush=True)
+        print(f"pristup: {user} ručna pozivnica, zahtjev #{cur.lastrowid}", flush=True)
         return f"/zahtjevi?ok={quote(f'Pozivnica za {name} je spremna: pošalji je ispod.')}#pozivnice"
     m = re.fullmatch(r"/zahtjevi/(\d+)/(pozovi|odbij)", path)
     if not m:
