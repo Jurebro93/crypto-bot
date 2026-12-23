@@ -314,8 +314,9 @@ class EnvExample(unittest.TestCase):
 
 class KeyInstruction(unittest.TestCase):
     def test_backfill_message_names_the_variable_gecko_reads(self):
-        src = inspect.getsource(gecko.Gecko.__init__)
-        var = re.search(r"os\.environ\.get\(\"([A-Z0-9_]+)\"\)", src).group(1)
+        from longtail import kljuc     # 22.12.: the client asks kljuc.pick() for its key
+        self.assertIn("kljuc.pick", inspect.getsource(gecko))
+        var = re.search(r"os\.environ\.get\(\"([A-Z0-9_]+)\"\)", inspect.getsource(kljuc._hack)).group(1)
         self.assertEqual(var, "LONGTAIL_CG_KEY")
         with self.assertRaises(SystemExit) as cm:
             collect.backfill(None, gecko.Gecko(key=""), log=lambda *a: None)

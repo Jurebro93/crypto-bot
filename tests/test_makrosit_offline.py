@@ -715,11 +715,12 @@ class TestSources(Base):
         con.close()
 
     def test_no_key_or_secret_in_rows(self):
-        os.environ["LONGTAIL_CG_KEY"] = "secret-test-key"
+        os.environ.update(LONGTAIL_CG_KEY="secret-test-key", LONGTAIL_OWN_FROM="never")
         try:
             self.collect()
         finally:
             os.environ.pop("LONGTAIL_CG_KEY", None)
+            os.environ.pop("LONGTAIL_OWN_FROM", None)
         con = sqlite3.connect(self.db)
         dump = " ".join(str(r) for r in con.execute("SELECT * FROM snap"))
         con.close()

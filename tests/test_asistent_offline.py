@@ -231,6 +231,12 @@ class Asistent(unittest.TestCase):
         with mock.patch.multiple(self.ui, SITE_URL="https://site.example.com", APP_URL="https://app.example.com"):
             self.assertEqual(self.call("/zahtjevi", key=None, X_Memesonar_Asistent=KEY, Host="site.example.com")[0], 301)
 
+    def test_reads_the_english_app_when_asked(self):
+        self.assertIn(">Tržište<", self.call("/zahtjevi")[2])
+        body = self.call("/zahtjevi", X_Memesonar_Jezik="en")[2]
+        self.assertIn(">Market<", body)
+        self.assertNotIn(">Tržište<", body)
+
     def test_wrong_keys_are_limited_without_touching_the_owner(self):
         for _ in range(asi.IP_MAX):
             self.assertEqual(self.call("/zahtjevi", key="x" * 40)[0], 401)

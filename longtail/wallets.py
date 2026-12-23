@@ -81,20 +81,75 @@ def pnl(icon, gk, token, now=None):
     return len(rows)
 
 
-def event_trades(icon, gk, eid, token, t0, pre_s=6 * 3600, max_pages=30, min_usd=20):
+PART = "part:"             # i2_cg_kv: how far the read of one event has come
+PART_FAILS = 5             # an event whose next page failed this often is closed with what was read
+
+
+def event_trades(icon, gk, eid, token, t0, pre_s=6 * 3600, max_pages=30, min_usd=20, max_calls=None):
     """The trades of the token's main pool from now back to t0 - pre_s (>= min_usd) -> i2_trades + i2_src labels.
     Pages run newest first, so a recent jump is cheap and an old one may stop at max_pages (complete=0).
     (The token-wide trades endpoint with a USD filter times out on busy tokens (HTTP 408, 1.12.); the pool one answers
-    in ~1.5 s.)"""
-    pool = G.main_pool(gk, token)
-    if not pool:
-        icon.execute("INSERT OR REPLACE INTO i2_fetch VALUES (?,?,?,?,?)", (f"cg:{eid}", int(time.time()), 0, 0, 0))
+    in ~1.5 s.)
+    22.12.: every page is stored as it arrives together with the place of the next one, so a refusal of the shared
+    day budget (NoCredit), an error or max_calls in the middle costs no page twice: the next call goes on from there.
+    Returns (new trades of this call, complete; None = goes on later)."""
+    key, until, calls0 = PART + eid, t0 - pre_s, gk.calls
+    part = json.loads(kv(icon, key) or "null")
+    if not part:
+        pool = G.main_pool(gk, token)
+        if not pool:
+            icon.execute("INSERT OR REPLACE INTO i2_fetch VALUES (?,?,?,?,?)", (f"cg:{eid}", int(time.time()), 0, 0, 0))
+            icon.commit()
+            return 0, False
+        # the shortest lookback that covers the window (30d times out more), with room to go on some hours later
+        age_d = (time.time() - until) / 86400
+        part = {"pool": pool, "period": "1d" if age_d < 0.75 else ("7d" if age_d < 6 else "30d"), "cursor": None,
+                "pages": 0, "n": 0, "fails": 0}
+        _kv_set(icon, key, json.dumps(part))
         icon.commit()
-        return 0, False
-    age_d = (time.time() - (t0 - pre_s)) / 86400   # the shortest lookback that covers the window (30d times out more)
-    period = "1d" if age_d < 1 else ("7d" if age_d < 7 else "30d")
-    rows, complete = G.trades(gk, f"/networks/solana/pools/{pool}/trades", until_ts=t0 - pre_s,
-                              max_pages=max_pages, period=period, min_usd=min_usd)
+    added, resumed, complete = 0, bool(part["cursor"]), None
+    while complete is None:
+        if part["pages"] >= max_pages:
+            complete = False
+            break
+        if max_calls is not None and gk.calls - calls0 >= max_calls:
+            return added, None
+        try:
+            rows, cursor = G.trades_page(gk, f"/networks/solana/pools/{part['pool']}/trades", part["cursor"],
+                                         part["period"], min_usd)
+        except G.NoCredit:
+            raise
+        except G.NotOnPlan:
+            if not part["cursor"]:
+                raise
+            complete = False            # the plan gives the first page only
+            break
+        except Exception as e:  # noqa: BLE001
+            if getattr(e, "code", None) in (401, 403):      # the key, not this event
+                raise
+            part["fails"] += 1
+            if part["fails"] < PART_FAILS:
+                _kv_set(icon, key, json.dumps(part))
+                icon.commit()
+                raise
+            complete = False
+            break
+        added += _store_trades(icon, token, rows)
+        oldest = rows[-1].get("block_timestamp") if rows else None
+        reached = bool(oldest and G._iso(oldest) < until)
+        if reached or not rows or not cursor:
+            complete = reached or not resumed     # a list that ends after a pause may have ended by its lookback
+        part.update(cursor=cursor, pages=part["pages"] + 1, n=part["n"] + len(rows), fails=0)
+        _kv_set(icon, key, json.dumps(part))
+        icon.commit()
+    icon.execute("INSERT OR REPLACE INTO i2_fetch VALUES (?,?,?,?,?)",
+                 (f"cg:{eid}", int(time.time()), 0, part["n"], int(complete)))
+    icon.execute("DELETE FROM i2_cg_kv WHERE key=?", (key,))
+    icon.commit()
+    return added, complete
+
+
+def _store_trades(icon, token, rows):
     added = 0
     for a in rows:
         if not a.get("block_timestamp"):
@@ -107,19 +162,17 @@ def event_trades(icon, gk, eid, token, t0, pre_s=6 * 3600, max_pages=30, min_usd
         if cur.rowcount:
             added += 1
             icon.execute("INSERT OR IGNORE INTO i2_src VALUES (?,?,?,?)", (tx, wallet, token, SRC))
-    icon.execute("INSERT OR REPLACE INTO i2_fetch VALUES (?,?,?,?,?)",
-                 (f"cg:{eid}", int(time.time()), 0, len(rows), int(complete)))
-    icon.commit()
-    return added, complete
+    return added
 
 
 def due_events(icon, days=29, limit=20):
-    """Market jumps (kind jump: midcap pumps, tier pumpa15 / pumpa2 first) of the last `days` without a CoinGecko read yet, the big tiers first, newest first."""
+    """Market jumps (kind jump: midcap pumps, tier pumpa15 / pumpa2 first) of the last `days` without a finished CoinGecko read, the ones already begun first,
+    then the big tiers, newest first."""
     since = int(time.time() - days * 86400)
     return icon.execute(
         "SELECT eid, token, t0, tier FROM i2_events WHERE t0 >= ? AND token IS NOT NULL AND kind = 'jump' AND "
         "('cg:' || eid) NOT IN (SELECT key FROM i2_fetch WHERE key LIKE 'cg:%') "
-        "ORDER BY CASE tier WHEN 'pumpa15' THEN 0 WHEN 'pumpa2' THEN 1 ELSE 2 END, t0 DESC LIMIT ?",
+        "ORDER BY ('part:' || eid) IN (SELECT key FROM i2_cg_kv) DESC, CASE tier WHEN 'pumpa15' THEN 0 WHEN 'pumpa2' THEN 1 ELSE 2 END, t0 DESC LIMIT ?",
         (since, limit)).fetchall()
 
 

@@ -256,7 +256,7 @@ class Sample(unittest.TestCase):
         self.assertGreaterEqual(sample.PROGRESS_EVERY, 5)
 
     def test_no_key_header_and_public_host_only(self):
-        with mock.patch.dict(os.environ, {"LONGTAIL_CG_KEY": "CG-secret", "COINGECKO_API_KEY": "CG-secret2"}):
+        with mock.patch.dict(os.environ, {"LONGTAIL_OWN_FROM": "never", "LONGTAIL_CG_KEY": "CG-secret", "COINGECKO_API_KEY": "CG-secret2"}):
             _con, _gk, op, _res, _logs = self._load()
         for req in op.reqs:
             self.assertTrue(req.full_url.startswith(PUBLIC), req.full_url)
@@ -551,7 +551,7 @@ class Cli(unittest.TestCase):
             made.append(kw)
             return Gecko(min_gap=0, opener=op, **kw)
 
-        with mock.patch.dict(os.environ, {"LONGTAIL_CG_KEY": "CG-secret"}), \
+        with mock.patch.dict(os.environ, {"LONGTAIL_OWN_FROM": "never", "LONGTAIL_CG_KEY": "CG-secret"}), \
                 mock.patch.object(run_longtail, "Gecko", side_effect=gecko), \
                 mock.patch.object(run_longtail, "Rpc", side_effect=AssertionError("no rpc without --rpc")):
             rc = run_longtail.main(["sample", "--list", "l.tsv", "--dir", "smp"])

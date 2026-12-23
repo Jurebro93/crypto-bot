@@ -48,7 +48,7 @@ class Base(unittest.TestCase):
 
     def setUp(self):
         _reset()
-        env = {"LONGTAIL_DB": self.db, "LONGTAIL_CG_KEY": SECRET}
+        env = {"LONGTAIL_DB": self.db, "LONGTAIL_CG_KEY": SECRET, "LONGTAIL_OWN_FROM": "never"}
         self.env = mock.patch.dict(os.environ, env)
         self.env.start()
         for k in ("HACKATHON_README_PASS", "HACKATHON_VIDEO_URL", "HACKATHON_TRACK", "HACKATHON_MENU"):

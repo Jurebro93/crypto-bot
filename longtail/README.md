@@ -84,7 +84,29 @@ only what the pages read" at the end.
 * paced to spend the key by `LONGTAIL_SPEND_BY` (2026-12-25) and stop at `LONGTAIL_STOP_AT` (499k) calls used this
   month (or when `/key` says fewer than `LONGTAIL_RESERVE`, 1,000, remain), read from `/key` every hour.
 
-Key: `LONGTAIL_CG_KEY` (the bot's other CoinGecko key is never used unless `LONGTAIL_USE_MAIN_KEY=1`).
+Key: `LONGTAIL_CG_KEY` until the date in `longtail/config.json` (`own_key`), 31 December 2026.
+
+## After 31 December 2026: MemeSonar's own key
+
+From that date, or earlier when the key above is removed or CoinGecko refuses it, the live site collects with MemeSonar's
+own, five times smaller plan (`longtail/kljuc.py` chooses, `longtail/vlastiti.py` collects):
+
+* at most about 1,000 calls a day (a third of the day's budget when that is less, as at the end of a month: so the
+  first key stays in place until its last day), taken one by one from the day budget all MemeSonar jobs share: the
+  live jobs first, then the tracker, then all other jobs, and what one of them does not use goes to the next the same
+  day. No room means the read waits, it never moves to the public API;
+* every pump.fun graduation is listed from Solana (`longtail/lanac.py`), dead ones included, and a gap after a restart is
+  read back;
+* prices come 30 pools a call, less often as a token gets older; minute candles of the first 6 hours for as many
+  as fit in the day (those without a graduation price first, then by the hash); the hourly
+  7-day path for a random part (a hash of the pool address, never the result); day candles after the first week;
+* a graduation is decided by what the migration put into the pool, never by today's liquidity; one that fell before its
+  first reading gets its graduation price from the minute candles;
+* the trades around midcap pumps for the wallet research: at most 100 calls a day, page by page, going on where the last
+  step stopped;
+* creators and first buyers (`longtail/prvi.py`) come from the public Solana node;
+* stopped: older history, the coverage check, holder counts, the full trades of the first 30 minutes, new letsbonk and
+  bags graduations.
 
 ## What's new since 1 Dec
 

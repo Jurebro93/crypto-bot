@@ -120,6 +120,20 @@ class Register(unittest.TestCase):
         self.assertEqual(run_ui.cookie_user(cookie.split("=", 1)[1]), (True, "Marko"))
         self.assertEqual(run_ui.check_password("marko", "tajna12tajna"), (True, "Marko"))
         self.assertEqual(run_ui.check_password("Marko", "x"), (False, None))
+        # 23.12.: an invited person who comes through /jezik?l=en signs up in English and stays in English
+        code, hdr, _ = call(f"/jezik?l=en&next=/registracija%3Fk%3D{tok}")
+        self.assertEqual((code, hdr["Location"]), (303, f"/registracija?k={tok}"))
+        op.addheaders = [("Cookie", hdr["Set-Cookie"].split(";")[0])]
+        _, _, body = call(f"/registracija?k={tok}")
+        self.assertIn("Create account and enter", body)
+        for hr in ("Tvoj", "Lozinka", "Napravi", "novčanici"):
+            self.assertNotIn(hr, body.split("<form method=post action=/registracija")[1].split("</form>")[0])
+        self.assertIn("at least 12 characters", call("/registracija", {
+            "k": tok, "name": "Mark", "pw": "x", "pw2": "x", "email": "mark@example.com"})[2])
+        self.assertEqual(call("/registracija", {"k": tok, "name": "Mark", "pw": "tajna12tajna", "pw2": "tajna12tajna",
+                                                "email": "mark@example.com"})[0], 303)
+        self.assertEqual(profiles.get("Mark")["lang"], "en")
+        op.addheaders = []
         code, hdr, _ = call("/prijava", {"name": "Marko", "pw": "tajna12tajna", "next": "/natjecanje"})
         self.assertEqual((code, hdr["Location"]), (303, "/natjecanje"))
         srv.shutdown()

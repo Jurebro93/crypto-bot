@@ -105,7 +105,31 @@ def candidates(con, now=None):
             first.append((entry, -r["created_ts"], item))
         else:
             rest.append((-r["created_ts"], item))
+    first += _alive_by_readings(con, now)
     return [x[-1] for x in sorted(first)] + [x[-1] for x in sorted(rest)]
+
+
+def _alive_by_readings(con, now):
+    """22.12. (own key): graduations whose hourly path is not read (longtail/vlastiti.py reads it for a random part
+    only) and whose price readings carried them alive through their week, by the same rule."""
+    try:
+        since = float(store.kv_get(con, "own:since") or 0)
+    except (TypeError, ValueError):
+        return []
+    if not since:
+        return []
+    from longtail import lt2
+    out = []
+    for r in con.execute(
+            "SELECT * FROM pools p WHERE created_ts <= ? AND created_ts >= ? AND NOT EXISTS (SELECT 1 FROM candles c "
+            "WHERE c.pool = p.pool)", (int(now - MIN_AGE_S), int(since - 9 * DAY))).fetchall():
+        o = con.execute("SELECT pool, ts, age_h, price, vol_h24, fdv FROM obs WHERE pool=? ORDER BY ts",
+                        (r["pool"],)).fetchall()
+        s = lt2._obs_state(dict(r), o) if o else None
+        if s and s["alive_h"]:
+            out.append((max(0, (r["first_seen_ts"] or now) - r["created_ts"]), -r["created_ts"],
+                        (r["pool"], r["created_ts"], s["p0"])))
+    return out
 
 
 def refresh(con, now=None):

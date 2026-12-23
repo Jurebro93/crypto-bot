@@ -1,8 +1,10 @@
 """Minimal CoinGecko onchain client (stdlib only).
 
-With LONGTAIL_CG_KEY the Pro onchain API is used (pro-api.coingecko.com/api/v3/onchain, header x-cg-pro-api-key);
-the bot's main key COINGECKO_API_KEY is used only with LONGTAIL_USE_MAIN_KEY=1. COINGECKO_DEMO=1 switches to the demo
-host. Without a key the public GeckoTerminal API (same JSON) is used, slowly.
+With LONGTAIL_CG_KEY the Pro onchain API is used (pro-api.coingecko.com/api/v3/onchain, header x-cg-pro-api-key).
+From 1 January 2027 (longtail/kljuc.py: by date, or earlier when that key is gone or refused) the bot's own paid key
+COINGECKO_API_KEY takes its place: every request is then first taken from the day budget the live jobs share
+(event_calendar/http.cg_take_strict) and is not sent at all when there is no room (NoCredit), never to the free API.
+COINGECKO_DEMO=1 switches to the demo host. Without a key the public GeckoTerminal API (same JSON) is used, slowly.
 """
 import json
 import os
@@ -15,35 +17,76 @@ PUBLIC = "https://api.geckoterminal.com/api/v2"
 PRO = "https://pro-api.coingecko.com/api/v3/onchain"
 DEMO = "https://api.coingecko.com/api/v3/onchain"
 UA = "longtail-survival/0.1"
+JOB = "bondanja"           # the tracker's name in the shared day budget of the own key (event_calendar/http.CG_TRACKER)
+OWN_TRIES = 2              # requests per read on the own key: each one is a call of a small budget
+
+
+class NoCredit(RuntimeError):
+    """The own key has no room for this read now (the day's part, the hour's line, or the live jobs need it)."""
+
+
+class NotOnPlan(RuntimeError):
+    """An endpoint the own key's plan does not have (CoinGecko error 10005). Not a refusal of the key."""
+
+
+def _restricted(e):
+    """True when a 401 / 403 says the endpoint is not in the plan; the answer's body is read once."""
+    try:
+        return "10005" in e.read().decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        return False
 
 
 class Gecko:
-    def __init__(self, key=None, demo=None, min_gap=None, opener=None):
+    def __init__(self, key=None, demo=None, min_gap=None, opener=None, own=""):
         # LONGTAIL_CG_KEY is the hackathon key. The bot's own paid key (COINGECKO_API_KEY) is used only with
         # LONGTAIL_USE_MAIN_KEY=1, so this tracker never eats the budget of the live jobs on Render.
-        if key is None:
-            key = os.environ.get("LONGTAIL_CG_KEY") or (
-                os.environ.get("COINGECKO_API_KEY", "") if os.environ.get("LONGTAIL_USE_MAIN_KEY") == "1" else "")
-        self.key = key.strip()
+        # 22.12.: which of the two it is now is decided per request (longtail/kljuc.pick): the hackathon key ends on
+        # 31 December 2026 and a running collector changes over without a restart. own: the job name under which the
+        # requests are taken from the own key's day budget ("" = no budget, the hackathon key or a key given here).
+        self.auto = key is None
         self.on_call = None   # budget hook: called with the path of every request sent
-        self.demo = (demo if demo is not None else os.environ.get("COINGECKO_DEMO") == "1")
+        self._demo = (demo if demo is not None else os.environ.get("COINGECKO_DEMO") == "1")
+        self._gap = min_gap
+        self.own = self.own_job = own
+        self._use(key or "", own)
+        if self.auto:
+            self._pick()
+        self.calls = 0
+        self._last = 0.0
+        self._open = opener or urllib.request.urlopen
+
+    def _use(self, key, own):
+        self.key, self.own = key.strip(), own
+        self.demo = self._demo and not own
         if self.key:
             self.base = DEMO if self.demo else PRO
             self.header = "x-cg-demo-api-key" if self.demo else "x-cg-pro-api-key"
         else:
             self.base, self.header = PUBLIC, None
-        # Analyst plan: 500 calls/min; public GeckoTerminal: ~30/min
-        self.min_gap = min_gap if min_gap is not None else (0.15 if self.key and not self.demo else 2.2)
-        self.calls = 0
-        self._last = 0.0
-        self._open = opener or urllib.request.urlopen
+        # Analyst plan: 500 calls/min; public GeckoTerminal: ~30/min; the own key is paced with the live jobs' gate
+        self.min_gap = self._gap if self._gap is not None else (
+            0 if own else 0.15 if self.key and not self.demo else 2.2)
+
+    def _pick(self):
+        from longtail import kljuc
+        kind, key, _why = kljuc.pick()
+        if (key, bool(self.own)) != (self.key, kind == kljuc.OWN):
+            self._use(key, (self.own_job or JOB) if kind == kljuc.OWN else "")
+        return kind
 
     @property
     def pro(self):
-        return bool(self.key) and not self.demo
+        """The hackathon plan's extra endpoints (megafilter, top holders, holder chart) may be asked."""
+        return bool(self.key) and not self.demo and not self.own
 
     def get(self, path, **params):
         params = {k: v for k, v in params.items() if v is not None}
+        root = self.base if self.base in (PRO, DEMO, PUBLIC) else None   # key_usage() points the base elsewhere
+        if self.auto and root:
+            self._pick()
+        if self.own:
+            return self._get_own(path, params)
         url = self.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
         headers = {"accept": "application/json", "user-agent": UA}
         if self.header:
@@ -67,15 +110,78 @@ class Gecko:
                     continue
                 if e.code == 404:
                     return {"data": []}
+                if e.code in (401, 403) and root and self._refused(e):
+                    return self.get(path, **params)      # the own key from here on
                 raise
             except (urllib.error.URLError, TimeoutError):
                 time.sleep(3 * (attempt + 1))
+        raise RuntimeError("CoinGecko unreachable: " + path)
+
+    def _refused(self, e):
+        """22.12.: a 401 / 403 on the hackathon key: is it the key? Asked once more on /key, which every plan has; only
+        a second refusal there counts. True when it is noted and the own key takes over."""
+        from longtail import kljuc
+        if not self.auto or kljuc.pick()[0] != kljuc.HACK or not kljuc._own() or _restricted(e):
+            return False
+        self.calls += 1
+        if self.on_call:
+            self.on_call("/key")
+        try:
+            req = urllib.request.Request(PRO.rsplit("/onchain", 1)[0] + "/key",
+                                         headers={"accept": "application/json", "user-agent": UA, self.header: self.key})
+            with self._open(req, timeout=30):
+                return False
+        except urllib.error.HTTPError as e2:
+            if e2.code not in (401, 403):
+                return False
+        except (urllib.error.URLError, TimeoutError):
+            return False
+        kljuc.note_refused()
+        print(f"longtail key: CoinGecko refused the hackathon key (HTTP {e.code}); the own key reads from now on",
+              flush=True)
+        return self._pick() == kljuc.OWN
+
+    def _get_own(self, path, params):
+        """One read on the own key: a slot of the shared day budget for every request sent (retries too), at the pace
+        the live jobs share. NoCredit when there is no room; nothing is ever sent to the free API instead."""
+        from event_calendar import http as H
+        url = self.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
+        headers = {"accept": "application/json", "user-agent": UA, self.header: self.key}
+        for attempt in range(OWN_TRIES):
+            ok, why = H.cg_take_strict(self.own)
+            if not ok:
+                raise NoCredit(f"{self.own}: {why}")
+            H._pace_shared(url)
+            self.calls += 1
+            if self.on_call:
+                self.on_call(path)
+            try:
+                with self._open(urllib.request.Request(url, headers=headers), timeout=30) as r:
+                    d = json.loads(r.read().decode())
+                H.eased(url)
+                return d
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    return {"data": []}
+                if e.code == 429:
+                    H.limited(url)
+                    H.note_429(url)
+                elif e.code in (401, 403) and _restricted(e):
+                    raise NotOnPlan(path) from None
+                elif e.code < 500 and e.code != 408:
+                    raise
+            except (urllib.error.URLError, TimeoutError):
+                pass
         raise RuntimeError("CoinGecko unreachable: " + path)
 
     # --- endpoints -------------------------------------------------------------------------------------------------
     def graduations(self, dex="pumpswap", pages=3, created_hour_min=None, created_hour_max=None):
         """Newest pools on one Solana DEX. Pro: megafilter sorted by creation (also returns dead pools, so a past
         window can be backfilled without survivorship bias). Public: /new_pools filtered locally."""
+        if self.auto:
+            self._pick()
+        if self.own:   # megafilter is not in the own key's plan, and new_pools shows only its newest minutes
+            raise NotOnPlan("graduations are read from Solana on the own key (longtail/lanac.py)")
         out = []
         for page in range(1, pages + 1):
             if self.pro:
@@ -175,20 +281,21 @@ def ohlcv(gecko, pool, tf="minute", aggregate=1, limit=1000, before=None):
     return sorted((data.get("attributes") or {}).get("ohlcv_list") or [])
 
 
+def trades_page(gecko, path, cursor=None, period="1d", min_usd=None):
+    """One page (one call) of trades newest first: (rows, the next page's cursor or None)."""
+    d = gecko.get(path, trading_period=period, per_page=300, cursor=cursor, trade_volume_in_usd_greater_than=min_usd)
+    return [r.get("attributes") or {} for r in d.get("data") or []], (d.get("meta") or {}).get("next_cursor")
+
+
 def trades(gecko, path, until_ts=None, max_pages=10, period="1d", min_usd=None):
     """Trades newest first, paged with the cursor, until a trade older than until_ts or max_pages.
     path: '/networks/solana/pools/<pool>/trades' or '/networks/solana/tokens/<mint>/trades'.
     Returns (rows, complete) where complete means the window back to until_ts was reached (or history ended)."""
     out, cursor = [], None
     for _ in range(max_pages):
-        d = gecko.get(path, trading_period=period, per_page=300, cursor=cursor,
-                      trade_volume_in_usd_greater_than=min_usd)
-        rows = d.get("data") or []
-        for r in rows:
-            a = r.get("attributes") or {}
-            out.append(a)
-        cursor = (d.get("meta") or {}).get("next_cursor")
-        oldest = rows[-1]["attributes"].get("block_timestamp") if rows else None
+        rows, cursor = trades_page(gecko, path, cursor, period, min_usd)
+        out += rows
+        oldest = rows[-1].get("block_timestamp") if rows else None
         if not rows or not cursor:
             return out, True
         if until_ts and oldest and _iso(oldest) < until_ts:

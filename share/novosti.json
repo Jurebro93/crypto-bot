@@ -1,5 +1,12 @@
 [
  {
+  "datum": "2026-12-23",
+  "naslov": "Praćenje bondanja od siječnja",
+  "tekst": "Od siječnja tracker bondanja dodaje samo nova bondanja s pump.funa; dosadašnji podaci ostaju. Stranica za registraciju sada je i na engleskom.",
+  "naslov_en": "Graduation tracking from January",
+  "tekst_en": "From January the graduation tracker adds new graduations from pump.fun only; the data so far stays. The sign-up page is now in English too."
+ },
+ {
   "datum": "2026-12-22",
   "naslov": "Tri nove provjere na stranici tokena",
   "tekst": "U aplikaciji na stranici tokena sada piše postoji li puno veći token istog imena, da provjeriš imaš li pravu adresu. Kad se to iz podataka vidi, piše i izgleda li promet stvarno ili umjetno; gledamo samo jedan pool i ne vidimo tko trguje. Za tokene na Solani možeš odabrati 100, 500 ili 1.000 $ i vidjeti koliko bi ti se otprilike vratilo da sad kupiš i prodaš po sadašnjoj cijeni. To je ponuda u tom trenutku, bez mrežne naknade i naknade novčanika, nije financijski savjet.",

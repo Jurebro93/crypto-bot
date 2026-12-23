@@ -152,7 +152,7 @@ class WithData(unittest.TestCase):
         cls.tmp.cleanup()
 
     def setUp(self):
-        self.env = mock.patch.dict(os.environ, {"LONGTAIL_DB": self.path, "LONGTAIL_CG_KEY": SECRET})
+        self.env = mock.patch.dict(os.environ, {"LONGTAIL_DB": self.path, "LONGTAIL_CG_KEY": SECRET, "LONGTAIL_OWN_FROM": "never"})
         self.env.start()
         L.drop_cache()
 

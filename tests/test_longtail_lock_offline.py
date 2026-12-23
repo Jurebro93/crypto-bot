@@ -54,7 +54,8 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="ltlock")
         self.addCleanup(shutil.rmtree, self.dir, True)
-        env = mock.patch.dict(os.environ, {"LONGTAIL_DIR": os.path.join(self.dir, "lt"), "LONGTAIL_DB": ""})
+        env = mock.patch.dict(os.environ, {"LONGTAIL_DIR": os.path.join(self.dir, "lt"), "LONGTAIL_DB": "",
+                                           "LONGTAIL_OWN_FROM": "never"})
         env.start()
         self.addCleanup(env.stop)
         self.path = store.path()

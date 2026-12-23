@@ -410,7 +410,7 @@ def _row_kind_ok(src, usd):
     a Helius read, or a Helius read stopped at its page cap and then a complete CoinGecko read), and mixing the two
     could hold one buyer twice under two addresses and push out the real 10th. src 'helius': Helius rows only;
     'gecko': CoinGecko rows only; 'trades' (or unknown): every row (no Helius read was ever stored for such a pool)."""
-    if src == "helius":
+    if src in ("helius", "chain"):   # 22.12.: 'chain' = the same reading through the public node (longtail/prvi.py)
         return usd is None
     if src == "gecko":
         return usd is not None
@@ -2335,7 +2335,8 @@ def _inventory(lcon, P, fates, entries, calls, tracked_first, mentions, dex_info
                 "rows": len(first_buyers), "from_ts": min(fts) if fts else None, "to_ts": max(fts) if fts else None})
     fb_src = fb_src or {}
     for key, src, what in FB_SOURCE_INV:
-        ps = [p for p in first_buyers if fb_src.get(p) == key and p in fates]
+        # 22.12.: 'chain' is the same history through the public node: one row with 'helius'
+        ps = [p for p in first_buyers if fb_src.get(p) in ((key, "chain") if key == "helius" else (key,)) and p in fates]
         if ps:
             ts = [fates[p]["created_ts"] for p in ps]
             inv.append({"source": src, "what": what, "rows": len(ps), "from_ts": min(ts), "to_ts": max(ts)})

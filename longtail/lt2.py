@@ -68,6 +68,7 @@ EXTRA_KEYS = ("entry_h", "chain", "ours", "rug", "cause", "crash_min", "pre_fdv"
 # Here the graduation price is one thing for every token: the open of its first hourly candle, when that candle starts
 # within its first hour (the live collector's own price0 is a reading taken when it found the pool, so it is not used).
 BELOW_CPS = (24, 72, 168)
+OBS_WEEK_H = 167.0      # 22.12.: readings that reach this age carried the pool through its week (longtail/vlastiti.py)
 
 
 # ---------- reading ---------------------------------------------------------------------------------------------------
@@ -189,16 +190,34 @@ def _px(c, created, pts):
     return out
 
 
-def _obs_state(row, o):
-    """The same for a pool without candles: its live readings `o` = [(pool, ts, age_h, price, vol_h24, fdv)]."""
+def _own_from(con):
+    """The first created_ts of the graduations collected with the own key, of which only a random part gets its hourly
+    path (longtail/vlastiti.py); None before that key took over."""
+    r = _rows(con, "SELECT value FROM kv WHERE key='own:since'")
+    try:
+        return float(r[0][0]) - 168 * H if r else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _obs_state(row, o, own_from=None):
+    """The same for a pool without candles: its live readings `o` = [(pool, ts, age_h, price, vol_h24, fdv)].
+    own_from (_own_from): from there on a death is booked at the end of its clock hour, exactly as an hourly path books
+    it. Otherwise the months in which part of the pools has no hourly path would look worse than those before."""
     p0 = row["price0"]
     f0 = row["fdv0"] or (p0 or 0) * 1e9
     pts = [(x[2], A.obs_price(x[3], x[5], p0, f0), x[4]) for x in o if x[2] is not None]
     if not (p0 and pts and A.is_grad(f0)):
         return None
     ev, last, peak = A.fate(p0, pts)
-    return {"p0": p0, "f0": f0, "ev": ev, "last": last, "peak_h": peak, "peak": peak, "last_c": None,
-            "last_c_ts": None, "end_ts": None, "fin": False, "alive_h": False, "long": False, "px": None}
+    if ev is not None and own_from is not None and (row["created_ts"] or 0) >= own_from:
+        created = row["created_ts"]
+        ev = last = (-(-(created + ev * H) // H) * H - created) / H
+    out = {"p0": p0, "f0": f0, "ev": ev, "last": last, "peak_h": peak, "peak": peak, "last_c": None,
+           "last_c_ts": None, "end_ts": None, "fin": False, "alive_h": False, "long": False, "px": None}
+    if ev is None and last >= OBS_WEEK_H:   # 22.12. (own key): alive to the end of its week in the readings alone
+        out.update(last_c=pts[-1][1], last_c_ts=int(o[-1][1] - H), end_ts=int(o[-1][1]), fin=True, alive_h=True)
+    return out
 
 
 def _extend(s, created, days, life):
@@ -300,14 +319,14 @@ def fates(con, silent_zero=None, now=None):
         if row is None or not row["created_ts"] or not c:
             continue
         st[pool] = _hourly_state(row, c, fin, sz)
-    last_obs = {}
+    last_obs, own_from = {}, _own_from(con)
     for pool, o in _groups(con, "SELECT pool, ts, age_h, price, vol_h24, fdv FROM obs ORDER BY pool, ts"):
         row = pools.get(pool)
         if row is None:
             continue
         last_obs[pool] = (o[-1][5], o[-1][1])
         if pool not in st:
-            st[pool] = _obs_state(row, o)
+            st[pool] = _obs_state(row, o, own_from)
     life = {r[0]: (r[1], r[2]) for r in _rows(con, "SELECT pool, read_ts, status FROM life")}
     if life:
         for pool, d in _groups(con, "SELECT pool, ts, c, v FROM daily ORDER BY pool, ts"):
@@ -407,7 +426,7 @@ def _one(con, row, sz):
     if c and row["created_ts"]:
         s = _hourly_state(row, c, fin, sz)
     else:
-        s = _obs_state(row, o) if o else None
+        s = _obs_state(row, o, _own_from(con)) if o else None
     if s is None:
         return None
     lf = _rows(con, "SELECT read_ts, status FROM life WHERE pool=?", (pool,))

@@ -104,6 +104,26 @@ CG_BACKFILL = ("velikipovijest", "masovno", "kolfill", "tokenstatus")
 # 21.12. (značajke, svjedodzba): jobs that never get the paid key, whatever is left of the day: the 7-day outcome of
 # influencer calls (kol/tjedan.py) is a back-fill on the free GeckoTerminal only. Their calls are counted as free.
 CG_NEVER = ("svjedodzba",)
+# 22.12. (ključ za bondanja): from the day the hackathon key ends, the graduation tracker (longtail/) reads with this key
+# too, as the job CG_TRACKER, with a hard part of the day of its own (cg_tracker_cap). While it runs ("hold" in the day
+# file, renewed by the tracker; without it every job is answered exactly as before 22.12.) the order is live jobs,
+# tracker, all others, by three lines that lie inside each other:
+#   1. live jobs (CG_PRIORITY): n < the hours begun (allowance), as before;
+#   2. the tracker: n < _paced = the budget of the MINUTES gone, and never above the line of the other jobs before 22.12.
+#      So a live job is refused only when the live jobs alone have asked faster than the whole budget runs, and never
+#      where it would have been answered before. No forecast is needed;
+#   3. the others: n < _paced - _tracker_held. What waits for the tracker is what it is behind its own line, so they can
+#      never take the room its next calls need.
+# Nothing is kept from one hour to the next for a job that does not ask: what the live jobs leave is in _paced within
+# the hour, and what the tracker leaves goes to the others after TRACKER_IDLE_H hours, unless the tracker was refused
+# in the last hour (then all it is behind waits for it). A refused tracker call is not made at all: never the free
+# GeckoTerminal (cg_take_strict).
+CG_TRACKER = "bondanja"
+CG_TRACKER_DAY = 1000
+TRACKER_IDLE_H = 2              # hours of its part that wait for a tracker that is not asking
+TRACKER_WAITS = "satni dio čeka poslove uživo"
+TRACKER_SIGN_S = 2 * 3600       # no sign of the tracker for so long: it is not running
+CG_STRICT_DAY = {"valovi": 100}   # readers by cg_take_strict with a hard day of their own (longtail/vlastiti.WALLET_DAY)
 _CG_JOB = [None]
 _CG_LOCAL = threading.local()   # 14.11.: one thread's job inside a process that serves others (cg_job_as)
 
@@ -366,7 +386,13 @@ def _cg_day_file():
 
 
 def _cg_blank(day):
-    return {"day": day, "n": 0, "jobs": {}, "free": {}, "e429": {}, "last429": 0}
+    return {"day": day, "n": 0, "jobs": {}, "free": {}, "e429": {}, "last429": 0, "hold": 0, "late": 0, "prev": {}}
+
+
+def _prio_n(st):
+    """Key calls of the live jobs (CG_PRIORITY) in a day state."""
+    jobs = st.get("jobs") or {}
+    return sum(int(jobs.get(j) or 0) for j in CG_PRIORITY)
 
 
 def _cg_parse(text, day):
@@ -385,7 +411,11 @@ def _cg_parse(text, day):
         except ValueError:
             st = None
     if not isinstance(st, dict) or st.get("day") != day:
-        return _cg_blank(day)
+        out = _cg_blank(day)
+        if isinstance(st, dict) and st.get("n") and str(st.get("day") or "") < day:   # what the live jobs used that day
+            out["prev"] = {"day": st["day"], "n": int(st["n"]), "prio": _prio_n(st)}
+            out["hold"] = st.get("hold") or 0       # a tracker that runs over midnight has its part from the first minute
+        return out
     out = _cg_blank(day)
     out.update({k: v for k, v in st.items() if k in out})
     return out
@@ -436,6 +466,8 @@ def cg_allow(st, job, now, cap=None, night=None):
     if job in CG_NEVER:
         return False, "samo besplatni GeckoTerminal"
     cap = cg_cap(now) if cap is None else cap
+    if job == CG_TRACKER:
+        return cg_tracker_allow(st, now, cap)
     n = st.get("n", 0)
     if n >= cap:
         return False, "dnevni strop"
@@ -450,9 +482,116 @@ def cg_allow(st, job, now, cap=None, night=None):
         limit -= cap / 24 * max(_env_f("CG_BACKFILL_RESERVE", 1.0), _env_f("CG_RESERVE", 0.5))
     elif job not in CG_PRIORITY:
         limit -= cap / 24 * _env_f("CG_RESERVE", 0.5)
+    if job not in CG_PRIORITY and _tracker_runs(st, now):
+        limit = min(limit, _paced(cap, now)) - _tracker_held(st, now, cap)
     if n >= limit:
         return False, "satni dio potrošen"
     return True, ""
+
+
+def cg_tracker_cap(cap):
+    """The tracker's hard part of the day: CG_TRACKER_DAY calls (the env may only lower it), at most a third of cap."""
+    return int(max(0, min(CG_TRACKER_DAY, _env_f("CG_TRACKER_DAY", CG_TRACKER_DAY), cap / 3)))
+
+
+def _tracker_runs(st, now):
+    return now - (st.get("hold") or 0) < TRACKER_SIGN_S
+
+
+def _paced(cap, now):
+    """Where every job but the live ones stops while the tracker runs: the budget of the minutes gone, and CG_RESERVE of
+    an hour's share under the hours begun, as before."""
+    return min(cap * (now % 86400) / 86400, allowance(cap, now) - cap / 24 * _env_f("CG_RESERVE", 0.5))
+
+
+def _tracker_line(own, now):
+    """The tracker's own line runs one hour ahead: graduations come in bursts."""
+    return min(own, allowance(own, now) + own / 24)
+
+
+def _tracker_held(st, now, cap):
+    """Calls the other jobs leave to the tracker now: all it is behind its line when it was refused in the last hour,
+    else at most TRACKER_IDLE_H hours of its part (what it does not ask for goes back to them)."""
+    own = cg_tracker_cap(cap)
+    behind = max(0, _tracker_line(own, now) - (st.get("jobs") or {}).get(CG_TRACKER, 0))
+    return behind if now - (st.get("late") or 0) < 3600 else min(behind, own / 24 * TRACKER_IDLE_H)
+
+
+def cg_tracker_allow(st, now, cap):
+    """(True, "") when the tracker may spend one call now."""
+    own, used = cg_tracker_cap(cap), (st.get("jobs") or {}).get(CG_TRACKER, 0)
+    n = st.get("n", 0)
+    if used >= own:
+        return False, "dnevni dio bondanja"
+    if used >= _tracker_line(own, now):
+        return False, "satni dio bondanja"
+    if n >= cap:
+        return False, "dnevni strop"
+    if n >= _paced(cap, now):
+        return False, TRACKER_WAITS
+    return True, ""
+
+
+def _tracker_asks(st, now, cap):
+    """cg_tracker_allow, with the sign that the tracker runs and the time it was last refused for the others' calls."""
+    st["hold"] = int(now)
+    ok, why = cg_tracker_allow(st, now, cap)
+    if why == TRACKER_WAITS:
+        st["late"] = int(now)
+    return ok, why
+
+
+def cg_take_strict(job, now=None):
+    """22.12.: one call of the key for `job`, or not at all: (True, "") counted in the day file, else (False, why). For
+    readers that must not fall back to the free GeckoTerminal and must never spend uncounted: when the day file cannot
+    be written the answer is no (_cg_take lets the call through there)."""
+    now = now or _now()
+    if not _cg_key_raw():
+        return False, "nema ključa"
+    cap = cg_cap(now)
+
+    def take(st):
+        if job == CG_TRACKER:
+            ok, why = _tracker_asks(st, now, cap)
+        elif st["jobs"].get(job, 0) >= CG_STRICT_DAY.get(job, cap):     # counted request by request, retries too
+            ok, why = False, "dnevni dio posla"
+        else:
+            ok, why = cg_allow(st, job, now, cap)
+        if ok:
+            st["n"] += 1
+            st["jobs"][job] = st["jobs"].get(job, 0) + 1
+        return ok, why
+    return _cg_update(take, now) or (False, "brojač se ne može zapisati")
+
+
+def cg_tracker_room(now=None):
+    """(day state, day budget, may the tracker spend a call now): the question before a read, nothing is spent. It also
+    says that the tracker runs, before its first call is allowed. The file is written at most once in ten minutes."""
+    now = now or _now()
+    st, cap = _cg_read(now), cg_cap(now)
+    ok, why = cg_tracker_allow(st, now, cap)
+    if now - (st.get("hold") or 0) >= 600 or (why == TRACKER_WAITS and now - (st.get("late") or 0) >= 600):
+        _cg_update(lambda s: _tracker_asks(s, now, cap), now)
+    return st, cap, ok
+
+
+def cg_tracker_part(st, cap, now):
+    """What the tracker can expect this whole day, for its own plan (it refuses nothing): its part, less when the live
+    jobs' calls so far and the day before's pace for the rest of the day (half the budget when unknown) leave less."""
+    prev = (st.get("prev") or {}).get("prio")
+    live = _prio_n(st) + (min(cap, prev) if isinstance(prev, int) else cap / 2) * (1 - now % 86400 / 86400)
+    return max(0, min(cg_tracker_cap(cap), cap - live))
+
+
+def cg_tracker_line(now=None):
+    """What the tracker may spend today and what stands before it (its hourly log line)."""
+    now = now or _now()
+    st, cap = _cg_read(now), cg_cap(now)
+    prev = (st.get("prev") or {}).get("prio")
+    ok, why = cg_tracker_allow(st, now, cap)
+    return (f"own key today: tracker {st['jobs'].get(CG_TRACKER, 0)} of {cg_tracker_cap(cap)}, all jobs {st['n']} of "
+            f"{cap}, live jobs {_prio_n(st)} (day before: {'?' if prev is None else prev})"
+            + ("" if ok else f"; now refused: {why}"))
 
 
 def cg_night_cap(cap=None):
