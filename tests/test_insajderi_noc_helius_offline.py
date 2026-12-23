@@ -195,6 +195,77 @@ class SamoNoc(Base):
         self.assertEqual(self.budget("incr", helius_samo_noc=True), 0)
 
 
+class DanZaostalo(Base):
+    """23.12. (vlasnik: "Da, prebaci na Helius"): a day pass finishes the pumps the night left, inside the day cap."""
+
+    def pumps(self):
+        con = store.connect(self.p["insajderi_db"])
+        try:
+            c = store.config(cfg(helius_dan_zaostalo=True))
+            evs = ev.load_horizon(con, c, self.now)
+            return ([e["eid"] for e in run._zaostale(con, c, self.now)], evs,
+                    {e["eid"] for e in chain.due_events(con, evs, self.now) if e.get("tier")})
+        finally:
+            con.close()
+
+    def ready(self, night_ago=0):
+        self.go("once", credits=0)                                   # events built, nothing read
+        con = store.connect(self.p["insajderi_db"])
+        e = con.execute("SELECT eid FROM i2_events WHERE win_end <= ? ORDER BY win_end LIMIT 2", (self.now,)).fetchall()
+        con.executemany("UPDATE i2_events SET tier = 'pumpa2', kind = 'jump' WHERE eid = ?", [tuple(x) for x in e])
+        con.commit()
+        con.close()
+        m = mock.patch.object(ev, "mark_tiers", lambda *a, **k: None)
+        m.start()
+        self.addCleanup(m.stop)
+        self.kv("night_last", self.now - night_ago)
+
+    def on(self, kind="incr", **k):
+        self.go(kind, helius_samo_noc=True, helius_dan_zaostalo=True, **k)
+        return self.last_run()
+
+    def test_reads_only_the_left_pumps_within_the_cap(self):
+        self.ready()
+        left, evs, _due = self.pumps()
+        self.assertEqual(len(left), 2)
+        self.assertGreater(len(evs), 2)
+        seen = []
+
+        def deep(con, p, c, e, now, budget, **k):
+            seen.append((e["eid"], budget))
+            return 100
+        with mock.patch.object(chain, "fetch_event_deep", deep), \
+                mock.patch.object(chain, "fetch_event", side_effect=AssertionError("a call event was read by day")):
+            _kind, credits, d = self.on()
+        self.assertEqual({x[0] for x in seen}, set(left))
+        self.assertLessEqual(max(b for _e, b in seen), CAP)
+        self.assertEqual((credits, d["pumpe_kr"], d["pozivi_kr"]), (200, 200, 0))
+        self.assertEqual(self.kol[-1], (0, 0))                       # the wallets step stays silent by day
+
+    def test_a_pump_after_the_night_waits_for_its_night(self):
+        self.ready(night_ago=300 * 86400)
+        left, _evs, due = self.pumps()
+        self.assertEqual(left, [])
+        self.assertTrue(due)
+
+    def test_spent_cap_and_brake_stop_it(self):
+        self.ready()
+        with mock.patch.object(run, "_kocnica", lambda *a: 0.0):
+            self.assertEqual(self.on()[1:2], (0,))
+        con = store.connect(self.p["insajderi_db"])
+        store.add_spent(con, self.now, CAP)
+        con.close()
+        n0 = len(self.ch.calls)
+        self.assertEqual(self.on("once")[1], 0)
+        self.assertEqual(len(self.ch.calls), n0)
+
+    def test_off_or_missing_is_the_silent_day(self):
+        self.ready()
+        for v in ({}, {"helius_dan_zaostalo": False}, {"helius_dan_zaostalo": "true"}):
+            self.go("incr", helius_samo_noc=True, **v)
+            self.assertEqual(self.last_run()[2]["budget"], 0)
+
+
 class NocniBudzet(Base):
     def reading(self, used, lim=10_000_000):
         con = meter.connect(self.p["usage_db"])
@@ -473,6 +544,7 @@ class Konfiguracija(unittest.TestCase):
             raw = json.load(f)
         self.assertEqual(raw["helius_day"], 16000)
         self.assertIs(raw["helius_samo_noc"], True)
+        self.assertIs(raw["helius_dan_zaostalo"], True)          # 23.12.: the night's leftovers, same day cap
         self.assertIs(raw["helius_duboki_prvi"], False)          # 21.12.: ships off; only the owner turns it on
         self.assertIn("helius_duboki_prvi", raw["_note_2112"])
         self.assertNotIn("helius_duboki_prvi", store.DEFAULT)

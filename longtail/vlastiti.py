@@ -364,7 +364,8 @@ class Own:
         return creators.gt_step(self.con, self.gk, now, 1, log=self.log, no_person=True)["calls"]
 
     def wallets(self, now):
-        """The trades around midcap pumps for the wallet research (insajderi.db), as before on the own key but now
+        """Off since 23.12. (Helius reads them; longtail/config.json cg_pump_trades), then no call is made here.
+        The trades around midcap pumps for the wallet research (insajderi.db), as before on the own key but now
         taken from the shared day budget like any other job, and at most WALLET_DAY a day (every request is checked:
         cg_take_strict). A refusal in the middle of an event keeps the pages read (wallets.event_trades)."""
         if self.icon is None:

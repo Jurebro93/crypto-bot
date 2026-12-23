@@ -19,6 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from event_calendar import http as H  # noqa: E402
+from longtail import paused  # noqa: E402
 from longtail import check, collect, creators, gecko as G, jobs, kljuc, kohorta as K, lanac, life, lt2  # noqa: E402
 from longtail import prvi, store, vlastiti as V, wallets  # noqa: E402
 
@@ -866,6 +867,8 @@ class Wallets(Base):
             "CREATE TABLE i2_fetch (key TEXT PRIMARY KEY, ts INTEGER, credits INTEGER, n_tx INTEGER, complete INTEGER);"
             "CREATE TABLE i2_events (eid TEXT PRIMARY KEY, kind TEXT, token TEXT, t0 INTEGER, tier TEXT);")
         wallets.ensure(self.icon)
+        paused.use({"cg_pump_trades": True})     # 23.12.: off as shipped (Helius reads them); this class tests the way back
+        self.addCleanup(paused.use, None)
         self.o.icon, self.asked, self.pages, self.bad = self.icon, [], 25, None
         self.o.wgk = G.Gecko(key=OWN_KEY, demo=False, own=V.WALLET_JOB, opener=self.opener)
         p = mock.patch.object(wallets, "candidates", lambda *a, **k: [])
@@ -900,6 +903,13 @@ class Wallets(Base):
             for _ in range(int(hours * 12)):
                 self.o._try("wallets", self.t, self.o.wallets)
                 self.t += 300
+
+    def test_off_as_shipped_makes_no_call(self):
+        paused.use({})
+        self.event("a")
+        self.spend(1000, 2)
+        self.assertEqual(self.asked, [])
+        self.assertEqual(H._cg_read()["jobs"], {})
 
     def test_a_refusal_in_the_middle_keeps_the_pages_and_goes_on(self):
         self.event("a")
