@@ -30,17 +30,22 @@ DAY, WEEK = 24, 168
 START = dt.datetime(2018, 1, 1, tzinfo=dt.timezone.utc)
 
 
+def sudden(rows, i, sign):
+    """Did the price go STEP or more in the W hours that end with row i?"""
+    if i < W - 1:
+        return False
+    a, b = rows[i - W + 1], rows[i]
+    return b[0] - a[0] == (W - 1) * HMS and sign * (b[4] / a[1] - 1) >= STEP
+
+
 def find_events(rows, sign):
     """Indexes of the hours in which a move became known. rows: [(hour s, o, h, l, c, ...)] of FINISHED hours, oldest
     first; sign +1 rises, -1 falls. Row i is judged from rows i-2..i only."""
     out, last = [], None
     for i in range(W - 1, len(rows)):
-        a, b = rows[i - W + 1], rows[i]
-        if b[0] - a[0] != (W - 1) * HMS or sign * (b[4] / a[1] - 1) < STEP:
-            continue
-        if last is None or b[0] - last > GAP_H * HMS:
+        if sudden(rows, i, sign) and (last is None or rows[i][0] - last > GAP_H * HMS):
             out.append(i)
-            last = b[0]
+            last = rows[i][0]
     return out
 
 

@@ -3,7 +3,8 @@
 Reads one stored report (makrosit/btcminuta.load: numbers and the verdict's name) and puts it into words a 13-year-old
 understands, both languages by hand. No network, no JavaScript, nothing computed from our limits is shown as a limit.
 Older than LATE: the time is said; older than HIDE: no verdict. "What could be next" is a count of past cases with n,
-never a forecast; under HIST_MIN cases no share is shown. Times: Zagreb in Croatian, UTC in English.
+never a forecast; under HIST_MIN cases no share is shown. Times and days: Zagreb in Croatian, UTC in English.
+Open: the verdict, the price line, one line per sign and one line about the past; every explanation is one tap away.
 """
 import datetime as dt
 import math
@@ -13,6 +14,7 @@ from makrosit.tumac import num, pct, price, usd
 from ui.html import esc
 
 LATE, HIDE = 3 * 3600, 12 * 3600
+FLAT = 0.06            # the chart is at least this much of the price high
 GLASS = "https://www.coinglass.com/"
 ICON = {"g": "✓", "y": "!", "r": "✕", "n": "?"}
 
@@ -20,13 +22,14 @@ CSS = """
 .bm{border:1px solid var(--line);border-radius:16px;background:var(--card,var(--bg,#fff));color:var(--fg);padding:16px;
 margin:14px 0 18px;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
 .bm .bm-k{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;font-size:13px;color:var(--mut);margin:0 0 6px}
-.bm .bm-k b{color:var(--fg);font-weight:650}
+.bm .bm-k h2{font-size:13px;line-height:inherit;letter-spacing:0;color:var(--fg);font-weight:650;margin:0;padding:0;border:0;scroll-margin-top:120px}
 .bm .bm-v{font-size:20px;line-height:1.35;font-weight:700;letter-spacing:-.01em;margin:0 0 6px;text-wrap:pretty}
 .bm p{margin:0 0 8px;font-size:15px;line-height:1.5;max-width:70ch}
+.bm .bm-v2{font-size:16px;line-height:1.4;font-weight:600}
 .bm .bm-m{font-size:13px;line-height:1.45;color:var(--mut)}
 .bm .bm-late{border:1px dashed var(--line2,var(--line));border-radius:10px;padding:8px 10px;font-size:14px}
-.bm h4{font-size:16px;font-weight:650;margin:18px 0 6px;color:var(--fg)}
-.bm-c{position:relative;height:150px;margin:12px 0 4px}
+.bm h3{font-size:16px;line-height:1.35;font-weight:650;margin:14px 0 4px;color:var(--fg)}
+.bm-c{position:relative;height:118px;margin:6px 0 4px}
 .bm-c svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .bm-c .z{fill:var(--acc);fill-opacity:.09}.bm-c .l{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .bm-c .h{fill:transparent}
@@ -35,14 +38,21 @@ box-shadow:0 0 0 2px var(--card,var(--bg,#fff));pointer-events:none}
 .bm-c span{position:absolute;font-size:12px;line-height:1.2;white-space:nowrap;color:var(--fg);pointer-events:none}
 .bm-c span small{display:block;font-size:11px;color:var(--mut)}
 .bm-x{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);border-top:1px solid var(--line);padding-top:4px}
-.bm ul.bm-s{list-style:none;margin:14px 0 0;padding:0}
-.bm-s li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:0 10px;padding:9px 0;margin:0;border-top:1px solid var(--line)}
+.bm ul.bm-s{list-style:none;margin:10px 0 0;padding:0}
+.bm-s li{margin:0;padding:0;border-top:1px solid var(--line)}
+.bm .bm-s details{margin:0;padding:0;border:0}
+.bm .bm-s summary{display:grid;grid-template-columns:22px minmax(0,1fr) 10px;gap:0 10px;align-items:center;padding:7px 0;
+font-size:14px;font-weight:400;list-style:none}
+.bm-s summary::-webkit-details-marker{display:none}
+.bm-s summary::after{content:"";width:6px;height:6px;border:solid var(--mut);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-top:-4px}
+.bm-s details[open] summary::after{transform:rotate(225deg);margin-top:4px}
 .bm-s .i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;line-height:1;
 color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);box-shadow:inset 0 0 0 1.5px var(--c)}
 .bm-s .g{--c:var(--good,#16a34a)}.bm-s .y{--c:var(--warn,#d97706)}.bm-s .r{--c:var(--bad,#dc2626)}.bm-s .n{--c:var(--mut)}
-.bm-s .t{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;font-size:14px;color:var(--mut)}
+.bm-s .t{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;color:var(--mut)}
 .bm-s .t b{color:var(--fg);font-weight:650;white-space:nowrap}
-.bm-s .d{font-size:14.5px;line-height:1.45;margin-top:1px}
+.bm .bm-s details p{font-size:14.5px;line-height:1.45;margin:0 0 10px 32px}
+.bm .bm-key{font-size:12px;margin:6px 0 0}
 .bm-b{margin:10px 0 12px}.bm-b .t{display:flex;justify-content:space-between;gap:10px;font-size:14.5px;margin:0 0 5px}
 .bm-b .t b{white-space:nowrap}
 .bm-b .bm-tr{position:relative;height:10px;border-radius:4px;background:color-mix(in srgb,var(--mut) 18%,transparent)}
@@ -52,11 +62,15 @@ color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);box-shadow
 .bm-b .a{background:var(--acc)}.bm-b .o{background:var(--acc2,#0fb5a0)}.bm-b .e{background:var(--mut);opacity:.45}
 .bm-b .lg{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13.5px;margin:6px 0 0}
 .bm-b .lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
-.bm details{margin:12px 0 6px;border:0;border-top:1px solid var(--line);padding:10px 0 0;background:none}
+.bm details{margin:0;border:0;border-top:1px solid var(--line);padding:6px 0;background:none}
+.bm details .bm-b{margin:8px 0 12px}
+.bm>p:last-child{margin:0}
+.bm-f{display:flex;flex-wrap:wrap;gap:0 14px;border-top:1px solid var(--line);margin-bottom:4px}
+.bm .bm-f details{border:0;max-width:100%}.bm .bm-f details[open]{flex:1 0 100%}.bm .bm-f summary{font-size:14px}
 .bm summary{cursor:pointer;font-weight:650;font-size:15px;padding:4px 0}
 .bm details p{margin:8px 0}
 @media(min-width:900px){.bm{padding:20px 22px}.bm .bm-w{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 34px;
-align-items:start}.bm-c{height:190px}.bm .bm-w h4:first-child{margin-top:14px}}
+align-items:start}.bm-c{height:190px}.bm .bm-w h3:first-child{margin-top:14px}}
 """
 APP_CSS = (".bm-en{display:none}html[lang=en] .bm-en{display:block}html[lang=en] .bm-hr{display:none}")
 
@@ -66,89 +80,108 @@ T = {
   "late": "Podaci kasne: zadnji su od {t}.",
   "hide": "Podaci kasne više od 12 sati (zadnji su od {t}), pa ocjenu ne prikazujemo. Vratit će se sama kad stignu novi.",
   "head": {
-   "spot": ("Bitcoin je skočio jer su ga ljudi stvarno kupovali.", "Bitcoin je pao jer su ga ljudi stvarno prodavali."),
-   "leverage": ("Bitcoin su podigle uglavnom oklade s posuđenim novcem, ne stvarna kupnja.",
-                "Bitcoin su spustile uglavnom oklade s posuđenim novcem, ne stvarna prodaja."),
-   "squeeze": ("Bitcoin je skočio najviše zato što su neki igrači bili prisiljeni kupovati.",
-               "Bitcoin je pao najviše zato što su neki igrači bili prisiljeni prodavati."),
-   "mixed_sq": ("Bitcoin je skočio: ljudi su ga stvarno kupovali, a prisilne kupnje su skok pojačale.",
-                "Bitcoin je pao: ljudi su ga stvarno prodavali, a prisilne prodaje su pad pojačale."),
-   "mixed_lev": ("Bitcoin je skočio: ljudi su ga stvarno kupovali, a oklade s posuđenim novcem su skok pojačale.",
-                 "Bitcoin je pao: ljudi su ga stvarno prodavali, a oklade s posuđenim novcem su pad pojačale."),
-   "unclear": ("Bitcoin je skočio, ali nijedan razlog se ne ističe.", "Bitcoin je pao, ali nijedan razlog se ne ističe."),
-   "nodata": ("Bitcoin je skočio, ali nemamo dovoljno podataka da kažemo zašto.",
-              "Bitcoin je pao, ali nemamo dovoljno podataka da kažemo zašto."),
+   "spot": ("{w} je Bitcoin skočio jer su ga ljudi stvarno kupovali.", "{w} je Bitcoin pao jer su ga ljudi stvarno prodavali."),
+   "leverage": ("{w} su Bitcoin podigle uglavnom oklade s posuđenim novcem, ne stvarna kupnja.",
+                "{w} su Bitcoin spustile uglavnom oklade s posuđenim novcem, ne stvarna prodaja."),
+   "squeeze": ("{w} je Bitcoin skočio najviše zato što su oni koji su se kladili na pad morali kupiti natrag.",
+               "{w} je Bitcoin pao najviše zato što su oni koji su se kladili na rast morali prodati."),
+   "mixed_sq": ("{w} je Bitcoin skočio jer su ga ljudi stvarno kupovali. Još su ga pogurali oni koji su se kladili na pad, pa su morali kupiti natrag.",
+                "{w} je Bitcoin pao jer su ga ljudi stvarno prodavali. Još su ga gurnuli oni koji su se kladili na rast, pa su morali prodati."),
+   "mixed_lev": ("{w} je Bitcoin skočio jer su ga ljudi stvarno kupovali. Još su ga pogurale oklade s posuđenim novcem.",
+                 "{w} je Bitcoin pao jer su ga ljudi stvarno prodavali. Još su ga gurnule oklade s posuđenim novcem."),
+   "unclear": ("{w} je Bitcoin skočio, ali nijedan razlog se ne ističe.", "{w} je Bitcoin pao, ali nijedan razlog se ne ističe."),
+   "nodata": ("{w} je Bitcoin skočio, ali još nemamo dovoljno podataka da kažemo zašto.",
+              "{w} je Bitcoin pao, ali još nemamo dovoljno podataka da kažemo zašto."),
+   "gone": ("Bitcoin je skočio, pa sve vratio.", "Bitcoin je pao, pa sve nadoknadio."),
+   "nearly": ("Bitcoin je skočio, pa gotovo sve vratio.", "Bitcoin je pao, pa gotovo sve nadoknadio."),
    "calm": "Miran dan: Bitcoin nije napravio veliki pokret."},
+  "day": (("Danas rano ujutro", "Jutros", "Danas popodne", "Večeras"),
+          ("Jučer rano ujutro", "Jučer ujutro", "Jučer popodne", "Jučer navečer"),
+          ("Prekjučer rano ujutro", "Prekjučer ujutro", "Prekjučer popodne", "Prekjučer navečer")),
   "part": "Dio podataka nedostaje, pa ovo vrijedi samo za ono što vidimo.",
-  "move": ("Od {a} do {b} cijena je narasla s {p0} na {p1} ({x}). Sada je {p}: ", "Od {a} do {b} cijena je pala s {p0} na {p1} ({x}). Sada je {p}: "),
+  "move": ("Od {a} do {b} cijena je narasla s {p0} na {p1} ({x}). {n} {p}: ", "Od {a} do {b} cijena je pala s {p0} na {p1} ({x}). {n} {p}: "),
   "kept": ("ostalo je oko {k} skoka.", "još je tu oko {k} pada."),
   "kept_all": ("skok je gotovo cijeli ostao.", "pad je gotovo cijeli ostao."),
   "kept_no": ("skok je već nestao.", "pad je već nadoknađen."),
-  "calm": "Sada je {p}. U zadnja 24 sata nema ničeg naglog.",
+  "now_p": ("Sada je", "U {t} bio je"), "now_w": ("Sada", "Tada"),
+  "calm": ("Sada je {p}. U zadnja 24 sata nema ničeg naglog.", "U {t} bio je {p}. U 24 sata prije toga nema ničeg naglog."),
   "start": "početak", "top": "vrh", "bottom": "dno", "now": "sada", "chart": "Cijena Bitcoina u zadnjih 36 sati",
-  "zone": "Obojeni dio je sam skok.", "zone_d": "Obojeni dio je sam pad.",
-  "miss": "Nema podatka", "miss_d": "Ovaj podatak sada nemamo, pa ga ne pogađamo.",
+  "key": "✓ dobro za cijenu, ! oprez, ✕ loše za cijenu",
+  "miss": "Nema podatka", "miss_d": "Ovaj podatak nemamo, pa ga ne pogađamo.",
   "spot": ("Prava kupnja", "Prava prodaja", "Kupnja i prodaja"),
   "spot_up": {"strong": ("g", "Jaka", "Ljudi su svojim novcem kupili oko {b} BTC više nego što su prodali{c}."),
               "weak": ("y", "Slaba", "Ljudi su svojim novcem kupili samo malo više nego što su prodali{c}."),
-              "none": ("r", "Nema je", "Ljudi svojim novcem nisu kupovali više nego što su prodavali, pa skok nema čvrst temelj{c}.")},
+              "none": ("r", "Podjednako", "Kupnje i prodaje bile su podjednake, pa skok nema čvrst temelj{c}."),
+              "anti": ("r", "Nema je", "Ljudi su za vrijeme skoka više prodavali nego kupovali, pa skok nema čvrst temelj{c}.")},
   "spot_dn": {"strong": ("r", "Jaka", "Ljudi su prodali oko {b} BTC više nego što su kupili{c}."),
               "weak": ("y", "Slaba", "Ljudi su prodali samo malo više nego što su kupili{c}."),
-              "none": ("g", "Nema je", "Ljudi nisu prodavali više nego što su kupovali{c}.")},
-  "spot_calm": {"up": ("g", "Više kupuju", "U zadnja 24 sata ljudi su kupili više nego što su prodali."),
-                "dn": ("y", "Više prodaju", "U zadnja 24 sata ljudi su prodali više nego što su kupili."),
-                "none": ("g", "Podjednako", "U zadnja 24 sata kupnje i prodaje su podjednake.")},
+              "none": ("g", "Podjednako", "Kupnje i prodaje bile su podjednake{c}."),
+              "anti": ("g", "Nema je", "Ljudi su za vrijeme pada više kupovali nego prodavali{c}.")},
+  "spot_calm": {"up": ("g", "Više kupuju", "U ta 24 sata ljudi su kupili više nego što su prodali."),
+                "dn": ("y", "Više prodaju", "U ta 24 sata ljudi su prodali više nego što su kupili."),
+                "none": ("g", "Podjednako", "U ta 24 sata kupnje i prodaje bile su podjednake.")},
   "prem": {"up": "; na američkoj burzi Coinbase cijena je bila jača nego inače",
-           "down": "; na američkoj burzi Coinbase cijena je bila slabija nego inače",
-           "same": "; na američkoj burzi Coinbase nije bilo ništa neobično"},
-  "debt": "Oklade s posuđenim novcem",
+           "down": "; na američkoj burzi Coinbase cijena je bila slabija nego inače"},
+  "debt": "Oklade s tuđim novcem",
   "debt_w": {"hot": ("r", "Puno novih"), "up": ("y", "Rastu"), "flat": ("g", "Mirno"), "down": ("g", "Manje ih je"),
-             "cost": ("r", "Skupe")},
-  "debt_t": "Sada ih je {x} nego {w}, a naknada za njih je {f}.",
-  "debt_same": "Sada ih je otprilike jednako kao {w}, a naknada za njih je {f}.",
-  "debt_nofund": "Sada ih je {x} nego {w}.", "debt_same_nofund": "Sada ih je otprilike jednako kao {w}.",
+             "cost": ("r", "Skupe"), "back": ("y", "Narasle pa pale"), "after": ("y", "Narasle poslije")},
+  "debt_t": "{n} ih je {x} nego {w}.", "debt_same": "{n} ih je otprilike jednako kao {w}.",
+  "debt_back": ("Za vrijeme skoka narasle su {m}. ", "Za vrijeme pada narasle su {m}. "),
+  "debt_after": ("Nisu one pokrenule skok, većina je došla nakon njega. ", "Nisu one pokrenule pad, većina je došla nakon njega. "),
+  "debt_fee": " Naknada za njih je {f}.",
   "more": "{x} više", "less": "{x} manje",
-  "when": ("prije skoka", "prije pada", "jučer u ovo vrijeme"),
+  "when": ("prije skoka", "prije pada", "dan prije"),
   "fund": {"hot": "visoka", "ok": "obična", "neg": "obrnuta: plaćaju je oni koji se klade na pad"},
   "liq": ("Prisilne kupnje", "Prisilne prodaje", "Prisilna zatvaranja"),
   "liq_much": ("Puno", "Tko se kladio na pad, morao je kupiti natrag (barem {u}), i to je guralo cijenu gore.",
                "Tko se posuđenim novcem kladio na rast, morao je prodati (barem {u}), i to je guralo cijenu dolje."),
+  "liq_both": ("Puno, na obje strane", "Burze su silom zatvorile puno oklada na pad (barem {u}), ali i puno oklada na rast (barem {v}), pa to nije jasno guralo cijenu gore.",
+               "Burze su silom zatvorile puno oklada na rast (barem {u}), ali i puno oklada na pad (barem {v}), pa to nije jasno guralo cijenu dolje."),
+  "liq_some": ("Srednje", "Neki koji su se kladili na pad morali su kupiti natrag (barem {u}), ali premalo da to bude glavni razlog skoka.",
+               "Neki koji su se kladili na rast morali su prodati (barem {u}), ali premalo da to bude glavni razlog pada."),
   "liq_few": ("Malo", "Malo je igrača bilo prisiljeno kupovati, pa to nije glavni razlog skoka.",
               "Malo je igrača bilo prisiljeno prodavati, pa to nije glavni razlog pada."),
-  "liq_calm": {True: ("y", "Puno", "Burze su silom zatvorile neobično mnogo oklada (barem {u})."),
-               False: ("g", "Malo", "Burze nisu silom zatvarale neobično mnogo oklada.")},
-  "kept_l": ("Je li kupnja ostala?", "Je li prodaja ostala?"),
-  "kept_t": {"more": ("Još rastu", "Nakon vrha ljudi su nastavili kupovati više nego što prodaju.",
-                      "Nakon dna ljudi su nastavili prodavati više nego što kupuju."),
-             "all": ("Ostala je", "Gotovo sva ta kupnja još je tu.", "Gotovo sva ta prodaja još je tu."),
-             "ok": ("Ostala je", "Od te kupnje ostalo je oko {k}; samo mali dio je već prodan.",
-                    "Od te prodaje ostalo je oko {k}; samo mali dio je otkupljen."),
-             "mid": ("Dijelom", "Od te kupnje ostalo je oko {k}, ostatak je već prodan.",
-                     "Od te prodaje ostalo je oko {k}, ostatak je otkupljen."),
-             "low": ("Nestala je", "Gotovo sva ta kupnja već je prodana.", "Gotovo sva ta prodaja već je otkupljena."),
-             "soon": ("Prerano", "Vrh je bio u zadnjih sat vremena, pa se još ne vidi.",
-                      "Dno je bilo u zadnjih sat vremena, pa se još ne vidi.")},
-  "trend": "Dugi smjer",
-  "tr_up": ("Prema gore", "Cijena je iznad prosjeka zadnjih 200 dana ({m})."),
-  "tr_dn": ("Prema dolje", "Cijena je ispod prosjeka zadnjih 200 dana ({m}), pa dugi smjer još nije dobar."),
+  "liq_calm": {"much": ("y", "Puno", "Burze su silom zatvorile neobično mnogo oklada (barem {u})."),
+               "some": ("g", "Srednje", "Burze su silom zatvorile dio oklada (barem {u}), ne neobično mnogo."),
+               "few": ("g", "Malo", "Burze su silom zatvorile malo oklada.")},
+  "kept_l": ("Je li kupnja ostala?", "Je li prodano otkupljeno?"),
+  "kept_t": {"more": (("Još raste", "Nakon skoka ljudi su nastavili kupovati više nego što prodaju."),
+                      ("Prodaja traje", "Nakon pada ljudi su nastavili prodavati više nego što kupuju.")),
+             "all": (("Ostala je", "Gotovo ništa od te kupnje nije prodano natrag."), ("Još nije", "Prodano još nije otkupljeno.")),
+             "ok": (("Ostala je", "Od te kupnje ostalo je oko {k}, samo mali dio je već prodan."),
+                    ("Još nije", "Oko {k} prodanog još nije otkupljeno.")),
+             "mid": (("Dijelom", "Od te kupnje ostalo je oko {k}, ostatak je već prodan."),
+                     ("Dijelom", "Oko {k} prodanog još nije otkupljeno, ostatak jest.")),
+             "low": (("Nestala je", "Velika većina te kupnje već je prodana."), ("Jest", "Velika većina prodanog već je otkupljena.")),
+             "soon": (("Prerano", "Vrh je bio tek dosegnut, pa se još ne vidi."), ("Prerano", "Dno je bilo tek dosegnuto, pa se još ne vidi."))},
+  "trend": "Zadnjih 200 dana",
+  "tr_up": ("Iznad prosjeka", "Cijena je viša od prosjeka zadnjih 200 dana ({m})."),
+  "tr_dn": ("Ispod prosjeka", "Cijena je niža od prosjeka zadnjih 200 dana ({m})."),
   "next": "Što bi moglo biti sljedeće",
-  "next_p": ("Ne znamo budućnost. Možemo samo prebrojiti što je bilo prije. Od {y}. do danas Bitcoin je imao {n} sličnih naglih skokova.",
-             "Ne znamo budućnost. Možemo samo prebrojiti što je bilo prije. Od {y}. do danas Bitcoin je imao {n} sličnih naglih padova."),
-  "b24": "Cijena viša nakon 24 sata", "b7": "Cijena viša nakon 7 dana",
-  "of": "{p} (n = {n})", "usual": "Crta pokazuje obično: {a} nakon 24 sata i {b} nakon 7 dana.",
-  "toss": "Razlika od običnog dana je premala da bi nešto značila: gotovo kao bacanje novčića.",
-  "diff_up": "Cijena je kasnije bila viša nešto češće nego inače, ali to nije sigurnost.",
-  "diff_dn": "Cijena je kasnije bila viša rjeđe nego inače, ali to nije sigurnost.",
-  "first": ("Kad je cijena stajala kao sada ({w}), što je u 7 dana došlo prvo?",) * 2,
+  "past": "Nakon {n} {w} cijena je za 7 dana bila viša u {p} slučajeva, obično {u}: {s}",
+  "like": (("sličnog skoka", "slična skoka", "sličnih skokova"), ("sličnog pada", "slična pada", "sličnih padova")),
+  "toss": "gotovo kao bacanje novčića.", "diff_up": "nešto češće nego inače, ali nije sigurno.",
+  "diff_dn": "rjeđe nego inače, ali nije sigurno.",
+  "more_p": "Što je bilo prije",
+  "next_p": ("Budućnost ne znamo, samo smo prebrojili nagle skokove Bitcoina od {y}. godine.",
+             "Budućnost ne znamo, samo smo prebrojili nagle padove Bitcoina od {y}. godine."),
+  "b24": "Viša nakon 24 sata", "b7": "Viša nakon 7 dana",
+  "of": "{p} (od {n} {c})", "cases": ("slučaja", "slučaja", "slučajeva"),
+  "usual": "Crta pokazuje obično: {a} nakon 24 sata i {b} nakon 7 dana.",
+  "first": ("U {n} {c} cijena je, kao ovaj put, bila {w}. Zatim je u 7 dana prvo:",) * 2,
+  "alike": ("sličnom slučaju", "slična slučaja", "sličnih slučajeva"),
   "third": (("blizu početka skoka", "na sredini skoka", "blizu vrha"), ("blizu početka pada", "na sredini pada", "blizu dna")),
-  "f_ext": ("opet vrh", "opet dno"), "f_start": "opet početak", "f_none": "ništa jasno",
-  "f_toss": "Nijedno nije bilo jasno češće: gotovo kao bacanje novčića.",
+  "f_ext": ("opet došla do vrha", "opet pala do dna"), "f_start": ("pala natrag na početak", "vratila se na početak"),
+  "f_none": "ni jedno ni drugo",
   "f_near": ("To je i očekivano: vrh je bio bliže nego početak.", "To je i očekivano: dno je bilo bliže nego početak."),
-  "few": "Premalo slučajeva za postotak (n = {n}).",
+  "few": "Premalo sličnih slučajeva za postotak (samo {n}).",
   "gone": ("Skok je već nestao, pa ne uspoređujemo vrh i početak.", "Pad je već nadoknađen, pa ne uspoređujemo dno i početak."),
-  "nohist": "Ovaj pokret nije bio dovoljno nagao da ga pošteno usporedimo s prošlima.",
-  "range": "Za običan dan smjer ne znamo. U zadnjih {n} dana razlika između najniže i najviše cijene u danu najčešće je bila oko {x}, to je sada oko {u}.",
-  "range2": "Običan dan: razlika između najniže i najviše cijene je oko {x} (zadnjih {n} dana), to je sada oko {u}.",
+  "why": {"forming": "Pokret još traje, usporedba s prošlima stiže za sat vremena.",
+          "soon": "Ovo je drugi nagli pokret u kratkom vremenu, pa ga ne uspoređujemo s prošlima.",
+          "slow": "Ovaj pokret nije bio dovoljno nagao da ga pošteno usporedimo s prošlima.",
+          "none": "Usporedbu s prošlim pokretima nemamo."},
+  "range": "Smjer za običan dan ne znamo. U zadnjih {n} dana cijena se u jednom danu najčešće kretala unutar {x}, to je oko {u}.",
+  "range2": "Običan dan: cijena se kreće unutar oko {x}, to je oko {u}.",
   "how": "Kako se ovo čita",
   "how_t": (("Prava kupnja (spot)", "Ljudi svojim novcem kupe Bitcoin i zadrže ga. Kao kad u razredu više djece želi istu sličicu: cijena raste jer je stvarno žele."),
             ("Oklade s posuđenim novcem (leverage)", "Netko s 10 $ posudi još 90 $ i kladi se. Cijena može brzo narasti, ali i brzo pasti, jer već mali pad pojede njegovih 10 $."),
@@ -158,96 +191,115 @@ T = {
   "src": "Izvori: Binance (cijena, prava kupnja, oklade), Bybit i OKX (prisilna zatvaranja), Coinbase. Kupnju mjerimo samo na Binanceu, a prisilna zatvaranja su najmanji broj koji vidimo.",
   "nfa": "Nije financijski savjet."},
  "en": {
-  "name": "Bitcoin in a minute", "asof": "data from {t}",
+  "name": "Bitcoin in a minute", "asof": "data: {t}",
   "late": "The data is late: the newest is from {t}.",
   "hide": "The data is more than 12 hours late (the newest is from {t}), so we show no verdict. It comes back by itself with new data.",
   "head": {
-   "spot": ("Bitcoin jumped because people really bought it.", "Bitcoin fell because people really sold it."),
-   "leverage": ("Bitcoin was lifted mostly by bets with borrowed money, not by real buying.",
-                "Bitcoin was pushed down mostly by bets with borrowed money, not by real selling."),
-   "squeeze": ("Bitcoin jumped mostly because some traders were forced to buy.",
-               "Bitcoin fell mostly because some traders were forced to sell."),
-   "mixed_sq": ("Bitcoin jumped: people really bought it, and forced buying made the jump bigger.",
-                "Bitcoin fell: people really sold it, and forced selling made the fall bigger."),
-   "mixed_lev": ("Bitcoin jumped: people really bought it, and bets with borrowed money made the jump bigger.",
-                 "Bitcoin fell: people really sold it, and bets with borrowed money made the fall bigger."),
-   "unclear": ("Bitcoin jumped, but no single reason stands out.", "Bitcoin fell, but no single reason stands out."),
-   "nodata": ("Bitcoin jumped, but we do not have enough data to say why.",
-              "Bitcoin fell, but we do not have enough data to say why."),
+   "spot": ("{w} Bitcoin jumped because people really bought it.", "{w} Bitcoin fell because people really sold it."),
+   "leverage": ("{w} Bitcoin was lifted mostly by bets with borrowed money, not by real buying.",
+                "{w} Bitcoin was pushed down mostly by bets with borrowed money, not by real selling."),
+   "squeeze": ("{w} Bitcoin jumped mostly because those who had bet on a fall had to buy back.",
+               "{w} Bitcoin fell mostly because those who had bet on a rise had to sell."),
+   "mixed_sq": ("{w} Bitcoin jumped because people really bought it. Those who had bet on a fall had to buy back, and that pushed it higher.",
+                "{w} Bitcoin fell because people really sold it. Those who had bet on a rise had to sell, and that pushed it lower."),
+   "mixed_lev": ("{w} Bitcoin jumped because people really bought it. Bets with borrowed money pushed it higher.",
+                 "{w} Bitcoin fell because people really sold it. Bets with borrowed money pushed it lower."),
+   "unclear": ("{w} Bitcoin jumped, but no single reason stands out.", "{w} Bitcoin fell, but no single reason stands out."),
+   "nodata": ("{w} Bitcoin jumped, but we do not have enough data yet to say why.",
+              "{w} Bitcoin fell, but we do not have enough data yet to say why."),
+   "gone": ("Bitcoin jumped, then gave it all back.", "Bitcoin fell, then made it all back."),
+   "nearly": ("Bitcoin jumped, then gave almost all of it back.", "Bitcoin fell, then made almost all of it back."),
    "calm": "A calm day: Bitcoin made no big move."},
+  "day": (("Early this morning", "This morning", "This afternoon", "This evening"),
+          ("Early yesterday", "Yesterday morning", "Yesterday afternoon", "Yesterday evening"),
+          ("Early two days ago", "Two days ago, in the morning,", "Two days ago, in the afternoon,", "Two days ago, in the evening,")),
   "part": "Some of the data is missing, so this holds only for what we can see.",
-  "move": ("From {a} to {b} the price rose from {p0} to {p1} ({x}). It is {p} now: ", "From {a} to {b} the price fell from {p0} to {p1} ({x}). It is {p} now: "),
+  "move": ("From {a} to {b} the price rose from {p0} to {p1} ({x}). {n} {p}: ", "From {a} to {b} the price fell from {p0} to {p1} ({x}). {n} {p}: "),
   "kept": ("about {k} of the jump is still there.", "about {k} of the fall is still there."),
   "kept_all": ("almost all of the jump is still there.", "almost all of the fall is still there."),
   "kept_no": ("the jump is already gone.", "the fall is already made up."),
-  "calm": "It is {p} now. Nothing sudden in the last 24 hours.",
+  "now_p": ("Now it is", "At {t} it was"), "now_w": ("Now there are", "At that time there were"),
+  "calm": ("Now it is {p}. Nothing sudden in the last 24 hours.", "At {t} it was {p}. Nothing sudden in the 24 hours before that."),
   "start": "start", "top": "top", "bottom": "bottom", "now": "now", "chart": "Bitcoin's price over the last 36 hours",
-  "zone": "The shaded part is the jump itself.", "zone_d": "The shaded part is the fall itself.",
-  "miss": "No data", "miss_d": "We do not have this reading right now, so we do not guess it.",
+  "key": "✓ good for the price, ! careful, ✕ bad for the price",
+  "miss": "No data", "miss_d": "We do not have this reading, so we do not guess it.",
   "spot": ("Real buying", "Real selling", "Buying and selling"),
   "spot_up": {"strong": ("g", "Strong", "With their own money, people bought about {b} BTC more than they sold{c}."),
               "weak": ("y", "Weak", "With their own money, people bought only a little more than they sold{c}."),
-              "none": ("r", "Not seen", "People did not buy more with their own money than they sold, so the jump has no firm ground{c}.")},
+              "none": ("r", "About even", "Buying and selling were about even, so the jump has no firm ground{c}."),
+              "anti": ("r", "Not seen", "During the jump people sold more than they bought, so it has no firm ground{c}.")},
   "spot_dn": {"strong": ("r", "Strong", "People sold about {b} BTC more than they bought{c}."),
               "weak": ("y", "Weak", "People sold only a little more than they bought{c}."),
-              "none": ("g", "Not seen", "People did not sell more than they bought{c}.")},
-  "spot_calm": {"up": ("g", "More buying", "In the last 24 hours people bought more than they sold."),
-                "dn": ("y", "More selling", "In the last 24 hours people sold more than they bought."),
-                "none": ("g", "About even", "In the last 24 hours buying and selling were about even.")},
+              "none": ("g", "About even", "Buying and selling were about even{c}."),
+              "anti": ("g", "Not seen", "During the fall people bought more than they sold{c}.")},
+  "spot_calm": {"up": ("g", "More buying", "In those 24 hours people bought more than they sold."),
+                "dn": ("y", "More selling", "In those 24 hours people sold more than they bought."),
+                "none": ("g", "About even", "In those 24 hours buying and selling were about even.")},
   "prem": {"up": "; on the US exchange Coinbase the price was stronger than usual",
-           "down": "; on the US exchange Coinbase the price was weaker than usual",
-           "same": "; on the US exchange Coinbase nothing was unusual"},
-  "debt": "Bets with borrowed money",
-  "debt_w": {"hot": ("r", "Many new ones"), "up": ("y", "Growing"), "flat": ("g", "Calm"), "down": ("g", "Fewer"),
-             "cost": ("r", "Expensive")},
-  "debt_t": "There are {x} now than {w}, and the fee for holding them is {f}.",
-  "debt_same": "There are about as many now as {w}, and the fee for holding them is {f}.",
-  "debt_nofund": "There are {x} now than {w}.", "debt_same_nofund": "There are about as many now as {w}.",
+           "down": "; on the US exchange Coinbase the price was weaker than usual"},
+  "debt": "Bets on borrowed money",
+  "debt_w": {"hot": ("r", "Many new"), "up": ("y", "Growing"), "flat": ("g", "Calm"), "down": ("g", "Fewer"),
+             "cost": ("r", "Expensive"), "back": ("y", "Rose, then fell"), "after": ("y", "Grew later")},
+  "debt_t": "{n} {x} than {w}.", "debt_same": "{n} about as many as {w}.",
+  "debt_back": ("During the jump they grew {m}. ", "During the fall they grew {m}. "),
+  "debt_after": ("They did not start the jump, most came after it. ", "They did not start the fall, most came after it. "),
+  "debt_fee": " The fee for holding them is {f}.",
   "more": "{x} more", "less": "{x} fewer",
-  "when": ("before the jump", "before the fall", "at this time yesterday"),
+  "when": ("before the jump", "before the fall", "a day earlier"),
   "fund": {"hot": "high", "ok": "normal", "neg": "reversed: those betting on a fall pay it"},
   "liq": ("Forced buying", "Forced selling", "Forced closings"),
   "liq_much": ("A lot", "Those who had bet on a fall had to buy back (at least {u}), and that pushed the price up.",
                "Those who had bet on a rise with borrowed money had to sell (at least {u}), and that pushed the price down."),
+  "liq_both": ("A lot, on both sides", "Exchanges closed many bets on a fall by force (at least {u}), but also many bets on a rise (at least {v}), so this did not clearly push the price up.",
+               "Exchanges closed many bets on a rise by force (at least {u}), but also many bets on a fall (at least {v}), so this did not clearly push the price down."),
+  "liq_some": ("Some", "Some who had bet on a fall had to buy back (at least {u}), but too few to be the main reason for the jump.",
+               "Some who had bet on a rise had to sell (at least {u}), but too few to be the main reason for the fall."),
   "liq_few": ("Little", "Few traders were forced to buy, so this is not the main reason for the jump.",
               "Few traders were forced to sell, so this is not the main reason for the fall."),
-  "liq_calm": {True: ("y", "A lot", "Exchanges closed unusually many bets by force (at least {u})."),
-               False: ("g", "Little", "Exchanges did not close unusually many bets by force.")},
-  "kept_l": ("Did the buying stay?", "Did the selling stay?"),
-  "kept_t": {"more": ("Still growing", "After the top people kept buying more than they sold.",
-                      "After the bottom people kept selling more than they bought."),
-             "all": ("It stayed", "Almost all of that buying is still there.", "Almost all of that selling is still there."),
-             "ok": ("It stayed", "About {k} of that buying is still there; only a small part has been sold.",
-                    "About {k} of that selling is still there; only a small part has been bought back."),
-             "mid": ("Partly", "About {k} of that buying is still there, the rest has been sold.",
-                     "About {k} of that selling is still there, the rest has been bought back."),
-             "low": ("It is gone", "Almost all of that buying has been sold already.",
-                     "Almost all of that selling has been bought back already."),
-             "soon": ("Too early", "The top was within the last hour, so it does not show yet.",
-                      "The bottom was within the last hour, so it does not show yet.")},
-  "trend": "Long direction",
-  "tr_up": ("Upwards", "The price is above its average of the last 200 days ({m})."),
-  "tr_dn": ("Downwards", "The price is below its average of the last 200 days ({m}), so the long direction is not good yet."),
+  "liq_calm": {"much": ("y", "A lot", "Exchanges closed unusually many bets by force (at least {u})."),
+               "some": ("g", "Some", "Exchanges closed some bets by force (at least {u}), not unusually many."),
+               "few": ("g", "Little", "Exchanges closed few bets by force.")},
+  "kept_l": ("Did the buying stay?", "Bought back yet?"),
+  "kept_t": {"more": (("Still growing", "After the jump people kept buying more than they sold."),
+                      ("Still selling", "After the fall people kept selling more than they bought.")),
+             "all": (("It stayed", "Almost none of that buying has been sold again."), ("Not yet", "What was sold has not been bought back yet.")),
+             "ok": (("It stayed", "About {k} of that buying is still there, only a small part has been sold."),
+                    ("Not yet", "About {k} of what was sold has not been bought back yet.")),
+             "mid": (("Partly", "About {k} of that buying is still there, the rest has been sold."),
+                     ("Partly", "About {k} of what was sold has not been bought back yet, the rest has.")),
+             "low": (("It is gone", "Most of that buying has already been sold."), ("Yes", "Most of what was sold has already been bought back.")),
+             "soon": (("Too early", "The top had only just been reached, so it does not show yet."),
+                      ("Too early", "The bottom had only just been reached, so it does not show yet."))},
+  "trend": "Last 200 days",
+  "tr_up": ("Above average", "The price is higher than its average of the last 200 days ({m})."),
+  "tr_dn": ("Below average", "The price is lower than its average of the last 200 days ({m})."),
   "next": "What could be next",
-  "next_p": ("We do not know the future. We can only count what happened before: since {y} Bitcoin had {n} similar sudden jumps.",
-             "We do not know the future. We can only count what happened before: since {y} Bitcoin had {n} similar sudden falls."),
-  "b24": "Price higher after 24 hours", "b7": "Price higher after 7 days",
-  "of": "{p} (n = {n})", "usual": "The mark shows the usual: {a} after 24 hours and {b} after 7 days.",
-  "toss": "The difference from an ordinary day is too small to mean anything: almost a coin toss.",
-  "diff_up": "The price was higher later somewhat more often than usual, but that is no certainty.",
-  "diff_dn": "The price was higher later less often than usual, but that is no certainty.",
-  "first": ("When the price stood where it is now ({w}), what came first within 7 days?",) * 2,
+  "past": "After {n} {w} the price was higher 7 days later in {p} of cases, usually {u}: {s}",
+  "like": (("similar jump", "similar jumps", "similar jumps"), ("similar fall", "similar falls", "similar falls")),
+  "toss": "almost a coin toss.", "diff_up": "somewhat more often than usual, but not certain.",
+  "diff_dn": "less often than usual, but not certain.",
+  "more_p": "Past cases",
+  "next_p": ("We do not know the future, we only counted Bitcoin's sudden jumps since {y}.",
+             "We do not know the future, we only counted Bitcoin's sudden falls since {y}."),
+  "b24": "Higher after 24 hours", "b7": "Higher after 7 days",
+  "of": "{p} (of {n} {c})", "cases": ("case", "cases", "cases"),
+  "usual": "The mark shows the usual: {a} after 24 hours and {b} after 7 days.",
+  "first": ("In {n} {c} the price was, like this time, {w}. Then within 7 days it first:",) * 2,
+  "alike": ("similar case", "similar cases", "similar cases"),
   "third": (("near the start of the jump", "in the middle of the jump", "near the top"),
             ("near the start of the fall", "in the middle of the fall", "near the bottom")),
-  "f_ext": ("the top again", "the bottom again"), "f_start": "the start again", "f_none": "nothing clear",
-  "f_toss": "Neither was clearly more common: almost a coin toss.",
+  "f_ext": ("reached the top again", "fell to the bottom again"), "f_start": ("fell back to the start", "came back to the start"),
+  "f_none": "did neither",
   "f_near": ("That is to be expected: the top was closer than the start.", "That is to be expected: the bottom was closer than the start."),
-  "few": "Too few cases for a share (n = {n}).",
+  "few": "Too few similar cases for a share (only {n}).",
   "gone": ("The jump is already gone, so we do not compare the top and the start.",
            "The fall is already made up, so we do not compare the bottom and the start."),
-  "nohist": "This move was not sudden enough to compare it fairly with past ones.",
-  "range": "On an ordinary day we do not know the direction. Over the last {n} days the gap between a day's lowest and highest price was typically about {x}, which is about {u} now.",
-  "range2": "An ordinary day: the gap between the lowest and the highest price is about {x} (last {n} days), which is about {u} now.",
+  "why": {"forming": "The move is still going on, the comparison with past ones comes within an hour.",
+          "soon": "This is the second sudden move in a short time, so we do not compare it with past ones.",
+          "slow": "This move was not sudden enough to compare it fairly with past ones.",
+          "none": "We do not have the comparison with past moves."},
+  "range": "On an ordinary day we do not know the direction. Over the last {n} days the price typically moved within {x} in a day, which is about {u}.",
+  "range2": "An ordinary day: the price moves within about {x}, which is about {u}.",
   "how": "How to read this",
   "how_t": (("Real buying (spot)", "People buy Bitcoin with their own money and keep it. Like a sticker that more kids in class want: the price rises because they really want it."),
             ("Bets with borrowed money (leverage)", "Someone with $10 borrows another $90 and bets. The price can rise fast but also fall fast, because even a small drop eats their $10."),
@@ -259,17 +311,38 @@ T = {
 }
 
 
-def when(ts, lang, day=True):
-    """"22.12. u 21 h" in Zagreb / "Dec 22, 20:00 UTC"."""
+def _local(ts, lang):
     d = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
+    if lang != "hr":
+        return d
+    try:
+        from zoneinfo import ZoneInfo
+        return d.astimezone(ZoneInfo("Europe/Zagreb"))
+    except Exception:  # noqa: BLE001 - no zone data on the machine: winter time is closer than nothing
+        return d + dt.timedelta(hours=1)
+
+
+def when(ts, lang, day=True):
+    """"22.12. u 21:00" in Zagreb / "Dec 22, 20:00 UTC"."""
+    d = _local(ts, lang)
     if lang == "hr":
-        try:
-            from zoneinfo import ZoneInfo
-            d = d.astimezone(ZoneInfo("Europe/Zagreb"))
-        except Exception:  # noqa: BLE001 - no zone data on the machine: winter time is closer than nothing
-            d = d + dt.timedelta(hours=1)
         return (f"{d.day}.{d.month}. u " if day else "") + f"{d:%H:%M}"
     return (f"{d:%b} {d.day}, " if day else "") + f"{d:%H:%M} UTC"
+
+
+def daypart(ts, now, t, lang):
+    """"Jučer navečer" / "Yesterday evening"."""
+    d = _local(ts, lang)
+    back = (_local(now, lang).date() - d.date()).days
+    return t["day"][min(max(back, 0), 2)][0 if d.hour < 5 else 1 if d.hour < 12 else 2 if d.hour < 18 else 3]
+
+
+def plural(n, forms, lang):
+    """1 / 2-4 / the rest in Croatian (21 as 1, 11-14 as the rest); in English 1 / the rest."""
+    if lang != "hr":
+        return forms[0 if n == 1 else 2]
+    a, b = n % 10, n % 100
+    return forms[0 if a == 1 and b != 11 else 1 if 2 <= a <= 4 and not 12 <= b <= 14 else 2]
 
 
 def share(x, lang):
@@ -288,7 +361,7 @@ def wilson(k, n, z=1.96):
     return m - w, m + w
 
 
-def chart(d, t, lang):
+def chart(d, t, lang, late=False):
     """The 36 h price line with the move shaded and three labelled points (start, extreme, now)."""
     mv, ts = d.get("mv"), d["ts"]
     pts = {min(h + 3600, ts): c for h, c in d["pts"]}
@@ -300,16 +373,17 @@ def chart(d, t, lang):
         marks = [(mv["t0"], mv["p0"], t["start"], mv["sign"] > 0), (x1, mv["p1"], t["top" if mv["sign"] > 0 else "bottom"],
                                                                      mv["sign"] < 0)]
     pts = sorted(pts.items())
-    marks.append((pts[-1][0], pts[-1][1], t["now"], not mv or mv["sign"] > 0))
+    marks.append((pts[-1][0], pts[-1][1], when(ts, lang, day=False) if late else t["now"], not mv or mv["sign"] > 0))
     a, b = pts[0][0], pts[-1][0]
     lo, hi = min(p for _t, p in pts), max(p for _t, p in pts)
-    pad = (hi - lo) or hi * .01
+    span = max(hi - lo, FLAT * hi)      # a calm day must look calm: a small range never fills the height
+    top = (hi + lo + span) / 2
 
     def x(v):
         return 100 * (v - a) / ((b - a) or 1)
 
     def y(v):   # room for the labels above and below the line
-        return 24 + 48 * (hi - v) / pad
+        return 24 + 48 * (top - v) / span
     line = " ".join(f"{x(q):.2f},{y(p):.2f}" for q, p in pts)
     zone = (f"<rect class=z x='{x(mv['t0']):.2f}' y=0 width='{max(x(marks[1][0]) - x(mv['t0']), .8):.2f}' height=100 />" if mv else "")
     step = 100 / max(1, len(pts))
@@ -325,62 +399,66 @@ def chart(d, t, lang):
         vert = f"top:calc({y(p):.1f}% + 9px)" if under else f"bottom:calc({100 - y(p):.1f}% + 9px)"
         lab += (f"<i style='left:{px:.1f}%;top:{y(p):.1f}%'></i><span style='{side};{vert}'>"
                 f"<small>{esc(w)}</small>{esc(price(p, lang))}</span>")
-    cap = t["chart"] + ("" if not mv else ". " + t["zone" if mv["sign"] > 0 else "zone_d"])
-    return (f"<div class=bm-c role=img aria-label='{esc(cap)}'><svg viewBox='0 0 100 100' preserveAspectRatio=none>{zone}"
+    return (f"<div class=bm-c role=img aria-label='{esc(t['chart'])}'><svg viewBox='0 0 100 100' preserveAspectRatio=none>{zone}"
             f"<polyline class=l points='{line}' vector-effect=non-scaling-stroke />{hit}</svg>{lab}</div>"
-            f"<div class=bm-x><span>{esc(when(a, lang))}</span><span>{esc(when(b, lang))}</span></div>"
-            f"<p class=bm-m style='margin-top:4px'>{esc(cap)}{'' if cap.endswith('.') else '.'}</p>")
+            f"<div class=bm-x><span>{esc(when(a, lang))}</span><span>{esc(when(b, lang))}</span></div>")
 
 
-def signs(d, t, lang):
+def _debt(oi, fu, t, lang, i, late):
+    """The row of the open bets: what happened during the move and since. Never calm green when they carried the move."""
+    from makrosit import btcminuta as B
+    v, m = oi["now"], oi["move"] if i < 2 else None
+    f = None if fu is None else "hot" if fu >= B.FUND_HOT else "neg" if fu <= B.FUND_NEG else "ok"
+    say = t["debt_same" if abs(v) < 0.005 else "debt_t"].format(
+        n=t["now_w"][late], x=t["more" if v > 0 else "less"].format(x=pct(abs(v), lang, 1, signed=False)), w=t["when"][i])
+    if m is not None and m >= B.OI_UP and v < B.OI_UP and v >= m / 2:
+        k = "up"
+    elif m is not None and m >= B.OI_UP and v < B.OI_UP:
+        k, say = "back", t["debt_back"][i].format(m=pct(m, lang, 1, signed=False)) + say
+    elif m is not None and m < B.OI_UP <= v and m < v / 2:
+        k, say = "hot" if v >= B.OI_HOT else "after", t["debt_after"][i] + say
+    else:
+        k = ("hot" if v >= B.OI_HOT else "cost" if f == "hot" else "up" if v >= B.OI_UP else "down" if v <= -B.OI_UP else "flat")
+    tone, word = t["debt_w"][k]
+    return tone, t["debt"], word, say + (t["debt_fee"].format(f=t["fund"][f]) if f else "")
+
+
+def signs(d, t, lang, late=False):
     """[(tone, label, word, sentence)], tone g / y / r / n (no data)."""
+    from makrosit import btcminuta as B
     mv = d.get("mv")
     sg = mv["sign"] if mv else 0
     i = 0 if sg > 0 else 1 if sg < 0 else 2
     out = []
     s = d["spot"]
     if sg:
-        size = s["size"] if s["btc"] * sg > 0 else "none"
+        size = s["size"] if s["size"] == "none" or s["btc"] * sg > 0 else "anti"
         tone, word, txt = t["spot_up" if sg > 0 else "spot_dn"][size]
-        b = abs(s["btc"])
-        txt = txt.format(b=num(round(b, -1), lang), c=t["prem"].get(d.get("prem"), ""))
+        txt = txt.format(b=num(round(abs(s["btc"]), -1), lang), c=t["prem"].get(d.get("prem"), ""))
     else:
         tone, word, txt = t["spot_calm"]["none" if s["size"] == "none" else "up" if s["btc"] > 0 else "dn"]
     out.append((tone, t["spot"][i], word, txt))
-
-    from makrosit import btcminuta as B
-    oi, fu = d.get("oi"), d.get("fund")
-    if oi:
-        v = oi["now"]
-        f = None if fu is None else "hot" if fu >= B.FUND_HOT else "neg" if fu <= B.FUND_NEG else "ok"
-        k = ("hot" if v >= B.OI_HOT else "cost" if f == "hot" else "up" if v >= B.OI_UP else "down" if v <= -B.OI_UP
-             else "flat")
-        same = abs(v) < 0.005
-        txt = t[("debt_same" if same else "debt_t") if f else ("debt_same_nofund" if same else "debt_nofund")].format(
-            x=t["more" if v > 0 else "less"].format(x=pct(abs(v), lang, 1, signed=False)), w=t["when"][i],
-            f=t["fund"].get(f, ""))
-        out.append((*t["debt_w"][k], txt))
-        out[-1] = (out[-1][0], t["debt"], out[-1][1], txt)
-    else:
-        out.append(("n", t["debt"], t["miss"], t["miss_d"]))
+    out.append(_debt(d["oi"], d.get("fund"), t, lang, i, late) if d.get("oi") else ("n", t["debt"], t["miss"], t["miss_d"]))
 
     q = d.get("liq")
     if not q:
         out.append(("n", t["liq"][i], t["miss"], t["miss_d"]))
     elif sg:
-        x = t["liq_much" if q["forced"] else "liq_few"]
-        out.append(("y" if q["forced"] else "g", t["liq"][i], x[0],
-                    x[1 + i].format(u=_usd(q["short"] if sg > 0 else q["long"], lang))))
+        k = "liq_much" if q["forced"] else {"much": "liq_both"}.get(q["size"], "liq_" + q["size"])
+        a, b = (q["short"], q["long"]) if sg > 0 else (q["long"], q["short"])
+        x = t[k]
+        out.append(("g" if k == "liq_few" else "y", t["liq"][i], x[0], x[1 + i].format(u=_usd(a, lang), v=_usd(b, lang))))
     else:
-        tone, word, txt = t["liq_calm"][bool(q["forced"])]
+        tone, word, txt = t["liq_calm"][q["size"]]
         out.append((tone, t["liq"][2], word, txt.format(u=_usd(q["long"] + q["short"], lang))))
 
     if sg and s["btc"] * sg > 0 and s["size"] != "none":
         k = d.get("kept")
-        c = ("soon" if k is None else "more" if k > 1.05 else "all" if k >= .97 else "ok" if k >= B.KEPT_OK else "mid" if k >= B.KEPT_LOW else "low")
+        c = ("soon" if k is None else "more" if k > 1.05 else "all" if k >= .97 else "ok" if k >= B.KEPT_OK
+             else "mid" if k >= B.KEPT_LOW else "low")
         tone = {"soon": "n", "mid": "y", "low": "r" if sg > 0 else "g"}.get(c, "g" if sg > 0 else "r")
-        x = t["kept_t"][c]
-        out.append((tone, t["kept_l"][i], x[0], x[1 + i].format(k=share(min(k or 0, 1), lang))))
+        word, txt = t["kept_t"][c][i]
+        out.append((tone, t["kept_l"][i], word, txt.format(k=share(min(k or 0, 1), lang))))
     m = d.get("ma200")
     if m:
         up = d["price"] >= m
@@ -392,54 +470,53 @@ def signs(d, t, lang):
 
 
 def _bar(label, k, n, usual, t, lang):
-    return (f"<div class=bm-b><div class=t><span>{esc(label)}</span><b>{esc(t['of'].format(p=share(k / n, lang), n=n))}</b></div>"
+    return (f"<div class=bm-b><div class=t><span>{esc(label)}</span><b>{esc(t['of'].format(p=share(k / n, lang), n=n, c=plural(n, t['cases'], lang)))}</b></div>"
             f"<div class=bm-tr><i style='width:{100 * k / n:.1f}%'></i>"
             f"<u style='left:{100 * usual:.1f}%'></u></div></div>")
 
 
+def _than_usual(k, n, us):
+    lo, hi = wilson(k, n)
+    return "diff_up" if lo > us else "diff_dn" if hi < us else "toss"
+
+
 def next_html(d, t, lang):
+    """(the open line about the past, the folded numbers behind it)."""
     from makrosit.btcminuta import HIST_MIN
-    out = [f"<h4>{t['next']}</h4>"]
-    rng = dict(n=d["range_n"], x=pct(d["range"], lang, 1, signed=False), u=price(round(d["range"] * d["price"], -2), lang))
+    out = f"<h3>{t['next']}</h3>"
+    u = num(round(d["range"] * d["price"], -2), lang)
+    rng = dict(n=d["range_n"], x=pct(d["range"], lang, 1, signed=False), u=f"{u} $" if lang == "hr" else f"${u}")
     x, mv = d.get("hist"), d.get("mv")
     if not mv:
-        return "".join(out) + f"<p>{esc(t['range'].format(**rng))}</p>"
+        return out + f"<p>{esc(t['range'].format(**rng))}</p>", ""
     i = 0 if mv["sign"] > 0 else 1
     if not x or not x.get("usual"):
-        return "".join(out) + f"<p>{esc(t['nohist'])}</p><p>{esc(t['range2'].format(**rng))}</p>"
-    out.append(f"<p>{esc(t['next_p'][i].format(y=x['from'], n=x['n']))}</p>")
+        return out + f"<p>{esc(t['why'][d.get('why') or 'none'])} {esc(t['range2'].format(**rng))}</p>", ""
     n, us = x["n"], x["usual"]
     if n < HIST_MIN:
-        out.append(f"<p>{esc(t['few'].format(n=n))}</p>")
-    else:
-        out.append(_bar(t["b24"], x["up24"], n, us["up24"], t, lang) + _bar(t["b7"], x["up7"], n, us["up7"], t, lang))
-        off = []
-        for k in ("up24", "up7"):
-            lo, hi = wilson(x[k], n)
-            off.append(1 if lo > us[k] else -1 if hi < us[k] else 0)
-        say = "toss" if not any(off) or sum(off) == 0 else "diff_up" if sum(off) > 0 else "diff_dn"
-        out.append(f"<p class=bm-m>{esc(t['usual'].format(a=share(us['up24'], lang), b=share(us['up7'], lang)))}</p>"
-                   f"<p><b>{esc(t[say])}</b></p>")
+        return out + f"<p>{esc(t['few'].format(n=n))}</p>", ""
+    s7, s24 = _than_usual(x["up7"], n, us["up7"]), _than_usual(x["up24"], n, us["up24"])
+    out += f"<p>{esc(t['past'].format(n=n, w=plural(n, t['like'][i], lang), p=share(x['up7'] / n, lang), u=share(us['up7'], lang), s=t[s7]))}</p>"
+    head, out = out, (f"<details><summary>{esc(t['more_p'])}</summary><p>{esc(t['next_p'][i].format(y=x['from']))}</p>"
+            + _bar(t["b24"], x["up24"], n, us["up24"], t, lang) + _bar(t["b7"], x["up7"], n, us["up7"], t, lang)
+            + f"<p class=bm-m>{esc(t['usual'].format(a=share(us['up24'], lang), b=share(us['up7'], lang)))}</p>"
+            + (f"<p>{esc(t['b24'])}: {esc(t[s24])}</p>" if s24 != s7 else ""))
     f = x.get("first")
     if x["third"] is None:
-        out.append(f"<p>{esc(t['gone'][i])}</p>")
-        return "".join(out)
-    out.append(f"<div class=bm-b><div class=t><span>{esc(t['first'][i].format(w=t['third'][i][x['third']]))}</span></div>")
+        return head, out + f"<p>{esc(t['gone'][i])}</p></details>"
     if f["n"] < HIST_MIN:
-        return "".join(out) + f"<p>{esc(t['few'].format(n=f['n']))}</p></div>"
+        return head, out + f"<p>{esc(t['few'].format(n=f['n']))}</p></details>"
+    out += (f"<div class=bm-b><div class=t><span>"
+            f"{esc(t['first'][i].format(n=f['n'], c=plural(f['n'], t['alike'], lang), w=t['third'][i][x['third']]))}</span></div>")
     rest = f["n"] - f["ext"] - f["start"]
-    parts = [("a", t["f_ext"][i], f["ext"]), ("o", t["f_start"], f["start"]), ("e", t["f_none"], rest)]
-    parts = [p for p in parts if p[2]]
-    out.append("<div class=sp aria-hidden=true>" + "".join(f"<i class={c} style='flex:{k} 0 0'></i>" for c, _l, k in parts)
-               + "</div><div class=lg>" + "".join(f"<span><i class={c}></i>{esc(lb)} <b>{share(k / f['n'], lang)}</b></span>"
-                                                  for c, lb, k in parts) + f"<span class=bm-m>n = {f['n']}</span></div></div>")
+    parts = [p for p in (("a", t["f_ext"][i], f["ext"]), ("o", t["f_start"][i], f["start"]), ("e", t["f_none"], rest)) if p[2]]
+    out += ("<div class=sp aria-hidden=true>" + "".join(f"<i class={c} style='flex:{k} 0 0'></i>" for c, _l, k in parts)
+            + "</div><div class=lg>" + "".join(f"<span><i class={c}></i>{esc(lb)} <b>{share(k / f['n'], lang)}</b></span>"
+                                               for c, lb, k in parts) + "</div></div>")
     dec = f["ext"] + f["start"]
-    lo, hi = wilson(f["ext"], dec) if dec else (0, 1)
-    if lo <= .5 <= hi:
-        out.append(f"<p>{esc(t['f_toss'])}</p>")
-    elif x["third"] == 2 and lo > .5:
-        out.append(f"<p>{esc(t['f_near'][i])}</p>")
-    return "".join(out)
+    if x["third"] == 2 and dec and wilson(f["ext"], dec)[0] > .5:
+        out += f"<p>{esc(t['f_near'][i])}</p>"
+    return head, out + "</details>"
 
 
 def how_html(t):
@@ -450,48 +527,57 @@ def how_html(t):
             f"<p class=bm-m>{esc(t['src'])}</p></details>")
 
 
-def head_text(d, t):
+def head_text(d, t, lang, now):
     mv, kind = d.get("mv"), d["kind"]
     if not mv:
         return t["head"]["calm"]
+    i = 0 if mv["sign"] > 0 else 1
+    if mv["kept"] <= .15:           # the present first: the move is no longer there
+        return t["head"]["gone" if mv["kept"] <= .02 else "nearly"][i]
     if kind == "mixed":
         kind = "mixed_sq" if (d.get("liq") or {}).get("forced") else "mixed_lev"
-    return t["head"][kind][0 if mv["sign"] > 0 else 1]
+    return t["head"][kind][i].format(w=daypart(mv["t0"], now, t, lang))
 
 
-def card(lang, d, now=None):
-    """The card in one language, "" without a report."""
+def card(lang, d, now=None, hid=""):
+    """The card in one language, "" without a report. hid: attributes of its heading (id on the public page)."""
     if not d or not d.get("ts"):
         return ""
     now = now or time.time()
     t = T[lang]
     at, age = when(d["ts"], lang), now - d["ts"]
-    top = f"<div class=bm-k><b>{t['name']}</b><span>{esc(t['asof'].format(t=at))}</span></div>"
+    late = age > LATE               # then nothing is called "now"
+    top = f"<div class=bm-k><h2{hid}>{t['name']}</h2><span>{esc(t['asof'].format(t=at))}</span></div>"
     if age > HIDE:
         return f"{top}<p class=bm-late>{esc(t['hide'].format(t=at))}</p>{how_html(t)}<p class=bm-m>{t['nfa']}</p>"
-    mv = d.get("mv")
+    mv, clock, p = d.get("mv"), when(d["ts"], lang, day=False), price(d["price"], lang)
     if mv:
         i = 0 if mv["sign"] > 0 else 1
-        k = mv["kept"]
-        same = when(mv["t0"], "hr")[:6] == when(mv["t1"], "hr")[:6]
-        line = t["move"][i].format(a=when(mv["t0"], lang), b=when(mv["t1"] + 3600, lang, day=not same), p0=price(mv["p0"], lang),
-                                   p1=price(mv["p1"], lang), x=pct(mv["pct"], lang), p=price(d["price"], lang))
+        k, end = mv["kept"], min(mv["t1"] + 3600, d["ts"])
+        same = _local(mv["t0"], lang).date() == _local(end, lang).date()
+        line = t["move"][i].format(a=when(mv["t0"], lang), b=when(end, lang, day=not same), p0=price(mv["p0"], lang),
+                                   p1=price(mv["p1"], lang), x=pct(mv["pct"], lang), n=t["now_p"][late].format(t=clock), p=p)
         line += t["kept_no" if k <= .02 else "kept_all" if k >= .97 else "kept"][i].format(k=share(k, lang))
-        if d["kind"] != "nodata" and (d.get("oi") is None or d.get("liq") is None):
+        if d["kind"] != "nodata" and (d.get("oi") is None or d.get("liq") is None or d["liq"]["partial"]):
             line += " " + t["part"]
     else:
-        line = t["calm"].format(p=price(d["price"], lang))
-    rows = "".join(f"<li><span class='i {c}' aria-hidden=true>{ICON[c]}</span><div><div class=t><span>{esc(lb)}</span><b>{esc(w)}</b>"
-                   f"</div><div class=d>{esc(x)}</div></div></li>" for c, lb, w, x in signs(d, t, lang))
-    return (top + (f"<p class=bm-late>{esc(t['late'].format(t=at))}</p>" if age > LATE else "")
-            + f"<p class=bm-v>{esc(head_text(d, t))}</p><p>{esc(line)}</p><div class=bm-w><div>{chart(d, t, lang)}"
-              f"<ul class=bm-s>{rows}</ul></div><div>{next_html(d, t, lang)}{how_html(t)}</div></div><p class=bm-m>{t['nfa']}</p>")
+        line = t["calm"][late].format(p=p, t=clock)
+    rows = "".join(f"<li><details><summary><span class='i {c}' aria-hidden=true>{ICON[c]}</span><span class=t><span>{esc(lb)}</span>"
+                   f"<b>{esc(w)}</b></span></summary><p>{esc(x)}</p></details></li>" for c, lb, w, x in signs(d, t, lang, late))
+    v, dot, v2 = head_text(d, t, lang, now).partition(". ")      # the reason big, what helped it smaller
+    v += dot.strip()
+    past, fold = next_html(d, t, lang)
+    return (top + (f"<p class=bm-late>{esc(t['late'].format(t=at))}</p>" if late else "")
+            + f"<p class=bm-v>{esc(v)}</p>{f'<p class=bm-v2>{esc(v2)}</p>' if v2 else ''}<p>{esc(line)}</p><div class=bm-w><div>{chart(d, t, lang, late)}"
+              f"<ul class=bm-s>{rows}</ul><p class='bm-m bm-key'>{esc(t['key'])}</p></div>"
+              f"<div>{past}<div class=bm-f>{fold}{how_html(t)}</div></div></div><p class=bm-m>{t['nfa']}</p>"
+            ).replace(" %", "\u00a0%").replace(" $", "\u00a0$")
 
 
 def public_html(lang, d=None, now=None):
-    """The block of the public macro page (one language)."""
+    """The block of the public macro page (one language). Its h2 gives the page's row of section chips (ui/secnav) one."""
     from makrosit import btcminuta as B
-    c = card(lang, B.load() if d is None else d, now)
+    c = card(lang, B.load() if d is None else d, now, hid=" id=g-btc")
     return f"<section class=bm>{c}</section><style>{CSS}</style>" if c else ""
 
 
@@ -499,7 +585,7 @@ def app_html(d=None, now=None):
     """The first card of /pregled: both languages, the page's language shows one (as ui/makrosit.app_block)."""
     from makrosit import btcminuta as B
     d = B.load() if d is None else d
-    cs = {lang: card(lang, d, now) for lang in ("hr", "en")}
+    cs = {lang: card(lang, d, now, hid=" class=nosec") for lang in ("hr", "en")}
     if not cs["hr"]:
         return ""
     return "".join(f'<section class="bm bm-{lang}" lang={lang} translate=no>{c}</section>' for lang, c in cs.items()) \

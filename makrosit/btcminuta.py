@@ -28,9 +28,11 @@ SWING_H = 12           # a move without the sudden 3 h start: at most this long 
 MOVE_MIN = 0.03        # below this the day is calm
 SPOT_STRONG, SPOT_WEAK = 0.10, 0.04      # net taker buying as a share of the volume
 KEPT_OK, KEPT_LOW = 0.7, 0.3
+PAST = -0.25           # a move given back by this much more than itself: the later one is the news
 OI_UP, OI_HOT = 0.02, 0.05
 FUND_HOT, FUND_NEG = 0.0003, -0.0001     # per 8 h
 LIQ_MIN, LIQ_SIDE, LIQ_X = 10e6, 2 / 3, 4
+LIQ_BIG = ("binance", "bybit")
 PREM_DIFF = 0.0003
 FRESH = 3 * H
 HIST_MIN = 20          # fewer cases than this are never turned into a share
@@ -72,29 +74,63 @@ def _trim(K, s, e, sign):
     return s
 
 
-def find_move(K, now):
-    """The move of the last LOOK_H hours: {"sign", "s", "e" (indexes), "base", "ev" (index of the sudden event or
-    None)} or None on a calm day. A sudden event (the definition the history is measured with) wins over a slower
-    swing; the newest one when both directions had one."""
-    done = [r for r in K if r[0] + H <= now]
-    evs = [(i, sign) for sign in (1, -1) for i in P.find_events(done, sign) if now - done[i][0] <= LOOK_H * H]
-    if evs:
-        i, sign = max(evs)
-        s = i - P.W + 1
-        e = (max(range(s, len(K)), key=lambda k: K[k][2]) if sign > 0 else min(range(s, len(K)), key=lambda k: K[k][3]))
-        return {"sign": sign, "s": _trim(K, s, e, sign), "e": e, "base": K[s][1], "ev": i}
+def _size(K, s, e, sign):
+    """In dollars, so a fall and the same way back up weigh the same."""
+    return K[e][2] - K[s][1] if sign > 0 else K[s][1] - K[e][3]
+
+
+def _ext(K, s, end, sign):
+    """The index of the highest (lowest) hour in s..end-1."""
+    end = min(end, len(K))
+    return max(range(s, end), key=lambda k: K[k][2]) if sign > 0 else min(range(s, end), key=lambda k: K[k][3])
+
+
+def _swing(K, lo, frm, signs=(1, -1)):
+    """(size, sign, start) of the largest move of at most SWING_H hours that starts at or after `frm`, or None. A piece
+    of a move that began before `lo` (left the window) is not a move of its own."""
     best = None
-    lo = next((i for i, r in enumerate(K) if r[0] > now - LOOK_H * H), len(K))
-    for s in range(lo, len(K)):
-        for e in range(s, min(len(K), s + SWING_H)):
-            for sign, x in ((1, K[e][2] / K[s][1] - 1), (-1, 1 - K[e][3] / K[s][1])):
-                if best is None or x > best[0]:
-                    best = (x, sign, s, e)
-    if best is None or best[0] < MOVE_MIN:
+    for s in range(max(frm, lo), len(K)):
+        for sign in signs:
+            e = _ext(K, s, s + SWING_H, sign)
+            x = _size(K, s, e, sign)
+            if (best is None or x > best[0]) and not any(
+                    _size(K, k, e, sign) > 1.1 * x for k in range(max(0, s - 2 * P.W), min(s, lo))):
+                best = (x, sign, s)
+    if best is None or best[0] < MOVE_MIN * K[best[2]][1]:
         return None
-    _x, sign, s, e = best
-    s = _trim(K, s, e, sign)
-    return {"sign": sign, "s": s, "e": e, "base": K[s][1], "ev": None}
+    x, sign, s = best
+    while s > max(frm, lo) and _size(K, s - 1, _ext(K, s - 1, s - 1 + SWING_H, sign), sign) >= 0.9 * x:
+        s -= 1          # a steady slide is told from where it began, not from its steepest hours
+    return x, sign, _trim(K, s, _ext(K, s, s + SWING_H, sign), sign)
+
+
+def _live_event(done, s, w, sign):
+    """The hour in which the move s..w became a sudden one (the history's definition, without its 72 h rule)."""
+    return next((i for i in range(s, min(w + P.W, len(done))) if P.sudden(done, i, sign)), None)
+
+
+def find_move(K, now):
+    """The move the card tells, or None on a calm day: {"sign", "s" start, "w" the extreme within SWING_H hours of the
+    start (what carried the move is measured over s..w), "e" the extreme until now (only the price line and the past),
+    "ev" the hour it became sudden or None}. It is the largest move of the last LOOK_H hours, unless a later one the
+    other way is larger or went well past its start. A move merely given back stays, and the card says so first."""
+    done = [r for r in K if r[0] + H <= now]
+    lo = max(0, next((i for i, r in enumerate(K) if r[0] > now - LOOK_H * H), len(K)) - P.W + 1)
+    cur, frm, signs = None, lo, (1, -1)
+    while True:
+        b = _swing(K, lo, frm, signs)
+        if b is None:
+            return cur
+        _x, sign, s = b
+        w, e = _ext(K, s, s + SWING_H, sign), _ext(K, s, len(K), sign)
+        new = {"sign": sign, "s": s, "w": w, "e": e, "ev": _live_event(done, s, w, sign)}
+        if cur:
+            base = K[cur["s"]][1]
+            ext = K[cur["e"]][2 if cur["sign"] > 0 else 3]
+            kept = (K[-1][4] - base) / (ext - base)
+            if kept > PAST and _size(K, s, e, sign) <= 1.1 * abs(ext - base):
+                return cur
+        cur, frm, signs = new, e + 1, (-sign,)
 
 
 def _flow(rows):
@@ -112,28 +148,51 @@ def _at(pts, t, within=2 * H):
 
 
 def _oi(oi, t0, t1, now):
-    """Change of the open interest in BTC: over the move and from before it until now; None without fresh rows."""
+    """Change of the open interest in BTC: over the move (t0..t1; None until the reading at or after t1 is stored, so
+    the verdict does not flip on a half-measured move) and from before it until now; None without fresh rows."""
     last = max(oi, default=None)
     a = _at(oi, t0, H)
     if last is None or a is None or now - last > FRESH:
         return None
-    b = _at(oi, min(t1, last), H)
+    b = _at(oi, t1, H) if last >= t1 else None
     return {"move": b / a - 1 if b else None, "now": oi[last] / a - 1}
 
 
-def _liq(liq, t0, t1, now):
-    """Forced closings of the hours t0..t1 (hour starts, t1 included). liq: {"h": {hour: (long, short)}, "seen":
-    set of the hours some exchange was heard}."""
+def _liq(liq, t0, t1):
+    """Forced closings of the hours t0..t1 (hour starts, t1 included). liq: {"h": {hour: {exchange: (long, short)}},
+    "seen": {hour: set of the exchanges heard}}. Only the exchanges heard in most of these hours count, and "usual" is
+    built from the same ones. "partial": neither of the two big ones was heard, so a small sum proves nothing."""
     hours = range(t0, t1 + 1, H)
-    seen = liq.get("seen") or set()
-    if sum(h in seen for h in hours) * 2 <= len(hours):
+    seen, rows = liq.get("seen") or {}, liq.get("h") or {}
+    heard = {x for x in (*LIQ_BIG, "okx") if sum(x in seen.get(h, ()) for h in hours) * 2 > len(hours)}
+    if not heard:
         return None
-    rows = liq.get("h") or {}
-    lo = sum(rows.get(h, (0, 0))[0] for h in hours)
-    sh = sum(rows.get(h, (0, 0))[1] for h in hours)
-    past = [sum(rows.get(h, (0, 0))) for h in range(t0 - 7 * D, t0, H) if h in seen]
-    usual = sum(past) / len(past) if len(past) >= 48 else None
-    return {"long": lo, "short": sh, "times": (lo + sh) / len(hours) / usual if usual else None}
+
+    def total(hs, side):
+        return sum(v[side] for h in hs for x, v in rows.get(h, {}).items() if x in heard)
+    past = [h for h in range(t0 - 7 * D, t0, H) if heard <= set(seen.get(h, ()))]
+    lo, sh = total(hours, 0), total(hours, 1)
+
+    def times(x, usual):
+        return x / len(hours) / (usual / len(past)) if len(past) >= 48 and usual else None
+    ul, us = total(past, 0), total(past, 1)
+    return {"long": lo, "short": sh, "times": times(lo + sh, ul + us), "times_long": times(lo, ul),
+            "times_short": times(sh, us), "partial": not heard & set(LIQ_BIG)}
+
+
+def _judge_liq(lq, sign):
+    """Adds "size" (few / some / much), of the side that pushes the price or of both on a calm day, and "forced": much
+    AND mostly that side. None instead of "few" when only the small exchange was heard."""
+    if not lq:
+        return None
+    tot = lq["long"] + lq["short"]
+    side, times = ((lq["short"], lq["times_short"]) if sign > 0 else (lq["long"], lq["times_long"]) if sign < 0
+                   else (tot, lq["times"]))
+    big, odd = side >= LIQ_MIN, times is None or times >= LIQ_X
+    size = "much" if big and odd else "some" if big or (odd and times is not None) else "few"
+    if lq["partial"] and size != "much":
+        return None
+    return {**lq, "size": size, "forced": size == "much" and (not sign or side / tot >= LIQ_SIDE)}
 
 
 def _prem(prem, t0, t1):
@@ -146,36 +205,41 @@ def _prem(prem, t0, t1):
 
 
 def _verdict(sign, spot, oi, liq):
-    if (oi is None or oi["move"] is None) and liq is None:
-        return "nodata"
     s = spot * sign >= SPOT_STRONG
     lev = bool(oi and oi["move"] is not None and oi["move"] >= OI_UP)
-    sq = liq["forced"] if liq else False
+    sq = bool(liq and liq["forced"])
+    waits = bool(oi and oi["move"] is None)      # the reading after the extreme comes with the next hour
+    if liq is None and (oi is None or (waits and not s)):
+        return "nodata"
     if s:
         return "mixed" if sq or lev else "spot"
     if sq:
         return "squeeze"
     if lev:
         return "leverage"
-    return "unclear"
+    return "nodata" if waits else "unclear"
 
 
-def _hist(mv, K, now, price, sign):
-    """The measured past of moves like this one, at the measured age at or below the real one."""
-    if mv["ev"] is None:
-        return None
-    hours = int((now - K[mv["ev"]][0]) // H) - 1      # finished hours since the event's hour
-    age = P.age_key(max(0, hours))
-    side = (history().get("up" if sign > 0 else "down") or {}).get("ages") or {}
-    x = side.get(str(age))
+def _hist(mv, K, now, price):
+    """(the measured past of moves like this one, at the measured age at or below the real one; or None, why not:
+    "forming" its sudden hour is not over, "soon" another one was less than 72 h before, "slow" not sudden)."""
+    i, sign = mv["ev"], mv["sign"]
+    if i is None:
+        n = len(K) - 1
+        return None, "forming" if K[n][0] + H > now and mv["s"] <= n < mv["w"] + P.W and P.sudden(K, n, sign) else "slow"
+    if i not in P.find_events([r for r in K if r[0] + H <= now], sign):
+        return None, "soon"
+    age = P.age_key(max(0, int((now - K[i][0]) // H) - 1))      # finished hours since the event's hour
+    x = ((history().get("up" if sign > 0 else "down") or {}).get("ages") or {}).get(str(age))
     if not x:
-        return None
-    ext = K[mv["e"]][2 if sign > 0 else 3]
-    kept = (price - mv["base"]) / (ext - mv["base"])
+        return None, "none"
+    s = i - P.W + 1                                             # start and extreme exactly as the history counts them
+    base, ext = K[s][1], K[_ext(K, s, len(K), sign)][2 if sign > 0 else 3]
+    kept = (price - base) / (ext - base)
     t = P.third(kept) if kept > 0 else None
     return {"age": age, "n": x["n"], "up24": x["up24"], "up7": x["up7"], "third": t,
             "first": x["thirds"][t] if t is not None else None,
-            "usual": history().get("usual"), "from": (history().get("from") or "")[:4]}
+            "usual": history().get("usual"), "from": (history().get("from") or "")[:4]}, None
 
 
 def build(K, now, oi=None, liq=None, fund=None, prem=None, ma200=None):
@@ -194,9 +258,9 @@ def build(K, now, oi=None, liq=None, fund=None, prem=None, ma200=None):
            for i in range(len(K), max(24, len(K) - 30 * 24), -24)]
     out["range"], out["range_n"] = st.median(rng), len(rng)
     sign = mv["sign"] if mv else 0
-    s, e = (mv["s"], mv["e"]) if mv else (len(K) - 24, len(K) - 1)
-    t0, t1 = K[s][0], K[e][0]
-    net, share, usd = _flow(K[s:e + 1])
+    s, w = (mv["s"], mv["w"]) if mv else (len(K) - 24, len(K) - 1)
+    t0, t1 = K[s][0], K[w][0]
+    net, share, usd = _flow(K[s:w + 1])
     share = share or 0.0
     out["spot"] = {"btc": net, "usd": usd, "share": share,
                    "size": "strong" if abs(share) >= SPOT_STRONG else "weak" if abs(share) >= SPOT_WEAK else "none"}
@@ -205,24 +269,19 @@ def build(K, now, oi=None, liq=None, fund=None, prem=None, ma200=None):
     d = _prem(prem, t0, t1)
     if d is not None:
         out["prem"] = "up" if d >= PREM_DIFF else "down" if d <= -PREM_DIFF else "same"
-    lq = _liq(liq or {}, t0, t1, now)
-    if lq:
-        tot = lq["long"] + lq["short"]
-        side = lq["short"] if sign > 0 else lq["long"] if sign < 0 else max(lq["long"], lq["short"])
-        lq["share"] = side / tot if tot else None
-        lq["forced"] = bool(side >= LIQ_MIN and side / tot >= LIQ_SIDE and (lq["times"] is None or lq["times"] >= LIQ_X))
-    out["liq"] = lq
+    out["liq"] = lq = _judge_liq(_liq(liq or {}, t0, t1), sign)
     if not mv:
-        out.update(kind="calm", mv=None, kept=None, hist=None)
+        out.update(kind="calm", mv=None, kept=None, hist=None, why=None)
         return out
+    e = mv["e"]
     ext = K[e][2] if sign > 0 else K[e][3]
-    out["mv"] = {"sign": sign, "t0": t0, "p0": K[s][1], "t1": t1, "p1": ext, "pct": ext / K[s][1] - 1,
+    out["mv"] = {"sign": sign, "t0": t0, "p0": K[s][1], "t1": K[e][0], "p1": ext, "pct": ext / K[s][1] - 1,
                  "kept": (price - K[s][1]) / (ext - K[s][1])}
     out["kind"] = _verdict(sign, share, out["oi"], lq)
     out["kept"] = None
-    if e < len(K) - 1 and share * sign >= SPOT_WEAK:
-        out["kept"] = 1 + _flow(K[e + 1:])[0] / net
-    out["hist"] = _hist(mv, K, now, price, sign)
+    if w < len(K) - 1 and share * sign >= SPOT_WEAK:
+        out["kept"] = 1 + _flow(K[w + 1:])[0] / net
+    out["hist"], out["why"] = _hist(mv, K, now, price)
     return out
 
 
@@ -240,28 +299,25 @@ def read_oi(con, K, now):
 
 
 def read_liq(con, now):
-    """BTC's forced closings per hour over the exchanges, and the hours at least one of them was heard."""
+    """BTC's forced closings per hour and exchange, and which exchanges were heard in each hour (see _liq)."""
     since = int(now - 10 * D)
-    rows, seen = {}, set()
-
-    def add(h, lo, sh):
-        a = rows.get(h, (0.0, 0.0))
-        rows[h] = (a[0] + (lo or 0), a[1] + (sh or 0))
+    rows, seen = {}, {}
     for h, lo, sh in con.execute("SELECT hour, long_usd, short_usd FROM liq_h WHERE inst='BTC-USDT' AND hour "
                                  "BETWEEN ? AND ?", (since, int(now))):
-        add(h, lo, sh)
+        rows.setdefault(h, {})["okx"] = (lo or 0, sh or 0)
     try:
-        for h, lo, sh in con.execute("SELECT hour, long_usd, short_usd FROM liq_x WHERE coin='BTC' AND hour "
-                                     "BETWEEN ? AND ?", (since, int(now))):
-            add(h, lo, sh)
-        seen |= {h for h, sec in con.execute("SELECT hour, MAX(secs) FROM liq_cov WHERE hour BETWEEN ? AND ? "
-                                             "GROUP BY hour", (since, int(now))) if (sec or 0) >= min(1800, (now - h) / 2)}
+        for h, ex, lo, sh in con.execute("SELECT hour, ex, long_usd, short_usd FROM liq_x WHERE coin='BTC' AND hour "
+                                         "BETWEEN ? AND ?", (since, int(now))):
+            rows.setdefault(h, {})[ex] = (lo or 0, sh or 0)
+        for h, ex, sec in con.execute("SELECT hour, ex, secs FROM liq_cov WHERE hour BETWEEN ? AND ?", (since, int(now))):
+            if (sec or 0) >= min(1800, (now - h) / 2):
+                seen.setdefault(h, set()).add(ex)
     except Exception:  # noqa: BLE001 - the websocket tables are optional
         pass
-    ok = [r[0] for r in con.execute("SELECT ts FROM snap WHERE src='okx_liq' AND ok=1 AND ts BETWEEN ? AND ?",
-                                    (since, int(now) + H))]
-    # an OKX pass reads everything since the pass before it: the hour of the pass and the one before are covered
-    seen |= {t // H * H - k * H for t in ok for k in (0, 1)}
+    for (t,) in con.execute("SELECT ts FROM snap WHERE src='okx_liq' AND ok=1 AND ts BETWEEN ? AND ?",
+                            (since, int(now) + H)):
+        for k in (0, 1):      # a pass reads everything since the one before it: its hour and the one before are covered
+            seen.setdefault(t // H * H - k * H, set()).add("okx")
     return {"h": rows, "seen": seen}
 
 
