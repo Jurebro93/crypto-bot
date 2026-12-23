@@ -236,7 +236,8 @@ class Red(Baza):
     def test_nothing_a_stranger_typed_is_clickable(self):
         for s in ("t.me/scam_bot", "bit.ly/x1", "evil.app/claim", "zlo.me", "phantom.finance", "discord.gg/abc", "evil.hr",
                   "evil.dev", "a.b.co.uk/x", "пример.рф", "evil。app", "evil．app", "t.\u200bme/x", "https://zlo.app/a",
-                  "tg://resolve?domain=x", "www.zlo.app", "@scam_bot", "10.20.30.40/x", "x@evil.hr"):
+                  "tg://resolve?domain=x", "www.zlo.app", "@scam_bot", "10.20.30.40/x", "x@evil.hr",
+                  "evil\u00ad.app", "evil.\u2060app", "evil.\ufeffapp", "evil.\ufe0fapp", "evil\u2024app"):
             got = ob._bez_linkova(f"vidi {s} odmah", 300)
             self.assertNotRegex(got, r"[^\W_][.。．](?=[^\W\d_])|\d\.\d+\.|://|@\w", s)
             self.assertTrue(got.startswith("vidi ") and got.endswith(" odmah"), got)

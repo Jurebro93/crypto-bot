@@ -21,6 +21,7 @@ import re
 import sqlite3
 import threading
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 
@@ -127,7 +128,9 @@ SEND = {"mail": _posalji_mail, "tg": _posalji_tg}   # tests replace these
 
 def red(s, n=200):
     """One line without control characters or line breaks (a mail subject takes it as it is)."""
-    return re.sub(r"[\s\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e]+", " ", str(s or "")).strip()[:n]
+    s = unicodedata.normalize("NFKC", str(s or "")[:4000])   # look-alike dots become plain ones
+    s = "".join(c for c in s if unicodedata.category(c) != "Cf" and not "\ufe00" <= c <= "\ufe0f")   # invisible signs
+    return re.sub(r"[\s\x00-\x1f\x7f-\x9f]+", " ", s).strip()[:n]
 
 
 _LINK = re.compile(r"(?i)\b[a-z][a-z0-9+.\-]*://\S*|\bwww\.\S+")
