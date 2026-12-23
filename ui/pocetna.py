@@ -1246,6 +1246,12 @@ def trio(now=None, p=None):
     return (TRIO_CSS + body if body else ""), calls
 
 
+def btc_blok(now=None):
+    """23.12. (vlasnik: "ovakav mini report želim vidjeti kada se prijavim u app"): the first card, for every role."""
+    from ui import btcminuta
+    return btcminuta.app_html(now=now)
+
+
 def page(qs=None, now=None):
     """/pregled. 1.12. (vlasnik: "Kad uđeš u MemeSonar prvo je popis novčanika i piše zadnja aktivnost prije 7 dana.
     Kako je to relevantno na prvom ekranu? Pokaži nešto svježe, zanimljivo, korisno."): the first screen is what
@@ -1257,11 +1263,13 @@ def page(qs=None, now=None):
     open real-money line, one row of four links with the home page's names (Influenceri, Novčanici, Provjera ruga,
     Launchpadi), each one tap; the fresh blocks follow at once.
     9.12. (POCETNA, vlasnik: "Moze oboje napravi odmah"): under the four links the home page's three blocks (trio():
-    in a range now, the fresh influencer calls, the market today), then the remaining fresh blocks and the rest."""
+    in a range now, the fresh influencer calls, the market today), then the remaining fresh blocks and the rest.
+    23.12.: the first card is "Bitcoin u minuti" (btc_blok); only the one-line notice of open real money stays above."""
     from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R
     now = now or time.time()
     t = now
     risk = _safe("otvoreno", open_real_line) or ""
+    btc = _safe("bitcoin u minuti", lambda: btc_blok(now)) or ""
     four = _safe("četiri", H.cetiri_links) or ""
     tri, tri_calls = _safe("tri bloka", lambda: trio(now)) or ("", [])
     d = _safe("midcap", lambda: midcaplist.load(now)) or {}
@@ -1282,7 +1290,7 @@ def page(qs=None, now=None):
     data.stage("/pregled ostalo", t)
     age = R.raw(f'<span id=pdj-age data-ts="{int(now)}">osvježeno upravo sada</span>')
     when = (f"Zadnji izračun novčanika: {_when(f['ts'])}." if f and f.get("ts") else "")
-    b = [PG_CSS, '<div class="ms-page pg">', R.top("Pregled", sub=R.cat(today(now), " · ", age)), risk, four, tri, fresh,
+    b = [PG_CSS, '<div class="ms-page pg">', R.top("Pregled", sub=R.cat(today(now), " · ", age)), risk, btc, four, tri, fresh,
          R.section("Novčanici koji kupuju prije pumpe", "Novčanici", "/wallets"),
          f'<p class="pg-a">{R.h(ans[0])}</p>',
          "".join(f'<p class="pg-a">{R.h(x)}</p>' for x in ans[1:]),

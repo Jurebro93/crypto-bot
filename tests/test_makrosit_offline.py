@@ -75,6 +75,13 @@ def bn_klines_1h():
             for i in range(48)]
 
 
+def bn_klines_1h_spot():
+    """23.12. (makrosit/btcminuta.py): spot /api/v3/klines 1h, ten quiet days up to NOW."""
+    end = NOW // H * H
+    return [[(end - (239 - i) * H) * 1000, "50000", "50300", "49700", "50000", "10", 0, "1", 1, "5", "1", "0"]
+            for i in range(240)]
+
+
 def h6_csv():
     """The Federal Reserve H.6 download (seriescolumn layout): M2 from 2013-07 to 2026-10, billions."""
     rows = ['"Series Description","M2; Not seasonally adjusted","M2; Seasonally adjusted"', '"Unit:","Currency","Currency"',
@@ -138,6 +145,8 @@ class Net:
                 raise urllib.error.HTTPError(url, code, "blocked", {}, None)
         if "/fapi/v1/klines" in url:
             return json.dumps(bn_klines_1h()).encode()
+        if "interval=1h&limit=1000" in url:
+            return json.dumps(bn_klines_1h_spot()).encode()
         if "interval=1d&limit=1000&startTime=" in url:
             return json.dumps(bn_klines_1d(url)).encode()
         if "alternative.me" in url and "limit=0" in url:

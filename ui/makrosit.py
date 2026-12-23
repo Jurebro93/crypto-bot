@@ -1101,8 +1101,8 @@ def _late(M, cs, lang):
     late = []
     cg_ok = not (st.get("cg_deriv") or {}).get("stale", True)
     for src, s in st.items():
-        if src == "cg_deriv" or not s.get("stale"):
-            continue
+        if src in ("cg_deriv", "btcminuta") or not s.get("stale"):
+            continue   # btcminuta: its card says itself how old it is
         if src in ("binance", "bybit") and (cg_ok or "funding" in cs):
             continue   # the fallback keeps their numbers on the page
         if src == "okx_fhist" and "funding" in cs:
@@ -1563,6 +1563,11 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
     makro = [k for k in cs if k != "fng"]
     if M.get("no_db") or not makro:
         parts.append(f"<p class=ms-late>{esc(t['nodata'])}</p>")
+    try:   # 23.12.: what carried BTC's last move and what came after such moves (makrosit/btcminuta.py)
+        from ui import btcminuta
+        parts.append(btcminuta.public_html(lang, M.get("btcminuta")))
+    except Exception as e:  # noqa: BLE001 - the section never takes the page down
+        print(f"makro situacija: bitcoin u minuti: {type(e).__name__}: {e}"[:200], flush=True)
     parts.append(sum_html(lang, sm))
     late = _late(M, cs, lang)
     if late and makro:
