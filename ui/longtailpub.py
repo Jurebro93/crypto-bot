@@ -52,8 +52,8 @@ JOB_COLOR.update({"lt2": "#0f4a96", **{j: "#0f4a96" for j in LT2_JOBS}})
 # shows them as separate entries again (the owner's merge question H15).
 GROUP = {"wallet": "research", "makro": "research"}
 GROUPS = {"research": ("Other MemeSonar research (not part of this tracker)",
-                       "Both used the same key until 14 December 2026 and read with MemeSonar's own key since; "
-                       "nothing of either is shown on these pages.")}
+                       "Both used the same key until 14 December 2026. The market page reads with MemeSonar's own "
+                       "key since; the wallet research reads Solana instead since 23 December 2026; nothing of either is shown on these pages.")}
 # The track's attribution rule (CoinGecko attribution guide): the credit with this link, next to the data it credits.
 CG_API_URL = "https://www.coingecko.com/en/api/"
 CPS = (1, 6, 24, 72, 168)
@@ -3020,7 +3020,8 @@ JOBS = {
     "other": ("Other", [], "Calls recorded under another name.", []),
 }
 # said only when the job has its own entry (GROUP empty); inside the group, GROUPS says it once for both
-OWN = {"wallet": "Used in MemeSonar's wallet research, never shown here; on MemeSonar's own key since 14 December 2026.",
+OWN = {"wallet": "Used in MemeSonar's wallet research, never shown here; off this key since 14 December 2026, "
+                 "and read from Solana since 23 December 2026.",
        "makro": "It used the same key until 14 December 2026."}
 NOTE_STORED = {"early_trades": "the raw trades are no longer stored"}
 KNOWN_PLANS = ("demo", "basic", "analyst", "lite", "pro", "enterprise")   # CoinGecko's plan names; others not shown
@@ -3147,8 +3148,8 @@ def api_page(lang="en"):
             "week for a random part, day candles for the ones that live on. First buyers and creators come from Solana; "
             "CoinGecko is asked for a creator only where the launchpad's own record names no person. "
             "Stopped on that day: older history, the coverage check, holder counts, the full trades of the first 30 "
-            "minutes, and new letsbonk and bags graduations. The wallet research goes on in a small part of its own, at "
-            "most 100 calls a day, counted with MemeSonar's other jobs and not here.</p>")
+            "minutes, and new letsbonk and bags graduations. The wallet research no longer asks CoinGecko: it reads the "
+            "trades around pumps from Solana.</p>")
         pace = ("The live collector, which finds the new graduations, is served first and never waits. The other jobs "
                 "share the rest, spread over the days, with the history of past graduations loaded at night.")
         before = ""

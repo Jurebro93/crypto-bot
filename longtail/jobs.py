@@ -506,7 +506,8 @@ def wallet_step(con, icon, gk, now=None, max_calls=BATCH, out=None):
     8.12.: the top-trader PnL and its aggregate are off unless the switch top_traders is on (longtail/paused.py):
     nothing reads i2_cg_pnl / i2_cg_tok / i2_cg_wallet. A candidate whose turn it is is then noted (in the tracker's
     database, at its usual refresh) and counted as one call not made out of the same max_calls; out["paused"] is how
-    many. The trades around midcap pumps (i2_trades, which the wallet analysis reads) run as before, in what is left."""
+    many. 23.12. (owner: "Da, prebaci na Helius"): the trades around midcap pumps (i2_trades, which the wallet analysis
+    reads) come from Helius (insajderi/chain.py); this read runs only with cg_pump_trades true in longtail/config.json."""
     now = now if now is not None else time.time()
     start = gk.calls
     wallets.ensure(icon)
@@ -527,7 +528,7 @@ def wallet_step(con, icon, gk, now=None, max_calls=BATCH, out=None):
         con.commit()
     if out is not None:
         out["paused"] = noted
-    if gk.calls - start + noted < max_calls:
+    if P.flag("cg_pump_trades") and gk.calls - start + noted < max_calls:   # 23.12.: Helius reads them now
         try:
             evs = wallets.due_events(icon, limit=2)
         except sqlite3.Error:   # no i2_events table (a wallet DB without MemeSonar's event pass)

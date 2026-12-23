@@ -102,8 +102,8 @@ own, five times smaller plan (`longtail/kljuc.py` chooses, `longtail/vlastiti.py
   7-day path for a random part (a hash of the pool address, never the result); day candles after the first week;
 * a graduation is decided by what the migration put into the pool, never by today's liquidity; one that fell before its
   first reading gets its graduation price from the minute candles;
-* the trades around midcap pumps for the wallet research: at most 100 calls a day, page by page, going on where the last
-  step stopped;
+* the trades around midcap pumps for the wallet research no longer come from CoinGecko: they are read from Solana
+  (`insajderi/chain.py`);
 * creators and first buyers (`longtail/prvi.py`) come from the public Solana node;
 * stopped: older history, the coverage check, holder counts, the full trades of the first 30 minutes, new letsbonk and
   bags graduations.

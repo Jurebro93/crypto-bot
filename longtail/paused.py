@@ -22,7 +22,8 @@ turns one back on ("collect": {"<switch>": true}). Nothing is deleted: the rows 
                                                                    switch keeps it that way
 
 Still collected exactly as before, because a live page reads them: pools, obs, candles, calls, kv, early (the page
-counts it), snipers, and the trades around a midcap pump that go to insajderi.db i2_trades with their i2_src label.
+counts it) and snipers. The trades around a midcap pump (insajderi.db i2_trades) come from Helius since 23.12.2026
+(insajderi/chain.py); the CoinGecko read of them has its own flag, "cg_pump_trades", off.
 
 The calls that are not made must not be spent on something else (owner: no new cost, do not raise other collection).
 The pacing in longtail/jobs.py hands every unused call to another job by itself (an idle job's share, and a day under

@@ -1,6 +1,8 @@
 {
   "helius_day": 16000,
   "helius_samo_noc": true,
+  "helius_dan_zaostalo": true,
+  "_note_2312": "23.12. (vlasnik: „Da, prebaci na Helius”): kupnje i prodaje oko pumpi čita samo Helius (CoinGecko čitanje je ugašeno: longtail/config.json cg_pump_trades). helius_dan_zaostalo true = dnevni prolaz dovrši pumpe koje noćni nije stigao, unutar istog dnevnog stropa helius_day; nova pumpa i dalje čeka noć. false = samo noću.",
   "helius_duboki_prvi": false,
   "_note_2112": "21.12. (val 2): helius_duboki_prvi true = noćni prolaz prvo čita tokene dubokog skupa (isti strop, mijenja se samo redoslijed); false = redoslijed kao prije dubokog skupa. Uključuje vlasnik.",
   "_note_1412": "14.12. (val 2, revizija 8.12., prijedlog 8: „Analiza pumpi ide jednom noću”): lanac (Helius) čita samo noćni prolaz, uz dnevni strop 16.000 kredita (današnja izmjerena potreba, prije 60.000); dnevni prolazi i dalje grade događaje i grupe iz besplatnih izvora, a čitaju lanac samo ako noćni prolaz nije odrađen 30 h. Ništa se ne briše. Povratak: helius_day 60000 i helius_samo_noc false.",

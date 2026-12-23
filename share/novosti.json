@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-23",
+  "naslov": "Kupnje i prodaje oko pumpi čitamo izravno sa Solane",
+  "tekst": "Tko je kupio prije pumpe i prodao u nju sada se čita iz samih transakcija na Solani. Pumpe koje noćna analiza ne stigne pročitati dovršavaju se tijekom dana.",
+  "naslov_en": "Trades around pumps now come straight from Solana",
+  "tekst_en": "Who bought before a pump and sold into it is now read from the transactions on Solana. Pumps the night analysis does not get to are finished during the day."
+ },
+ {
+  "datum": "2026-12-23",
   "naslov": "Aplikacija na engleskom",
   "tekst": "Tokeni, novčanici, influenceri, tržište i pojmovnik u aplikaciji sada su gotovo u cijelosti prevedeni na engleski. Stranice se brže otvaraju i kad je poslužitelj zauzet.",
   "naslov_en": "The app in English",

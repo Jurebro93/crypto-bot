@@ -81,6 +81,28 @@ def _tiho(con, c, kind, credits, now):
     return now - _noc_last(con) < float(c.get("noc_kasni_h") or 30) * 3600
 
 
+def _zaostale(con, c, now):
+    """23.12. (vlasnik: "Da, prebaci na Helius"): the pumps (tiered events) that were already over when the last night
+    pass started and are still unread. The trades around pumps now come from Helius alone, and on 23.12. the night
+    pass ran out of time with 22 pumps waiting and 6,070 of 16,000 credits used. A day pass reads these, inside the
+    same day cap; a newer pump waits for its night, as before. Config switch helius_dan_zaostalo (only a JSON true)."""
+    if c.get("helius_dan_zaostalo") is not True:
+        return []
+    noc = _noc_last(con)
+    return [e for e in chain.due_events(con, ev.load_horizon(con, c, now), now) if e.get("tier") and e["win_end"] <= noc]
+
+
+def _dan_budzet(con, p, c, now, left):
+    """The day pass's credits for _zaostale: what the day cap has left, less the influencers' wallets' reserve, times
+    the month's brake: the night pass's own rule."""
+    try:
+        from insajderi import kolwallets
+        left = max(0, left - kolwallets.reserve(con, p, c, now))
+    except Exception:  # noqa: BLE001
+        pass
+    return int(left * _kocnica(now, p.get("usage_db")))
+
+
 def _ceka(con, c, now):
     """{"pumpa15", "pumpa2", "ostalo"}: the events still due for Helius (the set _unfetched describes)."""
     evs = chain.due_events(con, ev.load_horizon(con, c, now), now)
@@ -262,6 +284,7 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
                 cap, how = store.helius_cap(c, now, p.get("usage_db"))
                 left = store.helius_left(con, c, now, p.get("usage_db"))
                 samo_noc = bool(c.get("helius_samo_noc"))
+                zaostale = []
                 tiho = _tiho(con, c, kind, credits, now)
                 # 14.12. (val 2, helius-poslovi): known limit, summer time (from 28.3.2027 the window opens at 23:00
                 # UTC): two night passes can start on one UTC day; a pass books on the UTC day of its start, so the
@@ -270,7 +293,9 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
                 if credits is not None:
                     budget = min(int(credits), left)
                 elif tiho:   # the night pass reads the chain; this pass builds events and groups from free sources
-                    budget = 0
+                    # 23.12. (vlasnik: "Da, prebaci na Helius"): and finishes the pumps the last night left unread
+                    zaostale = _zaostale(con, c, now)
+                    budget = _dan_budzet(con, p, c, now, left) if zaostale else 0
                 elif kind == "once":
                     budget = min(left, int(cap * float(c["deploy_share"])))
                 elif kind == "night":
@@ -306,6 +331,9 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
                     # so the list and the copy tests always get their turn
                     pumps = [e for e in evs if e.get("tier")]
                     rest = [e for e in evs if not e.get("tier")]
+                    if tiho:   # only what the night left: no newer pump, no call event
+                        ids = {e["eid"] for e in zaostale}
+                        pumps, rest = [e for e in pumps if e["eid"] in ids], []
                     # 19.11. 19:56 (the first deep pass: 1444 s of Helius for 79 pumps, the 1800 s were over and the
                     # list was again not computed): the pumps read until pump_time_share of the pass time, never to
                     # its end, so the list and the funnel are computed in EVERY pass from what has been read so far
@@ -324,11 +352,11 @@ def run(kind="once", now=None, cfg=None, credits=None, fetch=None, log=print, cl
                     def rest_stop():
                         return clk.over() or (clk.max_s is not None and clk.elapsed() >= clk.max_s * share_t)
                     rb = min(budget - spent, int(budget * float(c.get("rest_credit_share", 1.0))))
-                    if rb >= 10 and not rest_stop():
+                    if rest and rb >= 10 and not rest_stop():
                         n2, s2 = chain.fetch_due(con, p, c, rest, now, rb, fetch=fetch, log=log, stop=rest_stop,
                                                  prvi=duboki)
                         n_f, spent = n_f + n2, spent + s2
-                    if not clk.over() and rest_stop():
+                    if rest and not clk.over() and rest_stop():
                         _log(log, f"Helius za pozive stao na {share_t:.0%} vremena prolaza (pumpe imaju prednost): "
                                   f"ostaje {_unfetched(con, c, now)}")
                     if n_f:   # 19.11. navečer: only the events read in THIS pass (was: every fetched event)

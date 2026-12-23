@@ -445,7 +445,19 @@ class WalletStep(Base):
     def _cg(self):
         return [count(self.icon, t) for t in ("i2_cg_pnl", "i2_cg_tok", "i2_cg_wallet")]
 
+    def test_the_shipped_config_asks_coingecko_for_no_pump_trades(self):
+        """23.12.2026 (owner: "Da, prebaci na Helius"): the trades around pumps come from Helius."""
+        with open(paused.PATH, encoding="utf-8") as f:
+            paused.use(json.load(f))
+        self.assertFalse(paused.flag("cg_pump_trades"))
+        gk, st = API(trades=self.trades), {}
+        self.assertEqual(jobs.wallet_step(self.con, self.icon, gk, self.now, max_calls=40, out=st), 0)
+        self.assertEqual(gk.paths, [])
+        self.assertEqual(st["paused"], 3)            # the pace of the first plan is kept as before
+        self.assertEqual(count(self.icon, "i2_trades"), 0)
+
     def test_no_top_trader_call_and_the_pump_trades_still_run(self):
+        paused.use({"cg_pump_trades": True})         # the way back: the CoinGecko read of the pump trades
         gk, st = API(trades=self.trades), {}
         used = jobs.wallet_step(self.con, self.icon, gk, self.now, max_calls=40, out=st)
         self.assertEqual(gk.asked("/top_traders"), [])
