@@ -3,13 +3,17 @@
  "from": "2020-09-01",
  "coins": 16,
  "source": "Binance: spot 1 h candles and open interest of the BTCUSDT perpetual",
- "definition": "big = the events of btcpovijest.py, wide = the same with 3 %; the kind as the live card tells it in the hour the move became known (btcminuta._verdict without liquidations; closing = unclear and open interest down 2 % or more); up24 / up7: BTC higher that long after the event's hour, alt24 / alt7: the basket of big coins",
+ "definition": "big = the events of btcpovijest.py, wide = the same with 3 %; the kind by the live card's rules on what was known in the hour the move became known (btcminuta._verdict without liquidations; closing = unclear and open interest down 2 % or more), over the live card's window, or over the event's own 3 hours where the card would still have told another move (own_hours: in how many); up24 / up7: BTC higher that long after the event's hour, alt24 / alt7: the basket of big coins",
  "up": {
   "with": [
    50,
    51
   ],
   "differs": false,
+  "own_hours": {
+   "big": 18,
+   "wide": 78
+  },
   "big": {
    "all": {
     "n": 51,
@@ -105,6 +109,10 @@
    50
   ],
   "differs": false,
+  "own_hours": {
+   "big": 10,
+   "wide": 59
+  },
   "big": {
    "all": {
     "n": 50,

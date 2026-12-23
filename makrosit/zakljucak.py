@@ -6,8 +6,11 @@ conclusion only every EVERY_S (6 h), and sooner when BTC's last move changed (ke
 
   facts()   pure: the fresh stored numbers as short sentences in both languages, each with its age and its usual reading:
             1 speaks for up, -1 for down, None = background, never a reason. A late or missing source is left out, never
-            guessed. The last move, what carried it (spot / leverage) and the open bets are ALWAYS background: the history
-            (makrosit/btcvrste.py) found no difference in what came next.
+            guessed. ALWAYS background, because our history does not show that they tell what comes next: the last move, what
+            carried it (spot / leverage) and the open bets (makrosit/btcvrste.py); the whole market's last day (Bitcoin moves
+            with it, and since September 2020 BTC was higher a day later in about 47 % of the days after a rise of 1 % or more
+            and in about 54 % after such a fall); how similar moves ended (of 16 looks one stands
+            out, and its neighbours in time do not).
   ask()     one call of a cheap model through critic/openai_api with a strict JSON schema; the second model once, when the
             first is not there (404, or 403 naming the model; the rest of that UTC day it is asked directly).
   check()   the AI only CHOOSES: the direction, how sure, and the ids of the strongest reasons in order. No text of its own
@@ -19,7 +22,8 @@ conclusion only every EVERY_S (6 h), and sooner when BTC's last move changed (ke
 Cost: own cap DAY_USD (0.05 USD a UTC day at most; ZAKLJUCAK_AI_USD_DAY may only lower it, 0 = off) and MAX_CALLS calls a
 day, from the ledger table zk_ai. The most a call can cost (openai_api.max_cost) is booked BEFORE it is sent, in one
 transaction with the cap check, and corrected by the answer; without an answer it stays. One request a call, no silent
-retry. Every call also goes to usage/meter ("openai", "zakljucak"). Normally 4-6 calls a day, under 0.01 USD.
+retry. Every call also goes to usage/meter ("openai", "zakljucak"). Replayed on 121 days: 5 texts on a usual day, 10 at most,
+so about 0.01 USD a day.
 Honesty: every conclusion is stored (zk) with BTC's price (only from a report under PRICE_MAX old, else it is not scored)
 and scored 24 h and 7 days later from the prices this database already holds (no request). score() counts AI conclusions
 with a direction only, at most one per 24 h, so that the same day is not counted four times.
@@ -28,6 +32,7 @@ ANALYSIS ONLY: nothing that trades reads this.
 """
 import json
 import os
+import sqlite3
 import time
 
 H, D = 3600, 86400
@@ -35,7 +40,7 @@ EVERY_S, MARGIN = 6 * H, 600
 HIDE = 12 * H
 REPORT_MAX = 3 * H           # no conclusion without a fresh Bitcoin report
 PRICE_MAX = H                # an older price would count what happened before the conclusion
-MAX_CALLS, DAY_CAP = 6, 0.05
+MAX_CALLS, DAY_CAP = 10, 0.05
 MAX_OUT = 2000
 TIMEOUT_S = 60
 SCORE_MIN = 20
@@ -105,12 +110,9 @@ def facts(M, d, x=None):
             f"The last 24 hours: a calm day, {t['en']['bd_calm'][1][word]}.")
     h = d.get("hist")
     if h and h.get("usual") and h["n"] >= B.HIST_MIN:
-        rel = {"diff_up": 1, "diff_dn": -1}.get(U._than_usual(h["up7"], h["n"], h["usual"]["up7"]))
         a, b = p(h["up7"] / h["n"], 0), p(h["usual"]["up7"], 0)
-        add("history", bts, rel, f"Nakon {h['n']} sličnih pokreta cijena je 7 dana poslije bila viša u {a['hr']} slučajeva, a obično je u {b['hr']}.",
-            f"After {h['n']} similar moves the price was higher 7 days later in {a['en']} of cases, and usually it is in {b['en']}.",
-            f"je nakon sličnih pokreta cijena 7 dana poslije {'češće' if rel == 1 else 'rjeđe'} bila viša nego inače",
-            f"after similar moves the price was higher 7 days later {'more' if rel == 1 else 'less'} often than usual")
+        add("history", bts, None, f"Nakon {h['n']} sličnih pokreta cijena je 7 dana poslije bila viša u {a['hr']} slučajeva, a obično je u {b['hr']}.",
+            f"After {h['n']} similar moves the price was higher 7 days later in {a['en']} of cases, and usually it is in {b['en']}.")
     v = B.vrste()
     if v:
         k, n = (v["up"]["with"][j] + v["down"]["with"][j] for j in (0, 1))
@@ -150,12 +152,14 @@ def facts(M, d, x=None):
         up = win["up"][0][1] > win["dn"][0][1]
         px = win["up" if up else "dn"][0][0]
         a, b = (price(round(px, -2), lang) for lang in ("hr", "en"))
-        clear = max(win["up"][0][1], win["dn"][0][1]) >= 1.25 * min(win["up"][0][1], win["dn"][0][1])
+        # the largest pile must stand out, and all the bets near the price together must not lie on the other side
+        clear = (max(win["up"][0][1], win["dn"][0][1]) >= 1.25 * min(win["up"][0][1], win["dn"][0][1])
+                 and (win.get("imb") or 0) * (1 if up else -1) >= 0)
         add("pool", "likv", (1 if up else -1) if clear else None,
             f"Najveća hrpa oklada koje bi se silom zatvorile je {'iznad' if up else 'ispod'} cijene, oko {a}. Mnogi gledaju hoće li cijena krenuti prema njoj.",
             f"The largest pile of bets that would be closed by force is {'above' if up else 'below'} the price, around {b}. Many watch whether the price moves towards it.",
-            f"više oklada čeka {'iznad' if up else 'ispod'} cijene, a mnogi očekuju da će cijena krenuti prema njima",
-            f"more bets are waiting {'above' if up else 'below'} the price, and many expect the price to move towards them")
+            f"najveća skupina oklada čeka {'iznad' if up else 'ispod'} cijene, a mnogi očekuju da će cijena krenuti prema njoj",
+            f"the largest group of bets is waiting {'above' if up else 'below'} the price, and many expect the price to move towards it")
     fg = M.get("fng") or []
     if fg:
         day, g = fg[-1][0], int(round(fg[-1][1]))
@@ -169,11 +173,8 @@ def facts(M, d, x=None):
     if c is not None:
         c = c / 100          # the source gives percent
         a = p(abs(c))
-        rd = 1 if c >= .01 else -1 if c <= -.01 else None
-        add("market", "cg_global", rd, f"Cijelo kripto tržište vrijedi {a['hr']} {'više' if c > 0 else 'manje'} nego dan prije.",
-            f"The whole crypto market is worth {a['en']} {'more' if c > 0 else 'less'} than a day earlier.",
-            f"je cijelo kripto tržište {'naraslo' if c > 0 else 'palo'} u zadnja 24 sata",
-            f"the whole crypto market {'rose' if c > 0 else 'fell'} in the last 24 hours")
+        add("market", "cg_global", None, f"Cijelo kripto tržište vrijedi {a['hr']} {'više' if c > 0 else 'manje'} nego dan prije.",
+            f"The whole crypto market is worth {a['en']} {'more' if c > 0 else 'less'} than a day earlier.")
     tot = (M.get("stable") or {}).get("total") or []
     c = chg_over(tot, 30) if tot else None
     if c is not None:
@@ -253,7 +254,8 @@ def home(now):
 
 # ---------- the choice and its text -------------------------------------------------------------------------------------
 
-LEAD = 4                     # reasons more on one side: "medium"; that many against it: not a view of these facts
+LEAD = 4                     # reasons more on one side: "medium"; that many against the choice, or "even" in spite of
+                             # them: not a view of these facts
 CHANGE = ("Mišljenje bi promijenio novi nagli pokret Bitcoina ili kad bi se više ovih znakova okrenulo.",
           "A new sudden move of Bitcoin, or several of these signs turning, would change this view.")
 
@@ -262,9 +264,10 @@ def sides(fs):
     return [f for f in fs if f["reading"] == 1], [f for f in fs if f["reading"] == -1]
 
 
-def text(lean, sure, up, dn):
-    """The stored conclusion: every sentence from the facts themselves. up, dn: the chosen facts, the strongest first."""
-    out = {"lean": lean, "sure": sure, "change_hr": CHANGE[0], "change_en": CHANGE[1]}
+def text(lean, sure, up, dn, n):
+    """The stored conclusion: every sentence from the facts themselves. up, dn: the chosen facts, the strongest first; n:
+    how many facts speak for up and for down in all."""
+    out = {"lean": lean, "sure": sure, "n": list(n), "change_hr": CHANGE[0], "change_en": CHANGE[1]}
     for lang, go, both, plus, thin, none in (
             ("hr", {1: "Tržište bi moglo gore jer ", -1: "Tržište bi moglo dolje jer "}, ". Ali moglo bi i dolje jer ", ". Uz to ",
              ", ali to je premalo za jasan smjer", "Tržište bi moglo i gore i dolje jer se nijedan znak ne ističe"),
@@ -279,7 +282,7 @@ def text(lean, sure, up, dn):
             s = go[1 if up else -1] + (up or dn)[0][c] + thin if up or dn else none
         out["conclusion_" + lang] = s + "."
     for k, side in (("up", up), ("down", dn)):
-        out[k] = [{"fact": f["id"], "hr": f["hr"], "en": f["en"]} for f in side[:3]]
+        out[k] = [{"fact": f["id"], "hr": f["hr"], "en": f["en"]} for f in side]
     return out
 
 
@@ -287,15 +290,16 @@ def rules(fs):
     """The conclusion counted from the facts: more reasons for up than for down, or the other way round."""
     up, dn = sides(fs)
     k = len(up) - len(dn)
-    return text("up" if k >= 2 else "down" if k <= -2 else "even", "medium" if abs(k) >= LEAD else "weak", up, dn)
+    return text("up" if k >= 2 else "down" if k <= -2 else "even", "medium" if abs(k) >= LEAD else "weak", up, dn, (len(up), len(dn)))
 
 
 # ---------- the AI --------------------------------------------------------------------------------------------------------
 
 INSTR = """You read the crypto market from a list of facts. Each fact has an id, a text in Croatian (hr) and English (en),
 its age in hours and "speaks_for": up, down, or background.
-Decide which way the market could go: lean = up, down, or even when the reasons are balanced or weak, and how sure you
-are: weak or medium. Nothing here is a proven signal, so weak is the normal answer.
+Decide which way the market could go: lean = up, down, or even when the reasons are balanced or weak (never even
+when one side has 4 or more facts more than the other), and how sure you are: weak or medium. Nothing here is a proven
+signal, so weak is the normal answer.
 - up: the ids of the 2 or 3 strongest facts that speak for up, the strongest first; down: the same for down. Fewer only
   when there are fewer such facts, an empty list when there is none. Use each id once.
 - Background facts are context: never give them as a reason.
@@ -322,12 +326,13 @@ def check(a, fs):
         if any(x not in by or by[x]["reading"] != sign for x in ids):
             return None, f"{side}: razlog bez podatka"
         picked.append([by[x] for x in ids])
-    lead = {"up": 1, "down": -1, "even": 0}[a["lean"]] * (len(up) - len(dn))
+    lead = len(up) - len(dn)
+    lead = -abs(lead) if a["lean"] == "even" else lead if a["lean"] == "up" else -lead
     if a["lean"] != "even" and not picked[a["lean"] == "down"]:
         return None, "smjer bez razloga"
     if lead <= -LEAD:
         return None, "smjer protiv većine znakova"
-    return text(a["lean"], "medium" if a["sure"] == "medium" and lead >= LEAD else "weak", *picked), None
+    return text(a["lean"], "medium" if a["sure"] == "medium" and lead >= LEAD else "weak", *picked, (len(up), len(dn))), None
 
 
 def spent(con, now):
@@ -375,7 +380,11 @@ def ask(con, fs, now):
     gone = con.execute("SELECT 1 FROM zk_ai WHERE ts >= ? AND model = ? AND status IN (403, 404)", (int(now) // D * D, MODEL)).fetchone()
     for model, effort in ((MODEL, EFFORT), (MODEL2, EFFORT2))[1 if gone else 0:]:
         est = A.max_cost(model, len(INSTR) + len(user) + len(json.dumps(SCHEMA)), MAX_OUT)
-        row = _reserve(con, now, model, est)
+        try:
+            row = _reserve(con, now, model, est)
+        except sqlite3.OperationalError:      # another job holds the database: nothing is booked, so nothing is sent
+            con.rollback()
+            return None, None, "baza zauzeta"
         if row is None:
             return None, None, "dnevni strop"
         try:

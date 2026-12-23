@@ -12,10 +12,13 @@ from finished hours and open interest readings up to that moment only. Two thing
   closing       a name of this file: _verdict said "unclear" AND open interest fell by OI_UP or more during the move, so
                 bets were being closed. The nearest honest stand-in for a squeeze; it does NOT show that they were forced
 Kinds: spot, mixed (strong spot flow and new bets), leverage (new bets, no strong spot flow), closing, unclear, nodata.
-The card's counts (compact) use the live card's own window at the hour the move became known. The kind depends on the
-window: from the event's OWN three hours only (own=False, checked by an independent replica on 23.12.) 39 of 51 jumps and
-42 of 50 falls of 5 % (163 of 190 and 154 of 180 of 3 %) get the same kind, and 12 hours later, as the live window grows,
-27, 31, 115 and 116. So the card says when the past was sorted. No window shows the kinds to differ in what came next.
+The card's counts (compact) use the live card's own window at the hour the move became known, but only where the card
+would have told this move at all. In 18 of 51 jumps and 10 of 50 falls of 5 % (78 of 190 and 59 of 180 of 3 %) it would
+still have told another move, mostly one the other way; there window() falls back to the event's own three hours
+("own_hours"). So the card says only that the past was sorted by the same rules, from what was known right after each
+move, never that it would have shown the same. The kind depends on the window: from the event's OWN three hours only
+(own=False, checked by an independent replica on 23.12.) 39 of 51 jumps and 42 of 50 falls of 5 % (163 of 190 and 154 of 180 of 3 %) get the same kind, and 12 hours later, as the live window grows,
+27, 31, 115 and 116. No window shows the kinds to differ in what came next.
 Sources (Binance, keyless): spot 1 h candles with the takers' buying, the archive's 5-minute open interest (BTC, from
 September 2020; the reading on the hour, as the live store keeps it), funding, perpetual 1 h candles.
 """
@@ -514,12 +517,13 @@ def compact(full, rows):
         return {"n": x["n"], "up24": x["up24"], "up7": x["up7"], "alt24": x["alt_up24"][0], "alt7": x["alt_up7"][0]}
     out = {"made": day(rows[-1][0]), "from": day(OI_FROM), "coins": len(ALTS),
            "source": "Binance: spot 1 h candles and open interest of the BTCUSDT perpetual",
-           "definition": "big = the events of btcpovijest.py, wide = the same with 3 %; the kind as the live card tells it in "
-                         "the hour the move became known (btcminuta._verdict without liquidations; closing = unclear and open interest down 2 % or more); "
+           "definition": "big = the events of btcpovijest.py, wide = the same with 3 %; the kind by the live card's rules on what "
+                         "was known in the hour the move became known (btcminuta._verdict without liquidations; closing = unclear and open interest down 2 % or more), "
+                         "over the live card's window, or over the event's own 3 hours where the card would still have told another move (own_hours: in how many); "
                          "up24 / up7: BTC higher that long after the event's hour, alt24 / alt7: the basket of big coins"}
     for k in ("up", "down"):
         big, wide = full["primary"][k], full["variants"][WIDE][k]
-        out[k] = {"with": big["all"]["alt_with"], "differs": differs(full, k),
+        out[k] = {"with": big["all"]["alt_with"], "differs": differs(full, k), "own_hours": {"big": big["not_card"], "wide": wide["not_card"]},
                   **{nm: {"all": g(t["all"]), **{x: g(t["kinds"][x]) for x in KINDS}} for nm, t in (("big", big), ("wide", wide))}}
     out["day"] = {k: e["r"] for k, e in full["corr"]["day"].items()}
     return out

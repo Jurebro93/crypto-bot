@@ -77,6 +77,7 @@ class Study(unittest.TestCase):
                 for f in ("up24", "up7"):
                     self.assertEqual(sum(t[k][f] for k in V.KINDS), t["all"][f])
             self.assertFalse(v[s]["differs"])
+        self.assertEqual((v["up"]["own_hours"], v["down"]["own_hours"]), ({"big": 18, "wide": 78}, {"big": 10, "wide": 59}))
         self.assertEqual((v["up"]["with"], v["down"]["with"]), ([50, 51], [50, 50]))
         self.assertEqual((v["up"]["big"]["all"]["up24"], v["down"]["big"]["all"]["up24"]), (28, 32))
 
@@ -90,7 +91,8 @@ class Kind(unittest.TestCase):
         self.assertIn("Skokovi s posuđenim novcem (leverage) od 2020.", w)
         self.assertIn("Dosad se nije pokazalo da je važno", w)
         self.assertIn("Ovdje brojimo i manje", w)
-        self.assertIn("gledali smo odmah nakon pokreta", w)
+        self.assertIn("istim pravilima, iz podataka poznatih odmah nakon pokreta", w)
+        self.assertNotIn("ova kartica", w)                              # at that hour it often told another move
         self.assertEqual(CASES["squeeze"]()["past"]["kind"], "closing")
         self.assertIn("za prošlost ne znamo", words(CASES["squeeze"](), "hr"))
         self.assertIsNone(CASES["calm"]()["past"])
@@ -186,8 +188,8 @@ class Facts(unittest.TestCase):
         f = {x["id"]: x for x in fs()}
         self.assertLessEqual({"move", "kind", "history", "coins", "trend", "funding", "bets", "pool", "fear", "market", "stable", "influencers",
                               "whales", "range", "jumped", "calls"}, set(f))
-        self.assertEqual({k: f[k]["reading"] for k in ("kind", "coins", "trend", "fear", "market", "stable", "influencers", "whales", "pool")},
-                         {"kind": None, "coins": None, "trend": -1, "fear": 1, "market": 1, "stable": 1, "influencers": -1, "whales": 1, "pool": 1})
+        self.assertEqual({k: f[k]["reading"] for k in ("kind", "coins", "history", "trend", "fear", "market", "stable", "influencers", "whales", "pool")},
+                         {"kind": None, "coins": None, "history": None, "trend": -1, "fear": 1, "market": None, "stable": 1, "influencers": -1, "whales": 1, "pool": 1})
         self.assertIsNone(f["move"]["reading"])
         self.assertIn("2,4 %", f["market"]["hr"])                      # the source's percent, not a fraction
         self.assertIn("56.000 $", f["pool"]["hr"])
@@ -212,6 +214,32 @@ class Facts(unittest.TestCase):
         self.assertEqual(f["money"]["reading"], 1)
         self.assertNotIn("money", {x["id"] for x in fs(novac={"m2": [[t, 100 + k] for k, t in enumerate(months[:16])], "test": {}})})
 
+    def test_what_history_does_not_confirm_is_background(self):
+        for c in (6.0, 1.5, -1.5, -6.0):                               # a day up is no reason for up, a day down none for down
+            f = {x["id"]: x for x in fs(dom={"mcap_chg24": c})}["market"]
+            self.assertEqual([f[k] for k in ("reading", "c_hr", "c_en")], [None] * 3)
+            self.assertNotIn("kripto tržište", Z.rules(fs(dom={"mcap_chg24": c}))["conclusion_hr"])
+        d = CASES["spot"]()
+        n = d["hist"]["n"]
+        for up7 in (0, n):                                             # even far from usual: one look of 16
+            f = {x["id"]: x for x in Z.facts(snap(), {**d, "hist": {**d["hist"], "up7": up7}}, HOME)}["history"]
+            self.assertEqual([f[k] for k in ("reading", "c_hr", "c_en")], [None] * 3)
+
+    def test_the_largest_pile_and_all_of_them(self):
+        def pool(up, dn, imb):
+            w = {"up": [[56012, up, .04]], "dn": [[51000, dn, -.04]], "imb": imb}
+            return {x["id"]: x for x in fs(likv={"coins": {"BTC": {"win": {"7d": w}}}})}["pool"]
+        f = pool(9e8, 3e8, .5)
+        self.assertEqual(f["reading"], 1)
+        self.assertIn("najveća skupina oklada čeka iznad cijene", f["c_hr"])
+        self.assertIn("the largest group of bets is waiting above the price", f["c_en"])
+        self.assertNotIn("više oklada", f["c_hr"])
+        self.assertIsNone(pool(9e8, 6e8, -.6)["reading"])              # one pile of 9 above, six of 6 below
+        self.assertIsNone(pool(3e8, 9e8, .1)["reading"])
+        self.assertEqual(pool(3e8, 9e8, -.1)["reading"], -1)
+        self.assertEqual(pool(9e8, 3e8, None)["reading"], 1)
+        self.assertIsNone(pool(9e8, 8e8, .5)["reading"])
+
     def test_the_move_and_the_bets_are_background(self):
         for d in (CASES["leverage"](), rep(candles(-1, .5), oi=oi(.08)), rep(candles(1, .5), oi=oi(.08))):
             f = {x["id"]: x for x in Z.facts(snap(), d, HOME)}
@@ -227,7 +255,7 @@ class Facts(unittest.TestCase):
             for x in fs(**kw):
                 for c in (x["c_hr"], x["c_en"]) if x["reading"] else ():
                     self.assertLess(len(c), 125)
-                    self.assertLessEqual(set(re.findall(r"\d+", c)), {"7", "24", "200"}, c)
+                    self.assertLessEqual(set(re.findall(r"\d+", c)), {"200"}, c)
 
 
 def F(up, dn):
@@ -297,13 +325,17 @@ class Validator(unittest.TestCase):
         self.assertEqual(ask(5, 2, "up"), "weak")
         self.assertEqual(ask(6, 2, "up"), "medium")
         self.assertEqual(ask(6, 2, "up", "weak"), "weak")
-        self.assertEqual(ask(6, 2, "even"), "weak")
+        self.assertIsNone(ask(6, 2, "even"))
+        self.assertIsNone(ask(5, 0, "even"))                           # five signs for up are not "too little"
+        self.assertIsNone(ask(0, 4, "even"))
+        self.assertEqual(ask(5, 2, "even"), "weak")
 
     def test_a_choice_by_rules_reads_the_same(self):
         for kind in CASES:
             f = fs(kind)
             up, dn = Z.sides(f)
             r = Z.rules(f)
+            r = {**r, "up": r["up"][:3], "down": r["down"][:3]}        # the rules list every reason, the AI its strongest
             self.assertEqual(Z.check({"lean": r["lean"], "sure": r["sure"], "up": [x["id"] for x in up[:3]], "down": [x["id"] for x in dn[:3]]}, f), (r, None))
 
 
@@ -438,6 +470,17 @@ class Asking(Base):
         with mock.patch.dict(os.environ, {"ZAKLJUCAK_AI_USD_DAY": "0"}):
             self.assertEqual(Z.ask(self.con, self.f, NOW + 2 * D)[2], "isključeno")
 
+    def test_a_locked_database_sends_nothing(self):
+        import sqlite3
+        other = sqlite3.connect(self.path, isolation_level=None)
+        self.addCleanup(other.close)
+        self.con.execute("PRAGMA busy_timeout = 20")
+        other.execute("BEGIN IMMEDIATE")
+        self.assertEqual(Z.ask(self.con, self.f, NOW), (None, None, "baza zauzeta"))
+        other.execute("ROLLBACK")
+        self.assertEqual((self.calls, Z.spent(self.con, NOW)), ([], (0.0, 0)))
+        self.assertIsNotNone(Z.ask(self.con, self.f, NOW)[0])
+
     def test_no_key(self):
         with mock.patch.object(Z, "CALL", None), mock.patch.object(A, "has_key", return_value=False):
             self.assertEqual(Z.ask(self.con, self.f, NOW)[2], "nema ključa")
@@ -508,7 +551,7 @@ class Pass(Base):
         with mock.patch.object(Z, "home", return_value={}):
             self.assertEqual(C.tick(self.con, NOW, only=["zakljucak"], log=None), {"zakljucak": "ok"})
         f = {x["id"]: x for x in json.loads(self.con.execute("SELECT facts FROM zk").fetchone()[0])}
-        self.assertEqual((f["market"]["reading"], f["market"]["age_h"]), (-1, 1))
+        self.assertEqual((f["market"]["reading"], f["market"]["age_h"]), (None, 1))
         self.assertNotIn("stable", f)
 
     def test_scoring(self):
@@ -574,6 +617,25 @@ class Page(unittest.TestCase):
         self.assertIn("financijski savjet", shown)
         self.assertIn("Zašto gore", fold)
         self.assertIn("Zašto dolje", fold)
+
+    def test_the_fold_says_how_many_signs(self):
+        f = F(5, 2)
+        a = UZ.card("hr", {"ts": NOW, "src": "ai", **Z.check(good(f), f)[0]}, NOW)
+        self.assertIn("Najvažniji razlozi (znakova za gore: 5, za dolje: 2)", a)
+        self.assertEqual(a.count("<li>"), 5)
+        r = {"ts": NOW, "src": "rules", **Z.rules(f)}
+        self.assertIn("Svi razlozi (znakova za gore: 5, za dolje: 2)", UZ.card("hr", r, NOW))
+        self.assertIn("All the reasons (signs for up: 5, for down: 2)", UZ.card("en", r, NOW))
+        self.assertEqual(UZ.card("hr", r, NOW).count("<li>"), 7)
+
+    def test_it_does_not_point_to_this_screen(self):               # most reasons are not shown on it
+        for src in ("ai", "rules"):
+            self.assertIn("iz svih naših podataka o tržištu", text(UZ.card("hr", self.z(src=src), NOW)))
+            self.assertIn("from all our market data", text(UZ.card("en", self.z(src=src), NOW)))
+
+    def test_the_marks_promise_nothing(self):
+        self.assertIn("To nije dokazan znak za dalje", words(CASES["leverage"](), "hr"))
+        self.assertIn("Not a proven signal for what comes next", words(CASES["leverage"](), "en"))
 
     def test_old_text_is_hidden(self):
         self.assertTrue(UZ.parts(self.z(), NOW + 12 * H)["hr"])

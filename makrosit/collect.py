@@ -44,7 +44,7 @@ Sources (all free, keyless; every one independent: one failing source never stop
                  the year is in; the maps go to kv "likv_karta"
   hourly         btcminuta: 23.12. "Bitcoin in a minute" (makrosit/btcminuta.py): what carried BTC's last move; one
                  request (Binance spot 1 h candles) plus one a day (daily candles); the rest is already stored
-  hourly         zakljucak: 23.12. one conclusion from all of the above (makrosit/zakljucak.py): local data and at most 6
+  hourly         zakljucak: 23.12. one conclusion from all of the above (makrosit/zakljucak.py): local data and at most 10
                  calls of a cheap AI model a day (own cap), a new text every 6 h or when BTC's last move changed its kind
   live           Binance and Bybit liquidations over their websockets: a separate long-running job (run_makro.py ws,
                  makrosit/wsliq.py), hourly sums only
