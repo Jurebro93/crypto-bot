@@ -86,7 +86,12 @@ def facts(M, d, x=None):
                     "c_hr": c_hr, "c_en": c_en})
     bts, mv = d["ts"], d.get("mv")
     ph, pe = price(d["price"], "hr"), price(d["price"], "en")
-    if not mv:
+    dy = d.get("day") or {}
+    if not mv and dy.get("sign"):
+        c = p(abs(dy["chg"]))
+        add("move", bts, None, f"Bitcoin vrijedi {ph} i u zadnja 24 sata je {'porastao' if dy['sign'] > 0 else 'pao'} {c['hr']}.",
+            f"Bitcoin is worth {pe} and {'rose' if dy['sign'] > 0 else 'fell'} {c['en']} in the last 24 hours.")
+    elif not mv:
         add("move", bts, None, f"Bitcoin vrijedi {ph} i u zadnja 24 sata nije napravio veliki pokret.",
             f"Bitcoin is worth {pe} and made no big move in the last 24 hours.")
     else:
@@ -98,13 +103,15 @@ def facts(M, d, x=None):
             f"Bitcoin is worth {pe}. Its last bigger move was a {'jump' if up else 'fall'} of {x1['en']}, "
             + ("but it is almost gone." if gone else f"and {k['en']} of it is still there."))
     _step, word = B.scale(d)
-    i = 0 if not mv or mv["sign"] > 0 else 1
+    i = 1 if B.sign_of(d) < 0 else 0
+    forced = (d.get("liq") or {}).get("forced") if mv else dy.get("forced")
     t = {lang: U.T[lang] for lang in ("hr", "en")}
-    k = ("mixed_sq" if (d.get("liq") or {}).get("forced") else "mixed_lev") if word == "mixed" else word
-    if mv:
+    k = ("mixed_sq" if forced else "mixed_lev") if word == "mixed" else word
+    if B.sign_of(d):
         say = {lang: "{} ({})".format(*t[lang]["bd"][k][i]) for lang in t}
-        add("kind", bts, None, f"Što je nosilo zadnji pokret: {say['hr']}. Dosad to nije govorilo što dolazi poslije.",
-            f"What carried the last move: {say['en']}. So far that has not told what comes next.")
+        a, b = ("zadnji pokret", "the last move") if mv else ("zadnja 24 sata", "the last 24 hours")
+        add("kind", bts, None, f"Što je nosilo {a}: {say['hr']}. Dosad to nije govorilo što dolazi poslije.",
+            f"What carried {b}: {say['en']}. So far that has not told what comes next.")
     else:
         add("kind", bts, None, f"Zadnja 24 sata: miran dan, {t['hr']['bd_calm'][1][word]}.",
             f"The last 24 hours: a calm day, {t['en']['bd_calm'][1][word]}.")
@@ -452,7 +459,8 @@ def key_of(d):
     on a calm day what carried it. Also the side of the 200-day average, which the card under the conclusion shows live."""
     from makrosit import btcminuta as B
     mv = d.get("mv")
-    k = f"{d['kind']}:{mv['sign']}{':gone' if mv['kept'] <= B.GONE else ''}" if mv else f"calm:{B.scale(d)[1]}"
+    k = f"{d['kind']}:{mv['sign']}{':gone' if mv['kept'] <= B.GONE else ''}" if mv else (
+        f"day:{d['kind']}:{d['day']['sign']}" if B.sign_of(d) else f"calm:{B.scale(d)[1]}")
     return k + (("|above" if d["price"] >= d["ma200"] else "|below") if d.get("ma200") else "")
 
 
