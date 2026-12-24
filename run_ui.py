@@ -2256,7 +2256,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, i18n.translate(frag).encode("utf-8"), translated=True)
 
     def _natrag_post(self, path):
-        """"Koliko dobijem natrag?" of a token page (ui/tokenprovjere.natrag): two free price quotes, never a
+        """The cost line of a token page (ui/tokenprovjere.natrag): two free price quotes, never a
         transaction. Logged-in only, a same-site Origin and the form token, like the token page's forms, so no other
         site can use up a visitor's quotes. ajax=1: the answer alone; else a small page with it."""
         from ui import tokenprovjere

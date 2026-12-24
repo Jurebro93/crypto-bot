@@ -4,10 +4,11 @@ card: they sit in the blocks the page already has.
     dvojnik_mjesto(mint, sym, mcap)        under the buttons (next to "Kopiraj adresu"): the empty place of the namesake line
     dvojnik(mint)                          its content (GET /token-provjera/ime?m=): league/namesake.py, or ""
     promet_html(mint, pair, top, rug)      at the end of Tržište: does the trading look real (topcheck/promet.py)
-    natrag_mjesto(mint, pair)              under it: the button "Koliko dobijem natrag?" with three amounts
-    natrag(form, user)                     its answer (POST /token-provjera/natrag): topcheck/jupred.py
+    natrag_mjesto(mint, pair)              under it: the empty place of the line "what buying and selling costs"
+    natrag(form, user)                     its content (POST /token-provjera/natrag): topcheck/jupred.py, or ""
 
-The page itself makes no new call: the namesake is looked up after the page has opened, the round trip only on a tap.
+The page itself makes no new call: the namesake and the cost are looked up after the page has opened. 24.12. (vlasnik:
+the calculator "put in x dollars, get x back" made no sense): one line without buttons took its place.
 Both languages are written here and marked translate=no, so nothing goes to the translation queue. Texts are facts with
 a reason, never a limit or a formula, never advice. Nothing raises into the page.
 """
@@ -20,16 +21,14 @@ from ui.html import esc
 
 MINT = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
 IME, NATRAG = "/token-provjera/ime", "/token-provjera/natrag"
+ULOG = 100               # dollars the cost line is worked out for
+SKUPO = 0.10             # from this share lost on the way in and out the line says it is a lot
 IME_ROK_S = 4.0          # the namesake request answers within this; a slower look-up ends in the background
 IME_ODMOR_S = 60         # an unfinished or failed look-up is not started again sooner
 
 CSS = ("<style>.tkx{margin:14px 0 0;font-size:15px;line-height:1.5}.tkx p{margin:4px 0 0}.tkx b{font-weight:600}"
        ".tkx .m{color:var(--mut);font-size:13px}.tkx .w{color:var(--warn,#b45309)}"
        ".tkx-en{display:none}html[lang=en] .tkx-en{display:block}html[lang=en] .tkx-hr{display:none}"
-       ".tkx-b{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}"
-       ".tkx-b button{all:unset;box-sizing:border-box;flex:1 1 80px;text-align:center;border-radius:12px;padding:11px 4px;"
-       "font-size:15px;font-weight:600;cursor:pointer;background:var(--soft);color:var(--fg)}"
-       ".tkx-b button:focus-visible{outline:2px solid var(--acc)}.tkx-b button[disabled]{opacity:.5;cursor:default}"
        "</style>")
 
 T = {
@@ -47,22 +46,11 @@ T = {
         "par": "Kupnji i prodaja je gotovo jednako mnogo, kao kad netko kupi pa odmah proda.",
         "sitno": "Puno je vrlo malih tradeova, u prosjeku oko {p}. Tako obično trguju botovi.",
         "vid": "Gledamo samo jedan pool i ne vidimo tko trguje.",
-        "q": "Koliko dobijem natrag?",
-        "q_m": "Odaberi iznos: pitamo Jupiter koliko bi ti se vratilo da sad kupiš pa prodaš po sadašnjoj cijeni.",
-        "ceka_js": "Računam…",
-        "ok": "Ako sad kupiš za {i} i prodaš po sadašnjoj cijeni, vrati ti se oko {b}.",
-        "ok_r": "Oko {d} ode na naknade poolova i na to što tvoj iznos pomakne cijenu.",
-        "ok_r0": "Za ovaj iznos ima dovoljno novca u poolu, pa se gubi vrlo malo.",
-        "ok_a": "Računamo da se cijena nakon tvoje kupnje vrati na sadašnju. Iznosi su u dolarima (USDC).",
-        "ok_n": "Nije uračunato: mrežna naknada Solane i naknada novčanika ili aplikacije.",
-        "ok_f": "Ponuda u ovom trenutku ({t} UTC), nije prognoza ni financijski savjet.",
-        "nema_kupnje": "Jupiter trenutačno ne nalazi gdje bi se ovaj token kupio za taj iznos.",
-        "nema_prodaje": "Kupnja je moguća, ali Jupiter trenutačno ne nalazi gdje bi se ta količina prodala.",
-        "zauzet": "Jupiter je zauzet, probaj za minutu.",
-        "ceka": "Upravo računamo za nekog drugog, probaj za nekoliko sekundi.",
-        "previse": "Previše upita u zadnjih sat vremena, probaj kasnije.",
-        "greska": "Nismo dobili pouzdan odgovor, probaj kasnije.",
-        "neispravno": "Za ovaj token to ne možemo izračunati.",
+        "ok": "Kupnja pa prodaja košta oko {p}.",
+        "ok_r": "Cijena mora narasti barem {u} da budeš na nuli (za ulog od {i}).",
+        "skupo": "To je puno: u poolu je malo novca.",
+        "nema_kupnje": "Jupiter trenutačno ne nalazi gdje bi se ovaj token kupio.",
+        "nema_prodaje": "Oprez: Jupiter trenutačno ne nalazi gdje bi se ovaj token prodao.",
     },
     "en": {
         "ime": "There is a much bigger token with the same name: check the address.",
@@ -78,22 +66,11 @@ T = {
         "par": "There are almost as many buys as sells, as when someone buys and sells right away.",
         "sitno": "There are a lot of very small trades, about {p} on average. Bots usually trade like that.",
         "vid": "We look at one pool only and do not see who is trading.",
-        "q": "How much do I get back?",
-        "q_m": "Pick an amount: we ask Jupiter what would come back if you bought now and sold at the current price.",
-        "ceka_js": "Calculating…",
-        "ok": "If you buy for {i} now and sell at the current price, you get about {b} back.",
-        "ok_r": "About {d} goes to pool fees and to your own amount moving the price.",
-        "ok_r0": "There is enough money in the pool for this amount, so very little is lost.",
-        "ok_a": "We assume the price returns to its current level after your buy. Amounts are in dollars (USDC).",
-        "ok_n": "Not included: Solana's network fee and the fee of your wallet or app.",
-        "ok_f": "A quote at this moment ({t} UTC), not a forecast or financial advice.",
-        "nema_kupnje": "Jupiter does not find a place to buy this token for that amount right now.",
-        "nema_prodaje": "Buying is possible, but Jupiter does not find a place to sell that quantity right now.",
-        "zauzet": "Jupiter is busy, try again in a minute.",
-        "ceka": "We are calculating for someone else, try again in a few seconds.",
-        "previse": "Too many requests in the last hour, try again later.",
-        "greska": "We did not get a reliable answer, try again later.",
-        "neispravno": "We cannot calculate this for this token.",
+        "ok": "Buying and then selling costs about {p}.",
+        "ok_r": "The price must rise by at least {u} for you to break even (for a stake of {i}).",
+        "skupo": "That is a lot: there is little money in the pool.",
+        "nema_kupnje": "Jupiter does not find a place to buy this token right now.",
+        "nema_prodaje": "Careful: Jupiter does not find a place to sell this token right now.",
     },
 }
 
@@ -247,56 +224,53 @@ def promet_html(mint, pair, top=None, rug=None, now=None):
 # ---------- F2: what comes back -------------------------------------------------------------------------------------------
 
 def natrag_mjesto(mint, pair):
-    """The question and its three amounts; "" for a token without a market or not on Solana."""
+    """The empty place of the cost line; "" for a token without a market or not on Solana."""
     try:
         from topcheck import jupred
         if not pair or not MINT.fullmatch(mint or "") or mint in (jupred.USDC, jupred.WSOL):
             return ""
-        gumbi = "".join(
-            f'<button type=submit name=i value={i}><span class=tkx-hr lang=hr translate=no>{_usd(i, "hr", 0)}</span>'
-            f'<span class=tkx-en lang=en translate=no>{_usd(i, "en", 0)}</span></button>' for i in jupred.IZNOSI)
-        glava = _par(lambda j: f"<p><b>{T[j]['q']}</b></p><p class=m>{T[j]['q_m']}</p>")
-        return (f'<div class=tkx id=tkx-natrag data-hr="{T["hr"]["ceka_js"]}" data-en="{T["en"]["ceka_js"]}" '
-                f'data-xhr="{T["hr"]["greska"]}" data-xen="{T["en"]["greska"]}">{glava}'
-                f'<form method=post action="{NATRAG}"><input type=hidden name=m value="{esc(mint)}">'
-                f'<div class=tkx-b>{gumbi}</div></form><div class=o aria-live=polite translate=no></div></div>')
+        return f'<div class=tkx id=tkx-natrag data-src="{NATRAG}" data-m="{esc(mint)}" hidden></div>'
     except Exception as e:  # noqa: BLE001
         _log("natrag", e)
         return ""
 
 
+def _posto(x, lang):
+    """A cost of x (0.022) as "2,2 %" / "2.2%", from 10 % on without decimals."""
+    s = _n(100 * x, lang, 0 if x >= 0.0995 else 1)
+    return s + ("\u00a0%" if lang == "hr" else "%")
+
+
 def natrag(form, user=None):
-    """The answer to one tap, in the reader's language."""
+    """The cost line in the reader's language, or "": Jupiter is busy, the hour's share is used, no reliable answer. The
+    reader did not ask for it, so there is nothing to excuse."""
     j = _j()
     t = T[j]
     try:
         from topcheck import jupred
-        i = str(form.get("i") or "")
-        r = jupred.natrag(str(form.get("m") or ""), int(i) if re.fullmatch(r"[0-9]{1,5}", i) else 0, user)
+        r = jupred.natrag(str(form.get("m") or ""), ULOG, user)
+        if r["stanje"] == "nema_prodaje":
+            return f'<div lang={j} translate=no><p><b class=w>{t["nema_prodaje"]}</b></p></div>'
+        if r["stanje"] == "nema_kupnje":
+            return f'<div lang={j} translate=no><p>{t["nema_kupnje"]}</p></div>'
+        if r["stanje"] != "ok" or r["natrag"] <= 0:
+            return ""
+        kosta, skupo = 1 - r["natrag"] / r["iznos"], r["natrag"] <= r["iznos"] * (1 - SKUPO)
+        red = t["ok_r"].format(u=_posto(r["iznos"] / r["natrag"] - 1, j), i=_usd(r["iznos"], j, 0))
+        return (f'<div lang={j} translate=no><p><b{" class=w" if skupo else ""}>{t["ok"].format(p=_posto(kosta, j))}</b> '
+                f'{red}{" " + t["skupo"] if skupo else ""}</p></div>')
     except Exception as e:  # noqa: BLE001
         _log("natrag", e)
-        r = {"stanje": "greska"}
-    if r["stanje"] != "ok":
-        return f'<div lang={j} translate=no><p>{t.get(r["stanje"], t["greska"])}</p></div>'
-    gubi = r["iznos"] - r["natrag"]
-    dec = 0 if gubi >= 10 else 1
-    red = [f'<p><b>{t["ok"].format(i=_usd(r["iznos"], j, 0), b=_usd(r["natrag"], j, dec))}</b></p>',
-           f'<p>{t["ok_r"].format(d=_usd(gubi, j, dec)) if gubi >= r["iznos"] * 0.01 else t["ok_r0"]}</p>']
-    red += [f'<p class=m>{t["ok_a"]} {t["ok_n"]}</p>',
-            f'<p class=m>{t["ok_f"].format(t=time.strftime("%H:%M", time.gmtime(r["ts"])))}</p>']
-    return f'<div lang={j} translate=no>{"".join(red)}</div>'
+        return ""
 
 
-# the loader of the namesake line and the answer of the three buttons, in place (as ui/upozorenja.GUMB_JS). No "<"
+# the loader of the namesake line and of the cost line (as ui/upozorenja.GUMB_JS). No "<"
 # followed by a letter in here: the page translator (ui/i18n) would read it as a tag and leave the menu untranslated
 JS = """<script>(function(){if(!window.fetch)return;var n=document.getElementById('tkx-ime');
 if(n)fetch(n.getAttribute('data-src'),{credentials:'same-origin'}).then(function(r){return r.ok?r.text():''}).then(function(h){if(h){n.innerHTML=h;n.hidden=false}}).catch(function(){});
 var b=document.getElementById('tkx-natrag');if(!b||!window.URLSearchParams)return;
-var o=b.querySelector('.o'),g=[].slice.call(b.querySelectorAll('button')),en=document.documentElement.lang==='en';
-function off(v){g.forEach(function(x){x.disabled=v})}
-g.forEach(function(x){x.addEventListener('click',function(e){e.preventDefault();var f=b.querySelector('form'),fd=new FormData(f);
-fd.set('i',this.value);fd.append('ajax','1');var m=/(^|; )cb_csrf=(\\w+)/.exec(document.cookie);if(m&&!fd.has('_csrf'))fd.append('_csrf',m[2]);
-off(true);o.textContent=b.getAttribute(en?'data-en':'data-hr');
+var fd=new URLSearchParams();fd.set('m',b.getAttribute('data-m'));fd.set('ajax','1');
+var m=/(^|; )cb_csrf=(\\w+)/.exec(document.cookie);if(m)fd.set('_csrf',m[2]);
 var c=window.AbortController?new AbortController():null,rok=setTimeout(function(){if(c)c.abort()},25000);
-fetch(f.getAttribute('action'),{method:'POST',body:new URLSearchParams(fd),credentials:'same-origin',signal:c?c.signal:undefined}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(h){o.innerHTML=h}).catch(function(){o.textContent=b.getAttribute(en?'data-xen':'data-xhr')}).then(function(){clearTimeout(rok);off(false)})})});
+fetch(b.getAttribute('data-src'),{method:'POST',body:fd,credentials:'same-origin',signal:c?c.signal:undefined}).then(function(r){return r.ok?r.text():''}).then(function(h){if(h){b.innerHTML=h;b.hidden=false}}).catch(function(){}).then(function(){clearTimeout(rok)});
 })();</script>"""

@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-24",
+  "naslov": "Koliko te košta ući u token i izaći iz njega",
+  "tekst": "Na stranici tokena nema više kalkulatora „Koliko dobijem natrag?”. Umjesto njega jedna rečenica kaže koliko košta kupnja pa prodaja i koliko cijena mora narasti da budeš na nuli. Ako se token trenutačno ne može prodati, piše upozorenje.",
+  "naslov_en": "What it costs to get into a token and out again",
+  "tekst_en": "The \"How much do I get back?\" calculator is gone from the token page. One sentence now says what buying and then selling costs and how much the price must rise for you to break even. If the token cannot be sold right now, there is a warning."
+ },
+ {
+  "datum": "2026-12-24",
   "naslov": "Bitcoin iz dana u dan: je li rastao ili padao i zbog čega",
   "tekst": "Kartica „Bitcoin u minuti” sada uvijek govori o zadnja 24 sata: je li Bitcoin porastao ili pao i je li to nosila prava kupnja ili prodaja (spot) ili posuđeni novac (leverage). Ispod je popis zadnjih sedam dana s istim odgovorom za svaki dan.",
   "naslov_en": "Bitcoin day by day: did it rise or fall, and why",
