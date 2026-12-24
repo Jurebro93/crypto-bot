@@ -19,7 +19,9 @@ A young token looks unhealthy when at least one of these is true:
   malo_trgovaca AND po_vlasniku   a few wallets make a large number of the trades, and the value is huge for so few
                holders. These two do not depend on Jupiter's organic fields or on equal balances, the two facts that are
                cheap to disguise. Only ONE of them: not healthy either, the token waits (NEPROVJEREN with that reason)
-(A third such fact, "worth a lot in the first hour after bonding", was weighed and left out: we do not hold the first
+A token with none of these waits too when few of its buys are ordinary buyers' (malo_kupaca), the score is low and the
+value per holder is not small: what a staged token looks like after varied balances and a few dollars of organic buying.
+(One more fact, "worth a lot in the first hour after bonding", was weighed and left out: we do not hold the first
 hour of a token the collector meets later, and it would cost candle requests.)
 "namjesteno" is said with the equal wallets, or when bez_kupaca / malo_trgovaca comes with another fact; otherwise the
 code names just the fact. No word here says "scam": we say what we saw.
@@ -31,9 +33,11 @@ mean anything. Such a token is never called healthy.
 
 Tokens younger than PRAG["mlad_d"] are judged by all of it. Older coins with thin trading look the same to Jupiter (Ban,
 swarms, WOLF, BLACKCOIN ...), so for them one fact never counts, and none is asked for: an old coin looks unhealthy only
-when real money trades it AND no ordinary buyer does AND it has one of malo_trgovaca / po_vlasniku (_star()); three
-readings in a row, from the first one on. Otherwise the quality gate alone decides. Measured 23.12. on 1,819 old tokens:
-of those that pass the gate it takes CTM, VICPAY and COIN, and no known good coin.
+when no ordinary buyer trades it AND either most of the largest wallets hold the same amount (at once), or real money
+trades it and it has one of malo_trgovaca / po_vlasniku (three readings in a row, from the first one on); _star(). A coin
+Jupiter has verified is never judged that way: its score alone falls to zero on a quiet evening (ARX, 24.12.). Otherwise
+the quality gate alone decides. Measured 23.12. on 1,819 old tokens: of those that pass the gate it takes CTM, VICPAY and
+COIN; on 24.12. none of 115 old coins had the equal wallets.
 The age counts from the day the token left the bonding curve, without one from its first pool, and only without both from
 the oldest date we hold (rodjenje()): minted long ago and opened for trading last month is a month old.
 A token found unhealthy while young stays judged by the whole rule however old it gets.
@@ -58,13 +62,16 @@ PRAG = {
     "min_h": 6.0,              # younger than this: neither source has seen enough
     "organski_udio": 0.001,    # organic share of the 24 h buys (with a low score); flat from 0.0001 to 0.001, worse above
     "organska_ocjena": 50.0,   # the score up to which that share counts; flat from 0 to 50 in the sample
-    "star_ocjena": 10.0,       # the same for an older coin: staged ones have none at all (ARX, a real one, is at 40)
+    "star_ocjena": 10.0,       # the same for an older coin: staged ones have none at all
     "star_vol": 25000.0,       # an older coin that trades less than this in a day: no organic buying proves nothing
     "jednaki_n": 12,           # that many of the top holders within jednaki_tol of each other
     "jednaki_tol": 0.02,
     "u_rukama_pct": 80.0,      # the ten largest wallets hold this share of the supply
     "povezani_min": 10,        # RugCheck's correlation flag counts only when it lists at least this many holders
     "po_vlasniku": 3000.0,     # market value per holder (at 2,500 it would take MEOWI and FINE)
+    "malo_kupaca": 0.01,       # organic share under this, with a score up to organska_ocjena ...
+    "malo_kupaca_vl": 1000.0,  # ... at least this much value per holder ...
+    "malo_kupaca_mc": 1e6,     # ... and a token worth at least this: it waits
     "malo_trg_n": 15,          # this few traders in the hour ...
     "malo_trg_tx": 200,        # ... behind this many trades
     "jup_max_h": 48.0,         # Jupiter's facts older than this no longer count
@@ -81,8 +88,8 @@ D, H = 86400, 3600
 
 ZDRAV, NEZDRAV, NEPROVJEREN = "zdrav", "nezdrav", "neprovjeren"
 NAMJESTENO, BEZ_KUPACA, U_RUKAMA, NEPROVJERENO = "namjesteno", "bez_kupaca", "u_rukama", "neprovjereno"
-POVEZANI, MALO_TRG, PO_VLASNIKU = "povezani", "malo_trgovaca", "po_vlasniku"
-KODOVI = (NAMJESTENO, BEZ_KUPACA, POVEZANI, U_RUKAMA, MALO_TRG, PO_VLASNIKU, NEPROVJERENO)
+POVEZANI, MALO_TRG, PO_VLASNIKU, MALO_KUPACA = "povezani", "malo_trgovaca", "po_vlasniku", "malo_kupaca"
+KODOVI = (NAMJESTENO, BEZ_KUPACA, POVEZANI, U_RUKAMA, MALO_TRG, PO_VLASNIKU, MALO_KUPACA, NEPROVJERENO)
 # the reason in words (hr, en); no numbers, no thresholds
 RAZLOG = {
     NAMJESTENO: ("Trgovanje izgleda namješteno.", "The trading looks staged."),
@@ -90,6 +97,7 @@ RAZLOG = {
     POVEZANI: ("Najveći vlasnici izgledaju povezano.", "The largest holders look connected."),
     MALO_TRG: ("Velik broj tradeova radi samo nekoliko novčanika.", "Only a few wallets make a large number of the trades."),
     PO_VLASNIKU: ("Vrijednost je neobično velika za tako malo vlasnika.", "The value is unusually large for so few holders."),
+    MALO_KUPACA: ("Malo kupnji dolazi od običnih kupaca.", "Little of the buying comes from ordinary buyers."),
     U_RUKAMA: ("Gotovo sve tokene drži nekoliko novčanika.", "A few wallets hold almost all of the tokens."),
     NEPROVJERENO: ("Token još nije provjeren.", "The token has not been checked yet."),
 }
@@ -102,6 +110,7 @@ ZNAK = collections.OrderedDict((
     ("povezani", RAZLOG[POVEZANI]),
     ("u_rukama", RAZLOG[U_RUKAMA]),
     ("po_vlasniku", RAZLOG[PO_VLASNIKU]),
+    ("malo_kupaca", RAZLOG[MALO_KUPACA]),
 ))
 # the one reason a checked, healthy token carries on the list "Novi" (the first that is true)
 ZASTO = {
@@ -156,7 +165,7 @@ def iz_jupitera(t, polja=True):
             "trg1": s1.get("numTraders"), "tx1": (s1.get("numBuys") or 0) + (s1.get("numSells") or 0),
             "vlasnici": t.get("holderCount"), "vrh": _f((t.get("audit") or {}).get("topHoldersPercentage")),
             "mcap": _f(t.get("mcap")) or _f(t.get("fdv")), "liq": _f(t.get("liquidity")),
-            "cijena": _f(t.get("usdPrice")), "grad": grad,
+            "cijena": _f(t.get("usdPrice")), "potvrden": bool(t.get("isVerified")), "grad": grad,
             "bazen": bazen, "rodjen": rodjenje(grad, bazen, _iso(t.get("createdAt")))}
 
 
@@ -210,8 +219,18 @@ def _bez_kupaca(c, ocjena):
     return c["ocjena"] <= ocjena and c.get("udio") is not None and c["udio"] < PRAG["organski_udio"]
 
 
-def _star(c, jup):
+def _malo_kupaca(c):
+    return (c["ocjena"] <= PRAG["organska_ocjena"] and c.get("udio") is not None and c["udio"] < PRAG["malo_kupaca"]
+            and bool(c.get("vlasnici")) and (c.get("mcap") or 0) >= PRAG["malo_kupaca_mc"]
+            and c["mcap"] / c["vlasnici"] >= PRAG["malo_kupaca_vl"])
+
+
+def _star(c, jup, rc):
     """The verdict of an older coin: healthy unless two facts agree (see the top of the file)."""
+    if c.get("potvrden"):
+        return Presuda(ZDRAV, None, ())
+    if jup and rc and c["jednaki"] >= PRAG["jednaki_n"] and _bez_kupaca(c, PRAG["organska_ocjena"]):
+        return Presuda(NEZDRAV, NAMJESTENO, ("jednaki", "bez_kupaca"))
     if jup and (c.get("vol24") or 0) >= PRAG["star_vol"] and _bez_kupaca(c, PRAG["star_ocjena"]):
         zn = ("bez_kupaca",) + (("malo_trgovaca",) if _malo_trg(c) else ()) + (("po_vlasniku",) if _po_vlasniku(c) else ())
         if len(zn) > 1:
@@ -226,9 +245,9 @@ def presudi(c, now=None, uvijek=False):
     c = c or {}
     rod = c.get("rodjen")
     jup = bool(c.get("jup_ts")) and now - c["jup_ts"] <= PRAG["jup_max_h"] * H and c.get("ocjena") is not None
-    if not uvijek and not mlad(rod, now):
-        return _star(c, jup)
     rc = bool(c.get("rc_ts")) and now - c["rc_ts"] <= PRAG["rc_max_d"] * D and c.get("jednaki") is not None
+    if not uvijek and not mlad(rod, now):
+        return _star(c, jup, rc)
     zn = []
     if rc and c["jednaki"] >= PRAG["jednaki_n"]:
         zn.append("jednaki")
@@ -250,6 +269,8 @@ def presudi(c, now=None, uvijek=False):
         kod = (NAMJESTENO if "jednaki" in zn or (len(zn) > 1 and ("bez_kupaca" in zn or "malo_trgovaca" in zn)) else
                next(k for k in (BEZ_KUPACA, POVEZANI, U_RUKAMA) if k in zn))
         return Presuda(NEZDRAV, kod, zn)
+    if jup and _malo_kupaca(c):
+        return Presuda(NEPROVJEREN, MALO_KUPACA, ("malo_kupaca",))
     if not jup or not rc or (rod and now - rod < PRAG["min_h"] * H):
         return Presuda(NEPROVJEREN, NEPROVJERENO, ())
     return Presuda(ZDRAV, None, ())

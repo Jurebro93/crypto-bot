@@ -1416,8 +1416,9 @@ def _smart_html(mint, det, now, sym=None):
     return head + R.rows(items)
 
 
-def _rug_html(top, rug, now):
-    """Provjera ruga: the fresh check of a recommended token (topcheck) or else the newest rug filter report."""
+def _rug_html(top, rug, now, nezdrav=False):
+    """Provjera ruga: the fresh check of a recommended token (topcheck) or else the newest rug filter report. nezdrav:
+    the page opens with the health rule's warning, so a passed check is not praised here; the text says what it is blind to."""
     from ui import redak as R, topcheckui
     state, rows = topcheckui.check_state(top), topcheckui.check_rows(top)
     if not rows:
@@ -1432,6 +1433,10 @@ def _rug_html(top, rug, now):
     if not state:
         return head + R.hint("Ovaj token još nema punu provjeru ruga: radimo je za tokene koji uđu među kandidate za "
                              "kupnju.") + more
+    lines = "".join(f'<div class="tkp-chk">{esc(k)}<span class="{kind or ""}">{esc(v)}</span></div>' for k, v, kind in rows)
+    if nezdrav and state[0] == "good":
+        from ui.tokenstranica import ZDR_PROVJERE
+        return head + "".join(f'<p class="ms-hint tkx-{j}" lang={j} translate=no>{t}</p>' for j, t in ZDR_PROVJERE.items()) + more + lines
     acc = ""
     try:   # 27.11. (tocnost/): the accuracy of the verdict this section shows (topcheck, else the rug filter's)
         from ui import tocnost as _toc
@@ -1444,8 +1449,7 @@ def _rug_html(top, rug, now):
             acc = _toc.CSS + _toc.line("rug", rug["verdict"], "Ova provjera")
     except Exception:  # noqa: BLE001 - the section stays up without it
         acc = ""
-    return (head + f'<div class="tkp-state">{R.dot(state[0], state[1])}{acc}</div>{more}'
-            + "".join(f'<div class="tkp-chk">{esc(k)}<span class="{kind or ""}">{esc(v)}</span></div>' for k, v, kind in rows))
+    return (head + f'<div class="tkp-state">{R.dot(state[0], state[1])}{acc}</div>{more}' + lines)
 
 
 def _sum_row(title, sub=None, value=None):
@@ -1780,7 +1784,7 @@ def token(mint, qs):
         print(f"provjera: {type(e).__name__}: {e}"[:200])
         _poc = ("", "")
     b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(_bond if _poc[0] else "", _poc[0],
-        rsp, "<section>" + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now) + "</section>",
+        rsp, "<section>" + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now, nezdrav) + "</section>",
         "" if _poc[0] else _bond, _poc[1]))
 
     # how it got its grade: the full reading, the seven layers, live pulse (all one tap away)

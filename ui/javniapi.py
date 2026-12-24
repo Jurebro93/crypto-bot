@@ -413,6 +413,10 @@ def token_result(address, fresh, now=None, market=None):
     late = r.get("runup_x") is not None and r["runup_x"] >= mcpapi_runup()
     if late:
         reasons.append("late: price already far above where it was first signalled")
+    z = _nezdrav(address)
+    if z:      # 24.12.: the token's own page opens with this warning, so the answer never calls it low risk
+        level = "caution" if level in ("low_risk", "unknown") else level
+        reasons.insert(0, z)
     if not m:
         reasons.append("no live market found")
     out = {"token": address, "risk": level, "late": bool(late), "reasons": reasons,
@@ -425,6 +429,19 @@ def token_result(address, fresh, now=None, market=None):
     if fresh:
         out["calls_last_hour"] = _cached(("c", address), lambda: _calls_last_hour(address, now))
     return 200, out
+
+
+def _nezdrav(address):
+    """The health rule's reason in plain English for a token it found unhealthy (kvaliteta/zdravlje.py), else ""."""
+    from kvaliteta import zdravlje
+    z = zdravlje.stanje(address)
+    return zdravlje.razlog(z["kod"], "en").rstrip(".").lower() if z and z["ishod"] == zdravlje.NEZDRAV else ""
+
+
+def _bez_nezdravih(rows):
+    from kvaliteta import zdravlje
+    lose = zdravlje.nezdravi([r["token"] for r in rows])
+    return [r for r in rows if r["token"] not in lose]
 
 
 def _record(address, m, now):
@@ -637,7 +654,7 @@ def _fresh_signals():
         out.append({"token": r["token"], "symbol": r.get("symbol"), "kind": kind, "callers": r.get("n_callers") or 0,
                     "first_seen_ts": int(ts) if ts else None, "market_cap_usd": _round(mc),
                     "risk": RISK.get(r.get("rug_verdict"), "unknown")})
-    return out[:SIGNALS_MAX]
+    return _bez_nezdravih(out)[:SIGNALS_MAX]
 
 
 def _delayed_signals(now=None):
@@ -673,7 +690,7 @@ def _delayed_signals(now=None):
             continue
         d["callers"] = len(d["callers"])
         out.append(d)
-    return out[:SIGNALS_MAX]
+    return _bez_nezdravih(out)[:SIGNALS_MAX]
 
 
 def signals_result(k, con, limit=None, now=None, rows=None):

@@ -99,10 +99,12 @@ def pozivi(now):
 
 
 def _jednom(red, clanovi, trazi, now):
-    """The called tokens nobody asked Jupiter about lately (an old healthy coin: DRZI_S, any other: a day), as many as
+    """The called tokens nobody asked Jupiter about lately (an old coin whose last reading was clean: DRZI_S, any other,
+    also one the quality gate stopped or with a reading against it: a day), as many as
     fit beside trazi: what is left of the last request, and one request more."""
     def ceka(z):
-        dugo = z.get("ishod") == zdravlje.ZDRAV and not zdravlje.mlad(z.get("rodjen"), now)
+        dugo = (z.get("ishod") == zdravlje.ZDRAV and not zdravlje.mlad(z.get("rodjen"), now)
+                and not z.get("vrata_kod") and not z.get("lose_n"))
         return now - max(z.get("jup_ts") or 0, z.get("pitan") or 0) > (DRZI_S if dugo else POZIV_S)
     mjesta = min(MAX_ZAHTJEVA, len(trazi) // SKUP + 2) * SKUP - len(trazi)
     if mjesta <= 0:
@@ -119,7 +121,7 @@ def _kv(con, k, v=None):
 
 
 CINJ = ("ocjena", "udio", "vol24", "trg24", "trg1", "tx1", "vlasnici", "vrh", "mcap", "liq", "cijena", "jednaki",
-        "drzi_n", "korelacija", "grad", "bazen", "pitan")   # pitan: when its question was last answered
+        "drzi_n", "korelacija", "potvrden", "grad", "bazen", "pitan")   # pitan: when its question was last answered
 
 
 def _spremi(con, mint, c, st, clan, vk, simbol):
@@ -248,8 +250,8 @@ def rc_red(con, now, n):
     for m, pool, clan, rod, rc, pok, ishod, jup, vk in rows:
         if not zdravlje.mlad(rod, now) and ishod != zdravlje.NEZDRAV:
             continue
-        if not clan and (vk or now - (jup or 0) > 2 * KRUG_S):
-            continue                       # off the lists already, or no longer named by one
+        if not clan and (vk or now - (jup or 0) > POZIV_S):
+            continue                       # off the lists already, or not asked about for a day (its turn is kept until then)
         if now - (rc or 0) >= (RC_MLADI_S if clan else RC_POPIS_S) and now - (pok or 0) >= RC_ODMOR_S:
             out.append((m, pool, bool(clan)))
     return out[:n]

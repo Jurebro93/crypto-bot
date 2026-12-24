@@ -518,6 +518,7 @@ def page_novi(qs, view="novi", now=None, rows=None, st=None, picks=None):
 # ---------- 19.11.: what the tool follows now (ui/midcaplist) ------------------------------------------------------
 
 EMPTY_ON = "Popis se puni: prvi podaci nakon sljedećeg osvježavanja."
+EMPTY_SKR = "Trenutno nijedan praćeni token nije prošao provjeru."
 EMPTY_OFF = "Popis midcap tokena se trenutno ne puni: sakupljač je isključen."
 DUGO_LINK = ('<p class="ms-hint r-pri" style="margin-top:14px"><a class="ms-acc" href="/dugorocno">Dugoročni</a>: stariji tokeni '
              's ocjenom preživljavanja, poseban popis.</p>')
@@ -578,6 +579,8 @@ def answer(d, now=None):
     # 8.12. (audit app-a-8): the total is what the two tabs show, so the parts always add up (a token that fell
     # under 2 M $ and waits out its day is on neither tab); the tokens the quality gate hides are not in d at all
     n = n15 + n2 if ("n15" in d or "n2" in d) else len(toks)
+    if not toks and d.get("skriveni"):
+        return EMPTY_SKR
     if not toks or not n:
         return EMPTY_ON if _collector_on() else EMPTY_OFF
     s = (f"Pratimo {R.num(n)} {plural(n, 'token', 'tokena', 'tokena')}: {R.num(n15)} vrijedi 15 M $ ili više, "
@@ -982,7 +985,7 @@ def page(qs, now=None, d=None, raspon=None):
                      f'Skokova drugih tokena, koje ne prikazujemo: {R.num(sk)}.</p>')
         empty = (f"Nijedan token koji je prošao provjeru nije skočio u zadnjih {midcaplist.PUMP_LIST_DAYS} dana." if sk else
                  f"U zadnjih {midcaplist.PUMP_LIST_DAYS} dana nijedan praćeni token nije skočio."
-                 if toks else "Još nema skokova: prvo se mora napuniti popis tokena.")
+                 if toks else EMPTY_SKR if d.get("skriveni") else "Još nema skokova: prvo se mora napuniti popis tokena.")
     elif tab == "novi":
         from kvaliteta import zdravlje as Z
         items = [mid_row(x, note=(_starost(rod, now), Z.ZASTO[zasto][0])).replace('class="mc-r mc-5', 'class="mc-r mc-5 mc-nov', 1)

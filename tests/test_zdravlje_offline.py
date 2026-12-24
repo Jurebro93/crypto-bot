@@ -139,8 +139,8 @@ class Pravilo(unittest.TestCase):
              ("VICPAY", 6.69e6, 750, 91956, 84190, None, 0, 4, 4, "po_vlasniku"),
              ("COIN", 2.31e6, 1124, 23516, 23522, None, 0, 6, 242, "malo_trgovaca"),
              ("BLACKCOIN", 4.70e6, 614, 5127, 5218, None, 0, 1, 1, None),      # hardly trades: no organic buying says nothing
-             ("ARX", 42.45e6, 4064, 47449, 47449, 20.8, 39.7, 10, 34, None),
-             ("BIRB", 24.6e6, 16343, 4e5, 4e5, 1.9, 44.6, 18, 1210, None),
+             ("ARX", 42.45e6, 4064, 47449, 47449, 19.9, 0, 3, 8, None),        # 24.12. 00:14: verified by Jupiter
+             ("BIRB", 24.6e6, 16343, 4e5, 4e5, 1.9, 0, 15, 1260, None),
              ("IDLE", 10.6e6, 5096, 1e5, 1e5, 17.5, 0, 17, 443, None),
              ("BC", 97e6, 49043, 1e5, 1e5, None, 0, 5, 11, None),
              ("Ban", 40.4e6, 28788, 1e5, 1e5, 27, 0, 6, 127, None),
@@ -149,6 +149,7 @@ class Pravilo(unittest.TestCase):
     def test_stari_samo_kad_se_dva_znaka_poklope(self):
         for ime, mc, vl, kup, prod, org, ocj, trg1, tx1, drugi in self.STARI:
             t = jup(WIF, ime, 300, ocj, kup, org, mcap=mc, holders=vl, trg1=trg1, tx1=tx1, prod=prod, top=99)
+            t["isVerified"] = ime in ("ARX", "BIRB")
             p = Z.presudi(cinj(t, None), NOW)
             self.assertEqual((ime, p.ishod, p.znakovi), (ime, Z.NEZDRAV, ("bez_kupaca", drugi)) if drugi else (ime, Z.ZDRAV, ()))
         # three readings in a row, from the very first one on; without a new reading nothing moves
@@ -163,6 +164,23 @@ class Pravilo(unittest.TestCase):
         for h, ocek in ((1, Z.NEZDRAV), (8, Z.ZDRAV)):
             s = Z.korak(s, {**dobar, "jup_ts": NOW + h * H}, NOW + h * H)
             self.assertEqual(s["ishod"], ocek)
+
+    def test_star_s_jednakim_novcanicima(self):
+        # a clone run on a token bonded 90 days ago, too small for the other signs: value 3.2 M$, little trading
+        t = jup(WIF, "KLON", 90, 0, 9000, mcap=3.2e6, holders=2500)
+        p = Z.presudi(cinj(t, RC_GTFS), NOW)
+        self.assertEqual((p.ishod, p.kod, p.znakovi), (Z.NEZDRAV, Z.NAMJESTENO, ("jednaki", "bez_kupaca")))
+        self.assertEqual(Z.korak({}, cinj(t, RC_GTFS), NOW)["ishod"], Z.NEZDRAV)              # at once
+        for c in (cinj(t), cinj(t, None), cinj({**t, "isVerified": True}, RC_GTFS), cinj(t, RC_GTFS, udio=0.2, ocjena=60.0)):
+            self.assertEqual(Z.presudi(c, NOW).ishod, Z.ZDRAV)
+
+    def test_malo_obicnih_kupaca_ceka(self):
+        # the smaller clones of 23.12. with varied balances and organic buying just over the line
+        for ime, mc, vl, kup, org in (("HWEN1N", 3.2e6, 2100, 17000, 19), ("UOF", 3.9e6, 2300, 10000, 11), ("FCR", 4.1e6, 2000, 1e5, 550)):
+            p = Z.presudi(cinj(jup(NOVI, ime, 3, 0, kup, org, mcap=mc, holders=vl)), NOW)
+            self.assertEqual((ime, p.ishod, p.kod), (ime, Z.NEPROVJEREN, Z.MALO_KUPACA))
+        for k in ({"ocjena": 60.0}, {"udio": 0.02}, {"mcap": 5e5}, {"vlasnici": 9000}, {"udio": None}):
+            self.assertEqual(Z.presudi(cinj(jup(NOVI, "x", 3, 0, 1e5, 550, mcap=4.1e6, holders=2000), **k), NOW).ishod, Z.ZDRAV, k)
 
     def test_prerusena_manja_kopija(self):
         # NBC of 23.12. with varied balances and a little organic buying: the value per holder still speaks
@@ -409,6 +427,29 @@ class Prolaz(Baza):
         # a month later, with Jupiter down: that it is an old coin still holds, the others are unchecked
         self.prolaz(OSError("429"), NOW + 32 * D)
         self.assertEqual(Z.skriveni([trump, bot, nov, nema], now=NOW + 32 * D), {nov: Z.NEPROVJERENO, nema: Z.NEPROVJERENO})
+
+    def test_stari_poziv_s_losim_ocitanjem_pita_se_svaki_dan(self):
+        self.standard()
+        dobar, los = mint(20), mint(21)
+        p = self._kol([(dobar, 3, "call"), (los, 3, "call")])
+        ctm = jup(los, "CTM", 267, 0, 138624, mcap=53.78e6, holders=1829)
+        with mock.patch.object(pregledsvjeze, "paths", return_value=p):
+            self.prolaz([jup(dobar, "MIRAN", 700, 60, 900, 200, mcap=5e7), ctm], NOW + 600)     # a day without trading
+            self.assertEqual(Z.skriveni([dobar, los], now=NOW + 600), {dobar: vrata.BEZ_TRGOVANJA})
+            for d in (1, 2, 3):
+                self.prolaz([jup(dobar, "MIRAN", 700, 60, 4e6, 9e5, mcap=5e7), ctm], NOW + 600 + d * 25 * H)
+        self.assertEqual(Z.skriveni([dobar, los], now=NOW + 600 + 75 * H), {los: Z.NAMJESTENO})
+
+    def test_mladi_iz_poziva_ceka_u_redu_dan(self):
+        self.standard()
+        ms = [mint(i) for i in range(20, 40)]
+        with mock.patch.object(pregledsvjeze, "paths", return_value=self._kol([(m, 3, "call") for m in ms])):
+            self.prolaz([jup(m, "x", 10, 60, 5e5, 1e5) for m in ms], NOW + 600)
+        for k in range(10):                          # two reports a pass, long after the 20 minutes
+            for m, _p, _c in provjera.rc_red(self.con, NOW + 2 * H + k * 90, 2):
+                provjera.zapisi_rc(self.con, m, RC_OK, NOW + 2 * H + k * 90)
+        self.con.commit()
+        self.assertEqual(Z.skriveni(ms, now=NOW + 3 * H), {})
 
     def test_mjesta_za_stare_pozive(self):
         with mock.patch.object(provjera, "pozivi", return_value=[f"P{i}" for i in range(900)]):
@@ -694,6 +735,44 @@ class Stranice(Baza):
         self.assertIn("kupnja je zaključana", h)
         for x in ("data-buy>", "Pouzdanost ", "kako je dobio ocjenu", "how it got its grade"):
             self.assertNotIn(x, h[o:h.index("tkp-mk")] if x == "Pouzdanost " else h)
+
+    def test_prolazna_provjera_ruga_nije_pohvala(self):
+        from ui import provjeraruga
+        rug = {"symbol": "S", "verdict": "PROLAZI", "score": 0, "ts": NOW, "mint": GTFS, "checked_at": NOW, "data": {}}
+        top = {"token": GTFS, "verdict": "prolazi", "ts": NOW}
+        with mock.patch("ui.topcheckui.check_rows", side_effect=lambda t: [("RugCheck", "bez rizika", "")] if t else []), \
+                mock.patch("ui.topcheckui.rug_rows", return_value=[("RugCheck", "bez rizika", "")]):
+            for t, r, x in ((top, rug, "Prolazi sve provjere"), (None, rug, "Prolazi rug filter")):
+                self.assertIn(x, pages._rug_html(t, r, NOW))
+                h = pages._rug_html(t, r, NOW, True)
+                self.assertNotRegex(h, "Prolazi|ms-dot good")
+                for y in ("Ove provjere ne gledaju tko trguje tokenom", "bez rizika", "lang=en"):
+                    self.assertIn(y, h)
+            self.assertIn("Odbačen", pages._rug_html(None, {**rug, "verdict": "ODBAČEN"}, NOW, True))
+        self.standard()
+        with mock.patch.object(provjeraruga, "zadnje", return_value=[rug, {**rug, "mint": NOVI}]):
+            h = provjeraruga._list(NOW)
+        self.assertEqual(h.count("nije prošao provjeru"), 1)
+        self.assertLess(h.index("nije prošao provjeru"), h.index(NOVI))
+
+    def test_javni_api(self):
+        from ui import javniapi as A
+        self.standard()
+        with mock.patch("ui.mcpapi._hygiene", side_effect=lambda rows, *a, **k: ([{**rows[0], "rug_verdict": "ok"}], [])):
+            for m, risk, reasons in ((GTFS, "caution", ["the trading looks staged"]), (NOVI, "low_risk", [])):
+                with mock.patch.object(A, "_record", return_value={}):
+                    _c, out = A.token_result(m, False, market={"mcap": 5e6, "liq": 4e5})
+                self.assertEqual((out["risk"], out["reasons"]), (risk, reasons))
+        self.assertEqual([r["token"] for r in A._bez_nezdravih([{"token": GTFS}, {"token": NOVI}])], [NOVI])
+
+    def test_svi_skriveni_ne_kaze_da_se_popis_ne_puni(self):
+        self.clan(1, GTFS, "GTFS", 168e6, 1.2)
+        self.prolaz([gtfs()], rc={GTFS: RC_GTFS})
+        for t in ("najveci", "skok"):
+            h = tokens.page({"t": t}, NOW)[1]
+            self.assertIn("Trenutno nijedan praćeni token nije prošao provjeru.", h)
+            self.assertNotRegex(h, "ne puni|se puni|mora napuniti")
+            self.assertIn("No tracked token has passed our check right now.", self.prijevod(h))
 
     def test_vrata_na_stranici(self):
         self.clan(5, NOVI, "BOBO", dana=400, kod=vrata.BEZ_TRGOVANJA)
