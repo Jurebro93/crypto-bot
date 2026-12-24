@@ -11,6 +11,10 @@ AI, nothing paid. Network: ONE request an hour (Binance spot 1 h candles with th
   Coinbase gap    snap "coinbase"; only against its own median of the days before (its level is shifted by USDT)
 A source that is missing or late becomes None and the card says so; nothing is filled in.
 
+24.12. (vlasnik: "Treba svaki dan gledati skok ili pad i od čega je"): the card always tells the LAST 24 HOURS. A sudden
+move that began in them is told as a move ("mv"); otherwise the whole 24 hours are ("day": up, down or calm), and "days"
+holds the last finished days and what carried each.
+
 build() is pure (tests): the numbers and the verdict's name, no words. The words are in ui/btcminuta.py. The past
 ("what came next") comes from the committed btc_povijest.json (makrosit/btcpovijest.py, the same find_events), and by the
 kind of move from btc_vrste.json (makrosit/btcvrste.py): past() and scale(), also pure.
@@ -24,7 +28,12 @@ import statistics as st
 from makrosit import btcpovijest as P
 
 H, D = 3600, 86400
-LOOK_H = 36            # the window the card looks at
+LOOK_H = 36            # the window of the measured history (makrosit/btcvrste.py)
+DAY_H = 24             # the window of the card (24.12., vlasnik: every day, not the jump of the day before yesterday)
+DAYS = 7               # finished days in the list "day by day"
+DAY_MIN = 0.01         # a whole day that changed by less is calm (the usual day of the last year: 1.2 %)
+DAY_SPOT = 0.04        # net taker buying of a whole day that counts (half of the days of the last year have more)
+DAY_LIQ_X = 2          # forced closings of a whole day against the usual ones
 SWING_H = 12           # a move without the sudden 3 h start: at most this long from start to extreme
 MOVE_MIN = 0.03        # below this the day is calm
 SPOT_STRONG, SPOT_WEAK = 0.10, 0.04      # net taker buying as a share of the volume
@@ -89,12 +98,20 @@ def past(d, v=None):
     return {**out, "base": "all", "few": x["wide"][k]["n"] if k else None, **x["big"]["all"]}
 
 
+STEP = {"leverage": 1, "squeeze": 2, "closing": 2, "mixed": 3, "spot": 5}
+
+
+def sign_of(d):
+    """1 / -1: the direction the card tells (a sudden move, else the last 24 hours); 0 on a calm day."""
+    return (d.get("mv") or d.get("day") or {}).get("sign", 0)
+
+
 def scale(d):
     """(step, word) for the picture "leverage ... spot": step 1 (leverage) to 5 (spot), None when it cannot be told; word:
     the verdict's name, on a calm day what carried its 24 hours ("spot_up", "spot_dn", either
     with "_big" when it is strong, "lev", "both", "none")."""
     if d["kind"] != "calm":
-        return {"leverage": 1, "squeeze": 2, "mixed": 3, "spot": 5}.get(d["kind"]), d["kind"]
+        return STEP.get(d["kind"]), d["kind"]
     s, oi = d["spot"], d.get("oi")
     lev = bool(oi and oi["now"] >= OI_UP)
     if s["size"] == "none":
@@ -163,13 +180,13 @@ def _live_event(done, s, w, sign):
     return next((i for i in range(s, min(w + P.W, len(done))) if P.sudden(done, i, sign)), None)
 
 
-def find_move(K, now):
+def find_move(K, now, look=LOOK_H):
     """The move the card tells, or None on a calm day: {"sign", "s" start, "w" the extreme within SWING_H hours of the
     start (what carried the move is measured over s..w), "e" the extreme until now (only the price line and the past),
-    "ev" the hour it became sudden or None}. It is the largest move of the last LOOK_H hours, unless a later one the
+    "ev" the hour it became sudden or None}. It is the largest move of the last `look` hours, unless a later one the
     other way is larger or went well past its start. A move merely given back stays, and the card says so first."""
     done = [r for r in K if r[0] + H <= now]
-    lo = max(0, next((i for i, r in enumerate(K) if r[0] > now - LOOK_H * H), len(K)) - P.W + 1)
+    lo = max(0, next((i for i, r in enumerate(K) if r[0] > now - look * H), len(K)) - P.W + 1)
     cur, frm, signs = None, lo, (1, -1)
     while True:
         b = _swing(K, lo, frm, signs)
@@ -234,7 +251,7 @@ def _liq(liq, t0, t1):
             "times_short": times(sh, us), "partial": not heard & set(LIQ_BIG)}
 
 
-def _judge_liq(lq, sign):
+def _judge_liq(lq, sign, much=LIQ_X):
     """Adds "size" (few / some / much), of the side that pushes the price or of both on a calm day, and "forced": much
     AND mostly that side. None instead of "few" when only the small exchange was heard."""
     if not lq:
@@ -242,7 +259,7 @@ def _judge_liq(lq, sign):
     tot = lq["long"] + lq["short"]
     side, times = ((lq["short"], lq["times_short"]) if sign > 0 else (lq["long"], lq["times_long"]) if sign < 0
                    else (tot, lq["times"]))
-    big, odd = side >= LIQ_MIN, times is None or times >= LIQ_X
+    big, odd = side >= LIQ_MIN, times is None or times >= much
     size = "much" if big and odd else "some" if big or (odd and times is not None) else "few"
     if lq["partial"] and size != "much":
         return None
@@ -272,6 +289,53 @@ def _verdict(sign, spot, oi, liq):
     if lev:
         return "leverage"
     return "nodata" if waits else "unclear"
+
+
+def _whole(rows, sign, oi, liq):
+    """What carried a whole day, by the day's own limits: spot, leverage (new bets), squeeze (forced), closing (bets were
+    closed, nobody was seen to be forced), mixed, unclear or nodata."""
+    if oi is None and liq is None:
+        return "nodata"
+    s = (_flow(rows)[1] or 0) * sign >= DAY_SPOT
+    sq, chg = bool(liq and liq["forced"]), oi["now"] if oi else 0
+    if s:
+        return "mixed" if sq or chg >= OI_UP else "spot"
+    return "squeeze" if sq else "leverage" if chg >= OI_UP else "closing" if chg <= -OI_UP else "unclear"
+
+
+def day_row(rows, oi, liq):
+    """One day of the list: {"t", "chg", "sign", "kind", "sq", "turn"}. The day's sudden part tells what carried it when
+    it has one (the same limits as the card), else the whole day. turn: a calm day that went far and came back."""
+    t0, t1 = rows[0][0], rows[-1][0]
+    o, end = rows[0][1], t1 + H
+    chg = rows[-1][4] / o - 1
+    sign = (chg > 0) - (chg < 0) if abs(chg) >= DAY_MIN else 0
+    out = {"t": t0, "chg": chg, "sign": sign, "kind": "calm", "sq": False, "turn": 0}
+    if not sign:
+        up, dn = max(r[2] for r in rows) / o - 1, 1 - min(r[3] for r in rows) / o
+        out["turn"] = 0 if max(up, dn) < MOVE_MIN else 1 if up >= dn else -1
+        return out
+    known = {t: v for t, v in oi.items() if t <= end}
+    b = _swing(rows, 0, 0, (sign,))
+    if b:
+        s = b[2]
+        w = _ext(rows, s, s + SWING_H, sign)
+        lq = _judge_liq(_liq(liq, rows[s][0], rows[w][0]), sign)
+        k = _verdict(sign, _flow(rows[s:w + 1])[1] or 0, _oi(known, rows[s][0], rows[w][0] + H, end), lq)
+        if k not in ("unclear", "nodata"):
+            return {**out, "kind": k, "sq": bool(lq and lq["forced"])}
+    lq = _judge_liq(_liq(liq, t0, t1), sign, DAY_LIQ_X)
+    return {**out, "kind": _whole(rows, sign, _oi(known, t0, end, end), lq), "sq": bool(lq and lq["forced"])}
+
+
+def day_rows(K, oi, liq):
+    """The last DAYS finished UTC days and today so far (from its third hour), the newest first. "part": today."""
+    by = {}
+    for r in K:
+        by.setdefault(r[0] // D, []).append(r)
+    last = K[-1][0] // D
+    out = [{**day_row(by[last], oi, liq), "part": True}] if len(by[last]) >= 3 else []
+    return out + [{**day_row(by[k], oi, liq), "part": False} for k in range(last - 1, last - 1 - DAYS, -1) if len(by.get(k, ())) == 24]
 
 
 def _hist(mv, K, now, price):
@@ -305,14 +369,16 @@ def build(K, now, oi=None, liq=None, fund=None, prem=None, ma200=None):
     oi = {t: v for t, v in (oi or {}).items() if t <= now}
     prem = [(t, v) for t, v in prem or [] if t <= now]
     price = K[-1][4]
-    mv = find_move(K, now)
+    mv = find_move(K, now, DAY_H)
     out = {"ts": int(now), "price": price, "ma200": ma200,
-           "fund": fund, "pts": [[r[0], r[4]] for r in K if r[0] > now - LOOK_H * H]}
+           "fund": fund, "pts": [[r[0], r[4]] for r in K if r[0] > now - DAY_H * H],
+           "chg24": price / K[-(24 if now - K[-1][0] >= H / 2 else 25)][1] - 1, "days": day_rows(K, oi, liq or {})}
     rng = [max(r[2] for r in K[i - 24:i]) / min(r[3] for r in K[i - 24:i]) - 1
            for i in range(len(K), max(24, len(K) - 30 * 24), -24)]
     out["range"], out["range_n"] = st.median(rng), len(rng)
     sign = mv["sign"] if mv else 0
-    s, w = (mv["s"], mv["w"]) if mv else (len(K) - 24, len(K) - 1)
+    # without one the last 24 hours, from the hour's start nearest to 24 hours ago
+    s, w = (mv["s"], mv["w"]) if mv else (len(K) - (24 if now - K[-1][0] >= H / 2 else 25), len(K) - 1)
     t0, t1 = K[s][0], K[w][0]
     net, share, usd = _flow(K[s:w + 1])
     share = share or 0.0
@@ -323,10 +389,16 @@ def build(K, now, oi=None, liq=None, fund=None, prem=None, ma200=None):
     d = _prem(prem, t0, t1)
     if d is not None:
         out["prem"] = "up" if d >= PREM_DIFF else "down" if d <= -PREM_DIFF else "same"
-    out["liq"] = lq = _judge_liq(_liq(liq or {}, t0, t1), sign)
-    if not mv:
-        out.update(kind="calm", mv=None, kept=None, hist=None, why=None, past=None)
+    lq = _liq(liq or {}, t0, t1)
+    if not mv:       # no sudden move: the whole 24 hours, up, down or calm
+        chg = price / K[s][1] - 1
+        sign = (chg > 0) - (chg < 0) if abs(chg) >= DAY_MIN else 0
+        out["liq"] = _judge_liq(lq, 0, DAY_LIQ_X)
+        side = _judge_liq(lq, sign, DAY_LIQ_X) if sign else None
+        out["day"] = {"sign": sign, "chg": chg, "p0": K[s][1], "t0": t0, "forced": bool(side and side["forced"])}
+        out.update(kind=_whole(K[s:], sign, out["oi"], side) if sign else "calm", mv=None, kept=None, hist=None, why=None, past=None)
         return out
+    out["liq"] = lq = _judge_liq(lq, sign)
     e = mv["e"]
     ext = K[e][2] if sign > 0 else K[e][3]
     out["mv"] = {"sign": sign, "t0": t0, "p0": K[s][1], "t1": K[e][0], "p1": ext, "pct": ext / K[s][1] - 1,
@@ -347,7 +419,7 @@ def read_oi(con, K, now):
     px = {r[0]: r[1] for r in K}
     try:
         rows = con.execute("SELECT hour, oi FROM lk_h WHERE sym='BTC' AND oi > 0 AND hour BETWEEN ? AND ?",
-                           (int(now - 3 * D), int(now))).fetchall()
+                           (int(now - (DAYS + 2) * D), int(now))).fetchall()
     except Exception:  # noqa: BLE001 - no table yet
         return {}
     return {h: v / px[h] for h, v in rows if px.get(h)}

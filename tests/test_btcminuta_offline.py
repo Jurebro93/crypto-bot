@@ -161,18 +161,67 @@ class Choice(unittest.TestCase):
         ks = [rep(path([(.02, .62)] * 3 + [(0, .5)] * k))["kind"] for k in range(30, 45)]
         self.assertEqual(ks, sorted(ks, reverse=True))        # spot ... spot, calm ... calm
 
-    def test_new_high_a_day_later_keeps_the_verdict(self):
+    def test_new_high_much_later_keeps_the_verdict(self):
         jump = [(.02, .62)] * 3
         a = rep(path(jump + [(0, .5)] * 6), liq=liq())
         q = liq()
-        q["h"][T0 + (N - 27) * H]["binance"] = (3e5, 60e6)
-        b = rep(path(jump + [(0, .5)] * 24 + [(.003, .5)]), liq=q)
+        q["h"][T0 + (N - 21) * H]["binance"] = (3e5, 60e6)
+        b = rep(path(jump + [(0, .5)] * 18 + [(.003, .5)]), liq=q)
         self.assertEqual((a["kind"], b["kind"]), ("spot", "mixed"))
         self.assertAlmostEqual(a["spot"]["btc"], b["spot"]["btc"], 3)
         self.assertEqual(b["mv"]["t1"], T0 + (N - 1) * H)     # the price line does tell the new high
         self.assertGreater(b["liq"]["times_short"], 10)
         self.assertAlmostEqual(b["kept"], 1.0, 2)
         self.assertIn("Je li kupnja ostala?", words(b, "hr"))
+
+    def test_yesterdays_jump_leaves_the_card_after_a_day(self):
+        """24.12. (vlasnik): the card must not hold the jump of the day before yesterday."""
+        K = path([(.03, .62)] * 3 + [(0, .5)] * 27)
+        d = rep(K)
+        self.assertEqual((d["mv"], d["kind"], d["day"]["sign"]), (None, "calm", 0))
+        self.assertNotIn("skočio jer", words(d, "hr"))
+        jumped = [r for r in d["days"] if r["sign"]]
+        self.assertEqual([(r["sign"], r["kind"]) for r in jumped], [(1, "spot")])    # it stays in the list of days
+        self.assertIn("prava kupnja (spot)", words(d, "hr"))
+
+    def test_a_slow_day_has_a_direction_and_a_reason(self):
+        def day(c, b, **kw):
+            return rep(path([(c / 26, b)] * 26), **kw)
+        flat = {T0 + i * H: 100000 for i in range(N)}
+        for c, b, kw, kind, say in (
+                (.02, .56, {"oi": flat}, "spot", "porastao 1,9 % jer su ga ljudi stvarno kupovali"),
+                (-.02, .44, {"oi": flat}, "spot", "pao 1,9 % jer su ga ljudi stvarno prodavali"),
+                (.02, .5, {"oi": {t: 100000 * (1 + .04 * max(0, i - N + 26) / 26) for i, t in enumerate(flat)}}, "leverage", "novih oklada"),
+                (-.02, .5, {"oi": {t: 100000 * (1 - .04 * max(0, i - N + 26) / 26) for i, t in enumerate(flat)}}, "closing", "zatvarale"),
+                (.02, .5, {"oi": flat}, "unclear", "nijedan razlog se ne ističe"),
+                (.02, .5, {"oi": {}, "liq": {}}, "nodata", "nemamo dovoljno podataka")):
+            d = day(c, b, **kw)
+            self.assertEqual((d["mv"], d["kind"], d["day"]["sign"]), (None, kind, 1 if c > 0 else -1), say)
+            self.assertIn(say, words(d, "hr"))
+            self.assertIn("last 24 hours Bitcoin " + ("rose" if c > 0 else "fell"), words(d, "en"))
+
+    def test_forced_selling_of_a_whole_day(self):
+        q = liq()
+        for h in range(N - 20, N - 4):
+            q["h"][T0 + h * H]["binance"] = (6e6, 3e5)
+        d = rep(path([(-.02 / 26, .5)] * 26), liq=q, oi={T0 + i * H: 100000 for i in range(N)})
+        self.assertEqual(d["kind"], "squeeze")
+        self.assertIn("morali prodati", words(d, "hr"))
+        self.assertIn("Prisilne prodaje", words(d, "hr"))
+
+    def test_day_by_day(self):
+        d = rep(candles(1, .62))
+        self.assertEqual([r["part"] for r in d["days"]], [True] + [False] * B.DAYS)
+        self.assertEqual([r["t"] for r in d["days"]], [NOW // B.D * B.D - k * B.D for k in range(B.DAYS + 1)])
+        self.assertIn("Danas dosad", words(d, "hr"))
+        self.assertIn("U zadnja 24 sata ukupno: +4,8 %", words(d, "hr"))
+        self.assertNotIn("Danas dosad", words(d, "hr", NOW + 18 * H if (NOW + 18 * H) // B.D != NOW // B.D else NOW + B.D))
+        up = [(0, .5)] * (24 + NOW // H % 24 + 1)              # yesterday: up 4 % and all the way back
+        up[2], up[9] = (.04, .5), (1 / 1.04 - 1, .5)
+        r = rep(path(up))["days"][1]
+        self.assertEqual((r["sign"], r["kind"], r["turn"]), (0, "calm", 1))
+        old = {k: v for k, v in d.items() if k != "days"}      # a report stored before 24.12.
+        self.assertNotIn("Dan po dan", words(old, "hr"))
 
     def test_why_no_history(self):
         self.assertEqual(rep(path([(.03, .62)] * 2))["why"], "forming")
@@ -199,7 +248,7 @@ class Forced(unittest.TestCase):
         self.assertEqual((d["kind"], d["liq"]["size"]), ("calm", "much"))
         self.assertIn("neobično mnogo oklada (barem", words(d, "hr"))
         self.assertIn("silom zatvorile malo", words(rep(candles(), liq=liq(ex=("binance",))), "hr").replace(
-            "dio oklada (barem 14 mil. $), ne neobično mnogo", "malo"))
+            "dio oklada (barem 15 mil. $), ne neobično mnogo", "malo"))
 
     def test_only_the_small_exchange_heard(self):
         off = ("binance", "bybit")

@@ -17,6 +17,7 @@ from makrosit.tumac import num, pct, price, usd
 from ui.html import esc
 
 LATE, HIDE = 3 * 3600, 12 * 3600
+DOW = ("pon", "uto", "sri", "čet", "pet", "sub", "ned")
 FLAT = 0.06            # the chart is at least this much of the price high
 GLASS = "https://www.coinglass.com/"
 ICON = {"g": "✓", "y": "!", "r": "✕", "n": "?"}
@@ -57,6 +58,11 @@ stroke-linejoin:round;color:var(--k);background:color-mix(in srgb,var(--k) 15%,t
 .bm-sc .en b{display:block;font-weight:700}.bm-sc .en span{color:var(--mut);font-size:13px}.bm-sc .en span+span{text-align:right}
 .bm-sc .en b{color:var(--fg);font-size:14px}
 @media(min-width:700px){.bm-q{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:14px 18px}.bm-q .bd{font-size:24px}}
+.bm ul.bm-d{list-style:none;margin:4px 0 6px;padding:0;max-width:560px}
+.bm-d li{display:grid;grid-template-columns:104px 66px minmax(0,1fr);gap:0 10px;align-items:baseline;margin:0;padding:7px 0;border-top:1px solid var(--line);font-size:14.5px;line-height:1.35}
+.bm-d .d{color:var(--mut)}.bm-d b{text-align:right;font-weight:700}.bm-d .up{color:var(--good,#16a34a)}.bm-d .dn{color:var(--bad,#dc2626)}.bm-d .ca{color:var(--mut)}
+.bm-d .w{position:relative;padding-left:16px}.bm-d .w::before{content:"";position:absolute;left:0;top:.38em;width:9px;height:9px;border-radius:3px;background:var(--k)}
+.bm-d .k-s{--k:var(--acc2,#0fb5a0)}.bm-d .k-l{--k:var(--warn,#d97706)}.bm-d .k-b{--k:var(--acc)}.bm-d .k-n{--k:color-mix(in srgb,var(--mut) 45%,transparent)}
 .bm ul.bm-s{list-style:none;margin:10px 0 0;padding:0}
 .bm-s li{margin:0;padding:0;border-top:1px solid var(--line)}
 .bm .bm-s details{margin:0;padding:0;border:0}
@@ -113,7 +119,30 @@ T = {
               "{w} je Bitcoin pao, ali još nemamo dovoljno podataka da kažemo zašto."),
    "gone": ("Bitcoin je skočio, pa sve vratio.", "Bitcoin je pao, pa sve nadoknadio."),
    "nearly": ("Bitcoin je skočio, pa gotovo sve vratio.", "Bitcoin je pao, pa gotovo sve nadoknadio."),
-   "calm": "Miran dan: Bitcoin nije napravio veliki pokret."},
+   "calm": "Miran dan: Bitcoin se u zadnja 24 sata jedva pomaknuo{x}."},
+  "dhead": {
+   "spot": ("U zadnja 24 sata Bitcoin je porastao {x} jer su ga ljudi stvarno kupovali.", "U zadnja 24 sata Bitcoin je pao {x} jer su ga ljudi stvarno prodavali."),
+   "leverage": ("U zadnja 24 sata Bitcoin je porastao {x}, uglavnom zbog novih oklada s posuđenim novcem.",
+                "U zadnja 24 sata Bitcoin je pao {x}, uglavnom zbog novih oklada s posuđenim novcem."),
+   "squeeze": ("U zadnja 24 sata Bitcoin je porastao {x}, najviše zato što su oni koji su se kladili na pad morali kupiti natrag.",
+               "U zadnja 24 sata Bitcoin je pao {x}, najviše zato što su oni koji su se kladili na rast morali prodati."),
+   "closing": ("U zadnja 24 sata Bitcoin je porastao {x} dok su se oklade s posuđenim novcem zatvarale.",
+               "U zadnja 24 sata Bitcoin je pao {x} dok su se oklade s posuđenim novcem zatvarale."),
+   "mixed_sq": ("U zadnja 24 sata Bitcoin je porastao {x} jer su ga ljudi stvarno kupovali. Pogurali su ga i oni koji su se kladili na pad, pa su morali kupiti natrag.",
+                "U zadnja 24 sata Bitcoin je pao {x} jer su ga ljudi stvarno prodavali. Gurnuli su ga i oni koji su se kladili na rast, pa su morali prodati."),
+   "mixed_lev": ("U zadnja 24 sata Bitcoin je porastao {x} jer su ga ljudi stvarno kupovali. Pogurale su ga i nove oklade s posuđenim novcem.",
+                 "U zadnja 24 sata Bitcoin je pao {x} jer su ga ljudi stvarno prodavali. Gurnule su ga i nove oklade s posuđenim novcem."),
+   "unclear": ("U zadnja 24 sata Bitcoin je porastao {x}, ali nijedan razlog se ne ističe.", "U zadnja 24 sata Bitcoin je pao {x}, ali nijedan razlog se ne ističe."),
+   "nodata": ("U zadnja 24 sata Bitcoin je porastao {x}, ali nemamo dovoljno podataka da kažemo zašto.",
+              "U zadnja 24 sata Bitcoin je pao {x}, ali nemamo dovoljno podataka da kažemo zašto.")},
+  "dline": "{n} {p}, a 24 sata prije toga bio je {p0}.",
+  "chg24": "U zadnja 24 sata ukupno: {x}.",
+  "days": "Dan po dan", "today": "Danas dosad",
+  "days_n": "Dan počinje u {h}, kao na burzama. Mirno znači promjena manja od 1 %.",
+  "dw": {"spot": ("prava kupnja (spot)", "prava prodaja (spot)"), "leverage": ("nove oklade (leverage)",) * 2,
+         "squeeze": ("prisilna kupnja (leverage)", "prisilna prodaja (leverage)"), "closing": ("zatvaranje oklada (leverage)",) * 2,
+         "mixed": ("kupnja i leverage", "prodaja i leverage"), "unclear": ("razlog nije jasan",) * 2, "nodata": ("nema dovoljno podataka",) * 2,
+         "calm": ("mirno", "skočio pa se vratio", "pao pa se vratio")},
   "day": (("Danas rano ujutro", "Jutros", "Danas popodne", "Večeras"),
           ("Jučer rano ujutro", "Jučer ujutro", "Jučer popodne", "Jučer navečer"),
           ("Prekjučer rano ujutro", "Prekjučer ujutro", "Prekjučer popodne", "Prekjučer navečer")),
@@ -124,7 +153,7 @@ T = {
   "kept_no": ("skok je već nestao.", "pad je već nadoknađen."),
   "now_p": ("Sada je", "U {t} bio je"), "now_w": ("Sada", "Tada"),
   "calm": ("Sada je {p}. U zadnja 24 sata nema ničeg naglog.", "U {t} bio je {p}. U 24 sata prije toga nema ničeg naglog."),
-  "start": "početak", "top": "vrh", "bottom": "dno", "now": "sada", "chart": "Cijena Bitcoina u zadnjih 36 sati",
+  "start": "početak", "top": "vrh", "bottom": "dno", "now": "sada", "chart": "Cijena Bitcoina u zadnja 24 sata",
   "key": "Kako ljudi to obično gledaju: ✓ dobro, ! oprez, ✕ loše. To nije dokazan znak za dalje.",
   "miss": "Nema podatka", "miss_d": "Ovaj podatak nemamo, pa ga ne pogađamo.",
   "spot": ("Prava kupnja", "Prava prodaja", "Kupnja i prodaja"),
@@ -184,6 +213,7 @@ T = {
          "mixed_lev": (("Oboje: spot i leverage", "prava kupnja i oklade s posuđenim novcem"), ("Oboje: spot i leverage", "prava prodaja i oklade s posuđenim novcem")),
          "mixed_sq": (("Oboje: spot i leverage", "prava kupnja i prisilna kupnja"), ("Oboje: spot i leverage", "prava prodaja i prisilna prodaja")),
          "squeeze": (("Leverage: prisilna kupnja", "oklade na pad morale su kupiti natrag"), ("Leverage: prisilna prodaja", "oklade na rast morale su prodati")),
+         "closing": (("Leverage: zatvaranje oklada", "oklade s posuđenim novcem su se zatvarale"),) * 2,
          "unclear": (("Nije jasno", "ni spot ni leverage se ne ističe"),) * 2,
          "nodata": (("Nije jasno", "još nemamo dovoljno podataka"),) * 2},
   "bd_calm": ("Miran dan", {"spot_up": "malo više prave kupnje (spot)", "spot_dn": "malo više prave prodaje (spot)",
@@ -258,7 +288,30 @@ T = {
               "{w} Bitcoin fell, but we do not have enough data yet to say why."),
    "gone": ("Bitcoin jumped, then gave it all back.", "Bitcoin fell, then made it all back."),
    "nearly": ("Bitcoin jumped, then gave almost all of it back.", "Bitcoin fell, then made almost all of it back."),
-   "calm": "A calm day: Bitcoin made no big move."},
+   "calm": "A calm day: Bitcoin hardly moved in the last 24 hours{x}."},
+  "dhead": {
+   "spot": ("In the last 24 hours Bitcoin rose {x} because people really bought it.", "In the last 24 hours Bitcoin fell {x} because people really sold it."),
+   "leverage": ("In the last 24 hours Bitcoin rose {x}, mostly on new bets with borrowed money.",
+                "In the last 24 hours Bitcoin fell {x}, mostly on new bets with borrowed money."),
+   "squeeze": ("In the last 24 hours Bitcoin rose {x}, mostly because those who had bet on a fall had to buy back.",
+               "In the last 24 hours Bitcoin fell {x}, mostly because those who had bet on a rise had to sell."),
+   "closing": ("In the last 24 hours Bitcoin rose {x} while bets with borrowed money were being closed.",
+               "In the last 24 hours Bitcoin fell {x} while bets with borrowed money were being closed."),
+   "mixed_sq": ("In the last 24 hours Bitcoin rose {x} because people really bought it. Those who had bet on a fall had to buy back and pushed it too.",
+                "In the last 24 hours Bitcoin fell {x} because people really sold it. Those who had bet on a rise had to sell and pushed it too."),
+   "mixed_lev": ("In the last 24 hours Bitcoin rose {x} because people really bought it. New bets with borrowed money pushed it too.",
+                 "In the last 24 hours Bitcoin fell {x} because people really sold it. New bets with borrowed money pushed it too."),
+   "unclear": ("In the last 24 hours Bitcoin rose {x}, but no reason stands out.", "In the last 24 hours Bitcoin fell {x}, but no reason stands out."),
+   "nodata": ("In the last 24 hours Bitcoin rose {x}, but we do not have enough data to say why.",
+              "In the last 24 hours Bitcoin fell {x}, but we do not have enough data to say why.")},
+  "dline": "{n} {p}, and 24 hours earlier it was {p0}.",
+  "chg24": "Over the last 24 hours in all: {x}.",
+  "days": "Day by day", "today": "Today so far",
+  "days_n": "A day starts at {h}, as on the exchanges. Calm means a change of less than 1%.",
+  "dw": {"spot": ("real buying (spot)", "real selling (spot)"), "leverage": ("new bets (leverage)",) * 2,
+         "squeeze": ("forced buying (leverage)", "forced selling (leverage)"), "closing": ("bets being closed (leverage)",) * 2,
+         "mixed": ("buying and leverage", "selling and leverage"), "unclear": ("no clear reason",) * 2, "nodata": ("not enough data",) * 2,
+         "calm": ("calm", "jumped and came back", "fell and came back")},
   "day": (("Early this morning", "This morning", "This afternoon", "This evening"),
           ("Early yesterday", "Yesterday morning", "Yesterday afternoon", "Yesterday evening"),
           ("Early two days ago", "Two days ago, in the morning,", "Two days ago, in the afternoon,", "Two days ago, in the evening,")),
@@ -269,7 +322,7 @@ T = {
   "kept_no": ("the jump is already gone.", "the fall is already made up."),
   "now_p": ("Now it is", "At {t} it was"), "now_w": ("Now there are", "At that time there were"),
   "calm": ("Now it is {p}. Nothing sudden in the last 24 hours.", "At {t} it was {p}. Nothing sudden in the 24 hours before that."),
-  "start": "start", "top": "top", "bottom": "bottom", "now": "now", "chart": "Bitcoin's price over the last 36 hours",
+  "start": "start", "top": "top", "bottom": "bottom", "now": "now", "chart": "Bitcoin's price over the last 24 hours",
   "key": "How people usually see it: ✓ good, ! careful, ✕ bad. Not a proven signal for what comes next.",
   "miss": "No data", "miss_d": "We do not have this reading, so we do not guess it.",
   "spot": ("Real buying", "Real selling", "Buying and selling"),
@@ -330,6 +383,7 @@ T = {
          "mixed_lev": (("Both: spot and leverage", "real buying and bets with borrowed money"), ("Both: spot and leverage", "real selling and bets with borrowed money")),
          "mixed_sq": (("Both: spot and leverage", "real buying and forced buying"), ("Both: spot and leverage", "real selling and forced selling")),
          "squeeze": (("Leverage: forced buying", "bets on a fall had to buy back"), ("Leverage: forced selling", "bets on a rise had to sell")),
+         "closing": (("Leverage: bets being closed", "bets with borrowed money were being closed"),) * 2,
          "unclear": (("Not clear", "neither spot nor leverage stands out"),) * 2,
          "nodata": (("Not clear", "we do not have enough data yet"),) * 2},
   "bd_calm": ("A calm day", {"spot_up": "a little more real buying (spot)", "spot_dn": "a little more real selling (spot)",
@@ -527,6 +581,9 @@ def signs(d, t, lang, late=False):
         a, b = (q["short"], q["long"]) if sg > 0 else (q["long"], q["short"])
         x = t[k]
         out.append(("g" if k == "liq_few" else "y", t["liq"][i], x[0], x[1 + i].format(u=_usd(a, lang), v=_usd(b, lang))))
+    elif (d.get("day") or {}).get("forced"):
+        a, k = (q["short"], 1) if d["day"]["sign"] > 0 else (q["long"], 2)
+        out.append(("y", t["liq"][k - 1], t["liq_much"][0], t["liq_much"][k].format(u=_usd(a, lang))))
     else:
         tone, word, txt = t["liq_calm"][q["size"]]
         out.append((tone, t["liq"][2], word, txt.format(u=_usd(q["long"] + q["short"], lang))))
@@ -571,17 +628,18 @@ def label_html(d, t):
     """The big answer to "spot or leverage?": the badge (icon + word) and the five steps with the marker."""
     from makrosit import btcminuta as B
     mv = d.get("mv")
-    i = 2 if not mv else 0 if mv["sign"] > 0 else 1
+    g, forced = B.sign_of(d), (d.get("liq") or {}).get("forced") if mv else (d.get("day") or {}).get("forced")
+    i = 0 if g > 0 else 1
     step, word = B.scale(d)
-    if i == 2:
+    if not g:
         head, sub, icon = t["bd_calm"][0], t["bd_calm"][1][word], "c"
     else:
-        k = ("mixed_sq" if (d.get("liq") or {}).get("forced") else "mixed_lev") if word == "mixed" else word
-        (head, sub), icon = t["bd"][k][i], {"spot": "s", "leverage": "l", "mixed": "b", "squeeze": "f"}.get(word, "n")
+        k = ("mixed_sq" if forced else "mixed_lev") if word == "mixed" else word
+        (head, sub), icon = t["bd"][k][i], {"spot": "s", "leverage": "l", "mixed": "b", "squeeze": "f", "closing": "f"}.get(word, "n")
     tone = "n" if step is None else "l" if step < 3 else "b" if step == 3 else "s"
     alt = t["scale"].format(x=t["at"].format(n=step) if step else t["at0"])
     (a, a2), (b, b2) = t["ends"]
-    return (f"<div class='bm-q k-{tone}'><div><p class=q>{esc(t['q'][i])}</p><p class=bd><svg viewBox='0 0 24 24' aria-hidden=true>{_SVG[icon]}</svg>"
+    return (f"<div class='bm-q k-{tone}'><div><p class=q>{esc(t['q'][i if mv else 2])}</p><p class=bd><svg viewBox='0 0 24 24' aria-hidden=true>{_SVG[icon]}</svg>"
             f"<span>{esc(head)}<small>{esc(sub)}</small></span></p></div>"
             f"<div class=bm-sc role=img aria-label='{esc(alt)}'><div class=st>" + "".join(f"<i{' class=on' if n == step else ''}></i>" for n in range(1, 6))
             + f"</div><div class=en><span><b>{esc(a)}</b>{esc(a2)}</span><span><b>{esc(b)}</b>{esc(b2)}</span></div></div></div>")
@@ -656,6 +714,29 @@ def next_html(d, t, lang):
     return head, out + "</details>"
 
 
+def days_html(d, t, lang, now):
+    """The last week day by day: the change and what carried it. "" for a report from before 24.12."""
+    from makrosit import btcminuta as B
+    if not d.get("days"):
+        return ""
+    li = ""
+    for r in d["days"]:
+        c = r["chg"]
+        w = t["dw"][r["kind"]][r["turn"] if r["kind"] == "calm" else 0 if r["sign"] > 0 else 1]
+        st = B.STEP.get(r["kind"])
+        tone = "n" if st is None else "l" if st < 3 else "b" if st == 3 else "s"
+        day = _utc_day(r["t"], lang)
+        li += (f"<li class=k-{tone}><span class=d>{esc(t['today'] if r['part'] and now // 86400 == r['t'] // 86400 else day)}</span>"
+               f"<b class={'up' if r['sign'] > 0 else 'dn' if r['sign'] < 0 else 'ca'}>{esc(pct(c, lang, 1))}</b><span class=w>{esc(w)}</span></li>")
+    note = t["days_n"].format(h=when(d["days"][0]["t"], lang, day=False))
+    return f"<h3>{t['days']}</h3><ul class=bm-d>{li}</ul><p class=bm-m>{esc(note)}</p>"
+
+
+def _utc_day(ts, lang):
+    x = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
+    return f"{DOW[x.weekday()]} {x.day}.{x.month}." if lang == "hr" else f"{x:%a, %b} {x.day}"
+
+
 def how_html(t):
     a, b = t["look"]
     return (f"<details><summary>{t['how']}</summary>"
@@ -668,7 +749,12 @@ def head_text(d, t, lang, now):
     from makrosit import btcminuta as B
     mv, kind = d.get("mv"), d["kind"]
     if not mv:
-        return t["head"]["calm"]
+        g, w = B.sign_of(d), kind
+        if not g:
+            dy = d.get("day")
+            return t["head"]["calm"].format(x=f" ({pct(dy['chg'], lang, 1)})" if dy else "")
+        w = ("mixed_sq" if d["day"]["forced"] else "mixed_lev") if w == "mixed" else w
+        return t["dhead"][w][0 if g > 0 else 1].format(x=pct(abs(d["day"]["chg"]), lang, 1, signed=False))
     i = 0 if mv["sign"] > 0 else 1
     if mv["kept"] <= B.GONE:           # the present first: the move is no longer there
         return t["head"]["gone" if mv["kept"] <= .02 else "nearly"][i]
@@ -697,10 +783,14 @@ def card(lang, d, now=None, hid="", after=""):
         line = t["move"][i].format(a=when(mv["t0"], lang), b=when(end, lang, day=not same), p0=price(mv["p0"], lang),
                                    p1=price(mv["p1"], lang), x=pct(mv["pct"], lang), n=t["now_p"][late].format(t=clock), p=p)
         line += t["kept_no" if k <= .02 else "kept_all" if k >= .97 else "kept"][i].format(k=share(k, lang))
+        if d.get("chg24") is not None:
+            line += " " + t["chg24"].format(x=pct(d["chg24"], lang, 1))
         if d["kind"] != "nodata" and (d.get("oi") is None or d.get("liq") is None or d["liq"]["partial"]):
             line += " " + t["part"]
     else:
-        line = t["calm"][late].format(p=p, t=clock)
+        dy = d.get("day")
+        line = (t["dline"].format(n=t["now_p"][late].format(t=clock), p=p, p0=price(dy["p0"], lang)) if dy else
+                t["calm"][late].format(p=p, t=clock))
     rows = "".join(f"<li><details><summary><span class='i {c}' aria-hidden=true>{ICON[c]}</span><span class=t><span>{esc(lb)}</span>"
                    f"<b>{esc(w)}</b></span></summary><p>{esc(x)}</p></details></li>" for c, lb, w, x in signs(d, t, lang, late))
     v, dot, v2 = head_text(d, t, lang, now).partition(". ")      # the reason big, what helped it smaller
@@ -708,7 +798,7 @@ def card(lang, d, now=None, hid="", after=""):
     past, fold = next_html(d, t, lang)
     return (top + (f"<p class=bm-late>{esc(t['late'].format(t=at))}</p>" if late else "")
             + label_html(d, t) + after
-            + f"<p class=bm-v>{esc(v)}</p>{f'<p class=bm-v2>{esc(v2)}</p>' if v2 else ''}<p>{esc(line)}</p>{market_line(d, t, lang)}<div class=bm-w><div>{chart(d, t, lang, late)}"
+            + f"<p class=bm-v>{esc(v)}</p>{f'<p class=bm-v2>{esc(v2)}</p>' if v2 else ''}<p>{esc(line)}</p>{days_html(d, t, lang, now)}{market_line(d, t, lang)}<div class=bm-w><div>{chart(d, t, lang, late)}"
               f"<ul class=bm-s>{rows}</ul><p class='bm-m bm-key'>{esc(t['key'])}</p></div>"
               f"<div>{past}<div class=bm-f>{fold}{how_html(t)}</div></div></div><p class=bm-m>{t['nfa']}</p>"
             ).replace(" %", "\u00a0%").replace(" $", "\u00a0$")
