@@ -1,7 +1,7 @@
 """One queue for the free Jupiter quotes, and the round trip a visitor asks for (22.12.2026, F2).
 
-run_top.py asks Jupiter for its safety test (is the token sellable) every few minutes; the token page asks when a
-visitor taps "Koliko dobijem natrag?". The free limit is per IP, so both take their turn from one file under the HTTP
+run_top.py asks Jupiter for its safety test (is the token sellable) every few minutes; the token page asks after it
+has opened (the line "Kupnja pa prodaja košta oko ..."). The free limit is per IP, so both take their turn from one file under the HTTP
 gate folder (event_calendar/http.GATE_DIR), whichever process they run in:
   * every quote moves the next free moment by GAP_S;
   * run_top always waits for its turn and gets it; a visitor who would wait over CEKAJ_S gets "busy" and takes no place;
@@ -32,7 +32,7 @@ VISAK = 1.005             # a hair more back than paid is two pools a moment apa
 PAUZA_S, PAUZA_MAX_S = 60, 900
 NIZ_S = 900               # this long after a pause ended, the next refusal is a first one again
 IZNOSI = (100, 500, 1000)
-TTL_S = 60
+TTL_S = 600               # the cost of a way in and out changes slowly (24.12.: every opened token page asks)
 KORISNIK_H, UKUPNO_H = 20, 60          # round trips an hour: one user, all users
 USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 WSOL = "So11111111111111111111111111111111111111112"

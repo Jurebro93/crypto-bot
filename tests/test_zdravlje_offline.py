@@ -713,7 +713,7 @@ class Stranice(Baza):
                   "The trading looks staged", "There is almost no buying by ordinary buyers."):
             self.assertIn(x, h)
             self.assertNotIn(x, dobar)
-        for x in ("data-buy>", "qb-form\"", "Na popisu midcap tokena", "Šansa za skok", "Koliko dobijem natrag"):
+        for x in ("data-buy>", "qb-form\"", "Na popisu midcap tokena", "Šansa za skok", "id=tkx-natrag"):
             self.assertNotIn(x, h)
         self.assertIn("data-buy>", dobar)
         self.assertLess(h.index("tkp-oprez"), h.index("tkp-mk\""))

@@ -200,7 +200,7 @@ class Natrag(unittest.TestCase):
                          [(J.USDC, MINT, "500000000"), (MINT, J.USDC, "450000000")])
         self.pitaj(jup, MINT, 500, "Marko")
         self.assertEqual(len(jup.urls), 2)                      # the minute's cache
-        self.pitaj(jup, MINT, 500, "Ana", now=time.time() + 61)
+        self.pitaj(jup, MINT, 500, "Ana", now=time.time() + J.TTL_S + 1)
         self.assertEqual(len(jup.urls), 4)
 
     def test_bad_input_makes_no_call(self):
@@ -335,8 +335,10 @@ class Natrag(unittest.TestCase):
         jup, t = Jupiter(), time.time()
         with mock.patch.object(J, "mjesto", return_value=0.0):
             for i in range(J.KORISNIK_H):
+                J._MEM.clear()
                 self.assertEqual(self.pitaj(jup, MINT, 100, "Ana", now=t + i * 61)["stanje"], "ok")
             t1 = t + J.KORISNIK_H * 61
+            J._MEM.clear()
             self.assertEqual(self.pitaj(jup, MINT, 100, "Ana", now=t1)["stanje"], "previse")
             self.assertEqual(self.pitaj(jup, MINT, 100, "Marko", now=t1)["stanje"], "ok")
             self.assertEqual(self.pitaj(jup, MINT, 100, "Ana", now=t + 3700)["stanje"], "ok")
@@ -363,28 +365,36 @@ class Natrag(unittest.TestCase):
             self.assertIsNone(re.search(r"^\s*(from|import) trade|PRIVATE_KEY|/swap/v1/swap|JUP_API_KEY", src, re.M))
 
     def test_text(self):
-        with mock.patch.object(http, "get_json", Jupiter()):
-            hr = TP.natrag({"m": MINT, "i": "500"}, "Ana")
-            tok = i18n.LANG.set("en")
-            try:
-                en = TP.natrag({"m": MINT, "i": "500"}, "Ana")
-                krivo = TP.natrag({"m": MINT, "i": "5e9"}, "Ana")
-            finally:
-                i18n.LANG.reset(tok)
-        for x in ("Ako sad kupiš za 500\u00a0$ i prodaš po sadašnjoj cijeni, vrati ti se oko 405\u00a0$.", "Oko 95\u00a0$ ode",
-                  "Nije uračunato: mrežna naknada", "nije prognoza ni financijski savjet"):
+        def oba(r):
+            with mock.patch.object(J, "natrag", **r) as n:
+                hr = TP.natrag({"m": MINT}, "Ana")
+                n.assert_called_with(MINT, TP.ULOG, "Ana")
+                tok = i18n.LANG.set("en")
+                try:
+                    return hr, TP.natrag({"m": MINT}, "Ana")
+                finally:
+                    i18n.LANG.reset(tok)
+        hr, en = oba({"return_value": {"stanje": "ok", "iznos": 100, "natrag": 97.8, "ts": NOW}})
+        self.assertIn("Kupnja pa prodaja košta oko 2,2\u00a0%.</b> Cijena mora narasti barem 2,2\u00a0% da budeš na nuli (za ulog od 100\u00a0$).", hr)
+        self.assertIn("costs about 2.2%.</b> The price must rise by at least 2.2% for you to break even (for a stake of $100).", en)
+        self.assertNotIn("To je puno", hr)
+        hr, en = oba({"return_value": {"stanje": "ok", "iznos": 100, "natrag": 75.0, "ts": NOW}})
+        for x in ("class=w", "oko 25\u00a0%", "barem 33\u00a0%", "To je puno"):
             self.assertIn(x, hr)
-        for x in ("you get about $405 back", "Not included", "not a forecast or financial advice"):
-            self.assertIn(x, en)
-        self.assertIn("We cannot calculate", krivo)
-        with mock.patch.object(J, "natrag", return_value={"stanje": "zauzet"}):
-            self.assertIn("Jupiter je zauzet, probaj za minutu.", TP.natrag({}, None))
-        with mock.patch.object(J, "natrag", side_effect=RuntimeError):
-            self.assertIn("probaj kasnije", TP.natrag({}, None))
+        self.assertIn("That is a lot", en)
+        hr, en = oba({"return_value": {"stanje": "nema_prodaje"}})
+        self.assertIn("ne nalazi gdje bi se ovaj token prodao", hr)
+        self.assertIn("Careful", en)
+        for st in ("zauzet", "ceka", "previse", "greska", "neispravno"):       # nobody asked, so nothing is said
+            self.assertEqual(oba({"return_value": {"stanje": st}}), ("", ""), st)
+        with mock.patch("builtins.print"):
+            self.assertEqual(oba({"side_effect": RuntimeError}), ("", ""))
         self.assertEqual(set(TP.T["hr"]), set(TP.T["en"]))
 
-    def test_no_button_without_a_market_or_off_solana(self):
-        self.assertEqual(TP.natrag_mjesto(MINT, par()).count("<button"), 3)
+    def test_no_line_without_a_market_or_off_solana(self):
+        h = TP.natrag_mjesto(MINT, par())
+        self.assertIn(f'data-m="{MINT}" hidden', h)
+        self.assertNotIn("<button", h)
         self.assertEqual(TP.natrag_mjesto(MINT, None), "")
         self.assertEqual(TP.natrag_mjesto("0x" + "a" * 40, par()), "")
 
@@ -551,19 +561,19 @@ class Http(unittest.TestCase):
 
     def test_round_trip_needs_login_origin_and_token(self):
         tok = self.run_ui.csrf_token(self.kol.split("=", 1)[1])
-        puno = {"m": MINT, "i": "500", "ajax": "1", "_csrf": tok}
-        with mock.patch.object(J, "natrag", return_value={"stanje": "ok", "iznos": 500, "natrag": 369.0, "ts": NOW}) as n:
-            self.assertNotIn("369", self.zovi(TP.NATRAG, puno, {"Origin": self.base})[2])
+        puno = {"m": MINT, "ajax": "1", "_csrf": tok}
+        with mock.patch.object(J, "natrag", return_value={"stanje": "ok", "iznos": 100, "natrag": 63.1, "ts": NOW}) as n:
+            self.assertNotIn("37\u00a0%", self.zovi(TP.NATRAG, puno, {"Origin": self.base})[2])
             self.assertEqual(self.zovi(TP.NATRAG, puno, {"Cookie": self.kol})[0], 403)
             self.assertEqual(self.zovi(TP.NATRAG, puno, {"Cookie": self.kol, "Origin": "https://evil.example"})[0], 403)
             self.assertEqual(self.zovi(TP.NATRAG, {**puno, "_csrf": "x"}, {"Cookie": self.kol, "Origin": self.base})[0], 403)
             n.assert_not_called()
             kod, _h, body = self.zovi(TP.NATRAG, puno, {"Cookie": self.kol, "Origin": self.base})
-            self.assertEqual((kod, "369" in body, "<html" in body), (200, True, False))
-            n.assert_called_once_with(MINT, 500, "Ana")
+            self.assertEqual((kod, "37\u00a0%" in body, "<html" in body), (200, True, False))
+            n.assert_called_once_with(MINT, TP.ULOG, "Ana")
             del puno["ajax"]                                       # without scripts: a page with the answer
             kod, _h, body = self.zovi(TP.NATRAG, puno, {"Cookie": self.kol, "Origin": self.base})
-            self.assertEqual((kod, "369" in body, "<html" in body), (200, True, True))
+            self.assertEqual((kod, "37\u00a0%" in body, "<html" in body), (200, True, True))
 
     def test_namesake_needs_login(self):
         with mock.patch.object(TP, "dvojnik", return_value="<p>RED</p>"):
