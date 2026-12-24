@@ -14,7 +14,7 @@ import unicodedata
 from urllib.parse import quote
 
 from ui import data
-from ui.html import ADMIN, SECTIONS, esc, ext_icons
+from ui.html import ADMIN, SECTIONS, badge, esc, ext_icons
 
 HERE = data.HERE
 ADDR = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
@@ -107,15 +107,21 @@ def tokens(q, limit=10):
                                   "ORDER BY first_ts DESC LIMIT 20", pa):
         add(r["token"], r["symbol"], None, r["ts"], r["url"], "demo")
     f = fold(q)
+    try:   # 24.12.: a token that did not pass our check stays findable, last and marked
+        from kvaliteta import zdravlje
+        lose = zdravlje.nezdravi(list(found))
+    except Exception:  # noqa: BLE001
+        lose = set()
 
     def rank(t):
         s = fold(t["sym"]).strip()
         # exact ticker first; among equals the token more parts of the tool know (e.g. the real Fartcoin is in
         # Dugoročni and KOL calls, its copies only in the scanner), then the most recently seen
-        return (0 if s == f else 1 if s.startswith(f) else 2, -len(t["src"]), -t["ts"])
+        return (t["mint"] in lose, 0 if s == f else 1 if s.startswith(f) else 2, -len(t["src"]), -t["ts"])
     out = sorted(found.values(), key=rank)[:limit]
     for t in out:
         t["src"] = sorted(t["src"])
+        t["oprez"] = t["mint"] in lose
     return out
 
 
@@ -184,6 +190,9 @@ def _ago(ts):
     return f"prije {d / 60:.0f} min" if d < 3600 else f"prije {d / 3600:.0f} h" if d < 86400 else f"prije {d / 86400:.0f} d"
 
 
+NIJE = " " + badge("nije prošao provjeru", "warn")
+
+
 def page(qs):
     q = (qs.get("q") or "").strip()
     form = (f'<form action=/trazi class="sform card"><input name=q value="{esc(q)}" placeholder="Token, adresa, KOL, '
@@ -203,7 +212,7 @@ def page(qs):
         n += len(r["tokens"])
         rows = "".join(
             f'<li><a href="/token/{quote(t["mint"])}"><b>{esc(t["sym"] or t["mint"][:6])}</b></a> '
-            f'<span class=mut>{esc(t["name"] or "")}</span> {ext_icons(t["mint"], t["url"])}'
+            f'<span class=mut>{esc(t["name"] or "")}</span>{NIJE if t["oprez"] else ""} {ext_icons(t["mint"], t["url"])}'
             f'<div class=mut style="font-size:12px"><code>{esc(t["mint"])}</code> · viđen u: {esc(", ".join(t["src"]))}'
             f'{" · " + _ago(t["ts"]) if t["ts"] else ""}</div></li>' for t in r["tokens"])
         b.append(f"<h2>Tokeni</h2><ul class=sres>{rows}</ul>")

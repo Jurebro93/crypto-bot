@@ -220,7 +220,8 @@ def facts(M, d, x=None):
             f"Big players hold {a['en'][0]} of bets on a rise and {a['en'][1]} of bets on a fall of Bitcoin.",
             f"veliki igrači drže više oklada na {'rast' if rd == 1 else 'pad'}", f"big players hold more bets on a {'rise' if rd == 1 else 'fall'}")
     for fid, hr, en in (("range", "Praćenih tokena koji su sada u svom rasponu cijene: {n}.", "Tracked tokens now inside their price range: {n}."),
-                        ("jumped", "Praćenih tokena koji su skočili u zadnjih 7 dana: {n}.", "Tracked tokens that jumped in the last 7 days: {n}."),
+                        ("jumped", "Tokena koji su prošli našu provjeru i skočili u zadnjih 7 dana: {n}.",
+                         "Tokens that passed our check and jumped in the last 7 days: {n}."),
                         ("calls", "Novih poziva influencera u zadnja 24 sata: {n}.", "New influencer calls in the last 24 hours: {n}.")):
         if x.get(fid) is not None:
             add(fid, now, None, hr.format(n=num(x[fid], "hr")), en.format(n=num(x[fid], "en")))

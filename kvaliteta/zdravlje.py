@@ -1,5 +1,5 @@
 """Health rule (23.12., vlasnik: "Ne zelim takve tokene prikazane. Samo one provjerene i filtrirane ... koji su zdravi"):
-ONE rule that says whether a YOUNG token looks healthy, looks staged, or was not checked yet. It is asked AFTER the
+ONE rule that says whether a token looks healthy, looks staged, or was not checked yet. It is asked AFTER the
 quality gate (kvaliteta/vrata.py: does it trade, is its value real, is it a meme) and answers what that gate cannot see:
 WHO trades and WHO holds.
 
@@ -19,6 +19,8 @@ A young token looks unhealthy when at least one of these is true:
   malo_trgovaca AND po_vlasniku   a few wallets make a large number of the trades, and the value is huge for so few
                holders. These two do not depend on Jupiter's organic fields or on equal balances, the two facts that are
                cheap to disguise. Only ONE of them: not healthy either, the token waits (NEPROVJEREN with that reason)
+(A third such fact, "worth a lot in the first hour after bonding", was weighed and left out: we do not hold the first
+hour of a token the collector meets later, and it would cost candle requests.)
 "namjesteno" is said with the equal wallets, or when bez_kupaca / malo_trgovaca comes with another fact; otherwise the
 code names just the fact. No word here says "scam": we say what we saw.
 Measured 23.12. on 646 tokens of one evening (249 of them young): it takes 26 of 26 staged ones and wrongly 4 of 117
@@ -27,10 +29,14 @@ healthy ones (PRECIOUS, popferret, SPY, ANTx; the two waiting facts add none). N
 Not checked yet: one of the two sources has not answered, its facts are too old, or the token is too young for either to
 mean anything. Such a token is never called healthy.
 
-Only tokens younger than PRAG["mlad_d"] are judged: older coins with thin trading look the same to Jupiter (Ban, swarms,
-WOLF ...), so for them the quality gate alone decides, as before. The age counts from the day the token left the bonding
-curve when Jupiter gives it (rodjenje()): one created long ago and bonded last month has traded in the open for a month.
-A token once found unhealthy stays judged however old it gets.
+Tokens younger than PRAG["mlad_d"] are judged by all of it. Older coins with thin trading look the same to Jupiter (Ban,
+swarms, WOLF, BLACKCOIN ...), so for them one fact never counts, and none is asked for: an old coin looks unhealthy only
+when real money trades it AND no ordinary buyer does AND it has one of malo_trgovaca / po_vlasniku (_star()); three
+readings in a row, from the first one on. Otherwise the quality gate alone decides. Measured 23.12. on 1,819 old tokens:
+of those that pass the gate it takes CTM, VICPAY and COIN, and no known good coin.
+The age counts from the day the token left the bonding curve, without one from its first pool, and only without both from
+the oldest date we hold (rodjenje()): minted long ago and opened for trading last month is a month old.
+A token found unhealthy while young stays judged by the whole rule however old it gets.
 
 korak() adds the hysteresis: a healthy token leaves only after several bad readings in a row (a staged one with equal
 wallets at once), an unhealthy one returns only after hours of good ones.
@@ -51,17 +57,21 @@ PRAG = {
     "mlad_d": 60.0,            # older tokens are not judged by this rule
     "min_h": 6.0,              # younger than this: neither source has seen enough
     "organski_udio": 0.001,    # organic share of the 24 h buys (with a low score); flat from 0.0001 to 0.001, worse above
-    "organska_ocjena": 35.0,   # the score up to which that share counts; flat from 0 to 50 in the sample
+    "organska_ocjena": 50.0,   # the score up to which that share counts; flat from 0 to 50 in the sample
+    "star_ocjena": 10.0,       # the same for an older coin: staged ones have none at all (ARX, a real one, is at 40)
+    "star_vol": 25000.0,       # an older coin that trades less than this in a day: no organic buying proves nothing
     "jednaki_n": 12,           # that many of the top holders within jednaki_tol of each other
     "jednaki_tol": 0.02,
     "u_rukama_pct": 80.0,      # the ten largest wallets hold this share of the supply
     "povezani_min": 10,        # RugCheck's correlation flag counts only when it lists at least this many holders
-    "po_vlasniku": 5000.0,     # market value per holder
+    "po_vlasniku": 3000.0,     # market value per holder (at 2,500 it would take MEOWI and FINE)
     "malo_trg_n": 15,          # this few traders in the hour ...
     "malo_trg_tx": 200,        # ... behind this many trades
     "jup_max_h": 48.0,         # Jupiter's facts older than this no longer count
     "rc_max_d": 7.0,           # RugCheck's facts older than this no longer count
     "prvi_udio": 0.7,          # the rule starts hiding unchecked tokens once this share of the young members was read
+    "prvi_h": 24.0,            # ... or after this long with both sources answering
+    "prvi_rc_h": 14.0,         # "RugCheck still answers": a young member's report this fresh (each is due after 12 h)
     "lose_n": 3,               # a healthy token is hidden after this many bad readings in a row
     "dobro_h": 6.0,            # an unhealthy one returns after this many hours of good ones
     "postojan_usd": 5000.0,    # "steady trading": at least this much traded in each of the last three hours
@@ -140,19 +150,21 @@ def iz_jupitera(t, polja=True):
     if not polja or not isinstance(s24, dict) or t.get("organicScore") is None:
         return None
     kup = _f(s24.get("buyVolume")) or 0.0
-    grad = _iso(t.get("graduatedAt"))
+    grad, bazen = _iso(t.get("graduatedAt")), _iso((t.get("firstPool") or {}).get("createdAt"))
     return {"ocjena": _f(t.get("organicScore")), "udio": (_f(s24.get("buyOrganicVolume")) or 0.0) / kup if kup > 0 else None,
             "vol24": kup + (_f(s24.get("sellVolume")) or 0.0), "trg24": s24.get("numTraders"),
             "trg1": s1.get("numTraders"), "tx1": (s1.get("numBuys") or 0) + (s1.get("numSells") or 0),
             "vlasnici": t.get("holderCount"), "vrh": _f((t.get("audit") or {}).get("topHoldersPercentage")),
             "mcap": _f(t.get("mcap")) or _f(t.get("fdv")), "liq": _f(t.get("liquidity")),
             "cijena": _f(t.get("usdPrice")), "grad": grad,
-            "rodjen": rodjenje(grad, _iso(t.get("createdAt")), _iso((t.get("firstPool") or {}).get("createdAt")))}
+            "bazen": bazen, "rodjen": rodjenje(grad, bazen, _iso(t.get("createdAt")))}
 
 
-def rodjenje(grad, *datumi):
-    """When a token's age starts: the day it left the bonding curve when known, else the oldest date we hold."""
-    return grad or min((x for x in datumi if x), default=None)
+def rodjenje(grad, bazen, *datumi):
+    """When a token's age starts: the day it left the bonding curve, else the day its first pool opened (both as
+    Jupiter gives them), else the oldest date we hold. The mint date alone is worth nothing: a token can be minted for
+    almost no money and left lying until it is "old"."""
+    return grad or bazen or min((x for x in datumi if x), default=None)
 
 
 def najvise_jednakih(iznosi, tol=None):
@@ -182,19 +194,40 @@ def iz_rugchecka(rc):
 # ---------- the rule -----------------------------------------------------------------------------------------------------
 
 def mlad(rodjen, now):
-    """True for a token the rule judges: young, or of unknown age."""
+    """True for a token the whole rule judges: young, or of unknown age."""
     return not rodjen or now - rodjen <= PRAG["mlad_d"] * D
 
 
+def _malo_trg(c):
+    return (c.get("tx1") or 0) >= PRAG["malo_trg_tx"] and (c.get("trg1") or 0) <= PRAG["malo_trg_n"]
+
+
+def _po_vlasniku(c):
+    return bool(c.get("vlasnici")) and (c.get("mcap") or 0) / c["vlasnici"] >= PRAG["po_vlasniku"]
+
+
+def _bez_kupaca(c, ocjena):
+    return c["ocjena"] <= ocjena and c.get("udio") is not None and c["udio"] < PRAG["organski_udio"]
+
+
+def _star(c, jup):
+    """The verdict of an older coin: healthy unless two facts agree (see the top of the file)."""
+    if jup and (c.get("vol24") or 0) >= PRAG["star_vol"] and _bez_kupaca(c, PRAG["star_ocjena"]):
+        zn = ("bez_kupaca",) + (("malo_trgovaca",) if _malo_trg(c) else ()) + (("po_vlasniku",) if _po_vlasniku(c) else ())
+        if len(zn) > 1:
+            return Presuda(NEZDRAV, NAMJESTENO, zn)
+    return Presuda(ZDRAV, None, ())
+
+
 def presudi(c, now=None, uvijek=False):
-    """The verdict of one reading. c: the joined facts plus jup_ts / rc_ts (when each was read). uvijek: judge it
-    whatever its age (a token already found unhealthy). Never raises on missing fields."""
+    """The verdict of one reading. c: the joined facts plus jup_ts / rc_ts (when each was read). uvijek: the whole rule
+    whatever its age (a token found unhealthy while young). Never raises on missing fields."""
     now = now or time.time()
     c = c or {}
     rod = c.get("rodjen")
-    if not uvijek and not mlad(rod, now):
-        return Presuda(ZDRAV, None, ())
     jup = bool(c.get("jup_ts")) and now - c["jup_ts"] <= PRAG["jup_max_h"] * H and c.get("ocjena") is not None
+    if not uvijek and not mlad(rod, now):
+        return _star(c, jup)
     rc = bool(c.get("rc_ts")) and now - c["rc_ts"] <= PRAG["rc_max_d"] * D and c.get("jednaki") is not None
     zn = []
     if rc and c["jednaki"] >= PRAG["jednaki_n"]:
@@ -202,13 +235,13 @@ def presudi(c, now=None, uvijek=False):
     if rc and c.get("korelacija") and (c.get("drzi_n") or 0) >= PRAG["povezani_min"]:
         zn.append("povezani")
     if jup:
-        if c["ocjena"] <= PRAG["organska_ocjena"] and c.get("udio") is not None and c["udio"] < PRAG["organski_udio"]:
+        if _bez_kupaca(c, PRAG["organska_ocjena"]):
             zn.append("bez_kupaca")
         if (c.get("vrh") or 0) >= PRAG["u_rukama_pct"]:
             zn.append("u_rukama")
-        if (c.get("tx1") or 0) >= PRAG["malo_trg_tx"] and (c.get("trg1") or 0) <= PRAG["malo_trg_n"]:
+        if _malo_trg(c):
             zn.append("malo_trgovaca")
-        if c.get("vlasnici") and (c.get("mcap") or 0) / c["vlasnici"] >= PRAG["po_vlasniku"]:
+        if _po_vlasniku(c):
             zn.append("po_vlasniku")
     zn = tuple(k for k in ZNAK if k in zn)
     if len(zn) == 1 and zn[0] in (MALO_TRG, PO_VLASNIKU):   # one of the two alone: not called unhealthy, never healthy
@@ -230,7 +263,10 @@ def korak(prije, c, now=None, novo=True):
     bio, od = prije.get("ishod"), prije.get("od") or now
     # off the lists for something we SAW (unhealthy, or waiting with one fact): the same way back for both
     losbio = bio == NEZDRAV or bio == NEPROVJEREN and bool(prije.get("znakovi"))
-    p = presudi(c, now, uvijek=bio == NEZDRAV)
+    rod = (c or {}).get("rodjen")
+    if not losbio and not mlad(rod, now):
+        bio = ZDRAV                        # an older coin is on the lists until shown otherwise, so also the first time
+    p = presudi(c, now, uvijek=bio == NEZDRAV and mlad(rod, od))   # found while young: the whole rule for good
 
     def st(ishod, kod, zn, od, lose=0, dobro=None):
         return {"ishod": ishod, "kod": kod, "znakovi": list(zn), "od": od, "lose_n": lose, "dobro_od": dobro}
@@ -270,7 +306,8 @@ def zasto(z, sati, rodjen, now=None):
     if postojan(sati):
         return "postojan"
     zadnji = sati[0] if sati else None
-    if (z.get("trg24") or 0) >= PRAG["mnogo_trgovaca"]:
+    svjeze = now - (z.get("jup_ts") or 0) <= PRAG["jup_max_h"] * H   # nothing in the present tense from old facts
+    if svjeze and (z.get("trg24") or 0) >= PRAG["mnogo_trgovaca"]:
         return "mnogo"
     if rodjen and now - rodjen >= 3 * D and (zadnji or 0) >= PRAG["postojan_usd"]:
         return "prezivio"
@@ -338,11 +375,20 @@ def radi(con):
 
 def oznaci_prvi(con, now):
     """Called by the writer after a Jupiter round and after each RugCheck report: from the first moment both have
-    answered for PRAG["prvi_udio"] of the young members, the unchecked ones are hidden too. Never taken back."""
-    if radi(con) or not con.execute("SELECT 1 FROM zdravlje_kv WHERE k='jupiter'").fetchone():
+    answered for PRAG["prvi_udio"] of the young members, the unchecked ones are hidden too. Never taken back. A few
+    tokens a source does not know cannot hold it up for good: PRAG["prvi_h"] after both first answered it is on too, if
+    both still answer then."""
+    kv = dict(con.execute("SELECT k, v FROM zdravlje_kv"))
+    if "prvi" in kv or "jupiter" not in kv:
         return
     mladi = [z for z in redovi(con, clanovi=True).values() if mlad(z.get("rodjen"), now)]
-    if sum(1 for z in mladi if z["ishod"] == NEZDRAV or z.get("jup_ts") and z.get("rc_ts")) >= PRAG["prvi_udio"] * len(mladi):
+    rc = max((z.get("rc_ts") or 0 for z in mladi), default=0)
+    if rc and "oba" not in kv:
+        kv["oba"] = int(now)
+        con.execute("INSERT OR REPLACE INTO zdravlje_kv VALUES ('oba', ?)", (int(now),))
+    dugo = (rc and now - kv["oba"] >= PRAG["prvi_h"] * H and now - rc <= PRAG["prvi_rc_h"] * H
+            and now - kv["jupiter"] <= 2 * H)
+    if dugo or sum(1 for z in mladi if z["ishod"] == NEZDRAV or z.get("jup_ts") and z.get("rc_ts")) >= PRAG["prvi_udio"] * len(mladi):
         con.execute("INSERT OR REPLACE INTO zdravlje_kv VALUES ('prvi', ?)", (int(now),))
 
 
@@ -368,13 +414,21 @@ def _ro(path):
 
 
 def stanje(mint, path=None):
-    """The stored row of one token, or None (never looked at, or the rule has not run). Never raises."""
+    """The stored row of one token, or None (never looked at, or the rule has not run). A young member the collector
+    took in a minute ago has no row yet: the lists hide it as unchecked, so its page must say the same. Never raises."""
     con = _ro(path)
     if con is None:
         return None
     try:
         z = redovi(con, [mint]).get(mint)
-        return z if z and (z["ishod"] == NEZDRAV or radi(con)) else None
+        if z and z["ishod"] == NEZDRAV:
+            return z
+        if not radi(con):
+            return None
+        r = None if z else con.execute("SELECT created_ts FROM tokens WHERE mint=? AND member=1", (mint,)).fetchone()
+        return {"ishod": NEPROVJEREN, "kod": NEPROVJERENO, "znakovi": []} if r and mlad(r[0], time.time()) else z
+    except sqlite3.Error:
+        return None
     finally:
         con.close()
 
@@ -407,10 +461,11 @@ def nezdravi(mints, path=None):
         con.close()
 
 
-def skriveni(mints, path=None, now=None):
+def skriveni(mints, path=None, now=None, nepoznati=True):
     """{mint: code} of the tokens among these that no list may show: they fail the quality gate, look unhealthy, or
     were not checked yet. The one question for the lists that also hold tokens the collector does not follow (calls,
-    wallet buys, similar tokens). Before radi() only the unhealthy ones. Never raises."""
+    wallet buys, similar tokens). Before radi() only the unhealthy ones. nepoznati=False: a token nobody follows and
+    nobody has asked about yet gets no code (a list whose tokens the collector is never told of). Never raises."""
     ms = [m for m in dict.fromkeys(mints or ()) if m]
     con = _ro(path) if ms else None
     if con is None:
@@ -430,6 +485,10 @@ def skriveni(mints, path=None, now=None):
         for m in ms:
             mem, rod, kod = clan.get(m) or (False, None, None)
             z = zs.get(m)
+            if not nepoznati and not z and not mem and not kod:
+                continue
+            if z and not mem and z["ishod"] == ZDRAV and mlad(z.get("rodjen"), now) and now - (z.get("jup_ts") or 0) > PRAG["jup_max_h"] * H:
+                z = None                   # a young token nobody has read lately: its old verdict no longer counts
             k = (kod if mem or kod else (z or {}).get("vrata_kod")) or kod_za(z, rod, now, mem)
             if k:
                 out[m] = k
@@ -448,7 +507,7 @@ SCHEMA_JAVNO = "CREATE TABLE IF NOT EXISTS zdravlje_javno (mint TEXT PRIMARY KEY
 
 
 def spremi_javno(tokens, now=None, path=None):
-    """Judge the verified list's young tokens from the response the caller holds. Returns how many look unhealthy now;
+    """Judge the verified list's tokens from the response the caller holds. Returns how many look unhealthy now;
     an answer without the organic fields changes nothing."""
     from kvaliteta import vrata
     now = int(now or time.time())

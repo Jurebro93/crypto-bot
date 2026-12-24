@@ -338,7 +338,7 @@ class PublicPage(Base):
                       "sigurnosna provjera prolazi", "a rug pull?", "Is PENG safe", "How to buy PENG", "Is MIDA safe", "class=rq-ring", "id=raspon"):
                 self.assertNotIn(x, html, path)
             self.assertIn("class=rq-chk", html, path)
-            self.assertIn("ne tko trguje tokenom" if path.startswith("/hr") else "not at who trades the token", html, path)
+            self.assertIn("ne gledaju tko trguje tokenom" if path.startswith("/hr") else "do not look at who trades the token", html, path)
             self.assertLess(html.index(want), html.index("<div class=cards>"), path)
             self.assertEqual("noindex" in html, "noindex" in before, path)
 

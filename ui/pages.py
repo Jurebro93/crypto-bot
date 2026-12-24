@@ -1481,15 +1481,16 @@ def _upz_mjesto(mint, now):
 
 ZDR_T = {"hr": ("Oprez", "Trgovanje izgleda namješteno", "Nije prošao provjeru",
                 "Zato ga ne prikazujemo na popisima. Ovo je ono što smo vidjeli, a ne presuda o tokenu.",
-                "Još nije provjeren", "Prvo gledamo tko trguje tokenom i tko ga drži. Dok to ne vidimo, nije ni na "
-                 "jednom našem popisu.", "Još nije prošao provjeru", "Zasad ga ne prikazujemo na popisima. Ovo je ono što "
+                "Još nije provjeren", "Prvo gledamo tko trguje tokenom i tko ga drži. Dok to ne vidimo, ne "
+                 "prikazujemo ga među tokenima ni na Pregledu.", "Još nije prošao provjeru", "Zasad ga ne prikazujemo "
+                 "među tokenima ni na Pregledu. Ovo je ono što "
                  "smo vidjeli, a ne presuda o tokenu.", "Pratimo", "Trenutno nije na popisima",
                  "Pratimo ga dalje i vraća se sam kad se to promijeni."),
          "en": ("Caution", "The trading looks staged", "It did not pass our check",
                 "That is why it is not on our lists. This is what we saw, not a verdict on the token.",
-                "Not checked yet", "First we look at who trades the token and who holds it. Until we see that, it is on "
-                 "none of our lists.", "It has not passed our check yet", "For now it is not on our lists. This is what we "
-                 "saw, not a verdict on the token.", "Tracked", "Not on the lists right now",
+                "Not checked yet", "First we look at who trades the token and who holds it. Until we see that, we do not "
+                 "show it among the tokens or on the Overview.", "It has not passed our check yet", "For now we do not show "
+                 "it among the tokens or on the Overview. This is what we saw, not a verdict on the token.", "Tracked", "Not on the lists right now",
                  "We keep following it, and it returns by itself when that changes.")}
 
 

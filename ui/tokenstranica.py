@@ -786,9 +786,9 @@ ZDR = {"hr": ("Oprez: trgovanje ovim tokenom izgleda namješteno.", "Oprez: ovaj
               "Zato ga ne prikazujemo na popisima. Ovo je ono što smo vidjeli, a ne presuda o tokenu."),
        "en": ("Caution: the trading in this token looks staged.", "Caution: this token did not pass our check.",
               "That is why it is not on our lists. This is what we saw, not a verdict on the token.")}
-# 24.12.: beside that notice no "every check passes": the contract checks stay as rows, with what they do not look at
-ZDR_PROVJERE = {"hr": "Ove provjere gledaju samo ugovor i likvidnost, a ne tko trguje tokenom.",
-                "en": "These checks look only at the contract and liquidity, not at who trades the token."}
+# 24.12.: beside that notice no "every check passes": the checks stay as rows, with what they do not look at
+ZDR_PROVJERE = {"hr": "Ove provjere ne gledaju tko trguje tokenom ni drže li veliki novčanici jednake iznose.",
+                "en": "These checks do not look at who trades the token or whether large wallets hold equal amounts."}
 
 
 def bez_pohvale(rug_html, lang):
@@ -830,8 +830,9 @@ def _similar(p, lang):
         rows = []
     finally:
         con.close()
-    from kvaliteta import zdravlje   # 23.12.: only tokens that pass every check are offered as similar ones
-    skr = zdravlje.skriveni([r[3] for r in rows])
+    from kvaliteta import zdravlje   # 23.12.: no token that fails a check or waits for one; a coin nobody follows here
+    ms = [r[3] for r in rows]        # (most of the top 100) was never asked about, and that is no reason to drop its link
+    skr = set(zdravlje.skriveni(ms, nepoznati=False)) | zdravlje.javno_skriveni(ms)
     rows = [r[:3] for r in rows if r[3] not in skr][:8]
     t, P = L[lang], _P()
     chips = "".join(f"<a href=\"{t['prof']}{esc(s)}\">{esc(P._sym(sym, ''))} · {P._usd(mc, lang)}</a>"

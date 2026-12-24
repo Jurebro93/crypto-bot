@@ -131,7 +131,7 @@ def _members(con, g=None, zd=(False, {}), skriveni=None, now=None):
         if kod:
             continue
         z = zd[1].get(mint)
-        born = Z.rodjenje((z or {}).get("grad"), rod.get(mint), (z or {}).get("rodjen"))
+        born = Z.rodjenje((z or {}).get("grad"), (z or {}).get("bazen"), rod.get(mint), (z or {}).get("rodjen"))
         zk = Z.kod_za(z, born, now, puno=zd[0])
         if zk:
             if skriveni is not None:

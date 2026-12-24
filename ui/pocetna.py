@@ -319,7 +319,7 @@ def metrics(now=None):
             ("🗣", "Pozivi influencera (X)", "/kol", kol_store.DB, "calls", "ts", "kind = 'call' AND handle NOT LIKE 'tg:%'"),
             # 9.11. (audit P70): calls buy/sell come from every Helius-webhook wallet (leaderboard), not only followed ones
             ("👛", "Kupnje i prodaje svih webhook novčanika", "/kol", kol_store.DB, "calls", "ts", "kind IN ('buy', 'sell')"),
-            ("🪙", "Midcap tokeni na popisu", "/tokens", _midcap_db(), "tokens", "first_ts", "1=1"),
+            ("🪙", "Midcap tokeni koje smo pratili", "/tokens", _midcap_db(), "tokens", "first_ts", "1=1"),
             ("📈", "Skokovi midcapova (pumpe)", "/tokens?t=skok", _ins_db(), "i2_events", "t0", "tier IS NOT NULL"),
             ("🔎", "Rani kupci pumpi", "/wallets", _ins_db(), "i2_part", "buy_ts", "bought_before = 1"))
     # 10.11. (pregled): the specs that read the same table and column are counted in one pass (_sql_counts_many)

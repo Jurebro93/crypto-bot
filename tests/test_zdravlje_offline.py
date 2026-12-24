@@ -34,7 +34,7 @@ GTFS, WIF, NOVI, STAR = mint(1), mint(2), mint(3), mint(4)
 
 
 def jup(m, sym, age_d, score, kup, org=None, mcap=5e6, holders=5000, trg=3000, trg1=400, tx1=900, top=15.0, liq=4e5,
-        prod=None, cijena=0.01, bondan=None):
+        prod=None, cijena=0.01, bondan=None, bazen=None):
     """One token as Jupiter's token search answers (a zero organic volume is left out of the answer, as there)."""
     s = {"buyVolume": kup, "sellVolume": kup if prod is None else prod, "numTraders": trg}
     if org is not None:
@@ -42,7 +42,7 @@ def jup(m, sym, age_d, score, kup, org=None, mcap=5e6, holders=5000, trg=3000, t
     g = {} if bondan is None else {"graduatedAt": iso(NOW - bondan * D)}
     return {**g, "id": m, "symbol": sym, "name": sym, "launchpad": "pump.fun", "holderCount": holders, "mcap": mcap, "fdv": mcap,
             "usdPrice": cijena, "liquidity": liq, "organicScore": score, "createdAt": iso(NOW - age_d * D), "tags": ["unknown"],
-            "firstPool": {"createdAt": iso(NOW - age_d * D)}, "audit": {"topHoldersPercentage": top}, "stats24h": s,
+            "firstPool": {"createdAt": iso(NOW - (age_d if bazen is None else bazen) * D)}, "audit": {"topHoldersPercentage": top}, "stats24h": s,
             "stats1h": {"numTraders": trg1, "numBuys": tx1 // 2, "numSells": tx1 - tx1 // 2}}
 
 
@@ -100,7 +100,7 @@ class Pravilo(unittest.TestCase):
 
     def test_mala_ocjena_bez_kupaca(self):
         # ELONIUS and MDX of 23.12. (after the first hours): a small score, almost no organic buying
-        for ime, ocj, kup, org in (("ELONIUS", 33.7, 211089, 101), ("MDX", 33.5, 123431, 34)):
+        for ime, ocj, kup, org in (("ELONIUS", 33.7, 211089, 101), ("ELONIUS kasnije", 35.01, 211089, 130), ("MDX", 33.5, 123431, 34)):
             p = Z.presudi(cinj(jup(NOVI, ime, 6, ocj, kup, org, mcap=2.5e5)), NOW)
             self.assertEqual((ime, p.ishod, p.kod), (ime, Z.NEZDRAV, Z.BEZ_KUPACA))
 
@@ -122,14 +122,60 @@ class Pravilo(unittest.TestCase):
         self.assertAlmostEqual((NOW - c["rodjen"]) / D, 39, 1)
         self.assertEqual(Z.presudi(c, NOW).kod, Z.BEZ_KUPACA)
         self.assertEqual(Z.presudi(cinj(jup(NOVI, "x", 130, 0, 1e6)), NOW).ishod, Z.ZDRAV)   # no such date: as before
-        self.assertEqual(Z.rodjenje(None, None, 5, 3), 3)
-        self.assertEqual(Z.rodjenje(9, 5, 3), 9)
+        self.assertEqual([Z.rodjenje(None, None, 5, 3), Z.rodjenje(9, 7, 5, 3), Z.rodjenje(None, 7, 5, 3)], [3, 9, 7])
+
+    def test_starost_od_prvog_bazena(self):
+        # SLC of 23.12.: minted 62.2 days ago, its first pool 58.3 days ago, no bonding date
+        c = cinj(jup(NOVI, "SLC", 62.2, 0, 3415.7, mcap=2269725, holders=248, trg1=2, tx1=8, prod=15766.5, bazen=58.3))
+        self.assertAlmostEqual((NOW - c["rodjen"]) / D, 58.3, 1)
+        p = Z.presudi(c, NOW)
+        self.assertEqual((p.ishod, p.kod, p.znakovi), (Z.NEZDRAV, Z.NAMJESTENO, ("bez_kupaca", "po_vlasniku")))
+        t = jup(NOVI, "SLC", 62.2, 0, 3415.7)
+        t.pop("firstPool")
+        self.assertAlmostEqual((NOW - Z.iz_jupitera(t)["rodjen"]) / D, 62.2, 1)
+
+    # Jupiter's numbers of 23.12.: value, holders, 24 h buys and sells, organic buys, score, traders and trades in the hour
+    STARI = (("CTM", 53.78e6, 1829, 138624, 139500, None, 0, 28, 245, "po_vlasniku"),
+             ("VICPAY", 6.69e6, 750, 91956, 84190, None, 0, 4, 4, "po_vlasniku"),
+             ("COIN", 2.31e6, 1124, 23516, 23522, None, 0, 6, 242, "malo_trgovaca"),
+             ("BLACKCOIN", 4.70e6, 614, 5127, 5218, None, 0, 1, 1, None),      # hardly trades: no organic buying says nothing
+             ("ARX", 42.45e6, 4064, 47449, 47449, 20.8, 39.7, 10, 34, None),
+             ("BIRB", 24.6e6, 16343, 4e5, 4e5, 1.9, 44.6, 18, 1210, None),
+             ("IDLE", 10.6e6, 5096, 1e5, 1e5, 17.5, 0, 17, 443, None),
+             ("BC", 97e6, 49043, 1e5, 1e5, None, 0, 5, 11, None),
+             ("Ban", 40.4e6, 28788, 1e5, 1e5, 27, 0, 6, 127, None),
+             ("GOAT", 9.8e6, 88199, 9e5, 9e5, 715, 50.2, 40, 257, None))
+
+    def test_stari_samo_kad_se_dva_znaka_poklope(self):
+        for ime, mc, vl, kup, prod, org, ocj, trg1, tx1, drugi in self.STARI:
+            t = jup(WIF, ime, 300, ocj, kup, org, mcap=mc, holders=vl, trg1=trg1, tx1=tx1, prod=prod, top=99)
+            p = Z.presudi(cinj(t, None), NOW)
+            self.assertEqual((ime, p.ishod, p.znakovi), (ime, Z.NEZDRAV, ("bez_kupaca", drugi)) if drugi else (ime, Z.ZDRAV, ()))
+        # three readings in a row, from the very first one on; without a new reading nothing moves
+        los = cinj(jup(WIF, "CTM", 300, 0, 138624, mcap=53.78e6, holders=1829), None)
+        s, ish = {}, []
+        for i, novo in enumerate((True, True, False, True)):
+            s = Z.korak(s, los, NOW + i, novo)
+            ish.append(s["ishod"])
+        self.assertEqual(ish, [Z.ZDRAV] * 3 + [Z.NEZDRAV])
+        # it comes back by the same rule: no holders' report is waited for
+        dobar = cinj(jup(WIF, "CTM", 300, 70, 138624, 3e4, mcap=53.78e6, holders=1829), None)
+        for h, ocek in ((1, Z.NEZDRAV), (8, Z.ZDRAV)):
+            s = Z.korak(s, {**dobar, "jup_ts": NOW + h * H}, NOW + h * H)
+            self.assertEqual(s["ishod"], ocek)
+
+    def test_prerusena_manja_kopija(self):
+        # NBC of 23.12. with varied balances and a little organic buying: the value per holder still speaks
+        p = Z.presudi(cinj(jup(NOVI, "NBC", 0.9, 0, 1e5, 110, mcap=9.22e6, holders=2700)), NOW)
+        self.assertEqual((p.ishod, p.kod), (Z.NEPROVJEREN, Z.PO_VLASNIKU))
+        for ime, po in (("MEOWI", 2636), ("FINE", 2633)):
+            self.assertEqual(Z.presudi(cinj(jup(NOVI, ime, 9, 60, 1e5, 2e4, mcap=po * 1000, holders=1000)), NOW).ishod, Z.ZDRAV, ime)
 
     def test_poznati_dobri_coini_ostaju(self):
         # the facts of 23.12.: old coins are not judged, young ones with real buyers pass, a low share alone is no reason
         for ime, dana, ocj, kup, org in (("WIF", 1100, 87, 4e6, 9e5), ("GOAT", 800, 60, 9e5, 700.0),
                                          ("BLACKCOIN", 200, 0, 2e4, None), ("mihao", 45, 74, 6e5, 9e4),
-                                         ("nizak udio", 30, 41, 9e5, 100.0)):
+                                         ("nizak udio", 30, 56, 9e5, 100.0)):
             p = Z.presudi(cinj(jup(WIF, ime, dana, ocj, kup, org)), NOW)
             self.assertEqual((ime, p.ishod, p.kod), (ime, Z.ZDRAV, None))
 
@@ -307,7 +353,107 @@ class Prolaz(Baza):
         self.prolaz(odg, NOW + 1200)
         trazeno = {m for z in self.trazeno for m in z}
         self.assertIn(a, trazeno)
-        self.assertNotIn(b, trazeno)                 # an old coin is asked about once
+        self.assertNotIn(b, trazeno)                 # an old coin is asked about rarely
+        self.prolaz(odg, NOW + 600 + provjera.STARI_S)
+        self.assertIn(b, {m for z in self.trazeno for m in z})
+
+    def test_star_clan_koji_izgleda_namjesteno(self):
+        self.standard()
+        a = mint(12)
+        self.clan(12, a, "CTM", 53.78e6, 267)
+        odg = [jup(a, "CTM", 267, 0, 138624, mcap=53.78e6, holders=1829, liq=234617)]
+        for k in range(3):                           # a reading against it brings the next one at once, not after hours
+            self.assertIn(a, {x["mint"] for x in midcaplist.load(NOW, self.p)["tokens"]})
+            self.prolaz(odg, NOW + (k + 1) * 600)
+        self.assertEqual({x["mint"]: x["kod"] for x in midcaplist.load(NOW + 1800, self.p)["skriveni"]}[a], Z.NAMJESTENO)
+
+    def test_kovan_davno_a_bazen_nov(self):
+        self.standard()
+        a = mint(12)
+        self.clan(12, a, "SLC", 2.27e6, 62.2)        # the collector's date is the older one
+        t = jup(a, "SLC", 62.2, 0, 3415.7, mcap=2269725, holders=248, trg1=2, tx1=8, bazen=58.3)
+        self.prolaz([t], NOW + 600)
+        self.prolaz([t], NOW + 1200)                 # nor does the date stored before override the pool's
+        z = Z.redovi(self.con, [a])[a]
+        self.assertEqual((z["ishod"], z["rodjen"]), (Z.NEZDRAV, Z._iso(t["firstPool"]["createdAt"])))
+        self.assertAlmostEqual((NOW - next(x["created_ts"] for x in midcaplist.load(NOW, self.p)["skriveni"] if x["mint"] == a)) / D, 58.3, 1)
+
+    def _kol(self, pozivi):
+        """kol.db with the calls [(mint, days ago, kind)], each token worth 5 M$ now."""
+        kol = os.path.join(self.dir.name, "kol.db")
+        c = sqlite3.connect(kol)
+        c.execute("CREATE TABLE calls (handle, token, ts, mcap0, r1h, symbol, kind)")
+        c.execute("CREATE TABLE snaps (token, mcap, ts)")
+        c.executemany("INSERT INTO calls VALUES ('h', ?, ?, 1e6, 0, 'S', ?)", [(m, int(NOW - d * D), k) for m, d, k in pozivi])
+        c.executemany("INSERT INTO snaps VALUES (?, 5e6, ?)", [(m, NOW + 40 * D) for m in {m for m, _d, _k in pozivi}])
+        c.commit()
+        c.close()
+        return {"midcap": self.path, "kol": kol}
+
+    def test_stari_poziv_na_poznati_coin(self):
+        self.standard()
+        trump, bot, nov, nema = mint(20), mint(21), mint(22), mint(23)
+        p = self._kol([(trump, 3, "call"), (trump, 31, "call"), (bot, 31, "bot"), (nov, 3, "call"), (nema, 5, "call"), (mint(24), 2, "buy")])
+        odg = [jup(trump, "TRUMP", 700, 72, 4e6, 1e4), jup(bot, "WIF", 900, 80, 1e6, 2e5), jup(nov, "x", 5, 60, 5e5, 1e5)]
+        with mock.patch.object(pregledsvjeze, "paths", return_value=p):
+            self.assertEqual(set(provjera.pozivi(NOW)), {trump, bot, nov, nema})
+            self.prolaz(odg, NOW + 600)
+            self.assertEqual(len(self.trazeno), 1)                                       # in the room of the same request
+            self.assertEqual(Z.skriveni([trump, bot, nov, nema], now=NOW + 600), {nov: Z.NEPROVJERENO, nema: Z.NEPROVJERENO})
+            sh, hi = midcaplist.split_calls([trump, bot, nov, nema], lambda x: x, NOW + 600, p=p)
+            self.assertEqual((sh, hi), ([trump, bot], [nov, nema]))
+            self.prolaz(odg, NOW + 1200)
+            self.assertFalse({trump, bot, nov, nema} & {m for z in self.trazeno for m in z})     # asked once, not every round
+            self.prolaz(odg, NOW + 600 + 25 * H)
+            self.assertEqual({trump, bot, nov, nema} & {m for z in self.trazeno for m in z}, {nov, nema})
+        # a month later, with Jupiter down: that it is an old coin still holds, the others are unchecked
+        self.prolaz(OSError("429"), NOW + 32 * D)
+        self.assertEqual(Z.skriveni([trump, bot, nov, nema], now=NOW + 32 * D), {nov: Z.NEPROVJERENO, nema: Z.NEPROVJERENO})
+
+    def test_mjesta_za_stare_pozive(self):
+        with mock.patch.object(provjera, "pozivi", return_value=[f"P{i}" for i in range(900)]):
+            for n, ocek in ((0, 200), (70, 130), (130, 170), (390, 10), (500, 0)):
+                self.assertEqual(len(provjera._jednom({}, {}, {f"T{i}" for i in range(n)}, NOW)), ocek, n)
+
+    def test_stara_presuda_mladog_nepracenog(self):
+        self.standard()
+        a = mint(20)
+        self.prolaz([jup(a, "OK", 4, 60, 5e5, 1e5)], NOW + 600, popis=[a], rc={a: RC_OK})
+        self.assertEqual(Z.skriveni([a], now=NOW + H), {})
+        self.assertEqual(Z.skriveni([a], now=NOW + 3 * D), {a: Z.NEPROVJERENO})
+
+    def test_skrivanje_se_ipak_ukljuci(self):
+        # four of ten young members a source never knows: a day after both answered it is on; the log says "not yet"
+        odg = []
+        for i in range(10):
+            self.clan(i + 1, mint(i), f"T{i}", dana=5)
+            if i < 6:
+                odg.append(jup(mint(i), f"T{i}", 5, 60, 5e5, 1e5))
+        for h in range(0, 26, 2):
+            self.prolaz(odg, NOW + h * H, rc={t["id"]: RC_OK for t in odg})
+            if h < 24:
+                self.assertFalse(Z.radi(self.con), h)
+                self.assertIn("skrivanje neprovjerenih: još nije uključeno", provjera.redak(self.con))
+        self.assertTrue(Z.radi(self.con))
+        self.assertNotIn("još nije uključeno", provjera.redak(self.con))
+
+    def test_skrivanje_ne_uz_izvor_koji_je_stao(self):
+        for i in range(10):
+            self.clan(i + 1, mint(i), f"T{i}", dana=5)
+        odg = [jup(mint(i), f"T{i}", 5, 60, 5e5, 1e5) for i in range(10)]
+        self.prolaz(odg, NOW, rc={mint(0): RC_OK})                       # RugCheck answered once, then never again
+        for h in range(2, 80, 2):
+            self.prolaz(odg, NOW + h * H, rc={t["id"]: None for t in odg})
+        self.assertFalse(Z.radi(self.con))
+
+    def test_odgovor_bez_polja_nije_odgovor(self):
+        self.standard()
+        t = jup(NOVI, "DOBAR", 5, 60, 5e5, 1e5)
+        t.pop("organicScore")
+        prije = Z.redovi(self.con, [NOVI])[NOVI]["pitan"]
+        self.prolaz([t], NOW + 2 * D)
+        self.assertEqual(Z.redovi(self.con, [NOVI])[NOVI]["pitan"], prije)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM dokaz_ishod WHERE nema_ts IS NOT NULL").fetchone()[0], 0)
 
     def test_nema_zakljucane_baze_dok_rugcheck_ne_odgovara(self):
         self.standard()
@@ -352,6 +498,7 @@ class Prolaz(Baza):
         m = mint(9)
         self.clan(9, m, "SVJEZ", dana=2)
         self.assertEqual({x["mint"]: x["kod"] for x in midcaplist.load(NOW, self.p)["skriveni"]}[m], Z.NEPROVJERENO)
+        self.assertEqual((Z.stanje(m)["kod"], Z.stanje(WIF)["ishod"], Z.stanje("nitko")), (Z.NEPROVJERENO, Z.ZDRAV, None))   # its page too
         # it is asked for in the very next pass, alone, without waiting for the round
         r = self.prolaz([jup(m, "SVJEZ", 2, 50, 1e5, 2e4)], NOW + 90)
         self.assertEqual((r["jup"], self.trazeno), (1, [[m]]))
@@ -427,7 +574,7 @@ class Stranice(Baza):
         self.assertNotIn("češće su živi", h)
         self.assertIn("Trgovanje izgleda namješteno.</span> <b>1</b>", h)
         en = self.prijevod(h)
-        for x in ("1 token hidden because it did not pass the check or has not been checked yet.", "The trading looks staged.",
+        for x in ("Hidden because they did not pass the check or have not been checked yet: 1.", "The trading looks staged.",
                   "Trading keeps going hour after hour.", "Younger tokens that passed our check."):
             self.assertIn(x, en)
         for x in ("skriven", "provjeru", "Promet"):
@@ -446,7 +593,10 @@ class Stranice(Baza):
                      (12, "12 tokena skriveno jer")):
             h = tokens.skriveno_html([{"kod": Z.NEPROVJERENO}] * n)
             self.assertIn(x, h)
-            self.assertIn("hidden because", self.prijevod(h))
+            self.assertIn("hidden because" if n != 21 else "have not been checked yet: 21.", self.prijevod(h).replace("Hidden", "hidden"))
+        for n in (1, 21, 22):
+            e = self.prijevod(f"<p>{midcaplist.hidden_line(n)}</p>")
+            self.assertRegex(e, "More calls on tokens worth under .* today, not passed or not checked yet: |22 more calls on tokens")
         self.assertEqual(tokens.skriveno_html([]), "")
 
     def test_prazan_popis_posteno(self):
@@ -557,7 +707,7 @@ class Stranice(Baza):
 
     def test_neprovjeren_na_stranici(self):
         h = pages.zdravlje_panel({"ishod": Z.NEPROVJEREN, "kod": Z.MALO_TRG, "znakovi": ["malo_trgovaca"]})
-        for x in ("Još nije prošao provjeru", "It has not passed our check yet", Z.razlog(Z.MALO_TRG)):
+        for x in ("Još nije prošao provjeru", "ne prikazujemo među tokenima ni na Pregledu", "It has not passed our check yet", Z.razlog(Z.MALO_TRG)):
             self.assertIn(x, h)
         h = pages.zdravlje_panel({"ishod": Z.NEPROVJEREN, "kod": Z.NEPROVJERENO, "znakovi": []})
         self.assertIn("Još nije provjeren", h)
@@ -589,6 +739,73 @@ class Stranice(Baza):
             self.assertEqual(len(coins.top()), 2)                                   # what the sitemap reads
         with mock.patch("tokenstranice.store.slugs_by_mint", return_value={GTFS: "gtfs", WIF: "wif"}):
             self.assertEqual(public._bez_nezdravih(["/coin/gtfs", "/coin/wif"]), ["/coin/wif"])
+
+    def test_slicni_tokeni(self):
+        from ui import tokenstranica
+        self.standard()
+        db = os.path.join(self.dir.name, "ts.db")
+        c = sqlite3.connect(db)
+        c.execute("CREATE TABLE pages (slug, symbol, mcap, mint, cat, active, enough)")
+        svjez = mint(9)
+        self.clan(9, svjez, "SVJEZ", dana=2)         # a member nobody has checked yet
+        c.executemany("INSERT INTO pages VALUES (?,?,3e8,?,'meme',1,1)", [("gtfs", "GTFS", GTFS), ("svjez", "SVJEZ", svjez), ("wif", "WIF", WIF),
+                                                                          ("trump", "TRUMP", mint(20))])   # TRUMP: nobody follows it
+        c.commit()
+        c.close()
+        S = mock.Mock(ro=lambda: sqlite3.connect(db))
+        with mock.patch.object(tokenstranica, "_ts_store", return_value=S):
+            h = tokenstranica._similar({"mint": "x", "cat": "meme", "mcap": 3e8}, "en")
+        for x, ima in (("gtfs", 0), ("svjez", 0), ("wif", 1), ("trump", 1)):
+            self.assertEqual((x, f'/{x}"' in h), (x, bool(ima)))
+
+    def test_trziste_i_dugorocni(self):
+        from ui import dugo, trziste
+        self.standard()
+        c = sqlite3.connect(":memory:")
+        self.addCleanup(c.close)
+        c.execute("CREATE TABLE trziste_tok (token, symbol, n, corr, beta, corr30, isti_smjer, protiv, uz, protiv_udio, oznaka)")
+        c.executemany("INSERT INTO trziste_tok VALUES (?,?,26,0.1,1,0.1,0.5,3,2,0.1,?)", [(GTFS, "GTFS", 1), (WIF, "WIF", 0)])
+        res = {"slijede": {"dovoljno": True, "corr_med": 0.1, "tokena": 2, "prate": 1, "beta_med": 1, "isti_smjer_med": 0.5, "protiv": 1}}
+        h = trziste._follow_html(c, res)
+        self.assertNotIn(GTFS, h)
+        for x in (WIF, "Svi tokeni (1)", "(n=2)", "Bez tokena koji nisu prošli našu provjeru: 1."):
+            self.assertIn(x, h)
+        self.assertIn("Without tokens that did not pass our check: 1.", self.prijevod(h))
+        c.execute("CREATE TABLE snap (mint, score, rank, price, liquidity, mcap, features, why, kind, day)")
+        c.execute("CREATE TABLE tokens (mint, symbol, status)")
+        for i, m in enumerate((GTFS, WIF)):
+            c.execute("INSERT INTO snap VALUES (?,90,?,1,1,1,'{}','','jaki',1)", (m, i))
+            c.execute("INSERT INTO tokens VALUES (?,?,NULL)", (m, "S"))
+        self.assertEqual([r[0] for r in dugo._rows(c, "jaki", 1, 1)], [WIF])
+
+    def test_trazilica(self):
+        from ui import search
+        self.standard()
+        hype = os.path.join(self.dir.name, "hype.db")
+        c = sqlite3.connect(hype)
+        c.execute("CREATE TABLE hype_signals (token, symbol, name, url, ts)")
+        c.executemany("INSERT INTO hype_signals VALUES (?,?,'n',NULL,?)", [(GTFS, "GTFS", NOW), (WIF, "GTFSX", NOW - D)])
+        c.commit()
+        c.close()
+        search._CACHE.clear()
+        with mock.patch.object(search.data, "HYPE_DB", hype), mock.patch.object(search, "_db", return_value=None), \
+                mock.patch.object(search.data, "PAPER_DB", None):
+            r = search.tokens("GTFS")
+            h = search.page({"q": "GTFS"})[1]
+        self.assertEqual([(x["mint"], x["oprez"]) for x in r], [(WIF, False), (GTFS, True)])
+        self.assertEqual(h.count("nije prošao provjeru"), 1)
+        self.assertIn("did not pass our check", self.prijevod(h))
+        from ui import html
+        tok = i18n.LANG.set("en")                    # the drop-down under the search box
+        try:
+            self.assertIn("np:'did not pass our check'", i18n.js(html.NAV_JS))
+        finally:
+            i18n.LANG.reset(tok)
+
+    def test_stari_podaci_ne_govore_u_sadasnjosti(self):
+        z = {"jup_ts": NOW - H, "trg24": 3000}
+        self.assertEqual(Z.zasto(z, None, NOW - 5 * D, NOW), "mnogo")
+        self.assertEqual(Z.zasto(z, None, NOW - 5 * D, NOW + 3 * D), "prosao")
 
     def test_javni_popis_tek_drugi_put(self):
         t = [gtfs(), jup(WIF, "WIF", 900, 80, 1e6, 2e5)]

@@ -894,7 +894,8 @@ def _rodjen(toks, now=None):
             if z.get("created_floor"):
                 continue
             zts = _coin_ts(z.get("created"))
-            grad = (t.get("zdravlje") or {}).get("grad")   # 24.12.: the day it left the bonding curve wins (zdravlje.rodjenje)
+            zd = t.get("zdravlje") or {}   # 24.12.: the day it left the bonding curve, or its first pool, wins (zdravlje.rodjenje)
+            grad = zd.get("grad") or zd.get("bazen")
             if zts and 0 < zts <= now and (ts is None or zts < ts) and not grad:
                 ts = zts
         if ts:

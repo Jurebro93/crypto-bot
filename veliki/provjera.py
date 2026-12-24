@@ -3,21 +3,25 @@ stores the verdict. Called by veliki/midcap.run_pass() after the snapshot, so mi
 
   Jupiter     one request carries up to 100 tokens (tokens/v2/search?query=<mints>). A round every KRUG_S, or at once
               when a new young token joined: the young members, the tokens the user pages name now although we do not follow
-              them (fresh calls, buys of watched wallets, the wallet alerts: popisi()), and the shadow record's due
-              readings (kvaliteta/dokaz.py). At most MAX_ZAHTJEVA requests a round, no retry: after a refusal the next
+              them (fresh calls, buys of watched wallets, the wallet alerts: popisi()), the shadow record's due readings
+              (kvaliteta/dokaz.py), and in the room left the tokens of older influencer calls that are still worth
+              showing (pozivi(); an old coin once a month, a young one once a day): only so do we know that TRUMP is an old coin and not "unchecked". At most MAX_ZAHTJEVA requests a round, no retry: after a refusal the next
               round asks again and the stored verdicts stay.
   RugCheck    no request of its own: midcap.safety() reads the full report of every member once a day anyway, zapisi_rc()
               takes the holders' balances from it. rc_red() only moves the young unchecked tokens to the front of that
               queue and asks again sooner while they are young (a staged supply is handed out hours after launch).
 
 A member whose first pool is old is asked about once too: only Jupiter's answer says when it left the bonding curve
-(created long ago, bonded last week = young; zdravlje.rodjenje()).
+(created long ago, bonded last week = young; zdravlje.rodjenje()), then every STARI_S, and each round while a reading
+speaks against it (three in a row hide it).
 
-Requests a day: 144 rounds, normally 1 Jupiter request each (2 above 100 tokens; the first rounds more); RugCheck: one more reading a day per
+Requests a day: 144 rounds, normally 1 Jupiter request each (2 above 100 tokens; the first rounds more, at most one extra
+a round while old calls wait for their one question); RugCheck: one more reading a day per
 young member and one a day per listed young token.
 """
 import json
 import os
+import re
 import sqlite3
 import time
 
@@ -29,6 +33,9 @@ KRUG_S = 600
 SKUP = 100
 MAX_ZAHTJEVA = 4
 POPIS_N = 150            # tokens we do not follow, a round
+STARI_S = 3 * 3600       # an older member is read again after this
+POZIV_S = 86400          # a young token of an older call too
+ADRESA = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}$")
 RC_MLADI_S = 12 * 3600   # a young member's holders are read again after this
 RC_POPIS_S = 24 * 3600
 RC_ODMOR_S = 900         # a report that did not arrive is not asked for again sooner
@@ -78,6 +85,31 @@ def popisi(now):
     return list(dict.fromkeys(out))[:POPIS_N]
 
 
+def pozivi(now):
+    """The tokens of ALL influencer calls the /kol pages can show (posts and bots, of any age) that are worth enough to
+    be shown now, the newest calls first. Never raises."""
+    try:
+        from ui import midcaplist, pregledsvjeze as ps
+        p = ps.paths()
+        ms = _ro_q(p.get("kol"), "SELECT token FROM calls WHERE kind IN ('call', 'bot') GROUP BY token ORDER BY MAX(ts) DESC")
+        mc = midcaplist.mcap_now(ms, now, p)
+        return [m for m in ms if m in mc and mc[m][0] >= midcaplist.RULE_MCAP and ADRESA.match(m)]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _jednom(red, clanovi, trazi, now):
+    """The called tokens nobody asked Jupiter about lately (an old healthy coin: DRZI_S, any other: a day), as many as
+    fit beside trazi: what is left of the last request, and one request more."""
+    def ceka(z):
+        dugo = z.get("ishod") == zdravlje.ZDRAV and not zdravlje.mlad(z.get("rodjen"), now)
+        return now - max(z.get("jup_ts") or 0, z.get("pitan") or 0) > (DRZI_S if dugo else POZIV_S)
+    mjesta = min(MAX_ZAHTJEVA, len(trazi) // SKUP + 2) * SKUP - len(trazi)
+    if mjesta <= 0:
+        return []
+    return [m for m in pozivi(now) if m not in clanovi and m not in trazi and ceka(red.get(m) or {})][:mjesta]
+
+
 def _kv(con, k, v=None):
     if v is not None:
         con.execute("INSERT OR REPLACE INTO zdravlje_kv VALUES (?,?)", (k, int(v)))
@@ -87,7 +119,7 @@ def _kv(con, k, v=None):
 
 
 CINJ = ("ocjena", "udio", "vol24", "trg24", "trg1", "tx1", "vlasnici", "vrh", "mcap", "liq", "cijena", "jednaki",
-        "drzi_n", "korelacija", "grad", "pitan")
+        "drzi_n", "korelacija", "grad", "bazen", "pitan")   # pitan: when its question was last answered
 
 
 def _spremi(con, mint, c, st, clan, vk, simbol):
@@ -103,14 +135,18 @@ def _spremi(con, mint, c, st, clan, vk, simbol):
 
 
 def _treba(z, rodjen, now):
-    """Is this member the rule's business: young, once found unhealthy, or its bonding date never asked for."""
+    """Is this member asked about in this round: young, once found unhealthy, with a reading against it, or an older one
+    whose turn it is."""
     z = z or {}
-    return zdravlje.mlad(_rod(z, rodjen), now) or z.get("ishod") == zdravlje.NEZDRAV or not z.get("pitan")
+    return (zdravlje.mlad(_rod(z, rodjen), now) or z.get("ishod") == zdravlje.NEZDRAV or bool(z.get("lose_n"))
+            or now - (z.get("pitan") or 0) >= STARI_S)
 
 
 def _rod(z, kolektor):
-    """The age's start from our row and the collector's own date (which never overrides a known bonding date)."""
-    return zdravlje.rodjenje((z or {}).get("grad"), (z or {}).get("rodjen"), kolektor)
+    """The age's start from our row and the collector's own date (which never overrides Jupiter's bonding or first
+    pool date)."""
+    z = z or {}
+    return zdravlje.rodjenje(z.get("grad"), z.get("bazen"), z.get("rodjen"), kolektor)
 
 
 def prolaz(con, now, log=print, dohvat=None, popis=None):
@@ -130,7 +166,7 @@ def prolaz(con, now, log=print, dohvat=None, popis=None):
         _kv(con, "krug", now)
         lista = {m for m in (popisi(now) if popis is None else popis) if m not in clanovi}
     # the order when there is no room for all: the young ones, among them never read first, then the longest unread;
-    # the old coins' one question last
+    # the old coins last, and in the room left the tokens of older calls
     trazi = {m for m, x in clanovi.items() if _treba(red.get(m), x[0], now)} | lista
     if krug:
         trazi |= set(dokaz.dospjeli(con, now))
@@ -140,6 +176,8 @@ def prolaz(con, now, log=print, dohvat=None, popis=None):
     def star(m):
         return m in clanovi and not zdravlje.mlad(_rod(red.get(m), clanovi[m][0]), now)
     trazi = sorted(trazi, key=lambda m: (star(m), (red.get(m) or {}).get("jup_ts") or 0, m not in clanovi, m))
+    jednom = _jednom(red, clanovi, set(trazi), now) if krug else []
+    trazi += jednom
     con.commit()   # no write lock while we wait for an answer
     fetch, procitano, odgovoreno, zahtjeva, simboli, vk_popis = dohvat or _jupiter, {}, set(), 0, {}, {}
     for i in range(0, min(len(trazi), MAX_ZAHTJEVA * SKUP), SKUP):
@@ -155,7 +193,7 @@ def prolaz(con, now, log=print, dohvat=None, popis=None):
         polja = zdravlje.polja_ima(odg)
         if not polja:
             log("midcap: zdravlje: Jupiter više ne šalje podatke o običnim kupcima, novi tokeni ostaju neprovjereni")
-        if odg:
+        elif odg:       # an answer without those fields says nothing about anyone in it
             odgovoreno.update(dio)
         for t in odg:
             c = zdravlje.iz_jupitera(t, polja)
@@ -170,15 +208,14 @@ def prolaz(con, now, log=print, dohvat=None, popis=None):
     for m in set(trazi) | (set(red) & (set(clanovi) | lista)):
         z, cl = red.get(m) or {}, clanovi.get(m)
         nov = procitano.get(m)
-        if not z and not nov and not cl:
-            continue
+        if not z and not nov and not cl and not (m in jednom and m in odgovoreno):   # Jupiter does not know it: kept, so
+            continue                                                                 # that it is not asked about again
         c = {k: z.get(k) for k in CINJ + ("rodjen", "jup_ts", "rc_ts", "rc_pokusaj")}
         if nov:
-            rod, grad = c["rodjen"], nov["grad"] or c["grad"]
-            c.update(nov, jup_ts=int(now), grad=grad)
-            c["rodjen"] = zdravlje.rodjenje(grad, rod, nov["rodjen"])
+            grad, bazen = nov["grad"] or c["grad"], nov["bazen"] or c["bazen"]
+            c.update(nov, jup_ts=int(now), grad=grad, bazen=bazen, rodjen=zdravlje.rodjenje(None, None, c["rodjen"], nov["rodjen"]))
         if m in odgovoreno:
-            c["pitan"] = 1
+            c["pitan"] = int(now)
         c["rodjen"] = _rod(c, cl[0] if cl else None)
         st = zdravlje.korak(z, c, now, novo=bool(nov))
         vk = cl[1] if cl else vk_popis.get(m) if nov else z.get("vrata_kod")
@@ -189,8 +226,9 @@ def prolaz(con, now, log=print, dohvat=None, popis=None):
         n += 1
     if krug:
         dokaz.ishodi(con, procitano, odgovoreno, now)
-        con.execute("DELETE FROM zdravlje WHERE COALESCE(jup_ts, od, 0) < ? AND mint NOT IN "
-                    "(SELECT mint FROM tokens WHERE member=1)", (int(now - DRZI_S),))
+        # that a coin is old stays true: its row is kept, or its old calls would be "unchecked" again after a month
+        con.execute("DELETE FROM zdravlje WHERE COALESCE(jup_ts, od, 0) < ? AND COALESCE(rodjen, ?) > ? AND mint NOT IN "
+                    "(SELECT mint FROM tokens WHERE member=1)", (int(now - DRZI_S), int(now), int(now - zdravlje.PRAG["mlad_d"] * 86400)))
         if odgovoreno or not trazi:   # one round has really been answered (or there was nobody to ask about)
             _kv(con, "jupiter", now)
         zdravlje.oznaci_prvi(con, now)
@@ -243,9 +281,10 @@ def redak(con):
         b = dict(con.execute("SELECT z.ishod, COUNT(*) FROM zdravlje z JOIN tokens t ON t.mint=z.mint WHERE t.member=1 "
                              "GROUP BY z.ishod"))
         n = con.execute("SELECT COUNT(*) FROM zdravlje WHERE clan=0").fetchone()[0]
+        ceka = "" if zdravlje.radi(con) else "skrivanje neprovjerenih: još nije uključeno; "
     except sqlite3.Error:
         return ""
     d = dokaz.brojevi(con)
     return (f"zdravlje: {b.get(zdravlje.ZDRAV, 0)} u redu, {b.get(zdravlje.NEZDRAV, 0)} izgleda namješteno, "
-            f"{b.get(zdravlje.NEPROVJEREN, 0)} neprovjereno, {n} s popisa; dokaz {sum(d['ulaza'].values())} zapisa, "
+            f"{b.get(zdravlje.NEPROVJEREN, 0)} neprovjereno, {n} s popisa; {ceka}dokaz {sum(d['ulaza'].values())} zapisa, "
             f"{d['izmjereno7']} izmjereno nakon 7 dana")

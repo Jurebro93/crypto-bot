@@ -780,13 +780,13 @@ const sh=a=>a&&a.length>10?a.slice(0,4)+'…'+a.slice(-4):(a||'');
 let t=null,sel=-1,last='';
 /* 13.11.: the words as plain strings, so ui/i18n.js puts the English ones in on the English app */
 const W={pg:'Stranice',tk:'Tokeni',kc:'KOL-ovi i kanali',wl:'Novčanici',ad:'Adresa',ot:'Otvori kao token',
- ow:'Otvori kao novčanik',no:'Ništa nije pronađeno',wt:'Tražim tokene, KOL-ove i novčanike…',all:'Svi rezultati za'};
+ ow:'Otvori kao novčanik',no:'Ništa nije pronađeno',wt:'Tražim tokene, KOL-ove i novčanike…',all:'Svi rezultati za',np:'nije prošao provjeru'};
 const it=(href,ic,main,sub)=>`<a href="${href}"><span class=ic>${ic}</span><span><b>${main}</b>${sub?'<br><span class=mut>'+sub+'</span>':''}</span></a>`;
 function render(q,j){const w=f(q).split(/\\s+/).filter(Boolean);let h='';
  const pg=P.filter(p=>w.every(x=>f(p.name+' '+p.desc+' '+p.kw+' '+p.sec).includes(x))).slice(0,5);
  if(pg.length)h+='<div class=sh>'+W.pg+'</div>'+pg.map(p=>it(p.href,p.icon,e(p.name),e(p.desc))).join('');
  if(j){if(j.tokens.length)h+='<div class=sh>'+W.tk+'</div>'+j.tokens.slice(0,6).map(x=>it('/token/'+encodeURIComponent(x.mint),'🪙',
-   e(x.sym||sh(x.mint))+(x.name&&x.name!==x.sym?' <span class=mut>'+e(x.name)+'</span>':''),sh(x.mint)+' · '+e(x.src.join(', ')))).join('');
+   e(x.sym||sh(x.mint))+(x.name&&x.name!==x.sym?' <span class=mut>'+e(x.name)+'</span>':'')+(x.oprez?' <span class="b warn">'+W.np+'</span>':''),sh(x.mint)+' · '+e(x.src.join(', ')))).join('');
   if(j.kols.length)h+='<div class=sh>'+W.kc+'</div>'+j.kols.slice(0,5).map(x=>it('/kol/'+encodeURIComponent(x.handle),'📣',e(x.label),e(x.name||''))).join('');
   if(j.wallets.length)h+='<div class=sh>'+W.wl+'</div>'+j.wallets.slice(0,5).map(x=>it('/wallet/'+encodeURIComponent(x.wallet),'👛',e(x.label||sh(x.wallet)),x.label?sh(x.wallet):'')).join('');
   if(j.addr&&!j.tokens.length)h+='<div class=sh>'+W.ad+'</div>'+it('/token/'+encodeURIComponent(q),'🪙',W.ot,'')+it('/wallet/'+encodeURIComponent(q),'👛',W.ow,'');
