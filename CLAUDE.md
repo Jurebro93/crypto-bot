@@ -94,6 +94,10 @@
   uz „Not financial advice”; adrese novčanika javne samo ondje (činjenice, explorer, bez etiketa); umjesto „zarade”
   „od preporuke alata (ili ulaza po pravilu) do vrha”, uvijek uz cijenu 24 h i 7 d nakon ulaza; stranice noindex.
   Engagement na X-u kasnije; spominjanja samo iz besplatnih podataka koje već skupljamo.
+- Zdravi tokeni (23.12., vlasnik: „Ne zelim takve tokene prikazane. Samo one provjerene i filtrirane ... koji su zdravi”):
+  popisi u aplikaciji i na webu prikazuju mlade Solana tokene tek nakon provjere tko ih kupuje i tko ih drži
+  (kvaliteta/zdravlje.py, jedno pravilo za sve popise). Namješten token ima upozorenje na svojoj stranici: činjenice, bez
+  riječi „prevara”. Rast se ne obećava. Demo i knjiga sjene to pravilo ne čitaju dok vlasnik ne odluči drugačije.
 - Teški poslovi koji ne smiju biti prekinuti: 01–06 CET. Deploy skuplja više promjena u jedan merge.
 - Za sve što se ne može poništiti (brisanje, plaćanje, slanje van, produkcija) pitaj prije.
 - X objave (Buffer): samo sadržaj iz share/novosti.json, bez env imena, ključeva, adresa, troškova, internih servisa.

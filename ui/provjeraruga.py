@@ -18,7 +18,7 @@ from urllib.parse import quote
 
 from ui import redak as R
 from ui import rugtocnost as RT
-from ui.html import esc, short
+from ui.html import badge, esc, short
 
 PATH = "/provjera-ruga"
 TITLE = "Provjera ruga"
@@ -115,11 +115,14 @@ def _list(now):
         got = []
     if not got:
         return ""
+    from kvaliteta import zdravlje
+    lose = zdravlje.nezdravi([r["mint"] for r in got])   # 24.12.: the record stays, with the mark search uses
     items = []
     for r in got:
         sym = " ".join(str(r.get("symbol") or "").split())[:24] or short(r["mint"])
         word, kind = WORD.get(r.get("verdict") or "", ((r.get("verdict") or "–").capitalize(), ""))
-        items.append(R.row(R.raw(f"<span translate=no>{esc(sym)}</span>"), reason=R.dot(kind, word),
+        nije = " " + badge("nije prošao provjeru", "warn") if r["mint"] in lose else ""
+        items.append(R.row(R.raw(f"<span translate=no>{esc(sym)}</span>{nije}"), reason=R.dot(kind, word),
                            value=R.ago(r["checked_at"], now), href=f"/token/{quote(r['mint'], safe='')}#provjera-ruga"))
     return (R.section("Zadnje provjere", sid="zadnje") + R.rows(items)
             + R.hint("Presuda je ona iz trenutka provjere; dodir otvara stranicu tokena."))

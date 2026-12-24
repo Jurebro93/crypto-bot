@@ -184,6 +184,8 @@ P = {
         "bs": "{sim}: {n} novčanika s popisa kupilo ga je prvi put, {kad}.",
         "b_mc": "Tržišna vrijednost kad smo vidjeli kupnju: {mc}.",
         "b_mc0": "Tržišnu vrijednost nismo izmjerili.",
+        "b_skr": "Nije prikazano jer nije prošlo provjeru ili još nije provjereno: {n}.",
+        "zdr": "Trgovanje ovim tokenom više ne prolazi našu provjeru, pa o rasponu ne javljamo. Razlozi su na stranici tokena.",
         "b_prazno": "U zadnjih 48 sati nismo vidjeli nijednu prvu kupnju novčanika s popisa.",
         "b_dio_1": "Danas prikazujemo samo dio kupnji: još {x} nije prikazana.",
         "b_dio_2": "Danas prikazujemo samo dio kupnji: još {x} nisu prikazane.",
@@ -247,6 +249,8 @@ P = {
         "bs": "{sim}: {n} wallets from the list bought it for the first time, {kad}.",
         "b_mc": "Market cap when we saw the buy: {mc}.",
         "b_mc0": "We did not measure the market cap.",
+        "b_skr": "Not shown because it did not pass the check or was not checked yet: {n}.",
+        "zdr": "The trading in this token no longer passes our check, so we do not report on its range. The reasons are on the token's page.",
         "b_prazno": "In the last 48 hours we saw no first buy by a wallet from the list.",
         "b_dio_1": "Today we show only a part of the buys: {x} more is not shown.",
         "b_dio": "Today we show only a part of the buys: {x} more are not shown.",
@@ -395,6 +399,8 @@ def _a(con, user, j, now):
     out = [f'<h2 class=ms-h2 id=tokeni>{esc(t["h2a"])}</h2>']
     mints = tuple(m[0] for m in moji[:store.MAX_PRATI])
     manji = _kes(("manji", mints), lambda: likvidnost.nepraceni(mints, now)) or ()
+    from kvaliteta import zdravlje
+    skr = _kes(("zdravlje", mints), lambda: zdravlje.nezdravi(mints)) or ()
     for mint, simbol, od_ts in moji[:store.MAX_PRATI]:
         r = _kes(("tok", mint), lambda m=mint: citaj.za_token(m, now))
         if r and r.get("status") == "zastarjelo":
@@ -402,6 +408,8 @@ def _a(con, user, j, now):
         else:
             sada = ((r or {}).get("recenice") or {}).get(j, [""])[0]
         ev = [(e["ts"], _dogadaj(e, j, uzorak_min, (r or {}).get("od_ts"))) for e in store.dogadaji(con, mint, 5)]
+        if mint in skr:   # 23.12.: it looks staged: no range talk about it, the liquidity warnings stay
+            sada, ev = t["zdr"], []
         ev = "".join(h for _t, h in sorted(ev + _padovi(con, mint, od_ts, j), key=lambda x: -x[0]))   # newest first
         out.append(f'<div class=upz-t><div class=upz-h><a href="/token/{esc(mint)}">{esc(_sim((r or {}).get("simbol") or simbol, mint))}</a>'
                    f'<form method=post action="{POSTS[1]}"><input type=hidden name=m value="{esc(mint)}">'
@@ -453,8 +461,13 @@ def _b(con, j, now):
     from upozorenja import novcanici
     t = P[j]
     d = novcanici.nedavne(now)
+    from kvaliteta import zdravlje   # 23.12.: only tokens that pass every check
+    skr = _kes(("skriveni", tuple(x["token"] for x in d["tokeni"])), lambda: zdravlje.skriveni([x["token"] for x in d["tokeni"]])) or {}
+    d = dict(d, tokeni=[x for x in d["tokeni"] if x["token"] not in skr])
     out = [f'<h2 class=ms-h2 id=novcanici>{esc(t["h2b"])}</h2><p class=ms-hint>{esc(t["b_sto"])}</p>']
-    if not d["tokeni"]:
+    if skr:
+        out.append(f'<p class=mut>{esc(t["b_skr"].format(n=len(skr)))}</p>')
+    if not d["tokeni"] and not skr:
         out.append(f'<p>{esc(t["b_prazno"])}</p>')
     for tok in d["tokeni"]:
         ks = tok["kupnje"]

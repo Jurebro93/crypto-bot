@@ -317,6 +317,31 @@ class PublicPage(Base):
         for s in ("PENG price, market cap", "What the numbers say", "Feedback"):
             self.assertIn(s, html, s)
 
+    def test_notice_of_a_token_that_looks_staged(self):
+        # 23.12.: what we saw stands first, the verdict line and the AI opinion go, indexing stays as it was
+        self.refresh()
+        z = {"ishod": "nezdrav", "kod": "namjesteno", "znakovi": ["jednaki", "bez_kupaca"]}
+        for path, want in (("/coin/mida", "looks staged"), ("/coin/peng", "looks staged"), ("/hr/coin/mida", "izgleda namješteno")):
+            before = self.html(path)[1]
+            public._cache.clear()
+            with mock.patch("kvaliteta.zdravlje.stanje", return_value=z):
+                code, html = self.html(path)
+            if os.environ.get("SNIMI"):
+                with open(os.path.join(os.environ["SNIMI"], "pub" + path.replace("/", "_") + ".html"), "w", encoding="utf-8") as f:
+                    f.write(html)
+            self.assertEqual(code, 200)
+            self.assertIn(want, html, path)
+            self.assertNotIn(want, before, path)
+            self.assertNotIn("id=presuda", html, path)
+            # nothing beside the notice says that all is well; the single checks stay, with what they do not see
+            for x in ("checks pass", "Every check passes", "safety check passes", "provjera prolazi", "Sve provjere prolaze",
+                      "sigurnosna provjera prolazi", "a rug pull?", "Is PENG safe", "How to buy PENG", "Is MIDA safe", "class=rq-ring", "id=raspon"):
+                self.assertNotIn(x, html, path)
+            self.assertIn("class=rq-chk", html, path)
+            self.assertIn("ne gledaju tko trguje tokenom" if path.startswith("/hr") else "do not look at who trades the token", html, path)
+            self.assertLess(html.index(want), html.index("<div class=cards>"), path)
+            self.assertEqual("noindex" in html, "noindex" in before, path)
+
 
 class Feedback(Base):
     def test_rate_limit_length_duplicate_escape_and_hide(self):

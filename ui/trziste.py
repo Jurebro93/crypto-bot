@@ -266,6 +266,9 @@ def _follow_html(con, res):
             ("Protiv", "n"), ("Uz tržište", "n")]
     rows = _rows(con, "SELECT token, symbol, n, corr, beta, corr30, isti_smjer, protiv, uz, protiv_udio, oznaka FROM "
                       "trziste_tok ORDER BY oznaka DESC, protiv_udio DESC")
+    from kvaliteta import zdravlje   # 24.12.: a token that did not pass our check is on no list; the figures above keep it
+    lose = zdravlje.nezdravi([r[0] for r in rows])
+    rows = [r for r in rows if r[0] not in lose]
 
     def r_(r):
         sym = esc(r[1] or r[0][:6])
@@ -281,6 +284,8 @@ def _follow_html(con, res):
     out += ("<div class=tz-tbl><details><summary>Svi tokeni (" + str(len(rows)) + ")</summary>"
             + lead("Protiv = snažan rast na crveni dan ili snažan pad na zeleni dan (barem 2 puta veći od tokenove "
                    "tipične dnevne promjene).") + table(cols, [r_(r) for r in rows], limit=300) + "</details></div>")
+    if lose:
+        out += f"<p class=mut>Bez tokena koji nisu prošli našu provjeru: {len(lose)}.</p>"
     return out
 
 

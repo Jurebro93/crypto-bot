@@ -26,6 +26,9 @@ answers with one pool that is not always the deepest, so a single pool alone wou
 Hysteresis: a token already in tracking (u_pracenju=True) fails (a) and (b) only under PRAG["izlaz"] of the floor, so a
 token on the edge does not flap; a token outside needs the full floor to come back.
 
+Who trades a young token and who holds it is the next question: kvaliteta/zdravlje.py, asked after this gate by the
+lists and stanje() only (never by presudi / ocijeni, so the sitemap, dugo and the deep set are not touched by it).
+
 Fail safe: "no meme evidence" fails only while the class store is fresh (we looked and found nothing). With the store
 missing or stale only evidence AGAINST fails, as the old rules did, so an outage never empties a list or the sitemap.
 
@@ -349,7 +352,8 @@ def klasa_svjeza(path=None, now=None):
 
 def stanje(mint, path=None):
     """The collector's answer for one Solana token (midcap.db, read-only):
-    {"poznat": True, "pracen": bool (polled now), "prikaz": bool (lists and pages may show it), "kod": code or None,
+    {"poznat": True, "pracen": bool (polled now), "prikaz": bool (lists and pages may show it), "kod": code or None (one of
+     KODOVI, or of kvaliteta/zdravlje.KODOVI for a token that passes here but looks staged or was not checked yet),
      "hr", "en": the reason in words, "od": since when (unix), "provjera": the last slow re-check}.
     {"poznat": False, ...} for a token the collector never held. Never raises."""
     out = {"poznat": False, "pracen": False, "prikaz": False, "kod": None, "hr": "", "en": "", "od": None,
@@ -367,6 +371,11 @@ def stanje(mint, path=None):
                             "ON v.mint = t.mint WHERE t.mint=?", (mint,)).fetchone()
         except sqlite3.Error:   # a database from before the gate
             r = con.execute("SELECT member, why, out_since, NULL, NULL, NULL FROM tokens WHERE mint=?", (mint,)).fetchone()
+        zdr = None
+        if r and r[0] and r[3] not in KODOVI:   # 23.12.: passes this gate; does it look healthy (kvaliteta/zdravlje.py)
+            from kvaliteta import zdravlje
+            rod = con.execute("SELECT created_ts FROM tokens WHERE mint=?", (mint,)).fetchone()[0]
+            zdr = zdravlje.kod_za(zdravlje.redovi(con, [mint]).get(mint), rod, puno=zdravlje.radi(con))
     except sqlite3.Error:
         r = None
     finally:
@@ -377,6 +386,8 @@ def stanje(mint, path=None):
     kod = kod if kod in KODOVI else None
     out.update(poznat=True, pracen=bool(member), prikaz=bool(member) and not kod and not out_since, kod=kod,
                hr=razlog(kod, "hr"), en=razlog(kod, "en"), od=vts or out_since, provjera=chk)
+    if zdr:   # hidden from every list, collected as before
+        out.update(prikaz=False, kod=zdr, hr=zdravlje.razlog(zdr, "hr"), en=zdravlje.razlog(zdr, "en"))
     if not kod and not member:   # out for one of the collector's older reasons (range, rug archive, no pool)
         out["hr"], out["en"] = "Token više nije u rasponu koji pratimo.", "The token is no longer in the range we track."
     return out

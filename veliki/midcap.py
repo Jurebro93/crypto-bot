@@ -41,6 +41,8 @@ passes data_judge.
                                  by itself when it passes the gate again or reaches the demo's floors. A new candidate
                                  that fails the same way is stored out of tracking from the start, for the same re-check. The gate's own band (a token in tracking leaves only under
                                  75 % of a floor) keeps a token on the edge from flapping.
+Health (23.12., kvaliteta/zdravlje.py, filled by veliki/provjera.py in this pass): whether a young token looks staged.
+Its own table; it only hides (lists, warnings), so membership, collecting, the demo and the shadow book do not change.
 Requests a day (960 passes, 30 mints a request): before ceil(N / 30) x 960 for N members; after ceil((N - X) / 30) x
 960 + ceil(X / 30) x 48 for X tokens out. N 600, X 150: 19,200 -> 14,400 + 240 = 14,640 DexScreener requests a day;
 RugCheck X fewer a day (each member once in 24 h); the candle budget (gt_day) is a cap, so its calls stay and go to
@@ -556,16 +558,28 @@ def _rugcheck(mint):
 def safety(con, c, now, log=print):
     """RugCheck top-10 / holders / LP for safety_pass members whose last check is older than safety_every_h."""
     from topcheck import safety as tsafety
+    from veliki import provjera
+    # 23.12. (health rule): the same report also carries the holders' balances the rule needs; the young tokens it
+    # waits for go first, at most half of the pass, so the daily reading of the others never stops
+    red = provjera.rc_red(con, now, max(1, int(c["safety_pass"]) // 2)) if int(c["safety_pass"]) > 0 else []
     last = dict(con.execute("SELECT mint, MAX(ts) FROM safety GROUP BY mint"))
     due = [(m, p) for m, p in con.execute("SELECT mint, pool FROM tokens WHERE member=1 ORDER BY vol24 DESC")
-           if now - (last.get(m) or 0) >= float(c["safety_every_h"]) * 3600][:int(c["safety_pass"])]
+           if now - (last.get(m) or 0) >= float(c["safety_every_h"]) * 3600]
+    prvi = {m for m, _p, _c in red}
+    due = ([(m, p, cl) for m, p, cl in red] + [(m, p, True) for m, p in due if m not in prvi])[:int(c["safety_pass"])]
     n = 0
-    for m, pool in due:
+    for m, pool, clan in due:
         try:
-            sm = tsafety.summarize_rc(_rugcheck(m), extra_pools=[pool] if pool else ())
+            rc = _rugcheck(m)
+            sm = tsafety.summarize_rc(rc, extra_pools=[pool] if pool else ())
         except Exception:  # noqa: BLE001 - RugCheck busy: the next pass
-            sm = None
+            rc = sm = None
+        provjera.zapisi_rc(con, m, rc, now)
+        con.commit()   # no write lock while the next report is waited for (minutes, when RugCheck is down)
         if not sm:
+            continue
+        if not clan:   # a token only named by a list: the rule's facts are stored, the members' table stays theirs
+            n += 1
             continue
         con.execute("INSERT OR REPLACE INTO safety VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (m, int(now), sm.get("top10"), sm.get("holders"), sm.get("lp_locked"), sm.get("insiders"),
@@ -693,13 +707,14 @@ def hour_line(con, c, now, path, prio=None):
     nh, nv = (con.execute("SELECT COUNT(*) FROM tokens t JOIN vrata v ON v.mint = t.mint WHERE v.kod IS NOT NULL AND "
                           "t.member=?", (k,)).fetchone()[0] for k in (1, 0))
     size, grow = mb_day(con, path, now)
+    from veliki import provjera
     kv_put(con, "cnt_hour", {})
     s = (PREFIX + f"sat: {n} midcap tokena ({c['min_mcap'] / 1e6:,.0f}M–{c['max_mcap'] / 1e6:,.0f}M, {nt} s trending "
          f"rangom), prolaza {int(h.get('passes') or 0)}, snimki {int(h.get('snaps') or 0)}, DexScreener "
          f"{int(h.get('dex') or 0)} zahtjeva (besplatno), GeckoTerminal {int(h.get('gt') or 0)} (danas "
-         f"{int(d.get('gt') or 0)}/{int(c['gt_day'])}), RugCheck {int(h.get('rc') or 0)}, X {h.get('x_usd') or 0:.3f} $ "
+         f"{int(d.get('gt') or 0)}/{int(c['gt_day'])}), RugCheck {int(h.get('rc') or 0)}, Jupiter {int(h.get('jup') or 0)}, X {h.get('x_usd') or 0:.3f} $ "
          f"(danas {d.get('x_usd') or 0:.3f} $); vrata kvalitete: {nh} skriveno (prati se radi učenja), {nv} izvan "
-         f"praćenja; midcap.db {size or 0:,.0f} MB" +
+         f"praćenja; {provjera.redak(con) or 'zdravlje: još bez provjere'}; midcap.db {size or 0:,.0f} MB" +
          (f", rast ~{grow:,.1f} MB/dan" if grow is not None else ", rast: još se mjeri"))
     return s
 
@@ -729,6 +744,12 @@ def run_pass(now=None, log=print, path=None, force=False):
             out["discovered"] = len(cand)
         out.update(snapshot(con, c, now, cand, log))
         out["gt"] = candles(con, c, now, log)
+        try:   # 23.12.: who trades and who holds the young tokens (kvaliteta/zdravlje.py), before they reach a list
+            from veliki import provjera
+            if not FETCH or "jup_tokens" in FETCH:   # tests replace the collector's sources: no call of their own
+                out.update(provjera.prolaz(con, now, log, FETCH.get("jup_tokens"), FETCH.get("popisi")))
+        except Exception as e:  # noqa: BLE001 - the verdicts stay as they were, the data is the job
+            log(PREFIX + f"zdravlje: {type(e).__name__}: {e}")
         out["rc"] = safety(con, c, now, log)
         out["x_usd"] = xmom_pass(con, c, now, log)
         prune(con, c, now)
@@ -739,7 +760,7 @@ def run_pass(now=None, log=print, path=None, force=False):
         except Exception as e:  # noqa: BLE001 - the order is a help, the data is the job
             log(PREFIX + f"prioritet: {type(e).__name__}: {e}")
         _count(con, now, passes=1, snaps=out.get("snaps"), dex=out.get("requests"), gt=out.get("gt"), rc=out.get("rc"),
-               x_usd=out.get("x_usd"))
+               jup=out.get("jup"), x_usd=out.get("x_usd"))
         con.commit()
         first = not kv_get(con, "start_said", 0) or now - int(kv_get(con, "start_said", 0)) > 6 * 3600
         if now - int(kv_get(con, "hour_ts", 0) or 0) >= 3600:

@@ -235,6 +235,8 @@ def upravo_sada(now=None, p=None, window_s=WINDOW_BUYS_S, n=N_BUYS, activity=Non
             t["kinds"].add(o[0])
             t["max_pumps"] = max(t["max_pumps"], o[2])
     keep = [t for t in toks.values() if t["groups"] or t["persons"] or len(t["owners"]) >= 2]
+    skr = _skriveni([t["mint"] for t in keep], p, now)
+    keep = [t for t in keep if t["mint"] not in skr]
     if not keep:
         return []
     mc = midcaplist.mcap_now([t["mint"] for t in keep], now, p)
@@ -253,6 +255,16 @@ def upravo_sada(now=None, p=None, window_s=WINDOW_BUYS_S, n=N_BUYS, activity=Non
                     "persons": [nm for nm in t["persons"].values() if nm][:2], "n_persons": len(t["persons"])})
     out.sort(key=lambda x: (-(x["n_groups"] + x["n_persons"]), -x["n_owners"], -x["last_ts"], x["mint"]))
     return _zapis_mcap(out[:n], now)
+
+
+def _skriveni(mints, p, now):
+    """23.12. (vlasnik: only checked, healthy tokens): the ones no list may show (kvaliteta/zdravlje.skriveni: the
+    quality gate, staged trading, or not checked yet). {} before the rule's first pass or on any error."""
+    try:
+        from kvaliteta import zdravlje
+        return zdravlje.skriveni(mints, (p or {}).get("midcap"), now)
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def _zapis_mcap(items, now=None, zmap=None):
@@ -356,6 +368,8 @@ def pozivi(now=None, p=None, stats=None, window_s=WINDOW_CALLS_S, n=N_CALLS):
     except Exception:  # noqa: BLE001
         skip = set()
     items = [c for c in first.values() if c["handle"].lower() not in skip]
+    skr = _skriveni([c["mint"] for c in items], p, now)
+    items = [c for c in items if c["mint"] not in skr]
     mc = midcaplist.mcap_now([c["mint"] for c in items], now, p)
     shown, _hidden = midcaplist.split_calls(items, lambda c: c["mint"], now, mc, p)
     if stats is None:

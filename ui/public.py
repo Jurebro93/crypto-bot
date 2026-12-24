@@ -1055,6 +1055,8 @@ def core_links(section, lang, skip=()):
     try:
         from ui import seoindex
         paths = [p for p in seoindex.section_paths(section, lang) if p not in skip]
+        if section == "coin":   # 23.12.: a token that looks staged is not offered here; its page and index state stay
+            paths = _bez_nezdravih(paths)
     except Exception as e:  # noqa: BLE001
         print(f"seo: poveznice jezgre: {type(e).__name__}: {e}"[:200], flush=True)
         return ""
@@ -1063,6 +1065,20 @@ def core_links(section, lang, skip=()):
     chips = "".join(f"<a href=\"{esc(p)}\">{esc(('@' if section != 'coin' else '') + p.rsplit('/', 1)[1])}</a>"
                     for p in paths)
     return f"<h2 class=s>{CORE_LINKS_H[section][lang]}</h2><div class=chips>{chips}</div>"
+
+
+def _bez_nezdravih(paths):
+    """The coin pages without the tokens the health rule found unhealthy; on any error the list as it is."""
+    try:
+        from kvaliteta import zdravlje
+        from tokenstranice import store as TS
+        po = {s: m for m, s in TS.slugs_by_mint().items()}
+        mints = {p: po.get(p.rsplit("/", 1)[1]) for p in paths}
+        lose = zdravlje.javno_skriveni([m for m in mints.values() if m])
+        return [p for p in paths if mints[p] not in lose]
+    except Exception as e:  # noqa: BLE001
+        print(f"zdravlje: poveznice: {type(e).__name__}: {e}"[:200], flush=True)
+        return paths
 
 
 def nav_links(lang):
@@ -1978,7 +1994,8 @@ def coin_page(slug, lang):
     # daily volume when the closes are the snapshot's, the range band(s) and the markers (first call of each account,
     # the number of tracked wallets that bought on a day, both older than PUBLIC_DELAY_S). The static price and holder
     # charts without axes are gone; the holder count is a card inside "More".
-    rsp = _tp(lambda T: T.raspon_info(r["mint"], lang), {}) or {}
+    znote = _tp(lambda T: T.zdravlje_nota(r["mint"], lang))   # 23.12.: what we saw; no verdict line and no range beside it
+    rsp = {} if znote else _tp(lambda T: T.raspon_info(r["mint"], lang), {}) or {}
     sd_calls = [c for c in (sd.get("calls") or {}).get("list") or [] if c.get("clean", 1) and c.get("who")
                 and not BAD.search(c["who"])]
     mk_calls = sd_calls if snap else [{"ts": c["ts"], "who": (c["handle"] or "")[3:] if (c["handle"] or "").startswith("tg:")
@@ -2055,6 +2072,8 @@ def coin_page(slug, lang):
                 t["safe_ok"] if av == ["off", "off"] else t["safe_unk"])
     faq = [(q.format(sym=sym, name=name), ans.format(sym=sym, name=name, mint=mint, holders=hold, safe=safe_txt))
            for q, ans in t["faq"]]
+    if znote:   # 23.12.: "is it safe" is not answered from the contract alone beside the health notice
+        faq = [qa for qa, (_q, ans) in zip(faq, t["faq"]) if "{safe}" not in ans]
     # 3.12. (SEO): rug check at a glance, a summary from the coin's own numbers, the calls on a timeline, who called it,
     # generated questions (rug, who called it, the last 30 days), the date of the data and links to the tools
     try:
@@ -2074,7 +2093,8 @@ def coin_page(slug, lang):
     rug = B.rug_card(checks, lang, segs, seg_t, checked_ts=r.get("updated"))
     hold_series = [(h["ts"], h["holders"]) for h in hist if h["holders"]] if jup_count else []   # the card's own count
     cst = (sd.get("calls") or {}).get("stats") or {}
-    summary2 = B.coin_summary(sym, pxs, hold_series, cst, {"checks": checks}, lang)
+    rug = _tp(lambda T: T.bez_pohvale(rug, lang), "") if znote else rug
+    summary2 = B.coin_summary(sym, pxs, hold_series, cst, {"checks": [] if znote else checks}, lang)
     clist = [c for c in (sd.get("calls") or {}).get("list") or [] if c.get("clean", 1) and c.get("who")
              and not BAD.search(c["who"])]
     scat = B.scatter("c", [{"ts": c["ts"], "r24h": c.get("r24h"), "r1h": c.get("r1h"),
@@ -2094,7 +2114,7 @@ def coin_page(slug, lang):
         is_meme = vrata.je_meme(r)
     except Exception:  # noqa: BLE001
         is_meme = False
-    for extra in (B.rug_qa(sym, checks if a else [], lang, meme=is_meme), B.who_qa(sym, cst, names, lang),
+    for extra in (B.rug_qa(sym, checks if a and not znote else [], lang, meme=is_meme), B.who_qa(sym, cst, names, lang),
                   B.move_qa(sym, pxs, lang)):
         if extra:
             faq.append(extra)
@@ -2110,11 +2130,14 @@ def coin_page(slug, lang):
     # the trend is measured on the chart's own closes, as its 30 d tab measures it (9.12. review: one number per screen)
     chg = {"30d": _tp(lambda T: T.promjena(pxs, 30, now_ts), None), "7d": _tp(lambda T: T.promjena(pxs, 7, now_ts), None)}
     verdict, reasons = _tp(lambda T: T.presuda(lang, rsp, chg, cst, checks, None, sd.get("m")), ("", []))
+    if znote:
+        znote, verdict, reasons = f"<style>{_tp(lambda T: T.CSS)}</style>" + znote, "", []
     extra = _tp(lambda T: T.coin_extra(r, lang, snap))
     rest = ((f"<p class=rq-sum>{summary2}</p>" if summary2 else "") + f"<div class=cards>{hold_card}</div>"
             + (f"<div id=rug>{rug}</div>" if rug else "") + lock
             + f"<h2 class=s>{t['safe_h']}</h2>{safe}<h2 class=s>{t['calls_h']}</h2><p class=mut>{t['calls_note']}</p>"
-            f"{scat}{calls}{inf_chips}{extra}{addr}{faq_html}{_seo_extra(lambda S: S.more(r, lang, 'coin'))}")
+            f"{scat}{calls}{inf_chips}{extra}{addr}{faq_html}"
+            + _seo_extra(lambda S: S.more(r, lang, ("coin", "buy", "rug") if znote else ("coin",))))
     # 14.12.: the summary names the Graduation section when the page has one (the README sends judges to #bondanje)
     grad = ("grad",) if "id=bondanje" in (extra or "") else ()
     # 21.12. (provjera): "How this token started" is in `extra` only with the owner's switch on (and a snapshot);
@@ -2127,14 +2150,14 @@ def coin_page(slug, lang):
             f"<h1>{_icon(r['icon'], sym, r.get('mint'), 44)}{t['p_h1'].format(name=name, sym=sym)} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['p_sub']}</span></h1>"
             f"<p class=lead>{summary}</p>{B.updated(upd, lang)}</section>"
-            + _tp(lambda T: T.frozen_note(snap, lang))
+            + _tp(lambda T: T.frozen_note(snap, lang)) + znote
             + f"<div class=cards>{cards}</div>{zv.get('note') or ''}"
             + _tp(lambda T: f"<style>{T.TK_CSS}</style>" + T.presuda_html(verdict, reasons)) + charts
             + _tp(lambda T: T.plocice_html(poc_t[0], rsp.get("tile"), T.novcanici_html(r["mint"], lang, sym=r["symbol"]),
-                                           T.sigurnost_html(checks, lang), poc_t[1]))
+                                           T.sigurnost_html(checks, lang, oprez=bool(znote)), poc_t[1]))
             + more
             + (f"<h2 class=s>{t['similar']}</h2><div class=chips>{sim}</div>" if sim else "")
-            + B.next_links(lang, rug_link) + B.assets() + _tp(lambda T: T._graf_assets(charts)) + _tp(lambda T: T.TK_JS))
+            + B.next_links(lang, None if znote else rug_link) + B.assets() + _tp(lambda T: T._graf_assets(charts)) + _tp(lambda T: T.TK_JS))
     desc = t["p_desc"].format(name=r["name"] or r["symbol"], sym=r["symbol"], rank=r["rank"] or "–",
                               mcap=_usd(r["mcap"], lang).lstrip("$"), holders=hold)
     return _shell(lang, title, desc, f"/coin/{slug}", f"/hr/coin/{slug}", body, jsonld=jsonld)

@@ -236,7 +236,7 @@ NO_TG = "handle NOT LIKE 'tg:%'"   # 19.11. (vlasnik: "Telegram KOLs makni iz iz
 
 
 def hidden_calls(rows_html, n):
-    """The one collapsed line under a call list: "još N poziva na tokene koji danas vrijede ispod 30.000 $" (the rows
+    """The one collapsed line under a call list: "još N poziva na tokene ..." (midcaplist.hidden_line; the rows
     stay one tap away; display only, every statistic still counts them)."""
     from ui import midcaplist
     if not n:
@@ -267,7 +267,7 @@ def calls_table(con, where="1=1", args=(), limit=300, tid="calls", show_kol=True
             lift(c["vol_lift"]), _gcell(gs, c["token"], c["ts"]), _flowcell(fl.get((c["tweet_id"], c["token"]))),
             (f'<span class=mut>{esc((c["text"] or "")[:160])}</span>', "", "wrap")]
         out.append(r)
-    tab = table(head, out, tid=tid, empty=("Nijedan poziv nije na token koji danas vrijedi 30.000 $ ili više." if hidden
+    tab = table(head, out, tid=tid, empty=("Nijedan poziv nije na token koji je prošao provjeru i danas vrijedi 30.000 $ ili više." if hidden
                                            else "Još nema poziva."))
     if hidden:
         dead = [[ts(c["ts"])] + ([klink(c["handle"])] if show_kol else []) + [
@@ -818,7 +818,7 @@ def _recent_html(con, vs, now):
                            sub_tone="warn" if small else "mut"))
     # 8.12. (USKLADI-ODGOVORI): the column says what the percentage is: the move since the call, before cost
     head = R.colhead("Token · tko je zvao", "kretanje od poziva, prije troška") if items else ""
-    return (head + R.rows(items, empty=("Nijedan od zadnjih poziva nije na token koji danas vrijedi 30.000 $ ili više."
+    return (head + R.rows(items, empty=("Nijedan od zadnjih poziva nije na token koji je prošao provjeru i danas vrijedi 30.000 $ ili više."
                                         if hidden else "Još nema poziva."))
             + R.raw(hidden_calls(R.rows(dead), len(hidden)))
             # 14.12. (val 2, spoji-influenceri): /kol/analize is the admin's archive, so the link is the admin's too
@@ -1439,7 +1439,7 @@ def _last_calls(con, handle, now, n=5):
     dead = [R.row(c["sym"] or _ticker(c["text"]) or c["token"][:6], kolchart.when(c["ts"], now),
                   R.usd(c["mcap0"]) if c["mcap0"] else "–", "mcap kod poziva", href=f"/token/{quote(c['token'])}",
                   muted=True) for c in hidden[:50]]
-    return (R.rows(items, empty=("Nijedan njegov poziv nije na token koji danas vrijedi 30.000 $ ili više." if hidden
+    return (R.rows(items, empty=("Nijedan njegov poziv nije na token koji je prošao provjeru i danas vrijedi 30.000 $ ili više." if hidden
                                  else "Još nema njegovih poziva s adresom tokena."))
             + R.raw(hidden_calls(R.rows(dead), len(hidden))))
 

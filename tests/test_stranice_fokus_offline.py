@@ -300,8 +300,8 @@ class Calls(Base):
         shown, hidden = midcaplist.split_calls(["a", "b", "c", "d"], lambda x: x, mc=mc)
         self.assertEqual(shown, ["b", "a"])
         self.assertEqual(hidden, ["c", "d"])
-        self.assertEqual(midcaplist.hidden_line(3), "još 3 poziva na tokene koji danas vrijede ispod 30.000 $")
-        self.assertEqual(midcaplist.hidden_line(21), "još 21 poziv na tokene koji danas vrijede ispod 30.000 $")
+        self.assertEqual(midcaplist.hidden_line(3), "još 3 poziva na tokene koji danas vrijede ispod 30.000 $, nisu prošli provjeru ili još nisu provjereni")
+        self.assertEqual(midcaplist.hidden_line(21), "još 21 poziv na tokene koji danas vrijede ispod 30.000 $, nisu prošli provjeru ili još nisu provjereni")
 
     def test_profile_lists_only_live_tokens_and_statistics_are_unchanged(self):
         from kol import store as kstore
@@ -320,8 +320,8 @@ class Calls(Base):
         after = kolsummary.verdict_stats(14, self.now, self.paths["kol"], os.path.join(self.d, "minute.db"))
         self.assertEqual(before, after)
         self.assertIn(f"/token/{live}", out.split("kl-dead")[0])
-        self.assertIn("još 2 poziva na tokene koji danas vrijede ispod 30.000 $", out)
-        self.assertIn("još 2 poziva na tokene koji danas vrijede ispod 30.000 $", tab)
+        self.assertIn("još 2 poziva na tokene koji danas vrijede ispod 30.000 $, nisu prošli provjeru ili još nisu provjereni", out)
+        self.assertIn("još 2 poziva na tokene koji danas vrijede ispod 30.000 $, nisu prošli provjeru ili još nisu provjereni", tab)
         self.assertNotIn("tg:kanal", rec)
         self.assertNotIn("kanal", tab)
 

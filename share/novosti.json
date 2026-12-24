@@ -1,5 +1,12 @@
 [
  {
+  "datum": "2026-12-24",
+  "naslov": "Mlađi Solana tokeni na našim popisima prvo prolaze provjeru",
+  "tekst": "Kod nekih novih tokena mnogo velikih novčanika drži gotovo jednak iznos, a običnih kupaca gotovo nema. Takvo trgovanje izgleda namješteno. Zato za mlađe Solana tokene prvo gledamo tko ih kupuje i tko ih drži. One koji ne prođu i one koje još nismo provjerili ne prikazujemo na popisima Novi, Najveći, U rasponu i Skočili ni na Pregledu. One koji ne prođu ne prikazujemo ni na popisima na stranicama Tržište i Dugoročni, a u tražilici su zadnji i označeni. Na popisu Novi uz svaki token piše kratak razlog, a na dnu koliko ih je skriveno i zašto. Na stranici tokena koji nije prošao na vrhu piše što smo vidjeli. Starije tokene skrivamo samo kad se više znakova poklopi, a za BNB ova provjera ne vrijedi. Prolaz ne znači da će token rasti: većina novih tokena ipak padne. Nije financijski savjet.",
+  "naslov_en": "Younger Solana tokens are checked before they reach our lists",
+  "tekst_en": "With some new tokens, many of the largest wallets hold almost the same amount and there are almost no ordinary buyers. Trading like that looks staged. So for younger Solana tokens we first look at who buys them and who holds them. Those that do not pass, and those we have not checked yet, are not shown on the New, Biggest, In range and Jumped lists or on the Overview. Those that do not pass are also left out of the lists on the Market and Long-term pages, and in search they come last, with a mark. On the New list each token has a short reason, and the bottom says how many are hidden and why. The page of a token that did not pass says at the top what we saw. Older tokens are hidden only when several signs agree, and the check does not cover BNB. Passing does not mean a token will rise: most new tokens still fall. Not financial advice."
+ },
+ {
   "datum": "2026-12-23",
   "naslov": "Spot ili leverage i kamo bi tržište moglo",
   "tekst": "Na vrhu početnog ekrana sada odmah piše je li Bitcoin pokrenula prava kupnja (spot) ili posuđeni novac (leverage), uz jednostavnu sliku. Prebrojili smo i što je u prošlosti dolazilo poslije: dosad se nije pokazalo da vrsta pokreta mijenja nastavak, a veliki coini gotovo uvijek idu zajedno s Bitcoinom. Ispod toga AI iz svih podataka ukratko kaže bi li tržište moglo gore ili dolje i zašto. Mjerimo koliko često pogađa. Nije financijski savjet.",

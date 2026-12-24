@@ -27,11 +27,20 @@ def _f(x, fmt="{:.2f}"):
     return num(x, fmt)
 
 
+def _bez_nezdravih(rows, key=lambda r: r[0]):
+    """24.12.: the rows without the tokens our health rule found unhealthy (kvaliteta/zdravlje.py). Display only: the
+    scores, the demo book and the counts of this layer do not read it."""
+    from kvaliteta import zdravlje
+    rows = list(rows)
+    lose = zdravlje.nezdravi([key(r) for r in rows])
+    return [r for r in rows if key(r) not in lose]
+
+
 def _rows(con, kind, day, n=40):
-    return con.execute("""SELECT s.mint, t.symbol, s.score, s.rank, s.price, s.liquidity, s.mcap, s.features, s.why
+    rows = con.execute("""SELECT s.mint, t.symbol, s.score, s.rank, s.price, s.liquidity, s.mcap, s.features, s.why
         FROM snap s JOIN tokens t ON t.mint=s.mint WHERE s.kind=? AND s.day=? AND COALESCE(t.status,'')!='sumnjivo'
-        ORDER BY s.rank LIMIT ?""",
-                       (kind, day, n)).fetchall()
+        ORDER BY s.rank LIMIT ?""", (kind, day, 5 * n)).fetchall()
+    return _bez_nezdravih(rows)[:n]
 
 
 def _val(mc, fdv=False):
@@ -279,7 +288,7 @@ def _whales(con, cfg):
         "i prati što još kupuju, i velike i male tokene. Kad više njih kupi isti token, to je znak da veći igrači ulaze; "
         "isti signal dobiva i skener novih tokena. Kupnja vlastitog dugoročnog tokena se ne broji.")]
     rows = []
-    top = sorted(buys.items(), key=lambda x: (-x[1]["n"], -x[1]["sol"]))[:40]
+    top = _bez_nezdravih(sorted(buys.items(), key=lambda x: (-x[1]["n"], -x[1]["sol"])))[:40]
     zm = _zapisi([m for m, _r in top])
     for mint, r in top:
         sym, mc = _sym(con, mint)
@@ -301,7 +310,7 @@ def _whales(con, cfg):
 def _listings(con, day):
     from dugo import holders
     rows, fdv = [], store.fdv_only(con)
-    mints = [m for (m,) in con.execute("SELECT DISTINCT mint FROM big_holders")]
+    mints = [m for (m,) in _bez_nezdravih(con.execute("SELECT DISTINCT mint FROM big_holders"))]
     zm = _zapisi(mints)
     for mint in mints:
         sh, ch = holders.exchange_share(con, mint)

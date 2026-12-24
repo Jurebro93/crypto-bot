@@ -782,19 +782,58 @@ def pocetak_plocica(mint, lang):
 
 # ---------- the whole public page (midcaps without a top 100 page) ------------------------------------------------------
 
+ZDR = {"hr": ("Oprez: trgovanje ovim tokenom izgleda namješteno.", "Oprez: ovaj token nije prošao našu provjeru.",
+              "Zato ga ne prikazujemo na popisima. Ovo je ono što smo vidjeli, a ne presuda o tokenu."),
+       "en": ("Caution: the trading in this token looks staged.", "Caution: this token did not pass our check.",
+              "That is why it is not on our lists. This is what we saw, not a verdict on the token.")}
+# 24.12.: beside that notice no "every check passes": the checks stay as rows, with what they do not look at
+ZDR_PROVJERE = {"hr": "Ove provjere ne gledaju tko trguje tokenom ni drže li veliki novčanici jednake iznose.",
+                "en": "These checks do not look at who trades the token or whether large wallets hold equal amounts."}
+
+
+def bez_pohvale(rug_html, lang):
+    """The rug check card (ui/bogatije.rug_card) of a token with the notice: its rows, without the ring and the "k of n
+    checks passed" headline, with the sentence about what the checks do not see."""
+    if not rug_html:
+        return rug_html
+    out = re.sub(r"<div class=rq-ring .*?</svg><b>.*?</b></div>", "", rug_html, count=1, flags=re.S)
+    return re.sub(r"<div class=rq-rug><div><b>.*?</b>", lambda m: f"<div class=rq-rug style='display:block'><div><p class=mut style='margin:0'>{ZDR_PROVJERE[lang]}</p>",
+                  out, count=1, flags=re.S)
+
+
+def zdravlje_nota(mint, lang):
+    """The notice on the public page of a token the health rule found unhealthy ("" otherwise): the facts seen, in
+    words. No noindex, no redirect: only the notice."""
+    try:
+        from kvaliteta import zdravlje as Z
+        z = Z.stanje(mint)
+        if not z or z["ishod"] != Z.NEZDRAV:
+            return ""
+        a, b, c = ZDR[lang]
+        return (f"<div class=tpnote role=note><b>{a if z['kod'] == Z.NAMJESTENO else b}</b><ul>"
+                + "".join(f"<li>{esc(x)}</li>" for x in Z.recenice(z, lang)) + f"</ul>{c}</div>")
+    except Exception as e:  # noqa: BLE001 - the page never breaks over the notice
+        print(f"zdravlje: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
 def _similar(p, lang):
     S = _ts_store()
     con = S.ro()
     if con is None:
         return ""
     try:
-        rows = con.execute("SELECT slug, symbol, mcap FROM pages WHERE active=1 AND enough=1 AND mint<>? AND "
-                           "COALESCE(cat, '')=COALESCE(?, '') ORDER BY ABS(COALESCE(mcap, 0) - ?) LIMIT 8",
+        rows = con.execute("SELECT slug, symbol, mcap, mint FROM pages WHERE active=1 AND enough=1 AND mint<>? AND "
+                           "COALESCE(cat, '')=COALESCE(?, '') ORDER BY ABS(COALESCE(mcap, 0) - ?) LIMIT 40",
                            (p["mint"], p.get("cat"), p.get("mcap") or 0)).fetchall()
     except Exception:  # noqa: BLE001
         rows = []
     finally:
         con.close()
+    from kvaliteta import zdravlje   # 23.12.: no token that fails a check or waits for one; a coin nobody follows here
+    ms = [r[3] for r in rows]        # (most of the top 100) was never asked about, and that is no reason to drop its link
+    skr = set(zdravlje.skriveni(ms, nepoznati=False)) | zdravlje.javno_skriveni(ms)
+    rows = [r[:3] for r in rows if r[3] not in skr][:8]
     t, P = L[lang], _P()
     chips = "".join(f"<a href=\"{t['prof']}{esc(s)}\">{esc(P._sym(sym, ''))} · {P._usd(mc, lang)}</a>"
                     for s, sym, mc in rows if s)
@@ -990,9 +1029,10 @@ def raspon_info(mint, lang="en", now=None, path=None):
         return {}
 
 
-def sigurnost_html(checks, lang, flag_ts=None):
+def sigurnost_html(checks, lang, flag_ts=None, oprez=False):
     """The Safety tile: "k of n checks pass" and the ones that fail or need a look, by name, with a link to every
-    check and its value (#rug, inside "More"). "" without a check."""
+    check and its value (#rug, inside "More"). "" without a check. oprez: the page carries the health notice, so no
+    count and no "every check passes"."""
     checks = [c for c in checks or () if c]
     if not checks:
         return ""
@@ -1007,10 +1047,12 @@ def sigurnost_html(checks, lang, flag_ts=None):
         lines.append(t["safe_fail"].format(x=", ".join(bad).lower()))
     if warn:
         lines.append(t["safe_warn"].format(x=", ".join(warn).lower()))
-    if not bad and not warn and not flag_ts:
+    if oprez:
+        lines.append(ZDR_PROVJERE[lang])
+    elif not bad and not warn and not flag_ts:
         lines.append(t["safe_ok"])
     return (f"<section class=tkv-p id=sigurnost><h2 class=s>{t['safe_h']}</h2>"
-            f"<p class=tkv-k>{esc(t['safe_k'].format(ok=ok, n=len(checks)))}</p>"
+            + ("" if oprez else f"<p class=tkv-k>{esc(t['safe_k'].format(ok=ok, n=len(checks)))}</p>")
             + "".join(f"<p>{esc(x)}</p>" for x in lines)
             + f"<p class=tkv-l><a href=#rug>{t['safe_more']} →</a></p></section>")
 
@@ -1033,17 +1075,19 @@ def vise_html(lang, body, parts=()):
 
 # the app (ui/pages.token) is written in Croatian and translated on the way out (ui/i18n): its "More" comes in both
 # languages (translate=no) and the page language shows one, without a translation call
-TK_APP = {"hr": ("Više", "tko ga je zvao · kako je dobio ocjenu · tržište i token"),
-          "en": ("More", "who called it · how it got its grade · the market and the token")}
+TK_APP = {"hr": ("Više", "tko ga je zvao", " · kako je dobio ocjenu", " · tržište i token"),
+          "en": ("More", "who called it", " · how it got its grade", " · the market and the token")}
 TK_APP_CSS = (".tkv-more .tkv-en{display:none}html[lang=en] .tkv-more .tkv-en{display:block}"
               "html[lang=en] .tkv-more .tkv-hr{display:none}")
 
 
-def vise_app_html(body, opened=False):
-    """The app's "More": the same <details id=more> as the public page, its summary in both languages."""
+def vise_app_html(body, opened=False, ocjena=True):
+    """The app's "More": the same <details id=more> as the public page, its summary in both languages. ocjena: False
+    when the page has no part about the grade (a token the health rule found unhealthy)."""
     if not body:
         return ""
-    lab = "".join(f"<div class=tkv-{j} lang={j} translate=no>{TK_APP[j][0]}<span>{esc(TK_APP[j][1])}</span></div>"
+    lab = "".join(f"<div class=tkv-{j} lang={j} translate=no>{TK_APP[j][0]}<span>"
+                  f"{esc(TK_APP[j][1] + (TK_APP[j][2] if ocjena else '') + TK_APP[j][3])}</span></div>"
                   for j in ("hr", "en"))
     return (f"<style>{TK_APP_CSS}</style><details class=tkv-more id=more{' open' if opened else ''}><summary>{lab}"
             f"</summary>{body}</details>")
@@ -1172,6 +1216,8 @@ def page(slug, lang):
         note += f"<div class=tpnote>{t['frozen'].get(p.get('out_why') or 'out', t['frozen']['out']).format(d=_day(p.get('out_ts')))}</div>"
     if not enough:
         note += f"<div class=tpnote>{t['thin'].format(n=d.get('days') or 0, m=podaci.ENOUGH_DAYS)}</div>"
+    znote = zdravlje_nota(mint, lang)   # 23.12.: what we saw, first on the page; the address and indexing stay
+    note = znote + note
     c24 = nw.get("chg24")
     chg = (f"<b class={'pos' if c24 > 0 else 'neg'}>{P._loc(f'{c24:+.1f}', lang)}%</b>" if c24 is not None else "<b>–</b>")
     lk = podaci.liq_kind(nw)     # 7.12. (audit coin-1): the one liquidity of the page, named by what it covers
@@ -1193,7 +1239,7 @@ def page(slug, lang):
     hist = d.get("hist") or {}
     px = [tuple(x) for x in hist.get("px") or []]
     clist = [c for c in (d.get("calls") or {}).get("list") or [] if c.get("who") and not P.BAD.search(c["who"])]
-    rsp = raspon_info(mint, lang)
+    rsp = {} if znote else raspon_info(mint, lang)   # no range beside the health notice, as on the app page
     # 21.12. (provjera): "" while the owner's switch is off. Call results on the markers only on a page that has
     # the block, so the switch changes exactly the pages of the owner's list (run_prijekupnje.py popis)
     poc = pocetak_html(mint, lang)
@@ -1229,9 +1275,10 @@ def page(slug, lang):
     segs = [(t["cls"][k], v, P.TP_COL[k]) for k, v in sorted(sh.items(), key=lambda kv: -kv[1]) if k in t["cls"]]
     rug = B.rug_card(checks, lang, segs, bt["hold_h"] if segs else "", flag_ts=flag,
                      checked_ts=rc.get("ts") or ho.get("ts"))
+    rug = bez_pohvale(rug, lang) if znote else rug
     # the holder trend sentence quotes a holder count: with a stored record only the history of the page's own count
     summary = B.coin_summary(sym, px, _hold_pts(d) if "zapis" in nw else ho.get("hist") or [], cs,
-                             {"checks": checks, "flag": flag}, lang)
+                             {"checks": [] if znote else checks, "flag": flag}, lang)
     scat = B.scatter("t", [{"ts": c["ts"], "r24h": c.get("r24h"), "r1h": c.get("r1h"),
                             "sym": ("@" if c.get("kind") == "x" else "Telegram: ") + c["who"]} for c in clist], lang)
     known = P.known_handles()
@@ -1244,7 +1291,7 @@ def page(slug, lang):
                                                        for hh, k in sorted(cnt.items(), key=lambda kv: -kv[1])[:12]])
     names = list(dict.fromkeys(f"@{esc(c['who'])}" if c.get("kind") == "x" else f"Telegram {esc(c['who'])}" for c in clist))
     faq[1:2] = [B.who_qa(sym, cs, names, lang) or faq[1]]
-    for extra in (B.rug_qa(sym, checks if a or any(au.values()) else [], lang, flag, meme=is_meme),
+    for extra in (B.rug_qa(sym, checks if (a or any(au.values())) and not znote else [], lang, flag, meme=is_meme),
                   B.move_qa(sym, px, lang)):
         if extra:
             faq.append(extra)
@@ -1262,7 +1309,7 @@ def page(slug, lang):
     poc_t = pocetak_plocica(mint, lang) if poc else ("", "")
     more = vise_html(lang, (f"<p class=rq-sum>{summary}</p>" if summary else "")
                      + (f"<div id=rug>{rug}</div>" if rug else "") + grad + poc + stats
-                     + ("" if frozen else interpret_html(d, lang) + opinion_html(op, d, lang))
+                     + ("" if frozen or znote else interpret_html(d, lang) + opinion_html(op, d, lang))
                      + f"{calls_html(d, lang)}{scat}{inf_chips}{holders_html(d, lang)}{insiders_html(d, lang)}"
                      f"{lock_html(d, lang)}{feedback_public(mint, lang)}{_addr(mint, lang)}{faq_html}"
                      f"<p class=mut style='font-size:13px;margin-top:24px'>"
@@ -1273,9 +1320,9 @@ def page(slug, lang):
             f"<h1>{t['h1'].format(name=name, sym=sym) if name_raw.lower().lstrip('$') != sym_raw.lower().lstrip('$') else sym} "
             f"<span class=mut style='font-weight:500;font-size:.5em'>{t['sub']}</span></h1>"
             f"<p class=lead>{lead}</p>{B.updated(upd, lang)}</section>{note}"
-            f"<div class=cards>{cards}</div>{pad_note(nw, hi, lang)}{presuda_html(verdict, reasons)}{ichart}"
+            f"<div class=cards>{cards}</div>{pad_note(nw, hi, lang)}{'' if znote else presuda_html(verdict, reasons)}{ichart}"
             + plocice_html(poc_t[0], rsp.get("tile"), novcanici_html(mint, lang, sym=sym_raw),
-                           sigurnost_html(checks, lang, flag), poc_t[1])
+                           sigurnost_html(checks, lang, flag, oprez=bool(znote)), poc_t[1])
             + more + f"{_similar(p, lang)}{B.next_links(lang, rug_link)}" + B.assets() + _graf_assets(ichart) + TK_JS)
     same = name_raw.lower().lstrip("$") == sym_raw.lower().lstrip("$")
     desc = t["desc_fdv" if fdv_only else "desc"].format(
@@ -1965,11 +2012,12 @@ def app_view(mint, pair=None):
         return {"pd": pd, "nw": None, "hi": None}
 
 
-def private_html(mint, qs=None, view=None, bondanje=True):
+def private_html(mint, qs=None, view=None, bondanje=True, oprez=False):
     """The token page's sections inside the app (fresh: delay 0), '' for a mint without data. Never raises.
     view: app_view(mint, pair) when the page already read it (its numbers are then the ones printed here too, and
     the token's data is not read a second time).
-    bondanje: False when the page already printed the tile "Bondanje" (ui/bondanjeui): the card is then left out."""
+    bondanje: False when the page already printed the tile "Bondanje" (ui/bondanjeui): the card is then left out.
+    oprez: the health rule found the token unhealthy: only the numbers, without signals, reading and AI opinion."""
     from tokenstranice import povratne
     pd = view["pd"] if view is not None else private_data(mint)
     if pd is None:
@@ -1991,12 +2039,12 @@ def private_html(mint, qs=None, view=None, bondanje=True):
     # 9.12. (proposal 6): no static charts without axes here either; the page's chart is the one on top
     body = (stats_html(d, "hr").replace("<h2 class=s>", "<h2>")
             + (graduation_html(mint, "hr").replace("<h2 class=s id=bondanje>", "<h2 id=bondanje>") if bondanje else "")
-            + _private_fresh(d)
-            + interpret_html(d, "hr", private=True).replace("<h2 class=s>", "<h2>")
-            + opinion_html(op, {**d, "enough": bool(p.get("enough"))}, "hr", private=True).replace("<h2 class=s>", "<h2>")
+            + ("" if oprez else _private_fresh(d)
+               + interpret_html(d, "hr", private=True).replace("<h2 class=s>", "<h2>")
+               + opinion_html(op, {**d, "enough": bool(p.get("enough"))}, "hr", private=True).replace("<h2 class=s>", "<h2>"))
             + "<h2>Tko ga je zvao (svi pozivi, i svježi)</h2>" + calls_html(d, "hr", private=True, with_head=False)
             + holders_html(d, "hr").replace("<h2 class=s>", "<h2>") + insiders_html(d, "hr").replace("<h2 class=s>", "<h2>")
-            + _ours_html(d))
+            + ("" if oprez else _ours_html(d)))
     err = (qs or {}).get("e")
     note = f"<p class=bad role=alert>{esc(povratne.ERR[err])}</p>" if err in povratne.ERR else ""
     fb = (f"<h2 id=povratne>Povratne informacije</h2><div id=tp-fb class=tpfbx data-src=\"{FB_PATH}?m={esc(mint)}\">"

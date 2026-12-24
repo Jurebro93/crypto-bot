@@ -81,7 +81,9 @@ def gate_ok(mint, d, symbol=None, name=None, klase=None, strogo=None):
     its value, it is not a meme coin, or its numbers are missing): no paid opinion is asked for it. True when it
     passes, and when the gate cannot be asked (as before the gate: fail safe)."""
     try:
-        from kvaliteta import vrata
+        from kvaliteta import vrata, zdravlje
+        if mint in zdravlje.nezdravi([mint]):   # 23.12.: no paid opinion on a token that looks staged
+            return False
         nw = (d or {}).get("now") or {}
         c = {"mint": mint, "symbol": symbol or (d or {}).get("symbol"), "name": name or (d or {}).get("name"),
              "mcap": nw.get("mcap"), "fdv": nw.get("fdv"), "liq": nw.get("liq"), "vol24": nw.get("vol24")}
