@@ -83,9 +83,80 @@ class Tables(unittest.TestCase):
                 {"token": "b", "ts": 5, "ret": -0.1}, {"token": "a", "ts": D + 5, "ret": 0.0}]
         s = T.stats(rows)
         self.assertEqual((s["n"], s["k"]), (4, 3))
-        self.assertAlmostEqual(s["mean"], 0.075)
+        # 25.12.: the mean is of the token-days (0.2, -0.1, 0.0), as the interval; it was per entry (0.075)
+        self.assertAlmostEqual(s["mean"], 0.03333)
+        self.assertEqual(s["dana"], 2)
         self.assertFalse(s["dovoljno"])
         self.assertEqual(T.stats([])["n"], 0)
+
+    def test_mean_lies_in_its_own_interval(self):
+        """25.12., the owner's screenshot: +0,8 % with an interval of -11,5 % to -2,3 %. One token bought many times on
+        its best day must not pull the mean away from the token-days the interval is made of."""
+        rows = [{"token": f"t{i}", "ts": i * D, "ret": -0.05 - 0.001 * (i % 3)} for i in range(40)]
+        rows += [{"token": "hot", "ts": 5 * D + i, "ret": 0.5} for i in range(200)]
+        s = T.stats(rows)
+        self.assertTrue(s["lo"] <= s["mean"] <= s["hi"], s)
+        self.assertLess(s["mean"], 0)
+        self.assertEqual((s["n"], s["k"], s["dana"]), (240, 41, 40))
+
+    def test_a_broken_price_does_not_make_the_result(self):
+        good = [{"token": f"t{i}", "ts": (i % 50) * D, "ret": -0.05 if i % 3 else 0.04} for i in range(300)]
+        bad = [dict(r) for r in good]
+        bad[7]["ret"] = 9000.0                                         # one entry of +900 000 %
+        a, b = T.stats(good), T.stats(bad)
+        self.assertLess(abs(b["mean"] - a["mean"]), 0.011)
+        self.assertLess(b["hi"], 0.02)
+        self.assertEqual((a["odrezano"], b["odrezano"]), (0, 1))
+        self.assertEqual((a["n"], a["k"]), (b["n"], b["k"]))           # nothing is dropped: what ready() counts stays
+        self.assertEqual((T.ret_capped(-5), T.ret_capped(0.7), T.ret_capped(float("inf"))), (-1.0, 0.7, T.RET_CAP))
+
+    def test_interval_knows_that_a_day_is_one_state(self):
+        """40 tokens that rose together on 2 days are 2 observations of the market, not 80."""
+        rows = [{"token": f"t{i}", "ts": d * D, "ret": 0.10 if d else -0.06} for i in range(40) for d in (0, 1)]
+        s = T.stats(rows)
+        self.assertLess(s["lo"], 0)
+        self.assertGreater(s["hi"], 0.10)
+        one = T.stats([r for r in rows if r["ts"]])
+        self.assertEqual((one["lo"], one["hi"]), (None, None))         # one day has no interval
+
+    def _oos_rows(self, green, other, late_green=None, days=90):
+        """Three tokens a day, every second day green; late_green: the green return on the last third."""
+        out = []
+        for i in range(days):
+            g = i % 2 == 0
+            r = (late_green if late_green is not None and i >= days * 2 // 3 else green) if g else other
+            out += [{"token": f"t{k}", "ts": i * D + 10, "ret": r + 0.002 * (k - 1),
+                     "s": {"boja": "zeleno" if g else "crveno", "boja_prije": "zuto", "fng": 60}} for k in range(3)]
+        return out
+
+    def test_verdicts_and_sentences(self):
+        v = lambda *a, **k: T.oos(self._oos_rows(*a, **k))["filtri"]["samo_zeleno"]["presuda"]  # noqa: E731
+        self.assertEqual(v(0.05, -0.05), "isplati")
+        self.assertEqual(v(-0.02, -0.05), "bolje")                     # a smaller loss is still a loss
+        self.assertEqual(v(-0.08, -0.05), "losije")
+        self.assertEqual(v(-0.05, -0.05), "nejasno")
+        self.assertEqual(v(0.05, -0.05, days=45), "premalo")           # under 10 green days in the later part
+        self.assertEqual(v(-0.08, -0.05, late_green=0.05), "nejasno")  # good only on the later days: not confirmed
+        self.assertEqual(v(0.05, -0.05, late_green=-0.08), "losije")   # good only on the earlier days
+
+        def ans(*verdicts):
+            return T.odgovor({"stat_v": T.STAT_V, "pravilo": {str(i): {"oos": {"filtri": {"x": {"presuda": p}}}}
+                                                              for i, p in enumerate(verdicts)}}, "x")
+        for got, start in ((ans(), "Još ne znamo"), (ans("premalo", "premalo"), "Još ne znamo"),
+                           (ans("isplati", "isplati", "nejasno"), "Dosad da"), (ans("isplati", "nejasno"), "Možda"),
+                           (ans("bolje", "bolje"), "Možda"), (ans("isplati", "isplati", "losije"), "Nema jasnog"),
+                           (ans("losije", "premalo"), "Ne:"), (ans("nejasno"), "Ne vidimo razliku")):
+            self.assertTrue(got.startswith(start), (got, start))
+
+    def test_choice_reads_only_the_earlier_days(self):
+        rows = self._oos_rows(0.05, -0.05)
+        cut = T.split(rows)[2]
+        a = T.oos(rows)
+        b = T.oos([r if r["ts"] < cut else dict(r, ret=-r["ret"] * 50) for r in rows])   # the later days turn over
+        self.assertEqual(a["odabran"], b["odabran"])
+        for name in T.FILTERS:
+            self.assertEqual(a["filtri"][name]["train"], b["filtri"][name]["train"])
+        self.assertNotEqual(a["odabran_test"], b["odabran_test"])
 
     def test_tagging_and_rates(self):
         days = {0: {"boja": "zeleno", "fng_klasa": "pohlepa", "vol_trend": "raste"},
@@ -197,7 +268,8 @@ class Run(unittest.TestCase):
             for d in ("30", "90", "180", "nešto"):
                 t, body = U.analiza({"d": d}, now=F.NOW)
                 for s in ("Prate li tokeni tržište?", "Kad se događaju skokovi, a kad padovi?",
-                          "Bi li mirovanje u strahu i kupnja kad BTC krene gore popravili rezultat?", "tz-fig",
+                          # 25.12. (vlasnik: "jako nejasno"): was "Bi li mirovanje u strahu i kupnja kad BTC krene gore ..."
+                          "Isplati li se čekati bolji trenutak?", "tz-fig",
                           "Izvor: alternative.me", "statistika, ne tvrdnja", "<details>"):
                     self.assertIn(s, body, (d, s))
                 self.assertNotIn("manipulacija dokazana", body)
@@ -210,6 +282,60 @@ class Run(unittest.TestCase):
             # opens the analysis; 25.12.: a basic user cannot open it, so he is not shown the link
             self.assertIn('<p class="mut r-pri"><a href="/trziste?d=90#trziste-tokeni">Tržište i tokeni</a>', tok)
             self.assertEqual(U.token_html("nepoznat", now=F.NOW), "")
+
+    def test_rule_block_is_plain(self):
+        """25.12.: two questions with a sentence each, at most four columns, the rest closed; English without a call."""
+        import contextvars
+        import re
+        from ui import i18n, trziste as U
+        h = U._rule_html(self.run_once())
+        open_, closed = h.split("<details>", 1)
+        for q, _da, _ne in U.PITANJA_HR.values():
+            self.assertIn(f"<h3>{q}</h3>", open_)
+        for word in ("Token-dan", "Interval", "BTC", "n=", "F&amp;G", "nepoznato"):
+            self.assertNotIn(word, h)
+        for t in re.findall(r"<thead>.*?</thead>", open_):
+            self.assertLessEqual(t.count("<th"), 1 + 4)                # <thead + four <th
+        self.assertNotRegex(closed, r">\+\d+ %</td></tr>")             # a share is not a gain: no plus sign
+        self.assertEqual(h.count("<details>"), h.count("</details>"))
+        missing = []
+
+        def english():
+            i18n.LANG.set("en")
+            with mock.patch.object(i18n, "_queue", lambda k, label=False: missing.append(k)):
+                return i18n.translate(h)
+        en = contextvars.copy_context().run(english)
+        self.assertEqual(missing, [])
+        self.assertIn("Is it worth buying only when Bitcoin rises?", en)
+
+    def test_a_result_of_the_old_statistic_is_not_shown(self):
+        from ui import trziste as U
+        res = dict(self.run_once())
+        del res["stat_v"]
+        h = U._rule_html(res)
+        self.assertIn(U.RULE_STARO, h)
+        self.assertNotIn("%", h)
+        self.assertEqual(T.pravilo(res), {})
+        with mock.patch.object(T, "latest", lambda path=None: res):
+            self.assertEqual(T.critic_summary()["filtri_oos"], {})
+            self.assertEqual(T.mcp({}, self.p["market"])["ulazi"], {})
+
+    def test_nothing_that_trades_reads_it(self):
+        """Every module that names market/trziste.py: pages, the read-only tool, the critic's data, the job itself and
+        the correlations' volume history. A new reader (a trade, a demo, a switch) must be looked at first."""
+        import re
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        rx = re.compile(r"from market import [^\n]*\btrziste\b|import market\.trziste|market\.trziste import|trziste_kv")
+        found = set()
+        for d, dirs, files in os.walk(root):
+            dirs[:] = [x for x in dirs if not x.startswith(".") and x not in ("tests", "node_modules")]
+            for f in files:
+                if f.endswith(".py"):
+                    with open(os.path.join(d, f), encoding="utf-8") as fh:
+                        if rx.search(fh.read()):
+                            found.add(os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/"))
+        self.assertEqual(found, {"market/trziste.py", "ui/trziste.py", "ui/mcpapi.py", "critic/data.py", "run_market.py",
+                                 "makrosit/korelacije.py"})
 
     def test_analysis_view_and_page(self):
         """14.12.: /trziste = the state card, then the friends' analysis as a closed last block. 25.12. (navigacija): the

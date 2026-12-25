@@ -226,9 +226,6 @@ def _state_hr(dim, v):
         return T.BOJA_HR.get(v, v)
     if dim.startswith("fng"):
         return T.FNG_HR.get(v, v)
-    if dim == "zajedno":
-        b, f = (v.split("/") + [""])[:2]
-        return f"{T.BOJA_HR.get(b, b).split(' ')[0]}, {'strah' if f == 'strah' else 'bez straha'}"
     return T.VOL_HR.get(v, v)
 
 
@@ -240,12 +237,15 @@ def _cell_num(x, dec=0):
     return (_f(x, dec), x if x is not None else -1e18, "n")
 
 
+PREMALO = "<span class=mut>premalo</span>"
+
+
 def _stats_cells(s):
-    ci = (f"{_pc(s['lo'])} do {_pc(s['hi'])}" if s.get("lo") is not None else "–")
-    word = "" if s.get("dovoljno") else ' <span class=mut>(nedovoljno podataka)</span>'
-    return [_cell_num(s["n"]), _cell_num(s["k"]), (_pc(s["mean"]) + word, s["mean"] if s["mean"] is not None else -1e18,
-                                                     "n"), (ci, s.get("lo") or -1e18, "n"),
-            _cell_pct(s.get("hit"), 0)]
+    """Purchases, average, likely range, share in plus; a cell with too little data says so instead of a number."""
+    if not s.get("dovoljno") or s.get("lo") is None:
+        return [_cell_num(s["n"]), (PREMALO, -1e18, "n"), ("–", -1e18, "n"), ("–", -1e18, "n")]
+    return [_cell_num(s["n"]), _cell_pct(s["mean"]), (f"{_pc(s['lo'])} do {_pc(s['hi'])}", s["lo"], "n"),
+            (_pc(s["hit"], 0, False), s["hit"], "n")]
 
 
 def _follow_html(con, res):
@@ -318,69 +318,78 @@ def _events_html(res):
     return out + f"<div class=tz-tbl><details><summary>Više tablica (dan prije, strah i pohlepa, volumen, po veličini)</summary>{det}</details></div>"
 
 
+RULE_NASLOV = "Isplati li se čekati bolji trenutak?"
+RULE_LEAD = "Usporedili smo naše prijašnje kupnje, nakon troška. Ništa od ovoga ne mijenja trgovanje i nije savjet."
+RULE_STARO = "Ovaj se izračun upravo popravlja. Nove brojke stižu za nekoliko sati."
+# question -> (its words, the column of the entries it keeps, the column of the others)
+PITANJA_HR = {"samo_zeleno": ("Isplati li se kupovati samo kad Bitcoin raste?", "Kad Bitcoin raste", "Ostali dani"),
+              "bez_straha": ("Isplati li se čekati da strah prođe?", "Kad nema straha", "Kad je strah")}
+SET_KRATKO = {"replay": "Test na starim cijenama", "sjena": "Zamišljene kupnje", "demo": "Demo račun",
+              "novcanici": "Praćenje novčanika"}
+PRESUDA_HR = {"isplati": "bolje i u plusu", "bolje": "bolje, ali ne i sigurno u plusu", "losije": "lošije",
+              "nejasno": "nema jasne razlike"}
+FILTRI_HR = {"bez_ekstremnog_straha": "bez dana velikog straha", "bez_straha": "samo kad nema straha",
+             "samo_zeleno": "samo kad Bitcoin raste", "prvi_zeleni": "samo prvi dan kad Bitcoin krene gore",
+             "zeleno_bez_straha": "Bitcoin raste i nema straha", "zeleno_bez_ekstremnog": "Bitcoin raste i nema velikog straha"}
+VOL_KRATKO = {"raste": "meme trgovanje raste", "ravno": "meme trgovanje miruje", "pada": "meme trgovanje pada"}
+BOJA_KRATKO = {"zeleno": "Bitcoin raste", "zuto": "Bitcoin miruje", "crveno": "Bitcoin pada"}
+
+
+def _pitanje_html(res, name):
+    """One question: its sentence and, for the measurements with enough data, one small table of the later days."""
+    q, da, ne = PITANJA_HR[name]
+    rows = []
+    for k in SET_KRATKO:
+        f = (((T.pravilo(res).get(k) or {}).get("oos") or {}).get("filtri") or {}).get(name) or {}
+        if f.get("presuda") in PRESUDA_HR:
+            rows.append([esc(SET_KRATKO[k]), _cell_pct(f["test"]["mean"]), _cell_pct(f["test_ostalo"]["mean"]),
+                         esc(PRESUDA_HR[f["presuda"]])])
+    return (f"<h3>{esc(q)}</h3><div class=card>{esc(T.odgovor(res, name))}</div>"
+            + (table(["Izvor", (da, "n"), (ne, "n"), "Zaključak"], rows) if rows else ""))
+
+
+def _filtri_html(o):
+    """The pre-declared filters of one measurement: the choice on the earlier days, its result on the later ones."""
+    if not o.get("split"):
+        return "<p>Premalo dana za podjelu na ranije i kasnije.</p>"
+    b, name = o["base"], o.get("odabran")
+    msg = ("✓ je pravilo koje je bilo najbolje na ranijim danima. Pošten ispit je samo njegov rezultat na kasnijim danima."
+           if name else "Na ranijim danima nijedno pravilo nije bilo bolje od kupovanja uvijek.")
+    cell = lambda s: _cell_pct(s["mean"]) if s["dovoljno"] else (PREMALO, -1e18, "n")  # noqa: E731
+    rows = [["kupovati uvijek", cell(o["base_train"]), cell(b), _cell_num(0)]]
+    rows += [[esc(FILTRI_HR[f]) + (" ✓" if f == name else ""), cell(v["train"]), cell(v["test"]),
+              _cell_num(v["maknuto"])] for f, v in o["filtri"].items()]
+    return (f"<p>{esc(msg)}</p>"
+            + table(["Kad kupiti", ("Raniji dani", "n"), ("Kasniji dani", "n"), ("Preskočenih kupnji", "n")], rows))
+
+
 def _rule_html(res):
-    pr = (res or {}).get("pravilo") or {}
-    out = "<h2>Bi li mirovanje u strahu i kupnja kad BTC krene gore popravili rezultat?</h2>" + lead(
-        "Postojeći ulazi sa stvarnim rezultatom nakon troška (najmanje 3 % po krugu), svaki s onim što se znalo u trenutku "
-        "ulaza: boja BTC-a i trend volumena od prethodnog dana, strah i pohlepa tog dana.")
-    out += ("<p class=mut>Filtar se bira na prve dvije trećine dana, a rezultat se pokazuje na zadnjoj trećini koju "
-            f"filtar nije vidio. Interval je 90 %, po token-danima; ispod {T.MIN_TD} token-dana piše „nedovoljno podataka”. "
-            "Ništa od ovoga ne mijenja trgovanje.</p>")
-    if not pr:
-        return out + '<div class=card>Nedovoljno podataka.</div>'
-    sc = ["Stanje pri ulazu", ("Ulaza", "n"), ("Token-dana", "n"), ("Prosjek po ulazu", "n"), ("Interval 90 %", "n"),
-          ("Pogodak", "n")]
-    fc = ["Filtar", ("Ranije: prosjek", "n"), ("Ranije: token-dana", "n"), ("Kasnije: prosjek", "n"),
-          ("Kasnije: interval", "n"), ("Kasnije: token-dana", "n"), ("Miče ulaza", "n")]
-    for name in ("replay", "sjena", "demo", "novcanici"):
-        a = pr.get(name)
-        if not a:
+    """25.12. (vlasnik: "Ovo mi je jako nejasno"): two questions with one sentence each, everything else closed."""
+    head = f"<h2>{RULE_NASLOV}</h2>" + lead(RULE_LEAD)
+    pr = T.pravilo(res)
+    if not pr:   # nothing yet, or a result of the old statistic: its numbers are not shown
+        return head + f'<div class=card>{RULE_STARO if (res or {}).get("pravilo") else "Nedovoljno podataka."}</div>'
+    out = head + "".join(_pitanje_html(res, name) for name in T.PITANJA)
+    cols = ["Tržište pri kupnji", ("Kupnji", "n"), ("Prosjek", "n"), ("Vjerojatni raspon", "n"), ("U plusu", "n")]
+    det = ("<p>Više kupnji istog tokena u istom danu brojimo kao jednu. Pravi prosjek je vrlo vjerojatno u "
+           "vjerojatnom rasponu. Gledamo samo ono što se znalo u trenutku kupnje.</p>"
+           "<p>Pravilo biramo na ranijim danima, a provjeravamo na kasnijim danima, koje pri izboru nismo gledali. "
+           "Tablice iznad pokazuju samo kasnije dane.</p>")
+    cut = sum(a["svi"]["odrezano"] for a in pr.values())
+    if cut:
+        det += (f"<p>Dobitak veći od {_pc(T.RET_CAP, 0, False)} najčešće je pogrešna cijena, pa ga brojimo kao "
+                f"{_pc(T.RET_CAP, 0, False)}. Takvih kupnji: {_f(cut)}.</p>")
+    for k, title in SET_KRATKO.items():
+        a = pr.get(k)
+        if not a or not a["svi"]["n"]:
             continue
-        s, o = a["svi"], a["oos"]
-        out += f"<h3>{esc(T.SET_HR[name][:1].upper() + T.SET_HR[name][1:])}</h3>"
-        if not s["n"]:
-            out += '<p class=mut>Nema ulaza.</p>'
-            continue
-        b = o.get("base") or {}
-        if o.get("odabran"):
-            t = o["odabran_test"]
-            msg = (f"Na ranijim danima najbolji je bio filtar „{T.FILTERS[o['odabran']][0]}”. Na kasnijim danima: "
-                   + (f"{_pc(t['mean'])} po ulazu (n={t['n']}, {t['k']} token-dana) prema {_pc(b.get('mean'))} bez filtra "
-                      f"(n={b.get('n')}); filtar miče {o['filtri'][o['odabran']]['maknuto']} od {b.get('n')} ulaza."
-                      if t.get("dovoljno") else f"nedovoljno podataka ({t['k']} token-dana nakon filtra)."))
-        elif o.get("split"):
-            msg = ("Nijedan filtar nije bio bolji od ulaženja uvijek na ranijim danima"
-                   + (f"; bez filtra na kasnijim danima {_pc(b.get('mean'))} po ulazu (n={b.get('n')})." if b.get("n") else "."))
-        else:
-            msg = "Nedovoljno podataka za podjelu na ranije i kasnije dane."
-        if not s.get("dovoljno"):
-            msg = f"Nedovoljno podataka ({s['k']} token-dana ukupno). " + msg
-        out += f'<div class=card>{esc(msg)}</div>'
-        out += table(sc, [[esc("svi ulazi")] + _stats_cells(s)]
-                     + [[esc("BTC " + _state_hr("boja", k))] + _stats_cells(v) for k, v in a["po_stanju"]["boja"].items()])
-        det = "<h3>Po strahu i pohlepi</h3>" + table(sc, [[esc(_state_hr("fng", k))] + _stats_cells(v)
-                                                           for k, v in a["po_stanju"]["fng_klasa"].items()])
-        det += "<h3>Po trendu volumena platformi</h3>" + table(sc, [[esc(_state_hr("vol", k))] + _stats_cells(v)
-                                                                    for k, v in a["po_stanju"]["vol_trend"].items()])
-        det += "<h3>BTC i strah zajedno</h3>" + table(sc, [[esc(_state_hr("zajedno", k) if k != "nepoznato" else k)]
-                                                           + _stats_cells(v)
-                                                           for k, v in a["po_stanju"]["zajedno"].items()])
-        frows = []
-        for f, v in (o.get("filtri") or {}).items():
-            te = v["test"]
-            frows.append([esc(T.FILTERS[f][0]) + (" ✓" if f == o.get("odabran") else ""), _cell_pct(v["train"]["mean"]),
-                          _cell_num(v["train"]["k"]),
-                          (_pc(te["mean"]) + ("" if te["dovoljno"] else ' <span class=mut>(nedovoljno)</span>'),
-                           te["mean"] if te["mean"] is not None else -1e18, "n"),
-                          (f"{_pc(te['lo'])} do {_pc(te['hi'])}" if te.get("lo") is not None else "–", te.get("lo") or -1e18,
-                           "n"), _cell_num(te["k"]), (f"{v['maknuto']} ({_pc(v['maknuto_udio'], 0, False)})",
-                                                      v["maknuto"], "n")])
-        if o.get("split"):
-            det += (f"<h3>Filtri: ranije {o['train_dana']} dana, kasnije {o['test_dana']} dana (od {_day(o['split'])})</h3>"
-                    + lead("✓ je filtar odabran na ranijim danima; samo njegov kasniji broj je pošten test.")
-                    + table(fc, frows))
-        out += f"<div class=tz-tbl><details><summary>Detalji: strah i pohlepa, volumen, svi filtri</summary>{det}</details></div>"
-    return out
+        ps = a["po_stanju"]
+        rows = [["sve kupnje"] + _stats_cells(a["svi"])]
+        for dim, words in (("boja", BOJA_KRATKO), ("fng_klasa", {v: f"raspoloženje: {h}" for v, h in T.FNG_HR.items()}),
+                           ("vol_trend", VOL_KRATKO)):
+            rows += [[esc(words[v])] + _stats_cells(ps[dim][v]) for v in words if v in ps[dim]]
+        det += f"<h3>{esc(title)}</h3>" + table(cols, rows) + _filtri_html(a["oos"])
+    return out + f"<div class=tz-tbl><details><summary>Sve brojke i kako smo računali</summary>{det}</details></div>"
 
 
 def _lead_html(res):
@@ -434,8 +443,10 @@ def analiza(qs, now=None):
         body = [head, '<div class=tz-ans>'
                 + f'<div class=card><b>Prate li tokeni tržište?</b>{esc(ans["slijede"])}</div>'
                 + f'<div class=card><b>Kad se događaju skokovi, a kad padovi?</b>{esc(ans["kada"])}</div>'
-                + f'<div class=card><b>Bi li mirovanje u strahu i kupnja kad BTC krene gore popravili rezultat?</b>'
-                  f'{esc(ans["pravilo"])}</div></div>']
+                + f'<div class=card><b>{RULE_NASLOV}</b>'
+                + (RULE_STARO if (res or {}).get("pravilo") and not T.pravilo(res) else
+                   "".join(f"<div>{esc(PITANJA_HR[q][0])}</div><p>{esc(T.odgovor(res, q))}</p>" for q in T.PITANJA))
+                + '</div></div>']
         seg = '<nav class=tz-seg aria-label="Raspon">' + "".join(
             f'<a href="/trziste?d={r}#{ANCHOR}"{" class=on" if r == n_days else ""}>{r} dana</a>' for r in RANGES) + "</nav>"
         since = int(now) // D * D - n_days * D

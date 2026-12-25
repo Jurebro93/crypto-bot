@@ -30,7 +30,7 @@ One command (run_market.py trziste, run_sched every TRZISTE_EVERY_MIN, light) do
             veliki_sjena, profile "pravilo"), the demo of the midcap day rule (league.db veliki_trades of PAPER_USER)
             and the wallet-following measurement (league.db signal_mjera, net at 0.1 SOL). Each entry is tagged with
             the state KNOWN at its entry (state_at: BTC colour and volume trend of the day before, F&G of the day,
-            published at 00:00 UTC). Mean per entry, 90 % interval over TOKEN-DAYS (as veliki/sjena.table), n.
+            published at 00:00 UTC). Mean and 90 % interval of the same thing, the token-day averages (stats), n.
   filters   the owner's hypothesis as pre-declared filters (FILTERS); chosen on the first two thirds of the days,
             reported on the last third (out of sample), with how many entries the filter removes.
   lead/lag  the daily change of the meme platforms' volume against the number of jumps and the median midcap return
@@ -93,6 +93,10 @@ TIERS = ("15-200M", "2-15M")
 DROP_X1D, DROP_X3D = 0.50, 1.00   # in 1 / price: the mirror of insajderi mkt_x1d / mkt_x3d (-33 % / -50 %)
 RT_FLOOR = 0.03
 TRAIN_FRAC = 2 / 3
+RET_CAP = 3.0              # one entry counts as at most +300 % (set beforehand, not fitted on the results)
+Z90 = 1.645
+MIN_DANA = 10              # different days on each side before a question of PITANJA gets an answer
+STAT_V = 2                 # the version of stats / oos in a stored result; an older one is not shown (pravilo)
 LAGS = (-3, -2, -1, 0, 1, 2, 3)
 ONCE_KEY = "vijece_claude_rezim_2011"
 SOURCE_LINE = ("Izvori: BTC i volumen platformi DefiLlama, Fear & Greed alternative.me, svijeće tokena GeckoTerminal "
@@ -101,6 +105,9 @@ WORDING = ("Kreće se neovisno o tržištu: mogući vlastiti katalizator ili umj
            "(statistika, ne tvrdnja).")
 RULE_HR = ("BTC je zelen kad je u 7 dana porastao barem 3 % i nije ispod prosjeka zadnjih 10 dana, crven kad je pao "
            "barem 3 % i ispod je tog prosjeka, a žut u svim ostalim danima.")
+
+STAT_HR = ("mean, lo i hi su prosjek i 90 % interval po token-danima (od 25.12.; prije je mean bio po ulazu); jedan ulaz "
+           "vrijedi najviše +300 %, jer je više od toga najčešće pogrešna cijena")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS trziste_btc (day INTEGER PRIMARY KEY, close REAL);
@@ -203,26 +210,45 @@ def _med(xs):
     return statistics.median(xs) if xs else None
 
 
+def ret_capped(x):
+    """An entry's net return inside what can be believed: not under -100 %, not over RET_CAP. Above it stands mostly a
+    broken price (one such entry moved the mean of thousands by hundreds of percent), so it counts as RET_CAP."""
+    return max(-1.0, min(RET_CAP, x))
+
+
 def stats(rows):
-    """{n, k, mean, lo, hi, hit, dovoljno} of entries [{token, ts, ret}]: mean net return a trade, the 90 % interval
-    over TOKEN-DAYS (one token's entries of one UTC day are one cluster; the interval of the cluster means, as
-    veliki/sjena.table), dovoljno = at least MIN_TD token-days."""
+    """{n, k, dana, mean, lo, hi, hit, odrezano, dovoljno} of entries [{token, ts, ret}].
+
+    25.12.: mean, lo and hi speak of the SAME number. Until then the mean was per entry and the interval over
+    token-days, so the mean could lie outside its own interval. One token's entries of one UTC day are one token-day
+    with their average return (each entry through ret_capped); mean = the average token-day, lo / hi = its 90 %
+    interval. The market state is one for the whole day, so token-days of one day are not independent: the interval
+    takes the wider of the plain error and the one clustered by day; None from a single day. n = entries, k =
+    token-days, dana = different days, hit = share of entries in plus, odrezano = entries over RET_CAP, dovoljno = at
+    least MIN_TD token-days."""
     if not rows:
-        return {"n": 0, "k": 0, "mean": None, "lo": None, "hi": None, "hit": None, "dovoljno": False}
+        return {"n": 0, "k": 0, "dana": 0, "mean": None, "lo": None, "hi": None, "hit": None, "odrezano": 0,
+                "dovoljno": False}
     cl = defaultdict(list)
     for r in rows:
-        cl[(r["token"], int(r["ts"]) // D)].append(r["ret"])
-    means = [sum(v) / len(v) for v in cl.values()]
+        cl[(r["token"], int(r["ts"]) // D)].append(ret_capped(r["ret"]))
+    means = {key: sum(v) / len(v) for key, v in cl.items()}
     k, n = len(means), len(rows)
-    mean = sum(r["ret"] for r in rows) / n
+    m = sum(means.values()) / k
+    per_day = defaultdict(float)
+    for (_tok, d), x in means.items():
+        per_day[d] += x - m
+    g = len(per_day)
     lo = hi = None
-    if k >= 2:
-        m = sum(means) / k
-        sd = (sum((x - m) ** 2 for x in means) / (k - 1)) ** 0.5
-        lo, hi = m - 1.645 * sd / k ** 0.5, m + 1.645 * sd / k ** 0.5
+    if g >= 2:
+        plain = sum((x - m) ** 2 for x in means.values()) / (k - 1) / k
+        by_day = g / (g - 1) * sum(x * x for x in per_day.values()) / k ** 2
+        se = max(plain, by_day) ** 0.5
+        lo, hi = m - Z90 * se, m + Z90 * se
     rnd = lambda x: None if x is None else round(x, 5)  # noqa: E731
-    return {"n": n, "k": k, "mean": rnd(mean), "lo": rnd(lo), "hi": rnd(hi),
-            "hit": round(sum(1 for r in rows if r["ret"] > 0) / n, 4), "dovoljno": k >= MIN_TD}
+    return {"n": n, "k": k, "dana": g, "mean": rnd(m), "lo": rnd(lo), "hi": rnd(hi),
+            "hit": round(sum(1 for r in rows if r["ret"] > 0) / n, 4),
+            "odrezano": sum(1 for r in rows if r["ret"] > RET_CAP), "dovoljno": k >= MIN_TD}
 
 
 # ---------- the market day ---------------------------------------------------------------------------------------------
@@ -691,6 +717,9 @@ def load_sets(p):
     return out
 
 
+# the page's two questions, each one of FILTERS set beforehand
+PITANJA = ("samo_zeleno", "bez_straha")
+
 SET_HR = {"replay": "povijesni test dnevnog pravila", "sjena": "knjiga sjene (profil pravilo)",
           "demo": "demo dnevnog pravila", "novcanici": "mjerenje praćenja novčanika"}
 
@@ -729,17 +758,36 @@ def split(rows, frac=TRAIN_FRAC):
     return [r for r in rows if int(r["ts"]) // D < cut], [r for r in rows if int(r["ts"]) // D >= cut], cut * D
 
 
+def presuda(f):
+    """What one filter set beforehand showed: "premalo" (either side of the later days has under MIN_TD token-days or
+    under MIN_DANA different days, or the earlier days had too few), "isplati" (better than the skipped entries on the
+    earlier days AND clearly better on the later ones, and clearly in plus), "bolje" (the same, but not clearly in
+    plus), "losije" (clearly worse on the later days), "nejasno". Clearly = the 90 % interval of the difference."""
+    a, b, tr, tro = f["test"], f["test_ostalo"], f["train"], f["train_ostalo"]
+    if any(not s["dovoljno"] for s in (a, b, tr, tro)) or min(a["dana"], b["dana"]) < MIN_DANA:
+        return "premalo"
+    diff = a["mean"] - b["mean"]
+    half = (((a["hi"] - a["lo"]) / 2) ** 2 + ((b["hi"] - b["lo"]) / 2) ** 2) ** 0.5
+    if diff - half > 0 and tr["mean"] > tro["mean"]:
+        return "isplati" if a["lo"] > 0 else "bolje"
+    return "losije" if diff + half < 0 else "nejasno"
+
+
 def oos(rows):
     """The filters chosen on the train days, reported on the test days: {"split", "train_n", "test_n", "base": stats,
-    "filtri": {name: {"train", "test", "maknuto"}}, "odabran", "odabran_test", "razlika"}. A filter is chosen only
-    with >= MIN_TD token-days on train after filtering and a train mean above the unfiltered one."""
+    "filtri": {name: {"train", "test", "train_ostalo", "test_ostalo", "maknuto", "presuda"}}, "odabran",
+    "odabran_test", "razlika"}. A filter is chosen only with >= MIN_TD token-days on train after filtering and a train
+    mean above the unfiltered one. *_ostalo = the entries the filter skips; presuda: see that function."""
     tr, te, cut = split(rows)
     out = {"split": cut, "train_dana": len({r["ts"] // D for r in tr}), "test_dana": len({r["ts"] // D for r in te}),
            "base_train": stats(tr), "base": stats(te), "filtri": {}, "odabran": None}
     for name, (_hr, keep) in FILTERS.items():
         a = [r for r in tr if keep(r["s"])]
         b = [r for r in te if keep(r["s"])]
-        out["filtri"][name] = {"train": stats(a), "test": stats(b),
+        rest = [[r for r in part if not keep(r["s"]) and r["s"].get("boja") and r["s"].get("fng") is not None]
+                for part in (tr, te)]   # a day of unknown state is on neither side of the comparison
+        f = {"train": stats(a), "test": stats(b), "train_ostalo": stats(rest[0]), "test_ostalo": stats(rest[1])}
+        out["filtri"][name] = {**f, "presuda": presuda(f),
                                "maknuto": len(te) - len(b), "maknuto_udio": round(1 - len(b) / len(te), 4) if te else None}
     bt = out["base_train"]["mean"]
     best = None
@@ -873,6 +921,7 @@ def compute(con, p, now, log=print):
            "slijede": follow_summary(rows), "preskoceno": skip, "tokena_sa_svijecama": len(tokens),
            "skokova": len(jumps), "padova": len(drops), "skokovi_izvor": jsrc,
            "dogadaji": event_tables(events, td), "pravilo": trade_analysis(sets, days),
+           "stat_v": STAT_V,
            "vodi": lead_lag(days, events, tokens, now), "po_danu": {str(d): v for d, v in sorted(per_day.items())},
            "fng_provjera": fng_check(con)}
     res["secs"] = round(time.time() - t0, 1)
@@ -921,6 +970,29 @@ def rate_row(res, dim, tier="svi"):
     return {r["stanje"]: r for r in (res.get("dogadaji") or {}).get(dim) or [] if r["tier"] == tier}
 
 
+def pravilo(res):
+    """The trade sets of a stored result, {} when an older version of the statistic wrote it (until the next run)."""
+    return (res or {}).get("pravilo") or {} if (res or {}).get("stat_v") == STAT_V else {}
+
+
+def odgovor(res, name):
+    """One plain sentence for a question of PITANJA over the trade sets, from their presuda on the later days."""
+    v = [((a.get("oos") or {}).get("filtri") or {}).get(name, {}).get("presuda") for a in pravilo(res).values()]
+    v = [x for x in v if x and x != "premalo"]
+    if not v:
+        return "Još ne znamo: u takvim danima premalo je kupnji."
+    bolje, losije, plus = sum(x in ("isplati", "bolje") for x in v), v.count("losije"), v.count("isplati")
+    if bolje and losije:
+        return "Nema jasnog odgovora: naša se mjerenja ne slažu."
+    if plus >= 2:
+        return f"Dosad da: takve su kupnje bile bolje od ostalih i u plusu (mjerenja: {plus} od {len(v)})."
+    if bolje:
+        return f"Možda: takve su kupnje bile bolje od ostalih, ali dokaza je još malo (mjerenja: {bolje} od {len(v)})."
+    if losije:
+        return f"Ne: takve su kupnje bile lošije od ostalih (mjerenja: {losije} od {len(v)})."
+    return "Ne vidimo razliku: takve kupnje nisu bile jasno bolje od ostalih."
+
+
 def answers(res):
     """The three plain answers of the page (and the log line's core): {"slijede", "kada", "pravilo"}."""
     s = res.get("slijede") or {}
@@ -941,23 +1013,10 @@ def answers(res):
                          f"padova na 100 token-dana (n={r['token_dana']})")
     a2 = ("; ".join(parts) + ".") if parts else "Nedovoljno podataka."
     a2 = a2[:1].upper() + a2[1:]
-    a3 = []
-    for name in ("replay", "sjena", "demo", "novcanici"):
-        o = ((res.get("pravilo") or {}).get(name) or {}).get("oos") or {}
-        b = o.get("base") or {}
-        if not o.get("split") or not b.get("dovoljno"):
-            continue
-        if o.get("odabran"):
-            t = o["odabran_test"]
-            a3.append(f"{SET_HR[name]}: odabrani filtar „{FILTERS[o['odabran']][0]}” na kasnijim danima "
-                      + (f"{_p(t['mean'])} po ulazu (n={t['n']}, {t['k']} token-dana) prema {_p(b['mean'])} bez filtra"
-                         if t.get("dovoljno") else f"ima premalo ulaza ({t['k']} token-dana): nedovoljno podataka")
-                      + f"; filtar miče {o['filtri'][o['odabran']]['maknuto']} od {b['n']} ulaza")
-        else:
-            a3.append(f"{SET_HR[name]}: nijedan filtar nije bio bolji na ranijim danima; bez filtra na kasnijim danima "
-                      f"{_p(b['mean'])} po ulazu (n={b['n']})")
-    a3 = ("; ".join(a3) + ".") if a3 else "Nedovoljno podataka."
-    a3 = a3[:1].upper() + a3[1:]
+    a3 = (f"Isplati li se kupovati samo kad Bitcoin raste? {odgovor(res, 'samo_zeleno')} "
+          f"Isplati li se čekati da strah prođe? {odgovor(res, 'bez_straha')}")
+    if not any(a["svi"]["n"] for a in pravilo(res).values()):
+        a3 = "Nedovoljno podataka."
     return {"slijede": a1, "kada": a2, "pravilo": a3}
 
 
@@ -1150,8 +1209,9 @@ def mcp(args=None, path=None):
            "ulazi": {k: {"svi": v["svi"], "po_stanju": v["po_stanju"], "oos": {kk: v["oos"].get(kk) for kk in (
                "split", "train_dana", "test_dana", "base", "odabran", "odabran_test", "razlika", "dovoljno")},
                "filtri_test": {f: x["test"] for f, x in v["oos"]["filtri"].items()}}
-               for k, v in (res.get("pravilo") or {}).items()},
+               for k, v in pravilo(res).items()},
            "filtri": {k: v[0] for k, v in FILTERS.items()},
+           "statistika": STAT_HR,
            "napomena": ("Samo analiza (sjena): ništa ovdje ne mijenja trgovanje. Token koji često ide protiv tržišta: "
                         + WORDING)}
     tok = args.get("token") or args.get("mint")
@@ -1170,5 +1230,6 @@ def critic_summary(path=None):
                                        for b, r in rate_row(res, "boja").items()},
             "filtri_oos": {k: {kk: v["oos"].get(kk) for kk in ("odabran", "razlika", "dovoljno")} | {
                 "base": {kk: (v["oos"].get("base") or {}).get(kk) for kk in ("n", "k", "mean", "lo", "hi")}}
-                for k, v in (res.get("pravilo") or {}).items()},
+                for k, v in pravilo(res).items()},
+            "statistika": STAT_HR,
             "napomena": "samo analiza; ništa ne mijenja trgovanje"}
