@@ -1146,7 +1146,7 @@ def makro_line(now=None):
 
 
 def jumped_html(now=None, d=None, n=5):
-    """"Skočili nedavno": the newest pumps of the tracked midcaps (ui/midcaplist), rows of the Tokeni page."""
+    """"Skočili nedavno": the pumps of the tracked midcaps (ui/midcaplist: each token once), rows of the Tokeni page."""
     from ui import midcaplist, tokens, redak as R
     d = d if d is not None else midcaplist.load(now)
     pl = (d.get("pumps") or [])[:n]

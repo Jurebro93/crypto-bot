@@ -37,6 +37,11 @@ PUMP_DAYS = 7           # "U zadnjih 7 dana skočilo ih je N"
 PUMP_LIST_DAYS = 30     # how far back the tab "Skočili nedavno" lists pumps
 MC_FRESH_S = 3 * 86400  # mcap_now: an older reading is not "the market cap now"
 STALE_S = 3600          # the list's own age shown as a date beyond this
+# 25.12. (pregled dizajna): WEN stood on every row of "Skočili nedavno" with "+4 280 603 % u 1 h": single hours of its
+# stored candles carry a price tens of thousands of times too low, so every return to the real price looks like a jump
+PCT_KVAR = 10_000       # a rise of over 100 x within the hours a jump lasts is a wrong starting price, never a market move
+PCT_PROVJERI = 400      # from here the candles before the start are read as well
+RUPA_X = 5              # a close this many times under the one right before it: the start is a hole in the price series
 
 
 def _ro(path):
@@ -211,6 +216,33 @@ def pumps(path, now, days=PUMP_LIST_DAYS):
         con.close()
 
 
+def kvaran_pocetak(p, midcap=None):
+    """True when the jump p has no usable starting price: no size, a rise no market makes (PCT_KVAR), or, for a big one,
+    a start that sits in a hole of the token's own closes (the price fell to a fifth or less from one candle to the next
+    in the day before it, 3 days on daily candles). Display only: the stored event is not touched. midcap: an open
+    connection to midcap.db or None (then only the size is checked)."""
+    x = p.get("pct")
+    if x is None or x <= 0 or x > PCT_KVAR:
+        return True
+    eid = str(p.get("eid") or "")
+    if x < PCT_PROVJERI or midcap is None or eid[:2] not in ("j:", "d:"):
+        return False
+    tab, back = ("c1d", 3 * 86400) if eid[:2] == "d:" else ("c1h", 86400)
+    cs = [c for (c,) in _q(midcap, f"SELECT c FROM {tab} WHERE token = ? AND ts BETWEEN ? AND ? ORDER BY ts",
+                           (p["token"], p["t0"] - back, p["t0"])) if c and c > 0]
+    return any(a >= b * RUPA_X for a, b in zip(cs, cs[1:]))
+
+
+def najveci_skokovi(pl):
+    """Each token once, with its biggest jump; the newest first, as before."""
+    top = {}
+    for x in pl:
+        o = top.get(x["token"])
+        if o is None or x["pct"] > o["pct"]:
+            top[x["token"]] = x
+    return sorted(top.values(), key=lambda x: -x["t0"])
+
+
 def zapis(toks, now=None, path=None, zmap=None):
     """8.12. (zapis/, prijedlog 10 korak 3), in place: each member's market cap, liquidity and 24 h volume are the
     token's stored record while fresh (tokenstranice.podaci.list_view, the rule of the token page), so the list and the
@@ -244,10 +276,12 @@ def zapis(toks, now=None, path=None, zmap=None):
 def load(now=None, p=None):
     """{"ok": midcap.db readable, "tokens": [...], "pumps": [...], "by_mint": {mint: newest pump}, "updated": ts,
     "n15", "n2", "pumped7": distinct tokens with a pump in PUMP_DAYS}. 8.12.: tokens and pumps leave out what the
-    quality gate hides ("hidden": how many members that is)."""
+    quality gate hides ("hidden": how many members that is). 25.12.: "pumps" has each token once, with its biggest jump
+    whose starting price is usable (kvaran_pocetak); by_mint and pumped7 read all the usable jumps."""
     now = now or time.time()
     p = p or paths()
     con = _ro(p.get("midcap"))
+    ok = con is not None
     toks, g, n_mem, zd, skriveni = [], {}, 0, (False, {}), []
     if con is not None:
         try:
@@ -263,7 +297,13 @@ def load(now=None, p=None):
         t["name"] = names.get(t["mint"])
         t["tier"] = tier(t["mcap"])
     # a jump of a token the gate hides today is not listed either (the row would lead to a token that does not trade)
-    pl = [x for x in pumps(p.get("insajderi"), now) if not (g.get(x["token"]) or (None,))[0]]
+    con = _ro(p.get("midcap"))
+    try:
+        pl = [x for x in pumps(p.get("insajderi"), now) if not (g.get(x["token"]) or (None,))[0]
+              and not kvaran_pocetak(x, con)]
+    finally:
+        if con is not None:
+            con.close()
     sve = len(pl)
     if zd[0]:   # 23.12.: only tokens we follow now and that pass every check; a jump of any other says nothing we checked
         clan = {t["mint"] for t in toks}
@@ -289,7 +329,7 @@ def load(now=None, p=None):
         if m and m.get("symbol"):
             x["symbol"] = m["symbol"]
     upd = max((t["last_ts"] or 0 for t in toks), default=0) or None
-    return {"ok": con is not None, "tokens": toks, "pumps": pl, "by_mint": by_mint, "updated": upd,
+    return {"ok": ok, "tokens": toks, "pumps": najveci_skokovi(pl), "by_mint": by_mint, "updated": upd,
             "hidden": max(0, n_mem - len(toks)), "provjera": zd[0], "skriveni": skriveni, "pumps_skriveno": sve - len(pl),
             "n15": sum(1 for t in toks if t["tier"] == "15"), "n2": sum(1 for t in toks if t["tier"] == "2"),
             "pumped7": len({x["token"] for x in pl if x["t0"] >= now - PUMP_DAYS * 86400 and x["token"] in sym})}
