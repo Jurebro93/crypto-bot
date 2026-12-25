@@ -55,7 +55,8 @@ def collect(days=7, n=5, paper_db=None, league_db=None, now=None):
             pass
         finally:
             con.close()
-    return sorted(out, key=lambda w: -(w["pnl"] or 0))[:n]
+    from kvaliteta import zdravlje
+    return sorted(zdravlje.bez(out), key=lambda w: -(w["pnl"] or 0))[:n]   # 25.12.: no win on a token that looks staged
 
 
 def html(days=7, n=5):

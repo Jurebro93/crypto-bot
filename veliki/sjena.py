@@ -47,6 +47,7 @@ makro_oznaka. table(by="m_...") reads it; nauceno's model does not (its facts an
 import os
 import time
 
+from kvaliteta import zdravlje as _zdr
 from makrosit import oznake as _oz
 
 SIZE_SOL = 0.1
@@ -194,10 +195,20 @@ def _own_token(tok):
         return False
 
 
+def _nezdrav(tok):
+    """25.12. (kvaliteta/zdravlje): True for a token that looks staged: it opens no shadow, the open ones end by their
+    own rules. Never raises."""
+    try:
+        from kvaliteta import zdravlje
+        return zdravlje.odbijen(tok) is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def consider(con, tok, q, now, z, b15, prow=None, btc=None, cfg=None, sol=None):
     """Called once per token per completed 15m bar (live.intra_entries): open a shadow in every profile that has none
     in this token. How many were opened. Never raises."""
-    if not on() or _own_token(tok):   # 25.11.: our own pump.fun launch never enters the shadow book
+    if not on() or _own_token(tok) or _nezdrav(tok):   # 25.11.: our own pump.fun launch never enters the shadow book
         return 0
     try:
         _load(con, now)
@@ -251,7 +262,7 @@ def consider_pov(con, tok, q, now, z, b15, prow=None, btc=None, cfg=None, sol=No
     """23.11.: the pullback after a jump (veliki/povlacenje) on this candidate's completed bars: when it fires, one
     shadow in veliki_sjena_pov per profile (PROFILES + POV_OWN) that has none open in this token. Needs no zone; no
     market gate is asked (demo never stops). How many were opened. Never raises."""
-    if not on():
+    if not on() or _nezdrav(tok):
         return 0
     try:
         from veliki import povlacenje, replay, rule
@@ -398,7 +409,7 @@ def table(con, now, days=7, by="band", profil=None):
         join = f" LEFT JOIN {_oz.TABLE} o ON o.tbl='veliki_sjena' AND o.rid=s.id"
     cells = {}
     for r in con.execute(f"SELECT {sel} FROM veliki_sjena s{join} WHERE s.status='closed' AND s.ret IS NOT NULL AND "
-                         "s.closed_ts>=?" + (" AND s.profil=?" if profil else ""),
+                         "s.closed_ts>=?" + (" AND s.profil=?" if profil else "") + _zdr.bez_sql("s.token"),
                          (int(now) - days * 86400, *((profil,) if profil else ()))):
         row = dict(zip(cols, r))
         c = cells.setdefault((_group(row, by), row["profil"]), {"rets": [], "cl": {}})
@@ -427,7 +438,7 @@ def pov_table(con, now, days=7):
     cells = {}
     for tok, ts, prof, ret, reason in con.execute(
             f"SELECT token, opened_ts, profil, ret, reason FROM {POV_TABLE} WHERE status='closed' AND ret IS NOT NULL "
-            "AND closed_ts>=?", (int(now) - days * 86400,)):
+            "AND closed_ts>=?" + _zdr.bez_sql(), (int(now) - days * 86400,)):
         c = cells.setdefault(prof, {"rets": [], "cl": {}, "tp": 0, "stop": 0})
         c["rets"].append(ret)
         c["cl"].setdefault((tok, ts // 86400), []).append(ret)

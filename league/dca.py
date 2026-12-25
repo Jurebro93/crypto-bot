@@ -112,6 +112,9 @@ def add_to(con, trade_id, size_usd, price, liq):
     t = con.execute("SELECT * FROM trades WHERE id=? AND status='open'", (trade_id,)).fetchone()
     if not t:
         raise ValueError("pozicija više nije otvorena")
+    why = store.nezdrav(t["token"])   # 25.12.: nothing more is bought of a token that looks staged
+    if why:
+        raise ValueError(why)
     eff = price * (1 + store.FEE) / (1 - store.impact(size_usd, liq))
     old = t["size_usd"]
     total = old + size_usd

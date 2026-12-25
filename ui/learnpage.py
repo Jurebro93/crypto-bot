@@ -136,9 +136,11 @@ def _demo_week(since, until):
     if not os.path.exists(data.PAPER_DB):
         return 0, None
     con = sqlite3.connect(f"file:{data.PAPER_DB}?mode=ro", uri=True, timeout=10)
+    from kvaliteta import zdravlje   # 25.12.: tokens that look staged are out of every evaluation
     try:
         rs = [min(3.0, r or 0) for (r,) in con.execute(
-            "SELECT ret FROM trades WHERE status='closed' AND closed_ts>=? AND closed_ts<? AND state NOT LIKE '%\"rucno\"%'",
+            "SELECT ret FROM trades WHERE status='closed' AND closed_ts>=? AND closed_ts<? AND state NOT LIKE '%\"rucno\"%'"
+            + zdravlje.bez_sql(),
             (since, until))]
     except sqlite3.OperationalError:
         rs = []

@@ -49,7 +49,9 @@ def _token_rows(since=None):
         cands.setdefault(c["token"], c)
     tiers = data.token_tiers()
     from rugfilter import archive
-    gone = archive.blocked(data.HYPE_DB)   # rugged and archived: out of the live data, on no page
+    from kvaliteta import zdravlje
+    # rugged and archived: out of the live data, on no page; 25.12.: neither is a token that looks staged
+    gone = set(archive.blocked(data.HYPE_DB)) | zdravlje.nezdravi_svi()
     from topcheck import store as topstore
     tops = topstore.read_all()   # fresh check of the recommended tokens (run_top.py): market state + rug check
     shape = _holder_shape(tops, rugs)
@@ -375,6 +377,7 @@ def growth(series=None):
 
 def clusters(min_shared=3, max_wallets_per_token=80):
     """Wallets that bought the same tokens. Edge = >= min_shared common tokens; cluster = connected component."""
+    from kvaliteta import zdravlje
     bad = {w["wallet"] for w in data.wallets(scored_only=False) if set(w["labels"]) & explain.BAD_LABELS}
     holds = {}
     for r in data.multi("wallets", f"SELECT wallet, token FROM wallet_sightings WHERE role IN ({','.join('?' * len(GOOD_ROLES))})",
@@ -416,7 +419,7 @@ def clusters(min_shared=3, max_wallets_per_token=80):
         for w in ws:
             for t in holds[w]:
                 cnt[t] = cnt.get(t, 0) + 1
-        shared = sorted(((t, n) for t, n in cnt.items() if n >= 2), key=lambda x: -x[1])
+        shared = zdravlje.bez(sorted(((t, n) for t, n in cnt.items() if n >= 2), key=lambda x: -x[1]), lambda x: x[0])
         out.append({"wallets": sorted(ws), "shared": shared,
                     "edges": [(a, b_, n) for a, b_, n in edges if a in ws]})
     return sorted(out, key=lambda c: (-len(c["wallets"]), -len(c["shared"]))), len(holds)

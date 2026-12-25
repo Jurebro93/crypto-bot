@@ -318,8 +318,8 @@ def shown():
                                                  "mcap": r.get("mcap"), "fdv": r.get("fdv"), "liq": r.get("liq"),
                                                  "vol24": r.get("vol24")},
                                                 klasa=klase.get(r["mint"]), strogo=False).ok]
-        # 23.12.: and without the ones that look staged. The stored rows and ranks stay, so the coin's own page, its
-        # index state and the sitemap (ui/seoindex reads top()) do not change
+        # 23.12.: and without the ones that look staged. The stored rows and ranks stay; the coin's public
+        # pages are closed and out of the sitemap since 25.12. (ui/zatvoreno)
         from kvaliteta import zdravlje
         lose = zdravlje.javno_skriveni([r["mint"] for r in out])
         out = [r for r in out if r["mint"] not in lose]

@@ -107,11 +107,15 @@ def tokens(q, limit=10):
                                   "ORDER BY first_ts DESC LIMIT 20", pa):
         add(r["token"], r["symbol"], None, r["ts"], r["url"], "demo")
     f = fold(q)
-    try:   # 24.12.: a token that did not pass our check stays findable, last and marked
+    # 25.12. (vlasnik: "kompletno izbaciti sa stranice"): a token that looks staged is found only by its full address,
+    # marked, because a person checking a scam needs its warning page; a name or ticker never offers it
+    try:
         from kvaliteta import zdravlje
         lose = zdravlje.nezdravi(list(found))
     except Exception:  # noqa: BLE001
         lose = set()
+    if not ADDR.match(q):
+        found = {m: t for m, t in found.items() if m not in lose}
 
     def rank(t):
         s = fold(t["sym"]).strip()

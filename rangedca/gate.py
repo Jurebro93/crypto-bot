@@ -70,8 +70,9 @@ def proof(path=None, with_rets=False, source=None, reclaim=False, profile=None):
     try:
         con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
         try:
-            rows = con.execute("SELECT pnl_usd, ret, levels FROM range_rounds WHERE user=? AND status='closed'",
-                               (ts.PAPER_USER,)).fetchall()
+            from kvaliteta import zdravlje   # 25.12.: no proof from a token that looks staged
+            rows = con.execute("SELECT pnl_usd, ret, levels FROM range_rounds WHERE user=? AND status='closed'"
+                               + zdravlje.bez_sql(), (ts.PAPER_USER,)).fetchall()
         finally:
             con.close()
     except sqlite3.Error:

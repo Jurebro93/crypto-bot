@@ -196,7 +196,11 @@ def step(now=None, cfg=None, path=None, market_fn=None, events_fn=None, quiet=Fa
         entered = done = 0
         for rid, tok, seen in pending:
             m = mk.get(tok)
-            if m and m[0] > 0 and m[2] and (m[1] or 0) > m[2]:
+            from kvaliteta import zdravlje
+            if zdravlje.odbijen(tok):   # 25.12.: a token that looks staged is no test entry
+                con.execute("UPDATE positions SET status='skip', close_reason='ne prolazi provjeru zdravlja' WHERE id=?",
+                            (rid,))
+            elif m and m[0] > 0 and m[2] and (m[1] or 0) > m[2]:
                 # liquidity above the whole market cap: a fake pool (price set by a tiny supply, 1.11. rugs)
                 con.execute("UPDATE positions SET status='skip', close_reason='lažni pool', symbol=? WHERE id=?",
                             (m[3], rid))

@@ -38,7 +38,8 @@ def proof(path=None, with_rets=False):
     try:
         con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
         try:
-            rows = con.execute("SELECT hit, pnl_usd, ret FROM momentum_trades WHERE user=? AND status='closed'",
+            from kvaliteta import zdravlje
+            rows = con.execute("SELECT hit, pnl_usd, ret FROM momentum_trades WHERE user=? AND status='closed'" + zdravlje.bez_sql(),
                                (ts.PAPER_USER,)).fetchall()
         finally:
             con.close()

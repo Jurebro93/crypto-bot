@@ -427,6 +427,18 @@ def coin_listable(d, active=1, mint=None, klase=None, strogo=None):
     return coin_verdict(d, active, mint, klase, strogo) is not False
 
 
+def _closed():
+    """The coin slugs whose public pages answer 410 now (25.12., ui/zatvoreno)."""
+    from ui import zatvoreno
+    return zatvoreno.closed()
+
+
+def _open_rows(rows):
+    """The core's rows without closed pages, also between two passes of ensure()."""
+    from ui import zatvoreno
+    return [r for r in rows if not zatvoreno.is_closed(r["en"])]
+
+
 def _coins(now):
     """(ordered eligible [(en, hr, prio, lastmod)], base set of en paths) or None without tokenstranice.db."""
     from tokenstranice import store as TS
@@ -442,7 +454,7 @@ def _coins(now):
         con.close()
     top = {r["mint"]: r for r in _coin_rows()}
     base = {f"/coin/{r['slug']}" for r in top.values() if r.get("slug")}
-    elig, blocked = [], set()
+    elig, blocked = [], {f"/coin/{s}" for s in _closed()}   # 25.12.: a closed page leaves the core at once
     klase, strogo = None, None
     try:   # 8.12.: what the quality gate knows of these tokens, read once (None: the gate looks each one up itself)
         from kvaliteta import vrata
@@ -457,7 +469,7 @@ def _coins(now):
             d = json.loads(data or "{}")
         except ValueError:
             continue
-        if not coin_ok(d):
+        if f"/coin/{s}" in blocked or not coin_ok(d):
             continue
         if not coin_listable(d, active, mint, klase, strogo):
             blocked.add(f"/coin/{s}")   # 7.12.: out of the core at once (_refresh drops a member not in base)
@@ -824,7 +836,7 @@ def _templates(rows, indexed):
     if con is None:
         return None
     try:
-        slugs = {r[0] for r in con.execute("SELECT slug FROM coins WHERE slug IS NOT NULL")}
+        slugs = {r[0] for r in con.execute("SELECT slug FROM coins WHERE slug IS NOT NULL")} - _closed()
     except sqlite3.Error:
         return None
     finally:
@@ -1176,7 +1188,7 @@ ORDER = {s: i for i, s in enumerate(SECTIONS)}
 def core_urls():
     """[(en, hr or None, priority, lastmod or None)]: the sitemap (hubs first, then each section by rank)."""
     st = state()
-    rows = sorted(st["core"].values(), key=lambda r: (ORDER.get(r["section"], 99), r.get("rank") or 0, r["en"]))
+    rows = sorted(_open_rows(st["core"].values()), key=lambda r: (ORDER.get(r["section"], 99), r.get("rank") or 0, r["en"]))
     today = _today()
     return [(r["en"], r["hr"], r["prio"], _past(r["lastmod"], today)) for r in rows]
 
@@ -1191,7 +1203,7 @@ def section_of(path):
 
 def section_paths(section, lang="en"):
     """[path] of the core pages of a section in that language, by rank (hubs link to them)."""
-    rows = sorted((r for r in state()["core"].values() if r["section"] == section), key=lambda r: r.get("rank") or 0)
+    rows = sorted(_open_rows(r for r in state()["core"].values() if r["section"] == section), key=lambda r: r.get("rank") or 0)
     return [r["hr"] if lang == "hr" and r["hr"] else r["en"] for r in rows]
 
 

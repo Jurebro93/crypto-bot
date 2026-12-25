@@ -116,6 +116,10 @@ def gate(token, price, liq, mcap, t0, features=None, cfg=None):
         why = None
     if why:
         return why
+    from kvaliteta import zdravlje   # 25.12.: a quality guard, also with the gate below switched off
+    why = zdravlje.odbijen(token)
+    if why:
+        return why
     g = config(cfg)["gate"]
     if not g["enabled"]:
         return None
@@ -147,11 +151,12 @@ def high_risk_size(verdict, size, explore_size):
 def rug_share(con, start):
     """Rug share of closed demo trades before / after `start`: [{label, n, rugs, share}]; rug = liquidity gone or
     -90% or worse. Hand sales excluded."""
+    from kvaliteta import zdravlje
     out = []
     for label, op, a in (("prije filtra", "<", start), ("nakon filtra", ">=", start)):
         n = r = 0
         for ret, er, state in con.execute(f"SELECT ret, exit_reason, state FROM trades WHERE status='closed' "
-                                          f"AND opened_ts {op} ? AND opened_ts >= ?", (a, start - 7 * 86400)):
+                                          f"AND opened_ts {op} ? AND opened_ts >= ?" + zdravlje.bez_sql(), (a, start - 7 * 86400)):
             if '"rucno"' in (state or ""):
                 continue
             n += 1
@@ -192,8 +197,10 @@ def ab_events(hype_db, band, fresh_min, now):
 
 
 def _closed(con, where, args=()):
+    from kvaliteta import zdravlje   # 25.12.: nothing is learned from a token that looks staged
     rows = []
-    for ts, ret, state in con.execute("SELECT opened_ts, ret, state FROM trades WHERE status='closed' AND " + where,
+    for ts, ret, state in con.execute("SELECT opened_ts, ret, state FROM trades WHERE status='closed'"
+                                      + zdravlje.bez_sql() + " AND " + where,
                                       args):
         if '"rucno"' not in (state or ""):
             rows.append((ts, ret or 0))
@@ -202,9 +209,10 @@ def _closed(con, where, args=()):
 
 def _closed_cfg(con, where, args=()):
     """Like _closed, with each trade's stored config: [(opened_ts, ret, config dict)]."""
+    from kvaliteta import zdravlje
     rows = []
-    for ts, ret, state, cfg in con.execute("SELECT opened_ts, ret, state, config FROM trades WHERE status='closed' "
-                                           "AND " + where, args):
+    for ts, ret, state, cfg in con.execute("SELECT opened_ts, ret, state, config FROM trades WHERE status='closed'"
+                                           + zdravlje.bez_sql() + " AND " + where, args):
         if '"rucno"' not in (state or ""):
             try:
                 c = json.loads(cfg or "{}")

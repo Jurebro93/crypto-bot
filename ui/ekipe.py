@@ -78,7 +78,8 @@ def _crew_card(d, rank):
     if st:
         body.append(_bars(st))
     rows = []
-    for t in d["tokens"]:
+    from kvaliteta import zdravlje
+    for t in zdravlje.bez(d["tokens"]):   # 25.12.: the crew's figures above keep every call
         p = t["path"]
         if p:
             cells = [_signed(p["hi15"]), _signed(p["hi30"]), _signed(p["hi60"]),

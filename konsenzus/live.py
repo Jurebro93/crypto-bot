@@ -195,6 +195,10 @@ def guards(tok, mq):
         return why
     if mcap and liq and liq > mcap:
         return "lažni pool (likvidnost veća od MC-a)"
+    from kvaliteta import zdravlje   # 25.12.: no entry into a token that looks staged
+    why = zdravlje.odbijen(tok)
+    if why:
+        return why
     if mcap and liq and liq < lcopy.CFG["min_liq_mcap"] * mcap:
         return f"likvidnost samo {liq / mcap:.1%} MC-a"
     try:
@@ -402,7 +406,8 @@ def demo_stats(lcon=None):
         if own:
             lcon = _ro(lstore.DB)
         if lcon is not None:
-            rows = lcon.execute("SELECT pnl_usd, ret FROM konsenzus_trades WHERE user=? AND status='closed'",
+            from kvaliteta import zdravlje
+            rows = lcon.execute("SELECT pnl_usd, ret FROM konsenzus_trades WHERE user=? AND status='closed'" + zdravlje.bez_sql(),
                                 (settings.PAPER_USER,)).fetchall()
             n_open = lcon.execute("SELECT COUNT(*) FROM konsenzus_trades WHERE user=? AND status='open'",
                                   (settings.PAPER_USER,)).fetchone()[0]

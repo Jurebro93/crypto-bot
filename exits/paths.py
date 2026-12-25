@@ -91,10 +91,11 @@ def from_paper(paper_db, hype_db=None, since=0, tol=0.03, max_points=160):
             h.close()
         except sqlite3.OperationalError:
             klase = {}
+    from kvaliteta import zdravlje   # 25.12.: nothing is learned from a token that looks staged
     out = []
     try:
         cands = con.execute("SELECT token, first_ts, origin, price, liquidity, mcap FROM candidates "
-                            "WHERE decision!='ignored' AND price>0 AND first_ts>=?", (since,)).fetchall()
+                            "WHERE decision!='ignored' AND price>0 AND first_ts>=?" + zdravlje.bez_sql(), (since,)).fetchall()
         for token, ts, origin, price, liq, mcap in cands:
             rows = con.execute("SELECT ts, price, liquidity FROM ticks WHERE token=? AND ts>? ORDER BY ts",
                                (token, ts)).fetchall()

@@ -37,12 +37,13 @@ def _boot_low(rets, n_boot, level, rng):
 
 def groups(con, now=None, cfg=None, rng=None):
     """{group: {n, mean, low, win, proven}} from closed demo trades of the last `days` days (hand sales excluded)."""
+    from kvaliteta import zdravlje   # 25.12.: nothing is learned from a token that looks staged
     lc = config(cfg)
     now = now or time.time()
     rng = rng or random.Random(11)
     by = {}
     for conf, ret, state in con.execute(
-            "SELECT config, ret, state FROM trades WHERE status='closed' AND closed_ts>=?",
+            "SELECT config, ret, state FROM trades WHERE status='closed' AND closed_ts>=?" + zdravlje.bez_sql(),
             (int(now - lc["days"] * 86400),)):
         if '"rucno"' in (state or ""):
             continue

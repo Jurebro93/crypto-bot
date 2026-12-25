@@ -229,7 +229,9 @@ def prolaz(con, now, log=print, dohvat=None, popis=None):
     if krug:
         dokaz.ishodi(con, procitano, odgovoreno, now)
         # that a coin is old stays true: its row is kept, or its old calls would be "unchecked" again after a month
-        con.execute("DELETE FROM zdravlje WHERE COALESCE(jup_ts, od, 0) < ? AND COALESCE(rodjen, ?) > ? AND mint NOT IN "
+        # 25.12.: nor the row of an unhealthy one, or its old demo trades would count in the learning again
+        con.execute("DELETE FROM zdravlje WHERE COALESCE(ishod, '') <> 'nezdrav' AND "
+                    "COALESCE(jup_ts, od, 0) < ? AND COALESCE(rodjen, ?) > ? AND mint NOT IN "
                     "(SELECT mint FROM tokens WHERE member=1)", (int(now - DRZI_S), int(now), int(now - zdravlje.PRAG["mlad_d"] * 86400)))
         if odgovoreno or not trazi:   # one round has really been answered (or there was nobody to ask about)
             _kv(con, "jupiter", now)

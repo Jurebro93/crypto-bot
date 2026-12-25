@@ -154,7 +154,9 @@ def vrows(lcon, since=None, closed_only=False):
     cols = [c for c in VCOLS if c in have]
     own = " AND COALESCE(varijanta, '') NOT LIKE 'nauceno:%'" if "varijanta" in have else ""
     if closed_only:
-        sql, args = f"SELECT {', '.join(cols)} FROM veliki_trades WHERE status='closed' AND ret IS NOT NULL{own}", ()
+        from kvaliteta import zdravlje   # 25.12.: the evaluation leaves out tokens that look staged
+        sql, args = (f"SELECT {', '.join(cols)} FROM veliki_trades WHERE status='closed' AND ret IS NOT NULL{own}"
+                     + zdravlje.bez_sql()), ()
     else:
         sql = (f"SELECT {', '.join(cols)} FROM veliki_trades WHERE (status='open' OR opened_ts>=? OR closed_ts>=? "
                f"OR half_ts>=?){own}" if "half_ts" in have else

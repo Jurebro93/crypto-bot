@@ -426,6 +426,7 @@ def behaviour_wallet(rows):
 def strategy_trades(p, now, days=DAYS):
     """[{tok, ts, strategy, follow_id, sell_ev}] our own automatic entries (both Autopilot accounts, the first per
     strategy and token), with a copy's source sale from copy_log."""
+    from kvaliteta import zdravlje   # 25.12.: nothing is learned from a token that looks staged
     from trade import settings as ts
     users = (ts.LEAGUE_USER, ts.PAPER_USER)
     con = _ro(p.get("league"))
@@ -439,7 +440,7 @@ def strategy_trades(p, now, days=DAYS):
     cols = {r[1] for r in _q(con, "PRAGMA table_info(trades)")}
     fcol = "follow_id" if "follow_id" in cols else "NULL"
     rows = _q(con, f"SELECT token, opened_ts, source, {fcol}, size_usd, entry_px, entry_eff FROM trades WHERE user IN "
-                   f"(?, ?) AND opened_ts >= ? ORDER BY opened_ts", (*users, now - days * 86400))
+                   f"(?, ?) AND opened_ts >= ?{zdravlje.bez_sql()} ORDER BY opened_ts", (*users, now - days * 86400))
     sells = {}
     for fid, tok, ev in _q(con, "SELECT follow_id, token, ev_ts FROM copy_log WHERE side = 'sell' AND ev_ts >= ?",
                            (now - days * 86400,)):

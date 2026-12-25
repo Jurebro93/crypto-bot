@@ -208,18 +208,20 @@ def _rets(rows):
 def record(sid, kind, now=None, league_db=None):
     """{"closed", "wins", "pnl_usd", "rets", "follow_closed", "fast_closed"} of the source (see the module text)."""
     from league import store as lstore
+    from kvaliteta import zdravlje
+    bez = zdravlje.bez_sql()   # 25.12.: a source is not judged on tokens that look staged
     lc = _ro(league_db or lstore.DB)
     try:
         fids = _follow_ids(lc, sid, kind)
         fr = []
         if fids:
             q = ",".join("?" * len(fids))
-            fr = _q(lc, f"SELECT pnl_usd, size_usd FROM trades WHERE follow_id IN ({q}) AND status='closed'", fids)
+            fr = _q(lc, f"SELECT pnl_usd, size_usd FROM trades WHERE follow_id IN ({q}) AND status='closed'" + bez, fids)
         # 15.11.: one row per signal (a decision the switch sent to the real account is also a parallel demo entry,
         # fast/paper.py) and never the demo account's soft-skip lessons (decision DEMO_SOFT): the record stays as it was
         pr = _q(lc, "SELECT pnl_usd, size_usd FROM fast_trades WHERE source_id=? AND status='closed' AND "
                     "COALESCE(decision, '') != 'DEMO_SOFT' AND id IN (SELECT MIN(id) FROM fast_trades WHERE "
-                    "source_id=? AND COALESCE(decision, '') != 'DEMO_SOFT' GROUP BY signal_id)", (sid, sid))
+                    "source_id=? AND COALESCE(decision, '') != 'DEMO_SOFT' GROUP BY signal_id)" + bez, (sid, sid))
     finally:
         if lc is not None:
             lc.close()

@@ -181,6 +181,8 @@ def signals(now=None, source=None, include_hidden=False):
             out.append(row)
     if src in (None, "hidden_group"):
         out += _group_signals(now)   # 10.11. source hidden_group (kol/groupdisc.py); nothing while group_discovery is off
+    from kvaliteta import zdravlje
+    out = zdravlje.bez(out)   # 25.12.: a token that looks staged is no signal
     out, hidden = _hygiene(out, now, scan_rows, cached=explicit_now is None)
     res = {"ts": int(now), "source": "MemeSonar (X, Telegram, followed wallets; DexScreener live; market scanner "
                                      "in shadow while the flag market_scan is on)",

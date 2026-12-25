@@ -439,7 +439,8 @@ def _watch(con):
 
 def _groups(con):
     syms = _syms(con)
-    rows = _rows(con, "SELECT * FROM groups ORDER BY start_ts DESC LIMIT 200")
+    from kvaliteta import zdravlje
+    rows = zdravlje.bez(_rows(con, "SELECT * FROM groups ORDER BY start_ts DESC LIMIT 200"))   # 25.12.
     out = [[ts(g["start_ts"]), tlink(g["token"], syms.get(g["token"])), num(g["n_authors"]), num(g["good_authors"]),
             ((", ".join(klink(h) for h in json.loads(g["handles"]))), "", "wrap"),
             num((g["end_ts"] - g["start_ts"]) / 60, "{:.0f} min"), pct(g["r1h"]), pct(g["max24"]), lift(g["vol_lift"]),

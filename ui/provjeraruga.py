@@ -18,7 +18,7 @@ from urllib.parse import quote
 
 from ui import redak as R
 from ui import rugtocnost as RT
-from ui.html import badge, esc, short
+from ui.html import esc, short
 
 PATH = "/provjera-ruga"
 TITLE = "Provjera ruga"
@@ -59,16 +59,17 @@ def zadnje(limit=LIMIT):
     best = {}
     for path in data.GROUPS["rug"]:
         got = (data.q(path, "SELECT mint, MAX(checked_at) AS checked_at, symbol, verdict FROM rug_reports "
-                            "GROUP BY mint ORDER BY checked_at DESC LIMIT ?", (int(limit),))
+                            "GROUP BY mint ORDER BY checked_at DESC LIMIT ?", (2 * int(limit),))
                or data.q(path, "SELECT mint, MAX(checked_at) AS checked_at, NULL AS symbol, verdict FROM rug_reports "
-                               "GROUP BY mint ORDER BY checked_at DESC LIMIT ?", (int(limit),)))   # an older table
+                               "GROUP BY mint ORDER BY checked_at DESC LIMIT ?", (2 * int(limit),)))   # an older table
         for r in got:
             if not r.get("mint") or not r.get("checked_at"):
                 continue
             cur = best.get(r["mint"])
             if cur is None or r["checked_at"] > cur["checked_at"]:
                 best[r["mint"]] = r
-    return sorted(best.values(), key=lambda r: -r["checked_at"])[:limit]
+    from kvaliteta import zdravlje   # 25.12.: a token that looks staged is on no list; its own page keeps the warning
+    return zdravlje.bez(sorted(best.values(), key=lambda r: -r["checked_at"]), lambda r: r["mint"])[:limit]
 
 
 def _why(d):
@@ -115,14 +116,11 @@ def _list(now):
         got = []
     if not got:
         return ""
-    from kvaliteta import zdravlje
-    lose = zdravlje.nezdravi([r["mint"] for r in got])   # 24.12.: the record stays, with the mark search uses
     items = []
     for r in got:
         sym = " ".join(str(r.get("symbol") or "").split())[:24] or short(r["mint"])
         word, kind = WORD.get(r.get("verdict") or "", ((r.get("verdict") or "–").capitalize(), ""))
-        nije = " " + badge("nije prošao provjeru", "warn") if r["mint"] in lose else ""
-        items.append(R.row(R.raw(f"<span translate=no>{esc(sym)}</span>{nije}"), reason=R.dot(kind, word),
+        items.append(R.row(R.raw(f"<span translate=no>{esc(sym)}</span>"), reason=R.dot(kind, word),
                            value=R.ago(r["checked_at"], now), href=f"/token/{quote(r['mint'], safe='')}#provjera-ruga"))
     return (R.section("Zadnje provjere", sid="zadnje") + R.rows(items)
             + R.hint("Presuda je ona iz trenutka provjere; dodir otvara stranicu tokena."))

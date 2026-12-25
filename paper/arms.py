@@ -64,11 +64,12 @@ def stats(con, cfg=None):
     """{arm: [wins, losses]} from closed trades that carry an arm, plus {'ocjena <band>': [w, l]} for closed
     exploration trades by the score they came in with. Trades someone sold by hand do not count (not the bot's
     result)."""
+    from kvaliteta import zdravlje   # 25.12.: nothing is learned from a token that looks staged
     cfg = dict(DEFAULT, **(cfg or {}))
     out = {}
     for conf, ret, state, score, mc in con.execute(
             "SELECT t.config, t.ret, t.state, c.score, t.entry_mcap FROM trades t LEFT JOIN candidates c "
-            "ON c.trade_id=t.id WHERE t.status='closed' AND t.config LIKE '%\"arm\"%'"):
+            "ON c.trade_id=t.id WHERE t.status='closed' AND t.config LIKE '%\"arm\"%'" + zdravlje.bez_sql("t.token")):
         c = json.loads(conf or "{}")
         arm = c.get("arm")
         if not arm or '"rucno"' in (state or ""):
@@ -125,10 +126,11 @@ def loss_reason(exit_reason, max_ret, min_ret, ret):
 
 def report(con):
     """[(arm, trades, wins, avg ret, pnl)] and {reason: count} of losing exploration/convergence trades."""
+    from kvaliteta import zdravlje
     arms, reasons = {}, {}
     for conf, ret, pnl, er, mx, mn, score in con.execute(
             "SELECT t.config, t.ret, t.pnl_usd, t.exit_reason, t.max_ret, t.min_ret, c.score FROM trades t "
-            "LEFT JOIN candidates c ON c.trade_id=t.id WHERE t.status='closed'"):
+            "LEFT JOIN candidates c ON c.trade_id=t.id WHERE t.status='closed'" + zdravlje.bez_sql("t.token")):
         c = json.loads(conf or "{}")
         if c.get("entry_mode") not in ("explore", "konv", "mc100k", "mc100k2", "kol3", "aktivni"):
             continue

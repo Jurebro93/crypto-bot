@@ -48,9 +48,13 @@ wallets at once), an unhealthy one returns only after hours of good ones.
 Thresholds live HERE and nowhere else and never appear in a text a user reads. Nothing in this file uses the network:
 veliki/provjera.py (the midcap collector's pass, the single writer) fills the table `zdravlje` of midcap.db; the readers
 below open it read-only. Until BOTH sources have really been read for most of the young members (radi()), only tokens
-already found unhealthy are hidden and the unchecked ones stay, so an outage at the first start empties no list. Hiding
-only: collecting, the demo, the shadow book, the sitemap and the robots tags do
-not read this file.
+already found unhealthy are hidden and the unchecked ones stay, so an outage at the first start empties no list.
+
+Since 25.12. (vlasnik: "Njih treba kompletno izbaciti sa stranice. Na njima ne kupujemo, ne učimo ništa.") the demo and
+the shadow book read the rule too: a token found unhealthy (NEZDRAV) is not bought by any demo account and opens no
+shadow (odbijen()), its old rows stay in the databases but are left out of what we learn and evaluate from (bez_sql(),
+nezdravi_svi()), and its public pages are closed (ui/zatvoreno.py). An unchecked token is still bought; the entry carries a
+mark (oznaka()). Exits of open positions never ask this file. Only collecting does not read it.
 """
 import collections
 import json
@@ -482,6 +486,72 @@ def nezdravi(mints, path=None):
         con.close()
 
 
+def odbijen(mint, path=None):
+    """The one question before a demo or shadow ENTRY (25.12.): why this token is not bought (Croatian), or None. Only a
+    token found unhealthy is refused; an unchecked one, or an unreadable midcap.db, is not. One read by primary key.
+    Never raises. Exits never ask it."""
+    if mint not in nezdravi([mint], path):
+        return None
+    return "token ne prolazi provjeru zdravlja (trgovanje ili vlasnici izgledaju namješteno)"
+
+
+def oznaka(mint, path=None):
+    """The mark an entry carries (league.db trades.zdravlje): "zdrav" / "nezdrav", else "neprovjeren" (no row, not
+    judged yet, or the store cannot be read). Data only. Never raises."""
+    con = _ro(path)
+    if con is None:
+        return NEPROVJEREN
+    try:
+        return (redovi(con, [mint]).get(mint) or {}).get("ishod") or NEPROVJEREN
+    finally:
+        con.close()
+
+
+_SVI = {}
+SVI_S = 60
+
+
+def nezdravi_svi(path=None, now=None):
+    """Every token found unhealthy, as a frozenset, read at most once per SVI_S in a process: for the readers that go
+    over many rows (learning, evaluation). Empty without the store. Never raises."""
+    now = now or time.time()
+    try:
+        from veliki import midcap
+        key = path or midcap.db_path()
+    except Exception:  # noqa: BLE001
+        return frozenset()
+    t, got = _SVI.get(key, (0, frozenset()))
+    if 0 <= now - t < SVI_S:
+        return got
+    con = _ro(key)
+    if con is None:
+        return got           # no file yet, or it cannot be opened now: the last answer
+    try:
+        got = frozenset(m for (m,) in con.execute("SELECT mint FROM zdravlje WHERE ishod=?", (NEZDRAV,)) if m)
+    except sqlite3.OperationalError as e:
+        got = frozenset() if "no such table" in str(e) else got    # busy: the last answer, asked again next time
+        return got
+    except sqlite3.Error:
+        return got
+    finally:
+        con.close()
+    _SVI[key] = (now, got)
+    return got
+
+
+def bez_sql(stupac="token", path=None):
+    """" AND <stupac> NOT IN (...)" with every unhealthy token, "" when there is none: appended to the WHERE of a query
+    that learns from or evaluates trades. The rows stay in the database and count again if the token turns healthy."""
+    ms = sorted(m for m in nezdravi_svi(path) if m.isalnum())
+    return f" AND COALESCE({stupac}, '') NOT IN ({','.join(chr(39) + m + chr(39) for m in ms)})" if ms else ""
+
+
+def bez(rows, key=lambda r: r["token"], path=None):
+    """The rows of a list without the tokens found unhealthy (25.12.: they are on no list of the site). Never raises."""
+    lose = nezdravi_svi(path)
+    return [r for r in rows if key(r) not in lose] if lose else list(rows)
+
+
 def skriveni(mints, path=None, now=None, nepoznati=True):
     """{mint: code} of the tokens among these that no list may show: they fail the quality gate, look unhealthy, or
     were not checked yet. The one question for the lists that also hold tokens the collector does not follow (calls,
@@ -552,6 +622,24 @@ def spremi_javno(tokens, now=None, path=None):
     finally:
         con.close()
     return len(lose)
+
+
+def javno_svi():
+    """Every token whose PUBLIC pages are closed (25.12., ui/zatvoreno.py): the same set as javno_skriveni() for any
+    mints. Never raises."""
+    out = nezdravi_svi()
+    try:
+        from kvaliteta import vrata
+        con = vrata._ro()
+        if con is not None:
+            try:
+                out |= {m for (m,) in con.execute("SELECT mint FROM zdravlje_javno WHERE n >= ? AND ts > ?",
+                                                  (JAVNO_N, int(time.time() - 3 * D)))}
+            finally:
+                con.close()
+    except Exception:  # noqa: BLE001 - no table yet
+        pass
+    return frozenset(out)
 
 
 def javno_skriveni(mints):

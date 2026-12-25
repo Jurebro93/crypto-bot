@@ -35,6 +35,9 @@ def enter(con, token, source, stage, tradeable, now, price, mcap=None, symbol=No
             return False
     except Exception:  # noqa: BLE001
         pass
+    from kvaliteta import zdravlje   # 25.12.: a token that looks staged teaches nothing
+    if zdravlje.odbijen(token):
+        return False
     cur = con.execute("INSERT OR IGNORE INTO shadow (token, source, stage, found_ts, tradeable, symbol, entry, mcap0, "
                       "hi, lo, last, last_ts, n_obs, hi1h, hi4h) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)",
                       (token, source, stage, int(now), int(bool(tradeable)), symbol, price, mcap, price, price, price,
@@ -137,6 +140,8 @@ def stats(con, cfg, since, now=None, source=None, tradeable=True):
     if tradeable is not None:
         sql += " AND tradeable = ?"
         args.append(int(bool(tradeable)))
+    from kvaliteta import zdravlje
+    sql += zdravlje.bez_sql()
     by = {}
     for row in con.execute(sql, args):
         r = dict(zip(COLS, row))

@@ -1519,6 +1519,8 @@ def _cached(now=None, src=None):
     if src is None and now is None and _CACHE["rows"] is not None and t - _CACHE["ts"] < CACHE_S:
         return _CACHE["rows"], _CACHE["meta"]
     rows, meta = build(now, src)
+    from kvaliteta import zdravlje
+    rows = zdravlje.bez(rows)   # 25.12.: a token that looks staged is no candidate and gets no task
     if src is None and now is None:
         _CACHE.update(ts=t, rows=rows, meta=meta)
     return rows, meta

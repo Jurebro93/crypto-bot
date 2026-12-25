@@ -34,11 +34,12 @@ def live_trades(paper_db, profile_name):
     """Closed paper trades opened with this profile: (ret, path for replay)."""
     if not os.path.exists(paper_db):
         return []
+    from kvaliteta import zdravlje   # 25.12.: nothing is learned from a token that looks staged
     con = sqlite3.connect(f"file:{paper_db}?mode=ro", uri=True, timeout=30)
     out = []
     try:
         for token, opened, ret, cfg, state in con.execute(
-                "SELECT token, opened_ts, ret, config, state FROM trades WHERE status='closed'"):
+                "SELECT token, opened_ts, ret, config, state FROM trades WHERE status='closed'" + zdravlje.bez_sql()):
             c = json.loads(cfg or "{}")
             if c.get("exit_profile") != profile_name:
                 continue
@@ -137,10 +138,12 @@ def reality(paper_db, ecfg=None, since=0):
     out = {**COARSE_DEFAULT, "secs": ecfg.get("coarse_s", 300), "n": 0, "measured": False}
     if not paper_db or not os.path.exists(paper_db):
         return out
+    from kvaliteta import zdravlje
     try:
         con = sqlite3.connect(f"file:{paper_db}?mode=ro", uri=True, timeout=30)
         rows = con.execute("SELECT ret, config, state, exit_reason FROM trades WHERE status='closed' AND exit_reason "
-                           "IN ('stop_loss', 'rug', 'hitni_izlaz') AND opened_ts>=?", (since,)).fetchall()
+                           "IN ('stop_loss', 'rug', 'hitni_izlaz') AND opened_ts>=?" + zdravlje.bez_sql(),
+                           (since,)).fetchall()
         con.close()
     except sqlite3.OperationalError:
         return out

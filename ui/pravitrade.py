@@ -2620,6 +2620,8 @@ def gather_callers(now, window_s=CALLERS_WINDOW_S, kol_db=None, tg_db=None, hype
         finally:
             kc.close()
     rows = [r for r in rows if not converge.not_a_memecoin(r[0], syms.get(r[0]), liqs.get(r[0]))]
+    from kvaliteta import zdravlje
+    rows = zdravlje.bez(rows, lambda r: r[0])   # 25.12.: a token that looks staged is on no list
     # every token shown is checked live (DexScreener) right now: a pair must exist, the market cap must be 30k+, it
     # must not be a big liquid token, and the rug filter must not have archived it. No pair = no row, no link.
     lv = live if live is not None else _live_cached([r[0] for r in rows[:limit * 2]], now)

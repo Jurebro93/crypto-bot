@@ -794,8 +794,9 @@ def u_rasponu(now=None, path=None, stanje=None):
     if stanje is None:
         from kvaliteta import vrata
         stanje = vrata.stanje
+    from kvaliteta import zdravlje
     out = []
-    for r in rows:
+    for r in zdravlje.bez(rows, lambda x: x["mint"]):   # 25.12.: nor one that looks staged
         try:
             ok = bool((stanje(r["mint"]) or {}).get("prikaz"))
         except Exception:  # noqa: BLE001 - a gate that cannot answer never puts a token on a list

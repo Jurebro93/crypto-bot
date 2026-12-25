@@ -423,12 +423,13 @@ GROK_HR = {"kupi": "kupi", "preskoči": "preskoči", "preskoci": "preskoči"}
 
 
 def _sjena(P, since, now, col):
+    from kvaliteta import zdravlje
     lcon = ro(P["league"])
     try:
         if not _has(lcon, "veliki_sjena"):
             return []
         rows = lcon.execute(f"SELECT token, opened_ts, {col}, ret, closed_ts FROM veliki_sjena WHERE profil='pravilo' "
-                            "AND opened_ts>=? AND opened_ts<=? ORDER BY opened_ts", (int(since), int(now - 72 * H))).fetchall()
+                            f"AND opened_ts>=? AND opened_ts<=?{zdravlje.bez_sql()} ORDER BY opened_ts", (int(since), int(now - 72 * H))).fetchall()
         out = []
         for tok, ts, v, ret, cl in _one_per_day(rows):
             known = ret is not None and cl is not None and cl <= now

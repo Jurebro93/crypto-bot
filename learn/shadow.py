@@ -258,11 +258,12 @@ def exit_paths(since, skip_tokens=(), path=None, points=("kandidat", "mc100k")):
     if con is None:
         return []
     out, seen = [], set(skip_tokens)
+    from kvaliteta import zdravlje   # 25.12.: no exit is learned from a token that looks staged
     try:
         q = ",".join("?" * len(points))
         for token, ts, point, klasa, liq, mcap, pth, feats in con.execute(
                 f"SELECT token, ts, point, klasa, liq, mcap, path, features FROM points WHERE status='gotovo' "
-                f"AND ts>=? AND point IN ({q}) AND path IS NOT NULL ORDER BY ts", (int(since), *points)):
+                f"AND ts>=? AND point IN ({q}) AND path IS NOT NULL{zdravlje.bez_sql()} ORDER BY ts", (int(since), *points)):
             if (token, point) in seen or token in seen:
                 continue
             seen.add((token, point))
@@ -421,6 +422,8 @@ def rows(path=None, point=None, since=None, klasa=None):
     if klasa:
         sql += " AND klasa=?"
         args.append(klasa)
+    from kvaliteta import zdravlje   # 25.12.: nothing is learned from a token that looks staged (the points stay)
+    sql += zdravlje.bez_sql()
     try:
         out = []
         for r in con.execute(sql + " ORDER BY ts", args):
@@ -461,7 +464,9 @@ def light_rows(path=None, since=None, point=None):
     con = _ro(path or DB)
     if con is None:
         return []
-    sql, args = "SELECT point, kupljeno, decision, ret, hit, rug, ts, n_pts FROM points WHERE status='gotovo'", []
+    from kvaliteta import zdravlje
+    sql, args = ("SELECT point, kupljeno, decision, ret, hit, rug, ts, n_pts FROM points WHERE status='gotovo'"
+                 + zdravlje.bez_sql()), []
     if since:
         sql += " AND ts>=?"
         args.append(int(since))

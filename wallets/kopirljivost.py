@@ -152,6 +152,17 @@ def wallet_signals(p, lo, hi):
 
 
 def iter_wallet_signals(p, lo, hi, have=()):
+    """The positions of _iter_wallet_signals() without the tokens that look staged (25.12.: nothing is learned from
+    them)."""
+    from kvaliteta import zdravlje
+    lose = zdravlje.nezdravi_svi()
+    for w, eps in _iter_wallet_signals(p, lo, hi, have):
+        eps = [e for e in eps if e[0] not in lose]
+        if eps:
+            yield w, eps
+
+
+def _iter_wallet_signals(p, lo, hi, have=()):
     """wallet_signals() one wallet at a time (22.12.: wallets/cekanje.py keeps none of them in memory). have: wallets
     whose positions the caller already holds; they are not read again."""
     out = set(have)
@@ -217,7 +228,8 @@ def call_signals(p, lo, hi):
     finally:
         con.close()
     out = {}
-    for h, tok, ts in rows:
+    from kvaliteta import zdravlje
+    for h, tok, ts in zdravlje.bez(rows, lambda r: r[1]):   # 25.12.: nothing is learned from a staged token
         if h and not h.startswith("w:"):
             out.setdefault(h, []).append((tok, int(ts)))
     return out

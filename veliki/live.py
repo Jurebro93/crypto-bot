@@ -301,6 +301,10 @@ def guards(tok, mq):
         return why
     if mcap and liq and liq > mcap:
         return "lažni pool (likvidnost veća od MC-a)"
+    from kvaliteta import zdravlje   # 25.12.: no entry into a token that looks staged
+    why = zdravlje.odbijen(tok)
+    if why:
+        return why
     try:
         from rangedca import trade as rtrade
         why = rtrade.archived_why(tok)
@@ -375,9 +379,10 @@ def gated_stats(con, user, since=None, kind=None):
     """{n, ev, usd, open, today} of one demo account's rows entered under a market gate (closed with a result since
     `since`; kind 'intra' / 'range' / None all): the numbers that are reported next to the proof, never in it."""
     ks = "" if kind is None else (" AND kind='intra'" if kind == "intra" else " AND COALESCE(kind, 'range')<>'intra'")
+    from kvaliteta import zdravlje
     try:
         rows = con.execute(f"SELECT ret, pnl_usd FROM veliki_trades WHERE user=? AND COALESCE(gate, '')<>'' AND "
-                           f"status='closed' AND ret IS NOT NULL AND closed_ts>=?{ks}{RULE_ROWS}",
+                           f"status='closed' AND ret IS NOT NULL AND closed_ts>=?{ks}{RULE_ROWS}{zdravlje.bez_sql()}",
                            (user, int(since or 0))).fetchall()
         n_open = con.execute(f"SELECT COUNT(*) FROM veliki_trades WHERE user=? AND COALESCE(gate, '')<>'' AND "
                              f"status='open'{ks}{RULE_ROWS}", (user,)).fetchone()[0]
@@ -1870,12 +1875,14 @@ def demo_stats(lcon=None, user=None):
             return {"n": 0, "open": 0, "size_sol": DEMO_SOL}
         has_gate = any(r[1] == "gate" for r in lcon.execute("PRAGMA table_info(veliki_trades)"))
         pr = PROOF_ROWS if has_gate else ""
+        from kvaliteta import zdravlje
+        bez = zdravlje.bez_sql()   # 25.12.: a token that looks staged is no proof (real money would not take it either)
         rows = lcon.execute("SELECT ret, pnl_usd, ret_demo, pnl_booked, reason, regime FROM veliki_trades WHERE "
-                            f"user=? AND status='closed' AND ret IS NOT NULL{pr}", (user,)).fetchall()
+                            f"user=? AND status='closed' AND ret IS NOT NULL{pr}{bez}", (user,)).fetchall()
         n_open = lcon.execute(f"SELECT COUNT(*) FROM veliki_trades WHERE user=? AND status='open'{pr}",
                               (user,)).fetchone()[0]
         gated = (lcon.execute("SELECT ret, pnl_usd FROM veliki_trades WHERE user=? AND status='closed' AND ret IS NOT "
-                              "NULL AND COALESCE(gate, '')<>''", (user,)).fetchall() if has_gate else [])
+                              "NULL AND COALESCE(gate, '')<>''" + bez, (user,)).fetchall() if has_gate else [])
         g_open = (lcon.execute("SELECT COUNT(*) FROM veliki_trades WHERE user=? AND status='open' AND "
                                "COALESCE(gate, '')<>''", (user,)).fetchone()[0] if has_gate else 0)
         n_day = lcon.execute("SELECT COUNT(*) FROM veliki_trades WHERE user=? AND opened_ts>=?",

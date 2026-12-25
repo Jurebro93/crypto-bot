@@ -184,7 +184,7 @@ def _migrate(con):
     have = {r[1] for r in con.execute("PRAGMA table_info(trades)")}
     for col, typ in (("entry_mcap", "REAL"), ("exit_mcap", "REAL"),
                      ("realized", "REAL DEFAULT 0"), ("auto", "TEXT"), ("auto_state", "TEXT"),   # auto sell
-                     *DATA_COLS, ("makro", "TEXT")):   # 15.11.: the macro state at an Autopilot entry (_makro)
+                     *DATA_COLS, ("makro", "TEXT"), ("zdravlje", "TEXT")):   # 15.11.: the macro state at an Autopilot entry (_makro)
         if col not in have:
             try:
                 con.execute(f"ALTER TABLE trades ADD COLUMN {col} {typ}")
@@ -240,6 +240,16 @@ def _own_token(token):
         return False
 
 
+def nezdrav(token):
+    """25.12. (vlasnik: "Na njima ne kupujemo, ne učimo ništa"): why no demo account buys this token (it looks staged:
+    kvaliteta/zdravlje.odbijen), or None. A quality guard, not a market filter. Never raises."""
+    try:
+        from kvaliteta import zdravlje
+        return zdravlje.odbijen(token)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def buy(con, user, token, symbol, size_usd, price, liq, source="", score=None, mcap=None, allow_open=False,
         runup=AUTO, call_mcap=None):
     """allow_open (10.11., Jure: "ako unesem adresu tokena koji je već u poziciji, pozicija se podeblja"): the
@@ -248,6 +258,9 @@ def buy(con, user, token, symbol, size_usd, price, liq, source="", score=None, m
     Autopilot account's trade opened by anybody else (manual buy, SimianX, DCA) gets its run-up from kol.db here."""
     if _own_token(token):   # 25.11.: our own pump.fun launch (pumptokeni/own.py): no demo account ever buys it
         raise ValueError("vlastiti token pokusa: samotrgovanje je zabranjeno")
+    why = nezdrav(token)   # 25.12.: every demo account (and the demo leg of a manual buy); exits never ask
+    if why:
+        raise ValueError(why)
     if not price or price <= 0:
         raise ValueError("nema cijene za token")
     if not liq or liq < 1000:
@@ -277,7 +290,12 @@ def buy(con, user, token, symbol, size_usd, price, liq, source="", score=None, m
                 runup = lcopy.runup_from_first(token, price)
             except Exception:  # noqa: BLE001 - data only, never fails the buy
                 runup = None
-    set_data(con, cur.lastrowid, runup=runup, call_mcap=call_mcap)
+    try:   # 25.12.: was the token checked at the entry (data only)
+        from kvaliteta import zdravlje
+        mark = zdravlje.oznaka(token)
+    except Exception:  # noqa: BLE001
+        mark = None
+    set_data(con, cur.lastrowid, runup=runup, call_mcap=call_mcap, zdravlje=mark)
     con.commit()
     try:   # the player's TP/SL rule for new buys (league/auto.py, "primijeni i na nove kupnje")
         from league import auto

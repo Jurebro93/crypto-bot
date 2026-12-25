@@ -114,8 +114,12 @@ def tokens(con, min_days=MIN_DAYS):
     rows = [dict(zip(cols, r)) for r in con.execute(
         f"SELECT {', '.join(cols)} FROM tokens ORDER BY member DESC, vol24 DESC")]
     span = {t: (a, b) for t, a, b in con.execute("SELECT token, MIN(ts), MAX(ts) FROM c15 GROUP BY token")}
+    from kvaliteta import zdravlje   # 25.12.: nor the history of a token that looks staged
+    lose = zdravlje.nezdravi_svi()
     out, short = [], 0
     for r in rows:
+        if r["mint"] in lose:
+            continue
         s = span.get(r["mint"])
         if universe.non_meme(r.get("symbol")):
             continue

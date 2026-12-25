@@ -1,5 +1,12 @@
 [
  {
+  "datum": "2026-12-25",
+  "naslov": "Namješteni tokeni više nisu na stranici",
+  "tekst": "Token kojem trgovanje ili vlasnici izgledaju namješteno više nije ni na jednom popisu ni u pretrazi po imenu, a njegova javna stranica je zatvorena. Demo takve tokene ne kupuje i iz njih ništa ne učimo. Ako u aplikaciji upišeš točnu adresu, i dalje dobiješ upozorenje i razloge. Token se vraća sam kad prođe provjeru.",
+  "naslov_en": "Staged tokens are off the site",
+  "tekst_en": "A token whose trading or holders look staged is no longer on any list or in search by name, and its public page is closed. The demo does not buy such tokens and we learn nothing from them. If you enter the exact address in the app, you still get the warning and the reasons. A token comes back by itself once it passes the check."
+ },
+ {
   "datum": "2026-12-24",
   "naslov": "Koliko te košta ući u token i izaći iz njega",
   "tekst": "Na stranici tokena nema više kalkulatora „Koliko dobijem natrag?”. Umjesto njega jedna rečenica kaže koliko košta kupnja pa prodaja i koliko cijena mora narasti da budeš na nuli. Ako se token trenutačno ne može prodati, piše upozorenje.",

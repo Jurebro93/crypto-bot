@@ -42,7 +42,7 @@ passes data_judge.
                                  that fails the same way is stored out of tracking from the start, for the same re-check. The gate's own band (a token in tracking leaves only under
                                  75 % of a floor) keeps a token on the edge from flapping.
 Health (23.12., kvaliteta/zdravlje.py, filled by veliki/provjera.py in this pass): whether a young token looks staged.
-Its own table; it only hides (lists, warnings), so membership, collecting, the demo and the shadow book do not change.
+Its own table: membership and collecting do not change; since 25.12. the demo and the shadow book do not enter such a token.
 Requests a day (960 passes, 30 mints a request): before ceil(N / 30) x 960 for N members; after ceil((N - X) / 30) x
 960 + ceil(X / 30) x 48 for X tokens out. N 600, X 150: 19,200 -> 14,400 + 240 = 14,640 DexScreener requests a day;
 RugCheck X fewer a day (each member once in 24 h); the candle budget (gt_day) is a cap, so its calls stay and go to

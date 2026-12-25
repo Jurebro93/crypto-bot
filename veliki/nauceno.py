@@ -223,13 +223,14 @@ def backfill(mcon, wcon, now, btc_h, budget_s=BUDGET_S, max_tokens=300, sol=None
 
 def load(mcon, lcon, now, days=60):
     """The closed rows with a result: history (nauceno.db) + live (league.db), oldest first, each marked with its src."""
+    from kvaliteta import zdravlje   # 25.12.: nothing is learned from a token that looks staged (the rows stay)
     out = []
     for con, table, src in ((mcon, TABLE_H, "povijest"), (lcon, "veliki_sjena", "uzivo")):
         if con is None:
             continue
         try:
             cur = con.execute(f"SELECT {', '.join(COLS)} FROM {table} WHERE status='closed' AND ret IS NOT NULL AND "
-                              "opened_ts>=?", (int(now) - days * D,))
+                              "opened_ts>=?" + zdravlje.bez_sql(), (int(now) - days * D,))
         except sqlite3.Error:   # the table does not exist yet
             continue
         for r in cur:

@@ -324,6 +324,8 @@ def _rows(con, source=None, gid=None, since=None):
     if since:
         sql += " AND seen_ts >= ?"
         args.append(int(since))
+    from kvaliteta import zdravlje   # 25.12.: the measurement leaves out tokens that look staged
+    sql += zdravlje.bez_sql()
     keys = ("source", "gid", "token", "token_day", "status", "guard", "mc_bucket", "net01", "net05", "gross", "delay",
             "entry_ts", "exit_ts", "exit_reason", "seen_ts")
     try:

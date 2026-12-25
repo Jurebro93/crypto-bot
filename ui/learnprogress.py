@@ -75,11 +75,13 @@ def trades(path=None, full=False):
     if not os.path.exists(path):
         return []
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
+    from kvaliteta import zdravlje   # 25.12.: tokens that look staged are out of every evaluation
     try:
         out = []
         for ts, r, ex, pnl, conf in con.execute(
                 "SELECT closed_ts, ret, exit_reason, pnl_usd, config FROM trades WHERE status='closed' "
-                "AND closed_ts IS NOT NULL AND COALESCE(state,'') NOT LIKE '%\"rucno\"%' ORDER BY closed_ts"):
+                "AND closed_ts IS NOT NULL AND COALESCE(state,'') NOT LIKE '%\"rucno\"%'" + zdravlje.bez_sql()
+                + " ORDER BY closed_ts"):
             row = (int(ts), float(r or 0), str(ex or ""))
             if full:
                 try:
