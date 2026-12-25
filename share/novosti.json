@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Što je bilo sa 100 $ kad je promet na Solani došao na rekord",
+  "tekst": "Na stranici tokena u aplikaciji uz usporedbu s Bitcoinom sada stoji i druga: što je bilo sa 100 $ u sličnim memeovima kad je promet na Solani s razine slične današnjoj narastao na rekord. Većina tadašnjih memeova pala je, iako je promet rastao. To se dogodilo samo jednom, pa je to mjerenje prošlosti, nije prognoza ni financijski savjet.",
+  "naslov_en": "What $100 became when trading on Solana reached its record",
+  "tekst_en": "Next to the comparison with Bitcoin, the token page in the app now has a second one: what $100 became in similar memes when trading on Solana grew from a level like today's to its record. Most of the memes of that time fell, even though trading grew. It happened only once, so this is a measurement of the past, not a forecast and not financial advice."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Ocjena kvalitete za veće i starije tokene",
   "tekst": "Popis Najveći sada je poredan po ocjeni od 0 do 100. Gledamo je li token preživio, može li se lako prodati, trguje li se stvarno i tko ga drži. Ispod ocjene pišu razlozi. Ocjena opisuje token danas i ne predviđa cijenu. Ako nemamo dovoljno podataka, to i napišemo.",
   "naslov_en": "A quality score for larger and older tokens",
