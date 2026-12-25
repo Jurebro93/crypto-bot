@@ -32,10 +32,12 @@ WHAT = {
                  "Ne pokreće ništa "
                  "što troši kredite.",
     # 8.12. (USKLADI-IZBORNIK): names what the basic role sees with the home page's names
-    "osnovni": "Gleda influencere, novčanike, provjeru ruga, launchpade i tokene. Ne vidi potrošnju, pravila bota ni "
+    "osnovni": "Gleda influencere, novčanike, provjeru ruga, kripto tržište, launchpade i tokene. Ne vidi potrošnju, pravila bota ni "
                "izvještaje i ne pokreće ništa što troši novac ili opterećuje server.",
 }
 
+# /trziste is open to every signed-in user (25.12., vlasnik: „otvori svima”); its analysis block stays a friend's
+# (run_ui.PRI_DIJELOVI).
 # pages (exact path or path + "/...") and the lowest role that may open them
 PAGES = {
     "/usage": "admin", "/analitika": "admin", "/zahtjevi": "admin", "/outputs": "admin", "/korisnici": "admin",
@@ -48,7 +50,7 @@ PAGES = {
     # 27.11. (vlasnik: osnovni gleda samo novčanike, tokene i influencere): these opened by URL for a basic user;
     # now the server refuses them like the menu hides them (_role_cls in ui/html.py reads this same table).
     # 8.12. (USKLADI-IZBORNIK): "/market" (Launchpadi, one of the home page's four data sets) left this list
-    "/strategije": "prijatelj", "/trziste": "prijatelj", "/dugorocno": "prijatelj",
+    "/strategije": "prijatelj", "/dugorocno": "prijatelj",
     "/ekipe": "prijatelj", "/izlazi": "prijatelj", "/korelacije": "prijatelj",
     "/api-kljucevi": "admin",    # 27.11.: and of the admins only the OWNER (run_ui.py): public API keys
     "/prijave": "admin", "/prijave.csv": "admin",   # 28.11.: and of the admins only the OWNER (run_ui.py): sign-ups

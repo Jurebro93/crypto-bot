@@ -62,6 +62,12 @@ class Discovery(unittest.TestCase):
         ranked = run_calendar.enrich_all(evs, TODAY, 5)  # viral events have no sitelinks
         self.assertEqual(ranked[0]["days_until"], 0)
 
+    def test_the_news_feed_is_off(self):
+        """25.12.2026. (vlasnik): its terms allow personal use only, so no job of the calendar may read it."""
+        import run_calendar
+        with open(run_calendar.__file__, encoding="utf-8") as f:
+            self.assertNotIn("discovery.news_dates(", f.read())
+
     def test_news_dates(self):
         evs = discovery.news_dates(TODAY, 60, queries=['"release date"'])
         by_subject = {e["subject"]: e for e in evs}

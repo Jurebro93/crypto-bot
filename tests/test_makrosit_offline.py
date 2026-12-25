@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 import urllib.error
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -196,6 +197,8 @@ class Net:
                 return fx(name)
         if "coinbase.com" in url:
             return fx("cb_min.json" if "granularity=60" in url else "cb_candles.json" if "candles" in url else "cb.json")
+        if url.endswith("/ticker/price"):       # 25.12.: every pair at once (makrosit/top30.py)
+            return json.dumps([{"symbol": s + "USDT", "price": "10"} for s in TOP]).encode()
         if "binance.vision" in url:
             return fx("bn_min.json" if "interval=1m" in url else "bn_klines.json" if "klines" in url else "bnspot.json")
         if "fredgraph" in url:
@@ -255,7 +258,15 @@ def cg_volume(ex):
     return [[(day - i * D) * 1000, str(100000.0 + (i % 7) * 5000 + len(ex))] for i in range(90, -1, -1)]
 
 
+TOP = ["BTC"] + [f"T{i}" for i in range(34)]
+TOP30_CG = "/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=120&page=1&price_change_percentage=7d,30d,200d"
+
+
 def _cg(path):
+    if path.startswith("/coins/markets"):       # 25.12.: the 30 largest coins (makrosit/top30.py)
+        return [{"id": s, "symbol": s, "name": s, "current_price": 10, "market_cap": 1e9 - i,
+                 "price_change_percentage_7d_in_currency": 5, "price_change_percentage_30d_in_currency": 5}
+                for i, s in enumerate(TOP)]
     if "market_cap_chart" in path:   # 17.12. (makrosit/novac.mcap_backfill)
         day = NOW // D * D
         return {"market_cap_chart": {"market_cap": [[(day - i * D) * 1000, 2.0e12 + i * 1e9] for i in range(365, -1, -1)]}}
@@ -277,6 +288,11 @@ class Base(unittest.TestCase):
         from makrosit import kitovi as KT
         from makrosit import korelacije as KR
         self._lb, self._kt_pace, self._kr = KT._lb_stream, KT.PACE_S, (KR.load_market, KR.load_influencers)
+        from makrosit import vijesti as VI
+        from tests import test_vijesti_offline as TV   # 25.12.: the official news, from its own saved feeds
+        p = unittest.mock.patch.object(VI, "_http", TV.Net())
+        p.start()
+        self.addCleanup(p.stop)
         KT._lb_stream = lambda: io.BytesIO(fx("hl_leaderboard.json"))
         KT.PACE_S = 0
         KR.load_market = lambda now, path=None: self._kr[0](now, self.mdb)
@@ -320,7 +336,7 @@ class TestSources(Base):
         for src in C.SOURCES:
             self.assertEqual(res.get(src), "ok", (src, res))
         self.assertNotIn("cg_deriv", res)            # Binance and Bybit worked: no CoinGecko fallback call
-        self.assertEqual(self.cg_calls, ["/global"] + [f"/exchanges/{x}/volume_chart?days=90" for x in C.CG_EXCHANGES]
+        self.assertEqual(self.cg_calls, ["/global", TOP30_CG] + [f"/exchanges/{x}/volume_chart?days=90" for x in C.CG_EXCHANGES]
                          + ["/global/market_cap_chart?vs_currency=usd&days=365"])   # 17.12.: weekly at most
         con = C.connect(self.db)
         _ts, kt = C.latest(con, "hl_kitovi")                                  # whales: 6 leaderboard rows read

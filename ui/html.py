@@ -67,8 +67,9 @@ _STR = {p["href"]: p for p in [
        "strategije usporedba demo midcap"),
     # 20.11. (vlasnik: BTC i Fear & Greed uz skokove i padove tokena; market/trziste.py). 8.12. (IZBORNIK): the menu
     # item is "Tržište"; the page keeps its own title
-    _p("/trziste", "🌦", "Tržište", "BTC, strah i pohlepa i volumen meme platformi uz skokove i padove "
-       "tokena.", "btc bitcoin fear greed strah pohlepa režim tržište korelacija skokovi padovi manipulacija tokeni"),
+    _p("/trziste", "🌦", "Tržište", "Što pokreće kripto tržište, sljedeći važni datumi, vijesti i velike valute.",
+       "btc bitcoin fear greed strah pohlepa režim tržište korelacija skokovi padovi manipulacija tokeni kripto vijesti news fed "
+       "kamata inflacija cpi datumi kalendar eth ethereum sol solana xrp valute"),
     # 24.11. (vlasnik: "želim to sve prikazano u frontendu, raspoređeno po tabovima"): the BNB Smart Chain job (bnb/)
     _p("/bnb", "🟡", "BNB Chain", "Pumpe na BNB Smart Chainu, novčanici koji kupuju prije njih i mjerenje praćenja.",
        "bnb bsc binance smart chain pumpe novčanici prije pumpe pancakeswap"),
@@ -361,10 +362,9 @@ INTRO = {
                "mijenjaju težine kojima skener ocjenjuje sutra."),
     "/criteria": ("Pravila i težine, uživo iz koda", "Svaki prag i težina po modulu: eventi, DexScreener, klase i razine, hype, "
                   "rug filter, walleti, confidence, demo.", "Referenca: kad te zanima zašto je broj takav kakav jest."),
-    "/trziste": ("Prate li tokeni tržište", "BTC po danima u tri boje (raste, konsolidira, pada), indeks straha i "
-                 "pohlepe, volumen meme platformi, skokovi i padovi midcap liste i postojeći ulazi po stanju tržišta.",
-                 "Samo analiza: provjerava vrijedi li mirovati u strahu i kupovati kad BTC krene gore; ništa ne "
-                 "mijenja trgovanje."),
+    "/trziste": ("Što pokreće kripto tržište", "Sljedeći važni datumi, službene vijesti, što je bilo nakon sličnih "
+                 "događaja i vijesti po valuti.",
+                 "To je mjerenje prošlosti: ne govori kamo cijena ide i ne mijenja trgovanje."),
     # 8.12. (USKLADI-IZBORNIK): the home page's names; the result in words, no scale or formula
     "/market": ("Launchpadi u brojkama", "Promet pump.funa i ostalih launchpada po danima: koliko se trgovalo zadnjeg "
                 "punog dana, koji je launchpad najveći i kako se tjedan mijenja.",

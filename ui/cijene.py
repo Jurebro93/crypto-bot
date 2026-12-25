@@ -655,6 +655,9 @@ border-radius:14px;padding:14px 16px;font:inherit;font-size:16px;min-height:110p
 </style>"""
 
 
+# 25.12.: the ECB's terms: buyers must know before they pay that what we show from it (/trziste) is free on its site
+ECB_NOTE = {"hr": "Objave ECB-a koje prikazujemo besplatne su i na ecb.europa.eu.",
+            "en": "The ECB announcements we show are also free at ecb.europa.eu."}
 LICENCE_CARD = 3   # the "Data licence" / "Licenca podataka" card in T[lang]["b2b"] (a test keeps the position)
 
 
@@ -741,6 +744,7 @@ def page(lang, qs=None, form=None, err="", which=None, data=None):
             f"<h2 id=b2b style='margin-top:56px'>{t['b2b_h']}</h2><p class=lead>{t['b2b_p']}</p><div class=cj-b2b>{b2b}</div>"
             f"<div class=cj-wrap>{b2b_form}</div>"
             f"<h2 style='margin-top:56px'>{t['faq_h']}</h2><div class=faq style='margin:0'>{faq}</div>"
+            f"<p class=cj-soon style='margin:14px 0 0'>{ECB_NOTE[lang]}</p>"
             f"{links_block(lang)}<script>{PAGE_JS}</script>")
     return P._shell(lang, t["title"], t["desc"], en, hr, body,
                     jsonld=jsonld(lang, en if lang == "en" else hr, t["title"], t["desc"], t["faq"]))

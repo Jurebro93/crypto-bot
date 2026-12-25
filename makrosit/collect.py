@@ -49,6 +49,10 @@ Sources (all free, keyless; every one independent: one failing source never stop
                  request (Binance spot 1 h candles) plus one a day (daily candles); the rest is already stored
   hourly         signali: 25.12. trend and RSI signs of the coins in MAKRO_SIG_COINS and volume by price
                  (makrosit/signali.py): Binance spot candles, 6 to 18 requests a pass for 6 coins, 186 a day
+  hourly         vijesti: 25.12. official news (makrosit/vijesti.py): Fed, SEC, CFTC, White House, ECB, Federal Register;
+                 conditional requests, about 81 a day, 45 s a pass; titles and links only
+  hourly         top30: 25.12. the 30 largest coins (makrosit/top30.py): about 33 requests a day (one CoinGecko call, one
+                 Binance price list, one daily candle a coin), nothing in the other passes
   hourly         zakljucak: 23.12. one conclusion from all of the above (makrosit/zakljucak.py): local data and at most 10
                  calls of a cheap AI model a day (own cap), a new text every 6 h or when BTC's last move changed its kind
   live           Binance and Bybit liquidations over their websockets: a separate long-running job (run_makro.py ws,
@@ -116,6 +120,8 @@ except ImportError:  # pragma: no cover
     pass
 from makrosit.signali import SCHEMA as _SI_SCHEMA  # noqa: E402 - 25.12.: signs and order book balance, never pruned
 SCHEMA += _SI_SCHEMA
+from makrosit.vijesti import SCHEMA as _VI_SCHEMA  # noqa: E402 - 25.12.: official news, never pruned
+SCHEMA += _VI_SCHEMA
 
 
 def connect(path=None):
@@ -465,8 +471,14 @@ def parse_hyperliquid(d):
     return out
 
 
+HL_ALL = {}   # 25.12.: funding of EVERY coin from the last answer, {"ts", "f": {name: (an hour, mark)}}: makrosit/top30.py
+
+
 def src_hyperliquid(now):
-    out = parse_hyperliquid(_json(HL, body={"type": "metaAndAssetCtxs"}))
+    d = _json(HL, body={"type": "metaAndAssetCtxs"})
+    out = parse_hyperliquid(d)
+    HL_ALL.update(ts=int(now), f={u.get("name"): (_f((c or {}).get("funding")), _f((c or {}).get("markPx")))
+                                  for u, c in zip(d[0].get("universe") or [], d[1])})
     if "BTC" not in out:
         raise ValueError("nema BTC")
     return out
@@ -939,6 +951,16 @@ def src_signali(now, con):
     return signali.src_signali(now, con)
 
 
+def src_vijesti(now, con):
+    from makrosit import vijesti
+    return vijesti.src_vijesti(now, con)
+
+
+def src_top30(now, con):
+    from makrosit import top30
+    return top30.src_top30(now, con)
+
+
 def src_korel(now, con):
     from makrosit import korelacije
     return korelacije.compute(now, con)
@@ -1027,11 +1049,13 @@ SOURCES = {
     "hl_kitovi": (KITOVI_EVERY_H * H, False, src_hl_kitovi, True),   # whales on Hyperliquid (makrosit/kitovi.py)
     "zidovi": (H, False, src_zidovi, True),             # SOL order-book walls and balance (makrosit/zidovi.py)
     "signali": (H, False, src_signali, True),           # signs on the chart, volume by price (makrosit/signali.py)
+    "top30": (H, False, src_top30, True),               # the 30 largest coins, daily candles (makrosit/top30.py)
     "cg_vol": (D, True, src_cg_vol, False),             # big exchanges' spot volume (CoinGecko, 4 calls a day)
     "likv": (H, False, lambda now, con: _likv().src_likv(now, con), True),         # liquidation map (17.12.)
     "btcminuta": (H, False, lambda now, con: _btcm().src_btcminuta(now, con), True),   # BTC's day in one report (23.12.)
     "novac": (D, True, lambda now, con: _novac().src_novac(now, con), True),       # M2 / M3 / BTC months (17.12.)
     "zakljucak": (H, False, lambda now, con: _zaklj().src_zakljucak(now, con), True),   # up or down, and why (23.12.)
+    "vijesti": (H, False, src_vijesti, True),           # official news, titles and links (makrosit/vijesti.py)
     "likv_test": (D, True, lambda now, con: _likv().src_likv_test(now, con), True),  # the map's history test
     "odbijanje": (D, True, lambda now, con: _odb().src_odbijanje(now, con), True),  # BTC / ETH bounces (18.12.)
     "korel": (D, True, src_korel, True),                # correlations, nightly (makrosit/korelacije.py), last

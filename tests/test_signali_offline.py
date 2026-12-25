@@ -524,7 +524,7 @@ class Page(Base):
         for base, dirs, files in os.walk(ROOT):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("tests", "makrosit", "node_modules")]
             for f in files:
-                if f.endswith(".py") and f not in ("makro_signali.py", "makrosit.py"):
+                if f.endswith(".py") and f not in ("makro_signali.py", "makro_top30.py", "makrosit.py"):
                     with open(os.path.join(base, f), encoding="utf-8") as fh:
                         self.assertNotRegex(fh.read(), r"makrosit[. ]+(import )?(signali|znacajke|signalpovijest)", f)
 

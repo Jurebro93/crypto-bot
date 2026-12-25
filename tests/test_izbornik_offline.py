@@ -115,7 +115,7 @@ class Menu(unittest.TestCase):
         self.assertEqual(H.PET, B)
         self.assertEqual([h for h, _i, _t in H.BOTTOM], list(B))
         for role in ROLES:
-            market = "/market" if role == "osnovni" else "/trziste"   # the basic role's Tržište is Launchpadi
+            market = "/trziste"                                # 25.12.: open to every role
             bar = items(seen(H.bottom_bar("/pregled"), role))
             self.assertEqual(bar, [("/pregled", "Početna"), ("/tokens", "Tokeni"), ("/kol", "Influenceri"), ("/wallets", "Novčanici"),
                                    (market, "Tržište"), ("/racun", "Račun")], role)      # Početna: vlasnik, 25.12.
@@ -153,7 +153,7 @@ class Menu(unittest.TestCase):
                           ("/usage", "/racun"), ("/kol-insajderi", "/racun")):
             self.assertEqual(H.top_of(path), top, path)
             self.assertIn(f'<a href="{top}" class="on', H.bottom_bar(path), path)
-            self.assertEqual(H.bottom_bar(path).count('class="on') - (1 if top == "/trziste" else 0), 1, path)
+            self.assertEqual(H.bottom_bar(path).count('class="on'), 1, path)
 
     def test_the_switch_to_option_a_is_one_line(self):
         with open(os.path.join(ROOT, "ui", "html.py"), encoding="utf-8") as f:
@@ -170,7 +170,7 @@ class Menu(unittest.TestCase):
         pages = lambda m: sorted(p["href"] for _s, its in m.SECTIONS for p in its)  # noqa: E731
         self.assertEqual(pages(mod), pages(H))                         # no page is lost or added by the switch
         for path in ("/pregled", "/wallets", "/vodic"):
-            self.assertEqual(len(re.findall(r"<a href=", mod.bottom_bar(path))), 7)   # Početna + five + the basic role's Tržište
+            self.assertEqual(len(re.findall(r"<a href=", mod.bottom_bar(path))), 6)   # Početna + five
         self.assertEqual(mod.top_of("/wallets"), "/tokens")
         self.assertEqual(mod.top_of("/pojmovnik"), "/vodic")
 
@@ -642,7 +642,7 @@ class English(unittest.TestCase):
         for title in ("Račun", "Vodič", "Sustav"):
             self.assertEqual(t_missing(title), [], title)
         en = walk(H.bottom_bar("/pregled"))[1]
-        self.assertEqual([n for _h, n in items(en)], ["Home", "Tokens", "Influencers", "Wallets", "Market", "Market", "Account"])
+        self.assertEqual([n for _h, n in items(en)], ["Home", "Tokens", "Influencers", "Wallets", "Market", "Account"])
         acc = walk(racun.page({})[1])[1]
         for word in (">Account<", "Guide", "Settings", "Subscription", "Log out"):
             self.assertIn(word, acc, word)

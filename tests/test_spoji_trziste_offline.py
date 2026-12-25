@@ -816,7 +816,7 @@ class AppRoles(unittest.TestCase):
             cls.card = U.app_block({"M": d["en"][0], "en": d["en"][1:], "hr": d["hr"][1:], "mkt": None, "lt": TT.LT2})
         finally:
             h.tearDown()
-        cls.enterClassContext(mock.patch.object(U, "app_block", lambda data=None: cls.card))
+        cls.enterClassContext(mock.patch.object(U, "app_block", lambda data=None, izmedju=None: cls.card))
         roles.reset_cache()
         importlib.reload(run_ui)
         cls.run_ui = run_ui
@@ -895,13 +895,13 @@ class AppRoles(unittest.TestCase):
             code, body = self.get(path, "Ana")
             self.assertEqual(code, 200, path)
             self.assert_stripped(body, ("Ana", "hr", path))
-            self.assertIn("<h1>Tržište</h1>", body)
-            self.assertIn("<title>Tržište · MemeSonar</title>", body)
+            self.assertIn("<h1>Kripto tržište</h1>", body)
+            self.assertIn("<title>Kripto tržište · MemeSonar</title>", body)
             code, body = self.get(path, "Ana", "en")
             self.assertEqual(code, 200, path)
             self.assert_stripped(body, ("Ana", "en", path))
-            self.assertIn("<h1>Market</h1>", body)
-            self.assertIn("<title>Market · MemeSonar</title>", body)
+            self.assertIn("<h1>Crypto market</h1>", body)
+            self.assertIn("<title>Crypto market · MemeSonar</title>", body)
             self.assertIn("<html lang=en", body.replace('"', ""))
 
     def test_a_friend_and_the_admins_keep_it(self):
@@ -962,7 +962,7 @@ class AppRoles(unittest.TestCase):
         self.assertEqual(self.queued, [])
         # while nothing is stored the note is shown instead of the card: a checked-in pair too
         self.run_ui.pagecache.clear()
-        with mock.patch.object(U, "app_block", lambda data=None: ""):
+        with mock.patch.object(U, "app_block", lambda data=None, izmedju=None: ""):
             body = self.get("/trziste", "Ana", "en")[1]
             self.assertIn("<div class=empty>Market data is still being collected.</div>", body)
             self.assertNotIn("ms-app-hr", body)
@@ -972,7 +972,7 @@ class AppRoles(unittest.TestCase):
         self.run_ui.pagecache.clear()
         self.assertEqual(self.get("/trziste", "Ivan", "en")[0], 200)
         self.assertTrue(self.queued)      # 23.12.: the colour rule itself is translated now; other segments still are not
-        for k in ("Tržište · MemeSonar", "Tržište i tokeni: prate li tokeni tržište", "Podaci o tržištu se još skupljaju."):
+        for k in ("Kripto tržište · MemeSonar", "Tržište i tokeni: prate li tokeni tržište", "Podaci o tržištu se još skupljaju."):
             self.assertNotIn(k, self.queued)
 
     def test_requests_in_a_row_get_their_own_copy(self):

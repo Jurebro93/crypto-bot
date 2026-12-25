@@ -64,7 +64,7 @@ class Cadence(Base):
                           "zidovi": 1, "cg_vol": 24, "likv": 1, "novac": 24, "likv_test": 24,   # 17.12.
                           "odbijanje": 24,   # 18.12.
                           "btcminuta": 1, "zakljucak": 1,    # 23.12.
-                          "signali": 1, "sol_cvd": 1,      # 25.12.
+                          "signali": 1, "sol_cvd": 1, "vijesti": 1, "top30": 1,      # 25.12.
                           "korel": 24, "cg_deriv": 1})
         self.assertEqual(C.RETRY, {"hl_kitovi": H})        # no keyed source is retried sooner than before
 

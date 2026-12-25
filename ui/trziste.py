@@ -461,6 +461,7 @@ def analiza(qs, now=None):
 # block must stay the LAST element of the page body.
 ANCHOR = "trziste-tokeni"
 BLOK_NASLOV = "Tržište i tokeni: prate li tokeni tržište"
+NASLOV = "Kripto tržište"      # 25.12. (vlasnik): was "Tržište"; the menu item keeps its short name
 PRAZNO = "Podaci o tržištu se još skupljaju."
 _H1 = re.compile(r"(?s)<h1>.*?</h1>")
 
@@ -477,14 +478,23 @@ def blok(qs, now=None):
 
 
 def page(qs=None, now=None):
-    """/trziste: the state card and the chart "Market now" (or a note while nothing is stored), then the block."""
+    """/trziste: the state card, the news and big dates (25.12., ui/vijestistr.py), the chart "Market now" (or a note
+    while nothing is stored), then the block."""
+    head, izmedju = f"<h1>{NASLOV}</h1>", None
+    try:
+        from ui import vijestistr
+        izmedju, lead = vijestistr.parts(now), vijestistr.lead_html()
+    except Exception as e:  # noqa: BLE001 - the news never take the page down
+        print(f"trziste: vijesti: {type(e).__name__}: {e}"[:200], flush=True)
+        lead = ""
     try:
         from ui import makrosit
-        card = makrosit.app_block()
+        card = makrosit.app_block(izmedju=izmedju)
     except Exception as e:  # noqa: BLE001 - the card never takes the page down
         print(f"trziste: kartica: {type(e).__name__}: {e}"[:200], flush=True)
         card = ""
-    return "Tržište", "<h1>Tržište</h1>" + (card or f"<div class=empty>{esc(PRAZNO)}</div>") + blok(qs, now)
+    # the two copies of the lead need the styles that come with the card
+    return NASLOV, head + ((lead + card) if card else f"<div class=empty>{esc(PRAZNO)}</div>") + blok(qs, now)
 
 
 def _foot():

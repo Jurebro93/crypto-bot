@@ -1,0 +1,453 @@
+{
+ "od": "2018-01-12",
+ "do": "2026-12-17",
+ "dogadaja": 337,
+ "skupine": {
+  "fed": {
+   "n": 73,
+   "gore": 34
+  },
+  "cpi": {
+   "n": 107,
+   "gore": 56
+  },
+  "carine": {
+   "n": 59,
+   "gore": 25
+  },
+  "ratovi": {
+   "n": 28,
+   "gore": 12
+  },
+  "slomovi": {
+   "n": 14,
+   "gore": 9
+  },
+  "krade": {
+   "n": 10,
+   "gore": 4
+  }
+ },
+ "druge": {
+  "fed": {
+   "n": 71,
+   "pomak": 1.2,
+   "obican": 0.6,
+   "gore": 46
+  },
+  "cpi": {
+   "n": 103,
+   "pomak": 1.4,
+   "obican": 0.7,
+   "gore": 57
+  }
+ },
+ "valute": {
+  "AAVE": {
+   "fed": {
+    "n": 50,
+    "pomak": 1.6,
+    "obican": 0.8,
+    "gore": 33
+   },
+   "cpi": {
+    "n": 73,
+    "pomak": 2.2,
+    "obican": 0.9,
+    "gore": 44
+   }
+  },
+  "ADA": {
+   "fed": {
+    "n": 71,
+    "pomak": 1.4,
+    "obican": 0.7,
+    "gore": 41
+   },
+   "cpi": {
+    "n": 103,
+    "pomak": 1.6,
+    "obican": 0.8,
+    "gore": 53
+   }
+  },
+  "ALGO": {
+   "fed": {
+    "n": 61,
+    "pomak": 1.8,
+    "obican": 0.8,
+    "gore": 41
+   },
+   "cpi": {
+    "n": 89,
+    "pomak": 1.7,
+    "obican": 0.9,
+    "gore": 48
+   }
+  },
+  "AVAX": {
+   "fed": {
+    "n": 50,
+    "pomak": 1.9,
+    "obican": 0.8,
+    "gore": 35
+   },
+   "cpi": {
+    "n": 74,
+    "pomak": 2.2,
+    "obican": 0.9,
+    "gore": 39
+   }
+  },
+  "BCH": {
+   "fed": {
+    "n": 58,
+    "pomak": 1.2,
+    "obican": 0.6,
+    "gore": 34
+   },
+   "cpi": {
+    "n": 84,
+    "pomak": 1.5,
+    "obican": 0.7,
+    "gore": 49
+   }
+  },
+  "BNB": {
+   "fed": {
+    "n": 73,
+    "pomak": 0.9,
+    "obican": 0.5,
+    "gore": 45
+   },
+   "cpi": {
+    "n": 107,
+    "pomak": 1.2,
+    "obican": 0.7,
+    "gore": 54
+   }
+  },
+  "BTC": {
+   "fed": {
+    "n": 73,
+    "pomak": 1.1,
+    "obican": 0.4,
+    "gore": 40
+   },
+   "cpi": {
+    "n": 107,
+    "pomak": 1.0,
+    "obican": 0.5,
+    "gore": 60
+   }
+  },
+  "DOGE": {
+   "fed": {
+    "n": 61,
+    "pomak": 1.3,
+    "obican": 0.7,
+    "gore": 40
+   },
+   "cpi": {
+    "n": 89,
+    "pomak": 1.5,
+    "obican": 0.8,
+    "gore": 48
+   }
+  },
+  "DOT": {
+   "fed": {
+    "n": 51,
+    "pomak": 1.6,
+    "obican": 0.7,
+    "gore": 35
+   },
+   "cpi": {
+    "n": 75,
+    "pomak": 1.9,
+    "obican": 0.8,
+    "gore": 41
+   }
+  },
+  "ENA": {
+   "fed": {
+    "n": 22,
+    "pomak": 1.6,
+    "obican": 1.0,
+    "gore": 13
+   },
+   "cpi": {
+    "n": 32,
+    "pomak": 2.1,
+    "obican": 1.1,
+    "gore": 18
+   }
+  },
+  "ETC": {
+   "fed": {
+    "n": 70,
+    "pomak": 1.2,
+    "obican": 0.6,
+    "gore": 50
+   },
+   "cpi": {
+    "n": 102,
+    "pomak": 1.4,
+    "obican": 0.7,
+    "gore": 54
+   }
+  },
+  "ETH": {
+   "fed": {
+    "n": 73,
+    "pomak": 1.2,
+    "obican": 0.6,
+    "gore": 40
+   },
+   "cpi": {
+    "n": 107,
+    "pomak": 1.4,
+    "obican": 0.6,
+    "gore": 56
+   }
+  },
+  "HBAR": {
+   "fed": {
+    "n": 59,
+    "pomak": 1.7,
+    "obican": 0.8,
+    "gore": 44
+   },
+   "cpi": {
+    "n": 86,
+    "pomak": 1.6,
+    "obican": 0.9,
+    "gore": 48
+   }
+  },
+  "ICP": {
+   "fed": {
+    "n": 45,
+    "pomak": 1.6,
+    "obican": 0.8,
+    "gore": 31
+   },
+   "cpi": {
+    "n": 67,
+    "pomak": 1.9,
+    "obican": 0.9,
+    "gore": 38
+   }
+  },
+  "LINK": {
+   "fed": {
+    "n": 65,
+    "pomak": 1.7,
+    "obican": 0.8,
+    "gore": 47
+   },
+   "cpi": {
+    "n": 94,
+    "pomak": 1.9,
+    "obican": 0.9,
+    "gore": 50
+   }
+  },
+  "LTC": {
+   "fed": {
+    "n": 73,
+    "pomak": 1.1,
+    "obican": 0.6,
+    "gore": 44
+   },
+   "cpi": {
+    "n": 107,
+    "pomak": 1.3,
+    "obican": 0.7,
+    "gore": 57
+   }
+  },
+  "NEAR": {
+   "fed": {
+    "n": 50,
+    "pomak": 1.8,
+    "obican": 0.9,
+    "gore": 32
+   },
+   "cpi": {
+    "n": 73,
+    "pomak": 2.5,
+    "obican": 1.0,
+    "gore": 48
+   }
+  },
+  "PEPE": {
+   "fed": {
+    "n": 29,
+    "pomak": 1.8,
+    "obican": 0.9,
+    "gore": 14
+   },
+   "cpi": {
+    "n": 43,
+    "pomak": 1.9,
+    "obican": 1.0,
+    "gore": 23
+   }
+  },
+  "QNT": {
+   "fed": {
+    "n": 43,
+    "pomak": 1.6,
+    "obican": 0.7,
+    "gore": 24
+   },
+   "cpi": {
+    "n": 64,
+    "pomak": 1.7,
+    "obican": 0.8,
+    "gore": 37
+   }
+  },
+  "SHIB": {
+   "fed": {
+    "n": 45,
+    "pomak": 1.3,
+    "obican": 0.7,
+    "gore": 25
+   },
+   "cpi": {
+    "n": 67,
+    "pomak": 1.9,
+    "obican": 0.8,
+    "gore": 35
+   }
+  },
+  "SOL": {
+   "fed": {
+    "n": 51,
+    "pomak": 1.6,
+    "obican": 0.8,
+    "gore": 31
+   },
+   "cpi": {
+    "n": 76,
+    "pomak": 2.2,
+    "obican": 0.9,
+    "gore": 45
+   }
+  },
+  "SUI": {
+   "fed": {
+    "n": 30,
+    "pomak": 1.6,
+    "obican": 0.8,
+    "gore": 17
+   },
+   "cpi": {
+    "n": 43,
+    "pomak": 1.8,
+    "obican": 0.8,
+    "gore": 29
+   }
+  },
+  "TAO": {
+   "fed": {
+    "n": 22,
+    "pomak": 1.5,
+    "obican": 0.9,
+    "gore": 11
+   },
+   "cpi": {
+    "n": 31,
+    "pomak": 1.9,
+    "obican": 0.9,
+    "gore": 21
+   }
+  },
+  "TRX": {
+   "fed": {
+    "n": 70,
+    "pomak": 0.8,
+    "obican": 0.5,
+    "gore": 38
+   },
+   "cpi": {
+    "n": 102,
+    "pomak": 0.8,
+    "obican": 0.6,
+    "gore": 52
+   }
+  },
+  "UNI": {
+   "fed": {
+    "n": 50,
+    "pomak": 1.9,
+    "obican": 0.7,
+    "gore": 34
+   },
+   "cpi": {
+    "n": 74,
+    "pomak": 1.9,
+    "obican": 0.9,
+    "gore": 39
+   }
+  },
+  "XLM": {
+   "fed": {
+    "n": 70,
+    "pomak": 1.2,
+    "obican": 0.7,
+    "gore": 40
+   },
+   "cpi": {
+    "n": 102,
+    "pomak": 1.2,
+    "obican": 0.7,
+    "gore": 57
+   }
+  },
+  "XMR": {
+   "fed": {
+    "n": 41,
+    "pomak": 1.1,
+    "obican": 0.6,
+    "gore": 29
+   },
+   "cpi": {
+    "n": 59,
+    "pomak": 1.1,
+    "obican": 0.7,
+    "gore": 25
+   }
+  },
+  "XRP": {
+   "fed": {
+    "n": 70,
+    "pomak": 1.2,
+    "obican": 0.6,
+    "gore": 42
+   },
+   "cpi": {
+    "n": 103,
+    "pomak": 1.4,
+    "obican": 0.7,
+    "gore": 56
+   }
+  },
+  "ZEC": {
+   "fed": {
+    "n": 63,
+    "pomak": 1.4,
+    "obican": 0.8,
+    "gore": 37
+   },
+   "cpi": {
+    "n": 92,
+    "pomak": 1.4,
+    "obican": 0.9,
+    "gore": 49
+   }
+  }
+ }
+}

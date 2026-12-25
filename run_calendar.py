@@ -27,7 +27,7 @@ def collect(start, days, min_sitelinks):
         "polymarket": lambda: sources.polymarket_events(start, days),
         "launches": lambda: sources.rocket_launches(start, days),
         "viral_now": lambda: discovery.wikipedia_viral_now(start),
-        "news": lambda: discovery.news_dates(start, days),
+        # "news" (discovery.news_dates) is off, 25.12., vlasnik: its feed is for personal use only by its own terms
         "earthquakes": lambda: discovery.earthquakes(start),
         "asteroids": lambda: discovery.asteroids(start, days),
     }

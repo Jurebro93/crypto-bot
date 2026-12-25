@@ -78,12 +78,13 @@ def _candles(con, sym, tf, n=LOAD):
                        (sym, tf, n)).fetchall()[::-1]
 
 
-def _fetch(con, now, pairs):
-    """Read what has finished since the last pass. (requests, answers, errors)."""
+def _fetch(con, now, pairs, frames=FRAMES, empty=None):
+    """Read what has finished since the last pass (also makrosit/top30.py). (requests, answers, errors). empty: a set that
+    gets the coins whose request succeeded without a new candle."""
     from makrosit import collect as C
     asked = good = first = silent = 0
     errs = []
-    for tf, step in FRAMES.items():
+    for tf, step in frames.items():
         for name, pair in pairs:
             last = con.execute("SELECT MAX(ts) FROM si_k WHERE sym=? AND tf=?", (name, tf)).fetchone()[0]
             if last is None:
@@ -110,16 +111,18 @@ def _fetch(con, now, pairs):
                 errs.append(f"{name} {tf} no candles")
             rows = Z.parse_klines(rows, step, now)
             good += bool(rows)                 # an empty answer checked nothing
+            if empty is not None and not rows:
+                empty.add(name)
             con.executemany("INSERT OR IGNORE INTO si_k VALUES (?,?,?,?,?,?,?,?,?)", [(name, tf, *r) for r in rows])
             con.commit()
     return asked, good, errs
 
 
-def _find(con, pairs):
+def _find(con, pairs, frames=FRAMES):
     """New signs of every series that grew. How many were added."""
     n = 0
     for name, _pair in pairs:
-        for tf, step in FRAMES.items():
+        for tf, step in frames.items():
             key = f"si_mark:{name}:{tf}"
             last = con.execute("SELECT MAX(ts) FROM si_k WHERE sym=? AND tf=?", (name, tf)).fetchone()[0]
             mark = int(_get(con, key) or 0)
