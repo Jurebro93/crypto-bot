@@ -14,6 +14,8 @@ Sources (all free, keyless; every one independent: one failing source never stop
                  LIQ_PAGES pages each); summed per hour in liq_h, the page sums 24 h from there
     hyperliquid  one POST metaAndAssetCtxs: funding (hourly), open interest, mark of BTC, ETH, SOL and the meme perps
     coinbase     Coinbase BTC-USD vs Binance spot BTCUSDT (data-api.binance.vision): the "Coinbase premium" now
+    sol_cvd      25.12.: SOL's hourly net taker buying on spot and on perpetuals (makrosit/cvd.py; 2 requests, 3 where
+                 Binance futures refuses); its own table cvd_h, never deleted
   once           povijest: the history backfill (5.12., src_povijest: 23 requests, at the first pass; a failure is
                  retried after BACKFILL_RETRY), so every chart has its 30 days from the first day
   every 6 h      cg_global (CoinGecko /global: BTC dominance, total market cap)
@@ -238,6 +240,11 @@ def _likv():
 def _btcm():
     from makrosit import btcminuta
     return btcminuta
+
+
+def _cvd():
+    from makrosit import cvd
+    return cvd
 
 
 def _zaklj():
@@ -1011,6 +1018,7 @@ SOURCES = {
     "okx_liq": (H, False, src_okx_liq, True),
     "hyperliquid": (H, False, src_hyperliquid, False),
     "coinbase": (H, False, src_coinbase, False),
+    "sol_cvd": (H, False, lambda now, con: _cvd().src_sol_cvd(now, con), True),   # SOL spot against perp (25.12.)
     "cg_global": (6 * H, False, src_cg_global, False),
     "okx_fhist": (8 * H, False, src_okx_fhist, False),
     "fred": (D, True, src_fred, True),         # con: the 24 h FRED skip (kv)

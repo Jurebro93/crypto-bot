@@ -187,6 +187,17 @@ def subscribe_msgs(tokens, wallets, prev=(set(), set())):
 
 
 _LAST_BALANCE_LOG = [0.0]
+_LAST_FLOW_LOG = [0.0]
+
+
+def _guarded(log, f, *args):
+    """25.12.: one step of the order flow (orderflow/). It is a help: whatever goes wrong in it, the feed goes on."""
+    try:
+        return f(*args)
+    except Exception as e:  # noqa: BLE001
+        if time.time() - _LAST_FLOW_LOG[0] > 60:
+            _LAST_FLOW_LOG[0] = time.time()
+            log(f"live: tok kupnji preskočen ({type(e).__name__}: {str(e)[:80]}); tradeovi se spremaju dalje")
 
 
 class Feed:
@@ -210,7 +221,7 @@ class Feed:
         if kind == "trade":
             self.trades.append(row)
             if self.flow is not None:
-                self.flow.add(*orderflow.from_live_row(row))
+                _guarded(self.log, lambda: self.flow.add(*orderflow.from_live_row(row)))
             m = msg.get("mint") if isinstance(msg, dict) else None
             if m:
                 self.per_token[m] = self.per_token.get(m, 0) + 1
@@ -254,8 +265,6 @@ class Feed:
             store.add_trades(self.con, self.trades)
             store.mirror_chain(self.con, self.trades, self.followed)
             store.add_launches(self.con, self.launches)
-            if self.flow is not None:
-                orderflow.save(self.con, self.flow.pending(now))
             self.con.commit()
         except sqlite3.OperationalError as e:
             try:
@@ -272,7 +281,7 @@ class Feed:
             self.last_flush = now
             return 0
         if self.flow is not None:
-            self.flow.saved()
+            _guarded(self.log, orderflow.store_pending, self.con, self.flow, now)   # its own transaction
         self.n_trades += len(self.trades)
         self.n_launches += len(self.launches)
         if self.launches:
@@ -335,7 +344,7 @@ async def run(con, log=print, refresh_s=60, new_tokens=False, migrations=True, s
                 for m in subscribe_msgs(tokens, wallets, cur):
                     await ws.send(json.dumps(m))
                 cur = (set(tokens), set(wallets))
-                orderflow.refill(con, flow, flow.follow(tokens), time.time())
+                _guarded(log, orderflow.follow, con, flow, tokens, time.time())
                 store.set_state(con, "connected_ts", int(time.time()))
                 store.set_state(con, "subscribed", json.dumps({"tokens": len(tokens), "wallets": len(wallets)}))
                 con.commit()
@@ -423,7 +432,7 @@ async def run(con, log=print, refresh_s=60, new_tokens=False, migrations=True, s
                         for m in subscribe_msgs(tokens, wallets, cur):
                             await ws.send(json.dumps(m))
                         cur = (set(tokens), set(wallets))
-                        orderflow.refill(con, flow, flow.follow(tokens), now)
+                        _guarded(log, orderflow.follow, con, flow, tokens, now)
                         store.set_state(con, "subscribed", json.dumps({"tokens": len(tokens), "wallets": len(wallets)}))
                         store.set_state(con, "counts", json.dumps({"trades": feed.n_trades, "launches": feed.n_launches}))
                         con.commit()

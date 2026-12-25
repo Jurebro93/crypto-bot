@@ -1596,6 +1596,8 @@ def tick(con, market_fn, now=None, force=False, toks=None):
             from veliki import odziv
             lst, univ = odziv.order(lst, pr), odziv.order(univ, pr)
             real_rank = {t: k for k, t in enumerate(odziv.order(sorted(real_rank, key=real_rank.get), pr))}
+        else:
+            lst, univ = _model_order(lst, univ, users, now)
     except Exception:  # noqa: BLE001 - no priority: the list order
         prioritet, pr = None, {}
         real_rank = {t: k for k, t in enumerate(lst)}
@@ -1651,6 +1653,17 @@ def tick(con, market_fn, now=None, force=False, toks=None):
         con.execute("DELETE FROM veliki_bars WHERE ts < ?", (int(now - 10 * 86400),))
         con.commit()
     return out
+
+
+def _model_order(lst, univ, users, now):
+    """25.12. (ml/): the DEMO's order by the learned chance; both lists as they are unless the owner set ML_OCJENA=1.
+    Real money keeps the order of the score: the 7-day rule ranks its entries apart (real_rank), and the daily rule
+    walks one list for every account, so that list is left alone while any of them can buy with real money."""
+    from ml import shadow
+    from trade import settings
+    from veliki import ucenik
+    real = settings.LEAGUE_USER in users or ucenik.real_on()
+    return shadow.order(lst, now), univ if real else shadow.order(univ, now)
 
 
 def _makroinf_blocks(now, out):

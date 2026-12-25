@@ -94,6 +94,7 @@ OVER = "izvan prvih data_max_tokens"
 # can be compared only through this table. vrsta = the pool's DEX and DexScreener's label ("raydium:CLMM", "pumpswap"):
 # what a price move alone does to a pool's dollars depends on it.
 FETCH = {}   # tests: "dex_tokens" (mints) -> pairs, "discover" () -> {mint: {src: rank}}, "rugcheck" (mint) -> report,
+             # "signali_db" the hype.db of the signals
 _MEM = {"ts": 0.0, "rows": []}
 
 
@@ -756,6 +757,12 @@ def run_pass(now=None, log=print, path=None, force=False):
                 out.update(provjera.prolaz(con, now, log, FETCH.get("jup_tokens"), FETCH.get("popisi")))
         except Exception as e:  # noqa: BLE001 - the verdicts stay as they were, the data is the job
             log(PREFIX + f"zdravlje: {type(e).__name__}: {e}")
+        try:   # 25.12.: hourly SMA / RSI signals of the members from these candles (indicators/, hype.db ta_signals)
+            if not FETCH or "signali_db" in FETCH:
+                from indicators import store as signali
+                out["signals"] = signali.collect(con, now, FETCH.get("signali_db"), log)
+        except Exception as e:  # noqa: BLE001 - the signals are a help, the data is the job
+            log(PREFIX + f"signali: {type(e).__name__}: {e}")
         out["rc"] = safety(con, c, now, log)
         out["x_usd"] = xmom_pass(con, c, now, log)
         prune(con, c, now)

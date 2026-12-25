@@ -49,6 +49,7 @@ import time
 
 from kvaliteta import zdravlje as _zdr
 from makrosit import oznake as _oz
+from ml import shadow as _ml
 
 SIZE_SOL = 0.1
 MAX_H = 72
@@ -252,6 +253,7 @@ def consider(con, tok, q, now, z, b15, prow=None, btc=None, cfg=None, sol=None):
             n += 1
         _ST["n_day"] += n
         _oz.attach(con, "veliki_sjena", ids, now)   # 5.12.: the macro label (never raises, no network)
+        _ml.attach(con, tok, ids, now, prow)        # 25.12.: features, score and the model's chance (never raises)
         return n
     except Exception as e:  # noqa: BLE001 - the book never costs the rule's pass
         _said(f"veliki sjena: ulaz nije zapisan ({type(e).__name__}: {str(e)[:100]})", now)
@@ -366,6 +368,7 @@ def cleanup(con, now):
                                       (old,)).fetchall():
         con.execute("UPDATE veliki_sjena SET status='closed', closed_ts=?, reason='bez_cijene' WHERE id=?", (int(now), rid))
         _ST["open"].get(tok, {}).pop(prof, None)
+    _ml.settle(con)   # 25.12.: ml_shadow keeps the results of the rows deleted below
     con.execute("DELETE FROM veliki_sjena WHERE status='closed' AND closed_ts<?", (int(now) - KEEP_D * 86400,))
     for rid, tok, prof in con.execute(f"SELECT id, token, profil FROM {POV_TABLE} WHERE status='open' AND opened_ts<?",
                                       (old,)).fetchall():

@@ -32,11 +32,37 @@ def latest(con, mint, now, max_age_s=300):
     return Metrics(*r) if r else None
 
 
-def refill(con, book, mints, now):
-    """After a start: the window of newly followed tokens from the trades already in live_trades."""
-    for mint in mints:
-        rows = con.execute("SELECT sig, mint, wallet, side, sol, tokens, price_sol, mcap_sol, pool, ts FROM live_trades "
-                           "WHERE mint=? AND ts>? ORDER BY ts DESC LIMIT ?",
-                           (mint, int(now - WINDOW_S), book.max_trades)).fetchall()
-        for row in reversed(rows):
-            book.add(*from_live_row(row))
+def store_pending(con, book, now):
+    """Writes and commits what changed since the last time, after the caller committed its own rows. What fails here
+    stays pending."""
+    metrics = book.pending(now)
+    if not metrics:
+        return
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        save(con, metrics)
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    book.saved()
+
+
+def follow(con, book, mints, now):
+    """The book follows exactly these tokens. One that was followed until a moment ago (a restart) gets its window back
+    from live_trades; any other starts empty."""
+    for mint in book.follow(mints):
+        refill(con, book, mint, now)
+
+
+def refill(con, book, mint, now):
+    """Only the stretch its newest stored row covers: live_trades also holds what a followed WALLET did in the token
+    while we were not subscribed to it, and that is not the token's order flow."""
+    m = latest(con, mint, now)
+    if m is None:
+        return
+    rows = con.execute("SELECT sig, mint, wallet, side, sol, tokens, price_sol, mcap_sol, pool, ts FROM live_trades "
+                       "WHERE mint=? AND ts>? AND ts>=? AND ts<=? ORDER BY ts DESC LIMIT ?",
+                       (mint, int(now - WINDOW_S), m.ts - m.span_s, m.ts, book.max_trades)).fetchall()
+    for row in reversed(rows):
+        book.add(*from_live_row(row))
