@@ -869,6 +869,7 @@ class Menu(unittest.TestCase):
         cls.out = {}
         for mode in (None, "0", "admin", "1"):
             env = {k: v for k, v in os.environ.items() if k != "UPOZORENJA"}
+            env["OBAVIJESTI_CENTAR"] = "off"                                 # its own row: tests/test_centar_stranica_offline.py
             if mode is not None:
                 env["UPOZORENJA"] = mode
             r = subprocess.run([sys.executable, "-c", MENU_PROBE % root], env=env, capture_output=True, text=True, cwd=root)
@@ -915,8 +916,9 @@ class Menu(unittest.TestCase):
 
     def test_no_network_ai_or_sending_in_the_package(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        files = [os.path.join(root, "upozorenja", n) for n in ("__init__.py", "store.py", "raspon.py", "novcanici.py")]
-        files.append(os.path.join(root, "ui", "upozorenja.py"))
+        files = [os.path.join(root, "upozorenja", n) for n in ("__init__.py", "store.py", "raspon.py", "novcanici.py", "izvori.py",
+                                                             "centar.py")]
+        files += [os.path.join(root, "ui", n) for n in ("upozorenja.py", "centar.py")]
         for f in files:
             with open(f, encoding="utf-8") as fh:
                 src = fh.read()
@@ -925,7 +927,7 @@ class Menu(unittest.TestCase):
                         "DROP ", "DELETE "):
                 self.assertNotIn(bad, src, (os.path.basename(f), bad))
         with open(os.path.join(root, "upozorenja", "__init__.py"), encoding="utf-8") as fh:
-            self.assertEqual(fh.read().count("os.environ"), 1)                 # the one switch
+            self.assertEqual(fh.read().count("os.environ"), 2)                 # the two switches
 
 
 if __name__ == "__main__":

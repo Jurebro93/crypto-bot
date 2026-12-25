@@ -371,20 +371,25 @@ def _js(x, d):
 def redovi(con, mints=None, clanovi=False):
     """{mint: row as a dict, the facts (cinj) merged in} of the store; {} without it. clanovi: only the tokens the
     collector follows now (what a list needs). Never raises."""
-    out = {}
     try:
-        sql = f"SELECT {', '.join(STUPCI)} FROM zdravlje"
-        if clanovi:
-            rows = con.execute(sql + " WHERE mint IN (SELECT mint FROM tokens WHERE member=1)").fetchall()
-        elif mints is None:
-            rows = con.execute(sql).fetchall()
-        else:
-            ms, rows = [m for m in dict.fromkeys(mints) if m], []
-            for i in range(0, len(ms), 500):
-                part = ms[i:i + 500]
-                rows += con.execute(sql + f" WHERE mint IN ({','.join('?' * len(part))})", part).fetchall()
+        return _redovi(con, mints, clanovi)
     except sqlite3.Error:
         return {}
+
+
+def _redovi(con, mints=None, clanovi=False):
+    """redovi() that raises when the database cannot be read."""
+    out = {}
+    sql = f"SELECT {', '.join(STUPCI)} FROM zdravlje"
+    if clanovi:
+        rows = con.execute(sql + " WHERE mint IN (SELECT mint FROM tokens WHERE member=1)").fetchall()
+    elif mints is None:
+        rows = con.execute(sql).fetchall()
+    else:
+        ms, rows = [m for m in dict.fromkeys(mints) if m], []
+        for i in range(0, len(ms), 500):
+            part = ms[i:i + 500]
+            rows += con.execute(sql + f" WHERE mint IN ({','.join('?' * len(part))})", part).fetchall()
     for r in rows:
         z = dict(zip(STUPCI, r))
         z["znakovi"] = _js(z["znakovi"], [])
@@ -608,11 +613,23 @@ def skriveni(mints, path=None, now=None, nepoznati=True):
     con = _ro(path) if ms else None
     if con is None:
         return {}
-    now, out = now or time.time(), {}
     try:
-        zs = redovi(con, ms)
-        if not radi(con):
-            return {m: z["kod"] for m, z in zs.items() if z["ishod"] == NEZDRAV}
+        return skriveni_iz(con, ms, now, nepoznati, redovi(con, ms))
+    except sqlite3.Error:
+        return {}
+    finally:
+        con.close()
+
+
+def skriveni_iz(con, mints, now=None, nepoznati=True, zs=None):
+    """skriveni() on an open connection. It RAISES when the database cannot be read, for a caller that must not take "no
+    answer" for "nothing against it" (upozorenja/izvori.smiju_van)."""
+    ms = [m for m in dict.fromkeys(mints or ()) if m]
+    now, out = now or time.time(), {}
+    zs = _redovi(con, ms) if zs is None else zs
+    if not radi(con):
+        return {m: z["kod"] for m, z in zs.items() if z["ishod"] == NEZDRAV}
+    if ms:
         clan = {}
         for i in range(0, len(ms), 500):
             part = ms[i:i + 500]
@@ -630,10 +647,6 @@ def skriveni(mints, path=None, now=None, nepoznati=True):
             k = (kod if mem or kod else (z or {}).get("vrata_kod")) or kod_za(z, rod, now, mem)
             if k:
                 out[m] = k
-    except sqlite3.Error:
-        return {}
-    finally:
-        con.close()
     return out
 
 

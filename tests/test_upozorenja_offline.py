@@ -39,19 +39,23 @@ def tables(path):
 
 
 class Mode:
-    """UPOZORENJA for the length of a with block (None = unset)."""
+    """UPOZORENJA for the length of a with block (None = unset). The notification centre, which shares the tick, is off:
+    tests/test_centar_offline.py is about it."""
 
     def __init__(self, v):
         self.v = v
 
     def __enter__(self):
         self.old = os.environ.get("UPOZORENJA")
+        self.centar = mock.patch.dict(os.environ, {"OBAVIJESTI_CENTAR": "off"})
+        self.centar.start()
         if self.v is None:
             os.environ.pop("UPOZORENJA", None)
         else:
             os.environ["UPOZORENJA"] = self.v
 
     def __exit__(self, *a):
+        self.centar.stop()
         if self.old is None:
             os.environ.pop("UPOZORENJA", None)
         else:
@@ -95,7 +99,9 @@ class Follow(RSP.Base):
             con = self.con()
             self.assertIsNotNone(upozorenja.tick(con, NOW))
             con.close()
-        self.assertEqual(tables(self.ldb), ["upoz_kv", "upoz_likv", "upoz_prati", "upoz_raspon", "upoz_raspon_mint", "upoz_stanje"])
+        self.assertEqual(tables(self.ldb), ["upoz_kv", "upoz_likv", "upoz_postavke", "upoz_prati", "upoz_procitano", "upoz_raspon",
+                                             "upoz_raspon_mint", "upoz_stanje", "upoz_vidio", "upoz_vijest", "upoz_vijest_dan",
+                                             "upoz_vijest_vidljivo", "upoz_vijest_vrsta"])
 
     def test_on_off_on_keeps_one_row(self):
         with Mode("1"):

@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Obavijesti na jednom mjestu",
+  "tekst": "Gore desno je novo zvono. Javlja kad se dogodi nešto važno: poziv influencera kojeg pratiš ili jednog od najboljih, kad netko promijeni mišljenje o tržištu, velika oklada na Hyperliquidu, nagli skok ili pad Bitcoina, nalaz koji je prošao našu provjeru i novosti u aplikaciji. Svaku vrstu možeš isključiti. Na mobitelu je u donjem izborniku sada i Početna. Obavijesti govore što se dogodilo, nisu financijski savjet.",
+  "naslov_en": "Notifications in one place",
+  "tekst_en": "There is a new bell at the top right. It tells you when something important happens: a call by an influencer you follow or one of the best, someone changing their mind about the market, a large bet on Hyperliquid, a sudden Bitcoin jump or fall, a finding that passed our check, and news in the app. You can turn off any type. On the phone, the bottom menu now also has Home. Notifications say what happened; they are not financial advice."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Provjera ruga pokazuje svježe provjere",
   "tekst": "Stranica Provjera ruga pokazivala je stare provjere, iako se oko stotinu tokena provjerava svakih nekoliko minuta. Sada su na popisu te svježe provjere, s vremenom kad su napravljene.",
   "naslov_en": "The rug check page shows fresh checks",

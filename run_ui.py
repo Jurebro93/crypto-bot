@@ -1478,6 +1478,21 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 html = page("Greška", _error_html(), path)
             return self._send(200, html.encode("utf-8"))
+        if path in ("/obavijesti/broj", "/obavijesti"):   # 25.12. (upozorenja/centar): the bell's number and the page, per
+            import upozorenja as upz                      # user, never cached; both only read
+            from ui import centar as cui
+            tko = self.user or self.who
+            if path == "/obavijesti/broj":
+                if not upz.smije_centar(tko):
+                    return self._send(404, b"", "text/plain")
+                return self._send(200, cui.broj_json(tko), "application/json")
+            if not upz.smije_centar(tko):
+                return self._redirect("/racun", code=302)
+            try:
+                html = page(*cui.page(tko, qs), path)
+            except Exception:
+                html = page("Greška", _error_html(), path)
+            return self._send(200, html.encode("utf-8"))
         if path == "/pravi-trade/log":   # live order log on the Autopilot page, re-fetched every few seconds
             from ui import pravitrade
             frag = pravitrade.log_fragment(self.user)
@@ -1935,6 +1950,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._tokenstranica_post(path)
         if path in ("/upozorenja/ukljuci", "/upozorenja/iskljuci"):   # 21.12. (upozorenja): no cached page changes
             return self._upozorenja_post(path)
+        if path.startswith("/obavijesti/"):   # 25.12. (upozorenja/centar): small per-user marks, no cached page changes
+            return self._obavijesti_post(path)
         if path == "/token-provjera/natrag":   # 22.12. (ui/tokenprovjere): quotes only, no cached page changes
             return self._natrag_post(path)
         self._promjena = path   # a run or a trade changes what the pages show: send_response forgets them (25.12.)
@@ -2492,6 +2509,36 @@ class Handler(BaseHTTPRequestHandler):
             frag = page("Token", tokenprovjere.CSS + f"<div class=tkx>{frag}</div>", "/tokens")
         return self._send(200, frag.encode("utf-8"), translated=True)
 
+    def _obrazac(self, path):
+        """The small form of a per-user page, or None after a 403: a same-site Origin and the form token are required."""
+        form = dict(parse_qsl(self._read_body(2_000).decode("utf-8", "replace")))
+        origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
+        same_site = urlsplit(origin).netloc == self.headers.get("Host") if origin else not AUTH
+        want = csrf_token(self._session_value())
+        token_ok = not AUTH or bool(want) and hmac.compare_digest(form.get("_csrf", "").encode(), want.encode())
+        if same_site and token_ok:
+            return form
+        print(f"csrf: odbijeno {self.who or '-'} POST {path} (origin={'da' if origin else 'prazan'})", flush=True)
+        self.send_response(403)
+        self.end_headers()
+        return None
+
+    def _obavijesti_post(self, path):
+        """The four forms of the notification centre (ui/centar.post): 404 while it is off or not for this login. ajax=1: an
+        empty 200 (503 when the database is busy); else back to the page."""
+        import upozorenja as upz
+        from ui import centar as cui
+        tko = self.user or self.who
+        if path not in cui.POSTS or not upz.smije_centar(tko):
+            return self._send(404, b"", "text/plain")
+        form = self._obrazac(path)
+        if form is None:
+            return
+        ok, natrag = cui.post(path, form, tko)
+        if form.get("ajax") != "1":
+            return self._redirect(natrag)
+        return self._send(200 if ok else 503, b"", "text/plain")
+
     def _upozorenja_post(self, path):
         """The two forms of the alerts (ui/upozorenja.post): 404 while the switch is off or the page is not for this
         login; else a same-site Origin and the form token, like the token page's forms. ajax=1: the refreshed
@@ -2500,15 +2547,8 @@ class Handler(BaseHTTPRequestHandler):
         from ui import upozorenja as upzui
         if not upz.smije(self.user):
             return self._send(404, b"", "text/plain")
-        form = dict(parse_qsl(self._read_body(2_000).decode("utf-8", "replace")))
-        origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
-        same_site = urlsplit(origin).netloc == self.headers.get("Host") if origin else not AUTH
-        want = csrf_token(self._session_value())
-        token_ok = not AUTH or bool(want) and hmac.compare_digest(form.get("_csrf", "").encode(), want.encode())
-        if not same_site or not token_ok:
-            print(f"csrf: odbijeno {self.who or '-'} POST {path} (origin={'da' if origin else 'prazan'})", flush=True)
-            self.send_response(403)
-            self.end_headers()
+        form = self._obrazac(path)
+        if form is None:
             return
         ok, kod, mint = upzui.post(path, form, self.user)
         if form.get("ajax") != "1":

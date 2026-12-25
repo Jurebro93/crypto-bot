@@ -117,8 +117,8 @@ class Menu(unittest.TestCase):
         for role in ROLES:
             market = "/market" if role == "osnovni" else "/trziste"   # the basic role's Tržište is Launchpadi
             bar = items(seen(H.bottom_bar("/pregled"), role))
-            self.assertEqual(bar, [("/tokens", "Tokeni"), ("/kol", "Influenceri"), ("/wallets", "Novčanici"),
-                                   (market, "Tržište"), ("/racun", "Račun")], role)
+            self.assertEqual(bar, [("/pregled", "Početna"), ("/tokens", "Tokeni"), ("/kol", "Influenceri"), ("/wallets", "Novčanici"),
+                                   (market, "Tržište"), ("/racun", "Račun")], role)      # Početna: vlasnik, 25.12.
             side = items(seen(side_items(), role))
             # the laptop menu: the same five in the order of the home page's names, Račun last
             self.assertEqual(side, [("/kol", "Influenceri"), ("/wallets", "Novčanici"), ("/tokens", "Tokeni"),
@@ -142,7 +142,7 @@ class Menu(unittest.TestCase):
         for gone in ("/vise", "/mapa", "/postavke", "/provjera-ruga", "/pravi-trade"):
             self.assertNotIn(f'href="{gone}"', side + H.bottom_bar("/pregled"), gone)
         self.assertIsNone(H.top_of("/pregled"))                        # Pregled lights no item
-        self.assertNotIn(' class="on', H.bottom_bar("/pregled"))
+        self.assertEqual(re.findall(r'href="([^"]+)" class="on', H.bottom_bar("/pregled")), ["/pregled"])   # but Početna
 
     def test_a_page_lights_the_item_it_lives_under(self):
         for path, top in (("/tokens", "/tokens"), ("/token/abc", "/tokens"), ("/provjera-ruga", "/tokens"),
@@ -170,7 +170,7 @@ class Menu(unittest.TestCase):
         pages = lambda m: sorted(p["href"] for _s, its in m.SECTIONS for p in its)  # noqa: E731
         self.assertEqual(pages(mod), pages(H))                         # no page is lost or added by the switch
         for path in ("/pregled", "/wallets", "/vodic"):
-            self.assertEqual(len(re.findall(r"<a href=", mod.bottom_bar(path))), 6)   # five + the basic role's Tržište
+            self.assertEqual(len(re.findall(r"<a href=", mod.bottom_bar(path))), 7)   # Početna + five + the basic role's Tržište
         self.assertEqual(mod.top_of("/wallets"), "/tokens")
         self.assertEqual(mod.top_of("/pojmovnik"), "/vodic")
 
@@ -238,7 +238,7 @@ class RacunVodic(unittest.TestCase):
         self.assertEqual(run_ui.route("/racun", {})[0], "Račun")
         mine = seen(body, "osnovni")
         rows = items(mine[:mine.index("ms-note")])
-        self.assertEqual([h for h, _n in rows], ["/vodic", "/postavke", "/novo", "/hr/cijene", "/pricing", "/odjava"])
+        self.assertEqual([h for h, _n in rows], ["/vodic", "/obavijesti", "/postavke", "/novo", "/hr/cijene", "/pricing", "/odjava"])
         self.assertEqual(rows[0][1], "Vodičpojmovnik, metoda, blog")        # Vodič: the first row, with what it holds
         self.assertIn("Pretplata", mine)
         self.assertIn('<a href="/hr/cijene" class=l-hr>', mine)            # the plans page in the page's language
@@ -642,7 +642,7 @@ class English(unittest.TestCase):
         for title in ("Račun", "Vodič", "Sustav"):
             self.assertEqual(t_missing(title), [], title)
         en = walk(H.bottom_bar("/pregled"))[1]
-        self.assertEqual([n for _h, n in items(en)], ["Tokens", "Influencers", "Wallets", "Market", "Market", "Account"])
+        self.assertEqual([n for _h, n in items(en)], ["Home", "Tokens", "Influencers", "Wallets", "Market", "Market", "Account"])
         acc = walk(racun.page({})[1])[1]
         for word in (">Account<", "Guide", "Settings", "Subscription", "Log out"):
             self.assertIn(word, acc, word)
