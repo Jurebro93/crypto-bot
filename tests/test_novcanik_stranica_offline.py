@@ -1,9 +1,11 @@
 """The wallet page as pictures (25.12.): which blocks a rich, a thin and an insajderi-only wallet get, what it says when
-history was not read, the English copy and that the page asks no network. ui/skokpodaci is a stub with the agreed shapes."""
+history was not read, the English copy and that the page asks no network. ui/skokpodaci is the real module on a
+synthetic insajderi.db (until the merge it was a stub)."""
 import json
 import os
 import re
 import sys
+import shutil
 import tempfile
 import types
 import unittest
@@ -14,10 +16,11 @@ sys.path.insert(0, ROOT)
 
 import run_ui  # noqa: E402,F401
 import ui  # noqa: E402
-from ui import data, i18n, novgraf, pages  # noqa: E402
+from insajderi import store as istore  # noqa: E402
+from ui import data, i18n, novgraf, pages, skokpodaci  # noqa: E402
 from wallets import store as wstore  # noqa: E402
 
-from tests.test_novgraf_offline import novc, skok, text  # noqa: E402
+from tests.test_novgraf_offline import skok, text  # noqa: E402
 
 NOW = 1_800_000_000
 D = 86400
@@ -55,40 +58,47 @@ def make_db(tmp, now=NOW):
     return path
 
 
-def stub():
-    m = types.ModuleType("ui.skokpodaci")
-    m.asked = []
-
-    def novcanik(addr, now=None, limit=60, paths=None):
-        if addr == RICH:
-            return novc([skok(i, "oba" if i % 3 else "prije", sol_out=0.4 + i * 0.5) for i in range(9)])
-        if addr == ONLY:
-            return novc([skok(1), skok(4, "prije"), skok(6, "prodao", kind="call")])
-        return None
-
-    def imena(mints):
-        m.asked.append(len(mints))
-        assert len(mints) <= 400
-        return {x: "TKN" + x[-3:] for x in mints if not x.endswith("7")}
-    m.novcanik, m.imena = novcanik, imena
-    return m
+def make_jumps(tmp):
+    """insajderi.db: nine jumps of RICH, three of ONLY, and names for every token whose address does not end in 7."""
+    path = os.path.join(tmp, "insajderi.db")
+    con = istore.connect(path)
+    rows = [(RICH, skok(i, "oba" if i % 3 else "prije", sol_out=0.4 + i * 0.5)) for i in range(1, 10)]
+    rows += [(ONLY, skok(1)), (ONLY, skok(4, "prije")), (ONLY, skok(6, "prodao", kind="call"))]
+    for n, (w, x) in enumerate(rows):
+        con.execute("INSERT INTO i2_events (eid, kind, token, symbol, t0, mcap0, peak_mc, peak_x, peak_ts, n_part) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,1)", (f"e{n}", x["kind"], x["token"], x["symbol"], x["t0"], x["mcap0"],
+                                                     x["peak_mc"], x["peak_x"], x["peak_ts"]))
+        con.execute("INSERT INTO i2_part (eid, wallet, buy_ts, sol_in, sol_out, first_sell_ts, bought_before, sold_into) "
+                    "VALUES (?,?,?,?,?,?,?,?)", (f"e{n}", w, x["buy_ts"], x["sol_in"], x["sol_out"], x["first_sell_ts"],
+                                                 int(x["vrsta"] != "prodao"), x["sold_into"]))
+    for i in range(111, 160):
+        m = f"RMint111111111111111111111111111111111{i}"
+        if not m.endswith("7"):
+            con.execute("INSERT INTO i2_events (eid, kind, token, symbol, t0) VALUES (?,?,?,?,?)",
+                        (m, "jump", m, "TKN" + m[-3:], NOW - 90 * D))
+    con.commit()
+    con.close()
+    return path
 
 
 class Base(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, True)
         cls.path = make_db(cls.tmp)
+        cls.jumps = make_jumps(cls.tmp)
 
     def render(self, addr, qs=None, mod=None):
         groups = dict(data.GROUPS)
-        mod = mod or stub()
+        mod = mod or skokpodaci
         try:
             none = [os.path.join(self.tmp, "none.db")]
             for g in ("hype", "rug", "paper"):
                 data.GROUPS[g] = none
             data.GROUPS["wallets"] = [self.path]
             with mock.patch.object(wstore, "DB", self.path), mock.patch.object(data, "WALLET_DB", self.path), \
+                    mock.patch.dict(os.environ, {"INSAJDERI_DB": self.jumps}), \
                     mock.patch.dict(sys.modules, {"ui.skokpodaci": mod}), \
                     mock.patch.object(ui, "skokpodaci", mod, create=True), \
                     mock.patch("ui.pravitrade.followed_wallets", return_value=set()), \
@@ -176,11 +186,11 @@ class Blocks(Base):
             self.assertTrue(src.startswith("/img/t/"))
 
     def test_positions_page_names_and_icons(self):
-        mod = stub()
-        html = self.render(RICH, {"v": "pozicije"}, mod)
+        with mock.patch.object(skokpodaci, "imena", side_effect=skokpodaci.imena) as asked:
+            html = self.render(RICH, {"v": "pozicije"})
         self.assertEqual(html.count("class=ng-n"), 42)
         self.assertIn("TKN114", html)
-        self.assertEqual(mod.asked, [42])
+        self.assertEqual([len(c.args[0]) for c in asked.call_args_list], [42])   # one look-up for the whole page
 
 
 class English(Base):

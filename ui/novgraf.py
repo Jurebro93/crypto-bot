@@ -14,8 +14,6 @@ za daltoniste 21,6). --good / --bad kao ispune ne prolaze, pa su samo za tekst s
 Opisi za čitač zaslona su u aria-label (i18n prevodi atribute), ne u <title>/<desc> unutar <svg> (njega ne prevodi).
 """
 import datetime as dt
-import hashlib
-import re
 import statistics
 from urllib.parse import quote
 
@@ -34,7 +32,6 @@ CSS = """<style>
 .ng-s{font-size:15px;color:var(--mut);margin:4px 0 0;line-height:1.4}.ng-s span+span{margin-left:.35em}
 .ng-n{display:inline-flex;align-items:center;gap:9px;max-width:100%;min-width:0;vertical-align:top}
 .ng-n>.nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ng-z{flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;color:#fff;font-weight:700;letter-spacing:0;line-height:1}
 .ng-b{display:grid;grid-template-columns:26px minmax(0,7.5em) minmax(40px,1fr) auto;column-gap:10px;margin:12px 0 0;padding:0;list-style:none}
 .ng-b>li{display:contents}
 .ng-r{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;min-height:40px;color:var(--fg);text-decoration:none;font-size:15px}
@@ -85,17 +82,8 @@ def _sol(v, sign=True):
 
 def znak(mint, sym="", size=26):
     """Ikona tokena (ui/tokenicons.znak: slika samo kad je već na našem disku); bez nje krug sa slovima."""
-    try:
-        from ui import tokenicons
-        if hasattr(tokenicons, "znak"):
-            return tokenicons.znak(mint, sym, size)
-    except Exception:  # noqa: BLE001 - an icon never breaks the page
-        pass
-    colors = ("#4f46e5", "#0f766e", "#7c3aed", "#0369a1", "#be185d", "#b45309", "#15803d", "#0b1220")
-    c = colors[int(hashlib.sha1(str(mint).encode()).hexdigest(), 16) % len(colors)]
-    t = (re.sub(r"[^A-Za-z0-9]", "", str(sym or "")) or str(mint or "?"))[:2].upper()
-    return (f'<span class=ng-z aria-hidden=true translate=no style="width:{size}px;height:{size}px;'
-            f'font-size:{round(size * .4)}px;background:{c}">{rd.h(t)}</span>')
+    from ui import tokenicons
+    return tokenicons.znak(mint, sym, size)
 
 
 def _ime(mint, imena):
@@ -218,7 +206,7 @@ def _skok(s, imena):
     if s.get("buy_ts") and j["lead"] is not None and j["lead"] >= 0:
         facts.append(f"kupio {K._dur(j['lead'])} prije {'poziva' if call else 'skoka'}")
     elif s.get("vrsta") == "prodao":
-        facts.append("prodavao u skok")
+        facts.append("prodavao nakon poziva" if call else "prodavao u skok")
     if s.get("sol_in"):
         facts.append(f"uložio {_sol(s['sol_in'], False)}")
     if j["sold"]:
