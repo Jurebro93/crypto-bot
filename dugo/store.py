@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS learn_runs (ts INTEGER, kind TEXT, applied INTEGER, n
     note TEXT, weights TEXT);
 CREATE TABLE IF NOT EXISTS vrijednost (mint TEXT PRIMARY KEY, mcap REAL, fdv REAL, ts INTEGER);
 CREATE TABLE IF NOT EXISTS vrata (mint TEXT PRIMARY KEY, kod TEXT, ts INTEGER);
+CREATE TABLE IF NOT EXISTS praceno (mint TEXT, day INTEGER, n INTEGER, PRIMARY KEY (mint, day));
 """
 # 8.12. (audit app-b-4, app-b-1), both tables additive and their own, so tokens and snap keep their columns:
 #   vrijednost  the market cap and the fully diluted value as the source gave them, separately (tokens.mcap and

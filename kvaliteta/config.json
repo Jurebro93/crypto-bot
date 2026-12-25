@@ -1,0 +1,10 @@
+{
+ "ocjena": {
+  "prikaz": 1,
+  "holderi_v2": false,
+  "x_brojanje": false,
+  "_prikaz": "Which quality score the pages show: 1 = the first one, 2 = the second one (kvaliteta/ocjena2.py). Both are computed every day; the owner looks at both orders on /ocjena-kvalitete (his block) and then this becomes 2.",
+  "_holderi_v2": "Paid, owner's yes needed. true: the weekly holder count (holderi/popis.py) reads with Helius getProgramAccountsV2 and covers every token of the list. By Helius's price list about 1,000-2,000 credits a week instead of about 29,700 for the same tokens, inside the approved 24,000 a week. The first night one token is read both ways; more than 1 % apart = the old way stays.",
+  "_x_brojanje": "Paid, owner's yes needed. true: the official X API counts posts a day for 7 to 360 days (kvaliteta/spominjanja.py): about 7.20 $ once for 60 tokens, then about 1.30 $ a month, never over 10 $ in 30 days. It is then version 3 of the score. X's terms on aggregate counts should be asked about first."
+ }
+}

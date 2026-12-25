@@ -31,6 +31,10 @@ ocjena.db (OCJENA_DB, else DATA_DIR/ocjena.db, else the repo folder), one writer
     sada  what the pages read: the last pass, one row per token, the number or the reason why there is none
     test  results of the checks (unatrag, naprijed, and the one verdict: presuda);  kv  counters
 
+25.12. (evening): the owner wants other facts (who holds it, not whether it can be sold), so there is a version 2 in
+kvaliteta/ocjena2.py with its own rows of `dan` and its own table; it reuses the sources and the checks of this file. Which
+one the pages show is "prikaz" in kvaliteta/config.json. This one stays as it was, for the comparison.
+
 A change of any number below needs a new VERZIJA; versions are never mixed. The numbers live HERE and never appear in
 a text a user reads. NOTHING that decides about a trade (demo or real), a follow list or a switch may read this file or
 its database: tests/test_ocjena_offline.py scans the repository for it. No network, no paid call.
@@ -1000,11 +1004,12 @@ def _interval(slike, n=200, seme=7, rep=REP):
     return [round(out[int(rep * (len(out) - 1))], 3), round(out[int((1 - rep) * (len(out) - 1))], 3)] if len(out) >= 20 else None
 
 
-def naprijed(con, prozor, danas, verzija=VERZIJA, rep=REP):
-    """The real check, on frozen rows: the score of a day against the price, volume and liquidity prozor days later. A
+def naprijed(con, prozor, danas, verzija=VERZIJA, rep=REP, polja=None, dodatno=None, smije=None):
+    """(polja: {outcome: its SQL}; dodatno(day) -> {mint: {name: number}} compared on the same rows, information only;
+    smije(day): False = a day that may not be mixed with the others.) The real check, on frozen rows: the score of a day against the price, volume and liquidity prozor days later. A
     token that left as unhealthy or dead is lost, one without a reading is unknown (its share is printed)."""
     dani = [d for (d,) in con.execute("SELECT DISTINCT dan FROM dan WHERE verzija=? AND ulaz=1 AND ocjena IS NOT NULL AND dan <= ? "
-                                      "ORDER BY dan", (verzija, _prije(danas, prozor)))]
+                                      "ORDER BY dan", (verzija, _prije(danas, prozor))) if smije is None or smije(d)]
     ulazi = []
     for d in dani:
         if not ulazi or d >= _prije(ulazi[-1], -7):
@@ -1013,8 +1018,9 @@ def naprijed(con, prozor, danas, verzija=VERZIJA, rep=REP):
     if not ulazi:
         return out
     prozora = 1 + (dt.date.fromisoformat(ulazi[-1]) - dt.date.fromisoformat(ulazi[0])).days // prozor
-    for polje in ("px", "vol", "liq"):
+    for ime, polje in (polja or {"px": "px", "vol": "vol", "liq": "liq"}).items():
         slike, nep, izg, uk, tokeni = [], 0, 0, 0, set()
+        uz = collections.defaultdict(list)
         for d in ulazi:
             cilj = _prije(d, -prozor)
             kraj = {}
@@ -1040,6 +1046,9 @@ def naprijed(con, prozor, danas, verzija=VERZIJA, rep=REP):
                 s.append((m, o, mc or 0.0, (_js(cj, {}) or {}).get("starost") or 0.0, liq or 0.0, y))
             if len(s) >= 5:
                 slike.append(s)
+                jos = dodatno(d) if dodatno else {}
+                for k in sorted({k for x in jos.values() for k in x}):
+                    uz[k].append([(z[0], jos[z[0]][k], z[-1]) for z in s if (jos.get(z[0]) or {}).get(k) is not None])
         r = {"n": uk, "tokena": len(tokeni), "izgubljeno": izg, "nepoznato": round(nep / uk, 3) if uk else None, "prozora": prozora}
         if slike:
             r.update({k: (None if v is None else round(v, 3)) for k, v in
@@ -1053,7 +1062,9 @@ def naprijed(con, prozor, danas, verzija=VERZIJA, rep=REP):
         r["prolazi"] = bool(prozora >= PROLAZ["prozora"] and len(tokeni) >= PROLAZ["tokena"] and r["nepoznato"] is not None
                             and r["nepoznato"] < PROLAZ["nepoznato"] and (r.get("interval") or [0])[0] > 0
                             and r["ocjena"] is not None and r["ocjena"] > (r["velicina"] if r["velicina"] is not None else 0))
-        out[polje] = r
+        if uz:
+            r["usporedba"] = {k: x if x is None else round(x, 3) for k, x in ((k, _prosjek(v, 1)) for k, v in uz.items())}
+        out[ime] = r
     return out
 
 
@@ -1166,13 +1177,14 @@ def citaj(now=None, path=None):
         ts = _kv(con, "sada_ts") or 0
         if not 0 <= now - ts + H <= PRAG["staro_d"] * D + H:
             return prazno
-        red = {m: {"ocjena": o, "povjerenje": p, "bez": b, "razlozi": _js(r, []) or [], "trosak": t, "liq": lq, "mc": mc} for
+        red = {m: {"ocjena": o, "povjerenje": p, "bez": b, "razlozi": _js(r, []) or [], "trosak": t,
+                   "veza": t if t is not None else 1.0, "liq": lq, "mc": mc} for
                m, o, p, b, r, t, lq, mc in con.execute("SELECT mint, ocjena, povjerenje, bez, razlozi, trosak, liq, mc FROM sada "
                                                        "WHERE verzija=?", (VERZIJA,))}
         pok = _kv(con, "pokrivenost") or {}
         if not any(x["ocjena"] is not None for x in red.values()):
             return prazno
-        return {"svjeze": True, "zadano": bool(pok.get("zadano")), "red": red, "dan": _datum(ts).isoformat()}
+        return {"svjeze": True, "zadano": bool(pok.get("zadano")), "red": red, "dan": _datum(ts).isoformat(), "verzija": VERZIJA}
     except sqlite3.Error:
         return prazno
     finally:
@@ -1221,12 +1233,26 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "stanje":
         stanje()
+        from kvaliteta import ocjena2_provjera
+        ocjena2_provjera.stanje()
         return 0
     try:
         os.nice(10)
     except OSError:
         pass
-    return 0 if prolaz() else 1
+    from kvaliteta import ocjena2     # version 2 on its own: a failure of one never stops the other
+    ok = []
+    for f in ([prolaz] if ocjena2.v1_jos() else []) + [ocjena2.prolaz]:
+        try:
+            ok.append(bool(f()))
+        except Exception as e:  # noqa: BLE001
+            print(f"ocjena: {type(e).__name__}: {e}"[:300], flush=True)
+            ok.append(False)
+    try:
+        ocjena2.dohvati_x()           # paid and off: nothing happens without the owner's switch
+    except Exception as e:  # noqa: BLE001
+        print(f"spominjanja: {type(e).__name__}"[:200], flush=True)
+    return 0 if all(ok) else 1
 
 
 if __name__ == "__main__":
