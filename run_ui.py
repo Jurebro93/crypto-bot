@@ -587,9 +587,36 @@ def data_changed(since):
 AGE_NOTE_S = int(os.environ.get("UI_AGE_NOTE_S", "600"))   # an older copy says from when it is
 
 
-def with_age(raw, gz, ts, before, lang="hr", href="", now=None):
+OPEN_RE = re.compile(rb"<!--pg-open-->.*?<!--/pg-open-->", re.S)   # ui/pocetna.page puts the money line between these
+
+
+def with_open_real(raw, gz, line=None):
+    """(raw, gz) of a stored /pregled with the line about open real-money positions as it is NOW (25.12.): a stop or a
+    take-profit closes a position without any click, and a stored page can be an hour old. One small read of trade.db
+    per view; when it cannot be read, the stored line stays. Copies saved before the markers existed get them here."""
+    from ui import pocetna
+    if line is None:
+        o = pocetna.open_real()
+        if o is None:
+            return raw, gz
+        line = pocetna.open_real_line(o) if o[0] else ""
+    new = b"<!--pg-open-->" + i18n.translate(line).encode("utf-8") + b"<!--/pg-open-->"
+    body = raw if raw is not None else gzip.decompress(gz)
+    m = OPEN_RE.search(body)
+    if m:
+        if m.group(0) == new:
+            return raw, gz
+        return body[:m.start()] + new + body[m.end():], None
+    body = re.sub(rb'<a class="pg-open".*?</a>', b"", body, flags=re.S)
+    i = body.find(b"<main>")
+    i = i + len(b"<main>") if i >= 0 else 0
+    return body[:i] + new + body[i:], None
+
+
+def with_age(raw, gz, ts, before, lang="hr", href="", now=None, failed=False):
     """(raw, gz) of a stored page, with a line on top saying from when its data is, when that is more than AGE_NOTE_S
-    ago or before the last change made in the app (25.12.). A page inside the limit is returned untouched."""
+    ago or before the last change made in the app (25.12.). A page inside the limit is returned untouched. failed: the
+    last build of it did not succeed, so no new one is promised."""
     now = now or time.time()
     age = max(0, now - ts)
     if age < AGE_NOTE_S and not before:
@@ -601,12 +628,15 @@ def with_age(raw, gz, ts, before, lang="hr", href="", now=None):
     m = int(age // 60)
     ago = f"{m} min" if m < 120 else f"{m // 60} h"
     if before:
-        txt = (f"This copy is from {at}, before the last change you made." if en else
+        txt = (f"This copy is from {at}, before the last change in the app." if en else
                f"Ova je kopija od {at}, prije zadnje promjene u aplikaciji.")
     else:
         txt = f"Data from {at} ({ago} ago)." if en else f"Podaci od {at} (prije {ago})."
     tail = (f'A newer page is being prepared: <a href="{esc(href)}">reload</a> in a moment.' if en else
             f'Novija se stranica priprema: <a href="{esc(href)}">učitaj ponovno</a> za koji trenutak.')
+    if failed:
+        tail = ("The last attempt to prepare a newer page failed; the app keeps trying." if en else
+                "Zadnji pokušaj da se složi novija stranica nije uspio; aplikacija pokušava ponovno.")
     note = (f'<p id=pc-age translate=no style="margin:0 0 12px;font-size:14px;color:var(--mut)">{txt} {tail}</p>').encode()
     body = raw if raw is not None else gzip.decompress(gz)
     i = body.find(b"<main>")
@@ -910,7 +940,11 @@ class Handler(BaseHTTPRequestHandler):
         with mem.watch("POST " + urlsplit(self.path).path):
             if self._asistent_gate():
                 return None
-            return self._do_post()
+            try:
+                return self._do_post()
+            finally:
+                if self._promjena:   # 25.12.: it raised before any answer, maybe after the change was saved
+                    self._zaboravi(500)
 
     def _do_get(self):
         self._index = False   # every page is noindex unless it is one of the public, indexable ones
@@ -1526,6 +1560,7 @@ class Handler(BaseHTTPRequestHandler):
         # 25.12.: every copy below is made from this one page and carries its time (pagecache.derive): it is never
         # answered for a newer page, and its age is the age of the data, not of the copying
         ts = pagecache.served()[0]
+        failed = pagecache.failing(key)
         # 14.12. (val 2, spoji-trziste): a part for friends and above is cut out first, for every role below a friend
         # (an unknown role too: denied by default). The key carries it, so every copy made below (English, noadm,
         # noown, nofree) is this role group's own and none is served across roles.
@@ -1543,10 +1578,14 @@ class Handler(BaseHTTPRequestHandler):
         elif AUTH and not _owner(self.user):   # 25.11.: an admin who is not the owner: without the own-only parts
             code, raw, gz = pagecache.derive(key + (self.lang, "noown"), ts, lambda c=code, r=raw, g=gz: _no_owner(c, r, g))
         if AUTH and path == "/pregled" and self.role != "osnovni":   # 1.12.: the plans line only for the free role
-            code, raw, gz = pagecache.derive(key + (self.lang, self.role, "nofree"), ts,
+            # 25.12.: the owner's copy apart from another admin's (their role is the same, their parts are not)
+            code, raw, gz = pagecache.derive(key + (self.lang, self.role, _owner(self.user), "nofree"), ts,
                                              lambda c=code, r=raw, g=gz: _no_free(c, r, g))
         if code == 200:
-            raw, gz = with_age(raw, gz, *pagecache.served(), lang=self.lang, href=self.path)
+            ts, before = pagecache.served()
+            if path == "/pregled":
+                raw, gz = with_open_real(raw, gz)
+            raw, gz = with_age(raw, gz, ts, before, lang=self.lang, href=self.path, failed=failed)
         self._send(code, raw, gz=gz, translated=True)
 
     EXPORTABLE = ("kol.db", "strat.db", "shadow.db", "paper.db", "hype.db", "league.db", "wallets.db", "tg.db", "market.db",

@@ -190,9 +190,13 @@ def hype(path, now=None):
         out["chain"] = n
         # 25.12. (brzina): the token page reads one token's trades; without this it walks the whole window. Built here,
         # at night and by the job that already writes this file, never in the webhook thread
+        # (the writers wait for it: kol/chainwatch spools an event after 10 s; the log says how long it took)
         try:
+            t0 = time.time()
             con.execute("CREATE INDEX IF NOT EXISTS chain_trades_mint ON chain_trades (mint, ts)")
             con.commit()
+            if time.time() - t0 > 1:
+                print(f"čišćenje hype.db: indeks po tokenu napravljen za {time.time() - t0:.1f} s", flush=True)
         except sqlite3.OperationalError as e:
             if "no such table" not in str(e):
                 print(f"čišćenje hype.db: indeks po tokenu nije napravljen ({e}), sve ostalo radi", flush=True)

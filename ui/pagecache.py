@@ -16,7 +16,9 @@ the new one is built in the background.
   - a POST drops the small pages and only marks the main ones as "from before the change" (changed()): they are served
     with that said on them and rebuilt behind. clear() still forgets everything in memory (the kill switch uses it);
   - a slow page is not rebuilt more often than SLOW_X times its own build time, and nobody's page waits for a child
-    build of another page (two separate slots);
+    build of another page (two separate slots; a build counts as running only once it has its slot, so a visitor
+    without a copy never joins one that is still queued);
+  - a build that keeps failing is said on the page (failing()) and reported (ops/sentry), because the old copy hides it;
   - warm() with idle_s builds a view only while somebody looks at it, or once per idle_s when its data changed.
 """
 import gzip
@@ -34,6 +36,9 @@ SLOW_S = 2.0
 SLOW_X = 5              # a page that took longer than SLOW_S is fresh for this many times its build time ...
 SLOW_FRESH_MAX_S = 900  # ... at most this long
 RETRY_S = 60            # a background build that failed is not tried again before this
+ALERT_FAILS = 3         # this many failed builds in a row, with no copy younger than ALERT_AGE_S, are reported ...
+ALERT_AGE_S = 3600
+ALERT_EVERY_S = 6 * 3600   # ... again only after this long
 LOOK_S = 900            # "somebody is looking": a visit in the last 15 minutes
 _data = os.environ.get("DATA_DIR")
 SNAP_DIR = os.environ.get("UI_SNAP_DIR") or (os.path.join(_data, "pagecache") if _data else "")
@@ -53,6 +58,8 @@ _child_slots = threading.BoundedSemaphore(1)   # 25.12.: a page built by a child
 _took = {}           # key -> seconds of its last build
 _failed = {}         # key -> time of its last failed background build
 _from_disk = set()   # keys whose copy came from the disk (an earlier process, maybe older code): refreshed when opened
+_fails = {}          # key -> failed builds in a row (0 = the last one was good)
+_alerted = {}        # key -> time of the last report about it
 _looked = {}         # key -> last time a person opened it
 _served = threading.local()
 _busy = set()        # keys being rendered in the background
@@ -73,8 +80,56 @@ def trim():
     mem.trim()
 
 
+def _fail(key, why):
+    """A build gave no new page: remembered, and reported when it repeats and people already see an old copy (25.12.:
+    the copy is served for days, so without this a broken page would only be a line in the log)."""
+    now = time.time()
+    with _lock:
+        _failed[key] = now
+        n = _fails[key] = _fails.get(key, 0) + 1
+        hit = _store.get(key)
+    if not is_main(key):   # a wrong address of a small page (404) is nobody's outage
+        return
+    hit = hit or _load_snap(key, stale_ok=True)
+    age = now - hit[0] if hit else None
+    with _lock:
+        if n < ALERT_FAILS or (age is not None and age < ALERT_AGE_S) or now - _alerted.get(key, 0) < ALERT_EVERY_S:
+            return
+        _alerted[key] = now
+    view = key[0] + (f"?{key[1]}" if key[1] else "")
+    text = (f"stranica {view} nije se uspjela složiti {n} puta zaredom, "
+            + (f"korisnici vide kopiju staru {age / 3600:.1f} h" if hit else "kopije nema") + f" ({why})")
+    print(f"pagecache UPOZORENJE: {text}", flush=True)
+    try:
+        from ops import sentry
+        sentry.message(text, level="error", where="ui.pagecache")
+    except Exception:  # noqa: BLE001 - the log line is there anyway
+        pass
+
+
+def failing(key):
+    """The last build of `key` failed (or could not start): the copy being served has no newer one on its way yet."""
+    with _lock:
+        return bool(_fails.get(key))
+
+
 def _render(key, build, light=False, child=False):
-    """Render once even when several threads ask at the same moment (0.5 CPU can't afford doing it twice)."""
+    """Render once even when several threads ask at the same moment (0.5 CPU can't afford doing it twice). child: the
+    slot is taken first and the build is announced only then, so nobody waits for one that is itself only waiting."""
+    if not child:
+        return _once(key, build, light)
+    with _lock:
+        before = _store.get(key)
+    with _child_slots:
+        with _lock:
+            hit = _store.get(key)
+            new = hit is not None and hit is not before and key not in _from_disk
+        if new and not _before_change(key, hit[0]):   # a visitor built it while this one was queued
+            return hit
+        return _once(key, build, light=True)
+
+
+def _once(key, build, light=False):
     with _lock:
         ev = _inflight.get(key)
         mine = ev is None
@@ -87,7 +142,7 @@ def _render(key, build, light=False, child=False):
         if hit:
             return hit
     try:
-        return _build(key, build, light, child)
+        return _build(key, build, light)
     finally:
         if mine:
             with _lock:
@@ -164,18 +219,19 @@ class _NoSlot:
         return False
 
 
-def _build(key, build, light=False, child=False):
+def _build(key, build, light=False):
     # light: the English copy of a cached page (a text walk that may wait for translations, 13.11.): it holds no rows,
-    # so it does not take the one build slot the heavy page builds share. child: the page is made by a child process
+    # so it does not take the one build slot the heavy page builds share. The same for a page made by a child process:
+    # _render already holds the child slot
     from ops import mem
-    with (_NoSlot() if light else _child_slots if child else _build_slots):
+    with (_NoSlot() if light else _build_slots):
         t0 = time.time()
         with mem.watch(key[0]):   # 20.11. (2): a build in the background (warm, refresh) is named too
             res = build()
         dt = time.time() - t0
     if isinstance(res, Old):
+        _fail(key, "poslužena je zadnja kopija")
         with _lock:
-            _failed[key] = time.time()
             hit = _store.get(key)
         hit = hit or _load_snap(key, stale_ok=True)
         if hit:
@@ -193,11 +249,12 @@ def _build(key, build, light=False, child=False):
         with _lock:
             _took[key] = dt
             _failed.pop(key, None)
+            _fails.pop(key, None)
+            _alerted.pop(key, None)
             _from_disk.discard(key)
         _keep(key, entry)
     elif code != 200:
-        with _lock:
-            _failed[key] = time.time()
+        _fail(key, f"kod {code}")
     return entry
 
 
@@ -216,7 +273,7 @@ def _keep(key, entry):
                 continue
             _store.pop(k, None)
             total -= len(v[3])
-        for d in (_took, _failed, _looked):   # only times, but one per address ever opened
+        for d in (_took, _failed, _fails, _alerted, _looked):   # only times, but one per address ever opened
             if len(d) > 2000:
                 d.clear()
 
@@ -225,8 +282,7 @@ def _refresh(key, build, light=False, child=False):
     try:
         _render(key, build, light, child)
     except Exception as e:  # noqa: BLE001 - 5.11.: used to be silent, so a page could stay stale for days
-        with _lock:
-            _failed[key] = time.time()
+        _fail(key, type(e).__name__)
         print(f"pagecache: osvježavanje {key[0]} palo: {type(e).__name__}: {str(e)[:120]}", flush=True)
     finally:
         with _lock:
@@ -308,6 +364,8 @@ def get_bg(key, build, placeholder):
     the child, Cloudflare gave up at 100 s, and the UI process was meanwhile pushed past the memory watchdog."""
     hit = _find(key)
     now = time.time()
+    if hit and now - hit[0] >= SNAP_MAX_S:   # 25.12.: the limit of the disk copies holds for one in memory too
+        hit = None
     if hit is None or _stale(key, hit, now):
         _start(key, build, child=True)
     if hit:
@@ -420,6 +478,7 @@ def warm(paths, build_for, every_s=None, skip_fresh_s=0, idle_s=None, data_chang
                     if _due(key, time.time(), skip_fresh_s, idle_s, data_changed):
                         _render(key, lambda p=p: build_for(p), child=True)
                 except Exception as e:  # noqa: BLE001
+                    _fail(key, type(e).__name__)
                     print(f"pagecache: priprema {key[0]} pala: {type(e).__name__}: {str(e)[:120]}", flush=True)
             if not every_s:
                 return

@@ -55,7 +55,7 @@ class Cache(unittest.TestCase):
 
     @staticmethod
     def forget():
-        for d in (pc._store, pc._took, pc._failed, pc._looked, pc._from_disk):
+        for d in (pc._store, pc._took, pc._failed, pc._fails, pc._alerted, pc._looked, pc._from_disk):
             d.clear()
 
     K = ("/glavna", "t=novi", None)
@@ -116,6 +116,69 @@ class Cache(unittest.TestCase):
             t0 = time.time()
             self.assertEqual(html(pc.get(("/mala", "", None), lambda: (200, b"evo"))), "evo")
             self.assertLess(time.time() - t0, 1)
+
+    def test_a_visitor_without_a_copy_does_not_join_a_queued_build(self):
+        """The warmer waits for its child slot behind another page (minutes): the visitor builds his page himself, and
+        the queued build then finds it done."""
+        child = []
+        with pc._child_slots:
+            t = threading.Thread(target=pc._render, args=(self.K, lambda: child.append(1) or (200, b"dijete")),
+                                 kwargs={"child": True}, daemon=True)
+            t.start()
+            time.sleep(0.1)
+            t0 = time.time()
+            self.assertEqual(html(pc.get(self.K, lambda: (200, b"evo"))), "evo")
+            self.assertLess(time.time() - t0, 1)
+        t.join(5)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(child, [])
+
+    def test_a_queued_build_still_runs_when_the_copy_is_from_before_the_change(self):
+        with pc._child_slots:
+            t = threading.Thread(target=pc._render, args=(self.K, lambda: (200, b"poslije")), kwargs={"child": True},
+                                 daemon=True)
+            t.start()
+            time.sleep(0.1)
+            pc.get(self.K, lambda: (200, b"prije"))
+            time.sleep(0.02)
+            pc.changed()
+        t.join(5)
+        self.assertEqual(gzip.decompress(pc._store[self.K][3]), b"poslije")
+
+    # ---- a build that fails ----
+
+    def test_a_failing_build_is_known_until_one_succeeds(self):
+        self.put(self.K, b"staro", age=5000)
+        self.assertFalse(pc.failing(self.K))
+        with mock.patch("builtins.print"):
+            pc._refresh(self.K, lambda: 1 / 0, child=True)
+        self.assertTrue(pc.failing(self.K))
+        self.assertEqual(html(pc.get(self.K, self.fail)), "staro")
+        pc._refresh(self.K, lambda: (200, b"novo"), child=True)
+        self.assertFalse(pc.failing(self.K))
+
+    def test_repeated_failures_behind_an_old_copy_are_reported_once(self):
+        with mock.patch("ops.sentry.message") as msg, mock.patch("builtins.print"):
+            self.put(self.K, b"mlado", age=600)
+            for _ in range(5):
+                pc._refresh(self.K, lambda: 1 / 0, child=True)
+            msg.assert_not_called()                                    # nobody sees really old data yet
+            self.put(self.K, b"staro", age=7200)
+            for _ in range(5):
+                pc._refresh(self.K, lambda: 1 / 0, child=True)
+            msg.assert_called_once()
+            self.assertIn("/glavna?t=novi", msg.call_args[0][0])
+            for _ in range(5):                                         # a wrong address is not an outage
+                pc.get(("/token/nema", "", None), lambda: (404, b"nema"))
+            msg.assert_called_once()
+
+    def test_a_copy_past_the_limit_is_not_served_from_memory_either(self):
+        k = ("/glavna", "", None)
+        self.put(k, b"prastaro", age=pc.SNAP_MAX_S + 60)
+        with mock.patch("builtins.print"):
+            code, raw, _ = pc.get_bg(k, lambda: 1 / 0, lambda: (503, b"slaze se"))
+            wait_for(lambda: not pc._busy)
+        self.assertEqual((code, raw), (503, b"slaze se"))
 
     def test_a_page_with_a_buy_button_has_a_limit(self):
         key = ("/token/x", "", None)
@@ -241,6 +304,72 @@ class Stranica(unittest.TestCase):
     def test_a_copy_from_before_the_change_says_so_even_when_young(self):
         raw, _ = run_ui.with_age(self.PAGE, None, 1000.0, True, now=1005.0)
         self.assertIn("prije zadnje promjene", raw.decode())
+        raw, _ = run_ui.with_age(self.PAGE, None, 1000.0, True, lang="en", now=1005.0)
+        self.assertNotIn(b"you made", raw)                                # it may have been somebody else
+
+    def test_a_failed_build_is_said_and_no_new_page_is_promised(self):
+        for lang, said, promise in (("hr", "nije uspio", "se priprema"), ("en", "failed", "being prepared")):
+            s = run_ui.with_age(self.PAGE, None, 1000.0, False, lang=lang, now=9000.0, failed=True)[0].decode()
+            self.assertIn(said, s)
+            self.assertNotIn(promise, s)
+
+    # ---- open real money on a stored /pregled ----
+
+    def trade_db(self, d, rows):
+        p = os.path.join(d, "trade.db")
+        con = sqlite3.connect(p)
+        con.execute("CREATE TABLE IF NOT EXISTS positions (mode TEXT, status TEXT, sol_in REAL)")
+        con.execute("DELETE FROM positions")
+        con.executemany("INSERT INTO positions VALUES ('live', ?, 0.1)", [(r,) for r in rows])
+        con.commit()
+        con.close()
+        return p
+
+    def test_the_open_money_line_is_read_on_every_view(self):
+        from trade import settings
+        from ui import i18n, pocetna
+        stored = b"<main><!--pg-open--><!--/pg-open--><p>ostalo</p></main>"
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(settings, "DB", self.trade_db(d, ["open"])):
+            got = run_ui.with_open_real(None, gzip.compress(stored))[0]   # opened in the background since the copy
+            self.assertIn("Otvoreno pravim novcem: 1 pozicija", got.decode())
+            self.assertEqual(run_ui.with_open_real(got, None), (got, None))
+            old = b"<main><h1>x</h1>" + str(pocetna.open_real_line((2, 0.2))).encode() + b"</main>"
+            fixed = run_ui.with_open_real(None, gzip.compress(old))[0].decode()   # saved before the marks existed
+            self.assertEqual(fixed.count("Otvoreno pravim novcem"), 1)
+            self.assertIn("1 pozicija", fixed)
+            tok = i18n.LANG.set("en")
+            try:
+                self.assertIn("Open with real money: positions: 1, total 0,100".encode(), run_ui.with_open_real(stored, None)[0])
+                self.assertIn("<!--pg-open-->", i18n.translate(stored.decode()))
+            finally:
+                i18n.LANG.reset(tok)
+            self.trade_db(d, ["closed"])                                  # the stop closed it, no click
+            self.assertNotIn(b"Otvoreno pravim novcem", run_ui.with_open_real(got, None)[0])
+            gz = gzip.compress(stored)
+            self.assertEqual(run_ui.with_open_real(None, gz), (None, gz))         # nothing to change: untouched
+        with mock.patch.object(settings, "DB", "/nema/trade.db"):
+            self.assertEqual(run_ui.with_open_real(got, None), (got, None))       # unreadable: the stored line stays
+
+    def test_pregled_has_the_place_for_the_money_line(self):
+        import inspect
+        from ui import pocetna
+        self.assertIn("<!--pg-open-->", inspect.getsource(pocetna.page))
+        src = inspect.getsource(run_ui.Handler._do_get)
+        self.assertIn("with_open_real", src)
+        self.assertIn('_owner(self.user), "nofree"', src)   # the owner's copy is never another admin's
+
+    def test_a_post_that_crashes_still_marks_the_pages(self):
+        h = run_ui.Handler.__new__(run_ui.Handler)
+        h.path = "/paper/izlaz"
+
+        def boom():
+            h._promjena = "/paper/izlaz"
+            raise RuntimeError("nakon spremanja")
+        with mock.patch.object(pc, "changed") as ch, mock.patch.object(h, "_asistent_gate", return_value=False), \
+                mock.patch.object(h, "_do_post", side_effect=boom):
+            self.assertRaises(RuntimeError, h.do_POST)
+        ch.assert_called_once_with(main=True)
 
     def test_roads_to_one_view_share_one_copy(self):
         c = run_ui.canon
@@ -256,6 +385,7 @@ class Stranica(unittest.TestCase):
             self.assertEqual(run_ui.canon(path, query), query)
 
     def test_money_pages_are_never_a_stored_view(self):
+        """/pregled is stored; its one line about real money is not (test_the_open_money_line_is_read_on_every_view)."""
         for path, _q in run_ui.MAIN_VIEWS:
             self.assertFalse(path.startswith(("/pravi-trade", "/paper", "/token/")), path)
         self.assertIsNone(run_ui.route("/pravi-trade", {}))              # not a cached route at all

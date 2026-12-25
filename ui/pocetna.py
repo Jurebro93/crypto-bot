@@ -47,11 +47,11 @@ CSS = """<style>
 </style>"""
 
 
-def _ro(path):
+def _ro(path, timeout=5):
     if not path or not os.path.exists(path) or not os.path.getsize(path):
         return None
     try:
-        return sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        return sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=timeout)
     except sqlite3.Error:
         return None
 
@@ -1098,7 +1098,7 @@ def open_real(path=None):
             path = settings.DB
         except Exception:  # noqa: BLE001
             return None
-    con = _ro(path)
+    con = _ro(path, timeout=1)   # 25.12.: read on every view of Pregled, never a long wait
     if con is None:
         return None
     try:
@@ -1293,7 +1293,8 @@ def page(qs=None, now=None):
     from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R
     now = now or time.time()
     t = now
-    risk = _safe("otvoreno", open_real_line) or ""
+    # 25.12.: between marks, because run_ui.with_open_real puts the current line there on every view of a stored page
+    risk = f'<!--pg-open-->{_safe("otvoreno", open_real_line) or ""}<!--/pg-open-->'
     btc = _safe("bitcoin u minuti", lambda: btc_blok(now)) or ""
     four = _safe("četiri", H.cetiri_links) or ""
     tri, tri_calls = _safe("tri bloka", lambda: trio(now)) or ("", [])
