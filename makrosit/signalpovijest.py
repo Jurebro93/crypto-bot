@@ -18,7 +18,7 @@
   flow      two more questions, one sample a day against the basket's next 24 h (rank correlation, the same two parts): the
             takers' net share of the last 24 h, and how far the price is from the most traded price of 7 days
 What it can see (measured 25.12.2026. by adding a made-up effect, 100 tries a sign; found = "yes" or
-"part"): 2 points in a day after 1 h signs in nine tries of ten or more; 3 points in 3 days after 4 h signs only in one try of
+"part"): 2 points in a day after 1 h signs of BTC and SOL in nine tries of ten or more (the memecoins have fewer cases, much less often); 3 points in 3 days after 4 h signs only in one try of
 twelve to two of five, 5 points there in two of five to nineteen of twenty.
 So "no" often misses even a clear difference and never means "no effect".
 With this many comparisons one can still pass by chance.
