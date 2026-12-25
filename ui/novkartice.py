@@ -350,11 +350,18 @@ def timeline(j):
     return out + '</div>'
 
 
+def _ime(tok, sym):
+    """25.12.: the attributes and the text of a token's link: the short address stands in its description."""
+    from ui import novgraf
+    n = str(sym or short(tok))
+    return "translate=no" + novgraf.opis(tok, n), rd.h(n)
+
+
 def _jump_li(j):
     from ui import novjasno as J
     tok = str(j.get("token") or "")
-    sym = rd.h(j.get("symbol") or short(tok))
-    name = f'<a href="/token/{quote(tok)}" translate=no>{sym}</a>' if tok else sym
+    opis, sym = _ime(tok, j.get("symbol"))
+    name = f'<a href="/token/{quote(tok)}" {opis}>{sym}</a>' if tok else sym
     tier = TIER_HR.get(j.get("tier"))
     head = (f'<div class=nk-jh><span class=nk-jn>{name}'
             + (f' <span class=nk-tier>{rd.h(tier)}</span>' if tier else "")
@@ -448,6 +455,10 @@ def more_html(g, s, now=None):
                      + '</dl>')
     # 25.12.: a token that looks staged is on no list; the figures above still count it
     shown = _pick(zdravlje.bez(js, lambda j: j.get("token")))
+    zadnji = zdravlje.bez(((s.get("follow") or {}).get("last") or ()), lambda x: x[1])
+    from imenik import citaj      # 25.12.: the tokens the jumps and our copies hold no name for
+    imena = citaj.simboli([j.get("token") for j in shown if not j.get("symbol")] + [x[1] for x in zadnji if not x[0]])
+    shown = [dict(j, symbol=j.get("symbol") or imena.get(j.get("token"))) for j in shown]
     if shown:
         parts.append('<p class=nk-leg><span class="nk-tl-m nk-tl-b"></span> kupnja <span class=nk-lj></span> skok '
                      '<span class="nk-tl-m nk-tl-p"></span> vrh <span class="nk-tl-m nk-tl-s"></span> prva prodaja</p>'
@@ -460,11 +471,10 @@ def more_html(g, s, now=None):
         parts.append('<p class=nk-tag>Pojedinačni skokovi još nisu spremljeni za ovaj novčanik.</p>')
     f = s.get("follow")
     ft = f'<p class=nk-fw>{rd.h(_follow_txt(f))}</p>'
-    zadnji = zdravlje.bez((f or {}).get("last") or (), lambda x: x[1])
     if zadnji:
         ft += '<p class=nk-fl>' + " ".join(
-            f'<a href="/token/{quote(str(tok or ""))}" translate=no>{rd.h(sym or short(tok))}</a> '
-            f'<span class="{rd.tone(net)}">{rd.h(rd.pct(net, 0, sign=True, frac=True))}</span>'
+            '<a href="/token/{}" {}>{}</a> '.format(quote(str(tok or "")), *_ime(tok, sym or imena.get(tok)))
+            + f'<span class="{rd.tone(net)}">{rd.h(rd.pct(net, 0, sign=True, frac=True))}</span>'
             for sym, tok, net, _ts in zadnji) + '</p>'
     parts.append(ft)
     last = s.get("last")

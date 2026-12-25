@@ -333,10 +333,13 @@ def upravo_html(items, now):
     if not items:
         return ""
     newest = max(b["last_ts"] for b in items)
+    from ui import novgraf
+    from imenik import citaj      # 25.12.: the tokens our own lists hold no name for
+    imena = citaj.simboli([b["mint"] for b in items if not b["symbol"]])
     rows = []
     for b in items:
-        sym = b["symbol"] or _short(b["mint"])
-        rows.append(R.row(R.raw(f'<span translate=no>{R.h(sym)}</span>'), reason=_buy_reason(b),
+        sym = b["symbol"] or imena.get(b["mint"]) or _short(b["mint"])
+        rows.append(R.row(R.raw(f'<span translate=no{novgraf.opis(b["mint"], sym)}>{R.h(sym)}</span>'), reason=_buy_reason(b),
                           value=_mcap_cell(b),
                           sub=R.raw(ago_html(b["last_ts"], now)), href=f"/token/{quote(b['mint'])}"))
     return _block("Upravo sada", "Kupnje praćenih novčanika, zadnjih 6 h", "najnovija", newest, WINDOW_BUYS_S, now, R.rows(rows),

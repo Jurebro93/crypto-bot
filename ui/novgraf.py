@@ -33,6 +33,7 @@ CSS = """<style>
 .ng-s{font-size:15px;color:var(--mut);margin:4px 0 0;line-height:1.4}.ng-s span+span{margin-left:.35em}
 .ng-n{display:inline-flex;align-items:center;gap:9px;max-width:100%;min-width:0;vertical-align:top}
 .ng-n>.nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ng-n>.ad{flex:none;font-size:13px;font-weight:400;color:var(--mut)}
 .ng-b{display:grid;grid-template-columns:26px minmax(0,7.5em) minmax(40px,1fr) auto;column-gap:10px;margin:12px 0 0;padding:0;list-style:none}
 .ng-b>li{display:contents}
 .ng-r{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;min-height:40px;color:var(--fg);text-decoration:none;font-size:15px}
@@ -83,9 +84,11 @@ def _sol(v, sign=True):
 
 
 def znak(mint, sym="", size=26):
-    """Ikona tokena (ui/tokenicons.znak: slika samo kad je već na našem disku); bez nje krug sa slovima."""
+    """Ikona tokena (ui/tokenicons.znak: slika samo kad je već na našem disku); bez nje krug sa slovima.
+    Token koji stoji pod adresom (ime ne znamo ili je kopija poznatog coina) nema ni sliku: ona bi ga predstavila."""
     from ui import tokenicons
-    return tokenicons.znak(mint, sym, size)
+    from ui.html import short
+    return tokenicons.znak(mint, sym, size, slika=sym != short(mint))
 
 
 def _ime(mint, imena):
@@ -93,10 +96,20 @@ def _ime(mint, imena):
     return (imena or {}).get(mint) or short(mint)
 
 
+def opis(mint, n):
+    """25.12.: atributi elementa s imenom tokena: ime i kratka adresa kao opis na računalu, da se kopija ne zamijeni za
+    original. data-ime: ime je tuđi tekst, prijevod stranice ga ne dira (ui/i18n)."""
+    from ui.html import short
+    a = short(mint)
+    return f' data-ime title="{rd.h(n if n == a else f"{n} · {a}")}"'
+
+
 def ime_html(mint, imena):
-    """Ikona i ime tokena kao jedan komad za ui/redak.row."""
+    """Ikona, ime i kratka adresa tokena kao jedan komad za ui/redak.row."""
+    from ui.html import short
     n = _ime(mint, imena)
-    return rd.raw(f'<span class=ng-n>{znak(mint, n)}<span class=nm translate=no>{rd.h(n)}</span></span>')
+    adr = f'<span class=ad>{rd.h(short(mint))}</span>' if n != short(mint) else ""
+    return rd.raw(f'<span class=ng-n{opis(mint, n)}>{znak(mint, n)}<span class=nm translate=no>{rd.h(n)}</span>{adr}</span>')
 
 
 def najbolji_najgori(closed, skriti=()):
@@ -124,7 +137,7 @@ def po_tokenu(closed, imena, skriti=()):
         w = abs(v) / span * 100
         left = zero if v >= 0 else zero - w
         n, amount = _ime(p["mint"], imena), _sol(v)
-        out.append(f'<li><a class=ng-r href="/token/{quote(p["mint"])}">{znak(p["mint"], n)}'
+        out.append(f'<li><a class=ng-r{opis(p["mint"], n)} href="/token/{quote(p["mint"])}">{znak(p["mint"], n)}'
                    f'<span class=nm translate=no>{rd.h(n)}</span>'
                    f'<span class=ng-t aria-hidden=true><i{"" if v >= 0 else " class=n"} '
                    f'style="left:{left:.2f}%;width:{w:.2f}%"></i><u style="left:min({zero:.2f}%,100% - 1px)"></u></span>'
@@ -220,7 +233,7 @@ def _skok(s, imena):
         facts.append(f"izvukao {_sol(out, False)}")
     if net is not None and s.get("rez_dio"):
         facts.append("rezultat od prodanog dijela" if s["rez_dio"] == "prodano" else "rezultat za dio s poznatom kupnjom")
-    return (f'<li><a href="/token/{quote(mint)}"><div class=h><span class=ng-n>{znak(mint, name)}'
+    return (f'<li><a{opis(mint, name)} href="/token/{quote(mint)}"><div class=h><span class=ng-n>{znak(mint, name)}'
             f'<span class=nm translate=no>{rd.h(name)}</span><span class=d>{rd.h(walletchart.day(s.get("t0")))}</span></span>'
             f'{right}</div>{K.timeline(dict(j, res_sol=None))}'
             + (f'<div class=f>{rd.h(" · ".join(facts))}</div>' if facts else "") + '</a></li>')

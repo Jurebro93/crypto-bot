@@ -5,7 +5,8 @@ daily fit a process kept the fit's memory for good (Python does not hand it back
 process that ends and gives its memory back; this process only keeps the clock. Same commands, same times:
 
   exits_rb run_exits.py rollback every exits/config.json rollback_every_h hours: a losing exit profile goes back fast
-  market  run_market.py collect every MARKET_EVERY_MIN minutes (default 60); light (no heavy lock, 9.11.)
+  market  run_market.py collect every MARKET_EVERY_MIN minutes (default 60); light (no heavy lock, 9.11.);
+                                then the names and icons of tokens for the app (imenik/, 25.12.)
   usage   run_usage.py tick     every USAGE_EVERY_MIN minutes (default 15); light (no heavy lock, 9.11.)
   makrosit run_makro.py tick    every MAKRO_SIT_EVERY_MIN minutes (default 60): macro situation sources; light
   makrosit_ws run_makro.py ws   always on (restarted when it exits): Binance / Bybit liquidation websockets; light

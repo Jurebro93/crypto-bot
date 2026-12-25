@@ -3599,6 +3599,12 @@ def _live_liq(tok):
         return None
 
 
+def _novi_id(orders):
+    """A number no waiting order has. Two orders of the same millisecond shared one until 25.12.: the first to be done
+    or cancelled took the other with it."""
+    return max([int(time.time() * 1000)] + [int(o.get("id") or 0) + 1 for o in orders])
+
+
 def _dca_orders(tcon):
     return list(settings.raw(tcon).get("dca_orders") or [])
 
@@ -3679,7 +3685,7 @@ def _post_dca(con, tcon, form, user):
         orders = _dca_orders(tcon)
         if len([o for o in orders if o.get("token") == tok]) >= DCA_MAX and "dca_max" not in {k for k, _t in over}:
             raise ValueError(f"najviše {DCA_MAX} DCA naloga po poziciji")
-        o = {"id": int(time.time() * 1000), "token": tok, "sym": sym, "mc": round(lvl, 2), "sol": sol,
+        o = {"id": _novi_id(orders), "token": tok, "sym": sym, "mc": round(lvl, 2), "sol": sol,
              "txt": (form.get("lvl") or "").strip(), "made": int(time.time())}
         if over:
             o["override"] = sorted({k for k, _t in over})
@@ -3844,7 +3850,7 @@ def _post_limit(con, tcon, form, user):
         orders = _limit_orders(tcon)
         if len(orders) >= LIMIT_MAX and "orders_max" not in {k for k, _t in over}:
             raise ValueError(f"najviše {LIMIT_MAX} naloga za kupnju odjednom")
-        o = {"id": int(time.time() * 1000), "token": token, "sym": sym, "mc": round(lvl, 2), "sol": sol,
+        o = {"id": _novi_id(orders), "token": token, "sym": sym, "mc": round(lvl, 2), "sol": sol,
              "exit": ex, "tp": tp, "sl": sl, "made": now, "until": now + LIMIT_HOURS * 3600,
              "mc_made": round(now_mc or mcap or 0, 2), "trail": trail, "time": tmin}
         if over:

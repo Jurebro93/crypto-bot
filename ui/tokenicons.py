@@ -17,6 +17,7 @@ Only https on port 443 (certificate checked), never a private address, at most M
 deploy_wait.py serves the cached files (or the placeholder) during a deploy without fetching anything (cached()).
 """
 import hashlib
+import http.client
 import io
 import ipaddress
 import json
@@ -112,13 +113,13 @@ def na_disku(mint):
         return False
 
 
-def znak(mint, sym="", size=28):
+def znak(mint, sym="", size=28, slika=True):
     """A token's sign for a list row: a circle with its initials, and our own icon on top only when it is on the disk.
     Decoration (the name stands next to it), so screen readers skip it. Never fetches and never makes the browser ask
-    for an icon we would have to fetch."""
+    for an icon we would have to fetch. slika=False: only the circle."""
     s = int(size)
     c = COLORS[int(hashlib.sha1(str(mint).encode()).hexdigest(), 16) % len(COLORS)]
-    pic = img(mint, s, "position:absolute;inset:0;border-radius:50%") if na_disku(mint) else ""
+    pic = img(mint, s, "position:absolute;inset:0;border-radius:50%") if slika and na_disku(mint) else ""
     return (f'<span class=tkz aria-hidden=true translate=no style="position:relative;display:inline-flex;flex:none;'
             f'align-items:center;justify-content:center;width:{s}px;height:{s}px;border-radius:50%;background:{c};'
             f'color:#fff;font-size:{max(9, round(s * .38))}px;font-weight:700;line-height:1;vertical-align:middle">'
@@ -161,11 +162,92 @@ class _CheckRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_opener = urllib.request.build_opener(_CheckRedirects)
+class _Rok:
+    """The connections of one fetch, so that the whole of it can be ended from outside: a socket's own timeout is per
+    read, and a host that sends one byte a second never reaches it (headers and the TLS greeting included)."""
+
+    def __init__(self):
+        self.brava, self.veze, self.gotovo = threading.Lock(), [], False
+
+    def dodaj(self, s):
+        """A second handle on the connection: wrapping it in TLS takes the first one away."""
+        with self.brava:
+            if self.gotovo:
+                s.close()
+                raise OSError("the fetch has ended")
+            self.veze.append(s.dup())
+
+    def zavrsi(self):
+        with self.brava:
+            self.gotovo = True
+            for s in self.veze:
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                s.close()
+            self.veze = []
+
+
+_nit = threading.local()
+
+
+def _otvori(address, *a, **kw):
+    s = socket.create_connection(address, *a, **kw)
+    rok = getattr(_nit, "rok", None)
+    if rok is not None:
+        rok.dodaj(s)
+    return s
+
+
+def _spoji(address, *a, **kw):
+    """_otvori, but only to a public address: a name may resolve differently after _safe() looked."""
+    s = _otvori(address, *a, **kw)
+    ip = ipaddress.ip_address(s.getpeername()[0].split("%")[0])
+    if not ip.is_global or ip.is_multicast:
+        s.close()
+        raise OSError("not a public address")
+    return s
+
+
+class _Veza(http.client.HTTPSConnection):
+    def connect(self):
+        self._create_connection = _otvori if self._tunnel_host else _spoji   # behind a proxy the first hop is the proxy itself
+        super().connect()
+
+
+class _SamoJavno(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_Veza, req, context=self._context)
+
+
+_opener = urllib.request.build_opener(_CheckRedirects, _SamoJavno)
 
 
 def _get(u, accept="image/avif,image/webp,image/png,image/jpeg,image/gif,*/*;q=0.5", cap=MAX_IN, timeout=TIMEOUT_S):
-    """Body bytes of an https link (None on any failure, an unsafe link or a body bigger than cap)."""
+    """Body bytes of an https link (None on any failure, an unsafe link, a body bigger than cap or when the whole of it,
+    from the name look-up to the last byte, takes more than 2 x timeout + 1 s)."""
+    rok, ishod = _Rok(), {}
+
+    def radi():
+        _nit.rok = rok
+        try:
+            ishod["body"] = _dohvati(u, accept, cap, timeout)
+        except BaseException as e:  # noqa: BLE001 - raised again below, in the caller's thread
+            ishod["greska"] = e
+    t = threading.Thread(target=radi, name="ikona", daemon=True)
+    t.start()
+    t.join(2 * timeout + 1)
+    kasni = t.is_alive()
+    rok.zavrsi()
+    if kasni:
+        return None
+    if "greska" in ishod:
+        raise ishod["greska"]
+    return ishod.get("body")
+
+
+def _dohvati(u, accept, cap, timeout):
     if not _safe(u):
         return None
     req = urllib.request.Request(u, headers={"User-Agent": UA, "Accept": accept})
@@ -173,8 +255,15 @@ def _get(u, accept="image/avif,image/webp,image/png,image/jpeg,image/gif,*/*;q=0
         with _opener.open(req, timeout=timeout) as r:
             if r.status != 200:
                 return None
-            body = r.read(cap + 1)
-    except (OSError, ValueError, urllib.error.URLError):
+            body, kraj = b"", time.monotonic() + 2 * timeout   # the socket's timeout is per read: a slow drip ends here
+            while len(body) <= cap:
+                part = r.read1(min(65536, cap + 1 - len(body)))
+                if not part:
+                    break
+                body += part
+                if time.monotonic() > kraj:
+                    return None
+    except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException):
         return None
     return body if 0 < len(body) <= cap else None
 
@@ -216,6 +305,9 @@ def ipfs_candidates(u):
     return uniq
 
 
+FORMATI = ("PNG", "JPEG", "WEBP", "GIF", "AVIF", "BMP", "ICO")   # what we decode of a stranger's file (no EPS, no PDF ...)
+
+
 def to_webp(raw):
     """Square PX x PX webp of an image (first frame of a GIF); None when it is not an image Pillow reads."""
     try:
@@ -223,7 +315,8 @@ def to_webp(raw):
     except ImportError:
         return None
     try:
-        im = Image.open(io.BytesIO(raw))   # reads the header only: the size is known before anything is decoded
+        Image.init()
+        im = Image.open(io.BytesIO(raw), formats=[f for f in FORMATI if f in Image.OPEN])   # reads the header only: the size is known before anything is decoded
         if im.width * im.height > MAX_PIXELS:   # a decompression bomb or a poster: next source, memory stays free
             return None
         if im.format == "JPEG":
@@ -274,6 +367,35 @@ def _dexscreener(mint):
     except ValueError:
         pass
     return "", ""
+
+
+def iz_linka(link, budzet_s=BUDGET_S):
+    """The webp of one icon link (an IPFS link on several gateways) or None; asks no search (imenik/posao.py). All of it
+    together within budzet_s (+ 1 s)."""
+    kraj = time.time() + budzet_s
+    for c in ipfs_candidates(link):
+        ostalo = kraj - time.time()
+        if ostalo < 1:
+            break
+        raw = _get(c, timeout=min(TIMEOUT_S, ostalo / 2))
+        out = to_webp(raw) if raw else None
+        if out:
+            return out
+    return None
+
+
+def spremi(mint, body):
+    """A ready webp into the store, counted under its size cap."""
+    if not MINT.fullmatch(str(mint or "")):
+        return False
+    fp, miss = _files(mint)
+    _write(fp, body)
+    _account(len(body))
+    try:
+        os.remove(miss)
+    except OSError:
+        pass
+    return True
 
 
 def fetch(mint, link="", sym=""):

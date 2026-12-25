@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Novčanici: imena i ikone tokena umjesto adresa",
+  "tekst": "Na stranicama i popisima novčanika u aplikaciji tokeni se sada zovu imenom i imaju ikonu, umjesto kratke adrese. Imena dolaze s Jupitera i dodaju se postupno, najprije za novčanike koje pratimo. Uz ime u popisu pozicija stoji i kratka adresa, jer svatko može dati svom tokenu tuđe ime. Token koji nosi oznaku poznatog coina, a ima drugu adresu, ostaje prikazan adresom.",
+  "naslov_en": "Wallets: token names and icons instead of addresses",
+  "tekst_en": "On the wallet pages and lists in the app, tokens now show their name and icon instead of a short address. The names come from Jupiter and are added step by step, first for the wallets we follow. In the list of positions the short address stands next to the name, because anyone can give a token someone else's name. A token that carries the ticker of a known coin but has another address is still shown by its address."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Vidi se koliko trguju obični ljudi",
   "tekst": "Na stranici tokena u aplikaciji sada piše koliki dio prometa rade obični ljudi. To je procjena, izvor je Jupiter. Ostatak nisu samo botovi, nego i trgovci koji izjednačuju cijene. Nizak udio je čest kod velikih memova, zato piše i kako token stoji prema drugima na našem popisu. Popis Najveći možeš poredati po tom udjelu. Kad smo dovoljno tradeova zadnjeg skoka pročitali, vidi se i koliko su trgovali novčanici koji izgledaju kao botovi, a koliko dugoročni vlasnici. Kad ne znamo, to i piše.",
   "naslov_en": "See how much ordinary people trade",

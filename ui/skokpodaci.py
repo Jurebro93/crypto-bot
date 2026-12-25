@@ -354,9 +354,10 @@ def _wallet(addr, now, limit, paths):
 
 # ---------- names ---------------------------------------------------------------------------------------------------
 
-def imena(mints, paths=None):
+def imena(mints, paths=None, imenik=True):
     """{mint: symbol} for at most NAMES_MAX mints, first answer wins: the page's own look-up (hype, rug, paper), the
-    jumps, the midcap list, the public coin list. A mint nobody knows is left out."""
+    jumps, the midcap list, the public coin list, and last what Jupiter told imenik/ (25.12.; imenik=False: without it).
+    A mint nobody knows is left out."""
     ms = [m for m in dict.fromkeys(mints or ()) if m][:NAMES_MAX]
     out = {}
     if not ms:
@@ -389,6 +390,10 @@ def imena(mints, paths=None):
     def coins():
         from ui import coins as K
         table(K.DB, "SELECT mint, symbol FROM coins WHERE mint IN ({q})")
-    for fn in (pages, lambda: table(_path(paths, "insajderi"), Q_NAMES), midcap, coins):
+
+    def jupiter():
+        from imenik import citaj
+        add(citaj.simboli([m for m in ms if m not in out]).items())
+    for fn in (pages, lambda: table(_path(paths, "insajderi"), Q_NAMES), midcap, coins) + ((jupiter,) if imenik else ()):
         _run(fn, None, "imena")
     return out

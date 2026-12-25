@@ -292,8 +292,9 @@ def _wallet_hero(ws, marks, now=None):
     foot = None
     lb = _last_buy(addr, now)
     if lb:
-        sym = _tok(lb["mint"], _syms_for([lb["mint"]]))
-        foot = rd.raw("<span>" + rd.cat("Zadnja kupnja: ", rd.raw("<b>"), sym, rd.raw("</b> "), rd.ago(lb["ts"], now),
+        sym = _tok(lb["mint"], _imena([lb["mint"]]))
+        foot = rd.raw("<span>" + rd.cat("Zadnja kupnja: ", rd.raw(f"<span translate=no{novgraf.opis(lb['mint'], sym)}><b>"), sym,
+                                         rd.raw("</b></span> "), rd.ago(lb["ts"], now),
                                          ", još drži" if not lb.get("sold") else f", prodao {rd.ago(lb['sold'], now)}")
                       + "</span>")
     return rd.hero(short(addr), why=why, label="Na vrhu liste", facts=facts, href=f"/wallet/{quote(addr)}", foot=foot)
@@ -1147,7 +1148,8 @@ def _wallet_sub(v, addr, w, sm, sk=None):
             found = [m_ for m_ in (sm.get("found_via") or "").split(",") if m_]
             fs = _imena(found)
             extra.append({"name": "Smart wallet iz hype skenera",
-                          "reason": "pronađen preko: " + (", ".join(_tok(m_, fs) for m_ in found) or rd.DASH),
+                          "reason": rd.cat("pronađen preko: ", rd.raw(   # names are never sent to the translator
+                              f'<span translate=no>{rd.h(", ".join(_tok(m_, fs) for m_ in found))}</span>') if found else rd.DASH),
                           "value": rd.num(sm.get("score")), "sub": "ocjena"})
         if sk:
             n_ = sum(sk.get(k_) or 0 for k_ in ("tokena_oba", "tokena_prije", "tokena_prodao"))
