@@ -33,9 +33,10 @@ OPET_D = (1, 7, 30, 90)          # a token Jupiter does not know; the same steps
 OBNOVI_S = 60 * D                # a known one is read again only in the room left in a request
 KRUG_S = 600                     # veliki/provjera.KRUG_S
 NOVCANIKA, SKUPI_S = 60, 25      # wallets looked through in a pass, at most this many seconds
+UDIO = (40, 12, 8)               # of these: followed, listed, scored; what one group does not need goes to the others
 GLEDAJ_S = (6 * 3600, D, 7 * D)  # a followed wallet's page again after this, a listed one's, another's
 POPIS_N, SKOK_N, TRADEOVA_MAX = 60, 60, 20000
-REDAKA_MAX = 60000               # the table stays small: past this nothing new is noted
+REDAKA_MAX = 60000               # the table stays small: past this the least needed rows make room
 IKONA_PROLAZ, IKONA_DAN, IKONA_S, IKONE_MB = 40, 600, 150, 20
 DISK_MIN = 2e9
 
@@ -121,15 +122,48 @@ def tokeni_novcanika(w, skriveni=()):
     return [(mj, ts, m) for m, (mj, ts) in out.items() if m not in skriveni]
 
 
-def skupi(con, now, stoperica=time.monotonic):
-    """Notes the unnamed mints of the wallets whose turn it is. Returns (wallets looked through, new mints)."""
-    from ui import pages, skokpodaci, tokenicons
+def _makni_ikonu(m):
+    from ui import tokenicons
+    try:
+        os.remove(tokenicons._files(m)[0])
+    except OSError:
+        pass
+
+
+def _oslobodi_redke(con):
+    """The table is full: a twentieth of it goes, the least important rows first (Jupiter's unknown ones count as less),
+    among equals the oldest trades. Returns the place of the last one removed: what is not better than it stays out."""
+    visak = con.execute("SELECT COUNT(*) FROM tokeni").fetchone()[0] - REDAKA_MAX + max(1, REDAKA_MAX // 20)
+    prag = None
+    for m, b, red, ts in con.execute("SELECT mint, ikona_b, prio + MIN(COALESCE(nema_n, 0), 3), vidjeno FROM tokeni "
+                                     "ORDER BY 3 DESC, vidjeno, mint LIMIT ?", (visak,)).fetchall():
+        if b:
+            _makni_ikonu(m)
+        con.execute("DELETE FROM tokeni WHERE mint=?", (m,))
+        prag = (red, -(ts or 0))
+    return prag
+
+
+def _na_redu(con, now):
+    """The wallets due now, mixed by UDIO: a long list of followed ones must not keep the others out for good."""
     gledano = dict(con.execute("SELECT novcanik, ts FROM gledano"))
-    red = sorted((g, gledano.get(w) or 0, w) for g, w in novcanici() if now - (gledano.get(w) or 0) >= GLEDAJ_S[g])
+    grupe = [[] for _ in UDIO]
+    for ts, g, w in sorted((gledano.get(w) or 0, g, w) for g, w in novcanici()):
+        if now - ts >= GLEDAJ_S[g]:
+            grupe[g].append(w)
+    red = [((i + 1) / UDIO[g], g, w) for g, ws in enumerate(grupe) for i, w in enumerate(ws)]
+    return [(g, w) for _, g, w in sorted(red)]
+
+
+def skupi(con, now, stoperica=time.monotonic):
+    """Notes the unnamed mints of the wallets whose turn it is. Returns (wallets looked through, new mints, wallets still
+    waiting)."""
+    from ui import pages, skokpodaci, tokenicons
+    red = _na_redu(con, now)
     skriveni = set(pages._namjesteni() or ())
-    puno = con.execute("SELECT COUNT(*) FROM tokeni").fetchone()[0] >= REDAKA_MAX
+    redaka, prag = con.execute("SELECT COUNT(*) FROM tokeni").fetchone()[0], None
     t0, pregledano, novih = stoperica(), 0, 0
-    for g, _ts, w in red[:NOVCANIKA]:
+    for g, w in red[:NOVCANIKA]:
         if stoperica() - t0 > SKUPI_S:
             break
         try:
@@ -150,13 +184,19 @@ def skupi(con, now, stoperica=time.monotonic):
                 con.execute("UPDATE tokeni SET prio=MIN(prio, ?), vidjeno=MAX(vidjeno, ?) WHERE mint=?", (prio, int(ts), m))
                 if not na_disku:           # the store let the picture go: its turn comes again
                     con.execute("UPDATE tokeni SET ikona_ts=NULL, ikona_b=0 WHERE mint=? AND ikona_ts < ?", (m, int(now - 7 * D)))
-            elif not puno:
+            else:
+                if redaka >= REDAKA_MAX:
+                    prag = _oslobodi_redke(con)
+                    redaka = con.execute("SELECT COUNT(*) FROM tokeni").fetchone()[0]
+                if prag and (prio, -int(ts)) >= prag:
+                    continue
+                redaka += 1
                 con.execute("INSERT INTO tokeni (mint, prio, vidjeno) VALUES (?,?,?)", (m, prio, int(ts)))
                 novih += 1
         con.execute("INSERT OR REPLACE INTO gledano VALUES (?,?)", (w, int(now)))
         con.commit()                       # no write lock while the next wallet is read
         pregledano += 1
-    return pregledano, novih
+    return pregledano, novih, len(red) - pregledano
 
 
 # ---------- 2. Jupiter ---------------------------------------------------------------------------------------------------
@@ -240,8 +280,10 @@ def _upisi(con, skup, odg, now):
                         (int(now), n + 1, int(now + OPET_D[min(n, len(OPET_D) - 1)] * D), m))
             continue
         ime = citaj.ocisti(t.get("name"), citaj.IME_MAX)
+        # a symbol drawn to look like another word: such a token gets no name at all, not even its long one
+        simbol = None if citaj.crtano(t.get("symbol")) else citaj.ocisti(t.get("symbol")) or citaj.ocisti(t.get("name"))
         con.execute("UPDATE tokeni SET stanje='ima', ts=?, nema_n=0, sljedece=?, simbol=?, ime=?, ikona=?, potvrden=? WHERE mint=?",
-                    (int(now), int(now + OBNOVI_S), citaj.ocisti(t.get("symbol")) or citaj.ocisti(t.get("name")), ime,
+                    (int(now), int(now + OBNOVI_S), simbol, ime,
                      _link(t.get("icon")), int(t.get("isVerified") is True), m))
     con.commit()
     return len(nadjeni), len(skup) - len(nadjeni)
@@ -286,20 +328,24 @@ def pitaj(con, now, dohvat=None, sat=time.time, spavaj=time.sleep):
 
 
 # ---------- 3. icons -----------------------------------------------------------------------------------------------------
-def _oslobodi(con, treba):
-    """Our own icons, the oldest first, out of the store until `treba` more bytes fit under IKONE_MB."""
-    from ui import tokenicons
-    zauzeto = con.execute("SELECT COALESCE(SUM(ikona_b), 0) FROM tokeni").fetchone()[0]
-    for m, b in con.execute("SELECT mint, ikona_b FROM tokeni WHERE ikona_b > 0 ORDER BY ikona_ts").fetchall():
-        if zauzeto + treba <= IKONE_MB * 1e6:
-            break
-        try:
-            os.remove(tokenicons._files(m)[0])
-        except OSError:
-            pass
-        con.execute("UPDATE tokeni SET ikona_b=0 WHERE mint=?", (m,))
-        zauzeto -= b
-    con.commit()
+def _oslobodi(con, treba, prio):
+    """Room for `treba` more bytes under IKONE_MB: our own icons out of the store, the least important first, then the
+    oldest, never one more important than `prio`. False (and nothing removed) when that is not enough."""
+    ima = con.execute("SELECT COALESCE(SUM(ikona_b), 0), COALESCE(SUM(CASE WHEN prio < ? THEN ikona_b END), 0) FROM tokeni",
+                      (prio,)).fetchone()
+    zauzeto, najvise = ima[0], IKONE_MB * 1e6
+    if ima[1] + max(treba, 1) > najvise:
+        return False
+    if zauzeto + treba > najvise:
+        for m, b in con.execute("SELECT mint, ikona_b FROM tokeni WHERE ikona_b > 0 AND prio >= ? "
+                                "ORDER BY prio DESC, ikona_ts", (prio,)).fetchall():
+            if zauzeto + treba <= najvise:
+                break
+            _makni_ikonu(m)
+            con.execute("UPDATE tokeni SET ikona_b=0 WHERE mint=?", (m,))
+            zauzeto -= b
+        con.commit()
+    return True
 
 
 def _slobodno():
@@ -316,8 +362,10 @@ def ikone(con, now, spavaj=time.sleep, stoperica=time.monotonic):
     if _slobodno() < DISK_MIN:
         return 0
     t0, stiglo, pokusaja, zn = stoperica(), 0, 0, citaj.poznati()
-    for m, link, sim, p, n in con.execute(
-            "SELECT mint, ikona, simbol, potvrden, ikona_n FROM tokeni WHERE ikona > '' AND ikona_ts IS NULL AND "
+    if zn is None:                         # without the known coins a copy cannot be told: next pass
+        return 0
+    for m, link, sim, p, n, prio in con.execute(
+            "SELECT mint, ikona, simbol, potvrden, ikona_n, prio FROM tokeni WHERE ikona > '' AND ikona_ts IS NULL AND "
             "ikona_sljedece <= ? ORDER BY prio, vidjeno DESC, mint LIMIT ?", (int(now), 4 * IKONA_PROLAZ)).fetchall():
         if pokusaja >= IKONA_PROLAZ or stoperica() - t0 > IKONA_S or _dnevno(con, "ikona", now) >= IKONA_DAN:
             break
@@ -330,13 +378,18 @@ def ikone(con, now, spavaj=time.sleep, stoperica=time.monotonic):
             con.execute("UPDATE tokeni SET ikona_sljedece=? WHERE mint=?", (int(now + 30 * D), m))
             con.commit()
             continue
+        if not _oslobodi(con, 0, prio):    # our share is full of more important ones; the rest of the list is no better
+            break
         if pokusaja:
             spavaj(2)
         pokusaja += 1
         _dnevno(con, "ikona", now, 1)
         slika = tokenicons.iz_linka(link)
         if slika:
-            _oslobodi(con, len(slika))
+            if not _oslobodi(con, len(slika), prio):
+                con.execute("UPDATE tokeni SET ikona_sljedece=? WHERE mint=?", (int(now + 7 * D), m))
+                con.commit()
+                break
             tokenicons.spremi(m, slika)
             con.execute("UPDATE tokeni SET ikona_ts=?, ikona_b=?, ikona_n=0 WHERE mint=?", (int(now), len(slika), m))
             stiglo += 1
@@ -353,13 +406,13 @@ def prolaz(now=None, log=print, dohvat=None):
     try:
         now = now or time.time()
         con = citaj.connect()
-        w, novih = skupi(con, now)
+        w, novih, zaostalo = skupi(con, now)
         r = pitaj(con, now, dohvat)
         n = ikone(con, now)
         ceka = con.execute("SELECT COUNT(*) FROM tokeni WHERE stanje='ceka'").fetchone()[0]
-        log(f"imena tokena: {w} novčanika pregledano, {novih} novih tokena; {r['zahtjeva']} upita, {r['ima']} poznatih, "
+        log(f"imena tokena: {w} novčanika pregledano, {zaostalo} čeka red, {novih} novih tokena; {r['zahtjeva']} upita, {r['ima']} poznatih, "
             f"{r['nema']} nepoznatih, {ceka} čeka; {n} ikona" + (f"; {r['stao']}" if r["stao"] else ""))
-        return dict(r, novcanika=w, novih=novih, ikona=n, ceka=ceka)
+        return dict(r, novcanika=w, zaostalo=zaostalo, novih=novih, ikona=n, ceka=ceka)
     except Exception as e:  # noqa: BLE001
         log(f"imena tokena: prolaz nije uspio: {type(e).__name__}: {e}"[:200])
         return None

@@ -84,9 +84,11 @@ def _sol(v, sign=True):
 
 
 def znak(mint, sym="", size=26):
-    """Ikona tokena (ui/tokenicons.znak: slika samo kad je već na našem disku); bez nje krug sa slovima."""
+    """Ikona tokena (ui/tokenicons.znak: slika samo kad je već na našem disku); bez nje krug sa slovima.
+    Token koji stoji pod adresom (ime ne znamo ili je kopija poznatog coina) nema ni sliku: ona bi ga predstavila."""
     from ui import tokenicons
-    return tokenicons.znak(mint, sym, size)
+    from ui.html import short
+    return tokenicons.znak(mint, sym, size, slika=sym != short(mint))
 
 
 def _ime(mint, imena):

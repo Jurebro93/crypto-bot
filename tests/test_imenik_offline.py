@@ -5,11 +5,13 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import sys
 import tempfile
 import unittest
 import urllib.error
+import urllib.request
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,6 +35,10 @@ def png(color=(200, 30, 60)):
     b = io.BytesIO()
     Image.new("RGB", (300, 200), color).save(b, "PNG")
     return b.getvalue()
+
+
+PRAVI_POZNATI = citaj.poznati
+PRAVA_VEZA = socket.create_connection
 
 
 class Base(unittest.TestCase):
@@ -96,6 +102,24 @@ class Imena(unittest.TestCase):
                   "Provjereno", "Ostali tokeni", "otvoreno", "Admin", "$ admin", "Rezultat"):
             self.assertIsNone(citaj.ocisti(x, 32), x)
 
+    def test_letters_drawn_with_other_signs_are_refused(self):
+        for x in ("ꓢOL", "ՏOL", "ꓪIF", "ᏔIF", "ᏴONK", "ⲂONK", "ʙᴏɴᴋ", "ᴡɪꜰ", "🅱ONK", "S⭕L", "ВONK", "ΒONK", "S੦L", "W工F",
+                  "₮RUMP", "🇸🇴🇱", "USD©"):
+            self.assertIsNone(citaj.ocisti(x, 32), x)
+        for x in ("Пепе", "ドージ", "도지", "dog 🐸 cat", "BA$ED", "ŠOK"):
+            self.assertEqual(citaj.ocisti(x, 32), x)
+        for x, y in (("SØL", "SOL"), ("ΒΟΝΚ", "BONK"), ("VVIF", "WIF"), ("U$DC", "USDC"), ("8ONK", "BONK"), ("5OL", "SOL"),
+                     ("$WIF", "wif"), ("ĐOGE", "doge")):
+            self.assertEqual(citaj.kljuc(x), citaj.kljuc(y), x)
+
+    def test_links_of_any_ending(self):
+        for x in ("jup․ag", "claim now at jup.ag", "evil.page", "evil.shop", "evil.market", "evil.store", "evil.website",
+                  "evil.gift", "evil.lol", "evil.anything", "evil .shop", "evil . shop", "evil[.]com", "evil(dot)com",
+                  "evil dot com", "evil dot page", "evildotcom", "evil•com", "evil。com"):
+            self.assertIsNone(citaj.ocisti(x, 32), x)
+        for x in ("Dr. Pepe", "Dr. Dog", "Polka dot", "v1.5", "A.I."):
+            self.assertEqual(citaj.ocisti(x, 32), x)
+
     def test_one_spelling(self):
         self.assertEqual(len({citaj.kljuc(x) for x in ("BONK", "b0nk", "$Bonk", "ВОNК", "B O N K", "ＢＯＮＫ")}), 1)
 
@@ -124,6 +148,43 @@ class Kopije(Base):
             z = citaj._procitaj_poznate()
         self.assertEqual(z["pop"], {"coins1", "tokens1"})
         self.assertEqual(z[citaj.kljuc("USDC")], set())
+
+    def test_an_unreadable_list_of_known_coins_shows_no_name(self):
+        """Half a list would let a copy pass under the real coin's symbol, and its icon would stay."""
+        from ui import coins, midcaplist
+        pub = os.path.join(self.tmp, "p.db")
+        c = sqlite3.connect(pub)
+        self.addCleanup(c.close)
+        c.execute("CREATE TABLE coins (mint TEXT, symbol TEXT)")
+        c.execute("INSERT INTO coins VALUES ('PRAVI', 'BONK')")
+        c.commit()
+        self.dodaj([mint(1)], stanje="ima", simbol="BONK", ikona="https://img.example/a.png")
+        self.dodaj([mint(2)], stanje="ima", simbol="FWOG")
+        svi = [mint(1), mint(2)]
+        with mock.patch.object(citaj, "poznati", PRAVI_POZNATI), mock.patch.object(coins, "DB", pub), \
+                mock.patch.object(citaj, "WAIT_S", 0.05), mock.patch.object(posao, "_slobodno", return_value=7e9), \
+                mock.patch.object(tokenicons, "_get", side_effect=AssertionError("fetched")), \
+                mock.patch.object(midcaplist, "paths", return_value={}), mock.patch.dict(citaj._poznati, {"ts": 0.0, "d": None}):
+            c.execute("BEGIN EXCLUSIVE")
+            self.assertEqual(citaj.simboli(svi), {})
+            self.assertEqual(posao.ikone(self.con, NOW, spavaj=lambda s: None), 0)
+            c.rollback()
+            self.assertEqual(citaj.simboli(svi), {})                            # not asked again on every view
+            citaj._poznati["ts"] -= citaj.PONOVI_S + 1
+            self.assertEqual(citaj.simboli(svi), {mint(2): "FWOG"})
+            citaj._poznati["ts"] = 0.0                                          # due again, locked: the last list stays
+            c.execute("BEGIN EXCLUSIVE")
+            self.assertEqual(citaj.simboli(svi), {mint(2): "FWOG"})
+            c.rollback()
+
+    def test_a_copy_gets_no_picture_even_when_one_is_stored(self):
+        m = mint(1)
+        tokenicons.spremi(m, tokenicons.to_webp(png()))
+        self.dodaj([m], stanje="ima", simbol="BONK")
+        self.assertNotIn("<img", str(novgraf.ime_html(m, citaj.simboli([m]))))
+        self.con.execute("UPDATE tokeni SET simbol='FWOG'")
+        self.con.commit()
+        self.assertIn("<img", str(novgraf.ime_html(m, citaj.simboli([m]))))
 
     def test_a_missing_or_broken_file_is_no_name(self):
         self.assertEqual(citaj.simboli(["x"], path=os.path.join(self.tmp, "none.db")), {})
@@ -182,6 +243,12 @@ class Jupiter(Base):
                                {"id": mint(2), "symbol": "Verified", "name": "MemeSonar", "icon": "javascript:alert(1)"}], 4))
         self.assertEqual(citaj.simboli([mint(1), mint(2)]), {mint(1): "Frog"})
         self.assertIsNone(self.red(mint(2))["ikona"])
+
+    def test_a_drawn_symbol_gives_no_name_at_all(self):
+        self.dodaj([mint(1)])
+        self.pitaj(lambda s: ([{"id": mint(1), "symbol": "ꓪIF", "name": "dogwifhat"}], 4))
+        self.assertEqual(citaj.simboli([mint(1)]), {})
+        self.assertEqual(self.red(mint(1))["stanje"], "ima")
 
     def test_429_pauses_and_the_pause_doubles(self):
         self.dodaj([mint(1)])
@@ -314,6 +381,64 @@ class Ikone(Base):
         self.assertTrue(tokenicons.na_disku(mint(50)))
 
 
+    def test_important_icons_are_not_pushed_out_by_others(self):
+        vazni, ostali = [mint(i) for i in range(3)], [mint(i) for i in range(10, 13)]
+        self.dodaj(ostali, stanje="ima", simbol="FWOG", ikona="https://img.example/a.png")
+        self.con.execute("UPDATE tokeni SET prio=11")
+        jedna = len(tokenicons.to_webp(png()))
+        na = lambda ms: [tokenicons.na_disku(m) for m in ms]  # noqa: E731
+        with mock.patch.object(tokenicons, "_get", return_value=png()) as g, \
+                mock.patch.object(posao, "IKONE_MB", 3 * jedna / 1e6):
+            self.assertEqual(self.ikone(), 3)
+            self.dodaj(vazni, stanje="ima", simbol="FWOG", ikona="https://img.example/a.png")
+            self.assertEqual(self.ikone(NOW + 60), 3)                           # the important ones take the place
+            self.assertEqual((na(vazni), na(ostali)), ([True] * 3, [False] * 3))
+            self.con.execute("UPDATE tokeni SET ikona_ts=NULL WHERE prio=11")
+            n = g.call_count
+            self.assertEqual(self.ikone(NOW + 120), 0)                          # and the others do not take it back
+            self.assertEqual(g.call_count, n)                                   # nor are they fetched for nothing
+        self.assertEqual(na(vazni), [True] * 3)
+
+
+class Red(Base):
+    """Which wallets and tokens get their turn."""
+
+    def skupi(self, now, novcanici, tokeni):
+        with mock.patch.object(posao, "novcanici", return_value=novcanici), \
+                mock.patch.object(posao, "tokeni_novcanika", side_effect=tokeni), \
+                mock.patch.object(pages, "_namjesteni", return_value=set()), \
+                mock.patch.object(skokpodaci, "imena", return_value={}):
+            return posao.skupi(self.con, now)
+
+    def test_a_full_table_makes_room_for_what_matters_more(self):
+        self.dodaj([mint(i) for i in range(20)], stanje="nema", prio=11)
+        self.con.execute("UPDATE tokeni SET ikona_b=5 WHERE mint=?", (mint(19),))      # the oldest, with a picture
+        self.con.commit()
+        tokenicons.spremi(mint(19), b"x")
+        with mock.patch.object(posao, "REDAKA_MAX", 20):
+            self.assertEqual(self.skupi(NOW, [(0, "A")], lambda w, s: [(0, NOW, mint(100))])[:2], (1, 1))
+            self.assertEqual(self.red(mint(100))["prio"], 0)
+            self.assertIsNone(self.red(mint(19)))
+            self.assertFalse(tokenicons.na_disku(mint(19)))
+            # one that matters less than everything in the table does not get in, and the table does not grow
+            self.con.execute("UPDATE tokeni SET prio=0, nema_n=0")
+            self.skupi(NOW + D, [(2, "B")], lambda w, s: [(1, NOW, mint(200 + i)) for i in range(30)])
+            self.assertIsNone(self.red(mint(200)))
+            self.assertLessEqual(self.con.execute("SELECT COUNT(*) FROM tokeni").fetchone()[0], 20)
+
+    def test_a_long_list_of_followed_wallets_leaves_room_for_the_others(self):
+        svi = [(0, f"f{i}") for i in range(400)] + [(1, f"l{i}") for i in range(50)] + [(2, f"s{i}") for i in range(50)]
+        for h in range(24):
+            r = self.skupi(NOW + h * 3600, svi, lambda w, s: [])
+        self.assertEqual(r[0], posao.NOVCANIKA)
+        self.assertGreater(r[2], 0)                                             # the ones still waiting are reported
+        vidjeni = {w for (w,) in self.con.execute("SELECT novcanik FROM gledano")}
+        self.assertEqual(vidjeni, {w for _, w in svi})
+        # alone, one group takes the whole pass
+        self.con.execute("DELETE FROM gledano")
+        self.assertEqual(self.skupi(NOW, svi[:400], lambda w, s: [])[0], posao.NOVCANIKA)
+
+
 class Sigurnost(Base):
     def test_the_connection_itself_must_be_public(self):
         """A name may answer with a public address when checked and with a private one a moment later."""
@@ -361,6 +486,55 @@ class Sigurnost(Base):
                 self.assertIsNone(tokenicons._get("https://x/", cap=100))
             with self.odgovor([b"x"] * 50), mock.patch.object(tokenicons.time, "monotonic", side_effect=range(0, 5000, 5)):
                 self.assertIsNone(tokenicons._get("https://x/"))                 # a slow drip
+
+    def test_a_host_that_drips_its_headers_or_its_tls_greeting_is_cut_off(self):
+        import http.client
+        import threading
+        import time
+
+        class Obicna(http.client.HTTPConnection):               # the same connection without TLS: the headers
+            def __init__(self, host, context=None, **kw):
+                super().__init__(host, **kw)
+                self._create_connection = tokenicons._otvori
+        for naziv, pocetak, veza in (("headers", b"HTTP/1.1 200 OK\r\nX-A: ", Obicna),
+                                     ("tls", b"\x16\x03\x03\x3f\xff", tokenicons._Veza)):
+            srv = socket.create_server(("127.0.0.1", 0))
+            self.addCleanup(srv.close)
+            prekinut = threading.Event()
+
+            def kaplje(srv=srv, pocetak=pocetak, prekinut=prekinut):
+                c, _ = srv.accept()
+                with c:
+                    try:
+                        c.sendall(pocetak)
+                        for _ in range(100):
+                            time.sleep(0.1)
+                            c.sendall(b"a")
+                    except OSError:
+                        prekinut.set()
+            threading.Thread(target=kaplje, daemon=True).start()
+            op = urllib.request.build_opener(urllib.request.ProxyHandler({}), tokenicons._SamoJavno)
+            with mock.patch.object(tokenicons, "_safe", return_value=True), mock.patch.object(tokenicons, "_opener", op), \
+                    mock.patch.object(tokenicons, "_Veza", veza), \
+                    mock.patch("socket.create_connection", PRAVA_VEZA), mock.patch.object(tokenicons, "_spoji", tokenicons._otvori):
+                t0 = time.monotonic()
+                self.assertIsNone(tokenicons._get(f"https://127.0.0.1:{srv.getsockname()[1]}/", timeout=0.5), naziv)
+                self.assertLess(time.monotonic() - t0, 5, naziv)
+                if naziv == "headers":                                          # it was the time limit, not an error
+                    self.assertGreater(time.monotonic() - t0, 1.5)              # (Python itself times a TLS greeting as a whole)
+            self.assertTrue(prekinut.wait(5), naziv)                            # the connection is really closed
+
+    def test_the_whole_link_stays_in_its_budget(self):
+        sat = [1000.0]
+        rokovi = []
+
+        def spor(u, timeout):
+            rokovi.append(timeout)
+            sat[0] += 2 * timeout
+        with mock.patch.object(tokenicons, "_get", side_effect=spor), mock.patch.object(tokenicons.time, "time", lambda: sat[0]):
+            self.assertIsNone(tokenicons.iz_linka("ipfs://Qm" + "a" * 44))
+        self.assertGreater(len(rokovi), 1)
+        self.assertLessEqual(sat[0] - 1000, tokenicons.BUDGET_S)
 
     def test_only_picture_formats_are_decoded(self):
         from PIL import Image
