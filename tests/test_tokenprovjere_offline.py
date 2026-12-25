@@ -12,6 +12,7 @@
 """
 import email.message
 import importlib
+import json
 import os
 import re
 import shutil
@@ -393,6 +394,35 @@ class Natrag(unittest.TestCase):
             self.assertEqual(oba({"side_effect": RuntimeError}), ("", ""))
         self.assertEqual(set(TP.T["hr"]), set(TP.T["en"]))
 
+    def test_a_token_that_cannot_be_sold_loses_the_100_dollars_line(self):
+        """The script hides #tkx-vrh only on the "cannot be sold" answer; the warning takes its place."""
+        def oba(st):
+            out = []
+            with mock.patch.object(J, "natrag", return_value={"stanje": st, "iznos": 100, "natrag": 97.8, "ts": NOW}):
+                for j in ("hr", "en"):
+                    tok = i18n.LANG.set(j)
+                    try:
+                        out.append(TP.natrag({"m": MINT}, "Ana"))
+                    finally:
+                        i18n.LANG.reset(tok)
+            return out
+        odg = {st: oba(st) for st in ("nema_prodaje", "nema_kupnje", "ok")}
+        for st, hs in odg.items():
+            for h in hs:
+                self.assertEqual("data-nema-prodaje" in h, st == "nema_prodaje", st)
+        self.assertIn("var v=document.getElementById('tkx-vrh');if(v&&h.indexOf('data-nema-prodaje')>=0)v.hidden=true", TP.JS)
+        if not shutil.which("node"):
+            return
+        js = TP.JS[len("<script>"):-len("</script>")]
+        for st, hs in odg.items():
+            kod = ("var el={'tkx-vrh':{hidden:false},'tkx-natrag':{hidden:true,getAttribute:function(){return 'x'}}};"
+                   "global.document={cookie:'',getElementById:function(i){return el[i]||null}};"
+                   "global.window={fetch:1,URLSearchParams:1};"
+                   f"global.fetch=function(){{return Promise.resolve({{ok:true,text:function(){{return {json.dumps(hs[0])}}}}})}};"
+                   + js + "setTimeout(function(){console.log(el['tkx-vrh'].hidden,el['tkx-natrag'].hidden);process.exit()},50)")
+            r = subprocess.run(["node", "-e", kod], capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.stdout.split(), ["true" if st == "nema_prodaje" else "false", "false"], (st, r.stderr[:300]))
+
     def test_no_line_without_a_market_or_off_solana(self):
         h = TP.natrag_mjesto(MINT, par())
         self.assertIn(f'data-m="{MINT}" hidden', h)
@@ -423,7 +453,18 @@ class Vrh(unittest.TestCase):
         c.executescript(zdravlje.SCHEMA)
         c.commit()
         c.close()
+        self.zdravlje(zdravlje.ZDRAV)
         self.btc(50_000)
+
+    def zdravlje(self, ishod, kod=None, znakovi="[]"):
+        """The stored verdict of MINT; None: no row."""
+        c = sqlite3.connect(self.f("midcap.db"))
+        c.execute("DELETE FROM zdravlje")
+        if ishod:
+            c.execute("INSERT INTO zdravlje (mint, ishod, kod, znakovi, od) VALUES (?,?,?,?,?)", (MINT, ishod, kod, znakovi, NOW))
+        c.commit()
+        c.close()
+        self.Z._SVI.clear()
 
     def btc(self, usd, ts=NOW - 1800, zatvaranja=((NOW - 86400, 50_000.0),)):
         if os.path.exists(self.f("market.db")):
@@ -486,14 +527,9 @@ class Vrh(unittest.TestCase):
         self.assertEqual(self.html(self.par()), "")
 
     def test_health_gate_and_rug(self):
-        c = sqlite3.connect(self.f("midcap.db"))
-        c.execute("INSERT INTO zdravlje (mint, ishod, kod, od) VALUES (?,?,?,?)", (MINT, self.Z.NEZDRAV, self.Z.NAMJESTENO, NOW))
-        c.commit()
+        self.zdravlje(self.Z.NEZDRAV, self.Z.NAMJESTENO)
         self.assertEqual(self.html(self.par()), "")
-        c.execute("UPDATE zdravlje SET ishod=?", (self.Z.ZDRAV,))
-        c.commit()
-        c.close()
-        self.Z._SVI.clear()
+        self.zdravlje(self.Z.ZDRAV)
         self.assertTrue(self.html(self.par()))
         with mock.patch.object(self.Z, "javno_svi", return_value=(frozenset(), False)):     # the rule could not be read
             self.assertEqual(self.html(self.par()), "")
@@ -503,6 +539,21 @@ class Vrh(unittest.TestCase):
         self.assertEqual(self.html(self.par(volume={"h24": 50.0})), "")                    # nobody trades it
         self.assertEqual(self.html(self.par(liquidity={"usd": 900})), "")
         self.assertEqual(self.html(self.par(), mint="6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN"), "")   # no proof it is a meme
+
+    def test_only_a_token_found_healthy(self):
+        """Not one that waits with a sign, was not checked yet, or was never looked at."""
+        for x in ((self.Z.NEPROVJEREN, self.Z.MALO_TRG, '["malo_trgovaca"]'), (self.Z.NEPROVJEREN, self.Z.NEPROVJERENO), (None,)):
+            self.zdravlje(*x)
+            self.assertEqual(self.html(self.par()), "", x)
+        self.zdravlje(self.Z.ZDRAV)
+        self.assertTrue(self.html(self.par()))
+
+    def test_the_middle_is_explained_once(self):
+        for k in TP._vrh_tablica()["klase"].values():
+            for j, x in (("hr", "Sredina znači: pola coina prošlo je lošije, pola bolje."),
+                         ("en", "The middle means: half of the coins did worse, half better.")):
+                self.assertEqual((k[f"tekst_{j}"] + k[f"metoda_{j}"]).count(x), 1)
+                self.assertIn(x, k[f"tekst_{j}"])                                   # at first sight, not behind the tap
 
     def test_missing_data_and_errors(self):
         for p in (None, {}, self.par(None), self.par(pairCreatedAt=None), self.par(liquidity=None), self.par(volume=None)):

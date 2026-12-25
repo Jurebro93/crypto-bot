@@ -386,6 +386,59 @@ class SpremljenaStranica(Baza):
         src = inspect.getsource(run_ui.Handler._do_get)
         self.assertLess(src.index("without_staged(raw, gz, ts, disk)"), src.index("with_open_real(raw, gz)"))
 
+    def test_gumb_i_ikone_idu_s_poveznicom(self):
+        """A real tlink() after a caller's link: no trace of the address stays, and the caller's row does."""
+        import run_ui
+        from ui.html import ext_icons, tlink
+        def red(m, dodatak=""):
+            return f'<tr><td><a href="/kol/ana">ana</a></td><td>{tlink(m, "S") + dodatak}</td><td>5</td></tr>'
+        body = "<table>" + red(LOS) + red(DOBAR) + red(LOS, "<b>x</b>") + "</table>"
+        out = run_ui.without_staged(body.encode(), None, OD - 3600)[0].decode()
+        prazan = '<tr><td><a href="/kol/ana">ana</a></td><td>%s</td><td>5</td></tr>'
+        self.assertEqual(out, "<table>" + prazan % "" + red(DOBAR) + prazan % "<b>x</b>" + "</table>")
+        oznake = f'<p><a href="/kol/ana">ana</a> <a href="/token/{LOS}">S</a> {ext_icons(LOS, labels=True)}</p>'
+        self.assertEqual(run_ui.without_staged(oznake.encode(), None, OD - 3600)[0],
+                         b'<p><a href="/kol/ana">ana</a> </p>')
+
+    def test_mnogo_oznacenih_ne_usporava(self):
+        """The search for a row's start never goes back over the whole page."""
+        import run_ui
+        from ui.html import tlink
+        abc = "123456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+        ms = ["Ab" + abc[i // 33 % 33] + abc[i % 33] + "x" * 36 + "pump" for i in range(600)]
+        body = ("<main><p>" + "x" * 1_500_000 + "</p>" + "".join(f"<p>{tlink(m, 'S')}</p>" for m in ms) + "</main>").encode()
+        with mock.patch.object(Z, "nezdrav_od", return_value=dict.fromkeys(ms, NOW)):
+            t = time.process_time()
+            out = run_ui.without_staged(body, None, OD)[0]
+            self.assertLess(time.process_time() - t, 1.0)     # over 1.5 s with the search over the whole page
+        self.assertNotIn(b"/token/", out)
+        self.assertNotIn(b"data-m=", out)
+
+    def _odgovor(self, path, body):
+        import gzip
+        import run_ui
+        from ui import pagecache
+        h = run_ui.Handler.__new__(run_ui.Handler)
+        h.path, h.headers, h.asistent, h.user, h.role, h.lang = path, {}, False, "Jure", "admin", "hr"
+        poslano = []
+        h._send = lambda code, raw=b"", *a, gz=None, **k: poslano.append(raw if raw is not None else gzip.decompress(gz))
+        star = lambda *a, **k: (200, None, gzip.compress(body.encode()))    # noqa: E731 - a copy from before the verdict
+        with mock.patch.object(run_ui, "AUTH", False), mock.patch.object(pagecache, "get", star), \
+                mock.patch.object(pagecache, "served", return_value=(OD - 3600, False)):
+            h._do_get()
+        return poslano[0].decode()
+
+    def test_i_ostale_stranice_gube_oznaceni_token(self):
+        """Their copies are answered for hours too, so the cut is not only for the main pages."""
+        body = f'<main><ul><li><a {self.M % LOS}>S</a></li><li><a {self.M % DOBAR}>D</a></li></ul></main>'
+        for p in ("/korelacije?arhiva=1", "/dugorocno", "/kol/ana", "/wallet/w1", "/provjera-ruga"):
+            out = self._odgovor(p, body)
+            self.assertNotIn(LOS, out, p)
+            self.assertIn(DOBAR, out, p)
+        # its own page, the search by exact address and the demo account's open positions show it when built anew too
+        for p in ("/token/" + LOS, "/trazi?q=" + LOS, "/paper?arhiva=1"):
+            self.assertIn(LOS, self._odgovor(p, body), p)
+
     def test_kopirljivost_redci_ranije_noci(self):
         """A resumed pass keeps the rows of earlier nights; those of a token already staged at the entry are left out."""
         from wallets import kopirljivost as K
@@ -397,6 +450,66 @@ class SpremljenaStranica(Baza):
         con.commit()
         res, _meta = K.compute({}, NOW, work=con)
         self.assertEqual((res[("novcanik", "w")][5]["n"], res[("novcanik", "w")][5]["mean"]), (2, 1.5))
+
+
+class SvjezeStranice(Baza):
+    """A page built now names the staged token nowhere either: not in the folded calls, not among a wallet's jumps."""
+
+    def test_pozivi_kod_influencera(self):
+        from kol import store as kstore
+        from ui import kol
+        p = self.f("kol.db")
+        con = kstore.connect(p)
+        self.addCleanup(con.close)
+        for i, m in enumerate((LOS, DOBAR, LOS)):
+            con.execute("INSERT INTO calls (tweet_id, token, handle, ts, url, text, kind, first_by_kol, mcap0, symbol) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?)", (f"t{i}", m, "ana", NOW - i * 60 - 60, "https://x.com/a/status/1",
+                                                          "x", "call", 1, 1e6, "SIM" + m[2]))
+        con.commit()
+        con.row_factory = sqlite3.Row
+        with mock.patch("ui.midcaplist.split_calls", lambda rows, key: ([], list(rows))), \
+                mock.patch.dict(os.environ, {"KOL_DB": p}):
+            for h in (str(kol._recent_html(con, {}, NOW)), kol.calls_table(con), str(kol._last_calls(con, "ana", NOW))):
+                self.assertNotIn(LOS, h)
+                self.assertNotIn("SIM" + LOS[2], h)
+                self.assertIn(f"/token/{DOBAR}", h)
+                self.assertIn("još 3 poziva", h)                 # the count is of all of them
+                self.assertIn("Bez 2 poziva na tokene koji izgledaju namješteno.", h)
+            con.execute("DELETE FROM calls WHERE token = ?", (DOBAR,))
+            h = kol.calls_table(con)
+            self.assertIn("Bez 2 poziva", h)
+            self.assertNotIn("<table", h.split("kl-dead")[1])    # no empty table in the fold
+
+    def test_skokovi_i_pracenje_novcanika(self):
+        from ui import novkartice as K
+        def skok(m, i):
+            return {"token": m, "symbol": "SIM" + m[2], "t0": NOW - i * 86400, "sol_in": 1.0, "sol_out": 2.0, "sold_into": 1,
+                    "mcap0": 2e6, "peak_mc": 8e6, "tier": "pumpa2"}
+        g = {"owner": "o", "members": ["w"], "last_seen": NOW}
+        f = {"n": 2, "wins": 1, "mean": 0.1, "open": 0, "last": [("SIM" + LOS[2], LOS, 0.2, NOW), ("D", DOBAR, 0.1, NOW)]}
+        s = K.stats(g, [skok(LOS, 1), skok(DOBAR, 2)], follow=f, now=NOW)
+        h = K.more_html(g, s, NOW)
+        self.assertNotIn(LOS, h)
+        self.assertNotIn("SIM" + LOS[2], h)
+        self.assertEqual(h.count(f"/token/{DOBAR}"), 2)
+        self.assertIn("Prikazano 1 od 2 skokova", h)
+        self.assertEqual((s["n"], s["profit"]), (2, 2.0))        # his figures still count every jump
+        h = K.more_html(g, K.stats(g, [skok(LOS, 1)], now=NOW), NOW)
+        self.assertIn("izgledaju namješteno, pa ih ne prikazujemo", h)
+        self.assertNotIn("još nisu spremljeni", h)
+
+    def test_pozicije_novcanika(self):
+        from ui import pages
+        def poz(m):
+            return {"mint": m, "status": "open", "first_buy": NOW - 60, "last_ts": NOW, "cost": 1.0, "roi": 0.1, "unrealized": 0.5}
+        w = {"wallet": "w", "stats": {}, "labels": []}
+        with mock.patch.object(pages, "_positions", return_value=({m: poz(m) for m in (LOS, DOBAR)}, {})), \
+                mock.patch.object(pages, "_syms_for", return_value={}):
+            h = str(pages._wallet_sub("pozicije", "w" * 40, w, None)[1])
+        self.assertNotIn(LOS, h)
+        self.assertIn(f"/token/{DOBAR}", h)
+        self.assertIn("2 pozicije, od toga 2 otvorene", h)
+        self.assertIn("Bez 1 pozicija na tokenima koji izgledaju namješteno.", h)
 
 
 class Tekst(unittest.TestCase):

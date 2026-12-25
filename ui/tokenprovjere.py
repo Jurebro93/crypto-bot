@@ -279,8 +279,8 @@ def _btc(now, vrh, path=None):
 
 def _vrh_klasa(mint, pair, rug=None, now=None):
     """The row of the table this token is compared with, or None: its value is outside the measured sizes, its pair is
-    young, it does not pass the quality gate or the health rule, the rug check is bad, Bitcoin is too near its high or
-    too far under it, or any of this is unknown."""
+    young, it does not pass the quality gate, the health rule has not found it healthy, the rug check is
+    bad, Bitcoin is too near its high or too far under it, or any of this is unknown."""
     now = now or time.time()
     mc, od = _mc(pair), (pair or {}).get("pairCreatedAt")
     if not mc or not od or not MINT.fullmatch(mint or "") or (rug or {}).get("verdict") in LOS_RUG:
@@ -295,7 +295,8 @@ def _vrh_klasa(mint, pair, rug=None, now=None):
     if btc is None or not lo <= btc[0] / btc[1] - 1 <= hi:
         return None
     lose, procitano = zdravlje.javno_svi(timeout=zdravlje.ULAZ_S)
-    if not procitano or mint in lose:
+    # healthy = the stored verdict says so: not a token that waits, was not checked or has no row
+    if not procitano or mint in lose or zdravlje.oznaka(mint) != zdravlje.ZDRAV:
         return None
     b = pair.get("baseToken") or {}
     p = vrata.ocijeni({"mint": mint, "symbol": b.get("symbol"), "name": b.get("name"), "mcap": pair.get("marketCap"),
@@ -355,7 +356,7 @@ def natrag(form, user=None):
         from topcheck import jupred
         r = jupred.natrag(str(form.get("m") or ""), ULOG, user)
         if r["stanje"] == "nema_prodaje":
-            return f'<div lang={j} translate=no><p><b class=w>{t["nema_prodaje"]}</b></p></div>'
+            return f'<div lang={j} translate=no data-nema-prodaje><p><b class=w>{t["nema_prodaje"]}</b></p></div>'
         if r["stanje"] == "nema_kupnje":
             return f'<div lang={j} translate=no><p>{t["nema_kupnje"]}</p></div>'
         if r["stanje"] != "ok" or r["natrag"] <= 0:
@@ -369,7 +370,8 @@ def natrag(form, user=None):
         return ""
 
 
-# the loader of the namesake line and of the cost line (as ui/upozorenja.GUMB_JS). No "<"
+# the loader of the namesake line and of the cost line (as ui/upozorenja.GUMB_JS). A token that cannot be sold loses the
+# "$100 became" line: the warning takes its place. No "<"
 # followed by a letter in here: the page translator (ui/i18n) would read it as a tag and leave the menu untranslated
 JS = """<script>(function(){if(!window.fetch)return;var n=document.getElementById('tkx-ime');
 if(n)fetch(n.getAttribute('data-src'),{credentials:'same-origin'}).then(function(r){return r.ok?r.text():''}).then(function(h){if(h){n.innerHTML=h;n.hidden=false}}).catch(function(){});
@@ -377,5 +379,5 @@ var b=document.getElementById('tkx-natrag');if(!b||!window.URLSearchParams)retur
 var fd=new URLSearchParams();fd.set('m',b.getAttribute('data-m'));fd.set('ajax','1');
 var m=/(^|; )cb_csrf=(\\w+)/.exec(document.cookie);if(m)fd.set('_csrf',m[2]);
 var c=window.AbortController?new AbortController():null,rok=setTimeout(function(){if(c)c.abort()},25000);
-fetch(b.getAttribute('data-src'),{method:'POST',body:fd,credentials:'same-origin',signal:c?c.signal:undefined}).then(function(r){return r.ok?r.text():''}).then(function(h){if(h){b.innerHTML=h;b.hidden=false}}).catch(function(){}).then(function(){clearTimeout(rok)});
+fetch(b.getAttribute('data-src'),{method:'POST',body:fd,credentials:'same-origin',signal:c?c.signal:undefined}).then(function(r){return r.ok?r.text():''}).then(function(h){if(h){b.innerHTML=h;b.hidden=false;var v=document.getElementById('tkx-vrh');if(v&&h.indexOf('data-nema-prodaje')>=0)v.hidden=true}}).catch(function(){}).then(function(){clearTimeout(rok)});
 })();</script>"""

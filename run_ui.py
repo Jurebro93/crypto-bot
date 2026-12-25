@@ -616,12 +616,17 @@ def with_open_real(raw, gz, line=None):
 TOKEN_LINK_RE = re.compile(rb'(?:href="/token/|data-mint=")([1-9A-HJ-NP-Za-km-z]{32,44})')
 
 
+# what ui/html.tlink prints right after the link: the copy button and the outside icons, both with the token's address
+TLINK_REP_RE = re.compile(rb"\s*(?:<a [^>]*\bclass=.?cpy\b[^>]*>[^<]*</a>\s*)?(?:<span class=.?xl\b[^>]*>(?:<a .*?</a>)*</span>)?", re.S)
+RED_MAX = 20000   # a row starts at most this far before its link: the search never goes back over the whole page
+
+
 def _van(body, i):
     """(start, end) of what to cut for the token link at i: its list row (<li>, <tr>) when that token is the first link
-    in the row, else only the link (a wallet's or an influencer's row stays)."""
-    best = None
+    in the row, else only the link with its copy button and icons (a wallet's or an influencer's row stays)."""
+    best, od = None, max(0, i - RED_MAX)
     for tag in (b"li", b"tr", b"a"):
-        s = max(body.rfind(b"<" + tag + b" ", 0, i), body.rfind(b"<" + tag + b">", 0, i))
+        s = max(body.rfind(b"<" + tag + b" ", od, i), body.rfind(b"<" + tag + b">", od, i))
         end = b"</" + tag + b">"
         if s < 0 or body.find(end, s, i) >= 0:
             continue
@@ -629,7 +634,7 @@ def _van(body, i):
         if e < 0:
             continue
         if tag == b"a":
-            return best or (s, e + len(end))
+            return best or (s, TLINK_REP_RE.match(body, e + len(end)).end())
         first = TOKEN_LINK_RE.search(body, s)
         href = body.find(b'href="', s, i + 6)
         if first and first.start() == i and (href < 0 or href >= i) and (best is None or s > best[0]):
@@ -637,8 +642,14 @@ def _van(body, i):
     return best
 
 
+def keeps_staged(path):
+    """The pages that show such a token on purpose, freshly built too: its own page and the search by exact address (with
+    the warning), and the demo account, whose open positions must stay in sight."""
+    return path.startswith("/token/") or path in ("/trazi", "/paper")
+
+
 def without_staged(raw, gz, ts, disk=False):
-    """(raw, gz) of a stored main page without the tokens found staged AFTER its data was read (25.12.): a stored copy is
+    """(raw, gz) of a stored page without the tokens found staged AFTER its data was read (25.12.): a stored copy is
     answered at once, also hours old, and such a token must be on no list (kvaliteta/zdravlje). disk: the copy comes
     from an earlier process, maybe from code before the rule, so every staged token is looked for. Nothing newly found
     = the page is not even unpacked."""
@@ -1634,7 +1645,7 @@ class Handler(BaseHTTPRequestHandler):
                                              lambda c=code, r=raw, g=gz: _no_free(c, r, g))
         if code == 200:
             ts, before = pagecache.served()
-            if main_page:
+            if not keeps_staged(path):   # every other page too: its copy can be hours old as well
                 raw, gz = without_staged(raw, gz, ts, disk)
             if path == "/pregled":
                 raw, gz = with_open_real(raw, gz)

@@ -826,8 +826,10 @@ def _pos_row(p, syms, priced, now=None):
 
 
 def _recent(pos):
-    """Open positions first, then the newest closed (the mock: "Zadnji tradeovi", otvorena prva)."""
-    return sorted(pos.values(), key=lambda p: (p["status"] != "open", -(p.get("last_ts") or 0)))
+    """Open positions first, then the newest closed (the mock: "Zadnji tradeovi", otvorena prva). Without tokens that
+    look staged (25.12.: on no list); the wallet's figures and chart still count them."""
+    from kvaliteta import zdravlje
+    return sorted(zdravlje.bez(pos.values(), lambda p: p["mint"]), key=lambda p: (p["status"] != "open", -(p.get("last_ts") or 0)))
 
 
 WALLET_VIEWS = {"ocjena", "brojke", "povijest", "registar", "pozicije"}
@@ -1036,7 +1038,8 @@ def _wallet_sub(v, addr, w, sm):
                                    + rd.rows(items, empty="Još nije ocijenjen.")
                                    + rd.hint("Svako ocjenjivanje ovog novčanika: vidi se popravlja li se ili kvari."))
     if v == "registar":
-        sg = data.sightings(wallet=addr)
+        from kvaliteta import zdravlje
+        sg = zdravlje.bez(data.sightings(wallet=addr), lambda x: x.get("token"))   # 25.12.
         syms = _syms_for([x["token"] for x in sg if x.get("token")])
         items = []
         for x in sg:
@@ -1087,13 +1090,15 @@ def _wallet_sub(v, addr, w, sm):
     pos, priced = _positions(addr)
     items = _recent(pos)
     syms = _syms_for([p["mint"] for p in items])
-    op = [p for p in items if p["status"] == "open"]
+    op = [p for p in pos.values() if p["status"] == "open"]   # the count and the sum are of every position
+    bez = len(pos) - len(items)
     unr = [p["unrealized"] for p in op if p.get("unrealized") is not None]
-    sub = (f"{rd.num(len(items))} {_pl(len(items), 'pozicija', 'pozicije', 'pozicija')}, od toga {rd.num(len(op))} "
+    sub = (f"{rd.num(len(pos))} {_pl(len(pos), 'pozicija', 'pozicije', 'pozicija')}, od toga {rd.num(len(op))} "
            f"{_pl(len(op), 'otvorena', 'otvorene', 'otvorenih')}"
            + (f", neostvareno {rd.sol(sum(unr), 2, sign=True)}" if unr else ""))
     return "Pozicije", (head("Sve pozicije") + rd.raw(f'<p class="ms-sub">{rd.h(sub)}</p>')
-                        + rd.rows([_pos_row(p, syms, priced, now) for p in items], empty="Nema spremljenih tradeova.")
+                        + rd.rows([_pos_row(p, syms, priced, now) for p in items], empty="Nema spremljenih tradeova." if not bez else None)
+                        + (rd.hint(f"Bez {bez} pozicija na tokenima koji izgledaju namješteno.") if bez else "")
                         + rd.hint("Iz spremljenih tradeova. Otvorene se vrednuju živom cijenom s DexScreenera (najviše "
                                   "1 min stara); povrat uključuje i već prodano. Token bez para na DexScreeneru ostaje "
                                   "bez cijene."))
