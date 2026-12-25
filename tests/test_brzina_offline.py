@@ -311,7 +311,7 @@ class Stranica(unittest.TestCase):
         s = raw.decode()
         self.assertIn("<main><p id=pc-age", s)
         self.assertIn("(prije 25 min)", s)
-        self.assertIn('href="/tokens?t=novi&amp;x=1"', s)
+        self.assertIn('href="/tokens?t=novi&amp;x=1" onclick="location.reload();return false"', s)      # its # stays
         raw, _ = run_ui.with_age(self.PAGE, None, now - 3 * 3600, False, lang="en", now=now)
         self.assertIn(b"(3 h ago)", raw)
 
@@ -411,6 +411,8 @@ class Stranica(unittest.TestCase):
         for v in ("top30", "makro", "vijesti", "analiza"):
             self.assertIn(("/trziste", f"v={v}"), run_ui.MAIN_VIEWS)
             self.assertNotIn(f"/trziste?v={v}", run_ui.WARM)
+            # a notification opens these: a copy of hours ago is built anew before the answer (the analysis changes a few times a day)
+            self.assertEqual(f"/trziste?v={v}" in run_ui.SVJEZE, v != "analiza")
         self.assertIn(("/market", ""), run_ui.MAIN_VIEWS)
         with mock.patch.object(pc, "SNAP_DIR", "/x"), mock.patch.object(pc, "_snap_views", set()), mock.patch.object(pc, "_snap_paths", set()):
             pc.views(run_ui.MAIN_VIEWS)

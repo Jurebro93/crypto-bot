@@ -36,7 +36,9 @@ RAZINA = {
                   "Confirmed: it held earlier and lately. It can stop."),
     "naznaka": ("Naznaka: još nije potvrđeno, može biti i slučajnost.", "Hint: not confirmed, it may be chance."),
 }
-PROVJERENO = (" Provjerili smo {m} takvih veza.", " We checked {m} such links.")
+PROVJERENO = (" Provjerili smo {m} {v}.", " We checked {m} such {v}.")
+SLUCAJNO = ("Slabih naznaka: {k} od {m} provjera. Toliko ih da i slučajnost.", "Weak hints: {k} of {m} checks. Chance alone gives "
+            "about as many.")
 NESTALA = ("Naznaka od {d} više se ne vidi.", "The hint from {d} is no longer there.")
 
 
@@ -65,9 +67,10 @@ def level(p, m=1):
 
 
 def slucajnost(levels, m):
-    """The block guard: True when a block of m checks shows hints, but no more than chance alone gives (about m / 20)."""
+    """The block guard: True when a block of m checks shows hints, but no more than chance alone gives: about m / 20, rounded
+    up, so a lone hint of a small block is never shown (review: in noise 66 of 150 blocks of 14 checks showed one)."""
     k = sum(1 for x in levels if x == "naznaka")
-    return 0 < k <= m / 20
+    return 0 < k <= math.ceil(m / 20)
 
 
 def _boot(rows, stat):
@@ -228,12 +231,23 @@ def _u(t, i, kw):
     return t.format(**{k: (v[i] if isinstance(v, tuple) else broj(v)[i] if isinstance(v, int) else v) for k, v in kw.items()})
 
 
-def S(case, hr, en, lvl=None, veza_n=None, **kw):
+def S(case, hr, en, lvl=None, veza_n=None, dana=None, **kw):
     """{"case", "level", "hr", "en", "red": (the level's line in both languages) or None}. A value of kw is a pair
-    (Croatian, English), a whole number (written in each language's way) or the same text for both."""
+    (Croatian, English), a whole number (written in each language's way) or the same text for both. veza_n: how many links
+    the block checked (said with a hint); dana: on how many days the link rests, or (such days, all days)."""
     red = None
     if lvl in RAZINA:
-        red = tuple(RAZINA[lvl][i] + (_u(PROVJERENO[i], i, {"m": veza_n}) if lvl == "naznaka" and veza_n else "") for i in (0, 1))
+        extra = ["", ""]
+        if dana:
+            od = isinstance(dana, tuple)
+            x = {"k": dana[0], "n": dana[1]} if od else {"n": dana, "d": (mnozina(dana, "dan", "dana", "dana"), "")}
+            t = (" Takvih je dana bilo {k} od {n}.", " There were {k} such days of {n}.") if od else \
+                (" Gledali smo {n} {d}.", " We looked at {n} days.")
+            extra = [_u(t[i], i, x) for i in (0, 1)]
+        if lvl == "naznaka" and veza_n:
+            v = mnozina(veza_n, "takvu vezu", "takve veze", "takvih veza"), "link" if veza_n == 1 else "links"
+            extra = [extra[i] + _u(PROVJERENO[i], i, {"m": veza_n, "v": v}) for i in (0, 1)]
+        red = tuple(RAZINA[lvl][i] + extra[i] for i in (0, 1))
     return {"case": case, "level": lvl, "hr": _u(hr, 0, kw), "en": _u(en, 1, kw), "red": red}
 
 

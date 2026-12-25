@@ -136,12 +136,12 @@ class KolPage(KolFixture):
         self.assertEqual(title, "Influenceri")
         self.assertIn('<a href="/kol#ljestvica" class="on" aria-current="page">Ljestvica</a>', H.red("/kol"))
         self.assertNotIn('class="ms-seg"', body)
-        self.assertIn("<div class=kl-pane data-pane=ljestvica id=ljestvica>", body)       # the server shows it
-        self.assertNotIn("data-pane=ljestvica id=ljestvica hidden", body)
-        self.assertIn("<div class=kl-pane data-pane=makro id=makro hidden>", body)
-        panes = re.findall(r"data-pane=(\w+) id=\w+", body)
+        self.assertIn("<div class=kl-pane data-pane=ljestvica id=kl-ljestvica>", body)       # the server shows it
+        self.assertNotIn("data-pane=ljestvica id=kl-ljestvica hidden", body)
+        self.assertIn("<div class=kl-pane data-pane=makro id=kl-makro hidden>", body)
+        panes = re.findall(r"data-pane=(\w+) id=[\w-]+", body)
         self.assertEqual(panes, ["ljestvica", "makro"])
-        self.assertIn("<details class=kl-fold id=pozivi><summary>Upravo zvali</summary>",
+        self.assertIn("<details class=kl-fold id=pozivi><summary>Zadnji pozivi</summary>",
                       body[body.index("data-pane=ljestvica"):body.index("data-pane=makro")])
         self.assertIn("hs==='makro'", body)                         # /kol#makro opens the Makro pane
         self.assertIn("'.kl-pane[data-pane=\"'+p+'\"] [data-src]'", body)   # the fallback list loads in its pane
@@ -193,7 +193,7 @@ class KolPage(KolFixture):
             _t, body = self.page()
         self.assertNotIn('class="kl-ans"', body)
         self.assertNotIn("class=kl-why", body)
-        self.assertIn("<div class=kl-pane data-pane=ljestvica id=ljestvica>", body)
+        self.assertIn("<div class=kl-pane data-pane=ljestvica id=kl-ljestvica>", body)
         with mock.patch.object(N, "kol_number", side_effect=RuntimeError("x")):   # a broken read: the page stands
             _t, body = self.page()
         self.assertNotIn('class="kl-ans"', body)
@@ -201,8 +201,8 @@ class KolPage(KolFixture):
         store.DB = os.path.join(self.d, "nema.db")                     # no kol.db at all: Ljestvica pane, Makro hidden
         _t, body = self.page()
         self.assertIn("KOL ljestvica još nema podataka.", body)
-        self.assertIn("<div class=kl-pane data-pane=ljestvica id=ljestvica>", body)
-        self.assertIn("data-pane=makro id=makro hidden", body)
+        self.assertIn("<div class=kl-pane data-pane=ljestvica id=kl-ljestvica>", body)
+        self.assertIn("data-pane=makro id=kl-makro hidden", body)
         self.assertIn("hs==='makro'", body)
 
     def test_every_per_call_number_says_before_cost(self):

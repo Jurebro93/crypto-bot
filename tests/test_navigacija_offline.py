@@ -39,6 +39,7 @@ class Pregled(unittest.TestCase):
         self.assertEqual(len(hrefs), len(set(hrefs)))
         for g, ls in H.PREGLED_SVEGA:
             self.assertTrue(3 <= len(ls) <= 5, g)
+        self.assertIn(("/provjera-ruga", "Provjera ruga"), H.PREGLED_SVEGA[1][1])      # on a phone without scrolling (review)
         # what the owner asked for by name, one tap away
         for h in ("/trziste", "/trziste?v=top30", "/trziste?v=makro", "/trziste?v=vijesti", "/market", "/kol#pozivi", "/provjera-ruga"):
             self.assertIn(h, hrefs)

@@ -524,9 +524,12 @@ def recenica_kopije(k, now):
         return Z.S("kopije_malo", "Još ne znamo koga se isplati kopirati: dovoljno je izmjereno {r} novčanika, a treba ih barem {m}.",
                    "We do not know yet whom it pays to copy: {r} wallets are measured enough, we need at least {m}.", r=rated,
                    m=Z.MIN_ODVOJENIH)
-    if good * 2 < rated:
-        return Z.S("kopije", "Većinu novčanika ne isplati se kopirati: od {r} izmjerenih, kopija je pouzdano bila u plusu kod {g}.",
-                   "Most wallets are not worth copying: of {r} measured, a copy was reliably up for {g}.", r=rated, g=good)
+    if not good:
+        return Z.S("kopije_nijedan", "Ni kod jednog od {r} izmjerenih novčanika kopija nije pouzdano bila u plusu.",
+                   "Not for one of the {r} measured wallets was a copy reliably up.", r=rated)
+    if good * 2 < rated:     # "not proven" is not "not worth it": some of the others were up too
+        return Z.S("kopije", "Od {r} izmjerenih novčanika kopija je pouzdano bila u plusu kod {g}. Za ostale to nije dokazano.",
+                   "Of {r} measured wallets, a copy was reliably up for {g}. For the others it is not proven.", r=rated, g=good)
     return Z.S("kopije_vise", "Od {r} izmjerenih novčanika, kopija je pouzdano bila u plusu kod {g}. To može prestati.",
                "Of {r} measured wallets, a copy was reliably up for {g}. That can stop.", r=rated, g=good)
 
@@ -941,7 +944,8 @@ WALLET_VIEWS = {"ocjena", "brojke", "povijest", "registar", "pozicije"}
 
 def recenica_novcanik(s, by):
     """The ONE sentence of a wallet's page: what it makes itself, and what a copy would (wallets/kopirljivost, whose
-    measurement wins over the older marks). s: its stats; by: kopirljivost.for_source(). None without its own result."""
+    measurement wins over the older marks). s: its stats; by: kopirljivost.for_source(), None when it could not be read (then
+    nothing is said about a copy). None without its own result."""
     from ui import zakljucci as Z
     from wallets import kopirljivost
     own = s.get("closed_pnl_sol")      # the number the page prints as "Zarada na zatvorenima"
@@ -949,13 +953,27 @@ def recenica_novcanik(s, by):
         return None
     if own <= 0:
         return Z.S("novcanik_gubi", "Ovaj novčanik dosad sam gubi.", "This wallet itself has lost money so far.")
-    v = [r for r in (by or {}).values() if r.get("verdict") in ("nije", "kopirljivo")]
+    if by is None:
+        return Z.S("novcanik_bez_kopije", "Ovaj novčanik sam zarađuje. Mjerenje kopije sada ne možemo pročitati.",
+                   "This wallet makes money itself. The copy measurement cannot be read right now.")
+    ocj = {d: r["verdict"] for d, r in by.items() if r.get("verdict") in ("nije", "kopirljivo")}
+    v = [by[d] for d in ocj]
     if kopirljivost.ne_kopira(by or {}):
         if all((r.get("mean") or 0) < 0 for r in v):
             return Z.S("novcanik_kopija_minus", "Ovaj novčanik sam zarađuje, ali kopija bi u prosjeku gubila.",
                        "This wallet makes money itself, but a copy would lose on average.")
         return Z.S("novcanik_kopija_ne", "Ovaj novčanik sam zarađuje, ali kopija dosad nije pouzdano bila u plusu.",
                    "This wallet makes money itself, but a copy has not reliably been in profit so far.")
+    dobre = [d for d, x in ocj.items() if x == "kopirljivo"]
+    if v and (len(dobre) < len(ocj) or max(dobre) < 30):     # in profit only when it follows fast enough, or measured only so
+        if dobre == [min(kopirljivost.DELAYS)]:
+            return Z.S("novcanik_kopija_brza", "Ovaj novčanik sam zarađuje. Kopija je bila u plusu samo kad kasni najviše nekoliko sekundi.",
+                       "This wallet makes money itself. A copy was in profit only when it bought within seconds.")
+        if dobre == list(kopirljivost.DELAYS[:2]):
+            return Z.S("novcanik_kopija_brza", "Ovaj novčanik sam zarađuje. Kopija je bila u plusu samo kad kasni najviše pola minute.",
+                       "This wallet makes money itself. A copy was in profit only when it bought within half a minute.")
+        return Z.S("novcanik_kopija_neka", "Ovaj novčanik sam zarađuje. Kopija je bila u plusu samo uz neka kašnjenja.",
+                   "This wallet makes money itself. A copy was in profit only at some delays.")
     if v:
         return Z.S("novcanik_kopija_da", "Ovaj novčanik sam zarađuje, a i kopija je dosad bila u plusu. To može prestati.",
                    "This wallet makes money itself, and a copy has been in profit too. That can stop.")
@@ -992,8 +1010,8 @@ def wallet(addr, qs):
         from wallets import kopirljivost
         kop = {} if samo_skok else kopirljivost.for_source("novcanik", addr)
         kop_ne = kopirljivost.ne_kopira(kop)
-    except Exception:  # noqa: BLE001 - the page then says what it said without the measurement
-        kop, kop_ne = {}, False
+    except Exception:  # noqa: BLE001 - said on the page, and such a page is not kept (PRIVREMENO below)
+        kop, kop_ne = None, False
     word, kind, facts, sentence = _verdict(w, row, now, kop_ne)
     if samo_skok:
         sentence = ("Vidjeli smo ga samo oko skokova cijene. Cijelu povijest trgovanja još nismo pročitali, pa ne znamo je "
@@ -1013,6 +1031,9 @@ def wallet(addr, qs):
     recenica = None if samo_skok else recenica_novcanik(s, kop)
     if recenica:   # 25.12. (vlasnik: zaključak prvo): one sentence; the older judgement and its numbers are closed under it
         left = [rd.raw(Z.blok(recenica, "".join(left)))]
+    if kop is None:
+        from ui import pagecache as pcache
+        left.append(rd.raw(pcache.PRIVREMENO))
     pos, priced = _positions(addr, (w["stats"] or {}).get("mrtvi") or ())
     closed = _closed_sorted(pos)
     if s:
@@ -1512,6 +1533,17 @@ def recenica_token(sym, m):
     a = _trajanje(age)
     if m.get("age_min"):        # the oldest date we know is only a lower bound
         a = "barem " + a[0], "at least " + a[1]
+    # the top of the candles we hold is the token's top only when they cover its whole life (the first fill is 180 days)
+    n = int(m.get("days_history") or 0)
+    if m.get("age_min") or n + 2 < age:
+        if n < 2:
+            return None
+        if y < 5:
+            return Z.S("token_vrh_dio", "{t} postoji {a} i sada je blizu najviše cijene u zadnjih {n} {d}.", "{t} has existed for {a} "
+                       "and is now close to its highest price of the last {n} days.", t=sym, a=a, n=n, d=(Z.mnozina(n, "dan", "dana", "dana"), ""))
+        return Z.S("token_od_vrha_dio", "{t} postoji {a} i sada vrijedi {y} % manje nego na najvišoj cijeni u zadnjih {n} {d}.",
+                   "{t} has existed for {a} and is worth {y}% less than at its highest price of the last {n} days.", t=sym, a=a, y=y, n=n,
+                   d=(Z.mnozina(n, "dan", "dana", "dana"), ""))
     if y < 5:
         return Z.S("token_vrh", "{t} postoji {a} i sada je blizu svog vrha.", "{t} has existed for {a} and is now close to its top.",
                    t=sym, a=a)

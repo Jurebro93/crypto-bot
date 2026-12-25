@@ -215,9 +215,9 @@ def recenica_nacini(rows):
                    "može ispasti dobar i slučajno.", "In {d} of {n} measurements a way of buying was clearly in profit. When you "
                    "try many ways, one can look good by luck.", d=dok, **kw)
     if plus > 0:
-        return Z.S("nacini", "Napravili smo {n} {mj} i nijedan način kupnje nije dokazano u plusu. Zasad ih je {k} u plusu, ali "
+        return Z.S("nacini", "Napravili smo {n} {mj} i nijedan način kupnje nije dokazano u plusu. Zasad {ih} {k} u plusu, ali "
                    "to može biti slučajnost.", "We made {n} measurements and no way of buying is proven to be in profit. So far {k} "
-                   "are up, but it may be luck.", **kw)
+                   "{are} up, but it may be luck.", ih=("je" if plus == 1 else "ih je", ""), are=("", "is" if plus == 1 else "are"), **kw)
     return Z.S("nacini_minus", "Napravili smo {n} {mj} i nijedan način kupnje dosad nije bio u plusu.",
                "We made {n} measurements and no way of buying has been in profit so far.", **kw)
 
@@ -235,13 +235,16 @@ def recenica_kopija(k, now):
     if Z.staro(k.get("ts"), now, 14 * Z.D):
         return Z.staro(k.get("ts"), now, 14 * Z.D)
     x = round(100 + ev)
+    # a small but clear loss (or gain) never reads "about $100"
+    oko = ("malo manje od", "a little under") if x == 100 and ci[1] < 0 else ("malo više od", "a little over") if x == 100 and ci[0] > 0 \
+        else ("oko", "about")
     a = "Kupovati za najboljim novčanicima", "Buying after the best wallets"
     if ci[1] < 0:
-        return Z.S("kopija_minus", a[0] + " dosad se ne isplati: od 100 $ po kupnji u prosjeku bi ostalo oko {x} $.",
-                   a[1] + " has not paid off so far: about ${x} of every $100 would be left on average.", x=x)
+        return Z.S("kopija_minus", a[0] + " dosad se ne isplati: od 100 $ po kupnji u prosjeku bi ostalo {oko} {x} $.",
+                   a[1] + " has not paid off so far: {oko} ${x} of every $100 would be left on average.", x=x, oko=oko)
     if ci[0] > 0:
-        return Z.S("kopija_plus", a[0] + " dosad se isplatilo: od 100 $ po kupnji u prosjeku bi bilo oko {x} $. To može prestati.",
-                   a[1] + " has paid off so far: every $100 would be about ${x} on average. That can stop.", x=x)
+        return Z.S("kopija_plus", a[0] + " dosad se isplatilo: od 100 $ po kupnji u prosjeku bi bilo {oko} {x} $. To može prestati.",
+                   a[1] + " has paid off so far: every $100 would be {oko} ${x} on average. That can stop.", x=x, oko=oko)
     return Z.S("kopija_nejasno", "Da smo kupovali za najboljim novčanicima, od 100 $ po kupnji u prosjeku bi {b} oko {x} $. "
                "Razlika je premala za siguran zaključak.", "Had we bought after the best wallets, every $100 would be about ${x} on "
                "average. The difference is too small to be sure.", x=x, b=("ostalo" if x < 100 else "bilo", ""))

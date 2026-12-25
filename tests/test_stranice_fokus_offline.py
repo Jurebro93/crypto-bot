@@ -344,8 +344,8 @@ class Calls(Base):
                 mock.patch("ui.kol.makro_sentence", return_value="Makro rečenica."):
             _t, page = kol.page({})
         self.assertGreater(page.index("Makro rečenica."), page.index("data-pane=makro"))
-        self.assertIn('<div class=kl-pane data-pane=makro id=makro hidden><p class="kl-mak">Makro rečenica.</p>', page)
-        self.assertIn('data-pane=ljestvica id=ljestvica>', page)
+        self.assertIn('<div class=kl-pane data-pane=makro id=kl-makro hidden><p class="kl-mak">Makro rečenica.</p>', page)
+        self.assertIn('data-pane=ljestvica id=kl-ljestvica>', page)
         self.assertNotIn("tg:kanal", page)
         self.assertNotIn("Telegram calleri", page)
 

@@ -535,16 +535,18 @@ PREGLED_SVEGA = (
     ("Tržište", (("/trziste", "Stanje sada"), ("/trziste?v=top30", "30 najvećih valuta"), ("/trziste?v=makro", "Makro"),
                  ("/trziste?v=vijesti", "Vijesti i datumi"), ("/market", "Meme tržište"))),
     ("Tokeni koje pratimo", (("/tokens?t=najveci", "Najveći"), ("/tokens?t=raspon", "Blizu dna raspona"),
-                             ("/tokens?t=skok", "Skočili nedavno"), ("/tokens?t=novi", "Novi"), ("/bnb/tokeni", "BNB tokeni"))),
+                             ("/tokens?t=skok", "Skočili nedavno"), ("/tokens?t=novi", "Novi"), ("/provjera-ruga", "Provjera ruga"))),
     ("Influenceri", (("/kol#ljestvica", "Ljestvica"), ("/kol#pozivi", "Zadnji pozivi"), ("/kol#makro", "Makro influenceri"),
                      ("/telegram-kanali", "Telegram kanali"))),
     ("Novčanici", (("/wallets", "Rani kupci"), ("/wallets?v=aktivnost", "Aktivnost"), ("/wallets?v=svi", "Svi novčanici"),
                    ("/osobe", "Osobe"))),
-    ("Više o tokenima", (("/provjera-ruga", "Provjera ruga"), ("/dugorocno", "Dugoročni"), ("/bnb", "Pumpe na BNB-u"),
+    ("Više o tokenima", (("/bnb/tokeni", "BNB tokeni"), ("/dugorocno", "Dugoročni"), ("/bnb", "Pumpe na BNB-u"),
                          ("/strategije", "Strategije"), ("/ocjena-kvalitete", "Ocjena kvalitete"))),
 )
 JOS_ID = "sve-vise"
-JOS = tuple(h for h, _n in PREGLED_SVEGA[-1][1])      # the pages behind "Još" of the row of Tokeni
+# the pages that light "Još" of the row of Tokeni: the last group, but BNB tokeni is in the row itself; and Provjera ruga, which
+# stands in the second group so that a phone shows it without scrolling (review)
+JOS = ("/provjera-ruga",) + tuple(h for h, _n in PREGLED_SVEGA[-1][1] if h not in dict(RED["/tokens"]))
 SVE_GUMB = ("<button type=button class=izb data-sve aria-haspopup=dialog>"
             + _SVG.format("".join(f'<rect x="{x}" y="{y}" width="6.5" height="6.5" rx="1.5"/>' for y in (4, 13.5) for x in (4, 13.5)))
             + "Izbornik</button>")

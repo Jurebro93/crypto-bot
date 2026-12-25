@@ -290,12 +290,12 @@ class App(Base):
         row = H.red("/kol")
         self.assertIn('<a href="/kol#ljestvica" class="on" aria-current="page">Ljestvica</a>', row)
         self.assertIn('<a href="/kol#makro" class="">Makro</a>', row)
-        self.assertIn('id=makro', html)
+        self.assertIn('id=kl-makro', html)
         # 14.12. (val 2, spoji-influenceri): two views only (Ljestvica | Makro); "Upravo zvali" is a fold under the
         # ranking, "Za kopiranje" the admin's archive
         self.assertNotIn("<span class=tl>", html)
         self.assertEqual(re.findall(r"data-pane=(\w+) id=", html), ["ljestvica", "makro"])
-        self.assertIn("<details class=kl-fold id=pozivi><summary>Upravo zvali</summary>", html)
+        self.assertIn("<details class=kl-fold id=pozivi><summary>Zadnji pozivi</summary>", html)
         self.assertIn("hs==='makro'", html)
         tab = web.tab_html()
         self.assertIn("Konsenzus najtočnijih o BTC-u", tab)

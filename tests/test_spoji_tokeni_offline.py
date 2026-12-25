@@ -656,8 +656,11 @@ class Row(unittest.TestCase):
     row holds the item's own views; the pages under Tokeni are one tap behind "Još" (the overview at that group)."""
 
     def test_pages_behind_more_light_it_and_all_of_them_are_there(self):
-        behind = [h for h, _n in H.PREGLED_SVEGA[-1][1]]
+        # 25.12. (review): Provjera ruga stands in the second group (seen without scrolling) and still lights "Još"; BNB tokeni
+        # took its place in the last one and has its own link in the row
+        behind = H.JOS
         self.assertLessEqual(set(H.POD["/tokens"]), set(behind))                # no page under Tokeni lost its way
+        self.assertLessEqual(set(behind), {h for _g, ls in H.PREGLED_SVEGA for h, _n in ls})
         for path in (*behind, "/tokens", "/bnb/tokeni"):
             row = H.red(path)
             self.assertEqual(links(row), CHIPS, path)

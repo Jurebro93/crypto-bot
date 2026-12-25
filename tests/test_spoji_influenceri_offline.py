@@ -117,9 +117,11 @@ class TwoViews(Kol):
         self.assertEqual([h for h, _n in H.RED["/kol"]], ["/kol#ljestvica", "/kol#pozivi", "/kol#makro", "/telegram-kanali"])
         body = self.board()
         self.assertEqual(re.findall(r"data-pane=(\w+) id=", body), ["ljestvica", "makro"])
+        for hs in ("ljestvica", "makro"):      # 25.12. (review): else a link from another page opens past the title and the sentence
+            self.assertNotRegex(body, rf'\bid="?{hs}\b')
         first = body[body.index("data-pane=ljestvica"):body.index("data-pane=makro")]
         moc = first.index("<details class=kl-fold id=moc><summary>Moć poziva na većim tokenima</summary>")
-        calls = first.index("<details class=kl-fold id=pozivi><summary>Upravo zvali</summary>")
+        calls = first.index("<details class=kl-fold id=pozivi><summary>Zadnji pozivi</summary>")
         self.assertLess(first.index("class=kl-th"), moc)                 # under the ranking, not above it
         self.assertLess(moc, calls)
         self.assertNotIn(" open", first[moc:moc + 40] + first[calls:calls + 40])     # both closed until asked for
@@ -143,7 +145,7 @@ class TwoViews(Kol):
             self.assertIn(keep, mem, keep)
         # the page without any data has the two views as well
         with mock.patch.object(ukol.store, "ro", return_value=None), \
-                mock.patch.object(ukol, "makro_pane", lambda now=None: "<div class=kl-pane data-pane=makro id=makro hidden></div>"):
+                mock.patch.object(ukol, "makro_pane", lambda now=None: "<div class=kl-pane data-pane=makro id=kl-makro hidden></div>"):
             empty = ukol.page({})[1]
         self.assertEqual(re.findall(r"data-pane=(\w+) id=", empty), ["ljestvica", "makro"])
 
@@ -169,7 +171,7 @@ class TwoViews(Kol):
         self.assertIn('class="ms-red" ', H.red("/kol"))
         self.assertIn('class="ms-red mir" ', H.red("/kol/full"))
         page = self.board()
-        for target in ("<div class=kl-pane data-pane=ljestvica id=ljestvica>", "<div class=kl-pane data-pane=makro id=makro",
+        for target in ("<div class=kl-pane data-pane=ljestvica id=kl-ljestvica>", "<div class=kl-pane data-pane=makro id=kl-makro",
                        "<details class=kl-fold id=moc>", "<details class=kl-fold id=pozivi>"):
             self.assertIn(target, page, target)                          # the classes the margins hang on
         self.assertIn("<details class=kl-vise id=ostalo>", self.profile("full"))

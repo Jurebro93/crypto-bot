@@ -546,6 +546,7 @@ WARM = ("/pregled", "/tokens", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens
 # before it goes to WARM: it reads the whole macro state in a process of its own)
 MAIN_VIEWS = tuple(tuple(v.partition("?")[::2]) for v in WARM + (
     "/wallets?v=svi", "/market", *(f"/trziste?v={v}" for v in ("top30", "makro", "vijesti", "analiza"))))
+SVJEZE = ("/trziste?v=makro", "/trziste?v=vijesti", "/trziste?v=top30")   # never answered older than pagecache.STALE_S
 WARM_IDLE_S = int(os.environ.get("UI_WARM_IDLE_S", "3600"))
 SNAPSHOT_ONLY = ("/ekipe", "/kol", "/kol/analize")   # not warmed (180 s / 30 s of CPU), their last good build is kept on disk
 # 10.11.: /kol/analize holds what /kol built before (pairs, correlations, together): same child build and snapshot
@@ -730,8 +731,9 @@ def with_age(raw, gz, ts, before, lang="hr", href="", now=None, failed=False):
                f"Ova je kopija od {at}, prije zadnje promjene u aplikaciji.")
     else:
         txt = f"Data from {at} ({ago} ago)." if en else f"Podaci od {at} (prije {ago})."
-    tail = (f'A newer page is being prepared: <a href="{esc(href)}">reload</a> in a moment.' if en else
-            f'Novija se stranica priprema: <a href="{esc(href)}">učitaj ponovno</a> za koji trenutak.')
+    a = f'<a href="{esc(href)}" onclick="location.reload();return false">'      # keeps the place on the page (its #)
+    tail = (f'A newer page is being prepared: {a}reload</a> in a moment.' if en else
+            f'Novija se stranica priprema: {a}učitaj ponovno</a> za koji trenutak.')
     if failed:
         tail = ("The last attempt to prepare a newer page failed; the app keeps trying." if en else
                 "Zadnji pokušaj da se složi novija stranica nije uspio; aplikacija pokušava ponovno.")
@@ -1685,8 +1687,9 @@ class Handler(BaseHTTPRequestHandler):
         else:
             code, raw, gz = pagecache.get(key, lambda: build(path, qs),
                                           refresh=(lambda: build_in_child(view)) if main_page else None,
-                                          # the token page has the buy button: at most 15 minutes old, as before
-                                          max_age=pagecache.STALE_S if path.startswith("/token/") else None)
+                                          # the token page has the buy button: at most 15 minutes old, as before.
+                                          # 25.12. (review): the views of Tržište that nobody warms and notifications open
+                                          max_age=pagecache.STALE_S if path.startswith("/token/") or view in SVJEZE else None)
         # 25.12.: every copy below is made from this one page and carries its time (pagecache.derive): it is never
         # answered for a newer page, and its age is the age of the data, not of the copying
         ts = pagecache.served()[0]

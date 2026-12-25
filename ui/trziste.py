@@ -260,6 +260,8 @@ CEKA = ("Zaključak stiže nakon sljedećeg izračuna.", "The conclusion comes w
 def recenica_prate(res, now):
     s = (res or {}).get("slijede") or {}
     x = s.get("isti_smjer_med")
+    if Z.staro(_do(res), now):
+        return Z.staro(_do(res), now)
     if not s.get("dovoljno") or not x:
         return Z.S("prate_malo", "Još ne znamo prate li tokeni Bitcoin: dovoljno podataka imamo za {n}, a treba ih barem {m}.",
                    "We do not know yet whether tokens follow Bitcoin: we have enough data for {n}, we need at least {m}.",
@@ -274,7 +276,7 @@ def recenica_prate(res, now):
                   "direction; by chance it would be about 50.")
     else:
         hr, en = "Tokeni koje pratimo uglavnom idu svojim putem.", "The tokens we follow mostly go their own way."
-    return Z.staro(_do(res), now) or Z.S("prate", hr, en, a=a)
+    return Z.S("prate", hr, en, a=a)
 
 
 def recenica_protiv(res, now):
@@ -298,8 +300,17 @@ def _nadeno(part):
     return max(ok, key=lambda k: (r[k] == "potvrdeno", abs(part[k].get("z") or 0))) if ok else None
 
 
-def _nestala(part, now):
-    return max((d for d in (Z.nestala(x, now) for x in part.values()) if d), default=None)
+def _bez_veze(s, part, now):
+    """The "no link" sentence with one line more: the hints left out as chance, else that a hint shown before is gone (a lone
+    hint was never shown, so nothing is said when it goes)."""
+    slabe = sum(1 for x in part.values() if Z.razina(x.get("stanje")) == "naznaka")
+    if slabe:
+        s["red"] = tuple(t.format(k=slabe, m=len(part)) for t in Z.SLUCAJNO)
+        return s
+    ode = [(d, Z.razina(x.get("prije"))) for x in part.values() for d in (Z.nestala(x, now),) if d]
+    if Z.slucajnost([r for _d, r in ode], len(part)) and all(r == "naznaka" for _d, r in ode):
+        return s
+    return Z.dodaj_nestalu(s, max((d for d, _r in ode), default=None))
 
 
 def recenica_volumen(res, now):
@@ -308,30 +319,49 @@ def recenica_volumen(res, now):
         return Z.staro(_do(res), now) or Z.S("ceka", *CEKA)
     n = max(int(x.get("n") or 0) for x in part.values())
     if all(Z.razina(x.get("stanje")) == "premalo" for x in part.values()):
+        if n >= Z.MIN_N:   # enough days in all, too few in a part of them (or the ledger still waits its three days)
+            return Z.S("volumen_malo", "Još ne znamo rastu li tokeni češće kad na meme platformama poraste promet: podataka je "
+                       "još premalo.", "We do not know yet whether tokens rise more often when trading on the meme platforms "
+                       "grows: there is still too little data.")
         return Z.S("volumen_malo", "Još ne znamo rastu li tokeni češće kad na meme platformama poraste promet: imamo {n} "
                    "{d}, a treba ih barem {m}.", "We do not know yet whether tokens rise more often when trading on the meme "
                    "platforms grows: we have {n} {d}, we need at least {m}.", n=n, m=Z.MIN_N,
                    d=(Z.mnozina(n, "dan", "dana", "dana"), "day" if n == 1 else "days"))
     k = _nadeno(part)
     if k is None:
-        return Z.dodaj_nestalu(Z.S(
+        return _bez_veze(Z.S(
             "volumen_nema", "Kad na meme platformama poraste promet, tokeni koje pratimo ne rastu ni češće ni rjeđe. U {n} "
             "{d} nismo našli vezu.", "When trading on the meme platforms grows, the tokens we follow rise neither more nor less "
             "often. In {n} {d} we found no link.", "nema", n=n,
-            d=(Z.mnozina(n, "danu", "dana", "dana"), "day" if n == 1 else "days")), _nestala(part, now))
+            d=(Z.mnozina(n, "danu", "dana", "dana"), "day" if n == 1 else "days")), part, now)
+    # what moved: the number of sharp jumps, or the usual change of the price; more jumps is not a rising price (review)
     lag, up = int(k.rsplit(":", 1)[1]), part[k]["stanje"].endswith("+")
-    v = ("češće" if up else "rjeđe", "more" if up else "less")
+    skok = k.startswith("volumen:skokovi:")
+    v = ("češće", "more") if up else ("rjeđe", "less")
+    if skok:
+        v = ("više", "more") if up else ("manje", "fewer")
     if lag == 0:
         c, hr, en = "isti", "Kad na meme platformama poraste promet, tokeni isti dan {v} rastu.", \
             "When trading on the meme platforms grows, tokens rise {v} often the same day."
+        if skok:
+            hr, en = "Kad na meme platformama poraste promet, isti dan je {v} naglih skokova tokena.", \
+                "When trading on the meme platforms grows, there are {v} sharp token jumps the same day."
     elif lag > 0:
-        c, hr, en = "prije", "Dan do tri nakon što promet na meme platformama poraste, tokeni {v} rastu.", \
-            "One to three days after trading on the meme platforms grows, tokens rise {v} often."
-    else:
-        c, hr, en = "poslije", "Promet na meme platformama raste tek nakon što tokeni {v}.", \
-            "Trading on the meme platforms grows only after tokens {v}."
-        v = ("porastu" if up else "padnu", "rise" if up else "fall")
-    return Z.S("volumen_" + c, hr, en, Z.razina(part[k]["stanje"]), len(part), v=v)
+        c, hr, en = "prije", "{kad} nakon što promet na meme platformama poraste, tokeni {v} rastu.", \
+            "{kad} after trading on the meme platforms grows, tokens rise {v} often."
+        if skok:
+            hr, en = "{kad} nakon što promet na meme platformama poraste, {v} je naglih skokova tokena.", \
+                "{kad} after trading on the meme platforms grows, there are {v} sharp token jumps."
+    else:   # never "only after": the same day can be linked too
+        c, hr, en = "poslije", "Promet na meme platformama češće raste nakon što tokeni {v}.", \
+            "Trading on the meme platforms grows more often after tokens {v}."
+        if skok:
+            hr, en = "Promet na meme platformama češće raste nakon dana s {v} naglih skokova tokena.", \
+                "Trading on the meme platforms grows more often after days with {v} sharp token jumps."
+        else:
+            v = ("porastu", "rise") if up else ("padnu", "fall")
+    return Z.S("volumen_" + c, hr, en, Z.razina(part[k]["stanje"]), len(part), int(part[k].get("n") or 0), v=v,
+               kad=("Dan" if lag == 1 else f"{lag} dana", "A day" if lag == 1 else f"{lag} days"))
 
 
 BOJA_DAN = {"zeleno": ("raste", "rises"), "crveno": ("pada", "falls"), "zuto": ("miruje", "stands still")}
@@ -341,15 +371,26 @@ def recenica_skokovi(res, now):
     part = ((res or {}).get("veze") or {}).get("skok_boja") or {}
     if Z.staro(_do(res), now) or not part:
         return Z.staro(_do(res), now) or Z.S("ceka", *CEKA)
-    if all(Z.razina(x.get("stanje")) == "premalo" for x in part.values()):
-        return Z.S("skokovi_malo", "Još ne znamo ovise li skokovi o tome raste li Bitcoin ili pada: takvih je dana premalo.",
-                   "We do not know yet whether jumps depend on Bitcoin rising or falling: there are too few such days.")
     k = _nadeno(part)
     if k:
-        b, up = k.rsplit(":", 1)[1], part[k]["stanje"].endswith("+")
-        return Z.S("skokovi_veza", "Tokeni su {v} naglo rasli u danima kad Bitcoin {b}.",
-                   "Tokens jumped {v} often on days when Bitcoin {b}.", Z.razina(part[k]["stanje"]), len(part),
-                   v=("češće" if up else "rjeđe", "more" if up else "less"), b=BOJA_DAN[b])
+        b, x = k.rsplit(":", 1)[1], part[k]
+        up, st = x["stanje"].endswith("+"), x.get("strane")
+        r = x.get("r") or 0
+        kol = max(1, round(100 * abs(r)))
+        return Z.S("skokovi_veza", "Tokeni su {v} naglo rasli u danima kad Bitcoin {b}: skokova je bilo oko {kol} % {w} nego u ostalim "
+                   "danima." if r else "Tokeni su {v} naglo rasli u danima kad Bitcoin {b}.",
+                   "Tokens jumped {v} often on days when Bitcoin {b}: about {kol}% {w} jumps than on other days." if r else
+                   "Tokens jumped {v} often on days when Bitcoin {b}.", Z.razina(x["stanje"]), len(part),
+                   (int(st[0]), int(sum(st))) if st else int(x.get("n") or 0), v=("češće" if up else "rjeđe", "more" if up else "less"),
+                   w=("više" if up else "manje", "more" if up else "fewer"), b=BOJA_DAN[b], kol=kol)
+    malo = [b for b in ("zeleno", "crveno") if Z.razina((part.get("skok_boja:" + b) or {}).get("stanje")) in (None, "premalo")]
+    if len(malo) == 2:
+        return Z.S("skokovi_malo", "Još ne znamo ovise li skokovi o tome raste li Bitcoin ili pada: takvih je dana premalo.",
+                   "We do not know yet whether jumps depend on Bitcoin rising or falling: there are too few such days.")
+    if malo:   # one side cannot be judged: no answer for both
+        return Z.S("skokovi_dio", "Za dane kad Bitcoin {a} još imamo premalo podataka. U danima kad {b} broj skokova nije jasno drukčiji "
+                   "nego inače.", "For days when Bitcoin {a} we still have too little data. On days when it {b} the number of jumps is "
+                   "not clearly different.", "nema", a=BOJA_DAN[malo[0]], b=BOJA_DAN["crveno" if malo[0] == "zeleno" else "zeleno"])
     c = part.get("skok_boja:crveno") or {}
     h = [(c.get(x) or {}).get("r") or 0 for x in ("stariji", "noviji")]
     if (c.get("r") or 0) >= Z.MIN_RAZLIKA and min(h) > 0:
@@ -359,27 +400,47 @@ def recenica_skokovi(res, now):
     else:
         s = Z.S("skokovi_nema", "Skokovi ne ovise vidljivo o tome raste li Bitcoin ili pada.",
                 "Jumps do not visibly depend on whether Bitcoin rises or falls.", "nema")
-    return Z.dodaj_nestalu(s, _nestala(part, now))
+    return _bez_veze(s, part, now)
 
 
 KUPNJE = {"samo_zeleno": ("Kupnje dok Bitcoin raste", "Purchases while Bitcoin rose"),
           "bez_straha": ("Kupnje dok nema straha", "Purchases without fear on the market")}
+# the end of the sentence after "In k of n measurements purchases ..."
 PRAVILO_T = {
-    "manji_gubitak": ("{k} gubile su manje od ostalih, ali su i dalje bile u gubitku.",
-                      "{k} lost less than the others, but still lost."),
-    "da": ("{k} prošle su bolje od ostalih i bile u plusu nakon troška. To može prestati.",
-           "{k} did better than the others and were in profit after costs. That can stop."),
-    "mozda": ("{k} prošle su bolje od ostalih, ali još ne znamo jesu li sigurno u plusu.",
-              "{k} did better than the others, but we do not know yet whether they are surely in profit."),
-    "losije": ("{k} prošle su lošije od ostalih.", "{k} did worse than the others."),
+    "manji_gubitak": ("gubile su manje od ostalih, ali su i dalje bile u gubitku.", "lost less than the others, but still lost."),
+    "dijelom_gubitak": ("prošle su bolje od ostalih, ali dio njih je i dalje bio u gubitku.",
+                        "did better than the others, but some of them still lost."),
+    "da": ("prošle su bolje od ostalih i bile u plusu nakon troška. To može prestati.",
+           "did better than the others and were in profit after costs. That can stop."),
+    "mozda": ("prošle su bolje od ostalih, ali još ne znamo jesu li sigurno u plusu.",
+              "did better than the others, but we do not know yet whether they are surely in profit."),
+    "losije": ("prošle su lošije od ostalih.", "did worse than the others."),
     "isto": ("{k} nisu prošle jasno bolje ni lošije od ostalih.", "{k} did neither clearly better nor clearly worse than the others."),
     "ne_slazu": ("Nema jasnog odgovora: naša se mjerenja ne slažu.", "There is no clear answer: our measurements disagree."),
 }
-PRAVILO_T["dijelom_gubitak"] = PRAVILO_T["mozda"]
+
+
+def _pravilo_tekst(code, k, n, name):
+    """One result of T.ishod in words, always with how many of the measurements say it."""
+    t, kup = PRAVILO_T[code], KUPNJE[name]
+    if code in ("isto", "ne_slazu"):
+        return Z.S("pravilo_" + code, *t, k=kup)
+    kup = kup[0][0].lower() + kup[0][1:], kup[1][0].lower() + kup[1][1:]
+    a, z = ("U {k} od {n} mjerenja {kup} ", "In {k} of {n} measurements, {kup} "), ("", "")
+    if n == 1:
+        a = "U jedinom mjerenju koje imamo {kup} ", "In the only measurement we have, {kup} "
+    elif k == n:
+        a = "U svim mjerenjima ({n}) {kup} ", "In all {n} measurements, {kup} "
+    elif 2 * k < n:
+        a = "Većina mjerenja ne pokazuje jasnu razliku. U {k} od {n} {kup} ", "Most measurements show no clear difference. In {k} of {n}, {kup} "
+    elif code != "da":      # "da" counts only the ones in profit, the others may be better too
+        z = " U ostalima nema jasne razlike.", " The others show no clear difference."
+    return Z.S("pravilo_" + code, a[0] + t[0] + z[0], a[1] + t[1] + z[1], k=k, n=n, kup=kup)
 
 
 def _kupnje_dani(res, name):
-    """(most different days with such purchases in one measurement, their share of all the compared purchases)."""
+    """(most different days with such purchases in one measurement, their share of all the compared purchases, how many were
+    compared). The share is None without a purchase to compare."""
     dana = moje = sve = 0
     for a in T.pravilo(res).values():
         f = ((a.get("oos") or {}).get("filtri") or {}).get(name) or {}
@@ -387,19 +448,18 @@ def _kupnje_dani(res, name):
         dana = max(dana, sum((f.get(k) or {}).get("dana") or 0 for k in ("train", "test")))   # the two parts share no day
         moje += n("train", "test")
         sve += n("train", "test", "train_ostalo", "test_ostalo")
-    return dana, (moje / sve if sve else 0.0)
+    return dana, (moje / sve if sve else None), sve
 
 
 def recenica_pravilo(res, name, now):
     """One question of T.PITANJA. Under MIN_STRANA different days there is no answer, whatever the averages say."""
     if Z.staro(_do(res), now):
         return Z.staro(_do(res), now)
-    d, udio = _kupnje_dani(res, name)
-    code, need = T.ishod(res, name)[0], Z.MIN_STRANA
+    d, udio, sve = _kupnje_dani(res, name)
+    (code, k, n), need = T.ishod(res, name), Z.MIN_STRANA
     if code != "ne_znamo" and d >= need:
-        hr, en = PRAVILO_T[code]
-        return Z.S("pravilo_" + code, hr, en, k=KUPNJE[name])
-    if name == "bez_straha" and udio <= 0.1:
+        return _pravilo_tekst(code, k, n, name)
+    if name == "bez_straha" and sve >= Z.MIN_N and udio <= 0.1:
         return Z.S("pravilo_bez_usporedbe", "Pomaže li čekanje dok vlada strah, ne znamo: gotovo sve kupnje koje mjerimo bile su "
                    "upravo tada.", "We do not know whether waiting in fear helps: almost all the purchases we measure were made "
                    "then.")
@@ -407,7 +467,7 @@ def recenica_pravilo(res, name, now):
                            "We do not know yet whether buying only when Bitcoin rises pays: "),
            "bez_straha": ("Pomaže li čekanje dok vlada strah, još ne znamo: ",
                           "We do not know yet whether waiting in fear helps: ")}[name]
-    if d < need:
+    if sve and d < need:
         return Z.S("pravilo_malo", pit[0] + "takvih je dana s kupnjom bilo {d}, a treba ih barem {m}.",
                    pit[1] + "there {w} {d} such {x} with a purchase, we need at least {m}.", d=d, m=need,
                    w=("", "was" if d == 1 else "were"), x=("", "day" if d == 1 else "days"))

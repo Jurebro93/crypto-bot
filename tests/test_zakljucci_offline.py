@@ -64,7 +64,12 @@ class Level(unittest.TestCase):
 
     def test_the_block_guard(self):
         self.assertTrue(Z.slucajnost(["naznaka"] * 3 + ["nema"] * 70, 73))
-        self.assertFalse(Z.slucajnost(["naznaka"] * 4 + ["nema"] * 69, 73))
+        self.assertTrue(Z.slucajnost(["naznaka"] * 4 + ["nema"] * 69, 73))       # rounded up: 73 / 20
+        self.assertFalse(Z.slucajnost(["naznaka"] * 5 + ["nema"] * 68, 73))
+        for m in (3, 14, 20):                                                    # a lone hint of a small block is chance
+            self.assertTrue(Z.slucajnost(["naznaka"] + ["nema"] * (m - 1), m))
+            self.assertFalse(Z.slucajnost(["naznaka"] * 2 + ["nema"] * (m - 2), m))
+        self.assertFalse(Z.slucajnost(["potvrdeno"] + ["nema"] * 13, 14))
         self.assertFalse(Z.slucajnost(["nema"] * 73, 73))
 
     def test_a_real_link_and_noise(self):
@@ -166,18 +171,38 @@ class Trziste(Check):
         s = self.plain(r(), "volumen_nema", "nema")
         self.assertEqual(s["hr"], "Kad na meme platformama poraste promet, tokeni koje pratimo ne rastu ni češće ni rjeđe. "
                                   "U 180 dana nismo našli vezu.")
-        s = self.plain(r(_0={"stanje": "naznaka+", "z": 2.5}), "volumen_isti", "naznaka")
+        hint = {"stanje": "naznaka+", "z": 2.1}
+        s = self.plain(r(_0=hint), "volumen_nema", "nema")                       # one hint of 14 checks is what chance gives
+        self.assertIn("1 od 14 provjera", s["red"][0])
+        s = self.plain(r(_0={"stanje": "naznaka+", "z": 2.5}, _1=hint), "volumen_isti", "naznaka")
         self.assertIn("isti dan češće rastu", s["hr"])
-        self.assertIn("14", s["red"][0])
+        self.assertIn("Gledali smo 180 dana. Provjerili smo 14 takvih veza.", s["red"][0])
+        self.assertIn("We looked at 180 days.", self.plain(r(_0={"stanje": "potvrdeno+", "z": 5}), "volumen_isti", "potvrdeno")["red"][1])
+        self.assertTrue(r(_2={"stanje": "potvrdeno-", "z": -4})["hr"].startswith("2 dana nakon što promet"))
+        self.assertTrue(r(_1={"stanje": "potvrdeno-", "z": -4})["en"].startswith("A day after trading"))
         self.assertIn("rjeđe", self.plain(r(_2={"stanje": "potvrdeno-", "z": -4}, _0={"stanje": "naznaka+", "z": 9}),
                                           "volumen_prije", "potvrdeno")["hr"])     # confirmed before a hint
-        self.assertIn("after tokens fall", self.plain(r(m1={"stanje": "naznaka-", "z": -3}), "volumen_poslije")["en"])
-        gone = r(_1={"stanje": "nema", "od": NOW - 3 * D, "prije": "naznaka+", "prije_od": NOW - 30 * D})
-        self.assertIn("više se ne vidi", self.plain(gone, "volumen_nema")["red"][0])
+        s = self.plain(r(m1={"stanje": "potvrdeno-", "z": -6}, _0={"stanje": "potvrdeno+", "z": 5}), "volumen_poslije")
+        self.assertIn("after tokens fall", s["en"])
+        self.assertNotRegex(s["hr"] + s["en"], r"\btek\b|\bonly\b")              # the same day is linked too
+        for lag, c in ((-2, "poslije"), (0, "isti"), (2, "prije")):              # fewer jumps is not a falling price
+            j = self.vol()
+            j["veze"]["volumen"][f"volumen:skokovi:{lag}"].update(stanje="potvrdeno-", z=-4)
+            s = self.plain(U.recenica_volumen(j, NOW), "volumen_" + c, "potvrdeno")
+            self.assertIn("manje", s["hr"])
+            self.assertIn("fewer sharp token jumps", s["en"])
+            self.assertNotRegex(s["hr"] + s["en"], "padnu|fall")
+        was = lambda x: {"stanje": "nema", "od": NOW - 3 * D, "prije": x, "prije_od": NOW - 30 * D}   # noqa: E731
+        self.assertIn("više se ne vidi", self.plain(r(_1=was("potvrdeno+")), "volumen_nema")["red"][0])
+        self.assertIn("više se ne vidi", r(_1=was("naznaka+"), _2=was("naznaka+"))["red"][0])
+        self.assertIsNone(r(_1=was("naznaka+"))["red"])                           # a lone hint was never shown
         few = self.vol()
         for x in few["veze"]["volumen"].values():
             x.update(stanje="premalo", n=21)
         self.assertIn("21 dan,", self.plain(U.recenica_volumen(few, NOW), "volumen_malo")["hr"])
+        for x in few["veze"]["volumen"].values():
+            x.update(n=31)                                                      # the ledger waits: "31, we need 30" is no reason
+        self.assertNotIn("31", self.plain(U.recenica_volumen(few, NOW), "volumen_malo")["hr"])
         self.plain(U.recenica_volumen({**self.DAY}, NOW), "ceka")
         self.plain(U.recenica_volumen(self.vol(), NOW + 5 * D), "staro")
         self.plain(U.recenica_volumen({}, NOW), "nema_podataka")
@@ -190,7 +215,8 @@ class Trziste(Check):
         self.assertIn("svojim putem", self.plain(U.recenica_prate(f(.52), NOW))["hr"])
         self.plain(U.recenica_prate({**self.DAY, "slijede": {"dovoljno": False, "tokena": 4}}, NOW), "prate_malo")
         self.plain(U.recenica_prate(f(.63), NOW + 5 * D), "staro")
-        self.plain(U.recenica_prate({}, NOW), "prate_malo")
+        self.plain(U.recenica_prate({**self.DAY, "slijede": {"dovoljno": False}}, NOW + 20 * D), "staro")   # old before too little
+        self.plain(U.recenica_prate({}, NOW), "nema_podataka")
         for n, w, e in ((1, "krene", "makes"), (2, "krenu", "make"), (5, "krene", "make"), (21, "krene", "make")):
             s = self.plain(U.recenica_protiv(f(.6, protiv=n), NOW), "protiv")
             self.assertIn(f"naglo {w} ", s["hr"])
@@ -209,7 +235,17 @@ class Trziste(Check):
         self.plain(r(crveno={**lean, "noviji": {"r": -.1}}), "skokovi_nema")
         for b, w in (("crveno", "pada"), ("zeleno", "raste"), ("zuto", "miruje")):
             self.assertIn(f"češće naglo rasli u danima kad Bitcoin {w}.",
-                          self.plain(r(**{b: {"stanje": "naznaka+", "z": 3}}), "skokovi_veza", "naznaka")["hr"])
+                          self.plain(r(**{b: {"stanje": "potvrdeno+", "z": 3}}), "skokovi_veza", "potvrdeno")["hr"])
+        self.plain(r(crveno={"stanje": "naznaka+", "z": 3}), "skokovi_nema", "nema")                          # one of three is chance
+        s = self.plain(r(crveno={"stanje": "naznaka+", "z": 3, "r": .24, "strane": [40, 137]}, zeleno={"stanje": "naznaka-", "z": -2}),
+                       "skokovi_veza", "naznaka")
+        self.assertIn("bilo oko 24 % više nego u ostalim danima.", s["hr"])
+        self.assertIn("Takvih je dana bilo 40 od 177. Provjerili smo 3 takve veze.", s["red"][0])
+        s = self.plain(r(zeleno={"stanje": "premalo"}), "skokovi_dio")             # rising days cannot be judged: no "no" for both
+        self.assertEqual(s["hr"], "Za dane kad Bitcoin raste još imamo premalo podataka. U danima kad pada broj skokova nije jasno "
+                                  "drukčiji nego inače.")
+        self.assertIn("when Bitcoin falls we still", self.plain(r(crveno={"stanje": "premalo"}), "skokovi_dio")["en"])
+        self.plain(r(crveno={"stanje": "premalo"}, zeleno={"stanje": "premalo"}), "skokovi_malo")
         self.plain(r(**{b: {"stanje": "premalo"} for b in ("zeleno", "zuto", "crveno")}), "skokovi_malo")
         self.plain(r(now=NOW + 9 * D), "staro")
         self.plain(U.recenica_skokovi(self.DAY, NOW), "ceka")
@@ -234,6 +270,33 @@ class Trziste(Check):
         self.plain(r("samo_zeleno", "isplati", 12), "pravilo_malo")               # a verdict from 12 days is no answer
         self.plain(r("bez_straha", "premalo", 4, 1, 90), "pravilo_bez_usporedbe")
         self.assertEqual(set(U.PRAVILO_T) | {"ne_znamo"}, set(T.ISHOD_HR))
+        # no purchase, or none with a known market: never "almost all were in fear"
+        self.plain(r("bez_straha", "premalo", 0, 0, 0), "pravilo_malo_kupnji")
+        self.plain(U.recenica_pravilo({**self.DAY, "stat_v": T.STAT_V, "pravilo": {}}, "bez_straha", NOW), "pravilo_malo_kupnji")
+        self.plain(r("bez_straha", "premalo", 4, 0, 5), "pravilo_malo")             # ten purchases show no habit
+
+    def test_how_many_measurements_say_it(self):
+        from market import trziste as T
+        from ui import trziste as U
+        part = {"n": 50, "dana": 15}
+
+        def r(*verdicts, name="samo_zeleno"):
+            sets = {k: {"oos": {"filtri": {name: {"presuda": v, "train": part, "test": part, "train_ostalo": part, "test_ostalo": part}}}}
+                    for k, v in zip(("replay", "sjena", "demo", "novcanici"), verdicts)}
+            return self.plain(U.recenica_pravilo({**self.DAY, "stat_v": T.STAT_V, "pravilo": sets}, name, NOW))
+        no = "nejasno"
+        self.assertEqual(r("manji_gubitak", no, no, no)["hr"], "Većina mjerenja ne pokazuje jasnu razliku. U 1 od 4 kupnje dok Bitcoin "
+                                                               "raste gubile su manje od ostalih, ali su i dalje bile u gubitku.")
+        for v, w in (("losije", "did worse"), ("bolje", "did better")):
+            s = r(v, no, no, no)["en"]
+            self.assertTrue(s.startswith("Most measurements show no clear difference. In 1 of 4, purchases while") and w in s, s)
+        s = r("manji_gubitak", "isplati", "isplati", no)                          # a clear loss in one of them stays in the words
+        self.assertIn("U 3 od 4 mjerenja", s["hr"])
+        self.assertIn("dio njih je i dalje bio u gubitku. U ostalima nema jasne razlike.", s["hr"])
+        self.assertIn("U svim mjerenjima (2)", r("isplati", "isplati")["hr"])
+        self.assertIn("U 2 od 3 mjerenja", r("isplati", "isplati", "bolje")["hr"])
+        self.assertIn("U jedinom mjerenju", r("losije")["hr"])
+        self.assertIn("without fear", r("bolje", "bolje", no, name="bez_straha")["en"])
 
     def test_token(self):
         from ui import trziste as U
@@ -260,6 +323,8 @@ class Ljudi(Check):
         self.assertNotIn("samo", s["hr"])
         self.assertEqual(s["red"], ("Mjereno do 12.12.", "Measured up to 12 Dec."))
         self.plain(r([no] * 8), "influenceri_nitko")
+        for x, w in ((no, "nije isplatilo"), (ok, "njega se isplatilo")):
+            self.assertIn(w, self.plain(r([x]), "influenceri_jedan")["hr"])
         self.plain(r([]), "influenceri_malo")
         self.plain(r([no], day="2026-11-20"), "staro")
         self.plain(r([no], day=None), "nema_podataka")
@@ -279,7 +344,9 @@ class Ljudi(Check):
     def test_copying(self):
         from ui import pages
         r = lambda g, n, day="2026-12-24": pages.recenica_kopije({"good": g, "rated": n, "day": day}, NOW)   # noqa: E731
-        self.assertIn("od 1\u00a0498 izmjerenih, kopija je pouzdano bila u plusu kod 162.", self.plain(r(162, 1498), "kopije")["hr"])
+        self.assertEqual(self.plain(r(162, 1498), "kopije")["hr"], "Od 1\u00a0498 izmjerenih novčanika kopija je pouzdano bila u plusu "
+                                                                   "kod 162. Za ostale to nije dokazano.")
+        self.plain(r(0, 1498), "kopije_nijedan")
         self.plain(r(30, 50), "kopije_vise")
         self.plain(r(3, 12), "kopije_malo")
         self.plain(r(162, 1498, "2026-10-01"), "staro")
@@ -296,6 +363,32 @@ class Ljudi(Check):
         self.plain(r(5, {}), "novcanik_ne_znamo")
         self.plain(r(-5, row("kopirljivo", .1)), "novcanik_gubi")
         self.assertIsNone(pages.recenica_novcanik({}, {}))
+        few = lambda *v: {d: {"verdict": x, "mean": .1 if x == "kopirljivo" else -.1} for d, x in zip((5, 30, 120), v)}   # noqa: E731
+        self.assertIn("najviše nekoliko sekundi", self.plain(r(5, few("kopirljivo", "nije", "nije")), "novcanik_kopija_brza")["hr"])
+        self.assertIn("najviše nekoliko sekundi", self.plain(r(5, few("kopirljivo", "malo", "malo")), "novcanik_kopija_brza")["hr"])
+        self.assertIn("half a minute", self.plain(r(5, few("kopirljivo", "kopirljivo", "nije")), "novcanik_kopija_brza")["en"])
+        self.plain(r(5, few("nije", "kopirljivo", "nije")), "novcanik_kopija_neka")
+        self.plain(r(5, few("kopirljivo", "kopirljivo", "malo")), "novcanik_kopija_da")
+
+    def test_a_measurement_that_cannot_be_read_is_no_missing_one(self):
+        from ui import pages
+        from wallets import kopirljivost as K
+        s = self.plain(pages.recenica_novcanik({"closed": 20, "closed_pnl_sol": 5}, None), "novcanik_bez_kopije")
+        self.assertNotIn("ne znamo", s["hr"])
+        with tempfile.TemporaryDirectory() as d:
+            p_ = os.path.join(d, "k.db")
+            self.assertEqual(K.for_source("novcanik", "A", p_), {})                # no file: nothing measured
+            con = sqlite3.connect(p_)
+            con.execute("CREATE TABLE kopirljivost (kind, source, delay, verdict, mean)")
+            con.execute("INSERT INTO kopirljivost VALUES ('novcanik', 'A', 5, 'nije', -0.05)")
+            con.commit()
+            self.assertEqual(K.for_source("novcanik", "A", p_)[5]["verdict"], "nije")
+            con.execute("BEGIN EXCLUSIVE")
+            real = sqlite3.connect
+            with mock.patch.object(K.kopija.sqlite3, "connect", lambda *a, **k: real(*a, **{**k, "timeout": 0})):
+                self.assertRaises(sqlite3.Error, K.for_source, "novcanik", "A", p_)
+                self.assertEqual(K.box("novcanik", "A", p_), "")
+            con.close()
 
 
 class Popisi(Check):
@@ -334,6 +427,7 @@ class Popisi(Check):
         self.assertIn("Napravili smo 25 mjerenja", s["hr"])                       # a signal is no way of buying; no broken row
         self.assertIn("Zasad ih je 4 u plusu", s["hr"])
         self.plain(U.recenica_nacini([bad] * 3), "nacini_minus")
+        self.assertIn("So far 1 is up", self.plain(U.recenica_nacini([bad] * 3 + [good]), "nacini")["en"])
         self.assertIn("In 1 of 4", self.plain(U.recenica_nacini([bad] * 3 + [sure]), "nacini_dokaz")["en"])
         self.plain(U.recenica_nacini([bad] * 3 + [{**sure, "n": 6}]), "nacini")     # six trades prove nothing
         self.plain(U.recenica_nacini([]), "nacini_malo")
@@ -342,6 +436,8 @@ class Popisi(Check):
         from ui import strategije as U
         r = lambda ev, lo, hi, n=280, ts=NOW: U.recenica_kopija({"ts": ts, "redovi": [{"n": n, "ev_pct": ev, "ci": [lo, hi]}]}, NOW)   # noqa: E731
         self.assertIn("ostalo oko 97 $", self.plain(r(-2.6, -5, -.4), "kopija_minus")["hr"])
+        self.assertIn("ostalo malo manje od 100 $", self.plain(r(-.3, -.5, -.1), "kopija_minus")["hr"])
+        self.assertIn("a little over $100", self.plain(r(.3, .1, .5), "kopija_plus")["en"])
         self.plain(r(-2.6, -5, 1), "kopija_nejasno")
         self.plain(r(2.6, -5, 9), "kopija_nejasno")
         self.plain(r(5, 1, 9), "kopija_plus")
@@ -357,10 +453,15 @@ class Token(Check):
     def test_age_and_top(self):
         from ui import pages
         r = lambda **m: pages.recenica_token("ABC", m)   # noqa: E731
-        self.assertEqual(self.plain(r(age_d=430, dd_ath=-.873), "token_od_vrha")["hr"], "ABC postoji 14 mjeseci i sada vrijedi 87 % "
+        self.assertEqual(self.plain(r(age_d=430, dd_ath=-.873, days_history=430), "token_od_vrha")["hr"], "ABC postoji 14 mjeseci i sada vrijedi 87 % "
                                                                                        "manje nego na vrhu.")
-        self.assertIn("barem 1 dan ", self.plain(r(age_d=1.4, dd_ath=-.3, age_min=1))["hr"])
-        self.assertIn("2 godine", self.plain(r(age_d=800, dd_ath=-.01), "token_vrh")["hr"])
+        self.assertIn("barem 14 mjeseci", self.plain(r(age_d=430, dd_ath=-.3, age_min=1, days_history=180), "token_od_vrha_dio")["hr"])
+        self.assertIn("2 godine", self.plain(r(age_d=800, dd_ath=-.01, days_history=800), "token_vrh")["hr"])
+        # candles that do not cover its life say nothing about its top
+        self.assertEqual(self.plain(r(age_d=900, dd_ath=-.2, days_history=90), "token_od_vrha_dio")["hr"],
+                         "ABC postoji 2 godine i sada vrijedi 20 % manje nego na najvišoj cijeni u zadnjih 90 dana.")
+        self.assertIn("highest price of the last 90 days", self.plain(r(age_d=900, dd_ath=-.02, days_history=90), "token_vrh_dio")["en"])
+        self.assertIsNone(r(age_d=900, dd_ath=-.2))
         self.assertIsNone(r(age_d=5))
         self.assertIsNone(r(age_d=.2, dd_ath=-.4))
         self.assertIsNone(pages.recenica_token("ABC", None))
