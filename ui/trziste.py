@@ -42,7 +42,7 @@ font-size:10px;font-style:normal;color:var(--mut)}
 .tz-x{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:3px}
 .tz-src{font-size:12px;color:var(--mut);margin:6px 0 0}
 .tz-tbl details{margin:6px 0 14px}.tz-tbl summary{cursor:pointer;color:var(--acc);font-size:13px}
-.tz-flag{color:var(--warn)}
+.tz-flag{color:var(--warn-t,#b45309)}
 </style>"""
 BAND = {"zeleno": "tz-g", "zuto": "tz-y", "crveno": "tz-r", None: "tz-n"}
 FNG_BANDS = ((0, 25, "tz-f1", "ekstremni strah"), (25, 46, "tz-f2", "strah"), (46, 54, "tz-f3", ""),
@@ -195,7 +195,7 @@ def timeline(con, days, n_days, now, token=None, events=None, tok_closes=None):
               '<span><i class="tz-sw tz-y"></i>konsolidira (žuto, kose crte)</span>'
               '<span><i class="tz-sw tz-r"></i>pada (crveno, vodoravne crte)</span>'
               '<span>━ cijena BTC-a</span>' + ('<span style="color:var(--acc)">┅ cijena tokena</span>' if tok_closes else "")
-              + '<span style="color:var(--good)">▲ skok</span><span style="color:var(--bad)">▼ pad</span>'
+              + '<span style="color:var(--good-t,#15803d)">▲ skok</span><span style="color:var(--bad)">▼ pad</span>'
               + (f'<span>korak: {"4 sata" if step != D else "1 dan"}</span>') + "</div>")
     return (f'<div class=tz-fig>{legend}{p1}{p2}{p3}{p4}{xax}'
             '<p class=tz-src>Izvor: alternative.me (Fear &amp; Greed), DefiLlama (BTC, volumen platformi).</p></div>')

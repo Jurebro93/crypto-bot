@@ -166,7 +166,7 @@ font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.18);color:#fff;background:var(-
 .ap-warnbox{position:fixed;left:12px;right:12px;bottom:84px;z-index:90;max-width:560px;margin:0 auto;max-height:80vh;
 overflow:auto;padding:16px 18px;border-radius:16px;background:var(--warnbg,#fffbeb);color:var(--fg);
 border:2px solid var(--warn,#d97706);box-shadow:0 12px 32px rgba(0,0,0,.22);font-size:15px}
-.ap-warnbox-h{margin:0 0 6px;font-size:17px;font-weight:700;color:var(--ap-warn-t,var(--warn,#d97706))}
+.ap-warnbox-h{margin:0 0 6px;font-size:17px;font-weight:700;color:var(--ap-warn-t,var(--warn-t,#b45309))}
 .ap-warnbox-what{margin:0 0 6px;font-weight:600}.ap-warnbox ul{margin:6px 0 8px;padding-left:20px}.ap-warnbox li{margin:3px 0}
 .ap-warnbox-note{margin:6px 0;font-size:13px;color:var(--mut)}.ap-warnbox-err{margin:6px 0;font-weight:600;color:var(--bad,#dc2626)}
 .ap-warnbox-r{display:block;margin:8px 0;font-weight:600}.ap-warnbox-r small{font-weight:400;color:var(--mut)}
@@ -675,13 +675,13 @@ POP_CSS = ("<style>dialog#ap-pop{border:0;border-radius:18px;padding:0;max-width
            "dialog#ap-pop .body{padding:10px 14px 16px;font-size:15px;line-height:1.45}dialog#ap-pop .body h3{margin:10px 0 4px;font-size:17px}"
            ".ap-row{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line);cursor:pointer;"
            "user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}.ap-row .k{font-size:13px;color:var(--mut);text-align:right;white-space:nowrap}"
-           ".ap-row b{font-weight:600}.ap-za{color:var(--good)}.ap-protiv{color:var(--bad)}.ap-verdict{font-weight:700;padding:6px 10px;border-radius:10px;margin:6px 0;display:inline-block}"
-           ".ap-verdict.ok{background:var(--goodbg);color:var(--good)}.ap-verdict.ne{background:var(--badbg);color:var(--bad)}"
-           ".ap-tag.ap-mine{background:var(--goodbg);color:var(--good)}"
+           ".ap-row b{font-weight:600}.ap-za{color:var(--good-t,#15803d)}.ap-protiv{color:var(--bad)}.ap-verdict{font-weight:700;padding:6px 10px;border-radius:10px;margin:6px 0;display:inline-block}"
+           ".ap-verdict.ok{background:var(--goodbg);color:var(--good-t,#15803d)}.ap-verdict.ne{background:var(--badbg);color:var(--bad)}"
+           ".ap-tag.ap-mine{background:var(--goodbg);color:var(--good-t,#15803d)}"
            "table.ap-mk{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}table.ap-mk th,table.ap-mk td{padding:5px 6px;"
            "text-align:right;border-top:1px solid var(--line);white-space:nowrap}table.ap-mk th{font-weight:600;color:var(--mut)}"
            "table.ap-mk td:first-child,table.ap-mk th:first-child{text-align:left;color:var(--mut)}"
-           ".ap-mk .pos{color:var(--good)}.ap-mk .neg{color:var(--bad)}"
+           ".ap-mk .pos{color:var(--good-t,#15803d)}.ap-mk .neg{color:var(--bad)}"
            ".ap-box{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.ap-box div{flex:1;min-width:92px;border:1px solid var(--line);"
            "border-radius:10px;padding:6px 8px;text-align:center}.ap-box small{display:block;color:var(--mut);font-size:13px}"
            ".ap-box b{font-size:15px}"

@@ -215,7 +215,7 @@ SHOTS_EN = {"en-novcanici.jpg": "Wallets worth following: every group in one sen
 SHOTS.update(SHOTS_EN)
 
 CSS = """
-:root{--bg:#fff;--soft:#f6f7fb;--fg:#0b1220;--mut:#5b6474;--line:#e8ebf2;--acc:#4f46e5;--acc2:#0fb5a0;--good:#16a34a}
+:root{--bg:#fff;--soft:#f6f7fb;--fg:#0b1220;--mut:#5b6474;--line:#e8ebf2;--acc:#4f46e5;--acc2:#0fb5a0;--good:#16a34a;--good-t:#15803d;--warn-t:#b45309}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 -webkit-font-smoothing:antialiased}
@@ -307,7 +307,7 @@ padding:5px 12px 5px 11px;font-size:12px;font-weight:750;letter-spacing:.08em;te
 .tph{width:280px}.tt h3{font-size:clamp(26px,3.6vw,36px);letter-spacing:-.03em;line-height:1.12;margin:0 0 12px}
 .tt p{color:var(--mut);margin:0 0 18px;font-size:17px}.tt ul,.free ul{list-style:none;padding:0;margin:0;display:grid;gap:10px}
 .tt li,.free li{position:relative;padding-left:30px;font-size:15.5px}.tt li:before,.free li:before{content:"✓";position:absolute;left:0;top:1px;width:20px;
-height:20px;border-radius:50%;background:#ecfdf5;color:var(--good);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+height:20px;border-radius:50%;background:#ecfdf5;color:var(--good-t,#15803d);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
 @media(max-width:760px){.tr,.tr:nth-child(even){grid-template-columns:1fr;gap:26px;margin-bottom:64px}.tr:nth-child(even) .tph{order:0}
 .tph{width:min(270px,74vw);margin:0 auto}.tt{text-align:left}}
 .free{display:grid;grid-template-columns:1fr auto;gap:48px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:28px;
@@ -357,7 +357,7 @@ dialog#lb img{max-width:96vw;max-height:94vh;border-radius:12px}
 .lgr time{color:var(--mut);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;padding-top:1px;white-space:nowrap}
 .lgn{margin:0;display:flex;flex-wrap:wrap;gap:4px 20px;font-size:15px;line-height:1.5}.lgn a{color:var(--fg);white-space:nowrap}
 .lgn a:hover,.lgt a:hover{text-decoration:underline;text-underline-offset:3px}
-.lgn a b{color:var(--good);font-weight:700;font-variant-numeric:tabular-nums;margin-left:3px}
+.lgn a b{color:var(--good-t,#15803d);font-weight:700;font-variant-numeric:tabular-nums;margin-left:3px}
 .lgt{margin:6px 0 0;font-size:14.5px;line-height:1.55;color:var(--mut)}.lgt:first-child{margin-top:0}
 @media(max-width:600px){.lgr{grid-template-columns:1fr;gap:6px;padding:14px 0}.lgr time{padding-top:0;font-size:13px}}
 .lgt a.lgm{color:var(--mut);font-weight:500;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}

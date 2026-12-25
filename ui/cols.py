@@ -21,7 +21,7 @@ tr:hover td{background:color-mix(in srgb,var(--acc) 5%,var(--card))}
 .colbar{display:flex;justify-content:flex-end;gap:8px;align-items:center;margin:2px 0 4px;position:relative;font-size:12px}
 .colbar button,.colpan button{background:var(--card);color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:2px 8px;font:12px system-ui,sans-serif;cursor:pointer}
 .colbar button:hover,.colpan button:hover{color:var(--fg);border-color:var(--acc)}
-.colbar .hid{color:var(--warn)}
+.colbar .hid{color:var(--warn-t,#b45309)}
 .colpan{position:absolute;right:0;top:100%;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:8px;
  box-shadow:0 6px 20px rgba(0,0,0,.2);padding:8px;width:300px;max-height:70vh;overflow:auto;font-size:13px}
 .colpan .h{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.colpan .mut{font-size:12px;margin:0 0 6px}

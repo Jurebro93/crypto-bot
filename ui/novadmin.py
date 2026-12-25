@@ -44,7 +44,7 @@ CSS = """<style>
 .na-st span{display:block;font-size:12.5px;color:var(--mut);line-height:1.3}
 .na-st b{display:block;font-size:17px;font-weight:700;margin:3px 0 1px;overflow-wrap:anywhere}
 .na-st small{display:block;font-size:12.5px;color:var(--mut);line-height:1.35;overflow-wrap:anywhere}
-.na-st.warn b{color:var(--warn)}.na-st.good b{color:var(--good)}
+.na-st.warn b{color:var(--warn-t,#b45309)}.na-st.good b{color:var(--good-t,#15803d)}
 .na-f{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;font-size:13.5px}
 .na-f a{border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:var(--fg);text-decoration:none;background:var(--card)}
 .na-f a.on{border-color:var(--acc);color:var(--acc);font-weight:600}
@@ -63,7 +63,7 @@ CSS = """<style>
 .na-in p{overflow-wrap:anywhere}.na-in li a{font-size:12.5px;color:var(--acc);text-decoration:none;font-weight:500}
 .na .rt td.na-w a{font-weight:500;font-size:12.5px;color:var(--acc)}
 .na .rt td.na-l{text-align:left}.na .rt td.na-hist{white-space:normal;min-width:130px;max-width:180px}
-.na .rt .ok{color:var(--good);font-weight:600}
+.na .rt .ok{color:var(--good-t,#15803d);font-weight:600}
 .na-in{display:block;white-space:normal}
 .na-in table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 10px;background:var(--card)}
 .na-in th,.na-in td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
@@ -75,7 +75,7 @@ CSS = """<style>
 .na-ex summary{cursor:pointer;font-size:14.5px}.na-ex summary b{font-weight:700}
 .na-ex li{font-size:13px;color:var(--mut);margin:4px 0;overflow-wrap:anywhere}
 .na-v{font-size:15px;font-weight:600;margin:10px 0 4px}
-.na-v.warn{color:var(--warn)}.na-v.good{color:var(--good)}.na-v.bad{color:var(--bad)}
+.na-v.warn{color:var(--warn-t,#b45309)}.na-v.good{color:var(--good-t,#15803d)}.na-v.bad{color:var(--bad)}
 .na-empty{font-size:14px;color:var(--mut);border:1px dashed var(--line);border-radius:12px;padding:12px 14px;margin:12px 0 0;
  line-height:1.45}
 .na-note{font-size:12.5px;color:var(--mut);margin:8px 0 0;line-height:1.45}

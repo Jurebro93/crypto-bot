@@ -554,7 +554,7 @@ background:var(--soft);max-width:100%}.cj-seg label{cursor:pointer;position:rela
 .cj-cmp{max-width:820px;margin:0 0 40px}.cj-cmp table{width:100%;border-collapse:collapse;font-size:14.5px;table-layout:fixed}
 .cj-cmp th,.cj-cmp td{border-bottom:1px solid var(--line);padding:10px 6px;text-align:center;vertical-align:top;
 overflow-wrap:anywhere}.cj-cmp th:first-child,.cj-cmp td:first-child{text-align:left;width:40%}
-.cj-cmp tbody th{font-weight:550}.cj-cmp td.y{color:var(--good);font-weight:800}.cj-cmp td.n{color:#b8c0cc}
+.cj-cmp tbody th{font-weight:550}.cj-cmp td.y{color:var(--good-t,#15803d);font-weight:800}.cj-cmp td.n{color:#b8c0cc}
 .cj-cmp.diff tr.same{display:none}.cj-cmp .ck{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--mut);
 margin:0 0 8px;cursor:pointer}.cj-cmp .ck input{width:18px;height:18px;-webkit-appearance:checkbox;appearance:auto}
 @media(max-width:480px){.cj-cmp table{font-size:13px}.cj-cmp th,.cj-cmp td{padding:9px 3px}.cj-viz{padding:14px 12px 10px}}
@@ -642,7 +642,7 @@ CSS = """<style>
 .cj-plan .per{color:var(--mut);font-size:14px;margin:2px 0 16px}
 .cj-plan ul{list-style:none;padding:0;margin:0 0 20px;display:grid;gap:9px;flex:1}
 .cj-plan li{position:relative;padding-left:26px;font-size:15px}.cj-plan li:before{content:"✓";position:absolute;left:0;
-color:var(--good);font-weight:800}.cj-plan .btn{width:100%}
+color:var(--good-t,#15803d);font-weight:800}.cj-plan .btn{width:100%}
 .cj-soon{color:var(--mut);font-size:14.5px;margin:0 0 40px}
 .cj-b2b{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:0 0 22px}
 .cj-b2b div{border:1px solid var(--line);border-radius:18px;padding:16px;background:#fff}

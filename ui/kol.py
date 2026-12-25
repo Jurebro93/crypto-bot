@@ -1338,9 +1338,9 @@ a.kl-kr:hover .tk{color:var(--acc)}
 .kl-kr .rk{grid-area:rk;font-size:15px;color:var(--mut)}
 .kl-kr .tk{grid-area:tk;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kl-kr .why{grid-area:why;font-size:15px;line-height:1.35;color:var(--mut);min-width:0;overflow-wrap:anywhere}
-.kl-kr .why .warn,.kl-kr .rug.warn{color:var(--warn)}
+.kl-kr .why .warn,.kl-kr .rug.warn{color:var(--warn-t,#b45309)}
 .kl-kr .c1{grid-area:c1;text-align:right;font-size:17px;font-weight:600;white-space:nowrap}
-.kl-kr .c1.pos{color:var(--good)}.kl-kr .c1.neg{color:var(--bad)}
+.kl-kr .c1.pos{color:var(--good-t,#15803d)}.kl-kr .c1.neg{color:var(--bad)}
 .kl-kr .c1.mut,.kl-kr .c2.mut{font-weight:400;color:var(--mut)}
 .kl-kr .chev{grid-area:chev;width:8px;height:8px;border-right:2px solid var(--line2);border-top:2px solid var(--line2);transform:rotate(45deg)}
 .kl-kr .x{display:none}
@@ -1365,7 +1365,7 @@ a.kl-kr:hover .tk{color:var(--acc)}
 .kl-swi{flex:none;width:51px;height:31px;border-radius:999px;background:var(--line2);position:relative}
 .kl-swi::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2)}
 .kl-swi.on{background:var(--good)}.kl-swi.on::after{left:auto;right:2px}
-.kl-warn{font-size:15px;color:var(--warn);margin:10px 0 0;line-height:1.4}
+.kl-warn{font-size:15px;color:var(--warn-t,#b45309);margin:10px 0 0;line-height:1.4}
 .kl-old h2{font-size:22px;font-weight:700;letter-spacing:-.025em;margin:40px 0 8px}
 .kl-fp .ms-name{font-size:24px;justify-content:flex-start;gap:0}.kl-fp .ms-name>span{min-width:0;overflow-wrap:anywhere}
 .kl-fp .ms-name .ms-dot{flex:none;width:10px;height:10px;margin:0 9px 0 0}.kl-fp p{font-size:16px;margin:8px 0 0}

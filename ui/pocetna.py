@@ -947,7 +947,7 @@ PG_CSS = ("<style>.pg-a{font-size:16px;line-height:1.45;margin:10px 0 0}"
           ".pg-ap>summary{list-style:none}.pg-ap>summary::-webkit-details-marker{display:none}"
           ".pg-ap[open]>summary .ms-chev{transform:rotate(135deg)}.ms-footlink{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:28px 0 0;"
           "padding:14px 0;border-top:1px solid var(--line);font-size:15px;color:var(--mut);text-decoration:none;cursor:pointer}"
-          ".ms-footlink:hover{color:var(--acc)}.pg .ms-panel .pos{color:var(--good)}.pg .ms-panel .neg{color:var(--bad)}</style>")
+          ".ms-footlink:hover{color:var(--acc)}.pg .ms-panel .pos{color:var(--good-t,#15803d)}.pg .ms-panel .neg{color:var(--bad)}</style>")
 
 # "osvježeno prije N min": the page is cached for minutes, so the age is counted in the browser from the box's time
 # (it moves when the box reloads itself every minute) or the build time

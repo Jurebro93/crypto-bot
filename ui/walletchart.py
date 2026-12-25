@@ -39,7 +39,7 @@ CSS = """<style>
 .wc .dep.l{transform:translateX(calc(-100% - 6px))}
 .wc .ax{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);padding:8px 30px 0 0}
 .wc-split{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px;color:var(--mut);margin:12px 0 0}
-.wc-split b{font-weight:600}.wc-split .pos{color:var(--good)}.wc-split .neg{color:var(--bad)}
+.wc-split b{font-weight:600}.wc-split .pos{color:var(--good-t,#15803d)}.wc-split .neg{color:var(--bad)}
 .ws{display:grid;gap:2px;margin:12px 0 0}
 .ws i{display:block;height:16px;border-radius:3px;background:#2a78d6}.ws i.n{background:#e34948;height:8px;align-self:end}
 .ws-k{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mut);margin:8px 0 0}

@@ -47,7 +47,7 @@ def advice_cell(top):
     if fails:
         parts.append('<span class=neg>Rug check: ' + esc("; ".join(fails[:2])) + "</span>")
     elif warns:
-        parts.append('<span style="color:var(--warn,#b45309)">Oprez: ' + esc("; ".join(warns[:2])) + "</span>")
+        parts.append('<span style="color:var(--warn-t,#b45309)">Oprez: ' + esc("; ".join(warns[:2])) + "</span>")
     age = ago(top.get("ts"))[0]
     parts.append(f'<span class=mut style="font-size:11px">provjereno {esc(age)}</span>')
     return ('<div style="font-size:12px;line-height:1.35;min-width:180px;max-width:260px">' + "<br>".join(parts) + "</div>",

@@ -185,7 +185,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:12px 14px
 border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--mut);font-weight:600;background:var(--soft)}
 tr:last-child td{border-bottom:0}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td a{color:var(--acc);font-weight:600}
 @media(max-width:700px){.tw th,.tw td{padding:9px 10px}}
-.pos{color:#16a34a}.neg{color:#dc2626}.mut{color:var(--mut)}
+.pos{color:var(--good-t,#15803d)}.neg{color:#dc2626}.mut{color:var(--mut)}
 .cards{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:8px 0 28px}
 @media(max-width:900px){.cards{grid-template-columns:repeat(3,1fr)}}@media(max-width:520px){.cards{grid-template-columns:1fr 1fr}}
 .card{border:1px solid var(--line);border-radius:18px;padding:16px;background:#fff}.card b{display:block;font-size:26px;

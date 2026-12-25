@@ -322,7 +322,7 @@ CSS = """<style>
 .tk-w{grid-area:w;font-size:15px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .tk-c{grid-area:c;text-align:right;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
 .tk-m{grid-area:m;text-align:right;font-size:15px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
-.tk-m.ms-warn{color:var(--warn)}
+.tk-m.ms-warn{color:var(--warn-t,#b45309)}
 .tk-l,.tk-g,.tk-t,.tk-dk{display:none}
 .tk-r .ms-chev{grid-area:v}
 .tk-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--line);margin:18px 0 0;font-size:15px;color:var(--mut);cursor:pointer;list-style:none}
@@ -335,7 +335,7 @@ __SHEET__@media(min-width:900px){
  .tk-r{grid-template-areas:none}.tk-r>*{grid-area:auto}
  .tk-n{grid-column:1;grid-row:1}.tk-w{grid-column:1;grid-row:2}
  .tk-c,.tk-m,.tk-l,.tk-g,.tk-t{display:block;grid-row:1/3;text-align:right}
- .tk-m{font-size:17px;color:var(--fg)}.tk-l,.tk-g,.tk-t{font-size:15px;color:var(--mut)}.tk-g.ms-warn{color:var(--warn)}
+ .tk-m{font-size:17px;color:var(--fg)}.tk-l,.tk-g,.tk-t{font-size:15px;color:var(--mut)}.tk-g.ms-warn{color:var(--warn-t,#b45309)}
  .tk-r .ms-chev{grid-area:auto;grid-row:1/3;justify-self:end}
  .tk-ph{display:none}.tk-dk{display:inline}
  .tk-head{align-items:end;font-size:13px}.tk-p{display:none}.tk-head .tk-h{display:block;text-align:right}
@@ -693,7 +693,7 @@ MC_CSS = """<style>
 .mc-w{grid-area:w;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;margin-top:1px}
 .mc-m{grid-area:m;text-align:right;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .mc-c{grid-area:c;text-align:right;font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
-.mc-c .pos{color:var(--good)}.mc-c .neg{color:var(--bad)}
+.mc-c .pos{color:var(--good-t,#15803d)}.mc-c .neg{color:var(--bad)}
 .mc-l{display:none}
 .mc-r .ms-chev{grid-area:v}
 .mc-ans{font-size:17px;line-height:1.45;margin:14px 0 0}
