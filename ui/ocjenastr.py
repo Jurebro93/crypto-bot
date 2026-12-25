@@ -2,7 +2,7 @@
 ... i poredati ih automatski po toj ocjeni"): the one place where a page reads kvaliteta/ocjena.py.
 
     stanje(now)            the last daily pass as the pages need it (svjeze / zadano / red)
-    za_redak(t, st, now)   what one row of a list prints: {"n", "nepotpuno", "razlozi", "bez", "red"}
+    za_redak(t, st, now)   what one row of a list prints: {"n", "nepotpuno", "razlozi", "kratko", "bez", "red"}
     kartica(mint, ...)     the small card on the token page of the app
     page(qs)               /ocjena-kvalitete: how the score is made, in plain words
 
@@ -24,7 +24,8 @@ NEPOTPUNO = "nepotpuno"
 NEMA_IZRACUNA = "Ocjene se trenutno ne računaju."
 UVOD = ("Poredano po našoj ocjeni kvalitete.", "Ocjena opisuje token danas, ne predviđa cijenu.")
 KAKO = f'<a class="ms-acc" href="{PUT}">Kako nastaje ocjena?</a>'
-PAD_LIQ = 0.5     # liquidity now under this share of the one the score was made with: the number is not shown
+PAD = 0.5     # liquidity or value now under this share of the one the score was made with: the number is not shown
+PALO = "Cijena ili likvidnost naglo je pala, pa ocjenu sada ne prikazujemo."
 
 
 def stanje(now=None, path=None):
@@ -41,18 +42,20 @@ def _slab(kod):
 
 
 def za_redak(t, st, now=None):
-    """t: a token as a list holds it ({"mint", "liq", "liq_kind", "created_ts"}). "red" is its group in the list: 0 =
+    """t: a token as a list holds it ({"mint", "liq", "liq_kind", "mcap", "fdv_only", "created_ts"}). "red" is its group in the list: 0 =
     scored, 1 = being checked, 2 = without a score."""
     now = now or time.time()
     r = (st.get("red") or {}).get(t.get("mint"))
-    out = {"n": None, "nepotpuno": False, "razlozi": [], "bez": None, "red": 2, "trosak": None, "povjerenje": None, "slab": False}
+    out = {"n": None, "nepotpuno": False, "razlozi": [], "kratko": [], "bez": None, "red": 2, "trosak": None, "povjerenje": None, "slab": False}
     if r is None or r["ocjena"] is None:
         kod = r["bez"] if r else O.MLAD if t.get("created_ts") and Z.mlad(t["created_ts"], now) else None
         return dict(out, bez=O.BEZ[kod][0] if kod in O.BEZ else CEKA)
     # both must be the figure of ALL pools: one pool against all of them would look like a fall
-    if t.get("liq_kind") == "all" and t.get("liq") is not None and r["liq"] and t["liq"] < PAD_LIQ * r["liq"]:
+    if t.get("liq_kind") == "all" and t.get("liq") is not None and r["liq"] and t["liq"] < PAD * r["liq"] \
+            or t.get("mcap") and not t.get("fdv_only") and r["mc"] and t["mcap"] < PAD * r["mc"]:
         return dict(out, bez=PROVJERAVAMO, red=1)
     return dict(out, n=broj(r["ocjena"]), nepotpuno=r["povjerenje"] == O.NISKA, razlozi=O.rijeci(r["razlozi"]), red=0,
+                kratko=O.rijeci(r["razlozi"], kratko=True),
                 trosak=r["trosak"], povjerenje=r["povjerenje"],
                 slab=bool(r["razlozi"]) and _slab(r["razlozi"][-1][0]) and not _slab(r["razlozi"][0][0]))
 
@@ -75,25 +78,25 @@ def celija(o):
 
 
 def dva(o):
-    """At most two reasons for one line of a list: the first, and the last (a weak fact is always the last one). In the
+    """At most two short reasons for one line of a list: the first, and the last (a weak fact is always the last one). In the
     lower half the weak one comes first: a phone shows only one, and it should say why the score is low."""
-    r = o["razlozi"]
+    r = o["kratko"]
     r = list(r) if len(r) < 3 else [r[0], r[-1]]
     return r[::-1] if o["n"] is not None and o["n"] < 50 and o["slab"] else r
 
 
 # ---------- the card on the token page ------------------------------------------------------------------------------------
 
-def kartica(mint, liq=None, now=None, st=None):
+def kartica(mint, liq=None, now=None, st=None, mcap=None):
     """"Ocjena kvalitete 82 / 100", how sure we are, the reasons, the link to the method; "" when the token has no
-    number. liq: the liquidity of all pools the page prints, when it knows it. Never raises."""
+    number. liq, mcap: the liquidity of all pools and the value the page prints, when it knows them. Never raises."""
     try:
         st = st or stanje(now)
-        o = za_redak({"mint": mint, "liq": liq, "liq_kind": "all" if liq is not None else None}, st, now)
+        o = za_redak({"mint": mint, "liq": liq, "liq_kind": "all" if liq is not None else None, "mcap": mcap}, st, now)
         if o["n"] is None and o["red"] != 1:
             return ""
         if o["n"] is None:
-            tijelo = f'<p class="ok-n"><b>{PROVJERAVAMO}</b></p><p class="ok-p">Likvidnost je naglo pala, pa ocjenu sada ne prikazujemo.</p>'
+            tijelo = f'<p class="ok-n"><b>{PROVJERAVAMO}</b></p><p class="ok-p">{PALO}</p>'
         else:
             tijelo = (f'<p class="ok-n" aria-label="{aria(o)}"><b>{o["n"]}</b> / 100</p>'
                       + "<ul>" + "".join(f"<li>{esc(x)}</li>" for x in o["razlozi"]) + "</ul>"
@@ -120,9 +123,10 @@ DIJELOVI = (
 PITANJA = (
     ("Što radimo kad nešto ne znamo?", "Napišemo da nema dovoljno podataka. Bez važnih podataka token nema ocjenu. Ako ne znamo samo "
                                        "tko ga drži, ne može dobiti najvišu ocjenu."),
-    ("Može li se ocjena namjestiti?", "Teško, ali nije nemoguće. Tokene koji izgledaju namješteno ne ocjenjujemo, a velik volumen i velik "
-                                      "broj holdera sami ne donose bodove."),
-    ("Kad se mijenja?", "Jednom dnevno, polako. Ako token padne na našoj provjeri, nestaje s popisa."),
+    ("Može li se ocjena namjestiti?", "Teško, ali nije nemoguće. Tokene koji izgledaju namješteno ne ocjenjujemo, a nagli skok "
+                                      "volumena ili broja holdera ne donosi bodove."),
+    ("Kad se mijenja?", "Jednom dnevno, polako. Samo jak pad cijene ili likvidnosti vidi se odmah. Ako token "
+                        "padne na našoj provjeri, nestaje s popisa."),
     ("Što ocjena ne govori?", "Ne govori hoće li cijena rasti. I dobri tokeni često padaju. Provjeravamo drže li se tokeni s višom "
                               "ocjenom kasnije bolje. Ovo nije financijski savjet."),
 )

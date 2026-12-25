@@ -730,13 +730,19 @@ OC_CSS = """<style>
 .mc-o{grid-area:o;font-size:17px;font-variant-numeric:tabular-nums;position:relative}.mc-o b{font-weight:700}
 .mc-o small{display:none;font-size:12px;color:var(--mut)}.mc-o.mut{color:var(--mut)}
 .mc-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mut);margin:0 0 9px 2px}
-.mc-oc .mc-r2{display:none}
+.mc-oc .mc-r2{display:none}.mc-oc .mc-w{white-space:normal}
 .mc-ord{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}.mc-ord[hidden],.mc-bez[hidden]{display:none}
 .mc-ord button{all:unset;box-sizing:border-box;cursor:pointer;font-size:14px;line-height:20px;padding:7px 11px;border-radius:999px;background:var(--soft);color:var(--mut)}
 .mc-ord button:focus-visible{outline:2px solid var(--acc)}
 .mc-ord button[aria-pressed=true]{background:var(--fg);color:#fff}
 .mc-bez{font-size:14px;font-weight:600;color:var(--mut);padding:18px 0 6px;border-bottom:1px solid var(--line)}
 .mc-skor{font-size:15px;line-height:1.45;color:var(--mut);margin:14px 0 0}
+@media(max-width:899px){   /* the order by volume or liquidity shows that number in place of the 24 h change */
+ .mc-head .p-vo,.mc-head .p-lq,[data-red=vo] .mc-head .p-ch,[data-red=lq] .mc-head .p-ch{display:none}
+ [data-red=vo] .mc-head .p-vo,[data-red=lq] .mc-head .p-lq{display:block}
+ [data-red=vo] .mc-oc .mc-c,[data-red=lq] .mc-oc .mc-c{display:none}
+ [data-red=vo] .mc-oc .mc-l.mc-vo,[data-red=lq] .mc-oc .mc-l:not(.mc-vo){display:block;grid-area:c;text-align:right;font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+}
 @media(min-width:900px){
  .mc-r.mc-5.mc-oc,.mc-head.mc-5.mc-oc{grid-template-columns:minmax(0,1fr) 80px 120px 90px 110px 110px 14px;grid-template-areas:none}
  .mc-oc .mc-o{grid-area:auto;grid-column:2;grid-row:1/3;text-align:right}
@@ -752,7 +758,7 @@ OC_JS = r"""<script>(()=>{const o=document.getElementById('mc-ord'),l=document.q
 const kids=[...l.children],rows=kids.filter(x=>x.matches('.mc-r')),bez=l.querySelector('.mc-bez'),q=document.getElementById('tk-q'),bs=[...o.querySelectorAll('button')];
 let k=o.dataset.k;const naslov=()=>{if(bez)bez.hidden=k!=='oc'||!!(q&&q.value.trim())};
 const v=(r,k)=>r.dataset[k]===undefined?-Infinity:+r.dataset[k];
-const red=()=>{(k===o.dataset.k?kids:[...rows].sort((a,b)=>{const x=v(a,k),y=v(b,k);return x===y?v(b,'mc')-v(a,'mc'):y-x})).forEach(x=>l.appendChild(x));
+const red=()=>{document.getElementById('mc-root').dataset.red=k;(k===o.dataset.k?kids:[...rows].sort((a,b)=>{const x=v(a,k),y=v(b,k);return x===y?v(b,'mc')-v(a,'mc'):y-x})).forEach(x=>l.appendChild(x));
  bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k?'true':'false'));naslov()};
 o.addEventListener('click',e=>{const b=e.target.closest('button');if(b){k=b.dataset.k;red()}});if(q)q.addEventListener('input',naslov);o.hidden=false})()</script>"""
 
@@ -1079,7 +1085,9 @@ def page(qs, now=None, d=None, raspon=None, ocj=None):
         if oc:   # 25.12.: the column "Ocjena" after the token; on a phone one word pair over the number and the name
             js = OC_JS
             head = (head5.replace('mc-head mc-5"><span>{0}</span>', 'mc-head mc-5 mc-oc"><span class="d">Token</span>'
-                                  '<span class="p">Ocjena i token</span><span class="r d">Ocjena</span>', 1))
+                                  '<span class="p">Ocjena i token</span><span class="r d">Ocjena</span>', 1)
+                    .replace('<span class="r p">mcap · 24 h</span>', '<span class="r p p-ch">mcap · 24 h</span><span class="r p p-vo">mcap · volumen'
+                             '</span><span class="r p p-lq">mcap · likvidnost</span>', 1))
         empty = "Trenutno nijedan praćeni token ne vrijedi 2 M $ ili više." if toks else answer(d, now)
         after = skriveno_html([x for x in d.get("skriveni") or () if (x.get("mcap") or 0) >= midcaplist.TIER_LO])
         after += ('<p class="ms-hint"><a class="ms-acc" href="/tokens?t=skok">Skočili nedavno</a>: tokeni koji su naglo '

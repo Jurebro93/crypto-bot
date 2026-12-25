@@ -39,7 +39,7 @@ def _bez_nezdravih(rows, key=lambda r: r[0]):
     return [r for r in rows if key(r) not in lose]
 
 
-def _rows(con, kind, day, zm=None, ocj=None, n=40):
+def _rows(con, kind, day, zm=None, ocj=None, n=40, fdv=()):
     """[(mint, symbol, liquidity, value, features, the score of the row)] of the day's list: every token of the list is
     read first, then sorted by the quality score, so the old rank does not decide who is among the n shown. Without a
     score: last, by value."""
@@ -50,8 +50,8 @@ def _rows(con, kind, day, zm=None, ocj=None, n=40):
     for m, sym, liq, mc, f in _bez_nezdravih(con.execute(
             """SELECT s.mint, t.symbol, s.liquidity, s.mcap, s.features FROM snap s JOIN tokens t ON t.mint=s.mint
             WHERE s.kind=? AND s.day=? AND COALESCE(t.status,'')!='sumnjivo'""", (kind, day)).fetchall()):
-        v = podaci.list_view((zm or {}).get(m), mcap=mc)       # a stale record gives no liquidity to compare
-        t = {"mint": m, "mcap": v["mcap"], "liq": v["liq"], "liq_kind": v["liq_kind"]}
+        v = podaci.list_view((zm or {}).get(m), mcap=mc, fdv_only=m in fdv)       # a stale record gives no liquidity to compare
+        t = {"mint": m, "mcap": v["mcap"], "liq": v["liq"], "liq_kind": v["liq_kind"], "fdv_only": v["fdv_only"]}
         out.append((t, (m, sym, liq, mc, f, S.za_redak(t, ocj) if ocj["svjeze"] else None)))
     out.sort(key=lambda x: S.kljuc(x[0], x[1][5]) if x[1][5] else (0, 0, 0, -(x[0]["mcap"] or 0)))
     return [x for _t, x in out[:n]]
@@ -168,8 +168,8 @@ def page(qs):
         zm = _zapisi([m for (m,) in con.execute("SELECT DISTINCT mint FROM snap WHERE day=?", (day,))])
         from ui import ocjenastr as S
         ocj = S.stanje()
-        dug, bud, jak = (_rows(con, k, day, zm, ocj) for k in ("dugorocni", "budjenje", "jaki"))
         fdv, vol24 = store.fdv_only(con), _vol24(con)
+        dug, bud, jak = (_rows(con, k, day, zm, ocj, fdv=fdv) for k in ("dugorocni", "budjenje", "jaki"))
         from ui import simianx as sxui
         sx_ops, sx_ins, sx_con = sxui.load()
         brows, inv, tot, tot_sol = _book(con)

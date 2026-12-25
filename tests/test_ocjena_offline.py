@@ -131,11 +131,11 @@ class TkoImaOcjenu(Base):
         self.assertNotEqual(r["MLADI"]["bez"], O.MLAD)
 
     def test_too_few_tokens_no_scores(self):
-        """A place among a handful of tokens means nothing."""
+        """A place among a handful of tokens means nothing: nothing is stored, so the job tries again."""
         ostaju = [M[k] for k in list(S.OBICNI)[:8]]
         self.sql("midcap", f"DELETE FROM tokens WHERE mint NOT IN ({','.join('?' * 8)})", ostaju)
-        self.assertTrue(self.prolaz())
-        self.assertEqual(self.sql("ocjena", "SELECT COUNT(*) FROM sada WHERE ocjena IS NOT NULL"), [(0,)])
+        self.assertFalse(self.prolaz())
+        self.assertEqual(self.sql("ocjena", "SELECT (SELECT COUNT(*) FROM sada) + (SELECT COUNT(*) FROM dan WHERE ulaz=1)"), [(0,)])
         self.assertFalse(self.red()["svjeze"])
 
     def test_no_list_changes_nothing(self):
@@ -244,10 +244,10 @@ class Namjestanje(Base):
         self.assertIsNone(O.iz_svijeca([(d * D, 1.0, 1e6) for d in range(40, 91)], 90, 1e6))
 
     def test_trend_never_mixes_sources(self):
-        jup, gt = [(NOW - H, 10000)], [(NOW - 30 * D, 5000), (NOW - H, 5100)]
+        jup, gt = [(NOW - H, 10000)], [(NOW - 31 * D, 5000)] + [(NOW - k * D - H, 5100) for k in range(3)]
         x, izvor = O.trend([("jup", jup), ("gt", gt)], NOW)
         self.assertEqual(izvor, "gt")
-        self.assertAlmostEqual(x, 0.02, delta=0.001)
+        self.assertAlmostEqual(x, 0.02, delta=0.002)
         self.assertEqual(O.trend([("jup", jup), ("gt", gt[:1])], NOW), (None, None))
         self.assertEqual(O.trend([("jup", [(NOW - 50 * D, 5), (NOW - 20 * D, 9)])], NOW), (None, None))      # old
 
@@ -408,11 +408,11 @@ class Stranice(SaStranicom):
         st = O.citaj(NOW)
         o = ocjenastr.za_redak({"mint": M["MRTVI"]}, st, NOW)
         self.assertLess(o["n"], 50)
-        self.assertEqual(ocjenastr.dva(o)[0], O.RAZLOG["volumen_lose"][0])
+        self.assertEqual(ocjenastr.dva(o)[0], O.KRATKO["volumen_lose"][0])
         o = ocjenastr.za_redak({"mint": M["KUPLJEN"]}, st, NOW)          # the limit stays first
-        self.assertEqual(ocjenastr.dva(o)[0], O.RAZLOG["vlasnici_lose"][0])
+        self.assertEqual(ocjenastr.dva(o)[0], O.KRATKO["vlasnici_lose"][0])
         o = ocjenastr.za_redak({"mint": M["VELIKI"]}, st, NOW)
-        self.assertEqual(ocjenastr.dva(o)[0], o["razlozi"][0])
+        self.assertEqual(ocjenastr.dva(o)[0], o["kratko"][0])
 
     def test_the_card(self):
         h = ocjenastr.kartica(M["VELIKI"], 4.2e6, NOW)
@@ -509,7 +509,7 @@ class Odvojeno(Base):
 
 class Tekstovi(SaStranicom):
     def test_no_share_no_limit_no_promise(self):
-        svi = [t for x in (O.BEZ, O.RAZLOG) for v in x.values() for t in v]
+        svi = [t for x in (O.BEZ, O.RAZLOG, O.KRATKO) for v in x.values() for t in v]
         svi += [t for x in ocjenastr.DIJELOVI + ocjenastr.PITANJA for t in x] + list(ocjenastr.UVOD)
         for t in svi:
             self.assertNotRegex(t, r"%|\d{2,}|bod(a|ova)? od")
@@ -529,16 +529,16 @@ class Tekstovi(SaStranicom):
         for h in (self.popis(), dugo.page({})[1]):       # one word alone is never reported missing by the walk
             self.assertIn("nepotpuno", h)
             self.assertNotIn("nepotpuno", walk(h)[1])
-        svi = "".join(f"<li>{x}</li>" for v in O.RAZLOG.values() for x in [v[0].format(n=3)])
+        svi = "".join(f"<li>{x}</li>" for v in [*O.RAZLOG.values(), *O.KRATKO.values()] for x in [v[0].format(n=3)])
         svi += "".join(f"<p>{v[0]}</p>" for v in O.BEZ.values()) + "".join(
             f"<p>Pouzdanost ocjene: {x}</p>" for x in (O.VISOKA, O.SREDNJA, O.NISKA))
-        svi += "<p>Ocjene se trenutno ne računaju.</p><p>Provjeravamo</p><p>Čeka ocjenu</p><p>Likvidnost je naglo pala, pa ocjenu sada ne prikazujemo.</p>"
+        svi += "<p>Ocjene se trenutno ne računaju.</p><p>Provjeravamo</p><p>Čeka ocjenu</p><p>" + ocjenastr.PALO + "</p>"
         fali |= set(walk(svi)[0])
         fali |= {x for x in walk(dugo.page({})[1])[0] if "cjen" in x or "poret" in x or x in ("Razlozi", "nepotpuno")}
         self.assertEqual({x for x in fali if not re.fullmatch(r"[A-Z0-9x ]+(coin)?", x)}, set())
 
     def test_the_reasons_in_english_are_the_ones_of_the_module(self):
-        for hr, en in list(O.RAZLOG.values()) + list(O.BEZ.values()):
+        for hr, en in [*O.RAZLOG.values(), *O.BEZ.values(), *O.KRATKO.values()]:
             self.assertEqual(re.sub(r"<[^>]+>", "", walk(f"<p>{hr.format(n=3)}</p>")[1]), en.format(n=3))
 
 
@@ -609,6 +609,309 @@ class Naprijed(unittest.TestCase):
 
     def test_nothing_yet(self):
         self.assertEqual(O.naprijed(self.baza(1.0, dana=5), 30, "2026-12-29"), {"prozor_d": 30, "ulaza": 0})
+
+
+# ---------- 17. the review of 25.12.: every finding once ------------------------------------------------------------
+
+SVIJECE = (("midcap", "c1d", "ts", "token"), ("dugo", "candles", "day", "mint"))
+
+
+class Pregled(Base):
+    def pad(self, ime, f, dana=1):
+        """The price is f times lower or higher for so many days, liquidity by its root."""
+        def x():
+            for b, t, k, m in SVIJECE:
+                self.sql(b, f"UPDATE {t} SET c=c*? WHERE {m}=? AND {k}>=?", (f, M[ime], (NOW // D - dana) * D))
+            self.sql("zapis", "UPDATE zapis SET price=price*?1, mcap=mcap*?1, liq=liq*?2 WHERE mint=?3", (f, f ** 0.5, M[ime]))
+            self.sql("midcap", "UPDATE tokens SET mcap=mcap*? WHERE mint=?", (f, M[ime]))
+        return x
+
+    def test_a_crash_is_seen_at_once_and_for_weeks(self):
+        dobro = self.ocjene()["VELIKI"]["ocjena"]
+        self.assertGreater(dobro, 80)
+        for dana in (0, 1, 3, 7, 14, 30):
+            r = self.ocjene(self.pad("VELIKI", 0.1, dana))["VELIKI"]
+            self.assertLessEqual(r["ocjena"], 50, dana)
+            self.assertEqual(r["razlozi"][0][0], "pad_lose", dana)
+            self.assertNotIn("dno", [k for k, _n in r["razlozi"]])
+        self.assertLess(self.ocjene(self.pad("VELIKI", 0.4))["VELIKI"]["ocjena"], dobro - 15)
+        self.assertGreater(self.ocjene(self.pad("VELIKI", 0.75))["VELIKI"]["ocjena"], dobro - 10)    # an ordinary bad week
+
+    def test_a_crash_never_raises_a_part(self):
+        self.ocjene()
+        q = "SELECT a, b, sirovo FROM dan WHERE mint=? AND ulaz=1 AND verzija=1"
+        prije = self.sql("ocjena", q, (M["VELIKI"],))[0]
+        self.ocjene(self.pad("VELIKI", 0.1))
+        for x, y in zip(self.sql("ocjena", q, (M["VELIKI"],))[0], prije):
+            self.assertLess(x, y)
+
+    def test_the_earlier_good_days_do_not_smooth_a_crash(self):
+        self.prolaz()
+        for i in range(1, 7):
+            self.sql("ocjena", f"INSERT INTO dan SELECT mint, '{O._prije(DAN, i)}', verzija, izvor, ulaz, cinj, a, b, c, d, sirovo, granica, "
+                               f"ocjena, povjerenje, bez, px, mc, liq, vol, holderi FROM dan WHERE dan='{DAN}' AND verzija=1")
+        self.sql("ocjena", "DELETE FROM dan WHERE dan=? AND verzija=1", (DAN,))
+        self.pad("VELIKI", 0.1, 3)()
+        self.assertTrue(self.prolaz(), self.log)
+        self.assertLess(self.red()["red"][M["VELIKI"]]["ocjena"], 40)
+
+    def test_a_crash_after_the_run_hides_the_number(self):
+        self.prolaz()
+        t = {"mint": M["VELIKI"], "mcap": 30e6}
+        self.assertEqual(ocjenastr.za_redak(t, self.red(), NOW)["bez"], ocjenastr.PROVJERAVAMO)
+        self.assertIsNotNone(ocjenastr.za_redak(dict(t, mcap=80e6), self.red(), NOW)["n"])
+        self.assertIsNotNone(ocjenastr.za_redak(dict(t, fdv_only=True), self.red(), NOW)["n"])
+        self.assertIn(ocjenastr.PALO, ocjenastr.kartica(M["VELIKI"], None, NOW, self.red(), mcap=30e6))
+
+    def test_a_locked_or_damaged_source_is_a_failure(self):
+        for baza in ("holderi", "public", "kvaliteta", "dugo", "zapis", "midcap"):
+            self.novo()
+            put = os.path.join(self.d, baza + ".db")
+            for f in ("-wal", "-shm"):
+                self.assertFalse(os.path.exists(put + f) and os.path.getsize(put + f))
+            k = sqlite3.connect(put, isolation_level=None)
+            k.execute("PRAGMA journal_mode=DELETE")
+            k.execute("BEGIN EXCLUSIVE")
+            pravi = sqlite3.connect
+            try:      # the job waits five seconds for a lock; the test does not
+                with mock.patch.object(sqlite3, "connect", lambda *a, **kw: pravi(*a, **dict(kw, timeout=0.05))):
+                    self.assertFalse(self.prolaz(), baza)
+            finally:
+                k.execute("ROLLBACK")
+                k.close()
+            self.assertEqual(self.sql("ocjena", "SELECT COUNT(*) FROM dan WHERE ulaz=1"), [(0,)], baza)
+            self.assertTrue(self.prolaz(NOW + H), baza)      # the lock is gone: the same day is repaired
+            self.assertGreater(self.red()["red"][M["VELIKI"]]["ocjena"], 80, baza)
+        self.novo()
+        with open(os.path.join(self.d, "holderi.db"), "wb") as f:
+            f.write(b"x" * 8192)
+        self.assertFalse(self.prolaz())
+
+    def test_a_source_that_disappeared(self):
+        self.prolaz()
+        prije = self.sql("ocjena", "SELECT * FROM sada ORDER BY mint")
+        self.zdravlje(NOW + D)
+        os.remove(os.path.join(self.d, "holderi.db"))
+        self.assertFalse(self.prolaz(NOW + D))
+        self.assertIn("holderi", self.log[-1])
+        self.assertEqual(self.sql("ocjena", "SELECT * FROM sada ORDER BY mint"), prije)
+
+    def rupa(self, baza, od, do):
+        b, t, k, m = SVIJECE[baza]
+        self.sql(b, f"DELETE FROM {t} WHERE {m}=? AND {k}>? AND {k}<?", (M["VELIKI"], NOW - od * D, NOW - do * D))
+
+    def test_a_hole_in_one_series_uses_the_other(self):
+        dobro = self.ocjene()["VELIKI"]["ocjena"]
+        r = self.ocjene(lambda: self.rupa(0, 70, 4))["VELIKI"]
+        self.assertEqual((self.cinj("VELIKI")["svijece"], self.cinj("VELIKI")["c"]), ("dugo", 1))
+        self.assertAlmostEqual(r["ocjena"], dobro, delta=0.5)
+
+    def test_a_hole_in_both_is_unknown_not_zero(self):
+        self.ocjene(lambda: (self.rupa(0, 30, 15), self.rupa(1, 30, 15)))
+        c = self.cinj("VELIKI")
+        self.assertEqual((c["c"], c["bez_trg"]), (1, 0))
+        self.assertLess(c["dana"], 90)
+        self.assertEqual(self.red()["red"][M["VELIKI"]]["povjerenje"], O.SREDNJA)
+        r = self.ocjene(lambda: (self.rupa(0, 70, 4), self.rupa(1, 70, 4)))["VELIKI"]
+        self.assertEqual(r["bez"], O.NEMA)
+
+    def test_candles_that_ended_while_it_trades(self):
+        self.assertEqual(self.ocjene(lambda: (self.rupa(0, 30, -1), self.rupa(1, 30, -1)))["VELIKI"]["bez"], O.NEMA)
+
+        def mrtav():
+            self.rupa(0, 25, -1), self.rupa(1, 25, -1)
+            self.sql("zapis", "UPDATE zapis SET vol24=300 WHERE mint=?", (M["VELIKI"],))
+        self.ocjene(mrtav)                                   # nobody trades: those days really are zeros
+        self.assertLess(self.cinj("VELIKI")["c"], 0.8)
+
+    def test_quiet_days_of_a_weak_token_are_still_zeros(self):
+        red = [(d * D, 1.0, 12e3) for d in range(1, 91) if not 40 <= d < 50]
+        self.assertAlmostEqual(O.iz_svijeca(red, 90, 1e6)["bez_trg"], 10 / 90)
+        self.assertEqual(O.iz_svijeca([(d, c, 9e5) for d, c, _v in red], 90, 1e6)["dana"], 80)
+
+    def test_an_old_bad_reading_is_never_forgotten(self):
+        def x(d):
+            return lambda: self.sql("holderi", "DELETE FROM profile WHERE mint=? AND ts > ?", (M["KUPLJEN"], NOW - d * D))
+        r = self.ocjene(x(31))["KUPLJEN"]
+        self.assertLessEqual(r["ocjena"], O.GRANICA["u_rukama"])
+        self.assertEqual(r["razlozi"][0][0], "vlasnici_lose")
+        # holderi.db drops it after six weeks: our own rows still have it
+        self.sql("holderi", "DELETE FROM profile WHERE mint=?", (M["KUPLJEN"],))
+        self.zdravlje(NOW + D)
+        self.assertTrue(self.prolaz(NOW + D), self.log)
+        self.assertLessEqual(self.red(NOW + D)["red"][M["KUPLJEN"]]["ocjena"], O.GRANICA["u_rukama"])
+        self.assertEqual(self.cinj("KUPLJEN", "2026-12-26")["top10_staro"], 96)
+
+    def test_a_violent_day_keeps_its_candles(self):
+        def ziva(f):
+            return lambda: self.sql("zapis", "UPDATE zapis SET price=price*?1, mcap=mcap*?1 WHERE mint=?2", (f, M["VELIKI"]))
+        r = self.ocjene(ziva(0.3))["VELIKI"]
+        self.assertEqual(r["razlozi"][0][0], "pad_lose")
+        self.assertLess(r["ocjena"], 60)
+        self.assertGreater(self.ocjene(ziva(3.2))["VELIKI"]["ocjena"], 70)
+
+    def test_candles_of_another_pool_are_still_refused(self):
+        def x():
+            for b, t, _k, m in SVIJECE:
+                self.sql(b, f"UPDATE {t} SET c=c*20 WHERE {m}=?", (M["VELIKI"],))
+        self.assertEqual(self.ocjene(x)["VELIKI"]["bez"], O.NEMA)
+
+    def fdv(self, coins_mc):
+        def x():
+            m = M["POLAKO"]
+            self.sql("zapis", "UPDATE zapis SET mcap=NULL, mcap_ts=NULL, mcap_kind='fdv', fdv=45e6 WHERE mint=?", (m,))
+            self.sql("midcap", "UPDATE vrata SET fdv_only=1 WHERE mint=?", (m,))
+            self.sql("midcap", "UPDATE snap SET mc=45000000 WHERE id=(SELECT id FROM tokens WHERE mint=?)", (m,))
+            self.sql("midcap", "UPDATE tokens SET mcap=45e6 WHERE mint=?", (m,))
+            self.sql("public", "UPDATE coins SET mcap=? WHERE mint=?", (coins_mc, m))
+        return x
+
+    def test_a_fully_diluted_value_is_not_the_value(self):
+        self.assertEqual(self.ocjene(self.fdv(None))["POLAKO"]["bez"], O.NEMA)
+        dobro = self.ocjene()["POLAKO"]["ocjena"]
+        self.assertAlmostEqual(self.ocjene(self.fdv(9e6))["POLAKO"]["ocjena"], dobro, delta=0.5)      # another source knows it
+        self.assertTrue(self.cinj("POLAKO")["fdv"])
+
+    def test_holders_bought_in_the_last_days(self):
+        for k in ("TIHI", "DUBOKI"):
+            dobro = self.ocjene()[k]
+            for dana in (2, 4):
+                r = self.ocjene(lambda: self.sql("public", "UPDATE coin_hist SET holders=holders*1.06 WHERE mint=? AND ts>?",
+                                                 (M[k], NOW - dana * D)))[k]
+                self.assertLess(r["ocjena"] - dobro["ocjena"], 0.5)
+                self.assertNotIn("trend", [x for x, _n in r["razlozi"]])
+        niz = [(NOW - k * D - H, 1000) for k in range(1, 45)]
+        self.assertAlmostEqual(O.trend([("jup", [(NOW - H, 1500)] + niz)], NOW)[0], 0)
+        self.assertEqual(O.trend([("rc", [(NOW - 31 * D, 1000), (NOW - H, 1500)])], NOW), (None, None))    # one reading: no rise
+        self.assertLess(O.trend([("rc", [(NOW - 31 * D, 1000), (NOW - H, 700)])], NOW)[0], -0.2)            # a fall counts
+
+    def test_the_edge_of_the_list(self):
+        for i, mc in enumerate((2.05e6, 1.95e6, 2.05e6, 1.3e6, 1.1e6)):
+            t = NOW + i * D
+            if i:
+                self.zdravlje(NOW + D)
+            self.sql("zapis", "UPDATE zapis SET mcap=?, price=? WHERE mint=?", (mc, mc / 1e9, M["MALI4"]))
+            self.sql("midcap", "UPDATE fill_ts SET ts=?", (t - H,))
+            self.sql("dugo", "UPDATE tokens SET candles_ts=?", (t - H,))
+            self.sql("public", "UPDATE coins SET updated=?", (t - H,))
+            self.assertTrue(self.prolaz(t), self.log)
+            x = self.red(t)["red"][M["MALI4"]]
+            self.assertEqual(x["bez"], O.PREMALEN if mc < 1.2e6 else None, mc)
+
+    def test_trading_in_other_pools_is_unknown(self):
+        def x(svi):
+            def f():
+                for b, t, _k, m in SVIJECE:
+                    self.sql(b, f"UPDATE {t} SET v=9000 WHERE {m}=?", (M["VELIKI"],))
+                self.sql("zapis", "UPDATE zapis SET vol24=? WHERE mint=?", (svi, M["VELIKI"]))
+            return f
+        self.assertEqual(self.ocjene(x(900e3))["VELIKI"]["bez"], O.NEMA)
+        self.assertTrue(self.cinj("VELIKI")["drugdje"])
+        r = self.ocjene(x(9500))["VELIKI"]                    # the pool is all there is: it really does not trade
+        self.assertEqual(r["razlozi"][0][0], "volumen_lose")
+        self.assertLessEqual(r["ocjena"], 50)
+
+    def test_no_candidates_leave_the_last_scores(self):
+        self.prolaz()
+        t = NOW + 2 * D
+        self.zdravlje(t)
+        self.sql("midcap", "UPDATE zdravlje SET jup_ts=?", (t - 49 * H,))
+        self.assertFalse(self.prolaz(t))
+        self.assertTrue(self.red(t)["svjeze"])
+        self.assertEqual(self.red(t)["dan"], DAN)
+        self.novo()
+        self.sql("midcap", "DELETE FROM zdravlje")
+        self.assertFalse(self.prolaz())
+
+    def test_half_the_list_gone_is_a_failure(self):
+        self.prolaz()
+        self.zdravlje(NOW + D)
+        with mock.patch.dict(O.PRAG, min_skup=5):
+            ostaju = [M[k] for k in list(S.OBICNI)[:8]]
+            self.sql("midcap", f"DELETE FROM tokens WHERE mint NOT IN ({','.join('?' * 8)})", ostaju)
+            self.assertFalse(self.prolaz(NOW + D))
+        self.assertTrue(self.red(NOW + D)["svjeze"])
+
+    def test_the_look_back_is_repeated_until_it_has_data(self):
+        self.novo()
+        prazno = {"prozor_d": 30, "slika": 0, "tokena": 0}
+        with mock.patch.object(O, "unatrag", side_effect=lambda iz, w: dict(prazno, prozor_d=w)):
+            self.assertTrue(self.prolaz(provjere=True))
+        self.assertEqual(self.sql("ocjena", "SELECT COUNT(*) FROM test"), [(0,)])
+        with self.okolina(self.d):
+            O.provjere(NOW + H, log=lambda *_: None)
+            n = self.sql("ocjena", "SELECT COUNT(*) FROM test WHERE vrsta='unatrag'")[0][0]
+            self.assertGreater(n, 0)
+            O.provjere(NOW + 2 * H, log=lambda *_: None)
+        self.assertEqual(self.sql("ocjena", "SELECT COUNT(*) FROM test WHERE vrsta='unatrag'"), [(n,)])
+
+
+class Dob(Base):
+    tokeni = dict(S.SVI, STAR5G=(5 * 365 + 30, 50e6, 3e6, 4e5, 0.03, 18, 0.0), MLAD65=(65, 60e6, 4e6, 5e5, 0.02, 18, 0.0))
+
+    def razlozi(self, ime):
+        with mock.patch.dict(M, {k: S.mint(k) for k in self.tokeni}):
+            r = self.ocjene()[ime]
+            return r, self.cinj(ime)
+
+    def test_the_real_age_is_printed(self):
+        r, c = self.razlozi("STAR5G")
+        self.assertEqual((c["starost"], int(c["dob"])), (O.PRAG["starost_max_d"], 1855))
+        self.assertIn("Postoji već 5 g.", O.rijeci(O.razlozi(dict(c, drzi=False), dict(a=1, b=1, c=1, d=1, zasto=None), O.mjesta([c]))))
+        self.assertNotIn(["starost_g", 3], r["razlozi"])
+
+    def test_three_months_are_said_only_after_three_months(self):
+        r, c = self.razlozi("MLAD65")
+        self.assertFalse(c["drzi"])
+        self.assertNotIn("dno", [k for k, _n in r["razlozi"]])
+        self.assertIn("mlad", [k for k, _n in r["razlozi"]])
+
+
+class Presuda(unittest.TestCase):
+    """The verdict of the later check falls once, on its day."""
+
+    def test_one_verdict_and_no_early_pass(self):
+        d = tempfile.mkdtemp(dir=TMP)
+        self.addCleanup(shutil.rmtree, d, True)
+        put = os.path.join(d, "ocjena.db")
+        izvor = Naprijed.baza(self, 1.0)
+        izvor.commit()
+        con = sqlite3.connect(put)
+        izvor.backup(con)
+        con.execute("INSERT INTO test VALUES (0, 'unatrag', 1, 30, '{\"slika\": 1}'), (0, 'unatrag', 1, 90, '{\"slika\": 1}')")
+        con.commit()
+        con.close()
+        izvor.close()
+        log = []
+        for dana in (100, 110, 121, 128, 135):
+            O.provjere(NOW + dana * D, path=put, log=log.append)
+            self.assertEqual(sum("PRESUDA" in x for x in log), int(dana >= 121))
+        self.assertFalse([x for x in log if "PROVJERA PROLAZI" in x])
+        r = [x for x in O.za_admina(put)["test"] if x[1] == "presuda"]
+        self.assertEqual(len(r), 1)
+        self.assertEqual((r[0][2], r[0][3]["dan"], r[0][3]["px"]["prolazi"]), (30, O._prije(DAN, -120), True))
+
+    def test_the_verdict_asks_for_more_than_the_weekly_look(self):
+        con = Naprijed.baza(self, 0.3)
+        self.addCleanup(con.close)
+        a, b = (O.naprijed(con, 30, Naprijed.KRAJ, rep=x)["px"]["interval"] for x in (O.REP, O.REP_PRESUDA))
+        self.assertLess(b[0], a[0])
+        self.assertGreater(b[1], a[1])
+
+
+class Popis(SaStranicom):
+    def test_the_line_of_a_phone(self):
+        for hr, en in O.KRATKO.values():
+            self.assertLessEqual(max(len(hr), len(en)), 24)
+        h = self.popis()
+        self.assertIn(O.KRATKO["dno"][0], h)
+        self.assertNotIn(O.RAZLOG["dno"][0], h)
+        self.assertIn(".mc-oc .mc-w{white-space:normal}", h)
+
+    def test_the_sorted_number_is_named_on_a_phone(self):
+        h = self.popis()
+        for x in ('class="r p p-vo">mcap · volumen<', 'class="r p p-lq">mcap · likvidnost<', "dataset.red=k", "[data-red=vo] .mc-oc .mc-l.mc-vo"):
+            self.assertIn(x, h)
 
 
 if __name__ == "__main__":

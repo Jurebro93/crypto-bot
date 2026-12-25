@@ -13,13 +13,15 @@ sense and unproven, so it counts least. Who is scored: a meme token on the list 
 passed the quality gate and the health rule), found healthy by kvaliteta/zdravlje.py, at least PRAG["min_d"] days old.
 A staged or unhealthy token gets no row at all.
 
-Unknown is unknown: without A, B or C there is no score. Without D the score is limited and marked, and a reading that
-went silent keeps limiting it, so hiding the holders never pays. No gap is filled with a zero or with an average. (A day
-without a candle between two days WITH candles is a day without trading: the candle source leaves such days out.)
+Unknown is unknown: without A, B or C there is no score. Without D the score is limited and marked, and the last known
+reading keeps limiting it however old it is, so hiding the holders never pays. No gap is filled with a zero or with an
+average. (The candle source leaves out a day without trading, so a missing day counts as one; but several missing days in
+the middle of strong trading, or candles that end while the token trades, are a hole in OUR data and not zeros.)
 
 A fact that is a place (age, lowest value, calm, liquidity against value) is a place among the facts of the last
 PRAG["ref_d"] days of the whole set, not of one day's list; the number shown is the mean of the last PRAG["glat_d"]
-daily results, under the limits of TODAY. So the list does not jump from day to day, but bad news is not smoothed.
+daily results, under the limits of TODAY. So the list does not jump from day to day, but bad news is not smoothed: a
+price far under its own level of the last 90 days is such a limit, from the first day on.
 
 ocjena.db (OCJENA_DB, else DATA_DIR/ocjena.db, else the repo folder), one writer (this job), readers read-only:
     dan   one row per token and Zagreb day, written once and never changed: the facts (cinj), the parts, the number
@@ -27,7 +29,7 @@ ocjena.db (OCJENA_DB, else DATA_DIR/ocjena.db, else the repo folder), one writer
           and volume are written for PRAG["prati_d"] more days, so the later test sees the losers too. verzija 0 = old
           holder readings copied once from holderi.db / midcap.db, never used for a score
     sada  what the pages read: the last pass, one row per token, the number or the reason why there is none
-    test  results of the two checks (unatrag, naprijed);  kv  counters
+    test  results of the checks (unatrag, naprijed, and the one verdict: presuda);  kv  counters
 
 A change of any number below needs a new VERZIJA; versions are never mixed. The numbers live HERE and never appear in
 a text a user reads. NOTHING that decides about a trade (demo or real), a follow list or a switch may read this file or
@@ -75,15 +77,19 @@ PRAG = {
     "trend_max": 0.05,         # holder change in 30 days, beyond it nothing more either way
     "trend_od_d": 21, "trend_do_d": 60,
     "liq_max_h": 24, "top10_max_d": 7, "svijece_max_d": 3, "holderi_max_d": 7, "zdravlje_max_h": 48,
-    "pamti_d": 30,             # a top 10 reading that went silent keeps limiting for this long
+    "trend_mirno_d": 10, "trend_min_dana": 3,   # the newest holder count: the middle of these days, a rise needs so many
+    "rupa_d": 4,               # so many days in a row without a candle inside strong trading: a hole in the data
+    "drugdje": 0.20, "drugdje_c": 0.7,   # the followed pool has under this share of all trading and looks dead: unknown
+    "min_mc": 1.6e6, "ostaje_mc": 1.2e6, # scored from here (the list starts higher), and kept until here once scored
     "ref_d": 30, "glat_d": 7, "prati_d": 120,
     "min_skup": 15,            # places among fewer tokens than this mean nothing: no scores
     "pokrivenost": 0.60,       # under this share of candidates with A, B and C the list keeps its old order
     "staro_d": 3,              # sada older than this: the pages behave as if there were no scores
 }
 # the most a token may get, whatever its parts say
-GRANICA = {"u_rukama": 35, "slab_dio": 50, "print": 50, "bez_d": 70}
+GRANICA = {"u_rukama": 35, "pad": 35, "slab_dio": 50, "print": 50, "bez_d": 70}
 U_RUKAMA_PCT, SLAB = 70.0, 0.20
+PAD_LOSE, PAD_DOBRO = 0.25, 0.60     # the price now against its usual level of the last 90 days
 
 MLAD, NEMA, NEPROVJEREN, NIJE_MEME, PREMALEN = "premlad", "nema_podataka", "neprovjeren", "nije_meme", "premalen"
 VISOKA, SREDNJA, NISKA = "visoka", "srednja", "niska"
@@ -116,6 +122,18 @@ RAZLOG = {
     "trend_lose": ("Broj holdera pada", "Holder count is falling"),
     "print": ("Kreator još može stvoriti nove tokene", "The creator can still make new tokens"),
     "bez_d": ("Ne znamo tko ga drži", "We do not know who holds it"),
+    "pad_lose": ("Cijena mu je jako pala", "Its price has fallen a lot"),
+}
+# the same reasons for one narrow line of a list, the word that carries the meaning first
+KRATKO = {
+    "dno": ("Drži vrijednost", "Holds its value"),
+    "dno_lose": ("Vrijedi manje od većine", "Worth less than most"),
+    "mir": ("Mirnija cijena", "Calmer price"),
+    "prodaja_lose": ("Teže se proda", "Harder to sell"),
+    "volumen": ("Stalno se trguje", "Trades steadily"),
+    "volumen_lose": ("Slabo se trguje", "Hardly trades"),
+    "vlasnici_lose": ("Drži ga malo novčanika", "Held by few wallets"),
+    "print": ("Može se izdati još", "More can be made"),
 }
 
 SCHEMA = """
@@ -124,7 +142,7 @@ CREATE TABLE IF NOT EXISTS dan (mint TEXT, dan TEXT, verzija INTEGER, izvor TEXT
     liq REAL, vol REAL, holderi INTEGER, PRIMARY KEY (mint, dan, verzija)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS dan_dan ON dan (dan, verzija);
 CREATE TABLE IF NOT EXISTS sada (mint TEXT PRIMARY KEY, ocjena REAL, povjerenje TEXT, bez TEXT, razlozi TEXT,
-    trosak REAL, liq REAL, dan TEXT, verzija INTEGER);
+    trosak REAL, liq REAL, mc REAL, dan TEXT, verzija INTEGER);
 CREATE TABLE IF NOT EXISTS test (ts INTEGER, vrsta TEXT, verzija INTEGER, prozor_d INTEGER, rez TEXT);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 """
@@ -185,14 +203,21 @@ def connect(path=None):
     return con
 
 
-def _ro(path):
+def _ro(path, strogo=False):
+    """A read-only connection, None for a missing or empty file. strogo (the daily pass): a file that is there and can
+    not be read, locked or damaged, raises: it is a failure, never "no data". A page gets None instead."""
     if not path or not os.path.exists(path) or not os.path.getsize(path):
         return None
+    con = None
     try:
         con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
         con.execute("SELECT 1 FROM sqlite_master LIMIT 1")
         return con
     except sqlite3.Error:
+        if con is not None:
+            con.close()
+        if strogo:
+            raise
         return None
 
 
@@ -210,45 +235,70 @@ def _q(con, sql, args=()):
 
 # ---------- the facts (pure) ----------------------------------------------------------------------------------------------
 
-def iz_svijeca(redovi, do_dana, ponuda):
+def _rupe(v):
+    """The days that are a hole in our data: PRAG["rupa_d"] or more in a row without a candle while the days before and
+    after them were full trading days. v: {day: volume}."""
+    dani, out = sorted(v), set()
+    for i in range(1, len(dani)):
+        x, y = dani[i - 1], dani[i]
+        if y - x - 1 >= PRAG["rupa_d"] and min(statistics.median([v[d] for d in dani[max(0, i - 3):i]]),
+                                               statistics.median([v[d] for d in dani[i:i + 3]])) >= PRAG["vol_puno"]:
+            out.update(range(x + 1, y))
+    return out
+
+
+def iz_svijeca(redovi, do_dana, ponuda, px=None):
     """The facts of the daily candles [(day start, close, volume)] of ONE pool: complete days up to do_dana (day
-    number, included), the last PRAG["prozor_d"]. ponuda: tokens in circulation (value now / price now) or None.
-    None when they cover fewer than PRAG["min_d"] days."""
+    number, included), the last PRAG["prozor_d"]. ponuda: tokens in circulation (value now / price now) or None. px:
+    the price now, so a fall of today is seen today. None when they cover fewer than PRAG["min_d"] days."""
     od = do_dana - PRAG["prozor_d"] + 1
-    s = {}
+    sve = {}
     for d, c, v in redovi:
-        n = int(d) // D
-        if od <= n <= do_dana and _poz(c):
-            s[n] = (float(c), max(0.0, _f(v) or 0.0))
+        if int(d) // D <= do_dana and _poz(c):
+            sve[int(d) // D] = (float(c), max(0.0, _f(v) or 0.0))
+    s = {n: x for n, x in sve.items() if n >= od}
     if not s:
         return None
-    raspon = do_dana - min(s) + 1
+    prvi = max(od, min(sve))
+    raspon = do_dana - prvi + 1 - sum(1 for n in _rupe({n: x[1] for n, x in sve.items()}) if n >= prvi)
     if raspon < PRAG["min_d"]:
         return None
     dani = sorted(s)
     med = [statistics.median([s[j][0] for j in (n - 1, n, n + 1) if j in s]) for n in dani]
     pom = [max(-PRAG["odrez"], min(PRAG["odrez"], math.log(s[n][0] / s[n - 1][0]))) for n in dani if n - 1 in s]
     korak = [0.0 if v < PRAG["vol_pola"] else 0.5 if v < PRAG["vol_puno"] else 1.0 for _c, v in s.values()]
-    sred = statistics.median(med)
+    sred, sada = statistics.median(med), _poz(px) or med[-1]
+    razina = math.exp(statistics.fmean(math.log(x) for x in med))   # it follows a new level slowly, without a jump
+    dno = min(med + [sada])
     return {"dana": raspon, "zadnji": dani[-1], "c": sum(korak) / raspon,
             "bez_trg": 1 - sum(1 for k in korak if k) / raspon,
-            "dno": min(med) * ponuda if ponuda else None,
-            "drzi": med[-1] >= 0.8 * sred and min(med) >= 0.6 * sred,
+            "dno": dno * ponuda if ponuda else None, "razina": razina, "pad": sada / razina,
+            "drzi": raspon >= PRAG["prozor_d"] and min(med[-1], sada) >= 0.8 * sred and dno >= 0.6 * sred,
             "nemir": statistics.pstdev(pom) if len(pom) >= PRAG["min_pomaka"] else None,
             "vol7": statistics.median([s[n][1] if n in s else 0.0 for n in range(do_dana - 6, do_dana + 1)])}
 
 
 def trend(nizovi, now):
     """(change of the holder count scaled to 30 days, source) of the first series with two readings far enough apart.
-    nizovi: [(source, [(ts, n)])] in order of trust; a source is never compared with another one."""
+    nizovi: [(source, [(ts, n)])] in order of trust; a source is never compared with another one. The newest count is
+    the middle one of the last PRAG["trend_mirno_d"] days and a rise needs several such days, so holders bought or
+    given away in the last days bring nothing; the older one is the middle one of the days around it."""
     for izvor, niz in nizovi:
-        niz = sorted((int(t), int(n)) for t, n in niz if t and n and n > 0 and t <= now)
+        po = {}
+        for t, n in sorted((int(t), int(n)) for t, n in niz if t and n and n > 0 and t <= now):
+            po[t // D] = (t, n)                    # the last reading of a day
+        niz = list(po.values())
         if not niz or now - niz[-1][0] > PRAG["holderi_max_d"] * D:
             continue
-        t1, n1 = niz[-1]
+        novi = [x for x in niz if now - x[0] <= PRAG["trend_mirno_d"] * D]
+        t1, n1 = (statistics.median(x[j] for x in novi) for j in (0, 1))
         stari = [x for x in niz if PRAG["trend_od_d"] * D <= t1 - x[0] <= PRAG["trend_do_d"] * D]
         if stari:
-            t0, n0 = min(stari, key=lambda x: abs(t1 - x[0] - 30 * D))
+            sred = min(stari, key=lambda x: abs(t1 - x[0] - 30 * D))[0]
+            oko = [x for x in stari if abs(x[0] - sred) <= 3 * D]
+            t0, n0 = (statistics.median(x[j] for x in oko) for j in (0, 1))
+            if n1 > n0 and len(novi) < PRAG["trend_min_dana"]:
+                continue
             return (n1 / n0 - 1) * 30 * D / (t1 - t0), izvor
     return None, None
 
@@ -261,7 +311,7 @@ def trosak(liq):
     return cost.impact(PRAG["prodaja_usd"], liq) if liq else None
 
 
-SLABI = {"a": ("mlad", "dno_lose", "mir_lose"), "b": ("prodaja_lose",), "c": ("volumen_lose",)}
+SLABI = {"a": ("pad_lose", "mlad", "dno_lose", "mir_lose"), "b": ("prodaja_lose",), "c": ("volumen_lose",)}
 CINJ_MJESTO = ("starost", "dno", "mir", "omjer")   # the facts that are places in the set
 
 
@@ -325,9 +375,11 @@ def presudi(c, ref):
     top = c["top10"] if c.get("top10") is not None else c.get("top10_staro")
     if top is not None:
         lim.append((_rampa(top, U_RUKAMA_PCT, PRAG["top10_lose"], GRANICA["u_rukama"]), "vlasnici_lose"))
+    if c.get("pad") is not None:
+        lim.append((_rampa(c["pad"], PAD_LOSE, PAD_DOBRO, GRANICA["pad"]), "pad_lose"))
     if p["d"] is None:
         lim.append((GRANICA["bez_d"], "bez_d"))
-        if top is not None:     # the last reading, not older than PRAG["pamti_d"], keeps limiting
+        if top is not None:     # the last known reading keeps limiting, however old it is
             lim.append((_zbroj(dict(p, d=_dio_d(top, None))), "bez_d"))
     slab = min("abc", key=lambda k: p[k])
     lim.append((_rampa(p[slab], SLAB, SLAB + 0.1, GRANICA["slab_dio"]), "slab_" + slab))
@@ -351,18 +403,21 @@ def razlozi(c, p, ref):
 
     def l(tez, kod):  # noqa: E741
         losi.append((tez, kod))
-    st = c["starost"]
+    st = c.get("dob") or c["starost"]      # the real age; for the score more than a few years bring nothing
+    srusen = (c.get("pad") or 1.0) < PAD_DOBRO
     pre = "starost_barem_" if c.get("barem") else "starost_"
     god = (pre + "g", int(st // 365)) if st >= 730 else (pre + "mj", int(st // 30.4))
     if st >= 365:
         d(UDIO["a"] * (0.4 + 0.5 * m["starost"]), *god)
     elif st < 180:
         l(UDIO["a"] * 0.6, "mlad")
+    if (c.get("pad") or 1.0) <= 0.5:
+        l(UDIO["a"] * 1.2, "pad_lose")
     if c.get("drzi") and m["dno"] >= 0.5:
         d(UDIO["a"] * m["dno"], "dno")
     elif m["dno"] < 0.25:
         l(UDIO["a"] * (0.7 - m["dno"]), "dno_lose")
-    if m["mir"] >= 0.6 and p["c"] >= 0.5:
+    if m["mir"] >= 0.6 and p["c"] >= 0.5 and not srusen:
         d(UDIO["a"] * m["mir"] * 0.95, "mir")
     elif m["mir"] < 0.25:
         l(UDIO["a"] * (0.75 - m["mir"]), "mir_lose")
@@ -412,10 +467,10 @@ def razlozi(c, p, ref):
     return out
 
 
-def rijeci(kodovi, lang="hr"):
-    """The reasons in words."""
+def rijeci(kodovi, lang="hr", kratko=False):
+    """The reasons in words; kratko: the short ones for a line of a list."""
     j = 0 if lang == "hr" else 1
-    return [RAZLOG[k][j].format(n=n) for k, n in kodovi or () if k in RAZLOG]
+    return [((KRATKO.get(k) if kratko else None) or RAZLOG[k])[j].format(n=n) for k, n in kodovi or () if k in RAZLOG]
 
 
 # ---------- the sources (read-only) -----------------------------------------------------------------------------------------
@@ -432,13 +487,23 @@ def putevi():
 
 
 class Izvori:
-    """Everything one pass reads, each database opened read-only once."""
+    """Everything one pass reads, each database opened read-only once. One that is there but can not be read raises
+    (sqlite3.Error): the pass then changes nothing."""
 
     def __init__(self, now, p=None):
         from ui import midcaplist
         self.now, self.p = int(now), p or putevi()
         self.lista = midcaplist.load(self.now, self.p)
-        self.con = {k: _ro(self.p.get(k)) for k in ("midcap", "dugo", "holderi", "public", "kvaliteta")}
+        self.con = {}
+        try:
+            for k in ("midcap", "dugo", "holderi", "public", "kvaliteta", "zapis"):
+                self.con[k] = _ro(self.p.get(k), strogo=True)
+            self._citaj()
+        except BaseException:
+            self.close()
+            raise
+
+    def _citaj(self):
         m, g = self.con["midcap"], self.con["dugo"]
         self.clan = {t["mint"]: t for t in self.lista["tokens"]}
         self.skriveni = {x["mint"]: x["kod"] for x in self.lista.get("skriveni") or ()}
@@ -449,10 +514,13 @@ class Izvori:
         self.dug = {r[0]: r[1:] for r in _q(g, "SELECT mint, candles_ts, created_ts, liquidity, mcap, vol24, last_dex FROM tokens")}
         self.dug_ime = {r[0]: r[1:] for r in _q(g, "SELECT mint, symbol, name FROM tokens")}
         self.dug_popis = [k for (k,) in _q(g, "SELECT DISTINCT mint FROM snap WHERE day=(SELECT MAX(day) FROM snap)")]
-        self.coins = {r[0]: dict(zip(("created", "floor", "audit", "liq", "updated", "organic", "traders24"), r[1:])) for r in
-                      _q(self.con["public"], "SELECT mint, created, created_floor, audit, liq, updated, organic, traders24 FROM coins")}
+        self.coins = {r[0]: dict(zip(("created", "floor", "audit", "liq", "updated", "organic", "traders24", "price", "mcap"), r[1:])) for r in
+                      _q(self.con["public"], "SELECT mint, created, created_floor, audit, liq, updated, organic, traders24, price, mcap FROM coins")}
         self.meme = vrata.klase_za(list(self.clan) + self.dug_popis, self.p.get("kvaliteta"))
         self.klasa = {r[0]: r[1:] for r in _q(self.con["kvaliteta"], "SELECT mint, liq, traders24, ts FROM klasa")}
+        if not self.meme and any(m in self.klasa for m in self.clan):     # that reader never raises
+            raise sqlite3.OperationalError("kvaliteta.db se ne može pročitati")
+        self.nedavni, self.pamti = set(), lambda m: None     # what ocjena.db remembers; prolaz() sets them
 
     def close(self):
         for c in self.con.values():
@@ -464,14 +532,19 @@ class Izvori:
         from zapis import citaj
         ms = list(dict.fromkeys(mints))
         self.zap = citaj.za_tokene(ms, path=self.p["zapis"], now=self.now)
+        if ms and not self.zap and _q(self.con["zapis"], "SELECT 1 FROM zapis LIMIT 1"):     # that reader never raises
+            raise sqlite3.OperationalError("zapis tokena se ne može pročitati")
         self.prof = {}
         for i in range(0, len(ms), 500):
             dio = ms[i:i + 500]
-            for m, ts, src, data in _q(self.con["holderi"], "SELECT mint, ts, src, data FROM profile WHERE ts >= ? AND mint IN "
-                                       f"({','.join('?' * len(dio))}) ORDER BY ts", [self.now - PRAG["pamti_d"] * D] + dio):
+            for m, ts, src, data in _q(self.con["holderi"], "SELECT mint, ts, src, data FROM profile WHERE mint IN "
+                                       f"({','.join('?' * len(dio))}) ORDER BY ts", dio):
                 x = _f((_js(data, {}) or {}).get("top10_ex"))
                 if x is not None:
                     self.prof[m] = (ts, x, src)
+        for m in ms:
+            if m not in self.prof and self.pamti(m):      # holderi.db keeps six weeks, ocjena.db all of it
+                self.prof[m] = self.pamti(m)
 
     def snimka(self, m):
         """(ts, price, value) of the collector's newest snapshot, or Nones."""
@@ -479,16 +552,54 @@ class Izvori:
         x = _q(self.con["midcap"], "SELECT ts, px, mc FROM snap WHERE id=? ORDER BY ts DESC LIMIT 1", (r[0],)) if r and r[0] is not None else []
         return x[0] if x else (None, None, None)
 
-    def cijena_vrijednost(self, m):
-        """(price, value) read together, no older than two days: their ratio is the number of tokens."""
+    def fdv(self, m):
+        """True when only the fully diluted value is known: it is not the token's value and never used as one."""
         z = self.zap.get(m) or {}
-        if _poz(z.get("price")) and _poz(z.get("mcap")) and self.now - min(z.get("price_ts") or 0, z.get("mcap_ts") or 0) <= 12 * H \
+        return z.get("mcap_kind") == "fdv" if z.get("mcap_kind") in ("mc", "fdv") else bool((self.clan.get(m) or {}).get("fdv_only"))
+
+    def cijena_vrijednost(self, m):
+        """(price, value) read together, no older than two days: their ratio is the number of tokens. The collector's
+        snapshot may hold the fully diluted value, so it is not asked about a token whose real one is not known."""
+        z = self.zap.get(m) or {}
+        if _poz(z.get("price")) and _poz(z.get("mcap")) and z.get("mcap_kind") != "fdv" \
+                and self.now - min(z.get("price_ts") or 0, z.get("mcap_ts") or 0) <= 12 * H \
                 and abs((z.get("price_ts") or 0) - (z.get("mcap_ts") or 0)) <= H:
             return float(z["price"]), float(z["mcap"])
-        ts, px, mc = self.snimka(m)
+        if self.fdv(m):
+            c = self.coins.get(m) or {}
+            ts, px, mc = c.get("updated"), c.get("price"), c.get("mcap")
+        else:
+            ts, px, mc = self.snimka(m)
         if ts and self.now - ts <= 2 * D and _poz(px) and _poz(mc):
             return float(px), float(mc)
         return None, None
+
+    def cijena(self, m, par=None):
+        """The price now: the stored record, else the one the value was read with."""
+        z = self.zap.get(m) or {}
+        if _poz(z.get("price")) and self.now - (z.get("price_ts") or 0) <= 12 * H:
+            return float(z["price"])
+        return par
+
+    def cijena_tada(self, m, t):
+        """The token's price around the moment t from another source than the candles, or None."""
+        r = self.mid.get(m)
+        for con, sql, k in (("public", "SELECT ts, price FROM coin_hist WHERE mint=? AND ts BETWEEN ? AND ?", m),
+                            ("midcap", "SELECT ts, px FROM snap WHERE id=? AND ts BETWEEN ? AND ?", r[0] if r else None)):
+            x = [(abs(ts - t), float(p)) for ts, p in _q(self.con[con], sql, (k, int(t - D), int(t + D))) if _poz(p)] if k is not None else []
+            if x:
+                return min(x)[1]
+        return None
+
+    def promet24(self, m):
+        """(24 h volume, True when it covers all pools), None when there is no fresh one."""
+        z = self.zap.get(m) or {}
+        if _f(z.get("vol24")) is not None and self.now - (z.get("vol24_ts") or 0) <= D:
+            return float(z["vol24"]), z.get("vol24_kind") == "all"
+        t = self.clan.get(m) or {}
+        if _f(t.get("vol24")) is not None and self.now - (t.get("last_ts") or 0) <= D:
+            return float(t["vol24"]), t.get("vol24_kind") == "all"
+        return None, False
 
     def likvidnost(self, m):
         """(liquidity of ALL pools, source) from Jupiter's figure, None when none is fresh. One pool is never used."""
@@ -511,7 +622,7 @@ class Izvori:
         return {d: statistics.median(v) for d, v in po.items()}
 
     def svijece(self, m):
-        """[(source, last complete day, [(day start, close, volume)])] of the two daily series, each fresh."""
+        """[(source, last complete day, [(day start, close, volume)], when read)] of the two daily series, each fresh."""
         out = []
         dug = self.dug.get(m) or (None,) * 6
         for izvor, con, sql, fetch in (
@@ -522,7 +633,7 @@ class Izvori:
                 continue
             fetch = min(fetch or r[-1][0], self.now)
             if self.now - fetch <= PRAG["svijece_max_d"] * D:
-                out.append((izvor, int(fetch) // D - 1, r))   # the day of the read was not over yet
+                out.append((izvor, int(fetch) // D - 1, r, fetch))   # the day of the read was not over yet
         return out
 
     def rodjen(self, m, t):
@@ -556,26 +667,42 @@ def cinjenice(iz, m, liq_prije=()):
     rod, barem = iz.rodjen(m, t)
     px, mc = iz.cijena_vrijednost(m)
     ponuda = mc / px if px and mc else None
-    f = None
-    for izvor, dan, r in iz.svijece(m):
-        x = iz_svijeca(r, dan, ponuda)
-        if x and px and not 1 / 3 <= r[-1][1] / px <= 3 and now // D - r[-1][0] // D <= 3:
-            continue                                  # another price than the token's: not its candles
-        if x and (f is None or x["dana"] > f["dana"]):
+    px = iz.cijena(m, px)
+    mc = ponuda * px if ponuda else None
+    v24, svi_pool = iz.promet24(m)
+    f, drugdje = None, False
+    for izvor, dan, r, citano in iz.svijece(m):
+        x = iz_svijeca(r, dan, ponuda, px)
+        if not x or dan - x["zadnji"] > PRAG["svijece_max_d"] and not (v24 is not None and v24 < PRAG["vol_pola"]):
+            continue                                  # the candles ended, but not because nobody trades
+        zadnja = _poz(r[-1][1])
+        if px and zadnja and not 1 / 3 <= zadnja / px <= 3 and now // D - r[-1][0] // D <= 3:
+            tada = iz.cijena_tada(m, min(r[-1][0] + D, citano))      # a real jump, or the candles of something else?
+            if not tada or not 1 / 3 <= zadnja / tada <= 3:
+                continue
+        if f is None or x["dana"] > f["dana"]:
             f = dict(x, svijece=izvor)
+            # nearly all the trading is in pools these candles do not see: how often it trades is not known
+            drugdje = bool(svi_pool and v24 >= PRAG["vol_puno"] and x["c"] < PRAG["drugdje_c"]
+                           and max(_f(y[2]) or 0.0 for y in r[-2:]) < PRAG["drugdje"] * v24)
     f = f or {}
+    if drugdje:
+        f.update(c=None, bez_trg=None)
     liq, liq_src = iz.likvidnost(m)
     povijest = dict(iz.liq_tjedan(m), **dict(liq_prije))
     danas = _datum(now).isoformat()
     povijest.pop(danas, None)
     liq_r = min(liq, statistics.median(list(povijest.values()) + [liq])) if liq else None
-    vrijednost = mc or _poz(t.get("mcap"))
+    fdv = iz.fdv(m)
+    # liquidity against the usual value, when that was higher: a price that collapsed must not make this look better
+    vrijednost = max(mc, f.get("razina", 0.0) * ponuda) if mc else None if fdv else _poz(t.get("mcap"))
     tr, tr_src = trend(iz.holderi(m), now)
     p = iz.prof.get(m)
     sig = iz.sigurnost(m)
     zd = t.get("zdravlje") or {}
     nem = f.get("nemir")
     c = {"starost": min((now - rod) / D, PRAG["starost_max_d"]) if rod else None, "barem": barem,
+         "dob": (now - rod) / D if rod else None, "mc": mc, "pad": f.get("pad"), "drugdje": drugdje,
          "dno": f.get("dno"), "drzi": f.get("drzi"), "mir": -nem if nem is not None else None, "c": f.get("c"),
          "bez_trg": f.get("bez_trg"), "dana": f.get("dana"), "svijece": f.get("svijece"), "vol7": f.get("vol7"),
          "liq": liq, "liq_src": liq_src, "liq_r": liq_r, "trosak": trosak(liq_r),
@@ -585,7 +712,7 @@ def cinjenice(iz, m, liq_prije=()):
          "trend": tr, "trend_src": tr_src, "print": sig["print"],
          # stored from the first day, no points in this version
          "lp": sig["lp"], "dex": (iz.mid.get(m) or (None,) * 2)[1], "organska": zd.get("ocjena"), "organski_udio": zd.get("udio"),
-         "trgovaca": zd.get("trg24"), "fdv": bool(t.get("fdv_only"))}
+         "trgovaca": zd.get("trg24"), "fdv": fdv}
     return {k: (round(v, 8) if isinstance(v, float) else v) for k, v in c.items()}
 
 
@@ -601,10 +728,11 @@ def trziste(iz, m):
     if out["px"] is None:
         ts, px, mc = iz.snimka(m)
         if svjez(ts, 48):
-            out["px"], out["mc"] = _poz(px), out["mc"] or _poz(mc)
-    niz = iz.svijece(m)
+            out["px"], out["mc"] = _poz(px), out["mc"] or (None if iz.fdv(m) else _poz(mc))
+    v24, _svi = iz.promet24(m)      # a series that ended while the token trades says nothing about its volume
+    niz = [x for x in iz.svijece(m) if x[1] - x[2][-1][0] // D <= PRAG["svijece_max_d"] or (v24 is not None and v24 < PRAG["vol_pola"])]
     if niz:
-        _s, dan, r = niz[0]
+        _s, dan, r, _c = max(niz, key=lambda x: x[2][-1][0])
         if out["px"] is None and dan - r[-1][0] // D <= 3:
             out["px"] = _poz(r[-1][1])
         v = {int(x[0]) // D: _f(x[2]) or 0.0 for x in r}
@@ -643,7 +771,11 @@ def uvjet(iz, m):
     z = t.get("zdravlje") or {}
     if z.get("ishod") != zdravlje.ZDRAV or not z.get("jup_ts") or iz.now - z["jup_ts"] > PRAG["zdravlje_max_h"] * H:
         return NEPROVJEREN
-    if t.get("tier") not in ("15", "2"):
+    # the list "Najveći" starts higher than this, so a token at its edge has a number whichever side it is on today
+    mc = _poz(t.get("mcap"))
+    if mc is None:
+        return NEMA
+    if mc < PRAG["ostaje_mc" if m in iz.nedavni else "min_mc"]:
         return PREMALEN
     rod, _b = iz.rodjen(m, t)
     if rod is None:
@@ -683,9 +815,21 @@ def _povijest(con, iz, log):
     _reci(log, f"prepisano {len(red)} starih dnevnih očitanja holdera")
 
 
+def _pamti(con, m):
+    """(ts, top 10, source) of the newest reading in our own rows, for a token holderi.db no longer has one of."""
+    for dan, cj in con.execute("SELECT dan, cinj FROM dan WHERE mint=? AND cinj IS NOT NULL ORDER BY dan DESC", (m,)):
+        c = _js(cj, {}) or {}
+        x = _f(c.get("top10") if c.get("top10") is not None else c.get("top10_staro"))
+        if x is not None:
+            ts = c.get("top10_ts") or int(dt.datetime.fromisoformat(dan + "T12:00:00+00:00").timestamp())
+            return ts, x, c.get("top10_src")
+    return None
+
+
 def prolaz(now=None, path=None, p=None, log=print, rok_s=60):
-    """The daily pass. True when there is nothing more to do today. An error or a missing source leaves everything as it
-    was (one transaction)."""
+    """The daily pass. True when there is nothing more to do today. A source that is locked, damaged or gone since the
+    last pass, or a list with hardly any candidates, leaves everything as it was (one transaction) and returns False:
+    the scheduler tries again."""
     now = int(now or time.time())
     danas = _datum(now).isoformat()
     con = connect(path)
@@ -699,12 +843,21 @@ def prolaz(now=None, path=None, p=None, log=print, rok_s=60):
         if not iz.lista["ok"] or not iz.clan:
             _reci(log, "popis tokena se ne može pročitati, ništa nije promijenjeno")
             return False
+        prije_ts = _kv(con, "sada_ts") or 0
+        if now - prije_ts <= PRAG["staro_d"] * D:
+            fali = [k for k in _kv(con, "izvori") or () if iz.con.get(k) is None]
+            if fali:
+                _reci(log, f"nema baze {', '.join(fali)}, ništa nije promijenjeno")
+                return False
         _povijest(con, iz, log)
         con.commit()
         bivsi = {m for (m,) in con.execute("SELECT DISTINCT mint FROM dan WHERE ulaz=1 AND verzija=? AND dan >= ?",
                                            (VERZIJA, _prije(danas, PRAG["prati_d"])))}
         lose = iz.nezdravi | set(iz.skriveni) | set(iz.vrata)
         svi = [m for m in dict.fromkeys(list(iz.clan) + iz.dug_popis) if m not in lose or m in iz.clan]
+        iz.nedavni = {m for (m,) in con.execute("SELECT DISTINCT mint FROM dan WHERE ulaz=1 AND verzija=? AND dan >= ?",
+                                                (VERZIJA, _prije(danas, 7)))}
+        iz.pamti = lambda m: _pamti(con, m)
         iz.ucitaj(svi + sorted(bivsi))
         prije = collections.defaultdict(dict)       # the measured liquidity of the earlier days of this week
         sirovi = collections.defaultdict(list)
@@ -727,31 +880,42 @@ def prolaz(now=None, path=None, p=None, log=print, rok_s=60):
         stari = [_js(cj, {}) for (cj,) in con.execute(
             "SELECT cinj FROM dan WHERE verzija=? AND ulaz=1 AND dan > ? AND dan < ?", (VERZIJA, _prije(danas, PRAG["ref_d"]), danas))]
         ref = mjesta(stari + list(cinj.values()))
-        dovoljno = sum(1 for c in cinj.values() if c["dno"] is not None and c["mir"] is not None) >= PRAG["min_skup"]
+        presude = {m: presudi(c, ref) for m, c in cinj.items()}
+        n_oc = sum(1 for r in presude.values() if r["sirovo"] is not None)
+        n_prije = con.execute("SELECT COUNT(*) FROM sada WHERE ocjena IS NOT NULL AND verzija=?", (VERZIJA,)).fetchone()[0] \
+            if now - prije_ts <= PRAG["staro_d"] * D else 0
+        if n_oc < max(PRAG["min_skup"], n_prije / 2):
+            _reci(log, f"premalo tokena s podacima ({n_oc} od {len(cinj)} kandidata, prije {n_prije}, bez ocjene "
+                       f"{dict(collections.Counter(bez.values()))}), ništa nije promijenjeno")
+            return False
         redovi, sada = [], []
         for m, c in cinj.items():
-            r = presudi(c, ref) if dovoljno else dict.fromkeys(("a", "b", "c", "d", "sirovo", "granica", "zasto", "povjerenje"), None) | {"bez": NEMA}
+            r = presude[m]
             ocj = min(statistics.fmean(sirovi[m] + [r["sirovo"]]), r["granica"]) if r["sirovo"] is not None else None
             tr = trziste(iz, m)
             redovi.append((m, danas, VERZIJA, "posao", 1, json.dumps(c), r["a"], r["b"], r["c"], r["d"], r["sirovo"],
                            r["granica"], ocj, r["povjerenje"], r["bez"], tr["px"], tr["mc"], tr["liq"], tr["vol"], tr["holderi"]))
             sada.append((m, ocj, r["povjerenje"], r["bez"], json.dumps(razlozi(c, r, ref)) if ocj is not None else None,
-                         c["trosak"], c["liq_r"], danas, VERZIJA))
+                         c["trosak"], c["liq_r"], c["mc"], danas, VERZIJA))
         for m in sorted(bivsi - set(cinj)):
             tr = trziste(iz, m)
             redovi.append((m, danas, VERZIJA, "posao", 0, None, None, None, None, None, None, None, None, None,
                            zasto_otisao(iz, m), tr["px"], tr["mc"], tr["liq"], tr["vol"], tr["holderi"]))
-        sada += [(m, None, None, k, None, None, None, danas, VERZIJA) for m, k in bez.items()]
+        sada += [(m, None, None, k, None, None, None, None, danas, VERZIJA) for m, k in bez.items()]
         pok = pokrivenost(cinj, redovi, bez)
         con.executemany(f"INSERT OR IGNORE INTO dan ({', '.join(DAN)}) VALUES ({', '.join('?' * len(DAN))})", redovi)
         con.execute("DELETE FROM sada")
-        con.executemany("INSERT INTO sada VALUES (?,?,?,?,?,?,?,?,?)", sada)
+        con.executemany("INSERT INTO sada VALUES (?,?,?,?,?,?,?,?,?,?)", sada)
         _kv_put(con, "pokrivenost", pok)
         _kv_put(con, "sada_ts", now)
+        _kv_put(con, "izvori", [k for k, c in iz.con.items() if c is not None])
         con.commit()
         _reci(log, f"{pok['ocijenjeno']} ocijenjeno od {pok['kandidata']} kandidata, bez ocjene {pok['bez']}, bivših "
                    f"{len(bivsi - set(cinj))}, {time.monotonic() - t0:.1f} s")
         _reci(log, "pokrivenost: " + json.dumps(pok, ensure_ascii=False))
+    except sqlite3.Error as e:
+        _reci(log, f"baza se ne može pročitati ({e}), ništa nije promijenjeno")
+        return False
     finally:
         con.rollback()
         con.close()
@@ -778,14 +942,19 @@ def pokrivenost(cinj, redovi, bez):
             "trend_izvor": dict(collections.Counter(c["trend_src"] or "nema" for c in cinj.values())),
             "top10_izvor": dict(collections.Counter((c["top10_src"] if c["top10"] is not None else None) or "nema" for c in cinj.values())),
             "svijece": dict(collections.Counter(c["svijece"] or "nema" for c in cinj.values())),
+            "drugdje": sum(1 for c in cinj.values() if c.get("drugdje")), "fdv": sum(1 for c in cinj.values() if c.get("fdv")),
             "bez": dict(collections.Counter(bez.values()))}
 
 
 # ---------- does a higher score hold up better later (stored, never read by anything that trades) ---------------------------
 # The rule was written on 25.12.2026, before any result: "keeps its X better" may be said for X only with at least three
-# windows apart, 40 tokens, under a fifth unknown, an interval above zero and a better order than size alone. A pass is
-# one line for the owner; no text changes by itself.
+# windows apart, 40 tokens, under a fifth unknown, an interval above zero and a better order than size alone. The weekly
+# results are only progress. The verdict falls ONCE for each window, on a day fixed here, and its interval is wider
+# because six questions are asked at once (three outcomes, two windows): looking every week until something passes would
+# find a "pass" in pure luck. A pass is one line for the owner; no text changes by itself.
 PROLAZ = {"prozora": 3, "tokena": 40, "nepoznato": 0.20}
+PRESUDA = {30: 120, 90: 300}      # window: days after the first scored day when its verdict falls
+REP, REP_PRESUDA = 0.05, 0.05 / 6
 IZGUBLJEN = ("nezdrav", vrata.BEZ_TRGOVANJA, vrata.TANKA_LIKVIDNOST)
 
 
@@ -817,8 +986,9 @@ def _prosjek(slike, i):
     return statistics.fmean(k) if k else None
 
 
-def _interval(slike, n=200, seme=7):
-    """90 % interval of _prosjek for the score, tokens AND days drawn again. slike: [[(mint, score, ..., outcome)]]."""
+def _interval(slike, n=200, seme=7, rep=REP):
+    """The interval of _prosjek for the score, tokens AND days drawn again. rep: the share left out on each side.
+    slike: [[(mint, score, ..., outcome)]]."""
     rg, out = random.Random(seme), []
     svi = sorted({r[0] for s in slike for r in s})
     for _ in range(n):
@@ -827,10 +997,10 @@ def _interval(slike, n=200, seme=7):
         if x is not None:
             out.append(x)
     out.sort()
-    return [round(out[int(0.05 * (len(out) - 1))], 3), round(out[int(0.95 * (len(out) - 1))], 3)] if len(out) >= 20 else None
+    return [round(out[int(rep * (len(out) - 1))], 3), round(out[int((1 - rep) * (len(out) - 1))], 3)] if len(out) >= 20 else None
 
 
-def naprijed(con, prozor, danas, verzija=VERZIJA):
+def naprijed(con, prozor, danas, verzija=VERZIJA, rep=REP):
     """The real check, on frozen rows: the score of a day against the price, volume and liquidity prozor days later. A
     token that left as unhealthy or dead is lost, one without a reading is unknown (its share is printed)."""
     dani = [d for (d,) in con.execute("SELECT DISTINCT dan FROM dan WHERE verzija=? AND ulaz=1 AND ocjena IS NOT NULL AND dan <= ? "
@@ -875,7 +1045,7 @@ def naprijed(con, prozor, danas, verzija=VERZIJA):
             r.update({k: (None if v is None else round(v, 3)) for k, v in
                       (("ocjena", _prosjek(slike, 1)), ("velicina", _prosjek(slike, 2)), ("starost", _prosjek(slike, 3)),
                        ("likvidnost", _prosjek(slike, 4)))})
-            r["interval"] = _interval(slike)
+            r["interval"] = _interval(slike, 200 if rep >= REP else 1000, rep=rep)
             tr = [sorted(s, key=lambda z: -z[1]) for s in slike if len(s) >= 6]
             if tr:
                 r["gornja_trecina"] = round(statistics.median([z[-1] for s in tr for z in s[:len(s) // 3]]), 3)
@@ -935,18 +1105,25 @@ def unatrag(iz, prozor):
 
 
 def provjere(now, path=None, p=None, log=print):
-    """Looking back once per version; forward once a week, from the 30th day on."""
+    """Looking back once per version (again while there was nothing to look at); forward once a week, from the 30th day
+    on; the verdict of each window once, on its day."""
     con = connect(path)
     danas = _datum(now).isoformat()
     try:
-        if not con.execute("SELECT 1 FROM test WHERE vrsta='unatrag' AND verzija=?", (VERZIJA,)).fetchone():
+        ima = {w for w, x in con.execute("SELECT prozor_d, rez FROM test WHERE vrsta='unatrag' AND verzija=?", (VERZIJA,))
+               if (_js(x, {}) or {}).get("slika")}
+        fali = [w for w in (30, 90) if w not in ima]
+        if fali:
             iz = Izvori(now, p)
             try:
                 iz.ucitaj(iz.clan)
-                rez = [unatrag(iz, w) for w in (30, 90)]
+                rez = [unatrag(iz, w) for w in fali]
             finally:
                 iz.close()
             for r in rez:
+                if not r["slika"]:
+                    _reci(log, f"unatrag {r['prozor_d']} dana: još nema dovoljno povijesti, ponovno sutra")
+                    continue
                 con.execute("INSERT INTO test VALUES (?,?,?,?,?)", (now, "unatrag", VERZIJA, r["prozor_d"], json.dumps(r)))
                 _reci(log, "unatrag, samo dijelovi A i C: " + json.dumps(r))
             con.commit()
@@ -958,10 +1135,18 @@ def provjere(now, path=None, p=None, log=print):
                 if not r["ulaza"]:
                     continue
                 con.execute("INSERT INTO test VALUES (?,?,?,?,?)", (now, "naprijed", VERZIJA, w, json.dumps(r)))
-                _reci(log, "naprijed: " + json.dumps(r))
-                for polje in ("px", "vol", "liq"):
-                    if r[polje]["prolazi"]:
-                        _reci(log, f"PROVJERA PROLAZI za {polje}, {w} dana: tekst mijenja samo vlasnik")
+                _reci(log, "naprijed (samo tijek, nije presuda): " + json.dumps(r))
+            con.commit()
+        for w, d in PRESUDA.items():
+            if not prvi or prvi > _prije(danas, d) or con.execute(
+                    "SELECT 1 FROM test WHERE vrsta='presuda' AND verzija=? AND prozor_d=?", (VERZIJA, w)).fetchone():
+                continue
+            kraj = _prije(prvi, -d)        # the rows up to the fixed day, whenever the job really ran
+            r = dict(naprijed(con, w, kraj, rep=REP_PRESUDA), dan=kraj)
+            con.execute("INSERT INTO test VALUES (?,?,?,?,?)", (now, "presuda", VERZIJA, w, json.dumps(r)))
+            prosli = [k for k in ("px", "vol", "liq") if (r.get(k) or {}).get("prolazi")]
+            _reci(log, f"PRESUDA, {w} dana: " + (f"PROLAZI za {', '.join(prosli)}, tekst mijenja samo vlasnik" if prosli else "ne prolazi"))
+            _reci(log, "presuda: " + json.dumps(r))
             con.commit()
     finally:
         con.close()
@@ -971,7 +1156,7 @@ def provjere(now, path=None, p=None, log=print):
 
 def citaj(now=None, path=None):
     """{"svjeze": bool, "zadano": may the list be sorted by the score, "red": {mint: {"ocjena", "povjerenje", "bez",
-    "razlozi", "trosak", "liq"}}}. Never raises; without a fresh pass svjeze is False and red empty."""
+    "razlozi", "trosak", "liq", "mc"}}}. Never raises; without a fresh pass svjeze is False and red empty."""
     prazno = {"svjeze": False, "zadano": False, "red": {}, "dan": None}
     con = _ro(path or db_path())
     if con is None:
@@ -981,8 +1166,9 @@ def citaj(now=None, path=None):
         ts = _kv(con, "sada_ts") or 0
         if not 0 <= now - ts + H <= PRAG["staro_d"] * D + H:
             return prazno
-        red = {m: {"ocjena": o, "povjerenje": p, "bez": b, "razlozi": _js(r, []) or [], "trosak": t, "liq": lq} for
-               m, o, p, b, r, t, lq in con.execute("SELECT mint, ocjena, povjerenje, bez, razlozi, trosak, liq FROM sada WHERE verzija=?", (VERZIJA,))}
+        red = {m: {"ocjena": o, "povjerenje": p, "bez": b, "razlozi": _js(r, []) or [], "trosak": t, "liq": lq, "mc": mc} for
+               m, o, p, b, r, t, lq, mc in con.execute("SELECT mint, ocjena, povjerenje, bez, razlozi, trosak, liq, mc FROM sada "
+                                                       "WHERE verzija=?", (VERZIJA,))}
         pok = _kv(con, "pokrivenost") or {}
         if not any(x["ocjena"] is not None for x in red.values()):
             return prazno
@@ -1001,7 +1187,7 @@ def za_admina(path=None):
     try:
         return {"ts": _kv(con, "sada_ts"), "pokrivenost": _kv(con, "pokrivenost"),
                 "test": [(t, v, w, _js(r, {})) for t, v, w, r in
-                         con.execute("SELECT ts, vrsta, prozor_d, rez FROM test WHERE verzija=? ORDER BY ts DESC LIMIT 6", (VERZIJA,))]}
+                         con.execute("SELECT ts, vrsta, prozor_d, rez FROM test WHERE verzija=? ORDER BY vrsta='presuda' DESC, ts DESC LIMIT 8", (VERZIJA,))]}
     except sqlite3.Error:
         return {}
     finally:
