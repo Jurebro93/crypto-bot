@@ -1253,7 +1253,7 @@ def page(title, body, path="/"):
               '<input id=q name=q placeholder="Traži token, adresu ili KOL" aria-label="Traži" enterkeyhint=search>'
               f'<kbd>/</kbd><div class=sdrop id=sdrop hidden></div></form>{zvono()}{SVE_GUMB}</header>')
     bbar, row = bottom_bar(path, cur), red(path)
-    from ui import deploypage, i18n, secnav
+    from ui import deploypage, i18n, secnav, zakljucci
     gore = "Povratak na vrh i izbornik" if row else "Povratak na vrh"
     try:
         from ui import novo
@@ -1268,7 +1268,7 @@ def page(title, body, path="/"):
     return (f"<!doctype html><html lang={i18n.lang()}><head><meta charset=utf-8><meta name=izb content={izbornik_znak()}><meta name=viewport content='width=device-width,"
             f"initial-scale=1'><meta name=color-scheme content=light><title>{esc(title)} · {esc(name)}</title>{_fav.HEAD}"
             f"<meta name=novo content=\"{esc(nk)}\" data-t=\"{esc(nt)}\" translate=no><script>{ADMIN_JS}</script>"
-            f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{ZV_CSS}{SVE_CSS}{MS_CSS}{TABLE_CSS}</style></head><body>"
+            f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{ZV_CSS}{SVE_CSS}{MS_CSS}{TABLE_CSS}{zakljucci.CSS}</style></head><body>"
             f"{header}{ban}<div class=shell>{side_menu(cur, path)}<div class=scrim data-nav></div><main>{row or nazad(path)}{secnav.markup(top_label=gore, chips=not row)}{annotate(body)}</main></div>"
             f"{bbar}{sve_html()}<script>{(JS + GL_JS + CH_JS + COLS_JS + NAV_JS).replace('__PAGES__', _pages_json())}{secnav.JS}{TABLE_JS}{ZV_JS}{SVE_JS}</script>{deploypage.register_tag()}</body></html>")
 

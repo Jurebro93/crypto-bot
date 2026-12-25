@@ -307,9 +307,11 @@ class Run(unittest.TestCase):
                 for s in ("Prate li tokeni tržište?", "Kad se događaju skokovi, a kad padovi?",
                           # 25.12. (vlasnik: "jako nejasno"): was "Bi li mirovanje u strahu i kupnja kad BTC krene gore ..."
                           "Isplati li se čekati bolji trenutak?", "tz-fig",
-                          "Izvor: alternative.me", "statistika, ne tvrdnja", "<details>"):
+                          "Izvor: alternative.me", "<details class=zk-b>", "<p class=zk1>"):
                     self.assertIn(s, body, (d, s))
-                self.assertNotIn("manipulacija dokazana", body)
+                # 25.12. (vlasnik: zaključak prvo): "umjetno održavana cijena" was never measured, so the page does not say it
+                for s in ("umjetno održavana", "manipulacija", "orelacij", "medijan", "beta"):
+                    self.assertNotIn(s, body, (d, s))
                 self.assertNotIn("—", body)                                  # no em dashes
             self.assertIn("korak: 4 sata", U.analiza({"d": "30"}, now=F.NOW)[1])
             self.assertIn("korak: 1 dan", U.analiza({"d": "180"}, now=F.NOW)[1])
@@ -325,16 +327,15 @@ class Run(unittest.TestCase):
         import contextvars
         import re
         from ui import i18n, trziste as U
-        h = U._rule_html(self.run_once())
-        open_, closed = h.split("<details>", 1)
+        h = U._rule_html(self.run_once(), F.NOW)
+        open_, closed = h.split("<details class=zk-b>", 1)
         for q, _da, _ne in U.PITANJA_HR.values():
             self.assertIn(f"<h3>{q}</h3>", open_)
         for word in ("Token-dan", "Interval", "BTC", "n=", "F&amp;G", "nepoznato"):
             self.assertNotIn(word, h)
-        for t in re.findall(r"<thead>.*?</thead>", open_):
-            self.assertLessEqual(t.count("<th"), 1 + 4)                # <thead + four <th
+        self.assertNotIn("<table", open_)                              # 25.12. (vlasnik): the sentence, every number closed
         self.assertNotRegex(closed, r">\+\d+ %</td></tr>")             # a share is not a gain: no plus sign
-        self.assertEqual(h.count("<details>"), h.count("</details>"))
+        self.assertEqual(h.count("<details"), h.count("</details>"))
         missing = []
 
         def english():
@@ -356,7 +357,7 @@ class Run(unittest.TestCase):
         from ui import trziste as U
         res = dict(self.run_once())
         del res["stat_v"]
-        h = U._rule_html(res)
+        h = U._rule_html(res, F.NOW)
         self.assertIn(U.RULE_STARO, h)
         self.assertNotIn("%", h)
         self.assertEqual(T.pravilo(res), {})
@@ -397,8 +398,8 @@ class Run(unittest.TestCase):
             self.assertEqual(U.page({"d": "90"}, now=F.NOW)[1], page)                      # the old address
             opened = U.page({"d": "30"}, now=F.NOW)[1]
             for r in U.RANGES:
-                self.assertIn(f'<a href="/trziste?d={r}#trziste-tokeni"', opened)
-            self.assertIn('<a href="/trziste?d=30#trziste-tokeni" class=on>30 dana</a>', opened)
+                self.assertIn(f'<a href="/trziste?d={r}#crta"', opened)       # 25.12.: the chart is under the sentences
+            self.assertIn('<a href="/trziste?d=30#crta" class=on>30 dana</a>', opened)
             with mock.patch.object(makrosit, "app_block", lambda izmedju=None: "<div class=ms>KARTICA</div>"):
                 t, sada = U.page({}, now=F.NOW)
                 # 25.12. (vlasnik): the page is "Kripto tržište" with one sentence under the title (ui/vijestistr.py)

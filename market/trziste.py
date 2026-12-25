@@ -865,6 +865,68 @@ def lead_lag(days, events, tokens, now):
     return out
 
 
+def praceno_po_danu(tokens):
+    """{day: how many followed tokens have a daily candle on it}: more tokens followed means more jumps found."""
+    out = defaultdict(int)
+    for t in tokens.values():
+        for d in {d for d, _c in t["closes"]}:
+            out[d] += 1
+    return dict(out)
+
+
+def veze(days, events, tokens, now):
+    """25.12.: the page's links as ui/zakljucci.level reads them (size, uncertainty, both halves of the time), from the
+    same series as lead_lag and event_tables: {"volumen:skokovi:<lag>", "volumen:povrat:<lag>", "skok_boja:<colour>"}.
+    skok_boja: jumps per followed token on days of a colour against the other days, each day against the average of its
+    own 30 days, because jumps grew with the time (the raw totals per colour mostly say WHEN a colour was common)."""
+    from ui import zakljucci as Z
+    today = int(now) // D * D
+    since = today - EVENT_D * D
+    vchg = {}
+    for d in sorted(days):
+        p = days.get(d - D) or {}
+        if since <= d < today and days[d].get("vol") and p.get("vol"):
+            vchg[d] = days[d]["vol"] / p["vol"] - 1
+    jumps, per = defaultdict(int), defaultdict(list)
+    for e in events:
+        if e["kind"] == "skok":
+            jumps[e["t0"] // D * D] += 1
+    for t in tokens.values():
+        for d, r in token_returns(t["closes"]).items():
+            per[d].append(r)
+    med = {d: statistics.median(v) for d, v in per.items() if len(v) >= 5}
+    out = {}
+    for lag in LAGS:
+        x = [d for d in vchg if d + lag * D < today]     # a day that has not ended has no count yet
+        out[f"volumen:skokovi:{lag}"] = Z.veza([vchg[d] for d in x], [jumps.get(d + lag * D, 0) for d in x])
+        x = [d for d in vchg if d + lag * D in med]
+        out[f"volumen:povrat:{lag}"] = Z.veza([vchg[d] for d in x], [med[d + lag * D] for d in x])
+    pr = praceno_po_danu(tokens)
+    use = [d for d in sorted(pr) if since <= d < today and (days.get(d) or {}).get("boja")]
+    rate = {d: jumps.get(d, 0) / pr[d] for d in use}
+    dio = defaultdict(list)
+    for d in use:
+        dio[(d - since) // (30 * D)].append(rate[d])
+    pros = {k: sum(v) / len(v) for k, v in dio.items()}
+    use = [d for d in use if pros[(d - since) // (30 * D)] > 0]
+    ys = [rate[d] / pros[(d - since) // (30 * D)] - 1 for d in use]
+    for b in BOJE:
+        out[f"skok_boja:{b}"] = Z.razlika(ys, [days[d]["boja"] == b for d in use])
+    return out
+
+
+def veze_upisi(con, v, now):
+    """The links with what the ledger says of each ("stanje": a level changes only after three days in a row): what the
+    page reads. Nothing else reads it: not the council, not the critic, not the MCP tool."""
+    from ui import zakljucci as Z
+    out = {}
+    for skup in ("volumen", "skok_boja"):
+        part = {k: p for k, p in v.items() if k.startswith(skup + ":")}
+        st = Z.knjiga(con, part, now)
+        out[skup] = {k: {**p, **st[k]} for k, p in part.items()}
+    return out
+
+
 # ---------- the run --------------------------------------------------------------------------------------------------
 
 def follow_summary(rows):
@@ -931,6 +993,10 @@ def compute(con, p, now, log=print):
            "stat_v": STAT_V,
            "vodi": lead_lag(days, events, tokens, now), "po_danu": {str(d): v for d, v in sorted(per_day.items())},
            "fng_provjera": fng_check(con)}
+    try:
+        res["veze"] = veze_upisi(con, veze(days, events, tokens, now), now)
+    except Exception as e:  # noqa: BLE001 - only the page's sentences need it
+        log(PREFIX + f"veze nisu izračunate ({type(e).__name__}: {e})")
     res["secs"] = round(time.time() - t0, 1)
     kv_put(con, "rezultat", res)
     con.commit()
