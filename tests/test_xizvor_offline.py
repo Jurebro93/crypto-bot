@@ -156,6 +156,7 @@ class Baza(unittest.TestCase):
 
     def postavi(self, **k):
         c = copy.deepcopy(SHIPPED)
+        c.pop("strop_mjesec_iznimka", None)       # the usual limits whatever month the tests run in
         for i, v in k.pop("izvori", {}).items():
             c["izvori"][i].update(v)
         c.update(k)
@@ -195,12 +196,30 @@ class Iskljuceno(Baza):
                 self.assertEqual(xi.config()["redoslijed"], want)
                 self.assertIs(xi.ukljuceno(), bool(want))
                 self.assertEqual(xi.strop("strop_dan_usd"), 1.0 if want else None)
-                self.assertEqual(xi.strop("strop_mjesec_usd"), 30.0 if want else None)
+                self.assertIn(xi.strop("strop_mjesec_usd"), (30.0, 35.0) if want else (None,))
         self.assertFalse(xi.ukljuceno())                                   # and nothing of it stays behind
         self.postavi(redoslijed=["apidojo"])
         with mock.patch.dict(os.environ, {"X_CITAC": "off"}):
             self.assertFalse(xi.ukljuceno())
         self.assertTrue(xi.ukljuceno())
+
+    def test_one_month_has_its_own_limit(self):
+        """25.12.: the owner allowed 35 $ for December 2026 only; the day's limit stays."""
+        def u(*d):
+            return mock.patch.object(xi.time, "gmtime", lambda *a: time.struct_time(d + (0, 1, 0)))
+        self.assertEqual(SHIPPED["strop_mjesec_iznimka"], {"2026-12": 35.0})
+        with mock.patch.dict(os.environ, {"X_CITAC": "xquik,apidojo"}):
+            for d, want in (((2026, 12, 31, 23, 59, 59), 35.0), ((2027, 1, 1, 0, 0, 0), 30.0),
+                            ((2026, 11, 30, 12, 0, 0), 30.0), ((2027, 12, 5, 0, 0, 0), 30.0)):
+                with self.subTest(d=d), u(*d):
+                    self.assertEqual(xi.strop("strop_mjesec_usd"), want)
+                    self.assertEqual(xi.strop("strop_dan_usd"), 1.0)
+                    self.assertEqual((xbudzet.day_cap(), xbudzet.month_cap()), (1.0, want))
+        with u(2026, 12, 26, 0, 0, 0):
+            self.assertIsNone(xi.strop("strop_mjesec_usd"))                # switched off: no limit of this file
+            for bad, want in ((["x"], 30.0), ({"2026-12": "abc"}, 0.0), ({"2026-12": -1}, 0.0), (None, 30.0)):
+                self.postavi(redoslijed=["apidojo"], strop_mjesec_iznimka=bad)
+                self.assertEqual(xi.strop("strop_mjesec_usd"), want)       # an unreadable limit buys nothing
 
     def test_the_servers_switch_without_the_limits_is_off(self):
         p = os.path.join(self.d, "pokvareno.json")
