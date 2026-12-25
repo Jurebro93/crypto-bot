@@ -11,6 +11,7 @@ from ml import features, infer
 from orderflow import store as flow_store
 
 PROFILE = "pravilo"      # the exit of the live rule: one result per decision
+WAIT_LOCK_S = 0.5        # the caller holds league.db's write lock: a locked source is left out, not waited for
 REGIME_S = 600           # the regime is one for all tokens and changes hourly: read it once per this long
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ml_shadow (
@@ -28,20 +29,24 @@ def ensure(con):
 
 def _hype():
     from live import store as live_store
-    return sqlite3.connect(f"file:{live_store.HYPE_DB}?mode=ro", uri=True, timeout=1)
+    return sqlite3.connect(f"file:{live_store.HYPE_DB}?mode=ro", uri=True, timeout=WAIT_LOCK_S)
 
 
 def regime(now):
+    """The State known now. A read that failed counts as unknown until the next REGIME_S."""
     from makrosit import collect as C
     key = (C.DB, int(now) // REGIME_S)
     if _REGIME["key"] != key:
+        _REGIME.update(key=key, state=None)
         con = C.ro()
         try:
+            if con is not None:
+                con.execute(f"PRAGMA busy_timeout={int(WAIT_LOCK_S * 1000)}")
             st = cvd.regime_at(con, now) if con is not None else None
         finally:
             if con is not None:
                 con.close()
-        _REGIME.update(key=key, state=st)
+        _REGIME["state"] = st
     return _REGIME["state"]
 
 
@@ -101,7 +106,7 @@ def settle(con):
 
 
 def order(tokens, now):
-    """The tokens in the order they should be tried. Unchanged unless ML_OCJENA=1 AND the stored model passed its trial;
+    """The tokens in the order the demo should try them (veliki/live._model_order; never real money's order). Unchanged unless ML_OCJENA=1 AND the stored model passed its trial;
     then the tokens with a chance swap places among themselves, the others stay where they are. Never raises."""
     if os.environ.get("ML_OCJENA") != "1":
         return tokens

@@ -6,7 +6,8 @@ Every number is known at the close of its candle, so the row of an earlier candl
   rsi              Wilder's RSI(14), once it has seen RSI_WARMUP closes (before that it still remembers its start)
   div, div_age     the last divergence between two neighbouring RSI turning points: 1 bullish (lower price, higher RSI),
                    -1 bearish. A turning point is known only SIDE candles later; the age counts from that moment
-None = not enough candles, or no such event in the series. Usual public settings, none was tuned.
+None = not enough candles, or no such event in the last EVENT_AGE candles (so the answer does not depend on how much
+older history was loaded). Usual public settings, none was tuned.
 """
 from collections import namedtuple
 
@@ -14,6 +15,7 @@ FAST, SLOW, RSI_N = (9, 21), (20, 50), 14
 RSI_WARMUP = 50
 SIDE = 5             # candles on each side of an RSI turning point
 GAP = (5, 60)        # candles between the two turning points of a divergence
+EVENT_AGE = 48       # candles; with candles.LOAD = 200 every event this young is found, turning points included
 FLAT = 1e-9          # averages closer than this are equal, not crossed
 
 Signals = namedtuple("Signals", "ts bars close fast fast_cross fast_age slow slow_cross slow_age rsi div div_age")
@@ -76,7 +78,7 @@ def series(bars, step):
     events = [crosses(fast), crosses(slow), divergences(closes, rsi)]
     last, out = [None, None, None], []
     for i, (t, close) in enumerate(bars):
-        last = [i if i in e else j for e, j in zip(events, last)]
+        last = [i if i in e else j if j is not None and i - j <= EVENT_AGE else None for e, j in zip(events, last)]
         (fc, fa), (sc, sa), (dv, da) = ((None, None) if j is None else (e[j], i - j) for e, j in zip(events, last))
         out.append(Signals(t + step, i + 1, close, fast[i], fc, fa, slow[i], sc, sa, rsi[i], dv, da))
     return out

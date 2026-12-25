@@ -1,9 +1,12 @@
 """Order flow metrics (orderflow/) and their place in the live feed. Offline."""
+import asyncio
 import json
 import os
 import sqlite3
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 from live import pumpportal, store as live_store
 from orderflow import store
@@ -100,11 +103,88 @@ class InTheFeed(unittest.TestCase):
         self.feed.take(message("old"), NOW - 1000)
         self.feed.flush(NOW, force=True)
         book = OrderFlowBook()
-        store.refill(self.con, book, book.follow(["M"]), NOW)
+        store.follow(self.con, book, ["M"], NOW)
         self.assertEqual(book.pending(NOW)["M"].trades, 1)
         self.assertEqual(book.follow(["M"]), set())                       # a reconnect keeps the window
         book.follow([])
         self.assertEqual((book.tokens, book.pending(NOW)), ({}, {}))
+
+    def test_a_followed_wallets_trades_from_before_do_not_fill_the_window(self):
+        for i in range(3):                                                # the wallet buys, then we follow the token
+            self.feed.take(message(f"w{i}", mint="N", sol=5.0), NOW - 60 + i)
+        self.feed.flush(NOW - 50, force=True)
+        store.follow(self.con, self.book, ["M", "N"], NOW)
+        self.assertIsNone(self.book.tokens["N"].metrics(NOW))
+        self.feed.take(message("s", "sell", mint="N", sol=5.0), NOW)
+        self.feed.flush(NOW, force=True)
+        self.assertEqual(store.latest(self.con, "N", NOW)[1:7], (1, 0, 0.0, 5.0, -5.0, -1.0))
+        book = OrderFlowBook()                                            # a restart: only what the window had
+        store.follow(self.con, book, ["N"], NOW + 30)
+        self.assertEqual([t.sig for t in book.tokens["N"].trades], ["s"])
+        self.con.execute("DELETE FROM orderflow_metrics")
+        book = OrderFlowBook()
+        store.follow(self.con, book, ["N"], NOW + 30)
+        self.assertEqual(len(book.tokens["N"].trades), 0)
+
+    def stored(self):
+        return self.con.execute("SELECT COUNT(*) FROM live_trades").fetchone()[0]
+
+    def test_a_broken_order_flow_never_costs_a_trade(self):
+        said = []
+        self.feed.log = said.append
+        for n, name in enumerate(("add", "pending"), 1):
+            with mock.patch.object(self.book, name, side_effect=ZeroDivisionError), \
+                    mock.patch.object(pumpportal, "_LAST_FLOW_LOG", [0.0]):
+                self.feed.take(message(f"s{n}"), NOW + n)
+                self.assertEqual(self.feed.flush(NOW + n, force=True), 1)
+                self.feed.take(message(f"t{n}"), NOW + n)
+                self.assertEqual(self.feed.flush(NOW + n, force=True), 1)
+            self.assertEqual((self.stored(), self.feed.trades, self.con.in_transaction), (2 * n, [], False))
+            self.assertEqual(len(said), n)                                # one line a minute, not one a trade
+        self.feed.take(message("ok"), NOW + 9)
+        self.feed.flush(NOW + 9, force=True)
+        self.assertEqual(self.rows()[-1][2], 3)                           # what could not be written waited
+
+    def test_a_broken_table_never_costs_a_trade(self):
+        self.con.execute("DROP TABLE orderflow_metrics")
+        self.con.execute("CREATE TABLE orderflow_metrics (x)")
+        for i in range(3):
+            self.feed.take(message(f"s{i}"), NOW + i)
+            self.assertEqual(self.feed.flush(NOW + i, force=True), 1)
+        self.assertEqual((self.stored(), self.con.in_transaction), (3, False))
+
+    def test_the_loop_stays_connected_with_a_broken_order_flow(self):
+        """The real run() on a made-up socket: one connection, every trade stored, the dump check still runs."""
+        seen, left = {"connects": 0, "checks": 0}, [message(f"r{i}") for i in range(30)]
+
+        class Socket:
+            async def __aenter__(self):
+                seen["connects"] += 1
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def send(self, _m):
+                pass
+
+            async def recv(self):
+                await asyncio.sleep(0.1)
+                return left.pop() if left else "{}"
+        ws = mock.Mock(connect=lambda *a, **k: Socket())
+
+        def check(*_a):
+            seen["checks"] += 1
+        with mock.patch.dict("sys.modules", {"websockets": ws}), mock.patch.object(pumpportal, "_fokus", lambda: False), \
+                mock.patch.object(pumpportal, "wanted", lambda **k: (["M"], [], {"M"})), \
+                mock.patch.object(pumpportal, "_mjera", lambda log: None), \
+                mock.patch("live.pulse.check_dumps", check), \
+                mock.patch.object(store, "refill", side_effect=RuntimeError), \
+                mock.patch.object(OrderFlowBook, "pending", side_effect=ZeroDivisionError):
+            end = time.time() + 5
+            asyncio.run(pumpportal.run(self.con, log=lambda *_: None, stop=lambda: time.time() > end))
+        self.assertEqual((seen["connects"], self.stored()), (1, 30))
+        self.assertGreater(seen["checks"], 0)
 
     def test_without_a_book_the_feed_works_as_before(self):
         feed = pumpportal.Feed(self.con, log=lambda *_: None)

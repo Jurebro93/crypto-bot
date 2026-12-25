@@ -19,17 +19,18 @@ def _has(con, table):
     return con is not None and con.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone() is not None
 
 
-def rows(con):
+def rows(con, lost=False):
     """The recorded ones (ml_shadow): their features were stored at the decision. Without the newest three days: of those
-    only the quick results are known yet, and quick ones are not like the rest."""
+    only the quick results are known yet, and quick ones are not like the rest. lost=True: instead the ones the book closed
+    without a result, because the token had no price any more (ret and hit None)."""
     if not _has(con, "ml_shadow"):
         return []
     cols = ("token", "ts", "closed_ts", "ret", "score", "macro_pass", "perp_src", "p", "model_ts", "feats")
     out = [dict(zip(cols, r)) for r in con.execute(
-        f"SELECT {', '.join(cols)} FROM ml_shadow WHERE ret IS NOT NULL AND "
+        f"SELECT {', '.join(cols)} FROM ml_shadow WHERE closed_ts IS NOT NULL AND ret IS {'' if lost else 'NOT '}NULL AND "
         "ts <= (SELECT MAX(closed_ts) FROM ml_shadow) - ? ORDER BY ts", (WAIT_S,))]
     for r in out:
-        r["features"], r["hit"] = json.loads(r.pop("feats")), int(r["ret"] > 0)
+        r["features"], r["hit"] = json.loads(r.pop("feats")), None if lost else int(r["ret"] > 0)
     return out
 
 

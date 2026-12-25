@@ -7,6 +7,7 @@ import os
 import random
 import sqlite3
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -145,6 +146,23 @@ class Recorded(Files):
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM veliki_sjena").fetchone()[0], 0)
         self.assertEqual(self.con.execute("SELECT closed_ts, ret FROM ml_shadow").fetchone(), (NOW + H, 0.07))
 
+    def test_a_locked_database_is_waited_for_once(self):
+        """The caller holds league.db's write lock meanwhile."""
+        con = sqlite3.connect(C.DB)
+        self.addCleanup(con.close)
+        cvd.ensure(con)
+        con.execute("BEGIN EXCLUSIVE")
+        t0 = time.monotonic()
+        with self.assertRaises(sqlite3.OperationalError):
+            shadow.regime(NOW)
+        self.assertLess(time.monotonic() - t0, 2)
+        t0 = time.monotonic()
+        self.assertIsNone(shadow.regime(NOW))
+        self.assertLess(time.monotonic() - t0, 0.2)
+        con.rollback()
+        with mock.patch.object(cvd, "regime_at", return_value="new"):
+            self.assertEqual(shadow.regime(NOW + shadow.REGIME_S), "new")
+
     def test_the_newest_days_wait_for_their_slow_results(self):
         decisions(self.con, days=10, tokens=2)
         last = self.con.execute("SELECT MAX(closed_ts) FROM ml_shadow").fetchone()[0]
@@ -226,13 +244,67 @@ class Trained(Files):
         self.assertLessEqual(max(r["closed_ts"] for r in learned), start)
         self.assertLessEqual(max(r["ts"] for r in learned) + data.WAIT_S, start)
 
-    def test_only_later_days_pass_it_and_can_fail_it(self):
+    def in_trial(self, trained_day, **k):
+        train._save({"model": self.model(), "trained_ts": T0 + trained_day * D, "perp_src": "binance", "passed": False, **k})
+
+    def test_only_later_days_pass_it(self):
         decisions(self.con)
         for trained_day, passed in ((60, False), (30, True), (55, False)):   # no, enough and too few later days
-            st = {"model": self.model(), "trained_ts": T0 + trained_day * D, "perp_src": "binance", "passed": not passed}
-            train._save(st)
-            self.assertIs(train.check(self.con, log=quiet)["passed"], passed)
-        self.assertIsNone(train.run(self.con, how="gbm", log=quiet))         # a model in trial is not replaced unasked
+            self.in_trial(trained_day, passed=not passed)
+            st = train.check(self.con, log=quiet)
+            self.assertIs(st["passed"], passed)
+            self.assertIs(bool(st.get("trial")), passed)                     # too few days: no verdict yet
+
+    def test_the_trial_has_one_verdict(self):
+        """Useless on the first days, then right: later days do not give it another chance."""
+        decisions(self.con)
+        self.in_trial(20)
+        self.con.execute("UPDATE ml_shadow SET ret=-ret WHERE ts<?", (T0 + 36 * D,))
+        first = json.loads(json.dumps(train.check(self.con, log=quiet)))
+        self.assertFalse(first["passed"])
+        self.assertEqual((first["trial"]["dana"], first["trial"]["do"] // D), (14, T0 // D + 33))
+        self.con.execute("UPDATE ml_shadow SET ret=ABS(ret) WHERE ts<?", (T0 + 36 * D,))
+        self.assertEqual(train.check(self.con, log=quiet), first)
+
+    def test_the_window_of_the_trial_does_not_grow(self):
+        decisions(self.con)
+        rs = [r for r in data.rows(self.con) if r["ts"] > T0 + 20 * D]
+        window = train.trial_window(rs)
+        self.assertEqual(train.trial_window(rs[:len(window) + 50]), window)
+        self.assertIsNone(train.trial_window(rs[:len(window)]))
+
+    def test_later_days_can_only_take_the_pass_away(self):
+        decisions(self.con)
+        self.in_trial(20)
+        self.assertTrue(train.check(self.con, log=quiet)["passed"])
+        self.assertTrue(train.check(self.con, log=quiet)["passed"])          # still good on the newest days
+        self.con.execute("UPDATE ml_shadow SET ret=-ret WHERE ts>?", (T0 + 40 * D,))
+        self.assertFalse(train.check(self.con, log=quiet)["passed"])
+        self.con.execute("UPDATE ml_shadow SET ret=-ret WHERE ts>?", (T0 + 40 * D,))
+        self.assertFalse(train.check(self.con, log=quiet)["passed"])         # for good
+
+    def test_decisions_without_a_result_are_counted(self):
+        decisions(self.con)
+        self.con.execute("UPDATE ml_shadow SET ret=NULL WHERE token='T3' AND ts>?", (T0 + 20 * D,))
+        self.in_trial(20)
+        said = []
+        c = train.check(self.con, log=said.append)["trial"]
+        self.assertEqual(c["bez_ishoda"]["sve"], 14)
+        self.assertLess(c["bez_ishoda"]["model"], 14)
+        self.assertIn("bez ishoda (token ostao bez cijene) 14", said[-1])
+
+    def test_both_trainers_get_one_decision_a_token_a_day(self):
+        decisions(self.con)
+        learned = train.parts(self.con)[0]
+        n = train.size(learned)
+        self.assertEqual(n["odluka"], n["token_dana"])
+        with mock.patch.dict(train.CFG, {"max_rows": 100}):
+            self.assertEqual(train.parts(self.con)[0], learned[-100:])
+
+    def test_a_model_in_trial_is_not_replaced_unasked(self):
+        decisions(self.con)
+        self.in_trial(30)
+        self.assertIsNone(train.run(self.con, how="gbm", log=quiet))
 
     def model(self):
         """rsi <= 45 is a win"""
@@ -266,31 +338,62 @@ class Rebuilt(Files):
 
 class Switch(Files):
     PRIO = {t: {"mint": t, "score": s, "parts": {}} for t, s in (("AAA", 30), ("BBB", 20), ("CCC", 10))}
+    REAL = "pravi"
+
+    def setUp(self):
+        super().setUp()
+        for p in (mock.patch("trade.settings.LEAGUE_USER", self.REAL), mock.patch("veliki.ucenik.real_on", lambda: False)):
+            p.start()
+            self.addCleanup(p.stop)
 
     def stored(self, passed=True):
         train._save({"model": Trained.model(self), "trained_ts": 1, "perp_src": "binance", "passed": passed})
         infer._LIVE["ts"] = None
+
+    def tried(self, *users):
+        """What veliki/live.tick does: the order of the score, then the model's for the demo."""
+        toks = prioritet.order(["CCC", "XXX", "BBB", "AAA"], self.PRIO)
+        self.assertEqual(toks, ["AAA", "BBB", "CCC", "XXX"])
+        lst, univ = live._model_order(toks, toks, ["demo", *users], int(time.time()))
+        return "".join(t[0] for t in lst), "".join(t[0] for t in univ)
 
     def test_off_the_model_is_not_even_read(self):
         self.stored()
         with mock.patch.dict(os.environ), mock.patch.object(infer, "live", side_effect=AssertionError), \
                 mock.patch.object(shadow, "snapshot", side_effect=AssertionError):
             os.environ.pop("ML_OCJENA", None)
-            self.assertEqual(prioritet.order(["CCC", "XXX", "BBB", "AAA"], self.PRIO), ["AAA", "BBB", "CCC", "XXX"])
+            self.assertEqual(self.tried(), ("ABCX", "ABCX"))
+
+    def switched_on(self):
+        now = int(time.time())
+        self.signals(AAA=signals(now - 600, rsi=70.0), CCC=signals(now - 600, rsi=30.0)).close()
+        p = mock.patch.dict(os.environ, {"ML_OCJENA": "1"})
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_on_it_needs_a_model_that_passed(self):
-        now = int(live.time.time())
-        self.signals(AAA=signals(now - 600, rsi=70.0), CCC=signals(now - 600, rsi=30.0)).close()
-        toks = ["CCC", "XXX", "BBB", "AAA"]
-        with mock.patch.dict(os.environ, {"ML_OCJENA": "1"}):
-            self.assertEqual(prioritet.order(toks, self.PRIO), ["AAA", "BBB", "CCC", "XXX"])          # no model
-            self.stored(passed=False)
-            self.assertEqual(prioritet.order(toks, self.PRIO), ["AAA", "BBB", "CCC", "XXX"])
-            self.stored()
-            self.assertEqual(prioritet.order(toks, self.PRIO), ["CCC", "BBB", "AAA", "XXX"])          # BBB: no signals
-            self.assertEqual(prioritet.order(toks, self.PRIO, real=True), ["AAA", "BBB", "CCC", "XXX"])
-            with mock.patch.object(shadow, "snapshot", side_effect=RuntimeError), mock.patch("builtins.print"):
-                self.assertEqual(prioritet.order(toks, self.PRIO), ["AAA", "BBB", "CCC", "XXX"])
+        self.switched_on()
+        self.assertEqual(self.tried(), ("ABCX", "ABCX"))                      # no model
+        self.stored(passed=False)
+        self.assertEqual(self.tried(), ("ABCX", "ABCX"))
+        self.stored()
+        self.assertEqual(self.tried(), ("CBAX", "CBAX"))                      # BBB has no signals
+        with mock.patch.object(shadow, "snapshot", side_effect=RuntimeError), mock.patch("builtins.print"):
+            self.assertEqual(self.tried(), ("ABCX", "ABCX"))
+
+    def test_real_money_keeps_the_order_of_the_score(self):
+        """The daily rule walks one list for all accounts: unchanged while one of them is real."""
+        self.switched_on()
+        self.stored()
+        self.assertEqual(self.tried(self.REAL), ("CBAX", "ABCX"))
+        with mock.patch("veliki.ucenik.real_on", lambda: True):
+            self.assertEqual(self.tried(), ("CBAX", "ABCX"))
+
+    def test_the_ranking_of_real_entries_is_made_before_the_model(self):
+        import inspect
+        src = inspect.getsource(live.tick)
+        self.assertLess(src.index("real_rank = {t: k for k, t in enumerate(prioritet.order(lst, pr, real=True))}"),
+                        src.index("_model_order("))
 
 
 class Book(sj._Base):

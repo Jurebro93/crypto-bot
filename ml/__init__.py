@@ -11,6 +11,7 @@
 What a decision is: a row of veliki/sjena with the profile "pravilo" (the live rule's exit); a win: its net return is
 above zero. The present score: veliki/prioritet.score.
 
-NOTHING trades by this. ML_OCJENA=1 (the owner's, off) lets the chance change the order in which candidates are tried,
-and even then only a model that has passed its trial on later days (train.check). The macro multiplier has no such
-switch: it is only stored (makrosit/cvd found no support for it)."""
+NOTHING trades by this. ML_OCJENA=1 (the owner's, off) lets the chance change the order in which the DEMO tries its
+candidates (real money keeps the score's order, veliki/live._model_order), and even then only a model that has passed
+its one trial on later days (train.check). The macro multiplier has no such switch: it is only stored (makrosit/cvd
+found no support for it)."""

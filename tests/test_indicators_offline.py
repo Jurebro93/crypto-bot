@@ -84,6 +84,20 @@ class Numbers(unittest.TestCase):
         self.assertEqual(seen, 2)                             # both kinds occurred, so the check above covered them
 
 
+    def test_the_answer_does_not_depend_on_how_much_history_was_loaded(self):
+        """Training rebuilds a row from the whole stored series, the live pass sees the last LOAD candles."""
+        b, seen = bars(walk(1500, 11)), set()
+        full = technical.series(b, H)
+        for i in range(candles.LOAD, 1500, 13):
+            a, z = full[i - 1], technical.series(b[i - candles.LOAD:i], H)[-1]
+            for k in ("fast_cross", "fast_age", "slow_cross", "slow_age", "div", "div_age"):
+                self.assertEqual(getattr(a, k), getattr(z, k), (i, k))
+            self.assertAlmostEqual(a.rsi, z.rsi, 2)
+            seen.add(a.div)
+            self.assertTrue(a.div_age is None or a.div_age <= technical.EVENT_AGE)
+        self.assertEqual(seen, {None, 1, -1})
+
+
 class Features(unittest.TestCase):
     def test_one_flat_dict_with_the_same_names(self):
         flow = Metrics(NOW, 3, 60, 2.0, 1.0, 1.0, 0.33, 2, 0.01, None)
@@ -131,6 +145,8 @@ class InTheCollector(unittest.TestCase):
         self.assertEqual(candles.closes(self.mid, "A", NOW), b[5:-1])
         self.token("B", 2, (), [(END - H + k * 900, 1.0) for k in range(4)])     # four prices are not an hour
         self.assertEqual(candles.closes(self.mid, "B", NOW), [])
+        self.token("C", 3, (), [(END - H + k * 84, 1.0) for k in range(16)])     # enough prices, none near the close
+        self.assertEqual(candles.closes(self.mid, "C", NOW), [])
         self.assertEqual(candles.closes(self.mid, "NOBODY", NOW), [])
 
     def full(self, mint, tid, n, **k):
