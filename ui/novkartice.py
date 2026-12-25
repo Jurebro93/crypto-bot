@@ -521,13 +521,57 @@ def _other_row(g, s, now):
             f'{_members_tag(g)}</div><div class=nk-tag>{rd.h(" · ".join(bits))}; brojke se još skupljaju.</div></div>')
 
 
+FEED_S = 48 * 3600      # how far back the live feed is asked (as ui/pages._last_buy)
+
+
+def zadnje_kupnje(gs, now=None):
+    """{owner: ts} of the newest buy of each group's wallets that our own databases know: the live feed (hype.db
+    chain_trades, by its ts index), then the stored trades (wallets.db wallet_trades, by its wallet index). 25.12.:
+    i2_pp.last_seen moves only when a pass reads the wallet, so /wallets said "prije 24 d" about a wallet that bought
+    46 minutes ago, and Pregled the other. Both pages now read this. {} without the databases; never raises."""
+    from ui import data
+    now = int(now or time.time())
+    own = {}
+    for g in gs:
+        for w in list(g.get("members") or []) or [g["owner"]]:
+            own.setdefault(w, g["owner"])
+    if not own:
+        return {}
+    out = {}
+
+    def add(w, ts):
+        if w in own and ts and ts <= now + 60:
+            out[own[w]] = max(out.get(own[w], 0), int(ts))
+    try:
+        for r in data.q(data.HYPE_DB, "SELECT wallet, MAX(ts) AS ts FROM chain_trades WHERE ts >= ? AND side = 'buy' "
+                                      "GROUP BY wallet", (now - FEED_S,)):
+            add(r["wallet"], r["ts"])
+        for w in [w for w in own if own[w] not in out]:   # one seek a wallet, never all its stored rows
+            for r in data.multi("wallets", "SELECT ts FROM wallet_trades WHERE wallet=? AND kind='buy' ORDER BY ts DESC "
+                                "LIMIT 1", (w,)):
+                add(w, r["ts"])
+    except Exception as e:  # noqa: BLE001 - the card then shows the time it had
+        print(f"novčanici zadnja kupnja: {type(e).__name__}: {e}"[:200], flush=True)
+    return out
+
+
+def u_minusu(s):
+    """True when a group loses money: on the tokens it sold into a rise, or over its whole measured history. Such a
+    group is never in the card "koje vrijedi pratiti" (25.12.); a result that is not known is no loss."""
+    h = s.get("hist") or {}
+    return ((s["profit"] is not None and s["profit"] <= 0)
+            or bool(h.get("n_scored") and h.get("realized_sol") is not None and h["realized_sol"] < 0))
+
+
 def card_html(con=None, n=CARD_N, active_s=None, activity=None, now=None):
     """The card (HTML). 5.12. (vlasnik: "nešto oku ugodnije, korisnije ... isfiltrirano i sa konkretnim podacima,
     vizualima, grafovima, da se može otvoriti, proširiti"): only confirmed groups with real numbers on top (at least
     MIN_SOLD tokens with his SOL in and out), best first (rank_key), each row with 2-4 figures, a bar per jump, one
     plain verdict and a fold (more_html); the rest in a closed "Ostali" fold; the honest empty card before the first.
     active_s (Pregled, 1.12.): only groups active in the last active_s seconds on top, the others behind "Prikaži
-    neaktivne"; activity = {owner: ts} of buys seen since moves last_seen forward."""
+    neaktivne"; activity = {owner: ts} of buys seen since moves last_seen forward.
+    25.12.: the last buy is the newest one our databases know, on every page (zadnje_kupnje), and a group in minus is
+    in no part of the card (u_minusu); fewer rows is fine."""
     own = con is None
     con = con if con is not None else P.ins_con()
     try:
@@ -541,12 +585,15 @@ def card_html(con=None, n=CARD_N, active_s=None, activity=None, now=None):
             con.close()
     follow = P.follow_of(owners, now=now) if gs else {}
     now = now or time.time()
+    svjeze = zadnje_kupnje(gs, now)
     for g in gs:
-        a = (activity or {}).get(g["owner"])
+        a = max((activity or {}).get(g["owner"]) or 0, svjeze.get(g["owner"]) or 0)
         if a and a > (g.get("last_seen") or 0):
             g["last_seen"] = a
     st = {g["owner"]: stats(g, pumps.get(g["owner"], []), hist.get(g["owner"]), follow.get(g["owner"]), now,
                             bun.get(g["owner"])) for g in gs}
+    n_gs = len(gs)
+    gs = [g for g in gs if not u_minusu(st[g["owner"]])]
     if active_s:
         for s in st.values():
             s["active"] = bool(s["last"] and s["last"] >= now - active_s)
@@ -566,6 +613,8 @@ def card_html(con=None, n=CARD_N, active_s=None, activity=None, now=None):
         body = '<p class=nk-empty>Nijedan potvrđeni novčanik nije kupovao u zadnjih 7 dana.</p>'
     elif rest:
         body = '<p class=nk-empty>Potvrđeni novčanici još nemaju dovoljno brojki za usporedbu; popis je ispod.</p>'
+    elif n_gs:
+        body = '<p class=nk-empty>Trenutačno nijedan potvrđeni novčanik nije u plusu.</p>'
     else:
         body = f'<p class=nk-empty>{rd.h(CARD_EMPTY)}</p>'
     if old:

@@ -244,7 +244,18 @@ class UserCard(Base):
         card = novkartice.card_html()
         n = card.count("<article class=nk-row")
         n_other = card.count('class="nk-row nk-o"')
-        self.assertEqual(n + n_other, len(self.seed["confirmed"]))      # 8 confirmed, the 22 others never
+        # 8 confirmed, the 22 others never; 25.12. (design check, item 9): of the 8 only those not in minus
+        con = novkartice.P.ins_con()
+        own = self.seed["confirmed"]
+        tr, hist = novkartice.P.trades_of(con, own), novkartice.P.hist_of(con, own)
+        con.close()
+        sums = {o: [p["rez_sol"] for p in tr.get(o) or [] if p["rez_sol"] is not None and (p["sol_out"] or 0) > 0]
+                for o in own}
+        gube = {o for o in own if (sums[o] and sum(sums[o]) <= 0) or ((hist.get(o) or {}).get("realized_sol") or 0) < 0}
+        self.assertTrue(gube)
+        self.assertEqual(n + n_other, len(own) - len(gube))
+        for o in gube:
+            self.assertNotIn(f'data-owner="{o}"', card)
         self.assertGreaterEqual(n, 1)
         self.assertLessEqual(n, novkartice.CARD_N)
         # 5.12. (vlasnik: "konkretni podaci, vizuali, grafovi"): figures, a bar per jump, one verdict with reasons
