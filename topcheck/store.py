@@ -5,6 +5,8 @@ import os
 import sqlite3
 import time
 
+from topcheck.state import bez_savjeta
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB = os.environ.get("TOPCHECK_DB", os.path.join(HERE, "topcheck.db"))
 SCHEMA = """
@@ -78,5 +80,6 @@ def read_all(path=None, max_age_h=24):
                 d[k[:-5]] = json.loads(d.pop(k) or "null")
             except ValueError:
                 d[k[:-5]] = None
+        d["state"] = bez_savjeta(d["state"])
         out[d["token"]] = d
     return out

@@ -1883,7 +1883,7 @@ background:var(--soft);border-radius:8px;overflow:hidden;display:block}.tps .cbr
 border-radius:999px;padding:4px 10px;font-size:13px}.tps .pos{color:#16a34a}.tps .neg{color:#dc2626}
 .tps .lock{display:none}.tpfbx form{margin:6px 0}.tpfbx textarea{width:100%;box-sizing:border-box;border:1px solid
 var(--line);border-radius:12px;padding:10px;font:inherit}.tpfbx button{border:1px solid var(--line);border-radius:999px;
-padding:6px 14px;background:var(--card);cursor:pointer}.tpfbx button.on{background:#e0f2fe;border-color:#7dd3fc}
+padding:6px 14px;background:var(--card);color:var(--fg);cursor:pointer}.tpfbx button.on{background:#e0f2fe;border-color:#7dd3fc}
 .tpfbx .bad{color:#dc2626}.tpfbx li.hid{opacity:.5}""" + CSS.replace("\n", "") + "</style>"
 
 PRIV_JS = """<script>(function(){var b=document.getElementById('tp-fb');if(!b||!window.fetch)return;
@@ -1896,9 +1896,12 @@ load();})();</script>"""
 
 
 def _ours_html(d):
+    """Our entry zone and trades on this token: the owner's and the admins' copy only. 25.12.: it prints a rule's
+    numbers (zone, target, stop), which no user reads. Class adm-only: run_ui cuts the element out of every other copy
+    on the server (ui/admstrip), it is not only hidden."""
     o = d.get("ours") or {}
     P = _P()
-    out = ["<h2>Naša zona ulaza i tradeovi</h2>"]
+    out = ["<section class=adm-only><h2>Naša zona ulaza i tradeovi</h2>"]
     z = o.get("zone") or {}
     if z.get("ok"):
         out.append(f"<p>Dnevno pravilo (48 h zona): dno {P._price(z.get('lo'), 'hr')}, vrh {P._price(z.get('hi'), 'hr')}, "
@@ -1913,7 +1916,7 @@ def _ours_html(d):
             for x in tr], 3))
     else:
         out.append("<p class=mut>Još nismo trgovali ovim tokenom.</p>")
-    return "".join(out)
+    return "".join(out) + "</section>"
 
 
 def _private_fresh(d):
