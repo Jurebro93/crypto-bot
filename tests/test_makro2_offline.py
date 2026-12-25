@@ -406,16 +406,16 @@ class Budget2(Base):
             self.con.execute("INSERT INTO tweets (id, handle, ts, text, src, fetched_ts, kw) VALUES (?,?,?,?,?,?,1)",
                              (f"d{k}", "b1", NOW - k * 3600, "btc down", "dnevno", NOW))
         self.con.commit()
-        c = cfg(expand_openai_usd=0.012, day_openai_usd=0.014, cls_workers=1)
-        store.kv(self.con, "prosirenje", {"twapi_usd": 1, "openai_usd": 0.012})
+        c = cfg(expand_openai_usd=0.005, day_openai_usd=0.0065, cls_workers=1)
+        store.kv(self.con, "prosirenje", {"twapi_usd": 1, "openai_usd": 0.005})
         logs = []
         out = run._classify_order(self.con, c, NOW, logs.append, time.time() + 60, fake_llm())
         self.assertEqual(out["dnevno"]["batches"], 1)                               # the day's posts first
         self.assertIn("strop OpenAI (prosirenje)", out["povijest"]["cap"])
         self.assertTrue(any("strop OpenAI" in x and "dnevnim stropom" in x for x in logs))
-        self.assertLessEqual(store.spent(self.con, "openai", "prosirenje"), 0.012 + 1e-9)
+        self.assertLessEqual(store.spent(self.con, "openai", "prosirenje"), 0.005 + 1e-9)
         self.assertIn("strop OpenAI (dan)", out["povijest_dan"]["cap"])              # then the daily cap stops it
-        self.assertLessEqual(store.spent(self.con, "openai", "dan", store.day(NOW)), 0.03 + 1e-9)
+        self.assertLessEqual(store.spent(self.con, "openai", "dan", store.day(NOW)), 0.0065 + 1e-9)
 
 
 class Mood(unittest.TestCase):
@@ -677,7 +677,7 @@ class Wiring2(Base):
         self.assertEqual((c["wave1_n"], c["expand_min"], c["months"], c["last_pages"], c["depth_posts"]),
                          (500, 300, 18, 10, 500))
         self.assertLessEqual(c["narr_openai_usd"], c["day_openai_usd"])
-        self.assertEqual(c["narr_model"], "gpt-5-mini")
+        self.assertEqual(c["narr_model"], "gpt-6-luna")
         self.assertIn(("martypartymusic", "Marty Party", "makro", True), racuni.SEED)
         with open(os.path.join(ROOT, "run_ui.py"), encoding="utf-8") as f:
             self.assertIn('if h == "biblioteka":', f.read())

@@ -2,7 +2,7 @@
 interpretiraju veliku količinu podataka i sažimaju ih u jednostavne izjave").
 
 Once in narr_every_s (6 h) the macro posts of the last 24 h (tweets.macro = 1, the classified market calls; at most
-narr_max_posts, the most engaged first) are grouped into at most 5 topics by the cheap model (narr_model, gpt-5-mini,
+narr_max_posts, the most engaged first) are grouped into at most 5 topics by the cheap model (narr_model, gpt-6-luna,
 strict JSON): a short title and one plain sentence in Croatian and English, and the ids of the posts of each topic.
 The side of a topic is NOT the model's: it is counted from our own classification of its posts (mood.verdict on the
 accounts' sides). Ids not in the request are dropped; a topic needs 2+ posts; sorted by accounts, then posts.
@@ -150,10 +150,10 @@ def run(con, c=None, now=None, log=print, call=None, force=False):
     day = store.day(now)
     left = min(store.left(con, "openai", "dan", now, c),
                max(0.0, float(c.get("narr_openai_usd") or 0) - store.spent(con, "openai", "dan", day, "teme")))
-    model = c.get("narr_model") or c.get("cls_model") or "gpt-5-mini"
+    model = c.get("narr_model") or c.get("cls_model") or "gpt-6-luna"
     items = [{"id": str(i), "author": f"@{h}", "text": " ".join((tx or "").split())[:280]} for i, h, _ts, tx, _e in rows]
     text = "Posts (JSON lines):\n" + "\n".join(json.dumps(x, ensure_ascii=False) for x in items)
-    max_out = 1800
+    max_out = 3000
     est = openai_api.max_cost(model, len(INSTRUCTIONS) + len(text), max_out)
     if call is None and not openai_api.has_key():
         out["cap"] = "nema OPENAI_API_KEY"
@@ -162,7 +162,7 @@ def run(con, c=None, now=None, log=print, call=None, force=False):
     else:
         call = call or (lambda *a, **k: openai_api.call_json(*a, **k))
         try:
-            r = call(model, INSTRUCTIONS, text, SCHEMA, "teme_dana", max_output_tokens=max_out, effort="minimal")
+            r = call(model, INSTRUCTIONS, text, SCHEMA, "teme_dana", max_output_tokens=max_out, effort="low")
             usd = float(r.get("cost_usd") or 0.0)
             store.book(con, "openai", usd, "dan", "teme", now)
             out.update(usd=round(usd, 5), model=r.get("model") or model)
