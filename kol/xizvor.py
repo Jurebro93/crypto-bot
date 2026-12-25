@@ -113,8 +113,12 @@ def strop(kljuc):
     c = config()
     if not c.get("redoslijed"):
         return None
+    v = c.get(kljuc)
+    if kljuc == "strop_mjesec_usd":      # one named calendar month (UTC, as in usage/xbudzet) may have its own limit
+        iznimke = c.get("strop_mjesec_iznimka")
+        v = (iznimke if isinstance(iznimke, dict) else {}).get(time.strftime("%Y-%m", time.gmtime()), v)
     try:
-        v = float(c.get(kljuc))
+        v = float(v)
         return v if 0 <= v < float("inf") else 0.0
     except (TypeError, ValueError):
         return 0.0
