@@ -886,10 +886,9 @@ STATE = {
            "overheated": ("Overheated leverage", "Many traders are betting on a rise with borrowed money. Such crowded "
                           "positions often end with a sharp drop.",
                           "For meme coins this is the riskiest backdrop: a wipe-out of leverage hits them hardest."),
-           "washed": ("Fear, leverage washed out", "Fear dominates and many leveraged bets have been wiped out. Bottoms "
-                      "often form in such moments, but falling prices can also keep falling.",
-                      "For meme coins: forced selling is mostly behind us, but wait for buyers to come back before "
-                      "trusting a bounce."),
+           # 25.12. (vlasnik odobrio): no "bottoms often form": the page's own measurement says a bottom cannot be told
+           "washed": ("Fear, leverage washed out", "Fear dominates and many bets made with borrowed money have been "
+                      "closed. That does not reliably tell where the price goes next.", ""),
            "riskoff": ("Risk-off from traditional markets", "The pressure comes from outside crypto: the dollar, bond "
                        "yields or stocks are moving against risky assets.",
                        "For meme coins: when big investors cut risk, the smallest and riskiest coins lose most.")},
@@ -899,10 +898,8 @@ STATE = {
            "overheated": ("Pregrijana poluga", "Mnogi traderi se posuđenim novcem klade na rast. Takve prenapučene "
                           "pozicije često završe naglim padom.",
                           "Za meme coine je ovo najrizičnija podloga: brisanje poluge njih najjače pogađa."),
-           "washed": ("Strah, poluga očišćena", "Vlada strah i mnoge oklade s polugom su izbrisane. U takvim "
-                      "trenucima često nastaje dno, ali cijena koja pada može i dalje padati.",
-                      "Za meme coine: prisilna prodaja je uglavnom iza nas, ali pričekajte povratak kupaca prije nego "
-                      "povjerujete odbijanju."),
+           "washed": ("Strah, poluga očišćena", "Vlada strah i mnogo oklada s posuđenim novcem je zatvoreno. Iz toga "
+                      "se ne može pouzdano reći kamo cijena ide.", ""),
            "riskoff": ("Bijeg od rizika na tradicionalnim tržištima", "Pritisak dolazi izvan kripta: dolar, prinosi "
                        "obveznica ili dionice idu protiv rizične imovine.",
                        "Za meme coine: kad veliki ulagači smanjuju rizik, najmanji i najrizičniji coini gube najviše.")},
@@ -1386,7 +1383,8 @@ def summary(M, lang, cs=None):
             para.append(f"Bitcoin je na {price(b['price'], lang)}, {pct(abs(ch), lang, 1, False)} "
                         f"{'niže' if ch < 0 else 'više'} nego prije 24 sata.")
     para.append(text)
-    para.append(memes)
+    if memes:
+        para.append(memes)
     return {"state": state, "label": label, "text": text, "reasons": reasons, "paragraph": " ".join(para),
             "short": " ".join(para)}
 

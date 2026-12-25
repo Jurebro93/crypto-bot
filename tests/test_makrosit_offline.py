@@ -889,6 +889,16 @@ class TestInterpretation(unittest.TestCase):
         fear = self.M(funding={"BTC": {"okx": -0.0001}}, funding_hist={"BTC": hist},
                       fng=[(NOW // D * D, 10, "Extreme Fear")], ls=self.hist([1.5] * 31))
         self.assertEqual(T.summary(fear, "en")["state"], "washed")
+        # 25.12.: the state says what happened, never that a bottom is near or what to do (the page itself says a bottom
+        # cannot be told)
+        for lang, says, never in (("en", "That does not reliably tell where the price goes next.",
+                                   ("ottom", "behind us", "wait for", "meme coin")),
+                                  ("hr", "Iz toga se ne može pouzdano reći kamo cijena ide.",
+                                   ("dno", "iza nas", "pričekajte", "meme coin"))):
+            s = T.summary(fear, lang)
+            self.assertTrue(s["paragraph"].endswith(says), s["paragraph"])
+            for w in never:
+                self.assertNotIn(w, s["paragraph"])
         calm = self.M(funding={"BTC": {"okx": 0.00009}}, funding_hist={"BTC": hist},
                       fng=[(NOW // D * D, 50, "Neutral")], ls=self.hist([1.0 + (i % 7) / 10 for i in range(31)]))
         s = T.summary(calm, "hr")

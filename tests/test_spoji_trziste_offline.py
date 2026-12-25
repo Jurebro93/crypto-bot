@@ -69,8 +69,8 @@ GOLD_MARKET = {
 # the money supply tabs, the bounces section and the CoinGecko credit lines (#285, #286 and the credit change). The
 # other three groups of digests are the same on b5c0169 and on 680984e.
 GOLD_MAKRO = {
-    "en": "bdb34bdd3149914b2070e68ce371c90cce47968af7c7425851b4e34be6486544",
-    "hr": "6fef1752722aa4d6d0ca990ea1dbc47c712e58c36f8470b9f4fc2024bba6d885",
+    "en": "76e0a46e6a1bdba2b2d140a4cd3d98004b1c7015a3cadf457d1ef1718d65992b",
+    "hr": "a9594f1e599cfd5fa43743daf1acea68ca88b6217ab1fd684576509346211123",
 }
 GOLD_APP_MARKET = "196cb4abaf19965c77c7414b7f2b719e23ec8a287e35a6e6a789c1cb2ca2fef9"
 # the two iframe widgets (/embed/<name>, /hr/embed/<name>), recorded the same way from the b5c0169 tree

@@ -483,6 +483,16 @@ class PageTest(unittest.TestCase):
             self.assertIn("n = ", past[0])
             self.assertIn(str(L.TEST_MIN), past[1])
 
+    def test_words_match_the_colours(self):
+        """25.12.: the text said "the brighter a band" while the map and its legend go darker for more."""
+        import re
+        ramp = json.loads(re.search(r"RAMP=(\[\[.*?\]\])", ML.JS).group(1))
+        light = [sum(c) for c in ramp]
+        self.assertEqual(light, sorted(light, reverse=True))     # more = darker
+        for lang, says in (("en", "The darker a band, the more positions"),
+                           ("hr", "Što je pojas tamniji, procjena tamo stavlja više pozicija")):
+            self.assertIn(says, ML.TX[lang]["intro"])
+
     def test_money(self):
         ms = months(150)
         row = {"m2": [(m, 1e13 * (1.004 ** i)) for i, m in enumerate(ms)],
