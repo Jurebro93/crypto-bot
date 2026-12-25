@@ -1,4 +1,4 @@
-"""Mišljenje AI-ja na stranici tokena (gpt-5-mini, OpenAI Responses API kroz critic/openai_api).
+"""Mišljenje AI-ja na stranici tokena (gpt-6-luna, OpenAI Responses API kroz critic/openai_api).
 
 Kad: najviše jednom u EVERY_S (24 h) po tokenu, samo za aktivne stranice s dovoljno podataka (podaci.ENOUGH_DAYS),
 u malim serijama (BATCH po satnom prolazu run_tokenstranice.py): prvo tokeni bez mišljenja, zatim najstarija, po
@@ -21,7 +21,7 @@ import time
 
 from tokenstranice import podaci, store
 
-MODEL = os.environ.get("TOKENSTRANICE_AI_MODEL") or "gpt-5-mini"
+MODEL = os.environ.get("TOKENSTRANICE_AI_MODEL") or "gpt-6-luna"
 
 
 def _f(name, default):

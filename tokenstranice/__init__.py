@@ -11,7 +11,7 @@ napomenom "više ne pratimo".
     podaci.py     tko ima stranicu (svemir) i sve brojke jedne stranice iz naših baza (midcap.db, veliki.db, dugo.db,
                   public.db, kol.db, holderi.db, insajderi.db); bez mreže
     tumac.py      tumačenje: pravila -> rečenice iz brojki (EN + HR), besplatno
-    misljenje.py  mišljenje AI-ja (gpt-5-mini, strogi prompt, najviše jednom dnevno po tokenu, strop 0,30 $/dan)
+    misljenje.py  mišljenje AI-ja (gpt-6-luna, strogi prompt, najviše jednom dnevno po tokenu, strop 0,30 $/dan)
     povratne.py   komentari i 👍/👎 prijavljenih igrača (league.db, uzorak ui/apjavno: 500 znakova, strop, vlasnik skriva)
     ui/tokenstranica.py   javna stranica (EN + HR), dijelovi za top 100 (ui/public.coin_page), privatni blok na
                   /token/<adresa>, fragment povratnih informacija

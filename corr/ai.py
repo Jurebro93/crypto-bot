@@ -7,8 +7,8 @@ shows rule-based lines instead. One request per changed snapshot, at most every 
 import json
 import os
 
-MODEL = os.environ.get("CORR_MODEL", "claude-opus-5-5")
-PRICE = {"claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-5-5": (0.10, 0.50)}
+MODEL = os.environ.get("CORR_MODEL", "claude-opus-5-6")
+PRICE = {"claude-opus-5-6": (4.0, 20.0), "claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-5-5": (0.10, 0.50)}
 
 SYSTEM = """Ti si analitičar on-chain i društvenih podataka za memecoin trading bota (Solana, pump.fun). Vlasnik želi
 naći organizirane grupe: više X/Telegram računa iste ekipe, više walleta istog vlasnika, insidere koji kupe prije
@@ -116,10 +116,12 @@ def interpret(snap):
             resp = client.messages.create(**kw)
         if resp.stop_reason == "refusal":
             return fallback(snap), "pravila (model odbio)", 0.0
-        text = "".join(b.text for b in resp.content if b.type == "text")
-        out = json.loads(text)
         pin, pout = PRICE.get(MODEL, (4.0, 20.0))
         cost = (resp.usage.input_tokens * pin + resp.usage.output_tokens * pout) / 1e6
+        if resp.stop_reason != "end_turn":   # schema_enforcement_failed, max_tokens: cut-off JSON, but it was paid
+            return fallback(snap), f"pravila ({resp.stop_reason})", round(cost, 4)
+        text = "".join(b.text for b in resp.content if b.type == "text")
+        out = json.loads(text)
         return out, getattr(resp, "model", MODEL), round(cost, 4)
     except Exception as e:  # never break the page because of the interpretation
         import sys

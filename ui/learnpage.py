@@ -236,7 +236,7 @@ def payoff_html(now=None):
         rows.append([esc("AI čita objave (Haiku 5.5)"), (f"${sp['usd']:.2f}", sp["usd"], "n"), num(sp["posts"]),
                      ("mjeri se (prva proba modela s AI signalima)", 0, "wrap"), "–", badge("mjeri se")])
     passed = (ov.get("by") or {}).get("prošla", 0)
-    rows.append([esc("AI detektiv (Opus 5.5)"), (f"${ov['usd']:.2f}", ov["usd"], "n"), num(sum((ov.get("by") or {}).values())),
+    rows.append([esc("AI detektiv (Opus 5.6)"), (f"${ov['usd']:.2f}", ov["usd"], "n"), num(sum((ov.get("by") or {}).values())),
                  (f"{passed} hipoteza prošlo test", passed, "n"), "–",
                  badge("donosi nove signale", "good") if passed else badge("mjeri se")])
     out.append(table(["Dio", ("Trošak 30 d", "n"), ("Obrađeno", "n"), ("Učinak", "n"), ("Vrijednost 30 d", "n"), "Ocjena"], rows))

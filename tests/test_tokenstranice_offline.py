@@ -415,7 +415,7 @@ class Opinions(Base):
 
         def call(model, instr, user, schema, name, max_out, effort):
             calls.append(json.loads(user))
-            self.assertEqual(model, "gpt-5-mini")
+            self.assertEqual(model, "gpt-6-luna")
             self.assertNotIn(A, user)
             return {"data": {"opinion_en": text or "With a typical daily range of 12 % and 27 of 30 days above $50k, "
                                                    "the volume is steady, but insiders hold 35.5 %.",
@@ -429,7 +429,7 @@ class Opinions(Base):
     def test_budget_cap_stops_and_label_is_on_the_page(self):
         self.refresh()
         calls = self.fake(cost=0.002)
-        misljenje.DAY_USD = 0.005                                    # room for one call (each may cost ~0.003)
+        misljenje.DAY_USD = 0.0025                                   # room for one call (each may cost ~0.0009)
         con = TS.connect()
         res = misljenje.run_batch(con, NOW, batch=6)
         self.assertEqual(res["n"], 1)
@@ -437,7 +437,7 @@ class Opinions(Base):
         self.assertEqual(len(calls), 1)
         res2 = misljenje.run_batch(con, NOW + 60, batch=6)            # the same day: nothing more
         self.assertEqual(res2["n"], 0)
-        self.assertLessEqual(TS.spent(con, TS.day_start(NOW)), 0.005)
+        self.assertLessEqual(TS.spent(con, TS.day_start(NOW)), 0.0025)
         mint = con.execute("SELECT mint FROM opinions").fetchone()[0]
         enough = {m for m, _s, a, e, _w in [(m, *v) for m, v in self.rows().items()] if e}
         self.assertIn(mint, enough)

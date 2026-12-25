@@ -1,5 +1,12 @@
 [
  {
+  "datum": "2026-12-25",
+  "naslov": "AI opet čita objave influencera i piše mišljenje o tokenima",
+  "tekst": "Od 11.12. AI nije čitao objave makro influencera ni pisao nova mišljenja o tokenima, jer je model koji smo koristili ugašen. Prešli smo na noviji model. Objave koje smo u međuvremenu skupili bit će pročitane naknadno.",
+  "naslov_en": "AI reads influencers' posts and writes token opinions again",
+  "tekst_en": "Since 11 December the AI had not read macro influencers' posts or written new token opinions, because the model we used was shut down. We moved to a newer one. The posts we collected in the meantime will be read now."
+ },
+ {
   "datum": "2026-12-24",
   "naslov": "Koliko te košta ući u token i izaći iz njega",
   "tekst": "Na stranici tokena nema više kalkulatora „Koliko dobijem natrag?”. Umjesto njega jedna rečenica kaže koliko košta kupnja pa prodaja i koliko cijena mora narasti da budeš na nuli. Ako se token trenutačno ne može prodati, piše upozorenje.",
