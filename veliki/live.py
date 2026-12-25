@@ -382,7 +382,7 @@ def gated_stats(con, user, since=None, kind=None):
     from kvaliteta import zdravlje
     try:
         rows = con.execute(f"SELECT ret, pnl_usd FROM veliki_trades WHERE user=? AND COALESCE(gate, '')<>'' AND "
-                           f"status='closed' AND ret IS NOT NULL AND closed_ts>=?{ks}{RULE_ROWS}{zdravlje.bez_sql()}",
+                           f"status='closed' AND ret IS NOT NULL AND closed_ts>=?{ks}{RULE_ROWS}{zdravlje.bez_sql_ulaz()}",
                            (user, int(since or 0))).fetchall()
         n_open = con.execute(f"SELECT COUNT(*) FROM veliki_trades WHERE user=? AND COALESCE(gate, '')<>'' AND "
                              f"status='open'{ks}{RULE_ROWS}", (user,)).fetchone()[0]
@@ -1876,7 +1876,7 @@ def demo_stats(lcon=None, user=None):
         has_gate = any(r[1] == "gate" for r in lcon.execute("PRAGMA table_info(veliki_trades)"))
         pr = PROOF_ROWS if has_gate else ""
         from kvaliteta import zdravlje
-        bez = zdravlje.bez_sql()   # 25.12.: a token that looks staged is no proof (real money would not take it either)
+        bez = zdravlje.bez_sql_ulaz()   # 25.12.: no proof from an entry on a token already found staged
         rows = lcon.execute("SELECT ret, pnl_usd, ret_demo, pnl_booked, reason, regime FROM veliki_trades WHERE "
                             f"user=? AND status='closed' AND ret IS NOT NULL{pr}{bez}", (user,)).fetchall()
         n_open = lcon.execute(f"SELECT COUNT(*) FROM veliki_trades WHERE user=? AND status='open'{pr}",

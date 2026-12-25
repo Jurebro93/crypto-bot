@@ -14,6 +14,7 @@ import sqlite3
 import time
 
 TTL_S = 60
+PONOVI_S = 5
 _C = {}
 TEMPLATES = ("/coin/{s}", "/hr/coin/{s}", "/coin/{s}/price-prediction", "/hr/coin/{s}/prognoza",
              "/how-to-buy/{s}", "/hr/kako-kupiti/{s}", "/rug-check/{s}", "/hr/provjera/{s}")
@@ -30,16 +31,17 @@ def slug_of(path):
 
 
 def _load(lose):
+    """(slugs, was everything read)."""
     from tokenstranice import store as TS
     from ui import coins as K
-    out, tudji, q = set(), set(), None
+    out, tudji, ok = set(), set(), True
     con = K._ro(K.DB)
     if con is not None:
         try:
             for m, s in con.execute("SELECT mint, slug FROM coins WHERE slug IS NOT NULL"):
                 (out if m in lose else tudji).add(s)
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as e:
+            ok = ok and "no such table" in str(e)
         finally:
             con.close()
     con = TS.ro()
@@ -51,11 +53,11 @@ def _load(lose):
                 q = ",".join("?" * len(part))
                 for table in ("pages", "slugs"):   # slugs: every slug the token ever had
                     out |= {s for (s,) in con.execute(f"SELECT slug FROM {table} WHERE mint IN ({q})", part) if s}
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as e:
+            ok = ok and "no such table" in str(e)
         finally:
             con.close()
-    return frozenset(out - tudji)   # a slug a healthy listed coin uses now is that coin's page
+    return frozenset(out - tudji), ok   # a slug a healthy listed coin uses now is that coin's page
 
 
 def closed(now=None):
@@ -65,13 +67,17 @@ def closed(now=None):
         from tokenstranice import store as TS
         from ui import coins as K
         key = (K.DB, TS.db_path() if hasattr(TS, "db_path") else None)
-        t, got = _C.get(key, (0, frozenset()))
-        if 0 <= now - t < TTL_S:
+        do, got = _C.get(key, (0, frozenset()))
+        if now < do:
             return got
-        lose = zdravlje.javno_svi()
-        got = _load(lose) if lose else frozenset()
+        lose, ok = zdravlje.javno_svi(timeout=zdravlje.ULAZ_S)
+        novo, ok2 = _load(lose) if lose else (frozenset(), True)
+        if ok and ok2:
+            got, do = novo, now + TTL_S
+        else:                          # a store is being written: the last known pages stay closed, asked again soon
+            got, do = got | novo, now + PONOVI_S
         _C.clear()
-        _C[key] = (now, got)
+        _C[key] = (do, got)
         return got
     except Exception as e:  # noqa: BLE001 - the pages stay open when the rule cannot be read
         print(f"zatvoreno: {type(e).__name__}: {e}"[:200], flush=True)

@@ -52,12 +52,16 @@ already found unhealthy are hidden and the unchecked ones stay, so an outage at 
 
 Since 25.12. (vlasnik: "Njih treba kompletno izbaciti sa stranice. Na njima ne kupujemo, ne učimo ništa.") the demo and
 the shadow book read the rule too: a token found unhealthy (NEZDRAV) is not bought by any demo account and opens no
-shadow (odbijen()), its old rows stay in the databases but are left out of what we learn and evaluate from (bez_sql(),
-nezdravi_svi()), and its public pages are closed (ui/zatvoreno.py). An unchecked token is still bought; the entry carries a
-mark (oznaka()). Exits of open positions never ask this file. Only collecting does not read it.
+shadow (ulaz(), odbijen()), its old rows stay in the databases but nothing is learned from them (bez_sql(),
+nezdravi_svi()), and its public pages are closed (ui/zatvoreno.py). A RESULT that proves a strategy leaves out only the
+entries made when the token was already found unhealthy (bez_sql_ulaz(), nezdrav_od()): a verdict that came after the
+loss never removes the loss. An unchecked token is still bought; the entry carries a mark (oznaka()). Exits of open
+positions never ask this file. The owner's own real buy gets a warning he may confirm (ui/pravitrade). Only collecting
+does not read it.
 """
 import collections
 import json
+import os
 import sqlite3
 import time
 
@@ -430,10 +434,10 @@ def kod_za(z, rodjen, now=None, clan=True, puno=True):
     return NEPROVJERENO if not clan or mlad(rodjen, now or time.time()) else None
 
 
-def _ro(path):
+def _ro(path, timeout=5):
     try:
         from veliki import midcap
-        return midcap.ro(path)
+        return midcap.ro(path, timeout)
     except Exception:  # noqa: BLE001
         return None
 
@@ -486,64 +490,107 @@ def nezdravi(mints, path=None):
         con.close()
 
 
+ULAZ_S = 0.3   # an entry waits this long at most for a midcap.db being written (the exits run in the same loops)
+ODBIJEN = "token ne prolazi provjeru zdravlja (trgovanje ili vlasnici izgledaju namješteno)"
+
+
+def ulaz(mint, path=None):
+    """(why, mark) of a demo or shadow ENTRY in one read by primary key (25.12.). why: the reason this token is not
+    bought (Croatian), or None; only a token found unhealthy has one, an unchecked one or an unreadable midcap.db has
+    not. mark: what the entry carries (league.db trades.zdravlje): "zdrav" / "nezdrav", else "neprovjeren" (no row, not
+    judged yet, or the store cannot be read). Waits ULAZ_S at most. Never raises. Exits never ask it."""
+    con = _ro(path, ULAZ_S)
+    if con is None:
+        return None, NEPROVJEREN
+    try:
+        r = con.execute("SELECT ishod FROM zdravlje WHERE mint=?", (mint,)).fetchone()
+    except sqlite3.Error:
+        r = None
+    finally:
+        con.close()
+    mark = (r[0] if r else None) or NEPROVJEREN
+    return (ODBIJEN if mark == NEZDRAV else None), mark
+
+
 def odbijen(mint, path=None):
-    """The one question before a demo or shadow ENTRY (25.12.): why this token is not bought (Croatian), or None. Only a
-    token found unhealthy is refused; an unchecked one, or an unreadable midcap.db, is not. One read by primary key.
-    Never raises. Exits never ask it."""
-    if mint not in nezdravi([mint], path):
-        return None
-    return "token ne prolazi provjeru zdravlja (trgovanje ili vlasnici izgledaju namješteno)"
+    """The one question before a demo or shadow ENTRY: why this token is not bought, or None (ulaz())."""
+    return ulaz(mint, path)[0]
 
 
 def oznaka(mint, path=None):
-    """The mark an entry carries (league.db trades.zdravlje): "zdrav" / "nezdrav", else "neprovjeren" (no row, not
-    judged yet, or the store cannot be read). Data only. Never raises."""
-    con = _ro(path)
-    if con is None:
-        return NEPROVJEREN
-    try:
-        return (redovi(con, [mint]).get(mint) or {}).get("ishod") or NEPROVJEREN
-    finally:
-        con.close()
+    """The mark an entry carries (ulaz()). Data only."""
+    return ulaz(mint, path)[1]
 
 
-_SVI = {}
+_SVI = {}          # path -> (read at, {mint: the time it was found unhealthy})
 SVI_S = 60
 
 
-def nezdravi_svi(path=None, now=None):
-    """Every token found unhealthy, as a frozenset, read at most once per SVI_S in a process: for the readers that go
-    over many rows (learning, evaluation). Empty without the store. Never raises."""
+def _svi(path=None, now=None, timeout=None):
+    """({mint: od} of every token found unhealthy, True when it was really read within SVI_S). A store that cannot be
+    read now gives the last answer and False, and is asked again next time; no file or no table is an answer (nobody).
+    timeout: how long to wait for a writer; default 5 s for the first read of a process, ULAZ_S after it."""
     now = now or time.time()
     try:
         from veliki import midcap
         key = path or midcap.db_path()
     except Exception:  # noqa: BLE001
-        return frozenset()
-    t, got = _SVI.get(key, (0, frozenset()))
-    if 0 <= now - t < SVI_S:
-        return got
-    con = _ro(key)
+        return {}, False
+    t, got = _SVI.get(key, (None, {}))
+    if t is not None and 0 <= now - t < SVI_S:
+        return got, True
+    con = _ro(key, timeout if timeout is not None else 5 if t is None else ULAZ_S)
     if con is None:
-        return got           # no file yet, or it cannot be opened now: the last answer
+        return got, t is None and (not os.path.exists(key) or not os.path.getsize(key))
     try:
-        got = frozenset(m for (m,) in con.execute("SELECT mint FROM zdravlje WHERE ishod=?", (NEZDRAV,)) if m)
+        got = {m: od for m, od in con.execute("SELECT mint, od FROM zdravlje WHERE ishod=?", (NEZDRAV,)) if m}
     except sqlite3.OperationalError as e:
-        got = frozenset() if "no such table" in str(e) else got    # busy: the last answer, asked again next time
-        return got
+        return ({}, True) if "no such table" in str(e) else (got, False)
     except sqlite3.Error:
-        return got
+        return got, False
     finally:
         con.close()
     _SVI[key] = (now, got)
-    return got
+    return got, True
+
+
+def nezdravi_svi(path=None, now=None):
+    """Every token found unhealthy, as a frozenset, read at most once per SVI_S in a process: for the readers that go
+    over many rows (learning, lists). Empty without the store. Never raises."""
+    return frozenset(_svi(path, now)[0])
+
+
+def _popis(ms):
+    return ",".join("'" + m + "'" for m in ms)
 
 
 def bez_sql(stupac="token", path=None):
     """" AND <stupac> NOT IN (...)" with every unhealthy token, "" when there is none: appended to the WHERE of a query
-    that learns from or evaluates trades. The rows stay in the database and count again if the token turns healthy."""
+    that LEARNS (weights, exits, arms) or fills a list. The rows stay in the database and count again if the token turns
+    healthy. Never for a result that has to prove a strategy: bez_sql_ulaz()."""
     ms = sorted(m for m in nezdravi_svi(path) if m.isalnum())
-    return f" AND COALESCE({stupac}, '') NOT IN ({','.join(chr(39) + m + chr(39) for m in ms)})" if ms else ""
+    return f" AND COALESCE({stupac}, '') NOT IN ({_popis(ms)})" if ms else ""
+
+
+def bez_sql_ulaz(stupac="token", vrijeme="opened_ts", path=None):
+    """The same for a RESULT that proves a strategy (the gates of real money, the demo's EV): leaves out only the trades
+    entered when the token was ALREADY found unhealthy. A trade on a token flagged later stays, a loss above all: real
+    money would have bought it too, and dropping it afterwards would make a losing strategy look good."""
+    od = {m: int(t) for m, t in _svi(path)[0].items() if t is not None and m.isalnum()}
+    if not od:
+        return ""
+    ms = sorted(od)
+    kad = " ".join(f"WHEN '{m}' THEN {od[m]}" for m in ms)
+    return f" AND (COALESCE({stupac}, '') NOT IN ({_popis(ms)}) OR {vrijeme} < CASE {stupac} {kad} END)"
+
+
+def nezdrav_od(path=None):
+    """{mint: the time it was found unhealthy} for the same question over rows in memory: an entry at `ts` is left out
+    when ts >= nezdrav_od().get(mint, INF)."""
+    return {m: t for m, t in _svi(path)[0].items() if t is not None}
+
+
+INF = float("inf")
 
 
 def bez(rows, key=lambda r: r["token"], path=None):
@@ -624,10 +671,11 @@ def spremi_javno(tokens, now=None, path=None):
     return len(lose)
 
 
-def javno_svi():
-    """Every token whose PUBLIC pages are closed (25.12., ui/zatvoreno.py): the same set as javno_skriveni() for any
-    mints. Never raises."""
-    out = nezdravi_svi()
+def javno_svi(timeout=None):
+    """(every token whose PUBLIC pages are closed, was the store really read): 25.12., ui/zatvoreno.py; the same set as
+    javno_skriveni() for any mints. Never raises."""
+    svi, ok = _svi(timeout=timeout)
+    out = frozenset(svi)
     try:
         from kvaliteta import vrata
         con = vrata._ro()
@@ -639,7 +687,7 @@ def javno_svi():
                 con.close()
     except Exception:  # noqa: BLE001 - no table yet
         pass
-    return frozenset(out)
+    return frozenset(out), ok
 
 
 def javno_skriveni(mints):

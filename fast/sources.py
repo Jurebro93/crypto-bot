@@ -209,7 +209,7 @@ def record(sid, kind, now=None, league_db=None):
     """{"closed", "wins", "pnl_usd", "rets", "follow_closed", "fast_closed"} of the source (see the module text)."""
     from league import store as lstore
     from kvaliteta import zdravlje
-    bez = zdravlje.bez_sql()   # 25.12.: a source is not judged on tokens that look staged
+    bez = zdravlje.bez_sql_ulaz()   # 25.12.: a source is not judged on tokens that look staged
     lc = _ro(league_db or lstore.DB)
     try:
         fids = _follow_ids(lc, sid, kind)

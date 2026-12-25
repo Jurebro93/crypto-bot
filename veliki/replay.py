@@ -114,12 +114,8 @@ def tokens(con, min_days=MIN_DAYS):
     rows = [dict(zip(cols, r)) for r in con.execute(
         f"SELECT {', '.join(cols)} FROM tokens ORDER BY member DESC, vol24 DESC")]
     span = {t: (a, b) for t, a, b in con.execute("SELECT token, MIN(ts), MAX(ts) FROM c15 GROUP BY token")}
-    from kvaliteta import zdravlje   # 25.12.: nor the history of a token that looks staged
-    lose = zdravlje.nezdravi_svi()
     out, short = [], 0
     for r in rows:
-        if r["mint"] in lose:
-            continue
         s = span.get(r["mint"])
         if universe.non_meme(r.get("symbol")):
             continue
@@ -520,6 +516,8 @@ def compute(con, now, btc_h, macro_days=None, budget_s=BUDGET_S, max_tokens=MAX_
     off, names, days, rts = [], {}, set(), []
     novo = {f"{NOVO}{tp:g}": [] for tp in NOVO_TPS}
     used, partial = 0, False
+    from kvaliteta import zdravlje   # 25.12.: no entry into a token already found staged; its earlier entries stay
+    nez = zdravlje.nezdrav_od()      # (dropping them afterwards would flatter the rule)
     for row in rows[:int(max_tokens)]:
         if time.time() > t_end:
             partial = True
@@ -533,6 +531,8 @@ def compute(con, now, btc_h, macro_days=None, budget_s=BUDGET_S, max_tokens=MAX_
         liqs = [v for v in list(f["liq_day"].values()) + [f.get("liq")] if v]
         rt = round_trip(min(liqs) if liqs else None, row.get("dex"), sol, tx, size, floor)
         sim = simulate_token(b15, h1, rt, usd, crash, f, macro_days, grid)
+        if m in nez:
+            sim = {k: [x for x in trs if x["ts"] < nez[m]] for k, trs in sim.items()}
         hts = [c[0] for c in h1]
         names[m] = row.get("symbol") or m[:6]
         for k, trs in sim.items():

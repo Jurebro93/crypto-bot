@@ -213,7 +213,7 @@ class Sources(kandidati.Sources):
         try:
             rets = [r for (r,) in kandidati._q(lc, f"SELECT ret FROM trades WHERE user = ? AND status = 'closed' AND ret IS "
                                                    f"NOT NULL AND follow_id IN ({kandidati._in(fids)})"
-                                                   + zdravlje.bez_sql(),
+                                                   + zdravlje.bez_sql_ulaz(),
                                                (settings.PAPER_USER, *fids))]
         finally:
             if lc is not None:

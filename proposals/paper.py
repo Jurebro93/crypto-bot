@@ -340,7 +340,7 @@ def proof(lcon=None):
     try:
         from kvaliteta import zdravlje
         rows = lcon.execute("SELECT strategy, ret FROM proposal_trades WHERE user=? AND status='closed' AND ret IS NOT "
-                            "NULL" + zdravlje.bez_sql(), (settings.PAPER_USER,)).fetchall()
+                            "NULL" + zdravlje.bez_sql_ulaz(), (settings.PAPER_USER,)).fetchall()
     except sqlite3.Error:
         rows = []
     finally:

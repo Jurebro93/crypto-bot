@@ -407,7 +407,7 @@ def demo_stats(lcon=None):
             lcon = _ro(lstore.DB)
         if lcon is not None:
             from kvaliteta import zdravlje
-            rows = lcon.execute("SELECT pnl_usd, ret FROM konsenzus_trades WHERE user=? AND status='closed'" + zdravlje.bez_sql(),
+            rows = lcon.execute("SELECT pnl_usd, ret FROM konsenzus_trades WHERE user=? AND status='closed'" + zdravlje.bez_sql_ulaz(),
                                 (settings.PAPER_USER,)).fetchall()
             n_open = lcon.execute("SELECT COUNT(*) FROM konsenzus_trades WHERE user=? AND status='open'",
                                   (settings.PAPER_USER,)).fetchone()[0]

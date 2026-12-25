@@ -274,7 +274,7 @@ def day_stats(con, now=None):
                                               (d0,)).fetchone()[0]
         for k, mc, ep, xp, size, liq in con.execute(
                 f"SELECT {kcol}, x.entry_mcap, t.entry_px, t.exit_px, t.size_usd, x.{lcol} FROM {table} x JOIN trades t "
-                f"ON t.id = x.trade_id WHERE x.status = 'closed'" + zdravlje.bez_sql("x.token")):
+                f"ON t.id = x.trade_id WHERE x.status = 'closed'" + zdravlje.bez_sql_ulaz("x.token", "x.opened_ts")):
             r = _net((ep, xp, size, liq), floor)
             if r is None:
                 continue

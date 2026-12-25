@@ -352,7 +352,7 @@ def demo_stats(lcon=None, user=None):
             return {"n": 0, "open": 0}
         from kvaliteta import zdravlje
         rows = lcon.execute("SELECT ret, pnl_usd, ret_demo, pnl_demo, pnl_booked, reason FROM oscilator_trades WHERE "
-                            "user=? AND status='closed' AND ret IS NOT NULL" + zdravlje.bez_sql(), (user,)).fetchall()
+                            "user=? AND status='closed' AND ret IS NOT NULL" + zdravlje.bez_sql_ulaz(), (user,)).fetchall()
         n_open = lcon.execute("SELECT COUNT(*) FROM oscilator_trades WHERE user=? AND status='open'",
                               (user,)).fetchone()[0]
         n_day = lcon.execute("SELECT COUNT(*) FROM oscilator_trades WHERE user=? AND opened_ts>=?",

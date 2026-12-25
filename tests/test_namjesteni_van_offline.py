@@ -17,6 +17,7 @@ sys.path.insert(0, ROOT)
 from kvaliteta import zdravlje as Z  # noqa: E402
 
 NOW = int(time.time())
+OD = NOW - 20 * 86400          # the staged token was found then
 LOS, DOBAR, NOVI = ("Ab" + c * 38 + "Jpum" for c in "234")
 
 
@@ -32,8 +33,8 @@ class Baza(unittest.TestCase):
         from veliki import midcap
         c = midcap.connect(self.f("midcap.db"))
         c.executescript(Z.SCHEMA)
-        c.executemany("INSERT INTO zdravlje (mint, ishod, kod) VALUES (?,?,?)",
-                      [(LOS, Z.NEZDRAV, Z.NAMJESTENO), (DOBAR, Z.ZDRAV, None)])
+        c.executemany("INSERT INTO zdravlje (mint, ishod, kod, od) VALUES (?,?,?,?)",
+                      [(LOS, Z.NEZDRAV, Z.NAMJESTENO, OD), (DOBAR, Z.ZDRAV, None, OD)])
         c.commit()
         c.close()
         self.zaboravi()
@@ -75,6 +76,28 @@ class Pomoc(Baza):
         c.executemany("INSERT INTO t VALUES (?,1)", [(LOS,), (DOBAR,), (None,)])
         self.assertEqual(c.execute("SELECT COUNT(*) FROM t WHERE r=1" + Z.bez_sql()).fetchone()[0], 2)
         self.assertEqual([r["token"] for r in Z.bez([{"token": LOS}, {"token": NOVI}])], [NOVI])
+
+    def test_bez_sql_ulaz_gleda_trenutak_ulaza(self):
+        c = sqlite3.connect(":memory:")
+        self.addCleanup(c.close)
+        c.execute("CREATE TABLE t (token, opened_ts)")
+        c.executemany("INSERT INTO t VALUES (?,?)", [(LOS, OD - 1), (LOS, OD), (LOS, NOW), (DOBAR, NOW), (None, NOW)])
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM t WHERE 1=1" + Z.bez_sql_ulaz()).fetchone()[0], 3)
+        veliko = {"%040d" % i: OD for i in range(25000)}
+        with mock.patch.object(Z, "_svi", return_value=(veliko, True)):   # many flagged tokens: still one statement
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM t WHERE 1=1" + Z.bez_sql_ulaz()).fetchone()[0], 5)
+
+    def test_zakljucana_baza_ne_drzi_petlju(self):
+        c = sqlite3.connect(self.f("midcap.db"), isolation_level=None)
+        self.addCleanup(c.close)
+        self.assertEqual(Z.nezdravi_svi(), {LOS})
+        c.execute("BEGIN EXCLUSIVE")
+        t = time.time()
+        self.assertEqual(Z.ulaz(LOS), (None, "neprovjeren"))      # the demo goes on
+        self.assertEqual(Z.nezdravi_svi(now=NOW + 500), {LOS})    # the last answer
+        self.assertLess(time.time() - t, 2.5)
+        c.execute("ROLLBACK")
+        self.assertEqual(Z.ulaz(LOS)[1], "nezdrav")
 
 
 class Ulazi(Baza):
@@ -140,19 +163,99 @@ class Ucenje(Baza):
     def test_dokaz_bez_namjestenih(self):
         from rangedca import gate
         c = sqlite3.connect(self.f("l.db"))
-        c.execute("CREATE TABLE range_rounds (user, token, status, pnl_usd, ret, levels)")
+        c.execute("CREATE TABLE range_rounds (user, token, status, pnl_usd, ret, levels, opened_ts)")
         from trade import settings
-        c.executemany("INSERT INTO range_rounds VALUES (?,?,'closed',1,0.1,'{}')",
-                      [(settings.PAPER_USER, m) for m in (LOS, DOBAR, NOVI)])
+        c.executemany("INSERT INTO range_rounds VALUES (?,?,'closed',1,0.1,'{}',?)",
+                      [(settings.PAPER_USER, m, NOW) for m in (LOS, DOBAR, NOVI)])
         c.commit()
         c.close()
         self.assertEqual(gate.proof(path=self.f("l.db"))["n"], 2)
         self.ozdravi()     # nothing was deleted: healthy again = counted again
         self.assertEqual(gate.proof(path=self.f("l.db"))["n"], 3)
 
+    def test_gubitak_prije_oznake_ostaje_u_dokazu(self):
+        """A losing follow must not pass its proof because its losers were flagged afterwards."""
+        import run_trade
+        from league import copy, store
+        con = store.connect(self.f("league.db"))
+        self.addCleanup(con.close)
+        copy.ensure(con)
+        los = ["C%039d" % i + "pump" for i in range(15)]
+        dob = ["D%039d" % i + "pump" for i in range(25)]
+
+        def trade(tok, ret, ts):
+            con.execute("INSERT INTO trades (user, token, symbol, opened_ts, closed_ts, status, size_usd, pnl_usd, follow_id, "
+                        "zdravlje) VALUES ('a',?,'X',?,?,'closed',10,?,1,'neprovjeren')", (tok, ts, ts + 60, 10 * ret))
+        for i, t in enumerate(dob):
+            trade(t, 0.15 + i / 1000, NOW - 5000)
+        for t in los:
+            trade(t, -0.40, NOW - 5000)
+        con.commit()
+        self.assertFalse(copy.proven(con, 1))
+        c = sqlite3.connect(self.f("midcap.db"))
+        c.executemany("INSERT INTO zdravlje (mint, ishod, od) VALUES (?,?,?)", [(t, Z.NEZDRAV, NOW - 100) for t in los])
+        c.commit()
+        self.zaboravi()
+        self.assertTrue(set(los) <= Z.nezdravi_svi())
+        self.assertFalse(copy.proven(con, 1))
+        self.assertIn("bez dokaza", run_trade._no_proof(con, 1))
+        self.assertEqual(len(copy.follow_results(con)[1]["rets"]), 40)
+        c.execute("UPDATE zdravlje SET od=? WHERE mint=?", (NOW - 6000, los[0]))    # found before the entry: out
+        c.commit()
+        c.close()
+        self.zaboravi()
+        self.assertEqual(len(copy.follow_results(con)[1]["rets"]), 39)
+
+    def test_dokazi_pitaju_trenutak_ulaza(self):
+        for f in ("league/copy", "veliki/live", "veliki/ucenik", "veliki/istrazivac", "konsenzus/live", "oscilator/live",
+                  "momentum/gate", "rangedca/gate", "fast/paper", "fast/sources", "proposals/paper", "proposals/build",
+                  "kol/precall", "insajderi/live", "insajderi/pp_live", "wallets/kopija_demo", "wallets/kopirljivost",
+                  "wallets/cekanje", "veliki/replay", "report/midcap"):
+            with open(os.path.join(ROOT, f + ".py"), encoding="utf-8") as x:
+                s = x.read()
+            self.assertNotRegex(s, r"zdravlje\.(bez_sql\(|bez\(|nezdravi_svi\()", f)
+            self.assertRegex(s, r"zdravlje\.(bez_sql_ulaz|nezdrav_od)\(", f)
+
+    def test_nauceno_ne_uci_ali_ocjenjuje(self):
+        from veliki import nauceno, sjena
+        D, d0 = 86400, NOW // 86400 - 30
+        prof = next(iter(sjena.PROFILES))
+        rows = [{"token": t, "opened_ts": (d0 + d) * D + 60, "closed_ts": (d0 + d) * D + 600, "profil": prof, "ret": r,
+                 "band": "a"} for d in range(20) for t, r in ((DOBAR, 0.02), (LOS, -0.05))]
+        od = (d0 + 19) * D + 3600                 # found after its last entry
+        mark = [{**r, "nezdrav_od": od} if r["token"] == LOS else dict(r) for r in rows]
+        a, b = nauceno.Model(), nauceno.Model()
+        ra = nauceno.learn([dict(r) for r in rows], model=a, now=NOW)
+        rb = nauceno.learn(mark, model=b, now=NOW)
+        self.assertEqual((ra["all"], ra["picked"]), (rb["all"], rb["picked"]))      # the proof does not move
+        self.assertEqual((a.tot[prof][0], b.tot[prof][0], rb["nezdravi"], rb["not_closed"]), (40, 20, 20, 0))
+        self.assertAlmostEqual(b.base(prof), 0.02)   # the live model learned from the healthy
+
+    def test_povijesni_test_zadrzi_ulaze_prije_oznake(self):
+        from veliki import replay
+        trs = lambda: {k: [{"ts": OD - 60, "ret": -0.2}, {"ts": OD + 60, "ret": 0.3}] for k in (replay.BASE_KEY, "risk_off")}  # noqa: E731
+        vidi = {}
+
+        def wf(per, split, *a, **k):
+            vidi.update(per)
+            raise RuntimeError("dosta")
+        bar = [(OD - 900 * i, 1, 1, 1, 1, 1) for i in range(5000, 0, -1)]
+        row = {"mint": LOS, "symbol": "L", "liq": 1e6, "dex": None}
+        with mock.patch.object(replay, "tokens", return_value=([row], 0, 0)), \
+                mock.patch.object(replay, "bars", return_value=bar), \
+                mock.patch.object(replay, "facts_of", return_value={"liq_day": {}, "liq": 1e6}), \
+                mock.patch.object(replay, "simulate_token", side_effect=lambda *a, **k: trs()), \
+                mock.patch.object(replay, "tags_of", return_value={}), \
+                mock.patch.object(replay, "walk_forward", side_effect=wf), self.assertRaisesRegex(RuntimeError, "dosta"):
+            replay.compute(None, NOW, [], macro_days={}, sol=150, tx=0.0001)
+        self.assertEqual([x["ts"] for x in vidi[replay.BASE_KEY]], [OD - 60])
+
     def test_novcanici(self):
         from wallets import kopirljivost as K
         eps = K._slim([K._ep(LOS, NOW), K._ep(DOBAR, NOW)])
+        prije = K._slim([K._ep(LOS, OD - 5)])
+        with mock.patch.object(K, "_iter_wallet_signals", return_value=iter([("w", prije)])):
+            self.assertEqual(len(K.wallet_signals({}, 0, NOW)["w"]), 1)      # bought before anybody could know
         with mock.patch.object(K, "_iter_wallet_signals", return_value=iter([("w1", eps), ("w2", eps[:1])])):
             self.assertEqual([(w, [e[0] for e in x]) for w, x in K.iter_wallet_signals({}, 0, NOW)], [("w1", [DOBAR])])
 
@@ -192,6 +295,20 @@ class Stranice(Baza):
         p = mock.patch.object(K, "DB", self.f("public.db"))
         p.start()
         self.addCleanup(p.stop)
+
+    def test_zakljucana_baza_ne_otvara_stranice(self):
+        from ui import zatvoreno
+        self.assertIn("los", zatvoreno.closed())
+        c = sqlite3.connect(self.f("midcap.db"), isolation_level=None)
+        self.addCleanup(c.close)
+        c.execute("BEGIN EXCLUSIVE")
+        t = time.time()
+        self.assertIn("los", zatvoreno.closed(now=NOW + 500))          # the last known list stays
+        self.zaboravi()                                                # a process that has just started
+        self.assertEqual(zatvoreno.closed(), frozenset())
+        self.assertLess(time.time() - t, 3)
+        c.execute("ROLLBACK")
+        self.assertIn("los", zatvoreno.closed(now=time.time() + zatvoreno.PONOVI_S + 1))   # not kept for a minute
 
     def test_410_na_oba_jezika(self):
         from ui import public, zatvoreno

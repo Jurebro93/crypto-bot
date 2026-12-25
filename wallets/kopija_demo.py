@@ -405,7 +405,7 @@ def stats(lcon=None, now=None, path=None):
         lcon = _ro(path or lstore.DB)
     try:
         rows = _q(lcon, "SELECT status, pnl_usd, ret, closed_ts, delay_s, his_px_sol, our_px_sol, his_sell_px_sol, "
-                        "exit_reason FROM kopija_trades WHERE user IN (?, ?)" + zdravlje.bez_sql(), demo_users())
+                        "exit_reason FROM kopija_trades WHERE user IN (?, ?)" + zdravlje.bez_sql_ulaz(), demo_users())
         if not rows and not _q(lcon, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='kopija_trades'"):
             return None
     finally:

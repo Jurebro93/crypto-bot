@@ -152,12 +152,12 @@ def wallet_signals(p, lo, hi):
 
 
 def iter_wallet_signals(p, lo, hi, have=()):
-    """The positions of _iter_wallet_signals() without the tokens that look staged (25.12.: nothing is learned from
-    them)."""
+    """The positions of _iter_wallet_signals() without the buys of tokens ALREADY found staged at that moment (25.12.;
+    one found later stays: we would have copied it, and dropping it afterwards would flatter the source)."""
     from kvaliteta import zdravlje
-    lose = zdravlje.nezdravi_svi()
+    od = zdravlje.nezdrav_od()
     for w, eps in _iter_wallet_signals(p, lo, hi, have):
-        eps = [e for e in eps if e[0] not in lose]
+        eps = [e for e in eps if e[1] < od.get(e[0], zdravlje.INF)]
         if eps:
             yield w, eps
 
@@ -229,7 +229,10 @@ def call_signals(p, lo, hi):
         con.close()
     out = {}
     from kvaliteta import zdravlje
-    for h, tok, ts in zdravlje.bez(rows, lambda r: r[1]):   # 25.12.: nothing is learned from a staged token
+    od = zdravlje.nezdrav_od()   # 25.12.: as in iter_wallet_signals
+    for h, tok, ts in rows:
+        if ts >= od.get(tok, zdravlje.INF):
+            continue
         if h and not h.startswith("w:"):
             out.setdefault(h, []).append((tok, int(ts)))
     return out

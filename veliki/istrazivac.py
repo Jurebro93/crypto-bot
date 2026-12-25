@@ -156,7 +156,7 @@ def stats(con, now, days=DAYS):
     except Exception:  # noqa: BLE001 - an old database: no gated rows
         pr = ""
     from kvaliteta import zdravlje
-    bez = zdravlje.bez_sql()   # 25.12.: a token that looks staged is left out of the evaluation
+    bez = zdravlje.bez_sql_ulaz()   # 25.12.: a token that looks staged is left out of the evaluation
     for v in VARIANTS:
         by[v] = _stat(con.execute("SELECT ret, pnl_usd FROM veliki_trades WHERE user=? AND varijanta=? AND "
                                   f"status='closed' AND closed_ts>=?{pr}{bez}", (USER, v, t0)).fetchall())

@@ -120,12 +120,12 @@ def connect(path=None):
     return con
 
 
-def ro(path=None):
+def ro(path=None, timeout=5):
     path = path or db_path()
     if not os.path.exists(path) or not os.path.getsize(path):
         return None
     try:
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=timeout)
         con.execute("SELECT 1 FROM tokens LIMIT 1")
         return con
     except sqlite3.Error:

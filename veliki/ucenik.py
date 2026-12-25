@@ -520,7 +520,7 @@ def stats(con, now, user=None):
     except sqlite3.Error:
         pr = ""
     from kvaliteta import zdravlje
-    bez = zdravlje.bez_sql()   # 25.12.: a token that looks staged is no proof
+    bez = zdravlje.bez_sql_ulaz()   # 25.12.: a token that looks staged is no proof
     try:
         rows = con.execute("SELECT id, token, opened_ts, ret, pnl_usd, varijanta FROM veliki_trades WHERE user=? AND "
                            f"varijanta LIKE ? AND status='closed' AND ret IS NOT NULL{pr}{bez} ORDER BY closed_ts",
