@@ -5,3 +5,4 @@ telethon>=1.36  # optional Telegram live listener (run_tg.py telethon), used onl
 google-auth>=2.30  # Google Search Console API (analytics/gsc.py), service-account JWT signing
 websockets>=12  # live PumpPortal feed (run_live.py)
 Pillow>=10  # share/novosti.png card for the evening X post (ui/sharecard.py)
+talipp==2.7.0  # SMA and RSI of the followed tokens (indicators/technical.py); without it there are no signals
