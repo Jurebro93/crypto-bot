@@ -397,6 +397,9 @@ def route(path, qs):
     if path == "/dugorocno":
         from ui import dugo
         return dugo.page(qs)
+    if path == "/ocjena-kvalitete":   # 25.12. (kvaliteta/ocjena.py): how the score of the Tokeni list is made, every role
+        from ui import ocjenastr
+        return ocjenastr.page(qs)
     if path == "/korelacije":
         from ui import corrpage
         return corrpage.page(qs)
@@ -531,7 +534,7 @@ HEAVY = ("/pregled", "/ekipe", "/kol", "/kol/analize")
 # 25.12.: the main screens with their filters. Every one has a copy in memory and on disk (served at once, also right
 # after a deploy); the warmer rebuilds a view while somebody is looking at it, else once an hour if its data changed
 WARM = ("/pregled", "/tokens", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=novi", "/tokens?t=skok", "/wallets",
-        "/wallets?v=aktivnost", "/trziste", "/kol")
+        "/wallets?v=aktivnost", "/trziste", "/kol", "/dugorocno")
 MAIN_VIEWS = tuple(tuple(v.partition("?")[::2]) for v in WARM + ("/wallets?v=svi",))   # kept the same way, not warmed
 WARM_IDLE_S = int(os.environ.get("UI_WARM_IDLE_S", "3600"))
 SNAPSHOT_ONLY = ("/ekipe", "/kol", "/kol/analize")   # not warmed (180 s / 30 s of CPU), their last good build is kept on disk

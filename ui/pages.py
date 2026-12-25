@@ -1880,6 +1880,10 @@ def token(mint, qs):
              # 25.12.: what $100 became in similar memes at Bitcoin's last new highs; the cost is a small line under it
              + ("" if nezdrav or locked or why_bad else _tpv.vrh_html(mint, pair, rug, now))
              + ("" if nezdrav else _tpv.natrag_mjesto(mint, pair)) + "</section>")
+    if tracked and not nezdrav and not vrata_kod and not locked and not why_bad:   # 25.12.: the quality score, app only
+        from ui import ocjenastr as _oc
+        b.append(_oc.kartica(mint, (tnw or {}).get("liq") if (tnw or {}).get("liq_kind") == "all" else None,
+                             mcap=(tnw or {}).get("mcap") if (tnw or {}).get("mcap_kind") != "fdv" else None))
     try:   # 8.12. (prijedlog 5): the ONE range (raspon/); both languages, no translation call
         rsp = "" if nezdrav else _tsr.raspon_html(mint, "hr", app=True, now=now)
     except Exception as e:  # noqa: BLE001 - the page never breaks over the range

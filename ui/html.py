@@ -203,7 +203,7 @@ VLASNIK = [
     _p("/tjedni-pregled", "🗞", "Tjedni pregled", "Tjedni tekst s brojkama za Substack.", "tjedni pregled substack tekst brojke"),
 ]
 # detail pages light up the menu item they belong to
-NAV_PREFIX = {"/bnb/": "/tokens", "/postavke": "/postavke", "/osobe": "/wallets", "/token/": "/tokens", "/tokens/": "/tokens", "/dugorocno": "/tokens", "/wallet/": "/wallets", "/outputs/": "/outputs", "/kol/": "/kol",
+NAV_PREFIX = {"/bnb/": "/tokens", "/postavke": "/postavke", "/osobe": "/wallets", "/token/": "/tokens", "/tokens/": "/tokens", "/dugorocno": "/tokens", "/ocjena-kvalitete": "/tokens", "/wallet/": "/wallets", "/outputs/": "/outputs", "/kol/": "/kol",
               "/prijava": "/", "/nas-token/": "/nas-token", "/registracija": "/pregled", "/izvjestaj/": "/izvjestaj"}
 # pages outside the menu list that still belong to one of the five (which item is lit while they are open)
 POD_PREFIX = (("/kol-makro", "/kol"), ("/ekipe", "/kol"), ("/vise/", "/racun"), ("/api", "/racun"))

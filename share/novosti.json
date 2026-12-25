@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Ocjena kvalitete za veće i starije tokene",
+  "tekst": "Popis Najveći sada je poredan po ocjeni od 0 do 100. Gledamo je li token preživio, može li se lako prodati, trguje li se stvarno i tko ga drži. Ispod ocjene pišu razlozi. Ocjena opisuje token danas i ne predviđa cijenu. Ako nemamo dovoljno podataka, to i napišemo.",
+  "naslov_en": "A quality score for larger and older tokens",
+  "tekst_en": "The Biggest list is now sorted by a score from 0 to 100. We look at whether a token has survived, how easy it is to sell, whether it is really traded and who holds it. The reasons are shown with the score. The score describes the token today and does not predict the price. If we do not have enough data, we say so."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Piše od kad su zadnje objave influencera",
   "tekst": "Od 19.12. nove objave influencera s X-a uglavnom ne stižu. Na stranicama influencera, makro influencera i na početnoj sada piše od kojeg su dana zadnje objave, pa znaš da su ti podaci stari. Kad objave opet krenu, napomena nestaje sama.",
   "naslov_en": "You can see how old the latest influencer posts are",
