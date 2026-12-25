@@ -117,6 +117,9 @@ class Section(SP.Base):
         self.assertIn("+2,2 SOL od prodanog dijela", h)
         self.assertIn("prodao dio", h)
 
+    def test_the_short_address_is_never_cut_on_a_narrow_phone(self):
+        self.assertIn("grid-template-columns:minmax(112px,1fr)", skoktoken.CSS)      # a long label wraps instead (360 px)
+
     def test_what_the_number_is_about(self):
         self.ev("e")
         b, a = NOW - 11 * D, NOW - 10 * D + H

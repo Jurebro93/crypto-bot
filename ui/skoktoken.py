@@ -12,10 +12,10 @@ from ui import skokpodaci
 
 OPEN = 5        # rows shown at once, the rest one tap away
 LIMIT = 50
-CSS = """<style>#prije-skoka{scroll-margin-top:84px}#prije-skoka .ms-row{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;
+CSS = """<style>#prije-skoka{scroll-margin-top:84px}#prije-skoka .ms-row{display:grid;grid-template-columns:minmax(112px,1fr) auto 12px;
 gap:0 12px;align-items:baseline}#prije-skoka .ms-m{display:contents}#prije-skoka .ms-m .ms-s{grid-column:1/3;grid-row:2;white-space:normal}
 #prije-skoka .ms-m .ms-s>div{margin-top:2px}#prije-skoka .ms-e{grid-column:2;grid-row:1;max-width:none;display:flex;
-flex-direction:row-reverse;align-items:baseline;gap:8px}#prije-skoka .ms-e .ms-s{font-size:13px}#prije-skoka .ms-chev{grid-column:3;grid-row:1}
+flex-direction:row-reverse;align-items:baseline;gap:8px}#prije-skoka .ms-e .ms-s{font-size:13px;white-space:normal;text-align:right}#prije-skoka .ms-chev{grid-column:3;grid-row:1}
 #prije-skoka dl{margin:10px 0 4px}#prije-skoka dl>div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;
 border-bottom:1px solid var(--line);font-size:15px}#prije-skoka dd{margin:0;font-weight:600;white-space:nowrap}
 #prije-skoka summary{cursor:pointer;color:var(--acc);font-weight:500;font-size:15px;padding:14px 0;border-top:1px solid var(--line)}
