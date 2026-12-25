@@ -340,7 +340,7 @@ class Stranica(unittest.TestCase):
             self.assertIn("1 pozicija", fixed)
             tok = i18n.LANG.set("en")
             try:
-                self.assertIn("Open with real money: positions: 1, total 0,100".encode(), run_ui.with_open_real(stored, None)[0])
+                self.assertIn("Open with real money: positions: 1, total 0.100 SOL".encode(), run_ui.with_open_real(stored, None)[0])
                 self.assertIn("<!--pg-open-->", i18n.translate(stored.decode()))
             finally:
                 i18n.LANG.reset(tok)
