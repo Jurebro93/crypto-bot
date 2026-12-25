@@ -139,7 +139,7 @@ class Dijelovi(unittest.TestCase):
     def test_home_is_the_first_of_six_for_every_role(self):
         for path, on in (("/pregled", "/pregled"), ("/tokens", "/tokens"), ("/obavijesti", "/racun")):
             b = H.bottom_bar(path)
-            self.assertEqual(re.findall(r'href="([^"]+)"', b), ["/pregled", "/tokens", "/kol", "/wallets", "/trziste", "/market", "/racun"])
+            self.assertEqual(re.findall(r'href="([^"]+)"', b), ["/pregled", "/tokens", "/kol", "/wallets", "/trziste", "/racun"])
             self.assertIn(f'<a href="{on}" class="on"', b)
             self.assertEqual(b.count('class="on'), 1)
         self.assertRegex(H.bottom_bar("/novo"), r'<a href="/pregled" class=""><span class="bi">.*?</span>Početna</a>')
