@@ -138,16 +138,20 @@ class Kopije(Base):
     def test_known_coins_come_from_our_lists(self):
         from ui import coins, midcaplist
         pub, mid = os.path.join(self.tmp, "p.db"), os.path.join(self.tmp, "m.db")
-        for path, t, extra in ((pub, "coins", ""), (mid, "tokens", ", member INTEGER")):
+        for path, t, extra, v in ((pub, "coins", ", name TEXT", "'The Official Popping Cat'"), (mid, "tokens", ", member INTEGER", 1)):
             c = sqlite3.connect(path)
             c.execute(f"CREATE TABLE {t} (mint TEXT, symbol TEXT{extra})")
-            c.execute(f"INSERT INTO {t} VALUES ('{t}1', '$Pop'{', 1' if extra else ''})")
+            c.execute(f"INSERT INTO {t} VALUES ('{t}1', '$Pop', {v})")
             c.commit()
             c.close()
         with mock.patch.object(coins, "DB", pub), mock.patch.object(midcaplist, "paths", return_value={"midcap": mid}):
             z = citaj._procitaj_poznate()
         self.assertEqual(z["pop"], {"coins1", "tokens1"})
         self.assertEqual(z[citaj.kljuc("USDC")], set())
+        # a copy whose symbol we refuse is shown by its long name: that one is compared as well, also cut to our length
+        for ime in ("the official P0PPING cat", citaj.ocisti("The Official Popping Cat")):
+            self.assertTrue(citaj.kopija("lazni", ime, zn=z), ime)
+            self.assertFalse(citaj.kopija("coins1", ime, zn=z), ime)
 
     def test_an_unreadable_list_of_known_coins_shows_no_name(self):
         """Half a list would let a copy pass under the real coin's symbol, and its icon would stay."""
@@ -155,8 +159,8 @@ class Kopije(Base):
         pub = os.path.join(self.tmp, "p.db")
         c = sqlite3.connect(pub)
         self.addCleanup(c.close)
-        c.execute("CREATE TABLE coins (mint TEXT, symbol TEXT)")
-        c.execute("INSERT INTO coins VALUES ('PRAVI', 'BONK')")
+        c.execute("CREATE TABLE coins (mint TEXT, symbol TEXT, name TEXT)")
+        c.execute("INSERT INTO coins (mint, symbol) VALUES ('PRAVI', 'BONK')")
         c.commit()
         self.dodaj([mint(1)], stanje="ima", simbol="BONK", ikona="https://img.example/a.png")
         self.dodaj([mint(2)], stanje="ima", simbol="FWOG")

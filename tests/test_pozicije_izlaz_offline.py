@@ -522,6 +522,17 @@ class ManualDca(Base):
         self.assertEqual([round(o["mc"]) for o in settings.raw(self.con)["dca_orders"]], [50_000])
         self.assertIn("dokupljeno 0.04 SOL", settings.raw(self.con)["dca_log"][0]["text"])
 
+    def test_orders_of_one_moment_have_their_own_numbers(self):
+        from ui import pravitrade
+        self._open_position()
+        with mock.patch.object(pravitrade.time, "time", return_value=time.time()):
+            for lvl in ("$60k", "$50k"):
+                self.assertIn("ok=", self.post("/pravi-trade/dca", {"token": MINT, "lvl": lvl, "sol": "0,03"}))
+        ids = [o["id"] for o in settings.raw(self.con)["dca_orders"]]
+        self.assertEqual(len(set(ids)), 2)
+        self.assertIn("ok=", self.post("/pravi-trade/dcadel", {"id": str(ids[0])}))
+        self.assertEqual([round(o["mc"]) for o in settings.raw(self.con)["dca_orders"]], [50_000])
+
     def test_closed_position_drops_its_orders_and_owner_removes_one(self):
         from ui import pravitrade
         self._open_position()

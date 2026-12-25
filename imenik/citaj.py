@@ -142,20 +142,22 @@ _brava = threading.Lock()
 
 
 def _procitaj_poznate():
-    """{spelling: {mints}} of the coins a reader would take the name for: Jupiter's verified list (public.db), the
+    """{spelling: {mints}} of the coins a reader would take the name for: Jupiter's verified list (public.db, symbols
+    and long names), the
     midcaps we follow; the big non-memes (SOL, USDC ...) with an empty set, their address is not on our lists.
     None when a list could not be read: half a list would let a copy pass."""
     from ui import coins, midcaplist
     from veliki import universe
     out = {}
-    for path, sql in ((coins.DB, "SELECT mint, symbol FROM coins"),
+    for path, sql in ((coins.DB, "SELECT mint, symbol, name FROM coins"),
                       (midcaplist.paths().get("midcap"), "SELECT mint, symbol FROM tokens WHERE member=1")):
         con = None
         try:
             con = _ro(path)
-            for m, s in con.execute(sql) if con is not None else ():
-                if kljuc(s):
-                    out.setdefault(kljuc(s), set()).add(m)
+            for m, *imena in con.execute(sql) if con is not None else ():
+                # the long name too, also as we would cut it: a token without a usable symbol is shown by its name
+                for k in {kljuc(x) for s in imena for x in (s, ocisti(s))} - {""}:
+                    out.setdefault(k, set()).add(m)
         except sqlite3.Error as e:
             print(f"imenik: popis poznatih nije pročitan: {type(e).__name__}: {e}"[:200], flush=True)
             return None
