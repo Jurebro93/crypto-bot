@@ -7,8 +7,8 @@ through and of all checked, how many were rugged or collapsed the next day, with
 three reasons in words (what the check looks at, what "rugano ili srušeno" means, from when it is counted), the counts
 per verdict, and the newest checks (each a link to its token page section #provjera-ruga).
 
-Data: tocnost.db through rugtocnost (the night table, 10-min cache) and rug.db / calendar.db rug_reports (the same
-files as ui/data.rug_latest), read-only, local SQLite only. The list reads only mint, time, symbol and verdict: never the
+Data: tocnost.db through rugtocnost (the night table, 10-min cache), topcheck.db top_check (the check repeated every few
+minutes) and rug.db / calendar.db rug_reports (the same files as ui/data.rug_latest), read-only, local SQLite only. The list reads only mint, time, symbol and verdict: never the
 dev wallet, the flags or the hard fails (they carry thresholds), so neither can reach the page. Every signed-in role may
 open it (tokens are in the basic role's scope; it is not in league/roles.PAGES). English goes through ui/i18n: the
 strings are in ui/i18n_en.json and the numbers of the answer sit in their own spans (one entry for every night).
@@ -51,12 +51,25 @@ def _date(ts):
     return f"{t.tm_mday}.{t.tm_mon}."
 
 
+def _svjeze(limit):
+    """The checks run_top.py repeats every few minutes (topcheck.db, the check every token page shows), the same four
+    fields. The time is when the rug report was read (rc_ts), not when the row was last touched; a check without a
+    verdict is not a check."""
+    from topcheck import store
+    from ui import data
+    return data.q(store.DB, "SELECT token AS mint, rc_ts AS checked_at, symbol, verdict FROM top_check WHERE rc_ts > 0 "
+                            "AND verdict IN ('prolazi', 'oprez', 'pao') ORDER BY rc_ts DESC LIMIT ?", (int(limit),))
+
+
 def zadnje(limit=LIMIT):
-    """[{mint, checked_at, symbol, verdict}] newest report per mint over rug.db and calendar.db (ui/data GROUPS["rug"],
-    the files of data.rug_latest), the `limit` most recently checked; [] without a database or table. Only these four
-    columns are read (no dev wallet, no flags)."""
+    """[{mint, checked_at, symbol, verdict}] the newest check per mint, the `limit` most recent: the repeated check
+    (_svjeze) and the deep reports of rug.db / calendar.db (ui/data GROUPS["rug"], the files of data.rug_latest); []
+    without a database or table. Only these four columns are read (no dev wallet, no flags). 25.12. (owner: "Provjera
+    ruga zadnji put prije 40 dana"): only the deep reports were listed, and few are made since the midcap focus."""
     from ui import data
     best = {}
+    for r in _svjeze(limit) or []:
+        best[r["mint"]] = r
     for path in data.GROUPS["rug"]:
         got = (data.q(path, "SELECT mint, MAX(checked_at) AS checked_at, symbol, verdict FROM rug_reports "
                             "GROUP BY mint ORDER BY checked_at DESC LIMIT ?", (2 * int(limit),))
@@ -75,7 +88,7 @@ def zadnje(limit=LIMIT):
 def _why(d):
     """Three reasons in words: what the check looks at, what the outcome means, from when it is counted."""
     from tocnost import izvori, noc
-    score = d["score"] if d else "rug"
+    score = d["score"] if d else "topcheck"   # the check whose results the list shows
     spec = izvori.SPECS[score]
     return [LOOKS[score],
             f"„Rugano ili srušeno” znači: {spec['ishod']}.",

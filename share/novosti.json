@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Provjera ruga pokazuje svježe provjere",
+  "tekst": "Stranica Provjera ruga pokazivala je stare provjere, iako se oko stotinu tokena provjerava svakih nekoliko minuta. Sada su na popisu te svježe provjere, s vremenom kad su napravljene.",
+  "naslov_en": "The rug check page shows fresh checks",
+  "tekst_en": "The rug check page listed old checks, although about a hundred tokens are checked every few minutes. The list now shows those fresh checks, with the time they were made."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Što je bilo sa 100 $ kad je Bitcoin došao na novi vrh",
   "tekst": "Na stranici tokena u aplikaciji sada piše kako su prošli slični memeovi zadnja dva puta kad je Bitcoin iz velikog pada došao na novi vrh: koliko je tada vrijedilo 100 $ i koliko je ostalo pola godine poslije. Vidi se samo za zdrave tokene za koje imamo usporedbu. To je mjerenje prošlosti, nije prognoza ni financijski savjet. Upozorenje da se token ne može prodati ostaje.",
   "naslov_en": "What $100 became when Bitcoin reached a new high",
