@@ -103,6 +103,28 @@ def placeholder(mint, sym=""):
             f'font-weight="700" fill="#fff">{t}</text></svg>').encode("utf-8")
 
 
+# ---------- without fetching (25.12.) -------------------------------------------------------------------------------
+def na_disku(mint):
+    """The icon is already on our disk, so showing it starts no fetch (a plain img() of any other mint would)."""
+    try:
+        return bool(MINT.fullmatch(str(mint or ""))) and os.path.isfile(_files(mint)[0])
+    except OSError:
+        return False
+
+
+def znak(mint, sym="", size=28):
+    """A token's sign for a list row: a circle with its initials, and our own icon on top only when it is on the disk.
+    Decoration (the name stands next to it), so screen readers skip it. Never fetches and never makes the browser ask
+    for an icon we would have to fetch."""
+    s = int(size)
+    c = COLORS[int(hashlib.sha1(str(mint).encode()).hexdigest(), 16) % len(COLORS)]
+    pic = img(mint, s, "position:absolute;inset:0;border-radius:50%") if na_disku(mint) else ""
+    return (f'<span class=tkz aria-hidden=true translate=no style="position:relative;display:inline-flex;flex:none;'
+            f'align-items:center;justify-content:center;width:{s}px;height:{s}px;border-radius:50%;background:{c};'
+            f'color:#fff;font-size:{max(9, round(s * .38))}px;font-weight:700;line-height:1;vertical-align:middle">'
+            f'{_initials(sym, mint)}{pic}</span>')
+
+
 # ---------- fetching ------------------------------------------------------------------------------------------------
 def _proxied():
     return bool(urllib.request.getproxies().get("https"))

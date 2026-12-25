@@ -1389,8 +1389,10 @@ def _smart_html(mint, det, now, sym=None):
     n_sm = len((det or {}).get("smart_buyers") or [])
     sub = f"{n_sm} među prvima" if n_sm else (f"{len(rows)} iz registra" if rows else "")
     head = f'<h2 class="ms-h2"><span>Novčanici koje pratimo</span><span class="tkp-h2s">{esc(sub)}</span></h2>' + blok
+    from ui import skokpodaci   # 25.12.: the way down to who bought before the jump (ui/skoktoken.py)
+    dolje = ('<p class="ms-hint"><a class="ms-acc" href="#prije-skoka" style="text-decoration:none">Tko je kupio prije skoka →</a></p>' if skokpodaci.ima(mint, now) else "")
     if not rows:   # with the block above, "nijedan" would contradict its counts (another source): the block alone
-        return head + ("" if blok else R.hint("Nijedan novčanik iz registra nije zabilježen na ovom tokenu."))
+        return head + ("" if blok else R.hint("Nijedan novčanik iz registra nije zabilježen na ovom tokenu.")) + dolje
     rows = sorted(rows, key=lambda x: -(x.get("sol_in") or 0))[:5]
     ws = [x["wallet"] for x in rows]
     proven = set()
@@ -1422,7 +1424,7 @@ def _smart_html(mint, det, now, sym=None):
             what = ROLE.get(x["role"], (x["role"],))[0]
         items.append(R.row(_short_addr(w), reason=R.cat(what, " · ", R.ago(x.get("ts"), now)),
                            value=R.sol(x.get("sol_in"), 2) if x.get("sol_in") else None, sub=hold, href=f"/wallet/{w}"))
-    return head + R.rows(items)
+    return head + R.rows(items) + dolje
 
 
 def _rug_html(top, rug, now, nezdrav=False):
@@ -1837,10 +1839,16 @@ def token(mint, qs):
     except Exception as e:  # noqa: BLE001 - the token page stays up without it
         print(f"trziste: {type(e).__name__}: {e}"[:200])
     b.append(_tsr.vise_app_html("".join(vise), opened, ocjena=not nezdrav))
+    own_ = ""
     try:   # 15.11.: the token page's sections, fresh (tokenstranice/, ui/tokenstranica.py) + link to the public page
-        b.append(_tsr.private_html(mint, qs, tview, bondanje=not _bond, oprez=nezdrav))
+        own_ = _tsr.private_html(mint, qs, tview, bondanje=not _bond, oprez=nezdrav)
     except Exception as e:  # noqa: BLE001 - the token page stays up without them
         print(f"tokenstranica: {type(e).__name__}: {e}"[:200])
+    if not own_:   # 25.12.: a token without a page of its own still shows who bought it before the jump
+        from ui import skoktoken
+        own_ = skoktoken.html(mint)
+        own_ = f'<div class=tps>{_tsr.PRIV_CSS}{own_}</div>' if own_ else ""
+    b.append(own_)
     b.append(("" if small_untracked or nezdrav else quickbuy.buy_sheet(mint, sym, locked)) + "</div>" + TOKEN_JS + _tsr.TK_JS + _tpv.JS)
     # a detail page of about three screens: no row of section chips on top (ui/secnav builds one from 3+ <h2>)
     return sym or short(mint), "".join(b).replace("<h2", '<h2 data-sec=""')

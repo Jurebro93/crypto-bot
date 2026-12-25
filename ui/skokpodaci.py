@@ -1,0 +1,356 @@
+"""Who bought a token before a price jump (or a call) and who sold into it: the read side for the app pages (25.12.2026,
+owner: "gdje mogu vidjeti koji su to voleti za svaki token i jesu li profitabilni").
+
+    token(mint)      the wallets of one token's jumps: counts, and the first `limit` of them with the result on this token
+    novcanik(addr)   one wallet's jumps, one row a token (the wallet page)
+    imena(mints)     {mint: symbol} from every database we already hold
+    ima(mint)        does insajderi.db hold an event of this token (one indexed look-up)
+    dostupno()       can insajderi.db be read right now (to tell "nothing there" from "busy")
+
+APP PAGES ONLY: the answers hold wallet addresses, so nothing public may import this module (tests/test_skoktoken_offline).
+Sources: insajderi.db (i2_events, i2_part, i2_trades) and wallets.db (wallets.stats, wallet_trades). Read-only
+connections with a short wait, no write, no network; a missing or locked database answers None / {}, never an error.
+
+Things that are easy to get wrong here:
+  * the buy window of an event is 7 days (insajderi/store.py pre_days), so neighbouring events of one token hold the SAME
+    buys and sales: sol_in / sol_out are never summed over events (see _result for where a result comes from);
+  * i2_part.lead_s is the time to the next CALL when there is one; "how long before the jump" is t0 - buy_ts;
+  * "oba" = bought before AND sold into the SAME jump. A wallet without such a jump is counted by its newest event, so
+    every wallet is in exactly one group and oba + samo_prije + samo_prodao == ukupno.
+"""
+import heapq
+import os
+import sqlite3
+import time
+
+WAIT_S = 1.5             # a locked database: the page goes on without this section
+PRE_S = 7 * 86400        # insajderi/store.DEFAULT["pre_days"]: how far before t0 an event's buys may lie
+IN_MAX = 500             # values in one IN (...)
+NAMES_MAX = 400
+GROUP = {"oba": 0, "prije": 1, "prodao": 2}
+STATUS = {"plus": 0, "nije": 1, "nista": 1, "minus": 2}
+
+# The queries. CROSS JOIN fixes the join order (SQLite otherwise may start from the million rows of i2_part);
+# the "+" in Q_READ keeps it off i2_trades_mint, which would read every trade of the token.
+Q_EVENTS = "SELECT eid, kind, t0, win_end, n_part FROM i2_events WHERE token = ? AND t0 < ?"
+Q_PART = ("SELECT p.eid, p.wallet, p.buy_ts, p.sol_in, p.sol_out, p.bought_before, p.sold_into FROM i2_events e "
+          "CROSS JOIN i2_part p ON p.eid = e.eid WHERE e.token = ? AND e.t0 < ?")
+Q_STATS = ("SELECT wallet, scored_at, json_extract(stats, '$.closed'), json_extract(stats, '$.closed_pnl_sol') "
+           "FROM wallets WHERE wallet IN ({q}) AND stats IS NOT NULL")
+Q_OTHER = ("SELECT p.wallet, COUNT(DISTINCT e.token) FROM i2_part p CROSS JOIN i2_events e ON e.eid = p.eid "
+           "WHERE p.wallet IN ({q}) AND p.bought_before = 1 AND p.sold_into = 1 AND e.token != ? AND e.t0 < ? "
+           "GROUP BY p.wallet")
+Q_READ = "SELECT wallet, ts, side, sol, tokens FROM i2_trades WHERE wallet IN ({q}) AND +mint = ?"
+Q_OWN = "SELECT wallet, ts, tokens, sol, kind FROM wallet_trades WHERE wallet IN ({q}) AND mint = ?"
+Q_WALLET = ("SELECT e.token, e.symbol, e.t0, {tier}, e.kind, p.buy_ts, p.sol_in, p.sol_out, p.sold_into, e.mcap0, {pmc}, "
+            "e.peak_x, e.peak_ts, p.first_sell_ts, p.bought_before FROM i2_part p CROSS JOIN i2_events e "
+            "ON e.eid = p.eid WHERE p.wallet = ? AND e.t0 < ? ORDER BY e.t0 DESC")
+Q_NAMES = "SELECT token, MAX(symbol) FROM i2_events WHERE token IN ({q}) AND symbol > '' GROUP BY token"
+
+
+def _marks(n):
+    return ",".join("?" * n)
+
+
+def _path(paths, key):
+    if paths is not None:
+        return paths.get(key)
+    if key == "insajderi":
+        from insajderi import store
+        return store.db_path()
+    from ui import data
+    return data.WALLET_DB
+
+
+def _ro(path):
+    """A read-only connection, or None without a (non-empty) file."""
+    try:
+        if not path or not os.path.exists(path) or not os.path.getsize(path):
+            return None
+        return sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=WAIT_S)
+    except (sqlite3.Error, OSError):
+        return None
+
+
+def _run(fn, empty, what):
+    """fn() or `empty`: a page never breaks over this section."""
+    try:
+        return fn()
+    except Exception as e:  # noqa: BLE001 - locked, damaged, an older schema
+        print(f"skokpodaci {what}: {type(e).__name__}: {e}"[:200], flush=True)
+        return empty
+
+
+def dostupno(paths=None):
+    def go():
+        con = _ro(_path(paths, "insajderi"))
+        if con is None:
+            return False
+        try:
+            con.execute("SELECT 1 FROM i2_events LIMIT 1").fetchone()
+            return True
+        finally:
+            con.close()
+    return _run(go, False, "dostupno")
+
+
+def ima(mint, now=None, paths=None):
+    def go():
+        con = _ro(_path(paths, "insajderi"))
+        if con is None:
+            return False
+        try:
+            return con.execute("SELECT 1 FROM i2_events WHERE token = ? AND t0 < ? LIMIT 1",
+                               (mint, int(now or time.time()))).fetchone() is not None
+        finally:
+            con.close()
+    return _run(go, False, "ima")
+
+
+# ---------- one token -----------------------------------------------------------------------------------------------
+
+def _group(evs, meta):
+    """One wallet's rows on this token -> (group, the row that stands for it): its newest event with both a buy before
+    and a sale into it, else its newest event."""
+    both = [r for r in evs if r[4] and r[5]]
+    if both:
+        return "oba", max(both, key=lambda r: meta[r[0]][1])
+    r = max(evs, key=lambda r: meta[r[0]][1])
+    return ("prije" if r[4] else "prodao"), r
+
+
+def _net(evs, meta):
+    """For the ORDER only, never printed: out minus in over events whose windows do not overlap (newest first)."""
+    total, lo = 0.0, None
+    for r in (evs if len(evs) == 1 else sorted(evs, key=lambda r: -meta[r[0]][1])):
+        _kind, t0, end = meta[r[0]]
+        if lo is None or max(end or t0, t0) < lo:
+            total += (r[3] or 0) - (r[2] or 0)
+            lo = t0 - PRE_S
+    return total
+
+
+def _stats(con, wallets):
+    """{wallet: (scored_at, closed, closed_pnl_sol)} of the scored ones."""
+    out = {}
+    for i in range(0, len(wallets), IN_MAX):
+        part = wallets[i:i + IN_MAX]
+        for w, ts, n, pnl in con.execute(Q_STATS.format(q=_marks(len(part))), part):
+            out[w] = (ts, int(n or 0), pnl)
+    return out
+
+
+def _status(st):
+    """The word for the overall result; the same number as "Zarada na zatvorenima" on the wallet page."""
+    if st is None:
+        return "nije"
+    if not st[1]:
+        return "nista"
+    return "plus" if (st[2] or 0) > 0 else "minus"
+
+
+def _position(trades):
+    """wallets.pnl's position of ONE mint from (ts, tokens, sol, kind) rows, or None when an amount is missing."""
+    from wallets import pnl
+    if any(t[1] is None or t[2] is None or t[0] is None for t in trades):
+        return None
+    return pnl.positions([{"mint": "m", "ts": t[0], "tokens": t[1], "sol": t[2], "kind": t[3]} for t in trades]).get("m")
+
+
+def _result(own, read, one, sold=False):
+    """(sol_in, sol_out, result, source, holds) of a wallet on this token, the first that applies:
+    1 its whole saved history (own: wallet_trades of a scored wallet that bought this token)  -> "povijest"
+    2 the trades read around the jumps (read: i2_trades), when a buy and a sale are among them -> "citanje"
+    3 its only event on this token, both sides known (one: (in, out))                          -> "skok"
+    4 nothing: no result, the row keeps the amounts of its event.
+    A position that never sold has no result, only "still holds". sold: we saw it sell into a jump; a saved history
+    without any sale is then older than that sale and says nothing about the result."""
+    if own and any(t[3] == "buy" for t in own) and (not sold or any(t[3] == "sell" for t in own)):
+        p = _position(own)
+        if not p or p["status"] not in ("open", "closed"):   # moved to another wallet: the result is not known here
+            return None
+        holds = "ne" if p["status"] == "closed" else "dio" if p["sells"] else "da"
+        return p["cost"], (p["proceeds"] if p["sells"] else None), (p["realized"] if p["sells"] else None), "povijest", holds
+    if read:
+        kinds = {t[3] for t in read}
+        p = _position(read) if {"buy", "sell"} <= kinds else None
+        if p and p["status"] in ("open", "closed") and p["matched_cost"] > 0:
+            return p["cost"], p["proceeds"], p["realized"], "citanje", None
+    if one and one[0] is not None and one[1] is not None:
+        return one[0], one[1], one[1] - one[0], "skok", None
+    return None
+
+
+def token(mint, now=None, limit=50, paths=None):
+    """The wallets of one token's jumps and calls, None when it has no event (or no database can be read):
+    {skokova, poziva, procitano, ukupno, oba, samo_prije, samo_prodao, redovi: [...], odrezano, ocjene}; ocjene = the
+    scores could be read (False: a row's "nije" only means that we could not look)."""
+    return _run(lambda: _token(mint, int(now or time.time()), int(limit), paths), None, "token")
+
+
+def _token(mint, now, limit, paths):
+    con = _ro(_path(paths, "insajderi"))
+    if con is None:
+        return None
+    try:
+        events = con.execute(Q_EVENTS, (mint, now)).fetchall()
+        if not events:
+            return None
+        meta = {eid: (kind, int(t0), end) for eid, kind, t0, end, _n in events}
+        by, seen = {}, set()
+        for eid, w, buy, si, so, bb, inn in con.execute(Q_PART, (mint, now)):
+            if w and (bb or inn) and eid in meta:
+                seen.add(eid)
+                by.setdefault(w, []).append((eid, buy, si, so, bb, inn))
+        groups = {"oba": [], "prije": [], "prodao": []}
+        for w, evs in by.items():
+            g, r = _group(evs, meta)
+            groups[g].append((w, evs, r))
+        n = {g: len(v) for g, v in groups.items()}
+        cand, left = [], max(0, limit)   # the groups come in order, so a full list never needs the scores of the next one
+        for g, v in groups.items():
+            if left > 0:
+                cand += [(g, *x) for x in v]
+                left -= len(v)
+        stats, ocjene = _scores(paths, [c[1] for c in cand])
+        top = heapq.nsmallest(max(0, limit), ((GROUP[g], STATUS[_status(stats.get(w))], -_net(evs, meta), w, g, r)
+                                              for g, w, evs, r in cand))
+        redovi = _rows(con, paths, mint, now, top, by, meta, stats)
+    finally:
+        con.close()
+    return {"skokova": sum(1 for e in events if e[1] != "call"), "poziva": sum(1 for e in events if e[1] == "call"),
+            "procitano": sum(1 for e in events if e[4] is not None or e[0] in seen),
+            "ukupno": len(by), "oba": n["oba"], "samo_prije": n["prije"], "samo_prodao": n["prodao"],
+            "redovi": redovi, "odrezano": len(redovi) < len(by), "ocjene": ocjene}
+
+
+def _scores(paths, wallets):
+    def go():
+        con = _ro(_path(paths, "wallets"))
+        if con is None:
+            return {}, False
+        try:
+            return _stats(con, wallets), True
+        finally:
+            con.close()
+    return _run(go, ({}, False), "ocjene")
+
+
+def _rows(con, paths, mint, now, top, by, meta, stats):
+    """The shown rows; the per-wallet queries run for these wallets only."""
+    ws = [t[3] for t in top]
+    if not ws:
+        return []
+    q = _marks(len(ws))
+    other = dict(con.execute(Q_OTHER.format(q=q), (*ws, mint, now)))
+    read, own = {}, {}
+    for w, ts, side, sol, tok in con.execute(Q_READ.format(q=q), (*ws, mint)):
+        if side in ("buy", "sell"):
+            s = 1 if side == "buy" else -1
+            read.setdefault(w, []).append((ts, None if tok is None else s * abs(tok), None if sol is None else -s * abs(sol), side))
+    scored = [w for w in ws if w in stats]
+
+    def history():
+        c = _ro(_path(paths, "wallets")) if scored else None
+        if c is None:
+            return
+        try:
+            for w, ts, tok, sol, kind in c.execute(Q_OWN.format(q=_marks(len(scored))), (*scored, mint)):
+                own.setdefault(w, []).append((ts, tok, sol, kind))
+        finally:
+            c.close()
+    _run(history, None, "povijest")
+    out = []
+    for _g, _s, _n, w, vrsta, r in top:
+        eid, buy, si, so, _bb, _inn = r
+        kind, t0, _end = meta[eid]
+        evs, st = by[w], stats.get(w)
+        res = _result(own.get(w), read.get(w), (si, so) if len(evs) == 1 else None,
+                      any(e[5] for e in evs))
+        i, o, net, src, holds = res or (si, so, None, None, None)
+        bought = vrsta != "prodao" and buy
+        out.append({"wallet": w, "vrsta": vrsta, "dogadaj": "call" if kind == "call" else "jump",
+                    "buy_ts": int(buy) if bought else None, "prije_s": max(0, int(t0 - buy)) if bought else None,
+                    "sol_in": i, "sol_out": o, "rez_sol": net, "izvor": src,
+                    "drzi": holds, "drzi_ts": st[0] if holds and st else None, "drugih": int(other.get(w) or 0),
+                    "status": _status(st), "ukupno_sol": st[2] if st and st[1] else None,
+                    "zatvorenih": st[1] if st else None})
+    return out
+
+
+# ---------- one wallet ----------------------------------------------------------------------------------------------
+
+def novcanik(addr, now=None, limit=60, paths=None):
+    """One wallet's jumps, None when insajderi.db never saw it: {tokena_oba, tokena_prije, tokena_prodao, skokovi: [one
+    row a token], odrezano}. The rows carry the keys ui/novkartice._jump and timeline read (lead_s None on purpose:
+    they then count t0 - buy_ts)."""
+    return _run(lambda: _wallet(addr, int(now or time.time()), int(limit), paths), None, "novcanik")
+
+
+def _wallet(addr, now, limit, paths):
+    con = _ro(_path(paths, "insajderi"))
+    if con is None:
+        return None
+    try:
+        have = {r[1] for r in con.execute("PRAGMA table_info(i2_events)")}   # columns added 19.11.
+        sql = Q_WALLET.format(tier="e.tier" if "tier" in have else "NULL", pmc="e.peak_mc" if "peak_mc" in have else "NULL")
+        rows = [r for r in con.execute(sql, (addr, now)) if r[14] or r[8]]
+    finally:
+        con.close()
+    if not rows:
+        return None
+    pick = {}
+    for r in rows:   # newest first
+        both, cur = bool(r[14] and r[8]), pick.get(r[0])
+        if cur is None or (both and cur[0] != "oba"):
+            pick[r[0]] = ("oba" if both else "prije" if r[14] else "prodao", r)
+    n = {g: sum(1 for v, _r in pick.values() if v == g) for g in GROUP}
+    chosen = sorted(pick.values(), key=lambda x: (x[0] != "oba", -(x[1][2] or 0)))
+    skokovi = [{"token": r[0], "symbol": r[1], "t0": r[2], "tier": r[3], "kind": r[4], "vrsta": v,
+                "buy_ts": r[5] if r[14] else None, "lead_s": None, "sol_in": r[6] if r[14] else None, "sol_out": r[7],
+                "sold_into": int(bool(r[8])), "mcap0": r[9], "peak_mc": r[10], "peak_x": r[11], "peak_ts": r[12],
+                "first_sell_ts": r[13]} for v, r in chosen[:max(0, limit)]]
+    return {"tokena_oba": n["oba"], "tokena_prije": n["prije"], "tokena_prodao": n["prodao"],
+            "skokovi": skokovi, "odrezano": len(skokovi) < len(chosen)}
+
+
+# ---------- names ---------------------------------------------------------------------------------------------------
+
+def imena(mints, paths=None):
+    """{mint: symbol} for at most NAMES_MAX mints, first answer wins: the page's own look-up (hype, rug, paper), the
+    jumps, the midcap list, the public coin list. A mint nobody knows is left out."""
+    ms = [m for m in dict.fromkeys(mints or ()) if m][:NAMES_MAX]
+    out = {}
+    if not ms:
+        return out
+
+    def add(rows):
+        for m, s in rows:
+            s = str(s or "").strip().lstrip("$")
+            if s:
+                out.setdefault(m, s)
+
+    def pages():
+        from ui import pages as P
+        add(P._syms_for(ms).items())
+
+    def table(path, sql):
+        left = [m for m in ms if m not in out]
+        con = _ro(path) if left else None
+        if con is None:
+            return
+        try:
+            add(con.execute(sql.format(q=_marks(len(left))), left))
+        finally:
+            con.close()
+
+    def midcap():
+        from ui import midcaplist
+        table(midcaplist.paths().get("midcap"), "SELECT mint, symbol FROM tokens WHERE mint IN ({q})")
+
+    def coins():
+        from ui import coins as K
+        table(K.DB, "SELECT mint, symbol FROM coins WHERE mint IN ({q})")
+    for fn in (pages, lambda: table(_path(paths, "insajderi"), Q_NAMES), midcap, coins):
+        _run(fn, None, "imena")
+    return out
