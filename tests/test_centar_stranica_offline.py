@@ -97,11 +97,20 @@ class Http(UST.Http):
         self.assertEqual(self.post(UI.POSTS[3], "Marko", {"k": "veliki", "u": "0"}, ajax=False)[:2],
                          (303, "/obavijesti?p=1#postavke"))
         self.assertEqual(self.broj("Marko"), (200, 0))
-        self.assertEqual(self.get("/obavijesti", "Marko")[2].count('class="obv-r'), 0)
+        b = self.get("/obavijesti", "Marko")[2]
+        self.assertEqual(b.count('class="obv-r'), 0)
+        self.assertIn("<span class=obv-x data-k=veliki> (isključeno)</span>", b)      # in words, not only in grey
+        self.assertIn("<span class=obv-x data-k=trziste hidden> (isključeno)</span>", b)
         self.post(UI.POSTS[3], "Marko", {"k": "veliki", "u": "1"})
         self.assertEqual(self.broj("Marko"), (200, 3))
         for i in ("", "x", "-1", "9" * 30):
             self.assertEqual(self.post(UI.POSTS[0], "Ana", {"i": i})[0], 503, i)
+
+    def test_a_quiet_influencer_chip_says_what_it_waits_for(self):
+        self.assertIn("Zadnjih dana toga nije bilo", self.get("/obavijesti?k=influenceri", "Marko")[2])
+        self.assertNotIn("Zadnjih dana toga nije bilo", self.get("/obavijesti?k=influenceri", "Ana")[2])
+        self.assertNotIn("Zadnjih dana toga nije bilo", self.get("/obavijesti", "Marko")[2])
+        self.assertIn("There was none in the last days", self.get("/obavijesti?k=influenceri", "Marko", lang="en")[2])
 
     def test_the_switch(self):
         os.environ["OBAVIJESTI_CENTAR"] = "admin"

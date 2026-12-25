@@ -229,7 +229,8 @@ def src_hl_kitovi(now, con, sleep=time.sleep, stream_fn=None):
         try:
             st = C._json(C.HL, body={"type": "clearinghouseState", "user": a})
             pos += positions(st, a)
-            racuni[a] = velike(st)
+            if isinstance(st, dict) and isinstance(st.get("assetPositions"), list):
+                racuni[a] = velike(st)      # any other answer says nothing: not "no positions" (it would read as "closed")
             ok += 1
         except Exception:  # noqa: BLE001 - one account failing does not stop the pass
             errs += 1

@@ -23,6 +23,7 @@ import time
 
 H, D = 3600, 86400
 BTC_PCT = 0.04                                        # a sudden move from this size
+BTC_NAGLO_H = 6                                       # a move that took longer is not called sudden
 BTC_SVJEZE = 6 * H                                    # and its extreme at most this long ago
 KIT_USD = {"BTC": 20e6, "ETH": 20e6, "SOL": 10e6}     # a large position
 KIT_RAZMAK = 13 * H                                   # two readings of one account further apart are not compared
@@ -30,16 +31,22 @@ NOCI = 3                                              # a finding must pass this
 MIN_PRATITELJA = 100_000                              # a macro account counts from here, or with enough scored calls
 MINT = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
 HANDLE = re.compile(r"[A-Za-z0-9_]{1,15}")
-MJ = {"BTC": ("Bitcoin", "Bitcoinu"), "ETH": ("Ethereum", "Ethereumu"), "SOL": ("Solanu", "Solani")}
+MJ = {"BTC": ("Bitcoin", "Bitcoinu", "Bitcoina"), "ETH": ("Ethereum", "Ethereumu", "Ethereuma"),
+      "SOL": ("Solanu", "Solani", "Solane")}
 IME_EN = {"BTC": "Bitcoin", "ETH": "Ethereum", "SOL": "Solana"}
 _MOC = {"t": 0.0, "v": frozenset()}
+_ROK = {"t": None}                                    # until when (monotonic) a read may run; centar.py sets it for each pass
 
 
 def _ro(path):
-    """Read-only, never waiting long: a busy database is asked again in the next pass."""
+    """Read-only, never waiting long: a busy database or a read past the pass's deadline raises, and the source is asked
+    again later."""
     if not path or not os.path.exists(path) or not os.path.getsize(path):
         return None
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=0.3)
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=0.3)
+    if _ROK["t"] is not None:
+        con.set_progress_handler(lambda: 1 if time.monotonic() > (_ROK["t"] or float("inf")) else 0, 2000)
+    return con
 
 
 def _jedan(sql, args, path):
@@ -126,12 +133,16 @@ def btc(now):
     zn, sati = 1 if mv["sign"] > 0 else -1, max(1, round((mv["t1"] - mv["t0"]) / H) + 1)
     x = round(100 * abs(mv["pct"]), 1)
     zhr, zen = UZROK.get((d.get("kind"), zn), ("", ""))
-    broj = f"{x:g}"
-    hr = (f"Bitcoin je naglo {'porastao' if zn > 0 else 'pao'} {broj.replace('.', ',')}\u00a0% u {sati} "
+    broj, naglo = f"{x:g}", sati <= BTC_NAGLO_H
+    vraceno = mv.get("kept") is not None and mv["kept"] < 0.5
+    if vraceno:
+        zhr, zen = zhr + ", ali više od pola toga već se vratilo", zen + ", but more than half of it is already undone"
+    hr = (f"Bitcoin je {'naglo ' if naglo else ''}{'porastao' if zn > 0 else 'pao'} {broj.replace('.', ',')}\u00a0% u {sati} "
           f"{oblik(sati, 'sat', 'sata', 'sati')}{zhr}.")
-    en = f"Bitcoin {'jumped' if zn > 0 else 'dropped'} {broj}% in {sati} hour{'' if sati == 1 else 's'}{zen}."
+    en = (f"Bitcoin {('jumped' if zn > 0 else 'dropped') if naglo else 'rose' if zn > 0 else 'fell'} {broj}% in {sati} "
+          f"hour{'' if sati == 1 else 's'}{zen}.")
     s = "up" if zn > 0 else "down"
-    return {"kand": [kand("btc", "trziste", f"btc:{s}:{int(mv['t1'])}:{d.get('kind')}:{x}", f"btc:{s}", mv["t1"] + H, hr, en,
+    return {"kand": [kand("btc", "trziste", f"btc:{s}:{int(mv['t1'])}:{d.get('kind')}:{x}{':v' if vraceno else ''}", f"btc:{s}", mv["t1"] + H, hr, en,
                           "/pregled", x=x)]}
 
 
@@ -161,6 +172,8 @@ def zak(now):
 
 
 # ---------- big players -------------------------------------------------------------------------------------------------
+
+STRANA = {True: ("long", "rast", "rise"), False: ("short", "pad", "fall")}
 
 def kit_zig():
     from makrosit import kitovi
@@ -192,26 +205,48 @@ def kit(now):
             u_hr, u_en = MJ[c], IME_EN[c]
             if abs(s) >= prag and abs(b) < prag / 4:
                 n, m = _mil(abs(s))
-                st, r_hr, r_en = ("long", "rast", "rise") if s > 0 else ("short", "pad", "fall")
-                hr = f"Jedan od najvećih računa na Hyperliquidu otvorio je {st} na {u_hr[0]} od oko {m}, znači kladi se na {r_hr}."
-                en = f"One of the largest Hyperliquid accounts opened a {u_en} {st} of about ${n} million, a bet on a {r_en}."
+                st, r_hr, r_en = STRANA[s > 0]
+                if b * s > 0:                          # it had a smaller one on the same side
+                    sto = "raste"
+                    hr = f"Jedan od najvećih računa na Hyperliquidu jako je povećao {st} na {u_hr[0]}, sada na oko {m}, znači kladi se na {r_hr}."
+                    en = f"One of the largest Hyperliquid accounts greatly increased its {u_en} {st} to about ${n} million, a bet on a {r_en}."
+                else:
+                    sto = "otvara"
+                    hr = f"Jedan od najvećih računa na Hyperliquidu otvorio je {st} na {u_hr[0]} od oko {m}, znači kladi se na {r_hr}."
+                    en = f"One of the largest Hyperliquid accounts opened a {u_en} {st} of about ${n} million, a bet on a {r_en}."
             elif abs(s) >= prag and b * s < 0:
                 n, m = _mil(abs(s))
-                st, pr_hr, pr_en = ("long", "pad", "fall") if s > 0 else ("short", "rast", "rise")
+                sto, st, (_x, pr_hr, pr_en) = "okreće", STRANA[s > 0][0], STRANA[s < 0]
                 hr = (f"Jedan od najvećih računa na Hyperliquidu promijenio je stranu na {u_hr[1]}: prije se kladio na {pr_hr}, a sada "
                       f"drži {st} od oko {m}.")
                 en = (f"One of the largest Hyperliquid accounts switched sides on {u_en}: it was betting on a {pr_en} and now "
                       f"holds a {st} of about ${n} million.")
             elif abs(b) >= prag and not s:
                 n, m = _mil(abs(b))
-                st = "long" if b > 0 else "short"
-                hr = f"Jedan od najvećih računa na Hyperliquidu zatvorio je {st} na {u_hr[0]} od oko {m}."
-                en = f"One of the largest Hyperliquid accounts closed its {u_en} {st} of about ${n} million."
+                sto, (st, r_hr, r_en) = "zatvara", STRANA[b > 0]
+                hr = f"Jedan od najvećih računa na Hyperliquidu zatvorio je {st} na {u_hr[0]} od oko {m}, znači više se ne kladi na {r_hr}."
+                en = f"One of the largest Hyperliquid accounts closed its {u_en} {st} of about ${n} million, so it no longer bets on a {r_en}."
             else:
                 continue
             out.append(kand("kit", "veliki", f"kit:{a}:{c}:{int(zadnja['ts'])}", f"kit:{a}:{c}", zadnja["ts"], hr, en,
-                            "/macro-situation#kitovi", coin=c, m=n))
+                            "/macro-situation#kitovi", coin=c, m=n, sto=sto, st=st))
     return {"kand": sorted(out, key=lambda k: -k["data"]["m"])}
+
+
+def kit_tekst(star, k):
+    """(hr, en) of a row after one more change of the same account on the same coin within a day: how it stands now."""
+    d, a = k["data"], "Jedan od najvećih računa na Hyperliquidu"
+    c, b, (_n, m) = MJ[d["coin"]][0], IME_EN[d["coin"]], _mil(d["m"] * 1e6)
+    st, r_hr, r_en = STRANA[d["st"] == "long"]
+    if d["sto"] == "zatvara":
+        if star["n"] == 1 and star["data"].get("sto") == "otvara" and star["data"].get("st") == st:
+            return (f"{a} otvorio je pa unutar jednog dana zatvorio {st} na {c} od oko {m}.",
+                    f"One of the largest Hyperliquid accounts opened and within a day closed a {b} {st} of about ${d['m']} million.")
+        return (f"{a} više je puta unutar jednog dana mijenjao okladu na {c}, a sada ju je zatvorio.",
+                f"One of the largest Hyperliquid accounts changed its {b} bet several times within a day and has now closed it.")
+    return (f"{a} više je puta unutar jednog dana mijenjao okladu na {c}, a sada drži {st} od oko {m}, znači kladi se na {r_hr}.",
+            f"One of the largest Hyperliquid accounts changed its {b} bet several times within a day and now holds a {st} of about "
+            f"${d['m']} million, a bet on a {r_en}.")
 
 
 # ---------- influencers -------------------------------------------------------------------------------------------------
@@ -243,19 +278,21 @@ def _pratitelji(con):
 
 def smiju_van(mints):
     """The tokens among these a notification may name: only while the health rule works and says nothing against them
-    (unhealthy, not looked at yet or an unreadable database = no)."""
+    (unhealthy, not looked at yet or no database = no). A busy or unreadable database raises: the source is read again later.
+    Everything is read in one short read transaction, so the answer cannot be half of one state."""
     from kvaliteta import zdravlje
     from veliki import midcap
     mints = list(mints)
-    con = midcap.ro() if mints else None
+    con = _ro(midcap.db_path()) if mints else None
     if con is None:
         return set()
     try:
-        if not zdravlje.radi(con):
+        con.execute("BEGIN")
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='zdravlje_kv'").fetchone() is None or not zdravlje.radi(con):
             return set()
+        return set(mints) - set(zdravlje.skriveni_iz(con, mints))
     finally:
         con.close()
-    return set(mints) - set(zdravlje.skriveni(mints))
 
 
 def pozivi(now, lcon):
@@ -288,7 +325,7 @@ def pozivi(now, lcon):
             out.append(kand("poziv", "influenceri", kljuc, grupa, ts,
                             f"@{h}, jedan od influencera s najboljim izmjerenim pozivima, spomenuo je {sym}.",
                             f"@{h}, one of the influencers with the best measured calls, mentioned {sym}.", href, sym=sym))
-            continue
+        # also of a top one: a follower gets his own row, and centar.py leaves the shared one with the same key out for him
         for user, od in prate.get(h.lower(), ()):
             if ts > od:
                 out.append(kand("poziv_moj", "influenceri", kljuc, grupa, ts,
@@ -302,7 +339,9 @@ def promjena_zig():
 
 
 def promjene(now):
-    """A macro influencer whose newest view points the other way than the one before (makroinf/mood.flips)."""
+    """A macro influencer whose newest view points the other way than the one before (makroinf/mood.flips, which repeats a
+    flip for a week with the newest post's id and drops it when he turns back). centar.py tells a direction once, and takes
+    out of the visible row what is no longer in "stoji"."""
     from kol import shillers
     from makroinf import rules
     con = _ro(_mi())
@@ -312,25 +351,46 @@ def promjene(now):
         r = con.execute("SELECT value FROM kv WHERE key='raspolozenje'").fetchone()
         if not r:
             return None
-        out = []
+        out, stoji = [], set()
         for p in json.loads(r[0]).get("promjene") or []:
             h, zn = p["h"], rules.SIGN.get(p["sada"], 0)
-            if p["asset"] not in MJ or not zn or now - p["sada_ts"] > 2 * D or not HANDLE.fullmatch(h) or shillers.is_shill(h):
+            if p["asset"] not in MJ or not zn or not HANDLE.fullmatch(h) or shillers.is_shill(h):
                 continue
+            stoji.add((h, p["asset"], zn))
             s = con.execute("SELECT data FROM scores WHERE handle=?", (h,)).fetchone()
             f = con.execute("SELECT followers FROM accounts WHERE handle=?", (h,)).fetchone()
             ep = ((json.loads(s[0] or "{}") if s else {}).get("prediktivno") or {}).get("n_epizoda") or 0
             if ep < rules.LOCKED["min_episodes"] and ((f and f[0]) or 0) < MIN_PRATITELJA:
                 continue
-            a, b = ("pad", "rast") if zn > 0 else ("rast", "pad")
-            c, d = ("fall", "rise") if zn > 0 else ("rise", "fall")
-            out.append(kand("promjena", "influenceri", f"prom:{h.lower()}:{p['asset']}:{p['sada_id']}", "prom", p["sada_ts"],
-                            f"Influencer @{h} promijenio je mišljenje o {MJ[p['asset']][1]}: prije je očekivao {a}, a sada {b}.",
-                            f"@{h} changed their mind on {IME_EN[p['asset']]}: from expecting a {c} to expecting a {d}.",
-                            f"/kol-makro/{h}", ime=h))
-        return {"kand": out}
+            hr, en, href = promjena_tekst([[h, p["asset"], zn]])
+            out.append(kand("promjena", "influenceri", f"prom:{h.lower()}:{p['asset']}:{zn}:{p['sada_id']}", "prom", p["sada_ts"],
+                            hr, en, href, tko=[[h, p["asset"], zn]]))
+        return {"kand": out, "stoji": stoji}
     finally:
         con.close()
+
+
+def promjena_tekst(tko):
+    """(hr, en, link) of one row about [[handle, asset, +1 or -1 now]], each change with its coin and direction."""
+    ljudi = list(dict.fromkeys(h for h, _a, _z in tko))
+    s_hr, s_en = {1: "rast", -1: "pad"}, {1: "rise", -1: "fall"}
+    if len(tko) == 1:
+        h, a, z = tko[0]
+        return (f"Influencer @{h} promijenio je mišljenje o {MJ[a][1]}: prije je očekivao {s_hr[-z]}, a sada {s_hr[z]}.",
+                f"@{h} changed their mind on {IME_EN[a]}: from expecting a {s_en[-z]} to expecting a {s_en[z]}.", f"/kol-makro/{h}")
+    if len(ljudi) == 1:
+        hr, en = [f"{s_hr[z]} {MJ[a][2]}" for _h, a, z in tko], [f"{IME_EN[a]} to {s_en[z]}" for _h, a, z in tko]
+        return (f"Influencer @{ljudi[0]} promijenio je mišljenje: sada očekuje {', '.join(hr[:-1])} i {hr[-1]}.",
+                f"@{ljudi[0]} changed their mind and now expects {', '.join(en[:-1])} and {en[-1]}.", f"/kol-makro/{ljudi[0]}")
+    n, jos = len(ljudi), len(tko) - 3
+    hr = [f"@{h} {'' if i else 'sada očekuje '}{s_hr[z]} {MJ[a][2]}" for i, (h, a, z) in enumerate(tko[:3])]
+    en = [f"@{h} {'' if i else 'now '}expects {IME_EN[a]} to {s_en[z]}" for i, (h, a, z) in enumerate(tko[:3])]
+    if jos > 0:
+        hr, en = ", ".join(hr) + f" i još {jos}", ", ".join(en) + f" and {jos} more"
+    else:
+        hr, en = ", ".join(hr[:-1]) + ", a " + hr[-1], ", ".join(en[:-1]) + " and " + en[-1]
+    return (f"{n} influencera {oblik(n, 'promijenio je', 'promijenila su', 'promijenilo je')} mišljenje: {hr}.",
+            f"{n} influencers changed their mind: {en}.", "/kol#makro")
 
 
 # ---------- findings ----------------------------------------------------------------------------------------------------
@@ -386,10 +446,13 @@ def korel(now):
     return {"kand": out, "zivi": {"nal:korel:": {f"nal:korel:{k}:{s}" for k, s in noci[0]}}}
 
 
-ZNAK = {"fund": ("toga koliko se ljudi kladi na rast", "how many people bet on a rise"),
-        "vol": ("količine trgovanja", "how much is traded"), "fng": ("straha i pohlepe na tržištu", "fear and greed in the market"),
-        "dd": ("dubine pada", "how deep the fall is"), "m2": ("količine novca u SAD-u", "the amount of money in the US"),
-        "inf": ("raspoloženja makro influencera", "the mood of macro influencers")}
+# what a HIGHER value of the sign means (makrosit/odbijanje: "dd" is negative, so higher = a smaller fall)
+ZNAK = {"fund": ("kad se više ljudi kladi na rast", "when more people bet on a rise"),
+        "vol": ("kad se trguje više nego inače", "when trading is busier than usual"),
+        "fng": ("kad je na tržištu manje straha", "when there is less fear in the market"),
+        "dd": ("kad je pad manji", "when the fall is smaller"),
+        "m2": ("kad količina novca u SAD-u brže raste", "when the amount of money in the US grows faster"),
+        "inf": ("kad su makro influenceri optimističniji", "when macro influencers are more optimistic")}
 
 
 def odbijanje(now):
@@ -397,14 +460,14 @@ def odbijanje(now):
     rows = _snap("odbijanje", NOCI)
     if len(rows) < NOCI:
         return None
-    noci = [{(c, f) for c, x in (d.get("coins") or {}).items() for f, v in (x.get("feats") or {}).items() if v.get("robust")}
-            for _t, d in rows]
-    out = [kand("nalaz", "nalazi", f"nal:odb:{c}:{f}", None, rows[0][0],
-                f"Novi provjereni nalaz: u našim podacima postoji veza između {ZNAK[f][0]} i toga hoće li se {IME_HR[c]} odbiti nakon pada.",
-                f"New checked finding: in our data there is a link between {ZNAK[f][1]} and whether {IME_EN[c]} bounces after a fall.",
+    noci = [{(c, f, 1 if v["rho"] > 0 else -1) for c, x in (d.get("coins") or {}).items() for f, v in (x.get("feats") or {}).items()
+             if v.get("robust") and v.get("rho")} for _t, d in rows]
+    out = [kand("nalaz", "nalazi", f"nal:odb:{c}:{f}:{z}", None, rows[0][0],
+                f"Novi provjereni nalaz: nakon većeg pada {IME_HR[c]} se {'češće' if z > 0 else 'rjeđe'} odbije prema gore {ZNAK[f][0]}.",
+                f"New checked finding: after a bigger fall {IME_EN[c]} bounces back {'more' if z > 0 else 'less'} often {ZNAK[f][1]}.",
                 "/macro-situation#g-odb")
-           for c, f in sorted(set.intersection(*noci)) if f in ZNAK and c in IME_HR]
-    return {"kand": out, "zivi": {"nal:odb:": {f"nal:odb:{c}:{f}" for c, f in noci[0]}}}
+           for c, f, z in sorted(set.intersection(*noci)) if f in ZNAK and c in IME_HR]
+    return {"kand": out, "zivi": {"nal:odb:": {f"nal:odb:{c}:{f}:{z}" for c, f, z in noci[0]}}}
 
 
 IME_HR = {"BTC": "Bitcoin", "ETH": "Ethereum"}
@@ -441,10 +504,10 @@ def nalaz_inf(now, niz):
     else:
         n = {h: min(NOCI, niz["n"].get(h, 0) + 1) for h in ok}
     out = [kand("nalaz", "nalazi", f"nal:inf:{h.lower()}", None, zig,
-                f"Novi provjereni nalaz: tko je odmah ušao na pozive influencera @{h} i izašao unutar jednog sata, u našem je "
-                f"mjerenju bio u plusu i nakon troškova.",
-                f"New checked finding: getting in right after the calls of @{h} and out within an hour was in profit in our "
-                f"measurement, even after costs.", f"/kol/{h}") for h in ok if n.get(h, 0) >= NOCI]
+                f"Novi provjereni nalaz: ulaz odmah nakon poziva influencera @{h} bio je u prosjeku u plusu nakon troškova, ali samo uz "
+                f"unaprijed određeno pravilo kad se izlazi.",
+                f"New checked finding: getting in right after the calls of @{h} was in profit on average after costs, but only with "
+                f"an exit rule set in advance.", f"/kol/{h}") for h in ok if n.get(h, 0) >= NOCI]
     return {"kand": out, "zivi": {"nal:inf:": {f"nal:inf:{h.lower()}" for h in ok}}, "niz": {"ts": zig, "n": n}}
 
 
@@ -475,11 +538,12 @@ def tokeni(now, con):
         sim = simbol(sim)
         if not sim or mint not in zdravi and not (izvor == "likv" and LIKVIDNOST_I_NEZDRAVIH):
             continue
-        hr, en = {"povratak": (f"Cijena tokena {sim}, koji pratiš, vratila se u svoj raspon.",
-                               f"The price of {sim}, which you follow, is back in its range."),
+        hr, en = {"povratak": (f"Cijena tokena {sim}, koji pratiš, vratila se među granice u kojima se obično kreće.",
+                               f"The price of {sim}, which you follow, is back between the limits it usually moves in."),
                   "likv": (f"Iz tokena {sim}, koji pratiš, naglo je otišao velik dio novca za trgovanje, pa ga je teže prodati.",
                            f"A large part of the trading money left {sim}, which you follow, so it is harder to sell.")}.get(
-            vrsta, (f"Token {sim}, koji pratiš, dobio je novi raspon cijene.", f"{sim}, which you follow, has a new price range."))
+            vrsta, (f"Cijena tokena {sim}, koji pratiš, sada se kreće između novih granica.",
+                    f"The price of {sim}, which you follow, now moves between new limits."))
         out.append(kand("token", "moji", f"{izvor}:{i}", None, ts, hr, en, f"/token/{mint}", user=user))
     return {"kand": out}
 
@@ -498,8 +562,8 @@ def novcanici(now):
         if len({k[0] for k in kup}) >= 2 and MINT.fullmatch(t["token"]) and simbol(t["simbol"]):
             nadeno.append((t["token"], simbol(t["simbol"]), max(k[1] for k in kup)))
     zdravi = smiju_van({x[0] for x in nadeno})
-    return {"kand": [kand("nov", "moji", f"nov:{m}", None, ts, f"Dva ili više novčanika s našeg popisa u zadnja 24 sata kupila su {s}.",
-                          f"Two or more wallets on our list bought {s} in the last 24 hours.", f"/token/{m}")
+    return {"kand": [kand("nov", "moji", f"nov:{m}", None, ts, f"Dva ili više novčanika s našeg popisa unutar jednog dana kupila su {s}.",
+                          f"Two or more wallets on our list bought {s} within one day.", f"/token/{m}")
                      for m, s, ts in nadeno if m in zdravi]}
 
 

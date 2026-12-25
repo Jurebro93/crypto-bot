@@ -8,7 +8,8 @@ Writer (the step "centar" of upozorenja.tick, every 10 minutes, league.db's only
   One event is one row for good (UNIQUE (user, kljuc)): shown, or recorded with istek=0 when it must not be shown. That
   covers the silent first run of every source (upoz_kv centar_sjeme), an event told too late, one merged into a row that
   is already there and one over the day's limit. A restart therefore repeats nothing.
-  A merged event changes the text of the row but not its id: the bell does not ring again.
+  A merged event changes the text of the row but not its id: the bell does not ring again. A row about an opinion that no
+  longer holds is changed or taken off the page, never left to say the opposite.
 
 Readers (ui/centar.py): broj, lista, postavke; the four forms: vidio, procitaj, procitaj_sve, postavi.
 """
@@ -37,6 +38,10 @@ NIZ = "centar_nalaz_inf"
 _ZIG = {}                             # source -> the stamp of its last finished reading (memory only)
 _BROJ = {}                            # lower-case user -> (monotonic, count)
 _LOG = {}                             # source -> monotonic time of its last error line
+_OD = {"ime": None}                   # the source the next pass starts with, when the last one ran out of time before it
+PROM_ISTO = 8 * D                     # the source repeats one change of mind for a week: the same direction again is not news
+# a follower's own row about a call replaces the shared one with the same key (upoz_vijest v; arguments: user, now)
+BEZ_DVOJNIKA = ("(v.user != '' OR NOT EXISTS (SELECT 1 FROM upoz_vijest m WHERE m.user=? AND m.kljuc=v.kljuc AND m.istek > ?))")
 
 
 def dan(ts):
@@ -52,30 +57,24 @@ def _spoji(red, k):
     if v == "btc":
         return {"hr": k["hr"], "en": k["en"], "data": k["data"], "n": n} if k["data"]["x"] >= d.get("x", 0) else None
     if v == "kit":
-        c = k["data"]["coin"]
-        return {"n": n, "hr": f"Jedan od najvećih računa na Hyperliquidu u kratkom je vremenu više puta mijenjao okladu na {izvori.MJ[c][0]}.",
-                "en": f"One of the largest Hyperliquid accounts changed its {izvori.IME_EN[c]} bet several times in a short time."}
+        hr, en = izvori.kit_tekst(red, k)
+        return {"n": n, "hr": hr, "en": en, "data": k["data"]}
+    if v == "zak":
+        g = k["data"]["lean"] == "up"
+        return {"n": n, "data": k["data"], "hr": f"Naš zaključak za Bitcoin promijenio se više puta unutar jednog dana: sada više "
+                f"znakova pokazuje prema {'gore' if g else 'dolje'}.",
+                "en": f"Our Bitcoin conclusion changed more than once within a day: more signs now point {'up' if g else 'down'}."}
     if v == "poziv":
         s = k["data"]["sym"]
-        return {"n": n, "hr": f"{n} influencera u zadnja 24 sata spomenula su {s}." if n in (2, 3, 4) else
-                f"{n} influencera u zadnja 24 sata spomenulo je {s}.", "en": f"{n} influencers mentioned {s} in the last 24 hours."}
+        return {"n": n, "hr": f"{n} influencera unutar jednog dana {izvori.oblik(n, 'spomenuo je', 'spomenula su', 'spomenulo je')} {s}.",
+                "en": f"{n} influencers mentioned {s} within one day."}
     if v == "poziv_moj":
         s = k["data"]["sym"]
         return {"n": n, "hr": f"Više influencera koje pratiš objavilo je poziv za {s}.",
                 "en": f"Several influencers you follow posted a call on {s}."}
     if v == "promjena":
-        imena = d.get("imena") or [d.get("ime")]
-        if k["data"]["ime"] in imena:
-            return None
-        imena = imena + [k["data"]["ime"]]
-        m = len(imena)
-        ab = (f"@{imena[0]}", f"@{imena[1]}")
-        if m == 2:
-            hr, en = f"{ab[0]} i {ab[1]} promijenili su mišljenje o tržištu.", f"{ab[0]} and {ab[1]} changed their view of the market."
-        else:
-            hr = f"{m} influencera {'promijenila su' if m in (3, 4) else 'promijenilo je'} mišljenje o tržištu, među njima {ab[0]} i {ab[1]}."
-            en = f"{m} influencers changed their view of the market, among them {ab[0]} and {ab[1]}."
-        return {"n": m, "hr": hr, "en": en, "data": {"imena": imena}, "href": "/kol#makro"}
+        (tko,), stari = k["data"]["tko"], d["tko"]
+        return _promjena_red([x for x in stari if x[:2] != tko[:2]] + [tko])
     if v == "novo":
         jos = n - 1
         e = k["data"]["n_en"]
@@ -85,16 +84,26 @@ def _spoji(red, k):
     return None
 
 
+def _promjena_red(tko):
+    hr, en, href = izvori.promjena_tekst(tko)
+    return {"n": len(tko), "hr": hr, "en": en, "href": href, "data": {"tko": tko}}
+
+
 def _svi_izvori(con, now, rok):
     """[(name, answer, stamp)] of the sources that changed since their last finished reading, and whether time was enough
-    for all of them. A source that fails says so once an hour and stops nobody else."""
+    for all of them; the next pass goes on where this one stopped, so a slow source cannot keep the later ones waiting for
+    good. A source that fails or reads past the deadline says so once an hour and stops nobody else."""
     import upozorenja
     uz = upozorenja.nacin() != "off"
-    out = []
-    for ime, (zig_fn, fn) in izvori.IZVORI.items():
+    imena, out = list(izvori.IZVORI), []
+    od, _OD["ime"] = imena.index(_OD["ime"]) if _OD["ime"] in imena else 0, None
+    izvori._ROK["t"] = None if rok is None else rok - 0.2
+    for ime in imena[od:]:
+        zig_fn, fn = izvori.IZVORI[ime]
         if ime in izvori.SAMO_UZ_UPOZORENJA and not uz:
             continue
         if rok is not None and time.monotonic() > rok - 0.3:
+            _OD["ime"] = ime
             return out, False
         try:
             zig = zig_fn() if zig_fn else None
@@ -112,8 +121,9 @@ def _svi_izvori(con, now, rok):
 
 
 def pripremi(con, now, rok=None):
-    """(plan, did every source get its turn). plan: [("novi", row) | ("spoji", id, fields) | ("kraj", id) | ("kv", k, v)]."""
+    """(plan, did every source get its turn). plan: [("novi", row) | ("spoji", id, fields) | ("kraj", id, istek) | ("kv", k, v)]."""
     nadeno, cijelo = _svi_izvori(con, now, rok)
+    izvori._ROK["t"] = None
     if not nadeno:
         return [], cijelo
     sjeme = store.kv_get(con, SJEME, {}) or {}
@@ -127,6 +137,8 @@ def pripremi(con, now, rok=None):
         prvi, ceka = ime not in sjeme, bool(r.get("ceka"))
         odgodeno = False
         poslano = set()                                # the keys handled in this pass
+        if "stoji" in r:
+            plan += _vise_ne_stoji(con, r["stoji"], now, novi_redovi, broj)
         for k in sorted(r["kand"], key=lambda k: k["ts"]) if ime != "kit" else r["kand"]:
             user = k["user"]
             kljuc = (user.lower(), k["kljuc"])
@@ -135,14 +147,16 @@ def pripremi(con, now, rok=None):
                 continue
             if k["vrsta"] == "zak":
                 z = con.execute("SELECT data FROM upoz_vijest WHERE vrsta='zak' ORDER BY id DESC LIMIT 1").fetchone()
-                if z and json.loads(z[0]).get("lean") == k["data"]["lean"]:
+                if z and json.loads(z[0]).get("lean") == k["data"]["lean"] or not prvi and now - k["ts"] > D:
                     continue
+            if k["vrsta"] == "promjena" and _isti_smjer(con, k, now):
+                continue
             red = {**{x: k[x] for x in ("kat", "vrsta", "user", "kljuc", "skupina", "hr", "en", "href", "data")},
                    "ts": now, "dan": danas, "n": 1, "istek": 0}
             tiho = (prvi and ime != "novo") or now - k["ts"] > KASNO.get(k["vrsta"], D)
             if not tiho and k["skupina"]:
                 star = novi_redovi.get((user.lower(), k["skupina"])) or _skupina(con, user, k, now)
-                if star:
+                if star and not any(p[0] == "kraj" and p[1] == star.get("id") for p in plan):
                     f = _spoji(star, k)
                     if f:
                         star.update(f)
@@ -155,8 +169,11 @@ def pripremi(con, now, rok=None):
                 u = user.lower()
                 ukupno = sum(n for (x, v), n in broj.items() if x == u and v != "nov")
                 if broj[u, k["vrsta"]] >= STROP[k["vrsta"]] or k["vrsta"] != "nov" and ukupno >= (STROP_MOJI if u else STROP_SVI):
-                    if k["vrsta"] == "nalaz":          # rare and said once for good: it waits for tomorrow
+                    if k["vrsta"] in ("nalaz", "zak"):    # rare and said once for good, or our own view: it waits for tomorrow
                         odgodeno = True
+                        if k["vrsta"] == "zak":           # and yesterday's row no longer says the opposite
+                            plan += [("kraj", i, now) for i, in con.execute(
+                                "SELECT id FROM upoz_vijest WHERE user='' AND istek > ? AND vrsta='zak'", (now,))]
                         continue
                 else:
                     red["istek"] = now + TRAJE[k["kat"]]
@@ -166,7 +183,7 @@ def pripremi(con, now, rok=None):
             poslano.add(kljuc)
             plan.append(("novi", red))
         for pre, zivi in (r.get("zivi") or {}).items():    # a finding that no longer passes leaves the page quietly
-            plan += [("kraj", i) for i, kl in con.execute("SELECT id, kljuc FROM upoz_vijest WHERE user='' AND istek > ? AND "
+            plan += [("kraj", i, now) for i, kl in con.execute("SELECT id, kljuc FROM upoz_vijest WHERE user='' AND istek > ? AND "
                                                           "vrsta='nalaz'", (now,)) if kl.startswith(pre) and kl not in zivi]
         if "niz" in r and r["niz"] != store.kv_get(con, NIZ):
             plan.append(("kv", NIZ, r["niz"]))
@@ -177,6 +194,35 @@ def pripremi(con, now, rok=None):
     if novo_sjeme != sjeme:
         plan.append(("kv", SJEME, novo_sjeme))
     return plan, cijelo
+
+
+def _isti_smjer(con, k, now):
+    """Was this change of mind (the same person, coin and direction) recorded in the last days? Any post of his after it
+    comes with a new id."""
+    osoba, smjer, _objava = k["kljuc"].rsplit(":", 2)
+    r = con.execute("SELECT kljuc FROM upoz_vijest WHERE user='' AND kljuc >= ? AND kljuc < ? AND ts > ? ORDER BY id DESC LIMIT 1",
+                    (osoba + ":", osoba + ";", now - PROM_ISTO)).fetchone()
+    return bool(r) and r[0].rsplit(":", 2)[1] == smjer
+
+
+def _vise_ne_stoji(con, stoji, now, novi_redovi, broj):
+    """The visible rows about changed minds without the people who have turned back since: rewritten, or off the page when
+    nobody is left. A rewritten row of the last day is handed on, so that a later change joins it."""
+    plan = []
+    for i, ts, n, hr, en, data, href in con.execute("SELECT id, ts, n, hr, en, data, href FROM upoz_vijest WHERE user='' AND istek > ? "
+                                                    "AND vrsta='promjena' ORDER BY id", (now,)).fetchall():
+        d = json.loads(data)
+        tko = [x for x in d["tko"] if tuple(x) in stoji]
+        if not tko:
+            plan.append(("kraj", i, 0))                # 0: it does not use up the day either
+            if dan(ts) == dan(now):
+                broj["", "promjena"] -= 1
+        elif tko != d["tko"]:
+            red = {"id": i, "n": n, "hr": hr, "en": en, "data": d, "href": href, **_promjena_red(tko)}
+            plan.append(("spoji", i, red))
+            if ts > now - D:
+                novi_redovi["", "prom"] = red
+    return plan
 
 
 def _skupina(con, user, k, now):
@@ -202,7 +248,7 @@ def upisi(con, plan):
             con.execute("UPDATE upoz_vijest SET n=?, hr=?, en=?, href=?, data=? WHERE id=?",
                         (r["n"], r["hr"], r["en"], r["href"], json.dumps(r["data"], ensure_ascii=False), p[1]))
         elif p[0] == "kraj":
-            con.execute("UPDATE upoz_vijest SET istek=? WHERE id=?", (int(time.time()), p[1]))
+            con.execute("UPDATE upoz_vijest SET istek=? WHERE id=?", (p[2], p[1]))
         else:
             store.kv_put(con, p[1], p[2])
     if n:
@@ -247,8 +293,8 @@ def broj(user, now=None):
         if not store.has(con, "upoz_postavke"):
             return 0
         off, (od, _p) = postavke(con, user), _stanje(con, user, now)
-        redovi = con.execute("SELECT kat, vrsta FROM upoz_vijest WHERE user IN ('', ?) AND istek > ? AND id > ?",
-                             (user, now, od)).fetchall()
+        redovi = con.execute(f"SELECT kat, vrsta FROM upoz_vijest v WHERE user IN ('', ?) AND istek > ? AND id > ? AND {BEZ_DVOJNIKA}",
+                             (user, now, od, user, now)).fetchall()
         nov = any(v == "nov" for _k, v in redovi) and _moje(user)
         n = min(10, sum(1 for kat, v in redovi if kat not in off and (v != "nov" or nov)))
     except sqlite3.Error:
@@ -281,8 +327,8 @@ def lista(user, kat=None, prije=None, now=None):
         rows = con.execute(
             "SELECT id, ts, kat, vrsta, hr, en, href, EXISTS (SELECT 1 FROM upoz_procitano p WHERE p.user=? AND p.vijest=v.id) "
             f"FROM upoz_vijest v WHERE user IN ('', ?) AND istek > ? AND id < ? AND kat IN ({','.join('?' * len(kats))}) "
-            + ("" if out["moje"] else "AND vrsta != 'nov' ") + "ORDER BY id DESC LIMIT ?",
-            (user, user, now, prije or 1 << 62, *kats, STR + 1)).fetchall()
+            + ("" if out["moje"] else "AND vrsta != 'nov' ") + f"AND {BEZ_DVOJNIKA} ORDER BY id DESC LIMIT ?",
+            (user, user, now, prije or 1 << 62, *kats, user, now, STR + 1)).fetchall()
     finally:
         con.close()
     out["redovi"] = [dict(id=r[0], ts=r[1], kat=r[2], vrsta=r[3], hr=r[4], en=r[5], href=r[6], novo=r[0] > od and not r[7])

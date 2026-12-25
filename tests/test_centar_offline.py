@@ -18,7 +18,7 @@ import upozorenja  # noqa: E402
 from kol import store as kstore  # noqa: E402
 from kvaliteta import zdravlje  # noqa: E402
 from league import copy as lcopy, roles, store as lstore  # noqa: E402
-from makroinf import store as mstore  # noqa: E402
+from makroinf import mood, store as mstore  # noqa: E402
 from makrosit import collect, kitovi, zakljucak  # noqa: E402
 from ui import novo as novo_ui  # noqa: E402
 from upozorenja import centar as C, izvori as I, store as S  # noqa: E402
@@ -66,8 +66,10 @@ class Baza(unittest.TestCase):
         for c in (self.ms, self.mi, self.kol, self.con):
             self.addCleanup(c.close)
         self.reset()
+        self.addCleanup(self.reset)
 
     def reset(self):
+        C._OD["ime"] = I._ROK["t"] = None
         for d in (C._ZIG, C._BROJ, C._LOG, novo_ui._cache):
             d.clear()
         novo_ui._cache.update(mtime=None, items=[])
@@ -100,9 +102,9 @@ class Baza(unittest.TestCase):
         self.ms.execute("INSERT OR REPLACE INTO snap VALUES (?,?,1,?,NULL)", (src, int(ts), json.dumps(data)))
         self.ms.commit()
 
-    def btc(self, ts, pct, kind="spot", t1=None, t0=None):
+    def btc(self, ts, pct, kind="spot", t1=None, t0=None, kept=1.0):
         t1 = ts - H if t1 is None else t1
-        self.snap("btcminuta", ts, {"kind": kind, "mv": {"sign": 1 if pct > 0 else -1, "pct": pct, "t1": t1,
+        self.snap("btcminuta", ts, {"kind": kind, "mv": {"sign": 1 if pct > 0 else -1, "pct": pct, "t1": t1, "kept": kept,
                                                           "t0": t1 - 4 * H if t0 is None else t0}})
 
     def zk(self, ts, lean, sure="weak"):
@@ -211,6 +213,46 @@ class Trziste(Baza):
             self.assertEqual(len(self.vidi(now=NOW + H)), n, k)
         self.assertIn("prema dolje", self.vidi(now=NOW + H)[0]["hr"])
 
+    def znam(self, lean):
+        self.con.execute("INSERT INTO upoz_vijest (ts, vrsta, kljuc, data, istek) VALUES (1,'zak','zak:1',?,0)", (json.dumps({"lean": lean}),))
+
+    def test_a_conclusion_that_flips_back_within_a_day_never_leaves_the_opposite_on_the_page(self):
+        self.znam("up")
+        for h, lean, smjer in ((0, "down", "dolje"), (3, "up", "gore"), (6, "up", "gore"), (9, "down", "dolje")):
+            self.zk(NOW + h * H, lean, "medium")
+            self.prolaz(NOW + h * H)
+            r = self.vidi(now=NOW + h * H)
+            self.assertEqual((len(r), smjer in r[0]["hr"]), (1, True), h)
+        self.assertEqual(r[0]["hr"], "Naš zaključak za Bitcoin promijenio se više puta unutar jednog dana: sada više znakova pokazuje prema dolje.")
+        self.zk(NOW + 34 * H, "up", "medium")
+        self.prolaz(NOW + 34 * H)
+        self.assertEqual(["gore" in r["hr"] for r in self.vidi(now=NOW + 34 * H)], [True, False])   # a new day, a new row
+
+    def test_a_conclusion_over_the_days_limit_waits_and_the_old_row_goes(self):
+        self.znam("up")
+        self.zk(NOW, "down", "medium")
+        self.prolaz()
+        t = NOW + 25 * H
+        self.zk(t, "up", "medium")
+        with mock.patch.object(C, "STROP_SVI", 0):
+            self.prolaz(t)
+            self.assertEqual(self.vidi(now=t + 1), [])
+            self.assertEqual(self.prolaz(t + 600), [])                       # waiting writes nothing
+        self.prolaz(t + 1200)
+        self.assertIn("prema gore", self.vidi(now=t + 1200)[0]["hr"])
+
+    def test_a_move_given_back_says_so_and_a_slow_one_is_not_sudden(self):
+        self.btc(NOW, 0.05)
+        self.prolaz()
+        self.btc(NOW + H, 0.05, t1=NOW - H, kept=0.1)
+        self.prolaz(NOW + H)
+        r = self.vidi(now=NOW + H)
+        self.assertEqual(ids(r), ["Bitcoin je naglo porastao 5\u00a0% u 5 sati, najviše zbog prave kupnje, ali više od pola toga već se vratilo."])
+        self.assertEqual(r[0]["en"], "Bitcoin jumped 5% in 5 hours, mostly from real buying, but more than half of it is already undone.")
+        self.btc(NOW + 2 * H, -0.05, kind="nodata", t1=NOW + H, t0=NOW - 11 * H)
+        k = I.btc(NOW + 2 * H)["kand"][0]
+        self.assertEqual((k["hr"], k["en"]), ("Bitcoin je pao 5\u00a0% u 13 sati.", "Bitcoin fell 5% in 13 hours."))
+
 
 class Veliki(Baza):
     def setUp(self):
@@ -233,7 +275,31 @@ class Veliki(Baza):
 
     def test_closed(self):
         self.assertEqual(self.dva([("a", "SOL", -12_000_000)], []), [
-            "Jedan od najvećih računa na Hyperliquidu zatvorio je short na Solanu od oko 12 milijuna dolara."])
+            "Jedan od najvećih računa na Hyperliquidu zatvorio je short na Solanu od oko 12 milijuna dolara, znači više se ne kladi na pad."])
+
+    def test_a_position_that_only_grew_is_not_opened(self):
+        self.assertEqual(self.dva([("a", "BTC", 4_900_000)], [("a", "BTC", 21_000_000)]), [
+            "Jedan od najvećih računa na Hyperliquidu jako je povećao long na Bitcoin, sada na oko 21 milijun dolara, znači kladi se na rast."])
+
+    def test_opened_and_closed_in_one_day_says_both(self):
+        for h, poz in ((-12, []), (-6, [("a", "BTC", 30_000_000)]), (0, [])):
+            self.kit(NOW + h * H, poz)
+            self.prolaz(NOW + h * H)
+        self.assertEqual(ids(self.vidi()), ["Jedan od najvećih računa na Hyperliquidu otvorio je pa unutar jednog dana zatvorio long na "
+                                            "Bitcoin od oko 30 milijuna dolara."])
+
+    def test_an_answer_without_positions_data_is_an_account_not_read(self):
+        st = {"assetPositions": [{"position": {"coin": "BTC", "szi": "600", "positionValue": "60000000", "entryPx": "1"}}]}
+        with mock.patch.object(kitovi, "addresses", return_value=(["0x" + "1" * 40], False)):
+            for i, odg in enumerate((st, {}, None, {"assetPositions": None}, st)):
+                with mock.patch.object(collect, "_json", return_value=odg):
+                    kitovi.src_hl_kitovi(NOW + i * H, self.ms, sleep=lambda s: None)
+                self.prolaz(NOW + i * H)
+                self.assertEqual(self.vidi(now=NOW + i * H), [], odg)
+            with mock.patch.object(collect, "_json", return_value={"assetPositions": []}):
+                kitovi.src_hl_kitovi(NOW + 5 * H, self.ms, sleep=lambda s: None)
+        self.prolaz(NOW + 5 * H)
+        self.assertIn("zatvorio", self.vidi(now=NOW + 5 * H)[0]["hr"])
 
     def test_not_an_event(self):
         for prije, sada, acc2 in (([("a", "BTC", 30_000_000)], [], ("b",)),                       # not read: not "closed"
@@ -263,7 +329,7 @@ class Veliki(Baza):
             self.prolaz(NOW + i * 5 * H)
         rows = self.vidi(now=NOW + 15 * H)
         self.assertEqual(len(rows), 1)
-        self.assertIn("više puta mijenjao okladu na Bitcoin", rows[0]["hr"])
+        self.assertIn("više je puta unutar jednog dana mijenjao okladu na Bitcoin, a sada drži long", rows[0]["hr"])
 
     def test_two_a_day_the_largest_first(self):
         poz = [(x, "BTC", 1_000_000 * m) for x, m in (("a", 21), ("b", 90), ("c", 40))]
@@ -305,6 +371,22 @@ class Influenceri(Baza):
             "@beta, influencer kojeg pratiš, objavio je poziv za BONK."])
         self.assertEqual([len(self.vidi(u)) for u in ("Iva", "Eva", "Marko")], [2, 1, 1])
 
+    def test_a_followed_top_influencer_is_told_to_the_follower_once_also_over_the_shared_limit(self):
+        self.top = {"alfa", "x1", "x2"}
+        self.prati("Ana", "alfa")
+        self.poziv("alfa", A, NOW - 5 * H)
+        self.prolaz()
+        moj = ["@alfa, influencer kojeg pratiš, objavio je poziv za WIF."]
+        self.assertEqual(ids(self.vidi("ana")), moj)                         # his own row instead of the shared one
+        self.assertEqual((C.broj("Ana", NOW), C.broj("Marko", NOW)), (1, 1))
+        self.assertIn("najboljim", ids(self.vidi("Marko"))[0])
+        self.poziv("x1", A[:-1] + "c", NOW - 4 * H, sym="C")
+        self.prolaz(NOW + 60)                                                # the second shared one of the day
+        self.poziv("alfa", B, NOW - 3 * H, sym="BONK")
+        self.prolaz(NOW + 120)
+        self.assertEqual([len(self.vidi(u, now=NOW + 120)) for u in ("Ana", "Marko")], [3, 2])
+        self.assertIn("poziv za BONK", ids(self.vidi("Ana", now=NOW + 120))[0])
+
     def test_never(self):
         self.prati("Ana", "beta")
         self.losi = {B}
@@ -329,7 +411,7 @@ class Influenceri(Baza):
         self.poziv("beta", A, NOW - H)
         self.poziv("gama", A, NOW - H)
         self.prolaz(NOW + 600)
-        self.assertEqual(sorted(ids(self.vidi())), ["3 influencera u zadnja 24 sata spomenula su WIF.",
+        self.assertEqual(sorted(ids(self.vidi())), ["3 influencera unutar jednog dana spomenula su WIF.",
                                                     "@alfa, jedan od influencera s najboljim izmjerenim pozivima, spomenuo je BONK."])
 
     def test_change_of_mind(self):
@@ -339,8 +421,63 @@ class Influenceri(Baza):
         self.raspolozenje([self.flip("makro"), self.flip("drugi", "up", "SOL"), self.flip("treci", i="7")], NOW + H)
         self.prolaz(NOW + H)
         r = self.vidi(now=NOW + H)
-        self.assertEqual(ids(r), ["3 influencera promijenila su mišljenje o tržištu, među njima @makro i @drugi."])
+        self.assertEqual(ids(r), ["3 influencera promijenila su mišljenje: @makro sada očekuje pad Bitcoina, @drugi rast Solane, "
+                                  "a @treci pad Bitcoina."])
         self.assertEqual(r[0]["href"], "/kol#makro")
+        # @makro turned back: he leaves the row, the others stay; nobody left = no row
+        self.raspolozenje([self.flip("drugi", "up", "SOL"), self.flip("treci", i="8")], NOW + 2 * H)
+        self.prolaz(NOW + 2 * H)
+        self.assertEqual(self.vidi(now=NOW + 2 * H)[0]["en"], "2 influencers changed their mind: @drugi now expects Solana to rise and "
+                                                             "@treci expects Bitcoin to fall.")
+        self.raspolozenje([self.flip("novi")], NOW + 3 * H)
+        self.prolaz(NOW + 3 * H)
+        r = self.vidi(now=NOW + 3 * H)
+        self.assertEqual((len(r), "@novi" in r[0]["hr"], r[0]["href"]), (1, True, "/kol-makro/novi"))
+        self.raspolozenje([], NOW + 4 * H)
+        self.prolaz(NOW + 4 * H)
+        self.assertEqual(self.vidi(now=NOW + 4 * H), [])
+
+    def test_one_person_two_coins(self):
+        self.raspolozenje([self.flip("makro"), self.flip("makro", "up", "SOL", i="2")])
+        self.prolaz()
+        r = self.vidi()
+        self.assertEqual(ids(r), ["Influencer @makro promijenio je mišljenje: sada očekuje pad Bitcoina i rast Solane."])
+        self.assertEqual(r[0]["href"], "/kol-makro/makro")
+
+    def raspolozi(self, objave, t):
+        """The real mood.flips() over [(id, direction, ts)] of one account."""
+        cs = mood.Calls([dict(id=i, handle="makro", asset="BTC", direction=s, ts=ts) for i, s, ts in objave if ts < t])
+        with mock.patch.object(mood, "countable", return_value=True):
+            f = mood.flips(cs, t)
+        self.raspolozenje(f, t)
+        self.prolaz(t)
+        return f
+
+    def test_a_change_of_mind_is_told_once_however_often_he_repeats_it(self):
+        objave = [(1, "up", NOW - 20 * D), (2, "up", NOW - 4 * D)] + [(10 + d, "down", NOW + d * D - H) for d in range(9)]
+        n = lambda: self.con.execute("SELECT COUNT(*) FROM upoz_vijest WHERE istek>0").fetchone()[0]  # noqa: E731
+        prije = set()
+        for d in range(9):
+            for f in self.raspolozi(objave, NOW + d * D):
+                prije.add(f["prije_id"])
+            self.assertEqual(n(), 1, d)
+        self.assertEqual(prije, {"1", "2"})                                  # the earlier post changes too: no key for "once"
+
+    def test_an_old_change_is_not_news_after_the_first_silent_pass(self):
+        self.con.execute("DELETE FROM upoz_kv")
+        objave = [(1, "up", NOW - 20 * D), (2, "down", NOW - 4 * D), (3, "down", NOW + H), (4, "down", NOW + D)]
+        for t in (NOW, NOW + 2 * H, NOW + D + H):
+            self.assertTrue(self.raspolozi(objave, t))
+            self.assertEqual(self.vidi(now=t), [])
+
+    def test_turned_back_after_two_days_and_a_real_change_later(self):
+        objave = [(1, "up", NOW - 20 * D), (2, "down", NOW - H), (3, "up", NOW + 2 * D), (4, "down", NOW + 15 * D)]
+        self.raspolozi(objave, NOW)
+        self.assertIn("a sada pad", self.vidi()[0]["hr"])
+        self.raspolozi(objave, NOW + 2 * D + H)
+        self.assertEqual(self.vidi(now=NOW + 2 * D + H), [])                 # it does not go on saying the opposite
+        self.raspolozi(objave, NOW + 15 * D + H)
+        self.assertEqual(len(self.vidi(now=NOW + 15 * D + H)), 1)
 
     def test_change_of_mind_of_a_small_unmeasured_old_or_paid_account_is_nothing(self):
         self.raspolozenje([self.flip("mali")], ep=2)
@@ -371,6 +508,15 @@ class Zdravlje(unittest.TestCase):
             con.commit()
             con.close()
             self.assertEqual(I.smiju_van([A, B, "So1" + "c" * 40]), {A})     # healthy yes; unhealthy and unknown no
+            brava = sqlite3.connect(midcap.db_path())
+            brava.execute("BEGIN EXCLUSIVE")
+            with self.assertRaises(sqlite3.OperationalError):                # busy is no answer: not "healthy", asked again later
+                I.smiju_van([A, B])
+            brava.close()
+            with mock.patch.object(zdravlje, "radi", return_value=True), \
+                    mock.patch.object(zdravlje, "STUPCI", ("nema_stupca",)), self.assertRaises(sqlite3.Error):
+                I.smiju_van([A])
+            self.assertEqual(set(zdravlje.skriveni([A, B])), {B})            # the lists' question answers as before
 
 
 class Nalazi(Baza):
@@ -399,9 +545,10 @@ class Nalazi(Baza):
     def test_the_bounce_test(self):
         for i in range(3):
             self.assertEqual(self.vidi(), [])
-            self.snap("odbijanje", NOW + i, {"coins": {"BTC": {"feats": {"fund": {"robust": True}, "vol": {"robust": False}}}}})
+            self.snap("odbijanje", NOW + i, {"coins": {"BTC": {"feats": {"fund": {"robust": True, "rho": -0.2}, "vol": {"robust": False}}}}})
             self.prolaz(NOW + i)
-        self.assertEqual(len(self.vidi()), 1)
+        self.assertEqual(ids(self.vidi()), ["Novi provjereni nalaz: nakon većeg pada Bitcoin se rjeđe odbije prema gore kad se više ljudi "
+                                            "kladi na rast."])
 
     def test_an_influencer_three_runs_in_a_row(self):
         S.kv_put(self.con, C.NIZ, {"ts": 1, "n": {}})
@@ -434,7 +581,7 @@ class Moji(Baza):
         self.raspon(B, NOW - H)
         self.con.execute("INSERT INTO upoz_likv (mint, simbol, ts, prije_ts) VALUES (?,?,?,?)", (B, "LOS", NOW - H, NOW - 2 * H))
         self.prolaz()
-        self.assertEqual(ids(self.vidi("Ana")), ["Cijena tokena MIDA, koji pratiš, vratila se u svoj raspon."])
+        self.assertEqual(ids(self.vidi("Ana")), ["Cijena tokena MIDA, koji pratiš, vratila se među granice u kojima se obično kreće."])
         self.assertEqual(self.vidi("Iva"), [])
         with mock.patch.object(I, "LIKVIDNOST_I_NEZDRAVIH", True):
             self.prolaz()
@@ -445,7 +592,7 @@ class Moji(Baza):
                           {"token": B, "simbol": "BONK", "kupnje": [("w1", NOW - H), ("w1", NOW - 2 * H)]}]}
         with mock.patch("upozorenja.novcanici.nedavne", return_value=kup), mock.patch.dict(I.IZVORI, novcanici=(lambda: 1, I.novcanici)):
             self.prolaz()
-        self.assertEqual(ids(self.vidi()), ["Dva ili više novčanika s našeg popisa u zadnja 24 sata kupila su WIF."])
+        self.assertEqual(ids(self.vidi()), ["Dva ili više novčanika s našeg popisa unutar jednog dana kupila su WIF."])
         with mock.patch.dict(os.environ, {"UPOZORENJA": "off"}):
             self.assertEqual((self.vidi(), C.broj("Ana", NOW)), ([], 0))
 
@@ -487,6 +634,26 @@ class Granice(Baza):
             self.prolaz(NOW + 600)
         self.assertEqual(len(self.vidi()), 1)
         self.assertEqual(sum("izvor zak" in str(c) for c in pr.call_args_list), 1)
+
+    def test_a_slow_source_does_not_keep_the_others_waiting(self):
+        spor = mock.Mock(side_effect=lambda now, con: time.sleep(0.5) or {"kand": []})
+        self.pisi_novosti([{"datum": "2026-12-28", "naslov": "Nešto", "naslov_en": "Something"}])
+        with mock.patch.dict(I.IZVORI, pozivi=(None, spor)):
+            prolazi = []
+            for _ in range(2):
+                plan, cijelo = C.pripremi(self.con, NOW, rok=time.monotonic() + 0.7)
+                C.upisi(self.con, plan)
+                self.con.commit()
+                prolazi.append((cijelo, len(self.vidi())))
+        self.assertEqual(prolazi, [(False, 0), (True, 1)])                   # the round ends in the second pass: 10 minutes of rest
+        self.assertEqual(spor.call_count, 1)
+
+    def test_a_read_past_the_deadline_is_cut(self):
+        self.ms.execute("CREATE TABLE t AS WITH RECURSIVE x(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM x WHERE i<20000) SELECT i FROM x")
+        self.ms.commit()
+        I._ROK["t"] = time.monotonic() - 1
+        with self.assertRaises(sqlite3.OperationalError):
+            I._jedan("SELECT SUM(i) FROM t", (), collect.DB)
 
     def test_a_late_event_is_not_told(self):
         k = I.kand("kit", "veliki", "x", None, NOW - 25 * H, "a.", "b.", "/novo")
@@ -629,7 +796,7 @@ class Tekst(Baza):
         concl = [{"key": f"{r}|{c}", "sign": s} for r in K.ROWS for c in K.COLS for s in (1, -1)] + [{"key": "contra", "sign": -1}]
         for i in range(3):
             self.snap("korel", NOW + i, {"concl": concl})
-            self.snap("odbijanje", NOW + i, {"coins": {c: {"feats": {f: {"robust": True} for f in O.FEATS}} for c in O.COINS}})
+            self.snap("odbijanje", NOW + i, {"coins": {c: {"feats": {f: {"robust": True, "rho": 0.1} for f in O.FEATS}} for c in O.COINS}})
         out += I.korel(NOW)["kand"] + I.odbijanje(NOW)["kand"]
         S.ukljuci(self.con, "Ana", A, "MIDA", NOW - D)
         for v in ("povratak", "novi"):
@@ -641,14 +808,18 @@ class Tekst(Baza):
         out += I.nalaz_inf(NOW, None)["kand"]
         self.pisi_novosti([{"datum": "2026-12-28", "naslov": "Nešto", "naslov_en": "Something"}])
         out += I.novo(NOW)["kand"]
-        for v in ("kit", "poziv", "poziv_moj", "promjena", "novo"):
+        for v in ("kit", "poziv", "poziv_moj", "promjena", "novo", "zak"):
             k = next(x for x in out if x["vrsta"] == v)
-            k2 = dict(k, data=dict(k["data"], **({"ime": "drugi"} if v == "promjena" else {})))
             red = dict(k, n=1)
-            for _ in range(5):
-                k2["data"] = dict(k2["data"], **({"ime": k2["data"]["ime"] + "x"} if v == "promjena" else {}))
+            for i in range(5):
+                k2 = dict(k, data=dict(k["data"], tko=[["abcdefghijklmn" + str(i), "ETH", 1]])) if v == "promjena" else k
                 red.update(C._spoji(red, k2))
                 out.append(dict(red))
+        ks = [x for x in out if x["vrsta"] == "kit" and "sto" in x["data"]]
+        for a in ks:
+            for b in ks:
+                if a["data"]["coin"] == b["data"]["coin"]:
+                    out.append({**b, **C._spoji(dict(a, n=1), b)})
         return out
 
     def test_texts_and_links(self):

@@ -26,6 +26,7 @@ T = {
         starije="Starije obavijesti", primam="Što želim primati", ukljuceno="Uključeno", iskljuceno="Isključeno",
         postavke_p="Isključena vrsta ne broji se na zvoncu i nije pod „Sve”.",
         prazno="Još nema obavijesti. Javit ćemo kad se dogodi nešto važno.", prazno_k="Ovdje trenutačno nema obavijesti.",
+        tiho="Ovdje javljamo samo novi poziv za token i kad netko promijeni mišljenje. Zadnjih dana toga nije bilo.", off="isključeno",
         sve_off="Isključio si sve vrste obavijesti. Uključi ih ispod.", upoz="Upozorenja za tokene koje pratiš",
         nfa="Ovo su činjenice iz naših podataka, ne preporuka. Nije financijski savjet.",
         kat={"influenceri": "Influenceri", "veliki": "Veliki igrači", "trziste": "Bitcoin i tržište",
@@ -42,6 +43,7 @@ T = {
         starije="Older notifications", primam="What I want to receive", ukljuceno="On", iskljuceno="Off",
         postavke_p="A type that is off is not counted on the bell and not shown under “All”.",
         prazno="No notifications yet. We will tell you when something important happens.", prazno_k="Nothing here right now.",
+        tiho="Here we only tell you about a new call on a token and when someone changes their mind. There was none in the last days.", off="off",
         sve_off="You turned off every type. Turn them on below.", upoz="Alerts for the tokens you follow",
         nfa="These are facts from our data, not a recommendation. Not financial advice.",
         kat={"influenceri": "Influencers", "veliki": "Big players", "trziste": "Bitcoin and market",
@@ -99,6 +101,11 @@ function p(u,i){return fetch(u,{method:"POST",keepalive:true,credentials:"same-o
 body:"ajax=1&i="+i+"&_csrf="+(m?m[2]:"")})}
 var d=r.getAttribute("data-do");if(d>0)addEventListener("load",function(){p("/obavijesti/vidio",d).then(function(x){if(x.ok&&window.zvBroj)window.zvBroj(0)}).catch(function(){})});
 r.addEventListener("click",function(e){var a=e.target.closest("a.obv-r.nov");if(a){a.classList.remove("nov");p("/obavijesti/procitaj",a.getAttribute("data-i")).catch(function(){})}});
+r.addEventListener("submit",function(e){var f=e.target,b=f.querySelector(".obv-p");if(!b)return;e.preventDefault();if(b.getAttribute("aria-busy"))return;
+var k=f.k.value,on=f.u.value=="1",x=r.querySelector(".obv-x[data-k="+k+"]");b.setAttribute("aria-busy","true");
+fetch(f.action,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"ajax=1&k="+k+"&u="+f.u.value+"&_csrf="+(m?m[2]:"")})
+.then(function(o){if(!o.ok)throw 0;f.u.value=on?"0":"1";b.setAttribute("aria-checked",on);b.title=b.getAttribute(on?"data-on":"data-off");
+if(x){x.hidden=on;x.parentNode.classList.toggle("ne",!on)}b.removeAttribute("aria-busy")}).catch(function(){f.submit()})});
 var c=r.querySelector(".obv-c a.on");if(c)c.parentNode.scrollLeft=c.offsetLeft-c.parentNode.offsetLeft-16})();</script>"""
 
 
@@ -157,7 +164,9 @@ def page(user, qs=None, now=None):
     d = centar.lista(user, kat, prije, now)
     kats = [k for k in centar.KATEGORIJE if k != "moji" or d["moje"]]
     chips = "".join(f'<a href="{PATH}{"?k=" + k if k else ""}" class="{("on" if k == kat else "") + (" ne" if k in d["off"] else "")}"'
-                    f'{" aria-current=page" if k == kat else ""}>{esc(t["kat"][k] if k else t["sve"])}</a>' for k in [None, *kats])
+                    f'{" aria-current=page" if k == kat else ""}>{esc(t["kat"][k] if k else t["sve"])}'
+                    + (f'<span class=obv-x data-k={k}{"" if k in d["off"] else " hidden"}> ({esc(t["off"])})</span>' if k else "") + "</a>"
+                    for k in [None, *kats])
     redovi, dan = [], None
     for r in d["redovi"]:
         x = _dan(r["ts"], now, j)
@@ -165,7 +174,9 @@ def page(user, qs=None, now=None):
             redovi.append(f"<h2 class=nosec>{esc(x)}</h2>")
             dan = x
         redovi.append(_redak(r, now, j))
-    if not d["redovi"]:
+    if kat == "influenceri" and not prije and not any(r["ts"] > now - 2 * 86400 for r in d["redovi"]):
+        redovi.insert(0, f'<p class=ms-hint style="margin-top:18px">{esc(t["tiho"])}</p>')
+    elif not d["redovi"]:
         redovi.append(f'<p class=ms-hint style="margin-top:26px">'
                       f'{esc(t["prazno_k"] if kat or prije else t["sve_off"] if set(kats) <= d["off"] else t["prazno"])}</p>')
     if d["jos"]:
@@ -177,7 +188,8 @@ def page(user, qs=None, now=None):
         f'<form class=obv-o method=post action="{POSTS[3]}"><input type=hidden name=k value={k}>'
         f'<input type=hidden name=u value={int(k in d["off"])}><span class=obv-m><b>{esc(t["kat"][k])}</b>'
         f'<span>{esc(t["opis"][k])}</span></span><button class=obv-p type=submit role=switch aria-checked={"false" if k in d["off"] else "true"} '
-        f'aria-label="{esc(t["kat"][k])}" title="{esc(t["iskljuceno" if k in d["off"] else "ukljuceno"])}"><i></i></button></form>'
+        f'aria-label="{esc(t["kat"][k])}" title="{esc(t["iskljuceno" if k in d["off"] else "ukljuceno"])}" '
+        f'data-on="{esc(t["ukljuceno"])}" data-off="{esc(t["iskljuceno"])}"><i></i></button></form>'
         for k in kats)
     body = (CSS + f'<div class="ms-page obv" translate=no lang={j} data-do={0 if kat or prije else d["do"]}>'
             f'<div class=ms-top><h1 class=ms-h1 translate=no>{esc(t["naslov"])}</h1></div>'
