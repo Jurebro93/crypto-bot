@@ -208,9 +208,10 @@ def _ime_html(hit, sym, mcap):
 
 # ---------- F4: does the trading look real ------------------------------------------------------------------------------
 
-def promet_html(mint, pair, top=None, rug=None, now=None):
+def promet_html(mint, pair, top=None, rug=None, now=None, udio=False):
     """The line under Tržište; "" when the pair does not say enough. The verdict (the silent one too) is written down
-    in the background, so flagged and unflagged tokens can be compared a day later."""
+    in the background, so flagged and unflagged tokens can be compared a day later. udio (25.12.): the page shows how much
+    ordinary people trade (ui/tkotrgujestr), so "looks real, no signs of bots" is not printed beside it; a warning is."""
     try:
         from topcheck import promet
         if not pair or not MINT.fullmatch(mint or ""):
@@ -221,7 +222,7 @@ def promet_html(mint, pair, top=None, rug=None, now=None):
             from kvaliteta import zdravlje
             if not zdravlje.smije_stvaran(mint, pair.get("pairCreatedAt"), now):
                 return ""
-        if not o or o["ocjena"] == "nejasno":
+        if not o or o["ocjena"] == "nejasno" or udio and o["ocjena"] == "stvaran":
             return ""
 
         def f(j):

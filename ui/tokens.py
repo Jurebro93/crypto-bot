@@ -625,17 +625,18 @@ def _sym(t):
 FDV_TITLE = ("FDV je potpuno razrijeđena vrijednost: vrijednost svih tokena koji će ikad postojati, ne samo onih u "
              "optjecaju. Tržišnu vrijednost za ovaj token nemamo.")
 # 25.12. (kvaliteta/ocjena.py through ui/ocjenastr): the orders of the view "Najveći", (data-* of the row, words)
-REDOSLIJED = (("oc", "Ocjena"), ("mc", "Vrijednost"), ("vo", "Volumen"), ("lq", "Likvidnost"), ("ch", "24 h"))
+REDOSLIJED = (("oc", "Ocjena"), ("mc", "Vrijednost"), ("vo", "Volumen"), ("lq", "Likvidnost"), ("lj", "Ljudi"), ("ch", "24 h"))
 LIQ_TITLE = {"all": "Likvidnost svih poolova", "pool": "Likvidnost jednog poola"}
 
 
-def mid_row(t, pump=None, show_date=False, note=None, ocj=None):
+def mid_row(t, pump=None, show_date=False, note=None, ocj=None, lj=None):
     """One token: symbol + name, MC, 24 h change, 24 h volume, liquidity; under the name the pump and the groups when
     known. 8.12.: the volume is on the row (a real zero reads "0 $", a dash only when the number is missing) and a
     value that is the fully diluted one says so (the mark "FDV" and, on the cell, what it means).
     14.12.: note = one more phrase, the first of the line under the name (the age on the view "Novi").
     25.12.: ocj = ui/ocjenastr.za_redak(): the row then has the score as a column (on a phone at the left edge) and its
-    reasons, or why there is no score, under the name."""
+    reasons, or why there is no score, under the name. lj = (share or None, words): how much of the trading is ordinary
+    people (ui/tkotrgujestr.za_popis()), under the name on a wide screen, on a phone only in the order "Ljudi"."""
     mint = t.get("mint") or t.get("token")
     sym, name = _sym(t), t.get("name") or ""
     mc, ch, lq, vol = t.get("mcap"), t.get("c24"), t.get("liq"), t.get("vol24")
@@ -652,7 +653,7 @@ def mid_row(t, pump=None, show_date=False, note=None, ocj=None):
     liq_t = f' title="{esc(LIQ_TITLE[t["liq_kind"]])}"' if lq is not None and t.get("liq_kind") in LIQ_TITLE else ""
     # each part its own <span>: one dictionary entry per phrase, not per combination (ui/i18n)
     sub_txt = " · ".join(f"<span>{esc(x)}</span>" for x in sub)
-    o_cls = o_cell = o_attr = ""
+    o_cls = o_cell = o_attr = lj_cell = ""
     if ocj:
         from ui import ocjenastr
         r = ocjenastr.dva(ocj) or [ocj["bez"] or R.DASH]
@@ -660,7 +661,10 @@ def mid_row(t, pump=None, show_date=False, note=None, ocj=None):
         o_cls, o_cell = " mc-oc", ocjenastr.celija(ocj)
         o_attr = "".join(f' data-{k}="{v}"' for k, v in (
             ("oc", ocj["n"]), ("vo", None if vol is None else int(vol)), ("lq", None if lq is None else int(lq)),
-            ("ch", None if ch is None else round(ch, 2))) if v is not None)
+            ("ch", None if ch is None else round(ch, 2)), ("lj", lj[0] if lj else None)) if v is not None)
+        if lj:
+            sub_txt += f'<span class="mc-r2"> · <span>ljudi {esc(lj[1])}</span></span>' if lj[0] is not None else ""
+            lj_cell = f'<span class="mc-l mc-lj">{esc(lj[1])}</span>'
     nm = f'<span class="mc-nm" translate=no>{esc(name)}</span>' if name and name.lower() != sym.lower() else ""
     chs = f'<span class="{R.tone(ch)}">{esc(R.pct(ch))}</span>' if ch is not None else esc(R.DASH)
     attrs = (f'data-s="{esc((sym + " " + name + " " + mint).lower())}" data-mc="{int(mc or 0)}" '
@@ -671,7 +675,7 @@ def mid_row(t, pump=None, show_date=False, note=None, ocj=None):
             f'<span class="mc-m"{fdv_t}>{esc(mcs)}</span>'
             f'<span class="mc-c">{chs}</span>'
             f'<span class="mc-l mc-vo">{esc(R.DASH if vol is None else R.usd(vol))}</span>'
-            f'<span class="mc-l"{liq_t}>{esc(R.DASH if lq is None else R.usd(lq))}</span>'
+            f'<span class="mc-l"{liq_t}>{esc(R.DASH if lq is None else R.usd(lq))}</span>{lj_cell}'
             '<span class="ms-chev" aria-hidden="true"></span></a>')
 
 
@@ -738,10 +742,10 @@ OC_CSS = """<style>
 .mc-bez{font-size:14px;font-weight:600;color:var(--mut);padding:18px 0 6px;border-bottom:1px solid var(--line)}
 .mc-skor{font-size:15px;line-height:1.45;color:var(--mut);margin:14px 0 0}
 @media(max-width:899px){   /* the order by volume or liquidity shows that number in place of the 24 h change */
- .mc-head .p-vo,.mc-head .p-lq,[data-red=vo] .mc-head .p-ch,[data-red=lq] .mc-head .p-ch{display:none}
- [data-red=vo] .mc-head .p-vo,[data-red=lq] .mc-head .p-lq{display:block}
- [data-red=vo] .mc-oc .mc-c,[data-red=lq] .mc-oc .mc-c{display:none}
- [data-red=vo] .mc-oc .mc-l.mc-vo,[data-red=lq] .mc-oc .mc-l:not(.mc-vo){display:block;grid-area:c;text-align:right;font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+ .mc-head .p-vo,.mc-head .p-lq,.mc-head .p-lj,[data-red=vo] .mc-head .p-ch,[data-red=lq] .mc-head .p-ch,[data-red=lj] .mc-head .p-ch{display:none}
+ [data-red=vo] .mc-head .p-vo,[data-red=lq] .mc-head .p-lq,[data-red=lj] .mc-head .p-lj{display:block}
+ [data-red=vo] .mc-oc .mc-c,[data-red=lq] .mc-oc .mc-c,[data-red=lj] .mc-oc .mc-c{display:none}
+ [data-red=vo] .mc-oc .mc-l.mc-vo,[data-red=lq] .mc-oc .mc-l:not(.mc-vo):not(.mc-lj),[data-red=lj] .mc-oc .mc-l.mc-lj{display:block;grid-area:c;text-align:right;font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
 }
 @media(min-width:900px){
  .mc-r.mc-5.mc-oc,.mc-head.mc-5.mc-oc{grid-template-columns:minmax(0,1fr) 80px 120px 90px 110px 110px 14px;grid-template-areas:none}
@@ -749,7 +753,7 @@ OC_CSS = """<style>
  .mc-o small{display:block;line-height:1.1}.mc-dot{display:none}.mc-oc .mc-r2{display:inline}
  .mc-oc .mc-m{grid-column:3}.mc-oc .mc-c{grid-column:4}.mc-5.mc-oc .mc-l{grid-column:6}.mc-5.mc-oc .mc-l.mc-vo{grid-column:5}
  .mc-r.mc-5.mc-oc .ms-chev{grid-column:7}
- .mc-head.mc-oc .d:first-child{text-align:left}
+ .mc-head.mc-oc .d:first-child{text-align:left}.mc-r.mc-5.mc-oc .mc-lj{display:none}
 }
 </style>"""
 
@@ -777,13 +781,15 @@ def najveci(toks, now=None, st=None):
     prvi = "oc" if st["zadano"] else "mc"
     if prvi == "oc":
         par.sort(key=lambda p: S.kljuc(*p))
-    items = [mid_row(x, ocj=o) for x, o in par]
+    from ui import tkotrgujestr
+    ljudi = tkotrgujestr.za_popis([x.get("mint") for x in sel], now)
+    items = [mid_row(x, ocj=o, lj=ljudi.get(x.get("mint"))) for x, o in par]
     bez = next((i for i, (_x, o) in enumerate(par) if o["red"] == 2), None)
     if prvi == "oc" and bez:
         items.insert(bez, '<div class="mc-bez">Bez ocjene</div>')
     gumbi = "".join(f'<button type="button" data-k="{k}" aria-pressed="{"true" if k == prvi else "false"}">{esc(n)}</button>'
-                    for k, n in REDOSLIJED)
-    recenice = S.UVOD if prvi == "oc" else S.UVOD[1:]
+                    for k, n in REDOSLIJED if k != "lj" or ljudi)
+    recenice = (S.UVOD if prvi == "oc" else S.UVOD[1:]) + ((tkotrgujestr.PROCJENA,) if ljudi else ())
     lead = (OC_CSS + '<p class="mc-skor">' + " ".join(f"<span>{esc(r)}</span>" for r in recenice) + f" {S.KAKO}</p>"
             f'<div class="mc-ord" id="mc-ord" role="group" aria-label="Poredaj" data-k="{prvi}" hidden>{gumbi}</div>')
     return items, lead, " mc-oc"
@@ -1087,7 +1093,7 @@ def page(qs, now=None, d=None, raspon=None, ocj=None):
             head = (head5.replace('mc-head mc-5"><span>{0}</span>', 'mc-head mc-5 mc-oc"><span class="d">Token</span>'
                                   '<span class="p">Ocjena i token</span><span class="r d">Ocjena</span>', 1)
                     .replace('<span class="r p">mcap · 24 h</span>', '<span class="r p p-ch">mcap · 24 h</span><span class="r p p-vo">mcap · volumen'
-                             '</span><span class="r p p-lq">mcap · likvidnost</span>', 1))
+                             '</span><span class="r p p-lq">mcap · likvidnost</span><span class="r p p-lj">mcap · ljudi (procjena)</span>', 1))
         empty = "Trenutno nijedan praćeni token ne vrijedi 2 M $ ili više." if toks else answer(d, now)
         after = skriveno_html([x for x in d.get("skriveni") or () if (x.get("mcap") or 0) >= midcaplist.TIER_LO])
         after += ('<p class="ms-hint"><a class="ms-acc" href="/tokens?t=skok">Skočili nedavno</a>: tokeni koji su naglo '

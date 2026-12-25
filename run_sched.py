@@ -25,6 +25,7 @@ process that ends and gives its memory back; this process only keeps the clock. 
                                 30 minutes of a sample, from Helius (longtail/firstbuyers.py, its own caps); light
   dubina  kvaliteta/dubina.py prolaz  once a day at 00:40 Zagreb: the deep set's daily note and weekly decision; light
   ocjena  kvaliteta/ocjena.py prolaz  once a day at 06:20 Zagreb (first right after a start): the quality score; light
+  tkotrguje kvaliteta/tkotrguje.py prolaz  once a day at 06:40 Zagreb (first right after a start): who trades a token; light
   popis   run_holderi.py popis  every 60 min inside 01-06 Zagreb: the weekly holder count of the deep set from Helius
                                 (holderi/popis.py, its own caps and switch); light
   paket   run_paket.py gradi    once a day at 01:20 Zagreb: starter of the graduation data set's build; does nothing
@@ -503,6 +504,10 @@ VAL2 = [
     # then 06:20 Zagreb. Our own databases read-only, no network, writes only ocjena.db; under a minute, a second run on
     # the same day ends at once. The first run also keeps the old holder readings that holderi/store.prune removes.
     ("ocjena", daily_local_first, (["kvaliteta/ocjena.py", "prolaz"], 6, True, 20), "kvaliteta/ocjena.py"),
+    # 25.12. (vlasnik: which part of the volume is people and which bots; kvaliteta/tkotrguje.py): once at the first start, then
+    # 06:40 Zagreb. The wallet groups of the newest read price jump of each listed token. Our own databases read-only, no network,
+    # writes only tkotrguje.db, about 75 s at most; shows nothing where we read too little.
+    ("tkotrguje", daily_local_first, (["kvaliteta/tkotrguje.py", "prolaz"], 6, True, 40), "kvaliteta/tkotrguje.py"),
     # 25.12. (vlasnik: "zanimljive postove ... data driven"; objave/posao.py): at most three post drafts a day for the
     # owner's page /objave, after the quality score of 06:20. Our own databases read-only, no network, no AI call,
     # nothing posted; writes only objave.db.
