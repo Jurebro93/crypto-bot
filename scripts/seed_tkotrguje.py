@@ -28,8 +28,8 @@ def okolina(d):
     return {"TKOTRGUJE_DB": j("tkotrguje.db"), "INSAJDERI_DB": j("insajderi.db"), "WALLET_DB": j("wallets.db"), "HYPE_DB": j("hype.db")}
 
 
-def jupiter(now, udjeli, dana=7, vol=400e3, path=None):
-    """udjeli: {mint: share or None (Jupiter left a field out)}."""
+def jupiter(now, udjeli, dana=8, vol=400e3, path=None):
+    """dana: today and the 7 finished days before it. udjeli: {mint: share or None (Jupiter left a field out)}."""
     from kvaliteta import tkotrguje as K
     for k in range(dana - 1, -1, -1):
         K.upisi_jupiter([(m, {"kup": vol, "prod": vol, "okup": None if u is None else u * vol, "oprod": None if u is None else u * vol,
@@ -61,8 +61,8 @@ def skok(d, mint, now, procitano=0.75, sati=8, t0=None):
         red = [(wal, f"h{wal[:8]}{k}", int(t0 - rg.uniform(1, 58) * D), adresa(f"drugi{k}"), 10.0, -0.1, "buy") for k in range(puta)]
         if kup_prije:
             red.append((wal, f"k{wal[:8]}", int(t0 - kup_prije * D), mint, 5e6, -10, "buy"))
-        w.executemany("INSERT INTO wallet_trades VALUES (?,?,?,?,?,?,?)", red)
-        w.execute("INSERT INTO wallets (wallet, stats, labels, history_from, last_tx_ts) VALUES (?,?,'[]',?,?)", (wal, json.dumps({"trades_per_day": puta / 60, "history_days": 60}), t0 - 85 * D, kraj))
+        w.executemany("INSERT OR IGNORE INTO wallet_trades VALUES (?,?,?,?,?,?,?)", red)
+        w.execute("INSERT OR IGNORE INTO wallets (wallet, stats, labels, history_from, last_tx_ts) VALUES (?,?,'[]',?,?)", (wal, json.dumps({"trades_per_day": puta / 60, "history_days": 60}), t0 - 85 * D, kraj))
     for b in ("bot1", "bot2"):
         a = adresa(b)
         for k in range(75):

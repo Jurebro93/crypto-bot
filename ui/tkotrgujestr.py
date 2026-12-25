@@ -23,7 +23,7 @@ T = {
         "manje": "To je manje nego kod većine na našem popisu.", "slicno": "To je slično kao kod većine na našem popisu.",
         "vise": "To je više nego kod većine na našem popisu.",
         "nizak": "Nizak udio je čest kod velikih memova. Važna je usporedba među tokenima.",
-        "izvor": "Izvor: Jupiter, {r}.", "r0": "zadnja 24 h", "r7": "zadnjih 7 dana", "crta": " Crtica je sredina našeg popisa.",
+        "izvor": "Izvor: Jupiter, {r}.", "r0": "zadnja 24 h", "r7": "zadnjih 7 dana", "rn": "{n} od zadnjih 7 dana", "crta": " Crtica je sredina našeg popisa.",
         "nema": "Ne znamo tko trguje ovim tokenom.", "malo": "Premalo se trguje za procjenu.",
         "skok": "Novčanici u skoku {d} (procjena)", "procitano": "Pročitali smo {x} prometa tog skoka. Što nismo pročitali, piše pod „Ne znamo”.",
         "drugo": "Ovo je drugo mjerenje i ne zbraja se s gornjim.",
@@ -41,7 +41,7 @@ T = {
         "manje": "That is less than most tokens on our list.", "slicno": "That is similar to most tokens on our list.",
         "vise": "That is more than most tokens on our list.",
         "nizak": "A low share is common for big memes. What helps is comparing tokens.",
-        "izvor": "Source: Jupiter, {r}.", "r0": "last 24 h", "r7": "last 7 days", "crta": " The small line is the middle of our list.",
+        "izvor": "Source: Jupiter, {r}.", "r0": "last 24 h", "r7": "last 7 days", "rn": "{n} of the last 7 days", "crta": " The small line is the middle of our list.",
         "nema": "We do not know who trades this token.", "malo": "Too little trading for an estimate.",
         "skok": "Wallets in the jump on {d} (estimate)", "procitano": "We read {x} of the trading in that jump. What we did not read is under “We do not know”.",
         "drugo": "This is a separate measurement; do not add it to the one above.",
@@ -85,6 +85,8 @@ def _ljudi(o, st):
     """The first bar and its words."""
     u = o["udio"]
     m = K.mjesto(u, st["granice"])
+    d = o["dana"]
+    razdoblje = "r0" if not d else "r7" if d >= K.PRAG["prosjek_d"] else "rn"
     crta = f'<s style="left:{100 * st["sredina"]:.1f}%"></s>' if m else ""
 
     def f(t, j):
@@ -92,7 +94,7 @@ def _ljudi(o, st):
                 f'<i style="width:{100 * u:.1f}%;background:var(--acc)"></i>{crta}</div>'
                 f'<p class=g>{t["ljudi"].format(x=posto(u, j))}</p><p>{t["ostalo"]}</p>'
                 f'<p>{t[m] + " " if m else ""}{t["nizak"]}</p>'
-                f'<p class=m>{t["izvor"].format(r=t["r7" if o["dana"] else "r0"])}{t["crta"] if m else ""}</p>')
+                f'<p class=m>{t["izvor"].format(r=t[razdoblje].format(n=d))}{t["crta"] if m else ""}</p>')
     return _par(f)
 
 
