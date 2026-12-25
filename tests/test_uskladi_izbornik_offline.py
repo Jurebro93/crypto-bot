@@ -461,7 +461,7 @@ class English(unittest.TestCase):
         self.assertEqual(walk(li)[0], [])
         m, out = walk(f"<p>Tvoja uloga je <b>Osnovni</b><span class=mut>: {H.esc(w)}</span></p>")
         self.assertEqual([k for k in m if "Gleda" in k], [])
-        self.assertIn(": Sees influencers, wallets, the rug check, launchpads and tokens.", out)
+        self.assertIn(": Sees influencers, wallets, the rug check, the crypto market, launchpads and tokens.", out)
 
     def test_calls_subtitle(self):
         from ui import pregledsvjeze as PS

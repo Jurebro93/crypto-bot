@@ -187,7 +187,7 @@ class Navigation(unittest.TestCase):
         bar = html.bottom_bar("/pregled")
         for b in (bar, admstrip.strip(bar)):
             names = re.findall(r"</span>([^<]+)</a>", b)   # Tržište twice: /trziste, and /market for the basic role
-            self.assertEqual(names, ["Početna", "Tokeni", "Influenceri", "Novčanici", "Tržište", "Tržište", "Račun"])   # Početna 25.12.
+            self.assertEqual(names, ["Početna", "Tokeni", "Influenceri", "Novčanici", "Tržište", "Račun"])   # Početna 25.12.
         self.assertNotIn("/pravi-trade", bar)
         self.assertIn('<a href="/racun" class="on">', html.bottom_bar("/pravi-trade"))   # "Pravi trade" lives under Račun
         side = html.side_menu("/pregled", "/pregled")
