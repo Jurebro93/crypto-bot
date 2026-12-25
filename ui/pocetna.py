@@ -1237,7 +1237,8 @@ def raspon_blok(now=None, rows=None, svjez=None, n=TRIO_RASPON_N):
 
 def trziste_blok(now=None, m=None):
     """"Tržište danas": the state of the macro page (ui/naslovnica.prvi_trziste: its name, first sentence and up to two
-    reasons) in both languages, the page language shows one (no translation call), with a link to the macro page.
+    reasons) in both languages, the page language shows one (no translation call), with a link to
+    the view Makro inside the app (25.12.; it led to the public page).
     "" without it (fewer than 3 fresh market cards). m: test seam."""
     from ui import naslovnica as N, redak as R, vijestistr
     if m is None:
@@ -1245,7 +1246,7 @@ def trziste_blok(now=None, m=None):
     if not m:
         return ""
     parts = []
-    for lang, href, link in (("hr", N.P_MACRO["hr"], "Makro situacija"), ("en", N.P_MACRO["en"], "Macro situation")):
+    for lang, link in (("hr", "Makro situacija"), ("en", "Macro situation")):
         x = m.get(lang) or {}
         if not x.get("label"):
             return ""
@@ -1255,7 +1256,7 @@ def trziste_blok(now=None, m=None):
         parts.append(f'<div class="pg-tz pg-tz-{lang}" lang={lang} translate=no>'
                      f'<p class="pg-a">{dot}<b>{R.h(x["label"])}.</b> {R.h(x.get("text") or "")}</p>'
                      + (f"<ul>{why}</ul>" if why else "")
-                     + line + f'<p class="ms-hint pg-tz-l">{more}<a class=ms-acc href="{R.h(href)}">{R.h(link)}</a></p></div>')
+                     + line + f'<p class="ms-hint pg-tz-l">{more}<a class=ms-acc href="/trziste?v=makro">{R.h(link)}</a></p></div>')
     return f'<section class=pg-trio>{R.section("Tržište danas", sid="pg-trziste")}{"".join(parts)}</section>'
 
 

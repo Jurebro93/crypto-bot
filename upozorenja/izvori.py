@@ -125,6 +125,11 @@ def simbol(s):
     return s if re.fullmatch(r"[\w][\w\-+&!? ]{0,13}", s) and re.search(r"[^\W\d_]", s) else None
 
 
+# 25.12.: where a notification about the macro data leads: the view inside the app; its rows carry the same anchors as the
+# public page and open by themselves (ui/trzisteapp.JS)
+MAKRO = "/trziste?v=makro"
+
+
 def kand(vrsta, kat, kljuc, skupina, ts, hr, en, href, user="", **data):
     return {"vrsta": vrsta, "kat": kat, "kljuc": kljuc, "skupina": skupina, "ts": int(ts), "hr": hr, "en": en,
             "href": href, "user": user, "data": data}
@@ -251,7 +256,7 @@ def kit(now):
             else:
                 continue
             out.append(kand("kit", "veliki", f"kit:{a}:{c}:{int(zadnja['ts'])}", f"kit:{a}:{c}", zadnja["ts"], hr, en,
-                            "/macro-situation#kitovi", coin=c, m=n, sto=sto, st=st))
+                            MAKRO + "#kitovi", coin=c, m=n, sto=sto, st=st))
     return {"kand": sorted(out, key=lambda k: -k["data"]["m"])}
 
 
@@ -470,7 +475,7 @@ def korel(now):
             hr, en = (f"{w[r]}, {_smjer(KOR_UCINAK[c][i], sign)}" for i, w in enumerate((KOR_HR, KOR_EN)))
         ts = _iz_objava("makro", now, rows[0][0]) if key == "contra" or key.split("|")[0] in ("inf", "inf_w") else rows[0][0]
         out.append(kand("nalaz", "nalazi", f"nal:korel:{key}:{sign}", None, ts, f"Novi provjereni nalaz: {hr}.",
-                        f"New checked finding: {en}.", "/macro-situation#g-kor"))
+                        f"New checked finding: {en}.", MAKRO + "#g-kor"))
     return {"kand": out, "zivi": {"nal:korel:": {f"nal:korel:{k}:{s}" for k, s in noci[0]}}}
 
 
@@ -494,7 +499,7 @@ def odbijanje(now):
                 _iz_objava("makro", now, rows[0][0]) if f == "inf" else rows[0][0],
                 f"Novi provjereni nalaz: nakon većeg pada {IME_HR[c]} se {'češće' if z > 0 else 'rjeđe'} odbije prema gore {ZNAK[f][0]}.",
                 f"New checked finding: after a bigger fall {IME_EN[c]} bounces back {'more' if z > 0 else 'less'} often {ZNAK[f][1]}.",
-                "/macro-situation#g-odb")
+                MAKRO + "#g-odb")
            for c, f, z in sorted(set.intersection(*noci)) if f in ZNAK and c in IME_HR]
     return {"kand": out, "zivi": {"nal:odb:": {f"nal:odb:{c}:{f}:{z}" for c, f, z in noci[0]}}}
 

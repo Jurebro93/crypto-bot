@@ -520,6 +520,13 @@ def red(path):
     return f'<nav class="ms-red{"" if svoja else " mir"}" aria-label="{esc(strana(top)["name"])}">{a}</nav>'
 
 
+def nazad(path):
+    """"‹ Račun" on top of every page listed on Račun (25.12.: the only way back was the bottom bar); a page deeper inside one
+    of them has its own way back."""
+    listed = {h for h in dict(stablo())[PET[-1]]} | {p["href"] for s, items in SECTIONS if s in ADMIN for p in items} | {p["href"] for p in VLASNIK}
+    return ('<a class=ms-nat href="/racun" aria-label="Natrag na Račun">Račun</a>' if PET[-1] == "/racun" and path in listed else "")
+
+
 # 25.12. (vlasnik: "da u svakom trenutku mogu doći do najvažnijih informacija"): the overview, one tap from every screen:
 # the button "Izbornik" in the top bar opens this list. Static links, no request, no number or time in it, so it cannot
 # go stale. A group holds 3 to 5 links; the page's own rule (league/roles.PAGES) hides a link from a role that cannot
@@ -610,6 +617,8 @@ BAR_CSS = """
 .ms-red a:focus-visible,.ms-red button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .ms-red svg{width:12px;height:12px;margin-left:3px;fill:none;stroke:currentColor;stroke-width:2.2}
 main:has(>.ms-red:not(.mir)) [id]{scroll-margin-top:125px}
+.ms-nat{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--acc);font-size:16px;text-decoration:none}
+.ms-nat::before{content:"";width:8px;height:8px;margin-left:3px;border:solid var(--acc);border-width:0 0 2px 2px;transform:rotate(45deg)}
 @media(max-width:700px){.ms-red{top:56px}}
 @media(max-width:359px){.ms-red:has(>:nth-child(5)){display:grid;grid-template-columns:repeat(3,1fr)}.ms-red a,.ms-red button{min-height:40px}
  main:has(>.ms-red:not(.mir)) [id]{scroll-margin-top:165px}}
@@ -1260,7 +1269,7 @@ def page(title, body, path="/"):
             f"initial-scale=1'><meta name=color-scheme content=light><title>{esc(title)} · {esc(name)}</title>{_fav.HEAD}"
             f"<meta name=novo content=\"{esc(nk)}\" data-t=\"{esc(nt)}\" translate=no><script>{ADMIN_JS}</script>"
             f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{ZV_CSS}{SVE_CSS}{MS_CSS}{TABLE_CSS}</style></head><body>"
-            f"{header}{ban}<div class=shell>{side_menu(cur, path)}<div class=scrim data-nav></div><main>{row}{secnav.markup(top_label=gore, chips=not row)}{annotate(body)}</main></div>"
+            f"{header}{ban}<div class=shell>{side_menu(cur, path)}<div class=scrim data-nav></div><main>{row or nazad(path)}{secnav.markup(top_label=gore, chips=not row)}{annotate(body)}</main></div>"
             f"{bbar}{sve_html()}<script>{(JS + GL_JS + CH_JS + COLS_JS + NAV_JS).replace('__PAGES__', _pages_json())}{secnav.JS}{TABLE_JS}{ZV_JS}{SVE_JS}</script>{deploypage.register_tag()}</body></html>")
 
 

@@ -141,6 +141,17 @@ class Red(unittest.TestCase):
             self.assertNotIn("aria-current", row, path)
             self.assertNotIn(' class="on', row, path)
 
+    def test_the_way_back_to_racun(self):
+        from ui import racun
+        body = racun.page({})[1]
+        listed = {h for h in re.findall(r'href="(/[^"#?]*)"', body) if h in dict.fromkeys(H.POD["/racun"] + ("/vodic", "/pojmovnik"))}
+        self.assertIn("/postavke", listed)
+        for path in (*listed, "/pojmovnik", "/izvjestaj", "/usage", "/stanje", "/pravi-trade"):
+            self.assertEqual(H.page("x", "<h1>x</h1>", path).count("<a class=ms-nat "), 1, path)
+        for path in ("/racun", "/pregled", "/tokens", "/osobe", "/token/abc", "/trazi", "/outputs/x", "/stanje/x"):
+            self.assertNotIn("<a class=ms-nat ", H.page("x", "<h1>x</h1>", path), path)
+        self.assertIn("Natrag na Račun", en_dict())
+
     def test_more_opens_the_overview_at_its_group(self):
         self.assertIn('getElementById(b.getAttribute("data-sve"))', H.SVE_JS)
         self.assertIn(f"<section id={H.JOS_ID} tabindex=-1>", H.sve_html())
@@ -229,8 +240,18 @@ class Pogledi(TS.MakroData):
             self.assertEqual(A._odb("hr", {}, {})[0], "Iz ovih brojki dno se ne može pouzdano pogoditi.")
 
     def test_links_of_the_notifications_have_their_row(self):
+        from ui import centar
+        from upozorenja import izvori
+        with open(izvori.__file__, encoding="utf-8") as f:
+            src = f.read()
+        self.assertEqual((izvori.MAKRO, centar.MAKRO), ("/trziste?v=makro",) * 2)
+        self.assertEqual(sorted(re.findall(r'MAKRO \+ "#([\w-]+)"', src)), ["g-kor", "g-odb", "kitovi"])
+        self.assertNotIn("/macro-situation", src)
         for a in ("kitovi", "g-kor", "g-odb"):
             self.assertIn(a, ANCHORS)
+            self.assertEqual(centar._veza(f"/macro-situation#{a}"), f"/trziste?v=makro#{a}")   # rows saved before 25.12.
+        for h in ("/kol#pozivi", "/token/abc", "/macro-situation-x", "/trziste?v=makro#kitovi"):
+            self.assertEqual(centar._veza(h), h)
         self.assertIn("hashchange", A.JS)
         self.assertNotIn("'", A.JS)
 

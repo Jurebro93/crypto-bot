@@ -129,8 +129,11 @@ class Http(UST.Http):
         self.assertIn("News 3.", t)
         self.assertIn("Mark all as read", t)
         self.assertNotRegex(t, "[čćžšđČĆŽŠĐ]")
-        self.assertIn('href="/macro-situation#kitovi"', b)
-        self.assertIn('href="/hr/makro-situacija#kitovi"', self.get("/obavijesti", "Ana")[2])
+        # 25.12.: a row saved with the public address leads to the same part inside the app, in both languages
+        for x in (b, self.get("/obavijesti", "Ana")[2]):
+            self.assertIn('href="/trziste?v=makro#kitovi"', x)
+            self.assertNotIn("/macro-situation", x)
+            self.assertNotIn("/makro-situacija", x)
         self.assertIn(">Home</a>", b)
         self.assertIn("<title>Notifications · ", b)
 

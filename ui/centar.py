@@ -18,6 +18,7 @@ from ui import i18n
 from ui.html import IKONE, _SVG, esc
 
 PATH = "/obavijesti"
+MAKRO = "/trziste?v=makro"
 BROJ = "/obavijesti/broj"
 POSTS = ("/obavijesti/vidio", "/obavijesti/procitaj", "/obavijesti/sve", "/obavijesti/postavi")
 T = {
@@ -137,18 +138,16 @@ def _dan(ts, now, j):
     return f"{a.day}. {MJ_HR[a.month - 1]}" if j == "hr" else f"{a.day} {MJ_EN[a.month - 1]}"
 
 
-def _veza(href, j):
-    """The macro page is public and has one address per language."""
-    if href.startswith("/macro-situation") and j == "hr":
-        from ui import makrosit
-        return makrosit.PAGE["hr"] + href[len("/macro-situation"):]
-    return href
+def _veza(href):
+    """A row saved before 25.12. leads to the public macro page: shown, it leads to the same part inside the app."""
+    old = "/macro-situation"
+    return MAKRO + href[len(old):] if href.partition("#")[0] == old else href
 
 
 def _redak(r, now, j):
     t = T[j]
     uz = t["uz"].get(r["vrsta"])
-    return (f'<a class="obv-r{" nov" if r["novo"] else ""}" data-i={r["id"]} href="{esc(_veza(r["href"], j))}">'
+    return (f'<a class="obv-r{" nov" if r["novo"] else ""}" data-i={r["id"]} href="{esc(_veza(r["href"]))}">'
             f'<span class=obv-i>{IKONA[r["kat"]]}</span><span class=obv-m><span class=obv-t>{esc(r[j])}</span>'
             f'<span class=obv-s>{esc(_prije(now - r["ts"], j))} · {esc(t["kat"][r["kat"]])}{". " + esc(uz) if uz else ""}</span></span>'
             f'<span class=obv-d role=img aria-label="{esc(t["novo"])}"></span></a>')
