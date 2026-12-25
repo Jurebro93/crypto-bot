@@ -21,15 +21,16 @@ class Words(unittest.TestCase):
 
 class Hint(unittest.TestCase):
     def test_a_hint_carries_its_counts_and_is_called_a_hint(self):
-        cells = {"ETH|down": PASS, "BTC|down": FLAT}
+        cells = {"ETH|down": PASS, "BTC|down": FLAT, "SOL|down": PASS}   # a lone hint in a small block reads as chance
         hr, en = (T.hint(x, COINS, {"cells": cells}) for x in ("hr", "en"))
         self.assertTrue(hr.startswith("Naznaka") and en.startswith("Hint"))
         for s in (hr, en):
-            for part in ("Ethereum", "62", "106", "50", "2 "):
+            for part in ("Ethereum", "62", "106", "50", "3 "):
                 self.assertIn(part, s)
 
     def test_no_hint_without_a_passing_case_or_from_chance_alone(self):
         self.assertEqual(T.hint("hr", COINS, {"cells": {"BTC|down": FLAT}}), "")
+        self.assertEqual(T.hint("hr", COINS, {"cells": {"BTC|down": FLAT, "ETH|down": PASS}}), "")
         many = {f"X{i}|up": FLAT for i in range(40)}
         self.assertEqual(T.hint("hr", COINS, {"cells": {**many, "ETH|down": PASS}}), "")
         self.assertEqual(T.hint("hr", COINS, {}), "")
