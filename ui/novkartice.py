@@ -566,7 +566,7 @@ def recenica_pracenje(sts):
     n, k = len(v), sum(1 for x in v if x > 0)
     if n < MIN_PRACENJA:
         return Z.S("novcanici_malo", "Ovi novčanici rano kupuju tokene koji kasnije skoče. Još ne znamo isplati li se pratiti ih.",
-                   "These wallets buy early tokens that jump later. We do not know yet whether following them pays.")
+                   "These wallets buy tokens early, before they jump. We do not know yet whether following them pays.")
     if k * 3 < n:
         return Z.S("novcanici_minus", "Ovi novčanici sami često zarade, ali kad smo ih mi pratili, u plusu {b} {k} od {n}.",
                    "These wallets often make money themselves, but when we followed them only {k} of {n} were in profit.", k=k, n=n,
