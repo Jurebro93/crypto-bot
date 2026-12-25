@@ -13,7 +13,15 @@ the walls (top N_WALLS per side with the exchange holding most of each), the dep
 the mid price and how far each exchange's book reached: never the raw books.
 
 Walls can be pulled at any moment (spoofing) and are not guaranteed support or resistance: the page says so.
+
+25.12.: the same answers also give the balance of the orders near the price, per exchange: USD of buy and sell orders within
+1 % and 2 % of that exchange's OWN mid price, one row each in si_ob (makrosit/signali.SCHEMA, never pruned). Old order
+books do not exist, so what it means for the price can only be measured once enough hours are collected. One more request,
+Hyperliquid's perpetual: it returns 20 price levels a side, so it is asked for rounded levels that reach far enough (2 % up
+to about 100 $, 1 % up to about 200 $). It is not part of the walls. A band the book did not reach on both sides is
+not stored. ANALYSIS ONLY: nothing that trades reads this.
 """
+import json
 import math
 
 from makrosit import collect as C
@@ -29,7 +37,9 @@ URLS = {
     "kraken": "https://api.kraken.com/0/public/Depth?pair=SOLUSD&count=500",
 }
 EX_NAME = {"binance": "Binance", "binance_f": "Binance Futures", "okx": "OKX", "coinbase": "Coinbase",
-           "kraken": "Kraken"}
+           "kraken": "Kraken", "hyperliquid": "Hyperliquid"}
+BANDS = (1, 2)         # % from the mid price
+SHOWN = ("binance", "okx", "hyperliquid")     # side by side on the page, never added up
 
 
 def _levels(rows):
@@ -117,7 +127,61 @@ def walls(books, rng=RANGE, n=N_WALLS):
     return out
 
 
-def src_zidovi(now):
+def balance(bids, asks, band):
+    """(USD of buy orders, USD of sell orders, mid) within band % of the book's own mid price; None when the book is
+    empty, crossed or does not reach that far on both sides."""
+    if not bids or not asks:
+        return None
+    bb, ba = max(p for p, _q in bids), min(p for p, _q in asks)
+    mid = (bb + ba) / 2
+    lo, hi = mid * (1 - band / 100), mid * (1 + band / 100)
+    if bb >= ba or min(p for p, _q in bids) > lo or max(p for p, _q in asks) < hi:
+        return None
+    return sum(p * q for p, q in bids if p >= lo), sum(p * q for p, q in asks if p <= hi), mid
+
+
+def hl_book(mid):
+    """Hyperliquid's SOL book in rounded price levels (see the module text)."""
+    d = C._json(C.HL, body={"type": "l2Book", "coin": "SOL", "nSigFigs": 3 if mid < 100 else 4})
+    b, a = d["levels"]
+    return tuple(_levels([(x.get("px"), x.get("sz")) for x in side]) for side in (b, a))
+
+
+def _old_rows(con):
+    """Once: the summed 2 % depth of the readings made before si_ob existed (ex "all5"); they are cleared after 40 days."""
+    if con.execute("SELECT 1 FROM kv WHERE k='si_ob_old'").fetchone():
+        return
+    for ts, data in con.execute("SELECT ts, data FROM snap WHERE src='zidovi' AND ok=1").fetchall():
+        try:
+            d = json.loads(data)
+            row = (ts, "all5", 2, d["depth"]["bid"]["2"], d["depth"]["ask"]["2"], d["mid"])
+        except (ValueError, TypeError, KeyError):
+            continue
+        con.execute("INSERT OR IGNORE INTO si_ob VALUES (?,?,?,?,?,?)", row)
+    con.execute("INSERT OR REPLACE INTO kv VALUES ('si_ob_old','1')")
+
+
+def save_balance(con, now, books):
+    _old_rows(con)
+    for ex, (bids, asks) in books.items():
+        for band in BANDS:
+            x = balance(bids, asks, band)
+            if x:
+                con.execute("INSERT OR REPLACE INTO si_ob VALUES (?,?,?,?,?,?)", (int(now), ex, band, *x))
+    con.commit()
+
+
+def stored_balance(con):
+    """The newest reading of the shown exchanges within 1 %: {"ts", "since", "ex": {ex: (buy USD, sell USD)}} or None."""
+    q = f"FROM si_ob WHERE band=1 AND ex IN ({','.join('?' * len(SHOWN))})"
+    since, ts = con.execute(f"SELECT MIN(ts), MAX(ts) {q}", SHOWN).fetchone()
+    if ts is None:
+        return None
+    got = {ex: (b, a) for ex, b, a in con.execute(f"SELECT ex, bid, ask {q} AND ts=?", (*SHOWN, ts))}
+    return {"ts": ts, "since": since, "ex": {ex: got[ex] for ex in SHOWN if ex in got}}
+
+
+def src_zidovi(now, con=None):
     books, errs = {}, []
     for ex, url in URLS.items():
         try:
@@ -127,6 +191,15 @@ def src_zidovi(now):
     out = walls(books)
     if not out:
         raise ValueError("; ".join(errs)[:100] or "prazne knjige")
+    if con is not None:
+        try:
+            books["hyperliquid"] = hl_book(out["mid"])
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"hyperliquid {C._err(e)}")
+        try:
+            save_balance(con, now, books)
+        except Exception as e:  # noqa: BLE001 - the walls are this source's core
+            errs.append(f"si_ob {C._err(e)}")
     if errs:
         out["_errs"] = errs
     return out

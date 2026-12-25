@@ -42,6 +42,7 @@ from tests import test_marketpub_offline as TP  # noqa: E402
 from ui import makrosit as U  # noqa: E402
 from ui import market as APPMARKET  # noqa: E402
 from ui import marketcalls, marketnotes, public  # noqa: E402
+from ui import makro_signali  # noqa: E402
 from ui import marketpub as M  # noqa: E402
 
 D = 86400
@@ -179,6 +180,12 @@ class Golden(Frozen, MakroData):
         for lang in ("en", "hr"):
             Mk, cs, sm = d[lang]
             html = U.body_html(lang, Mk, cs, sm, self.mkt, TT.LT2)
+            # 25.12.: the page gained the card with the signs and "Who pushes the price" (ui/makro_signali.py, its own
+            # tests). Exactly these two pieces are new: without them the page is byte for byte what it was
+            for new in (makro_signali.card_html(lang, Mk, sm), makro_signali.flow_html(lang, Mk)):
+                self.assertGreater(len(new), 3000)
+                self.assertEqual(html.count(new), 1)
+                html = html.replace(new, "")
             self.assertIn("class=ms-sum", html)
             self.assertIn("id=kitovi>", html)
             # 21.12. (merge of main 680984e): main's chart gained the two money supply tabs (TT.MONEY)
