@@ -129,7 +129,7 @@ class Words(unittest.TestCase):
         self.assertIn("snajper", say)
         self.assertEqual(pages._verdict(_w("N", 70), None, NOW)[0], "Još nije dokazan")
         unscored = {"wallet": "U", "stats": {}, "labels": [], "copy_score": None}
-        self.assertEqual(pages._verdict(unscored, None, NOW)[0], "Još nije ocijenjen")
+        self.assertEqual(pages._verdict(unscored, None, NOW)[0], "Još nije analiziran")   # 25.12.: same word as on the token page
 
 
 class ListPage(unittest.TestCase):

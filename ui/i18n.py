@@ -223,6 +223,7 @@ def _attr_sub(tag):
         new = t(val)
         if new == val:
             return m.group(0)
+        new = _figures_text(new)
         return f"{m.group(1)}{q}{h.escape(new, quote=True)}{q}"
     return _ATTR.sub(sub, tag)
 
@@ -364,15 +365,24 @@ def _walk(page):
 _SP = "[\u00a0 ]"
 _MONEY = re.compile(r"(?<![\w.,$])([−+-]?)(\d{1,3}(?:\u00a0\d{3})+|\d+)(?:,(\d+))?([kMB]?)" + _SP + r"\$")
 _PCT = re.compile(r"(?<![\w.,])(\d+)(?:,(\d+))?" + _SP + r"%")
+# 25.12.: SOL amounts ("19 900,65 SOL", also the first of "1,90 to 9,10 SOL"). Three digits after the comma are decimals
+# only behind a 0 or a spaced thousand: "1,234 SOL" is already English
+_SOL = re.compile(r"(?<![\w.,$])(\d{1,3}(?:\u00a0\d{3})+|\d+),(\d{1,2}|(?<=\b0,)\d{3,}|(?<=\u00a0\d{3},)\d{3,})"
+                  r"(?=(?: to [−+-]?\d[\d\u00a0]*,\d+)?" + _SP + r"SOL\b)")
+_LONE = re.compile(r"(\s*[−+-]?\d+),(\d{1,2}\s*)")   # a whole text node, e.g. a label on a chart's axis
 _THOUS = re.compile(r"(?<=\d)\u00a0(?=\d{3}(?!\d))")
 _PARTS = re.compile(r"(<script\b.*?</script>|<style\b.*?</style>|<[^>]*>)", re.S | re.I)
 
 
 def _figures_text(t):
-    if not any(c in t for c in "$%\u00a0"):
+    lone = _LONE.fullmatch(t)
+    if lone:
+        return f"{lone.group(1)}.{lone.group(2)}"
+    if not any(c in t for c in "$%\u00a0") and "SOL" not in t:
         return t
     t = _MONEY.sub(lambda m: f"{m.group(1)}${m.group(2)}{'.' + m.group(3) if m.group(3) else ''}{m.group(4)}", t)
     t = _PCT.sub(lambda m: f"{m.group(1)}{'.' + m.group(2) if m.group(2) else ''}%", t)
+    t = _SOL.sub(r"\1.\2", t)
     return _THOUS.sub(",", t)
 
 

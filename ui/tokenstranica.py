@@ -2028,7 +2028,7 @@ def private_html(mint, qs=None, view=None, bondanje=True, oprez=False):
     p, op, d = pd
     if view and view.get("nw"):
         d = dict(d, now=view["nw"])
-    from ui import urls
+    from ui import skoktoken, urls   # 25.12.: which wallets, not only how many (app only: it prints addresses)
     head = ["<div class=tps id=stranica-tokena>", PRIV_CSS, "<h2>Stranica tokena</h2>"]
     site = urls.site()
     head.append(f"<p>Javna stranica: <a href=\"{site}/hr/coin/{esc(p['slug'])}\" target=_blank rel=noopener>"
@@ -2046,7 +2046,7 @@ def private_html(mint, qs=None, view=None, bondanje=True, oprez=False):
                + interpret_html(d, "hr", private=True).replace("<h2 class=s>", "<h2>")
                + opinion_html(op, {**d, "enough": bool(p.get("enough"))}, "hr", private=True).replace("<h2 class=s>", "<h2>"))
             + "<h2>Tko ga je zvao (svi pozivi, i svježi)</h2>" + calls_html(d, "hr", private=True, with_head=False)
-            + holders_html(d, "hr").replace("<h2 class=s>", "<h2>") + insiders_html(d, "hr").replace("<h2 class=s>", "<h2>")
+            + holders_html(d, "hr").replace("<h2 class=s>", "<h2>") + skoktoken.html(mint, d.get("ins"))
             + ("" if oprez else _ours_html(d)))
     err = (qs or {}).get("e")
     note = f"<p class=bad role=alert>{esc(povratne.ERR[err])}</p>" if err in povratne.ERR else ""

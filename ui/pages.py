@@ -35,7 +35,7 @@ FEATURE = FEATURE_DESC  # kept for older imports
 # poslije reza iz wallets/dokazani), četiri broja, graf s crtom reza, traka pozicija, pet zadnjih tradeova, a raspisi,
 # sve brojke, povijest i registar su jedan dodir dalje (?v=...). Podaci, ocjene i pravila se ne mijenjaju.
 from ui import redak as rd  # noqa: E402
-from ui import walletchart  # noqa: E402
+from ui import novgraf, pagecache, walletchart  # noqa: E402
 
 W_CSS = """<style>
 .ms-wl{margin:0}
@@ -75,6 +75,7 @@ a.ms-wr:hover .tk{color:var(--acc)}
 .ms-dh .ms-s a{color:var(--acc);text-decoration:none}
 .ms-cp{display:inline-block;vertical-align:middle;width:11px;height:13px;border:1.6px solid var(--mut);border-radius:3px;margin:0 6px 3px 6px;box-shadow:2px -2px 0 -.5px #fff,3px -3px 0 0 var(--mut);cursor:pointer}
 .ms-key{margin-top:6px}.ms-key .ms-v{font-size:22px;font-weight:700;letter-spacing:-.02em}
+.ms-verdict .ms-name+p{margin-top:8px}
 .ms-ap{border-top:1px solid var(--line);margin:8px 0 0}
 .ms-ap .ms-row{min-height:60px}
 .ms-wrap .ms-s{white-space:normal}.ms-dh+.ms-list,.ms-dh+.ms-colhead,.ms-dh+.ms-sub{margin-top:14px}
@@ -735,7 +736,8 @@ def _verdict(w, row, now=None):
     s, labs = w.get("stats") or {}, w.get("labels") or []
     cs = f"ocjena za kopiranje{rd.NBSP}{rd.num(w.get('ocjena'), 1)}" if w.get("ocjena") is not None else ""
     if not s:
-        return "Još nije ocijenjen", "", cs, "Bot ga ocjenjuje u sljedećem krugu (noću), iz njegovih tradeova na lancu."
+        # 25.12.: no "next round (at night)": the queue is longer than its budget, so that was not ours to promise
+        return "Još nije analiziran", "", cs, "Još ga nismo ocijenili, pa ne znamo je li ukupno u plusu."
     miss_c = dokazani.not_copyable(s, labs)
     cut = walletchart.day(row["cut"]) if row else ""
     proven = bool(row and row.get("passed"))
@@ -807,20 +809,50 @@ def _closed_sorted(pos):
                   key=lambda p: p["last_ts"])
 
 
+def _skok_mod():
+    """ui/skokpodaci (what insajderi.db knows about a wallet, names of tokens); None when it cannot load."""
+    try:
+        from ui import skokpodaci
+        return skokpodaci
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _skokovi(addr):
+    """skokpodaci.novcanik: the wallet around price jumps; None = never seen there or the database is missing, False =
+    it could not be read right now (then the page must not say the wallet is unknown)."""
+    try:
+        return _skok_mod().novcanik(addr, greska=False)
+    except Exception:  # noqa: BLE001 - the page never breaks on this block
+        return None
+
+
+def _imena(mints):
+    """mint -> symbol from every local source (ui/skokpodaci.imena, 400 at a time); _syms_for without that module."""
+    ms = [m for m in dict.fromkeys(mints or ()) if m]
+    try:
+        mod, out = _skok_mod(), {}
+        for i in range(0, len(ms), 400):
+            out.update(mod.imena(ms[i:i + 400]) or {})
+        return out
+    except Exception:  # noqa: BLE001
+        return _syms_for(ms)
+
+
 def _pos_row(p, syms, priced, now=None):
     """Jedan redak pozicije: token, "06:07 · 0,52 SOL · 34 min" (zatvorena) ili "kupio prije 10 h · 0,56 SOL"
     (otvorena), desno ostvareno u SOL-u i povrat (otvorena: "otvoreno" i povrat po živoj cijeni ako je ima)."""
     roi_known = p["status"] != "open" or p["mint"] in priced
     if p["status"] == "open":
-        return {"name": _tok(p["mint"], syms),
+        return {"name": novgraf.ime_html(p["mint"], syms),
                 "reason": f"kupio {rd.ago(p.get('first_buy'), now)} · {rd.sol(p.get('cost'), 2)}",
                 "value": "otvoreno", "sub": rd.pct(p.get("roi"), sign=True, frac=True) if roi_known else None,
                 "sub_tone": rd.tone(p.get("roi")) if roi_known else None, "href": f"/token/{quote(p['mint'])}"}
     t = p.get("last_sell") or p.get("last_ts")
     when = walletchart.clock(t) if walletchart.day(t) == walletchart.day(now or time.time()) else walletchart.day(t, True)
-    return {"name": _tok(p["mint"], syms),
+    return {"name": novgraf.ime_html(p["mint"], syms),
             "reason": f"{when} · {rd.sol(p.get('cost'), 2)} · {_hold(p.get('hold_min'))}",
-            "value": rd.sol(p.get("realized"), 2, sign=True), "value_tone": rd.tone(p.get("realized")),
+            "value": rd.sol(novgraf.rez(p), 2, sign=True), "value_tone": rd.tone(novgraf.rez(p)),
             "sub": rd.pct(p.get("roi"), sign=True, frac=True), "sub_tone": rd.tone(p.get("roi")),
             "href": f"/token/{quote(p['mint'])}"}
 
@@ -838,7 +870,14 @@ WALLET_VIEWS = {"ocjena", "brojke", "povijest", "registar", "pozicije"}
 def wallet(addr, qs):
     w = data.wallet(addr)
     sm = _smart(addr)
-    if not w and not sm:
+    sk = _skokovi(addr)
+    samo_skok = not w and not sm      # known only from the reads around price jumps (insajderi.db)
+    zauzeto = sk is False
+    if samo_skok and zauzeto:
+        return "Novčanik", (W_CSS + f'<div class="ms-page">{_wallet_head(addr)}'
+                            + rd.hint("Podatke o ovom novčaniku trenutačno ne možemo učitati. Pokušaj ponovno za minutu.")
+                            + "</div>" + pagecache.PRIVREMENO + _W_JS)
+    if samo_skok and not sk:
         body = (_wallet_head(addr) + rd.hint("Ovog novčanika nema u registru: bot ga nije vidio ni u jednoj analizi. "
                                              "Na lancu ga možeš pogledati preko Solscana ili GMGN-a gore."))
         return "Novčanik", W_CSS + f'<div class="ms-page">{body}</div>' + _W_JS
@@ -846,13 +885,17 @@ def wallet(addr, qs):
               "copy_score": None, "ocjena": None, "rang": None}
     v = qs.get("v") or ""
     if v in WALLET_VIEWS:
-        title, body = _wallet_sub(v, addr, w, sm)
-        return f"{title} · {short(addr)}", W_CSS + f'<div class="ms-page">{body}</div>' + _W_JS
+        title, body = _wallet_sub(v, addr, w, sm, sk)
+        return f"{title} · {short(addr)}", W_CSS + novgraf.CSS + f'<div class="ms-page">{body}</div>' + _W_JS
+    from ui import novkartice
     from wallets import dokazani
     now = time.time()
     s = w["stats"]
     row = dokazani.for_wallet(addr)
     word, kind, facts, sentence = _verdict(w, row, now)
+    if samo_skok:
+        sentence = ("Vidjeli smo ga samo oko skokova cijene. Cijelu povijest trgovanja još nismo pročitali, pa ne znamo je "
+                    "li ukupno u plusu.")
     left = [rd.verdict(word, sentence, label="Presuda", facts=facts, kind=kind)]
     try:   # 27.11. (tocnost/): the accuracy of "dokazan dvaput" and of the copy rank, measured on later buys
         from ui import tocnost as _toc
@@ -864,8 +907,12 @@ def wallet(addr, qs):
             left.append(rd.raw(_toc.CSS + f'<div class="toc-w">{acc}</div>'))
     except Exception:  # noqa: BLE001
         pass
+    pos, priced = _positions(addr)
+    closed = _closed_sorted(pos)
     if s:
         n, wins = s.get("closed") or 0, round((s.get("win_rate") or 0) * (s.get("closed") or 0))
+        if n == len(closed):   # win_rate is stored with two decimals: the same positions are counted as the chart counts them
+            wins = sum(novgraf.skupine_povrata(closed)[2:])
         days = round(s.get("history_days") or 0)
         key = [{"name": "Zarada na zatvorenima",
                 "reason": f"{rd.num(n)} {_pl(n, 'pozicija', 'pozicije', 'pozicija')}"
@@ -883,6 +930,7 @@ def wallet(addr, qs):
         if s.get("bags"):
             key.append({"name": "Stari gubitnici", "reason": "otvorene u minusu, kupljene prije 7+ dana",
                         "value": rd.num(s.get("bags")), "sub": rd.pct(s.get("bag_share"), sign=False, frac=True) + " knjige"})
+        key += [x for x in (novgraf.ulog(pos, s), novgraf.pozicije(s), novgraf.sat_kupnje(pos)) if x]
         left.append(rd.rows(key, cls="ms-key"))
     try:
         from ui import pravitrade
@@ -893,24 +941,29 @@ def wallet(addr, qs):
     # adding one would change what real money does (CLAUDE.md: ask first). Followed = its buys count as a call.
     ap_why = ("njegove kupnje pratimo uživo i brojimo kao poziv" if followed else
               "nije dokazan dvaput ni ručno praćen")
-    left.append(rd.raw('<div class="ms-ap">' + rd.rows([rd.row("Pratimo ga", ap_why,
-                                                               rd.cat(rd.dot("good"), "da") if followed else "ne")]) + "</div>"))
+    if followed or not samo_skok:
+        left.append(rd.raw('<div class="ms-ap">' + rd.rows([rd.row("Pratimo ga", ap_why,
+                                                                   rd.cat(rd.dot("good"), "da") if followed else "ne")]) + "</div>"))
     try:   # 27.11. (vlasnik: kopirljivost uz 5 / 30 / 120 s kašnjenja i stvarni trošak, wallets/kopirljivost.py)
         from wallets import kopirljivost
-        kb = kopirljivost.box("novcanik", addr)
+        kb = None if samo_skok else kopirljivost.box("novcanik", addr)
         if kb:
             left.append(kb)
     except Exception:  # noqa: BLE001 - the page never breaks on this box
         pass
-    pos, priced = _positions(addr)
-    closed = _closed_sorted(pos)
-    right = [_sec("Kako je zarađivao")]
-    if len(closed) >= 2:
+    # 25.12. (vlasnik: "analitika novčanika ... vizualna na svakoj stranici novčanika"): ui/novgraf. Every block is ""
+    # when the data are too thin, so a wallet with little history shows less, never an empty chart.
+    recent = _recent(pos)[:5]
+    show, _ = novgraf.najbolji_najgori(closed)
+    syms = _imena([p["mint"] for p in show + recent] + [x.get("token") for x in (sk or {}).get("skokovi") or ()])
+    right = []
+    if len(closed) >= novgraf.MIN_LINIJA:
         run_, pts = 0.0, [(closed[0]["last_ts"] - 1, 0.0)]
         for p in closed:
-            run_ += p["realized"]
+            run_ += novgraf.rez(p)
             pts.append((p["last_ts"], run_))
-        right.append(walletchart.earnings(pts, cut=row["cut"] if row else None))
+        right += [_sec("Kako je zarađivao"), rd.raw('<p class=ng-s>Crta ide gore kad zarađuje, a dolje kad gubi.</p>'),
+                  walletchart.earnings(pts, cut=row["cut"] if row else None)]
         if row:
             def half(lbl, sol_, n_, win_):
                 wins_ = round((win_ or 0) * (n_ or 0))
@@ -920,14 +973,25 @@ def wallet(addr, qs):
                                 + half("prije reza", row.get("realized_before"), row.get("closed_before"), row.get("win_before"))
                                 + half("poslije", row.get("realized_after"), row.get("closed_after"), row.get("win_after"))
                                 + "</div>"))
-        right.append(_sec("Svaka zatvorena pozicija"))
-        right.append(walletchart.strip([p["realized"] > 0 for p in closed], closed[0]["last_ts"], closed[-1]["last_ts"]))
-    else:
-        right.append(rd.hint("Premalo zatvorenih pozicija za graf: treba barem dvije."))
-    out = [_wallet_head(addr), '<div class="ms-g2"><div>', *left, "</div><div>", *right, "</div></div>"]
-    recent = _recent(pos)[:5]
+        if s and (s.get("closed") or 0) != len(closed):
+            right.append(rd.raw('<p class=ng-s>Brojke na vrhu su iz zadnje ocjene, a grafovi iz svih spremljenih tradeova.</p>'))
+        right.append(rd.raw(novgraf.po_tokenu(closed, syms)))
+    elif not samo_skok:
+        right += [_sec("Kako je zarađivao"), rd.hint("Premalo zatvorenih pozicija za graf.")]
+    if 2 <= len(closed) < novgraf.MIN_STUPCI:
+        right += [_sec("Svaka zatvorena pozicija"),
+                  walletchart.strip([novgraf.rez(p) > 0 for p in closed], closed[0]["last_ts"], closed[-1]["last_ts"])]
+    out = [_wallet_head(addr)]
+    out += ['<div class="ms-g2"><div>', *left, "</div><div>", *right, "</div></div>"] if right else left
+    cd = novgraf.raspodjela(closed) + novgraf.drzanje(closed)
+    if cd:
+        out.append(rd.raw(f'<div class=ng-cd>{cd}</div><p class="ms-hint"><a href="/wallet/{quote(addr)}?v=pozicije">'
+                          'Sve pozicije kao popis</a></p>'))
+    out.append(rd.raw(novgraf.prije_skoka(sk, syms, now)))
+    if zauzeto:
+        out += [_sec("Prije skoka"), rd.hint("Ovaj dio trenutačno ne možemo učitati. Pokušaj ponovno za minutu."),
+                rd.raw(pagecache.PRIVREMENO)]
     if recent:
-        syms = _syms_for([p["mint"] for p in recent])
         out.append(_sec("Zadnji tradeovi", f"Sve {rd.num(len(pos))}", f"/wallet/{quote(addr)}?v=pozicije"))
         out.append(rd.rows([_pos_row(p, syms, priced, now) for p in recent]))
     more = []
@@ -954,10 +1018,15 @@ def wallet(addr, qs):
               f"{SOURCE.get(x['source'], x['source'])}, {walletchart.day(x['ts'])}"
     elif sm:
         reg = "smart wallet iz hype skenera"
+    elif sk:
+        reg = "viđen oko skokova cijene"
     more.append({"name": "Zašto je u registru", "reason": reg or "nema zapisa gdje je viđen",
                  "href": f"/wallet/{quote(addr)}?v=registar"})
     out.append(_sec("Više o njemu"))
     out.append(rd.rows(more))
+    if samo_skok:      # nothing here was judged, so the words of the judgement need no footnote
+        return f"Novčanik {short(addr)}", (W_CSS + novgraf.CSS + novkartice.CSS + '<div class="ms-page ms-wide">'
+                                           + "".join(out) + "</div>" + _W_JS)
     r = dokazani.RULE
     # 27.11. (vlasnik: bez pragova u tekstu za korisnike): the exact cut is adm-only, everyone reads the plain line
     out.append(rd.raw('<p class="ms-hint nadm">' + rd.h(
@@ -967,11 +1036,12 @@ def wallet(addr, qs):
         f"Dokazan dvaput: u plusu na {r['min_closed']}+ zatvorenih prije reza od {r['cut_days']} dana i opet poslije "
         f"njega. Kopirljiv: drži {r['min_hold_min']}+ min, do {r['max_tpd']} tradeova dnevno, nije bot ni sniper. ")
         + '<a href="/pojmovnik">Pojmovnik</a></p>'))
-    return f"Novčanik {short(addr)}", (W_CSS + walletchart.CSS + '<div class="ms-page ms-wide">' + "".join(out) + "</div>"
+    return f"Novčanik {short(addr)}", (W_CSS + walletchart.CSS + novgraf.CSS + (novkartice.CSS if sk else "")
+                                       + '<div class="ms-page ms-wide">' + "".join(out) + "</div>"
                                        + _W_JS)
 
 
-def _wallet_sub(v, addr, w, sm):
+def _wallet_sub(v, addr, w, sm, sk=None):
     """One tap further from the wallet page (prijedlog 4.7, "Više o njemu"): the score breakdowns, every number,
     the score history, why it is in the registry, every position. (title, body)."""
     s = w["stats"]
@@ -983,7 +1053,7 @@ def _wallet_sub(v, addr, w, sm):
 
     if v == "ocjena":
         if not s:
-            return "Ocjena", head("Ocjena") + rd.hint("Još nije ocijenjen: bot ga ocjenjuje u sljedećem krugu (noću).")
+            return "Ocjena", head("Ocjena") + rd.hint("Još nije analiziran.")
         parts, ev = explain.wallet_score(s)
         items = [{"name": n_, "reason": x_, "value": f"{rd.num(p_, 1)} od {m_}"} for n_, p_, m_, x_ in parts]
         items.append({"name": "Dokaz", "reason": f"{rd.num(s.get('closed') or 0)} zatvorenih; ispod 10 zbroj se smanjuje",
@@ -1040,7 +1110,7 @@ def _wallet_sub(v, addr, w, sm):
     if v == "registar":
         from kvaliteta import zdravlje
         sg = zdravlje.bez(data.sightings(wallet=addr), lambda x: x.get("token"))   # 25.12.
-        syms = _syms_for([x["token"] for x in sg if x.get("token")])
+        syms = _imena([x["token"] for x in sg if x.get("token")])
         items = []
         for x in sg:
             role, desc = ROLE.get(x["role"], (x["role"], ""))
@@ -1060,17 +1130,23 @@ def _wallet_sub(v, addr, w, sm):
                 det.append(f"financiran iz {short(e['funder'])}")
             k = "bad" if x["role"] in ("dev", "bundler", "sniper", "funder") else "good" if x["role"] in (
                 "early_buyer", "smart", "top_trader", "manual") else ""
-            items.append({"name": rd.cat(rd.dot(k), role, (" na " + _tok(x["token"], syms)) if x.get("token") else ""),
+            items.append({"name": rd.cat(rd.dot(k), role, " na " if x.get("token") else "",
+                                         novgraf.ime_html(x["token"], syms) if x.get("token") else ""),
                           "reason": "; ".join([desc] + det) if desc or det else None,
                           "value": walletchart.day(x["ts"]), "sub": SOURCE.get(x["source"], x["source"]),
                           "href": f"/token/{quote(x['token'])}" if x.get("token") else None})
         extra = []
         if sm:
             found = [m_ for m_ in (sm.get("found_via") or "").split(",") if m_]
-            fs = _syms_for(found)
+            fs = _imena(found)
             extra.append({"name": "Smart wallet iz hype skenera",
                           "reason": "pronađen preko: " + (", ".join(_tok(m_, fs) for m_ in found) or rd.DASH),
                           "value": rd.num(sm.get("score")), "sub": "ocjena"})
+        if sk:
+            n_ = sum(sk.get(k_) or 0 for k_ in ("tokena_oba", "tokena_prije", "tokena_prodao"))
+            extra.append({"name": "Viđen oko skokova cijene", "reason": "kupio prije skoka, prodavao u skok ili oboje",
+                          "value": rd.num(n_), "sub": _pl(n_, "token", "tokena", "tokena"),
+                          "href": f"/wallet/{q}#prije-skoka"})
         if s.get("early_in_winners"):
             e = s["early_in_winners"]
             extra.append({"name": "Rano u pobjednicima", "reason": "kupio među prvima tokene koji su kasnije narasli",
@@ -1084,12 +1160,12 @@ def _wallet_sub(v, addr, w, sm):
             extra.append({"name": "Oznake", "reason": "oznake s popisa loših nikad ne idu na copy listu",
                           "value": ", ".join(labels.wallet_label(x) for x in w["labels"]), "value_tone": "warn"})
         return "Zašto je u registru", (head("Zašto je u registru")
-                                       + rd.rows(items, empty="Nema zapisa gdje je viđen.", cls="ms-wrap")
+                                       + rd.rows(items, empty=None if extra else "Nema zapisa gdje je viđen.", cls="ms-wrap")
                                        + rd.rows(extra, cls="ms-wrap"))
     # pozicije
     pos, priced = _positions(addr)
     items = _recent(pos)
-    syms = _syms_for([p["mint"] for p in items])
+    syms = _imena([p["mint"] for p in items])
     op = [p for p in pos.values() if p["status"] == "open"]   # the count and the sum are of every position
     bez = len(pos) - len(items)
     unr = [p["unrealized"] for p in op if p.get("unrealized") is not None]
@@ -1394,8 +1470,10 @@ def _smart_html(mint, det, now, sym=None):
     n_sm = len((det or {}).get("smart_buyers") or [])
     sub = f"{n_sm} među prvima" if n_sm else (f"{len(rows)} iz registra" if rows else "")
     head = f'<h2 class="ms-h2"><span>Novčanici koje pratimo</span><span class="tkp-h2s">{esc(sub)}</span></h2>' + blok
+    from ui import skokpodaci   # 25.12.: the way down to who bought before the jump (ui/skoktoken.py)
+    dolje = ('<p class="ms-hint"><a class="ms-acc" href="#prije-skoka" style="text-decoration:none">Tko je kupio prije skoka →</a></p>' if skokpodaci.ima(mint, now) else "")
     if not rows:   # with the block above, "nijedan" would contradict its counts (another source): the block alone
-        return head + ("" if blok else R.hint("Nijedan novčanik iz registra nije zabilježen na ovom tokenu."))
+        return head + ("" if blok else R.hint("Nijedan novčanik iz registra nije zabilježen na ovom tokenu.")) + dolje
     rows = sorted(rows, key=lambda x: -(x.get("sol_in") or 0))[:5]
     ws = [x["wallet"] for x in rows]
     proven = set()
@@ -1427,7 +1505,7 @@ def _smart_html(mint, det, now, sym=None):
             what = ROLE.get(x["role"], (x["role"],))[0]
         items.append(R.row(_short_addr(w), reason=R.cat(what, " · ", R.ago(x.get("ts"), now)),
                            value=R.sol(x.get("sol_in"), 2) if x.get("sol_in") else None, sub=hold, href=f"/wallet/{w}"))
-    return head + R.rows(items)
+    return head + R.rows(items) + dolje
 
 
 def _rug_html(top, rug, now, nezdrav=False):
@@ -1845,10 +1923,16 @@ def token(mint, qs):
     except Exception as e:  # noqa: BLE001 - the token page stays up without it
         print(f"trziste: {type(e).__name__}: {e}"[:200])
     b.append(_tsr.vise_app_html("".join(vise), opened, ocjena=not nezdrav))
+    own_ = ""
     try:   # 15.11.: the token page's sections, fresh (tokenstranice/, ui/tokenstranica.py) + link to the public page
-        b.append(_tsr.private_html(mint, qs, tview, bondanje=not _bond, oprez=nezdrav))
+        own_ = _tsr.private_html(mint, qs, tview, bondanje=not _bond, oprez=nezdrav)
     except Exception as e:  # noqa: BLE001 - the token page stays up without them
         print(f"tokenstranica: {type(e).__name__}: {e}"[:200])
+    if not own_:   # 25.12.: a token without a page of its own still shows who bought it before the jump
+        from ui import skoktoken
+        own_ = skoktoken.html(mint)
+        own_ = f'<div class=tps>{_tsr.PRIV_CSS}{own_}</div>' if own_ else ""
+    b.append(own_)
     b.append(("" if small_untracked or nezdrav else quickbuy.buy_sheet(mint, sym, locked)) + "</div>" + TOKEN_JS + _tsr.TK_JS + _tpv.JS)
     # a detail page of about three screens: no row of section chips on top (ui/secnav builds one from 3+ <h2>)
     return sym or short(mint), "".join(b).replace("<h2", '<h2 data-sec=""')
