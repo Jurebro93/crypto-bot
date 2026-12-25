@@ -257,7 +257,12 @@ def cmd_xhook(a, con=None, cfg=None):
     # (their calls are entries of real money); every other rule is switched off once (xhook.sync only_followed)
     # 14.12. (val 2, x-dubina): xhook.samo_praceni keeps that mode on for good (shipped false = as before)
     only = bool(xhook.config(cfg).get("samo_praceni")) or not _social("kol_xhook")
-    r = xhook.sync(con, cfg, only_followed=only)
+    from kol import xprekid
+    try:
+        r = xhook.sync(con, cfg, only_followed=only)
+    except xprekid.Stoji as e:   # 25.12.: the source is off: one line, nothing marked as done
+        print(f"xhook: {e}")
+        return
     if r is None:
         print("xhook: nema TWITTERAPI_IO_KEY ili javnog URL-a, preskačem")
 

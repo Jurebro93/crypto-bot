@@ -1419,7 +1419,10 @@ def _callers_html(mint, mcap_now, now):
         full = ""
     head = R.section("Tko ga je zvao", f"Svih {len(cs)}" if len(cs) > 4 or (full and cs) else None, "#pozivi")
     if not cs:
-        return head + R.hint("Nitko od praćenih računa ga nije objavio.") + (
+        from ui import xsvjeze
+        od = None if xsvjeze.za_sada("influenceri", now) else xsvjeze.stanje("influenceri", now)["objava"]
+        return head + R.hint(R.raw("Ne znamo je li ga tko objavio: zadnje objave su od " + xsvjeze.datum(od)) if od else
+                             "Nitko od praćenih računa ga nije objavio.") + (
             f'<details class="tkp-all" id="pozivi"><summary>Kupnje KOL novčanika</summary>{full}</details>' if full else "")
     show = sorted(cs, key=lambda c: -c[0])[:4]
     first = cs[0][0]

@@ -1,0 +1,111 @@
+[
+ {
+  "type": "tweet",
+  "id": "8000000000000000001",
+  "text": "Buying ABC here, bull market",
+  "url": "https://x.com/izmisljeni_a/status/8000000000000000001",
+  "lang": "en",
+  "isReply": false,
+  "isRetweet": false,
+  "likeCount": 10,
+  "retweetCount": 1,
+  "replyCount": 2,
+  "quoteCount": 0,
+  "viewCount": 1000,
+  "fullText": "Buying ABC here, bull market",
+  "createdAt": "Fri Dec 25 07:37:34 +0000 2026",
+  "author": {
+   "type": "user",
+   "userName": "izmisljeni_a",
+   "name": "Izmišljeni",
+   "followers": 1200,
+   "isBlueVerified": false
+  }
+ },
+ {
+  "type": "tweet",
+  "id": "8000000000000000002",
+  "text": "@netko agreed, eth looks strong",
+  "url": "https://x.com/izmisljeni_b/status/8000000000000000002",
+  "lang": "en",
+  "isReply": true,
+  "isRetweet": false,
+  "likeCount": 20,
+  "retweetCount": 2,
+  "replyCount": 3,
+  "quoteCount": 0,
+  "viewCount": 2000,
+  "fullText": "@netko agreed, eth looks strong",
+  "createdAt": "Fri Dec 25 07:30:00 +0000 2026",
+  "author": {
+   "type": "user",
+   "userName": "izmisljeni_b",
+   "name": "Izmišljeni",
+   "followers": 50000,
+   "isBlueVerified": true
+  }
+ },
+ {
+  "type": "tweet",
+  "id": "8000000000000000003",
+  "text": "This is what I said about btc",
+  "url": "https://x.com/Izmisljeni_C/status/8000000000000000003",
+  "lang": "en",
+  "isReply": false,
+  "isRetweet": false,
+  "likeCount": 30,
+  "retweetCount": 3,
+  "replyCount": 4,
+  "quoteCount": 0,
+  "viewCount": 3000,
+  "fullText": "This is what I said about btc",
+  "createdAt": "Fri Dec 25 07:10:00 +0000 2026",
+  "author": {
+   "type": "user",
+   "userName": "Izmisljeni_C",
+   "name": "Izmišljeni",
+   "followers": 300,
+   "isBlueVerified": false
+  },
+  "quote": {
+   "id": "7999",
+   "text": "btc to the moon",
+   "author": {
+    "userName": "drugi_izmisljeni"
+   }
+  }
+ },
+ {
+  "type": "tweet",
+  "id": "8000000000000000004",
+  "text": "RT @drugi_izmisljeni: gm",
+  "url": "https://x.com/izmisljeni_a/status/8000000000000000004",
+  "lang": "en",
+  "isReply": false,
+  "isRetweet": true,
+  "likeCount": 40,
+  "retweetCount": 4,
+  "replyCount": 5,
+  "quoteCount": 0,
+  "viewCount": 4000,
+  "fullText": "RT @drugi_izmisljeni: gm",
+  "createdAt": "Fri Dec 25 07:00:00 +0000 2026",
+  "author": {
+   "type": "user",
+   "userName": "izmisljeni_a",
+   "name": "Izmišljeni",
+   "followers": 1200,
+   "isBlueVerified": false
+  },
+  "retweet": {
+   "id": "7998",
+   "text": "gm",
+   "author": {
+    "userName": "drugi_izmisljeni"
+   }
+  }
+ },
+ {
+  "noResults": true
+ }
+]

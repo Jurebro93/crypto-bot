@@ -30,13 +30,15 @@ def hook_url():
 
 
 def _api(method, path, body=None):
-    from kol import twapi
+    from kol import twapi, xprekid
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(f"{API}/{path}", data=data, method=method,
                                  headers={"X-API-Key": twapi.key() or "", "Content-Type": "application/json",
                                           "User-Agent": "memesonar/1"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        txt = r.read().decode()
+    def send():
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.read().decode()
+    txt = xprekid.zovi(send)   # 25.12.: Stoji while the source is off, for every process
     return json.loads(txt) if txt else {}
 
 

@@ -181,6 +181,9 @@ def fetch(con, now=None, search=None, log=print, handles=None, total_usd=TOTAL_U
         try:
             tw = search(con, f"from:{h}", now - FETCH_DAYS * D, before + (total_usd - st["usd"]), max_pages=PAGES,
                         now=now, cat="otkrivanje", job="bubblemaps")
+        except twapi.Stoji as e:   # 25.12.: the source is off: the account did not fail, it was not asked
+            log(PREFIX + f"dohvat: {e}")
+            break
         except Exception as e:   # noqa: BLE001 - one account's error must not stop the others
             st.setdefault("failed", []).append(h)
             log(PREFIX + f"dohvat {h}: {type(e).__name__}")

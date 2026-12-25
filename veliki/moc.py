@@ -250,7 +250,7 @@ def sweep(con, tokens, symmap, now, get=None, log=print, day_usd=DAY_USD, every_
     "left", "stopped"}. Never raises."""
     from kol import twapi
     out = {"searched": 0, "posts": 0, "usd": 0.0, "stopped": None}
-    if get is None and not twapi.key():
+    if get is None and not twapi.spremno("moc"):
         out["stopped"] = "nema ključa"
         return out
     inv = {m: s for s, m in symmap.items()}

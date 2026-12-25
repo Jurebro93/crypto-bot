@@ -222,7 +222,8 @@ def sync(force=False):
 
 
 def _cached(key, build):
-    v = stamp()
+    from ui import xsvjeze
+    v = (stamp(), xsvjeze.stanje("makro")["staro"], xsvjeze.za_sada("makro"))   # 25.12.: the texts depend on it too
     with _LOCK:
         hit = _FRAG.get(key)
     if hit and hit[0] == v:
@@ -433,7 +434,7 @@ def _pager(page, pages, total, lo, hi):
 
 def _tab_html(now=None, page=1):
     from makroinf import appviews
-    from ui import redak as R
+    from ui import redak as R, xsvjeze
     v = view(fresh=True, now=now)
     pub = "/hr/makro-influenceri#kako-mjerimo" if on() else None
     if not v:
@@ -462,8 +463,9 @@ def _tab_html(now=None, page=1):
         out.append("<div class='mi-list mi-few'>" + "".join(_row(r) for r in few) + "</div>")
     out.append(_pager(page, pages, total, lo, hi))
     foot = (f"Ocjene od {zg(v.get('ts'), '%d.%m.%Y. %H:%M')} · {v['n']} računa · "
-            f"{v['episodes']} epizoda, izmjereno {v['measured']}. Stav o BTC-u je svjež (javne stranice ga pokazuju s "
-            "odgodom od 7 dana).")
+            f"{v['episodes']} epizoda, izmjereno {v['measured']}. "
+            + ("Stav o BTC-u je svjež (javne stranice ga pokazuju s odgodom od 7 dana)." if xsvjeze.za_sada("makro", now)
+               else "Javne stranice pokazuju stav s odgodom od 7 dana."))
     if on():
         foot += " <a href='/hr/makro-influenceri'>Javna stranica →</a>"
     out.append(f"<p class=mi-foot>{foot}</p>")
@@ -512,12 +514,15 @@ def _profile(handle, now=None):
         out.append(str(R.verdict(PRED_WORD.get(me["presuda"], me["presuda"]), sent, label="Prediktivna kvaliteta",
                                  facts=f"#{rank} od {len(v['ranked'])} s dovoljno dokaza", kind=tone)))
     st = me["stav"]
+    from ui import xsvjeze
+    old = not xsvjeze.za_sada("makro", now)   # 25.12.: no "fresh" while new posts do not arrive
     st_txt = R.raw(_stance_html(st).replace("<span class=", "<b class=").replace("</span>", "</b>"))
     post = (f"https://x.com/{h}/status/{st['id']}" if st and st.get("id") and str(st["id"]).isdigit() else None)
     out.append(str(R.section("Stav sada")))
-    out.append(str(R.rows([R.row(st_txt, "svježe, bez odgode od 7 dana" if st else
+    out.append(str(R.rows([R.row(st_txt, ("zadnja izjava koju imamo" if old else "bez odgode od 7 dana") if st else
                                  "nema izjave o BTC-u koja još vrijedi", "objava ↗" if post else None,
                                  href=post, value_tone="acc")])))
+    out.append(xsvjeze.hint("makro", now))
     e95 = e.get("razlika95") or [None, None]
     cards = [("Prediktivno", _pct(me["pogodak"]) if not me["few"] else "–",
               f"95 % interval <b>{_ci(lo, hi) or '–'}</b> · n {me['n_epizoda']}" + (
@@ -558,7 +563,8 @@ def _profile(handle, now=None):
     out.append(str(R.rows(items)))
     eps, gone = episodes(h, fresh=True, now=now)
     out.append(str(R.section(f"Izjave · {len(eps)}")))
-    out.append(str(R.hint("Najnovije prve, uključujući zadnjih 7 dana (javna stranica ih pokazuje tek nakon tjedan dana). "
+    out.append(str(R.hint("Najnovije prve. Ponovljena ista izjava je jedna epizoda." if old else
+                          "Najnovije prve, uključujući zadnjih 7 dana (javna stranica ih pokazuje tek nakon tjedan dana). "
                           "Ponovljena ista izjava je jedna epizoda.")))
     ep = []
     for _eid, asset, dr, hzb, ts, res, fid in eps:

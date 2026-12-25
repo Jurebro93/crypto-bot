@@ -634,6 +634,8 @@ def xmom_pass(con, c, now, log=print):
         known, bots = xmom.known_handles(kcon)
         for m, sym in due:
             r = xmom.measure(m, sym, now, scon, kcon, scfg, known=known, bots=bots, log=log)
+            if r is None and twapi.stoji():   # 25.12.: the source is off: the token was not measured
+                break
             con.execute("INSERT OR REPLACE INTO xmom_ts VALUES (?,?)", (m, int(now)))
             if r is None:
                 break

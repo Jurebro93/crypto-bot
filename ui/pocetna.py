@@ -1198,7 +1198,9 @@ def kol_later_row(stats=None):
         note = "osvježava se svaki dan"
     else:
         note = f"osvježeno {_when(last)}, {every}" if last else f"osvježava se {every}"
-    return R.cat(R.rows([r]), R.hint(f"Influenceri: {note}."))
+    from ui import xsvjeze
+    old = xsvjeze.hint("influenceri")   # 25.12.: no "every day" while new posts do not arrive
+    return R.cat(R.rows([r]), R.raw(old) if old else R.hint(f"Influenceri: {note}."))
 
 
 # ---------- 9.12. (POCETNA): the home page's three blocks on top of Pregled -----------------------------------------

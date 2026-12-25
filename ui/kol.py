@@ -9,7 +9,7 @@ import os
 from urllib.parse import quote
 
 from kol import score as kscore, store
-from ui import data, kolchart
+from ui import data, kolchart, xsvjeze
 from ui.html import ago, badge, breakdown, esc, filt, lead, num, signed, table, tdesc, tip, tlink, ts, usd, wlink
 
 CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kol", "config.json")
@@ -445,7 +445,8 @@ def _watch(con):
         rows = con.execute("SELECT handle, score, since, reason FROM watch ORDER BY score DESC").fetchall()
     except sqlite3.OperationalError:
         mon, rows = {}, []
-    hook = hook_handles(con)   # 9.11. (audit P42): the webhook is the channel that actually delivers in seconds
+    # 9.11. (audit P42): the webhook is the channel that actually delivers in seconds; 25.12.: only while it really does
+    hook = hook_handles(con) if xsvjeze.dojava(con) is not False else set()
     on = live.hook_url() is not None
     try:   # 9.12. (vlasnik): the monitor is switched off in hype/apify.json, so nothing "waits to start"
         from hype import apify
@@ -456,7 +457,7 @@ def _watch(con):
     for h, sc, since, why in rows:
         st = (badge("ugašeno", "bad") if off else (badge("uživo", "good") if h in mon else badge("čeka pokretanje", "warn"))
               if on else badge("isključeno", "bad"))
-        wh = badge("webhook", "good") if h.lower() in hook else ("–", 0, "mut")
+        wh = badge("brzi kanal", "good") if h.lower() in hook else ("–", 0, "mut")
         out.append([klink(h), (f"<b>{sc:.0f}</b>", sc, "n"), (esc(why), "", "wrap"), ago(since), st, wh, ago(mon.get(h))])
     return table(["X račun", ("Moć poziva", "n"), ("Razlog", "wrap"), "Na listi od", "Praćenje uživo", "Brzi kanal",
                   "Zadnja sinkronizacija"],
@@ -498,7 +499,7 @@ LEADS = {  # one visible line per section of /kol: what the table shows, in plai
     "kupnje": "Što su novčanici influencera kupili ili prodali. Često kupe prije nego što objave.",
     "provjera": "Radi li ocjena: ocjene iz starijih poziva uspoređene s pozivima koji su došli poslije.",
     "sesije": "Kako prolaze pozivi ovisno o dobu dana (Azija, Europa, SAD). Vrijeme je u UTC, kod nas je +1 h.",
-    "uzivo": "Dokazani influenceri čije nove objave čitamo u par sekundi.",
+    "uzivo": "Dokazani influenceri čije nove objave čitamo prve.",
     "grupe": "Tokeni koje su zvala barem 2 različita računa unutar 30 min, i kako su prošli.",
     "parovi": "Dva računa koja često zovu iste tokene. Dokazano znači da to nije slučajnost, nego vjerojatno "
               "ista ekipa ili plaćena kampanja.",
@@ -685,19 +686,20 @@ def _kname_html(hnd):
 def live_handles(con, hot=None):
     """Mala slova imena računa čije objave čitamo u sekundama: pravila X webhooka (kv xhook), xquik monitor i vruća
     lista minutne provjere (X i Telegram, čita se svake 1-2 s). Za stupac "Uživo" i "Stižemo li ga"."""
-    out = set(hook_handles(con))
+    dolazi = xsvjeze.dojava(con) is not False   # 25.12.: X accounts only while pushed posts really arrive (24 h)
+    out = set(hook_handles(con)) if dolazi else set()
     try:
-        out |= {h.lower() for h, in con.execute("SELECT handle FROM monitor")}
+        out |= {h.lower() for h, in con.execute("SELECT handle FROM monitor")} if dolazi else set()
     except sqlite3.Error:
         pass
     if hot is None:
         try:
             from kol import minute
             hl = minute.hot_list()
-            hot = set(hl.get("x") or []) | {"tg:" + x for x in hl.get("tg") or []}
+            hot = set((hl.get("x") or []) if dolazi else []) | {"tg:" + x for x in hl.get("tg") or []}
         except Exception:  # noqa: BLE001 - bez minute.db nema vruće liste
             hot = set()
-    return out | {h.lower() for h in hot}
+    return out | {h.lower() for h in hot if dolazi or h.lower().startswith("tg:")}
 
 
 def ap_follows():
@@ -1142,6 +1144,9 @@ def moc_fold(now=None, known=None, path=None):
                 return "/kol-makro/" + quote(makro[h])
             return None
         out = [f"<details class=kl-fold id=moc><summary>{esc(MOC_TITLE)}</summary>", str(R.hint(MOC_HINT))]
+        do = xsvjeze.objave_moci(now, path)
+        if do:   # 25.12.: no new posts: up to which day the ones behind the measurement go
+            out.append(str(R.hint(R.raw("Izračunato iz objava do " + xsvjeze.datum(do)))))
         for title, rows in lists:
             if rows:
                 out.append(f"<div class=kl-sec><b>{esc(title)}</b></div>"
@@ -1243,6 +1248,7 @@ def page(qs):
     # 14.12. (val 2, spoji-influenceri): two folds under the ranking (call power on larger tokens, "Upravo zvali") and
     # ONE admin block after the panes: the rows to /kol/analize, the old "Za kopiranje" ranking and the insider row.
     # Members get the page without the block (ui/admstrip), so nothing in their copy leads to a page that prints rules
+    upd = R.cat(R.raw(xsvjeze.hint("influenceri")), upd)   # 25.12.: dated while new posts do not arrive
     folds = (moc_fold(now, {k["handle"].lower(): k["handle"] for k in kols})
              + f'<details class=kl-fold id=pozivi><summary>Upravo zvali</summary>{recent}</details>')
     adm = ('<div class=adm-only id=kl-adm>' + R.section("Analize (administrator)", sid="analize") + analize
@@ -1671,6 +1677,7 @@ def profile(con, k, handle, now=None):
     fast, hold = sr["fast_usd"], sr["hold_usd"]
     money = R.raw(" · ".join(f'<span class={kolchart._tone(x) or "mut"}>{esc(kolchart.money(x))}</span>' for x in (fast, hold)))
     con_live = handle.lower() in live_handles(con)
+    old = None if handle.startswith("tg:") or con_live else xsvjeze.od_kad("influenceri")
     med = sr["med_t10"]
     key = R.rows([
         R.row("Nakon 60 min", "osjetan rast prije većeg pada", R.share(v["hits1"], n1) if n1 else "–",
@@ -1679,10 +1686,12 @@ def profile(con, k, handle, now=None):
         R.row("Nakon 24 h", "u plusu dan kasnije, prije troška", R.share(v["plus24"], n24) if n24 else "–",
               f"{n24 - v['plus24']} u minusu" if n24 else "još se ne zna", sub_tone="neg" if n24 > v["plus24"] else "mut"),
         R.row("10 $ u svaki poziv", "brzi izlaz · drži 24 h", money, "prije naknada", sub_tone="mut"),
-        R.row("Stižemo li ga", ("pratimo ga uživo, 1–2 s" if _social_live() else
+        R.row("Stižemo li ga", ("objave nam stižu čim ih objavi" if _social_live() else
                                 "na brzoj listi; uživo samo dok traje osvježavanje")
-              if con_live else "vidimo ga tek pri pretrazi, sporije",
-              "Da" if con_live else "Sporije",
+              if con_live else R.raw("nove objave trenutačno ne stižu; zadnje su od "
+                                     + f"<span translate=no>{old}</span>") if old else
+              "vidimo ga tek pri pretrazi, sporije",
+              "Da" if con_live else "Ne" if old else "Sporije",
               (f"osjetan rast za {R.num(med, 0)} min" if med else "osjetan rast u prvoj minuti") if med is not None else "–",
               sub_tone="mut"),
     ], cls="kl-key")
@@ -1895,7 +1904,7 @@ def analize_page(qs):
                        f"{cfg['good_score']}+. Klik na ime otvara sve njegove pozive. <b>+10 % / +15 % prije stopa</b> = "
                        f"minutna provjera ({MINUTE_DAYS} dana, od minute objave, stop −20 %, barem {MINUTE_MIN_N} poziva; "
                        "stranica <a href=/ekipe>Ekipe</a>): to je mjera za pravi novac, a pogodak +50 % u 24 h je stara mjera. "
-                       "<b>🔥 vruća lista</b> = račune s te liste X webhook i Telegram čitač prate u sekundama.")
+                       "<b>🔥 vruća lista</b> = računi čije objave čitamo prve.")
                  + _star_tabs(con, minf, minc))
 
         for name, fn in (("zajedno", lambda: kolsummary.together_html(con, cfg, tog)),
@@ -1929,12 +1938,10 @@ def analize_page(qs):
         w = cfg["watch"]
         b.append("<h2 id=uzivo>Prati uživo</h2>" + tdesc(
             f"Najboljih {w['size']} KOL-ova: moć poziva {cfg['good_score']}+, barem {w['min_calls']} izmjerenih poziva, "
-            f"pogodak {w['min_hit']:.0%}+ i najviše {w['max_prepump']:.0%} kasnih poziva. Njihove nove postove dobivamo "
-            "za nekoliko sekundi (xquik monitor, oko $0.11 po računu dnevno), pa hype sken unutar 2 min vidi token kao "
-            "kandidata sa signalom kol_x. Redoslijed ide po donjoj granici raspona ocjene, pa dokazani KOL-ovi imaju prednost "
-            "pred sretnicima s par poziva. Lista se sama mijenja nakon svakog bodovanja. <b>X webhook</b> = račun je u "
-            "pravilima twitterapi.io webhooka (praćeni pravim novcem, vruća lista, ova lista, veliki računi): to je kanal "
-            "koji objave stvarno dostavlja u sekundama, širi od xquik liste.") + _watch(con))
+            f"pogodak {w['min_hit']:.0%}+ i najviše {w['max_prepump']:.0%} kasnih poziva. Njihove nove objave "
+            "čitamo prve. Redoslijed ide po donjoj granici raspona ocjene, pa dokazani KOL-ovi imaju prednost "
+            "pred sretnicima s par poziva. Lista se sama mijenja nakon svakog bodovanja.")
+                 + xsvjeze.hint("influenceri") + _watch(con))
         b.append("<h2 id=grupe>Svi grupni pozivi</h2>" + tdesc(
             f"Dva ili više različitih autora zovu isti token unutar {cfg['group_secs'] // 60} min. Brojke su od prvog poziva "
             "u grupi. Dva dobra KOL-a bez prodaje devova = signal kol_group u hype ocjeni.") + _groups(con))

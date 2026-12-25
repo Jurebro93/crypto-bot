@@ -1,0 +1,119 @@
+[
+ {
+  "id": "8000000000000000001",
+  "text": "Buying ABC here, bull market",
+  "url": "https://x.com/izmisljeni_a/status/8000000000000000001",
+  "lang": "en",
+  "isReply": false,
+  "isRetweet": false,
+  "likeCount": 10,
+  "retweetCount": 1,
+  "replyCount": 2,
+  "quoteCount": 0,
+  "viewCount": 1000,
+  "createdAt": "2026-12-25T07:37:34.000Z",
+  "author": {
+   "username": "izmisljeni_a",
+   "name": "Izmišljeni",
+   "followers": 1200,
+   "isBlueVerified": false
+  },
+  "authorUsername": "izmisljeni_a"
+ },
+ {
+  "id": "8000000000000000002",
+  "text": "@netko agreed, eth looks strong",
+  "url": "https://x.com/izmisljeni_b/status/8000000000000000002",
+  "lang": "en",
+  "isReply": true,
+  "isRetweet": false,
+  "likeCount": 20,
+  "retweetCount": 2,
+  "replyCount": 3,
+  "quoteCount": 0,
+  "viewCount": 2000,
+  "createdAt": "2026-12-25T07:30:00.000Z",
+  "author": {
+   "username": "izmisljeni_b",
+   "name": "Izmišljeni",
+   "followers": 50000,
+   "isBlueVerified": true
+  },
+  "authorUsername": "izmisljeni_b"
+ },
+ {
+  "id": "8000000000000000003",
+  "text": "This is what I said about btc",
+  "url": "https://x.com/Izmisljeni_C/status/8000000000000000003",
+  "lang": "en",
+  "isReply": false,
+  "isRetweet": false,
+  "likeCount": 30,
+  "retweetCount": 3,
+  "replyCount": 4,
+  "quoteCount": 0,
+  "viewCount": 3000,
+  "createdAt": "2026-12-25T07:10:00.000Z",
+  "author": {
+   "username": "Izmisljeni_C",
+   "name": "Izmišljeni",
+   "followers": 300,
+   "isBlueVerified": false
+  },
+  "authorUsername": "Izmisljeni_C",
+  "quoted_tweet": {
+   "id": "7999",
+   "text": "btc to the moon",
+   "author": {
+    "username": "drugi_izmisljeni"
+   }
+  }
+ },
+ {
+  "id": "8000000000000000004",
+  "text": "RT @drugi_izmisljeni: gm",
+  "url": "https://x.com/izmisljeni_a/status/8000000000000000004",
+  "lang": "en",
+  "isReply": false,
+  "isRetweet": true,
+  "likeCount": 40,
+  "retweetCount": 4,
+  "replyCount": 5,
+  "quoteCount": 0,
+  "viewCount": 4000,
+  "createdAt": "2026-12-25T07:00:00.000Z",
+  "author": {
+   "username": "izmisljeni_a",
+   "name": "Izmišljeni",
+   "followers": 1200,
+   "isBlueVerified": false
+  },
+  "authorUsername": "izmisljeni_a",
+  "retweeted_tweet": {
+   "id": "7998",
+   "text": "gm",
+   "author": {
+    "username": "drugi_izmisljeni"
+   }
+  }
+ },
+ {
+  "inputStatus": true,
+  "status": "empty",
+  "input": "from:nitko"
+ },
+ {
+  "id": "8000000000000000005",
+  "text": "Buying ABC here, bull market",
+  "url": "https://x.com/izmisljeni_a/status/8000000000000000001",
+  "lang": "en",
+  "isReply": false,
+  "isRetweet": false,
+  "likeCount": 10,
+  "retweetCount": 1,
+  "replyCount": 2,
+  "quoteCount": 0,
+  "viewCount": 1000,
+  "createdAt": "2026-12-25T07:37:34.000Z"
+ }
+]

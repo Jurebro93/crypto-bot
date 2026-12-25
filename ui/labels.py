@@ -197,6 +197,8 @@ CALL = {
     "pumpfun": "pump.fun trending", "x_buzz": "spominjanja na X-u", "x_trends": "trendovi na X-u",
     "google_trends": "Google Trends", "gmgn": "GMGN walleti", "kol_monitor": "KOL-ovi uživo",
     "kol_search": "traženje novih KOL-ova", "kol_timeline": "objave KOL-ova", "kol_backfill": "povijest KOL-ova",
+    "x_influenceri": "objave influencera", "x_makro": "objave makro influencera", "x_otkrivanje": "traženje novih influencera",
+    "x_pozivi": "tko zove tokene", "x_proba": "proba čitanja X-a",
     "getTransaction": "čitanje transakcije", "getSignaturesForAddress": "popis transakcija",
     "getTokenAccounts": "holderi tokena", "getTokenLargestAccounts": "najveći holderi", "getAsset": "podaci o tokenu",
     "getAccountInfo": "podaci računa", "getBalance": "stanje računa", "getParsedTransactions": "čitanje transakcija",

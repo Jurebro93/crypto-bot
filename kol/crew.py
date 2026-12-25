@@ -51,12 +51,15 @@ def due_calls(con, cfg, now=None):
 
 
 def fetch_engagers(tweet_id, get, call_ts):
-    """[(engager, kind, followers, ts)] from one page of replies, retweeters and quotes."""
-    from kol import collect
+    """[(engager, kind, followers, ts)] from one page of replies, retweeters and quotes. Raises xprekid.Stoji when the
+    source is off (25.12.): "nobody reacted" and "we could not ask" are not the same."""
+    from kol import collect, xprekid
     out = []
     for url, kind, key in ((REPLIES, "reply", "tweets"), (QUOTES, "quote", "tweets"), (RETWEETERS, "retweet", "users")):
         try:
-            d = get(url, {"tweetId": tweet_id, "cursor": ""}) or {}
+            d = xprekid.zovi(get, url, {"tweetId": tweet_id, "cursor": ""}) or {}
+        except xprekid.Stoji:
+            raise
         except Exception:  # noqa: BLE001
             continue
         for it in d.get(key) or []:
@@ -120,7 +123,11 @@ def run(con, cfg, hype_db, get=None, now=None, log=print):
         from usage import xbudzet   # 27.11. (vlasnik): who pushes a call is priority 1 of the X budget
         if not xbudzet.room("pozivi", 3 * 0.00015 + 20 * 0.00015, now):
             break
-        eng = fetch_engagers(tid, get, call_ts)
+        try:
+            eng = fetch_engagers(tid, get, call_ts)
+        except twapi.Stoji as e:   # nothing is booked and the call is not marked as read
+            log(f"ekipa: {e}")
+            break
         spent += 3 * 0.00015 + len(eng) * 0.00015
         xbudzet.book("pozivi", 3 * 0.00015 + len(eng) * 0.00015, now, "ekipa", calls=3)
         for h, kind, foll, ts in eng:

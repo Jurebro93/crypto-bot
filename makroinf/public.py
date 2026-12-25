@@ -88,7 +88,7 @@ T = {
         m_line="{n} episodes · vs best baseline {b} · follow vs always-bull {e} · later unavailable {g}",
         st_short="BTC 7 days ago",
         few_h="Still collecting evidence", few_note="Fewer than {m} measured episodes: no rank and no verdict yet. "
-        "Their pages show what they said and are updated every day as the evidence comes in.",
+        "Their pages show what they said{osv}.", few_osv=" and are updated every day as the evidence comes in",
         mood_h="Market mood of the influencers", mood_as="as of {d}, published with a 7-day delay",
         mood_none="Not enough history yet: the market mood is published with a 7-day delay once it exists.",
         win={"24h": "24 hours", "7d": "7 days"}, sides={"bik": "Bullish", "medvjed": "Bearish", "neutralno": "Neutral"},
@@ -100,7 +100,8 @@ T = {
         src_h="Where this comes from", src_cols=("Side", "Accounts", "Share of all accounts", "Weighted, of all"), src_posts="posts",
         of_side="of the {k} accounts with a side",
         topics_h="Topics of the day", topics_note="Grouped from {p} market posts of {a} accounts in the 24 hours to {d} "
-        "(UTC), refreshed four times a day.", topics_none="No topics yet: they are grouped from the day's market posts.",
+        "(UTC){osv}.", topics_osv=", refreshed four times a day",
+        topics_none="No topics yet: they are grouped from the day's market posts.",
         topic_meta="{a} accounts · {p} posts", topic_who="Accounts",
         assets_h="By asset", assets_note="7 days to {d}; bullish and bearish as a share of the accounts with a side.",
         assets_cols=("Asset", "Accounts", "Bullish", "Bearish", "Reading"),
@@ -134,7 +135,7 @@ T = {
              "or suspended). It is reported, not judged.",
              "Known limits: the accounts are the ones well known today, and history only shows posts that still existed "
              "when we first read them."),
-        lock="Members see every account's current stance and the consensus live, without the 7-day delay.",
+        lock="Members see every account's newest stance and the consensus without the 7-day delay.",
         cta="Request access", back="← All macro influencers", memecoin="Memecoin calls of @{h} →",
         p_title="@{h}: crypto market calls measured, hit rate {hit} | MemeSonar",
         p_title_few="@{h}: crypto market calls measured | MemeSonar",
@@ -182,7 +183,7 @@ T = {
         m_line="{n} epizoda · prema najboljoj osnovi {b} · praćenje prema uvijek-bik {e} · naknadno nedostupno {g}",
         st_short="BTC prije 7 dana",
         few_h="Još skupljaju dokaze", few_note="Manje od {m} izmjerenih epizoda: još bez ranga i bez presude. Njihove "
-        "stranice pokazuju što su rekli i osvježavaju se svaki dan kako dokazi stižu.",
+        "stranice pokazuju što su rekli{osv}.", few_osv=" i osvježavaju se svaki dan kako dokazi stižu",
         mood_h="Raspoloženje influencera prema tržištu", mood_as="stanje {d}, objavljuje se s odgodom od 7 dana",
         mood_none="Još nema dovoljno povijesti: raspoloženje se objavljuje s odgodom od 7 dana kad postoji.",
         win={"24h": "24 sata", "7d": "7 dana"}, sides={"bik": "Bikovski", "medvjed": "Medvjeđi", "neutralno": "Neutralno"},
@@ -193,8 +194,9 @@ T = {
                   "zajedno najviše kao jedan i pol. ",
         src_h="Iz čega je izvučeno", src_cols=("Strana", "Računa", "Udio od svih računa", "Ponderirano, od svih"), src_posts="objave",
         of_side="od {k} računa s jasnom stranom",
-        topics_h="Teme dana", topics_note="Složeno iz {p} tržišnih objava {a} računa u 24 sata do {d} (UTC), "
-        "osvježava se četiri puta dnevno.", topics_none="Još nema tema: slažu se iz tržišnih objava dana.",
+        topics_h="Teme dana", topics_note="Složeno iz {p} tržišnih objava {a} računa u 24 sata do {d} "
+        "(UTC){osv}.", topics_osv=", osvježava se četiri puta dnevno",
+        topics_none="Još nema tema: slažu se iz tržišnih objava dana.",
         topic_meta="{a} računa · {p} objava", topic_who="Računi",
         assets_h="Po imovini", assets_note="7 dana do {d}; bikovski i medvjeđi kao udio računa s jasnom stranom.",
         assets_cols=("Imovina", "Računa", "Bikovski", "Medvjeđi", "Zaključak"),
@@ -227,7 +229,7 @@ T = {
              "privatan ili suspendiran). Navodimo to, ne prosuđujemo.",
              "Poznata ograničenja: računi su oni poznati danas, a povijest pokazuje samo objave koje su postojale kad smo "
              "ih prvi put pročitali."),
-        lock="Članovi vide trenutni stav svakog računa i konsenzus uživo, bez odgode od 7 dana.",
+        lock="Članovi vide najnoviji stav svakog računa i konsenzus bez odgode od 7 dana.",
         cta="Zatraži pristup", back="← Svi makro influenceri", memecoin="Memecoin pozivi od @{h} →",
         p_title="@{h}: izmjerene izjave o kripto tržištu, pogodak {hit} | MemeSonar",
         p_title_few="@{h}: izmjerene izjave o kripto tržištu | MemeSonar",
@@ -402,11 +404,23 @@ def _post(h, i):
     return f"https://x.com/{h}/status/{i}"
 
 
+def _staro_html(lang):
+    """25.12.: the dated sentence while new macro posts do not arrive (ui/xsvjeze); "" otherwise."""
+    from ui import xsvjeze
+    n = xsvjeze.napomena("makro", lang)
+    return f"<p class='mnote x-staro'>{esc(n)}</p>" if n else ""
+
+
+def _staro():
+    from ui import xsvjeze
+    return xsvjeze.stanje("makro")["staro"]
+
+
 def mood_html(lang, m=None):
     """The market mood as of 7 days ago (both windows), the rule and its sources."""
     t = T[lang]
     m = m if m is not None else mmood.load(public=True)
-    head = f"<h2 class=s id=mood>{t['mood_h']}</h2>"
+    head = f"<h2 class=s id=mood>{t['mood_h']}</h2>" + _staro_html(lang)
     blocks = (m or {}).get("okviri") or {}
     if not blocks or not any((b or {}).get("n") for b in blocks.values()):
         return head + f"<div class=mix><p>{esc(t['mood_none'])}</p></div>"
@@ -465,7 +479,8 @@ def topics_html(lang, tp=None, known=None):
                      f"<div class=mt-s>{esc(x['summary_' + lang] or x['summary_en'])}</div>"
                      f"<div class=mt-m>{esc(t['topic_meta'].format(a=x['n_accounts'], p=x['n_posts']))}"
                      + (f" · {t['topic_who']}: {who}" if who else "") + "</div></li>")
-    note = t["topics_note"].format(p=tp.get("n_objava", 0), a=tp.get("n_racuna", 0),
+    note = t["topics_note"].format(osv="" if _staro() else t["topics_osv"], p=tp.get("n_objava", 0),
+                                   a=tp.get("n_racuna", 0),
                                    d=time.strftime("%d.%m. %H:%M" if lang == "hr" else "%d %b %H:%M",
                                                    time.gmtime(tp.get("do") or 0)))
     return head + f"<p class=mnote>{esc(note)}</p><ol class=mtp>{''.join(items)}</ol>"
@@ -546,7 +561,7 @@ def hub(lang, page=1):
                    f"{esc(CAT[lang].get(r['category'] or '', ''))}</span></td><td class=n>{r['n_epizoda']} / {MIN_EP}</td>"
                    f"<td>{_stance(r, lang)}</td></tr>" for r in few)
     fhead = "".join(f"<th{' class=n' if j == 1 else ''}>{h}</th>" for j, h in enumerate(t["few_cols"]))
-    few_html = (f"<h2 class=s>{t['few_h']} · {len(all_few)}</h2><p class=mnote>{esc(t['few_note'].format(m=MIN_EP))}</p>"
+    few_html = (f"<h2 class=s>{t['few_h']} · {len(all_few)}</h2><p class=mnote>{esc(t['few_note'].format(m=MIN_EP, osv='' if _staro() else t['few_osv']))}</p>"
                 f"<div class=tw><table class=coins><thead><tr>{fhead}</tr></thead><tbody>{ftrs}</tbody></table></div>"
                 if few else "")
     ix = v["index"]
@@ -723,7 +738,7 @@ def profile(handle, lang):
     cov = coverage(h, lang)
     body = (f"{CSS}<section class=ph1><div class=crumb><a href={t['hub']}>{t['back']}</a></div><h1>@{esc(h)}</h1>"
             f"<p class=who>{(esc(name) + ' · ') if name else ''}{meta}</p><p class=plead>{esc(lead)}</p>"
-            + (f"<p class=mut>{esc(cov)}</p>" if cov else "") + f"<p>{stance} "
+            + (f"<p class=mut>{esc(cov)}</p>" if cov else "") + _staro_html(lang) + f"<p>{stance} "
             f"<a href=\"{t['hub']}#{t['how_id']}\" style=color:var(--acc)>{t['method']}</a></p></section>"
             f"<div class=mc3>{cards}</div><h2 class=s>{t['hz_h']}</h2><div class=tw><table class=mh><thead><tr>{hz_head}"
             f"</tr></thead><tbody>{hz_rows}</tbody></table></div><h2 class=s>{t['ep_h']}</h2>{ep_html}{mc}"

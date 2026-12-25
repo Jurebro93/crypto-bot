@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Piše od kad su zadnje objave influencera",
+  "tekst": "Od 19.12. nove objave influencera s X-a uglavnom ne stižu. Na stranicama influencera, makro influencera i na početnoj sada piše od kojeg su dana zadnje objave, pa znaš da su ti podaci stari. Kad objave opet krenu, napomena nestaje sama.",
+  "naslov_en": "You can see how old the latest influencer posts are",
+  "tekst_en": "Since 19 December most new influencer posts from X have not been arriving. The influencer pages, the macro influencer pages and the home page now show the day of the latest posts, so you know when that data is old. Once posts arrive again, the note goes away by itself."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Zarada novčanika bez ponavljanja",
   "tekst": "Na stranici Novčanici isti trade znao se brojati više puta, jednom za svaki skok cijene istog tokena, pa je zarada izgledala veća ili manja nego što jest. Sada se svaki trade broji jednom, a popis u kartici ide token po token. Kad rezultat na nekom tokenu ne znamo sigurno, to i piše i ne ulazi u zbroj.",
   "naslov_en": "Wallet profit without repeats",
