@@ -1874,9 +1874,12 @@ def token(mint, qs):
     # blocks (the token page's fresh sections, the buy sheet) stay below it, as they were.
     from ui import tokenstranica as _tsr
     pl = data.token_pulse(mint)
+    # 25.12. (ui/tkotrgujestr): who trades it, for the same tokens as the quality score, app only
+    from ui import tkotrgujestr as _tko
+    tko, tko_n = _tko.blok(mint, now) if tracked and not nezdrav and not vrata_kod and not locked and not why_bad else ("", False)
     b.append('<section class="tkp-mk">' + _market_html(pair, st, top, rug, det, pl, url, tview)
              # 22.12. (ui/tokenprovjere): does the trading look real
-             + _tpv.promet_html(mint, pair, top, rug, now)
+             + _tpv.promet_html(mint, pair, top, rug, now, udio=tko_n)
              # 25.12.: what $100 became in similar memes at Bitcoin's last new highs; the cost is a small line under it
              + ("" if nezdrav or locked or why_bad else _tpv.vrh_html(mint, pair, rug, now))
              + ("" if nezdrav else _tpv.natrag_mjesto(mint, pair)) + "</section>")
@@ -1884,6 +1887,7 @@ def token(mint, qs):
         from ui import ocjenastr as _oc
         b.append(_oc.kartica(mint, (tnw or {}).get("liq") if (tnw or {}).get("liq_kind") == "all" else None,
                              mcap=(tnw or {}).get("mcap") if (tnw or {}).get("mcap_kind") != "fdv" else None))
+    b.append(tko)
     try:   # 8.12. (prijedlog 5): the ONE range (raspon/); both languages, no translation call
         rsp = "" if nezdrav else _tsr.raspon_html(mint, "hr", app=True, now=now)
     except Exception as e:  # noqa: BLE001 - the page never breaks over the range

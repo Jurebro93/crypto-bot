@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Vidi se koliko trguju obični ljudi",
+  "tekst": "Na stranici tokena u aplikaciji sada piše koliki dio prometa rade obični ljudi. To je procjena, izvor je Jupiter. Ostatak nisu samo botovi, nego i trgovci koji izjednačuju cijene. Nizak udio je čest kod velikih memova, zato piše i kako token stoji prema drugima na našem popisu. Popis Najveći možeš poredati po tom udjelu. Kad smo dovoljno tradeova zadnjeg skoka pročitali, vidi se i koliko su trgovali novčanici koji izgledaju kao botovi, a koliko dugoročni vlasnici. Kad ne znamo, to i piše.",
+  "naslov_en": "See how much ordinary people trade",
+  "tekst_en": "The token page in the app now shows what part of the trading comes from ordinary people. It is an estimate, and the source is Jupiter. The rest is not only bots, but also traders who even out prices. A low share is common for big memes, so the page also says how the token compares with others on our list. You can sort the Biggest list by that share. When we have read enough trades of the last jump, you also see how much was traded by wallets that look like bots and how much by long-term holders. When we do not know, we say so."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Ocjena kvalitete za veće i starije tokene",
   "tekst": "Popis Najveći sada je poredan po ocjeni od 0 do 100. Gledamo je li token preživio, može li se lako prodati, trguje li se stvarno i tko ga drži. Ispod ocjene pišu razlozi. Ocjena opisuje token danas i ne predviđa cijenu. Ako nemamo dovoljno podataka, to i napišemo.",
   "naslov_en": "A quality score for larger and older tokens",

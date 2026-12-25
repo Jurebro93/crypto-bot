@@ -453,7 +453,7 @@ class Stranice(SaStranicom):
 
 class Odvojeno(Base):
     SMIJE = {"kvaliteta/ocjena.py", "ui/ocjenastr.py", "run_sched.py", "critic/deep.py", "scripts/seed_ocjena.py",
-             "tests/test_ocjena_offline.py"}
+             "tests/test_ocjena_offline.py", "tests/test_tkotrguje_offline.py"}
     STRANICE = {"ui/ocjenastr.py", "ui/tokens.py", "ui/dugo.py", "ui/pages.py", "run_ui.py", "tests/test_ocjena_offline.py"}
 
     def test_the_repository(self):
