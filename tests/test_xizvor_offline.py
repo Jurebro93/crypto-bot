@@ -196,6 +196,7 @@ class Iskljuceno(Baza):
         x, a = SHIPPED["izvori"]["xquik"], SHIPPED["izvori"]["apidojo"]
         self.assertEqual((x["provjeren"], x["usd"], x["upita_po_pokretu"], x["rok_s"]), (True, 0.00015, 3, 90))
         self.assertEqual((a["provjeren"], a["usd"], a["until_provjeren"]), (True, 0.0004, False))
+        self.assertFalse(x["until_provjeren"])        # the trial does not say that it was tried
         self.assertIn('["xquik", "apidojo"] = uključeno', SHIPPED["_comment"])
         self.assertIsNone(xi.strop("strop_dan_usd"))
 

@@ -14,7 +14,7 @@
   "apidojo": {"alat": "apidojo/tweet-scraper", "usd": 0.0004, "platforma_usd": 0.0, "upit_znakova": 300, "rok_s": 170,
    "provjeren": true, "until_provjeren": false},
   "xquik": {"alat": "xquik/x-tweet-scraper", "usd": 0.00015, "platforma_usd": 0.005, "upit_znakova": 300, "rok_s": 90,
-   "upita_po_pokretu": 3, "provjeren": true, "until_provjeren": true}
+   "upita_po_pokretu": 3, "provjeren": true, "until_provjeren": false}
  },
  "racuna_po_upitu": 10,
  "upita_po_pokretu": 5,
