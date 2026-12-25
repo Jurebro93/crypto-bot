@@ -108,6 +108,7 @@ class Base(unittest.TestCase):
         self.sat = Sat(NOW)
         for target, attr, val in ((heavy, "NIGHT", "1-6"), (popis, "_skup", lambda: list(self.skup)),
                                   (popis, "_flush", lambda: None),
+                                  (popis, "_v2", lambda: False),      # the old way; the new one: test_ocjena2_offline
                                   (popis, "_zadani_post", mock.Mock(side_effect=AssertionError("mreža"))),
                                   (popis, "_ima_kljuc", lambda: True)):
             m = mock.patch.object(target, attr, val)

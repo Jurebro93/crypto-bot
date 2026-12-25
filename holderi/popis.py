@@ -621,7 +621,7 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
     try:
         noc0 = _zbroj(kon, od) if od is not None else 0
         tj0 = _zbroj(kon, now - TJEDAN_S)
-        red, ceka_velik, bez_zapisa = [], 0, 0
+        red, nisu_na_redu, ceka_velik, bez_zapisa = [], [], 0, 0
         for c in clanovi:
             v = _velik(kon, c["mint"], now, max_str, v2)
             if v is not None:
@@ -629,7 +629,8 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
                 log(PREFIX + f"{_ime(c)}: zadnje brojanje stalo je na stropu stranica ({v}), ne brojim "
                              f"(ponovno za 30 dana ili uz viši strop po tokenu)")
                 continue
-            if not _dospio(kon, c["mint"], now, cfg["svakih_d"]):
+            dospio = _dospio(kon, c["mint"], now, cfg["svakih_d"])
+            if not dospio and not (usporedi and _dospio(kon, c["mint"], now, 1)):   # never twice in one night
                 continue
             z = _zapis(c["mint"], p["zapis_db"])
             if z is None:
@@ -643,13 +644,17 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
             if v2 and r > 0:
                 e = r * V2_PRAZNIH // V2_STRANICA + 3
             if e > max_str:
+                if not dospio:
+                    continue
                 ceka_velik += 1
                 log(PREFIX + f"{_ime(c)}: oko {e} stranica je iznad stropa po tokenu ({max_str}), ne brojim")
                 continue
-            red.append((e, _ime(c), c["mint"], r, str(z.get("holders_src") or "")))
+            (red if dospio else nisu_na_redu).append((e, _ime(c), c["mint"], r, str(z.get("holders_src") or "")))
     finally:
         kon.close()
     red.sort(key=lambda x: (x[0], x[1], x[2]))
+    if usporedi and not any(x[3] >= 5000 for x in red):   # none is due: the smallest fitting one is read before its time
+        red += sorted((x for x in nisu_na_redu if x[3] >= 5000), key=lambda x: x[0])[:1]
     if usporedi:      # one token of a middling size first: it is read both ways
         j = next((i for i, x in enumerate(red) if x[3] >= 5000), len(red) - 1)
         red[:0] = [red.pop(j)] if red else []

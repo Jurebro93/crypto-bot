@@ -730,6 +730,26 @@ class Citac(P1.Base):
         self.assertNotIn("getTokenAccounts", z.zvano)
         self.assertEqual(z.zvano.count("getAccountInfo"), 3)
 
+    def test_the_comparison_does_not_wait_for_a_token_to_be_due(self):
+        tok = {P1.TROLL: self.drz(5200), P1.WIF: self.drz(6100)}
+        self.zapis({P1.TROLL: (5200, "jup"), P1.WIF: (6100, "jup")})
+        self.assertEqual(self.go(Lanac2(tok)), 0)
+        self.assertEqual(len(self.knjiga()), 2)
+        self.ukljuci()
+        self.sat.t = NOWP + 3600
+        z = Lanac2(tok, po=1000)
+        self.go(z)
+        self.assertEqual(z.zvano, [])                                         # the same night: nothing is read twice
+        self.sat.t = NOWP + D
+        self.go(z)
+        self.assertEqual(z.zvano.count("getAccountInfo"), 1)
+        self.assertEqual([r[0] for r in self.knjiga()].count(P1.TROLL), 2)    # only the smaller one, before its week is over
+        self.assertEqual(len(self.knjiga()), 3)
+        z.zvano.clear()
+        self.sat.t = NOWP + 2 * D
+        self.go(z)
+        self.assertEqual(z.zvano, [])                                         # compared: back to once a week
+
     def test_only_the_deep_set_is_published(self):
         """The new way reads the whole list, but no public holder number may change its source because of it."""
         self.ukljuci()
@@ -764,8 +784,8 @@ NOWP = P1.NOW
 class Prekidaci(Base):
     def test_shipped_state(self):
         self.assertEqual(prekidaci.prikaz(), 1)
-        for k in ("holderi_v2", "x_brojanje"):
-            self.assertIs(prekidaci.ukljucen(k), False)
+        self.assertIs(prekidaci.ukljucen("holderi_v2"), True)      # the owner's yes of 25 Dec
+        self.assertIs(prekidaci.ukljucen("x_brojanje"), False)
         p = os.path.join(self.d, "c.json")
         for v, ok in ((True, True), ("true", False), (1, False), (None, False)):
             with open(p, "w") as f:
