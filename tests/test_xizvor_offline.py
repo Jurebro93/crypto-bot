@@ -55,16 +55,22 @@ class X:
     def __init__(self, svijet=(), code=None, status="SUCCEEDED", usage=0, since=True):
         self.svijet, self.code, self.status, self.usage, self.since = list(svijet), code, status, usage, since
         self.runs, self.items = [], {}
+        self.smrt, self.mreza = False, 0
 
     def __call__(self, path, body=None, params=None, timeout=60):
         if path.endswith("/runs"):
             self.runs.append((path, body, params))
             if self.code:
                 raise self.code if isinstance(self.code, Exception) else http(self.code)
+            if self.smrt:
+                raise SystemExit("deploy")                        # the process dies while the run goes on
             rid = f"r{len(self.runs)}"
             self.items[rid] = self.odgovor(body) if self.status == "SUCCEEDED" else []
             return {"data": {"id": rid, "status": self.status, "defaultDatasetId": rid, "usageTotalUsd": self.usage}}
         if path.startswith("/datasets/"):
+            if self.mreza:
+                self.mreza -= 1
+                raise ConnectionResetError("x")
             return self.items[path.split("/")[2]]
         if path.startswith("/actor-runs/"):
             return {"data": {"id": path.split("/")[2], "status": "SUCCEEDED", "usageTotalUsd": self.usage}}
@@ -437,10 +443,88 @@ class Novac(Baza):
         with self.assertRaises(RuntimeError):
             xi.search([self.upit("izmisljeni_a")], "makro", 100)
         self.assertAlmostEqual(apify.spent("x_makro"), 101 * 0.0004)
-        self.platforma(code=500)
+        for k, code in enumerate((502, ConnectionResetError()), 2):       # it may have started: booked too
+            with self.subTest(str(code)):
+                self.platforma(code=code)
+                xp._write({})
+                with self.assertRaises(RuntimeError):
+                    xi.search([self.upit("izmisljeni_a")], "makro", 100)
+                self.assertAlmostEqual(apify.spent("x_makro"), k * 101 * 0.0004)
+        self.assertAlmostEqual(xbudzet.state()["today"], 3 * 101 * 0.0004)
+
+    def test_a_clear_refusal_costs_nothing(self):
+        import socket
+        for code in (400, 402, 429, urllib.error.URLError(ConnectionRefusedError()), urllib.error.URLError(socket.gaierror())):
+            with self.subTest(str(code)):
+                xp._write({})
+                self.platforma(code=code)
+                with self.assertRaises((RuntimeError, xp.Stoji)):
+                    xi.search([self.upit("izmisljeni_a")], "makro", 100)
+                self.assertAlmostEqual(apify.spent("x_makro"), 0)
+                self.assertAlmostEqual(xbudzet.state()["today"], 0)
+
+    def test_a_killed_process_leaves_the_money_booked_and_the_cap_closes(self):
+        x = self.platforma()
+        x.smrt = True
+        for _k in range(12):
+            try:
+                xi.search([self.upit("izmisljeni_a")], "influenceri", 300)
+            except SystemExit:
+                continue
+            except (xbudzet.Cap, apify.BudgetExceeded):
+                break
+        else:
+            self.fail("the cap never closed")
+        self.assertAlmostEqual(apify.spent("x_influenceri"), sum(p["maxTotalChargeUsd"] for _a, _b, p in x.runs))
+        self.assertAlmostEqual(xbudzet.state()["today"], apify.spent("x_influenceri"))
+        self.assertLessEqual(xbudzet.state()["today"], 0.75 + 1e-9)
+
+    def test_a_run_lost_after_its_start_gets_its_real_price_later(self):
+        x = self.platforma([objava(k, "izmisljeni_a", NOW - k) for k in range(30)], usage=0.012)
+        x.mreza = 99
         with self.assertRaises(RuntimeError):
             xi.search([self.upit("izmisljeni_a")], "makro", 100)
-        self.assertAlmostEqual(apify.spent("x_makro"), 101 * 0.0004)     # refused: no run, no cost
+        self.assertAlmostEqual(apify.spent("x_makro"), 101 * 0.0004)
+        dan = xbudzet._day(time.time())
+        with self.kasnije(2 * H):
+            apify.doknjizi(["x_makro"])
+            self.assertAlmostEqual(apify.spent("x_makro"), 0.012)
+        c = xbudzet.connect()
+        self.addCleanup(c.close)
+        self.assertAlmostEqual(xbudzet._spent(c, dan)["ostatak"], 0.012)
+
+    def test_one_network_error_does_not_throw_a_paid_run_away(self):
+        x = self.platforma([objava(k, "izmisljeni_a", NOW - k) for k in range(30)])
+        x.mreza = 2
+        self.assertEqual(len(xi.search([self.upit("izmisljeni_a")], "makro", 100).objave), 30)
+        self.assertEqual((len(x.runs), xp.stanje("apidojo")), (1, {}))
+
+    def test_two_processes_cannot_use_the_same_money(self):
+        # both have passed the check of what is left (0.13 $) before either of them books
+        xbudzet.book("otkrivanje", 0.87, time.time(), "x")
+        x = self.platforma()
+        with mock.patch.object(xi, "_mjesta", lambda *a: 299), mock.patch.object(apify, "check", lambda *a, **k: None), \
+                mock.patch.object(xbudzet, "allowance", lambda s, L, f: {
+                    k: {"left": max(0.0, L - sum(s.values()))} for k in xbudzet.KEYS}):
+            stvarno, drugi = x.odgovor, []
+
+            def usred(body):   # the second process starts while the first one's run is still going
+                if not drugi:
+                    drugi.append(1)
+                    with self.assertRaises(apify.BudgetExceeded):
+                        xi.search([self.upit("izmisljeni_b")], "makro", 300)
+                return stvarno(body)
+            x.odgovor = usred
+            xi.search([self.upit("izmisljeni_a")], "influenceri", 300)
+        self.assertEqual((drugi, len(x.runs)), ([1], 1))
+        self.assertLessEqual(xbudzet.state()["today"], 1.0)
+
+    def test_no_record_no_run(self):
+        x = self.platforma()
+        with mock.patch.object(xbudzet, "rezerviraj", side_effect=apify.sqlite3.OperationalError("locked")), \
+                self.assertRaises(apify.BudgetExceeded):
+            xi.search([self.upit("izmisljeni_a")], "makro", 100)
+        self.assertEqual((x.runs, apify.spent("x_makro"), xp.zapis("apidojo")), ([], 0, {}))
 
     def test_what_the_platform_adds_later_is_booked_once(self):
         x = self.platforma([objava(1, "izmisljeni_a", NOW - 5)])
@@ -487,6 +571,69 @@ class Krug(Baza):
         self.assertEqual(sorted(set(sve)), sorted(p["id"] for p in svijet if collect.tweet_ts(p["createdAt"]) >= NOW - H))
         self.assertLessEqual(len(sve) - len(set(sve)), len(x.runs) * 2)       # only the post on the edge of a gap
         self.assertEqual(xi.rupe(self.con, NOW), [])
+
+    def test_an_error_of_one_query_leaves_its_accounts_unread(self):
+        hs = [f"izmisljeni{k:02d}" for k in range(50)]
+        x = self.platforma([objava(k, h, NOW - 60) for k, h in enumerate(hs)])
+        for imenuje in (True, False):
+            with self.subTest(imenuje):
+                stari = X.odgovor
+
+                def odgovor(s, body):
+                    zadnji = body["searchTerms"][-1]
+                    out = stari(s, dict(body, searchTerms=body["searchTerms"][:-1]))
+                    return out + [{"error": "rate limited", **({"searchTerm": zadnji} if imenuje else {})}]
+                with mock.patch.object(X, "odgovor", odgovor):
+                    r, sve, oz = self.citaj([(h, NOW - H) for h in hs])
+                self.assertEqual((r["racuna"], len(sve), oz, r["ostalo"]), (40, 40, hs[:40], 1))
+                self.assertEqual((xi.rupe(self.con, NOW), len(x.runs[-1][1]["searchTerms"])), ([], 5))
+                self.assertEqual(xp.zapis("apidojo"), {})
+
+    def test_a_silent_source_marks_nobody_in_the_short_last_run_either(self):
+        x = self.platforma()
+        hs = [f"izmisljeni{k:03d}" for k in range(122)]
+        r, _s, oz = self.citaj([(h, NOW - 4 * H) for h in hs])
+        self.assertEqual((len(x.runs), oz, r["racuna"]), (3, [], 0))
+        self.assertEqual(xp.zapis("apidojo")["n"], 2)
+        r, _s, oz = self.citaj([(h, NOW - 4 * H) for h in hs])
+        self.assertEqual((len(x.runs), oz), (4, []))
+        self.assertEqual(xp.stanje("apidojo")["razlog"], "prazno")
+
+    def test_long_names_do_not_hide_a_silent_source(self):
+        x = self.platforma()
+        hs = [f"izmisljen{k:06d}" for k in range(150)]                     # 15 characters: fewer accounts in a run
+        for _k in range(3):
+            r = xi.citaj(self.con, [(h, NOW - 20 * H) for h in hs], "makro", len, lambda *a: self.fail("marked"),
+                         xi.makro_dodatak(), NOW, log=TIHO)
+        self.assertEqual((r["racuna"], xp.stanje("apidojo")["razlog"]), (0, "prazno"))
+        self.assertLessEqual(len(x.runs), 3)
+
+    def test_a_quiet_group_is_read_when_the_round_brought_posts(self):
+        hs = [f"izmisljeni{k:03d}" for k in range(122)]
+        self.platforma([objava(1, hs[0], NOW - 60), objava(2, hs[60], NOW - 60)])
+        r, _s, oz = self.citaj([(h, NOW - 4 * H) for h in hs])
+        self.assertEqual((sorted(oz), r["ostalo"], xp.zapis("apidojo")), (hs, 0, {}))
+
+    def test_a_few_quiet_accounts_are_no_fault(self):
+        self.platforma()
+        r, _s, oz = self.citaj([("izmisljeni1", NOW - 4 * H)])
+        self.assertEqual((oz, r["stao"], xp.zapis("apidojo")), (["izmisljeni1"], None, {}))
+
+    def test_a_gap_and_new_posts_of_one_account_never_share_a_run(self):
+        self.postavi(redoslijed=["apidojo"], objava_po_pokretu=40)
+        svijet = ([objava(1000 + k, "aa", NOW - 3 * H - 60 * k) for k in range(30)]
+                  + [objava(2000 + k, "bb", NOW - 3 * H - 600 * k) for k in range(40)])
+        x = self.platforma(svijet)
+        xi._kv(self.con, "x_rupe", [[NOW - 10 * H, NOW - 2 * H, ["aa", "bb"]]])
+        sve = self.citaj([("aa", NOW - 20 * H), ("cc", NOW - 20 * H)])[1]
+        for _p, body, _q in x.runs:
+            hs = [h for q in body["searchTerms"] for h in re.findall(r"from:(\w+)", q)]
+            self.assertEqual(len(hs), len(set(hs)))
+        for k in range(20):
+            if not xi.rupe(self.con, NOW):
+                break
+            sve += self.citaj([], NOW + k)[1]
+        self.assertEqual({p["id"] for p in svijet if p["author"]["userName"] == "bb"} - set(sve), set())
 
     def test_a_failure_marks_nobody(self):
         x = self.platforma(code=410)
@@ -572,9 +719,37 @@ class Makro(Baza):
         self.m.execute("INSERT INTO tweets (id, handle, ts) VALUES ('1', ?, ?), ('2', ?, ?)",
                        (self.hs[0], NOW - 40 * D, self.hs[1], NOW - 40 * D))
         self.m.execute("INSERT INTO daily_fetch VALUES (?, ?, 0)", (self.hs[0], NOW - H))
+        mstore.kv(self.m, racuni.CITANO_OD, {self.hs[0]: NOW - 31 * D})
         racuni.mark_inactive(self.m, mstore.config(), NOW)
         st = dict(self.m.execute("SELECT handle, status FROM accounts"))
         self.assertEqual((st[self.hs[0]], st[self.hs[1]]), ("neaktivan", "aktivan"))
+
+    def test_a_dead_source_says_nothing_about_an_account(self):
+        stao = NOW - 31 * D                                               # nothing has been read since
+        self.m.execute("INSERT INTO tweets (id, handle, ts) VALUES ('1', ?, ?), ('2', ?, ?)",
+                       (self.hs[0], stao - D, self.hs[1], stao - 40 * D))
+        self.m.executemany("INSERT INTO daily_fetch VALUES (?, ?, 0)", [(h, stao) for h in self.hs[:2]])
+        self.postavi(redoslijed=[])
+        racuni.mark_inactive(self.m, mstore.config(), NOW)
+        st = dict(self.m.execute("SELECT handle, status FROM accounts"))
+        self.assertEqual((st[self.hs[0]], st[self.hs[1]]), ("aktivan", "neaktivan"))   # the second was read for 40 days
+
+    def test_after_a_long_stop_the_30_days_start_again(self):
+        self.m.execute("INSERT INTO tweets (id, handle, ts) VALUES ('1', ?, ?)", (self.hs[0], NOW - 40 * D))
+        self.m.executemany("INSERT INTO daily_fetch VALUES (?, ?, 0)", [(h, NOW - 31 * D) for h in self.hs])
+        self.platforma([objava(900, self.hs[1], NOW - 60)])
+
+        def stanje(now):
+            fetch.incremental(self.m, mstore.config(), now, log=TIHO)
+            racuni.mark_inactive(self.m, mstore.config(), now)
+            return self.m.execute("SELECT status FROM accounts WHERE handle = ?", (self.hs[0],)).fetchone()[0]
+        self.assertEqual(stanje(NOW), "aktivan")
+        c = mstore.kv_json(self.m, racuni.CITANO_OD)
+        self.assertEqual(c[self.hs[0]], NOW - 6 * H)
+        self.m.execute("UPDATE daily_fetch SET ts = ?", (NOW + 31 * D,))
+        racuni.mark_inactive(self.m, mstore.config(), NOW + 31 * D)
+        self.assertEqual(self.m.execute("SELECT status FROM accounts WHERE handle = ?", (self.hs[0],)).fetchone()[0],
+                         "neaktivan")
 
     def test_the_word_list_comparison_counts_what_is_missed(self):
         for i, (t, macro) in enumerate((("BTC up", 1), ("bitcoin and memes", 0), ("altseason soon", 1), ("gm", 0))):

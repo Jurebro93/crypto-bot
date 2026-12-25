@@ -18,7 +18,8 @@ asked for (or did not finish) may miss the OLDER posts of every query. The missi
 newer part was read and the older one is on that list, so nothing is skipped and nothing is bought twice.
 
 Money: before a run the most it can cost must fit the job's 24 h cap, the X budget and the tool's own limit
-(maxTotalChargeUsd). It is booked once, by hype/apify.run; apify.doknjizi adds what the platform reports later.
+(maxTotalChargeUsd), and is booked in the same step (hype/apify.run), so a killed process or a second one at the same
+time cannot spend past a cap. The real cost replaces it after the run; apify.doknjizi corrects it an hour later.
 
 A post without id, time or author is dropped and counted; the author is never guessed from the query.
 
@@ -39,12 +40,16 @@ POSLOVI = ("influenceri", "makro", "otkrivanje", "pozivi")
 POSAO = {"discover": "otkrivanje", "trending": "otkrivanje", "novcanici": "pozivi", "moc": "pozivi"}   # twapi job names
 VRIJEME = 46            # " since_time:<10> until_time:<10>" at the end of a query
 NAJMANJE = 20           # fewer posts than this are not worth a run
-SUMNJIVO_RACUNA = 40    # a run over this many accounts and an hour or more without one post is a fault, not silence
+SUMNJIVO_RACUNSATI = 120   # accounts x hours without one post: a fault of the source, not silence (40 accounts, 3 h)
 _HANDLE = re.compile(r"\w{1,15}")
 _C = {"key": None, "cfg": {}}
 
 Upit = collections.namedtuple("Upit", "tekst since until racuni")          # racuni: () for a search by words
-Rezultat = collections.namedtuple("Rezultat", "objave odrezano izvor usd po_upitu odbaceno")
+Rezultat = collections.namedtuple("Rezultat", "objave odrezano izvor usd po_upitu odbaceno bez_objava")
+
+
+class Tiho(RuntimeError):
+    """A run over many accounts brought no post at all: nobody was read, the source may be broken."""
 
 
 class NijePodrzano(Stoji):
@@ -215,19 +220,47 @@ def _nije_objava(t):
         k in t for k in ("status", "error", "message", "diagnostic", "diagnostics"))))
 
 
+def _greska(t):
+    return bool(t.get("error")) or str(t.get("status") or "").lower() in ("error", "failed")
+
+
+def _upit_reda(t, tekstovi):
+    """The query a row names (includeSearchTerms), or None."""
+    for k in ("searchTerm", "searchTerms", "search_term", "query", "input", "target"):
+        v = t.get(k)
+        v = v[0] if isinstance(v, list) and len(v) == 1 else v
+        if isinstance(v, str) and v.strip() in tekstovi:
+            return tekstovi.index(v.strip())
+    return None
+
+
+def _racunsati(pitano):
+    """Accounts x hours that were asked for: how much silence there would be."""
+    return sum(len(u.racuni) * max(0.0, (u.until or time.time()) - u.since) / 3600 for u in pitano)
+
+
 def slozi(ime, redci, pitano, max_items, gotov=True):
     """(Rezultat, fault or None) from the raw rows of one run; no network. Every post goes to the query that asked for
-    its author at its time; a post of an account nobody asked for is dropped and counted. gotov: the run finished."""
+    its author at its time (citaj never puts one account twice into a run); a post of an account nobody asked for is
+    dropped and counted. gotov: the run finished. po_upitu "greska": the query answered with an error, so its accounts
+    were not read (an error row that names no query: every query without a post)."""
     from kol.collect import tweet_ts
-    po = [{"objave": [], "najstarija": None} for _ in pitano]
-    out, seen, lose, tude, staro, objava, greska = [], set(), 0, 0, 0, 0, 0
+    po = [{"objave": [], "najstarija": None, "greska": False} for _ in pitano]
+    out, seen, lose, tude, staro, objava, greska, bez_upita = [], set(), 0, 0, 0, 0, 0, False
     redci = redci if isinstance(redci, list) else []
+    tekstovi = [_s_vremenom(u) for u in pitano]
     for t in redci:
         if not isinstance(t, dict):
             lose += 1
             continue
         if _nije_objava(t):
-            greska += bool(t.get("error"))
+            if _greska(t):
+                greska += 1
+                k = _upit_reda(t, tekstovi)
+                if k is None:
+                    bez_upita = True
+                else:
+                    po[k]["greska"] = True
             continue
         objava += 1
         p = PRIJEVOD[ime](t)
@@ -249,16 +282,19 @@ def slozi(ime, redci, pitano, max_items, gotov=True):
         out.append(p)
         po[k]["objave"].append(p)
         po[k]["najstarija"] = min(ts, po[k]["najstarija"] or ts)
+    if bez_upita:
+        for x in po:
+            x["greska"] = x["greska"] or not x["objave"]
     kvar = None
     if lose >= 3 and lose > 0.05 * (objava + lose):
         kvar = "oblik"
-    elif greska and greska == len(redci):
+    elif greska and not objava and (greska == len(redci) or all(x["greska"] for x in po)):
         kvar = "kvar"
     elif objava >= 10 and staro > 0.5 * objava:   # the source ignores since_time: the same posts would be paid again
         kvar = "vrijeme"
-    elif not objava and sum(len(u.racuni) for u in pitano if (u.until or time.time()) - u.since >= 3600) >= SUMNJIVO_RACUNA:
+    elif not objava and _racunsati(pitano) >= SUMNJIVO_RACUNSATI:
         kvar = "prazno"
-    return Rezultat(out, len(redci) >= max_items or not gotov, ime, 0.0, po, lose + tude), kvar
+    return Rezultat(out, len(redci) >= max_items or not gotov, ime, 0.0, po, lose + tude, not objava), kvar
 
 
 # ---------- one paid run -------------------------------------------------------------------------------------------------
@@ -319,9 +355,14 @@ def _kroz_prekidac(ime, posao, posalji):
         raise RuntimeError(f"čitanje X-a nije uspjelo ({posao}: {type(e).__name__} {getattr(e, 'code', '') or ''})") from None
 
 
-def _ocijeni(ime, kvar):
-    """The verdict on an answered run: closes the pause, or opens it and raises."""
+def _ocijeni(ime, kvar, bez_objava=False):
+    """The verdict on an answered run: closes the pause, or opens it and raises. bez_objava: an answer without a post
+    proves that the source answers, but not that it still finds posts, so it does not end a suspicion of silence."""
     if kvar is None:
+        if bez_objava and xprekid.zapis(ime).get("razlog") == "prazno":
+            if xprekid.stanje(ime):
+                raise Stoji(xprekid.tekst(ime))
+            return
         xprekid.radi(ime)
         return
     otvoren = xprekid.kvar(ime, kvar)
@@ -329,7 +370,7 @@ def _ocijeni(ime, kvar):
         return
     if otvoren:
         raise Stoji(xprekid.tekst(ime))
-    raise RuntimeError(f"čitanje X-a: sumnjiv odgovor ({kvar}), ništa nije označeno kao pročitano")
+    raise (Tiho if kvar == "prazno" else RuntimeError)(f"čitanje X-a: sumnjiv odgovor ({kvar}), ništa nije označeno kao pročitano")
 
 
 def search(pitano, posao, max_items=100):
@@ -349,7 +390,7 @@ def search(pitano, posao, max_items=100):
     redci, info = _kroz_prekidac(ime, posao, lambda: dohvat(ime, _ulaz(ime, tekstovi, n), "x_" + posao,
                                                           max_usd(n, ime, len(pitano))))
     r, kvar = slozi(ime, redci, pitano, n, info.get("status") == "SUCCEEDED")
-    _ocijeni(ime, kvar)
+    _ocijeni(ime, kvar, r.bez_objava)
     if r.odbaceno:
         print(f"X čitanje ({posao}): odbačeno {r.odbaceno} redaka bez podataka ili od računa koje nismo tražili", flush=True)
     return r._replace(usd=float(info.get("usd") or 0))
@@ -405,11 +446,28 @@ def rupe(con, now):
     return [x for x in (r if isinstance(r, list) else []) if x[1] > lim]
 
 
+def _pokreti(red, k):
+    """The queries in runs of at most k, in order; an account is never twice in one run (a gap and its new posts, two
+    gaps): a post could not be told which of the two queries it belongs to, and a cut run would close the wrong one."""
+    out = []
+    for x in red:
+        hs = {h.lower() for h in x[0].racuni}
+        p = next((p for p in out if len(p[0]) < k and not p[1] & hs), None)
+        if p is None:
+            p = ([], set())
+            out.append(p)
+        p[0].append(x)
+        p[1].update(hs)
+    return [p[0] for p in out]
+
+
 def citaj(con, racuni, posao, spremi, oznaci, dodatak="", now=None, deadline=None, log=print):
     """Read [(account, since)]: the remembered gaps first, then the accounts, the longest unread first. After every run
     spremi(posts) stores (returns how many were new), oznaci([accounts], posts) marks them as read, and all of it is
-    committed with the new gaps. {"racuna", "novih", "ostalo", "stao": why or None, "usd"}. Never raises for the source
-    or the budget."""
+    committed with the new gaps. The accounts of a query that answered with an error stay unread. A run without a single
+    post marks nobody by itself: it waits for another run of the round to bring a post; when none does, a large silent
+    round is a fault of the source. {"racuna", "novih", "ostalo", "stao": why or None, "usd"}. Never raises for the
+    source or the budget."""
     from hype import apify
     from usage import xbudzet
     now = int(now or time.time())
@@ -433,36 +491,59 @@ def citaj(con, racuni, posao, spremi, oznaci, dodatak="", now=None, deadline=Non
         red.append((Upit(q, min(since[h] for h in hs), None, tuple(hs)), None))
     if not red:
         return out
-    k = max(1, int(c.get("upita_po_pokretu") or 5))
-    gotovo = 0
-    for i in range(0, len(red), k):
+    gotovo, tihi, javio, tiho_kvar = 0, [], False, False
+
+    def upisi(dio, r):
+        n = 0
+        for (u, g), p in zip(dio, r.po_upitu):
+            if p["greska"] and not p["objave"]:   # not read: the gap stays, the accounts stay due
+                continue
+            n += 1
+            if g is not None:
+                ostale.remove(g)
+            else:
+                out["racuna"] += len(u.racuni)
+                oznaci(u.racuni, p["objave"])
+            if r.odrezano or p["greska"]:   # everything newer than the oldest post we got is here, the rest is to be read
+                do = p["najstarija"] + 1 if p["najstarija"] else (u.until or now)
+                if do > u.since + 1:
+                    ostale.append([int(u.since), int(do), list(u.racuni)])
+        _kv(con, "x_rupe", ostale)
+        con.commit()
+        return n
+    for dio in _pokreti(red, max(1, int(c.get("upita_po_pokretu") or 5))):
         if deadline and time.time() > deadline:
             break
-        dio = red[i:i + k]
         con.commit()   # no open write while the network works
         try:
             r = search([u for u, _g in dio], posao, int(c.get("objava_po_pokretu") or 300))
         except (Stoji, xbudzet.Cap, apify.BudgetExceeded) as e:
             out["stao"] = str(e)
             break
+        except Tiho as e:
+            tiho_kvar = True
+            log(f"X čitanje ({posao}): {e}")
+            continue
         except Exception as e:  # noqa: BLE001 - one failed run: its accounts stay unread for the next round
             log(f"X čitanje ({posao}): {type(e).__name__}: {str(e)[:160]}")
             continue
-        out["novih"] += spremi(r.objave) or 0
         out["usd"] += r.usd
-        for (u, g), p in zip(dio, r.po_upitu):
-            if g is not None:
-                ostale.remove(g)
-            else:
-                out["racuna"] += len(u.racuni)
-                oznaci(u.racuni, p["objave"])
-            if r.odrezano:   # everything newer than the oldest post we got is here, the rest is still to be read
-                do = p["najstarija"] + 1 if p["najstarija"] else (u.until or now)
-                if do > u.since + 1:
-                    ostale.append([int(u.since), int(do), list(u.racuni)])
-        gotovo += len(dio)
-        _kv(con, "x_rupe", ostale)
-        con.commit()
+        if r.bez_objava:
+            tihi.append((dio, r))
+            continue
+        javio = True
+        out["novih"] += spremi(r.objave) or 0
+        gotovo += upisi(dio, r)
+    if tihi:
+        sumnja = tiho_kvar or xprekid.zapis(ime).get("razlog") == "prazno"
+        velik = _racunsati([u for dio, _r in tihi for u, _g in dio]) >= SUMNJIVO_RACUNSATI
+        if javio or not (sumnja or velik):   # another run brought posts, or too few accounts to call it a fault
+            for dio, r in tihi:
+                gotovo += upisi(dio, r)
+        elif velik and not tiho_kvar:
+            log(f"X čitanje ({posao}): cijeli krug bez ijedne objave, nijedan račun nije označen kao pročitan")
+            if xprekid.kvar(ime, "prazno"):
+                out["stao"] = out["stao"] or xprekid.tekst(ime)
     out["ostalo"] = len(red) - gotovo + sum(1 for g in ostale if not any(g is x for _u, x in red))
     con.commit()
     return out

@@ -139,6 +139,8 @@ def by_ids(con, ids, ph, c, now=None, get=None):
         return []
     _need(con, twapi.cost(len(ids)), ph, c, now)
     d = _call(get, twapi.TWEETS_URL, {"tweet_ids": ",".join(str(i) for i in ids)}) or {}
+    if d.get("status") == "error" or not isinstance(d.get("tweets"), list):   # 25.12.: never "these posts are gone"
+        raise RuntimeError(f"twitterapi: {str(d.get('msg') or d.get('message') or d.get('error') or 'bez objava')[:120]}")
     out = [t for t in (d.get("tweets") or []) if isinstance(t, dict)]
     store.book(con, "twitterapi", twapi.cost(len(out)), ph, "provjera brisanja", now)
     return out

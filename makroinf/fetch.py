@@ -316,6 +316,8 @@ def _incremental_x(con, c, now, log, deadline, handles, out):
     every = float(x["makro_svakih_h"]) * 3600
     due = [(h, xizvor.od_kad(con, last.get(h), now)) for h, _st in rows if now - int(last.get(h) or 0) >= every]
     neaktivni = {h for h, st in rows if st == "neaktivan"}
+    od, najdulje = dict(due), float(x.get("najvise_unatrag_h") or 48) * 3600
+    citano = store.kv_json(con, racuni.CITANO_OD, {}) or {}   # {account: read without a hole since}, for mark_inactive
 
     def spremi(objave):
         return save(con, [parse(t) for t in objave], "dnevno", now)
@@ -326,11 +328,14 @@ def _incremental_x(con, c, now, log, deadline, handles, out):
             k = t["author"]["userName"].lower()
             n[k] = n.get(k, 0) + 1
         for h in hs:
+            if h not in citano or now - int(last.get(h) or 0) > najdulje:
+                citano[h] = int(od[h])
             con.execute("INSERT OR REPLACE INTO daily_fetch VALUES (?,?,?)", (h, now, n.get(h.lower(), 0)))
             if h in neaktivni and n.get(h.lower()):
                 con.execute("UPDATE accounts SET status = 'aktivan', why = 'opet objavljuje' WHERE handle = ? AND "
                             "status = 'neaktivan'", (h,))
                 out["reaktivirano"] += 1
+        store.kv(con, racuni.CITANO_OD, citano)
     r = xizvor.citaj(con, due, "makro", spremi, oznaci, xizvor.makro_dodatak(), now, deadline,
                      lambda m: log(store.PREFIX + m))
     out.update(accounts=r["racuna"], new=r["novih"], left=r["ostalo"], cap=r["stao"])

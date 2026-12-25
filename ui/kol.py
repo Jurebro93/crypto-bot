@@ -418,7 +418,8 @@ def _watch(con):
         rows = con.execute("SELECT handle, score, since, reason FROM watch ORDER BY score DESC").fetchall()
     except sqlite3.OperationalError:
         mon, rows = {}, []
-    hook = hook_handles(con)   # 9.11. (audit P42): the webhook is the channel that actually delivers in seconds
+    # 9.11. (audit P42): the webhook is the channel that actually delivers in seconds; 25.12.: only while it really does
+    hook = hook_handles(con) if xsvjeze.dojava(con) is not False else set()
     on = live.hook_url() is not None
     try:   # 9.12. (vlasnik): the monitor is switched off in hype/apify.json, so nothing "waits to start"
         from hype import apify
@@ -429,7 +430,7 @@ def _watch(con):
     for h, sc, since, why in rows:
         st = (badge("ugašeno", "bad") if off else (badge("uživo", "good") if h in mon else badge("čeka pokretanje", "warn"))
               if on else badge("isključeno", "bad"))
-        wh = badge("webhook", "good") if h.lower() in hook else ("–", 0, "mut")
+        wh = badge("brzi kanal", "good") if h.lower() in hook else ("–", 0, "mut")
         out.append([klink(h), (f"<b>{sc:.0f}</b>", sc, "n"), (esc(why), "", "wrap"), ago(since), st, wh, ago(mon.get(h))])
     return table(["X račun", ("Moć poziva", "n"), ("Razlog", "wrap"), "Na listi od", "Praćenje uživo", "Brzi kanal",
                   "Zadnja sinkronizacija"],

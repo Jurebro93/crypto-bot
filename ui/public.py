@@ -710,7 +710,7 @@ def leaderboard(lang):
     how = "".join(f"<li>{h.format(d=N.KOL_DAYS)}</li>" for h in t["how"])
     from ops import drustveni   # the notice of a paused refresh (ops/drustveni; nothing since 27.11.)
     body = (f"<section class=ph1><div class=eyebrow>MemeSonar</div><h1>{t['lb_h1']}</h1>{_lb_answer(lang, fol.get('total'))}"
-            f"<p class=lead>{t['lb_lead']}</p>"
+            f"<p class=lead>{t['lb_lead']}</p>{_staro_html(lang)}"
             f"</section>{drustveni.public_notice(lang)}{tabs}<h2 class=s>{t['how_h']}</h2><ul class=how>{how}</ul>"
             f"<h2 class=s>{x['why_h']}</h2><ul class=how>{why}</ul>{cmp}"
             f"<div class=lock><p>{t['lb_lock']}</p><a class='btn sm' href={t['home']}#pristup>{t['cta']}</a></div>"
@@ -719,7 +719,22 @@ def leaderboard(lang):
     # the description counts the accounts that are ordered by a result, not the ones still under "too few measured
     # calls" (review 8.12.: the number in the description is the number of accounts the page gives a result for)
     n_ranked = sum(1 for r in star_rows + rising if fs[r["handle"]].get("enough"))
-    return _shell(lang, t["lb_title"], t["lb_desc"].format(n=n_ranked), "/influencers", "/hr/influenceri", body)
+    return _shell(lang, t["lb_title"], _bez_dnevno(t["lb_desc"].format(n=n_ranked), lang), "/influencers", "/hr/influenceri", body)
+
+
+def _staro_html(lang):
+    """25.12.: the dated sentence while the influencers' new posts do not arrive (ui/xsvjeze); "" otherwise."""
+    from ui import xsvjeze
+    n = xsvjeze.napomena("influenceri", lang)
+    return f"<p class='mut x-staro'>{esc(n)}</p>" if n else ""
+
+
+def _bez_dnevno(text, lang):
+    """The text without its last sentence "Updated daily." while that is not true."""
+    from ui import xsvjeze
+    if xsvjeze.za_sada("influenceri"):
+        return text
+    return text.removesuffix("Osvježava se svaki dan." if lang == "hr" else "Updated daily.").rstrip()
 
 
 def profile(handle, lang):
@@ -867,7 +882,11 @@ def profile(handle, lang):
         page["dateModified"] = B.iso(upd_ts)
     jsonld = ('<script type="application/ld+json">' + json.dumps(page).replace("</", "<\\/") + "</script>"
               + faq_ld)   # 10.11. (pregled)
-    lock = (f"<div class=lock><p>{P2[lang]['lock'].format(n=fresh)}</p><a class='btn sm' href={t['home']}#pristup>"
+    staro = _staro_html(lang)
+    lock_txt = P2[lang]["lock"].format(n=fresh)
+    if staro:   # "0 new calls in the last 24 hours" would say he went quiet, when we did not read him
+        lock_txt = lock_txt.split(". ", 1)[1]
+    lock = (f"<div class=lock><p>{lock_txt}</p><a class='btn sm' href={t['home']}#pristup>"
             f"{t['cta']}</a></div>")
     # two screens: the verdict with its three numbers and reasons, then the chart of first calls; everything the page
     # had before (and "Brojke", who they call with, the method) is one tap below, in the same HTML
@@ -879,7 +898,7 @@ def profile(handle, lang):
             + KP.method_block(lang) + faq_html)
     body = (f"<section class=ph1><div class=crumb><a href={t['lb']}>{t['back']}</a></div>"
             f"<h1>@{esc(h)}{(' <span class=mut style=font-weight:500>' + esc(me['name']) + '</span>') if me['name'] and not BAD.search(me['name']) else ''}</h1>"
-            f"<p class=mut>{honest['who']}</p>{B.updated(upd_ts, lang)}</section>"
+            f"<p class=mut>{honest['who']}</p>{B.updated(upd_ts, lang)}{staro}</section>"
             + first + sv_line + sv_mark + chart
             + f"<details class=fp-more id=more><summary>{kt['more']}: {', '.join(x for _a, x in links)}</summary>{more}</details>"
             + lock
@@ -1019,6 +1038,8 @@ def honest_block(handle, lang, me=None, kind="x"):
                                 rug=pct(s["rug"]))
     else:
         desc = p["desc_few"].format(h=label, n=s["n"])
+    if kind == "x":
+        desc = _bez_dnevno(desc, lang)
     return {"stats": s, "base": basev, "verdict": verdict, "who": who, "html": "".join(parts), "jsonld": jsonld,
             "title": title, "desc": desc, "enough": s["enough"], "calls": calls, "faq": faq}
 

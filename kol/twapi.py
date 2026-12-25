@@ -181,8 +181,11 @@ def tweets(con, ids, get=None, now=None, cat=None, job=None):
     get = get or _get_url
     xprekid.provjeri()
     _need(cat, cost(len(ids)), now or time.time())
-    d = xprekid.zovi(get, TWEETS_URL, {"tweet_ids": ",".join(str(i) for i in ids)})
-    out = d.get("tweets") or []
+    d = xprekid.zovi(get, TWEETS_URL, {"tweet_ids": ",".join(str(i) for i in ids)}) or {}
+    if d.get("status") == "error" or not isinstance(d.get("tweets"), list):
+        # 25.12.: an answered error is not "these posts are gone" (kol/deleted would take them out of the statistics)
+        raise RuntimeError(str(d.get("msg") or d.get("message") or "greška izvora")[:120])
+    out = d["tweets"]
     _add(con, cost(len(out)), now or time.time(), cat, job)
     return out
 

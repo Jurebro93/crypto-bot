@@ -201,10 +201,33 @@ def need(cat, usd, now=None, con=None):
         raise Cap(f"X budžet: {cat_of(cat)} nema mjesta za {usd:.4f} $ (dan {day_cap():g} $, mjesec {month_cap():g} $)")
 
 
-def book(cat, usd, now=None, job="", calls=1, con=None):
-    """What a read cost. Never raises (losing a count must not break the job)."""
+_UPIS = ("INSERT INTO xb_spend VALUES (?,?,?,?,?) ON CONFLICT (day, cat, job) DO UPDATE SET "
+         "usd = usd + excluded.usd, calls = calls + excluded.calls")
+
+
+def rezerviraj(cat, usd, now=None, job=""):
+    """25.12.: the most a paid run can cost, checked and booked in ONE transaction before the run goes out, so two
+    processes cannot both use the same remaining money. Raises Cap when it does not fit; unlike book() it also raises
+    when the ledger cannot be written (no record = no run). The difference is settled later with book(..., calls=0)."""
+    p = path()
+    if not p:
+        return
+    now = float(now if now is not None else time.time())
+    con = connect(p)
     try:
-        if usd <= 0 and calls <= 0:
+        con.execute("BEGIN IMMEDIATE")
+        need(cat, usd, now, con)
+        con.execute(_UPIS, (_day(now), cat_of(cat), str(job or "-"), float(usd), 1))
+        con.commit()
+    finally:
+        con.close()   # an open transaction is rolled back
+
+
+def book(cat, usd, now=None, job="", calls=1, con=None):
+    """What a read cost; a negative usd with calls=0 gives back a part of rezerviraj(). Never raises (losing a count must
+    not break the job)."""
+    try:
+        if not usd and calls <= 0:
             return
         own = con is None
         if own:
@@ -213,8 +236,7 @@ def book(cat, usd, now=None, job="", calls=1, con=None):
                 return
             con = connect(p)
         try:
-            con.execute("INSERT INTO xb_spend VALUES (?,?,?,?,?) ON CONFLICT (day, cat, job) DO UPDATE SET "
-                        "usd = usd + excluded.usd, calls = calls + excluded.calls",
+            con.execute(_UPIS,
                         (_day(now if now is not None else time.time()), cat_of(cat), str(job or "-"), float(usd),
                          int(calls)))
             con.commit()

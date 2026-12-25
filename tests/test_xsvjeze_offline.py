@@ -21,7 +21,7 @@ from makroinf import appviews, public as mpub, store as mstore, web as mweb  # n
 from ops import health  # noqa: E402
 from tests import test_kolprati_offline as tkp, test_makrojavno_offline as tmj  # noqa: E402
 from tests.test_makrojavno_offline import setUpModule, tearDownModule  # noqa: E402,F401
-from ui import kol as ukol, kolprati as KP, naslovnica, pocetna, xsvjeze as xs  # noqa: E402
+from ui import kol as ukol, kolprati as KP, naslovnica, pocetna, public, xsvjeze as xs  # noqa: E402
 
 NOW = int(time.time())
 D, H = 86400, 3600
@@ -95,6 +95,38 @@ class Stanje(unittest.TestCase):
                          f"New posts from X are arriving but are not processed yet. Latest processed: {EN}.")
         ucitaj_makro(con, NOW - H, cls=NOW - H)
         self.assertEqual(xs.napomena("makro"), "")
+
+    def test_the_word_filter_is_not_processing(self):
+        """The model is out since READ; the word filter and the giving up stamp today's posts, nobody read them."""
+        from makroinf import classify
+        con = mstore.connect(self.m)
+        self.addCleanup(con.close)
+        ucitaj_makro(con)
+        con.execute("UPDATE daily_fetch SET ts = ?", (NOW - H,))
+        con.executemany("INSERT INTO tweets (id, handle, ts, text, fetched_ts, kw, cls_ts, cls_v) VALUES (?,?,?,?,?,?,?,?)",
+                        [("991", "MacroMan", NOW - H, "good morning", NOW - H, 0, None, None),
+                         ("992", "MacroMan", NOW - H, "btc up", NOW - H, 1, None, None),
+                         ("993", "MacroMan", NOW - H, "btc?", NOW - H, 1, NOW - 60, "propusteno")])
+        con.commit()
+        classify.prefilter(con)
+        self.assertIsNotNone(con.execute("SELECT cls_ts FROM tweets WHERE id = '991'").fetchone()[0])
+        xs._CACHE.clear()
+        self.assertTrue(xs.stanje("makro")["neobradeno"])
+        self.assertIn(HR, xs.napomena("makro"))
+        con.execute("UPDATE tweets SET cls_ts = ?, cls_v = 'v1' WHERE id = '992'", (NOW,))
+        con.commit()
+        xs._CACHE.clear()
+        self.assertEqual(xs.napomena("makro"), "")
+
+    def test_the_note_names_the_day_of_the_posts_not_of_the_processing(self):
+        con = mstore.connect(self.m)
+        self.addCleanup(con.close)
+        ucitaj_makro(con)
+        con.execute("UPDATE daily_fetch SET ts = ?", (NOW - H,))
+        con.execute("UPDATE tweets SET cls_ts = ?", (NOW - 3 * D,))    # judged three days after it was posted
+        con.commit()
+        xs._CACHE.clear()
+        self.assertIn(HR, xs.napomena("makro"))
 
     def test_limits(self):
         ucitaj_kol(self.k, NOW - 5 * H)
@@ -209,6 +241,61 @@ class App(tkp.Base):
         self.assertIn("osvježava se svaki dan", h)
         self.assertNotIn("Zadnje objave", h)
 
+    def test_public_leaderboard_and_profile(self):
+        for path, lang, day, dnevno, novih in (
+                ("/influencers", "en", EN, "Updated daily", None),
+                ("/hr/influenceri", "hr", HR, "Osvježava se svaki dan", None),
+                ("/influencer/full", "en", EN, "Updated daily", "new calls in the last 24 hours"),
+                ("/hr/influencer/full", "hr", HR, "Osvježava se svaki dan", "novih poziva u zadnja 24 sata")):
+            ucitaj_kol(self.kdb)
+            self._clear()
+            code, h = self.page(path)
+            self.assertEqual(code, 200, path)
+            self.assertIn(xs.napomena("influenceri", lang), h, path)
+            self.assertIn(day, xs.napomena("influenceri", lang))
+            self.assertNotIn(dnevno, h, path)
+            if novih:
+                self.assertNotIn(novih, h, path)
+            robots = [x for x in h.split("<meta ") if x.startswith("name=robots")]
+            ucitaj_kol(self.kdb, NOW - H)
+            self._clear()
+            svjeze = self.page(path)[1]
+            self.assertNotIn("x-staro", svjeze, path)
+            if novih:
+                self.assertIn(novih, svjeze, path)
+            self.assertEqual(robots, [x for x in svjeze.split("<meta ") if x.startswith("name=robots")])
+
+    def test_descriptions_promise_daily_updates_only_while_true(self):
+        texts = [(la, t) for la in ("en", "hr") for t in (public.L[la]["lb_desc"], public.P2[la]["desc"],
+                                                          public.P2[la]["desc_few"])]
+        for la, t in texts:
+            out = public._bez_dnevno(t, la)
+            self.assertTrue(t.startswith(out) and out.endswith("."), t)
+            self.assertNotRegex(out, "daily|svaki dan")
+        ucitaj_kol(self.kdb, NOW - H)
+        self.assertEqual([public._bez_dnevno(t, la) for la, t in texts], [t for _la, t in texts])
+
+    def test_token_page_does_not_say_nobody_posted_it(self):
+        from ui import pages
+        h = str(pages._callers_html("NEPOZNAT", 1e6, NOW))
+        self.assertIn("Ne znamo je li ga tko objavio: zadnje objave su od", h)
+        self.assertIn(HR, h)
+        self.assertNotIn("Nitko od praćenih", h)
+        self.assertIn("We do not know whether anyone posted it", tkp.english(h)[1])
+        ucitaj_kol(self.kdb, NOW - H)
+        self.assertIn("Nitko od praćenih računa ga nije objavio.", str(pages._callers_html("NEPOZNAT", 1e6, NOW)))
+
+    def test_admin_list_shows_the_fast_channel_only_while_it_works(self):
+        con = kstore.connect(self.kdb)
+        self.addCleanup(con.close)
+        con.execute("CREATE TABLE IF NOT EXISTS monitor (handle TEXT, last_run INTEGER)")
+        con.execute("CREATE TABLE IF NOT EXISTS watch (handle TEXT, score REAL, since INTEGER, reason TEXT)")
+        con.execute("INSERT INTO watch (handle, score, since, reason) VALUES ('full', 50, ?, 'x')", (NOW - D,))
+        con.execute("INSERT OR REPLACE INTO kv VALUES ('xhook', '{\"values\": [\"from:full\"]}')")
+        self.assertNotIn("brzi kanal", str(ukol._watch(con)))
+        con.execute("INSERT INTO calls (tweet_id, token, handle, ts, source) VALUES ('78','T','full',?,'x_hook')", (NOW - H,))
+        self.assertIn("brzi kanal", str(ukol._watch(con)))
+
     def test_front_page(self):
         k = {"kol": {"share": 0.4, "n": 500, "day": "2026-12-20"}}
         for lang, day, fresh in (("hr", HR, "Osvježavaju se svaki dan."), ("en", EN + ".", "Refreshed every day.")):
@@ -277,6 +364,27 @@ class Makro(tmj.Base):
         self.assertEqual(tkp.english(h)[0], [])
         ucitaj_makro(self.con, NOW - H, cls=NOW - H)
         self.assertIn("nitko nije okrenuo stav", appviews.flips_html({}))
+
+    def test_app_tab_does_not_call_an_old_view_fresh(self):
+        for kw in ({}, {"read": NOW - H, "cls": READ}):                    # none arrive / none are processed
+            ucitaj_makro(self.con, **kw)
+            self.osvjezi()
+            h = mweb.tab_html()
+            self.assertNotIn("svjež", h)
+            self.assertIn("Javne stranice pokazuju stav s odgodom od 7 dana.", h)
+        self.assertEqual([k for k in tkp.english(h)[0] if "odgodom" in k], [])
+        ucitaj_makro(self.con, NOW - H, cls=NOW - H)                       # the same scores: the text follows the posts
+        self.assertIn("Stav o BTC-u je svjež", mweb.tab_html())
+
+    def test_the_conclusion_does_not_use_an_old_view(self):
+        from makrosit import zakljucak
+        index = {"index": {"n": 9, "lean": "bull"}, "ts": NOW}             # scored just now, from old posts
+        with mock.patch.object(mweb, "view", lambda **k: index):
+            for kw in ({}, {"read": NOW - H, "cls": READ}):
+                ucitaj_makro(self.con, **kw)
+                self.assertNotIn("infl", zakljucak.home(NOW))
+            ucitaj_makro(self.con, NOW - H, cls=NOW - H)
+            self.assertEqual(zakljucak.home(NOW)["infl"]["n"], 9)
 
     def test_app_profile(self):
         _t, h = mweb.profile_page("MacroMan")

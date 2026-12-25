@@ -133,6 +133,8 @@ def page(qs, now=None):
         min_n = max(1, int(qs.get("min") or 3)) if isinstance(qs, dict) else 3
         cov = minute.coverage(mcon, kcon, cfg, now)
         hot = minute.hot_list()
+        from ui import xsvjeze
+        x_ide = xsvjeze.dojava(kcon) is not False   # 25.12.: do pushed posts of X accounts really arrive
         hs = minute.handle_stats(mcon, days, now, min_n=min_n)
         cs = minute.crew_stats(mcon, kcon, days, now, min_n=min(2, min_n))
         try:
@@ -172,12 +174,14 @@ def page(qs, now=None):
         b.append('<p>Bilo koju ekipu (ili vlastitu, npr. <code>tg:kanal1, tg:kanal2, @ime</code>) bot može pratiti pravim novcem: '
                  '<a href="/pravi-trade#pratim">Autopilot → Koga bot prati</a>, upiši račune odvojene zarezom. Ulaz čim prvi od njih objavi, '
                  'samo dok je token ispod zadanog MC-a (zadano $1M) i nije već +25 % od poziva.</p>')
-    b.append("<h2 id=vruce>Vruća lista: čita se svake 1–2 s</h2>" + tdesc(
+    b.append(f"<h2 id=vruce>Vruća lista: {'čita se' if x_ide else 'Telegram se čita'} svake 1–2 s</h2>" + tdesc(
         f"Računi s barem {cfg['hot_min_n']} izmjerenih poziva u {cfg['hot_days']} dana, +{cfg['hot_tp']} % prije stopa u "
         f"barem {cfg['hot_min_hit']:.0%} slučajeva i stop prvi u najviše {cfg['hot_max_sl']:.0%}; plus walleti dokazani "
-        "dvaput. Telegram kanale s liste čitamo svake 2 s, X račune dobivamo webhookom, wallete Helius javlja odmah. "
+        "dvaput. Telegram kanale s liste čitamo svake 2 s, "
+        + ("X račune dobivamo odmah kad objave" if x_ide else "objave X računa trenutačno ne stižu odmah")
+        + ", wallete Helius javlja odmah. "
         "Tko ispadne iz brojki, ispadne i s liste; tko uđe u brojke, uđe na listu u sljedećem krugu.")
-             + _hot_html(hot) + (f"<p class=mut>Lista iz {ago(hot['ts'])[0]}.</p>" if hot.get("ts") else ""))
+             + xsvjeze.hint("influenceri", now) + _hot_html(hot) + (f"<p class=mut>Lista iz {ago(hot['ts'])[0]}.</p>" if hot.get("ts") else ""))
     b.append("<h2 id=ekipe>Ekipe s najvećim potencijalom</h2>" + tdesc(
         "Dva do četiri računa (X i Telegram) zvala su isti token unutar 30 min; pet i više je plaćena kampanja i ne broji "
         "se. Rang = broj zajedničkih tokena × (udio +10 % prije stopa + pola udjela +20 % − stop prvi − rug), sve od PRVOG "

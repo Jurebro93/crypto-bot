@@ -91,6 +91,12 @@ def stanje(izvor=STARI):
     return s if isinstance(s, dict) and s.get("since") else {}
 
 
+def zapis(izvor):
+    """The raw entry, also of one or two failures that did not open it ({"n", "razlog"}), or {}."""
+    s = _read().get(izvor) or _MEM.get(izvor) or {}
+    return s if isinstance(s, dict) else {}
+
+
 def _zamijenjen(izvor):
     """The old source while kol/xizvor is switched on."""
     if izvor != STARI:
@@ -204,7 +210,7 @@ def kvar(izvor, vrsta, kod=None, log=print):
         old = d.get(izvor) or _MEM.get(izvor) or {}
         n = int(old.get("n") or 0) + 1
         if vrsta in TRI_PUTA and not old.get("since") and n < 3:
-            s, otvoren = {"n": n}, False
+            s, otvoren = {"n": n, "razlog": vrsta}, False
         else:
             k = int(old.get("otvoren") or 0) + 1   # how many times in a row it was paused
             pauza = min(najdulja, prva * 2 ** min(k - 1, 10))

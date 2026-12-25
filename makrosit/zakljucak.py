@@ -254,6 +254,9 @@ def home(now):
 
     def infl():
         from makroinf import web
+        from ui import xsvjeze
+        if not xsvjeze.za_sada("makro", now):   # 25.12.: scored again every 30 min, but from old posts
+            return None
         v = web.view(fresh=True, now=now) or {}
         return {**v["index"], "ts": v.get("ts")} if v.get("index") and v.get("ts") else None
     for k, f in (("range", rng), ("jumped", jumped), ("calls", calls), ("infl", infl)):

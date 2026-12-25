@@ -47,8 +47,12 @@ def _one(con, sql, args=()):
         return None
 
 
+# posts the model really judged; the word filter and the giving up after failed tries stamp cls_ts without it
+_OCIJENJENE = "FROM tweets WHERE cls_ts IS NOT NULL AND kw = 1 AND COALESCE(cls_v, '') NOT IN ('predfiltar', 'propusteno')"
+
+
 def _procitaj(vrsta, p):
-    """(last good read, newest post, last processed or None)."""
+    """(last good read, newest post, (when a post was last judged, the newest judged post) or None)."""
     if not p or not os.path.exists(p) or not os.path.getsize(p):
         return None, None, None
     try:
@@ -58,7 +62,8 @@ def _procitaj(vrsta, p):
     try:
         if vrsta == "makro":
             return (_one(con, "SELECT MAX(ts) FROM daily_fetch"), _one(con, "SELECT MAX(ts) FROM tweets"),
-                    _one(con, "SELECT MAX(cls_ts) FROM tweets"))
+                    (_one(con, f"SELECT cls_ts {_OCIJENJENE} ORDER BY cls_ts DESC LIMIT 1"),
+                     _one(con, f"SELECT ts {_OCIJENJENE} ORDER BY ts DESC LIMIT 1")))
         return (_one(con, "SELECT MAX(last_ts) FROM searches WHERE target >= 'tl:' AND target < 'tl;'"),
                 _one(con, "SELECT ts FROM calls WHERE source = 'kol_timeline' ORDER BY ts DESC LIMIT 1"), None)
     finally:
@@ -67,7 +72,8 @@ def _procitaj(vrsta, p):
 
 def stanje(vrsta, now=None, path=None):
     """Never raises. No database or no read yet = nothing is known = not stale (no sentence). neobradeno: macro posts
-    arrive again, but the newest processed one is still too old (the mood is made of processed posts)."""
+    arrive again, but the model judged none for too long (the mood is made of judged posts); obradeno: the newest post
+    it judged."""
     try:
         p = path or _path(vrsta)
         t = now or time.time()
@@ -82,9 +88,10 @@ def stanje(vrsta, now=None, path=None):
         if not c:
             return dict(NISTA)
         lim = STARO_S[vrsta]
+        cls, zadnja = cls or (None, None)
         staro = t - c > lim
         return {"citano": c, "objava": o or c, "staro": staro,
-                "neobradeno": bool(not staro and cls and t - cls > lim), "obradeno": cls}
+                "neobradeno": bool(not staro and cls and t - cls > lim), "obradeno": min(cls, zadnja) if cls else None}
     except Exception as e:  # noqa: BLE001 - a note never costs the page
         print(f"xsvjeze: {vrsta}: {type(e).__name__}: {e}"[:200], flush=True)
         return dict(NISTA)
@@ -101,6 +108,12 @@ def dan(ts, jezik="hr"):
         tm = time.gmtime(int(ts))
         day, mon = tm.tm_mday, tm.tm_mon
     return f"{day} {_MON[mon - 1]}" if jezik == "en" else f"{day}.{mon}."
+
+
+def za_sada(vrsta, now=None):
+    """False while nothing may be said about today from these posts (none arrive, or none are processed)."""
+    s = stanje(vrsta, now)
+    return not (s["staro"] or s["neobradeno"])
 
 
 def od_kad(vrsta, jezik="hr", now=None):

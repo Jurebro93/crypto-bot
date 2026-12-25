@@ -387,23 +387,29 @@ def circle(con, c, now=None, get=None, log=print, ph=None):
     return added
 
 
+CITANO_OD = "x_citano_od"   # kv: {account: since when the new reader has read it without a hole} (makroinf/fetch)
+
+
 def mark_inactive(con, c, now=None):
-    """aktivan -> neaktivan when the newest stored post is older than active_days (owner picks keep a note only)."""
+    """aktivan -> neaktivan when we READ the account for active_days after its newest stored post and found nothing
+    (owner picks keep a note only). 25.12.: counted to the last good read, never to today: while the source is off, or
+    for an account nobody reads, silence says nothing about the account. The old reader asked for everything since the
+    newest stored post, so its last read covers the whole time; the new one covers it only since CITANO_OD."""
     now = int(now or time.time())
-    lim = now - int(c["active_days"]) * 86400
+    treba = int(c["active_days"]) * 86400
     from kol import xizvor
-    # 25.12.: with the new reader only the best accounts are read: one nobody reads is not "without a post"
-    citani = {h for (h,) in store.q(con, "SELECT handle FROM daily_fetch WHERE ts >= ?", (now - 7 * 86400,))} \
-        if xizvor.ukljuceno() else None
+    novi = xizvor.ukljuceno()
+    od = (store.kv_json(con, CITANO_OD, {}) or {}) if novi else {}
+    procitan = {h: int(ts or 0) for h, ts in store.q(con, "SELECT handle, ts FROM daily_fetch")}
     for h, mine, last in store.q(con, "SELECT a.handle, a.owner_seed, (SELECT MAX(ts) FROM tweets t WHERE t.handle = "
                                       "a.handle) FROM accounts a WHERE a.status = 'aktivan'"):
         if last is None:
             continue
-        if citani is not None and h not in citani:
-            continue
         con.execute("UPDATE accounts SET last_post_ts = ? WHERE handle = ?", (last, h))
-        done = store.q(con, "SELECT 1 FROM fetch_log WHERE handle = ? AND unit = 'zadnjih'", (h,))
-        if done and last < lim:
+        done = store.q(con, "SELECT done_ts FROM fetch_log WHERE handle = ? AND unit = 'zadnjih'", (h,))
+        kraj = procitan.get(h, 0) if novi else max(procitan.get(h, 0), int((done[0][0] if done else 0) or 0))
+        pocetak = max(last, int(od.get(h) or now)) if novi else last
+        if done and min(kraj, now) - pocetak > treba:
             if mine:
                 con.execute("UPDATE accounts SET why = 'vlasnikov izbor; bez objave u zadnjih 30 dana' WHERE handle = ?",
                             (h,))
