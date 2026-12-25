@@ -190,6 +190,9 @@ PROCESSES = (
     # 22.12.: every 6 h from the scheduler, reads our own databases (no network), about 60 s at most; nobody waits for it
     ("prijekupnje", "run_prijekupnje.py", (), JOBS, "kako je token počeo: odgovori za stranice tokena iz naših baza, "
      "bez mreže"),
+    # 25.12.: read-only, weekly, under the heavy lane for at most 10 min
+    ("rotacija", "rotacija_kitova.py", (), JOBS, "što su radili tokeni nakon kupnji velikih holdera, iz naših baza, bez "
+     "mreže"),
     ("wallets", "run_wallets.py", (), JOBS, "registar walleta: skupljanje, ocjenjivanje, popisi"),
     # 10.11. (Grok MCP audit 9): night only, at most 200 getTransaction calls a night; waits on the network, not the CPU
     ("solfill", "-m wallets.solfill", (), JOBS, "noću upisuje iznose prodaja praćenih walleta iz transakcija (Helius)"),
