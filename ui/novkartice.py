@@ -566,6 +566,10 @@ def card_html(con=None, n=CARD_N, active_s=None, activity=None, now=None):
                  + "".join(_card_row(g, st[g["owner"]], i, now) if st[g["owner"]]["has_data"]
                            else _other_row(g, st[g["owner"]], now) for i, g in enumerate(rest, len(top) + 1))
                  + '</details>')
+    if any(p.get("privremeno") for ps in pumps.values() for p in ps):   # a busy database: said, and the copy is not kept
+        from ui import pagecache
+        body = ('<p class=nk-empty>Rezultate trenutačno ne možemo učitati. Pokušaj ponovno za minutu.</p>'
+                + pagecache.PRIVREMENO + body)
     return (f'{CSS}<section class=nk-card id=vrijedi-pratiti><h2>{rd.h(CARD_TITLE)}</h2>{body}'
             f'<p class=nk-foot>{rd.h(CARD_FOOT)}</p></section>{COPY_JS}')
 

@@ -161,6 +161,8 @@ class Figures(unittest.TestCase):
         self.assertEqual(i18n.figures(f"<td>412k{nb}$</td><td>0,000412{nb}$</td>"), "<td>$412k</td><td>$0.000412</td>")
         self.assertEqual(i18n.figures(f"<b>+142{nb}%</b> 23,5{nb}% 3{nb}638"), "<b>+142%</b> 23.5% 3,638")
         self.assertEqual(i18n.figures(f"<script>var a='5{nb}$'</script>"), f"<script>var a='5{nb}$'</script>")
+        # 25.12.: the range runs through here before "do" is translated; it read "1,238,40 to 1,269.60"
+        self.assertEqual(i18n.figures(f"od 1{nb}238,40 do 1{nb}269,60{nb}SOL"), f"od 1,238.40 do 1,269.60{nb}SOL")
         self.assertEqual(i18n.figures('<a title="5 $">x</a>'), '<a title="5 $">x</a>')
         for hr, en in ((f"+19{nb}900,65{nb}SOL", "+19,900.65"), (f"+2,20{nb}SOL", "+2.20"), ("na 20,00 SOL", "na 20.00"),
                        (f"0,004{nb}SOL", "0.004"), (f"od 1,90 to 9,10{nb}SOL", "od 1.90 to 9.10"), (f"250{nb}SOL", "250"),

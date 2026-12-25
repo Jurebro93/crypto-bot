@@ -9,7 +9,9 @@ is in cuvanje.db:
                                                                                 top 20 owners, market cap, supply, source);
                                                                                 burze_d: the exchange wallets' last balance
                                                                                 of the day
-  veliki/midcap.prune (30 days out)   candles of tokens that left the list      svijece_d: their daily candles
+  veliki/midcap.prune (30 days out)   candles of tokens that left the list      svijece_d: their daily candles (a day
+                                                                                without one is put together from the
+                                                                                hourly or the 15-minute ones)
   makrosit/collect.tick (40 days)     Hyperliquid whales                        kitovi_d: one row a coin a day WITH the
                                                                                 number of accounts read; kitovi_top: the
                                                                                 day's largest positions
@@ -18,7 +20,8 @@ is in cuvanje.db:
                                                                                 racuni_x: the account, a row each time it
                                                                                 went silent
 
-Rules: rows are only ever added (a repeated save changes nothing; only a candle of an unfinished day is completed). The
+Rules: rows are only ever added (a repeated save changes nothing; only a candle of an unfinished day is completed, and a
+late call raises the count of its account, token, day and kind). The
 copy is committed before anything is removed; when it cannot be written (locked, full disk) nothing is removed and the
 next run tries again. Small batches, each its own short transaction, so no other writer waits. No network.
 
@@ -268,21 +271,43 @@ def holderi(con, now, keep_days, log=print, limit=MAX_DAYS_RUN):
 
 # ---------- midcap.db --------------------------------------------------------------------------------------------------
 
+def _daily(con, mint):
+    """The daily candles (ts, o, h, l, c, v) of a token; a day that has none is put together from its hourly candles,
+    without those from the 15-minute ones."""
+    days = {}
+    for t in ("c1d", "c1h", "c15"):
+        part = {}
+        for ts, o, h, lo, c, v in con.execute(f"SELECT ts, o, h, l, c, v FROM {t} WHERE token = ? ORDER BY ts", (mint,)):
+            d = ts // D
+            if d in days:
+                continue
+            if t == "c1d":
+                part.setdefault(d, []).append((ts, o, h, lo, c, v))
+            elif d not in part:
+                part[d] = [(d * D, o, h, lo, c, v)]
+            else:
+                x = part[d][0]
+                part[d] = [(x[0], x[1], max((y for y in (x[2], h) if y is not None), default=None),
+                            min((y for y in (x[3], lo) if y is not None), default=None), c, (x[5] or 0) + (v or 0))]
+        days.update(part)
+    return [r for d in sorted(days) for r in days[d]]
+
+
 def midcap(con, mints, now, log=print, limit=MAX_TOKENS_RUN):
-    """Save the daily candles (c1d) of the tokens the clean-up is about to clear. -> the set of mints whose daily
-    candles may go: every row is in the archive, or there was none. The caller removes only those."""
+    """Save the daily candles of the tokens the clean-up is about to clear. -> the set of mints whose candles (all
+    three tables) may go: every day is in the archive, or there was none. The caller removes only those."""
     con.commit()
     may, todo = set(), []
     for m in mints:
-        if con.execute("SELECT 1 FROM c1d WHERE token = ? LIMIT 1", (m,)).fetchone() is None:
-            may.add(m)
-        else:
+        if any(con.execute(f"SELECT 1 FROM {t} WHERE token = ? LIMIT 1", (m,)).fetchone() for t in ("c1d", "c1h", "c15")):
             todo.append(m)
+        else:
+            may.add(m)
     saved, out = 0, None
     try:
         out = _beside(con)
         for m in todo[:limit]:
-            rows = con.execute("SELECT ts, o, h, l, c, v FROM c1d WHERE token = ? ORDER BY ts", (m,)).fetchall()
+            rows = _daily(con, m)
             tid = _ids(out, [m])[m]
             # a candle read before its day was over is completed by a later, fuller one; nothing else ever changes
             out.executemany("INSERT INTO svijece_d VALUES (?,?,?,?,?,?,?) ON CONFLICT (token, ts) DO UPDATE SET "
@@ -389,7 +414,13 @@ def pozivi(con, handles, now, log=print):
                           f"WHERE handle IN ({q})", handles).fetchall()
         ids = _ids(out, set(handles) | {k[1] for k in calls})
         out.executemany("INSERT OR IGNORE INTO racuni_x VALUES (?,?,?,?,?)", [(ids[a[0]], *a[1:]) for a in acc])
-        out.executemany("INSERT OR IGNORE INTO pozivi_x VALUES (?,?,?,?,?,?,?,?,?)",
+        # an account found again after it went silent may bring one more call of a day already saved: it is counted. The
+        # same first call means the same calls once more (the last removal did not go through), so nothing is added
+        out.executemany("INSERT INTO pozivi_x VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (racun, token, dan, vrsta) DO UPDATE SET "
+                        "n = CASE WHEN excluded.objava IS objava AND excluded.ts IS ts THEN MAX(n, excluded.n) "
+                        "ELSE n + excluded.n END, mcap = COALESCE(mcap, excluded.mcap), cijena = COALESCE(cijena, "
+                        "excluded.cijena), ts = MIN(ts, excluded.ts), objava = CASE WHEN excluded.ts < ts THEN "
+                        "excluded.objava ELSE objava END",
                         [(ids[h], ids.get(tok, 0), d, kind, *c) for (h, tok, d, kind), c in calls.items()])
         out.commit()
         n_acc = {}

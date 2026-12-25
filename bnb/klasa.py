@@ -194,9 +194,12 @@ def results(con, evs):
                          f"({','.join('?' * len(part))})", (t, *part)):
                 if side in ("buy", "sell"):
                     read.setdefault((w, t), []).append(rezultat.potpisan(ts, side, amt, usd))
-    return {k: rezultat.ishod(None, read.get(k), rezultat.zbroj([r[:7] for r in rows]), any(r[7] for r in rows),
-                              [r[:7] for r in rows])
-            for k, rows in evs.items()}
+    out = {}
+    for k, rows in evs.items():
+        one = rezultat.zbroj([r[:7] for r in rows])
+        out[k] = (rezultat.ishod(None, read.get(k), one, any(r[7] for r in rows), [r[:7] for r in rows])
+                  or rezultat.razlika(one))
+    return out
 
 
 def pnl_usd(rows, det, ev, res):

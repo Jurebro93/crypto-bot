@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import test_tokenstranice_offline as TT  # noqa: E402
 from insajderi import store as istore  # noqa: E402
-from ui import data, i18n  # noqa: E402
+from ui import data, i18n, pagecache, pages, skoktoken  # noqa: E402
 from wallets import pnl, store as wstore  # noqa: E402
 
 NOW, D, H = TT.NOW, TT.D, 3600
@@ -57,7 +57,7 @@ def dataset(ins_path, w_path):
     part("c1", PLUS, 2.0, 1.0)
     for mint, si, so, days in ((A, 1.2, 3.4, 10.1), (T2, 1.0, 5.0, 20.1), (T3, 2.0, 1.0, 25.1), (T4, 0.5, 0.9, 30.1)):
         trade(PLUS, mint, "buy", 1000, -si, days)
-        trade(PLUS, mint, "sell", -1000, so, days - 0.3)
+        trade(PLUS, mint, "sell", -1000, so, days - 0.3 if mint != A else 8 - 1 / 24)       # into the later jump
     for k in range(9):
         m = f"Ost{k + 1}" + "m" * 36 + "pump"
         trade(PLUS, m, "buy", 1000, -0.4, 40 + k)
@@ -93,6 +93,10 @@ def text(html):
     return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html)))
 
 
+def skoktoken_row(wal):
+    return text(next(x for x in re.findall(r"<li\b.*?</li>", skoktoken.html(A, None, NOW), flags=re.S) if wal in x))
+
+
 class Path(TT.Http):
     test_feedback_routes = None
 
@@ -117,6 +121,7 @@ class Path(TT.Http):
             self.addCleanup(p.stop)
         _c, hdr, _b = self.call("/prijava", {"name": "Ivan", "pw": "ivanpw", "next": "/tokens"})
         self.who = hdr["Set-Cookie"].split(";")[0]
+        pagecache.clear()                       # a page kept by the test before this one is not this test's answer
 
     def page(self, path, lang="hr"):
         code, _h, body = self.call(path, cookie=f"{self.who}; {i18n.COOKIE}={lang}")
@@ -182,6 +187,52 @@ class Path(TT.Http):
         self.assertRegex(text(bars), r"MIDA \+2,20 SOL")
         self.assertRegex(text(bars), r"DVA \+4,00 SOL")
         self.assertGreater(body.count("class=tkz"), 10)
+
+    def test_a_staged_token_is_not_listed_on_the_wallet_page(self):
+        from kvaliteta import zdravlje
+        link = f'href="/token/{T2}"'
+        self.assertIn(link, self.page(f"/wallet/{PLUS}"))
+        with mock.patch.object(zdravlje, "nezdravi_svi", lambda *a, **k: {T2: "namjesteno"}):
+            _t, body = pages.wallet(PLUS, {})
+        self.assertNotIn(link, body)
+        self.assertIn("Tokeni koje je kupio prije skoka cijene i prodao u skok: 3.", text(body))
+        self.assertIn("Bez 1 tokena koji izgledaju namješteno.", text(body))
+
+    def test_a_dead_rest_is_one_result_on_every_block_and_page(self):
+        """Bought for 10 SOL, sold 40 % for 8, the rest is in a dead token: -2 everywhere once the scoring says it is dead;
+        before that the sold part's +4, and no block of the page says -2."""
+        from insajderi import rezultat, store as ist
+        t0 = NOW - 10 * D
+        w = wstore.connect(self.wdb)
+        w.execute("DELETE FROM wallet_trades WHERE wallet = ? AND mint = ?", (PLUS, A))
+        for k, (ts, tok, sol, kind) in enumerate(((t0 - 2 * H, 1000, -10.0, "buy"), (NOW - 8 * D + H, -400, 8.0, "sell"))):
+            w.execute("INSERT INTO wallet_trades VALUES (?,?,?,?,?,?,?)", (PLUS, f"x{k}", int(ts), A, tok, sol, kind))
+        w.commit()
+        block = lambda body, start: text(next((x for x in re.findall(r"<li\b.*?</li>", body.split(start, 1)[1], flags=re.S)  # noqa: E731
+                                               if f"/token/{A}" in x), ""))
+
+        def seen():
+            with mock.patch("wallets.prices.sol_prices", return_value={A: 0.0}):
+                _t, body = pages.wallet(PLUS, {})
+            c = ist.connect(os.environ["INSAJDERI_DB"])
+            net = rezultat.parovi(c, {(PLUS, A)}, self.wdb)[(PLUS, A)][2]
+            c.close()
+            return body, skoktoken_row(PLUS), net
+        body, row, net = seen()
+        self.assertEqual(net, 4.0)
+        self.assertIn("+4,0 SOL od prodanog dijela", row)
+        self.assertIn("+4,00 SOL", block(body, 'id="prije-skoka"'))
+        self.assertNotIn("−2,00", block(body, "Rezultat po tokenu") + block(body, "Zadnji tradeovi"))
+        st = json.loads(w.execute("SELECT stats FROM wallets WHERE wallet = ?", (PLUS,)).fetchone()[0])
+        w.execute("UPDATE wallets SET stats = ? WHERE wallet = ?", (json.dumps(dict(st, mrtvi=[A])), PLUS))
+        w.commit()
+        w.close()
+        body, row, net = seen()
+        self.assertEqual(net, -2.0)
+        self.assertIn("−2,0 SOL na ovom tokenu", row)
+        self.assertIn("prodao dio", row)
+        for start in ('id="prije-skoka"', "Rezultat po tokenu"):
+            self.assertIn("−2,00 SOL", block(body, start), start)
 
     def test_only_sold_after_a_call(self):
         t = text(self.page(f"/wallet/{CALL}"))

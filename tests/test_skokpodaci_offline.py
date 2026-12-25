@@ -20,7 +20,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from insajderi import store as IS  # noqa: E402
+from insajderi import rezultat as R, store as IS  # noqa: E402
 from ui import skokpodaci as S  # noqa: E402
 from wallets import store as WS  # noqa: E402
 
@@ -161,14 +161,14 @@ class Result(Base):
         self.assertIsNone(r["drzi"])
 
     def test_two_events_without_read_trades(self):
-        """One rule (insajderi/rezultat.py): the same trade in two jumps counts once; different sales = not known."""
+        """One rule (insajderi/rezultat.py): the jumps' money alone is never a result, the same trade seen twice neither."""
         self.ev("e1")
         self.ev("e2", t0=NOW - 9 * D)
         for e in ("e1", "e2"):
             self.part(e, w(1), buy=NOW - 11 * D, si=1.0, so=3.0)
             self.part(e, w(2), buy=NOW - 11 * D, si=1.0, so=3.0 if e == "e1" else 4.0)
         r = self.row(w(1))
-        self.assertEqual((r["rez_sol"], r["izvor"], r["sol_in"], r["sol_out"]), (2.0, "skok", 1.0, 3.0))
+        self.assertEqual((r["rez_sol"], r["izvor"], r["sol_in"], r["sol_out"]), (None, None, 1.0, 3.0))
         r = self.row(w(2))
         self.assertEqual((r["rez_sol"], r["izvor"], r["sol_in"], r["sol_out"]), (None, None, 1.0, 4.0))
 
@@ -178,12 +178,12 @@ class Result(Base):
         self.part("e", w(1), buy=t0 - H, si=2.0, so=10.0, fs=t0 + H)      # 3 of the 10 SOL are among the trades we read
         self.read(w(1), "buy", 2.0, 100, t0 - H)
         self.read(w(1), "sell", 3.0, 30, t0 + H)
-        self.assertEqual(self.both(1), (8.0, 2.0, 10.0, None, "skok"))
+        self.assertEqual(self.both(1), (None, 2.0, 10.0, None, None))
 
     def test_dust_on_one_side_is_never_a_result(self):
         """Rows as the job itself builds them (insajderi.chain.participants), no trades with token amounts: a wallet that
-        still holds and a dust buy have no result (out minus in would say -4.99 and +99.99); a buy before the jump AND a
-        sale into it are the jump's difference, the same as on the wallet cards, and the source says so."""
+        still holds and a dust buy have no result (out minus in would say -4.99 and +99.99), nor has a buy before the
+        jump AND a sale into it: 10 SOL in and 1.5 out is not -8.5 when it still holds the rest."""
         from insajderi import chain
         t0 = NOW - 10 * D
         self.ev("e", t0=t0)
@@ -192,9 +192,9 @@ class Result(Base):
         got = chain.participants({"t0": t0, "win_end": t0 + 6 * H}, trades, {"pre_days": 7, "min_sol": 0.05})
         chain.store_participants(self.i, "e", got)
         self.i.commit()
-        for i, kind, net in ((1, "prije", None), (2, "prodao", None), (3, "oba", -8.5), (4, "oba", 2.0)):
+        for i, kind, net in ((1, "prije", None), (2, "prodao", None), (3, "oba", None), (4, "oba", None)):
             r = self.row(w(i))
-            self.assertEqual((r["vrsta"], r["rez_sol"], r["izvor"], r["rez_dio"]), (kind, net, "skok" if net else None, None), i)
+            self.assertEqual((r["vrsta"], r["rez_sol"], r["izvor"], r["rez_dio"]), (kind, net, None, None), i)
             s = S.novcanik(w(i), now=NOW, paths=self.p)["skokovi"][0]
             self.assertEqual((s["rez_sol"], s["sol_in"], s["sol_out"]), (net, r["sol_in"], r["sol_out"]), i)
 
@@ -275,7 +275,65 @@ class Result(Base):
         self.scored(w(1), 3, 1.0)
         self.own(w(1), "buy", 100, -2.0, NOW - 11 * D)
         r = self.row(w(1))
-        self.assertEqual((r["drzi"], r["rez_sol"], r["izvor"]), (None, 3.0, "skok"))       # the history is not used
+        self.assertEqual((r["drzi"], r["rez_sol"], r["izvor"]), (None, None, None))       # the history is not used
+        self.read(w(1), "buy", 2.0, 100, NOW - 11 * D)
+        self.read(w(1), "sell", 5.0, 100, NOW - 10 * D + H)
+        r = self.row(w(1))
+        self.assertEqual((r["drzi"], r["rez_sol"], r["izvor"]), (None, 3.0, "citanje"))
+
+    def test_a_history_from_before_the_jump_is_not_the_result(self):
+        """+5 of 90 days ago, then 50 in and 5 out around yesterday's jump: the later trades are added to the older ones."""
+        t0 = NOW - D
+        self.ev("e", t0=t0)
+        self.part("e", w(1), buy=t0 - H, si=50.0, so=5.0, fs=t0 + H)
+        self.scored(w(1), 3, 5.0)
+        self.own(w(1), "buy", 100, -1.0, NOW - 90 * D)
+        self.own(w(1), "sell", -100, 6.0, NOW - 89 * D)
+        self.assertEqual(self.both(1), (None, 50.0, 5.0, None, None))              # only the jump's money is known
+        self.read(w(1), "buy", 50.0, 1000, t0 - H)
+        self.read(w(1), "sell", 5.0, 1000, t0 + H)
+        self.assertEqual(self.both(1), (-40.0, 51.0, 11.0, None, "citanje"))
+        self.assertEqual(self.card(1), -40.0)
+
+    def test_a_busy_or_broken_read_gives_no_result_anywhere(self):
+        t0 = NOW - 10 * D
+        self.ev("e", t0=t0)
+        self.part("e", w(1), buy=t0 - H, si=10.0, so=1.5, fs=t0 + H)
+        self.scored(w(1), 3, 1.0)
+        for kind, tok, sol, ts in (("buy", 1000, -10.0, t0 - H), ("sell", -100, 1.5, t0 + H), ("sell", -900, 40.0, t0 + D)):
+            self.own(w(1), kind, tok, sol, ts)
+        self.read(w(1), "buy", 10.0, 1000, t0 - H)
+        self.read(w(1), "sell", 1.5, 100, t0 + H)
+        self.assertEqual((self.both(1)[0], self.card(1), self.tok()["privremeno"]), (31.5, 31.5, False))
+        with mock.patch.object(S, "WAIT_S", 0.05), mock.patch.object(R, "WAIT_S", 0.05):
+            self.w.execute("BEGIN EXCLUSIVE")
+            got, busy, card = self.both(1), self.tok()["privremeno"], self.card(1)
+            page = S.novcanik(w(1), now=NOW, paths=self.p)["privremeno"]
+            self.w.rollback()
+        self.assertEqual((got, busy, page, card), ((None, 10.0, 1.5, None, None), True, True, None))
+        real = S._ro
+
+        class Half:                                                   # the history's read stops after two rows
+            def __init__(self, con):
+                self.con, self.close = con, con.close
+
+            def execute(self, sql, *a):
+                rows = self.con.execute(sql, *a)
+                if "wallet_trades" not in sql:
+                    return rows
+
+                def two():
+                    yield next(rows)
+                    yield next(rows)
+                    raise sqlite3.OperationalError("disk I/O error")
+                return two()
+        with mock.patch.object(S, "_ro", lambda p: Half(real(p)) if p == self.p["wallets"] else real(p)):
+            self.assertEqual((self.both(1)[0], self.tok()["privremeno"]), (None, True))
+
+    def card(self, i):
+        """The same wallet's result on the /wallets card."""
+        x = R.parovi(self.i, {(w(i), T)}, self.p["wallets"])[(w(i), T)]
+        return x and x[2]
 
     def test_read_trades_without_amounts_or_without_a_buy_are_not_used(self):
         self.ev("e")
@@ -284,7 +342,7 @@ class Result(Base):
         self.read(w(1), "buy", 1.0, None, NOW - 11 * D)
         self.read(w(1), "sell", 4.0, 10, NOW - 10 * D + 9)
         self.read(w(2), "sell", 4.0, 10, NOW - 10 * D + 9)
-        self.assertEqual((self.row(w(1))["izvor"], self.row(w(1))["rez_sol"]), ("skok", 3.0))      # the event's own
+        self.assertEqual((self.row(w(1))["izvor"], self.row(w(1))["rez_sol"]), (None, None))
         r = self.row(w(2))
         self.assertEqual((r["izvor"], r["rez_sol"], r["buy_ts"], r["vrsta"]), (None, None, None, "prodao"))
 
@@ -322,6 +380,8 @@ class Wallet(Base):
         self.assertIsNone(novkartice._jump(n["skokovi"][0])["res_sol"])     # the second jump saw the buy and no sale
         self.i.execute("DELETE FROM i2_part WHERE eid = 'a2'")
         self.i.commit()
+        self.read(w(1), "buy", 1.0, 10, b)
+        self.read(w(1), "sell", 2.0, 10, NOW - 9 * D + H)
         self.assertEqual(novkartice._jump(S.novcanik(w(1), now=NOW, paths=self.p)["skokovi"][0])["res_sol"], 1.0)
         self.part("a2", w(1), buy=b, si=1.0)
         self.assertEqual(novkartice._jump(n["skokovi"][2])["lead"], 18 * D)

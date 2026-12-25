@@ -193,7 +193,36 @@ class Midcap(Base):
         self.broken()
         midcap.prune(self.con, midcap.config(), NOW)
         self.assertEqual(self.left("c1d"), {"ISPAO": 3, "PRATI": 3, "SVJEZE": 3})
-        self.assertEqual(self.left("c15"), {"PRATI": 3, "SVJEZE": 3})  # the short candles go as before
+        for t in ("c15", "c1h"):                                       # 25.12.: nor do the short ones go
+            self.assertEqual(self.left(t), {"ISPAO": 3, "PRATI": 3, "SVJEZE": 3})
+
+    def test_a_day_without_a_daily_candle_is_put_together_from_the_hours(self):
+        """Hourly candles and no daily ones: until 25.12. nothing of such a token stayed."""
+        d = (NOW - 5 * D) // D * D
+        self.con.execute("DELETE FROM c1d WHERE token = 'ISPAO'")
+        self.con.execute("DELETE FROM c1h WHERE token = 'ISPAO'")
+        self.con.execute("DELETE FROM c15 WHERE token = 'ISPAO'")
+        self.con.executemany("INSERT INTO c1h VALUES ('ISPAO',?,?,?,?,?,?)",
+                             [(d + 3600, 1.0, 3.0, 0.9, 2.0, 10), (d + 7200, 2.0, 5.0, 1.5, 4.0, 20)])
+        self.con.execute("INSERT INTO c15 VALUES ('ISPAO',?,9,9,9,9,9)", (d + 900,))          # the hours already have this day
+        self.con.execute("INSERT INTO c15 VALUES ('ISPAO',?,7,8,6,7.5,3)", (d + D + 900,))
+        self.con.commit()
+        self.broken()
+        midcap.prune(self.con, midcap.config(), NOW)
+        self.assertEqual(self.left("c1h")["ISPAO"], 2)
+        self.assertEqual(cuvanje.midcap(self.con, ["ISPAO"], NOW, log=None), set())
+
+    def test_hours_become_days_in_the_archive(self):
+        d = (NOW - 9 * D) // D * D
+        self.con.executemany("INSERT INTO c1h VALUES ('ISPAO',?,?,?,?,?,?)",
+                             [(d + 3600, 1.0, 3.0, 0.9, 2.0, 10), (d + 7200, 2.0, 5.0, 1.5, 4.0, 20)])
+        self.con.execute("INSERT INTO c15 VALUES ('ISPAO',?,9,9,9,9,9)", (d + 900,))
+        self.con.execute("INSERT INTO c15 VALUES ('ISPAO',?,7,8,6,7.5,3)", (d + D + 900,))
+        self.con.commit()
+        midcap.prune(self.con, midcap.config(), NOW)
+        self.assertEqual(self.arch(f"SELECT ts, o, h, l, c, v FROM svijece_d WHERE ts < {d + 3 * D} ORDER BY ts"),
+                         [(d, 1.0, 5.0, 0.9, 4.0, 30.0), (d + D, 7.0, 8.0, 6.0, 7.5, 3.0)])
+        self.assertNotIn("ISPAO", self.left("c1h"))
 
     def test_a_returned_token_completes_an_unfinished_candle_and_changes_nothing_else(self):
         midcap.prune(self.con, midcap.config(), NOW)
@@ -318,6 +347,31 @@ class Pozivi(Base):
         self.assertEqual(self.arch("SELECT pratitelja, zadnji FROM racuni_x ORDER BY zadnji"),
                          [(1200, NOW - 40 * D), (9900, ts)])
         self.assertEqual(self.arch("SELECT token, n, objava FROM pozivi_x WHERE token = 0"), [(0, 1, "t7")])
+
+    def test_a_late_call_of_a_saved_day_is_counted_and_a_repeat_is_not(self):
+        os.environ["DATA_PRUNE"] = "on"
+        prune.kol(self.path, NOW)
+        old = NOW - 40 * D
+        n = lambda: self.arch("SELECT p.n, p.ts, p.objava FROM pozivi_x p JOIN adr t ON t.id = p.token WHERE t.a = 'T1'")  # noqa: E731
+        self.assertEqual(n(), [(2, old, "t1")])
+        con = sqlite3.connect(self.path)
+        con.execute("INSERT INTO kols (handle, name, followers, first_seen, last_seen, stats) VALUES ('tihi','Tihi',1,?,?,'{}')",
+                    (old, old))
+        con.execute("INSERT INTO calls (tweet_id, token, handle, ts, kind) VALUES ('t8','T1','tihi',?,'call')", (old + 90,))
+        con.commit()
+        con.close()
+        prune.kol(self.path, NOW)
+        self.assertEqual(self.rows("SELECT tweet_id FROM calls WHERE handle = 'tihi'"), [])
+        self.assertEqual(n(), [(3, old, "t1")])
+        # the copy went through and the removal did not: the next pass brings the same calls again
+        con = sqlite3.connect(self.path)
+        con.executemany("INSERT INTO calls (tweet_id, token, handle, ts, kind) VALUES (?,'T5','tihi',?,'call')",
+                        [("a", old), ("b", old + 5)])
+        con.commit()
+        for _ in range(2):
+            cuvanje.pozivi(con, ["tihi"], NOW, log=None)
+        con.close()
+        self.assertEqual(self.arch("SELECT p.n FROM pozivi_x p JOIN adr t ON t.id = p.token WHERE t.a = 'T5'"), [(2,)])
 
     def test_counting_only_writes_no_archive(self):
         os.environ["DATA_PRUNE"] = "dry"

@@ -73,7 +73,7 @@ a.ng-r:hover .nm{color:var(--acc)}
 
 def rez(p):
     """Rezultat zatvorene pozicije u SOL-u: ostvareno i ono što je ostalo u mrtvom tokenu, isti zbroj kao u ocjeni
-    (wallets/pnl.score). Samo "realized" bi token koji je pao na nulu prije prodaje brojao kao 0."""
+    (wallets/pnl.score) i isti rezultat kao u "Prije skoka" (insajderi/rezultat.ishod s mrtav). Samo "realized" bi token koji je pao na nulu prije prodaje brojao kao 0."""
     return (p.get("realized") or 0.0) + (p.get("unrealized") or 0.0)
 
 
@@ -99,18 +99,22 @@ def ime_html(mint, imena):
     return rd.raw(f'<span class=ng-n>{znak(mint, n)}<span class=nm translate=no>{rd.h(n)}</span></span>')
 
 
-def najbolji_najgori(closed):
-    """(prikazane pozicije od najbolje do najgore, ostale) po rezultatu u SOL-u."""
-    ps = sorted(closed, key=lambda p: (-rez(p), p["mint"]))
+def najbolji_najgori(closed, skriti=()):
+    """(prikazane pozicije od najbolje do najgore, ostale) po rezultatu u SOL-u. skriti: tokeni koji izgledaju namješteno
+    ne smiju na popis (25.12.), pa su u ostalima da zbroj ostane točan."""
+    ps = sorted((p for p in closed if p["mint"] not in skriti), key=lambda p: (-rez(p), p["mint"]))
+    out = [p for p in closed if p["mint"] in skriti]
     if len(ps) <= 2 * NAJ:
-        return ps, []
-    return ps[:NAJ] + ps[-NAJ:], ps[NAJ:-NAJ]
+        return ps, out
+    return ps[:NAJ] + ps[-NAJ:], ps[NAJ:-NAJ] + out
 
 
-def po_tokenu(closed, imena):
+def po_tokenu(closed, imena, skriti=()):
     if len(closed) < MIN_LINIJA:
         return ""
-    show, rest = najbolji_najgori(closed)
+    show, rest = najbolji_najgori(closed, skriti)
+    if not show:
+        return ""
     vals = [rez(p) for p in show]
     lo, hi = min(0.0, min(vals)), max(0.0, max(vals))
     span = (hi - lo) or 1.0
@@ -216,18 +220,18 @@ def _skok(s, imena):
         facts.append(f"izvukao {_sol(out, False)}")
     if net is not None and s.get("rez_dio"):
         facts.append("rezultat od prodanog dijela" if s["rez_dio"] == "prodano" else "rezultat za dio s poznatom kupnjom")
-    elif net is not None and s.get("izvor") == "skok":
-        facts.append("rezultat je razlika oko skoka")   # out minus in of the jump: not known whether it sold all of it
     return (f'<li><a href="/token/{quote(mint)}"><div class=h><span class=ng-n>{znak(mint, name)}'
             f'<span class=nm translate=no>{rd.h(name)}</span><span class=d>{rd.h(walletchart.day(s.get("t0")))}</span></span>'
             f'{right}</div>{K.timeline(dict(j, res_sol=None))}'
             + (f'<div class=f>{rd.h(" · ".join(facts))}</div>' if facts else "") + '</a></li>')
 
 
-def prije_skoka(d, imena, now=None):
-    rows = (d or {}).get("skokovi") or []
-    if not rows:
+def prije_skoka(d, imena, now=None, skriti=()):
+    """skriti: tokeni koji izgledaju namješteno; nisu na popisu, a zbrojevi iznad njega i dalje ih broje."""
+    svi = (d or {}).get("skokovi") or []
+    if not svi:
         return ""
+    rows = [s for s in svi if s.get("token") not in skriti]
     say = "".join(f"<span>{t}: {rd.h(rd.num(d[k]))}.</span>" for k, t in (
         ("tokena_oba", "Tokeni koje je kupio prije skoka cijene i prodao u skok"), ("tokena_prije", "Samo kupio prije"),
         ("tokena_prodao", "Samo prodavao u skok")) if d.get(k))
@@ -239,6 +243,11 @@ def prije_skoka(d, imena, now=None):
     if d.get("odrezano"):
         n = sum(d.get(k) or 0 for k in ("tokena_oba", "tokena_prije", "tokena_prodao"))
         cut = f'<p class=ng-s>Prikazano {rd.h(rd.num(len(rows)))} od {rd.h(rd.num(n))} tokena.</p>'
+    if len(rows) < len(svi):
+        cut += f'<p class=ng-s>Bez {len(svi) - len(rows)} tokena koji izgledaju namješteno.</p>'
+    if d.get("privremeno"):   # zauzeta baza: rezultata nema, a kopija stranice se ne čuva
+        from ui import pagecache
+        cut += f'<p class=ng-s>Rezultate trenutačno ne možemo učitati. Pokušaj ponovno za minutu.</p>{pagecache.PRIVREMENO}'
     return ('<div class=ng>' + rd.section("Prije skoka", sid="prije-skoka").replace('class="ms-h2"', 'class="ms-h2 nosec"', 1)
             + f'<p class=ng-s>{say}</p>'
             '<div class=ng-lg aria-hidden=true><span><b class="nk-tl-m nk-tl-b"></b><span>kupnja</span></span>'
@@ -284,5 +293,5 @@ def sat_kupnje(pos):
     if n < SAT_UDIO * len(when):
         return None
     a = -h0
-    return {"name": "Najčešće kupuje", "reason": "po zagrebačkom vremenu", "value": f"između {a} i {(a + SAT_H) % 24 or 24} h",
+    return {"name": "Najčešće kupuje", "reason": "po zagrebačkom vremenu", "value": f"{a}–{(a + SAT_H) % 24 or 24}{rd.NBSP}h",
             "sub": rd.pct(n / len(when), sign=False, frac=True) + " kupnji"}

@@ -67,8 +67,11 @@ class Base(unittest.TestCase):
         con.commit()
         con.close()
 
-    def one_trade_three_jumps(self, tok="BANTpump", w="W1", sol_in=2.0, sol_out=10.0, owner="OWN"):
+    def one_trade_three_jumps(self, tok="BANTpump", w="W1", sol_in=2.0, sol_out=10.0, owner="OWN", trades=True):
         t0 = NOW - 5 * D
+        if trades:
+            self.trade(tok, w, t0 - H, "buy", sol_in, 100)
+            self.trade(tok, w, t0 + 3 * H, "sell", sol_out, 100)
         for k in range(3):
             self.jump(tok, t0 + k * H, [(w, t0 - H, sol_in, sol_out, t0 + 3 * H, 1, 1)], "pumpa15" if k == 1 else "pumpa2",
                       owner)
@@ -78,6 +81,8 @@ class Karta(Base):
     def test_one_trade_in_three_jumps_is_one_result(self):
         self.one_trade_three_jumps()
         self.jump("DRUGIpump", NOW - 9 * D, [("W1", NOW - 9 * D - H, 1.0, 0.5, NOW - 9 * D + H, 1, 1)])
+        self.trade("DRUGIpump", "W1", NOW - 9 * D - H, "buy", 1.0, 50)
+        self.trade("DRUGIpump", "W1", NOW - 9 * D + H, "sell", 0.5, 50)
         self.assertEqual(len(P.pumps_of(self.con, ["OWN"])["OWN"]), 4)             # as stored, per jump
         rows = P.trades_of(self.con, ["OWN"])["OWN"]
         self.assertEqual([(r["token"], r["rez_sol"], r["skokova"], r["tier15"]) for r in rows],
@@ -121,22 +126,30 @@ class Karta(Base):
         for k in range(2):
             self.jump("TOKpump", t0 + k * H, [("W1", t0 - H, 1.0, 3.0, t0 + 2 * H, 1, 1), ("W2", t0 - H, 2.0, 5.0, t0 + 2 * H, 1, 1),
                                               ("W3", t0 - H, 9.0, None, None, 1, 0)])
+        for w, i, o in (("W1", 1.0, 3.0), ("W2", 2.0, 5.0)):
+            self.trade("TOKpump", w, t0 - H, "buy", i, 10)
+            self.trade("TOKpump", w, t0 + 2 * H, "sell", o, 10)
         r = P.trades_of(self.con, ["OWN"])["OWN"]
         self.assertEqual([(x["sol_in"], x["sol_out"], x["rez_sol"]) for x in r], [(3.0, 8.0, 5.0)])
 
     def test_a_part_of_the_trades_never_hides_the_rest(self):
-        """The events are built from more sources than i2_trades: a partial read is not the result."""
+        """The events are built from more sources than i2_trades: a partial read is not the result, and the events' own
+        money is none either (it does not say how much is left)."""
         t0 = NOW - 60 * D
         self.jump("DIOpump", t0, [("W1", t0 - H, 2.0, 10.0, t0 + H, 1, 1)])                  # 3 read by us, 7 elsewhere
         self.trade("DIOpump", "W1", t0 - H, "buy", 2.0, 100)
         self.trade("DIOpump", "W1", t0 + H, "sell", 3.0, 30)
         r = P.trades_of(self.con, ["OWN"])["OWN"][0]
-        self.assertEqual((r["sol_in"], r["sol_out"], r["rez_sol"]), (2.0, 10.0, 8.0))
+        self.assertEqual((r["sol_in"], r["sol_out"], r["rez_sol"]), (2.0, 10.0, None))
         # two separate trades 50 days apart, only the first one read by us: +1 and -4
         self.jump("DVApump", t0, [("W1", t0 - H, 1.0, 2.0, t0 + H, 1, 1)])
         self.jump("DVApump", t0 + 50 * D, [("W1", t0 + 50 * D - H, 5.0, 1.0, t0 + 50 * D + H, 1, 1)])
         self.trade("DVApump", "W1", t0 - H, "buy", 1.0, 10)
         self.trade("DVApump", "W1", t0 + H, "sell", 2.0, 10)
+        r = {x["token"]: x for x in P.trades_of(self.con, ["OWN"])["OWN"]}["DVApump"]
+        self.assertIsNone(r["rez_sol"])
+        self.trade("DVApump", "W1", t0 + 50 * D - H, "buy", 5.0, 10)
+        self.trade("DVApump", "W1", t0 + 50 * D + H, "sell", 1.0, 10)
         r = {x["token"]: x for x in P.trades_of(self.con, ["OWN"])["OWN"]}["DVApump"]
         self.assertEqual((r["sol_in"], r["sol_out"], r["rez_sol"]), (6.0, 3.0, -3.0))
         # overlapping jumps with different sales and only a part read: not known
@@ -159,6 +172,36 @@ class Karta(Base):
         j = K._jump(P.trades_of(self.con, ["OWN"])["OWN"][0])
         self.assertEqual((j["res_sol"], j["dio"]), (6.0, False))
         self.assertNotIn("prodao samo dio", K._jump_li(j))
+
+    def test_a_jumps_money_alone_never_decides_the_card(self):
+        """10 in / 1.5 out and 5 in / 1 out around the jump: it may still hold the rest, so no loss, no total, no verdict."""
+        for k, (tok, i, o) in enumerate((("Apump", 10.0, 1.5), ("Bpump", 5.0, 1.0))):
+            t0 = NOW - (k + 2) * D
+            self.jump(tok, t0, [("W1", t0 - H, i, o, t0 + H, 1, 1)])
+        s = K.stats({"last_seen": NOW}, P.trades_of(self.con, ["OWN"])["OWN"], now=NOW)
+        self.assertEqual((s["n"], s["sold"], s["profit"], s["has_data"]), (2, 0, None, False))
+        self.assertNotIn("SOL)", K.verdict(s))
+        li = K._jump_li(s["jumps"][0])
+        self.assertIn("rezultat nije poznat", li)
+        self.assertNotIn("−", li)
+
+    def test_a_busy_history_is_said_on_the_card(self):
+        import sqlite3
+        from ui import pagecache
+        self.one_trade_three_jumps()
+        self.history("W1", "BANTpump", [(NOW - 6 * D, 100, -4.0, "buy"), (NOW - 4 * D, -100, 9.0, "sell")])
+        self.con.execute("INSERT INTO i2_pp VALUES ('OWN','[\"W1\"]',1,'prije_pumpe','x',1,0,1,30.0,1.0,?,?,?)", (NOW, NOW, NOW))
+        self.con.commit()
+        self.assertNotIn(pagecache.PRIVREMENO, K.card_html(self.con, now=NOW))
+        lock = sqlite3.connect(self.wdb)
+        with mock.patch.object(R, "WAIT_S", 0.05):
+            lock.execute("BEGIN EXCLUSIVE")
+            row, h = P.trades_of(self.con, ["OWN"])["OWN"][0], K.card_html(self.con, now=NOW)
+            lock.rollback()
+        lock.close()
+        self.assertEqual((row["rez_sol"], row["privremeno"]), (None, True))           # not the read trades' +8
+        self.assertIn(pagecache.PRIVREMENO, h)
+        self.assertIn("Rezultate trenutačno ne možemo učitati", h)
 
     def test_bought_and_never_sold_has_no_result(self):
         self.jump("TOKpump", NOW - D, [("W1", NOW - D - H, 1.0, None, None, 1, 0)])
@@ -184,14 +227,22 @@ class IstiBrojevi(Base):
                 more = rnd.choice([0, 0, 1.0]) if t == t0s[2] else 0
                 jumps[t].append((w, at - H, si, so + more if inn else rnd.choice([None, 0.01]), t0s[2] + H if at != t else t + H,
                                  bb, inn))
-            kind = rnd.choice(["none", "none", "read", "part", "own", "unscored"])
+            kind = rnd.choice(["none", "read", "all", "all", "all", "part", "own", "own+", "own+", "unscored"])
             t = t0s[1]
+            if kind == "all":                            # every trade its jumps hold
+                mine = [(j, r) for j, rows in jumps.items() for r in rows if r[0] == w]
+                for b, x in {(r[1], r[2]) for _j, r in mine}:
+                    self.trade(tok, w, b, "buy", x, 100)
+                for f, x in {(r[4], max(q[3] or 0 for _k, q in mine if q[4] == r[4])) for _j, r in mine if r[3]}:
+                    self.trade(tok, w, f, "sell", x, rnd.choice([40, 100]))
+                continue
             if kind in ("read", "part"):
                 self.trade(tok, w, t - H, "buy", si, 100)
                 self.trade(tok, w, t + H, "sell", so * (1 if kind == "read" else 0.3), rnd.choice([40, 100, 300]))
             elif kind != "none":
-                self.history(w, tok, [(t - H, 100, -si, "buy"), (t + H, -rnd.choice([40, 100]), so + 0.1, "sell")],
-                             scored=kind == "own")
+                end = t0s[2] + H if kind == "own+" else t + H
+                self.history(w, tok, [(t - H, 100, -si, "buy"), (end, -rnd.choice([40, 100]), so + 0.1, "sell")],
+                             scored=kind != "unscored")
         for t, rows in jumps.items():
             self.jump(tok, t, rows)
             self.con.execute("UPDATE i2_part SET owner = wallet")
@@ -212,14 +263,14 @@ class IstiBrojevi(Base):
                 known += 1
                 self.assertEqual((card["sol_in"], card["sol_out"]), (r["sol_in"], r["sol_out"]), w)
         self.assertGreater(known, 50)
-        self.assertEqual({r["izvor"] for r in rows.values()}, {None, "povijest", "citanje", "skok"})
+        self.assertEqual({r["izvor"] for r in rows.values()}, {None, "povijest", "citanje"})
 
 
 class Grupe(Base):
     def test_stored_profit_is_once_a_token_and_the_class_stays(self):
         cfg = istore.config({})
         for k in range(4):
-            self.one_trade_three_jumps(f"T{k}pump", "W1", 1.0, 3.0, "W1")
+            self.one_trade_three_jumps(f"T{k}pump", "W1", 1.0, 3.0, "W1", trades=k > 0)
         evs = iev.load(self.con)
         parts = score.load_parts(self.con)
         st = prijepumpe.classify(parts, evs, NOW, cfg)["W1"]
@@ -325,6 +376,35 @@ class Ljestvica(unittest.TestCase):
         if not hasattr(skokpodaci, "_result"):
             self.skipTest("ui/skokpodaci.py has no ladder of its own")
         compare(self, skokpodaci._result)
+
+    def test_the_events_alone_are_no_result(self):
+        self.assertIsNone(R.ishod(None, None, (10.0, 1.5), True))
+        self.assertEqual(R.razlika((10.0, 1.5)), (10.0, 1.5, -8.5, "skok", None))          # the BNB pages only
+        self.assertIsNone(R.razlika((None, 1.5)))
+
+    def test_a_dead_rest_is_lost_only_in_the_saved_history(self):
+        own = [(1, 1000, -10.0, "buy"), (2, -400, 8.0, "sell")]
+        self.assertEqual(R.ishod(own, None, None), (10.0, 8.0, 4.0, "povijest", "dio"))
+        self.assertEqual(R.ishod(own, None, None, mrtav=True), (10.0, 8.0, -2.0, "povijest", "dio"))
+        self.assertEqual(R.dio(10.0, 8.0, -2.0), (10.0, False))                            # -20 % of all it put in
+        self.assertEqual(R.ishod(own[:1], None, None, mrtav=True)[2:], (None, "povijest", "da"))
+        self.assertEqual(R.mrtvi("not json"), frozenset())
+
+    def test_the_scoring_notes_the_dead_rest(self):
+        import run_wallets
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        con = wstore.connect(os.path.join(d, "w.db"))
+        self.addCleanup(con.close)
+        ts = int(NOW - D)
+        rows = [{"sig": f"s{k}", "ts": ts + k, "mint": m, "tokens": t, "sol": s, "kind": kind} for k, (m, t, s, kind) in enumerate((
+            ("MRTAV", 1000, -10.0, "buy"), ("MRTAV", -400, 8.0, "sell"), ("ZIV", 1000, -1.0, "buy"), ("ZIV", -400, 1.0, "sell"),
+            ("NIKAD", 10, -1.0, "buy")))]
+        got = {"rows": rows, "complete": True, "newest": ts + 4, "oldest": ts, "credits": []}
+        with mock.patch("wallets.pnl.prices_sol", return_value=({"MRTAV": 0.0, "ZIV": 0.001, "NIKAD": 0.0}, 100.0)):
+            run_wallets.score_one(con, "W1", now=NOW, fetched=got)
+        text = con.execute("SELECT json_extract(stats, '$.mrtvi') FROM wallets").fetchone()[0]
+        self.assertEqual(R.mrtvi(text), {"MRTAV"})
 
     def test_sold_before_the_first_known_buy_has_no_result(self):
         self.assertEqual(R.ishod([(1, -5, 3.0, "sell"), (2, 10, -1.0, "buy")], None, None)[2:4], (None, "povijest"))

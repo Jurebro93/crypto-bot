@@ -61,6 +61,10 @@ class Base(unittest.TestCase):
             self.con.execute("INSERT INTO i2_part VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                              (eid, members[0], owner, t0 - lead, si, 1 if sold else 0, so, t0 + 3 * H - 600 if sold else None,
                               1, 1 if sold else 0, lead, "helius"))
+            # 25.12.: a result needs the trades with their amounts, a jump's money alone is not one (insajderi/rezultat)
+            for side, ts, sol in (("buy", t0 - lead, si), ("sell", t0 + 3 * H - 600, so)) if sold else ():
+                self.con.execute("INSERT INTO i2_trades (mint, wallet, sig, ts, side, sol, tokens) VALUES (?,?,?,?,?,?,100)",
+                                 (tok, members[0], f"{eid}{side}", ts, side, sol))
         self.con.commit()
 
     def card(self, **kw):

@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import test_skokpodaci_offline as SP  # noqa: E402
 import test_tokenstranice_offline as TT  # noqa: E402
-from ui import i18n, pages, public, skokpodaci, skoktoken, tokenicons, tokenstranica  # noqa: E402
+from ui import i18n, pagecache, pages, public, skokpodaci, skoktoken, tokenicons, tokenstranica  # noqa: E402
 from ui.html import short  # noqa: E402
 
 NOW, D, H, T, w = SP.NOW, SP.D, SP.H, SP.T, SP.w
@@ -133,8 +133,21 @@ class Section(SP.Base):
         h = text(skoktoken.html(T, None, NOW))
         self.assertIn("0,00 SOL za dio s poznatom kupnjom", h)
         self.assertIn("+9,5 SOL od prodanog dijela", h)
-        self.assertIn("+9,0 SOL razlika oko skoka", h)            # the jump alone: it does not say how much was sold
+        self.assertNotIn("+9,0 SOL", h)                           # the jump alone does not say how much was sold: no result
+        self.assertIn("uložio 1,0 SOL · izvukao 10,0 SOL još nije analiziran – rezultat nepoznat", h)
         self.assertIn("izvukao 7,0 SOL još nije analiziran – rezultat nepoznat", h)
+
+    def test_a_busy_database_is_said_and_the_copy_is_not_kept(self):
+        self.many(3)
+        self.scored(w(0), 4, 1.0)
+        self.assertNotIn(pagecache.PRIVREMENO, skoktoken.html(T, None, NOW))
+        with mock.patch.object(skokpodaci, "WAIT_S", 0.05):
+            self.w.execute("BEGIN EXCLUSIVE")
+            h = skoktoken.html(T, None, NOW)
+            self.w.rollback()
+        self.assertIn(pagecache.PRIVREMENO, h)
+        self.assertIn("Rezultate trenutačno ne možemo učitati", h)
+        self.assertNotIn("+2,2 SOL", text(h))
 
     def test_scores_that_cannot_be_read_are_not_called_not_analysed(self):
         self.many(3)

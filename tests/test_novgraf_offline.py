@@ -198,7 +198,7 @@ class Brojke(unittest.TestCase):
         ps = [pos(i, first=base - (i % 12) * 86400 + (i % 4) * 3600) for i in range(30)]
         row = G.sat_kupnje(dict(enumerate(ps)))
         hours = [walletchart.clock(p["first_buy"])[:2] for p in ps]
-        a, b = map(int, re.match(r"^između (\d+) i (\d+) h$", row["value"]).groups())
+        a, b = map(int, re.match(r"^(\d+)–(\d+)\sh$", row["value"]).groups())
         self.assertEqual((b - a) % 24, G.SAT_H)
         self.assertTrue(all((int(h) - a) % 24 < G.SAT_H for h in hours), (row["value"], hours))
         self.assertIn("100", row["sub"])
@@ -207,6 +207,33 @@ class Brojke(unittest.TestCase):
         self.assertIsNone(G.sat_kupnje(dict(enumerate(few_days))))
         spread = [pos(i, first=base - (i % 12) * 86400 + (i % 24) * 3600) for i in range(48)]
         self.assertIsNone(G.sat_kupnje(dict(enumerate(spread))))
+
+    def test_the_hours_fit_a_narrow_phone_in_both_languages(self):
+        """25.12.: "between 10 and 16 h" was cut at 360 px and read "between 10 and 1"."""
+        from ui import i18n
+        base = NOW - NOW % 86400 + 15 * 3600
+        v = G.sat_kupnje({i: pos(i, first=base - (i % 12) * 86400) for i in range(30)})["value"]
+        self.assertLessEqual(len(v), 8)
+        self.assertNotRegex(v, r"[a-gi-zčćžšđ]")              # nothing to translate, so English is as short
+        self.assertEqual(i18n._figures_text(v), v)
+
+    def test_a_staged_token_is_on_no_list_and_stays_in_the_sums(self):
+        many = [pos(i, i - 4.5) for i in range(37)]
+        html = G.po_tokenu(many, {}, frozenset({"M036", "M020"}))
+        self.assertNotIn("M036", html)
+        self.assertIn("Ostali tokeni: 27", html)
+        show, rest = G.najbolji_najgori(many, {"M036"})
+        self.assertAlmostEqual(sum(map(G.rez, show + rest)), sum(map(G.rez, many)))
+        few = G.po_tokenu(many[:4], {}, {"M001"})
+        self.assertNotIn("M001", few)
+        self.assertIn("Ostali tokeni: 1", few)
+        self.assertEqual(G.po_tokenu(many[:3], {}, {"M000", "M001", "M002"}), "")
+        d = novc([skok(i) for i in range(3)])
+        html = G.prije_skoka(d, {}, None, {"T001"})
+        self.assertNotIn("T001", html)
+        self.assertIn("prodao u skok: 3.", html)
+        self.assertIn("Bez 1 tokena koji izgledaju namješteno.", html)
+        self.assertNotIn("namješteno", G.prije_skoka(d, {}))
 
     def test_line_says_where_it_ended(self):
         html = walletchart.earnings([(NOW - 86400 * 3, 0), (NOW - 86400, 2.0), (NOW, 3.25)])

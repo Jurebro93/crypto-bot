@@ -217,6 +217,12 @@ def score_one(con, wallet, max_pages=3, now=None, verbose=False, method="wallet_
         prices = {}    # paid for (the wallet would wait greska_h and be paid for again): open prices stay unknown
     pos = pnl.positions(trades, prices)
     s = pnl.score(pos, trades, now, wstore.labels(con, wallet))
+    # 25.12.: sold in part, the rest is in a token that is dead now. The pages read it from here, so the token page, the
+    # wallet page and /wallets count that rest as lost in the same way (insajderi/rezultat.py), without asking for prices
+    dead = sorted((p for p in pos.values() if p.get("price_status") == "dead" and p["sells"] and p["remaining"] > 0),
+                  key=lambda p: -p["last_ts"])
+    if dead:
+        s["mrtvi"] = [p["mint"] for p in dead[:300]]
     wins = {t for (t,) in con.execute("SELECT DISTINCT token FROM wallet_sightings WHERE wallet=? AND role IN "
                                       "('early_buyer','smart','top_trader')", (wallet,))}
     s["early_in_winners"] = len(wins)

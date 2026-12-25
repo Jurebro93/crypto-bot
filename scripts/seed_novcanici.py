@@ -99,13 +99,19 @@ def seed(paths, empty=False, now=None, n_groups=40, paused=True, first_night=Fal
                 buy = e[3] - R.randint(5 * 60, 5 * H)
                 sol_in = round(R.uniform(0.2, 6), 3)
                 sold = R.random() < 0.85
+                sol_out = round(sol_in * R.uniform(1.4, 6), 3) if sold else 0
                 con.execute("INSERT OR REPLACE INTO i2_part VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                            (e[0], w, owner, buy, sol_in, 2 if sold else 0, round(sol_in * R.uniform(1.4, 6), 3) if sold else 0,
+                            (e[0], w, owner, buy, sol_in, 2 if sold else 0, sol_out,
                              e[3] + 1800 if sold else None, 1, 1 if sold else 0, e[3] - buy, "helius"))
                 for j, mw in enumerate(members[:3]):
                     con.execute("INSERT OR REPLACE INTO i2_trades VALUES (?,?,?,?,?,?,?,?,?,?)",
-                                (b58(f"sig{gi}{e[0]}{j}", 64), mw, e[1], buy, 200_000_000 + gi, "buy", sol_in, 1e6,
+                                (e[1], mw, b58(f"sig{gi}{e[0]}{j}", 64), buy, 200_000_000 + gi, "buy", sol_in, 1e6,
                                  payers[gi % 5] if gi % 2 == 0 else mw, None))
+                # 25.12.: the trades behind the jump's money, without them a result is not known (insajderi/rezultat.py)
+                for side, ts, sol in ((("buy", buy, sol_in),) if w not in members[:3] else ()) + (
+                        (("sell", e[3] + 1800, sol_out),) if sold else ()):
+                    con.execute("INSERT OR REPLACE INTO i2_trades VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                (e[1], w, b58(f"sig{gi}{e[0]}{side}", 64), ts, None, side, sol, 1e6, w, None))
             out["groups"].append(owner)
             out["members"] += members
             if conf:

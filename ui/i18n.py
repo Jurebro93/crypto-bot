@@ -368,7 +368,7 @@ _PCT = re.compile(r"(?<![\w.,])(\d+)(?:,(\d+))?" + _SP + r"%")
 # 25.12.: SOL amounts ("19 900,65 SOL", also the first of "1,90 to 9,10 SOL"). Three digits after the comma are decimals
 # only behind a 0 or a spaced thousand: "1,234 SOL" is already English
 _SOL = re.compile(r"(?<![\w.,$])(\d{1,3}(?:\u00a0\d{3})+|\d+),(\d{1,2}|(?<=\b0,)\d{3,}|(?<=\u00a0\d{3},)\d{3,})"
-                  r"(?=(?: to [−+-]?\d[\d\u00a0]*,\d+)?" + _SP + r"SOL\b)")
+                  r"(?=(?: (?:to|do) [−+-]?\d[\d\u00a0]*,\d+)?" + _SP + r"SOL\b)")
 _LONE = re.compile(r"(\s*[−+-]?\d+),(\d{1,2}\s*)")   # a whole text node, e.g. a label on a chart's axis
 _THOUS = re.compile(r"(?<=\d)\u00a0(?=\d{3}(?!\d))")
 _PARTS = re.compile(r"(<script\b.*?</script>|<style\b.*?</style>|<[^>]*>)", re.S | re.I)

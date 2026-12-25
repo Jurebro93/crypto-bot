@@ -7,6 +7,7 @@ be called from it (tests/test_skoktoken_offline.py). Facts from the chain only: 
 """
 import time
 
+from ui import pagecache
 from ui import redak as R
 from ui import skokpodaci
 
@@ -84,7 +85,7 @@ def _row(r, ocjene):
     # a number about a part of the position says so: the wallet page calls a partly sold one open
     under = ("rezultat nepoznat" if net is None and r["sol_out"] else "na ovom tokenu" if net is None else
              {"prodano": "od prodanog dijela", "kupljeno": "za dio s poznatom kupnjom"}.get(r["rez_dio"])
-             or {"povijest": "na ovom tokenu", "skok": "razlika oko skoka"}.get(r["izvor"], "iz pročitanih tradeova"))
+             or {"povijest": "na ovom tokenu"}.get(r["izvor"], "iz pročitanih tradeova"))
     return R.row(R.raw(f"<span translate=no>{R.h(short(r['wallet']))}</span>"), reason=reason,
                  value=R.DASH if net is None else _sol(net, True), value_tone=R.tone(net) if net is not None else "mut",
                  sub=under, href=f"/wallet/{r['wallet']}")
@@ -122,7 +123,10 @@ def _html(mint, d, now):
         items = [_row(r, t["ocjene"]) for r in t["redovi"]]
         out = [R.hint("Novčanici koji su ovaj token kupili prije skoka cijene ili poziva, prodavali u skok, ili oboje. To su "
                       "samo podaci s lanca i ne govore tko je iza novčanika."),
-               _counts(t, d), R.rows(items[:OPEN], cls="ms-wrap")]
+               _counts(t, d)]
+        if t["privremeno"]:   # a busy database: the page says so and its copy is not kept
+            out += [R.hint("Rezultate trenutačno ne možemo učitati. Pokušaj ponovno za minutu."), pagecache.PRIVREMENO]
+        out.append(R.rows(items[:OPEN], cls="ms-wrap"))
         if items[OPEN:]:
             out.append(f"<details><summary>Prikaži sve</summary>{R.rows(items[OPEN:], cls='ms-wrap')}"
                        + (R.hint(f"Prikazano {R.num(len(items))} od {R.num(t['ukupno'])}, prvo oni koji su kupili prije i "
@@ -136,7 +140,7 @@ def _html(mint, d, now):
     elif skokpodaci.dostupno():
         out = [_counts(None, d), R.hint("Za ovaj token još nismo čitali tko je kupio prije skoka.")]
     elif d.get("events") or d.get("smart_sig"):
-        out = [_counts(None, d), R.hint("Popis novčanika se trenutačno ne može učitati. Pokušaj ponovno za minutu.")]
+        out = [_counts(None, d), R.hint("Popis novčanika se trenutačno ne može učitati. Pokušaj ponovno za minutu."), pagecache.PRIVREMENO]
     if not out:
         return ""
     return f"{CSS}<section id=prije-skoka><h2>Insajderi i pametni novac</h2>{''.join(out)}</section>"

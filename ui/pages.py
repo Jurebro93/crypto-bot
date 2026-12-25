@@ -864,6 +864,12 @@ def _recent(pos):
     return sorted(zdravlje.bez(pos.values(), lambda p: p["mint"]), key=lambda p: (p["status"] != "open", -(p.get("last_ts") or 0)))
 
 
+def _namjesteni():
+    """The tokens that look staged (25.12.: on no list of the site); empty when that cannot be read."""
+    from kvaliteta import zdravlje
+    return zdravlje.nezdravi_svi()
+
+
 WALLET_VIEWS = {"ocjena", "brojke", "povijest", "registar", "pozicije"}
 
 
@@ -907,7 +913,7 @@ def wallet(addr, qs):
             left.append(rd.raw(_toc.CSS + f'<div class="toc-w">{acc}</div>'))
     except Exception:  # noqa: BLE001
         pass
-    pos, priced = _positions(addr)
+    pos, priced = _positions(addr, (w["stats"] or {}).get("mrtvi") or ())
     closed = _closed_sorted(pos)
     if s:
         n, wins = s.get("closed") or 0, round((s.get("win_rate") or 0) * (s.get("closed") or 0))
@@ -954,7 +960,8 @@ def wallet(addr, qs):
     # 25.12. (vlasnik: "analitika novčanika ... vizualna na svakoj stranici novčanika"): ui/novgraf. Every block is ""
     # when the data are too thin, so a wallet with little history shows less, never an empty chart.
     recent = _recent(pos)[:5]
-    show, _ = novgraf.najbolji_najgori(closed)
+    skriti = _namjesteni()
+    show, _ = novgraf.najbolji_najgori(closed, skriti)
     syms = _imena([p["mint"] for p in show + recent] + [x.get("token") for x in (sk or {}).get("skokovi") or ()])
     right = []
     if len(closed) >= novgraf.MIN_LINIJA:
@@ -975,7 +982,7 @@ def wallet(addr, qs):
                                 + "</div>"))
         if s and (s.get("closed") or 0) != len(closed):
             right.append(rd.raw('<p class=ng-s>Brojke na vrhu su iz zadnje ocjene, a grafovi iz svih spremljenih tradeova.</p>'))
-        right.append(rd.raw(novgraf.po_tokenu(closed, syms)))
+        right.append(rd.raw(novgraf.po_tokenu(closed, syms, skriti)))
     elif not samo_skok:
         right += [_sec("Kako je zarađivao"), rd.hint("Premalo zatvorenih pozicija za graf.")]
     if 2 <= len(closed) < novgraf.MIN_STUPCI:
@@ -987,7 +994,7 @@ def wallet(addr, qs):
     if cd:
         out.append(rd.raw(f'<div class=ng-cd>{cd}</div><p class="ms-hint"><a href="/wallet/{quote(addr)}?v=pozicije">'
                           'Sve pozicije kao popis</a></p>'))
-    out.append(rd.raw(novgraf.prije_skoka(sk, syms, now)))
+    out.append(rd.raw(novgraf.prije_skoka(sk, syms, now, skriti)))
     if zauzeto:
         out += [_sec("Prije skoka"), rd.hint("Ovaj dio trenutačno ne možemo učitati. Pokušaj ponovno za minutu."),
                 rd.raw(pagecache.PRIVREMENO)]
@@ -1163,7 +1170,7 @@ def _wallet_sub(v, addr, w, sm, sk=None):
                                        + rd.rows(items, empty=None if extra else "Nema zapisa gdje je viđen.", cls="ms-wrap")
                                        + rd.rows(extra, cls="ms-wrap"))
     # pozicije
-    pos, priced = _positions(addr)
+    pos, priced = _positions(addr, (w["stats"] or {}).get("mrtvi") or ())
     items = _recent(pos)
     syms = _imena([p["mint"] for p in items])
     op = [p for p in pos.values() if p["status"] == "open"]   # the count and the sum are of every position
@@ -1180,8 +1187,10 @@ def _wallet_sub(v, addr, w, sm, sk=None):
                                   "bez cijene."))
 
 
-def _positions(addr):
-    """({mint: position}, {mint: live SOL price}) with open positions valued at the DexScreener price."""
+def _positions(addr, mrtvi=()):
+    """({mint: position}, {mint: live SOL price}) with open positions valued at the DexScreener price. mrtvi (the last
+    scoring's list, wallets.stats): partly sold, the rest is in a dead token and counts as lost. Only that list says so
+    for a partly sold one, not the live price of 0: every page then shows one result (insajderi/rezultat.py)."""
     rows = data.wallet_trades(addr)
     if not rows:
         return {}, {}
@@ -1196,6 +1205,8 @@ def _positions(addr):
                 prices = wprices.sol_prices(open_)
             except Exception:
                 prices = {}
+            prices = {m: x for m, x in prices.items() if x or not pos[m]["sells"]}
+            prices.update((m, 0.0) for m in open_ if m in mrtvi and pos[m]["sells"])
             if prices:
                 pos = pnl.positions(rows, prices)
         return {m: p for m, p in pos.items() if p.get("status") in ("open", "closed")}, prices

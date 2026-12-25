@@ -208,7 +208,7 @@ def trades_of(con, owners):
     pumps_of with every token once, newest first; the row that stands for a token is its newest jump the group sold into,
     else its newest jump. Added: skokova (how many jumps of the token), tier15 (one of them reached 15 M $), rez_sol
     (what the group earned on the token, insajderi/rezultat.py; None = not known, or it sold into none) and sol_in /
-    sol_out of that result."""
+    sol_out of that result; privremeno: a database was busy, so no result is given now."""
     from insajderi import rezultat
     by = {}
     for o, rows in pumps_of(con, owners).items():
@@ -216,18 +216,21 @@ def trades_of(con, owners):
         for p in rows:
             toks.setdefault(p["token"], []).append(p)
     sellers = {(o, t): sorted({p["wallet"] for p in ps if p["sold_into"]}) for o, toks in by.items() for t, ps in toks.items()}
+    busy = []
     try:
-        res = rezultat.parovi(con, {(w, t) for (_o, t), ws in sellers.items() for w in ws})
+        res = rezultat.parovi(con, {(w, t) for (_o, t), ws in sellers.items() for w in ws}, greske=busy)
     except sqlite3.Error as e:   # busy or an older database: the rows without a result, never a wrong sum
         print(f"novčanici rezultat: {type(e).__name__}: {e}"[:200], flush=True)
         res = {}
+        busy.append("tradeovi")
     out = {}
     for o, toks in by.items():
         rows = []
         for t, ps in toks.items():
             ws = sellers[(o, t)]
             d = dict(max(ps, key=lambda p: (bool(p["sold_into"]), p.get("t0") or 0)),
-                     skokova=len({p["t0"] for p in ps}), tier15=any(p["tier"] == "pumpa15" for p in ps), rez_sol=None)
+                     skokova=len({p["t0"] for p in ps}), tier15=any(p["tier"] == "pumpa15" for p in ps), rez_sol=None,
+                     privremeno=bool(busy and ws))
             r = rezultat.skupina([res.get((w, t)) for w in ws]) if ws else None
             if r:
                 d["sol_in"], d["sol_out"], d["rez_sol"] = r

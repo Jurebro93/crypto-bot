@@ -40,7 +40,8 @@ STATUS = {"plus": 0, "nije": 1, "nista": 1, "minus": 2}
 Q_EVENTS = "SELECT eid, kind, t0, win_end, n_part FROM i2_events WHERE token = ? AND t0 < ?"
 Q_PART = ("SELECT p.eid, p.wallet, p.buy_ts, p.sol_in, p.sol_out, p.bought_before, p.sold_into, "
           "p.first_sell_ts, p.n_sells FROM i2_events e CROSS JOIN i2_part p ON p.eid = e.eid WHERE e.token = ? AND e.t0 < ?")
-Q_STATS = ("SELECT wallet, scored_at, json_extract(stats, '$.closed'), json_extract(stats, '$.closed_pnl_sol') "
+Q_STATS = ("SELECT wallet, scored_at, json_extract(stats, '$.closed'), json_extract(stats, '$.closed_pnl_sol'), "
+           "json_extract(stats, '$.mrtvi') "
            "FROM wallets WHERE wallet IN ({q}) AND stats IS NOT NULL")
 Q_OTHER = ("SELECT p.wallet, COUNT(DISTINCT e.token) FROM i2_part p CROSS JOIN i2_events e ON e.eid = p.eid "
            "WHERE p.wallet IN ({q}) AND p.bought_before = 1 AND p.sold_into = 1 AND e.token != ? AND e.t0 < ? "
@@ -138,12 +139,12 @@ def _net(evs, meta):
 
 
 def _stats(con, wallets):
-    """{wallet: (scored_at, closed, closed_pnl_sol)} of the scored ones."""
+    """{wallet: (scored_at, closed, closed_pnl_sol, tokens whose unsold rest is dead)} of the scored ones."""
     out = {}
     for i in range(0, len(wallets), IN_MAX):
         part = wallets[i:i + IN_MAX]
-        for w, ts, n, pnl in con.execute(Q_STATS.format(q=_marks(len(part))), part):
-            out[w] = (ts, int(n or 0), pnl)
+        for w, ts, n, pnl, dead in con.execute(Q_STATS.format(q=_marks(len(part))), part):
+            out[w] = (ts, int(n or 0), pnl, rezultat.mrtvi(dead))
     return out
 
 
@@ -164,26 +165,28 @@ def _part_of(p):
     return "prodano" if p["status"] == "open" else None
 
 
-def _result(own, read, one, sold=False, evs=()):
+def _result(own, read, one, sold=False, evs=(), mrtav=False):
     """What a wallet earned on this token: (sol_in, sol_out, result, source, holds) or None. The rule is
     insajderi/rezultat.ishod and nothing else, the same one the cards on /wallets read, so the pages cannot disagree."""
-    return rezultat.ishod(own, read, one, sold, evs)
+    return rezultat.ishod(own, read, one, sold, evs, mrtav)
 
 
-def _ishod(own, read, rows):
+def _ishod(own, read, rows, mrtav=False):
     """(sol_in, sol_out, result, source, holds, part) or None from the saved history, the read trades and ALL of the
-    wallet's events on the token: [(event as in rezultat.zbroj, bought_before, sold_into)]. part: see _part_of; not
-    known when the result comes from the events alone, which do not say how many tokens were sold."""
-    x = _result(own, read, rezultat.iz_dogadaja(rows), any(r[2] for r in rows), [r[0] for r in rows])
+    wallet's events on the token: [(event as in rezultat.zbroj, bought_before, sold_into)]. part: see _part_of.
+    mrtav: what it did not sell is in a dead token, counted as lost."""
+    what = (own, read, rezultat.iz_dogadaja(rows), any(r[2] for r in rows), [r[0] for r in rows])
+    x = _result(*what, mrtav)
     if not x:
         return None
-    p = rezultat.pozicija({"povijest": own, "citanje": read}.get(x[3]) or ()) if x[2] is not None else None
+    p = rezultat.pozicija(rezultat.podloga(*what)[1], mrtav and x[3] == "povijest") if x[2] is not None else None
     return (*x, _part_of(p) if p else None)
 
 
 def _trades(con, paths, wallets, mints, scored):
-    """({(wallet, mint): rows of i2_trades}, {(wallet, mint): saved history}) in rezultat.pozicija's form; the saved history
-    only of the scored wallets. Both databases through indexes, for the shown wallets and tokens only."""
+    """({(wallet, mint): rows of i2_trades}, {(wallet, mint): saved history}, True) in rezultat.pozicija's form; the saved
+    history only of the scored wallets. ({}, {}, False) when one of them could not be read to its end: a part of the
+    trades would give a wrong result. Both databases through indexes, for the shown wallets and tokens only."""
     read, own = {}, {}
 
     def around():
@@ -193,27 +196,29 @@ def _trades(con, paths, wallets, mints, scored):
             for w, m, ts, side, sol, tok in con.execute(sql, (*wallets, *ms)):
                 if side in ("buy", "sell"):
                     read.setdefault((w, m), []).append(rezultat.potpisan(ts, side, tok, sol))
+        return True
 
     def history():
         c = _ro(_path(paths, "wallets")) if scored else None
         if c is None:
-            return
+            return not scored
         try:
             for i in range(0, len(mints), IN_MAX):
                 ms = mints[i:i + IN_MAX]
                 for w, m, ts, tok, sol, kind in c.execute(Q_OWN.format(q=_marks(len(scored)), m=_marks(len(ms))), (*scored, *ms)):
                     own.setdefault((w, m), []).append((ts, tok, sol, kind))
+            return True
         finally:
             c.close()
-    _run(around, None, "tradeovi")
-    _run(history, None, "povijest")
-    return read, own
+    ok = _run(around, False, "tradeovi") and _run(history, False, "povijest")
+    return (read, own, True) if ok else ({}, {}, False)
 
 
 def token(mint, now=None, limit=50, paths=None):
     """The wallets of one token's jumps and calls, None when it has no event (or no database can be read):
-    {skokova, poziva, procitano, ukupno, oba, samo_prije, samo_prodao, redovi: [...], odrezano, ocjene}; ocjene = the
-    scores could be read (False: a row's "nije" only means that we could not look)."""
+    {skokova, poziva, procitano, ukupno, oba, samo_prije, samo_prodao, redovi: [...], odrezano, ocjene, privremeno};
+    ocjene = the scores could be read (False: a row's "nije" only means that we could not look); privremeno = a database
+    was busy, so no result is given: the page says so and its copy is not kept."""
     return _run(lambda: _token(mint, int(now or time.time()), int(limit), paths), None, "token")
 
 
@@ -244,13 +249,14 @@ def _token(mint, now, limit, paths):
         stats, ocjene = _scores(paths, [c[1] for c in cand])
         top = heapq.nsmallest(max(0, limit), ((GROUP[g], STATUS[_status(stats.get(w))], -_net(evs, meta), w, g, r)
                                               for g, w, evs, r in cand))
-        redovi = _rows(con, paths, mint, now, top, by, meta, stats)
+        redovi, ok = _rows(con, paths, mint, now, top, by, meta, stats, _procitano(paths, ocjene))
     finally:
         con.close()
     return {"skokova": sum(1 for e in events if e[1] != "call"), "poziva": sum(1 for e in events if e[1] == "call"),
             "procitano": sum(1 for e in events if e[4] is not None or e[0] in seen),
             "ukupno": len(by), "oba": n["oba"], "samo_prije": n["prije"], "samo_prodao": n["prodao"],
-            "redovi": redovi, "odrezano": len(redovi) < len(by), "ocjene": ocjene}
+            "redovi": redovi, "odrezano": len(redovi) < len(by), "ocjene": ocjene,
+            "privremeno": not ok}
 
 
 def _scores(paths, wallets):
@@ -265,22 +271,30 @@ def _scores(paths, wallets):
     return _run(go, ({}, False), "ocjene")
 
 
-def _rows(con, paths, mint, now, top, by, meta, stats):
-    """The shown rows; the per-wallet queries run for these wallets only."""
+def _procitano(paths, ocjene):
+    """False only when wallets.db is there and could not be read: no file at all is simply a wallet without a history."""
+    p = _path(paths, "wallets")
+    return bool(ocjene or not p or not os.path.exists(p) or not os.path.getsize(p))
+
+
+def _rows(con, paths, mint, now, top, by, meta, stats, ok):
+    """(the shown rows, could everything be read); the per-wallet queries run for these wallets only. ok False: the
+    histories could not be read, so no row gets a result."""
     ws = [t[3] for t in top]
     if not ws:
-        return []
+        return [], ok
     q = _marks(len(ws))
     other = dict(con.execute(Q_OTHER.format(q=q), (*ws, mint, now)))
-    read, own = _trades(con, paths, ws, [mint], [w for w in ws if w in stats])
+    read, own, all_ = _trades(con, paths, ws, [mint], [w for w in ws if w in stats]) if ok else ({}, {}, False)
     out = []
     for _g, _s, _n, w, vrsta, r in top:
         eid, buy, si, so = r[:4]
         kind, t0, _end = meta[eid]
         evs, st = by[w], stats.get(w)
-        i, o, net, src, holds, part = (_ishod(own.get((w, mint)), read.get((w, mint)),
-                                              [((e[2], e[3], e[1], e[6], e[7], *meta[e[0]][1:]), e[4], e[5]) for e in evs])
-                                       or (si, so, None, None, None, None))
+        i, o, net, src, holds, part = ((_ishod(own.get((w, mint)), read.get((w, mint)),
+                                              [((e[2], e[3], e[1], e[6], e[7], *meta[e[0]][1:]), e[4], e[5]) for e in evs],
+                                              bool(st) and mint in st[3]) if all_ else None)
+                                      or (si, so, None, None, None, None))
         bought = vrsta != "prodao" and buy
         out.append({"wallet": w, "vrsta": vrsta, "dogadaj": "call" if kind == "call" else "jump",
                     "buy_ts": int(buy) if bought else None, "prije_s": max(0, int(t0 - buy)) if bought else None,
@@ -288,14 +302,14 @@ def _rows(con, paths, mint, now, top, by, meta, stats):
                     "drzi": holds, "drzi_ts": st[0] if holds and st else None, "drugih": int(other.get(w) or 0),
                     "status": _status(st), "ukupno_sol": st[2] if st and st[1] else None,
                     "zatvorenih": st[1] if st else None})
-    return out
+    return out, all_
 
 
 # ---------- one wallet ----------------------------------------------------------------------------------------------
 
 def novcanik(addr, now=None, limit=60, paths=None, greska=None):
     """One wallet's jumps, None when insajderi.db never saw it (or is not there), `greska` when it could not be read
-    now: {tokena_oba, tokena_prije, tokena_prodao, skokovi: [one row a token], odrezano}. The rows carry the keys
+    now: {tokena_oba, tokena_prije, tokena_prodao, skokovi: [one row a token], odrezano, privremeno (as in token)}. The rows carry the keys
     ui/novkartice.timeline reads (lead_s None on purpose: it is not the time to the jump) and the same amounts and
     result as the wallet's row on the token's page (sol_in, sol_out, rez_sol, rez_dio, izvor)."""
     return _run(lambda: _wallet(addr, int(now or time.time()), int(limit), paths), greska, "novcanik")
@@ -320,19 +334,22 @@ def _wallet(addr, now, limit, paths):
         n = {g: sum(1 for v, _r in pick.values() if v == g) for g in GROUP}
         chosen = sorted(pick.values(), key=lambda x: (x[0] != "oba", -(x[1][2] or 0)))
         shown = chosen[:max(0, limit)]
-        read, own = _trades(con, paths, [addr], [r[0] for _v, r in shown], [addr] if _scores(paths, [addr])[0] else [])
+        stats, scores = _scores(paths, [addr])
+        read, own, ok = (_trades(con, paths, [addr], [r[0] for _v, r in shown], [addr] if stats else [])
+                         if _procitano(paths, scores) else ({}, {}, False))
+        dead = stats[addr][3] if stats else ()
     finally:
         con.close()
     skokovi = []
     for v, r in shown:
-        i, o, net, src, _holds, part = (_ishod(own.get((addr, r[0])), read.get((addr, r[0])), evs[r[0]])
+        i, o, net, src, _holds, part = ((_ishod(own.get((addr, r[0])), read.get((addr, r[0])), evs[r[0]], r[0] in dead) if ok else None)
                                         or (r[6], r[7], None, None, None, None))
         skokovi.append({"token": r[0], "symbol": r[1], "t0": r[2], "tier": r[3], "kind": r[4], "vrsta": v,
                         "buy_ts": r[5] if r[14] else None, "lead_s": None, "sol_in": i, "sol_out": o, "rez_sol": net,
                         "rez_dio": part, "izvor": src, "sold_into": int(bool(r[8])), "mcap0": r[9], "peak_mc": r[10],
                         "peak_x": r[11], "peak_ts": r[12], "first_sell_ts": r[13]})
     return {"tokena_oba": n["oba"], "tokena_prije": n["prije"], "tokena_prodao": n["prodao"],
-            "skokovi": skokovi, "odrezano": len(skokovi) < len(chosen)}
+            "skokovi": skokovi, "odrezano": len(skokovi) < len(chosen), "privremeno": not ok}
 
 
 # ---------- names ---------------------------------------------------------------------------------------------------

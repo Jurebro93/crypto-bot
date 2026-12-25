@@ -178,8 +178,8 @@ class Blocks(Base):
         """Realized alone ends too high: the rest of a dead token is a loss (novgraf.rez)."""
         real = pages._positions
 
-        def dead(addr):
-            ps, priced = real(addr)
+        def dead(addr, mrtvi=()):
+            ps, priced = real(addr, mrtvi)
             p = next(p for p in ps.values() if p["status"] == "closed")
             p["unrealized"] = -50.0
             return ps, priced
@@ -195,7 +195,7 @@ class Blocks(Base):
                             last_sell=NOW - i * 3600, last_ts=NOW - i * 3600) for i in range(297)}
         w = {"stats": dict(STATS, closed=297, open=0, win_rate=0.48), "labels": [], "tier": None, "score": 60, "copy_score": 1,
              "ocjena": None, "rang": None}
-        with mock.patch.object(pages, "_positions", lambda a: (ps, {})), mock.patch.object(data, "wallet", lambda a: w):
+        with mock.patch.object(pages, "_positions", lambda a, mrtvi=(): (ps, {})), mock.patch.object(data, "wallet", lambda a: w):
             t = re.sub(r"\s+", " ", text(self.render(RICH)))
         self.assertIn("u plusu: 144", t)
         self.assertRegex(t, r"U plusu zatvorene pozicije 144 od 297")
