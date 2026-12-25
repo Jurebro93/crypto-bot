@@ -2,6 +2,8 @@
 
 SHIPPED OFF. The switch is "redoslijed" in kol/xizvor.json: [] = off, then nothing here is asked and every caller does
 what it did before; ["xquik", "apidojo"] = on, the first one reads and the second one is the reserve while it is paused.
+On the server the variable X_CITAC says the same without a new version: "xquik,apidojo" = on, "off" = off, not set = the
+file. The owner switched it on on 25.12. (at most 1 $ a day and 30 $ a month). It never changes a limit.
 With the switch on the old service is never asked again (kol/xprekid), and the
 limits of this file (strop_dan_usd, strop_mjesec_usd) hold together with usage/xbudzet, whichever is lower.
 
@@ -61,6 +63,7 @@ PROVJERA_POKRETA = 3    # the most runs a round spends on checking silence
 UNTIL_CEKA_S = 24 * 3600
 _HANDLE = re.compile(r"\w{1,15}")
 _C = {"key": None, "cfg": {}}
+ENV = "X_CITAC"         # the switch on the server
 
 Upit = collections.namedtuple("Upit", "tekst since until racuni")          # racuni: () for a search by words
 # kasnije: posts after the upper time limit (paid for, wanted accounts); gotov: the run ended by itself
@@ -78,8 +81,17 @@ class NijePodrzano(Stoji):
 
 # ---------- settings ---------------------------------------------------------------------------------------------------
 
+def _prekidac(cfg):
+    """The settings with the server's switch applied. Without the file's limits (cfg {}) the variable switches nothing on;
+    a name nobody knows counts as nothing, so a typing error means off."""
+    v = os.environ.get(ENV, "").strip().lower()
+    if not v or not cfg:
+        return cfg
+    return dict(cfg, redoslijed=[i for i in dict.fromkeys(x.strip() for x in v.split(",")) if i in PRIJEVOD])
+
+
 def config():
-    """kol/xizvor.json ({} when unreadable = off), read again when the file changes."""
+    """kol/xizvor.json ({} when unreadable = off) with the server's switch, read again when the file changes."""
     try:
         st = os.stat(CONFIG)
         key = (CONFIG, st.st_mtime_ns, st.st_size)
@@ -87,7 +99,7 @@ def config():
             with open(CONFIG, encoding="utf-8") as f:
                 d = json.load(f)
             _C.update(key=key, cfg=d if isinstance(d, dict) else {})
-        return _C["cfg"]
+        return _prekidac(_C["cfg"])
     except (OSError, ValueError):
         return {}
 

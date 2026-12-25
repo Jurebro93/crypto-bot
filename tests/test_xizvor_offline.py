@@ -187,6 +187,29 @@ class Iskljuceno(Baza):
     """As shipped: nothing new runs, nothing changes, and the old reserve can not start by itself."""
     ON = False
 
+    def test_the_servers_switch(self):
+        """X_CITAC switches the shipped file on and off; the limits always come from the file."""
+        for v, want in (("xquik,apidojo", ["xquik", "apidojo"]), (" XQUIK , apidojo,xquik", ["xquik", "apidojo"]),
+                        ("off", []), ("0", []), ("nepoznat", []), ("", [])):
+            with self.subTest(v=v), mock.patch.dict(os.environ, {"X_CITAC": v}):
+                self.assertEqual(xi.config()["redoslijed"], want)
+                self.assertIs(xi.ukljuceno(), bool(want))
+                self.assertEqual(xi.strop("strop_dan_usd"), 1.0 if want else None)
+                self.assertEqual(xi.strop("strop_mjesec_usd"), 30.0 if want else None)
+        self.assertFalse(xi.ukljuceno())                                   # and nothing of it stays behind
+        self.postavi(redoslijed=["apidojo"])
+        with mock.patch.dict(os.environ, {"X_CITAC": "off"}):
+            self.assertFalse(xi.ukljuceno())
+        self.assertTrue(xi.ukljuceno())
+
+    def test_the_servers_switch_without_the_limits_is_off(self):
+        p = os.path.join(self.d, "pokvareno.json")
+        with mock.patch.dict(os.environ, {"X_CITAC": "xquik"}), mock.patch.object(xi, "CONFIG", p):
+            self.assertFalse(xi.ukljuceno())                               # no file
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("{")
+            self.assertFalse(xi.ukljuceno())                               # a broken one
+
     def test_the_shipped_switch_is_off_with_the_owners_proposal_prepared(self):
         self.assertEqual(SHIPPED["redoslijed"], [])
         self.assertEqual((SHIPPED["strop_dan_usd"], SHIPPED["strop_mjesec_usd"]), (1.0, 30.0))
