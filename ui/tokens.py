@@ -856,6 +856,35 @@ def raspon_head(n):
             "Prvi su oni najbliže dnu.")
 
 
+def recenica_raspon(u, now):
+    """How such periods have ended so far (raspon.citaj.ucinak over all followed tokens). A list of tokens stays a list; this
+    says what being on it is worth."""
+    from ui import zakljucci as Z
+    u = u or {}
+    z, d, g = (int(u.get(k) or 0) for k in ("zavrseno", "dolje", "gore"))
+    if z < Z.MIN_N:
+        return Z.S("raspon_malo", "Još ne znamo kako takva razdoblja završe.", "We do not know yet how such periods end.")
+    if Z.staro(u.get("ts"), now):
+        return Z.staro(u.get("ts"), now)
+    if d * 20 >= z * 11:
+        return Z.S("raspon_pad", "Dosad je {d} od {z} takvih razdoblja završilo padom ispod donje cijene. Token blizu dna zato "
+                   "nije sigurna prilika.", "So far {d} of {z} such periods ended with a fall below the low. A token near the low "
+                   "is therefore not a sure chance.", d=d, z=z)
+    return Z.S("raspon_oba", "Od {z} takvih razdoblja dosad je {d} završilo padom ispod donje cijene, a {g} rastom iznad gornje.",
+               "Of {z} such periods so far {d} ended with a fall below the low and {g} with a rise above the high.", d=d, z=z, g=g)
+
+
+def raspon_zakljucak(now=None):
+    """The sentence as HTML; "" when raspon.db cannot be read."""
+    from ui import zakljucci as Z
+    try:
+        from raspon import citaj
+        return Z.tekst(recenica_raspon(citaj.ucinak(), now or time.time()))
+    except Exception as e:  # noqa: BLE001 - the list stands without its sentence
+        print(f"raspon: zaključak: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
 def raspon_tab(now=None, rows=None, svjez=None):
     """The HTML of the tab under the switch. rows / svjez: test seams (tokenstranice/podaci.u_rasponu, raspon_svjez)."""
     from tokenstranice import podaci
@@ -869,7 +898,7 @@ def raspon_tab(now=None, rows=None, svjez=None):
         return f'<div class="mc-empty">{esc(empty)}</div>'
     head = ('<div class="mc-head rs-h"><span>Token · gdje je cijena, od dna do vrha</span>'
             '<span class="r">Širina raspona</span><span></span></div>')
-    return (f'<p class="rs-ans">{esc(raspon_head(len(rows)))}</p><p class="ms-sub">Mrtvi tokeni nisu na listi.</p>'
+    return (raspon_zakljucak(now) + f'<p class="rs-ans">{esc(raspon_head(len(rows)))}</p><p class="ms-sub">Mrtvi tokeni nisu na listi.</p>'
             + head + f'<div class="mc-list">{"".join(raspon_row(r) for r in rows)}</div>'
             '<div class="mc-empty" id="mc-none" hidden>Nema tokena s tim simbolom ili adresom na ovom popisu. Zalijepi '
             'punu adresu za bilo koji token.</div>')

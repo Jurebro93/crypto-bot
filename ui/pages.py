@@ -509,6 +509,28 @@ def _kop_number(now=None):
     return val
 
 
+def recenica_kopije(k, now):
+    """The sentence of /wallets from the home page's count (naslovnica.kop_number)."""
+    from calendar import timegm
+    from ui import zakljucci as Z
+    good, rated = int(k.get("good") or 0), int(k["rated"])
+    try:
+        ts = timegm(time.strptime(str(k.get("day")), "%Y-%m-%d")) + Z.D
+    except ValueError:
+        ts = None
+    if Z.staro(ts, now, 14 * Z.D):
+        return Z.staro(ts, now, 14 * Z.D)
+    if rated < Z.MIN_ODVOJENIH:
+        return Z.S("kopije_malo", "Još ne znamo koga se isplati kopirati: dovoljno je izmjereno {r} novčanika, a treba ih barem {m}.",
+                   "We do not know yet whom it pays to copy: {r} wallets are measured enough, we need at least {m}.", r=rated,
+                   m=Z.MIN_ODVOJENIH)
+    if good * 2 < rated:
+        return Z.S("kopije", "Većinu novčanika ne isplati se kopirati: od {r} izmjerenih, kopija je pouzdano bila u plusu kod {g}.",
+                   "Most wallets are not worth copying: of {r} measured, a copy was reliably up for {g}.", r=rated, g=good)
+    return Z.S("kopije_vise", "Od {r} izmjerenih novčanika, kopija je pouzdano bila u plusu kod {g}. To može prestati.",
+               "Of {r} measured wallets, a copy was reliably up for {g}. That can stop.", r=rated, g=good)
+
+
 def _kop_answer(now=None):
     """The opening sentence and reasons of /wallets (Html), "" without copyability verdicts. The count is the home
     page's: of the wallets with enough priced copies at a 30 s delay (verdict "kopirljivo" or "nije"), how many are
@@ -547,7 +569,9 @@ def _kop_answer(now=None):
            "dovoljno dokaza." if good < rated else None,   # no "others" when every rated wallet is copyable
            "Novčanici s premalo kopija još se ne broje.")
     why = [w for w in why if w]
-    return rd.raw(ans + "<ul class=nv-why>" + "".join(f"<li>{esc(w)}</li>" for w in why) + "</ul>"
+    from ui import zakljucci as Z
+    return rd.raw(Z.blok(recenica_kopije(k, now or time.time()),
+                         ans + "<ul class=nv-why>" + "".join(f"<li>{esc(w)}</li>" for w in why) + "</ul>")
                   + "<style>.nv-ans{font-size:17px;line-height:1.45;margin:14px 0 0}.nv-n{white-space:nowrap}"
                   ".nv-why{margin:8px 0 14px;padding:0 0 0 20px;font-size:15px;line-height:1.45;color:var(--mut)}"
                   ".nv-why li{margin:4px 0 0}</style>")
@@ -797,7 +821,7 @@ def _verdict(w, row, now=None, ne=False):
                 + (f" Prije i poslije reza {cut} bio je u plusu." if proven else ""))
     if proven:
         nb, na = row.get("closed_before") or 0, row.get("closed_after") or 0
-        return (KOPIJA_NE[0].upper() + KOPIJA_NE[1:] if ne else "Vrijedi kopirati", "warn" if ne else "good", facts,
+        return (KOPIJA_NE[0].upper() + KOPIJA_NE[1:] if ne else "Dokazan dvaput", "warn" if ne else "good", facts,
                 f"U plusu i prije i poslije reza {cut}: {rd.sol(row.get('realized_before'), 1, sign=True)} na {rd.num(nb)} "
                 f"{_pl(nb, 'zatvorenoj', 'zatvorene', 'zatvorenih')}, pa {rd.sol(row.get('realized_after'), 1, sign=True)} "
                 f"na {rd.num(na)}. Drži oko {hold}" + ("." if ne else ", pa ga bot stigne pratiti."))
@@ -915,6 +939,30 @@ def _namjesteni():
 WALLET_VIEWS = {"ocjena", "brojke", "povijest", "registar", "pozicije"}
 
 
+def recenica_novcanik(s, by):
+    """The ONE sentence of a wallet's page: what it makes itself, and what a copy would (wallets/kopirljivost, whose
+    measurement wins over the older marks). s: its stats; by: kopirljivost.for_source(). None without its own result."""
+    from ui import zakljucci as Z
+    from wallets import kopirljivost
+    own = s.get("closed_pnl_sol")      # the number the page prints as "Zarada na zatvorenima"
+    if own is None or not s.get("closed"):
+        return None
+    if own <= 0:
+        return Z.S("novcanik_gubi", "Ovaj novčanik dosad sam gubi.", "This wallet itself has lost money so far.")
+    v = [r for r in (by or {}).values() if r.get("verdict") in ("nije", "kopirljivo")]
+    if kopirljivost.ne_kopira(by or {}):
+        if all((r.get("mean") or 0) < 0 for r in v):
+            return Z.S("novcanik_kopija_minus", "Ovaj novčanik sam zarađuje, ali kopija bi u prosjeku gubila.",
+                       "This wallet makes money itself, but a copy would lose on average.")
+        return Z.S("novcanik_kopija_ne", "Ovaj novčanik sam zarađuje, ali kopija dosad nije pouzdano bila u plusu.",
+                   "This wallet makes money itself, but a copy has not reliably been in profit so far.")
+    if v:
+        return Z.S("novcanik_kopija_da", "Ovaj novčanik sam zarađuje, a i kopija je dosad bila u plusu. To može prestati.",
+                   "This wallet makes money itself, and a copy has been in profit too. That can stop.")
+    return Z.S("novcanik_ne_znamo", "Ovaj novčanik sam zarađuje. Bi li zaradila i kopija, još ne znamo.",
+               "This wallet makes money itself. We do not know yet whether a copy would.")
+
+
 def wallet(addr, qs):
     w = data.wallet(addr)
     sm = _smart(addr)
@@ -942,9 +990,10 @@ def wallet(addr, qs):
     row = dokazani.for_wallet(addr)
     try:   # 25.12.: read once, for the verdict; the box below prints the same rows
         from wallets import kopirljivost
-        kop_ne = not samo_skok and kopirljivost.ne_kopira(kopirljivost.for_source("novcanik", addr))
+        kop = {} if samo_skok else kopirljivost.for_source("novcanik", addr)
+        kop_ne = kopirljivost.ne_kopira(kop)
     except Exception:  # noqa: BLE001 - the page then says what it said without the measurement
-        kop_ne = False
+        kop, kop_ne = {}, False
     word, kind, facts, sentence = _verdict(w, row, now, kop_ne)
     if samo_skok:
         sentence = ("Vidjeli smo ga samo oko skokova cijene. Cijelu povijest trgovanja još nismo pročitali, pa ne znamo je "
@@ -960,6 +1009,10 @@ def wallet(addr, qs):
             left.append(rd.raw(_toc.CSS + f'<div class="toc-w">{acc}</div>'))
     except Exception:  # noqa: BLE001
         pass
+    from ui import zakljucci as Z
+    recenica = None if samo_skok else recenica_novcanik(s, kop)
+    if recenica:   # 25.12. (vlasnik: zaključak prvo): one sentence; the older judgement and its numbers are closed under it
+        left = [rd.raw(Z.blok(recenica, "".join(left)))]
     pos, priced = _positions(addr, (w["stats"] or {}).get("mrtvi") or ())
     closed = _closed_sorted(pos)
     if s:

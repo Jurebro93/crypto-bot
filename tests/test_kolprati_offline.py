@@ -657,7 +657,11 @@ class App(Base):
                          [h for h in KP.order(["few", "plain", "good", "full"], KP.board(self.con(), NOW)) if h != "few"])
 
     def test_hero_is_the_best_result_that_holds_without_the_best_token(self):
-        body = self.board_page(follows={"good": "kol"})
+        from ui import kol as ukol
+        # 25.12.: an account with few measured calls is on the list but never on top as a proof
+        self.assertNotIn("Najbolji koga se isplatilo pratiti", self.board_page(follows={"good": "kol"}))
+        with mock.patch.object(ukol, "HERO_MIN", 1):
+            body = self.board_page(follows={"good": "kol"})
         hero = body[body.index("data-pane=ljestvica"):body.index("<div class=kl-ctl>")]
         self.assertIn("Najbolji koga se isplatilo pratiti", hero)
         self.assertIn("@good", hero)                                   # @full is first, but one token carries its plus
@@ -730,7 +734,7 @@ class App(Base):
         with open(os.path.join(ROOT, "ui", "i18n_en.json"), encoding="utf-8") as f:
             raw = f.read()
         self.assertEqual(raw, json.dumps(json.loads(raw), ensure_ascii=False) + "\n")     # one line, as it is kept
-        with mock.patch.object(N, "KOL_MIN_N", 1):                     # the page's first line and its reasons too
+        with mock.patch.object(N, "KOL_MIN_N", 1), mock.patch.object(ukol, "HERO_MIN", 1):   # the first line, its reasons, the top
             pages = [self.board_page(follows={"good": "kol"})]
         self.assertIn("class=kl-why", pages[0])
         pages += [self.profile("full"), self.profile("plain"), self.profile("few")]

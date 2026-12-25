@@ -42,7 +42,7 @@ class Check(unittest.TestCase):
             t = re.sub(r"\b\d{1,2}\.\d{1,2}\.", "DATUM", t)
             self.assertTrue(t.endswith((".", "DATUM")), t)
             self.assertLessEqual(len(re.findall(r"[.!?](?:\s|$)", t)), 2, t)
-            num = [x for x in re.findall(r"\d[\d.,\u00a0]*", re.sub(r"\b(?:od|of|of every \$?) ?100?\b|\bin 10\b", "", t))]
+            num = [x for x in re.findall(r"\d[\d.,\u00a0]*", re.sub(r"\b(?:od|of|of every \$?) ?100?\b|\bin 10\b", "", t, flags=re.I))]
             self.assertLessEqual(len(num), numbers, t)
         return s
 
@@ -242,6 +242,113 @@ class Trziste(Check):
         self.assertIn("svojim putem", self.plain(r(.5, oznaka=True))["hr"])
         self.plain(r(.66, 12), "token_malo")
         self.plain(r(.66, day=NOW - 9 * D), "staro")
+
+
+class Ljudi(Check):
+    """Influencers and wallets."""
+
+    def test_influencers(self):
+        from ui import kol
+        k = {"share": .21, "n": 6183, "day": "2026-12-24"}
+        ok, no = {"f": {"key": "isplatilo_se", "n": 12}}, {"f": {"key": "nije", "n": 40}}
+        r = lambda ranked, **kw: kol.recenica_influenceri({**k, **kw}, ranked, [], NOW)   # noqa: E731
+        s = self.plain(r([ok] + [no] * 55), "influenceri")
+        self.assertEqual(s["hr"], "Od 56 influencera koje smo dovoljno izmjerili, pratiti se isplatilo samo 1. Dan nakon objave u "
+                                  "plusu je bilo oko 21 od 100 poziva, nakon troška.")
+        self.assertEqual(s["red"][0], "I on ima malo izmjerenih poziva.")
+        s = self.plain(r([{"f": {"key": "isplatilo_se", "n": 40}}] * 9 + [no] * 11, day="2026-12-12"), "influenceri")
+        self.assertNotIn("samo", s["hr"])
+        self.assertEqual(s["red"], ("Mjereno do 12.12.", "Measured up to 12 Dec."))
+        self.plain(r([no] * 8), "influenceri_nitko")
+        self.plain(r([]), "influenceri_malo")
+        self.plain(r([no], day="2026-11-20"), "staro")
+        self.plain(r([no], day=None), "nema_podataka")
+
+    def test_following_wallets(self):
+        from ui import novkartice as V
+        r = lambda plus, n: V.recenica_pracenje([{"follow": {"n": 3, "mean": .1 if i < plus else -.1}} for i in range(n)]   # noqa: E731
+                                                + [{"follow": None}, {"follow": {"n": 0, "mean": None}}])
+        self.assertEqual(self.plain(r(5, 34), "novcanici_minus")["hr"], "Ovi novčanici sami često zarade, ali kad smo ih mi "
+                                                                        "pratili, u plusu je bilo samo 5 od 34.")
+        self.assertIn("nije bio nijedan: 0 od 12", self.plain(r(0, 12))["hr"])
+        self.assertIn("je bio samo 1 od 12", self.plain(r(1, 12))["hr"])
+        self.plain(r(6, 12), "novcanici_mix")
+        self.plain(r(10, 12), "novcanici_plus")
+        self.plain(r(9, 9), "novcanici_malo")
+
+    def test_copying(self):
+        from ui import pages
+        r = lambda g, n, day="2026-12-24": pages.recenica_kopije({"good": g, "rated": n, "day": day}, NOW)   # noqa: E731
+        self.assertIn("od 1\u00a0498 izmjerenih, kopija je pouzdano bila u plusu kod 162.", self.plain(r(162, 1498), "kopije")["hr"])
+        self.plain(r(30, 50), "kopije_vise")
+        self.plain(r(3, 12), "kopije_malo")
+        self.plain(r(162, 1498, "2026-10-01"), "staro")
+        self.plain(r(162, 1498, None), "nema_podataka")
+
+    def test_one_wallet(self):
+        from ui import pages
+        row = lambda v, m: {5: {"verdict": v, "mean": m}, 30: {"verdict": v, "mean": m}}   # noqa: E731
+        r = lambda own, by: pages.recenica_novcanik({"closed": 20, "closed_pnl_sol": own}, by)   # noqa: E731
+        self.plain(r(5, row("nije", -.1)), "novcanik_kopija_minus")
+        self.plain(r(5, row("nije", .02)), "novcanik_kopija_ne")
+        self.plain(r(5, row("kopirljivo", .1)), "novcanik_kopija_da")
+        self.plain(r(5, row("malo", .1)), "novcanik_ne_znamo")
+        self.plain(r(5, {}), "novcanik_ne_znamo")
+        self.plain(r(-5, row("kopirljivo", .1)), "novcanik_gubi")
+        self.assertIsNone(pages.recenica_novcanik({}, {}))
+
+
+class Popisi(Check):
+    """Ranges, bonding, ways of buying, the copy test."""
+
+    def test_ranges(self):
+        from ui import tokens
+        r = lambda z, d, g=0, ts=NOW: tokens.recenica_raspon({"zavrseno": z, "dolje": d, "gore": g, "ts": ts}, NOW)   # noqa: E731
+        self.assertIn("Dosad je 223 od 297", self.plain(r(297, 223), "raspon_pad")["hr"])
+        self.plain(r(300, 140, 130), "raspon_oba")
+        self.plain(r(12, 9), "raspon_malo")
+        self.plain(r(297, 223, ts=NOW - 6 * D), "staro")
+        self.plain(tokens.recenica_raspon(None, NOW), "raspon_malo")
+
+    def test_after_bonding(self):
+        from ui import bondanjeui as B
+
+        class LT:
+            MIN_GROUP = 30
+            _cpd = staticmethod(lambda g, h: g.get(h))
+            _ok = staticmethod(bool)
+        with mock.patch.object(B, "_LT", lambda: LT), mock.patch.object(B, "_sto", lambda v, lang: str(round(100 * v))):
+            r = lambda week, n=900: B.recenica({"curve": {"groups": {"all": {24: {"s": .19}, 168: week}}},   # noqa: E731
+                                                "rugs": {"share6h": {"n": n, "rug": n // 3}}})
+            self.assertEqual(self.plain(r({"s": .06}), "bondanje", numbers=4)["hr"], "Od 100 tokena koji stignu na običnu burzu, nakon dana se "
+                             "trguje još 19, a nakon tjedna oko 6. Oko 33 ih naglo propadne već u prvih 6 sati.")
+            self.assertNotIn("tjedna", self.plain(r(None))["hr"])                     # the week is not ripe
+            self.assertNotIn("6 sati", self.plain(r({"s": .06}, 5))["hr"])
+            self.assertIsNone(B.recenica({}))
+
+    def test_ways_of_buying(self):
+        from ui import strategije as U
+        row = lambda ev, lo, hi, n=100, v="demo": {"n": n, "ev_pct": ev, "ci": [lo, hi], "vrsta": v}   # noqa: E731
+        bad, good, sure = row(-3, -5, -1), row(5.9, -9, 20, 6), row(4, 1, 7)
+        s = self.plain(U.recenica_nacini([bad] * 21 + [good] * 4 + [row(9, 5, 12, v="mjerenje"), row(4e9, 1, 2)]), "nacini")
+        self.assertIn("Napravili smo 25 mjerenja", s["hr"])                       # a signal is no way of buying; no broken row
+        self.assertIn("Zasad ih je 4 u plusu", s["hr"])
+        self.plain(U.recenica_nacini([bad] * 3), "nacini_minus")
+        self.assertIn("In 1 of 4", self.plain(U.recenica_nacini([bad] * 3 + [sure]), "nacini_dokaz")["en"])
+        self.plain(U.recenica_nacini([bad] * 3 + [{**sure, "n": 6}]), "nacini")     # six trades prove nothing
+        self.plain(U.recenica_nacini([]), "nacini_malo")
+
+    def test_the_copy_test(self):
+        from ui import strategije as U
+        r = lambda ev, lo, hi, n=280, ts=NOW: U.recenica_kopija({"ts": ts, "redovi": [{"n": n, "ev_pct": ev, "ci": [lo, hi]}]}, NOW)   # noqa: E731
+        self.assertIn("ostalo oko 97 $", self.plain(r(-2.6, -5, -.4), "kopija_minus")["hr"])
+        self.plain(r(-2.6, -5, 1), "kopija_nejasno")
+        self.plain(r(2.6, -5, 9), "kopija_nejasno")
+        self.plain(r(5, 1, 9), "kopija_plus")
+        self.plain(r(5, 1, 9, 12), "kopija_malo")
+        self.plain(r(5e6, 1, 9), "kopija_malo")
+        self.plain(r(-3, -5, -1, ts=NOW - 30 * D), "staro")
+        self.plain(U.recenica_kopija({}, NOW), "kopija_malo")
 
 
 class Greske(Check):

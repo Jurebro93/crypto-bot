@@ -58,8 +58,9 @@ def podaci(last=NOW - H, lt2=True, **kw):
 
 
 def jezici(html):
-    m = re.search(r"<div class=bnd-hr lang=hr translate=no>(.*?)</div><div class=bnd-en lang=en translate=no>(.*)</div>"
-                  r"</section>", html, re.S)
+    """The two copies of the text; 25.12.: on /market the numbers are closed under the sentence, the heading has its own pair."""
+    m = re.search(r".*<div class=bnd-hr lang=hr translate=no>(.*?)</div><div class=bnd-en lang=en translate=no>(.*)</div>"
+                  r"(?:</details>)?</section>", html, re.S)
     return m.groups()
 
 
@@ -401,6 +402,9 @@ class Trziste(Baza):
         self.assertIn("Manje od 1 od 100 naglo propadne", hr)
         self.assertIn("Less than 1 of 100 crash", en)
         self.assertNotIn("about less", en)
+        top = tekst(B.trziste_html(NOW).split("<details class=zk-b>")[0])      # and so in the sentence above them (ui/zakljucci)
+        self.assertIn("nakon dana se trguje još 18, a nakon tjedna manje od 1. Manje od 1 ih naglo propadne", top)
+        self.assertNotIn("about less", top)
 
     def test_hidden_without_the_block_or_with_old_data(self):
         for d in (None, podaci(lt2=False), podaci(last=NOW - 31 * DAY)):

@@ -58,7 +58,7 @@ class Presuda(unittest.TestCase):
         self.assertIn("nije kopirljiv", facts)
         self.assertNotIn("stigne pratiti", say)
         self.assertIn("Drži oko 4 h.", say)
-        self.assertEqual(pages._verdict(_w("P", 60), ROW, NOW)[0], "Vrijedi kopirati")   # no measurement: as before
+        self.assertEqual(pages._verdict(_w("P", 60), ROW, NOW)[0], "Dokazan dvaput")   # no measurement; 25.12.: the mark, never "Vrijedi kopirati" (advice)
 
     def test_wallet_page_reads_the_measurement(self):
         t = WalletPage("test_subpages")

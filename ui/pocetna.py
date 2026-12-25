@@ -1230,7 +1230,7 @@ def raspon_blok(now=None, rows=None, svjez=None, n=TRIO_RASPON_N):
     if not rows:
         return (f'<section class=pg-trio>{head}'
                 f'<p class="pg-a">{R.h("Trenutno nijedan praćeni token nije u rasponu.")}</p></section>')
-    return (f'<section class=pg-trio>{head}{tokens.MC_CSS}{tokens.RS_CSS}'
+    return (f'<section class=pg-trio>{head}{tokens.MC_CSS}{tokens.RS_CSS}{tokens.raspon_zakljucak(now)}'
             f'<p class="pg-a">{R.h(tokens.raspon_head(len(rows)))}</p>'
             f'<div class="mc-list">{"".join(tokens.raspon_row(r) for r in rows[:n])}</div></section>')
 
@@ -1291,7 +1291,7 @@ def page(qs=None, now=None):
     25.12. (pregled dizajna, vlasnik odobrio): the page was nine phone screens. Open stay Bitcoin, "Upravo sada", "Tokeni
     koji se sada miču" and the fresh calls (3 rows each and a link to all) with the four links; everything else is on the
     page as before, behind one closed "Prikaži sve"."""
-    from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R
+    from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R, zakljucci
     now = now or time.time()
     t = now
     # 25.12.: between marks, because run_ui.with_open_real puts the current line there on every view of a stored page
@@ -1321,9 +1321,7 @@ def page(qs=None, now=None):
          f'{SVE_CSS}<details class=pg-sve id=pg-sve><summary><span>Prikaži sve</span><span class=ms-chev aria-hidden=true></span></summary>',
          TRIO_CSS if dva else "", dva, fresh_more,
          R.section("Novčanici koji kupuju prije pumpe", "Novčanici", "/wallets"),
-         f'<p class="pg-a">{R.h(ans[0])}</p>',
-         "".join(f'<p class="pg-a">{R.h(x)}</p>' for x in ans[1:]),
-         (R.hint(when) if when else ""), card,
+         card, zakljucci.blok(None, "".join(f'<p class="pg-a">{R.h(x)}</p>' for x in ans) + (R.hint(when) if when else "")),
          R.section("Skočili nedavno", "Tokeni", "/tokens?t=skok"), jumped,
          R.section("Makro influenceri", "Influenceri", "/kol"), makro]
     if later:

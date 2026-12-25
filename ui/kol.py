@@ -863,6 +863,47 @@ def _recent_html(con, vs, now):
                     'brojkama</a></p>'))
 
 
+HERO_MIN = 20              # fewer measured calls are no proof: such an account is on the list, never the one on top
+IZMJERA_D = 14             # the calls' measurement older than this says nothing about now (it runs over 30 days)
+
+
+def recenica_influenceri(k, ranked, few, now):
+    """The page's sentence (25.12.): of the accounts measured enough, how many it paid to follow, and how many calls were up
+    a day later. k: naslovnica.kol_number; ranked / few: board() of the default period (None: not given)."""
+    from calendar import timegm
+    from ui import zakljucci as Z
+    try:
+        ts = timegm(time.strptime(str(k["day"]), "%Y-%m-%d")) + Z.D
+    except (KeyError, TypeError, ValueError):
+        ts = None
+    if Z.staro(ts, now, IZMJERA_D * Z.D):
+        return Z.staro(ts, now, IZMJERA_D * Z.D)
+    x = Z.od100(k["share"])
+    d = " Dan nakon objave u plusu je bilo oko {x} od 100 poziva, nakon troška.", \
+        " A day after the post about {x} of 100 calls were up, after costs."
+    if not ranked:
+        s = Z.S("influenceri_malo", "Još ne znamo koga se isplati pratiti: nitko nema dovoljno izmjerenih poziva." + d[0],
+                "We do not know yet whom it pays to follow: nobody has enough measured calls." + d[1], x=x)
+    else:
+        dobri = [r for r in ranked if r["f"]["key"] == "isplatilo_se"]
+        m, g = len(ranked), len(dobri)
+        if g:
+            s = Z.S("influenceri", "Od {m} influencera koje smo dovoljno izmjerili, pratiti se isplatilo {samo}{g}." + d[0],
+                    "Of {m} influencers we measured enough, following paid off for {samo}{g}." + d[1], m=m, g=g, x=x,
+                    samo=("samo ", "only ") if g * 5 <= m else "")
+        else:
+            s = Z.S("influenceri_nitko", "Nijednog od {m} influencera koje smo dovoljno izmjerili nije se isplatilo pratiti." + d[0],
+                    "Not one of the {m} influencers we measured enough was worth following." + d[1], m=m, x=x)
+        if g and all(r["f"]["n"] < HERO_MIN for r in dobri):
+            s["red"] = ("I on ima malo izmjerenih poziva.", "And that one has few measured calls.") if g == 1 else \
+                ("I oni imaju malo izmjerenih poziva.", "And those have few measured calls.")
+    if now - ts > Z.STARO_S:      # the measurement stopped a while ago: said with its day
+        do = Z.datum(ts - Z.D)
+        s["red"] = tuple((s["red"][i] + " " if s["red"] else "") + t.format(do[i])
+                         for i, t in enumerate(("Mjereno do {}", "Measured up to {}.")))
+    return s
+
+
 def _hero(ranked, follows):
     """Jedan odgovor ekrana. 8.12. (revizija, prijedlog 9): prvi račun na ljestvici kojeg se dosad isplatilo pratiti
     (izmjereni rezultat nakon troška ostaje u plusu i bez najboljeg tokena; ui/kolprati), s rečenicom koja to kaže
@@ -879,6 +920,9 @@ def _hero(ranked, follows):
     if best is None:
         return R.hero("Nikoga se nije isplatilo pratiti", f"U zadnjih {BOARD_DEFAULT} dana nijedan račun s dovoljno "
                       "izmjerenih poziva nema plus koji ostaje i bez njegovog najboljeg tokena.", label=label)
+    best = next((r for r in ranked if r["f"]["key"] == "isplatilo_se" and r["f"]["n"] >= HERO_MIN), None)
+    if best is None:   # 25.12.: one account with 12 measured calls stood here as a proof; the sentence above says how few
+        return ""
     f, hnd = best["f"], best["k"]["handle"]
     fol = "<span class=adm-only> · Autopilot ga prati</span>" if hnd.lower() in follows else ""
     facts = R.raw(f'{R.dot(KP.DOT[f["key"]])}<span>{esc(KP.TXT["hr"]["word"][f["key"]])}</span>'
@@ -1020,7 +1064,9 @@ def kol_answer(now=None, ranked=None, few=None, path=None):
     why.append("„Nakon troška” znači: kao da si kupio na poziv i prodao dan kasnije, uz trošak kupnje i prodaje.")
     why.append("Ljestvica ispod poreda račune po tom istom mjerenju: prosječni rezultat po pozivu dan kasnije, nakon "
                "troška. Brojke pojedinog poziva su prije troška.")
-    return ans + '<ul class=kl-why>' + "".join(f"<li>{w}</li>" for w in why) + "</ul>"
+    from ui import zakljucci as Z
+    return Z.blok(recenica_influenceri(k, ranked, few, now or time.time()),
+                  ans + '<ul class=kl-why>' + "".join(f"<li>{w}</li>" for w in why) + "</ul>")
 # 16.11. (vlasnik: "Mora postojati stavka 'insider wallet'"; insajderi/kolwallets.py): the item "Insajderski novčanici"
 # under Analize. The page is cached once for everybody, so the row carries adm-only (non-admins get a copy without
 # it, ui/admstrip) and the page behind it is the owner's only (run_ui.py answers 403 to anybody else).
