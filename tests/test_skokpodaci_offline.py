@@ -51,10 +51,10 @@ class Base(unittest.TestCase):
                        (eid, kind, token, k.get("symbol", "SYM"), t0, k.get("end", t0 + 6 * H), n_part, 1e6, 3e6, 2.0, t0 + H))
         self.i.commit()
 
-    def part(self, eid, wallet, buy=None, si=None, so=None, bb=None, inn=None, lead=None):
+    def part(self, eid, wallet, buy=None, si=None, so=None, bb=None, inn=None, lead=None, fs=None):
         self.i.execute("INSERT INTO i2_part (eid, wallet, buy_ts, sol_in, n_sells, sol_out, first_sell_ts, bought_before, "
                        "sold_into, lead_s) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                       (eid, wallet, buy, si, int(so is not None), so, None, int(buy is not None) if bb is None else bb,
+                       (eid, wallet, buy, si, int(so is not None), so, fs, int(buy is not None) if bb is None else bb,
                         int(so is not None) if inn is None else inn, lead))
         self.i.commit()
 
@@ -160,17 +160,30 @@ class Result(Base):
         self.assertEqual(r["prije_s"], D + 2 * H)       # the newest event's t0 minus the buy
         self.assertIsNone(r["drzi"])
 
-    def test_two_events_without_read_trades_give_no_result(self):
+    def test_two_events_without_read_trades(self):
+        """One rule (insajderi/rezultat.py): the same trade in two jumps counts once; different sales = not known."""
         self.ev("e1")
         self.ev("e2", t0=NOW - 9 * D)
         for e in ("e1", "e2"):
             self.part(e, w(1), buy=NOW - 11 * D, si=1.0, so=3.0)
+            self.part(e, w(2), buy=NOW - 11 * D, si=1.0, so=3.0 if e == "e1" else 4.0)
         r = self.row(w(1))
-        self.assertEqual((r["rez_sol"], r["izvor"], r["sol_in"], r["sol_out"]), (None, None, 1.0, 3.0))
+        self.assertEqual((r["rez_sol"], r["izvor"], r["sol_in"], r["sol_out"]), (2.0, "skok", 1.0, 3.0))
+        r = self.row(w(2))
+        self.assertEqual((r["rez_sol"], r["izvor"], r["sol_in"], r["sol_out"]), (None, None, 1.0, 4.0))
 
-    def test_an_events_sol_alone_is_never_a_result(self):
+    def test_a_part_of_the_trades_never_passes_for_the_whole(self):
+        t0 = NOW - 10 * D
+        self.ev("e", t0=t0)
+        self.part("e", w(1), buy=t0 - H, si=2.0, so=10.0, fs=t0 + H)      # 3 of the 10 SOL are among the trades we read
+        self.read(w(1), "buy", 2.0, 100, t0 - H)
+        self.read(w(1), "sell", 3.0, 30, t0 + H)
+        self.assertEqual(self.both(1), (8.0, 2.0, 10.0, None, "skok"))
+
+    def test_dust_on_one_side_is_never_a_result(self):
         """Rows as the job itself builds them (insajderi.chain.participants), no trades with token amounts: a wallet that
-        still holds, a dust buy and a partly sold one. Out minus in would say -4.99, +99.99 and -8.5."""
+        still holds and a dust buy have no result (out minus in would say -4.99 and +99.99); a buy before the jump AND a
+        sale into it are the jump's difference, the same as on the wallet cards, and the source says so."""
         from insajderi import chain
         t0 = NOW - 10 * D
         self.ev("e", t0=t0)
@@ -179,11 +192,11 @@ class Result(Base):
         got = chain.participants({"t0": t0, "win_end": t0 + 6 * H}, trades, {"pre_days": 7, "min_sol": 0.05})
         chain.store_participants(self.i, "e", got)
         self.i.commit()
-        for i, kind in ((1, "prije"), (2, "prodao"), (3, "oba"), (4, "oba")):
+        for i, kind, net in ((1, "prije", None), (2, "prodao", None), (3, "oba", -8.5), (4, "oba", 2.0)):
             r = self.row(w(i))
-            self.assertEqual((r["vrsta"], r["rez_sol"], r["izvor"], r["rez_dio"]), (kind, None, None, None), i)
+            self.assertEqual((r["vrsta"], r["rez_sol"], r["izvor"], r["rez_dio"]), (kind, net, "skok" if net else None, None), i)
             s = S.novcanik(w(i), now=NOW, paths=self.p)["skokovi"][0]
-            self.assertEqual((s["rez_sol"], s["sol_in"], s["sol_out"]), (None, r["sol_in"], r["sol_out"]), i)
+            self.assertEqual((s["rez_sol"], s["sol_in"], s["sol_out"]), (net, r["sol_in"], r["sol_out"]), i)
 
     def both(self, i):
         """(result, in, out, part, source) of wallet i on T, from the token's list and from the wallet's own page."""
@@ -262,7 +275,7 @@ class Result(Base):
         self.scored(w(1), 3, 1.0)
         self.own(w(1), "buy", 100, -2.0, NOW - 11 * D)
         r = self.row(w(1))
-        self.assertEqual((r["drzi"], r["rez_sol"], r["izvor"]), (None, None, None))
+        self.assertEqual((r["drzi"], r["rez_sol"], r["izvor"]), (None, 3.0, "skok"))       # the history is not used
 
     def test_read_trades_without_amounts_or_without_a_buy_are_not_used(self):
         self.ev("e")
@@ -271,7 +284,7 @@ class Result(Base):
         self.read(w(1), "buy", 1.0, None, NOW - 11 * D)
         self.read(w(1), "sell", 4.0, 10, NOW - 10 * D + 9)
         self.read(w(2), "sell", 4.0, 10, NOW - 10 * D + 9)
-        self.assertEqual((self.row(w(1))["izvor"], self.row(w(1))["rez_sol"]), (None, None))
+        self.assertEqual((self.row(w(1))["izvor"], self.row(w(1))["rez_sol"]), ("skok", 3.0))      # the event's own
         r = self.row(w(2))
         self.assertEqual((r["izvor"], r["rez_sol"], r["buy_ts"], r["vrsta"]), (None, None, None, "prodao"))
 
@@ -306,7 +319,11 @@ class Wallet(Base):
                          [(T, "oba", NOW - 9 * D), (T3, "prodao", NOW - D), (T2, "prije", NOW - 2 * D)])
         self.assertTrue(all(s["lead_s"] is None for s in n["skokovi"]))
         from ui import novkartice
-        self.assertEqual(novkartice._jump(n["skokovi"][0])["res_sol"], 1.0)
+        self.assertIsNone(novkartice._jump(n["skokovi"][0])["res_sol"])     # the second jump saw the buy and no sale
+        self.i.execute("DELETE FROM i2_part WHERE eid = 'a2'")
+        self.i.commit()
+        self.assertEqual(novkartice._jump(S.novcanik(w(1), now=NOW, paths=self.p)["skokovi"][0])["res_sol"], 1.0)
+        self.part("a2", w(1), buy=b, si=1.0)
         self.assertEqual(novkartice._jump(n["skokovi"][2])["lead"], 18 * D)
         cut = S.novcanik(w(1), now=NOW, limit=2, paths=self.p)
         self.assertEqual((len(cut["skokovi"]), cut["odrezano"], cut["tokena_prodao"]), (2, True, 1))

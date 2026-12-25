@@ -7,6 +7,7 @@ Made-up data, no network.
 import importlib.util
 import itertools
 import os
+import random
 import shutil
 import sys
 import tempfile
@@ -166,6 +167,54 @@ class Karta(Base):
         self.assertIn("bez prodaje dok je rastao", K._jump_li(K._jump(r)))
 
 
+class IstiBrojevi(Base):
+    def test_card_token_page_and_wallet_page_say_the_same(self):
+        """Many made-up wallets, every source and every kind of overlap: the group's card on /wallets, the token page's
+        list and the wallet page give one result for one wallet and token."""
+        from ui import skokpodaci as S
+        rnd = random.Random(7)
+        paths = {"insajderi": os.environ["INSAJDERI_DB"], "wallets": self.wdb}
+        tok, t0s = "ZAJEDNOpump", [NOW - 40 * D, NOW - 5 * D, NOW - 5 * D + 2 * H]
+        jumps = {t: [] for t in t0s}
+        for i in range(1, 121):
+            w, si, so = f"W{i:03d}", rnd.choice([0.5, 2.0, 5.0]), rnd.choice([0.3, 2.0, 9.0])
+            for t in rnd.sample(t0s, rnd.randint(1, 3)):
+                bb, inn = rnd.choice([(1, 1), (1, 1), (1, 1), (1, 0)])
+                at = t0s[1] if t == t0s[2] else t        # the last two jumps hold the same buy
+                more = rnd.choice([0, 0, 1.0]) if t == t0s[2] else 0
+                jumps[t].append((w, at - H, si, so + more if inn else rnd.choice([None, 0.01]), t0s[2] + H if at != t else t + H,
+                                 bb, inn))
+            kind = rnd.choice(["none", "none", "read", "part", "own", "unscored"])
+            t = t0s[1]
+            if kind in ("read", "part"):
+                self.trade(tok, w, t - H, "buy", si, 100)
+                self.trade(tok, w, t + H, "sell", so * (1 if kind == "read" else 0.3), rnd.choice([40, 100, 300]))
+            elif kind != "none":
+                self.history(w, tok, [(t - H, 100, -si, "buy"), (t + H, -rnd.choice([40, 100]), so + 0.1, "sell")],
+                             scored=kind == "own")
+        for t, rows in jumps.items():
+            self.jump(tok, t, rows)
+            self.con.execute("UPDATE i2_part SET owner = wallet")
+        self.con.commit()
+        rows = {r["wallet"]: r for r in S.token(tok, now=NOW, limit=500, paths=paths)["redovi"]}
+        cards = P.trades_of(self.con, list(rows))
+        self.assertEqual(len(rows), 120)
+        known = 0
+        for w, r in rows.items():
+            card, page = cards[w][0], S.novcanik(w, now=NOW, paths=paths)["skokovi"][0]
+            self.assertEqual((r["rez_sol"], r["izvor"], r["sol_in"], r["sol_out"], r["rez_dio"]),
+                             (page["rez_sol"], page["izvor"], page["sol_in"], page["sol_out"], page["rez_dio"]), w)
+            if not card["sold_into"]:                      # the card has no result for a wallet that sold into no jump
+                self.assertIn(r["izvor"], (None, "povijest", "citanje"), w)
+                continue
+            self.assertEqual(card["rez_sol"], r["rez_sol"], w)
+            if r["rez_sol"] is not None:
+                known += 1
+                self.assertEqual((card["sol_in"], card["sol_out"]), (r["sol_in"], r["sol_out"]), w)
+        self.assertGreater(known, 50)
+        self.assertEqual({r["izvor"] for r in rows.values()}, {None, "povijest", "citanje", "skok"})
+
+
 class Grupe(Base):
     def test_stored_profit_is_once_a_token_and_the_class_stays(self):
         cfg = istore.config({})
@@ -276,6 +325,9 @@ class Ljestvica(unittest.TestCase):
         if not hasattr(skokpodaci, "_result"):
             self.skipTest("ui/skokpodaci.py has no ladder of its own")
         compare(self, skokpodaci._result)
+
+    def test_sold_before_the_first_known_buy_has_no_result(self):
+        self.assertEqual(R.ishod([(1, -5, 3.0, "sell"), (2, 10, -1.0, "buy")], None, None)[2:4], (None, "povijest"))
 
     def test_separate_trades_are_added_and_unclear_ones_are_not(self):
         a = (1.0, 2.0, 90, 110, 1, 100, 200)

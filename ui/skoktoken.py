@@ -84,7 +84,7 @@ def _row(r, ocjene):
     # a number about a part of the position says so: the wallet page calls a partly sold one open
     under = ("rezultat nepoznat" if net is None and r["sol_out"] else "na ovom tokenu" if net is None else
              {"prodano": "od prodanog dijela", "kupljeno": "za dio s poznatom kupnjom"}.get(r["rez_dio"])
-             or ("na ovom tokenu" if r["izvor"] == "povijest" else "iz pročitanih tradeova"))
+             or {"povijest": "na ovom tokenu", "skok": "razlika oko skoka"}.get(r["izvor"], "iz pročitanih tradeova"))
     return R.row(R.raw(f"<span translate=no>{R.h(short(r['wallet']))}</span>"), reason=reason,
                  value=R.DASH if net is None else _sol(net, True), value_tone=R.tone(net) if net is not None else "mut",
                  sub=under, href=f"/wallet/{r['wallet']}")

@@ -216,6 +216,8 @@ def _skok(s, imena):
         facts.append(f"izvukao {_sol(out, False)}")
     if net is not None and s.get("rez_dio"):
         facts.append("rezultat od prodanog dijela" if s["rez_dio"] == "prodano" else "rezultat za dio s poznatom kupnjom")
+    elif net is not None and s.get("izvor") == "skok":
+        facts.append("rezultat je razlika oko skoka")   # out minus in of the jump: not known whether it sold all of it
     return (f'<li><a href="/token/{quote(mint)}"><div class=h><span class=ng-n>{znak(mint, name)}'
             f'<span class=nm translate=no>{rd.h(name)}</span><span class=d>{rd.h(walletchart.day(s.get("t0")))}</span></span>'
             f'{right}</div>{K.timeline(dict(j, res_sol=None))}'

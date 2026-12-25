@@ -159,7 +159,7 @@ class Path(TT.Http):
             self.assertIn("MIDA", text(own), wal)
             mida = text(next(x for x in re.findall(r"<li>.*?</li>", own, flags=re.S) if f'"/token/{A}"' in x))
             sign = lambda s, rx: re.sub(r"[^+−]", "", re.search(rx, s).group(1)) if re.search(rx, s) else "?"  # noqa: E731
-            self.assertEqual(sign(row, r"([+−][\d.,]+) SOL (?:na ovom|od prod|iz proč|za dio)"),
+            self.assertEqual(sign(row, r"([+−][\d.,]+) SOL (?:na ovom|od prod|iz proč|za dio|razlika)"),
                              sign(mida.split("·")[0], r"([+−][\d.,]+) SOL"), wal)       # the same sign, or no result on both
             m = re.search(r"ukupno ([+−][\d.,]+) SOL", row)
             if m:

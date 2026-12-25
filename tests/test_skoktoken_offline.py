@@ -122,6 +122,7 @@ class Section(SP.Base):
         b, a = NOW - 11 * D, NOW - 10 * D + H
         for i in (1, 2, 3):
             self.part("e", w(i), buy=b, si=1.0, so=10.0)
+        self.part("e", w(4), buy=b, si=None, so=7.0)
         self.read(w(1), "buy", 1.0, 100, b)
         self.read(w(1), "sell", 10.0, 1000, a)
         self.read(w(2), "buy", 1.0, 1000, b)
@@ -129,8 +130,8 @@ class Section(SP.Base):
         h = text(skoktoken.html(T, None, NOW))
         self.assertIn("0,00 SOL za dio s poznatom kupnjom", h)
         self.assertIn("+9,5 SOL od prodanog dijela", h)
-        self.assertIn("uložio 1,0 SOL · izvukao 10,0 SOL još nije analiziran – rezultat nepoznat", h)
-        self.assertNotIn("+9,0 SOL", h)
+        self.assertIn("+9,0 SOL razlika oko skoka", h)            # the jump alone: it does not say how much was sold
+        self.assertIn("izvukao 7,0 SOL još nije analiziran – rezultat nepoznat", h)
 
     def test_scores_that_cannot_be_read_are_not_called_not_analysed(self):
         self.many(3)

@@ -285,7 +285,7 @@ class English(Base):
 class News(unittest.TestCase):
     def test_one_entry_in_two_languages(self):
         with open(os.path.join(ROOT, "share", "novosti.json"), encoding="utf-8") as f:
-            rows = [r for r in json.load(f) if "novčanik" in r["naslov"].lower() and r["datum"] == "2026-12-25"]
+            rows = [r for r in json.load(f) if "novčanik ima grafove" in r["naslov"].lower() and r["datum"] == "2026-12-25"]
         self.assertEqual(len(rows), 1)
         self.assertTrue(all(rows[0].get(k) for k in ("naslov", "tekst", "naslov_en", "tekst_en")))
 

@@ -12,12 +12,14 @@ a result; read it from here instead of summing i2_part:
     jedan(evs)                    (in, out) when all its events on the token hold one and the same trade, else None
     zbroj(evs)                    (in, out) of its events: the same trade once, separate trades added; None when the
                                   events overlap without being the same (which part repeats cannot be told)
+    iz_dogadaja(rows)             zbroj of the stored events with their two flags: a side that was only dust is not known
     parovi(con, pairs)            {(wallet, token): ishod or None}, read in batches
     skupina(rs)                   the results of a group's wallets on one token together; None when one is not known
     jednom(evs)                   the sum over tokens from the events alone (the pure classifiers)
 
-Display only: no class, confirmation or follow list reads a result. ui/skokpodaci._result (the token page's wallet list)
-is the same ladder; tests/test_rezultat_offline.py compares the two.
+Display only: no class, confirmation or follow list reads a result. ui/skokpodaci (the token page's wallet list and the
+wallet page) reads its rows itself and calls ishod with the same input as parovi, so /wallets, the token page and the
+wallet page say the same; tests/test_rezultat_offline.py compares them.
 """
 import os
 import sqlite3
@@ -62,7 +64,8 @@ def ishod(own, read, one, sold=False, evs=()):
         if not p or p["status"] not in ("open", "closed"):   # moved to another wallet: the result is not known here
             return None
         holds = "ne" if p["status"] == "closed" else "dio" if p["sells"] else "da"
-        return p["cost"], (p["proceeds"] if p["sells"] else None), (p["realized"] if p["sells"] else None), "povijest", holds
+        known = p["sells"] and p["matched_cost"] > 0      # sold before the first buy we know of: no cost, no result
+        return p["cost"], (p["proceeds"] if p["sells"] else None), (p["realized"] if known else None), "povijest", holds
     if read:
         kinds = {t[3] for t in read}
         p = pozicija(read) if {"buy", "sell"} <= kinds else None
@@ -109,6 +112,12 @@ def zbroj(evs):
     if not known or any(k is None for k in known):
         return None
     return sum(k[0] for k in known), sum(k[1] for k in known)
+
+
+def iz_dogadaja(rows):
+    """rows: [(event as in zbroj, bought_before, sold_into)] of one wallet on one token -> (in, out) or None. A buy or a
+    sale the job left out as dust (flag 0) is not the trade: 5 SOL in and 0.01 out is a wallet that still holds."""
+    return zbroj([(e[0] if bought else None, e[1] if sold else None, *e[2:]) for e, bought, sold in rows])
 
 
 def dio(i, o, net):
@@ -192,13 +201,13 @@ def parovi(con, pairs, wallet_db=None):
     for i in range(0, len(wallets), IN_MAX):
         part = wallets[i:i + IN_MAX]
         q = _marks(len(part))
-        for w, t, *e, inn in con.execute(
+        for w, t, *e, bb, inn in con.execute(
                 "SELECT p.wallet, e.token, p.sol_in, p.sol_out, p.buy_ts, p.first_sell_ts, p.n_sells, e.t0, e.win_end, "
-                "p.sold_into FROM "
+                "p.bought_before, p.sold_into FROM "
                 f"i2_part p CROSS JOIN i2_events e ON e.eid = p.eid WHERE p.wallet IN ({q}) AND "
                 "(p.bought_before = 1 OR p.sold_into = 1)", part):
             if t in tokens[w]:
-                evs.setdefault((w, t), []).append((tuple(e), inn))
+                evs.setdefault((w, t), []).append((tuple(e), bb, inn))
         for w, t, ts, side, sol, tok in con.execute(
                 f"SELECT wallet, mint, ts, side, sol, tokens FROM i2_trades WHERE wallet IN ({q}){only}", (*part, *ts_)):
             if t in tokens[w] and side in ("buy", "sell"):
@@ -206,6 +215,6 @@ def parovi(con, pairs, wallet_db=None):
     own = _own(wallets, tokens, wallet_db)
     out = {}
     for k in {(w, t) for w, ts in tokens.items() for t in ts}:
-        e = [x for x, _i in evs.get(k, [])]
-        out[k] = ishod(own.get(k), read.get(k), zbroj(e), any(i for _x, i in evs.get(k, [])), e)
+        rows = evs.get(k, [])
+        out[k] = ishod(own.get(k), read.get(k), iz_dogadaja(rows), any(r[2] for r in rows), [r[0] for r in rows])
     return out
