@@ -304,6 +304,7 @@ SHEET_CSS = """
 
 CSS = """<style>
 .tk-fld{display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:11px;padding:0 12px;margin:14px 0 0}
+.tk-fld:focus-within{background:var(--card);box-shadow:0 0 0 1px var(--acc),0 0 0 4px rgba(79,70,229,.12)}
 .tk-fld svg{width:17px;height:17px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;flex:none}
 .tk-fld input{flex:1;min-width:0;border:0!important;background:none!important;font-size:17px;padding:9px 0;color:var(--fg);outline:none;box-shadow:none}
 .tk-fld input::placeholder{color:var(--mut)}
@@ -681,6 +682,7 @@ def mid_row(t, pump=None, show_date=False, note=None, ocj=None, lj=None):
 
 MC_CSS = """<style>
 .tk-fld{display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:11px;padding:0 12px;margin:14px 0 0}
+.tk-fld:focus-within{background:var(--card);box-shadow:0 0 0 1px var(--acc),0 0 0 4px rgba(79,70,229,.12)}
 .tk-fld svg{width:17px;height:17px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;flex:none}
 .tk-fld input{flex:1;min-width:0;border:0!important;background:none!important;font-size:17px;padding:9px 0;color:var(--fg);outline:none;box-shadow:none}
 .mc-head{display:grid;grid-template-columns:minmax(0,1fr) auto 14px;column-gap:12px;font-size:13px;color:var(--mut);padding:18px 0 8px;border-bottom:1px solid var(--line)}

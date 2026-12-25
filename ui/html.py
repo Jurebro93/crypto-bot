@@ -738,8 +738,8 @@ a.mapcard.pillar{border-color:color-mix(in srgb,var(--acc) 35%,var(--line));back
 @media(max-width:1000px){
  .menu-btn{display:inline-flex}.brand{min-width:0}
  aside.side{position:fixed;top:0;left:0;bottom:0;height:100%;z-index:60;width:min(300px,86vw);transform:translateX(-102%);
-  transition:transform .2s ease;box-shadow:0 0 40px rgba(0,0,0,.25);padding-top:0}
- body.nav-open aside.side{transform:none}body.nav-open{overflow:hidden}
+  visibility:hidden;transition:transform .2s ease,visibility 0s linear .2s;box-shadow:0 0 40px rgba(0,0,0,.25);padding-top:0}
+ body.nav-open aside.side{transform:none;visibility:visible;transition:transform .2s ease}body.nav-open{overflow:hidden}
  .side-head{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--card);
   padding:12px 8px;border-bottom:1px solid var(--line);margin:0 -10px 4px;padding-left:18px}
  .side-head button{border:0;background:none;font-size:22px;color:var(--mut);cursor:pointer;padding:4px 10px}
