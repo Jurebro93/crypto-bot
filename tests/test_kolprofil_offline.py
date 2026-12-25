@@ -205,7 +205,7 @@ class Board(Fixture):
         self.assertIn("Premalo izmjerenih poziva", body)
         # 14.12. (val 2, spoji-influenceri): Upravo zvali is a fold under the ranking; the rows to /kol/analize are
         # in the admin's block, and an old /kol#<id> goes to /kol/analize only when that block is in the page
-        self.assertIn('<details class=kl-fold id=pozivi><summary>Upravo zvali</summary>', body)
+        self.assertIn('<details class=kl-fold id=pozivi><summary>Zadnji pozivi</summary>', body)
         self.assertNotIn('data-pane=pozivi', body)
         self.assertIn("/kol/analize#zajedno", body[body.index("<div class=adm-only id=kl-adm>"):])
         self.assertNotIn("/kol/analize#zajedno", body[:body.index("<div class=adm-only id=kl-adm>")])

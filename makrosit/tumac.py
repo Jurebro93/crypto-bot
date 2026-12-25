@@ -687,8 +687,7 @@ TX["en"]["fng"] = dict(
     now={"low": "The market is fearful: many people are selling in panic.",
          "normal": "The mood is neither very fearful nor very greedy.",
          "high": "The market is greedy: many people are buying because prices went up."},
-    means={"low": "Extreme fear has often been a better time to look for entries than to sell, but meme coins can keep "
-                  "falling longer than Bitcoin.",
+    means={"low": "Our measurements have not shown that fear tells where the price goes next.",
            "normal": "No extra signal for meme coins.",
            "high": "Greed brings late buyers; meme coins are most dangerous when everyone is excited."},
     labels={"Extreme Fear": "Extreme fear", "Fear": "Fear", "Neutral": "Neutral", "Greed": "Greed",
@@ -701,8 +700,7 @@ TX["hr"]["fng"] = dict(
     now={"low": "Na tržištu vlada strah: mnogi prodaju u panici.",
          "normal": "Raspoloženje nije ni jako uplašeno ni jako pohlepno.",
          "high": "Na tržištu vlada pohlepa: mnogi kupuju zato što su cijene porasle."},
-    means={"low": "Ekstremni strah je često bio bolji trenutak za traženje ulaza nego za prodaju, ali meme coini mogu "
-                  "padati dulje od Bitcoina.",
+    means={"low": "Naša mjerenja nisu pokazala da strah govori kamo će cijena.",
            "normal": "Nema dodatnog signala za meme coine.",
            "high": "Pohlepa dovodi zakašnjele kupce; meme coini su najopasniji kad su svi uzbuđeni."},
     labels={"Extreme Fear": "Ekstremni strah", "Fear": "Strah", "Neutral": "Neutralno", "Greed": "Pohlepa",

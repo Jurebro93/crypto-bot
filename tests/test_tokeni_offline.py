@@ -33,7 +33,7 @@ class Words(unittest.TestCase):
         self.assertEqual(tokens.plural(11, "token", "tokena", "tokena"), "tokena")
         self.assertEqual(tokens.plural(3, "a", "b", "c"), "b")
         self.assertEqual(tokens.plural(13, "a", "b", "c"), "c")
-        self.assertEqual(tokens.analysed_line(21, 3), "21 token analiziran u zadnja 24 h · 3 u zoni ulaza")
+        self.assertEqual(tokens.analysed_line(21, 3), "21 token analiziran u zadnja 24 h · 3 blizu cijene iz analize")
         self.assertEqual(tokens.analysed_line(23, 0), "23 tokena analizirana u zadnja 24 h")
         self.assertEqual(tokens.analysed_line(5, 0), "5 tokena analizirano u zadnja 24 h")
 
@@ -80,8 +80,8 @@ class ListPage(unittest.TestCase):
                 row("BAD", "RUGGED", conf=80, rug="ODBAČEN"),                     # rejected: one tap below
                 row("OLD", "OLDIE", conf=70, last=NOW - 3 * 86400)]               # older: one tap below
         html = self._page(rows, picks={"GIGA": 412_000})
-        self.assertIn("U zoni ulaza", html)
-        self.assertIn("današnji prijedlog", html)
+        self.assertIn("Blizu cijene iz analize", html)
+        self.assertIn("danas izdvojeni", html)
         self.assertIn('id="tk-ostali"', html)
         self.assertLess(html.index("GIGAFROG"), html.index("TURBOX"))
         self.assertIn("Rug: oprez", html)
@@ -89,7 +89,7 @@ class ListPage(unittest.TestCase):
         self.assertIn("Odbačeni · 1", html)
         self.assertIn("RUGGED", html.split('id="tk-odb"')[1])
         self.assertIn("OLDIE", html.split('id="tk-st"')[1])
-        self.assertIn("5 tokena analizirano u zadnja 24 h · 1 u zoni ulaza", html)
+        self.assertIn("5 tokena analizirano u zadnja 24 h · 1 blizu cijene iz analize", html)
         self.assertIn('href="/token/GIGA"', html)
         self.assertIn('data-cf="94"', html)
         self.assertIn("Simbol ili adresa", html)
@@ -118,18 +118,20 @@ class ListPage(unittest.TestCase):
         self.assertIn(f"2,5B{NB}$", html)
         self.assertIn('href="/token/M1"', html)
 
-    def test_switch_is_the_calm_segment(self):
-        # 14.12. (val 2, spoji-tokeni): four chips, U rasponu sada · Najveći · Novi · BNB; the fourth is the BNB Chain
-        # list's own address. "Skočili nedavno" has no chip any more, so its address lights none
-        html = tokens.switch("/tokens?t=novi")
-        self.assertIn('class="ms-seg"', html)
+    def test_the_views_are_the_row_of_the_page(self):
+        # 25.12.: the chips are the row under the top bar (ui/html.red), one pattern for every item of the menu; "Skočili"
+        # is a view of it again, BNB is the BNB Chain list's own address
+        from ui import html as H
+        H.otvori("/tokens?t=novi")
+        html = H.red("/tokens")
         self.assertEqual(re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', html),
-                         [("/tokens?t=raspon", "U rasponu sada"), ("/tokens?t=najveci", "Najveći"),
+                         [("/tokens?t=raspon", "U rasponu"), ("/tokens?t=najveci", "Najveći"), ("/tokens?t=skok", "Skočili"),
                           ("/tokens?t=novi", "Novi"), ("/bnb/tokeni", "BNB")])
         self.assertIn('href="/tokens?t=novi" class="on"', html)
         self.assertEqual(html.count('class="on"'), 1)
-        self.assertNotIn('class="on"', tokens.switch("/tokens?t=skok"))
-        self.assertIn('href="/bnb/tokeni" class="on"', tokens.switch("/bnb/tokeni"))
+        H.otvori("/tokens?t=skok")
+        self.assertIn('href="/tokens?t=skok" class="on"', H.red("/tokens"))
+        self.assertIn('href="/bnb/tokeni" class="on"', H.red("/bnb/tokeni"))
         self.assertNotIn("Jaki", html)
 
 
@@ -172,14 +174,14 @@ class Chart(unittest.TestCase):
 
 class Verdict(unittest.TestCase):
     def test_order_of_what_stops_a_buy(self):
-        self.assertEqual(narrative.token_verdict(90, 400_000, locked="token je rugan"), ("Rugan, ne ulazi", "bad"))
-        self.assertEqual(narrative.token_verdict(90, 400_000, rug_verdict="ODBAČEN"), ("Ne ulazi: rug", "bad"))
+        self.assertEqual(narrative.token_verdict(90, 400_000, locked="token je rugan"), ("Rugan", "bad"))
+        self.assertEqual(narrative.token_verdict(90, 400_000, rug_verdict="ODBAČEN"), ("Pao na provjeri ruga", "bad"))
         self.assertEqual(narrative.token_verdict(90, 400_000, top_verdict="pao"), ("Pao na provjeri sigurnosti", "bad"))
-        self.assertEqual(narrative.token_verdict(90, 400_000, h1=-60), ("Pada, ne ulazi sada", "bad"))
+        self.assertEqual(narrative.token_verdict(90, 400_000, h1=-60), ("Još pada", "bad"))
         self.assertEqual(narrative.token_verdict(90, 25_000), ("Ispod 30k $", ""))
-        self.assertEqual(narrative.token_verdict(90, 400_000, zone_x=1.0), ("U zoni ulaza", "good"))
-        self.assertEqual(narrative.token_verdict(90, 400_000, zone_x=1.3), ("Pričekaj povlačenje", "warn"))
-        self.assertEqual(narrative.token_verdict(90, 400_000, zone_x=0.7), ("Pada, ne juri", "warn"))
+        self.assertEqual(narrative.token_verdict(90, 400_000, zone_x=1.0), ("Blizu cijene iz analize", "good"))
+        self.assertEqual(narrative.token_verdict(90, 400_000, zone_x=1.3), ("Naglo je skočio", "warn"))
+        self.assertEqual(narrative.token_verdict(90, 400_000, zone_x=0.7), ("Pao od analize", "warn"))
         self.assertEqual(narrative.token_verdict(90, 400_000), ("Dobra šansa", "good"))
         self.assertEqual(narrative.token_verdict(40, 400_000), ("Umjerena šansa", "warn"))
         self.assertEqual(narrative.token_verdict(10, 400_000), ("Premalo dokaza", ""))
@@ -324,7 +326,7 @@ class TokenPage(unittest.TestCase):
 
     def test_rejected_token_is_locked_in_words(self):
         _, html = self._render(verdict="ODBAČEN", fails=["dev je izvukao likvidnost"])
-        self.assertIn("Ne ulazi: rug", html)
+        self.assertIn("Pao na provjeri ruga", html)
         self.assertIn("Rug filter ga je odbacio: dev je izvukao likvidnost.", html)
 
     def test_league_message_on_top(self):

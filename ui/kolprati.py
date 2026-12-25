@@ -227,6 +227,14 @@ def fade(handle, now=None, days=None, path=None, firsts=None):
             "back": sum(1 for r in v if r["r60"] < 0)}
 
 
+def nemoguce(r):
+    """25.12.: "+501 903,6 %" stood under "Najslabiji". True when a row of call power has an average or a range no day can
+    give (report/razumno's bound for a row): a broken price of one token. The app does not show it; the stored result
+    (veliki/moc.py, read by the council too) is not touched."""
+    from report import razumno
+    return not all(razumno.pct_ok(None if r.get(k) is None else 100 * float(r[k])) for k in ("x24h", "lo", "hi"))
+
+
 def power_rows(now=None, path=None, wide=True):
     """14.12. (val 2, spoji-influenceri): the stored result of veliki/moc.py as the pages read it (computed every 3 h;
     read only, nothing is computed or fetched here): {"ts", "n", "top", "bottom", "rows"}. ts = when it was stored,

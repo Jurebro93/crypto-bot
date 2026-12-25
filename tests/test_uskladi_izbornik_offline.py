@@ -125,14 +125,18 @@ class Menu(unittest.TestCase):
         # 8.12. evening (IZBORNIK): the five-item menu replaced the six-item one and the "Više" page. For every role
         # each of the four names is a menu item or a link in the row under a menu item the role sees (one tap more),
         # under exactly the home page's name; the row of four on Pregled keeps the home page's order (tested below)
+        # 25.12.: the rows hold an item's views, so the four names are in the menu, in the overview one tap from every
+        # screen (Launchpadi there under what the owner calls it, "Meme tržište") and in the row of four on Pregled
         side = H.side_menu("/pregled", "/pregled")
         items = json.loads(H._pages_json().replace("<\\/", "</"))
         for role in ROLES:
             menu = visible(side, role)
-            under = "".join(visible(H.pod_links(h), role) for h in re.findall(r'<a href="([^"]+)"', menu))
+            under = visible(H.sve_html(), role) + visible(H.cetiri_links(), role)
             got = dict(zip(HREFS, FOUR))
             for href, name in got.items():
                 self.assertRegex(menu + under, rf'<a href="{href}"[^>]*>(?:<svg.*?</svg>)?{name}</a>', (role, href))
+                if href not in H.PET:
+                    self.assertIn(f'<a href="{href}">', visible(H.sve_html(), role), (role, href))   # one tap, any screen
             self.assertLess(menu.index('href="/kol"'), menu.index('href="/wallets"'), role)   # the home page's order
             self.assertLess(menu.index('href="/wallets"'), menu.index('href="/tokens"'), role)
             # the search list (the same for every role; none of the four is refused to any role)
@@ -141,7 +145,7 @@ class Menu(unittest.TestCase):
         for href in HREFS:
             self.assertEqual(H._role_cls(href), "", href)
         self.assertEqual(side.count('href="/kol"'), 1)
-        self.assertIn('href="/telegram-kanali"', H.pod_links("/kol"))
+        self.assertIn('href="/telegram-kanali"', H.red("/kol"))
 
     def test_search_finds_launchpads_and_the_rug_check(self):
         for q in ("launchpad", "pump.fun", "Launchpadi", "pumpfun"):
@@ -166,7 +170,7 @@ class Menu(unittest.TestCase):
         from ui import racun, vodic
         self.assertFalse(hasattr(H, "VISE_NOTE"))
         text = " ".join(p["desc"] + " " + p["name"] for _s, items in H.SECTIONS for p in items)
-        pod = "".join(H.pod_links(h) for h in H.PET)
+        pod = "".join(H.red(h) for h in H.PET) + H.sve_html()
         for s in (text, racun.page({})[1], vodic.page({})[1][:3000], pod, H.side_menu("/pregled", "/pregled"),
                   H._pages_json(), json.dumps(H.pages_extra("admin", owner=True), ensure_ascii=False)):
             self.assertNotIn("5 dana", s)
@@ -438,16 +442,14 @@ class English(unittest.TestCase):
         side = H.side_menu("/pregled", "/pregled")
         for role in ROLES:
             menu = visible(side, role)
-            under = "".join(visible(H.pod_links(h), role) for h in re.findall(r'<a href="([^"]+)"', menu))
+            under = visible(H.sve_html(), role) + visible(H.cetiri_links(), role)
             m, out = walk(menu + under + visible(H.bottom_bar("/pregled"), role))
             self.assertEqual([k for k in m if any(n in k for n in FOUR)], [], role)
             for href, name in english.items():
                 self.assertRegex(out, rf'<a href="{href}"[^>]*>(?:<span class="bi">)?(?:<svg.*?</svg>)?(?:</span>)?'
                                       rf'{name}</a>', (role, href))
-            # 14.12. (val 2, spoji-tokeni): "Novčanici" is in the rows more than once (its own row and the switch
-            # Tokeni | Novčanici on the row of Tokeni), so: each of the four names is there in English, and their
-            # first appearances keep the order of the home page
-            self.assertEqual(list(dict.fromkeys(names_in(walk(under)[1]))), list(english.values()), role)
+            # 25.12.: the row of four on Pregled is the one place with all four; it keeps the order of the home page
+            self.assertEqual(list(dict.fromkeys(names_in(walk(visible(H.cetiri_links(), role))[1]))), list(english.values()), role)
         for name in FOUR:
             self.assertEqual(walk(f"<title>{name} · MemeSonar</title>")[0], [], name)
 

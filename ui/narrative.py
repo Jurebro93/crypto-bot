@@ -220,7 +220,7 @@ def interpret(mint, view=None):
 
 
 # ---------- 10.11.: one verdict for the token page (prijedlog 4.3, maketa token.html) --------------------------------
-# The page starts with a panel: "Pouzdanost 94 · šansa za skok 87", one verdict in big letters ("U zoni ulaza"), one
+# The page starts with a panel: "Pouzdanost 94 · šansa za skok 87", one verdict in big letters ("Naglo je skočio"), one
 # sentence, and one line "Za: ... Protiv: ...". Every word comes from a stored number or check; the full reading
 # (interpret) stays one tap away under "Cijelo tumačenje".
 
@@ -273,27 +273,28 @@ def zone_sentence(x):
 def token_verdict(conf, mcap=None, rug_verdict=None, locked=None, top_verdict=None, h1=None, zone_x=None):
     """(word, kind) of the token page panel. kind is a ui/redak dot colour ("good", "warn", "bad", "").
     The order is the order of what stops a buy: rugged / rejected / failed the check first, then a crash in the last
-    hour, then today's suggestion and its entry zone (same rule as Pregled), then the confidence level."""
+    hour, then where the price is against the analysis (same limits as Pregled), then the confidence level.
+    25.12. (vlasnik: "Napravi"): the words say what happened, never what to do."""
     if locked:
         # 2.12. (vlasnik): "Rugan" only when it is rugged; a failed safety check is a risk, not a fact about the token
-        return ("Rugan, ne ulazi", "bad") if "rugan" in str(locked) else ("Visok rizik: pao na provjeri sigurnosti", "bad")
+        return ("Rugan", "bad") if "rugan" in str(locked) else ("Visok rizik: pao na provjeri sigurnosti", "bad")
     rv = (rug_verdict or "").upper()
     if rv == "ODBAČEN":
-        return "Ne ulazi: rug", "bad"
+        return "Pao na provjeri ruga", "bad"
     if (top_verdict or "") == "pao":
         return "Pao na provjeri sigurnosti", "bad"
     if rv == "VISOK RIZIK":
         return "Visok rizik", "bad"
     if h1 is not None and h1 <= -50:
-        return "Pada, ne ulazi sada", "bad"
+        return "Još pada", "bad"
     if mcap and mcap < 30_000:
         return "Ispod 30k $", ""
     if zone_x is not None:
         if zone_x >= ZONE_HI:
-            return "Pričekaj povlačenje", "warn"
+            return "Naglo je skočio", "warn"
         if zone_x <= ZONE_LO:
-            return "Pada, ne juri", "warn"
-        return "U zoni ulaza", "good"
+            return "Pao od analize", "warn"
+        return "Blizu cijene iz analize", "good"
     lvl, _ = confidence.level(conf or 0)
     return {"visoka": ("Dobra šansa", "good"), "srednja": ("Umjerena šansa", "warn")}.get(lvl, ("Premalo dokaza", ""))
 

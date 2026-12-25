@@ -4,24 +4,21 @@ market/trziste.py (does a token follow the market, when do jumps and drops happe
 buying when BTC turns up have improved the existing trades). Read-only on market.db (and the daily candles of the one
 token on its page). Server-side HTML + SVG, no external JS: the bands are HTML blocks with CSS patterns (not stretched
 by the SVG's scaling), the lines are SVG with non-scaling strokes, every label is HTML so it stays readable on a phone.
-14.12. (val 2, spoji-trziste): /trziste is the page "Tržište": the market's state first (page), this analysis as its
-closed last block for friends and above (blok, analiza).
+14.12. (val 2, spoji-trziste): /trziste is the page "Tržište", this analysis its part for friends and above (blok, analiza).
+25.12. (vlasnik: categories instead of one long page): the page has views (VIEWS, page); each builds only its own data.
 """
 import datetime as dt
-import re
 import sqlite3
 
 from market import store, trziste as T
-from ui import redak as R
-from ui.html import esc, lead, table
+from ui import redak as R, zakljucci as Z
+from ui.html import esc, lead, otvori, table
 
 D = 86400
 RANGES = (30, 90, 180)
 CSS = """<style>
 .tz-seg{display:flex;gap:6px;margin:6px 0 10px}.tz-seg a{padding:4px 10px;border:1px solid var(--line2);border-radius:14px;
 text-decoration:none;color:var(--fg);font-size:13px}.tz-seg a.on{background:var(--acc);border-color:var(--acc);color:#fff}
-.tz-ans{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:8px 0 14px}
-.tz-ans .card{margin:0}.tz-ans b{display:block;margin-bottom:4px}
 .tz-fig{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0}
 .tz-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mut);margin:0 0 8px}
 .tz-leg span{display:inline-flex;align-items:center;gap:5px}.tz-sw{display:inline-block;width:18px;height:12px;
@@ -41,7 +38,6 @@ line-height:15px;white-space:nowrap;pointer-events:none}
 font-size:10px;font-style:normal;color:var(--mut)}
 .tz-x{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:3px}
 .tz-src{font-size:12px;color:var(--mut);margin:6px 0 0}
-.tz-tbl details{margin:6px 0 14px}.tz-tbl summary{cursor:pointer;color:var(--acc);font-size:13px}
 .tz-flag{color:var(--warn-t,#b45309)}
 </style>"""
 BAND = {"zeleno": "tz-g", "zuto": "tz-y", "crveno": "tz-r", None: "tz-n"}
@@ -227,9 +223,6 @@ def _state_hr(dim, v):
         return T.BOJA_HR.get(v, v)
     if dim.startswith("fng"):
         return T.FNG_HR.get(v, v)
-    if dim == "zajedno":
-        b, f = (v.split("/") + [""])[:2]
-        return f"{T.BOJA_HR.get(b, b).split(' ')[0]}, {'strah' if f == 'strah' else 'bez straha'}"
     return T.VOL_HR.get(v, v)
 
 
@@ -241,29 +234,254 @@ def _cell_num(x, dec=0):
     return (_f(x, dec), x if x is not None else -1e18, "n")
 
 
+PREMALO = "<span class=mut>premalo</span>"
+
+
 def _stats_cells(s):
-    ci = (f"{_pc(s['lo'])} do {_pc(s['hi'])}" if s.get("lo") is not None else "–")
-    word = "" if s.get("dovoljno") else ' <span class=mut>(nedovoljno podataka)</span>'
-    return [_cell_num(s["n"]), _cell_num(s["k"]), (_pc(s["mean"]) + word, s["mean"] if s["mean"] is not None else -1e18,
-                                                     "n"), (ci, s.get("lo") or -1e18, "n"),
-            _cell_pct(s.get("hit"), 0)]
+    """Purchases, average, likely range, share in plus; a cell with too little data says so instead of a number."""
+    if not s.get("dovoljno") or s.get("lo") is None:
+        return [_cell_num(s["n"]), (PREMALO, -1e18, "n"), ("–", -1e18, "n"), ("–", -1e18, "n")]
+    return [_cell_num(s["n"]), _cell_pct(s["mean"]), (f"{_pc(s['lo'])} do {_pc(s['hi'])}", s["lo"], "n"),
+            (_pc(s["hit"], 0, False), s["hit"], "n")]
 
 
-def _follow_html(con, res):
+# ---------- the sentences above the tables (25.12., ui/zakljucci): from the stored numbers, by rules -----------------------
+
+def _do(res):
+    """Up to when the result's data go: the run, or the end of the last day it knows when that is older."""
+    res = res or {}
+    day = (res.get("danas") or {}).get("day")
+    return min(res.get("ts") or 0, (day + D) if day else (res.get("ts") or 0))
+
+
+CEKA = ("Zaključak stiže nakon sljedećeg izračuna.", "The conclusion comes with the next calculation.")
+
+
+def recenica_prate(res, now):
     s = (res or {}).get("slijede") or {}
-    head = "<h2>Prate li tokeni tržište?</h2>" + lead(
-        "Za svaki token s dnevnim svijećama: koliko se njegove dnevne promjene poklapaju s BTC-om (korelacija i beta) "
-        "i koliko često se snažno kreće suprotno od BTC-a.")
+    x = s.get("isti_smjer_med")
+    if Z.staro(_do(res), now):
+        return Z.staro(_do(res), now)
+    if not s.get("dovoljno") or not x:
+        return Z.S("prate_malo", "Još ne znamo prate li tokeni Bitcoin: dovoljno podataka imamo za {n}, a treba ih barem {m}.",
+                   "We do not know yet whether tokens follow Bitcoin: we have enough data for {n}, we need at least {m}.",
+                   n=int(s.get("tokena") or 0), m=T.MIN_TOKENS)
+    a = Z.od100(x)
+    if a >= 70:
+        hr, en = ("Tokeni koje pratimo uglavnom idu za Bitcoinom: obično {a} od 100 dana u istom smjeru.",
+                  "The tokens we follow mostly go with Bitcoin: usually {a} of 100 days in the same direction.")
+    elif a >= 57:
+        hr, en = ("Tokeni koje pratimo samo djelomično prate Bitcoin: obično {a} od 100 dana idu u istom smjeru, a slučajno "
+                  "bi bilo oko 50.", "The tokens we follow go with Bitcoin only partly: usually {a} of 100 days in the same "
+                  "direction; by chance it would be about 50.")
+    else:
+        hr, en = "Tokeni koje pratimo uglavnom idu svojim putem.", "The tokens we follow mostly go their own way."
+    return Z.S("prate", hr, en, a=a)
+
+
+def recenica_protiv(res, now):
+    """The tokens whose sharp moves go against Bitcoin at least as often as with it; None without one."""
+    s = (res or {}).get("slijede") or {}
+    p, n = int(s.get("protiv") or 0), int(s.get("tokena") or 0)
+    if not s.get("dovoljno") or not p or Z.staro(_do(res), now):
+        return None
+    return Z.S("protiv", "{p} od {n} tokena barem jednako često naglo {v} suprotno od Bitcoina kao s njim. Razlog ne znamo.",
+               "{p} of {n} tokens {w} sharp moves against Bitcoin at least as often as with it. We do not know why.",
+               p=p, n=n, v=(Z.mnozina(p, "krene", "krenu", "krene"), ""), w=("", "makes" if p == 1 else "make"))
+
+
+def _nadeno(part):
+    """The strongest link of a block that may be said (confirmed before hint, then the larger one), or None. A block with no
+    more hints than chance gives shows none of them (zakljucci.slucajnost)."""
+    r = {k: Z.razina(x.get("stanje")) for k, x in part.items()}
+    if Z.slucajnost(r.values(), len(part)):
+        r = {k: "nema" if v == "naznaka" else v for k, v in r.items()}
+    ok = [k for k, v in r.items() if v in ("potvrdeno", "naznaka")]
+    return max(ok, key=lambda k: (r[k] == "potvrdeno", abs(part[k].get("z") or 0))) if ok else None
+
+
+def _bez_veze(s, part, now):
+    """The "no link" sentence with one line more: the hints left out as chance, else that a hint shown before is gone (a lone
+    hint was never shown, so nothing is said when it goes)."""
+    slabe = sum(1 for x in part.values() if Z.razina(x.get("stanje")) == "naznaka")
+    if slabe:
+        s["red"] = tuple(t.format(k=slabe, m=len(part)) for t in Z.SLUCAJNO)
+        return s
+    ode = [(d, Z.razina(x.get("prije"))) for x in part.values() for d in (Z.nestala(x, now),) if d]
+    if Z.slucajnost([r for _d, r in ode], len(part)) and all(r == "naznaka" for _d, r in ode):
+        return s
+    return Z.dodaj_nestalu(s, max((d for d, _r in ode), default=None))
+
+
+def recenica_volumen(res, now):
+    part = ((res or {}).get("veze") or {}).get("volumen") or {}
+    if Z.staro(_do(res), now) or not part:
+        return Z.staro(_do(res), now) or Z.S("ceka", *CEKA)
+    n = max(int(x.get("n") or 0) for x in part.values())
+    if all(Z.razina(x.get("stanje")) == "premalo" for x in part.values()):
+        if n >= Z.MIN_N:   # enough days in all, too few in a part of them (or the ledger still waits its three days)
+            return Z.S("volumen_malo", "Još ne znamo rastu li tokeni češće kad na meme platformama poraste promet: podataka je "
+                       "još premalo.", "We do not know yet whether tokens rise more often when trading on the meme platforms "
+                       "grows: there is still too little data.")
+        return Z.S("volumen_malo", "Još ne znamo rastu li tokeni češće kad na meme platformama poraste promet: imamo {n} "
+                   "{d}, a treba ih barem {m}.", "We do not know yet whether tokens rise more often when trading on the meme "
+                   "platforms grows: we have {n} {d}, we need at least {m}.", n=n, m=Z.MIN_N,
+                   d=(Z.mnozina(n, "dan", "dana", "dana"), "day" if n == 1 else "days"))
+    k = _nadeno(part)
+    if k is None:
+        return _bez_veze(Z.S(
+            "volumen_nema", "Kad na meme platformama poraste promet, tokeni koje pratimo ne rastu ni češće ni rjeđe. U {n} "
+            "{d} nismo našli vezu.", "When trading on the meme platforms grows, the tokens we follow rise neither more nor less "
+            "often. In {n} {d} we found no link.", "nema", n=n,
+            d=(Z.mnozina(n, "danu", "dana", "dana"), "day" if n == 1 else "days")), part, now)
+    # what moved: the number of sharp jumps, or the usual change of the price; more jumps is not a rising price (review)
+    lag, up = int(k.rsplit(":", 1)[1]), part[k]["stanje"].endswith("+")
+    skok = k.startswith("volumen:skokovi:")
+    v = ("češće", "more") if up else ("rjeđe", "less")
+    if skok:
+        v = ("više", "more") if up else ("manje", "fewer")
+    if lag == 0:
+        c, hr, en = "isti", "Kad na meme platformama poraste promet, tokeni isti dan {v} rastu.", \
+            "When trading on the meme platforms grows, tokens rise {v} often the same day."
+        if skok:
+            hr, en = "Kad na meme platformama poraste promet, isti dan je {v} naglih skokova tokena.", \
+                "When trading on the meme platforms grows, there are {v} sharp token jumps the same day."
+    elif lag > 0:
+        c, hr, en = "prije", "{kad} nakon što promet na meme platformama poraste, tokeni {v} rastu.", \
+            "{kad} after trading on the meme platforms grows, tokens rise {v} often."
+        if skok:
+            hr, en = "{kad} nakon što promet na meme platformama poraste, {v} je naglih skokova tokena.", \
+                "{kad} after trading on the meme platforms grows, there are {v} sharp token jumps."
+    else:   # never "only after": the same day can be linked too
+        c, hr, en = "poslije", "Promet na meme platformama češće raste nakon što tokeni {v}.", \
+            "Trading on the meme platforms grows more often after tokens {v}."
+        if skok:
+            hr, en = "Promet na meme platformama češće raste nakon dana s {v} naglih skokova tokena.", \
+                "Trading on the meme platforms grows more often after days with {v} sharp token jumps."
+        else:
+            v = ("porastu", "rise") if up else ("padnu", "fall")
+    return Z.S("volumen_" + c, hr, en, Z.razina(part[k]["stanje"]), len(part), int(part[k].get("n") or 0), v=v,
+               kad=("Dan" if lag == 1 else f"{lag} dana", "A day" if lag == 1 else f"{lag} days"))
+
+
+BOJA_DAN = {"zeleno": ("raste", "rises"), "crveno": ("pada", "falls"), "zuto": ("miruje", "stands still")}
+
+
+def recenica_skokovi(res, now):
+    part = ((res or {}).get("veze") or {}).get("skok_boja") or {}
+    if Z.staro(_do(res), now) or not part:
+        return Z.staro(_do(res), now) or Z.S("ceka", *CEKA)
+    k = _nadeno(part)
+    if k:
+        b, x = k.rsplit(":", 1)[1], part[k]
+        up, st = x["stanje"].endswith("+"), x.get("strane")
+        r = x.get("r") or 0
+        kol = max(1, round(100 * abs(r)))
+        return Z.S("skokovi_veza", "Tokeni su {v} naglo rasli u danima kad Bitcoin {b}: skokova je bilo oko {kol} % {w} nego u ostalim "
+                   "danima." if r else "Tokeni su {v} naglo rasli u danima kad Bitcoin {b}.",
+                   "Tokens jumped {v} often on days when Bitcoin {b}: about {kol}% {w} jumps than on other days." if r else
+                   "Tokens jumped {v} often on days when Bitcoin {b}.", Z.razina(x["stanje"]), len(part),
+                   (int(st[0]), int(sum(st))) if st else int(x.get("n") or 0), v=("češće" if up else "rjeđe", "more" if up else "less"),
+                   w=("više" if up else "manje", "more" if up else "fewer"), b=BOJA_DAN[b], kol=kol)
+    malo = [b for b in ("zeleno", "crveno") if Z.razina((part.get("skok_boja:" + b) or {}).get("stanje")) in (None, "premalo")]
+    if len(malo) == 2:
+        return Z.S("skokovi_malo", "Još ne znamo ovise li skokovi o tome raste li Bitcoin ili pada: takvih je dana premalo.",
+                   "We do not know yet whether jumps depend on Bitcoin rising or falling: there are too few such days.")
+    if malo:   # one side cannot be judged: no answer for both
+        return Z.S("skokovi_dio", "Za dane kad Bitcoin {a} još imamo premalo podataka. U danima kad {b} broj skokova nije jasno drukčiji "
+                   "nego inače.", "For days when Bitcoin {a} we still have too little data. On days when it {b} the number of jumps is "
+                   "not clearly different.", "nema", a=BOJA_DAN[malo[0]], b=BOJA_DAN["crveno" if malo[0] == "zeleno" else "zeleno"])
+    c = part.get("skok_boja:crveno") or {}
+    h = [(c.get(x) or {}).get("r") or 0 for x in ("stariji", "noviji")]
+    if (c.get("r") or 0) >= Z.MIN_RAZLIKA and min(h) > 0:
+        s = Z.S("skokovi_malo_vise", "U danima kad Bitcoin pada zabilježili smo malo više skokova, ali razlika je premala da bi "
+                "nešto značila.", "On days when Bitcoin falls we recorded slightly more jumps, but the difference is too small "
+                "to mean anything.", "nema")
+    else:
+        s = Z.S("skokovi_nema", "Skokovi ne ovise vidljivo o tome raste li Bitcoin ili pada.",
+                "Jumps do not visibly depend on whether Bitcoin rises or falls.", "nema")
+    return _bez_veze(s, part, now)
+
+
+KUPNJE = {"samo_zeleno": ("Kupnje dok Bitcoin raste", "Purchases while Bitcoin rose"),
+          "bez_straha": ("Kupnje dok nema straha", "Purchases without fear on the market")}
+# the end of the sentence after "In k of n measurements purchases ..."
+PRAVILO_T = {
+    "manji_gubitak": ("gubile su manje od ostalih, ali su i dalje bile u gubitku.", "lost less than the others, but still lost."),
+    "dijelom_gubitak": ("prošle su bolje od ostalih, ali dio njih je i dalje bio u gubitku.",
+                        "did better than the others, but some of them still lost."),
+    "da": ("prošle su bolje od ostalih i bile u plusu nakon troška. To može prestati.",
+           "did better than the others and were in profit after costs. That can stop."),
+    "mozda": ("prošle su bolje od ostalih, ali još ne znamo jesu li sigurno u plusu.",
+              "did better than the others, but we do not know yet whether they are surely in profit."),
+    "losije": ("prošle su lošije od ostalih.", "did worse than the others."),
+    "isto": ("{k} nisu prošle jasno bolje ni lošije od ostalih.", "{k} did neither clearly better nor clearly worse than the others."),
+    "ne_slazu": ("Nema jasnog odgovora: naša se mjerenja ne slažu.", "There is no clear answer: our measurements disagree."),
+}
+
+
+def _pravilo_tekst(code, k, n, name):
+    """One result of T.ishod in words, always with how many of the measurements say it."""
+    t, kup = PRAVILO_T[code], KUPNJE[name]
+    if code in ("isto", "ne_slazu"):
+        return Z.S("pravilo_" + code, *t, k=kup)
+    kup = kup[0][0].lower() + kup[0][1:], kup[1][0].lower() + kup[1][1:]
+    a, z = ("U {k} od {n} mjerenja {kup} ", "In {k} of {n} measurements, {kup} "), ("", "")
+    if n == 1:
+        a = "U jedinom mjerenju koje imamo {kup} ", "In the only measurement we have, {kup} "
+    elif k == n:
+        a = "U svim mjerenjima ({n}) {kup} ", "In all {n} measurements, {kup} "
+    elif 2 * k < n:
+        a = "Većina mjerenja ne pokazuje jasnu razliku. U {k} od {n} {kup} ", "Most measurements show no clear difference. In {k} of {n}, {kup} "
+    elif code != "da":      # "da" counts only the ones in profit, the others may be better too
+        z = " U ostalima nema jasne razlike.", " The others show no clear difference."
+    return Z.S("pravilo_" + code, a[0] + t[0] + z[0], a[1] + t[1] + z[1], k=k, n=n, kup=kup)
+
+
+def _kupnje_dani(res, name):
+    """(most different days with such purchases in one measurement, their share of all the compared purchases, how many were
+    compared). The share is None without a purchase to compare."""
+    dana = moje = sve = 0
+    for a in T.pravilo(res).values():
+        f = ((a.get("oos") or {}).get("filtri") or {}).get(name) or {}
+        n = lambda *ks: sum((f.get(k) or {}).get("n") or 0 for k in ks)   # noqa: E731
+        dana = max(dana, sum((f.get(k) or {}).get("dana") or 0 for k in ("train", "test")))   # the two parts share no day
+        moje += n("train", "test")
+        sve += n("train", "test", "train_ostalo", "test_ostalo")
+    return dana, (moje / sve if sve else None), sve
+
+
+def recenica_pravilo(res, name, now):
+    """One question of T.PITANJA. Under MIN_STRANA different days there is no answer, whatever the averages say."""
+    if Z.staro(_do(res), now):
+        return Z.staro(_do(res), now)
+    d, udio, sve = _kupnje_dani(res, name)
+    (code, k, n), need = T.ishod(res, name), Z.MIN_STRANA
+    if code != "ne_znamo" and d >= need:
+        return _pravilo_tekst(code, k, n, name)
+    if name == "bez_straha" and sve >= Z.MIN_N and udio <= 0.1:
+        return Z.S("pravilo_bez_usporedbe", "Pomaže li čekanje dok vlada strah, ne znamo: gotovo sve kupnje koje mjerimo bile su "
+                   "upravo tada.", "We do not know whether waiting in fear helps: almost all the purchases we measure were made "
+                   "then.")
+    pit = {"samo_zeleno": ("Isplati li se kupovati samo kad Bitcoin raste, još ne znamo: ",
+                           "We do not know yet whether buying only when Bitcoin rises pays: "),
+           "bez_straha": ("Pomaže li čekanje dok vlada strah, još ne znamo: ",
+                          "We do not know yet whether waiting in fear helps: ")}[name]
+    if sve and d < need:
+        return Z.S("pravilo_malo", pit[0] + "takvih je dana s kupnjom bilo {d}, a treba ih barem {m}.",
+                   pit[1] + "there {w} {d} such {x} with a purchase, we need at least {m}.", d=d, m=need,
+                   w=("", "was" if d == 1 else "were"), x=("", "day" if d == 1 else "days"))
+    return Z.S("pravilo_malo_kupnji", pit[0] + "premalo je kupnji za usporedbu.", pit[1] + "there are too few purchases to compare.")
+
+
+# ---------- the blocks -----------------------------------------------------------------------------------------------------
+
+def _follow_html(con, res, now):
+    s = (res or {}).get("slijede") or {}
+    head = "<h2>Prate li tokeni tržište?</h2>"
     if not s.get("dovoljno"):
-        return head + '<div class=card>Nedovoljno podataka.</div>'
-    grid = (f'<div class=grid><div class=stat><div class=v>{_f(s["corr_med"], 2)}</div><div class=l>medijan korelacije '
-            f's BTC-om (n={s["tokena"]})</div></div><div class=stat><div class=v>{s["prate"]}</div><div class=l>tokena s '
-            f'korelacijom barem {_f(T.FOLLOW_CORR, 1)}</div></div><div class=stat><div class=v>{_f(s["beta_med"], 2)}'
-            f'</div><div class=l>medijan bete</div></div><div class=stat><div class=v>{_pc(s["isti_smjer_med"], 0, False)}'
-            f'</div><div class=l>dana u smjeru BTC-a (medijan)</div></div><div class=stat><div class=v>{s["protiv"]}</div>'
-            f'<div class=l>tokena često protiv tržišta</div></div></div>')
-    cols = ["Token", ("Dana", "n"), ("Korelacija", "n"), ("Beta", "n"), ("Korelacija 30 d", "n"), ("U smjeru BTC-a", "n"),
-            ("Protiv", "n"), ("Uz tržište", "n")]
+        return head + Z.blok(recenica_prate(res, now))
+    cols = ["Token", ("Dana", "n"), ("Isti smjer kao Bitcoin", "n"), ("Naglo suprotno", "n"), ("Naglo zajedno", "n")]
     rows = _rows(con, "SELECT token, symbol, n, corr, beta, corr30, isti_smjer, protiv, uz, protiv_udio, oznaka FROM "
                       "trziste_tok ORDER BY oznaka DESC, protiv_udio DESC")
     from kvaliteta import zdravlje   # 24.12.: a token that did not pass our check is on no list; the figures above keep it
@@ -273,122 +491,130 @@ def _follow_html(con, res):
     def r_(r):
         sym = esc(r[1] or r[0][:6])
         return [f'<a href="/token/{esc(r[0])}" translate=no>{sym}</a>' + (' <span class=tz-flag>⚑</span>' if r[10] else ""),
-                _cell_num(r[2]), _cell_num(r[3], 2), _cell_num(r[4], 2), _cell_num(r[5], 2), (_pc(r[6], 0, False), r[6] or 0, "n"),
-                (f"{r[7]} ({_pc(r[9], 0, False)})", r[9] or 0, "n"), _cell_num(r[8])]
-    flagged = [r for r in rows if r[10]]
-    out = head + grid
-    out += ("<p class=mut>⚑ " + esc(T.WORDING) + "</p>")
-    if flagged:
-        out += lead(f"Tokeni koji se snažno kreću protiv BTC-a barem jednako često kao s njim ({len(flagged)}).")
-        out += table(cols, [r_(r) for r in flagged[:30]])
-    out += ("<div class=tz-tbl><details><summary>Svi tokeni (" + str(len(rows)) + ")</summary>"
-            + lead("Protiv = snažan rast na crveni dan ili snažan pad na zeleni dan (barem 2 puta veći od tokenove "
-                   "tipične dnevne promjene).") + table(cols, [r_(r) for r in rows], limit=300) + "</details></div>")
+                _cell_num(r[2]), (_pc(r[6], 0, False), r[6] or 0, "n"), _cell_num(r[7]), _cell_num(r[8])]
+    out = table(cols, [r_(r) for r in rows], limit=300)
+    out += "<p class=mut>Naglo: dan s barem dvostruko većom promjenom nego što je za taj token uobičajeno.</p>"
     if lose:
         out += f"<p class=mut>Bez tokena koji nisu prošli našu provjeru: {len(lose)}.</p>"
-    return out
+    return head + Z.tekst(recenica_prate(res, now)) + Z.blok(recenica_protiv(res, now), out)
 
 
-def _events_html(res):
+def _events_html(res, now):
     ev = (res or {}).get("dogadaji") or {}
-    out = "<h2>Kad se događaju skokovi, a kad padovi?</h2>" + lead(
-        f"Svaki skok i pad midcap liste u zadnjih {T.EVENT_D} dana s bojom BTC-a, strahom i pohlepom i trendom "
-        "volumena na dan kad je počeo; broj je preračunat na 100 token-dana u tom stanju, da se vidi koliko je "
-        "stanje stvarno češće, a ne samo duže.")
-    out += f'<p class=mut>Skokovi: {esc((res or {}).get("skokovi_izvor") or "–")}. Padovi: iz dnevnih svijeća, isto pravilo ' \
-           "u suprotnom smjeru (pad barem 33 % u danu ili 50 % u 3 dana).</p>"
-    cols = ["Stanje", ("Token-dana", "n"), ("Skokova", "n"), ("Skokova na 100", "n"), ("Medijan skoka", "n"),
-            ("Padova", "n"), ("Padova na 100", "n"), ("Medijan pada", "n")]
-
-    def rows_of(dim, tier="svi"):
-        return [[esc(_state_hr(dim, r["stanje"])), _cell_num(r["token_dana"]), _cell_num(r["skokova"]),
-                 _cell_num(r["skok_na_100"], 2), _cell_pct(r["skok_med"], 0), _cell_num(r["padova"]),
-                 _cell_num(r["pad_na_100"], 2), _cell_pct(r["pad_med"], 0)]
-                for r in ev.get(dim) or [] if r["tier"] == tier and (r["token_dana"] or r["skokova"] or r["padova"])]
+    out = "<h2>Kad se događaju skokovi, a kad padovi?</h2>"
     if not ev.get("boja"):
         return out + '<div class=card>Nedovoljno podataka.</div>'
-    out += "<h3>Po boji BTC-a na dan početka</h3>" + table(cols, rows_of("boja"))
-    det = ""
-    for dim, title in (("boja_prije", "Po boji BTC-a dan prije"), ("fng_klasa", "Po strahu i pohlepi"),
+    veze = ((res or {}).get("veze") or {}).get("skok_boja") or {}
+    cols = ["Stanje", ("Skokova", "n"), ("Obični skok", "n"), ("Padova", "n"), ("Obični pad", "n")]
+
+    def rows_of(dim, tier="svi", razl=False):
+        """No jumps "per 100": those totals mostly say WHEN a state was common (more tokens and more jumps lately)."""
+        o = []
+        for r in ev.get(dim) or []:
+            if r["tier"] == tier and (r["token_dana"] or r["skokova"] or r["padova"]):
+                x = (veze.get("skok_boja:" + str(r["stanje"])) or {}).get("r")
+                o.append([esc(BOJA_KRATKO.get(r["stanje"]) if dim.startswith("boja") and r["stanje"] in BOJA_KRATKO else
+                              _state_hr(dim, r["stanje"])), _cell_num(r["skokova"])]
+                         + ([_cell_pct(x, 0)] if razl else [])
+                         + [_cell_pct(r["skok_med"], 0), _cell_num(r["padova"]), _cell_pct(r["pad_med"], 0)])
+        return o
+    det = (f"<p>Skokovi i padovi u zadnjih {T.EVENT_D} dana. Više ili manje: koliko je skokova bilo u takvim danima prema "
+           "ostalim danima iz istih 30 dana.</p>" + "<h3>Po kretanju Bitcoina na dan početka</h3>"
+           + table(cols[:2] + [("Više ili manje", "n")] + cols[2:], rows_of("boja", razl=True)))
+    for dim, title in (("boja_prije", "Po kretanju Bitcoina dan prije"), ("fng_klasa", "Po strahu i pohlepi"),
                        ("fng_klasa_prije", "Po strahu i pohlepi dan prije"), ("vol_trend", "Po trendu volumena platformi"),
                        ("vol_trend_prije", "Po trendu volumena dan prije")):
         det += f"<h3>{title}</h3>" + table(cols, rows_of(dim))
     for tier in T.TIERS:
-        det += f"<h3>Po boji BTC-a, tokeni {tier} $</h3>" + table(cols, rows_of("boja", tier))
+        det += f"<h3>Po kretanju Bitcoina, tokeni {tier} $</h3>" + table(cols, rows_of("boja", tier))
         det += f"<h3>Po strahu i pohlepi, tokeni {tier} $</h3>" + table(cols, rows_of("fng_klasa", tier))
-    return out + f"<div class=tz-tbl><details><summary>Više tablica (dan prije, strah i pohlepa, volumen, po veličini)</summary>{det}</details></div>"
+    det += (f'<p class=mut>Skokovi: {esc((res or {}).get("skokovi_izvor") or "–")}. Padovi: iz dnevnih svijeća, isto pravilo '
+            "u suprotnom smjeru (pad barem 33 % u danu ili 50 % u 3 dana).</p>")
+    return out + Z.blok(recenica_skokovi(res, now), det)
 
 
-def _rule_html(res):
-    pr = (res or {}).get("pravilo") or {}
-    out = "<h2>Bi li mirovanje u strahu i kupnja kad BTC krene gore popravili rezultat?</h2>" + lead(
-        "Postojeći ulazi sa stvarnim rezultatom nakon troška (najmanje 3 % po krugu), svaki s onim što se znalo u trenutku "
-        "ulaza: boja BTC-a i trend volumena od prethodnog dana, strah i pohlepa tog dana.")
-    out += ("<p class=mut>Filtar se bira na prve dvije trećine dana, a rezultat se pokazuje na zadnjoj trećini koju "
-            f"filtar nije vidio. Interval je 90 %, po token-danima; ispod {T.MIN_TD} token-dana piše „nedovoljno podataka”. "
-            "Ništa od ovoga ne mijenja trgovanje.</p>")
-    if not pr:
-        return out + '<div class=card>Nedovoljno podataka.</div>'
-    sc = ["Stanje pri ulazu", ("Ulaza", "n"), ("Token-dana", "n"), ("Prosjek po ulazu", "n"), ("Interval 90 %", "n"),
-          ("Pogodak", "n")]
-    fc = ["Filtar", ("Ranije: prosjek", "n"), ("Ranije: token-dana", "n"), ("Kasnije: prosjek", "n"),
-          ("Kasnije: interval", "n"), ("Kasnije: token-dana", "n"), ("Miče ulaza", "n")]
-    for name in ("replay", "sjena", "demo", "novcanici"):
-        a = pr.get(name)
-        if not a:
+RULE_NASLOV = "Isplati li se čekati bolji trenutak?"
+RULE_LEAD = "Usporedili smo naše prijašnje kupnje, nakon troška. Ništa od ovoga ne mijenja trgovanje i nije savjet."
+RULE_STARO = "Ovaj se izračun upravo popravlja. Nove brojke stižu za nekoliko sati."
+# question -> (its words, the column of the entries it keeps, the column of the others)
+PITANJA_HR = {"samo_zeleno": ("Isplati li se kupovati samo kad Bitcoin raste?", "Kad Bitcoin raste", "Ostali dani"),
+              "bez_straha": ("Isplati li se čekati da strah prođe?", "Kad nema straha", "Kad je strah")}
+SET_KRATKO = {"replay": "Test na starim cijenama", "sjena": "Zamišljene kupnje", "demo": "Demo račun",
+              "novcanici": "Praćenje novčanika"}
+PRESUDA_HR = {"isplati": "bolje i u plusu", "bolje": "bolje, ali ne i sigurno u plusu", "manji_gubitak": "manji gubitak",
+              "losije": "lošije", "nejasno": "nema jasne razlike"}
+FILTRI_HR = {"bez_ekstremnog_straha": "bez dana velikog straha", "bez_straha": "samo kad nema straha",
+             "samo_zeleno": "samo kad Bitcoin raste", "prvi_zeleni": "samo prvi dan kad Bitcoin krene gore",
+             "zeleno_bez_straha": "Bitcoin raste i nema straha", "zeleno_bez_ekstremnog": "Bitcoin raste i nema velikog straha"}
+VOL_KRATKO = {"raste": "meme trgovanje raste", "ravno": "meme trgovanje miruje", "pada": "meme trgovanje pada"}
+BOJA_KRATKO = {"zeleno": "Bitcoin raste", "zuto": "Bitcoin miruje", "crveno": "Bitcoin pada"}
+
+
+def _pitanje_html(res, name, now):
+    """One question with its sentence."""
+    return f"<h3>{esc(PITANJA_HR[name][0])}</h3>" + Z.tekst(recenica_pravilo(res, name, now))
+
+
+def _pitanje_tablica(res, name):
+    """The measurements of one question that have enough data: the later days only."""
+    q, da, ne = PITANJA_HR[name]
+    rows = []
+    for k in SET_KRATKO:
+        f = (((T.pravilo(res).get(k) or {}).get("oos") or {}).get("filtri") or {}).get(name) or {}
+        if f.get("presuda") in PRESUDA_HR:
+            rows.append([esc(SET_KRATKO[k]), _cell_pct(f["test"]["mean"]), _cell_pct(f["test_ostalo"]["mean"]),
+                         esc(PRESUDA_HR[f["presuda"]])])
+    return f"<h3>{esc(q)}</h3>" + table(["Izvor", (da, "n"), (ne, "n"), "Zaključak"], rows) if rows else ""
+
+
+def _filtri_html(o):
+    """The pre-declared filters of one measurement: the choice on the earlier days, its result on the later ones."""
+    if not o.get("split"):
+        return "<p>Premalo dana za podjelu na ranije i kasnije.</p>"
+    b, name = o["base"], o.get("odabran")
+    msg = ("✓ je pravilo koje je bilo najbolje na ranijim danima. Pošten ispit je samo njegov rezultat na kasnijim danima."
+           if name else "Na ranijim danima nijedno pravilo nije bilo bolje od kupovanja uvijek.")
+    cell = lambda s: _cell_pct(s["mean"]) if s["dovoljno"] else (PREMALO, -1e18, "n")  # noqa: E731
+    rows = [["kupovati uvijek", cell(o["base_train"]), cell(b), _cell_num(0)]]
+    rows += [[esc(FILTRI_HR[f]) + (" ✓" if f == name else ""), cell(v["train"]), cell(v["test"]),
+              _cell_num(v["maknuto"])] for f, v in o["filtri"].items()]
+    return (f"<p>{esc(msg)}</p>"
+            + table(["Kad kupiti", ("Raniji dani", "n"), ("Kasniji dani", "n"), ("Preskočenih kupnji", "n")], rows))
+
+
+def _rule_html(res, now):
+    """25.12. (vlasnik: "Ovo mi je jako nejasno"): two questions with one sentence each, everything else closed."""
+    head = f"<h2>{RULE_NASLOV}</h2>" + lead(RULE_LEAD)
+    pr = T.pravilo(res)
+    if not pr:   # nothing yet, or a result of the old statistic: its numbers are not shown
+        return head + f'<div class=card>{RULE_STARO if (res or {}).get("pravilo") else "Nedovoljno podataka."}</div>'
+    out = head + "".join(_pitanje_html(res, name, now) for name in T.PITANJA)
+    cols = ["Tržište pri kupnji", ("Kupnji", "n"), ("Prosjek", "n"), ("Vjerojatni raspon", "n"), ("U plusu", "n")]
+    det = ("<p>Stupac Kupnji broji sve kupnje. U ostalim stupcima više kupnji istog tokena u istom danu vrijedi kao jedna. "
+           "Vjerojatni raspon je približan: pokazuje koliko prosjek može biti slučajan. Gledamo "
+           "samo ono što se znalo u trenutku kupnje.</p>"
+           "<p>Pravilo biramo na ranijim danima, a provjeravamo na kasnijim danima, koje pri izboru nismo gledali. "
+           "Tablice po pitanjima pokazuju samo kasnije dane.</p>" + "".join(_pitanje_tablica(res, name) for name in T.PITANJA))
+    cut = sum(a["svi"]["odrezano"] for a in pr.values())
+    if cut:
+        det += (f"<p>Dobitak veći od {_pc(T.RET_CAP, 0, False)} najčešće je pogrešna cijena, pa ga brojimo kao "
+                f"{_pc(T.RET_CAP, 0, False)}. Takvih kupnji: {_f(cut)}.</p>")
+    for k, title in SET_KRATKO.items():
+        a = pr.get(k)
+        if not a or not a["svi"]["n"]:
             continue
-        s, o = a["svi"], a["oos"]
-        out += f"<h3>{esc(T.SET_HR[name][:1].upper() + T.SET_HR[name][1:])}</h3>"
-        if not s["n"]:
-            out += '<p class=mut>Nema ulaza.</p>'
-            continue
-        b = o.get("base") or {}
-        if o.get("odabran"):
-            t = o["odabran_test"]
-            msg = (f"Na ranijim danima najbolji je bio filtar „{T.FILTERS[o['odabran']][0]}”. Na kasnijim danima: "
-                   + (f"{_pc(t['mean'])} po ulazu (n={t['n']}, {t['k']} token-dana) prema {_pc(b.get('mean'))} bez filtra "
-                      f"(n={b.get('n')}); filtar miče {o['filtri'][o['odabran']]['maknuto']} od {b.get('n')} ulaza."
-                      if t.get("dovoljno") else f"nedovoljno podataka ({t['k']} token-dana nakon filtra)."))
-        elif o.get("split"):
-            msg = ("Nijedan filtar nije bio bolji od ulaženja uvijek na ranijim danima"
-                   + (f"; bez filtra na kasnijim danima {_pc(b.get('mean'))} po ulazu (n={b.get('n')})." if b.get("n") else "."))
-        else:
-            msg = "Nedovoljno podataka za podjelu na ranije i kasnije dane."
-        if not s.get("dovoljno"):
-            msg = f"Nedovoljno podataka ({s['k']} token-dana ukupno). " + msg
-        out += f'<div class=card>{esc(msg)}</div>'
-        out += table(sc, [[esc("svi ulazi")] + _stats_cells(s)]
-                     + [[esc("BTC " + _state_hr("boja", k))] + _stats_cells(v) for k, v in a["po_stanju"]["boja"].items()])
-        det = "<h3>Po strahu i pohlepi</h3>" + table(sc, [[esc(_state_hr("fng", k))] + _stats_cells(v)
-                                                           for k, v in a["po_stanju"]["fng_klasa"].items()])
-        det += "<h3>Po trendu volumena platformi</h3>" + table(sc, [[esc(_state_hr("vol", k))] + _stats_cells(v)
-                                                                    for k, v in a["po_stanju"]["vol_trend"].items()])
-        det += "<h3>BTC i strah zajedno</h3>" + table(sc, [[esc(_state_hr("zajedno", k) if k != "nepoznato" else k)]
-                                                           + _stats_cells(v)
-                                                           for k, v in a["po_stanju"]["zajedno"].items()])
-        frows = []
-        for f, v in (o.get("filtri") or {}).items():
-            te = v["test"]
-            frows.append([esc(T.FILTERS[f][0]) + (" ✓" if f == o.get("odabran") else ""), _cell_pct(v["train"]["mean"]),
-                          _cell_num(v["train"]["k"]),
-                          (_pc(te["mean"]) + ("" if te["dovoljno"] else ' <span class=mut>(nedovoljno)</span>'),
-                           te["mean"] if te["mean"] is not None else -1e18, "n"),
-                          (f"{_pc(te['lo'])} do {_pc(te['hi'])}" if te.get("lo") is not None else "–", te.get("lo") or -1e18,
-                           "n"), _cell_num(te["k"]), (f"{v['maknuto']} ({_pc(v['maknuto_udio'], 0, False)})",
-                                                      v["maknuto"], "n")])
-        if o.get("split"):
-            det += (f"<h3>Filtri: ranije {o['train_dana']} dana, kasnije {o['test_dana']} dana (od {_day(o['split'])})</h3>"
-                    + lead("✓ je filtar odabran na ranijim danima; samo njegov kasniji broj je pošten test.")
-                    + table(fc, frows))
-        out += f"<div class=tz-tbl><details><summary>Detalji: strah i pohlepa, volumen, svi filtri</summary>{det}</details></div>"
-    return out
+        ps = a["po_stanju"]
+        rows = [["sve kupnje"] + _stats_cells(a["svi"])]
+        for dim, words in (("boja", BOJA_KRATKO), ("fng_klasa", {v: f"raspoloženje: {h}" for v, h in T.FNG_HR.items()}),
+                           ("vol_trend", VOL_KRATKO)):
+            rows += [[esc(words[v])] + _stats_cells(ps[dim][v]) for v in words if v in ps[dim]]
+        det += f"<h3>{esc(title)}</h3>" + table(cols, rows) + _filtri_html(a["oos"])
+    return out + Z.blok(None, det)
 
 
-def _lead_html(res):
+def _lead_html(res, now):
     v = (res or {}).get("vodi") or {}
-    out = "<h2>Volumen meme platformi i rast</h2>" + lead(
-        "Korelacija dnevne promjene volumena (pump.fun, PumpSwap, LaunchLab, Meteora DBC) s brojem skokova i s "
-        "medijanom dnevne promjene midcap tokena isti dan i do 3 dana prije ili poslije.")
+    out = "<h2>Volumen meme platformi i rast</h2>"
     if not v.get("n"):
         return out + '<div class=card>Nedovoljno podataka.</div>'
     rows = []
@@ -396,8 +622,10 @@ def _lead_html(res):
         k = str(lag)
         name = ("isti dan" if lag == 0 else f"volumen {lag} d prije" if lag > 0 else f"volumen {-lag} d poslije")
         rows.append([esc(name), _cell_num(v["skokovi"].get(k), 2), _cell_num(v["povrat"].get(k), 2)])
-    return out + table(["Pomak", ("Sa skokovima", "n"), ("S promjenom midcapova", "n")], rows) + \
-        f'<p class=mut>n={v["n"]} dana. +1 = uvijek zajedno, 0 = nema veze, −1 = suprotno.</p>'
+    return out + Z.blok(recenica_volumen(res, now), table(
+        ["Pomak", ("Broj skokova", "n"), ("Obična promjena cijene", "n")], rows)
+        + f'<p class=mut>Koliko se dnevna promjena volumena (pump.fun, PumpSwap, LaunchLab, Meteora DBC) poklapa s tokenima '
+          f'koje pratimo, u {v["n"]} dana. +1 = uvijek zajedno, 0 = nema veze, −1 = suprotno.</p>')
 
 
 # ---------- the page -----------------------------------------------------------------------------------------------------
@@ -415,8 +643,8 @@ def _load(now):
 
 
 def analiza(qs, now=None):
-    """The friends' analysis "Tržište i tokeni" (the whole page until 14.12.; now the closed last block of the page,
-    see blok). 14.12. (val 2, spoji-trziste): renamed from page; its range links carry the block's anchor."""
+    """The friends' analysis "Tržište i tokeni" (the whole page until 14.12., a closed block of it until 25.12., now the view
+    ?v=analiza, see blok); its range links carry the chart's anchor."""
     import time
     now = now or time.time()
     try:
@@ -424,28 +652,24 @@ def analiza(qs, now=None):
     except (TypeError, ValueError):
         n_days = 90
     n_days = n_days if n_days in RANGES else 90
-    head = (CSS + "<h1>Tržište i tokeni</h1><p class=mut>BTC, strah i pohlepa i volumen meme platformi na jednoj "
-            "vremenskoj crti, uz skokove i padove tokena koje pratimo. " + esc(T.RULE_HR) + "</p>")
+    head = (CSS + "<h1>Tržište i tokeni</h1><p class=mut>Prate li tokeni koje pratimo Bitcoin, strah i pohlepu i promet na meme "
+            "platformama.</p>")
     con, res, days = _load(now)
     try:
         if con is None or not days:
             return "Tržište i tokeni", head + ('<div class=empty>Još nema izračuna. Posao ga radi sam nekoliko puta '
                                                'dnevno.</div>') + _foot()
-        ans = T.answers(res or {})
-        body = [head, '<div class=tz-ans>'
-                + f'<div class=card><b>Prate li tokeni tržište?</b>{esc(ans["slijede"])}</div>'
-                + f'<div class=card><b>Kad se događaju skokovi, a kad padovi?</b>{esc(ans["kada"])}</div>'
-                + f'<div class=card><b>Bi li mirovanje u strahu i kupnja kad BTC krene gore popravili rezultat?</b>'
-                  f'{esc(ans["pravilo"])}</div></div>']
-        seg = '<nav class=tz-seg aria-label="Raspon">' + "".join(
-            f'<a href="/trziste?d={r}#{ANCHOR}"{" class=on" if r == n_days else ""}>{r} dana</a>' for r in RANGES) + "</nav>"
-        since = int(now) // D * D - n_days * D
-        body.append("<h2>Vremenska crta</h2>" + seg + timeline(con, days, n_days, now, events=_events_per_day(res, since)))
+        # 25.12.: every block opens with its sentence and its numbers are closed; the chart last (its links lead to #crta)
+        body = [head]
         if res:
-            body.append(_follow_html(con, res))
-            body.append(_events_html(res))
-            body.append(_rule_html(res))
-            body.append(_lead_html(res))
+            body += [_follow_html(con, res, now), _events_html(res, now), _rule_html(res, now), _lead_html(res, now)]
+        seg = '<nav class=tz-seg aria-label="Raspon">' + "".join(
+            f'<a href="/trziste?d={r}#{CRTA}"{" class=on" if r == n_days else ""}>{r} dana</a>' for r in RANGES) + "</nav>"
+        since = int(now) // D * D - n_days * D
+        body.append(f"<h2 id={CRTA}>Vremenska crta</h2>" + seg
+                    + timeline(con, days, n_days, now, events=_events_per_day(res, since))
+                    + f"<p class=mut>{esc(T.RULE_HR)}</p>")
+        if res:
             body.append(f'<p class=mut>Izračunato {esc(R.ago(res["ts"], now))}.</p>')
         body.append(_foot())
         return "Tržište i tokeni", "".join(body)
@@ -454,51 +678,83 @@ def analiza(qs, now=None):
             con.close()
 
 
-# 14.12. (val 2, spoji-trziste): the page "Tržište" opens with the market's state (one card and one chart, the same
-# stored data the public macro page reads, ui/makrosit.app_block) and keeps the friends' analysis as its closed last
-# block. The block carries class pri-only: run_ui cuts it out of the copy a basic user gets (ui/admstrip, before the
-# translation), and admstrip drops everything up to the end of the document when an element is unbalanced, so the
-# block must stay the LAST element of the page body.
+# 25.12.: the views of /trziste. "" is Sada (the plain address); the others are ?v=. The friends' analysis carries class
+# pri-only: run_ui sends a basic user who asks for it back to /trziste and cuts pri-only elements out of the copy he gets
+# (ui/admstrip, before the translation). admstrip drops everything up to the end of the document when an element is
+# unbalanced, so such an element must stay the LAST one of the page body.
+VIEWS = ("", "top30", "makro", "vijesti", "analiza")
 ANCHOR = "trziste-tokeni"
-BLOK_NASLOV = "Tržište i tokeni: prate li tokeni tržište"
+CRTA = "crta"                  # the chart inside the analysis: its range links stay on it
 NASLOV = "Kripto tržište"      # 25.12. (vlasnik): was "Tržište"; the menu item keeps its short name
 PRAZNO = "Podaci o tržištu se još skupljaju."
-_H1 = re.compile(r"(?s)<h1>.*?</h1>")
+# the last line of Sada, friends and above only. An old address /trziste#trziste-tokeni goes to the view from here: a basic
+# user's copy has neither the line nor the script, else the two redirects would send him in a circle (a 303 keeps the #)
+NA_ANALIZU = (f'<p class="ms-hint pri-only r-pri" id="{ANCHOR}"><a class="ms-acc" href="/trziste?v=analiza">'
+              f'Tržište i tokeni: prate li tokeni tržište</a><script>if(location.hash==="#{ANCHOR}")location.replace("/trziste?v=analiza#{ANCHOR}")'
+              '</script></p>')
+
+
+def kanon(qs):
+    """What page() reads of the address, as [(key, value)] in one order: [] = Sada. The old ?d= (a range) and ?sve=1 (every
+    row of a table) without a view belong to the analysis; 90 days is its default. Anything else is dropped."""
+    qs = dict(qs or {})
+    v, d = qs.get("v") or "", str(qs.get("d") or "")
+    ranges = [str(r) for r in RANGES]
+    if v not in VIEWS or not v:
+        v = "analiza" if d in ranges or qs.get("sve") == "1" else ""
+    out = [("v", v)] if v else []
+    if v == "analiza":
+        out += [("d", d)] if d in ranges and d != "90" else []
+        out += [("sve", "1")] if qs.get("sve") == "1" else []
+    return out
 
 
 def blok(qs, now=None):
-    """The analysis as one closed block (open when a range was chosen: ?d=); "" when it cannot be built."""
+    """The analysis as one element only friends and above receive; "" when it cannot be built."""
     try:
-        _t, h = analiza(qs, now)
-        return (f'<details class="tz-more pri-only r-pri" id="{ANCHOR}"{" open" if (qs or {}).get("d") else ""}>'
-                f"<summary>{esc(BLOK_NASLOV)}</summary>{_H1.sub('', h, count=1)}</details>")
-    except Exception as e:  # noqa: BLE001 - the block never takes the page down
+        return f'<section class="pri-only r-pri" id="{ANCHOR}">{analiza(qs, now)[1]}</section>'
+    except Exception as e:  # noqa: BLE001
         print(f"trziste: blok: {type(e).__name__}: {e}"[:200], flush=True)
         return ""
 
 
-def page(qs=None, now=None):
-    """/trziste: the state card, the news and big dates (25.12., ui/vijestistr.py), the chart "Market now" (or a note
-    while nothing is stored), then the block."""
-    head, izmedju = f"<h1>{NASLOV}</h1>", None
+def _part(name, fn):
     try:
-        from ui import vijestistr
-        izmedju, lead = vijestistr.parts(now), vijestistr.lead_html()
-    except Exception as e:  # noqa: BLE001 - the news never take the page down
-        print(f"trziste: vijesti: {type(e).__name__}: {e}"[:200], flush=True)
-        lead = ""
-    try:
-        from ui import makrosit
-        card = makrosit.app_block(izmedju=izmedju)
-    except Exception as e:  # noqa: BLE001 - the card never takes the page down
-        print(f"trziste: kartica: {type(e).__name__}: {e}"[:200], flush=True)
-        card = ""
+        return fn()
+    except Exception as e:  # noqa: BLE001 - a part never takes the page down
+        print(f"trziste: {name}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
+def _empty(html):
+    return html or f"<div class=empty>{esc(PRAZNO)}</div>"
+
+
+def _sada(now):
+    from ui import makrosit, trzisteapp, vijestistr
+    rows = _part("retci", lambda: trzisteapp.sada(now)) or {}
+    card = _part("kartica", lambda: makrosit.app_block(izmedju=rows))
+    lead = _part("uvod", vijestistr.lead_html)
     # the two copies of the lead need the styles that come with the card
-    return NASLOV, head + ((lead + card) if card else f"<div class=empty>{esc(PRAZNO)}</div>") + blok(qs, now)
+    return ((lead + card + trzisteapp.css_sada()) if card else _empty("")) + NA_ANALIZU
+
+
+def page(qs=None, now=None):
+    """/trziste and its views: (title, body). A view that has nothing to show says so."""
+    from ui import trzisteapp, vijestistr
+    v = dict(kanon(qs)).get("v", "")
+    otvori("/trziste" + (f"?v={v}" if v else ""))
+    if v == "analiza":
+        return "Tržište i tokeni", blok(qs, now) or _empty("")
+    title, fn = {"": (NASLOV, lambda: _sada(now)),
+                 "top30": ("30 najvećih valuta", lambda: trzisteapp.top30(now)),
+                 "makro": ("Makro situacija", trzisteapp.makro),
+                 "vijesti": ("Vijesti i datumi", lambda: vijestistr.page_html(now))}[v]
+    return title, f"<h1>{title}</h1>" + _empty(_part(v or "sada", fn))
 
 
 def _foot():
-    return (f'<p class=tz-src>{esc(T.SOURCE_LINE)} Za token koji se često kreće protiv tržišta vrijedi: {esc(T.WORDING[:1].lower() + T.WORDING[1:])} '
+    return (f'<p class=tz-src>{esc(T.SOURCE_LINE)} '
             'Fear &amp; Greed: <a href="https://alternative.me/crypto/fear-and-greed-index/" rel=noopener>'
             'alternative.me</a>.</p>')
 
@@ -521,8 +777,33 @@ def _token_closes(mint):
     return {}
 
 
+def recenica_token(st, mint, day, now):
+    """Does this token go with Bitcoin: from its row of trziste_tok. day: the last day the market table holds."""
+    sym = st.get("symbol") or f"{mint[:4]}…{mint[-4:]}"
+    x = st.get("isti_smjer")
+    if Z.staro(day + D, now):
+        return Z.staro(day + D, now)
+    if x is None or (st.get("n") or 0) < Z.MIN_N:
+        return Z.S("token_malo", "Još ne znamo prati li {t} Bitcoin: imamo {n} dana, a treba ih barem {m}.",
+                   "We do not know yet whether {t} follows Bitcoin: we have {n} days, we need at least {m}.", t=sym,
+                   n=int(st.get("n") or 0), m=Z.MIN_N)
+    if Z.od100(x) >= 57:
+        hr, en = ("{t} {k} od 10 dana ide u istom smjeru kao Bitcoin.", "{t} moves the same way as Bitcoin {k} days in 10.")
+    else:
+        hr, en = "{t} uglavnom ide svojim putem.", "{t} mostly goes its own way."
+    if st.get("oznaka"):
+        hr += " Naglo krene suprotno od Bitcoina barem jednako često kao s njim."
+        en += " It makes sharp moves against Bitcoin at least as often as with it."
+    return Z.S("token", hr, en, t=sym, k=max(6, min(9, round(10 * x))))
+
+
+def _token_brojke(st):
+    return (f"U istom smjeru kao Bitcoin: {_pc(st['isti_smjer'], 0, False)} dana. Naglo suprotno od njega: {st['protiv']}. "
+            f"Naglo zajedno s njim: {st['uz']}. Izmjereno dana: {st['n']}.")
+
+
 def token_html(mint, now=None):
-    """The compact block on a token's page: two sentences and a 90-day timeline with the token's line and its own
+    """The compact block on a token's page: one sentence and, closed, a 90-day timeline with the token's line and its own
     jumps and drops; "" when nothing is computed for it."""
     import time
     now = now or time.time()
@@ -537,13 +818,9 @@ def token_html(mint, now=None):
         for d, kind in _rows(con, "SELECT day, kind FROM trziste_dog WHERE token=?", (mint,)):
             a = ev.setdefault(int(d), [0, 0])
             a[0 if kind == "skok" else 1] += 1
-        s1 = (f"Korelacija dnevnih promjena s BTC-om {_f(st['corr'], 2)} (beta {_f(st['beta'], 2)}, {st['n']} dana)"
-              + (f", zadnjih 30 dana {_f(st['corr30'], 2)}" if st.get("corr30") is not None else "")
-              + f"; u smjeru BTC-a {_pc(st['isti_smjer'], 0, False)} dana.")
-        s2 = (f"Snažno protiv tržišta {st['protiv']} od {st['obojanih']} zelenih i crvenih dana, uz tržište {st['uz']}."
-              + (" " + T.WORDING if st["oznaka"] else ""))
         fig = timeline(con, days, 90, now, token=mint, events=ev, tok_closes=_token_closes(mint))
         return (CSS + '<section><h2>Tržište i ovaj token</h2>'
-                + f'<p>{esc(s1)} {esc(s2)}</p>{fig}<p class=mut><a href="/trziste?d=90#{ANCHOR}">Tržište i tokeni</a></p></section>')
+                + Z.blok(recenica_token(st, mint, max(days), now), fig + f"<p>{esc(_token_brojke(st))}</p>")
+                + f'<p class="mut r-pri"><a href="/trziste?d=90#{ANCHOR}">Tržište i tokeni</a></p></section>')
     finally:
         con.close()

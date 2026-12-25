@@ -175,7 +175,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ui import criteria, evidence, jobs, kol, market, overview, pages, paper, radar, tokens, usage, watch  # noqa: E402
-from ui.html import SHOW_ALL, esc, page  # noqa: E402
+from ui.html import SHOW_ALL, esc, otvori, page  # noqa: E402
 from ui import pagecache  # noqa: E402
 from ui import i18n  # noqa: E402
 from ui import league  # noqa: E402
@@ -462,11 +462,15 @@ def _no_free(code, raw, gz):
 PRI_DIJELOVI = ("/trziste",)
 
 
-def _no_pri(code, raw, gz):
-    """14.12.: (code, html bytes) of a cached page without its pri-only elements (the friends' analysis on /trziste)."""
+def _dio(code, raw, gz, pri, lang):
+    """(code, html bytes) of a cached page for one group of readers: without its pri-only elements (the friends' analysis on
+    /trziste, 14.12.) unless pri, and (25.12.) without the finished copy in the other language (ui/makrosit.app_frame):
+    half the page, and every id in it once."""
     from ui import admstrip
-    body = raw if raw is not None else gzip.decompress(gz)
-    return code, admstrip.strip(body.decode("utf-8"), "pri-only").encode("utf-8")
+    body = (raw if raw is not None else gzip.decompress(gz)).decode("utf-8")
+    for cls in ("ms-app-hr" if lang == "en" else "ms-app-en",) + (() if pri else ("pri-only",)):
+        body = admstrip.strip(body, cls)
+    return code, body.encode("utf-8")
 
 
 def _no_admin(code, raw, gz):
@@ -515,6 +519,7 @@ def build(path, qs, lang="hr"):
     run it in a background thread, so the language is set here and not taken from the request)."""
     i18n.LANG.set(lang)
     SHOW_ALL.set(qs.get("sve") == "1")
+    otvori(None)
     try:
         res = route(path, qs)
         if res is None:
@@ -537,7 +542,11 @@ HEAVY = ("/pregled", "/ekipe", "/kol", "/kol/analize")
 # after a deploy); the warmer rebuilds a view while somebody is looking at it, else once an hour if its data changed
 WARM = ("/pregled", "/tokens", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=novi", "/tokens?t=skok", "/wallets",
         "/wallets?v=aktivnost", "/trziste", "/kol", "/dugorocno")
-MAIN_VIEWS = tuple(tuple(v.partition("?")[::2]) for v in WARM + ("/wallets?v=svi",))   # kept the same way, not warmed
+# kept the same way, not warmed: the views of Tržište are built when somebody opens them (25.12.; time ?v=makro on the server
+# before it goes to WARM: it reads the whole macro state in a process of its own)
+MAIN_VIEWS = tuple(tuple(v.partition("?")[::2]) for v in WARM + (
+    "/wallets?v=svi", "/market", *(f"/trziste?v={v}" for v in ("top30", "makro", "vijesti", "analiza"))))
+SVJEZE = ("/trziste?v=makro", "/trziste?v=vijesti", "/trziste?v=top30")   # never answered older than pagecache.STALE_S
 WARM_IDLE_S = int(os.environ.get("UI_WARM_IDLE_S", "3600"))
 SNAPSHOT_ONLY = ("/ekipe", "/kol", "/kol/analize")   # not warmed (180 s / 30 s of CPU), their last good build is kept on disk
 # 10.11.: /kol/analize holds what /kol built before (pairs, correlations, together): same child build and snapshot
@@ -573,7 +582,31 @@ def canon(path, query):
         pairs = [p for p in pairs if p[0] == "sve"]
     elif path == "/tokens":
         pairs = [p for p in pairs if p[0] == "sve" or (p[0] == "t" and p[1] in tokens.TAB_KEYS)]
+    elif path == "/trziste":   # 25.12.: the views; an old ?d= is the analysis
+        from ui import trziste
+        pairs = trziste.kanon(pairs)
+    elif path == "/wallets":
+        pairs = pages.kanon(pairs)
+    elif path == "/bnb/tokeni":
+        from ui import bnbmreza
+        pairs = [p for p in pairs if p[0] == "v" and p[1] in dict(bnbmreza.VIEWS) and p[1] != "mcap"][:1]
+    elif path == "/market":
+        pairs = [p for p in pairs if p == ("sve", "1")][:1]
     return urlencode(pairs)
+
+
+IZB_RE = re.compile(rb"<meta name=izb content=(\w+)>")
+
+
+def stari_izbornik(key, gz):
+    """True when a stored copy shows the menu from before a deploy. Only the light pages: /pregled and /kol cost a long child
+    build, and right after a deploy they are refreshed by the first visit or at their hour, like before."""
+    if key[0] in HEAVY:
+        return False
+    import zlib
+    from ui.html import izbornik_znak
+    m = IZB_RE.search(zlib.decompressobj(31).decompress(gz, 4096))      # it stands at the top of the page
+    return not m or m.group(1).decode() != izbornik_znak()
 
 
 def data_changed(since):
@@ -698,8 +731,9 @@ def with_age(raw, gz, ts, before, lang="hr", href="", now=None, failed=False):
                f"Ova je kopija od {at}, prije zadnje promjene u aplikaciji.")
     else:
         txt = f"Data from {at} ({ago} ago)." if en else f"Podaci od {at} (prije {ago})."
-    tail = (f'A newer page is being prepared: <a href="{esc(href)}">reload</a> in a moment.' if en else
-            f'Novija se stranica priprema: <a href="{esc(href)}">učitaj ponovno</a> za koji trenutak.')
+    a = f'<a href="{esc(href)}" onclick="location.reload();return false">'      # keeps the place on the page (its #)
+    tail = (f'A newer page is being prepared: {a}reload</a> in a moment.' if en else
+            f'Novija se stranica priprema: {a}učitaj ponovno</a> za koji trenutak.')
     if failed:
         tail = ("The last attempt to prepare a newer page failed; the app keeps trying." if en else
                 "Zadnji pokušaj da se složi novija stranica nije uspio; aplikacija pokušava ponovno.")
@@ -1632,6 +1666,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":   # the app opens on Pregled (4.11.: one page with the most important things, then Tokeni)
             return self._redirect("/pregled" + (f"?{u.query}" if u.query else ""), code=302)
         query = canon(path, u.query)
+        if (path == "/trziste" and query.startswith("v=analiza") and AUTH
+                and roles.RANK.get(self.role, 0) < roles.RANK["prijatelj"]):   # 25.12.: else an empty page (PRI_DIJELOVI)
+            return self._redirect("/trziste")
         key = (path, query, None)    # route() pages are the same for every user
         view = path + (f"?{query}" if query else "")
         qs = dict(parse_qsl(query))
@@ -1650,8 +1687,9 @@ class Handler(BaseHTTPRequestHandler):
         else:
             code, raw, gz = pagecache.get(key, lambda: build(path, qs),
                                           refresh=(lambda: build_in_child(view)) if main_page else None,
-                                          # the token page has the buy button: at most 15 minutes old, as before
-                                          max_age=pagecache.STALE_S if path.startswith("/token/") else None)
+                                          # the token page has the buy button: at most 15 minutes old, as before.
+                                          # 25.12. (review): the views of Tržište that nobody warms and notifications open
+                                          max_age=pagecache.STALE_S if path.startswith("/token/") or view in SVJEZE else None)
         # 25.12.: every copy below is made from this one page and carries its time (pagecache.derive): it is never
         # answered for a newer page, and its age is the age of the data, not of the copying
         ts = pagecache.served()[0]
@@ -1660,10 +1698,11 @@ class Handler(BaseHTTPRequestHandler):
         # 14.12. (val 2, spoji-trziste): a part for friends and above is cut out first, for every role below a friend
         # (an unknown role too: denied by default). The key carries it, so every copy made below (English, noadm,
         # noown, nofree) is this role group's own and none is served across roles.
-        if (AUTH and code == 200 and path in PRI_DIJELOVI
-                and roles.RANK.get(self.role, 0) < roles.RANK["prijatelj"]):
-            key = key + ("nopri",)
-            code, raw, gz = pagecache.derive(key, ts, lambda c=code, r=raw, g=gz: _no_pri(c, r, g))
+        # 25.12.: the same step leaves the reader his own language's copy of the blocks that are written in both
+        if code == 200 and path in PRI_DIJELOVI:
+            pri = not AUTH or roles.RANK.get(self.role, 0) >= roles.RANK["prijatelj"]
+            key = key + ("dio", "pri" if pri else "nopri", self.lang)
+            code, raw, gz = pagecache.derive(key, ts, lambda c=code, r=raw, g=gz: _dio(c, r, g, pri, self.lang))
         if self.lang != "hr" and code == 200:   # English = the (pre-rendered) Croatian page translated, as fast as it
             code, raw, gz = pagecache.derive(key + (self.lang,), ts, lambda r=raw, g=gz: english(r, g, self.lang), behind=True)
             ts = pagecache.served()[0]
@@ -2895,7 +2934,8 @@ def main(argv=None):
         print(f"gsc: {e}", flush=True)
     pagecache.views(MAIN_VIEWS)
     pagecache.warm(list(WARM), warm_build, every_s=int(os.environ.get("UI_WARM_EVERY_S", "300")),
-                   skip_fresh_s=WARM_SKIP_FRESH_S, idle_s=WARM_IDLE_S, data_changed=data_changed)   # 9.11. (audit): the skip lives in warm(), so a kept page keeps its age
+                   skip_fresh_s=WARM_SKIP_FRESH_S, idle_s=WARM_IDLE_S, data_changed=data_changed,
+                   zastarjela=stari_izbornik)   # 9.11. (audit): the skip lives in warm(), so a kept page keeps its age
     pagecache.snapshot(SNAPSHOT_ONLY)   # 9.11.: /ekipe and /kol keep their last good build on disk (served while rebuilt)
     if os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("I18N_OFF"):
         import threading

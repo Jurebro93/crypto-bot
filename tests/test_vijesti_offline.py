@@ -385,7 +385,7 @@ class Page(Base):
 
     def test_texts(self):
         self.run_()
-        hr, en = (text("".join(U.parts(NOW, self.con)[x])) for x in ("hr", "en"))
+        hr, en = (text(U.view(NOW, self.con)[x]) for x in ("hr", "en"))
         for s in ("prosječno 1,1 %, a u istom satu običnog dana 0,4 %", "rastao je 40 od 73 puta", "Američka središnja banka digla je kamatu.",
                   "Nakon 73 odluke Feda (dignuta, spuštena ili ista kamata) Bitcoin je 24 sata poslije bio viši 34 puta. To nije dovoljno da se zna smjer.",
                   "Nakon 59 takvih odluka Bitcoin je na kraju sljedećeg dana bio viši nego na kraju dana odluke 25 puta. To nije dovoljno da se zna smjer.",
@@ -414,7 +414,7 @@ class Page(Base):
         self.add("fed", "Federal Reserve issues FOMC statement", NOW - 2 * D)
         self.add("sec", "Crypto news", NOW - H)
         self.assertEqual([i["src"] for i in V.vazne(self.con, NOW)][:2], ["fed", "sec"])   # a fresh top one first
-        page = "".join(U.parts(NOW, self.con)["hr"])
+        page = U.view(NOW, self.con)["hr"]
         for a in re.findall(r"<a [^>]*href=\"https:[^>]*>", page):
             self.assertIn('target=_blank rel="noopener noreferrer nofollow"', a)
         self.assertEqual(page.count("<details"), page.count("</details>"))
@@ -445,32 +445,52 @@ class Page(Base):
     def test_old_database_and_a_failing_block(self):
         con = sqlite3.connect(":memory:")                       # no tables at all
         with contextlib.redirect_stdout(io.StringIO()):
-            a, b = U.parts(NOW, con)["hr"]
-        self.assertIn("Kako je sve povezano", a)
-        self.assertIn("Pomažu li vijesti", b)
+            page = U.view(NOW, con)["hr"]
+        self.assertIn("Kako je sve povezano", page)
+        self.assertIn("Pomažu li vijesti", page)
         con.close()
         with mock.patch.object(C, "DB", os.path.join(self.tmp.name, "nema.db")):
-            self.assertIn("Što slijedi", U.parts(NOW)["hr"][0])
+            self.assertIn("Što slijedi", U.view(NOW)["hr"])
 
     def test_app_block_without_the_new_argument_is_unchanged(self):
         from ui import makrosit
         with mock.patch.object(makrosit, "sum_html", lambda *a: "[S]"), mock.patch.object(makrosit, "now_html", lambda *a, **k: "[N]"):
             old, new = makrosit.app_block({}), makrosit.app_block({}, {"hr": ("[A]", "[B]"), "en": ("[C]", "[D]")})
-        self.assertIn("translate=no>[S][N]<p class=ms-app-more>", old)
+        # 25.12. (navigacija): the copy ends with the chart; the way on is the line to the view Makro, inside the app
+        self.assertIn("translate=no>[S][N]</div>", old)
         self.assertEqual(new.replace("[A]", "").replace("[B]", "").replace("[C]", "").replace("[D]", ""), old)
-        self.assertIn("[S][A][N][B]<p", new)
+        self.assertIn("[S][A][N][B]</div>", new)
         self.assertEqual(makrosit._late({"status": {"vijesti": {"stale": True}}, "fng": 1}, {}, "hr"), [])   # the public page has no news
 
     def test_trziste_page(self):
+        """25.12. (navigacija): the news moved from the long page to its own view; Sada keeps one line with the next date."""
         from ui import trziste
         self.run_()
-        with mock.patch.object(C, "DB", os.path.join(self.tmp.name, "makro_sit.db")), mock.patch.object(trziste, "blok", lambda *a: "[BLOK]"):
+        with mock.patch.object(C, "DB", os.path.join(self.tmp.name, "makro_sit.db")):
             t, page = trziste.page({}, now=NOW)
+            nt, news = trziste.page({"v": "vijesti"}, now=NOW)
         self.assertEqual(t, "Kripto tržište")
         self.assertTrue(page.startswith("<h1>Kripto tržište</h1><p class=\"mut ms-app-hr\" lang=hr translate=no>Što sada pokreće"))
-        self.assertTrue(page.endswith("[BLOK]"))
-        self.assertIn("Važne vijesti", page)
-        self.assertIn("Important news", page)
+        self.assertTrue(page.endswith(trziste.NA_ANALIZU))
+        self.assertIn('<a class=sd-r href="/trziste?v=vijesti"><b>Sljedeći važan datum</b>Objava inflacije u SAD-u, ', page)
+        self.assertIn("<b>Next big date</b>US inflation release, ", page)
+        self.assertEqual(nt, "Vijesti i datumi")
+        self.assertTrue(news.startswith("<h1>Vijesti i datumi</h1>"))
+        for s in ("Važne vijesti", "Important news"):
+            self.assertIn(s, news)
+            self.assertNotIn(s, page)
+
+    def test_view_opens_the_two_first_blocks_only(self):
+        self.run_()
+        page = U.view(NOW, self.con)["hr"]
+        self.assertEqual(re.findall(r"<h2 class=nosec>(.*?)</h2>", page), ["Što slijedi", "Važne vijesti"])
+        rows = ["<section class='vj vj-z'><details><summary><strong>Vijesti po valuti</strong>",
+                "<section class='vj vj-z'><details><summary><strong>Kako je sve povezano</strong>", "Pomažu li vijesti pogoditi cijenu?"]
+        at = [page.index(r) for r in rows]
+        self.assertEqual(at, sorted(at))
+        self.assertLess(page.index("Važne vijesti"), at[0])
+        self.assertIn('href="/trziste?v=makro"', page)            # inside the app, not to the public page
+        self.assertNotIn("/hr/makro-situacija", page)
 
     def test_menu_keeps_its_five_items(self):
         self.assertEqual(H_.strana("/trziste")["name"], "Tržište")

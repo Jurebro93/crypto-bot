@@ -107,7 +107,7 @@ class Words(unittest.TestCase):
         row = {"passed": 1, "closed_before": 16, "realized_before": 8.0, "win_before": 0.75, "closed_after": 15,
                "realized_after": 3.8, "win_after": 0.6, "cut": NOW - 5 * D, "as_of": NOW}
         word, kind, facts, say = pages._verdict(_w("P", 80), row, NOW)
-        self.assertEqual((word, kind), ("Vrijedi kopirati", "good"))
+        self.assertEqual((word, kind), ("Dokazan dvaput", "good"))    # 25.12.: was "Vrijedi kopirati" (advice); one sentence above says it
         self.assertIn("dokazan dvaput · kopirljiv", facts)
         self.assertIn("+8,0 SOL na 16 zatvorenih, pa +3,8 SOL na 15", say)
         nc = _w("NC", 60)
@@ -152,7 +152,7 @@ class ListPage(unittest.TestCase):
         title, html = self.render({})
         self.assertEqual(title, "Novčanici")
         self.assertIn("Na vrhu liste", html)                           # 8.12. (prijedlog 8): not "Koga kopirati"
-        hero = html[:html.index('class="ms-seg"')]
+        hero = html[:html.index("data-wf")]                              # 25.12.: up to the search field (the tabs are the page's row)
         self.assertIn("PROVEN", hero)                                  # the first proven of the recommendation order
         self.assertIn("<b>GIGAFROG</b>", hero)
         self.assertIn("još drži", hero)
@@ -226,7 +226,7 @@ class WalletPage(unittest.TestCase):
     def test_verdict_cut_and_more(self):
         title, html = self.render("PROVEN")
         self.assertTrue(title.startswith("Novčanik"))
-        self.assertIn("Vrijedi kopirati", html)
+        self.assertIn("Dokazan dvaput", html)
         self.assertIn("rez " + walletchart.day(NOW - 5 * D), html)    # the cut line on the chart
         self.assertIn("prije reza", html)
         self.assertIn("Svaka zatvorena pozicija", html)

@@ -1230,14 +1230,15 @@ def raspon_blok(now=None, rows=None, svjez=None, n=TRIO_RASPON_N):
     if not rows:
         return (f'<section class=pg-trio>{head}'
                 f'<p class="pg-a">{R.h("Trenutno nijedan praćeni token nije u rasponu.")}</p></section>')
-    return (f'<section class=pg-trio>{head}{tokens.MC_CSS}{tokens.RS_CSS}'
+    return (f'<section class=pg-trio>{head}{tokens.MC_CSS}{tokens.RS_CSS}{tokens.raspon_zakljucak(now)}'
             f'<p class="pg-a">{R.h(tokens.raspon_head(len(rows)))}</p>'
             f'<div class="mc-list">{"".join(tokens.raspon_row(r) for r in rows[:n])}</div></section>')
 
 
 def trziste_blok(now=None, m=None):
     """"Tržište danas": the state of the macro page (ui/naslovnica.prvi_trziste: its name, first sentence and up to two
-    reasons) in both languages, the page language shows one (no translation call), with a link to the macro page.
+    reasons) in both languages, the page language shows one (no translation call), with a link to
+    the view Makro inside the app (25.12.; it led to the public page).
     "" without it (fewer than 3 fresh market cards). m: test seam."""
     from ui import naslovnica as N, redak as R, vijestistr
     if m is None:
@@ -1245,7 +1246,7 @@ def trziste_blok(now=None, m=None):
     if not m:
         return ""
     parts = []
-    for lang, href, link in (("hr", N.P_MACRO["hr"], "Makro situacija"), ("en", N.P_MACRO["en"], "Macro situation")):
+    for lang, link in (("hr", "Makro situacija"), ("en", "Macro situation")):
         x = m.get(lang) or {}
         if not x.get("label"):
             return ""
@@ -1255,7 +1256,7 @@ def trziste_blok(now=None, m=None):
         parts.append(f'<div class="pg-tz pg-tz-{lang}" lang={lang} translate=no>'
                      f'<p class="pg-a">{dot}<b>{R.h(x["label"])}.</b> {R.h(x.get("text") or "")}</p>'
                      + (f"<ul>{why}</ul>" if why else "")
-                     + line + f'<p class="ms-hint pg-tz-l">{more}<a class=ms-acc href="{R.h(href)}">{R.h(link)}</a></p></div>')
+                     + line + f'<p class="ms-hint pg-tz-l">{more}<a class=ms-acc href="/trziste?v=makro">{R.h(link)}</a></p></div>')
     return f'<section class=pg-trio>{R.section("Tržište danas", sid="pg-trziste")}{"".join(parts)}</section>'
 
 
@@ -1290,7 +1291,7 @@ def page(qs=None, now=None):
     25.12. (pregled dizajna, vlasnik odobrio): the page was nine phone screens. Open stay Bitcoin, "Upravo sada", "Tokeni
     koji se sada miču" and the fresh calls (3 rows each and a link to all) with the four links; everything else is on the
     page as before, behind one closed "Prikaži sve"."""
-    from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R
+    from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R, zakljucci
     now = now or time.time()
     t = now
     # 25.12.: between marks, because run_ui.with_open_real puts the current line there on every view of a stored page
@@ -1320,9 +1321,7 @@ def page(qs=None, now=None):
          f'{SVE_CSS}<details class=pg-sve id=pg-sve><summary><span>Prikaži sve</span><span class=ms-chev aria-hidden=true></span></summary>',
          TRIO_CSS if dva else "", dva, fresh_more,
          R.section("Novčanici koji kupuju prije pumpe", "Novčanici", "/wallets"),
-         f'<p class="pg-a">{R.h(ans[0])}</p>',
-         "".join(f'<p class="pg-a">{R.h(x)}</p>' for x in ans[1:]),
-         (R.hint(when) if when else ""), card,
+         card, zakljucci.blok(None, "".join(f'<p class="pg-a">{R.h(x)}</p>' for x in ans) + (R.hint(when) if when else "")),
          R.section("Skočili nedavno", "Tokeni", "/tokens?t=skok"), jumped,
          R.section("Makro influenceri", "Influenceri", "/kol"), makro]
     if later:

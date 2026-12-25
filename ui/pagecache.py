@@ -451,28 +451,30 @@ def changed(main=True):
             _store.pop(k, None)
 
 
-def _due(key, now, skip_fresh_s, idle_s, data_changed):
-    """Does warm() build this view in this pass?"""
+def _due(key, now, skip_fresh_s, idle_s, data_changed, zastarjela=None):
+    """Does warm() build this view in this pass? zastarjela(key, gzipped page): a copy of an earlier process that must not
+    wait for a visitor or for new data (it still shows the menu from before a deploy)."""
     hit = _find(key) if idle_s else _store.get(key)
     if not hit:
         return True
     age = now - hit[0]
     if skip_fresh_s and age < skip_fresh_s:
         return False
-    if not idle_s:
+    if not idle_s or (zastarjela and key in _from_disk and zastarjela(key, hit[3])):
         return True
     if now - _looked.get(key, 0) < LOOK_S:
         return _stale(key, hit, now)
     return age >= idle_s and (data_changed is None or bool(data_changed(hit[0])))
 
 
-def warm(paths, build_for, every_s=None, skip_fresh_s=0, idle_s=None, data_changed=None):
+def warm(paths, build_for, every_s=None, skip_fresh_s=0, idle_s=None, data_changed=None, zastarjela=None):
     """Render `paths` ("/tokens" or "/tokens?t=novi") in the background now (and every `every_s` seconds if given), one
     after another. Their views are also kept on disk (see SNAP_DIR). skip_fresh_s: a page whose stored copy is younger
     than this is not rendered at all in that pass. 9.11. (audit): run_ui.warm_build returned the stored bytes for such a
     page, but _build packed them again with ts=now, so the copy's age restarted on every pass; skipping here keeps the
     real age. idle_s (25.12.): a view nobody opened in the last LOOK_S is built only when its copy is older than idle_s
-    and data_changed(its time) is true; without it every view is built on every pass, as before."""
+    and data_changed(its time) is true; without it every view is built on every pass, as before.
+    zastarjela: see _due."""
     keys = [(p.partition("?")[0], p.partition("?")[2], None) for p in paths]
     views([k[:2] for k in keys])
 
@@ -480,7 +482,7 @@ def warm(paths, build_for, every_s=None, skip_fresh_s=0, idle_s=None, data_chang
         while True:
             for p, key in zip(paths, keys):
                 try:
-                    if _due(key, time.time(), skip_fresh_s, idle_s, data_changed):
+                    if _due(key, time.time(), skip_fresh_s, idle_s, data_changed, zastarjela):
                         _render(key, lambda p=p: build_for(p), child=True)
                 except Exception as e:  # noqa: BLE001
                     _fail(key, type(e).__name__)

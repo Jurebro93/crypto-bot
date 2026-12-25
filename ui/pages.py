@@ -1,13 +1,14 @@
 """One function per page. Each returns (title, body_html)."""
 import datetime as dt
 import os
+import re
 import time
 from urllib.parse import quote
 
 from ui import data, explain, jobs, labels
 from eventpick import load as pickload, score as pickscore
 from ui.labels import FEATURE_DESC
-from ui.html import (tdesc, info, ago, badge, bar, breakdown, esc, ext_icons, ext_token, ext_wallet, filt, mins, num, price, scorecell,
+from ui.html import (tdesc, info, ago, badge, bar, breakdown, esc, ext_icons, ext_token, ext_wallet, filt, mins, num, otvori, price, scorecell,
                      short, signed, table, tierb, tlink, ts, usd, verdict, wlink)
 
 ROLE = {
@@ -508,6 +509,31 @@ def _kop_number(now=None):
     return val
 
 
+def recenica_kopije(k, now):
+    """The sentence of /wallets from the home page's count (naslovnica.kop_number)."""
+    from calendar import timegm
+    from ui import zakljucci as Z
+    good, rated = int(k.get("good") or 0), int(k["rated"])
+    try:
+        ts = timegm(time.strptime(str(k.get("day")), "%Y-%m-%d")) + Z.D
+    except ValueError:
+        ts = None
+    if Z.staro(ts, now, 14 * Z.D):
+        return Z.staro(ts, now, 14 * Z.D)
+    if rated < Z.MIN_ODVOJENIH:
+        return Z.S("kopije_malo", "Još ne znamo koga se isplati kopirati: dovoljno je izmjereno {r} novčanika, a treba ih barem {m}.",
+                   "We do not know yet whom it pays to copy: {r} wallets are measured enough, we need at least {m}.", r=rated,
+                   m=Z.MIN_ODVOJENIH)
+    if not good:
+        return Z.S("kopije_nijedan", "Ni kod jednog od {r} izmjerenih novčanika kopija nije pouzdano bila u plusu.",
+                   "Not for one of the {r} measured wallets was a copy reliably up.", r=rated)
+    if good * 2 < rated:     # "not proven" is not "not worth it": some of the others were up too
+        return Z.S("kopije", "Od {r} izmjerenih novčanika kopija je pouzdano bila u plusu kod {g}. Za ostale to nije dokazano.",
+                   "Of {r} measured wallets, a copy was reliably up for {g}. For the others it is not proven.", r=rated, g=good)
+    return Z.S("kopije_vise", "Od {r} izmjerenih novčanika, kopija je pouzdano bila u plusu kod {g}. To može prestati.",
+               "Of {r} measured wallets, a copy was reliably up for {g}. That can stop.", r=rated, g=good)
+
+
 def _kop_answer(now=None):
     """The opening sentence and reasons of /wallets (Html), "" without copyability verdicts. The count is the home
     page's: of the wallets with enough priced copies at a 30 s delay (verdict "kopirljivo" or "nije"), how many are
@@ -546,10 +572,26 @@ def _kop_answer(now=None):
            "dovoljno dokaza." if good < rated else None,   # no "others" when every rated wallet is copyable
            "Novčanici s premalo kopija još se ne broje.")
     why = [w for w in why if w]
-    return rd.raw(ans + "<ul class=nv-why>" + "".join(f"<li>{esc(w)}</li>" for w in why) + "</ul>"
+    from ui import zakljucci as Z
+    return rd.raw(Z.blok(recenica_kopije(k, now or time.time()),
+                         ans + "<ul class=nv-why>" + "".join(f"<li>{esc(w)}</li>" for w in why) + "</ul>")
                   + "<style>.nv-ans{font-size:17px;line-height:1.45;margin:14px 0 0}.nv-n{white-space:nowrap}"
                   ".nv-why{margin:8px 0 14px;padding:0 0 0 20px;font-size:15px;line-height:1.45;color:var(--mut)}"
                   ".nv-why li{margin:4px 0 0}</style>")
+
+
+def kanon(qs):
+    """What /wallets reads of the address, as [(key, value)] in one order ([] = the first view), so every way to a view shares
+    one stored copy and an unknown parameter makes no new one."""
+    qs = dict(qs or {})
+    v = qs.get("v") or ("svi" if qs.get("all") == "1" else "")
+    v = v if v in ("svi", "aktivnost", "tablica") else ""
+    out = [("v", v)] if v else []
+    if v == "svi" and qs.get("s") in {k for k, _, _ in SORTS} - {"copy"}:
+        out.append(("s", qs["s"]))
+    if v == "tablica":   # the two limits of the old copy list
+        out += [(k, qs[k]) for k in ("min_score", "min_closed") if re.fullmatch(r"\d{1,4}", qs.get(k) or "")]
+    return out + ([("sve", "1")] if qs.get("sve") == "1" else [])
 
 
 def wallets(qs):
@@ -559,13 +601,9 @@ def wallets(qs):
     # 7.11. (Jure): the copy list with its verdict opens first; the raw activity feed (addresses) goes last
     v = qs.get("v") or ("svi" if qs.get("all") == "1" else "lista")
     if v == "tablica":
+        otvori("/wallets?v=svi")
         return _wallets_table(qs)
-    # 8.12. (prijedlog 8): the list is named by what it is, not "Za kopiranje" (a longer first tab may wrap)
-    sw = rd.raw("<style>.nv-seg .ms-seg a{white-space:normal;line-height:1.25;display:flex;align-items:center;"
-                "justify-content:center;padding:6px 8px}.nv-seg .ms-seg a:first-child{flex:2}</style><div class=nv-seg>"
-                + rd.seg([("/wallets", "Rani na tokenima koji su kasnije rasli"), ("/wallets?v=svi", "Svi"),
-                          ("/wallets?v=aktivnost", "Aktivnost")],
-                         "/wallets" + (f"?v={v}" if v in ("svi", "aktivnost") else "")) + "</div>")
+    otvori("/wallets" + (f"?v={v}" if v in ("svi", "aktivnost") else ""))   # 25.12.: the views are the row (ui/html.RED)
     # 10.11. (Jure, prijedlog 4.6 i 5.1): "Prijedlog za danas" (prijedlog.box) lives only on Pregled; Novčanici
     # start with their own answer (hero) and list
     now = time.time()
@@ -576,7 +614,7 @@ def wallets(qs):
             act = _activity_rows(n=40, hours=48, now=now)
         except Exception as e:  # noqa: BLE001 - a broken block must not take the page down
             act = rd.hint(f"Aktivnost se trenutno ne može prikazati ({type(e).__name__}).")
-        body = (head + sw + rd.hint("Kupnje i prodaje praćenih novčanika, zadnjih 48 h")
+        body = (head + rd.hint("Kupnje i prodaje praćenih novčanika, zadnjih 48 h")
                 + rd.colhead("Token · tko", "SOL · kada") + act
                 + rd.hint("Kupnje i prodaje influencera s njihovih novčanika su i na Influencerima."))
         return "Novčanici", W_CSS + f'<div class="ms-page ms-wide">{body}</div>'
@@ -620,7 +658,7 @@ def wallets(qs):
             more = ('<details class="ms-more" style="margin-top:14px"><summary>Još nisu na listi (premalo zatvorenih) · '
                     f'{rd.num(len(few))}</summary>{rangtable.table(few, "wallet", now, tags=tags)}</details>')
         # 19.11. (fokus na novčanike koji kupuju prije pumpe): the card "Novčanici koje vrijedi pratiti" first
-        body = (head + _vrijedi_pratiti() + hero + rd.hint(sub) + sw + fld + str(tbl) + more + str(rangtable.note("wallet"))
+        body = (head + _vrijedi_pratiti() + hero + rd.hint(sub) + fld + str(tbl) + more + str(rangtable.note("wallet"))
                 + _wallets_foot(scored, marks, now) + _wallets_hint())
         return "Novčanici", W_CSS + f'<div class="ms-page ms-wide">{body}</div>' + _W_JS
     srt = qs.get("s") if qs.get("s") in {k for k, _, _ in SORTS} else "copy"
@@ -640,7 +678,7 @@ def wallets(qs):
                  f'href="/wallets?v=svi&amp;s={srt}&amp;sve=1">prikaži sve</a>.</p>')
     if not rows:
         rows = '<div class="ms-empty"><b>Još nema novčanika</b><p>Bot ih skuplja i ocjenjuje sam, noću.</p></div>'
-    body = (head + hero + rd.hint(sub) + sw + fld + cols + f'<div class="ms-wl">{rows}</div>'
+    body = (head + hero + rd.hint(sub) + fld + cols + f'<div class="ms-wl">{rows}</div>'
             + _wallets_foot(scored, marks, now) + _wallets_hint())
     return "Novčanici", W_CSS + f'<div class="ms-page ms-wide">{body}</div>' + _W_JS
 
@@ -786,7 +824,7 @@ def _verdict(w, row, now=None, ne=False):
                 + (f" Prije i poslije reza {cut} bio je u plusu." if proven else ""))
     if proven:
         nb, na = row.get("closed_before") or 0, row.get("closed_after") or 0
-        return (KOPIJA_NE[0].upper() + KOPIJA_NE[1:] if ne else "Vrijedi kopirati", "warn" if ne else "good", facts,
+        return (KOPIJA_NE[0].upper() + KOPIJA_NE[1:] if ne else "Dokazan dvaput", "warn" if ne else "good", facts,
                 f"U plusu i prije i poslije reza {cut}: {rd.sol(row.get('realized_before'), 1, sign=True)} na {rd.num(nb)} "
                 f"{_pl(nb, 'zatvorenoj', 'zatvorene', 'zatvorenih')}, pa {rd.sol(row.get('realized_after'), 1, sign=True)} "
                 f"na {rd.num(na)}. Drži oko {hold}" + ("." if ne else ", pa ga bot stigne pratiti."))
@@ -904,6 +942,45 @@ def _namjesteni():
 WALLET_VIEWS = {"ocjena", "brojke", "povijest", "registar", "pozicije"}
 
 
+def recenica_novcanik(s, by):
+    """The ONE sentence of a wallet's page: what it makes itself, and what a copy would (wallets/kopirljivost, whose
+    measurement wins over the older marks). s: its stats; by: kopirljivost.for_source(), None when it could not be read (then
+    nothing is said about a copy). None without its own result."""
+    from ui import zakljucci as Z
+    from wallets import kopirljivost
+    own = s.get("closed_pnl_sol")      # the number the page prints as "Zarada na zatvorenima"
+    if own is None or not s.get("closed"):
+        return None
+    if own <= 0:
+        return Z.S("novcanik_gubi", "Ovaj novčanik dosad sam gubi.", "This wallet itself has lost money so far.")
+    if by is None:
+        return Z.S("novcanik_bez_kopije", "Ovaj novčanik sam zarađuje. Mjerenje kopije sada ne možemo pročitati.",
+                   "This wallet makes money itself. The copy measurement cannot be read right now.")
+    ocj = {d: r["verdict"] for d, r in by.items() if r.get("verdict") in ("nije", "kopirljivo")}
+    v = [by[d] for d in ocj]
+    if kopirljivost.ne_kopira(by or {}):
+        if all((r.get("mean") or 0) < 0 for r in v):
+            return Z.S("novcanik_kopija_minus", "Ovaj novčanik sam zarađuje, ali kopija bi u prosjeku gubila.",
+                       "This wallet makes money itself, but a copy would lose on average.")
+        return Z.S("novcanik_kopija_ne", "Ovaj novčanik sam zarađuje, ali kopija dosad nije pouzdano bila u plusu.",
+                   "This wallet makes money itself, but a copy has not reliably been in profit so far.")
+    dobre = [d for d, x in ocj.items() if x == "kopirljivo"]
+    if v and (len(dobre) < len(ocj) or max(dobre) < 30):     # in profit only when it follows fast enough, or measured only so
+        if dobre == [min(kopirljivost.DELAYS)]:
+            return Z.S("novcanik_kopija_brza", "Ovaj novčanik sam zarađuje. Kopija je bila u plusu samo kad kasni najviše nekoliko sekundi.",
+                       "This wallet makes money itself. A copy was in profit only when it bought within seconds.")
+        if dobre == list(kopirljivost.DELAYS[:2]):
+            return Z.S("novcanik_kopija_brza", "Ovaj novčanik sam zarađuje. Kopija je bila u plusu samo kad kasni najviše pola minute.",
+                       "This wallet makes money itself. A copy was in profit only when it bought within half a minute.")
+        return Z.S("novcanik_kopija_neka", "Ovaj novčanik sam zarađuje. Kopija je bila u plusu samo uz neka kašnjenja.",
+                   "This wallet makes money itself. A copy was in profit only at some delays.")
+    if v:
+        return Z.S("novcanik_kopija_da", "Ovaj novčanik sam zarađuje, a i kopija je dosad bila u plusu. To može prestati.",
+                   "This wallet makes money itself, and a copy has been in profit too. That can stop.")
+    return Z.S("novcanik_ne_znamo", "Ovaj novčanik sam zarađuje. Bi li zaradila i kopija, još ne znamo.",
+               "This wallet makes money itself. We do not know yet whether a copy would.")
+
+
 def wallet(addr, qs):
     w = data.wallet(addr)
     sm = _smart(addr)
@@ -931,9 +1008,10 @@ def wallet(addr, qs):
     row = dokazani.for_wallet(addr)
     try:   # 25.12.: read once, for the verdict; the box below prints the same rows
         from wallets import kopirljivost
-        kop_ne = not samo_skok and kopirljivost.ne_kopira(kopirljivost.for_source("novcanik", addr))
-    except Exception:  # noqa: BLE001 - the page then says what it said without the measurement
-        kop_ne = False
+        kop = {} if samo_skok else kopirljivost.for_source("novcanik", addr)
+        kop_ne = kopirljivost.ne_kopira(kop)
+    except Exception:  # noqa: BLE001 - said on the page, and such a page is not kept (PRIVREMENO below)
+        kop, kop_ne = None, False
     word, kind, facts, sentence = _verdict(w, row, now, kop_ne)
     if samo_skok:
         sentence = ("Vidjeli smo ga samo oko skokova cijene. Cijelu povijest trgovanja još nismo pročitali, pa ne znamo je "
@@ -949,6 +1027,13 @@ def wallet(addr, qs):
             left.append(rd.raw(_toc.CSS + f'<div class="toc-w">{acc}</div>'))
     except Exception:  # noqa: BLE001
         pass
+    from ui import zakljucci as Z
+    recenica = None if samo_skok else recenica_novcanik(s, kop)
+    if recenica:   # 25.12. (vlasnik: zaključak prvo): one sentence; the older judgement and its numbers are closed under it
+        left = [rd.raw(Z.blok(recenica, "".join(left)))]
+    if kop is None:
+        from ui import pagecache as pcache
+        left.append(rd.raw(pcache.PRIVREMENO))
     pos, priced = _positions(addr, (w["stats"] or {}).get("mrtvi") or ())
     closed = _closed_sorted(pos)
     if s:
@@ -1423,6 +1508,93 @@ def _token_links(mint, url=None, dead=False):
     return " · ".join(out)
 
 
+# 25.12. (vlasnik: zaključak prvo): the token page's own sentences (ui/zakljucci), all from numbers the page already holds
+
+def _trajanje(d):
+    """An age in days as words in both languages."""
+    from ui import zakljucci as Z
+    d = int(d)
+    if d < 60:
+        return f"{d} {Z.mnozina(d, 'dan', 'dana', 'dana')}", f"{d} day{'' if d == 1 else 's'}"
+    if d < 730:
+        n = d // 30
+        return f"{n} {Z.mnozina(n, 'mjesec', 'mjeseca', 'mjeseci')}", f"{n} months"
+    n = d // 365
+    return f"{n} {Z.mnozina(n, 'godinu', 'godine', 'godina')}", f"{n} years"
+
+
+def recenica_token(sym, m):
+    """How long it exists and where its value stands against its top. m: the page snapshot's metrics; None without both."""
+    from ui import zakljucci as Z
+    age, dd = (m or {}).get("age_d"), (m or {}).get("dd_ath")
+    if age is None or dd is None or age < 1:
+        return None
+    y = Z.od100(max(0.0, -dd))
+    a = _trajanje(age)
+    if m.get("age_min"):        # the oldest date we know is only a lower bound
+        a = "barem " + a[0], "at least " + a[1]
+    # the top of the candles we hold is the token's top only when they cover its whole life (the first fill is 180 days)
+    n = int(m.get("days_history") or 0)
+    if m.get("age_min") or n + 2 < age:
+        if n < 2:
+            return None
+        if y < 5:
+            return Z.S("token_vrh_dio", "{t} postoji {a} i sada je blizu najviše cijene u zadnjih {n} {d}.", "{t} has existed for {a} "
+                       "and is now close to its highest price of the last {n} days.", t=sym, a=a, n=n, d=(Z.mnozina(n, "dan", "dana", "dana"), ""))
+        return Z.S("token_od_vrha_dio", "{t} postoji {a} i sada vrijedi {y} % manje nego na najvišoj cijeni u zadnjih {n} {d}.",
+                   "{t} has existed for {a} and is worth {y}% less than at its highest price of the last {n} days.", t=sym, a=a, y=y, n=n,
+                   d=(Z.mnozina(n, "dan", "dana", "dana"), ""))
+    if y < 5:
+        return Z.S("token_vrh", "{t} postoji {a} i sada je blizu svog vrha.", "{t} has existed for {a} and is now close to its top.",
+                   t=sym, a=a)
+    return Z.S("token_od_vrha", "{t} postoji {a} i sada vrijedi {y} % manje nego na vrhu.",
+               "{t} has existed for {a} and is worth {y}% less than at its top.", t=sym, a=a, y=y)
+
+
+def recenica_24h(ch):
+    """The strip of price changes in words (DexScreener's h24 and h1, in percent)."""
+    from ui import zakljucci as Z
+    try:
+        d, h = float(ch["h24"]), float(ch["h1"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if max(abs(d), abs(h)) > 10_000:      # a wrong price, never a market move (ui/midcaplist.PCT_KVAR)
+        return None
+    z = ("raste", "it rises") if h >= .5 else ("pada", "it falls") if h <= -.5 else ("jedva se miče", "it barely moves")
+    if abs(d) < 1:
+        return Z.S("sat_ravno", "U 24 sata cijena se jedva pomaknula; zadnji sat {z}.",
+                   "The price barely moved in 24 hours; in the last hour {z}.", z=z)
+    x = Z.broj(abs(d), 1 if abs(d) < 10 else 0)
+    return Z.S("sat", "U 24 sata {v} je {x} %; zadnji sat {z}.", "{v} {x}% in 24 hours; in the last hour {z}.",
+               v=("porastao" if d > 0 else "pao", "Up" if d > 0 else "Down"), x=x, z=z)
+
+
+def recenica_pozivi(cs):
+    """What usually followed a call of this token. cs: the page data's call statistics ({"n", "med24"}); None without a call."""
+    from ui import zakljucci as Z
+    n, x = int((cs or {}).get("n") or 0), (cs or {}).get("med24")
+    if not n:
+        return None
+    if n < Z.MIN_N or x is None:
+        return Z.S("pozivi_malo", "Zabilježili smo {n} {p}, premalo za zaključak.", "We recorded {n} call{q}, too few for a conclusion.",
+                   n=n, p=(Z.mnozina(n, "poziv", "poziva", "poziva"), ""), q=("", "" if n == 1 else "s"))
+    if abs(x) < .01:
+        return Z.S("pozivi_ravno", "Nakon {n} poziva cijena je dan kasnije obično bila otprilike ista.",
+                   "After {n} calls the price was usually about the same a day later.", n=n)
+    return Z.S("pozivi", "Nakon {n} poziva cijena je dan kasnije obično bila oko {x} % {v}. Ne znamo je li to od poziva.",
+               "After {n} calls the price was usually about {x}% {v} a day later. We do not know if the calls caused it.", n=n,
+               x=max(1, round(100 * abs(x))), v=("viša" if x > 0 else "niža", "higher" if x > 0 else "lower"))
+
+
+def recenica_provjera(sym, state):
+    """The rug check in a sentence, for a token that passed it; a warning or a failure already is one (its own line)."""
+    from ui import zakljucci as Z
+    if not state or state[0] != "good":
+        return None
+    return Z.S("provjera_prosla", "{t} je prošao provjeru. To ne znači da cijena neće pasti.",
+               "{t} passed the check. That does not mean the price will not fall.", t=sym)
+
+
 def _market_html(pair, st, top, rug, det, pl, url, view=None, mint=""):
     """Tržište (like DexScreener): 5 min, 1 h, 6 h, 24 h in one strip, then price, liquidity, volume, buys / sells,
     holders, top 10, age and where it trades. Live pair first (DexScreener, 60 s cache), then what the bases know.
@@ -1431,6 +1603,8 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None, mint=""):
     from ui import redak as R
     b = [R.section("Tržište", "DexScreener" if url else None, url)]
     ch = (pair or {}).get("priceChange") or {}
+    from ui import zakljucci as Z
+    b.append(R.raw(Z.tekst(recenica_24h(ch) if pair else None)))
     if pair and any(ch.get(k) is not None for k in ("m5", "h1", "h6", "h24")):
         b.append('<div class="tkp-chg">' + "".join(
             f'<div><span>{lab}</span><b class="{R.tone(ch.get(k))}">{esc(R.pct(ch.get(k)))}</b></div>'
@@ -1490,7 +1664,7 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None, mint=""):
     return "".join(b)
 
 
-def _callers_html(mint, mcap_now, now):
+def _callers_html(mint, mcap_now, now, cs_=None):
     """Tko ga je zvao: the four newest first calls with the one influencer verdict (ui/kolsummary), the mcap at the
     call and the rise since; "Svih N" opens the full table of posts and KOL wallet trades (ui/kol.token_section)."""
     import json
@@ -1502,7 +1676,9 @@ def _callers_html(mint, mcap_now, now):
         full = _kol.token_section(mint)
     except Exception:  # noqa: BLE001
         full = ""
-    head = R.section("Tko ga je zvao", f"Svih {len(cs)}" if len(cs) > 4 or (full and cs) else None, "#pozivi")
+    from ui import zakljucci as Z
+    head = (R.section("Tko ga je zvao", f"Svih {len(cs)}" if len(cs) > 4 or (full and cs) else None, "#pozivi")
+            + R.raw(Z.tekst(recenica_pozivi(cs_) if cs else None)))
     if not cs:
         from ui import xsvjeze
         od = None if xsvjeze.za_sada("influenceri", now) else xsvjeze.stanje("influenceri", now)["objava"]
@@ -1596,7 +1772,7 @@ def _smart_html(mint, det, now, sym=None):
     return head + R.rows(items) + dolje
 
 
-def _rug_html(top, rug, now, nezdrav=False):
+def _rug_html(top, rug, now, nezdrav=False, sym=None):
     """Provjera ruga: the fresh check of a recommended token (topcheck) or else the newest rug filter report. nezdrav:
     the page opens with the health rule's warning, so a passed check is not praised here; the text says what it is blind to."""
     from ui import redak as R, topcheckui
@@ -1629,7 +1805,9 @@ def _rug_html(top, rug, now, nezdrav=False):
             acc = _toc.CSS + _toc.line("rug", rug["verdict"], "Ova provjera")
     except Exception:  # noqa: BLE001 - the section stays up without it
         acc = ""
-    return (head + f'<div class="tkp-state">{R.dot(state[0], state[1])}{acc}</div>{more}' + lines)
+    from ui import zakljucci as Z
+    return (head + Z.tekst(recenica_provjera(sym, state) if sym else None)
+            + f'<div class="tkp-state">{R.dot(state[0], state[1])}{acc}</div>{more}' + lines)
 
 
 def _sum_row(title, sub=None, value=None):
@@ -1867,6 +2045,8 @@ def token(mint, qs):
     b.append(f'<div class="tkp-dh"><div><h1 class="ms-h1" translate=no>{esc(sym or _short_addr(mint))}</h1>'
              f'<div class="tkp-s">{sub}</div></div>{right}</div>')
 
+    pdd = (((tview or {}).get("pd") or (None, None, {}))[2] or {})
+    pdd = {"m": pdd.get("m") or {}, "calls_s": (pdd.get("calls") or {}).get("stats")}
     # verdict panel, buttons, outside sites
     vst, vrata_kod = {}, None
     if tracked and not analysed:   # 24.12.: a member the quality gate hides is on no list, so the page must not say it is
@@ -1879,13 +2059,16 @@ def token(mint, qs):
         sentence = narrative.token_sentence(why, word, zone_x, why_bad, h1)
         za, protiv = narrative.za_protiv(keyed, parts)
         zt, pt = narrative.za_protiv_line(za, protiv, html=True)
-        lbl = R.cat(R.dot(kind) if kind in ("warn", "bad") else "", f"Pouzdanost {conf} · šansa za skok {sn}")
+        # 25.12.: a chance for a jump is said only from a signal of the last day, never from an old one
+        svjez = bool(sig and now - (sig.get("ts") or 0) <= 86400)
+        lbl = R.cat(R.dot(kind) if kind in ("warn", "bad") else "", f"Pouzdanost {conf} · šansa za skok {sn}" if svjez else
+                    f"Pouzdanost {conf}")
         # 27.11. (vlasnik, tocnost/): the scores as shown now are written down; each gets its measured accuracy line
         from ui import tocnost as _toc
         _toc.log("pouzdanost", [(mint, confidence.level(conf)[0], conf, mcap_now)], now)
         _toc.log("sansa", [(mint, confidence.level(sn)[0], sn, mcap_now)], now)
         acc = (_toc.CSS + _toc.line("pouzdanost", confidence.level(conf)[0], "Pouzdanost")
-               + _toc.line("sansa", confidence.level(sn)[0], "Šansa za skok"))
+               + (_toc.line("sansa", confidence.level(sn)[0], "Šansa za skok") if svjez else ""))
         panel = (f'<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">{lbl}</div>{acc}<div class="ms-name">{esc(word)}</div>'
                  f'<p>{esc(sentence)}</p><div class="tkp-go"><b>Za:</b> {zt} <b>Protiv:</b> {pt}</div></div>')
     elif tracked and vrata_kod:
@@ -1919,6 +2102,11 @@ def token(mint, qs):
     except Exception as e:  # noqa: BLE001 - the page then stays as it was
         print(f"zdravlje: {type(e).__name__}: {e}"[:200])
         zpanel, nezdrav = "", False
+    # 25.12.: one sentence under the name, unless a warning has to be the first thing said
+    prva = None if locked or why_bad or nezdrav else recenica_token(sym or _short_addr(mint), pdd["m"])
+    if prva:
+        from ui import zakljucci as _Z
+        b.append(f'<div data-prva>{_Z.tekst(prva)}</div>')
     if zpanel:
         panel = zpanel if nezdrav or not analysed else panel + zpanel if why_bad else zpanel + panel
     buy_txt = (f"Kupnja je zaključana: {locked}." if locked else buy_line())
@@ -1982,12 +2170,12 @@ def token(mint, qs):
         print(f"provjera: {type(e).__name__}: {e}"[:200])
         _poc = ("", "")
     b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(_bond if _poc[0] else "", _poc[0],
-        rsp, '<section id="pratimo">' + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now, nezdrav) + "</section>",
+        rsp, '<section id="pratimo">' + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now, nezdrav, sym or _short_addr(mint)) + "</section>",
         "" if _poc[0] else _bond, _poc[1]))
 
     # how it got its grade: the full reading, the seven layers, live pulse (all one tap away)
     opened = qs.get("sve") == "1"
-    vise = ["<section>" + _callers_html(mint, mcap_now, now) + "</section>",
+    vise = ["<section>" + _callers_html(mint, mcap_now, now, pdd.get("calls_s")) + "</section>",
             "" if nezdrav else R.section("Kako je dobio ocjenu")]
     full = []
     if analysed and not nezdrav:

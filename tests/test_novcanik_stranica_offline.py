@@ -226,6 +226,16 @@ class Blocks(Base):
             for k in (key, key + ("en",)):
                 pagecache._store.pop(k, None)
 
+    def test_an_unreadable_copy_measurement_is_not_kept(self):
+        import sqlite3
+        from ui import pagecache
+        from wallets import kopirljivost
+        with mock.patch.object(kopirljivost, "for_source", side_effect=sqlite3.OperationalError("database is locked")):
+            h = self.render(RICH)
+        self.assertIn(pagecache.PRIVREMENO, h)
+        self.assertNotIn("Bi li zaradila i kopija, još ne znamo", h)
+        self.assertNotIn(pagecache.PRIVREMENO, self.render(RICH))
+
     def test_wording(self):
         for a in (RICH, FOUR, THIN, ONLY):
             t = text(self.render(a)).lower()

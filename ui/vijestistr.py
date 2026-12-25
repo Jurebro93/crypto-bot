@@ -1,11 +1,12 @@
-"""The blocks of "Kripto tržište" (/trziste) about news and big dates (25.12.2026.): what comes next, important news, news by
-coin, how it all connects, and (after the chart) what we checked. Data: makrosit/vijesti.py, stored rows only, no request.
+"""The view "Vijesti i datumi" of /trziste (?v=vijesti; 25.12.2026.): what comes next and important news are open; news by coin,
+how it all connects and what we checked are closed. Data: makrosit/vijesti.py, stored rows only, no request.
 
-parts() gives ui/makrosit.app_block two finished copies, Croatian and English (translate=no there). Every block fails alone.
+page_html() gives two finished copies, Croatian and English (ui/makrosit.app_frame). Every block fails alone.
 Only past measurements with their number of cases, never a forecast. Titles are written by strangers: escaped, and linked
 only when makrosit/vijesti.link_ok allows the address.
 """
 import datetime as dt
+import re
 import time
 
 from makrosit import vijesti as V
@@ -16,7 +17,6 @@ from ui.html import esc
 H, D = 3600, 86400
 OPEN_COINS = ("BTC", "ETH", "SOL", "XRP", "DOGE")
 LATE, GONE = 6 * H, 72 * H        # a main feed not read for this long: a note / the list gives way to it
-P_MACRO = {"hr": "/hr/makro-situacija", "en": "/macro-situation"}
 GDELT_HOME = "https://www.gdeltproject.org/"
 
 CSS = """
@@ -28,12 +28,13 @@ CSS = """
 .vj-t{display:block;padding:7px 0;min-height:44px;box-sizing:border-box;font-size:15px;line-height:1.45;color:var(--acc)}
 .vj-t span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .ms .vj details{border:0;border-top:1px solid var(--line);padding:0;margin:0;background:none}
-.ms .vj summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:15.5px;font-weight:500;padding:4px 0;list-style:none}
+.ms .vj summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--fg);font-size:15.5px;font-weight:500;padding:4px 0;list-style:none}
 .vj summary::-webkit-details-marker{display:none}.vj summary span{color:var(--mut);font-weight:400}
 .ms .vj summary:after{content:"";margin:0 4px 0 auto;flex:none;width:8px;height:8px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .ms .vj details[open]>summary:after{transform:rotate(225deg)}
 .vj-in{padding:0 0 12px}.vj-in .vj-r>li{padding:6px 0}.vj-in details{margin-left:12px}
 .vj ol{padding-left:22px}.vj ol li{margin:8px 0;padding-left:4px;line-height:1.5}
+.vj-z,.vj-f{margin:0}.vj-z+.vj-f,.vj-f{border-bottom:1px solid var(--line)}
 .vj-l{display:flex;flex-wrap:wrap;gap:0 20px;margin:6px 0 0}.vj-l a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;font-size:15px}
 .vj-f ul{padding-left:20px}.vj-f li{margin:3px 0}
 @media(min-width:860px){.vj p,.vj ol,.vj-r>li{max-width:760px}}
@@ -269,7 +270,7 @@ def how_html(con, lang, now):
     t, h = T[lang], V.povijest()
     b, o, d = h["valute"]["BTC"]["fed"], h["druge"]["fed"], h["valute"]["DOGE"]["fed"]
     x = {k: _p(v, lang) for k, v in zip("abcdef", (b["pomak"], b["obican"], o["pomak"], o["obican"], d["pomak"], d["obican"]))}
-    links = "".join(f'<a href="{u}">{esc(n)}</a>' for u, n in zip((P_MACRO[lang], "/tokens", "/market"), t["links"]))
+    links = "".join(f'<a href="{u}">{esc(n)}</a>' for u, n in zip(("/trziste?v=makro", "/tokens", "/market"), t["links"]))
     return (f"<section class=vj><h2 class=nosec>{esc(t['how_h'])}</h2><ol>{''.join(f'<li>{esc(s.format(**x))}</li>' for s in t['how'])}"
             f"</ol><div class=vj-l>{links}</div></section>")
 
@@ -297,21 +298,40 @@ def _one(fn, con, lang, now):
         return ""
 
 
-def parts(now=None, con=None):
-    """{lang: (blocks between the state card and the chart, block after the chart)} for ui/makrosit.app_block."""
+def _closed(block):
+    """A block as a closed box: its heading becomes the row that opens it."""
+    m = re.match(r"(?s)<section class=vj><h2 class=nosec>(.*?)</h2>(.*)</section>$", block)
+    return (f"<section class='vj vj-z'><details><summary><strong>{m.group(1)}</strong></summary><div class=vj-in>{m.group(2)}"
+            "</div></details></section>") if m else block
+
+
+def view(now=None, con=None):
+    """{lang: the view}: the open blocks, then the closed ones."""
     from makrosit import collect
     now, own = int(now or time.time()), con is None
     con = collect.ro() if own else con
     try:
         out = {}
         for lang in ("hr", "en"):
-            fns = (next_html, news_html, coins_html, how_html) if con is not None else (next_html, how_html)
-            out[lang] = ("".join(_one(f, con, lang, now) for f in fns), _one(checked_html, con, lang, now))
-        out["hr"] = (f"<style>{CSS}</style>" + out["hr"][0], out["hr"][1])
+            opened, closed = ((next_html, news_html), (coins_html, how_html)) if con is not None else ((next_html,), (how_html,))
+            out[lang] = ("".join(_one(f, con, lang, now) for f in opened) + "".join(_closed(_one(f, con, lang, now)) for f in closed)
+                         + _one(checked_html, con, lang, now))
         return out
     finally:
         if own and con is not None:
             con.close()
+
+
+def page_html(now=None):
+    from ui import makrosit
+    return makrosit.app_frame(view(now)) + f"<style>{CSS}</style>"
+
+
+def next_line(lang, now=None):
+    """The next big date in one line, "" without one (ui/trzisteapp.sada)."""
+    now = now or time.time()
+    r = next((r for r in V.sljedeci(now) if r["ts"] > now), None)
+    return f"{T[lang][r['vrsta']]}, {_date_words(r['ts'], now, lang)}." if r else ""
 
 
 def lead_html():

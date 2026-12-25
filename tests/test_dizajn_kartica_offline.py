@@ -1,5 +1,5 @@
 """25.12. (design check, item 9): the same wallet last bought "prije 46 min" on Pregled and "prije 24 d" on /wallets,
-and a wallet with 0 of 2 wins stood under "Novčanici koje vrijedi pratiti". No network."""
+and a wallet with 0 of 2 wins stood under "Novčanici koji rano kupuju". No network."""
 import os
 import sqlite3
 import sys

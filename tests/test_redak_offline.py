@@ -149,9 +149,9 @@ class Navigation(unittest.TestCase):
             self.assertIn(f'href="{p["href"]}"', body)                # 8.12.: the admins' rows are on Račun itself
         self.assertNotIn("/usage", admstrip.strip(sub))               # admins only
         self.assertNotIn("/usage", mine)
-        # every page of the menu: a menu item, a link in the row under its item, or a row on Račun
+        # every page of the menu: a menu item, a link in the row of its item or in the overview, or a row on Račun
         side = html.side_menu("/pregled", "/pregled")
-        pod = "".join(html.pod_links(h) for h in html.PET)
+        pod = "".join(html.red(h) for h in html.PET) + html.sve_html()
         self.assertNotIn('href="/mapa"', body)                        # "Sve stranice" is gone (303 to /vodic)
         from ui import vodic
         for _, items in html.SECTIONS:

@@ -167,13 +167,10 @@ def _coin(lang, coin, x, min_n):
     return "".join(out), hits, tested
 
 
-def odb_html(lang, M):
-    """The section, '' without a stored measurement."""
+def _all(lang, M):
+    """([the coins' blocks], [sentences of the signs that passed], signs tested)."""
     from makrosit import odbijanje as O
     coins = (M.get("odb") or {}).get("coins") or {}
-    if not any(c in coins for c in COINS):
-        return ""
-    t = TX[lang]
     blocks, hits, tested = [], [], 0
     for c in COINS:
         if c in coins:
@@ -181,6 +178,21 @@ def odb_html(lang, M):
             blocks.append(h)
             hits += hs
             tested += k
+    return blocks, hits, tested
+
+
+def said(lang, M):
+    """([sentences of the signs that passed the check], what is said when none did or "")."""
+    _blocks, hits, tested = _all(lang, M)
+    return hits, TX[lang]["none"].format(k=tested) if tested and not hits else ""
+
+
+def odb_html(lang, M):
+    """The section, '' without a stored measurement."""
+    blocks, hits, tested = _all(lang, M)
+    if not blocks:
+        return ""
+    t = TX[lang]
     if hits:
         concl = f"<p><b>{esc(t['some'].format(k=tested))}</b></p>" + "".join(f"<p>{esc(nb(s))}</p>" for s in hits)
     elif tested:

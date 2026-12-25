@@ -1,6 +1,20 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Činjenice umjesto savjeta i prvi zaključci na stranici Makro situacija",
+  "tekst": "Na stranici tokena sada piše što se dogodilo, na primjer da je naglo skočio ili da još pada, a ne što napraviti. Stranica Makro situacija dobila je dva jednostavna zaključka iz naših mjerenja: kada poznati influenceri postaju optimistični i što se događalo s meme coinima nakon jako lošeg dana za velike coine. Uz svaki piše koliko smo slučajeva gledali i je li potvrđen ili je samo naznaka. Rečenicu da je strah dobar trenutak za ulaz maknuli smo jer je naša mjerenja nisu potvrdila. Popis novčanika sada se zove Novčanici koji rano kupuju. Nije financijski savjet.",
+  "naslov_en": "Facts instead of advice and the first conclusions on the Macro situation page",
+  "tekst_en": "A token page now says what happened, for example that the price jumped sharply or is still falling, and not what to do. The Macro situation page has two plain conclusions from our measurements: when well-known influencers turn optimistic, and what happened to memecoins after a very bad day for large coins. Each one says how many cases we looked at and whether it is confirmed or only a hint. We removed the sentence that fear is a good time to enter, because our measurements did not confirm it. The list of wallets is now called Wallets that buy early. Not financial advice."
+ },
+ {
+  "datum": "2026-12-25",
+  "naslov": "Izbornik na vrhu svake stranice i zaključak prije brojki",
+  "tekst": "Tržište, Tokeni, Influenceri i Novčanici sada na vrhu imaju red s pogledima koji ostaje na ekranu dok listaš. Na Tržištu biraš Sada, Top 30, Makro, Vijesti ili Meme i pritom ostaješ u aplikaciji. S bilo kojeg ekrana jedan dodir otvara pregled svega važnog. Uz to, na više stranica prvo piše jedna ili dvije obične rečenice o tome što su mjerenja pokazala, a tablica je iza gumba Prikaži brojke. Ako vezu nismo našli, tako i piše. Ako postoji samo naznaka, piše da još nije potvrđena i da može biti slučajnost. Ako je podataka premalo ili su stari, piše i to. Maknuli smo i brojke koje su mogle zavarati: rezultat demo pozicija bez nove cijene i nemoguće skokove nakon objava. Nije financijski savjet.",
+  "naslov_en": "A menu on top of every page and the conclusion before the numbers",
+  "tekst_en": "Market, Tokens, Influencers and Wallets now have a row of views on top that stays on the screen while you scroll. On Market you choose Now, Top 30, Macro, News or Meme and stay inside the app. From any screen one tap opens an overview of everything important. Several pages also start with one or two plain sentences about what the measurements showed, and the table is behind Show the numbers. If we found no link, the page says so. If there is only a hint, it says that it is not confirmed and may be chance. If there is too little data, or it is old, it says that too. We also removed numbers that could mislead: the result of demo positions without a new price and impossible jumps after posts. Not financial advice."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Kraći Pregled, bolja tražilica i jasnije brojke",
   "tekst": "Pregled je kraći: prvo Bitcoin, zatim što se upravo događa, tokeni koji se miču i svježi pozivi. Ostalo je iza gumba Prikaži sve. Tražilica prvo pokazuje najveći token s traženim imenom i njegovu vrijednost. Stranica tokena u aplikaciji pokazuje dnevni graf i kad nemamo češća mjerenja. Kod novčanika jasno piše kad on zarađuje, a kopiranje ne bi zaradilo. Ispravili smo i greške: nemoguće skokove cijene, dvije različite brojke za istih 30 dana i dvije rečenice na stranici Makro situacija. Zelene i narančaste brojke lakše se čitaju, a gubici influencera sada su crveni. Nije financijski savjet.",
   "naslov_en": "A shorter Overview, better search and clearer numbers",

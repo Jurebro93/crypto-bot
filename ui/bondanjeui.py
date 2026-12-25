@@ -429,6 +429,33 @@ def _recenice(x, lang):
     return out
 
 
+def recenica(x):
+    """The section's one sentence (25.12.): of 100 tokens that bonded, how many still trade, and how many crash at once. None
+    without a ripe day; the week is left out until it is ripe. The numbers are the ones _recenice prints."""
+    from ui import zakljucci as Z
+    LT = _LT()
+    g = ((x.get("curve") or {}).get("groups") or {}).get("all") or {}
+    c1, c7 = LT._cpd(g, 24), LT._cpd(g, TJEDAN_H)
+    if not LT._ok(c1):
+        return None
+    par = lambda v: (_sto(v, "hr"), _sto(v, "en"))   # noqa: E731
+    sh = (x.get("rugs") or {}).get("share6h") or {}
+    kw = {"a": par(c1["s"])}
+    hr, en = "Od 100 tokena koji stignu na običnu burzu, nakon dana se trguje još {a}", "Of 100 tokens that reach a normal " \
+        "exchange, {a} still trade after a day"
+    if LT._ok(c7):
+        kw["b"] = par(c7["s"])
+        hr, en = hr + ", a nakon tjedna oko {b}", en + " and about {b} after a week"
+    hr, en = hr + ".", en + "."
+    if (sh.get("n") or 0) >= LT.MIN_GROUP:
+        kw["k"] = par((sh.get("rug") or 0) / sh["n"])
+        hr, en = hr + " Oko {k} ih naglo propadne već u prvih 6 sati.", en + " About {k} crash within the first 6 hours."
+    s = Z.S("bondanje", hr, en, **kw)
+    for i, j in enumerate(("hr", "en")):
+        s[j] = _oko(s[j], T[j]["less"] if any(v[i] == T[j]["less"] for v in kw.values()) else None, j)
+    return s
+
+
 def trziste_html(now=None):
     """The section of /market; "" without the tracker's block, without a ripe number, or when the newest graduation
     is over SVJEZE_D days old."""
@@ -450,10 +477,13 @@ def trziste_html(now=None):
             t, lines = T[lang], _recenice(x, lang)
             if not lines:
                 return ""
-            out.append(f"<h2 data-sec=\"\">{t['m_h']}</h2>" + "".join(f"<p>{s}</p>" for s in lines)
+            out.append("".join(f"<p>{s}</p>" for s in lines)
                        + f"<p class=bnd-m>{t['rule']} {LT._tidy(t['foot'].format(d=LT._date(do_ts, lang)))}</p>"
                          f"<p><a href=\"{_site()}{PUB[lang]}\">{t['m_link']}</a></p>" + LT.credit(lang))
-        return f"<section class=bnd id=nakon-bondanja><style>{CSS}</style>{_par(*out)}</section>"
+        from ui import zakljucci as Z
+        h2 = _par(*(f"<h2 data-sec=\"\">{T[j]['m_h']}</h2>" for j in ("hr", "en")))
+        s = recenica(x)
+        return f"<section class=bnd id=nakon-bondanja><style>{CSS}</style>{h2}{Z.blok(s, _par(*out)) if s else _par(*out)}</section>"
     except Exception as e:  # noqa: BLE001 - the page never breaks over this section
         print(f"bondanje /market: {type(e).__name__}: {e}"[:200], flush=True)
         return ""

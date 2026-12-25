@@ -681,13 +681,14 @@ def copyable(delay=30, path=None, limit=None):
 
 
 def for_source(kind, source, path=None):
-    """{delay: row dict} stored for one source, {} when none."""
+    """{delay: row dict} stored for one source, {} when none. 25.12. (review): a file that cannot be read now (locked) raises
+    sqlite3.Error: read as "nothing measured" the wallet's page said we do not know, against a stored measurement."""
     con = kopija._ro(path or db_path())
     if con is None:
         return {}
     try:
         con.row_factory = sqlite3.Row
-        rows = kopija._q(con, "SELECT * FROM kopirljivost WHERE kind = ? AND source = ?", (kind, source))
+        rows = con.execute("SELECT * FROM kopirljivost WHERE kind = ? AND source = ?", (kind, source)).fetchall()
         return {int(r["delay"]): dict(r) for r in rows}
     finally:
         con.close()

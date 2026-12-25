@@ -14,7 +14,7 @@ import re
 import time
 
 from ui import overview
-from ui.html import tdesc, ago, badge, esc, filt, modal, rugcell, scorecell, seg, table, tlink, usd  # noqa: F401
+from ui.html import tdesc, ago, badge, esc, filt, modal, rugcell, scorecell, otvori, seg, table, tlink, usd  # noqa: F401
 from ui import redak as R
 
 ACTIVE_H = 24
@@ -100,9 +100,9 @@ def plural(n, one, few, many):
 
 
 def analysed_line(n24, zone):
-    """Subtitle: "21 token analiziran u zadnja 24 h · 3 u zoni ulaza" (the zone part only when there is one)."""
+    """Subtitle: "21 token analiziran u zadnja 24 h · 3 blizu cijene iz analize" (the zone part only when there is one)."""
     out = f"{R.num(n24)} {plural(n24, 'token', 'tokena', 'tokena')} {plural(n24, 'analiziran', 'analizirana', 'analizirano')} u zadnja {ACTIVE_H} h"
-    return out + (f" · {zone} u zoni ulaza" if zone else "")
+    return out + (f" · {zone} blizu cijene iz analize" if zone else "")
 
 
 def _smart_n(n):
@@ -391,24 +391,16 @@ OLD_VIEWS = [("/tokens", "Novi"), ("/tokens/jaki", "Jaki"), ("/dugorocno", "Dugo
 # 8.12. (prijedlog 5): "U rasponu sada", the tokens in a declared range now (raspon/), the closest to the low first
 # 14.12. (val 2, spoji-tokeni; prijedlog 7, vlasnik: "Jedna lista s filtrima: u rasponu sada, najveći, novi, BNB"):
 # ONE list with four filters. "Od 15 M $" and "2-15 M $" are one view (Najveći), "Novi" is the youngest tokens we
-# track, "BNB" is the BNB Chain list (its own address, ui/bnbmreza.app_list, which prints the same four chips).
-# "Skočili nedavno" has no chip any more; its view stays at /tokens?t=skok (Pregled links to it, Najveći too).
-TABS = (("raspon", "U rasponu sada"), ("najveci", "Najveći"), ("novi", "Novi"), ("bnb", "BNB"))
+# track, "BNB" is the BNB Chain list (its own address, ui/bnbmreza.app_list).
+# 25.12.: the filters are the row of views under the top bar (ui/html.RED), "Skočili nedavno" is one of them again.
 # the views /tokens itself serves ("bnb" is served by /bnb/tokeni)
 TAB_KEYS = ("raspon", "najveci", "novi", "skok")
-VIEWS = [("/bnb/tokeni" if k == "bnb" else f"/tokens?t={k}", lab) for k, lab in TABS]
 NOVI_N = 25               # how many tokens the view "Novi" lists (the public "new" list shows as many)
 # 14.12. (val 2, spoji-tokeni): the two-button network pill "Solana | BNB Chain" over the two app lists (/tokens,
-# /bnb/tokeni). False = the approved mock: the chip "BNB" is the network choice and no pill is printed. True = the
-# pill is printed where it was until 14.12., in addition to the chips (this one word is the owner's choice). A single
-# token's page never has the pill or the chips, whatever this says (owner, 8.12.).
+# /bnb/tokeni). False = the approved mock: the view "BNB" is the network choice and no pill is printed. True = the
+# pill is printed where it was until 14.12., in addition to the row (this one word is the owner's choice). A single
+# token's page never has the pill, whatever this says (owner, 8.12.).
 MREZA_PILL = False
-
-
-def switch(cur):
-    """U rasponu sada · Najveći · Novi · BNB (the calm segment over the full width); cur is the address of the lit
-    chip ("/tokens?t=raspon", ..., "/bnb/tokeni"). /tokens?t=skok and /dugorocno light none."""
-    return R.seg(VIEWS, cur)
 
 
 # shown once per browser on the first visit (rule: friends use the app without explanation), then never again.
@@ -453,7 +445,7 @@ def _strong(n=5):
 
 def _page_jaki():
     strong = _strong(n=50)
-    body = (R.top("Tokeni", "Stariji tokeni sa stalnim volumenom, jednom dnevno") + switch("/tokens/jaki")
+    body = (R.top("Tokeni", "Stariji tokeni sa stalnim volumenom, jednom dnevno")
             + (R.colhead("Token", "ocjena · mcap") + strong if strong else
                '<div class="tk-empty"><b>Popis jakih tokena još se slaže</b><p>Slaže se jednom dnevno iz dnevnih cijena.</p>'
                '<a href="/tokens">Pogledaj Nove</a></div>'))
@@ -488,9 +480,9 @@ def page_novi(qs, view="novi", now=None, rows=None, st=None, picks=None):
     # 10.11. (Jure, prijedlog 3.2 i 5.1): "Prijedlog za danas" (prijedlog.box) lives only on Pregled; Tokeni start
     # with their own list (on the phone the first token used to come only on the second screen)
     b = [CSS, '<div class="ms-page ms-wide" id="tk-root">', R.top("Tokeni", analysed_line(n24, len(zone))),
-         switch("/tokens"), SEARCH, cols_tool(), HEAD]
+         SEARCH, cols_tool(), HEAD]
     if zone:
-        b.append(_group("U zoni ulaza", "današnji prijedlog", [token_row(r, st.get(r["token"]), now) for r in zone], "tk-zona"))
+        b.append(_group("Blizu cijene iz analize", "danas izdvojeni", [token_row(r, st.get(r["token"]), now) for r in zone], "tk-zona"))
     if rest:
         b.append(_group("Ostali" if zone else "Kandidati", f"{len(rest)}", [token_row(r, st.get(r["token"]), now) for r in rest],
                         "tk-ostali"))
@@ -716,9 +708,6 @@ MC_CSS = """<style>
 .mc-nov .mc-w{white-space:normal}
 .mc-skr{margin:14px 0 0;font-size:15px;color:var(--mut)}.mc-skr summary{cursor:pointer;line-height:1.4}
 .mc-skr ul{margin:8px 0 0;padding-left:20px;line-height:1.5}.mc-skr p{margin:8px 0 0}
-#mc-root .ms-seg a{white-space:normal;line-height:1.2;padding:7px 3px;display:flex;align-items:center;justify-content:center}
-@media(max-width:520px){#mc-root .ms-seg a{font-size:14px}}
-#mc-root .ms-seg+.ms-seg{margin-top:8px}
 </style>"""
 
 MC_JS = r"""<script>(()=>{const q=document.getElementById('tk-q'),root=document.getElementById('mc-root');if(!q||!root)return;
@@ -867,6 +856,35 @@ def raspon_head(n):
             "Prvi su oni najbliže dnu.")
 
 
+def recenica_raspon(u, now):
+    """How such periods have ended so far (raspon.citaj.ucinak over all followed tokens). A list of tokens stays a list; this
+    says what being on it is worth."""
+    from ui import zakljucci as Z
+    u = u or {}
+    z, d, g = (int(u.get(k) or 0) for k in ("zavrseno", "dolje", "gore"))
+    if z < Z.MIN_N:
+        return Z.S("raspon_malo", "Još ne znamo kako takva razdoblja završe.", "We do not know yet how such periods end.")
+    if Z.staro(u.get("ts"), now):
+        return Z.staro(u.get("ts"), now)
+    if d * 20 >= z * 11:
+        return Z.S("raspon_pad", "Dosad je {d} od {z} takvih razdoblja završilo padom ispod donje cijene. Token blizu dna zato "
+                   "nije sigurna prilika.", "So far {d} of {z} such periods ended with a fall below the low. A token near the low "
+                   "is therefore not a sure chance.", d=d, z=z)
+    return Z.S("raspon_oba", "Od {z} takvih razdoblja dosad je {d} završilo padom ispod donje cijene, a {g} rastom iznad gornje.",
+               "Of {z} such periods so far {d} ended with a fall below the low and {g} with a rise above the high.", d=d, z=z, g=g)
+
+
+def raspon_zakljucak(now=None):
+    """The sentence as HTML; "" when raspon.db cannot be read."""
+    from ui import zakljucci as Z
+    try:
+        from raspon import citaj
+        return Z.tekst(recenica_raspon(citaj.ucinak(), now or time.time()))
+    except Exception as e:  # noqa: BLE001 - the list stands without its sentence
+        print(f"raspon: zaključak: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
 def raspon_tab(now=None, rows=None, svjez=None):
     """The HTML of the tab under the switch. rows / svjez: test seams (tokenstranice/podaci.u_rasponu, raspon_svjez)."""
     from tokenstranice import podaci
@@ -880,7 +898,7 @@ def raspon_tab(now=None, rows=None, svjez=None):
         return f'<div class="mc-empty">{esc(empty)}</div>'
     head = ('<div class="mc-head rs-h"><span>Token · gdje je cijena, od dna do vrha</span>'
             '<span class="r">Širina raspona</span><span></span></div>')
-    return (f'<p class="rs-ans">{esc(raspon_head(len(rows)))}</p><p class="ms-sub">Mrtvi tokeni nisu na listi.</p>'
+    return (raspon_zakljucak(now) + f'<p class="rs-ans">{esc(raspon_head(len(rows)))}</p><p class="ms-sub">Mrtvi tokeni nisu na listi.</p>'
             + head + f'<div class="mc-list">{"".join(raspon_row(r) for r in rows)}</div>'
             '<div class="mc-empty" id="mc-none" hidden>Nema tokena s tim simbolom ili adresom na ovom popisu. Zalijepi '
             'punu adresu za bilo koji token.</div>')
@@ -1031,8 +1049,8 @@ def skriveno_html(sk):
 
 
 def page(qs, now=None, d=None, raspon=None, ocj=None):
-    """/tokens: ONE list with four filters (14.12., val 2: U rasponu sada · Najveći · Novi · BNB) of the midcap tokens
-    the tool follows now, and the recent pumps (?t=skok, no chip). Without ?t= it opens on the range list while that
+    """/tokens: ONE list with its filters (the row of views, ui/html.RED) of the midcap tokens
+    the tool follows now, and the recent pumps (?t=skok). Without ?t= it opens on the range list while that
     list is fresh and has a token, else on "Najveći". d: test seam (midcaplist.load()). raspon: test seam, the rows
     _raspon_rows() would return ([] = fresh and nobody in a range; left out = read), so a test never depends on the
     range data of the machine it runs on. ocj: test seam, the scores (ui/ocjenastr.stanje())."""
@@ -1046,14 +1064,14 @@ def page(qs, now=None, d=None, raspon=None, ocj=None):
     if rows is None and (t not in TAB_KEYS or t == "raspon"):   # the other views never read the range
         rows = _raspon_rows(now)
     tab = tab_of(qs, rows)
-    cur = f"/tokens?t={tab}"                                   # "skok" lights no chip
+    otvori(f"/tokens?t={tab}")
     toks = d.get("tokens") or []
     b = [MC_CSS, '<div class="ms-page ms-wide" id="mc-root">', R.top("Tokeni"), _net_switch() if MREZA_PILL else "",
          f'<p class="mc-ans">{esc(answer(d, now))}</p>']
     age = age_line(d, now)
     if age:
         b.append(f'<p class="ms-sub">{esc(age)}</p>')
-    b += [switch(cur), SEARCH]
+    b.append(SEARCH)
     head5 = ('<div class="mc-head mc-5"><span>{0}</span><span class="r p">mcap · 24 h</span>'
              '<span class="r d">Mcap</span><span class="r d">24 h</span><span class="r d">Volumen 24 h</span>'
              '<span class="r d">Likv.</span><span></span></div>')

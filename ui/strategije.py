@@ -5,6 +5,7 @@ comparison (strat/: demo accounts of $1000 side by side, same exit rules) as a c
 owner switch fokus_midcap is on (open while it is off)."""
 import time
 
+from ui import zakljucci
 from ui.html import note, ago, badge, esc, num, signed, table, tdesc, tlink
 
 COLORS = ["#4f46e5", "#0891b2", "#16a34a", "#d97706", "#94a3b8"]
@@ -195,6 +196,60 @@ def midcap_rows_html(rows):
     return out
 
 
+def recenica_nacini(rows):
+    """The table's sentence: how many ways of buying are proven to be in profit (the whole likely range above zero, on enough
+    trades), and how many only look so. The signal measurements are no way of buying (no money, no costs): not counted."""
+    from report import razumno
+    from ui import zakljucci as Z
+    v = [r for r in rows if r.get("vrsta") != "mjerenje" and r.get("n") and r.get("ev_pct") is not None
+         and not razumno.sumnja({"ev_pct": r["ev_pct"], "ci": r.get("ci")})]
+    n = len(v)
+    dok = sum(1 for r in v if (r.get("n") or 0) >= Z.MIN_N and r.get("ci") and (r["ci"][0] or 0) > 0)
+    plus = sum(1 for r in v if r["ev_pct"] > 0) - dok
+    if n < 3:
+        return Z.S("nacini_malo", "Još nemamo dovoljno mjerenja da kažemo koji način kupnje zarađuje.",
+                   "We do not have enough measurements yet to say which way of buying makes money.")
+    kw = {"n": n, "k": plus, "mj": (Z.mnozina(n, "mjerenje", "mjerenja", "mjerenja"), "")}
+    if dok:
+        return Z.S("nacini_dokaz", "Od {n} mjerenja, u {d} je način kupnje bio jasno u plusu. Kad se isproba puno načina, jedan "
+                   "može ispasti dobar i slučajno.", "In {d} of {n} measurements a way of buying was clearly in profit. When you "
+                   "try many ways, one can look good by luck.", d=dok, **kw)
+    if plus > 0:
+        return Z.S("nacini", "Napravili smo {n} {mj} i nijedan način kupnje nije dokazano u plusu. Zasad {ih} {k} u plusu, ali "
+                   "to može biti slučajnost.", "We made {n} measurements and no way of buying is proven to be in profit. So far {k} "
+                   "{are} up, but it may be luck.", ih=("je" if plus == 1 else "ih je", ""), are=("", "is" if plus == 1 else "are"), **kw)
+    return Z.S("nacini_minus", "Napravili smo {n} {mj} i nijedan način kupnje dosad nije bio u plusu.",
+               "We made {n} measurements and no way of buying has been in profit so far.", **kw)
+
+
+def recenica_kopija(k, now):
+    """The sentence of the copy test: what would be left of every 100 $ on average (its first, declared row)."""
+    from report import razumno
+    from ui import zakljucci as Z
+    r = ((k or {}).get("redovi") or [{}])[0]
+    ev, ci = r.get("ev_pct"), r.get("ci") or [None, None]
+    if (r.get("malo") or r.get("sumnja") or ev is None or (r.get("n") or 0) < Z.MIN_N or None in ci
+            or razumno.sumnja(r, k.get("ulog_sol") or 0.1)):
+        return Z.S("kopija_malo", "Još ne znamo isplati li se kupovati za najboljim novčanicima: premalo je mjerenja.",
+                   "We do not know yet whether buying after the best wallets pays: there are too few measurements.")
+    if Z.staro(k.get("ts"), now, 14 * Z.D):
+        return Z.staro(k.get("ts"), now, 14 * Z.D)
+    x = round(100 + ev)
+    # a small but clear loss (or gain) never reads "about $100"
+    oko = ("malo manje od", "a little under") if x == 100 and ci[1] < 0 else ("malo više od", "a little over") if x == 100 and ci[0] > 0 \
+        else ("oko", "about")
+    a = "Kupovati za najboljim novčanicima", "Buying after the best wallets"
+    if ci[1] < 0:
+        return Z.S("kopija_minus", a[0] + " dosad se ne isplati: od 100 $ po kupnji u prosjeku bi ostalo {oko} {x} $.",
+                   a[1] + " has not paid off so far: {oko} ${x} of every $100 would be left on average.", x=x, oko=oko)
+    if ci[0] > 0:
+        return Z.S("kopija_plus", a[0] + " dosad se isplatilo: od 100 $ po kupnji u prosjeku bi bilo {oko} {x} $. To može prestati.",
+                   a[1] + " has paid off so far: every $100 would be {oko} ${x} on average. That can stop.", x=x, oko=oko)
+    return Z.S("kopija_nejasno", "Da smo kupovali za najboljim novčanicima, od 100 $ po kupnji u prosjeku bi {b} oko {x} $. "
+               "Razlika je premala za siguran zaključak.", "Had we bought after the best wallets, every $100 would be about ${x} on "
+               "average. The difference is too small to be sure.", x=x, b=("ostalo" if x < 100 else "bilo", ""))
+
+
 def midcap_html(now):
     try:
         from report import midcap as rmid
@@ -202,7 +257,7 @@ def midcap_html(now):
     except Exception as e:  # noqa: BLE001 - the page shows the archive even if the midcap data is unreadable
         return note(f"Midcap usporedba se ne može pročitati ({esc(type(e).__name__)}).")
     out = ("<h2 id=midcap>Midcap strategije (MC 2M–200M)</h2>"
-           + tdesc("Od 15.11. bot trguje midcapove (prekidač fokus_midcap). U jednoj tablici: demo i pravi novac po "
+           + zakljucci.blok(recenica_nacini(rows), tdesc("Od 15.11. bot trguje midcapove (prekidač fokus_midcap). U jednoj tablici: demo i pravi novac po "
                    "pravilu (<b>dnevni raspon</b>: zona zadnjih 48 h, cijeli profit na +10 % neto; <b>raspon 7 d</b>: "
                    "zona zadnjih 7 dana), Insajderi 2.0 u demu, mjerenje signala holdera (bez novca) i backtest "
                    "(walk-forward: pravilo birano na starijim danima, testirano na novijima). Svi rezultati su nakon "
@@ -211,7 +266,7 @@ def midcap_html(now):
                    "<b>7 d</b> = zarada zatvorenih tradeova u tom razdoblju.")
            + '<div class=midtab>' + table(["Strategija", ("n", "n"), ("EV po tradeu", "n"), ("Pogodak", "n"),
                                           ("24 h", "n"), ("7 d", "n")], midcap_rows_html(rows), tid="midstr")
-           + "</div>")
+           + "</div>"))
     return out + kopija_html(now) + MID_CSS
 
 
@@ -231,7 +286,7 @@ def kopija_html(now):
 
     def row(r):
         n = (num(r.get("n")) if not r.get("izbaceno") else
-             (f'{num(r.get("n"))}<br><small class=mut>izbačeno {r["izbaceno"]}</small>', r.get("n") or 0, "n"))
+             (f'{num(r.get("n"))[0]}<br><small class=mut>izbačeno {r["izbaceno"]}</small>', r.get("n") or 0, "n"))
         if r.get("malo"):
             return [esc(r["naziv"]), n, ("premalo podataka", -1e18, "n mut"), "–", "–"]
         if r.get("sumnja") or razumno.sumnja(r, k.get("ulog_sol") or 0.1):   # 25.11.: never an impossible number
@@ -247,7 +302,7 @@ def kopija_html(now):
                 (f'{r["zbroj_sol"]:+.2f} SOL' if r.get("zbroj_sol") is not None else "–", r.get("zbroj_sol") or 0, "n")]
     ul = lambda xs: "<ul>" + "".join(f"<li>{esc(x)}</li>" for x in xs) + "</ul>"   # noqa: E731
     head = ["Što je mjereno", ("Kopija", "n"), ("EV po tradeu", "n"), ("Pogodak", "n"), ("Zbroj", "n")]
-    h = ['<h2 id=kopija>Kopiranje dokazanih novčanika: koliko bismo zaradili mi</h2>']
+    h = []
     if k.get("presuda"):
         h.append(f"<p><b>{esc(k['presuda'])}</b></p>")
         if k.get("redovi"):
@@ -275,7 +330,8 @@ def kopija_html(now):
     if k.get("napomene") or k.get("pristranosti"):
         h.append("<details><summary>Kako čitati i gdje test griješi</summary>"
                  + ul((k.get("napomene") or []) + (k.get("pristranosti") or [])) + "</details>")
-    return "".join(h)
+    return ('<h2 id=kopija>Kopiranje dokazanih novčanika: koliko bismo zaradili mi</h2>'
+            + zakljucci.blok(recenica_kopija(k, now), "".join(h)))
 
 
 # 16.11.: the table must read on a phone (390 px) without sideways scrolling: the strategy's name wraps, the numbers

@@ -58,7 +58,7 @@ class Presuda(unittest.TestCase):
         self.assertIn("nije kopirljiv", facts)
         self.assertNotIn("stigne pratiti", say)
         self.assertIn("Drži oko 4 h.", say)
-        self.assertEqual(pages._verdict(_w("P", 60), ROW, NOW)[0], "Vrijedi kopirati")   # no measurement: as before
+        self.assertEqual(pages._verdict(_w("P", 60), ROW, NOW)[0], "Dokazan dvaput")   # no measurement; 25.12.: the mark, never "Vrijedi kopirati" (advice)
 
     def test_wallet_page_reads_the_measurement(self):
         t = WalletPage("test_subpages")
@@ -81,7 +81,7 @@ class Popis(unittest.TestCase):
 
     def test_hero_and_table_say_the_same(self):
         html = self.render({"PROVEN": ("nije",) * 3})
-        hero = html[html.index("Na vrhu liste"):html.index('class="ms-seg"')]
+        hero = html[html.index("Na vrhu liste"):html.index("data-wf")]   # 25.12.: the tabs left the body
         self.assertIn("zarađuje, ali kopiranje ne bi zaradilo", hero)
         self.assertIn('ms-dot warn', hero)
         self.assertNotIn("kopirljiv", hero)

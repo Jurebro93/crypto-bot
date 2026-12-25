@@ -356,7 +356,9 @@ class Words(Base):
         t.setUp()
         try:
             _, html = t.render({})
-            self.assertIn("Rani na tokenima koji su kasnije rasli</a>", html)
+            from ui import html as H                                              # 25.12.: the views are the row of the page
+            self.assertIn(">Rani kupci</a>", H.red("/wallets"))
+            self.assertIsNone(FORBIDDEN.search(visible(H.red("/wallets"))))
             own = html[:html.index("data-rt")]                                  # hero, count line, tabs, search
             self.assertIsNone(FORBIDDEN.search(visible(own)), visible(own))
             self.assertIn("Na vrhu liste", own)

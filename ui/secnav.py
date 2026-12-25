@@ -140,10 +140,11 @@ build();place();spy();addEventListener('load',later);
 PG_LABELS = {"hr": ("Vidi još", "Prikaži sve", "prikazano", "od"), "en": ("See more:", "Show all", "showing", "of")}
 
 
-def markup(nav_label="Sekcije stranice", top_label="Povratak na vrh", lang="hr"):
+def markup(nav_label="Sekcije stranice", top_label="Povratak na vrh", lang="hr", chips=True):
     """Empty chip bar (filled by JS) + the ↑ button + the words of the table "Vidi još" bar (hidden; the dashboard's
-    i18n layer translates them, public English pages pass lang="en"). Put it at the top of <main>."""
+    i18n layer translates them, public English pages pass lang="en"). Put it at the top of <main>.
+    chips=False (25.12.): a page of the app with its own row of views on top (ui/html.red) has no second sticky row."""
     pgl = "".join(f"<span>{w}</span>" for w in PG_LABELS.get(lang, PG_LABELS["hr"]))
-    return (f'<nav class=secnav id=secnav aria-label="{nav_label}" hidden></nav>'
+    return ((f'<nav class=secnav id=secnav aria-label="{nav_label}" hidden></nav>' if chips else "") +
             f'<button type=button class=totop id=totop aria-label="{top_label}" title="{top_label}" hidden>↑</button>'
             f'<div id=pglab hidden>{pgl}</div>')

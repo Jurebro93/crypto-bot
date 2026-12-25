@@ -284,12 +284,12 @@ class UserCard(Base):
     def test_the_wallets_page_carries_the_card_and_the_admin_link_only_for_admins(self):
         from ui import admstrip, pages
         _t, html = pages.wallets({})
-        self.assertIn("Novčanici koje vrijedi pratiti", html)
+        self.assertIn("Novčanici koji rano kupuju", html)
         self.assertIn('href="/novcanici-admin"', html)
         stripped = admstrip.strip(html) if hasattr(admstrip, "strip") else None
         if stripped is not None:
             self.assertNotIn('href="/novcanici-admin"', stripped)
-            self.assertIn("Novčanici koje vrijedi pratiti", stripped)
+            self.assertIn("Novčanici koji rano kupuju", stripped)
 
     def test_plurals(self):
         self.assertEqual(novkartice._na_tokenu(21), "tokenu")

@@ -179,7 +179,8 @@ class Menu(unittest.TestCase):
         for role, owner in (("osnovni", False), ("prijatelj", False), ("admin", False), ("admin", True)):
             menu = [h for h, _n in items(seen(side_items(), role))]
             self.assertEqual(len(menu), 5)
-            second = {h for top in menu for h, _n in items(seen(H.pod_links(top), role, owner))}
+            # 25.12.: the item, then its row; or "Izbornik" (on every screen), then a link of the overview
+            second = {h for x in [H.sve_html(), *(H.red(top) for top in menu)] for h, _n in items(seen(x, role, owner))}
             second |= {h for h, _n in items(seen(acc, role, owner))} if "/racun" in menu else set()
             for sec, its in H.SECTIONS:
                 if sec in H.ADMIN and role != "admin":                 # the admins' groups: not shown to other roles
@@ -200,31 +201,34 @@ class Menu(unittest.TestCase):
                     self.assertIn(href, second, href)
 
     def test_rug_check_and_launchpads_keep_their_names_one_tap_from_pregled(self):
-        # 14.12. (val 2, spoji-tokeni): the row of Tokeni starts with the switch Tokeni | Novčanici, then its pages
-        self.assertEqual(items(H.pod_links("/tokens"))[:3], [("/tokens", "Tokeni"), ("/wallets", "Novčanici"),
-                                                             ("/provjera-ruga", "Provjera ruga")])
-        self.assertEqual(items(H.pod_links("/trziste")), [("/trziste", "Tržište"), ("/market", "Launchpadi")])
-        self.assertEqual(items(H.pod_links("/market")), items(H.pod_links("/trziste")))   # the same row on both pages
-        self.assertIn('<a href="/market" class="on" aria-current="page">Launchpadi</a>', H.pod_links("/market"))
+        # 25.12. (vlasnik: a menu at the top of each item): the row of an item holds its views; the rug check is in the
+        # overview, one tap from every screen, and behind "Još" of Tokeni, the launchpads are the view "Meme" of Tržište
+        self.assertIn(("/provjera-ruga", "Provjera ruga"), items(H.sve_html()))
+        self.assertIn(f"data-sve={H.JOS_ID}", H.red("/tokens"))
+        self.assertIn(("/market", "Meme"), items(H.red("/trziste")))
+        self.assertEqual(items(H.red("/market")), items(H.red("/trziste")))   # the same row on both pages
+        self.assertIn('<a href="/market" class="on" aria-current="page">Meme</a>', H.red("/market"))
         four = items(H.cetiri_links())                                 # the row of four on Pregled stays
         self.assertEqual(four, [("/kol", "Influenceri"), ("/wallets", "Novčanici"), ("/provjera-ruga", "Provjera ruga"),
                                 ("/market", "Launchpadi")])
         # the row sits in every page's shell, right under the top bar, and only on the item's own pages
         out = H.page("x", "<h1>x</h1>", "/provjera-ruga")
-        self.assertIn("<main><nav class=ms-pod", out)
-        for path in ("/pregled", "/token/abc", "/racun", "/vodic", "/postavke"):
-            self.assertEqual(H.pod_links(path), "", path)
+        self.assertIn('<main><nav class="ms-red"', out)
+        for path in ("/pregled", "/racun", "/vodic", "/postavke"):
+            self.assertEqual(H.red(path), "", path)
+        self.assertIn('class="ms-red mir"', H.red("/token/abc"))      # 25.12.: a detail page has its list's row on top
         # a link the basic role may not open is hidden for it, and nothing in a row is refused to the role that sees it
         for role in ROLES:
             for top in B[:4]:
-                for href, _n in items(seen(H.pod_links(top), role)):
-                    if href != top or role != "osnovni":               # the basic role reaches Tržište's row from /market
-                        self.assertIsNone(roles.deny_get(href, role), (role, href))
+                for href, _n in items(seen(H.red(top), role)):
+                    self.assertIsNone(roles.deny_get(re.split("[?#]", href)[0], role), (role, href))
+        self.assertNotIn(("/trziste?v=analiza", "Analiza"), items(seen(H.red("/trziste"), "osnovni")))   # the friends' view
+        self.assertIn(("/trziste?v=analiza", "Analiza"), items(seen(H.red("/trziste"), "prijatelj")))
 
     def test_no_stale_five_days_in_the_menu(self):
         text = " ".join(p["desc"] + " " + p["name"] for _s, its in H.SECTIONS for p in its)
         for s in (text, racun.page({})[1], racun.sustav_page({})[1], vodic.page({})[1], H.side_menu("/kol", "/kol"),
-                  "".join(H.pod_links(h) for h in B), H._pages_json(),
+                  "".join(H.red(h) for h in B) + H.sve_html(), H._pages_json(),
                   json.dumps(H.pages_extra("admin", owner=True), ensure_ascii=False)):
             self.assertNotIn("5 dana", s)
 
@@ -279,7 +283,7 @@ class RacunVodic(unittest.TestCase):
             nav = part[part.rindex("<nav", 0, part.index(f'href="{href}"')):part.index(f'href="{href}"')]
             self.assertIn("own-only", nav, href)
         # nowhere else: the menu, the phone bar, the rows under the items, Vodič, the page list of the search box
-        everywhere = (H.side_menu("/racun", "/racun") + H.bottom_bar("/racun") + "".join(H.pod_links(h) for h in B)
+        everywhere = (H.side_menu("/racun", "/racun") + H.bottom_bar("/racun") + "".join(H.red(h) for h in B) + H.sve_html()
                       + vodic.page({})[1] + H._pages_json())
         for href in ADMIN_PAGES + OWNER_PAGES:
             self.assertNotIn(f'"{href}"', everywhere, href)
@@ -515,14 +519,15 @@ class Http(unittest.TestCase):
             self.assertIsNotNone(run_ui.route(u.path, dict(parse_qsl(u.query))), to)
 
     def test_korelacije_leads_to_the_opened_analysis_block(self):
-        # 21.12. (val 2): /trziste opens with the state card and keeps the analysis in a closed block; the retired
-        # /korelacije (linked as "Korelacije" from /kol/analize) must not end on the top of the page with it closed
+        # 21.12. (val 2): the retired /korelacije (linked as "Korelacije" from /kol/analize) must not end on the state
+        # card. 25.12. (navigacija): the analysis is a view of its own, no longer a closed block, and ?d= opens it
         from ui import tokens, trziste
         to = umirovljeno.GET["/korelacije"]
         u = urlsplit(to)
         self.assertEqual((u.path, u.fragment), ("/trziste", trziste.ANCHOR))
         self.assertIn(f'href="{to}"', tokens.TRZISTE_LINK)              # the same address as under the token list
-        self.assertIn(f'id="{trziste.ANCHOR}" open>', trziste.blok(dict(parse_qsl(u.query))))   # a range opens it
+        self.assertEqual(dict(trziste.kanon(parse_qsl(u.query))), {"v": "analiza"})
+        self.assertIn(f'id="{trziste.ANCHOR}">', trziste.page(dict(parse_qsl(u.query)))[1])
         for name in self.who:
             self.assertEqual(self.get("/korelacije", name)[:2], (303, to), name)
         self.assertIsNone(maknuto.MENU.get(u.path) or umirovljeno.redirect(u.path))   # no second hop
@@ -630,7 +635,7 @@ class English(unittest.TestCase):
         self.assertEqual(sorted(set(walk(full)[0]) - old), [])
         for name, html in (("racun", racun.page({})[1]), ("sustav", racun.sustav_page({})[1]), ("vodic", head),
                            ("side", H.side_menu("/pregled", "/pregled")), ("bar", H.bottom_bar("/pregled")),
-                           ("pod", "".join(H.pod_links(h) for h in B))):
+                           ("pod", "".join(H.red(h) for h in B) + H.sve_html())):
             missing, out = walk(html)
             self.assertEqual(missing, [], name)
         # the page list: every name and group, and the descriptions this package wrote (the other descriptions are

@@ -493,7 +493,7 @@ LEADS = {  # one visible line per section of /kol: what the table shows, in plai
     "zajedno": "Kako prođe token kad ga zove jedan račun, a kako kad ga zove više njih u istih 30 min.",
     "shilleri": "Računi koje si plaćao za promociju: mjerimo im pozive, ali ne ulaze u signale dok se ne dokažu.",
     "tgpovijest": "Za svaki Telegram kanal: koliko je od njegovih zadnjih 50 poziva otišlo barem 2× i 5×.",
-    # 8.12. (review, USKLADI-ODGOVORI): a per-call move says it is before cost, like the hint and "Upravo zvali"
+    # 8.12. (review, USKLADI-ODGOVORI): a per-call move says it is before cost, like the hint and "Zadnji pozivi"
     "pozivi": "Zadnje objave s adresom tokena i koliko je cijena narasla ili pala od trenutka objave, prije troška.",
     "kupnje": "Što su novčanici influencera kupili ili prodali. Često kupe prije nego što objave.",
     "provjera": "Radi li ocjena: ocjene iz starijih poziva uspoređene s pozivima koji su došli poslije.",
@@ -645,7 +645,7 @@ BOARD_DEFAULT = 30
 FEW_MAX = 60
 BOARD_SHOW, FEW_SHOW = 10, 5          # redaka prije "Prikaži još"
 RUG_WARN = 0.30                       # od ovoliko rugova naviše redak to kaže narančasto (umjesto broja poziva)
-RECENT_N = 20                         # "Upravo zvali": zadnjih ovoliko prvih poziva po tokenu
+RECENT_N = 20                         # "Zadnji pozivi": zadnjih ovoliko prvih poziva po tokenu
 CURIOUS = ("provjera", "sesije", "uzivo", "grupe", "parovi", "kopiraju", "devovi", "korelacije", "brojke")
 ANALIZE = (("zajedno", "Zovu zajedno", "grupe koje zovu isti token"),
            ("shilleri", "Plaćeni shilleri", "računi s tvoje liste"),
@@ -820,7 +820,7 @@ def _set(ranked, few, g, d, on, n_group, now):
 
 
 def _recent_html(con, vs, now):
-    """"Upravo zvali": zadnji prvi pozivi po tokenu (calls_ts), tko je zvao s točkom njegove presude, promjena od
+    """"Zadnji pozivi": zadnji prvi pozivi po tokenu (calls_ts), tko je zvao s točkom njegove presude, promjena od
     poziva (zadnja izmjerena: 24 h, 6 h ili 1 h) i mcap kod poziva."""
     from urllib.parse import quote
     from ui import redak as R
@@ -863,6 +863,52 @@ def _recent_html(con, vs, now):
                     'brojkama</a></p>'))
 
 
+HERO_MIN = 20              # fewer measured calls are no proof: such an account is on the list, never the one on top
+IZMJERA_D = 14             # the calls' measurement older than this says nothing about now (it runs over 30 days)
+
+
+def recenica_influenceri(k, ranked, few, now):
+    """The page's sentence (25.12.): of the accounts measured enough, how many it paid to follow, and how many calls were up
+    a day later. k: naslovnica.kol_number; ranked / few: board() of the default period (None: not given)."""
+    from calendar import timegm
+    from ui import zakljucci as Z
+    try:
+        ts = timegm(time.strptime(str(k["day"]), "%Y-%m-%d")) + Z.D
+    except (KeyError, TypeError, ValueError):
+        ts = None
+    if Z.staro(ts, now, IZMJERA_D * Z.D):
+        return Z.staro(ts, now, IZMJERA_D * Z.D)
+    x = Z.od100(k["share"])
+    d = " Dan nakon objave u plusu je bilo oko {x} od 100 poziva, nakon troška.", \
+        " A day after the post about {x} of 100 calls were up, after costs."
+    if not ranked:
+        s = Z.S("influenceri_malo", "Još ne znamo koga se isplati pratiti: nitko nema dovoljno izmjerenih poziva." + d[0],
+                "We do not know yet whom it pays to follow: nobody has enough measured calls." + d[1], x=x)
+    else:
+        dobri = [r for r in ranked if r["f"]["key"] == "isplatilo_se"]
+        m, g = len(ranked), len(dobri)
+        if m == 1:
+            s = Z.S("influenceri_jedan", "Zasad smo dovoljno izmjerili samo jednog influencera i {v}." + d[0],
+                    "So far we measured only one influencer enough and {v}." + d[1], x=x,
+                    v=("njega se isplatilo pratiti", "following that one paid off") if g else
+                    ("njega se nije isplatilo pratiti", "following that one did not pay off"))
+        elif g:
+            s = Z.S("influenceri", "Od {m} influencera koje smo dovoljno izmjerili, pratiti se isplatilo {samo}{g}." + d[0],
+                    "Of {m} influencers we measured enough, following paid off for {samo}{g}." + d[1], m=m, g=g, x=x,
+                    samo=("samo ", "only ") if g * 5 <= m else "")
+        else:
+            s = Z.S("influenceri_nitko", "Nijednog od {m} influencera koje smo dovoljno izmjerili nije se isplatilo pratiti." + d[0],
+                    "Not one of the {m} influencers we measured enough was worth following." + d[1], m=m, x=x)
+        if g and all(r["f"]["n"] < HERO_MIN for r in dobri):
+            s["red"] = ("I on ima malo izmjerenih poziva.", "And that one has few measured calls.") if g == 1 else \
+                ("I oni imaju malo izmjerenih poziva.", "And those have few measured calls.")
+    if now - ts > Z.STARO_S:      # the measurement stopped a while ago: said with its day
+        do = Z.datum(ts - Z.D)
+        s["red"] = tuple((s["red"][i] + " " if s["red"] else "") + t.format(do[i])
+                         for i, t in enumerate(("Mjereno do {}", "Measured up to {}.")))
+    return s
+
+
 def _hero(ranked, follows):
     """Jedan odgovor ekrana. 8.12. (revizija, prijedlog 9): prvi račun na ljestvici kojeg se dosad isplatilo pratiti
     (izmjereni rezultat nakon troška ostaje u plusu i bez najboljeg tokena; ui/kolprati), s rečenicom koja to kaže
@@ -879,6 +925,9 @@ def _hero(ranked, follows):
     if best is None:
         return R.hero("Nikoga se nije isplatilo pratiti", f"U zadnjih {BOARD_DEFAULT} dana nijedan račun s dovoljno "
                       "izmjerenih poziva nema plus koji ostaje i bez njegovog najboljeg tokena.", label=label)
+    best = next((r for r in ranked if r["f"]["key"] == "isplatilo_se" and r["f"]["n"] >= HERO_MIN), None)
+    if best is None:   # 25.12.: one account with 12 measured calls stood here as a proof; the sentence above says how few
+        return ""
     f, hnd = best["f"], best["k"]["handle"]
     fol = "<span class=adm-only> · Autopilot ga prati</span>" if hnd.lower() in follows else ""
     facts = R.raw(f'{R.dot(KP.DOT[f["key"]])}<span>{esc(KP.TXT["hr"]["word"][f["key"]])}</span>'
@@ -887,26 +936,18 @@ def _hero(ranked, follows):
     return R.hero(kname(hnd), R.raw(why) if why else None, label=label, facts=facts, href=f"/kol/{quote(hnd)}")
 
 
-# 15.11. (vlasnik: "... staviti ih za sve korisnike aplikacije pod influencere, makroinfluencer i tab"): the fourth
-# tab "Makro" (makroinf/web.py) for every logged-in user. Its list is fetched when the tab opens (/kol-makro/lista,
+# 15.11. (vlasnik: "... staviti ih za sve korisnike aplikacije pod influencere, makroinfluencer i tab"): the
+# view "Makro" (makroinf/web.py) for every logged-in user. Its list is fetched when the tab opens (/kol-makro/lista,
 # rebuilt after every macro scoring), so /kol itself (a heavy child build kept as a snapshot) never waits for it.
-# Four tabs fit a 390-px phone with the short labels (the long ones from 430 px of page width up, KL_CSS).
 # 19.11. (vlasnik: "Kod influencera naglasak na makro i to je prva kartica"): Makro first and open by default.
 # 8.12. (revizija, USKLADI-ODGOVORI; vlasnik: "ishod svakog poziva nakon troška ... da se lako nađe"): the home page
 # promises "Ishod svakog poziva, nakon troška", so /kol opens on the leaderboard under the home page's after-cost number;
 # Makro is the second tab and old #makro links still open it (KL_JS)
 # 14.12. (val 2, spoji-influenceri): one ranking with two views (revizija, prijedlog 7: "petnaest ekrana influencera
-# dva"; IZGLED: "Ljestvica po izmjerenom rezultatu. Makro računi kao drugi pogled"). "Upravo zvali" is a fold under the
+# dva"; IZGLED: "Ljestvica po izmjerenom rezultatu. Makro računi kao drugi pogled"). "Zadnji pozivi" is a fold under the
 # ranking (/kol#pozivi opens it), "Za kopiranje" (a second ranking with its own "Ocjena") is the admin's archive
-TABS = [("#ljestvica", "Ljestvica", None), ("#makro", "Makro", None)]
-DEFAULT_TAB = "ljestvica"
+# 25.12.: the views are the row under the top bar (ui/html.RED), "Zadnji pozivi" opens the fold; KL_JS follows the address
 HEADLINE = "Ishod svakog poziva, nakon troška"   # the home page's headline of this data set (ui/naslovnica prods[0])
-
-
-def _tabs():
-    from ui import redak as R
-    return R.raw('<div class=kl-tabs>' + R.seg([(href, R.raw(f"<span class=tl>{esc(long)}</span><span class=ts>{esc(short)}</span>") if short
-                   else long) for href, long, short in TABS], "#" + DEFAULT_TAB) + "</div>")
 
 
 def _zg(ts):
@@ -976,14 +1017,14 @@ def makro_pane(now=None):
     try:
         from makroinf import web as miweb
         inner = miweb.tab_html(now)
-        return f'<div class=kl-pane data-pane=makro id=makro hidden>{sent}{inner}</div>'
+        return f'<div class=kl-pane data-pane=makro id=kl-makro hidden>{sent}{inner}</div>'
     except Exception as e:  # noqa: BLE001 - the tab loads itself then
         print(f"kol: makro: {type(e).__name__}: {e}"[:200], flush=True)
         return MAKRO_PANE.format(sent=sent)
 
 
 # the fallback: the list is fetched into the inner box when the tab opens (KL_JS load), the sentence above it stays
-MAKRO_PANE = ('<div class=kl-pane data-pane=makro id=makro hidden>{sent}<div data-src="/kol-makro/lista">'
+MAKRO_PANE = ('<div class=kl-pane data-pane=makro id=kl-makro hidden>{sent}<div data-src="/kol-makro/lista">'
               '<p class=ms-hint>Učitavam makro influencere…</p></div></div>')
 
 
@@ -1028,7 +1069,9 @@ def kol_answer(now=None, ranked=None, few=None, path=None):
     why.append("„Nakon troška” znači: kao da si kupio na poziv i prodao dan kasnije, uz trošak kupnje i prodaje.")
     why.append("Ljestvica ispod poreda račune po tom istom mjerenju: prosječni rezultat po pozivu dan kasnije, nakon "
                "troška. Brojke pojedinog poziva su prije troška.")
-    return ans + '<ul class=kl-why>' + "".join(f"<li>{w}</li>" for w in why) + "</ul>"
+    from ui import zakljucci as Z
+    return Z.blok(recenica_influenceri(k, ranked, few, now or time.time()),
+                  ans + '<ul class=kl-why>' + "".join(f"<li>{w}</li>" for w in why) + "</ul>")
 # 16.11. (vlasnik: "Mora postojati stavka 'insider wallet'"; insajderi/kolwallets.py): the item "Insajderski novčanici"
 # under Analize. The page is cached once for everybody, so the row carries adm-only (non-admins get a copy without
 # it, ui/admstrip) and the page behind it is the owner's only (run_ui.py answers 403 to anybody else).
@@ -1112,8 +1155,8 @@ def moc_fold(now=None, known=None, path=None):
         pr = KP.power_rows(now, path)
         ok = lambda r: bool(str(r.get("handle") or "").lstrip("@")) and r.get("x24h") is not None   # noqa: E731
         low = lambda r: str(r["handle"]).lstrip("@").lower()   # noqa: E731
-        top = [r for r in pr["top"] if ok(r)]
-        bottom = [r for r in pr["bottom"] if ok(r)]
+        top = [r for r in pr["top"] if ok(r) and not KP.nemoguce(r)]
+        bottom = [r for r in pr["bottom"] if ok(r) and not KP.nemoguce(r)]
         if not top and not bottom:
             return ""
         # 21.12. (review): the job stores the first 20 and the last 5 of the ranking (no "weakest" up to 5 ranked), so
@@ -1171,7 +1214,7 @@ def _zadnji_poziv(con, now):
 
 
 def page(qs):
-    """/kol: Influenceri. Hero, segment Ljestvica | Upravo zvali, ljestvica po izmjerenom rezultatu praćenja prvih
+    """/kol: Influenceri. Hero, segment Ljestvica | Zadnji pozivi, ljestvica po izmjerenom rezultatu praćenja prvih
     poziva (8.12., revizija, prijedlog 9: ui/kolprati, isti izračun kao broj s naslovnice; 7/14/30 dana, manje poznati
     ili veliki računi; sve se bira na stranici bez novog upita), Analize. Gradi se u djetetu i čuva kao snimka (run_ui
     HEAVY/SNAPSHOT_ONLY): verdict_stats tri puta (tko ima poziv u razdoblju), jedno čitanje izmjerenih poziva za sva
@@ -1183,8 +1226,8 @@ def page(qs):
     top = R.top("Influenceri", HEADLINE)
     soc = _social_note()
     if con is None:
-        return "Influenceri", (f'<div class="ms-page ms-wide kl"><style>{KL_CSS}</style>{top}{soc}{_tabs()}'
-                               '<div class=kl-pane data-pane=ljestvica id=ljestvica>'
+        return "Influenceri", (f'<div class="ms-page ms-wide kl"><style>{KL_CSS}</style>{top}{soc}'
+                               '<div class=kl-pane data-pane=ljestvica id=kl-ljestvica>'
                                '<p class=ms-hint>KOL ljestvica još nema podataka.</p></div>'
                                f'{makro_pane()}</div>' + KL_JS.replace("__OLD__", json.dumps(list(OLD_IDS))))
     now = time.time()
@@ -1205,7 +1248,7 @@ def page(qs):
         except Exception as e:  # noqa: BLE001 - without it every account is listed under "premalo izmjerenih poziva"
             print(f"kol: izmjereni rezultat: {type(e).__name__}: {e}"[:200], flush=True)
             fols = {d: {} for d in BOARD_DAYS}
-        # the dot next to a caller in "Upravo zvali" is the leaderboard's verdict of that account
+        # the dot next to a caller in "Zadnji pozivi" is the leaderboard's verdict of that account
         recent = _recent_html(con, {h: {"dot": KP.DOT[f["key"]]} for h, f in fols[BOARD_DEFAULT].items()}, now)
         n_all = con.execute("SELECT COUNT(*) FROM kols WHERE handle NOT LIKE 'tg:%'").fetchone()[0]
     finally:
@@ -1244,12 +1287,12 @@ def page(qs):
                             href=f"/kol/analize#{sid}") for sid, t, s in ANALIZE if sid != "tgpovijest"])
     upd = R.hint(f"Ljestvica i pozivi: zadnji spremljeni poziv {_zg(max(last.values()))}." if last else
                  "Ljestvica i pozivi: nema izmjerenih poziva u zadnjih 30 dana.")
-    # 14.12. (val 2, spoji-influenceri): two folds under the ranking (call power on larger tokens, "Upravo zvali") and
+    # 14.12. (val 2, spoji-influenceri): two folds under the ranking (call power on larger tokens, "Zadnji pozivi") and
     # ONE admin block after the panes: the rows to /kol/analize, the old "Za kopiranje" ranking and the insider row.
     # Members get the page without the block (ui/admstrip), so nothing in their copy leads to a page that prints rules
     upd = R.cat(R.raw(xsvjeze.hint("influenceri")), upd)   # 25.12.: dated while new posts do not arrive
     folds = (moc_fold(now, {k["handle"].lower(): k["handle"] for k in kols})
-             + f'<details class=kl-fold id=pozivi><summary>Upravo zvali</summary>{recent}</details>')
+             + f'<details class=kl-fold id=pozivi><summary>Zadnji pozivi</summary>{recent}</details>')
     adm = ('<div class=adm-only id=kl-adm>' + R.section("Analize (administrator)", sid="analize") + analize
            + f'<details id=kopiranje><summary>Za kopiranje (stari prikaz)</summary>{upd}{rang_pane(now)}</details>'
            + INSIDER_ROW + "</div>")
@@ -1257,8 +1300,7 @@ def page(qs):
     # pane is the one the server shows, the macro sentence lives in its own (hidden) pane
     body = (f'<div class="ms-page ms-wide kl"><style>{KL_CSS}</style>{top}'
             + kol_answer(now, ranked_d, few_d) + soc
-            + _tabs()
-            + f'<div class=kl-pane data-pane=ljestvica id=ljestvica>{upd}'
+            + f'<div class=kl-pane data-pane=ljestvica id=kl-ljestvica>{upd}'
             f'<p class=ms-sub>{esc(R.num(n_all))} računa · poredani po izmjerenom rezultatu prvih poziva</p>'
             + _hero(ranked_d, follows) + f'{ctl}{th}{"".join(sets)}{hint}{folds}</div>'
             + makro_pane(now) + adm + "</div>"
@@ -1290,24 +1332,30 @@ def rang_pane(now=None):
 # 14.12. (val 2, spoji-influenceri): an old /kol#<analysis id> goes to /kol/analize only when the admin block is in
 # the page: /kol/analize answers a member with a 303 back to /kol (spojeno), and a 303 keeps the visitor's fragment,
 # so without the guard a member would bounce for ever. #kopiranje opens the admin's archive fold, and for a member
-# (no fold in the page) leads to /wallets; #pozivi and #moc open their folds under the ranking
+# (no fold in the page) leads to /wallets; #pozivi and #moc open their folds under the ranking. 25.12.: read on every
+# change of the fragment too, so a link of the overview (ui/html.PREGLED_SVEGA) works while /kol itself is open
+# 25.12. (review): the panes' ids are not the fragments (kl-ljestvica, kl-makro), else the browser itself jumps past the title
+# and the sentence when the link comes from another page
 KL_JS = """<script>(()=>{const qa=s=>[...document.querySelectorAll(s)],q=s=>document.querySelector(s);
-const hs=decodeURIComponent(location.hash.slice(1));if(__OLD__.includes(hs)&&q('#kl-adm')){location.replace('/kol/analize#'+hs);return}
+const hod=()=>{let hs='';try{hs=decodeURIComponent(location.hash.slice(1))}catch(x){}if(__OLD__.includes(hs)&&q('#kl-adm')){location.replace('/kol/analize#'+hs);return}
+const k=q('#kopiranje');if(hs==='kopiranje'){if(k){k.open=true;k.scrollIntoView()}else{location.replace('/wallets');return}}
+if(hs==='pozivi'||hs==='moc'){pane('ljestvica');const f=q('#'+hs);if(f){f.open=true;f.scrollIntoView()}}
+if(!hs||hs==='makro'||hs==='ljestvica')pane(hs||'ljestvica');
+const o='/kol#'+(['makro','pozivi'].includes(hs)?hs:'ljestvica');qa('.ms-red a').forEach(a=>{const on=a.getAttribute('href')===o;a.classList.toggle('on',on);
+if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});if(hs==='zvijezde'&&g){g.value='stars';g.dispatchEvent(new Event('change'))}};
+const g=q('#kl-g'),d=q('#kl-d'),so=q('#kl-so');
 const load=p=>{const e=q('.kl-pane[data-pane="'+p+'"] [data-src]');if(!e||e.dataset.ok)return;e.dataset.ok=1;
 fetch(e.dataset.src,{credentials:'same-origin'}).then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>{e.innerHTML=t})
 .catch(()=>{e.dataset.ok='';e.innerHTML='<p class=ms-hint>Makro influenceri se trenutno ne mogu učitati. Pokušaj ponovno za minutu.</p>'})};
-const pane=p=>{qa('.kl-pane').forEach(e=>e.hidden=e.dataset.pane!==p);qa('.kl-tabs .ms-seg a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+p));load(p)};
-qa('.kl-tabs .ms-seg a').forEach(a=>a.onclick=e=>{e.preventDefault();const p=a.getAttribute('href').slice(1);pane(p);history.replaceState(null,'','#'+p)});
-const g=q('#kl-g'),d=q('#kl-d'),so=q('#kl-so');if(!g)return;
+const pane=p=>{qa('.kl-pane').forEach(e=>e.hidden=e.dataset.pane!==p);load(p)};
+const idi=()=>{hod();if(/^(#(makro|ljestvica))?$/.test(location.hash))scrollTo(0,0)};addEventListener('hashchange',idi);
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="/kol#"]');if(a&&a.href===location.href)setTimeout(idi)});if(!g){hod();return}
 const show=()=>qa('.kl-set').forEach(e=>e.hidden=!(e.dataset.g===g.value&&e.dataset.d===d.value));
 qa('.kl-sel select').forEach(x=>x.addEventListener('change',()=>{x.previousElementSibling.textContent=x.selectedOptions[0].text}));
 g.addEventListener('change',show);d.addEventListener('change',show);qa('[data-d30]').forEach(a=>a.onclick=e=>{e.preventDefault();d.value='30';d.dispatchEvent(new Event('change'))});
 so.addEventListener('change',()=>{const k=so.value;qa('.kl-top').forEach(l=>{const rs=[...l.children];rs.sort((a,b)=>(+b.dataset[k])-(+a.dataset[k]));
 rs.forEach((r,i)=>{l.appendChild(r);const n=r.querySelector('.rk');if(n)n.textContent=i+1})})});
-qa('.kl-more').forEach(b=>b.onclick=()=>{b.previousElementSibling.classList.add('open');b.remove()});
-const k=q('#kopiranje');if(hs==='kopiranje'){if(k){k.open=true;k.scrollIntoView()}else{location.replace('/wallets');return}}
-if(hs==='pozivi'||hs==='moc'){pane('ljestvica');const f=q('#'+hs);if(f){f.open=true;f.scrollIntoView()}}
-if(hs==='makro'||hs==='ljestvica')pane(hs);if(hs==='zvijezde'){g.value='stars';g.dispatchEvent(new Event('change'))}})()</script>"""
+qa('.kl-more').forEach(b=>b.onclick=()=>{b.previousElementSibling.classList.add('open');b.remove()});hod()})()</script>"""
 
 # the profile's "Više" opens itself for a link to something inside it (/kol/<ime>#brojke)
 VISE_JS = ("<script>(()=>{const d=document.getElementById('ostalo');if(!d)return;const o=()=>{const h=decodeURIComponent("
@@ -1323,8 +1371,6 @@ KL_CSS = """
 .kl-why{margin:8px 0 0;padding:0 0 0 20px;font-size:15px;line-height:1.45;color:var(--mut)}.kl-why li{margin:4px 0 0}
 .kl-n{white-space:nowrap}
 .kl-dead{margin:6px 0 0}.kl-dead>summary{cursor:pointer;list-style:none}.kl-dead>summary::-webkit-details-marker{display:none}
-.kl .ms-seg .ts{display:none}
-@container (max-width:430px){.kl .ms-seg .tl{display:none}.kl .ms-seg .ts{display:inline}}
 .kl-tg{font-size:13px;font-weight:400;color:var(--mut);margin-left:4px}
 .kl-ctl{display:flex;justify-content:space-between;gap:12px;font-size:15px;margin:16px 0 0}
 .kl-sel{position:relative;display:inline-flex;align-items:center;color:var(--acc);font-weight:500;font-size:15px}
@@ -1384,7 +1430,7 @@ font-size:17px;font-weight:600;padding:14px 16px;background:var(--soft);border-r
 .kl-fold[open]>summary::after{content:"−"}.kl-fold .kl-sec{margin-top:16px}
 .kl-moc .ms-row .ms-t,.kl-moc .ms-row .ms-s{white-space:normal}
 .kl-moc div.ms-row{padding-right:22px}
-.kl-pane{scroll-margin-top:136px}.kl-fold,.kl-vise{scroll-margin-top:80px}
+.kl-vise{scroll-margin-top:80px}
 .kl-links{font-size:15px;color:var(--mut);margin:14px 0 0}.kl-links a{color:var(--acc);text-decoration:none;font-weight:500}
 @container (min-width:820px){
  .kl-kr,.kl-th{grid-template-columns:28px minmax(0,1fr) 78px 112px 78px 60px 56px 104px 14px;column-gap:14px}
@@ -1508,6 +1554,8 @@ def _follow(con, k, handle, now):
         from ui import bogatije as B, kolprati as KP, kolstats as KST, redak as R
         from ui.public import _sym
         d = KP.detail(con, handle, now)
+        if d.get("power") and KP.nemoguce(d["power"]):
+            d["power"] = None
         t, f = KP.TXT["hr"], d["s"]
         rs = KP.reasons(d, "hr", wrap=_n)
         top, rest = rs[:3], rs[3:]

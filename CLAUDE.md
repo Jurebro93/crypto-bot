@@ -106,6 +106,13 @@
   zadržavaju izlaze, stranica tokena u aplikaciji ostaje s upozorenjem. Neprovjeren token se kupuje, uz oznaku. Ručna
   kupnja vlasnika dobije upozorenje koje on može potvrditi (11.11.). To je čuvar kvalitete, ne filtar tržišta: demo i
   dalje ne staje.
+- Zaključak prije brojki (25.12., vlasnik: „izvuče korelaciju i zaključak i ... jednostavnim rječnikom to opiše”, „sve mora
+  biti data backed”): svaka tablica ili graf s mjerenjima počinje s 1–2 obične rečenice što to znači, a brojke su zatvorene
+  iza „Prikaži brojke” (ui/zakljucci.py). Četiri razine: potvrđeno, naznaka, nema veze, premalo podataka. Uz naznaku uvijek
+  piše broj slučajeva, koliko je to inače i koliko je veza provjereno; „događa se zajedno s” ili „nakon”, nikad „zbog”.
+  Naznake ništa ne kupuju i ne ocjenjuju. Naslovi tokena govore što se dogodilo, nikad što napraviti.
+- Snalaženje (25.12., vlasnik: „da u bilo kojem momentu mogu doći do najbitnijih informacija”): svaka glavna stavka ima red
+  pogleda na vrhu, a „Izbornik” na svakom ekranu otvara pregled svega po kategorijama; nova stranica ulazi u taj pregled.
 - Teški poslovi koji ne smiju biti prekinuti: 01–06 CET. Deploy skuplja više promjena u jedan merge.
 - Za sve što se ne može poništiti (brisanje, plaćanje, slanje van, produkcija) pitaj prije.
 - X objave (Buffer): samo sadržaj iz share/novosti.json, bez env imena, ključeva, adresa, troškova, internih servisa.

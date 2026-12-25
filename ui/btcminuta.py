@@ -815,6 +815,16 @@ def card(lang, d, now=None, hid="", after="", kratko=False):
             ).replace(" %", "\u00a0%").replace(" $", "\u00a0$")
 
 
+def spot_html(lang, d, now=None):
+    """Only the answer to "spot or leverage?" (/trziste); "" without a report or once it is too old for a verdict."""
+    now = now or time.time()
+    if not d or not d.get("ts") or now - d["ts"] > HIDE:
+        return ""
+    t = T[lang]
+    late = f"<p class=bm-late>{esc(t['late'].format(t=when(d['ts'], lang)))}</p>" if now - d["ts"] > LATE else ""
+    return (late + label_html(d, t)).replace(" %", "\u00a0%").replace(" $", "\u00a0$")
+
+
 def public_html(lang, d=None, now=None):
     """The block of the public macro page (one language). Its h2 gives the page's row of section chips (ui/secnav) one."""
     from makrosit import btcminuta as B

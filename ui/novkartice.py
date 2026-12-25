@@ -2,7 +2,7 @@
 should only be informed: follow this wallet because of this and this"; "On the Autopilot page, while real money is
 off, do as many demo trades as possible with wallet following").
 
-  card_html()        "Novčanici koje vrijedi pratiti" on /wallets and Pregled (every user). 5.12. (vlasnik: "nešto oku
+  card_html()        "Novčanici koji rano kupuju" on /wallets and Pregled (every user). 5.12. (vlasnik: "nešto oku
                      ugodnije, korisnije ... isfiltrirano i sa konkretnim podacima, vizualima, grafovima"): only
                      CONFIRMED groups with real numbers on top, best first (rank_key), each row = short address + copy,
                      2-4 figures (SOL made on the jumps, sales with a profit, the typical jump, the last buy, our
@@ -26,7 +26,7 @@ from ui import novpodaci as P
 from ui import redak as rd
 
 CARD_N = 10
-CARD_TITLE = "Novčanici koje vrijedi pratiti"
+CARD_TITLE = "Novčanici koji rano kupuju"   # 25.12. (vlasnik): copying them has not paid off
 CARD_EMPTY = ("Još skupljamo dokaze. Prvi popis objavit ćemo kad novčanici budu potvrđeni na novijim podacima.")
 CARD_FOOT = "Statistika iz javnih podataka s lanca, nije financijski savjet; prošli rezultat ne jamči budući."
 DEMO_TITLE = "Demo praćenje novčanika (bez pravog novca)"
@@ -555,6 +555,29 @@ def zadnje_kupnje(gs, now=None):
     return out
 
 
+MIN_PRACENJA = 10          # followed wallets with a result before their share is spoken of
+
+
+def recenica_pracenje(sts):
+    """The card's sentence, the same on Pregled and on /wallets: of the wallets it lists, how many were in plus when WE
+    followed them (stats()["follow"]: closed entries without real money, after costs)."""
+    from ui import zakljucci as Z
+    v = [s["follow"]["mean"] for s in sts if (s.get("follow") or {}).get("n") and s["follow"].get("mean") is not None]
+    n, k = len(v), sum(1 for x in v if x > 0)
+    if n < MIN_PRACENJA:
+        return Z.S("novcanici_malo", "Ovi novčanici rano kupuju tokene koji kasnije skoče. Još ne znamo isplati li se pratiti ih.",
+                   "These wallets buy tokens early, before they jump. We do not know yet whether following them pays.")
+    if k * 3 < n:
+        return Z.S("novcanici_minus", "Ovi novčanici sami često zarade, ali kad smo ih mi pratili, u plusu {b} {k} od {n}.",
+                   "These wallets often make money themselves, but when we followed them only {k} of {n} were in profit.", k=k, n=n,
+                   b=("nije bio nijedan:" if not k else "je bio samo" if k == 1 else "je bilo samo", ""))
+    if k * 5 <= n * 3:
+        return Z.S("novcanici_mix", "Kad smo ih pratili, neki su novčanici bili u plusu, a neki u minusu ({k} od {n} u plusu).",
+                   "When we followed them some wallets were up and some down ({k} of {n} up).", k=k, n=n)
+    return Z.S("novcanici_plus", "Kad smo ih pratili, u plusu je bilo {k} od {n} novčanika. To ne jamči isto ubuduće.",
+               "When we followed them, {k} of {n} wallets were up. That does not guarantee the same again.", k=k, n=n)
+
+
 def u_minusu(s):
     """True when a group loses money: on the tokens it sold into a rise, or over its whole measured history. Such a
     group is never in the card "koje vrijedi pratiti" (25.12.); a result that is not known is no loss."""
@@ -629,7 +652,9 @@ def card_html(con=None, n=CARD_N, active_s=None, activity=None, now=None):
         from ui import pagecache
         body = ('<p class=nk-empty>Rezultate trenutačno ne možemo učitati. Pokušaj ponovno za minutu.</p>'
                 + pagecache.PRIVREMENO + body)
-    return (f'{CSS}<section class=nk-card id=vrijedi-pratiti><h2>{rd.h(CARD_TITLE)}</h2>{body}'
+    from ui import zakljucci as Z
+    zak = Z.tekst(recenica_pracenje(st[g["owner"]] for g in gs)) if gs else ""
+    return (f'{CSS}<section class=nk-card id=vrijedi-pratiti><h2>{rd.h(CARD_TITLE)}</h2>{zak}{body}'
             f'<p class=nk-foot>{rd.h(CARD_FOOT)}</p></section>{COPY_JS}')
 
 

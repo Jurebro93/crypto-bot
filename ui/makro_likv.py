@@ -249,6 +249,20 @@ def _coin_px(coin, p, lang):
     return price(p, lang)
 
 
+def sides(w):
+    """(share of the estimated liquidations near the price that is above it, the share below), None when not known.
+    imb = (above - below) / both: the shares are (1 +- imb) / 2."""
+    imb = (w or {}).get("imb")
+    return None if imb is None else ((1 + imb) / 2, (1 - imb) / 2)
+
+
+def first_view(lang, M):
+    """(coin, its window map) the map opens with, (None, None) without one."""
+    views = _views(lang, M)
+    k = DEFAULT if DEFAULT in views else next(iter(views), None)
+    return (k[0], views[k]) if k else (None, None)
+
+
 def _summary(lang, coin, w, M):
     """The sentences under the map for one coin and period."""
     from makrosit import likvkarta as L
@@ -258,10 +272,9 @@ def _summary(lang, coin, w, M):
                if w.get("up") else t["none_up"])
     out.append(t["dn"].format(p=price(w["dn"][0][0], lang), d=pct(w["dn"][0][2], lang), u=usd(w["dn"][0][1], lang))
                if w.get("dn") else t["none_dn"])
-    imb = w.get("imb")
-    if imb is not None:   # imb = (above - below) / both: the shares are (1 +- imb) / 2
-        out.append(t["imb"].format(r=pct(L.IMB_RANGE[coin], lang, 0, signed=False),
-                                   a=_share((1 + imb) / 2, lang), b=_share((1 - imb) / 2, lang)))
+    ab = sides(w)
+    if ab:
+        out.append(t["imb"].format(r=pct(L.IMB_RANGE[coin], lang, 0, signed=False), a=_share(ab[0], lang), b=_share(ab[1], lang)))
     return out
 
 

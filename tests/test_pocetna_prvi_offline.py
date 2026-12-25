@@ -354,7 +354,9 @@ class Pregled(PSV.Base):
         self.assertIn("U rasponu je 7 tokena. Prvi su oni najbliže dnu.", rng)
         self.assertEqual(rng.count('href="/token/Mint'), pocetna.TRIO_RASPON_N)
         mk = h[h.index("Tržište danas"):h.index("Novčanici koji kupuju prije pumpe")]
-        for x in ('href="/hr/makro-situacija"', 'href="/macro-situation"', "Strah, poluga očišćena",
+        self.assertEqual(mk.count('href="/trziste?v=makro"'), 2)               # 25.12.: the app's own view, once per language
+        self.assertNotIn("makro-situacija", mk)
+        for x in ("Strah, poluga očišćena",
                   "Fear, leverage washed out", "translate=no"):
             self.assertIn(x, mk)
         self.assertIn('href="/kol"', calls)                                   # the influencer page of the app
