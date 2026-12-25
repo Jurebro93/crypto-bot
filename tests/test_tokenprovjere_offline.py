@@ -556,6 +556,12 @@ class Vrh(unittest.TestCase):
                 self.assertEqual((k[f"tekst_{j}"] + k[f"metoda_{j}"]).count(x), 1)
                 self.assertIn(x, k[f"tekst_{j}"])                                   # at first sight, not behind the tap
 
+    def test_coins_without_a_price_are_told(self):
+        """25.12.: the volume scenario said only what happens to a coin that lost its price later."""
+        for k in TP._vol_tablica()["klase"].values():
+            self.assertIn("Manje od pola coina s tih popisa (na njima nisu samo memeovi) imalo je cijenu na dan kupnje; ostale nismo mogli brojiti", k["metoda_hr"])
+            self.assertIn("Less than half of the coins on those lists (not only memes) had a price on the buying day; we could not count the rest", k["metoda_en"])
+
     def test_missing_data_and_errors(self):
         for p in (None, {}, self.par(None), self.par(pairCreatedAt=None), self.par(liquidity=None), self.par(volume=None)):
             self.assertEqual(self.html(p), "")

@@ -81,14 +81,15 @@ def page(qs=None, now=None):
             redovi = store.otvoreni(con, now)
         finally:
             con.close()
-    kes, kartice = {}, []
-    for r in redovi:
+    kes, provjereno = {}, {}
+    for r in sorted(redovi, key=lambda r: r["vrsta"] not in cinjenice.SAMI):
         try:
             k = cinjenice.provjeri(r, now, kes)
         except Exception as e:  # noqa: BLE001 - this one cannot be checked now; the others still can
             print(f"objave: {r['vrsta']} se ne može provjeriti: {type(e).__name__}: {str(e)[:120]}", file=sys.stderr, flush=True)
             k = False
-        kartice.append((0 if k else 1, _kartica(r, k)))
+        provjereno[r["id"]] = k
+    kartice = [(0 if provjereno[r["id"]] else 1, _kartica(r, provjereno[r["id"]])) for r in redovi]
     kartice.sort(key=lambda x: x[0])        # stable: what can be copied first, then the newest
     out += [h for _x, h in kartice] or ["<div class='card on-w'><p>Danas nema novog nacrta. Provjera se radi jednom dnevno, a nacrt nastaje samo kad se "
                                         "nađe nešto zanimljivo i dovoljno provjereno.</p></div>"]

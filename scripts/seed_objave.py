@@ -124,7 +124,7 @@ def seed(d, now=None):
                     (w[i], w[i], out[tok], tok, now - (i + 2) * H, now - (i + 2) * H + 5))
     upoz.ensure(con)
     from upozorenja import novcanici as N
-    upoz.kv_put(con, N.UCINAK_K, {"ts": now - H, "vidjeno": 910, "izmjereno": 640, "plus": 205, "token_dana": 312, "td_plus": 97, "od_ts": N.OD_TS, "do_ts": now})
+    upoz.kv_put(con, N.UCINAK_K, {"ts": now - H, "vidjeno": 910, "izmjereno": 640, "plus": 205, "token_dana": 312, "td_plus": 97, "td_svi": 340, "td_svi_plus": 95, "od_ts": N.OD_TS, "do_ts": now})
     con.commit()
     con.close()
     con = osobe.connect(j("osobe.db"))

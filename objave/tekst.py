@@ -1,8 +1,11 @@
 """The sentences of the drafts, Croatian and English, always from the numbers of cinjenice.py, and cist(): the last check.
 
 Every text has the number, the period, the sample and what the number does not say, and fits one X post (NAJVISE characters, a
-link counts as 23 there). No advice, no promise about a price. A text that breaks a rule is not shown at all."""
+link counts as 23 there, a bare domain too). No advice, no promise about a price. A text that breaks a rule is not shown at all."""
+import datetime as dt
 import re
+import unicodedata
+from zoneinfo import ZoneInfo
 
 from report.pregled import _date, _num, _pct, _pl
 
@@ -54,14 +57,22 @@ def _dm(ts, lang):
     return s[:s.rindex(".", 0, -1) + 1] if lang == "hr" else s.rsplit(" ", 1)[0]
 
 
+def _sat(ts, lang):
+    """When it ended: Croatian time in Croatian, UTC in English."""
+    if lang == "en":
+        return f"{_dm(ts, 'en')}, {dt.datetime.fromtimestamp(ts, dt.timezone.utc):%H:%M} UTC"
+    t = dt.datetime.fromtimestamp(ts, ZoneInfo("Europe/Zagreb"))
+    return f"{t.day}.{t.month}. u {t:%H:%M} (Zagreb)"
+
+
 def _hr(v, d):
     n = lambda x: _num(x, "hr")   # noqa: E731
     if v == "volumen":
-        return (f"{d['sim']} već {n(d['n'])} {_pl(d['n'], 'hr', ('dan', 'dana', 'dana'))} nema dan s manje od {n(_dolje(d['min']))} $ trgovanja. Od {n(d['m'])} "
-                f"većih meme tokena koje mjerimo toliko dugo to vrijedi za {n(d['k'])}. Cijena u tom razdoblju: {_pomak(d['px'], 'hr')}. Brojimo glavni pool; dio mogu biti botovi.")
+        return (f"{d['sim']} već {n(d['n'])} {_pl(d['n'], 'hr', ('dan', 'dana', 'dana'))} nema dan s manje od {n(_dolje(d['min']))} $ trgovanja. To vrijedi za "
+                f"{n(d['k'])} od {n(d['m'])} većih memeova s današnjeg popisa koje mjerimo toliko dugo (otpale ne brojimo). Cijena u tom razdoblju: {_pomak(d['px'], 'hr')}. Samo glavni pool, dio su možda botovi.")
     if v == "holderi":
         return (f"{d['sim']} ima {n(d['n'])} {_pl(d['n'], 'hr', ('holder', 'holdera', 'holdera'))}, najviše otkad brojimo (od {_date(d['od'], 'hr')}). Prije {d['dana']} "
-                f"{_pl(d['dana'], 'hr', ('dan', 'dana', 'dana'))}: {n(d['n0'])}. Rekord sada ima {n(d['k'])} od {n(d['m'])} tokena koje brojimo. Cijena u tom razdoblju: "
+                f"{_pl(d['dana'], 'hr', ('dan', 'dana', 'dana'))}: {n(d['n0'])}. Rekord sada ima {n(d['k'])} od {n(d['m'])} tokena s današnjeg popisa (otpale ne brojimo). Cijena u tom razdoblju: "
                 f"{_pomak(d['px'], 'hr')}. Jedan čovjek može imati više novčanika.")
     if v == "bondanje":
         s = (f"Pratili smo {n(d['n'])} pump.fun {_pl(d['n'], 'hr', ('token', 'tokena', 'tokena'))} od bondanja, {_dm(d['od'], 'hr')} do {_dm(d['do'], 'hr')} "
@@ -71,14 +82,17 @@ def _hr(v, d):
         return s + " Brojimo i mrtve. Živ = još se trguje i nije izgubio gotovo svu cijenu. Ne vidimo sva bondanja."
     if v == "novcanici":
         return (f"{n(d['n'])} {_pl(d['n'], 'hr', ('novčanik', 'novčanika', 'novčanika'))} s našeg popisa u jednom danu prvi put {_pl(d['n'], 'hr', ('kupio je', 'kupila su', 'kupilo je'))} "
-                f"{d['sim']}. To ne govori kamo ide cijena. Ranije kupnje s popisa od {_date(d['od'], 'hr')} (isti token u danu je jedna): {n(d['m'])}, u plusu nakon troškova {n(d['k'])}.")
+                f"{d['sim']}. To ne govori kamo ide cijena. Ranije kupnje s popisa od {_date(d['od'], 'hr')} (isti token u danu je jedna): {n(d['m'])}, u plusu nakon troškova {n(d['k'])}. "
+                f"Ako je cijena nestala, to je gubitak.")
     if v == "namjesteni":
         return (f"U zadnjih 7 dana provjerili smo {n(d['n'])} {_pl(d['n'], 'hr', ('meme token', 'meme tokena', 'meme tokena'))} na Solani. Sumnjivo izgleda njih {n(d['k'])}. "
                 f"Najčešći znak ({n(d['kk'])}): {ZNAK_HR[d['kod']]}. To je procjena iz podataka, ne dokaz, i samo za tokene koje pratimo.")
     if v == "bitcoin":
         zn = 1 if d["pct"] > 0 else -1
         osn = {"big": "Raniji nagli pomaci iste vrste", "wide": "Raniji pomaci iste vrste", "all": "Raniji nagli pomaci u istom smjeru"}[d["osnova"]]
-        return (f"Bitcoin {'+' if zn > 0 else '−'}{_pct(abs(d['pct']), 'hr')} u {d['h']} h ({_num(d['p0'], 'hr')} → {_num(d['p1'], 'hr')} $). Što ga je nosilo: "
+        if d["kind"] == "squeeze" and d["osnova"] != "all":       # nobody recorded back then who was forced: another kind, so it is named
+            osn = {"closing": "Raniji pomaci uz zatvaranje oklada"}[d["kao"]]
+        return (f"Bitcoin {'+' if zn > 0 else '−'}{_pct(abs(d['pct']), 'hr')} u {d['h']} h, do {_sat(d['kraj'], 'hr')}: {_num(d['p0'], 'hr')} → {_num(d['p1'], 'hr')} $. Što ga je nosilo: "
                 f"{_u(UZROK_HR, d['kind'], zn)}.{' Više od pola već se vratilo.' if d['vraceno'] else ''} {osn} od {d['od']}.: {n(d['n'])}, dan kasnije viši u {n(d['k'])}. "
                 f"To je prošlost, ne prognoza.")
     if v == "raspolozenje":
@@ -90,29 +104,31 @@ def _hr(v, d):
 def _en(v, d):
     n = lambda x: _num(x, "en")   # noqa: E731
     if v == "volumen":
-        return (f"{d['sim']} has gone {n(d['n'])} days without a day under ${n(_dolje(d['min']))} of trading. Of {n(d['m'])} larger meme tokens we have measured that long, "
-                f"{n(d['k'])} did the same. Price over that time: {_pomak(d['px'], 'en')}. We count the main pool; some of it may be bots.")
+        return (f"{d['sim']} has gone {n(d['n'])} days without a day under ${n(_dolje(d['min']))} of trading. True for {n(d['k'])} of "
+                f"{n(d['m'])} larger memes on our list today with data that long (dropouts not counted). Price over that time: {_pomak(d['px'], 'en')}. Main pool only, some may be bots.")
     if v == "holderi":
         return (f"{d['sim']} has {n(d['n'])} holders, the most since we began counting ({_date(d['od'], 'en')}). {d['dana']} days ago: {n(d['n0'])}. {n(d['k'])} of "
-                f"{n(d['m'])} tokens we count are at a record now. Price over that time: {_pomak(d['px'], 'en')}. One person can have many wallets.")
+                f"{n(d['m'])} tokens on our list today are at a record (dropouts not counted). Price over that time: {_pomak(d['px'], 'en')}. One person can have many wallets.")
     if v == "bondanje":
         s = (f"We followed {n(d['n'])} pump.fun {'token' if d['n'] == 1 else 'tokens'} from graduation, {_dm(d['od'], 'en')} to {_dm(d['do'], 'en')}. "
              f"Alive a day later: {_pct(d['p'], 'en')}.")
         if d.get("n7"):
             s += f" From the week before ({n(d['n7'])}), alive after 7 days: {_pct(d['p7'], 'en')}."
-        return s + " Dead ones count. Alive = still trades, has not lost almost all its price. We miss some graduations."
+        return s + " Dead ones count. Alive = still trades, price not near zero. We miss some graduations."
     if v == "novcanici":
         return (f"{n(d['n'])} wallets on our list bought {d['sim']} for the first time within one day. That does not say where the price goes. Earlier "
-                f"purchases from the list since {_date(d['od'], 'en')} (one per token a day): {n(d['m'])}, in profit after costs {n(d['k'])}.")
+                f"buys from the list since {_date(d['od'], 'en')} (one per token a day): {n(d['m'])}, in profit after costs {n(d['k'])}. A vanished price is a loss.")
     if v == "namjesteni":
         return (f"In the last 7 days we checked {n(d['n'])} Solana meme tokens. {n(d['k'])} look suspicious. Most common sign ({n(d['kk'])}): {ZNAK_EN[d['kod']]}. "
                 f"This is an estimate from data, not proof, and only for tokens we follow.")
     if v == "bitcoin":
         zn = 1 if d["pct"] > 0 else -1
         osn = {"big": "earlier sudden moves of this kind", "wide": "earlier moves of this kind", "all": "earlier sudden moves in this direction"}[d["osnova"]]
-        return (f"Bitcoin {'+' if zn > 0 else '−'}{_pct(abs(d['pct']), 'en')} in {d['h']} h (${_num(d['p0'], 'en')} → ${_num(d['p1'], 'en')}). What carried it: "
+        if d["kind"] == "squeeze" and d["osnova"] != "all":
+            osn = {"closing": "earlier moves with bets being closed"}[d["kao"]]
+        return (f"Bitcoin {'+' if zn > 0 else '−'}{_pct(abs(d['pct']), 'en')} in {d['h']} h, by {_sat(d['kraj'], 'en')}: ${_num(d['p0'], 'en')} → ${_num(d['p1'], 'en')}. What carried it: "
                 f"{_u(UZROK_EN, d['kind'], zn)}.{' More than half is already undone.' if d['vraceno'] else ''} After {n(d['n'])} {osn} since {d['od']}, it was higher a day later "
-                f"in {n(d['k'])}. The past, not a forecast.")
+                f"in {n(d['k'])}. Not a forecast.")
     if v == "raspolozenje":
         return (f"Fear and Greed Index: {d['v']} of 100. {'Fear' if d['s'] == 'strah' else 'Greed'} for {n(d['n'])} days in a row. Since {d['od']} there were {n(d['m'])} earlier "
                 f"stretches, {n(d['k'])} at least this long. Bitcoin during this one: {_pomak(d['px'], 'en')}. Source: alternative.me.")
@@ -128,20 +144,28 @@ def poveznica(k, lang):
 # what no draft may contain, in either language; a token whose own name trips a word gives no draft
 _NE = re.compile(
     r"[1-9A-HJ-NP-Za-km-z]{25,}|0x[0-9a-f]{8,}|[1-9A-HJ-NP-Za-km-z]{4,}(?:…|\.\.\.)[1-9A-HJ-NP-Za-km-z]{4}"            # an address
-    r"|\b(?:kupi|kupite|kupujte|kupuj|prodaj|prodajte|prodajemo|uđi|uđite|drži|držite|ulaži|uložite|preporu\w*|savjet\w*)\b"        # advice
-    r"|\b(?:buy|sell|hodl|ape|recommend\w*|advice|don't miss|ne propusti\w*|last chance|zadnja prilika)\b"
+    r"|\b(?:kupi|kupite|kupujte|kupuj|prodaj|prodajte|prodajemo|uđi|uđite|drži|držite|drzi|drzite|ulaži|uložite|preporu\w*|savjet\w*)\b"        # advice
+    r"|\b(?:buy|sell|hold|hodl|ape|(?:buy|sell|pump|send) (?:now|it)|recommend\w*|advice|don't miss|ne propusti\w*|last chance|zadnja prilika)\b"
     r"|zajamčen|garantir|guarantee|sigurna? zarad|\b(?:će|cu|ću) (?:rasti|narasti|porasti|skočiti|pasti)|\b(?:rasti|porasti|skočiti|pasti) će"   # a promise
     r"|\b(?:will|going to|gonna) (?:\w+ )?(?:rise|pump|jump|moon|fall|grow|go up|go down|explode)|to the moon|\b\d+x\b"
     r"|\b(?:helius|jupiter|dexscreener|geckoterminal|coingecko|rugcheck|twitterapi|apify|openai|anthropic|claude|grok|buffer|sqlite|webhook|supabase)\b"  # internals
     r"|\brender\b|\bsentry\b|\bapi\b|\b\w+\.(?:db|py|json)\b", re.I)
+# and no ticker alone, although our own sentences may use some of these words ("real buying"); compared without diacritics
+_NE_IME = re.compile(
+    r"\b(?:kupi\w*|kupuj\w*|kupnja|prodaj\w*|drzi\w*|udi|udite|ulazi|ulazite|ulozi\w*|sada?|odmah|sigurn\w*|zarad\w*|dobitak|raste|narast\w*|porast\w*)\b"
+    r"|\b(?:buy\w*|sell\w*|hold|holding|hodl\w*|ape|aping|now|safe|safu|guaranteed?|profits?|pump it|pumping|pumpnow|(?:send|moon) it|sendit|moonsoon"
+    r"|go(?:ing)? up|up only|to the moon|get rich|free money)\b|\d+ ?x\b", re.I)
 _ENV = re.compile(r"\b[A-Z]{2,}_[A-Z0-9_]+\b")
 _URL = re.compile(r"https?://\S+")
+_DOMENA = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b", re.I)       # "pump.fun": X makes a link of it by itself
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF]")
 
 
 def duljina(t):
-    """How long X counts it: every link is LINK_N characters; signs outside Latin (→, −) count double."""
+    """How long X counts it: every link, also a bare domain, is LINK_N characters; signs outside Latin (→, −) count double."""
     bez, n = _URL.subn("", t)
+    bez, m = _DOMENA.subn("", bez)
+    n += m
     laki = lambda c: ord(c) <= 0x10FF or 0x2000 <= ord(c) <= 0x200D or 0x2010 <= ord(c) <= 0x201F or 0x2032 <= ord(c) <= 0x2037   # noqa: E731
     return n * LINK_N + sum(1 if laki(c) else 2 for c in bez)
 
@@ -154,10 +178,16 @@ def cist(t):
             and duljina(t) <= NAJVISE)
 
 
+def _ime_smije(s):
+    """False for a ticker that reads as advice or a promise by itself: HOLD, DRŽI, BUY-NOW."""
+    s = unicodedata.normalize("NFKD", str(s).lower().replace("đ", "d"))
+    return not _NE_IME.search(re.sub(r"[\W_]+", " ", "".join(c for c in s if not unicodedata.combining(c))))
+
+
 def napisi(k):
     """{"hr", "en"} of one fact, or None when a rule is broken or a number is missing: then there is no draft."""
     try:
         out = {j: f(k["vrsta"], k["d"]) + "\n" + poveznica(k, j) for j, f in (("hr", _hr), ("en", _en))}
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         return None
-    return out if all(cist(t) for t in out.values()) else None
+    return out if all(cist(t) for t in out.values()) and _ime_smije(k["d"].get("sim") or "") else None

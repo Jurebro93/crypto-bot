@@ -12,7 +12,8 @@ the loop SAW, written before any flag, cap or guard of the demo. No other table,
                        says "a part" without a number. Cached 60 s.
     ucinak(con, now)   for the tick, once an hour: the record of such buys since the day the list took today's
                        form, as counts (seen, measured, in profit after cost, never entered, price gone after the
-                       entry, open, token-days and token-days in profit), stored in upoz_kv "kupnje_ucinak".
+                       entry, open, token-days and token-days in profit; the last two also with the vanished
+                       prices counted as a full loss), stored in upoz_kv "kupnje_ucinak".
                        The page shows numbers only from MIN_TOKEN_DANA.
 """
 import calendar
@@ -87,26 +88,32 @@ def _citaj(con, now):
     return out
 
 
-def nedavne(now=None, path=None):
+def nedavne(now=None, path=None, strogo=False):
     """{"tokeni": [{"token", "simbol", "mcap", "kupnje": [(wallet, ts)]}], "nije_prikazano": n, "djelomicno": bool,
     "neprovjereno": bool}: newest token first, at most MAX_TOKENA; nije_prikazano counts only verified first buys;
-    never raises (an unreadable database reads as nothing seen)."""
+    never raises (an unreadable database reads as nothing seen), unless strogo: then the reader's error comes out,
+    also when it was met by an earlier view within the KES_S seconds."""
     now = int(time.time() if now is None else now)
     path = path or store.db_path()
     hit = _KES.get(path)
     if hit and time.monotonic() - hit[0] < KES_S and abs(hit[1] - now) < KES_S:
+        if strogo and hit[3]:
+            raise sqlite3.OperationalError(hit[3])
         return hit[2]
     con = store.ro(path)
     if con is None:
         return _prazno()
+    greska = None
     try:
         out = _citaj(con, now)
-    except sqlite3.Error:
-        out = _prazno()
+    except sqlite3.Error as e:
+        out, greska = _prazno(), str(e) or type(e).__name__
     finally:
         con.close()
     _KES.clear()
-    _KES[path] = (time.monotonic(), now, out)
+    _KES[path] = (time.monotonic(), now, out, greska)
+    if strogo and greska:
+        raise sqlite3.OperationalError(greska)
     return out
 
 
@@ -117,7 +124,8 @@ def ucinak(con, now=None):
     bez      never entered (a guard, or no first quote): status miss without an entry
     nestalo  entered and then the price was gone: league/mjera closes those as miss as well, but they are not
              "could not be measured" buys of a survivor, so they are counted and printed apart
-    td_plus  token-days whose mean result after cost is above zero (many wallets on one token on one day = one)"""
+    td_plus  token-days whose mean result after cost is above zero (many wallets on one token on one day = one)
+    td_svi, td_svi_plus  the same two with every vanished price in the mean as a full loss (25.12.: the post drafts)"""
     now = int(time.time() if now is None else now)
     if not store.has(con, "signal_mjera"):
         return None
@@ -127,7 +135,7 @@ def ucinak(con, now=None):
         "SUM(status='miss' AND entry_ts IS NOT NULL), MIN(seen_ts), MAX(seen_ts), "
         "AVG(CASE WHEN status='closed' THEN ret_net_01 END), token_day IS NOT NULL "
         "FROM signal_mjera WHERE source='kopija' AND seen_ts >= ? GROUP BY token, token_day", (OD_TS,))
-    s = m = k = x = y = td = tdp = 0
+    s = m = k = x = y = td = tdp = tds = tdsp = 0
     od = do = None
     for r in cur:
         s, m, k, x, y = s + (r[0] or 0), m + (r[1] or 0), k + (r[2] or 0), x + (r[3] or 0), y + (r[4] or 0)
@@ -136,8 +144,12 @@ def ucinak(con, now=None):
         if r[7] is not None and r[8]:
             td += 1
             tdp += r[7] > 0
+        izm, nest = (r[1] or 0) if r[7] is not None else 0, r[4] or 0
+        if r[8] and izm + nest:
+            tds += 1
+            tdsp += (r[7] or 0) * izm - nest > 0
     u = {"ts": now, "vidjeno": s, "izmjereno": m, "plus": k, "bez": x, "nestalo": y,
-         "otvoreno": max(0, s - m - x - y), "token_dana": td, "td_plus": tdp, "od_ts": od, "do_ts": do}
+         "otvoreno": max(0, s - m - x - y), "token_dana": td, "td_plus": tdp, "td_svi": tds, "td_svi_plus": tdsp, "od_ts": od, "do_ts": do}
     store.ensure(con)
     store.kv_put(con, UCINAK_K, u)
     return u

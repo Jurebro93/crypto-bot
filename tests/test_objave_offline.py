@@ -110,6 +110,32 @@ class Cinjenice(Base):
         self.sql("public", ("UPDATE coin_hist SET holders=90000 WHERE mint=? AND ts > ?", (M["TURTLE"], NOW - D)))
         self.assertNotIn("TURTLE", self.imena("holderi"))
 
+    def test_the_sample_is_the_whole_list_of_today_and_the_text_says_so(self):
+        """Finding: a token that may not be named (paid promoter) is still one of those counted; dropouts are not, and it is said."""
+        from kol import shillers
+        prije = {v: {k["d"]["sim"]: k["d"] for k in C.IZVORI[v](NOW)}["PICKLE"] for v in ("volumen", "holderi")}
+        self.sql("kol", ("INSERT INTO calls (tweet_id, token, handle, ts) VALUES ('2',?,?,?)", (M["GIGAFROG"], shillers.x_handles()[0], NOW - D)))
+        for v, d in prije.items():
+            sada = {k["d"]["sim"]: k["d"] for k in C.IZVORI[v](NOW)}
+            self.assertNotIn("GIGAFROG", sada)
+            self.assertEqual(sada["PICKLE"], d)
+            t = tekst.napisi({"vrsta": v, "d": d, "slug": None})
+            self.assertIn("s današnjeg popisa", t["hr"])
+            self.assertIn("otpale ne brojimo", t["hr"])
+            self.assertIn("on our list today", t["en"])
+            self.assertIn("dropouts not counted", t["en"])
+
+    def test_steady_trading_does_not_compare_every_pair_day_by_day(self):
+        imena = {f"m{i}": f"T{i}" for i in range(200)}
+        dan = NOW // D - 1
+        svi = {m: {dan - j: (1.0, 20_000.0 + i + j % 7) for j in range(400)} for i, m in enumerate(imena)}
+        with mock.patch.object(C, "_ocijenjeni", return_value=(imena, list(imena))), mock.patch.object(C, "_nizovi", return_value=svi), \
+                mock.patch.object(C, "_najslabiji", wraps=C._najslabiji) as f:
+            out = {k["mint"]: k["d"] for k in C.volumen(NOW)}
+        self.assertEqual(f.call_count, 200)                                 # one walk per token
+        self.assertEqual(len(out), 200)
+        self.assertEqual((out["m0"]["n"], out["m0"]["m"], out["m0"]["k"], out["m199"]["k"], out["m150"]["min"]), (400, 200, 200, 1, 20_150.0))
+
     def test_after_graduation_comes_from_the_weekly_file_and_gets_old(self):
         k = C.bondanje(NOW)[0]
         self.assertEqual((k["d"]["n"], k["d"]["p"], k["d"]["n7"]), (2870, 0.41, 2650))
@@ -126,6 +152,48 @@ class Cinjenice(Base):
         self.assertEqual(len(C.novcanici(NOW)), 1)
         self.sql("league", ("DELETE FROM upoz_kv WHERE k=?", (N.UCINAK_K,)))
         self.assertEqual(C.novcanici(NOW), [])      # without the measured past it would read like a tip
+
+    def test_wallets_vanished_prices_are_losses_in_the_text(self):
+        con = sqlite3.connect(os.path.join(self.d, "league.db"))
+        red = lambda tok, st, ret, ulaz: con.execute(   # noqa: E731
+            "INSERT INTO signal_mjera (source, gid, wallet, token, symbol, seen_ts, entry_ts, status, ret_net_01, token_day) "
+            "VALUES ('kopija','g','g',?,'X',?,?,?,?,'2026-12-17')", (tok, N.OD_TS + D, ulaz, st, ret))
+        for i in range(30):
+            red(f"dobar{i}", "closed", 0.3, NOW)
+        for i in range(70):
+            red(f"nestao{i}", "miss", None, NOW)
+        red("nikad", "miss", None, None)                                    # never bought: not an outcome
+        red("dobar0", "miss", None, NOW)                                    # +30 % and a total loss on one token-day
+        u = N.ucinak(con, NOW)
+        con.commit()
+        con.close()
+        self.assertEqual((u["token_dana"], u["td_plus"], u["td_svi"], u["td_svi_plus"]), (30, 30, 100, 29))
+        k = C.novcanici(NOW)[0]
+        self.assertEqual((k["d"]["m"], k["d"]["k"]), (100, 29))
+        t = tekst.napisi(k)
+        self.assertIn("100, u plusu nakon troškova 29. Ako je cijena nestala, to je gubitak.", t["hr"])
+        self.assertIn("100, in profit after costs 29. A vanished price is a loss.", t["en"])
+        con = sqlite3.connect(os.path.join(self.d, "league.db"))
+        from upozorenja import store as upoz
+        upoz.kv_put(con, N.UCINAK_K, {x: y for x, y in u.items() if not x.startswith("td_svi")})
+        con.commit()
+        con.close()
+        self.assertEqual(C.novcanici(NOW), [])                              # that count is not there yet: no draft
+
+    def test_wallets_a_failed_read_is_not_an_empty_answer(self):
+        k = C.novcanici(NOW)[0]
+        N._KES.clear()
+        with mock.patch.object(N, "_citaj", side_effect=sqlite3.OperationalError("database is locked")):
+            self.assertEqual(N.nedavne(NOW)["tokeni"], [])                  # the notifications page still never fails
+            for _i in range(2):                                             # the second time from the shared cache
+                with self.assertRaises(sqlite3.Error):
+                    C.provjeri(k, NOW)
+            with mock.patch("sys.stderr"):
+                log = []
+                posao.prolaz(NOW, log=log.append)
+        self.assertIn("novcanici greška", "\n".join(log))
+        N._KES.clear()
+        self.assertIsNotNone(C.provjeri(k, NOW))
 
     def test_staged_tokens_are_counted_never_named(self):
         k = C.namjesteni(NOW)[0]
@@ -149,6 +217,7 @@ class Cinjenice(Base):
         self.assertTrue(0 < d["k"] < d["m"])
         S.raspolozenje(self.d, NOW, 50)
         self.assertEqual(C.raspolozenje(NOW), [])
+        self.assertEqual([C._strana(x) for x in (46, 47, 54, 55)], ["strah", None, None, "pohlepa"])      # the index's own limits
         S.raspolozenje(self.d, NOW, 80, 9)
         self.assertEqual(C.raspolozenje(NOW)[0]["d"]["s"], "pohlepa")
         self.assertEqual(C.raspolozenje(NOW + 3 * D), [])
@@ -229,6 +298,7 @@ class Tekst(Base):
 
     def test_sample_sentences(self):
         t = tekst.napisi({"vrsta": "volumen", "slug": "gigafrog", "d": {"sim": "GIGAFROG", "n": 199, "min": 498765, "m": 15, "k": 2, "px": -0.4}})
+        self.assertIn("To vrijedi za 2 od 15 većih memeova", t["hr"])
         self.assertIn("GIGAFROG već 199 dana nema dan s manje od 490.000 $ trgovanja.", t["hr"])      # rounded down, so it stays true
         self.assertIn("Cijena u tom razdoblju: −40 %.", t["hr"])
         self.assertTrue(t["hr"].endswith("\nhttps://memesonar.app/hr/coin/gigafrog"))
@@ -236,6 +306,47 @@ class Tekst(Base):
         t = tekst.napisi({"vrsta": "novcanici", "slug": None, "d": {"sim": "PICKLE", "n": 5, "od": N.OD_TS, "m": 312, "k": 97}})
         self.assertIn("5 novčanika s našeg popisa u jednom danu prvi put kupilo je PICKLE.", t["hr"])
         self.assertTrue(t["en"].endswith("/solana-meme-coins"))
+
+    def test_bitcoin_says_when_and_names_the_other_kind(self):
+        """Findings: the end of the move in every text; a forced closing is compared with bets being closed, not with "this kind"."""
+        kraj = NOW // H * H - 2 * H                                          # the hour of the extreme is over
+        for v in ("spot", "squeeze"):
+            for sm in (1, -1):
+                S.btc_pomak(self.d, NOW, v, sm, 0.2)
+                k = C.bitcoin(NOW)[0]
+                self.assertEqual(k["d"]["kraj"], kraj)
+                t = tekst.napisi(k)
+                self.assertIn("do 25.12. u 16:00 (Zagreb):", t["hr"])
+                self.assertIn("by 25 Dec, 15:00 UTC:", t["en"])
+                if v == "squeeze" and k["d"]["osnova"] != "all":
+                    self.assertIn("Raniji pomaci uz zatvaranje oklada", t["hr"])
+                    self.assertIn("earlier moves with bets being closed", t["en"])
+                if v == "squeeze":
+                    self.assertNotIn("iste vrste", t["hr"])
+                    self.assertNotIn("this kind", t["en"])
+        S.btc_pomak(self.d, NOW, "squeeze", -1)
+        self.assertNotEqual(C.bitcoin(NOW)[0]["d"]["osnova"], "all")         # the case above really happens
+
+    def test_a_bare_domain_counts_as_a_link(self):
+        self.assertEqual(tekst.duljina("a pump.fun b"), 4 + 23)
+        self.assertEqual(tekst.duljina("Izvor: alternative.me."), 7 + 23 + 1)
+        self.assertEqual(tekst.duljina("2.870 od 14.12. do 9.3%. Dan"), 28)
+        k = C.bondanje(NOW)[0]
+        k["d"].update(n=28_700, n7=26_500, p=0.093)                          # a much bigger week still fits
+        self.assertIsNotNone(tekst.napisi(k))
+
+    def test_the_longest_bitcoin_sentence_fits(self):
+        d = {"pct": -0.125, "h": 12, "p0": 188000, "p1": 183072, "kraj": NOW, "od": "2020", "n": 126, "k": 113, "vraceno": True}
+        for v in ("spot", "leverage", "squeeze", "closing"):
+            for o in ("big", "wide", "all"):
+                self.assertIsNotNone(tekst.napisi({"vrsta": "bitcoin", "d": dict(d, kind=v, osnova=o, kao="closing" if v == "squeeze" else v)}), (v, o))
+
+    def test_a_ticker_that_reads_as_advice_gives_no_draft(self):
+        d = {"n": 199, "min": 490000, "m": 15, "k": 2, "px": 0.13}
+        for sim in ("HOLD", "BUYING", "DRZI", "DRŽI", "PUMP NOW", "SAFE", "BUY-NOW", "Kupujem", "UĐI", "100x", "WILL PUMP"):
+            self.assertIsNone(tekst.napisi({"vrsta": "volumen", "slug": None, "d": dict(d, sim=sim)}), sim)
+        for sim in ("GIGAFROG", "PUMP", "MOONCAT", "HOLDEN", "SAFFRON", "SNOW"):
+            self.assertIsNotNone(tekst.napisi({"vrsta": "volumen", "slug": None, "d": dict(d, sim=sim)}), sim)
 
     def test_what_a_draft_may_never_say(self):
         ok = "Token ima 5 holdera.\nhttps://memesonar.app/blog"
@@ -361,6 +472,33 @@ class Stranica(Base):
         self.assertIn("ne mogu pročitati", t)
         self.assertNotIn("Bitcoin +", t)
         self.assertEqual(t.count(">Kopiraj</button>"), 4)
+
+    def test_locked_databases_do_not_hold_the_page(self):
+        """One wait for all kinds together, a failed kind is not read twice, and what could be read before stays."""
+        sat, pozvano = [0.0], []
+
+        def zauzeto(v):
+            def f(now):
+                pozvano.append(v)
+                sat[0] += 2
+                raise sqlite3.OperationalError("database is locked")
+            return f
+        kes = {}
+        with mock.patch.dict(C.IZVORI, {v: zauzeto(v) for v in C.IZVORI}), mock.patch.object(C.time, "monotonic", lambda: sat[0]):
+            for v in [x for x in C.IZVORI for _i in range(2)]:
+                with self.assertRaises(sqlite3.Error):
+                    C.provjeri({"vrsta": v, "kljuc": "x", "d": {}}, NOW, kes)
+        self.assertEqual(pozvano, list(C.IZVORI)[:2])
+        con = store.connect()                                                # midcap.db locked: only what needs it is lost
+        with con:
+            for v, f in C.IZVORI.items():
+                store.dodaj(con, f(NOW)[0], NOW, "2026-12-25")
+        con.close()
+        sat[0] = 0.0
+        with mock.patch.dict(C.IZVORI, {v: zauzeto(v) for v in C.IZVORI if v not in C.SAMI}), mock.patch.object(C.time, "monotonic", lambda: sat[0]), \
+                mock.patch("sys.stderr"):
+            t = U.page(now=NOW)[1]
+        self.assertEqual((t.count("ne mogu pročitati"), t.count(">Kopiraj</button>")), (4, 6))
 
     def test_the_two_buttons(self):
         posao.prolaz(NOW, log=tiho)

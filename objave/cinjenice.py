@@ -30,6 +30,7 @@ NOV_MIN = 3               # wallets that bought within a day
 NAM_MIN, NAM_NASLO = 50, 3    # tokens checked, and found staged, before the week's count says anything
 RASP_NIZ = 5              # days of fear or greed in a row
 PROMO_D = 90
+STRPLJENJE_S = 3          # how long one page view waits for databases that cannot be read, all kinds together
 SVEZANO = 12 * H          # two readings of one Bitcoin move start at most this far apart
 
 
@@ -118,13 +119,17 @@ def _slugovi(mints):
 
 
 def _ocijenjeni(now):
-    """{mint: symbol} of the tokens with a quality score of the last days that may be named."""
+    """({mint: symbol} of the tokens that may be named, every token of today's list): the list = a quality score of the last days
+    and healthy now. A sample is always counted on the whole list, and the text says that dropouts are not in it."""
     from kvaliteta import ocjena
     from veliki import midcap
     od = (_dan(now) - dt.timedelta(days=SVJEZE_D)).isoformat()
     ms = [m for (m,) in _q(ocjena.db_path(), "SELECT mint FROM sada WHERE ocjena IS NOT NULL AND dan >= ?", (od,))]
     smiju = smije_imena(ms, now)
-    return {m: s for m, s in ((m, _ime(s)) for m, s in _q(midcap.db_path(), "SELECT mint, symbol FROM tokens")) if s and m in smiju}
+    if not smiju:
+        return {}, []
+    return ({m: s for m, s in ((m, _ime(s)) for m, s in _q(midcap.db_path(), "SELECT mint, symbol FROM tokens")) if s and m in smiju},
+            sorted(I.smiju_van(ms)))
 
 
 # ---------- long steady trading -------------------------------------------------------------------------------------------
@@ -146,24 +151,34 @@ def _nizovi(mints, now):
     return out
 
 
+def _najslabiji(s, kraj):
+    """The weakest day of the last 1, 2, 3 ... days up to kraj, as far back as no day is missing."""
+    out = []
+    while kraj - len(out) in s:
+        v = s[kraj - len(out)][1]
+        out.append(min(v, out[-1]) if out else v)
+    return out
+
+
 def volumen(now):
-    """No weak trading day for a long time. n: the days in a row; min: the weakest of them, m / k: how many tokens have
-    candles for all those days, and how many of them had no weaker day either."""
-    imena = _ocijenjeni(now)
-    svi, out = _nizovi(imena, now), []
+    """No weak trading day for a long time. n: the days in a row; min: the weakest of them, m / k: how many tokens of today's list
+    have candles for all those days, and how many of them had no weaker day either."""
+    imena, popis = _ocijenjeni(now)
+    svi, out = _nizovi(popis, now), []
+    slabi = {}                       # last day -> the _najslabiji of every token: once per day, not once per pair of tokens
     for m, sim in imena.items():
         s = svi.get(m)
         if not s:
             continue
         kraj = max(s)
-        n = 0
-        while kraj - n in s and s[kraj - n][1] >= VOL_DAN:
-            n += 1
+        if kraj not in slabi:
+            slabi[kraj] = {x: _najslabiji(y, kraj) for x, y in svi.items()}
+        n = sum(1 for x in slabi[kraj][m] if x >= VOL_DAN)       # it only falls, so these are the first n
         if n < VOL_NIZ:
             continue
-        najmanji = min(s[kraj - i][1] for i in range(n))
-        usp = [x for x in svi.values() if len(x) >= n and all(kraj - i in x for i in range(n))]
-        k = sum(1 for x in usp if min(x[kraj - i][1] for i in range(n)) >= najmanji)
+        najmanji = slabi[kraj][m][n - 1]
+        usp = [x[n - 1] for x in slabi[kraj].values() if len(x) >= n]
+        k = sum(1 for x in usp if x >= najmanji)
         if len(usp) < 5:
             continue
         out.append(_kand("volumen", f"vol:{m}", {"sim": sim, "n": n, "min": najmanji, "m": len(usp), "k": k,
@@ -178,8 +193,8 @@ def holderi(now):
     """More holders than on any earlier day we read. A day is the middle reading of that day, "now" the middle one of the last
     three days with a reading, so one odd answer makes no record."""
     from ui import coins
-    imena, po, cij = _ocijenjeni(now), {}, {}
-    for m, rows in _po_tokenu(coins.DB, f"SELECT ts, holders, price FROM coin_hist WHERE mint=? AND holders > 0 AND ts <= {int(now)} ORDER BY ts", imena):
+    (imena, popis), po, cij = _ocijenjeni(now), {}, {}
+    for m, rows in _po_tokenu(coins.DB, f"SELECT ts, holders, price FROM coin_hist WHERE mint=? AND holders > 0 AND ts <= {int(now)} ORDER BY ts", popis):
         for ts, n, px in rows:
             po.setdefault(m, {}).setdefault(int(ts) // D, []).append(n)
             if px and px > 0:
@@ -196,7 +211,7 @@ def holderi(now):
     out = []
     for m, sada, _r, red, (dan0, n0) in rek:
         c = cij.get(m) or {}
-        if len(svi) < 5 or abs(red[-1][0] - HOLD_D - dan0) > 3 or sada / n0 - 1 < HOLD_RAST or not c.get(dan0) or not c.get(red[-1][0]):
+        if m not in imena or len(svi) < 5 or abs(red[-1][0] - HOLD_D - dan0) > 3 or sada / n0 - 1 < HOLD_RAST or not c.get(dan0) or not c.get(red[-1][0]):
             continue
         out.append(_kand("holderi", f"hold:{m}", {"sim": imena[m], "n": sada, "n0": int(n0), "dana": red[-1][0] - dan0, "od": red[0][0] * D,
                                                   "m": len(svi), "k": len(rek), "px": c[red[-1][0]] / c[dan0] - 1},
@@ -225,23 +240,24 @@ def bondanje(now):
 
 def novcanici(now):
     """Several wallets of the copied list bought the same token for the first time within a day. Wallets we know to belong to one
-    person count once. Only with the measured end of the list's earlier buys: without it the number would read like a tip."""
+    person count once. Only with the measured end of the list's earlier buys, those whose price vanished counted as a loss: without it
+    the number would read like a tip."""
     from osobe import store as osobe
     from upozorenja import novcanici as N
     from upozorenja import store
     u = _q(store.db_path(), "SELECT v FROM upoz_kv WHERE k=?", (N.UCINAK_K,))
     u = json.loads(u[0][0]) if u else {}
-    if (u.get("token_dana") or 0) < N.MIN_TOKEN_DANA or now - (u.get("ts") or 0) > 2 * D:
+    if (u.get("td_svi") or 0) < N.MIN_TOKEN_DANA or now - (u.get("ts") or 0) > 2 * D:
         return []
     osoba = dict(_q(osobe.db_path(), "SELECT wallet, pid FROM os_member"))
     nadeno = []
-    for t in N.nedavne(now)["tokeni"]:
+    for t in N.nedavne(now, strogo=True)["tokeni"]:
         kup = [k for k in t["kupnje"] if k[1] >= now - D]
         n = len({osoba.get(w, w) for w, _ts in kup})
         if n >= NOV_MIN and _ime(t["simbol"]):
             nadeno.append((t["token"], _ime(t["simbol"]), n, max(ts for _w, ts in kup)))
     smiju = smije_imena([x[0] for x in nadeno], now)
-    return [_kand("novcanici", f"nov:{m}", {"sim": s, "n": n, "od": u.get("od_ts") or N.OD_TS, "m": u["token_dana"], "k": u["td_plus"]},
+    return [_kand("novcanici", f"nov:{m}", {"sim": s, "n": n, "od": u.get("od_ts") or N.OD_TS, "m": u["td_svi"], "k": u["td_svi_plus"]},
                   ts + D, n, m) for m, s, n, ts in nadeno if m in smiju]
 
 
@@ -281,7 +297,7 @@ def bitcoin(now):
     if not p or not p.get("n") or p["n"] < B.HIST_MIN:
         return []
     return [_kand("bitcoin", f"btc:{zn}", {"pct": mv["pct"], "h": max(1, round((mv["t1"] - mv["t0"]) / H) + 1), "p0": mv["p0"], "p1": mv["p1"],
-                                           "t0": mv["t0"], "kind": d["kind"], "osnova": p["base"], "od": p["from"], "n": p["n"], "k": p["up24"],
+                                           "t0": mv["t0"], "kraj": mv["t1"] + H, "kind": d["kind"], "kao": p["kind"], "osnova": p["base"], "od": p["from"], "n": p["n"], "k": p["up24"],
                                            "vraceno": mv.get("kept") is not None and mv["kept"] < 0.5},
                   mv["t1"] + D, abs(mv["pct"]))]
 
@@ -289,7 +305,8 @@ def bitcoin(now):
 # ---------- the market's mood --------------------------------------------------------------------------------------------------
 
 def _strana(v):
-    return "strah" if v <= 45 else "pohlepa" if v >= 55 else None
+    """The limits of the index itself: it calls 46 "Fear" and 55 "Greed"."""
+    return "strah" if v <= 46 else "pohlepa" if v >= 55 else None
 
 
 def raspolozenje(now):
@@ -319,18 +336,30 @@ def raspolozenje(now):
 # kind -> its reader. The first ones go stale soonest, so they come first when several wait equally long
 IZVORI = {"bitcoin": bitcoin, "novcanici": novcanici, "bondanje": bondanje, "namjesteni": namjesteni, "volumen": volumen,
           "holderi": holderi, "raspolozenje": raspolozenje}
+SAMI = ("bondanje", "bitcoin", "raspolozenje")       # one source of their own each. The others all need midcap.db, so a page asks them
+#                                                      last: when that one is locked, the wait costs none of these
 
 
 def provjeri(red, now=None, kes=None):
     """The same fact with today's numbers, None when it no longer holds. kes: a dict kept for one page view, so each kind is read
-    once. Raises when a database cannot be read."""
+    once, also one that failed. Raises when a database cannot be read; once a view has waited STRPLJENJE_S for such answers, the
+    kinds not read yet are not tried any more."""
     now = time.time() if now is None else now
     kes = {} if kes is None else kes
     v = red["vrsta"]
     if v not in IZVORI:
         return None
     if v not in kes:
-        kes[v] = {k["kljuc"]: k for k in IZVORI[v](now)}
+        if kes.get("cekano", 0) >= STRPLJENJE_S:
+            raise sqlite3.OperationalError("not tried: other databases took too long")
+        t0 = time.monotonic()
+        try:
+            kes[v] = {k["kljuc"]: k for k in IZVORI[v](now)}
+        except Exception as e:  # noqa: BLE001 - remembered and raised below
+            kes[v] = e
+            kes["cekano"] = kes.get("cekano", 0) + time.monotonic() - t0
+    if isinstance(kes[v], Exception):
+        raise kes[v]
     k = kes[v].get(red["kljuc"])
     if k and v == "bitcoin" and abs(k["d"]["t0"] - (red["d"].get("t0") or 0)) > SVEZANO:
         return None                      # another move in the same direction
