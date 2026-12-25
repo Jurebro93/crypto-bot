@@ -515,7 +515,8 @@ class List(Base):
         self.assertIn('title="Cijena je ispod dna raspona."', html)
         self.assertIn('title="Cijena je na 35 % visine raspona."', html)
         self.assertIn("left:0.0%", html)                                 # the mark stays on the bar
-        self.assertIn('href="/tokens?t=raspon" class="on"', html)
+        from ui import html as HT
+        self.assertIn('href="/tokens?t=raspon" class="on"', HT.red("/tokens"))   # 25.12.: the views are the row of the page
 
     def test_a_gate_that_cannot_answer_keeps_a_token_off(self):
         def bad(mint):
@@ -543,13 +544,19 @@ class List(Base):
         self.assertIn("Podaci o rasponu nisu svježi", tokens.raspon_tab())
 
     def test_tab_in_the_switch_and_the_default_view(self):
-        # 14.12. (val 2, spoji-tokeni; prijedlog 7): the range list is the first of the four chips, and /tokens opens
+        # 25.12.: the chips are the row under the top bar (ui/html.red), which the page tells which view it chose
+        from ui import html as HT
+
+        def red(_body):
+            return HT.red("/tokens")
+        # 14.12. (val 2, spoji-tokeni; prijedlog 7): the range list is the first of the views, and /tokens opens
         # on it while the range data is fresh and a token is in a range (until 14.12. the default was "Od 15 M $")
-        sw = tokens.switch("/tokens?t=raspon")
-        self.assertIn('href="/tokens?t=raspon" class="on" aria-current="page">U rasponu sada', sw)
+        HT.otvori("/tokens?t=raspon")
+        sw = HT.red("/tokens")
+        self.assertIn('href="/tokens?t=raspon" class="on" aria-current="page">U rasponu', sw)
         for h in ('href="/tokens?t=najveci"', 'href="/tokens?t=novi"', 'href="/bnb/tokeni"'):
             self.assertIn(h, sw)
-        self.assertLess(sw.index("U rasponu sada"), sw.index("Najveći"))
+        self.assertLess(sw.index("U rasponu"), sw.index("Najveći"))
         rows = tokens._raspon_rows()
         self.assertEqual([r["mint"] for r in rows], [B, A, F])
         self.assertEqual(tokens.tab_of({}, rows), "raspon")
@@ -559,28 +566,28 @@ class List(Base):
         d = {"tokens": [], "pumps": []}
         html = tokens.page({}, now=time.time(), d=d)[1]                 # reads this fixture's raspon.db
         self.assertEqual(html, tokens.page({"t": "raspon"}, now=time.time(), d=d)[1])
-        self.assertIn('href="/tokens?t=raspon" class="on"', html)
+        self.assertIn('href="/tokens?t=raspon" class="on"', red(html))
         self.assertIn("U rasponu su 3 tokena. Prvi su oni najbliže dnu.", html)
         self.rebuild([stanje(A, "MIDA", "nema")])                         # a fresh pass, nobody in a range
         self.assertEqual(tokens._raspon_rows(), [])
-        self.assertIn('href="/tokens?t=najveci" class="on"', tokens.page({}, now=time.time(), d=d)[1])
+        self.assertIn('href="/tokens?t=najveci" class="on"', red(tokens.page({}, now=time.time(), d=d)))
         self.assertIn("Trenutno nijedan praćeni token nije u rasponu.", tokens.page({"t": "raspon"}, now=time.time(), d=d)[1])
         self.rebuild([live(A, "MIDA", 0.01, 0.014, 0.3, izracun_ts=NOW - 7 * H)], pk_ts=NOW - 7 * H)   # stale
         self.assertIsNone(tokens._raspon_rows())
-        self.assertIn('href="/tokens?t=najveci" class="on"', tokens.page({}, now=time.time(), d=d)[1])
+        self.assertIn('href="/tokens?t=najveci" class="on"', red(tokens.page({}, now=time.time(), d=d)))
         self.assertIn("Podaci o rasponu nisu svježi", tokens.page({"t": "raspon"}, now=time.time(), d=d)[1])
         os.remove(self.rdb)
         self.assertIsNone(tokens._raspon_rows())
-        self.assertIn('href="/tokens?t=najveci" class="on"', tokens.page({}, now=time.time(), d=d)[1])
+        self.assertIn('href="/tokens?t=najveci" class="on"', red(tokens.page({}, now=time.time(), d=d)))
         self.assertIsNone(tokens.redirect_for("/tokens", {"t": "raspon"}))
         self.assertEqual(tokens.redirect_for("/tokens", {"t": "nesto"}), "/tokens")
 
     def test_english_from_the_dictionary_alone(self):
         html = tokens.page({"t": "raspon"}, now=time.time(), d={"tokens": [], "pumps": []})[1]
-        sec = html[html.index('<nav class="ms-seg">'):html.index("</div>", html.index('class="mc-list"'))]
+        sec = html[html.index('<div class="ms-page ms-wide" id="mc-root">'):html.index("</div>", html.index('class="mc-list"'))]
         missing, out = walk_en(sec)
         self.assertEqual(missing, [])
-        for s in ("In a range now", "3 tokens are in a range. The ones closest to their low come first.",
+        for s in ("3 tokens are in a range. The ones closest to their low come first.",
                   "Dead tokens are not on the list.", "earlier ones broke down: 1 of 3", "Width of the range",
                   "The price is at 35% of the range&#x27;s height."):
             self.assertIn(s, out, s)

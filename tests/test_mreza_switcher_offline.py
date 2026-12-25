@@ -14,12 +14,13 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ui import bnbmreza as B, coins, public  # noqa: E402
+from ui import html as H  # noqa: E402
 
 from tests.test_bnbmreza_offline import NOW, TOK, build_db  # noqa: E402
 from tests.test_coins_offline import LIST  # noqa: E402
 
 NAV = "class=mreza"
-CHIPS = '<nav class="ms-seg"><a href="/tokens?t=raspon"'   # the start of the chip row of the one token list
+ROW = '<nav class="ms-red" aria-label="Tokeni"><a href="/tokens?t=raspon"'   # 25.12.: the sticky row of the one token list
 
 
 class SolanaCoinPage(unittest.TestCase):
@@ -89,15 +90,19 @@ class BnbPages(unittest.TestCase):
                     _t, body = B.app_token(addr, {}, now=NOW)
                     self.assertFalse(NAV in body, addr)
                     self.assertFalse(".mreza{" in body, addr)
-                    self.assertNotIn(CHIPS, body, addr)      # 14.12.: nor the chips of the token list
+                    self.assertNotIn("/tokens?t=", body, addr)   # 14.12.: nor the views of the token list in its body
                     self.assertNotIn('class="ms-seg"', body, addr)
                     self.assertIn(f'<a href="{B.APP_LIST}">← BNB Chain tokeni</a>', body, addr)
-        # 14.12. (val 2, spoji-tokeni): the list carries the chips of the one token list, "BNB" lit, instead of the pill
+        # 25.12.: the list has the row of the one token list, "BNB" lit, instead of the pill (14.12.: chips in its body)
         _t, lst = B.app_list({}, now=NOW)
         self.assertNotIn(NAV, lst)
         self.assertNotIn(".mreza{", lst)
-        self.assertIn(CHIPS, lst)
-        self.assertIn('<a href="/bnb/tokeni" class="on" aria-current="page">BNB</a>', lst)
+        whole = H.page("BNB", lst, "/bnb/tokeni")
+        self.assertIn(ROW, whole)
+        self.assertIn('<a href="/bnb/tokeni" class="on" aria-current="page">BNB</a>', whole)
+        # one token: the row on top of the page as the way back, nothing lit, not sticky
+        self.assertNotIn(' class="on', H.red(f"/bnb/token/{TOK}"))
+        self.assertIn('class="ms-red mir"', H.red(f"/bnb/token/{TOK}"))
 
     def test_app_tokeni_has_the_chips_and_the_pill_is_one_constant(self):
         # until 14.12. "test_app_tokeni_keeps_switch": the pill gave way to the chip "BNB"; MREZA_PILL brings it back
@@ -108,16 +113,17 @@ class BnbPages(unittest.TestCase):
         _t, body = tokens.page({}, now=NOW, d=d, raspon=[])
         self.assertNotIn(NAV, body)
         self.assertNotIn(".mreza{", body)
-        self.assertIn(CHIPS, body)
-        self.assertIn('<a href="/bnb/tokeni">BNB</a>', body)
+        self.assertIn(ROW, H.page("Tokeni", body, "/tokens"))
+        self.assertIn('<a href="/bnb/tokeni" class="">BNB</a>', H.red("/tokens"))
         with mock.patch.object(tokens, "MREZA_PILL", True):
             _t, body = tokens.page({}, now=NOW, d=d, raspon=[])
             _t, lst = B.app_list({}, now=NOW)
         for page, on in ((body, "sol"), (lst, "bnb")):
             self.assertIn(NAV, page)
             self.assertIn(f'class="{on} on" aria-current=page', page)
-            self.assertIn(CHIPS, page)
-            self.assertLess(page.index(NAV), page.index(CHIPS))   # the pill where it was, right under the title
+            self.assertLess(page.index("<h1"), page.index(NAV))   # the pill where it was, right under the title
+            whole = H.page("x", page, "/bnb/tokeni" if on == "bnb" else "/tokens")
+            self.assertLess(whole.index(ROW), whole.index(NAV))   # and the row on top as always
 
 
 if __name__ == "__main__":

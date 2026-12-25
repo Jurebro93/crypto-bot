@@ -152,7 +152,7 @@ class ListPage(unittest.TestCase):
         title, html = self.render({})
         self.assertEqual(title, "Novčanici")
         self.assertIn("Na vrhu liste", html)                           # 8.12. (prijedlog 8): not "Koga kopirati"
-        hero = html[:html.index('class="ms-seg"')]
+        hero = html[:html.index("data-wf")]                              # 25.12.: up to the search field (the tabs are the page's row)
         self.assertIn("PROVEN", hero)                                  # the first proven of the recommendation order
         self.assertIn("<b>GIGAFROG</b>", hero)
         self.assertIn("još drži", hero)

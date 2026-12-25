@@ -112,12 +112,25 @@ POD = {
 }
 # where a possible item lives while it is not one of the five (its own pages follow it there)
 DOM = {"/wallets": "/tokens", "/vodic": "/racun"}
-# 14.12. (val 2, spoji-tokeni; prijedlog 7, vlasnik: "Prekidač Tokeni | Novčanici"): two views of one thing share a
-# switch at the start of the row of links (pod_links), under either menu (PET with or without the second view as its
-# own item). Another package adds its own pair as one more tuple.
-DVA = (("/tokens", "/wallets"),)
-# an address that is a filter of another page's list gets that page's row of links (the BNB chip of the token list)
-ISTI = {"/bnb/tokeni": "/tokens"}
+# 25.12. (vlasnik: "When I tap Tržište there should be a menu at the top"): one row per main item, its views, the open one dark;
+# at most six, the rest behind "Još" (JOS). It replaced the pills of the pages under an item with the switch Tokeni |
+# Novčanici of 14.12. (both are in the bottom bar and in the overview), the segments of the views and the section chips.
+RED = {
+    "/trziste": (("/trziste", "Sada"), ("/trziste?v=top30", "Top 30"), ("/trziste?v=makro", "Makro"), ("/trziste?v=vijesti", "Vijesti"),
+                 ("/market", "Meme"), ("/trziste?v=analiza", "Analiza")),
+    "/tokens": (("/tokens?t=raspon", "U rasponu"), ("/tokens?t=najveci", "Najveći"), ("/tokens?t=skok", "Skočili"),
+                ("/tokens?t=novi", "Novi"), ("/bnb/tokeni", "BNB")),
+    "/kol": (("/kol#ljestvica", "Ljestvica"), ("/kol#pozivi", "Zadnji pozivi"), ("/kol#makro", "Makro"), ("/telegram-kanali", "Telegram")),
+    "/wallets": (("/wallets", "Rani kupci"), ("/wallets?v=svi", "Svi"), ("/wallets?v=aktivnost", "Aktivnost"), ("/osobe", "Osobe")),
+}
+# a view with a stricter rule than its page (league/roles.PAGES knows only paths)
+VIEW_ROLE = {"/trziste?v=analiza": " r-pri"}
+# which link of the row is open: a page whose views differ by a parameter says so while it is built (otvori)
+OTVOREN = contextvars.ContextVar("otvoren", default=None)
+
+
+def otvori(href):
+    OTVOREN.set(href)
 
 
 def strana(href):
@@ -466,48 +479,36 @@ def bottom_bar(path, cur=None):
     return "<nav class=bbar aria-label='Brzi izbornik'>" + "".join(out) + "</nav>"
 
 
-def _dva(path):
-    """(pair, side) when `path` is one side of a two-view pair (DVA) or a page listed under that side (POD), else
-    None."""
-    for pair in DVA:
-        for side in pair:
-            if path == side or path in POD.get(side, ()):
-                return pair, side
-    return None
+def _red_za(path):
+    """(the item whose row the page gets, the address lit in it or None, is it one of the row's own pages), (None, None, False)
+    for a page without a row. A detail page (a token, a wallet, an account) gets its list's row with nothing lit."""
+    for top, links in RED.items():
+        hrefs = [h for h, _n in links]
+        if path == top or path in hrefs:
+            o = OTVOREN.get()
+            if o not in hrefs or not o.startswith(path):
+                o = next((h for h in hrefs if h.partition("#")[0] == path), None)
+            return top, o, True
+    if path in JOS:
+        return "/tokens", JOS_ID, True
+    for pre, top in (*NAV_PREFIX.items(), *POD_PREFIX):
+        if top in RED and (path == pre or path.startswith(pre.rstrip("/") + "/")):
+            return top, None, False
+    return None, None, False
 
 
-def pod_links(path):
-    """The row of links under the top bar on the page of a menu item and on the pages listed under it: the item and
-    its pages, the open one lit, so every page is two taps away (the item, then its link). "" on Pregled, on detail
-    pages (a token, a wallet) and under Račun, whose own page is the list.
-    14.12. (val 2, spoji-tokeni): on the two views of a pair (DVA) and the pages under them the row starts with the
-    switch of the pair, the open view lit, followed by that view's own pages (and, when both views live under one
-    menu item, the other view's pages, so none of them becomes a third tap). On a page under a view two links are
-    lit on purpose: the view in the switch (no aria-current) and the open page (aria-current)."""
-    real = path                       # the open address: only a link to it carries aria-current
-    path = ISTI.get(path, path)
-    top = top_of(path)
-    if not top or top == PET[-1]:
+def red(path):
+    """The row of views under the top bar: on the pages of an item it stays in reach while scrolling, on a detail page it is at
+    the top only. "" on Pregled, on Račun (itself a list) and the pages under it (nazad), on the search and the login."""
+    top, lit, svoja = _red_za(path)
+    if not top:
         return ""
-    kids = dict(stablo()).get(top, [])
-    if not kids or path not in (top, *kids):
-        return ""
-    dva = _dva(path)
-    if dva:
-        pair, side = dva
-        own = list(POD.get(side, ()))
-
-        def a(h, on):
-            return (f'<a href="{h}" class="{(("on" if on else "") + _role_cls(h)).strip()}"'
-                    + (' aria-current="page"' if h == real else "") + f'>{esc(strana(h)["name"])}</a>')
-        row = [h for h in own + [k for k in kids if k not in pair and k not in own] if strana(h)]
-        links = ("<span class=ms-par>" + "".join(a(h, h == side) for h in pair if strana(h)) + "</span>"
-                 + "".join(a(h, h == path) for h in row))
-        return f'<nav class=ms-pod aria-label="{esc(strana(top)["name"])}">{links}</nav>'
-    row = [h for h in (top, *kids) if strana(h)]
-    links = "".join(f'<a href="{h}" class="{(("on" if h == path else "") + _role_cls(h)).strip()}"'
-                    + (' aria-current="page"' if h == path else "") + f'>{esc(strana(h)["name"])}</a>' for h in row)
-    return f'<nav class=ms-pod aria-label="{esc(strana(top)["name"])}">{links}</nav>'
+    a = "".join(f'<a href="{h}" class="{(("on" if h == lit else "") + (VIEW_ROLE.get(h) or _role_cls(h.partition("#")[0].partition("?")[0]))).strip()}"'
+                + (' aria-current="page"' if h == lit else "") + f">{esc(n)}</a>" for h, n in RED[top])
+    if top == "/tokens":
+        a += (f'<button type=button data-sve={JOS_ID} aria-haspopup=dialog{" class=on" if lit == JOS_ID else ""}>Još'
+              + _SVG.format('<path d="M6 9l6 6 6-6"/>') + "</button>")
+    return f'<nav class="ms-red{"" if svoja else " mir"}" aria-label="{esc(strana(top)["name"])}">{a}</nav>'
 
 
 # 25.12. (vlasnik: "da u svakom trenutku mogu doći do najvažnijih informacija"): the overview, one tap from every screen:
@@ -526,6 +527,8 @@ PREGLED_SVEGA = (
     ("Više o tokenima", (("/provjera-ruga", "Provjera ruga"), ("/dugorocno", "Dugoročni"), ("/bnb", "Pumpe na BNB-u"),
                          ("/strategije", "Strategije"), ("/ocjena-kvalitete", "Ocjena kvalitete"))),
 )
+JOS_ID = "sve-vise"
+JOS = tuple(h for h, _n in PREGLED_SVEGA[-1][1])      # the pages behind "Još" of the row of Tokeni
 SVE_GUMB = ("<button type=button class=izb data-sve aria-haspopup=dialog>"
             + _SVG.format("".join(f'<rect x="{x}" y="{y}" width="6.5" height="6.5" rx="1.5"/>' for y in (4, 13.5) for x in (4, 13.5)))
             + "Izbornik</button>")
@@ -536,8 +539,8 @@ def sve_html():
     def link(href, name):
         cls = _role_cls(href.partition("#")[0].partition("?")[0]).strip()
         return f'<li{f" class={cls}" if cls else ""}><a href="{href}">{esc(name)}</a></li>'
-    groups = "".join(f"<section><h3>{esc(name)}</h3><ul>{''.join(link(*x) for x in links)}</ul></section>"
-                     for name, links in PREGLED_SVEGA)
+    groups = "".join(f"<section{f' id={JOS_ID} tabindex=-1' if links is PREGLED_SVEGA[-1][1] else ''}><h3>{esc(name)}</h3>"
+                     f"<ul>{''.join(link(*x) for x in links)}</ul></section>" for name, links in PREGLED_SVEGA)
     return ("<dialog class=sve id=sve aria-labelledby=sve-h><div class=sve-g><h2 id=sve-h class=nosec tabindex=-1 autofocus>Izbornik</h2>"
             f"<button type=button data-sve-x>Zatvori</button></div><div class=sve-t>{groups}</div></dialog>")
 
@@ -558,6 +561,7 @@ dialog.sve::backdrop{background:rgba(11,18,32,.45)}
 .sve-t{padding:0 16px calc(28px + env(safe-area-inset-bottom,0px))}.sve h3{font-size:14px;font-weight:600;color:var(--mut);margin:10px 0 0}
 .sve ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
 .sve li{margin:0;border-bottom:1px solid var(--line)}
+.sve section{scroll-margin-top:56px;outline:0}.sve section:focus h3{color:var(--acc)}
 .sve a{display:flex;align-items:center;min-height:44px;color:var(--fg);text-decoration:none;font-size:16px;line-height:1.25}
 .sve a[aria-current]{color:var(--acc);font-weight:600}
 @media(max-width:1000px){html:has(dialog.sve[open]){overflow:hidden}}
@@ -572,7 +576,8 @@ dialog.sve::backdrop{background:rgba(11,18,32,.45)}
 SVE_JS = ("(function(){var d=document.getElementById(\"sve\");if(!d||!d.showModal)return;"
           "document.querySelectorAll(\"[data-sve]\").forEach(function(b){b.addEventListener(\"click\",function(){"
           "d.querySelectorAll(\"a\").forEach(function(a){if(a.href===location.href)a.setAttribute(\"aria-current\",\"page\");"
-          "else a.removeAttribute(\"aria-current\")});d.showModal();d.scrollTop=0})});"
+          "else a.removeAttribute(\"aria-current\")});d.showModal();d.scrollTop=0;"
+          "var g=document.getElementById(b.getAttribute(\"data-sve\"));if(g){g.scrollIntoView();g.focus({preventScroll:true})}})});"
           "d.addEventListener(\"click\",function(e){if(e.target===d){var r=d.getBoundingClientRect();"
           "if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}"
           "else if(e.target.closest(\"a,[data-sve-x]\"))d.close()})})();")
@@ -586,14 +591,21 @@ BAR_CSS = """
 .side .sec-c+a.pub{margin-top:16px}
 /* 8.12. (IZBORNIK): an item the basic role cannot open has a second link only that role sees */
 .r-osn{display:none!important}html.r-osnovni .side a.r-osn,html.r-osnovni .bbar a.r-osn{display:flex!important}
-/* the row of links of a menu item (its pages), under the top bar */
-.ms-pod{display:flex;flex-wrap:wrap;gap:6px 8px;margin:10px 0 4px}
-.ms-pod a{display:inline-flex;align-items:center;padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);
- color:var(--mut);font-size:14px;line-height:1.3;font-weight:500;text-decoration:none;white-space:nowrap}
-.ms-pod a:hover{border-color:var(--line2);color:var(--fg)}
-.ms-pod a.on{background:var(--fg);border-color:var(--fg);color:#fff;font-weight:600}
-.ms-par{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card)}
-.ms-pod .ms-par a{border:0;border-radius:0}
+/* the row of views of a menu item (red): it wraps, it never scrolls sideways */
+.ms-red{position:sticky;top:60px;z-index:25;display:flex;flex-wrap:wrap;gap:2px;margin:8px -4px 14px;padding:3px;border-radius:13px;
+ background:var(--soft);box-shadow:0 0 0 7px var(--bg)}
+.ms-red.mir{position:static;box-shadow:none}main>.ms-red~h1{margin-top:18px}
+.ms-red a,.ms-red button{flex:1 0 auto;min-height:44px;padding:0 5px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+ border:0;border-radius:10px;background:none;color:var(--fg);font-family:inherit;font-size:14px;font-weight:500;line-height:1.2;text-decoration:none;white-space:nowrap}
+.ms-red .on{background:var(--fg);color:#fff;font-weight:600}
+.ms-red a:focus-visible,.ms-red button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ms-red svg{width:12px;height:12px;margin-left:3px;fill:none;stroke:currentColor;stroke-width:2.2}
+main:has(>.ms-red:not(.mir)) [id]{scroll-margin-top:125px}
+@media(max-width:700px){.ms-red{top:56px}}
+@media(max-width:359px){.ms-red:has(>:nth-child(5)){display:grid;grid-template-columns:repeat(3,1fr)}.ms-red a,.ms-red button{min-height:40px}
+ main:has(>.ms-red:not(.mir)) [id]{scroll-margin-top:165px}}
+@media(min-width:1001px){.ms-red{width:max-content;margin-left:0}.ms-red a,.ms-red button{padding:0 18px;font-size:15px;min-height:40px}
+ .ms-red a:hover,.ms-red button:hover{background:#fff}.ms-red .on:hover{background:var(--fg)}}
 html.adm .nadm{display:none!important}
 /* a row to a public page: its Croatian and its English address are both in the page, the page's language shows one */
 html[lang=en] a.l-hr,html:not([lang=en]) a.l-en{display:none!important}
@@ -1222,8 +1234,9 @@ def page(title, body, path="/"):
               '<form class=srch action="/trazi" role=search autocomplete=off><span class=si>🔍</span>'
               '<input id=q name=q placeholder="Traži token, adresu ili KOL" aria-label="Traži" enterkeyhint=search>'
               f'<kbd>/</kbd><div class=sdrop id=sdrop hidden></div></form>{zvono()}{SVE_GUMB}</header>')
-    bbar = bottom_bar(path, cur)
+    bbar, row = bottom_bar(path, cur), red(path)
     from ui import deploypage, i18n, secnav
+    gore = "Povratak na vrh i izbornik" if row else "Povratak na vrh"
     try:
         from ui import novo
         nk, nt = novo.notice_data()
@@ -1238,7 +1251,7 @@ def page(title, body, path="/"):
             f"initial-scale=1'><meta name=color-scheme content=light><title>{esc(title)} · {esc(name)}</title>{_fav.HEAD}"
             f"<meta name=novo content=\"{esc(nk)}\" data-t=\"{esc(nt)}\" translate=no><script>{ADMIN_JS}</script>"
             f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{ZV_CSS}{SVE_CSS}{MS_CSS}{TABLE_CSS}</style></head><body>"
-            f"{header}{ban}<div class=shell>{side_menu(cur, path)}<div class=scrim data-nav></div><main>{pod_links(path)}{secnav.markup()}{annotate(body)}</main></div>"
+            f"{header}{ban}<div class=shell>{side_menu(cur, path)}<div class=scrim data-nav></div><main>{row}{secnav.markup(top_label=gore, chips=not row)}{annotate(body)}</main></div>"
             f"{bbar}{sve_html()}<script>{(JS + GL_JS + CH_JS + COLS_JS + NAV_JS).replace('__PAGES__', _pages_json())}{secnav.JS}{TABLE_JS}{ZV_JS}{SVE_JS}</script>{deploypage.register_tag()}</body></html>")
 
 

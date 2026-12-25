@@ -12,7 +12,7 @@ import sqlite3
 
 from market import store, trziste as T
 from ui import redak as R
-from ui.html import esc, lead, table
+from ui.html import esc, lead, otvori, table
 
 D = 86400
 RANGES = (30, 90, 180)
@@ -517,6 +517,7 @@ def page(qs=None, now=None):
     """/trziste and its views: (title, body). A view that has nothing to show says so."""
     from ui import trzisteapp, vijestistr
     v = dict(kanon(qs)).get("v", "")
+    otvori("/trziste" + (f"?v={v}" if v else ""))
     if v == "analiza":
         return "Tržište i tokeni", blok(qs, now) or _empty("")
     title, fn = {"": (NASLOV, lambda: _sada(now)),

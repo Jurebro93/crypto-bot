@@ -7,7 +7,7 @@ from urllib.parse import quote
 from ui import data, explain, jobs, labels
 from eventpick import load as pickload, score as pickscore
 from ui.labels import FEATURE_DESC
-from ui.html import (tdesc, info, ago, badge, bar, breakdown, esc, ext_icons, ext_token, ext_wallet, filt, mins, num, price, scorecell,
+from ui.html import (tdesc, info, ago, badge, bar, breakdown, esc, ext_icons, ext_token, ext_wallet, filt, mins, num, otvori, price, scorecell,
                      short, signed, table, tierb, tlink, ts, usd, verdict, wlink)
 
 ROLE = {
@@ -559,13 +559,9 @@ def wallets(qs):
     # 7.11. (Jure): the copy list with its verdict opens first; the raw activity feed (addresses) goes last
     v = qs.get("v") or ("svi" if qs.get("all") == "1" else "lista")
     if v == "tablica":
+        otvori("/wallets?v=svi")
         return _wallets_table(qs)
-    # 8.12. (prijedlog 8): the list is named by what it is, not "Za kopiranje" (a longer first tab may wrap)
-    sw = rd.raw("<style>.nv-seg .ms-seg a{white-space:normal;line-height:1.25;display:flex;align-items:center;"
-                "justify-content:center;padding:6px 8px}.nv-seg .ms-seg a:first-child{flex:2}</style><div class=nv-seg>"
-                + rd.seg([("/wallets", "Rani na tokenima koji su kasnije rasli"), ("/wallets?v=svi", "Svi"),
-                          ("/wallets?v=aktivnost", "Aktivnost")],
-                         "/wallets" + (f"?v={v}" if v in ("svi", "aktivnost") else "")) + "</div>")
+    otvori("/wallets" + (f"?v={v}" if v in ("svi", "aktivnost") else ""))   # 25.12.: the views are the row (ui/html.RED)
     # 10.11. (Jure, prijedlog 4.6 i 5.1): "Prijedlog za danas" (prijedlog.box) lives only on Pregled; Novčanici
     # start with their own answer (hero) and list
     now = time.time()
@@ -576,7 +572,7 @@ def wallets(qs):
             act = _activity_rows(n=40, hours=48, now=now)
         except Exception as e:  # noqa: BLE001 - a broken block must not take the page down
             act = rd.hint(f"Aktivnost se trenutno ne može prikazati ({type(e).__name__}).")
-        body = (head + sw + rd.hint("Kupnje i prodaje praćenih novčanika, zadnjih 48 h")
+        body = (head + rd.hint("Kupnje i prodaje praćenih novčanika, zadnjih 48 h")
                 + rd.colhead("Token · tko", "SOL · kada") + act
                 + rd.hint("Kupnje i prodaje influencera s njihovih novčanika su i na Influencerima."))
         return "Novčanici", W_CSS + f'<div class="ms-page ms-wide">{body}</div>'
@@ -620,7 +616,7 @@ def wallets(qs):
             more = ('<details class="ms-more" style="margin-top:14px"><summary>Još nisu na listi (premalo zatvorenih) · '
                     f'{rd.num(len(few))}</summary>{rangtable.table(few, "wallet", now, tags=tags)}</details>')
         # 19.11. (fokus na novčanike koji kupuju prije pumpe): the card "Novčanici koje vrijedi pratiti" first
-        body = (head + _vrijedi_pratiti() + hero + rd.hint(sub) + sw + fld + str(tbl) + more + str(rangtable.note("wallet"))
+        body = (head + _vrijedi_pratiti() + hero + rd.hint(sub) + fld + str(tbl) + more + str(rangtable.note("wallet"))
                 + _wallets_foot(scored, marks, now) + _wallets_hint())
         return "Novčanici", W_CSS + f'<div class="ms-page ms-wide">{body}</div>' + _W_JS
     srt = qs.get("s") if qs.get("s") in {k for k, _, _ in SORTS} else "copy"
@@ -640,7 +636,7 @@ def wallets(qs):
                  f'href="/wallets?v=svi&amp;s={srt}&amp;sve=1">prikaži sve</a>.</p>')
     if not rows:
         rows = '<div class="ms-empty"><b>Još nema novčanika</b><p>Bot ih skuplja i ocjenjuje sam, noću.</p></div>'
-    body = (head + hero + rd.hint(sub) + sw + fld + cols + f'<div class="ms-wl">{rows}</div>'
+    body = (head + hero + rd.hint(sub) + fld + cols + f'<div class="ms-wl">{rows}</div>'
             + _wallets_foot(scored, marks, now) + _wallets_hint())
     return "Novčanici", W_CSS + f'<div class="ms-page ms-wide">{body}</div>' + _W_JS
 

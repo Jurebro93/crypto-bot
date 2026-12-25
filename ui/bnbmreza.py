@@ -185,9 +185,8 @@ def _app_row(t):
 
 
 def app_list(qs=None, now=None):
-    """/bnb/tokeni: the BNB Chain memecoins we follow (title, body). 14.12. (val 2, spoji-tokeni): the list is the
-    fourth chip of the one token list, so it prints the chips of the Tokeni page (ui/tokens.switch) with "BNB" lit,
-    above its own three views; the network pill is printed only while ui/tokens.MREZA_PILL is on."""
+    """/bnb/tokeni: the BNB Chain memecoins we follow (title, body). It is one of
+    the views of Tokeni (the row under the top bar, ui/html.RED), with three views of its own; the network pill is printed only while ui/tokens.MREZA_PILL is on."""
     from ui import redak as R
     from ui import tokens as TK
     now = now or time.time()
@@ -195,11 +194,10 @@ def app_list(qs=None, now=None):
     view = view if view in dict(VIEWS) else "mcap"
     store, pogled = _data()
     rows = pogled.token_list(LIST_N, now=now) if store.ro() is not None else []
-    chips = TK.switch(APP_LIST)
     b = [TK.MC_CSS, APP_CSS, '<div class="ms-page ms-wide" id="mc-root">', R.top("BNB Chain tokeni"),
          app_switch("bnb") if TK.MREZA_PILL else ""]
     if not rows:
-        b += [chips, f'<div class=bm-wait>{WAIT_HR} Popis BNB Chain meme tokena pojavi se ovdje čim bude spremljen prvi '
+        b += [f'<div class=bm-wait>{WAIT_HR} Popis BNB Chain meme tokena pojavi se ovdje čim bude spremljen prvi '
               'prolaz.</div>', OWNER_LINK, "</div>"]
         return "BNB Chain tokeni", "".join(b)
     seen = pogled.as_of(rows)   # 8.12.: the oldest row's values (no row is older than what the page says)
@@ -211,7 +209,6 @@ def app_list(qs=None, now=None):
         b.append(f'<p class="ms-sub">{esc("Osvježeno " + R.ago(seen, now))}</p>')
     if pogled.stale(rows, now):
         b.append(f'<p class="bm-note">{esc(STALE["hr"])}</p>')
-    b.append(chips)
     b.append(R.seg([(APP_LIST if k == "mcap" else f"{APP_LIST}?v={k}", lab) for k, lab in VIEWS],
                    APP_LIST if view == "mcap" else f"{APP_LIST}?v={view}"))
     b.append(TK.SEARCH)

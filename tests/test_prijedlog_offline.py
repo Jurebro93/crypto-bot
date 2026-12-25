@@ -75,8 +75,11 @@ class Pregled(unittest.TestCase):
         from ui import pages
         import run_ui  # noqa: F401
         title, body = pages.wallets({})
-        # copy list first ("Za kopiranje" until 8.12., prijedlog 8), activity last
-        self.assertLess(body.find("Rani na tokenima koji su kasnije rasli"), body.find("Aktivnost"))
-        self.assertGreater(body.find("Rani na tokenima koji su kasnije rasli"), 0)
+        # copy list first ("Za kopiranje" until 8.12., prijedlog 8), activity after it (25.12.: in the row of the page)
+        from ui import html as H
+        whole = H.page(title, body, "/wallets")
+        self.assertLess(whole.find(">Rani kupci</a>"), whole.find(">Aktivnost</a>"))
+        self.assertGreater(whole.find(">Rani kupci</a>"), 0)
+        self.assertIn('<a href="/wallets" class="on"', whole)
         # 10.11. (Jure, prijedlog 5.1): the box lives only on Pregled now; Novčanici start with their own list
         self.assertNotIn("Prijedlog za danas", body)

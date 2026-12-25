@@ -150,11 +150,9 @@ def _book(con):
 def page(qs):
     from dugo import run
     cfg = run.config()
-    from ui.tokens import switch
     from ui import redak as R
     # 10.11. (pregled): the same header and page width as Novi and Jaki, so the title does not jump between the tabs
-    b = ['<div class="ms-page ms-wide">' + str(R.top("Tokeni", "Stariji tokeni koji preživljavaju, jednom dnevno"))
-         + switch("/dugorocno")]
+    b = ['<div class="ms-page ms-wide">' + str(R.top("Dugoročni", "Stariji tokeni koji preživljavaju, jednom dnevno"))]
     con = store.ro()
     if con is None:
         return "Dugoročni", "".join(b) + '<div class=empty>Prvi prolaz još traje (nekoliko minuta nakon pokretanja).</div></div>'

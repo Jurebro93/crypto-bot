@@ -65,9 +65,10 @@ class TokeniWithData(Base):
         self.assertIn("U zadnjih 7 dana skočilo ih je", m.group(1))
         # 14.12. (val 2, spoji-tokeni; prijedlog 7): one list with four chips. The two size tabs are one view,
         # "Najveći", which the page opens on when no token is in a range; "Skočili nedavno" is a link under the list
-        seg = h[h.index('<nav class="ms-seg">'):h.index("</nav>", h.index('<nav class="ms-seg">'))]
+        # 25.12.: the chips are the row of the page (ui/html.red), and "Skočili" is a view of it
+        seg = html.red("/tokens")
         self.assertEqual(re.findall(r'href="([^"]+)"', seg),
-                         ["/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=novi", "/bnb/tokeni"])
+                         ["/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=skok", "/tokens?t=novi", "/bnb/tokeni"])
         self.assertIn('href="/tokens?t=najveci" class="on" aria-current="page">Najveći', seg)
         self.assertNotIn('href="/tokens?t=2"', h)
         self.assertIn('href="/tokens?t=skok"', h)
@@ -76,8 +77,8 @@ class TokeniWithData(Base):
         self.assertEqual(sum(1 for x in mcs if x >= 15e6), d["n15"])
         self.assertTrue(all(x >= 2e6 for x in mcs))
         self.assertEqual(mcs, sorted(mcs, reverse=True))                 # market cap first
-        # the head: title, the answer sentence, the chips, the search field, then the list
-        order = [h.index(x) for x in ('<h1 class="ms-h1">Tokeni', '<p class="mc-ans">', '<nav class="ms-seg">',
+        # the head: title, the answer sentence, the search field, then the list
+        order = [h.index(x) for x in ('<h1 class="ms-h1">Tokeni', '<p class="mc-ans">',
                                       'id="tk-f"', 'class="mc-list"')]
         self.assertEqual(order, sorted(order))
         self.assertIn('href="/token/', h)
@@ -90,14 +91,13 @@ class TokeniWithData(Base):
 
     def test_tier_two_and_jumped_tab(self):
         # 14.12. (val 2, spoji-tokeni): the 2-15 M $ tokens are part of "Najveći" (its address is the default view's);
-        # "Skočili nedavno" keeps its address and its list, has a heading and lights no chip
+        # "Skočili nedavno" keeps its address and its list, has a heading and (25.12.) lights its view in the row
         h = self.page({"t": "najveci"})
         self.assertEqual(h, self.page())
         mcs = [int(x) for x in re.findall(r'data-mc="(\d+)"', h)]
         self.assertTrue(any(2e6 <= x < 15e6 for x in mcs) and any(x >= 15e6 for x in mcs))
         h = self.page({"t": "skok"})
-        seg = h[h.index('<nav class="ms-seg">'):h.index("</nav>", h.index('<nav class="ms-seg">'))]
-        self.assertNotIn('class="on"', seg)
+        self.assertEqual(re.findall(r'href="([^"]+)" class="on"', html.red("/tokens")), ["/tokens?t=skok"])
         self.assertIn("<h2 class=ms-h2><span>Skočili nedavno</span></h2>", h)
         ts = [int(x) for x in re.findall(r'data-ts="(\d+)"', h)]
         self.assertEqual(len(ts), 20)
@@ -206,9 +206,10 @@ class Navigation(unittest.TestCase):
         self.assertEqual(heads, ["Pretplata", "Vlasnik", "Sustav"])
         self.assertIn('href="/pravi-trade"', body)
         self.assertEqual('href="/autopilot"' in body, not html.AP_OFF)   # 27.11.: no public Autopilot page while off
-        pod = html.pod_links("/kol")
+        pod = html.red("/kol") + html.sve_html()                         # 25.12.: the row and the overview
         self.assertIn('href="/telegram-kanali"', pod)                    # one tap from Influenceri
-        self.assertIn("Telegram kanali (informativno)", pod)
+        self.assertIn(">Telegram kanali</a>", pod)
+        self.assertEqual(html.strana("/telegram-kanali")["name"], "Telegram kanali (informativno)")   # what the page calls itself
         # 8.12. (USKLADI-IZBORNIK): the note "osvježava se jednom u 5 dana" is gone; the 5-day rule for influencers
         # was abolished on 27.11. (CLAUDE.md), so the menu must not say it any more
         self.assertNotIn("5 dana", body + pod)
@@ -329,9 +330,9 @@ class Calls(Base):
         # 8.12. (revizija, USKLADI-ODGOVORI, vlasnik: "Odobravam sve prijedloge"): /kol opens on Ljestvica under the
         # home page's after-cost number; the macro sentence moved from above the tabs into the Makro pane (2nd tab)
         from ui import kol
-        self.assertEqual([t[0] for t in kol.TABS], ["#ljestvica", "#makro"])   # 14.12. (val 2): two views only
-        self.assertEqual(kol.DEFAULT_TAB, "ljestvica")
-        self.assertIn('href="#ljestvica" class="on"', str(kol._tabs()))
+        # 25.12.: the views are the row of the page (ui/html.red); the leaderboard is the one it opens on
+        self.assertIn('href="/kol#ljestvica" class="on"', html.red("/kol"))
+        self.assertIn('href="/kol#makro" class=""', html.red("/kol"))
         v = {"index": {"v": 0.42, "n": 6, "lean": "bull", "day": 0}, "ts": self.now - 3600}
         s = kol.makro_sentence(v, self.now)
         self.assertTrue(s.startswith("Konsenzus najtočnijih makro influencera o BTC-u je bikovski (+0,42, 6 računa sa "
@@ -342,7 +343,7 @@ class Calls(Base):
         with mock.patch("makroinf.web.tab_html", return_value="<p>lista</p>"), \
                 mock.patch("ui.kol.makro_sentence", return_value="Makro rečenica."):
             _t, page = kol.page({})
-        self.assertGreater(page.index("Makro rečenica."), page.index("kl-tabs"))
+        self.assertGreater(page.index("Makro rečenica."), page.index("data-pane=makro"))
         self.assertIn('<div class=kl-pane data-pane=makro id=makro hidden><p class="kl-mak">Makro rečenica.</p>', page)
         self.assertIn('data-pane=ljestvica id=ljestvica>', page)
         self.assertNotIn("tg:kanal", page)

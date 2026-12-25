@@ -129,12 +129,13 @@ class KolPage(KolFixture):
     def test_opens_on_ljestvica_and_old_makro_links_still_work(self):
         # 14.12. (val 2, spoji-influenceri): two views; "Upravo zvali" is a fold under the ranking and "Za kopiranje"
         # the admin's archive (tests/test_spoji_influenceri_offline.py)
-        self.assertEqual([t[0] for t in ukol.TABS], ["#ljestvica", "#makro"])
-        self.assertEqual(ukol.DEFAULT_TAB, "ljestvica")
+        # 25.12.: the views are the row of the page (ui/html.RED), with the fold as "Zadnji pozivi"
+        from ui import html as H
+        self.assertEqual([h for h, _n in H.RED["/kol"]], ["/kol#ljestvica", "/kol#pozivi", "/kol#makro", "/telegram-kanali"])
         title, body = self.page()
         self.assertEqual(title, "Influenceri")
-        self.assertIn('<a href="#ljestvica" class="on" aria-current="page">Ljestvica</a>', body)
-        self.assertIn('<a href="#makro">Makro</a>', body)
+        self.assertIn('<a href="/kol#ljestvica" class="on" aria-current="page">Ljestvica</a>', H.red("/kol"))
+        self.assertNotIn('class="ms-seg"', body)
         self.assertIn("<div class=kl-pane data-pane=ljestvica id=ljestvica>", body)       # the server shows it
         self.assertNotIn("data-pane=ljestvica id=ljestvica hidden", body)
         self.assertIn("<div class=kl-pane data-pane=makro id=makro hidden>", body)
@@ -147,7 +148,7 @@ class KolPage(KolFixture):
         # the macro sentence (the page's answer until 8.12.) lives in its own pane now
         mak = body[body.index("data-pane=makro"):]
         self.assertTrue(mak.split(">", 1)[1].startswith('<p class="kl-mak">Makro rečenica.</p>'), mak[:200])
-        self.assertGreater(body.index("Makro rečenica."), body.index("kl-tabs"))
+        self.assertGreater(body.index("Makro rečenica."), body.index("data-pane=ljestvica"))
 
     def test_answer_is_the_home_page_number(self):
         k = N.kol_number(self.now, self.kdb)
@@ -156,7 +157,7 @@ class KolPage(KolFixture):
         # subtitle: the home page's headline
         self.assertEqual(ukol.HEADLINE, N.T["hr"]["prods"][0][1])
         self.assertIn(str(R.top("Influenceri", ukol.HEADLINE)), body)
-        head = body[:body.index("kl-tabs")]
+        head = body[:body.index("data-pane=ljestvica")]
         self.assertEqual(head.count('class="kl-ans"'), 1)
         ans = body[body.index('<p class="kl-ans"'):]
         ans = ans[:ans.index("</p>") + 4]
@@ -181,7 +182,7 @@ class KolPage(KolFixture):
                          "zadnjih 30 dana, do 7.12.).")):
             with mock.patch.object(N, "kol_number", lambda now=None, path=None, k=k: k):
                 _t, body = self.page()
-            head = body[:body.index("kl-tabs")]
+            head = body[:body.index("data-pane=ljestvica")]
             ans = head[head.index('<p class="kl-ans"'):]
             self.assertEqual(text(ans[:ans.index("</p>") + 4]), want)
             self.assertEqual(len(re.findall(r"<li>", re.search(r"<ul class=kl-why>(.*?)</ul>", head).group(1))), 3)
@@ -202,7 +203,6 @@ class KolPage(KolFixture):
         self.assertIn("KOL ljestvica još nema podataka.", body)
         self.assertIn("<div class=kl-pane data-pane=ljestvica id=ljestvica>", body)
         self.assertIn("data-pane=makro id=makro hidden", body)
-        self.assertIn('<a href="#ljestvica" class="on"', body)
         self.assertIn("hs==='makro'", body)
 
     def test_every_per_call_number_says_before_cost(self):
@@ -299,7 +299,7 @@ class WalletsPage(NoNet):
                                     f"nakon stvarnog troška (kopiranja s cijenom: 300, do {d}.{m}.).")
         lis = re.findall(r"<li>(.*?)</li>", re.search(r"<ul class=nv-why>(.*?)</ul>", html).group(1))
         self.assertTrue(2 <= len(lis) <= 3, lis)
-        self.assertLess(html.index("nv-ans"), html.index('class="ms-seg"'))   # first, then the tabs and tables
+        self.assertLess(html.index("nv-ans"), html.index("data-wf"))         # first, then the search field and the tables
         for s in ("bi bilo u plusu", "interval", "ci_lo", "medijan", "MIN_N", "prag"):
             self.assertNotIn(s, text(ans) + " ".join(lis), s)
         for v in ("svi", "aktivnost"):     # every tab opens the same way; ?v=tablica (all columns) stays as it was
@@ -390,7 +390,8 @@ class English(KolFixture):
         self.assertIn("The outcome of every call, after cost", out)
         self.assertIn("“After cost” means", out)
         self.assertIn(">25%<", out)                                     # ui/i18n.figures: "25 %" -> "25%"
-        self.assertIn(">Leaderboard<", out)
+        from ui import html as H
+        self.assertIn(">Leaderboard<", walk(H.red("/kol"))[1])
         with mock.patch("ui.kol.ap_follows", return_value={}):
             _t, prof = ukol.kol_page("ana", {})
         missing, out = walk(prof)

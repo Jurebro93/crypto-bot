@@ -175,7 +175,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ui import criteria, evidence, jobs, kol, market, overview, pages, paper, radar, tokens, usage, watch  # noqa: E402
-from ui.html import SHOW_ALL, esc, page  # noqa: E402
+from ui.html import SHOW_ALL, esc, otvori, page  # noqa: E402
 from ui import pagecache  # noqa: E402
 from ui import i18n  # noqa: E402
 from ui import league  # noqa: E402
@@ -519,6 +519,7 @@ def build(path, qs, lang="hr"):
     run it in a background thread, so the language is set here and not taken from the request)."""
     i18n.LANG.set(lang)
     SHOW_ALL.set(qs.get("sve") == "1")
+    otvori(None)
     try:
         res = route(path, qs)
         if res is None:

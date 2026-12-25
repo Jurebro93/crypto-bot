@@ -83,9 +83,68 @@ class Pregled(unittest.TestCase):
     def test_a_link_works_while_kol_is_open(self):
         """The overview's /kol#makro and /kol#pozivi change only the fragment there: the page's script must follow it."""
         js = kol.KL_JS
-        self.assertIn("addEventListener('hashchange',()=>{hod()", js)
+        self.assertIn("const idi=()=>{hod();", js)
+        self.assertIn("addEventListener('hashchange',idi)", js)
+        self.assertIn("a.href===location.href)setTimeout(idi)", js)       # a second tap on the open view: no change to hear
         self.assertEqual(js.count("location.hash.slice(1)"), 1)          # one place reads it, at load and on a change
         self.assertTrue(js.rstrip().endswith("hod()})()</script>"))
+
+
+class Red(unittest.TestCase):
+    """The row of views on top of every page of an item (ui/html.red)."""
+
+    def test_every_row_is_short_and_every_link_opens(self):
+        d = en_dict()
+        self.assertEqual(set(H.RED), set(H.PET) - {"/racun"})            # Račun is itself a list
+        for top, links in H.RED.items():
+            row = H.red(top)
+            self.assertLessEqual(len(links) + ("<button" in row), 6, top)
+            for href, name in links:
+                self.assertIn(re.sub(r"\d+", "{0}", name), d, name)
+                path = re.split(r"[?#]", href)[0]
+                self.assertIsNone(roles.PAGES.get(path), href)            # opens for every role; the analysis: VIEW_ROLE
+                self.assertEqual("r-pri" in re.search(rf'<a href="{re.escape(href)}" class="([^"]*)"', row).group(1),
+                                 href == "/trziste?v=analiza", href)
+        self.assertEqual([h for h, _n in H.RED["/trziste"] if "?v=" in h],
+                         [f"/trziste?v={v}" for v in ("top30", "makro", "vijesti", "analiza")])
+        self.assertEqual({v for v in trziste.VIEWS if v}, {h.partition("?v=")[2] for h, _n in H.RED["/trziste"] if "?v=" in h})
+        self.assertIn("Povratak na vrh i izbornik", d)
+
+    def test_the_open_view_is_lit_once(self):
+        import run_ui
+        lit = lambda html: re.findall(r'<(?:a href="([^"]+)" class="on[^"]*" aria-current="page"|button [^>]*class=on)>',  # noqa: E731
+                                      re.search(r'<nav class="ms-red.*?</nav>', html).group(0))
+        for qs, want in (({}, "/trziste"), ({"v": "top30"}, "/trziste?v=top30"), ({"v": "vijesti"}, "/trziste?v=vijesti"),
+                         ({"d": "30"}, "/trziste?v=analiza"), ({"v": "nema"}, "/trziste")):
+            with mock.patch.object(trziste, "_part", return_value="x"), mock.patch.object(trziste, "blok", return_value="x"):
+                self.assertEqual(lit(run_ui.build("/trziste", qs)[1].decode()), [want], qs)
+        # a page of another item built next in the same thread never takes over the last one's view
+        for path, want in (("/osobe", "/osobe"), ("/market", "/market"), ("/telegram-kanali", "/telegram-kanali"), ("/bnb/tokeni", "/bnb/tokeni")):
+            self.assertEqual(lit(H.red(path)), [want], path)
+        self.assertEqual(lit(H.red("/provjera-ruga")), [""])              # "Još"
+
+    def test_one_sticky_row_and_the_arrow(self):
+        """The section chips give way where the row stands; the arrow up and the paging of the tables stay."""
+        for path in ("/tokens", "/trziste", "/kol", "/wallets", "/market", "/token/abc", "/kol/ime", "/wallet/abc", "/kol-makro/ime"):
+            p = H.page("x", "<h1>x</h1>", path)
+            self.assertEqual(p.count('<nav class="ms-red'), 1, path)
+            self.assertNotIn("id=secnav", p, path)
+            self.assertIn('id=totop aria-label="Povratak na vrh i izbornik"', p, path)
+            self.assertIn("id=pglab", p, path)
+        for path in ("/pregled", "/racun", "/novo"):
+            p = H.page("x", "<h1>x</h1>", path)
+            self.assertNotIn('<nav class="ms-red', p, path)
+            self.assertIn("<nav class=secnav id=secnav", p, path)
+        for path in ("/token/abc", "/kol/ime", "/wallet/abc", "/osobe/1", "/bnb/token/0x1", "/kol-makro/ime"):
+            row = H.red(path)
+            self.assertIn('class="ms-red mir"', row, path)                 # the content keeps the screen
+            self.assertNotIn("aria-current", row, path)
+            self.assertNotIn(' class="on', row, path)
+
+    def test_more_opens_the_overview_at_its_group(self):
+        self.assertIn('getElementById(b.getAttribute("data-sve"))', H.SVE_JS)
+        self.assertIn(f"<section id={H.JOS_ID} tabindex=-1>", H.sve_html())
+        self.assertEqual(H.JOS, ("/provjera-ruga", "/dugorocno", "/bnb", "/strategije", "/ocjena-kvalitete"))
 
 
 def text(html):

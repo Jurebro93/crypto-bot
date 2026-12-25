@@ -81,7 +81,7 @@ class Popis(unittest.TestCase):
 
     def test_hero_and_table_say_the_same(self):
         html = self.render({"PROVEN": ("nije",) * 3})
-        hero = html[html.index("Na vrhu liste"):html.index('class="ms-seg"')]
+        hero = html[html.index("Na vrhu liste"):html.index("data-wf")]   # 25.12.: the tabs left the body
         self.assertIn("zarađuje, ali kopiranje ne bi zaradilo", hero)
         self.assertIn('ms-dot warn', hero)
         self.assertNotIn("kopirljiv", hero)

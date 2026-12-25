@@ -114,15 +114,17 @@ class WithData(unittest.TestCase):
     def test_app_list_and_switch(self):
         title, body = B.app_list({}, now=NOW)
         self.assertEqual(title, "BNB Chain tokeni")
-        # 14.12. (val 2, spoji-tokeni): the list is the fourth chip of the one token list; the chips replace the
-        # network pill here (the public lists keep it) and the list's own three views stay under them
+        # 25.12.: the list is a view of Tokeni, so the views are the row of the page (ui/html.red; 14.12.: chips in the
+        # body), no network pill here (the public lists keep it), and the list's own three views stay in the body
         self.assertNotIn("class=mreza", body)
         segs = re.findall(r'<nav class="ms-seg">(.*?)</nav>', body)
-        self.assertEqual(len(segs), 2)
-        self.assertEqual(re.findall(r'href="([^"]+)"', segs[0]),
-                         ["/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=novi", "/bnb/tokeni"])
-        self.assertIn('<a href="/bnb/tokeni" class="on" aria-current="page">BNB</a>', segs[0])
-        self.assertEqual(re.findall(r'href="([^"]+)"', segs[1]), ["/bnb/tokeni", "/bnb/tokeni?v=rast", "/bnb/tokeni?v=pumpe"])
+        self.assertEqual(len(segs), 1)
+        from ui import html as H
+        row = H.red("/bnb/tokeni")
+        self.assertEqual(re.findall(r'href="([^"]+)"', row),
+                         ["/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=skok", "/tokens?t=novi", "/bnb/tokeni"])
+        self.assertIn('<a href="/bnb/tokeni" class="on" aria-current="page">BNB</a>', row)
+        self.assertEqual(re.findall(r'href="([^"]+)"', segs[0]), ["/bnb/tokeni", "/bnb/tokeni?v=rast", "/bnb/tokeni?v=pumpe"])
         self.assertLess(body.index("Osvježeno"), body.index(segs[0]))   # after the answer and its age, before the views
         self.assertIn(f'href="/bnb/token/{TOK}"', body)
         self.assertIn("CAKEDOG", body)
@@ -217,9 +219,10 @@ class Empty(unittest.TestCase):
     def test_no_database(self):
         _t, body = B.app_list({})
         self.assertIn("Podaci se skupljaju", body)
-        self.assertNotIn("class=mreza", body)                            # 14.12.: the chips instead of the pill
-        self.assertIn('<a href="/bnb/tokeni" class="on" aria-current="page">BNB</a>', body)
-        self.assertLess(body.index('<nav class="ms-seg">'), body.index("Podaci se skupljaju"))
+        self.assertNotIn("class=mreza", body)                            # 25.12.: the row of the page instead of the pill
+        from ui import html as H
+        whole = H.page("BNB", body, "/bnb/tokeni")
+        self.assertLess(whole.index('<a href="/bnb/tokeni" class="on" aria-current="page">BNB</a>'), whole.index("Podaci se skupljaju"))
         _t, body = B.app_token(TOK, {})
         self.assertIn("Podaci se skupljaju", body)
         self.assertIn("Data is being collected", B.public_list("en"))
@@ -282,10 +285,11 @@ class Indexing(unittest.TestCase):
         self.assertIn("class=mreza", html)
         self.assertIn("rel=nofollow", html)
         from ui import tokens
-        # 14.12. (val 2, spoji-tokeni): on the app's Tokeni page the way to BNB is the chip, not the pill
+        # 25.12.: on the app's Tokeni page the way to BNB is the row of the page (14.12.: a chip), not the pill
         _t, body = tokens.page({}, now=NOW, d={"tokens": [], "pumps": []}, raspon=[])
         self.assertNotIn("class=mreza", body)
-        self.assertIn('<a href="/bnb/tokeni">BNB</a>', body)
+        from ui import html as H
+        self.assertIn('<a href="/bnb/tokeni" class="">BNB</a>', H.page("Tokeni", body, "/tokens"))
 
     def test_app_routes(self):
         import run_ui

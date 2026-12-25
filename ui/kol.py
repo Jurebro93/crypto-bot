@@ -887,10 +887,9 @@ def _hero(ranked, follows):
     return R.hero(kname(hnd), R.raw(why) if why else None, label=label, facts=facts, href=f"/kol/{quote(hnd)}")
 
 
-# 15.11. (vlasnik: "... staviti ih za sve korisnike aplikacije pod influencere, makroinfluencer i tab"): the fourth
-# tab "Makro" (makroinf/web.py) for every logged-in user. Its list is fetched when the tab opens (/kol-makro/lista,
+# 15.11. (vlasnik: "... staviti ih za sve korisnike aplikacije pod influencere, makroinfluencer i tab"): the
+# view "Makro" (makroinf/web.py) for every logged-in user. Its list is fetched when the tab opens (/kol-makro/lista,
 # rebuilt after every macro scoring), so /kol itself (a heavy child build kept as a snapshot) never waits for it.
-# Four tabs fit a 390-px phone with the short labels (the long ones from 430 px of page width up, KL_CSS).
 # 19.11. (vlasnik: "Kod influencera naglasak na makro i to je prva kartica"): Makro first and open by default.
 # 8.12. (revizija, USKLADI-ODGOVORI; vlasnik: "ishod svakog poziva nakon troška ... da se lako nađe"): the home page
 # promises "Ishod svakog poziva, nakon troška", so /kol opens on the leaderboard under the home page's after-cost number;
@@ -898,15 +897,8 @@ def _hero(ranked, follows):
 # 14.12. (val 2, spoji-influenceri): one ranking with two views (revizija, prijedlog 7: "petnaest ekrana influencera
 # dva"; IZGLED: "Ljestvica po izmjerenom rezultatu. Makro računi kao drugi pogled"). "Upravo zvali" is a fold under the
 # ranking (/kol#pozivi opens it), "Za kopiranje" (a second ranking with its own "Ocjena") is the admin's archive
-TABS = [("#ljestvica", "Ljestvica", None), ("#makro", "Makro", None)]
-DEFAULT_TAB = "ljestvica"
+# 25.12.: the views are the row under the top bar (ui/html.RED), "Zadnji pozivi" opens the fold; KL_JS follows the address
 HEADLINE = "Ishod svakog poziva, nakon troška"   # the home page's headline of this data set (ui/naslovnica prods[0])
-
-
-def _tabs():
-    from ui import redak as R
-    return R.raw('<div class=kl-tabs>' + R.seg([(href, R.raw(f"<span class=tl>{esc(long)}</span><span class=ts>{esc(short)}</span>") if short
-                   else long) for href, long, short in TABS], "#" + DEFAULT_TAB) + "</div>")
 
 
 def _zg(ts):
@@ -1183,7 +1175,7 @@ def page(qs):
     top = R.top("Influenceri", HEADLINE)
     soc = _social_note()
     if con is None:
-        return "Influenceri", (f'<div class="ms-page ms-wide kl"><style>{KL_CSS}</style>{top}{soc}{_tabs()}'
+        return "Influenceri", (f'<div class="ms-page ms-wide kl"><style>{KL_CSS}</style>{top}{soc}'
                                '<div class=kl-pane data-pane=ljestvica id=ljestvica>'
                                '<p class=ms-hint>KOL ljestvica još nema podataka.</p></div>'
                                f'{makro_pane()}</div>' + KL_JS.replace("__OLD__", json.dumps(list(OLD_IDS))))
@@ -1257,7 +1249,6 @@ def page(qs):
     # pane is the one the server shows, the macro sentence lives in its own (hidden) pane
     body = (f'<div class="ms-page ms-wide kl"><style>{KL_CSS}</style>{top}'
             + kol_answer(now, ranked_d, few_d) + soc
-            + _tabs()
             + f'<div class=kl-pane data-pane=ljestvica id=ljestvica>{upd}'
             f'<p class=ms-sub>{esc(R.num(n_all))} računa · poredani po izmjerenom rezultatu prvih poziva</p>'
             + _hero(ranked_d, follows) + f'{ctl}{th}{"".join(sets)}{hint}{folds}</div>'
@@ -1293,17 +1284,19 @@ def rang_pane(now=None):
 # (no fold in the page) leads to /wallets; #pozivi and #moc open their folds under the ranking. 25.12.: read on every
 # change of the fragment too, so a link of the overview (ui/html.PREGLED_SVEGA) works while /kol itself is open
 KL_JS = """<script>(()=>{const qa=s=>[...document.querySelectorAll(s)],q=s=>document.querySelector(s);
-const hod=()=>{const hs=decodeURIComponent(location.hash.slice(1));if(__OLD__.includes(hs)&&q('#kl-adm')){location.replace('/kol/analize#'+hs);return}
+const hod=()=>{let hs='';try{hs=decodeURIComponent(location.hash.slice(1))}catch(x){}if(__OLD__.includes(hs)&&q('#kl-adm')){location.replace('/kol/analize#'+hs);return}
 const k=q('#kopiranje');if(hs==='kopiranje'){if(k){k.open=true;k.scrollIntoView()}else{location.replace('/wallets');return}}
 if(hs==='pozivi'||hs==='moc'){pane('ljestvica');const f=q('#'+hs);if(f){f.open=true;f.scrollIntoView()}}
-if(hs==='makro'||hs==='ljestvica')pane(hs);if(hs==='zvijezde'&&g){g.value='stars';g.dispatchEvent(new Event('change'))}};
+if(!hs||hs==='makro'||hs==='ljestvica')pane(hs||'ljestvica');
+const o='/kol#'+(['makro','pozivi'].includes(hs)?hs:'ljestvica');qa('.ms-red a').forEach(a=>{const on=a.getAttribute('href')===o;a.classList.toggle('on',on);
+if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});if(hs==='zvijezde'&&g){g.value='stars';g.dispatchEvent(new Event('change'))}};
 const g=q('#kl-g'),d=q('#kl-d'),so=q('#kl-so');
 const load=p=>{const e=q('.kl-pane[data-pane="'+p+'"] [data-src]');if(!e||e.dataset.ok)return;e.dataset.ok=1;
 fetch(e.dataset.src,{credentials:'same-origin'}).then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>{e.innerHTML=t})
 .catch(()=>{e.dataset.ok='';e.innerHTML='<p class=ms-hint>Makro influenceri se trenutno ne mogu učitati. Pokušaj ponovno za minutu.</p>'})};
-const pane=p=>{qa('.kl-pane').forEach(e=>e.hidden=e.dataset.pane!==p);qa('.kl-tabs .ms-seg a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+p));load(p)};
-qa('.kl-tabs .ms-seg a').forEach(a=>a.onclick=e=>{e.preventDefault();const p=a.getAttribute('href').slice(1);pane(p);history.replaceState(null,'','#'+p)});
-addEventListener('hashchange',()=>{hod();if(/^#(makro|ljestvica)$/.test(location.hash))scrollTo(0,0)});if(!g){hod();return}
+const pane=p=>{qa('.kl-pane').forEach(e=>e.hidden=e.dataset.pane!==p);load(p)};
+const idi=()=>{hod();if(/^(#(makro|ljestvica))?$/.test(location.hash))scrollTo(0,0)};addEventListener('hashchange',idi);
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="/kol#"]');if(a&&a.href===location.href)setTimeout(idi)});if(!g){hod();return}
 const show=()=>qa('.kl-set').forEach(e=>e.hidden=!(e.dataset.g===g.value&&e.dataset.d===d.value));
 qa('.kl-sel select').forEach(x=>x.addEventListener('change',()=>{x.previousElementSibling.textContent=x.selectedOptions[0].text}));
 g.addEventListener('change',show);d.addEventListener('change',show);qa('[data-d30]').forEach(a=>a.onclick=e=>{e.preventDefault();d.value='30';d.dispatchEvent(new Event('change'))});
@@ -1325,8 +1318,6 @@ KL_CSS = """
 .kl-why{margin:8px 0 0;padding:0 0 0 20px;font-size:15px;line-height:1.45;color:var(--mut)}.kl-why li{margin:4px 0 0}
 .kl-n{white-space:nowrap}
 .kl-dead{margin:6px 0 0}.kl-dead>summary{cursor:pointer;list-style:none}.kl-dead>summary::-webkit-details-marker{display:none}
-.kl .ms-seg .ts{display:none}
-@container (max-width:430px){.kl .ms-seg .tl{display:none}.kl .ms-seg .ts{display:inline}}
 .kl-tg{font-size:13px;font-weight:400;color:var(--mut);margin-left:4px}
 .kl-ctl{display:flex;justify-content:space-between;gap:12px;font-size:15px;margin:16px 0 0}
 .kl-sel{position:relative;display:inline-flex;align-items:center;color:var(--acc);font-weight:500;font-size:15px}
@@ -1386,7 +1377,7 @@ font-size:17px;font-weight:600;padding:14px 16px;background:var(--soft);border-r
 .kl-fold[open]>summary::after{content:"−"}.kl-fold .kl-sec{margin-top:16px}
 .kl-moc .ms-row .ms-t,.kl-moc .ms-row .ms-s{white-space:normal}
 .kl-moc div.ms-row{padding-right:22px}
-.kl-pane{scroll-margin-top:136px}.kl-fold,.kl-vise{scroll-margin-top:80px}
+.kl-vise{scroll-margin-top:80px}
 .kl-links{font-size:15px;color:var(--mut);margin:14px 0 0}.kl-links a{color:var(--acc);text-decoration:none;font-weight:500}
 @container (min-width:820px){
  .kl-kr,.kl-th{grid-template-columns:28px minmax(0,1fr) 78px 112px 78px 60px 56px 104px 14px;column-gap:14px}

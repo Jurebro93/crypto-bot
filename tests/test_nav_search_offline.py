@@ -25,10 +25,10 @@ class NavTest(unittest.TestCase):
 
     def test_every_page_is_at_most_two_taps_away(self):
         # 8.12. (IZBORNIK): "Sve stranice" (/mapa) is gone; every page of the menu is a menu item, a link in the row
-        # under its item, or a row on Račun (admins: its admin part). The one exception is /pojmovnik, kept as a
+        # of its item or (25.12.) in the overview behind "Izbornik", or a row on Račun (admins: its admin part). The one exception is /pojmovnik, kept as a
         # deep link: the glossary itself is on Vodič (two taps), which links the full page
         from ui import racun, vodic
-        reach = html.side_menu("/pregled", "/pregled") + racun.page({})[1] + "".join(html.pod_links(h) for h in html.PET)
+        reach = html.side_menu("/pregled", "/pregled") + racun.page({})[1] + "".join(html.red(h) for h in html.PET) + html.sve_html()
         for _, items in html.SECTIONS:
             for p in items:
                 if p["href"] == "/pojmovnik":

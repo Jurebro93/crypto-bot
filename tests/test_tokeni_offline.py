@@ -118,18 +118,20 @@ class ListPage(unittest.TestCase):
         self.assertIn(f"2,5B{NB}$", html)
         self.assertIn('href="/token/M1"', html)
 
-    def test_switch_is_the_calm_segment(self):
-        # 14.12. (val 2, spoji-tokeni): four chips, U rasponu sada · Najveći · Novi · BNB; the fourth is the BNB Chain
-        # list's own address. "Skočili nedavno" has no chip any more, so its address lights none
-        html = tokens.switch("/tokens?t=novi")
-        self.assertIn('class="ms-seg"', html)
+    def test_the_views_are_the_row_of_the_page(self):
+        # 25.12.: the chips are the row under the top bar (ui/html.red), one pattern for every item of the menu; "Skočili"
+        # is a view of it again, BNB is the BNB Chain list's own address
+        from ui import html as H
+        H.otvori("/tokens?t=novi")
+        html = H.red("/tokens")
         self.assertEqual(re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', html),
-                         [("/tokens?t=raspon", "U rasponu sada"), ("/tokens?t=najveci", "Najveći"),
+                         [("/tokens?t=raspon", "U rasponu"), ("/tokens?t=najveci", "Najveći"), ("/tokens?t=skok", "Skočili"),
                           ("/tokens?t=novi", "Novi"), ("/bnb/tokeni", "BNB")])
         self.assertIn('href="/tokens?t=novi" class="on"', html)
         self.assertEqual(html.count('class="on"'), 1)
-        self.assertNotIn('class="on"', tokens.switch("/tokens?t=skok"))
-        self.assertIn('href="/bnb/tokeni" class="on"', tokens.switch("/bnb/tokeni"))
+        H.otvori("/tokens?t=skok")
+        self.assertIn('href="/tokens?t=skok" class="on"', H.red("/tokens"))
+        self.assertIn('href="/bnb/tokeni" class="on"', H.red("/bnb/tokeni"))
         self.assertNotIn("Jaki", html)
 
 

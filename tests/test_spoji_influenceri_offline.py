@@ -112,7 +112,9 @@ class Kol(TK.Base):
 
 class TwoViews(Kol):
     def test_two_views_two_folds_and_one_admin_block(self):
-        self.assertEqual([t[0] for t in ukol.TABS], ["#ljestvica", "#makro"])
+        # 25.12.: the row of the page (ui/html.RED) has the two views, the fold with the calls and the Telegram list
+        from ui import html as H
+        self.assertEqual([h for h, _n in H.RED["/kol"]], ["/kol#ljestvica", "/kol#pozivi", "/kol#makro", "/telegram-kanali"])
         body = self.board()
         self.assertEqual(re.findall(r"data-pane=(\w+) id=", body), ["ljestvica", "makro"])
         first = body[body.index("data-pane=ljestvica"):body.index("data-pane=makro")]
@@ -152,20 +154,21 @@ class TwoViews(Kol):
         # the old tab ids are folds now: a member's #kopiranje has nothing on this page and goes to the wallets
         self.assertIn("if(hs==='kopiranje'){if(k){k.open=true;k.scrollIntoView()}else{location.replace('/wallets');return}}", js)
         self.assertIn("if(hs==='pozivi'||hs==='moc'){pane('ljestvica');", js)
-        self.assertIn("if(hs==='makro'||hs==='ljestvica')pane(hs)", js)
+        self.assertIn("if(!hs||hs==='makro'||hs==='ljestvica')pane(hs||'ljestvica')", js)   # 25.12.: "Back" to /kol too
         # the fragments the redirects and the folds use are not old ids (an old id leaves the page)
         for h in ("ljestvica", "makro", "pozivi", "moc", "kopiranje", "ostalo"):
             self.assertNotIn(h, ukol.OLD_IDS, h)
 
     def test_anchor_targets_clear_the_sticky_header(self):
         # 21.12.: the old addresses land on /kol#makro, /kol#ljestvica and /kol/<ime>#ostalo; the header stays on top
-        # of the page (60 px), so every target keeps a scroll margin: a pane a larger one, so that the switch
-        # Ljestvica | Makro above it stays in view, a fold and "Više" the 80 px the other pages use
-        css = ukol.KL_CSS
-        self.assertIn(".kl-pane{scroll-margin-top:136px}", css)
-        self.assertIn(".kl-fold,.kl-vise{scroll-margin-top:80px}", css)
+        # of the page (60 px), so every target keeps a scroll margin. 25.12.: under the header stays the row of views too,
+        # so on every page that has it all targets keep the room of both; on a profile the row does not stay: 80 px
+        from ui import html as H
+        self.assertIn(".kl-vise{scroll-margin-top:80px}", ukol.KL_CSS)
+        self.assertIn("main:has(>.ms-red:not(.mir)) [id]{scroll-margin-top:125px}", H.BAR_CSS)
+        self.assertIn('class="ms-red" ', H.red("/kol"))
+        self.assertIn('class="ms-red mir" ', H.red("/kol/full"))
         page = self.board()
-        self.assertLess(page.index("<div class=kl-tabs>"), page.index("<div class=kl-pane data-pane=ljestvica id=ljestvica>"))
         for target in ("<div class=kl-pane data-pane=ljestvica id=ljestvica>", "<div class=kl-pane data-pane=makro id=makro",
                        "<details class=kl-fold id=moc>", "<details class=kl-fold id=pozivi>"):
             self.assertIn(target, page, target)                          # the classes the margins hang on

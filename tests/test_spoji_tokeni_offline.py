@@ -1,13 +1,14 @@
 """SPOJI-TOKENI (14.12., val 2, revizija prijedlog 7; vlasnik: "Jedna lista s filtrima: u rasponu sada, najveći, novi,
 BNB. Prekidač Tokeni | Novčanici."): the app's token lists are one list with four chips, wallets are its second view.
 
-    * the chip row U rasponu sada · Najveći · Novi · BNB on /tokens and on /bnb/tokeni (the BNB chip is the BNB list)
+    * the row of views U rasponu · Najveći · Skočili · Novi · BNB on /tokens and on /bnb/tokeni (25.12.: the chips of 14.12.
+      became the one sticky row under the top bar, ui/html.RED; "Skočili" is a view of it again)
     * /tokens opens on the range list while it is fresh and has a token, else on "Najveći"; a failing range reader
       never takes the page down; no test here depends on the range data of the machine (page(raspon=...))
     * "Najveći" = what the two old size tabs showed, as one list; "Novi" = the youngest tracked tokens, the age counted
       from the oldest date we hold (the coin's stored record when it is older, never a floored date)
     * the old addresses: ?t=15 and ?t=2 go to "Najveći", unknown views to /tokens, "Skočili nedavno" keeps its address
-    * the switch Tokeni | Novčanici at the start of the row of links (ui/html.pod_links), under both menus
+    * no switch Tokeni | Novčanici in the row since 25.12.: both are in the bottom bar and in the overview
     * /wallets links to the BNB Chain wallets; the English app has every new segment in the static dictionary
     * the public coin list gets the filter group "Range" only behind SPOJI_TOKENI_JAVNO (default off: the same bytes,
       the range is not even read)
@@ -42,7 +43,7 @@ from veliki import midcap  # noqa: E402
 NB = R.NBSP
 D = 86400
 NOW = 1_765_000_000
-CHIPS = [("/tokens?t=raspon", "U rasponu sada"), ("/tokens?t=najveci", "Najveći"), ("/tokens?t=novi", "Novi"),
+CHIPS = [("/tokens?t=raspon", "U rasponu"), ("/tokens?t=najveci", "Najveći"), ("/tokens?t=skok", "Skočili"), ("/tokens?t=novi", "Novi"),
          ("/bnb/tokeni", "BNB")]
 OPTION_A = ("/tokens", "/kol", "/trziste", "/vodic", "/racun")      # the approved five (ui/html.py, comment over PET)
 # the public graduation survival link as /tokens prints it on origin/main b5c0169 (hackathon cluster: frozen)
@@ -113,6 +114,11 @@ def seg(html, n=0):
     return re.findall(r'<nav class="ms-seg">.*?</nav>', html)[n]
 
 
+def chips(path="/tokens"):
+    """The row of views as the page built last gets it (ui/html.page prints it above the body; html.otvori lights a link)."""
+    return H.red(path)
+
+
 def links(html):
     return re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', html)
 
@@ -160,33 +166,36 @@ def no_coins():
 # ---------- 1. the chips ---------------------------------------------------------------------------------------------
 
 class Chips(unittest.TestCase):
-    def test_four_chips_in_the_approved_order(self):
-        self.assertEqual(links(tokens.switch("/tokens?t=najveci")), CHIPS)
-        self.assertEqual([lab for _k, lab in tokens.TABS], ["U rasponu sada", "Najveći", "Novi", "BNB"])
+    def test_the_views_in_one_row(self):
+        # 25.12. (vlasnik: a menu at the top of each item): the four chips and "Skočili nedavno" are the row of the page
+        self.assertEqual(links(chips()), CHIPS)
+        self.assertEqual({h[len("/tokens?t="):] for h, _n in CHIPS if "?t=" in h}, set(tokens.TAB_KEYS))
         self.assertEqual(tokens.TAB_KEYS, ("raspon", "najveci", "novi", "skok"))     # "bnb" is served by /bnb/tokeni
         for cur, _lab in CHIPS:
-            self.assertEqual(lit(tokens.switch(cur)), [(cur, True)])
-        self.assertEqual(lit(tokens.switch("/tokens?t=skok")), [])
-        self.assertEqual(lit(tokens.switch("/dugorocno")), [])
+            H.otvori(cur)
+            self.assertEqual(lit(chips("/bnb/tokeni" if cur == "/bnb/tokeni" else "/tokens")), [(cur, True)])
+        self.assertEqual(lit(chips("/dugorocno")), [])                     # behind "Još"
 
     def test_every_view_prints_the_chips_and_no_network_pill(self):
         self.assertIs(tokens.MREZA_PILL, False)                 # the default: the approved mock
         with no_coins():
             views = [page({"t": t}) for t in ("raspon", "najveci", "novi", "skok")] + [page(), page(d=data([]))]
         for h in views:
-            self.assertEqual(links(seg(h)), CHIPS)
-            self.assertEqual(len(re.findall(r'<nav class="ms-seg">', h)), 1)
+            whole = H.page("Tokeni", h, "/tokens")
+            self.assertEqual(links(re.search(r'<main><nav class="ms-red".*?</nav>', whole).group(0)), CHIPS)
+            self.assertEqual(whole.count("<nav class=\"ms-red"), 1)
+            self.assertNotIn('class="ms-seg"', h)                  # one row on the page, not two
             self.assertNotIn("class=mreza", h)
             self.assertNotIn(".mreza{", h)
-            # the head: title, the answer sentence, the chips, the search field
-            order = [h.index(x) for x in ('<h1 class="ms-h1">Tokeni', '<p class="mc-ans">', '<nav class="ms-seg">', 'id="tk-f"')]
+            # the head: title, the answer sentence, the search field
+            order = [h.index(x) for x in ('<h1 class="ms-h1">Tokeni', '<p class="mc-ans">', 'id="tk-f"')]
             self.assertEqual(order, sorted(order))
 
     def test_the_pill_comes_back_with_one_constant(self):
         with mock.patch.object(tokens, "MREZA_PILL", True):
             h = page()
         self.assertIn('<nav class=mreza aria-label="Mreža"><a href="/tokens" class="sol on" aria-current=page>', h)
-        self.assertEqual(links(seg(h)), CHIPS)                  # in addition to the chips
+        self.assertEqual(links(chips()), CHIPS)                 # in addition to the row
         self.assertLess(h.index("class=mreza"), h.index('<p class="mc-ans">'))   # where it was: right under the title
 
     def test_survival_link_in_every_view(self):
@@ -207,7 +216,7 @@ class Chips(unittest.TestCase):
 class DefaultView(unittest.TestCase):
     def test_fresh_range_rows_open_the_range_list(self):
         h = page(raspon=[rrow(MID, "MIDD", 0.1), rrow(BIG, "BIGG", 0.6)])
-        self.assertEqual(lit(seg(h)), [("/tokens?t=raspon", True)])
+        self.assertEqual(lit(chips()), [("/tokens?t=raspon", True)])
         self.assertIn("U rasponu su 2 tokena. Prvi su oni najbliže dnu.", h)
         self.assertIn("Mrtvi tokeni nisu na listi.", h)
         self.assertLess(h.index(f'href="/token/{MID}"'), h.index(f'href="/token/{BIG}"'))
@@ -215,7 +224,7 @@ class DefaultView(unittest.TestCase):
 
     def test_no_rows_or_stale_data_open_najveci(self):
         want = page({"t": "najveci"})
-        self.assertEqual(lit(seg(want)), [("/tokens?t=najveci", True)])
+        self.assertEqual(lit(chips()), [("/tokens?t=najveci", True)])
         self.assertEqual(page(raspon=[]), want)                               # fresh, nobody in a range
         self.assertEqual(page(raspon=None), want)                             # stale or missing
         with mock.patch.object(podaci, "raspon_svjez", return_value=False), \
@@ -238,7 +247,8 @@ class DefaultView(unittest.TestCase):
         with mock.patch.object(podaci, "raspon_svjez", return_value=True), \
                 mock.patch.object(podaci, "u_rasponu", return_value=rows):
             self.assertEqual(tokens._raspon_rows(NOW), rows)
-            self.assertEqual(lit(seg(read())), [("/tokens?t=raspon", True)])
+            read()
+            self.assertEqual(lit(chips()), [("/tokens?t=raspon", True)])
         with mock.patch.object(podaci, "raspon_svjez", return_value=True), \
                 mock.patch.object(podaci, "u_rasponu", return_value=[]):
             self.assertEqual(tokens._raspon_rows(NOW), [])
@@ -406,7 +416,7 @@ class Novi(unittest.TestCase):
         got = self.rows(h)
         self.assertEqual([m for m, _ in got], ["WEEK", "DAY"])   # by trading; no old, dateless, small or unchecked one
         self.assertEqual([s for _, s in got], ["star 12 d · Prošao je našu provjeru.", "star 9 d · Prošao je našu provjeru."])
-        self.assertEqual(lit(seg(h)), [("/tokens?t=novi", True)])
+        self.assertEqual(lit(chips()), [("/tokens?t=novi", True)])
         self.assertLess(h.index("Mlađi tokeni koji su prošli našu provjeru."), h.index('class="mc-head mc-5"'))
         self.assertNotIn("tokeni koji su naglo skočili", h)
 
@@ -529,11 +539,11 @@ class Redirects(unittest.TestCase):
 # ---------- 6. "Skočili nedavno" keeps its address ---------------------------------------------------------------------
 
 class Skok(unittest.TestCase):
-    def test_lists_the_pumps_and_lights_no_chip(self):
+    def test_lists_the_pumps_and_lights_its_view(self):
         pumps = [pump(BIG, "BIGG", 2 * D), dict(pump(MID, "MIDD", 5 * D), eid=2)]
         h = page({"t": "skok"}, d=data(TOKS, pumps))
-        self.assertEqual(lit(seg(h)), [])
-        self.assertEqual(links(seg(h)), CHIPS)
+        self.assertEqual(lit(chips()), [("/tokens?t=skok", True)])         # 25.12.: a view of the row again
+        self.assertEqual(links(chips()), CHIPS)
         self.assertEqual(re.findall(r'<a class="mc-r mc-5" href="/token/([^"]+)"', h), [BIG, MID])
         self.assertEqual([int(x) for x in re.findall(r'data-ts="(\d+)"', h)], [NOW - 2 * D, NOW - 5 * D])
         self.assertIn(f"+140{NB}% u 2 h", h)
@@ -557,7 +567,7 @@ class Skok(unittest.TestCase):
         self.assertIsNone(tokens.redirect_for("/tokens", {}))                 # the plain link
 
 
-# ---------- 7. the BNB list is the fourth chip ---------------------------------------------------------------------------
+# ---------- 7. the BNB list is a view of Tokeni ---------------------------------------------------------------------------
 
 class BnbList(unittest.TestCase):
     def setUp(self):
@@ -573,29 +583,29 @@ class BnbList(unittest.TestCase):
         for qs, cur in (({}, "/bnb/tokeni"), ({"v": "rast"}, "/bnb/tokeni?v=rast"), ({"v": "pumpe"}, "/bnb/tokeni?v=pumpe")):
             title, h = B.app_list(qs, now=BNOW)
             self.assertEqual(title, "BNB Chain tokeni")
-            self.assertEqual(links(seg(h, 0)), CHIPS)
-            self.assertEqual(lit(seg(h, 0)), [("/bnb/tokeni", True)])
-            self.assertEqual(links(seg(h, 1)), [("/bnb/tokeni", "Po mcapu"), ("/bnb/tokeni?v=rast", "Rast 24 h"),
+            self.assertEqual(links(chips("/bnb/tokeni")), CHIPS)
+            self.assertEqual(lit(chips("/bnb/tokeni")), [("/bnb/tokeni", True)])
+            self.assertEqual(links(seg(h)), [("/bnb/tokeni", "Po mcapu"), ("/bnb/tokeni?v=rast", "Rast 24 h"),
                                                 ("/bnb/tokeni?v=pumpe", "S pumpama")])
-            self.assertEqual(lit(seg(h, 1)), [(cur, True)])
+            self.assertEqual(lit(seg(h)), [(cur, True)])
+            self.assertEqual(h.count('class="ms-seg"'), 1)
             self.assertNotIn("class=mreza", h)
             self.assertNotIn(".mreza{", h)
-            order = [h.index(x) for x in ('<h1 class="ms-h1">BNB Chain tokeni', '<p class="mc-ans">', "Osvježeno", seg(h, 0),
-                                          seg(h, 1), 'id="tk-f"', 'class="mc-head"')]
+            order = [h.index(x) for x in ('<h1 class="ms-h1">BNB Chain tokeni', '<p class="mc-ans">', "Osvježeno", seg(h),
+                                          'id="tk-f"', 'class="mc-head"')]
             self.assertEqual(order, sorted(order), qs)
             self.assertIn(f'href="/bnb/token/{TOK}"', h)                      # rows, search and the owner link stay
             self.assertIn("Simbol ili adresa", h)
             self.assertIn(B.OWNER_LINK, h)
 
-    def test_without_data_the_chips_follow_the_title(self):
+    def test_without_data_the_row_stays(self):
         with mock.patch.dict(os.environ, {"BNB_DB": os.path.join(self.tmp.name, "nema.db")}):
             _t, h = B.app_list({}, now=BNOW)
         self.assertIn("Podaci se skupljaju", h)
-        self.assertEqual(links(seg(h)), CHIPS)
-        self.assertEqual(lit(seg(h)), [("/bnb/tokeni", True)])
-        self.assertEqual(len(re.findall(r'<nav class="ms-seg">', h)), 1)
-        self.assertLess(h.index('<h1 class="ms-h1">BNB Chain tokeni'), h.index('<nav class="ms-seg">'))
-        self.assertLess(h.index('<nav class="ms-seg">'), h.index("Podaci se skupljaju"))
+        whole = H.page("BNB", h, "/bnb/tokeni")
+        self.assertEqual(lit(chips("/bnb/tokeni")), [("/bnb/tokeni", True)])
+        order = [whole.index(x) for x in ('<nav class="ms-red"', '<h1 class="ms-h1">BNB Chain tokeni', "Podaci se skupljaju")]
+        self.assertEqual(order, sorted(order))
         self.assertNotIn("class=mreza", h)
 
     def test_single_token_page_has_neither_chips_nor_pill(self):
@@ -614,8 +624,6 @@ class BnbList(unittest.TestCase):
                 _t, h0 = B.app_list({}, now=BNOW)
         for x in (h, h0):
             self.assertIn('class="bnb on" aria-current=page', x)
-            self.assertEqual(links(seg(x, 0)), CHIPS)
-            self.assertLess(x.index("class=mreza"), x.index('<nav class="ms-seg">'))
         self.assertIn('class="bnb on" aria-current=page', B.app_switch("bnb"))   # the helper stays in the module
         self.assertIn("class=mreza", tokens._net_switch())
 
@@ -640,92 +648,40 @@ class AppTokenPage(RS.Base):
         self.assertIsNone(coinseo.u_rasponu_mints())
 
 
-# ---------- 8. the switch Tokeni | Novčanici in the row of links -----------------------------------------------------------
+# ---------- 8. the row of Tokeni and of Novčanici ------------------------------------------------------------------------------
 
-def par(row):
-    """(the switch, the rest) of a row of links."""
-    m = re.search(r"<span class=ms-par>(.*?)</span>", row)
-    return (m.group(1), row.replace(m.group(0), "")) if m else ("", row)
+class Row(unittest.TestCase):
+    """25.12. (vlasnik: "I cannot get from one important part to another"): until then this row held the switch Tokeni |
+    Novčanici and the pages under the item. The two items are in the bottom bar and in the overview on every screen, so the
+    row holds the item's own views; the pages under Tokeni are one tap behind "Još" (the overview at that group)."""
 
+    def test_pages_behind_more_light_it_and_all_of_them_are_there(self):
+        behind = [h for h, _n in H.PREGLED_SVEGA[-1][1]]
+        self.assertLessEqual(set(H.POD["/tokens"]), set(behind))                # no page under Tokeni lost its way
+        for path in (*behind, "/tokens", "/bnb/tokeni"):
+            row = H.red(path)
+            self.assertEqual(links(row), CHIPS, path)
+            self.assertIn('aria-label="Tokeni"', row)
+            on = f"data-sve={H.JOS_ID} aria-haspopup=dialog class=on>Još<" in row
+            self.assertEqual(on, path in behind, path)
+            self.assertLessEqual(len(lit(row)) + on, 1, path)                   # at most one is lit
+        self.assertIn(f"<section id={H.JOS_ID} tabindex=-1><h3>Više o tokenima</h3>", H.sve_html())
+        self.assertEqual(H.sve_html().count(f"id={H.JOS_ID}"), 1)
 
-class Switch(unittest.TestCase):
-    PAIR = [("/tokens", "Tokeni"), ("/wallets", "Novčanici")]
+    def test_people_are_a_view_of_wallets(self):
+        self.assertEqual(lit(H.red("/osobe")), [("/osobe", True)])
+        self.assertEqual(lit(H.red("/osobe/abc")), [])                          # one person: a detail page
+        self.assertIn('class="ms-red mir"', H.red("/osobe/abc"))
 
-    def test_rows_of_both_views_start_with_the_switch(self):
-        for path, side in (("/tokens", "/tokens"), ("/provjera-ruga", "/tokens"), ("/dugorocno", "/tokens"),
-                           ("/bnb", "/tokens"), ("/strategije", "/tokens"), ("/wallets", "/wallets"), ("/osobe", "/wallets")):
-            row = H.pod_links(path)
-            self.assertTrue(row.startswith(f'<nav class=ms-pod aria-label="{H.strana(H.top_of(path))["name"]}"><span class=ms-par>'), path)
-            sw, rest = par(row)
-            self.assertEqual(links(sw), self.PAIR, path)
-            self.assertEqual([h for h, _cur in lit(sw)], [side], path)        # the open view is lit in the switch
-            # 15.6 c: on a view's own page one link is lit and it is the open page; on a page under a view two are:
-            # the view in the switch (no aria-current) and the open page (aria-current)
-            want = [(side, path == side)] + ([] if path == side else [(path, True)])
-            self.assertEqual(lit(row), want, path)
-            self.assertEqual(row.count('aria-current="page"'), 1, path)
-            self.assertEqual([h for h, _n in links(rest)], [h for h in H.POD[side] if H.strana(h)], path)
+    def test_pages_without_a_row(self):
+        for path in ("/pojmovnik", "/racun", "/vodic", "/postavke", "/pregled", "/novcanici-admin", "/trazi", ""):
+            self.assertEqual(H.red(path), "", path)
 
-    def test_rows_under_todays_menu(self):
-        self.assertEqual([n for _h, n in links(H.pod_links("/tokens"))],
-                         ["Tokeni", "Novčanici", "Provjera ruga", "Dugoročni", "BNB Chain", "Usporedba strategija"])
-        for path in ("/wallets", "/osobe"):
-            self.assertEqual([n for _h, n in links(H.pod_links(path))], ["Tokeni", "Novčanici", "Osobe iza novčanika"])
-        self.assertIn('<a href="/dugorocno" class="r-pri">Dugoročni</a>', H.pod_links("/tokens"))    # role classes as before
-        self.assertIn('<a href="/dugorocno" class="on r-pri" aria-current="page">Dugoročni</a>', H.pod_links("/dugorocno"))
-
-    def test_bnb_list_gets_the_row_of_tokeni(self):
-        row = H.pod_links("/bnb/tokeni")
-        self.assertEqual(H.ISTI.get("/bnb/tokeni"), "/tokens")
-        self.assertEqual(links(row), links(H.pod_links("/tokens")))
-        self.assertEqual(lit(row), [("/tokens", False)])                      # "Tokeni" lit, and no link is "the page"
-        self.assertNotIn("aria-current", row)
-        self.assertIn("<main><nav class=ms-pod", H.page("BNB", "<h1>x</h1>", "/bnb/tokeni"))
-
-    def test_other_items_and_detail_pages_are_as_before(self):
-        tree = dict(H.stablo())
-        for path in ("/kol", "/telegram-kanali", "/trziste", "/market"):
-            if H._dva(path):      # a later package may give the item a switch of its own (one more tuple in DVA)
-                continue
-            row, top = H.pod_links(path), H.top_of(path)
-            self.assertNotIn("ms-par", row, path)
-            self.assertEqual([h for h, _n in links(row)], [h for h in (top, *tree[top]) if H.strana(h)], path)
-            self.assertEqual(lit(row), [(path, True)], path)
-        for path in ("/pojmovnik", "/racun", "/vodic", "/postavke", "/token/x", "/wallet/x", "/bnb/token/0x1", "/pregled",
-                     "/tokens/jaki", "/novcanici-admin", ""):
-            self.assertEqual(H.pod_links(path), "", path)
-
-    def test_switch_under_the_approved_five(self):
-        # menu option (a): Novčanici is no menu item and lives under Tokeni; the switch works without a code change,
-        # and every page of both views stays in the row (none becomes a third tap)
-        both = set(H.POD["/tokens"]) | set(H.POD["/wallets"])
+    def test_the_row_does_not_depend_on_the_five_items(self):
+        # menu option (a): Novčanici is no menu item and lives under Tokeni; its pages keep their own row
         with mock.patch.object(H, "PET", OPTION_A):
             self.assertEqual(H.top_of("/wallets"), "/tokens")
-            for path, side in (("/tokens", "/tokens"), ("/provjera-ruga", "/tokens"), ("/bnb/tokeni", "/tokens"),
-                               ("/wallets", "/wallets"), ("/osobe", "/wallets")):
-                row = H.pod_links(path)
-                sw, rest = par(row)
-                self.assertIn('aria-label="Tokeni"', row, path)
-                self.assertEqual(links(sw), self.PAIR, path)
-                self.assertEqual([h for h, _c in lit(sw)], [side], path)
-                hrefs = [h for h, _n in links(rest)]
-                self.assertEqual(set(hrefs), both, path)
-                self.assertEqual(len(hrefs), len(both), path)                  # each page once
-                own = [h for h in H.POD[side]]
-                self.assertEqual(hrefs[:len(own)], own, path)                 # the open view's own pages first
-            self.assertEqual(lit(H.pod_links("/osobe")), [("/wallets", False), ("/osobe", True)])
-            self.assertEqual(lit(H.pod_links("/kol")), [("/kol", True)])
-            self.assertNotIn("ms-par", H.pod_links("/vodic"))
-
-    def test_the_pair_table_and_its_style(self):
-        self.assertIn(("/tokens", "/wallets"), H.DVA)
-        self.assertEqual(H._dva("/tokens"), (("/tokens", "/wallets"), "/tokens"))
-        self.assertEqual(H._dva("/osobe"), (("/tokens", "/wallets"), "/wallets"))
-        for path in ("/kol", "/racun", "/token/x", "/bnb/tokeni", ""):
-            self.assertIsNone(H._dva(path), path)
-        self.assertIn(".ms-par{display:inline-flex;", H.BAR_CSS)
-        self.assertIn(".ms-pod .ms-par a{border:0;border-radius:0}", H.BAR_CSS)
-        self.assertIn(".ms-par{", H.page("x", "<h1>x</h1>", "/tokens"))
+            self.assertEqual([h for h, _n in links(H.red("/wallets"))], [h for h, _n in H.RED["/wallets"]])
 
 
 # ---------- 9. /wallets ----------------------------------------------------------------------------------------------------
@@ -744,13 +700,17 @@ class Wallets(unittest.TestCase):
             self.assertEqual(title, "Novčanici")
             self.assertEqual(h.count(self.LINK), 1, qs)
             # the three views and the way to the table answer as before
-            self.assertEqual(links(seg(h)), [("/wallets", "Rani na tokenima koji su kasnije rasli"), ("/wallets?v=svi", "Svi"),
-                                             ("/wallets?v=aktivnost", "Aktivnost")], qs)
+            # (25.12.: in the row under the top bar, with the people behind the wallets as the fourth view)
+            self.assertEqual(links(chips("/wallets")), [("/wallets", "Rani kupci"), ("/wallets?v=svi", "Svi"),
+                                                        ("/wallets?v=aktivnost", "Aktivnost"), ("/osobe", "Osobe")], qs)
+            self.assertEqual(lit(chips("/wallets")), [("/wallets?v=svi" if qs else "/wallets", True)])
+            self.assertNotIn('class="ms-seg"', h)
             self.assertIn('<a href="/wallets?v=tablica">Sve brojke u tablici</a>', h, qs)
         _t, table = self.lp.render({"v": "tablica"})
         self.assertIn("<table", table)
-        _t, akt = self.lp.render({"v": "aktivnost"})
-        self.assertEqual(lit(seg(akt)), [("/wallets?v=aktivnost", True)])
+        self.assertEqual(lit(chips("/wallets")), [("/wallets?v=svi", True)])   # the table of all wallets
+        self.lp.render({"v": "aktivnost"})
+        self.assertEqual(lit(chips("/wallets")), [("/wallets?v=aktivnost", True)])
 
     def test_the_link_is_a_paragraph_of_its_own_for_every_role(self):
         from ui import admstrip, bnb_stranica
@@ -806,7 +766,7 @@ class English(unittest.TestCase):
 
     def test_every_new_segment_is_cut_from_the_pages_and_translated(self):
         seen = set()
-        srcs = list(self.token_pages().values()) + [B.app_list({}, now=BNOW)[1], str(pages._wallets_hint())]
+        srcs = list(self.token_pages().values()) + [B.app_list({}, now=BNOW)[1], str(pages._wallets_hint()), chips()]   # 25.12.: the names of the views are in the row
         i18n._load()
         for h in srcs:
             missing, out = walk(h)
@@ -824,9 +784,9 @@ class English(unittest.TestCase):
             missing, out = walk(h)
             self.assertLessEqual(set(missing), MAIN_MISSING["tokens"], name)
             self.assertNotIn("<1></1>Solana", missing, name)                  # the pill is off: one segment fewer
-            for hr in ("Najveći", ">Novi<", "U rasponu sada"):
-                self.assertNotIn(hr, seg(out), name)
-            self.assertEqual([n for _h, n in links(seg(out))], ["In a range now", "Biggest", "New", "BNB"], name)
+        missing, out = walk(chips())
+        self.assertEqual((missing, [n for _h, n in links(out)]), ([], ["In range", "Biggest", "Jumped", "New", "BNB"]))
+        self.assertIn(">More<svg", out)
         en = {k: walk(v)[1] for k, v in self.token_pages().items()}
         for s in ("Younger tokens that passed our check. The ones whose trading keeps going come first.", "5 h old", "12 d old"):
             self.assertIn(s, en["novi"], s)
@@ -838,13 +798,12 @@ class English(unittest.TestCase):
         for qs in ({}, {"v": "rast"}, {"v": "pumpe"}):
             missing, out = walk(B.app_list(qs, now=BNOW)[1])
             self.assertLessEqual(set(missing), MAIN_MISSING["bnb"], qs)
-            self.assertEqual([n for _h, n in links(seg(out))], ["In a range now", "Biggest", "New", "BNB"], qs)
         with mock.patch.dict(os.environ, {"BNB_DB": os.path.join(self.tmp.name, "nema.db")}):
             self.assertLessEqual(set(walk(B.app_list({}, now=BNOW)[1])[0]), MAIN_MISSING["bnb"])
         for path in ("/tokens", "/provjera-ruga", "/wallets", "/osobe", "/bnb/tokeni"):
-            missing, out = walk(H.pod_links(path))
+            missing, out = walk(H.red(path))
             self.assertEqual(set(missing), MAIN_MISSING["pod"], path)
-            self.assertEqual([n for _h, n in links(out)][:2], ["Tokens", "Wallets"], path)
+            self.assertIn([n for _h, n in links(out)][:2], (["In range", "Biggest"], ["Early buyers", "All"]), path)
 
     def test_walk_is_offline(self):
         # the helper never reaches a translation service: the queue is replaced and the server's own dictionary is empty
@@ -994,13 +953,13 @@ class Words(unittest.TestCase):
         with no_coins():
             novi, prazno = page({"t": "novi"}, d=data(dated)), page({"t": "novi"})
         naj = page({"t": "najveci"})
-        new = [lab for _k, lab in tokens.TABS]
+        new = [lab for _h, lab in H.RED["/tokens"]]
         new += re.findall(r'<p class="mc-lead">(.*?)</p><p class="ms-sub">(.*?)</p>', novi)[0]
         new += re.findall(r"<span>(star [^<]+)</span>", novi)
         new += re.findall(r'<div class="mc-empty">(.*?)</div>', prazno)
         new += [re.sub(r"<[^>]+>", "", re.search(r'<p class="ms-hint"><a class="ms-acc" href="/tokens\?t=skok">.*?</p>', naj).group(0))]
         new += ["BNB Chain novčanici"]
-        self.assertEqual(len(new), 4 + 2 + 3 + 1 + 1 + 1)
+        self.assertEqual(len(new), 5 + 2 + 3 + 1 + 1 + 1)
         for s in new:
             self.assertIsNone(RECIPE.search(s), s)
             self.assertIsNone(INTERNAL.search(s), s)
@@ -1015,7 +974,7 @@ class Words(unittest.TestCase):
         rows = mock.patch.object(podaci, "u_rasponu", return_value=[])
         with mock.patch.dict(os.environ, {"SPOJI_TOKENI_JAVNO": "1"}), st, rows, mock.patch("ui.coins.top", return_value=[]):
             pub = public.coin_list("en") + public.coin_list("hr")
-        app = page() + H.pod_links("/tokens") + str(pages._wallets_hint())
+        app = page() + H.red("/tokens") + str(pages._wallets_hint())
         for h in (pub, app):
             for name in ("SPOJI_TOKENI_JAVNO", "MREZA_PILL", "filtri_on", "created_ts"):
                 self.assertNotIn(name, h)
