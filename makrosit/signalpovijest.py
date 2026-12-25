@@ -51,11 +51,11 @@ NB, SEED = 2000, 20261225
 
 # ---------- candles ----------------------------------------------------------------------------------------------------
 
-def load(pair, cache, now):
-    """Finished 1 h candles of one pair, from the cache or downloaded into it."""
+def load(pair, cache, now, tf="1h"):
+    """Finished candles of one pair, from the cache or downloaded into it."""
     from makrosit import collect as C
-    q = urllib.parse.quote(pair)
-    p = os.path.join(cache, q + ".json")
+    q, step = urllib.parse.quote(pair), S.FRAMES[tf]
+    p = os.path.join(cache, q + ("" if tf == "1h" else "." + tf) + ".json")
     if os.path.exists(p):
         with open(p) as f:
             return [tuple(r) for r in json.load(f)]
@@ -63,7 +63,8 @@ def load(pair, cache, now):
     while True:
         for k in range(4):
             try:
-                got = Z.parse_klines(C._json(f"{C.BNS}/klines?symbol={q}&interval=1h&limit=1000&startTime={st * 1000}"), H, now)
+                got = Z.parse_klines(C._json(f"{C.BNS}/klines?symbol={q}&interval={tf}&limit=1000&startTime={st * 1000}"),
+                                     step, now)
                 break
             except OSError:
                 if k == 3:
@@ -72,7 +73,7 @@ def load(pair, cache, now):
         out += got
         if len(got) < 1000:
             break
-        st = got[-1][0] + H
+        st = got[-1][0] + step
     with open(p, "w") as f:
         json.dump(out, f)
     return out

@@ -222,6 +222,11 @@ def snapshot(now=None, path=None, market_path=None):
                 M["signali"] = signali.stored(con)
             except (sqlite3.Error, ValueError):
                 pass
+        try:   # 25.12.: the 30 largest coins (makrosit/top30.py); the state carries its own time
+            from makrosit import top30
+            M["top30"] = top30.stored(con, now)
+        except (sqlite3.Error, ValueError):
+            pass
         kr = fresh("korel")
         if kr:
             M["korel"] = kr

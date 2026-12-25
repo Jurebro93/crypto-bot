@@ -69,7 +69,7 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
                    "cg_vol": "exchange volume (CoinGecko)", "korel": "what moves together",
                    "likv": "liquidation heat map (Binance)", "novac": "money supply (Federal Reserve, ECB)",
                    "likv_test": "the liquidation map's history", "odbijanje": "bounces after a fall (BTC, ETH)",
-                   "signali": "signs on the chart (Binance)", "vijesti": "official news"},
+                   "signali": "signs on the chart (Binance)", "vijesti": "official news", "top30": "the 30 largest coins"},
             "hr": {"okx": "OKX (funding, open interest, long/short)", "okx_liq": "likvidacije (OKX)",
                    "hyperliquid": "futuresi coina (Hyperliquid)", "coinbase": "Coinbase premija",
                    "cg_global": "dominacija Bitcoina (CoinGecko)", "okx_fhist": "povijest fundinga (OKX)",
@@ -81,7 +81,7 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
                    "korel": "što se s čim poklapa", "likv": "toplinska karta likvidacija (Binance)",
                    "novac": "novčana masa (Federal Reserve, ECB)", "likv_test": "povijest karte likvidacija",
                    "odbijanje": "odbijanja nakon pada (BTC, ETH)", "signali": "znakovi na grafu (Binance)",
-                   "vijesti": "službene vijesti"}}
+                   "vijesti": "službene vijesti", "top30": "30 najvećih coina"}}
 
 T = {
     "en": dict(
@@ -1585,6 +1585,11 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
         parts.append(makro_signali.flow_html(lang, M))
     except Exception as e:  # noqa: BLE001 - the section never takes the page down
         print(f"makro situacija: tko gura cijenu: {type(e).__name__}: {e}"[:200], flush=True)
+    try:   # 25.12.: the 30 largest coins (makrosit/top30.py)
+        from ui import makro_top30
+        parts.append(makro_top30.html(lang, M))
+    except Exception as e:  # noqa: BLE001 - the section never takes the page down
+        print(f"makro situacija: top 30: {type(e).__name__}: {e}"[:200], flush=True)
     try:   # 17.12.: the liquidation heat map (makrosit/likvkarta.py), right under the main chart
         from ui import makro_likv
         parts.append(makro_likv.likv_html(lang, M))
