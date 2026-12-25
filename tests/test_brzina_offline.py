@@ -419,6 +419,20 @@ class Stranica(unittest.TestCase):
             self.assertEqual(run_ui.build_in_child("/tokens?t=novi"), (200, b"<html>x</html>"))
         self.assertEqual(sr.call_args[0][0][-2:], ["--render", "/tokens?t=novi"])
 
+    def test_what_a_module_prints_never_gets_into_the_page(self):
+        """25.12.: a print of a module stood above <!doctype html> in the page the child built."""
+        import io
+        out, err = io.TextIOWrapper(io.BytesIO(), encoding="utf-8"), io.StringIO()
+
+        def build(p, qs):
+            print("OperationalError: no such table")
+            return 200, b"<!doctype html>x"
+        with mock.patch.object(run_ui, "build", build), mock.patch.object(sys, "stdout", out), \
+                mock.patch.object(sys, "stderr", err):
+            run_ui.main(["--render", "/trziste?d=30"])
+        self.assertEqual(out.buffer.getvalue(), b"<!doctype html>x")
+        self.assertIn("ui-tijek: /trziste: OperationalError: no such table", err.getvalue())
+
     def test_little_memory_means_the_last_copy(self):
         from ops import health
         snap = (time.time() - 100, 200, None, gzip.compress(b"stara"))

@@ -12,9 +12,11 @@ Only the Python standard library. On a VPS prefer an SSH tunnel over opening the
 """
 import argparse
 import base64
+import contextlib
 import gzip
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
@@ -2836,7 +2838,15 @@ def main(argv=None):
     ui_data.SHARED = True   # 25.12.: sums over whole tables are shared by the page builds (server and child)
     if a.render:
         p, _, q = a.render.partition("?")
-        code, raw = build(p, dict(parse_qsl(q)))
+        # 25.12.: stdout carries the page and nothing else. What a module prints while it builds goes to stderr with the
+        # prefix build_in_child passes on to the log; before, it stood above <!doctype html> in the page itself.
+        said = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(said):
+                code, raw = build(p, dict(parse_qsl(q)))
+        finally:
+            for ln in said.getvalue().splitlines()[-20:]:
+                print(f"ui-tijek: {p}: {ln[:300]}", file=sys.stderr, flush=True)
         if code != 200:
             sys.exit(1)
         sys.stdout.buffer.write(raw)
