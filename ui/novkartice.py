@@ -2,7 +2,7 @@
 should only be informed: follow this wallet because of this and this"; "On the Autopilot page, while real money is
 off, do as many demo trades as possible with wallet following").
 
-  card_html()        "Novčanici koje vrijedi pratiti" on /wallets and Pregled (every user). 5.12. (vlasnik: "nešto oku
+  card_html()        "Novčanici koji rano kupuju" on /wallets and Pregled (every user). 5.12. (vlasnik: "nešto oku
                      ugodnije, korisnije ... isfiltrirano i sa konkretnim podacima, vizualima, grafovima"): only
                      CONFIRMED groups with real numbers on top, best first (rank_key), each row = short address + copy,
                      2-4 figures (SOL made on the jumps, sales with a profit, the typical jump, the last buy, our
@@ -26,7 +26,7 @@ from ui import novpodaci as P
 from ui import redak as rd
 
 CARD_N = 10
-CARD_TITLE = "Novčanici koje vrijedi pratiti"
+CARD_TITLE = "Novčanici koji rano kupuju"   # 25.12. (vlasnik): copying them has not paid off
 CARD_EMPTY = ("Još skupljamo dokaze. Prvi popis objavit ćemo kad novčanici budu potvrđeni na novijim podacima.")
 CARD_FOOT = "Statistika iz javnih podataka s lanca, nije financijski savjet; prošli rezultat ne jamči budući."
 DEMO_TITLE = "Demo praćenje novčanika (bez pravog novca)"

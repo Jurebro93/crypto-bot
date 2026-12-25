@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Činjenice umjesto savjeta i prvi zaključci na stranici Makro situacija",
+  "tekst": "Na stranici tokena sada piše što se dogodilo, na primjer da je naglo skočio ili da još pada, a ne što napraviti. Stranica Makro situacija dobila je dva jednostavna zaključka iz naših mjerenja: kada poznati influenceri postaju optimistični i što se događalo s meme coinima nakon jako lošeg dana za velike coine. Uz svaki piše koliko smo slučajeva gledali i je li potvrđen ili je samo naznaka. Rečenicu da je strah dobar trenutak za ulaz maknuli smo jer je naša mjerenja nisu potvrdila. Popis novčanika sada se zove Novčanici koji rano kupuju. Nije financijski savjet.",
+  "naslov_en": "Facts instead of advice and the first conclusions on the Macro situation page",
+  "tekst_en": "A token page now says what happened, for example that the price jumped sharply or is still falling, and not what to do. The Macro situation page has two plain conclusions from our measurements: when well-known influencers turn optimistic, and what happened to memecoins after a very bad day for large coins. Each one says how many cases we looked at and whether it is confirmed or only a hint. We removed the sentence that fear is a good time to enter, because our measurements did not confirm it. The list of wallets is now called Wallets that buy early. Not financial advice."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Izbornik na vrhu svake stranice i zaključak prije brojki",
   "tekst": "Tržište, Tokeni, Influenceri i Novčanici sada na vrhu imaju red s pogledima koji ostaje na ekranu dok listaš. Na Tržištu biraš Sada, Top 30, Makro, Vijesti ili Meme i pritom ostaješ u aplikaciji. S bilo kojeg ekrana jedan dodir otvara pregled svega važnog. Uz to, na više stranica prvo piše jedna ili dvije obične rečenice o tome što su mjerenja pokazala, a tablica je iza gumba Prikaži brojke. Ako vezu nismo našli, tako i piše. Ako postoji samo naznaka, piše da još nije potvrđena i da može biti slučajnost. Ako je podataka premalo ili su stari, piše i to. Maknuli smo i brojke koje su mogle zavarati: rezultat demo pozicija bez nove cijene i nemoguće skokove nakon objava. Nije financijski savjet.",
   "naslov_en": "A menu on top of every page and the conclusion before the numbers",

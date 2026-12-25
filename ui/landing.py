@@ -200,17 +200,17 @@ def _pct(x):
 SHOTS = {   # file -> alt text (HR files; the English page uses the same names with an "en-" prefix)
     # 20.11. (vlasnik 19.11.: "promijeniti fokus"): screens of what the tool does now, made from the local fixture
     # (scripts/seed_novcanici.py + audit/2026-11-10/seed_app.py), never from production data
-    "novcanici.jpg": "Novčanici koje vrijedi pratiti: svaka skupina jednom rečenicom",
+    "novcanici.jpg": "Novčanici koji rano kupuju: svaka skupina jednom rečenicom",
     "mjerenje.jpg": "Mjerenje praćenja novčanika: svaka kupnja u postocima, nakon troška",
     "token-midcap.jpg": "Stranica praćenog tokena: cijena, market cap, likvidnost i graf",
     "tokeni.jpg": "Tokeni",
-    "mob-novcanici.jpg": "Novčanici koje vrijedi pratiti na mobitelu",
+    "mob-novcanici.jpg": "Novčanici koji rano kupuju na mobitelu",
     "mob-mjerenje.jpg": "Mjerenje praćenja novčanika na mobitelu",
 }
-SHOTS_EN = {"en-novcanici.jpg": "Wallets worth following: every group in one sentence",
+SHOTS_EN = {"en-novcanici.jpg": "Wallets that buy early: every group in one sentence",
             "en-mjerenje.jpg": "Wallet following measured: every buy in percent, after costs",
             "en-token-midcap.jpg": "A tracked token's page: price, market cap, liquidity and chart",
-            "en-tokeni.jpg": "Tokens", "en-mob-novcanici.jpg": "Wallets worth following on a phone",
+            "en-tokeni.jpg": "Tokens", "en-mob-novcanici.jpg": "Wallets that buy early on a phone",
             "en-mob-mjerenje.jpg": "Wallet following measured, on a phone"}
 SHOTS.update(SHOTS_EN)
 
@@ -442,7 +442,7 @@ T = {
         n_conf="potvrđeno na novijim podacima", n_meas="isplati li se pratiti ih",
         meas_early="prerano za reći", meas_none="—",
         meas_n="izmjereno {n} kupnji",
-        wal_eye="Novčanici koje vrijedi pratiti", wal_h="Ovako izgleda jedan nalaz.",
+        wal_eye="Novčanici koji rano kupuju", wal_h="Ovako izgleda jedan nalaz.",
         wal_p="Primjeri iz popisa, bez adresa. Popis s adresama je u aplikaciji.",
         wal_wait="Prvi nalazi stižu nakon noćne obrade.",
         wal_one="Kupio je prije rasta {n} tokena i prodao dok su rasli",
@@ -508,7 +508,7 @@ T = {
         n_conf="confirmed on newer data", n_meas="does following them pay",
         meas_early="too early to say", meas_none="—",
         meas_n="{n} buys measured",
-        wal_eye="Wallets worth following", wal_h="What one finding looks like.",
+        wal_eye="Wallets that buy early", wal_h="What one finding looks like.",
         wal_p="Examples from the list, without addresses. The list with addresses is in the app.",
         wal_wait="The first findings arrive after the nightly run.",
         wal_one="Bought before the rise of {n} tokens and sold into it",

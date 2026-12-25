@@ -100,9 +100,9 @@ def plural(n, one, few, many):
 
 
 def analysed_line(n24, zone):
-    """Subtitle: "21 token analiziran u zadnja 24 h · 3 u zoni ulaza" (the zone part only when there is one)."""
+    """Subtitle: "21 token analiziran u zadnja 24 h · 3 blizu cijene iz analize" (the zone part only when there is one)."""
     out = f"{R.num(n24)} {plural(n24, 'token', 'tokena', 'tokena')} {plural(n24, 'analiziran', 'analizirana', 'analizirano')} u zadnja {ACTIVE_H} h"
-    return out + (f" · {zone} u zoni ulaza" if zone else "")
+    return out + (f" · {zone} blizu cijene iz analize" if zone else "")
 
 
 def _smart_n(n):
@@ -482,7 +482,7 @@ def page_novi(qs, view="novi", now=None, rows=None, st=None, picks=None):
     b = [CSS, '<div class="ms-page ms-wide" id="tk-root">', R.top("Tokeni", analysed_line(n24, len(zone))),
          SEARCH, cols_tool(), HEAD]
     if zone:
-        b.append(_group("U zoni ulaza", "današnji prijedlog", [token_row(r, st.get(r["token"]), now) for r in zone], "tk-zona"))
+        b.append(_group("Blizu cijene iz analize", "danas izdvojeni", [token_row(r, st.get(r["token"]), now) for r in zone], "tk-zona"))
     if rest:
         b.append(_group("Ostali" if zone else "Kandidati", f"{len(rest)}", [token_row(r, st.get(r["token"]), now) for r in rest],
                         "tk-ostali"))

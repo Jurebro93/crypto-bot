@@ -320,7 +320,7 @@ def top_of(path, pet=None):
 # (kalendar -> skener -> slojevi T0-T3 -> Šansa -> demo trading -> učenje). Keyed by route or route prefix.
 INTRO = {
     "/pregled": ("Početna: što alat sada radi", "Novčanici koji kupuju prije pumpe (koliko smo ih našli i potvrdili), "
-                 "novčanici koje vrijedi pratiti i midcapovi koji su nedavno skočili; niže, s datumom, "
+                 "novčanici koji rano kupuju i midcapovi koji su nedavno skočili; niže, s datumom, "
                  "influenceri i promet novčanika.", "Prvo što vidiš nakon prijave; odavde ideš na Novčanike i Tokene."),
     "/postavke": ("Tvoj račun, tvoja pravila", "Lozinka, profilna slika, jezik aplikacije (hrvatski ili engleski), "
                   "društvene mreže i e-mail, odjava sa svih uređaja i brisanje računa.",

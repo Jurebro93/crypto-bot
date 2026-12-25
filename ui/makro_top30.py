@@ -204,6 +204,47 @@ def _link(lang, st, hist):
     return TX[lang]["link"]["no"] if "no" in by or "part" in by else ""        # a hint stays in its coin's own facts
 
 
+HINT = {
+    "hr": "Naznaka: nakon jako {k} dana za {c} meme coini s Binancea su tri dana poslije bili viši u {a} od {n} slučajeva, a inače bi ih "
+          "bilo oko {u}. To nije potvrđeno i može biti slučajnost: gledali smo {m} {w}, a coini se često kreću zajedno.",
+    "en": "Hint: three days after a very {k} day for {c}, memecoins listed on Binance were higher in {a} of {n} cases; usually it would be about {u}. "
+          "This is not confirmed and may be chance: we made {m} such comparisons, and the coins often move together."}
+DAY = {"hr": {"up": "dobrog", "down": "lošeg"}, "en": {"up": "good", "down": "bad"}}
+
+
+def _part(c):
+    """One stored case as ui/zakljucci.level reads it (the share of rises). The stored intervals are 99 % for the older
+    60 % of the cases and 90 % for the newer rest; the uncertainty is the larger of theirs and of plain counting."""
+    if not c or any(c.get(k) is None for k in ("n", "up", "upu", "up_old", "up_new")):
+        return None
+    n, d = c["n"], c["up"] - c["upu"]
+    so, sn = ((c[k][2] - c[k][1]) / 2 / q for k, q in (("up_old", 2.576), ("up_new", 1.645)))
+    se = max((c["up"] * (1 - c["up"]) / n) ** .5, ((.6 * so) ** 2 + (.4 * sn) ** 2) ** .5)
+    if min(so, sn, se) <= 0:
+        return None
+    return {"r": d, "z": d / se, "n": n, "min": .05, "stariji": {"r": c["up_old"][0], "z": c["up_old"][0] / so, "n": round(.6 * n)},
+            "noviji": {"r": c["up_new"][0], "z": c["up_new"][0] / sn, "n": n - round(.6 * n)}}
+
+
+def hint(lang, st, hist):
+    """25.12. (vlasnik: "ima naznaka da se događa to i to ... sve mora biti data backed"): the hint of the LARGEST coin that
+    passes the written rule, with its counts; '' when none does or when there are no more than chance alone gives."""
+    from ui import zakljucci as Z
+    cells = hist.get("cells") or {}
+    m = sum(1 for c in cells.values() if c.get("up_old") and c.get("up_new"))
+    lv = {k: Z.level(_part(c), m) for k, c in cells.items()}
+    if Z.slucajnost(list(lv.values()), m):
+        return ""
+    for c in st["coins"]:
+        for k in ("down", "up"):
+            if lv.get(f"{c['s']}|{k}") == "naznaka":
+                x = cells[f"{c['s']}|{k}"]
+                return HINT[lang].format(k=DAY[lang][k], c=c["name"], a=round(x["up"] * x["n"]), n=x["n"],
+                                         u=round(x["upu"] * x["n"]), m=m,
+                                         w=Z.mnozina(m, "takvu usporedbu", "takve usporedbe", "takvih usporedbi"))
+    return ""
+
+
 def html(lang, M, hist=None):
     """The section, '' without a stored state."""
     st = M.get("top30")
@@ -222,7 +263,7 @@ def html(lang, M, hist=None):
             + f"<span class=n>{esc(t['buy'])}<br>{esc(t['d'].format(n=7))}</span><span></span></div>")
     rest = (f"<details class=t3m><summary>{esc(t['rest'].format(n=len(rows) - FIRST))}</summary>{''.join(rows[FIRST:])}"
             f"</details>") if len(rows) > FIRST else ""
-    notes = [_link(lang, st, hist), t["out"].format(c=", ".join(st["out"])) if st["out"] else ""]
+    notes = [_link(lang, st, hist), hint(lang, st, hist), t["out"].format(c=", ".join(st["out"])) if st["out"] else ""]
     return (f"<h2 class=s id=g-top30>{esc(t['h2'])}</h2><section class='msc t3'>"
             f"<p class=t3l>{esc(lead(lang, st))}</p><p class=mnote>{esc(t['at'].format(d=day))}</p>{head}"
             f"{''.join(rows[:FIRST])}{rest}{''.join(f'<p>{esc(x)}</p>' for x in notes if x)}"

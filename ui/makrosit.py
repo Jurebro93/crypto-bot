@@ -1145,6 +1145,29 @@ def _cell(c, lang, k):
             f"title='n={c['n']}'>{esc(txt)}</span>")
 
 
+KOR_PRVO = {
+    "hr": ("Potvrđeno: poznati influenceri postaju optimističniji nakon što je Bitcoin već porastao.",
+           " Njihov optimizam dosad nije pouzdano govorio kamo će cijena u sljedeća tri dana.", " Gledali smo {n} dana{d}."),
+    "en": ("Confirmed: well-known influencers turn more optimistic after Bitcoin has already risen.",
+           " So far their optimism has not reliably told where the price goes in the next three days.", " We looked at {n} days{d}.")}
+
+
+def korel_prvo(lang, M):
+    """25.12. (vlasnik: first what it means, then the numbers): one plain conclusion over the grid, '' unless the stored
+    result holds in both halves (robust) and is strong. The next three days are named only when they were measured."""
+    from makrosit.tumac import day_txt
+    k = M.get("korel") or {}
+    prs = k.get("pairs") or {}
+    p, f = prs.get("inf|btc_p3") or {}, prs.get("inf|btc_f3") or {}
+    if not (p.get("robust") and p.get("strong") and (p.get("rho") or 0) > 0):
+        return ""
+    a, b, c = KOR_PRVO[lang]
+    if f.get("rho") is None or f.get("robust"):
+        b = ""
+    d = f", {'do' if lang == 'hr' else 'up to'} {day_txt(k['inf_last'], lang)}" if k.get("inf_last") else ""
+    return (a + b + c.format(n=p["n"], d=d)).replace("..", ".")
+
+
 def korel_html(lang, M):
     """The "What moves together" section (makrosit/dodaci.korel_view), '' without a stored result."""
     from makrosit import dodaci
@@ -1155,7 +1178,7 @@ def korel_html(lang, M):
         return ""
     if not v:
         return ""
-    k = v["t"]
+    k, prvo = v["t"], korel_prvo(lang, M)
     head = "".join(f"<span class=kh><span>{esc(n)}</span></span>" for _c, n in v["cols"])
     body = "".join(f"<span class=kr>{esc(n)}</span>" + "".join(_cell(v["cells"].get(f"{r}|{c}"), lang, k)
                                                               for c, _n in v["cols"]) for r, n in v["rows"])
@@ -1186,7 +1209,8 @@ def korel_html(lang, M):
               for key, c in v["cells"].items()) or any(c.get("lb") == k.get("lb_ex") for c in v["charts"]))
     cred = cg_credit(lang) if ex else ""
     cred = f"<p class=mnote>{esc(T[lang]['kor_cg'])}</p>{cred}" if cred else ""
-    return (f"<h2 class=s id=g-kor>{esc(k['h2'])}</h2><p class=gp>{esc(k['intro'])}</p>"
+    return (f"<h2 class=s id=g-kor>{esc(k['h2'])}</h2>" + (f"<p class=gp><b>{esc(prvo)}</b></p>" if prvo else "")
+            + f"<p class=gp>{esc(k['intro'])}</p>"
             f"<section class='msc kor'>" + (f"<ul class=kcl>{concl}</ul>" if concl else "") + notes
             + f"{fig}<div class=kch>{charts}</div>{cred}{exp}"
             f"<p class=kln><b>{esc(k['links'])}:</b> <span class=chips>{links}</span></p></section>")

@@ -73,8 +73,8 @@ GOLD_MARKET = {
 # The same day again (review of that change): one line fewer under "How to use this for meme coins", and the words of the
 # state badge and of "Shorts pay" in a readable shade.
 GOLD_MAKRO = {
-    "en": "994f81b58cb47a8bbeb3bc79478b29694f09b50c7fa2d3d8e4367cf0eb5f8dd7",
-    "hr": "ed08e46243548ccb4f0f2b1f51966275fefa7883cbaad6395a75dc2081032d8c",
+    "en": "ed183ab6db2e86463e7c569a9e2b8ad8c5b469a91c65d195c2e205b113ff089d",
+    "hr": "f42d8f72dd1fc727b707d515950e0c0ecd6a292edf9f262ff7e75daacb27ded1",
 }
 GOLD_APP_MARKET = "196cb4abaf19965c77c7414b7f2b719e23ec8a287e35a6e6a789c1cb2ca2fef9"
 # the two iframe widgets (/embed/<name>, /hr/embed/<name>), recorded the same way from the b5c0169 tree

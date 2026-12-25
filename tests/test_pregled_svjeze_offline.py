@@ -200,8 +200,8 @@ class WalletCard(Base):
 
     def test_page_passes_activity(self):
         h = self.page()
-        self.assertIn("Novčanici koje vrijedi pratiti", h)
-        self.assertLess(h.index("Upravo sada"), h.index("Novčanici koje vrijedi pratiti"))
+        self.assertIn("Novčanici koji rano kupuju", h)
+        self.assertLess(h.index("Upravo sada"), h.index("Novčanici koji rano kupuju"))
 
 
 class Stale(Base):
