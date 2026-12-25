@@ -662,7 +662,7 @@ def run_pass(now=None, log=print, path=None, force=False, toks=None):
             out["profit"] = profit.run(con, c, now, budget, reg, log)
         except Exception as e:  # noqa: BLE001 - the holder research never costs the listing watch
             log(PREFIX + f"profitabilni holderi: {type(e).__name__}: {e}")
-        store.prune(con, now)
+        store.prune(con, now, log=log)
         out["helius"] = budget.close()
         con.commit()
         if now - int(store.kv_get(con, "hour_ts", 0) or 0) >= 3600:

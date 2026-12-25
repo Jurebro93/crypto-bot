@@ -662,8 +662,11 @@ def prune(con, c, now):
     # is deleted because of the gate): only tokens that left for the older hard reasons are cleared
     gone = [m for (m,) in con.execute("SELECT mint FROM tokens WHERE member=0 AND COALESCE(out_since, 0) < ? AND mint "
                                       "NOT IN (SELECT mint FROM vrata WHERE kod IS NOT NULL)", (int(now - 30 * 86400),))]
+    # 25.12.: the daily candles are copied to cuvanje.db first (ops/cuvanje.py); a token whose copy is not there keeps them
+    from ops import cuvanje
+    saved = cuvanje.midcap(con, gone, now)
     for m in gone:   # 30 days out of the universe: its candles go (its snap rows went with the 14 days)
-        for t in ("c15", "c1h", "c1d"):
+        for t in ("c15", "c1h", "c1d") if m in saved else ("c15", "c1h"):
             con.execute(f"DELETE FROM {t} WHERE token=?", (m,))
     kv_put(con, "prune_ts", int(now))
     con.commit()

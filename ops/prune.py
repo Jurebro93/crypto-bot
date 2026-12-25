@@ -9,7 +9,8 @@ kol.db
                 measured them instead of real X/Telegram calls (39,743 of 40,772 Telegram calls never measured).
                 kol/collect.from_chain no longer writes them; rows older than W_KEEP_DAYS go.
   neaktivni_x   X accounts last seen 30+ days ago with 0 measured calls (785 accounts, 1,274 calls): never scored,
-                never shown; they only inflate "Influenceri (X)". Account and its calls go.
+                never shown; they only inflate "Influenceri (X)". Account and its calls go, after a small copy
+                (account, token, day, value) is in cuvanje.db (25.12., ops/cuvanje.py).
 wallets.db
   gubitnici     wallets scored as losers (tier D: bots or 10+ closed trades without profit) or inactive 30+ days
                 without a profitable record: 2,461 tier-D wallets held 989,493 of 1,764,256 trade rows (56% of the
@@ -36,7 +37,7 @@ import os
 import sqlite3
 import time
 
-from ops import disk
+from ops import cuvanje, disk
 
 W_KEEP_DAYS = float(os.environ.get("PRUNE_W_KEEP_DAYS", "2"))   # only the wallet page reads them; chain_trades keeps the swaps
 INACTIVE_DAYS = float(os.environ.get("PRUNE_INACTIVE_DAYS", "30"))
@@ -99,8 +100,13 @@ def kol(path, now=None):
             q = ",".join("?" * len(chunk))
             n_calls += con.execute(f"SELECT COUNT(*) FROM calls WHERE handle IN ({q})", chunk).fetchone()[0]
             if on():
-                con.execute(f"DELETE FROM calls WHERE handle IN ({q})", chunk)
-                con.execute(f"DELETE FROM kols WHERE handle IN ({q})", chunk)
+                # 25.12.: account, token, day and value are copied to cuvanje.db first; only the saved rows go. A call
+                # that came in meanwhile stays, and so does its account
+                saved = cuvanje.pozivi(con, chunk, now)
+                con.executemany("DELETE FROM calls WHERE rowid = ? AND handle = ?",
+                                [(r, h) for h, ids in saved.items() for r in ids])
+                con.executemany("DELETE FROM kols WHERE handle = ? AND COALESCE(last_seen, first_seen, 0) < ? AND NOT "
+                                "EXISTS (SELECT 1 FROM calls c WHERE c.handle = kols.handle)", [(h, cut) for h in saved])
                 con.commit()
         out["neaktivni_x_pozivi"] = n_calls
     except sqlite3.OperationalError as e:
