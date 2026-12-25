@@ -183,17 +183,20 @@ def line(tables=False):
 
 def x_line(now=None):
     """"zdravlje: X: ..." while the X source is off or its last successful read is too old; None when all is fine."""
-    from kol import xprekid
+    from kol import xizvor, xprekid
     from ui import xsvjeze
     now = now or time.time()
 
     def when(ts):
         return time.strftime("%d.%m. %H:%M", time.gmtime(ts)) + " UTC" if ts else "nikad"
-    s = xprekid.stanje()
+    nova = xizvor.ukljuceno()   # the reader in force: the old source, or the tools of kol/xizvor while they are on
+    ime = next((i for i in xizvor.config().get("redoslijed") or [] if xprekid.stanje(i)), None) if nova else "twitterapi.io"
+    s = (xprekid.stanje(ime) if ime else {}) if nova else xprekid.stanje()
     st = {k: xsvjeze.stanje(k, now) for k in ("influenceri", "makro")}
     if not s and not any(x["staro"] for x in st.values()):
         return None
-    head = (f"izvor twitterapi.io stoji od {when(s['since'])} (HTTP {s.get('kod')}), idući pokušaj {when(s.get('until'))}"
+    zasto = xprekid.RAZLOG.get(s.get("razlog")) or f"HTTP {s.get('kod')}"
+    head = (f"izvor {ime} stoji od {when(s['since'])} ({zasto}), idući pokušaj {when(s.get('until'))}"
             if s else "prekidač nije otvoren, ali nove objave ne stižu")
     return ("zdravlje: X: " + head + f"; influenceri zadnji put pročitani {when(st['influenceri']['citano'])}, "
             f"makro {when(st['makro']['citano'])}")

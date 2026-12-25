@@ -359,7 +359,9 @@ MACHINES = [
       {"<ok>": "radi", "<ugasen>": "izvor ugašen: nitko ne zove"},
       [("<ok>", "<ugasen>", "HTTP 410"), ("<ugasen>", "<ugasen>", "pokušaj nakon 24 h: opet 410"),
        ("<ugasen>", "<ok>", "pokušaj nakon 24 h: odgovor")], who="sat",
-      caveats=("Pali ga samo 410; 402, 429, 5xx i istek vremena rješavaju pozivatelji kao dosad.",)),
+      caveats=("Pali ga samo 410; 402, 429, 5xx i istek vremena rješavaju pozivatelji kao dosad.",
+               "Novi čitač (kol/xizvor, isključen) u istoj datoteci ima svoje zapise: pauza ovisi o razlogu, od 5 min "
+               "do 24 h. Dok je uključen, stari izvor se više ne zove.",)),
     M("makroinf_discovery", "Makro influenceri: val otkrivanja", "podaci", "makroinf.db kv 'otkrivanje' / 'otkrivanje2' (step)",
       {"pratitelji": "pratitelji", "spominjanja": "spominjanja", "pretraga": "pretraga", "adam": "čeka vlasnika (Adam)",
        "profili": "profili", "ocjena": "ocjena", "proba": "proba", "odabir": "odabir", "gotovo": "gotovo"},

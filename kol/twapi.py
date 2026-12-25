@@ -13,14 +13,18 @@ each function takes cat ("pozivi" | "otkrivanje" | "ostatak") and job (the name 
 the most it can cost must fit (search stops its pages, the others raise xbudzet.Cap), after it what it cost is booked.
 
 25.12.: the service was switched off on 19.12. (HTTP 410). Every request goes through kol/xprekid (one stop shared by
-all processes): while it is off these functions raise Stoji, they never return an empty list for it."""
+all processes): while it is off these functions raise Stoji, they never return an empty list for it.
+kol/xizvor is the reader that replaces it, shipped off. While its switch is on search() goes through it (only the jobs
+allowed there) and the other functions raise Stoji: the old service is never asked again. spremno(job) and stoji(job)
+answer for the reader in force; money spent through it is under kv 'xizvor:<day>' (spent() adds both) and is booked by
+hype/apify, so the daily report does not show it twice."""
 import json
 import os
 import time
 import urllib.parse
 import urllib.request
 
-from kol import xprekid
+from kol import xizvor, xprekid
 from kol.xprekid import Stoji   # noqa: F401 - the callers catch twapi.Stoji
 
 URL = "https://api.twitterapi.io/twitter/tweet/advanced_search"
@@ -39,9 +43,20 @@ def _get(query, cursor, timeout=30):
         return json.load(r)
 
 
-def stoji():
+def spremno(job=None):
+    """May this job read X at all: the key of the old service, or the switch and the job list of kol/xizvor."""
+    return xizvor.spremno(xizvor.POSAO.get(job)) if xizvor.ukljuceno() else bool(key())
+
+
+def stoji(job=None):
     """True while the source is off for everybody (kol/xprekid): no request would go out."""
+    if job and xizvor.ukljuceno():
+        return xizvor.stoji(xizvor.POSAO.get(job))
     return xprekid.stoji()
+
+
+def tekst(job=None):
+    return xizvor.tekst() if job and xizvor.ukljuceno() else xprekid.tekst()
 
 
 def cost(n_tweets):
@@ -53,8 +68,8 @@ def _day(now):
 
 
 def spent(con, now=None):
-    row = con.execute("SELECT value FROM kv WHERE key = ?", (f"twapi:{_day(now or time.time())}",)).fetchone()
-    return float(row[0]) if row else 0.0
+    d = _day(now or time.time())
+    return sum(float(v) for (v,) in con.execute("SELECT value FROM kv WHERE key IN (?, ?)", (f"twapi:{d}", f"xizvor:{d}")))
 
 
 MAX_PAGE = 20 * PER_TWEET   # the most one search page can cost (~20 posts)
@@ -93,6 +108,8 @@ def search(con, query, since_ts, budget, get=None, max_pages=5, now=None, until_
     """Posts matching query newer than since_ts (and older than until_ts), newest first, as dicts calls_from_tweet
     understands. Stops at budget (USD spent today), at a post older than since_ts, or after max_pages. Raises Stoji
     when the source is off, also before the budget is asked: a stopped source is never an empty list."""
+    if get is None and xizvor.ukljuceno():
+        return _kroz_xizvor(con, query, since_ts, budget, max_pages, now or time.time(), until_ts, job)
     xprekid.provjeri()
     get = get or _get
     now = now or time.time()
@@ -117,6 +134,22 @@ def search(con, query, since_ts, budget, get=None, max_pages=5, now=None, until_
         if old or not d.get("has_next_page") or not cursor:
             break
     return out
+
+
+def _kroz_xizvor(con, query, since_ts, budget, max_pages, now, until_ts, job):
+    """search() through kol/xizvor: one run for as many posts as the pages would have held. Cap when the caller's
+    budget has no room (an unread search must not count as done)."""
+    from usage import xbudzet
+    n = 20 * int(max_pages)
+    left = budget - spent(con, now)
+    if left < xizvor.max_usd(n):
+        raise xbudzet.Cap("X budžet: ovaj posao danas nema mjesta za još jednu pretragu")
+    q = f"({query})" if " OR " in query and not query.startswith("(") else query
+    r = xizvor.search([xizvor.Upit(q, int(since_ts), int(until_ts) if until_ts else None, ())],
+                      xizvor.POSAO.get(job), n)
+    con.execute("INSERT INTO kv VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = CAST(value AS REAL) + ?",
+                (f"xizvor:{_day(now)}", str(r.usd), r.usd))
+    return r.objave
 
 
 USER_URL = "https://api.twitterapi.io/twitter/user/info"

@@ -46,7 +46,10 @@ CREATE TABLE IF NOT EXISTS xb_stat (day TEXT, key TEXT, n INTEGER, PRIMARY KEY (
 """
 # the Apify X sources (hype/apify.json daily_usd) and their category; the others (gmgn, google_trends...) are not X
 APIFY_X = {"kol_monitor": "pozivi", "kol_backfill": "pozivi", "kol_search": "otkrivanje",
-           "kol_timeline": "otkrivanje", "kol_stars": "otkrivanje", "x_buzz": "ostatak", "x_trends": "ostatak"}
+           "kol_timeline": "otkrivanje", "kol_stars": "otkrivanje", "x_buzz": "ostatak", "x_trends": "ostatak",
+           # 25.12.: kol/xizvor (shipped off) and its trial (kol/xproba)
+           "x_influenceri": "otkrivanje", "x_makro": "ostatak", "x_otkrivanje": "otkrivanje", "x_pozivi": "pozivi",
+           "x_proba": "otkrivanje"}
 
 
 class Cap(Exception):
@@ -64,12 +67,19 @@ def _env_cap(name, hard):
         return hard
 
 
+def _manji(cap, kljuc):
+    """25.12.: while the new X reader is on (kol/xizvor.json) its own limit holds too, the lower one wins."""
+    from kol import xizvor
+    s = xizvor.strop(kljuc)
+    return cap if s is None else min(cap, s)
+
+
 def day_cap():
-    return _env_cap("X_DAY_USD", DAY_USD)
+    return _manji(_env_cap("X_DAY_USD", DAY_USD), "strop_dan_usd")
 
 
 def month_cap():
-    return _env_cap("X_MONTH_USD", MONTH_USD)
+    return _manji(_env_cap("X_MONTH_USD", MONTH_USD), "strop_mjesec_usd")
 
 
 def path():

@@ -7,8 +7,11 @@ answered = the breaker closes by itself.
 
 Modelled on ops/anthropic_api: one small JSON file in the data directory (DATA_DIR/x_prekid.json), written atomically:
 {"<source>": {"since": first 410, "last": newest 410, "until": no request before this, "n": 410 answers, "kod": 410}}.
-Only 410 opens it: a 402, 429, 5xx or a timeout is handled by the callers as before. A budget that is spent is not a
-fault of the source and never opens it.
+For the old source only 410 opens it: a 402, 429, 5xx or a timeout is handled by the callers as before. A budget that is
+spent is not a fault of the source and never opens it.
+The tools of kol/xizvor (shipped off) keep their own entries here through kvar(): every kind of failure has its pause
+(PAUZE), longer each time it repeats, some only after three in a row. While that switch is on the old source counts as
+switched off for good: nobody asks it any more.
 
 While it is open a call raises Stoji (never an empty list): a loop leaves on it and nothing is marked as done.
 
@@ -25,6 +28,13 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE = None   # tests set a path; else <data directory>/x_prekid.json
 STARI = "stari"   # the only source so far: the service that was switched off on 19.12.
 PAUZA_S = 24 * 3600
+# failure of a kol/xizvor source: (first pause, longest pause) in seconds; it doubles while the tries keep failing
+PAUZE = {"ugasen": (86400, 86400), "kljuc": (21600, 21600), "novac": (21600, 21600), "cesto": (300, 3600),
+         "kvar": (900, 21600), "oblik": (21600, 21600), "prazno": (21600, 21600), "vrijeme": (86400, 86400)}
+TRI_PUTA = ("kvar", "prazno")   # one such failure is not yet a stop, three in a row are
+RAZLOG = {"kljuc": "pristup odbijen", "novac": "račun nema novca ili je na limitu", "cesto": "previše upita",
+          "kvar": "ne odgovara", "oblik": "promijenjen oblik odgovora", "prazno": "tiho prazno",
+          "vrijeme": "ne poštuje vrijeme u upitu"}
 _MEM = {}   # what this process knows when the file cannot be written (a full disk): it still stops after one 410
 
 
@@ -81,8 +91,18 @@ def stanje(izvor=STARI):
     return s if isinstance(s, dict) and s.get("since") else {}
 
 
+def _zamijenjen(izvor):
+    """The old source while kol/xizvor is switched on."""
+    if izvor != STARI:
+        return False
+    from kol import xizvor
+    return xizvor.ukljuceno()
+
+
 def stoji(izvor=STARI, now=None):
     """True while no request may go out. False = it works, or the pause is over and the next request is the try."""
+    if _zamijenjen(izvor):
+        return True
     s = stanje(izvor)
     return bool(s) and float(s.get("until") or 0) > (now or time.time())
 
@@ -93,8 +113,11 @@ def _dt(ts):
 
 
 def tekst(izvor=STARI):
+    if _zamijenjen(izvor):
+        return "ovo čitanje X-a je ugašeno (stari izvor je zamijenjen)"
     s = stanje(izvor)
-    return (f"čitanje X-a stoji od {_dt(s.get('since'))} (izvor ugašen), idući pokušaj {_dt(s.get('until'))}" if s
+    zasto = RAZLOG.get(s.get("razlog"), "izvor ugašen")
+    return (f"čitanje X-a stoji od {_dt(s.get('since'))} ({zasto}), idući pokušaj {_dt(s.get('until'))}" if s
             else "čitanje X-a radi")
 
 
@@ -104,10 +127,10 @@ def provjeri(izvor=STARI, now=None):
         raise Stoji(tekst(izvor))
 
 
-def _uzmi(izvor):
+def uzmi(izvor):
     """Before a request: raises Stoji while the pause lasts. After it the one try is taken: until moves on by
     PAUZA_S before the request goes out, so every other process keeps waiting for its answer."""
-    if not stanje(izvor):
+    if not stanje(izvor) and not _zamijenjen(izvor):
         return
     now = time.time()
     with _brava():
@@ -116,7 +139,7 @@ def _uzmi(izvor):
         s = dict(d.get(izvor) or _MEM.get(izvor) or {})
         if not s:
             return
-        s["until"] = int(now + PAUZA_S)
+        s["until"] = int(now + float(s.get("pauza") or PAUZA_S))
         d[izvor] = s
         _MEM.pop(izvor, None)
         if not _write(d):
@@ -142,6 +165,12 @@ def ugasen(izvor=STARI, now=None, log=print):
 def radi(izvor=STARI, log=print):
     """The source answered: the breaker closes. True when it was open."""
     if not stanje(izvor):
+        if izvor != STARI and _read().get(izvor):   # one or two failures that did not open it: counted from zero again
+            with _brava():
+                d = _read()
+                if not (d.get(izvor) or {}).get("since"):
+                    d.pop(izvor, None)
+                    _write(d)
         return False
     with _brava():
         d = _read()
@@ -154,10 +183,58 @@ def radi(izvor=STARI, log=print):
     return True
 
 
+def vrati(izvor, s):
+    """The try was taken but no request went out (no money left for it): the state before uzmi() comes back."""
+    if not s:
+        return
+    with _brava():
+        d = _read()
+        d[izvor] = s
+        if not _write(d):
+            _MEM[izvor] = s
+
+
+def kvar(izvor, vrsta, kod=None, log=print):
+    """A failure of a kol/xizvor source (a key of PAUZE). True when the source is paused now, False while it is only
+    counted (TRI_PUTA)."""
+    now = int(time.time())
+    prva, najdulja = PAUZE[vrsta]
+    with _brava():
+        d = _read()
+        old = d.get(izvor) or _MEM.get(izvor) or {}
+        n = int(old.get("n") or 0) + 1
+        if vrsta in TRI_PUTA and not old.get("since") and n < 3:
+            s, otvoren = {"n": n}, False
+        else:
+            k = int(old.get("otvoren") or 0) + 1   # how many times in a row it was paused
+            pauza = min(najdulja, prva * 2 ** min(k - 1, 10))
+            s = {"since": int(old.get("since") or now), "last": now, "until": now + pauza, "n": n, "otvoren": k,
+                 "pauza": pauza, "razlog": vrsta, "kod": kod}
+            otvoren = True
+        d[izvor] = s
+        _MEM.pop(izvor, None)
+        if not _write(d):
+            _MEM[izvor] = s
+    if otvoren and log:
+        log("X: " + tekst(izvor), flush=True)
+    return otvoren
+
+
+def nakon_pokretanja():
+    """Start of the service: a source that refused our key gets its one try at once (the key may just have changed)."""
+    with _brava():
+        d = _read()
+        moji = [k for k, s in d.items() if k != STARI and isinstance(s, dict) and s.get("razlog") == "kljuc"]
+        for k in moji:
+            d[k]["until"] = 0
+        if moji:
+            _write(d)
+
+
 def zovi(get, *args, izvor=STARI, **kw):
     """get(*args, **kw) through the breaker. Raises Stoji without a request while the source is off, and when the
     answer is 410; any other error goes up unchanged and leaves the breaker as it was."""
-    _uzmi(izvor)
+    uzmi(izvor)
     try:
         r = get(*args, **kw)
     except Exception as e:  # noqa: BLE001 - only the 410 is ours

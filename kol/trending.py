@@ -99,7 +99,7 @@ def search(con, cfg, get=None, now=None, log=print):
     """Who posted each trending token's CA in the last back_d days (twitterapi.io, discovery budget, own daily cap
     trending.usd). New calls become kol.db calls with source 'kol_trend'; the authors become KOL candidates."""
     from kol import discover, twapi
-    if not twapi.key() and get is None:
+    if not twapi.spremno("trending") and get is None:
         return 0
     c = config(cfg)
     now = now or int(time.time())
@@ -107,8 +107,8 @@ def search(con, cfg, get=None, now=None, log=print):
     row = con.execute("SELECT value FROM kv WHERE key = ?", (f"twtrend:{day}",)).fetchone()
     mine = float(row[0]) if row else 0.0
     n = 0
-    if twapi.stoji():   # 25.12.: said once, nothing is marked as searched
-        log(f"trending: {twapi.xprekid.tekst()}")
+    if twapi.stoji("trending"):   # 25.12.: said once, nothing is marked as searched
+        log(f"trending: {twapi.tekst('trending')}")
         return 0
     for tok, since in targets(con, cfg, now)[:c["per_run"]]:
         left = min(c["usd"] - mine, discover.disc_left(con, cfg, now))

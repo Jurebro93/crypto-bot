@@ -1,0 +1,601 @@
+"""25.12.2026.: the new X reader (kol/xizvor.py), shipped off, its limits, the pauses and the paid trial's refusal.
+Every request is a fake; the accounts are invented.
+
+    python3 -m unittest tests.test_xizvor_offline
+"""
+import contextlib
+import copy
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+import unittest
+import urllib.error
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from hype import apify  # noqa: E402
+from kol import collect, discover, store, twapi, xizvor as xi, xprekid as xp, xproba  # noqa: E402
+from makroinf import fetch, racuni, store as mstore, xapi  # noqa: E402
+from ops import health  # noqa: E402
+from usage import xbudzet  # noqa: E402
+
+NOW = int(time.time())
+H, D = 3600, 86400
+CFG = json.load(open(os.path.join(ROOT, "kol", "config.json"), encoding="utf-8"))
+SHIPPED = json.load(open(os.path.join(ROOT, "kol", "xizvor.json"), encoding="utf-8"))
+TIHO = lambda *a, **k: None  # noqa: E731
+
+
+def fixture(n):
+    with open(os.path.join(ROOT, "tests", "fixtures", n), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def kada(ts):
+    return time.strftime("%a %b %d %H:%M:%S +0000 %Y", time.gmtime(ts))
+
+
+def objava(tid, h, ts, text="gm btc", **k):
+    return {"id": str(tid), "text": text, "createdAt": kada(ts), "author": {"userName": h, "followers": 9}, **k}
+
+
+def http(code):
+    return urllib.error.HTTPError("https://x.invalid", code, "x", {}, io.BytesIO(b"{}"))
+
+
+class X:
+    """A fake platform: accounts with posts, answered newest first up to maxItems per run; code/status = a failure."""
+
+    def __init__(self, svijet=(), code=None, status="SUCCEEDED", usage=0, since=True):
+        self.svijet, self.code, self.status, self.usage, self.since = list(svijet), code, status, usage, since
+        self.runs, self.items = [], {}
+
+    def __call__(self, path, body=None, params=None, timeout=60):
+        if path.endswith("/runs"):
+            self.runs.append((path, body, params))
+            if self.code:
+                raise self.code if isinstance(self.code, Exception) else http(self.code)
+            rid = f"r{len(self.runs)}"
+            self.items[rid] = self.odgovor(body) if self.status == "SUCCEEDED" else []
+            return {"data": {"id": rid, "status": self.status, "defaultDatasetId": rid, "usageTotalUsd": self.usage}}
+        if path.startswith("/datasets/"):
+            return self.items[path.split("/")[2]]
+        if path.startswith("/actor-runs/"):
+            return {"data": {"id": path.split("/")[2], "status": "SUCCEEDED", "usageTotalUsd": self.usage}}
+        if path == "/users/me/limits":
+            return {"data": {"current": {"monthlyUsageUsd": 1.0}, "limits": {"maxMonthlyUsageUsd": 100}}}
+        raise AssertionError(path)
+
+    def odgovor(self, body):
+        out = []
+        for q in body["searchTerms"]:
+            hs = {h.lower() for h in re.findall(r"from:(\w+)", q)}
+            a = int((re.search(r"since_time:(\d+)", q) or [0, 0])[1]) if self.since else 0
+            b = int((re.search(r"until_time:(\d+)", q) or [0, 1 << 40])[1])
+            hit = [p for p in self.svijet if (not hs or p["author"]["userName"].lower() in hs)
+                   and a <= collect.tweet_ts(p["createdAt"]) < b]
+            out += sorted(hit, key=lambda p: -collect.tweet_ts(p["createdAt"])) or [{"noResults": True}]
+        return out[:body["maxItems"]]
+
+
+class Baza(unittest.TestCase):
+    ON = True
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.d = t.name
+        xp._MEM.clear()
+        self.addCleanup(xp._MEM.clear)
+        env = {"XBUDZET_DB": os.path.join(self.d, "xb.db"), "DATA_DIR": self.d, "APIFY_TOKEN": "tajni-kljuc",
+               "MAKROINF_DB": os.path.join(self.d, "makroinf.db")}
+        self.net = mock.Mock(side_effect=AssertionError("network"))
+        for p in (mock.patch.object(xp, "STATE", os.path.join(self.d, "x_prekid.json")), mock.patch.dict(os.environ, env),
+                  mock.patch.object(apify, "DB", os.path.join(self.d, "hype.db")), mock.patch("usage.meter.record"),
+                  mock.patch("builtins.print"), mock.patch("urllib.request.urlopen", self.net), mock.patch("time.sleep")):
+            p.start()
+            self.addCleanup(p.stop)
+        for k in ("TWITTERAPI_IO_KEY", "X_DAY_USD", "X_MONTH_USD"):
+            os.environ.pop(k, None)
+        apify._month.update(ts=time.time(), usage=1.0, cap=100.0, end=NOW + 20 * D)
+        self.con = store.connect(os.path.join(self.d, "kol.db"))
+        self.addCleanup(self.con.close)
+        if self.ON:
+            self.postavi(redoslijed=["apidojo"])
+
+    def postavi(self, **k):
+        c = copy.deepcopy(SHIPPED)
+        for i, v in k.pop("izvori", {}).items():
+            c["izvori"][i].update(v)
+        c.update(k)
+        p = os.path.join(self.d, f"xizvor{time.time_ns()}.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(c, f)
+        m = mock.patch.object(xi, "CONFIG", p)
+        m.start()
+        self.addCleanup(m.stop)
+
+    def platforma(self, *a, **k):
+        x = X(*a, **k)
+        m = mock.patch.object(apify, "_api", x)
+        m.start()
+        self.addCleanup(m.stop)
+        return x
+
+    @contextlib.contextmanager
+    def kasnije(self, s):
+        t = time.time() + s
+        with mock.patch("time.time", return_value=t):
+            yield
+
+    def upit(self, *hs, since=NOW - H):
+        return xi.Upit("(" + " OR ".join(f"from:{h}" for h in hs) + ")", since, None, tuple(hs))
+
+
+class Iskljuceno(Baza):
+    """As shipped: nothing new runs, nothing changes, and the old reserve can not start by itself."""
+    ON = False
+
+    def test_the_shipped_switch_is_off_with_the_owners_proposal_prepared(self):
+        self.assertEqual(SHIPPED["redoslijed"], [])
+        self.assertEqual((SHIPPED["strop_dan_usd"], SHIPPED["strop_mjesec_usd"]), (1.0, 30.0))
+        self.assertEqual((SHIPPED["influencera"], SHIPPED["influenceri_svakih_min"], SHIPPED["makro_racuna"]),
+                         (122, 240, 150))
+        self.assertLessEqual(SHIPPED["dnevno_usd"]["influenceri"], CFG["timeline_twapi"]["dubina_dan_usd"])
+        self.assertFalse(SHIPPED["izvori"]["xquik"]["provjeren"])
+
+    def test_budgets_and_gates_are_as_before(self):
+        self.assertEqual((xbudzet.day_cap(), xbudzet.month_cap()), (5.0, 100.0))
+        with open(apify.CONFIG, encoding="utf-8") as f:
+            self.assertEqual(apify.config(), json.load(f))
+        for job in (None, "discover", "moc"):
+            self.assertFalse(twapi.spremno(job))
+            with mock.patch.dict(os.environ, {"TWITTERAPI_IO_KEY": "x"}):
+                self.assertTrue(twapi.spremno(job))
+        with self.assertRaises(xp.Stoji):
+            xi.search([self.upit("izmisljeni_a")], "influenceri")
+
+    def test_without_the_old_key_the_old_reserve_buys_nothing(self):
+        self.con.execute("INSERT INTO kols (handle, followers, score) VALUES ('izmisljeni_a', 90000, 50)")
+        self.con.execute("INSERT INTO calls (tweet_id, token, handle, ts, kind) VALUES ('1','T','izmisljeni_a',?,'call')",
+                         (NOW - H,))
+        x = self.platforma()
+        with self.assertRaises(apify.BudgetExceeded):
+            collect.timeline(self.con, CFG, now=NOW)
+        self.assertEqual(x.runs, [])
+
+    def test_trial_refuses_without_the_flag(self):
+        x, red = self.platforma(), []
+        with mock.patch.object(xproba, "STATE", os.path.join(self.d, "p.json")):
+            self.assertEqual(xproba.main([], red.append), 2)
+            self.assertEqual(xproba.main(["--samo", "xquik"], red.append), 2)
+        self.assertEqual(x.runs, [])
+        self.assertIn("ništa nije pokrenuto", red[-1])
+        self.assertLess(sum(xproba.najvise_ukupno().values()), 1.0)
+
+    def test_trial_cap_holds_over_runs_and_restarts(self):
+        x = self.platforma([objava(k, "izmisljeni_a", NOW - k) for k in range(1, 400)])
+        n = 0
+        cfg = apify.config()
+        cfg["daily_usd"]["x_proba"] = 50
+        with mock.patch.object(xproba, "STATE", os.path.join(self.d, "p.json")), \
+                mock.patch.object(xbudzet, "DAY_USD", 1e6), mock.patch.object(xbudzet, "MONTH_USD", 1e6), \
+                mock.patch.object(apify, "config", lambda: cfg):
+            with self.assertRaises(xproba.Strop):
+                for n in range(50):
+                    xproba.pokreni("apidojo", xi._ulaz("apidojo", ["from:izmisljeni_a"], 300), 300)
+            self.assertLessEqual(sum(xproba._stanje()), 1.0)
+            with open(xproba.STATE, "w") as f:
+                f.write("{")                                  # a broken record is a used-up trial
+            with self.assertRaises(xproba.Strop):
+                xproba.pokreni("apidojo", {"maxItems": 20}, 20)
+        self.assertEqual(len(x.runs), n)
+        self.assertLessEqual(apify.spent("x_proba"), 1.0)
+        self.assertTrue(all(p["maxTotalChargeUsd"] <= 0.121 for _a, _b, p in x.runs))
+
+    def test_trial_runs_end_to_end_on_a_fake_platform(self):
+        hs = [f"izmisljen{k}" for k in range(20)]
+        tok = "So11111111111111111111111111111111111111112"
+        for k, h in enumerate(hs * 2):
+            self.con.execute("INSERT INTO calls (tweet_id, token, handle, ts, kind, source, match) VALUES (?,?,?,?,'call',"
+                             "'kol_timeline','ca')", (str(k), tok, h, NOW - H))
+        self.con.commit()
+        x, red = self.platforma([objava(100 + k, h, NOW - 1800 - k, likeCount=30) for k, h in enumerate(hs)]), []
+        with mock.patch.object(xproba, "STATE", os.path.join(self.d, "p.json")), \
+                mock.patch.object(store, "DB", os.path.join(self.d, "kol.db")):
+            self.assertEqual(xproba.main([xproba.DOPUSTENJE, "--samo", "apidojo"], red.append), 0)
+            self.assertLess(sum(xproba._stanje()), 1.0)
+        self.assertTrue(any(r.startswith("apidojo 3 pet upita u pokretu: prolaz") for r in red), red)
+        self.assertTrue(any(r.startswith("8 trošak") for r in red))
+        self.assertEqual({p for p, _b, _q in x.runs}, {"/acts/apidojo~tweet-scraper/runs"})
+        self.assertNotIn("x_proba", apify.config()["daily_usd"])
+
+
+class Oblik(Baza):
+    def test_both_answers_give_the_same_posts(self):
+        u = [xi.Upit("q", 0, None, ("izmisljeni_a", "izmisljeni_b", "izmisljeni_c"))]
+        a, ka = xi.slozi("apidojo", fixture("x_apidojo.json"), u, 100)
+        b, kb = xi.slozi("xquik", fixture("x_xquik.json"), u, 100)
+        self.assertEqual((ka, kb, len(a.objave)), (None, None, 4))
+
+        def bez(p):
+            return {**p, "createdAt": collect.tweet_ts(p["createdAt"])}
+        self.assertEqual([bez(p) for p in a.objave], [bez(p) for p in b.objave])
+        self.assertEqual((a.odbaceno, b.odbaceno), (0, 1))                # the one without an author is never guessed
+        c = a.objave[2]
+        self.assertEqual((c["quoted_tweet"]["text"], c["quoted_tweet"]["author"]["userName"]),
+                         ("btc to the moon", "drugi_izmisljeni"))
+        row = fetch.parse(c)
+        self.assertEqual((row["handle"], row["quoted_handle"]), ("Izmisljeni_C", "drugi_izmisljeni"))
+        self.assertTrue(a.objave[1]["isReply"])
+        self.assertIsNone(fetch.parse(a.objave[3]))                       # a repost
+
+    def test_posts_go_to_their_own_account_and_strangers_are_dropped(self):
+        ups = [self.upit("izmisljeni_a"), self.upit("izmisljeni_b")]
+        r, _k = xi.slozi("apidojo", [objava(1, "Izmisljeni_B", NOW - 9), objava(2, "izmisljeni_a", NOW - 9),
+                                     objava(3, "stranac", NOW - 9), objava(1, "izmisljeni_b", NOW - 9)], ups, 100)
+        self.assertEqual([[p["id"] for p in x["objave"]] for x in r.po_upitu], [["2"], ["1"]])
+        self.assertEqual((len(r.objave), r.odbaceno), (2, 1))
+
+    def test_a_changed_shape_is_a_fault_not_an_empty_answer(self):
+        self.platforma([])
+        with mock.patch.object(X, "odgovor", lambda s, b: [{"id": str(k), "tekst": "x"} for k in range(9)]), \
+                self.assertRaises(xp.Stoji):
+            xi.search([self.upit("izmisljeni_a")], "influenceri")
+        self.assertEqual(xp.stanje("apidojo")["razlog"], "oblik")
+
+    def test_queries_fit_and_hold_every_account_once(self):
+        hs = [f"izmisljeni{k:04d}" for k in range(150)]
+        for gr, dod in ((300, ""), (300, xi.makro_dodatak()), (480, xi.makro_dodatak())):
+            ups = xi.upiti(hs + ["?los račun", "izmisljeni0001"], dod, gr)
+            self.assertEqual([h for _q, x in ups for h in x], hs)
+            for q, x in ups:
+                self.assertLessEqual(len(xi._s_vremenom(xi.Upit(q, NOW, NOW, x))), gr)
+                self.assertTrue(q.startswith("(") and len(x) <= 10)
+        with self.assertRaises(ValueError):
+            xi.upiti(hs, fetch.KW_QUERY + " -filter:retweets", 300)
+
+
+class Pauze(Baza):
+    def padne(self, x, vrsta, iznimka=xp.Stoji):
+        with self.assertRaises(iznimka):
+            xi.search([self.upit("izmisljeni_a")], vrsta)
+
+    def test_every_failure_has_its_pause_and_one_try(self):
+        for code, prva, druga in ((410, D, D), (404, D, D), (401, 6 * H, 6 * H), (403, 6 * H, 6 * H), (402, 6 * H, 6 * H),
+                                  (429, 300, 600)):
+            with self.subTest(code):
+                x = self.platforma(code=code)
+                for _k in range(4):
+                    self.padne(x, "influenceri")
+                    self.padne(x, "makro")
+                self.assertEqual(len(x.runs), 1)
+                s = xp.stanje("apidojo")
+                self.assertAlmostEqual(s["until"] - time.time(), prva, delta=5)
+                with self.kasnije(prva + 5):
+                    self.padne(x, "makro")
+                    self.padne(x, "makro")
+                    self.assertAlmostEqual(xp.stanje("apidojo")["until"] - time.time(), druga, delta=5)
+                self.assertEqual(len(x.runs), 2)
+                x.code = None
+                with self.kasnije(prva + druga + 20):
+                    self.assertEqual(xi.search([self.upit("izmisljeni_a")], "makro").objave, [])
+                self.assertEqual((xp.stanje("apidojo"), xi.stoji("makro")), ({}, False))
+
+    def test_three_in_a_row_for_an_outage(self):
+        for kw in ({"code": 503}, {"status": "FAILED"}, {"code": urllib.error.URLError("x")}):
+            with self.subTest(str(kw)):
+                x = self.platforma(**kw)
+                self.padne(x, "makro", RuntimeError)
+                self.padne(x, "makro", RuntimeError)
+                self.padne(x, "makro")
+                self.padne(x, "makro")
+                self.assertEqual(len(x.runs), 3)
+                with xp._brava():
+                    xp._write({})
+
+    def test_a_good_answer_starts_the_count_again(self):
+        x = self.platforma()
+        for _k in range(4):
+            x.code = 500
+            self.padne(x, "makro", RuntimeError)
+            self.padne(x, "makro", RuntimeError)
+            x.code = None
+            xi.search([self.upit("izmisljeni_a")], "makro")
+        self.assertEqual(xp.stanje("apidojo"), {})
+
+    def test_silence_from_many_accounts_is_not_an_answer(self):
+        x = self.platforma()
+        ups = [self.upit(*[f"izmisljen{k}{j}" for j in range(9)], since=NOW - 4 * H) for k in range(5)]
+        for _k in range(2):
+            with self.assertRaises(RuntimeError):
+                xi.search(ups, "influenceri")
+        with self.assertRaises(xp.Stoji):
+            xi.search(ups, "influenceri")
+        self.assertEqual((len(x.runs), xp.stanje("apidojo")["razlog"]), (3, "prazno"))
+
+    def test_no_money_is_not_a_fault(self):
+        x = self.platforma()
+        xbudzet.book("otkrivanje", 0.99, time.time(), "x")
+        with self.assertRaises(xbudzet.Cap):
+            xi.search([self.upit("izmisljeni_a")], "influenceri")
+        with mock.patch.object(xi, "_mjesta", lambda *a: 50), self.assertRaises(apify.BudgetExceeded):
+            xi.search([self.upit("izmisljeni_a")], "influenceri")
+        self.assertEqual((x.runs, xp.stanje("apidojo")), ([], {}))
+
+    def test_the_reserve_takes_only_the_next_request_and_only_when_verified(self):
+        self.postavi(redoslijed=["apidojo", "xquik"])
+        x = self.platforma(code=410)
+        for _k in range(3):
+            self.padne(x, "makro")
+        self.assertEqual(len(x.runs), 1)
+        xp.vrati("apidojo", {"n": 0})
+        self.postavi(redoslijed=["apidojo", "xquik"], izvori={"xquik": {"provjeren": True}})
+        self.padne(x, "makro")
+        x.code = None
+        xi.search([self.upit("izmisljeni_a")], "makro")
+        self.assertEqual([p.split("/")[2] for p, _b, _q in x.runs],
+                         ["apidojo~tweet-scraper"] * 2 + ["xquik~x-tweet-scraper"])
+
+    def test_a_source_deaf_to_time_is_stopped(self):
+        x = self.platforma([objava(k, "izmisljeni_a", NOW - D - k) for k in range(30)], since=False)
+        self.assertEqual(xi.search([self.upit("izmisljeni_a")], "influenceri").objave, [])
+        self.padne(x, "influenceri")
+        self.assertEqual((len(x.runs), xp.stanje("apidojo")["razlog"]), (1, "vrijeme"))
+
+    def test_a_refused_key_is_tried_again_at_the_start(self):
+        x = self.platforma(code=401)
+        self.padne(x, "makro")
+        xp.nakon_pokretanja()
+        self.padne(x, "makro")
+        self.padne(x, "makro")
+        self.assertEqual(len(x.runs), 2)
+
+    def test_the_old_source_is_never_asked_while_the_switch_is_on(self):
+        g = mock.Mock()
+        with mock.patch.dict(os.environ, {"TWITTERAPI_IO_KEY": "x"}):
+            with self.assertRaises(xp.Stoji):
+                xp.zovi(g)
+            with self.assertRaises(xp.Stoji):
+                twapi.user_info(self.con, "izmisljeni_a", now=NOW)
+            self.assertTrue(xapi.ugasen())
+            self.assertFalse(twapi.spremno("discover"))      # not on the list of jobs
+        g.assert_not_called()
+
+    def test_health_names_the_source_without_the_key(self):
+        self.padne(self.platforma(code=402), "makro")
+        self.assertIn("izvor apidojo stoji od", health.x_line())
+        self.assertNotIn("tajni", health.x_line())
+
+
+class Novac(Baza):
+    def test_30_posts_cost_0012_once_and_the_limit_is_sent(self):
+        x = self.platforma([objava(k, "izmisljeni_a", NOW - k) for k in range(30)])
+        for usage in (0, 0.012):
+            x.usage = usage
+            prije = apify.spent("x_influenceri"), xbudzet.state()["today"]
+            r = xi.search([self.upit("izmisljeni_a")], "influenceri", 100)
+            self.assertAlmostEqual(r.usd, 0.012)
+            self.assertAlmostEqual(apify.spent("x_influenceri") - prije[0], 0.012)
+            self.assertAlmostEqual(xbudzet.state()["today"] - prije[1], 0.012)
+        self.assertAlmostEqual(x.runs[0][2]["maxTotalChargeUsd"], 101 * 0.0004)
+        self.assertEqual(self.net.call_count, 0)
+
+    def test_the_lower_limit_wins(self):
+        self.assertEqual((xbudzet.day_cap(), xbudzet.month_cap()), (1.0, 30.0))
+        with mock.patch.dict(os.environ, {"X_DAY_USD": "0.5", "X_MONTH_USD": "60"}):
+            self.assertEqual((xbudzet.day_cap(), xbudzet.month_cap()), (0.5, 30.0))
+        self.postavi(redoslijed=["apidojo"], strop_dan_usd=50, strop_mjesec_usd=500)
+        self.assertEqual((xbudzet.day_cap(), xbudzet.month_cap()), (5.0, 100.0))
+        self.postavi(redoslijed=["apidojo"], strop_dan_usd="abc", strop_mjesec_usd=-1)
+        self.assertEqual((xbudzet.day_cap(), xbudzet.month_cap()), (0.0, 0.0))
+
+    def test_a_day_of_reading_stays_under_one_dollar_and_macro_gets_its_part(self):
+        dan = NOW // D * D
+        x = self.platforma()
+        potroseno = {"influenceri": 0, "makro": 0}
+        broj = [0]
+
+        def odgovor(_s, body):
+            broj[0] += 1
+            return [objava(f"{broj[0]}{k}", "izmisljeni_a", time.time() - 5) for k in range(body["maxItems"])]
+        with mock.patch.object(X, "odgovor", odgovor), \
+                mock.patch.object(apify, "monthly", lambda: (1.0, 100.0)):
+            for sat in range(0, 24):
+                with mock.patch("time.time", return_value=dan + sat * H + 60.0):
+                    for posao in ("influenceri", "makro"):
+                        for _k in range(10):
+                            try:
+                                potroseno[posao] += xi.search([self.upit("izmisljeni_a", since=dan - H)], posao, 300).usd
+                            except (xbudzet.Cap, apify.BudgetExceeded):
+                                break
+        self.assertGreater(len(x.runs), 5)
+        self.assertLessEqual(sum(potroseno.values()), 1.0 + 1e-9)
+        self.assertLessEqual(potroseno["influenceri"], 0.75 + 1e-9)
+        self.assertGreaterEqual(potroseno["makro"], 0.17)       # 150 accounts, about 420 posts
+
+    def test_the_month_limit_stops_reading(self):
+        d1 = time.strftime("%Y-%m-01", time.gmtime(NOW))
+        kraj = time.time() + (2 * D if time.gmtime(NOW).tm_mday == 1 else 0)   # the 1st has no earlier day in its month
+        c = xbudzet.connect()
+        c.execute("INSERT INTO xb_spend VALUES (?,?,?,?,?)", (d1, "pozivi", "x", 30.0, 1))
+        c.commit()
+        c.close()
+        x = self.platforma()
+        with mock.patch("time.time", return_value=kraj), self.assertRaises(xbudzet.Cap):
+            xi.search([self.upit("izmisljeni_a")], "influenceri")
+        self.assertEqual(x.runs, [])
+
+    def test_a_run_we_lost_is_booked_in_full(self):
+        self.platforma(code=TimeoutError())
+        with self.assertRaises(RuntimeError):
+            xi.search([self.upit("izmisljeni_a")], "makro", 100)
+        self.assertAlmostEqual(apify.spent("x_makro"), 101 * 0.0004)
+        self.platforma(code=500)
+        with self.assertRaises(RuntimeError):
+            xi.search([self.upit("izmisljeni_a")], "makro", 100)
+        self.assertAlmostEqual(apify.spent("x_makro"), 101 * 0.0004)     # refused: no run, no cost
+
+    def test_what_the_platform_adds_later_is_booked_once(self):
+        x = self.platforma([objava(1, "izmisljeni_a", NOW - 5)])
+        xi.search([self.upit("izmisljeni_a")], "makro")
+        x.usage = 0.05
+        self.assertEqual(apify.doknjizi(["x_makro"]), 0)                  # too early
+        with self.kasnije(2 * H):
+            self.assertAlmostEqual(apify.doknjizi(["x_makro"]), 0.0496)
+            self.assertEqual(apify.doknjizi(["x_makro"]), 0)
+            self.assertAlmostEqual(apify.spent("x_makro"), 0.05)
+
+    def test_the_key_is_in_the_header_only(self):
+        with mock.patch("urllib.request.urlopen", side_effect=http(500)) as u, self.assertRaises(urllib.error.HTTPError):
+            apify._api("/acts/a~b/runs", {"x": 1}, {"waitForFinish": 1})
+        req = u.call_args[0][0]
+        self.assertNotIn("tajni", req.full_url)
+        self.assertEqual(req.get_header("Authorization"), "Bearer tajni-kljuc")
+
+
+class Krug(Baza):
+    def citaj(self, racuni, now=NOW):
+        spremljeno, oznaceno = [], []
+
+        def spremi(o):
+            spremljeno.extend(p["id"] for p in o)
+            return len(o)
+        r = xi.citaj(self.con, racuni, "influenceri", spremi, lambda hs, o: oznaceno.extend(hs), now=now, log=TIHO)
+        return r, spremljeno, oznaceno
+
+    def test_a_cut_run_loses_nothing_and_buys_nothing_twice(self):
+        self.postavi(redoslijed=["apidojo"], objava_po_pokretu=40, racuna_po_upitu=2)
+        hs = [f"izmisljeni{k}" for k in range(4)]
+        svijet = [objava(1000 * j + k, h, NOW - 60 - 97 * k - j) for j, h in enumerate(hs) for k in range(30)]
+        x = self.platforma(svijet)
+        r, sve, oz = self.citaj([(h, NOW - H) for h in hs])
+        self.assertEqual((oz, r["ostalo"] > 0), (hs, True))
+        self.assertTrue(xi.rupe(self.con, NOW))
+        for k in range(20):
+            r, novo, oz = self.citaj([], NOW + k)
+            self.assertEqual(oz, [])
+            sve += novo
+            if not r["ostalo"]:
+                break
+        self.assertEqual(sorted(set(sve)), sorted(p["id"] for p in svijet if collect.tweet_ts(p["createdAt"]) >= NOW - H))
+        self.assertLessEqual(len(sve) - len(set(sve)), len(x.runs) * 2)       # only the post on the edge of a gap
+        self.assertEqual(xi.rupe(self.con, NOW), [])
+
+    def test_a_failure_marks_nobody(self):
+        x = self.platforma(code=410)
+        r, _s, oz = self.citaj([(f"izmisljeni{k}", NOW - H) for k in range(122)])
+        self.assertEqual((len(x.runs), oz, r["racuna"]), (1, [], 0))
+        self.assertTrue(r["stao"] and r["ostalo"])
+        r, _s, oz = self.citaj([("izmisljeni1", NOW - H)])
+        self.assertEqual((len(x.runs), oz), (1, []))
+
+    def test_missed_posts_are_not_bought_by_themselves(self):
+        self.assertEqual(xi.od_kad(self.con, NOW - 6 * D, NOW), NOW - 6 * H)
+        self.assertEqual(xi.od_kad(self.con, NOW + 4 * H, NOW + 8 * H), NOW + 4 * H - 300)
+        self.assertEqual(xi.od_kad(self.con, NOW, NOW + 9 * D), NOW + 7 * D)
+
+
+class Influenceri(Baza):
+    MINT = "So11111111111111111111111111111111111111112"
+
+    def setUp(self):
+        super().setUp()
+        self.hs = [f"izmisljeni{k:03d}" for k in range(130)]
+        for m in (mock.patch.object(collect, "timeline_handles", lambda *a, **k: list(self.hs)),):
+            m.start()
+            self.addCleanup(m.stop)
+
+    def test_122_accounts_every_4_hours(self):
+        x = self.platforma([objava(900 + k, h, NOW - 60, f"buy {self.MINT}") for k, h in enumerate(self.hs)])
+        self.assertEqual(collect.timeline(self.con, CFG, now=NOW), 122)
+        pitano = [h for _p, b, _q in x.runs for q in b["searchTerms"] for h in re.findall(r"from:(\w+)", q)]
+        self.assertEqual(sorted(pitano), self.hs[:122])
+        self.assertTrue(all("-filter:retweets since_time:" in q for _p, b, _q in x.runs for q in b["searchTerms"]))
+        n = len(x.runs)
+        self.assertLessEqual(n, 3)
+        self.assertEqual(collect.timeline(self.con, CFG, now=NOW + 3 * H), 0)
+        self.assertEqual(len(x.runs), n)
+        collect.timeline(self.con, CFG, now=NOW + 4 * H)
+        self.assertIn(f"since_time:{NOW - 300}", x.runs[n][1]["searchTerms"][0])
+        self.assertEqual(self.con.execute("SELECT DISTINCT source FROM calls").fetchall(), [("kol_timeline",)])
+
+    def test_when_it_stands_nothing_is_marked(self):
+        self.platforma(code=403)
+        for k in range(3):
+            self.assertEqual(collect.timeline(self.con, CFG, now=NOW + k * 1200), 0)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM searches").fetchone()[0], 0)
+
+    def test_other_searches_run_only_when_their_job_is_allowed(self):
+        x = self.platforma([objava(1, "izmisljeni_a", NOW - 60, f"buy {self.MINT}")])
+        cilj = mock.patch.object(discover, "winner_targets", lambda *a, **k: [(self.MINT, NOW - H, NOW)])
+        cilj.start()
+        self.addCleanup(cilj.stop)
+        self.assertEqual((discover.winners(self.con, CFG, now=NOW), len(x.runs)), (0, 0))
+        self.postavi(redoslijed=["apidojo"], poslovi=["influenceri", "makro", "otkrivanje"])
+        self.assertEqual((discover.winners(self.con, CFG, now=NOW), len(x.runs)), (1, 1))
+        self.assertAlmostEqual(twapi.spent(self.con, NOW), 0.0004)
+        self.assertIsNone(self.con.execute("SELECT 1 FROM kv WHERE key LIKE 'twapi:%'").fetchone())
+        self.assertEqual(xbudzet.state(NOW)["jobs"], {"otkrivanje": {"apify_x_otkrivanje": 0.0004}})
+
+
+class Makro(Baza):
+    def setUp(self):
+        super().setUp()
+        self.m = mstore.connect(os.path.join(self.d, "makroinf.db"))
+        self.addCleanup(self.m.close)
+        self.hs = [f"izmisljeni{k:03d}" for k in range(160)]
+        for k, h in enumerate(self.hs):
+            self.m.execute("INSERT INTO accounts (handle, status, regularity, added_ts) VALUES (?,?,?,?)",
+                           (h, "neaktivan" if k == 3 else "aktivan", 8 - k / 100, 1))
+            self.m.execute("INSERT INTO fetch_log VALUES (?, 'zadnjih', 1, 200, NULL, 'x')", (h,))
+        self.m.commit()
+
+    def test_the_150_best_once_in_20_hours(self):
+        x = self.platforma([objava(900 + k, h, NOW - 60) for k, h in enumerate(self.hs)])
+        r = fetch.incremental(self.m, mstore.config(), NOW, log=TIHO)
+        self.assertEqual((r["accounts"], r["new"], r["left"], r["cap"], r["reaktivirano"]), (150, 150, 0, None, 1))
+        self.assertEqual({h for (h,) in self.m.execute("SELECT handle FROM daily_fetch")}, set(self.hs[:150]))
+        n = len(x.runs)
+        self.assertLessEqual(n, 5)
+        self.assertEqual(fetch.incremental(self.m, mstore.config(), NOW + 19 * H, log=TIHO)["accounts"], 0)
+        self.assertEqual(len(x.runs), n)
+        self.assertAlmostEqual(xbudzet.state()["cats"]["ostatak"]["spent"], 150 * 0.0004)
+
+    def test_accounts_nobody_reads_do_not_become_inactive(self):
+        self.m.execute("INSERT INTO tweets (id, handle, ts) VALUES ('1', ?, ?), ('2', ?, ?)",
+                       (self.hs[0], NOW - 40 * D, self.hs[1], NOW - 40 * D))
+        self.m.execute("INSERT INTO daily_fetch VALUES (?, ?, 0)", (self.hs[0], NOW - H))
+        racuni.mark_inactive(self.m, mstore.config(), NOW)
+        st = dict(self.m.execute("SELECT handle, status FROM accounts"))
+        self.assertEqual((st[self.hs[0]], st[self.hs[1]]), ("neaktivan", "aktivan"))
+
+    def test_the_word_list_comparison_counts_what_is_missed(self):
+        for i, (t, macro) in enumerate((("BTC up", 1), ("bitcoin and memes", 0), ("altseason soon", 1), ("gm", 0))):
+            self.m.execute("INSERT INTO tweets (id, handle, ts, text, macro) VALUES (?,?,?,?,?)",
+                           (str(i), "izmisljeni_a", NOW, t, macro))
+        self.m.commit()
+        red = []
+        s = xi.usporedba(os.path.join(self.d, "makroinf.db"), red.append)
+        self.assertEqual((s["sve"], s["duga"], s["propusteno"], s["makro"], s["makro_propusteno"]), (4, 3, 1, 2, 1))
+        self.assertIn("treba proširiti", red[-1])
+
+
+class Jedna(unittest.TestCase):
+    def test_only_the_reader_and_the_trial_name_the_new_tool(self):
+        for base, dirs, files in os.walk(ROOT):
+            dirs[:] = [d for d in dirs if d not in (".git", "tests", "node_modules")]
+            for f in files:
+                if f.endswith(".py") and f not in ("xizvor.py", "xproba.py"):
+                    with open(os.path.join(base, f), encoding="utf-8", errors="replace") as fh:
+                        self.assertNotIn("xquik/x-tweet-scraper", fh.read(), f)
+
+
+if __name__ == "__main__":
+    unittest.main()

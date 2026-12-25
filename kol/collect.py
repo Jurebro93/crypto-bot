@@ -511,7 +511,9 @@ def timeline(con, cfg, run=None, now=None):
     scanner has not seen yet. Handles go in queries of timeline.per_query ("from:a OR from:b ..."), all queries of
     a round in one actor run (the actor takes up to 5); each query only asks for posts since the last round."""
     from hype import apify
-    from kol import twapi
+    from kol import twapi, xizvor
+    if run is None and xizvor.ukljuceno():
+        return timeline_x(con, cfg, now=now)
     if twapi.key() and run is None:
         return timeline_twapi(con, cfg, now=now)
     run = run or apify.run
@@ -536,6 +538,45 @@ def timeline(con, cfg, run=None, now=None):
     for h in handles:
         _searched(con, f"tl:{h}", "timeline_kol", now)
     return n
+
+
+def timeline_x(con, cfg, now=None, log=print):
+    """25.12.: the same accounts through kol/xizvor (shipped off): the first `influencera` of the list that is read in
+    depth, each once in influenceri_svakih_min, only since its own last good read. An account is marked as read only
+    after a good answer; what the budget or a failure left over goes first in the next loop."""
+    from kol import xizvor
+    now = int(now or time.time())
+    if not xizvor.spremno("influenceri"):
+        return 0
+    if xizvor.stoji("influenceri"):
+        log(f"kol influenceri: {xizvor.tekst()}; nijedan račun nije pročitan", flush=True)
+        return 0
+    x = xizvor.config()
+    every = float(x["influenceri_svakih_min"]) * 60 - 600   # the loop comes every 20 min: never a whole loop late
+    zadnji = xizvor._kv(con, "x_krug") or {}
+    if not zadnji.get("ostalo") and now - float(zadnji.get("ts") or 0) < every:
+        return 0
+    st = {}
+    popis = timeline_handles(con, dict(cfg, timeline=dict(cfg["timeline"], **(cfg.get("timeline_twapi") or {}))), now,
+                             stats=st, dubina=True)
+    if st.get("dubina_set") is not None:
+        popis = [h for h in popis if h.lower() in st["dubina_set"]]
+    popis = popis[:int(x["influencera"])]
+    read = {k[3:]: v for k, v in con.execute("SELECT target, last_ts FROM searches WHERE target LIKE 'tl:%'")}
+    due = [(h, xizvor.od_kad(con, read.get(h), now)) for h in popis if now - (read.get(h) or 0) >= every]
+
+    def spremi(objave):
+        return save(con, [c for t in objave for c in calls_from_tweet(t, source="kol_timeline")])
+
+    def oznaci(racuni, _objave):
+        for h in racuni:
+            _searched(con, f"tl:{h}", "timeline_kol", now)
+    r = xizvor.citaj(con, due, "influenceri", spremi, oznaci, "-filter:retweets", now, log=log)
+    xizvor._kv(con, "x_krug", {"ts": now, "ostalo": r["ostalo"]})
+    con.commit()
+    log(f"kol influenceri: pročitano {r['racuna']}/{len(due)} računa na redu (popis {len(popis)}), {r['novih']} novih "
+        f"poziva, {r['usd']:.3f} $" + (f"; {r['stao']}" if r["stao"] else ""), flush=True)
+    return r["novih"]
 
 
 def paced_budget(cfg, now):

@@ -95,7 +95,7 @@ def winner_targets(con, cfg, now=None):
 def winners(con, cfg, get=None, now=None):
     """Search who posted each winner's CA before it rose (twitterapi.io). Returns new calls."""
     from kol import collect, twapi
-    if not twapi.key() and get is None:
+    if not twapi.spremno("discover") and get is None:
         return 0
     ensure(con)
     d = dcfg(cfg)
@@ -104,8 +104,8 @@ def winners(con, cfg, get=None, now=None):
     row = con.execute("SELECT value FROM kv WHERE key = ?", (f"twwin:{day}",)).fetchone()
     mine = float(row[0]) if row else 0.0
     n = 0
-    if twapi.stoji():   # 25.12.: said once, nothing is marked as searched
-        print(f"kol winners: {twapi.xprekid.tekst()}", flush=True)
+    if twapi.stoji("discover"):   # 25.12.: said once, nothing is marked as searched
+        print(f"kol winners: {twapi.tekst('discover')}", flush=True)
         return 0
     for tok, since, until in winner_targets(con, cfg, now)[:d["win_per_run"]]:
         left = min(d["winners_usd"] - mine, disc_left(con, cfg, now))

@@ -25,6 +25,7 @@ import calendar
 import re
 import time
 
+from kol import xizvor
 from makroinf import racuni, store, xapi
 
 KEYWORDS = ("btc", "bitcoin", "eth", "ethereum", "sol", "solana", "alts", "altcoins", "altseason", "memes", "memecoins",
@@ -258,6 +259,8 @@ def incremental(con, c, now=None, get=None, log=print, deadline=None, ph=None, h
     goes in the next round. Returns {"accounts", "new", "left", "cap", "reaktivirano"}."""
     now = int(now or time.time())
     out = {"accounts": 0, "new": 0, "left": 0, "cap": None, "reaktivirano": 0}
+    if get is None and xizvor.ukljuceno():
+        return _incremental_x(con, c, now, log, deadline, handles, out)
     if not xapi.has_key(get):
         out["cap"] = "nema ključa"
         return out
@@ -295,6 +298,45 @@ def incremental(con, c, now=None, get=None, log=print, deadline=None, ph=None, h
         out["accounts"] += 1
         out["new"] += new
         con.commit()
+    return out
+
+
+def _incremental_x(con, c, now, log, deadline, handles, out):
+    """25.12.: the day's macro posts through kol/xizvor (shipped off): the best makro_racuna accounts, several in one
+    query with the short word list (kw_pass stays whole). Read since the account's last good fetch, not since its newest
+    post: a quiet account would pull the window of its whole query back."""
+    if xapi.stopped(c) or not xizvor.spremno("makro"):
+        out["cap"] = "nema ključa"
+        return out
+    x = xizvor.config()
+    last = dict(store.q(con, "SELECT handle, ts FROM daily_fetch"))
+    started = {h for (h,) in store.q(con, "SELECT handle FROM fetch_log WHERE unit = 'zadnjih'")}
+    rows = handles if handles is not None else racuni.by_regularity(con, ("aktivan", "neaktivan"))
+    rows = [(h, st) for h, st in rows if h in started][:int(x["makro_racuna"])]
+    every = float(x["makro_svakih_h"]) * 3600
+    due = [(h, xizvor.od_kad(con, last.get(h), now)) for h, _st in rows if now - int(last.get(h) or 0) >= every]
+    neaktivni = {h for h, st in rows if st == "neaktivan"}
+
+    def spremi(objave):
+        return save(con, [parse(t) for t in objave], "dnevno", now)
+
+    def oznaci(hs, objave):
+        n = {}
+        for t in objave:
+            k = t["author"]["userName"].lower()
+            n[k] = n.get(k, 0) + 1
+        for h in hs:
+            con.execute("INSERT OR REPLACE INTO daily_fetch VALUES (?,?,?)", (h, now, n.get(h.lower(), 0)))
+            if h in neaktivni and n.get(h.lower()):
+                con.execute("UPDATE accounts SET status = 'aktivan', why = 'opet objavljuje' WHERE handle = ? AND "
+                            "status = 'neaktivan'", (h,))
+                out["reaktivirano"] += 1
+    r = xizvor.citaj(con, due, "makro", spremi, oznaci, xizvor.makro_dodatak(), now, deadline,
+                     lambda m: log(store.PREFIX + m))
+    out.update(accounts=r["racuna"], new=r["novih"], left=r["ostalo"], cap=r["stao"])
+    if r["racuna"] or r["novih"]:
+        log(store.PREFIX + f"dnevni dohvat: {r['racuna']}/{len(due)} računa na redu, {r['novih']} novih objava, "
+                           f"{r['usd']:.3f} $" + (f"; {r['stao']}" if r["stao"] else ""))
     return out
 
 

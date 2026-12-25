@@ -84,7 +84,7 @@ def candidates(calls, buys, after_s):
 def search(con, cfg, get=None, now=None, wallets=None, wpath=None, log=print):
     """One round. Returns the number of new calls saved."""
     from kol import collect, twapi
-    if not twapi.key() and get is None:
+    if not twapi.spremno("novcanici") and get is None:
         return 0
     ensure(con)
     c = config(cfg)
