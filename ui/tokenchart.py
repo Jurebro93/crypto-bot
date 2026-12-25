@@ -146,5 +146,5 @@ def dnevni_html(mint, sym="", hist=None, now=None, band=None, marks=None, buys=N
 
 
 # the page language picks one of the two charts (html lang=en once ui/i18n has translated the page)
-CSS = ("<style>.tc{margin:0}.tc .gf{margin:0}.tc-en{display:none}html[lang=en] .tc .tc-en{display:block}"
+CSS = ("<style>.tc{margin:12px 0 0}.tc .gf{margin:0}.tc-en{display:none}html[lang=en] .tc .tc-en{display:block}"
        "html[lang=en] .tc .tc-hr{display:none}</style>")
