@@ -341,7 +341,11 @@ def order(tokens, prio=None, real=False):
     p = cached() if prio is None else prio
     idx = {t: i for i, t in enumerate(tokens)}
     key = real_score if real else (lambda r: r["score"])
-    return sorted(tokens, key=lambda t: (0, -key(p[t])) if t in p else (1, idx[t]))
+    out = sorted(tokens, key=lambda t: (0, -key(p[t])) if t in p else (1, idx[t]))
+    if real:
+        return out
+    from ml import shadow as ml_shadow
+    return ml_shadow.order(out, time.time())      # 25.12.: `out` itself unless the owner set ML_OCJENA=1
 
 
 def meta(tok, prio=None):
