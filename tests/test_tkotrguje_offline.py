@@ -545,7 +545,7 @@ class Stranice(SaBazama):
 
 class Odvojeno(unittest.TestCase):
     SMIJE = {"kvaliteta/tkotrguje.py", "ui/tkotrgujestr.py", "veliki/provjera.py", "run_sched.py", "critic/deep.py", "scripts/seed_tkotrguje.py",
-             "tests/test_tkotrguje_offline.py"}
+             "tests/test_tkotrguje_offline.py", "tests/test_znacajke_spoj_offline.py"}
     STRANICE = {"ui/tkotrgujestr.py", "ui/tokens.py", "ui/pages.py", "ui/tokenprovjere.py", "tests/test_tkotrguje_offline.py"}
 
     def test_the_repository(self):
