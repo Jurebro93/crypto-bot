@@ -1361,6 +1361,31 @@ def _age_txt(ms):
     return f"{int(d // 3600)} h" if d < 2 * 86400 else f"{int(d // 86400)} d"
 
 
+def _starost(mint, view=None, pair=None, now=None):
+    """(label, text) of the age row of "Tržište", (label, None) when nothing is known. 25.12.: the row said the age of
+    whichever pool the live pair was (1130 d, an hour later 950 d) beside "Dob 1130 dana" of the same page. Now it is
+    the token's age: the number of the page's own statistics, else the oldest date the token databases hold; the live
+    pair's date only for a token none of them knows, and then it is called what it is, the pool's age."""
+    now = now or time.time()
+    m = ((((view or {}).get("pd") or (None, None, {}))[2] or {}).get("m") or {})
+    if m.get("age_d") is not None:
+        d = float(m["age_d"])
+        return "Starost", f"{int(d * 24)} h" if d < 2 else f"{int(d)} d"
+    ts = []
+    try:
+        from ui import midcaplist
+        p = midcaplist.paths()
+        for db, sql in (("midcap", "SELECT created_ts FROM tokens WHERE mint=?"),
+                        ("kol", "SELECT created_ts FROM tokens WHERE token=?")):
+            ts += [r["created_ts"] for r in (data.q(p[db], sql, (mint,)) if p.get(db) else ()) if r.get("created_ts")]
+    except Exception:  # noqa: BLE001 - the row then falls back to the pool's date
+        pass
+    ts = [t for t in ts if 0 < t <= now]
+    if ts:
+        return "Starost", _age_txt(min(ts) * 1000)
+    return "Starost poola", _age_txt((pair or {}).get("pairCreatedAt"))
+
+
 def _token_status(mint):
     """The token's hype/tokenstatus row by its key (the page used to read the whole table for one row)."""
     rows = data.q(data.HYPE_DB, "SELECT * FROM token_status WHERE token=?", (mint,))
@@ -1386,7 +1411,7 @@ def _token_links(mint, url=None, dead=False):
     return " · ".join(out)
 
 
-def _market_html(pair, st, top, rug, det, pl, url, view=None):
+def _market_html(pair, st, top, rug, det, pl, url, view=None, mint=""):
     """Tržište (like DexScreener): 5 min, 1 h, 6 h, 24 h in one strip, then price, liquidity, volume, buys / sells,
     holders, top 10, age and where it trades. Live pair first (DexScreener, 60 s cache), then what the bases know.
     view (8.12., zapis/): ui/tokenstranica.app_view of a token with a stored record: its ONE liquidity and ONE holder
@@ -1432,7 +1457,7 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None):
            (f'{R.num(last.get("buys_h1"))} / {R.num(last.get("sells_h1"))}' if last.get("buys_h1") is not None else None)),
           hold_row,
           ("Top 10 holdera", R.pct(t10, sign=False) if t10 is not None else None),
-          ("Starost", _age_txt((pair or {}).get("pairCreatedAt"))),
+          _starost(mint, view, pair),
           ("Bondan", None if not dex else ("ne, još na krivulji" if dex == "pumpfun" else f"da, {DEX_NAME.get(dex, dex)}"))]
     kv = [(k, v) for k, v in kv if v and v != R.DASH and v != "– / –"]
     if kv:
@@ -1900,10 +1925,17 @@ def token(mint, qs):
     actions += _tpv.CSS + _tpv.dvojnik_mjesto(mint, ((pair or {}).get("baseToken") or {}).get("symbol"),
                                               (pair or {}).get("marketCap") or (pair or {}).get("fdv"))
     chart = tokenchart.chart_html(mint, sym or "", now)
+    if not chart:   # 25.12.: the daily closes the public page draws (read above with the page's data)
+        try:
+            hist = (((tview or {}).get("pd") or (None, None, {}))[2] or {}).get("hist")
+            chart = tokenchart.dnevni_html(mint, sym or "", hist, now, band=None if nezdrav else lambda lang: (
+                _tsv.raspon_info(mint, lang, now=now) or {}).get("band"))
+        except Exception as e:  # noqa: BLE001 - the page then says that there is no chart
+            print(f"graf: {type(e).__name__}: {e}"[:200])
     if chart:
         b.append(f'<div class="tkp-g2 a"><div>{chart}</div><div>{panel}{actions}</div></div>')
     else:
-        b.append(panel + actions)
+        b.append(tokenchart.NEMA + panel + actions)
     # 9.12. (revizija 7.12., prijedlog 6): the same two screens as the public token page. First screen: the header (name,
     # market cap, 24 h), the chart (ui/graf through ui/tokenchart) next to the verdict and the buttons (unchanged), then
     # Tržište with the price, liquidity and volume once. Second screen: the tiles Raspon, Novčanici, Provjera ruga.
@@ -1914,7 +1946,7 @@ def token(mint, qs):
     # 25.12. (ui/tkotrgujestr): who trades it, for the same tokens as the quality score, app only
     from ui import tkotrgujestr as _tko
     tko, tko_n = _tko.blok(mint, now) if tracked and not nezdrav and not vrata_kod and not locked and not why_bad else ("", False)
-    b.append('<section class="tkp-mk">' + _market_html(pair, st, top, rug, det, pl, url, tview)
+    b.append('<section class="tkp-mk">' + _market_html(pair, st, top, rug, det, pl, url, tview, mint)
              # 22.12. (ui/tokenprovjere): does the trading look real
              + _tpv.promet_html(mint, pair, top, rug, now, udio=tko_n)
              # 25.12.: what $100 became in similar memes at Bitcoin's last new highs; the cost is a small line under it

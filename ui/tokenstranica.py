@@ -86,7 +86,7 @@ L = {
         int_h="What the numbers say", int_note="Plain-language reading of the numbers above, by fixed rules. Not "
                                                "advice.", risks_h="Risks",
         op_h="Opinion", op_none="No AI opinion yet: it is written once a day for tokens with enough data.",
-        op_date="Written {d} from that day's numbers by {model}.",
+        op_date="Written {d} from that day's numbers.",
         calls_h="Who called it", calls_note="Influencer and Telegram calls older than 24 hours and what the price did "
         "after them. Clean calls only: measured, not posted after the price had already doubled, not found through "
         "searches for winners, no bot accounts.",
@@ -182,7 +182,7 @@ L = {
         int_h="Što kažu brojke", int_note="Čitanje brojki iznad jednostavnim riječima, po stalnim pravilima. Nije "
                                           "savjet.", risks_h="Rizici",
         op_h="Mišljenje", op_none="Još nema mišljenja AI-ja: piše se jednom dnevno za tokene s dovoljno podataka.",
-        op_date="Napisano {d} iz brojki tog dana, model {model}.",
+        op_date="Napisano {d} iz brojki tog dana.",
         calls_h="Tko ga je zvao", calls_note="Pozivi influencera i Telegram kanala stariji od 24 sata i što je cijena "
         "napravila nakon njih. Samo čisti pozivi: izmjereni, ne nakon što se cijena već udvostručila, ne nađeni preko "
         "pretrage pobjednika, bez bot računa.",
@@ -318,6 +318,45 @@ def _op(S, con, mint):
 def _op_clean(o):
     """True when an opinion's text and risks carry no internal field name."""
     return not any(RAW_KEY.search(str(x or "")) for x in [o.get("text")] + list(o.get("risks") or []))
+
+
+# 25.12. (owner: "take prices, 24 h change, market value and the model's name out of the AI opinion"): the opinion is
+# written once a day and stood under live numbers ("+4.1 %" beside a tile that said -1.9 %). New opinions are no longer
+# given these figures (podaci.basis); a stored one loses the sentences that quote them when it is shown.
+_VRIJEDNOST = re.compile(r"market[- ]?cap|market value|valuation|fully diluted|\bFDV\b|tržišn\w+ (vrijednost|kapitalizacij)|"
+                         r"kapitalizacij|razrijeđen\w+ vrijednost", re.I)
+_CIJENA = re.compile(r"\b(price|cijen\w+)\b[^.;]{0,25}\$\s?\d|\b(price|cijen\w+)\b[^.;]{0,25}\d\s?\$|\$\s?0[.,]\d|\b0[.,]\d+\s?\$", re.I)
+_POSTO = re.compile(r"\d\s?%")
+_PREDZNAK = re.compile(r"(?<![\w\d])[+\-−–]\s?\d+(?:[.,]\d+)?\s?%")
+_POMAK = re.compile(r"\b(up|down|rose|risen|rising|fell|fallen|falling|gain\w*|los[st]\w*|declin\w*|drop\w*|climb\w*|chang\w*|"
+                    r"increas\w*|decreas\w*|slid|slipp\w*|higher|lower|move[ds]?|return\w*|poras\w*|rast\w*|naras\w*|pad\w*|"
+                    r"pao|pala|palo|skoči\w*|promjen\w*|promijeni\w*|dobi\w*|izgubi\w*|viš[aeiu]|niž[aeiu]|minus\w*|plus\w*)\b", re.I)
+_ROK = re.compile(r"\b(7|seven|sedam|30|thirty|trideset|90|ninety|devedeset)[- ]?(d\b|day|dan|dnevn)|\b(week|month|tjed\w+|mjesec\w*)\b", re.I)
+_ROK24 = re.compile(r"\b24[- ]?(h\b|hour|sat)|\b(past|last) day\b|\bzadnj\w+ dan\b", re.I)
+_POZIV = re.compile(r"\bcall|\bpoziv", re.I)
+
+
+def _dnevna(s):
+    """True for a sentence that quotes a price, a market value or a price change of the day it was written. A measured
+    result of influencer calls ("+3 % after 24 hours") is no such change."""
+    if _VRIJEDNOST.search(s) or _CIJENA.search(s):
+        return True
+    if not _POSTO.search(s) or not (_POMAK.search(s) or _PREDZNAK.search(s)):
+        return False
+    return bool(_ROK.search(s) or (_ROK24.search(s) and not _POZIV.search(s)))
+
+
+def bez_dnevnih(o):
+    """An opinion {"text", "risks"} without the sentences, the clauses after a semicolon and the risks that quote the
+    day's price numbers."""
+    rec = []
+    for x in re.split(r"(?<=[.!?])\s+(?=[A-ZČĆĐŠŽ$„\"“])", str(o.get("text") or "").strip()):
+        kraj = x[-1:] if x[-1:] in ".!?" else ""
+        dio = [c for c in re.split(r";\s+", x[:-1] if kraj else x) if c.strip() and not _dnevna(c)]
+        if dio:
+            y = "; ".join(dio)
+            rec.append(y[0].upper() + y[1:] + kraj)
+    return dict(o, text=" ".join(rec), risks=[r for r in o.get("risks") or [] if not _dnevna(str(r))])
 
 
 def _fb(mint, user=None, mod=False):
@@ -497,15 +536,14 @@ def opinion_html(op, d, lang, private=False):
     if not d.get("enough"):
         return ""
     head = f"<h2 class=s>{t['op_h']}</h2>"
-    if not op or not op.get(lang) or not _op_clean(op[lang]):
+    o = bez_dnevnih(op[lang]) if op and op.get(lang) and _op_clean(op[lang]) else None
+    if not o or not o.get("text"):
         return head + f"<p class=mut>{t['op_none']}</p>"
-    o = op[lang]
     tn = " translate=no" if private else ""
     risks = "".join(f"<li>{esc(r)}</li>" for r in o.get("risks") or [])
-    model = re.sub(r"[^a-z0-9.\-]", "", str(op.get("model") or "").lower())[:30] or "AI"
     return (head + f"<div class=tpo><span class=tpl>{AI_LABEL[lang]}</span><p{tn}>{esc(o.get('text'))}</p>"
             + (f"<ul{tn}>{risks}</ul>" if risks else "")
-            + f"<p class=mut style='font-size:13px'>{t['op_date'].format(d=_day(op.get('ts')), model=esc(model))}</p></div>")
+            + f"<p class=mut style='font-size:13px'>{t['op_date'].format(d=_day(op.get('ts')))}</p></div>")
 
 
 def _who(c, lang, known=None):
@@ -920,9 +958,10 @@ TK_JS = ("<script>(()=>{const d=document.getElementById('more');if(!d)return;con
 
 
 def promjena(px, days, now=None):
-    """The change in percent of a daily close series [(ts, close)] over the last `days` days, measured as the page's
-    chart measures that range tab (ui/graf: the closes newer than `days` days before the last one, first to last), so
-    the verdict and the chart's caption right under it give the same number. None unless the series reaches back that
+    """The change in percent of a daily close series [(ts, close)] over the last `days` days: from the close `days`
+    days before the last one to the last one. 25.12.: the ONE rule of the page (tokenstranice/podaci._ago, the
+    statistics' row); it used to start a day later, so one page said -15 % and -9 % for the same 30 days. The chart's
+    range tab (ui/graf "from_close") and the sentences of ui/bogatije start at the same close. None unless the series reaches back that
     far (a close at least `days` before the last one, no older than 3 days more). now: a series that ended more than
     two days before it says nothing about "the last days" (None)."""
     pts = sorted((int(a), float(b)) for a, b in (tuple(x)[:2] for x in px or []) if b)
@@ -932,8 +971,7 @@ def promjena(px, days, now=None):
     old = [p for p in pts if p[0] <= t]
     if not old or old[-1][0] < t - 3 * 86400:
         return None
-    first = next(p for p in pts if p[0] > t)
-    return (pts[-1][1] / first[1] - 1) * 100
+    return (pts[-1][1] / old[-1][1] - 1) * 100
 
 
 def _pct_txt(x, lang, nd=0):

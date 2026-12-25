@@ -49,6 +49,8 @@ OPTS (all optional):
                            its own series; a tab without "series" shows `series` (windowed by its "days").
     "default": key         the tab shown first (ranges have the keys "1d", "7d" ...); otherwise the first one
     "ymin", "ymax"         fix an end of the main axis (an index that lives on 0..100)
+    "from_close": True     for daily closes: a range tab starts at the close N days before (not at the first one after
+                           it), so the change in its caption is over N days, the same as in the text beside the chart
     "now": ts              the moment the range windows are counted back from (default, and at least: the newest
                            point). Pass the real time and a token whose candles stopped loses its "1D" tab.
     "empty": text          shown in the frame when there is no data; without it html() returns ""
@@ -750,7 +752,7 @@ class _Geo:
 
 
 class _View:
-    def __init__(self, series, lang, days=None, now=None, ymin=None, ymax=None, cache=None):
+    def __init__(self, series, lang, days=None, now=None, ymin=None, ymax=None, cache=None, from_close=False):
         self.lang, self.t, self.ok = lang, T[lang], False
         cache = {} if cache is None else cache
         todo = [(KINDS[s.get("kind")], s) for s in series or () if isinstance(s, dict) and s.get("kind") in KINDS]
@@ -775,6 +777,9 @@ class _View:
             return
         if days:
             t_from = max(now or newest, newest) - days * DAY
+            if from_close:     # daily closes: the view starts AT the close N days back, so its change is over N days
+                base = max((r[0] for k in points for r in k.rows if t_from - 3 * DAY <= r[0] <= t_from), default=None)
+                t_from = t_from if base is None else base - 1
             for k in kinds:
                 k.window(t_from)
         self.n_raw = max((len(k.rows) for k in points), default=0)
@@ -938,7 +943,8 @@ def html(cid, series, opts=None, lang="en"):
     views, cache = [], {}
     for key, label, long_, ser, days, tnote, ymin, ymax, auto in _tabs(series, o, t):
         try:
-            v = _View(ser, lang, days=days, now=_t(o.get("now")), ymin=ymin, ymax=ymax, cache=cache)
+            v = _View(ser, lang, days=days, now=_t(o.get("now")), ymin=ymin, ymax=ymax, cache=cache,
+                      from_close=bool(o.get("from_close")))
             body = v.html(title, tnote) if v.ok and not (auto and v.n_raw < MIN_RANGE_POINTS) else ""
         except Exception:  # noqa: BLE001 - a tab that cannot be drawn is left out; the page never shows an error
             body = ""

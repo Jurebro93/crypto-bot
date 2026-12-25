@@ -47,6 +47,8 @@ Rules:
 - No price targets, no prediction of the future price, no instruction or suggestion to buy, sell or hold, no
   "not financial advice" line (the page adds its own label), no links, no wallet or contract addresses, no emojis,
   no hype words.
+- Never state the current price, the market value or how much the price changed over any number of days: the page
+  shows those live next to your text, and yours would be a day old.
 - Do not invent anything that is not in the input (team, roadmap, news, partnerships, listings).
 - Shares are fractions (0.42 = 42 %), *_pct values are percent.
 Write the same opinion twice: opinion_en in plain English and opinion_hr in natural Croatian (decimal comma), 3 to 5

@@ -105,6 +105,46 @@ def chart_html(mint, sym="", now=None, pts=None, marks=None, buys=None):
             f'<div class="tc-en" lang=en translate=no>{out["en"]}</div></div>' + graf.assets())
 
 
+NEMA = '<p class="ms-hint tc-nema">Graf još nemamo za ovaj token.</p>'
+
+
+def dnevni_html(mint, sym="", hist=None, now=None, band=None, marks=None, buys=None):
+    """The chart from the stored daily closes, for a token whose 7-day series is empty (25.12., design check, item 6:
+    the 20-minute readings exist only for tokens the scanner follows, so WIF, BOME and most midcaps had no chart in the
+    app while their public page drew one). The same chart as there (ui/bogatije.chart: price, volume, tabs 7 to 180
+    days, its source line) from the same closes; hist: the page data's "hist" ({"px", "vol"}), already read by the
+    page. band(lang): the range band(s). "" without closes, or when they end days ago (the public page's rule too)."""
+    from ui import bogatije as B, graf
+    now = now or time.time()
+    px = [tuple(x) for x in (hist or {}).get("px") or [] if x and x[1]]
+    if len(px) < 2 or now - px[-1][0] > B.STALE_DAYS * 86400:
+        return ""
+    vol = [tuple(x) for x in (hist or {}).get("vol") or []]
+    t0 = px[0][0]
+    if marks is None:
+        marks = calls(mint)
+    if buys is None:
+        try:
+            from ui import tokenstranica
+            buys = tokenstranica.oznake_kupnji(mint, now=now)
+        except Exception:  # noqa: BLE001 - the chart is then drawn without them
+            buys = []
+    mk = sorted([(int(ts_), "call", 1, _who(hnd)) for ts_, hnd, _m0 in marks or () if ts_ and t0 <= ts_ <= now]
+                + [tuple(x) for x in buys or () if x and t0 <= x[0] <= now], key=lambda x: x[0])
+    out = {}
+    for lang in ("hr", "en"):
+        try:
+            pojas = band(lang) if band else None
+        except Exception:  # noqa: BLE001 - the range is an extra
+            pojas = None
+        # daily volume comes only with the stored GeckoTerminal candles (as on the public page): the line then says so
+        out[lang] = B.chart(f"td-{lang}", sym, {"px": px, "vol": vol, "marks": mk, "band": pojas, "gt": bool(vol)}, lang)
+    if not out["hr"]:
+        return ""
+    return (f'<div class="tc" id="tc"><div class="tc-hr" lang=hr translate=no>{out["hr"]}</div>'
+            f'<div class="tc-en" lang=en translate=no>{out["en"]}</div></div>' + graf.assets())
+
+
 # the page language picks one of the two charts (html lang=en once ui/i18n has translated the page)
 CSS = ("<style>.tc{margin:0}.tc .gf{margin:0}.tc-en{display:none}html[lang=en] .tc .tc-en{display:block}"
        "html[lang=en] .tc .tc-hr{display:none}</style>")

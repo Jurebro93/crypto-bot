@@ -1231,7 +1231,7 @@ def basis(d):
     d = bez_starog_raspona(sane(d))   # 8.12. (prijedlog 5): the opinion never quotes a second range or bare bounces
     nw, m, rg, cs, h = d.get("now") or {}, d.get("m") or {}, d.get("range") or {}, (d.get("calls") or {}).get("stats") \
         or {}, d.get("holders") or {}
-    ch, ins = d.get("chg") or {}, d.get("ins") or {}
+    ins = d.get("ins") or {}
     f = []
 
     def usd(x):
@@ -1243,11 +1243,8 @@ def basis(d):
     def sh(x):
         return TU.share(x, "en")
 
-    if nw.get("mcap"):
-        f.append(f"Market cap: {usd(nw['mcap'])}.")
-    elif nw.get("mcap_kind") == "fdv" and nw.get("fdv"):   # 8.12. (zapis/): never an FDV under the name market cap
-        f.append(f"Fully diluted value: {usd(nw['fdv'])}. Its market cap is not known, so do not call this figure a "
-                 f"market cap.")
+    # 25.12. (owner): no price, market value or price change: the opinion is written once a day and stands under live
+    # numbers, so it quoted "+4.1 %" beside a tile that said -1.9 %
     if nw.get("liq"):
         if liq_kind(nw) == "all":
             f.append(f"Liquidity across all its pools (Jupiter's figure): {usd(nw['liq'])}.")
@@ -1258,11 +1255,6 @@ def basis(d):
         lk, vk = liq_kind(nw), nw.get("vol24_kind") or liq_kind(nw)
         where = "" if vk == "all" else " in that pool" if lk == "pool" else " in the one pool we read"
         f.append(f"Traded in the last 24 hours{where}: {usd(nw['vol24'])}.")
-    moves = [f"{pc(v, 1, True)} in {lab}" for v, lab in ((nw.get("chg24"), "24 hours"), (ch.get("7d"), "7 days"),
-                                                          (ch.get("30d"), "30 days"), (ch.get("90d"), "90 days"))
-             if v is not None]
-    if moves:
-        f.append("Price change: " + ", ".join(moves) + ".")
     if d.get("days"):
         f.append(f"Days of daily price history we hold: {d['days']}.")
     if m.get("age_d") is not None:

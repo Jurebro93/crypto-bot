@@ -435,7 +435,8 @@ class OldRangeGone(Base):
 
     def test_owner_zone_section_byte_identical(self):
         """ui/tokenstranica._ours_html ("Naša zona ulaza i tradeovi", the state of the daily trading rule): the exact
-        output of the base commit for four inputs."""
+        output of the base commit for four inputs, since 25.12. inside one element that run_ui cuts out of every copy
+        but the owner's and the admins'."""
         cases = [
             ({"ours": {"zone": {"ok": True, "lo": 0.0102, "hi": 0.0131, "s_hi": 0.011, "width": 0.284},
                        "trades": [{"ts": 1765000000, "what": "demo kupnja", "status": "zatvoreno", "ret": 0.123,
@@ -455,7 +456,7 @@ class OldRangeGone(Base):
             ({}, '<h2>Naša zona ulaza i tradeovi</h2><p class=mut>Još nismo trgovali ovim tokenom.</p>'),
         ]
         for d, want in cases:
-            self.assertEqual(tokenstranica._ours_html(d), want)
+            self.assertEqual(tokenstranica._ours_html(d), f"<section class=adm-only>{want}</section>")
 
 
 # ---------- the band data for the chart ------------------------------------------------------------------------------
