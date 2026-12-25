@@ -127,6 +127,10 @@ def seed(paths, n=500, n_pumps=20, empty=False, now=None, paused=True):
                     icon.execute("INSERT OR REPLACE INTO i2_part (eid, wallet, owner, buy_ts, sol_in, n_sells, sol_out, "
                                  "first_sell_ts, bought_before, sold_into, lead_s, src) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                                  (eid, w, o, t0 - 3600, 2.0, 1, 5.0, t0 + H, 1, 1, 3600, "helius"))
+                    # 25.12.: the trades behind it, without them a result is not known (insajderi/rezultat.py)
+                    icon.executemany("INSERT OR REPLACE INTO i2_trades (mint, wallet, sig, ts, side, sol, tokens) VALUES "
+                                     "(?,?,?,?,?,?,1e6)", [(m, w, f"{eid}:{o}:buy", t0 - 3600, "buy", 2.0),
+                                                           (m, w, f"{eid}:{o}:sell", t0 + H, "sell", 5.0)])
             out["pumps"].append((eid, m, t0, px, tier))
     icon.commit()
     icon.close()
