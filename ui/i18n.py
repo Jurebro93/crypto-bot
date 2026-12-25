@@ -312,7 +312,7 @@ def _walk(page):
             flush_all()
             continue
         name, attrs = k[1], k[2]
-        if kind == "o" and any(a in attrs for a in ATTRS):
+        if kind == "o" and any(a in attrs for a in ATTRS) and " data-ime" not in attrs:   # 25.12.: a token's name, not ours
             out[i] = _attr_sub(toks[i])
         if kind == "o" and (name in SKIP or re.search(r"translate\s*=\s*[\"']?no", attrs)):
             if name in OPAQUE or name in FORMAT:   # inline and left as it is: a placeholder inside the sentence

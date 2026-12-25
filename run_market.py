@@ -1,7 +1,8 @@
 """Trading volume in the trenches per platform (pump.fun, LaunchLab/bonk.fun, Meteora DBC…), trading terminals
 (Axiom, GMGN, Photon…) and the whole Solana DEX market, plus the market regime the scoring can use.
 
-    python3 run_market.py collect          # one reading: hourly 24 h snapshot, daily history, SOL price, regime
+    python3 run_market.py collect          # one reading: hourly 24 h snapshot, daily history, SOL price, regime;
+                                           # then 25.12. one pass of token names for the app (imenik/posao.py)
     python3 run_market.py loop --every 60  # collect every N minutes (start.sh runs this on the server)
     python3 run_market.py report           # platforms, trend, regime and the hypothesis check
     python3 run_market.py trziste          # 20.11.: BTC colour, Fear & Greed, meme volume vs the tokens (analysis only)
@@ -118,7 +119,12 @@ def main(argv=None):
     t.add_argument("--offline", action="store_true", help="no network: only the stored data")
     t.add_argument("--no-council", action="store_true", help="never submit the council proposal")
     a = p.parse_args(argv)
-    {"collect": cmd_collect, "loop": cmd_loop, "report": cmd_report, "trziste": cmd_trziste}[a.cmd](a)
+    try:
+        {"collect": cmd_collect, "loop": cmd_loop, "report": cmd_report, "trziste": cmd_trziste}[a.cmd](a)
+    finally:
+        if a.cmd == "collect":   # 25.12. (vlasnik): names and icons of the tokens on the wallet pages (imenik/); never raises
+            from imenik import posao
+            posao.prolaz()
 
 
 if __name__ == "__main__":

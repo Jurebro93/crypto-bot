@@ -53,6 +53,7 @@ SCHEMA_TTL_S = 24 * 3600
 DENY_DBS = {"analytics.db",   # the public site's visitors
             "ocjena.db",      # 25.12.: nothing that may propose or decide trades reads the quality score
             "objave.db",      # 25.12.: nor the post drafts (objave/)
+            "imena.db",       # nor strangers' token names (imenik/)
             "tkotrguje.db"}   # nor who trades a token (kvaliteta/tkotrguje.py)
 DENY_TABLES = {"settings", "invites", "access_requests", "ap_chat", "ap_chat_votes", "members", "profiles",
                "live_state", "site_log", "critic_kv", "sqlite_master", "sqlite_schema", "sqlite_sequence"}

@@ -17,6 +17,7 @@ Only https on port 443 (certificate checked), never a private address, at most M
 deploy_wait.py serves the cached files (or the placeholder) during a deploy without fetching anything (cached()).
 """
 import hashlib
+import http.client
 import io
 import ipaddress
 import json
@@ -161,7 +162,29 @@ class _CheckRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_opener = urllib.request.build_opener(_CheckRedirects)
+def _spoji(address, *a, **kw):
+    """socket.create_connection, but only to a public address: a name may resolve differently after _safe() looked."""
+    s = socket.create_connection(address, *a, **kw)
+    ip = ipaddress.ip_address(s.getpeername()[0].split("%")[0])
+    if not ip.is_global or ip.is_multicast:
+        s.close()
+        raise OSError("not a public address")
+    return s
+
+
+class _Veza(http.client.HTTPSConnection):
+    def connect(self):
+        if not self._tunnel_host:   # behind a proxy the first hop is the proxy itself
+            self._create_connection = _spoji
+        super().connect()
+
+
+class _SamoJavno(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_Veza, req, context=self._context)
+
+
+_opener = urllib.request.build_opener(_CheckRedirects, _SamoJavno)
 
 
 def _get(u, accept="image/avif,image/webp,image/png,image/jpeg,image/gif,*/*;q=0.5", cap=MAX_IN, timeout=TIMEOUT_S):
@@ -173,8 +196,15 @@ def _get(u, accept="image/avif,image/webp,image/png,image/jpeg,image/gif,*/*;q=0
         with _opener.open(req, timeout=timeout) as r:
             if r.status != 200:
                 return None
-            body = r.read(cap + 1)
-    except (OSError, ValueError, urllib.error.URLError):
+            body, kraj = b"", time.monotonic() + 2 * timeout   # the socket's timeout is per read: a slow drip ends here
+            while len(body) <= cap:
+                part = r.read1(min(65536, cap + 1 - len(body)))
+                if not part:
+                    break
+                body += part
+                if time.monotonic() > kraj:
+                    return None
+    except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException):
         return None
     return body if 0 < len(body) <= cap else None
 
@@ -216,6 +246,9 @@ def ipfs_candidates(u):
     return uniq
 
 
+FORMATI = ("PNG", "JPEG", "WEBP", "GIF", "AVIF", "BMP", "ICO")   # what we decode of a stranger's file (no EPS, no PDF ...)
+
+
 def to_webp(raw):
     """Square PX x PX webp of an image (first frame of a GIF); None when it is not an image Pillow reads."""
     try:
@@ -223,7 +256,8 @@ def to_webp(raw):
     except ImportError:
         return None
     try:
-        im = Image.open(io.BytesIO(raw))   # reads the header only: the size is known before anything is decoded
+        Image.init()
+        im = Image.open(io.BytesIO(raw), formats=[f for f in FORMATI if f in Image.OPEN])   # reads the header only: the size is known before anything is decoded
         if im.width * im.height > MAX_PIXELS:   # a decompression bomb or a poster: next source, memory stays free
             return None
         if im.format == "JPEG":
@@ -274,6 +308,33 @@ def _dexscreener(mint):
     except ValueError:
         pass
     return "", ""
+
+
+def iz_linka(link, budzet_s=BUDGET_S):
+    """The webp of one icon link (an IPFS link on several gateways) or None; asks no search (imenik/posao.py)."""
+    t0 = time.time()
+    for c in ipfs_candidates(link):
+        if time.time() - t0 > budzet_s:
+            break
+        raw = _get(c)
+        out = to_webp(raw) if raw else None
+        if out:
+            return out
+    return None
+
+
+def spremi(mint, body):
+    """A ready webp into the store, counted under its size cap."""
+    if not MINT.fullmatch(str(mint or "")):
+        return False
+    fp, miss = _files(mint)
+    _write(fp, body)
+    _account(len(body))
+    try:
+        os.remove(miss)
+    except OSError:
+        pass
+    return True
 
 
 def fetch(mint, link="", sym=""):
