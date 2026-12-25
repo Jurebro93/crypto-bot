@@ -209,6 +209,30 @@ class Page(Base):
         self.assertIn("Mint27", body)
         self.assertNotIn("Mint28", body)                                   # beyond the newest 30
 
+    def test_list_shows_the_check_that_runs_every_few_minutes(self):
+        """25.12.: the page said the last check was 40 days ago while the token pages were checked minutes ago."""
+        from unittest import mock
+        from topcheck import store as tstore
+        top = os.path.join(os.path.dirname(self.rug), "topcheck.db")
+        con = tstore.connect(top)
+        for tok, sym, ver, rc in ((M1, "BONK", "oprez", NOW - 600), (M2, "WIF", "nepoznato", NOW - 60),
+                                  ("Mint90" + "C" * 36 + "pump", "BEZ", "prolazi", None)):
+            tstore.put(con, {"token": tok, "symbol": sym, "ts": NOW, "verdict": ver, "rc_ts": rc,
+                             "safety_json": json.dumps({"fails": ["prag 5%"], "dev": DEV})})
+        con.commit()
+        con.close()
+        rug_db(self.rug, [(M1, NOW - 40 * DAY, "BONK", "PROLAZI", FLAGS), (M2, NOW - 27 * DAY, "WIF", "ODBAČEN", FLAGS)])
+        with mock.patch.object(tstore, "DB", top):
+            got = PR.zadnje()
+            body = self.page()
+        self.assertEqual([(r["mint"], r["verdict"], r["checked_at"]) for r in got],
+                         [(M1, "oprez", NOW - 600), (M2, "ODBAČEN", NOW - 27 * DAY)])   # no verdict / no report: not a check
+        self.assertIn("prije 10 min", text(body))
+        self.assertNotIn("prije 40 d", text(body))
+        self.assertIn("Probna prodaja", body)              # the reasons describe the check that is listed
+        self.assertNotIn(DEV, body)
+        self.assertNotIn("prag", body)
+
     def test_topcheck_page_names_its_own_check(self):
         save_night(self.toc, {"topcheck": TOP})
         body = self.page()

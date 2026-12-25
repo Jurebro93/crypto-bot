@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Provjera ruga pokazuje svježe provjere",
+  "tekst": "Stranica Provjera ruga pokazivala je stare provjere, iako se oko stotinu tokena provjerava svakih nekoliko minuta. Sada su na popisu te svježe provjere, s vremenom kad su napravljene.",
+  "naslov_en": "The rug check page shows fresh checks",
+  "tekst_en": "The rug check page listed old checks, although about a hundred tokens are checked every few minutes. The list now shows those fresh checks, with the time they were made."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Glavne stranice se otvaraju brže",
   "tekst": "Pregled, Tokeni, Novčanici, Influenceri i Tržište sada odmah pokažu zadnju spremljenu stranicu, a nova se slaže u pozadini. Prvi put nakon ove nadogradnje neke se još mogu otvarati sporije. Ako su podaci stariji od deset minuta, na vrhu piše od kada su. Stranice Influenceri i popis svih novčanika sada su puno manje, pa se brže učitavaju na mobitelu.",
   "naslov_en": "The main pages open faster",
