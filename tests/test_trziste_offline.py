@@ -119,6 +119,39 @@ class Tables(unittest.TestCase):
         one = T.stats([r for r in rows if r["ts"]])
         self.assertEqual((one["lo"], one["hi"]), (None, None))         # one day has no interval
 
+    def test_interval_knows_that_neighbouring_days_are_related(self):
+        """Entries held for 5 days share Bitcoin's move with the days around them: the 90 % interval must hold the true
+        average in most runs (with days taken as independent it did in about 55 %)."""
+        import random
+        rnd = random.Random(7)
+        inside = 0
+        for _ in range(300):
+            btc = [rnd.gauss(0, 0.03) for _ in range(65)]
+            s = T.stats([{"token": f"t{k}", "ts": d * D, "ret": 1.5 * sum(btc[d:d + 5]) + rnd.gauss(0, 0.08)}
+                         for d in range(60) for k in range(5)])
+            inside += s["lo"] <= 0 <= s["hi"]
+        self.assertGreater(inside / 300, 0.78)
+
+    def test_share_in_plus_is_of_token_days(self):
+        rows = [{"token": f"t{i}", "ts": i * D, "ret": -0.05} for i in range(40)]
+        rows += [{"token": "hot", "ts": 5 * D + i, "ret": 0.5} for i in range(200)]
+        self.assertAlmostEqual(T.stats(rows)["hit"], 1 / 41, places=4)
+
+    def test_proposal_agrees_with_the_sentences(self):
+        """The conclusion comes from the same verdicts as the two sentences quoted before it."""
+        base = T.oos(self._oos_rows(0.05, -0.05))
+        res = {"ts": 0, "stat_v": T.STAT_V, "pravilo": {}}
+        for verdict, word in (("isplati", "zasad podržano"), ("manji_gubitak", "nije podržano"), ("bolje", "nema dovoljno")):
+            o = dict(base, filtri={f: dict(x, presuda=verdict) for f, x in base["filtri"].items()})
+            res["pravilo"] = {k: {"svi": base["base"], "po_stanju": {"boja": {}, "fng_klasa": {}}, "oos": o}
+                              for k in ("replay", "demo")}
+            _t, interp, improve, ev = T.proposal(res, 0)
+            self.assertTrue(ev["zakljucak"].startswith(word), ev["zakljucak"])
+            self.assertIn(T.odgovor(res, "samo_zeleno"), interp)
+            self.assertIn(ev["zakljucak"], interp)
+            self.assertNotIn("po ulazu viši", improve)
+            self.assertEqual(ev["statistika"], T.STAT_HR)
+
     def _oos_rows(self, green, other, late_green=None, days=90):
         """Three tokens a day, every second day green; late_green: the green return on the last third."""
         out = []
@@ -132,7 +165,8 @@ class Tables(unittest.TestCase):
     def test_verdicts_and_sentences(self):
         v = lambda *a, **k: T.oos(self._oos_rows(*a, **k))["filtri"]["samo_zeleno"]["presuda"]  # noqa: E731
         self.assertEqual(v(0.05, -0.05), "isplati")
-        self.assertEqual(v(-0.02, -0.05), "bolje")                     # a smaller loss is still a loss
+        self.assertEqual(v(-0.02, -0.05), "manji_gubitak")             # a smaller loss is still a loss
+        self.assertEqual(v(0.0, -0.05), "bolje")                       # better, plus or loss not clear
         self.assertEqual(v(-0.08, -0.05), "losije")
         self.assertEqual(v(-0.05, -0.05), "nejasno")
         self.assertEqual(v(0.05, -0.05, days=45), "premalo")           # under 10 green days in the later part
@@ -144,7 +178,10 @@ class Tables(unittest.TestCase):
                                                               for i, p in enumerate(verdicts)}}, "x")
         for got, start in ((ans(), "Još ne znamo"), (ans("premalo", "premalo"), "Još ne znamo"),
                            (ans("isplati", "isplati", "nejasno"), "Dosad da"), (ans("isplati", "nejasno"), "Možda"),
-                           (ans("bolje", "bolje"), "Možda"), (ans("isplati", "isplati", "losije"), "Nema jasnog"),
+                           (ans("bolje", "bolje"), "Možda"),
+                           (ans(*["manji_gubitak"] * 4), "Ne: takve su kupnje gubile manje"),
+                           (ans("isplati", "isplati", "manji_gubitak"), "Možda"), (ans("manji_gubitak", "losije"), "Nema jasnog"),
+                           (ans("isplati", "isplati", "losije"), "Nema jasnog"),
                            (ans("losije", "premalo"), "Ne:"), (ans("nejasno"), "Ne vidimo razliku")):
             self.assertTrue(got.startswith(start), (got, start))
 
@@ -307,6 +344,13 @@ class Run(unittest.TestCase):
         en = contextvars.copy_context().run(english)
         self.assertEqual(missing, [])
         self.assertIn("Is it worth buying only when Bitcoin rises?", en)
+        text = i18n.figures(en)
+        self.assertRegex(text, r"\d\.\d% to ")
+        self.assertNotRegex(text, r"\d,\d+[\u00a0 ]?%")                # no Croatian decimal comma left
+        for code, hr in T.ISHOD_HR.items():                            # every sentence and verdict has its English
+            self.assertIsNotNone(i18n._find(hr.format(k=2, n=4))[2], code)
+        for hr in U.PRESUDA_HR.values():
+            self.assertIsNotNone(i18n._find(hr)[2], hr)
 
     def test_a_result_of_the_old_statistic_is_not_shown(self):
         from ui import trziste as U

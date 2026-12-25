@@ -326,8 +326,8 @@ PITANJA_HR = {"samo_zeleno": ("Isplati li se kupovati samo kad Bitcoin raste?", 
               "bez_straha": ("Isplati li se čekati da strah prođe?", "Kad nema straha", "Kad je strah")}
 SET_KRATKO = {"replay": "Test na starim cijenama", "sjena": "Zamišljene kupnje", "demo": "Demo račun",
               "novcanici": "Praćenje novčanika"}
-PRESUDA_HR = {"isplati": "bolje i u plusu", "bolje": "bolje, ali ne i sigurno u plusu", "losije": "lošije",
-              "nejasno": "nema jasne razlike"}
+PRESUDA_HR = {"isplati": "bolje i u plusu", "bolje": "bolje, ali ne i sigurno u plusu", "manji_gubitak": "manji gubitak",
+              "losije": "lošije", "nejasno": "nema jasne razlike"}
 FILTRI_HR = {"bez_ekstremnog_straha": "bez dana velikog straha", "bez_straha": "samo kad nema straha",
              "samo_zeleno": "samo kad Bitcoin raste", "prvi_zeleni": "samo prvi dan kad Bitcoin krene gore",
              "zeleno_bez_straha": "Bitcoin raste i nema straha", "zeleno_bez_ekstremnog": "Bitcoin raste i nema velikog straha"}
@@ -371,8 +371,9 @@ def _rule_html(res):
         return head + f'<div class=card>{RULE_STARO if (res or {}).get("pravilo") else "Nedovoljno podataka."}</div>'
     out = head + "".join(_pitanje_html(res, name) for name in T.PITANJA)
     cols = ["Tržište pri kupnji", ("Kupnji", "n"), ("Prosjek", "n"), ("Vjerojatni raspon", "n"), ("U plusu", "n")]
-    det = ("<p>Više kupnji istog tokena u istom danu brojimo kao jednu. Pravi prosjek je vrlo vjerojatno u "
-           "vjerojatnom rasponu. Gledamo samo ono što se znalo u trenutku kupnje.</p>"
+    det = ("<p>Stupac Kupnji broji sve kupnje. U ostalim stupcima više kupnji istog tokena u istom danu vrijedi kao jedna. "
+           "Vjerojatni raspon je približan: pokazuje koliko prosjek može biti slučajan. Gledamo "
+           "samo ono što se znalo u trenutku kupnje.</p>"
            "<p>Pravilo biramo na ranijim danima, a provjeravamo na kasnijim danima, koje pri izboru nismo gledali. "
            "Tablice iznad pokazuju samo kasnije dane.</p>")
     cut = sum(a["svi"]["odrezano"] for a in pr.values())

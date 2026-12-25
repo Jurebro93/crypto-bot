@@ -95,6 +95,7 @@ RT_FLOOR = 0.03
 TRAIN_FRAC = 2 / 3
 RET_CAP = 3.0              # one entry counts as at most +300 % (set beforehand, not fitted on the results)
 Z90 = 1.645
+LAG_D = 7                  # the interval counts days up to this far apart as related (set beforehand, a week)
 MIN_DANA = 10              # different days on each side before a question of PITANJA gets an answer
 STAT_V = 2                 # the version of stats / oos in a stored result; an older one is not shown (pravilo)
 LAGS = (-3, -2, -1, 0, 1, 2, 3)
@@ -107,7 +108,8 @@ RULE_HR = ("BTC je zelen kad je u 7 dana porastao barem 3 % i nije ispod prosjek
            "barem 3 % i ispod je tog prosjeka, a žut u svim ostalim danima.")
 
 STAT_HR = ("mean, lo i hi su prosjek i 90 % interval po token-danima (od 25.12.; prije je mean bio po ulazu); jedan ulaz "
-           "vrijedi najviše +300 %, jer je više od toga najčešće pogrešna cijena")
+           "vrijedi najviše +300 %, jer je više od toga najčešće pogrešna cijena; interval je približan i računa s tim da "
+           "su susjedni dani (do 7) povezani; hit je udio token-dana u plusu")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS trziste_btc (day INTEGER PRIMARY KEY, close REAL);
@@ -222,10 +224,13 @@ def stats(rows):
     25.12.: mean, lo and hi speak of the SAME number. Until then the mean was per entry and the interval over
     token-days, so the mean could lie outside its own interval. One token's entries of one UTC day are one token-day
     with their average return (each entry through ret_capped); mean = the average token-day, lo / hi = its 90 %
-    interval. The market state is one for the whole day, so token-days of one day are not independent: the interval
-    takes the wider of the plain error and the one clustered by day; None from a single day. n = entries, k =
-    token-days, dana = different days, hit = share of entries in plus, odrezano = entries over RET_CAP, dovoljno = at
-    least MIN_TD token-days."""
+    interval. The market state is one for the whole day and an entry held for days shares its market move with the
+    entries of the days around it, so the interval takes the widest of the plain error, the one clustered by day and
+    the one that also counts days up to LAG_D apart as related (Newey-West, Bartlett weights), with the critical value
+    that belongs to that many lags over so few days (Kiefer and Vogelsang 2005). Simulated coverage with 20 to 120
+    days: at least about 80 % for entries held 5 days, lower for longer ones, so it is called approximate. None from a
+    single day. n = entries, k = token-days, dana = different days, hit = share of token-days in plus, odrezano =
+    entries over RET_CAP, dovoljno = at least MIN_TD token-days."""
     if not rows:
         return {"n": 0, "k": 0, "dana": 0, "mean": None, "lo": None, "hi": None, "hit": None, "odrezano": 0,
                 "dovoljno": False}
@@ -242,12 +247,16 @@ def stats(rows):
     lo = hi = None
     if g >= 2:
         plain = sum((x - m) ** 2 for x in means.values()) / (k - 1) / k
-        by_day = g / (g - 1) * sum(x * x for x in per_day.values()) / k ** 2
-        se = max(plain, by_day) ** 0.5
-        lo, hi = m - Z90 * se, m + Z90 * se
+        one = sum(x * x for x in per_day.values())
+        near = sum((1 - i / (LAG_D + 1)) * x * per_day.get(d - i, 0.0)
+                   for d, x in list(per_day.items()) for i in range(1, LAG_D + 1))
+        se = max(plain, g / (g - 1) * max(one, one + 2 * near) / k ** 2) ** 0.5
+        b = min(1.0, (LAG_D + 1) / g)
+        half = (Z90 + 2.1859 * b + 0.3142 * b ** 2 - 0.3427 * b ** 3) * se
+        lo, hi = m - half, m + half
     rnd = lambda x: None if x is None else round(x, 5)  # noqa: E731
     return {"n": n, "k": k, "dana": g, "mean": rnd(m), "lo": rnd(lo), "hi": rnd(hi),
-            "hit": round(sum(1 for r in rows if r["ret"] > 0) / n, 4),
+            "hit": round(sum(1 for x in means.values() if x > 0) / k, 4),
             "odrezano": sum(1 for r in rows if r["ret"] > RET_CAP), "dovoljno": k >= MIN_TD}
 
 
@@ -720,9 +729,6 @@ def load_sets(p):
 # the page's two questions, each one of FILTERS set beforehand
 PITANJA = ("samo_zeleno", "bez_straha")
 
-SET_HR = {"replay": "povijesni test dnevnog pravila", "sjena": "knjiga sjene (profil pravilo)",
-          "demo": "demo dnevnog pravila", "novcanici": "mjerenje praćenja novčanika"}
-
 # the owner's hypothesis as pre-declared filters: keep(state) -> True when the entry is taken
 FILTERS = {
     "bez_ekstremnog_straha": ("mirovati u ekstremnom strahu (F&G do 25)", lambda s: s["fng"] is not None and s["fng"] > 25),
@@ -761,15 +767,16 @@ def split(rows, frac=TRAIN_FRAC):
 def presuda(f):
     """What one filter set beforehand showed: "premalo" (either side of the later days has under MIN_TD token-days or
     under MIN_DANA different days, or the earlier days had too few), "isplati" (better than the skipped entries on the
-    earlier days AND clearly better on the later ones, and clearly in plus), "bolje" (the same, but not clearly in
-    plus), "losije" (clearly worse on the later days), "nejasno". Clearly = the 90 % interval of the difference."""
+    earlier days AND clearly better on the later ones, and clearly in plus), "manji_gubitak" (as good a difference, but
+    clearly at a loss), "bolje" (the same difference, plus or loss not clear), "losije" (clearly worse on the
+    later days), "nejasno". Clearly = the 90 % interval of the difference."""
     a, b, tr, tro = f["test"], f["test_ostalo"], f["train"], f["train_ostalo"]
     if any(not s["dovoljno"] for s in (a, b, tr, tro)) or min(a["dana"], b["dana"]) < MIN_DANA:
         return "premalo"
     diff = a["mean"] - b["mean"]
     half = (((a["hi"] - a["lo"]) / 2) ** 2 + ((b["hi"] - b["lo"]) / 2) ** 2) ** 0.5
     if diff - half > 0 and tr["mean"] > tro["mean"]:
-        return "isplati" if a["lo"] > 0 else "bolje"
+        return "isplati" if a["lo"] > 0 else "manji_gubitak" if a["hi"] < 0 else "bolje"
     return "losije" if diff + half < 0 else "nejasno"
 
 
@@ -975,22 +982,44 @@ def pravilo(res):
     return (res or {}).get("pravilo") or {} if (res or {}).get("stat_v") == STAT_V else {}
 
 
-def odgovor(res, name):
-    """One plain sentence for a question of PITANJA over the trade sets, from their presuda on the later days."""
+def ishod(res, name):
+    """(code, k, n) for a filter over the trade sets, from their presuda on the later days: k of n measurements with
+    enough data say so. The one place that joins the measurements: the page's sentence and the council proposal's
+    conclusion both read it. Codes: ne_znamo, ne_slazu, da, manji_gubitak, dijelom_gubitak, mozda, losije, isto."""
     v = [((a.get("oos") or {}).get("filtri") or {}).get(name, {}).get("presuda") for a in pravilo(res).values()]
     v = [x for x in v if x and x != "premalo"]
     if not v:
-        return "Još ne znamo: u takvim danima premalo je kupnji."
-    bolje, losije, plus = sum(x in ("isplati", "bolje") for x in v), v.count("losije"), v.count("isplati")
+        return "ne_znamo", 0, 0
+    losije, plus, gub = v.count("losije"), v.count("isplati"), v.count("manji_gubitak")
+    bolje = plus + gub + v.count("bolje")
     if bolje and losije:
-        return "Nema jasnog odgovora: naša se mjerenja ne slažu."
+        return "ne_slazu", 0, len(v)
+    if gub:
+        return "manji_gubitak" if gub == bolje else "dijelom_gubitak", bolje, len(v)
     if plus >= 2:
-        return f"Dosad da: takve su kupnje bile bolje od ostalih i u plusu (mjerenja: {plus} od {len(v)})."
+        return "da", plus, len(v)
     if bolje:
-        return f"Možda: takve su kupnje bile bolje od ostalih, ali dokaza je još malo (mjerenja: {bolje} od {len(v)})."
-    if losije:
-        return f"Ne: takve su kupnje bile lošije od ostalih (mjerenja: {losije} od {len(v)})."
-    return "Ne vidimo razliku: takve kupnje nisu bile jasno bolje od ostalih."
+        return "mozda", bolje, len(v)
+    return ("losije", losije, len(v)) if losije else ("isto", 0, len(v))
+
+
+ISHOD_HR = {
+    "ne_znamo": "Još ne znamo: u takvim danima premalo je kupnji.",
+    "ne_slazu": "Nema jasnog odgovora: naša se mjerenja ne slažu.",
+    "da": "Dosad da: takve su kupnje bile bolje od ostalih i u plusu (mjerenja: {k} od {n}).",
+    "manji_gubitak": "Ne: takve su kupnje gubile manje od ostalih, ali su i dalje u minusu (mjerenja: {k} od {n}).",
+    "dijelom_gubitak": "Možda: takve su kupnje bile bolje od ostalih, ali u nekim mjerenjima i "
+                       "dalje u minusu (mjerenja: {k} od {n}).",
+    "mozda": "Možda: takve su kupnje bile bolje od ostalih, ali dokaza je još malo (mjerenja: {k} od {n}).",
+    "losije": "Ne: takve su kupnje bile lošije od ostalih (mjerenja: {k} od {n}).",
+    "isto": "Ne vidimo razliku: takve kupnje nisu bile jasno bolje od ostalih.",
+}
+
+
+def odgovor(res, name):
+    """One plain sentence for a question of PITANJA over the trade sets."""
+    code, k, n = ishod(res, name)
+    return ISHOD_HR[code].format(k=k, n=n)
 
 
 def answers(res):
@@ -1078,23 +1107,23 @@ def proposal(res, now):
           "skokovi_padovi_po_fng": {b: {k: r.get(k) for k in ("skokova", "padova", "token_dana", "skok_na_100",
                                                               "pad_na_100")}
                                     for b, r in rate_row(res, "fng_klasa").items()},
-          "vodi_volumen": res.get("vodi"), "skupovi": {}}
-    supported = []
-    for name, a in (res.get("pravilo") or {}).items():
+          "vodi_volumen": res.get("vodi"), "statistika": STAT_HR, "skupovi": {}}
+    for name, a in pravilo(res).items():
         o = a.get("oos") or {}
         ev["skupovi"][name] = {"svi": a["svi"], "po_boji": a["po_stanju"]["boja"], "po_fng": a["po_stanju"]["fng_klasa"],
                                "oos": {k: o.get(k) for k in ("split", "train_dana", "test_dana", "base", "odabran",
                                                              "odabran_test", "razlika")},
                                "filtri_test": {f: {"mean": v["test"]["mean"], "n": v["test"]["n"], "k": v["test"]["k"],
                                                    "lo": v["test"]["lo"], "hi": v["test"]["hi"],
-                                                   "maknuto": v["maknuto"]} for f, v in (o.get("filtri") or {}).items()}}
-        t = o.get("odabran_test") or {}
-        if o.get("odabran") and t.get("dovoljno") and (o.get("razlika") or 0) > 0 and (t.get("lo") or -1) > (
-                (o.get("base") or {}).get("mean") or 0):
-            supported.append(name)
-    verdict = ("podržano na kasnijim danima u: " + ", ".join(SET_HR[s] for s in supported) if supported else
-               "nije podržano: nijedan filtar nije na kasnijim danima jasno (donja granica iznad prosjeka bez filtra) "
-               "bolji od ulaženja uvijek")
+                                                   "presuda": v["presuda"], "maknuto": v["maknuto"]}
+                                               for f, v in (o.get("filtri") or {}).items()}}
+    # the conclusion speaks of the same two filters, from the same ishod, as the sentences quoted before it
+    groups = {"da": "zasad podržano na kasnijim danima", "losije": "nije podržano na kasnijim danima",
+              "isto": "nije podržano na kasnijim danima", "manji_gubitak": "nije podržano na kasnijim danima"}
+    said = defaultdict(list)
+    for f in PITANJA:
+        said[groups.get(ishod(res, f)[0], "nema dovoljno dokaza")].append(FILTERS[f][0])
+    verdict = "; ".join(f"{word}: {', '.join(names)}" for word, names in said.items())
     title = "Režim tržišta: mirovati u strahu, kupovati kad BTC krene gore"
     interp = (f"Vlasnikova hipoteza provjerena na postojećim ulazima (trošak barem 3 %). Prate li tokeni tržište: "
               f"{ans['slijede']} Kad se događaju skokovi: {ans['kada']} Filtri: {ans['pravilo']} Zaključak: {verdict}. "
@@ -1102,11 +1131,13 @@ def proposal(res, now):
     until = time.strftime("%d.%m.%Y.", time.gmtime(now + 21 * D))
     improve = ("Prvo SAMO sjena: svaki novi ulaz (demo, knjiga sjene, mjerenje novčanika) bilježi bi li ga filtar "
                "„mirovati u strahu / kupovati kad BTC krene gore” pustio, bez ikakvog utjecaja na trgovanje. "
-               f"Kriterij uspjeha do {until}: filtrirani ulazi na novim danima imaju prosjek po ulazu viši od svih ulaza, "
+               f"Kriterij uspjeha do {until}: filtrirani ulazi na novim danima imaju prosjek po token-danu viši od "
+               "svih ulaza, "
                f"s donjom granicom 90 % intervala iznad nule, uz barem {2 * MIN_TD} token-dana; tek tada vlasnik "
                "odlučuje o pravim vratima. Ako nije tako, hipoteza se odbacuje i ništa se ne mijenja.")
     ev["predlozena_promjena"] = {"vrsta": "samo_sjena", "filtri": list(FILTERS), "do": until,
-                                 "kriterij": "prosjek filtriranih > prosjek svih, donja granica > 0, >= 40 token-dana"}
+                                 "kriterij": "prosjek po token-danu filtriranih > prosjek svih, "
+                                             "donja granica > 0, >= 40 token-dana"}
     ev["zakljucak"] = verdict
     return title, interp, improve, ev
 
