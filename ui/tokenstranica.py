@@ -1918,7 +1918,7 @@ font-size:12px}.tps .charts{display:grid;grid-template-columns:repeat(auto-fit,m
 grid-template-columns:150px 1fr 70px;gap:8px;align-items:center;font-size:13px;margin:3px 0}.tps .cbr i{height:9px;
 background:var(--soft);border-radius:8px;overflow:hidden;display:block}.tps .cbr em{display:block;height:100%}
 .tps .cbr b{text-align:right}.tps .chips{display:flex;flex-wrap:wrap;gap:6px}.tps .chips a{border:1px solid var(--line);
-border-radius:999px;padding:4px 10px;font-size:13px}.tps .pos{color:#16a34a}.tps .neg{color:#dc2626}
+border-radius:999px;padding:4px 10px;font-size:13px}.tps .pos{color:var(--good-t,#15803d)}.tps .neg{color:#dc2626}
 .tps .lock{display:none}.tpfbx form{margin:6px 0}.tpfbx textarea{width:100%;box-sizing:border-box;border:1px solid
 var(--line);border-radius:12px;padding:10px;font:inherit}.tpfbx button{border:1px solid var(--line);border-radius:999px;
 padding:6px 14px;background:var(--card);color:var(--fg);cursor:pointer}.tpfbx button.on{background:#e0f2fe;border-color:#7dd3fc}

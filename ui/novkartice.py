@@ -52,7 +52,7 @@ CSS = """<style>
 .nk-chip{display:flex;flex-direction:column;background:var(--soft);border-radius:10px;padding:5px 10px;min-width:0;line-height:1.2}
 .nk-chip b{font-size:15px;font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums;white-space:nowrap}
 .nk-chip i{font-style:normal;font-size:11.5px;color:var(--mut)}
-.nk-chip.pos b{color:var(--good)}.nk-chip.neg b{color:var(--bad)}.nk-chip.old b{color:var(--mut)}
+.nk-chip.pos b{color:var(--good-t,#15803d)}.nk-chip.neg b{color:var(--bad)}.nk-chip.old b{color:var(--mut)}
 .nk-bars{flex:none;display:block}
 .nk-bars .nk-base{stroke:var(--line);stroke-width:1}
 .nk-g{fill:var(--good)}.nk-r{fill:var(--bad)}.nk-h{fill:var(--mut);opacity:.45}
@@ -68,7 +68,7 @@ CSS = """<style>
 .nk-more[open]>summary::before{transform:rotate(45deg)}
 .nk-in{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:6px;max-width:860px;display:flex;flex-direction:column;gap:12px}
 .nk-chart{min-width:0}.nk-ct{font-size:13px;color:var(--mut);margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
-.nk-ct b{font-variant-numeric:tabular-nums;white-space:nowrap}.nk-ct b.pos{color:var(--good)}.nk-ct b.neg{color:var(--bad)}
+.nk-ct b{font-variant-numeric:tabular-nums;white-space:nowrap}.nk-ct b.pos{color:var(--good-t,#15803d)}.nk-ct b.neg{color:var(--bad)}
 .nk-cum{display:block;width:100%;height:70px}
 .nk-cum .nk-area{opacity:.13}.nk-cum .nk-ln{fill:none;stroke-width:2}.nk-cum .nk-ln.nk-g{stroke:var(--good)}
 .nk-cum .nk-ln.nk-r{stroke:var(--bad)}.nk-cum .nk-zero{stroke:var(--mut);stroke-dasharray:3 3;stroke-width:1;opacity:.6}
@@ -85,7 +85,7 @@ CSS = """<style>
 .nk-jn{font-weight:600;font-size:14px}.nk-jn a{color:var(--acc);text-decoration:none}
 .nk-tier{font-size:11px;font-weight:600;color:var(--acc);background:var(--soft);border-radius:6px;padding:1px 6px}
 .nk-res{font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}.nk-res small{font-weight:500;font-size:12px}
-.nk-res.nk-tag{font-weight:400;font-size:12px}.nk-res.pos{color:var(--good)}.nk-res.neg{color:var(--bad)}
+.nk-res.nk-tag{font-weight:400;font-size:12px}.nk-res.pos{color:var(--good-t,#15803d)}.nk-res.neg{color:var(--bad)}
 .nk-jf{font-size:12.5px;color:var(--mut);line-height:1.4}
 .nk-tl{position:relative;height:14px;margin:2px 6px}
 .nk-tl-base{position:absolute;left:0;right:0;top:6px;height:2px;background:var(--line);border-radius:1px}
@@ -96,7 +96,7 @@ CSS = """<style>
 .nk-tl-p{background:var(--warn,#d97706);border-radius:2px}
 .nk-fw{font-size:13px;margin:0;line-height:1.45}.nk-fl{font-size:12.5px;margin:-6px 0 0;display:flex;gap:4px 12px;flex-wrap:wrap}
 .nk-fl a,.nk-in a{color:var(--acc);text-decoration:none}
-.nk-fl .pos{color:var(--good)}.nk-fl .neg{color:var(--bad)}
+.nk-fl .pos{color:var(--good-t,#15803d)}.nk-fl .neg{color:var(--bad)}
 .nk-o{gap:3px;padding:10px 0}
 .nk-old{margin:8px 0 0;border-top:1px solid var(--line);padding-top:8px}.nk-old>summary{cursor:pointer;font-size:14px;color:var(--acc)}
 @media(max-width:480px){.nk-card{padding:4px 12px 10px}.nk-chip{padding:4px 8px}.nk-chip b{font-size:14px}}

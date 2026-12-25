@@ -7,8 +7,6 @@ import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEXT = re.compile(r"(?<![\w-])color:\s?(?:var\(--(?:good|warn)(?:,\s*#\w+)?\)|#16a34a|#d97706|#f59e0b)")
-# their text colours are changed with the token and wallet pages (the other half of the same work)
-OTHER = {"pages.py", "tokenstranica.py", "tokenchart.py", "search.py", "novkartice.py"}
 
 
 def lum(c):
@@ -38,8 +36,6 @@ class Boje(unittest.TestCase):
     def test_no_text_in_the_pale_shades(self):
         bad = []
         for p in sorted(glob.glob(os.path.join(HERE, "ui", "*.py"))):
-            if os.path.basename(p) in OTHER:
-                continue
             with open(p, encoding="utf-8") as f:
                 for i, line in enumerate(f, 1):
                     if TEXT.search(line.replace("::marker{color:", "::marker{")):   # a list's dot is a mark, not text
