@@ -362,10 +362,9 @@ INTRO = {
                "mijenjaju težine kojima skener ocjenjuje sutra."),
     "/criteria": ("Pravila i težine, uživo iz koda", "Svaki prag i težina po modulu: eventi, DexScreener, klase i razine, hype, "
                   "rug filter, walleti, confidence, demo.", "Referenca: kad te zanima zašto je broj takav kakav jest."),
-    "/trziste": ("Prate li tokeni tržište", "BTC po danima u tri boje (raste, konsolidira, pada), indeks straha i "
-                 "pohlepe, volumen meme platformi, skokovi i padovi midcap liste i postojeći ulazi po stanju tržišta.",
-                 "Samo analiza: provjerava vrijedi li mirovati u strahu i kupovati kad BTC krene gore; ništa ne "
-                 "mijenja trgovanje."),
+    "/trziste": ("Što pokreće kripto tržište", "Sljedeći važni datumi, službene vijesti, što je bilo nakon sličnih "
+                 "događaja i vijesti po valuti.",
+                 "To je mjerenje prošlosti: ne govori kamo cijena ide i ne mijenja trgovanje."),
     # 8.12. (USKLADI-IZBORNIK): the home page's names; the result in words, no scale or formula
     "/market": ("Launchpadi u brojkama", "Promet pump.funa i ostalih launchpada po danima: koliko se trgovalo zadnjeg "
                 "punog dana, koji je launchpad najveći i kako se tjedan mijenja.",

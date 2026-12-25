@@ -103,7 +103,7 @@ class Roles(unittest.TestCase):
                       # 27.11.: these opened by URL for a basic user although the menu hides them
                       # 8.12. (USKLADI-IZBORNIK): /market (Launchpadi, one of the home page's four data sets) opens
                       # for the basic role now; checked to answer 200 below
-                      "/strategije", "/trziste", "/dugorocno"):   # 19.11.: /whatsapp is gone (303 to Pregled, ui/maknuto)
+                      "/strategije", "/dugorocno"):   # 19.11.: /whatsapp is gone (303 to Pregled, ui/maknuto)
                 code, _, body = call(p, cookie=novi)
                 self.assertEqual(code, 403, p)
                 self.assertIn("Ovo nije za tvoj račun", body)

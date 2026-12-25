@@ -1,7 +1,8 @@
 """Sources for big one-off events, beyond birthdays and prediction markets.
 
 - wikipedia_viral_now: articles whose views just spiked (deaths, disasters, memes, scandals)
-- news_dates: release/launch/unveil dates found in Google News headlines, plus dates for
+- news_dates (OFF since 25.12.2026., no job calls it: the feed's terms allow personal use only):
+  release/launch/unveil dates found in Google News headlines, plus dates for
   watchlist items whose date is still unknown (Tesla Roadster, a game, a product)
 - earthquakes / asteroids: catastrophe triggers that regularly spawn "end of the world" tokens
 

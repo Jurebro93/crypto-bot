@@ -480,16 +480,15 @@ class Page(Base):
         fed = next(r["ts"] for r in V.datumi() if r["vrsta"] == "fed")
         line, link = U.pregled_html("hr", fed - 5 * D)
         self.assertIn("Sljedeće: odluka Feda o kamati, srijeda 27.1. u 20:00.", line)
-        self.assertEqual(link, '<a class="ms-acc r-pri" href="/trziste">Kripto tržište</a>')
+        self.assertEqual(link, '<a class="ms-acc" href="/trziste">Kripto tržište</a>')
         self.assertIn("Next: Fed rate decision, Wednesday, Jan 27, 19:00 UTC.", U.pregled_html("en", fed - 5 * D)[0])
         self.assertEqual(U.pregled_html("hr", fed - 8 * D)[0], "")
         # both states: once every signed-in user may open the page, nothing hides the link and the line
-        self.assertEqual(roles.deny_get("/trziste", "osnovni"), "prijatelj")
-        with mock.patch.dict(roles.PAGES):
-            del roles.PAGES["/trziste"]
-            self.assertIsNone(roles.deny_get("/trziste", "osnovni"))
-            self.assertNotIn("r-pri", "".join(U.pregled_html("hr", fed - 5 * D)))
-            self.assertNotIn("r-osn", H_.bottom_bar("/trziste"))
+        self.assertIsNone(roles.deny_get("/trziste", "osnovni"))
+        self.assertNotIn("r-pri", "".join(U.pregled_html("hr", fed - 5 * D)))
+        self.assertNotIn("r-osn", H_.bottom_bar("/trziste"))
+        with mock.patch.dict(roles.PAGES, {"/trziste": "prijatelj"}):
+            self.assertIn("r-pri", "".join(U.pregled_html("hr", fed - 5 * D)))
 
 
 class Table(Base):

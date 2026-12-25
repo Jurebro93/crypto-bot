@@ -174,8 +174,8 @@ class Menu(unittest.TestCase):
     def test_phone_bar_lights_the_item_the_two_pages_live_under(self):
         # 8.12. evening (IZBORNIK): Provjera ruga lights Tokeni and Launchpadi lights Tržište (both lit "Više")
         self.assertIn('<a href="/tokens" class="on">', H.bottom_bar("/provjera-ruga"))
-        self.assertIn('<a href="/trziste" class="on r-pri">', H.bottom_bar("/market"))
-        self.assertIn('<a href="/market" class="on r-osn">', H.bottom_bar("/market"))   # the basic role's Tržište
+        self.assertIn('<a href="/trziste" class="on">', H.bottom_bar("/market"))
+        self.assertNotIn("r-osn", H.bottom_bar("/market"))        # 25.12.: every role has the real Tržište
         self.assertNotIn('<a href="/tokens" class="on">', H.bottom_bar("/kol"))
         self.assertNotIn('class="vise on"', H.bottom_bar("/wallets"))
 
@@ -188,8 +188,7 @@ class Access(unittest.TestCase):
             for role in ROLES:
                 self.assertIsNone(roles.deny_get(href, role), (href, role))
         self.assertIsNone(roles.deny_get("/market", "osnovni"))
-        self.assertEqual(roles.deny_get("/trziste", "osnovni"), "prijatelj")
-        self.assertIsNone(roles.deny_get("/trziste", "prijatelj"))
+        self.assertIsNone(roles.deny_get("/trziste", "osnovni"))        # 25.12., vlasnik
 
     def test_basic_role_text_names_what_it_sees(self):
         w = roles.WHAT["osnovni"]

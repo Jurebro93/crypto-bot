@@ -27,14 +27,14 @@ def _text(html):
 class Gating(unittest.TestCase):
     def test_basic_role_hole_closed(self):
         # 8.12. (USKLADI-IZBORNIK): /market left this list (Launchpadi, one of the home page's four data sets, is open
-        # to every role: tests/test_uskladi_izbornik_offline.py); /trziste stays behind the friend role
-        for p in ("/strategije", "/trziste", "/dugorocno", "/ekipe", "/izlazi", "/korelacije",
+        # to every role: tests/test_uskladi_izbornik_offline.py); 25.12. /trziste too (vlasnik)
+        for p in ("/strategije", "/dugorocno", "/ekipe", "/izlazi", "/korelacije",
                   "/strategije/x"):
             self.assertEqual(roles.deny_get(p, "osnovni"), "prijatelj", p)
             self.assertIsNone(roles.deny_get(p, "prijatelj"), p)
         for p in ("/criteria", "/learn"):
             self.assertEqual(roles.deny_get(p, "prijatelj"), "admin", p)
-        for p in ("/wallets", "/tokens", "/kol", "/pregled", "/pojmovnik", "/token/x", "/wallet/x"):
+        for p in ("/trziste", "/wallets", "/tokens", "/kol", "/pregled", "/pojmovnik", "/token/x", "/wallet/x"):
             self.assertIsNone(roles.deny_get(p, "osnovni"), p)
 
     def test_menu_marks_them_like_the_server(self):
