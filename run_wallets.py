@@ -406,8 +406,8 @@ def cmd_kopirljivost(a):
         if a.ako_nema and last.get("ts"):
             return
         day = time.strftime("%Y-%m-%d", time.gmtime(now + 3600))
-        if a.night and (not _in_night(now) or (last.get("ts") and
-                                               time.strftime("%Y-%m-%d", time.gmtime(last["ts"] + 3600)) == day)):
+        ran = last.get("ran") or last.get("ts")   # a continued pass keeps the "ts" of the night it began
+        if a.night and (not _in_night(now) or (ran and time.strftime("%Y-%m-%d", time.gmtime(ran + 3600)) == day)):
             return
     try:
         os.nice(5)

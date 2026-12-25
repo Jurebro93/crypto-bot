@@ -156,7 +156,7 @@ def row_html(r, kind, now=None, names=None, tags=None):
             "hold": _n(r.get("hold_min")), "last": _n(r.get("last_ts"))}
     attrs = " ".join(f'data-{k}="{v}"' for k, v in data.items())
     cells = [f"<td>{_name(r, kind, names, tags)}</td>",
-             f'<td class=sc title="{rd.h(TITLES["sc"])}">{rd.h(rd.num(r.get("score"), 1))}</td>',
+             f'<td class=sc>{rd.h(rd.num(r.get("score"), 1))}</td>',
              f'<td class="{_tone(r.get("roi")).strip()}">{rd.h(rd.pct(r.get("roi"), sign=True, frac=True))}</td>',
              f'<td class="{_tone(r.get("median")).strip()}">{rd.h(rd.pct(r.get("median"), sign=True, frac=True))}</td>',
              f'<td>{rd.h(rd.pct(r.get("win_lo"), sign=False, frac=True))}</td>',

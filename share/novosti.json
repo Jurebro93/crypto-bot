@@ -1,6 +1,20 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Glavne stranice se otvaraju brže",
+  "tekst": "Pregled, Tokeni, Novčanici, Influenceri i Tržište sada odmah pokažu zadnju spremljenu stranicu, a nova se slaže u pozadini. Prvi put nakon ove nadogradnje neke se još mogu otvarati sporije. Ako su podaci stariji od deset minuta, na vrhu piše od kada su. Stranice Influenceri i popis svih novčanika sada su puno manje, pa se brže učitavaju na mobitelu.",
+  "naslov_en": "The main pages open faster",
+  "tekst_en": "Overview, Tokens, Wallets, Influencers and Market now show the last saved page at once, while a new one is prepared in the background. The first time after this update some of them can still be slower. When the data is more than ten minutes old, the top of the page says from when it is. The Influencers page and the list of all wallets are now much smaller, so they load faster on a phone."
+ },
+ {
+  "datum": "2026-12-25",
+  "naslov": "Ispravljene tri greške zbog kojih je pisalo „premalo podataka”",
+  "tekst": "Ocjena koliko često smo pogodili brisala se pri svakoj nadogradnji, izračun koje novčanike vrijedi kopirati svake je noći kretao ispočetka, a stranica Osobe se rušila. Sve troje sada nastavlja tamo gdje je stalo. Prvi rezultati stižu kroz nekoliko dana.",
+  "naslov_en": "Three errors behind \"not enough data\" fixed",
+  "tekst_en": "The record of how often our scores were right was wiped at every update, the check of which wallets are worth copying started from zero every night, and the People page crashed. All three now go on from where they stopped. First results come in a few days."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "AI opet čita objave influencera i piše mišljenje o tokenima",
   "tekst": "Od 11.12. AI nije čitao objave makro influencera ni pisao nova mišljenja o tokenima, jer je model koji smo koristili ugašen. Prešli smo na noviji model. Objave koje smo u međuvremenu skupili bit će pročitane naknadno.",
   "naslov_en": "AI reads influencers' posts and writes token opinions again",

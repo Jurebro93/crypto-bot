@@ -9,7 +9,7 @@ import os
 from urllib.parse import quote
 
 from kol import score as kscore, store
-from ui import kolchart
+from ui import data, kolchart
 from ui.html import ago, badge, breakdown, esc, filt, lead, num, signed, table, tdesc, tip, tlink, ts, usd, wlink
 
 CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kol", "config.json")
@@ -158,12 +158,15 @@ def _wallet_of(con):
     try:  # tracked wallets that are not in kol_ids are stored as 'w:<first 6 chars>': find them in the swap feed
         import sqlite3
         from kol.collect import HYPE_DB
-        src = sqlite3.connect(f"file:{HYPE_DB}?mode=ro", uri=True, timeout=5)
-        try:
-            for w, in src.execute("SELECT DISTINCT wallet FROM chain_trades"):
-                out.setdefault("w:" + w[:6], w)
-        finally:
-            src.close()
+
+        def feed():
+            src = sqlite3.connect(f"file:{HYPE_DB}?mode=ro", uri=True, timeout=5)
+            try:
+                return [w for w, in src.execute("SELECT DISTINCT wallet FROM chain_trades") if w]
+            finally:
+                src.close()
+        for w in data.shared(f"kol_swap_novcanici:{HYPE_DB}", KOL_READ_S, feed):   # 25.12.: the whole swap feed
+            out.setdefault("w:" + w[:6], w)
     except Exception:
         pass
     return out
@@ -193,8 +196,22 @@ def kindb(kind, match):
     return b + (" " + badge("ticker") if match == "ticker" else " " + badge("nejasan token") if match == "ambiguous" else "")
 
 
+class _Syms:
+    """{token: symbol} read one token at a time (primary key), 25.12.: every page with a call table loaded all 60,000
+    tokens for the few dozen it prints. Only .get() is used."""
+
+    def __init__(self, con):
+        self.con, self.got = con, {}
+
+    def get(self, token, default=None):
+        if token not in self.got:
+            r = self.con.execute("SELECT symbol FROM tokens WHERE token = ?", (token,)).fetchone()
+            self.got[token] = r[0] if r else None
+        return self.got[token] or default
+
+
 def _syms(con):
-    return dict(con.execute("SELECT token, symbol FROM tokens"))
+    return _Syms(con)
 
 
 def _flows(con):
@@ -614,6 +631,7 @@ BOARD_DAYS = (7, 14, 30)
 # leaderboard (ui/naslovnica.KOL_DAYS), so the three show the same accounts in the same order; 7 and 14 days stay
 # one tap away. Until 8.12. it opened on 14 days.
 BOARD_DEFAULT = 30
+FEW_MAX = 60
 BOARD_SHOW, FEW_SHOW = 10, 5          # redaka prije "Prikaži još"
 RUG_WARN = 0.30                       # od ovoliko rugova naviše redak to kaže narančasto (umjesto broja poziva)
 RECENT_N = 20                         # "Upravo zvali": zadnjih ovoliko prvih poziva po tokenu
@@ -761,6 +779,7 @@ def board_row(r, rank=None, now=None):
 
 def _set(ranked, few, g, d, on, n_group, now):
     """Popis jednog izbora (skupina računa × razdoblje); vidljiv je samo izabrani (JS ispod, bez novog upita)."""
+    from ui import redak as R
     out = [f'<div class=kl-set data-g={g} data-d={d}{"" if on else " hidden"}>']
     if not ranked and not few:
         who = "nijedan od velikih računa" if g == "stars" else "nijedan manje poznati račun"
@@ -776,10 +795,15 @@ def _set(ranked, few, g, d, on, n_group, now):
     else:
         out.append(f"<p class=ms-hint>U zadnjih {d} dana još nitko nema dovoljno izmjerenih poziva za rezultat.</p>")
     if few:
+        # 25.12. (brzina): these rows have no result to compare and were 1.6 of the page's 2.3 MB (2,392 accounts in one
+        # list, six lists); the page carries the first FEW_MAX, the others are found by name in the search
         out.append("<div class=kl-sec><b>Premalo izmjerenih poziva</b> · ne rangiraju se</div>"
-                   '<div class="kl-list kl-few">' + "".join(board_row(r, None, now) for r in few) + "</div>")
+                   '<div class="kl-list kl-few">' + "".join(board_row(r, None, now) for r in few[:FEW_MAX]) + "</div>")
         if len(few) > FEW_SHOW:
-            out.append(f"<button type=button class=kl-more>Prikaži svih {len(few)}</button>")
+            out.append(f"<button type=button class=kl-more>Prikaži još {min(len(few), FEW_MAX) - FEW_SHOW}</button>")
+        if len(few) > FEW_MAX:
+            out.append(f"<p class=ms-hint>Računa bez dovoljno izmjerenih poziva: {R.num(len(few))}. Svaki se nađe u "
+                       "tražilici po imenu.</p>")
     return "".join(out) + "</div>"
 
 
@@ -968,7 +992,8 @@ def kol_answer(now=None, ranked=None, few=None, path=None):
     from ui import redak as R
     try:
         from ui import naslovnica
-        k = naslovnica.kol_number(now, path or store.DB)
+        db = path or store.DB
+        k = data.shared(f"kol_broj:{db}", KOL_READ_S, lambda: naslovnica.kol_number(now, db))
         if not k or not k.get("n"):
             return ""
         n = int(k["n"])
@@ -1115,6 +1140,20 @@ def moc_fold(now=None, known=None, path=None):
         return ""
 
 
+KOL_READ_S = 900   # 25.12. (brzina): the page's two long reads of kol.db, shared by its builds for 15 minutes
+
+
+def _zadnji_poziv(con, now):
+    """{handle: time of its newest call} in the longest window. A range read on calls_ts ("+handle" keeps SQLite off
+    calls_handle, which walks the whole index and looks up every row), summed in SQL."""
+    try:
+        return {h: t for h, t in con.execute(
+            "SELECT handle, MAX(ts) FROM calls WHERE ts >= ? AND kind NOT IN ('buy', 'sell') GROUP BY +handle",
+            (int(now) - max(BOARD_DAYS) * 86400,)) if t}
+    except sqlite3.Error:
+        return {}
+
+
 def page(qs):
     """/kol: Influenceri. Hero, segment Ljestvica | Upravo zvali, ljestvica po izmjerenom rezultatu praćenja prvih
     poziva (8.12., revizija, prijedlog 9: ui/kolprati, isti izračun kao broj s naslovnice; 7/14/30 dana, manje poznati
@@ -1139,20 +1178,13 @@ def page(qs):
                             "AND handle NOT LIKE 'tg:%'"):   # 19.11.: Telegram channels are not listed
             k["s"] = json.loads(k["stats"] or "{}")
             kols.append(k)
-        last = {}
-        try:   # range read on calls_ts (a GROUP BY here walks the whole calls_handle index and looks up every row)
-            for hnd, t in con.execute("SELECT handle, ts FROM calls WHERE ts >= ? AND kind NOT IN ('buy', 'sell')",
-                                      (int(now) - max(BOARD_DAYS) * 86400,)):
-                if t > last.get(hnd, 0):
-                    last[hnd] = t
-        except sqlite3.Error:
-            pass
+        last = data.shared(f"kol_zadnji:{store.DB}", KOL_READ_S, lambda: _zadnji_poziv(con, now))
         live = live_handles(con)
         stars = star_handles()
         star_of = {k["handle"]: is_star(k, stars) for k in kols}
         vss = {d: kolsummary.verdict_stats(d) for d in BOARD_DAYS}
         try:   # one read of the measured calls (the home page's rows); the shorter periods are cuts of the same rows
-            by = KP.rows(con, now)
+            by = data.shared(f"kol_izmjereni:{store.DB}", KOL_READ_S, lambda: KP.rows(con, now))
             fols = {d: KP.board(by=KP.cut(by, now, d)) for d in BOARD_DAYS}
         except Exception as e:  # noqa: BLE001 - without it every account is listed under "premalo izmjerenih poziva"
             print(f"kol: izmjereni rezultat: {type(e).__name__}: {e}"[:200], flush=True)

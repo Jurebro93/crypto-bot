@@ -940,5 +940,39 @@ class MocOdlucenSkup(unittest.TestCase):
         self.assertEqual(self.world()(on=True), base)                       # switch on, no deep set: as before
 
 
+class IzvorStoji(Base):
+    """25.12.: the X source closed on 19.12.; nobody leaves the set for days that were not read."""
+
+    def citano(self, dana_unatrag, n=20):
+        for k in range(n):
+            self.call(f"h{k}", f"T{dana_unatrag}-{k}", NOW - dana_unatrag * DAY - H)
+
+    def test_no_decision_while_too_few_days_were_read(self):
+        c = cfg(min_procitanih_dana=25, dan_poziva=20)
+        self.prvi("Dobar", 12)
+        self.con.commit()
+        self.assertIsNotNone(self.odluci(cfg()))                      # in the set while everything was read
+        self.assertEqual(self.red("Dobar")["status"], dubina_x.U_DUBINI)
+        for t in range(1, 5):                                         # weeks without a source
+            self.assertIsNone(self.odluci(c, now=NOW + t * 7 * DAY))
+        self.assertEqual((self.red("Dobar")["status"], self.red("Dobar")["promasaja"]), (dubina_x.U_DUBINI, 0))
+        self.assertTrue(any("odluka odgođena (objave su čitane" in x for x in self.lines))
+
+    def test_decides_again_when_enough_days_were_read(self):
+        c = cfg(min_procitanih_dana=25, dan_poziva=20)
+        for d in range(24):
+            self.citano(d)
+        self.citano(24, n=19)                                         # a day with only a few calls is not a read day
+        self.con.commit()
+        self.assertIsNone(self.odluci(c))
+        self.citano(25)
+        self.con.execute("DELETE FROM kv WHERE key = ?", (dubina_x.KV_POKUSAJ,))
+        self.con.commit()
+        self.assertIsNotNone(self.odluci(c))
+
+    def test_the_shipped_config_has_the_check(self):
+        c = dubina_x.config(KONFIG())
+        self.assertEqual((c["min_procitanih_dana"], c["dan_poziva"], c["dani"]), (25, 20, 30))
+
 if __name__ == "__main__":
     unittest.main()

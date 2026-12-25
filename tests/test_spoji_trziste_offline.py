@@ -910,6 +910,22 @@ class AppRoles(unittest.TestCase):
                 self.assert_whole(body, (name, "en", path), opened="d=" in path)
                 self.assertIn("<summary>Market and tokens: do tokens follow the market</summary>", body)   # static pair
 
+    def test_after_a_post_every_role_still_gets_its_own_copy(self):
+        """25.12. (brzina): a POST no longer empties the main pages; the older copy says so and stays per role."""
+        pc = self.run_ui.pagecache
+        self.enterContext(mock.patch.object(pc, "_snap_paths", {"/trziste"}))   # main() registers it on the live app
+        self.enterContext(mock.patch.object(pc, "SNAP_DIR", ""))
+        self.assertEqual(self.get("/trziste", "Jure")[0], 200)
+        pc.changed()
+        with mock.patch.object(pc, "_start"):        # the new page is not ready yet
+            for lang, words in (("hr", "prije zadnje promjene"), ("en", "before the last change")):
+                body = self.get("/trziste", "Ivan", lang)[1]
+                self.assert_whole(body, ("Ivan", lang), opened=False)
+                self.assertIn(words, body)
+                body = self.get("/trziste", "Ana", lang)[1]
+                self.assert_stripped(body, ("Ana", lang))
+                self.assertIn(words, body)
+
     def test_a_role_copy_does_not_wait_for_somebody_elses_heavy_build(self):
         """23.12.: /pregled hung 110 s although it was ready: the copy for the role queued behind the one build slot."""
         import threading

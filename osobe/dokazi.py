@@ -374,7 +374,7 @@ def add_cobuys_first(links, fb, gap_s=COBUY_GAP_S, max_window=COBUY_MAX_WINDOW):
     """add_cobuys over a FirstBuys (the streaming night pass)."""
     slot_tok, min_tok = defaultdict(set), defaultdict(set)
     for m, bs in fb.mints():
-        bs.sort()
+        bs.sort(key=lambda b: (b[0], b[1] is not None, b[1] or 0, b[2]))   # the slot can be missing (None)
         n = len(bs)
         j0 = 0
         for i in range(n):
