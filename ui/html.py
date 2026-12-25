@@ -1,6 +1,8 @@
 """Small HTML helpers: layout, tables, badges, bars. No templates, no JS framework."""
 import contextvars
 import datetime as dt
+import functools
+import hashlib
 import html
 import os
 import re
@@ -409,6 +411,13 @@ INTRO = {
              "pomak cijene i volumena poslije, grupe koje zovu zajedno, moć poziva.", "Signal koordiniranog poziva u hype ocjeni "
              "i izvor rotacijskih dev walleta."),
 }
+
+
+@functools.lru_cache(1)
+def izbornik_znak():
+    """A short mark of the menu a page was built with (<meta name=izb>): a copy kept on disk from before a deploy that changed
+    the menu has another one, and run_ui builds the light pages again without waiting for a visitor."""
+    return hashlib.sha256((repr((PET, RED, VIEW_ROLE)) + sve_html()).encode()).hexdigest()[:10]
 
 
 def bottom_item(path):
@@ -1247,7 +1256,7 @@ def page(title, body, path="/"):
         ban = "" if _apoff.on() else apjavno.banner_html(path=path)
     except Exception:  # noqa: BLE001 - the banner must never take a page down
         ban = ""
-    return (f"<!doctype html><html lang={i18n.lang()}><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
+    return (f"<!doctype html><html lang={i18n.lang()}><head><meta charset=utf-8><meta name=izb content={izbornik_znak()}><meta name=viewport content='width=device-width,"
             f"initial-scale=1'><meta name=color-scheme content=light><title>{esc(title)} · {esc(name)}</title>{_fav.HEAD}"
             f"<meta name=novo content=\"{esc(nk)}\" data-t=\"{esc(nt)}\" translate=no><script>{ADMIN_JS}</script>"
             f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{ZV_CSS}{SVE_CSS}{MS_CSS}{TABLE_CSS}</style></head><body>"

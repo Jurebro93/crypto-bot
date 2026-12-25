@@ -277,6 +277,20 @@ class Cache(unittest.TestCase):
         self.assertTrue(due())
         self.assertFalse(due(lambda ts: False))                       # the data did not change
 
+    def test_a_copy_with_the_menu_from_before_a_deploy_does_not_wait(self):
+        """25.12. (navigacija): up to 7 days old copies hold the menu; nobody has to open them to get the new one."""
+        now, seen = time.time(), []
+        due = lambda: pc._due(self.K, now, 240, 3600, lambda ts: False, lambda k, gz: seen.append(k) or gz == b"star")  # noqa: E731
+        pc._store[self.K] = (now - 600, 200, None, b"star")
+        self.assertFalse(due())                                       # built by this process: never even looked at
+        self.assertEqual(seen, [])
+        pc._from_disk.add(self.K)
+        self.assertTrue(due())
+        pc._store[self.K] = (now - 100, 200, None, b"star")
+        self.assertFalse(due())                                       # built two minutes ago: the next pass
+        pc._store[self.K] = (now - 600, 200, None, b"nov")
+        self.assertFalse(due())
+
     def test_warm_builds_the_filters_too(self):
         built = []
         pc.warm(["/glavna", "/glavna?t=novi"], lambda v: built.append(v) or (200, v.encode()), idle_s=3600)
@@ -383,6 +397,38 @@ class Stranica(unittest.TestCase):
             self.assertEqual(c("/trziste", q), want, q)
             self.assertEqual(c("/trziste", want), want)
         self.assertEqual(c("/kol", "sve=1"), "sve=1")
+
+    def test_unknown_parameters_of_wallets_market_and_bnb_make_no_copy(self):
+        c = run_ui.canon
+        for path, q, want in (("/wallets", "x=1&v=nema", ""), ("/wallets", "v=lista", ""), ("/wallets", "all=1", "v=svi"),
+                              ("/wallets", "s=copy&v=svi", "v=svi"), ("/wallets", "sve=1&s=zarada&v=svi", "v=svi&s=zarada&sve=1"),
+                              ("/wallets", "v=aktivnost&s=zarada", "v=aktivnost"), ("/wallets", "v=tablica&min_score=60&min_closed=x", "v=tablica&min_score=60"),
+                              ("/bnb/tokeni", "v=rast&x=1", "v=rast"), ("/bnb/tokeni", "v=mcap", ""), ("/market", "x=1&v=2", "")):
+            self.assertEqual(c(path, q), want, (path, q))
+            self.assertEqual(c(path, want), want, (path, q))
+
+    def test_the_views_of_trziste_have_a_copy_on_disk_but_are_not_warmed(self):
+        for v in ("top30", "makro", "vijesti", "analiza"):
+            self.assertIn(("/trziste", f"v={v}"), run_ui.MAIN_VIEWS)
+            self.assertNotIn(f"/trziste?v={v}", run_ui.WARM)
+        self.assertIn(("/market", ""), run_ui.MAIN_VIEWS)
+        with mock.patch.object(pc, "SNAP_DIR", "/x"), mock.patch.object(pc, "_snap_views", set()), mock.patch.object(pc, "_snap_paths", set()):
+            pc.views(run_ui.MAIN_VIEWS)
+            files = {pc._snap_file((p, q, None)) for p, q in run_ui.MAIN_VIEWS}
+        self.assertEqual(len(files), len(run_ui.MAIN_VIEWS))              # each view its own file
+
+    def test_the_mark_of_the_menu(self):
+        """A page carries the mark of the menu it was built with; only the light pages are built again because of it."""
+        from ui import html as H
+        page = gzip.compress(H.page("x", "<h1>x</h1>" + "y" * 9000, "/tokens").encode())
+        self.assertFalse(run_ui.stari_izbornik(("/tokens", "", None), page))
+        self.assertTrue(run_ui.stari_izbornik(("/tokens", "", None), gzip.compress(b"<html><head><meta charset=utf-8>" + b"x" * 9000)))
+        H.izbornik_znak.cache_clear()
+        self.addCleanup(H.izbornik_znak.cache_clear)
+        with mock.patch.object(H, "PREGLED_SVEGA", H.PREGLED_SVEGA[:-1] + (("Drugo", H.PREGLED_SVEGA[-1][1]),)):
+            self.assertTrue(run_ui.stari_izbornik(("/tokens", "", None), page))
+            for heavy in run_ui.HEAVY:                                    # minutes of CPU right after a deploy: on a visit
+                self.assertFalse(run_ui.stari_izbornik((heavy, "", None), page), heavy)
 
     def test_every_warmed_view_is_stored_under_its_own_address(self):
         for path, query in run_ui.MAIN_VIEWS:

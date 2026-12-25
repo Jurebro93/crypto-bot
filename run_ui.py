@@ -542,7 +542,10 @@ HEAVY = ("/pregled", "/ekipe", "/kol", "/kol/analize")
 # after a deploy); the warmer rebuilds a view while somebody is looking at it, else once an hour if its data changed
 WARM = ("/pregled", "/tokens", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=novi", "/tokens?t=skok", "/wallets",
         "/wallets?v=aktivnost", "/trziste", "/kol", "/dugorocno")
-MAIN_VIEWS = tuple(tuple(v.partition("?")[::2]) for v in WARM + ("/wallets?v=svi",))   # kept the same way, not warmed
+# kept the same way, not warmed: the views of Tržište are built when somebody opens them (25.12.; time ?v=makro on the server
+# before it goes to WARM: it reads the whole macro state in a process of its own)
+MAIN_VIEWS = tuple(tuple(v.partition("?")[::2]) for v in WARM + (
+    "/wallets?v=svi", "/market", *(f"/trziste?v={v}" for v in ("top30", "makro", "vijesti", "analiza"))))
 WARM_IDLE_S = int(os.environ.get("UI_WARM_IDLE_S", "3600"))
 SNAPSHOT_ONLY = ("/ekipe", "/kol", "/kol/analize")   # not warmed (180 s / 30 s of CPU), their last good build is kept on disk
 # 10.11.: /kol/analize holds what /kol built before (pairs, correlations, together): same child build and snapshot
@@ -581,7 +584,28 @@ def canon(path, query):
     elif path == "/trziste":   # 25.12.: the views; an old ?d= is the analysis
         from ui import trziste
         pairs = trziste.kanon(pairs)
+    elif path == "/wallets":
+        pairs = pages.kanon(pairs)
+    elif path == "/bnb/tokeni":
+        from ui import bnbmreza
+        pairs = [p for p in pairs if p[0] == "v" and p[1] in dict(bnbmreza.VIEWS) and p[1] != "mcap"][:1]
+    elif path == "/market":
+        pairs = [p for p in pairs if p == ("sve", "1")][:1]
     return urlencode(pairs)
+
+
+IZB_RE = re.compile(rb"<meta name=izb content=(\w+)>")
+
+
+def stari_izbornik(key, gz):
+    """True when a stored copy shows the menu from before a deploy. Only the light pages: /pregled and /kol cost a long child
+    build, and right after a deploy they are refreshed by the first visit or at their hour, like before."""
+    if key[0] in HEAVY:
+        return False
+    import zlib
+    from ui.html import izbornik_znak
+    m = IZB_RE.search(zlib.decompressobj(31).decompress(gz, 4096))      # it stands at the top of the page
+    return not m or m.group(1).decode() != izbornik_znak()
 
 
 def data_changed(since):
@@ -2907,7 +2931,8 @@ def main(argv=None):
         print(f"gsc: {e}", flush=True)
     pagecache.views(MAIN_VIEWS)
     pagecache.warm(list(WARM), warm_build, every_s=int(os.environ.get("UI_WARM_EVERY_S", "300")),
-                   skip_fresh_s=WARM_SKIP_FRESH_S, idle_s=WARM_IDLE_S, data_changed=data_changed)   # 9.11. (audit): the skip lives in warm(), so a kept page keeps its age
+                   skip_fresh_s=WARM_SKIP_FRESH_S, idle_s=WARM_IDLE_S, data_changed=data_changed,
+                   zastarjela=stari_izbornik)   # 9.11. (audit): the skip lives in warm(), so a kept page keeps its age
     pagecache.snapshot(SNAPSHOT_ONLY)   # 9.11.: /ekipe and /kol keep their last good build on disk (served while rebuilt)
     if os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("I18N_OFF"):
         import threading

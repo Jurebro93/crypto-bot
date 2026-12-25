@@ -1,6 +1,7 @@
 """One function per page. Each returns (title, body_html)."""
 import datetime as dt
 import os
+import re
 import time
 from urllib.parse import quote
 
@@ -550,6 +551,20 @@ def _kop_answer(now=None):
                   + "<style>.nv-ans{font-size:17px;line-height:1.45;margin:14px 0 0}.nv-n{white-space:nowrap}"
                   ".nv-why{margin:8px 0 14px;padding:0 0 0 20px;font-size:15px;line-height:1.45;color:var(--mut)}"
                   ".nv-why li{margin:4px 0 0}</style>")
+
+
+def kanon(qs):
+    """What /wallets reads of the address, as [(key, value)] in one order ([] = the first view), so every way to a view shares
+    one stored copy and an unknown parameter makes no new one."""
+    qs = dict(qs or {})
+    v = qs.get("v") or ("svi" if qs.get("all") == "1" else "")
+    v = v if v in ("svi", "aktivnost", "tablica") else ""
+    out = [("v", v)] if v else []
+    if v == "svi" and qs.get("s") in {k for k, _, _ in SORTS} - {"copy"}:
+        out.append(("s", qs["s"]))
+    if v == "tablica":   # the two limits of the old copy list
+        out += [(k, qs[k]) for k in ("min_score", "min_closed") if re.fullmatch(r"\d{1,4}", qs.get(k) or "")]
+    return out + ([("sve", "1")] if qs.get("sve") == "1" else [])
 
 
 def wallets(qs):
