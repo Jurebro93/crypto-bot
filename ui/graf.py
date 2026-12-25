@@ -985,8 +985,8 @@ CSS = """
 --gf-sur:var(--card,#fff);--gf-up:var(--good,#16a34a);--gf-upt:var(--good-t,#15803d);--gf-dn:#b91c1c;--gf-c1:var(--acc,#4f46e5);--gf-c2:#e8590c;
 --gf-c3:#0d9488;--gf-c4:#c27803;--gf-c5:#d6336c;--gf-hh:230px;position:relative;margin:0 0 18px;padding:16px;min-width:0;
 border:1px solid var(--gf-grid);border-radius:18px;background:var(--gf-sur);color:var(--gf-ink);font-variant-numeric:tabular-nums}
-[data-theme=dark] .gf,.gf-dark .gf,.gf.gf-dark{--gf-up:#1db071;--gf-upt:#1db071;--gf-dn:#cb4644;--gf-c1:#6f77ea;--gf-c2:#e76624;--gf-c3:#00a888;
---gf-c4:#d28e05;--gf-c5:#e24d8b}
+[data-theme=dark] .gf,.gf-dark .gf,.gf.gf-dark{--gf-up:#1db071;--gf-dn:#cb4644;--gf-c1:#6f77ea;--gf-c2:#e76624;--gf-c3:#00a888;
+--gf-c4:#d28e05;--gf-c5:#e24d8b;--gf-upt:#1db071}
 .gf-dark .gf,.gf.gf-dark{--gf-ink:#f0efec;--gf-mut:#a3a29b;--gf-grid:#2c2c2a;--gf-axis:#45453f;--gf-sur:#1a1a19}
 .gf.gf-bare{border:0;padding:0;border-radius:0;background:none}
 .gf [hidden]{display:none!important}

@@ -71,8 +71,8 @@ GOLD_MARKET = {
 # 25.12. (pregled dizajna, vlasnik odobrio): recorded again: the "washed" state and the heat map's first sentence have
 # new words, and green and orange text the readable shade (tests/test_boje_teksta_offline.py); nothing else moved.
 GOLD_MAKRO = {
-    "en": "90db7ec630b10c0343e554c0db99f0246c95a343509a49699afcb4bcc69bcb7f",
-    "hr": "204e33aad688832ba63aea48f02746182106ddd55b1ed328334f5c23bb6bc32c",
+    "en": "168010b11655ac282809850c2c9a6511692926a136822ea5f8c34271b0c208a3",
+    "hr": "d752743c49375c68fdd9b5b2cfe42013eb902a1a4804bcac0d11e4f4a070a2a1",
 }
 GOLD_APP_MARKET = "196cb4abaf19965c77c7414b7f2b719e23ec8a287e35a6e6a789c1cb2ca2fef9"
 # the two iframe widgets (/embed/<name>, /hr/embed/<name>), recorded the same way from the b5c0169 tree
