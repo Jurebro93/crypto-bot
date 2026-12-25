@@ -96,7 +96,8 @@ def _fetch(con, now, pairs):
             try:
                 rows = C._json(f"{C.BNS}/klines?symbol={pair}&interval={tf}&limit={LOAD}"
                                + (f"&startTime={(last + step) * 1000}" if last is not None else ""))
-                rows = Z.parse_klines(rows, step, now)
+                if not isinstance(rows, list):
+                    raise ValueError("not a list of candles")
             except Exception as e:  # noqa: BLE001 - one coin failing leaves the others
                 errs.append(f"{name} {tf} {C._err(e)}")
                 code = getattr(e, "code", None) if isinstance(e, urllib.error.HTTPError) else None
@@ -104,7 +105,11 @@ def _fetch(con, now, pairs):
                 if code in (418, 429) or silent >= 2:
                     return asked, good, errs   # it does not answer or asks for a rest: no waiting coin by coin
                 continue
-            good, silent = good + 1, 0
+            silent = 0
+            if last is None and not rows:
+                errs.append(f"{name} {tf} no candles")
+            rows = Z.parse_klines(rows, step, now)
+            good += bool(rows)                 # an empty answer checked nothing
             con.executemany("INSERT OR IGNORE INTO si_k VALUES (?,?,?,?,?,?,?,?,?)", [(name, tf, *r) for r in rows])
             con.commit()
     return asked, good, errs
@@ -169,8 +174,8 @@ def src_signali(now, con):
     pairs = coins()
     asked, good, errs = _fetch(con, now, pairs)
     n = _find(con, pairs)
-    if asked and not good:
-        raise ValueError("; ".join(errs)[:100])
+    if not good and (errs or asked > 1):       # one coin that no longer trades answers with an empty list: no failure
+        raise ValueError("; ".join(errs)[:100] or "no new candles")
     st = state(con, now, pairs)
     con.execute("INSERT OR REPLACE INTO kv VALUES ('si_stanje',?)", (json.dumps(st, separators=(",", ":")),))
     con.commit()
@@ -193,5 +198,5 @@ def fresh(c, tf, now):
 
 
 def past(coin, tf, kind, hist=None):
-    """The measured past of one sign ({"n", "up", "upu", "v": "no" / "few" / "yes", "from", ...}), None = not measured."""
+    """The measured past of one sign ({"n", "up", "upu", "v": "no" / "few" / "part" / "yes", "from", ...}), None = not measured."""
     return ((history() if hist is None else hist).get("cells") or {}).get(f"{coin}|{tf}|{kind}")

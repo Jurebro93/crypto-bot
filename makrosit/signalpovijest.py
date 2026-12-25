@@ -9,14 +9,18 @@
             7 days and still trading; a coin that stopped keeps its last price): 24 h after a 1 h sign, 3 days after a 4 h
             one, 7 days after a daily one. At least 3 coins, so it starts at the end of 2021
   usual     the mean of the same outcome over every hour of the same period
-  verdict   "yes" only when the older 60 % of the cases show a difference (99 % interval) AND the newer part, which had no say
-            in it, shows the same sign (90 %); "few" under 30 cases, 15 older, 10 newer or 20 separate ones (cases closer
-            than the outcome's length count as one); else "no": we found no reliable difference. A moving-block bootstrap of
-            the time line (14 days, 28 for daily signs) keeps overlapping outcomes and crowded signs honest.
+  verdict   a difference holds when the older 60 % of the cases show it (99 % interval) AND the newer part, which had no say
+            in it, shows the same sign (90 %). Asked twice: of the average change and of the share of rises, which is what
+            the page prints. "yes" when both hold, the same way; "part" when only one does; "few" under 30 cases, 15 older,
+            10 newer or 20 separate ones (cases closer than the outcome's length count as one); else "no": we found no
+            reliable difference. A moving-block bootstrap of the time line (14 days, 28 for daily signs) keeps overlapping
+            outcomes and crowded signs honest.
   flow      two more questions, one sample a day against the basket's next 24 h (rank correlation, the same two parts): the
             takers' net share of the last 24 h, and how far the price is from the most traded price of 7 days
-What it can see (measured 25.12.2026. by adding a made-up effect): 2 points in a day after 1 h signs almost always, 3 points
-in 3 days after 4 h signs only in about a quarter of the tries. So "no" means nothing large enough to see, never "no effect".
+What it can see (measured 25.12.2026. by adding a made-up effect, 100 tries a sign; found = "yes" or
+"part"): 2 points in a day after 1 h signs in nine tries of ten or more; 3 points in 3 days after 4 h signs only in one try of
+twelve to two of five, 5 points there in two of five to nineteen of twenty.
+So "no" often misses even a clear difference and never means "no effect".
 With this many comparisons one can still pass by chance.
 Survivors: MEMES are the few memecoins that got a Binance listing, and part of the list was picked from today's category.
 PNUT, which stopped trading on 16 Dec 2026, stays in until then.
@@ -136,13 +140,17 @@ def judge(ev, y, h, start, rng, nb=NB):
         return o
     end, block = len(y) - h, max(14 * 24, 4 * h)
     a, b = diff_ci(old, y, start, cut - h + 1, block, 0.01, rng, nb), diff_ci(new, y, cut, end, block, 0.10, rng, nb)
-    o.update(v="yes" if _agree(a, b) else "no", old=[round(v, 4) for v in a], new=[round(v, 4) for v in b])
+    rose = [None if v is None else float(v > 0) for v in y]
+    c, d = diff_ci(old, rose, start, cut - h + 1, block, 0.01, rng, nb), diff_ci(new, rose, cut, end, block, 0.10, rng, nb)
+    chg, shr = _agree(a, b), _agree(c, d)
+    o.update(v="yes" if chg and chg == shr else "part" if chg or shr else "no",
+             **{k: [round(v, 4) for v in x] for k, x in (("old", a), ("new", b), ("up_old", c), ("up_new", d))})
     return o
 
 
 def _agree(a, b):
-    """Both intervals leave zero out, on the same side."""
-    return a[1] > 0 and b[1] > 0 or a[2] < 0 and b[2] < 0
+    """1 / -1: both intervals lie above / below zero; 0 otherwise."""
+    return 1 if a[1] > 0 and b[1] > 0 else -1 if a[2] < 0 and b[2] < 0 else 0
 
 
 def rank_ci(xs, ys, alpha, rng, nb=NB, size=14):
@@ -240,9 +248,9 @@ def measure(raw, names, memes, nb=NB, log=print):
     flow["memes|takers"] = judge_flow(allm, rng, nb)
     for k, o in flow.items():
         log(k, o)
-    held = [sum(a + WAIT <= i <= b + STALE for _p, a, b in basket) for i in (start, n - 1)]
+    early, held = ([m for m in memes if grids[m][1] + WAIT <= i <= grids[m][2] + STALE] for i in (start, n - 1))
     return {"from": day(start), "to": day(n - 1), "source": "Binance spot, 1 h candles", "memes": len(memes),
-            "held": held, "tested": sum(o["v"] != "few" for o in cells.values()),
+            "held": [len(early), len(held)], "early": early, "tested": sum(o["v"] != "few" for o in cells.values()),
             "few": sum(o["v"] == "few" for o in cells.values()), "yes": sum(o["v"] == "yes" for o in cells.values()),
             "cells": cells, "flow": flow}
 

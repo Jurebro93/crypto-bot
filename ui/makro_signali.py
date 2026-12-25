@@ -26,8 +26,11 @@ MONTHS = {"en": ("January", "February", "March", "April", "May", "June", "July",
 TX = {
     "en": dict(
         h2="What this means for memecoins", state="The market now:",
-        none="We checked what the signs below meant for memecoins before. None of them reliably came before a rise or a fall.",
-        some="We checked what the signs below meant for memecoins before. Most did not reliably come before a rise or a fall.",
+        none="We checked what these signs meant for memecoins before. Where there were enough cases, none reliably came before a "
+             "rise or a fall.",
+        some="We checked what these signs meant for memecoins before. Where there were enough cases, most did not reliably come "
+             "before a rise or a fall.",
+        rest="For the rest there are still too few cases to say.",
         tab="Trend and new signs", frames={"1h": "1 hour", "4h": "4 hours", "1d": "1 day"},
         side={1: "above", -1: "below", 0: "level"}, cap="Is the short average price above or below the long one?",
         new="new sign", stale="no fresh data",
@@ -41,6 +44,8 @@ TX = {
            "reliable difference.",
         yes="Seen {n} times since {y}. Memecoins rose in {a} of the cases over the next {h}; usually it is {b}. That held in "
             "the newer years too, but it can stop at any time.",
+        part="Seen {n} times since {y}. Memecoins rose in {a} of the cases over the next {h}; usually it is {b}. There were hints "
+             "of a difference, but not clear enough to rely on.",
         few="Seen only {n}. Too few to say anything.", times=("{n} time", "{n} times"), never="Not seen before in our data.",
         unknown="We have not measured its past yet.",
         nfa="A measurement of the past, not financial advice.",
@@ -53,10 +58,13 @@ TX = {
              "candles later, and that later moment is the one we count from."),
             ("How we checked", "After every such sign since the end of 2021 we looked at how a group of memecoins on Binance "
              "changed, and compared it with ordinary days. A sign counts as reliable only when it held in the older years "
-             "and again in the newer ones. Small differences cannot be seen this way, so \u201cwe found no difference\u201d does "
-             "not mean there is none."),
+             "and again in the newer ones. This check often misses even a clear difference, above all on the 4-hour chart, so "
+             "\u201cwe found no difference\u201d does not mean there is none."),
+            ("Can a computer do better?", "We let a program learn from the past which days are good for memecoins. On days it had "
+             "not seen, it was no better than always giving the most common answer, so we do not show what it says."),
             ("What it does not say", "We looked only at memecoins that got onto Binance. Most never do, so this says nothing "
              "about them. Signs in opposite directions at the same time are normal.")),
+        group="At first that group was only {early}; today it has {n} coins.", both=" and ",
         f_h2="Who pushes the price", f_intro="Are there more orders to buy or to sell, and at which price was most traded?",
         ob_h="Orders waiting for SOL", ob_p="Buy and sell orders close to the price, on each exchange.",
         buy="to buy", sell="to sell",
@@ -82,8 +90,11 @@ TX = {
         src="Source: public data of Binance, OKX and Hyperliquid, once an hour."),
     "hr": dict(
         h2="Što ovo znači za meme coine", state="Tržište sada:",
-        none="Provjerili smo što su ovi znakovi prije značili za meme coine. Nijedan nije pouzdano najavio rast ni pad.",
-        some="Provjerili smo što su ovi znakovi prije značili za meme coine. Većina nije pouzdano najavila rast ni pad.",
+        none="Provjerili smo što su ovi znakovi prije značili za meme coine. Gdje je bilo dovoljno slučajeva, nijedan nije "
+             "pouzdano najavio rast ni pad.",
+        some="Provjerili smo što su ovi znakovi prije značili za meme coine. Gdje je bilo dovoljno slučajeva, većina nije "
+             "pouzdano najavila rast ni pad.",
+        rest="Za ostale je još premalo slučajeva da bi se išta reklo.",
         tab="Trend i novi znakovi", frames={"1h": "1 sat", "4h": "4 sata", "1d": "1 dan"},
         side={1: "iznad", -1: "ispod", 0: "jednako"}, cap="Je li kratki prosjek cijene iznad ili ispod dugog?",
         new="novi znak", stale="nema svježih podataka",
@@ -92,11 +103,13 @@ TX = {
               "bull": "cijena je pala niže, ali je prodaja bila slabija (bikovska divergencija)",
               "bear": "cijena je narasla više, ali je kupnja bila slabija (medvjeđa divergencija)"},
         ago="prije {x}", h="{n} h", d="{n} dana", d1="1 dan", soon="prije manje od sata",
-        ahead={"1h": "24 sata", "4h": "3 dana", "1d": "7 dana"},
-        no="Dosad {n} puta od {y}. Meme coini su u sljedeća {h} rasli u {a} slučajeva, a inače rastu u {b}. Pouzdanu razliku "
+        ahead={"1h": "sljedeća 24 sata", "4h": "sljedeća 3 dana", "1d": "sljedećih 7 dana"},
+        no="Dosad {n} puta od {y}. Meme coini su u {h} rasli u {a} slučajeva, a inače rastu u {b}. Pouzdanu razliku "
            "nismo našli.",
-        yes="Dosad {n} puta od {y}. Meme coini su u sljedeća {h} rasli u {a} slučajeva, a inače rastu u {b}. To je vrijedilo i "
+        yes="Dosad {n} puta od {y}. Meme coini su u {h} rasli u {a} slučajeva, a inače rastu u {b}. To je vrijedilo i "
             "u novijim godinama, ali može prestati u svakom trenutku.",
+        part="Dosad {n} puta od {y}. Meme coini su u {h} rasli u {a} slučajeva, a inače rastu u {b}. Bilo je naznaka razlike, "
+             "ali nisu dovoljno jasne da bismo se na njih oslonili.",
         few="Dosad samo {n}. Premalo da bi se išta reklo.", times=("{n} put", "{n} puta"),
         never="U našim podacima ga prije nije bilo.",
         unknown="Njegovu prošlost još nismo izmjerili.",
@@ -109,9 +122,13 @@ TX = {
              "kasnije i brojimo od tog kasnijeg trenutka."),
             ("Kako smo provjerili", "Nakon svakog takvog znaka od kraja 2021. gledali smo kako se promijenila grupa meme coina "
              "s Binancea i usporedili to s običnim danima. Znak je pouzdan samo ako je vrijedio u starijim godinama i "
-             "opet u novijima. Male razlike se tako ne vide, pa \u201enismo našli razliku\u201d ne znači da je nema."),
+             "opet u novijima. Ova provjera često ne vidi ni jasnu razliku, najviše na grafu od 4 sata, pa \u201enismo našli "
+             "razliku\u201d ne znači da je nema."),
+            ("Može li računalo bolje?", "Pustili smo program da iz prošlosti uči koji su dani dobri za meme coine. Na danima koje "
+             "nije vidio nije bio bolji od toga da uvijek da najčešći odgovor, pa ne prikazujemo što kaže."),
             ("Što ne govori", "Gledali smo samo meme coine koji su došli na Binance. Većina nikad ne dođe, pa ovo ne govori "
              "ništa o njima. Znakovi u suprotnim smjerovima u isto vrijeme su normalni.")),
+        group="Na početku su u toj grupi bili samo {early}, a danas ih je {n}.", both=" i ",
         f_h2="Tko gura cijenu", f_intro="Ima li više naloga za kupnju ili prodaju i na kojoj se cijeni najviše trgovalo?",
         ob_h="Nalozi koji čekaju za SOL", ob_p="Nalozi za kupnju i prodaju blizu cijene, na svakoj burzi.",
         buy="kupnja", sell="prodaja",
@@ -181,7 +198,7 @@ def past_text(lang, coin, tf, kind, hist=None):
     if o["v"] == "few":
         return t["few"].format(n=_times(o["n"], t, lang))
     y = o["from"][:4] + ("." if lang == "hr" else "")
-    s = t["yes" if o["v"] == "yes" else "no"].format(n=o["n"], y=y, h=t["ahead"][tf], a=_share(o["up"], lang),
+    s = t[o["v"]].format(n=o["n"], y=y, h=t["ahead"][tf], a=_share(o["up"], lang),
                                                      b=_share(o["upu"], lang)).replace("..", ".")
     return s.replace(f"{o['n']} puta", _times(o["n"], t, lang)) if lang == "hr" else s
 
@@ -216,6 +233,15 @@ def _grid(lang, st, new, now):
             f"<p class=sgl><em></em>{esc(t['new'])}</p>")
 
 
+def _checked(t, hist):
+    """The explanations, with who was in the group of memecoins when the measurement starts and who is now."""
+    early, held = hist.get("early"), hist.get("held")
+    if not early or not held:
+        return t["exp"]
+    who = t["both"].join(x for x in (", ".join(early[:-1]), early[-1]) if x)
+    return [(a, f"{b} {t['group'].format(early=who, n=held[1])}" if i == 2 else b) for i, (a, b) in enumerate(t["exp"])]
+
+
 def _explain(t, items):
     dl = "".join(f"<dt>{esc(a)}</dt><dd>{esc(b)}</dd>" for a, b in items)
     return (f"<details class=mx><summary><span>{esc(t['explain'])}</span><i class=chev aria-hidden=true></i></summary>"
@@ -232,13 +258,17 @@ def card_html(lang, M, sm=None, hist=None):
     ok = {c["s"]: c for c in st["coins"]}
     new = [x for x in st["sig"] if now - x["ts"] < S.AHEAD[x["tf"]] and x["s"] in ok and S.fresh(ok[x["s"]], x["tf"], now)]
     state = (f"<p class=sgs>{esc(t['state'])} <b>{esc(sm['label'])}</b></p>") if sm else ""
-    lead = "" if not hist.get("cells") else f"<p>{esc(t['some' if hist.get('yes') else 'none'])}</p>"
+    few = any((S.past(c, f, k, hist) or {}).get("v") == "few" for c in ok for f in S.FRAMES for k in t["what"])
+    lead = "" if not hist.get("cells") else (f"<p>{esc(t['some' if hist.get('yes') else 'none'])}"
+                                             f"{' ' + esc(t['rest']) if few else ''}</p>")
     signs = [_sign(lang, x, now, hist) for x in new]
     more = (f"<details class=sgm><summary>{esc(t['more'].format(n=len(signs) - FIRST))}</summary>"
             f"<ul>{''.join(signs[FIRST:])}</ul></details>") if len(signs) > FIRST else ""
     lst = f"<ul>{''.join(signs[:FIRST])}</ul>{more}" if signs else f"<p>{esc(t['no_new'])}</p>"
+    # nothing was checked when no coin has fresh candles: the table says so, and "no new sign" would not be true
+    news = f"<h3>{esc(t['new_h'])}</h3>{lst}" if signs or any(S.fresh(c, "1h", now) for c in st["coins"]) else ""
     return (f"<section class='msc sgc' id=g-znak><h2>{esc(t['h2'])}</h2>{state}{lead}{_grid(lang, st, new, now)}"
-            f"<h3>{esc(t['new_h'])}</h3>{lst}<p class=mnote>{esc(t['nfa'])}</p>{_explain(t, t['exp'])}</section>"
+            f"{news}<p class=mnote>{esc(t['nfa'])}</p>{_explain(t, _checked(t, hist))}</section>"
             f"<style>{CSS}</style>")
 
 
@@ -340,6 +370,8 @@ vertical-align:2px}.sgl{font-size:12px;color:var(--mut)}.sgl em{margin:0 5px 0 0
 line-height:1.5}.sgc li p{margin:2px 0 0;color:var(--mut);font-size:14.5px}.sgc li small{color:var(--mut);white-space:nowrap}
 .ms details.sgm{border:0;padding:0;margin:0 0 8px}.sgm>summary{cursor:pointer;font-weight:650;font-size:14px;
 color:var(--ms-ink);padding:6px 0}.sgm ul{margin-top:8px}
+@media(max-width:380px){.sg{font-size:13px}.sg>div{grid-template-columns:50px repeat(3,minmax(0,1fr));gap:4px}
+.sg span{position:relative}.sg em{position:absolute;left:0;top:-5px;margin:0}}
 """
 CSS_F = """
 .sgf{padding:16px}.ms .sgf h3{font-size:16px;margin:4px 0 2px;color:var(--fg)}.sgf p{margin:6px 0;line-height:1.5}.obr,.vp{max-width:680px}

@@ -121,6 +121,20 @@ class Features(unittest.TestCase):
                       if sg * r[b] < sg * r[a] and sg * rows[b][col] > sg * rows[a][col]]
             self.assertTrue(before)                            # RSI higher, price lower than at an earlier turning point
 
+    def test_an_unchanged_close_is_a_tie_not_a_turning_point(self):
+        """The RSI stays the same when the price does; rounding in its last digit must not decide."""
+        rows = walk(900, 3)
+        n = 0
+        for _k, i in Z.divergences(rows):
+            a = i - Z.SIDE                                     # repeat the close of the turning point in the next candle
+            same = rows[:a + 1] + [(r[0] + H, *r[1:]) for r in rows[a:]]
+            same[a + 1] = (same[a + 1][0], *[rows[a][4]] * 4, 1.0, 0.5)
+            x = Z.rsi([r[4] for r in same])
+            self.assertAlmostEqual(x[a], x[a + 1], 9)
+            n += x[a] != x[a + 1]
+            self.assertFalse({a + Z.SIDE, a + 1 + Z.SIDE} & {j for k, j in Z.divergences(same) if k == _k})
+        self.assertGreater(n, 0)                               # some of them do differ in the last digit
+
     def test_nothing_is_known_early(self):
         rows = walk(900, 4)
         full = Z.signals(rows, H)
@@ -204,6 +218,32 @@ class Source(Base):
             self.assertNotEqual(self.run_src(net), "ok")
             self.assertEqual(len(net.seen), n)
         self.assertIsNone(S.stored(self.con))
+
+    def test_an_answer_without_candles_is_not_a_good_one(self):
+        for ans, asked in ((b'{"code":0,"msg":"x"}', 2), (b"[]", S.FIRST_MAX)):
+            net = mock.Mock(return_value=ans)
+            with mock.patch.object(C, "_get", net):
+                self.assertNotEqual(C.tick(self.con, NOW, only=["signali"], log=None)["signali"], "ok")
+            self.assertEqual(net.call_count, asked)
+        self.assertIsNone(S.stored(self.con))
+        self.run_src(Net())
+        self.run_src(Net(), NOW + 60)
+        for ans in (b'{"code":-1}', b"[]"):                    # the same with stored candles
+            with mock.patch.object(C, "_get", return_value=ans):
+                self.assertNotEqual(C.tick(self.con, NOW + H, only=["signali"], log=None)["signali"], "ok")
+
+    def test_a_pair_that_stopped_trading_is_no_failure(self):
+        os.environ["MAKRO_SIG_COINS"] = "SOL,PNUT"
+        self.run_src(Net())
+        net = Net()
+        net.now = NOW + H
+
+        def get(url, *a, **k):
+            return b"[]" if "PNUT" in url else net(url)
+        with mock.patch.object(C, "_get", get):
+            self.assertEqual(C.tick(self.con, NOW + H, only=["signali"], log=None)["signali"], "ok")
+            self.assertEqual(C.tick(self.con, NOW + H + 60, only=["signali"], log=None)["signali"], "ok")      # only PNUT is asked
+        self.assertNotIn("_errs", C.latest(self.con, "signali")[1])
 
     def test_any_coin_list(self):
         self.assertEqual([c for c, _p in S.coins()], ["BTC", "SOL", "WIF", "BONK", "PENGU", "TRUMP"])
@@ -318,6 +358,17 @@ class Past(unittest.TestCase):
             y[i] -= 0.1
         self.assertEqual(P.judge(ev, y, 24, 0, random.Random(1), 300)["v"], "no")
 
+    def test_the_printed_share_is_tested_too(self):
+        r = random.Random(3)
+        y = [r.choice((-0.01, 0.01)) for _ in range(20000)]
+        ev = list(range(100, 19900, 100))
+        for i in ev:                                           # rises more often, on average no change
+            y[i] = r.choice((0.01, 0.01, 0.01, -0.03))
+        o = P.judge(ev, y, 24, 0, random.Random(1), 300)
+        self.assertEqual(o["v"], "part")
+        self.assertGreater(o["up_old"][1], 0)
+        self.assertLess(o["old"][1], 0)
+
     def test_flow(self):
         r = random.Random(2)
         x = [r.random() for _ in range(400)]
@@ -330,7 +381,7 @@ class Past(unittest.TestCase):
         out = P.measure(raw, ["BTC", "A"], ["A", "B", "C"], nb=30, log=lambda *a: None)
         self.assertEqual(len(out["cells"]), 24)
         self.assertGreater(out["cells"]["BTC|1h|bull"]["n"], 5)
-        self.assertEqual(out["held"], [3, 3])
+        self.assertEqual((out["held"], out["early"]), ([3, 3], ["A", "B", "C"]))
         self.assertEqual(set(out["flow"]), {"BTC|takers", "BTC|busiest", "A|takers", "A|busiest", "memes|takers"})
 
     def test_the_committed_file(self):
@@ -342,6 +393,10 @@ class Past(unittest.TestCase):
                     o = S.past(c, f, k)
                     self.assertIn(o["v"], ("no", "few"))
                     self.assertTrue(o["n"] == 0 or 0 <= o["up"] <= 1)
+                    if o["v"] == "no":                         # neither the change nor the printed share held in both parts
+                        for a, b in (("old", "new"), ("up_old", "up_new")):
+                            self.assertEqual(P._agree(o[a], o[b]), 0)
+        self.assertEqual(len(h["early"]), h["held"][0])
 
 
 HIST = {"yes": 0, "cells": {"SOL|1h|up": {"n": 41, "v": "no", "up": 0.44, "upu": 0.49, "from": "2022-01-05"},
@@ -378,6 +433,10 @@ class Page(Base):
             self.assertNotIn("%", U.past_text(lang, "SOL", "4h", "bear", HIST))      # few: no share is shown
             self.assertEqual(U.past_text(lang, "DOGE", "1h", "up", HIST), U.TX[lang]["unknown"])
             self.assertIn("70", U.past_text(lang, "WIF", "1h", "down", HIST))
+            for f, w in (("1h", "sljedeća 24 sata"), ("4h", "sljedeća 3 dana"), ("1d", "sljedećih 7 dana")):
+                for v in ("no", "part", "yes"):
+                    h = {"cells": {f"BTC|{f}|up": {"n": 40, "v": v, "up": 0.5, "upu": 0.44, "from": "2022-01-05"}}}
+                    self.assertIn(w if lang == "hr" else U.TX["en"]["ahead"][f], U.past_text(lang, "BTC", f, "up", h))
 
     def test_card(self):
         for lang in ("hr", "en"):
@@ -388,6 +447,28 @@ class Page(Base):
             self.assertNotIn("WIF, ", t)                       # 30 hours after a 1 h sign: no longer new
             self.assertIn(tx["some"], text(U.card_html(lang, self.state(), None, {**HIST, "yes": 1})))
             self.assertNotIn(tx["none"], text(U.card_html(lang, self.state(), None, {})))
+
+    def test_the_lead_says_what_could_not_be_tested(self):
+        rest = {**HIST, "cells": {k: o for k, o in HIST["cells"].items() if o["v"] != "few"}}
+        for lang in ("hr", "en"):
+            tx = U.TX[lang]
+            self.assertIn(tx["none"] + " " + tx["rest"], text(U.card_html(lang, self.state(), None, HIST)))
+            self.assertNotIn(tx["rest"], text(U.card_html(lang, self.state(), None, rest)))
+            t = text(U.card_html(lang, self.state(), None))    # the committed file
+            self.assertIn(tx["rest"], t)
+            self.assertIn(f"DOGE, SHIB{tx['both']}PEOPLE", t)
+            self.assertRegex(t, r"\b27\b")
+
+    def test_no_new_sign_is_said_only_when_something_was_checked(self):
+        M = self.state()
+        M["signali"]["sig"] = []
+        for lang in ("hr", "en"):
+            tx = U.TX[lang]
+            self.assertIn(tx["no_new"], text(U.card_html(lang, M, None, HIST)))
+            t = text(U.card_html(lang, {**M, "now": NOW + 5 * H}, None, HIST))
+            self.assertEqual(t.count(tx["stale"]), 3)
+            self.assertNotIn(tx["no_new"], t)
+            self.assertNotIn(tx["new_h"], t)
 
     def test_a_stopped_coin_shows_no_old_sign(self):
         M = self.state(now=NOW + 5 * H)

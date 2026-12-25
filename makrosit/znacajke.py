@@ -20,6 +20,7 @@ RSI_N = 14
 RUN = 250              # candles before an RSI turning point counts: until then the smoothing remembers its start
 SIDE = 5               # candles on each side of a turning point
 GAP = (5, 60)          # candles between the two turning points
+TIE = 1e-9             # RSI values closer than this are equal: an unchanged close leaves the RSI as it was, up to rounding
 KINDS = ("up", "down", "bull", "bear")
 STEPS = 24             # price steps of the volume profile
 
@@ -101,9 +102,9 @@ def divergences(rows, run=RUN):
         prev = None
         for i in range(max(run, RSI_N + SIDE), len(rows) - SIDE):
             x = sg * r[i]
-            if any(sg * r[j] <= x for j in range(i - SIDE, i + SIDE + 1) if j != i):
+            if any(sg * r[j] <= x + TIE for j in range(i - SIDE, i + SIDE + 1) if j != i):
                 continue
-            if (prev is not None and GAP[0] <= i - prev <= GAP[1] and x > sg * r[prev]
+            if (prev is not None and GAP[0] <= i - prev <= GAP[1] and x > sg * r[prev] + TIE
                     and sg * rows[i][col] < sg * rows[prev][col]):
                 out.append((kind, i + SIDE))
             prev = i
