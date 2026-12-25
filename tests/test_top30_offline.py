@@ -349,6 +349,16 @@ class Page(Base):
                 self.assertNotIn(bad, low)
             self.assertIn({"en": "not financial advice", "hr": "nije financijski savjet"}[lang], low)
 
+    def test_the_last_official_news_of_a_coin(self):
+        from unittest import mock
+        c = {"s": "ETH", "name": "Ether", "ch": [1, 2, 3], "rel": [1, 2, 3], "side": 1, "sig": [], "net": None}
+        n = {"tekst": "Vijest <b>", "naslov": "Strani naslov", "url": "https://x", "izvor": "SEC", "ts": 1000, "dan": 0}
+        h = U._row("hr", c, 1000 + 5 * 86400, {}, n)
+        self.assertIn("Zadnja službena vijest", h)
+        self.assertIn("Vijest &lt;b&gt;", h.replace("\u00a0", " "))
+        self.assertNotIn("Strani naslov", h)
+        self.assertNotIn("Zadnja službena vijest", U._row("hr", c, 1000, {}))
+
     def test_nothing_stored_nothing_drawn_and_a_broken_state_is_harmless(self):
         self.assertEqual(U.html("en", {"now": NOW}), "")
         body = MS.body_html("en", {"now": NOW, "top30": {"coins": [{}]}}, {}, None)

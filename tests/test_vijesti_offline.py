@@ -539,7 +539,7 @@ class Public(Base):
         self.assertIn("The ECB announcements we show are also free at ecb.europa.eu.", cijene.page("en", data={}))
 
     def test_nothing_that_trades_reads_it(self):
-        allowed = {os.path.join("makrosit", "collect.py"), os.path.join("makrosit", "vijesti.py"), "run_makro.py",
+        allowed = {"ui/makro_top30.py", os.path.join("makrosit", "collect.py"), os.path.join("makrosit", "vijesti.py"), "run_makro.py",
                    os.path.join("ui", "vijestistr.py")}
         found = set()
         for base, dirs, files in os.walk(ROOT):

@@ -31,7 +31,7 @@ TX = {
         new="new sign", none="no fresh data", rest="Show the other {n}",
         aria="{c}: trend {t}, against Bitcoin in 30 days {r}, buyers {b}",
         f_price="Price", f_vs="Against Bitcoin", f_trend="Trend", f_buy="Who starts the trades", f_fund="Borrowed bets",
-        f_meme="Memecoins afterwards",
+        f_meme="Memecoins afterwards", f_news="Last official news",
         tr={1: "Up: the average price of the last 50 days is above that of the last 200.",
             -1: "Down: the average price of the last 50 days is below that of the last 200.",
             0: "The average prices of the last 50 and 200 days are the same."},
@@ -76,7 +76,7 @@ TX = {
         new="novi znak", none="nema svježih podataka", rest="Prikaži ostalih {n}",
         aria="{c}: trend {t}, prema Bitcoinu u 30 dana {r}, kupci {b}",
         f_price="Cijena", f_vs="Prema Bitcoinu", f_trend="Trend", f_buy="Tko pokreće trgovanje", f_fund="Oklade posuđenim novcem",
-        f_meme="Meme coini nakon toga",
+        f_meme="Meme coini nakon toga", f_news="Zadnja službena vijest",
         tr={1: "Gore: prosječna cijena zadnjih 50 dana iznad je prosjeka zadnjih 200.",
             -1: "Dolje: prosječna cijena zadnjih 50 dana ispod je prosjeka zadnjih 200.",
             0: "Prosječne cijene zadnjih 50 i 200 dana su jednake."},
@@ -145,8 +145,8 @@ def _after(lang, s, hist):
     return out
 
 
-def _facts(lang, c, now, hist):
-    """[(label, [short lines])] of one coin, shown when its row is opened. News per coin can be one more pair here."""
+def _facts(lang, c, now, hist, news=None):
+    """[(label, [short lines])] of one coin, shown when its row is opened. news: its last official one (makrosit/vijesti.py)."""
     t = TX[lang]
 
     def spans(xs):
@@ -163,6 +163,8 @@ def _facts(lang, c, now, hist):
     if c.get("fund"):
         out.append((t["f_fund"], [t["fund"][c["fund"] > 0].format(v=pct(abs(c["fund"]), lang, 3, signed=False))]))
     out.append((t["f_meme"], _after(lang, c["s"], hist)))
+    if news and news.get("tekst"):          # our own sentence, never the title of the source
+        out.append((t["f_news"], [f"{news['tekst']} ({_ago(max(0, now - news['ts']), SX[lang])})"]))
     return out
 
 
@@ -171,7 +173,7 @@ def _tilt(net):
     return 1 + (net >= TILT) - (net <= -TILT)
 
 
-def _row(lang, c, now, hist):
+def _row(lang, c, now, hist, news=None):
     t = TX[lang]
     name = f"<b>{esc(c['s'])}</b><small>{esc(c['name'])}</small>"
     if "none" in c:
@@ -184,7 +186,7 @@ def _row(lang, c, now, hist):
                     f"{esc(_pc(x, lang))}</span>" for i, x in enumerate(rel))
     buy = _share((1 + c["net"]) / 2, lang) if c["net"] is not None else "–"
     lab = t["aria"].format(c=c["name"], t=word, r=_pc(rel[1], lang), b=buy)
-    dl = "".join(f"<dt>{esc(a)}</dt><dd>{'<br>'.join(esc(nb(x)) for x in xs)}</dd>" for a, xs in _facts(lang, c, now, hist))
+    dl = "".join(f"<dt>{esc(a)}</dt><dd>{'<br>'.join(esc(nb(x)) for x in xs)}</dd>" for a, xs in _facts(lang, c, now, hist, news))
     return (f"<details class=t3d><summary class=t3r aria-label='{esc(lab)}'><span class=c>{name}</span>"
             f"<span class={ {1: 'up', -1: 'dn'}.get(c['side'], 'na')}>{f'<i>{ico}</i>' if ico else ''}{esc(word)}{dot}</span>{cells}"
             f"<span class=n>{esc(nb(buy))}</span><i class=chev aria-hidden=true></i></summary><dl>{dl}</dl></details>")
@@ -210,7 +212,9 @@ def html(lang, M, hist=None):
     from ui.makrosit import cg_credit
     t, now = TX[lang], M["now"]
     hist = T3.history() if hist is None else hist
-    rows = [_row(lang, c, now, hist) for c in st["coins"]]
+    from makrosit import vijesti
+    news = vijesti.za_tablicu([c["s"] for c in st["coins"]], lang, now)        # {} when anything fails
+    rows = [_row(lang, c, now, hist, (news.get(c["s"]) or {}).get("zadnja")) for c in st["coins"]]
     g = time.gmtime(st["at"] - 1)          # the prices are of the day that ended at `at`
     day = f"{g.tm_mday}.{g.tm_mon}.{g.tm_year}." if lang == "hr" else f"{g.tm_mday} {MONTHS['en'][g.tm_mon - 1]} {g.tm_year}"
     head = (f"<div class='t3r t3h' aria-hidden=true><span>{esc(t['coin'])}</span><span>{esc(t['trend'])}</span>"
