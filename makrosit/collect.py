@@ -49,6 +49,8 @@ Sources (all free, keyless; every one independent: one failing source never stop
                  request (Binance spot 1 h candles) plus one a day (daily candles); the rest is already stored
   hourly         signali: 25.12. trend and RSI signs of the coins in MAKRO_SIG_COINS and volume by price
                  (makrosit/signali.py): Binance spot candles, 6 to 18 requests a pass for 6 coins, 186 a day
+  hourly         vijesti: 25.12. official news (makrosit/vijesti.py): Fed, SEC, CFTC, White House, ECB, Federal Register;
+                 conditional requests, at most 81 a day, 45 s a pass; titles and links only
   hourly         zakljucak: 23.12. one conclusion from all of the above (makrosit/zakljucak.py): local data and at most 10
                  calls of a cheap AI model a day (own cap), a new text every 6 h or when BTC's last move changed its kind
   live           Binance and Bybit liquidations over their websockets: a separate long-running job (run_makro.py ws,
@@ -116,6 +118,8 @@ except ImportError:  # pragma: no cover
     pass
 from makrosit.signali import SCHEMA as _SI_SCHEMA  # noqa: E402 - 25.12.: signs and order book balance, never pruned
 SCHEMA += _SI_SCHEMA
+from makrosit.vijesti import SCHEMA as _VI_SCHEMA  # noqa: E402 - 25.12.: official news, never pruned
+SCHEMA += _VI_SCHEMA
 
 
 def connect(path=None):
@@ -939,6 +943,11 @@ def src_signali(now, con):
     return signali.src_signali(now, con)
 
 
+def src_vijesti(now, con):
+    from makrosit import vijesti
+    return vijesti.src_vijesti(now, con)
+
+
 def src_korel(now, con):
     from makrosit import korelacije
     return korelacije.compute(now, con)
@@ -1032,6 +1041,7 @@ SOURCES = {
     "btcminuta": (H, False, lambda now, con: _btcm().src_btcminuta(now, con), True),   # BTC's day in one report (23.12.)
     "novac": (D, True, lambda now, con: _novac().src_novac(now, con), True),       # M2 / M3 / BTC months (17.12.)
     "zakljucak": (H, False, lambda now, con: _zaklj().src_zakljucak(now, con), True),   # up or down, and why (23.12.)
+    "vijesti": (H, False, src_vijesti, True),           # official news, titles and links (makrosit/vijesti.py)
     "likv_test": (D, True, lambda now, con: _likv().src_likv_test(now, con), True),  # the map's history test
     "odbijanje": (D, True, lambda now, con: _odb().src_odbijanje(now, con), True),  # BTC / ETH bounces (18.12.)
     "korel": (D, True, src_korel, True),                # correlations, nightly (makrosit/korelacije.py), last

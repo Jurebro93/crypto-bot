@@ -69,7 +69,7 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
                    "cg_vol": "exchange volume (CoinGecko)", "korel": "what moves together",
                    "likv": "liquidation heat map (Binance)", "novac": "money supply (Federal Reserve, ECB)",
                    "likv_test": "the liquidation map's history", "odbijanje": "bounces after a fall (BTC, ETH)",
-                   "signali": "signs on the chart (Binance)"},
+                   "signali": "signs on the chart (Binance)", "vijesti": "official news"},
             "hr": {"okx": "OKX (funding, open interest, long/short)", "okx_liq": "likvidacije (OKX)",
                    "hyperliquid": "futuresi coina (Hyperliquid)", "coinbase": "Coinbase premija",
                    "cg_global": "dominacija Bitcoina (CoinGecko)", "okx_fhist": "povijest fundinga (OKX)",
@@ -80,7 +80,8 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
                    "zidovi": "knjige naloga za SOL", "cg_vol": "volumen burzi (CoinGecko)",
                    "korel": "što se s čim poklapa", "likv": "toplinska karta likvidacija (Binance)",
                    "novac": "novčana masa (Federal Reserve, ECB)", "likv_test": "povijest karte likvidacija",
-                   "odbijanje": "odbijanja nakon pada (BTC, ETH)", "signali": "znakovi na grafu (Binance)"}}
+                   "odbijanje": "odbijanja nakon pada (BTC, ETH)", "signali": "znakovi na grafu (Binance)",
+                   "vijesti": "službene vijesti"}}
 
 T = {
     "en": dict(
@@ -1102,8 +1103,8 @@ def _late(M, cs, lang):
     late = []
     cg_ok = not (st.get("cg_deriv") or {}).get("stale", True)
     for src, s in st.items():
-        if src in ("cg_deriv", "btcminuta", "zakljucak", "sol_cvd") or not s.get("stale"):
-            continue   # btcminuta: its card says itself how old it is; zakljucak: only in the app
+        if src in ("cg_deriv", "btcminuta", "zakljucak", "sol_cvd", "vijesti") or not s.get("stale"):
+            continue   # btcminuta: its card says itself how old it is; zakljucak, vijesti: only in the app
         if src in ("binance", "bybit") and (cg_ok or "funding" in cs):
             continue   # the fallback keeps their numbers on the page
         if src == "okx_fhist" and "funding" in cs:
@@ -1660,14 +1661,16 @@ APP_CSS = (".ms-app-en{display:none}html[lang=en] .ms-app-en{display:block}html[
            ".ms-app-more{margin:0 0 18px;font-size:15px}.ms-app-more a{font-weight:600}")
 
 
-def app_block(data=None):
+def app_block(data=None, izmedju=None):
     """What the app's /trziste opens with (ui/trziste.page): the state card and "Market now" (its sentences and
     the ONE chart), built by the same code as the public page, once in Croatian and once in English; the page
     language shows one copy. Both copies are marked translate=no, so the app's translation (ui/i18n) never sends a
     word of them to the translator. Each copy ends with a link to the public macro page. No whale card, no "More"
     block, no FAQ and no JSON-LD here. '' when there is nothing to show.
     data: as for page() (tests pass their own; without it the makro reading, the market snapshot and the tracker's
-    summary are read here, read-only and cached where they live)."""
+    summary are read here, read-only and cached where they live).
+    izmedju: 25.12. {lang: (HTML between the state card and "Market now", HTML after it)} of ui/vijestistr.parts, shown
+    also while there is no macro data; without it the output is as before."""
     from makrosit import tumac
     from ui import graf
     if data is None:
@@ -1678,7 +1681,8 @@ def app_block(data=None):
     out = {}
     for lang in ("hr", "en"):
         cs, sm = d.get(lang) or ({}, None)
-        out[lang] = sum_html(lang, sm) + now_html(lang, M, cs, mkt, lt, cid=f"ms-app-{lang}")
+        a, b = (izmedju or {}).get(lang) or ("", "")
+        out[lang] = sum_html(lang, sm) + a + now_html(lang, M, cs, mkt, lt, cid=f"ms-app-{lang}") + b
     if not out["hr"]:
         return ""
     return ("".join(f'<div class="ms ms-app-{lang}" lang={lang} translate=no>{out[lang]}'

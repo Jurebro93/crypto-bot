@@ -1121,6 +1121,25 @@ def hk_banner(lang):
             f"text-decoration:underline'>{esc(text)}</a></div>")
 
 
+TRZISTE_TXT = {   # 25.12. (vlasnik): the app also follows the whole crypto market. Only what is live, no promise
+    "hr": ("Cijelo tržište", "MemeSonar prati i cijelo kripto tržište: Bitcoin, druge velike valute i službene odluke koje ih mogu "
+           "pomaknuti. Izmjerili smo i što je bilo nakon sličnih događaja, ali ne pogađamo kamo ide cijena.", "Pogledaj tržište"),
+    "en": ("The whole market", "MemeSonar also follows the whole crypto market: Bitcoin, the other large coins and the official "
+           "decisions that can move them. We measured what happened after similar events, but we do not guess where the price "
+           "goes.", "See the market")}
+
+
+def trziste_uz(lang):
+    """The narrow block after the products; "" while TRZISTE_NASLOVNICA is not "1" (the owner turns it on once /trziste is
+    open to every signed-in user)."""
+    if os.environ.get("TRZISTE_NASLOVNICA") != "1":
+        return ""
+    eye, text, link = TRZISTE_TXT[lang]
+    return (f"\n<section id=cijelo-trziste style='padding-top:0'><div class=w><div class=eyebrow>{esc(eye)}</div>"
+            f"<p class=lead style='max-width:760px;margin-bottom:16px'>{esc(text)}</p>"
+            f"<a class=lk href=\"{P_MACRO[lang]}\">{esc(link)} →</a></div></section>")
+
+
 def page_html(qs=None, logged_in=False, ok=False, err="", form=None, lang="hr", v=None, site_log=""):
     """The whole homepage. v: the numbers of ui/landing.stats() (proof under "dokaz", the first screen under "prvi").
     9.12. (POCETNA, vlasnik: "Moze oboje napravi odmah"): the first screen is the search box under the h1, then three
@@ -1198,7 +1217,7 @@ def page_html(qs=None, logged_in=False, ok=False, err="", form=None, lang="hr", 
 {part("dokaz", proof_html, lang, v.get("dokaz"))}
 
 <section id=proizvodi style='padding-top:40px'><div class=w><div class=eyebrow>{t['prod_eye']}</div><h2>{t['prod_h']}</h2>
-<div class=ns-prod>{prods}</div></div></section>
+<div class=ns-prod>{prods}</div></div></section>{part("tržište", trziste_uz, lang)}
 
 <section id=kako class=soft><div class=w><div class=eyebrow>{t['how_eye']}</div><h2>{t['how_h']}</h2>
 <ul class=ns-how>{how}</ul><a class=lk href={method}>{t['how_more']} →</a></div></section>

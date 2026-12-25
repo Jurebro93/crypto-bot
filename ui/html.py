@@ -67,8 +67,9 @@ _STR = {p["href"]: p for p in [
        "strategije usporedba demo midcap"),
     # 20.11. (vlasnik: BTC i Fear & Greed uz skokove i padove tokena; market/trziste.py). 8.12. (IZBORNIK): the menu
     # item is "Tržište"; the page keeps its own title
-    _p("/trziste", "🌦", "Tržište", "BTC, strah i pohlepa i volumen meme platformi uz skokove i padove "
-       "tokena.", "btc bitcoin fear greed strah pohlepa režim tržište korelacija skokovi padovi manipulacija tokeni"),
+    _p("/trziste", "🌦", "Tržište", "Što pokreće kripto tržište, sljedeći važni datumi, vijesti i velike valute.",
+       "btc bitcoin fear greed strah pohlepa režim tržište korelacija skokovi padovi manipulacija tokeni kripto vijesti news fed "
+       "kamata inflacija cpi datumi kalendar eth ethereum sol solana xrp valute"),
     # 24.11. (vlasnik: "želim to sve prikazano u frontendu, raspoređeno po tabovima"): the BNB Smart Chain job (bnb/)
     _p("/bnb", "🟡", "BNB Chain", "Pumpe na BNB Smart Chainu, novčanici koji kupuju prije njih i mjerenje praćenja.",
        "bnb bsc binance smart chain pumpe novčanici prije pumpe pancakeswap"),

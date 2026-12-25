@@ -1214,7 +1214,7 @@ TRIO_CSS = ("<style>.pg-trio{margin:0}.pg-trio .ms-h2{margin-top:22px}"
             ".pg-tz-en{display:none}html[lang=en] .pg-tz-en{display:block}html[lang=en] .pg-tz-hr{display:none}"
             ".pg-tz .pg-a b{font-weight:650}.pg-tz-dot{display:inline-block;width:10px;height:10px;border-radius:50%;"
             "margin-right:8px;vertical-align:0}.pg-tz ul{margin:6px 0 0;padding-left:20px;color:var(--mut);font-size:15px;"
-            "line-height:1.45}</style>")
+            "line-height:1.45}.pg-tz-l a{display:inline-block;margin-right:20px}</style>")
 
 
 def raspon_blok(now=None, rows=None, svjez=None, n=TRIO_RASPON_N):
@@ -1242,7 +1242,7 @@ def trziste_blok(now=None, m=None):
     """"Tržište danas": the state of the macro page (ui/naslovnica.prvi_trziste: its name, first sentence and up to two
     reasons) in both languages, the page language shows one (no translation call), with a link to the macro page.
     "" without it (fewer than 3 fresh market cards). m: test seam."""
-    from ui import naslovnica as N, redak as R
+    from ui import naslovnica as N, redak as R, vijestistr
     if m is None:
         m = N.prvi_trziste(now)
     if not m:
@@ -1254,10 +1254,11 @@ def trziste_blok(now=None, m=None):
             return ""
         dot = (f'<i class=pg-tz-dot style="background:{R.h(x["color"])}"></i>' if x.get("color") else "")
         why = "".join(f"<li>{R.h(r[:1].upper() + r[1:])}</li>" for r in (x.get("reasons") or [])[:2] if r)
+        line, more = vijestistr.pregled_html(lang, now)   # 25.12.: the next big date and the link to "Kripto tržište"
         parts.append(f'<div class="pg-tz pg-tz-{lang}" lang={lang} translate=no>'
                      f'<p class="pg-a">{dot}<b>{R.h(x["label"])}.</b> {R.h(x.get("text") or "")}</p>'
                      + (f"<ul>{why}</ul>" if why else "")
-                     + f'<p class=ms-hint><a class=ms-acc href="{R.h(href)}">{R.h(link)}</a></p></div>')
+                     + line + f'<p class="ms-hint pg-tz-l">{more}<a class=ms-acc href="{R.h(href)}">{R.h(link)}</a></p></div>')
     return f'<section class=pg-trio>{R.section("Tržište danas", sid="pg-trziste")}{"".join(parts)}</section>'
 
 

@@ -213,7 +213,7 @@ class Run(unittest.TestCase):
     def test_block_and_new_page(self):
         """14.12. (val 2, spoji-trziste): /trziste = the state card (or the note while nothing is stored), then the
         friends' analysis as the closed LAST element (run_ui cuts it out by its class for lower roles)."""
-        from ui import makrosit, trziste as U
+        from ui import makrosit, trziste as U, vijestistr
         self.run_once()
         opening = '<details class="tz-more pri-only r-pri" id="trziste-tokeni"'
         with mock.patch.object(store, "DB", self.p["market"]), mock.patch.object(T, "paths", lambda: self.p):
@@ -232,22 +232,24 @@ class Run(unittest.TestCase):
                 self.assertIn(f'<a href="/trziste?d={r}#trziste-tokeni"', opened)
             self.assertIn('<a href="/trziste?d=30#trziste-tokeni" class=on>30 dana</a>', opened)
             self.assertNotIn('href="/trziste?d=30"', opened)
-            with mock.patch.object(makrosit, "app_block", lambda: "<div class=ms>KARTICA</div>"):
+            with mock.patch.object(makrosit, "app_block", lambda izmedju=None: "<div class=ms>KARTICA</div>"):
                 t, page = U.page({}, now=F.NOW)
-                self.assertEqual(t, "Tržište")
-                self.assertEqual(page, "<h1>Tržište</h1><div class=ms>KARTICA</div>" + closed)
-                self.assertEqual(U.page({"d": "30"}, now=F.NOW)[1], "<h1>Tržište</h1><div class=ms>KARTICA</div>" + opened)
-            note = "<h1>Tržište</h1><div class=empty>Podaci o tržištu se još skupljaju.</div>"
-            with mock.patch.object(makrosit, "app_block", lambda: ""):
+                # 25.12. (vlasnik): the page is "Kripto tržište" with one sentence under the title (ui/vijestistr.py)
+                top = "<h1>Kripto tržište</h1>" + vijestistr.lead_html() + "<div class=ms>KARTICA</div>"
+                self.assertEqual(t, "Kripto tržište")
+                self.assertEqual(page, top + closed)
+                self.assertEqual(U.page({"d": "30"}, now=F.NOW)[1], top + opened)
+            note = "<h1>Kripto tržište</h1><div class=empty>Podaci o tržištu se još skupljaju.</div>"
+            with mock.patch.object(makrosit, "app_block", lambda izmedju=None: ""):
                 self.assertEqual(U.page({}, now=F.NOW)[1], note + closed)
             with mock.patch.object(makrosit, "app_block", side_effect=RuntimeError("x")), \
                     mock.patch("builtins.print") as log:
                 self.assertEqual(U.page({}, now=F.NOW)[1], note + closed)     # the card never takes the page down
                 self.assertEqual(log.call_count, 1)
-            with mock.patch.object(makrosit, "app_block", lambda: ""), \
+            with mock.patch.object(makrosit, "app_block", lambda izmedju=None: ""), \
                     mock.patch.object(U, "analiza", side_effect=RuntimeError("x")), mock.patch("builtins.print") as log:
                 self.assertEqual(U.blok({}, now=F.NOW), "")                    # nor does the block
-                self.assertEqual(U.page({}, now=F.NOW), ("Tržište", note))
+                self.assertEqual(U.page({}, now=F.NOW), ("Kripto tržište", note))
                 self.assertEqual(log.call_count, 2)
         # the rule text with its percentages stays inside the block (15.16)
         self.assertIn(T.RULE_HR[:40], closed)
@@ -259,8 +261,8 @@ class Run(unittest.TestCase):
         from ui import glossary, html
         with mock.patch.object(store, "DB", os.path.join(self.dir, "nema.db")):
             t, body = run_ui.route("/trziste", {})
-        self.assertEqual(t, "Tržište")                 # 14.12. (val 2, spoji-trziste): it was "Tržište i tokeni"
-        self.assertTrue(body.startswith("<h1>Tržište</h1>"))
+        self.assertEqual(t, "Kripto tržište")          # 14.12. (val 2, spoji-trziste): it was "Tržište i tokeni"
+        self.assertTrue(body.startswith("<h1>Kripto tržište</h1>"))
         self.assertIn("Tržište i tokeni", body)
         self.assertIn("/trziste", {p["href"] for _s, items in html.SECTIONS for p in items})
         self.assertIn("/trziste", html.INTRO)

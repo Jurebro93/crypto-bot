@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 import urllib.error
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -277,6 +278,11 @@ class Base(unittest.TestCase):
         from makrosit import kitovi as KT
         from makrosit import korelacije as KR
         self._lb, self._kt_pace, self._kr = KT._lb_stream, KT.PACE_S, (KR.load_market, KR.load_influencers)
+        from makrosit import vijesti as VI
+        from tests import test_vijesti_offline as TV   # 25.12.: the official news, from its own saved feeds
+        p = unittest.mock.patch.object(VI, "_http", TV.Net())
+        p.start()
+        self.addCleanup(p.stop)
         KT._lb_stream = lambda: io.BytesIO(fx("hl_leaderboard.json"))
         KT.PACE_S = 0
         KR.load_market = lambda now, path=None: self._kr[0](now, self.mdb)

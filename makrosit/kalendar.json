@@ -1,0 +1,26 @@
+{
+ "provjereno": "2026-12-25",
+ "napomena": "Upisuje se rukom: fed = drugi dan sjednice, cpi = objava inflacije. Nakon izmjene promijeni i datum provjereno.",
+ "datumi": [
+  {"vrsta": "cpi", "dan": "2027-01-13", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"},
+  {"vrsta": "fed", "dan": "2027-01-27", "sat": "14:00", "zona": "America/New_York", "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"},
+  {"vrsta": "cpi", "dan": "2027-02-11", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"},
+  {"vrsta": "cpi", "dan": "2027-03-10", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"},
+  {"vrsta": "fed", "dan": "2027-03-17", "sat": "14:00", "zona": "America/New_York", "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"},
+  {"vrsta": "cpi", "dan": "2027-04-13", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"},
+  {"vrsta": "fed", "dan": "2027-04-28", "sat": "14:00", "zona": "America/New_York", "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"},
+  {"vrsta": "cpi", "dan": "2027-05-12", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"},
+  {"vrsta": "fed", "dan": "2027-06-09", "sat": "14:00", "zona": "America/New_York", "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"},
+  {"vrsta": "cpi", "dan": "2027-06-10", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"},
+  {"vrsta": "cpi", "dan": "2027-07-14", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"},
+  {"vrsta": "fed", "dan": "2027-07-28", "sat": "14:00", "zona": "America/New_York", "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"},
+  {"vrsta": "cpi", "dan": "2027-08-11", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"},
+  {"vrsta": "cpi", "dan": "2027-09-14", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"},
+  {"vrsta": "fed", "dan": "2027-09-15", "sat": "14:00", "zona": "America/New_York", "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"},
+  {"vrsta": "cpi", "dan": "2027-10-14", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"},
+  {"vrsta": "fed", "dan": "2027-10-27", "sat": "14:00", "zona": "America/New_York", "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"},
+  {"vrsta": "cpi", "dan": "2027-11-10", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"},
+  {"vrsta": "fed", "dan": "2027-11-17", "sat": "14:00", "zona": "America/New_York", "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"},
+  {"vrsta": "cpi", "dan": "2027-12-10", "sat": "08:30", "zona": "America/New_York", "url": "https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf"}
+ ]
+}
