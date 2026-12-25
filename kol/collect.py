@@ -768,11 +768,13 @@ def _stars_state(con):
 
 
 def _stars_query(handles, st):
-    """(query, asked with "since"?). Nobody has checked that the source understands since_time (that would be a paid
-    try), so an empty answer to it is not believed: the next round asks as before 25.12. and compares (_stars_note)."""
+    """(query, asked with "since"?). The tool understands since:<date>_<time>_UTC and not since_time (measured 25.12.: it
+    answers an unknown form with 0 rows and "SUCCEEDED"), so an empty answer is never believed by itself: the next round
+    asks as before 25.12. and compares (_stars_note)."""
+    from kol.xizvor import vrijeme
     who = " OR ".join(f"from:{h}" for h in handles)
     if st.get("od") and not st.get("prazno") and not st.get("ne"):
-        return f"({who}) since_time:{int(st['od']) - 300}", True
+        return f"({who}) {vrijeme('apidojo', st['od'] - 300)}", True
     return who, False
 
 

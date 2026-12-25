@@ -312,26 +312,30 @@ class Trosak(Baza):
         self.assertEqual((len(q), q[0]["maxItems"]), (1, 30))
         return q[0]["searchTerms"][0]
 
+    @staticmethod
+    def od(ts):   # the form the tool understands (measured 25.12.); since_time finds nothing there
+        return time.strftime("since:%Y-%m-%d_%H:%M:%S_UTC", time.gmtime(ts))
+
     def test_only_new_posts_are_asked_for(self):
         h = 3 * 3600
         self.assertEqual(self.krug(NOW, [60]), "from:velik OR from:drugi")
-        self.assertEqual(self.krug(NOW + h, [60]), f"(from:velik OR from:drugi) since_time:{NOW - 300}")
-        self.assertIn(f"since_time:{NOW + h - 300}", self.krug(NOW + 2 * h, [60]))
+        self.assertEqual(self.krug(NOW + h, [60]), f"(from:velik OR from:drugi) {self.od(NOW - 300)}")
+        self.assertIn(self.od(NOW + h - 300), self.krug(NOW + 2 * h, [60]))
 
     def test_an_empty_answer_is_checked_and_a_deaf_source_is_never_asked_again(self):
         h = 3 * 3600
         self.krug(NOW, [60])
-        self.assertIn("since_time", self.krug(NOW + h, []))
-        self.assertNotIn("since_time", self.krug(NOW + 2 * h, [h + 7200]))    # a post the empty answer hid
+        self.assertIn(" since:", self.krug(NOW + h, []))
+        self.assertNotIn("since", self.krug(NOW + 2 * h, [h + 7200]))    # a post the empty answer hid
         for k in range(3, 6):
-            self.assertNotIn("since_time", self.krug(NOW + k * h, [60]))
+            self.assertNotIn("since", self.krug(NOW + k * h, [60]))
 
     def test_a_quiet_window_keeps_the_filter(self):
         h = 3 * 3600
         self.krug(NOW, [60])
         self.krug(NOW + h, [])
-        self.assertNotIn("since_time", self.krug(NOW + 2 * h, [60]))
-        self.assertIn(f"since_time:{NOW + 2 * h - 300}", self.krug(NOW + 3 * h, [60]))
+        self.assertNotIn("since", self.krug(NOW + 2 * h, [60]))
+        self.assertIn(self.od(NOW + 2 * h - 300), self.krug(NOW + 3 * h, [60]))
 
 
 if __name__ == "__main__":

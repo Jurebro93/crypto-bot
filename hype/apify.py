@@ -21,6 +21,14 @@ class BudgetExceeded(Exception):
     pass
 
 
+class Visi(RuntimeError):
+    """25.12.: the run did not end in its time (it was stopped, by the platform or by us) and brought no row."""
+
+
+U_TIJEKU = ("READY", "RUNNING", "ABORTING", "TIMING-OUT")   # the platform may still add rows and cost
+PREKINUT = U_TIJEKU + ("ABORTED", "TIMED-OUT")
+
+
 def enabled():
     return bool(os.environ.get("APIFY_TOKEN"))
 
@@ -302,13 +310,34 @@ def doknjizi(sources, now=None, limit=20):
     return dodano
 
 
+OK_ROK = 10
+
+
+def _prekini(r):
+    """Aborts OUR run and waits a little for its end, so that no row is paid for after we have read them. Never raises:
+    the rows it already has are worth reading even when the abort did not get through (the platform's own timeout ends it)."""
+    try:
+        r = _ponovi(f"/actor-runs/{r['id']}/abort", {})["data"]
+        for _k in range(4):
+            if r["status"] not in U_TIJEKU:
+                break
+            time.sleep(3)
+            r = _ponovi(f"/actor-runs/{r['id']}")["data"]
+    except Exception as e:  # noqa: BLE001
+        print(f"apify: prekid pokreta nije potvrđen ({type(e).__name__})", flush=True)
+    return r
+
+
 def run(source, actor, actor_input, cache_secs=0, max_usd=None, wait=60, max_wait=180, units=None, unit=None,
-        cache=True, info=None):
+        cache=True, info=None, rok=None):
     """Dataset items of one actor run, or the cached items of an identical call within cache_secs.
     units: how many priced events the run charges when that is not one per result (monitor hours).
     25.12. (kol/xizvor): max_usd = the most the run may cost: it must fit the budgets before the run, the platform gets
     it as the run's own limit, and it is booked before the run and replaced by the real cost after it. unit = the price of one result; cache=False
-    keeps no raw answer; info (a dict) gets the run's status, id and booked cost."""
+    keeps no raw answer; info (a dict) gets the run's status, id and booked cost.
+    rok: the hard limit of the run in seconds (a tool that hangs as "busy"): the platform stops the run itself at that
+    time, and OK_ROK s later, measured from our start, we abort it (this run only, by its id). The rows it had by then
+    come back (info["status"] is not SUCCEEDED) and are paid once; without a row it raises Visi."""
     key = f"{source}:{actor}:{json.dumps(actor_input, sort_keys=True)}"
     con = _db()
     hit = con.execute("SELECT ts, items FROM apify_cache WHERE key = ?", (key,)).fetchone()
@@ -322,6 +351,8 @@ def run(source, actor, actor_input, cache_secs=0, max_usd=None, wait=60, max_wai
     check(source, max(0.005, max_usd or 0, unit * int(actor_input.get("maxItems") or 0)) if larger else 0.005)
     params = {"waitForFinish": wait, **cfg.get("run_options", {}).get(source, {})}  # memory/timeout cap compute
     ts, rid = time.time(), None
+    if rok:
+        params.update(timeout=int(rok), waitForFinish=min(wait, int(rok)))
     if max_usd:
         params["maxTotalChargeUsd"] = max_usd
         rid = _rezerviraj(source, actor, max_usd, ts)
@@ -331,10 +362,10 @@ def run(source, actor, actor_input, cache_secs=0, max_usd=None, wait=60, max_wai
         run_id = r["id"]
         if rid is not None:
             _zapisi(rid, run_id)
-        deadline = time.time() + max_wait
-        while r["status"] in ("READY", "RUNNING"):  # waitForFinish caps at 60 s on some plans
+        deadline = ts + rok + OK_ROK if rok else time.time() + max_wait
+        while r["status"] in ("READY", "RUNNING") + (("TIMING-OUT",) if rok else ()):  # waitForFinish caps at 60 s
             if time.time() > deadline:  # a slow actor must not stall the scan; keep what it saved so far
-                r = _ponovi(f"/actor-runs/{r['id']}/abort", {})["data"]
+                r = _prekini(r) if rok else _ponovi(f"/actor-runs/{r['id']}/abort", {})["data"]
                 break
             time.sleep(5)
             r = _ponovi(f"/actor-runs/{r['id']}")["data"]
@@ -352,6 +383,8 @@ def run(source, actor, actor_input, cache_secs=0, max_usd=None, wait=60, max_wai
         cost = max(r.get("usageTotalUsd") or 0, unit * n)
     else:
         cost = (r.get("usageTotalUsd") or 0) + unit * n
+    if rok and rid is not None and r["status"] in U_TIJEKU:   # it could not be stopped for sure: its price is not known
+        cost, r = max(cost, max_usd), dict(r, status="NEPOZNATO")   # yet, the most it can cost stays (doknjizi corrects it)
     if rid is None:
         _knjizi(source, actor, r["id"], len(items), cost, r["status"], (key, items) if cache else None)
     else:
@@ -360,6 +393,8 @@ def run(source, actor, actor_input, cache_secs=0, max_usd=None, wait=60, max_wai
             _spremi(key, items)
     if info is not None:
         info.update(status=r["status"], id=r["id"], usd=cost)
+    if rok and not items and r["status"] in PREKINUT + ("NEPOZNATO",):
+        raise Visi(f"{actor}: {r['status']}")
     if r["status"] != "SUCCEEDED" and not items:
         raise RuntimeError(f"{actor}: {r['status']}")
     return items

@@ -198,6 +198,9 @@ def x_line(now=None):
     zasto = xprekid.RAZLOG.get(s.get("razlog")) or f"HTTP {s.get('kod')}"
     head = (f"izvor {ime} stoji od {when(s['since'])} ({zasto}), idući pokušaj {when(s.get('until'))}"
             if s else "prekidač nije otvoren, ali nove objave ne stižu")
+    rez = xizvor.na_redu() if nova and s and xprekid.stoji(ime) else None
+    if rez:
+        head += f", dotad čita rezerva {rez}"
     return ("zdravlje: X: " + head + f"; influenceri zadnji put pročitani {when(st['influenceri']['citano'])}, "
             f"makro {when(st['makro']['citano'])}")
 

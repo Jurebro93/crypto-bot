@@ -30,10 +30,11 @@ STARI = "stari"   # the only source so far: the service that was switched off on
 PAUZA_S = 24 * 3600
 # failure of a kol/xizvor source: (first pause, longest pause) in seconds; it doubles while the tries keep failing
 PAUZE = {"ugasen": (86400, 86400), "kljuc": (21600, 21600), "novac": (21600, 21600), "cesto": (300, 3600),
-         "kvar": (900, 21600), "oblik": (21600, 21600), "prazno": (21600, 21600), "vrijeme": (86400, 86400)}
+         "kvar": (900, 21600), "oblik": (21600, 21600), "prazno": (21600, 21600), "vrijeme": (86400, 86400),
+         "visi": (1800, 21600)}   # a run that hung: the reserve reads meanwhile
 TRI_PUTA = ("kvar", "prazno")   # one such failure is not yet a stop, three in a row are
 RAZLOG = {"kljuc": "pristup odbijen", "novac": "račun nema novca ili je na limitu", "cesto": "previše upita",
-          "kvar": "ne odgovara", "oblik": "promijenjen oblik odgovora", "prazno": "tiho prazno",
+          "kvar": "ne odgovara", "oblik": "promijenjen oblik odgovora", "prazno": "tiho prazno", "visi": "upit visi",
           "vrijeme": "ne poštuje vrijeme u upitu"}
 _MEM = {}   # what this process knows when the file cannot be written (a full disk): it still stops after one 410
 

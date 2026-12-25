@@ -16,6 +16,7 @@ import sys
 import time
 
 from kol import xizvor
+from kol.collect import tweet_ts
 from kol.xizvor import Upit
 
 STROP_USD = 1.0
@@ -24,8 +25,9 @@ IZVOR = "x_proba"
 ALATI = ("apidojo", "xquik")
 STATE = None   # tests set a path
 H = 3600
-# (test, the most posts it asks for): 1 since_time, 2 long queries, 3+4 five queries in a run / 24 h on both, 5 words
-PLAN = {"1a": 100, "1b": 20, "2a": 100, "2b": 100, "3": 200, "5a": 20, "5b": 20, "7": 25}
+# (test, the most posts it asks for): 1 since_time, 2 long queries, 3+4 a full run / 24 h on both, 5 words,
+# 7 by id, 9 the upper time limit (the trial of 25.12. did not cover it for apidojo)
+PLAN = {"1a": 100, "1b": 20, "2a": 100, "2b": 100, "3": 200, "5a": 20, "5b": 20, "7": 25, "9": 60}
 
 
 class Strop(Exception):
@@ -112,7 +114,7 @@ def _uzorak():
 
 
 def _pitaj(ime, ups, n):
-    redci, info = pokreni(ime, xizvor._ulaz(ime, [xizvor._s_vremenom(u) for u in ups], n), n, len(ups))
+    redci, info = pokreni(ime, xizvor._ulaz(ime, [xizvor._s_vremenom(u, ime) for u in ups], n), n, len(ups))
     r, kvar = xizvor.slozi(ime, redci, ups, n, info.get("status") == "SUCCEEDED")
     return r, kvar, info, redci
 
@@ -120,6 +122,10 @@ def _pitaj(ime, ups, n):
 def proba(ime, racuni, token, obrisane, now, log=print):
     """The tests of one tool; ({test: (passed or None, text)}, the posts of test 3)."""
     out, sve, runs = {}, [], []
+
+    najvise_zn = int(xizvor._izv(ime).get("upit_znakova") or 300)
+    upita = int(xizvor._izv(ime).get("upita_po_pokretu") or xizvor.config().get("upita_po_pokretu") or 5)
+    kraj = now if ime == "xquik" else None   # only test 9 asks apidojo for an upper limit: the others must not depend on it
 
     def upit(hs, since, until=None, dodatak=""):
         return Upit("(" + " OR ".join(f"from:{h}" for h in hs) + ")" + dodatak, int(since), until and int(until), tuple(hs))
@@ -142,7 +148,7 @@ def proba(ime, racuni, token, obrisane, now, log=print):
     prvi = {}
 
     def t1():
-        r, kvar, _x = pitaj([upit(a, now - 6 * H, now)], PLAN["1a"])
+        r, kvar, _x = pitaj([upit(a, now - 6 * H, kraj)], PLAN["1a"])
         prvi["r"] = r
         r2, _k, redci = pitaj([upit(a, time.time() - 120)], PLAN["1b"])
         n2 = sum(1 for t in redci if isinstance(t, dict) and not xizvor._nije_objava(t))
@@ -150,29 +156,30 @@ def proba(ime, racuni, token, obrisane, now, log=print):
                 f"6 h: {len(r.objave)} objava; zadnje 2 min: {n2} redaka (smije najviše 2)")
 
     def t2():
-        r, _k, _x = pitaj([upit(a[:5], now - 6 * H, now), upit(a[5:], now - 6 * H, now)], PLAN["2a"])
+        r, _k, _x = pitaj([upit(a[:5], now - 6 * H, kraj), upit(a[5:], now - 6 * H, kraj)], PLAN["2a"])
         dva, jedan = {p["id"] for p in r.objave}, {p["id"] for p in prvi["r"].objave}
         dug = list(racuni)
-        while len(dug) > 1 and len(xizvor._s_vremenom(upit(dug, now, now))) > 480:
+        while len(dug) > 1 and len(xizvor._s_vremenom(upit(dug, now, now), ime)) > najvise_zn:
             dug.pop()
-        n = len(xizvor._s_vremenom(upit(dug, now, now)))
-        r3, _k3, _x3 = pitaj([upit(dug, now - 6 * H, now)], PLAN["2b"])
+        n = len(xizvor._s_vremenom(upit(dug, now, kraj), ime))
+        r3, _k3, _x3 = pitaj([upit(dug, now - 6 * H, kraj)], PLAN["2b"])
         nema = {p["id"] for p in r.objave if p["author"]["userName"].lower() in {h.lower() for h in dug}}
         isto = len(dva & jedan) >= 0.95 * max(1, len(dva | jedan)) and not (r.odbaceno or r3.odbaceno)
         return ((isto if dva else None), f"jedan upit {len(jedan)}, dva manja {len(dva)}, zajedničkih {len(dva & jedan)}; "
                 f"upit od {n} znakova: našao {len(nema & {p['id'] for p in r3.objave})} od {len(nema)} poznatih")
 
     def t3():
-        ups = [upit(racuni[k::5], now - 24 * H, now) for k in range(5) if racuni[k::5]]
+        dio = racuni[:10 * upita]
+        ups = [upit(dio[k::upita], now - 24 * H, kraj) for k in range(upita) if dio[k::upita]]
         r, kvar, _x = pitaj(ups, PLAN["3"])
         prvi["24h"] = r
         n = [len(p["objave"]) for p in r.po_upitu]
         return (kvar is None and all(n), f"objava po upitu {n}, odbačeno {r.odbaceno}, odrezano: {'da' if r.odrezano else 'ne'}")
 
     def t5():
-        r, _k, _x = pitaj([Upit(token or "bitcoin", now - 7 * 24 * H, now, ())], PLAN["5a"])
+        r, _k, _x = pitaj([Upit(token or "bitcoin", now - 7 * 24 * H, kraj, ())], PLAN["5a"])
         krivo = sum(1 for p in r.objave if (token or "bitcoin").lower() not in p["text"].lower())
-        r2, _k2, _x2 = pitaj([Upit("bitcoin min_faves:25 -filter:replies", now - 24 * H, now, ())], PLAN["5b"])
+        r2, _k2, _x2 = pitaj([Upit("bitcoin min_faves:25 -filter:replies", now - 24 * H, kraj, ())], PLAN["5b"])
         krivo2 = sum(1 for p in r2.objave if p["isReply"] or int(p.get("likeCount") or 0) < 25)
         return (not krivo2 and bool(r2.objave), f"adresa: {len(r.objave)} pogodaka, {krivo} bez adrese u tekstu; "
                 f"uvjeti: {len(r2.objave)} pogodaka, {krivo2} krivih")
@@ -186,10 +193,18 @@ def proba(ime, racuni, token, obrisane, now, log=print):
         ima = {p["id"] for p in r.objave}
         return (len(ima & set(zive)) == len(zive) and not ima & set(obrisane) if zive and obrisane else None,
                 f"živih nađeno {len(ima & set(zive))}/{len(zive)}, obrisanih {len(ima & set(obrisane))}/{len(obrisane)}")
+
+    def t9():
+        r, _k, _x = pitaj([upit(a, now - 6 * H, now - 3 * H)], PLAN["9"])
+        ocekivano = {p["id"] for p in prvi["r"].objave if tweet_ts(p["createdAt"]) < now - 3 * H}
+        ima = {p["id"] for p in r.objave}
+        return (None if not ocekivano else not r.kasnije and len(ima & ocekivano) >= 0.95 * len(ocekivano),
+                f"prije granice nađeno {len(ima & ocekivano)} od {len(ocekivano)}, poslije granice {len(r.kasnije)}")
     test("1 samo novo", t1)
     test("2 više računa u upitu", t2)
-    test("3 pet upita u pokretu", t3)
+    test("3 pun pokret", t3)
     test("5 adresa i uvjeti", t5)
+    test("9 gornja granica vremena", t9)
     out["6 polja"] = (None, f"citata {sum(1 for p in sve if p['quoted_tweet'])}, odgovora {sum(p['isReply'] for p in sve)}, "
                       f"retweetova {sum(p['isRetweet'] for p in sve)}, dužih od 280 znakova "
                       f"{sum(len(p['text']) > 280 for p in sve)}, bez pratitelja "
