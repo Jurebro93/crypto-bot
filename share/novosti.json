@@ -1,5 +1,12 @@
 [
  {
+  "datum": "2026-12-25",
+  "naslov": "Aplikacija se otvara odmah",
+  "tekst": "Pregled, Tokeni, Novčanici, Influenceri i Tržište sada se otvaraju odmah, i nakon nadogradnje aplikacije. Prvo vidiš zadnju spremljenu stranicu, a nova se slaže u pozadini. Ako su podaci stariji od deset minuta, na vrhu piše od kada su. Stranice Influenceri i Novčanici sada su puno manje, pa se brže učitavaju na mobitelu.",
+  "naslov_en": "The app opens at once",
+  "tekst_en": "Overview, Tokens, Wallets, Influencers and Market now open at once, also right after an update of the app. You first see the last saved page while a new one is prepared in the background. When the data is more than ten minutes old, the top of the page says from when it is. The Influencers and Wallets pages are now much smaller, so they load faster on a phone."
+ },
+ {
   "datum": "2026-12-24",
   "naslov": "Koliko te košta ući u token i izaći iz njega",
   "tekst": "Na stranici tokena nema više kalkulatora „Koliko dobijem natrag?”. Umjesto njega jedna rečenica kaže koliko košta kupnja pa prodaja i koliko cijena mora narasti da budeš na nuli. Ako se token trenutačno ne može prodati, piše upozorenje.",

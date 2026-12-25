@@ -216,12 +216,14 @@ def _not_listed(con, rows):
     re-filtered at read time) or trade like a stablecoin (the last daily closes all ~1 $)."""
     from bnb import pumpe
     out = {r[0] for r in rows if not pumpe.meme(r[1], r[2])[0]}
-    cl = {}
-    for tok, c in store.q(con, "SELECT token, c FROM (SELECT token, c, ROW_NUMBER() OVER (PARTITION BY token ORDER BY "
-                               "ts DESC) rn FROM bnb_candles WHERE chain = ? AND res = '1d' AND v >= ?) WHERE rn <= 5",
-                          (store.CHAIN, store.VOL_FLOOR["1d"])):
-        cl.setdefault(tok, []).append(c)
-    return out | {t for t, cs in cl.items() if pumpe.stable_price(cs)}
+    # 25.12. (brzina): the last closes of the listed tokens only, each a seek on the primary key; it ranked every candle
+    # of every token on each page build
+    for tok in {r[0] for r in rows} - out:
+        cs = [c for (c,) in store.q(con, "SELECT c FROM bnb_candles WHERE chain = ? AND token = ? AND res = '1d' "
+                                         "AND v >= ? ORDER BY ts DESC LIMIT 5", (store.CHAIN, tok, store.VOL_FLOOR["1d"]))]
+        if cs and pumpe.stable_price(cs):
+            out.add(tok)
+    return out
 
 
 def presuda(tok, sym, name, mcap, fdv, liq, vol24):

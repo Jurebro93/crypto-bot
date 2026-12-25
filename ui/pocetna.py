@@ -295,13 +295,34 @@ def _ins_db():
         return None
 
 
+COUNTS_TTL_S = 3600   # the whole-table counts of the footer (they read ~1 M rows); the pop-up says when they were counted
+
+
 def metrics(now=None):
-    """[(icon, label, href, (total, this week, last week))] for every kind of data the tool collects."""
-    from ui import overview
+    """[(icon, label, href, (total, this week, last week))] for every kind of data the tool collects. 25.12. (brzina):
+    counted at most once an hour in the running dashboard (data.shared); it was counted again on every page build."""
+    global _brojano
     from kol import store as kol_store
     now = now or time.time()
-    try:
-        series = overview._first_seen()
+    name = f"pregled_brojevi:{data.WALLET_DB}:{kol_store.DB}:{_midcap_db()}:{_ins_db()}"
+
+    def count():
+        rows = _metrics_now(now)
+        return {"ts": now, "rows": rows} if rows else {}
+    got = data.shared(name, COUNTS_TTL_S, count)
+    _brojano = got.get("ts") or now
+    return got.get("rows") or []
+
+
+_brojano = 0.0   # when the numbers of the last metrics() were counted
+
+
+def _metrics_now(now):
+    from kol import store as kol_store
+    try:   # 25.12.: only the registry's dates; overview._first_seen() reads five more series this page never shows
+        wal = [r["first_seen"] for r in data.multi("wallets", "SELECT wallet, first_seen FROM wallets",
+                                                   key=lambda r: r["wallet"]) if r["first_seen"]]
+        series = {"Walleta u registru": wal}
     except Exception:  # noqa: BLE001
         series = {}
     out = []
@@ -385,8 +406,8 @@ def _count_expr(con, table):
 
 
 def db_totals():
-    """(rows in all databases, bytes on disk, number of databases); counted at most every 30 min."""
-    return data.ttl_cache(f"pregled_db_totals:{data.HERE}", 1800, _db_totals_now)
+    """(rows in all databases, bytes on disk, number of databases); counted at most once an hour."""
+    return data.ttl_cache(f"pregled_db_totals:{data.HERE}", COUNTS_TTL_S, _db_totals_now)
 
 
 def _growth_line(new, prev):
@@ -910,7 +931,8 @@ def data_foot(now=None):
                 f"{'više' if r >= 0 else 'manje'} nego prošli tjedan ({R.num(prev_w)}).")
     elif new_w:
         lead = f"Ovaj tjedan alat je skupio {R.num(new_w)} novih zapisa."
-    body = (f"<p>{R.h(lead)}</p>" if lead else "") + R.rows(items, empty="Još nema podataka za prebrojati.")
+    body = ((f"<p>{R.h(lead)}</p>" if lead else "") + R.rows(items, empty="Još nema podataka za prebrojati.")
+            + (R.hint(f"Prebrojano u {time.strftime('%H:%M', R.zg(_brojano or now))}; broji se jednom na sat.") if items else ""))
     words = plural(new_w, "novi zapis", "nova zapisa", "novih zapisa")
     return (f'<a class=ms-footlink href="#pg-data" data-dlg="pg-data"><span>Podaci alata: {R.num(new_w)} {words} '
             'ovaj tjedan</span><span class=ms-chev aria-hidden=true></span></a>'

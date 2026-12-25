@@ -188,6 +188,14 @@ def hype(path, now=None):
                 if "no such table" not in str(e):
                     raise
         out["chain"] = n
+        # 25.12. (brzina): the token page reads one token's trades; without this it walks the whole window. Built here,
+        # at night and by the job that already writes this file, never in the webhook thread
+        try:
+            con.execute("CREATE INDEX IF NOT EXISTS chain_trades_mint ON chain_trades (mint, ts)")
+            con.commit()
+        except sqlite3.OperationalError as e:
+            if "no such table" not in str(e):
+                print(f"čišćenje hype.db: indeks po tokenu nije napravljen ({e}), sve ostalo radi", flush=True)
         dead = "token IN (SELECT token FROM token_status WHERE COALESCE(has_pair, 1) = 0) AND ts < ?"
         cut = int(now - DEAD_KEEP_DAYS * D)
         n = 0

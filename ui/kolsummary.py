@@ -397,6 +397,7 @@ VERDICT_H1 = 0.50        # udio poziva do +10 % prije stopa u prvom satu
 VERDICT_D24 = 0.40       # udio poziva u plusu dan kasnije
 VERDICT_MIN_N = 5        # manje izmjerenih poziva u razdoblju = "premalo poziva"
 VERDICT_WINDOWS = (7, 14, 30)
+VERDICT_SHARED_S = 900   # s: gotova presuda dijeljena među procesima koji grade stranice (25.12.)
 VERDICT_TTL = 300        # s: jedna priručna kopija po razdoblju, svima ista (podaci se mijenjaju svakih ~20 min)
 VERDICT_WORD = {"drzi_se": "drži se", "samo_brzo": "samo brzo", "ne_isplati_se": "ne isplati se",
                 "premalo": "premalo poziva"}
@@ -516,41 +517,53 @@ def _stats(days=14, now=None, kol_db=None, minute_db=None):
         hit = _VCACHE.get(key)
         if hit and now is None and t - hit[0] < VERDICT_TTL:
             return hit[1:]
-        end = int(now or t)
-        try:
-            d24 = _day24(kol_db, end - days * 86400, end)
-        except Exception as e:  # noqa: BLE001
-            print(f"kolsummary: 24 h: {type(e).__name__}: {e}", flush=True)
-            d24 = {}
-        m = _hour1(minute_db, days, end)
-        out = {}
-        for hnd in set(d24) | set(m):
-            n, n24, plus = d24.get(hnd, (0, 0, 0))
-            ms = m.get(hnd) or {}
-            n1 = int(ms.get("n") or 0)
-            h1 = ms.get("hit10") if n1 else None
-            dd = plus / n24 if n24 >= VERDICT_MIN_N else None
-            k, w, s = verdict(h1, dd, n1)
-            few = None
-            if k == "premalo":
-                few = "poziva"
-                # 8.12. (audit influenceri-3): the verdict counts calls measured from the minute of the call (n1),
-                # the page shows the calls of the window (n). With enough calls but too few of them measured, the
-                # row said "premalo poziva" next to 85 calls; it now says what is missing: the measurement.
-                if n >= VERDICT_MIN_N and n1 < VERDICT_MIN_N:
-                    few, w = "mjerenja", VERDICT_UNMEASURED
-                    s = f"U razdoblju je {n} poziva, ali premalo ih je izmjereno od minute poziva, pa presude još nema."
-                elif n1 >= VERDICT_MIN_N:
-                    # 8.12. (review): enough minute-measured calls without a 1 h share (h1 None): verdict() already
-                    # says "not measured yet" in its sentence, but the EN page showed "too few calls" next to them
-                    few, w = "mjerenja", VERDICT_UNMEASURED
-            out[hnd] = {"n": max(n, n1), "n1": n1, "h1": h1, "hits1": round((h1 or 0) * n1), "n24": n24,
-                        "plus24": plus, "d24": dd, "key": k, "word": w, "sentence": s, "dot": VERDICT_DOT[k],
-                        "few": few}
-        low = {k.lower(): v for k, v in out.items()}
+        # 25.12. (brzina): the heavy pages are built by short child processes, where the copy above is always empty: the
+        # finished windows are also shared as a file (ui/data.shared, only in the running dashboard)
         if now is None:
+            from kol import minute, store
+            from ui import data
+            name = f"kol_presude:{days}:{kol_db or store.DB}:{minute_db or minute.db_path()}"
+            out = data.shared(name, VERDICT_SHARED_S, lambda: _compute(days, int(t), kol_db, minute_db))
+            low = {k.lower(): v for k, v in out.items()}
             _VCACHE[key] = (t, out, low)
-        return out, low
+            return out, low
+        out = _compute(days, int(now), kol_db, minute_db)
+        return out, {k.lower(): v for k, v in out.items()}
+
+
+def _compute(days, end, kol_db, minute_db):
+    """{handle: stats} of one window ending at `end` (see _stats)."""
+    try:
+        d24 = _day24(kol_db, end - days * 86400, end)
+    except Exception as e:  # noqa: BLE001
+        print(f"kolsummary: 24 h: {type(e).__name__}: {e}", flush=True)
+        d24 = {}
+    m = _hour1(minute_db, days, end)
+    out = {}
+    for hnd in set(d24) | set(m):
+        n, n24, plus = d24.get(hnd, (0, 0, 0))
+        ms = m.get(hnd) or {}
+        n1 = int(ms.get("n") or 0)
+        h1 = ms.get("hit10") if n1 else None
+        dd = plus / n24 if n24 >= VERDICT_MIN_N else None
+        k, w, s = verdict(h1, dd, n1)
+        few = None
+        if k == "premalo":
+            few = "poziva"
+            # 8.12. (audit influenceri-3): the verdict counts calls measured from the minute of the call (n1),
+            # the page shows the calls of the window (n). With enough calls but too few of them measured, the
+            # row said "premalo poziva" next to 85 calls; it now says what is missing: the measurement.
+            if n >= VERDICT_MIN_N and n1 < VERDICT_MIN_N:
+                few, w = "mjerenja", VERDICT_UNMEASURED
+                s = f"U razdoblju je {n} poziva, ali premalo ih je izmjereno od minute poziva, pa presude još nema."
+            elif n1 >= VERDICT_MIN_N:
+                # 8.12. (review): enough minute-measured calls without a 1 h share (h1 None): verdict() already
+                # says "not measured yet" in its sentence, but the EN page showed "too few calls" next to them
+                few, w = "mjerenja", VERDICT_UNMEASURED
+        out[hnd] = {"n": max(n, n1), "n1": n1, "h1": h1, "hits1": round((h1 or 0) * n1), "n24": n24,
+                    "plus24": plus, "d24": dd, "key": k, "word": w, "sentence": s, "dot": VERDICT_DOT[k],
+                    "few": few}
+    return out
 
 
 verdict_stats.__doc__ = _stats.__doc__

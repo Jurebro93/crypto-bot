@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS i2_part (eid TEXT, wallet TEXT, owner TEXT, buy_ts IN
     PRIMARY KEY (eid, wallet));
 CREATE INDEX IF NOT EXISTS i2_part_owner ON i2_part (owner);
 CREATE INDEX IF NOT EXISTS i2_part_wallet ON i2_part (wallet);
+CREATE INDEX IF NOT EXISTS i2_part_rani ON i2_part (buy_ts) WHERE bought_before = 1;
 CREATE TABLE IF NOT EXISTS i2_groups (owner TEXT PRIMARY KEY, members TEXT, n_members INTEGER, cls TEXT, why TEXT,
     n_hits INTEGER, n_early INTEGER, n_callers INTEGER, lift REAL, med_lead_min REAL, pnl_sol REAL, tokens TEXT,
     callers TEXT, crews TEXT, first_ts INTEGER, confirmed_ts INTEGER, score REAL, updated INTEGER);
