@@ -1,8 +1,8 @@
 """Classification of the stored posts: is it a market call, on what, which way, when, under what condition
 (OpenAI Responses API, Structured Outputs: strict JSON; critic/openai_api.py is the client).
 
-Model: gpt-5-mini (the cheapest model of critic/openai_api.PRICES that reasons well enough: 0.25 / 2.00 $ per 1M
-tokens), reasoning effort "minimal", ~20 posts a request. A post the local keyword prefilter (fetch.kw_pass) rejects is
+Model: gpt-6-luna (0.10 / 0.50 $ per 1M tokens; until 11.12.2026. gpt-5-mini, which OpenAI shut down: every request
+answered 404 for two weeks and nothing was read), reasoning effort "low", ~20 posts a request. A post the local keyword prefilter (fetch.kw_pass) rejects is
 not sent ("ne makro", cls_v predfiltar). Every answer stores the model that answered, PROMPT_VERSION and the time
 (the audit trail); a post the model skipped is asked again (cls_max_tries), then marked missed.
 
@@ -189,6 +189,10 @@ def run(con, c, now=None, log=print, deadline=None, call=None, ph=None, expansio
         return out
     call = call or (lambda *a, **k: openai_api.call_json(*a, **k))
     model = c["cls_model"]
+    if store.kv(con, "cls_model") != model:   # a new model: posts the old one could not answer get all their tries back
+        con.execute("UPDATE tweets SET cls_tries = 0 WHERE cls_ts IS NULL AND cls_tries > 0")
+        store.kv(con, "cls_model", model)
+        con.commit()
     size = int(c["cls_batch"])
     rows = pending(con, size * (max_batches or 200), expansion=expansion, which=which, wave=wave)
     batches = [rows[k:k + size] for k in range(0, len(rows), size)][:max_batches or None]
@@ -199,7 +203,7 @@ def run(con, c, now=None, log=print, deadline=None, call=None, ph=None, expansio
         batch, text, max_out = job
         try:
             return batch, call(model, INSTRUCTIONS, text, SCHEMA, "makro_izjave", max_output_tokens=max_out,
-                               effort=c.get("cls_effort") or "minimal"), None
+                               effort=c.get("cls_effort") or "low"), None
         except openai_api.ApiError as e:
             return batch, None, e
     i, stop = 0, False
@@ -227,11 +231,15 @@ def run(con, c, now=None, log=print, deadline=None, call=None, ph=None, expansio
                     if usd:
                         store.book(con, "openai", usd, p, "klasifikacija (neupotrebljivo)", now)
                         out["usd"] += usd
+                    if err.status in (401, 403, 404, 429) or err.status is None:
+                        # the key, the model, the limit or the network: not the posts' fault, they keep their tries
+                        if not stop:
+                            log(store.PREFIX + f"klasifikacija: {str(err)[:160]}")
+                        stop = True
+                        continue
                     for row in batch:
                         con.execute("UPDATE tweets SET cls_tries = cls_tries + 1 WHERE id = ?", (row[0],))
                     log(store.PREFIX + f"klasifikacija: {str(err)[:160]}")
-                    if err.status in (401, 403, 429) or err.status is None:
-                        stop = True
                     continue
                 usd = float(r.get("cost_usd") or 0.0)
                 store.book(con, "openai", usd, p, "klasifikacija", now)

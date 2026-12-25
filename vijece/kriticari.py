@@ -83,7 +83,7 @@ class Greska(Exception):
 
 
 def claude_model():
-    return os.environ.get("VIJECE_CLAUDE_MODEL") or "claude-opus-5-5"
+    return os.environ.get("VIJECE_CLAUDE_MODEL") or "claude-opus-5-6"
 
 
 def openai_model():
@@ -234,6 +234,8 @@ def _claude_call(system, text, schema, max_tokens):
     used = getattr(resp, "model", None) or model
     if resp.stop_reason == "refusal":
         raise Greska("model odbio", usd, used)
+    if resp.stop_reason != "end_turn":   # schema_enforcement_failed, max_tokens: the JSON is not complete
+        raise Greska(f"odgovor nije potpun ({resp.stop_reason})", usd, used)
     try:
         data = json.loads("".join(b.text for b in resp.content if b.type == "text"))
     except ValueError:

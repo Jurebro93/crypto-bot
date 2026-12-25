@@ -25,6 +25,7 @@ PREFIX = "dubina X: "
 TZ = "Europe/Zagreb"
 DEFAULT = {"ukljuceno": True, "primijeni_od": "2026-12-23", "dani": 30, "min_token_dana": 3, "min_tokena": 2,
            "najmanje": 100, "cilj": 120, "najvise": 150, "promasaja": 2,
+           "min_procitanih_dana": 0, "dan_poziva": 20,   # 25.12.: see procitanih_dana (0 = the check is off)
            "moc_duboki_prvi": False}   # 21.12.: read by veliki/moc.duboki_prvi (the token search order), not here
 U_DUBINI, TJEDNO = "u_dubini", "tjedno"
 PRATI, PRVI_POZIVI, DUBOKI_TOKENI, JEZGRA = "prati", "prvi_pozivi", "duboki_tokeni", "jezgra"   # kod: why in
@@ -252,6 +253,15 @@ def _pokusaj(con, now):
         pass
 
 
+def procitanih_dana(con, now, dani, najmanje):
+    """25.12.: on how many of the last `dani` days the timelines were really read: days with at least `najmanje` calls
+    found by them. From 19.12. the X source was gone, and an account nobody could read looks exactly like one that
+    stopped passing: two such weekly decisions in a row would have taken it out."""
+    return con.execute("SELECT COUNT(*) FROM (SELECT ts / 86400 FROM calls WHERE source = 'kol_timeline' AND ts >= ? "
+                       "AND ts < ? GROUP BY ts / 86400 HAVING COUNT(*) >= ?)",
+                       (now - int(dani) * 86400, now, int(najmanje))).fetchone()[0]
+
+
 def _odluci(con, cfg, now, log, duboki, prati, javi_nije):
     c = config(cfg)
     if not c.get("ukljuceno"):   # the switch stops the weekly decision too; the stored set and the tables stay
@@ -275,6 +285,15 @@ def _odluci(con, cfg, now, log, duboki, prati, javi_nije):
         except sqlite3.Error:
             row = None
         if row and 0 <= now - _int(row[0]) < POKUSAJ_H * 3600:
+            return None
+
+    treba = int(c.get("min_procitanih_dana") or 0)
+    if treba:
+        n = procitanih_dana(con, now, c["dani"], c["dan_poziva"])
+        if n < treba:
+            _reci(log, f"odluka odgođena (objave su čitane {n} od zadnjih {c['dani']} dana, treba {treba}), sve ostaje "
+                       "kao dosad")
+            _pokusaj(con, now)
             return None
 
     # ---- reads ----

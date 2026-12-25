@@ -464,7 +464,7 @@ class Budget(Base):
             self.con.execute("INSERT INTO tweets (id, handle, ts, text, fetched_ts, kw) VALUES (?,?,?,?,?,1)",
                              (str(k), f"h{k % 3}", NOW - k * D, "btc up bullish", NOW))
         self.con.commit()
-        c = {**store.config(), "pilot_openai_usd": 0.012}   # one request fits, the next one's maximum does not
+        c = {**store.config(), "pilot_openai_usd": 0.005}   # one request fits, the next one's maximum does not
         n = []
         llm = fake_llm()
 
@@ -477,9 +477,47 @@ class Budget(Base):
         self.assertEqual(len(n), 1)
         row = self.con.execute("SELECT cls_v, cls_model FROM tweets WHERE cls_ts IS NOT NULL AND cls_v <> 'predfiltar' "
                                "LIMIT 1").fetchone()
-        self.assertEqual(row, (classify.PROMPT_VERSION, "gpt-5-mini"))   # the audit trail
+        self.assertEqual(row, (classify.PROMPT_VERSION, "gpt-6-luna"))   # the audit trail
         self.assertEqual(self.con.execute("SELECT DISTINCT prompt_v FROM calls").fetchall(),
                          [(classify.PROMPT_VERSION,)])
+
+    def test_nobody_turns_inactive_for_days_that_were_not_read(self):
+        from makroinf import racuni
+        c, day = store.config(), 86400
+        self.con.executemany("INSERT INTO accounts (handle, status, category) VALUES (?, 'aktivan', 'ta')",
+                             [("tihi",), ("pisac",)])
+        self.con.execute("INSERT INTO fetch_log (handle, unit) VALUES ('tihi', 'zadnjih')")
+        self.con.execute("INSERT INTO tweets (id, handle, ts, text) VALUES ('t', 'tihi', ?, 'btc')", (NOW - 40 * day,))
+
+        def read(days):
+            self.con.executemany("INSERT OR IGNORE INTO tweets (id, handle, ts, text) VALUES (?, 'pisac', ?, 'btc')",
+                                 [(f"{d}-{k}", NOW - d * day - 60 - k, "btc")[:2] for d in days for k in range(25)])
+            racuni.mark_inactive(self.con, c, NOW)
+            return self.con.execute("SELECT status FROM accounts WHERE handle = 'tihi'").fetchone()[0]
+        self.assertEqual(read(range(10, 30)), "aktivan")       # ten days without a source
+        self.assertEqual(read(range(0, 10)), "neaktivan")      # everything read, and really silent
+
+    def test_a_model_that_is_gone_stops_the_pass_and_costs_the_posts_nothing(self):
+        """11.-25.12.2026.: the model was shut down, every request answered 404 and every post lost its tries."""
+        from critic import openai_api
+        self.con.execute("INSERT INTO accounts (handle, status, category) VALUES ('h', 'aktivan', 'ta')")
+        for k in range(100):
+            self.con.execute("INSERT INTO tweets (id, handle, ts, text, fetched_ts, kw, cls_tries) VALUES (?,'h',?,?,?,1,9)",
+                             (str(k), NOW - k * 60, "btc up bullish", NOW))
+        self.con.commit()
+        c = {**store.config(), "cls_workers": 1}
+        n, logs = [], []
+
+        def gone(*a, **k):
+            n.append(1)
+            raise openai_api.ApiError("HTTP 404: The model has been deprecated", status=404, model=a[0])
+        classify.run(self.con, c, NOW, log=logs.append, call=gone)
+        self.assertEqual((len(n), len([x for x in logs if "404" in x])), (1, 1))      # one request, one line
+        self.assertEqual(self.con.execute("SELECT MAX(cls_tries) FROM tweets").fetchone()[0], 0)   # a new model: all tries
+        r = classify.run(self.con, c, NOW, log=logs.append, call=fake_llm())          # the model answers again
+        self.assertEqual(r["batches"], 5)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM tweets WHERE cls_ts IS NULL OR cls_v = 'propusteno'")
+                         .fetchone()[0], 0)
 
 
 class Pilot(Base):

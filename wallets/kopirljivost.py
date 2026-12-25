@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS kp_rad (kind TEXT, source TEXT, delay INTEGER, token 
     lag REAL, flag TEXT, his REAL);
 CREATE INDEX IF NOT EXISTS kp_rad_src ON kp_rad (kind, source, delay);"""
 CHUNK_MINTS = int(os.environ.get("KOPIRLJIVOST_CHUNK", "3000"))   # tokens whose prints are in memory at once
-RESUME_S = 20 * 3600     # a pass stopped this recently is continued (the same night), else started over
+RESUME_S = 54 * 3600     # a pass stopped this recently is continued (this night or the next two), else started over
 
 
 def db_path():
@@ -512,10 +512,18 @@ def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None, wo
             break
     meta["tokens"] = done
     res = {}
+    # 25.12.: a pass goes on over several nights, so the rows an earlier night stored are asked the same question again
+    # (iter_wallet_signals): was the token already found staged when we would have copied it
+    from kvaliteta import zdravlje
+    od = zdravlje.nezdrav_od() if work is not None else {}
+
+    def smije(d, token, ts):
+        return (ts or 0) - d < od.get(token, zdravlje.INF)
     # 16.12.: our shortfall behind his own fills, per delay, on the wallet copies priced both ways (the estimate)
     if work is not None:
-        sf = shortfall(work.execute("SELECT delay, his - ret FROM kp_rad WHERE kind = 'novcanik' AND ret IS NOT NULL "
-                                    "AND his IS NOT NULL"))
+        sf = shortfall((d, x) for d, x, tok, ts in work.execute(
+            "SELECT delay, his - ret, token, ts FROM kp_rad WHERE kind = 'novcanik' AND ret IS NOT NULL "
+            "AND his IS NOT NULL") if smije(d, tok, ts))
     else:
         sf = shortfall((d, x[6] - x[2]) for (kind, _s), by in trades.items() if kind == "novcanik"
                        for d, lst in by.items() for x in lst if x[2] is not None and len(x) > 6 and x[6] is not None)
@@ -524,6 +532,8 @@ def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None, wo
         key, acc = None, []
         for r in work.execute("SELECT kind, source, delay, token, ts, ret, cost, lag, flag, his FROM kp_rad "
                               "ORDER BY kind, source, delay"):
+            if not smije(r[2], r[3], r[4]):
+                continue
             if (r[0], r[1], r[2]) != key:
                 if key is not None:
                     res.setdefault(key[:2], {})[key[2]] = stats([_trade_of(x) for x in acc], sf=sf.get(key[2]))
@@ -538,6 +548,7 @@ def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None, wo
         for d in DELAYS:
             v.setdefault(d, stats([]))
     meta["secs"] = round(time.time() - t0, 1)
+    meta["ran"] = int(now)       # when this run started; "ts" is the window's end, older for a continued pass
     if start:
         meta["resumed_from"] = start
     return res, meta
@@ -556,8 +567,10 @@ def _kv(con, key, value=None):
 
 def save(res, meta, path=None, con=None):
     """The pass into kopirljivost.db in ONE transaction: a cut pass only adds and replaces rows; a full one replaces
-    the table and stamps kv "zadnji_potpun" (the last complete pass, for the pages). The work rows and the cursor of
-    the pass are spent in the same transaction, so a stop at any point leaves the last complete result in place."""
+    the table and stamps kv "zadnji_potpun" (the last complete pass, for the pages). A full pass spends its work
+    rows and cursor in the same transaction, so a stop at any point leaves the last complete result in place.
+    25.12.: a pass cut by its time budget keeps both and the next night goes on from there (compute, RESUME_S). They were
+    deleted here before, so every night read the same first part and no pass was complete from 14.12. on."""
     own = con is None
     con = con or connect(path)
     try:
@@ -575,8 +588,8 @@ def save(res, meta, path=None, con=None):
         con.execute("INSERT OR REPLACE INTO kv VALUES ('zadnji', ?)", (json.dumps(meta),))
         if not meta.get("partial"):
             con.execute("INSERT OR REPLACE INTO kv VALUES ('zadnji_potpun', ?)", (json.dumps(now),))
-        con.execute("DELETE FROM kp_rad")             # scratch of this pass, not collected data
-        con.execute("DELETE FROM kv WHERE key = 'rad'")
+            con.execute("DELETE FROM kp_rad")         # scratch of this pass, not collected data
+            con.execute("DELETE FROM kv WHERE key = 'rad'")
         con.commit()
     finally:
         if own:

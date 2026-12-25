@@ -43,7 +43,7 @@ DEFAULT = {
     # wave1_*: what the first wave was ordered with (its discovery never goes past them, discover._w1)
     "pilot_n": 50, "expand_n": 800, "expand_min": 300, "min_followers": 30_000, "seed_min_followers": 30_000,
     "wave1_n": 500, "wave1_min_followers": 100_000,
-    "active_days": 30, "circle_max": 4, "circle_min_mentions": 3, "min_market_share": 0.20, "max_promo_share": 0.5,
+    "active_days": 30, "active_read_days": 25, "active_read_posts": 20, "circle_max": 4, "circle_min_mentions": 3, "min_market_share": 0.20, "max_promo_share": 0.5,
     "profile_every_d": 7,
     # discovery (makroinf/discover.py): followings pages of every measured account, user searches, one probe page each
     "disc_follow_pages": 3, "disc_mention_lookups": 150, "disc_probe_max": 900, "disc_probe_min_followed": 2,
@@ -52,12 +52,12 @@ DEFAULT = {
     # query since the newest stored post (<= 3 pages), every active account once in incr_every_s
     "months": 18, "half_pages": 1, "last_pages": 10, "depth_posts": 500, "incr_pages": 3, "page_posts": 20,
     # classification
-    "cls_model": "gpt-5-mini", "cls_batch": 20, "cls_effort": "minimal", "cls_out_per_post": 220, "cls_max_tries": 2,
+    "cls_model": "gpt-6-luna", "cls_batch": 20, "cls_effort": "low", "cls_out_per_post": 300, "cls_max_tries": 2,
     "cls_workers": 4,
     # a round of run.krug (every ~10 min from start.sh, every minute while the pilot runs): at most this long
     "krug_s": 420, "prices_every_s": 20 * 3600, "incr_every_s": 20 * 3600, "deleted_every_s": 6 * 3600,
     # the day's topics (makroinf/teme.py): the cheap model, inside the daily OpenAI cap, at most narr_openai_usd a day
-    "narr_model": "gpt-5-mini", "narr_openai_usd": 0.05, "narr_every_s": 6 * 3600, "narr_max_posts": 300,
+    "narr_model": "gpt-6-luna", "narr_openai_usd": 0.05, "narr_every_s": 6 * 3600, "narr_max_posts": 300,
     # the owner's order of 15.11. navečer (makroinf/discover.py): False stops it (nothing new is added or fetched deep)
     "expand_by_order": True,
     # the owner's order of 16.11. (the second wave, discover.step2): False stops it. Its accounts' depth: the last 200

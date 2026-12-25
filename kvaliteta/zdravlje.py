@@ -584,10 +584,10 @@ def bez_sql_ulaz(stupac="token", vrijeme="opened_ts", path=None):
     return f" AND (COALESCE({stupac}, '') NOT IN ({_popis(ms)}) OR {vrijeme} < CASE {stupac} {kad} END)"
 
 
-def nezdrav_od(path=None):
+def nezdrav_od(path=None, timeout=None):
     """{mint: the time it was found unhealthy} for the same question over rows in memory: an entry at `ts` is left out
-    when ts >= nezdrav_od().get(mint, INF)."""
-    return {m: t for m, t in _svi(path)[0].items() if t is not None}
+    when ts >= nezdrav_od().get(mint, INF). timeout: as in _svi()."""
+    return {m: t for m, t in _svi(path, timeout=timeout)[0].items() if t is not None}
 
 
 INF = float("inf")

@@ -125,6 +125,28 @@ class NocKopirljivost(Pass):
         self.assertFalse(meta["partial"])
         self.assertEqual(table(out), table(ref))           # every old source counted once, the late one never
 
+    def test_a_pass_cut_by_its_time_goes_on_the_next_night(self):
+        """25.12.: the cut pass deleted its cursor, so every night read the same first part and none was complete."""
+        ref = os.path.join(self.tmp.name, "ref.db")
+        self._run(ref)
+        real = kopija.Prices.load_prints
+        n = []
+
+        def slow(self_, *a, **k):
+            n.append(1)
+            return False if len(n) == 3 else real(self_, *a, **k)      # the time is up at the third chunk
+        with mock.patch.object(K, "CHUNK_MINTS", 10), mock.patch.object(kopija.Prices, "load_prints", slow):
+            _res, meta = self._run(self.out)
+        self.assertEqual((meta["partial"], meta["tokens"]), (True, 20))
+        self.assertIsNone(K.last_complete(self.out))
+        with mock.patch.object(K, "CHUNK_MINTS", 10):
+            _res, meta = self._run(self.out, now=NOW + 86400)
+        self.assertEqual((meta["partial"], meta["resumed_from"], meta["ts"], meta["ran"]), (False, 20, NOW, NOW + 86400))
+        self.assertEqual(table(self.out), table(ref))
+        con = sqlite3.connect(self.out)
+        self.assertIsNone(K._kv(con, "rad"))
+        con.close()
+
     def test_stale_cursor_starts_over(self):
         con = K.connect(self.out)
         K._kv(con, "rad", {"hi": NOW - K.RESUME_S - 10, "done": 999})

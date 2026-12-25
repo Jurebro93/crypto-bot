@@ -353,6 +353,52 @@ class Stranice(Baza):
             self.assertEqual([(t["mint"], t["oprez"]) for t in search.tokens(LOS)], [(LOS, True)])
 
 
+class SpremljenaStranica(Baza):
+    """The main pages are answered from a stored copy, also hours old: the rule holds there too."""
+    M = "href=\"/token/%s\""
+
+    def test_oznacen_poslije_kopije(self):
+        import gzip
+        import run_ui
+        def red(m):
+            return f'<li><a class="ms-row" {self.M % m}>red</a></li>'
+        def tr(m):
+            return f'<tr><td><a {self.M % m} translate=no>S</a></td><td>1</td></tr>'
+        kol = '<li><a class="ms-row" href="/kol/ana">ana</a> zove <a %s>S</a></li>'
+        body = ("<main><!--pg-open-->x<!--/pg-open--><ul>" + red(DOBAR) + red(LOS) + kol % (self.M % LOS) + "</ul><table>"
+                + tr(LOS) + tr(NOVI) + "</table>"
+                + f'<ul><li><div class="ms-row ms-tap" data-mint="{LOS}">z</div></li></ul></main>')
+        cisto = ("<main><!--pg-open-->x<!--/pg-open--><ul>" + red(DOBAR)
+                 + '<li><a class="ms-row" href="/kol/ana">ana</a> zove </li></ul><table>' + tr(NOVI)
+                 + "</table><ul></ul></main>")
+        gz = gzip.compress(body.encode())
+        self.assertEqual(run_ui.without_staged(None, gz, OD - 3600), (cisto.encode(), None))
+        self.assertEqual(run_ui.without_staged(None, gz, NOW), (None, gz))                   # built after the verdict
+        self.assertEqual(run_ui.without_staged(None, gz, NOW, disk=True)[0], cisto.encode())   # maybe older code
+        with mock.patch.object(run_ui.gzip, "decompress", side_effect=AssertionError):       # nothing new: no work
+            self.assertEqual(run_ui.without_staged(None, gz, NOW), (None, gz))
+        ok = gzip.compress(red(DOBAR).encode())
+        self.assertEqual(run_ui.without_staged(None, ok, OD - 3600), (None, ok))
+
+    def test_posluzitelj_ga_pita(self):
+        import inspect
+        import run_ui
+        src = inspect.getsource(run_ui.Handler._do_get)
+        self.assertLess(src.index("without_staged(raw, gz, ts, disk)"), src.index("with_open_real(raw, gz)"))
+
+    def test_kopirljivost_redci_ranije_noci(self):
+        """A resumed pass keeps the rows of earlier nights; those of a token already staged at the entry are left out."""
+        from wallets import kopirljivost as K
+        con = K.connect(self.f("kop.db"))
+        self.addCleanup(con.close)
+        K._kv(con, "rad", {"hi": NOW - 3600, "done": 0})
+        con.executemany("INSERT INTO kp_rad VALUES ('novcanik','w',5,?,?,?,0.03,1,NULL,NULL)",
+                        [(LOS, OD + 4, 1.0), (LOS, OD + 5, 9.0), (DOBAR, OD + 9, 2.0)])
+        con.commit()
+        res, _meta = K.compute({}, NOW, work=con)
+        self.assertEqual((res[("novcanik", "w")][5]["n"], res[("novcanik", "w")][5]["mean"]), (2, 1.5))
+
+
 class Tekst(unittest.TestCase):
     def test_novost_i_pravilo(self):
         with open(os.path.join(ROOT, "share", "novosti.json"), encoding="utf-8") as f:

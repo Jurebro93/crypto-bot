@@ -416,7 +416,7 @@ JOBS = [
     ("kriticar_trziste", every, (["run_critic.py", "market"], 60.0, True)),
     # 15.11. (vlasnik: "svi novi tokeni ... svoj page sa statistikom, feedbackom, tko ga je zvao ... i mišljenje";
     # tokenstranice/): every hour the token pages from our own databases (read-only) and a small batch of AI opinions
-    # (gpt-5-mini, its own cap 0.30 $/day); nice 10 inside, light (no heavy lock: it only reads and waits on the API)
+    # (gpt-6-luna, its own cap 0.30 $/day); nice 10 inside, light (no heavy lock: it only reads and waits on the API)
     # 27.11. (vlasnik: "Every score shown on the site gets its own measured accuracy"; tocnost/): read-only on the
     # source databases, writes only tocnost.db; in the night window under the heavy lock (not light)
     ("tocnost", daily_local, (["run_tocnost.py", "noc"], _env_hour("TOCNOST_HOUR", 3), False)),

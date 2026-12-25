@@ -153,7 +153,7 @@ class Pipeline(unittest.TestCase):
         reply = {"naslov": "N", "zakljucci": ["z"], "grupe": [{"id": snap["clusters"][0]["id"], "ime": "Trojka",
                  "tumacenje": "t", "povjerenje": "visoko", "pratiti": True, "kako_iskoristiti": "k"}],
                  "signali": [], "sada": [], "upozorenja": [], "sto_jos": []}
-        resp = types.SimpleNamespace(stop_reason="end_turn", model="claude-opus-5-5",
+        resp = types.SimpleNamespace(stop_reason="end_turn", model="claude-opus-5-6",
                                      content=[types.SimpleNamespace(type="text", text=json.dumps(reply))],
                                      usage=types.SimpleNamespace(input_tokens=10000, output_tokens=1000))
         fake = types.ModuleType("anthropic")

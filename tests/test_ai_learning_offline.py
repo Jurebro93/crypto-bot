@@ -139,7 +139,7 @@ class FakeClaude:
     def _create(self, **kw):
         self.kw = kw
         return ns(content=[ns(type="text", text=json.dumps(self.out))], usage=ns(input_tokens=20000, output_tokens=2000),
-                  model="claude-opus-5-5", stop_reason="end_turn")
+                  model="claude-opus-5-6", stop_reason="end_turn")
 
 
 def fill(path, start, days, per_day=100, seed=4):
@@ -171,6 +171,21 @@ class Detective(unittest.TestCase):
     def tearDown(self):
         postai.DB = self._db
         detektiv._PASSED["ts"] = 0
+
+    def test_unfinished_answer_adds_nothing_but_its_cost_is_kept(self):
+        now = 1_800_000_000
+        fill(self.sdb, now - 8 * DAY, 8)
+        client = FakeClaude({"hipoteze": []})
+        for i, (stop, text) in enumerate((("schema_enforcement_failed", '{"hipoteze": [{"nas'), ("refusal", ""), ("end_turn", "x"))):
+            resp = ns(content=[ns(type="text", text=text)], usage=ns(input_tokens=20000, output_tokens=2000),
+                      model="claude-opus-5-6", stop_reason=stop)
+            client.beta.messages.create = lambda _r=resp, **kw: _r
+            note = detektiv.propose(now=now + i, client=client, path=self.ai, shadow_path=self.sdb)
+            self.assertIn("novih hipoteza 0", note)
+        con = detektiv.connect(self.ai)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM hipoteze").fetchone()[0], 0)
+        self.assertEqual(tuple(con.execute("SELECT COUNT(*), ROUND(SUM(cost_usd), 2) FROM detektiv_runs").fetchone()), (3, 0.36))
+        con.close()
 
     def test_idea_to_hypothesis_to_signal(self):
         fill(self.sdb, NOW - 10 * DAY, 10)

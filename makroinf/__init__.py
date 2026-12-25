@@ -11,7 +11,7 @@ proširenja s vlastitim stropovima troška (discover.record_order2 / step2). Mod
   store     makroinf.db, konfiguracija, stropovi troška (twitterapi, OpenAI) po fazi
   racuni    sjeme računa, vlasnikova datoteka racuni_vlasnik.json, razrješenje handleova, kandidati za imena bez poznatog handlea
   fetch     mjesečne kvote napredne pretrage + zadnjih 100 objava, dnevno inkrementalno
-  classify  gpt-5-mini, strogi JSON, 20 objava po zahtjevu, revizijski trag (model, verzija upita)
+  classify  gpt-6-luna, strogi JSON, 20 objava po zahtjevu, revizijski trag (model, verzija upita)
   prices    istina: BTC / ETH / SOL dnevno + satno, košara altova i memeova (CoinGecko, keširano)
   rules     ZAKLJUČANA pravila mjerenja (RULES_VERSION), epizode, registar teza, bazne strategije
   score     tri ocjene, Wilson, skupljanje (shrinkage), "nedovoljno dokaza"
